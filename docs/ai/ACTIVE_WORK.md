@@ -1,3 +1,33 @@
+# Owner priority 2: bounded sweep-test lint follow-up — 2026-11-28 UTC
+
+Worker: ChatGPT `/root/feature_status`, delegated by the lead coordinator.
+Branch: `fix/owner-sweep-lint-20261128`; exact donor PR #772 head
+`2d93f65db2cd6fa9ed313635011952ccc42e5a9f` on `ux/nov28-sweep`.
+Current main instructions checked at `0934ea094cb1db90293b74d2d1e9d9324e09a883`.
+Owned paths: only the two redundant `HASH` type assertions in
+`apps/web/src/views/Sweep.quoteLifecycle.test.tsx` and this additive claim/evidence.
+Acceptance: remove those type assertions without changing fixture values, explicit
+result types, test assertions or production behavior; focused lint, web typecheck
+and the affected synthetic lifecycle suite pass. Preserve the original donor and
+main refs. This isolated follow-up targets `ux/nov28-sweep`, not main, and does not
+choose between the separate signing designs in PRs #772 and #774. No production,
+signing, fee, activation or public-testnet change; no recovery acceptance claim.
+The lead independently reviews the local commit and controls publication.
+
+Local verification (Node 24.22.3; exact donor-based worktree):
+
+- `npm ci --ignore-scripts --offline --no-audit --no-fund` and `npm run build:libs`:
+  passed; no dependency or lockfile changes.
+- From `apps/web`, `../../node_modules/.bin/eslint --config ../../eslint.config.js
+  src/views/Sweep.quoteLifecycle.test.tsx`: baseline failed with exactly the two
+  `no-unnecessary-type-assertion` errors at lines 331 and 337; candidate passed.
+- `npm run typecheck --workspace @ghostpay/web`: passed.
+- From `apps/web`, `../../node_modules/.bin/vitest run
+  src/views/Sweep.quoteLifecycle.test.tsx --coverage=false --maxWorkers=1`:
+  89 passed, with no skipped tests.
+- `git diff --check`: passed. Full-package coverage, browser journeys and hosted
+  CI were not rerun for this follow-up; no external wallet or public-testnet run.
+
 # Direct sweep fee review — 2026-11-28 UTC
 
 Worker: Codex sweep review on `ux/nov28-sweep`, base `70458ebe3ae4a5502d7c39ae25d37342dbde971b`.

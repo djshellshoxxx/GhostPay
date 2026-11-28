@@ -328,13 +328,13 @@ function directAttempt(input: sweepLib.DirectSweepInput): sweepLib.DirectSweepAt
   return {
     chainId: input.target.chainId, owner: input.target.owner, nonce: input.replaceNonce ?? 7,
     destination: input.destination, asset: input.target.token, amount: input.amount,
-    expectedHash: HASH as `0x${string}`, status: 'unknown-after-handoff',
+    expectedHash: HASH, status: 'unknown-after-handoff',
   };
 }
 
 function directResult(input: sweepLib.DirectSweepInput): sweepLib.DirectSweepResult {
   return {
-    hash: HASH as `0x${string}`, sent: input.amount, maxGasCost: 1n,
+    hash: HASH, sent: input.amount, maxGasCost: 1n,
     attempt: { ...directAttempt(input), status: 'submitted' }, simulation: 'ok',
   };
 }
