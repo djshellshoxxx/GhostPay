@@ -1,3 +1,13 @@
+# Owner-requested scanner acceptance follow-up — 2026-11-28
+
+Worker: ChatGPT coordinator 7127cc2b05b6 and assigned reviewers. Branch: integration/owner-scan-followup-20261128. Base: #784 at 3f3e69cb0d21033e149d4a0f56852ca874929408. Original integration and donor branches remain owned and untouched; this is a proposed corrective follow-up for their review.
+
+Owned paths: apps/web/src/test/{memoryIndexedDb.ts,memoryIndexedDb.test.ts,setup.ts}; views/Scan.privateCheckpoint.test.tsx; e2e/{private-scan-checkpoints,core-journey}.spec.ts; lib/scanDisclosure.test.ts (all relative to apps/web/src except e2e); docs/research/privacy-rpc-call-graph.md; this entry and a concise handoff. Scope is faithful test storage, current lock/replay/finality expectations, and typed request parsing. Add seller-deletion coverage only if needed to prove the faithful fixture.
+
+Acceptance: preserve deletion-failure signaling, tombstone/CAS guards, suspended-session policy, no late RPC/commit or automatic restart, historical revalidation and explicit late-payment acceptance. Do not merely relax assertions to get green. Run focused and broader affected tests, typecheck/lint, then resulting-head CI. No production behavior change is justified by the diagnosed fixture/assertion failures; any new defect needs separate review. No merge, lease takeover, release, contract, fee or excluded-feature change.
+
+Follow-up at local 7debdc01: also owns apps/web/src/views/Scan.stealthExport.test.tsx solely for the bounded wait before the cancellation test's account read. The unchanged test passed without coverage and failed in isolation with v8 coverage while real vault authorization preceded the read. Match adjacent real-crypto waits at 30 seconds; retain exactly-once read, signal false-to-true, finally cleanup and zero downloads. Production cancellation and cryptography remain unchanged.
+
 ## Scan consent and recovery-export cancellation — November 28, 2026
 
 ## Scanner and recovery integration — 2026-11-28

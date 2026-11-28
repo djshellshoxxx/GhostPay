@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-libra
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as scanClient from '../lib/scanClient';
-import { clearSession, generateSession, getSessionBackup, getSessionPublic, importSession } from '../lib/session';
+import { clearSession, generateSession, getSessionBackup, getSessionPublic, importSession, isSessionSuspended } from '../lib/session';
 import { notifyAppLock } from '../lib/appLock';
 import { PrivateScanVault } from '../lib/privateScanStore';
 import type { ReconciliationVaultStore } from '../lib/reconciliationVault';
@@ -222,13 +222,14 @@ describe('private seller checkpoint UI', () => {
     } finally { release(); }
   });
 
-  it.each(['RPC setup', 'checkpoint commit'] as const)('pauses on app idle lock during %s while retaining the sole seller-key copy', async (stage) => {
+  it.each(['RPC setup', 'checkpoint commit'] as const)('cancels %s on a lock notification and reloads durable state while retaining the sole seller-key copy', async (stage) => {
     const s = setup('sole-copy');
     const runner = vi.spyOn(scanClient, 'runScan');
     let release!: () => void;
     const gate = new Promise<void>((resolve) => { release = resolve; });
     let opening = false;
     let firstRpc = true;
+    let requests = 0;
     const createRpc: Services['createRpc'] = async (chain, endpoint) => {
       const client = await s.services.createRpc(chain, endpoint);
       if (stage === 'RPC setup' && firstRpc) {
@@ -236,7 +237,14 @@ describe('private seller checkpoint UI', () => {
         opening = true;
         await gate;
       }
-      return client;
+      // Typed mock methods close over their original request function, so count each public RPC entry point.
+      return {
+        ...client,
+        request: (...args: Parameters<typeof client.request>) => { requests++; return client.request(...args); },
+        blockNumber: (...args: Parameters<typeof client.blockNumber>) => { requests++; return client.blockNumber(...args); },
+        getBlock: (...args: Parameters<typeof client.getBlock>) => { requests++; return client.getBlock(...args); },
+        getLogs: (...args: Parameters<typeof client.getLogs>) => { requests++; return client.getLogs(...args); },
+      };
     };
     const { user } = await open({ ...s.services, createRpc });
     const lock = vi.spyOn(PrivateScanVault.prototype, 'lock');
@@ -249,21 +257,30 @@ describe('private seller checkpoint UI', () => {
     try {
       await waitFor(() => expect(stage === 'RPC setup' ? opening : s.saved.waiting()).toBe(true));
       const before = [...s.saved.data.entries()];
+      const requestsBeforeLock = requests;
+      const runsBeforeLock = runner.mock.calls.length;
       expect(lock).not.toHaveBeenCalled();
+      // This exercises the notification seam. Actual AppShell idle expiry suspends authority before notifying.
+      expect(isSessionSuspended()).toBe(false);
       act(() => { notifyAppLock('idle'); });
       expect(lock).toHaveBeenCalled();
       expect(getSessionPublic()).toBe(retainedSession);
       expect(automatic.checked).toBe(false);
-      await screen.findByText(/Paused\. Resume from the last durably saved checkpoint/);
+      // The presentation boundary replaces its guarded writers, so Scan reloads the durable journal instead of
+      // retaining the cancelled view's transient status. No page has committed in either held stage.
       await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Start scan' }).disabled).toBe(false));
+      expect(screen.getByTestId('private-scan-state').textContent).toMatch(/Not started\./);
       await act(async () => {
         release();
         await gate;
         if (stage === 'checkpoint commit') await Promise.allSettled(runner.mock.results.map((result) => result.value as Promise<unknown>));
       });
       expect([...s.saved.data.entries()]).toEqual(before);
+      expect(requests).toBe(requestsBeforeLock);
+      expect(runner).toHaveBeenCalledTimes(runsBeforeLock);
       expect(screen.queryByText(/Finished\./)).toBeNull();
       expect(getSessionPublic()).toBe(retainedSession);
+      expect(isSessionSuspended()).toBe(false);
       s.saved.setGate(undefined);
       await user.click(screen.getByRole('button', { name: 'Start scan' }));
       await screen.findByText(/Finished\./);
@@ -272,13 +289,14 @@ describe('private seller checkpoint UI', () => {
     } finally { release(); }
   });
 
-  it('disarms an already scheduled automatic scan synchronously on app idle lock', async () => {
+  it('disarms an already scheduled automatic scan synchronously on a lock notification before reloading history', async () => {
     const s = setup('sole-copy');
     const runner = vi.spyOn(scanClient, 'runScan');
     const { user } = await open(s.services);
     await user.click(screen.getByRole('button', { name: 'Start scan' }));
     await screen.findByText(/Finished\./);
     const retainedSession = getSessionPublic();
+    const before = [...s.saved.data.entries()];
     const automatic = screen.getByLabelText<HTMLInputElement>('Keep checking for new payments while this page is open');
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     try {
@@ -290,10 +308,15 @@ describe('private seller checkpoint UI', () => {
         vi.advanceTimersByTime(AUTO_RESCAN_MAX_MS);
       });
       expect(automatic.checked).toBe(false);
-      expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Start scan' }).disabled).toBe(false);
       expect(runner).toHaveBeenCalledTimes(1);
       expect(getSessionPublic()).toBe(retainedSession);
     } finally { vi.useRealTimers(); }
+    await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Start scan' }).disabled).toBe(false));
+    expect(screen.getByTestId('private-scan-state').textContent).toMatch(/1 saved payment observations/);
+    expect([...s.saved.data.entries()]).toEqual(before);
+    expect(automatic.checked).toBe(false);
+    expect(runner).toHaveBeenCalledTimes(1);
+    expect(isSessionSuspended()).toBe(false);
   });
 
   it.each(['RPC opening', 'manifest readback'] as const)('cancels noncooperative %s promptly and allows a fresh scan', async (stage) => {
