@@ -1,3 +1,13 @@
+# Owner-requested sweep browser assertion follow-up — 2026-11-28
+
+Worker: ChatGPT coordinator 7127cc2b05b6, privacy_status review worker. Branch: `fix/owner-sweep-browser-20261128`. Exact donor: #774, `329e59eb2272d46c4548c1da2db967a5134848ca`, on `qa/direct-sweep-live-clock-20261128`. Current main inspected: `0934ea094cb1db90293b74d2d1e9d9324e09a883`.
+
+Owned paths: the assertions after transaction handoff in `apps/web/e2e/core-journey.spec.ts` and this additive claim. The existing donor owner and source branch remain untouched. This separate follow-up does not select a sweep implementation or supersede #772.
+
+Acceptance: match the current UI after an unresolved direct-sweep broadcast by requiring the signing control to be absent and the review control to be disabled. Preserve raw transaction, nonce, destination, recovered signer, transaction hash, journal and final single-broadcast checks. Run affected lint and web typecheck; report browser execution as unavailable unless actually run. No production, contract, fee, dependency, activation, main, original-branch or lease change. Independent review precedes publication; any future draft targets the exact donor branch, not main.
+
+Validation: dependency setup and `npm run build:libs` passed; affected-spec ESLint passed; `GHOSTPAY_LOCAL_BUILD_PROFILE=lean npm run build -w @ghostpay/web` passed its web TypeScript check, artifact build and 18-file bundle scan. Independent source review approved the two assertions and preservation of the transaction/journal checks. Both donor browser failures were confirmed at the obsolete disabled-sign-control assertion. No local browser journey or installed external-wallet acceptance was executed; the unavailable browser executable was not installed. Hosted full/lean checks on the resulting head remain required.
+
 # Direct sweep review clock qualification — 2026-11-28
 
 Codex owns the live review-clock regression and its signing-path fix on `qa/direct-sweep-live-clock-20261128`, based on `primary/sweep-review-20261128` at `e0b8dafd`. The branch uses synthetic RPC responses for verification.

@@ -579,7 +579,8 @@ test('core journey: keys -> signed invoice -> consented payment -> scan -> bound
     const attemptCard = sweepView(s).getByRole('note').filter({ has: s.getByRole('button', { name: 'Check status', exact: true }) });
     await kdfExpect(attemptCard).toHaveCount(1);
     await expect(attemptCard.locator('code')).toHaveText(sweepHash);
-    await expect(sign).toBeDisabled(); // One unresolved attempt per address: no duplicate signature.
+    await expect(sign).toHaveCount(0);
+    await expect(review).toBeDisabled(); // One unresolved attempt per address: no duplicate signature.
     await expect.poll(() => readSweepJournal(s)).toMatchObject([{ chainId: 84532, owner: payment.stealth, nonce: 0, expectedHash: sweepHash, status: 'submitted' }]);
     sim.sweepMined = true;
     await sweepView(s).getByRole('button', { name: 'Check status', exact: true }).click();
