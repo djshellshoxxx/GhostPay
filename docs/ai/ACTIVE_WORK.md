@@ -5599,3 +5599,9 @@ claim. HOLD and OWNER DECISION rows (including #829 P04, #830 P06, #800/#821/#82
 exact-head hosted CI green on #832 before merge, local affected checks plus web build/bundle scan, independent review of
 each merged change; no stopped-product activation, deployment, live RPC or real-funds test.
 ---
+## Device and browser compatibility testing
+
+Codex owns tools/device-compatibility and .github/workflows/device-compatibility.yml on
+qa/device-browser-matrix-20261128, based on 0934ea094cb1db90293b74d2d1e9d9324e09a883.
+Acceptance covers a ranked hardware, OS and browser inventory, a build-identifying smoke
+runner and distinct device, desktop VM and viewport evidence.
