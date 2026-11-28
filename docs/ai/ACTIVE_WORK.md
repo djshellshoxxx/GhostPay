@@ -1,3 +1,11 @@
+# Owner-ordered acceptance, documentation and fee baseline — 2026-11-28
+
+Worker: ChatGPT coordinator 7127cc2b05b6. Branch: docs/owner-beta-readiness-20261128. Starting tree: 72175dc856dd1997672b4a90b1c52e54c5c7df6d (the reviewed recovery/navigation composition); original main: 0934ea094cb1db90293b74d2d1e9d9324e09a883.
+
+After starting #4 and #1, work proceeds through owner priorities #2 (testnet/recovery acceptance), #3 (device/P14 evidence), #5 (truthful status/privacy documentation), and #6 (preserve the beta fee and define later evaluation). Owned paths: docs/operators/beta-readiness-20261128.md; docs/product/BETA_FEE_POLICY.md; the outdated status/candidate paragraphs in docs/product/PRIVACY_PAYMENT_BETA.md, docs/pages/README.md and docs/user/recover-stealth-payment-keys.md; this additive claim. This documentation follow-up does not alter another worker's branch or acceptance results.
+
+Acceptance: distinguish merged source, this proposed composition, hosted synthetic evidence and missing external evidence; give exact prerequisites and evidence fields for public-testnet/wallet and physical-device runs; preserve every release and integration gate; keep the 25-basis-point contract fee and all excluded products unchanged. No real-device, external-wallet, live Tor, public-testnet, main merge, payment activation or deployment success may be inferred from preparation.
+
 # Owner-ordered recovery/navigation integration — 2026-11-28
 
 Worker: ChatGPT coordinator 7127cc2b05b6. Branch: integration/owner-priority-20261128. Base: 0934ea094cb1db90293b74d2d1e9d9324e09a883.
