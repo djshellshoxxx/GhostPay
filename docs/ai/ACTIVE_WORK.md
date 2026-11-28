@@ -1,3 +1,47 @@
+# Owner-ordered recovery/navigation integration — 2026-11-28
+
+Worker: ChatGPT coordinator 7127cc2b05b6. Branch: integration/owner-priority-20261128. Base: 0934ea094cb1db90293b74d2d1e9d9324e09a883.
+
+User order: recovery/navigation (#4), scanner/recovery (#1), public-testnet independent recovery acceptance (#2), device/P14 qualification (#3), documentation (#5), then fee review keeping 0.25% (#6).
+
+This isolated candidate composes existing #770 (0a158a51), #773 (03c13775), #779 (3abf5528), and #776 (420961dd). Their original branches and ownership remain unchanged. Owned work: conflict resolutions, the unsupported-version interaction between recovery recognition and opening, its regression, the static help table's recovery-panel label after #773 renames it, and composition evidence.
+
+Acceptance: preserve the four existing PR behaviors, later-version feedback, locale policy and core-only routes; `apps/web/e2e/recovery-file-picker.spec.ts` covers unsupported-v2 selection without a password followed by successful valid-v1 public-record replacement; focused tests, typecheck, lint, build and applicable browser checks on this combined source; fresh hosted checks and independent review before integration. Integration lease generation 79 is held externally; no takeover based on timestamp. No main merge until the existing coordination gate is satisfied. Payments stay disabled; no contract, fee or archived-feature change.
+
+# Unified seller recovery file entry — 2026-11-28 UTC
+
+Worker: Codex recovery on `ux/nov28-recovery` from `70458ebe` for the UX audit recommendations.
+Owned paths: seller key recovery view and component, recovery-file recognition and tests, its localized strings, and the recovery acceptance spec.
+Acceptance: identify the supported seller backup before requesting a passphrase, preserve each importer's validation and key ownership safeguards, require explicit action, and reject unknown or ambiguous files.
+PR #773 qualification worker on `qa/773-picker-cases`, starting at `de411e8`, owns the recovery-file fixture and browser recovery cases. Check all four file types in fresh contexts and confirm their restored identities and key scopes.
+
+# Spec 18 export lows CR-1 and CR-3/UX-01 — 2026-11-28 UTC
+
+Worker: Claude Code cloud session ghostpay-consolidation-9xhtxg; branch `claude/ghostpay-consolidation-9xhtxg-spec18-lows`
+(base main `70458ebe`, #762; merged with main `0934ea09`, #768). Draft PR #779 only: no merge, no integration lock.
+
+Owned paths (exact): `packages/ux-vault/src/stealth-export-portable.ts` (the `encryptPaymentKeys` input check and the
+format detection helpers only), `packages/ux-vault/src/stealth-export-portable.test.ts`,
+`packages/ux-vault/src/stealth-export-portable.property.test.ts`, `apps/web/src/lib/stealthExport.ts` (one re-export),
+`apps/web/src/lib/paymentKeyExport.ts` (the final refusal of `openStealthExport` and its one import only),
+`apps/web/src/lib/paymentKeyExport.recovery.test.ts`, `scripts/recovery/stealth-export-recover.test.mjs` (one
+cross-implementation case), `docs/specs/18-stealth-keypair-export-formats.md` section 9 (one sentence), this entry.
+
+Acceptance: CR-1, an export in which any (record, secret) pair has a key that does not control its own record refuses
+with `error.stealthExport.keyDoesNotMatch` whatever the input order, a dropped duplicate included; identical duplicates
+still collapse; the conflict and tie-break rules are unchanged. CR-3/UX-01, a file that claims another version of a
+spec 18 family (`ghostpay-stealth-{public,keypair,master}-vN`, N not 1) opens with
+`error.stealthExport.unsupportedVersion` instead of `invalidFile`, as the reference decoder reports it;
+`detectStealthExportFormat` keeps its signature. Each regression red on main and green with its fix; ux-vault and web
+build, typecheck, lint and full tests; recovery node tests; i18n check; lean web build with its bundle scan.
+
+Overlap: open #773 calls `detectStealthExportFormat` (unchanged here) from `apps/web/src/lib/recoveryFile.ts`; open
+#769/#771/#773 do not touch `paymentKeyExport.ts` or `stealthExport.ts` (GitHub file lists, 2026-11-28); all three add
+entries to this file. Once #773 lands, its selection-time `recognizeRecoveryFile` should call
+`isUnsupportedStealthExportVersion` so a later-version file is named as such before `openStealthExport` runs.
+
+---
+
 # Static guide footer keyboard navigation
 
 Codex owns the page heading and footer link in `apps/web/{help,privacy}.html` and the matching
@@ -4240,6 +4284,17 @@ Worker: Codex on `fix/pages-offline-session` from main `f76904301cff0b24d65ea4e3
 
 Worker: Codex. Branch: `fix/364-responsive-pages`. Base: C1 #504 at `1a7447d58c08363209b6b9b67e9a6afad07d87f3` (main `f76904301cff0b24d65ea4e31cbf37d470db4d95`). Reuse #387/#512; do not edit the parent branch. Own shared app/static presentation styles, theme assets and references, affected layout regressions and a scoped handoff. Verify supported navigation, RPC controls, local assets, contrast, focus and reduced motion at 320/375/768/1280/1920 CSS pixels and native 200% zoom. Payment logic, deployment and other issue workstreams are outside this claim.
 
+## Beta usability and recovery guide corrections
+
+Codex coordinates this work on `fix/beta-usability-recovery-guides` from
+`70458ebe3ae4a5502d7c39ae25d37342dbde971b`. The guide worker owns the recovery text,
+jump links and file table in the static Help and Privacy pages. The Settings worker owns
+draft feedback, timeout editing, validation focus and the primary RPC test label. The receipt
+worker owns local download feedback, QR visibility, archive feedback and issued-time display.
+The invoice worker owns line-item focus and limit feedback. Each owns its focused regressions.
+The coordinator owns shared locale catalogs, integration and verification. PR #768 owns the
+separate skip-link and footer navigation changes.
+
 # Issue 364 static help, privacy and Circuit Drift documentation — 2026-11-25 (isolated)
 
 - Worker: single lead agent in this session (no delegated writers; read-only source-verification agents only). Owner of issue #364 documentation scope per the user's request on 2026-11-25.
@@ -5420,3 +5475,7 @@ respective owners. Use disposable fixtures and record only sanitized results.
 ## November 27 audit — approved Pages payment origin
 
 Worker Codex origin, branch `audit/nov27-origin-87060`, base `b890a76603b924829fdbe2b4fb2c5626f0cf4e36`. Own the Pages build origin, lean manifest and wallet gates, smoke origin checks, corresponding workflow arguments, docs and regressions. Preserve the signed manifest, on-chain read-back, shared-testnet decision and explicit local fixture. Acceptance requires zero wallet requests on origin mismatch, working approved-origin payment and manifest-free demo, and an independent post-deployment origin check. Coordinate workflow hunks with the deployment archive worker.
+
+## Pages home feature guide — 2026-11-28
+
+Worker: Codex, branch `pages/current-beta-feature-guide`, base `70458ebe3ae4a5502d7c39ae25d37342dbde971b`. Scope: the Home feature directory, scoped styling using the Circuit Drift Labs palette, the last footer line (including the no-script entry), corresponding locale entries and homepage acceptance coverage. Verify the eight non-home lean routes, demo/testnet wording, responsive layout and theme choices. Keep overlapping help, translations and accessibility edits separate from these additions.
