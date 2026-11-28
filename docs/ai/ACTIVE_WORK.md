@@ -1,3 +1,35 @@
+# Owner priority 3: bounded device-lab follow-up — 2026-11-28 UTC
+
+Worker: ChatGPT `/root/fee_analysis`, delegated by the lead coordinator.
+Branch: `fix/owner-device-lab-20261128`; base PR #783 at
+`5dacc4feb993f2460b0d64e96850c159eb65c866`; current main instructions checked at
+`0934ea094cb1db90293b74d2d1e9d9324e09a883`.
+Owned paths: `tools/device-compatibility/serve.py`, a narrow standard-library
+functional test in that directory, the five existing action version comments in
+`.github/workflows/device-compatibility.yml`, and this additive claim/evidence.
+Acceptance: precomputed exact routes serve only the selected snapshot and QA files;
+MIME headers use closed values; optional HTTPS requires TLS 1.2 or later; existing
+root/QA/asset/build-identity behavior and loopback-default/LAN-TLS requirement are
+preserved; ordinary local page/asset/404/content-type/TLS tests and repository
+secret/action-pin scans pass. No deployment-target or vulnerability-reproduction
+testing. Original #783 refs remain untouched; no #782 edits or inclusion in #778's
+one-release scope; no app activation, physical-device claims or remote publication.
+The lead independently reviews this local follow-up and controls any publication.
+
+Local evidence (Python 3.12.14 / OpenSSL 3.5.8):
+- `python3 -m unittest discover -s tools/device-compatibility -p test_serve.py -v`:
+  unchanged donor server 7 passed / 3 failed (new files entering a running snapshot,
+  changed bytes diverging from its digest, absent explicit TLS minimum); candidate
+  10 passed. These are ordinary synthetic local fixture/configuration checks.
+- `bash scripts/scan-secrets.sh`, `bash scripts/check-actions-pinned.sh` (126 pinned
+  references), and `git diff --check`: passed.
+- Existing action SHAs verified against upstream tag refs: checkout v7.0.1,
+  upload-artifact v7.0.2, download-artifact v8.0.2. Only comments changed.
+- Application bytes, native runners, case catalog and prior evidence are unchanged.
+  Hosted CodeQL and full PR qualification have not run for this follow-up; the
+  five donor alerts are not claimed cleared. Physical hardware, external wallets
+  and live Tor were not exercised. Snapshot bytes now stay fixed until restart.
+
 # Static guide footer keyboard navigation
 
 Codex owns the page heading and footer link in `apps/web/{help,privacy}.html` and the matching
