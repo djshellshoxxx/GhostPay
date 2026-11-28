@@ -5,25 +5,57 @@ import json
 import ssl
 from functools import partial
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from mimetypes import guess_type
 from pathlib import Path
+from types import MappingProxyType
 from urllib.parse import urlsplit, unquote
 
 HERE = Path(__file__).resolve().parent
+CONTENT_TYPES = {
+    ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript",
+    ".css": "text/css", ".json": "application/json", ".map": "application/json",
+    ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp",
+    ".ico": "image/vnd.microsoft.icon", ".woff": "font/woff", ".woff2": "font/woff2",
+    ".wasm": "application/wasm", ".webmanifest": "application/manifest+json",
+    ".txt": "text/plain", ".md": "text/markdown",
+}
 
-def build_id(root):
-    digest = hashlib.sha256()
+def read_snapshot(root):
+    """Capture trusted files before listening; preserve the existing digest order."""
+    files = {}
     for path in sorted(root.rglob("*")):
         if path.is_symlink():
             raise ValueError("Use a build directory without symbolic links")
         if path.is_file():
-            relative = path.relative_to(root).as_posix()
-            digest.update(relative.encode() + b"\0" + hashlib.sha256(path.read_bytes()).digest())
+            files[path.relative_to(root).as_posix()] = path.read_bytes()
+    return files
+
+def snapshot_id(files):
+    digest = hashlib.sha256()
+    for relative, data in files.items():
+        digest.update(relative.encode() + b"\0" + hashlib.sha256(data).digest())
     return digest.hexdigest()
 
+def build_id(root):
+    return snapshot_id(read_snapshot(root))
+
+def snapshot_routes(files, prefix=""):
+    routes = {}
+    for relative, data in files.items():
+        parts = Path(relative).parts
+        if any(part.startswith(".") for part in parts) or "\\" in relative:
+            continue
+        if not prefix and parts[0] == "qa":
+            continue  # The companion page owns this prefix, as before.
+        mime = CONTENT_TYPES.get(Path(relative).suffix.lower(), "application/octet-stream")
+        routes[prefix + "/" + relative] = (data, mime)
+        if relative == "index.html":
+            routes[prefix + "/"] = (data, mime)
+    return routes
+
 class Handler(BaseHTTPRequestHandler):
-    def __init__(self, *args, build, identity, **kwargs):
-        self.build, self.identity = build, identity
+    def __init__(self, *args, routes, **kwargs):
+        self.routes = routes
         super().__init__(*args, **kwargs)
 
     def log_message(self, *args):
@@ -31,19 +63,10 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         route = unquote(urlsplit(self.path).path)
-        if route == "/qa/build.json":
-            data, mime = json.dumps(self.identity).encode(), "application/json"
-        else:
-            is_qa = route.startswith("/qa/")
-            root = HERE / "web" if is_qa else self.build
-            relative = route[4:] if is_qa else route.lstrip("/")
-            if any(part.startswith(".") for part in Path(relative).parts) or "\\" in relative:
-                return self.send_error(404)
-            path = (root / (relative or "index.html")).resolve()
-            if root not in path.parents or not path.is_file():
-                return self.send_error(404)
-            data = path.read_bytes()
-            mime = guess_type(str(path))[0] or "application/octet-stream"
+        entry = self.routes.get(route)
+        if entry is None:
+            return self.send_error(404)
+        data, mime = entry
         self.send_response(200)
         self.send_header("Content-Type", mime)
         self.send_header("Content-Length", str(len(data)))
@@ -60,11 +83,15 @@ def make_server(root, host, port, revision):
     root = root.resolve()
     if not (root / "index.html").is_file() or not (root / "assets").is_dir():
         raise ValueError("Select the built apps/web/dist directory")
-    metadata = json.loads((root / "build-info.json").read_text())
+    files = read_snapshot(root)
+    metadata = json.loads(files["build-info.json"])
     if metadata.get("commit") != revision:
         raise ValueError("The supplied source revision differs from build-info.json")
-    identity = {"source": revision, "tree_sha256": build_id(root)}
-    return ThreadingHTTPServer((host, port), partial(Handler, build=root, identity=identity))
+    identity = {"source": revision, "tree_sha256": snapshot_id(files)}
+    routes = snapshot_routes(files)
+    routes.update(snapshot_routes(read_snapshot(HERE / "web"), "/qa"))
+    routes["/qa/build.json"] = (json.dumps(identity).encode(), "application/json")
+    return ThreadingHTTPServer((host, port), partial(Handler, routes=MappingProxyType(routes)))
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
@@ -88,6 +115,7 @@ if __name__ == "__main__":
     server = make_server(args.build, args.bind, args.port, args.revision or info["source"])
     if args.cert:
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        context.minimum_version = ssl.TLSVersion.TLSv1_2
         context.load_cert_chain(args.cert, args.key)
         server.socket = context.wrap_socket(server.socket, server_side=True)
     print(f'Open {"https" if args.cert else "http"}://{args.bind}:{server.server_port}/qa/', flush=True)

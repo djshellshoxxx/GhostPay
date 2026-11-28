@@ -1,0 +1,160 @@
+"""Ordinary local fixture checks for the compatibility server (stdlib only)."""
+import contextlib
+import hashlib
+import http.client
+import io
+import json
+from pathlib import Path
+import runpy
+import ssl
+import tempfile
+import threading
+from types import SimpleNamespace
+import unittest
+from unittest import mock
+
+import serve
+
+
+class SnapshotServerTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        self.revision = "1" * 40
+        (self.root / "assets").mkdir()
+        self.files = {
+            "index.html": b"<!doctype html><title>Local fixture</title>",
+            "help.html": b"<!doctype html><title>Help</title>",
+            "assets/main.js": b"export const fixture = true;",
+            "assets/main.css": b"body { color: black; }",
+            "assets/icon.svg": b"<svg xmlns=\"http://www.w3.org/2000/svg\"/>",
+            "assets/sample.bin": b"local fixture bytes",
+            "build-info.json": json.dumps({"commit": self.revision}).encode(),
+        }
+        for relative, data in self.files.items():
+            (self.root / relative).write_bytes(data)
+
+    @contextlib.contextmanager
+    def running_server(self):
+        server = serve.make_server(self.root, "127.0.0.1", 0, self.revision)
+        thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": .01})
+        thread.start()
+        try:
+            yield server
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join(timeout=2)
+
+    def get(self, server, route):
+        connection = http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=3)
+        try:
+            connection.request("GET", route)
+            response = connection.getresponse()
+            return response.status, dict(response.getheaders()), response.read()
+        finally:
+            connection.close()
+
+    def test_root_and_qa_pages_keep_their_routes(self):
+        with self.running_server() as server:
+            for route in ["/", "/?compat=1", "/index.html", "/help.html"]:
+                with self.subTest(route=route):
+                    status, headers, data = self.get(server, route)
+                    self.assertEqual(status, 200)
+                    self.assertEqual(headers["Content-Type"], "text/html")
+                    self.assertEqual(headers["Cache-Control"], "no-store")
+                    self.assertEqual(headers["Referrer-Policy"], "no-referrer")
+                    self.assertEqual(headers["Content-Security-Policy"],
+                                     "connect-src 'self'; frame-ancestors 'self'; form-action 'none'")
+                    self.assertEqual(data, self.files["help.html" if route == "/help.html" else "index.html"])
+            for route in ["/qa/", "/qa/index.html"]:
+                status, headers, data = self.get(server, route)
+                self.assertEqual(status, 200)
+                self.assertEqual(headers["Content-Type"], "text/html")
+                self.assertEqual(data, (serve.HERE / "web/index.html").read_bytes())
+            status, headers, data = self.get(server, "/qa/check.js")
+            self.assertEqual(status, 200)
+            self.assertIn(headers["Content-Type"], ["text/javascript", "application/javascript"])
+            self.assertEqual(data, (serve.HERE / "web/check.js").read_bytes())
+
+    def test_assets_have_expected_bytes_and_closed_content_types(self):
+        expected = {"main.js": "text/javascript", "main.css": "text/css",
+                    "icon.svg": "image/svg+xml", "sample.bin": "application/octet-stream"}
+        with self.running_server() as server:
+            for name, mime in expected.items():
+                with self.subTest(asset=name):
+                    status, headers, data = self.get(server, "/assets/" + name)
+                    self.assertEqual(status, 200)
+                    self.assertEqual(headers["Content-Type"], mime)
+                    self.assertEqual(data, self.files["assets/" + name])
+                    self.assertEqual(int(headers["Content-Length"]), len(data))
+
+    def test_unknown_routes_and_directories_are_not_pages(self):
+        with self.running_server() as server:
+            for route in ["/missing.html", "/assets/", "/qa/missing.json"]:
+                with self.subTest(route=route):
+                    self.assertEqual(self.get(server, route)[0], 404)
+
+    def test_files_added_after_start_do_not_join_the_identified_snapshot(self):
+        with self.running_server() as server:
+            (self.root / "later.txt").write_text("not in the started snapshot")
+            self.assertEqual(self.get(server, "/later.txt")[0], 404)
+
+    def test_served_snapshot_and_build_identity_remain_consistent(self):
+        original_id = serve.build_id(self.root)
+        with self.running_server() as server:
+            (self.root / "assets/main.js").write_text("changed after server startup")
+            self.assertEqual(self.get(server, "/assets/main.js")[2], self.files["assets/main.js"])
+            status, headers, body = self.get(server, "/qa/build.json")
+            self.assertEqual(status, 200)
+            self.assertEqual(headers["Content-Type"], "application/json")
+            self.assertEqual(json.loads(body), {"source": self.revision, "tree_sha256": original_id})
+
+    def test_build_digest_preserves_the_existing_file_order_and_format(self):
+        # A directory and a similarly named file exercise the existing Path ordering.
+        (self.root / "assets-info.txt").write_text("ordinary build metadata")
+        digest = hashlib.sha256()
+        for path in sorted(self.root.rglob("*")):
+            if path.is_file():
+                digest.update(path.relative_to(self.root).as_posix().encode() + b"\0" +
+                              hashlib.sha256(path.read_bytes()).digest())
+        self.assertEqual(serve.build_id(self.root), digest.hexdigest())
+
+    def test_build_source_must_match_before_server_creation(self):
+        with mock.patch.object(serve, "ThreadingHTTPServer") as factory:
+            with self.assertRaisesRegex(ValueError, "source revision differs"):
+                serve.make_server(self.root, "127.0.0.1", 0, "2" * 40)
+            factory.assert_not_called()
+
+    def run_cli(self, extra):
+        args = [str(serve.HERE / "serve.py"), "--build", str(self.root), "--revision", self.revision, *extra]
+        with mock.patch("sys.argv", args), contextlib.redirect_stdout(io.StringIO()):
+            runpy.run_path(str(serve.HERE / "serve.py"), run_name="__main__")
+
+    def test_cli_defaults_to_loopback(self):
+        with mock.patch("http.server.ThreadingHTTPServer") as factory:
+            self.run_cli([])
+            self.assertEqual(factory.call_args.args[0], ("127.0.0.1", 4173))
+
+    def test_cli_refuses_plain_lan_and_incomplete_tls_options_before_binding(self):
+        for options in [["--bind", "0.0.0.0"], ["--cert", "lab-cert.pem"], ["--key", "lab-key.pem"]]:
+            with self.subTest(options=options), mock.patch("http.server.ThreadingHTTPServer") as factory:
+                with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as outcome:
+                    self.run_cli(options)
+                self.assertEqual(outcome.exception.code, 2)
+                factory.assert_not_called()
+
+    def test_optional_tls_explicitly_requires_at_least_tls_12(self):
+        context = SimpleNamespace(minimum_version=ssl.TLSVersion.MINIMUM_SUPPORTED,
+                                  load_cert_chain=mock.Mock(), wrap_socket=mock.Mock())
+        with mock.patch("http.server.ThreadingHTTPServer"), mock.patch("ssl.SSLContext", return_value=context) as factory:
+            self.run_cli(["--cert", "lab-cert.pem", "--key", "lab-key.pem"])
+        factory.assert_called_once_with(ssl.PROTOCOL_TLS_SERVER)
+        self.assertEqual(context.minimum_version, ssl.TLSVersion.TLSv1_2)
+        context.load_cert_chain.assert_called_once_with(Path("lab-cert.pem"), Path("lab-key.pem"))
+        self.assertTrue(context.wrap_socket.call_args.kwargs["server_side"])
+
+
+if __name__ == "__main__":
+    unittest.main()
