@@ -24,7 +24,9 @@ No production application, contract, chain, fee, dependency or deployment behavi
 | Final all-entry-point counter correction | 19 private-checkpoint tests passed again. |
 | Final web TypeScript/full web lint | Passed. |
 | Independent review | Both patches approved; request-counter finding fixed and re-reviewed. |
-| Full web coverage/no-coverage suites | Running at this checkpoint; no pass claimed yet. |
+| Initial full web coverage run | 4,870 passed, one failed, 49 skipped (including local Anvil-dependent cases). Failure: the unchanged cancellation test's one-second wait for a read after real vault authorization. |
+| Isolated timing diagnosis | The same test passed without coverage and failed under v8 coverage. A bounded 30-second wait, matching adjacent real-crypto waits, preserves cancellation assertions. All eight tests in the file then passed under coverage; one focused file does not meet repository-wide coverage thresholds. |
+| Full web coverage/no-coverage suites after correction | Rerunning; no full-suite pass claimed at this checkpoint. |
 | Browser journeys | Not run locally: executable unavailable. Full/lean resulting-head CI required. |
 
 Keep draft until resulting-head gates pass. Corrected expectations do not waive coverage or establish external-wallet, public-testnet or device qualification. The held integration lease is a separate merge gate; this work does not acquire it or deploy.

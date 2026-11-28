@@ -118,7 +118,7 @@ describe('Scan > Payment details (spec 18)', () => {
     await user.click(within(row).getByRole('button', { name: 'Prepare the private key download' }));
     await user.click(within(row).getByRole('button', { name: 'Download the private key' }));
     try {
-      await waitFor(() => { expect(read).toHaveBeenCalledOnce(); });
+      await waitFor(() => { expect(read).toHaveBeenCalledOnce(); }, { timeout: 30_000 });
       const signal = read.mock.calls[0]?.[0];
       expect(signal?.aborted).toBe(false);
       await user.click(within(row).getByRole('button', { name: 'Cancel' }));
