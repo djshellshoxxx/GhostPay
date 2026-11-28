@@ -1,3 +1,44 @@
+# Owner priority 3: device-lab hosted evidence checkpoint — 2026-11-28 23:42 UTC
+
+Worker: ChatGPT `/root/fee_analysis`, delegated by the lead coordinator.
+This continuation owns only this additive evidence record. Local branch:
+`fix/owner-device-lab-evidence-20261128`; publication branch:
+`fix/owner-device-lab-20261128`; expected publication parent:
+`8fbff1588dee488a96a9a20c33e7293c26b8c670`. Acceptance is exact-tree publication
+under that expected head and an observed CodeQL result, without changing runtime,
+workflow configuration, alert dispositions, original donor refs or the lease.
+
+Evidence is for published source `8fbff1588dee488a96a9a20c33e7293c26b8c670`,
+tree `79cfda538039aa4961b59b1feb0396a5a0087414`:
+
+- [Native browser run 46202017918](https://github.com/djshellshoxxx/GhostPay/actions/runs/46202017918)
+  completed **five of five** installed-browser smoke jobs: Windows Server 2025
+  Firefox 160.0.1, Edge 158.0.4370.33 and Chrome 158.0.8127.89; macOS 15 Safari 27.2
+  and Chrome 158.0.8127.36. The logs identify tested merge `e63f2d63`, whose tree
+  equals the source tree above. These hosted desktop VM results cover the existing
+  capability/navigation/layout smoke; they are not physical-device acceptance.
+- [Secrets and action-pin job 141156148083](https://github.com/djshellshoxxx/GhostPay/actions/runs/46202017958/job/141156148083)
+  passed and reports all **126** action references pinned with version comments.
+  This is current candidate evidence for the repaired pin-policy failure.
+- The lead independently reviewed local candidate `e7f206b6` (the same source tree)
+  and reran all ten local server tests: passed. Broader independent review of the
+  full QA-tooling composition against main remains pending at this checkpoint.
+- The lead retargeted draft [#790](https://github.com/djshellshoxxx/GhostPay/pull/790)
+  to main `0934ea094cb1db90293b74d2d1e9d9324e09a883` at 23:39:23 UTC. It now
+  presents #783 plus the four-path repair. The new main-target merge `eb4fb348`
+  has the same tree as the tested merge; original #783 remains unchanged.
+- After retargeting, raw Actions runs and head checks still showed **no CodeQL run**
+  for `8fbff158`. GitHub-managed default setup uses `on: dynamic`; no repository
+  CodeQL workflow was found. The five earlier donor alerts are **not cleared by
+  the native or pin passes**. This documentation checkpoint records the actual
+  evidence and leaves fresh CodeQL analysis and applicable resulting-head gates
+  required. Observe the synchronized main-target PR; if analysis does not start,
+  report the gap rather than changing gates or dismissing findings.
+
+The source remains a draft QA-lab proposal. No physical camera, OS picker,
+external-wallet or live-Tor pass is claimed. The earlier local-only checkpoint
+below is superseded only by the specifically identified hosted results above.
+
 # Owner priority 3: bounded device-lab follow-up — 2026-11-28 UTC
 
 Worker: ChatGPT `/root/fee_analysis`, delegated by the lead coordinator.
