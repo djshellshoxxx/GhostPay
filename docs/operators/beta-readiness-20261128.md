@@ -6,7 +6,7 @@ Engineering checkpoint for the owner's order **#4 → #1 → #2 → #3 → #5 �
 
 - Main inspected: `0934ea094cb1db90293b74d2d1e9d9324e09a883`.
 - Recovery/navigation candidate: [#789](https://github.com/djshellshoxxx/GhostPay/pull/789), commit `8ce1298ffe1aeec26525e8da42921593b489e6af`, tree `72175dc856dd1997672b4a90b1c52e54c5c7df6d`. It composes #770, #773, #779 and #776 with two interaction corrections. See [composition evidence](../ai/OWNER_ORDER_STAGE4_20261128.md). Final-head hosted qualification remains required.
-- Scanner/recovery: [#784](https://github.com/djshellshoxxx/GhostPay/pull/784), head `3f3e69cb0d21033e149d4a0f56852ca874929408`. A separate corrective candidate is being prepared; original branch and donor refs remain preserved.
+- Scanner/recovery: [#784](https://github.com/djshellshoxxx/GhostPay/pull/784), head `3f3e69cb0d21033e149d4a0f56852ca874929408`. Separate corrective draft [#792](https://github.com/djshellshoxxx/GhostPay/pull/792), initially `b2089daeef371870750d6aaf34d9c534aff8571d`, preserves the original branch/donors. It repairs synthetic storage and lock/replay/disclosure acceptance tests, without changing production code. Its initial local full-web run had one remaining failure, 4,870 passes and 49 skips; the PR is the live record for investigation and resulting-head gates, not a completed acceptance claim.
 - The integration lease remains held. Elapsed time or a passing draft does not release ownership. This record changes no deployment, payment activation or publication gate.
 
 ## #2 — Payment, testnet and independent recovery
@@ -21,6 +21,8 @@ The target is one complete approved EVM chain/asset route: create → pay → di
 | Public testnet | No external payment/recovery evidence produced here; demonstration has no enabled chains. | Approved deployment, signed manifest and operator-controlled funded test wallet. |
 | External wallet | Portable-reader/synthetic-wallet results do not qualify an installed wallet. | Import a disposable payment key and spend the original payment; record versions and public evidence. |
 | Release | Signing, analyzer, provenance, exclusion and publication gates remain. | Complete them for the final candidate; old runs do not qualify changed bytes. |
+
+**Sweep dependency distinction:** #772 and #774 are competing implementations, not stacked fixes. #772 recomputes and binds a reviewed transaction digest, fee budget, proceeds and simulation. #774 targets `primary/sweep-review-20261128` and adds live expiry checks to its different `signReviewedDirectSweep` API, which #772 does not contain. Their original branches remain preserved. Keep their qualification corrections separate; select and review one carrier design before combining signing behavior. Independent external-wallet recovery acceptance can be prepared without silently choosing or merging both designs.
 
 ### Prepared external execution
 
@@ -65,6 +67,8 @@ Device/browser failure triage and the remaining P14 evidence review have started
 | Tor/network claims | Separately qualify actual Tor Browser/network behavior before making that claim. The page cannot force a wallet extension to use its route. No live Tor pass is claimed. |
 
 Physical devices, installed external wallets and a live Tor route have not been demonstrated in this work. Their rows remain open. Use #783's device lab and #782's mobile harness as source-pinned tooling where suitable; historical evidence does not qualify a different build. #782 remains outside #778's separately authorized one-release scope.
+
+Draft [#790](https://github.com/djshellshoxxx/GhostPay/pull/790), head `8fbff1588dee488a96a9a20c33e7293c26b8c670`, proposes a bounded follow-up to #783: a fixed snapshot/route map for the QA server, closed content-type values, explicit TLS 1.2 minimum and the five required action-version comments. Ten local functional tests and independent source review passed. Hosted analysis and installed-browser checks must qualify that head; no physical-device or live-wallet pass follows from this server repair. #782's unresolved emulator/simulator timeouts also remain separate from demonstrated application failures.
 
 ## Documentation and fee follow-through
 
