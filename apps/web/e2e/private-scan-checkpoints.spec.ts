@@ -198,7 +198,9 @@ test('a resumed archive drops an orphaned payment and rejects the tab still scan
     await openScan(stale);
     let held = false;
     await stale.route(`${RPC}/**`, async (route) => {
-      if (route.request().method() === 'POST' && route.request().postDataJSON().method === 'eth_blockNumber' && !held) {
+      const request = route.request();
+      const body: unknown = request.method() === 'POST' ? request.postDataJSON() : undefined;
+      if (typeof body === 'object' && body !== null && !Array.isArray(body) && 'method' in body && body.method === 'eth_blockNumber' && !held) {
         held = true;
         await gate;
       }
