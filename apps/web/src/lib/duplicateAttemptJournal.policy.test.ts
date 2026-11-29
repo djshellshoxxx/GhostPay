@@ -7,8 +7,15 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  ATTEMPT_JOURNAL_KEY, beginAttempt, inspectAttemptJournalMirror, readAttempts, type AttemptStorage,
+  ATTEMPT_JOURNAL_KEY, beginAttempt, clearAttempt, finishAttempt, finishReturnedAttempt,
+  inspectAttemptJournalMirror, readAttempts, readReturnedAttempts, withAttemptJournal,
+  type AttemptStorage, type WalletAttempt,
 } from './duplicateAttemptJournal';
+
+import { updateJournalSnapshot } from './attemptJournalStorage';
+import { createTestLocks } from '../test/locks';
+import { MockWallet } from '../test/mockWallet';
+import { connectWallet, sendViaWallet } from './wallet';
 
 const keyOf = (n: number): string => `0x${(n + 1).toString(16).padStart(64, '0')}`;
 const account = `0x${'1'.repeat(40)}`;
@@ -255,5 +262,151 @@ describe('QA-I1: default browser mirror diagnostics', () => {
     expect(spies.open).not.toHaveBeenCalled();
     expect(spies.request).not.toHaveBeenCalled();
     expect(legacy.getItem(ATTEMPT_JOURNAL_KEY)).toBe(validRaw);
+  });
+});
+
+describe('REV-I6: serialized capacity and late completion boundaries', () => {
+  const cap = 100_000;
+  const now = 1_700_000_000_000;
+  const unknown = (n: number): WalletAttempt => ({
+    ...input(n), id: `00000000-0000-4000-8000-${n.toString(16).padStart(12, '0')}`,
+    createdAt: now, status: 'unknown',
+  });
+  const completed = (record: WalletAttempt, hash: string): WalletAttempt => ({
+    ...record, status: 'submitted', hash,
+  });
+  const length = (records: readonly WalletAttempt[]): number => JSON.stringify(records).length;
+  const growth = length([completed(unknown(200), keyOf(9000))]) - length([unknown(200)]);
+  const admissionSize = length([unknown(200)]) - 1;
+
+  // Use only schema-valid ASCII fields. Whitespace padding would disappear when
+  // the real journal serializes again and would not exercise the write boundary.
+  function sizedRecords(target: number): WalletAttempt[] {
+    const rows: WalletAttempt[] = Array.from({ length: 110 }, (_, n) => ({
+      ...completed({ ...unknown(n), createdAt: 1 }, keyOf(1000 + n)),
+      txDigest: keyOf(4000 + n), nonce: 0,
+      replacements: Array.from({ length: 8 }, (_unused, i) => keyOf(2000 + n * 8 + i)),
+    }));
+    for (let i = 0; i < rows.length && length(rows) > target; i++) {
+      const row = rows[i]!;
+      // Retain the replacements field and at least one valid replacement.
+      for (let count = 7; count >= 1 && length(rows) > target; count--) {
+        rows[i] = { ...row, replacements: row.replacements!.slice(0, count) };
+      }
+    }
+    // Fill the remaining small gap with safe-integer timestamp digits.
+    for (let i = 0; i < rows.length && length(rows) < target; i++) {
+      rows[i] = { ...rows[i]!, createdAt: 10 ** Math.min(12, target - length(rows)) };
+    }
+    expect(length(rows)).toBe(target);
+    expect(readAttempts(memory(JSON.stringify(rows)))).toEqual(rows);
+    return rows;
+  }
+
+  beforeEach(() => {
+    window.localStorage.clear();
+    window.sessionStorage.clear();
+    vi.spyOn(Date, 'now').mockReturnValue(now);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    window.localStorage.clear();
+    window.sessionStorage.clear();
+  });
+
+  it('admits a record when its returned hash fits exactly at the unchanged byte cap', () => {
+    const rows = sizedRecords(cap - admissionSize - growth);
+    const store = memory(JSON.stringify(rows));
+    const attempt = beginAttempt(input(200), store);
+    finishAttempt(attempt, keyOf(9000), store);
+    expect(store.raw()).toHaveLength(cap);
+    expect(readAttempts(store)).toEqual([...rows, completed(attempt, keyOf(9000))]);
+  });
+
+  it('refuses a new admission when its unknown fits but its returned hash cannot fit', () => {
+    const rows = sizedRecords(cap - admissionSize);
+    const raw = JSON.stringify(rows);
+    const store = memory(raw);
+    expect(length([...rows, unknown(200)])).toBe(cap);
+    expect(length([...rows, completed(unknown(200), keyOf(9000))])).toBe(cap + growth);
+    expect(() => beginAttempt(input(200), store)).toThrow();
+    expect(store.raw()).toBe(raw);
+  });
+
+  it('reserves completion capacity for an already outstanding unknown, not just the new admission', () => {
+    const prior = unknown(200);
+    const rows = sizedRecords(cap - 2 * admissionSize - growth);
+    const raw = JSON.stringify([...rows, prior]);
+    const store = memory(raw);
+    expect(length([...rows, completed(prior, keyOf(9000)), unknown(201)])).toBe(cap);
+    expect(() => beginAttempt(input(201), store)).toThrow();
+    expect(store.raw()).toBe(raw);
+    finishAttempt(prior, keyOf(9000), store);
+    expect(readAttempts(store)).toEqual([...rows, completed(prior, keyOf(9000))]);
+  });
+
+  it.each([false, true])('retains both outcomes from an older admission snapshot in either completion order (reverse=%s)', async (reverse) => {
+    const first = unknown(200);
+    const second = unknown(201);
+    const rows = sizedRecords(cap - 2 * admissionSize - growth);
+    const store = memory(JSON.stringify([...rows, first, second]));
+    const access = { storage: store, lockManager: createTestLocks() };
+    const order = reverse ? [second, first] : [first, second];
+    const one = order[0]!;
+    const two = order[1]!;
+    // This snapshot models records admitted under the original v1 policy.
+    // A new admission guard alone cannot fix a previously admitted outcome.
+    await finishReturnedAttempt(one, keyOf(9000), access);
+    const committed = store.raw();
+    expect(committed).toHaveLength(cap);
+    await expect(finishReturnedAttempt(two, keyOf(9001), access)).rejects.toThrow();
+    expect(store.raw()).toBe(committed);
+    expect(readReturnedAttempts(store)).toEqual([completed(two, keyOf(9001))]);
+    expect(JSON.parse(committed!)).toEqual([...rows, two, completed(one, keyOf(9000))]);
+  });
+
+  it('preserves a late returned hash in the fallback when a confirmed clear was followed by a full old-writer admission', async () => {
+    const rows = Array.from({ length: 128 }, (_, n) => unknown(n));
+    const prior = rows[0]!;
+    const store = memory(JSON.stringify(rows));
+    clearAttempt(prior.id, true, store);
+    // Model an older writer that can fill the freed record slot without a
+    // reservation for the cleared but still outstanding request.
+    const replacement = unknown(200);
+    const oldWriterRaw = JSON.stringify([...rows.slice(1), replacement]);
+    store.setItem(ATTEMPT_JOURNAL_KEY, oldWriterRaw);
+    expect(readAttempts(store)).toHaveLength(128);
+    await expect(finishReturnedAttempt(prior, keyOf(9000), { storage: store, lockManager: createTestLocks() })).rejects.toThrow();
+    expect(store.raw()).toBe(oldWriterRaw);
+    expect(readReturnedAttempts(store)).toEqual([completed(prior, keyOf(9000))]);
+    expect(() => readAttempts(store)).toThrow();
+  });
+
+  it('checks the authoritative union before any synthetic wallet send, including committed, mirror and legacy records', async () => {
+    // A real wallet admission includes txDigest, unlike the simple helper input.
+    const digestSize = length([{ ...unknown(200), txDigest: keyOf(9002) }]) - length([unknown(200)]);
+    const rows = sizedRecords(cap - admissionSize - digestSize);
+    const committed = JSON.stringify(rows.slice(0, 40));
+    const mirror = JSON.stringify(rows.slice(40, 80));
+    const legacy = JSON.stringify(rows.slice(80));
+    await updateJournalSnapshot(() => ({ result: undefined, snapshot: committed }));
+    window.localStorage.setItem(ATTEMPT_JOURNAL_KEY, mirror);
+    window.sessionStorage.setItem(ATTEMPT_JOURNAL_KEY, legacy);
+    const wallet = new MockWallet({ account, chainId: 84532 });
+    const session = await connectWallet({ id: 'mock', name: 'Mock', kind: 'injected', provider: wallet }, 84532);
+    const lockManager = createTestLocks();
+    const scope = keyOf(10000);
+    await expect(sendViaWallet(session, { to: account, data: '0x', value: 1n }, undefined, {
+      kind: 'payment', scope, lockManager,
+    })).rejects.toThrow();
+    // Account/chain validation reads are allowed; sending/signing is not.
+    expect(wallet.calls.filter((call) => call.method === 'eth_sendTransaction' || call.method.startsWith('eth_sign'))).toEqual([]);
+    expect(wallet.sent).toBeUndefined();
+    expect(readAttempts()).toEqual(rows);
+    const saved = await updateJournalSnapshot((snapshot) => ({ result: snapshot, snapshot: snapshot as string }));
+    expect(saved.result).toBe(JSON.stringify(rows));
+    // Verify ordinary journal reads agree with the committed evidence after migration.
+    await withAttemptJournal(() => undefined, { lockManager });
+    expect(readAttempts()).toEqual(rows);
   });
 });
