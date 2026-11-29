@@ -5424,3 +5424,7 @@ respective owners. Use disposable fixtures and record only sanitized results.
 ## November 27 audit — approved Pages payment origin
 
 Worker Codex origin, branch `audit/nov27-origin-87060`, base `b890a76603b924829fdbe2b4fb2c5626f0cf4e36`. Own the Pages build origin, lean manifest and wallet gates, smoke origin checks, corresponding workflow arguments, docs and regressions. Preserve the signed manifest, on-chain read-back, shared-testnet decision and explicit local fixture. Acceptance requires zero wallet requests on origin mismatch, working approved-origin payment and manifest-free demo, and an independent post-deployment origin check. Coordinate workflow hunks with the deployment archive worker.
+
+
+# Shielded browser proof acceptance oracle — 2026-11-29
+Worker: ChatGPT continuation cycle 7; branch `test/pool-browser-acceptance-oracle-20261129`, stacked exclusively on #803 at `5e416d1eb9eaa3a465811369644def6db8c4ed0b`; main `0934ea094cb1db90293b74d2d1e9d9324e09a883`. Owned new paths `packages/pool-circuits/scripts/browser-proof-acceptance{,.test}.mjs`, additive claim and package test command only. Acceptance: exact pinned expected signals, actual verifier positive result and deliberate changed-signal negative control required; synthetic injected verifier tests run locally; actual cryptographic/browser tests remain separate and mandatory. No #799/#802 branch writes, no ceremony changes, no release or main merge; integration lock generation 79 held externally.
