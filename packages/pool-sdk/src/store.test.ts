@@ -1,3 +1,4 @@
+import { scrypt } from '@noble/hashes/scrypt.js';
 import { describe, expect, it } from 'vitest';
 import { PoolSdkError } from './errors.js';
 import { MAX_VALUE, SNARK_SCALAR_FIELD } from './field.js';
@@ -86,6 +87,38 @@ describe('note record bounds', () => {
 });
 
 describe('seed backup', () => {
+  it.each([0, 1, 15])('refuses export of an unusable %i-byte seed before randomness', async (length) => {
+    const seed = new Uint8Array(length).fill(42);
+    const rng = { getRandomValues: <T extends ArrayBufferView | null>(_a: T): T => { throw new Error('unexpected randomness'); } };
+    await expect(exportSeedEncrypted((f) => f(seed), 'synthetic passphrase', { logN: 10, rng })).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+    expect(seed).toEqual(new Uint8Array(length).fill(42));
+  });
+
+  it.each([0, 1, 15])('rejects an authenticated legacy backup containing a %i-byte seed', async (length) => {
+    const salt = new Uint8Array(16).fill(7);
+    const iv = new Uint8Array(12).fill(8);
+    const raw = scrypt(new TextEncoder().encode('synthetic passphrase'), salt, { N: 1024, r: 8, p: 1, dkLen: 32 });
+    const key = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt']);
+    raw.fill(0);
+    const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: new TextEncoder().encode('ghostpay/pool-notes/v1') }, key, new Uint8Array(length).fill(42));
+    const blob = JSON.stringify({ v: 1, logN: 10, salt: Buffer.from(salt).toString('base64'), iv: Buffer.from(iv).toString('base64'), ct: Buffer.from(ct).toString('base64') });
+    await expect(importSeedEncrypted(blob, 'synthetic passphrase')).rejects.toMatchObject({ code: 'STORE_CORRUPT' });
+  });
+
+  it.each([16, 32, 64])('preserves usable %i-byte seeds and derived note keys', async (length) => {
+    const seed = new Uint8Array(length).fill(42);
+    const original = deriveNoteSecrets((f) => f(seed), 31337, POOL, 2);
+    const blob = await exportSeedEncrypted((f) => f(seed), 'synthetic passphrase', { logN: 10 });
+    const restored = await importSeedEncrypted(blob, 'synthetic passphrase');
+    try {
+      expect(restored.equals(seed)).toBe(true);
+      expect(deriveNoteSecrets((f) => restored.use(f), 31337, POOL, 2)).toEqual(original);
+      expect(seed).toEqual(new Uint8Array(length).fill(42));
+    } finally {
+      restored.dispose();
+    }
+  });
+
   it.each([9, 21, 10.5, Number.NaN, Number.POSITIVE_INFINITY])('refuses unsupported export scrypt cost %s', async (logN) => {
     await expect(exportSeedEncrypted(withSeed, 'correct horse', { logN })).rejects.toMatchObject({ code: 'INVALID_INPUT' });
   });
