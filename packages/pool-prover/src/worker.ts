@@ -1,4 +1,4 @@
-import { handleWorkerRequest, type WorkerRequest } from './prover.js';
+import { createSnarkjsEngine, handleWorkerRequest, type WorkerRequest } from './prover.js';
 import { createBrowserArtifactLoader } from './browserArtifacts.js';
 
 /**
@@ -11,8 +11,10 @@ const scope = globalThis as unknown as {
   postMessage(m: unknown): void;
 };
 const loader = createBrowserArtifactLoader(scope.location.href);
+// Keep parallelism at the dedicated-worker boundary; no blob/data worker CSP exception.
+const engine = createSnarkjsEngine(true);
 scope.onmessage = (e) => {
-  void handleWorkerRequest(e.data, { loader }).then((r) => {
+  void handleWorkerRequest(e.data, { loader, engine }).then((r) => {
     scope.postMessage(r);
   });
 };

@@ -65,16 +65,26 @@ try {
     let created = 0, closed = 0;
     page.on('worker', w => { created++; w.on('close', () => closed++); });
     page.on('pageerror', () => violations.push('page error'));
+    page.on('console', msg => {
+      if (msg.type() === 'error' && /content security policy/i.test(msg.text())) violations.push('CSP console violation');
+    });
     await context.addCookies([{ name: 'qualification', value: 'synthetic-cookie', url: origin }]);
     await page.goto(origin);
     await page.waitForFunction(() => typeof window.qualifyProof === 'function');
     assert((await page.evaluate(() => document.cookie)).includes('qualification=synthetic-cookie'));
     const before = requests.length;
+    console.log(`${f.kind}: starting browser proof`);
+    const started = Date.now();
     const result = await page.evaluate(req => window.qualifyProof(req), {
       kind: f.kind, chainId: f.chainId, inputs: f.input, expectedSignals: f.expectedSignals,
       artifacts: { wasmUrl: `/artifacts/${f.kind}/wasm`, zkeyUrl: `/artifacts/${f.kind}/zkey`,
         sha256: { wasm: f.wasm.sha256, zkey: f.zkey.sha256 }, label: f.label }
+    }).catch(error => {
+      // Only log counts and fixed circuit names; never witness, proof, URLs or raw browser diagnostics.
+      console.error(`${f.kind}: browser proof failed after ${Date.now() - started}ms; artifact requests=${requests.length - before}; workers=${created}/${closed}; violations=${violations.length}`);
+      throw error;
     });
+    console.log(`${f.kind}: browser proof returned in ${Date.now() - started}ms`);
     await verifyBrowserProofAcceptance(f, result);
     // Termination must be observed before page teardown can hide a leaking worker.
     for (let i = 0; i < 100 && closed !== 1; i++) await new Promise(resolve => setTimeout(resolve, 50));

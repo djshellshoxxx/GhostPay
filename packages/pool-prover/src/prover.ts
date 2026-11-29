@@ -65,17 +65,23 @@ function assertChain(chainId: number): void {
   if (!Number.isSafeInteger(chainId) || !TESTNETS.includes(chainId)) throw new ProverError('WRONG_CHAIN', 'chain is not a supported testnet');
 }
 
-/** Default engine: snarkjs, loaded lazily so importing this package costs nothing until a proof is needed. */
-export const snarkjsEngine: Groth16Engine = {
-  async fullProve(input, wasm, zkey) {
-    const { groth16 } = await import('snarkjs');
-    return groth16.fullProve(input, { type: 'mem', data: wasm }, { type: 'mem', data: zkey });
-  },
-  async verify(vkey, signals, proof) {
-    const { groth16 } = await import('snarkjs');
-    return groth16.verify(vkey, signals, proof);
-  },
-};
+/** Lazily load the pinned engine. A dedicated browser worker must not spawn nested blob workers. */
+export function createSnarkjsEngine(singleThread?: true): Groth16Engine {
+  return {
+    async fullProve(input, wasm, zkey) {
+      const { groth16 } = await import('snarkjs');
+      return groth16.fullProve(input, { type: 'mem', data: wasm }, { type: 'mem', data: zkey },
+        undefined, undefined, singleThread === true ? { singleThread: true } : undefined);
+    },
+    async verify(vkey, signals, proof) {
+      const { groth16 } = await import('snarkjs');
+      return groth16.verify(vkey, signals, proof);
+    },
+  };
+}
+
+/** Default native engine retains the dependency's normal thread selection. */
+export const snarkjsEngine = createSnarkjsEngine();
 
 const LOOPBACK = /^(localhost|127\.0\.0\.1|\[::1\])$/;
 
