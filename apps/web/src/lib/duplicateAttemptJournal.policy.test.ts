@@ -18,7 +18,7 @@ import { MockWallet } from '../test/mockWallet';
 import { connectWallet, sendViaWallet } from './wallet';
 
 const keyOf = (n: number): `0x${string}` => `0x${(n + 1).toString(16).padStart(64, '0')}`;
-const account = `0x${'1'.repeat(40)}`;
+const account: `0x${string}` = `0x${'1'.repeat(40)}`;
 const input = (n: number) => ({
   key: keyOf(n), chainId: 84532, account, kind: 'payment' as const,
 });
