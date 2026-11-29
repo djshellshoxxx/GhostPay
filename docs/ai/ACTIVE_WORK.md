@@ -5420,3 +5420,15 @@ respective owners. Use disposable fixtures and record only sanitized results.
 ## November 27 audit — approved Pages payment origin
 
 Worker Codex origin, branch `audit/nov27-origin-87060`, base `b890a76603b924829fdbe2b4fb2c5626f0cf4e36`. Own the Pages build origin, lean manifest and wallet gates, smoke origin checks, corresponding workflow arguments, docs and regressions. Preserve the signed manifest, on-chain read-back, shared-testnet decision and explicit local fixture. Acceptance requires zero wallet requests on origin mismatch, working approved-origin payment and manifest-free demo, and an independent post-deployment origin check. Coordinate workflow hunks with the deployment archive worker.
+
+## Shielded pool browser prover continuation — 2026-11-28 Pacific
+
+- Worker: ChatGPT shielded-prover coordinator with separate test and review agents.
+- Branch: `feat/shielded-browser-prover-20261128`; base main `0934ea094cb1db90293b74d2d1e9d9324e09a883`.
+- Owner request: continue one future privacy feature, with shielded payments the first privacy priority; reuse suitable existing code.
+- Own only `packages/pool-prover/**`, new isolated `apps/web/e2e/pool-prover-worker.spec.ts` and its test fixtures, this additive claim, and `docs/handoffs/SHIELDED_BROWSER_PROVER_20261128.md`.
+- Scope: complete a cancellable, bounded browser Worker client and same-origin browser artifact loading for the existing snarkjs prover. Reuse the existing prover and browser worker lifecycle pattern; preserve pinned dependencies and cryptographic/circuit behavior.
+- Discovery: current main and all 176 open PR titles/bodies checked; no matching pool-prover claim or apparent active PR overlap found. Main ACTIVE_WORK has no pool-prover owner. Recheck relevant heads before integration; no integration lease acquired.
+- Acceptance: package tests with existing coverage gates, typecheck, lint and build; isolated real-browser worker loading/cancellation/error transport evidence; no witness/error-text disclosure; expected-signal checking; deterministic termination and cleanup. Distinguish transport qualification from actual circuit proving or payment acceptance.
+- Release boundary: future opt-in pool package only. No production app import, activation, contract or relayer changes, new hosted service, chain-scope expansion or deployment. Existing ceremony, license, recovery and complete shielded-payment acceptance gates remain.
+- Setup: Node 24.22.3; npm ci --ignore-scripts --no-audit --no-fund completed (722 packages). No additional Python libraries required.
