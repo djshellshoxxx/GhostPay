@@ -1,0 +1,10 @@
+# Scope and ownership
+
+
+## Privacy regression integration and residual reconciliation — 2026-11-29 UTC
+
+Worker: ChatGPT consolidation coordinator `e0d032f0e72f`, with independent read-only workers `census_ownership`, `qualification_candidates`, and `review_761`.
+Starting main: `0934ea094cb1db90293b74d2d1e9d9324e09a883`; starting ledger for this additive claim: `be970cf655cbf074eaad4a11adfb4ec315bdfa04` on existing PR #380.
+Owned evidence paths: additive files under `docs/consolidation/autonomous-20261121/continuation-20261129T0221Z/`, this additive registry entry, and a separate additive checkpoint in `docs/handoffs/GHOSTPAY_MASTER_COMPLETION_LEDGER.md`. Preserve the complete preceding `continuation-20261129T0215Z` worker's evidence and ownership. This continues the existing #761 test-recovery branch and its original narrow claim; no new product paths are assigned.
+Acceptance: preserve the exact #761 test/disposition blobs and both parent histories when composing current main; regenerate local mounted-test/build/type/lint evidence, obtain independent standards and spec review, publish the exact qualified tree, and require fresh hosted checks plus explicitly released cooperative integration ownership before any main merge. Refresh complete branch/PR maps and uncapped Git reachability; distinguish mechanical ref residuals from unresolved behavioral obligations. Reconcile historical Sweep/idle and guard/recovery donor intent against actual current source using bounded synthetic tests where useful; recover no owned or stopped feature work.
+Boundaries: current-main AGENTS.md and STOP_WORK_20261125.md govern this older ledger branch. All ten owner exclusions remain binding. The scanner/#616 scope belongs to the preceding worker; direct Sweep, recovery, payment, clipboard and other active owner paths remain unchanged. Generation79 remains held; no expiry takeover. No deployment, real-funds test, autonomous attack, force update, ref deletion or new automation. Current immutable evidence and outcomes are recorded in the separate continuation handoff.
