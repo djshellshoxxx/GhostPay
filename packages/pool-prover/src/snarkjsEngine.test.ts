@@ -1,13 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
-import { groth16 } from 'snarkjs';
 import { createSnarkjsEngine, snarkjsEngine } from './prover.js';
 
-vi.mock('snarkjs', () => ({
-  groth16: {
-    fullProve: vi.fn().mockResolvedValue({ proof: {}, publicSignals: [] }),
-    verify: vi.fn().mockResolvedValue(true),
-  },
+const mocks = vi.hoisted(() => ({
+  fullProve: vi.fn().mockResolvedValue({ proof: {}, publicSignals: [] }),
+  verify: vi.fn().mockResolvedValue(true),
 }));
+vi.mock('snarkjs', () => ({ groth16: mocks }));
 
 describe('pinned snarkjs thread selection', () => {
   const input = { synthetic: '1' };
@@ -16,7 +14,7 @@ describe('pinned snarkjs thread selection', () => {
 
   it('passes singleThread in the sixth argument for the browser worker engine', async () => {
     await createSnarkjsEngine(true).fullProve(input, wasm, zkey);
-    expect(groth16.fullProve).toHaveBeenLastCalledWith(
+    expect(mocks.fullProve).toHaveBeenLastCalledWith(
       input, { type: 'mem', data: wasm }, { type: 'mem', data: zkey },
       undefined, undefined, { singleThread: true },
     );
@@ -24,11 +22,11 @@ describe('pinned snarkjs thread selection', () => {
 
   it('preserves default native proving and independent verification', async () => {
     await snarkjsEngine.fullProve(input, wasm, zkey);
-    expect(groth16.fullProve).toHaveBeenLastCalledWith(
+    expect(mocks.fullProve).toHaveBeenLastCalledWith(
       input, { type: 'mem', data: wasm }, { type: 'mem', data: zkey },
       undefined, undefined, undefined,
     );
     await expect(snarkjsEngine.verify({}, [], {})).resolves.toBe(true);
-    expect(groth16.verify).toHaveBeenLastCalledWith({}, [], {});
+    expect(mocks.verify).toHaveBeenLastCalledWith({}, [], {});
   });
 });
