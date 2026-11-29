@@ -1,0 +1,115 @@
+{
+  "format": "ghostpay-consolidation-continuation/1",
+  "main": "0934ea094cb1db90293b74d2d1e9d9324e09a883",
+  "main_tree": "1ffed94d3568537da2d0d370136b53f3bb116b9d",
+  "ledger_base": "f5cc10cdda59e58b60bc71800e20412220988eb0",
+  "claim_prefix": "docs/consolidation/autonomous-20261121/continuation-20261129T0221Z/",
+  "scope": "owner stop-work 20261125 expanded and shared-core clarification; all ten exclusions preserved",
+  "main_merges_by_this_worker": [],
+  "new_prs": [
+    795
+  ],
+  "updated_candidate_prs": [
+    761
+  ],
+  "source_refs_deleted": [],
+  "source_refs_forced": [],
+  "automation_changes": [],
+  "global_semantic_unresolved_count": null,
+  "completion": false,
+  "initial_census": {
+    "at": "2026-11-29T02:27:07.380Z",
+    "refs": 886,
+    "distinct_heads": 847,
+    "open_prs": 174,
+    "residual_refs": 154
+  },
+  "final_census": {
+    "at": "2026-11-29T03:02:12.877Z",
+    "refs": 887,
+    "distinct_heads": 848,
+    "open_prs": 175,
+    "new_refs": 1,
+    "advanced_refs": 2,
+    "absent_refs": 0,
+    "frozen_refs_matching": 34,
+    "combined_ref_ledger_sha256": "c9fffb1864b2e4786f48e7aff9269e02c45e36269c7c3ea8045c3b820ed5ba75",
+    "mechanical_counts": {
+      "main_reachable": 492,
+      "frozen_archive": 34,
+      "open_pr_head": 174,
+      "open_pr_ancestry": 31,
+      "coordination": 2,
+      "residual": 154
+    }
+  },
+  "candidate_heads": {
+    "761": "be1eb6cf0e2b097f6430c83bfcc3dc3ce5045764",
+    "795": "72a5acf7ac7f91721bcc4d45db59ca22112b7914",
+    "753": "6bb0d3de76d863470d66040f184b7f961072f0df"
+  },
+  "local_tests": {
+    "761_privacy": 43,
+    "unchanged_main_sweep": 287,
+    "unchanged_main_idle": 91,
+    "795_payment_executor": 74,
+    "distinct_total": 495,
+    "test_files": 13,
+    "skips": 0,
+    "full_release_qualification": false
+  },
+  "hosted_artifact_inspection": {
+    "pr": 753,
+    "case_executions": 48,
+    "distinct_cases": 8,
+    "lanes": 6,
+    "skips": 0,
+    "retries": 0,
+    "new_local_browser_run": false
+  },
+  "integration_lock": {
+    "ref": "489f8d50b8382433381b981d00ad9b170197d7e2",
+    "generation": 79,
+    "status": "held",
+    "owner": "claude-cloud-lead-ghostpay-6a",
+    "taken_by_this_worker": false,
+    "coordination_comment": 7249603087,
+    "reply_observed": false
+  },
+  "release_blockers": [
+    "Unresolved main Nightly Mythril analysis failure",
+    "Required broader release, recovery, browser/device and privacy qualification remains separate"
+  ],
+  "artifact_limits": [
+    "Current ordinary Pages ZIP differs from six fixture builds in three fixture-specific files",
+    "One historical donor excerpt digest omits a final LF; separate provenance clarification records raw-file digest and correct fixture line range"
+  ],
+  "actual_main_archive_controls": {
+    "main": "0934ea094cb1db90293b74d2d1e9d9324e09a883",
+    "run": 46140248213,
+    "deployment_artifact": 15264362977,
+    "separate_evidence_artifact": 15263814541,
+    "positive_expected_commit": "0934ea094cb1db90293b74d2d1e9d9324e09a883",
+    "positive_exit": 0,
+    "verified_files": 17,
+    "negative_expected_commit": "70458ebe3ae4a5502d7c39ae25d37342dbde971b",
+    "negative_exit": 1,
+    "negative_diagnostic": "build-info.json: unexpected source commit",
+    "same_inputs": true,
+    "verifier_blob": "56a1753d5181a6c5f9738ab62fd5f32911b6b516",
+    "new_browser_or_deployment_action": false,
+    "independent_archive_review": "archive-proof/review/ARCHIVE_INDEPENDENT_REVIEW.md"
+  },
+  "wallet_retry_reconciliation": {
+    "donor_pr": 606,
+    "donor_head": "f941ac01fd9464fc881266dcc2d2e1e530d5f15b",
+    "preserved_by_open_pr": 632,
+    "preserving_head": "0036fe1656579e0e9551bb9ae07cc63d802fb667",
+    "exact_test_files": 4,
+    "exact_warning_triples": 7,
+    "main_retained_scenarios": 7,
+    "main_selected_non_message_assertion_occurrences": 42,
+    "literal_seven_duplicate_checkpoint_coverage_claimed": false,
+    "unowned_port_selected": false
+  }
+}
