@@ -12,10 +12,12 @@ GitHub Pages (static files) -> your browser (keys, invoices, scanning, signing) 
 
 | State | Meaning | Current |
 |---|---|---|
-| `STATIC_BUILD_READY` | `scripts/pages/build-pages.sh` builds, verifies and hashes the static site | See the pull request that introduced this page for the exact commit |
-| `DEMO_DEPLOYED` | The site is published with payments disabled (no manifest) | Needs the owner steps in [Owner checklist](#owner-checklist) A and B |
+| `STATIC_BUILD_READY` | `scripts/pages/build-pages.sh` builds, verifies and hashes the static site | Main `0934ea09` has a published Pages artifact; proposed changes require their own final-head checks. |
+| `DEMO_DEPLOYED` | The site is published with payments disabled (no manifest) | Observed on 2026-11-28 at [the public site](https://djshellshoxxx.github.io/GhostPay/), commit `0934ea094cb1db90293b74d2d1e9d9324e09a883`, empty manifest set. |
 | `TESTNET_BETA_QUALIFIED` | A signed testnet manifest is bundled, and payment and sweep pass on the real testnet through the published site | Needs [Owner checklist](#owner-checklist) C |
 | `PRODUCTION_READY` | Real funds | Out of scope. Needs a separate owner decision, independent audit and the ADR-0015 gates |
+
+The live demonstration does not imply approval for another deployment or payment activation. [#789](https://github.com/djshellshoxxx/GhostPay/pull/789) proposes recovery/navigation improvements; #784 proposes scanner/recovery integration. Neither is described here as already deployed. Source pins, failing gates and external-test prerequisites are in [beta readiness](../operators/beta-readiness-20261128.md).
 
 ## For users
 
@@ -30,7 +32,7 @@ A yellow banner at the top says that you are on the GitHub Pages mirror and whet
 
 ### What stays in your browser
 
-- Seller spending, viewing and signing keys are generated in the page and stored encrypted (passphrase-derived key, AEAD) in this browser's storage. They are never sent to GitHub, an RPC provider or a wallet.
+- Seller spending, viewing and signing keys are generated and held in the page. Explicit encrypted-vault or backup actions save them with passphrase-derived encryption; generating keys alone is not a verified backup. The app does not send master keys to GitHub, an RPC provider or a wallet. Deliberate single-payment private-key export is a separate recovery action.
 - Scanning downloads public ERC-5564 announcements from your RPC and matches them locally, in a Web Worker, with your viewing key. The viewing key is not sent anywhere.
 - A direct sweep signs a plain transfer with the one-time address's derived key inside the page and sends only the signed transaction to your RPC.
 - Invoices travel in the link fragment (`#gpi=...`). Browsers do not send the fragment to GitHub Pages.
@@ -52,14 +54,14 @@ Details: [privacy limits](../user/privacy-limits.md), [receive and scan](../user
 
 ### Typical flow (testnet beta)
 
-1. **Seller keys:** create keys, set a passphrase, then **back up** (encrypted file), **verify the backup** (pick the downloaded file and type its passphrase; the app decrypts it locally, compares it with the loaded keys and loads nothing) and keep the file somewhere else. Keys without a backup are lost if the tab closes; a download alone shows as "not verified".
+1. **Seller keys:** create keys, set a passphrase, then **back up** (encrypted file), **verify the backup** (pick the downloaded file and type its passphrase; the app decrypts it locally, compares it with the loaded keys and loads nothing) and keep the file somewhere else. Keys held only in the tab are lost when it closes; a saved local vault is not an off-device backup, and a download alone shows as "not verified".
 2. **Create invoice:** choose the testnet, token, amount and expiry. Copy the link or show the QR code.
 3. **Buyer (Pay):** open the link, review chain, token, amount and destination, connect a browser wallet on the right network, confirm. The wallet sends the transaction directly; no relayer is involved. Reloading during a pending payment keeps its hash and blocks a duplicate.
-4. **Seller (Scan and receive):** set the RPC, start a scan. The checkpoint survives closing and reopening the browser; the next scan resumes from it.
+4. **Seller (Scan and receive):** set the RPC and start a scan. A saved checkpoint is a position, not a backup of keys or proof that every historical payment was found. Recovering older payments can require scanning their earlier block range. Durable discovery/replay changes are being qualified in #784.
 5. **Sweep:** choose **Directly**. The one-time address pays its own gas:
-   - **Native coin payments** can always be swept directly: the fee is deducted from the amount.
+   - **Native coin payments** can be swept directly when the available balance covers the required network fee; the fee is deducted from the amount.
    - **ERC-20 payments** need native coin at the one-time address to pay its own gas. This build has no payer gas buffer: buffer-policy invoices (v2, ADR-0024) are made only by the full profile and refused by this one. To sweep an ERC-20 payment directly, first send a small amount of native coin to the one-time address yourself. That transfer links your funding wallet to the one-time address on-chain. The Sweep view says so when the gas is missing. A browser wallet cannot sign for a one-time address and is never asked to.
-   - So the direct sweep supported end to end by this release is **native coin**. ERC-20 direct sweeps work with self-funded gas but are not covered by the local-chain acceptance run (the devnet tokens are not on the app's allowlist).
+   - Main's Pages acceptance covers native-coin recovery/sweep. #753 adds plain/permit ERC-20 browser recovery and sweep against disposable allowlisted stand-ins on Anvil; it remains a separate integration candidate. Those tests do not qualify public issuer tokens, public RPCs or installed external wallets.
    - The optional relayed sweep needs a relayer URL that you configure yourself. None is provided or required.
 6. **Receipt:** sign a receipt for a finalized payment. A receipt is a seller statement; the on-chain transaction is the settlement evidence.
 
@@ -176,10 +178,10 @@ Only the repository owner can do these. Each step names where it is done and wha
 5. Settings > Environments > `github-pages`:
    - Deployment branches and tags: **Selected branches**, add `main` only.
    - Optional: Required reviewers, for a second approval before each deployment.
-6. Get the release onto `main`, because the deploy job runs only from `main`. Pull request #137 is stacked: #137 → #135 (`nodata/jolly-rubin-u4zd45`) → #98 (`integration/ghostpay-beta-consolidated-20261109`) → `main`. Either merge the stack in that order after review, or open one pull request from `claude/ghostpay-github-pages-up6cj6` to `main` (it contains the whole stack). Wait for CI to pass on the merge commit.
+6. Integrate the reviewed candidate onto `main` through the current coordination gate; deploy runs only from `main`. Refresh source heads, ownership, required checks and deployment authorization. Historical bootstrap PR stacks are not current instructions. Wait for applicable CI on the actual resulting commit.
 7. Actions > **Pages** > Run workflow > Branch `main`, tick **deploy**, Run. The run builds and verifies the site and runs the real-chain acceptance plus the release gates (typecheck, lint, unit tests, mocked browser suite). Then it deploys, and the `smoke` job checks the live site.
 8. In the run summary, check:
-   - `pages-evidence.json`: `release: true`, your origin, `sharedOrigin: false`, and status `DEMO: payments disabled …`;
+   - `pages-evidence.json`: the required release mode, exact authorized origin, correctly reported shared-origin state, and status `DEMO: payments disabled …`; a shared-origin demo does not waive stricter testnet-payment gates;
    - the `SHA256SUMS` list;
    - that the `smoke` job passed.
 
@@ -201,7 +203,7 @@ Only the repository owner can do these. Each step names where it is done and wha
 
 **D. Before calling the release done**
 
-14. SonarCloud: the project's new-code security rating was D, and its issue list was not reachable from the build sandbox. In SonarCloud > Issues, filter Type = Vulnerability and Security Hotspot, New code. Export or copy the list into pull request #137 so each item can be fixed or dispositioned. Do not mark items as "won't fix" to reach a rating.
+14. Inspect every applicable current-candidate analysis result, including CodeQL, dependency/secret checks and any required SonarCloud review. Retain finding details and fixes/dispositions in the current release record. Historical ratings are not current evidence, and dismissing a result to obtain green is not qualification.
 15. Arrange an independent security review of the exact release commit (the review in `RELEASE_MATRIX.md` was AI-assisted, not an audit).
 
 ### External testnet qualification

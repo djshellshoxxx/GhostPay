@@ -14,7 +14,7 @@
 
 Export checks account code at the selected scan RPC. The provider sees the payment address. Recovery from the saved file is offline and needs neither that provider nor a GhostPay account. The reference-tool instructions below let you verify the address and public key before deliberately revealing the spending key.
 
-The individual export controls are under review for the Pages client. Archive and master formats are also documented below. The broader recovery work and device qualification are tracked in [PR #539](https://github.com/djshellshoxxx/GhostPay/pull/539).
+Individual, archive and master export controls and the independent reader exist in the inspected main source. [#789](https://github.com/djshellshoxxx/GhostPay/pull/789) proposes the clearer recovery-file entry and guidance; [#784](https://github.com/djshellshoxxx/GhostPay/pull/784) qualifies durable discovery/recovery integration. Implementation and synthetic tests do not establish recovery on every device or installed wallet. The [current acceptance record](../operators/beta-readiness-20261128.md) separates public-testnet, external-wallet and physical-device requirements. The demonstration still has payments disabled.
 
 ## Which file do I have?
 
