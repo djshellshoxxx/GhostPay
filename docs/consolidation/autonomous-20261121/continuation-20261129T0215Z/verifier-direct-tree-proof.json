@@ -1,0 +1,902 @@
+{
+  "main_root": {
+    "sha": "1ffed94d3568537da2d0d370136b53f3bb116b9d",
+    "url": "https://api.github.com/repos/djshellshoxxx/GhostPay/git/trees/1ffed94d3568537da2d0d370136b53f3bb116b9d",
+    "tree": [
+      {
+        "path": ".claude",
+        "mode": "040000",
+        "type": "tree",
+        "sha": "dc275344f78cb6f09537417b02ce009ee3058b7f",
+        "url": "https://api.github.com/repos/djshellshoxxx/GhostPay/git/trees/dc275344f78cb6f09537417b02ce009ee3058b7f"
+      },
+      {
+        "path": ".devcontainer",
+        "mode": "040000",
+        "type": "tree",
+        "sha": "68bbac79e2fa950cf145bef45df069f06232d46f",
+        "url": "https://api.github.com/repos/djshellshoxxx/GhostPay/git/trees/68bbac79e2fa950cf145bef45df069f06232d46f"
+      },
+      {
+        "path": ".env.example",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "91463ce621a0811ec3fa57d107f29c5fc7f0e900",
+        "size": 2960,
+        "url": "https://api.github.com/repos/djshellshoxxx/GhostPay/git/blobs/91463ce621a0811ec3fa57d107f29c5fc7f0e900"
+      },
+      {
+        "path": ".github",
+        "mode": "040000",
+        "type": "tree",
+        "sha": "0fb7db6fa8f66c55f1c4abc57bfb765112de81fe",
+        "url": "https://api.github.com/repos/djshellshoxxx/GhostPay/git/trees/0fb7db6fa8f66c55f1c4abc57bfb765112de81fe"
+      },
+      {
+        "path": ".gitignore",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "afd47f771d43d590e55731134ffa6b0ab6feeb7e",
+        "size": 316,
+        "url": "https://api.github.com/repos/djshellshoxxx/GhostPay/git/blobs/afd47f771d43d590e55731134ffa6b0ab6feeb7e"
+      },
+      {
+        "path": ".prettierrc",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "d51d0ee0a472b91e3baac522c97025f9dcbaf976",
+        "size": 73,
+        "url": "https://api.github.com/repos/djshellshoxxx/GhostPay/git/blobs/d51d0ee0a472b91e3baac522c97025f9dcbaf976"
+      },
+      {
+        "path": "AGENTS.md",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "a3511246951e3ac6878ba385b82238e7d6ea1f67",
+        "size": 7596,
+        "url": "https://api.github.com/repos/djshellshoxxx/GhostPay/git/blobs/a3511246951e3ac6878ba385b82238e7d6ea1f67"
+      },
+      {
+        "path": "CLAUDE.md",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "042c3cf76c132eb4cdb9927907a42612969b3a55",
+        "size": 3871,
+        "url": "https://api.github.com/repos/djshellshoxxx/GhostPay/git/blobs/042c3cf76c132eb4cdb9927907a42612969b3a55"
+      },
+      {
+        "path": "README.md",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "9355fafe47315e3c11624c0548f7a32310b420bd",
+        "size": 35342,
+        "url": "https://api.github.com/repos/djshellshoxxx/GhostPay/git/blobs/9355fafe47315e3c11624c0548f7a32310b420bd"
+      },
+      {
+        "path": "SECURITY.md",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "f360da9d418f6ae1a5b4390c143baf8e38a93922",
+        "size": 5244,
+        "url": "https://api.github.com/repos/djshellshoxxx/GhostPay/git/blobs/f360da9d418f6ae1a5b4390c143baf8e38a93922"
+      },
+      {
+        "path": "THIRD_PARTY.md",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "a7fc86bd686d494fa372e3e9352a2f944f795b15",
+        "size": 248710,
+        "url": "https://api.github.com/repos/djshellshoxxx/GhostPay/git/blobs/a7fc86bd686d494fa372e3e9352a2f944f795b15"
+      },
+      {
+        "path": "apps",
+        "mode": "040000",
+        "type": "tree",
+        "sha": "9b8eaf2e1f204037db844037da020d32bf56cf2b",
+        "url": "https://api.github.com/repos/djshellshoxxx/GhostPay/git/trees/9b8eaf2e1f204037db844037da020d32bf56cf2b"
+      },
+      {
+        "path": "deploy",
+        "mode": "040000",
+        "type": "tree",
+        "sha": "4abbbee84d864de8053826eef85b9ac6038e9e2b",
+        "url": "https://api.github.com/repos/djshellshoxxx/GhostPay/git/trees/4abbbee84d864de8053826eef85b9ac6038e9e2b"
+      },
+      {
+        "path": "deployments",
+        "mode": "040000",
+        "type": "tree",
+        "sha": "cd5fc827fd917c1574800f3cf593075e7d70b9ca",
+        "url": "https://api.github.com/repos/djshellshoxxx/GhostPay/git/trees/cd5fc827fd917c1574800f3cf593075e7d70b9ca"
+      },
+      {
+        "path": "docs",
+        "mode": "040000",
+        "type": "tree",
+        "sha": "27861793d45082fffb67d562d28d5470a9506b66",
+        "url": "https://api.github.com/repos/djshellshoxxx/GhostPay/git/trees/27861793d45082fffb67d562d28d5470a9506b66"
+      },
+      {
+        "path": "eslint.config.js",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "21ccbc8a72ff4b0fd2ee6ca6dae97d345e4c02ee",
+        "size": 2740,
+        "url": "https://api.github.com/repos/djshellshoxxx/GhostPay/git/blobs/21ccbc8a72ff4b0fd2ee6ca6dae97d345e4c02ee"
+      },
+      {
+        "path": "examples",
+        "mode": "040000",
+        "type": "tree",
+        "sha": "becb9f42e9fc4f2dfff6d386e723351528a33645",
+        "url": "https://api.github.com/repos/djshellshoxxx/GhostPay/git/trees/becb9f42e9fc4f2dfff6d386e723351528a33645"
+      },
+      {
+        "path": "infra",
+        "mode": "040000",
+        "type": "tree",
+        "sha": "71f744e868f3bb73016042e038182f5f24234a76",
+        "url": "https://api.github.com/repos/djshellshoxxx/GhostPay/git/trees/71f744e868f3bb73016042e038182f5f24234a76"
+      },
+      {
+        "path": "integrations",
+        "mode": "040000",
+        "type": "tree",
+        "sha": "3e054564ebf6a28b234c6334188db20d28d122de",
+        "url": "https://api.github.com/repos/djshellshoxxx/GhostPay/git/trees/3e054564ebf6a28b234c6334188db20d28d122de"
+      },
+      {
+        "path": "package-lock.json",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "79bcabf39cf1455acdd6d86f13cecf8f9a7f60a3",
+        "size": 388000,
+        "url": "https://api.github.com/repos/djshellshoxxx/GhostPay/git/blobs/79bcabf39cf1455acdd6d86f13cecf8f9a7f60a3"
+      },
+      {
+        "path": "package.json",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "d4f914357d93f4b23f6a9ace8c456ac9fded77fb",
+        "size": 1486,
+        "url": "https://api.github.com/repos/djshellshoxxx/GhostPay/git/blobs/d4f914357d93f4b23f6a9ace8c456ac9fded77fb"
+      },
+      {
+        "path": "packages",
+        "mode": "040000",
+        "type": "tree",
+        "sha": "d66d508b052ab8b4658c591cdd3b98c6aa92e371",
+        "url": "https://api.github.com/repos/djshellshoxxx/GhostPay/git/trees/d66d508b052ab8b4658c591cdd3b98c6aa92e371"
+      },
+      {
+        "path": "scripts",
+        "mode": "040000",
+        "type": "tree",
+        "sha": "e0966fc2c1c0f07d3ad48caa24c7eb4353040569",
+        "url": "https://api.github.com/repos/djshellshoxxx/GhostPay/git/trees/e0966fc2c1c0f07d3ad48caa24c7eb4353040569"
+      },
+      {
+        "path": "test-vectors",
+        "mode": "040000",
+        "type": "tree",
+        "sha": "6c48503bd6380d55ca0a84e9b130ac15895876db",
+        "url": "https://api.github.com/repos/djshellshoxxx/GhostPay/git/trees/6c48503bd6380d55ca0a84e9b130ac15895876db"
+      },
+      {
+        "path": "tools",
+        "mode": "040000",
+        "type": "tree",
+        "sha": "30ccee9d5c371e378cf4fbd1eca8c75e6419c769",
+        "url": "https://api.github.com/repos/djshellshoxxx/GhostPay/git/trees/30ccee9d5c371e378cf4fbd1eca8c75e6419c769"
+      },
+      {
+        "path": "tsconfig.base.json",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "8ccd16b348db2b9cdb3a99cade2a78df5e5a0797",
+        "size": 495,
+        "url": "https://api.github.com/repos/djshellshoxxx/GhostPay/git/blobs/8ccd16b348db2b9cdb3a99cade2a78df5e5a0797"
+      }
+    ],
+    "truncated": false
+  },
+  "branches": [
+    {
+      "pr": 787,
+      "root_sha": "4739afa5b14eb9244881f07f16125b4ce09e4fd9",
+      "root_truncated": false,
+      "verification_entry": {
+        "path": "verification",
+        "mode": "040000",
+        "type": "tree",
+        "sha": "22eb3e1fe12f52cc5244e0b0f3229a4be6709ae1",
+        "url": "https://api.github.com/repos/djshellshoxxx/GhostPay/git/trees/22eb3e1fe12f52cc5244e0b0f3229a4be6709ae1"
+      },
+      "verification_tree_truncated": false,
+      "independent_beta_entry": {
+        "path": "independent-beta",
+        "mode": "040000",
+        "type": "tree",
+        "sha": "7ac755e1372b542d664da72f6636475abe173ae5",
+        "url": "https://api.github.com/repos/djshellshoxxx/GhostPay/git/trees/7ac755e1372b542d664da72f6636475abe173ae5"
+      },
+      "independent_beta_tree_truncated": false,
+      "leaves": [
+        {
+          "path": "HANDOFF.md",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "e79797202b8a2f15635b6ece9be630325df2bbc6",
+          "size": 33435,
+          "url": "https://api.github.com/repos/djshellshoxxx/GhostPay/git/blobs/e79797202b8a2f15635b6ece9be630325df2bbc6"
+        },
+        {
+          "path": "README.md",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "4b06f2a97fda3a0569530db54a98b6f1026488f6",
+          "size": 5710,
+          "url": "https://api.github.com/repos/djshellshoxxx/GhostPay/git/blobs/4b06f2a97fda3a0569530db54a98b6f1026488f6"
+        },
+        {
+          "path": "SAFETY_MODEL.md",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "fc4b1d9f403422c001b036c5aa7c6ef641e38717",
+          "size": 20146,
+          "url": "https://api.github.com/repos/djshellshoxxx/GhostPay/git/blobs/fc4b1d9f403422c001b036c5aa7c6ef641e38717"
+        },
+        {
+          "path": "harness/app.mjs",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "592ba28467c89102c561f720a61091e93e22ee3e",
+          "size": 17673,
+          "url": "https://api.github.com/repos/djshellshoxxx/GhostPay/git/blobs/592ba28467c89102c561f720a61091e93e22ee3e"
+        },
+        {
+          "path": "harness/build.mjs",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "fdf7c6a93c1a18047fcbb91b7f87dfae685552e3",
+          "size": 5215,
+          "url": "https://api.github.com/repos/djshellshoxxx/GhostPay/git/blobs/fdf7c6a93c1a18047fcbb91b7f87dfae685552e3"
+        },
+        {
+          "path": "harness/chain.mjs",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "3ca34483c8f3501da83d6378131248f10c9fc459",
+          "size": 13005,
+          "url": "https://api.github.com/repos/djshellshoxxx/GhostPay/git/blobs/3ca34483c8f3501da83d6378131248f10c9fc459"
+        },
+        {
+          "path": "harness/oracle.mjs",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "d1ae972457c66432b267a6b66a763adb522a1d5d",
+          "size": 21703,
+          "url": "https://api.github.com/repos/djshellshoxxx/GhostPay/git/blobs/d1ae972457c66432b267a6b66a763adb522a1d5d"
+        },
+        {
+          "path": "harness/prng.mjs",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "9fb6ebd93e499e9f65bcf3895c9f4b788855c46f",
+          "size": 1006,
+          "url": "https://api.github.com/repos/djshellshoxxx/GhostPay/git/blobs/9fb6ebd93e499e9f65bcf3895c9f4b788855c46f"
+        },
+        {
+          "path": "harness/router-model.mjs",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "83bc3e79ddbf04190414a31207f09b39556200ce",
+          "size": 4576,
+          "url": "https://api.github.com/repos/djshellshoxxx/GhostPay/git/blobs/83bc3e79ddbf04190414a31207f09b39556200ce"
+        },
+        {
+          "path": "harness/rpc.mjs",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "aa21595a5db2e54e1a5353ad13a158929f73af68",
+          "size": 8701,
+          "url": "https://api.github.com/repos/djshellshoxxx/GhostPay/git/blobs/aa21595a5db2e54e1a5353ad13a158929f73af68"
+        },
+        {
+          "path": "harness/run.mjs",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "99319119911140a217aa683cbae55567c47160ac",
+          "size": 28357,
+          "url": "https://api.github.com/repos/djshellshoxxx/GhostPay/git/blobs/99319119911140a217aa683cbae55567c47160ac"
+        },
+        {
+          "path": "harness/scenarios.mjs",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "93e9e1daf77c05671ea868439bbe5f77fac81bd7",
+          "size": 11594,
+          "url": "https://api.github.com/repos/djshellshoxxx/GhostPay/git/blobs/93e9e1daf77c05671ea868439bbe5f77fac81bd7"
+        },
+        {
+          "path": "harness/selftest.test.mjs",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "25fe4d4920589ba05b961afe2b97b819a7d6f403",
+          "size": 42872,
+          "url": "https://api.github.com/repos/djshellshoxxx/GhostPay/git/blobs/25fe4d4920589ba05b961afe2b97b819a7d6f403"
+        },
+        {
+          "path": "harness/seller-oracle.mjs",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "f742f5daa9afe03274226e246e79f30c5cb8c669",
+          "size": 12952,
+          "url": "https://api.github.com/repos/djshellshoxxx/GhostPay/git/blobs/f742f5daa9afe03274226e246e79f30c5cb8c669"
+        },
+        {
+          "path": "harness/seller-run.mjs",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "ca6e61e208431eafcb2b87f2cca2354ebe208f26",
+          "size": 30314,
+          "url": "https://api.github.com/repos/djshellshoxxx/GhostPay/git/blobs/ca6e61e208431eafcb2b87f2cca2354ebe208f26"
+        },
+        {
+          "path": "harness/seller-scenarios.mjs",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "e4d03c9ba484136d1f52d8d61f2fd85d9fb1f3b5",
+          "size": 12550,
+          "url": "https://api.github.com/repos/djshellshoxxx/GhostPay/git/blobs/e4d03c9ba484136d1f52d8d61f2fd85d9fb1f3b5"
+        },
+        {
+          "path": "harness/seller.mjs",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "fe38780939bc929a49cdc93fb3d1081d60077d05",
+          "size": 12706,
+          "url": "https://api.github.com/repos/djshellshoxxx/GhostPay/git/blobs/fe38780939bc929a49cdc93fb3d1081d60077d05"
+        },
+        {
+          "path": "harness/serve.mjs",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "0e75a4477a071927a729321b866990f00257afb1",
+          "size": 2620,
+          "url": "https://api.github.com/repos/djshellshoxxx/GhostPay/git/blobs/0e75a4477a071927a729321b866990f00257afb1"
+        },
+        {
+          "path": "harness/summarize.mjs",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "313e97a01239f1f48cd7ae0db722fc239565be90",
+          "size": 5832,
+          "url": "https://api.github.com/repos/djshellshoxxx/GhostPay/git/blobs/313e97a01239f1f48cd7ae0db722fc239565be90"
+        },
+        {
+          "path": "harness/wallet.mjs",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "7d68312e66470a8b9936c8331b1fddfa04f7b9af",
+          "size": 7945,
+          "url": "https://api.github.com/repos/djshellshoxxx/GhostPay/git/blobs/7d68312e66470a8b9936c8331b1fddfa04f7b9af"
+        },
+        {
+          "path": "results/m1-d3edbdb/SUMMARY.md",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "ab106f1a909019891fea4aedfc9d644b82210785",
+          "size": 4341,
+          "url": "https://api.github.com/repos/djshellshoxxx/GhostPay/git/blobs/ab106f1a909019891fea4aedfc9d644b82210785"
+        },
+        {
+          "path": "results/m1-d3edbdb/run.json",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "69ba364a3a766f67fe9db811dd31ae1a2d9e1ab1",
+          "size": 1414219,
+          "url": "https://api.github.com/repos/djshellshoxxx/GhostPay/git/blobs/69ba364a3a766f67fe9db811dd31ae1a2d9e1ab1"
+        },
+        {
+          "path": "results/m1b-9e7f7c4/SUMMARY.md",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "51417d8a6d84da6a878b98e6dbbf18923719007f",
+          "size": 3158,
+          "url": "https://api.github.com/repos/djshellshoxxx/GhostPay/git/blobs/51417d8a6d84da6a878b98e6dbbf18923719007f"
+        },
+        {
+          "path": "results/m1b-9e7f7c4/run.json",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "8036a447e250443ec486160116cca08efc6d3f63",
+          "size": 801326,
+          "url": "https://api.github.com/repos/djshellshoxxx/GhostPay/git/blobs/8036a447e250443ec486160116cca08efc6d3f63"
+        },
+        {
+          "path": "results/m1c-32e141ee/SUMMARY.md",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "ff20393f60ada769cc830ae3a0fe675dea4f3461",
+          "size": 5578,
+          "url": "https://api.github.com/repos/djshellshoxxx/GhostPay/git/blobs/ff20393f60ada769cc830ae3a0fe675dea4f3461"
+        },
+        {
+          "path": "results/m1c-32e141ee/run.json",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "ccec8f70d8298b888a28b5df5d06b2246be9160b",
+          "size": 1635016,
+          "url": "https://api.github.com/repos/djshellshoxxx/GhostPay/git/blobs/ccec8f70d8298b888a28b5df5d06b2246be9160b"
+        },
+        {
+          "path": "results/m1d-1bb92a77/SUMMARY.md",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "a097c925867dc71d968abdfad5d3200082c0e9f6",
+          "size": 6093,
+          "url": "https://api.github.com/repos/djshellshoxxx/GhostPay/git/blobs/a097c925867dc71d968abdfad5d3200082c0e9f6"
+        },
+        {
+          "path": "results/m1d-1bb92a77/run.json",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "312869f727166dae42e60e680c3a8210eb30dbc6",
+          "size": 1642677,
+          "url": "https://api.github.com/repos/djshellshoxxx/GhostPay/git/blobs/312869f727166dae42e60e680c3a8210eb30dbc6"
+        },
+        {
+          "path": "results/m2-27656321/SUMMARY.md",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "07661ed36c4200814a37c822cdd94a206c3ee461",
+          "size": 15108,
+          "url": "https://api.github.com/repos/djshellshoxxx/GhostPay/git/blobs/07661ed36c4200814a37c822cdd94a206c3ee461"
+        },
+        {
+          "path": "results/m2-27656321/run.json",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "fcb099990f7553d967d71ee3f1884685478fe2b8",
+          "size": 1654172,
+          "url": "https://api.github.com/repos/djshellshoxxx/GhostPay/git/blobs/fcb099990f7553d967d71ee3f1884685478fe2b8"
+        },
+        {
+          "path": "results/m3-a13a2bb9/run.json",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "dbd318366838f77be89eb59a3b31d070787dc765",
+          "size": 1865858,
+          "url": "https://api.github.com/repos/djshellshoxxx/GhostPay/git/blobs/dbd318366838f77be89eb59a3b31d070787dc765"
+        },
+        {
+          "path": "results/probe-replacement-a6b354ab/SUMMARY.md",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "a1b2adc4f721526481bab03cd659487109b5ace2",
+          "size": 1643,
+          "url": "https://api.github.com/repos/djshellshoxxx/GhostPay/git/blobs/a1b2adc4f721526481bab03cd659487109b5ace2"
+        },
+        {
+          "path": "results/probe-replacement-a6b354ab/run.json",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "bbaa7d4799e5144c5c34201f773660e818db7f39",
+          "size": 147734,
+          "url": "https://api.github.com/repos/djshellshoxxx/GhostPay/git/blobs/bbaa7d4799e5144c5c34201f773660e818db7f39"
+        },
+        {
+          "path": "results/stress-payer-43d737e4/SUMMARY.md",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "a3be79b210f0deb4aab6879c8531a22126301cde",
+          "size": 8611,
+          "url": "https://api.github.com/repos/djshellshoxxx/GhostPay/git/blobs/a3be79b210f0deb4aab6879c8531a22126301cde"
+        },
+        {
+          "path": "results/stress-payer-43d737e4/run.json",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "e650133f22d7c0bf3a700e108b6dfc1d204ee3d2",
+          "size": 3836245,
+          "url": "https://api.github.com/repos/djshellshoxxx/GhostPay/git/blobs/e650133f22d7c0bf3a700e108b6dfc1d204ee3d2"
+        },
+        {
+          "path": "results/stress-seller-43d737e4/SUMMARY.md",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "de6c46a7c48b0f606b230cc24ef48048cd4baed6",
+          "size": 9618,
+          "url": "https://api.github.com/repos/djshellshoxxx/GhostPay/git/blobs/de6c46a7c48b0f606b230cc24ef48048cd4baed6"
+        },
+        {
+          "path": "results/stress-seller-43d737e4/run.json",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "ea9230aab1a9536cf0811c5263c8acec8311fe33",
+          "size": 2668166,
+          "url": "https://api.github.com/repos/djshellshoxxx/GhostPay/git/blobs/ea9230aab1a9536cf0811c5263c8acec8311fe33"
+        }
+      ]
+    },
+    {
+      "pr": 665,
+      "root_sha": "a638780ac7c4ff713f96f7aa8d230b93c86e1de9",
+      "root_truncated": false,
+      "verification_entry": {
+        "path": "verification",
+        "mode": "040000",
+        "type": "tree",
+        "sha": "3b003c26217021b9c8506d7643ec8c7c977fe0a3",
+        "url": "https://api.github.com/repos/djshellshoxxx/GhostPay/git/trees/3b003c26217021b9c8506d7643ec8c7c977fe0a3"
+      },
+      "verification_tree_truncated": false,
+      "independent_beta_entry": {
+        "path": "independent-beta",
+        "mode": "040000",
+        "type": "tree",
+        "sha": "b648069aa8a8aadd36b6d387bff0a20965007888",
+        "url": "https://api.github.com/repos/djshellshoxxx/GhostPay/git/trees/b648069aa8a8aadd36b6d387bff0a20965007888"
+      },
+      "independent_beta_tree_truncated": false,
+      "leaves": [
+        {
+          "path": "HANDOFF.md",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "26f0f891258a8f817e670e40231a4e398542a7ea",
+          "size": 34485,
+          "url": "https://api.github.com/repos/djshellshoxxx/GhostPay/git/blobs/26f0f891258a8f817e670e40231a4e398542a7ea"
+        },
+        {
+          "path": "README.md",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "4b06f2a97fda3a0569530db54a98b6f1026488f6",
+          "size": 5710,
+          "url": "https://api.github.com/repos/djshellshoxxx/GhostPay/git/blobs/4b06f2a97fda3a0569530db54a98b6f1026488f6"
+        },
+        {
+          "path": "SAFETY_MODEL.md",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "fc4b1d9f403422c001b036c5aa7c6ef641e38717",
+          "size": 20146,
+          "url": "https://api.github.com/repos/djshellshoxxx/GhostPay/git/blobs/fc4b1d9f403422c001b036c5aa7c6ef641e38717"
+        },
+        {
+          "path": "harness/app.mjs",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "592ba28467c89102c561f720a61091e93e22ee3e",
+          "size": 17673,
+          "url": "https://api.github.com/repos/djshellshoxxx/GhostPay/git/blobs/592ba28467c89102c561f720a61091e93e22ee3e"
+        },
+        {
+          "path": "harness/build.mjs",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "fdf7c6a93c1a18047fcbb91b7f87dfae685552e3",
+          "size": 5215,
+          "url": "https://api.github.com/repos/djshellshoxxx/GhostPay/git/blobs/fdf7c6a93c1a18047fcbb91b7f87dfae685552e3"
+        },
+        {
+          "path": "harness/chain.mjs",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "3ca34483c8f3501da83d6378131248f10c9fc459",
+          "size": 13005,
+          "url": "https://api.github.com/repos/djshellshoxxx/GhostPay/git/blobs/3ca34483c8f3501da83d6378131248f10c9fc459"
+        },
+        {
+          "path": "harness/oracle.mjs",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "d1ae972457c66432b267a6b66a763adb522a1d5d",
+          "size": 21703,
+          "url": "https://api.github.com/repos/djshellshoxxx/GhostPay/git/blobs/d1ae972457c66432b267a6b66a763adb522a1d5d"
+        },
+        {
+          "path": "harness/prng.mjs",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "9fb6ebd93e499e9f65bcf3895c9f4b788855c46f",
+          "size": 1006,
+          "url": "https://api.github.com/repos/djshellshoxxx/GhostPay/git/blobs/9fb6ebd93e499e9f65bcf3895c9f4b788855c46f"
+        },
+        {
+          "path": "harness/router-model.mjs",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "83bc3e79ddbf04190414a31207f09b39556200ce",
+          "size": 4576,
+          "url": "https://api.github.com/repos/djshellshoxxx/GhostPay/git/blobs/83bc3e79ddbf04190414a31207f09b39556200ce"
+        },
+        {
+          "path": "harness/rpc.mjs",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "aa21595a5db2e54e1a5353ad13a158929f73af68",
+          "size": 8701,
+          "url": "https://api.github.com/repos/djshellshoxxx/GhostPay/git/blobs/aa21595a5db2e54e1a5353ad13a158929f73af68"
+        },
+        {
+          "path": "harness/run.mjs",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "99319119911140a217aa683cbae55567c47160ac",
+          "size": 28357,
+          "url": "https://api.github.com/repos/djshellshoxxx/GhostPay/git/blobs/99319119911140a217aa683cbae55567c47160ac"
+        },
+        {
+          "path": "harness/scenarios.mjs",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "93e9e1daf77c05671ea868439bbe5f77fac81bd7",
+          "size": 11594,
+          "url": "https://api.github.com/repos/djshellshoxxx/GhostPay/git/blobs/93e9e1daf77c05671ea868439bbe5f77fac81bd7"
+        },
+        {
+          "path": "harness/selftest.test.mjs",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "25fe4d4920589ba05b961afe2b97b819a7d6f403",
+          "size": 42872,
+          "url": "https://api.github.com/repos/djshellshoxxx/GhostPay/git/blobs/25fe4d4920589ba05b961afe2b97b819a7d6f403"
+        },
+        {
+          "path": "harness/seller-oracle.mjs",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "f742f5daa9afe03274226e246e79f30c5cb8c669",
+          "size": 12952,
+          "url": "https://api.github.com/repos/djshellshoxxx/GhostPay/git/blobs/f742f5daa9afe03274226e246e79f30c5cb8c669"
+        },
+        {
+          "path": "harness/seller-run.mjs",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "ca6e61e208431eafcb2b87f2cca2354ebe208f26",
+          "size": 30314,
+          "url": "https://api.github.com/repos/djshellshoxxx/GhostPay/git/blobs/ca6e61e208431eafcb2b87f2cca2354ebe208f26"
+        },
+        {
+          "path": "harness/seller-scenarios.mjs",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "e4d03c9ba484136d1f52d8d61f2fd85d9fb1f3b5",
+          "size": 12550,
+          "url": "https://api.github.com/repos/djshellshoxxx/GhostPay/git/blobs/e4d03c9ba484136d1f52d8d61f2fd85d9fb1f3b5"
+        },
+        {
+          "path": "harness/seller.mjs",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "fe38780939bc929a49cdc93fb3d1081d60077d05",
+          "size": 12706,
+          "url": "https://api.github.com/repos/djshellshoxxx/GhostPay/git/blobs/fe38780939bc929a49cdc93fb3d1081d60077d05"
+        },
+        {
+          "path": "harness/serve.mjs",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "0e75a4477a071927a729321b866990f00257afb1",
+          "size": 2620,
+          "url": "https://api.github.com/repos/djshellshoxxx/GhostPay/git/blobs/0e75a4477a071927a729321b866990f00257afb1"
+        },
+        {
+          "path": "harness/summarize.mjs",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "313e97a01239f1f48cd7ae0db722fc239565be90",
+          "size": 5832,
+          "url": "https://api.github.com/repos/djshellshoxxx/GhostPay/git/blobs/313e97a01239f1f48cd7ae0db722fc239565be90"
+        },
+        {
+          "path": "harness/wallet.mjs",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "7d68312e66470a8b9936c8331b1fddfa04f7b9af",
+          "size": 7945,
+          "url": "https://api.github.com/repos/djshellshoxxx/GhostPay/git/blobs/7d68312e66470a8b9936c8331b1fddfa04f7b9af"
+        },
+        {
+          "path": "results/m1-d3edbdb/SUMMARY.md",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "ab106f1a909019891fea4aedfc9d644b82210785",
+          "size": 4341,
+          "url": "https://api.github.com/repos/djshellshoxxx/GhostPay/git/blobs/ab106f1a909019891fea4aedfc9d644b82210785"
+        },
+        {
+          "path": "results/m1-d3edbdb/run.json",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "69ba364a3a766f67fe9db811dd31ae1a2d9e1ab1",
+          "size": 1414219,
+          "url": "https://api.github.com/repos/djshellshoxxx/GhostPay/git/blobs/69ba364a3a766f67fe9db811dd31ae1a2d9e1ab1"
+        },
+        {
+          "path": "results/m1b-9e7f7c4/SUMMARY.md",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "51417d8a6d84da6a878b98e6dbbf18923719007f",
+          "size": 3158,
+          "url": "https://api.github.com/repos/djshellshoxxx/GhostPay/git/blobs/51417d8a6d84da6a878b98e6dbbf18923719007f"
+        },
+        {
+          "path": "results/m1b-9e7f7c4/run.json",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "8036a447e250443ec486160116cca08efc6d3f63",
+          "size": 801326,
+          "url": "https://api.github.com/repos/djshellshoxxx/GhostPay/git/blobs/8036a447e250443ec486160116cca08efc6d3f63"
+        },
+        {
+          "path": "results/m1c-32e141ee/SUMMARY.md",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "ff20393f60ada769cc830ae3a0fe675dea4f3461",
+          "size": 5578,
+          "url": "https://api.github.com/repos/djshellshoxxx/GhostPay/git/blobs/ff20393f60ada769cc830ae3a0fe675dea4f3461"
+        },
+        {
+          "path": "results/m1c-32e141ee/run.json",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "ccec8f70d8298b888a28b5df5d06b2246be9160b",
+          "size": 1635016,
+          "url": "https://api.github.com/repos/djshellshoxxx/GhostPay/git/blobs/ccec8f70d8298b888a28b5df5d06b2246be9160b"
+        },
+        {
+          "path": "results/m1d-1bb92a77/SUMMARY.md",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "a097c925867dc71d968abdfad5d3200082c0e9f6",
+          "size": 6093,
+          "url": "https://api.github.com/repos/djshellshoxxx/GhostPay/git/blobs/a097c925867dc71d968abdfad5d3200082c0e9f6"
+        },
+        {
+          "path": "results/m1d-1bb92a77/run.json",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "312869f727166dae42e60e680c3a8210eb30dbc6",
+          "size": 1642677,
+          "url": "https://api.github.com/repos/djshellshoxxx/GhostPay/git/blobs/312869f727166dae42e60e680c3a8210eb30dbc6"
+        },
+        {
+          "path": "results/m2-27656321/SUMMARY.md",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "07661ed36c4200814a37c822cdd94a206c3ee461",
+          "size": 15108,
+          "url": "https://api.github.com/repos/djshellshoxxx/GhostPay/git/blobs/07661ed36c4200814a37c822cdd94a206c3ee461"
+        },
+        {
+          "path": "results/m2-27656321/run.json",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "fcb099990f7553d967d71ee3f1884685478fe2b8",
+          "size": 1654172,
+          "url": "https://api.github.com/repos/djshellshoxxx/GhostPay/git/blobs/fcb099990f7553d967d71ee3f1884685478fe2b8"
+        },
+        {
+          "path": "results/m3-a13a2bb9/run.json",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "dbd318366838f77be89eb59a3b31d070787dc765",
+          "size": 1865858,
+          "url": "https://api.github.com/repos/djshellshoxxx/GhostPay/git/blobs/dbd318366838f77be89eb59a3b31d070787dc765"
+        },
+        {
+          "path": "results/probe-replacement-a6b354ab/SUMMARY.md",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "a1b2adc4f721526481bab03cd659487109b5ace2",
+          "size": 1643,
+          "url": "https://api.github.com/repos/djshellshoxxx/GhostPay/git/blobs/a1b2adc4f721526481bab03cd659487109b5ace2"
+        },
+        {
+          "path": "results/probe-replacement-a6b354ab/run.json",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "bbaa7d4799e5144c5c34201f773660e818db7f39",
+          "size": 147734,
+          "url": "https://api.github.com/repos/djshellshoxxx/GhostPay/git/blobs/bbaa7d4799e5144c5c34201f773660e818db7f39"
+        },
+        {
+          "path": "results/smoke-payer-6f03b7c8/SUMMARY.md",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "939c59a7dbdecd36fb167396531d6fe21b2b8370",
+          "size": 5050,
+          "url": "https://api.github.com/repos/djshellshoxxx/GhostPay/git/blobs/939c59a7dbdecd36fb167396531d6fe21b2b8370"
+        },
+        {
+          "path": "results/smoke-payer-6f03b7c8/run.json",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "96390d0225386093b58cac66024693e6f3f99112",
+          "size": 857998,
+          "url": "https://api.github.com/repos/djshellshoxxx/GhostPay/git/blobs/96390d0225386093b58cac66024693e6f3f99112"
+        },
+        {
+          "path": "results/smoke-seller-6f03b7c8/SUMMARY.md",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "f2c12daaf88da1eb46d1f7a68cb86da57fd6b4cc",
+          "size": 7752,
+          "url": "https://api.github.com/repos/djshellshoxxx/GhostPay/git/blobs/f2c12daaf88da1eb46d1f7a68cb86da57fd6b4cc"
+        },
+        {
+          "path": "results/smoke-seller-6f03b7c8/run.json",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "3b2b94197dfa498a0e410cc6e3dec66056d02f1e",
+          "size": 611274,
+          "url": "https://api.github.com/repos/djshellshoxxx/GhostPay/git/blobs/3b2b94197dfa498a0e410cc6e3dec66056d02f1e"
+        },
+        {
+          "path": "results/stress-payer-43d737e4/SUMMARY.md",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "a3be79b210f0deb4aab6879c8531a22126301cde",
+          "size": 8611,
+          "url": "https://api.github.com/repos/djshellshoxxx/GhostPay/git/blobs/a3be79b210f0deb4aab6879c8531a22126301cde"
+        },
+        {
+          "path": "results/stress-payer-43d737e4/run.json",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "e650133f22d7c0bf3a700e108b6dfc1d204ee3d2",
+          "size": 3836245,
+          "url": "https://api.github.com/repos/djshellshoxxx/GhostPay/git/blobs/e650133f22d7c0bf3a700e108b6dfc1d204ee3d2"
+        },
+        {
+          "path": "results/stress-seller-43d737e4/SUMMARY.md",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "de6c46a7c48b0f606b230cc24ef48048cd4baed6",
+          "size": 9618,
+          "url": "https://api.github.com/repos/djshellshoxxx/GhostPay/git/blobs/de6c46a7c48b0f606b230cc24ef48048cd4baed6"
+        },
+        {
+          "path": "results/stress-seller-43d737e4/run.json",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "ea9230aab1a9536cf0811c5263c8acec8311fe33",
+          "size": 2668166,
+          "url": "https://api.github.com/repos/djshellshoxxx/GhostPay/git/blobs/ea9230aab1a9536cf0811c5263c8acec8311fe33"
+        }
+      ]
+    }
+  ],
+  "equal_blobs": 36,
+  "different_blobs": [
+    {
+      "path": "HANDOFF.md",
+      "blob787": "e79797202b8a2f15635b6ece9be630325df2bbc6",
+      "blob665": "26f0f891258a8f817e670e40231a4e398542a7ea"
+    }
+  ],
+  "only787": [],
+  "only665": [
+    {
+      "path": "results/smoke-payer-6f03b7c8/SUMMARY.md",
+      "sha": "939c59a7dbdecd36fb167396531d6fe21b2b8370"
+    },
+    {
+      "path": "results/smoke-payer-6f03b7c8/run.json",
+      "sha": "96390d0225386093b58cac66024693e6f3f99112"
+    },
+    {
+      "path": "results/smoke-seller-6f03b7c8/SUMMARY.md",
+      "sha": "f2c12daaf88da1eb46d1f7a68cb86da57fd6b4cc"
+    },
+    {
+      "path": "results/smoke-seller-6f03b7c8/run.json",
+      "sha": "3b2b94197dfa498a0e410cc6e3dec66056d02f1e"
+    }
+  ]
+}

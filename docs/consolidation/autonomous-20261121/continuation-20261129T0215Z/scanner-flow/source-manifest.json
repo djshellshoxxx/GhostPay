@@ -1,0 +1,20 @@
+[
+  {
+    "name": "main",
+    "ref": "0934ea094cb1db90293b74d2d1e9d9324e09a883",
+    "source_path": "apps/web/src/lib/scannerCore.ts",
+    "git_blob": "3d22991c284bc58ef0abe27671785ef768546259",
+    "sha256": "64c7eb07139c4a5440289aee43596efca337074246fde80dc71e7c85c9920eb2",
+    "bytes": 6192,
+    "fixture_file": "inputs/main-scanner.txt"
+  },
+  {
+    "name": "donor",
+    "ref": "73545f63112910d46002718354ab5e99f8652e1f",
+    "source_path": "apps/web/src/lib/scannerCore.ts",
+    "git_blob": "3ad466bae0d7d19187260e0696c0d29fb6a71293",
+    "sha256": "26aa9e80eb8973cc25eef165f42966898d668ef1fc33d75344cb397277a19758",
+    "bytes": 6527,
+    "fixture_file": "inputs/donor-scanner.txt"
+  }
+]

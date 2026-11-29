@@ -1,0 +1,277 @@
+{
+  "format": "ghostpay-scanner-control-flow-comparison/1",
+  "checked_at_utc": "2026-11-29T02:18:15.594Z",
+  "command": "node scanner-flow/run.mjs",
+  "outcomes": [
+    {
+      "name": "main",
+      "ref": "0934ea094cb1db90293b74d2d1e9d9324e09a883",
+      "git_blob": "3d22991c284bc58ef0abe27671785ef768546259",
+      "source_bytes": 6192,
+      "exit_code": 1,
+      "format": "ghostpay-scanner-control-flow/1",
+      "checked_at_utc": "2026-11-29T02:18:15.464Z",
+      "node": "v24.22.3",
+      "qualification": "Synthetic crypto-double control flow only; no real cryptographic or repository-suite qualification.",
+      "passed": 6,
+      "failed": 2,
+      "skipped": 0,
+      "results": [
+        {
+          "name": "unsupported schemes preserve matches, progress and replay while avoiding checks",
+          "status": "failed",
+          "observed": {
+            "progress": [
+              128,
+              256
+            ],
+            "firstScanned": 258,
+            "firstCalls": 258,
+            "finalScanned": 259,
+            "finalCalls": 258,
+            "matchIds": [
+              "supported"
+            ],
+            "replayIds": [
+              "supported-replay"
+            ]
+          },
+          "error": {
+            "name": "AssertionError",
+            "message": "Expected values to be strictly equal:\n\n258 !== 1\n"
+          }
+        },
+        {
+          "name": "cancellation at unsupported-log progress stops before the supported log",
+          "status": "failed",
+          "observed": {
+            "progress": [
+              128
+            ],
+            "scanned": 128,
+            "calls": 128,
+            "matches": 0,
+            "secretZeroed": true
+          },
+          "error": {
+            "name": "AssertionError",
+            "message": "Expected values to be strictly equal:\n\n128 !== 0\n"
+          }
+        },
+        {
+          "name": "omitted runtime scheme remains compatible and is not memoized",
+          "status": "passed",
+          "observed": {
+            "firstIds": [
+              "missing-scheme"
+            ],
+            "secondIds": [
+              "missing-scheme-replay"
+            ],
+            "scanned": 2,
+            "calls": 2
+          }
+        },
+        {
+          "name": "strict and deep-scan memo entries remain isolated",
+          "status": "passed",
+          "observed": {
+            "ids": [
+              "deep",
+              "deep-replay"
+            ],
+            "tags": [
+              false,
+              false
+            ],
+            "scanned": 4,
+            "calls": 2
+          }
+        },
+        {
+          "name": "memo limit retains the existing clear-on-full behavior",
+          "status": "passed",
+          "observed": {
+            "matches": 4097,
+            "replay": 1,
+            "scanned": 4098,
+            "calls": 4098
+          }
+        },
+        {
+          "name": "malformed metadata continues through the checker without memoization",
+          "status": "passed",
+          "observed": {
+            "matches": 0,
+            "scanned": 2,
+            "calls": 2
+          }
+        },
+        {
+          "name": "constructor, cancellation and disposal invoke the expected wiping boundary",
+          "status": "passed",
+          "observed": {
+            "inputWiped": true,
+            "heldSecretWiped": true,
+            "calls": 1,
+            "scanned": 1
+          }
+        },
+        {
+          "name": "protocol preserves error, ready, match, replacement and end transitions",
+          "status": "passed",
+          "observed": {
+            "types": [
+              "error",
+              "ready",
+              "matches",
+              "error",
+              "error",
+              "ended"
+            ],
+            "codes": [
+              "NOT_STARTED",
+              "BAD_KEYS",
+              "NOT_STARTED"
+            ],
+            "matchedIds": [
+              "protocol-match"
+            ],
+            "priorSecretWiped": true
+          }
+        }
+      ]
+    },
+    {
+      "name": "donor",
+      "ref": "73545f63112910d46002718354ab5e99f8652e1f",
+      "git_blob": "3ad466bae0d7d19187260e0696c0d29fb6a71293",
+      "source_bytes": 6527,
+      "exit_code": 0,
+      "format": "ghostpay-scanner-control-flow/1",
+      "checked_at_utc": "2026-11-29T02:18:15.586Z",
+      "node": "v24.22.3",
+      "qualification": "Synthetic crypto-double control flow only; no real cryptographic or repository-suite qualification.",
+      "passed": 8,
+      "failed": 0,
+      "skipped": 0,
+      "results": [
+        {
+          "name": "unsupported schemes preserve matches, progress and replay while avoiding checks",
+          "status": "passed",
+          "observed": {
+            "progress": [
+              128,
+              256
+            ],
+            "firstScanned": 258,
+            "firstCalls": 1,
+            "finalScanned": 259,
+            "finalCalls": 1,
+            "matchIds": [
+              "supported"
+            ],
+            "replayIds": [
+              "supported-replay"
+            ]
+          }
+        },
+        {
+          "name": "cancellation at unsupported-log progress stops before the supported log",
+          "status": "passed",
+          "observed": {
+            "progress": [
+              128
+            ],
+            "scanned": 128,
+            "calls": 0,
+            "matches": 0,
+            "secretZeroed": true
+          }
+        },
+        {
+          "name": "omitted runtime scheme remains compatible and is not memoized",
+          "status": "passed",
+          "observed": {
+            "firstIds": [
+              "missing-scheme"
+            ],
+            "secondIds": [
+              "missing-scheme-replay"
+            ],
+            "scanned": 2,
+            "calls": 2
+          }
+        },
+        {
+          "name": "strict and deep-scan memo entries remain isolated",
+          "status": "passed",
+          "observed": {
+            "ids": [
+              "deep",
+              "deep-replay"
+            ],
+            "tags": [
+              false,
+              false
+            ],
+            "scanned": 4,
+            "calls": 2
+          }
+        },
+        {
+          "name": "memo limit retains the existing clear-on-full behavior",
+          "status": "passed",
+          "observed": {
+            "matches": 4097,
+            "replay": 1,
+            "scanned": 4098,
+            "calls": 4098
+          }
+        },
+        {
+          "name": "malformed metadata continues through the checker without memoization",
+          "status": "passed",
+          "observed": {
+            "matches": 0,
+            "scanned": 2,
+            "calls": 2
+          }
+        },
+        {
+          "name": "constructor, cancellation and disposal invoke the expected wiping boundary",
+          "status": "passed",
+          "observed": {
+            "inputWiped": true,
+            "heldSecretWiped": true,
+            "calls": 1,
+            "scanned": 1
+          }
+        },
+        {
+          "name": "protocol preserves error, ready, match, replacement and end transitions",
+          "status": "passed",
+          "observed": {
+            "types": [
+              "error",
+              "ready",
+              "matches",
+              "error",
+              "error",
+              "ended"
+            ],
+            "codes": [
+              "NOT_STARTED",
+              "BAD_KEYS",
+              "NOT_STARTED"
+            ],
+            "matchedIds": [
+              "protocol-match"
+            ],
+            "priorSecretWiped": true
+          }
+        }
+      ]
+    }
+  ]
+}

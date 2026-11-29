@@ -1,0 +1,42 @@
+{
+  "checked_at": "2026-11-29T02:34:08.315678+00:00",
+  "archive": {
+    "path": "/workspace/scratch/780bf72daae5/ghostpay-consolidation-20261129/publication/source-and-inventory-evidence.tar.gz",
+    "sha256": "597a9dbd580fb0b75c378ddb17d23d767523e218b08180757a22fdf5bc1fe96f",
+    "git_blob": "0411cd13b567b70e7c4824d9bbbbebbed8d44c3c",
+    "bytes": 815092,
+    "unique_regular_members": 191,
+    "all_index_hashes_match": true,
+    "available_local_originals_match": true,
+    "local_originals_compared": 191,
+    "safe_relative_names": true
+  },
+  "publication_updates": [
+    {
+      "path": "docs/ai/ACTIVE_WORK.md",
+      "original_ref": "9bd649af752380714423125b3732898f734d7bf2",
+      "original_git_blob": "4aade9b2a761817e61cf4256fbc12dc647ec9625",
+      "original_bytes": 82209,
+      "result_bytes": 83299,
+      "prepended_bytes": 0,
+      "appended_bytes": 1090,
+      "preservation": "exact historical prefix preserved; completion appended",
+      "result_sha256": "23bc9bcbe9403eb0208b00fcd6002e27d2fd530e9b994dd37de2d9cda6569728",
+      "result_git_blob": "3090be8aa8f0b7fc9f8327db91f6948bdd727bbc"
+    },
+    {
+      "path": "docs/handoffs/GHOSTPAY_MASTER_COMPLETION_LEDGER.md",
+      "original_ref": "9bd649af752380714423125b3732898f734d7bf2",
+      "original_git_blob": "4c258548ba774f1903961131b5d7af7a4de74389",
+      "original_bytes": 32578,
+      "result_bytes": 33509,
+      "prepended_bytes": 930,
+      "appended_bytes": 1,
+      "preservation": "exact complete historical file preserved; latest pointer prepended and one trailing newline appended",
+      "result_sha256": "ddcfc22dd4cef9f11a4802792bee08efaf8c6762368db3e357b9bf71c2a850e8",
+      "result_git_blob": "74a9a2a66d41f88c5bc28ac70c83d14a989c2aae"
+    }
+  ],
+  "product_tests_rerun": false,
+  "initial_preservation_check_note": "Initial strict endswith assertion for the master ledger encountered one extra trailing newline. Full original bytes occur verbatim once; the corrected additive check records both prefix and suffix additions rather than requiring no suffix."
+}

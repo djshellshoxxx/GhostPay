@@ -1,0 +1,156 @@
+{
+  "format": "ghostpay-consolidation-continuation/1",
+  "prepared_at_utc": "2026-11-29T02:27:50.126192+00:00",
+  "main": "0934ea094cb1db90293b74d2d1e9d9324e09a883",
+  "main_tree": "1ffed94d3568537da2d0d370136b53f3bb116b9d",
+  "ledger_branch": "integration/ghostpay-autonomous-ledger-20261121-5ceb",
+  "ledger_parent": "9bd649af752380714423125b3732898f734d7bf2",
+  "scope": "Additive existing-source disposition and bounded local test evidence only; ten stopped products remain excluded.",
+  "counts": {
+    "branches": 886,
+    "distinct_heads": 847,
+    "unique_branch_names": 886,
+    "open_prs": 174,
+    "unique_pr_numbers": 174,
+    "draft_prs": 154,
+    "main_target_prs": 95,
+    "non_main_target_prs": 79,
+    "fork_prs": [],
+    "unmatched_open_pr_heads": [],
+    "archive_branch_count": 34
+  },
+  "global_unresolved_behavior_count": null,
+  "global_semantic_proof_complete": false,
+  "missing_proof": "Predecessor continuation-20261128T1150Z/CENSUS_RECOVERY.md reports missing final876-ref semantic/proof bytes. Historical state and gzip dispositions remain intact.",
+  "followup616": {
+    "head": "7c4987650faf32322d7ded48ad669130aba7e63b",
+    "parent": "70970c3b739dcba51c0fb6cd0b1b75f73f6aae95",
+    "non_document_paths": 19,
+    "exact_files": 18,
+    "identifier_only_equivalent_files": 1,
+    "exact_test_files": 10,
+    "verified_git_blobs": 38,
+    "bounded_unrepresented_source_changes": 0,
+    "disposition": "already-included-by-source-content",
+    "ancestry_merged": false
+  },
+  "release_guard_tests": {
+    "source": "0934ea094cb1db90293b74d2d1e9d9324e09a883",
+    "counts": {
+      "tests": 54,
+      "suites": 0,
+      "pass": 54,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0
+    },
+    "command": [
+      "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+      "--test",
+      "apps/web/scripts/localBuildProfile.test.mjs",
+      "scripts/tests/release-exclusions.test.mjs"
+    ],
+    "node": "v24.22.3",
+    "completed_at_utc": "2026-11-29T02:23:22.667223+00:00",
+    "original_files_unchanged": true,
+    "emitted_artifact_qualification": false
+  },
+  "scanner": {
+    "donor": "73545f63112910d46002718354ab5e99f8652e1f",
+    "owner_hold": [
+      "270",
+      "784"
+    ],
+    "patch_applied": false,
+    "patch_sha256": "4035d91329eab989beb33927e03b29bd397e480da6cc5a9edea744bf0be7b660",
+    "runtime_additions": 5,
+    "runtime_deletions": 1,
+    "same_supplemental_cases": 8,
+    "outcomes": [
+      {
+        "name": "main",
+        "ref": "0934ea094cb1db90293b74d2d1e9d9324e09a883",
+        "git_blob": "3d22991c284bc58ef0abe27671785ef768546259",
+        "passed": 6,
+        "failed": 2,
+        "skipped": 0,
+        "exit_code": 1
+      },
+      {
+        "name": "donor",
+        "ref": "73545f63112910d46002718354ab5e99f8652e1f",
+        "git_blob": "3ad466bae0d7d19187260e0696c0d29fb6a71293",
+        "passed": 8,
+        "failed": 0,
+        "skipped": 0,
+        "exit_code": 0
+      }
+    ],
+    "crypto_test_double": true,
+    "real_crypto_vitest_build_browser_qualification": false,
+    "independent_rerun_overlaps": true,
+    "packaging_note": "Reviewed scripts were relocated from publication/scanner-control to scanner-flow without byte changes so portable invocation matches the original command label.",
+    "original_test_added_lines": 58,
+    "original_test_cases_preserved": 3
+  },
+  "delta_refresh": {
+    "unchanged_identities": 857,
+    "added_names": 14,
+    "changed_tips": 15,
+    "baseline_refs": 872,
+    "comparison_main_same": true,
+    "final_map_checked_at_utc": "2026-11-29 02:17:42 UTC"
+  },
+  "archive_integrity": {
+    "frozen_exact": 34,
+    "original_names_present": 34,
+    "original_tips_unchanged": 33,
+    "advanced_original_pr": 636
+  },
+  "lease": {
+    "branch": "automation/ghostpay-integration-lock",
+    "head": "489f8d50b8382433381b981d00ad9b170197d7e2",
+    "generation": 79,
+    "status": "held",
+    "owner": "claude-cloud-lead-ghostpay-6a",
+    "mutated": false
+  },
+  "verifier": {
+    "prs": [
+      665,
+      787
+    ],
+    "main_verification_directory_present": false,
+    "shared_paths": 37,
+    "exact_shared_blobs": 36,
+    "handoff_differs": true,
+    "additional_665_reports": 4,
+    "unique_787_verifier_paths": 0,
+    "selftest_execution": "blocked-before-execution",
+    "missing_dependencies": [
+      "viem",
+      "@noble/hashes/sha3.js"
+    ],
+    "new_selftest_counts": null
+  },
+  "main_merges": [],
+  "production_changes": [],
+  "deployments": [],
+  "new_automations": [],
+  "task_disabled": false,
+  "next_actions": [
+    "Carry bounded616 decisions forward without duplication.",
+    "Resolve scanner owner coordination, then run original tests and gates in a locked-dependency checkout.",
+    "Keep665/787 owner and source distinctions; qualify with real dependencies.",
+    "Restore exhaustive semantic proof before claiming global completion.",
+    "Merge only after current-head gates, genuine independent review and legitimate released/acquired lease."
+  ],
+  "packaging": {
+    "archive": "source-and-inventory-evidence.tar.gz",
+    "members": 191,
+    "archive_sha256": "597a9dbd580fb0b75c378ddb17d23d767523e218b08180757a22fdf5bc1fe96f",
+    "all_members_verified": true,
+    "optional_xz_attempt": "Failed with ENOSPC; zero-byte partial removed. Complete validated gzip and original evidence retained. Disposable execution copies removed; no repository source or ref deleted."
+  }
+}

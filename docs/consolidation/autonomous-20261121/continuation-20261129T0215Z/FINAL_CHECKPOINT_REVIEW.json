@@ -1,0 +1,324 @@
+{
+  "reviewed_at": "2026-11-29T02:34:08.315678+00:00",
+  "reviewer": "followup616",
+  "status": "approved-for-additive-evidence-publication",
+  "reviewed_files": [
+    {
+      "path": "publication/README.md",
+      "bytes": 10968,
+      "sha256": "9b6486d6159f2ab9751efd91bae27b2601fac2dab08f4be7dd7848a96e5f3296",
+      "git_blob": "b94d5b476d3664f2d6b73b7924142a31d6caf3c0"
+    },
+    {
+      "path": "publication/checkpoint.json",
+      "bytes": 5456,
+      "sha256": "41d5eebcdac4b6dc02f8512128f92ae7e2ec461625f3cef6340ac7e4dc1e185c",
+      "git_blob": "512b5e0edb2d27a956d3d47da6f7fc0566fcda61"
+    },
+    {
+      "path": "publication/FOLLOWUP_616_REVIEW.md",
+      "bytes": 15096,
+      "sha256": "bb3375550f24801f2aef21c738c6a4bf05495f7e2e12627fd064783b6951f8b7",
+      "git_blob": "5ffe664125ea1e83a4e173758fcb7262ba278406"
+    },
+    {
+      "path": "publication/followup-616-dispositions.json",
+      "bytes": 26125,
+      "sha256": "4cb9ed972c51475dfe8be43ea300749d666adc17a0e0443d02be5f074796b2f2",
+      "git_blob": "0f51187e51752684c0b6f4baef749d675871634b"
+    },
+    {
+      "path": "publication/RELEASE_GUARD_TESTS.md",
+      "bytes": 5751,
+      "sha256": "ba60b1c0d846b069014b2a8aaba3767231d3d36b3bd0c802a41b89df3a492cfe",
+      "git_blob": "246de8ebc9a671c6020049e60c6d3e3d0fe960a9"
+    },
+    {
+      "path": "publication/release-guard-execution.json",
+      "bytes": 4242,
+      "sha256": "362862597dcd034e3d09f3e820e0f300cb2db29f9c3eb1cd70e6f4b03933fec3",
+      "git_blob": "7cd0722c6605cc1c182ff0e3dd35ed151decda01"
+    },
+    {
+      "path": "publication/SCANNER_SOURCE_REVIEW.md",
+      "bytes": 14068,
+      "sha256": "020f7b101b0cee5eb89735d40596104b797a468d70d868cf940e1640a5e10120",
+      "git_blob": "e6b14eb7e541234490d5a16e1eeeb42b60c027f9"
+    },
+    {
+      "path": "publication/SCANNER_HARNESS_REVIEW.md",
+      "bytes": 7474,
+      "sha256": "0768cf0a79ca3be1307a4ea6fe86767a48ed12c797f636f67244a072252eec45",
+      "git_blob": "2d3f5945294883e675e84bdc3000cfd125e3e905"
+    },
+    {
+      "path": "publication/VERIFIER_SELFTEST_BLOCKER.md",
+      "bytes": 6941,
+      "sha256": "df26b19f82e06e7395b6327ff98692fc3e996acd3bef09d5b282d1242e0dd951",
+      "git_blob": "ef41fa764d641f1d8bfca1627102a872faaaa3b3"
+    },
+    {
+      "path": "publication/INVENTORY.md",
+      "bytes": 6274,
+      "sha256": "f2f797d0fecb89c6dd0a5e5e5adc681204b19e23c4640c6e15b7d3a9b9bd82d3",
+      "git_blob": "881337df6a654e6c65df909e7d1ae8fbee59335c"
+    },
+    {
+      "path": "publication/DELTA_REFRESH.md",
+      "bytes": 6985,
+      "sha256": "3a5799ece9783b85bb8a369640bc168adcbb5d03774333361b3cb422443eadb2",
+      "git_blob": "dc9a881b13c22af21d9057d055476cd0cbd618e5"
+    },
+    {
+      "path": "publication/remote-status.json",
+      "bytes": 578704,
+      "sha256": "d28167f90ba6eaf5ee79215c95317ce1aacabc7e18c36e58d8fa7a6c9dc47e00",
+      "git_blob": "9f694dfd3baf37f81cd0960629249b4b1b47a7e5"
+    },
+    {
+      "path": "publication/verifier-direct-tree-proof.json",
+      "bytes": 35952,
+      "sha256": "298ae640a751bd1c536f370dbef38697b460c47a30755fcee35fac99dc8d33bf",
+      "git_blob": "1fded79e25daf5d3019feac6dd9ef6ed931706b8"
+    },
+    {
+      "path": "publication/scanner-flow/run.mjs",
+      "bytes": 3322,
+      "sha256": "abc848c4a3fcb88f5a9f684b2a9a2ce601b8e0f91e7e9bdd4ac13f9c0c30748d",
+      "git_blob": "83119eeec0f04a844574972c9ff832755467f3a2"
+    },
+    {
+      "path": "publication/scanner-flow/case-suite.mjs",
+      "bytes": 9236,
+      "sha256": "7bc182d1f42f2fcac5dadf101c4b161cbe2650decfa2cb23b505453d86da72d1",
+      "git_blob": "8a73f342fc68a054caa2ac0f4f2068dc6a891cec"
+    },
+    {
+      "path": "publication/scanner-flow/core-crypto-double.mjs",
+      "bytes": 1555,
+      "sha256": "960f68a3dc4031bf922668c0c18370b893639ec07e0d5d97e3d2523e0f98f45e",
+      "git_blob": "96d6ee3c4e71f9d2e6e0db5cffac372dcf3d866d"
+    },
+    {
+      "path": "publication/scanner-flow/comparison.json",
+      "bytes": 7638,
+      "sha256": "efa226ade4907ecb65ba59b23f0464f66cb2ade8b3eb04f9421e2e827a0fba88",
+      "git_blob": "f2f2c44b163b02ef1498aa59dbd49227e9663887"
+    },
+    {
+      "path": "publication/scanner-flow/patch-check.json",
+      "bytes": 802,
+      "sha256": "362d38ca02ae8c80c34c41bb48fb18670facdf7c2fd8c718527e15b2fce1a730",
+      "git_blob": "9f6f76c8c6b99c1383541147154e74ecb935034a"
+    },
+    {
+      "path": "publication/scanner-flow/owner-held-extraction.patch",
+      "bytes": 4071,
+      "sha256": "4035d91329eab989beb33927e03b29bd397e480da6cc5a9edea744bf0be7b660",
+      "git_blob": "2f2ad9b7a53cf086581e1a1a95ad252d7e533118"
+    },
+    {
+      "path": "publication/evidence-archive-index.json",
+      "bytes": 36657,
+      "sha256": "2fbecaa8339379516a3ae59ef94e314556bde5830a872986ee9c8f8472e4470c",
+      "git_blob": "c0bd4ea4c7a932f7c0d3fcbf357a6ac1961ad1b9"
+    },
+    {
+      "path": "publication/source-and-inventory-evidence.tar.gz",
+      "bytes": 815092,
+      "sha256": "597a9dbd580fb0b75c378ddb17d23d767523e218b08180757a22fdf5bc1fe96f",
+      "git_blob": "0411cd13b567b70e7c4824d9bbbbebbed8d44c3c"
+    },
+    {
+      "path": "publication-updates/GHOSTPAY_MASTER_COMPLETION_LEDGER.md",
+      "bytes": 33509,
+      "sha256": "ddcfc22dd4cef9f11a4802792bee08efaf8c6762368db3e357b9bf71c2a850e8",
+      "git_blob": "74a9a2a66d41f88c5bc28ac70c83d14a989c2aae"
+    },
+    {
+      "path": "publication-updates/ACTIVE_WORK.md",
+      "bytes": 83299,
+      "sha256": "23bc9bcbe9403eb0208b00fcd6002e27d2fd530e9b994dd37de2d9cda6569728",
+      "git_blob": "3090be8aa8f0b7fc9f8327db91f6948bdd727bbc"
+    }
+  ],
+  "scope_checks": {
+    "bounded_616_zero_separate_from_global_null": true,
+    "original_release_guard_pass_separate_from_blocked_verifier": true,
+    "scanner_double_and_qualification_limit_explicit": true,
+    "scanner_patch_unapplied_owner_hold_explicit": true,
+    "branch_baseline_not_immediately_previous_count": true,
+    "no_main_merge_or_deployment": true
+  },
+  "findings": [
+    {
+      "id": "reporter-label",
+      "severity": "minor-documentation",
+      "path": "publication/README.md",
+      "finding": "The original release-guard stdout uses the Node spec reporter (check marks and summary symbols), not TAP.",
+      "requested": "Replace TAP output with original Node test output.",
+      "resolved": true
+    },
+    {
+      "id": "changed-ref-label",
+      "severity": "minor-documentation",
+      "path": "publication/README.md",
+      "finding": "The delta records show 15 changed tips and explicit comparisons to current main, not universal old-to-new fast-forward proofs.",
+      "requested": "Use 15 tips changed instead of 15 tips advanced unless all 15 old-to-new ancestry proofs are added.",
+      "resolved": true
+    },
+    {
+      "id": "test-line-count",
+      "severity": "documentation-count-precision",
+      "path": "publication/README.md and checkpoint.json",
+      "finding": "The original scanner patch adds 58 test-source lines containing three original it cases. This is not 58 test cases.",
+      "requested": "Say 58 added test-source lines preserving three original cases; use original_test_added_lines=58 and original_test_cases_preserved=3.",
+      "resolved": true
+    }
+  ],
+  "runtime_tests_executed_by_this_review": false,
+  "archive_packaging_verified": true,
+  "master_ledger_pointer_verified": true,
+  "limits": "Final exact prose/source/result/archive/additive-byte review only. No product tests rerun; no main-merge, ownership-transfer or release approval. Publisher must verify final remote head/tree and manifest after the normal non-force ledger update.",
+  "prior_reviewed_files": [
+    {
+      "path": "publication/README.md",
+      "bytes": 9915,
+      "sha256": "324173383660b50a4c62f1ac04a5577140f62cb6225d9c66a759db390c325fbd"
+    },
+    {
+      "path": "publication/checkpoint.json",
+      "bytes": 5029,
+      "sha256": "edf28df128c9b49a84ef164adb4fd38efa2ddb7ee789d7c0d7967a8aa4c2fc96"
+    },
+    {
+      "path": "publication/FOLLOWUP_616_REVIEW.md",
+      "bytes": 15096,
+      "sha256": "bb3375550f24801f2aef21c738c6a4bf05495f7e2e12627fd064783b6951f8b7"
+    },
+    {
+      "path": "publication/followup-616-dispositions.json",
+      "bytes": 26125,
+      "sha256": "4cb9ed972c51475dfe8be43ea300749d666adc17a0e0443d02be5f074796b2f2"
+    },
+    {
+      "path": "publication/RELEASE_GUARD_TESTS.md",
+      "bytes": 5751,
+      "sha256": "ba60b1c0d846b069014b2a8aaba3767231d3d36b3bd0c802a41b89df3a492cfe"
+    },
+    {
+      "path": "publication/release-guard-execution.json",
+      "bytes": 4242,
+      "sha256": "362862597dcd034e3d09f3e820e0f300cb2db29f9c3eb1cd70e6f4b03933fec3"
+    },
+    {
+      "path": "publication/SCANNER_SOURCE_REVIEW.md",
+      "bytes": 14068,
+      "sha256": "020f7b101b0cee5eb89735d40596104b797a468d70d868cf940e1640a5e10120"
+    },
+    {
+      "path": "publication/SCANNER_HARNESS_REVIEW.md",
+      "bytes": 7474,
+      "sha256": "0768cf0a79ca3be1307a4ea6fe86767a48ed12c797f636f67244a072252eec45"
+    },
+    {
+      "path": "publication/VERIFIER_SELFTEST_BLOCKER.md",
+      "bytes": 6941,
+      "sha256": "df26b19f82e06e7395b6327ff98692fc3e996acd3bef09d5b282d1242e0dd951"
+    },
+    {
+      "path": "publication/INVENTORY.md",
+      "bytes": 6274,
+      "sha256": "f2f797d0fecb89c6dd0a5e5e5adc681204b19e23c4640c6e15b7d3a9b9bd82d3"
+    },
+    {
+      "path": "publication/DELTA_REFRESH.md",
+      "bytes": 6985,
+      "sha256": "3a5799ece9783b85bb8a369640bc168adcbb5d03774333361b3cb422443eadb2"
+    },
+    {
+      "path": "publication/remote-status.json",
+      "bytes": 578704,
+      "sha256": "d28167f90ba6eaf5ee79215c95317ce1aacabc7e18c36e58d8fa7a6c9dc47e00"
+    },
+    {
+      "path": "publication/verifier-direct-tree-proof.json",
+      "bytes": 35952,
+      "sha256": "298ae640a751bd1c536f370dbef38697b460c47a30755fcee35fac99dc8d33bf"
+    },
+    {
+      "path": "publication/scanner-flow/run.mjs",
+      "bytes": 3322,
+      "sha256": "abc848c4a3fcb88f5a9f684b2a9a2ce601b8e0f91e7e9bdd4ac13f9c0c30748d"
+    },
+    {
+      "path": "publication/scanner-flow/case-suite.mjs",
+      "bytes": 9236,
+      "sha256": "7bc182d1f42f2fcac5dadf101c4b161cbe2650decfa2cb23b505453d86da72d1"
+    },
+    {
+      "path": "publication/scanner-flow/core-crypto-double.mjs",
+      "bytes": 1555,
+      "sha256": "960f68a3dc4031bf922668c0c18370b893639ec07e0d5d97e3d2523e0f98f45e"
+    },
+    {
+      "path": "publication/scanner-flow/comparison.json",
+      "bytes": 7638,
+      "sha256": "efa226ade4907ecb65ba59b23f0464f66cb2ade8b3eb04f9421e2e827a0fba88"
+    },
+    {
+      "path": "publication/scanner-flow/patch-check.json",
+      "bytes": 802,
+      "sha256": "362d38ca02ae8c80c34c41bb48fb18670facdf7c2fd8c718527e15b2fce1a730"
+    },
+    {
+      "path": "publication/scanner-flow/owner-held-extraction.patch",
+      "bytes": 4071,
+      "sha256": "4035d91329eab989beb33927e03b29bd397e480da6cc5a9edea744bf0be7b660"
+    }
+  ],
+  "prior_reviewed_at": "2026-11-29T02:31:18.182180+00:00",
+  "publication_preservation": {
+    "checked_at": "2026-11-29T02:34:08.315678+00:00",
+    "archive": {
+      "path": "/workspace/scratch/780bf72daae5/ghostpay-consolidation-20261129/publication/source-and-inventory-evidence.tar.gz",
+      "sha256": "597a9dbd580fb0b75c378ddb17d23d767523e218b08180757a22fdf5bc1fe96f",
+      "git_blob": "0411cd13b567b70e7c4824d9bbbbebbed8d44c3c",
+      "bytes": 815092,
+      "unique_regular_members": 191,
+      "all_index_hashes_match": true,
+      "available_local_originals_match": true,
+      "local_originals_compared": 191,
+      "safe_relative_names": true
+    },
+    "publication_updates": [
+      {
+        "path": "docs/ai/ACTIVE_WORK.md",
+        "original_ref": "9bd649af752380714423125b3732898f734d7bf2",
+        "original_git_blob": "4aade9b2a761817e61cf4256fbc12dc647ec9625",
+        "original_bytes": 82209,
+        "result_bytes": 83299,
+        "prepended_bytes": 0,
+        "appended_bytes": 1090,
+        "preservation": "exact historical prefix preserved; completion appended",
+        "result_sha256": "23bc9bcbe9403eb0208b00fcd6002e27d2fd530e9b994dd37de2d9cda6569728",
+        "result_git_blob": "3090be8aa8f0b7fc9f8327db91f6948bdd727bbc"
+      },
+      {
+        "path": "docs/handoffs/GHOSTPAY_MASTER_COMPLETION_LEDGER.md",
+        "original_ref": "9bd649af752380714423125b3732898f734d7bf2",
+        "original_git_blob": "4c258548ba774f1903961131b5d7af7a4de74389",
+        "original_bytes": 32578,
+        "result_bytes": 33509,
+        "prepended_bytes": 930,
+        "appended_bytes": 1,
+        "preservation": "exact complete historical file preserved; latest pointer prepended and one trailing newline appended",
+        "result_sha256": "ddcfc22dd4cef9f11a4802792bee08efaf8c6762368db3e357b9bf71c2a850e8",
+        "result_git_blob": "74a9a2a66d41f88c5bc28ac70c83d14a989c2aae"
+      }
+    ],
+    "product_tests_rerun": false,
+    "initial_preservation_check_note": "Initial strict endswith assertion for the master ledger encountered one extra trailing newline. Full original bytes occur verbatim once; the corrected additive check records both prefix and suffix additions rather than requiring no suffix."
+  },
+  "self_hash_policy": "This review and the final publication manifest are excluded from their own hash inventory to avoid cycles."
+}

@@ -1,0 +1,122 @@
+{
+  "started_at_utc": "2026-11-29T02:23:22.121857+00:00",
+  "completed_at_utc": "2026-11-29T02:23:22.667223+00:00",
+  "main": "0934ea094cb1db90293b74d2d1e9d9324e09a883",
+  "node_version": "v24.22.3",
+  "command": [
+    "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+    "--test",
+    "apps/web/scripts/localBuildProfile.test.mjs",
+    "scripts/tests/release-exclusions.test.mjs"
+  ],
+  "cwd": "/workspace/scratch/780bf72daae5/ghostpay-consolidation-20261129/agents/release-guard-tests/source",
+  "environment_overrides": {
+    "TMPDIR": "/workspace/scratch/780bf72daae5/ghostpay-consolidation-20261129/agents/release-guard-tests/fixtures"
+  },
+  "timeout_seconds": 30,
+  "timed_out": false,
+  "exit_code": 0,
+  "elapsed_seconds": 0.5449103259998083,
+  "before": [
+    {
+      "file": "source/apps/web/scripts/localBuildProfile.test.mjs",
+      "expected": "7c6cefa44435b80b97623e26a8acc32a7bc9ac9e",
+      "actual": "7c6cefa44435b80b97623e26a8acc32a7bc9ac9e",
+      "matched": true,
+      "bytes": 25013
+    },
+    {
+      "file": "source/apps/web/scripts/localBuildProfile.mjs",
+      "expected": "ef7a6ec5d425aa52d0fb712e7a745bd2cfaa2ca5",
+      "actual": "ef7a6ec5d425aa52d0fb712e7a745bd2cfaa2ca5",
+      "matched": true,
+      "bytes": 14643
+    },
+    {
+      "file": "source/apps/web/scripts/stoppedProducts.mjs",
+      "expected": "7c93dda62ded5b9b92e43b36d58cc09a871ca859",
+      "actual": "7c93dda62ded5b9b92e43b36d58cc09a871ca859",
+      "matched": true,
+      "bytes": 4544
+    },
+    {
+      "file": "source/scripts/tests/release-exclusions.test.mjs",
+      "expected": "18df9585a977783e5905853184e8b557ecd66cc1",
+      "actual": "18df9585a977783e5905853184e8b557ecd66cc1",
+      "matched": true,
+      "bytes": 21166
+    },
+    {
+      "file": "source/scripts/release/verify-release-exclusions.mjs",
+      "expected": "dbc4314eeeb6278bf58594da12b483ccde9f5237",
+      "actual": "dbc4314eeeb6278bf58594da12b483ccde9f5237",
+      "matched": true,
+      "bytes": 10579
+    },
+    {
+      "file": "source/scripts/pages/build-pages.sh",
+      "expected": "e1959cb8274c541210b0179ff0534f4913c4edb9",
+      "actual": "e1959cb8274c541210b0179ff0534f4913c4edb9",
+      "matched": true,
+      "bytes": 14302
+    }
+  ],
+  "after": [
+    {
+      "file": "source/apps/web/scripts/localBuildProfile.test.mjs",
+      "expected": "7c6cefa44435b80b97623e26a8acc32a7bc9ac9e",
+      "actual": "7c6cefa44435b80b97623e26a8acc32a7bc9ac9e",
+      "matched": true,
+      "bytes": 25013
+    },
+    {
+      "file": "source/apps/web/scripts/localBuildProfile.mjs",
+      "expected": "ef7a6ec5d425aa52d0fb712e7a745bd2cfaa2ca5",
+      "actual": "ef7a6ec5d425aa52d0fb712e7a745bd2cfaa2ca5",
+      "matched": true,
+      "bytes": 14643
+    },
+    {
+      "file": "source/apps/web/scripts/stoppedProducts.mjs",
+      "expected": "7c93dda62ded5b9b92e43b36d58cc09a871ca859",
+      "actual": "7c93dda62ded5b9b92e43b36d58cc09a871ca859",
+      "matched": true,
+      "bytes": 4544
+    },
+    {
+      "file": "source/scripts/tests/release-exclusions.test.mjs",
+      "expected": "18df9585a977783e5905853184e8b557ecd66cc1",
+      "actual": "18df9585a977783e5905853184e8b557ecd66cc1",
+      "matched": true,
+      "bytes": 21166
+    },
+    {
+      "file": "source/scripts/release/verify-release-exclusions.mjs",
+      "expected": "dbc4314eeeb6278bf58594da12b483ccde9f5237",
+      "actual": "dbc4314eeeb6278bf58594da12b483ccde9f5237",
+      "matched": true,
+      "bytes": 10579
+    },
+    {
+      "file": "source/scripts/pages/build-pages.sh",
+      "expected": "e1959cb8274c541210b0179ff0534f4913c4edb9",
+      "actual": "e1959cb8274c541210b0179ff0534f4913c4edb9",
+      "matched": true,
+      "bytes": 14302
+    }
+  ],
+  "scope": "Original unchanged Node suites over original source and synthetic local fixtures only; no web build or release-artifact exclusion claim.",
+  "counts": {
+    "tests": 54,
+    "suites": 0,
+    "pass": 54,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0,
+    "todo": 0
+  },
+  "stdout_file": "stdout.log",
+  "stderr_file": "stderr.log",
+  "stdout_sha256": "86af82e80e787221d8299061b2ac054f31c8d0d340b8c9d4cc5d1ccecd58bfda",
+  "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+}

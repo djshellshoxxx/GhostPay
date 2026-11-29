@@ -1,0 +1,33 @@
+{
+  "patch_sha256": "4035d91329eab989beb33927e03b29bd397e480da6cc5a9edea744bf0be7b660",
+  "check_only": true,
+  "applied": false,
+  "checks": [
+    {
+      "source_label": "main",
+      "command": [
+        "git",
+        "apply",
+        "--check",
+        "owner-held-extraction.patch"
+      ],
+      "exit_code": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "source_label": "pr784",
+      "command": [
+        "git",
+        "apply",
+        "--check",
+        "owner-held-extraction.patch"
+      ],
+      "exit_code": 0,
+      "stdout": "",
+      "stderr": ""
+    }
+  ],
+  "numstat": "5\t1\tapps/web/src/lib/scannerCore.ts\n58\t0\tapps/web/src/lib/scannerCore.test.ts\n",
+  "ownership": "Held for #270/#784 coordination; not a source PR, implementation, or integration approval."
+}
