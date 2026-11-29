@@ -1,6 +1,7 @@
 import base from '../../apps/web/playwright.config';
+import { chromium, firefox, webkit } from '@playwright/test';
 import { resolve } from 'node:path';
-import { replayLaunchOptions } from './replay-launch.mjs';
+import { resolveReplayLaunch } from './replay-launch.mjs';
 import { fileURLToPath } from 'node:url';
 
 const root = resolve(fileURLToPath(new URL('../..', import.meta.url)));
@@ -10,9 +11,14 @@ const reporter = fileURLToPath(new URL('./reporter.mjs', import.meta.url));
 const browserNames = ['chromium', 'firefox', 'webkit'] as const;
 const baseUse = base.use ?? {};
 const desktop = base.projects?.find((project) => project.name === 'desktop');
+const browsers = { chromium, firefox, webkit };
 
 function engine(browserName: (typeof browserNames)[number]) {
-  const executablePath = process.env[`GHOSTPAY_${browserName.toUpperCase()}`];
+  // Select the managed executable explicitly. An implicit headless Chromium launch can instead use headless-shell.
+  const selection = resolveReplayLaunch(browserName, {
+    managedExecutablePath: browsers[browserName].executablePath(),
+    baseOptions: baseUse.launchOptions,
+  });
   return {
     ...desktop,
     name: browserName,
@@ -20,7 +26,7 @@ function engine(browserName: (typeof browserNames)[number]) {
       ...baseUse,
       ...(desktop?.use ?? {}),
       browserName,
-      launchOptions: replayLaunchOptions(browserName, baseUse.launchOptions, executablePath),
+      launchOptions: selection.launchOptions,
     },
   };
 }

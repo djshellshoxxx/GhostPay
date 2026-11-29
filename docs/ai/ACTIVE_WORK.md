@@ -1,3 +1,30 @@
+# November 28 Pacific — stress evidence integrity continuation
+
+Worker: ChatGPT root with separate implementation and review agents. Branch:
+`fix/stress-evidence-continuation-20261129`, based on PR #765 head
+`b0a0ced51aec158c72b811782f999b7b97f2b122`. Current main inspected:
+`0934ea094cb1db90293b74d2d1e9d9324e09a883`.
+
+Scope: finish the four open review groups on #765 in an isolated child for the
+existing stress owner's review. Parent branch, main and integration lease remain
+under their existing owners; this claim does not transfer that ownership.
+Owned paths: `scripts/stress/{reporter,run-browser,replay-launch,diagnostics}.mjs`,
+`scripts/stress/replay-browser.config.mts`, focused `scripts/tests/stress-*.test.mjs`,
+this additive entry and `docs/handoffs/STRESS_EVIDENCE_CONTINUATION_20261129.md`.
+Root owns reporter/prefix recovery and existing runner tests; the diagnostics
+agent owns run-browser/diagnostics and a new diagnostics test file; the launch
+agent owns replay-launch/config and a new launch test file. Review is read-only.
+
+Acceptance: refuse reused result output without altering previous records;
+preserve and identify the fsynced complete prefix across short writes; required
+diagnostic persistence failures cause a nonzero run; preserve sanitized stderr
+line boundaries and final fragments; report the same executable the replay
+configuration selects. Add bounded synthetic regressions and run existing
+stress checks. Preserve zero retries and all payment/recovery assertions. No
+production app, contract, dependency, workflow, release, deployment or excluded
+product changes. Actual browser-crash attribution and the unexecuted engine
+matrix remain separate qualification obligations.
+
 # November 28 — stress replay qualification
 
 Codex on `ci/765-stress-replay-qa-nov28`, base `3e633f55e100fcb32eca7262919b9b8a413cbceb`. Scope covers the reporter and replay project configuration. Each browser must use its own executable and diagnostics must preserve the last successful step.
