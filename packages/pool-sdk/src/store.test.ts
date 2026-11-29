@@ -147,3 +147,29 @@ describe('seed backup', () => {
     expect(await sealNotes(withSeed, [], rng as never)).toContain('"iv":"BwcHBwcHBwcHBwcH"');
   });
 });
+
+describe('browser-compatible v1 archives', () => {
+  it('roundtrips seed and note archives without a Node Buffer global', async () => {
+    const saved = globalThis.Buffer;
+    const seed = new Uint8Array(32).fill(42);
+    const access = <T>(fn: (bytes: Uint8Array) => T): T => fn(seed);
+    const records = [toRecord(note)];
+    const passphrase = 'synthetic browser recovery';
+    let result: { records: typeof records; seedMatches: boolean } | undefined;
+    try {
+      // Browser runtime has Web Crypto and atob/btoa, not Node Buffer.
+      Object.defineProperty(globalThis, 'Buffer', { value: undefined, configurable: true, writable: true });
+      const archive = await exportSeedEncrypted(access, passphrase, { logN: 10 });
+      const notes = await sealNotes(access, records);
+      const recovered = await importSeedEncrypted(archive, passphrase);
+      try {
+        result = { records: await openNotes((fn) => recovered.use(fn), notes), seedMatches: recovered.equals(seed) };
+      } finally {
+        recovered.dispose();
+      }
+    } finally {
+      Object.defineProperty(globalThis, 'Buffer', { value: saved, configurable: true, writable: true });
+    }
+    expect(result).toEqual({ records, seedMatches: true });
+  });
+});
