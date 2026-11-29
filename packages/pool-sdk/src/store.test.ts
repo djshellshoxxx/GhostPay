@@ -86,6 +86,14 @@ describe('note record bounds', () => {
 });
 
 describe('seed backup', () => {
+  it.each([9, 21, 10.5, Number.NaN, Number.POSITIVE_INFINITY])('refuses unsupported export scrypt cost %s', async (logN) => {
+    await expect(exportSeedEncrypted(withSeed, 'correct horse', { logN })).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+  });
+  it.each([9, 21, 10.5])('refuses unsupported import scrypt cost %s', async (logN) => {
+    const blob = await exportSeedEncrypted(withSeed, 'correct horse', { logN: 10 });
+    const envelope = JSON.parse(blob) as Record<string, unknown>;
+    await expect(importSeedEncrypted(JSON.stringify({ ...envelope, logN }), 'correct horse')).rejects.toMatchObject({ code: 'STORE_CORRUPT' });
+  });
   it('roundtrips with a passphrase', async () => {
     const box = createPoolSeed();
     const blob = await exportSeedEncrypted((f) => box.use(f), 'correct horse', { logN: 10 });
