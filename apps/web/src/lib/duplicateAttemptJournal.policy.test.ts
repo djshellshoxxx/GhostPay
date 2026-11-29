@@ -17,7 +17,7 @@ import { createTestLocks } from '../test/locks';
 import { MockWallet } from '../test/mockWallet';
 import { connectWallet, sendViaWallet } from './wallet';
 
-const keyOf = (n: number): string => `0x${(n + 1).toString(16).padStart(64, '0')}`;
+const keyOf = (n: number): `0x${string}` => `0x${(n + 1).toString(16).padStart(64, '0')}`;
 const account = `0x${'1'.repeat(40)}`;
 const input = (n: number) => ({
   key: keyOf(n), chainId: 84532, account, kind: 'payment' as const,
@@ -343,6 +343,20 @@ describe('REV-I6: serialized capacity and late completion boundaries', () => {
     expect(store.raw()).toBe(raw);
     finishAttempt(prior, keyOf(9000), store);
     expect(readAttempts(store)).toEqual([...rows, completed(prior, keyOf(9000))]);
+  });
+
+  it.each([false, true])('admits both outstanding requests when both completions fit exactly (reverse=%s)', (reverse) => {
+    const rows = sizedRecords(cap - 2 * admissionSize - 2 * growth);
+    const store = memory(JSON.stringify(rows));
+    const first = beginAttempt(input(200), store);
+    const second = beginAttempt(input(201), store);
+    const order = reverse ? [second, first] : [first, second];
+    const one = order[0]!;
+    const two = order[1]!;
+    finishAttempt(one, keyOf(9000), store);
+    finishAttempt(two, keyOf(9001), store);
+    expect(store.raw()).toHaveLength(cap);
+    expect(readAttempts(store)).toEqual([...rows, completed(one, keyOf(9000)), completed(two, keyOf(9001))]);
   });
 
   it.each([false, true])('retains both outcomes from an older admission snapshot in either completion order (reverse=%s)', async (reverse) => {

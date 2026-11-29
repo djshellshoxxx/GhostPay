@@ -423,7 +423,18 @@ export function beginAttempt(input: AttemptInput, storage?: AttemptStorage): Wal
   if (records.length >= MAX_ATTEMPTS) throw new UserFacingError({ key: 'error.duplicateAttemptJournal.theWalletAttemptJournalReachedItsSafetyLimitReviewAnd' });
   const attempt: WalletAttempt = { ...input, id: crypto.randomUUID(), account: input.account.toLowerCase(), createdAt: Date.now(), status: 'unknown' };
   if (!validAttempt(attempt)) return fail();
-  write([...records, attempt], store);
+  const admitted = [...records, attempt];
+  // Budget for every currently outstanding hash before allowing another wallet request.
+  // Project the ordinary v1 completion shape, without persisting placeholder hashes or changing reader limits.
+  // Explicit clearing, older writers and later metadata growth can still consume this headroom;
+  // returned-hash retention and retry remain necessary.
+  const completed = admitted.map((record) => record.status === 'unknown'
+    ? { ...record, status: 'submitted', hash: `0x${'0'.repeat(64)}` }
+    : record);
+  if (JSON.stringify(completed).length > MAX_BYTES) {
+    throw new UserFacingError({ key: 'error.duplicateAttemptJournal.theWalletAttemptJournalReachedItsSafetyLimitReviewAnd' });
+  }
+  write(admitted, store);
   return attempt;
 }
 /** Called immediately on the returned hash, even when the initiating page/session has changed. */
