@@ -5,6 +5,7 @@ import { SecretBox, type RandomSource } from '@ghostpay/secret-box';
 import { getAddress, type Address } from 'viem';
 import { assertPoolChain } from './chain.js';
 import { fail } from './errors.js';
+import { MAX_TREE_DEPTH, MAX_VALUE, SNARK_SCALAR_FIELD } from './field.js';
 import { deriveNoteSecrets, type Note, type WithSeed } from './notes.js';
 
 /** Persistable note metadata. Contains NO secrets: nullifier and secret are re-derived from the seed. */
@@ -87,15 +88,20 @@ export async function openNotes(withSeed: WithSeed, blob: string): Promise<NoteR
   }
 }
 
+// v1 records are emitted by bigint.toString(); bound length before parsing.
+function isCanonicalBoundedDecimal(value: string, max: bigint): boolean {
+  return value.length > 0 && value.length <= max.toString().length && !/[^0-9]/.test(value) && (value.length === 1 || value[0] !== '0') && BigInt(value) <= max;
+}
+
 function validateRecord(r: unknown): NoteRecord {
   if (typeof r !== 'object' || r === null) throw new Error('record');
   const o = r as Record<string, unknown>;
   const { chainId, pool, index, value, label, leafIndex, spent } = o;
   if (typeof chainId !== 'number' || typeof pool !== 'string' || typeof index !== 'number' || typeof value !== 'string' || typeof label !== 'string' || typeof spent !== 'boolean') throw new Error('record');
-  if (leafIndex !== undefined && typeof leafIndex !== 'number') throw new Error('record');
+  if (!Number.isInteger(index) || index < 0 || index > 0xffffffff) throw new Error('record');
+  if (leafIndex !== undefined && (typeof leafIndex !== 'number' || !Number.isInteger(leafIndex) || leafIndex < 0 || leafIndex >= 2 ** MAX_TREE_DEPTH)) throw new Error('record');
   assertPoolChain(chainId);
-  BigInt(value);
-  BigInt(label);
+  if (!isCanonicalBoundedDecimal(value, MAX_VALUE) || !isCanonicalBoundedDecimal(label, SNARK_SCALAR_FIELD - 1n)) throw new Error('record');
   return { chainId, pool: getAddress(pool), index, value, label, ...(leafIndex === undefined ? {} : { leafIndex }), spent };
 }
 
