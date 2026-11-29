@@ -24,9 +24,9 @@ function memory(raw: string | null = null): AttemptStorage & { raw: () => string
 }
 
 describe('journal policy safety baselines (QA-I1 / REV-I6)', () => {
-  it.each(['[', '{', '[{}]', 'x'.repeat(100_001)])(
+  it.each([['truncated array', '['], ['truncated object', '{'], ['invalid record', '[{}]'], ['oversized bytes', 'x'.repeat(100_001)]])(
     'QA-I1: an unreadable mirror remains byte-for-byte unchanged after refused new admission (%s)',
-    (corrupt) => {
+    (_case, corrupt) => {
       const store = memory(corrupt);
       expect(() => readAttempts(store)).toThrow();
       expect(() => beginAttempt(input(0), store)).toThrow();
