@@ -1,3 +1,9 @@
+# Core fee inverse boundary — 2026-11-28 Pacific
+
+Worker: foreground ChatGPT coordinator, cycle 20261129-fee-boundary. Branch `automation/20261129-fee-boundary/root/gross-for-net`, base `0934ea094cb1db90293b74d2d1e9d9324e09a883`. Owned paths: `packages/chain-adapters/src/fees.ts` and `fees.test.ts`, this branch-only claim. Follow-up to #791 comment 7249534180; no fee policy, contract, deployment, relayer, or archived feature changes. Acceptance: maximum feasible net accepted, next net rejected, exact minimal gross at rounding thresholds; existing fee tests and applicable hosted gates, independent review before merge. Integration lock generation 79 held by another coordinator; no shared integration or takeover. Checked 28 relevant PR file inventories, no overlap with fee module/tests; census not exhaustive. Main instructions read.
+
+---
+
 # Static guide footer keyboard navigation
 
 Codex owns the page heading and footer link in `apps/web/{help,privacy}.html` and the matching
