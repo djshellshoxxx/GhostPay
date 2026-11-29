@@ -5420,3 +5420,39 @@ respective owners. Use disposable fixtures and record only sanitized results.
 ## November 27 audit — approved Pages payment origin
 
 Worker Codex origin, branch `audit/nov27-origin-87060`, base `b890a76603b924829fdbe2b4fb2c5626f0cf4e36`. Own the Pages build origin, lean manifest and wallet gates, smoke origin checks, corresponding workflow arguments, docs and regressions. Preserve the signed manifest, on-chain read-back, shared-testnet decision and explicit local fixture. Acceptance requires zero wallet requests on origin mismatch, working approved-origin payment and manifest-free demo, and an independent post-deployment origin check. Coordinate workflow hunks with the deployment archive worker.
+
+
+---
+
+# BUG-only: bound browser self-check digest wait — 2026-11-27 Pacific
+
+Worker: GhostPay bug-repair rounds; branch `automation/20261127/bug/browser-digest-deadline`; base `b890a76603b924829fdbe2b4fb2c5626f0cf4e36`. All 152 open PR changed-file inventories inspected and no overlap with `apps/web/src/lib/browserChecks.ts` or `apps/web/src/lib/browserChecks.test.ts`; older #703/#719 self-check claims are merged. Own only those two files, this additive claim and `docs/handoffs/BROWSER_DIGEST_DEADLINE_20261127.md`.
+
+A synthetic pending digest prevents all browser self-check results, including storage diagnostics, from resolving. Reproduced against hash-matched original source (two failing scenarios, five passing controls). Acceptance: a digest that does not settle within the existing five-second probe phase budget is failed, not passed or unavailable; later settlement cannot relabel the outcome; storage diagnostics still proceed and remove their probe; normal digest success, incorrect digest, rejection, thrown error and absence remain unchanged. Preserve IndexedDB phase deadlines, no change to actual cryptography/signing, wallets, payments, data formats, dependencies, deployment, privacy activation or stopped products. Native repository and browser qualification and independent review required before any merge. No integration lock held.
+# Browser self-check: Web Locks readiness — 2026-11-28 Pacific
+
+Worker: ChatGPT coordinator `2302baf8c372`; branch `feat/browser-web-locks-self-check-20261128`.
+Base main: `0934ea094cb1db90293b74d2d1e9d9324e09a883`. Preserves #767's exact head
+`7534b8a656de126bf0f233912ed3b184e3cb1b60` as a merge parent for its existing digest deadline;
+the original branch and PR are untouched.
+
+Owned paths: the additive Web Locks environment, probe and result in `apps/web/src/lib/browserChecks.ts`,
+its existing tests and new `browserChecks.locks.test.ts`; the label/explanation maps in
+`apps/web/src/components/BrowserChecks.tsx` and its tests; `apps/web/e2e/browser-checks.spec.ts`;
+three `app.checks.locks*` keys in the four locale catalogs and their security-key classifications/tests;
+`docs/handoffs/BROWSER_LOCKS_READINESS_20261128.md`; this additive entry.
+
+Acceptance: a unique temporary exclusive lock is acquired and released before reporting pass; absent/inaccessible
+Web Locks reports unavailable; rejection, a malformed acquisition or a stalled request fails within five seconds;
+queued work is aborted at the deadline and late completion cannot change the result. No real payment-journal lock,
+wallet request, payment record or network request is used. The fifth result has an accessible explanation, with
+existing unreviewed-translation safeguards preserved. Existing digest/IndexedDB deadlines remain intact. Verify
+focused regressions, web typecheck/lint, production build and bounded local-browser acceptance before handoff.
+
+Overlap screen: all 176 open PRs were inventoried. #767 is incorporated with ancestry; #766's ControlTip wrappers
+in BrowserChecks are separate from the owned maps; locale/security-key additions must be retained together at
+integration. #783/#790 own separate QA tooling. No payment logic, contract, dependency, release or deployment change.
+No integration lock is held; exact-head CI and independent review gate any later main integration.
+
+---
+
