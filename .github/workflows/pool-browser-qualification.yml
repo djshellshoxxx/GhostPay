@@ -1,0 +1,54 @@
+# Disposable qualification branch only. No deployments, secrets, artifacts or cache writes.
+name: Shielded browser proof qualification
+on:
+  pull_request:
+    branches: [test/pool-browser-acceptance-oracle-20261129]
+    types: [opened, synchronize, reopened]
+permissions:
+  contents: read
+jobs:
+  local-proof:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'test/pool-combined-browser-qualification-20261129'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Confirm exact reviewed ancestry
+        run: |
+          set -euo pipefail
+          git merge-base --is-ancestor 0934ea094cb1db90293b74d2d1e9d9324e09a883 HEAD
+          git merge-base --is-ancestor 339b9c5077a1e6d0e1c45d636999112e8a802224 HEAD
+          git merge-base --is-ancestor b6be296528a9614417feaa9e01709c23df9013dd HEAD
+          git rev-parse HEAD
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts
+      - run: npm run build:libs
+      - name: Install checksum-pinned Circom
+        run: bash packages/pool-circuits/scripts/install-circom.sh
+      - name: Regenerate local-only fixtures and verify reviewed bytes
+        env:
+          POOL_CEREMONY_CONTRIBUTE: '0'
+          POOL_PTAU: ''
+        run: |
+          set -euo pipefail
+          export CIRCOM="$PWD/packages/pool-circuits/.tools/circom"
+          npm run build:circuits -w @ghostpay/pool-circuits
+          git diff --exit-code 0934ea094cb1db90293b74d2d1e9d9324e09a883 -- packages/pool-circuits/SHA256SUMS packages/pool-circuits/vkeys packages/pool-circuits/verifiers packages/pool-circuits/ceremony/transcript.txt test-vectors/shielded-pool.json
+          npm run check:verifiers -w @ghostpay/pool-circuits
+      - name: Require every circuit witness and proof test
+        env:
+          REQUIRE_CIRCUITS: '1'
+        run: npm test -w @ghostpay/pool-circuits
+      - name: Install repository-locked Chromium
+        run: ./node_modules/.bin/playwright install --with-deps chromium
+      - name: Prove both circuits inside the browser and verify independently
+        run: timeout 10m node packages/pool-circuits/scripts/run-browser-proof-qualification.mjs
+      - name: Remove local development artifacts
+        if: always()
+        run: rm -rf packages/pool-circuits/build packages/pool-circuits/.tools
