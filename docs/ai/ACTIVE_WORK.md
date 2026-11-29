@@ -1,3 +1,7 @@
+# Shielded note-store validation — 2026-11-29
+
+Worker: continuation cycle 2; branch `fix/pool-note-store-validation-20261129`; base `0934ea094cb1db90293b74d2d1e9d9324e09a883`. Owned paths: packages/pool-sdk/src/store.ts, packages/pool-sdk/src/store.test.ts, this additive claim. Acceptance: authenticated malformed records reject with STORE_CORRUPT; uint32 derivation/leaf positions, canonical decimal amounts within uint128 (including zero), and BN254 labels; preserve valid v1 records and no-leaf/spent semantics. Regression-first, hosted package qualification and independent review required before integration. No contract, deployment, proof artifact, release or #799 path changes. See #801 continuation. No integration lock held.
+
 # Static guide footer keyboard navigation
 
 Codex owns the page heading and footer link in `apps/web/{help,privacy}.html` and the matching
