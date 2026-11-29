@@ -34,6 +34,54 @@ function selfChecks(page: Page) {
   return page.getByRole('contentinfo').getByRole('region', { name: 'Browser self-checks' });
 }
 
+test('a stalled digest fails without blocking storage checks or accepting a late correct reply', async ({ page }) => {
+  await page.addInitScript(() => {
+    const subtle = window.crypto.subtle;
+    const digest = subtle.digest.bind(subtle);
+    let release: (() => void) | undefined;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const pending: Promise<ArrayBuffer>[] = [];
+    Object.defineProperty(subtle, 'digest', {
+      configurable: true,
+      value: (algorithm: AlgorithmIdentifier, data: BufferSource) => {
+        const bytes = data instanceof ArrayBuffer ? new Uint8Array(data) : new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+        // Delay only the diagnostic's known-answer input; all other WebCrypto operations remain real.
+        if (bytes.length !== 3 || bytes[0] !== 97 || bytes[1] !== 98 || bytes[2] !== 99) return digest(algorithm, data);
+        const result = gate.then(() => digest(algorithm, data));
+        pending.push(result);
+        return result;
+      },
+    });
+    Object.defineProperty(window, '__ghostpayCompleteDiagnosticDigests', {
+      value: async (): Promise<number> => {
+        release?.();
+        await Promise.all(pending);
+        return pending.length;
+      },
+    });
+  });
+  await page.goto('/');
+  const region = selfChecks(page);
+  const summary = region.locator('summary');
+  // The production deadline is five seconds; the existing ten-second assertion budget also allows the real IDB round trip.
+  await expect(summary).toContainText('Check browser capabilities');
+  await summary.click();
+  const results = region.locator('.browser-checks-list li strong');
+  await expect(results).toHaveText(['Passed', 'Failed', 'Passed', 'Passed']);
+  expect(await page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith('__ghostpay_capability_')))).toEqual([]);
+  expect(await page.evaluate(async () => (await indexedDB.databases()).map((db) => db.name ?? '').filter((name) => name.startsWith('__ghostpay_capability_')))).toEqual([]);
+
+  const completed = await page.evaluate(async () => {
+    const fixture = window as typeof window & { __ghostpayCompleteDiagnosticDigests: () => Promise<number> };
+    const count = await fixture.__ghostpayCompleteDiagnosticDigests();
+    await new Promise<void>((resolve) => { requestAnimationFrame(() => { resolve(); }); });
+    return count;
+  });
+  expect(completed).toBeGreaterThan(0);
+  await expect(summary).toContainText('Check browser capabilities');
+  await expect(results).toHaveText(['Passed', 'Failed', 'Passed', 'Passed']);
+});
+
 test('the self-check footer passes on a secure local preview and stays on every main view', async ({ page }) => {
   await page.goto('/');
   const region = selfChecks(page);
