@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PoolSdkError } from './errors.js';
+import { MAX_VALUE, SNARK_SCALAR_FIELD } from './field.js';
 import { deriveNoteSecrets, type Note } from './notes.js';
 import { createPoolSeed, exportSeedEncrypted, importSeedEncrypted, openNotes, restoreNotes, sealNotes, toRecord } from './store.js';
 import { POOL, withOther, withSeed } from './fixtures.testutil.js';
@@ -42,6 +43,45 @@ describe('note store', () => {
       const blob = await sealNotes(withSeed, [rec as never]);
       await expect(openNotes(withSeed, blob)).rejects.toMatchObject({ code: 'STORE_CORRUPT' });
     }
+  });
+});
+
+describe('note record bounds', () => {
+  const r = toRecord(note);
+  const invalid: Array<[string, Partial<typeof r>]> = [
+    ['negative derivation index', { index: -1 }],
+    ['fractional derivation index', { index: 1.5 }],
+    ['derivation index overflow', { index: 2 ** 32 }],
+    ['negative leaf index', { leafIndex: -1 }],
+    ['fractional leaf index', { leafIndex: 0.5 }],
+    ['leaf index overflow', { leafIndex: 2 ** 32 }],
+    ['negative value', { value: '-1' }],
+    ['value overflow', { value: (MAX_VALUE + 1n).toString() }],
+    ['negative label', { label: '-1' }],
+    ['label overflow', { label: SNARK_SCALAR_FIELD.toString() }],
+    ['empty value', { value: '' }],
+    ['hex value', { value: '0x37' }],
+    ['leading zero', { value: '055' }],
+    ['positive sign', { label: '+9' }],
+    ['trailing newline', { label: '9\n' }],
+    ['oversized decimal', { value: '9'.repeat(1024) }],
+  ];
+
+  it.each(invalid)('rejects authenticated archives with %s', async (_name, patch) => {
+    const blob = await sealNotes(withSeed, [r, { ...r, ...patch }]);
+    await expect(openNotes(withSeed, blob)).rejects.toMatchObject({ code: 'STORE_CORRUPT' });
+  });
+
+  it('preserves v1 boundary records and optional leaf positions', async () => {
+    const { leafIndex: _leafIndex, ...withoutLeaf } = r;
+    void _leafIndex;
+    const records = [
+      { ...withoutLeaf, index: 0, value: '0', label: '0', spent: true },
+      { ...r, index: 2 ** 32 - 1, leafIndex: 2 ** 32 - 1, value: MAX_VALUE.toString(), label: (SNARK_SCALAR_FIELD - 1n).toString() },
+    ];
+    const back = await openNotes(withSeed, await sealNotes(withSeed, records));
+    expect(back).toEqual(records);
+    expect(restoreNotes(withSeed, back).map(toRecord)).toEqual(records);
   });
 });
 
