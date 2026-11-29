@@ -5432,3 +5432,19 @@ Worker: ChatGPT continuation cycle 7; branch `test/pool-browser-acceptance-oracl
 
 # Shielded browser proof executable qualification — 2026-11-29
 Worker: ChatGPT continuation cycle 8; continue existing #804 branch `test/pool-browser-acceptance-oracle-20261129` at `cdf3690fe57d379ab1f839563b6bb124f6bc4321`, main `0934ea094cb1db90293b74d2d1e9d9324e09a883`. Own only new `packages/pool-circuits/scripts/run-browser-proof-qualification.mjs`, `packages/pool-circuits/scripts/browser-proof-page/{index.html,main.mjs}`, and this additive claim. This manual local-only runner requires disposable combined checkout with exact #799 ancestry and existing pinned preflight/oracle. No edits to #799, #802, #803, production routes, workflow, dependencies, contracts or release. Acceptance: both existing circuits proved in a real dedicated Worker with exact reviewed signals, real independent verifier and negative control, strict local fixture CSP and observed worker termination; missing artifacts/dependencies/ancestor fail, no silent skip. Local execution may only qualify available preflight/syntax; report actual evidence. No shared integration lock acquisition or merge.
+
+## Shielded pool browser prover continuation — 2026-11-28 Pacific
+
+- Worker: ChatGPT shielded-prover coordinator with separate test and review agents.
+- Branch: `feat/shielded-browser-prover-20261128`; base main `0934ea094cb1db90293b74d2d1e9d9324e09a883`.
+- Owner request: continue one future privacy feature, with shielded payments the first privacy priority; reuse suitable existing code.
+- Own only `packages/pool-prover/**`, new isolated `apps/web/e2e/pool-prover-worker.spec.ts` and its test fixtures, this additive claim, and `docs/handoffs/SHIELDED_BROWSER_PROVER_20261128.md`.
+- Scope: complete a cancellable, bounded browser Worker client and same-origin browser artifact loading for the existing snarkjs prover. Reuse the existing prover and browser worker lifecycle pattern; preserve pinned dependencies and cryptographic/circuit behavior.
+- Discovery: current main and all 176 open PR titles/bodies checked; no matching pool-prover claim or apparent active PR overlap found. Main ACTIVE_WORK has no pool-prover owner. Recheck relevant heads before integration; no integration lease acquired.
+- Acceptance: package tests with existing coverage gates, typecheck, lint and build; isolated real-browser worker loading/cancellation/error transport evidence; no witness/error-text disclosure; expected-signal checking; deterministic termination and cleanup. Distinguish transport qualification from actual circuit proving or payment acceptance.
+- Release boundary: future opt-in pool package only. No production app import, activation, contract or relayer changes, new hosted service, chain-scope expansion or deployment. Existing ceremony, license, recovery and complete shielded-payment acceptance gates remain.
+- Setup: Node 24.22.3; npm ci --ignore-scripts --no-audit --no-fund completed (722 packages). No additional Python libraries required.
+
+
+# Shielded proof combined runtime qualification — 2026-11-29
+Worker: ChatGPT continuation cycle 9; branch `test/pool-combined-browser-qualification-20261129`; parent #804 `b6be296528a9614417feaa9e01709c23df9013dd`, donor #799 `339b9c5077a1e6d0e1c45d636999112e8a802224`; main `0934ea094cb1db90293b74d2d1e9d9324e09a883`. Preserve both exact donor trees and claims except additive union in this registry. Own only combined test branch, this claim and isolated `.github/workflows/pool-browser-qualification.yml` for real local-only browser proof qualification in existing hosted CI, no production or deployment. Do not merge donor/main or take lock. Acceptance: full pinned artifact build, strict circuit suite, exact manifest, positive+negative browser proof verification, no artifact upload. Keep draft pending evidence and independent review; this branch is disposable qualification only.
