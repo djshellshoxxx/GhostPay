@@ -5420,3 +5420,15 @@ respective owners. Use disposable fixtures and record only sanitized results.
 ## November 27 audit — approved Pages payment origin
 
 Worker Codex origin, branch `audit/nov27-origin-87060`, base `b890a76603b924829fdbe2b4fb2c5626f0cf4e36`. Own the Pages build origin, lean manifest and wallet gates, smoke origin checks, corresponding workflow arguments, docs and regressions. Preserve the signed manifest, on-chain read-back, shared-testnet decision and explicit local fixture. Acceptance requires zero wallet requests on origin mismatch, working approved-origin payment and manifest-free demo, and an independent post-deployment origin check. Coordinate workflow hunks with the deployment archive worker.
+
+
+## Consolidation worker — held post-sign permit expiry regression (2026-11-29)
+
+- Worker: ChatGPT consolidation continuation, `run29` (root); independent source/ownership review by `review_761`.
+- Branch: `test/permit-postsign-expiry-donor-371d235-20261129`.
+- Base: current main `0934ea094cb1db90293b74d2d1e9d9324e09a883`.
+- Owned paths: `apps/web/src/lib/payExec.test.ts`; this additive claim; `docs/handoffs/PERMIT_POSTSIGN_EXPIRY_DONOR_20261129.md`.
+- Source: preserve `codex/ghostpay-recovered-lean-checkpoint-20261028` at `371d235c3e5926014c00e027196b6aa567ea1b82`; recover only its held post-sign permit preflight expiry test and the optional synthetic RPC gate from `apps/web/src/lib/payExec.test.ts` blob `e9463157d9628cba6027f7abb61f284127dfadaf`.
+- Ownership check: all 174 open PR heads inspected at the payment executor test paths; no equivalent gate/test found. #773, #789 and #784 change neither payment executor path. Historical permit-clock #744 is merged and its head is an ancestor of main. Preserve all other owners and current transport-failure tests.
+- Acceptance: one synthetic permit signature before the held static call; advance to invoice expiry while that call is held; prepared permit method/deadline remain inspected; final send rejects expiry with no additional RPC, no wallet submission and no reserved payment attempt. Deterministic fixture cleanup; no production behavior, dependency, workflow, persisted-data or excluded-product change. Run affected complete suites, typed lint/typecheck and independent source/specification review on the resulting tree.
+- Scope: narrowly recovered shared-core payment regression only. This is not a newly demonstrated product defect or authority to alter permit production behavior. No archived feature activation, deployment, live RPC or real-funds test. Normal hosted checks and the cooperative integration lease still gate any main merge.
