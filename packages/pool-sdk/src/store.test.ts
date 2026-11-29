@@ -89,7 +89,7 @@ describe('note record bounds', () => {
 describe('seed backup', () => {
   it.each([0, 1, 15])('refuses export of an unusable %i-byte seed before randomness', async (length) => {
     const seed = new Uint8Array(length).fill(42);
-    const rng = { getRandomValues: <T extends ArrayBufferView | null>(_a: T): T => { throw new Error('unexpected randomness'); } };
+    const rng = { getRandomValues: (): never => { throw new Error('unexpected randomness'); } };
     await expect(exportSeedEncrypted((f) => f(seed), 'synthetic passphrase', { logN: 10, rng })).rejects.toMatchObject({ code: 'INVALID_INPUT' });
     expect(seed).toEqual(new Uint8Array(length).fill(42));
   });
