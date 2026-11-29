@@ -1,10 +1,11 @@
+// @vitest-environment jsdom
 /**
  * Regression coverage for the unresolved QA-I1 and REV-I6 journal policy decisions.
  *
  * These are safety baselines, NOT an implementation of the optional recovery/reset flow
  * or a raised capacity.  In particular, never interpret an invalid journal as empty.
  */
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   ATTEMPT_JOURNAL_KEY, beginAttempt, inspectAttemptJournalMirror, readAttempts, type AttemptStorage,
 } from './duplicateAttemptJournal';
@@ -137,5 +138,122 @@ describe('QA-I1: non-destructive mirror diagnostics', () => {
     expect(inspectAttemptJournalMirror(store)).toBe('invalid');
     expect(() => beginAttempt(input(0), store)).toThrow();
     expect(write).not.toHaveBeenCalled();
+  });
+});
+
+describe('QA-I1: default browser mirror diagnostics', () => {
+  const submitted = {
+    ...input(0), id: '00000000-0000-4000-8000-000000000001',
+    createdAt: 1, status: 'submitted', hash: keyOf(20),
+  };
+  const validRaw = JSON.stringify([submitted]);
+
+  beforeEach(() => {
+    window.localStorage.clear();
+    window.sessionStorage.clear();
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    window.localStorage.clear();
+    window.sessionStorage.clear();
+    vi.unstubAllGlobals();
+  });
+
+  // Spies are installed after the fixture is saved. A diagnostic must not even
+  // read the legacy store, much less migrate it or open the durable database.
+  function observe() {
+    const legacyAccess = vi.spyOn(window, 'sessionStorage', 'get');
+    const read = vi.spyOn(Storage.prototype, 'getItem');
+    const write = vi.spyOn(Storage.prototype, 'setItem');
+    const remove = vi.spyOn(Storage.prototype, 'removeItem');
+    const clear = vi.spyOn(Storage.prototype, 'clear');
+    const open = vi.spyOn(indexedDB, 'open');
+    const request = vi.fn();
+    vi.stubGlobal('ethereum', { request });
+    return { legacyAccess, read, write, remove, clear, open, request };
+  }
+
+  function expectNoSideEffects(spies: ReturnType<typeof observe>): void {
+    expect(spies.legacyAccess).not.toHaveBeenCalled();
+    expect(spies.write).not.toHaveBeenCalled();
+    expect(spies.remove).not.toHaveBeenCalled();
+    expect(spies.clear).not.toHaveBeenCalled();
+    expect(spies.open).not.toHaveBeenCalled();
+    expect(spies.request).not.toHaveBeenCalled();
+  }
+
+  it.each([
+    { raw: null, health: 'absent' },
+    { raw: validRaw, health: 'readable' },
+    { raw: '[{"id":"synthetic-private-marker"', health: 'invalid' },
+  ])('classifies the actual localStorage mirror as $health without mutation', ({ raw, health }) => {
+    const local = window.localStorage;
+    if (raw !== null) local.setItem(ATTEMPT_JOURNAL_KEY, raw);
+    const spies = observe();
+    expect(inspectAttemptJournalMirror()).toBe(health);
+    expect(spies.read).toHaveBeenCalledTimes(1);
+    expect(spies.read).toHaveBeenCalledWith(ATTEMPT_JOURNAL_KEY);
+    expectNoSideEffects(spies);
+    expect(local.getItem(ATTEMPT_JOURNAL_KEY)).toBe(raw);
+  });
+
+  it('classifies an absent localStorage accessor value as unavailable', () => {
+    const local = window.localStorage;
+    local.setItem(ATTEMPT_JOURNAL_KEY, validRaw);
+    const spies = observe();
+    vi.spyOn(window, 'localStorage', 'get').mockReturnValue(undefined as unknown as Storage);
+    expect(inspectAttemptJournalMirror()).toBe('unavailable');
+    expect(spies.read).not.toHaveBeenCalled();
+    expectNoSideEffects(spies);
+    expect(local.getItem(ATTEMPT_JOURNAL_KEY)).toBe(validRaw);
+  });
+
+  it('classifies a throwing localStorage accessor as unavailable', () => {
+    const local = window.localStorage;
+    local.setItem(ATTEMPT_JOURNAL_KEY, validRaw);
+    const spies = observe();
+    vi.spyOn(window, 'localStorage', 'get').mockImplementation(() => {
+      throw new DOMException('synthetic-private-marker', 'SecurityError');
+    });
+    expect(inspectAttemptJournalMirror()).toBe('unavailable');
+    expect(spies.read).not.toHaveBeenCalled();
+    expectNoSideEffects(spies);
+    expect(local.getItem(ATTEMPT_JOURNAL_KEY)).toBe(validRaw);
+  });
+
+  it('classifies a throwing browser getItem as unavailable', () => {
+    const local = window.localStorage;
+    local.setItem(ATTEMPT_JOURNAL_KEY, validRaw);
+    const spies = observe();
+    spies.read.mockImplementation(() => {
+      throw new DOMException('synthetic-private-marker', 'SecurityError');
+    });
+    expect(inspectAttemptJournalMirror()).toBe('unavailable');
+    expect(spies.read).toHaveBeenCalledTimes(1);
+    expectNoSideEffects(spies);
+    spies.read.mockRestore();
+    expect(local.getItem(ATTEMPT_JOURNAL_KEY)).toBe(validRaw);
+  });
+
+  it.each([null, '[]'])('does not migrate legacy-only evidence when local mirror is %s', (raw) => {
+    const local = window.localStorage;
+    const legacy = window.sessionStorage;
+    if (raw !== null) local.setItem(ATTEMPT_JOURNAL_KEY, raw);
+    legacy.setItem(ATTEMPT_JOURNAL_KEY, validRaw);
+    const spies = observe();
+    expect(inspectAttemptJournalMirror()).toBe(raw === null ? 'absent' : 'readable');
+    expect(spies.read).toHaveBeenCalledTimes(1);
+    expectNoSideEffects(spies);
+    expect(local.getItem(ATTEMPT_JOURNAL_KEY)).toBe(raw);
+    expect(legacy.getItem(ATTEMPT_JOURNAL_KEY)).toBe(validRaw);
+    // A healthy or absent mirror is not a complete journal. The normal
+    // read-only path still exposes the prior submitted record for admission.
+    expect(readAttempts()).toEqual([submitted]);
+    expect(() => beginAttempt(input(0))).toThrow();
+    expect(spies.write).not.toHaveBeenCalled();
+    expect(spies.remove).not.toHaveBeenCalled();
+    expect(spies.open).not.toHaveBeenCalled();
+    expect(spies.request).not.toHaveBeenCalled();
+    expect(legacy.getItem(ATTEMPT_JOURNAL_KEY)).toBe(validRaw);
   });
 });
