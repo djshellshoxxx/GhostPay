@@ -35,11 +35,17 @@ export function restoreNotes(withSeed: WithSeed, records: readonly NoteRecord[])
 const STORE_SALT = new TextEncoder().encode('ghostpay/shielded-pool/store/v1');
 const AAD = new TextEncoder().encode('ghostpay/pool-notes/v1');
 
-const b64 = (u: Uint8Array): string => Buffer.from(u).toString('base64');
+// Standard padded base64, identical to v1 exports, without a Node-only Buffer global.
+// Use a loop rather than a spread so larger note stores do not exceed argument limits.
+const b64 = (u: Uint8Array): string => {
+  let binary = '';
+  for (const byte of u) binary += String.fromCharCode(byte);
+  return btoa(binary);
+};
 const unb64 = (s: string): Uint8Array<ArrayBuffer> => {
-  const b = Buffer.from(s, 'base64');
-  const out = new Uint8Array(b.length);
-  out.set(b);
+  const binary = atob(s);
+  const out = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) out[i] = binary.charCodeAt(i);
   return out;
 };
 
