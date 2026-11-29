@@ -1,0 +1,27 @@
+{
+  "format": "ghostpay-ledger-readback-files/1",
+  "created_at": "2026-11-29T03:35:51.693371+00:00",
+  "commit": "a796a624712c06f8b752314a2a9352f4b5eb3043",
+  "files": [
+    {
+      "path": "LEDGER_PUBLICATION_READBACK.md",
+      "bytes": 2752,
+      "sha256": "45aacb19de0ff6cdc78dbe9b06bec13a4bf2eb74ab1ffa6e25f091c34359275e"
+    },
+    {
+      "path": "LEDGER_PUBLICATION_READBACK_PROOF.json",
+      "bytes": 29262,
+      "sha256": "510d8ec32e6faf96ab9eabb87ca6fb022c636d91a78353ca1511bec570c34da7"
+    },
+    {
+      "path": "verify_ledger_commit.py",
+      "bytes": 7821,
+      "sha256": "829d5a13119a077e9a7c93fc99cf59625a8e7e564d56cc31569863e4119338e1"
+    },
+    {
+      "path": "PUBLICATION_EXPECTED.json",
+      "bytes": 10222,
+      "sha256": "63a16605b13a72fbf3eb97d7481c76529bc2d25b42c43faeb8345219267f2a86"
+    }
+  ]
+}

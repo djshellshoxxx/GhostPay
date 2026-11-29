@@ -1,0 +1,73 @@
+{
+  "format": "ghostpay-publication-closeout/1",
+  "reviewed_commit": "a796a624712c06f8b752314a2a9352f4b5eb3043",
+  "gate_snapshot_end": "2026-11-29T03:33:13.431Z",
+  "files": [
+    {
+      "name": "FINAL_GATES_20261129T0333Z.json",
+      "bytes": 81349,
+      "sha256": "ad5722f03f1dd4d23c72f40ff62581d6871aaf814a3d5fbb3f97ecd4341dd105",
+      "blob": "398a32428e7767fcb69d048691131110bd5b6e58"
+    },
+    {
+      "name": "LEDGER_PUBLICATION_READBACK.md",
+      "bytes": 2752,
+      "sha256": "45aacb19de0ff6cdc78dbe9b06bec13a4bf2eb74ab1ffa6e25f091c34359275e",
+      "blob": "79109a28432b7845ad1d8c75b9c285f29832e1ab"
+    },
+    {
+      "name": "LEDGER_PUBLICATION_READBACK_PROOF.json",
+      "bytes": 29262,
+      "sha256": "510d8ec32e6faf96ab9eabb87ca6fb022c636d91a78353ca1511bec570c34da7",
+      "blob": "3ea15665342ec269b736a68dce709fdf26f61d4c"
+    },
+    {
+      "name": "LEDGER_READBACK_MANIFEST.json",
+      "bytes": 834,
+      "sha256": "3d481555294b733978fbbb9cbb19a686552ae391dc2c46e10962269158596318",
+      "blob": "c3fbea44a2d1cda5af8d6dc3e5d2dadf8ccb7ad7"
+    },
+    {
+      "name": "PUBLICATION_EXPECTED.json",
+      "bytes": 10222,
+      "sha256": "63a16605b13a72fbf3eb97d7481c76529bc2d25b42c43faeb8345219267f2a86",
+      "blob": "71a08fc501573ac694ea1864537f10be37e5e4a7"
+    },
+    {
+      "name": "PUBLICATION_INDEPENDENT_REVIEW.md",
+      "bytes": 2651,
+      "sha256": "87cb77acd08a02e5de0e4084d05bf1a45bc9d057797da0f8de366e64864daf77",
+      "blob": "7381763fff4e9940b40f9811aacaeb9273fc7812"
+    },
+    {
+      "name": "PUBLICATION_INDEPENDENT_REVIEW_PROOF.json",
+      "bytes": 63100,
+      "sha256": "f3031d346a3c4d2ffeec03fe524af5eee63843cc6474450e52d9225c77da23b5",
+      "blob": "91aca6e0d8aa7ef8cd799907400a23c0eca427a4"
+    },
+    {
+      "name": "README.md",
+      "bytes": 4442,
+      "sha256": "e269de2fa26e26a6d7b12373f4b7a22d6ce8f1a69318e171c3bbc4bb560a16b1",
+      "blob": "ab7b9e835f5c97be8af6f46d7e618e8e05309114"
+    },
+    {
+      "name": "REVIEW_MANIFEST.json",
+      "bytes": 834,
+      "sha256": "a46b29e210bbf3707fc236d43b4db64826d5a4d77ff98abfd922adc2fac50343",
+      "blob": "cc1dfd31a85353c35b73e129560fa2a28af1bdac"
+    },
+    {
+      "name": "verify_ledger_commit.py",
+      "bytes": 7821,
+      "sha256": "829d5a13119a077e9a7c93fc99cf59625a8e7e564d56cc31569863e4119338e1",
+      "blob": "564ca1f5e54f8b40761dab6e88ee998981ce4f7d"
+    },
+    {
+      "name": "verify_publication.py",
+      "bytes": 9849,
+      "sha256": "edb88641f8a40da9116467acd7ea369676cfea6d543e588f77d2431aefd62384",
+      "blob": "11112ece488757e712d22443526086674764e780"
+    }
+  ]
+}

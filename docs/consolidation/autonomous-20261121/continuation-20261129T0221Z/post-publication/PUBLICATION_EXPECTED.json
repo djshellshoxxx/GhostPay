@@ -1,0 +1,285 @@
+{
+  "commit": "a796a624712c06f8b752314a2a9352f4b5eb3043",
+  "tree": "34d6cad128b8036a210830a59c6221d4c01ddf88",
+  "parent": "f5cc10cdda59e58b60bc71800e20412220988eb0",
+  "elements": [
+    {
+      "path": "docs/consolidation/autonomous-20261121/continuation-20261129T0221Z/CENSUS_OWNERSHIP_REPORT.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "7e224d8d55c3a14e56db77e72a50b5c0a7a37904"
+    },
+    {
+      "path": "docs/consolidation/autonomous-20261121/continuation-20261129T0221Z/COMBINED_LEDGER_VALIDITY.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "b593ae9d70c0af1323781cf80a9c688d64937d6e"
+    },
+    {
+      "path": "docs/consolidation/autonomous-20261121/continuation-20261129T0221Z/COMBINED_REF_DISPOSITIONS_887.json.xz",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "124dbd34226a70949421eb6cb958ee8164c82900"
+    },
+    {
+      "path": "docs/consolidation/autonomous-20261121/continuation-20261129T0221Z/FINAL_DELTA.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "215d4fb7bd5692e44f52b6d8075db21b2e9c339a"
+    },
+    {
+      "path": "docs/consolidation/autonomous-20261121/continuation-20261129T0221Z/GUARD_RECOVERY_REVIEW.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "d5a89029975f8ef8d1b9d0a2a428dbec432e7ffd"
+    },
+    {
+      "path": "docs/consolidation/autonomous-20261121/continuation-20261129T0221Z/PAGES_ARCHIVE_CONTROLS.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "9b0f80040d3f5dfb190fe488d2e4c7144c71861b"
+    },
+    {
+      "path": "docs/consolidation/autonomous-20261121/continuation-20261129T0221Z/PAGES_ARCHIVE_INDEPENDENT_REVIEW.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "8e856cc279009b3dc7a22ada03f1683cad975629"
+    },
+    {
+      "path": "docs/consolidation/autonomous-20261121/continuation-20261129T0221Z/PERMIT_PUBLIC_READBACK.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "4487307f251d3775ad9a857c274bfe5bdc4dac70"
+    },
+    {
+      "path": "docs/consolidation/autonomous-20261121/continuation-20261129T0221Z/PERMIT_SPEC_REVIEW.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "ce0526da409b0effc2db0a507bac983105181bcf"
+    },
+    {
+      "path": "docs/consolidation/autonomous-20261121/continuation-20261129T0221Z/PERMIT_STANDARDS_REVIEW.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "23024da019f71fc468c718c41e0417d4d8598953"
+    },
+    {
+      "path": "docs/consolidation/autonomous-20261121/continuation-20261129T0221Z/PR753_QUALIFICATION.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "3808cf8c883721798e14a3c5392f9b734940e088"
+    },
+    {
+      "path": "docs/consolidation/autonomous-20261121/continuation-20261129T0221Z/PR761_PUBLIC_REVIEW.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "f4ebc5edb2b787086aed65e2e1ce3cb4b9369953"
+    },
+    {
+      "path": "docs/consolidation/autonomous-20261121/continuation-20261129T0221Z/PR761_SPEC_REVIEW.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "c672c20dcdd1337fa715528db6922630ead7f34b"
+    },
+    {
+      "path": "docs/consolidation/autonomous-20261121/continuation-20261129T0221Z/PR761_STANDARDS_REVIEW.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "bd7aa89c4403ae040e1c8ac77b4155591d586ef4"
+    },
+    {
+      "path": "docs/consolidation/autonomous-20261121/continuation-20261129T0221Z/PROVENANCE_CLARIFICATION.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "dcbc7714baa42fb99f1eca1dd76d266225c94ecb"
+    },
+    {
+      "path": "docs/consolidation/autonomous-20261121/continuation-20261129T0221Z/PUBLICATION_HYGIENE.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "130a6ff054108a0894744887ca02facc840b7afb"
+    },
+    {
+      "path": "docs/consolidation/autonomous-20261121/continuation-20261129T0221Z/PUBLICATION_MANIFEST.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "aa51e9facbb75aeba7e23b866b9f088e2930a6c5"
+    },
+    {
+      "path": "docs/consolidation/autonomous-20261121/continuation-20261129T0221Z/README.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "2b808966485bd35b2d66beaf2710861e940ca3ab"
+    },
+    {
+      "path": "docs/consolidation/autonomous-20261121/continuation-20261129T0221Z/STATE.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "23f55b0e9094eab4619fe49e0edc44ed425684eb"
+    },
+    {
+      "path": "docs/consolidation/autonomous-20261121/continuation-20261129T0221Z/SWEEP_RETENTION_REVIEW.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "35dcaba00e2e7ac7e466e87e4f05c82ea217e9d5"
+    },
+    {
+      "path": "docs/consolidation/autonomous-20261121/continuation-20261129T0221Z/WALLET_RETRY_RECONCILIATION.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "deab3c8c49a1b7854b7c24573e55efb57966e736"
+    },
+    {
+      "path": "docs/consolidation/autonomous-20261121/continuation-20261129T0221Z/evidence.tar.xz",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "0c57063363155fe4631a991495da1487c828232c"
+    },
+    {
+      "path": "docs/ai/ACTIVE_WORK.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "2ad4b58bf2e914972226f509a11aff7a5554abb8"
+    },
+    {
+      "path": "docs/handoffs/GHOSTPAY_MASTER_COMPLETION_LEDGER.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "4fc1ef3ad90e9fa4352bfbd77b3d16f1c17fb652"
+    }
+  ],
+  "files": [
+    {
+      "name": "CENSUS_OWNERSHIP_REPORT.md",
+      "bytes": 7745,
+      "sha256": "af49b96d90fe597bed809cedb239b1b69df8b61e394facb59dd29f08f52bffc2",
+      "blob": "7e224d8d55c3a14e56db77e72a50b5c0a7a37904"
+    },
+    {
+      "name": "COMBINED_LEDGER_VALIDITY.md",
+      "bytes": 3567,
+      "sha256": "be890683ea3de64a035bd2a0672a391772ebeefe277fb9b4832f1d220f856817",
+      "blob": "b593ae9d70c0af1323781cf80a9c688d64937d6e"
+    },
+    {
+      "name": "COMBINED_REF_DISPOSITIONS_887.json.xz",
+      "bytes": 84020,
+      "sha256": "a56121ed5af948b49756837566f9fa72c7966f85f5a396848485522008ff09b1",
+      "blob": "124dbd34226a70949421eb6cb958ee8164c82900"
+    },
+    {
+      "name": "FINAL_DELTA.md",
+      "bytes": 4824,
+      "sha256": "26490862347ce77184d025eb95891dfb8a7ad18283b9602a5a0aedcb17dcfd7d",
+      "blob": "215d4fb7bd5692e44f52b6d8075db21b2e9c339a"
+    },
+    {
+      "name": "GUARD_RECOVERY_REVIEW.md",
+      "bytes": 12524,
+      "sha256": "a5f5799b90a49824acd86bc97a7ac7047291c8e235f860bf1b8c60bce2759568",
+      "blob": "d5a89029975f8ef8d1b9d0a2a428dbec432e7ffd"
+    },
+    {
+      "name": "PAGES_ARCHIVE_CONTROLS.md",
+      "bytes": 5957,
+      "sha256": "1c150ecd9c54d3f1fcf5c4fcec1cf59bc93addd7756bc0fab3f7d488f8d4f6f6",
+      "blob": "9b0f80040d3f5dfb190fe488d2e4c7144c71861b"
+    },
+    {
+      "name": "PAGES_ARCHIVE_INDEPENDENT_REVIEW.md",
+      "bytes": 3365,
+      "sha256": "5716aab1943b40042bff337f2783b55372f4180a474fda9ee22993e775a0db90",
+      "blob": "8e856cc279009b3dc7a22ada03f1683cad975629"
+    },
+    {
+      "name": "PERMIT_PUBLIC_READBACK.md",
+      "bytes": 2966,
+      "sha256": "f6f0fdb3350622e6fa2f180c49fc23fc812793aade641ed345e0783572bd5ed7",
+      "blob": "4487307f251d3775ad9a857c274bfe5bdc4dac70"
+    },
+    {
+      "name": "PERMIT_SPEC_REVIEW.md",
+      "bytes": 5764,
+      "sha256": "d08aceb9976ddc65aca318d0883eb05c8eb9af8b17202d6c7a97901504b79fe4",
+      "blob": "ce0526da409b0effc2db0a507bac983105181bcf"
+    },
+    {
+      "name": "PERMIT_STANDARDS_REVIEW.md",
+      "bytes": 9406,
+      "sha256": "c599fec39cbf64e429db956318e0aa94369e0b7dd2d4c1f735910443aad29654",
+      "blob": "23024da019f71fc468c718c41e0417d4d8598953"
+    },
+    {
+      "name": "PR753_QUALIFICATION.md",
+      "bytes": 10726,
+      "sha256": "c85f1e585c860f50ead164098f96e253c9b2bd8daffaca698a28e40ff326bab9",
+      "blob": "3808cf8c883721798e14a3c5392f9b734940e088"
+    },
+    {
+      "name": "PR761_PUBLIC_REVIEW.md",
+      "bytes": 1718,
+      "sha256": "f89b1c94a1f6102685cf67801b0e1b3c405e073e5a23c79a1ebbdc45ed71cf2c",
+      "blob": "f4ebc5edb2b787086aed65e2e1ce3cb4b9369953"
+    },
+    {
+      "name": "PR761_SPEC_REVIEW.md",
+      "bytes": 4332,
+      "sha256": "7262a0b88b95cec9798ed26f69a105e77926b70a2cb6255e77b3abcddc67990a",
+      "blob": "c672c20dcdd1337fa715528db6922630ead7f34b"
+    },
+    {
+      "name": "PR761_STANDARDS_REVIEW.md",
+      "bytes": 1904,
+      "sha256": "bceb651b13429f680c05dac1400018249a72d8e3afcf7cf0acbcb91d5e3867c7",
+      "blob": "bd7aa89c4403ae040e1c8ac77b4155591d586ef4"
+    },
+    {
+      "name": "PROVENANCE_CLARIFICATION.md",
+      "bytes": 1190,
+      "sha256": "ed1c0e356f1fdc99cda6e0c8f28067b26fb1fc7b3f6c695b4319a2ce21621194",
+      "blob": "dcbc7714baa42fb99f1eca1dd76d266225c94ecb"
+    },
+    {
+      "name": "PUBLICATION_HYGIENE.md",
+      "bytes": 4089,
+      "sha256": "68dcf1d1a3ae347c9a906b06758a15956a33f690282f1f95302e148d7c797907",
+      "blob": "130a6ff054108a0894744887ca02facc840b7afb"
+    },
+    {
+      "name": "PUBLICATION_MANIFEST.json",
+      "bytes": 4882,
+      "sha256": "352e588c935ba73d3334e09245cd6ccfd3310a964419e10f19b33810b1323e94",
+      "blob": "aa51e9facbb75aeba7e23b866b9f088e2930a6c5"
+    },
+    {
+      "name": "README.md",
+      "bytes": 15195,
+      "sha256": "28cdc466e51d1b35be21a6fd5d19ea8171cea79883ed1c0f85ac7db2b3020b41",
+      "blob": "2b808966485bd35b2d66beaf2710861e940ca3ab"
+    },
+    {
+      "name": "STATE.json",
+      "bytes": 3935,
+      "sha256": "9becf3a95625fef1a23b8089c2d1516bdd371005b3a17c4aa378a7116bf2f8d0",
+      "blob": "23f55b0e9094eab4619fe49e0edc44ed425684eb"
+    },
+    {
+      "name": "SWEEP_RETENTION_REVIEW.md",
+      "bytes": 5793,
+      "sha256": "b1b2e71a3cd7c07f49bbeef43220e503b8cef61d8696ab724c716419bc4a2254",
+      "blob": "35dcaba00e2e7ac7e466e87e4f05c82ea217e9d5"
+    },
+    {
+      "name": "WALLET_RETRY_RECONCILIATION.md",
+      "bytes": 10367,
+      "sha256": "8e9702b6e214de41ba8672a84039ffcf0749ac7cb74f1796a2627302e06cd35a",
+      "blob": "deab3c8c49a1b7854b7c24573e55efb57966e736"
+    },
+    {
+      "name": "evidence.tar.xz",
+      "bytes": 4520200,
+      "sha256": "9a876fa6f0672c137a4d9b42c4af9403613ad6c39fc47f0af10248b8d668aac0",
+      "blob": "0c57063363155fe4631a991495da1487c828232c"
+    }
+  ]
+}

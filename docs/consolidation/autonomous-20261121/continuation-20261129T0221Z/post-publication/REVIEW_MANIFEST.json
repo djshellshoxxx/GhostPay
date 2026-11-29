@@ -1,0 +1,23 @@
+{
+  "format": "ghostpay-publication-independent-review-files/1",
+  "created_at": "2026-11-29T03:31:16.638698+00:00",
+  "publication_manifest_sha256": "352e588c935ba73d3334e09245cd6ccfd3310a964419e10f19b33810b1323e94",
+  "evidence_archive_sha256": "9a876fa6f0672c137a4d9b42c4af9403613ad6c39fc47f0af10248b8d668aac0",
+  "files": [
+    {
+      "path": "PUBLICATION_INDEPENDENT_REVIEW.md",
+      "bytes": 2651,
+      "sha256": "87cb77acd08a02e5de0e4084d05bf1a45bc9d057797da0f8de366e64864daf77"
+    },
+    {
+      "path": "PUBLICATION_INDEPENDENT_REVIEW_PROOF.json",
+      "bytes": 63100,
+      "sha256": "f3031d346a3c4d2ffeec03fe524af5eee63843cc6474450e52d9225c77da23b5"
+    },
+    {
+      "path": "verify_publication.py",
+      "bytes": 9849,
+      "sha256": "edb88641f8a40da9116467acd7ea369676cfea6d543e588f77d2431aefd62384"
+    }
+  ]
+}
