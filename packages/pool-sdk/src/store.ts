@@ -110,6 +110,11 @@ export function createPoolSeed(rng?: RandomSource): SecretBox {
   return SecretBox.random(32, { label: 'pool-seed', ...(rng === undefined ? {} : { rng }) });
 }
 
+// Both sides of the v1 backup format must agree on the supported KDF cost.
+function isSeedBackupLogN(n: unknown): n is number {
+  return typeof n === 'number' && Number.isInteger(n) && n >= 10 && n <= 20;
+}
+
 /** scrypt cost for seed export; tests may lower it. */
 export interface SeedExportOptions {
   readonly logN?: number;
@@ -125,6 +130,7 @@ export async function exportSeedEncrypted(withSeed: WithSeed, passphrase: string
   if (passphrase.length < 8) fail('INVALID_INPUT', 'passphrase too short');
   const rng = o.rng ?? globalThis.crypto;
   const logN = o.logN ?? 15;
+  if (!isSeedBackupLogN(logN)) fail('INVALID_INPUT', 'unsupported seed backup scrypt cost');
   const salt = new Uint8Array(16);
   const iv = new Uint8Array(12);
   rng.getRandomValues(salt);
@@ -146,7 +152,7 @@ export async function exportSeedEncrypted(withSeed: WithSeed, passphrase: string
 export async function importSeedEncrypted(blob: string, passphrase: string): Promise<SecretBox> {
   try {
     const o = JSON.parse(blob) as { v?: unknown; logN?: unknown; salt?: unknown; iv?: unknown; ct?: unknown };
-    if (o.v !== 1 || typeof o.logN !== 'number' || o.logN < 10 || o.logN > 20 || typeof o.salt !== 'string' || typeof o.iv !== 'string' || typeof o.ct !== 'string') throw new Error('shape');
+    if (o.v !== 1 || !isSeedBackupLogN(o.logN) || typeof o.salt !== 'string' || typeof o.iv !== 'string' || typeof o.ct !== 'string') throw new Error('shape');
     const raw = scrypt(new TextEncoder().encode(passphrase), unb64(o.salt), { N: 2 ** o.logN, r: 8, p: 1, dkLen: 32 });
     const key = await globalThis.crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['decrypt']);
     raw.fill(0);
