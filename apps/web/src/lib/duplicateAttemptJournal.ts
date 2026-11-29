@@ -150,6 +150,30 @@ function parseRaw(raw: string | null): readonly WalletAttempt[] {
   if (!Array.isArray(data) || data.length > MAX_ATTEMPTS || !data.every(validAttempt) || new Set(data.map((a) => a.id)).size !== data.length) return fail();
   return data;
 }
+export type AttemptJournalMirrorHealth = 'absent' | 'readable' | 'invalid' | 'unavailable';
+
+/**
+ * Inspect only the local mirror, without migration, repair, or disclosure of record data.
+ * A readable or absent mirror is not evidence of journal completeness or permission to send.
+ */
+export function inspectAttemptJournalMirror(storage?: AttemptStorage): AttemptJournalMirrorHealth {
+  let raw: string | null;
+  try {
+    const store = storage ?? browserAttemptStorage();
+    if (store === undefined) return 'unavailable';
+    raw = store.getItem(ATTEMPT_JOURNAL_KEY);
+  } catch {
+    return 'unavailable';
+  }
+  if (raw === null) return 'absent';
+  try {
+    parseRaw(raw);
+    return 'readable';
+  } catch {
+    return 'invalid';
+  }
+}
+
 function readStore(store: AttemptStorage): readonly WalletAttempt[] {
   let raw: string | null;
   try { raw = store.getItem(ATTEMPT_JOURNAL_KEY); } catch { return fail(); }

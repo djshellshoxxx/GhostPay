@@ -5,9 +5,8 @@
  * or a raised capacity.  In particular, never interpret an invalid journal as empty.
  */
 import { describe, expect, it, vi } from 'vitest';
-import * as journal from './duplicateAttemptJournal';
 import {
-  ATTEMPT_JOURNAL_KEY, beginAttempt, readAttempts, type AttemptStorage,
+  ATTEMPT_JOURNAL_KEY, beginAttempt, inspectAttemptJournalMirror, readAttempts, type AttemptStorage,
 } from './duplicateAttemptJournal';
 
 const keyOf = (n: number): string => `0x${(n + 1).toString(16).padStart(64, '0')}`;
@@ -71,13 +70,6 @@ describe('journal policy safety baselines (QA-I1 / REV-I6)', () => {
   });
 });
 
-/** The namespace lookup keeps this regression runnable against the pre-diagnostic source. */
-function mirrorHealth(store: AttemptStorage): unknown {
-  const inspect: unknown = Reflect.get(journal, 'inspectAttemptJournalMirror');
-  if (typeof inspect !== 'function') throw new Error('Read-only journal mirror diagnostic is missing');
-  return (inspect as (storage: AttemptStorage) => unknown)(store);
-}
-
 describe('QA-I1: non-destructive mirror diagnostics', () => {
   it.each([
     ['truncated', '[{"account":"synthetic-private-marker"'],
@@ -87,44 +79,63 @@ describe('QA-I1: non-destructive mirror diagnostics', () => {
   ])('classifies %s without returning raw evidence or changing admission', (_case, raw) => {
     const store = memory(raw);
     const write = vi.spyOn(store, 'setItem');
-    expect(mirrorHealth(store)).toBe('invalid');
+    expect(inspectAttemptJournalMirror(store)).toBe('invalid');
     expect(() => beginAttempt(input(0), store)).toThrow();
     expect(store.raw()).toBe(raw);
+    expect(write).not.toHaveBeenCalled();
+  });
+
+  it('rejects a duplicated JSON key even when ordinary JSON parsing would yield a valid record', () => {
+    const valid = memory();
+    beginAttempt(input(0), valid);
+    const raw = valid.raw()!;
+    expect(readAttempts(valid)).toHaveLength(1);
+    expect(inspectAttemptJournalMirror(valid)).toBe('readable');
+    const duplicate = raw.replace('[{', '[{"id":"ffffffff-ffff-4fff-8fff-ffffffffffff",');
+    expect(duplicate).not.toBe(raw);
+    expect(JSON.parse(duplicate)).toEqual(JSON.parse(raw));
+    const store = memory(duplicate);
+    const write = vi.spyOn(store, 'setItem');
+    expect(inspectAttemptJournalMirror(store)).toBe('invalid');
+    expect(() => beginAttempt(input(1), store)).toThrow();
+    expect(store.raw()).toBe(duplicate);
     expect(write).not.toHaveBeenCalled();
   });
 
   it('distinguishes an absent mirror from a readable one without implying journal completeness', () => {
     const store = memory();
     const write = vi.spyOn(store, 'setItem');
-    expect(mirrorHealth(store)).toBe('absent');
+    expect(inspectAttemptJournalMirror(store)).toBe('absent');
     expect(write).not.toHaveBeenCalled();
     const attempt = beginAttempt(input(0), store);
     const raw = JSON.stringify([{ ...attempt, status: 'submitted', hash: keyOf(20) }]);
     store.setItem(ATTEMPT_JOURNAL_KEY, raw);
     write.mockClear();
-    expect(mirrorHealth(store)).toBe('readable');
+    expect(inspectAttemptJournalMirror(store)).toBe('readable');
     expect(() => beginAttempt(input(0), store)).toThrow();
     expect(store.raw()).toBe(raw);
     expect(write).not.toHaveBeenCalled();
   });
 
   it('reports inaccessible storage without leaking exception detail or attempting repair', () => {
+    const write = vi.fn();
     const store: AttemptStorage = {
       getItem: () => { throw new Error('synthetic-private-marker'); },
-      setItem: vi.fn(),
+      setItem: write,
     };
-    expect(mirrorHealth(store)).toBe('unavailable');
+    expect(inspectAttemptJournalMirror(store)).toBe('unavailable');
     expect(() => beginAttempt(input(0), store)).toThrow();
-    expect(store.setItem).not.toHaveBeenCalled();
+    expect(write).not.toHaveBeenCalled();
   });
 
   it('rejects a non-conforming storage value without coercion or writes', () => {
+    const write = vi.fn();
     const store: AttemptStorage = {
       getItem: () => 42 as unknown as string,
-      setItem: vi.fn(),
+      setItem: write,
     };
-    expect(mirrorHealth(store)).toBe('invalid');
+    expect(inspectAttemptJournalMirror(store)).toBe('invalid');
     expect(() => beginAttempt(input(0), store)).toThrow();
-    expect(store.setItem).not.toHaveBeenCalled();
+    expect(write).not.toHaveBeenCalled();
   });
 });
