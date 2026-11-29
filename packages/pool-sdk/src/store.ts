@@ -131,21 +131,28 @@ export async function exportSeedEncrypted(withSeed: WithSeed, passphrase: string
   const rng = o.rng ?? globalThis.crypto;
   const logN = o.logN ?? 15;
   if (!isSeedBackupLogN(logN)) fail('INVALID_INPUT', 'unsupported seed backup scrypt cost');
-  const salt = new Uint8Array(16);
-  const iv = new Uint8Array(12);
-  rng.getRandomValues(salt);
-  rng.getRandomValues(iv);
-  const raw = scrypt(new TextEncoder().encode(passphrase), salt, { N: 2 ** logN, r: 8, p: 1, dkLen: 32 });
-  const key = await globalThis.crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt']);
-  raw.fill(0);
-  const copy = withSeed((seed) => seed.slice());
-  let ct: ArrayBuffer;
+  // Match the minimum accepted by deriveNoteSecrets; do not export unusable recovery material.
+  const copy = withSeed((seed) => {
+    if (seed.length < 16) fail('INVALID_INPUT', 'seed too short');
+    return Uint8Array.from(seed);
+  });
   try {
-    ct = await globalThis.crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: AAD }, key, copy);
+    const salt = new Uint8Array(16);
+    const iv = new Uint8Array(12);
+    rng.getRandomValues(salt);
+    rng.getRandomValues(iv);
+    const raw = scrypt(new TextEncoder().encode(passphrase), salt, { N: 2 ** logN, r: 8, p: 1, dkLen: 32 });
+    let key: CryptoKey;
+    try {
+      key = await globalThis.crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt']);
+    } finally {
+      raw.fill(0);
+    }
+    const ct = await globalThis.crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: AAD }, key, copy);
+    return JSON.stringify({ v: 1, logN, salt: b64(salt), iv: b64(iv), ct: b64(new Uint8Array(ct)) });
   } finally {
     copy.fill(0);
   }
-  return JSON.stringify({ v: 1, logN, salt: b64(salt), iv: b64(iv), ct: b64(new Uint8Array(ct)) });
 }
 
 /** Restores a seed from {@link exportSeedEncrypted}. @throws PoolSdkError `STORE_CORRUPT` on a wrong passphrase or tampering. */
@@ -154,10 +161,19 @@ export async function importSeedEncrypted(blob: string, passphrase: string): Pro
     const o = JSON.parse(blob) as { v?: unknown; logN?: unknown; salt?: unknown; iv?: unknown; ct?: unknown };
     if (o.v !== 1 || !isSeedBackupLogN(o.logN) || typeof o.salt !== 'string' || typeof o.iv !== 'string' || typeof o.ct !== 'string') throw new Error('shape');
     const raw = scrypt(new TextEncoder().encode(passphrase), unb64(o.salt), { N: 2 ** o.logN, r: 8, p: 1, dkLen: 32 });
-    const key = await globalThis.crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['decrypt']);
-    raw.fill(0);
+    let key: CryptoKey;
+    try {
+      key = await globalThis.crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['decrypt']);
+    } finally {
+      raw.fill(0);
+    }
     const pt = new Uint8Array(await globalThis.crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(o.iv), additionalData: AAD }, key, unb64(o.ct)));
-    return SecretBox.copyOf(pt, { label: 'pool-seed', wipeSource: true });
+    try {
+      if (pt.length < 16) throw new Error('seed too short');
+      return SecretBox.copyOf(pt, { label: 'pool-seed', wipeSource: false });
+    } finally {
+      pt.fill(0);
+    }
   } catch {
     return fail('STORE_CORRUPT', 'seed backup could not be opened');
   }
