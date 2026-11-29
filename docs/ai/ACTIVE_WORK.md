@@ -1,3 +1,7 @@
+# Shielded seed backup parameter parity — 2026-11-29
+
+Worker: same #802 continuation coordinator, cycle 3; branch `fix/pool-note-store-validation-20261129`, prior qualified head `218ca51f515d9e07ca8b094de067f133cd2aa52b`. Extend existing store.ts/store.test.ts ownership only: refuse export KDF costs outside existing import integer range 10–20, explicitly reject noninteger imports, retain default 15 and valid v1 archives. Source-transcribed native Node scrypt/AES-GCM reproduction at cost 9 and guard boundaries run; full hosted CI must rerun on new head. No cryptography, format, chain, activation, deployment or merge change. No independent worker or lock held.
+
 # Shielded note-store validation — 2026-11-29
 
 Worker: continuation cycle 2; branch `fix/pool-note-store-validation-20261129`; base `0934ea094cb1db90293b74d2d1e9d9324e09a883`. Owned paths: packages/pool-sdk/src/store.ts, packages/pool-sdk/src/store.test.ts, this additive claim. Acceptance: authenticated malformed records reject with STORE_CORRUPT; uint32 derivation/leaf positions, canonical decimal amounts within uint128 (including zero), and BN254 labels; preserve valid v1 records and no-leaf/spent semantics. Regression-first, hosted package qualification and independent review required before integration. No contract, deployment, proof artifact, release or #799 path changes. See #801 continuation. No integration lock held.
