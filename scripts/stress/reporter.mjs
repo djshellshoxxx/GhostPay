@@ -34,13 +34,17 @@ export default class StressReplayReporter {
     this.statusByTest = new Map();
     this.lastCompletedStep = new Map();
     this.emittedStorageFailure = false;
+    this.committedRecords = 0;
+    this.committedBytes = 0;
+    this.uncommittedTail = false;
   }
 
   onBegin(_config, suite) {
     this.total = suite.allTests().length;
     try {
       this.fileSystem.mkdirSync(this.resultsDir, { recursive: true, mode: 0o700 });
-      this.fd = this.fileSystem.openSync(resolve(this.resultsDir, 'cases.jsonl'), 'a', 0o600);
+      // Refuse an earlier run, including an empty or partially written file.
+      this.fd = this.fileSystem.openSync(resolve(this.resultsDir, 'cases.jsonl'), 'wx', 0o600);
     } catch (error) {
       this.#storageFailed(error);
     }
@@ -98,13 +102,21 @@ export default class StressReplayReporter {
       else if (status === 'failed') failed += 1;
       else skipped += 1;
     }
-    return { total: this.total, completed, passed, failed, skipped, unrun: Math.max(0, this.total - completed) };
+    return {
+      total: this.total, completed, passed, failed, skipped, unrun: Math.max(0, this.total - completed),
+      committedRecords: this.committedRecords,
+      committedBytes: this.committedBytes,
+      uncommittedTail: this.uncommittedTail,
+    };
   }
 
   #append(record) {
     if (this.fd === undefined || this.storageError) return;
     try {
       const bytes = Buffer.from(`${JSON.stringify(record)}\n`);
+      // A failed write/fsync may leave bytes behind. Only advance the trusted
+      // prefix after fsync succeeds; never truncate or append past a failed tail.
+      this.uncommittedTail = true;
       const written = this.fileSystem.writeSync(this.fd, bytes, 0, bytes.length);
       if (written !== bytes.length) {
         const error = new Error('incomplete results record write');
@@ -112,6 +124,9 @@ export default class StressReplayReporter {
         throw error;
       }
       this.fileSystem.fsyncSync(this.fd);
+      this.committedBytes += bytes.length;
+      this.committedRecords += 1;
+      this.uncommittedTail = false;
     } catch (error) {
       this.#storageFailed(error);
     }
