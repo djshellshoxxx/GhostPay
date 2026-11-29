@@ -22,9 +22,28 @@ const { terminateProver } = await import('@ghostpay/pool-prover');
 const out = mkdtempSync(join(tmpdir(), 'ghostpay-local-proofs-'));
 let server;
 let browser;
+const provingMarker = 'qualification: real fullProve invoked';
+let instrumented = 0;
+// Only instrument the disposable worker bundle; no source/package or release build changes.
+// Signal after invoking the real engine, not at fetch, worker creation or an arbitrary delay.
+const provingMarkerPlugin = () => ({
+  name: 'local-proof-entry-marker',
+  enforce: 'pre',
+  transform(code, id) {
+    if (!id.replaceAll('\\', '/').endsWith('/pool-prover/dist/prover.js')) return;
+    const start = 'return groth16.fullProve(';
+    const end = 'undefined, undefined, singleThread === true ? { singleThread: true } : undefined);';
+    assert.equal(code.split(start).length, 2, 'Expected exact fullProve entry');
+    assert.equal(code.split(end).length, 2, 'Expected exact fullProve options');
+    instrumented++;
+    return code.replace(start, 'const pending = groth16.fullProve(')
+      .replace(end, end + '\nconsole.info(' + JSON.stringify(provingMarker) + ');\nreturn pending;');
+  }
+});
 try {
   await build({ configFile: false, root: fileURLToPath(new URL('./browser-proof-page/', import.meta.url)),
-    publicDir: false, base: './', build: { outDir: out, emptyOutDir: true, target: 'es2022', sourcemap: false }, worker: { format: 'es' } });
+    publicDir: false, base: './', build: { outDir: out, emptyOutDir: true, target: 'es2022', sourcemap: false }, worker: { format: 'es', plugins: () => [provingMarkerPlugin()] } });
+  assert.equal(instrumented, 1, 'Expected one instrumented dedicated worker module');
   const files = new Map();
   function collect(dir, prefix = '') {
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -95,6 +114,56 @@ try {
     await page.close();
     console.log(`${f.kind}: browser proof, pinned signals, verification, negative control, termination passed`);
   }
+  // A separate real withdrawal request is interrupted only after the actual fullProve call
+  // has returned a pending promise in the worker. This is not a claim about an inner arithmetic phase.
+  const f = fixtures.find(item => item.kind === 'withdraw');
+  assert(f);
+  const page = await context.newPage();
+  let created = 0, closed = 0;
+  page.on('worker', w => { created++; w.on('close', () => closed++); });
+  page.on('pageerror', () => violations.push('page error'));
+  page.on('console', msg => {
+    if (msg.type() === 'error' && /content security policy/i.test(msg.text())) violations.push('CSP console violation');
+  });
+  await page.goto(origin);
+  await page.waitForFunction(() => typeof window.startCancellationProof === 'function');
+  assert((await page.evaluate(() => document.cookie)).includes('qualification=synthetic-cookie'));
+  const before = requests.length;
+  const req = {
+    kind: f.kind, chainId: f.chainId, inputs: f.input, expectedSignals: f.expectedSignals,
+    artifacts: { wasmUrl: '/artifacts/withdraw/wasm', zkeyUrl: '/artifacts/withdraw/zkey',
+      sha256: { wasm: f.wasm.sha256, zkey: f.zkey.sha256 }, label: f.label }
+  };
+  await Promise.all([
+    page.waitForEvent('console', { predicate: msg => msg.type() === 'info' && msg.text() === provingMarker, timeout: 30_000 }),
+    page.evaluate(request => window.startCancellationProof(request), req)
+  ]);
+  assert.equal(created, 1);
+  assert.equal(closed, 0);
+  const expectedRequests = ['/artifacts/withdraw/wasm', '/artifacts/withdraw/zkey'];
+  assert.deepEqual(requests.slice(before).sort(), [...expectedRequests].sort());
+  await page.evaluate(() => window.abortCancellationProof());
+  await page.waitForFunction(() => window.cancellationSnapshot().outcome !== 'pending', null, { timeout: 5_000 });
+  const canceled = await page.evaluate(() => window.cancellationSnapshot());
+  assert.equal(canceled.outcome, 'ABORTED');
+  assert.equal(canceled.replies, 0);
+  assert(Number.isFinite(canceled.settledMs) && canceled.settledMs >= 0 && canceled.settledMs <= 5_000);
+  for (let i = 0; i < 100 && closed !== 1; i++) await new Promise(resolve => setTimeout(resolve, 50));
+  assert.equal(closed, 1);
+  assert.equal(created, 1);
+  assert.deepEqual(violations, []);
+  // Fresh real proof in the same still-open page; the old worker's passive reply counter
+  // must remain zero throughout the independent positive/negative verification and cleanup.
+  const result = await page.evaluate(request => window.qualifyProof(request), req);
+  await verifyBrowserProofAcceptance(f, result);
+  for (let i = 0; i < 100 && closed !== 2; i++) await new Promise(resolve => setTimeout(resolve, 50));
+  assert.equal(created, 2);
+  assert.equal(closed, 2);
+  assert.deepEqual(await page.evaluate(() => window.cancellationSnapshot()), canceled);
+  assert.deepEqual(requests.slice(before).sort(), [...expectedRequests, ...expectedRequests].sort());
+  assert.deepEqual(violations, []);
+  await page.close();
+  console.log('withdraw: real fullProve entry, ABORTED, worker close, zero replies, fresh independently verified proof passed');
 } finally {
   // The independent Node verifier also owns ffjavascript worker threads.
   // Drain them on success and failure; do not force a successful process exit.
@@ -107,4 +176,4 @@ try {
     }
   }
 }
-console.log('Both local-only browser proof cases passed and cleanup completed; not production qualification.');
+console.log('Local-only browser proofs and cancellation case passed and cleanup completed; not production qualification.');
