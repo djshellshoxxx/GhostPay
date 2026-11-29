@@ -18,6 +18,7 @@ const fixtures = loadBrowserProofFixtures(root, source);
 assert.deepEqual(fixtures.map(f => f.kind), ['commitment', 'withdraw']);
 const { build } = await import('vite');
 const { chromium } = await import('@playwright/test');
+const { terminateProver } = await import('@ghostpay/pool-prover');
 const out = mkdtempSync(join(tmpdir(), 'ghostpay-local-proofs-'));
 let server;
 let browser;
@@ -94,11 +95,16 @@ try {
     await page.close();
     console.log(`${f.kind}: browser proof, pinned signals, verification, negative control, termination passed`);
   }
-  console.log('Both local-only browser proof cases passed; not production qualification.');
 } finally {
-  try { if (browser) await browser.close(); }
+  // The independent Node verifier also owns ffjavascript worker threads.
+  // Drain them on success and failure; do not force a successful process exit.
+  try { await terminateProver(); }
   finally {
-    try { if (server?.listening) { server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); } }
-    finally { rmSync(out, { recursive: true, force: true }); }
+    try { if (browser) await browser.close(); }
+    finally {
+      try { if (server?.listening) { server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); } }
+      finally { rmSync(out, { recursive: true, force: true }); }
+    }
   }
 }
+console.log('Both local-only browser proof cases passed and cleanup completed; not production qualification.');
