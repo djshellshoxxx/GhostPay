@@ -124,7 +124,13 @@ export function prepareWithdrawal(a: PrepareWithdrawArgs): PreparedWithdrawal {
   };
   if (a.asp.kind === 'publisher' && withdrawal.aspPublisher === zeroAddress) fail('INVALID_INPUT', 'publisher is the zero address');
   const context = contextOf(withdrawal, a.scope);
-  const newSecrets: NoteSecrets = deriveNoteSecrets(a.withSeed, a.synced.chainId, a.synced.pool, a.newIndex);
+  // A change note must be recoverable with the same seed as the input note.
+  const newSecrets: NoteSecrets = a.withSeed((seed) => {
+    const scoped: WithSeed = (f) => f(seed);
+    const original = deriveNoteSecrets(scoped, a.synced.chainId, a.synced.pool, note.index);
+    if (original.nullifier !== note.nullifier || original.secret !== note.secret) fail('INVALID_INPUT', 'note does not match recovery seed and index');
+    return deriveNoteSecrets(scoped, a.synced.chainId, a.synced.pool, a.newIndex);
+  });
   const inputs = buildWithdrawInputs({
     note,
     tree: a.synced.tree,
