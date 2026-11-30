@@ -40,6 +40,70 @@ describe('syncPool', () => {
     const s4 = await syncPool(fakeRpc([e1, e2b], 9n), POOL, 1n, { prior: s3 });
     expect(s4.tree.size).toBe(1);
   });
+  it.each([[9n, 0n], [7n, 2n]] as const)('rejects head %s behind the retained checkpoint (rewind %s)', async (head, reorgDepth) => {
+    const events = [foreignDeposit(1, 3n), foreignDeposit(2, 9n), foreignDeposit(3, 10n)];
+    const s = synced(events, 10n);
+    const root = s.tree.root();
+    const rpc = fakeRpc([], head);
+    await expect(syncPool(rpc, POOL, 1n, { prior: s, reorgDepth })).rejects.toMatchObject({ code: 'ROOT_MISMATCH' });
+    expect(s.events).toEqual(events);
+    expect(s.tree.size).toBe(3);
+    expect(s.tree.root()).toBe(root);
+    expect(s.lastBlock).toBe(10n);
+    expect(rpc.calls).toBe(0);
+    const next = foreignDeposit(4, 11n);
+    await syncPool(fakeRpc([next], 11n), POOL, 1n, { prior: s });
+    expect(s.events).toEqual([...events, next]);
+    expect(s.lastBlock).toBe(11n);
+  });
+  it('preserves the prior mirror when the head lookup fails before a rewind', async () => {
+    const events = [foreignDeposit(1, 3n), foreignDeposit(2, 9n), foreignDeposit(3, 10n)];
+    const s = synced(events, 10n);
+    const root = s.tree.root();
+    const rpc = fakeRpc([], 10n);
+    vi.spyOn(rpc, 'getBlockNumber').mockRejectedValue(new Error('offline'));
+    await expect(syncPool(rpc, POOL, 1n, { prior: s, reorgDepth: 2n })).rejects.toThrow('offline');
+    expect(s.events).toEqual(events);
+    expect(s.tree.size).toBe(3);
+    expect(s.tree.root()).toBe(root);
+    expect(s.lastBlock).toBe(10n);
+    expect(rpc.calls).toBe(0);
+  });
+  it('permits a head exactly at the rewind checkpoint without a log request', async () => {
+    const first = foreignDeposit(1, 3n);
+    const s = synced([first, foreignDeposit(2, 9n), foreignDeposit(3, 10n)], 10n);
+    const rpc = fakeRpc([], 8n);
+    expect(await syncPool(rpc, POOL, 1n, { prior: s, reorgDepth: 2n })).toBe(s);
+    expect(s.events).toEqual([first]);
+    expect(s.tree.root()).toBe(first.commitment);
+    expect(s.lastBlock).toBe(8n);
+    expect(rpc.calls).toBe(0);
+  });
+  it('re-fetches the canonical suffix when the head is within rewind depth', async () => {
+    const first = foreignDeposit(1, 3n);
+    const replacement = foreignDeposit(4, 9n);
+    const s = synced([first, foreignDeposit(2, 9n), foreignDeposit(3, 10n)], 10n);
+    const rpc = fakeRpc([replacement], 9n);
+    await syncPool(rpc, POOL, 1n, { prior: s, reorgDepth: 2n });
+    expect(s.events).toEqual([first, replacement]);
+    expect(s.tree.leaf(1)).toBe(replacement.commitment);
+    expect(s.lastBlock).toBe(9n);
+    expect(rpc.calls).toBe(1);
+  });
+  it('allows an unchanged head and a fresh mirror before deployment', async () => {
+    const event = foreignDeposit(1, 3n);
+    const s = synced([event], 10n);
+    const same = fakeRpc([], 10n);
+    expect(await syncPool(same, POOL, 1n, { prior: s })).toBe(s);
+    expect(s.events).toEqual([event]);
+    expect(s.lastBlock).toBe(10n);
+    expect(same.calls).toBe(0);
+    const early = fakeRpc([], 5n);
+    const fresh = await syncPool(early, POOL, 10n);
+    expect(fresh.events).toEqual([]);
+    expect(fresh.lastBlock).toBe(9n);
+    expect(early.calls).toBe(0);
+  });
   it('rejects wrong chain, other pool, bad range', async () => {
     await expect(syncPool(fakeRpc([], 1n, 1), POOL, 1n)).rejects.toMatchObject({ code: 'WRONG_CHAIN' });
     const s = await syncPool(fakeRpc([], 1n), POOL, 1n);
