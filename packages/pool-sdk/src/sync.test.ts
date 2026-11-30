@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { PoolSdkError } from './errors.js';
+import { MAX_TREE_DEPTH, SNARK_SCALAR_FIELD } from './field.js';
 import { commitment, deriveNoteSecrets, noteCommitment, nullifierHash, precommitment } from './notes.js';
 import { recoverNotes } from './recover.js';
 import { SyncedPool, assertRootMatches, syncPool, viemPoolRpc, type PoolEvt } from './sync.js';
@@ -49,6 +50,42 @@ describe('syncPool', () => {
     const s = synced([foreignDeposit(1, 3n)], 3n);
     expect(() => s.append([foreignDeposit(2, 3n)], 4n)).toThrow(/below/);
     expect(new SyncedPool(31337, POOL, 5n).lastBlock).toBe(4n);
+  });
+  it.each([
+    ['deposit above range', foreignDeposit(3, 6n)],
+    ['withdrawal above range', wd(55n, 1n, 9n, 6n)],
+    ['invalid deposit leaf', { ...foreignDeposit(3, 5n), commitment: SNARK_SCALAR_FIELD }],
+    ['invalid withdrawal leaf', wd(55n, 1n, -1n, 5n)],
+  ] as const)('rejects %s without changing the mirror and allows a clean retry', (_name, invalid) => {
+    const initial = foreignDeposit(1, 3n);
+    const next = foreignDeposit(2, 4n);
+    const s = synced([initial], 3n);
+    const root = s.tree.root();
+    expect(() => s.append([invalid, next], 5n)).toThrow(PoolSdkError);
+    expect(s.lastBlock).toBe(3n);
+    expect(s.events).toEqual([initial]);
+    expect(s.tree.size).toBe(1);
+    expect(s.tree.root()).toBe(root);
+    s.append([next], 5n);
+    expect(s.events).toEqual([initial, next]);
+    expect(s.tree.size).toBe(2);
+    expect(s.tree.leaf(1)).toBe(next.commitment);
+    expect(s.lastBlock).toBe(5n);
+  });
+  it('rejects a batch beyond tree capacity before inserting its first leaf', () => {
+    const initial = foreignDeposit(1, 3n);
+    const s = synced([initial], 3n);
+    const root = s.tree.root();
+    const size = vi.spyOn(s.tree, 'size', 'get').mockReturnValue(2 ** MAX_TREE_DEPTH - 1);
+    try {
+      expect(() => s.append([foreignDeposit(2, 4n), wd(55n, 1n, 9n, 5n)], 5n)).toThrow(PoolSdkError);
+    } finally {
+      size.mockRestore();
+    }
+    expect(s.lastBlock).toBe(3n);
+    expect(s.events).toEqual([initial]);
+    expect(s.tree.size).toBe(1);
+    expect(s.tree.root()).toBe(root);
   });
   it('isSpent / leafIndexOf', () => {
     const s = synced([foreignDeposit(1, 3n), wd(55n, 1n, 9n, 4n)], 4n);
