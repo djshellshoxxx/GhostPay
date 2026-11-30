@@ -23,6 +23,45 @@ describe('syncPool', () => {
     await expect(assertRootMatches(rpc, s)).resolves.toBeUndefined();
     await expect(assertRootMatches(fakeRpc(evts, 10n, 31337, () => false), s)).rejects.toMatchObject({ code: 'ROOT_MISMATCH' });
   });
+  it.each([1, 11155111, 84532])('rejects RPC chain %s before a root request', async (chainId) => {
+    const s = synced([foreignDeposit(1, 3n)], 3n);
+    const rpc = fakeRpc([], 3n, chainId);
+    const known = vi.spyOn(rpc, 'isKnownRoot');
+    await expect(assertRootMatches(rpc, s)).rejects.toMatchObject({ code: 'WRONG_CHAIN' });
+    expect(known).not.toHaveBeenCalled();
+  });
+  it.each(['false', 1, {}])('rejects malformed known-root result %j', async (value) => {
+    const s = synced([foreignDeposit(1, 3n)], 3n);
+    const rpc = fakeRpc([], 3n);
+    const known = vi.spyOn(rpc, 'isKnownRoot').mockResolvedValue(value as unknown as boolean);
+    await expect(assertRootMatches(rpc, s)).rejects.toMatchObject({ code: 'ROOT_MISMATCH' });
+    expect(known).toHaveBeenCalledTimes(1);
+    expect(known).toHaveBeenCalledWith(s.pool, s.tree.root());
+  });
+  it('rejects a root that changed during its known-root lookup', async () => {
+    const s = synced([foreignDeposit(1, 3n)], 3n);
+    const original = s.tree.root();
+    const rpc = fakeRpc([], 4n);
+    const known = vi.spyOn(rpc, 'isKnownRoot').mockImplementation(async () => {
+      s.append([foreignDeposit(2, 4n)], 4n);
+      return true;
+    });
+    await expect(assertRootMatches(rpc, s)).rejects.toMatchObject({ code: 'ROOT_MISMATCH' });
+    expect(known).toHaveBeenCalledTimes(1);
+    expect(known).toHaveBeenCalledWith(s.pool, original);
+    expect(s.tree.root()).not.toBe(original);
+    known.mockResolvedValue(true);
+    await expect(assertRootMatches(rpc, s)).resolves.toBeUndefined();
+    expect(known).toHaveBeenLastCalledWith(s.pool, s.tree.root());
+  });
+  it('does not check a root when the RPC chain lookup fails', async () => {
+    const s = synced([foreignDeposit(1, 3n)], 3n);
+    const rpc = fakeRpc([], 3n);
+    vi.spyOn(rpc, 'getChainId').mockRejectedValue(new Error('offline'));
+    const known = vi.spyOn(rpc, 'isKnownRoot');
+    await expect(assertRootMatches(rpc, s)).rejects.toThrow('offline');
+    expect(known).not.toHaveBeenCalled();
+  });
   it('resumes incrementally and handles a reorg by re-fetching', async () => {
     const e1 = dep(withSeed, 0, 1000n, 77n, 2n);
     const e2 = foreignDeposit(1, 6n);
