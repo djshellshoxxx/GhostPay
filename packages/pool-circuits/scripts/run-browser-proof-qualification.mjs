@@ -63,15 +63,24 @@ try {
   for (const f of fixtures) for (const kind of ['wasm', 'zkey']) {
     files.set(`/artifacts/${f.kind}/${kind}`, { bytes: f[kind].bytes, type: 'application/octet-stream' });
   }
+  const redirects = new Map(fixtures.flatMap(f => ['wasm', 'zkey'].map(kind =>
+    [`/artifacts/${f.kind}/redirect-${kind}`, `/artifacts/${f.kind}/${kind}`])));
   const requests = [];
   const violations = [];
   server = createServer((req, res) => {
     const path = req.url === '/' ? '/index.html' : req.url;
     const file = files.get(path);
-    if (req.method !== 'GET' || !file) { violations.push('unexpected local request'); res.writeHead(404); res.end(); return; }
+    const redirect = redirects.get(path);
+    if (req.method !== 'GET' || (!file && !redirect)) { violations.push('unexpected local request'); res.writeHead(404); res.end(); return; }
     if (path.startsWith('/artifacts/')) {
       requests.push(path);
       if (req.headers.cookie || req.headers.referer || req.headers.authorization) violations.push('artifact credential/referrer');
+    }
+    if (redirect) {
+      // The target serves the unchanged pinned bytes. Following the redirect is a
+      // failure even if the loader eventually rejects response.redirected.
+      res.writeHead(307, { location: redirect, 'cache-control': 'no-store' });
+      res.end(); return;
     }
     res.writeHead(200, { 'content-type': file.type, 'cache-control': 'no-store', 'referrer-policy': 'unsafe-url',
       'content-security-policy': "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self'; base-uri 'none'" });
@@ -86,9 +95,16 @@ try {
     if (new URL(route.request().url()).origin !== origin) { violations.push('external request'); await route.abort(); }
     else await route.continue();
   });
-  // Reject a wrong digest against the actual reviewed bytes in every engine.
+  // Reject wrong digests and real HTTP redirects against the same reviewed bytes.
+  // A redirect must never be followed, even if the eventual response is refused.
+  // The parallel sibling fetch may be interrupted when the rejected worker closes.
+  function assertRedirectRequests(observed, redirected, sibling) {
+    assert.equal(observed.filter(path => path === redirected).length, 1, 'Expected one redirect response');
+    assert(observed.every(path => path === redirected || path === sibling), 'Unexpected request or redirect followed');
+    assert(observed.filter(path => path === sibling).length <= 1, 'Duplicate sibling request');
+  }
   // Separate pages keep negative worker/marker observations independent of valid proofs.
-  for (const f of fixtures) for (const artifact of ['wasm', 'zkey']) {
+  for (const f of fixtures) for (const artifact of ['wasm', 'zkey']) for (const mode of ['digest', 'redirect']) {
     const page = await context.newPage();
     let created = 0, closed = 0, engineEntries = 0;
     page.on('worker', w => { created++; w.on('close', () => closed++); });
@@ -97,33 +113,47 @@ try {
       if (msg.type() === 'info' && msg.text() === provingMarker) engineEntries++;
       if (msg.type() === 'error' && /content security policy/i.test(msg.text())) violations.push('artifact rejection CSP violation');
     });
+    const before = requests.length;
+    const canonical = `/artifacts/${f.kind}/${artifact}`;
+    const redirected = `/artifacts/${f.kind}/redirect-${artifact}`;
+    const sibling = `/artifacts/${f.kind}/${artifact === 'wasm' ? 'zkey' : 'wasm'}`;
+    const expectedError = mode === 'digest' ? 'ARTIFACT_HASH' : 'ARTIFACT_LOAD';
     try {
       await context.addCookies([{ name: 'qualification', value: 'synthetic-cookie', url: origin }]);
       await page.goto(origin);
       await page.waitForFunction(() => typeof window.qualifyProof === 'function');
       assert((await page.evaluate(() => document.cookie)).includes('qualification=synthetic-cookie'));
-      const before = requests.length;
       const sha256 = { wasm: f.wasm.sha256, zkey: f.zkey.sha256 };
-      // Preserve valid hex shape and change exactly one nibble of one expected hash.
-      sha256[artifact] = (sha256[artifact][0] === '0' ? '1' : '0') + sha256[artifact].slice(1);
-      assert.notEqual(sha256[artifact], f[artifact].sha256);
+      if (mode === 'digest') {
+        // Preserve valid hex shape and change exactly one nibble of one expected hash.
+        sha256[artifact] = (sha256[artifact][0] === '0' ? '1' : '0') + sha256[artifact].slice(1);
+        assert.notEqual(sha256[artifact], f[artifact].sha256);
+      } else {
+        assert.equal(redirects.get(redirected), canonical);
+      }
       const outcome = await page.evaluate(async request => {
         try { await window.qualifyProof(request); return 'unexpected-success'; }
         catch (error) {
-          return error?.code === 'ARTIFACT_HASH' && error?.message === 'proof worker failed: ARTIFACT_HASH'
-            ? 'ARTIFACT_HASH' : 'unexpected-error';
+          const code = error?.code;
+          return (code === 'ARTIFACT_HASH' || code === 'ARTIFACT_LOAD') && error?.message === 'proof worker failed: ' + code
+            ? code : 'unexpected-error';
         }
       }, { kind: f.kind, chainId: f.chainId, inputs: f.input, expectedSignals: f.expectedSignals,
-        artifacts: { wasmUrl: `/artifacts/${f.kind}/wasm`, zkeyUrl: `/artifacts/${f.kind}/zkey`, sha256, label: f.label } });
-      assert.equal(outcome, 'ARTIFACT_HASH');
+        artifacts: { wasmUrl: mode === 'redirect' && artifact === 'wasm' ? redirected : `/artifacts/${f.kind}/wasm`,
+          zkeyUrl: mode === 'redirect' && artifact === 'zkey' ? redirected : `/artifacts/${f.kind}/zkey`, sha256, label: f.label } });
+      assert.equal(outcome, expectedError);
       for (let i = 0; i < 100 && closed !== 1; i++) await new Promise(resolve => setTimeout(resolve, 50));
       assert.equal(created, 1); assert.equal(closed, 1);
-      assert.equal(engineEntries, 0, 'Hash rejection must precede real fullProve entry');
-      assert.deepEqual(requests.slice(before).sort(), [`/artifacts/${f.kind}/wasm`, `/artifacts/${f.kind}/zkey`].sort());
+      assert.equal(engineEntries, 0, 'Artifact rejection must precede real fullProve entry');
+      if (mode === 'digest') assert.deepEqual(requests.slice(before).sort(), [canonical, sibling].sort());
+      else assertRedirectRequests(requests.slice(before), redirected, sibling);
       assert.deepEqual(violations, []);
     } finally { await page.close(); }
     assert.equal(engineEntries, 0);
-    console.log(`${f.kind}: wrong ${artifact} digest rejected, zero fullProve entries, worker closed`);
+    if (mode === 'redirect') assertRedirectRequests(requests.slice(before), redirected, sibling);
+    assert.deepEqual(violations, []);
+    if (mode === 'digest') console.log(`${f.kind}: wrong ${artifact} digest rejected, zero fullProve entries, worker closed`);
+    else console.log(`${f.kind}: ${artifact} redirect rejected, destination not requested, zero fullProve entries, worker closed`);
   }
   for (const f of fixtures) {
     const page = await context.newPage();
