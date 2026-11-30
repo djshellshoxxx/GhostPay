@@ -204,6 +204,36 @@ try {
     let startedWorkers = 0, closedWorkers = 0;
     p.on('worker', w => { startedWorkers++; w.on('close', () => closedWorkers++); });
     const artifacts = Object.fromEntries(fixtures.map(f => [f.kind, { wasmUrl: `/artifacts/${f.kind}/wasm`, zkeyUrl: `/artifacts/${f.kind}/zkey`, sha256: { wasm: f.wasm.sha256, zkey: f.zkey.sha256 }, label: f.label }]));
+    // Authentication and the entire recovered public statement must fail closed before
+    // starting either Worker, even if only the second circuit's statement is wrong.
+    function corruptCiphertext(serialized) {
+      const parsed = JSON.parse(serialized);
+      assert(typeof parsed.ct === 'string' && parsed.ct.length > 0);
+      parsed.ct = (parsed.ct[0] === 'A' ? 'B' : 'A') + parsed.ct.slice(1);
+      return JSON.stringify(parsed);
+    }
+    const wrongWithdraw = [...archive.expected.withdraw];
+    wrongWithdraw[8] = '8'; // source context is pinned to 7 above
+    for (const [invalid, expectedError] of [
+      [{ ...archive, seed: corruptCiphertext(archive.seed) }, 'STORE_CORRUPT'],
+      [{ ...archive, notes: corruptCiphertext(archive.notes) }, 'STORE_CORRUPT'],
+      [{ ...archive, expected: { ...archive.expected, withdraw: wrongWithdraw } }, 'statement-mismatch']
+    ]) {
+      const outcome = await p.evaluate(async payload => {
+        try { await window.proveRecoveredArchive(payload); return 'unexpected-success'; }
+        catch (error) {
+          if (error?.code === 'STORE_CORRUPT') return 'STORE_CORRUPT';
+          if (error?.message === 'Recovered public signals differ from source') return 'statement-mismatch';
+          return 'unexpected-error';
+        }
+      }, { archive: invalid, artifacts });
+      assert.equal(outcome, expectedError);
+      assert.equal(startedWorkers, 0, 'Rejected recovery must not start any proof Worker');
+      assert.equal(closedWorkers, 0);
+      assert.equal(requests.length, recoveryBefore, 'Rejected recovery must not request proving artifacts');
+      assert.deepEqual(violations, []);
+    }
+    console.log('recovery: corrupted seed, corrupted notes and mismatched withdrawal statement rejected before proving');
     const results = await p.evaluate(payload => window.proveRecoveredArchive(payload), { archive, artifacts });
     for (const f of fixtures) await verifyBrowserProofAcceptance({ ...f, expectedSignals: archive.expected[f.kind] }, results[f.kind]);
     for (let i = 0; i < 100 && closedWorkers !== 2; i++) await new Promise(resolve => setTimeout(resolve, 50));
