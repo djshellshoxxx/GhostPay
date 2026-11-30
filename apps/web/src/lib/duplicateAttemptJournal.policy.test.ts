@@ -332,6 +332,55 @@ describe('QA-I1: lossless call-digest reconciliation', () => {
   });
 });
 
+describe('QA-I1: explicit-store completion retains known call evidence', () => {
+  const digest = keyOf(8200);
+  const hash = keyOf(8201);
+  const base: WalletAttempt = {
+    ...input(81), id: '00000000-0000-4000-8000-000000000081',
+    createdAt: 1, status: 'unknown',
+  };
+  const unrelated: WalletAttempt = {
+    ...input(82), id: '00000000-0000-4000-8000-000000000082',
+    createdAt: 2, status: 'unknown',
+  };
+  const submitted: WalletAttempt = {
+    ...base, status: 'submitted', hash, nonce: 7, replacements: [keyOf(8202)],
+  };
+
+  it.each([true, false])('retains the sole digest on first completion (stored has digest: %s)', (storedHasDigest) => {
+    const saved = storedHasDigest ? { ...base, txDigest: digest } : base;
+    const caller = storedHasDigest ? base : { ...base, txDigest: digest };
+    const store = memory(JSON.stringify([saved, unrelated]));
+    finishAttempt(caller, hash, store);
+    expect(readAttempts(store)).toEqual([unrelated, { ...base, status: 'submitted', hash, txDigest: digest }]);
+  });
+
+  it('enriches an already submitted same-hash record without moving it or dropping observed metadata', () => {
+    const store = memory(JSON.stringify([submitted, unrelated]));
+    finishAttempt({ ...base, txDigest: digest }, hash, store);
+    expect(readAttempts(store)).toEqual([{ ...submitted, txDigest: digest }, unrelated]);
+  });
+
+  it.each(['unknown', 'submitted'] as const)('refuses conflicting known digests on %s records without a write', (status) => {
+    const saved = { ...(status === 'submitted' ? submitted : base), txDigest: digest };
+    const raw = JSON.stringify([saved, unrelated]);
+    const store = memory(raw);
+    const write = vi.spyOn(store, 'setItem');
+    expect(() => finishAttempt({ ...base, txDigest: keyOf(8203) }, hash, store)).toThrow();
+    expect(store.raw()).toBe(raw);
+    expect(write).not.toHaveBeenCalled();
+  });
+
+  it.each([true, false])('keeps a repeated same-hash completion byte-identical (caller has digest: %s)', (callerHasDigest) => {
+    const raw = JSON.stringify([{ ...submitted, txDigest: digest }, unrelated]);
+    const store = memory(raw);
+    const write = vi.spyOn(store, 'setItem');
+    finishAttempt(callerHasDigest ? { ...base, txDigest: digest } : base, hash, store);
+    expect(store.raw()).toBe(raw);
+    expect(write).not.toHaveBeenCalled();
+  });
+});
+
 describe('REV-I6: serialized capacity and late completion boundaries', () => {
   const cap = 100_000;
   const now = 1_700_000_000_000;
