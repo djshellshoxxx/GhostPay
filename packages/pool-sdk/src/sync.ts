@@ -220,11 +220,16 @@ export async function syncPool(rpc: PoolRpc, pool: Address, fromBlock: bigint, o
 }
 
 /**
- * Checks the local tree root is a root the pool still accepts (SP-SDK-4).
+ * Checks that the RPC reports the mirror's chain and that the pool still accepts the local root (SP-SDK-4).
  *
- * @throws PoolSdkError `ROOT_MISMATCH`.
+ * @throws PoolSdkError `WRONG_CHAIN` or `ROOT_MISMATCH`.
  * @security Run before proving: proving against a stale or forked tree wastes a proof and may leak timing.
  */
 export async function assertRootMatches(rpc: PoolRpc, st: SyncedPool): Promise<void> {
-  if (!(await rpc.isKnownRoot(st.pool, st.tree.root()))) fail('ROOT_MISMATCH', 'local tree root is not known to the pool');
+  const chainId = await rpc.getChainId();
+  assertPoolChain(chainId);
+  if (chainId !== st.chainId) fail('WRONG_CHAIN', 'RPC chain differs from recovery mirror');
+  const root = st.tree.root();
+  if ((await rpc.isKnownRoot(st.pool, root)) !== true) fail('ROOT_MISMATCH', 'local tree root is not known to the pool');
+  if (st.tree.root() !== root) fail('ROOT_MISMATCH', 'local tree changed during root check');
 }
