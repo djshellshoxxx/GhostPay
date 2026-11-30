@@ -144,6 +144,36 @@ describe('syncPool', () => {
     expect(fresh.lastBlock).toBe(9n);
     expect(early.calls).toBe(0);
   });
+  it.each(['rewind', 'rebuild', 'advance'] as const)('rejects stale logs after concurrent mirror %s and permits a fresh retry', async (change) => {
+    const first = foreignDeposit(1, 3n);
+    const second = foreignDeposit(2, 4n);
+    const replacement = foreignDeposit(3, 4n);
+    const concurrent = foreignDeposit(4, 5n);
+    const next = foreignDeposit(5, 6n);
+    const s = synced([first, second], 4n);
+    const rpc = fakeRpc([], 6n);
+    const logs = vi.spyOn(rpc, 'getPoolEvents').mockImplementation(async () => {
+      await Promise.resolve();
+      if (change === 'rewind') s.rollbackTo(2n);
+      else if (change === 'rebuild') {
+        s.rollbackTo(3n);
+        s.append([replacement], 4n);
+      } else s.append([concurrent], 5n);
+      return change === 'advance' ? [] : [next];
+    });
+    await expect(syncPool(rpc, POOL, 1n, { prior: s })).rejects.toMatchObject({ code: 'ROOT_MISMATCH' });
+    expect(logs).toHaveBeenCalledTimes(1);
+    const retained = change === 'rewind' ? [] : change === 'rebuild' ? [first, replacement] : [first, second, concurrent];
+    expect(s.lastBlock).toBe(change === 'rewind' ? 2n : change === 'rebuild' ? 4n : 5n);
+    expect(s.events).toEqual(retained);
+    expect(s.tree.size).toBe(retained.length);
+    expect(s.tree.root()).toBe(synced(retained, s.lastBlock).tree.root());
+    const canonical = change === 'rewind' ? [first, replacement, next] : [next];
+    await expect(syncPool(fakeRpc(canonical, 6n), POOL, 1n, { prior: s })).resolves.toBe(s);
+    expect(s.events).toEqual([...retained, ...canonical]);
+    expect(s.lastBlock).toBe(6n);
+    expect(s.tree.root()).toBe(synced([...retained, ...canonical], 6n).tree.root());
+  });
   it('rejects wrong chain, other pool, bad range', async () => {
     await expect(syncPool(fakeRpc([], 1n, 1), POOL, 1n)).rejects.toMatchObject({ code: 'WRONG_CHAIN' });
     const s = await syncPool(fakeRpc([], 1n), POOL, 1n);
