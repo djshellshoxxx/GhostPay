@@ -92,6 +92,8 @@ export interface PreparedWithdrawal {
 export function prepareWithdrawal(a: PrepareWithdrawArgs): PreparedWithdrawal {
   assertPoolChain(a.synced.chainId);
   const { note } = a;
+  if (note.chainId !== a.synced.chainId) fail('WRONG_CHAIN', 'note chain differs from recovery mirror');
+  if (getAddress(note.pool) !== a.synced.pool) fail('INVALID_INPUT', 'note pool differs from recovery mirror');
   if (note.spent === true || a.synced.isSpent(nullifierHash(note.nullifier))) fail('NOTE_SPENT', 'note is already spent');
   assertValue(a.withdrawnValue, 'withdrawnValue');
   const recipient = getAddress(a.recipient);
