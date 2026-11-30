@@ -9,6 +9,9 @@ import { fileURLToPath } from 'node:url';
 import { loadBrowserProofFixtures } from './browser-proof-fixtures.mjs';
 import { verifyBrowserProofAcceptance } from './browser-proof-acceptance.mjs';
 
+// An explicit engine must never silently fall back to Chromium.
+const browserName = process.env.POOL_BROWSER_ENGINE ?? 'chromium';
+if (!['chromium', 'firefox', 'webkit'].includes(browserName)) throw new Error('Unsupported qualification browser engine');
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 const source = '0934ea094cb1db90293b74d2d1e9d9324e09a883';
 const worker = '339b9c5077a1e6d0e1c45d636999112e8a802224';
@@ -18,7 +21,8 @@ execFileSync('git', ['-C', root, 'merge-base', '--is-ancestor', '18c88e4c80916b8
 const fixtures = loadBrowserProofFixtures(root, source);
 assert.deepEqual(fixtures.map(f => f.kind), ['commitment', 'withdraw']);
 const { build } = await import('vite');
-const { chromium } = await import('@playwright/test');
+const { chromium, firefox, webkit } = await import('@playwright/test');
+const browserType = { chromium, firefox, webkit }[browserName];
 const { terminateProver } = await import('@ghostpay/pool-prover');
 const out = mkdtempSync(join(tmpdir(), 'ghostpay-local-proofs-'));
 let server;
@@ -75,7 +79,8 @@ try {
   });
   await new Promise((resolve, reject) => { server.once('error', reject); server.listen(0, '127.0.0.1', resolve); });
   const origin = `http://127.0.0.1:${server.address().port}`;
-  browser = await chromium.launch();
+  browser = await browserType.launch();
+  console.log(`Qualification browser: ${browserName} ${browser.version()}`);
   const context = await browser.newContext({ serviceWorkers: 'block' });
   await context.route('**/*', async route => {
     if (new URL(route.request().url()).origin !== origin) { violations.push('external request'); await route.abort(); }
