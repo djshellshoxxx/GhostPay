@@ -265,6 +265,69 @@ describe('QA-I1: default browser mirror diagnostics', () => {
   });
 });
 
+describe('QA-I1: lossless call-digest reconciliation', () => {
+  const digest = keyOf(8100);
+  const base: WalletAttempt = {
+    ...input(80), id: '00000000-0000-4000-8000-000000000080',
+    createdAt: 1, status: 'unknown',
+  };
+  function row(status: WalletAttempt['status'], withDigest: boolean): WalletAttempt {
+    return {
+      ...base, status,
+      ...(status === 'submitted' ? { hash: keyOf(8101) } : {}),
+      ...(withDigest ? { txDigest: digest } : {}),
+    };
+  }
+
+  beforeEach(() => {
+    window.localStorage.clear();
+    window.sessionStorage.clear();
+  });
+  afterEach(async () => {
+    // Disposable synthetic fixtures only; this is not a user recovery operation.
+    await updateJournalSnapshot(() => ({ result: undefined, snapshot: '[]' }));
+    window.localStorage.clear();
+    window.sessionStorage.clear();
+  });
+
+  it.each([
+    { saved: 'unknown', mirror: 'unknown', savedHasDigest: false },
+    { saved: 'submitted', mirror: 'submitted', savedHasDigest: false },
+    { saved: 'submitted', mirror: 'unknown', savedHasDigest: false },
+    { saved: 'unknown', mirror: 'submitted', savedHasDigest: true },
+    { saved: 'submitted', mirror: 'submitted', savedHasDigest: true },
+  ] as const)('preserves the sole call digest in a $saved snapshot / $mirror mirror (snapshot has digest: $savedHasDigest)', async ({ saved, mirror, savedHasDigest }) => {
+    const original = row(saved, savedHasDigest);
+    const local = row(mirror, !savedHasDigest);
+    await updateJournalSnapshot(() => ({ result: undefined, snapshot: JSON.stringify([original]) }));
+    window.localStorage.setItem(ATTEMPT_JOURNAL_KEY, JSON.stringify([local]));
+    // Reconcile real journal modules using synthetic browser storage; do not
+    // invent a digest for old records or discard a known digest during union.
+    await withAttemptJournal(() => undefined, { lockManager: createTestLocks(), legacyStorage: null });
+    const expected = row(saved === 'submitted' || mirror === 'submitted' ? 'submitted' : 'unknown', true);
+    const persisted = await updateJournalSnapshot((snapshot) => {
+      if (typeof snapshot !== 'string') throw new Error('synthetic snapshot missing');
+      return { result: snapshot, snapshot };
+    });
+    expect(JSON.parse(persisted.result)).toEqual([expected]);
+    expect(readAttempts()).toEqual([expected]);
+  });
+
+  it('refuses conflicting known call digests without rewriting either source', async () => {
+    const original = JSON.stringify([row('submitted', true)]);
+    const local = JSON.stringify([{ ...row('submitted', true), txDigest: keyOf(8102) }]);
+    await updateJournalSnapshot(() => ({ result: undefined, snapshot: original }));
+    window.localStorage.setItem(ATTEMPT_JOURNAL_KEY, local);
+    await expect(withAttemptJournal(() => undefined, { lockManager: createTestLocks(), legacyStorage: null })).rejects.toThrow();
+    const persisted = await updateJournalSnapshot((snapshot) => {
+      if (typeof snapshot !== 'string') throw new Error('synthetic snapshot missing');
+      return { result: snapshot, snapshot };
+    });
+    expect(persisted.result).toBe(original);
+    expect(window.localStorage.getItem(ATTEMPT_JOURNAL_KEY)).toBe(local);
+  });
+});
+
 describe('REV-I6: serialized capacity and late completion boundaries', () => {
   const cap = 100_000;
   const now = 1_700_000_000_000;
