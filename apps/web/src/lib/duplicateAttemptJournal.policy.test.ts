@@ -371,6 +371,46 @@ describe('QA-I1: explicit-store completion retains known call evidence', () => {
     expect(write).not.toHaveBeenCalled();
   });
 
+  it('preserves stored call evidence through a staged completion and committed mirror', async () => {
+    const saved = { ...base, txDigest: digest };
+    const raw = JSON.stringify([saved, unrelated]);
+    const access = { lockManager: createTestLocks(), legacyStorage: null };
+    await updateJournalSnapshot(() => ({ result: undefined, snapshot: raw }));
+    window.localStorage.setItem(ATTEMPT_JOURNAL_KEY, raw);
+    try {
+      await withAttemptJournal((store) => finishAttempt(base, hash, store), access);
+      const expected = [unrelated, { ...saved, status: 'submitted', hash }];
+      const snapshot = await updateJournalSnapshot((value) => ({ result: value, snapshot: value as string }));
+      expect(JSON.parse(snapshot.result as string)).toEqual(expected);
+      expect(window.localStorage.getItem(ATTEMPT_JOURNAL_KEY)).toBe(snapshot.result);
+    } finally {
+      await updateJournalSnapshot(() => ({ result: undefined, snapshot: '[]' }));
+      window.localStorage.removeItem(ATTEMPT_JOURNAL_KEY);
+    }
+  });
+
+  it('retains a returned outcome when conflicting call evidence prevents staged persistence', async () => {
+    const raw = JSON.stringify([{ ...base, txDigest: digest }]);
+    const caller = { ...base, txDigest: keyOf(8203) };
+    const access = { lockManager: createTestLocks(), legacyStorage: null };
+    await updateJournalSnapshot(() => ({ result: undefined, snapshot: raw }));
+    window.localStorage.setItem(ATTEMPT_JOURNAL_KEY, raw);
+    try {
+      await expect(finishReturnedAttempt(caller, hash, access)).rejects.toThrow();
+      expect(readReturnedAttempts()).toEqual([{ ...caller, status: 'submitted', hash }]);
+      expect(window.localStorage.getItem(ATTEMPT_JOURNAL_KEY)).toBe(raw);
+      const snapshot = await updateJournalSnapshot((value) => ({ result: value, snapshot: value as string }));
+      expect(snapshot.result).toBe(raw);
+    } finally {
+      // Disposable fixture cleanup, not a supported user recovery operation.
+      await updateJournalSnapshot(() => ({ result: undefined, snapshot: '[]' }));
+      window.localStorage.removeItem(ATTEMPT_JOURNAL_KEY);
+      if (readReturnedAttempts().length > 0) await finishReturnedAttempt(caller, hash, access);
+      await updateJournalSnapshot(() => ({ result: undefined, snapshot: '[]' }));
+      window.localStorage.removeItem(ATTEMPT_JOURNAL_KEY);
+    }
+  });
+
   it.each([true, false])('keeps a repeated same-hash completion byte-identical (caller has digest: %s)', (callerHasDigest) => {
     const raw = JSON.stringify([{ ...submitted, txDigest: digest }, unrelated]);
     const store = memory(raw);
@@ -625,6 +665,27 @@ describe('REV-I6: serialized capacity and late completion boundaries', () => {
     finishAttempt(pending, keyOf(9000), store);
     expect(store.raw()).toHaveLength(cap);
     expect(readAttempts(store)).toEqual([...rows, record, completed(pending, keyOf(9000))]);
+  });
+
+  it.each([0, 1])('guards same-hash digest enrichment at reserved completion capacity (overflow=%i)', (overflow) => {
+    const record = completed(unknown(199), keyOf(9003));
+    const pending = unknown(200);
+    const enriched = { ...record, txDigest: keyOf(9002) };
+    const rows = sizedRecords(cap - (length([enriched]) - 1) - admissionSize - growth + overflow);
+    const raw = JSON.stringify([...rows, record, pending]);
+    const store = memory(raw);
+    const write = vi.spyOn(store, 'setItem');
+    expect(length([...rows, enriched, completed(pending, keyOf(9000))])).toBe(cap + overflow);
+    if (overflow === 0) {
+      finishAttempt({ ...record, txDigest: keyOf(9002) }, keyOf(9003), store);
+      expect(readAttempts(store)).toEqual([...rows, enriched, pending]);
+    } else {
+      expect(() => finishAttempt({ ...record, txDigest: keyOf(9002) }, keyOf(9003), store)).toThrow();
+      expect(store.raw()).toBe(raw);
+      expect(write).not.toHaveBeenCalled();
+    }
+    finishAttempt(pending, keyOf(9000), store);
+    expect(readAttempts(store)).toEqual([...rows, overflow === 0 ? enriched : record, completed(pending, keyOf(9000))]);
   });
 
   it('keeps repeated metadata observations as no-ops on a legacy snapshot without completion headroom', async () => {

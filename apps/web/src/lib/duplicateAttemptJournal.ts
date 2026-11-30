@@ -475,15 +475,28 @@ export function finishAttempt(attempt: WalletAttempt, hash: string, storage?: At
   if (previous !== undefined) {
     // A returned wallet hash must never overwrite the hash of a recorded submission.
     // Refuse an id collision with another action rather than silently replacing it.
-    if (!sameAction(previous, attempt)) return fail();
+    if (!sameAction(previous, attempt) || (previous.txDigest !== undefined && next.txDigest !== undefined && previous.txDigest !== next.txDigest)) return fail();
     if (previous.status === 'submitted') {
       if (previous.hash !== next.hash) return fail();
-      return; // The same provider result has already been recorded.
+      // The hash is already durable: enrich only missing call evidence, without
+      // replacing observed metadata or consuming another pending hash's reservation.
+      if (previous.txDigest !== undefined || next.txDigest === undefined) return;
+      const enriched = { ...previous, txDigest: next.txDigest };
+      if (!validAttempt(enriched)) return fail();
+      const updated = records.map((a) => a === previous ? enriched : a);
+      assertCompletionCapacity(updated);
+      write(updated, store);
+      return;
     }
   }
   // An explicit clear may remove the original record while the wallet request is
   // still pending. In that case preserve its late hash alongside any replacement.
-  write([...records.filter((a) => a.id !== attempt.id), next], store);
+  // The original record may contain call evidence absent from the completing caller.
+  const completed = previous?.txDigest !== undefined && next.txDigest === undefined
+    ? { ...next, txDigest: previous.txDigest }
+    : next;
+  if (!validAttempt(completed)) return fail();
+  write([...records.filter((a) => a.id !== attempt.id), completed], store);
 }
 /** Clearing is only bookkeeping; it cannot cancel or roll back a wallet request or transaction. */
 export function clearAttempt(key: string, confirmed: boolean, storage?: AttemptStorage): void {
