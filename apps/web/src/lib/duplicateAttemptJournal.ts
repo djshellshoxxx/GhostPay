@@ -266,7 +266,23 @@ function persistReturnedAttempt(storage: AttemptStorage, key: string, entry: Ret
   // Publish the in-flight promise before invoking a lock manager or notifying subscribers, including reentrant ones.
   const pending = Promise.resolve().then(async () => {
     let committed = false;
-    await withAttemptJournal((store) => { finishAttempt(entry.record, entry.record.hash!, store); }, { ...access, unboundedWait: true }, () => { committed = true; });
+    await withAttemptJournal((store) => {
+      // Staging may defer optional same-hash enrichment to preserve another
+      // outstanding hash's reservation. Never acknowledge that entry as saved
+      // unless all its evidence can be included, even if its digest now matches.
+      if (store === stagedStorage) {
+        const records = readStore(store);
+        const previous = records.find((record) => record.id === entry.record.id);
+        if (previous?.status === 'submitted' && previous.hash === entry.record.hash) {
+          const merged = mergeRecords(records, [entry.record]);
+          if (JSON.stringify(records) !== JSON.stringify(merged)) {
+            assertCompletionCapacity(merged);
+            write(merged, store);
+          }
+        }
+      }
+      finishAttempt(entry.record, entry.record.hash!, store);
+    }, { ...access, unboundedWait: true }, () => { committed = true; });
     if (!committed) return fail();
     if (returnedAttempts.get(storage)?.get(key) === entry) returnedAttempts.get(storage)?.delete(key);
     syncUnloadGuard();
@@ -348,6 +364,29 @@ function runOperation<T>(operation: (storage: AttemptStorage) => T, storage: Att
   finally { lockedStorage = previous; }
 }
 
+/**
+ * Prioritize actual returned hashes and the durable/legacy union over optional
+ * new call evidence on an already recorded submission. Deferred enrichment
+ * stays in returnedAttempts; its own persistence still refuses until it fits.
+ * Validate the complete union first so deferral cannot hide evidence conflicts.
+ */
+function mergeRetainedRecords(
+  durable: readonly WalletAttempt[], retained: readonly WalletAttempt[],
+): readonly WalletAttempt[] {
+  const combined = mergeRecords(durable, retained);
+  if (completionCapacityFits(combined)) return combined;
+  const optional = retained.filter((record) => durable.some((previous) =>
+    previous.id === record.id && previous.status === 'submitted' && record.status === 'submitted'
+    && previous.hash === record.hash && previous.txDigest === undefined && record.txDigest !== undefined));
+  if (optional.length === 0) return combined;
+  let merged = mergeRecords(durable, retained.filter((record) => !optional.includes(record)));
+  for (const record of optional) {
+    const enriched = mergeRecords(merged, [record]);
+    if (completionCapacityFits(enriched)) merged = enriched;
+  }
+  return merged;
+}
+
 async function updateBrowserJournal<T>(
   operation: (storage: AttemptStorage) => T, storage: AttemptStorage, legacy: LegacyAttemptStorage | undefined,
 ): Promise<{ readonly result: T; readonly mirror: () => void }> {
@@ -362,7 +401,7 @@ async function updateBrowserJournal<T>(
       // committed before this snapshot existed) still blocks its action and keeps its hash (QA-4). A record cleared in
       // another process within the mirror's propagation delay can reappear; that only blocks a send until cleared again.
       const committed = saved === undefined ? parseRaw(local) : mergeRecords(parseRaw(saved), parseRaw(local));
-      let raw = JSON.stringify(mergeRecords(mergeRecords(committed, parseRaw(old)), readReturnedAttempts(storage)));
+      let raw = JSON.stringify(mergeRetainedRecords(mergeRecords(committed, parseRaw(old)), readReturnedAttempts(storage)));
       const staged: AttemptStorage = {
         getItem: () => raw,
         setItem: (_key, value) => { raw = value; },
@@ -428,11 +467,15 @@ export async function migrateBrowserAttempts(): Promise<void> {
  * Never persist placeholder hashes or change reader limits. Explicit clearing and older writers can still consume
  * headroom; returned-hash retention and retry remain necessary. Do not apply this guard to actual hash persistence.
  */
-function assertCompletionCapacity(records: readonly WalletAttempt[]): void {
+function completionCapacityFits(records: readonly WalletAttempt[]): boolean {
   const completed = records.map((record) => record.status === 'unknown'
     ? { ...record, status: 'submitted', hash: `0x${'0'.repeat(64)}` }
     : record);
-  if (JSON.stringify(completed).length > MAX_BYTES) {
+  return JSON.stringify(completed).length <= MAX_BYTES;
+}
+
+function assertCompletionCapacity(records: readonly WalletAttempt[]): void {
+  if (!completionCapacityFits(records)) {
     throw new UserFacingError({ key: 'error.duplicateAttemptJournal.theWalletAttemptJournalReachedItsSafetyLimitReviewAnd' });
   }
 }

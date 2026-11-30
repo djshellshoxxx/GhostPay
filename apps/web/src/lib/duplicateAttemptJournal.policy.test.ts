@@ -730,6 +730,57 @@ describe('REV-I6: serialized capacity and late completion boundaries', () => {
     }
   });
 
+  it.each([0, 1])('reserves pending hashes during legacy migration with retained enrichment (overflow=%i)', async (overflow) => {
+    const record = completed(unknown(199), keyOf(9003));
+    const pending = unknown(200);
+    const enriched = { ...record, txDigest: keyOf(9002) };
+    const pendingHash = keyOf(9000);
+    const rows = sizedRecords(cap - (length([enriched]) - 1) - admissionSize - growth + overflow);
+    const legacy = rows[rows.length - 1]!;
+    const original = rows.slice(0, -1);
+    const initial = JSON.stringify([...original, record, pending]);
+    const migrated = JSON.stringify([...original, record, pending, legacy]);
+    const access = { lockManager: createTestLocks() };
+    expect(length([...original, enriched, completed(pending, pendingHash), legacy])).toBe(cap + overflow);
+    await updateJournalSnapshot(() => ({ result: undefined, snapshot: initial }));
+    window.localStorage.setItem(ATTEMPT_JOURNAL_KEY, initial);
+    window.sessionStorage.setItem(ATTEMPT_JOURNAL_KEY, JSON.stringify([legacy]));
+    try {
+      if (overflow === 0) {
+        await finishReturnedAttempt(enriched, record.hash!, access);
+        expect(readReturnedAttempts()).toEqual([]);
+        expect(window.localStorage.getItem(ATTEMPT_JOURNAL_KEY)).toBe(JSON.stringify([...original, enriched, pending, legacy]));
+      } else {
+        await expect(finishReturnedAttempt(enriched, record.hash!, access)).rejects.toThrow();
+        expect(readReturnedAttempts()).toEqual([enriched]);
+        // Migration may commit the independent legacy evidence, not the
+        // optional enrichment that would consume the pending reservation.
+        expect(window.localStorage.getItem(ATTEMPT_JOURNAL_KEY)).toBe(migrated);
+      }
+      expect(window.sessionStorage.getItem(ATTEMPT_JOURNAL_KEY)).toBeNull();
+      const saved = await updateJournalSnapshot((snapshot) => ({ result: snapshot, snapshot: snapshot as string }));
+      expect(saved.result).toBe(window.localStorage.getItem(ATTEMPT_JOURNAL_KEY));
+      // An unsaved optional digest must not prevent a different actual returned
+      // hash from being committed. It remains retained for an explicit retry.
+      await finishReturnedAttempt(pending, pendingHash, access);
+      const expected = JSON.stringify([...original, overflow === 0 ? enriched : record, completed(pending, pendingHash), legacy]);
+      expect(window.localStorage.getItem(ATTEMPT_JOURNAL_KEY)).toBe(expected);
+      const final = await updateJournalSnapshot((snapshot) => ({ result: snapshot, snapshot: snapshot as string }));
+      expect(final.result).toBe(expected);
+      expect(readReturnedAttempts()).toEqual(overflow === 0 ? [] : [enriched]);
+    } finally {
+      // Synthetic fixture teardown only, never a real journal recovery method.
+      await updateJournalSnapshot(() => ({ result: undefined, snapshot: '[]' }));
+      window.localStorage.removeItem(ATTEMPT_JOURNAL_KEY);
+      window.sessionStorage.removeItem(ATTEMPT_JOURNAL_KEY);
+      for (const outcome of readReturnedAttempts()) {
+        await finishReturnedAttempt(outcome, outcome.hash!, access);
+      }
+      await updateJournalSnapshot(() => ({ result: undefined, snapshot: '[]' }));
+      window.localStorage.removeItem(ATTEMPT_JOURNAL_KEY);
+    }
+  });
+
   it.each([0, 1])('preserves first returned hash and newly known digest at the physical byte boundary (overflow=%i)', async (overflow) => {
     const pending = unknown(200);
     const caller = { ...pending, txDigest: keyOf(9002) };
