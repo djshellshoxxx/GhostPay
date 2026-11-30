@@ -86,6 +86,45 @@ try {
     if (new URL(route.request().url()).origin !== origin) { violations.push('external request'); await route.abort(); }
     else await route.continue();
   });
+  // Reject a wrong digest against the actual reviewed bytes in every engine.
+  // Separate pages keep negative worker/marker observations independent of valid proofs.
+  for (const f of fixtures) for (const artifact of ['wasm', 'zkey']) {
+    const page = await context.newPage();
+    let created = 0, closed = 0, engineEntries = 0;
+    page.on('worker', w => { created++; w.on('close', () => closed++); });
+    page.on('pageerror', () => violations.push('artifact rejection page error'));
+    page.on('console', msg => {
+      if (msg.type() === 'info' && msg.text() === provingMarker) engineEntries++;
+      if (msg.type() === 'error' && /content security policy/i.test(msg.text())) violations.push('artifact rejection CSP violation');
+    });
+    try {
+      await context.addCookies([{ name: 'qualification', value: 'synthetic-cookie', url: origin }]);
+      await page.goto(origin);
+      await page.waitForFunction(() => typeof window.qualifyProof === 'function');
+      assert((await page.evaluate(() => document.cookie)).includes('qualification=synthetic-cookie'));
+      const before = requests.length;
+      const sha256 = { wasm: f.wasm.sha256, zkey: f.zkey.sha256 };
+      // Preserve valid hex shape and change exactly one nibble of one expected hash.
+      sha256[artifact] = (sha256[artifact][0] === '0' ? '1' : '0') + sha256[artifact].slice(1);
+      assert.notEqual(sha256[artifact], f[artifact].sha256);
+      const outcome = await page.evaluate(async request => {
+        try { await window.qualifyProof(request); return 'unexpected-success'; }
+        catch (error) {
+          return error?.code === 'ARTIFACT_HASH' && error?.message === 'proof worker failed: ARTIFACT_HASH'
+            ? 'ARTIFACT_HASH' : 'unexpected-error';
+        }
+      }, { kind: f.kind, chainId: f.chainId, inputs: f.input, expectedSignals: f.expectedSignals,
+        artifacts: { wasmUrl: `/artifacts/${f.kind}/wasm`, zkeyUrl: `/artifacts/${f.kind}/zkey`, sha256, label: f.label } });
+      assert.equal(outcome, 'ARTIFACT_HASH');
+      for (let i = 0; i < 100 && closed !== 1; i++) await new Promise(resolve => setTimeout(resolve, 50));
+      assert.equal(created, 1); assert.equal(closed, 1);
+      assert.equal(engineEntries, 0, 'Hash rejection must precede real fullProve entry');
+      assert.deepEqual(requests.slice(before).sort(), [`/artifacts/${f.kind}/wasm`, `/artifacts/${f.kind}/zkey`].sort());
+      assert.deepEqual(violations, []);
+    } finally { await page.close(); }
+    assert.equal(engineEntries, 0);
+    console.log(`${f.kind}: wrong ${artifact} digest rejected, zero fullProve entries, worker closed`);
+  }
   for (const f of fixtures) {
     const page = await context.newPage();
     let created = 0, closed = 0;
