@@ -8,7 +8,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   ATTEMPT_JOURNAL_KEY, beginAttempt, clearAttempt, finishAttempt, finishReturnedAttempt,
-  inspectAttemptJournalMirror, readAttempts, readReturnedAttempts, withAttemptJournal,
+  addReplacement, inspectAttemptJournalMirror, readAttempts, readReturnedAttempts, recordAttemptNonce, withAttemptJournal,
   type AttemptStorage, type WalletAttempt,
 } from './duplicateAttemptJournal';
 
@@ -394,6 +394,62 @@ describe('REV-I6: serialized capacity and late completion boundaries', () => {
     expect(store.raw()).toBe(oldWriterRaw);
     expect(readReturnedAttempts(store)).toEqual([completed(prior, keyOf(9000))]);
     expect(() => readAttempts(store)).toThrow();
+  });
+
+
+  it('refuses already-known unsafe explicit-store admission with zero post-connect provider requests', async () => {
+    const digestSize = length([{ ...unknown(200), txDigest: keyOf(9002) }]) - length([unknown(200)]);
+    const rows = sizedRecords(cap - admissionSize - digestSize);
+    const raw = JSON.stringify(rows);
+    const store = memory(raw);
+    const wallet = new MockWallet({ account, chainId: 84532 });
+    const session = await connectWallet({ id: 'mock', name: 'Mock', kind: 'injected', provider: wallet }, 84532);
+    wallet.calls.length = 0;
+    await expect(sendViaWallet(session, { to: account, data: '0x', value: 1n }, undefined, {
+      kind: 'payment', scope: keyOf(10000), storage: store, lockManager: createTestLocks(),
+    })).rejects.toThrow();
+    expect(store.raw()).toBe(raw);
+    expect(wallet.sent).toBeUndefined();
+    expect(wallet.calls).toEqual([]);
+  });
+
+  it.each(['nonce', 'replacement'] as const)('preserves outstanding completion capacity against %s growth', async (mode) => {
+    const submitted = completed(unknown(199), keyOf(9003));
+    const record = mode === 'nonce' ? submitted : { ...submitted, nonce: 0, replacements: [keyOf(9004)] };
+    const extra = mode === 'nonce'
+      ? { ...record, nonce: 0 }
+      : { ...record, nonce: 0, replacements: [keyOf(9004), keyOf(9005)] };
+    const delta = length([extra]) - length([record]);
+    expect(delta).toBeGreaterThan(0);
+    expect(delta).toBeLessThan(growth);
+    const mutate = async (store: AttemptStorage): Promise<void> => {
+      if (mode === 'nonce') {
+        await recordAttemptNonce(keyOf(9003), 0, record, { storage: store, lockManager: createTestLocks() });
+      } else {
+        addReplacement(record.id, keyOf(9003), 0, keyOf(9005), store);
+      }
+    };
+    // Positive control: optional metadata still fits when the reserved space is not consumed.
+    const fittingRows = sizedRecords(cap - (length([record]) - 1) - admissionSize - growth - delta);
+    const fitting = memory(JSON.stringify([...fittingRows, record]));
+    const fittingAttempt = beginAttempt(input(200), fitting);
+    await mutate(fitting);
+    finishAttempt(fittingAttempt, keyOf(9000), fitting);
+    expect(fitting.raw()).toHaveLength(cap);
+    expect(readAttempts(fitting)).toEqual([...fittingRows, extra, completed(fittingAttempt, keyOf(9000))]);
+
+    // The same mutation would fit the current bytes, but would consume a pending hash's reservation.
+    const rows = sizedRecords(cap - (length([record]) - 1) - admissionSize - growth);
+    const store = memory(JSON.stringify([...rows, record]));
+    const pending = beginAttempt(input(200), store);
+    const before = store.raw();
+    expect(length([...rows, extra, pending])).toBeLessThan(cap);
+    expect(length([...rows, extra, completed(pending, keyOf(9000))])).toBe(cap + delta);
+    await expect(mutate(store)).rejects.toThrow();
+    expect(store.raw()).toBe(before);
+    finishAttempt(pending, keyOf(9000), store);
+    expect(store.raw()).toHaveLength(cap);
+    expect(readAttempts(store)).toEqual([...rows, record, completed(pending, keyOf(9000))]);
   });
 
   it('checks the authoritative union before any synthetic wallet send, including committed, mirror and legacy records', async () => {
