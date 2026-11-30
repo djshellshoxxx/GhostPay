@@ -182,8 +182,8 @@ function readStore(store: AttemptStorage): readonly WalletAttempt[] {
 const sameAction = (a: WalletAttempt, b: WalletAttempt): boolean =>
   a.key === b.key && a.chainId === b.chainId && a.account === b.account && a.kind === b.kind && a.createdAt === b.createdAt;
 /**
- * Merges legacy records by id. An existing record is never overwritten, except that an unknown record gains the hash the
- * same attempt returned elsewhere (a hash is never dropped). Conflicting hashes or identities refuse.
+ * Merges records by id, retaining known call evidence independently of submission status.
+ * A returned hash is never dropped; conflicting known digests, hashes or identities refuse.
  */
 function mergeRecords(existing: readonly WalletAttempt[], incoming: readonly WalletAttempt[]): readonly WalletAttempt[] {
   const merged = [...existing];
@@ -193,7 +193,12 @@ function mergeRecords(existing: readonly WalletAttempt[], incoming: readonly Wal
     if (current === undefined) { merged.push(record); continue; }
     if (JSON.stringify(current) === JSON.stringify(record)) continue;
     if (!sameAction(current, record) || (current.txDigest !== undefined && record.txDigest !== undefined && current.txDigest !== record.txDigest)) return fail();
-    if (current.status === 'submitted' && record.status === 'unknown') continue;
+    const txDigest = current.txDigest ?? record.txDigest;
+    const digestFields = txDigest === undefined ? {} : { txDigest };
+    if (record.status === 'unknown') {
+      if (current.txDigest === undefined && txDigest !== undefined) merged[index] = { ...current, ...digestFields };
+      continue;
+    }
     if (current.status === 'submitted' && record.status === 'submitted' && current.hash === record.hash) {
       // Same submission seen by two stores: keep the union of what each observed. A different nonce is a conflict.
       if (current.nonce !== undefined && record.nonce !== undefined && current.nonce !== record.nonce) return fail();
@@ -201,6 +206,7 @@ function mergeRecords(existing: readonly WalletAttempt[], incoming: readonly Wal
       const replacements = [...new Set([...(current.replacements ?? []), ...(record.replacements ?? [])])];
       const combined: WalletAttempt = {
         ...current,
+        ...digestFields,
         ...(nonce === undefined ? {} : { nonce }),
         ...(replacements.length === 0 ? {} : { replacements }),
       };
@@ -208,8 +214,10 @@ function mergeRecords(existing: readonly WalletAttempt[], incoming: readonly Wal
       merged[index] = combined;
       continue;
     }
-    if (current.status === 'unknown' && record.status === 'unknown') continue;
-    if (current.status === 'unknown' && record.status === 'submitted') { merged[index] = record; continue; }
+    if (current.status === 'unknown' && record.status === 'submitted') {
+      merged[index] = record.txDigest === undefined && txDigest !== undefined ? { ...record, ...digestFields } : record;
+      continue;
+    }
     return fail();
   }
   if (merged.length > MAX_ATTEMPTS) return fail();

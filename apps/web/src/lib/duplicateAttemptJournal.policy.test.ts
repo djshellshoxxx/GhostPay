@@ -296,6 +296,9 @@ describe('QA-I1: lossless call-digest reconciliation', () => {
     { saved: 'submitted', mirror: 'unknown', savedHasDigest: false },
     { saved: 'unknown', mirror: 'submitted', savedHasDigest: true },
     { saved: 'submitted', mirror: 'submitted', savedHasDigest: true },
+    { saved: 'unknown', mirror: 'unknown', savedHasDigest: true },
+    { saved: 'submitted', mirror: 'unknown', savedHasDigest: true },
+    { saved: 'unknown', mirror: 'submitted', savedHasDigest: false },
   ] as const)('preserves the sole call digest in a $saved snapshot / $mirror mirror (snapshot has digest: $savedHasDigest)', async ({ saved, mirror, savedHasDigest }) => {
     const original = row(saved, savedHasDigest);
     const local = row(mirror, !savedHasDigest);
@@ -310,6 +313,7 @@ describe('QA-I1: lossless call-digest reconciliation', () => {
       return { result: snapshot, snapshot };
     });
     expect(JSON.parse(persisted.result)).toEqual([expected]);
+    expect(window.localStorage.getItem(ATTEMPT_JOURNAL_KEY)).toBe(persisted.result);
     expect(readAttempts()).toEqual([expected]);
   });
 
