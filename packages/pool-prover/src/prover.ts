@@ -231,7 +231,7 @@ export async function prove(req: ProveRequest, opts: ProverOptions = {}): Promis
 export async function verify(kind: CircuitKind, vkey: unknown, proof: Groth16Proof, publicSignals: readonly string[], opts: ProverOptions = {}): Promise<boolean> {
   if (publicSignals.length !== PUBLIC_SIGNAL_COUNT[kind]) return false;
   try {
-    return await (opts.engine ?? snarkjsEngine).verify(vkey, publicSignals, proof);
+    return (await (opts.engine ?? snarkjsEngine).verify(vkey, publicSignals, proof)) === true;
   } catch {
     return false;
   }
