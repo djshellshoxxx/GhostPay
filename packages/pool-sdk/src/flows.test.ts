@@ -7,10 +7,11 @@ import { buildSpPayAnnounce } from './announce.js';
 import { assertSignals, encodeRagequitCall, encodeWithdrawCall, commitmentOf, planDeposit, prepareRagequit, prepareWithdrawal, type PrepareWithdrawArgs } from './flows.js';
 import { buildRagequitInputs, buildWithdrawInputs, expectedWithdrawSignals } from './inputs.js';
 import { deriveNoteSecrets, noteCommitment, nullifierHash, type Note } from './notes.js';
-import { A1, A2, POOL, dep, foreignDeposit, synced, withSeed } from './fixtures.testutil.js';
+import { A1, A2, POOL, dep, foreignDeposit, synced, wd, withOther, withSeed } from './fixtures.testutil.js';
 import { SP_OPTION_INFO, LIMIT_COPY, LIMIT_IDS, BANNED_COPY, TEST_POOL_LINE } from './options.js';
 import { toCalldataProof } from './wire.js';
 import { PoolTree } from './tree.js';
+import { recoverNotes } from './recover.js';
 
 function mkNote(index: number, value: bigint, label: bigint, leafIndex?: number): Note {
   const s = deriveNoteSecrets(withSeed, 31337, POOL, index);
@@ -150,6 +151,21 @@ describe('prepareWithdrawal', () => {
   });
   it('refuses a note from another pool even with the same commitment', () => {
     expect(() => prepareWithdrawal(base({ note: { ...note0, pool: A2 } }))).toThrow(/note pool differs/);
+  });
+  it('refuses a different recovery seed before preparing change', () => {
+    expect(() => prepareWithdrawal(base({ withSeed: withOther }))).toThrow(/note does not match recovery seed and index/);
+  });
+  it('refuses an incorrect derivation index even with the same commitment', () => {
+    expect(() => prepareWithdrawal(base({ note: { ...note0, index: 2 } }))).toThrow(/note does not match recovery seed and index/);
+  });
+  it('derives input and change in one seed scope and recovers the change from events', () => {
+    let accesses = 0;
+    const p = prepareWithdrawal(base({ withSeed: (f) => (++accesses === 1 ? withSeed : withOther)(f) }));
+    expect(accesses).toBe(1);
+    const mirror = synced([...evts, wd(nullifierHash(note0.nullifier), 400n, commitmentOf(p.changeNote), 3n)], 3n);
+    const recovered = recoverNotes(withSeed, mirror, 4);
+    expect(recovered.notes.find((n) => n.index === 1)).toMatchObject({ ...p.changeNote, spent: false });
+    expect(recovered.nextIndex).toBe(2);
   });
   it('SP-PAY needs announce and may pay a depositor-linked S1', () => {
     expect(() => prepareWithdrawal(base({ option: 'SP-PAY' }))).toThrow(/announcement/);
