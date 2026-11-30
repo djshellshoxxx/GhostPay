@@ -43,6 +43,7 @@ describe('syncPool', () => {
     const original = s.tree.root();
     const rpc = fakeRpc([], 4n);
     const known = vi.spyOn(rpc, 'isKnownRoot').mockImplementation(async () => {
+      await Promise.resolve();
       s.append([foreignDeposit(2, 4n)], 4n);
       return true;
     });
