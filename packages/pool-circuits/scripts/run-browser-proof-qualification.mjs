@@ -14,6 +14,7 @@ const source = '0934ea094cb1db90293b74d2d1e9d9324e09a883';
 const worker = '339b9c5077a1e6d0e1c45d636999112e8a802224';
 // Fail before browser startup if the independently owned transport is absent.
 execFileSync('git', ['-C', root, 'merge-base', '--is-ancestor', worker, 'HEAD'], { stdio: 'ignore' });
+execFileSync('git', ['-C', root, 'merge-base', '--is-ancestor', '18c88e4c80916b820db1cb2281a48eaa37e24058', 'HEAD'], { stdio: 'ignore' });
 const fixtures = loadBrowserProofFixtures(root, source);
 assert.deepEqual(fixtures.map(f => f.kind), ['commitment', 'withdraw']);
 const { build } = await import('vite');
@@ -164,6 +165,53 @@ try {
   assert.deepEqual(violations, []);
   await page.close();
   console.log('withdraw: real fullProve entry, ABORTED, worker close, zero replies, fresh independently verified proof passed');
+  // Transfer only encrypted archives and public statements into a new browser context.
+  const recoveryContext = async () => {
+    const freshContext = await browser.newContext({ serviceWorkers: 'block' });
+    await freshContext.route('**/*', async route => {
+      if (new URL(route.request().url()).origin !== origin) { violations.push('external recovery request'); await route.abort(); }
+      else await route.continue();
+    });
+    await freshContext.addCookies([{ name: 'qualification', value: 'synthetic-cookie', url: origin }]);
+    return freshContext;
+  };
+  const recoveryPage = async freshContext => {
+    const p = await freshContext.newPage();
+    p.on('pageerror', () => violations.push('recovery page error'));
+    p.on('console', msg => { if (msg.type() === 'error' && /content security policy/i.test(msg.text())) violations.push('recovery CSP violation'); });
+    await p.goto(origin);
+    await p.waitForFunction(() => typeof window.exportRecoveryProofArchive === 'function');
+    assert((await p.evaluate(() => document.cookie)).includes('qualification=synthetic-cookie'));
+    return p;
+  };
+  const recoverySource = await recoveryContext();
+  let archive;
+  const recoveryBefore = requests.length;
+  try {
+    const p = await recoveryPage(recoverySource);
+    archive = await p.evaluate(() => window.exportRecoveryProofArchive());
+    assert.equal(await p.evaluate(() => localStorage.getItem('proof-recovery-canary')), 'source');
+    assert.deepEqual(Object.keys(archive).sort(), ['expected', 'notes', 'seed']);
+    assert.equal(typeof archive.seed, 'string'); assert.equal(typeof archive.notes, 'string');
+    assert.deepEqual(archive.expected.commitment.slice(2), ['55', '9']);
+    assert.equal(archive.expected.withdraw[2], '21');
+    assert.equal(archive.expected.withdraw[8], '7');
+    assert.equal(requests.length, recoveryBefore, 'Export must not request proving artifacts');
+  } finally { await recoverySource.close(); }
+  const recoveryTarget = await recoveryContext();
+  try {
+    const p = await recoveryPage(recoveryTarget);
+    let startedWorkers = 0, closedWorkers = 0;
+    p.on('worker', w => { startedWorkers++; w.on('close', () => closedWorkers++); });
+    const artifacts = Object.fromEntries(fixtures.map(f => [f.kind, { wasmUrl: `/artifacts/${f.kind}/wasm`, zkeyUrl: `/artifacts/${f.kind}/zkey`, sha256: { wasm: f.wasm.sha256, zkey: f.zkey.sha256 }, label: f.label }]));
+    const results = await p.evaluate(payload => window.proveRecoveredArchive(payload), { archive, artifacts });
+    for (const f of fixtures) await verifyBrowserProofAcceptance({ ...f, expectedSignals: archive.expected[f.kind] }, results[f.kind]);
+    for (let i = 0; i < 100 && closedWorkers !== 2; i++) await new Promise(resolve => setTimeout(resolve, 50));
+    assert.equal(startedWorkers, 2); assert.equal(closedWorkers, 2);
+    assert.deepEqual(requests.slice(recoveryBefore).sort(), fixtures.flatMap(f => [`/artifacts/${f.kind}/wasm`, `/artifacts/${f.kind}/zkey`]).sort());
+    assert.deepEqual(violations, []);
+  } finally { await recoveryTarget.close(); }
+  console.log('recovery: fresh-context encrypted note import, both real proofs, source public signals, negative controls and worker termination passed');
 } finally {
   // The independent Node verifier also owns ffjavascript worker threads.
   // Drain them on success and failure; do not force a successful process exit.
@@ -176,4 +224,4 @@ try {
     }
   }
 }
-console.log('Local-only browser proofs and cancellation case passed and cleanup completed; not production qualification.');
+console.log('Local-only browser proofs, cancellation and recovered-note cases passed and cleanup completed; not production qualification.');

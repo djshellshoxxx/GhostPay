@@ -34,3 +34,50 @@ window.cancellationSnapshot = () => {
   const { outcome, replies, settledMs } = cancellation;
   return { outcome, replies, settledMs };
 };
+
+import { createPoolSeed, deriveNoteSecrets, exportSeedEncrypted, importSeedEncrypted, openNotes, restoreNotes, sealNotes, toRecord, noteCommitment, buildRagequitInputs, buildWithdrawInputs, expectedWithdrawSignals, PoolTree } from '@ghostpay/pool-sdk';
+
+// Synthetic local-only notes. Only encrypted archives and public signals leave the page.
+const recoveryPool = '0x0000000000000000000000000000000000000042';
+const recoveryPassphrase = 'synthetic recovered proof qualification only';
+const recoveryChain = 31337;
+function recoveryRequests(access, note) {
+  if (note.chainId !== recoveryChain || note.pool !== recoveryPool || note.index !== 2 || note.value !== 55n || note.label !== 9n || note.leafIndex !== 1 || note.spent === true) throw new Error('Unexpected synthetic record');
+  const commitment = buildRagequitInputs(note);
+  const tree = new PoolTree();
+  tree.insert(1n);
+  tree.insert(noteCommitment(note));
+  const inputs = buildWithdrawInputs({ note, tree, withdrawnValue: 21n, newNote: deriveNoteSecrets(access, recoveryChain, recoveryPool, 3), context: 7n });
+  return { commitment: { inputs: commitment.inputs, expectedSignals: commitment.expectedSignals.map(String) },
+    withdraw: { inputs, expectedSignals: expectedWithdrawSignals(inputs).map(String) } };
+}
+window.exportRecoveryProofArchive = async () => {
+  const box = createPoolSeed();
+  const access = fn => box.use(fn);
+  try {
+    const note = { chainId: recoveryChain, pool: recoveryPool, index: 2, value: 55n, label: 9n, leafIndex: 1, ...deriveNoteSecrets(access, recoveryChain, recoveryPool, 2) };
+    const requests = recoveryRequests(access, note);
+    const seed = await exportSeedEncrypted(access, recoveryPassphrase);
+    const notes = await sealNotes(access, [toRecord(note)]);
+    localStorage.setItem('proof-recovery-canary', 'source');
+    return { seed, notes, expected: { commitment: requests.commitment.expectedSignals, withdraw: requests.withdraw.expectedSignals } };
+  } finally { box.dispose(); }
+};
+window.proveRecoveredArchive = async ({ archive, artifacts }) => {
+  if (localStorage.getItem('proof-recovery-canary') !== null || typeof globalThis.Buffer !== 'undefined') throw new Error('Recovery context is not fresh browser storage');
+  const box = await importSeedEncrypted(archive.seed, recoveryPassphrase);
+  const access = fn => box.use(fn);
+  try {
+    const records = await openNotes(access, archive.notes);
+    if (records.length !== 1) throw new Error('Unexpected recovered record count');
+    const [note] = restoreNotes(access, records);
+    const requests = recoveryRequests(access, note);
+    const results = {};
+    for (const kind of ['commitment', 'withdraw']) {
+      const { inputs, expectedSignals } = requests[kind];
+      if (JSON.stringify(expectedSignals) !== JSON.stringify(archive.expected[kind])) throw new Error('Recovered public signals differ from source');
+      results[kind] = await proveInWorker({ kind, chainId: recoveryChain, inputs, expectedSignals, artifacts: artifacts[kind] }, { timeoutMs: 180_000 });
+    }
+    return results;
+  } finally { box.dispose(); }
+};
