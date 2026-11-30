@@ -87,6 +87,54 @@ describe('syncPool', () => {
     expect(s.tree.size).toBe(1);
     expect(s.tree.root()).toBe(root);
   });
+  it.each([
+    -1, 0.5, Number.NaN, Number.POSITIVE_INFINITY, Number.MAX_SAFE_INTEGER + 1,
+  ])('rejects invalid log index %s before mutation', (logIndex) => {
+    const initial = foreignDeposit(1, 3n);
+    const next = foreignDeposit(2, 4n);
+    const s = synced([initial], 3n);
+    const root = s.tree.root();
+    expect(() => s.append([{ ...foreignDeposit(3, 5n), logIndex }, next], 5n)).toThrow(PoolSdkError);
+    expect(s.events).toEqual([initial]);
+    expect(s.tree.size).toBe(1);
+    expect(s.tree.root()).toBe(root);
+    expect(s.lastBlock).toBe(3n);
+    s.append([next], 5n);
+    expect(s.events).toEqual([initial, next]);
+    expect(s.tree.size).toBe(2);
+  });
+  it.each([
+    ['identical leaf', [foreignDeposit(3, 5n), foreignDeposit(3, 5n)]],
+    ['conflicting kinds', [foreignDeposit(3, 5n), wd(55n, 1n, 9n, 5n, 3)]],
+    ['non-leaf', [
+      { ...foreignDeposit(3, 5n), kind: 'ragequit' as const },
+      { ...foreignDeposit(3, 5n), kind: 'ragequit' as const },
+    ]],
+  ] as const)('rejects duplicate block/log position (%s) before mutation', (_name, duplicates) => {
+    const initial = foreignDeposit(1, 3n);
+    const next = foreignDeposit(2, 4n);
+    const s = synced([initial], 3n);
+    const root = s.tree.root();
+    expect(() => s.append([...duplicates, next], 5n)).toThrow(PoolSdkError);
+    expect(s.events).toEqual([initial]);
+    expect(s.tree.size).toBe(1);
+    expect(s.tree.root()).toBe(root);
+    expect(s.lastBlock).toBe(3n);
+    s.append([next], 5n);
+    expect(s.events).toEqual([initial, next]);
+    expect(s.tree.size).toBe(2);
+  });
+  it('allows distinct positions in the same block and reused log indexes in different blocks', () => {
+    const first = foreignDeposit(1, 4n);
+    const second = foreignDeposit(2, 4n);
+    const third = wd(55n, 1n, 9n, 5n, 1);
+    const s = synced([third, second, first], 5n);
+    expect(s.events).toEqual([first, second, third]);
+    expect(s.tree.size).toBe(3);
+    expect(s.tree.leaf(0)).toBe(first.commitment);
+    expect(s.tree.leaf(1)).toBe(second.commitment);
+    expect(s.tree.leaf(2)).toBe(third.newCommitment);
+  });
   it('isSpent / leafIndexOf', () => {
     const s = synced([foreignDeposit(1, 3n), wd(55n, 1n, 9n, 4n)], 4n);
     expect(s.isSpent(55n)).toBe(true);
