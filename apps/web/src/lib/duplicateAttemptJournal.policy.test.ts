@@ -688,6 +688,85 @@ describe('REV-I6: serialized capacity and late completion boundaries', () => {
     expect(readAttempts(store)).toEqual([...rows, overflow === 0 ? enriched : record, completed(pending, keyOf(9000))]);
   });
 
+  it.each([0, 1])('guards retained same-hash digest at the browser reservation boundary (overflow=%i)', async (overflow) => {
+    const record = completed(unknown(199), keyOf(9003));
+    const pending = unknown(200);
+    const enriched = { ...record, txDigest: keyOf(9002) };
+    const pendingHash = keyOf(9000);
+    const rows = sizedRecords(cap - (length([enriched]) - 1) - admissionSize - growth + overflow);
+    const raw = JSON.stringify([...rows, record, pending]);
+    const access = { lockManager: createTestLocks(), legacyStorage: null };
+    expect(length([...rows, enriched, completed(pending, pendingHash)])).toBe(cap + overflow);
+    expect(length([...rows, enriched, pending])).toBeLessThan(cap);
+    await updateJournalSnapshot(() => ({ result: undefined, snapshot: raw }));
+    window.localStorage.setItem(ATTEMPT_JOURNAL_KEY, raw);
+    try {
+      if (overflow === 0) {
+        await finishReturnedAttempt(enriched, record.hash!, access);
+        expect(readReturnedAttempts()).toEqual([]);
+        await finishReturnedAttempt(pending, pendingHash, access);
+        expect(window.localStorage.getItem(ATTEMPT_JOURNAL_KEY)).toBe(
+          JSON.stringify([...rows, enriched, completed(pending, pendingHash)]),
+        );
+        expect(readReturnedAttempts()).toEqual([]);
+      } else {
+        // The first hash is already durable. Optional new call evidence must not
+        // consume another outstanding hash's reservation through the pre-union.
+        await expect(finishReturnedAttempt(enriched, record.hash!, access)).rejects.toThrow();
+        expect(readReturnedAttempts()).toEqual([enriched]);
+        expect(window.localStorage.getItem(ATTEMPT_JOURNAL_KEY)).toBe(raw);
+      }
+      const saved = await updateJournalSnapshot((snapshot) => ({ result: snapshot, snapshot: snapshot as string }));
+      expect(saved.result).toBe(window.localStorage.getItem(ATTEMPT_JOURNAL_KEY));
+    } finally {
+      // Dispose only synthetic fixtures; never suggest this reset as user recovery.
+      await updateJournalSnapshot(() => ({ result: undefined, snapshot: '[]' }));
+      window.localStorage.removeItem(ATTEMPT_JOURNAL_KEY);
+      for (const outcome of readReturnedAttempts()) {
+        await finishReturnedAttempt(outcome, outcome.hash!, access);
+      }
+      await updateJournalSnapshot(() => ({ result: undefined, snapshot: '[]' }));
+      window.localStorage.removeItem(ATTEMPT_JOURNAL_KEY);
+    }
+  });
+
+  it.each([0, 1])('preserves first returned hash and newly known digest at the physical byte boundary (overflow=%i)', async (overflow) => {
+    const pending = unknown(200);
+    const caller = { ...pending, txDigest: keyOf(9002) };
+    const hash = keyOf(9000);
+    const outcome = completed(caller, hash);
+    const rows = sizedRecords(cap - (length([outcome]) - 1) + overflow);
+    const raw = JSON.stringify([...rows, pending]);
+    const access = { lockManager: createTestLocks(), legacyStorage: null };
+    expect(length([...rows, completed(pending, hash)])).toBeLessThan(cap);
+    expect(length([...rows, outcome])).toBe(cap + overflow);
+    await updateJournalSnapshot(() => ({ result: undefined, snapshot: raw }));
+    window.localStorage.setItem(ATTEMPT_JOURNAL_KEY, raw);
+    try {
+      if (overflow === 0) {
+        await finishReturnedAttempt(caller, hash, access);
+        expect(readReturnedAttempts()).toEqual([]);
+        expect(window.localStorage.getItem(ATTEMPT_JOURNAL_KEY)).toBe(JSON.stringify([...rows, outcome]));
+      } else {
+        // A failed durable write cannot be reported as saved or discard either
+        // the existing journal or the complete returned outcome.
+        await expect(finishReturnedAttempt(caller, hash, access)).rejects.toThrow();
+        expect(readReturnedAttempts()).toEqual([outcome]);
+        expect(window.localStorage.getItem(ATTEMPT_JOURNAL_KEY)).toBe(raw);
+      }
+      const saved = await updateJournalSnapshot((snapshot) => ({ result: snapshot, snapshot: snapshot as string }));
+      expect(saved.result).toBe(window.localStorage.getItem(ATTEMPT_JOURNAL_KEY));
+    } finally {
+      await updateJournalSnapshot(() => ({ result: undefined, snapshot: '[]' }));
+      window.localStorage.removeItem(ATTEMPT_JOURNAL_KEY);
+      for (const retained of readReturnedAttempts()) {
+        await finishReturnedAttempt(retained, retained.hash!, access);
+      }
+      await updateJournalSnapshot(() => ({ result: undefined, snapshot: '[]' }));
+      window.localStorage.removeItem(ATTEMPT_JOURNAL_KEY);
+    }
+  });
+
   it('keeps repeated metadata observations as no-ops on a legacy snapshot without completion headroom', async () => {
     const record: WalletAttempt = {
       ...completed(unknown(199), keyOf(9003)), nonce: 0, replacements: [keyOf(9004)],
