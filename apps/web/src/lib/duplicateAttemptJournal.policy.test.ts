@@ -7,7 +7,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  ATTEMPT_JOURNAL_KEY, beginAttempt, clearAttempt, finishAttempt, finishReturnedAttempt,
+  ATTEMPT_JOURNAL_KEY, assertAttemptAdmission, beginAttempt, clearAttempt, finishAttempt, finishReturnedAttempt,
   addReplacement, inspectAttemptJournalMirror, readAttempts, readReturnedAttempts, recordAttemptNonce, withAttemptJournal,
   type AttemptStorage, type WalletAttempt,
 } from './duplicateAttemptJournal';
@@ -312,6 +312,65 @@ describe('REV-I6: serialized capacity and late completion boundaries', () => {
     vi.restoreAllMocks();
     window.localStorage.clear();
     window.sessionStorage.clear();
+  });
+
+  it('preflights exact-fit admission without changing bytes or allocating an attempt ID', () => {
+    const rows = sizedRecords(cap - admissionSize - growth);
+    const raw = JSON.stringify(rows);
+    const store = memory(raw);
+    const write = vi.spyOn(store, 'setItem');
+    const randomId = vi.spyOn(crypto, 'randomUUID');
+    expect(() => assertAttemptAdmission(input(200), store)).not.toThrow();
+    expect(store.raw()).toBe(raw);
+    expect(write).not.toHaveBeenCalled();
+    expect(randomId).not.toHaveBeenCalled();
+    const attempt = beginAttempt(input(200), store);
+    finishAttempt(attempt, keyOf(9000), store);
+    expect(store.raw()).toHaveLength(cap);
+  });
+
+  it('preflights an unsafe byte boundary and preserves the original evidence', () => {
+    const rows = sizedRecords(cap - admissionSize);
+    const raw = JSON.stringify(rows);
+    const store = memory(raw);
+    const write = vi.spyOn(store, 'setItem');
+    expect(() => assertAttemptAdmission(input(200), store)).toThrow();
+    expect(() => beginAttempt(input(200), store)).toThrow();
+    expect(write).not.toHaveBeenCalled();
+    expect(store.raw()).toBe(raw);
+  });
+
+  it('preflights duplicate, malformed and full explicit stores without mutation', () => {
+    const full = Array.from({ length: 128 }, (_, n) => unknown(n));
+    const cases = [
+      { raw: JSON.stringify([unknown(200)]), candidate: input(200) },
+      { raw: '[', candidate: input(200) },
+      { raw: JSON.stringify(full), candidate: input(200) },
+    ];
+    for (const { raw, candidate } of cases) {
+      const store = memory(raw);
+      const write = vi.spyOn(store, 'setItem');
+      expect(() => assertAttemptAdmission(candidate, store)).toThrow();
+      expect(write).not.toHaveBeenCalled();
+      expect(store.raw()).toBe(raw);
+    }
+  });
+
+  it('preflights visible browser and legacy capacity without migration or opening IndexedDB', () => {
+    const rows = sizedRecords(cap - admissionSize);
+    const mirror = JSON.stringify(rows.slice(0, 55));
+    const legacy = JSON.stringify(rows.slice(55));
+    window.localStorage.setItem(ATTEMPT_JOURNAL_KEY, mirror);
+    window.sessionStorage.setItem(ATTEMPT_JOURNAL_KEY, legacy);
+    const write = vi.spyOn(Storage.prototype, 'setItem');
+    const remove = vi.spyOn(Storage.prototype, 'removeItem');
+    const open = vi.spyOn(indexedDB, 'open');
+    expect(() => assertAttemptAdmission(input(200))).toThrow();
+    expect(write).not.toHaveBeenCalled();
+    expect(remove).not.toHaveBeenCalled();
+    expect(open).not.toHaveBeenCalled();
+    expect(window.localStorage.getItem(ATTEMPT_JOURNAL_KEY)).toBe(mirror);
+    expect(window.sessionStorage.getItem(ATTEMPT_JOURNAL_KEY)).toBe(legacy);
   });
 
   it('admits a record when its returned hash fits exactly at the unchanged byte cap', () => {

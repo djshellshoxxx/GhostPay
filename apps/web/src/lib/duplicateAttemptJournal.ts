@@ -429,17 +429,30 @@ function assertCompletionCapacity(records: readonly WalletAttempt[]): void {
   }
 }
 
+function prepareAdmission(input: AttemptInput, records: readonly WalletAttempt[], newId: () => string): WalletAttempt {
+  if (records.some((a) => a.key === input.key)) throw new UserFacingError({ key: DUPLICATE_ATTEMPT_MESSAGE });
+  if (records.length >= MAX_ATTEMPTS) throw new UserFacingError({ key: 'error.duplicateAttemptJournal.theWalletAttemptJournalReachedItsSafetyLimitReviewAnd' });
+  const attempt: WalletAttempt = { ...input, id: newId(), account: input.account.toLowerCase(), createdAt: Date.now(), status: 'unknown' };
+  if (!validAttempt(attempt)) return fail();
+  assertCompletionCapacity([...records, attempt]);
+  return attempt;
+}
+
+/**
+ * Refuse already-unsafe admission against the visible records without writing or allocating an attempt identity.
+ * The fixed UUID has the same serialized length as a real UUID. This is a negative-only preflight, not a reservation:
+ * the committed IndexedDB snapshot and concurrent changes must still be checked by beginAttempt under the journal lock.
+ */
+export function assertAttemptAdmission(input: AttemptInput, storage?: AttemptStorage): void {
+  prepareAdmission(input, readAttempts(storage), () => '00000000-0000-4000-8000-000000000000');
+}
+
 /** No expiry or automatic eviction: a wallet may have broadcast even when its response was lost. */
 export function beginAttempt(input: AttemptInput, storage?: AttemptStorage): WalletAttempt {
   const store = requiredStorage(storage);
   const records = readAttempts(store);
-  if (records.some((a) => a.key === input.key)) throw new UserFacingError({ key: DUPLICATE_ATTEMPT_MESSAGE });
-  if (records.length >= MAX_ATTEMPTS) throw new UserFacingError({ key: 'error.duplicateAttemptJournal.theWalletAttemptJournalReachedItsSafetyLimitReviewAnd' });
-  const attempt: WalletAttempt = { ...input, id: crypto.randomUUID(), account: input.account.toLowerCase(), createdAt: Date.now(), status: 'unknown' };
-  if (!validAttempt(attempt)) return fail();
-  const admitted = [...records, attempt];
-  assertCompletionCapacity(admitted);
-  write(admitted, store);
+  const attempt = prepareAdmission(input, records, () => crypto.randomUUID());
+  write([...records, attempt], store);
   return attempt;
 }
 /** Called immediately on the returned hash, even when the initiating page/session has changed. */
