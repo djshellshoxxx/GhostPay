@@ -2,6 +2,7 @@ import { getAddress, type Address, type Hex, type PublicClient } from 'viem';
 import { poolAbi } from './abi.js';
 import { assertPoolChain } from './chain.js';
 import { fail } from './errors.js';
+import { MAX_TREE_DEPTH, assertField } from './field.js';
 import { PoolTree } from './tree.js';
 
 interface EvtBase {
@@ -122,11 +123,21 @@ export class SyncedPool {
     return this.events.filter((e): e is RagequitEvt => e.kind === 'ragequit');
   }
 
-  /** Appends events (any order) up to `toBlock` and extends the tree. Events at or below `lastBlock` are refused. */
+  /** Appends events (any order) up to `toBlock` and extends the tree. Events outside `(lastBlock, toBlock]` are refused before mutation. */
   public append(events: readonly PoolEvt[], toBlock: bigint): void {
     const sorted = [...events].sort(order);
+    // Check the complete batch before modifying the mirror, including the tree's input guards.
+    let additions = 0;
     for (const e of sorted) {
       if (e.blockNumber <= this.lastBlock) fail('INVALID_INPUT', 'event at or below last synced block');
+      if (e.blockNumber > toBlock) fail('INVALID_INPUT', 'event above requested end block');
+      if (e.kind === 'deposit' || e.kind === 'withdraw') {
+        assertField(e.kind === 'deposit' ? e.commitment : e.newCommitment, 'leaf');
+        additions++;
+      }
+    }
+    if (this.tree.size + additions > 2 ** MAX_TREE_DEPTH) fail('INVALID_INPUT', 'tree full');
+    for (const e of sorted) {
       if (e.kind === 'deposit') this.tree.insert(e.commitment);
       else if (e.kind === 'withdraw') this.tree.insert(e.newCommitment);
       this.events.push(e);
