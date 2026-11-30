@@ -213,7 +213,10 @@ export async function syncPool(rpc: PoolRpc, pool: Address, fromBlock: bigint, o
   let start = st.lastBlock + 1n;
   while (start <= head) {
     const end = start + maxRange - 1n > head ? head : start + maxRange - 1n;
+    const tree = st.tree;
     const evts = await rpc.getPoolEvents({ pool: st.pool, fromBlock: start, toBlock: end });
+    // A concurrent rewind or advancement invalidates the range we requested.
+    if (st.lastBlock !== start - 1n || st.tree !== tree) fail('ROOT_MISMATCH', 'recovery mirror changed during log request');
     st.append(evts, end);
     start = end + 1n;
   }
