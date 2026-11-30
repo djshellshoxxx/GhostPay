@@ -415,6 +415,20 @@ export async function migrateBrowserAttempts(): Promise<void> {
   await withAttemptJournal(() => undefined);
 }
 
+/**
+ * Budget the ordinary v1 completion shape for every outstanding hash before admission or optional metadata growth.
+ * Never persist placeholder hashes or change reader limits. Explicit clearing and older writers can still consume
+ * headroom; returned-hash retention and retry remain necessary. Do not apply this guard to actual hash persistence.
+ */
+function assertCompletionCapacity(records: readonly WalletAttempt[]): void {
+  const completed = records.map((record) => record.status === 'unknown'
+    ? { ...record, status: 'submitted', hash: `0x${'0'.repeat(64)}` }
+    : record);
+  if (JSON.stringify(completed).length > MAX_BYTES) {
+    throw new UserFacingError({ key: 'error.duplicateAttemptJournal.theWalletAttemptJournalReachedItsSafetyLimitReviewAnd' });
+  }
+}
+
 /** No expiry or automatic eviction: a wallet may have broadcast even when its response was lost. */
 export function beginAttempt(input: AttemptInput, storage?: AttemptStorage): WalletAttempt {
   const store = requiredStorage(storage);
@@ -424,16 +438,7 @@ export function beginAttempt(input: AttemptInput, storage?: AttemptStorage): Wal
   const attempt: WalletAttempt = { ...input, id: crypto.randomUUID(), account: input.account.toLowerCase(), createdAt: Date.now(), status: 'unknown' };
   if (!validAttempt(attempt)) return fail();
   const admitted = [...records, attempt];
-  // Budget for every currently outstanding hash before allowing another wallet request.
-  // Project the ordinary v1 completion shape, without persisting placeholder hashes or changing reader limits.
-  // Explicit clearing, older writers and later metadata growth can still consume this headroom;
-  // returned-hash retention and retry remain necessary.
-  const completed = admitted.map((record) => record.status === 'unknown'
-    ? { ...record, status: 'submitted', hash: `0x${'0'.repeat(64)}` }
-    : record);
-  if (JSON.stringify(completed).length > MAX_BYTES) {
-    throw new UserFacingError({ key: 'error.duplicateAttemptJournal.theWalletAttemptJournalReachedItsSafetyLimitReviewAnd' });
-  }
+  assertCompletionCapacity(admitted);
   write(admitted, store);
   return attempt;
 }
@@ -501,6 +506,7 @@ function recordNonce(hash: string, nonce: number, matches: (attempt: WalletAttem
   if (matching.length !== 1 || matching[0]?.nonce !== undefined) return fail();
   const next = records.map((a) => a === matching[0] ? { ...a, nonce } : a);
   if (!next.every(validAttempt)) return fail();
+  assertCompletionCapacity(next);
   write(next, store);
 }
 export function recordAttemptNonce(
@@ -532,7 +538,9 @@ export function addReplacement(id: string, originalHash: string, nonce: number, 
   if (existing.length >= MAX_REPLACEMENTS) throw new UserFacingError({ key: 'error.attemptStatus.replacementLimit' });
   const next: WalletAttempt = { ...current, nonce, replacements: [...existing, hash] };
   if (!validAttempt(next)) return fail();
-  write(records.map((a, i) => i === index ? next : a), store);
+  const updated = records.map((a, i) => i === index ? next : a);
+  assertCompletionCapacity(updated);
+  write(updated, store);
   return next;
 }
 

@@ -452,6 +452,24 @@ describe('REV-I6: serialized capacity and late completion boundaries', () => {
     expect(readAttempts(store)).toEqual([...rows, record, completed(pending, keyOf(9000))]);
   });
 
+  it('keeps repeated metadata observations as no-ops on a legacy snapshot without completion headroom', async () => {
+    const record: WalletAttempt = {
+      ...completed(unknown(199), keyOf(9003)), nonce: 0, replacements: [keyOf(9004)],
+    };
+    const pending = unknown(200);
+    const rows = sizedRecords(cap - (length([record]) - 1) - admissionSize);
+    const raw = JSON.stringify([...rows, record, pending]);
+    expect(raw).toHaveLength(cap);
+    expect(length([...rows, record, completed(pending, keyOf(9000))])).toBe(cap + growth);
+    const store = memory(raw);
+    const write = vi.spyOn(store, 'setItem');
+    await recordAttemptNonce(keyOf(9003), 0, record, { storage: store, lockManager: createTestLocks() });
+    expect(addReplacement(record.id, keyOf(9003), 0, keyOf(9004), store)).toEqual(record);
+    expect(addReplacement(record.id, keyOf(9003), 0, keyOf(9003), store)).toEqual(record);
+    expect(write).not.toHaveBeenCalled();
+    expect(store.raw()).toBe(raw);
+  });
+
   it('checks the authoritative union before any synthetic wallet send, including committed, mirror and legacy records', async () => {
     // A real wallet admission includes txDigest, unlike the simple helper input.
     const digestSize = length([{ ...unknown(200), txDigest: keyOf(9002) }]) - length([unknown(200)]);
