@@ -239,6 +239,42 @@ describe('syncPool', () => {
     expect(s.tree.leaf(1)).toBe(second.commitment);
     expect(s.tree.leaf(2)).toBe(third.newCommitment);
   });
+  it('retains deposit values independently of caller mutation and rollback', () => {
+    const event = { ...foreignDeposit(1, 3n) };
+    const original = { ...event };
+    const s = synced([event], 4n);
+    const root = s.tree.root();
+    event.commitment = 9n;
+    event.value = 1n;
+    s.rollbackTo(3n);
+    expect(s.deposits).toEqual([original]);
+    expect(s.tree.root()).toBe(root);
+    expect(s.lastBlock).toBe(3n);
+  });
+  it('retains withdrawal leaf and spent classification independently of caller mutation', () => {
+    const event = { ...wd(55n, 1n, 9n, 4n) };
+    const original = { ...event };
+    const s = synced([foreignDeposit(1, 3n), event], 5n);
+    const root = s.tree.root();
+    event.spentNullifier = 56n;
+    event.newCommitment = 10n;
+    expect(s.isSpent(55n)).toBe(true);
+    expect(s.isSpent(56n)).toBe(false);
+    s.rollbackTo(4n);
+    expect(s.withdrawals).toEqual([original]);
+    expect(s.tree.root()).toBe(root);
+  });
+  it('retains ragequit history independently of caller mutation', () => {
+    const deposit = foreignDeposit(1, 3n);
+    const event = { ...deposit, kind: 'ragequit' as const, blockNumber: 4n };
+    const original = { ...event };
+    const s = synced([deposit, event], 5n);
+    event.commitment = 9n;
+    event.blockNumber = 6n;
+    s.rollbackTo(4n);
+    expect(s.ragequits).toEqual([original]);
+    expect(s.tree.root()).toBe(deposit.commitment);
+  });
   it('isSpent / leafIndexOf', () => {
     const s = synced([foreignDeposit(1, 3n), wd(55n, 1n, 9n, 4n)], 4n);
     expect(s.isSpent(55n)).toBe(true);
