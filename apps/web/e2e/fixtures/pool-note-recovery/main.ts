@@ -62,9 +62,37 @@ async function recoverArchive(archive: Archive) {
   } finally { box.dispose(); other.dispose(); }
 }
 
+// Fixed, public synthetic seed used only by the independent legacy v1 format fixture.
+async function recoverLegacyArchive(archive: Pick<Archive, 'seed' | 'notes'>) {
+  const expectedSeed = Uint8Array.from({ length: 32 }, (_, index) => index);
+  const box = await importSeedEncrypted(archive.seed, passphrase);
+  try {
+    const access: WithSeed = (fn) => box.use(fn);
+    const records = await openNotes(access, archive.notes);
+    const record = records[0];
+    return {
+      fresh: localStorage.getItem('recovery-profile-canary') === null,
+      bufferAbsent: typeof globalThis.Buffer === 'undefined',
+      seedMatches: box.equals(expectedSeed),
+      recordMatches: records.length === 1 && record !== undefined &&
+        record.chainId === chainId && record.pool === pool && record.index === 2 &&
+        record.value === '55' && record.label === '9' && record.leafIndex === 4 && record.spent === false,
+      wrongPassphrase: await refused(async () => {
+        const unexpected = await importSeedEncrypted(archive.seed, 'wrong synthetic passphrase');
+        unexpected.dispose();
+      }),
+      badSeedArchive: await refused(async () => {
+        const unexpected = await importSeedEncrypted(tamper(archive.seed), passphrase);
+        unexpected.dispose();
+      }),
+      badNoteArchive: await refused(() => openNotes(access, tamper(archive.notes))),
+    };
+  } finally { box.dispose(); }
+}
+
 declare global {
   interface Window {
-    __poolNoteRecovery: { exportArchive: typeof exportArchive; recoverArchive: typeof recoverArchive };
+    __poolNoteRecovery: { exportArchive: typeof exportArchive; recoverArchive: typeof recoverArchive; recoverLegacyArchive: typeof recoverLegacyArchive };
   }
 }
-window.__poolNoteRecovery = { exportArchive, recoverArchive };
+window.__poolNoteRecovery = { exportArchive, recoverArchive, recoverLegacyArchive };
