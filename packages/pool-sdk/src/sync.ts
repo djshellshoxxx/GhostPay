@@ -128,9 +128,14 @@ export class SyncedPool {
     const sorted = [...events].sort(order);
     // Check the complete batch before modifying the mirror, including the tree's input guards.
     let additions = 0;
+    let previous: PoolEvt | undefined;
     for (const e of sorted) {
       if (e.blockNumber <= this.lastBlock) fail('INVALID_INPUT', 'event at or below last synced block');
       if (e.blockNumber > toBlock) fail('INVALID_INPUT', 'event above requested end block');
+      if (!Number.isSafeInteger(e.logIndex) || e.logIndex < 0) fail('INVALID_INPUT', 'invalid event log index');
+      // A log index identifies one event within a block, regardless of transaction or event kind.
+      if (previous !== undefined && previous.blockNumber === e.blockNumber && previous.logIndex === e.logIndex) fail('INVALID_INPUT', 'duplicate event position');
+      previous = e;
       if (e.kind === 'deposit' || e.kind === 'withdraw') {
         assertField(e.kind === 'deposit' ? e.commitment : e.newCommitment, 'leaf');
         additions++;
