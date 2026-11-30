@@ -73,9 +73,12 @@ window.proveRecoveredArchive = async ({ archive, artifacts }) => {
     const [note] = restoreNotes(access, records);
     const requests = recoveryRequests(access, note);
     const results = {};
+    // Preflight the complete statement before starting either proof Worker.
+    for (const kind of ['commitment', 'withdraw']) {
+      if (JSON.stringify(requests[kind].expectedSignals) !== JSON.stringify(archive.expected[kind])) throw new Error('Recovered public signals differ from source');
+    }
     for (const kind of ['commitment', 'withdraw']) {
       const { inputs, expectedSignals } = requests[kind];
-      if (JSON.stringify(expectedSignals) !== JSON.stringify(archive.expected[kind])) throw new Error('Recovered public signals differ from source');
       results[kind] = await proveInWorker({ kind, chainId: recoveryChain, inputs, expectedSignals, artifacts: artifacts[kind] }, { timeoutMs: 180_000 });
     }
     return results;
