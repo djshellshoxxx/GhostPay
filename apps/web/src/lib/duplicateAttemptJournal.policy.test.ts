@@ -529,6 +529,54 @@ describe('REV-I6: serialized capacity and late completion boundaries', () => {
     expect(store.raw()).toBe(raw);
   });
 
+  it.each([0, 1])('retains migrated legacy evidence and returned hashes at the browser capacity boundary (overflow=%i)', async (overflow) => {
+    const rows = sizedRecords(cap - admissionSize - growth + overflow);
+    const legacy = rows[rows.length - 1]!;
+    const original = rows.slice(0, -1);
+    const access = { lockManager: createTestLocks() };
+    const hash = keyOf(9000);
+    // Simulated browser stores only. Start with the current writer's reservation,
+    // then introduce previously unseen legacy evidence from another tab.
+    await updateJournalSnapshot(() => ({ result: undefined, snapshot: JSON.stringify(original) }));
+    window.localStorage.setItem(ATTEMPT_JOURNAL_KEY, JSON.stringify(original));
+    const pending = await withAttemptJournal((store) => beginAttempt(input(200), store), access);
+    try {
+      expect(length([...original, completed(pending, hash)])).toBeLessThan(cap);
+      window.sessionStorage.setItem(ATTEMPT_JOURNAL_KEY, JSON.stringify([legacy]));
+      await withAttemptJournal(() => undefined, access);
+      const migrated = JSON.stringify([...original, pending, legacy]);
+      expect(window.localStorage.getItem(ATTEMPT_JOURNAL_KEY)).toBe(migrated);
+      expect(window.sessionStorage.getItem(ATTEMPT_JOURNAL_KEY)).toBeNull();
+      expect(length([...original, completed(pending, hash), legacy])).toBe(cap + overflow);
+
+      if (overflow === 0) {
+        await finishReturnedAttempt(pending, hash, access);
+        expect(readReturnedAttempts()).toEqual([]);
+        expect(window.localStorage.getItem(ATTEMPT_JOURNAL_KEY)).toBe(
+          JSON.stringify([...original, completed(pending, hash), legacy]),
+        );
+      } else {
+        await expect(finishReturnedAttempt(pending, hash, access)).rejects.toThrow();
+        expect(readReturnedAttempts()).toEqual([completed(pending, hash)]);
+        expect(window.localStorage.getItem(ATTEMPT_JOURNAL_KEY)).toBe(migrated);
+      }
+      // The durable snapshot must agree with the actual mirror. In the overflow
+      // case this is the old evidence, not a claim the retained hash was saved.
+      const saved = await updateJournalSnapshot((snapshot) => ({ result: snapshot, snapshot: snapshot as string }));
+      expect(saved.result).toBe(window.localStorage.getItem(ATTEMPT_JOURNAL_KEY));
+    } finally {
+      // Fixture teardown only: discard synthetic records, settle any retained
+      // outcome in the empty fixture, then reset it. This is NOT a user recovery
+      // operation or evidence that a real over-capacity journal can be cleared.
+      await updateJournalSnapshot(() => ({ result: undefined, snapshot: '[]' }));
+      window.localStorage.removeItem(ATTEMPT_JOURNAL_KEY);
+      window.sessionStorage.removeItem(ATTEMPT_JOURNAL_KEY);
+      if (readReturnedAttempts().length > 0) await finishReturnedAttempt(pending, hash, access);
+      await updateJournalSnapshot(() => ({ result: undefined, snapshot: '[]' }));
+      window.localStorage.removeItem(ATTEMPT_JOURNAL_KEY);
+    }
+  });
+
   it('checks the authoritative union before any synthetic wallet send, including committed, mirror and legacy records', async () => {
     // A real wallet admission includes txDigest, unlike the simple helper input.
     const digestSize = length([{ ...unknown(200), txDigest: keyOf(9002) }]) - length([unknown(200)]);
