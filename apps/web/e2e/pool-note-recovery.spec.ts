@@ -9,6 +9,16 @@ import type {} from './fixtures/pool-note-recovery/main';
 
 const fixture = fileURLToPath(new URL('./fixtures/pool-note-recovery', import.meta.url));
 
+// Fixed public synthetic v1 vectors independently generated with Node crypto using
+// the historical format in store.ts at 0934ea094cb1db90293b74d2d1e9d9324e09a883:
+// scrypt N=32768,r=8,p=1; HKDF-SHA256; AES-256-GCM with ghostpay/pool-notes/v1 AAD;
+// Buffer standard base64; seed bytes 0..31, salt 0x07, seed IV 0x08, note IV 0x09.
+// Never regenerate from the implementation under test.
+const legacyArchive = {
+  seed: '{"v":1,"logN":15,"salt":"BwcHBwcHBwcHBwcHBwcHBw==","iv":"CAgICAgICAgICAgI","ct":"/6WUph8TDCcoSkRuA7wC9BnDdLDFKOJNVBZyyOHP+GvuJoY1Z92KYGqZVTF7OoJV"}',
+  notes: '{"v":1,"iv":"CQkJCQkJCQkJCQkJ","ct":"sR+AbHNnc0L5UhbrMhSJcqUb0Q00Rq/NopKD3rpSu9qG6GlXVf5OQSnd4PJQETOM+Ig1GMyns1WpN/shgM2aMUW4rniIflJqAKr4QeTjx+kyXMp7YhfOZ/Noaux7kIJEj3HYo6ozTiuPz2OsObuNRGMLZ5YCD1B++bkw9zksFgKoT9KlF5lgbpJMquNobgAnHnKR4trX3Kbefpt7rv8LnSvx3Lrdb9Oa"}',
+};
+
 test('recovers encrypted shielded notes in a fresh browser profile without Node globals', async ({ browser }) => {
   test.setTimeout(180_000);
   const out = mkdtempSync(join(tmpdir(), 'ghostpay-pool-recovery-'));
@@ -74,6 +84,13 @@ test('recovers encrypted shielded notes in a fresh browser profile without Node 
     const result = await target.evaluate((encrypted) => window.__poolNoteRecovery.recoverArchive(encrypted), archive);
     expect(result).toEqual({ fresh: true, bufferAbsent: true, wrongPassphrase: true, badSeedArchive: true,
       wrongSeed: true, badNoteArchive: true, recordMatches: true, commitmentMatches: true });
+    // Do not reuse either context from the live export/import case.
+    await second.close();
+    second = await browser.newContext({ serviceWorkers: 'block' });
+    const legacyTarget = await newPage(second);
+    const legacy = await legacyTarget.evaluate((encrypted) => window.__poolNoteRecovery.recoverLegacyArchive(encrypted), legacyArchive);
+    expect(legacy).toEqual({ fresh: true, bufferAbsent: true, seedMatches: true, recordMatches: true,
+      wrongPassphrase: true, badSeedArchive: true, badNoteArchive: true });
     expect(violations).toEqual([]);
   } finally {
     try { await first?.close(); }
