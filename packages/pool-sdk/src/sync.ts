@@ -201,11 +201,14 @@ export async function syncPool(rpc: PoolRpc, pool: Address, fromBlock: bigint, o
   const st = opts.prior ?? new SyncedPool(chainId, pool, fromBlock);
   if (st.chainId !== chainId || st.pool !== getAddress(pool)) fail('INVALID_INPUT', 'prior state is for another pool');
   const depth = opts.reorgDepth ?? 0n;
-  if (opts.prior !== undefined && depth > 0n) {
-    const back = st.lastBlock - depth;
-    st.rollbackTo(back < 0n ? -1n : back);
-  }
   const head = await rpc.getBlockNumber();
+  if (opts.prior !== undefined) {
+    const back = st.lastBlock - depth;
+    const checkpoint = depth > 0n ? (back < 0n ? -1n : back) : st.lastBlock;
+    // Do not report a mirror ahead of the observed head as synchronized, or rewind on a failed head lookup.
+    if (head < checkpoint) fail('ROOT_MISMATCH', 'RPC head below recovery checkpoint');
+    if (depth > 0n) st.rollbackTo(checkpoint);
+  }
   let start = st.lastBlock + 1n;
   while (start <= head) {
     const end = start + maxRange - 1n > head ? head : start + maxRange - 1n;
