@@ -142,6 +142,15 @@ describe('prepareWithdrawal', () => {
     const s = synced([...evts, { kind: 'withdraw', blockNumber: 3n, logIndex: 0, txHash: d0.txHash, recipient: A2, value: 1n, relayerFee: 0n, spentNullifier: nullifierHash(note0.nullifier), newCommitment: 5n, aspPublisher: zeroAddress, aspRoot: 0n }], 3n);
     expect(code({ synced: s })).toBe('NOTE_SPENT');
   });
+  it('refuses a note from another permitted chain before preparing change', () => {
+    expect(() => prepareWithdrawal(base({ note: { ...note0, chainId: 11155111 } }))).toThrow(/note chain differs/);
+  });
+  it('refuses a note from an unsupported chain', () => {
+    expect(() => prepareWithdrawal(base({ note: { ...note0, chainId: 1 } }))).toThrow(/note chain differs/);
+  });
+  it('refuses a note from another pool even with the same commitment', () => {
+    expect(() => prepareWithdrawal(base({ note: { ...note0, pool: A2 } }))).toThrow(/note pool differs/);
+  });
   it('SP-PAY needs announce and may pay a depositor-linked S1', () => {
     expect(() => prepareWithdrawal(base({ option: 'SP-PAY' }))).toThrow(/announcement/);
     expect(() => prepareWithdrawal(base({ option: 'SP-PAY', announce: '0x' }))).toThrow(/announcement/);
