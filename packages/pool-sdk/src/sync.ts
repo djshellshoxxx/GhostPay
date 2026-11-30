@@ -125,7 +125,8 @@ export class SyncedPool {
 
   /** Appends events (any order) up to `toBlock` and extends the tree. Events outside `(lastBlock, toBlock]` are refused before mutation. */
   public append(events: readonly PoolEvt[], toBlock: bigint): void {
-    const sorted = [...events].sort(order);
+    // Retain snapshots of the primitive-valued event records, not caller-owned objects.
+    const sorted = events.map((e) => ({ ...e })).sort(order);
     // Check the complete batch before modifying the mirror, including the tree's input guards.
     let additions = 0;
     let previous: PoolEvt | undefined;
