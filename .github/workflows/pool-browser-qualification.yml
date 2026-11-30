@@ -11,6 +11,12 @@ jobs:
     if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'test/pool-combined-browser-qualification-20261129'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+    env:
+      POOL_BROWSER_ENGINE: ${{ matrix.browser }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -45,8 +51,8 @@ jobs:
         env:
           REQUIRE_CIRCUITS: '1'
         run: npm test -w @ghostpay/pool-circuits
-      - name: Install repository-locked Chromium
-        run: ./node_modules/.bin/playwright install --with-deps chromium
+      - name: Install selected repository-locked browser
+        run: ./node_modules/.bin/playwright install --with-deps "$POOL_BROWSER_ENGINE"
       - name: Prove both circuits inside the browser and verify independently
         run: timeout 10m node packages/pool-circuits/scripts/run-browser-proof-qualification.mjs
       - name: Remove local development artifacts
