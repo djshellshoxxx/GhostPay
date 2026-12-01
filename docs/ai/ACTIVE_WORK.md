@@ -5,6 +5,7 @@
 - Defect: case-insensitive URL matching also accepts a changed-case `#gpi=v1.` prefix and silently normalizes it. The invoice envelope decoder and builder require the exact prefix; accepted browser hashes should equal the returned fragment. No security bypass or released UI exploit is claimed.
 - Acceptance: regression first; refuse all noncanonical prefix-case variants with fixed `INVALID_LINK`; preserve mixed-case schemes/hosts, payload case, localhost opt-in, allowlists, size/port/path checks and typed errors. Run package tests with coverage, build, typecheck, lint, bounded variant fuzz and independent feature review before publication. No crypto, deployment, dependency or dormant-product change.
 - Ownership: all 196 open PR inventories checked, with complete local diffs for 17 capped inventories; none owns the invoice-link source or dedicated new test. Punycode/QR assembler donors already integrated. Main merges require legitimate integration-lease reconciliation; no expired-lease takeover.
+- Local qualification: Node 22 full package suite 311/311 with coverage, typecheck/lint/build, 2,688 exported-API variants and focused web callers passed. Canonical source diff scan `b039b9b3-425a-4bab-8fb0-f1d2caf83657` sealed `0934ea09..ae35e2f1` with zero findings; hosted CI/integration remain pending. Runtime limitations and exact commands: [handoff](../handoffs/INVOICE_FRAGMENT_CASE_20261201.md).
 
 # Static guide footer keyboard navigation
 
