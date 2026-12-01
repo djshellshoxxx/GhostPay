@@ -63,7 +63,8 @@ function checkByte(b: number): void {
 /**
  * Sender side: the byte to write at `metadata[0]` for a given mode.
  *
- * @remarks `full`: the real tag. `ignore`: constant 0x00. `mask:k`: top k bits of the real tag,
+ * @remarks `full`: the real tag. `ignore`: one CSPRNG byte, independent of the real tag (a constant
+ * byte such as 0x00 would mark every ignore-mode payment). `mask:k`: top k bits of the real tag,
  * low 8-k bits random (CSPRNG).
  *
  * @param trueTag Real view tag `keccak256(S)[0]`.
@@ -74,7 +75,7 @@ export function encodeViewTagByte(trueTag: number, mode: TagMode, rng?: RandomSo
   checkByte(trueTag);
   assertTagMode(mode);
   if (mode.kind === 'full') return trueTag;
-  if (mode.kind === 'ignore') return 0;
+  if (mode.kind === 'ignore') return randomInt(256, rng);
   const hm = highMask(mode.bits);
   const low = randomInt(1 << (8 - mode.bits), rng);
   return (trueTag & hm) | low;
