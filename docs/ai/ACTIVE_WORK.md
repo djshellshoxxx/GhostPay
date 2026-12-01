@@ -5,6 +5,7 @@
 - Own only this additive registry entry, local ancestry-preserving composition/union resolutions, and `docs/handoffs/CORE_INVOICE_QR_COMPLETION_20261201.md`. Preserve exact donor runtime/tests and all current-main files; no new behavior is planned. All ten stopped products remain excluded; CP-5 consent, feature-qualification tooling, recovery, scanner, journal and other workers remain separately owned.
 - Acceptance: preserve both donor heads as ancestors; verify donor runtime/test blobs and complete ACTIVE_WORK entries; run both full package suites with unchanged coverage thresholds on Node 22.23.5, package typecheck/lint/build, direct exported web consumer tests, whitespace/secrets checks and independent source review. Record actual failures and limitations without weakening guards. Hosted CI and legitimate coordinator integration remain separate gates.
 - Execution plan: (1) commit this claim; (2) merge released heads with additive registry union only; (3) configure ignored local dependency links; (4) run and inspect qualification; (5) record source-pinned handoff and commit. No remote writes, main writes, integration-lease changes, donor-ref edits, deployment or activation.
+
 # Invoice fragment prefix consistency — 2026-12-01
 
 - Worker: Codex invoice-exchange coordinator; branch `fix/invoice-fragment-case-20261201`; base `0934ea094cb1db90293b74d2d1e9d9324e09a883`.
@@ -13,6 +14,7 @@
 - Acceptance: regression first; refuse all noncanonical prefix-case variants with fixed `INVALID_LINK`; preserve mixed-case schemes/hosts, payload case, localhost opt-in, allowlists, size/port/path checks and typed errors. Run package tests with coverage, build, typecheck, lint, bounded variant fuzz and independent feature review before publication. No crypto, deployment, dependency or dormant-product change.
 - Ownership: all 196 open PR inventories checked, with complete local diffs for 17 capped inventories; none owns the invoice-link source or dedicated new test. Punycode/QR assembler donors already integrated. Main merges require legitimate integration-lease reconciliation; no expired-lease takeover.
 - Local qualification: Node 22 full package suite 311/311 with coverage, typecheck/lint/build, 2,688 exported-API variants and focused web callers passed. Canonical source diff scan `b039b9b3-425a-4bab-8fb0-f1d2caf83657` sealed `0934ea09..ae35e2f1` with zero findings; hosted CI/integration remain pending. Runtime limitations and exact commands: [handoff](../handoffs/INVOICE_FRAGMENT_CASE_20261201.md).
+
 # Cancel local QR image decoding — 2026-12-01
 
 - Worker: Codex QR image coordinator; branch `fix/qr-image-cancel-20261201`; base `0934ea094cb1db90293b74d2d1e9d9324e09a883`. Separate worktree; invoice-link publication and all recovery work remain with their owners.
