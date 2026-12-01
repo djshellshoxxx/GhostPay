@@ -76,3 +76,9 @@ The coordinator expanded this local composition to exact owner-released `cbdfc2a
 Independent reviewer approved exact cbdf versus `0934ea09` without blockers. The coordinator freshly reran complete ux-core coverage on Node 22.23.5: **140/140 passed, 11 files**, original thresholds retained; log `C:/Users/new/Desktop/newghostpay/consolidation-evidence-20261201/core-completion-ux-core-node22.log`. This is attributed coordinator evidence, not a run by this worker. Add quick-hide tests and adjacent privacy tests to the eventual focused web consumer selection. The host resource hold remains in force; no heavy child is running here.
 
 The claim and handoff were extended before this merge. Only additive ACTIVE_WORK union is authorized; preserve source blobs and original refs. A separate privacyMode repair may be added only after its own green test, review, commit and explicit coordinator instruction.
+
+## Expanded composition checkpoint
+
+Exact post-merge source checkpoint: `5f40c4a56a16ebe2d87629c79696ea9c680503bf`; tree `e5ab3735f934c3102bc2e057852de2b6be910b5b`. Main and all three released heads are ancestors. Only ACTIVE_WORK conflicted; its complete main suffix and all three donor additions are verbatim. The ux-core runtime blob is exactly `2f96c8ba095617421fc7b2d6ae5b482073c87d2d`; the recovered quick-hide test blob is exactly `7425cbe3842903fba5ffb57f446c6d77f1165337`. Invoice/QR runtime and regression blobs remain those listed above. Git status was clean before this evidence-only update; all original refs remain unchanged.
+
+The prepared web-consumers selection now includes `PrivacyControls.donor300`, `SensitiveContent`, `privacyMode` and `AppShell.masking` in addition to invoice/QR consumers. No heavy command has been executed by this worker, and the coordinator resource hold remains in force.
