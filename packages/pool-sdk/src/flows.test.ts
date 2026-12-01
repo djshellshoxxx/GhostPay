@@ -143,6 +143,18 @@ describe('prepareWithdrawal', () => {
     const s = synced([...evts, { kind: 'withdraw', blockNumber: 3n, logIndex: 0, txHash: d0.txHash, recipient: A2, value: 1n, relayerFee: 0n, spentNullifier: nullifierHash(note0.nullifier), newCommitment: 5n, aspPublisher: zeroAddress, aspRoot: 0n }], 3n);
     expect(code({ synced: s })).toBe('NOTE_SPENT');
   });
+  it('rejects a stale unspent note after its commitment has been ragequit', () => {
+    const mirror = synced([...evts, { kind: 'ragequit', blockNumber: 3n, logIndex: 0, txHash: d0.txHash, depositor: A1, commitment: commitmentOf(note0), label: note0.label, value: note0.value }], 3n);
+    expect(recoverNotes(withSeed, mirror, 4).notes.find((n) => n.index === 0)?.spent).toBe(true);
+    let accesses = 0;
+    expect(() => prepareWithdrawal(base({ synced: mirror, withSeed: (f) => { accesses++; return withSeed(f); } }))).toThrow(/note was ragequit/);
+    expect(accesses).toBe(0);
+  });
+  it('does not reject a note after an unrelated commitment has been ragequit', () => {
+    const other = foreignDeposit(1, 1n);
+    const mirror = synced([...evts, { kind: 'ragequit', blockNumber: 3n, logIndex: 0, txHash: d0.txHash, depositor: other.depositor, commitment: other.commitment, label: other.label, value: other.value }], 3n);
+    expect(prepareWithdrawal(base({ synced: mirror })).changeNote.value).toBe(600n);
+  });
   it('refuses a note from another permitted chain before preparing change', () => {
     expect(() => prepareWithdrawal(base({ note: { ...note0, chainId: 11155111 } }))).toThrow(/note chain differs/);
   });
