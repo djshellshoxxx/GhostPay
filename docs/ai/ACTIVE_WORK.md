@@ -1,3 +1,11 @@
+# Recovery across browser engines — 2026-12-01
+
+- Worker: Codex local coordinator; branch `qa/recovery-cross-engine-20261201`; base `0934ea094cb1db90293b74d2d1e9d9324e09a883` (current remote main at synchronization).
+- Own only a new `apps/web/playwright.recovery.config.ts`, this additive claim, and `docs/handoffs/RECOVERY_CROSS_ENGINE_20261201.md`. Existing recovery runtime, fixtures, specs, build profiles and other workers' branches stay with their owners.
+- Deliverable: run the existing independent-keystore and Spec 18 archive/master recovery journeys on actual desktop Chromium, Firefox and WebKit engines against the lean local build. This is synthetic local qualification, not real-device, Tor, third-party-wallet or production deployment acceptance.
+- Acceptance: exact two-spec matrix on all three engines; no skipped cases, retries, weakened assertions or reduced KDF costs; retain fresh-context recovery, wrong-passphrase/tamper refusal, reauthentication, explicit raw-key confirmation and existing leak checks. Record source/tree, artifact and engine identity, commands, actual results and limitations. Investigate any failure before proposing a separately owned repair.
+- Ownership check: current #818/#815/#813/#800/#766 source claims remain active; no changes to their paths. All main merges remain gated by the existing integration lease (generation 79 held at inspection); no expiry-based takeover.
+
 # Static guide footer keyboard navigation
 
 Codex owns the page heading and footer link in `apps/web/{help,privacy}.html` and the matching
