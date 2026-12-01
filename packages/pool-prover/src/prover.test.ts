@@ -75,6 +75,15 @@ describe('prove', () => {
 });
 
 describe('verify', () => {
+  it('accepts only literal boolean true from the verifier at runtime', async () => {
+    for (const kind of ['withdraw', 'commitment'] as const) {
+      const signals = sig(PUBLIC_SIGNAL_COUNT[kind]);
+      for (const value of [true, false, 1, 0, 'true', 'false', {}, [], null, undefined]) {
+        // A typed engine port can still return a malformed value at runtime.
+        expect(await verify(kind, {}, proof, signals, { engine: engine({ verify: () => Promise.resolve(value as never) }) })).toBe(value === true);
+      }
+    }
+  });
   it('fails closed', async () => {
     expect(await verify('withdraw', {}, proof, sig(9), { engine: engine() })).toBe(true);
     expect(await verify('withdraw', {}, proof, sig(8), { engine: engine() })).toBe(false);
