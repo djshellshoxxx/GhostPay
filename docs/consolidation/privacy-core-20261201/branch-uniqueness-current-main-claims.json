@@ -1,0 +1,21 @@
+{
+  "sha": "0934ea094cb1db90293b74d2d1e9d9324e09a883",
+  "matches": [
+    {
+      "line": 3021,
+      "text": "- Branch: `automation/20261121/bug/netstate-stale-summary-r7`; exact main base `eb59d93cffed7848c4aac37d0e9650b87239c6da`."
+    },
+    {
+      "line": 3022,
+      "text": "- Owned paths: `packages/ux-core/src/netstate.ts`, new `packages/ux-core/src/netstate.stale.test.ts`, this strictly additive ownership claim, and new `docs/handoffs/NETSTATE_STALE_SUMMARY_20261121.md`. No other source or test is claimed."
+    },
+    {
+      "line": 3025,
+      "text": "- Ownership: all 173 open PR changed-filename inventories checked this cycle; none changes either owned `netstate` path. Broad PRs #238/#262/#264/#278/#372 change other `ux-core` paths only. Recheck before integration."
+    },
+    {
+      "line": 4422,
+      "text": "- Owned paths: `packages/privacy-profiles/**` (src, tests, snapshots, README, DEVIATIONS, COMPLETION) and this additive claim. Not touched: `packages/metadata-hardening`, confidential amounts, contracts, payment execution, `apps/web`, `packages/privacy-pipeline`."
+    }
+  ]
+}

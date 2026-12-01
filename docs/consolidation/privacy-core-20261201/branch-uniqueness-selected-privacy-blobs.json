@@ -1,0 +1,37 @@
+{
+  "pairs": [
+    [
+      "761",
+      "be1eb6cf0e2b097f6430c83bfcc3dc3ce5045764",
+      "apps/web/src/components/PrivacyControls.tsx"
+    ],
+    [
+      "761",
+      "be1eb6cf0e2b097f6430c83bfcc3dc3ce5045764",
+      "apps/web/src/components/SensitiveContent.tsx"
+    ],
+    [
+      "761",
+      "be1eb6cf0e2b097f6430c83bfcc3dc3ce5045764",
+      "apps/web/src/lib/privacyMode.tsx"
+    ],
+    [
+      "228",
+      "685fe1a39a3fa9f1d6a4d10a77b4d1a2745edeed",
+      "apps/web/src/lib/defaultServices.ts"
+    ],
+    [
+      "327",
+      "9608ec996fb159f11b84b9baec0b48033a48a6a5",
+      "apps/web/src/components/MetadataRetentionControls.tsx"
+    ],
+    [
+      "354",
+      "8ce7f1db452167311876bd0707778c2e9c64f3df",
+      "apps/web/src/components/WalletDisclosure.tsx"
+    ]
+  ],
+  "code": 0,
+  "output": "69e42c41efc77cfa9452ba71abcaf762a7c4b9f1 blob 2435\n69e42c41efc77cfa9452ba71abcaf762a7c4b9f1 blob 2435\nf9c14f85b3aac1f599b5f04a6da6b54559d777ef blob 2214\nf9c14f85b3aac1f599b5f04a6da6b54559d777ef blob 2214\n88e9c67dbd25bc09686ced6757e02c250a6c6dc0 blob 8774\n88e9c67dbd25bc09686ced6757e02c250a6c6dc0 blob 8774\n49158fb4ffec9b1d1eb55bcce21f081dbc9c8d4d blob 1765\n711ab1310cf7b2f403518591e346d0e515f256c5 blob 4813\n0d2921aeccdd0ebfcc6d3f04b7fd07bd8a01a512 blob 6257\n62e3a3855979a8ea8040249149fa6d5633ae22d2 blob 4992\n15d151f89965e059ee2af70073bcb8e849dc16df blob 12468\n094b9d4cce058b060c13821c7723449bafe0a743 blob 8322\n",
+  "err": ""
+}
