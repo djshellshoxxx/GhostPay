@@ -1,11 +1,13 @@
 /** Regression tests for the EVM findings (EV-*) of the metadata-hardening audit. Seeded, so failures reproduce. */
 import { generateKeySet } from '@ghostpay/core-crypto';
+import fc from 'fast-check';
 import { decodeFunctionData, encodeFunctionData, parseAbi } from 'viem';
 import { describe, expect, it } from 'vitest';
 import { buildDirectPayment, type DirectPaymentInput } from './direct.js';
 import { MetadataHardeningError } from './guard.js';
+import { alignedScanRange, type AlignedScanOptions } from './scan.js';
 import { CANONICAL_ANNOUNCER } from './tags.js';
-import { seededRng } from './testutil.testutil.js';
+import { constRng, seededRng } from './testutil.testutil.js';
 
 function codeOf(fn: () => unknown): string {
   try {
@@ -90,5 +92,89 @@ describe('EV-11 buildDirectPayment: a swapped address field is refused', () => {
     expect(codeOf(() => buildDirectPayment({ ...DIRECT, stealthAddress: ROUTER, asset: { kind: 'erc20', token: ROUTER } }))).toBe('POLICY_REJECTED');
     expect(codeOf(() => buildDirectPayment(DIRECT))).toBe('NO_THROW');
     expect(codeOf(() => buildDirectPayment({ ...DIRECT, asset: { kind: 'native' } }))).toBe('NO_THROW');
+  });
+});
+
+describe('EV-3 alignedScanRange: every plan reaches wantedFrom, so resuming always advances', () => {
+  const opts = (o: Partial<AlignedScanOptions> & { wantedFrom: number; head: number }): AlignedScanOptions => ({ chainId: 31337, ...o });
+  it('rejects the audit configs whose budget cannot cover the lookback (small provider window, deep lookback)', () => {
+    expect(codeOf(() => alignedScanRange(opts({ wantedFrom: 19_999, head: 25_000, windowSize: 100 }), constRng(0)))).toBe('INVALID_INPUT');
+    expect(codeOf(() => alignedScanRange(opts({ wantedFrom: 59_999, head: 70_000, maxExtraGrids: 5 }), constRng(0)))).toBe('INVALID_INPUT');
+    expect(codeOf(() => alignedScanRange(opts({ wantedFrom: 75_000, head: 80_000, windowSize: 250 }), constRng(0)))).toBe('INVALID_INPUT');
+  });
+  it('accepts a budget of exactly (maxExtraGrids + 1) grids and then reaches wantedFrom at the deepest lookback', () => {
+    const exact = { grid: 1000, maxExtraGrids: 1, windowSize: 100, maxRequests: 20 };
+    expect(codeOf(() => alignedScanRange(opts({ ...exact, maxRequests: 19, wantedFrom: 5_999, head: 9_000 })))).toBe('INVALID_INPUT');
+    // constRng(0xff) draws the largest lookback (1 extra grid); 5_999 % 1000 = 999 is the largest remainder.
+    const r = alignedScanRange(opts({ ...exact, wantedFrom: 5_999, head: 9_000 }), constRng(0xff));
+    expect(r.fromBlock).toBe(4_000);
+    expect(r.toBlock).toBe(5_999);
+    expect(r.truncated).toBe(true);
+  });
+  it('the defaults still work and a resume loop from the defaults reaches the head', () => {
+    let wantedFrom = 12_345;
+    const head = 400_000;
+    for (let i = 0; i < 100; i++) {
+      const r = alignedScanRange(opts({ wantedFrom, head }), seededRng(i + 1));
+      expect(r.toBlock).toBeGreaterThanOrEqual(wantedFrom);
+      if (!r.truncated) {
+        expect(r.toBlock).toBe(head);
+        return;
+      }
+      wantedFrom = r.toBlock + 1;
+    }
+    expect.unreachable('resume loop did not reach the head');
+  });
+  const config = fc.record({
+    grid: fc.integer({ min: 1, max: 3000 }),
+    maxExtraGrids: fc.integer({ min: 0, max: 6 }),
+    windowSize: fc.integer({ min: 1, max: 1500 }),
+    maxRequests: fc.integer({ min: 1, max: 60 }),
+    wantedFrom: fc.nat({ max: 200_000 }),
+    span: fc.nat({ max: 6000 }),
+  });
+  const covers = (c: { grid: number; maxExtraGrids: number; windowSize: number; maxRequests: number }): boolean =>
+    c.windowSize * c.maxRequests >= (c.maxExtraGrids + 1) * c.grid;
+  it('property: a plan reaches wantedFrom (toBlock >= wantedFrom, truncation honest), or the config is INVALID_INPUT', () => {
+    let accepted = 0;
+    fc.assert(
+      fc.property(config, fc.nat({ max: 0xffff }), (c, seed) => {
+        const o = opts({ ...c, head: c.wantedFrom + c.span });
+        if (!covers(c)) {
+          expect(codeOf(() => alignedScanRange(o, seededRng(seed + 1)))).toBe('INVALID_INPUT');
+          return;
+        }
+        accepted++;
+        const r = alignedScanRange(o, seededRng(seed + 1));
+        expect(r.fromBlock).toBeLessThanOrEqual(c.wantedFrom);
+        expect(r.toBlock).toBeGreaterThanOrEqual(c.wantedFrom);
+        expect(r.truncated).toBe(r.toBlock < o.head);
+      }),
+      { seed: 0x6d68, numRuns: 400 },
+    );
+    expect(accepted).toBeGreaterThan(50);
+  });
+  it('property: resuming at toBlock + 1 strictly advances, terminates at the head and leaves no gap', () => {
+    fc.assert(
+      fc.property(config, fc.nat({ max: 0xffff }), (c, seed) => {
+        fc.pre(covers(c));
+        const head = c.wantedFrom + c.span;
+        const rng = seededRng(seed + 1);
+        let wantedFrom = c.wantedFrom;
+        for (let calls = 0; calls <= c.span + 1; calls++) {
+          const r = alignedScanRange(opts({ ...c, wantedFrom, head }), rng);
+          expect(r.fromBlock).toBeLessThanOrEqual(wantedFrom); // no gap: the plan starts at or before the resume point
+          expect(r.toBlock).toBeGreaterThanOrEqual(wantedFrom);
+          if (!r.truncated) {
+            expect(r.toBlock).toBe(head);
+            return;
+          }
+          expect(r.toBlock + 1).toBeGreaterThan(wantedFrom); // strictly advances
+          wantedFrom = r.toBlock + 1;
+        }
+        expect.unreachable('resume loop did not terminate');
+      }),
+      { seed: 0x6d68, numRuns: 300 },
+    );
   });
 });

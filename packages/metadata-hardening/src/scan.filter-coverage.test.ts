@@ -136,20 +136,30 @@ describe('MH-SCAN-2 alignedScanRange: bounds and shape', () => {
   });
   it('bounds the request budget and window count (regression: 50 000 windows were allowed)', () => {
     expect(codeOf(() => alignedScanRange({ ...o, maxRequests: 10_001 }))).toBe('INVALID_INPUT');
-    expect(alignedScanRange({ ...o, head: 100_000, maxRequests: 10_000, windowSize: 1 }).windows).toHaveLength(10_000);
+    // maxExtraGrids 0: a 10 000-block budget must cover the lookback (EV-3), as it does for one grid.
+    expect(alignedScanRange({ ...o, head: 100_000, maxRequests: 10_000, windowSize: 1, maxExtraGrids: 0 }).windows).toHaveLength(10_000);
     expect(codeOf(() => alignedScanRange({ ...o, grid: 2 ** 53 }))).toBe('INVALID_INPUT');
   });
   it('never overflows safe-integer arithmetic near the top of the range', () => {
-    const r = alignedScanRange({ chainId: 31337, wantedFrom: Number.MAX_SAFE_INTEGER - 10, head: Number.MAX_SAFE_INTEGER - 1, windowSize: 4 }, seededRng(1));
+    // grid 64: the 200-block budget (4 x 50) must cover the lookback (EV-3); before, this plan ended below wantedFrom.
+    const r = alignedScanRange({ chainId: 31337, wantedFrom: Number.MAX_SAFE_INTEGER - 10, head: Number.MAX_SAFE_INTEGER - 1, windowSize: 4, grid: 64 }, seededRng(1));
     for (const w of r.windows) {
       expect(Number.isSafeInteger(w.from)).toBe(true);
       expect(Number.isSafeInteger(w.to)).toBe(true);
     }
+    expect(r.toBlock).toBe(Number.MAX_SAFE_INTEGER - 1);
   });
   it('property: windows are contiguous, ordered, cover the aligned start, and truncation is honest', () => {
     fc.assert(
       fc.property(fc.nat({ max: 1_000_000 }), fc.nat({ max: 50_000 }), fc.integer({ min: 1, max: 5000 }), fc.integer({ min: 1, max: 60 }), (from, span, windowSize, maxRequests) => {
-        const r = alignedScanRange({ chainId: 31337, wantedFrom: from, head: from + span, windowSize, maxRequests }, seededRng(from + 1));
+        const o = { chainId: 31337, wantedFrom: from, head: from + span, windowSize, maxRequests };
+        // EV-3: a budget below (1 + 1) default grids cannot reach wantedFrom and is refused.
+        if (windowSize * maxRequests < 2 * 10_000) {
+          expect(codeOf(() => alignedScanRange(o, seededRng(from + 1)))).toBe('INVALID_INPUT');
+          return;
+        }
+        const r = alignedScanRange(o, seededRng(from + 1));
+        expect(r.toBlock).toBeGreaterThanOrEqual(from);
         expect(r.fromBlock % 10_000).toBe(0);
         expect(r.fromBlock).toBeLessThanOrEqual(from);
         expect(r.windows[0]?.from).toBe(r.fromBlock);

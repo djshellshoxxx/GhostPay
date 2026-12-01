@@ -213,7 +213,11 @@ export interface AlignedScanOptions {
   readonly maxExtraGrids?: number;
   /** `getLogsMaxRange`, default 1000. */
   readonly windowSize?: number;
-  /** Request budget, default 50 (`logs.ts` `maxRequests`). */
+  /**
+   * Request budget, default 50 (`logs.ts` `maxRequests`). `windowSize * maxRequests` must be at
+   * least `(maxExtraGrids + 1) * grid` (defaults: 50 000 >= 20 000), so a plan always reaches
+   * `wantedFrom` even with the deepest lookback.
+   */
   readonly maxRequests?: number;
 }
 
@@ -222,7 +226,10 @@ export interface AlignedScan {
   readonly fromBlock: number;
   readonly toBlock: number;
   readonly windows: readonly { readonly from: number; readonly to: number }[];
-  /** True when the budget cut the range short: the tail was NOT scanned. */
+  /**
+   * True when the budget cut the range short: the tail was NOT scanned. Resume with
+   * `wantedFrom: toBlock + 1`; `toBlock >= wantedFrom` always, so each resume moves forward.
+   */
   readonly truncated: boolean;
   /** Results below this block are already known: discard locally (dedupe). */
   readonly discardBefore: number;
@@ -235,6 +242,9 @@ export interface AlignedScan {
  * @remarks Always scans forward from the aligned start in `windowSize` windows, at most
  * `maxRequests`. `truncated` is set honestly. Does NOT hide that this IP scans GhostPay
  * announcements. Cost: extra requests.
+ * @throws {MetadataHardeningError} `UNSUPPORTED_CHAIN`; `INVALID_INPUT` for an option out of range,
+ * including a budget (`windowSize * maxRequests`) below `(maxExtraGrids + 1) * grid`: such a plan
+ * could end before `wantedFrom`, and resuming at `toBlock + 1` would never advance.
  */
 export function alignedScanRange(opts: AlignedScanOptions, rng?: RandomSource): AlignedScan {
   requireRecord(opts, 'options');
@@ -247,6 +257,9 @@ export function alignedScanRange(opts: AlignedScanOptions, rng?: RandomSource): 
   requireInput(Number.isSafeInteger(extra) && extra >= 0 && extra <= 100, 'lookback out of range');
   requireInput(Number.isSafeInteger(windowSize) && windowSize >= 1, 'window out of range');
   requireInput(Number.isSafeInteger(maxRequests) && maxRequests >= 1 && maxRequests <= MAX_REQUESTS, 'budget out of range');
+  // The deepest lookback is `wantedFrom % grid` plus `extra` whole grids: at most `(extra + 1) * grid - 1`
+  // blocks. A budget that covers it makes `toBlock >= wantedFrom` for every plan (exact: bigint).
+  requireInput(BigInt(windowSize) * BigInt(maxRequests) >= BigInt(extra + 1) * BigInt(grid), 'request budget cannot cover the lookback');
   requireInput(Number.isSafeInteger(opts.wantedFrom) && opts.wantedFrom >= 0, 'wantedFrom out of range');
   requireInput(Number.isSafeInteger(opts.head) && opts.head >= opts.wantedFrom, 'head must be >= wantedFrom');
   const back = extra === 0 ? 0 : randomInt(extra + 1, rng);
