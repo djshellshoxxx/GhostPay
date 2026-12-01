@@ -46,6 +46,8 @@ export function parseInvoiceLink(link: string, opts: InvoiceLinkOptions = {}): I
   if (link.length > MAX_INVOICE_LINK_LENGTH) return fail('TOO_LONG');
   const m = LINK.exec(link);
   if (!m) return fail('INVALID_LINK');
+  // Scheme and host ignore case, but the envelope decoder requires the fragment prefix verbatim.
+  if (!link.slice(link.indexOf('#')).startsWith(INVOICE_FRAGMENT_PREFIX)) return fail('INVALID_LINK');
   const scheme = m[1]!.toLowerCase();
   const host = m[2]!.toLowerCase();
   const port = m[3];
