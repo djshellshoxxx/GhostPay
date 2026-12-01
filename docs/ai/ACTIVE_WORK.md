@@ -2,7 +2,7 @@
 
 Worker: cloud Claude Code worker, branch `claude/modest-tesla-wzgtf3`, base main `0934ea094cb1db90293b74d2d1e9d9324e09a883`.
 Owned paths (new files only, plus this claim): `scripts/release/verify-core-retention.mjs`,
-`scripts/tests/core-retention.test.mjs`, `docs/release/CORE_PRIVACY_RETENTION.md`. No product, contract, dependency,
+`scripts/tests/release-core-retention.test.mjs`, `docs/release/CORE_PRIVACY_RETENTION.md`. No product, contract, dependency,
 workflow, activation-flag or stopped-product change; `apps/web/scripts/stoppedProducts.mjs` and
 `scripts/release/verify-release-exclusions.mjs` are read only. Not touched: `packages/metadata-hardening`, #813, pool PRs #799-#808.
 Acceptance: every AGENTS.md shared-core mechanism mapped to source-verified owning modules, guarding tests and lean-route
