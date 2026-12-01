@@ -1,3 +1,11 @@
+# Invoice/QR shared-core completion composition — 2026-12-01
+
+- Worker: Codex branch-completion worker `/root/branch_completion`; branch `integration/core-completion-20261201`; base `0934ea094cb1db90293b74d2d1e9d9324e09a883`; isolated checkout `wt-core-completion-20261201`.
+- Released exact donor heads: invoice `c5dab3d1216522a15fc79e6eb372f90cd5829e5c` (runtime `ae35e2f1d9b158fbe6d4c8134af3313e28fb3324`) and QR `856e768e5afb3484355c4d7ce25c89c0b281b2c9` (runtime `027d5858d31f27e98fef51e677f23a86850245fb`). Owner explicitly transferred publication/integration-candidate ownership to this task; original donor refs and prepared invoice PR form are preserved.
+- Own only this additive registry entry, local ancestry-preserving composition/union resolutions, and `docs/handoffs/CORE_INVOICE_QR_COMPLETION_20261201.md`. Preserve exact donor runtime/tests and all current-main files; no new behavior is planned. All ten stopped products remain excluded; CP-5 consent, feature-qualification tooling, recovery, scanner, journal and other workers remain separately owned.
+- Acceptance: preserve both donor heads as ancestors; verify donor runtime/test blobs and complete ACTIVE_WORK entries; run both full package suites with unchanged coverage thresholds on Node 22.23.5, package typecheck/lint/build, direct exported web consumer tests, whitespace/secrets checks and independent source review. Record actual failures and limitations without weakening guards. Hosted CI and legitimate coordinator integration remain separate gates.
+- Execution plan: (1) commit this claim; (2) merge released heads with additive registry union only; (3) configure ignored local dependency links; (4) run and inspect qualification; (5) record source-pinned handoff and commit. No remote writes, main writes, integration-lease changes, donor-ref edits, deployment or activation.
+
 # Static guide footer keyboard navigation
 
 Codex owns the page heading and footer link in `apps/web/{help,privacy}.html` and the matching
