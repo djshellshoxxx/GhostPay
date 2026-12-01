@@ -1,3 +1,10 @@
+# Cancel local QR image decoding — 2026-12-01
+
+- Worker: Codex QR image coordinator; branch `fix/qr-image-cancel-20261201`; base `0934ea094cb1db90293b74d2d1e9d9324e09a883`. Separate worktree; invoice-link publication and all recovery work remain with their owners.
+- Own only `packages/qr-exchange/src/readers.ts`, new focused image-cancellation regression tests, this additive claim and `docs/handoffs/QR_IMAGE_CANCEL_20261201.md`. All 196 open PR head/base pairs refreshed with no reader overlap; no distinct donor repair was found. Existing reader claims shipped in main.
+- Deliverable: promptly reject an aborted upload with fixed `ABORTED`, close the owned bitmap exactly once even if native QR capability probing or detection is still pending, and ignore late native settlement. No late native image detection or software fallback after cancellation. Preserve ordinary native/fallback decoding and existing input/dimension/size limits.
+- Acceptance: regression-first deferred native promises, late resolve/reject and reentrant cancellation cases; no unhandled late rejection, decoded text or duplicate cleanup. Run package unit/integration/regression coverage, bounded cancellation interleavings, build/typecheck/lint/secrets and separate source/security review. No camera auto-start, network, dependency, cryptographic, dormant-feature, contract or deployment change. Main merges remain subject to the held integration lease.
+
 # Static guide footer keyboard navigation
 
 Codex owns the page heading and footer link in `apps/web/{help,privacy}.html` and the matching
