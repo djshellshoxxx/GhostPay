@@ -70,12 +70,19 @@ export function attemptTxDigest(chainId: number, from: string, to: string, data:
   return keccak256(toBytes(JSON.stringify([chainId, from.toLowerCase(), to.toLowerCase(), data.toLowerCase(), value.toString()])));
 }
 
+// Identify browser backing stores at successful capture, not at the time a late wallet result arrives.
+// The identity registry itself does not keep settled stores alive.
+const browserStores = new WeakSet<AttemptStorage>();
+
 /** Durable journal store shared by this browser's tabs; `undefined` only outside a browser (no journal is kept there). */
 export function browserAttemptStorage(): AttemptStorage | undefined {
   if (typeof window === 'undefined') return undefined;
   try {
     const store: unknown = window.localStorage;
-    return store === null || store === undefined ? fail() : store as AttemptStorage;
+    if (store === null || store === undefined) return fail();
+    const captured = store as AttemptStorage;
+    browserStores.add(captured);
+    return captured;
   } catch { return fail(); }
 }
 function legacyAttemptStorage(): LegacyAttemptStorage | undefined {
@@ -231,6 +238,17 @@ interface ReturnedAttempt {
 // The stable backing store owns this fallback, never an ephemeral IndexedDB staging store or a route component.
 // No expiry or lock cleanup: a returned hash remains evidence even after its originating view loses authority.
 const returnedAttempts = new WeakMap<AttemptStorage, Map<string, ReturnedAttempt>>();
+// Retain only browser stores with outstanding evidence. The last committed entry removes its store;
+// this also keeps unsaved evidence reachable while the browser's storage accessor is unavailable.
+const pendingBrowserStores = new Set<AttemptStorage>();
+
+function trackBrowserOutcome(storage: AttemptStorage): void {
+  if (!browserStores.has(storage)) {
+    // An explicit store may be the actual browser store; recognize it only by a successful identity check.
+    try { browserAttemptStorage(); } catch { /* Never classify an arbitrary explicit store as browser storage. */ }
+  }
+  if (browserStores.has(storage)) pendingBrowserStores.add(storage);
+}
 function notifyAttempts(): void {
   if (typeof window !== 'undefined') window.dispatchEvent(new Event(ATTEMPT_JOURNAL_EVENT));
 }
@@ -243,11 +261,7 @@ function guardUnload(event: BeforeUnloadEvent): void {
 }
 function syncUnloadGuard(): void {
   if (typeof window === 'undefined') return;
-  let pending: boolean;
-  try {
-    const store = browserAttemptStorage();
-    pending = store !== undefined && (returnedAttempts.get(store)?.size ?? 0) > 0;
-  } catch { pending = false; } // Without browser storage no browser-store outcome can be retained.
+  const pending = pendingBrowserStores.size > 0;
   if (pending === unloadGuarded) return;
   // Best effort: an embedding without event targets loses only the prompt, never the retained hash or its write.
   try {
@@ -256,9 +270,20 @@ function syncUnloadGuard(): void {
     unloadGuarded = pending;
   } catch { /* The in-page unsaved notice still states the open-tab limitation. */ }
 }
+// This fallback is for retained evidence only, never for durable reads, admission, or writes.
+// If the accessor fails and identity is ambiguous, refuse rather than mixing stores.
+function retainedBrowserStore(): AttemptStorage | undefined {
+  try { return browserAttemptStorage(); }
+  catch (error) {
+    const [retained] = pendingBrowserStores;
+    if (pendingBrowserStores.size === 1 && retained !== undefined) return retained;
+    throw error;
+  }
+}
+
 /** Hashes awaiting a complete durable write; usable for owner-scoped recovery even when the durable read fails. */
 export function readReturnedAttempts(storage?: AttemptStorage): readonly WalletAttempt[] {
-  const store = storage ?? browserAttemptStorage();
+  const store = storage ?? retainedBrowserStore();
   return store === undefined ? [] : [...(returnedAttempts.get(store)?.values() ?? [])].map((entry) => entry.record);
 }
 function persistReturnedAttempt(storage: AttemptStorage, key: string, entry: ReturnedAttempt, access: JournalAccess): Promise<void> {
@@ -284,7 +309,9 @@ function persistReturnedAttempt(storage: AttemptStorage, key: string, entry: Ret
       finishAttempt(entry.record, entry.record.hash!, store);
     }, { ...access, unboundedWait: true }, () => { committed = true; });
     if (!committed) return fail();
-    if (returnedAttempts.get(storage)?.get(key) === entry) returnedAttempts.get(storage)?.delete(key);
+    const entries = returnedAttempts.get(storage);
+    if (entries?.get(key) === entry) entries.delete(key);
+    if (entries?.size === 0) pendingBrowserStores.delete(storage);
     syncUnloadGuard();
     notifyAttempts();
   }).finally(() => { entry.inFlight = undefined; });
@@ -312,6 +339,7 @@ export function finishReturnedAttempt(
     inFlight: undefined,
   };
   entries.set(key, entry);
+  trackBrowserOutcome(storage);
   syncUnloadGuard();
   const pending = persistReturnedAttempt(storage, key, entry, access);
   notifyAttempts();

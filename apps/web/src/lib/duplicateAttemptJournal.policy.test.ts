@@ -8,7 +8,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   ATTEMPT_JOURNAL_KEY, assertAttemptAdmission, beginAttempt, clearAttempt, finishAttempt, finishReturnedAttempt,
-  addReplacement, inspectAttemptJournalMirror, readAttempts, readReturnedAttempts, recordAttemptNonce, withAttemptJournal,
+  addReplacement, inspectAttemptJournalMirror, readAttempts, readReturnedAttempts, recordAttemptNonce, retryReturnedAttempts, withAttemptJournal,
   type AttemptStorage, type WalletAttempt,
 } from './duplicateAttemptJournal';
 
@@ -925,7 +925,7 @@ describe('QA-I1: unload protection for retained browser outcomes', () => {
     const access = { lockManager: createTestLocks(), legacyStorage: null };
     const interrupted = {
       ...access,
-      lockManager: { request: async () => { throw new Error('synthetic lock interruption'); } },
+      lockManager: { request: () => Promise.reject(new Error('synthetic lock interruption')) },
     };
     // Disposable jsdom journal, not a production reset or recovery procedure.
     await updateJournalSnapshot(() => ({ result: undefined, snapshot: '[]' }));
@@ -958,13 +958,18 @@ describe('QA-I1: unload protection for retained browser outcomes', () => {
         { ...first, status: 'submitted', hash: firstHash },
         { ...second, status: 'submitted', hash: secondHash },
       ]);
+      // Retained evidence remains readable; authoritative reads and retry still refuse
+      // while the accessor is unavailable. No explicit-store bypass of durable persistence.
+      expect(readReturnedAttempts()).toEqual(readReturnedAttempts(browserStore));
+      expect(() => readAttempts()).toThrow();
+      await expect(retryReturnedAttempts()).rejects.toThrow();
       expect(browserStore.getItem(ATTEMPT_JOURNAL_KEY)).toBe(before);
       restoreAccessor();
       restoreAccessor = undefined;
       await finishReturnedAttempt(first, firstHash, access, browserStore);
       guardStates.push(unloadBlocked());
       expect(readReturnedAttempts(browserStore)).toEqual([{ ...second, status: 'submitted', hash: secondHash }]);
-      await finishReturnedAttempt(second, secondHash, access, browserStore);
+      await retryReturnedAttempts();
       guardStates.push(unloadBlocked());
       expect(readReturnedAttempts(browserStore)).toEqual([]);
       const saved = await updateJournalSnapshot((snapshot) => ({ result: snapshot, snapshot: snapshot as string }));
@@ -992,12 +997,13 @@ describe('QA-I1: unload protection for retained browser outcomes', () => {
     const access = { storage: store, lockManager: createTestLocks() };
     const interrupted = {
       ...access,
-      lockManager: { request: async () => { throw new Error('synthetic lock interruption'); } },
+      lockManager: { request: () => Promise.reject(new Error('synthetic lock interruption')) },
     };
     try {
       expect(unloadBlocked()).toBe(false);
       await expect(finishReturnedAttempt(attempt, hash, interrupted)).rejects.toThrow();
       expect(readReturnedAttempts(store)).toEqual([{ ...attempt, status: 'submitted', hash }]);
+      expect(readReturnedAttempts()).toEqual([]);
       expect(unloadBlocked()).toBe(false);
       await finishReturnedAttempt(attempt, hash, access);
       expect(readReturnedAttempts(store)).toEqual([]);
