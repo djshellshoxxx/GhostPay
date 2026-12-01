@@ -99,7 +99,7 @@ try {
   const chainOnly = process.env.POOL_BROWSER_CHAIN_ONLY;
   if (chainOnly !== undefined && chainOnly !== '1') throw new Error('Invalid browser chain qualification mode');
   if (chainOnly === '1') {
-    assert.equal(browserName, 'chromium');
+    assert.equal(browser.browserType().name(), browserName, 'Direct self-signing must use the selected engine');
     const { qualifyBrowserChain } = await import('./browser-chain-qualification.mjs');
     await qualifyBrowserChain({ root, browser, origin, fixtures, requests, violations });
   } else {

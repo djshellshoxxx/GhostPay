@@ -55,15 +55,13 @@ jobs:
         run: ./node_modules/.bin/playwright install --with-deps "$POOL_BROWSER_ENGINE"
       - name: Prove both circuits inside the browser and verify independently
         run: timeout 10m node packages/pool-circuits/scripts/run-browser-proof-qualification.mjs
-      # Reuse the reviewed local-only artifacts above. Run this once, not per browser.
-      - name: Install pinned Foundry for the existing local-chain harness
-        if: matrix.browser == 'chromium'
+      # Reuse reviewed local-only artifacts; the existing Node harness runs once, direct browser signing runs on every engine.
+      - name: Install pinned Foundry for local-chain qualification
         uses: foundry-rs/foundry-toolchain@dba66c27052e63476d886f22216e119ba7e615bf # v1.9.2
         with:
           version: v1.8.5
           cache: false
       - name: Build existing local pool contract fixtures
-        if: matrix.browser == 'chromium'
         working-directory: packages/pool-contracts
         run: forge build --force
       - name: Require the existing signed local-chain pool journey (no skips)
@@ -101,7 +99,6 @@ jobs:
           console.log('Local-chain pool qualification: 6/6 reviewed cases passed, zero skips; local-only, not browser signing or production qualification.');
           NODE
       - name: Require direct browser self-signing on existing local contracts
-        if: matrix.browser == 'chromium'
         env:
           POOL_BROWSER_CHAIN_ONLY: '1'
         run: |
@@ -114,5 +111,5 @@ jobs:
         run: rm -rf packages/pool-circuits/build packages/pool-circuits/.tools
 
       - name: Remove local chain build artifacts
-        if: always() && matrix.browser == 'chromium'
+        if: always()
         run: rm -rf packages/pool-contracts/out packages/pool-contracts/cache
