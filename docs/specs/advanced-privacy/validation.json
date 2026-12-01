@@ -1,0 +1,30 @@
+{
+  "schema": "ghostpay.advanced-privacy-doc-validation/v1",
+  "checked_at_utc": "2026-12-01T14:42:36.063647+00:00",
+  "baseline": "0934ea094cb1db90293b74d2d1e9d9324e09a883",
+  "markdown_files_checked": 14,
+  "local_links_checked": 103,
+  "distinct_external_links_recorded_not_fetched": 118,
+  "distinct_immutable_github_links": 73,
+  "errors": [],
+  "document_sha256": {
+    "COMPOSITION.md": "aa8863475c50a6075467cd3a41cead8d273da16155a7e42604753fb8ba6f1fcd",
+    "confidential/DEVELOPMENT.md": "c22a8752d39f4b325d2c6006cc411eb2b8489f35126bff2cf39d323437aa650e",
+    "confidential/ENGINEERING.md": "63d5ad223241b90d9ddef2f23ba9021e42c375370c9e7bebe4a40cbc3795d6f4",
+    "confidential/RESEARCH.md": "4b3503c4f54eab4404af83b329024cca2f5699655152cd1564e9771f1b9e1a92",
+    "network/DEVELOPMENT.md": "6b560cb8f45f2d3e1a1e5ed99fc3ffca64af497d6a2156f8087db434984978ab",
+    "network/ENGINEERING.md": "8d716fefc1a797e050087c742ca6ee6ed3ebd83a394436e8ab227f8d6f2f6c61",
+    "network/RESEARCH.md": "0b795e6be2ab0e98362fb0dbfb694d336374f593b89c1d3c0ef895c8bd334bf1",
+    "README.md": "5e3880715609af8900c00c0ca8164ec971c12eec4d10c9594d542800ee7f49e1",
+    "RESEARCH_NOTES.md": "791389f3227aab8bfc8db6c121ff7c9ad4aa26f5dfea20b872021016008326f8",
+    "shielded/DEVELOPMENT.md": "cf62dd36e34fa57c4f3508bf9e38924b53906b67140bb3b0d97a4e3b895449f8",
+    "shielded/ENGINEERING.md": "ad43c56ed2f75189729f02f1c220efeaa4376a43d9bad69c4ce39e917bb076e0",
+    "shielded/RESEARCH.md": "fae37a4188cd2356167371c00189b6637294db2830012f5898c1ca3de7a71af5",
+    "SUPPORTING_PRIVACY.md": "0f18408f16252eaea014e63ac937f7d9a4764ca7b6dfda5bd67dbc55e9d15eb4"
+  },
+  "limits": [
+    "Structural local-link/anchor/fence checks only; no external URL status validation.",
+    "No runtime tests, upstream builds, benchmarks or cryptographic qualification.",
+    "Validation.md excluded from digest map to avoid a recursive evidence hash."
+  ]
+}

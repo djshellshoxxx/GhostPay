@@ -1,0 +1,15 @@
+# Advanced privacy specifications — research checkpoint
+
+- Date: 2026-12-01; worker: Codex research coordinator plus shielded, network and confidential research lanes.
+- Branch: `docs/advanced-privacy-specs-20261201`; integration baseline `0934ea094cb1db90293b74d2d1e9d9324e09a883`.
+- Owned paths: new `docs/specs/advanced-privacy/`, this handoff and one additive `docs/ai/ACTIVE_WORK.md` entry. Existing runtime/recovery owners and original future/donor refs preserved.
+- Deliverable: [portfolio and scope map](../specs/advanced-privacy/README.md), three engineering/developer/research sets, shared execution/recovery/consent contract, nine supporting mechanism specifications, source-pinned branch/GitHub reuse notes and reproducible structural validation.
+- Main corrections: existing PoCs misreported as unbuilt; private scanning baseline already integrated; protocol/SDK version drift; checksum vs cryptographic proof distinction; native public-exit limits; stale-restore allocation ambiguity; private fee outputs require a compatible protocol; provider/license/audit/authority gates are explicit.
+- Engineering readiness: bounded local source-reconciliation, fixture/test design and specified pure-adapter tasks are identified; full shielded/CT/private-service activation remains gated. No deployment, mainnet, new hosted program, custom cryptography, chain expansion or stopped product resumed.
+- Verification: authoritative [documentation record](../specs/advanced-privacy/VALIDATION.md) and [machine-readable result](../specs/advanced-privacy/validation.json). Product tests and app-wide security qualification are not claimed for this docs-only change.
+- Executed evidence: structural checker exit 0 (14 documents, 103 local links/anchors, 73 immutable GitHub links, zero errors); existing repository secret scanner exit 0; separate bounded recognizable-secret-pattern scan covered 17 added bundle/handoff files with zero matching files; staged whitespace check exit 0. The secret checks are bounded and do not constitute a security audit.
+- Existing runtime milestones still on remote: invoice `c5dab3d1216522a15fc79e6eb372f90cd5829e5c`; QR image cancellation `856e768e5afb3484355c4d7ce25c89c0b281b2c9`, freshly rechecked through remote refs. No merge/CI claim follows from branch existence.
+- Integration: main and integration-lock refs remained at `0934ea094cb1db90293b74d2d1e9d9324e09a883` and `489f8d50b8382433381b981d00ad9b170197d7e2` on latest check. No lease mutation or main merge. Inspect live coordination state before any future merge; expiry alone grants no ownership.
+- Next primary runtime feature: recover compatible unique shielded browser-prover/note-recovery work at freshly verified donor heads; resolve conservation/change/reorg/restore allocation requirements before qualifying a selected driver. Keep research parallel and integrate one feature at a time.
+
+The task-branch checkpoint is identified by Git history and remote ref after publication; this file intentionally does not self-reference an impossible containing-commit hash.

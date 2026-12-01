@@ -5420,3 +5420,9 @@ respective owners. Use disposable fixtures and record only sanitized results.
 ## November 27 audit — approved Pages payment origin
 
 Worker Codex origin, branch `audit/nov27-origin-87060`, base `b890a76603b924829fdbe2b4fb2c5626f0cf4e36`. Own the Pages build origin, lean manifest and wallet gates, smoke origin checks, corresponding workflow arguments, docs and regressions. Preserve the signed manifest, on-chain read-back, shared-testnet decision and explicit local fixture. Acceptance requires zero wallet requests on origin mismatch, working approved-origin payment and manifest-free demo, and an independent post-deployment origin check. Coordinate workflow hunks with the deployment archive worker.
+
+## Advanced privacy research and implementation specifications — 2026-12-01
+
+Worker: Codex research coordinator; branch `docs/advanced-privacy-specs-20261201`; base `0934ea094cb1db90293b74d2d1e9d9324e09a883`.
+Owns new `docs/specs/advanced-privacy/`, this additive claim, and `docs/handoffs/ADVANCED_PRIVACY_SPECS_20261201.md` only. Three research lanes own disjoint subdirectories: `shielded/`, `network/`, `confidential/`; coordinator owns portfolio, composition, supporting privacy, validation and evidence index. Existing source, old imported specifications, active runtime PRs, recovery work, release flags and integration lease remain outside this claim.
+Acceptance: audit existing specs against pinned source; cite current primary research and GitHub implementations; record exact upstream versions/licenses and reuse restrictions where inspected; provide engineering requirements plus developer tasks, data/recovery contracts, negative tests and integration gates; label unresolved decisions and unmeasured budgets; verify documentation references; no deployment, activation, dependency or runtime change. No main merge without legitimate integration ownership and required review/CI.
