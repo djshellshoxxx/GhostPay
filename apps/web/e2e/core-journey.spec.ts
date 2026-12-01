@@ -439,6 +439,44 @@ async function scan(page: Page, opts: { fromStart?: boolean } = {}): Promise<voi
   await expect(page.getByText(/^Finished\./)).toBeVisible({ timeout: 30_000 });
 }
 
+/** Value-free request trace for one synthetic payment; records only this seller page's RPC traffic. */
+function paymentScanReads(page: Page, payment: MinedPayment): string[] {
+  const reads: string[] = [];
+  page.on('request', (request) => {
+    if (request.method() !== 'POST' || new URL(request.url()).origin !== RPC) return;
+    const body: unknown = request.postDataJSON();
+    if (typeof body !== 'object' || body === null || !('method' in body) || !('params' in body) || !Array.isArray(body.params)) return;
+    const params: readonly unknown[] = body.params;
+    const first = params[0];
+    if (body.method === 'eth_blockNumber') reads.push('head');
+    if (body.method === 'eth_getBlockByNumber' && first === quantity(payment.block)) reads.push('payment-block');
+    if (typeof first === 'string' && first.toLowerCase() === payment.hash.toLowerCase()) {
+      if (body.method === 'eth_getTransactionReceipt') reads.push('payment-receipt');
+      if (body.method === 'eth_getTransactionByHash') reads.push('payment-transaction');
+    }
+    if (body.method === 'eth_getLogs' && typeof first === 'object' && first !== null && 'fromBlock' in first && 'toBlock' in first) {
+      const { fromBlock, toBlock } = first;
+      if (typeof fromBlock === 'string' && /^0x[0-9a-f]+$/i.test(fromBlock) &&
+          typeof toBlock === 'string' && /^0x[0-9a-f]+$/i.test(toBlock) &&
+          BigInt(fromBlock) <= BigInt(payment.block) && BigInt(toBlock) >= BigInt(payment.block)) reads.push('payment-range');
+    }
+  });
+  return reads;
+}
+
+function expectFreshPaymentScan(reads: readonly string[]): void {
+  expect(reads.filter((read) => read === 'payment-receipt' || read === 'payment-transaction').sort())
+    .toEqual(['payment-receipt', 'payment-transaction']);
+  const receipt = reads.indexOf('payment-receipt');
+  const transaction = reads.indexOf('payment-transaction');
+  const firstEvidence = Math.min(receipt, transaction);
+  expect(reads.slice(0, firstEvidence)).toContain('payment-range');
+  expect(reads.slice(0, firstEvidence)).toContain('payment-block');
+  // The receipt and transaction may arrive in either order, but both precede the final canonical/depth checks.
+  expect(reads.slice(Math.max(receipt, transaction) + 1, Math.max(receipt, transaction) + 3))
+    .toEqual(['payment-block', 'head']);
+}
+
 async function expectVerifiedMatch(page: Page, payment: MinedPayment): Promise<void> {
   await expect(page.getByText(/Finished\. 1 announcements checked, 1 payments found\./)).toBeVisible();
   await expect(scanMatches(page)).toHaveCount(1);
@@ -787,7 +825,7 @@ async function latePaymentJourney(browser: Browser, scenario: 'reorg' | 'missing
   test.setTimeout(120_000);
   await withChain(browser, async (sim, open) => {
     const s = await openSeller(open);
-    if (scenario !== 'unlinked-recovery') await saveVault(s); // The reorg cases also restore after reload.
+    await saveVault(s); // Every scenario qualifies the same seller's durable history after a reload.
     const link = await createShortInvoice(s, 1, true);
     const { invoice } = await parseFragment(new URL(link).hash);
     const digest = `0x${bytesToHex(calculateInvoiceDigest(invoice))}`;
@@ -844,15 +882,56 @@ async function latePaymentJourney(browser: Browser, scenario: 'reorg' | 'missing
       await expect(saved).toBeVisible();
       await expect(accept).toHaveCount(0);
       await expect(amountPaid).toHaveCount(0);
+      await expect(s.getByRole('button', { name: 'Start scan' })).toBeEnabled();
 
+      const reads = paymentScanReads(s, late);
       sim.head = healthyHead;
       await scan(s);
-      const checkpoint = s.getByText(/^A checkpoint exists at block \d+\.$/);
-      expect(await checkpoint.innerText()).toBe(`A checkpoint exists at block ${late.block}.`);
+      // Historical journal replay now revalidates the old payment in this first healthy resume. Advancing the
+      // checkpoint is acceptable only with fresh evidence and a still-uncredited, explicit seller decision.
+      expectFreshPaymentScan(reads);
+      await expect(registration).toContainText('Verified late transfer — invoice decision pending');
+      await expect(accept).toBeEnabled();
       await expect(amountPaid).toHaveCount(0);
+      await expect(saved).toBeVisible();
+
+      const repeatedAt = reads.length;
       await scan(s);
+      expectFreshPaymentScan(reads.slice(repeatedAt));
       await expect(saved).toBeVisible();
       await expect(registration).toContainText('Verified late transfer — invoice decision pending');
+      await expect(amountPaid).toHaveCount(0);
+      await expect(resume).toBeChecked();
+
+      await s.reload();
+      await nav(s).getByRole('button', { name: 'Seller keys' }).click();
+      await keysView(s).getByLabel('Vault passphrase', { exact: true }).fill(VAULT_PASS);
+      await keysView(s).getByRole('button', { name: 'Unlock saved vault' }).click();
+      await kdfExpect(keysView(s).getByText('Encrypted vault unlocked. Seller keys are back in memory.')).toBeVisible();
+      await nav(s).getByRole('button', { name: 'Scan and receive' }).click();
+      await s.getByLabel('Chain', { exact: true }).selectOption({ label: 'Base Sepolia' });
+      await ledger.getByRole('button', { name: 'Unlock encrypted reconciliation vault' }).click();
+      await expect(registration).toBeVisible();
+      await expect(saved).toBeVisible();
+      await expect(scanMatches(s)).toHaveCount(0);
+      await expect(accept).toHaveCount(0);
+      await expect(amountPaid).toHaveCount(0);
+
+      // A failed historical read after reload must preserve the journal without granting current evidence.
+      sim.unavailableHeader = late.block;
+      await s.getByRole('button', { name: 'Start scan' }).click();
+      await expect(s.getByTestId('private-scan-state')).toContainText('Interrupted by a recoverable error. The last committed checkpoint is unchanged.');
+      await expect(s.getByRole('button', { name: 'Start scan' })).toBeEnabled();
+      await expect(saved).toBeVisible();
+      await expect(accept).toHaveCount(0);
+      await expect(amountPaid).toHaveCount(0);
+      sim.unavailableHeader = undefined;
+      const recoveredAt = reads.length;
+      await scan(s);
+      expectFreshPaymentScan(reads.slice(recoveredAt));
+      await expect(saved).toBeVisible();
+      await expect(registration).toContainText('Verified late transfer — invoice decision pending');
+      await expect(accept).toBeEnabled();
       await expect(amountPaid).toHaveCount(0);
       await expect(resume).toBeChecked();
     }

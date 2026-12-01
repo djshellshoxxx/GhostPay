@@ -180,10 +180,30 @@ describe('C, D, F: matching payments and receipt verification', () => {
     expect(methods(txSpecific(rows('D'))).filter((m) => m === 'eth_getTransactionReceipt')).toHaveLength(3);
   });
 
-  it('D: each confirmation is its own round trip that follows a fresh head read, so it is not batched with the others', () => {
+  it('D: each payment gets a receipt/transaction pair, then a canonical block and fresh head before the next pair', () => {
     const r = rows('D');
     const receiptIdx = r.map((x, i) => (x.method === 'eth_getTransactionReceipt' ? i : -1)).filter((i) => i >= 0);
-    for (const i of receiptIdx) expect(r.slice(Math.max(0, i - 3), i).some((x) => x.method === 'eth_blockNumber'), String(i)).toBe(true);
+    expect(receiptIdx).toHaveLength(3);
+    for (const [pair, start] of receiptIdx.entries()) {
+      const roundTrip = r.slice(start, receiptIdx[pair + 1] ?? r.length);
+      expect(methods(txSpecific(roundTrip))).toEqual(['eth_getTransactionReceipt', 'eth_getTransactionByHash']);
+      const transaction = roundTrip.findIndex((x) => x.method === 'eth_getTransactionByHash');
+      expect(methods(roundTrip.slice(transaction + 1, transaction + 3))).toEqual(['eth_getBlockByNumber', 'eth_blockNumber']);
+    }
+  });
+
+  it('I: both providers finish their payment lookups before canonical blocks and fresh confirmation heads', () => {
+    const r = rows('IA');
+    const evidence = txSpecific(r);
+    expect(evidence.map((x) => [x.role, x.method])).toEqual([
+      ['primary', 'eth_getTransactionReceipt'], ['primary', 'eth_getTransactionByHash'],
+      ['secondary', 'eth_getTransactionReceipt'], ['secondary', 'eth_getTransactionByHash'],
+    ]);
+    const lastEvidence = r.findIndex((x) => x === evidence.at(-1));
+    const confirmation = r.slice(lastEvidence + 1, lastEvidence + 5);
+    expect(methods(confirmation)).toEqual(['eth_getBlockByNumber', 'eth_getBlockByNumber', 'eth_blockNumber', 'eth_blockNumber']);
+    expect(confirmation.slice(0, 2).map((x) => x.role).sort()).toEqual(['primary', 'secondary']);
+    expect(confirmation.slice(2).map((x) => x.role).sort()).toEqual(['primary', 'secondary']);
   });
 
   it('F: verification traffic is limited to those lookups plus exact block reads; no balance or eth_call', () => {

@@ -1,9 +1,15 @@
 # GhostPay scan RPC call graph and disclosure measurements
 
 Status: **research evidence, level T (deterministic mock) plus S (source inspection). Not a privacy certification.**
-Source base: `main` at `60824005b89611aea2b16d3355378eebf072eedb`; branch `claude/priv-t02-rpc-disclosure`.
+Historical source base: `main` at `60824005b89611aea2b16d3355378eebf072eedb`; branch `claude/priv-t02-rpc-disclosure`.
 Reproduce: `cd apps/web && npx vitest run src/lib/scanDisclosure.test.ts src/test/rpcDisclosure.test.ts --coverage=false`.
 Regenerate the table: `GHOSTPAY_DISCLOSURE_REPORT=/tmp/report.md npx vitest run src/lib/scanDisclosure.test.ts --coverage=false`.
+
+Confirmation-order update for the scanner follow-up based on #784 at `3f3e69cb0d21033e149d4a0f56852ca874929408`:
+the verifier reads receipt and transaction evidence from every configured provider, then rechecks each payment block
+and reads fresh heads. The revised disclosure regression checks this order for one and two providers, while retaining
+the payment-specific request counts and endpoint/data-minimization assertions. The operation inventory and numerical
+table below retain their historical source scope; they are not new measurements of this follow-up.
 
 Nothing here was measured against a live provider, a real network, Tor, a proxy or a browser. The synthetic chain, the
 synthetic seller and every address and hash in the fixtures are fake. The instrumentation stores parameter classes,
@@ -79,7 +85,8 @@ non-matching twin is exactly two transaction-specific requests"), not absolute t
    announcer and the announcement event topic, spans at most one grid window (1000) and is grid-aligned or clamped to the head. Zero
    address-specific and zero recipient-specific requests in all scenarios.
 2. **A matched router payment is visible.** It adds exactly one `eth_getTransactionReceipt` and one
-   `eth_getTransactionByHash` for the payment's transaction hash, each preceded by a fresh head read. A non-matching twin
+   `eth_getTransactionByHash` for the payment's transaction hash. In the current verifier, both lookups finish on all
+   configured providers before canonical payment-block checks and fresh confirmation-head reads. A non-matching twin
    with the same public footprint sends neither (C versus N; D versus N3).
 3. **The number of matches is visible.** Three matched payments produce three pairs, issued one at a time (D).
 4. **A rejected candidate does not always stay quiet.** A wrong view tag adds nothing (E1 equals the baseline shape). A
