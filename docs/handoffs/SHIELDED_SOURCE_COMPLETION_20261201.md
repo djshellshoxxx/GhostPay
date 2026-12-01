@@ -42,6 +42,7 @@ Environment: Node 24.22.3, npm 11.19.1. Locked installation completed with `npm 
 | `npm test -w @ghostpay/pool-sdk` | 127/127 passed; coverage gates unchanged and passed (99.19% statements, 97.13% branches, 99.16% functions, 100% lines) |
 | `npm run typecheck -w @ghostpay/pool-prover -w @ghostpay/pool-sdk` | Passed |
 | Prover lint and final SDK lint | Passed |
+| ESLint for the two browser specifications and their fixture entry points | Passed |
 | `npm run build:libs` | Passed across all repository libraries |
 | Staged `npm run ci:scan-secrets` and `git diff --cached --check` | Passed |
 
@@ -51,7 +52,7 @@ The initial SDK lint was started before the secret-box declaration build finishe
 
 The [#805 qualification run 46614449286](https://github.com/djshellshoxxx/GhostPay/actions/runs/46614449286) at the exact carrier above records:
 
-- Chromium, Firefox and WebKit: 82/82 mandatory circuit cases on each engine, real commitment/withdrawal proofs with independent verification and negative controls, cancellation/worker closure, fresh-context encrypted recovery and the SDK journey.
+- Each Chromium, Firefox and WebKit matrix job passed the 82-case Node circuit suite and separately ran the real-browser commitment/withdrawal proof harness, including independent verification and negative controls, cancellation/worker closure, fresh-context encrypted recovery and the SDK journey.
 - Each engine: actual browser signing of approval, deposit and withdrawal transactions against existing local Anvil contracts, with independent envelope/proof checks, receipts, balances, spent-nullifier checks and fresh-context encrypted recovery.
 - Chromium: the existing six-case Node local-chain harness passed with zero skips; it deliberately runs once.
 
