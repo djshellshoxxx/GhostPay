@@ -283,43 +283,105 @@ export function alignedScanRange(opts: AlignedScanOptions, rng?: RandomSource): 
 }
 
 /**
+ * Keys {@link dedupeLogs} has already returned. A `Map` also records each key's block, so
+ * {@link pruneSeen} can roll it back with the store; a `Set` can only be cleared.
+ */
+export type SeenLogs = Set<string> | Map<string, bigint>;
+
+/**
  * MH-SCAN-2 R2: drops logs older than `discardBefore` and logs already seen, keeping first sight.
  *
- * @param keyOf Stable unique key per log, e.g. `${txHash}:${logIndex}`.
+ * @param seen Keys already returned. It is part of the announcement store: whenever stored
+ * announcements are dropped (a `chain-adapters` `reorg.rolledBackTo`, a cursor reset, a rescan),
+ * drop their keys too, with {@link pruneSeen} for a `Map` or `seen.clear()` for a `Set`. A stale
+ * key silently drops the re-fetched log: a payment the store no longer holds.
+ * @param keyOf Unique key per log, bound to its block. Default: the log's `id`, which
+ * `chain-adapters` sets to `${blockHash}:${logIndex}` (`ScannedAnnouncement.id`); a log without a
+ * non-empty string `id` is then `INVALID_INPUT`. Never key on the transaction hash: it is optional
+ * (absent hashes collide) and a re-included transaction keeps it in another block.
+ * @throws {MetadataHardeningError} `INVALID_INPUT`, `LIMIT_EXCEEDED`; `seen` is untouched on error.
  */
+export function dedupeLogs<T extends { readonly blockNumber: number | bigint; readonly id: string }>(
+  logs: readonly T[],
+  discardBefore: number,
+  seen: SeenLogs,
+): T[];
 export function dedupeLogs<T extends { readonly blockNumber: number | bigint }>(
   logs: readonly T[],
   discardBefore: number,
-  seen: Set<string>,
+  seen: SeenLogs,
   keyOf: (l: T) => string,
+): T[];
+export function dedupeLogs<T extends { readonly blockNumber: number | bigint }>(
+  logs: readonly T[],
+  discardBefore: number,
+  seen: SeenLogs,
+  keyOf?: (l: T) => string,
 ): T[] {
   requireArray(logs, 'logs', MAX_LOGS);
   requireInput(Number.isSafeInteger(discardBefore) && discardBefore >= 0, 'discardBefore out of range');
-  if (Object.prototype.toString.call(seen) !== '[object Set]') fail('seen must be a Set');
-  requireFunction(keyOf, 'keyOf');
+  const kind = Object.prototype.toString.call(seen);
+  if (kind !== '[object Set]' && kind !== '[object Map]') fail('seen must be a Set or a Map');
+  if (keyOf !== undefined) requireFunction(keyOf, 'keyOf');
   // Validate and key every log first so a bad entry leaves `seen` untouched.
   const keyed: { log: T; key: string; block: bigint }[] = [];
   for (const l of logs) {
     requireInput(isRecord(l), 'log needs a block number');
     const bn: unknown = l.blockNumber; // read once: the value checked is the value compared
     requireInput(isBlockNumber(bn), 'log needs a block number');
-    let key: unknown;
-    try {
-      key = keyOf(l);
-    } catch {
-      throw new MetadataHardeningError('INVALID_INPUT', 'log key function failed');
-    }
-    requireInput(typeof key === 'string', 'log key must be a string');
-    keyed.push({ log: l, key, block: BigInt(bn) });
+    keyed.push({ log: l, key: keyOf === undefined ? idKey(l) : callerKey(keyOf, l), block: BigInt(bn) });
   }
   const out: T[] = [];
   for (const { log, key, block } of keyed) {
     if (block < BigInt(discardBefore)) continue;
     if (seen.has(key)) continue;
-    seen.add(key);
+    if (kind === '[object Map]') (seen as Map<string, bigint>).set(key, block);
+    else (seen as Set<string>).add(key);
     out.push(log);
   }
   return out;
+}
+
+/** The default dedupe key: the log's own `id` (`chain-adapters`: `${blockHash}:${logIndex}`). */
+function idKey(l: Record<string, unknown>): string {
+  const id = l['id'];
+  requireInput(typeof id === 'string' && id.length > 0, 'log needs a string id');
+  return id;
+}
+
+/** Runs the caller's key function; a throw or a non-string becomes a typed error without its text. */
+function callerKey<T>(keyOf: (l: T) => string, l: T): string {
+  let key: unknown;
+  try {
+    key = keyOf(l);
+  } catch {
+    throw new MetadataHardeningError('INVALID_INPUT', 'log key function failed');
+  }
+  requireInput(typeof key === 'string', 'log key must be a string');
+  return key;
+}
+
+/**
+ * MH-SCAN-2 R2: forgets the keys of logs at or above `fromBlock`, so the next {@link dedupeLogs}
+ * returns them again. Call it with the block from which stored announcements were dropped
+ * (`chain-adapters` `reorg.rolledBackTo`), in the same step.
+ *
+ * @param seen A `Map` that {@link dedupeLogs} filled (a `Set` has no blocks: clear it instead).
+ * @returns How many keys were removed.
+ * @throws {MetadataHardeningError} `INVALID_INPUT` for a non-`Map`, a negative or non-integer
+ * `fromBlock`, or an entry whose block is not a non-negative bigint; nothing is removed then.
+ */
+export function pruneSeen(seen: Map<string, bigint>, fromBlock: number | bigint): number {
+  if (Object.prototype.toString.call(seen) !== '[object Map]') fail('seen must be a Map');
+  requireInput(isBlockNumber(fromBlock), 'fromBlock out of range');
+  const from = BigInt(fromBlock);
+  const drop: string[] = [];
+  for (const [key, block] of seen as Map<string, unknown>) {
+    requireInput(typeof block === 'bigint' && block >= 0n, 'seen holds a bad block number');
+    if (block >= from) drop.push(key);
+  }
+  for (const key of drop) seen.delete(key);
+  return drop.length;
 }
 
 const MAX_LOGS = 1_000_000;

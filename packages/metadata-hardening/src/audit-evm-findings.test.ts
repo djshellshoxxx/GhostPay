@@ -5,7 +5,7 @@ import { decodeFunctionData, encodeFunctionData, parseAbi } from 'viem';
 import { describe, expect, it } from 'vitest';
 import { buildDirectPayment, type DirectPaymentInput } from './direct.js';
 import { MetadataHardeningError } from './guard.js';
-import { alignedScanRange, type AlignedScanOptions } from './scan.js';
+import { alignedScanRange, dedupeLogs, pruneSeen, type AlignedScanOptions } from './scan.js';
 import { CANONICAL_ANNOUNCER } from './tags.js';
 import { constRng, seededRng } from './testutil.testutil.js';
 
@@ -176,5 +176,72 @@ describe('EV-3 alignedScanRange: every plan reaches wantedFrom, so resuming alwa
       }),
       { seed: 0x6d68, numRuns: 300 },
     );
+  });
+});
+
+describe('EV-5 dedupeLogs: block-bound keys, and `seen` rolled back together with the store', () => {
+  interface Ann {
+    readonly blockNumber: bigint;
+    readonly blockHash: string;
+    readonly logIndex: number;
+    readonly transactionHash?: string;
+    readonly id: string;
+  }
+  /** Shape of a chain-adapters `ScannedAnnouncement` (only the fields dedupe touches). */
+  const ann = (blockNumber: bigint, hashByte: string, logIndex: number, transactionHash?: string): Ann => {
+    const blockHash = `0x${hashByte.repeat(32)}`;
+    return { blockNumber, blockHash, logIndex, ...(transactionHash === undefined ? {} : { transactionHash }), id: `${blockHash}:${String(logIndex)}` };
+  };
+  it('reorg rollback (audit scenario): pruning `seen` with the dropped announcements keeps the re-fetched payment', () => {
+    const seen = new Map<string, bigint>();
+    const payment = ann(100n, 'a1', 3);
+    let store = dedupeLogs([payment], 0, seen);
+    expect(store).toEqual([payment]);
+    // chain-adapters FetchResult.reorg = { rolledBackTo: 0n }: drop stored announcements >= 0, and their keys.
+    const rolledBackTo = 0n;
+    store = store.filter((a) => a.blockNumber < rolledBackTo);
+    expect(pruneSeen(seen, rolledBackTo)).toBe(1);
+    store = [...store, ...dedupeLogs([payment], 0, seen)]; // block 100 was not reorged: same log again
+    expect(store).toEqual([payment]);
+  });
+  it('pruneSeen removes exactly the keys at or above the rollback block', () => {
+    const seen = new Map<string, bigint>();
+    const [a, b, c] = [ann(5n, '01', 0), ann(9n, '02', 0), ann(10n, '03', 1)];
+    dedupeLogs([a, b, c], 0, seen);
+    expect([...seen.entries()]).toEqual([[a.id, 5n], [b.id, 9n], [c.id, 10n]]);
+    expect(pruneSeen(seen, 9)).toBe(2);
+    expect([...seen.keys()]).toEqual([a.id]);
+    expect(dedupeLogs([a, b, c], 0, seen)).toEqual([b, c]);
+    expect(pruneSeen(seen, 11n)).toBe(0);
+  });
+  it('the default key is the block-bound `id`: announcements without a transaction hash are not collapsed', () => {
+    const [a1, a2] = [ann(10n, '01', 0), ann(11n, '02', 0)];
+    expect(dedupeLogs([a1, a2], 0, new Set<string>())).toEqual([a1, a2]);
+    // The same transaction re-included in a reorged block (new blockHash, same logIndex) is a new log.
+    const tx = `0x${'cc'.repeat(32)}`;
+    const seen = new Set<string>();
+    expect(dedupeLogs([ann(200n, 'b1', 0, tx)], 0, seen)).toHaveLength(1);
+    expect(dedupeLogs([ann(200n, 'b2', 0, tx)], 0, seen)).toHaveLength(1);
+  });
+  it('a Set `seen` is rolled back with clear(), as documented', () => {
+    const seen = new Set<string>();
+    const payment = ann(100n, 'a1', 3);
+    expect(dedupeLogs([payment], 0, seen)).toHaveLength(1);
+    seen.clear();
+    expect(dedupeLogs([payment], 0, seen)).toEqual([payment]);
+  });
+  it('the default key needs a non-empty string id; nothing is recorded on error', () => {
+    const seen = new Map<string, bigint>();
+    for (const id of [undefined, null, 5, '', {}]) {
+      expect(codeOf(() => dedupeLogs([ann(1n, '01', 0), { blockNumber: 1n, id } as never], 0, seen))).toBe('INVALID_INPUT');
+    }
+    expect(seen.size).toBe(0);
+  });
+  it('pruneSeen validates its arguments and removes nothing on error', () => {
+    for (const s of [new Set<string>(), {}, null, [], 'x']) expect(codeOf(() => pruneSeen(s as never, 0))).toBe('INVALID_INPUT');
+    for (const b of [-1, 1.5, NaN, '5', null, -1n]) expect(codeOf(() => pruneSeen(new Map(), b as never))).toBe('INVALID_INPUT');
+    const bad = new Map<string, unknown>([['a', 5n], ['b', 'x'], ['c', 9n]]);
+    expect(codeOf(() => pruneSeen(bad as never, 0))).toBe('INVALID_INPUT');
+    expect(bad.size).toBe(3);
   });
 });

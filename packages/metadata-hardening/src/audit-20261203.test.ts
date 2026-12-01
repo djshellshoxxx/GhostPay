@@ -74,7 +74,7 @@ describe('EVM-2: the announced key and metadata are exactly the validated bytes'
     const meta = Uint8Array.from([pay.viewTag[0] as number]);
     Object.defineProperty(meta, Symbol.iterator, { value: function* () { for (let i = 0; i < 57; i++) yield 0xee; } });
     const r = buildDirectPayment({ ...base, ephemeralPublicKey: key, metadata: meta });
-    const args = decodeFunctionData({ abi: announceAbi, data: r.calls[1].data as `0x${string}` }).args;
+    const args = decodeFunctionData({ abi: announceAbi, data: r.calls[0].data as `0x${string}` }).args;
     expect(args[2]).toBe('0x' + Buffer.from(pay.ephemeralPublicKey).toString('hex'));
     expect(args[3]).toBe('0x' + (pay.viewTag[0] as number).toString(16).padStart(2, '0'));
   });
@@ -366,7 +366,7 @@ describe('lead review of a3f44296 (session 01KtKj8js7qBC4HdfskFxjiV)', () => {
     let reads = 0;
     const input = { ...base, get amount() { return reads++ === 0 ? 1n : 999n; } };
     const r = buildDirectPayment(input);
-    const t = decodeFunctionData({ abi: parseAbi(['function transfer(address,uint256) returns (bool)']), data: r.calls[0].data as `0x${string}` });
+    const t = decodeFunctionData({ abi: parseAbi(['function transfer(address,uint256) returns (bool)']), data: r.calls[1].data as `0x${string}` });
     expect(t.args[1]).toBe(1n);
     let kinds = 0;
     const native = { ...base, get asset() { return kinds++ === 0 ? { kind: 'native' as const } : { kind: 'erc20' as const, token: TOKEN }; } };
