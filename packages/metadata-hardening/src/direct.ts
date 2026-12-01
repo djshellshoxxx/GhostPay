@@ -34,7 +34,10 @@ export interface DirectPaymentInput {
 
 /** Result of {@link buildDirectPayment}. */
 export interface DirectPayment {
-  /** Exactly the transfer call then the announce call. */
+  /**
+   * Exactly the announce call, then the transfer call: two separate transactions, sent in this order
+   * (see the caller contract on {@link buildDirectPayment}).
+   */
   readonly calls: readonly [DirectCall, DirectCall];
   /** Pre-signing warning (MH-FEE-1 R2). */
   readonly warning: string;
@@ -76,14 +79,25 @@ function addr(a: unknown): string {
 }
 
 /**
- * MH-FEE-1: builds the two calls of a direct (no router) payment: asset transfer to the stealth
- * address, then `announce(1, stealth, ephemeralPubKey, metadata)` on the standard announcer.
+ * MH-FEE-1: builds the two calls of a direct (no router) payment: `announce(1, stealth,
+ * ephemeralPubKey, metadata)` on the standard announcer, then the asset transfer to the stealth
+ * address.
  *
  * @remarks Hides: the fee transfer/`FeeCollected` and router-topic enumeration (the log `caller` is
  * the payer). Does NOT hide payer, amount, token or time. Two txs can be separated in time.
  * Nothing is signed or sent here (pure calldata). Every field is re-checked at runtime: an unknown
  * `asset.kind` is rejected (it must never fall through to a native-value transfer), `amount` is a
  * bigint in 1..2^256-1, key and metadata are `Uint8Array`s.
+ *
+ * Caller contract: the two calls are separate transactions and never atomic. Funds without their
+ * announcement sit at an address the receiver never finds; an announcement without funds is
+ * harmless (the receiver's balance read decides "paid"). So:
+ * 1. Persist `stealthAddress`, `ephemeralPublicKey` and `metadata` before sending anything: they
+ *    are the only way to find or re-announce the payment.
+ * 2. Check that `eth_getCode(announcer)` is not `0x`: a call to an address without code succeeds
+ *    and emits nothing.
+ * 3. Send `calls[0]` (announce); send `calls[1]` (transfer) only after the announce receipt shows
+ *    success.
  *
  * @throws {MetadataHardeningError} `UNSUPPORTED_CHAIN`, `INVALID_INPUT`, `LIMIT_EXCEEDED` (metadata
  * over 1024 bytes), `POLICY_REJECTED` if the announcer or any target equals the router.
@@ -147,7 +161,8 @@ export function buildDirectPayment(input: DirectPaymentInput): DirectPayment {
       }),
       value: 0n,
     };
-    return { calls: [transfer, announce], warning: WARNING };
+    // Announcement first: if the second transaction never lands, no funds are stranded (EV-1).
+    return { calls: [announce, transfer], warning: WARNING };
   } catch {
     // viem error text embeds the encoded arguments; never forward it.
     throw new MetadataHardeningError('INVALID_INPUT', 'could not encode the payment calls');

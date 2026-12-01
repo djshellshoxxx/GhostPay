@@ -48,7 +48,7 @@ describe('MH-FEE-1 buildDirectPayment: unsupported inputs fail explicitly', () =
       expect(codeOf(() => buildDirectPayment({ ...base, amount: amount as never }))).toBe('INVALID_INPUT');
     }
     const max = (1n << 256n) - 1n;
-    expect(buildDirectPayment({ ...base, asset: { kind: 'erc20', token: TOKEN }, amount: max }).calls[0].label).toBe('transfer');
+    expect(buildDirectPayment({ ...base, asset: { kind: 'erc20', token: TOKEN }, amount: max }).calls[1].label).toBe('transfer');
     try {
       buildDirectPayment({ ...base, amount: 1n << 300n });
       expect.unreachable('an amount above 2^256-1 must be rejected');
@@ -88,8 +88,8 @@ describe('MH-FEE-1 buildDirectPayment: unsupported inputs fail explicitly', () =
 describe('MH-FEE-1 buildDirectPayment: output is exactly the documented calls', () => {
   it('encodes announce(1, stealth, key, metadata) and a value transfer for native', () => {
     const r = buildDirectPayment(base);
-    expect(r.calls[0]).toEqual({ label: 'transfer', to: STEALTH, data: '0x', value: 5n });
-    const dec = decodeFunctionData({ abi: parseAbi(['function announce(uint256,address,bytes,bytes)']), data: r.calls[1].data as `0x${string}` });
+    expect(r.calls[1]).toEqual({ label: 'transfer', to: STEALTH, data: '0x', value: 5n });
+    const dec = decodeFunctionData({ abi: parseAbi(['function announce(uint256,address,bytes,bytes)']), data: r.calls[0].data as `0x${string}` });
     expect(dec.args?.[0]).toBe(1n);
     expect((dec.args?.[1] as string).toLowerCase()).toBe(STEALTH);
     expect(dec.args?.[3]).toBe('0x07');
@@ -99,7 +99,7 @@ describe('MH-FEE-1 buildDirectPayment: output is exactly the documented calls', 
     const vm = await import('node:vm');
     const foreign = vm.runInNewContext('new Uint8Array([7])') as Uint8Array;
     expect(foreign instanceof Uint8Array).toBe(false);
-    expect(buildDirectPayment({ ...base, metadata: foreign }).calls[1].data).toContain('07');
+    expect(buildDirectPayment({ ...base, metadata: foreign }).calls[0].data).toContain('07');
   });
   it('does not mutate its input and is repeatable', () => {
     const input = Object.freeze({ ...base, asset: Object.freeze({ kind: 'erc20' as const, token: TOKEN }) });
