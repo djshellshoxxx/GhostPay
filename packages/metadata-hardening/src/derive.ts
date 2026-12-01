@@ -74,7 +74,9 @@ function checkSeed(seed: Uint8Array): void {
 
 const SIGNER_MODES: readonly string[] = ['per-invoice', 'per-chain', 'long-lived'];
 
+/** Big-endian u32 of the HKDF info. Refuses, never wraps, a value outside 0..2^32-1 (chain id, index, block). */
 function u32(n: number): Uint8Array {
+  requireInput(Number.isInteger(n) && n >= 0 && n <= U32_MAX, 'derivation field out of u32 range');
   const b = new Uint8Array(4);
   new DataView(b.buffer).setUint32(0, n, false);
   return b;
