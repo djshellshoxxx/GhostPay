@@ -1,3 +1,23 @@
+# Shielded source candidate completion review — 2026-12-01
+
+Worker: ChatGPT coordinator `980564a1d629`, with independent prover and SDK reviewers.
+Branch: `finish/shielded-source-review-20261201`.
+Base main: `0934ea094cb1db90293b74d2d1e9d9324e09a883`.
+Prepared source candidate: `a929bb52d1bed08fb8d09c3968713c57d3c9bb48`, as handed off in #801 cycle 49.
+Qualified test carrier: #805 `9fa8fbbe89b0108a2d26092ac24450e70c75bef9`.
+
+Own the source candidate's independent review and exact-head qualification, this additive registry entry,
+and `docs/handoffs/SHIELDED_SOURCE_COMPLETION_20261201.md`. Any demonstrated source defect is limited to
+the candidate's `packages/pool-prover/**`, `packages/pool-sdk/**`, and six pool browser fixture/spec paths,
+with a regression first. Preserve donor branches and all existing worker claims. The eleven carrier-only
+qualification/registry differences are not part of the source candidate.
+
+Acceptance: independently review prover transport and SDK recovery/synchronization; fix confirmed defects;
+run package tests, typecheck, lint, build and the candidate's full hosted CI; verify lean containment;
+record exact source/tree identities, observed results and remaining activation gates. No contract, circuit,
+dependency-version, chain-scope, production-route, deployment or stopped-product changes. Generation 79 is
+held externally; no lock acquisition or main merge without legitimate disposition and fresh integration checks.
+
 # Static guide footer keyboard navigation
 
 Codex owns the page heading and footer link in `apps/web/{help,privacy}.html` and the matching
