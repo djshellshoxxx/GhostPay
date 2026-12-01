@@ -55,6 +55,19 @@ export interface InvoiceKeys {
   readonly linkability: readonly string[];
 }
 
+/** Result of {@link deriveChainKeys}: one key set for a chain, not tied to an invoice index. */
+export interface ChainKeys {
+  readonly chainId: number;
+  /** `st:eth:0x...` meta-address of every invoice that uses this chain key. */
+  readonly metaAddress: string;
+  readonly keys: StealthKeySet;
+  /** The per-chain signer: the same key `deriveInvoiceKeys` gives with `signerMode: 'per-chain'`. */
+  readonly signer: SignerKey;
+  readonly signerMode: 'per-chain';
+  /** Honest UI strings: what still links invoices (PO-COR-4, spec MH-ID-1 R5). */
+  readonly linkability: readonly string[];
+}
+
 function checkSeed(seed: Uint8Array): void {
   requireInput(isBytes(seed) && seed.length >= 32, 'seed must be at least 32 bytes');
 }
@@ -98,14 +111,22 @@ function deriveKeySet(seed: Uint8Array, role: string, chainId: number | undefine
   return generateKeySet(streamRng(seed, infoFor(role, chainId, index)));
 }
 
-function deriveSigner(seed: Uint8Array, mode: SignerMode, chainId: number | undefined, index: number): SignerKey {
-  let ks: StealthKeySet;
-  if (mode === 'per-invoice') ks = deriveKeySet(seed, 'signer', chainId, index);
-  else if (mode === 'per-chain') ks = deriveKeySet(seed, 'signer', chainId, undefined);
-  else ks = deriveKeySet(seed, 'signer', undefined, undefined);
+/** Signer key pair: the first scalar of its own `signer` stream (the second is drawn and wiped). */
+function signerAt(seed: Uint8Array, chainId: number | undefined, index: number | undefined): SignerKey {
+  const ks = deriveKeySet(seed, 'signer', chainId, index);
   zeroize(ks.viewingSecret);
   return { publicKey: ks.spendingPublicKey, secret: ks.spendingSecret };
 }
+
+function deriveSigner(seed: Uint8Array, mode: SignerMode, chainId: number | undefined, index: number): SignerKey {
+  if (mode === 'per-invoice') return signerAt(seed, chainId, index);
+  if (mode === 'per-chain') return signerAt(seed, chainId, undefined);
+  return signerAt(seed, undefined, undefined);
+}
+
+const PER_CHAIN_SIGNER_LINK = 'Invoices on the same chain still share one signer key, so they stay linkable through it.';
+const PAYMENT_LINK =
+  'Payments still use the same router and payer wallet; sweeps to one destination re-link them; an out-of-band channel carrying two invoices links them.';
 
 /**
  * MH-ID-1 / MH-ID-2: derives the key set, meta-address and signer for invoice number `index`.
@@ -161,13 +182,11 @@ function derive(seed: Uint8Array, index: number, chainId: number | undefined, si
   if (signerMode === 'long-lived') {
     linkability.push('All invoices from this seller still share one signer key, so they stay linkable through it.');
   } else if (signerMode === 'per-chain') {
-    linkability.push('Invoices on the same chain still share one signer key, so they stay linkable through it.');
+    linkability.push(PER_CHAIN_SIGNER_LINK);
   } else {
     linkability.push('Buyers cannot pin this seller by signer: each invoice has a new signer key.');
   }
-  linkability.push(
-    'Payments still use the same router and payer wallet; sweeps to one destination re-link them; an out-of-band channel carrying two invoices links them.',
-  );
+  linkability.push(PAYMENT_LINK);
   return {
     index,
     chainId,
@@ -179,9 +198,34 @@ function derive(seed: Uint8Array, index: number, chainId: number | undefined, si
   };
 }
 
-/** MH-ID-2 convenience: per-chain keys for invoice index 0 combined with per-chain signer. */
-export function deriveChainKeys(seed: Uint8Array, chainId: number): InvoiceKeys {
-  return deriveInvoiceKeys(seed, 0, { chainId, signerMode: 'per-chain' });
+/**
+ * MH-ID-2 on its own: the chain-level key set and per-chain signer for `chainId`.
+ *
+ * @remarks The spec's `k_c = HKDF(seed, "ghostpay/mh/chain/v1" || u32be(chainId))`: the invoice index is
+ * absent from the HKDF info, so this is never the key of an invoice index
+ * (`deriveInvoiceKeys(seed, i, { chainId })`). The signer is the per-chain one, the same key
+ * `deriveInvoiceKeys` gives with `signerMode: 'per-chain'`.
+ *
+ * @throws {MetadataHardeningError} `INVALID_INPUT`, `UNSUPPORTED_CHAIN`.
+ * @security As for {@link deriveInvoiceKeys}: never persist or log `keys`/`signer.secret`.
+ */
+export function deriveChainKeys(seed: Uint8Array, chainId: number): ChainKeys {
+  checkSeed(seed);
+  assertTestnetChain(chainId);
+  const root = Uint8Array.from(seed);
+  try {
+    const keys = deriveKeySet(root, 'stealth', chainId, undefined);
+    return {
+      chainId,
+      metaAddress: encodeMetaAddress(keys),
+      keys,
+      signer: signerAt(root, chainId, undefined),
+      signerMode: 'per-chain',
+      linkability: [PER_CHAIN_SIGNER_LINK, PAYMENT_LINK],
+    };
+  } finally {
+    root.fill(0);
+  }
 }
 
 /**

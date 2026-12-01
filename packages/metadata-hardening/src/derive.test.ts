@@ -111,6 +111,20 @@ describe('MH-ID-2 per-chain keys', () => {
     expect(checkAnnouncement(ann, a.keys.viewingSecret, a.keys.spendingPublicKey).matches).toBe(true);
     expect(checkAnnouncement(ann, b.keys.viewingSecret, b.keys.spendingPublicKey).matches).toBe(false);
   });
+  it('the chain-level key is not the key of any invoice index (spec k_c: index absent)', () => {
+    for (const chainId of [31337, 11155111, 84532]) {
+      const chainKey = deriveChainKeys(SEED, chainId);
+      const invoices = deriveInvoiceKeyRange(SEED, 0, 16, { chainId });
+      expect(invoices.map((k) => k.metaAddress)).not.toContain(chainKey.metaAddress);
+      expect(invoices.map((k) => publicKeyHex(k.signer.publicKey))).not.toContain(publicKeyHex(chainKey.signer.publicKey));
+      expect(chainKey.chainId).toBe(chainId);
+      expect(chainKey).not.toHaveProperty('index');
+      // The signer is the per-chain one, shared with per-chain invoice keys on the same chain.
+      const perChain = deriveInvoiceKeys(SEED, 5, { chainId, signerMode: 'per-chain' });
+      expect(publicKeyHex(chainKey.signer.publicKey)).toBe(publicKeyHex(perChain.signer.publicKey));
+      expect(chainKey.signerMode).toBe('per-chain');
+    }
+  });
   it('refuses mainnet and unknown chains', () => {
     expect(() => deriveChainKeys(SEED, 1)).toThrowError(/testnet/);
     expect(() => deriveInvoiceKeys(SEED, 0, { chainId: 8453 })).toThrow(MetadataHardeningError);

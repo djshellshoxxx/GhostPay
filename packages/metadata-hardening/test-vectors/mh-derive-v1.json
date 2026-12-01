@@ -1,6 +1,6 @@
 {
   "name": "mh-derive-v1",
-  "about": "Known-answer vectors for @ghostpay/metadata-hardening deriveInvoiceKeys (MH-ID-1, MH-ID-2). Test values only: never fund anything derived from these seeds.",
+  "about": "Known-answer vectors for @ghostpay/metadata-hardening deriveInvoiceKeys and deriveChainKeys (MH-ID-1, MH-ID-2). Test values only: never fund anything derived from these seeds.",
   "generator": "packages/metadata-hardening/scripts/gen-derive-vectors.mjs: node:crypto HKDF and secp256k1 only; never imports the package, core-crypto or @noble",
   "derivation": [
     "info(role, chain, index) = label || 0x00 || role || 0x00 || chainPart || indexPart (label and role in ASCII)",
@@ -10,7 +10,8 @@
     "scalars: blocks read big-endian, kept when 1 <= v < n (secp256k1 group order), skipped otherwise",
     "stealth keys: spend = 1st, view = 2nd scalar of info('stealth', chain, index); metaAddress = 'st:eth:0x' || spendPub || viewPub (33-byte compressed, lowercase hex)",
     "signerPublicKey = 1st scalar of info('signer', chain, index) for per-invoice, info('signer', chain, none) for per-chain, info('signer', none, none) for long-lived",
-    "chainId null = option not set (chain-agnostic keys)"
+    "chainId null = option not set (chain-agnostic keys)",
+    "chain (deriveChainKeys): stealth keys of info('stealth', chain, none), index absent, and the per-chain signer"
   ],
   "seeds": {
     "s32": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20",
@@ -82,5 +83,13 @@
     {"seed":"s64","index":16909060,"chainId":84532,"signerMode":"per-invoice","metaAddress":"st:eth:0x0294b5ad6982706df610c51d0673def945d7f0ada7d1821fbb397ce01d802c8ca003fc261c00c578735d36033a2d2efa6aa9ae628753f21fa867e090339877b445b7","signerPublicKey":"025a92f003d68765843caa251884d142cf3fffdb5575f1b05e158a77a687fc8be0"},
     {"seed":"s64","index":16909060,"chainId":84532,"signerMode":"per-chain","metaAddress":"st:eth:0x0294b5ad6982706df610c51d0673def945d7f0ada7d1821fbb397ce01d802c8ca003fc261c00c578735d36033a2d2efa6aa9ae628753f21fa867e090339877b445b7","signerPublicKey":"026f93f1ce2132c05b80cb9d8dba67a64c08cf7bf10ab2ab6ea60c5cedbe3c9821"},
     {"seed":"s64","index":16909060,"chainId":84532,"signerMode":"long-lived","metaAddress":"st:eth:0x0294b5ad6982706df610c51d0673def945d7f0ada7d1821fbb397ce01d802c8ca003fc261c00c578735d36033a2d2efa6aa9ae628753f21fa867e090339877b445b7","signerPublicKey":"030c653c836650c4db3bc98e8ea62f176e7448c9a5920a947474e1251395d0ab6a"}
+  ],
+  "chain": [
+    {"seed":"s32","chainId":31337,"metaAddress":"st:eth:0x03aa3e96c1716d8f0ce8426e79e3adec813b753ddb2dabcb6c894474b50120b9db028dd5efd19fe5c5b14e34b5293c4ba562b417d81d34085214b7fefc95a43ec75f","signerPublicKey":"036b8048a1ad4cc510a21577dceb4444e830b9797e22d2685e87ecab4c8a59b4e6"},
+    {"seed":"s32","chainId":11155111,"metaAddress":"st:eth:0x0233e2e32a7324c7ebf2371843b2efecfa6650be889f953d5fa70aba0e9bef0ef003e5d4519b543405b5d87f64f030799fa39c8c5caaa5aad1c355165c6c55caeaf2","signerPublicKey":"02e8b524745b3f104c08c3fc19efb0c0138ec0a226b5b291ff51de647330df86f0"},
+    {"seed":"s32","chainId":84532,"metaAddress":"st:eth:0x03c6aec8910877f21762421fe24f84f80ec2c286b5a414f6c45e1618c88ded29a7022fc41f02a5652a54a886b7de5cfbfa5cb261848923e73d016efe3c948ff03169","signerPublicKey":"035475ecea43053a641e988b0b0b8bd3ee2b82bee36ea6aae2f3b188c77d23acfe"},
+    {"seed":"s64","chainId":31337,"metaAddress":"st:eth:0x038dd771a594d08e23ae5be23dde77d637e827b16e1d85ada147a7878237fc1f40025c15c42deff32375246b7b06f96170392e4dc12dcc5c9145ea1bcd9949ac4d1d","signerPublicKey":"035bfa1ce05451c123161fa4b1bd105079091a6568b52fe1237dbd1f842c0da592"},
+    {"seed":"s64","chainId":11155111,"metaAddress":"st:eth:0x0216181a63334c4de88f20467f497d5c7ae6f61769e4d250cafe83b071666e5b9d0334fe5262f76b07d6f376aec35ce09ac580310e22834a937d3d3707aac74a00d3","signerPublicKey":"039a5353eb7013db1a7f5662b7b02ba2e741e6f6ec862b301d9d4e3e1479ebfc01"},
+    {"seed":"s64","chainId":84532,"metaAddress":"st:eth:0x026838041c6ce7b2b47d01e716b053c9925f09a4833b6ca21f0d7d59f66590f845021108260fd4fb1aa4a4db8d39d6fd47d9204e9ab29503b6a946f67f26965661c6","signerPublicKey":"026f93f1ce2132c05b80cb9d8dba67a64c08cf7bf10ab2ab6ea60c5cedbe3c9821"}
   ]
 }

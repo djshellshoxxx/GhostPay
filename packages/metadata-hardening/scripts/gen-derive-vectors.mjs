@@ -1,4 +1,5 @@
-// Generates test-vectors/mh-derive-v1.json: known-answer vectors for deriveInvoiceKeys (MH-ID-1, MH-ID-2).
+// Generates test-vectors/mh-derive-v1.json: known-answer vectors for deriveInvoiceKeys and deriveChainKeys
+// (MH-ID-1, MH-ID-2).
 //
 // Independent of the code under test: it never imports @ghostpay/metadata-hardening, @ghostpay/core-crypto or
 // @noble/*. HKDF-SHA256 and secp256k1 come from node:crypto (OpenSSL), so the expected values are not derived from
@@ -100,9 +101,21 @@ function build() {
       }
     }
   }
+  // deriveChainKeys: the chain-level key k_c of the spec, with the invoice index absent from the info.
+  const chain = [];
+  for (const seed of Object.keys(seeds)) {
+    for (const chainId of [31337, 11155111, 84532]) {
+      chain.push({
+        seed,
+        chainId,
+        metaAddress: stealthMeta(seeds[seed], chainId, null),
+        signerPublicKey: signerPublicKey(seeds[seed], 'per-chain', chainId, null),
+      });
+    }
+  }
   return {
     name: 'mh-derive-v1',
-    about: 'Known-answer vectors for @ghostpay/metadata-hardening deriveInvoiceKeys (MH-ID-1, MH-ID-2). Test values only: never fund anything derived from these seeds.',
+    about: 'Known-answer vectors for @ghostpay/metadata-hardening deriveInvoiceKeys and deriveChainKeys (MH-ID-1, MH-ID-2). Test values only: never fund anything derived from these seeds.',
     generator: 'packages/metadata-hardening/scripts/gen-derive-vectors.mjs: node:crypto HKDF and secp256k1 only; never imports the package, core-crypto or @noble',
     derivation: [
       'info(role, chain, index) = label || 0x00 || role || 0x00 || chainPart || indexPart (label and role in ASCII)',
@@ -113,9 +126,11 @@ function build() {
       "stealth keys: spend = 1st, view = 2nd scalar of info('stealth', chain, index); metaAddress = 'st:eth:0x' || spendPub || viewPub (33-byte compressed, lowercase hex)",
       "signerPublicKey = 1st scalar of info('signer', chain, index) for per-invoice, info('signer', chain, none) for per-chain, info('signer', none, none) for long-lived",
       'chainId null = option not set (chain-agnostic keys)',
+      "chain (deriveChainKeys): stealth keys of info('stealth', chain, none), index absent, and the per-chain signer",
     ],
     seeds: Object.fromEntries(Object.entries(seeds).map(([k, v]) => [k, v.toString('hex')])),
     invoice,
+    chain,
   };
 }
 

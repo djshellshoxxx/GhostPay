@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import type { CompressedPoint } from '@ghostpay/core-crypto';
 import { hexToBytes } from '@noble/hashes/utils.js';
 import { describe, expect, it } from 'vitest';
-import { deriveInvoiceKeys, publicKeyHex, type DeriveOptions, type SignerMode } from './derive.js';
+import { deriveChainKeys, deriveInvoiceKeys, publicKeyHex, type DeriveOptions, type SignerMode } from './derive.js';
 import { SEED } from './testutil.testutil.js';
 
 interface InvoiceVector {
@@ -21,9 +21,17 @@ interface InvoiceVector {
   readonly signerPublicKey: string;
 }
 
+interface ChainVector {
+  readonly seed: string;
+  readonly chainId: number;
+  readonly metaAddress: string;
+  readonly signerPublicKey: string;
+}
+
 interface DeriveVectors {
   readonly seeds: Readonly<Record<string, string>>;
   readonly invoice: readonly InvoiceVector[];
+  readonly chain: readonly ChainVector[];
 }
 
 const V = JSON.parse(readFileSync(new URL('../test-vectors/mh-derive-v1.json', import.meta.url), 'utf8')) as DeriveVectors;
@@ -55,6 +63,15 @@ describe('MH-ID derive known-answer vectors (test-vectors/mh-derive-v1.json)', (
       return { ...v, metaAddress: k.metaAddress, signerPublicKey: publicKeyHex(k.signer.publicKey) };
     });
     expect(got).toEqual(V.invoice);
+  });
+
+  it('deriveChainKeys reproduces every chain vector exactly (invoice index absent from the info)', () => {
+    expect(new Set(V.chain.map((v) => `${v.seed}/${v.chainId}`)).size).toBe(Object.keys(V.seeds).length * CHAINS.length);
+    const got = V.chain.map((v) => {
+      const k = deriveChainKeys(seedOf(v.seed), v.chainId);
+      return { ...v, metaAddress: k.metaAddress, signerPublicKey: publicKeyHex(k.signer.publicKey) };
+    });
+    expect(got).toEqual(V.chain);
   });
 
   it('the committed file equals a fresh run of the independent node:crypto generator (--check)', () => {
