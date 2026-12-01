@@ -1,3 +1,11 @@
+# Invoice fragment prefix consistency — 2026-12-01
+
+- Worker: Codex invoice-exchange coordinator; branch `fix/invoice-fragment-case-20261201`; base `0934ea094cb1db90293b74d2d1e9d9324e09a883`.
+- Own only `packages/payment-uri/src/invoice-link.ts`, new `packages/payment-uri/src/invoice-link.fragment-case.test.ts`, this additive claim and `docs/handoffs/INVOICE_FRAGMENT_CASE_20261201.md`. The recovery qualification branch and its checkout remain with their existing worker.
+- Defect: case-insensitive URL matching also accepts a changed-case `#gpi=v1.` prefix and silently normalizes it. The invoice envelope decoder and builder require the exact prefix; accepted browser hashes should equal the returned fragment. No security bypass or released UI exploit is claimed.
+- Acceptance: regression first; refuse all noncanonical prefix-case variants with fixed `INVALID_LINK`; preserve mixed-case schemes/hosts, payload case, localhost opt-in, allowlists, size/port/path checks and typed errors. Run package tests with coverage, build, typecheck, lint, bounded variant fuzz and independent feature review before publication. No crypto, deployment, dependency or dormant-product change.
+- Ownership: all 196 open PR inventories checked, with complete local diffs for 17 capped inventories; none owns the invoice-link source or dedicated new test. Punycode/QR assembler donors already integrated. Main merges require legitimate integration-lease reconciliation; no expired-lease takeover.
+
 # Static guide footer keyboard navigation
 
 Codex owns the page heading and footer link in `apps/web/{help,privacy}.html` and the matching
