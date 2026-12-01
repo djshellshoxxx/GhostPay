@@ -7,6 +7,8 @@
 5. **Integrate:** Recheck heads and conflicting PRs; do not overwrite another worker; request review and let required CI gate merging.
 6. **Handoff:** Record exact SHAs, evidence, incomplete work, blockers and next independent task.
 
+For unfinished core/privacy features, use the [per-feature qualification tools and worker guide](../testing/feature-qualification/README.md) alongside the owning full suites. Record deterministic seed/profile, source/tool identity and genuine pass/fail/blocked outcomes. Keep missing browser/contract/recovery/audit evidence explicit; synthetic test success is not feature completion or activation authority.
+
 ## Model routing
 Use stronger reasoning models for architecture, cryptographic correctness, security, difficult bugs and integration. Use faster models for bounded docs, simple tests and mechanical cleanup, subject to review.
 

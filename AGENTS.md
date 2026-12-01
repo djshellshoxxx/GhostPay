@@ -11,6 +11,9 @@ Use a dedicated branch per task. Before edits, record worker, branch, base SHA, 
 ## Quality
 Prefer minimal changes. Add regression tests for behavioral fixes; run relevant tests, build, lint and security checks when available. Report commands and actual outcomes; never claim unrun checks passed. No secrets in commits. Do not mark a feature complete without acceptance evidence.
 
+### Feature qualification tools (current and future workers)
+Before claiming an unfinished core/privacy feature complete, read [the qualification worker guide](docs/testing/feature-qualification/README.md) and its per-feature registry, run the applicable seeded campaign plus the normal owning suites, and record seed/profile/source hashes and all failed/blocked/missing acceptance. These tools use bounded local synthetic fixtures; passing helpers/fakes do not certify browser, contract, privacy topology, independent recovery or cryptographic qualification. Missing implementations and excluded products never become green completion evidence. Preserve strict failing acceptance oracles and coordinate with the source owner. The guide records the Haiku provider blocker and disjoint worker handoffs; do not claim worker activity or substitute models without authorization.
+
 ## Integration
 Do not force-push shared branches or merge failing changes. Check PR overlap, dependencies and release behavior. Keep handoffs source-pinned, concise and current.
 

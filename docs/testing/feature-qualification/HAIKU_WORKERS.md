@@ -1,0 +1,21 @@
+# Haiku worker allocation and restart instructions
+
+The owner requested Haiku agents for parallel test tooling on 2026-12-01. Installed Claude Code 2.1.332 accepted a bounded print-mode request with `--model haiku`, tools disabled and one turn. The provider returned HTTP 400 `Credit balance is too low`, zero model usage and no model work. No Haiku campaign authorship, test execution or review is claimed. A user question about using available economical Codex agents remains pending; do not silently change the requested worker model.
+
+The coordinator can independently build the common local runner and tests while this is unresolved. A future worker must recheck provider availability and current source/claims before dispatch. Do not change authentication, billing, provider routing, security permissions or use a model fallback to work around the credit error.
+
+## Disjoint parallel tasks once Haiku is available or the owner selects another model
+
+Each worker reads AGENTS.md, the [guide](README.md), registry, relevant advanced engineering specs and current active claims. Task branch is `test/feature-qualification-tools-20261201`, initial base `39df53bdcf05a90c831564bce448cf932f84d611`; re-pin its actual head before restarting because the coordinator is authoring tools there. Scope is **testing**, never a source/contract/runtime fix or feature activation. Do not change another lane, shared runner, registry, instructions, package/lock files, original tests, CI, Git refs, lease or main.
+
+| Worker | Owned new directory | Task / deliverable |
+| --- | --- | --- |
+| Haiku core | `tools/feature-qualification/campaigns/core/` | Extend source-backed invoice/QR/journal/recovery/retention/roles/receipt/artifact campaigns. Add missing async fault/recovery oracles, deterministic shrinking seeds and bounded stress. Verify actual API semantics and approved vectors; no new backup/crypto format. Report existing source failures and tested limits. |
+| Haiku network | `tools/feature-qualification/campaigns/network/` | Extend source-backed scan/PIR/light/quorum/transport/composition/metadata tests. Cover operation races and every executor entry point; preserve CP-5 failure until repaired by its owner. Inject local ports only; do not treat mock HPKE/headers/replica agreement as proof or completeness. |
+| Haiku settlement | `tools/feature-qualification/campaigns/settlement/` | Extend native/external pool/conservation/change/reorg, CT/decryption/ACL gates, payer authorization and sweep scenarios. No actual proof setup/download, contract deployment, third-party call or cryptographic implementation. Block missing adapters and record protocol/recovery gates. |
+
+Acceptance for every task: code changes limited to owned tests; meaningful oracles against the actual current source; seed replay and negative controls; finite resource limits; no `.skip`, `.todo`, `.fails` or weakened assertions hiding a selected failure; normal configuration remains dormant; exact commands/outcomes and residual acceptance gaps. No passing test may be described as full feature completion. Existing source defects must be preserved as failing qualification and handed to their active source owner.
+
+Run through the installed CLI only after availability is established, following its current help/official documentation. `--model haiku` requests Haiku; validate the returned actual model usage before naming the worker model. Use bounded turns/cost and explicit tool/path scope without permission bypass. Prefer read-only proposal/review output first; the coordinator reviews/applies changes and runs tests. Do not send raw credentials, real private records or keys to any worker. Print-mode structured output and tool restrictions are documented in the [official CLI reference](https://code.claude.com/docs/en/cli-reference).
+
+On finishing, hand off the exact source head, files, commands, seed/profile and tool hashes, passed/failed/blocked counts, minimized synthetic reproductions, missing backend/browser/crypto evidence, ownership and next task. Raw model/session output stays local and is not proof of executed tests. Future agents discover this guide through the additive AGENTS/WORKFLOW links once the branch is legitimately integrated.

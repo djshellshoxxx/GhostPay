@@ -1,0 +1,18 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "rootDir": "../..",
+    "baseUrl": "../..",
+    "types": ["node", "vite/client"],
+    "allowJs": true,
+    "checkJs": false,
+    "jsx": "react-jsx",
+    "paths": {
+      "@ghostpay/*": ["packages/*/src/index.ts"],
+      "@ghostpay/net-transport/browser": ["packages/net-transport/src/browser.ts"],
+      "@ghostpay/ux-vault/portable": ["packages/ux-vault/src/portable.ts"]
+    }
+  },
+  "include": ["campaigns/**/*.ts", "lib/no-network.ts"]
+}
