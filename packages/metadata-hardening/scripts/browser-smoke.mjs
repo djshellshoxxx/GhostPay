@@ -1,17 +1,25 @@
 #!/usr/bin/env node
 /**
- * Real-browser smoke test for @ghostpay/metadata-hardening (manual, not part of CI).
+ * Real-browser smoke test for @ghostpay/metadata-hardening (CI job `metadata-hardening-smoke`, also runnable by hand).
  *
- * Bundles `dist/index.js` for the browser, loads it in headless Chromium and checks that
+ * Usage: node scripts/browser-smoke.mjs [--browser chromium|firefox|webkit]   (default chromium)
+ *
+ * Bundles `dist/index.js` for the browser, loads it in the chosen headless engine and checks that
  *   A. deterministic results are byte-identical to Node's,
- *   B. `findUnsafeAnchors` agrees with the browser's own HTML parser (DOMParser),
- *   C. `verifySri` is never MORE permissive than Chromium's Subresource Integrity enforcement,
- *   D. a `buildCsp` string is accepted by Chromium without parse warnings and enforced,
+ *   B. `findUnsafeAnchors` agrees with the engine's own HTML parser (DOMParser),
+ *   C. `verifySri` is never MORE permissive than the engine's Subresource Integrity enforcement,
+ *   D. a `buildCsp` string is accepted by the engine without parse warnings and enforced,
  *   E. none of this makes a network request.
+ * The checks and their strictness are identical for every engine. Only engine mechanics differ: how the engine
+ * words CSP console diagnostics, and whether `blockedURI` is a URL or an origin (host names are compared, never
+ * prefixes). Where an engine really differs (for example stricter or looser SRI than ours), the difference is
+ * printed under `notes`; a case where we accept and the engine blocks is always a failure.
  *
- * Needs: `npm run build` first; `vite` and Playwright with Chromium resolvable (true in the dev
- * container and next to apps/web). No dependency is added to this package.
- * Exit code: 0 pass, 1 failure, 2 prerequisites missing (a skip is NOT a pass).
+ * Needs: `npm run build` first; `vite` and Playwright with the engine installed (CI runs
+ * `playwright install --with-deps <engine>`). No dependency is added to this package.
+ * Optional: MH_SMOKE_EXECUTABLE_PATH points at a browser binary to use instead of Playwright's managed one
+ * (local runs only; unset in CI).
+ * Exit code: 0 pass, 1 failure, 2 prerequisites missing (a skip is NOT a pass; CI treats 2 as failure).
  */
 import { createRequire } from 'node:module';
 import { existsSync } from 'node:fs';
@@ -27,10 +35,17 @@ if (!existsSync(distEntry)) {
   console.error('SKIP: run `npm run build` in packages/metadata-hardening first');
   process.exit(2);
 }
-let chromium;
+const argv = process.argv.slice(2);
+const bi = argv.indexOf('--browser');
+const engine = bi === -1 ? 'chromium' : argv[bi + 1];
+if (!['chromium', 'firefox', 'webkit'].includes(engine) || argv.length !== (bi === -1 ? 0 : 2)) {
+  console.error('usage: browser-smoke.mjs [--browser chromium|firefox|webkit]');
+  process.exit(2);
+}
+let browserType;
 let build;
 try {
-  ({ chromium } = require('playwright'));
+  browserType = require('playwright')[engine];
   ({ build } = await import(pathToFileURL(require.resolve('vite', { paths: [pkgDir] })).href));
 } catch (e) {
   console.error(`SKIP: playwright and vite must be resolvable (${e instanceof Error ? e.message.split('\n')[0] : e})`);
@@ -143,7 +158,14 @@ const ANCHOR_CORPUS = [
 ];
 const SRI_SCRIPT = 'window.__sri = (window.__sri || 0) + 1;';
 
-const browser = await chromium.launch({ args: ['--no-sandbox'] });
+const executablePath = process.env.MH_SMOKE_EXECUTABLE_PATH || undefined;
+let browser;
+try {
+  browser = await browserType.launch({ ...(engine === 'chromium' ? { args: ['--no-sandbox'] } : {}), ...(executablePath ? { executablePath } : {}) });
+} catch (e) {
+  console.error(`SKIP: cannot launch ${engine} (${e instanceof Error ? e.message.split('\n')[0] : e}); run \`playwright install ${engine}\``);
+  process.exit(2);
+}
 try {
   const context = await browser.newContext();
   const routed = [];
@@ -151,8 +173,13 @@ try {
   await context.route('**/*', (route) => {
     const url = route.request().url();
     routed.push(url);
-    if (url === `${ORIGIN}/` || url === `${ORIGIN}/csp`) {
-      const meta = url.endsWith('/csp') ? `<meta http-equiv="Content-Security-Policy" content="${mh.buildCsp(['https://allowed.example'])}">` : '';
+    if (url === `${ORIGIN}/` || url === `${ORIGIN}/csp` || url === `${ORIGIN}/csp-control`) {
+      // /csp-control carries a deliberately broken policy: it proves this engine reports CSP parse problems at all.
+      const meta = url.endsWith('/csp')
+        ? `<meta http-equiv="Content-Security-Policy" content="${mh.buildCsp(['https://allowed.example'])}">`
+        : url.endsWith('/csp-control')
+          ? '<meta http-equiv="Content-Security-Policy" content="script-src \'self\'; no-such-directive x">'
+          : '';
       return route.fulfill({ status: 200, contentType: 'text/html', body: html(meta) });
     }
     if (url.startsWith(`${ORIGIN}/sri.js`)) return route.fulfill({ status: 200, contentType: 'text/javascript', body: SRI_SCRIPT });
@@ -199,8 +226,8 @@ try {
     ok(json(nodeResult) === json(r.ours), `B: Node and browser anchor results differ for ${JSON.stringify(r.html)}`);
   }
 
-  // ---- C. SRI: never more permissive than Chromium
-  // Chromium logs its own warnings for the deliberately malformed integrity values below.
+  // ---- C. SRI: never more permissive than the engine
+  // The engine may log its own warnings for the deliberately malformed integrity values below.
   const problemsBeforeSri = consoleProblems.length;
   page.removeAllListeners('console');
   const sriRows = await page.evaluate(`(async () => {
@@ -230,13 +257,13 @@ try {
         s.onerror = () => resolve(false);
         document.head.appendChild(s);
       });
-      out.push({ name, integrity: integrity.slice(0, 40), chromium: loaded, ours: MH.verifySri(good, integrity) });
+      out.push({ name, integrity: integrity.slice(0, 40), engine: loaded, ours: MH.verifySri(good, integrity) });
     }
     return out;
   })()`);
   for (const r of sriRows) {
-    if (r.ours && !r.chromium) failures.push(`C: verifySri accepted but Chromium blocked: ${r.name}`);
-    else if (r.ours !== r.chromium) notes.push(`C: stricter than Chromium (fail closed): "${r.name}" chromium=${r.chromium} ours=${r.ours}`);
+    if (r.ours && !r.engine) failures.push(`C: verifySri accepted but ${engine} blocked: ${r.name}`);
+    else if (r.ours !== r.engine) notes.push(`C: stricter than ${engine} (fail closed): "${r.name}" ${engine}=${r.engine} ours=${r.ours}`);
   }
 
   // ---- D. CSP accepted and enforced
@@ -260,12 +287,16 @@ try {
     return { allowed, blocked, inline: window.__inline === true, violations: window.__violations };
   });
   // Compare parsed host names, never URL prefixes: this is a test of which hosts were contacted.
+  // `blockedURI` is a full URL in Chromium and may be an origin or bare host in other engines; both forms are parsed.
   const hostOf = (u) => {
-    try {
-      return new URL(u).hostname;
-    } catch {
-      return '';
+    for (const candidate of [u, `https://${u}`]) {
+      try {
+        return new URL(candidate).hostname;
+      } catch {
+        // try the next form
+      }
     }
+    return '';
   };
   const reachedHosts = new Set(routed.slice(before).map(hostOf));
   ok(reachedHosts.has('allowed.example'), 'D: a listed connect origin never reached the network layer');
@@ -278,11 +309,24 @@ try {
     `D: no connect-src violation recorded (${cspResult.violations.join(', ')})`,
   );
   ok(cspResult.inline === false, 'D: inline script ran despite script-src self');
-  ok(!cspConsole.some((m) => /ignored|unrecognized|invalid|directive.*not/i.test(m) && !/Refused to/i.test(m)), `D: Chromium reported CSP parse problems: ${cspConsole.join(' | ')}`);
+  // Engines word parse diagnostics differently (Chromium "ignored/unrecognized", Firefox "Couldn't process unknown
+  // directive", WebKit "Unrecognized Content-Security-Policy directive"); enforcement messages are not parse problems.
+  const isCspParseProblem = (m) =>
+    /ignor|unrecogni[sz]ed|invalid|unknown directive|couldn.t process|could not parse|not (a )?(valid|supported|allowed)|directive.*not/i.test(m) &&
+    !/refused to|blocked the loading|violat/i.test(m);
+  ok(!cspConsole.some(isCspParseProblem), `D: ${engine} reported CSP parse problems: ${cspConsole.join(' | ')}`);
+  // Control: the detector must see a known-bad policy, otherwise "no warnings" above proves nothing on this engine.
+  const ctlConsole = [];
+  const ctlPage = await context.newPage();
+  ctlPage.on('console', (m) => ctlConsole.push(`${m.type()}: ${m.text()}`));
+  await ctlPage.goto(`${ORIGIN}/csp-control`);
+  await ctlPage.waitForTimeout(200);
+  const detectorLive = ctlConsole.some(isCspParseProblem);
+  if (!detectorLive) notes.push(`D: ${engine} did not surface a console message for a deliberately invalid CSP via Playwright, so the "no parse warnings" check is vacuous here; enforcement (connect-src, inline script) is still asserted. Seen: ${JSON.stringify(ctlConsole)}`);
 
   ok(problemsBeforeSri === 0, `console problems before the SRI cases: ${consoleProblems.slice(0, problemsBeforeSri).join(' | ')}`);
   const version = browser.version();
-  console.log(JSON.stringify({ browser: `chromium ${version}`, A: 'parity', B: rows.length, C: sriRows.length, D: cspResult, notes, failures }, null, 2));
+  console.log(JSON.stringify({ browser: `${engine} ${version}`, cspParseDetectorLive: detectorLive, A: 'parity', B: rows.length, C: sriRows.length, D: cspResult, notes, failures }, null, 2));
 } finally {
   await browser.close();
 }

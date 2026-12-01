@@ -240,6 +240,37 @@ jobs:
             case "$r" in success|skipped) ;; *) echo "::error::a needed job ended as '$r'"; exit 1 ;; esac
           done
 
+  # Real-engine smoke for the standalone @ghostpay/metadata-hardening package (not yet consumed by any app). The script
+  # exits 2 when a prerequisite (dist/, vite, the engine binary) is missing; that is a failure here, never a skip.
+  # `changes` only distinguishes docs-only from code, so this runs on every code change like `e2e`.
+  metadata-hardening-smoke:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-node-libs
+      - id: pw
+        run: echo "version=$(node -p "require('./apps/web/package.json').devDependencies['@playwright/test']")" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ matrix.browser }}-${{ steps.pw.outputs.version }}
+      # With a warm cache only the OS packages are installed.
+      - run: ./node_modules/.bin/playwright install --with-deps ${{ matrix.browser }}
+      # build:libs (inside setup-node-libs) does not include this package; core-crypto's dist is already built there.
+      - run: npm run build --workspace @ghostpay/metadata-hardening
+      - run: node packages/metadata-hardening/scripts/browser-smoke.mjs --browser ${{ matrix.browser }}
+
   e2e:
     needs: changes
     if: needs.changes.outputs.code == 'true'
