@@ -1,4 +1,4 @@
-import { assertBtcTestnet, MetadataHardeningError, requireInput, shuffle, type RandomSource } from './guard.js';
+import { assertBtcTestnet, MetadataHardeningError, randomInt, requireInput, shuffle, type RandomSource } from './guard.js';
 import { fail, isRecord, requireArray, requireBigint, requireRecord } from './validate.js';
 
 const U32_MAX = 0xffff_ffff;
@@ -108,16 +108,24 @@ export function normalizeFeeRate(
 
 /**
  * MH-BTC-3: nLockTime choice. `zero` is today's behaviour; `height` uses a chain height the caller
- * already knows (from the scanner; do not make a new RPC call for it).
+ * already knows (from the scanner; do not make a new RPC call for it), exactly; `anti-fee-sniping`
+ * is the BIP-326 practice (as in Bitcoin Core and Electrum): that height, but with probability 1/10
+ * a uniform 0..99 blocks earlier (never below 0), so a transaction broadcast late does not stand out.
  *
- * @remarks Conflicts with PayJoin unless the counterparty keeps it unchanged (BIP-78). Default OFF.
+ * @remarks Pass the current tip height: the transaction can then be mined in the next block only.
+ * When the scanner is not caught up, use `zero` (Bitcoin Core and Electrum use 0 on a stale tip).
+ * Choose once, before the PayJoin original PSBT: BIP-78 requires it unchanged. Default OFF. Not
+ * offered: BIP-326's taproot alternative of one input with a relative-lock nSequence (mixed
+ * sequences fail BIP-78's sender check and {@link assertUniformSequences}).
+ * @param rng Randomness for `anti-fee-sniping`; production omits it (CSPRNG), tests inject one.
  */
-export function chooseLocktime(network: string, mode: 'zero' | 'height', knownHeight?: number): number {
+export function chooseLocktime(network: string, mode: 'zero' | 'height' | 'anti-fee-sniping', knownHeight?: number, rng?: RandomSource): number {
   assertBtcTestnet(network);
-  requireInput(mode === 'zero' || mode === 'height', 'locktime mode must be zero or height');
+  requireInput(mode === 'zero' || mode === 'height' || mode === 'anti-fee-sniping', 'locktime mode is not supported');
   if (mode === 'zero') return 0;
   requireInput(knownHeight !== undefined && Number.isInteger(knownHeight) && knownHeight >= 0 && knownHeight < LOCKTIME_THRESHOLD, 'height out of range');
-  return knownHeight;
+  if (mode === 'height' || randomInt(10, rng) !== 0) return knownHeight;
+  return Math.max(0, knownHeight - randomInt(100, rng));
 }
 
 function checkSequences(sequences: unknown): asserts sequences is readonly number[] {
