@@ -63,3 +63,32 @@ describe('EV-1 buildDirectPayment: the announcement is sent before the funds', (
     expect(codeOf(() => buildDirectPayment({ ...DIRECT, announcer: ROUTER }))).toBe('POLICY_REJECTED');
   });
 });
+
+describe('EV-11 buildDirectPayment: a swapped address field is refused', () => {
+  it('rejects a stealth address equal to the token or the announcer (any case), and a token equal to the announcer', () => {
+    const upper = (a: string): string => `0x${a.slice(2).toUpperCase()}`;
+    for (const stealth of [TOKEN, upper(TOKEN)]) {
+      expect(codeOf(() => buildDirectPayment({ ...DIRECT, stealthAddress: stealth }))).toBe('POLICY_REJECTED');
+    }
+    for (const asset of [{ kind: 'erc20', token: TOKEN }, { kind: 'native' }] as const) {
+      expect(codeOf(() => buildDirectPayment({ ...DIRECT, asset, stealthAddress: CANONICAL_ANNOUNCER }))).toBe('POLICY_REJECTED');
+      expect(codeOf(() => buildDirectPayment({ ...DIRECT, asset, stealthAddress: CANONICAL_ANNOUNCER.toLowerCase() }))).toBe('POLICY_REJECTED');
+    }
+    expect(codeOf(() => buildDirectPayment({ ...DIRECT, asset: { kind: 'erc20', token: CANONICAL_ANNOUNCER } }))).toBe('POLICY_REJECTED');
+  });
+  it('error text names no address', () => {
+    let err: unknown;
+    try {
+      buildDirectPayment({ ...DIRECT, stealthAddress: TOKEN });
+    } catch (e) {
+      err = e;
+    }
+    expect(err).toBeInstanceOf(MetadataHardeningError);
+    expect((err as Error).message).not.toMatch(/0x|3333/);
+  });
+  it('the router check still wins (POLICY_REJECTED) and distinct addresses still build', () => {
+    expect(codeOf(() => buildDirectPayment({ ...DIRECT, stealthAddress: ROUTER, asset: { kind: 'erc20', token: ROUTER } }))).toBe('POLICY_REJECTED');
+    expect(codeOf(() => buildDirectPayment(DIRECT))).toBe('NO_THROW');
+    expect(codeOf(() => buildDirectPayment({ ...DIRECT, asset: { kind: 'native' } }))).toBe('NO_THROW');
+  });
+});
