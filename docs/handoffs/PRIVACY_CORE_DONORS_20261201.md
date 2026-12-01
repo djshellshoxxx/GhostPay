@@ -40,7 +40,7 @@ The native managed Deep Scan did not launch because the parent did not provide a
 
 Generation79 integration lease was freshly read as held by `claude-cloud-lead-ghostpay-6a` at `489f8d50b8382433381b981d00ad9b170197d7e2`; expiry is not release. Native app worktree creation/registration could not verify this registered Windows checkout, so an isolated Git worktree was used and preserved.
 
-GitHub connector writes failed with HTTP403 Resource not accessible by integration for both #777 coordination comment and branch creation. No new remote branch/PR or comment is claimed. Local Git transport attempt and final commit are recorded after verification. No donor PR was closed, branch deleted, source ref overwritten, main merge or deployment performed.
+GitHub connector writes failed with HTTP403 Resource not accessible by integration for both #777 coordination comment and branch creation. No new remote branch/PR or comment is claimed. Verified runtime/test checkpoint: `1e864680942e8dc64239a3d3bbd2b6df5eca44cb`, netstate runtime blob `2f96c8ba095617421fc7b2d6ae5b482073c87d2d`. The later commit changes only this handoff. A bounded25-second noninteractive Git push was terminated without output; the follow-up GitHub candidate-branch read returned404, while main remained0934ea0. The direct GitHub CLI version check also timed out. Publication is blocked; no new remote candidate or PR was created/verified. The local branch and a separately verified recovery bundle preserve the work. No donor PR was closed, branch deleted, source ref overwritten, main merge or deployment performed.
 
 ## Research and next owner
 
