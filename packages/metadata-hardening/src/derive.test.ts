@@ -5,6 +5,19 @@ import { deriveChainKeys, deriveInvoiceKeyRange, deriveInvoiceKeys, publicKeyHex
 import { MetadataHardeningError } from './guard.js';
 import { SEED } from './testutil.testutil.js';
 
+function codeOf(fn: () => unknown): string {
+  try {
+    fn();
+  } catch (e) {
+    if (e instanceof MetadataHardeningError) return e.code;
+    throw e;
+  }
+  return 'NO_THROW';
+}
+
+/** Non-repeating test seed of `n` bytes (1, 2, 3, ...). */
+const seedOfLength = (n: number): Uint8Array => Uint8Array.from({ length: n }, (_, i) => (i % 255) + 1);
+
 describe('MH-ID-1 per-invoice keys', () => {
   it('is deterministic and distinct per index', () => {
     const a = deriveInvoiceKeys(SEED, 0);
@@ -65,6 +78,28 @@ describe('MH-ID-1 per-invoice keys', () => {
     expect(() => deriveInvoiceKeyRange(SEED, 0, 10_001)).toThrow(MetadataHardeningError);
     expect(() => deriveInvoiceKeyRange(SEED, 2 ** 32 - 1, 2)).toThrow(MetadataHardeningError);
     expect(deriveInvoiceKeyRange(SEED, 0, 0)).toEqual([]);
+  });
+});
+
+describe('seed length (CR-7)', () => {
+  it('needs a seed of 32 to 64 bytes at every entry point', () => {
+    for (const n of [0, 31, 65, 1024]) {
+      expect(codeOf(() => deriveInvoiceKeys(seedOfLength(n), 0))).toBe('INVALID_INPUT');
+      expect(codeOf(() => deriveInvoiceKeyRange(seedOfLength(n), 0, 0))).toBe('INVALID_INPUT');
+      expect(codeOf(() => deriveChainKeys(seedOfLength(n), 31337))).toBe('INVALID_INPUT');
+    }
+    for (const n of [32, 33, 64]) {
+      expect(deriveInvoiceKeys(seedOfLength(n), 0).metaAddress).toMatch(/^st:eth:0x[0-9a-f]{132}$/);
+    }
+  });
+  it('a range equals the single-key derivations and leaves the seed untouched', () => {
+    const seed = SEED.slice();
+    const opts = { chainId: 84532, signerMode: 'per-chain' } as const;
+    const range = deriveInvoiceKeyRange(seed, 255, 4, opts);
+    const single = [255, 256, 257, 258].map((i) => deriveInvoiceKeys(SEED, i, opts));
+    expect(range.map((k) => k.metaAddress)).toEqual(single.map((k) => k.metaAddress));
+    expect(range.map((k) => publicKeyHex(k.signer.publicKey))).toEqual(single.map((k) => publicKeyHex(k.signer.publicKey)));
+    expect(seed).toEqual(SEED);
   });
 });
 

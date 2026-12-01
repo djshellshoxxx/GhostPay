@@ -1,4 +1,4 @@
-import { hkdf } from '@noble/hashes/hkdf.js';
+import { expand, extract } from '@noble/hashes/hkdf.js';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex, concatBytes } from '@noble/hashes/utils.js';
 import {
@@ -16,6 +16,9 @@ import { checkRecord, isBytes } from './validate.js';
 const enc = new TextEncoder();
 const MAX_RANGE = 10_000;
 const U32_MAX = 0xffff_ffff;
+/** Seed length bounds: at least the 256-bit security level, at most one SHA-256 block of input. */
+const MIN_SEED_BYTES = 32;
+const MAX_SEED_BYTES = 64;
 
 /**
  * Which key the invoice `signer` comes from.
@@ -69,7 +72,23 @@ export interface ChainKeys {
 }
 
 function checkSeed(seed: Uint8Array): void {
-  requireInput(isBytes(seed) && seed.length >= 32, 'seed must be at least 32 bytes');
+  requireInput(isBytes(seed) && seed.length >= MIN_SEED_BYTES && seed.length <= MAX_SEED_BYTES, 'seed must be 32 to 64 bytes');
+}
+
+/**
+ * HKDF-Extract of the seed (salt absent, i.e. 32 zero bytes), once per call. Each block is then an
+ * HKDF-Expand from this PRK: the same bytes as a full HKDF per block, without hashing the seed again.
+ * The caller must wipe the result.
+ */
+function rootKey(seed: Uint8Array): Uint8Array {
+  // Private copy: the caller's buffer is not read after this, and a cross-realm array is normalised
+  // to this realm's Uint8Array for the hash primitives.
+  const copy = Uint8Array.from(seed);
+  try {
+    return extract(sha256, copy);
+  } finally {
+    copy.fill(0);
+  }
 }
 
 const SIGNER_MODES: readonly string[] = ['per-invoice', 'per-chain', 'long-lived'];
@@ -90,17 +109,18 @@ function infoFor(role: string, chainId: number | undefined, index: number | unde
 }
 
 /**
- * Deterministic byte stream: block j = HKDF-SHA256(seed, info || u32be(j)). Fed to core-crypto's
- * own rejection sampler through its `RandomSource` hook, so no curve code is duplicated here.
+ * Deterministic byte stream: block j = HKDF-SHA256(seed, info || u32be(j)), computed as
+ * HKDF-Expand(prk, info || u32be(j)). Fed to core-crypto's own rejection sampler through its
+ * `RandomSource` hook, so no curve code is duplicated here.
  */
-function streamRng(seed: Uint8Array, info: Uint8Array): RandomSource {
+function streamRng(prk: Uint8Array, info: Uint8Array): RandomSource {
   let counter = 0;
   return {
     getRandomValues<T extends ArrayBufferView | null>(array: T): T {
       if (array === null) return array;
       const view = new Uint8Array(array.buffer, array.byteOffset, array.byteLength);
       for (let off = 0; off < view.length; off += 32) {
-        const block = hkdf(sha256, seed, undefined, concatBytes(info, u32(counter++)), 32);
+        const block = expand(sha256, prk, concatBytes(info, u32(counter++)), 32);
         view.set(block.subarray(0, Math.min(32, view.length - off)), off);
         block.fill(0);
       }
@@ -109,21 +129,21 @@ function streamRng(seed: Uint8Array, info: Uint8Array): RandomSource {
   };
 }
 
-function deriveKeySet(seed: Uint8Array, role: string, chainId: number | undefined, index: number | undefined): StealthKeySet {
-  return generateKeySet(streamRng(seed, infoFor(role, chainId, index)));
+function deriveKeySet(prk: Uint8Array, role: string, chainId: number | undefined, index: number | undefined): StealthKeySet {
+  return generateKeySet(streamRng(prk, infoFor(role, chainId, index)));
 }
 
 /** Signer key pair: the first scalar of its own `signer` stream (the second is drawn and wiped). */
-function signerAt(seed: Uint8Array, chainId: number | undefined, index: number | undefined): SignerKey {
-  const ks = deriveKeySet(seed, 'signer', chainId, index);
+function signerAt(prk: Uint8Array, chainId: number | undefined, index: number | undefined): SignerKey {
+  const ks = deriveKeySet(prk, 'signer', chainId, index);
   zeroize(ks.viewingSecret);
   return { publicKey: ks.spendingPublicKey, secret: ks.spendingSecret };
 }
 
-function deriveSigner(seed: Uint8Array, mode: SignerMode, chainId: number | undefined, index: number): SignerKey {
-  if (mode === 'per-invoice') return signerAt(seed, chainId, index);
-  if (mode === 'per-chain') return signerAt(seed, chainId, undefined);
-  return signerAt(seed, undefined, undefined);
+function deriveSigner(prk: Uint8Array, mode: SignerMode, chainId: number | undefined, index: number): SignerKey {
+  if (mode === 'per-invoice') return signerAt(prk, chainId, index);
+  if (mode === 'per-chain') return signerAt(prk, chainId, undefined);
+  return signerAt(prk, undefined, undefined);
 }
 
 const PER_CHAIN_SIGNER_LINK = 'Invoices on the same chain still share one signer key, so they stay linkable through it.';
@@ -145,7 +165,7 @@ const PAYMENT_LINK =
  * two invoices, timing. With `signerMode: 'long-lived'` or `'per-chain'` invoices stay linkable
  * through the shared signer (see `linkability`).
  *
- * @param seed At least 32 bytes of seed entropy held by the seller's encrypted keystore.
+ * @param seed 32 to 64 bytes of seed entropy held by the seller's encrypted keystore.
  * @param index Invoice index, integer in [0, 2^32-1].
  * @param options Chain scoping and signer mode.
  * @throws {MetadataHardeningError} `INVALID_INPUT`, `UNSUPPORTED_CHAIN`.
@@ -156,13 +176,11 @@ export function deriveInvoiceKeys(seed: Uint8Array, index: number, options: Deri
   checkSeed(seed);
   requireInput(Number.isInteger(index) && index >= 0 && index <= U32_MAX, 'index out of range');
   const { chainId, signerMode } = checkOptions(options);
-  // Work on a private copy: the caller's buffer is never read after return and a cross-realm
-  // array is normalised to this realm's Uint8Array for the hash primitives.
-  const root = Uint8Array.from(seed);
+  const prk = rootKey(seed);
   try {
-    return derive(root, index, chainId, signerMode);
+    return derive(prk, index, chainId, signerMode);
   } finally {
-    root.fill(0);
+    prk.fill(0);
   }
 }
 
@@ -179,9 +197,9 @@ function checkOptions(options: DeriveOptions): { chainId: number | undefined; si
   return { chainId, signerMode };
 }
 
-function derive(seed: Uint8Array, index: number, chainId: number | undefined, signerMode: SignerMode): InvoiceKeys {
-  const keys = deriveKeySet(seed, 'stealth', chainId, index);
-  const signer = deriveSigner(seed, signerMode, chainId, index);
+function derive(prk: Uint8Array, index: number, chainId: number | undefined, signerMode: SignerMode): InvoiceKeys {
+  const keys = deriveKeySet(prk, 'stealth', chainId, index);
+  const signer = deriveSigner(prk, signerMode, chainId, index);
   const linkability: string[] = [];
   if (signerMode === 'long-lived') {
     linkability.push('All invoices from this seller still share one signer key, so they stay linkable through it.');
@@ -219,19 +237,19 @@ function derive(seed: Uint8Array, index: number, chainId: number | undefined, si
 export function deriveChainKeys(seed: Uint8Array, chainId: number): ChainKeys {
   checkSeed(seed);
   assertTestnetChain(chainId);
-  const root = Uint8Array.from(seed);
+  const prk = rootKey(seed);
   try {
-    const keys = deriveKeySet(root, 'stealth', chainId, undefined);
+    const keys = deriveKeySet(prk, 'stealth', chainId, undefined);
     return {
       chainId,
       metaAddress: encodeMetaAddress(keys),
       keys,
-      signer: signerAt(root, chainId, undefined),
+      signer: signerAt(prk, chainId, undefined),
       signerMode: 'per-chain',
       linkability: [CHAIN_KEY_LINK, PAYMENT_LINK],
     };
   } finally {
-    root.fill(0);
+    prk.fill(0);
   }
 }
 
@@ -248,12 +266,17 @@ export function deriveInvoiceKeyRange(
   options: DeriveOptions = {},
 ): InvoiceKeys[] {
   checkSeed(seed);
-  checkOptions(options);
+  const { chainId, signerMode } = checkOptions(options);
   requireInput(Number.isInteger(count) && count >= 0 && count <= MAX_RANGE, 'count out of range');
   requireInput(Number.isInteger(from) && from >= 0 && from + count - 1 <= U32_MAX, 'range out of bounds');
-  const out: InvoiceKeys[] = [];
-  for (let i = 0; i < count; i++) out.push(deriveInvoiceKeys(seed, from + i, options));
-  return out;
+  const prk = rootKey(seed);
+  try {
+    const out: InvoiceKeys[] = [];
+    for (let i = 0; i < count; i++) out.push(derive(prk, from + i, chainId, signerMode));
+    return out;
+  } finally {
+    prk.fill(0);
+  }
 }
 
 /** Hex form of a public key, for tests and display. */
