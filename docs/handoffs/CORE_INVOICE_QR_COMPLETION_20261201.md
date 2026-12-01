@@ -68,3 +68,11 @@ The runner invokes the repository-pinned Vitest, TypeScript and ESLint CLIs with
 Fresh local package/consumer verification, final evidence update and hosted exact-head checks remain pending. Browser results in donor handoffs remain historical donor evidence; this checkpoint does not newly qualify Chromium, Firefox/WebKit, a stalled OS-native detector, real camera/device behavior, external wallets, public RPCs or live Tor. Initial image allocation and other documented cooperative-cancellation boundaries are unchanged.
 
 The coordinator retains all remote publication and shared-main decisions. No main, integration-lock, donor-ref or remote write, PR creation, release or deployment was performed by this worker.
+
+## Authorized additional privacy donor — pre-merge checkpoint
+
+The coordinator expanded this local composition to exact owner-released `cbdfc2aade0bc70fef04bf60d69dc04058d54ff8` on `integration/privacy-core-donors-20261201`. Preserve its ancestry and all 15 changed paths. Runtime changes are confined to the standalone ux-core network reducer: reconnect clears obsolete skew evidence, and failed retries cannot renew stale success. The package has no current app consumer; this is library correctness, not new Pages functionality. The app addition is a 14-case quick-hide donor test. Its pipeline/toolkit source-review documents remain preserved historical evidence; no pipeline or toolkit runtime is imported.
+
+Independent reviewer approved exact cbdf versus `0934ea09` without blockers. The coordinator freshly reran complete ux-core coverage on Node 22.23.5: **140/140 passed, 11 files**, original thresholds retained; log `C:/Users/new/Desktop/newghostpay/consolidation-evidence-20261201/core-completion-ux-core-node22.log`. This is attributed coordinator evidence, not a run by this worker. Add quick-hide tests and adjacent privacy tests to the eventual focused web consumer selection. The host resource hold remains in force; no heavy child is running here.
+
+The claim and handoff were extended before this merge. Only additive ACTIVE_WORK union is authorized; preserve source blobs and original refs. A separate privacyMode repair may be added only after its own green test, review, commit and explicit coordinator instruction.
