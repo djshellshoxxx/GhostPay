@@ -84,3 +84,5 @@ Nym/I2P/computational PIR, CT-2/CT-3 and richer ZK proof methods remain subcapab
 6. Independent review, source qualification, required CI and legitimate integration ownership govern completion/merge. Update a feature tracker only when all acceptance is actually satisfied.
 
 See [Haiku worker handoffs](HAIKU_WORKERS.md) for the requested worker model and current provider blocker. Tool validation and actual feature failures belong in [the toolkit handoff](../../handoffs/FEATURE_QUALIFICATION_TOOLS_20261201.md), not in an invented all-green report.
+
+The first clean committed-source all-feature stress run is recorded in [sanitized evidence](stress-evidence-20261201.json): source `91de072c04e48d6a2dd750b1581f4ace2fd472a4`, Node 22.23.5, 18 campaign passes, the CP-5 source failure and two missing-implementation blocks. This is evidence for that exact tool source; later oracle refinements are separately recorded in the handoff.

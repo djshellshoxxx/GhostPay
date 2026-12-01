@@ -1,0 +1,585 @@
+{
+  "schema": "ghostpay.feature-qualification/v1",
+  "source": {
+    "commit": "91de072c04e48d6a2dd750b1581f4ace2fd472a4",
+    "tree": "d7c667ad8ff8abd066b68e11b0efe72e0d23b318",
+    "dirty": false,
+    "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "runtimeDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "registrySha256": "780a07a8b26b8e5ecb42681ad571f18e89f13aa1fbed16e388f81ace65a0e409",
+    "lockfileSha256": "08b51c7876d0ea7c4487621d7d56f13899f6639d3e532b534c73d08404bd4aaa",
+    "toolSourceSha256": {
+      "tools/feature-qualification/campaigns/core/core.qualification.test.ts": "a0f91250a7ea139d0f8e8e7a3b0dc412bc4f3b6dda3e91371139868092e83762",
+      "tools/feature-qualification/campaigns/network/network.qualification.test.ts": "cba3e39a6bd9a14f6b3f4a0fbf99e5283a3478a348990bde61cd546a447c9044",
+      "tools/feature-qualification/campaigns/settlement/settlement.qualification.test.ts": "455d1bd5e76023ce9d3e0ac38f8314053c0fc58634d2ee62bcde5976ad60660e",
+      "tools/feature-qualification/campaigns/shared.ts": "5eb2c4b28f90b6df6221952caf74c60df6fc25efeae675aba00fcbd0fa766305",
+      "tools/feature-qualification/lib/evidence.mjs": "dfad8677cfdc94199daad231e59a1c2efb04a3391705276e3252bbcb3c7af22c",
+      "tools/feature-qualification/lib/no-network.ts": "c69f4e7e2b5a83513ad0224e507a261c59574b6269e2edddb333ab79b294229e",
+      "tools/feature-qualification/lib/runner.mjs": "c98b34fed10069ffbc6263d3b5936b822b42934ea69001a567e5d1e31e54a5f9",
+      "tools/feature-qualification/registry.mjs": "780a07a8b26b8e5ecb42681ad571f18e89f13aa1fbed16e388f81ace65a0e409",
+      "tools/feature-qualification/run.mjs": "7b1e0db313d78d8a0c1d265bb79e974fcb65a12119dee6bc9e86e1785309293f",
+      "tools/feature-qualification/tests/evidence.test.mjs": "19446f77af2ab0f02458179ea906dc5884b87866df1d079adb69d5480ecbbc53",
+      "tools/feature-qualification/tests/registry.test.mjs": "bf0398818d267d6417eb21fc8247a82ef08fee024369ade95ee87363674bf8eb",
+      "tools/feature-qualification/tests/runner.test.mjs": "3e1aa6887cffce7b1ea4db545eb468701d438a071a52efcdb77360fc2f66a96f",
+      "tools/feature-qualification/tsconfig.json": "8be6a0aae0688cf5daf9ee4da17b559bbabacfd3697f74bbc7b92bd022e4f584",
+      "tools/feature-qualification/vitest.config.mjs": "84d925b08d1f21607b71f23e4a6c37e7f1c9c4e770bc5540f21c049dfdfd227e"
+    }
+  },
+  "node": "v22.23.5",
+  "profile": "stress",
+  "seed": "stress-20261201-1",
+  "limits": {
+    "cases": 4096,
+    "stress": 512,
+    "schedules": 1024,
+    "timeoutMs": 300000,
+    "heapMiB": 768
+  },
+  "network": "No network permitted by these trusted synthetic campaigns; guard is not a hostile-code sandbox",
+  "completionStatus": "unverified",
+  "startedAt": "2026-12-01T15:11:59.358Z",
+  "features": [
+    {
+      "id": "invoice-exchange",
+      "testStatus": "passed",
+      "completionStatus": "unverified",
+      "pendingAcceptanceGates": [
+        "Exact-head affected unit/integration/regression suites",
+        "Independent source/security review",
+        "Supported-browser and emitted-artifact qualification",
+        "Owner/release gates and legitimate integration coordination",
+        "Real camera/image/clipboard and fragment/bearer-secret disclosure journeys",
+        "Recover qualified invoice/QR donor fixes before integration"
+      ],
+      "checks": [
+        {
+          "status": "passed",
+          "assertions": 2,
+          "skippedAssertions": 0,
+          "failedAssertions": 0,
+          "durationMs": 34240,
+          "outputBytes": 166,
+          "exitCode": 0,
+          "campaignSha256": "a0f91250a7ea139d0f8e8e7a3b0dc412bc4f3b6dda3e91371139868092e83762",
+          "file": "tools/feature-qualification/campaigns/core/core.qualification.test.ts"
+        }
+      ]
+    },
+    {
+      "id": "payment-journal",
+      "testStatus": "passed",
+      "completionStatus": "unverified",
+      "pendingAcceptanceGates": [
+        "Exact-head affected unit/integration/regression suites",
+        "Independent source/security review",
+        "Supported-browser and emitted-artifact qualification",
+        "Owner/release gates and legitimate integration coordination",
+        "Real multi-tab wallet/crash/reorg journey; source/synthetic helpers cannot establish this alone"
+      ],
+      "checks": [
+        {
+          "status": "passed",
+          "assertions": 2,
+          "skippedAssertions": 0,
+          "failedAssertions": 0,
+          "durationMs": 6686,
+          "outputBytes": 165,
+          "exitCode": 0,
+          "campaignSha256": "a0f91250a7ea139d0f8e8e7a3b0dc412bc4f3b6dda3e91371139868092e83762",
+          "file": "tools/feature-qualification/campaigns/core/core.qualification.test.ts"
+        }
+      ]
+    },
+    {
+      "id": "independent-recovery",
+      "testStatus": "passed",
+      "completionStatus": "unverified",
+      "pendingAcceptanceGates": [
+        "Exact-head affected unit/integration/regression suites",
+        "Independent source/security review",
+        "Supported-browser and emitted-artifact qualification",
+        "Owner/release gates and legitimate integration coordination",
+        "Fresh independent browser/decoder recovery, including older backup and publisher unavailable",
+        "Coordinate active recovery owner"
+      ],
+      "checks": [
+        {
+          "status": "passed",
+          "assertions": 1,
+          "skippedAssertions": 0,
+          "failedAssertions": 0,
+          "durationMs": 14302,
+          "outputBytes": 170,
+          "exitCode": 0,
+          "campaignSha256": "a0f91250a7ea139d0f8e8e7a3b0dc412bc4f3b6dda3e91371139868092e83762",
+          "file": "tools/feature-qualification/campaigns/core/core.qualification.test.ts"
+        }
+      ]
+    },
+    {
+      "id": "local-retention",
+      "testStatus": "passed",
+      "completionStatus": "unverified",
+      "pendingAcceptanceGates": [
+        "Exact-head affected unit/integration/regression suites",
+        "Independent source/security review",
+        "Supported-browser and emitted-artifact qualification",
+        "Owner/release gates and legitimate integration coordination",
+        "Quota/eviction/cross-tab and real DOM masking/clipboard lifecycle tests"
+      ],
+      "checks": [
+        {
+          "status": "passed",
+          "assertions": 2,
+          "skippedAssertions": 0,
+          "failedAssertions": 0,
+          "durationMs": 7223,
+          "outputBytes": 165,
+          "exitCode": 0,
+          "campaignSha256": "a0f91250a7ea139d0f8e8e7a3b0dc412bc4f3b6dda3e91371139868092e83762",
+          "file": "tools/feature-qualification/campaigns/core/core.qualification.test.ts"
+        }
+      ]
+    },
+    {
+      "id": "stealth-key-separation",
+      "testStatus": "passed",
+      "completionStatus": "unverified",
+      "pendingAcceptanceGates": [
+        "Exact-head affected unit/integration/regression suites",
+        "Independent source/security review",
+        "Supported-browser and emitted-artifact qualification",
+        "Owner/release gates and legitimate integration coordination",
+        "Stale/ambiguous restored namespace blocks new allocation; off-chain reservations are not reconstructible by chain scan"
+      ],
+      "checks": [
+        {
+          "status": "passed",
+          "assertions": 1,
+          "skippedAssertions": 0,
+          "failedAssertions": 0,
+          "durationMs": 5848,
+          "outputBytes": 172,
+          "exitCode": 0,
+          "campaignSha256": "a0f91250a7ea139d0f8e8e7a3b0dc412bc4f3b6dda3e91371139868092e83762",
+          "file": "tools/feature-qualification/campaigns/core/core.qualification.test.ts"
+        }
+      ]
+    },
+    {
+      "id": "selective-disclosure",
+      "testStatus": "passed",
+      "completionStatus": "unverified",
+      "pendingAcceptanceGates": [
+        "Exact-head affected unit/integration/regression suites",
+        "Independent source/security review",
+        "Supported-browser and emitted-artifact qualification",
+        "Owner/release gates and legitimate integration coordination",
+        "New cryptographic statements/DLEQ/ZK remain unsupported pending protocol review and independent vectors"
+      ],
+      "checks": [
+        {
+          "status": "passed",
+          "assertions": 1,
+          "skippedAssertions": 0,
+          "failedAssertions": 0,
+          "durationMs": 14218,
+          "outputBytes": 170,
+          "exitCode": 0,
+          "campaignSha256": "a0f91250a7ea139d0f8e8e7a3b0dc412bc4f3b6dda3e91371139868092e83762",
+          "file": "tools/feature-qualification/campaigns/core/core.qualification.test.ts"
+        }
+      ]
+    },
+    {
+      "id": "wallet-rpc-disclosure",
+      "testStatus": "passed",
+      "completionStatus": "unverified",
+      "pendingAcceptanceGates": [
+        "Exact-head affected unit/integration/regression suites",
+        "Independent source/security review",
+        "Supported-browser and emitted-artifact qualification",
+        "Owner/release gates and legitimate integration coordination",
+        "Browser/network request traces including wallet-owned traffic"
+      ],
+      "checks": [
+        {
+          "status": "passed",
+          "assertions": 2,
+          "skippedAssertions": 0,
+          "failedAssertions": 0,
+          "durationMs": 4713,
+          "outputBytes": 171,
+          "exitCode": 0,
+          "campaignSha256": "cba3e39a6bd9a14f6b3f4a0fbf99e5283a3478a348990bde61cd546a447c9044",
+          "file": "tools/feature-qualification/campaigns/network/network.qualification.test.ts"
+        }
+      ]
+    },
+    {
+      "id": "private-retrieval",
+      "testStatus": "passed",
+      "completionStatus": "unverified",
+      "pendingAcceptanceGates": [
+        "Exact-head affected unit/integration/regression suites",
+        "Independent source/security review",
+        "Supported-browser and emitted-artifact qualification",
+        "Owner/release gates and legitimate integration coordination",
+        "Approved epoch/canonical completeness policy and operator independence",
+        "Measured mobile bandwidth/memory"
+      ],
+      "checks": [
+        {
+          "status": "passed",
+          "assertions": 2,
+          "skippedAssertions": 0,
+          "failedAssertions": 0,
+          "durationMs": 5350,
+          "outputBytes": 167,
+          "exitCode": 0,
+          "campaignSha256": "cba3e39a6bd9a14f6b3f4a0fbf99e5283a3478a348990bde61cd546a447c9044",
+          "file": "tools/feature-qualification/campaigns/network/network.qualification.test.ts"
+        }
+      ]
+    },
+    {
+      "id": "light-quorum",
+      "testStatus": "passed",
+      "completionStatus": "unverified",
+      "pendingAcceptanceGates": [
+        "Exact-head affected unit/integration/regression suites",
+        "Independent source/security review",
+        "Supported-browser and emitted-artifact qualification",
+        "Owner/release gates and legitimate integration coordination",
+        "Actual approved light client/checkpoint/proof adapters; PoC fakes cannot close this gate"
+      ],
+      "checks": [
+        {
+          "status": "passed",
+          "assertions": 1,
+          "skippedAssertions": 0,
+          "failedAssertions": 0,
+          "durationMs": 2433,
+          "outputBytes": 162,
+          "exitCode": 0,
+          "campaignSha256": "cba3e39a6bd9a14f6b3f4a0fbf99e5283a3478a348990bde61cd546a447c9044",
+          "file": "tools/feature-qualification/campaigns/network/network.qualification.test.ts"
+        }
+      ]
+    },
+    {
+      "id": "network-transport",
+      "testStatus": "passed",
+      "completionStatus": "unverified",
+      "pendingAcceptanceGates": [
+        "Exact-head affected unit/integration/regression suites",
+        "Independent source/security review",
+        "Supported-browser and emitted-artifact qualification",
+        "Owner/release gates and legitimate integration coordination",
+        "Real Tor browser/CSP/CORS route traces",
+        "Real HPKE/OHTTP interoperability and independent operator model",
+        "Nym/I2P availability requires separate version/operator qualification"
+      ],
+      "checks": [
+        {
+          "status": "passed",
+          "assertions": 3,
+          "skippedAssertions": 0,
+          "failedAssertions": 0,
+          "durationMs": 3659,
+          "outputBytes": 167,
+          "exitCode": 0,
+          "campaignSha256": "cba3e39a6bd9a14f6b3f4a0fbf99e5283a3478a348990bde61cd546a447c9044",
+          "file": "tools/feature-qualification/campaigns/network/network.qualification.test.ts"
+        }
+      ]
+    },
+    {
+      "id": "privacy-composition",
+      "testStatus": "failed",
+      "completionStatus": "unverified",
+      "pendingAcceptanceGates": [
+        "Exact-head affected unit/integration/regression suites",
+        "Independent source/security review",
+        "Supported-browser and emitted-artifact qualification",
+        "Owner/release gates and legitimate integration coordination",
+        "Known CP-5 path family needs regression/fix before activation",
+        "Durable cross-tab/unknown-broadcast recovery and no implicit joins"
+      ],
+      "checks": [
+        {
+          "status": "failed",
+          "assertions": 2,
+          "skippedAssertions": 0,
+          "failedAssertions": 1,
+          "durationMs": 3194,
+          "outputBytes": 169,
+          "exitCode": 1,
+          "campaignSha256": "cba3e39a6bd9a14f6b3f4a0fbf99e5283a3478a348990bde61cd546a447c9044",
+          "file": "tools/feature-qualification/campaigns/network/network.qualification.test.ts"
+        }
+      ]
+    },
+    {
+      "id": "metadata-policy",
+      "testStatus": "passed",
+      "completionStatus": "unverified",
+      "pendingAcceptanceGates": [
+        "Exact-head affected unit/integration/regression suites",
+        "Independent source/security review",
+        "Supported-browser and emitted-artifact qualification",
+        "Owner/release gates and legitimate integration coordination",
+        "No subscription/payout/intermediary service program activation; any changed economics needs consent"
+      ],
+      "checks": [
+        {
+          "status": "passed",
+          "assertions": 2,
+          "skippedAssertions": 0,
+          "failedAssertions": 0,
+          "durationMs": 2945,
+          "outputBytes": 165,
+          "exitCode": 0,
+          "campaignSha256": "cba3e39a6bd9a14f6b3f4a0fbf99e5283a3478a348990bde61cd546a447c9044",
+          "file": "tools/feature-qualification/campaigns/network/network.qualification.test.ts"
+        }
+      ]
+    },
+    {
+      "id": "sweep-linkability",
+      "testStatus": "passed",
+      "completionStatus": "unverified",
+      "pendingAcceptanceGates": [
+        "Exact-head affected unit/integration/regression suites",
+        "Independent source/security review",
+        "Supported-browser and emitted-artifact qualification",
+        "Owner/release gates and legitimate integration coordination",
+        "Real gas funding/consolidation graph and each partial-hop recovery drill; no quantified unlinkability claim"
+      ],
+      "checks": [
+        {
+          "status": "passed",
+          "assertions": 1,
+          "skippedAssertions": 0,
+          "failedAssertions": 0,
+          "durationMs": 9880,
+          "outputBytes": 167,
+          "exitCode": 0,
+          "campaignSha256": "455d1bd5e76023ce9d3e0ac38f8314053c0fc58634d2ee62bcde5976ad60660e",
+          "file": "tools/feature-qualification/campaigns/settlement/settlement.qualification.test.ts"
+        }
+      ]
+    },
+    {
+      "id": "shielded-notes",
+      "testStatus": "passed",
+      "completionStatus": "unverified",
+      "pendingAcceptanceGates": [
+        "Exact-head affected unit/integration/regression suites",
+        "Independent source/security review",
+        "Supported-browser and emitted-artifact qualification",
+        "Owner/release gates and legitimate integration coordination",
+        "Recover browser/note donor work, real circuit/contract proof vectors and independent review",
+        "Development ceremony insecure; no production assurance",
+        "Fresh-device old-backup/unknown-spend/reorg recovery and browser resource measurements"
+      ],
+      "checks": [
+        {
+          "status": "passed",
+          "assertions": 2,
+          "skippedAssertions": 0,
+          "failedAssertions": 0,
+          "durationMs": 12838,
+          "outputBytes": 164,
+          "exitCode": 0,
+          "campaignSha256": "455d1bd5e76023ce9d3e0ac38f8314053c0fc58634d2ee62bcde5976ad60660e",
+          "file": "tools/feature-qualification/campaigns/settlement/settlement.qualification.test.ts"
+        }
+      ]
+    },
+    {
+      "id": "external-privacy-pools",
+      "testStatus": "passed",
+      "completionStatus": "unverified",
+      "pendingAcceptanceGates": [
+        "Exact-head affected unit/integration/regression suites",
+        "Independent source/security review",
+        "Supported-browser and emitted-artifact qualification",
+        "Owner/release gates and legitimate integration coordination",
+        "Selected immutable protocol/version; v1/v2 compatibility is not assumed",
+        "Real independent recovery/ASP refusal and protocol/browser qualification"
+      ],
+      "checks": [
+        {
+          "status": "passed",
+          "assertions": 2,
+          "skippedAssertions": 0,
+          "failedAssertions": 0,
+          "durationMs": 6578,
+          "outputBytes": 172,
+          "exitCode": 0,
+          "campaignSha256": "455d1bd5e76023ce9d3e0ac38f8314053c0fc58634d2ee62bcde5976ad60660e",
+          "file": "tools/feature-qualification/campaigns/settlement/settlement.qualification.test.ts"
+        }
+      ]
+    },
+    {
+      "id": "external-railgun",
+      "testStatus": "passed",
+      "completionStatus": "unverified",
+      "pendingAcceptanceGates": [
+        "Exact-head affected unit/integration/regression suites",
+        "Independent source/security review",
+        "Supported-browser and emitted-artifact qualification",
+        "Owner/release gates and legitimate integration coordination",
+        "Real reviewed SDK/engine/manifest/glue, independent raw-event recovery and no hidden network leaks"
+      ],
+      "checks": [
+        {
+          "status": "passed",
+          "assertions": 2,
+          "skippedAssertions": 0,
+          "failedAssertions": 0,
+          "durationMs": 4835,
+          "outputBytes": 166,
+          "exitCode": 0,
+          "campaignSha256": "455d1bd5e76023ce9d3e0ac38f8314053c0fc58634d2ee62bcde5976ad60660e",
+          "file": "tools/feature-qualification/campaigns/settlement/settlement.qualification.test.ts"
+        }
+      ]
+    },
+    {
+      "id": "confidential-amounts",
+      "testStatus": "passed",
+      "completionStatus": "unverified",
+      "pendingAcceptanceGates": [
+        "Exact-head affected unit/integration/regression suites",
+        "Independent source/security review",
+        "Supported-browser and emitted-artifact qualification",
+        "Owner/release gates and legitimate integration coordination",
+        "Maintained CT-1/CT-2/CT-3 SDK/version/license/decryption ACL/recovery decisions",
+        "Real canonical delivered-value evidence; FHE service outage and unwrap recovery"
+      ],
+      "checks": [
+        {
+          "status": "passed",
+          "assertions": 2,
+          "skippedAssertions": 0,
+          "failedAssertions": 0,
+          "durationMs": 5426,
+          "outputBytes": 170,
+          "exitCode": 0,
+          "campaignSha256": "455d1bd5e76023ce9d3e0ac38f8314053c0fc58634d2ee62bcde5976ad60660e",
+          "file": "tools/feature-qualification/campaigns/settlement/settlement.qualification.test.ts"
+        }
+      ]
+    },
+    {
+      "id": "payer-sponsorship",
+      "testStatus": "passed",
+      "completionStatus": "unverified",
+      "pendingAcceptanceGates": [
+        "Exact-head affected unit/integration/regression suites",
+        "Independent source/security review",
+        "Supported-browser and emitted-artifact qualification",
+        "Owner/release gates and legitimate integration coordination",
+        "PH-3 authority conflict and PH-4 aggregate liability decisions",
+        "Real local contract/bundler/entry-point version and recovery qualification"
+      ],
+      "checks": [
+        {
+          "status": "passed",
+          "assertions": 2,
+          "skippedAssertions": 0,
+          "failedAssertions": 0,
+          "durationMs": 29489,
+          "outputBytes": 167,
+          "exitCode": 0,
+          "campaignSha256": "455d1bd5e76023ce9d3e0ac38f8314053c0fc58634d2ee62bcde5976ad60660e",
+          "file": "tools/feature-qualification/campaigns/settlement/settlement.qualification.test.ts"
+        }
+      ]
+    },
+    {
+      "id": "release-integrity",
+      "testStatus": "passed",
+      "completionStatus": "unverified",
+      "pendingAcceptanceGates": [
+        "Exact-head affected unit/integration/regression suites",
+        "Independent source/security review",
+        "Supported-browser and emitted-artifact qualification",
+        "Owner/release gates and legitimate integration coordination",
+        "Exact emitted lean archive/reproducibility/authenticity and real network traces"
+      ],
+      "checks": [
+        {
+          "status": "passed",
+          "assertions": 1,
+          "skippedAssertions": 0,
+          "failedAssertions": 0,
+          "durationMs": 7519,
+          "outputBytes": 167,
+          "exitCode": 0,
+          "campaignSha256": "a0f91250a7ea139d0f8e8e7a3b0dc412bc4f3b6dda3e91371139868092e83762",
+          "file": "tools/feature-qualification/campaigns/core/core.qualification.test.ts"
+        }
+      ]
+    },
+    {
+      "id": "offline-signer",
+      "testStatus": "blocked",
+      "completionStatus": "unverified",
+      "pendingAcceptanceGates": [
+        "Exact-head affected unit/integration/regression suites",
+        "Independent source/security review",
+        "Supported-browser and emitted-artifact qualification",
+        "Owner/release gates and legitimate integration coordination",
+        "Implementation absent: no signer-protocol at baseline",
+        "Reviewed envelope/action allowlist/origin/recovery design and adversarial adapter required"
+      ],
+      "checks": []
+    },
+    {
+      "id": "private-fee-outputs",
+      "testStatus": "blocked",
+      "completionStatus": "unverified",
+      "pendingAcceptanceGates": [
+        "Exact-head affected unit/integration/regression suites",
+        "Independent source/security review",
+        "Supported-browser and emitted-artifact qualification",
+        "Owner/release gates and legitimate integration coordination",
+        "Qualified compatible private-output protocol absent; public relayerFee cannot supply it",
+        "Owner-approved fee policy/recipient/proof/recovery authority"
+      ],
+      "checks": []
+    }
+  ],
+  "finishedAt": "2026-12-01T15:15:00.937Z",
+  "selectedFeatures": [
+    "invoice-exchange",
+    "payment-journal",
+    "independent-recovery",
+    "local-retention",
+    "stealth-key-separation",
+    "selective-disclosure",
+    "wallet-rpc-disclosure",
+    "private-retrieval",
+    "light-quorum",
+    "network-transport",
+    "privacy-composition",
+    "metadata-policy",
+    "sweep-linkability",
+    "shielded-notes",
+    "external-privacy-pools",
+    "external-railgun",
+    "confidential-amounts",
+    "payer-sponsorship",
+    "release-integrity",
+    "offline-signer",
+    "private-fee-outputs"
+  ],
+  "cancelled": false,
+  "sourceChangedDuringRun": false,
+  "reproducibleCommittedRun": true,
+  "testStatus": "failed"
+}

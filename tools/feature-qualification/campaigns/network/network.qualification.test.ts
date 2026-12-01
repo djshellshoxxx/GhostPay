@@ -14,6 +14,25 @@ import { pipe, fullCtx, ALL_CAPS } from '../../../../packages/privacy-pipeline/s
 import { roundGross } from '../../../../packages/metadata-hardening/src/amounts.js';
 import { planSchedule } from '../../../../packages/amount-blur/src/schedule.js';
 
+function directReadRig(decline: boolean) {
+  const chain = new FakeChain(); const store = new FakeStore(); const confirmer = new FakeConfirmer();
+  if (decline) confirmer.decline.add('CP-5');
+  const pipeline = pipe('payer', [{ kind: 'src.wallet' }, { kind: 'pay.submit' }], { layers: { verification: 'direct' } });
+  const context = fullCtx(); const counters = { submits: 0 };
+  const drivers = allDrivers({ chain }, counters, ['src.wallet', 'pay.submit']);
+  const reads = { total: 0 };
+  for (const driver of Object.values(drivers)) {
+    const reconcile = driver.reconcile.bind(driver);
+    driver.reconcile = async (view) => {
+      if (driver.kind === 'pay.submit') reads.total += 1;
+      return reconcile(view);
+    };
+  }
+  const probe = new FakeProbe(); probe.caps = new Set(ALL_CAPS);
+  const executor = createExecutor(makePorts({ drivers, store, confirmer, probe }));
+  return { reads, start: () => executor.start(createRun(pipeline, context), new Set(validate(pipeline, context).requiredAcks)) };
+}
+
 describe('[wallet-rpc-disclosure] padded discovery and honest evidence', () => {
   it('aligned windows cover the exact requested interval and are idempotent', () => {
     fc.assert(fc.property(fc.bigInt({ min: 0n, max: 10n ** 12n }), fc.integer({ min: 0, max: 20_000 }),
@@ -98,25 +117,15 @@ describe('[privacy-composition] strict execution boundaries and disclosure conse
       if (parsed) expect([31337, 84532, 11155111]).toContain(parsed.chain.family === 'evm' ? parsed.chain.chainId : -1);
     }), propertyOptions('pipeline-parser'));
   });
-  it('requires CP-5 before direct reconciliation even when entering through start', async () => {
-    const chain = new FakeChain(); const store = new FakeStore(); const confirmer = new FakeConfirmer();
-    confirmer.decline.add('CP-5');
-    const pipeline = pipe('payer', [{ kind: 'src.wallet' }, { kind: 'pay.submit' }], { layers: { verification: 'direct' } });
-    const context = fullCtx(); const counters = { submits: 0 };
-    const drivers = allDrivers({ chain }, counters, ['src.wallet', 'pay.submit']);
-    let readsWithoutConsent = 0;
-    for (const driver of Object.values(drivers)) {
-      const reconcile = driver.reconcile.bind(driver);
-      driver.reconcile = async (view) => {
-        if (driver.kind === 'pay.submit' && !confirmer.seen.some((c) => c.kind === 'CP-5')) readsWithoutConsent += 1;
-        return reconcile(view);
-      };
-    }
-    const probe = new FakeProbe(); probe.caps = new Set(ALL_CAPS);
-    const executor = createExecutor(makePorts({ drivers, store, confirmer, probe }));
-    await executor.start(createRun(pipeline, context), new Set(validate(pipeline, context).requiredAcks));
-    // Keep this acceptance assertion strict: an existing source defect must remain a red qualification result.
-    expect(readsWithoutConsent, 'direct read occurred without CP-5').toBe(0);
+  it('requires zero direct reconciliation when CP-5 is declined, including start entry', async () => {
+    const rig = directReadRig(true); const run = await rig.start();
+    // Total calls catches both an absent prompt and a shown-but-ignored refusal.
+    expect(rig.reads.total, 'direct reconciliation occurred despite CP-5 refusal policy').toBe(0);
+    expect(run.status).not.toBe('completed');
+  });
+  it('positive control exercises the synthetic reconciler when CP-5 is not declined', async () => {
+    const rig = directReadRig(false); const run = await rig.start();
+    expect(rig.reads.total).toBeGreaterThan(0); expect(run.status).toBe('completed');
   });
 });
 
