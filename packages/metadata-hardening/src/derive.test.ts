@@ -88,6 +88,13 @@ describe('signer modes and linkability copy', () => {
   it('per-invoice warns about signer pinning', () => {
     expect(deriveInvoiceKeys(SEED, 0).linkability.join(' ')).toMatch(/pin/);
   });
+  it('the chain key says every invoice using it shares its meta-address and signer', () => {
+    for (const chainId of [31337, 11155111, 84532]) {
+      const copy = deriveChainKeys(SEED, chainId).linkability.join(' ');
+      expect(copy).toMatch(/All invoices that use this chain key share one meta-address and one signer key/);
+      expect(copy).toMatch(/same router and payer wallet/);
+    }
+  });
 });
 
 describe('MH-ID-2 per-chain keys', () => {

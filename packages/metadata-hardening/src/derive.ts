@@ -125,6 +125,8 @@ function deriveSigner(seed: Uint8Array, mode: SignerMode, chainId: number | unde
 }
 
 const PER_CHAIN_SIGNER_LINK = 'Invoices on the same chain still share one signer key, so they stay linkable through it.';
+const CHAIN_KEY_LINK =
+  'All invoices that use this chain key share one meta-address and one signer key, so they stay linkable through either; only invoices on other chains are kept apart.';
 const PAYMENT_LINK =
   'Payments still use the same router and payer wallet; sweeps to one destination re-link them; an out-of-band channel carrying two invoices links them.';
 
@@ -206,6 +208,9 @@ function derive(seed: Uint8Array, index: number, chainId: number | undefined, si
  * (`deriveInvoiceKeys(seed, i, { chainId })`). The signer is the per-chain one, the same key
  * `deriveInvoiceKeys` gives with `signerMode: 'per-chain'`.
  *
+ * Does NOT hide: every invoice that uses this key shares its meta-address and signer, so they stay
+ * linkable to each other (see `linkability`); it only separates chains.
+ *
  * @throws {MetadataHardeningError} `INVALID_INPUT`, `UNSUPPORTED_CHAIN`.
  * @security As for {@link deriveInvoiceKeys}: never persist or log `keys`/`signer.secret`.
  */
@@ -221,7 +226,7 @@ export function deriveChainKeys(seed: Uint8Array, chainId: number): ChainKeys {
       keys,
       signer: signerAt(root, chainId, undefined),
       signerMode: 'per-chain',
-      linkability: [PER_CHAIN_SIGNER_LINK, PAYMENT_LINK],
+      linkability: [CHAIN_KEY_LINK, PAYMENT_LINK],
     };
   } finally {
     root.fill(0);
