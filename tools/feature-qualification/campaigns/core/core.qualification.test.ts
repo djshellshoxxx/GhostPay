@@ -21,6 +21,15 @@ function memory(): AttemptStorage {
 }
 
 describe('[invoice-exchange] generative/mutation and lifecycle stress', () => {
+  it('keeps a completed payload independent from bytes returned to its caller', () => {
+    const payload = Uint8Array.of(0, 1, 127, 128, 255);
+    const chunks = encodeMultipart(payload);
+    const assembler = new Assembler();
+    const first = assembler.add(chunks[0]!);
+    expect(first.complete).toBe(true);
+    first.payload![0] = 99;
+    expect(assembler.add(chunks[0]!).payload).toEqual(payload);
+  });
   it('reconstructs exact payload despite reversed order and duplicate scans', () => {
     fc.assert(fc.property(fc.uint8Array({ minLength: 1, maxLength: 2048 }), (payload) => {
       const chunks = encodeMultipart(payload, { chunkChars: 128 });
@@ -45,6 +54,12 @@ describe('[invoice-exchange] generative/mutation and lifecycle stress', () => {
 });
 
 describe('[payment-journal] exact economics and durable first-hash model', () => {
+  it('matches the normative 25 bps fee at rounding boundaries', () => {
+    expect(routerFee(399n)).toBe(0n);
+    expect(routerFee(400n)).toBe(1n);
+    expect(routerFee(10_000n)).toBe(25n);
+    expect(routerNet(10_000n)).toBe(9_975n);
+  });
   it('conserves integer fees/net and finds a sufficient minimal gross', () => {
     fc.assert(fc.property(fc.bigInt({ min: 1n, max: (1n << 128n) - 1n }), (gross) => {
       const fee = routerFee(gross); const net = routerNet(gross);

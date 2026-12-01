@@ -46,6 +46,17 @@ Only selected feature assertions count. Filtering out other features is not equi
 
 ## Per-feature campaign and remaining essential checks
 
+### Verify the tools before relying on their results
+
+```powershell
+node --test tools/feature-qualification/tests/*.test.mjs
+node tools/feature-qualification/validate-tools.mjs
+```
+
+The second command runs four healthy controls, each followed by the same selected campaign against a deliberate faulty implementation: mutable QR output, zero router fee, falsely complete scan evidence and encrypted-zero payment confirmation. A Vite transform changes only the child process's in-memory source. The four mutation target files are hashed before and after. A detection requires a passing healthy control, proof the exact source mutation was applied, and an actual selected assertion failure; timeout, import failure, missing transform and an unhealthy baseline block the result. An undetected mutation fails validation. This samples four important oracles; it does not establish sensitivity for every feature or certify an entire test suite.
+
+The proof uses Node 22, fixed seed `tool-sensitivity-20261201`, smoke input budgets, one child at a time, a 180-second child timeout and a 15-minute coordinator cancellation deadline. Termination has the direct-child limitation described above; these are not guaranteed process-tree deadlines. Coordinate a test window on resource-constrained machines. Exit 0 means all four mutations were detected with unchanged target files; exit 1 means an undetected mutation or changed source; exit 2 means unavailable evidence. Its fresh ignored `mutation-*/sensitivity.json` records individual outcomes, durations, source/tool/lockfile hashes and Node version. Review the report and preserve a sanitized source-pinned copy in the handoff; do not count an interrupted attempt as a pass. Ordinary feature qualification and independent review remain required after tools pass.
+
 The [registry](../../../tools/feature-qualification/registry.mjs) is authoritative for IDs, source paths, supplemental suites, requirements and remaining acceptance gates. This table explains the new synthetic oracle and the essential work it cannot replace.
 
 | ID | New fuzz/stress/fault oracle | Essential additional qualification |

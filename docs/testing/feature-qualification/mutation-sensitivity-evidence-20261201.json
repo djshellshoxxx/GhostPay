@@ -1,0 +1,91 @@
+{
+  "schema": "ghostpay.tool-mutation-sensitivity/v1",
+  "commit": "e16e8eb0c9ac1d0061bcd2953c40792426388b90",
+  "node": "v22.23.5",
+  "seed": "tool-sensitivity-20261201",
+  "startedAt": "2026-12-01T16:59:52.480Z",
+  "sourceDiskSha256": {
+    "packages/qr-exchange/src/assembler.ts": "49acd7da685ab1008875d3d83969331f031cd5201a12873db8d4f8df64f5404b",
+    "packages/chain-adapters/src/fees.ts": "ff90d9902b440dc60c9f9f522df70b45f908d51153f19b71bda73948aa933906",
+    "packages/scan-source/src/evidence.ts": "38e6daa4e22ed657f593baf2d70985354be5d5d3649ead1e83b920c17719153d",
+    "packages/confidential-amounts/src/payment.ts": "a26195a0d91116580efed7cb70ac1bedec7232e73a054ecb1b7664911700342e"
+  },
+  "cases": [
+    {
+      "id": "qr-return-alias",
+      "feature": "invoice-exchange",
+      "healthyPassed": true,
+      "mutantDetected": true,
+      "verdict": "detected",
+      "baselineProcessStatus": "passed",
+      "baselineAssertions": 3,
+      "baselineDurationMs": 47896,
+      "expectedMutationSha256": "dd8d86c3714072de23f277e886ef6c48e9d754005caf9f1d571a94e5af2a21f9",
+      "assertionFailures": 1,
+      "mutantProcessStatus": "failed",
+      "mutantDurationMs": 45448
+    },
+    {
+      "id": "zero-router-fee",
+      "feature": "payment-journal",
+      "healthyPassed": true,
+      "mutantDetected": true,
+      "verdict": "detected",
+      "baselineProcessStatus": "passed",
+      "baselineAssertions": 3,
+      "baselineDurationMs": 30686,
+      "expectedMutationSha256": "884375e2c38f44cc1d1e879636760e3f58e56abc1a737796ff72487b85634024",
+      "assertionFailures": 1,
+      "mutantProcessStatus": "failed",
+      "mutantDurationMs": 55307
+    },
+    {
+      "id": "false-scan-completeness",
+      "feature": "wallet-rpc-disclosure",
+      "healthyPassed": true,
+      "mutantDetected": true,
+      "verdict": "detected",
+      "baselineProcessStatus": "passed",
+      "baselineAssertions": 2,
+      "baselineDurationMs": 18160,
+      "expectedMutationSha256": "91ff5481f06bfe991d6765ce851bc6cb37d171615f286703158a0b3e86395bf3",
+      "assertionFailures": 1,
+      "mutantProcessStatus": "failed",
+      "mutantDurationMs": 17289
+    },
+    {
+      "id": "encrypted-zero-paid",
+      "feature": "confidential-amounts",
+      "healthyPassed": true,
+      "mutantDetected": true,
+      "verdict": "detected",
+      "baselineProcessStatus": "passed",
+      "baselineAssertions": 3,
+      "baselineDurationMs": 27797,
+      "expectedMutationSha256": "83d4bcffb58a63524990cd9ec21549f2db32517b163328d2fcebe35728c83631",
+      "assertionFailures": 1,
+      "mutantProcessStatus": "failed",
+      "mutantDurationMs": 23626
+    }
+  ],
+  "status": "passed",
+  "mutationTargetsUnchanged": true,
+  "toolSha256": {
+    "validate-tools.mjs": "fae8a60fead071cdfd15f5b2f056f60f60613639c0c79c241cff9045a366f7d5",
+    "mutation.config.mjs": "37dd96f13dd8726da2e59cb285dc1db6323b5c0e5f5a7161dd5124988f07ffe9",
+    "vitest.config.mjs": "84d925b08d1f21607b71f23e4a6c37e7f1c9c4e770bc5540f21c049dfdfd227e",
+    "registry.mjs": "780a07a8b26b8e5ecb42681ad571f18e89f13aa1fbed16e388f81ace65a0e409",
+    "lib/mutations.mjs": "21760706a3183233aed1e7d7e352f8436bfd57cdba98412a4e08ca83297a868c",
+    "lib/runner.mjs": "c98b34fed10069ffbc6263d3b5936b822b42934ea69001a567e5d1e31e54a5f9",
+    "lib/evidence.mjs": "dfad8677cfdc94199daad231e59a1c2efb04a3391705276e3252bbcb3c7af22c",
+    "lib/no-network.ts": "c69f4e7e2b5a83513ad0224e507a261c59574b6269e2edddb333ab79b294229e",
+    "campaigns/shared.ts": "5eb2c4b28f90b6df6221952caf74c60df6fc25efeae675aba00fcbd0fa766305",
+    "campaigns/core/core.qualification.test.ts": "c7205edd940b1b81b54427b675ec5f6ed39bf95a5f9d74a9dd3fd3be9b73b384",
+    "campaigns/network/network.qualification.test.ts": "95366e2afea4efaecb23ad0257ee40d567c8c3837649138052e611181a990b64",
+    "campaigns/settlement/settlement.qualification.test.ts": "cd78753c8e5294289bb75ba683cf2c9ad611687979d797c5393de5e7e8e416b6"
+  },
+  "lockfileSha256": "08b51c7876d0ea7c4487621d7d56f13899f6639d3e532b534c73d08404bd4aaa",
+  "finishedAt": "2026-12-01T17:04:18.908Z",
+  "toolFilesUnchangedAfterRun": true,
+  "completionStatus": "unverified"
+}

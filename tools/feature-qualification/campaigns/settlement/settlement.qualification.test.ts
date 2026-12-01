@@ -89,6 +89,11 @@ describe('[external-railgun] note envelope and malformed-SDK boundary', () => {
 });
 
 describe('[confidential-amounts] delivered-value evidence and disabled settlement', () => {
+  it('does not confirm encrypted zero even when a ciphertext transaction exists', () => {
+    expect(classifyPayment(5n, 0n)).toBe('failed_insufficient_balance');
+    expect(classifyPayment(5n, undefined)).toBe('unconfirmed');
+    expect(classifyPayment(5n, 5n)).toBe('confirmed');
+  });
   it('never credits missing decryption, encrypted zero or insufficient delivered value', () => {
     fc.assert(fc.property(fc.bigInt({ min: 2n, max: (1n << 64n) - 1n }), (expected) => {
       expect(classifyPayment(expected, undefined)).toBe('unconfirmed');
