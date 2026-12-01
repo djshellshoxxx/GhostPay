@@ -37,12 +37,15 @@ export interface Canvas2dLike {
   } | null;
 }
 
-async function createPlatformDetector(ctor: BarcodeDetectorCtorLike | undefined): Promise<BarcodeDetectorLike | null> {
+async function createPlatformDetector(ctor: BarcodeDetectorCtorLike | undefined, signal?: AbortSignal): Promise<BarcodeDetectorLike | null> {
   if (ctor === undefined) return null;
   try {
-    if (typeof ctor.getSupportedFormats === 'function' && !(await ctor.getSupportedFormats()).includes('qr_code')) return null;
+    const getSupportedFormats = ctor.getSupportedFormats;
+    if (typeof getSupportedFormats === 'function' && !(await abortableWait(() => getSupportedFormats.call(ctor), signal)).includes('qr_code')) return null;
+    throwIfAborted(signal);
     return new ctor({ formats: ['qr_code'] });
   } catch {
+    throwIfAborted(signal);
     return null;
   }
 }
@@ -232,6 +235,27 @@ function throwIfAborted(signal: AbortSignal | undefined): void {
   if (signal?.aborted === true) throw new QrExchangeError('ABORTED');
 }
 
+/** Stops waiting on cancellation; handlers still observe any late native settlement. */
+function abortableWait<T>(start: () => Promise<T>, signal: AbortSignal | undefined): Promise<T> {
+  throwIfAborted(signal);
+  if (signal === undefined) return start();
+  return new Promise<T>((resolve, reject) => {
+    const cleanup = () => { signal.removeEventListener('abort', onAbort); };
+    const onAbort = () => { cleanup(); reject(new QrExchangeError('ABORTED')); };
+    signal.addEventListener('abort', onAbort, { once: true });
+    if (signal.aborted) { onAbort(); return; }
+    try {
+      start().then(
+        (value) => { cleanup(); resolve(value); },
+        (error: unknown) => { cleanup(); reject(error instanceof Error ? error : new QrExchangeError('SCAN_FAILED')); },
+      );
+    } catch (error) {
+      cleanup();
+      reject(error instanceof Error ? error : new QrExchangeError('SCAN_FAILED'));
+    }
+  });
+}
+
 function boundedText(text: string | null | undefined): string | null {
   return typeof text === 'string' && text.length > 0 && text.length <= MAX_SCAN_TEXT_LEN ? text : null;
 }
@@ -280,11 +304,12 @@ export async function decodeQrImage(source: ImageFileLike, options: DecodeImageO
     const { width, height } = bitmap;
     if (!(width > 0 && height > 0)) throw new QrExchangeError('SCAN_FAILED');
     if (width * height > MAX_IMAGE_PIXELS) throw new QrExchangeError('TOO_LARGE');
-    const detector = await createPlatformDetector(env.BarcodeDetector);
+    const detector = await createPlatformDetector(env.BarcodeDetector, signal);
+    throwIfAborted(signal);
     if (detector !== null) {
       let found: readonly { readonly rawValue: string }[] = [];
       try {
-        found = await detector.detect(bitmap);
+        found = await abortableWait(() => detector.detect(bitmap), signal);
       } catch {
         /* fall back to jsQR below */
       }
@@ -316,5 +341,6 @@ export async function decodeQrImage(source: ImageFileLike, options: DecodeImageO
     } catch {
       /* already released */
     }
+    throwIfAborted(signal);
   }
 }
