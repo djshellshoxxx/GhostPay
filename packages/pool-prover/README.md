@@ -7,8 +7,39 @@ is not the pool option chunk.
 - `prove({ kind: 'withdraw' | 'commitment', chainId, inputs, artifacts, expectedSignals? })`: witness stays in process; errors never contain inputs.
 - `verify(kind, vkey, proof, publicSignals)`: false on any problem (fail closed); used by the relayer as a cheap pre-check.
 - `loadArtifacts`: loads wasm and zkey (https, loopback http, `file:`, absolute path), checks SHA-256 against the supplied hashes and requires a ceremony label `INSECURE-LOCAL` or `TESTNET-CEREMONY` (SP-CIR-7). No hash, no proof.
-- `handleWorkerRequest` + `src/worker.ts`: Web Worker / worker-thread protocol (`{ id, req }` in, `{ id, ok, result | code }` out).
+- `proveInWorker(request, { signal?, timeoutMs?, workerFactory? })`: dedicated browser Worker with cancellation, a deadline, checked replies and cleanup on every terminal path.
+- `createBrowserArtifactLoader(baseUrl, fetchFn?)`: same-origin HTTPS or loopback HTTP artifact reads, without cookies, referrers or redirects. Relative URLs resolve against `baseUrl`.
+- `handleWorkerRequest` + `src/worker.ts`: browser Worker protocol (`{ id, req }` in, `{ id, ok, result | code }` out). The browser entry uses the browser loader; direct Node callers retain filesystem loading through `prove`.
+- `readProveResult`: checks and copies proof/public-signal shapes and optional expected signals; this is not cryptographic proof verification.
 - `terminateProver()`: stops ffjavascript threads so a Node process can exit.
 - Chain guard: `WRONG_CHAIN` for anything but 31337 / 11155111 / 84532.
 
 Circuit contract: `packages/pool-circuits/INTERFACE.md` (9 withdraw signals, 4 ragequit signals).
+
+## Browser integration
+
+Build the package before consuming it. The default factory uses the emitted `dist/worker.js`; bundlers must emit an ES module worker. For Vite, set `worker: { format: 'es' }` in the consuming build. The explicit worker entry is also exported as `@ghostpay/pool-prover/worker` for a caller-supplied dedicated-worker factory. No worker is started by importing the package.
+
+```ts
+import { proveInWorker, type ProveRequest } from '@ghostpay/pool-prover';
+
+async function prepareProof(request: ProveRequest, signal: AbortSignal) {
+  return proveInWorker(request, { signal, timeoutMs: 120_000 });
+}
+```
+
+The caller owns its `AbortController` and should abort when the operation is cancelled or its vault/session is locked. Each call owns a fresh worker; success, rejection, cancellation and timeout terminate it, remove handlers/listeners and clear the deadline. The default deadline is 120 seconds, with a caller-selected positive integer up to `2^31 - 1` milliseconds. A custom factory must return a new dedicated worker, not a shared worker.
+
+The request must carry the existing testnet chain ID, circuit kind, reviewed witness inputs, SHA-256 artifact hashes and ceremony label. Supply `expectedSignals` whenever the caller has the expected public values; the client snapshots them before dispatch and checks exact equality when the reply arrives. This result-shape check does not replace `verify` or the on-chain verifier.
+
+Serve the wasm and zkey from the **same origin as the worker**. A root-relative URL such as `/GhostPay/circuits/withdraw.wasm` works; a relative URL such as `../circuits/withdraw.wasm` resolves relative to the worker's emitted URL, not the page. Other origins, remote plain HTTP, filesystem/data URLs, URL credentials, fragments and redirects are rejected. Artifact requests omit credentials and referrers and request no-store caching. Hosting still observes artifact requests; this does not provide network anonymity. The ordinary Node loader and its file support are unchanged.
+
+Failures use `ProverError.code`. In addition to the existing prover codes, the client uses `ABORTED`, `TIMEOUT`, `WORKER_UNAVAILABLE` and `WORKER_FAILED`. Arbitrary Worker error text, abort reasons and unexpected result properties are not returned. The caller retains ownership of its input objects: this API does not erase them, and terminating a Worker is not a guarantee of physical memory erasure.
+
+## Reuse and qualification boundary
+
+This continues the existing pinned `snarkjs@0.7.6` Groth16 engine and artifact verification. Worker ownership/cleanup follows GhostPay's existing `apps/web/src/features/btc/scanWorkerClient.ts` pattern without importing its Bitcoin functionality. No dependency, circuit, cryptographic primitive or contract was added. Existing third-party attribution and GPL distribution decisions remain in `THIRD_PARTY.md` and the pool package documentation.
+
+Unit tests cover the worker lifecycle, reply validation and browser loader. The isolated `apps/web/e2e/pool-prover-worker.spec.ts` bundles the real entry and tests browser transport, pending-fetch cancellation and refusal of synthetic invalid artifacts. It does **not** establish successful circuit proving, usable proving times, recovery, shielded transfers or deployment readiness. Check the source-pinned handoff for actual execution results.
+
+The feature remains outside the released application. Real circuit artifacts, ceremony and license decisions, browser proving measurements, independent recovery and the full shielded-payment journey still need qualification before activation.
