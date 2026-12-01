@@ -2,7 +2,7 @@ import { prepareSteps } from './analyze.js';
 import { PipelineError } from './errors.js';
 import { assertTestnetChain } from './guard.js';
 import { sha256Hex, type Hex } from './hash.js';
-import { usedPurposes } from './layers.js';
+import { profileRequirement, usedPurposes } from './layers.js';
 import {
   IN_FLIGHT,
   TERMINAL_STEP,
@@ -26,6 +26,7 @@ import type {
   EmergencyExit,
   HoldingRef,
   PipelineStore,
+  ReconcileResult,
   SignPort,
   StepDriver,
   StepInstanceView,
@@ -176,6 +177,8 @@ export async function simulateWithDrivers(
 interface Handle {
   run: PipelineRun;
   nodes: Map<string, PlanNode>;
+  /** Ephemeral approval for this operation only; CP-4 invalidates it by changing the hash. */
+  acceptedCP5Hash?: Hex;
 }
 
 const PRE_SIGNING: readonly StepState[] = [
@@ -290,24 +293,81 @@ export function createExecutor(ports: ExecutorPorts): Executor {
     return { ctxSelf: ok, failed };
   }
 
-  async function settle(h: Handle, id: string): Promise<void> {
+  /** Every reconciliation goes through this gate, including ambiguous submit and abort paths. */
+  async function reconcile(h: Handle, n: PlanNode, i: StepInstance): Promise<ReconcileResult | null> {
+    const hash = h.run.planHash;
+    const assertPlan = (): void => {
+      let valid = false;
+      try {
+        valid = h.run.planHash === hash && planHash(h.run.pipeline, h.run.quotes) === hash;
+      } catch {
+        /* A malformed aliased plan must never replace valid persisted recovery evidence. */
+      }
+      if (!valid) throw new PipelineError('E_PLAN_HASH');
+    };
+    const blocked = async (reason: string): Promise<null> => {
+      assertPlan();
+      if (h.run.status === 'running') await pause(h, reason);
+      return null;
+    };
+    assertPlan();
+    if (h.run.pipeline.layers.verification === 'direct' && h.acceptedCP5Hash !== hash) {
+      let accepted: boolean;
+      try {
+        accepted = await confirm(h, 'CP-5', ['privacy.warn.directReadsRevealAddress'], undefined, hash);
+      } catch {
+        return blocked('direct-read-unavailable');
+      }
+      assertPlan();
+      if (!accepted) return blocked('direct-read-declined');
+      h.acceptedCP5Hash = hash;
+    }
+    // Route checks follow any awaited dialog and are repeated for each read, even address-free ones.
+    const profile = h.run.pipeline.layers.transport['read-address'] ?? 'direct';
+    if (profile !== 'direct') {
+      let available: boolean;
+      try {
+        const ctx: Context = {
+          env: ports.env,
+          testMode: ports.testMode,
+          capabilities: await ports.probe.capabilities(),
+          selfTests: new Set(),
+        };
+        available =
+          profileRequirement(profile, 'read-address', ctx) === 'ok' &&
+          (await ports.probe.selfTest('read-address'));
+      } catch {
+        return blocked('selftest-failed:read-address');
+      }
+      assertPlan();
+      if (!available) return blocked('selftest-failed:read-address');
+    }
+    const result = await driverOf(n.kind).reconcile(view(n, i));
+    assertPlan();
+    return result;
+  }
+
+  /** True means not blocked, including an actual pending result; it does not mean all effects settled. */
+  async function settle(h: Handle, id: string): Promise<boolean> {
     for (let guard = 0; guard < 8; guard++) {
       const i = cur(h, id);
       const n = node(h, id);
       if (i.state === 'signing' || i.state === 'submitted') {
         await step(h, id, { type: 'crash' });
       } else if (i.state === 'reconciling') {
-        const r = await driverOf(n.kind).reconcile(view(n, i));
+        const r = await reconcile(h, n, i);
+        if (r === null) return false;
         await step(h, id, { type: 'reconciled', result: r });
-        if (r === 'pending') return;
+        if (r === 'pending') return true;
       } else if (i.state === 'confirmed') {
         await finishOutputs(h, id);
       } else if (i.state === 'preparing') {
         await step(h, id, { type: 'restart' });
       } else {
-        return;
+        return true;
       }
     }
+    return true;
   }
 
   async function finishOutputs(h: Handle, id: string): Promise<void> {
@@ -375,7 +435,8 @@ export function createExecutor(ports: ExecutorPorts): Executor {
       ref = (await drv.submit(v2, prepared, ports.sign)).ref;
     } catch {
       await step(h, id, { type: 'crash' });
-      const r = await drv.reconcile(v2);
+      const r = await reconcile(h, n, cur(h, id));
+      if (r === null) return false;
       await step(h, id, { type: 'reconciled', result: r });
       if (r === 'not-started') {
         // nothing happened: back off through the retry path instead of looping on a failing driver
@@ -445,11 +506,12 @@ export function createExecutor(ports: ExecutorPorts): Executor {
       case 'signing':
       case 'reconciling':
       case 'confirmed': {
-        await settle(h, id);
-        return { progressed: true, stop: false };
+        const permitted = await settle(h, id);
+        return { progressed: permitted, stop: !permitted };
       }
       case 'submitted': {
-        const r = await driverOf(n.kind).reconcile(view(n, i));
+        const r = await reconcile(h, n, i);
+        if (r === null) return { progressed: false, stop: true };
         if (r === 'pending') return { progressed: false, stop: false };
         if (r === 'done') await step(h, id, { type: 'chain-confirmed' });
         else if (r === 'failed') await step(h, id, { type: 'terminal', reason: 'chain-failed' });
@@ -527,11 +589,15 @@ export function createExecutor(ports: ExecutorPorts): Executor {
     }
   }
 
-  async function reconcileAll(h: Handle): Promise<void> {
+  async function reconcileAll(h: Handle): Promise<boolean> {
     for (const i of [...h.run.instances]) {
-      if (IN_FLIGHT.includes(i.state) || i.state === 'preparing' || i.state === 'confirmed')
-        await settle(h, i.instanceId);
+      if (
+        (IN_FLIGHT.includes(i.state) || i.state === 'preparing' || i.state === 'confirmed') &&
+        !(await settle(h, i.instanceId))
+      )
+        return false;
     }
+    return true;
   }
 
   const executor: Executor = {
@@ -580,15 +646,7 @@ export function createExecutor(ports: ExecutorPorts): Executor {
           if (h.run.status === 'running') await pause(h, `selftest-failed:${st.failed}`);
           return h.run;
         }
-        if (
-          hasInflight &&
-          h.run.pipeline.layers.verification === 'direct' &&
-          !(await confirm(h, 'CP-5', ['privacy.warn.directReadsRevealAddress']))
-        ) {
-          if (h.run.status === 'running') await pause(h, 'direct-read-declined');
-          return h.run;
-        }
-        await reconcileAll(h); // EX-3: reconcile before anything else
+        if (!(await reconcileAll(h))) return h.run; // EX-3: reconcile before anything else
         for (const i of [...h.run.instances]) {
           if (i.state === 'failed-retryable') {
             if (i.attempts + 1 >= maxAttempts)
@@ -622,7 +680,7 @@ export function createExecutor(ports: ExecutorPorts): Executor {
       return locked(id, async () => {
         const h = await load(id);
         if (h.run.status !== 'aborted') {
-          await reconcileAll(h);
+          if (!(await reconcileAll(h))) throw new PipelineError('E_ABORT_IN_FLIGHT');
           if (h.run.instances.some((i) => IN_FLIGHT.includes(i.state)))
             throw new PipelineError('E_ABORT_IN_FLIGHT');
           if (h.run.status !== 'aborting') await runEv(h, { type: 'abort-request' });
