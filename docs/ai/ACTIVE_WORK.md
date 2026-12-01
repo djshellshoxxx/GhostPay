@@ -1,3 +1,54 @@
+# Shielded change-note spent-index guard — 2026-12-01 Pacific
+
+Worker: `/root/privacy_completion`, coordinated by `/root`; isolated branch
+`fix/pool-spent-change-index-20261201`, base source-only candidate
+`a929bb52d1bed08fb8d09c3968713c57d3c9bb48` (main parent
+`0934ea094cb1db90293b74d2d1e9d9324e09a883`). Own only the known-spent change-nullifier
+guard in `packages/pool-sdk/src/flows.ts`, its new regression cases in
+`packages/pool-sdk/src/flows.test.ts`, this additive entry, and
+`docs/handoffs/SHIELDED_SPENT_CHANGE_INDEX_20261201.md`. Fresh relevant PR
+and ownership inspection: #805 `9fa8fbbe89b0108a2d26092ac24450e70c75bef9`, #807
+`85d1ef2aeb0127550054ad5ed266c2d0140e5c3e`, #808
+`f750e2a2c8a5be503f76609f89dcf4166ac14cf0`. Existing donor refs remain untouched;
+their qualified source is retained in the source-only candidate. No competing
+spent-change-index fix was identified in the relevant open PRs or claims.
+
+Native SDK reproduction accepted change at an index already spent by another
+note; recovery then classified the change as spent. Acceptance: regression first,
+reject known-spent change nullifiers for partial and full withdrawals, preserve
+fresh change, same-input rejection and zero-change recovery bookkeeping; full
+SDK tests/coverage/typecheck/lint/build, parent independent review, then fresh
+hosted exact-head qualification before integration. This guard cannot reserve
+unused indices across concurrent callers; the existing never-used-index caller
+obligation remains. No contract, dependency, proof artifact, workflow, release
+route, production activation, donor edit or lock acquisition is authorized.
+
+Same-scope review follow-up at `cedb6e9328dfa2241cf512ab788f500d8575a18a`:
+also reject change secrets whose precommitment matches an already-ragequit
+`(value, label, commitment)` event. `SyncedPool.isSpent` indexes withdrawal logs
+only, whereas the existing contract consumes nullifiers for both operations.
+Acceptance includes original and change-note ragequit histories, partial/full
+withdrawals, fresh change and zero-change bookkeeping. Reuse existing commitment
+primitives and derive once; no synchronization schema, contract, prover or
+network changes. Preserve the same caller obligations and donor refs.
+
+Qualification: final runtime `9a264cb0fd012fd8b65e1c80e0969eb14d082de1`, native
+SDK 141/141 (14 new cases), coverage 99.19/97.15/99.17/100, SDK typecheck/lint/build
+and committed-secret scan passed. Red runs independently reproduced two
+withdrawal-spent and four ragequit-spent failures with all control cases passing.
+The first ragequit implementation had an import shadowing error; the full suite
+caught it and the final runtime corrects it. Parent independent review and fresh
+hosted exact-head CI remain required; this record is not merge or activation
+approval. See the handoff for source projection and prior browser evidence.
+
+Publication composition: reuse existing source review PR #816,
+`finish/shielded-source-review-20261201`, exact parent
+`53682bf34a0da7c3caaba217d8bd701659b9ddf0`. This local repair is its child;
+preserve that parent's prover documentation, source-completion handoff and
+registry claim exactly. The child has only the four owned repair paths above.
+Runtime and regression blobs are unchanged from `ff172c2e95f3fd4179d3e9a073e9999bd02bd42f`;
+do not create another source-consolidation PR or update #816's shared branch.
+
 # Shielded source candidate completion review — 2026-12-01
 
 Worker: ChatGPT coordinator `980564a1d629`, with independent prover and SDK reviewers.
