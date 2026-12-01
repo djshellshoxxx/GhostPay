@@ -2,6 +2,7 @@
 
 - Date: 2026-12-01; worker: Codex research coordinator plus shielded, network and confidential research lanes.
 - Branch: `docs/advanced-privacy-specs-20261201`; integration baseline `0934ea094cb1db90293b74d2d1e9d9324e09a883`.
+- Published specification checkpoint: `d868db619c927c72ee1cd1d1cd679f917bfec46e`, pushed and independently matched through `git ls-remote`; working tree clean at that check. This follow-up changes only publication bookkeeping. No PR or exact-head hosted CI/merge is claimed.
 - Owned paths: new `docs/specs/advanced-privacy/`, this handoff and one additive `docs/ai/ACTIVE_WORK.md` entry. Existing runtime/recovery owners and original future/donor refs preserved.
 - Deliverable: [portfolio and scope map](../specs/advanced-privacy/README.md), three engineering/developer/research sets, shared execution/recovery/consent contract, nine supporting mechanism specifications, source-pinned branch/GitHub reuse notes and reproducible structural validation.
 - Main corrections: existing PoCs misreported as unbuilt; private scanning baseline already integrated; protocol/SDK version drift; checksum vs cryptographic proof distinction; native public-exit limits; stale-restore allocation ambiguity; private fee outputs require a compatible protocol; provider/license/audit/authority gates are explicit.
@@ -12,4 +13,4 @@
 - Integration: main and integration-lock refs remained at `0934ea094cb1db90293b74d2d1e9d9324e09a883` and `489f8d50b8382433381b981d00ad9b170197d7e2` on latest check. No lease mutation or main merge. Inspect live coordination state before any future merge; expiry alone grants no ownership.
 - Next primary runtime feature: recover compatible unique shielded browser-prover/note-recovery work at freshly verified donor heads; resolve conservation/change/reorg/restore allocation requirements before qualifying a selected driver. Keep research parallel and integrate one feature at a time.
 
-The task-branch checkpoint is identified by Git history and remote ref after publication; this file intentionally does not self-reference an impossible containing-commit hash.
+The final task-branch bookkeeping checkpoint is identified by Git history and remote ref; the published content checkpoint above is immutable and reviewable independently.
