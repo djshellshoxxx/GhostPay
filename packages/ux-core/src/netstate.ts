@@ -118,13 +118,8 @@ function applyProbe(
     const failures = prev.failures + 1;
     const down = failures >= cfg.failThreshold;
     return {
-      reachability: down
-        ? 'unreachable'
-        : prev.reachability === 'unreachable'
-          ? 'unreachable'
-          : prev.reachability === 'reachable' || prev.reachability === 'degraded'
-            ? prev.reachability
-            : 'unknown',
+      // A failed probe cannot renew expired evidence from an earlier success.
+      reachability: down ? 'unreachable' : effective(prev, localNowMs, cfg),
       failures,
       lastProbeAtMs: atMs,
       lastReason: result.reason,
@@ -157,14 +152,14 @@ function applyProbe(
  * Pure transition. While the browser is offline, probe failures are not counted (the network is the
  * cause, not the endpoint). Coming back online resets failure counters and marks results unknown so
  * the user re-checks.
- * @param nowMs Injected clock, used only for skew calculation.
+ * @param nowMs Injected clock, used for evidence freshness and skew calculation.
  */
 export function reduceNet(state: NetState, event: NetEvent, nowMs: number): NetState {
   switch (event.type) {
     case 'browser-offline':
       return { ...state, browserOnline: false };
     case 'browser-online': {
-      const reset = (e: EndpointState): EndpointState => ({ ...e, failures: 0, reachability: 'unknown' });
+      const reset = (e: EndpointState): EndpointState => ({ ...e, failures: 0, reachability: 'unknown', clockSkewSec: undefined });
       const rpc: Record<number, EndpointState> = {};
       for (const [k, v] of Object.entries(state.rpc)) rpc[Number(k)] = reset(v);
       return { ...state, browserOnline: true, rpc, relayer: reset(state.relayer) };

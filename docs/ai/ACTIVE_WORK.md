@@ -24,6 +24,16 @@
 - Acceptance: regression-first deferred native promises, late resolve/reject and reentrant cancellation cases; no unhandled late rejection, decoded text or duplicate cleanup. Run package unit/integration/regression coverage, bounded cancellation interleavings, build/typecheck/lint/secrets and separate source/security review. No camera auto-start, network, dependency, cryptographic, dormant-feature, contract or deployment change. Main merges remain subject to the held integration lease.
 - Qualification at `027d5858`: 286/286 package tests with coverage, 53 focused reader/camera cases, 256 exported-API interleavings and package typecheck/lint/build/secrets passed. Full lean web build/bundle scan and two bounded Chromium image journeys passed. Canonical diff scan `10177916-d55a-49f3-b189-77924c84d77d` sealed the source range with zero findings. Hosted CI/integration remain open; exact commands and limitations are in [the handoff](../handoffs/QR_IMAGE_CANCEL_20261201.md).
 
+# Core privacy donor consolidation — 2026-12-01
+
+- Worker: Codex consolidation coordinator; branch `integration/privacy-core-donors-20261201`; base `0934ea094cb1db90293b74d2d1e9d9324e09a883`.
+- Own only test donor `apps/web/src/components/PrivacyControls.donor300.test.tsx` from #761 `be1eb6cf0e2b097f6430c83bfcc3dc3ce5045764`, `packages/ux-core/src/netstate.ts`, `packages/ux-core/src/netstate.reconnect.test.ts`, new `packages/ux-core/src/netstate.stale-retry.test.ts`, additive ownership metadata, `docs/handoffs/PRIVACY_CORE_DONORS_20261201.md`, and additive reports under `docs/consolidation/privacy-core-20261201/`. Source donor: #777 at `0e31e4a0489fa8ebf02ce0bc4751b3bcfce0fb3d`; donor refs stay intact.
+- Additional reviewed bug: a failed retry must not refresh expired successful evidence into a healthy endpoint; retain the timestamp of the failed probe, fresh-success failure tolerance and the existing two-failure threshold.
+- Test-only application acceptance: recover all14 #761 quick-hide cases unchanged, run them with adjacent privacy suites and typed lint; preserve DOM draft identity, seller session, preference bytes and one-way shortcut semantics. No web runtime edits.
+- Acceptance: recover the unique stale clock-skew reset and all donor regressions on current main; observe the regression fail before recovering runtime; retain fresh skew warnings, state immutability and network status priorities; pass complete ux-core tests with original coverage thresholds, typed lint, typecheck, build, secret/whitespace checks and independent review. This standalone pure library has no Pages consumer; no new application wiring or activation is implied.
+- Concurrent chats own recovery cross-engine and invoice exchange; #818 core composition, #816/#817 shielded, #813 metadata, #815 release checks, #800 journal, #763 Mythril and #766 tooltips remain with their owners. Read-only workers review ux-core/ux-privacy and privacy-pipeline; their findings require separate source-pinned claims before edits.
+- No main merge or shared-lease mutation while generation 79 is held by its recorded owner; expiry is not release. Preserve all ten stopped products and donor refs.
+
 # Static guide footer keyboard navigation
 
 Codex owns the page heading and footer link in `apps/web/{help,privacy}.html` and the matching
