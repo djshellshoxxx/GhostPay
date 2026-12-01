@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { PoolSdkError } from './errors.js';
+import { MAX_TREE_DEPTH, SNARK_SCALAR_FIELD } from './field.js';
 import { commitment, deriveNoteSecrets, noteCommitment, nullifierHash, precommitment } from './notes.js';
 import { recoverNotes } from './recover.js';
 import { SyncedPool, assertRootMatches, syncPool, viemPoolRpc, type PoolEvt } from './sync.js';
@@ -22,6 +23,46 @@ describe('syncPool', () => {
     await expect(assertRootMatches(rpc, s)).resolves.toBeUndefined();
     await expect(assertRootMatches(fakeRpc(evts, 10n, 31337, () => false), s)).rejects.toMatchObject({ code: 'ROOT_MISMATCH' });
   });
+  it.each([1, 11155111, 84532])('rejects RPC chain %s before a root request', async (chainId) => {
+    const s = synced([foreignDeposit(1, 3n)], 3n);
+    const rpc = fakeRpc([], 3n, chainId);
+    const known = vi.spyOn(rpc, 'isKnownRoot');
+    await expect(assertRootMatches(rpc, s)).rejects.toMatchObject({ code: 'WRONG_CHAIN' });
+    expect(known).not.toHaveBeenCalled();
+  });
+  it.each(['false', 1, {}])('rejects malformed known-root result %j', async (value) => {
+    const s = synced([foreignDeposit(1, 3n)], 3n);
+    const rpc = fakeRpc([], 3n);
+    const known = vi.spyOn(rpc, 'isKnownRoot').mockResolvedValue(value as unknown as boolean);
+    await expect(assertRootMatches(rpc, s)).rejects.toMatchObject({ code: 'ROOT_MISMATCH' });
+    expect(known).toHaveBeenCalledTimes(1);
+    expect(known).toHaveBeenCalledWith(s.pool, s.tree.root());
+  });
+  it('rejects a root that changed during its known-root lookup', async () => {
+    const s = synced([foreignDeposit(1, 3n)], 3n);
+    const original = s.tree.root();
+    const rpc = fakeRpc([], 4n);
+    const known = vi.spyOn(rpc, 'isKnownRoot').mockImplementation(async () => {
+      await Promise.resolve();
+      s.append([foreignDeposit(2, 4n)], 4n);
+      return true;
+    });
+    await expect(assertRootMatches(rpc, s)).rejects.toMatchObject({ code: 'ROOT_MISMATCH' });
+    expect(known).toHaveBeenCalledTimes(1);
+    expect(known).toHaveBeenCalledWith(s.pool, original);
+    expect(s.tree.root()).not.toBe(original);
+    known.mockResolvedValue(true);
+    await expect(assertRootMatches(rpc, s)).resolves.toBeUndefined();
+    expect(known).toHaveBeenLastCalledWith(s.pool, s.tree.root());
+  });
+  it('does not check a root when the RPC chain lookup fails', async () => {
+    const s = synced([foreignDeposit(1, 3n)], 3n);
+    const rpc = fakeRpc([], 3n);
+    vi.spyOn(rpc, 'getChainId').mockRejectedValue(new Error('offline'));
+    const known = vi.spyOn(rpc, 'isKnownRoot');
+    await expect(assertRootMatches(rpc, s)).rejects.toThrow('offline');
+    expect(known).not.toHaveBeenCalled();
+  });
   it('resumes incrementally and handles a reorg by re-fetching', async () => {
     const e1 = dep(withSeed, 0, 1000n, 77n, 2n);
     const e2 = foreignDeposit(1, 6n);
@@ -39,6 +80,100 @@ describe('syncPool', () => {
     const s4 = await syncPool(fakeRpc([e1, e2b], 9n), POOL, 1n, { prior: s3 });
     expect(s4.tree.size).toBe(1);
   });
+  it.each([[9n, 0n], [7n, 2n]] as const)('rejects head %s behind the retained checkpoint (rewind %s)', async (head, reorgDepth) => {
+    const events = [foreignDeposit(1, 3n), foreignDeposit(2, 9n), foreignDeposit(3, 10n)];
+    const s = synced(events, 10n);
+    const root = s.tree.root();
+    const rpc = fakeRpc([], head);
+    await expect(syncPool(rpc, POOL, 1n, { prior: s, reorgDepth })).rejects.toMatchObject({ code: 'ROOT_MISMATCH' });
+    expect(s.events).toEqual(events);
+    expect(s.tree.size).toBe(3);
+    expect(s.tree.root()).toBe(root);
+    expect(s.lastBlock).toBe(10n);
+    expect(rpc.calls).toBe(0);
+    const next = foreignDeposit(4, 11n);
+    await syncPool(fakeRpc([next], 11n), POOL, 1n, { prior: s });
+    expect(s.events).toEqual([...events, next]);
+    expect(s.lastBlock).toBe(11n);
+  });
+  it('preserves the prior mirror when the head lookup fails before a rewind', async () => {
+    const events = [foreignDeposit(1, 3n), foreignDeposit(2, 9n), foreignDeposit(3, 10n)];
+    const s = synced(events, 10n);
+    const root = s.tree.root();
+    const rpc = fakeRpc([], 10n);
+    vi.spyOn(rpc, 'getBlockNumber').mockRejectedValue(new Error('offline'));
+    await expect(syncPool(rpc, POOL, 1n, { prior: s, reorgDepth: 2n })).rejects.toThrow('offline');
+    expect(s.events).toEqual(events);
+    expect(s.tree.size).toBe(3);
+    expect(s.tree.root()).toBe(root);
+    expect(s.lastBlock).toBe(10n);
+    expect(rpc.calls).toBe(0);
+  });
+  it('permits a head exactly at the rewind checkpoint without a log request', async () => {
+    const first = foreignDeposit(1, 3n);
+    const s = synced([first, foreignDeposit(2, 9n), foreignDeposit(3, 10n)], 10n);
+    const rpc = fakeRpc([], 8n);
+    expect(await syncPool(rpc, POOL, 1n, { prior: s, reorgDepth: 2n })).toBe(s);
+    expect(s.events).toEqual([first]);
+    expect(s.tree.root()).toBe(first.commitment);
+    expect(s.lastBlock).toBe(8n);
+    expect(rpc.calls).toBe(0);
+  });
+  it('re-fetches the canonical suffix when the head is within rewind depth', async () => {
+    const first = foreignDeposit(1, 3n);
+    const replacement = foreignDeposit(4, 9n);
+    const s = synced([first, foreignDeposit(2, 9n), foreignDeposit(3, 10n)], 10n);
+    const rpc = fakeRpc([replacement], 9n);
+    await syncPool(rpc, POOL, 1n, { prior: s, reorgDepth: 2n });
+    expect(s.events).toEqual([first, replacement]);
+    expect(s.tree.leaf(1)).toBe(replacement.commitment);
+    expect(s.lastBlock).toBe(9n);
+    expect(rpc.calls).toBe(1);
+  });
+  it('allows an unchanged head and a fresh mirror before deployment', async () => {
+    const event = foreignDeposit(1, 3n);
+    const s = synced([event], 10n);
+    const same = fakeRpc([], 10n);
+    expect(await syncPool(same, POOL, 1n, { prior: s })).toBe(s);
+    expect(s.events).toEqual([event]);
+    expect(s.lastBlock).toBe(10n);
+    expect(same.calls).toBe(0);
+    const early = fakeRpc([], 5n);
+    const fresh = await syncPool(early, POOL, 10n);
+    expect(fresh.events).toEqual([]);
+    expect(fresh.lastBlock).toBe(9n);
+    expect(early.calls).toBe(0);
+  });
+  it.each(['rewind', 'rebuild', 'advance'] as const)('rejects stale logs after concurrent mirror %s and permits a fresh retry', async (change) => {
+    const first = foreignDeposit(1, 3n);
+    const second = foreignDeposit(2, 4n);
+    const replacement = foreignDeposit(3, 4n);
+    const concurrent = foreignDeposit(4, 5n);
+    const next = foreignDeposit(5, 6n);
+    const s = synced([first, second], 4n);
+    const rpc = fakeRpc([], 6n);
+    const logs = vi.spyOn(rpc, 'getPoolEvents').mockImplementation(async () => {
+      await Promise.resolve();
+      if (change === 'rewind') s.rollbackTo(2n);
+      else if (change === 'rebuild') {
+        s.rollbackTo(3n);
+        s.append([replacement], 4n);
+      } else s.append([concurrent], 5n);
+      return change === 'advance' ? [] : [next];
+    });
+    await expect(syncPool(rpc, POOL, 1n, { prior: s })).rejects.toMatchObject({ code: 'ROOT_MISMATCH' });
+    expect(logs).toHaveBeenCalledTimes(1);
+    const retained = change === 'rewind' ? [] : change === 'rebuild' ? [first, replacement] : [first, second, concurrent];
+    expect(s.lastBlock).toBe(change === 'rewind' ? 2n : change === 'rebuild' ? 4n : 5n);
+    expect(s.events).toEqual(retained);
+    expect(s.tree.size).toBe(retained.length);
+    expect(s.tree.root()).toBe(synced(retained, s.lastBlock).tree.root());
+    const canonical = change === 'rewind' ? [first, replacement, next] : [next];
+    await expect(syncPool(fakeRpc(canonical, 6n), POOL, 1n, { prior: s })).resolves.toBe(s);
+    expect(s.events).toEqual([...retained, ...canonical]);
+    expect(s.lastBlock).toBe(6n);
+    expect(s.tree.root()).toBe(synced([...retained, ...canonical], 6n).tree.root());
+  });
   it('rejects wrong chain, other pool, bad range', async () => {
     await expect(syncPool(fakeRpc([], 1n, 1), POOL, 1n)).rejects.toMatchObject({ code: 'WRONG_CHAIN' });
     const s = await syncPool(fakeRpc([], 1n), POOL, 1n);
@@ -49,6 +184,126 @@ describe('syncPool', () => {
     const s = synced([foreignDeposit(1, 3n)], 3n);
     expect(() => s.append([foreignDeposit(2, 3n)], 4n)).toThrow(/below/);
     expect(new SyncedPool(31337, POOL, 5n).lastBlock).toBe(4n);
+  });
+  it.each([
+    ['deposit above range', foreignDeposit(3, 6n)],
+    ['withdrawal above range', wd(55n, 1n, 9n, 6n)],
+    ['invalid deposit leaf', { ...foreignDeposit(3, 5n), commitment: SNARK_SCALAR_FIELD }],
+    ['invalid withdrawal leaf', wd(55n, 1n, -1n, 5n)],
+  ] as const)('rejects %s without changing the mirror and allows a clean retry', (_name, invalid) => {
+    const initial = foreignDeposit(1, 3n);
+    const next = foreignDeposit(2, 4n);
+    const s = synced([initial], 3n);
+    const root = s.tree.root();
+    expect(() => s.append([invalid, next], 5n)).toThrow(PoolSdkError);
+    expect(s.lastBlock).toBe(3n);
+    expect(s.events).toEqual([initial]);
+    expect(s.tree.size).toBe(1);
+    expect(s.tree.root()).toBe(root);
+    s.append([next], 5n);
+    expect(s.events).toEqual([initial, next]);
+    expect(s.tree.size).toBe(2);
+    expect(s.tree.leaf(1)).toBe(next.commitment);
+    expect(s.lastBlock).toBe(5n);
+  });
+  it('rejects a batch beyond tree capacity before inserting its first leaf', () => {
+    const initial = foreignDeposit(1, 3n);
+    const s = synced([initial], 3n);
+    const root = s.tree.root();
+    const size = vi.spyOn(s.tree, 'size', 'get').mockReturnValue(2 ** MAX_TREE_DEPTH - 1);
+    try {
+      expect(() => s.append([foreignDeposit(2, 4n), wd(55n, 1n, 9n, 5n)], 5n)).toThrow(PoolSdkError);
+    } finally {
+      size.mockRestore();
+    }
+    expect(s.lastBlock).toBe(3n);
+    expect(s.events).toEqual([initial]);
+    expect(s.tree.size).toBe(1);
+    expect(s.tree.root()).toBe(root);
+  });
+  it.each([
+    -1, 0.5, Number.NaN, Number.POSITIVE_INFINITY, Number.MAX_SAFE_INTEGER + 1,
+  ])('rejects invalid log index %s before mutation', (logIndex) => {
+    const initial = foreignDeposit(1, 3n);
+    const next = foreignDeposit(2, 4n);
+    const s = synced([initial], 3n);
+    const root = s.tree.root();
+    expect(() => s.append([{ ...foreignDeposit(3, 5n), logIndex }, next], 5n)).toThrow(PoolSdkError);
+    expect(s.events).toEqual([initial]);
+    expect(s.tree.size).toBe(1);
+    expect(s.tree.root()).toBe(root);
+    expect(s.lastBlock).toBe(3n);
+    s.append([next], 5n);
+    expect(s.events).toEqual([initial, next]);
+    expect(s.tree.size).toBe(2);
+  });
+  it.each([
+    ['identical leaf', [foreignDeposit(3, 5n), foreignDeposit(3, 5n)]],
+    ['conflicting kinds', [foreignDeposit(3, 5n), wd(55n, 1n, 9n, 5n, 3)]],
+    ['non-leaf', [
+      { ...foreignDeposit(3, 5n), kind: 'ragequit' as const },
+      { ...foreignDeposit(3, 5n), kind: 'ragequit' as const },
+    ]],
+  ] as const)('rejects duplicate block/log position (%s) before mutation', (_name, duplicates) => {
+    const initial = foreignDeposit(1, 3n);
+    const next = foreignDeposit(2, 4n);
+    const s = synced([initial], 3n);
+    const root = s.tree.root();
+    expect(() => s.append([...duplicates, next], 5n)).toThrow(PoolSdkError);
+    expect(s.events).toEqual([initial]);
+    expect(s.tree.size).toBe(1);
+    expect(s.tree.root()).toBe(root);
+    expect(s.lastBlock).toBe(3n);
+    s.append([next], 5n);
+    expect(s.events).toEqual([initial, next]);
+    expect(s.tree.size).toBe(2);
+  });
+  it('allows distinct positions in the same block and reused log indexes in different blocks', () => {
+    const first = foreignDeposit(1, 4n);
+    const second = foreignDeposit(2, 4n);
+    const third = wd(55n, 1n, 9n, 5n, 1);
+    const s = synced([third, second, first], 5n);
+    expect(s.events).toEqual([first, second, third]);
+    expect(s.tree.size).toBe(3);
+    expect(s.tree.leaf(0)).toBe(first.commitment);
+    expect(s.tree.leaf(1)).toBe(second.commitment);
+    expect(s.tree.leaf(2)).toBe(third.newCommitment);
+  });
+  it('retains deposit values independently of caller mutation and rollback', () => {
+    const event = { ...foreignDeposit(1, 3n) };
+    const original = { ...event };
+    const s = synced([event], 4n);
+    const root = s.tree.root();
+    event.commitment = 9n;
+    event.value = 1n;
+    s.rollbackTo(3n);
+    expect(s.deposits).toEqual([original]);
+    expect(s.tree.root()).toBe(root);
+    expect(s.lastBlock).toBe(3n);
+  });
+  it('retains withdrawal leaf and spent classification independently of caller mutation', () => {
+    const event = { ...wd(55n, 1n, 9n, 4n) };
+    const original = { ...event };
+    const s = synced([foreignDeposit(1, 3n), event], 5n);
+    const root = s.tree.root();
+    event.spentNullifier = 56n;
+    event.newCommitment = 10n;
+    expect(s.isSpent(55n)).toBe(true);
+    expect(s.isSpent(56n)).toBe(false);
+    s.rollbackTo(4n);
+    expect(s.withdrawals).toEqual([original]);
+    expect(s.tree.root()).toBe(root);
+  });
+  it('retains ragequit history independently of caller mutation', () => {
+    const deposit = foreignDeposit(1, 3n);
+    const event = { ...deposit, kind: 'ragequit' as const, blockNumber: 4n };
+    const original = { ...event };
+    const s = synced([deposit, event], 5n);
+    event.commitment = 9n;
+    event.blockNumber = 6n;
+    s.rollbackTo(4n);
+    expect(s.ragequits).toEqual([original]);
+    expect(s.tree.root()).toBe(deposit.commitment);
   });
   it('isSpent / leafIndexOf', () => {
     const s = synced([foreignDeposit(1, 3n), wd(55n, 1n, 9n, 4n)], 4n);
