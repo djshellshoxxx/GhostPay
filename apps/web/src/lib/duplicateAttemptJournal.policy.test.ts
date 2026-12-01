@@ -912,3 +912,98 @@ describe('REV-I6: serialized capacity and late completion boundaries', () => {
     expect(readAttempts()).toEqual(rows);
   });
 });
+
+describe('QA-I1: unload protection for retained browser outcomes', () => {
+  function unloadBlocked(): boolean {
+    const event = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(event);
+    return event.defaultPrevented;
+  }
+
+  it.each([false, true])('protects two unsaved hashes when the browser storage accessor fails (already guarded=%s)', async (alreadyGuarded) => {
+    const browserStore = window.localStorage;
+    const access = { lockManager: createTestLocks(), legacyStorage: null };
+    const interrupted = {
+      ...access,
+      lockManager: { request: async () => { throw new Error('synthetic lock interruption'); } },
+    };
+    // Disposable jsdom journal, not a production reset or recovery procedure.
+    await updateJournalSnapshot(() => ({ result: undefined, snapshot: '[]' }));
+    browserStore.removeItem(ATTEMPT_JOURNAL_KEY);
+    const first = await withAttemptJournal((store) => beginAttempt(input(210), store), access);
+    const second = await withAttemptJournal((store) => beginAttempt(input(211), store), access);
+    const firstHash = keyOf(9010);
+    const secondHash = keyOf(9011);
+    const before = browserStore.getItem(ATTEMPT_JOURNAL_KEY);
+    const guardStates: boolean[] = [unloadBlocked()];
+    let restoreAccessor: (() => void) | undefined;
+    try {
+      if (alreadyGuarded) {
+        await expect(finishReturnedAttempt(first, firstHash, interrupted, browserStore)).rejects.toThrow();
+        guardStates.push(unloadBlocked());
+      }
+      // The real backing store was captured before wallet approval. Subsequent
+      // attempts to obtain it may fail even though the returned evidence is retained.
+      const accessor = vi.spyOn(window, 'localStorage', 'get').mockImplementation(() => {
+        throw new DOMException('synthetic storage interruption', 'SecurityError');
+      });
+      restoreAccessor = () => accessor.mockRestore();
+      if (!alreadyGuarded) {
+        await expect(finishReturnedAttempt(first, firstHash, access, browserStore)).rejects.toThrow();
+        guardStates.push(unloadBlocked());
+      }
+      await expect(finishReturnedAttempt(second, secondHash, access, browserStore)).rejects.toThrow();
+      guardStates.push(unloadBlocked());
+      expect(readReturnedAttempts(browserStore)).toEqual([
+        { ...first, status: 'submitted', hash: firstHash },
+        { ...second, status: 'submitted', hash: secondHash },
+      ]);
+      expect(browserStore.getItem(ATTEMPT_JOURNAL_KEY)).toBe(before);
+      restoreAccessor();
+      restoreAccessor = undefined;
+      await finishReturnedAttempt(first, firstHash, access, browserStore);
+      guardStates.push(unloadBlocked());
+      expect(readReturnedAttempts(browserStore)).toEqual([{ ...second, status: 'submitted', hash: secondHash }]);
+      await finishReturnedAttempt(second, secondHash, access, browserStore);
+      guardStates.push(unloadBlocked());
+      expect(readReturnedAttempts(browserStore)).toEqual([]);
+      const saved = await updateJournalSnapshot((snapshot) => ({ result: snapshot, snapshot: snapshot as string }));
+      expect(saved.result).toBe(browserStore.getItem(ATTEMPT_JOURNAL_KEY));
+      expect(readAttempts()).toMatchObject([
+        { id: first.id, status: 'submitted', hash: firstHash },
+        { id: second.id, status: 'submitted', hash: secondHash },
+      ]);
+      expect(guardStates).toEqual([false, true, true, true, false]);
+    } finally {
+      restoreAccessor?.();
+      // Settle every synthetic pending entry before removing the fixture.
+      for (const outcome of readReturnedAttempts(browserStore)) {
+        await finishReturnedAttempt(outcome, outcome.hash!, access, browserStore);
+      }
+      await updateJournalSnapshot(() => ({ result: undefined, snapshot: '[]' }));
+      browserStore.removeItem(ATTEMPT_JOURNAL_KEY);
+    }
+  });
+
+  it('does not install the browser unload guard for a retained explicit non-browser store outcome', async () => {
+    const store = memory();
+    const attempt = beginAttempt(input(212), store);
+    const hash = keyOf(9012);
+    const access = { storage: store, lockManager: createTestLocks() };
+    const interrupted = {
+      ...access,
+      lockManager: { request: async () => { throw new Error('synthetic lock interruption'); } },
+    };
+    try {
+      expect(unloadBlocked()).toBe(false);
+      await expect(finishReturnedAttempt(attempt, hash, interrupted)).rejects.toThrow();
+      expect(readReturnedAttempts(store)).toEqual([{ ...attempt, status: 'submitted', hash }]);
+      expect(unloadBlocked()).toBe(false);
+      await finishReturnedAttempt(attempt, hash, access);
+      expect(readReturnedAttempts(store)).toEqual([]);
+      expect(unloadBlocked()).toBe(false);
+    } finally {
+      await finishReturnedAttempt(attempt, hash, access);
+    }
+  });
+});
