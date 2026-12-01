@@ -316,6 +316,45 @@ try {
     assert.deepEqual(violations, []);
   } finally { await recoveryTarget.close(); }
   console.log('recovery: fresh-context encrypted note import, both real proofs, source public signals, negative controls and worker termination passed');
+
+  // Exercise the SDK lifecycle separately from the direct witness recovery fixture.
+  const sdkSource = await recoveryContext();
+  const sdkBefore = requests.length;
+  let sdkJourney;
+  try {
+    const p = await recoveryPage(sdkSource);
+    let sdkWorkers = 0, sdkClosed = 0;
+    p.on('worker', w => { sdkWorkers++; w.on('close', () => sdkClosed++); });
+    const withdrawFixture = fixtures.find(f => f.kind === 'withdraw');
+    const sdkArtifacts = { wasmUrl: '/artifacts/withdraw/wasm', zkeyUrl: '/artifacts/withdraw/zkey',
+      sha256: { wasm: withdrawFixture.wasm.sha256, zkey: withdrawFixture.zkey.sha256 }, label: withdrawFixture.label };
+    sdkJourney = await p.evaluate(artifacts => window.runSdkJourneyProof(artifacts), sdkArtifacts);
+    assert.deepEqual(Object.keys(sdkJourney).sort(), ['expected', 'precommitment', 'proof', 'root', 'seed']);
+    assert.equal(typeof sdkJourney.seed, 'string');
+    assert.equal(sdkJourney.expected[2], '21');
+    assert.equal(sdkJourney.expected[3], sdkJourney.root);
+    await verifyBrowserProofAcceptance({ ...withdrawFixture, expectedSignals: sdkJourney.expected }, sdkJourney.proof);
+    for (let i = 0; i < 100 && sdkClosed !== 1; i++) await new Promise(resolve => setTimeout(resolve, 50));
+    assert.equal(sdkWorkers, 1, 'Rejected SDK preflights must not create workers');
+    assert.equal(sdkClosed, 1);
+    assert.equal(await p.evaluate(() => localStorage.getItem('sdk-journey-canary')), 'source');
+    assert.deepEqual(requests.slice(sdkBefore).sort(), ['/artifacts/withdraw/wasm', '/artifacts/withdraw/zkey']);
+    assert.deepEqual(violations, []);
+  } finally { await sdkSource.close(); }
+  const sdkTarget = await recoveryContext();
+  try {
+    const p = await recoveryPage(sdkTarget);
+    let unexpectedWorkers = 0;
+    p.on('worker', () => unexpectedWorkers++);
+    const { seed, precommitment, root, proof } = sdkJourney;
+    const recovered = await p.evaluate(payload => window.restoreSdkJourney(payload), { seed, precommitment, root, verifiedSignals: proof.publicSignals });
+    assert.deepEqual(recovered, { originalSpent: true, changeValue: '34', nextIndex: 2, staleSeedAccesses: 0 });
+    assert.equal(unexpectedWorkers, 0);
+    assert.deepEqual(requests.slice(sdkBefore).sort(), ['/artifacts/withdraw/wasm', '/artifacts/withdraw/zkey']);
+    assert.deepEqual(violations, []);
+  } finally { await sdkTarget.close(); }
+  console.log('SDK journey: synthetic deposit sync, wrong seed/root and malformed sync rejected, actual Worker withdrawal independently verified, fresh encrypted seed restores spent original and exact change/index; stale note refused');
+
 } finally {
   // The independent Node verifier also owns ffjavascript worker threads.
   // Drain them on success and failure; do not force a successful process exit.
