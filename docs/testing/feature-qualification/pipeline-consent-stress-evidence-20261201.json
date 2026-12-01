@@ -1,0 +1,81 @@
+{
+  "schema": "ghostpay.feature-qualification/v1",
+  "source": {
+    "commit": "dc93fcc9749eb776124d125682edc108a7d8b6c8",
+    "tree": "e6403b52e2ac9db04d98735d3b3e4d4b3958d4cc",
+    "dirty": false,
+    "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "runtimeDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "registrySha256": "780a07a8b26b8e5ecb42681ad571f18e89f13aa1fbed16e388f81ace65a0e409",
+    "lockfileSha256": "08b51c7876d0ea7c4487621d7d56f13899f6639d3e532b534c73d08404bd4aaa",
+    "toolSourceSha256": {
+      "tools/feature-qualification/campaigns/core/core.qualification.test.ts": "c7205edd940b1b81b54427b675ec5f6ed39bf95a5f9d74a9dd3fd3be9b73b384",
+      "tools/feature-qualification/campaigns/network/network.qualification.test.ts": "95366e2afea4efaecb23ad0257ee40d567c8c3837649138052e611181a990b64",
+      "tools/feature-qualification/campaigns/settlement/settlement.qualification.test.ts": "cd78753c8e5294289bb75ba683cf2c9ad611687979d797c5393de5e7e8e416b6",
+      "tools/feature-qualification/campaigns/shared.ts": "5eb2c4b28f90b6df6221952caf74c60df6fc25efeae675aba00fcbd0fa766305",
+      "tools/feature-qualification/lib/evidence.mjs": "dfad8677cfdc94199daad231e59a1c2efb04a3391705276e3252bbcb3c7af22c",
+      "tools/feature-qualification/lib/mutations.mjs": "21760706a3183233aed1e7d7e352f8436bfd57cdba98412a4e08ca83297a868c",
+      "tools/feature-qualification/lib/no-network.ts": "c69f4e7e2b5a83513ad0224e507a261c59574b6269e2edddb333ab79b294229e",
+      "tools/feature-qualification/lib/runner.mjs": "c98b34fed10069ffbc6263d3b5936b822b42934ea69001a567e5d1e31e54a5f9",
+      "tools/feature-qualification/mutation.config.mjs": "37dd96f13dd8726da2e59cb285dc1db6323b5c0e5f5a7161dd5124988f07ffe9",
+      "tools/feature-qualification/registry.mjs": "780a07a8b26b8e5ecb42681ad571f18e89f13aa1fbed16e388f81ace65a0e409",
+      "tools/feature-qualification/run.mjs": "7b1e0db313d78d8a0c1d265bb79e974fcb65a12119dee6bc9e86e1785309293f",
+      "tools/feature-qualification/tests/evidence.test.mjs": "19446f77af2ab0f02458179ea906dc5884b87866df1d079adb69d5480ecbbc53",
+      "tools/feature-qualification/tests/mutations.test.mjs": "ce9378ee4d5e4a04a7368214e5ae0f4546a0885baab5ca2b898d2d69f5f60167",
+      "tools/feature-qualification/tests/registry.test.mjs": "bf0398818d267d6417eb21fc8247a82ef08fee024369ade95ee87363674bf8eb",
+      "tools/feature-qualification/tests/runner.test.mjs": "3e1aa6887cffce7b1ea4db545eb468701d438a071a52efcdb77360fc2f66a96f",
+      "tools/feature-qualification/tsconfig.json": "8be6a0aae0688cf5daf9ee4da17b559bbabacfd3697f74bbc7b92bd022e4f584",
+      "tools/feature-qualification/validate-tools.mjs": "fae8a60fead071cdfd15f5b2f056f60f60613639c0c79c241cff9045a366f7d5",
+      "tools/feature-qualification/vitest.config.mjs": "84d925b08d1f21607b71f23e4a6c37e7f1c9c4e770bc5540f21c049dfdfd227e"
+    }
+  },
+  "node": "v22.23.5",
+  "profile": "stress",
+  "seed": "pipeline-consent-committed-20261201-3",
+  "limits": {
+    "cases": 4096,
+    "stress": 512,
+    "schedules": 1024,
+    "timeoutMs": 300000,
+    "heapMiB": 768
+  },
+  "network": "No network permitted by these trusted synthetic campaigns; guard is not a hostile-code sandbox",
+  "completionStatus": "unverified",
+  "startedAt": "2026-12-01T17:28:44.928Z",
+  "features": [
+    {
+      "id": "privacy-composition",
+      "testStatus": "passed",
+      "completionStatus": "unverified",
+      "pendingAcceptanceGates": [
+        "Exact-head affected unit/integration/regression suites",
+        "Independent source/security review",
+        "Supported-browser and emitted-artifact qualification",
+        "Owner/release gates and legitimate integration coordination",
+        "Known CP-5 path family needs regression/fix before activation",
+        "Durable cross-tab/unknown-broadcast recovery and no implicit joins"
+      ],
+      "checks": [
+        {
+          "status": "passed",
+          "assertions": 3,
+          "skippedAssertions": 0,
+          "failedAssertions": 0,
+          "durationMs": 4389,
+          "outputBytes": 169,
+          "exitCode": 0,
+          "campaignSha256": "95366e2afea4efaecb23ad0257ee40d567c8c3837649138052e611181a990b64",
+          "file": "tools/feature-qualification/campaigns/network/network.qualification.test.ts"
+        }
+      ]
+    }
+  ],
+  "finishedAt": "2026-12-01T17:28:49.349Z",
+  "selectedFeatures": [
+    "privacy-composition"
+  ],
+  "cancelled": false,
+  "sourceChangedDuringRun": false,
+  "reproducibleCommittedRun": true,
+  "testStatus": "passed"
+}
