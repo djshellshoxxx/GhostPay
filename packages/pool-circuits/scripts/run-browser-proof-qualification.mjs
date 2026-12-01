@@ -95,6 +95,14 @@ try {
     if (new URL(route.request().url()).origin !== origin) { violations.push('external request'); await route.abort(); }
     else await route.continue();
   });
+  // Explicit second invocation: local-chain self-signing only; ordinary matrix remains unchanged.
+  const chainOnly = process.env.POOL_BROWSER_CHAIN_ONLY;
+  if (chainOnly !== undefined && chainOnly !== '1') throw new Error('Invalid browser chain qualification mode');
+  if (chainOnly === '1') {
+    assert.equal(browserName, 'chromium');
+    const { qualifyBrowserChain } = await import('./browser-chain-qualification.mjs');
+    await qualifyBrowserChain({ root, browser, origin, fixtures, requests, violations });
+  } else {
   // Reject wrong digests and real HTTP redirects against the same reviewed bytes.
   // A redirect must never be followed, even if the eventual response is refused.
   // The parallel sibling fetch may be interrupted when the rejected worker closes.
@@ -355,6 +363,7 @@ try {
   } finally { await sdkTarget.close(); }
   console.log('SDK journey: synthetic deposit sync, wrong seed/root and malformed sync rejected, actual Worker withdrawal independently verified, fresh encrypted seed restores spent original and exact change/index; stale note refused');
 
+  }
 } finally {
   // The independent Node verifier also owns ffjavascript worker threads.
   // Drain them on success and failure; do not force a successful process exit.
@@ -367,4 +376,6 @@ try {
     }
   }
 }
-console.log('Local-only browser proofs, cancellation and recovered-note cases passed and cleanup completed; not production qualification.');
+console.log(process.env.POOL_BROWSER_CHAIN_ONLY === '1'
+  ? 'Local-only browser self-signing and contract execution cleanup completed; not production qualification.'
+  : 'Local-only browser proofs, cancellation and recovered-note cases passed and cleanup completed; not production qualification.');

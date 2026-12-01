@@ -213,3 +213,81 @@ window.restoreSdkJourney = async ({ seed, precommitment, root, verifiedSignals }
     return { originalSpent: true, changeValue: change.value.toString(), nextIndex: recovered.nextIndex, staleSeedAccesses };
   } finally { box.dispose(); }
 };
+
+
+// Disposable local-chain acceptance only. The browser owns both generated keys.
+// The host receives public parameters, signed transaction bytes and an encrypted backup.
+import { encodeFunctionData, erc20Abi, getAddress } from 'viem';
+import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
+const chainPassphrase = 'synthetic local chain acceptance only';
+const chainRecipient = '0x0000000000000000000000000000000000000055';
+let chainSession;
+function chainMirror(pool, events, head, root) {
+  const mirror = new SyncedPool(31337, pool, 0n);
+  mirror.append(events, head);
+  sdkCheck(mirror.tree.root() === root, 'local chain event root');
+  return mirror;
+}
+function chainSign(account, to, data, nonce, gasPrice) {
+  sdkCheck(Number.isSafeInteger(nonce) && nonce >= 0 && typeof gasPrice === 'bigint' && gasPrice > 0n, 'local transaction parameters');
+  return account.signTransaction({ type: 'legacy', chainId: 31337, to, data, nonce, gasPrice, gas: 3_000_000n, value: 0n });
+}
+window.startChainQualification = ({ chainId, pool, token }) => {
+  sdkCheck(!chainSession && chainId === 31337, 'local chain only');
+  const account = privateKeyToAccount(generatePrivateKey());
+  pool = getAddress(pool);
+  token = getAddress(token);
+  sdkCheck(pool !== token && pool !== account.address && token !== account.address, 'local fixture addresses');
+  chainSession = { account, pool, token, box: createPoolSeed(), funded: false };
+  return account.address;
+};
+window.signChainDeposit = async ({ nonce, gasPrice }) => {
+  const s = chainSession;
+  sdkCheck(s && !s.funded, 'deposit signing state');
+  const access = fn => s.box.use(fn);
+  const deposit = planDeposit(access, 31337, s.pool, 0, 55n);
+  const approve = encodeFunctionData({ abi: erc20Abi, functionName: 'approve', args: [s.pool, 55n] });
+  const approval = await chainSign(s.account, s.token, approve, nonce, gasPrice);
+  const signed = await chainSign(s.account, s.pool, deposit.data, nonce + 1, gasPrice);
+  s.funded = true;
+  return { approval, signed, precommitment: deposit.precommitment };
+};
+window.signChainWithdrawal = async ({ events, head, root, scope, deadline, nonce, gasPrice, artifacts }) => {
+  const s = chainSession;
+  sdkCheck(s?.funded, 'withdrawal signing state');
+  const access = fn => s.box.use(fn);
+  try {
+    const mirror = chainMirror(s.pool, events, head, root);
+    const recovered = recoverNotes(access, mirror, 4);
+    const [note] = recovered.notes;
+    sdkCheck(recovered.notes.length === 1 && recovered.nextIndex === 1 && note.index === 0 &&
+      note.value === 55n && note.spent === false && mirror.deposits.length === 1 &&
+      mirror.deposits[0].depositor === s.account.address, 'local chain deposit recovery');
+    const prepared = prepareWithdrawal({ option: 'SP-EXIT', withSeed: access, synced: mirror, note,
+      scope, withdrawnValue: 21n, recipient: chainRecipient, submitter: { kind: 'self', submitter: s.account.address },
+      asp: { kind: 'none' }, deadline, newIndex: recovered.nextIndex, crowdConfirmed: true });
+    const expected = prepared.expectedSignals.map(String);
+    const proof = await proveInWorker({ kind: 'withdraw', chainId: 31337, inputs: prepared.inputs, expectedSignals: expected, artifacts }, { timeoutMs: 180_000 });
+    const calldata = toCalldataProof(proof.proof, proof.publicSignals, 9);
+    assertSignals(prepared.expectedSignals, calldata);
+    const signed = await chainSign(s.account, s.pool, encodeWithdrawCall(prepared.withdrawal, calldata), nonce, gasPrice);
+    const seed = await exportSeedEncrypted(access, chainPassphrase);
+    localStorage.setItem('local-chain-recovery-canary', 'source');
+    return { signed, seed, expected, proof };
+  } finally { s.box.dispose(); chainSession = undefined; }
+};
+window.restoreChainQualification = async ({ pool, events, head, root, seed }) => {
+  sdkCheck(localStorage.getItem('local-chain-recovery-canary') === null && !chainSession && typeof globalThis.Buffer === 'undefined', 'local chain fresh restore context');
+  const box = await importSeedEncrypted(seed, chainPassphrase);
+  try {
+    const mirror = chainMirror(pool, events, head, root);
+    const recovered = recoverNotes(fn => box.use(fn), mirror, 4);
+    const original = recovered.notes.find(n => n.index === 0);
+    const change = recovered.notes.find(n => n.index === 1);
+    sdkCheck(mirror.deposits.length === 1 && mirror.withdrawals.length === 1 && recovered.notes.length === 2 &&
+      recovered.nextIndex === 2 && original?.spent === true && original.value === 55n &&
+      change?.spent === false && change.value === 34n &&
+      noteCommitment(change) === mirror.withdrawals[0].newCommitment, 'local chain fresh recovery');
+    return { originalSpent: true, changeValue: change.value.toString(), nextIndex: recovered.nextIndex };
+  } finally { box.dispose(); }
+};

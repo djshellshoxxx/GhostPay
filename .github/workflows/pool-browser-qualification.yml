@@ -100,6 +100,15 @@ jobs:
           requireLocalChainReport(JSON.parse(readFileSync(process.argv[2], 'utf8')), ["SP-EXIT: partial withdrawal through the relayer, then recover the change note","replay and tampering are rejected by the relayer","second withdrawal of the change note with an association set (aspEnabled = 1)","SP-PAY: pool announces to the seller, caller is the pool, seller scan finds it","SP-RQ: ragequit returns the full note to the depositor","keeps the local seed out of the relayer traffic"]);
           console.log('Local-chain pool qualification: 6/6 reviewed cases passed, zero skips; local-only, not browser signing or production qualification.');
           NODE
+      - name: Require direct browser self-signing on existing local contracts
+        if: matrix.browser == 'chromium'
+        env:
+          POOL_BROWSER_CHAIN_ONLY: '1'
+        run: |
+          set -euo pipefail
+          export ANVIL_BIN="$(command -v anvil)"
+          test -x "$ANVIL_BIN"
+          timeout 10m node packages/pool-circuits/scripts/run-browser-proof-qualification.mjs
       - name: Remove local development artifacts
         if: always()
         run: rm -rf packages/pool-circuits/build packages/pool-circuits/.tools
