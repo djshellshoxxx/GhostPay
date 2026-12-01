@@ -109,8 +109,9 @@ describe('review 6: byte arrays cannot be faked with a toStringTag', () => {
     const view = new DataView(new ArrayBuffer(48));
     Object.defineProperty(view, Symbol.toStringTag, { value: 'Uint8Array' });
     expect(codeOf(() => sriDigest(view as never))).toBe('INVALID_INPUT');
-    expect(codeOf(() => deriveInvoiceKeys(new Uint8Array(32).fill(1), 0))).toBe('NO_THROW');
-    expect(codeOf(() => deriveInvoiceKeys(Buffer.alloc(32, 1), 0))).toBe('NO_THROW');
+    // A real Uint8Array and a Node Buffer pass (non-repeating bytes: a repeated-byte seed is refused, CR-8).
+    expect(codeOf(() => deriveInvoiceKeys(SEED.slice(), 0))).toBe('NO_THROW');
+    expect(codeOf(() => deriveInvoiceKeys(Buffer.from(SEED), 0))).toBe('NO_THROW');
   });
 });
 

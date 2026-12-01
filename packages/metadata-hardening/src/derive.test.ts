@@ -81,7 +81,7 @@ describe('MH-ID-1 per-invoice keys', () => {
   });
 });
 
-describe('seed length (CR-7)', () => {
+describe('seed checks (CR-7 length, CR-8 repeated byte)', () => {
   it('needs a seed of 32 to 64 bytes at every entry point', () => {
     for (const n of [0, 31, 65, 1024]) {
       expect(codeOf(() => deriveInvoiceKeys(seedOfLength(n), 0))).toBe('INVALID_INPUT');
@@ -90,6 +90,20 @@ describe('seed length (CR-7)', () => {
     }
     for (const n of [32, 33, 64]) {
       expect(deriveInvoiceKeys(seedOfLength(n), 0).metaAddress).toMatch(/^st:eth:0x[0-9a-f]{132}$/);
+    }
+  });
+  it('rejects a seed that repeats one byte (all 0x00, all 0xff, ...) at every entry point (CR-8)', () => {
+    for (const [length, byte] of [[32, 0x00], [32, 0xff], [32, 0x07], [48, 0x01], [64, 0x5a]] as const) {
+      const seed = new Uint8Array(length).fill(byte);
+      expect(codeOf(() => deriveInvoiceKeys(seed, 0))).toBe('INVALID_INPUT');
+      expect(codeOf(() => deriveInvoiceKeyRange(seed, 0, 0))).toBe('INVALID_INPUT');
+      expect(codeOf(() => deriveChainKeys(seed, 31337))).toBe('INVALID_INPUT');
+    }
+    // One differing byte anywhere is enough: the check is not a prefix test.
+    for (const at of [0, 15, 31]) {
+      const seed = new Uint8Array(32).fill(0x07);
+      seed[at] = 0x08;
+      expect(codeOf(() => deriveInvoiceKeys(seed, 0))).toBe('NO_THROW');
     }
   });
   it('a range equals the single-key derivations and leaves the seed untouched', () => {

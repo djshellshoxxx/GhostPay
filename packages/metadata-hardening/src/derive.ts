@@ -73,6 +73,12 @@ export interface ChainKeys {
 
 function checkSeed(seed: Uint8Array): void {
   requireInput(isBytes(seed) && seed.length >= MIN_SEED_BYTES && seed.length <= MAX_SEED_BYTES, 'seed must be 32 to 64 bytes');
+  // One byte repeated (all 0x00, all 0xff, ...) is a placeholder or a broken RNG, not entropy. Every
+  // byte is folded in, so the time taken does not depend on where the seed first differs.
+  const first = seed[0] as number;
+  let diff = 0;
+  for (let i = 1; i < seed.length; i++) diff |= (seed[i] as number) ^ first;
+  requireInput(diff !== 0, 'seed must not repeat a single byte');
 }
 
 /**
@@ -165,7 +171,7 @@ const PAYMENT_LINK =
  * two invoices, timing. With `signerMode: 'long-lived'` or `'per-chain'` invoices stay linkable
  * through the shared signer (see `linkability`).
  *
- * @param seed 32 to 64 bytes of seed entropy held by the seller's encrypted keystore.
+ * @param seed 32 to 64 bytes of seed entropy held by the seller's encrypted keystore; not one byte repeated.
  * @param index Invoice index, integer in [0, 2^32-1].
  * @param options Chain scoping and signer mode.
  * @throws {MetadataHardeningError} `INVALID_INPUT`, `UNSUPPORTED_CHAIN`.

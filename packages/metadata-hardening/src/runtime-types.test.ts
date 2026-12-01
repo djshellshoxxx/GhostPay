@@ -191,8 +191,9 @@ describe('MH-ID derivation: runtime contracts', () => {
       expect(codeOf(() => deriveInvoiceKeys(SEED, 0, { chainId: c as never }))).not.toBe('NO_THROW');
     }
     const vm = await import('node:vm');
-    const foreign = vm.runInNewContext('new Uint8Array(32).fill(7)') as Uint8Array;
-    expect(deriveInvoiceKeys(foreign, 0).metaAddress).toBe(deriveInvoiceKeys(new Uint8Array(32).fill(7), 0).metaAddress);
+    // Same bytes as SEED (1..32): a repeated-byte seed would now be refused (CR-8).
+    const foreign = vm.runInNewContext('Uint8Array.from({ length: 32 }, (_, i) => i + 1)') as Uint8Array;
+    expect(deriveInvoiceKeys(foreign, 0).metaAddress).toBe(deriveInvoiceKeys(SEED, 0).metaAddress);
   });
   it('rejects non-integer indexes and ranges, never touching the seed buffer', () => {
     const seed = SEED.slice();
