@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ATTEMPT_JOURNAL_KEY, beginAttempt, clearAttempt, finishAttempt, readAttempts, type AttemptStorage } from './duplicateAttemptJournal';
+import { ATTEMPT_JOURNAL_KEY, JOURNAL_LIMITS, beginAttempt, clearAttempt, finishAttempt, readAttempts, type AttemptStorage } from './duplicateAttemptJournal';
 
 const key = '0x' + 'a'.repeat(64);
 const account = '0x' + '1'.repeat(40);
@@ -36,9 +36,10 @@ describe('tab-scoped duplicate-attempt journal', () => {
     const store = storage();
     beginAttempt(input, store);
     expect(() => clearAttempt(key, false, store)).toThrow(/confirm/i);
-    for (let i = 1; i < 128; i++) beginAttempt({ ...input, key: `0x${i.toString(16).padStart(64, '0')}` }, store);
+    // REV-I6: new admissions stop at the admission limit, below the stored limit of 128.
+    for (let i = 1; i < JOURNAL_LIMITS.admissionAttempts; i++) beginAttempt({ ...input, key: `0x${i.toString(16).padStart(64, '0')}` }, store);
     expect(() => beginAttempt({ ...input, key: `0x${'c'.repeat(64)}` }, store)).toThrow(/limit|full/i);
-    expect(readAttempts(store)).toHaveLength(128);
+    expect(readAttempts(store)).toHaveLength(JOURNAL_LIMITS.admissionAttempts);
   });
   it('refuses corrupt, oversized and unavailable storage before a wallet request can start', () => {
     expect(() => beginAttempt(input, { getItem: () => '{', setItem: () => undefined })).toThrow(/journal/i);

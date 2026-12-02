@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   ATTEMPT_JOURNAL_KEY,
   ATTEMPT_JOURNAL_LOCK,
+  JOURNAL_LIMITS,
   clearAttemptLocked,
   LOCK_WAIT_MS,
 
@@ -251,9 +252,33 @@ describe('interleaved begin, finish and clear across tabs', () => {
   });
 
   it('surfaces a late hash in WalletBroadcastError when re-adding its cleared record would exceed the record limit', async () => {
+    // REV-I6: this build stops admitting at the admission limit, so only another writer (an older build still open in another
+    // tab, which admits up to the stored limit of 128) can fill the journal while A's request is pending.
     const locks = createTestLocks();
     const shared = profile(() => locks.isHeld(ATTEMPT_JOURNAL_LOCK));
-    const fillers = Array.from({ length: 127 }, (_, i) => record(i + 1));
+    const fillers = Array.from({ length: JOURNAL_LIMITS.admissionAttempts - 1 }, (_, i) => record(i + 1));
+    shared.backing.set(ATTEMPT_JOURNAL_KEY, JSON.stringify(fillers));
+    const log: SendEntry[] = [];
+    const wallet = heldSends();
+    const a = await sessionFor(tabWallet({ account: accountOf(0), log, send: wallet.send }));
+    const opts: WalletAttemptOptions = { ...pay(1), storage: shared.tab(), lockManager: locks };
+    const sendA = sendViaWallet(a, txOf(1), undefined, opts);
+    await vi.waitFor(() => { expect(sends(log)).toBe(1); });
+    await clearAttemptLocked(keyOf(1), true, { storage: shared.tab(), lockManager: locks });
+    const olderBuild = Array.from({ length: JOURNAL_LIMITS.storedAttempts - fillers.length }, (_, i) => record(500 + i));
+    shared.backing.set(ATTEMPT_JOURNAL_KEY, JSON.stringify([...fillers, ...olderBuild]));
+    wallet.release(1);
+    const error = await sendA.catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(WalletBroadcastError);
+    expect(error).toMatchObject({ hash: hashOf(0x101) });
+    // No existing record was evicted to make room.
+    expect(readAttempts(shared.tab())).toHaveLength(JOURNAL_LIMITS.storedAttempts);
+  });
+
+  it('REV-I6: with admission headroom, a late hash of a cleared record is saved beside a full set of new admissions', async () => {
+    const locks = createTestLocks();
+    const shared = profile(() => locks.isHeld(ATTEMPT_JOURNAL_LOCK));
+    const fillers = Array.from({ length: JOURNAL_LIMITS.admissionAttempts - 1 }, (_, i) => record(i + 1));
     shared.backing.set(ATTEMPT_JOURNAL_KEY, JSON.stringify(fillers));
     const log: SendEntry[] = [];
     const wallet = heldSends();
@@ -266,14 +291,11 @@ describe('interleaved begin, finish and clear across tabs', () => {
     const sendC = sendViaWallet(c, txOf(2), undefined, opts);
     await vi.waitFor(() => { expect(sends(log)).toBe(2); });
     wallet.release(1);
-    const error = await sendA.catch((e: unknown) => e);
-    expect(error).toBeInstanceOf(WalletBroadcastError);
-    expect(error).toMatchObject({ hash: hashOf(0x101) });
-    // No existing record was evicted to make room.
-    expect(readAttempts(shared.tab())).toHaveLength(128);
+    await expect(sendA).resolves.toBe(hashOf(0x101));
     wallet.release(2);
     await expect(sendC).resolves.toBe(hashOf(0x102));
-    expect(readAttempts(shared.tab()).filter((r) => r.key === keyOf(1))).toMatchObject([{ status: 'submitted', hash: hashOf(0x102) }]);
+    expect(readAttempts(shared.tab()).filter((r) => r.key === keyOf(1)).map((r) => r.hash).sort()).toEqual([hashOf(0x101), hashOf(0x102)]);
+    expect(readAttempts(shared.tab())).toHaveLength(JOURNAL_LIMITS.admissionAttempts + 1);
   });
 });
 

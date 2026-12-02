@@ -1,3 +1,30 @@
+# Journal and scan-checkpoint findings LATE-M1, QA-I1, REV-I6 (+ checkpoint race status) — 2026-12-02 UTC
+
+Worker: Claude Code cloud session (lead), branch `fix/journal-checkpoint-20261202`, base main
+`0934ea094cb1db90293b74d2d1e9d9324e09a883`. Owner-assigned task (2026-12-02); draft PR only, no merge, no integration lock.
+LATE-M1 was claimed by the #742 worker on 2026-11-27 ("redo in its own PR"); no redo PR or branch exists as of this
+claim, and the owner reassigned it here. #818 states it does not take LATE-M1 over.
+
+Owned paths: `apps/web/src/lib/{duplicateAttemptJournal,wallet,scanClient,reconciliationVault}.ts`, new
+`apps/web/src/lib/reconciliationPresence.ts`, `apps/web/src/views/{Pay,Scan}.tsx` (journal admission and the scan
+page/checkpoint hooks only), `apps/web/src/components/WalletAttempts.tsx`, `packages/ux-vault/src/reconciliation-portable.ts`
+(read only unless a test proves a gap), their tests, new keys in `apps/web/locales/{en,es,ja,ar}.json` and
+`apps/web/src/i18n/securityKeys.ts`, the LATE-M1/QA-I1/REV-I6 rows of `docs/engineering/SECURITY_FINDINGS.md`,
+`docs/user/troubleshooting.md`, `docs/threat-model/PRIVACY_THREAT_MODEL.md` (presence slot row), this entry and
+`docs/handoffs/JOURNAL_CHECKPOINT_20261202.md`.
+
+Overlap: #800 (journal; its policy test is ported here, its journal changes are not), #818/#784/#780/#781 (Scan.tsx,
+scanClient.ts, reconciliationVault.ts: separate hunks; whichever merges second rebases), #786 (docs rows).
+Acceptance: each regression red on the base SHA and green after; fail closed throughout (no checkpoint past a possibly
+present vault, no send with a corrupt mirror or full journal, no dropped or evicted attempt); web and ux-vault tests with
+unchanged thresholds; lean and full e2e; i18n check; secret and pin scans; exact-head hosted CI; independent review.
+
+Status (2026-12-02): implementation done in [draft PR #821](https://github.com/djshellshoxxx/GhostPay/pull/821); claim closed
+for new edits. Evidence, residuals and owner decisions: the PR body and `docs/handoffs/JOURNAL_CHECKPOINT_20261202.md`.
+Not merged; review follow-ups stay on the same branch.
+
+---
+
 # Static guide footer keyboard navigation
 
 Codex owns the page heading and footer link in `apps/web/{help,privacy}.html` and the matching

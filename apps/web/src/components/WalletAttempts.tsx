@@ -1,7 +1,7 @@
 import { CHAINS, type RpcClient } from '@ghostpay/chain-adapters';
 import { useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { linkReplacement, resolveAttempt, type AttemptResolution } from '../lib/attemptStatus';
-import { clearAttemptLocked, migrateBrowserAttempts, readAttempts, readReturnedAttempts, retryReturnedAttempts, subscribeAttempts, type WalletAttempt } from '../lib/duplicateAttemptJournal';
+import { clearAttemptLocked, diagnoseAttemptJournal, migrateBrowserAttempts, readAttempts, readReturnedAttempts, retryReturnedAttempts, subscribeAttempts, type AttemptJournalDiagnostic, type JournalCopyStatus, type WalletAttempt } from '../lib/duplicateAttemptJournal';
 import { SOURCE_TRANSLATOR, useI18nOptional } from '../i18n/context';
 import type { Translator } from '../i18n/translator';
 import { displayMessage, captureUserMessage, UserFacingError, type DisplayMessage } from '../lib/errors';
@@ -159,6 +159,40 @@ function OwnedAttempts({ wallet, getRpc, t, capture }: {
   </>;
 }
 
+const COPY_STATUS: Record<JournalCopyStatus, 'walletAttempts.copy.absent' | 'walletAttempts.copy.readable' | 'walletAttempts.copy.invalid' | 'walletAttempts.copy.overLimit' | 'walletAttempts.copy.unavailable'> = {
+  absent: 'walletAttempts.copy.absent',
+  readable: 'walletAttempts.copy.readable',
+  invalid: 'walletAttempts.copy.invalid',
+  'over-limit': 'walletAttempts.copy.overLimit',
+  unavailable: 'walletAttempts.copy.unavailable',
+};
+
+/**
+ * QA-I1: the journal cannot be read in full, so every wallet request stays blocked. Nothing here repairs, replaces or
+ * clears a copy: a record missing from what can be read may belong to a request that was sent. The check reports only
+ * the status of each copy (no account, invoice, hash or time).
+ */
+function JournalBlocked({ t }: { readonly t: Translator['t'] }): ReactNode {
+  const [diagnostic, setDiagnostic] = useState<AttemptJournalDiagnostic>();
+  const [checking, setChecking] = useState(false);
+  const alive = useRef(true);
+  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+  return <>
+    <Notice kind="error">{t('walletAttempts.blocked')}</Notice>
+    <button type="button" className="btn" disabled={checking} onClick={() => {
+      setChecking(true);
+      void diagnoseAttemptJournal().then((result) => { if (alive.current) setDiagnostic(result); })
+        .finally(() => { if (alive.current) setChecking(false); });
+    }}>{t('walletAttempts.diagnose')}</button>
+    {diagnostic !== undefined && <p role="status">{t('walletAttempts.diagnostic', {
+      mirror: t(COPY_STATUS[diagnostic.mirror]),
+      snapshot: t(COPY_STATUS[diagnostic.snapshot]),
+      legacy: t(COPY_STATUS[diagnostic.legacy]),
+      complete: t(diagnostic.complete ? 'walletAttempts.copy.yes' : 'walletAttempts.copy.no'),
+    })}</p>}
+  </>;
+}
+
 /** Local bookkeeping across tabs. An explicit connected account and chain are required to reveal its entries. */
 export function WalletAttempts({ getRpc, wallet: supplied }: { readonly getRpc?: GetRpc; readonly wallet?: WalletSession | undefined } = {}): ReactNode {
   const t = useI18nOptional()?.t ?? SOURCE_TRANSLATOR.t;
@@ -171,6 +205,7 @@ export function WalletAttempts({ getRpc, wallet: supplied }: { readonly getRpc?:
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<DisplayMessage>();
   const [hasEntries, setHasEntries] = useState(false);
+  const [unreadable, setUnreadable] = useState(false);
   // In-memory returned hashes are evidence for this tab only; their details stay behind the owner connection.
   const [returned, setReturned] = useState<readonly WalletAttempt[]>([]);
   const [saving, setSaving] = useState(false);
@@ -196,14 +231,19 @@ export function WalletAttempts({ getRpc, wallet: supplied }: { readonly getRpc?:
     alive.current = true;
     const refresh = (): void => {
       if (!mounted) return;
-      try { setHasEntries(readAttempts().length > 0); }
-      catch { setHasEntries(true); }
+      try { setHasEntries(readAttempts().length > 0); setUnreadable(false); }
+      catch { setHasEntries(true); setUnreadable(true); }
       try { setReturned(readReturnedAttempts()); }
       catch { setReturned([]); }
     };
     const unsubscribe = subscribeAttempts(refresh);
     refresh();
-    void migrateBrowserAttempts().catch((e: unknown) => { if (mounted) setError(captureUserMessage(e)); });
+    void migrateBrowserAttempts().catch((e: unknown) => {
+      if (!mounted) return;
+      setError(captureUserMessage(e));
+      // QA-I1: a send-time refusal can come from a copy this tab's synchronous read does not see (the committed snapshot).
+      void diagnoseAttemptJournal().then((diagnostic) => { if (mounted && !diagnostic.complete) setUnreadable(true); }, () => { if (mounted) setUnreadable(true); });
+    });
     return () => { mounted = false; alive.current = false; unsubscribe(); };
   }, []);
   if (!hasEntries && error === undefined) return null;
@@ -231,6 +271,7 @@ export function WalletAttempts({ getRpc, wallet: supplied }: { readonly getRpc?:
   return <section className="panel" aria-label={t('walletAttempts.aria')}>
     <h3>{t('walletAttempts.heading')}</h3>
     {hasEntries && <Notice kind="warn">{t('walletAttempts.privateWarning')}</Notice>}
+    {unreadable && <JournalBlocked t={t} />}
     {error !== undefined && <Notice kind="error">{displayMessage(error, t)}</Notice>}
     {unownedUnsaved && <>
       <Notice kind="warn">{t('walletAttempts.unsavedOther')}</Notice>
