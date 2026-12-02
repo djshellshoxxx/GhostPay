@@ -886,6 +886,35 @@ describe('default browser journal: authoritative IndexedDB snapshot, localStorag
   }
   afterEach(() => { restoreLocalStorage?.(); restoreLocalStorage = undefined; });
 
+  it.each(['unknown', 'submitted'] as const)('retains a legacy-only %s duplicate across tab closure before any wallet activity', async (status) => {
+    vi.stubGlobal('indexedDB', memoryIndexedDb());
+    const prior = record(1, { key: keyOf(1), status, ...(status === 'submitted' ? { hash: hashOf(1) } : {}) });
+    window.sessionStorage.setItem(ATTEMPT_JOURNAL_KEY, JSON.stringify([prior]));
+    expect(window.localStorage.getItem(ATTEMPT_JOURNAL_KEY)).toBeNull();
+    expect(await committedRecords()).toEqual([]);
+
+    const wallet = new MockWallet({ account: accountOf(0), chainId: CHAIN });
+    const connected = await sessionFor(wallet);
+    const disclosure = vi.fn(() => Promise.resolve({ assertCurrent: () => undefined }));
+    wallet.calls.length = 0;
+    await expect(sendViaWallet({ ...connected, disclosure }, txOf(1), undefined, pay(1))).rejects.toThrow(DUPLICATE_ERROR);
+    expect(disclosure).not.toHaveBeenCalled();
+    expect(wallet.calls).toHaveLength(0);
+
+    // Model tab closure: only the session-scoped store disappears. The origin's durable stores survive.
+    window.sessionStorage.clear();
+    expect(await committedRecords()).toEqual([prior]);
+    expect(readAttempts(window.localStorage)).toEqual([prior]);
+
+    const reopenedWallet = new MockWallet({ account: accountOf(0), chainId: CHAIN });
+    const reopened = await sessionFor(reopenedWallet);
+    reopenedWallet.calls.length = 0;
+    await expect(sendViaWallet({ ...reopened, disclosure }, txOf(2), undefined, pay(1))).rejects.toThrow(DUPLICATE_ERROR);
+    expect(disclosure).not.toHaveBeenCalled();
+    expect(reopenedWallet.calls).toHaveLength(0);
+    expect(await committedRecords()).toEqual([prior]);
+  });
+
   it.each([
     [5, 1], [8, 4], [77, TABS], [4242, 1],
   ])('seed %i, %i invoices, 20 tabs with lagging mirrors: one wallet request per invoice, every hash committed', async (seed, invoices) => {
