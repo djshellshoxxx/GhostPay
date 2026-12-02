@@ -130,6 +130,7 @@
           "name": "testFuzz_exp1_producerTimestampOnlyGatesAcceptance"
         }
       ],
+      "evidenceSourcesSha256": "0403d77e9e882d1a7fccf552d9e3e349d6f0a605e9cf2b2468c38d6578c04966",
       "residualRisk": "A block producer that can move block.timestamp by a bounded delta can accept an owner-signed order up to delta after its wall-clock deadline or refuse it up to delta before. The signed effects are fixed; only the submission window stretches or shrinks. Producer-timestamp latitude on L2s against the 1 h / 2 h policy timelocks remains an open documentation item (security-remediation-20261118 section 4 item 7). Re-signing a different nonce after wall-clock expiry can let both funded orders execute; re-signing the same nonce makes them mutually exclusive.",
       "reviewerNotes": "AI-assisted engineering analysis with an independent AI-assisted reviewer pass (2026-11-18); 10 of 11 historical records reproduced locally with identical SWC, severity, PC and line. Not an audit.",
       "references": [
@@ -213,6 +214,7 @@
           "name": "test_exp2_exp3_implementationModelNeverPassesAuthorization"
         }
       ],
+      "evidenceSourcesSha256": "0403d77e9e882d1a7fccf552d9e3e349d6f0a605e9cf2b2468c38d6578c04966",
       "residualRisk": "A block producer that can move block.timestamp by a bounded delta can accept an owner-signed order up to delta after its wall-clock deadline or refuse it up to delta before. The signed effects are fixed; only the submission window stretches or shrinks. Producer-timestamp latitude on L2s against the 1 h / 2 h policy timelocks remains an open documentation item (security-remediation-20261118 section 4 item 7).",
       "reviewerNotes": "AI-assisted engineering analysis with an independent AI-assisted reviewer pass (2026-11-18); 10 of 11 historical records reproduced locally with identical SWC, severity, PC and line. Not an audit.",
       "references": [
@@ -296,6 +298,7 @@
           "name": "test_exp2_exp3_implementationModelNeverPassesAuthorization"
         }
       ],
+      "evidenceSourcesSha256": "0403d77e9e882d1a7fccf552d9e3e349d6f0a605e9cf2b2468c38d6578c04966",
       "residualRisk": "A block producer that can move block.timestamp by a bounded delta can accept an owner-signed order up to delta after its wall-clock deadline or refuse it up to delta before. The signed effects are fixed; only the submission window stretches or shrinks. Producer-timestamp latitude on L2s against the 1 h / 2 h policy timelocks remains an open documentation item (security-remediation-20261118 section 4 item 7).",
       "reviewerNotes": "AI-assisted engineering analysis with an independent AI-assisted reviewer pass (2026-11-18); 10 of 11 historical records reproduced locally with identical SWC, severity, PC and line. Not an audit.",
       "references": [
@@ -355,6 +358,7 @@
           "name": "test_R4_R5_doubleInitAndImplementationInitRevert"
         }
       ],
+      "evidenceSourcesSha256": "5638869211c45c744f43842f4413e4ab13b345fae50f1493eddf73d2bb2fbaf9",
       "residualRisk": "None identified beyond the model mismatch.",
       "reviewerNotes": "AI-assisted engineering analysis with an independent AI-assisted reviewer pass (2026-11-18); 10 of 11 historical records reproduced locally with identical SWC, severity, PC and line. Not an audit.",
       "references": [
@@ -422,6 +426,7 @@
           "name": "test_R5_initializeIssuesNoExternalCallBelowTheClone"
         }
       ],
+      "evidenceSourcesSha256": "5638869211c45c744f43842f4413e4ab13b345fae50f1493eddf73d2bb2fbaf9",
       "residualRisk": "None exploitable identified; depends on the immutable FEE_TOKEN chosen by the deployer (see R7/R8/R12 availability residual).",
       "reviewerNotes": "AI-assisted engineering analysis with an independent AI-assisted reviewer pass (2026-11-18); 10 of 11 historical records reproduced locally with identical SWC, severity, PC and line. Not an audit.",
       "references": [
@@ -473,6 +478,7 @@
           "name": "test_R5_R6_R9_R10_exactCallOrderAndOnlyGuardWrites"
         }
       ],
+      "evidenceSourcesSha256": "5638869211c45c744f43842f4413e4ab13b345fae50f1493eddf73d2bb2fbaf9",
       "residualRisk": "None identified.",
       "reviewerNotes": "AI-assisted engineering analysis with an independent AI-assisted reviewer pass (2026-11-18); 10 of 11 historical records reproduced locally with identical SWC, severity, PC and line. Not an audit.",
       "references": [
@@ -524,6 +530,7 @@
           "name": "test_R7_R8_feeTokenWithoutCodeFailsClosed_feeFreeFactoryUnaffected"
         }
       ],
+      "evidenceSourcesSha256": "5638869211c45c744f43842f4413e4ab13b345fae50f1493eddf73d2bb2fbaf9",
       "residualRisk": "Availability (N1): a configured fee token whose views revert permanently blocks every fee-charging deploy through that immutable factory, and can freeze funds sent to counterfactual policy addresses until a new factory is deployed. Owned by #217; no scheme-2 deployment exists.",
       "reviewerNotes": "AI-assisted engineering analysis with an independent AI-assisted reviewer pass (2026-11-18); 10 of 11 historical records reproduced locally with identical SWC, severity, PC and line. Not an audit.",
       "references": [
@@ -575,6 +582,7 @@
           "name": "test_replay_R7_R8_secondIdenticalDeployRevertsBeforeAnyTokenCall"
         }
       ],
+      "evidenceSourcesSha256": "5638869211c45c744f43842f4413e4ab13b345fae50f1493eddf73d2bb2fbaf9",
       "residualRisk": "Availability (N1), as R7.",
       "reviewerNotes": "AI-assisted engineering analysis with an independent AI-assisted reviewer pass (2026-11-18); 10 of 11 historical records reproduced locally with identical SWC, severity, PC and line. Not an audit.",
       "references": [
@@ -638,6 +646,7 @@
           "name": "test_R5_R6_R9_R10_exactCallOrderAndOnlyGuardWrites"
         }
       ],
+      "evidenceSourcesSha256": "5638869211c45c744f43842f4413e4ab13b345fae50f1493eddf73d2bb2fbaf9",
       "residualRisk": "None exploitable identified.",
       "reviewerNotes": "AI-assisted engineering analysis with an independent AI-assisted reviewer pass (2026-11-18); 10 of 11 historical records reproduced locally with identical SWC, severity, PC and line. Not an audit.",
       "references": [
@@ -689,6 +698,7 @@
           "name": "test_replay_R5_R9_R10_attackerTokenWithMythrilArguments"
         }
       ],
+      "evidenceSourcesSha256": "5638869211c45c744f43842f4413e4ab13b345fae50f1493eddf73d2bb2fbaf9",
       "residualRisk": "None identified; the deployer chooses FEE_TOKEN once.",
       "reviewerNotes": "AI-assisted engineering analysis with an independent AI-assisted reviewer pass (2026-11-18); 10 of 11 historical records reproduced locally with identical SWC, severity, PC and line. Not an audit.",
       "references": [
@@ -764,6 +774,7 @@
           "name": "test_replay_R11_twoCallerSequenceWaivesOnlyBecauseTokenReturnsFalse"
         }
       ],
+      "evidenceSourcesSha256": "5638869211c45c744f43842f4413e4ab13b345fae50f1493eddf73d2bb2fbaf9",
       "residualRisk": "A pathological fee token whose transferFrom needs more than about 7.7M gas can be starved into the waiver (fee loss for the fee recipient only, which chose the token).",
       "reviewerNotes": "AI-assisted engineering analysis with an independent AI-assisted reviewer pass (2026-11-18); 10 of 11 historical records reproduced locally with identical SWC, severity, PC and line. Not an audit.",
       "references": [
@@ -823,6 +834,7 @@
           "name": "test_R11_revertingTransferWithInsufficientAllowance_doesNotWaive"
         }
       ],
+      "evidenceSourcesSha256": "649551c1592b8255fb51547a20e4c6c2e03f5d34996899bcfb343eb266d9188d",
       "residualRisk": "Availability dependency (#763): an immutable fee token with persistent read failures can block deploys through that factory indefinitely. This does not establish availability for arbitrary fee tokens.",
       "reviewerNotes": "AI-assisted engineering analysis (November 27 review, PR #763; evidence test ported to this branch). A second engineering worker compared both complete reports and reviewed the test assertions. Not an audit.",
       "references": [
@@ -836,5 +848,6 @@
         "prUrl": null
       }
     }
-  ]
+  ],
+  "evidenceSourcesMethod": "evidenceSourcesSha256 = digest (canonical JSON of {path: sha256}) of the cited test files and their import closure (test bases, mocks, forge-std, contracts, OpenZeppelin), paths relative to packages/contracts; it matches the solc metadata sources of the test contracts apart from forge's generated foundry-pp helper. Any edit to a cited test, its fixtures or imports makes the entry stale."
 }

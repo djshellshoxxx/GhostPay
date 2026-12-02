@@ -11,7 +11,8 @@
 // Checks one collected Mythril run (report.log, optionally metadata.json, as written by
 // packages/contracts/scripts/collect-analysis-report.py) against the finding-specific disposition registry
 // docs/audits/mythril-dispositions.json. It exits 0 only when every reported issue is matched by an entry that is
-// owner-approved, unexpired, still describes the analysed source and toolchain, and cites evidence tests that exist.
+// owner-approved, unexpired, still describes the analysed source and toolchain, and cites evidence tests whose files and
+// imports still hash to the reviewed digest (and, when forge results are given, passed on this checkout).
 // An entry whose ownerApproval.status is not "approved" never suppresses its issue ("awaiting owner").
 //
 // It never changes the analyzer gate: scripts/run-mythril.sh keeps failing on every reported issue, and the
@@ -24,7 +25,11 @@
 //
 // Usage: node scripts/contract-analysis/mythril-disposition-check.mjs --report <report.log>
 //          [--metadata <metadata.json>] [--registry <file>] [--root <repository root>] [--now <ISO time>]
-//          [--json-out <file>] [--markdown-out <file>]
+//          [--json-out <file>] [--markdown-out <file>] [--forge-results <forge test --json output>]
+//          [--mode report|gate] [--expected-commit <sha>]
+// Report mode (default) is advisory: missing metadata or forge results are notes. Gate mode is for a pass/fail
+// authority: it requires metadata whose requested and checked-out commits equal --expected-commit, and forge results
+// in which every cited evidence test passed (fuzz tests with at least 10,000 runs).
 // Exit codes: 0 every issue is suppressed by an approved, current entry; 1 otherwise; 2 unusable input.
 import { createHash } from 'node:crypto';
 import { lstatSync, readFileSync, writeFileSync } from 'node:fs';
@@ -36,8 +41,10 @@ export const COMPAT_PATH = 'packages/contracts/scripts/mythril-compat.py';
 export const WORKFLOW_PATH = '.github/workflows/contract-analysis.yml';
 export const REGISTRY_PATH = 'docs/audits/mythril-dispositions.json';
 const CONTRACTS_DIR = 'packages/contracts';
-const OZ_PREFIX = '@openzeppelin/contracts/';
-const OZ_DIR = 'lib/openzeppelin-contracts/contracts/';
+// packages/contracts/remappings.txt; the Mythril runner passes the first one in its solc-json config.
+const REMAPPINGS = [['@openzeppelin/contracts/', 'lib/openzeppelin-contracts/contracts/'], ['forge-std/', 'lib/forge-std/src/']];
+const SHA40 = /^[0-9a-f]{40}$/;
+const MIN_FUZZ_RUNS = 10_000;
 const MAX_INPUT_BYTES = 64 * 1024 * 1024;
 const SHA256 = /^[0-9a-f]{64}$/;
 const VERDICTS = new Set(['intended', 'false-positive', 'accepted-residual', 'needs-fix']);
@@ -121,13 +128,12 @@ export function readToolchain(repo) {
 
 export const toolchainId = (toolchain) => sha256(Buffer.from(canonicalJson(toolchain), 'utf8'));
 
-/** Resolves a Solidity import the way the runner's solc-json remapping does; null if it cannot be resolved. */
+/** Resolves a Solidity import the way the remappings do; null if it cannot be resolved. */
 function resolveImport(fromRelative, spec) {
-  let resolved;
-  if (spec.startsWith(OZ_PREFIX)) resolved = posix.join(OZ_DIR, spec.slice(OZ_PREFIX.length));
-  else if (spec.startsWith('./') || spec.startsWith('../')) resolved = posix.join(posix.dirname(fromRelative), spec);
-  else return null;
-  return resolved.startsWith('../') || resolved.startsWith('/') ? null : resolved;
+  let resolved = null;
+  for (const [prefix, dir] of REMAPPINGS) if (spec.startsWith(prefix)) resolved = posix.join(dir, spec.slice(prefix.length));
+  if (resolved === null && (spec.startsWith('./') || spec.startsWith('../'))) resolved = posix.join(posix.dirname(fromRelative), spec);
+  return resolved === null || resolved.startsWith('../') || resolved.startsWith('/') ? null : resolved;
 }
 
 const stripComments = (source) => source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
@@ -138,13 +144,26 @@ const stripComments = (source) => source.replace(/\/\*[\s\S]*?\*\//g, '').replac
  * bytes) from the five target files to their import closure, so a changed interface or library also invalidates.
  */
 export function analysedSources(repo, targets) {
+  return sourceClosure(repo, targets.map((t) => `src/${t}.sol`), 'analysed source');
+}
+
+/**
+ * sha256 of the evidence test files an entry cites and everything they import (test bases, mocks, forge-std, the
+ * contracts and OpenZeppelin). A same-name test whose assertions, fixtures or helpers changed no longer matches.
+ */
+export function evidenceSources(repo, entry) {
+  const roots = [...new Set(entry.evidenceTests.map((t) => t.file.slice(CONTRACTS_DIR.length + 1)))];
+  return sourceClosure(repo, roots, 'evidence source');
+}
+
+function sourceClosure(repo, roots, label) {
   const files = {};
-  const queue = targets.map((t) => `src/${t}.sol`);
+  const queue = [...roots];
   while (queue.length > 0) {
     const relative = queue.shift();
     if (relative in files) continue;
     const bytes = repo.read(`${CONTRACTS_DIR}/${relative}`);
-    if (bytes === null) throw new InputError(`analysed source ${CONTRACTS_DIR}/${relative} is missing`);
+    if (bytes === null) throw new InputError(`${label} ${CONTRACTS_DIR}/${relative} is missing`);
     files[relative] = sha256(bytes);
     for (const match of stripComments(bytes.toString('utf8')).matchAll(/\bimport\s+(?:[^'";]*?\s+from\s+)?["']([^"']+)["']\s*;/g)) {
       const next = resolveImport(relative, match[1]);
@@ -205,6 +224,7 @@ export function loadRegistry(value) {
     for (const k of ['sourceSha256', 'analysedSourcesSha256', 'toolchainId']) {
       if (typeof f[k] !== 'string' || !SHA256.test(f[k])) throw new InputError(`${where}.fingerprint.${k} must be a sha256`);
     }
+    if (typeof e.evidenceSourcesSha256 !== 'string' || !SHA256.test(e.evidenceSourcesSha256)) throw new InputError(`${where}.evidenceSourcesSha256 must be a sha256`);
     if (f.filename === null ? f.flaggedSourceSha256 !== null : typeof f.flaggedSourceSha256 !== 'string' || !SHA256.test(f.flaggedSourceSha256)) {
       throw new InputError(`${where}.fingerprint.flaggedSourceSha256 must be a sha256 (null only without a filename)`);
     }
@@ -275,8 +295,11 @@ export function parseReport(text, targets, fail) {
   return documents;
 }
 
-/** Fails closed when the collected artifact is truncated, absent, or does not hash to the full report. */
-export function checkMetadata(metadata, reportBytes, issueCount, fail) {
+/**
+ * Fails closed when the collected artifact is truncated, absent, or does not hash to the full report. In gate mode
+ * every field is required and both recorded commits must equal the commit the caller expects.
+ */
+export function checkMetadata(metadata, reportBytes, issueCount, fail, { mode = 'report', expectedCommit } = {}) {
   if (!isObject(metadata) || metadata.schemaVersion !== 1 || metadata.analyzer !== 'mythril') {
     fail('METADATA_INVALID', 'metadata.json is not schemaVersion 1 for analyzer "mythril"');
     return;
@@ -292,12 +315,45 @@ export function checkMetadata(metadata, reportBytes, issueCount, fail) {
   if (metadata.requestedCommit && metadata.checkoutCommit && metadata.requestedCommit !== metadata.checkoutCommit) {
     fail('METADATA_INVALID', 'requested and checked-out commits differ');
   }
+  if (mode === 'gate') {
+    if (!Number.isSafeInteger(metadata.fullReportBytes) || !Number.isSafeInteger(metadata.retainedBytes)
+      || typeof metadata.fullReportSha256 !== 'string' || !SHA256.test(metadata.fullReportSha256) || metadata.analysisOutcome === undefined) {
+      fail('METADATA_INVALID', 'gate mode needs every metadata field (sizes, report sha256, analysis outcome)');
+    }
+    for (const k of ['requestedCommit', 'checkoutCommit']) {
+      if (metadata[k] !== expectedCommit) fail('COMMIT_MISMATCH', `metadata ${k} ${JSON.stringify(metadata[k] ?? null)} is not the expected commit ${expectedCommit}`);
+    }
+  }
+}
+
+/**
+ * Indexes `forge test --json` output as "<file relative to packages/contracts>::<test name>" -> {status, fuzzRuns}.
+ * Throws InputError for a shape forge does not produce.
+ */
+export function parseForgeResults(value) {
+  if (!isObject(value)) throw new InputError('forge results must be the JSON object of `forge test --json`');
+  const results = new Map();
+  for (const [suite, body] of Object.entries(value)) {
+    const file = /^(test\/[^:]+\.t\.sol):[A-Za-z_][A-Za-z0-9_]*$/.exec(suite)?.[1];
+    if (!file || !isObject(body) || !isObject(body.test_results)) throw new InputError(`forge results suite ${JSON.stringify(suite)} is malformed`);
+    for (const [signature, result] of Object.entries(body.test_results)) {
+      const name = signature.slice(0, signature.indexOf('('));
+      if (!TEST_NAME.test(name) || !isObject(result) || typeof result.status !== 'string') throw new InputError(`forge result ${suite} ${signature} is malformed`);
+      const runs = result.kind?.Fuzz?.runs;
+      const key = `${CONTRACTS_DIR}/${file}::${name}`;
+      // The same test name in two suites of one file must agree; any failure wins.
+      const previous = results.get(key);
+      const entry = { status: result.status, fuzzRuns: Number.isSafeInteger(runs) ? runs : null };
+      results.set(key, previous && previous.status !== 'Success' ? previous : entry);
+    }
+  }
+  return results;
 }
 
 const hasFunction = (source, name) => new RegExp(`\\bfunction\\s+${name}\\s*\\(`).test(stripComments(source));
 
 /** Why an entry cannot currently suppress its issue (empty array: it can). */
-function entryBlockers(entry, current, repo, now) {
+function entryBlockers(entry, current, repo, now, forge) {
   const f = entry.fingerprint;
   const blockers = [];
   const add = (code, message) => blockers.push({ code, message: `${entry.id}: ${message}` });
@@ -311,7 +367,17 @@ function entryBlockers(entry, current, repo, now) {
   for (const t of entry.evidenceTests) {
     const bytes = repo.read(t.file);
     if (bytes === null || !hasFunction(bytes.toString('utf8'), t.name)) add('EVIDENCE_MISSING', `evidence test ${t.name} not found in ${t.file}`);
+    if (forge === undefined) continue;
+    const result = forge.get(`${t.file}::${t.name}`);
+    if (!result) add('EVIDENCE_NOT_RUN', `evidence test ${t.name} has no forge result`);
+    else if (result.status !== 'Success') add('EVIDENCE_FAILED', `evidence test ${t.name} status ${result.status}`);
+    else if (t.name.startsWith('testFuzz_') && !(result.fuzzRuns >= MIN_FUZZ_RUNS)) {
+      add('EVIDENCE_FAILED', `fuzz evidence ${t.name} ran ${result.fuzzRuns} runs, needs ${MIN_FUZZ_RUNS}`);
+    }
   }
+  let evidenceDigest = null;
+  try { evidenceDigest = sourcesDigest(evidenceSources(repo, entry)); } catch { /* a missing file is reported as changed */ }
+  if (evidenceDigest !== entry.evidenceSourcesSha256) add('EVIDENCE_CHANGED', 'evidence tests or the files they import changed since the disposition');
   if (Date.parse(entry.expiresAt) <= now.getTime()) add('EXPIRED', `disposition expired at ${entry.expiresAt}`);
   if (entry.verdict === 'needs-fix') add('NEEDS_FIX', 'verdict needs-fix never suppresses an issue');
   const a = entry.ownerApproval;
@@ -323,11 +389,20 @@ function entryBlockers(entry, current, repo, now) {
 }
 
 /** Core check; pure apart from repository reads. */
-export function evaluate({ registry: registryValue, reportText, reportBytes, metadata, repo, now = new Date() }) {
+export function evaluate({ registry: registryValue, reportText, reportBytes, metadata, repo, now = new Date(), mode = 'report', expectedCommit, forgeResults }) {
+  if (mode !== 'report' && mode !== 'gate') throw new InputError('mode must be "report" or "gate"');
+  if (mode === 'gate' && (typeof expectedCommit !== 'string' || !SHA40.test(expectedCommit))) {
+    throw new InputError('gate mode needs --expected-commit <40-hex commit>');
+  }
   const { registry, byKey } = loadRegistry(registryValue);
   const failures = [];
   const notes = [];
   const fail = (code, message) => failures.push({ code, message });
+  const forge = forgeResults === undefined ? undefined : parseForgeResults(forgeResults);
+  if (forge === undefined) {
+    if (mode === 'gate') fail('EVIDENCE_RESULTS_REQUIRED', 'gate mode needs forge results for the evidence tests on this commit');
+    else notes.push({ code: 'NO_FORGE_RESULTS', message: 'no forge results: evidence tests were checked by name and source digest only' });
+  }
 
   const toolchain = readToolchain(repo);
   const files = analysedSources(repo, toolchain.targets);
@@ -347,7 +422,8 @@ export function evaluate({ registry: registryValue, reportText, reportBytes, met
 
   const documents = parseReport(reportText, toolchain.targets, fail);
   const issueCount = documents.reduce((n, d) => n + (Array.isArray(d.value.issues) ? d.value.issues.length : 0), 0);
-  if (metadata !== undefined) checkMetadata(metadata, reportBytes, issueCount, fail);
+  if (metadata !== undefined) checkMetadata(metadata, reportBytes, issueCount, fail, { mode, expectedCommit });
+  else if (mode === 'gate') fail('METADATA_REQUIRED', 'gate mode needs the collected metadata.json');
   else notes.push({ code: 'NO_METADATA', message: 'no metadata.json: truncation and runner exit code were not cross-checked' });
 
   const issues = [];
@@ -388,7 +464,7 @@ export function evaluate({ registry: registryValue, reportText, reportBytes, met
         continue;
       }
       matchedIds.add(entry.id);
-      const blockers = entryBlockers(entry, current, repo, now);
+      const blockers = entryBlockers(entry, current, repo, now, forge);
       for (const b of blockers) fail(b.code, b.message);
       const status = blockers.length === 0 ? 'suppressed'
         : blockers.every((b) => b.code === 'AWAITING_OWNER') ? 'awaiting-owner' : 'blocked';
@@ -402,6 +478,9 @@ export function evaluate({ registry: registryValue, reportText, reportBytes, met
   const ok = failures.length === 0 && issues.every((i) => i.status === 'suppressed');
   return {
     format: 'ghostpay-mythril-disposition-check/1',
+    mode,
+    expectedCommit: expectedCommit ?? null,
+    forgeResultsProvided: forge !== undefined,
     ok,
     verdict: ok ? 'pass' : 'fail',
     toolchain: { ...toolchain, toolchainId: current.toolchainId },
@@ -434,8 +513,9 @@ export function toMarkdown(result) {
       + `${c.matched} matched, ${c.suppressed} suppressed by approved entries, ${c.awaitingOwner} awaiting owner approval, `
       + `${c.blocked} blocked, ${c.unlisted} unlisted; ${c.unusedEntries}/${c.entries} registry entries unused.`,
     '',
-    'The Mythril runner step keeps its own exit code; this check is reported alongside it and never clears it. '
-      + 'Dispositions are AI-assisted engineering analysis, not an audit.',
+    result.mode === 'gate'
+      ? `Gate mode for commit ${result.expectedCommit}; evidence tests ${result.forgeResultsProvided ? 'checked against forge results' : 'NOT run'}. Dispositions are AI-assisted engineering analysis, not an audit.`
+      : `Report mode: the Mythril runner step keeps its own exit code; this check is reported alongside it and never clears it. Evidence tests ${result.forgeResultsProvided ? 'checked against forge results' : 'checked by name and source digest only'}. Dispositions are AI-assisted engineering analysis, not an audit.`,
     '',
   ];
   if (result.issues.length > 0) {
@@ -456,12 +536,14 @@ export function toMarkdown(result) {
     lines.push('');
   }
   if (result.unusedEntries.length > 0) lines.push(`Unused entries (not reported in this run): ${result.unusedEntries.join(', ')}.`, '');
+  const limits = result.notes.filter((n) => n.code.startsWith('NO_'));
+  if (limits.length > 0) lines.push(`Notes: ${limits.map((n) => cell(n.message)).join('; ')}.`, '');
   return `${lines.join('\n')}\n`;
 }
 
 function parseArgs(argv) {
   const options = { root: fileURLToPath(new URL('../..', import.meta.url)) };
-  const flags = ['--report', '--metadata', '--registry', '--root', '--now', '--json-out', '--markdown-out'];
+  const flags = ['--report', '--metadata', '--registry', '--root', '--now', '--json-out', '--markdown-out', '--mode', '--expected-commit', '--forge-results'];
   for (let i = 0; i < argv.length; i += 2) {
     const [flag, value] = [argv[i], argv[i + 1]];
     if (!flags.includes(flag) || value === undefined) {
@@ -496,6 +578,9 @@ export function main(argv, { stdout = process.stdout, stderr = process.stderr } 
       metadata: options.metadata === undefined ? undefined : readJson(options.metadata, 'metadata'),
       repo: createRepo(options.root),
       now,
+      mode: options.mode ?? 'report',
+      expectedCommit: options.expectedCommit,
+      forgeResults: options.forgeResults === undefined ? undefined : readJson(options.forgeResults, 'forge results'),
     });
     const markdown = toMarkdown(result);
     if (options.jsonOut) writeFileSync(options.jsonOut, `${JSON.stringify(result, null, 2)}\n`);

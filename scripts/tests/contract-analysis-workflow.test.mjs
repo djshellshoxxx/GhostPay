@@ -107,14 +107,33 @@ test('the disposition step reports the pending owner decision with a nonzero exi
     const recorded = join(root, 'docs/audits/data/mythril-disposition-gate-20261202/ci-15233488485-fd5e5911');
     writeFileSync(join(artifact, 'report.log'), gunzipSync(readFileSync(join(recorded, 'report.log.gz'))));
     copyFileSync(join(recorded, 'metadata.json'), join(artifact, 'metadata.json'));
+    // A stand-in forge prints the recorded local evidence run (a real run takes minutes and needs solc).
+    const bin = join(directory, 'bin');
+    mkdirSync(bin);
+    const forgeJson = join(root, 'docs/audits/data/mythril-disposition-gate-20261202/local-forge-evidence.json');
+    const fakeForge = (body) => writeFileSync(join(bin, 'forge'), `#!/usr/bin/env bash\nprintf '%s\\n' "$@" > "${join(directory, 'forge.args')}"\n${body}\n`, { mode: 0o755 });
     const run = () => spawnSync('bash', ['-c', shell], {
       cwd: root, encoding: 'utf8', timeout: 30_000,
-      env: { ...process.env, RUNNER_TEMP: directory, GITHUB_STEP_SUMMARY: join(directory, 'summary.md') },
+      env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, RUNNER_TEMP: directory, GITHUB_STEP_SUMMARY: join(directory, 'summary.md') },
     });
+    fakeForge(`cat '${forgeJson}'`);
     const pending = run();
     assert.equal(pending.status, 1, pending.stdout + pending.stderr);
+    assert.deepEqual(readFileSync(join(directory, 'forge.args'), 'utf8').trim().split('\n'), ['test', '--match-path', 'test/Mythril*.t.sol', '--json']);
     assert.match(readFileSync(join(directory, 'summary.md'), 'utf8'), /12 matched, 0 suppressed by approved entries, 12 awaiting owner approval/);
-    assert.equal(JSON.parse(readFileSync(join(artifact, 'disposition-check.json'), 'utf8')).ok, false);
+    const result = JSON.parse(readFileSync(join(artifact, 'disposition-check.json'), 'utf8'));
+    assert.equal(result.ok, false);
+    assert.equal(result.forgeResultsProvided, true);
+    assert.deepEqual([...new Set(result.failures.map((f) => f.code))], ['AWAITING_OWNER']);
+    // A failing forge run that still prints JSON is checked; one that prints nothing is reported as not run.
+    fakeForge(`cat '${forgeJson}' | sed 's/"Success"/"Failure"/'; exit 1`);
+    assert.equal(run().status, 1);
+    assert.ok(JSON.parse(readFileSync(join(artifact, 'disposition-check.json'), 'utf8')).failures.some((f) => f.code === 'EVIDENCE_FAILED'));
+    fakeForge('echo "compiler error" >&2; exit 1');
+    rmSync(join(artifact, 'forge-evidence.json'));
+    assert.equal(run().status, 1);
+    assert.equal(JSON.parse(readFileSync(join(artifact, 'disposition-check.json'), 'utf8')).forgeResultsProvided, false);
+    assert.match(readFileSync(join(directory, 'summary.md'), 'utf8'), /no forge results/);
     rmSync(join(artifact, 'report.log'));
     rmSync(join(artifact, 'disposition-check.md'));
     const missing = run();

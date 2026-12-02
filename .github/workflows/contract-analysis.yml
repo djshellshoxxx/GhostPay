@@ -96,9 +96,17 @@ jobs:
         run: |
           set -euo pipefail
           out="$RUNNER_TEMP/ghostpay-contract-analysis-artifact"
+          # Cited evidence tests on this exact checkout, default profile (10,000 fuzz runs). A failing or missing
+          # test is reported by the checker; a run that produced no JSON is reported as "not run".
+          forge_args=()
+          if (cd packages/contracts && forge test --match-path 'test/Mythril*.t.sol' --json) >"$RUNNER_TEMP/forge-evidence.json"; then :; fi
+          if jq -e 'type == "object"' "$RUNNER_TEMP/forge-evidence.json" >/dev/null 2>&1; then
+            cp "$RUNNER_TEMP/forge-evidence.json" "$out/forge-evidence.json"
+            forge_args=(--forge-results "$out/forge-evidence.json")
+          fi
           status=0
           node scripts/contract-analysis/mythril-disposition-check.mjs \
-            --report "$out/report.log" --metadata "$out/metadata.json" \
+            --report "$out/report.log" --metadata "$out/metadata.json" "${forge_args[@]}" \
             --json-out "$out/disposition-check.json" --markdown-out "$out/disposition-check.md" >/dev/null || status=$?
           if [[ -f "$out/disposition-check.md" ]]; then cat "$out/disposition-check.md" >> "$GITHUB_STEP_SUMMARY"
           else echo "Mythril disposition check could not evaluate the collected report (exit $status)." >> "$GITHUB_STEP_SUMMARY"; fi

@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
 import {
-  createRepo, evaluate, readToolchain, analysedSources, sourcesDigest, toolchainId, sha256, loadRegistry, toMarkdown,
+  createRepo, evaluate, readToolchain, analysedSources, evidenceSources, sourcesDigest, toolchainId, sha256, loadRegistry, toMarkdown,
   REGISTRY_PATH, RUNNER_PATH, WORKFLOW_PATH,
 } from '../contract-analysis/mythril-disposition-check.mjs';
 
@@ -61,9 +61,25 @@ function runnerOutput(documents, { annotate = (t, d) => (d.issues?.length ? 1 : 
   };
 }
 
-function check({ reg = registry(), report = recorded(CI_ALL), overrides = new Map(), now = NOW } = {}) {
-  return evaluate({ registry: reg, ...report, repo: createRepo(root, overrides), now });
+function check({ reg = registry(), report = recorded(CI_ALL), overrides = new Map(), now = NOW, ...gate } = {}) {
+  return evaluate({ registry: reg, ...report, repo: createRepo(root, overrides), now, ...gate });
 }
+const CI_ALL_COMMIT = 'fd5e591151765b2dafe6345501ca40393e0f176a';
+const localForge = () => JSON.parse(readFileSync(join(data, 'local-forge-evidence.json'), 'utf8'));
+/** forge test --json shaped results for every cited evidence test, with one optional override. */
+function forgeResults(edit = () => {}) {
+  const value = {};
+  for (const e of registry().entries) {
+    for (const t of e.evidenceTests) {
+      const suite = `${t.file.slice('packages/contracts/'.length)}:Fixture`;
+      value[suite] ??= { test_results: {} };
+      value[suite].test_results[`${t.name}()`] = { status: 'Success', kind: t.name.startsWith('testFuzz_') ? { Fuzz: { runs: 10000 } } : { Unit: {} } };
+    }
+  }
+  edit(value);
+  return value;
+}
+const gateArgs = (extra = {}) => ({ mode: 'gate', expectedCommit: CI_ALL_COMMIT, forgeResults: localForge(), ...extra });
 const codes = (result) => [...new Set(result.failures.map((f) => f.code))].sort();
 const withText = (path, edit) => new Map([[path, Buffer.from(edit(readFileSync(join(root, path), 'utf8')))]]);
 
@@ -211,10 +227,11 @@ test('an expired entry, a missing evidence test, needs-fix and an incomplete app
   const expired = check({ reg: approve(registry()), now: new Date('2027-06-01T00:00:00Z') });
   assert.deepEqual(codes(expired), ['EXPIRED']);
   const missing = check({ reg: approve(registry()), overrides: withText(EXPIRY_TESTS, (s) => s.replace('function test_exp1_atDeadline_inclusiveOnBothEntryPoints(', 'function renamed(')) });
-  assert.deepEqual(codes(missing), ['EVIDENCE_MISSING']);
-  assert.deepEqual(missing.issues.filter((i) => i.status === 'blocked').map((i) => i.entryId), ['R1']);
+  assert.deepEqual(codes(missing), ['EVIDENCE_CHANGED', 'EVIDENCE_MISSING']);
+  assert.deepEqual(missing.issues.filter((i) => i.status === 'blocked').map((i) => i.entryId), ['R1', 'R2', 'R3']);
+  assert.deepEqual(missing.failures.filter((f) => f.code === 'EVIDENCE_MISSING').map((f) => f.message.split(':')[0]), ['R1']);
   const commented = check({ reg: approve(registry()), overrides: withText(EXPIRY_TESTS, (s) => s.replace('function test_exp1_atDeadline_inclusiveOnBothEntryPoints(', '// function test_exp1_atDeadline_inclusiveOnBothEntryPoints(\n function renamed(')) });
-  assert.deepEqual(codes(commented), ['EVIDENCE_MISSING'], 'a commented-out name is not evidence');
+  assert.deepEqual(codes(commented), ['EVIDENCE_CHANGED', 'EVIDENCE_MISSING'], 'a commented-out name is not evidence');
   const fix = approve(registry());
   fix.entries[6].verdict = 'needs-fix';
   assert.deepEqual(codes(check({ reg: fix })), ['NEEDS_FIX']);
@@ -298,4 +315,68 @@ test('markdown output neutralises report-controlled text (backslash, pipe, newli
   assert.doesNotMatch(markdown, /(?<!\\)(!\[|\]\(|<img|`c)/);
   // Every table row keeps exactly the header's nine pipes: no unescaped pipe from the payload splits a cell.
   for (const row of lines.filter((l) => l.startsWith('| '))) assert.equal(row.replace(/\\\\|\\\|/g, '').split('|').length - 1, 9, row);
+});
+
+test('registry evidence digests are current and same-name evidence drift is caught', () => {
+  const repo = createRepo(root);
+  for (const e of registry().entries) assert.equal(e.evidenceSourcesSha256, sourcesDigest(evidenceSources(repo, e)), e.id);
+  const POST = 'packages/contracts/test/MythrilFactoryPostFeeRead.t.sol';
+  // The test keeps its name but loses an assertion: only R12 cites it.
+  const weakened = check({ reg: approve(registry()), overrides: withText(POST, (s) => s.replace('assertEq(predicted.code.length, 0);', 'assertTrue(true);')) });
+  assert.deepEqual(codes(weakened), ['EVIDENCE_CHANGED']);
+  assert.deepEqual(weakened.issues.filter((i) => i.status === 'blocked').map((i) => i.entryId), ['R12']);
+  // A changed fixture imported by the factory evidence blocks every entry that cites that file.
+  const mock = check({ reg: approve(registry()), overrides: withText('packages/contracts/test/mocks/FalseReturnToken.sol', (s) => `${s}\n// changed\n`) });
+  assert.deepEqual(codes(mock), ['EVIDENCE_CHANGED']);
+  assert.ok(mock.issues.filter((i) => i.status === 'blocked').length >= 9);
+  const std = check({ reg: approve(registry()), overrides: withText('packages/contracts/lib/forge-std/src/Test.sol', (s) => `${s}\n// changed\n`) });
+  assert.equal(std.counts.suppressed, 0);
+});
+
+test('gate mode passes only with pinned metadata and passing forge evidence; report mode stays advisory', () => {
+  const pass = check({ reg: approve(registry()), ...gateArgs() });
+  assert.equal(pass.ok, true, JSON.stringify(pass.failures));
+  assert.equal(pass.mode, 'gate');
+  // The committed registry is pending: gate mode fails exactly like report mode.
+  assert.deepEqual(codes(check(gateArgs())), ['AWAITING_OWNER']);
+  // Report mode accepts absent metadata and forge results (notes); gate mode does not.
+  const full = recorded(CI_ALL);
+  const advisory = check({ reg: approve(registry()), report: { ...full, metadata: undefined } });
+  assert.equal(advisory.ok, true);
+  assert.deepEqual(advisory.notes.filter((n) => n.code.startsWith('NO_')).map((n) => n.code).sort(), ['NO_FORGE_RESULTS', 'NO_METADATA']);
+  const gate = (extra, report = full) => codes(check({ reg: approve(registry()), report, ...gateArgs(extra) }));
+  assert.deepEqual(gate({}, { ...full, metadata: undefined }), ['METADATA_REQUIRED']);
+  assert.deepEqual(gate({ forgeResults: undefined }), ['EVIDENCE_RESULTS_REQUIRED']);
+  assert.deepEqual(gate({ expectedCommit: 'a'.repeat(40) }), ['COMMIT_MISMATCH']);
+  for (const k of ['requestedCommit', 'checkoutCommit']) {
+    assert.deepEqual(gate({}, { ...full, metadata: { ...full.metadata, [k]: null } }), ['COMMIT_MISMATCH'], k);
+  }
+  const { analysisOutcome, ...noOutcome } = full.metadata;
+  assert.equal(analysisOutcome, 'failure');
+  assert.deepEqual(gate({}, { ...full, metadata: noOutcome }), ['METADATA_INVALID']);
+  assert.throws(() => check({ ...gateArgs({ expectedCommit: undefined }) }), /expected-commit/);
+  assert.throws(() => check({ mode: 'audit' }), /mode must be/);
+});
+
+test('gate mode requires every cited evidence test to have passed, fuzz evidence at 10,000 runs', () => {
+  const gate = (forge) => check({ reg: approve(registry()), ...gateArgs({ forgeResults: forge }) });
+  const local = gate(localForge());
+  assert.equal(local.ok, true, 'recorded local forge run of the three evidence files');
+  assert.equal(gate(forgeResults()).ok, true);
+  const fail = gate(forgeResults((v) => { v['test/MythrilFactoryDispositions.t.sol:Fixture'].test_results['test_R6_feeFreeDeployMakesNoTokenCallAndReleasesGuard()'].status = 'Failure'; }));
+  assert.deepEqual(codes(fail), ['EVIDENCE_FAILED']);
+  assert.deepEqual(fail.issues.filter((i) => i.status === 'blocked').map((i) => i.entryId), ['R6']);
+  const notRun = gate(forgeResults((v) => { delete v['test/MythrilFactoryPostFeeRead.t.sol:Fixture']; }));
+  assert.deepEqual(codes(notRun), ['EVIDENCE_NOT_RUN']);
+  const shallow = gate(forgeResults((v) => { v['test/MythrilFactoryDispositions.t.sol:Fixture'].test_results['testFuzz_R10_callTargetsAreFixedForAnyCallerInput()'].kind = { Fuzz: { runs: 256 } }; }));
+  assert.deepEqual(codes(shallow), ['EVIDENCE_FAILED']);
+  // A passing duplicate in another suite of the same file cannot hide a failure.
+  const twice = gate(forgeResults((v) => {
+    v['test/MythrilExpiryDispositions.t.sol:Other'] = { test_results: { 'test_exp1_atDeadline_inclusiveOnBothEntryPoints()': { status: 'Success', kind: { Unit: {} } } } };
+    v['test/MythrilExpiryDispositions.t.sol:Fixture'].test_results['test_exp1_atDeadline_inclusiveOnBothEntryPoints()'].status = 'Failure';
+  }));
+  assert.deepEqual(codes(twice), ['EVIDENCE_FAILED']);
+  for (const bad of [[], { 'not-a-suite': { test_results: {} } }, { 'test/X.t.sol:C': { test_results: { 'notATest()': { status: 'Success' } } } }]) {
+    assert.throws(() => gate(bad), /forge result/);
+  }
 });
