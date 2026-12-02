@@ -91,6 +91,10 @@ Choose your file. GhostPay reads it locally and identifies its contents before a
 | Encrypted payment keys | Enter the file passphrase and choose **Open export** to see the addresses covered by this backup. Each private key is checked against its address. |
 | Public payment record | Choose **Open export** to view the record. It contains public information and needs no passphrase. |
 
+If GhostPay does not recognize the file, or the file is damaged, too large or not one of these formats, it shows an
+error and asks for no passphrase. A file made by a newer GhostPay version is reported as unsupported rather than
+damaged: open it with a GhostPay build at least as new as the one that created it.
+
 Earlier builds may label the stealth recovery panel **Open a stealth key export**. If Seller keys only offers the regular
 keystore form, use [the reference recovery script](#option-b-the-reference-recovery-script) for a Spec 18 file.
 
