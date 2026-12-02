@@ -289,3 +289,99 @@ test('report adapters never credit a rejected Playwright outcome or unsuccessful
     assert.equal(judgeTitles(unitCited, result.results).passed, 0);
   }
 });
+
+// Non-executable examples must not satisfy the static gate; keep real literal and each controls.
+test('static title recognizer ignores literal examples and inline comments', () => {
+  for (const [source, expected] of [
+    [
+      "it('t', f)",
+      true
+    ],
+    [
+      "// it('t', f)",
+      false
+    ],
+    [
+      "it.skip('t', f)",
+      false
+    ],
+    [
+      "const ex = \"it('t', f)\";",
+      false
+    ],
+    [
+      "const ex = `it('t', f)`;",
+      false
+    ],
+    [
+      "x(); /* it('t', f) */",
+      false
+    ],
+    [
+      "const ex = `outer ${`it('t', f)`}`;",
+      false
+    ],
+    [
+      "const ex = /it('t', f)/;",
+      false
+    ],
+    [
+      "it.each([[')'], ['(']])('t', f)",
+      true
+    ],
+    [
+      "it('t' + suffix, f)",
+      false
+    ],
+    [
+      "const x = 'http://x'; it('t', f)",
+      true
+    ],
+    [
+      "page.route('**/*', r); test('t', f)",
+      true
+    ],
+    [
+      "test.concurrent('t', f)",
+      true
+    ],
+    [
+      "it.only(`t`, f)",
+      true
+    ],
+    [
+      "obj.test('t', f)",
+      false
+    ],
+    [
+      "it.skip.each([1])('t', f)",
+      false
+    ],
+    [
+      "it.each([1])('a', f); foo()('t')",
+      false
+    ],
+    [
+      "it(/* comment */ 't', f)",
+      true
+    ],
+    [
+      "/* example */ it('t', f)",
+      true
+    ],
+    [
+      "const x = `example ${foo({a: `nested`})}`; it('t', f)",
+      true
+    ],
+    [
+      "it('t', f); /* unfinished",
+      true
+    ],
+    [
+      "it('t",
+      false
+    ]
+  ]) {
+    assert.equal(hasTitleLiteral(source, 't'), expected, source);
+  }
+});

@@ -51,52 +51,127 @@ export function safeRepoPath(p) {
     && p.split('/').every((part) => part !== '' && part !== '.' && part !== '..');
 }
 
-const RUNNABLE_CALL = /(?:^|[^\w.$])(?:it|test)(?:\.(?:only|concurrent|sequential|serial))*\s*\(\s*$/;
-const EACH_CALL = /(?:^|[^\w.$])(?:it|test)(?:\.(?:only|concurrent|sequential|serial))*\.each\b/g;
+// A small lexical recognizer for the dependency-free static gate, not a JS/TS parser.
+// Keep literal tokens intact; never scan their contents for test calls.
+const MODIFIERS = new Set(['only', 'concurrent', 'sequential', 'serial']);
+const REGEX_PREFIX = new Set(['(', '[', '{', '=', ':', ',', ';', '!', '?', '=>', 'return', 'throw', 'case', '&&', '||', '??']);
 
-/** True when the end of `before` sits inside a line or block comment. */
-function inComment(before) {
-  const line = before.slice(before.lastIndexOf('\n') + 1);
-  // Block comments are recognised only where they open a line (`/*`, ` * ...`), so a glob string such as '**/*'
-  // earlier in the file is not mistaken for one.
-  const opened = [...before.matchAll(/(?:^|\n)[ \t]*\/\*/g)].at(-1);
-  return /(?:^|[^:'"`])\/\//.test(line) || (opened !== undefined && !before.slice(opened.index).includes('*/'));
-}
-
-/** Index of the parenthesis closing the one at `open`, or -1. Parentheses inside table strings may confuse it (fails closed). */
-function matchingParen(text, open) {
-  let depth = 0;
-  for (let i = open; i < text.length; i += 1) {
-    if (text[i] === '(') depth += 1;
-    else if (text[i] === ')' && --depth === 0) return i;
+function sourceTokens(text) {
+  let at = 0;
+  function quoted(quote) {
+    const start = at++;
+    while (at < text.length) {
+      const c = text[at++];
+      if (c === '\\') at += 1;
+      else if (c === quote) return { kind: 'literal', value: text.slice(start, at) };
+      else if (c === '\n' || c === '\r') break;
+    }
+    return { kind: 'opaque', value: '' };
   }
-  return -1;
+
+  function template() {
+    const start = at++;
+    let interpolated = false;
+    while (at < text.length) {
+      const c = text[at++];
+      if (c === '\\') at += 1;
+      else if (c === String.fromCharCode(96)) {
+        return { kind: interpolated ? 'opaque' : 'literal', value: text.slice(start, at) };
+      } else if (c === '$' && text[at] === '{') {
+        interpolated = true;
+        at += 1;
+        // Do not credit a call inside a template expression as a static test declaration.
+        scan(true);
+      }
+    }
+    return { kind: 'opaque', value: '' };
+  }
+
+  function regexLiteral() {
+    at += 1;
+    let characterClass = false;
+    while (at < text.length) {
+      const c = text[at++];
+      if (c === '\\') at += 1;
+      else if (c === '\n' || c === '\r') break;
+      else if (c === '[') characterClass = true;
+      else if (c === ']') characterClass = false;
+      else if (c === '/' && !characterClass) {
+        while (/[a-z]/i.test(text[at] ?? '')) at += 1;
+        break;
+      }
+    }
+    return { kind: 'opaque', value: '' };
+  }
+
+  function scan(interpolation = false) {
+    const tokens = [];
+    let braces = 0;
+    while (at < text.length) {
+      const c = text[at];
+      const next = text[at + 1];
+      if (/\s/.test(c)) { at += 1; continue; }
+      if (c === '/' && next === '/') {
+        while (at < text.length && !/[\r\n]/.test(text[at])) at += 1;
+        continue;
+      }
+      if (c === '/' && next === '*') {
+        const end = text.indexOf('*/', at + 2);
+        at = end === -1 ? text.length : end + 2;
+        continue;
+      }
+      if (interpolation && c === '}' && braces === 0) { at += 1; return tokens; }
+      if (c === '{') braces += 1;
+      if (c === '}') braces -= 1;
+      if (c === "'" || c === '"') { tokens.push(quoted(c)); continue; }
+      if (c === String.fromCharCode(96)) { tokens.push(template()); continue; }
+      if (c === '/' && (tokens.length === 0 || REGEX_PREFIX.has(tokens.at(-1).value))) {
+        tokens.push(regexLiteral());
+        continue;
+      }
+      if (/[\w$]/.test(c)) {
+        const start = at++;
+        while (/[\w$]/.test(text[at] ?? '')) at += 1;
+        tokens.push({ kind: 'word', value: text.slice(start, at) });
+        continue;
+      }
+      const pair = c + (next ?? '');
+      const value = ['=>', '&&', '||', '??', '?.'].includes(pair) ? pair : c;
+      at += value.length;
+      tokens.push({ kind: 'punctuation', value });
+    }
+    return tokens;
+  }
+  return scan();
 }
 
 /**
- * True when `title` is the literal first argument of a runnable test call: `it(`, `test(`, their `.only`/`.concurrent`
- * forms, or `it.each(...)(` / `test.each(...)(`. A title that appears only in a comment, a string, a `describe(`, or an
- * `.skip`/`.todo`/`.fixme`/`.fails` call does not count. Static only: a runtime skip inside the body is invisible
- * here, and only `--run` proves the test passed.
+ * Recognise a literal first argument of it/test, supported modifiers and .each(table).
+ * Comments, literal examples and skipped forms do not count. Static recognition cannot
+ * establish execution, reachability, test binding or runtime skips; only --run proves a pass.
  */
 export function hasTitleLiteral(text, title) {
-  const forms = new Set(['\'', '"', '`'].flatMap((q) => [`${q}${title}${q}`, `${q}${title.replaceAll('\\', '\\\\').replaceAll(q, `\\${q}`)}${q}`]));
-  for (const literal of forms) {
-    for (let at = text.indexOf(literal); at !== -1; at = text.indexOf(literal, at + 1)) {
-      const before = text.slice(Math.max(0, at - 2000), at);
-      if (inComment(before)) continue;
-      if (RUNNABLE_CALL.test(before)) return true;
-      // it.each(table)('title', ...): the title opens the call returned by the LAST `.each(...)`, whose parentheses
-      // balance and close directly before it.
-      if (/\)\s*\(\s*$/.test(before)) {
-        const each = [...before.matchAll(EACH_CALL)].at(-1);
-        if (each !== undefined) {
-          const open = before.indexOf('(', each.index + each[0].length);
-          const close = open === -1 ? -1 : matchingParen(before, open);
-          if (close !== -1 && /^\s*\(\s*$/.test(before.slice(close + 1))) return true;
-        }
+  const forms = new Set(["'", '"', String.fromCharCode(96)].flatMap((q) => [
+    q + title + q, q + title.replaceAll('\\', '\\\\').replaceAll(q, '\\' + q) + q,
+  ]));
+  const tokens = sourceTokens(text);
+  const value = (i) => tokens[i]?.value;
+  for (let i = 0; i < tokens.length; i += 1) {
+    if (!['it', 'test'].includes(value(i)) || ['.', '?.'].includes(value(i - 1))) continue;
+    let j = i + 1;
+    while (value(j) === '.' && MODIFIERS.has(value(j + 1))) j += 2;
+    if (value(j) === '.' && value(j + 1) === 'each') {
+      j += 2;
+      if (value(j) !== '(') continue;
+      let depth = 1;
+      for (j += 1; j < tokens.length && depth > 0; j += 1) {
+        if (value(j) === '(') depth += 1;
+        else if (value(j) === ')') depth -= 1;
       }
+      if (depth !== 0) continue;
     }
+    if (value(j) === '(' && tokens[j + 1]?.kind === 'literal' && forms.has(value(j + 1))
+        && [',', ')'].includes(value(j + 2))) return true;
   }
   return false;
 }
