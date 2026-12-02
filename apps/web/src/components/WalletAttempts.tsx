@@ -176,7 +176,7 @@ function JournalBlocked({ t }: { readonly t: Translator['t'] }): ReactNode {
   const [diagnostic, setDiagnostic] = useState<AttemptJournalDiagnostic>();
   const [checking, setChecking] = useState(false);
   const alive = useRef(true);
-  useEffect(() => () => { alive.current = false; }, []);
+  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   return <>
     <Notice kind="error">{t('walletAttempts.blocked')}</Notice>
     <button type="button" className="btn" disabled={checking} onClick={() => {
@@ -238,7 +238,12 @@ export function WalletAttempts({ getRpc, wallet: supplied }: { readonly getRpc?:
     };
     const unsubscribe = subscribeAttempts(refresh);
     refresh();
-    void migrateBrowserAttempts().catch((e: unknown) => { if (mounted) setError(captureUserMessage(e)); });
+    void migrateBrowserAttempts().catch((e: unknown) => {
+      if (!mounted) return;
+      setError(captureUserMessage(e));
+      // QA-I1: a send-time refusal can come from a copy this tab's synchronous read does not see (the committed snapshot).
+      void diagnoseAttemptJournal().then((diagnostic) => { if (mounted && !diagnostic.complete) setUnreadable(true); }, () => { if (mounted) setUnreadable(true); });
+    });
     return () => { mounted = false; alive.current = false; unsubscribe(); };
   }, []);
   if (!hasEntries && error === undefined) return null;

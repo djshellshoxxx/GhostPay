@@ -2,8 +2,9 @@
 // REV-I6 seeded model-based fuzzing: three stored copies of the journal (the committed IndexedDB snapshot, the localStorage
 // mirror and a tab's legacy sessionStorage copy) with random overlaps and statuses. A union within the stored limits keeps
 // every record of every copy; a union beyond them refuses with the combined-limit error and leaves every copy byte-for-byte
-// unchanged; a new admission succeeds exactly when the model's admission limits allow it. Expected state comes from an
-// independent model, never from a production read. Fixed seeds keep every run reproducible.
+// unchanged; a new admission succeeds exactly when the specified admission limits allow it. The union and its contents come
+// from an independent model, never from a production read; the admission side checks the specified rule (96 records,
+// 75,000 characters with outstanding hashes counted), restated here. Fixed seeds keep every run reproducible.
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import {

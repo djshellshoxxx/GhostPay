@@ -383,10 +383,16 @@ describe('gated checkpoint store (LATE-M1)', () => {
     gated.save(1, 'k', cursor, null);
     expect(b.calls).toEqual([[1, 'k', cursor, null]]);
 
+    const dropped = vi.fn();
+    const reporting = gateCheckpoints(b.store, () => { const g = pending; pending = undefined; return g; }, dropped);
     const lapsed = await authorizeWithoutVault(ctx, () => Promise.resolve());
     lapsed?.release();
     pending = lapsed;
-    gated.save(1, 'k', { nextBlock: 9n }, cursor);
+    reporting.save(1, 'k', { nextBlock: 9n }, cursor);
     expect(b.calls).toHaveLength(1);
+    expect(dropped).toHaveBeenCalledOnce();
+    reporting.save(1, 'k', { nextBlock: 9n }, cursor); // no grant: an ordinary save, nothing dropped
+    expect(b.calls).toHaveLength(2);
+    expect(dropped).toHaveBeenCalledOnce();
   });
 });

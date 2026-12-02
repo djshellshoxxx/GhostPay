@@ -44,7 +44,7 @@ const snapshotRaw = async (): Promise<unknown> =>
   (await updateJournalSnapshot((saved) => ({ result: saved, snapshot: saved as string }))).result;
 
 beforeEach(() => { window.localStorage.clear(); window.sessionStorage.clear(); });
-afterEach(() => { vi.restoreAllMocks(); window.localStorage.clear(); window.sessionStorage.clear(); });
+afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); window.localStorage.clear(); window.sessionStorage.clear(); });
 
 describe('journal policy safety baselines (#800, QA-I1 / REV-I6)', () => {
   it.each([['truncated array', '['], ['truncated object', '{'], ['invalid record', '[{}]'], ['oversized bytes', 'x'.repeat(100_001)]])(
@@ -261,6 +261,8 @@ describe('QA-I1: non-destructive journal diagnostic', () => {
     ['duplicate JSON field', '[{"id":"one","id":"two"}]', 'invalid'],
     ['byte limit, not JSON', 'x'.repeat(100_001), 'invalid'],
     ['valid records over the count limit', JSON.stringify(range(0, 129).map((n) => record(n))), 'over-limit'],
+    ['valid records over the byte limit', JSON.stringify(range(0, 110).map((n) => submitted(n, { nonce: 1, txDigest: keyOf(n + 3), replacements: range(0, 8).map((i) => keyOf(60_000 + n * 8 + i)) }))), 'over-limit'],
+    ['valid records beyond four times the byte limit (not parsed)', JSON.stringify(range(0, 450).map((n) => submitted(n, { nonce: 1, txDigest: keyOf(n + 3), replacements: range(0, 8).map((i) => keyOf(60_000 + n * 8 + i)) }))), 'invalid'],
   ] as const)('classifies a %s mirror, reveals no record data, writes nothing and never calls the database copy complete', async (_case, raw, expected) => {
     await updateJournalSnapshot(() => ({ result: undefined, snapshot: JSON.stringify([submitted(7)]) }));
     window.localStorage.setItem(ATTEMPT_JOURNAL_KEY, raw);
@@ -296,7 +298,6 @@ describe('QA-I1: non-destructive journal diagnostic', () => {
     const diagnostic = await diagnoseAttemptJournal();
     expect(diagnostic).toMatchObject({ mirror: 'unavailable', snapshot: 'unavailable', complete: false });
     expect(JSON.stringify(diagnostic)).not.toContain('synthetic-private-marker');
-    vi.unstubAllGlobals();
   });
 
   it('QA-I1: a corrupt mirror beside a valid database copy keeps every wallet request blocked and both copies unchanged', async () => {

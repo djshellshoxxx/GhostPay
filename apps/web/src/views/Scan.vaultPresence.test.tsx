@@ -10,7 +10,7 @@ import { clearSession, generateSession, revealViewingKey } from '../lib/session'
 import { SETTINGS_KEY } from '../lib/settings';
 import type { Services } from '../lib/services';
 import { InlineWorker } from '../test/inlineWorker';
-import { installTestLocks } from '../test/locks';
+import { installTestLocks, type TestLockManager } from '../test/locks';
 import { backedManifest, withManifestChain } from '../test/manifestChain';
 import { chainWithLogs } from '../test/mockChain';
 import { makeServices, memoryCheckpoints, renderApp } from '../test/render';
@@ -57,7 +57,7 @@ interface Setup {
   readonly presence?: 'absent' | 'present' | 'garbage';
   readonly locks?: boolean;
   /** Runs once the scope is known, before the scan starts (e.g. another tab holding the scope lock). */
-  readonly before?: (slot: string, lockName: string) => void;
+  readonly before?: (slot: string, lockName: string, locks: TestLockManager | undefined) => void;
 }
 
 async function scanWithBrokenStorage(setup: Setup): Promise<{ readonly saved: unknown; readonly slot: string }> {
@@ -67,9 +67,10 @@ async function scanWithBrokenStorage(setup: Setup): Promise<{ readonly saved: un
   const hash = presenceHash(keyId);
   const slot = `ghostpay.reconciliation.presence.v1.${hash}`;
   if (setup.presence !== undefined) window.localStorage.setItem(slot, setup.presence);
-  if (setup.locks !== false) installTestLocks();
+  let locks: TestLockManager | undefined;
+  if (setup.locks !== false) locks = installTestLocks();
   else Reflect.deleteProperty(navigator, 'locks');
-  setup.before?.(slot, `ghostpay:reconciliation-presence:v1:${hash}`);
+  setup.before?.(slot, `ghostpay:reconciliation-presence:v1:${hash}`, locks);
   failIndexedDb();
   const checkpoints = memoryCheckpoints();
   const rpc = chainWithLogs(CHAIN_ID, 500, []);
@@ -110,17 +111,25 @@ describe('scan checkpoints when encrypted reconciliation storage cannot open (LA
   });
 
   it('waits for another tab registering the first invoice and then withholds the checkpoint', async () => {
-    // Another tab holds the scope lock for its first vault write: it records `present` before committing the vault.
-    let finishRegistration = (): void => undefined;
+    // Another tab holds the scope lock for its first vault write: it records `present` before committing the vault, and
+    // finishes only once this tab's scan is waiting for that lock.
+    let scanWaited = false;
     const { saved } = await scanWithBrokenStorage({
       presence: 'absent',
-      before: (slot, lockName) => {
-        void navigator.locks.request(lockName, () => new Promise<void>((resolve) => {
+      before: (slot, lockName, locks) => {
+        let finishRegistration = (): void => undefined;
+        void locks!.request(lockName, () => new Promise<void>((resolve) => {
           finishRegistration = () => { window.localStorage.setItem(slot, 'present'); resolve(); };
-          setTimeout(() => { finishRegistration(); }, 50);
         }));
+        const request = locks!.request.bind(locks);
+        locks!.request = ((name: string, ...args: readonly [object, () => Promise<unknown>]) => {
+          const pending = request(name, ...args);
+          if (name === lockName && !scanWaited) { scanWaited = true; setTimeout(finishRegistration, 0); }
+          return pending;
+        }) as TestLockManager['request'];
       },
     });
+    expect(scanWaited).toBe(true);
     expect(saved).toBeUndefined();
     expect(screen.getByText(PERSISTENCE)).toBeTruthy();
   });

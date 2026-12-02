@@ -310,7 +310,10 @@ export function Scan(): ReactNode {
         let checkpointGrant: CheckpointGrant | undefined;
         const releaseGrant = (): void => { checkpointGrant?.release(); checkpointGrant = undefined; };
         ctl.signal.addEventListener('abort', releaseGrant, { once: true });
-        const checkpoints = gateCheckpoints(services.checkpoints, () => { const grant = checkpointGrant; checkpointGrant = undefined; return grant; });
+        const checkpoints = gateCheckpoints(services.checkpoints, () => { const grant = checkpointGrant; checkpointGrant = undefined; return grant; }, () => {
+          persistenceIssue = true;
+          if (scopeIsCurrent()) setError(msg('ledger.late.persistence'));
+        });
         const res = await runScan({
           chain,
           manifest: manifest.manifest,

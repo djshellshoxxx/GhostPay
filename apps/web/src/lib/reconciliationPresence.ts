@@ -224,16 +224,20 @@ export async function authorizeWithoutVault(
 /**
  * The checkpoint store a scan run writes through. `take` hands over (and forgets) the grant of the page being saved, if its
  * matches were checked without a readable vault: that save happens only through the grant. Every other call is forwarded
- * with its exact arguments (an omitted `expected` keeps the store's forward-only rule).
+ * with its exact arguments (an omitted `expected` keeps the store's forward-only rule). `onDropped` runs when a granted save
+ * was refused because its grant had lapsed, so the caller can say the checkpoint was withheld.
  */
-export function gateCheckpoints(base: CheckpointStore, take: () => CheckpointGrant | undefined): CheckpointStore {
+export function gateCheckpoints(
+  base: CheckpointStore, take: () => CheckpointGrant | undefined, onDropped: () => void = () => undefined,
+): CheckpointStore {
   return {
     load: (chainId, keyId) => base.load(chainId, keyId),
     clear: (chainId, keyId) => { base.clear(chainId, keyId); },
     save: (...args: Parameters<CheckpointStore['save']>) => {
       const grant = take();
       if (grant === undefined) { base.save(...args); return; }
-      grant.commit(() => { base.save(...args); });
+      // A lapsed grant (released, expired or the scope no longer absent) drops the save: report it, never save without it.
+      if (!grant.commit(() => { base.save(...args); })) onDropped();
     },
   };
 }
