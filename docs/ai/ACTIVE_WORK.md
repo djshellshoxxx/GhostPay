@@ -1,3 +1,29 @@
+# Shared-core privacy retention and stopped-product dormancy gate — 2026-12-02 UTC
+
+Worker: Claude Code session 01KtKj8mNK3PkvgBEf7qq7mp (lead) with read-only helper agents for row drafting.
+Branch: `audit/core-privacy-retention-20261202`, base main `0934ea094cb1db90293b74d2d1e9d9324e09a883` (#768).
+Status: **in progress**. Draft PR only; no merge.
+
+Owned paths: `docs/privacy/{core-privacy-retention.json,CORE_PRIVACY_RETENTION.md,stopped-product-dormancy.md}`;
+`scripts/release/{verify-core-privacy-retention.mjs,emitted-content-scan.mjs}`; `scripts/release/verify-release-exclusions.mjs`
+(content-scan wiring only); `scripts/tests/{core-privacy-retention.test.mjs,release-content-scan.test.mjs}`;
+`apps/web/scripts/stoppedProducts.mjs` (activation-flag and lean-catalog tables only);
+`apps/web/scripts/localBuildProfile.mjs` (lean activation-flag refusal and lean catalog stripping only) and its test;
+a new `apps/web/src/stoppedProductRoutes.test.tsx`; one static-check step in `.github/workflows/ci.yml`;
+`docs/handoffs/CORE_PRIVACY_RETENTION_20261202.md`; two "Not claimed" lines in `docs/GHOSTPAY_CONSOLIDATION_TRACKER.md`; this entry.
+
+Overlap: open draft #815 (`claude/modest-tesla-wzgtf3`) checks lean module presence of core mechanisms with different
+paths (`scripts/release/verify-core-retention.mjs`, `docs/release/`); left untouched and complementary.
+Not claimed: building any missing shared-core requirement (recorded as scoped follow-ups), the ten stopped products,
+contracts, dependencies, lockfile, coverage thresholds, workflow permissions.
+
+Acceptance: retention manifest covers all 26 required ids with real tests and honest status; the verifier fails closed on
+missing id, dangling path, vanished title and verified-without-evidence; the emitted-site content scan fails on planted
+product string, route and flag and passes on the real lean build; a truthy stopped-product activation flag fails the lean
+build; route test proves no stopped-product view without its flag; real runs recorded in the handoff.
+
+---
+
 # Static guide footer keyboard navigation
 
 Codex owns the page heading and footer link in `apps/web/{help,privacy}.html` and the matching
