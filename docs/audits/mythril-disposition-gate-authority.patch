@@ -1,8 +1,8 @@
 diff --git a/.github/workflows/contract-analysis.yml b/.github/workflows/contract-analysis.yml
-index 131e9059..1a4c9a9e 100644
+index fd76898f..a1add22e 100644
 --- a/.github/workflows/contract-analysis.yml
 +++ b/.github/workflows/contract-analysis.yml
-@@ -83,15 +83,21 @@ jobs:
+@@ -83,15 +83,22 @@ jobs:
            status=0
            bash "scripts/run-${ANALYZER}.sh" > "$RUNNER_TEMP/ghostpay-contract-analysis/report.log" 2>&1 || status=$?
            printf '%s\n' "$status" > "$RUNNER_TEMP/ghostpay-contract-analysis/exit-code.txt"
@@ -21,17 +21,27 @@ index 131e9059..1a4c9a9e 100644
 -      # Report only: the runner step above keeps its exit code, so a reported issue keeps this job red. The checker
 -      # matches each issue to an owner-approved entry of docs/audits/mythril-dispositions.json; it is not the gate.
 -      - name: Check finding-specific Mythril dispositions (report only)
-+      # The pass/fail authority for Mythril issue reports: every reported issue must match an owner-approved, unexpired
-+      # entry of docs/audits/mythril-dispositions.json whose source, toolchain and evidence tests are current.
++      # The pass/fail authority for Mythril issue reports (gate mode): every reported issue must match an owner-approved,
++      # unexpired entry of docs/audits/mythril-dispositions.json whose source, toolchain and evidence digests are
++      # current, the metadata must pin this commit, and every cited evidence test must pass here.
 +      - name: Mythril disposition gate (owner-approved entries only)
          if: always() && matrix.analyzer == 'mythril'
          run: |
            set -euo pipefail
+@@ -105,7 +112,7 @@ jobs:
+             forge_args=(--forge-results "$out/forge-evidence.json")
+           fi
+           status=0
+-          node scripts/contract-analysis/mythril-disposition-check.mjs \
++          node scripts/contract-analysis/mythril-disposition-check.mjs --mode gate --expected-commit "$REQUESTED_COMMIT" \
+             --report "$out/report.log" --metadata "$out/metadata.json" "${forge_args[@]}" \
+             --json-out "$out/disposition-check.json" --markdown-out "$out/disposition-check.md" >/dev/null || status=$?
+           if [[ -f "$out/disposition-check.md" ]]; then cat "$out/disposition-check.md" >> "$GITHUB_STEP_SUMMARY"
 diff --git a/.github/workflows/release.yml b/.github/workflows/release.yml
-index 8a585ed6..5701a113 100644
+index 8a585ed6..e9fe7211 100644
 --- a/.github/workflows/release.yml
 +++ b/.github/workflows/release.yml
-@@ -160,15 +160,26 @@ jobs:
+@@ -160,15 +160,30 @@ jobs:
            set -euo pipefail
            head="$(git rev-parse HEAD)"
            for analyzer in echidna mythril; do
@@ -51,9 +61,13 @@ index 8a585ed6..5701a113 100644
                echo "::error::$analyzer evidence is missing, unsuccessful or not for $head (requested $GITHUB_SHA)"
                exit 1
              fi
++            # Re-run the gate on this run's own artifact: report, metadata and the evidence-test results the
++            # contract-analysis job recorded for this commit, against the tagged commit's registry.
 +            if [[ "$analyzer" == mythril ]] && ! node scripts/contract-analysis/mythril-disposition-check.mjs \
++                --mode gate --expected-commit "$GITHUB_SHA" \
 +                --report "$RUNNER_TEMP/contract-analysis/mythril/report.log" \
-+                --metadata "$RUNNER_TEMP/contract-analysis/mythril/metadata.json" > /dev/null; then
++                --metadata "$RUNNER_TEMP/contract-analysis/mythril/metadata.json" \
++                --forge-results "$RUNNER_TEMP/contract-analysis/mythril/forge-evidence.json" > /dev/null; then
 +              echo "::error::mythril issues are not all covered by owner-approved, current dispositions on $head"
 +              exit 1
 +            fi
@@ -61,7 +75,7 @@ index 8a585ed6..5701a113 100644
            done
        - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
 diff --git a/scripts/tests/contract-analysis-workflow.test.mjs b/scripts/tests/contract-analysis-workflow.test.mjs
-index f9b351f1..1266dcc9 100644
+index da145f84..978943bd 100644
 --- a/scripts/tests/contract-analysis-workflow.test.mjs
 +++ b/scripts/tests/contract-analysis-workflow.test.mjs
 @@ -66,27 +66,28 @@ test('the workflow analysis shell records and rethrows both successful and abnor
@@ -100,25 +114,46 @@ index f9b351f1..1266dcc9 100644
      .map((needle) => workflow.indexOf(needle));
    assert.ok(order.every((at) => at >= 0));
    assert.deepEqual([...order].sort((a, b) => a - b), order);
-@@ -94,8 +95,8 @@ test('the Mythril disposition check is report-only: after collection, before upl
+@@ -94,8 +95,9 @@ test('the Mythril disposition check is report-only: after collection, before upl
    assert.match(step[2], /GITHUB_STEP_SUMMARY/);
    // The checker writes into the uploaded artifact directory; the runner step still rethrows its own exit code.
    assert.match(step[2], /--json-out "\$out\/disposition-check\.json" --markdown-out "\$out\/disposition-check\.md"/);
 -  assert.match(workflow, /name: Execute the unchanged full analyzer runner[\s\S]*?exit "\$status"\n\s+- name: Preserve bounded output/);
 -  assert.doesNotMatch(step[2], /run-mythril|exit-code\.txt|metadata\.json"\s*>|exit 0/);
 +  assert.match(workflow, /name: Execute the unchanged full analyzer runner[\s\S]*?if \[\[ "\$ANALYZER" == mythril && "\$status" -eq 1 \]\]; then[\s\S]*?exit 0\n {10}fi\n {10}exit "\$status"\n\s+- name: Preserve bounded output/);
++  assert.match(step[2], /--mode gate --expected-commit "\$REQUESTED_COMMIT"/);
 +  assert.doesNotMatch(step[2], /run-mythril|exit-code\.txt|metadata\.json"\s*>|exit 0|\|\| true/);
  });
  
  test('the disposition step reports the pending owner decision with a nonzero exit and summarizes unusable input', () => {
-@@ -228,10 +229,13 @@ test('the release analysis gate accepts only successful evidence of both analyze
+@@ -114,7 +116,7 @@ test('the disposition step reports the pending owner decision with a nonzero exi
+     const fakeForge = (body) => writeFileSync(join(bin, 'forge'), `#!/usr/bin/env bash\nprintf '%s\\n' "$@" > "${join(directory, 'forge.args')}"\n${body}\n`, { mode: 0o755 });
+     const run = () => spawnSync('bash', ['-c', shell], {
+       cwd: root, encoding: 'utf8', timeout: 30_000,
+-      env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, RUNNER_TEMP: directory, GITHUB_STEP_SUMMARY: join(directory, 'summary.md') },
++      env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, RUNNER_TEMP: directory, GITHUB_STEP_SUMMARY: join(directory, 'summary.md'), REQUESTED_COMMIT: 'fd5e591151765b2dafe6345501ca40393e0f176a' },
+     });
+     fakeForge(`cat '${forgeJson}'`);
+     const pending = run();
+@@ -133,7 +135,7 @@ test('the disposition step reports the pending owner decision with a nonzero exi
+     rmSync(join(artifact, 'forge-evidence.json'));
+     assert.equal(run().status, 1);
+     assert.equal(JSON.parse(readFileSync(join(artifact, 'disposition-check.json'), 'utf8')).forgeResultsProvided, false);
+-    assert.match(readFileSync(join(directory, 'summary.md'), 'utf8'), /no forge results/);
++    assert.ok(JSON.parse(readFileSync(join(artifact, 'disposition-check.json'), 'utf8')).failures.some((f) => f.code === 'EVIDENCE_RESULTS_REQUIRED'));
+     rmSync(join(artifact, 'report.log'));
+     rmSync(join(artifact, 'disposition-check.md'));
+     const missing = run();
+@@ -247,17 +249,25 @@ test('the release analysis gate accepts only successful evidence of both analyze
    const directory = mkdtempSync(join(tmpdir(), 'ghostpay-release-analysis-'));
    const evidence = (analyzer) => join(directory, 'contract-analysis', analyzer, 'metadata.json');
    // Produce evidence with the real collector, as the contract-analysis job does after a run.
 -  const collect = (analyzer, outcome, code) => {
-+  // A clean Mythril report has one analysis document per runner target; the release gate re-checks it.
++  // A clean Mythril report has one analysis document per runner target; the release gate re-checks it in gate mode
++  // together with the evidence-test results the contract-analysis job stores in the same artifact.
 +  const cleanMythril = `${Array(5).fill(JSON.stringify({ error: null, issues: [], success: true })).join('\n')}\n`;
 +  const recordedMythril = gunzipSync(readFileSync(join(root, 'docs/audits/data/mythril-disposition-gate-20261202/ci-15233488485-fd5e5911/report.log.gz')));
++  const forgeEvidence = readFileSync(join(root, 'docs/audits/data/mythril-disposition-gate-20261202/local-forge-evidence.json'));
 +  const collect = (analyzer, outcome, code, report = analyzer === 'mythril' ? cleanMythril : `${analyzer} report\n`) => {
      const input = join(directory, `input-${analyzer}`);
      rmSync(input, { recursive: true, force: true }); mkdirSync(input);
@@ -127,7 +162,17 @@ index f9b351f1..1266dcc9 100644
      if (code !== undefined) writeFileSync(join(input, 'exit-code.txt'), `${code}\n`);
      const result = spawnSync('python3', [join(scripts, 'collect-analysis-report.py'), input, join(directory, 'contract-analysis', analyzer)], {
        cwd: root, encoding: 'utf8', timeout: 10_000,
-@@ -260,6 +264,13 @@ test('the release analysis gate accepts only successful evidence of both analyze
+       env: { ...process.env, ANALYZER: analyzer, ANALYSIS_OUTCOME: outcome, REQUESTED_COMMIT: head },
+     });
+     assert.equal(result.status, 0, result.stdout + result.stderr);
++    rmSync(join(directory, 'contract-analysis', analyzer, 'forge-evidence.json'), { force: true });
++    if (analyzer === 'mythril' && withForge) writeFileSync(join(directory, 'contract-analysis', analyzer, 'forge-evidence.json'), forgeEvidence);
+   };
++  let withForge = true;
+   const run = (sha = head) => spawnSync('bash', ['-c', gate], {
+     cwd: root, encoding: 'utf8', timeout: 10_000, env: { ...process.env, RUNNER_TEMP: directory, GITHUB_SHA: sha },
+   });
+@@ -279,6 +289,14 @@ test('the release analysis gate accepts only successful evidence of both analyze
        collect(analyzer, 'cancelled'); rejects('cancelled analyzer without exit code');
        collect(analyzer, 'skipped'); rejects('skipped analyzer');
        collect(analyzer, 'success', 1); rejects('nonzero exit despite success outcome');
@@ -137,6 +182,7 @@ index f9b351f1..1266dcc9 100644
 +        collect(analyzer, 'success', 1, recordedMythril); rejects('issues awaiting owner approval');
 +        collect(analyzer, 'success', 0, recordedMythril); rejects('issues with a clean exit code');
 +        collect(analyzer, 'success', 0, `${analyzer} report\n`); rejects('no analysis documents');
++        withForge = false; collect(analyzer, 'success', 0); withForge = true; rejects('no evidence-test results');
 +      }
        collect(analyzer, 'failure', 0); rejects('failed outcome despite zero exit');
        rmSync(join(directory, 'contract-analysis', analyzer), { recursive: true }); rejects('absent evidence');

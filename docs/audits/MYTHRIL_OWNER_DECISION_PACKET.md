@@ -23,9 +23,12 @@ is red.** A permanently red job also hides a genuinely new finding behind the ol
 
 ## The 12 records
 
-All analysed sources are byte-identical to main. Every cited test exists by name (checked by the checker on every
-run) and passed locally on 2026-12-02 with Foundry 1.8.5 and solc 0.8.28: 61 Mythril-disposition unit tests and the
-four cited fuzz tests at 10,000 runs.
+All analysed sources are byte-identical to main. Every cited test exists by name, and each entry binds the digest of
+its cited test files and everything they import (`evidenceSourcesSha256`), so a same-name test whose assertions or
+fixtures change no longer matches. All 65 tests in the three evidence files passed locally on 2026-12-02 with Foundry
+1.8.5 and solc 0.8.28 (default profile, the four cited fuzz tests at 10,000 runs), recorded in
+[`data/mythril-disposition-gate-20261202/local-forge-evidence.json`](data/mythril-disposition-gate-20261202/local-forge-evidence.json);
+the CI step re-runs them on every analysed commit.
 
 | Id | SWC | Sev | Location (function : file : line, PC) | Verdict | Evidence (tests) | Residual risk |
 |---|---|---|---|---|---|---|
@@ -58,7 +61,13 @@ acknowledgement; it does not remove the dependency.
 
 ### A. Accept the dispositions (recommended)
 
-Exact steps, in a pull request the owner reviews (the checker cannot verify who edited the file; see "Controls" below):
+**Precondition (not done here, owner only):** approval must be a protected owner action, not a string anyone with push
+access can write. Before step 1, enable branch protection on `main` with a required review from the owner (or a CODEOWNERS
+rule for `docs/audits/mythril-dispositions.json` and `.github/workflows/`). The checker validates the shape of an
+approval, not who made it. The coordinator review on #819 asks that option A not be applied, and protections not be
+changed, under coordinator authority.
+
+Exact steps, in a pull request the owner reviews:
 
 1. In [`mythril-dispositions.json`](mythril-dispositions.json), for each entry the owner accepts, replace
    `"ownerApproval": {"status": "pending", "approvedBy": null, "date": null, "prUrl": null}` with
@@ -66,17 +75,21 @@ Exact steps, in a pull request the owner reviews (the checker cannot verify who 
    Approving a subset is allowed; every unapproved entry keeps the gate red. Optionally shorten `expiresAt`.
 2. Make the checker the pass/fail authority: from the repository root run
    `git apply docs/audits/mythril-disposition-gate-authority.patch`, then
-   `node --test scripts/tests/contract-analysis-workflow.test.mjs scripts/tests/mythril-*.test.mjs` (44 tests passed on
+   `node --test scripts/tests/contract-analysis-workflow.test.mjs scripts/tests/mythril-*.test.mjs` (48 tests passed on
    the patched tree, 2026-12-02). The patch:
    - `contract-analysis.yml`: only runner exit **1** (issues reported) is handed to the disposition gate; crashes, kills,
      timeouts (any other nonzero exit) still fail the runner step. The recorded `exit-code.txt` stays the runner's own.
-     The disposition step becomes the gate.
-   - `release.yml`: the analysis gate accepts Mythril `runnerExitCode` 1 only after re-running the checker on the
-     downloaded report against the tagged commit's registry. Echidna is unchanged.
+     The disposition step becomes the gate and runs the checker in **gate mode**: `--mode gate --expected-commit
+     "$REQUESTED_COMMIT"` requires the collected metadata, both recorded commits equal to the analysed commit, and forge
+     results in which every cited evidence test passed on that checkout (fuzz evidence at 10,000 runs).
+   - `release.yml`: the analysis gate accepts Mythril `runnerExitCode` 1 only after re-running the checker in gate mode
+     on this run's own artifact (report, metadata, `forge-evidence.json`) against the tagged commit's registry. Echidna
+     is unchanged.
    - Tests for both; `run-mythril.sh`, detector settings and Solidity sources are untouched.
 3. Commit both, open the PR, confirm `contract-analysis / mythril` is green. It turns red again by itself when any
-   issue is new or moved, a cited test disappears, the analysed sources (import closure) or the runner/toolchain change,
-   or an entry expires.
+   issue is new or moved, a cited test or any file it imports changes (same-name drift included) or fails, the analysed
+   sources (import closure) or the runner/toolchain change, the metadata does not pin the analysed commit, or an entry
+   expires.
 
 Consequences: release and PR signal restored; new findings become visible. The three availability residuals are
 accepted for the beta scope and must be revisited before any production scheme-2 deployment (#217, N1). The
@@ -118,6 +131,8 @@ changed issue fail again, and expires on 2027-06-01 to force re-review.
 
 ## Controls and limitations
 
+- Report mode (CI today) is advisory: it accepts absent metadata or forge results as notes. Gate mode (option A only)
+  requires both, plus commit pins.
 - The checker trusts the registry file in the checked-out commit. `main` has no branch protection or required reviews
   (remediation report §4 item 8): anyone who can push could set `approved`. Enabling branch protection with a required
   owner review (or a CODEOWNERS rule for `docs/audits/mythril-dispositions.json`) is recommended with option A.
