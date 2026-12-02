@@ -177,6 +177,35 @@ const sends = (log: readonly SendEntry[]): number => log.length;
 beforeEach(() => { window.localStorage.clear(); window.sessionStorage.clear(); installTestLocks(); });
 afterEach(() => { vi.restoreAllMocks(); installTestLocks(); });
 
+describe('negative-only admission before disclosure or provider requests (H51)', () => {
+  it.each(['explicit', 'mirror', 'legacy'] as const)('refuses a visible duplicate in %s without disclosure, provider requests or journal writes', async (location) => {
+    const wallet = new MockWallet({ account: accountOf(0), chainId: CHAIN });
+    const connected = await sessionFor(wallet);
+    const disclosure = vi.fn(async () => ({ assertCurrent: () => undefined }));
+    const session: WalletSession = { ...connected, disclosure };
+    const raw = JSON.stringify([record(1, { key: keyOf(1), status: 'submitted', hash: hashOf(1) })]);
+    const shared = profile(() => false);
+    if (location === 'explicit') shared.backing.set(ATTEMPT_JOURNAL_KEY, raw);
+    else (location === 'mirror' ? window.localStorage : window.sessionStorage).setItem(ATTEMPT_JOURNAL_KEY, raw);
+    const mirrorBefore = window.localStorage.getItem(ATTEMPT_JOURNAL_KEY);
+    const legacyBefore = window.sessionStorage.getItem(ATTEMPT_JOURNAL_KEY);
+    const lockManager = createTestLocks();
+    const requestLock = vi.spyOn(lockManager, 'request');
+    wallet.calls.length = 0;
+    await expect(sendViaWallet(session, txOf(1), undefined, {
+      ...pay(1), lockManager, ...(location === 'explicit' ? { storage: shared.tab() } : {}),
+    })).rejects.toThrow(DUPLICATE_ERROR);
+    expect(disclosure).not.toHaveBeenCalled();
+    expect(wallet.calls).toEqual([]);
+    expect(wallet.sent).toBeUndefined();
+    expect(requestLock).not.toHaveBeenCalled();
+    expect(shared.raw()).toBe(location === 'explicit' ? raw : null);
+    expect(shared.outside()).toBe(0);
+    expect(window.localStorage.getItem(ATTEMPT_JOURNAL_KEY)).toBe(mirrorBefore);
+    expect(window.sessionStorage.getItem(ATTEMPT_JOURNAL_KEY)).toBe(legacyBefore);
+  });
+});
+
 describe('20 concurrent tabs under seeded cross-process scheduling', () => {
   it.each([
     [1, 1], [7, 1], [99, 1], [42, 3], [2026, 7], [1337, TABS], [31337, TABS],

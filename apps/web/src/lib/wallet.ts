@@ -1,7 +1,7 @@
 import { parseQuantity, type Address, type Hex } from '@ghostpay/chain-adapters';
 import type { Abi } from 'viem';
 import { getAddress, isAddress, keccak256, toBytes } from 'viem/utils';
-import { attemptTxDigest, beginAttempt, readAttempts, removeUnsentAttempt, browserAttemptStorage, finishReturnedAttempt, withAttemptJournal, type AttemptInput, type AttemptLockManager, type AttemptStorage, type JournalAccess, type WalletAttempt } from './duplicateAttemptJournal';
+import { attemptTxDigest, assertAttemptAdmission, beginAttempt, removeUnsentAttempt, browserAttemptStorage, finishReturnedAttempt, withAttemptJournal, type AttemptInput, type AttemptLockManager, type AttemptStorage, type JournalAccess, type WalletAttempt } from './duplicateAttemptJournal';
 import { assertPagesWalletOrigin } from './pagesOrigin';
 import { UserFacingError } from './errors';
 import { TransactionOutcomeError, WalletRequestRejectedError } from './transactionOutcome';
@@ -553,16 +553,6 @@ export async function sendViaWallet(s: WalletSession, tx: TxRequest, assertCurre
   const authority = walletAuthority(s, assertCurrent);
   try {
     authority.assert();
-    // Fail fast: a request whose journal cannot be read is refused before it is shown for approval. The authoritative
-    // read still happens under the journal lock below.
-    if (disclose !== undefined && (attemptOptions?.storage !== undefined || browserAttemptStorage() !== undefined)) readAttempts(attemptOptions?.storage);
-    // The approval is checked again immediately before the provider call, never after it returns a hash. A gate that
-    // answers without a usable approval cancels.
-    const approval = disclose === undefined || disclosed === undefined ? undefined : requireApproval(await disclose(disclosed.disclosure, authority.signal));
-    const check = (): void => { authority.assert(); if (approval !== undefined) approval.assertCurrent(); };
-    check();
-    await recheckWallet(s, check);
-    check();
     const explicitStorage = attemptOptions?.storage;
     // Keep the real backing-store identity across the wallet prompt; transaction staging stores are ephemeral.
     const journalStorage = explicitStorage ?? browserAttemptStorage();
@@ -571,6 +561,17 @@ export async function sendViaWallet(s: WalletSession, tx: TxRequest, assertCurre
       key: walletAttemptKey(s, captured, attemptOptions), chainId: s.chainId, account: s.account.toLowerCase(), kind: attemptOptions?.kind ?? 'transaction',
       txDigest: attemptTxDigest(s.chainId, s.account, captured.to, captured.data, captured.value),
     };
+    // Negative-only: visible unsafe admission must not reach disclosure or provider requests. Passing this check
+    // does not reserve capacity or authorize a send; beginAttempt still checks the committed state under the lock.
+    // Leave default storage undefined here so legacy, mirror and retained evidence participate in the visible read.
+    if (input !== undefined) assertAttemptAdmission(input, explicitStorage);
+    // The approval is checked again immediately before the provider call, never after it returns a hash. A gate that
+    // answers without a usable approval cancels.
+    const approval = disclose === undefined || disclosed === undefined ? undefined : requireApproval(await disclose(disclosed.disclosure, authority.signal));
+    const check = (): void => { authority.assert(); if (approval !== undefined) approval.assertCurrent(); };
+    check();
+    await recheckWallet(s, check);
+    check();
     // A disclosed request sends exactly the reviewed parameters; they equal the undisclosed form field for field.
     const params = (disclosed === undefined ? undefined : walletRequestParams(disclosed)) ?? [{ from: s.account, to: captured.to, data: captured.data, value: `0x${captured.value.toString(16)}`, chainId: `0x${s.chainId.toString(16)}` }];
     const invoke = (attempt: WalletAttempt | undefined): StartedRequest => {
