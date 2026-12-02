@@ -60,6 +60,19 @@ The guarantee "one submit per intent key" holds only if the driver's `submit` is
 
 See `DEVIATIONS.md`.
 
+## Importing privacy settings
+
+`sanitizePipeline` and `sanitizeRun` refuse explicitly malformed privacy-layer containers, unsupported
+mode/profile values and unknown transport purposes. They return `null` instead of replacing requested
+controls with default or direct routes. Missing or `undefined` layer fields retain the existing v1
+defaults, and recognized settings are copied unchanged. Capability, environment and self-test checks
+still belong to validation; recognizing a profile does not qualify its availability.
+
+Unrelated metadata continues to be dropped. Valid saved-run formats and plan hashes are unchanged;
+invalid controls are not repaired to make a stored hash match. Import refusal does not alter the input,
+so callers must retain unsupported records rather than overwrite them with a downgraded plan. This
+strict privacy-control boundary follows the owner's no-silent-downgrade clarification; see deviation 16.
+
 ## Use
 
 ```ts

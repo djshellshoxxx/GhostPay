@@ -88,32 +88,44 @@ export function sanitizeHolding(raw: unknown): Holding | null {
   }
 }
 
-function sanitizeLayers(raw: unknown): PipelineLayers {
+function sanitizeLayers(raw: unknown): PipelineLayers | null {
   const d = defaultLayers();
-  if (!isRec(raw)) return d;
+  if (raw === undefined) return d;
+  if (!isRec(raw)) return null;
   const transport: Partial<Record<Purpose, NetProfileId>> = {};
-  if (isRec(raw['transport'])) {
-    for (const k of PURPOSES) {
-      const v = oneOf(raw['transport'][k], NET_PROFILES);
-      if (v !== null) transport[k] = v as NetProfileId;
+  const routes = raw['transport'];
+  if (routes !== undefined) {
+    if (!isRec(routes)) return null;
+    for (const [purpose, value] of Object.entries(routes)) {
+      if (!(PURPOSES as readonly string[]).includes(purpose)) return null;
+      if (value === undefined) continue;
+      const profile = oneOf(value, NET_PROFILES);
+      if (profile === null) return null;
+      transport[purpose as Purpose] = profile as NetProfileId;
     }
   }
+  const mode = (name: Exclude<keyof PipelineLayers, 'transport'>, allowed: readonly string[]) => {
+    const value = raw[name];
+    return oneOf(value === undefined ? d[name] : value, allowed);
+  };
+  const rpcMode = mode('rpcMode', ['single', 'quorum', 'own-node', 'light-client']);
+  const scanMode = mode('scanMode', ['range', 'indexer-tor', 'pir2', 'light-client']);
+  const verification = mode('verification', ['address-free', 'direct']);
+  const isolation = mode('isolation', ['per-step', 'per-purpose']);
+  if (rpcMode === null || scanMode === null || verification === null || isolation === null) return null;
   return {
     transport,
-    rpcMode: (oneOf(raw['rpcMode'], ['single', 'quorum', 'own-node', 'light-client']) ??
-      d.rpcMode) as PipelineLayers['rpcMode'],
-    scanMode: (oneOf(raw['scanMode'], ['range', 'indexer-tor', 'pir2', 'light-client']) ??
-      d.scanMode) as PipelineLayers['scanMode'],
-    verification: (oneOf(raw['verification'], ['address-free', 'direct']) ??
-      d.verification) as PipelineLayers['verification'],
-    isolation: (oneOf(raw['isolation'], ['per-step', 'per-purpose']) ??
-      d.isolation) as PipelineLayers['isolation'],
+    rpcMode: rpcMode as PipelineLayers['rpcMode'],
+    scanMode: scanMode as PipelineLayers['scanMode'],
+    verification: verification as PipelineLayers['verification'],
+    isolation: isolation as PipelineLayers['isolation'],
   };
 }
 
 /**
  * Field-by-field copy of an untrusted pipeline. Unknown fields and parameters are dropped; unknown
- * step kinds, a wrong chain, a malformed id or oversize input return `null`. Total over `unknown`.
+ * step kinds, invalid explicit privacy-layer controls, a wrong chain, a malformed id or oversize input
+ * return `null`. Omitted layer fields retain v1 defaults. Total over `unknown`.
  */
 export function sanitizePipeline(raw: unknown): Pipeline | null {
   if (!isRec(raw) || raw['v'] !== 1) return null;
@@ -147,6 +159,8 @@ export function sanitizePipeline(raw: unknown): Pipeline | null {
     typeof raw['invoiceGross'] === 'string' && /^[0-9]{1,40}$/.test(raw['invoiceGross'])
       ? raw['invoiceGross']
       : null;
+  const layers = sanitizeLayers(raw['layers']);
+  if (layers === null) return null;
   const pipeline: Pipeline = {
     v: 1,
     id,
@@ -156,7 +170,7 @@ export function sanitizePipeline(raw: unknown): Pipeline | null {
     ...(ct === null ? {} : { ctBackend: ct as CtBackend }),
     ...(gross === null ? {} : { invoiceGross: gross }),
     steps,
-    layers: sanitizeLayers(raw['layers']),
+    layers,
   };
   // out-of-range parameter values were kept as given on purpose: normalisation reports them to the validator
   return prepareSteps(pipeline.steps).structural.length === 0 ? pipeline : null;
