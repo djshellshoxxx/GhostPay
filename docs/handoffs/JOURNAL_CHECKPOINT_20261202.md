@@ -19,7 +19,11 @@ checkpoint store).
     `absent`), then commits; later writes restore `present` without the lock;
   - a scan page whose database cannot open (open error, blocked, or a throwing `indexedDB.open`) runs the page checks
     against an empty in-memory vault, and only for `absent` keeps holding the lock until the checkpoint is saved through
-    `gateCheckpoints`. Grant lapses after 15 s (writers wait up to 30 s); a lapsed save is dropped and reported.
+    `gateCheckpoints`. Grant lapses after 15 s (writers wait up to 30 s); a lapsed save is dropped and reported. A first
+    writer waits 250 ms after recording `present`, still holding the lock, before committing (localStorage propagation).
+  - Any `changed` signal on the reconciliation BroadcastChannel during a scan run (any tab, older builds included) ends
+    grants for the rest of that run; Cancel stops waiting for the lock. A page that saw a vault treats the scope as
+    `present` until reload even if storing the marker failed.
 - Withheld as before: `present`, `unknown` (older-build vault, cleared site data), read/decrypt/format failures, no Web
   Locks, no storage, a lock not granted within 10 s, a contradictory page.
 - Residuals (recorded in SECURITY_FINDINGS): localStorage is not transactional across processes; an older-build tab never
@@ -30,15 +34,16 @@ checkpoint store).
 ## REV-I6 (merge near the limit)
 
 `duplicateAttemptJournal.ts`: `JOURNAL_LIMITS` = stored 128 records / 100,000 characters (unchanged, wire format
-unchanged), admission 96 / 75,000 with every outstanding attempt counted as completed. Nonce and replacement writes keep
-room for outstanding hashes. A union beyond the stored limits throws `error.duplicateAttemptJournal.combinedOverLimit`;
+unchanged), admission 96 / 75,000 with every outstanding attempt counted as completed. Nonce and replacement writes stay
+within the admission byte budget, so they cannot consume the merge headroom. A union beyond the stored limits throws `error.duplicateAttemptJournal.combinedOverLimit`;
 no copy is written. Measured: worst valid record 1,024 characters, typical 423. The stored cap was not raised: an open
 older tab refuses any journal over 128, so raising it needs version fencing the owner has not approved.
 
 ## QA-I1 (unreadable mirror)
 
 No automatic replacement or reset. `diagnoseAttemptJournal()` classifies mirror, snapshot and legacy copies
-(`absent | readable | invalid | over-limit | unavailable`) and `complete`, with no record data and no writes. The Wallet
+(`absent | readable | invalid | over-limit | unavailable`) and `complete` (the same union a write makes, returned hashes
+included), with no record data, no writes, and without creating the journal database. The Wallet
 attempts panel shows `walletAttempts.blocked` (recovery steps; never "missing means unsent") and the check. Deferred
 (owner decision): a destructive reset, which per the owner needs per-invoice independent chain reconciliation and a
 durable deny marker; the client has no payer-side history lookup today.

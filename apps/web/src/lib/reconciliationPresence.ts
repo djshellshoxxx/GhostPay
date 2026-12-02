@@ -27,12 +27,26 @@ export type ReconciliationPresence = 'absent' | 'present' | 'unknown';
 export const RECONCILIATION_PRESENCE_PREFIX = 'ghostpay.reconciliation.presence.v1.';
 export const RECONCILIATION_PRESENCE_LOCK_PREFIX = 'ghostpay:reconciliation-presence:v1:';
 const SLOT_INFO = 'GhostPay/reconciliation-presence/v1/slot';
-/** Longest wait of a first vault write for the scope lock; longer than {@link FALLBACK_HOLD_MS}, so it always gets it. */
+/**
+ * Longest wait of a first vault write for the scope lock: longer than one {@link FALLBACK_HOLD_MS}, but several holders
+ * queued from other tabs can still exceed it, and the write is then refused (nothing is written).
+ */
 export const WRITER_LOCK_WAIT_MS = 30_000;
 /** Longest a checkpoint granted without a readable vault may hold the scope lock before the grant lapses. */
 export const FALLBACK_HOLD_MS = 15_000;
 /** Longest a scan page or an empty read waits for the scope lock before giving up (leaving the checkpoint withheld). */
 const READER_LOCK_WAIT_MS = 10_000;
+/**
+ * A first writer waits this long after recording `present` and before committing the vault, still holding the lock, so the
+ * marker has time to reach other tabs' view of localStorage (browsers propagate it asynchronously). It narrows, and does
+ * not formally close, the window in which a tab that cannot open IndexedDB reads a stale `absent`.
+ */
+export const MARKER_SETTLE_MS = 250;
+/**
+ * Slots this page has seen a vault for. A browser that cannot store `present` (both writing and removing the slot fail)
+ * could keep reading `absent`; within this page that never grants a checkpoint without a vault.
+ */
+const seenPresent = new WeakMap<PresenceStorage, Set<string>>();
 
 export interface PresenceStorage {
   getItem(key: string): string | null;
@@ -86,6 +100,7 @@ export function browserPresenceContext(viewingKey: Uint8Array, chainId: number, 
 
 export function readPresence(ctx: PresenceContext): ReconciliationPresence {
   if (ctx.storage === undefined) return 'unknown';
+  if (seenPresent.get(ctx.storage)?.has(ctx.slot) === true) return 'present';
   let value: string | null;
   try { value = ctx.storage.getItem(ctx.slot); } catch { return 'unknown'; }
   return value === 'absent' || value === 'present' ? value : 'unknown';
@@ -94,7 +109,10 @@ export function readPresence(ctx: PresenceContext): ReconciliationPresence {
 /** Records that a vault may exist. False only when the slot might still read `absent` afterwards. */
 function recordPresent(ctx: PresenceContext): boolean {
   const { storage, slot } = ctx;
-  if (storage === undefined) return true; // Nothing can be read back either: the state stays `unknown`.
+  if (storage === undefined) return true;
+  const seen = seenPresent.get(storage) ?? new Set<string>();
+  seenPresent.set(storage, seen);
+  seen.add(slot); // Nothing can be read back either: the state stays `unknown`.
   try {
     storage.setItem(slot, 'present');
     if (storage.getItem(slot) === 'present') return true;
@@ -104,10 +122,15 @@ function recordPresent(ctx: PresenceContext): boolean {
 }
 
 /** Runs `run` holding the scope lock; `undefined` when there are no Web Locks or the lock was not granted in time. */
-async function withScopeLock<T>(ctx: PresenceContext, waitMs: number, run: () => Promise<T>): Promise<{ readonly value: T } | undefined> {
-  if (ctx.locks === undefined) return undefined;
+async function withScopeLock<T>(
+  ctx: PresenceContext, waitMs: number, run: () => Promise<T>, cancel?: AbortSignal,
+): Promise<{ readonly value: T } | undefined> {
+  if (ctx.locks === undefined || cancel?.aborted === true) return undefined;
   let signal: AbortSignal | undefined;
-  try { signal = AbortSignal.timeout(waitMs); } catch { signal = undefined; }
+  try {
+    const timeout = AbortSignal.timeout(waitMs);
+    signal = cancel === undefined ? timeout : AbortSignal.any([timeout, cancel]);
+  } catch { signal = cancel; }
   let granted = false;
   try {
     const value = await ctx.locks.request(ctx.lockName, signal === undefined ? { mode: 'exclusive' } : { mode: 'exclusive', signal }, async () => {
@@ -160,6 +183,8 @@ export function trackReconciliationPresence(store: ReconciliationVaultStore, ctx
       const locked = await withScopeLock(ctx, WRITER_LOCK_WAIT_MS, async () => {
         guard();
         announce();
+        await new Promise((resolve) => { setTimeout(resolve, MARKER_SETTLE_MS); });
+        guard();
         return store.compareAndSwap(key, expected, next, guard);
       });
       if (locked === undefined) throw new UserFacingError({ key: 'error.reconciliationVault.encryptedReconciliationWriteDidNotCommit' });
@@ -184,9 +209,10 @@ export interface CheckpointGrant {
  * without storage, when the lock is not granted in time, or for a `present` or `unknown` scope.
  */
 export async function authorizeWithoutVault(
-  ctx: PresenceContext, check: () => Promise<void>, holdMs: number = FALLBACK_HOLD_MS,
+  ctx: PresenceContext, check: () => Promise<void>, holdMs: number = FALLBACK_HOLD_MS, cancel?: AbortSignal,
 ): Promise<CheckpointGrant | undefined> {
-  if (ctx.locks === undefined || ctx.storage === undefined) return undefined;
+  const cancelled = (): boolean => cancel?.aborted === true;
+  if (ctx.locks === undefined || ctx.storage === undefined || cancelled()) return undefined;
   let release = (): void => undefined;
   const held = new Promise<void>((resolve) => { release = resolve; });
   let active = false;
@@ -205,10 +231,10 @@ export async function authorizeWithoutVault(
       timer = setTimeout(end, holdMs);
       settle('granted');
       await held;
-    }).then((locked) => { if (locked === undefined) settle('refused'); }, (error: unknown) => { settle({ error }); });
+    }, cancel).then((locked) => { if (locked === undefined) settle('refused'); }, (error: unknown) => { settle({ error }); });
   });
   const result = await outcome;
-  if (result === 'refused') { end(); return undefined; }
+  if (result === 'refused' || cancelled()) { end(); return undefined; }
   if (typeof result === 'object') { end(); throw result.error; }
   return {
     get active() { return active; },

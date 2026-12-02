@@ -9,6 +9,7 @@ import type { ReconciliationVaultStore } from '@ghostpay/ux-vault/portable';
 import { checkpointSlot } from './scanCursorSlot';
 import {
   FALLBACK_HOLD_MS,
+  MARKER_SETTLE_MS,
   RECONCILIATION_PRESENCE_LOCK_PREFIX,
   RECONCILIATION_PRESENCE_PREFIX,
   authorizeWithoutVault,
@@ -217,7 +218,22 @@ describe('announcing a vault before it can exist (LATE-M1)', () => {
     const { ctx, vault } = world({ storage });
     map.set(ctx.slot, 'absent');
     await expect(trackReconciliationPresence(vault, ctx).compareAndSwap(KEY, null, 'v1', noGuard)).resolves.toBe(true);
-    expect(readPresence(ctx)).toBe('unknown');
+    expect(map.has(ctx.slot)).toBe(false); // stored as unknown; this page also remembers the vault it wrote
+    expect(readPresence(ctx)).toBe('present');
+  });
+
+  it('a page that saw a vault never grants without one, even if the browser cannot store present', async () => {
+    const map = new Map<string, string>();
+    const storage: PresenceStorage = {
+      getItem: (k) => map.get(k) ?? null, setItem: () => { throw new Error('quota'); }, removeItem: () => { throw new Error('quota'); },
+    };
+    const { ctx, vault } = world({ storage });
+    map.set(ctx.slot, 'absent');
+    vault.set('existing');
+    await trackReconciliationPresence(vault, ctx).read(KEY);
+    expect(map.get(ctx.slot)).toBe('absent');
+    expect(readPresence(ctx)).toBe('present');
+    await expect(authorizeWithoutVault(ctx, () => Promise.resolve())).resolves.toBeUndefined();
   });
 
   it('without Web Locks a first write still records present first (conservative) and proceeds', async () => {
@@ -278,7 +294,7 @@ describe('a checkpoint without a readable vault (LATE-M1)', () => {
     const writing = trackReconciliationPresence(vault, ctx).compareAndSwap(KEY, null, 'v1', noGuard);
     await vi.advanceTimersByTimeAsync(FALLBACK_HOLD_MS - 1);
     expect(vault.value()).toBeNull();
-    await vi.advanceTimersByTimeAsync(1);
+    await vi.advanceTimersByTimeAsync(1 + MARKER_SETTLE_MS);
     await expect(writing).resolves.toBe(true);
     const save = vi.fn();
     expect(grant?.commit(save)).toBe(false);
@@ -323,6 +339,23 @@ describe('a checkpoint without a readable vault (LATE-M1)', () => {
     expect(check).not.toHaveBeenCalled();
   });
 
+  it('a cancelled scan stops waiting for the lock and is not granted', async () => {
+    const { ctx, storage, locks } = world();
+    storage.setItem(ctx.slot, 'absent');
+    let unblock = (): void => undefined;
+    void locks.request(ctx.lockName, () => new Promise<void>((resolve) => { unblock = resolve; }));
+    const cancel = new AbortController();
+    const check = vi.fn(() => Promise.resolve());
+    const authorizing = authorizeWithoutVault(ctx, check, FALLBACK_HOLD_MS, cancel.signal);
+    cancel.abort();
+    await expect(authorizing).resolves.toBeUndefined();
+    unblock();
+    await macrotask();
+    expect(check).not.toHaveBeenCalled();
+    expect(locks.isHeld(ctx.lockName)).toBe(false);
+    await expect(authorizeWithoutVault(ctx, check, FALLBACK_HOLD_MS, cancel.signal)).resolves.toBeUndefined();
+  });
+
   it('release is idempotent and frees the lock without saving', async () => {
     const { ctx, storage, locks } = world();
     storage.setItem(ctx.slot, 'absent');
@@ -334,18 +367,20 @@ describe('a checkpoint without a readable vault (LATE-M1)', () => {
     expect(grant?.active).toBe(false);
   });
 
-  it('a scope cleared together with its vault (site data cleared) is recorded absent again by the next successful read', async () => {
+  it('a scope cleared together with its vault (site data cleared) is recorded absent again after a reload', async () => {
     const { ctx, storage, vault } = world();
     vault.set('old');
-    const tracked = trackReconciliationPresence(vault, ctx);
-    await tracked.read(KEY);
+    await trackReconciliationPresence(vault, ctx).read(KEY);
     expect(readPresence(ctx)).toBe('present');
     storage.map.clear();
     vault.set(null);
-    expect(readPresence(ctx)).toBe('unknown');
-    await expect(authorizeWithoutVault(ctx, () => Promise.resolve())).resolves.toBeUndefined();
-    await tracked.read(KEY);
-    expect(readPresence(ctx)).toBe('absent');
+    // The page that saw the vault keeps treating it as present until it reloads.
+    expect(readPresence(ctx)).toBe('present');
+    const reloaded: PresenceContext = { ...ctx, storage: { ...storage } };
+    expect(readPresence(reloaded)).toBe('unknown');
+    await expect(authorizeWithoutVault(reloaded, () => Promise.resolve())).resolves.toBeUndefined();
+    await trackReconciliationPresence(vault, reloaded).read(KEY);
+    expect(readPresence(reloaded)).toBe('absent');
   });
 });
 

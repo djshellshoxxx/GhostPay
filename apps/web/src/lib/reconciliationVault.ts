@@ -253,7 +253,9 @@ export function isReconciliationStorageUnavailable(error: unknown): boolean {
  * stored vault would have done, so a contradictory or malformed page still refuses. Nothing is persisted.
  */
 export async function authorizeCheckpointWithoutVault(
-  chainId: number, sellerKeyId: string, ...[values, actionGuard, page]: Parameters<ReconciliationVault['observeInvoicePayments']>
+  chainId: number, sellerKeyId: string, values: Parameters<ReconciliationVault['observeInvoicePayments']>[0],
+  actionGuard: Parameters<ReconciliationVault['observeInvoicePayments']>[1],
+  page: Parameters<ReconciliationVault['observeInvoicePayments']>[2], cancel?: AbortSignal,
 ): Promise<CheckpointGrant | undefined> {
   return await authorizeWithoutVault(currentPresence(chainId, sellerKeyId), async () => {
     const discarded = new Map<string, string>();
@@ -273,7 +275,26 @@ export async function authorizeCheckpointWithoutVault(
     } finally {
       vault.lock();
     }
-  });
+  }, undefined, cancel);
+}
+
+/**
+ * LATE-M1: calls `onActivity` when any tab (this one included) announces a reconciliation vault write. A tab of an older
+ * build announces its writes this way although it never records the presence marker, so a scan run that hears one stops
+ * granting checkpoints without a readable vault for the rest of the run. Activity signals carry no private data.
+ */
+export function watchReconciliationActivity(onActivity: () => void): () => void {
+  if (typeof BroadcastChannel === 'undefined') return () => undefined;
+  let channel: BroadcastChannel | undefined;
+  try {
+    channel = new BroadcastChannel(INVALIDATION_CHANNEL);
+    channel.onmessage = (event: MessageEvent<unknown>) => { if (event.data === 'changed') onActivity(); };
+  } catch {
+    channel?.close();
+    return () => undefined;
+  }
+  const open = channel;
+  return () => { open.onmessage = null; open.close(); };
 }
 // i18n-use: error.reconciliationVault.invalidReconciliationScope error.reconciliationVault.encryptedReconciliationDataExceedsItsSafetyLimit error.reconciliationVault.invalidEncryptedReconciliationFormat error.reconciliationVault.encryptedReconciliationDataBelongsToAnotherSellerOrChainScope error.reconciliationVault.invalidEncryptedReconciliationFields error.reconciliationVault.invalidReconciliationDocumentOrRecordLimit error.reconciliationVault.invalidReconciliationReorgCutoff error.reconciliationVault.invalidReconciliationReorgCutoffTime error.reconciliationVault.invalidReconciliationProvenance error.reconciliationVault.reconciliationRecordHasAnotherScope error.reconciliationVault.duplicateReconciliationRecords error.reconciliationVault.invalidReconciliationTombstone error.reconciliationVault.duplicateReconciliationTombstones error.reconciliationVault.registeredInvoiceHasAnotherScope error.reconciliationVault.duplicateRegisteredInvoice error.reconciliationVault.duplicateRegisteredInvoiceNonce error.reconciliationVault.duplicateArchivedReceipt error.reconciliationVault.invalidArchivedReceipt error.reconciliationVault.archivedReceiptHasAnotherScope error.reconciliationVault.invalidArchivedReceiptTimestamp error.reconciliationVault.thisHistoricalObservationWasInvalidatedByAReorg error.reconciliationVault.thisRecordAlreadyHasADifferentInvoiceAnnotation error.reconciliationVault.theReconciliationVaultIsLocked error.reconciliationVault.reconciliationVaultActionBecameStale error.reconciliationVault.invalidReconciliationViewingKey error.reconciliationVault.reconciliationPlaintextExceedsItsSafetyLimit error.reconciliationVault.couldNotDecryptOrValidateTheReconciliationData error.reconciliationVault.reconciliationDataChangedInAnotherTabReloadAndTryAgain error.reconciliationVault.onlyACurrentVerifiedScanObservationCanBeSaved error.reconciliationVault.importedHistoryCannotBeMatchedAutomatically error.reconciliationVault.onlyACurrentUnlinkedVerifiedScanObservationCanBeMatched error.reconciliationVault.currentReconciliationObservationsExceedTheirSafetyLimit error.reconciliationVault.thisPaymentNoLongerHasASingleExactInvoiceMatch error.reconciliationVault.anotherRegisteredInvoiceAlreadyUsesThisNonce error.reconciliationVault.onlyAValidSignedReceiptCanBeArchived error.reconciliationVault.invalidReorgBlock error.reconciliationVault.invalidReorgObservationScope error.reconciliationVault.invalidCanonicalBlockHash error.reconciliationVault.reorgInvalidationWasSavedButItsHistoryReachedTheSafety error.reconciliationVault.createACurrentImportPreviewBeforeActivation error.reconciliationVault.theReconciliationSafetyStateChangedPreviewThisBackupAgainBefore error.reconciliationVault.thisBackupWouldExceedTheInvoiceRegistrationOrReceiptArchive error.reconciliationVault.encryptedReconciliationStorageIsUnavailable error.reconciliationVault.closeOtherGhostPayTabsToOpenEncryptedReconciliationStorage error.reconciliationVault.encryptedReconciliationStorageCouldNotBeRead error.reconciliationVault.encryptedReconciliationWriteDidNotCommit error.reconciliationVault.encryptedReconciliationStorageIsFull error.reconciliationVault.theCurrentSellerScopeChanged error.reconciliationVault.theReconciliationVaultReachedItsInvalidationCapacityAndIsRead
 

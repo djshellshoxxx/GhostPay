@@ -193,6 +193,25 @@ describe('REV-I6: new admissions stop below the stored limit', () => {
   });
 });
 
+describe('REV-I6: metadata growth keeps the merge headroom', () => {
+  it('refuses a linked replacement that would take the journal past the admission byte budget, though the stored limit fits', () => {
+    const linked = submitted(1, { nonce: 1 });
+    const r = JSON.stringify([{ ...linked, replacements: [keyOf(99_999)] }]).length - JSON.stringify([linked]).length;
+    const rows: WalletAttempt[] = [linked];
+    let n = 2;
+    while (JSON.stringify(rows).length + 1_100 + r <= JOURNAL_LIMITS.admissionBytes) {
+      rows.push(submitted(n, { nonce: 1, replacements: range(0, 8).map((i) => keyOf(300_000 + n * 8 + i)) })); n += 1;
+    }
+    while (JSON.stringify(rows).length + r <= JOURNAL_LIMITS.admissionBytes) { rows.push(submitted(n)); n += 1; }
+    const store = memory(JSON.stringify(rows));
+    const raw = store.raw();
+    expect(raw!.length + r).toBeGreaterThan(JOURNAL_LIMITS.admissionBytes);
+    expect(raw!.length + r).toBeLessThan(JOURNAL_LIMITS.storedBytes);
+    expect(() => addReplacement(linked.id, linked.hash!, 1, keyOf(99_999), store)).toThrow(SAFETY_LIMIT);
+    expect(store.raw()).toBe(raw);
+  });
+});
+
 describe('REV-I6: unions of several stored copies', () => {
   const lockManager = createTestLocks();
   async function seed(committed: readonly WalletAttempt[], mirror: readonly WalletAttempt[], legacy: readonly WalletAttempt[]) {
@@ -284,6 +303,11 @@ describe('QA-I1: non-destructive journal diagnostic', () => {
     expect(await diagnoseAttemptJournal()).toEqual({ mirror: 'readable', mirrorChars: expect.any(Number) as number, mirrorRecords: 2, snapshot: 'readable', snapshotRecords: 1, legacy: 'absent', complete: true });
     window.localStorage.removeItem(ATTEMPT_JOURNAL_KEY);
     expect(await diagnoseAttemptJournal()).toMatchObject({ mirror: 'absent', complete: true });
+  });
+
+  it('never creates the journal database just to look at it', async () => {
+    expect(await diagnoseAttemptJournal()).toMatchObject({ snapshot: 'absent' });
+    expect((await indexedDB.databases()).map((db) => db.name)).not.toContain('ghostpay-wallet-attempt-journal');
   });
 
   it('does not migrate or remove a legacy tab copy', async () => {

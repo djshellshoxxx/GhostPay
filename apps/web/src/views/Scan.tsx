@@ -18,7 +18,7 @@ import { PRIVACY_TRANSFER_WINDOW_BLOCKS, loadScanLanes, type AnonymitySet } from
 import { useServices } from '../lib/services';
 import { captureSessionGuard, revealViewingKey, subscribeSession } from '../lib/session';
 import { recordFromObservedMatch } from '../lib/reconciliationLedger';
-import { authorizeCheckpointWithoutVault, createCurrentReconciliationVault, isReconciliationStorageUnavailable } from '../lib/reconciliationVault';
+import { authorizeCheckpointWithoutVault, createCurrentReconciliationVault, isReconciliationStorageUnavailable, watchReconciliationActivity } from '../lib/reconciliationVault';
 import { gateCheckpoints, type CheckpointGrant } from '../lib/reconciliationPresence';
 import { randomDelayMs } from '../lib/jitter';
 import type { TagPayload } from '../lib/tags';
@@ -310,6 +310,10 @@ export function Scan(): ReactNode {
         let checkpointGrant: CheckpointGrant | undefined;
         const releaseGrant = (): void => { checkpointGrant?.release(); checkpointGrant = undefined; };
         ctl.signal.addEventListener('abort', releaseGrant, { once: true });
+        // Vault activity in any tab during this run (an older build announces its writes but never records the marker)
+        // ends checkpoints without a readable vault for the rest of the run.
+        let vaultActivity = false;
+        const stopWatching = watchReconciliationActivity(() => { vaultActivity = true; releaseGrant(); });
         const checkpoints = gateCheckpoints(services.checkpoints, () => { const grant = checkpointGrant; checkpointGrant = undefined; return grant; }, () => {
           persistenceIssue = true;
           if (scopeIsCurrent()) setError(msg('ledger.late.persistence'));
@@ -387,11 +391,11 @@ export function Scan(): ReactNode {
               return true;
             } catch (cause) {
               // LATE-M1: storage that cannot open withholds the checkpoint only where a vault may exist for this scope.
-              if (evidence !== undefined && isReconciliationStorageUnavailable(cause)) {
+              if (evidence !== undefined && !vaultActivity && isReconciliationStorageUnavailable(cause)) {
                 try {
                   assertScopeCurrent();
-                  const grant = await authorizeCheckpointWithoutVault(chainId, keyId, evidence, assertScopeCurrent, page);
-                  if (grant !== undefined && !ctl.signal.aborted && scopeIsCurrent()) { checkpointGrant = grant; return true; }
+                  const grant = await authorizeCheckpointWithoutVault(chainId, keyId, evidence, assertScopeCurrent, page, ctl.signal);
+                  if (grant !== undefined && !vaultActivity && !ctl.signal.aborted && scopeIsCurrent()) { checkpointGrant = grant; return true; }
                   grant?.release();
                 } catch { /* Refused like any other page failure below. */ }
               }
@@ -413,6 +417,7 @@ export function Scan(): ReactNode {
             app.setMatches([...found]);
           },
         }).finally(() => {
+          stopWatching();
           ctl.signal.removeEventListener('abort', releaseGrant);
           releaseGrant();
         });

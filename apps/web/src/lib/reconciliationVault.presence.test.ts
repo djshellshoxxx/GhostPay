@@ -7,6 +7,7 @@ import { NOW } from './reconciliationMatch.testutil';
 import { browserPresenceContext, readPresence } from './reconciliationPresence';
 import {
   authorizeCheckpointWithoutVault, createCurrentReconciliationVault, IdbReconciliationVaultStore, isReconciliationStorageUnavailable,
+  watchReconciliationActivity,
 } from './reconciliationVault';
 import { checkpointKeyId } from './scanClient';
 import { sessionViewingKey } from './scanCursorSlot';
@@ -85,6 +86,20 @@ describe('reconciliation vault presence (LATE-M1)', () => {
 
   it('refuses for keys that are not the loaded ones', async () => {
     await expect(authorizeCheckpointWithoutVault(CHAIN, 'f'.repeat(64), [], undefined, page())).rejects.toBeInstanceOf(UserFacingError);
+  });
+
+  it('reports vault activity announced by any tab, an older build included, with no data in the signal', async () => {
+    const heard = vi.fn();
+    const stop = watchReconciliationActivity(heard);
+    const olderBuild = new BroadcastChannel('ghostpay:reconciliation-invalidation');
+    olderBuild.postMessage('something else');
+    olderBuild.postMessage('changed');
+    await vi.waitFor(() => { expect(heard).toHaveBeenCalledOnce(); });
+    stop();
+    olderBuild.postMessage('changed');
+    await new Promise((resolve) => { setTimeout(resolve, 20); });
+    expect(heard).toHaveBeenCalledOnce();
+    olderBuild.close();
   });
 
   it('classifies only a database that cannot open as unavailable storage, including a throwing indexedDB.open', async () => {

@@ -88,9 +88,12 @@ const PLACEHOLDER_HASH = `0x${'0'.repeat(64)}`;
 function completedLength(records: readonly WalletAttempt[]): number {
   return JSON.stringify(records.map((a) => a.status === 'unknown' ? { ...a, status: 'submitted', hash: PLACEHOLDER_HASH } : a)).length;
 }
-/** Metadata growth (a nonce, a linked replacement) must leave room to record every outstanding returned hash. */
+/**
+ * Metadata growth (a nonce, a linked replacement) stays within the admission byte budget, outstanding hashes counted, so it
+ * never uses up the merge headroom that new admissions leave (REV-I6).
+ */
 function writeGrowth(records: readonly WalletAttempt[], storage: AttemptStorage): void {
-  if (completedLength(records) > MAX_BYTES) return atLimit();
+  if (completedLength(records) > ADMISSION_BYTES) return atLimit();
   write(records, storage);
 }
 
@@ -581,8 +584,12 @@ export async function diagnoseAttemptJournal(): Promise<AttemptJournalDiagnostic
   const copies = [mirror, snapshot, legacy];
   let complete = copies.every((copy) => copy.status === 'absent' || copy.status === 'readable');
   if (complete) {
-    try { copies.reduce<readonly WalletAttempt[]>((union, copy) => mergeRecords(union, copy.records ?? []), []); }
-    catch { complete = false; }
+    // The same union a journal write makes, including this tab's returned hashes still waiting to be saved.
+    try {
+      const stored = copies.reduce<readonly WalletAttempt[]>((union, copy) => mergeRecords(union, copy.records ?? []), []);
+      const store = browserAttemptStorage();
+      mergeRecords(stored, store === undefined ? [] : readReturnedAttempts(store));
+    } catch { complete = false; }
   }
   return {
     mirror: mirror.status,

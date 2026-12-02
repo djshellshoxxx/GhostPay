@@ -56,9 +56,32 @@ export async function updateJournalSnapshot<T>(
   }
 }
 
-/** Read-only view of the committed snapshot for diagnostics: never writes, never decides anything. */
+/** Opens the journal database without creating it: `undefined` when it does not exist (its creation is aborted). */
+function openExistingJournal(): Promise<IDBDatabase | undefined> {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open(DATABASE);
+    let absent = false;
+    const timer = setTimeout(() => { reject(new Error('wallet attempt database unavailable')); }, OPEN_TIMEOUT_MS);
+    request.onupgradeneeded = () => { absent = true; request.transaction?.abort(); };
+    request.onblocked = () => { clearTimeout(timer); reject(new Error('wallet attempt database unavailable')); };
+    request.onerror = () => {
+      clearTimeout(timer);
+      if (absent) resolve(undefined);
+      else reject(new Error('wallet attempt database unavailable'));
+    };
+    request.onsuccess = () => {
+      clearTimeout(timer);
+      if (absent) { request.result.close(); resolve(undefined); }
+      else resolve(request.result);
+    };
+  });
+}
+
+/** Read-only view of the committed snapshot for diagnostics: never creates the database, writes or decides anything. */
 export async function readJournalSnapshot(): Promise<unknown> {
-  const db = await openJournal();
+  const db = await openExistingJournal();
+  if (db === undefined) return undefined;
+  if (!db.objectStoreNames.contains(STORE)) { db.close(); return undefined; }
   try {
     return await new Promise((resolve, reject) => {
       const tx = db.transaction(STORE, 'readonly');
