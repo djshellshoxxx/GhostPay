@@ -1,7 +1,7 @@
 import { parseStrictJson } from '@ghostpay/invoice-schema';
 import { keccak256, toBytes } from 'viem/utils';
 import { UserFacingError } from './errors';
-import { updateJournalSnapshot } from './attemptJournalStorage';
+import { readJournalSnapshot, updateJournalSnapshot } from './attemptJournalStorage';
 
 export const ATTEMPT_JOURNAL_KEY = 'ghostpay.wallet-attempts.v1';
 export const DUPLICATE_ATTEMPT_MESSAGE = 'error.duplicateAttemptJournal.aPreviousWalletAttemptForThisActionAlreadyExistsIn';
@@ -11,8 +11,24 @@ export const ATTEMPT_JOURNAL_EVENT = 'ghostpay:wallet-attempts';
  * (payments, approvals, registry and policy records share one key). Web Locks are not reentrant.
  */
 export const ATTEMPT_JOURNAL_LOCK = 'ghostpay:durable-wallet-attempts:v1';
+/**
+ * Stored limits: every reader, merge and write, in this build and in older builds still open in other tabs. Unchanged, so
+ * nothing this build writes is refused (or mis-read) by an older tab.
+ */
 const MAX_ATTEMPTS = 128;
 const MAX_BYTES = 100_000;
+/**
+ * REV-I6: new attempts stop below the stored limits, leaving headroom for records merged in from other copies (a tab's
+ * legacy sessionStorage journal, a localStorage mirror an older build wrote, a returned hash) without overflowing the
+ * stored limits. The byte budget counts every outstanding attempt as if its hash had already returned, so recording a
+ * returned hash never needs room that is not there. Measured headroom: 32 records, 25,000 characters (24 records of the
+ * largest valid size, 1,024 characters each, or 59 typical 423-character records); see duplicateAttemptJournal.policy.test.ts.
+ */
+const ADMISSION_ATTEMPTS = 96;
+const ADMISSION_BYTES = 75_000;
+export const JOURNAL_LIMITS = Object.freeze({
+  storedAttempts: MAX_ATTEMPTS, storedBytes: MAX_BYTES, admissionAttempts: ADMISSION_ATTEMPTS, admissionBytes: ADMISSION_BYTES,
+});
 /** Bound on user-linked replacement hashes per record. */
 export const MAX_REPLACEMENTS = 8;
 /** Longest wait for the cross-tab journal lock before refusing a new wallet request. */
@@ -64,6 +80,19 @@ export interface WalletAttempt extends AttemptInput {
   readonly replacements?: readonly string[];
 }
 function fail(): never { throw new UserFacingError({ key: 'error.duplicateAttemptJournal.theWalletAttemptJournalIsUnavailableOrInvalidNoNew' }); }
+function atLimit(): never { throw new UserFacingError({ key: 'error.duplicateAttemptJournal.theWalletAttemptJournalReachedItsSafetyLimitReviewAnd' }); }
+/** REV-I6: copies that are each valid but together exceed the stored limits. Nothing is merged, dropped or written. */
+function combinedOverLimit(): never { throw new UserFacingError({ key: 'error.duplicateAttemptJournal.combinedOverLimit' }); }
+const PLACEHOLDER_HASH = `0x${'0'.repeat(64)}`;
+/** Serialized length once every outstanding (`unknown`) attempt has recorded its returned hash. */
+function completedLength(records: readonly WalletAttempt[]): number {
+  return JSON.stringify(records.map((a) => a.status === 'unknown' ? { ...a, status: 'submitted', hash: PLACEHOLDER_HASH } : a)).length;
+}
+/** Metadata growth (a nonce, a linked replacement) must leave room to record every outstanding returned hash. */
+function writeGrowth(records: readonly WalletAttempt[], storage: AttemptStorage): void {
+  if (completedLength(records) > MAX_BYTES) return atLimit();
+  write(records, storage);
+}
 
 /** keccak256 of canonical JSON `[chainId, from, to, data, value (decimal)]`: identifies the exact call without storing it. */
 export function attemptTxDigest(chainId: number, from: string, to: string, data: string, value: bigint): string {
@@ -188,7 +217,7 @@ function mergeRecords(existing: readonly WalletAttempt[], incoming: readonly Wal
     if (current.status === 'unknown' && record.status === 'submitted') { merged[index] = record; continue; }
     return fail();
   }
-  if (merged.length > MAX_ATTEMPTS) return fail();
+  if (merged.length > MAX_ATTEMPTS || JSON.stringify(merged).length > MAX_BYTES) return combinedOverLimit();
   return merged;
 }
 interface ReturnedAttempt {
@@ -396,9 +425,11 @@ export function beginAttempt(input: AttemptInput, storage?: AttemptStorage): Wal
   const store = requiredStorage(storage);
   const records = readAttempts(store);
   if (records.some((a) => a.key === input.key)) throw new UserFacingError({ key: DUPLICATE_ATTEMPT_MESSAGE });
-  if (records.length >= MAX_ATTEMPTS) throw new UserFacingError({ key: 'error.duplicateAttemptJournal.theWalletAttemptJournalReachedItsSafetyLimitReviewAnd' });
+  // REV-I6: the admission limits, not the stored ones (see ADMISSION_ATTEMPTS). A stored journal above them stays readable.
+  if (records.length >= ADMISSION_ATTEMPTS) return atLimit();
   const attempt: WalletAttempt = { ...input, id: crypto.randomUUID(), account: input.account.toLowerCase(), createdAt: Date.now(), status: 'unknown' };
   if (!validAttempt(attempt)) return fail();
+  if (completedLength([...records, attempt]) > ADMISSION_BYTES) return atLimit();
   write([...records, attempt], store);
   return attempt;
 }
@@ -466,7 +497,7 @@ function recordNonce(hash: string, nonce: number, matches: (attempt: WalletAttem
   if (matching.length !== 1 || matching[0]?.nonce !== undefined) return fail();
   const next = records.map((a) => a === matching[0] ? { ...a, nonce } : a);
   if (!next.every(validAttempt)) return fail();
-  write(next, store);
+  writeGrowth(next, store);
 }
 export function recordAttemptNonce(
   hash: string,
@@ -497,8 +528,71 @@ export function addReplacement(id: string, originalHash: string, nonce: number, 
   if (existing.length >= MAX_REPLACEMENTS) throw new UserFacingError({ key: 'error.attemptStatus.replacementLimit' });
   const next: WalletAttempt = { ...current, nonce, replacements: [...existing, hash] };
   if (!validAttempt(next)) return fail();
-  write(records.map((a, i) => i === index ? next : a), store);
+  writeGrowth(records.map((a, i) => i === index ? next : a), store);
   return next;
+}
+
+export type JournalCopyStatus = 'absent' | 'readable' | 'invalid' | 'over-limit' | 'unavailable';
+/** QA-I1: what can be said about each stored copy, without any record data (no account, key, hash or time). */
+export interface AttemptJournalDiagnostic {
+  /** The localStorage mirror (shared by this browser's tabs). */
+  readonly mirror: JournalCopyStatus;
+  readonly mirrorChars?: number;
+  readonly mirrorRecords?: number;
+  /** The committed IndexedDB snapshot. */
+  readonly snapshot: JournalCopyStatus;
+  readonly snapshotRecords?: number;
+  /** This tab's pre-durable sessionStorage copy, migrated at the next journal write. */
+  readonly legacy: JournalCopyStatus;
+  /**
+   * True only when every copy was read in full and their union merges within the stored limits. False never means
+   * "the other copies are authoritative": an unreadable copy may hold the only record of a sent request.
+   */
+  readonly complete: boolean;
+}
+function classifyCopy(raw: unknown): { readonly status: JournalCopyStatus; readonly records?: readonly WalletAttempt[] } {
+  if (raw === null || raw === undefined) return { status: 'absent' };
+  if (typeof raw !== 'string' || raw.length > 4 * MAX_BYTES) return { status: 'invalid' };
+  let data: unknown;
+  try { data = parseStrictJson(raw); } catch { return { status: 'invalid' }; }
+  if (!Array.isArray(data) || !data.every(validAttempt) || new Set(data.map((a) => a.id)).size !== data.length) return { status: 'invalid' };
+  const over = data.length > MAX_ATTEMPTS || raw.length > MAX_BYTES || new TextEncoder().encode(raw).byteLength > MAX_BYTES;
+  return { status: over ? 'over-limit' : 'readable', records: data };
+}
+function readCopy(read: () => unknown): ReturnType<typeof classifyCopy> {
+  let raw: unknown;
+  try { raw = read(); } catch { return { status: 'unavailable' }; }
+  return classifyCopy(raw);
+}
+/**
+ * QA-I1: a non-destructive check of every stored copy of the journal, for the recovery notice. It takes no lock, writes,
+ * migrates, repairs or removes nothing, and reports only statuses and sizes. It never unblocks a wallet request.
+ */
+export async function diagnoseAttemptJournal(): Promise<AttemptJournalDiagnostic> {
+  const mirror = readCopy(() => window.localStorage.getItem(ATTEMPT_JOURNAL_KEY));
+  let mirrorChars: number | undefined;
+  try { const raw: unknown = window.localStorage.getItem(ATTEMPT_JOURNAL_KEY); if (typeof raw === 'string') mirrorChars = raw.length; } catch { /* unavailable */ }
+  const legacy = readCopy(() => window.sessionStorage.getItem(ATTEMPT_JOURNAL_KEY));
+  let snapshot: ReturnType<typeof classifyCopy>;
+  try {
+    if (typeof indexedDB === 'undefined') snapshot = { status: 'unavailable' };
+    else snapshot = classifyCopy(await readJournalSnapshot());
+  } catch { snapshot = { status: 'unavailable' }; }
+  const copies = [mirror, snapshot, legacy];
+  let complete = copies.every((copy) => copy.status === 'absent' || copy.status === 'readable');
+  if (complete) {
+    try { copies.reduce<readonly WalletAttempt[]>((union, copy) => mergeRecords(union, copy.records ?? []), []); }
+    catch { complete = false; }
+  }
+  return {
+    mirror: mirror.status,
+    ...(mirrorChars === undefined ? {} : { mirrorChars }),
+    ...(mirror.records === undefined ? {} : { mirrorRecords: mirror.records.length }),
+    snapshot: snapshot.status,
+    ...(snapshot.records === undefined ? {} : { snapshotRecords: snapshot.records.length }),
+    legacy: legacy.status,
+    complete,
+  };
 }
 
 /** Calls `listener` on this tab's journal writes and on other tabs' `storage` events for the journal key. */
@@ -513,4 +607,4 @@ export function subscribeAttempts(listener: () => void): () => void {
   };
 }
 
-// i18n-use: error.duplicateAttemptJournal.theWalletAttemptJournalIsUnavailableOrInvalidNoNew error.duplicateAttemptJournal.aPreviousWalletAttemptForThisActionAlreadyExistsIn error.duplicateAttemptJournal.theWalletAttemptJournalReachedItsSafetyLimitReviewAnd error.duplicateAttemptJournal.explicitConfirmationIsRequiredToClearAWalletAttempt error.duplicateAttemptJournal.locksUnavailable error.attemptStatus.replacementRecordChanged error.attemptStatus.replacementLimit
+// i18n-use: error.duplicateAttemptJournal.combinedOverLimit error.duplicateAttemptJournal.theWalletAttemptJournalIsUnavailableOrInvalidNoNew error.duplicateAttemptJournal.aPreviousWalletAttemptForThisActionAlreadyExistsIn error.duplicateAttemptJournal.theWalletAttemptJournalReachedItsSafetyLimitReviewAnd error.duplicateAttemptJournal.explicitConfirmationIsRequiredToClearAWalletAttempt error.duplicateAttemptJournal.locksUnavailable error.attemptStatus.replacementRecordChanged error.attemptStatus.replacementLimit

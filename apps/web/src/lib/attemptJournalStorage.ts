@@ -55,3 +55,20 @@ export async function updateJournalSnapshot<T>(
     db.close();
   }
 }
+
+/** Read-only view of the committed snapshot for diagnostics: never writes, never decides anything. */
+export async function readJournalSnapshot(): Promise<unknown> {
+  const db = await openJournal();
+  try {
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE, 'readonly');
+      const read = tx.objectStore(STORE).get(SNAPSHOT);
+      let value: unknown;
+      read.onsuccess = () => { value = read.result; };
+      tx.oncomplete = () => { resolve(value); };
+      tx.onabort = tx.onerror = () => { reject(new Error('wallet attempt snapshot unavailable')); };
+    });
+  } finally {
+    db.close();
+  }
+}

@@ -252,10 +252,10 @@ export function isReconciliationStorageUnavailable(error: unknown): boolean {
  * first checked like {@link ReconciliationVault.observeInvoicePayments} against an empty in-memory vault, which is what the
  * stored vault would have done, so a contradictory or malformed page still refuses. Nothing is persisted.
  */
-export function authorizeCheckpointWithoutVault(
+export async function authorizeCheckpointWithoutVault(
   chainId: number, sellerKeyId: string, ...[values, actionGuard, page]: Parameters<ReconciliationVault['observeInvoicePayments']>
 ): Promise<CheckpointGrant | undefined> {
-  return authorizeWithoutVault(currentPresence(chainId, sellerKeyId), async () => {
+  return await authorizeWithoutVault(currentPresence(chainId, sellerKeyId), async () => {
     const discarded = new Map<string, string>();
     const store: ReconciliationVaultStore = {
       read: (key) => Promise.resolve(discarded.get(key) ?? null),
