@@ -635,6 +635,10 @@ jobs:
         run: bash scripts/scan-secrets.sh
       - name: Every action is pinned to a full SHA with a version comment
         run: bash scripts/check-actions-pinned.sh
+      # Static only (dependency-free, also runs on docs-only PRs, where the manifest usually changes). The `--run`
+      # mode that executes every cited test and lean browser spec is a local/release step (scripts/release/).
+      - name: Shared-core privacy retention manifest (AGENTS.md owner clarification)
+        run: node scripts/release/verify-core-privacy-retention.mjs
       - name: No tx.origin in Solidity sources (spec 04)
         run: bash scripts/check-tx-origin.sh
       - name: Proxy header configs match apps/web/public/_headers (static, no network)

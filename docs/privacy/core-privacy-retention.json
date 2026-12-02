@@ -1,0 +1,1142 @@
+{
+  "format": "ghostpay-core-privacy-retention/1",
+  "clause": "AGENTS.md: Owner clarification — mandatory shared-core privacy preservation (2026-11-25)",
+  "baseSha": "0934ea094cb1db90293b74d2d1e9d9324e09a883",
+  "reviewed": "2026-12-02",
+  "review": "AI-assisted source review and test runs. Not an audit. No anonymity or unlinkability claim.",
+  "profile": "lean (apps/web/src/AppLean.tsx, GitHub Pages build); browser specs run with GHOSTPAY_LOCAL_BUILD_PROFILE=lean",
+  "mechanisms": [
+    {
+      "id": "stealth-destinations-local-discovery",
+      "agentsPhrase": "stealth destinations/local discovery",
+      "status": "verified",
+      "sources": [
+        "packages/core-crypto/src/stealth.ts",
+        "packages/chain-adapters/src/adapter.ts",
+        "apps/web/src/lib/scannerCore.ts",
+        "apps/web/src/lib/scanner.worker.ts",
+        "apps/web/src/lib/scanClient.ts",
+        "apps/web/src/views/Pay.tsx",
+        "apps/web/src/views/Scan.tsx"
+      ],
+      "tests": [
+        {
+          "file": "packages/core-crypto/src/properties.test.ts",
+          "title": "sender-derived address == recipient-derived address, and the derived secret maps to it"
+        },
+        {
+          "file": "packages/core-crypto/src/negative.test.ts",
+          "title": "wrong tag and wrong address do not match"
+        },
+        {
+          "file": "apps/web/src/lib/scannerCore.test.ts",
+          "title": "finds only payments to the viewing key and ignores malformed logs without throwing"
+        },
+        {
+          "file": "apps/web/src/lib/scanClient.test.ts",
+          "title": "fetches public logs in the main thread and finds only my payments through the worker"
+        }
+      ],
+      "browserSpecs": [
+        {
+          "file": "apps/web/e2e/core-journey.spec.ts",
+          "title": "core journey: keys -> signed invoice -> consented payment -> scan -> bound receipt -> sweep -> backup -> independent restore"
+        }
+      ],
+      "userDocs": [
+        "docs/user/set-up-stealth-meta-address.md",
+        "docs/user/receive-and-scan.md",
+        "docs/user/privacy-limits.md"
+      ],
+      "evidence": "(cd packages/core-crypto && npx vitest run src/properties.test.ts src/negative.test.ts --coverage=false) && (cd apps/web && npx vitest run src/lib/scannerCore.test.ts src/lib/scanClient.test.ts --coverage=false)",
+      "limits": "Run results: core-crypto properties 4 passed, negative 26 passed; web scannerCore 18 passed, scanClient 94 passed. Proves one-time address derivation, local view-tag/address matching in the scanner Worker and that only the viewing key and public spending key go to the Worker. Does not prove the payer, amount, token, timing or announcement stay private on chain; GhostPay reduces address reuse only. RPC providers still see log queries (disclosed separately). Browser spec was not run by this worker."
+    },
+    {
+      "id": "spend-view-key-separation",
+      "agentsPhrase": "spending/viewing key separation",
+      "status": "verified",
+      "sources": [
+        "packages/core-crypto/src/keys.ts",
+        "packages/secret-box/src/secretBox.ts",
+        "apps/web/src/lib/session.ts",
+        "apps/web/src/lib/scanClient.ts",
+        "apps/web/src/views/Scan.tsx"
+      ],
+      "tests": [
+        {
+          "file": "apps/web/src/lib/session.test.ts",
+          "title": "generates independent keys and exposes only public data"
+        },
+        {
+          "file": "apps/web/src/lib/session.test.ts",
+          "title": "rejects reuse of an invoice-signing scalar as a spending or viewing key"
+        },
+        {
+          "file": "packages/core-crypto/src/negative.test.ts",
+          "title": "generateKeySet refuses identical spend and view scalars"
+        },
+        {
+          "file": "packages/core-crypto/src/viewing-key-boundary.test.ts",
+          "title": "one exported one-time key + viewing key + public R recovers the spending key and spends other payments"
+        }
+      ],
+      "browserSpecs": [
+        {
+          "file": "apps/web/e2e/core-journey.spec.ts",
+          "title": "core journey: keys -> signed invoice -> consented payment -> scan -> bound receipt -> sweep -> backup -> independent restore"
+        }
+      ],
+      "userDocs": [
+        "docs/user/receive-and-scan.md",
+        "docs/user/session-security.md"
+      ],
+      "evidence": "(cd packages/core-crypto && npx vitest run src/negative.test.ts src/viewing-key-boundary.test.ts --coverage=false) && (cd apps/web && npx vitest run src/lib/session.test.ts --coverage=false)",
+      "limits": "Run results: web session.test 28 passed; core-crypto negative 26 passed, viewing-key-boundary 1 passed. Proves spending, viewing and signing scalars are distinct, secrets sit in boxes with public-only exposure, and scanning uses the viewing key plus public spending key only. The boundary test pins a documented caveat: the viewing key plus ONE exported one-time key recovers the spending key, so exporting a single payment key to anyone who also holds the viewing key is not safe. Spending key is still held in browser memory while a session is loaded. Browser spec was not run by this worker."
+    },
+    {
+      "id": "address-reuse-warnings",
+      "agentsPhrase": "address reuse warnings",
+      "status": "partial",
+      "sources": [
+        "apps/web/src/lib/destinationReuse.ts",
+        "apps/web/src/components/DestinationReuseNotice.tsx",
+        "apps/web/src/views/Pay.tsx",
+        "apps/web/src/views/Sweep.tsx"
+      ],
+      "tests": [
+        {
+          "file": "apps/web/src/lib/destinationReuse.test.ts",
+          "title": "compares complete normalized addresses, prioritizing distinct signed invoices over a retry"
+        },
+        {
+          "file": "apps/web/src/lib/destinationReuse.test.ts",
+          "title": "separates payers, sellers, and networks and canonicalizes payer case"
+        },
+        {
+          "file": "apps/web/src/lib/destinationReuse.test.ts",
+          "title": "reports a destination swept by another seller profile, ahead of the same profile repeating it"
+        },
+        {
+          "file": "apps/web/src/lib/destinationReuse.test.ts",
+          "title": "stores only bounded tab-scoped fingerprints and tolerates denied or corrupt storage"
+        }
+      ],
+      "browserSpecs": [
+        {
+          "file": "apps/web/e2e/flows.spec.ts",
+          "title": "destination reuse follows the actual preview across invoices, reloads and wallet changes"
+        }
+      ],
+      "userDocs": [
+        "docs/user/privacy-limits.md",
+        "docs/user/sweep-and-gas-privacy.md",
+        "docs/user/review-and-pay-an-invoice.md"
+      ],
+      "evidence": "(cd apps/web && npx vitest run src/lib/destinationReuse.test.ts --coverage=false)",
+      "limits": "Run result: destinationReuse.test 6 passed. Warnings are advisory and compare only local, tab-scoped fingerprints; they cannot see reuse by other devices or browsers or on-chain history. Component DestinationReuseNotice has no unit render test (apps/web/src/components/DestinationReuseNotice.tsx); the Pay-side render is asserted only by the browser spec, and the Sweep-side render (Sweep.tsx:477) has no render assertion, only the lib logic for repeat-sweep. Browser spec was not run by this worker.",
+      "gap": "apps/web/src/components/DestinationReuseNotice.tsx has no unit test, and the Sweep view mounts it (apps/web/src/views/Sweep.tsx:477) with no test asserting the rendered warning. The reuse decision logic (destinationReuse.ts) and the Pay-side render (flows.spec.ts) are tested.",
+      "followUp": "Separate core work: add a render test for DestinationReuseNotice in Pay and Sweep (lean) that fails when the notice is unmounted. Test-only; no product scope."
+    },
+    {
+      "id": "encrypted-invoices",
+      "agentsPhrase": "encrypted invoices",
+      "status": "verified",
+      "sources": [
+        "packages/invoice-schema/src/envelope.ts",
+        "packages/invoice-schema/src/passphrase.ts",
+        "apps/web/src/lib/invoiceCreate.ts",
+        "apps/web/src/views/CreateInvoice.tsx",
+        "apps/web/src/views/Pay.tsx"
+      ],
+      "tests": [
+        {
+          "file": "packages/invoice-schema/src/envelope.test.ts",
+          "title": "round trips; private part is not visible in the fragment"
+        },
+        {
+          "file": "packages/invoice-schema/src/passphrase.test.ts",
+          "title": "round trips; only alg, chainId, signer and KDF header are in clear"
+        },
+        {
+          "file": "packages/invoice-schema/src/passphrase.test.ts",
+          "title": "tampering any authenticated field gives the same WrongPassphraseError (no oracle)"
+        },
+        {
+          "file": "apps/web/src/lib/invoiceCreate.test.ts",
+          "title": "can encrypt the private part"
+        }
+      ],
+      "browserSpecs": [
+        {
+          "file": "apps/web/e2e/passphrase-vault.spec.ts",
+          "title": "passphrase invoice stays closed after a wrong passphrase and opens with the right one"
+        }
+      ],
+      "userDocs": [
+        "docs/user/seller-privacy.md",
+        "docs/user/privacy-limits.md",
+        "docs/user/review-and-pay-an-invoice.md"
+      ],
+      "evidence": "(cd packages/invoice-schema && npx vitest run src/envelope.test.ts src/passphrase.test.ts --coverage=false) && (cd apps/web && npx vitest run src/lib/invoiceCreate.test.ts --coverage=false)",
+      "limits": "Run results: envelope.test 33 passed, passphrase.test 26 passed, invoiceCreate.test 12 passed. Proves private line items and memo are not readable in the link fragment, the passphrase mode opens only with the passphrase, and errors do not distinguish tampering from a wrong passphrase. The key-in-link mode protects only from someone who lacks the full link: anyone holding the link can read it. Signer, chain, amount policy and payment destination stay in the clear by design. Browser spec was not run by this worker."
+    },
+    {
+      "id": "encrypted-storage-history",
+      "agentsPhrase": "encrypted invoices/storage/history",
+      "status": "verified",
+      "sources": [
+        "apps/web/src/lib/keyVault.ts",
+        "apps/web/src/lib/reconciliationVault.ts",
+        "apps/web/src/lib/tags.ts",
+        "apps/web/src/lib/idbStore.ts",
+        "apps/web/src/views/Scan.tsx",
+        "apps/web/src/views/SellerKeys.tsx"
+      ],
+      "tests": [
+        {
+          "file": "apps/web/src/lib/keyVault.test.ts",
+          "title": "stores only encrypted keystore text, never key bytes or the passphrase"
+        },
+        {
+          "file": "apps/web/src/lib/tags.test.ts",
+          "title": "stores ciphertext only: no label, address, or key material appears in the store"
+        },
+        {
+          "file": "apps/web/src/lib/reconciliationVault.test.ts",
+          "title": "persists ciphertext only and reloads live historical observations with a fresh nonce"
+        },
+        {
+          "file": "apps/web/src/lib/reconciliationVault.test.ts",
+          "title": "fails closed for tampered ciphertext, wrong seller, chain and key"
+        }
+      ],
+      "browserSpecs": [
+        {
+          "file": "apps/web/e2e/passphrase-vault.spec.ts",
+          "title": "encrypted seller vault survives reload, rejects a wrong passphrase, then unlocks the same keys"
+        },
+        {
+          "file": "apps/web/e2e/core-journey.spec.ts",
+          "title": "core journey: keys -> signed invoice -> consented payment -> scan -> bound receipt -> sweep -> backup -> independent restore"
+        }
+      ],
+      "userDocs": [
+        "docs/user/reconciliation-and-receipts.md",
+        "docs/user/session-security.md",
+        "docs/user/privacy-limits.md"
+      ],
+      "evidence": "(cd apps/web && npx vitest run src/lib/keyVault.test.ts src/lib/tags.test.ts src/lib/reconciliationVault.test.ts --coverage=false)",
+      "limits": "Run results: keyVault.test 24 passed, tags.test 16 passed, reconciliationVault.test 28 passed. Proves the seller key vault, payment labels (tags) and the reconciliation ledger reach IndexedDB only as ciphertext and fail closed on tampering or wrong scope. Does not prove protection against malware, a compromised browser profile or a weak passphrase, and plaintext is in memory while unlocked. The encrypted tag-vault archive/export UI is omitted in lean (AppLean.test.tsx \"omits tag archive in lean Seller keys while retaining its key backup flow\"); backup coverage belongs to the separate backups/recovery mechanism, not this row. Browser specs were not run by this worker."
+    },
+    {
+      "id": "private-links-qr",
+      "agentsPhrase": "private links/QR",
+      "status": "verified",
+      "sources": [
+        "apps/web/src/lib/fragment.ts",
+        "packages/invoice-schema/src/envelope.ts",
+        "apps/web/src/lib/qr.ts",
+        "apps/web/src/components/InvoiceSharing.tsx",
+        "apps/web/src/components/QrFrame.tsx",
+        "apps/web/src/views/CreateInvoice.tsx",
+        "apps/web/src/AppShell.tsx"
+      ],
+      "tests": [
+        {
+          "file": "apps/web/src/lib/fragment.test.ts",
+          "title": "clears via replaceState keeping path and query but not the hash"
+        },
+        {
+          "file": "apps/web/src/lib/fragment.test.ts",
+          "title": "rejects malformed pasted invoice fragment boundaries instead of passing them to invoice decoding"
+        },
+        {
+          "file": "apps/web/src/lib/qr.test.ts",
+          "title": "produces standalone SVG text with only numbers and a fixed path"
+        },
+        {
+          "file": "apps/web/src/AppLean.test.tsx",
+          "title": "preserves navigation, focus and fragment-to-Pay behavior"
+        }
+      ],
+      "browserSpecs": [
+        {
+          "file": "apps/web/e2e/invoice-minimization.spec.ts",
+          "title": "export and reopen both formats with their signed metadata choice"
+        },
+        {
+          "file": "apps/web/e2e/qr-invoice-image.spec.ts",
+          "title": "reads the QR rendered by Create invoice and rejects damaged images and unsupported QR payloads"
+        },
+        {
+          "file": "apps/web/e2e/invoice-link-clipboard.spec.ts",
+          "title": "Copy link clears an unchanged invoice link at the saved delay"
+        }
+      ],
+      "userDocs": [
+        "docs/user/seller-privacy.md",
+        "docs/user/payment-request-files.md",
+        "docs/user/privacy-limits.md"
+      ],
+      "evidence": "(cd apps/web && npx vitest run src/lib/fragment.test.ts src/lib/qr.test.ts src/AppLean.test.tsx --coverage=false)",
+      "limits": "Run results: fragment.test 7 passed, qr.test 12 passed, AppLean.test 15 passed. Proves invoice data lives in the URL fragment (not sent to the host), the fragment is cleared after reading, malformed links are refused, and QR/SVG is rendered locally with no external service. A link or QR is a bearer secret: anyone who sees it sees what it contains, and the link is not hidden from browser history if the fragment-clear setting is off. InvoiceSharing.tsx has no unit test that names it; it is exercised only by the browser specs. Browser specs were not run by this worker."
+    },
+    {
+      "id": "masking",
+      "agentsPhrase": "masking",
+      "status": "verified",
+      "sources": [
+        "apps/web/src/lib/privacyMode.tsx",
+        "apps/web/src/components/SensitiveContent.tsx",
+        "apps/web/src/components/PrivacyControls.tsx",
+        "apps/web/src/AppShell.tsx"
+      ],
+      "tests": [
+        {
+          "file": "apps/web/src/lib/privacyMode.test.tsx",
+          "title": "is masked when enabled, reveals deliberately and expires after 30 seconds"
+        },
+        {
+          "file": "apps/web/src/lib/privacyMode.test.tsx",
+          "title": "fails closed to masked when the saved preference cannot be read"
+        },
+        {
+          "file": "apps/web/src/AppShell.masking.test.tsx",
+          "title": "removes a masked workflow from the live document, keeps its draft, and reveals only deliberately"
+        },
+        {
+          "file": "apps/web/src/components/SensitiveContent.test.tsx",
+          "title": "masks nested boundaries when an ancestor is hidden"
+        }
+      ],
+      "browserSpecs": [
+        {
+          "file": "apps/web/e2e/privacy-mask-history.spec.ts",
+          "title": "an invoice opened or reloaded in privacy mode needs fresh reveal"
+        }
+      ],
+      "userDocs": [
+        "docs/user/privacy-masking.md",
+        "docs/user/privacy-limits.md"
+      ],
+      "evidence": "(cd apps/web && npx vitest run src/lib/privacyMode.test.tsx src/AppShell.masking.test.tsx src/components/SensitiveContent.test.tsx --coverage=false)",
+      "limits": "Run results: privacyMode.test 20 passed, AppShell.masking.test 7 passed, SensitiveContent.test 2 passed. Proves masked content is removed from the live document, a reveal expires after 30 seconds and on navigation or lock, and an unreadable preference fails closed to masked. It is shoulder-surfing and screen-share protection only; it does not protect against malware, screen recording by the OS, or anything the user reveals. Home and About stay public. PrivacyControls.tsx has no dedicated unit test; it is covered through AppShell.masking.test. Only one AppShell.masking case renders profile=\"lean\"; the shell code path is shared. Browser spec was not run by this worker."
+    },
+    {
+      "id": "clipboard-cleanup",
+      "agentsPhrase": "clipboard cleanup",
+      "status": "verified",
+      "sources": [
+        "apps/web/src/lib/clipboardPrivacy.ts",
+        "apps/web/src/components/SecretBackup.tsx",
+        "apps/web/src/components/Common.tsx",
+        "apps/web/src/AppShell.tsx"
+      ],
+      "tests": [
+        {
+          "file": "apps/web/src/lib/clipboardPrivacy.test.ts",
+          "title": "never overwrites a newer external clipboard value"
+        },
+        {
+          "file": "apps/web/src/lib/clipboardPrivacy.test.ts",
+          "title": "clears matching content only after the configured interval"
+        },
+        {
+          "file": "apps/web/src/components/SecretBackup.test.tsx",
+          "title": "copies only after a warned second click, and Hide empties the clipboard while it still holds the backup"
+        },
+        {
+          "file": "apps/web/src/components/SensitiveClipboard.test.tsx",
+          "title": "preserves unrelated clipboard content across Hide, unmount and the deadline"
+        }
+      ],
+      "browserSpecs": [
+        {
+          "file": "apps/web/e2e/sensitive-clipboard.spec.ts",
+          "title": "seller address and pairing config share the saved delay across navigation"
+        },
+        {
+          "file": "apps/web/e2e/invoice-link-clipboard.spec.ts",
+          "title": "Copy link preserves text copied before the saved delay expires"
+        }
+      ],
+      "userDocs": [
+        "docs/user/session-security.md",
+        "docs/user/privacy-limits.md"
+      ],
+      "evidence": "(cd apps/web && npx vitest run src/lib/clipboardPrivacy.test.ts src/components/SecretBackup.test.tsx src/components/SensitiveClipboard.test.tsx --coverage=false)",
+      "limits": "Run results: clipboardPrivacy.test 28 passed, SecretBackup.test 18 passed, SensitiveClipboard.test 17 passed. Proves GhostPay clears only what it copied and still matches, never newer content, on delay, Hide or app lock, and tells the user when the browser refuses. Invoice-link cleanup is opt-in (off by default per invoice-link-clipboard spec). It cannot stop clipboard managers, other apps or the OS from reading or keeping a copy before cleanup, and a browser that denies clipboard read leaves the text in place (the warning is shown). Browser specs were not run by this worker."
+    },
+    {
+      "id": "vault-session-isolation",
+      "agentsPhrase": "vault/session isolation",
+      "status": "verified",
+      "sources": [
+        "apps/web/src/lib/session.ts",
+        "apps/web/src/lib/keyVault.ts",
+        "apps/web/src/lib/appLock.ts",
+        "apps/web/src/components/SessionPresentationBoundary.tsx",
+        "packages/secret-box/src/secretBox.ts",
+        "apps/web/src/AppShell.tsx"
+      ],
+      "tests": [
+        {
+          "file": "apps/web/src/lib/session.idleLock.test.ts",
+          "title": "wipes active asynchronous borrows on idle and rejects their late result"
+        },
+        {
+          "file": "apps/web/src/lib/keyVault.test.ts",
+          "title": "requires step-up against the same loaded keys and invalidates the guard when keys change"
+        },
+        {
+          "file": "apps/web/src/AppShell.idleClock.test.tsx",
+          "title": "locks before a resumed target handler can borrow private keys"
+        },
+        {
+          "file": "apps/web/src/AppLean.test.tsx",
+          "title": "does not wipe the only copy of seller keys at idle"
+        }
+      ],
+      "browserSpecs": [
+        {
+          "file": "apps/web/e2e/idle-session.spec.ts",
+          "title": "activity in one tab does not renew a different tab session"
+        },
+        {
+          "file": "apps/web/e2e/idle-session.spec.ts",
+          "title": "a sole copy remains available only for encrypted backup until normal vault unlock"
+        },
+        {
+          "file": "apps/web/e2e/passphrase-vault.spec.ts",
+          "title": "encrypted seller vault survives reload, rejects a wrong passphrase, then unlocks the same keys"
+        }
+      ],
+      "userDocs": [
+        "docs/user/session-security.md",
+        "docs/user/privacy-limits.md"
+      ],
+      "evidence": "(cd apps/web && npx vitest run src/lib/session.idleLock.test.ts src/lib/keyVault.test.ts src/AppShell.idleClock.test.tsx src/AppLean.test.tsx --coverage=false)",
+      "limits": "Run results: session.idleLock.test 21 passed, keyVault.test 24 passed, AppShell.idleClock.test 70 passed, AppLean.test 15 passed. Proves idle, sleep and clock-rollback locking, wiping of borrowed key copies, step-up for sensitive actions, and that a sole unsaved copy is retained for backup only instead of being wiped. Isolation is within one origin and one browser profile; it does not defend against a compromised page, extensions, malware or someone using an unlocked device. Keys are in JS memory while a session is active. Browser specs were not run by this worker."
+    },
+    {
+      "id": "retention-controls",
+      "agentsPhrase": "retention controls",
+      "status": "verified",
+      "sources": [
+        "apps/web/src/lib/metadataRetention.ts",
+        "apps/web/src/components/MetadataRetentionControls.tsx",
+        "apps/web/src/lib/useInvoicePreviewRetention.ts",
+        "apps/web/src/lib/invoiceDraft.ts",
+        "apps/web/src/views/Settings.tsx",
+        "apps/web/src/views/CreateInvoice.tsx"
+      ],
+      "tests": [
+        {
+          "file": "apps/web/src/lib/metadataRetention.test.ts",
+          "title": "requires the exact preview, rejects stale previews and cannot replay approval"
+        },
+        {
+          "file": "apps/web/src/lib/metadataRetention.test.ts",
+          "title": "accepts only supported delays and touches only its dedicated preference key"
+        },
+        {
+          "file": "apps/web/src/views/Settings.retention.test.tsx",
+          "title": "saves each preference separately and immediately, and announces the result"
+        },
+        {
+          "file": "apps/web/src/lib/invoiceDraft.retention.test.ts",
+          "title": "removes the draft record when the seller keys are cleared explicitly"
+        }
+      ],
+      "browserSpecs": [
+        {
+          "file": "apps/web/e2e/retention-resume.spec.ts",
+          "title": "returning from suspension preserves a default-off preview"
+        },
+        {
+          "file": "apps/web/e2e/retention-resume.spec.ts",
+          "title": "resume rereads revoked cleanup consent without a delivered storage event"
+        }
+      ],
+      "userDocs": [
+        "docs/user/product-guide.md",
+        "docs/specs/19-local-metadata-retention.md"
+      ],
+      "evidence": "(cd apps/web && npx vitest run src/lib/metadataRetention.test.ts src/views/Settings.retention.test.tsx src/lib/invoiceDraft.retention.test.ts --coverage=false)",
+      "limits": "Retention is opt-in expiry of on-screen invoice previews and draft/proof metadata; default is off. Does not delete payment, receipt, vault or backup records, and does not prove browser storage is physically erased. No anonymity claim."
+    },
+    {
+      "id": "external-wallet-disclosure",
+      "agentsPhrase": "external wallet disclosure",
+      "status": "verified",
+      "sources": [
+        "apps/web/src/lib/walletDisclosure.ts",
+        "apps/web/src/components/WalletDisclosure.tsx",
+        "apps/web/src/lib/wallet.ts",
+        "apps/web/src/lib/useWalletPrivacy.ts",
+        "apps/web/src/views/Pay.tsx"
+      ],
+      "tests": [
+        {
+          "file": "apps/web/src/components/WalletDisclosure.test.tsx",
+          "title": "presents account access before any provider request and only proceeds after explicit continue"
+        },
+        {
+          "file": "apps/web/src/lib/wallet.disclosure.test.ts",
+          "title": "refuses the transaction before provider reads or sends when disclosure is declined"
+        },
+        {
+          "file": "apps/web/src/lib/wallet.disclosure.test.ts",
+          "title": "sends and journals the captured request even if the caller edits its objects while reviewing"
+        },
+        {
+          "file": "apps/web/src/lib/walletDisclosure.callsites.test.ts",
+          "title": "each call passes its hook-backed disclosure option"
+        }
+      ],
+      "browserSpecs": [
+        {
+          "file": "apps/web/e2e/core-journey.spec.ts",
+          "title": "core journey: keys -> signed invoice -> consented payment -> scan -> bound receipt -> sweep -> backup -> independent restore"
+        }
+      ],
+      "userDocs": [
+        "docs/user/review-and-pay-an-invoice.md",
+        "docs/user/privacy-limits.md"
+      ],
+      "evidence": "(cd apps/web && npx vitest run src/components/WalletDisclosure.test.tsx src/lib/wallet.disclosure.test.ts src/lib/walletDisclosure.callsites.test.ts --coverage=false)",
+      "limits": "Only injected test providers were exercised; real wallet extensions and hardware wallets were not run (RELEASE_READINESS \"Not run\"). The wallet and its provider still see accounts, chain and each approved request. No anonymity claim."
+    },
+    {
+      "id": "rpc-provider-disclosure-p14",
+      "agentsPhrase": "RPC provider disclosure (conversational P14, explicitly included in beta/v1.0)",
+      "status": "verified",
+      "sources": [
+        "apps/web/src/lib/scanPrivacy.ts",
+        "apps/web/src/components/Disclosure.tsx",
+        "apps/web/src/views/Settings.tsx",
+        "apps/web/src/views/Scan.tsx",
+        "apps/web/src/views/About.tsx"
+      ],
+      "tests": [
+        {
+          "file": "apps/web/src/lib/scanPrivacy.test.ts",
+          "title": "names what each party learns and never claims anonymity or unlinkability"
+        },
+        {
+          "file": "apps/web/src/lib/scanPrivacy.test.ts",
+          "title": "says that block reads still show both RPCs exactly how far the scan got, even with windows (L3-F5)"
+        },
+        {
+          "file": "apps/web/src/views/Scan.privacy.test.tsx",
+          "title": "queries announcements only in whole aligned windows by default and shows what each party learns"
+        },
+        {
+          "file": "apps/web/src/components/Disclosure.relayerIp.test.ts",
+          "title": "says the same on the Sweep screen, where the relayer is chosen, and in the user guide"
+        }
+      ],
+      "browserSpecs": [],
+      "userDocs": [
+        "docs/user/privacy-limits.md",
+        "docs/user/receive-and-scan.md",
+        "docs/user/sweep-and-gas-privacy.md"
+      ],
+      "evidence": "(cd apps/web && npx vitest run src/lib/scanPrivacy.test.ts src/views/Scan.privacy.test.tsx src/components/Disclosure.relayerIp.test.ts --coverage=false)",
+      "limits": "Disclosure copy and request shapes are asserted against mock RPCs. Real public testnet RPC providers were not exercised. Windows and cover lookups reduce, not remove, what a provider learns; block reads still reveal scan position. No anonymity claim."
+    },
+    {
+      "id": "consent",
+      "agentsPhrase": "consent",
+      "status": "verified",
+      "sources": [
+        "apps/web/src/lib/walletDisclosure.ts",
+        "apps/web/src/lib/scanPrivacy.ts",
+        "apps/web/src/views/Scan.tsx",
+        "apps/web/src/views/Sweep.tsx",
+        "apps/web/src/views/Settings.tsx",
+        "apps/web/src/lib/metadataRetention.ts"
+      ],
+      "tests": [
+        {
+          "file": "apps/web/src/views/Scan.privacy.test.tsx",
+          "title": "blocks the scan, sending nothing, when the saved cover choice cannot be read"
+        },
+        {
+          "file": "apps/web/src/views/Sweep.privacy.test.tsx",
+          "title": "behind a required local proxy, reads nothing from the Settings RPC until the user asks, then exactly the balance"
+        },
+        {
+          "file": "apps/web/src/views/Sweep.privacy.test.tsx",
+          "title": "sends nothing when another tab saved a different RPC after Sweep opened (W3 stale consent)"
+        },
+        {
+          "file": "apps/web/src/lib/walletDisclosure.test.ts",
+          "title": "requires an explicit decision and keeps approval bound to host lifecycle"
+        }
+      ],
+      "browserSpecs": [
+        {
+          "file": "apps/web/e2e/core-journey.spec.ts",
+          "title": "core journey: keys -> signed invoice -> consented payment -> scan -> bound receipt -> sweep -> backup -> independent restore"
+        },
+        {
+          "file": "apps/web/e2e/retention-resume.spec.ts",
+          "title": "resume rereads revoked cleanup consent without a delivered storage event"
+        }
+      ],
+      "userDocs": [
+        "docs/user/privacy-limits.md",
+        "docs/user/receive-and-scan.md"
+      ],
+      "evidence": "(cd apps/web && npx vitest run src/views/Scan.privacy.test.tsx src/views/Sweep.privacy.test.tsx src/lib/walletDisclosure.test.ts --coverage=false)",
+      "limits": "Consent here is per-action or per-setting prompts and opt-ins within the app; tests use mock RPCs and providers. Not a legal consent record and not an anonymity guarantee."
+    },
+    {
+      "id": "local-filtering",
+      "agentsPhrase": "local filtering",
+      "status": "verified",
+      "sources": [
+        "apps/web/src/lib/scanSpam.ts",
+        "apps/web/src/lib/scanMatches.ts",
+        "apps/web/src/lib/scanPrivacy.ts",
+        "apps/web/src/lib/scanClient.ts",
+        "apps/web/src/views/Scan.tsx"
+      ],
+      "tests": [
+        {
+          "file": "apps/web/src/lib/scanSpam.test.ts",
+          "title": "drops nothing: every input lands in exactly one lane, whatever the flood"
+        },
+        {
+          "file": "apps/web/src/lib/scanSpam.test.ts",
+          "title": "with the local spam score off, keeps chain order, flags nothing and still drops nothing"
+        },
+        {
+          "file": "apps/web/src/lib/scanPrivacy.test.ts",
+          "title": "only ever asks for whole grid-aligned windows and discards out-of-range logs locally"
+        },
+        {
+          "file": "apps/web/src/lib/scanPrivacy.test.ts",
+          "title": "applies the router caller filter to indexer records locally (L4-01)"
+        }
+      ],
+      "browserSpecs": [],
+      "userDocs": [
+        "docs/user/receive-and-scan.md",
+        "docs/user/privacy-limits.md"
+      ],
+      "evidence": "(cd apps/web && npx vitest run src/lib/scanSpam.test.ts src/lib/scanPrivacy.test.ts src/lib/scanMatches.test.ts --coverage=false)",
+      "limits": "Spam scoring is a heuristic that only reorders; view-tag matching and window filtering are done in the browser. Does not prove a provider cannot see the payment-specific lookups that follow a match. No lean-profile browser spec cites this directly."
+    },
+    {
+      "id": "tor-compatibility-truthful-network-disclosure",
+      "agentsPhrase": "Tor compatibility and truthful network disclosures",
+      "status": "partial",
+      "sources": [
+        "apps/web/src/lib/scanPrivacy.ts",
+        "apps/web/src/views/Settings.tsx",
+        "apps/web/src/components/Disclosure.tsx"
+      ],
+      "tests": [
+        {
+          "file": "apps/web/src/lib/scanPrivacy.test.ts",
+          "title": "names what each party learns and never claims anonymity or unlinkability"
+        },
+        {
+          "file": "apps/web/src/lib/scanPrivacy.test.ts",
+          "title": "requireProxy blocks a direct scan instead of silently downgrading"
+        },
+        {
+          "file": "apps/web/src/views/Settings.scanPrivacy.test.tsx",
+          "title": "explains the browser limits plainly and never claims anonymity"
+        },
+        {
+          "file": "apps/web/src/views/Scan.privacy.test.tsx",
+          "title": "never falls back to the Settings RPCs when the local proxy endpoint is down"
+        }
+      ],
+      "browserSpecs": [
+        {
+          "file": "apps/web/e2e/https-rpc-compatibility.spec.ts",
+          "title": "HTTPS invoice review and selected RPC health check with the Tor Browser scan preference"
+        }
+      ],
+      "userDocs": [
+        "docs/user/privacy-limits.md",
+        "deploy/TOR.md"
+      ],
+      "evidence": "(cd apps/web && npx vitest run src/lib/scanPrivacy.test.ts src/views/Settings.scanPrivacy.test.tsx src/views/Scan.privacy.test.tsx --coverage=false)",
+      "limits": "Proves the Tor Browser / local-proxy preference changes disclosure copy truthfully (states GhostPay cannot verify Tor or SOCKS) and that required-proxy never silently downgrades to direct. The browser spec runs in ordinary Chromium and says it cannot certify Tor routing. Nothing proves behaviour in real Tor Browser. No anonymity claim.",
+      "gap": "Tor Browser acceptance never run (docs/engineering/RELEASE_READINESS_20261126.md:82 \"Not run\"); the only Tor-labelled browser spec uses ordinary Chromium (apps/web/e2e/https-rpc-compatibility.spec.ts:13-14); onion service in deploy/TOR.md is untested (docs/user/privacy-limits.md:65). Transport is a user-declared preference (apps/web/src/lib/scanPrivacy.ts:10-11), so compatibility is unproven.",
+      "followUp": "Separate core follow-up: run and record a Tor Browser acceptance pass (scan, pay, sweep with the Tor Browser preference) before any Tor compatibility claim beyond the disclosure copy."
+    },
+    {
+      "id": "sweep-linkability-warnings",
+      "agentsPhrase": "sweep linkability warnings",
+      "status": "verified",
+      "sources": [
+        "apps/web/src/lib/sweep.ts",
+        "apps/web/src/views/Sweep.tsx",
+        "apps/web/src/components/Disclosure.tsx"
+      ],
+      "tests": [
+        {
+          "file": "apps/web/src/lib/sweep.test.ts",
+          "title": "classifies destinations for the linkability warning"
+        },
+        {
+          "file": "apps/web/src/views/Sweep.test.tsx",
+          "title": "shows the on-chain balance, the linkability notice, and sweeps directly with a verified signed transaction"
+        },
+        {
+          "file": "apps/web/src/views/Sweep.test.tsx",
+          "title": "warns, without blocking, when the destination is another one-time address of these keys"
+        },
+        {
+          "file": "apps/web/src/components/Disclosure.relayerIp.test.ts",
+          "title": "says the same on the Sweep screen, where the relayer is chosen, and in the user guide"
+        }
+      ],
+      "browserSpecs": [
+        {
+          "file": "apps/web/e2e/core-journey.spec.ts",
+          "title": "core journey: keys -> signed invoice -> consented payment -> scan -> bound receipt -> sweep -> backup -> independent restore"
+        }
+      ],
+      "userDocs": [
+        "docs/user/sweep-and-gas-privacy.md",
+        "docs/user/privacy-limits.md"
+      ],
+      "evidence": "(cd apps/web && npx vitest run src/lib/sweep.test.ts src/views/Sweep.test.tsx src/components/Disclosure.relayerIp.test.ts --coverage=false)",
+      "limits": "Warnings tell the user the payer can follow the sweep and that destination reuse links addresses; they do not prevent linking. Browser spec covers the sweep journey, not the warning text specifically. A \"new\" destination classification cannot prove on-chain freshness. No anonymity claim."
+    },
+    {
+      "id": "selective-disclosure-evidence",
+      "agentsPhrase": "selective-disclosure evidence",
+      "status": "verified",
+      "sources": [
+        "apps/web/src/lib/receipts.ts",
+        "apps/web/src/components/ReceiptPanel.tsx",
+        "apps/web/src/lib/paymentKeyExport.ts",
+        "apps/web/src/components/StealthExportPayment.tsx",
+        "apps/web/src/views/Scan.tsx"
+      ],
+      "tests": [
+        {
+          "file": "apps/web/src/lib/receipts.test.ts",
+          "title": "binds a valid seller attestation to the exact invoice facts and optional payer transaction"
+        },
+        {
+          "file": "apps/web/src/components/ReceiptPanel.invoice.test.tsx",
+          "title": "loads a real signed invoice, previews it, requires separate consent and exports a verified bound receipt"
+        },
+        {
+          "file": "apps/web/src/components/ReceiptPanel.profile.test.tsx",
+          "title": "lean: the sign handler itself refuses an unbound receipt"
+        },
+        {
+          "file": "apps/web/src/components/StealthExportPayment.test.tsx",
+          "title": "downloads the public record without re-authentication or any request"
+        }
+      ],
+      "browserSpecs": [
+        {
+          "file": "apps/web/e2e/individual-stealth-export.spec.ts",
+          "title": "payment details: public record holds no key; encrypted keypair after vault re-auth; raw key only after the second confirmation"
+        }
+      ],
+      "userDocs": [
+        "docs/user/reconciliation-and-receipts.md",
+        "docs/user/privacy-limits.md"
+      ],
+      "evidence": "(cd apps/web && npx vitest run src/lib/receipts.test.ts src/components/ReceiptPanel.invoice.test.tsx src/components/ReceiptPanel.profile.test.tsx src/components/StealthExportPayment.test.tsx --coverage=false)",
+      "limits": "Per-payment evidence only: a seller-signed receipt bound to one validated invoice and one payment, and a per-payment public record / encrypted key export. No per-field or zero-knowledge disclosure; a receipt reveals the invoice facts it binds to whoever receives it. Unit tests run under the full-profile test config except the lean-labelled ReceiptPanel.profile cases; receipt-lean spec not cited (its title is a template literal)."
+    },
+    {
+      "id": "encrypted-backups",
+      "agentsPhrase": "encrypted backups",
+      "status": "partial",
+      "sources": [
+        "apps/web/src/lib/keystore.ts",
+        "apps/web/src/lib/session.ts",
+        "apps/web/src/views/SellerKeys.tsx",
+        "apps/web/src/lib/stealthExport.ts",
+        "apps/web/src/components/StealthExportMaster.tsx",
+        "apps/web/src/components/StealthExportArchive.tsx"
+      ],
+      "tests": [
+        {
+          "file": "apps/web/src/lib/keystore.test.ts",
+          "title": "round-trips and writes versioned JSON without plaintext keys"
+        },
+        {
+          "file": "apps/web/src/lib/session.test.ts",
+          "title": "a download alone lifts the gate but is not a proven copy; verifying the exact file makes it one"
+        },
+        {
+          "file": "apps/web/src/components/StealthExportArchive.test.tsx",
+          "title": "shows the distinct count and chain before confirming and exports one encrypted archive"
+        }
+      ],
+      "browserSpecs": [
+        {
+          "file": "apps/web/e2e/backup-panel.spec.ts",
+          "title": "keeps the key backup and has no tag archive item or combined panel"
+        },
+        {
+          "file": "apps/web/e2e/recovery.spec.ts",
+          "title": "cross-browser recovery: A backup -> independent B, B re-encrypts under a new passphrase"
+        }
+      ],
+      "userDocs": [
+        "docs/user/recover-stealth-payment-keys.md",
+        "docs/user/privacy-limits.md"
+      ],
+      "evidence": "(cd apps/web && npx vitest run src/lib/keystore.test.ts src/lib/session.test.ts src/components/StealthExportArchive.test.tsx --coverage=false)",
+      "limits": "Lean offers an encrypted seller-keystore download with verify-the-exact-file, an encrypted payment-key archive and master export. Encrypted at rest with a user passphrase (scrypt + authenticated cipher); a weak passphrase or lost file is not recoverable. The backup-panel lean spec asserts the tag archive is absent, it does not prove an alternative exists.",
+      "gap": "Lean has no encrypted export/import of the local tag vault (client labels and optional scan-history texts): BackupPanel/TagArchive/tagArchive.ts are mounted only by full App.tsx (apps/web/src/App.tsx:26 sellerArchive={<BackupPanel />}; SellerKeys renders props.archive at apps/web/src/views/SellerKeys.tsx:710) and rejected from the lean bundle by apps/web/scripts/localBuildProfile.mjs:121. Lean Scan still writes tags to the vault (apps/web/src/views/Scan.tsx:591-632), so labels are lost if the browser profile is wiped.",
+      "followUp": "Separately scoped core work: add a lean-safe encrypted tag/label backup (or explicitly document that lean tags are non-portable) without importing full-only BackupPanel."
+    },
+    {
+      "id": "independent-recovery",
+      "agentsPhrase": "independent recovery",
+      "status": "verified",
+      "sources": [
+        "scripts/recovery/stealth-export-recover.mjs",
+        "apps/web/src/lib/keystore.ts",
+        "apps/web/src/lib/paymentKeyExport.ts",
+        "apps/web/src/components/StealthExportRecovery.tsx"
+      ],
+      "tests": [
+        {
+          "file": "scripts/recovery/seller-keystore-recover.test.mjs",
+          "title": "offline recovery of a seller keystore in a fresh directory with no GhostPay packages or repository access"
+        },
+        {
+          "file": "scripts/recovery/stealth-export-recover.test.mjs",
+          "title": "offline recovery works in a fresh directory with no GhostPay packages or repository access"
+        },
+        {
+          "file": "scripts/recovery/seller-keystore-recover.test.mjs",
+          "title": "cross-implementation: the built @ghostpay/ux-vault codec and this reader accept the same keystores"
+        },
+        {
+          "file": "apps/web/src/components/StealthExportRecovery.test.tsx",
+          "title": "lists verified payment keys in a fresh session with no keys, and downloads one raw key only after a second confirmation"
+        }
+      ],
+      "browserSpecs": [
+        {
+          "file": "apps/web/e2e/independent-keystore-recovery.spec.ts",
+          "title": "a keystore from a closed browser profile is recovered without GhostPay code, then restored in a fresh profile"
+        },
+        {
+          "file": "apps/web/e2e/stealth-archive-recovery.spec.ts",
+          "title": "archive and master backup export behind re-authentication; a fresh browser recovers the payment key and the master keys"
+        }
+      ],
+      "userDocs": [
+        "docs/user/recover-stealth-payment-keys.md"
+      ],
+      "evidence": "node --test scripts/recovery/seller-keystore-recover.test.mjs scripts/recovery/stealth-export-recover.test.mjs && (cd apps/web && npx vitest run src/components/StealthExportRecovery.test.tsx --coverage=false)",
+      "limits": "Recovery needs the user's backup file and passphrase; nothing recovers a lost passphrase. Standalone readers are tested against generated TEST-ONLY vectors; the anvil-backed scripts/recovery/raw-key-anvil.test.mjs and erc20-backup-recovery.test.mjs are not cited. Does not prove funds are spendable on a live chain."
+    },
+    {
+      "id": "qualified-privacy-settings-no-silent-downgrade",
+      "agentsPhrase": "qualified privacy settings and no silent downgrades",
+      "status": "verified",
+      "sources": [
+        "apps/web/src/lib/settings.ts",
+        "apps/web/src/lib/settingsExchange.ts",
+        "apps/web/src/views/Settings.tsx"
+      ],
+      "tests": [
+        {
+          "file": "apps/web/src/lib/settingsExchange.test.ts",
+          "title": "confirms %s"
+        },
+        {
+          "file": "apps/web/src/lib/settingsExchange.test.ts",
+          "title": "is all-or-nothing: a stale basis, forged selection or tampered preview throws without a partial result"
+        },
+        {
+          "file": "apps/web/src/views/Settings.exchange.test.tsx",
+          "title": "asks for a second confirmation before changing the relayer or signer trust"
+        },
+        {
+          "file": "apps/web/src/lib/settings.test.ts",
+          "title": "never stores key material fields"
+        }
+      ],
+      "browserSpecs": [],
+      "userDocs": [
+        "docs/user/privacy-limits.md",
+        "docs/user/session-security.md"
+      ],
+      "evidence": "(cd apps/web && npx vitest run src/lib/settingsExchange.test.ts src/views/Settings.exchange.test.tsx src/lib/settings.test.ts --coverage=false)",
+      "limits": "Covers imported device-settings (my-devices QR): weaker preferences (longer idle lock, address-bar retention, shorter delays), RPC, relayer and signer-trust changes need an explicit second confirmation and apply atomically. 'confirms %s' is an it.each title (four cases). Settings typed directly by the user are validated but not warned as weaker. Not a proof against a user who confirms."
+    },
+    {
+      "id": "no-accounts-telemetry-remote-custody",
+      "agentsPhrase": "No mandatory accounts, identifying telemetry or remote custody",
+      "status": "verified",
+      "sources": [
+        "apps/web/src/lib/relayerClient.ts",
+        "apps/web/src/lib/defaultServices.ts",
+        "apps/web/index.html",
+        "apps/web/package.json",
+        "apps/relayer/package.json",
+        "apps/web/src/lib/settings.ts"
+      ],
+      "tests": [
+        {
+          "file": "apps/web/src/privacyInvariants.test.ts",
+          "title": "contains no analytics, telemetry, beacon or fingerprinting-API client"
+        },
+        {
+          "file": "apps/web/src/privacyInvariants.test.ts",
+          "title": "embeds no fixed third-party origin (RPC, relayer and Esplora URLs are user-supplied at runtime)"
+        },
+        {
+          "file": "apps/web/src/privacyInvariants.test.ts",
+          "title": "issues fetch() only from the two audited call sites (everything else uses the injected fetchFn or RPC client)"
+        },
+        {
+          "file": "apps/web/src/privacyInvariants.test.ts",
+          "title": "keeps the log schema a closed allowlist with no address, amount, signature or IP field"
+        }
+      ],
+      "browserSpecs": [
+        {
+          "file": "apps/web/e2e/network-isolation.spec.ts",
+          "title": "startup hash omits cookies, referrers and fragment identifiers in real browser requests"
+        }
+      ],
+      "userDocs": [
+        "docs/user/privacy-limits.md"
+      ],
+      "evidence": "(cd apps/web && npx vitest run src/privacyInvariants.test.ts --coverage=false)",
+      "limits": "Static source and package scans plus relayer log-schema checks; they show no analytics client, no fixed third-party origin and a closed set of fetch sites. Noncustody follows from keys staying client-side and is not asserted by a single dedicated test. A user-chosen relayer or RPC still sees request metadata. No anonymity claim."
+    },
+    {
+      "id": "pseudonymous-identity-separation-crypto-verification",
+      "agentsPhrase": "pseudonymous payment identities, identity separation and cryptographic identity verification",
+      "status": "verified",
+      "sources": [
+        "apps/web/src/lib/session.ts",
+        "apps/web/src/lib/invoiceCreate.ts",
+        "apps/web/src/views/Pay.tsx",
+        "apps/web/src/lib/settings.ts",
+        "packages/invoice-schema/src/sign.ts"
+      ],
+      "tests": [
+        {
+          "file": "packages/invoice-schema/src/sign.test.ts",
+          "title": "produces a 64-byte low-s signature that verifies independently"
+        },
+        {
+          "file": "packages/invoice-schema/src/pinnedSigner.test.ts",
+          "title": "rejects a different self-signed payee despite its valid signature"
+        },
+        {
+          "file": "apps/web/src/lib/session.test.ts",
+          "title": "rejects reuse of an invoice-signing scalar as a spending or viewing key"
+        },
+        {
+          "file": "apps/web/src/lib/invoiceCreate.test.ts",
+          "title": "builds a signed link that parses back with a valid, unpinned signature"
+        }
+      ],
+      "browserSpecs": [
+        {
+          "file": "apps/web/e2e/core-journey.spec.ts",
+          "title": "core journey: keys -> signed invoice -> consented payment -> scan -> bound receipt -> sweep -> backup -> independent restore"
+        }
+      ],
+      "userDocs": [
+        "docs/user/seller-privacy.md",
+        "docs/user/merchant-profiles.md"
+      ],
+      "evidence": "(cd packages/invoice-schema && npx vitest run src/sign.test.ts src/pinnedSigner.test.ts --coverage=false) && (cd apps/web && npx vitest run src/lib/session.test.ts src/lib/invoiceCreate.test.ts --coverage=false)",
+      "limits": "Retained core is ordinary invoice signing keys kept distinct from spending/viewing keys, signature verification and optional pinned-signer checks in lean Pay/Settings. A signing key is a pseudonym, not anonymity; whoever sees invoices can link them by signer key. GhostID offline review and remote merchant profile pins (apps/web/src/lib/merchantIdentity.ts, MerchantProfilePanel) are full-profile only and deliberately not cited. Package tests run in packages/invoice-schema."
+    },
+    {
+      "id": "exact-amount-parsing-integer-bounds",
+      "agentsPhrase": "preserve exact amount parsing despite stopping fiat conversion",
+      "status": "verified",
+      "sources": [
+        "apps/web/src/lib/format.ts",
+        "apps/web/src/lib/invoiceCreate.ts",
+        "packages/payment-uri/src/decimal.ts"
+      ],
+      "tests": [
+        {
+          "file": "apps/web/src/lib/format.test.ts",
+          "title": "parses strictly without rounding"
+        },
+        {
+          "file": "apps/web/src/lib/format.test.ts",
+          "title": "rejects bad decimals"
+        },
+        {
+          "file": "packages/payment-uri/src/decimal-options.test.ts",
+          "title": "accepts the shared 77-digit precision upper boundary"
+        },
+        {
+          "file": "apps/web/src/lib/invoiceCreate.test.ts",
+          "title": "validates every input"
+        }
+      ],
+      "browserSpecs": [
+        {
+          "file": "apps/web/e2e/core-journey.spec.ts",
+          "title": "core journey: keys -> signed invoice -> consented payment -> scan -> bound receipt -> sweep -> backup -> independent restore"
+        }
+      ],
+      "userDocs": [
+        "docs/user/review-and-pay-an-invoice.md"
+      ],
+      "evidence": "(cd apps/web && npx vitest run src/lib/format.test.ts src/lib/invoiceCreate.test.ts --coverage=false) && (cd packages/payment-uri && npx vitest run src/decimal-options.test.ts --coverage=false)",
+      "limits": "Exact base-unit parsing with no rounding, bounded precision (0-77 in payment-uri, <=36 in web parseUnits) and bigint arithmetic. AGENTS.md has no sentence naming amount parsing; the nearest phrase is 'GhostBridge and fiat conversion', and the obligation comes from the STOP_WORK_20261125.md Fiat conversion shared-core row. A reference rate is not an executed fiat trade; no rate or oracle correctness is claimed."
+    },
+    {
+      "id": "chain-validation-network-isolation-evm-scope",
+      "agentsPhrase": "network isolation and chain validation within approved EVM scope",
+      "status": "verified",
+      "sources": [
+        "packages/chain-adapters/src/rpc.ts",
+        "packages/chain-adapters/src/config/chains.ts",
+        "apps/web/src/lib/wallet.ts",
+        "apps/web/src/lib/txGuard.ts",
+        "apps/web/src/lib/manifest.ts",
+        "apps/web/src/lib/deployment.ts"
+      ],
+      "tests": [
+        {
+          "file": "packages/chain-adapters/src/rpc.test.ts",
+          "title": "rejects a wrong chain id (fail closed)"
+        },
+        {
+          "file": "packages/chain-adapters/src/rpc.test.ts",
+          "title": "re-checks eth_chainId once the interval has elapsed and catches a bait-and-switch"
+        },
+        {
+          "file": "packages/chain-adapters/src/config.test.ts",
+          "title": "requireEnabledChain fails closed"
+        },
+        {
+          "file": "apps/web/src/lib/wallet.test.ts",
+          "title": "refuses to send if the account or chain changed after connecting"
+        }
+      ],
+      "browserSpecs": [
+        {
+          "file": "apps/web/e2e/network-isolation.spec.ts",
+          "title": "startup hash omits cookies, referrers and fragment identifiers in real browser requests"
+        },
+        {
+          "file": "apps/web/e2e/core-journey.spec.ts",
+          "title": "invoice expiry is refused at the final pay guard: nothing reaches the wallet"
+        }
+      ],
+      "userDocs": [
+        "docs/user/ethereum-payments.md",
+        "docs/user/testnet-usage.md"
+      ],
+      "evidence": "(cd packages/chain-adapters && npx vitest run src/rpc.test.ts src/config.test.ts --coverage=false) && (cd apps/web && npx vitest run src/lib/wallet.test.ts --coverage=false)",
+      "limits": "Checks eth_chainId at connection and periodically, refuses disabled chains and wallet chain/account drift before sending. Testnets only; no chain scope expansion implied. network-isolation spec covers the startup-hash read, not RPC isolation; an RPC provider still sees the addresses it is queried for. Anvil-dependent tests are not cited."
+    },
+    {
+      "id": "local-encryption-session-isolation",
+      "agentsPhrase": "local encryption and session isolation",
+      "status": "verified",
+      "sources": [
+        "apps/web/src/lib/session.ts",
+        "apps/web/src/lib/keyVault.ts",
+        "apps/web/src/lib/appLock.ts",
+        "apps/web/src/AppShell.tsx",
+        "packages/secret-box/src/secretBox.ts"
+      ],
+      "tests": [
+        {
+          "file": "apps/web/src/lib/keyVault.test.ts",
+          "title": "stores only encrypted keystore text, never key bytes or the passphrase"
+        },
+        {
+          "file": "apps/web/src/lib/session.idleLock.test.ts",
+          "title": "wipes active asynchronous borrows on idle and rejects their late result"
+        },
+        {
+          "file": "apps/web/src/lib/session.idleLock.test.ts",
+          "title": "retains a sole copy but invalidates old guards and refuses new private-key operations immediately"
+        },
+        {
+          "file": "packages/secret-box/src/secretBox.test.ts",
+          "title": "structuredClone (postMessage / IndexedDB) yields an empty object"
+        }
+      ],
+      "browserSpecs": [
+        {
+          "file": "apps/web/e2e/idle-session.spec.ts",
+          "title": "activity in one tab does not renew a different tab session"
+        },
+        {
+          "file": "apps/web/e2e/passphrase-vault.spec.ts",
+          "title": "encrypted seller vault survives reload, rejects a wrong passphrase, then unlocks the same keys"
+        }
+      ],
+      "userDocs": [
+        "docs/user/session-security.md"
+      ],
+      "evidence": "(cd apps/web && npx vitest run src/lib/keyVault.test.ts src/lib/session.idleLock.test.ts --coverage=false) && (cd packages/secret-box && npx vitest run src/secretBox.test.ts --coverage=false)",
+      "limits": "Keys held in boxed memory, wiped on idle/clear, ciphertext-only persistence; idle lock revokes in-flight operations. Does not defend against a compromised browser, extension or malware, or an unlocked unattended device within the timeout. No multi-user team accounts (GhostTeams is stopped); this is single-user local isolation."
+    },
+    {
+      "id": "external-service-disclosure-consent-minimization",
+      "agentsPhrase": "generic external-service disclosure, consent and data minimization",
+      "status": "verified",
+      "sources": [
+        "apps/web/src/lib/scanPrivacy.ts",
+        "apps/web/src/lib/relayerClient.ts",
+        "apps/web/src/lib/defaultServices.ts",
+        "apps/web/src/components/Disclosure.tsx",
+        "apps/web/src/views/Sweep.tsx"
+      ],
+      "tests": [
+        {
+          "file": "apps/web/src/lib/scanDisclosure.test.ts",
+          "title": "no scan-path request names a user address, a recipient filter or a token contract"
+        },
+        {
+          "file": "apps/web/src/lib/scanDisclosure.test.ts",
+          "title": "only the configured endpoint roles are contacted (no silent third provider)"
+        },
+        {
+          "file": "apps/web/src/lib/scanPrivacy.test.ts",
+          "title": "sends only announcer address, event topic and the public scheme topic (outgoing-request audit)"
+        },
+        {
+          "file": "apps/web/src/views/Sweep.privacy.test.tsx",
+          "title": "behind a required local proxy, reads nothing from the Settings RPC until the user asks, then exactly the balance"
+        }
+      ],
+      "browserSpecs": [
+        {
+          "file": "apps/web/e2e/network-isolation.spec.ts",
+          "title": "startup hash omits cookies, referrers and fragment identifiers in real browser requests"
+        },
+        {
+          "file": "apps/web/e2e/network-isolation.spec.ts",
+          "title": "startup hash failure remains unavailable without retry or endpoint fallback"
+        }
+      ],
+      "userDocs": [
+        "docs/user/privacy-limits.md",
+        "docs/user/sweep-and-gas-privacy.md"
+      ],
+      "evidence": "(cd apps/web && npx vitest run src/lib/scanDisclosure.test.ts src/lib/scanPrivacy.test.ts src/views/Sweep.privacy.test.tsx --coverage=false)",
+      "limits": "Generic disclosure covers the user-configured RPC, indexer and relayer; no bridge/fiat service exists in the lean app. Matched payments still trigger payment-specific lookups visible to the provider (scanDisclosure scenario C/D). Mock endpoints only. No anonymity claim."
+    }
+  ]
+}

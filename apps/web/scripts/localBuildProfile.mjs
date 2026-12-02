@@ -2,7 +2,7 @@
 import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, posix, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { stoppedProductForModule } from './stoppedProducts.mjs';
+import { activeStoppedFlags, stoppedProductForModule, stripStoppedCatalogMessages } from './stoppedProducts.mjs';
 
 export const PROFILE_ENV = 'GHOSTPAY_LOCAL_BUILD_PROFILE';
 export const REPORT_ENV = 'GHOSTPAY_LOCAL_MODULE_REPORT';
@@ -220,8 +220,22 @@ export function localBuildProfilePlugins(opts) {
       name: 'ghostpay-local-lean-entry',
       enforce: 'pre',
       apply: 'build',
+      // Owner stop-work containment (AGENTS.md 2026-11-25): a truthy stopped-product activation flag from the process
+      // environment or any Vite env file (config.env) refuses the lean build instead of shipping a gated product.
+      configResolved(config) {
+        const active = activeStoppedFlags(config.env, opts.env);
+        if (active.length > 0) {
+          throw new Error(`lean build refuses stopped-product activation flag(s): ${active.map((f) => `${f.flag} (${f.product})`).join(', ')}`);
+        }
+      },
       resolveId(source, importer) {
         return selectAppEntry(profile, source, importer, opts.leanAppPath);
+      },
+      // Stopped-product copy in the shipped locale catalogs (apps/web/locales/*.json) is removed from the lean site.
+      transform(code, id) {
+        const path = id.replaceAll('\\', '/').split('?')[0];
+        if (!path.startsWith(`${webRoot.replaceAll('\\', '/')}/locales/`) || !path.endsWith('.json')) return undefined;
+        return { code: stripStoppedCatalogMessages(code).text, map: null };
       },
     });
   }
