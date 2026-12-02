@@ -1,0 +1,143 @@
+diff --git a/.github/workflows/contract-analysis.yml b/.github/workflows/contract-analysis.yml
+index 131e9059..1a4c9a9e 100644
+--- a/.github/workflows/contract-analysis.yml
++++ b/.github/workflows/contract-analysis.yml
+@@ -83,15 +83,21 @@ jobs:
+           status=0
+           bash "scripts/run-${ANALYZER}.sh" > "$RUNNER_TEMP/ghostpay-contract-analysis/report.log" 2>&1 || status=$?
+           printf '%s\n' "$status" > "$RUNNER_TEMP/ghostpay-contract-analysis/exit-code.txt"
++          # Owner decision (docs/audits/MYTHRIL_OWNER_DECISION_PACKET.md, option A): a Mythril issue report (runner
++          # exit 1) is judged by the disposition gate below. Any other nonzero exit (crash, kill, timeout) fails here.
++          if [[ "$ANALYZER" == mythril && "$status" -eq 1 ]]; then
++            echo "::warning::mythril reported issues; the owner-approved disposition gate decides this job"
++            exit 0
++          fi
+           exit "$status"
+       - name: Preserve bounded output and exact source/outcome metadata
+         if: always()
+         env:
+           ANALYSIS_OUTCOME: ${{ steps.analysis.outcome }}
+         run: python3 packages/contracts/scripts/collect-analysis-report.py "$RUNNER_TEMP/ghostpay-contract-analysis" "$RUNNER_TEMP/ghostpay-contract-analysis-artifact"
+-      # Report only: the runner step above keeps its exit code, so a reported issue keeps this job red. The checker
+-      # matches each issue to an owner-approved entry of docs/audits/mythril-dispositions.json; it is not the gate.
+-      - name: Check finding-specific Mythril dispositions (report only)
++      # The pass/fail authority for Mythril issue reports: every reported issue must match an owner-approved, unexpired
++      # entry of docs/audits/mythril-dispositions.json whose source, toolchain and evidence tests are current.
++      - name: Mythril disposition gate (owner-approved entries only)
+         if: always() && matrix.analyzer == 'mythril'
+         run: |
+           set -euo pipefail
+diff --git a/.github/workflows/release.yml b/.github/workflows/release.yml
+index 8a585ed6..5701a113 100644
+--- a/.github/workflows/release.yml
++++ b/.github/workflows/release.yml
+@@ -160,15 +160,26 @@ jobs:
+           set -euo pipefail
+           head="$(git rev-parse HEAD)"
+           for analyzer in echidna mythril; do
++            # Mythril exit 1 (issues reported) is accepted only when the disposition gate below passes on this
++            # commit's registry (owner decision, docs/audits/MYTHRIL_OWNER_DECISION_PACKET.md option A).
++            allowed='[0]'
++            if [[ "$analyzer" == mythril ]]; then allowed='[0,1]'; fi
+             # One JSON document; the runner exit, step outcome and both commits must all match this build.
+-            if ! jq -es --arg analyzer "$analyzer" --arg requested "$GITHUB_SHA" --arg head "$head" '
++            if ! jq -es --arg analyzer "$analyzer" --arg requested "$GITHUB_SHA" --arg head "$head" --argjson allowed "$allowed" '
+               length == 1 and (.[0] | type == "object" and .schemaVersion == 1 and .analyzer == $analyzer and
+                 .requestedCommit == $requested and .checkoutCommit == $head and .analysisOutcome == "success" and
+-                .runnerExitCode == 0 and .reportPresent == true)
++                (.runnerExitCode | type == "number") and (.runnerExitCode as $code | $allowed | any(. == $code)) and
++                .reportPresent == true)
+             ' "$RUNNER_TEMP/contract-analysis/$analyzer/metadata.json" > /dev/null; then
+               echo "::error::$analyzer evidence is missing, unsuccessful or not for $head (requested $GITHUB_SHA)"
+               exit 1
+             fi
++            if [[ "$analyzer" == mythril ]] && ! node scripts/contract-analysis/mythril-disposition-check.mjs \
++                --report "$RUNNER_TEMP/contract-analysis/mythril/report.log" \
++                --metadata "$RUNNER_TEMP/contract-analysis/mythril/metadata.json" > /dev/null; then
++              echo "::error::mythril issues are not all covered by owner-approved, current dispositions on $head"
++              exit 1
++            fi
+             echo "$analyzer passed on $head"
+           done
+       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+diff --git a/scripts/tests/contract-analysis-workflow.test.mjs b/scripts/tests/contract-analysis-workflow.test.mjs
+index f9b351f1..1266dcc9 100644
+--- a/scripts/tests/contract-analysis-workflow.test.mjs
++++ b/scripts/tests/contract-analysis-workflow.test.mjs
+@@ -66,27 +66,28 @@ test('the workflow analysis shell records and rethrows both successful and abnor
+   const directory = mkdtempSync(join(tmpdir(), 'ghostpay-analysis-exit-'));
+   try {
+     mkdirSync(join(directory, 'scripts'));
+-    for (const code of [0, 137]) {
+-      writeFileSync(join(directory, 'scripts/run-echidna.sh'), `printf 'native report\\n'\nexit ${code}\n`);
++    for (const [analyzer, code, expected] of [['echidna', 0, 0], ['echidna', 1, 1], ['echidna', 137, 137], ['mythril', 0, 0], ['mythril', 1, 0], ['mythril', 2, 2], ['mythril', 137, 137]]) {
++      writeFileSync(join(directory, `scripts/run-${analyzer}.sh`), `printf 'native report\\n'\nexit ${code}\n`);
+       const result = spawnSync('bash', ['-c', shell], {
+         cwd: directory, encoding: 'utf8', timeout: 10_000,
+-        env: { ...process.env, ANALYZER: 'echidna', RUNNER_TEMP: directory },
++        env: { ...process.env, ANALYZER: analyzer, RUNNER_TEMP: directory },
+       });
+-      assert.equal(result.status, code, result.stdout + result.stderr);
++      // Only Mythril's issue exit is handed to the disposition gate; the recorded exit code stays the runner's.
++      assert.equal(result.status, expected, `${analyzer} ${code}: ${result.stdout}${result.stderr}`);
+       assert.equal(readFileSync(join(directory, 'ghostpay-contract-analysis/exit-code.txt'), 'utf8'), `${code}\n`);
+       assert.equal(readFileSync(join(directory, 'ghostpay-contract-analysis/report.log'), 'utf8'), 'native report\n');
+     }
+   } finally { rmSync(directory, { recursive: true, force: true }); }
+ });
+ 
+-const dispositionStep = (workflow) => workflow.match(/- name: Check finding-specific Mythril dispositions \(report only\)\n {8}if: (.*)\n {8}run: \|\n((?: {10}[^\n]*\n)+)/);
++const dispositionStep = (workflow) => workflow.match(/- name: Mythril disposition gate \(owner-approved entries only\)\n {8}if: (.*)\n {8}run: \|\n((?: {10}[^\n]*\n)+)/);
+ 
+-test('the Mythril disposition check is report-only: after collection, before upload, never replacing the runner exit', () => {
++test('the Mythril disposition gate decides issue reports: after collection, before upload; other runner failures still fail', () => {
+   const workflow = readFileSync(join(root, '.github/workflows/contract-analysis.yml'), 'utf8');
+   const step = dispositionStep(workflow);
+   assert.ok(step, 'disposition step');
+   assert.equal(step[1], "always() && matrix.analyzer == 'mythril'");
+-  const order = ['name: Execute the unchanged full analyzer runner', 'name: Preserve bounded output', 'name: Check finding-specific Mythril dispositions', 'name: Upload analysis evidence']
++  const order = ['name: Execute the unchanged full analyzer runner', 'name: Preserve bounded output', 'name: Mythril disposition gate', 'name: Upload analysis evidence']
+     .map((needle) => workflow.indexOf(needle));
+   assert.ok(order.every((at) => at >= 0));
+   assert.deepEqual([...order].sort((a, b) => a - b), order);
+@@ -94,8 +95,8 @@ test('the Mythril disposition check is report-only: after collection, before upl
+   assert.match(step[2], /GITHUB_STEP_SUMMARY/);
+   // The checker writes into the uploaded artifact directory; the runner step still rethrows its own exit code.
+   assert.match(step[2], /--json-out "\$out\/disposition-check\.json" --markdown-out "\$out\/disposition-check\.md"/);
+-  assert.match(workflow, /name: Execute the unchanged full analyzer runner[\s\S]*?exit "\$status"\n\s+- name: Preserve bounded output/);
+-  assert.doesNotMatch(step[2], /run-mythril|exit-code\.txt|metadata\.json"\s*>|exit 0/);
++  assert.match(workflow, /name: Execute the unchanged full analyzer runner[\s\S]*?if \[\[ "\$ANALYZER" == mythril && "\$status" -eq 1 \]\]; then[\s\S]*?exit 0\n {10}fi\n {10}exit "\$status"\n\s+- name: Preserve bounded output/);
++  assert.doesNotMatch(step[2], /run-mythril|exit-code\.txt|metadata\.json"\s*>|exit 0|\|\| true/);
+ });
+ 
+ test('the disposition step reports the pending owner decision with a nonzero exit and summarizes unusable input', () => {
+@@ -228,10 +229,13 @@ test('the release analysis gate accepts only successful evidence of both analyze
+   const directory = mkdtempSync(join(tmpdir(), 'ghostpay-release-analysis-'));
+   const evidence = (analyzer) => join(directory, 'contract-analysis', analyzer, 'metadata.json');
+   // Produce evidence with the real collector, as the contract-analysis job does after a run.
+-  const collect = (analyzer, outcome, code) => {
++  // A clean Mythril report has one analysis document per runner target; the release gate re-checks it.
++  const cleanMythril = `${Array(5).fill(JSON.stringify({ error: null, issues: [], success: true })).join('\n')}\n`;
++  const recordedMythril = gunzipSync(readFileSync(join(root, 'docs/audits/data/mythril-disposition-gate-20261202/ci-15233488485-fd5e5911/report.log.gz')));
++  const collect = (analyzer, outcome, code, report = analyzer === 'mythril' ? cleanMythril : `${analyzer} report\n`) => {
+     const input = join(directory, `input-${analyzer}`);
+     rmSync(input, { recursive: true, force: true }); mkdirSync(input);
+-    writeFileSync(join(input, 'report.log'), `${analyzer} report\n`);
++    writeFileSync(join(input, 'report.log'), report);
+     if (code !== undefined) writeFileSync(join(input, 'exit-code.txt'), `${code}\n`);
+     const result = spawnSync('python3', [join(scripts, 'collect-analysis-report.py'), input, join(directory, 'contract-analysis', analyzer)], {
+       cwd: root, encoding: 'utf8', timeout: 10_000,
+@@ -260,6 +264,13 @@ test('the release analysis gate accepts only successful evidence of both analyze
+       collect(analyzer, 'cancelled'); rejects('cancelled analyzer without exit code');
+       collect(analyzer, 'skipped'); rejects('skipped analyzer');
+       collect(analyzer, 'success', 1); rejects('nonzero exit despite success outcome');
++      collect(analyzer, 'success', 2); rejects('abnormal exit despite success outcome');
++      if (analyzer === 'mythril') {
++        // Issues reported (exit 1) pass only through owner-approved dispositions; the committed entries are pending.
++        collect(analyzer, 'success', 1, recordedMythril); rejects('issues awaiting owner approval');
++        collect(analyzer, 'success', 0, recordedMythril); rejects('issues with a clean exit code');
++        collect(analyzer, 'success', 0, `${analyzer} report\n`); rejects('no analysis documents');
++      }
+       collect(analyzer, 'failure', 0); rejects('failed outcome despite zero exit');
+       rmSync(join(directory, 'contract-analysis', analyzer), { recursive: true }); rejects('absent evidence');
+       const edits = {
