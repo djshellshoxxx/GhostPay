@@ -68,6 +68,7 @@ async function scanWithBrokenStorage(setup: Setup): Promise<{ readonly saved: un
   const slot = `ghostpay.reconciliation.presence.v1.${hash}`;
   if (setup.presence !== undefined) window.localStorage.setItem(slot, setup.presence);
   if (setup.locks !== false) installTestLocks();
+  else Reflect.deleteProperty(navigator, 'locks');
   setup.before?.(slot, `ghostpay:reconciliation-presence:v1:${hash}`);
   failIndexedDb();
   const checkpoints = memoryCheckpoints();
