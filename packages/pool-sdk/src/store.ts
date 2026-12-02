@@ -35,6 +35,18 @@ export function restoreNotes(withSeed: WithSeed, records: readonly NoteRecord[])
 const STORE_SALT = new TextEncoder().encode('ghostpay/shielded-pool/store/v1');
 const AAD = new TextEncoder().encode('ghostpay/pool-notes/v1');
 
+/**
+ * Import-boundary resource bounds. Export refuses anything import would refuse, so a sealed store or
+ * seed backup is never an unopenable sole copy. v1 always used a 12-byte IV and a 16-byte salt.
+ */
+export const MAX_NOTE_RECORDS = 65_536;
+/** Characters of a sealed note store; ~260 characters per maximal record, base64-expanded. */
+export const MAX_NOTE_STORE_CHARS = 32 * 1024 * 1024;
+export const MAX_SEED_BYTES = 1024;
+const MAX_SEED_BACKUP_CHARS = 4096;
+const IV_BYTES = 12;
+const SALT_BYTES = 16;
+
 // Standard padded base64, identical to v1 exports, without a Node-only Buffer global.
 // Use a loop rather than a spread so larger note stores do not exceed argument limits.
 const b64 = (u: Uint8Array): string => {
@@ -67,12 +79,24 @@ async function storeKey(withSeed: WithSeed, usage: KeyUsage[]): Promise<CryptoKe
  * @security Confidentiality of note metadata (values, labels) at rest; secrets are never stored.
  */
 export async function sealNotes(withSeed: WithSeed, records: readonly NoteRecord[], rng: RandomSource = globalThis.crypto): Promise<string> {
+  // Refuse before key derivation or randomness: never seal a store that openNotes would reject.
+  if (!Array.isArray(records) || records.length > MAX_NOTE_RECORDS) fail('INVALID_INPUT', 'too many note records');
+  let valid: NoteRecord[];
+  try {
+    valid = records.map(validateRecord);
+  } catch {
+    return fail('INVALID_INPUT', 'invalid note record');
+  }
   const key = await storeKey(withSeed, ['encrypt']);
-  const iv = new Uint8Array(12);
+  const iv = new Uint8Array(IV_BYTES);
   rng.getRandomValues(iv);
-  const pt = new TextEncoder().encode(JSON.stringify({ v: 1, records }));
+  const pt = new TextEncoder().encode(JSON.stringify({ v: 1, records: valid }));
   const ct = new Uint8Array(await globalThis.crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: AAD }, key, pt));
-  return JSON.stringify({ v: 1, iv: b64(iv), ct: b64(ct) });
+  const out = JSON.stringify({ v: 1, iv: b64(iv), ct: b64(ct) });
+  // Parity guard: unreachable while MAX_NOTE_RECORDS maximal records fit within the import bound.
+  /* c8 ignore next */
+  if (out.length > MAX_NOTE_STORE_CHARS) fail('INVALID_INPUT', 'note store too large');
+  return out;
 }
 
 /**
@@ -82,12 +106,15 @@ export async function sealNotes(withSeed: WithSeed, records: readonly NoteRecord
  */
 export async function openNotes(withSeed: WithSeed, blob: string): Promise<NoteRecord[]> {
   try {
+    if (typeof blob !== 'string' || blob.length > MAX_NOTE_STORE_CHARS) throw new Error('size');
     const o = JSON.parse(blob) as { v?: unknown; iv?: unknown; ct?: unknown };
-    if (o.v !== 1 || typeof o.iv !== 'string' || typeof o.ct !== 'string') throw new Error('shape');
+    if (typeof o !== 'object' || o === null || o.v !== 1 || typeof o.iv !== 'string' || typeof o.ct !== 'string') throw new Error('shape');
+    const iv = unb64(o.iv);
+    if (iv.length !== IV_BYTES) throw new Error('iv');
     const key = await storeKey(withSeed, ['decrypt']);
-    const pt = await globalThis.crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(o.iv), additionalData: AAD }, key, unb64(o.ct));
+    const pt = await globalThis.crypto.subtle.decrypt({ name: 'AES-GCM', iv, additionalData: AAD }, key, unb64(o.ct));
     const inner = JSON.parse(new TextDecoder().decode(pt)) as { v?: unknown; records?: unknown };
-    if (inner.v !== 1 || !Array.isArray(inner.records)) throw new Error('shape');
+    if (typeof inner !== 'object' || inner === null || inner.v !== 1 || !Array.isArray(inner.records) || inner.records.length > MAX_NOTE_RECORDS) throw new Error('shape');
     return (inner.records as unknown[]).map(validateRecord);
   } catch {
     return fail('STORE_CORRUPT', 'note store could not be opened');
@@ -140,11 +167,13 @@ export async function exportSeedEncrypted(withSeed: WithSeed, passphrase: string
   // Match the minimum accepted by deriveNoteSecrets; do not export unusable recovery material.
   const copy = withSeed((seed) => {
     if (seed.length < 16) fail('INVALID_INPUT', 'seed too short');
+    // Import refuses longer seeds; do not export an unopenable backup.
+    if (seed.length > MAX_SEED_BYTES) fail('INVALID_INPUT', 'seed too long');
     return Uint8Array.from(seed);
   });
   try {
-    const salt = new Uint8Array(16);
-    const iv = new Uint8Array(12);
+    const salt = new Uint8Array(SALT_BYTES);
+    const iv = new Uint8Array(IV_BYTES);
     rng.getRandomValues(salt);
     rng.getRandomValues(iv);
     const raw = scrypt(new TextEncoder().encode(passphrase), salt, { N: 2 ** logN, r: 8, p: 1, dkLen: 32 });
@@ -164,18 +193,23 @@ export async function exportSeedEncrypted(withSeed: WithSeed, passphrase: string
 /** Restores a seed from {@link exportSeedEncrypted}. @throws PoolSdkError `STORE_CORRUPT` on a wrong passphrase or tampering. */
 export async function importSeedEncrypted(blob: string, passphrase: string): Promise<SecretBox> {
   try {
+    if (typeof blob !== 'string' || blob.length > MAX_SEED_BACKUP_CHARS) throw new Error('size');
     const o = JSON.parse(blob) as { v?: unknown; logN?: unknown; salt?: unknown; iv?: unknown; ct?: unknown };
-    if (o.v !== 1 || !isSeedBackupLogN(o.logN) || typeof o.salt !== 'string' || typeof o.iv !== 'string' || typeof o.ct !== 'string') throw new Error('shape');
-    const raw = scrypt(new TextEncoder().encode(passphrase), unb64(o.salt), { N: 2 ** o.logN, r: 8, p: 1, dkLen: 32 });
+    if (typeof o !== 'object' || o === null || o.v !== 1 || !isSeedBackupLogN(o.logN) || typeof o.salt !== 'string' || typeof o.iv !== 'string' || typeof o.ct !== 'string') throw new Error('shape');
+    // Check fixed v1 lengths before spending scrypt memory/time on the input.
+    const salt = unb64(o.salt);
+    const iv = unb64(o.iv);
+    if (salt.length !== SALT_BYTES || iv.length !== IV_BYTES) throw new Error('shape');
+    const raw = scrypt(new TextEncoder().encode(passphrase), salt, { N: 2 ** o.logN, r: 8, p: 1, dkLen: 32 });
     let key: CryptoKey;
     try {
       key = await globalThis.crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['decrypt']);
     } finally {
       raw.fill(0);
     }
-    const pt = new Uint8Array(await globalThis.crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(o.iv), additionalData: AAD }, key, unb64(o.ct)));
+    const pt = new Uint8Array(await globalThis.crypto.subtle.decrypt({ name: 'AES-GCM', iv, additionalData: AAD }, key, unb64(o.ct)));
     try {
-      if (pt.length < 16) throw new Error('seed too short');
+      if (pt.length < 16 || pt.length > MAX_SEED_BYTES) throw new Error('seed length');
       return SecretBox.copyOf(pt, { label: 'pool-seed', wipeSource: false });
     } finally {
       pt.fill(0);

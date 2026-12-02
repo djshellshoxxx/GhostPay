@@ -4,7 +4,7 @@ import { PoolSdkError } from './errors.js';
 import { MAX_VALUE, SNARK_SCALAR_FIELD } from './field.js';
 import { deriveNoteSecrets, type Note } from './notes.js';
 import { createPoolSeed, exportSeedEncrypted, importSeedEncrypted, openNotes, restoreNotes, sealNotes, toRecord } from './store.js';
-import { POOL, withOther, withSeed } from './fixtures.testutil.js';
+import { POOL, sealRawRecords, withOther, withSeed } from './fixtures.testutil.js';
 
 const note: Note = { chainId: 31337, pool: POOL, index: 2, value: 55n, label: 9n, ...deriveNoteSecrets(withSeed, 31337, POOL, 2), leafIndex: 4 };
 
@@ -39,10 +39,11 @@ describe('note store', () => {
       return records;
     };
     await bad(1);
-    // go through sealNotes with invalid records (cast) to exercise validateRecord
+    // Authenticated invalid records reach validateRecord via an independent sealer; sealNotes refuses them.
     for (const rec of [null, { chainId: 'x' }, { ...toRecord(note), leafIndex: 'a' }, { ...toRecord(note), chainId: 1 }, { ...toRecord(note), value: 'zz' }]) {
-      const blob = await sealNotes(withSeed, [rec as never]);
+      const blob = await sealRawRecords([rec]);
       await expect(openNotes(withSeed, blob)).rejects.toMatchObject({ code: 'STORE_CORRUPT' });
+      await expect(sealNotes(withSeed, [rec as never])).rejects.toMatchObject({ code: 'INVALID_INPUT' });
     }
   });
 });
@@ -69,8 +70,14 @@ describe('note record bounds', () => {
   ];
 
   it.each(invalid)('rejects authenticated archives with %s', async (_name, patch) => {
-    const blob = await sealNotes(withSeed, [r, { ...r, ...patch }]);
+    const blob = await sealRawRecords([r, { ...r, ...patch }]);
     await expect(openNotes(withSeed, blob)).rejects.toMatchObject({ code: 'STORE_CORRUPT' });
+  });
+
+  it.each(invalid)('refuses to seal %s before deriving a key or drawing randomness', async (_name, patch) => {
+    const rng = { getRandomValues: (): never => { throw new Error('unexpected randomness'); } };
+    const access = (): never => { throw new Error('unexpected seed access'); };
+    await expect(sealNotes(access as never, [r, { ...r, ...patch }], rng)).rejects.toMatchObject({ code: 'INVALID_INPUT' });
   });
 
   it('preserves v1 boundary records and optional leaf positions', async () => {
