@@ -136,14 +136,14 @@ test('app and guides use the dark palette, and the app respects a saved theme', 
   await page.emulateMedia({ colorScheme: 'light' });
   for (const path of ['/help.html', '/privacy.html', '/']) {
     await page.goto(path);
-    await background('rgb(5, 9, 18)');
+    await background('rgb(14, 17, 22)');
   }
   await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Settings', exact: true }).click();
   await page.getByLabel('Theme', { exact: true }).selectOption('system');
   await page.getByRole('button', { name: 'Save settings', exact: true }).click();
   await background('rgb(247, 248, 250)');
   await page.emulateMedia({ colorScheme: 'dark' });
-  await background('rgb(5, 9, 18)');
+  await background('rgb(14, 17, 22)');
   await page.getByLabel('Theme', { exact: true }).selectOption('light');
   await page.getByRole('button', { name: 'Save settings', exact: true }).click();
   await page.reload();
