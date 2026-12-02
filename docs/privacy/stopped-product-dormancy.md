@@ -55,6 +55,10 @@ switch. Reviewed allowlist (each entry anchored to its exact text and file, with
 | P07 name | `assets/*.js` | "Downloads, backups and device sync may keep a copy." | retention warning about OS/cloud sync, not P07 |
 | F08 name | `assets/index-*.js` | quoted `ghostId.review.*` key names in the security-key list | identifiers, not copy; no message text ships |
 
+Names match in camelCase and minified identifiers (`useGhostId`, `merchantDashboardView`), not only in prose. An empty
+site or one without `index.html` fails. Limitation: a name written with `\u` escapes or split across concatenated strings
+is not detected; module provenance remains the primary proof.
+
 The F08 identifier entry is the one allowlisted item that is not disclosure copy. Removing the identifiers would
 change the shared translation-safety table in `apps/web/src/i18n/securityKeys.ts`, which is out of scope here.
 

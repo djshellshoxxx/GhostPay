@@ -495,3 +495,21 @@ test('lean strips stopped-product copy from shipped locale catalogs and nothing 
   assert.deepEqual(stripStoppedCatalogMessages(JSON.stringify(catalog)).removed, ['ghostId.review.title']);
   assert.ok(LEAN_STRIPPED_MESSAGE_PREFIXES.every((p) => Object.isFrozen(p) && p.reason.length > 0));
 });
+
+test('lean catalog strip matches the real web root through a symlinked checkout and refuses raw locale imports', () => {
+  const dir = tmp();
+  try {
+    const real = join(dir, 'real-web');
+    mkdirSync(join(real, 'locales'), { recursive: true });
+    symlinkSync(real, join(dir, 'link-web'));
+    const entry = localBuildProfilePlugins({ env: { GHOSTPAY_LOCAL_BUILD_PROFILE: 'lean' }, leanAppPath: join(dir, 'link-web', 'src', 'AppLean.tsx'), publicDir: join(dir, 'link-web', 'public') })
+      .find((plugin) => plugin.name === 'ghostpay-local-lean-entry');
+    const catalog = JSON.stringify({ _meta: {}, messages: { 'ghostId.review.title': 'x', 'pay.title': 'Pay' } });
+    for (const id of [join(real, 'locales', 'en.json'), join(dir, 'link-web', 'locales', 'en.json')]) {
+      assert.deepEqual(JSON.parse(entry.transform(catalog, id).code).messages, { 'pay.title': 'Pay' }, id);
+    }
+    for (const q of ['raw', 'url', 'inline']) assert.throws(() => entry.transform(catalog, `${join(real, 'locales', 'en.json')}?${q}`), /cannot strip/, q);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

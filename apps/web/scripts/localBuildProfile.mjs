@@ -1,5 +1,5 @@
 // Selection/public-copy basis: GhostPay371d235; current guards add actual build evidence.
-import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, posix, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { activeStoppedFlags, stoppedProductForModule, stripStoppedCatalogMessages } from './stoppedProducts.mjs';
@@ -216,6 +216,7 @@ export function localBuildProfilePlugins(opts) {
   if (profile === 'full' && reportPath === undefined) return plugins;
   const workerEvidence = opts.workerEvidence ?? [];
   if (profile === 'lean' && opts.worker !== true) {
+    const localeRoots = [...new Set([webRoot, existsSync(webRoot) ? realpathSync(webRoot) : webRoot].map((root) => `${root.replaceAll('\\', '/')}/locales/`))];
     plugins.push({
       name: 'ghostpay-local-lean-entry',
       enforce: 'pre',
@@ -232,9 +233,12 @@ export function localBuildProfilePlugins(opts) {
         return selectAppEntry(profile, source, importer, opts.leanAppPath);
       },
       // Stopped-product copy in the shipped locale catalogs (apps/web/locales/*.json) is removed from the lean site.
+      // Vite ids are real paths, so a checkout reached through a symlink is matched by both spellings of the root.
       transform(code, id) {
-        const path = id.replaceAll('\\', '/').split('?')[0];
-        if (!path.startsWith(`${webRoot.replaceAll('\\', '/')}/locales/`) || !path.endsWith('.json')) return undefined;
+        const [path, query = ''] = id.replace(/^\0/, '').replaceAll('\\', '/').split('?');
+        if (!path.endsWith('.json') || !localeRoots.some((root) => path.startsWith(root))) return undefined;
+        // Any form other than a plain JSON module import would carry the unstripped text (fails closed).
+        if (query !== '' && query !== 'import') throw new Error(`lean build cannot strip stopped-product copy from locale import ?${query}: ${path}`);
         return { code: stripStoppedCatalogMessages(code).text, map: null };
       },
     });

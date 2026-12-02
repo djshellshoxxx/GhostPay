@@ -10,29 +10,42 @@
 //   flag  a VITE_* build switch name; Vite inlines every import.meta.env read, so any surviving name is unexpected
 //
 // Allowlist: only reviewed text that tells the user a product is NOT available (disclosure copy) or that is not
-// product copy at all. Every entry names its rule, the file it applies to, a pattern that must match the text around
+// product copy at all. Limitation: a name written with \u escapes or split across concatenated strings is not seen;
+// module provenance (verify-release-exclusions.mjs) stays the primary proof. Every entry names its rule, the file it applies to, a pattern that must match the text around
 // the hit, and a reason. Unused entries are reported so the list cannot silently outlive the copy it reviewed.
 import { lstatSync, readFileSync, readdirSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 
 /** Text formats emitted into the lean site. Anything else (images other than SVG, fonts, wasm) is not scanned. */
-export const TEXT_FILE = /\.(?:html?|[cm]?js|json|webmanifest|css|svg|txt|md|xml)$/i;
+export const TEXT_FILE = /\.(?:html?|[cm]?js|json|webmanifest|css|svg|txt|md|xml|map)$/i;
+/** Extensionless files (`_headers`, `_redirects`, `.nojekyll`) are scanned as text too. */
+const isText = (name) => TEXT_FILE.test(name) || !/\.[A-Za-z0-9]+$/.test(name.replace(/^\./, ''));
 const CONTEXT = 120;
 
 /** @typedef {{ id: string; product: string; kind: 'name' | 'route' | 'flag'; re: RegExp }} ContentRule */
 
+/** Case-insensitive letters without the `i` flag, so the end guard below can stay case-sensitive. */
+const ci = (part) => part.replace(/[a-z]/g, (ch) => `[${ch}${ch.toUpperCase()}]`);
+/**
+ * A product phrase: words joined by an optional space, `_` or `-`. No leading word boundary and a case-sensitive end
+ * guard `(?![a-z])`, so camelCase and minified identifiers match (`useGhostId`, `ghostIdOfflineReview`,
+ * `merchantDashboardView`, `offRampPanel`) while a longer lowercase word does not (`ghostidea`, `ghostposition`).
+ */
+const phrase = (...parts) => `${parts.map(ci).join(String.raw`[\s_-]?`)}(?![a-z])`;
+const rule = (id, product, ...phrases) => ({ id, product, kind: 'name', re: new RegExp(phrases.join('|'), 'g') });
+
 /** @type {readonly ContentRule[]} Global regexps; product-specific phrases only, never a shared-core word on its own. */
 export const CONTENT_RULES = Object.freeze([
-  { id: 'F01-name', product: 'F01 GhostTips', kind: 'name', re: /\bghost[\s_-]?tips?\b|\btip[\s_-]?jar\b/gi },
-  { id: 'F02-name', product: 'F02 GhostStore', kind: 'name', re: /\bghost[\s_-]?store\b|\bstorefront\b/gi },
-  { id: 'F04-name', product: 'F04 Merchant dashboard', kind: 'name', re: /\bmerchant[\s_-]?dashboard\b/gi },
-  { id: 'F08-name', product: 'F08 GhostID', kind: 'name', re: /\bghost[\s_-]?id\b/gi },
-  { id: 'F09-name', product: 'F09 GhostPOS', kind: 'name', re: /\bghost[\s_-]?pos\b|\bpoint[\s-]of[\s-]sale\b|\bpos[\s_-]?terminal\b/gi },
-  { id: 'F11-name', product: 'F11 GhostTeams', kind: 'name', re: /\bghost[\s_-]?teams?\b/gi },
-  { id: 'F12-name', product: 'F12 GhostBridge', kind: 'name', re: /\bghost[\s_-]?bridge\b|\bp2p[\s_-]?off[\s_-]?ramp\b/gi },
-  { id: 'F13-name', product: 'F13 Fiat conversion', kind: 'name', re: /\bfiat[\s_-]?conversion\b|\boff[\s_-]?ramp\b/gi },
-  { id: 'F14-name', product: 'F14 Multi-chain routing', kind: 'name', re: /\bmulti[\s_-]?chain[\s_-]?rout|\bcross[\s_-]?chain\b/gi },
-  { id: 'P07-name', product: 'P07 Device sync', kind: 'name', re: /\bdevice[\s_-]?sync/gi },
+  rule('F01-name', 'F01 GhostTips', phrase('ghost', 'tips?'), phrase('tip', 'jar')),
+  rule('F02-name', 'F02 GhostStore', phrase('ghost', 'store'), phrase('storefront')),
+  rule('F04-name', 'F04 Merchant dashboard', phrase('merchant', 'dashboard')),
+  rule('F08-name', 'F08 GhostID', phrase('ghost', 'id')),
+  rule('F09-name', 'F09 GhostPOS', phrase('ghost', 'pos'), phrase('point', 'of', 'sale'), phrase('pos', 'terminal')),
+  rule('F11-name', 'F11 GhostTeams', phrase('ghost', 'teams?')),
+  rule('F12-name', 'F12 GhostBridge', phrase('ghost', 'bridge'), phrase('p2p', 'off', 'ramp')),
+  rule('F13-name', 'F13 Fiat conversion', phrase('fiat', 'conversion'), phrase('off', 'ramp')),
+  rule('F14-name', 'F14 Multi-chain routing', phrase('multi', 'chain', 'rout(?:e|es|er|ing)?'), phrase('cross', 'chain')),
+  rule('P07-name', 'P07 Device sync', phrase('device', 'sync(?:ing|ed|hronisation|hronization)?')),
   {
     id: 'stopped-route', product: 'stopped-product route', kind: 'route',
     re: /(?:#\/|[?&#]view=)(?:ghost[-_]?)?(?:tips?|store|storefront|catalog|dashboard|analytics|id|identity|pos|terminal|teams?|bridge|off[-_]?ramp|fiat|sync|device[-_]?sync|routing|multichain)\b/gi,
@@ -68,7 +81,7 @@ export const CONTENT_ALLOWLIST = Object.freeze([
     // Key identifiers in the shared translation-safety table (SECURITY_KEY_GROUPS.ghostIdOfflineReview): a quoted key
     // name followed by `,` or `]`, never `"key":"copy"`. The copy itself is stripped from lean catalogs
     // (LEAN_STRIPPED_MESSAGE_PREFIXES in apps/web/scripts/stoppedProducts.mjs).
-    tail: /^ghostId\.review\.[A-Za-z]+[`'"][,\]]/,
+    tail: /^ghostId(?:\.review\.[A-Za-z]+[`'"][,\]]|OfflineReview:\[[`'"]ghostId\.review\.)/,
     reason: 'Not product copy: i18n key identifiers in the shared security-key table; no message text ships and no lean module renders them.',
   },
 ].map((e) => {
@@ -85,7 +98,7 @@ function walkText(siteDir) {
       const st = lstatSync(full);
       if (st.isSymbolicLink()) continue; // checkSiteExclusions reports symlinks; never follow one here
       if (st.isDirectory()) walk(full);
-      else if (st.isFile() && TEXT_FILE.test(name)) files.push(relative(siteDir, full).split(sep).join('/'));
+      else if (st.isFile() && isText(name)) files.push(relative(siteDir, full).split(sep).join('/'));
     }
   };
   walk(siteDir);
@@ -138,6 +151,9 @@ export function scanSiteContent(siteDir, { allowlist = CONTENT_ALLOWLIST, rules 
       problems.push(`${rel}: ${hit.product} ${hit.kind} "${hit.match}" emitted into the site: …${snippet}…`);
     }
   }
+  // An empty or wrong directory must never read as a clean site.
+  if (files.length === 0) problems.push('no emitted text files found: not a built site');
+  else if (!files.includes('index.html')) problems.push('emitted site has no index.html: not a built lean site');
   const unusedAllow = allowlist.filter((_, i) => !used.has(i)).map((a) => `${a.rule} ${String(a.file)}: ${a.reason}`);
   return { problems, unusedAllow, files: files.length, hits: hitCount };
 }

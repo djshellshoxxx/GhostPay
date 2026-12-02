@@ -51,10 +51,54 @@ export function safeRepoPath(p) {
     && p.split('/').every((part) => part !== '' && part !== '.' && part !== '..');
 }
 
-/** True when `title` appears in `text` as a complete single-, double- or backtick-quoted literal. */
+const RUNNABLE_CALL = /(?:^|[^\w.$])(?:it|test)(?:\.(?:only|concurrent|sequential|serial))*\s*\(\s*$/;
+const EACH_CALL = /(?:^|[^\w.$])(?:it|test)(?:\.(?:only|concurrent|sequential|serial))*\.each\b/g;
+
+/** True when the end of `before` sits inside a line or block comment. */
+function inComment(before) {
+  const line = before.slice(before.lastIndexOf('\n') + 1);
+  // Block comments are recognised only where they open a line (`/*`, ` * ...`), so a glob string such as '**/*'
+  // earlier in the file is not mistaken for one.
+  const opened = [...before.matchAll(/(?:^|\n)[ \t]*\/\*/g)].at(-1);
+  return /(?:^|[^:'"`])\/\//.test(line) || (opened !== undefined && !before.slice(opened.index).includes('*/'));
+}
+
+/** Index of the parenthesis closing the one at `open`, or -1. Parentheses inside table strings may confuse it (fails closed). */
+function matchingParen(text, open) {
+  let depth = 0;
+  for (let i = open; i < text.length; i += 1) {
+    if (text[i] === '(') depth += 1;
+    else if (text[i] === ')' && --depth === 0) return i;
+  }
+  return -1;
+}
+
+/**
+ * True when `title` is the literal first argument of a runnable test call: `it(`, `test(`, their `.only`/`.concurrent`
+ * forms, or `it.each(...)(` / `test.each(...)(`. A title that appears only in a comment, a string, a `describe(`, or an
+ * `.skip`/`.todo`/`.fixme`/`.fails` call does not count. Static only: a runtime skip inside the body is invisible
+ * here, and only `--run` proves the test passed.
+ */
 export function hasTitleLiteral(text, title) {
-  const escaped = (q) => title.replaceAll('\\', '\\\\').replaceAll(q, `\\${q}`);
-  return ['\'', '"', '`'].some((q) => text.includes(`${q}${title}${q}`) || text.includes(`${q}${escaped(q)}${q}`));
+  const forms = new Set(['\'', '"', '`'].flatMap((q) => [`${q}${title}${q}`, `${q}${title.replaceAll('\\', '\\\\').replaceAll(q, `\\${q}`)}${q}`]));
+  for (const literal of forms) {
+    for (let at = text.indexOf(literal); at !== -1; at = text.indexOf(literal, at + 1)) {
+      const before = text.slice(Math.max(0, at - 2000), at);
+      if (inComment(before)) continue;
+      if (RUNNABLE_CALL.test(before)) return true;
+      // it.each(table)('title', ...): the title opens the call returned by the LAST `.each(...)`, whose parentheses
+      // balance and close directly before it.
+      if (/\)\s*\(\s*$/.test(before)) {
+        const each = [...before.matchAll(EACH_CALL)].at(-1);
+        if (each !== undefined) {
+          const open = before.indexOf('(', each.index + each[0].length);
+          const close = open === -1 ? -1 : matchingParen(before, open);
+          if (close !== -1 && /^\s*\(\s*$/.test(before.slice(close + 1))) return true;
+        }
+      }
+    }
+  }
+  return false;
 }
 
 /**
@@ -82,6 +126,13 @@ function checkFile(root, rel, what, problems, cache) {
   }
   if (st.isSymbolicLink() || !st.isFile()) {
     problems.push(`${what}: referenced path is not a regular file: ${rel}`);
+    return undefined;
+  }
+  // A symlinked parent directory could point outside the repository: the resolved file must stay inside the root.
+  const real = realpathSync(full);
+  const realRoot = realpathSync(root);
+  if (real !== join(realRoot, ...rel.split('/')) && !real.startsWith(`${realRoot}${sep}`)) {
+    problems.push(`${what}: referenced path resolves outside the repository: ${rel}`);
     return undefined;
   }
   if (!cache.has(rel)) cache.set(rel, readFileSync(full, 'utf8'));
@@ -233,21 +284,37 @@ function nodeTestResults(root, files) {
   // TAP subtests carry their file only through ordering; node --test prints one top-level block per file, so match
   // titles per file by running each file separately when more than one is cited.
   const lines = r.stdout.split('\n');
-  for (const line of lines) {
-    const m = /^\s*(not ok|ok) \d+ - (.*?)(?:\s+#\s*(SKIP|TODO)\b.*)?$/.exec(line);
+  for (let i = 0; i < lines.length; i += 1) {
+    const m = /^(\s*)(not ok|ok) \d+ - (.*?)(?:\s+#\s*(SKIP|TODO)\b.*)?$/.exec(lines[i]);
     if (m === null) continue;
-    results.push({ title: m[2], status: m[1] === 'not ok' ? 'failed' : m[3] !== undefined ? 'skipped' : 'passed' });
+    // node:test marks describe() blocks `type: 'suite'` in the YAML block after the line: a suite is never a cited
+    // passing test (its subtests may all be skipped), so it is recorded as 'suite', not 'passed'.
+    let suite = false;
+    if (lines[i + 1]?.trim() === '---') {
+      for (let j = i + 2; j < lines.length && lines[j].trim() !== '...'; j += 1) if (/^\s*type: 'suite'\s*$/.test(lines[j])) suite = true;
+    }
+    results.push({ title: m[3], status: m[2] === 'not ok' ? 'failed' : m[4] !== undefined ? 'skipped' : suite ? 'suite' : 'passed' });
   }
   return { results, status: r.status };
 }
 
-function playwrightResults(root, files) {
+/**
+ * One Playwright JSON test entry passed: the run matched expectations, it was EXPECTED to pass (a test.fail() that
+ * fails is also 'expected'), its final attempt passed, and no skip/fixme/fail annotation is attached.
+ */
+export function playwrightTestPassed(t) {
+  const annotated = (t?.annotations ?? []).some((a) => ['skip', 'fixme', 'fail'].includes(String(a?.type)));
+  return t?.status === 'expected' && (t.expectedStatus ?? 'passed') === 'passed' && t.results?.at(-1)?.status === 'passed' && !annotated;
+}
+
+function playwrightResults(root, files, tmp) {
   const web = join(root, 'apps', 'web');
   const rel = files.map((f) => relative('apps/web', f).split(sep).join('/'));
-  const r = run('npx', ['playwright', 'test', ...rel, '--project=desktop', '--reporter=json', '--trace=off'], web, { GHOSTPAY_LOCAL_BUILD_PROFILE: 'lean' });
+  const out = join(tmp, 'playwright.json');
+  const r = run('npx', ['playwright', 'test', ...rel, '--project=desktop', '--reporter=json', '--trace=off'], web, { GHOSTPAY_LOCAL_BUILD_PROFILE: 'lean', PLAYWRIGHT_JSON_OUTPUT_NAME: out });
   let report;
   try {
-    report = JSON.parse(r.stdout.slice(r.stdout.indexOf('{')));
+    report = JSON.parse(readFileSync(out, 'utf8'));
   } catch {
     return { results: [], problems: [`playwright produced no JSON report (exit ${String(r.status)}): ${(r.stderr || r.stdout).slice(-600)}`] };
   }
@@ -255,8 +322,8 @@ function playwrightResults(root, files) {
   const walk = (suite) => {
     for (const spec of suite.specs ?? []) {
       for (const t of spec.tests ?? []) {
-        const outcome = t.status ?? t.results?.at(-1)?.status;
-        results.push({ file: `apps/web/e2e/${spec.file}`, title: spec.title, status: outcome === 'expected' ? 'passed' : String(outcome) });
+        const last = t.results?.at(-1)?.status;
+        results.push({ file: `apps/web/e2e/${spec.file}`, title: spec.title, status: playwrightTestPassed(t) ? 'passed' : String(last ?? t.status) });
       }
     }
     for (const child of suite.suites ?? []) walk(child);
@@ -310,7 +377,7 @@ export function runManifest(manifest, root, mode = 'all') {
     }
     if (mode === 'all' || mode === 'e2e') {
       const files = [...new Set(specs.map((s) => s.file))].sort();
-      const r = playwrightResults(root, files);
+      const r = playwrightResults(root, files, tmp);
       problems.push(...r.problems);
       record.playwright = { specs: files.length, ...r.counts };
       const judged = judgeTitles(specs, r.results);

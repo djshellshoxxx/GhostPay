@@ -116,7 +116,8 @@ test('GhostID key identifiers pass only as a quoted key list, never as catalog c
     assert.equal(scanSiteContent(dir).problems.length, 1);
   });
   // A translated chunk is not where the key table lives: identifiers there are not admitted.
-  withSite({ 'assets/es-abc.js': ids }, (dir) => assert.equal(scanSiteContent(dir).problems.length, 3));
+  // The group name and each of the three key names.
+  withSite({ 'assets/es-abc.js': ids }, (dir) => assert.equal(scanSiteContent(dir).problems.length, 4));
 });
 
 test('every allowlist entry carries a reason and an anchoring pattern; unused entries are reported', () => {
@@ -151,5 +152,32 @@ test('the release-exclusion verifier and its CLI fail on planted content and pas
     } finally {
       rmSync(reportPath, { force: true });
     }
+  });
+});
+
+test('camelCase and minified identifiers of a stopped product fail; longer lowercase words do not', () => {
+  for (const [id, rule] of [['useGhostId', 'F08-name'], ['ghostIdOfflineReview', 'F08-name'], ['renderGhostTips', 'F01-name'],
+    ['merchantDashboardView', 'F04-name'], ['offRampPanel', 'F13-name'], ['GhostPOSTerminal', 'F09-name'], ['deviceSyncing', 'P07-name'],
+    ['multiChainRouter', 'F14-name'], ['GHOST_TEAMS', 'F11-name']]) {
+    assert.ok(scanText(`const a={${id}:1}`).some((h) => h.rule === rule), id);
+  }
+  for (const word of ['ghostidea', 'ghostposition', 'GhostPay', 'tooltip', 'storage', 'synchronous', 'Fiat price', 'the router']) {
+    assert.deepEqual(scanText(word).filter((h) => h.kind === 'name'), [], word);
+  }
+  withSite({ 'assets/index-abc.js': `${CLEAN_JS};export const useGhostId=()=>1` }, (dir) => assert.equal(scanSiteContent(dir).problems.length, 1));
+});
+
+test('an empty or wrong directory never reads as a clean site; extensionless and source-map files are scanned', () => {
+  const empty = mkdtempSync(join(tmpdir(), 'gp-content-empty-'));
+  try {
+    assert.match(scanSiteContent(empty).problems.join(), /no emitted text files found/);
+    writeFileSync(join(empty, 'other.html'), '<p>x</p>');
+    assert.match(scanSiteContent(empty).problems.join(), /has no index\.html/);
+  } finally {
+    rmSync(empty, { recursive: true, force: true });
+  }
+  withSite({ _headers: '/ghostpay-teams.js\n  X: GhostTeams' }, (dir) => assert.match(scanSiteContent(dir).problems.join(), /_headers: F11 GhostTeams/));
+  withSite({ 'assets/index-abc.js.map': '{"sources":["../src/features/ghostbridge/x.ts"]}' }, (dir) => {
+    assert.match(scanSiteContent(dir).problems.join(), /index-abc\.js\.map: F12 GhostBridge/);
   });
 });

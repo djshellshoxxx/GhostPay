@@ -3,13 +3,13 @@
 // the schema rules each fail; the real manifest passes the static check.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import {
-  REQUIRED_IDS, checkManifest, hasTitleLiteral, judgeTitles, runnerFor, safeRepoPath, titleMatcher, verifyCorePrivacyRetention,
+  REQUIRED_IDS, checkManifest, hasTitleLiteral, judgeTitles, playwrightTestPassed, runnerFor, safeRepoPath, titleMatcher, verifyCorePrivacyRetention,
 } from '../release/verify-core-privacy-retention.mjs';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
@@ -166,6 +166,7 @@ test('schema: format, status, phrase quoted from AGENTS.md, unknown fields, runn
 
 test('title helpers: exact literals, it.each templates, runners and safe paths', () => {
   assert.ok(hasTitleLiteral("it('a b', f)", 'a b'));
+  assert.ok(hasTitleLiteral("it.each([\n  [1],\n])('a b', f)", 'a b'));
   assert.ok(hasTitleLiteral('it("it\'s", f)', "it's"));
   assert.ok(hasTitleLiteral("it('it\\'s', f)", "it's"));
   assert.ok(!hasTitleLiteral("it('a b c', f)", 'a b'));
@@ -215,4 +216,45 @@ test('CLI: exit 0 on the real manifest, 1 on a broken one, 2 on bad usage', () =
     assert.equal(spawnSync(process.execPath, [CLI, '--manifest', path, '--root', root], { encoding: 'utf8' }).status, 1);
   });
   assert.equal(spawnSync(process.execPath, [CLI, '--bogus'], { encoding: 'utf8' }).status, 2);
+});
+
+test('NEGATIVE static title: a title only in a comment, string, describe or skipped/todo/fixme/fails call is not a runnable test', () => {
+  for (const text of ["// it('t', f)\nconst x = 't';", "/* it('t', f) */", "/*\n * test('t', f)\n */", "it.skip('t', f)", "it.todo('t')",
+    "test.fixme('t', f)", "it.fails('t', f)", "describe('t', () => {})", "test.describe('t', () => {})", "expect(x).toBe('t')",
+    "it.skip.each([1])('t', f)", "it.each([1])('a', f); foo()('t')"]) {
+    assert.equal(hasTitleLiteral(text, 't'), false, text);
+  }
+  for (const text of ["it('t', f)", "test(\"t\", f)", 'it.only(`t`, f)', "test.concurrent('t', f)", "it.each([1, 2])('t', f)",
+    "page.route('**/*', r);\ntest('t', f)", "const u = 'http://x'; it('t', f)"]) {
+    assert.equal(hasTitleLiteral(text, 't'), true, text);
+  }
+  withRepo((root) => {
+    writeFileSync(join(root, 'apps/web/src/lib/core.test.ts'), "it.skip('keeps the core mechanism', () => {});\n");
+    assert.match(check(manifest(), root).problems.join('\n'), /test title not found in apps\/web\/src\/lib\/core\.test\.ts/);
+  });
+});
+
+test('NEGATIVE symlinked parent directory: a referenced path resolving outside the repository fails', () => {
+  withRepo((root) => {
+    const outside = mkdtempSync(join(tmpdir(), 'gp-retention-outside-'));
+    try {
+      writeFileSync(join(outside, 'leak.md'), 'x');
+      symlinkSync(outside, join(root, 'docs', 'linked'));
+      const m = manifest(REQUIRED_IDS.map((id) => (id === 'masking' ? row(id, { userDocs: ['docs/linked/leak.md'] }) : row(id))));
+      assert.match(check(m, root).problems.join('\n'), /resolves outside the repository: docs\/linked\/leak\.md/);
+    } finally {
+      rmSync(outside, { recursive: true, force: true });
+    }
+  });
+});
+
+test('NEGATIVE Playwright outcome: test.fail(), skipped, fixme, flaky or a failed last attempt never counts as passed', () => {
+  const pass = { status: 'expected', expectedStatus: 'passed', annotations: [], results: [{ status: 'passed' }] };
+  assert.equal(playwrightTestPassed(pass), true);
+  assert.equal(playwrightTestPassed({ ...pass, expectedStatus: 'failed', results: [{ status: 'failed' }], annotations: [{ type: 'fail' }] }), false);
+  assert.equal(playwrightTestPassed({ ...pass, status: 'skipped', expectedStatus: 'skipped', results: [{ status: 'skipped' }] }), false);
+  assert.equal(playwrightTestPassed({ ...pass, annotations: [{ type: 'fixme' }] }), false);
+  assert.equal(playwrightTestPassed({ ...pass, status: 'flaky', results: [{ status: 'failed' }, { status: 'passed' }] }), false);
+  assert.equal(playwrightTestPassed({ ...pass, results: [{ status: 'failed' }] }), false);
+  assert.equal(playwrightTestPassed({ ...pass, results: [] }), false);
 });
