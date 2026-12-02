@@ -69,6 +69,18 @@ record exact source/tree identities, observed results and remaining activation g
 dependency-version, chain-scope, production-route, deployment or stopped-product changes. Generation 79 is
 held externally; no lock acquisition or main merge without legitimate disposition and fresh integration checks.
 
+# Shielded browser recovery — 2026-11-29
+
+Worker: direct continuation coordinator cycle 14, existing #802 branch `fix/pool-note-store-validation-20261129`, base `6dfc4db01e48a20dc67c76f26b044ab6a79a835f`. Extend the existing store.ts/store.test.ts claim and own only new `apps/web/e2e/pool-note-recovery.spec.ts` and `apps/web/e2e/fixtures/pool-note-recovery/{index.html,main.ts}`. #805 remains separate and unchanged; its cancellation and fresh proof CI passed. Acceptance: standard padded v1 base64 compatibility without Node Buffer, real synthetic seed + note export in one browser context and import in a fresh context, commitment/record equality, wrong passphrase/seed/tampered archive refusal, no network beyond static fixture GETs, no secrets in result logs. No new dependency, workflow, release route, production activation, contract, or lock acquisition. Full hosted CI and independent review required.
+
+# Shielded seed backup parameter parity — 2026-11-29
+
+Worker: same #802 continuation coordinator, cycle 3; branch `fix/pool-note-store-validation-20261129`, prior qualified head `218ca51f515d9e07ca8b094de067f133cd2aa52b`. Extend existing store.ts/store.test.ts ownership only: refuse export KDF costs outside existing import integer range 10–20, explicitly reject noninteger imports, retain default 15 and valid v1 archives. Source-transcribed native Node scrypt/AES-GCM reproduction at cost 9 and guard boundaries run; full hosted CI must rerun on new head. No cryptography, format, chain, activation, deployment or merge change. No independent worker or lock held.
+
+# Shielded note-store validation — 2026-11-29
+
+Worker: continuation cycle 2; branch `fix/pool-note-store-validation-20261129`; base `0934ea094cb1db90293b74d2d1e9d9324e09a883`. Owned paths: packages/pool-sdk/src/store.ts, packages/pool-sdk/src/store.test.ts, this additive claim. Acceptance: authenticated malformed records reject with STORE_CORRUPT; uint32 derivation/leaf positions, canonical decimal amounts within uint128 (including zero), and BN254 labels; preserve valid v1 records and no-leaf/spent semantics. Regression-first, hosted package qualification and independent review required before integration. No contract, deployment, proof artifact, release or #799 path changes. See #801 continuation. No integration lock held.
+
 # Static guide footer keyboard navigation
 
 Codex owns the page heading and footer link in `apps/web/{help,privacy}.html` and the matching
@@ -5507,3 +5519,6 @@ Worker: shielded engineering continuation coordinator, existing draft #808 branc
 
 ## Shielded recovery single-seed scan — 2026-11-30 Pacific
 Worker: same sequential shielded continuation coordinator, existing draft #808 `fix/pool-withdrawal-note-scope-20261130`, start `6fecec496f3468a53456d50a8fadf3e50e71d4ef`, main `0934ea094cb1db90293b74d2d1e9d9324e09a883`. Additive bounded ownership: `packages/pool-sdk/src/recover.ts`, new `packages/pool-sdk/src/recover.seed-scope.test.ts`, this entry; preserve all prior #808 paths and other owners. Fifteen relevant PR inventories checked (first 100 files per PR; #380 not exhaustive); no selected path in returned lists or main registry. Exact fetched recovery body blob `686052eded980e0d589b114421855a6c704e3118` with synthetic dependencies: baseline 3/5 vs proposed 5/5. Repeated withSeed access can mix distinct seeds in one recovery operation, include foreign-to-initial-seed notes, miss own notes/change and return wrong nextIndex. Acceptance: derive entire bounded index set under one seed callback, preserve invalid-bound rejection before seed access, normal recovery and spent/change semantics. No seed escape, contract, dependency, service, activation, stopped-scope, funds or gate changes. Regression first; native CI and independent review required; generation 79 externally held, no takeover or main merge. This is not a claim of native or cryptographic qualification.
+
+## 2026-11-29 — shielded backup seed usability (cycle 4)
+Sequential continuation on owned draft #802, `fix/pool-note-store-validation-20261129`, starting head `1fac5922a92971dd89cc4af40d9b59f30340ffcf`, main `0934ea094cb1db90293b74d2d1e9d9324e09a883`. Own only `packages/pool-sdk/src/store.ts`, `store.test.ts` and this additive claim. Prior exact merge candidate `953534a886c1ca1218abb57e7a019e212270cf93` all five workflows passed; actual SDK 72/72, store 30/30. Acceptance: authenticated v1 seed backups shorter than derivation minimum (16 bytes) must fail closed; export refuses before RNG/KDF; valid 16/32/64-byte seed backups roundtrip without altering source. Best-effort wipe of temporary copy even on failed crypto operation. No format, KDF cost, contract, release or activation change. No merge without exact-head CI, independent review and legitimate integration lock.
