@@ -1,3 +1,15 @@
+# Shielded browser recovery — 2026-11-29
+
+Worker: direct continuation coordinator cycle 14, existing #802 branch `fix/pool-note-store-validation-20261129`, base `6dfc4db01e48a20dc67c76f26b044ab6a79a835f`. Extend the existing store.ts/store.test.ts claim and own only new `apps/web/e2e/pool-note-recovery.spec.ts` and `apps/web/e2e/fixtures/pool-note-recovery/{index.html,main.ts}`. #805 remains separate and unchanged; its cancellation and fresh proof CI passed. Acceptance: standard padded v1 base64 compatibility without Node Buffer, real synthetic seed + note export in one browser context and import in a fresh context, commitment/record equality, wrong passphrase/seed/tampered archive refusal, no network beyond static fixture GETs, no secrets in result logs. No new dependency, workflow, release route, production activation, contract, or lock acquisition. Full hosted CI and independent review required.
+
+# Shielded seed backup parameter parity — 2026-11-29
+
+Worker: same #802 continuation coordinator, cycle 3; branch `fix/pool-note-store-validation-20261129`, prior qualified head `218ca51f515d9e07ca8b094de067f133cd2aa52b`. Extend existing store.ts/store.test.ts ownership only: refuse export KDF costs outside existing import integer range 10–20, explicitly reject noninteger imports, retain default 15 and valid v1 archives. Source-transcribed native Node scrypt/AES-GCM reproduction at cost 9 and guard boundaries run; full hosted CI must rerun on new head. No cryptography, format, chain, activation, deployment or merge change. No independent worker or lock held.
+
+# Shielded note-store validation — 2026-11-29
+
+Worker: continuation cycle 2; branch `fix/pool-note-store-validation-20261129`; base `0934ea094cb1db90293b74d2d1e9d9324e09a883`. Owned paths: packages/pool-sdk/src/store.ts, packages/pool-sdk/src/store.test.ts, this additive claim. Acceptance: authenticated malformed records reject with STORE_CORRUPT; uint32 derivation/leaf positions, canonical decimal amounts within uint128 (including zero), and BN254 labels; preserve valid v1 records and no-leaf/spent semantics. Regression-first, hosted package qualification and independent review required before integration. No contract, deployment, proof artifact, release or #799 path changes. See #801 continuation. No integration lock held.
+
 # Static guide footer keyboard navigation
 
 Codex owns the page heading and footer link in `apps/web/{help,privacy}.html` and the matching
@@ -5420,3 +5432,7 @@ respective owners. Use disposable fixtures and record only sanitized results.
 ## November 27 audit — approved Pages payment origin
 
 Worker Codex origin, branch `audit/nov27-origin-87060`, base `b890a76603b924829fdbe2b4fb2c5626f0cf4e36`. Own the Pages build origin, lean manifest and wallet gates, smoke origin checks, corresponding workflow arguments, docs and regressions. Preserve the signed manifest, on-chain read-back, shared-testnet decision and explicit local fixture. Acceptance requires zero wallet requests on origin mismatch, working approved-origin payment and manifest-free demo, and an independent post-deployment origin check. Coordinate workflow hunks with the deployment archive worker.
+
+
+## 2026-11-29 — shielded backup seed usability (cycle 4)
+Sequential continuation on owned draft #802, `fix/pool-note-store-validation-20261129`, starting head `1fac5922a92971dd89cc4af40d9b59f30340ffcf`, main `0934ea094cb1db90293b74d2d1e9d9324e09a883`. Own only `packages/pool-sdk/src/store.ts`, `store.test.ts` and this additive claim. Prior exact merge candidate `953534a886c1ca1218abb57e7a019e212270cf93` all five workflows passed; actual SDK 72/72, store 30/30. Acceptance: authenticated v1 seed backups shorter than derivation minimum (16 bytes) must fail closed; export refuses before RNG/KDF; valid 16/32/64-byte seed backups roundtrip without altering source. Best-effort wipe of temporary copy even on failed crypto operation. No format, KDF cost, contract, release or activation change. No merge without exact-head CI, independent review and legitimate integration lock.
