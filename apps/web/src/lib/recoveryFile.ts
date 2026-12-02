@@ -1,6 +1,6 @@
 import { UserFacingError } from './errors';
 import { MAX_KEYSTORE_BYTES, validateKeystoreEnvelope } from './keystore';
-import { detectStealthExportFormat, inspectMasterBackup, inspectPaymentKeys, parsePublicRecord, STEALTH_EXPORT_LIMITS, type StealthExportFormat } from './stealthExport';
+import { detectStealthExportFormat, inspectMasterBackup, inspectPaymentKeys, isUnsupportedStealthExportVersion, parsePublicRecord, STEALTH_EXPORT_LIMITS, type StealthExportFormat } from './stealthExport';
 
 export interface RecoveryFile {
   readonly kind: 'keystore' | StealthExportFormat;
@@ -15,6 +15,9 @@ export async function recognizeRecoveryFile(file: File, signal?: AbortSignal): P
   }
   const text = await file.text();
   signal?.throwIfAborted();
+  if (isUnsupportedStealthExportVersion(text)) {
+    throw new UserFacingError({ key: 'error.stealthExport.unsupportedVersion' });
+  }
   const kind = detectStealthExportFormat(text);
   if (kind !== undefined) {
     // File.text() may strip a BOM. A portable export must be ASCII and byte-exact.

@@ -14,6 +14,24 @@ describe('recovery envelope recognition', () => {
     await expect(recognizeRecoveryFile(new File([text], 'wrong-name'))).resolves.toEqual({ kind, text });
   });
 
+  it.each(['public', 'keypair', 'master'])('reports a future %s export version during file selection', async (family) => {
+    const text = JSON.stringify({ format: `ghostpay-stealth-${family}-v2`, version: 2 });
+    await expect(recognizeRecoveryFile(new File([text], 'renamed.json'))).rejects.toMatchObject({
+      translation: { key: 'error.stealthExport.unsupportedVersion' },
+    });
+  });
+
+  it.each([
+    '{"format":"ghostpay-stealth-wallet-v2"}',
+    '{"format":"ghostpay-stealth-keypair-v2x"}',
+    '{"format":"ghostpay-stealth-master-v2"',
+    '{"format":"ghostpay-stealth-public-v2","format":"ghostpay-stealth-public-v2"}',
+  ])('keeps unknown or malformed future-format claims unrecognized', async (text) => {
+    await expect(recognizeRecoveryFile(new File([text], 'renamed.json'))).rejects.toMatchObject({
+      translation: { key: 'recoveryFile.unrecognized' },
+    });
+  });
+
   it.each([
     '{}',
     '{"format":"ghostpay-stealth-master"}',

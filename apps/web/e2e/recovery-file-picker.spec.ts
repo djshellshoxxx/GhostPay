@@ -22,6 +22,26 @@ test('a public payment record opens in a fresh profile without a passphrase or s
   await expect(keysView(page).getByRole('button', { name: 'Generate new keys' })).toBeVisible();
 });
 
+test('an unsupported export shows no password and can be replaced with a valid public record', async ({ page }) => {
+  const future = JSON.stringify({
+    ...(JSON.parse(VECTORS.files.public.text) as object), format: 'ghostpay-stealth-public-v2', version: 2,
+  });
+  const panel = await selectRecoveryFile(page, future);
+  await expect(panel.getByRole('alert')).toContainText('This export was made by a newer GhostPay and cannot be read.');
+  await expect(panel.locator('input[type="password"]')).toHaveCount(0);
+  await expect(panel.getByRole('button', { name: 'Open export' })).toBeDisabled();
+
+  await panel.getByLabel('Recovery file').setInputFiles({
+    name: 'replacement.json', mimeType: 'application/json', buffer: Buffer.from(VECTORS.files.public.text),
+  });
+  await expect(panel.getByRole('status')).toHaveText('Public payment record');
+  await expect(panel.getByRole('alert')).toHaveCount(0);
+  await expect(panel.locator('input[type="password"]')).toHaveCount(0);
+  await panel.getByRole('button', { name: 'Open export' }).click();
+  await expect(panel.getByText(A1.expected.stealthAddress, { exact: true })).toBeVisible();
+  await expect(keysView(page).getByRole('button', { name: 'Generate new keys' })).toBeVisible();
+});
+
 test('a single-payment export recovers only its one address in a fresh profile', async ({ page }) => {
   const panel = await selectRecoveryFile(page, VECTORS.files.single.text);
   await expect(panel.getByRole('status')).toHaveText('Encrypted payment keys for the addresses in this export');
