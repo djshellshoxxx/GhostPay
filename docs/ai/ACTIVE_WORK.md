@@ -2,7 +2,8 @@
 
 Worker: Claude Code session 01KtKj8mNK3PkvgBEf7qq7mp (lead) with read-only helper agents for row drafting.
 Branch: `audit/core-privacy-retention-20261202`, base main `0934ea094cb1db90293b74d2d1e9d9324e09a883` (#768).
-Status: **in progress**. Draft PR only; no merge.
+Status: **done** (code head `a3c2a9077e1aefabeafdd8c4228fee6db0ff0fdc`); evidence in
+`docs/handoffs/CORE_PRIVACY_RETENTION_20261202.md`. Draft PR only; no merge. Claim released.
 
 Owned paths: `docs/privacy/{core-privacy-retention.json,CORE_PRIVACY_RETENTION.md,stopped-product-dormancy.md}`;
 `scripts/release/{verify-core-privacy-retention.mjs,emitted-content-scan.mjs}`; `scripts/release/verify-release-exclusions.mjs`
