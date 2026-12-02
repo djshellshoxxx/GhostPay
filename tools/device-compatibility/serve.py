@@ -1,0 +1,122 @@
+"""Serve a built GhostPay snapshot and its same-origin QA page (Python 3.9+)."""
+import argparse
+import hashlib
+import json
+import ssl
+from functools import partial
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from types import MappingProxyType
+from urllib.parse import urlsplit, unquote
+
+HERE = Path(__file__).resolve().parent
+CONTENT_TYPES = {
+    ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript",
+    ".css": "text/css", ".json": "application/json", ".map": "application/json",
+    ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp",
+    ".ico": "image/vnd.microsoft.icon", ".woff": "font/woff", ".woff2": "font/woff2",
+    ".wasm": "application/wasm", ".webmanifest": "application/manifest+json",
+    ".txt": "text/plain", ".md": "text/markdown",
+}
+
+def read_snapshot(root):
+    """Capture trusted files before listening; preserve the existing digest order."""
+    files = {}
+    for path in sorted(root.rglob("*")):
+        if path.is_symlink():
+            raise ValueError("Use a build directory without symbolic links")
+        if path.is_file():
+            files[path.relative_to(root).as_posix()] = path.read_bytes()
+    return files
+
+def snapshot_id(files):
+    digest = hashlib.sha256()
+    for relative, data in files.items():
+        digest.update(relative.encode() + b"\0" + hashlib.sha256(data).digest())
+    return digest.hexdigest()
+
+def build_id(root):
+    return snapshot_id(read_snapshot(root))
+
+def snapshot_routes(files, prefix=""):
+    routes = {}
+    for relative, data in files.items():
+        parts = Path(relative).parts
+        if any(part.startswith(".") for part in parts) or "\\" in relative:
+            continue
+        if not prefix and parts[0] == "qa":
+            continue  # The companion page owns this prefix, as before.
+        mime = CONTENT_TYPES.get(Path(relative).suffix.lower(), "application/octet-stream")
+        routes[prefix + "/" + relative] = (data, mime)
+        if relative == "index.html":
+            routes[prefix + "/"] = (data, mime)
+    return routes
+
+class Handler(BaseHTTPRequestHandler):
+    def __init__(self, *args, routes, **kwargs):
+        self.routes = routes
+        super().__init__(*args, **kwargs)
+
+    def log_message(self, *args):
+        pass
+
+    def do_GET(self):
+        route = unquote(urlsplit(self.path).path)
+        entry = self.routes.get(route)
+        if entry is None:
+            return self.send_error(404)
+        data, mime = entry
+        self.send_response(200)
+        self.send_header("Content-Type", mime)
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("Content-Security-Policy", "connect-src 'self'; frame-ancestors 'self'; form-action 'none'")
+        self.end_headers()
+        try:
+            self.wfile.write(data)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+
+def make_server(root, host, port, revision):
+    root = root.resolve()
+    if not (root / "index.html").is_file() or not (root / "assets").is_dir():
+        raise ValueError("Select the built apps/web/dist directory")
+    files = read_snapshot(root)
+    metadata = json.loads(files["build-info.json"])
+    if metadata.get("commit") != revision:
+        raise ValueError("The supplied source revision differs from build-info.json")
+    identity = {"source": revision, "tree_sha256": snapshot_id(files)}
+    routes = snapshot_routes(files)
+    routes.update(snapshot_routes(read_snapshot(HERE / "web"), "/qa"))
+    routes["/qa/build.json"] = (json.dumps(identity).encode(), "application/json")
+    return ThreadingHTTPServer((host, port), partial(Handler, routes=MappingProxyType(routes)))
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--build", type=Path, default=HERE / "snapshot")
+    parser.add_argument("--revision", default=None, help="Source commit of a replacement build")
+    parser.add_argument("--bind", default="127.0.0.1")
+    parser.add_argument("--port", type=int, default=4173)
+    parser.add_argument("--cert", type=Path)
+    parser.add_argument("--key", type=Path)
+    args = parser.parse_args()
+    if bool(args.cert) != bool(args.key):
+        parser.error("Provide the certificate and key together")
+    if args.bind not in ("127.0.0.1", "localhost") and not args.cert:
+        parser.error("LAN devices need HTTPS with a certificate trusted by the device")
+    bundled = args.build.resolve() == (HERE / "snapshot").resolve()
+    if not args.revision and not bundled:
+        parser.error("Supply --revision for an alternate build")
+    info = json.loads((HERE / "snapshot-id.json").read_text()) if bundled else {}
+    if bundled and build_id(args.build) != info["tree_sha256"]:
+        parser.error("The bundled snapshot digest changed")
+    server = make_server(args.build, args.bind, args.port, args.revision or info["source"])
+    if args.cert:
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        context.minimum_version = ssl.TLSVersion.TLSv1_2
+        context.load_cert_chain(args.cert, args.key)
+        server.socket = context.wrap_socket(server.socket, server_side=True)
+    print(f'Open {"https" if args.cert else "http"}://{args.bind}:{server.server_port}/qa/', flush=True)
+    server.serve_forever()
