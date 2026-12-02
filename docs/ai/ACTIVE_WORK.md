@@ -1,3 +1,10 @@
+# Fail-closed privacy-layer import — 2026-12-01
+
+- Worker: Codex consolidation coordinator; branch `fix/privacy-import-layers-20261201`; source base `4dda7bafef39e3a8e7d113609c8cfacf1337f794`, retaining reviewed CP-5 runtime `dc93fcc9749eb776124d125682edc108a7d8b6c8`; main remains separately gated at `0934ea09`.
+- Own only `packages/privacy-pipeline/src/serialize.ts`, `serialize.test.ts`, new `serialize.layers.test.ts`, narrow serialization notes in that package's README/DEVIATIONS, this additive claim and `docs/handoffs/PRIVACY_IMPORT_LAYERS_20261201.md`. Existing executor/consent tests and toolkit source remain unchanged and separately owned.
+- Scope confirmed by both current coordinators: neither has a serializer/import-refusal claim or active writer. The original main registry and all donor refs are preserved. Native worktree provisioning did not return; an isolated Git worktree was created inside the authorized workspace.
+- Contract: refuse explicitly malformed layer/transport containers, invalid recognized enum/profile values and unknown transport purposes; preserve omitted/undefined v1 defaults, valid values exactly, normal saved-run hashes, raw-input bytes and unrelated metadata scrubbing. Do not add capability qualification to the parser, repair hashes, activate the PoC or change dependencies/contracts/workflows.
+- Acceptance: review and execute the unchanged toolkit validator before source implementation; observe deterministic import refusal regressions fail, then pass after a minimal repair; preserve valid v1 and persisted-run round trips; full package tests and unchanged coverage, types/lint/build, selected seeded toolkit smoke/qualification/stress, independent source/acceptance review, secrets/whitespace and exact source evidence. Publication/review and required CI remain separate integration gates; no main/lease change.
 # Static guide footer keyboard navigation
 
 Codex owns the page heading and footer link in `apps/web/{help,privacy}.html` and the matching
