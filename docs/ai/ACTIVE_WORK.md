@@ -1,3 +1,16 @@
+# CDL branding link privacy repair — 2026-12-02
+
+Worker: ChatGPT `ef9ad3f56150`; reuse the merged `fix/static-guides-back-to-top` branch.
+Base: `b462329e362c6188488ccf550d769e051ee27da2` (CDL branding on main).
+Own only the CDL footer link in `apps/web/index.html`, its local destination in `apps/web/help.html`,
+focused regressions in `apps/web/src/scanBundle.test.ts` and `apps/web/e2e/static-help.spec.ts`,
+this additive claim and `docs/handoffs/CDL_LINK_PRIVACY_20261202.md`.
+Acceptance: reproduce the exact postbuild URL rejection, restore both build profiles without changing
+the scanner/allowlist/CSP, preserve the app tab and no-referrer navigation, and verify that the CDL
+destination is requested only after an explicit click from the script-free guide. Keep all branding
+assets local and all payment/recovery/transport behavior unchanged. Independently review the patch,
+qualify the exact candidate through existing CI, and respect the integration lock before main changes.
+
 # Static guide footer keyboard navigation
 
 Codex owns the page heading and footer link in `apps/web/{help,privacy}.html` and the matching

@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Request } from '@playwright/test';
 import { auditAccessibility, retainAccessibilityAudit } from './accessibility-audit';
 
 test.afterEach(async ({ page }, info) => { await retainAccessibilityAudit(page, info); });
@@ -68,6 +68,70 @@ test.describe('help without JavaScript', () => {
     await expect(page.getByRole('heading', { name: 'What stays in this browser', exact: true })).toBeVisible();
   });
 });
+
+for (const javaScriptEnabled of [true, false]) {
+  test.describe(`CDL navigation with JavaScript ${javaScriptEnabled ? 'enabled' : 'disabled'}`, () => {
+    test.use({ javaScriptEnabled });
+
+    test('keeps the app open and contacts CDL only after explicit guide navigation', async ({ context, page, baseURL }) => {
+      if (baseURL === undefined) throw new Error('The CDL navigation test requires a local baseURL');
+      const origin = new URL(baseURL).origin;
+      const destination = 'https://djshellshoxxx.github.io/circuitdriftlabs/';
+      const external: Request[] = [];
+      await context.route('**/*', async (route) => {
+        const request = route.request();
+        if (new URL(request.url()).origin === origin) await route.continue();
+        else {
+          external.push(request);
+          if (request.isNavigationRequest() && request.url() === destination) {
+            // Observe the outbound request without contacting the real CDL website.
+            await route.fulfill({
+              status: 200,
+              contentType: 'text/html',
+              body: '<!doctype html><html><head><title>Local CDL navigation fixture</title><link rel="icon" href="data:,"></head><body>CDL destination fixture</body></html>',
+            });
+          } else await route.abort();
+        }
+      });
+
+      await page.goto('/?cdl-local-marker=1#cdl-local-fragment');
+      const appURL = page.url();
+      const brand = page.locator('footer.cdl-network').getByRole('link', { name: 'Circuit Drift Labs (opens in a new tab)', exact: true });
+      await expect(brand).toBeVisible();
+      expect(await brand.locator('img').evaluate((image) => (image as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+      await page.waitForLoadState('networkidle');
+      expect(external).toEqual([]);
+
+      const opened = context.waitForEvent('page');
+      await brand.click();
+      const guide = await opened;
+      await expect(guide).toHaveURL(new URL('./help.html#circuit-drift-labs', appURL).href);
+      await expect(guide.getByRole('heading', { level: 3, name: 'Circuit Drift Labs', exact: true })).toBeVisible();
+      await expect(guide.locator('script')).toHaveCount(0);
+      expect(await guide.evaluate(() => window.opener === null)).toBe(true);
+      await guide.waitForLoadState('networkidle');
+      await expect(page).toHaveURL(appURL);
+      expect(external).toEqual([]);
+
+      await guide.getByRole('link', { name: 'Visit Circuit Drift Labs', exact: true }).click();
+      await expect(guide).toHaveURL(destination);
+      await expect(guide).toHaveTitle('Local CDL navigation fixture');
+      expect(external).toHaveLength(1);
+      const request = external[0];
+      if (request === undefined) throw new Error('The deliberate CDL navigation was not observed');
+      expect(request.isNavigationRequest()).toBe(true);
+      expect(request.resourceType()).toBe('document');
+      expect(request.method()).toBe('GET');
+      expect(request.url()).toBe(destination);
+      expect(new URL(request.url()).search).toBe('');
+      expect(new URL(request.url()).hash).toBe('');
+      expect(request.postData()).toBeNull();
+      expect((await request.allHeaders())['referer']).toBeUndefined();
+      await expect(page).toHaveURL(appURL);
+      await guide.close();
+    });
+  });
+}
 
 test.describe('help guide coverage', () => {
   test('the guide covers every required topic and has no inline styles or scripts', async ({ page }) => {
