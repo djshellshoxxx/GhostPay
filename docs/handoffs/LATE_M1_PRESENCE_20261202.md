@@ -32,6 +32,13 @@ checkpoint store).
 - LATE-L1 interplay: replay rule untouched; a granted page has no stored records, so nothing to replay; `onReorg` and
   `onUnresolvedEvidence` release any pending grant first.
 
+Review 7336568520 (coordinator, on #822): revoking a grant used to clear it, so a page granted and then revoked while
+`runScan` awaited its anchor checks saved as an ordinary checkpoint. Fixed in `5f9faeda` with `createCheckpointGate`: a
+granted page stays bound to its grant until its save or the next page. Regression: `Scan.vaultPresence.test.tsx` (pauses
+the RPC while the grant is held, announces activity from another tab) and the gate cases in
+`reconciliationPresence.test.ts`. Not in this PR: #818's encrypted cursor path (`onCheckpoint`/`persist.save`) is not
+gated by this store; the fallback must stay off there until its owners add an asynchronous commit guard.
+
 ## Checkpoint race (CKPT-L1)
 
 Confirmed from #723's Limits, not reproduced in a browser. Not closed: `runScan` saves synchronously and a Web Lock does
