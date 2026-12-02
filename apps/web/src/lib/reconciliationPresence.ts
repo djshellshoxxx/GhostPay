@@ -267,3 +267,35 @@ export function gateCheckpoints(
     },
   };
 }
+
+/** The checkpoint store of one scan run, and the grant state of the page being saved (LATE-M1, review 7336568520). */
+export interface CheckpointGate {
+  readonly store: CheckpointStore;
+  /** A new page is being observed: any earlier grant is released and forgotten, so its save is ordinary again. */
+  beginPage(): void;
+  /** This page's matches were checked without a readable vault: its save may happen only through `grant`. */
+  grant(grant: CheckpointGrant): void;
+  /**
+   * Releases this page's grant (vault activity, reorg, unresolved evidence, Cancel) but keeps the page marked as needing it,
+   * so its save is dropped and reported rather than made as an ordinary checkpoint.
+   */
+  revoke(): void;
+  /** The run ended: release any grant still held. */
+  end(): void;
+}
+
+/**
+ * Builds the gated store for one scan run. Unlike a bare "take the grant if any" store, a granted page stays granted until
+ * its save or the next page: revoking only releases the lock, so the save that follows is refused through the lapsed grant.
+ */
+export function createCheckpointGate(base: CheckpointStore, onDropped: () => void = () => undefined): CheckpointGate {
+  let pending: CheckpointGrant | undefined;
+  const take = (): CheckpointGrant | undefined => { const grant = pending; pending = undefined; return grant; };
+  return {
+    store: gateCheckpoints(base, take, onDropped),
+    beginPage: () => { pending?.release(); pending = undefined; },
+    grant: (grant) => { pending?.release(); pending = grant; },
+    revoke: () => { pending?.release(); },
+    end: () => { pending?.release(); pending = undefined; },
+  };
+}

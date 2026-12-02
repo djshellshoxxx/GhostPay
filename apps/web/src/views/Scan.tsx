@@ -19,7 +19,7 @@ import { useServices } from '../lib/services';
 import { captureSessionGuard, revealViewingKey, subscribeSession } from '../lib/session';
 import { recordFromObservedMatch } from '../lib/reconciliationLedger';
 import { authorizeCheckpointWithoutVault, createCurrentReconciliationVault, isReconciliationStorageUnavailable, watchReconciliationActivity } from '../lib/reconciliationVault';
-import { gateCheckpoints, type CheckpointGrant } from '../lib/reconciliationPresence';
+import { createCheckpointGate } from '../lib/reconciliationPresence';
 import { randomDelayMs } from '../lib/jitter';
 import type { TagPayload } from '../lib/tags';
 import { useApp } from '../state';
@@ -307,17 +307,19 @@ export function Scan(): ReactNode {
         let caughtUp = false;
         let persistenceIssue = false;
         // LATE-M1: a page checked without a readable vault holds the scope lock until its checkpoint is saved through it.
-        let checkpointGrant: CheckpointGrant | undefined;
-        const releaseGrant = (): void => { checkpointGrant?.release(); checkpointGrant = undefined; };
-        ctl.signal.addEventListener('abort', releaseGrant, { once: true });
-        // Vault activity in any tab during this run (an older build announces its writes but never records the marker)
-        // ends checkpoints without a readable vault for the rest of the run.
-        let vaultActivity = false;
-        const stopWatching = watchReconciliationActivity(() => { vaultActivity = true; releaseGrant(); });
-        const checkpoints = gateCheckpoints(services.checkpoints, () => { const grant = checkpointGrant; checkpointGrant = undefined; return grant; }, () => {
+        // A granted page's save goes only through its grant; revoking (activity, reorg, Cancel) drops that save, never makes it
+        // ordinary (review 7336568520).
+        const gate = createCheckpointGate(services.checkpoints, () => {
           persistenceIssue = true;
           if (scopeIsCurrent()) setError(msg('ledger.late.persistence'));
         });
+        const revokeGrant = (): void => { gate.revoke(); };
+        ctl.signal.addEventListener('abort', revokeGrant, { once: true });
+        // Vault activity in any tab during this run (an older build announces its writes but never records the marker)
+        // ends checkpoints without a readable vault for the rest of the run.
+        let vaultActivity = false;
+        const stopWatching = watchReconciliationActivity(() => { vaultActivity = true; revokeGrant(); });
+        const checkpoints = gate.store;
         const res = await runScan({
           chain,
           manifest: manifest.manifest,
@@ -356,7 +358,7 @@ export function Scan(): ReactNode {
             app.setMatches([...found]);
           },
           onReorg: async (to, canonicalHash) => {
-            releaseGrant();
+            revokeGrant();
             if (!scopeIsCurrent()) return;
             // Observations of this run, saved or not; only those whose block was replaced are tombstoned.
             const observed = observations([...found, ...quarantined].filter((m) => m.announcement.blockNumber >= to));
@@ -373,7 +375,7 @@ export function Scan(): ReactNode {
             }
           },
           onUnresolvedEvidence: async (from) => {
-            releaseGrant();
+            revokeGrant();
             try {
               await withReconciliation((vault) => vault.quarantineInvoicePayments(from, assertScopeCurrent));
             } catch {
@@ -382,7 +384,7 @@ export function Scan(): ReactNode {
             }
           },
           onPageMatches: async (matches, page) => {
-            releaseGrant();
+            gate.beginPage();
             let evidence: ReturnType<typeof observations> | undefined;
             try {
               evidence = observations(matches);
@@ -395,7 +397,7 @@ export function Scan(): ReactNode {
                 try {
                   assertScopeCurrent();
                   const grant = await authorizeCheckpointWithoutVault(chainId, keyId, evidence, assertScopeCurrent, page, ctl.signal);
-                  if (grant !== undefined && !vaultActivity && !ctl.signal.aborted && scopeIsCurrent()) { checkpointGrant = grant; return true; }
+                  if (grant !== undefined && !vaultActivity && !ctl.signal.aborted && scopeIsCurrent()) { gate.grant(grant); return true; }
                   grant?.release();
                 } catch { /* Refused like any other page failure below. */ }
               }
@@ -418,8 +420,8 @@ export function Scan(): ReactNode {
           },
         }).finally(() => {
           stopWatching();
-          ctl.signal.removeEventListener('abort', releaseGrant);
-          releaseGrant();
+          ctl.signal.removeEventListener('abort', revokeGrant);
+          gate.end();
         });
         if (!ctl.signal.aborted) {
           assertScopeCurrent();
