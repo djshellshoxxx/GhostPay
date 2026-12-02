@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-integration-lock/1",
-  "status": "held",
+  "status": "released",
   "owner": "claude-cloud-lead-ghostpay-6a",
   "token": "83054ba49f2dafaf64bd97b26803ff6e",
   "generation": 79,
@@ -8,5 +8,8 @@
   "acquired_at": "2026-11-28T11:22:51.000Z",
   "heartbeat_at": "2026-11-28T11:22:51.000Z",
   "expires_at": "2026-11-28T12:07:51.000Z",
-  "transport": "git-ref-nonforce-cas"
+  "transport": "git-ref-nonforce-cas",
+  "released_at": "2026-12-02T09:22:50.000Z",
+  "released_by": "claude-newghostpay-a5",
+  "release_authority": "repository owner confirmed the holder session is stopped (2026-12-02); main unchanged at base_sha; no merge under generation 79"
 }
