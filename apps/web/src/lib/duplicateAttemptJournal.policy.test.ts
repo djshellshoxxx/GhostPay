@@ -124,6 +124,19 @@ describe('REV-I6: new admissions stop below the stored limit', () => {
     expect(() => beginAttempt(input(0), store)).toThrow(/previous wallet attempt/i);
   });
 
+  it('a journal at the admission limit refuses a payment with zero wallet send or sign requests', async () => {
+    const raw = JSON.stringify(range(0, JOURNAL_LIMITS.admissionAttempts).map((n) => submitted(n)));
+    window.localStorage.setItem(ATTEMPT_JOURNAL_KEY, raw);
+    await updateJournalSnapshot(() => ({ result: undefined, snapshot: raw }));
+    const wallet = new MockWallet({ account, chainId: 84532 });
+    const session = await connectWallet({ id: 'mock', name: 'Mock', kind: 'injected', provider: wallet }, 84532);
+    await expect(sendViaWallet(session, { to: account, data: '0x', value: 1n }, undefined, { kind: 'payment', scope: keyOf(4_242), lockManager: createTestLocks() }))
+      .rejects.toThrow(SAFETY_LIMIT);
+    expect(wallet.calls.filter((call) => call.method === 'eth_sendTransaction' || call.method.startsWith('eth_sign'))).toEqual([]);
+    expect(wallet.sent).toBeUndefined();
+    expect(window.localStorage.getItem(ATTEMPT_JOURNAL_KEY)).toBe(raw);
+  });
+
   it.each([[129], [256], [257]])('a stored journal of %i records is refused whole and left byte-for-byte unchanged', (count) => {
     const raw = JSON.stringify(range(0, count).map((n) => record(n)));
     const store = memory(raw);
