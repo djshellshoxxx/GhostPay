@@ -15,6 +15,8 @@ Acceptance: classify keystore, master backup, keypair and public files before an
 oversized, truncated, wrong-type, BOM/UTF-16 and unknown files without a passphrase field; report a later format version as
 unsupported; preserve sole-copy safety (IDLE-M1), identity/chain binding and existing formats; help.html tells the truth.
 Baseline failures owned elsewhere (PR #798): npm audit (ws/viem) and the CDL palette / forced-colors axe e2e from `b462329e`.
+Also owned: one paragraph in `docs/user/recover-stealth-payment-keys.md`. Status 2026-12-02: carried, merged with main,
+tested; commands, results and the remaining baseline items are in `docs/handoffs/RECOVERY_RECOGNITION_20261202.md`.
 
 ---
 
