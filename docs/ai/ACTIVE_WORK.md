@@ -1,3 +1,15 @@
+# Shielded prover and recovery donor reconciliation — 2026-12-02
+
+Worker: Claude Code subagent for the lead. Branch: existing `finish/shielded-source-review-20261201` (#816),
+start head `53682bf34a0da7c3caaba217d8bd701659b9ddf0`, main `b462329e`. Reconcile donors #817, #808, #802, #803
+and #805 into #816 by `--no-ff` merge where practical, then a seeded adversarial pass on note parsing/recovery.
+Owned paths: `packages/pool-sdk/src/{store,flows}.ts` and tests, new
+`packages/pool-sdk/src/recovery.adversarial.test.ts`, new `packages/pool-prover/src/workerClient.race.test.ts`,
+`packages/pool-sdk/src/fixtures.testutil.ts`, this entry and
+`docs/handoffs/SHIELDED_PROVER_RECOVERY_20261202.md`. Experimental and gated: no app route, control,
+activation, release claim, contract, circuit, chain, dependency or workflow change. Non-force pushes to #816 only;
+no lock, no main merge. Record of results: the handoff.
+
 # Shielded change-note spent-index guard — 2026-12-01 Pacific
 
 Worker: `/root/privacy_completion`, coordinated by `/root`; isolated branch
