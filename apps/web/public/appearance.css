@@ -46,4 +46,10 @@
 .cdl-home:hover { color: #fff; border-color: #E8532A; }
 .cdl-home:focus-visible { outline: 3px solid #4FB6C4; outline-offset: 3px; }
 .cdl-network { margin: 0 auto; padding: 1rem; max-width: 100%; }
+/* Forced colours repaint the link but its label would still inherit the hard-coded brand colours: use system colours
+   explicitly so the label matches the forced Canvas in light and dark system schemes. Declared before print. */
+@media (forced-colors: active) {
+  .cdl-home, .cdl-home:hover { color: LinkText; background: Canvas; border-color: LinkText; }
+  .cdl-home:focus-visible { outline-color: Highlight; }
+}
 @media print { .cdl-home { color: #111; background: #fff; border-color: #555; } }
