@@ -8,7 +8,7 @@ audit. Nothing deployed, released or approved.
 
 | Deliverable | Path | State |
 |---|---|---|
-| D1 registry | `docs/audits/mythril-dispositions.json` | 12 entries R1–R12, all `ownerApproval.status: "pending"` |
+| D1 registry | `docs/audits/mythril-dispositions.json` | 13 entries R1–R13, all `ownerApproval.status: "pending"` (R13 added 2026-12-02 after the coordinator's evidence reconciliation) |
 | D2 checker + tests | `scripts/contract-analysis/mythril-disposition-check.mjs`, `scripts/tests/mythril-disposition-check.test.mjs` | 19/19 pass; report and gate modes, evidence-source digests, forge results |
 | D3 workflow | `.github/workflows/contract-analysis.yml` (report-only step), `scripts/tests/{contract-analysis-workflow,mythril-runner}.test.mjs` | runner step keeps its exit code; job stays red |
 | D4 packet + patch | `docs/audits/MYTHRIL_OWNER_DECISION_PACKET.md`, `docs/audits/mythril-disposition-gate-authority.patch` | patch stored, not applied |
@@ -93,6 +93,23 @@ protected-approval precondition. CodeQL `js/incomplete-sanitization` on the summ
 `ts-check` and `typescript` fail at `npm audit --omit=dev --audit-level=high` on a new `ws` advisory
 (GHSA-37g9-w4hg-h9qr; the root override pins `ws` 8.21.0). This PR changes no dependency, and the fix is out of this
 task's scope; it is reported on the PR. `contract-analysis / mythril` is red by design.
+
+## R13 reconciliation (2026-12-02, after the coordinator comment on #819)
+
+Artifact 15388493183 (main `0934ea09`, report sha256 `8c0e4a2bef203fd8fadc684ddc43797130505fbcb852068fbe9fef5d7f8ea500`,
+312,213 bytes, exit 1, not truncated) holds a Low SWC-113 at `PolicyAccountFactory.deploy`, SafeERC20.sol:227, PC 2978:
+the fee `transferFrom` flagged because it follows the three snapshot reads. Against R1–R12 the checker reported it as
+`UNLISTED_ISSUE` and exited 1 (fail closed). Added R13 (accepted-residual, availability as R7/R8/R12), with a new bounded
+test `packages/contracts/test/MythrilFactoryTransferAfterReads.t.sol` (`test_R13_failedPriorReadMeansTransferNeverRunsAndDeployRetries`):
+for each prior read failing, the deploy reverts, state-diff recording shows no `transferFrom` attempt (a storage counter
+alone is rolled back by the revert), nothing moves, and the same deploy succeeds after recovery with one fee. It fails
+on a scratch mutant that moves the allowance snapshot after the transfer (`[FAIL: transferFrom attempted]`) and passes on
+the real source. Gas snapshot +1 line.
+
+Sweep of every retained mythril artifact with the 13-entry registry (report mode): 15233488485, 15388493183,
+15311348078, 15243053479, 15544596857, 15573029530 and the local run: 0 unlisted in each (10–12 matched, the rest
+timeout-dependent and unused). PR-head runs 15569647050, 15570040271, 15570453006 (cancelled) and 15569820243 (skipped)
+fail closed (`REPORT_INCOMPLETE`, `RUNNER_ERROR`, `REPORT_MISSING`); 15570453006 (2 of 5 documents) is a test fixture.
 
 ## Next
 

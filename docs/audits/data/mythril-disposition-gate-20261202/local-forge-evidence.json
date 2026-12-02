@@ -412,5 +412,15 @@
     }
    }
   }
+ },
+ "test/MythrilFactoryTransferAfterReads.t.sol:MythrilFactoryTransferAfterReadsTest": {
+  "test_results": {
+   "test_R13_failedPriorReadMeansTransferNeverRunsAndDeployRetries()": {
+    "status": "Success",
+    "kind": {
+     "Unit": {}
+    }
+   }
+  }
  }
 }

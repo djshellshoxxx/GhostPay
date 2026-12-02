@@ -37,6 +37,8 @@ const recorded = (dir) => {
 };
 const CI_ALL = 'ci-15233488485-fd5e5911';
 const CI_MAIN = 'ci-15544596857-0934ea09';
+const CI_R13 = 'ci-15388493183-0934ea09';
+const CI_CANCELLED = 'ci-15570453006-a4880683-cancelled';
 const targets = readToolchain(createRepo(root)).targets;
 /** The analysis documents of the recorded 12-issue CI run, in runner order. */
 const recordedDocuments = () => recorded(CI_ALL).reportText.split('\n').filter((l) => l.startsWith('{')).map((l) => JSON.parse(l));
@@ -83,10 +85,10 @@ const gateArgs = (extra = {}) => ({ mode: 'gate', expectedCommit: CI_ALL_COMMIT,
 const codes = (result) => [...new Set(result.failures.map((f) => f.code))].sort();
 const withText = (path, edit) => new Map([[path, Buffer.from(edit(readFileSync(join(root, path), 'utf8')))]]);
 
-test('registry: 12 entries R1..R12, all pending, current fingerprints and resolvable evidence tests', () => {
+test('registry: 13 entries R1..R13, all pending, current fingerprints and resolvable evidence tests', () => {
   const value = registry();
   loadRegistry(value);
-  assert.deepEqual(value.entries.map((e) => e.id), Array.from({ length: 12 }, (_, i) => `R${i + 1}`));
+  assert.deepEqual(value.entries.map((e) => e.id), Array.from({ length: 13 }, (_, i) => `R${i + 1}`));
   assert.ok(value.entries.every((e) => e.ownerApproval.status === 'pending' && e.ownerApproval.approvedBy === null));
   const repo = createRepo(root);
   const toolchain = readToolchain(repo);
@@ -105,6 +107,8 @@ test('registry: 12 entries R1..R12, all pending, current fingerprints and resolv
   }
   assert.deepEqual(value.entries.filter((e) => e.fingerprint.severity === 'Medium').map((e) => e.id), ['R5', 'R9', 'R11']);
   assert.equal(value.entries.find((e) => e.id === 'R12').fingerprint.pc, 2272);
+  // R10, R11 and R13 share SafeERC20.sol:227 PC 2978 and differ only by SWC id.
+  assert.deepEqual(value.entries.filter((e) => e.fingerprint.pc === 2978).map((e) => [e.id, e.fingerprint.swcId]), [['R10', '107'], ['R11', '104'], ['R13', '113']]);
 });
 
 test('recorded CI report with all 12 records: matched, every one awaiting owner, check fails', () => {
@@ -116,7 +120,30 @@ test('recorded CI report with all 12 records: matched, every one awaiting owner,
   assert.equal(result.counts.awaitingOwner, 12);
   assert.equal(result.counts.suppressed, 0);
   assert.deepEqual(codes(result), ['AWAITING_OWNER']);
-  assert.deepEqual(result.unusedEntries, []);
+  assert.deepEqual(result.unusedEntries, ['R13']);
+});
+
+test('recorded CI report with the SWC-113 PC 2978 identity: R13 matches; without R13 the issue is unlisted and fails', () => {
+  const pending = check({ report: recorded(CI_R13) });
+  assert.equal(pending.counts.issues, 12);
+  assert.equal(pending.counts.awaitingOwner, 12);
+  assert.deepEqual(pending.unusedEntries, ['R12']);
+  assert.equal(check({ reg: approve(registry()), report: recorded(CI_R13) }).ok, true);
+  // The registry as the coordinator compared it (R1-R12, all approved) fails closed on this real report.
+  const withoutR13 = approve(registry());
+  withoutR13.entries = withoutR13.entries.filter((e) => e.id !== 'R13');
+  const missing = check({ reg: withoutR13, report: recorded(CI_R13) });
+  assert.equal(missing.ok, false);
+  assert.deepEqual(codes(missing), ['UNLISTED_ISSUE']);
+  assert.deepEqual(missing.issues.filter((i) => i.status === 'unlisted').map((i) => [i.swcId, i.severity, i.pc, i.lineno]), [['113', 'Low', 2978, 227]]);
+});
+
+test('a real cancelled CI run (partial report) fails closed even with every entry approved', () => {
+  const result = check({ reg: approve(registry()), report: recorded(CI_CANCELLED) });
+  assert.equal(result.ok, false);
+  assert.equal(result.counts.documents, 2);
+  assert.ok(codes(result).includes('REPORT_INCOMPLETE'));
+  assert.ok(codes(result).includes('RUNNER_ERROR'));
 });
 
 test('all-approved registry copy suppresses every recorded issue and passes', () => {
@@ -130,7 +157,7 @@ test('recorded main nightly report: 11 matched, the timeout-dependent R12 is rep
   const pending = check({ report: recorded(CI_MAIN) });
   assert.equal(pending.ok, false);
   assert.equal(pending.counts.awaitingOwner, 11);
-  assert.deepEqual(pending.unusedEntries, ['R12']);
+  assert.deepEqual(pending.unusedEntries, ['R12', 'R13']);
   const approved = check({ reg: approve(registry()), report: recorded(CI_MAIN) });
   assert.equal(approved.ok, true, JSON.stringify(approved.failures));
   assert.ok(approved.notes.some((n) => n.code === 'UNUSED_ENTRY' && n.message.startsWith('R12')));
@@ -140,7 +167,7 @@ test('a clean five-target report passes with every entry unused', () => {
   const result = check({ report: runnerOutput(targets.map(() => ({ error: null, issues: [], success: true }))) });
   assert.equal(result.ok, true, JSON.stringify(result.failures));
   assert.equal(result.counts.issues, 0);
-  assert.equal(result.unusedEntries.length, 12);
+  assert.equal(result.unusedEntries.length, 13);
 });
 
 test('pending approval of a single entry keeps the gate red and names that entry', () => {
@@ -199,7 +226,7 @@ test('duplicate records fail: a repeated issue, a sixth document, a duplicate re
   extra.push(extra[0]);
   assert.ok(codes(check({ reg: approve(registry()), report: runnerOutput(extra) })).includes('REPORT_INCOMPLETE'));
   const reg = registry();
-  reg.entries.push({ ...structuredClone(reg.entries[0]), id: 'R13' });
+  reg.entries.push({ ...structuredClone(reg.entries[0]), id: 'R99' });
   assert.throws(() => check({ reg }), /duplicates the fingerprint of R1/);
   const ids = registry();
   ids.entries[1].id = 'R1';

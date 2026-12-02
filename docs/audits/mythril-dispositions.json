@@ -3,7 +3,7 @@
   "analyzer": "mythril",
   "status": "Finding-specific dispositions for the strict Mythril gate. AI-assisted engineering analysis, not an external or professional audit. An entry suppresses its issue in scripts/contract-analysis/mythril-disposition-check.mjs only after the owner sets ownerApproval.status to \"approved\" in a reviewed pull request. The Mythril runner exit code is never changed.",
   "decisionPacket": "docs/audits/MYTHRIL_OWNER_DECISION_PACKET.md",
-  "fingerprintSource": "CI artifact 15233488485 (workflow run 46068598296, commit fd5e591151765b2dafe6345501ca40393e0f176a, report.log sha256 305843a9291688be313264ccc64dfb9410fa07e32827853d15ca42faf5e0c985); analysed sources identical to main 0934ea09.",
+  "fingerprintSource": "CI artifact 15233488485 (workflow run 46068598296, commit fd5e591151765b2dafe6345501ca40393e0f176a, report.log sha256 305843a9291688be313264ccc64dfb9410fa07e32827853d15ca42faf5e0c985); analysed sources identical to main 0934ea09. R13 from CI artifact 15388493183 (workflow run 46431688474, main 0934ea09, report.log sha256 8c0e4a2bef203fd8fadc684ddc43797130505fbcb852068fbe9fef5d7f8ea500).",
   "toolchain": {
     "mythril": "0.24.8",
     "solc": "0.8.28",
@@ -839,6 +839,71 @@
       "reviewerNotes": "AI-assisted engineering analysis (November 27 review, PR #763; evidence test ported to this branch). A second engineering worker compared both complete reports and reviewed the test assertions. Not an audit.",
       "references": [
         "docs/audits/mythril-15233488485-post-transfer-read.md"
+      ],
+      "expiresAt": "2027-06-01T00:00:00Z",
+      "ownerApproval": {
+        "status": "pending",
+        "approvedBy": null,
+        "date": null,
+        "prUrl": null
+      }
+    },
+    {
+      "id": "R13",
+      "alias": "PC-2978-SWC113",
+      "title": "Multiple Calls in a Single Transaction",
+      "fingerprint": {
+        "contract": "PolicyAccountFactory",
+        "issueContract": "PolicyAccountFactory",
+        "swcId": "113",
+        "severity": "Low",
+        "function": "deploy(address,address,uint256,bytes32)",
+        "lineno": 227,
+        "pc": 2978,
+        "filename": "packages/contracts/lib/openzeppelin-contracts/contracts/token/ERC20/utils/SafeERC20.sol",
+        "sourceSha256": "7dfc32591bf991a060988a86fcdbe109155c321199c6c8a43b1f72dfe35fb94e",
+        "flaggedSourceSha256": "c2394cb2a327f234711da34884947f4aa0f6dd2791d1d6303a0c7acfaf81bca3",
+        "analysedSourcesSha256": "97cdb77db785453f4e05d5a0d390b5d0a1df4374d544a83d761a9a5b430628d7",
+        "toolchainId": "991a8fecff507f9ea1ac76f9d1316550e57c9394956c9bcc08379f211b8b1b26"
+      },
+      "observed": {
+        "sourceMap": "10660:45"
+      },
+      "verdict": "accepted-residual",
+      "rationale": "The flagged call is the fee transferFrom inside SafeERC20.trySafeTransferFrom (SafeERC20.sol:227, the same instruction as R10/R11, a distinct SWC). It follows the three snapshot reads of the immutable FEE_TOKEN (payer balance, recipient balance, allowance). If any prior read fails, the whole deploy reverts before the transfer is attempted: no fee moves, no clone exists, the reentrancy guard is released, and the same deployment succeeds once the token recovers, charging exactly one fee. The multiple calls are the exact balance-delta invariant, which must not be removed.",
+      "evidenceTests": [
+        {
+          "file": "packages/contracts/test/MythrilFactoryTransferAfterReads.t.sol",
+          "name": "test_R13_failedPriorReadMeansTransferNeverRunsAndDeployRetries"
+        },
+        {
+          "file": "packages/contracts/test/MythrilFactoryDispositions.t.sol",
+          "name": "test_R7_recipientBalanceOfRevertFailsClosedWithFullRollback"
+        },
+        {
+          "file": "packages/contracts/test/MythrilFactoryDispositions.t.sol",
+          "name": "test_R8_allowanceRevertFailsClosedWithFullRollback"
+        },
+        {
+          "file": "packages/contracts/test/MythrilFactoryDispositions.t.sol",
+          "name": "test_R7_R8_feeReadsAreStaticCalls_mutatingReadsFailClosed"
+        },
+        {
+          "file": "packages/contracts/test/MythrilFactoryDispositions.t.sol",
+          "name": "test_R5_R6_R9_R10_exactCallOrderAndOnlyGuardWrites"
+        },
+        {
+          "file": "packages/contracts/test/MythrilFactoryDispositions.t.sol",
+          "name": "test_replay_R7_R8_secondIdenticalDeployRevertsBeforeAnyTokenCall"
+        }
+      ],
+      "evidenceSourcesSha256": "3880b5b190c3db1c0575d9da2e103204d64d340a4c02f9517abcf700d364b737",
+      "residualRisk": "Availability (N1, #763): a configured fee token whose reads fail permanently blocks every fee-charging deploy through that immutable factory until a new factory is deployed. Same class as R7, R8 and R12; no new loss path identified.",
+      "reviewerNotes": "AI-assisted engineering analysis, 2026-12-02. Identity reported by the coordinator from CI artifact 15388493183 (main 0934ea09, report sha256 8c0e4a2b...ea500); first seen in the #763 comparison of 2026-12-01. New bounded synthetic test added; it fails on a scratch mutant that moves the allowance snapshot after the transfer. Not an audit.",
+      "references": [
+        "docs/audits/MYTHRIL_OWNER_DECISION_PACKET.md",
+        "docs/audits/mythril-14290880802-factory-dispositions.md",
+        "https://github.com/djshellshoxxx/GhostPay/pull/763#issuecomment-7302474705"
       ],
       "expiresAt": "2027-06-01T00:00:00Z",
       "ownerApproval": {
