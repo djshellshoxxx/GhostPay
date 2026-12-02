@@ -420,7 +420,10 @@ export function evaluate({ registry: registryValue, reportText, reportBytes, met
   };
 }
 
-const cell = (value) => String(value ?? '—').replace(/\|/g, '\\|');
+// Report-derived text reaches $GITHUB_STEP_SUMMARY: collapse control characters (no new lines or table rows) and
+// backslash-escape every Markdown-active character, backslash first in the class, so no link, image, HTML or cell
+// break survives.
+const cell = (value) => String(value ?? '—').replace(/[\x00-\x1f\x7f]+/g, ' ').replace(/[\\`*_{}[\]()<>#+!|~&]/g, (c) => `\\${c}`);
 
 export function toMarkdown(result) {
   const c = result.counts;

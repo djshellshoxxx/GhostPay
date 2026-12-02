@@ -286,3 +286,16 @@ test('CLI: exit 1 for the committed registry, 0 for an approved copy, 2 for unus
     assert.equal(spawnSync(process.execPath, [checker], { encoding: 'utf8' }).status, 2);
   } finally { rmSync(directory, { recursive: true, force: true }); }
 });
+
+test('markdown output neutralises report-controlled text (backslash, pipe, newline, links, images, HTML)', () => {
+  const docs = recordedDocuments();
+  const hostile = 'x\\|y\n## injected ![i](https://example.invalid/t.png) [l](https://example.invalid) <img src=x> `c`';
+  docs[0].issues.push({ ...docs[1].issues[0], contract: 'GhostPayRouter', function: hostile, address: 4242, filename: 'src/GhostPayRouter.sol', lineno: 10 });
+  const markdown = toMarkdown(check({ report: runnerOutput(docs) }));
+  const lines = markdown.split('\n');
+  assert.ok(!lines.some((l) => l.startsWith('## injected')), 'no injected heading line');
+  // Markdown-active characters from the payload only appear backslash-escaped.
+  assert.doesNotMatch(markdown, /(?<!\\)(!\[|\]\(|<img|`c)/);
+  // Every table row keeps exactly the header's nine pipes: no unescaped pipe from the payload splits a cell.
+  for (const row of lines.filter((l) => l.startsWith('| '))) assert.equal(row.replace(/\\\\|\\\|/g, '').split('|').length - 1, 9, row);
+});
