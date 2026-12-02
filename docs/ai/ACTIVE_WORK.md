@@ -1,3 +1,21 @@
+# LATE-M1 scan checkpoint presence marker, split from #821 — 2026-12-02 UTC
+
+Worker: Claude Code cloud session (lead), branch `fix/late-m1-presence-20261202`, base main
+`0934ea094cb1db90293b74d2d1e9d9324e09a883`. Owner-assigned (2026-12-02). Draft PR only, no merge, no integration lock.
+Split from #821 after the coordinator overlap hold there; the journal work (QA-I1, REV-I6) stays held on #821 pending a
+single-writer decision with #800 and is not on this branch.
+
+Owned paths: new `apps/web/src/lib/reconciliationPresence.ts` and its test, `apps/web/src/lib/reconciliationVault.ts`
+(store wrapper, fallback grant, activity watch) and new `reconciliationVault.presence.test.ts`, `apps/web/src/views/Scan.tsx`
+(page and checkpoint hooks only) and new `Scan.vaultPresence.test.tsx`, one wait in `apps/web/src/components/TagArchive.test.tsx`,
+the LATE-M1 and CKPT-L1 rows of `docs/engineering/SECURITY_FINDINGS.md`, two rows of `docs/user/troubleshooting.md`, the
+presence row of `docs/threat-model/PRIVACY_THREAT_MODEL.md`, this entry and `docs/handoffs/LATE_M1_PRESENCE_20261202.md`.
+Overlap: #818/#784/#780/#781 (Scan.tsx, reconciliationVault.ts: separate hunks), #821 (same scanner change; one drops it).
+Acceptance: regressions red on the base SHA and green after; checkpoint never saved past a possibly present vault; web
+tests with unchanged thresholds; lean and full e2e; exact-head hosted CI; independent review (done on #821).
+
+---
+
 # Static guide footer keyboard navigation
 
 Codex owns the page heading and footer link in `apps/web/{help,privacy}.html` and the matching

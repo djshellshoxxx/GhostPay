@@ -18,7 +18,8 @@ import { PRIVACY_TRANSFER_WINDOW_BLOCKS, loadScanLanes, type AnonymitySet } from
 import { useServices } from '../lib/services';
 import { captureSessionGuard, revealViewingKey, subscribeSession } from '../lib/session';
 import { recordFromObservedMatch } from '../lib/reconciliationLedger';
-import { createCurrentReconciliationVault } from '../lib/reconciliationVault';
+import { authorizeCheckpointWithoutVault, createCurrentReconciliationVault, isReconciliationStorageUnavailable, watchReconciliationActivity } from '../lib/reconciliationVault';
+import { createCheckpointGate } from '../lib/reconciliationPresence';
 import { randomDelayMs } from '../lib/jitter';
 import type { TagPayload } from '../lib/tags';
 import { useApp } from '../state';
@@ -305,6 +306,20 @@ export function Scan(): ReactNode {
           .map((match) => recordFromObservedMatch(match, keyId));
         let caughtUp = false;
         let persistenceIssue = false;
+        // LATE-M1: a page checked without a readable vault holds the scope lock until its checkpoint is saved through it.
+        // A granted page's save goes only through its grant; revoking (activity, reorg, Cancel) drops that save, never makes it
+        // ordinary (review 7336568520).
+        const gate = createCheckpointGate(services.checkpoints, () => {
+          persistenceIssue = true;
+          if (scopeIsCurrent()) setError(msg('ledger.late.persistence'));
+        });
+        const revokeGrant = (): void => { gate.revoke(); };
+        ctl.signal.addEventListener('abort', revokeGrant, { once: true });
+        // Vault activity in any tab during this run (an older build announces its writes but never records the marker)
+        // ends checkpoints without a readable vault for the rest of the run.
+        let vaultActivity = false;
+        const stopWatching = watchReconciliationActivity(() => { vaultActivity = true; revokeGrant(); });
+        const checkpoints = gate.store;
         const res = await runScan({
           chain,
           manifest: manifest.manifest,
@@ -322,7 +337,7 @@ export function Scan(): ReactNode {
           viewingKey,
           createWorker: services.createScanWorker,
           signal: ctl.signal,
-          checkpoints: services.checkpoints,
+          checkpoints,
           // The checkpoint this render showed and `cursor` was chosen against: a change by another tab since then is
           // foreign to this run, even if it happened during the awaits above.
           checkpointSeen: checkpoint ?? null,
@@ -343,6 +358,7 @@ export function Scan(): ReactNode {
             app.setMatches([...found]);
           },
           onReorg: async (to, canonicalHash) => {
+            revokeGrant();
             if (!scopeIsCurrent()) return;
             // Observations of this run, saved or not; only those whose block was replaced are tombstoned.
             const observed = observations([...found, ...quarantined].filter((m) => m.announcement.blockNumber >= to));
@@ -359,6 +375,7 @@ export function Scan(): ReactNode {
             }
           },
           onUnresolvedEvidence: async (from) => {
+            revokeGrant();
             try {
               await withReconciliation((vault) => vault.quarantineInvoicePayments(from, assertScopeCurrent));
             } catch {
@@ -367,11 +384,23 @@ export function Scan(): ReactNode {
             }
           },
           onPageMatches: async (matches, page) => {
+            gate.beginPage();
+            let evidence: ReturnType<typeof observations> | undefined;
             try {
-              const evidence = observations(matches);
-              await withReconciliation((vault) => vault.observeInvoicePayments(evidence, assertScopeCurrent, page));
+              evidence = observations(matches);
+              const pageEvidence = evidence;
+              await withReconciliation((vault) => vault.observeInvoicePayments(pageEvidence, assertScopeCurrent, page));
               return true;
-            } catch {
+            } catch (cause) {
+              // LATE-M1: storage that cannot open withholds the checkpoint only where a vault may exist for this scope.
+              if (evidence !== undefined && !vaultActivity && isReconciliationStorageUnavailable(cause)) {
+                try {
+                  assertScopeCurrent();
+                  const grant = await authorizeCheckpointWithoutVault(chainId, keyId, evidence, assertScopeCurrent, page, ctl.signal);
+                  if (grant !== undefined && !vaultActivity && !ctl.signal.aborted && scopeIsCurrent()) { gate.grant(grant); return true; }
+                  grant?.release();
+                } catch { /* Refused like any other page failure below. */ }
+              }
               persistenceIssue = true;
               if (scopeIsCurrent()) setError(msg('ledger.late.persistence'));
               return false;
@@ -389,6 +418,10 @@ export function Scan(): ReactNode {
             else found[slot] = m;
             app.setMatches([...found]);
           },
+        }).finally(() => {
+          stopWatching();
+          ctl.signal.removeEventListener('abort', revokeGrant);
+          gate.end();
         });
         if (!ctl.signal.aborted) {
           assertScopeCurrent();
