@@ -39,6 +39,14 @@ the RPC while the grant is held, announces activity from another tab) and the ga
 `reconciliationPresence.test.ts`. Not in this PR: #818's encrypted cursor path (`onCheckpoint`/`persist.save`) is not
 gated by this store; the fallback must stay off there until its owners add an asynchronous commit guard.
 
+Review 7337662680 (coordinator, on #822): a dropped granted save left later pages free to save, so a page observed
+normally after storage recovered could move the cursor past the dropped page's unrecorded matches (no replay floor covers
+them: they were never written to a vault). Fixed in `fd176a52`: a revoked or refused granted save latches the run's gate,
+so every later save of the run is refused and reported; rewinds stay allowed and in-memory matches stay visible. The next
+run resumes from the last cursor saved before that page. Regression: the two-page case in `Scan.vaultPresence.test.tsx`
+(red at `f0ec2019`: cursor 50051 saved) and the latch cases in `reconciliationPresence.test.ts`, with an ordinary
+two-page control.
+
 ## Checkpoint race (CKPT-L1)
 
 Confirmed from #723's Limits, not reproduced in a browser. Not closed: `runScan` saves synchronously and a Web Lock does
