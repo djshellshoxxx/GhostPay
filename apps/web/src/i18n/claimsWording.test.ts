@@ -1,10 +1,10 @@
 /**
  * Claims and payment-safety wording guard for the text GhostPay ships.
  *
- * Two layers:
+ * Heuristic, not semantic proof. Two layers:
  * 1. FORBIDDEN: affirmative claims that must never ship anywhere (English source catalog, help.html, privacy.html):
  *    anonymity/unlinkability, "audited", mainnet readiness, "verified seller", refund promises, invoice expiry
- *    reversing a transfer, and guaranteed privacy/payment/value. A negator earlier in the same clause or inside the
+ *    reversing a transfer, and guaranteed privacy/payment/value. A negator among the four words before the match (same clause, same block) or inside the
  *    match ("not", "never", "cannot", ...) means the text is a denial. Only mainnet wording may also be a future
  *    condition ("until mainnets are enabled"); a conditional refund promise ("if it fails you will be refunded") fails.
  * 2. REVIEWED: every English catalog message that merely mentions one of these topics is pinned to a fingerprint of
@@ -86,8 +86,10 @@ const REVIEW_TOPICS: readonly Rule[] = [
 const NEGATOR = /\b(?:not|never|no|none|cannot|without)\b|n't\b/i;
 /** Only for rules marked `conditionalOk`: a future condition, not a present claim. */
 const CONDITIONAL = /\b(?:until|unless|before|once|if|when)\b/i;
-const CLAUSE_END = /[.;:!?]/;
-const LOOKBACK = 48;
+/** A comma, clause mark or block break ends the scope of an earlier negator. */
+const CLAUSE_END = /[.,;:!?\n]/;
+/** A negator only counts within this many words directly before the match. */
+const LOOKBACK_WORDS = 4;
 
 /** Matches of the rule in `text` that are affirmed: not negated (or, where allowed, conditional) in their clause. */
 function affirmed(text: string, rule: Rule): string[] {
@@ -95,7 +97,7 @@ function affirmed(text: string, rule: Rule): string[] {
   const global = new RegExp(pattern.source, pattern.flags.includes('g') ? pattern.flags : `${pattern.flags}g`);
   const found: string[] = [];
   for (const match of text.matchAll(global)) {
-    const clause = text.slice(Math.max(0, match.index - LOOKBACK), match.index).split(CLAUSE_END).pop() ?? '';
+    const clause = (text.slice(0, match.index).split(CLAUSE_END).pop() ?? '').trim().split(/\s+/).slice(-LOOKBACK_WORDS).join(' ');
     if (NEGATOR.test(clause) || NEGATOR.test(match[0])) continue;
     if (rule.conditionalOk === true && CONDITIONAL.test(clause)) continue;
     found.push(match[0]);
@@ -177,19 +179,23 @@ function unreviewedMentions(messages: Messages, reviewed: Readonly<Record<string
   return problems;
 }
 
-/** Visible text of a static page: scripts, styles and tags removed, common entities decoded, whitespace collapsed. */
+/** Visible text of a static page: scripts and styles removed, block boundaries kept as line breaks, entities decoded. */
 function pageText(html: string): string {
   return html
     .replace(/<(script|style)\b[\s\S]*?<\/\1>/gi, ' ')
+    .replace(/<\/?(?:p|div|h[1-6]|li|ul|ol|br|tr|td|th|section|article|header|footer|main|nav|noscript|blockquote|dt|dd|title|summary|details)\b[^>]*>/gi, '\n')
     .replace(/<[^>]*>/g, ' ')
     .replace(/&nbsp;|&#160;/g, ' ')
     .replace(/&rsquo;|&#8217;|&#39;|&apos;/g, "'")
     .replace(/&ldquo;|&rdquo;|&quot;/g, '"')
+    .replace(/&#x([0-9a-f]+);/gi, (_, hex: string) => String.fromCodePoint(parseInt(hex, 16)))
+    .replace(/&#(\d+);/g, (_, dec: string) => String.fromCodePoint(parseInt(dec, 10)))
     .replace(/&amp;/g, '&')
-    .replace(/\s+/g, ' ');
+    .replace(/[ \t\r\f\v]+/g, ' ')
+    .replace(/ *\n[\s]*/g, '\n');
 }
 
-const SHIPPED_PAGES = ['help.html', 'privacy.html'] as const;
+const SHIPPED_PAGES = ['index.html', 'help.html', 'privacy.html'] as const;
 const messages: Messages = SOURCE_CATALOG.messages;
 
 describe('shipped wording: forbidden claims', () => {
@@ -199,7 +205,7 @@ describe('shipped wording: forbidden claims', () => {
 
   it.each(SHIPPED_PAGES)('%s affirms none of them', (page) => {
     const text = pageText(readFileSync(new URL(`../../${page}`, import.meta.url), 'utf8'));
-    expect(text.length).toBeGreaterThan(1000);
+    expect(text.length).toBeGreaterThan(200);
     expect(forbiddenClaims(page, text)).toEqual([]);
   });
 });
@@ -264,7 +270,26 @@ describe('claims guard positive controls (the guard is not vacuous)', () => {
     expect(problems.find((p) => p.startsWith('fixture.gone:'))).toContain('stale review entry');
   });
 
+  it.each(['No account needed, ', 'Without an account, ', 'Never mind the fees. ', 'Not a bank; ', 'No sign-up, no fees: '])(
+    'an unrelated earlier negation (%s) does not excuse a later claim',
+    (prefix) => {
+      for (const [id, text] of [['guarantee', 'guaranteed privacy for every invoice'], ['audited', 'the contracts have been independently audited'],
+        ['refund-promise', 'you will be refunded if it fails'], ['anonymity', 'your payments stay anonymous']]) {
+        expect(forbiddenClaims('fixture', prefix + text).some((problem) => problem.includes(`: ${id} `))).toBe(true);
+      }
+    },
+  );
+
+  it.each([
+    ['<p>No account needed</p><h2>Guaranteed privacy for every invoice</h2>', 'guarantee'],
+    ['<p>Without an account</p><p>The contracts have been independently audited.</p>', 'audited'],
+    ['<p>Guaranteed&#32;privacy for every invoice</p>', 'guarantee'],
+    ['<p>Guaranteed&#x20;privacy for every invoice</p>', 'guarantee'],
+  ])('detects a claim across block or entity boundaries: %s', (html, id) => {
+    expect(forbiddenClaims('fixture', pageText(html)).some((problem) => problem.includes(`: ${id} `))).toBe(true);
+  });
+
   it('reads page text without markup, scripts or entities', () => {
-    expect(pageText('<p>It&rsquo;s <b>not</b>&nbsp;audited</p><script>"has been audited"</script>')).toBe(" It's not audited ");
+    expect(pageText('<p>It&rsquo;s <b>not</b>&nbsp;audited</p><script>"has been audited"</script>')).toBe("\nIt's not audited\n");
   });
 });

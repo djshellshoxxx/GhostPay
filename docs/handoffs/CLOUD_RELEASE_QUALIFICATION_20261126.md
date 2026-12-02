@@ -126,6 +126,7 @@ wording rules; existing checks were per feature.
 - Evidence: 27/27 pass, including 12 forbidden-form detections and 8 negated-form acceptances; the review test failed
   before fingerprints were recorded; planting "If it fails you will be refunded." in `pay.announce.submitted`
   failed both layers, then the catalog was restored. ESLint and `tsc -p apps/web/tsconfig.json` pass.
+- Coverage (after review 7243939812 and coordinator comment 7307580682): source `index.html`, `help.html`, `privacy.html` and the English catalog. Not covered: the payment-state banner `scripts/pages/build-pages.sh` inserts into emitted `index.html`, and static pages have no reviewed-mention fingerprint layer. Heuristic wording check, not semantic proof.
 - Limits: English only (es/ar/ja are machine drafts under native review); regex wording checks reduce, not remove,
   the need for human review.
 
