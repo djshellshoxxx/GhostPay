@@ -85,8 +85,10 @@ export interface PreparedWithdrawal {
  *
  * Guards: chain (`WRONG_CHAIN`), spent note (`NOTE_SPENT`), SP-EXIT recipient (`BAD_RECIPIENT`:
  * zero, the note's depositor, or a forbidden address), fee bound (`FEE_TOO_HIGH`), crowd gate
- * (`CROWD_TOO_SMALL`, SP-SDK-6), known-spent change nullifier (`INVALID_INPUT`).
- * A never-used change index and a fresh `assertRootMatches` check remain caller obligations.
+ * (`CROWD_TOO_SMALL`, SP-SDK-6), known-spent change nullifier or a change index that already holds a
+ * deposit (`INVALID_INPUT`). These are partial checks: an index used only by a live or zero-value change
+ * note is not detectable here, so a never-used change index (`recoverNotes().nextIndex` over a complete
+ * scan) and a fresh `assertRootMatches` check remain caller obligations.
  *
  * @security `inputs` and `changeNote` hold spending secrets. Fees are chosen here and bound into the proof.
  */
@@ -139,6 +141,11 @@ export function prepareWithdrawal(a: PrepareWithdrawArgs): PreparedWithdrawal {
   if (a.synced.isSpent(nullifierHash(newSecrets.nullifier)) ||
       a.synced.ragequits.some((r) => commitment(r.value, r.label, changePrecommitment) === r.commitment)) {
     fail('INVALID_INPUT', 'change note nullifier is already spent');
+  }
+  // Deposited logs expose the precommitment: a change at an index that already holds a deposit would share
+  // that note's nullifier, so spending either one burns the other. (Same-index reuse fails in buildWithdrawInputs.)
+  if (a.newIndex !== note.index && a.synced.deposits.some((d) => d.precommitment === changePrecommitment)) {
+    fail('INVALID_INPUT', 'change index already holds a deposit');
   }
   const inputs = buildWithdrawInputs({
     note,

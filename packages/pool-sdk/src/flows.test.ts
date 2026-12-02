@@ -215,6 +215,17 @@ describe('prepareWithdrawal', () => {
       expect(recovered.notes.find((n) => n.index === 3)).toMatchObject({ ...p.changeNote, spent: false });
     }
   });
+  it.each([400n, 1000n])('refuses a change index that already holds a live deposit when withdrawing %s', (withdrawnValue) => {
+    // Index 1 is an unspent deposit: a change note there would share its nullifier, so one spend burns the other.
+    const mirror = synced([...evts, dep(withSeed, 1, 200n, 88n, 3n)], 3n);
+    const root = mirror.tree.root();
+    const events = [...mirror.events];
+    expect(mirror.isSpent(nullifierHash(mkNote(1, 200n, 88n).nullifier))).toBe(false);
+    expect(() => prepareWithdrawal(base({ synced: mirror, newIndex: 1, withdrawnValue }))).toThrow(/change index already holds a deposit/);
+    expect(prepareWithdrawal(base({ synced: mirror, newIndex: 2, withdrawnValue })).changeNote.index).toBe(2);
+    expect(mirror.tree.root()).toBe(root);
+    expect(mirror.events).toEqual(events);
+  });
   it.each([400n, 1000n])('preserves same-input change-nullifier rejection when withdrawing %s', (withdrawnValue) => {
     expect(() => prepareWithdrawal(base({ newIndex: note0.index, withdrawnValue }))).toThrow(/change note must use a new nullifier/);
   });

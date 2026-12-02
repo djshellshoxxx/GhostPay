@@ -25,3 +25,6 @@
     other than 16 bytes and IVs other than 12 bytes before scrypt, and seeds over `MAX_SEED_BYTES` (1024). Every v1 export
     already satisfied these. For sole-copy safety the export side refuses anything import would refuse: `sealNotes`
     validates every record and the count, and `exportSeedEncrypted` refuses seeds over 1024 bytes.
+13. **Partial change-index check.** `prepareWithdrawal` refuses a change index whose nullifier is spent, that matches a
+    ragequit or that already holds a deposit (public precommitment). An index used only by a live or zero-value change
+    note is not detectable from public events; the caller must still pass `recoverNotes().nextIndex` from a complete scan.
