@@ -2,6 +2,8 @@ import { createReconciliationApi, type ReconciliationVaultStore, type Reconcilia
 import { UserFacingError, type MessageDescriptor } from './errors';
 import { captureSessionGuard, getSessionPublic, revealViewingKey } from './session';
 import { checkpointKeyId } from './scanClient';
+import { authorizeWithoutVault, browserPresenceContext, trackReconciliationPresence, type CheckpointGrant, type PresenceContext } from './reconciliationPresence';
+import { sessionViewingKey } from './scanCursorSlot';
 export type { ReconciliationScope, VaultRecord, ArchivedReceipt, ReconciliationVaultStore, ReconciliationState, ReconciliationImportPreview } from '@ghostpay/ux-vault/portable';
 export const { MAX_VAULT_BYTES, MAX_ARCHIVED_RECEIPTS, ReconciliationVault } = createReconciliationApi({ Error: UserFacingError, notify: announce });
 export type ReconciliationVault = ReconciliationVaultHandle;
@@ -71,7 +73,10 @@ export class IdbReconciliationVaultStore implements ReconciliationVaultStore {
     if (this.dbPromise) return this.dbPromise;
     let settled = false;
     const pending = new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open('ghostpay-reconciliation-encrypted', 1);
+      let request: IDBOpenDBRequest;
+      // A missing or refused IndexedDB (no API, a SecurityError) is reported like a failed open, never as a raw error.
+      try { request = indexedDB.open('ghostpay-reconciliation-encrypted', 1); }
+      catch { settled = true; reject(new UserFacingError({ key: 'error.reconciliationVault.encryptedReconciliationStorageIsUnavailable' })); return; }
       request.onupgradeneeded = () => {
         request.result.createObjectStore('vaults');
       };
@@ -202,6 +207,12 @@ export function isQuotaError(error: unknown): boolean {
 
 const browserStore = new IdbReconciliationVaultStore();
 
+/** LATE-M1 presence slot and lock of the loaded seller's scope; refuses for keys that are not the loaded ones. */
+function currentPresence(chainId: number, sellerKeyId: string): PresenceContext {
+  const ctx = sessionViewingKey(sellerKeyId, (viewingKey) => browserPresenceContext(viewingKey, chainId, sellerKeyId));
+  return ctx ?? fail({ key: 'error.reconciliationVault.theCurrentSellerScopeChanged' });
+}
+
 export async function createCurrentReconciliationVault(
   chainId: number,
   sellerKeyId: string,
@@ -213,7 +224,8 @@ export async function createCurrentReconciliationVault(
     checkpointKeyId(session.spendingPublicKey, session.viewingPublicKey) !== sellerKeyId
   )
     fail({ key: 'error.reconciliationVault.theCurrentSellerScopeChanged' });
-  const vault = new ReconciliationVault(browserStore, { chainId, sellerKeyId }, guard);
+  // LATE-M1: every read and write of this scope also records whether a vault may exist (see reconciliationPresence.ts).
+  const vault = new ReconciliationVault(trackReconciliationPresence(browserStore, currentPresence(chainId, sellerKeyId)), { chainId, sellerKeyId }, guard);
   try {
     await vault.unlock(revealViewingKey());
     guard();
@@ -222,6 +234,46 @@ export async function createCurrentReconciliationVault(
     vault.lock();
     throw error;
   }
+}
+
+/**
+ * IndexedDB itself could not be opened (missing, refused, failed or blocked): nothing about the stored vault is known. A
+ * failed read or decrypt is not included: the database opened, and a read failure can be a malformed stored vault.
+ */
+export function isReconciliationStorageUnavailable(error: unknown): boolean {
+  const key = error instanceof UserFacingError ? error.translation?.key : undefined;
+  return key === 'error.reconciliationVault.encryptedReconciliationStorageIsUnavailable' ||
+    key === 'error.reconciliationVault.closeOtherGhostPayTabsToOpenEncryptedReconciliationStorage';
+}
+
+/**
+ * LATE-M1: when this scope's vault storage cannot open, grant one scan page's checkpoint only if the scope is recorded
+ * `absent`, holding the scope lock (which every first vault write also takes) until the checkpoint is saved. The page is
+ * first checked like {@link ReconciliationVault.observeInvoicePayments} against an empty in-memory vault, which is what the
+ * stored vault would have done, so a contradictory or malformed page still refuses. Nothing is persisted.
+ */
+export function authorizeCheckpointWithoutVault(
+  chainId: number, sellerKeyId: string, ...[values, actionGuard, page]: Parameters<ReconciliationVault['observeInvoicePayments']>
+): Promise<CheckpointGrant | undefined> {
+  return authorizeWithoutVault(currentPresence(chainId, sellerKeyId), async () => {
+    const discarded = new Map<string, string>();
+    const store: ReconciliationVaultStore = {
+      read: (key) => Promise.resolve(discarded.get(key) ?? null),
+      compareAndSwap: (key, expected, next, guard) => {
+        guard();
+        if ((discarded.get(key) ?? null) !== expected) return Promise.resolve(false);
+        discarded.set(key, next);
+        return Promise.resolve(true);
+      },
+    };
+    const vault = new ReconciliationVault(store, { chainId, sellerKeyId }, captureSessionGuard());
+    try {
+      await vault.unlock(revealViewingKey());
+      await vault.observeInvoicePayments(values, actionGuard, page);
+    } finally {
+      vault.lock();
+    }
+  });
 }
 // i18n-use: error.reconciliationVault.invalidReconciliationScope error.reconciliationVault.encryptedReconciliationDataExceedsItsSafetyLimit error.reconciliationVault.invalidEncryptedReconciliationFormat error.reconciliationVault.encryptedReconciliationDataBelongsToAnotherSellerOrChainScope error.reconciliationVault.invalidEncryptedReconciliationFields error.reconciliationVault.invalidReconciliationDocumentOrRecordLimit error.reconciliationVault.invalidReconciliationReorgCutoff error.reconciliationVault.invalidReconciliationReorgCutoffTime error.reconciliationVault.invalidReconciliationProvenance error.reconciliationVault.reconciliationRecordHasAnotherScope error.reconciliationVault.duplicateReconciliationRecords error.reconciliationVault.invalidReconciliationTombstone error.reconciliationVault.duplicateReconciliationTombstones error.reconciliationVault.registeredInvoiceHasAnotherScope error.reconciliationVault.duplicateRegisteredInvoice error.reconciliationVault.duplicateRegisteredInvoiceNonce error.reconciliationVault.duplicateArchivedReceipt error.reconciliationVault.invalidArchivedReceipt error.reconciliationVault.archivedReceiptHasAnotherScope error.reconciliationVault.invalidArchivedReceiptTimestamp error.reconciliationVault.thisHistoricalObservationWasInvalidatedByAReorg error.reconciliationVault.thisRecordAlreadyHasADifferentInvoiceAnnotation error.reconciliationVault.theReconciliationVaultIsLocked error.reconciliationVault.reconciliationVaultActionBecameStale error.reconciliationVault.invalidReconciliationViewingKey error.reconciliationVault.reconciliationPlaintextExceedsItsSafetyLimit error.reconciliationVault.couldNotDecryptOrValidateTheReconciliationData error.reconciliationVault.reconciliationDataChangedInAnotherTabReloadAndTryAgain error.reconciliationVault.onlyACurrentVerifiedScanObservationCanBeSaved error.reconciliationVault.importedHistoryCannotBeMatchedAutomatically error.reconciliationVault.onlyACurrentUnlinkedVerifiedScanObservationCanBeMatched error.reconciliationVault.currentReconciliationObservationsExceedTheirSafetyLimit error.reconciliationVault.thisPaymentNoLongerHasASingleExactInvoiceMatch error.reconciliationVault.anotherRegisteredInvoiceAlreadyUsesThisNonce error.reconciliationVault.onlyAValidSignedReceiptCanBeArchived error.reconciliationVault.invalidReorgBlock error.reconciliationVault.invalidReorgObservationScope error.reconciliationVault.invalidCanonicalBlockHash error.reconciliationVault.reorgInvalidationWasSavedButItsHistoryReachedTheSafety error.reconciliationVault.createACurrentImportPreviewBeforeActivation error.reconciliationVault.theReconciliationSafetyStateChangedPreviewThisBackupAgainBefore error.reconciliationVault.thisBackupWouldExceedTheInvoiceRegistrationOrReceiptArchive error.reconciliationVault.encryptedReconciliationStorageIsUnavailable error.reconciliationVault.closeOtherGhostPayTabsToOpenEncryptedReconciliationStorage error.reconciliationVault.encryptedReconciliationStorageCouldNotBeRead error.reconciliationVault.encryptedReconciliationWriteDidNotCommit error.reconciliationVault.encryptedReconciliationStorageIsFull error.reconciliationVault.theCurrentSellerScopeChanged error.reconciliationVault.theReconciliationVaultReachedItsInvalidationCapacityAndIsRead
 
