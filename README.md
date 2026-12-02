@@ -1,5 +1,9 @@
 # GhostPay
 
+<a href="https://djshellshoxxx.github.io/circuitdriftlabs/"><img src="apps/web/public/cdl-mark.svg" alt="Circuit Drift Labs" width="48" height="48"></a>
+
+[Explore Circuit Drift Labs](https://djshellshoxxx.github.io/circuitdriftlabs/) · [Project index](https://djshellshoxxx.github.io/circuitdriftlabs/#projects)
+
 Experimental **software artwork** exploring client-side invoices and stealth-address payments. The functional descriptions, development status, risks, licensing and acceptance gates below remain applicable.
 
 GhostPay is an open-source project for client-side invoice creation and stealth-address payments on EVM networks. A seller publishes one stealth meta-address; every payment goes to a fresh one-time address that only the seller can find and spend from.
