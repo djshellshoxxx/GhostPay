@@ -7,7 +7,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  ATTEMPT_JOURNAL_KEY, assertAttemptAdmission, beginAttempt, clearAttempt, finishAttempt, finishReturnedAttempt,
+  ATTEMPT_JOURNAL_KEY, assertAttemptAdmission, beginAttempt, clearAttempt, clearAttemptLocked, finishAttempt, finishReturnedAttempt,
   addReplacement, inspectAttemptJournalMirror, readAttempts, readReturnedAttempts, recordAttemptNonce, retryReturnedAttempts, withAttemptJournal,
   type AttemptStorage, type WalletAttempt,
 } from './duplicateAttemptJournal';
@@ -810,6 +810,66 @@ describe('REV-I6: serialized capacity and late completion boundaries', () => {
     } finally {
       await updateJournalSnapshot(() => ({ result: undefined, snapshot: '[]' }));
       window.localStorage.removeItem(ATTEMPT_JOURNAL_KEY);
+      for (const retained of readReturnedAttempts()) {
+        await finishReturnedAttempt(retained, retained.hash!, access);
+      }
+      await updateJournalSnapshot(() => ({ result: undefined, snapshot: '[]' }));
+      window.localStorage.removeItem(ATTEMPT_JOURNAL_KEY);
+    }
+  });
+
+  it.each([false, true])('recovers first returned evidence by confirmed unrelated clear (legacy=%s)', async (legacyPresent) => {
+    const pending = unknown(200);
+    const caller = { ...pending, txDigest: keyOf(9002) };
+    const hash = keyOf(9000);
+    const outcome = completed(caller, hash);
+    const rows = sizedRecords(cap - (length([outcome]) - 1) + 1);
+    const unrelated = rows[0]!;
+    const original = legacyPresent ? rows.slice(0, -1) : rows;
+    const legacyRaw = legacyPresent ? JSON.stringify([rows[rows.length - 1]!]) : null;
+    const raw = JSON.stringify([...original, pending]);
+    const access = { lockManager: createTestLocks() };
+    const unloadBlocked = (): boolean => {
+      const event = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    expect(unrelated.status).toBe('submitted');
+    expect(length([...rows, outcome])).toBe(cap + 1);
+    expect(length([...rows.slice(1), outcome])).toBeLessThan(cap);
+    await updateJournalSnapshot(() => ({ result: undefined, snapshot: raw }));
+    window.localStorage.setItem(ATTEMPT_JOURNAL_KEY, raw);
+    if (legacyRaw !== null) window.sessionStorage.setItem(ATTEMPT_JOURNAL_KEY, legacyRaw);
+    try {
+      await expect(finishReturnedAttempt(caller, hash, access)).rejects.toThrow();
+      expect(readReturnedAttempts()).toEqual([outcome]);
+      expect(unloadBlocked()).toBe(true);
+      await expect(clearAttemptLocked(unrelated.id, false, access)).rejects.toThrow();
+      await expect(clearAttemptLocked(pending.id, true, access)).rejects.toThrow();
+      expect(window.localStorage.getItem(ATTEMPT_JOURNAL_KEY)).toBe(raw);
+      expect(window.sessionStorage.getItem(ATTEMPT_JOURNAL_KEY)).toBe(legacyRaw);
+      const before = await updateJournalSnapshot((snapshot) => ({ result: snapshot, snapshot: snapshot as string }));
+      expect(before.result).toBe(raw);
+      expect(readReturnedAttempts()).toEqual([outcome]);
+      expect(unloadBlocked()).toBe(true);
+
+      await clearAttemptLocked(unrelated.id, true, access);
+      await retryReturnedAttempts();
+      const recovered = window.localStorage.getItem(ATTEMPT_JOURNAL_KEY);
+      const durable = await updateJournalSnapshot((snapshot) => ({ result: snapshot, snapshot: snapshot as string }));
+      expect(durable.result).toBe(recovered);
+      const actual = readAttempts(memory(recovered));
+      const expected = [...rows.slice(1), outcome];
+      expect(actual).toHaveLength(expected.length);
+      expect(actual).toEqual(expect.arrayContaining(expected));
+      expect(window.sessionStorage.getItem(ATTEMPT_JOURNAL_KEY)).toBeNull();
+      expect(readReturnedAttempts()).toEqual([]);
+      expect(unloadBlocked()).toBe(false);
+    } finally {
+      // Dispose synthetic fixtures only; never use these resets for user recovery.
+      await updateJournalSnapshot(() => ({ result: undefined, snapshot: '[]' }));
+      window.localStorage.removeItem(ATTEMPT_JOURNAL_KEY);
+      window.sessionStorage.removeItem(ATTEMPT_JOURNAL_KEY);
       for (const retained of readReturnedAttempts()) {
         await finishReturnedAttempt(retained, retained.hash!, access);
       }
