@@ -818,13 +818,15 @@ describe('REV-I6: serialized capacity and late completion boundaries', () => {
     }
   });
 
-  it.each([[false, false], [true, false], [false, true], [true, true]])('recovers first returned evidence by confirmed unrelated clear (legacy=%s, interrupted mirror=%s)', async (legacyPresent, interruptMirror) => {
+  it.each([[false, false, false], [true, false, false], [false, true, false], [true, true, false], [true, false, true]])('recovers first returned evidence by confirmed unrelated clear (legacy=%s, interrupted mirror=%s, interrupted legacy cleanup=%s)', async (legacyPresent, interruptMirror, interruptLegacyCleanup) => {
     const pending = unknown(200);
     const caller = { ...pending, txDigest: keyOf(9002) };
     const hash = keyOf(9000);
     const outcome = completed(caller, hash);
     const rows = sizedRecords(cap - (length([outcome]) - 1) + 1);
-    const unrelated = rows[0]!;
+    // In the cleanup-interruption case the cleared record exists only in the legacy store.
+    const unrelated = interruptLegacyCleanup ? rows[rows.length - 1]! : rows[0]!;
+    const survivors = rows.filter((row) => row.id !== unrelated.id);
     const original = legacyPresent ? rows.slice(0, -1) : rows;
     const legacyRaw = legacyPresent ? JSON.stringify([rows[rows.length - 1]!]) : null;
     const raw = JSON.stringify([...original, pending]);
@@ -836,7 +838,7 @@ describe('REV-I6: serialized capacity and late completion boundaries', () => {
     };
     expect(unrelated.status).toBe('submitted');
     expect(length([...rows, outcome])).toBe(cap + 1);
-    expect(length([...rows.slice(1), outcome])).toBeLessThan(cap);
+    expect(length([...survivors, outcome])).toBeLessThan(cap);
     await updateJournalSnapshot(() => ({ result: undefined, snapshot: raw }));
     window.localStorage.setItem(ATTEMPT_JOURNAL_KEY, raw);
     if (legacyRaw !== null) window.sessionStorage.setItem(ATTEMPT_JOURNAL_KEY, legacyRaw);
@@ -868,18 +870,38 @@ describe('REV-I6: serialized capacity and late completion boundaries', () => {
         const interrupted = await updateJournalSnapshot((snapshot) => ({ result: snapshot, snapshot: snapshot as string }));
         const committed = readAttempts(memory(interrupted.result as string));
         expect(committed).toHaveLength(rows.length);
-        expect(committed).toEqual(expect.arrayContaining([...rows.slice(1), outcome]));
+        expect(committed).toEqual(expect.arrayContaining([...survivors, outcome]));
         expect(readReturnedAttempts()).toEqual([outcome]);
         expect(unloadBlocked()).toBe(true);
       }
-      // Reconfirm the same exact ID after an interrupted mirror; a stale mirror may resurrect it.
+      if (interruptLegacyCleanup) {
+        // The authoritative snapshot and mirror have landed, but deletion of the
+        // legacy-only cleared record fails. It must be reconfirmable, not silently lost.
+        const remove = vi.spyOn(Storage.prototype, 'removeItem').mockImplementationOnce(() => {
+          throw new DOMException('synthetic legacy cleanup interruption', 'QuotaExceededError');
+        });
+        try {
+          await expect(clearAttemptLocked(unrelated.id, true, access)).rejects.toThrow();
+        } finally {
+          remove.mockRestore();
+        }
+        expect(window.sessionStorage.getItem(ATTEMPT_JOURNAL_KEY)).toBe(legacyRaw);
+        const interrupted = await updateJournalSnapshot((snapshot) => ({ result: snapshot, snapshot: snapshot as string }));
+        expect(window.localStorage.getItem(ATTEMPT_JOURNAL_KEY)).toBe(interrupted.result);
+        const committed = readAttempts(memory(interrupted.result as string));
+        expect(committed).toHaveLength(survivors.length + 1);
+        expect(committed).toEqual(expect.arrayContaining([...survivors, outcome]));
+        expect(readReturnedAttempts()).toEqual([outcome]);
+        expect(unloadBlocked()).toBe(true);
+      }
+      // Reconfirm the same exact ID after an interrupted mirror or legacy cleanup; stale copies may resurrect it.
       await clearAttemptLocked(unrelated.id, true, access);
       await retryReturnedAttempts();
       const recovered = window.localStorage.getItem(ATTEMPT_JOURNAL_KEY);
       const durable = await updateJournalSnapshot((snapshot) => ({ result: snapshot, snapshot: snapshot as string }));
       expect(durable.result).toBe(recovered);
       const actual = readAttempts(memory(recovered));
-      const expected = [...rows.slice(1), outcome];
+      const expected = [...survivors, outcome];
       expect(actual).toHaveLength(expected.length);
       expect(actual).toEqual(expect.arrayContaining(expected));
       expect(window.sessionStorage.getItem(ATTEMPT_JOURNAL_KEY)).toBeNull();
