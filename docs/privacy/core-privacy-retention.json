@@ -96,7 +96,7 @@
     {
       "id": "address-reuse-warnings",
       "agentsPhrase": "address reuse warnings",
-      "status": "partial",
+      "status": "verified",
       "sources": [
         "apps/web/src/lib/destinationReuse.ts",
         "apps/web/src/components/DestinationReuseNotice.tsx",
@@ -110,15 +110,15 @@
         },
         {
           "file": "apps/web/src/lib/destinationReuse.test.ts",
-          "title": "separates payers, sellers, and networks and canonicalizes payer case"
-        },
-        {
-          "file": "apps/web/src/lib/destinationReuse.test.ts",
           "title": "reports a destination swept by another seller profile, ahead of the same profile repeating it"
         },
         {
-          "file": "apps/web/src/lib/destinationReuse.test.ts",
-          "title": "stores only bounded tab-scoped fingerprints and tolerates denied or corrupt storage"
+          "file": "apps/web/src/components/DestinationReuseNotice.test.tsx",
+          "title": "renders the specific address-reuse warning for every advisory in a polite live region"
+        },
+        {
+          "file": "apps/web/src/views/Sweep.test.tsx",
+          "title": "renders the address-reuse warning for a destination this tab already swept to, for this or another seller profile"
         }
       ],
       "browserSpecs": [
@@ -132,10 +132,8 @@
         "docs/user/sweep-and-gas-privacy.md",
         "docs/user/review-and-pay-an-invoice.md"
       ],
-      "evidence": "(cd apps/web && npx vitest run src/lib/destinationReuse.test.ts --coverage=false)",
-      "limits": "Run result: destinationReuse.test 6 passed. Warnings are advisory and compare only local, tab-scoped fingerprints; they cannot see reuse by other devices or browsers or on-chain history. Component DestinationReuseNotice has no unit render test (apps/web/src/components/DestinationReuseNotice.tsx); the Pay-side render is asserted only by the browser spec, and the Sweep-side render (Sweep.tsx:477) has no render assertion, only the lib logic for repeat-sweep. Browser spec was not run by this worker.",
-      "gap": "apps/web/src/components/DestinationReuseNotice.tsx has no unit test, and the Sweep view mounts it (apps/web/src/views/Sweep.tsx:477) with no test asserting the rendered warning. The reuse decision logic (destinationReuse.ts) and the Pay-side render (flows.spec.ts) are tested.",
-      "followUp": "Separate core work: add a render test for DestinationReuseNotice in Pay and Sweep (lean) that fails when the notice is unmounted. Test-only; no product scope."
+      "evidence": "(cd apps/web && npx vitest run src/lib/destinationReuse.test.ts src/components/DestinationReuseNotice.test.tsx src/views/Sweep.test.tsx --coverage=false)",
+      "limits": "Run result: destinationReuse.test 6 passed. Warnings are advisory and compare only local, tab-scoped fingerprints; they cannot see reuse by other devices or browsers or on-chain history. Component DestinationReuseNotice has no unit render test (apps/web/src/components/DestinationReuseNotice.tsx); the Pay-side render is asserted only by the browser spec, and the Sweep-side render (Sweep.tsx:477) has no render assertion, only the lib logic for repeat-sweep. Browser spec was not run by this worker. Update 2026-12-02: render tests added for every advisory (DestinationReuseNotice.test.tsx) and for the lean Sweep form (Sweep.test.tsx; red when the notice is unmounted at Sweep.tsx:477). History is tab-scoped sessionStorage: a new tab or browser does not remember earlier destinations, and nothing detects reuse on-chain."
     },
     {
       "id": "encrypted-invoices",

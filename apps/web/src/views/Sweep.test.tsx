@@ -7,7 +7,8 @@ import { decodeFunctionData, encodeAbiParameters, encodeFunctionData, encodeFunc
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Services } from '../lib/services';
 import * as sweepLib from '../lib/sweep';
-import { clearSession, generateSession } from '../lib/session';
+import { clearSession, generateSession, getSessionPublic } from '../lib/session';
+import { checkDestinationReuse } from '../lib/destinationReuse';
 import { notifyAppLock } from '../lib/appLock';
 import * as appState from '../state';
 import { MemoryKeyVaultStore, saveEncryptedVault, setKeyVaultStoreForTests } from '../lib/keyVault';
@@ -264,6 +265,34 @@ describe('Sweep', () => {
     await user.clear(destination);
     await user.type(destination, secondAddress.toLowerCase());
     expect(await screen.findByText(/another one-time address announced/)).toBeTruthy();
+    await user.click(screen.getByLabelText(/Directly/));
+    await user.click(screen.getByRole('button', { name: 'Sign and broadcast directly' }));
+    expect(await screen.findByText('Submitted')).toBeTruthy();
+    expect(raw.raw).toMatch(/^0x02/);
+  });
+
+  it('renders the address-reuse warning for a destination this tab already swept to, for this or another seller profile', async () => {
+    const raw: { raw?: string } = {};
+    const user = await toSweep({ raw });
+    expect(await screen.findByText('5 USDC')).toBeTruthy();
+    const seller = getSessionPublic()?.metaAddress;
+    expect(seller).toMatch(/^st:/);
+    const destination = screen.getByLabelText('Destination address (your own wallet)');
+    // A fresh destination raises no reuse warning.
+    await user.type(destination, DEST);
+    expect(screen.queryByText(/You previously submitted a sweep to this destination/)).toBeNull();
+    // An earlier accepted sweep from this seller profile to DEST on Base Sepolia, recorded the way Sweep records it.
+    checkDestinationReuse({ kind: 'sweep', metaAddress: seller! }, 84532, DEST, true);
+    await user.clear(destination);
+    await user.type(destination, DEST);
+    expect(await screen.findByText(/You previously submitted a sweep to this destination from this seller profile on this network/)).toBeTruthy();
+    // The same destination used by a different seller profile in this tab: linking the two profiles is named.
+    window.sessionStorage.clear();
+    checkDestinationReuse({ kind: 'sweep', metaAddress: 'st:eth:0xother' }, 84532, DEST, true);
+    await user.clear(destination);
+    await user.type(destination, DEST);
+    expect(await screen.findByText(/from a different seller profile on this network in this tab/)).toBeTruthy();
+    // Advisory only: the sweep stays available.
     await user.click(screen.getByLabelText(/Directly/));
     await user.click(screen.getByRole('button', { name: 'Sign and broadcast directly' }));
     expect(await screen.findByText('Submitted')).toBeTruthy();

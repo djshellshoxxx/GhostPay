@@ -61,7 +61,7 @@ published, and no funds were used. GhostPay makes no anonymity or unlinkability 
 |---|---|---|---|
 | DORM-1 | Low | GhostID offline-reviewer copy (14 `ghostId.review.*` messages × 4 locales, `apps/web/locales/*.json:2379-2392`) shipped in the lean Pages bundle, unrendered | Fixed by lean-only catalog strip; scan regression |
 | DORM-2 | Low | Lean Pages build accepted stopped-product activation flags from `apps/web/.env*` files (`build-pages.sh` clears only the process env) | Fixed by lean build refusal; unit and real-build regression |
-| RET-1 | Gap (partial) | `address-reuse-warnings`: no render assertion for `DestinationReuseNotice`, and Sweep mounts it at `apps/web/src/views/Sweep.tsx:477` untested | Scoped follow-up (test-only core work) |
+| RET-1 | Gap (partial), **closed** | `address-reuse-warnings`: no render assertion for `DestinationReuseNotice`, and Sweep mounts it at `apps/web/src/views/Sweep.tsx:477` untested | Closed in this PR with test code only (see below). The row is now verified. |
 | RET-2 | Gap (partial) | `tor-compatibility-truthful-network-disclosure`: Tor Browser acceptance never run; copy and no-silent-downgrade are tested only | Scoped follow-up |
 | RET-3 | Gap (partial) | `encrypted-backups`: lean has no encrypted tag-vault (labels) export; `BackupPanel`/`TagArchive` are full-only (`apps/web/src/App.tsx:26`, rejected by `localBuildProfile.mjs`), while lean Scan writes tags | Scoped follow-up; owner decision (also reported in draft #815 as G1) |
 
@@ -82,6 +82,25 @@ only Node 20 APIs.
   unchanged from main, and an unrelated branch on the same main fails identically. That needs a separate dependency
   decision, recorded on the PR.
 
+## RET-1 closed (test code only, after the PR opened)
+
+- `apps/web/src/components/DestinationReuseNotice.test.tsx` (3 tests) asserts that every advisory renders its own
+  warning text in a polite live region. It goes red when the repeat-sweep text is swapped.
+- `apps/web/src/views/Sweep.test.tsx` adds "renders the address-reuse warning for a destination this tab already swept
+  to, for this or another seller profile". It goes red when the notice is unmounted at `Sweep.tsx:477`.
+- The Pay-side render stays covered by the component test and `flows.spec.ts`. No source change.
+- `address-reuse-warnings` is now **verified**: 24 verified and 2 partial in total.
+
+## `ws` advisory facts (for the owner decision; no dependency changed here)
+
+- GHSA-37g9-w4hg-h9qr affects `ws` `>=8.0.0 <8.23.0`. `ws` 8.23.0 and 8.23.1 are published.
+- The root `package.json` `overrides` pins `"ws": "8.21.0"`, which is why npm reports "No fix available".
+- Rendered lean modules contain no `ws`, `@solana`, `ethers` or `@fhevm` module, and the lean site emits no
+  `WebSocket` constructor. The advisory does not reach the Pages artifact. It affects the production dependency tree of
+  other workspaces, which `npm audit --omit=dev` covers.
+- The likely fix is a separate dependency PR that raises the override to a patched `ws` (8.23.x), with lockfile and
+  `THIRD_PARTY.md` updates and a full CI run.
+
 ## Not run or not covered
 
 - Firefox, WebKit and Safari, real mobile devices, third-party wallet extensions and hardware wallets, Tor Browser, real
@@ -95,9 +114,8 @@ only Node 20 APIs.
 
 ## Next independent tasks
 
-1. RET-1 test-only follow-up (render test for `DestinationReuseNotice` in Pay and Sweep).
-2. Owner decision on RET-3 (lean tag backup or documented non-portability).
-3. Tor Browser acceptance pass (RET-2), with manual Firefox/WebKit/device passes on the built Pages artifact.
-4. Optional: wire `verify-core-privacy-retention.mjs --run` into the release workflow once the owner accepts its run time
+1. Owner decision on RET-3 (lean tag backup or documented non-portability).
+2. Tor Browser acceptance pass (RET-2), with manual Firefox/WebKit/device passes on the built Pages artifact.
+3. Optional: wire `verify-core-privacy-retention.mjs --run` into the release workflow once the owner accepts its run time
    (about 5 minutes here).
-5. Reconcile with draft #815 (module-presence check), which is complementary and has no overlapping paths.
+4. Reconcile with draft #815 (module-presence check), which is complementary and has no overlapping paths.

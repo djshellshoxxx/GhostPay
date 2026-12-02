@@ -243,8 +243,9 @@ Pages artifact.
   were accepted by the lean build. An emitted-site content scan now guards the Pages build. Evidence:
   [handoff](handoffs/CORE_PRIVACY_RETENTION_20261202.md).
 - Shared-core retention review. *Update 2026-12-02 (same PR):* 26 mechanisms recorded in
-  [CORE_PRIVACY_RETENTION.md](privacy/CORE_PRIVACY_RETENTION.md) and its JSON manifest, with 23 verified and 3 partial
-  (address-reuse notice render, Tor Browser acceptance, lean tag-vault backup). Each row is checked by
+  [CORE_PRIVACY_RETENTION.md](privacy/CORE_PRIVACY_RETENTION.md) and its JSON manifest, with 24 verified and 2 partial
+  (Tor Browser acceptance, lean tag-vault backup). The address-reuse notice render gap was closed in the same PR with
+  render tests. Each row is checked by
   `scripts/release/verify-core-privacy-retention.mjs`. AI-assisted, not an audit.
 - Physical-device and real-Tor testing.
 
