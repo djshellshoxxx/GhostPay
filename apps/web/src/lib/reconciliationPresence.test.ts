@@ -13,6 +13,7 @@ import {
   RECONCILIATION_PRESENCE_LOCK_PREFIX,
   RECONCILIATION_PRESENCE_PREFIX,
   authorizeWithoutVault,
+  createCheckpointGate,
   gateCheckpoints,
   presenceContext,
   readPresence,
@@ -429,5 +430,62 @@ describe('gated checkpoint store (LATE-M1)', () => {
     reporting.save(1, 'k', { nextBlock: 9n }, cursor); // no grant: an ordinary save, nothing dropped
     expect(b.calls).toHaveLength(2);
     expect(dropped).toHaveBeenCalledOnce();
+  });
+});
+
+describe('checkpoint gate for one scan run (LATE-M1, review 7336568520)', () => {
+  const cursor = { nextBlock: 7n };
+  function setup() {
+    const saves: unknown[][] = [];
+    const dropped = vi.fn();
+    const base = { load: vi.fn(() => undefined), save: (...args: unknown[]) => { saves.push(args); }, clear: vi.fn() };
+    return { saves, dropped, gate: createCheckpointGate(base, dropped) };
+  }
+  async function granted(): Promise<{ grant: NonNullable<Awaited<ReturnType<typeof authorizeWithoutVault>>>; locks: TestLockManager; ctx: PresenceContext }> {
+    const { ctx, storage, locks } = world();
+    storage.setItem(ctx.slot, 'absent');
+    const grant = await authorizeWithoutVault(ctx, () => Promise.resolve());
+    if (grant === undefined) throw new Error('expected a grant');
+    return { grant, locks, ctx };
+  }
+
+  it('a page granted and then revoked before its save never saves as an ordinary checkpoint', async () => {
+    const { saves, dropped, gate } = setup();
+    const { grant, locks, ctx } = await granted();
+    gate.beginPage();
+    gate.grant(grant);
+    gate.revoke(); // vault activity, reorg, unresolved evidence or Cancel while runScan awaits the anchor checks
+    await ticks();
+    expect(locks.isHeld(ctx.lockName)).toBe(false);
+    gate.store.save(1, 'k', cursor, null);
+    expect(saves).toEqual([]);
+    expect(dropped).toHaveBeenCalledOnce();
+  });
+
+  it('a granted page saves once through its grant; the next page starts ordinary again', async () => {
+    const { saves, dropped, gate } = setup();
+    const { grant } = await granted();
+    gate.beginPage();
+    gate.grant(grant);
+    gate.store.save(1, 'k', cursor, null);
+    expect(saves).toEqual([[1, 'k', cursor, null]]);
+    gate.beginPage();
+    gate.store.save(1, 'k', { nextBlock: 8n }, cursor);
+    expect(saves).toHaveLength(2);
+    expect(dropped).not.toHaveBeenCalled();
+  });
+
+  it('a page that was never granted saves normally even after a revoke, and end releases a pending grant', async () => {
+    const { saves, gate } = setup();
+    gate.beginPage();
+    gate.revoke();
+    gate.store.save(1, 'k', cursor);
+    expect(saves).toEqual([[1, 'k', cursor]]);
+    const { grant, locks, ctx } = await granted();
+    gate.beginPage();
+    gate.grant(grant);
+    gate.end();
+    await ticks();
+    expect(locks.isHeld(ctx.lockName)).toBe(false);
   });
 });

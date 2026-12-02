@@ -5,6 +5,7 @@ import { hkdf } from '@noble/hashes/hkdf.js';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { RpcClient } from '@ghostpay/chain-adapters';
 import { checkpointKeyId } from '../lib/scanClient';
 import { clearSession, generateSession, revealViewingKey } from '../lib/session';
 import { SETTINGS_KEY } from '../lib/settings';
@@ -58,6 +59,8 @@ interface Setup {
   readonly locks?: boolean;
   /** Runs once the scope is known, before the scan starts (e.g. another tab holding the scope lock). */
   readonly before?: (slot: string, lockName: string, locks: TestLockManager | undefined) => void;
+  /** Wraps the scan RPC (e.g. to pause it while a checkpoint grant is held). */
+  readonly wrapRpc?: (rpc: RpcClient, lockName: string, locks: TestLockManager | undefined) => RpcClient;
 }
 
 async function scanWithBrokenStorage(setup: Setup): Promise<{ readonly saved: unknown; readonly slot: string }> {
@@ -70,12 +73,13 @@ async function scanWithBrokenStorage(setup: Setup): Promise<{ readonly saved: un
   let locks: TestLockManager | undefined;
   if (setup.locks !== false) locks = installTestLocks();
   else Reflect.deleteProperty(navigator, 'locks');
-  setup.before?.(slot, `ghostpay:reconciliation-presence:v1:${hash}`, locks);
+  const lockName = `ghostpay:reconciliation-presence:v1:${hash}`;
+  setup.before?.(slot, lockName, locks);
   failIndexedDb();
   const checkpoints = memoryCheckpoints();
   const rpc = chainWithLogs(CHAIN_ID, 500, []);
   const user = userEvent.setup();
-  renderApp(makeServices({ loadManifest: loaded, checkpoints, createScanWorker: () => new InlineWorker(), createRpc: () => Promise.resolve(withManifestChain(rpc)) }));
+  renderApp(makeServices({ loadManifest: loaded, checkpoints, createScanWorker: () => new InlineWorker(), createRpc: () => Promise.resolve(setup.wrapRpc === undefined ? withManifestChain(rpc) : setup.wrapRpc(withManifestChain(rpc), lockName, locks)) }));
   await user.click(within(screen.getByRole('navigation', { name: 'Main' })).getByRole('button', { name: 'Scan and receive' }));
   await user.selectOptions(screen.getByLabelText('Chain'), screen.getByRole('option', { name: 'Base Sepolia' }));
   await user.type(screen.getByLabelText('Start block'), '100');
@@ -130,6 +134,31 @@ describe('scan checkpoints when encrypted reconciliation storage cannot open (LA
       },
     });
     expect(scanWaited).toBe(true);
+    expect(saved).toBeUndefined();
+    expect(screen.getByText(PERSISTENCE)).toBeTruthy();
+  });
+
+  it('a granted page whose grant is revoked by vault activity before its save keeps the checkpoint withheld and says so', async () => {
+    // Review 7336568520 on #822: activity announced while runScan awaits the anchor checks (after onPageMatches granted the
+    // page, before the save) must not turn the save into an ordinary one.
+    let revokedDuringPage = false;
+    const { saved } = await scanWithBrokenStorage({
+      presence: 'absent',
+      wrapRpc: (inner, lockName, locks) => {
+        const paused = async (): Promise<void> => {
+          if (revokedDuringPage || locks?.isHeld(lockName) !== true) return;
+          revokedDuringPage = true; // the page's grant is held: another tab announces a vault write now
+          const otherTab = new BroadcastChannel('ghostpay:reconciliation-invalidation');
+          otherTab.postMessage('changed');
+          otherTab.close();
+          await new Promise((resolve) => { setTimeout(resolve, 30); });
+        };
+        return Object.fromEntries(Object.entries(inner).map(([key, value]) => [key, typeof value === 'function'
+          ? async (...args: unknown[]) => { await paused(); return (value as (...a: unknown[]) => unknown).apply(inner, args); }
+          : value])) as unknown as RpcClient;
+      },
+    });
+    expect(revokedDuringPage).toBe(true);
     expect(saved).toBeUndefined();
     expect(screen.getByText(PERSISTENCE)).toBeTruthy();
   });
