@@ -277,7 +277,7 @@ export interface CheckpointGate {
   grant(grant: CheckpointGrant): void;
   /**
    * Releases this page's grant (vault activity, reorg, unresolved evidence, Cancel) but keeps the page marked as needing it,
-   * so its save is dropped and reported rather than made as an ordinary checkpoint.
+   * so its save is dropped and reported rather than made as an ordinary checkpoint, and latches the rest of the run.
    */
   revoke(): void;
   /** The run ended: release any grant still held. */
@@ -287,15 +287,31 @@ export interface CheckpointGate {
 /**
  * Builds the gated store for one scan run. Unlike a bare "take the grant if any" store, a granted page stays granted until
  * its save or the next page: revoking only releases the lock, so the save that follows is refused through the lapsed grant.
+ * A granted page that is revoked, or whose save is refused, latches the run: every later save is refused and reported.
  */
 export function createCheckpointGate(base: CheckpointStore, onDropped: () => void = () => undefined): CheckpointGate {
   let pending: CheckpointGrant | undefined;
-  const take = (): CheckpointGrant | undefined => { const grant = pending; pending = undefined; return grant; };
+  // Once a granted page could not be saved through its grant (revoked or lapsed), its matches were never recorded in a vault:
+  // no later save of this run may move the cursor past them (review 7337662680). Rewinds (`clear`) stay allowed.
+  let latched = false;
   return {
-    store: gateCheckpoints(base, take, onDropped),
+    store: {
+      load: (chainId, keyId) => base.load(chainId, keyId),
+      clear: (chainId, keyId) => { base.clear(chainId, keyId); },
+      save: (...args: Parameters<CheckpointStore['save']>) => {
+        const grant = pending;
+        pending = undefined;
+        if (latched) { grant?.release(); onDropped(); return; }
+        if (grant === undefined) { base.save(...args); return; }
+        if (!grant.commit(() => { base.save(...args); })) { latched = true; onDropped(); }
+      },
+    },
     beginPage: () => { pending?.release(); pending = undefined; },
     grant: (grant) => { pending?.release(); pending = grant; },
-    revoke: () => { pending?.release(); },
+    revoke: () => {
+      if (pending !== undefined) latched = true;
+      pending?.release();
+    },
     end: () => { pending?.release(); pending = undefined; },
   };
 }
