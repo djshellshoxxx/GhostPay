@@ -1,3 +1,23 @@
+# Seller recovery-file recognition repair carried onto #773 — 2026-12-02 UTC
+
+Worker: Claude Code subagent on the existing branch `ux/nov28-recovery` (PR #773), from head `03c13775`; main `b462329e`.
+No new branch or PR; normal push only; the lead integrates.
+Donors (refs untouched): #789 `integration/owner-priority-20261128` `8ce1298f`, which #818
+`integration/core-consolidation-20261201` `560245e7` contains unchanged for these paths. Carry only the recovery-recognition
+repair: CR-3/UX-01 `70782493` (cherry-pick `-x`), the `8ce1298f` merge-resolution hunks in `recoveryFile.ts`, its unit test
+and `recovery-file-picker.spec.ts`, and the `b37a9700` master-backup row of `apps/web/help.html` with its static check.
+Not carried: scanner, payment safety, browser readiness, chain-adapter, settings, receipts, invoice entry, home guide,
+keyboard links and CR-1.
+Owned paths: those files, `packages/ux-vault/src/stealth-export-portable*`, `apps/web/src/lib/{stealthExport,paymentKeyExport}.ts`,
+a new seeded fuzz test beside `recoveryFile.test.ts`, `docs/specs/18-stealth-keypair-export-formats.md` (one sentence),
+`apps/web/e2e/static-help.spec.ts` (one case), this entry and `docs/handoffs/RECOVERY_RECOGNITION_20261202.md`.
+Acceptance: classify keystore, master backup, keypair and public files before any passphrase; refuse malformed,
+oversized, truncated, wrong-type, BOM/UTF-16 and unknown files without a passphrase field; report a later format version as
+unsupported; preserve sole-copy safety (IDLE-M1), identity/chain binding and existing formats; help.html tells the truth.
+Baseline failures owned elsewhere (PR #798): npm audit (ws/viem) and the CDL palette / forced-colors axe e2e from `b462329e`.
+
+---
+
 # Unified seller recovery file entry — 2026-11-28 UTC
 
 Worker: Codex recovery on `ux/nov28-recovery` from `70458ebe` for the UX audit recommendations.
