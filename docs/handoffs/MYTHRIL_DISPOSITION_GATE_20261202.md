@@ -9,7 +9,7 @@ audit. Nothing deployed, released or approved.
 | Deliverable | Path | State |
 |---|---|---|
 | D1 registry | `docs/audits/mythril-dispositions.json` | 12 entries R1–R12, all `ownerApproval.status: "pending"` |
-| D2 checker + tests | `scripts/contract-analysis/mythril-disposition-check.mjs`, `scripts/tests/mythril-disposition-check.test.mjs` | 15/15 pass |
+| D2 checker + tests | `scripts/contract-analysis/mythril-disposition-check.mjs`, `scripts/tests/mythril-disposition-check.test.mjs` | 19/19 pass; report and gate modes, evidence-source digests, forge results |
 | D3 workflow | `.github/workflows/contract-analysis.yml` (report-only step), `scripts/tests/{contract-analysis-workflow,mythril-runner}.test.mjs` | runner step keeps its exit code; job stays red |
 | D4 packet + patch | `docs/audits/MYTHRIL_OWNER_DECISION_PACKET.md`, `docs/audits/mythril-disposition-gate-authority.patch` | patch stored, not applied |
 | Evidence port | `packages/contracts/test/MythrilFactoryPostFeeRead.t.sol` (+1 `.gas-snapshot` line) from #763 | passes |
@@ -43,18 +43,56 @@ The proxy did not block solc or Foundry downloads. `npm ci --ignore-scripts && n
 | Full contracts (dev profile) | `FOUNDRY_PROFILE=dev forge test --offline` | 491/491 pass |
 | Gas / fmt / NatSpec | `forge snapshot --offline --check --no-match-test "testFuzz\|invariant"`; `forge fmt --check`; `bash scripts/check-natspec.sh` | rc 0 / rc 0 / rc 0 (ported test gas 1253200, identical to #763) |
 | Import closure | checker closure vs solc metadata `sources` of the five targets in `out/` | identical 36 files |
-| Acceptance suite | `node --test scripts/contract-analysis/*.test.mjs scripts/tests/mythril-*.test.mjs scripts/tests/contract-analysis-workflow.test.mjs` | 49/49 pass (the first glob matches no test file; the suite lives in `scripts/tests/` so CI's script-test job runs it) |
-| All script tests | `node --test scripts/testnet/*.test.mjs scripts/regtest/*.test.mjs scripts/tests/*.test.mjs scripts/agent/*.test.mjs` | 293 pass, 0 fail, 1 pre-existing skip (ssh-keygen absent) |
-| Checker mutation | 7 hand mutants (approval, expiry, closure, truncation, duplicate, runner rc, verdict) | 7/7 killed |
+| Acceptance suite | `node --test scripts/contract-analysis/*.test.mjs scripts/tests/mythril-*.test.mjs scripts/tests/contract-analysis-workflow.test.mjs` | 53/53 pass (the first glob matches no test file; the suite lives in `scripts/tests/` so CI's script-test job runs it) |
+| All script tests | `node --test scripts/tests/*.test.mjs` (head `a4880683`) | 269 pass, 0 fail, 1 pre-existing skip (ssh-keygen absent); the wider command incl. testnet/regtest/agent: 293/294 at `f9e08b6c` |
+| Checker mutation | 13 hand mutants (approval, expiry, closure, truncation, duplicate, runner rc, verdict, evidence digest, commit pin, metadata required, forge status, forge required, duplicate-suite order) | 13/13 killed |
+| Evidence-test results | `forge test --offline --match-path 'test/Mythril*.t.sol' --json` (default profile) | 65/65 Success, 4 fuzz tests at 10,000 runs; trimmed in `local-forge-evidence.json` |
 | Recorded CI report, all records | checker on artifact 15233488485 (`fd5e5911`, report sha256 `305843a9…0c985`) | 12/12 matched, 12 awaiting owner, exit 1; approved registry copy: 12 suppressed, exit 0 |
 | Recorded nightly on base | checker on artifact 15544596857 (`0934ea09`, report sha256 `66b58dea…705db`) | 11 matched awaiting owner, R12 unused, exit 1 |
-| Option A patch | `git apply --check docs/audits/mythril-disposition-gate-authority.patch`; tests on patched tree; ad-hoc release-gate run | applies; 44/44 pass; release gate passes with approved registry, rejects with committed (pending) registry |
+| Option A patch (gate mode) | `git apply --check docs/audits/mythril-disposition-gate-authority.patch`; tests on patched tree; ad-hoc release-gate run | applies; 48/48 pass; release gate passes with an approved registry copy, rejects with the committed (pending) registry |
 | Secrets / pins | `bash scripts/scan-secrets.sh`; `bash scripts/check-actions-pinned.sh` | OK; OK (120 refs) |
 | Scope law | `git diff origin/main -- packages/contracts/scripts/run-mythril.sh packages/contracts/src` | empty |
 
 ## Local Mythril run (D5)
 
-In progress at this commit (unchanged `run-mythril.sh`, all five targets, started 2026-12-02 03:47 UTC). Results follow in a later commit.
+Unchanged runner, all five targets, 2026-12-02 03:47:14–04:37:33 UTC (4 vCPU container, Python 3.12, Mythril 0.24.8
+through `mythril-compat.py`, solc 0.8.28). From `packages/contracts`:
+
+```bash
+PATH=<dir with a `myth` wrapper running mythril-compat.py>:$PATH bash scripts/run-mythril.sh > raw/report.log 2>&1; echo $? > raw/exit-code.txt
+ANALYZER=mythril ANALYSIS_OUTCOME=failure REQUESTED_COMMIT=$(git rev-parse HEAD) python3 scripts/collect-analysis-report.py raw artifact
+node scripts/contract-analysis/mythril-disposition-check.mjs --report artifact/report.log --metadata artifact/metadata.json \
+  --forge-results docs/audits/data/mythril-disposition-gate-20261202/local-forge-evidence.json
+```
+
+| Target | Result |
+|---|---|
+| GhostPayRouter | `success:true`, 0 issues |
+| GhostPaySweepRelayer | 1 issue: SWC-116 Low PC 785 line 83 (R1) |
+| GhostPayPolicyRouter | `success:true`, 0 issues |
+| PolicyAccount | 2 issues: PC 1876 (R2), PC 5077 (R3) |
+| PolicyAccountFactory | 7 issues: R4, R5, R6, R7, R9, R10, R11 |
+
+Runner exit 1 (unchanged gate, red). Report sha256 `e55fbdcb8a7641640f920e846bc8af45b697622625bf35dcc300c5cad43843b7`
+(254,562 bytes), recorded in `docs/audits/data/mythril-disposition-gate-20261202/local-a4880683/`. R8 (PC 1781) and R12
+(PC 2272) were not reproduced: both are timeout-dependent (R8 was also absent from the 2026-11-18 local run, R12 from the
+`0934ea09` nightly). No new record appeared.
+
+Checker on this real report: report mode exit 1 (10 matched, 10 awaiting owner, R8/R12 unused); gate mode with
+`--expected-commit a488068366a6b929d4c61f03c33ed8de7f5edfb0` exit 1 (awaiting owner); gate mode with an approved
+registry copy (scratch, not committed) exit 0, 10 suppressed.
+
+## Review follow-up (coordinator source review on #819)
+
+Same-name evidence drift is caught by `evidenceSourcesSha256`. Exact-source results come from `--forge-results`. Report
+mode and gate mode are separate: gate mode requires metadata, commit pins and forge results. The packet states the
+protected-approval precondition. CodeQL `js/incomplete-sanitization` on the summary escaper is fixed (`788101c9`).
+
+## CI on the PR
+
+`ts-check` and `typescript` fail at `npm audit --omit=dev --audit-level=high` on a new `ws` advisory
+(GHSA-37g9-w4hg-h9qr; the root override pins `ws` 8.21.0). This PR changes no dependency, and the fix is out of this
+task's scope; it is reported on the PR. `contract-analysis / mythril` is red by design.
 
 ## Next
 
@@ -62,3 +100,4 @@ In progress at this commit (unchanged `run-mythril.sh`, all five targets, starte
    PR and apply the stored patch; consider branch protection or CODEOWNERS for the registry.
 2. Hosted CI on #819 shows the report-only summary on the mythril job; the job stays red until option A lands.
 3. Donor PRs #212, #225, #468, #763 remain open; each has a comment recording the port.
+4. Separate dependency PR for the `ws` advisory (raise the override to the first patched release, regenerate the lockfile).

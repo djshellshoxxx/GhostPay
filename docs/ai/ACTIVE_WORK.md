@@ -1,12 +1,12 @@
 # Mythril owner-approvable disposition gate — 2026-12-02 UTC
 
 Worker: Claude Code (lead, single worker), branch `audit/mythril-disposition-gate-20261202`, base main
-`0934ea094cb1db90293b74d2d1e9d9324e09a883`. Draft PR only: no merge, no integration lock. Status: **in progress**.
+`0934ea094cb1db90293b74d2d1e9d9324e09a883`. Draft PR only: no merge, no integration lock. Status: **done** (draft
+djshellshoxxx/GhostPay#819, awaiting owner decision; handoff `docs/handoffs/MYTHRIL_DISPOSITION_GATE_20261202.md`).
 
 Owned paths: `docs/audits/mythril-dispositions.json`, `docs/audits/MYTHRIL_OWNER_DECISION_PACKET.md`,
 `docs/audits/mythril-disposition-gate-authority.patch` (stored, not applied), `docs/audits/data/mythril-disposition-gate-20261202/`,
-`scripts/contract-analysis/mythril-disposition-check.mjs` and `scripts/contract-analysis/*.test.mjs`,
-`scripts/contract-analysis/fixtures/`, `packages/contracts/test/MythrilFactoryPostFeeRead.t.sol` and its
+`scripts/contract-analysis/mythril-disposition-check.mjs`, `scripts/tests/mythril-disposition-check.test.mjs`, `packages/contracts/test/MythrilFactoryPostFeeRead.t.sol` and its
 `.gas-snapshot` lines (ported from #763), the mythril job's new disposition step in `.github/workflows/contract-analysis.yml`,
 the matching expectations in `scripts/tests/{contract-analysis-workflow,mythril-runner}.test.mjs`,
 `docs/handoffs/MYTHRIL_DISPOSITION_GATE_20261202.md`, additive pointers in `docs/engineering/SECURITY_FINDINGS.md` and
