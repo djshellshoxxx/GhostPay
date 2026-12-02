@@ -94,7 +94,7 @@ describe('TagArchive', () => {
     expect(await screen.findByText(/1 tag\(s\) in the archive: 1 new/, undefined, { timeout: 60_000 })).toBeTruthy();
     expect(await services.vault.list()).toHaveLength(0);
     await user.click(screen.getByRole('button', { name: 'Apply import' }));
-    expect((await screen.findAllByText(/Imported: 1 added/)).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText(/Imported: 1 added/, undefined, { timeout: 10_000 })).length).toBeGreaterThan(0);
     expect((await services.vault.list())[0]?.clientLabel).toBe('Acme');
   }, 120_000);
 

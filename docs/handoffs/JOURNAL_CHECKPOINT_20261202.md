@@ -20,7 +20,7 @@ checkpoint store).
   - a scan page whose database cannot open (open error, blocked, or a throwing `indexedDB.open`) runs the page checks
     against an empty in-memory vault, and only for `absent` keeps holding the lock until the checkpoint is saved through
     `gateCheckpoints`. Grant lapses after 15 s (writers wait up to 30 s); a lapsed save is dropped and reported. A first
-    writer waits 250 ms after recording `present`, still holding the lock, before committing (localStorage propagation).
+    writer waits 50 ms after recording `present`, still holding the lock, before committing (localStorage propagation).
   - Any `changed` signal on the reconciliation BroadcastChannel during a scan run (any tab, older builds included) ends
     grants for the rest of that run; Cancel stops waiting for the lock. A page that saw a vault treats the scope as
     `present` until reload even if storing the marker failed.

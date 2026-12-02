@@ -41,7 +41,7 @@ const READER_LOCK_WAIT_MS = 10_000;
  * marker has time to reach other tabs' view of localStorage (browsers propagate it asynchronously). It narrows, and does
  * not formally close, the window in which a tab that cannot open IndexedDB reads a stale `absent`.
  */
-export const MARKER_SETTLE_MS = 250;
+export const MARKER_SETTLE_MS = 50;
 /**
  * Slots this page has seen a vault for. A browser that cannot store `present` (both writing and removing the slot fail)
  * could keep reading `absent`; within this page that never grants a checkpoint without a vault.
