@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -30,7 +31,8 @@ test('contract analysis is reusable and PR-scoped with read-only pinned tools an
   assert.match(workflow, /mythril==0\.24\.8/);
   assert.match(workflow, /bash "scripts\/run-\$\{ANALYZER\}\.sh"/);
   assert.match(workflow, /exit "\$status"/);
-  assert.equal([...workflow.matchAll(/if: always\(\)/g)].length, 2);
+  // Collection, the report-only Mythril disposition check and the upload run after a failing analyzer.
+  assert.equal([...workflow.matchAll(/if: always\(\)/g)].length, 3);
   assert.match(nightly, /uses: \.\/\.github\/workflows\/contract-analysis\.yml/);
   assert.doesNotMatch(nightly, /run-echidna\.sh|run-mythril\.sh/);
 });
@@ -74,6 +76,69 @@ test('the workflow analysis shell records and rethrows both successful and abnor
       assert.equal(readFileSync(join(directory, 'ghostpay-contract-analysis/exit-code.txt'), 'utf8'), `${code}\n`);
       assert.equal(readFileSync(join(directory, 'ghostpay-contract-analysis/report.log'), 'utf8'), 'native report\n');
     }
+  } finally { rmSync(directory, { recursive: true, force: true }); }
+});
+
+const dispositionStep = (workflow) => workflow.match(/- name: Check finding-specific Mythril dispositions \(report only\)\n {8}if: (.*)\n {8}run: \|\n((?: {10}[^\n]*\n)+)/);
+
+test('the Mythril disposition check is report-only: after collection, before upload, never replacing the runner exit', () => {
+  const workflow = readFileSync(join(root, '.github/workflows/contract-analysis.yml'), 'utf8');
+  const step = dispositionStep(workflow);
+  assert.ok(step, 'disposition step');
+  assert.equal(step[1], "always() && matrix.analyzer == 'mythril'");
+  const order = ['name: Execute the unchanged full analyzer runner', 'name: Preserve bounded output', 'name: Check finding-specific Mythril dispositions', 'name: Upload analysis evidence']
+    .map((needle) => workflow.indexOf(needle));
+  assert.ok(order.every((at) => at >= 0));
+  assert.deepEqual([...order].sort((a, b) => a - b), order);
+  assert.match(step[2], /node scripts\/contract-analysis\/mythril-disposition-check\.mjs/);
+  assert.match(step[2], /GITHUB_STEP_SUMMARY/);
+  // The checker writes into the uploaded artifact directory; the runner step still rethrows its own exit code.
+  assert.match(step[2], /--json-out "\$out\/disposition-check\.json" --markdown-out "\$out\/disposition-check\.md"/);
+  assert.match(workflow, /name: Execute the unchanged full analyzer runner[\s\S]*?exit "\$status"\n\s+- name: Preserve bounded output/);
+  assert.doesNotMatch(step[2], /run-mythril|exit-code\.txt|metadata\.json"\s*>|exit 0/);
+});
+
+test('the disposition step reports the pending owner decision with a nonzero exit and summarizes unusable input', () => {
+  const shell = dispositionStep(readFileSync(join(root, '.github/workflows/contract-analysis.yml'), 'utf8'))[2].replace(/^ {10}/gm, '');
+  const directory = mkdtempSync(join(tmpdir(), 'ghostpay-disposition-step-'));
+  try {
+    const artifact = join(directory, 'ghostpay-contract-analysis-artifact');
+    mkdirSync(artifact);
+    const recorded = join(root, 'docs/audits/data/mythril-disposition-gate-20261202/ci-15233488485-fd5e5911');
+    writeFileSync(join(artifact, 'report.log'), gunzipSync(readFileSync(join(recorded, 'report.log.gz'))));
+    copyFileSync(join(recorded, 'metadata.json'), join(artifact, 'metadata.json'));
+    // A stand-in forge prints the recorded local evidence run (a real run takes minutes and needs solc).
+    const bin = join(directory, 'bin');
+    mkdirSync(bin);
+    const forgeJson = join(root, 'docs/audits/data/mythril-disposition-gate-20261202/local-forge-evidence.json');
+    const fakeForge = (body) => writeFileSync(join(bin, 'forge'), `#!/usr/bin/env bash\nprintf '%s\\n' "$@" > "${join(directory, 'forge.args')}"\n${body}\n`, { mode: 0o755 });
+    const run = () => spawnSync('bash', ['-c', shell], {
+      cwd: root, encoding: 'utf8', timeout: 30_000,
+      env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, RUNNER_TEMP: directory, GITHUB_STEP_SUMMARY: join(directory, 'summary.md') },
+    });
+    fakeForge(`cat '${forgeJson}'`);
+    const pending = run();
+    assert.equal(pending.status, 1, pending.stdout + pending.stderr);
+    assert.deepEqual(readFileSync(join(directory, 'forge.args'), 'utf8').trim().split('\n'), ['test', '--match-path', 'test/Mythril*.t.sol', '--json']);
+    assert.match(readFileSync(join(directory, 'summary.md'), 'utf8'), /12 matched, 0 suppressed by approved entries, 12 awaiting owner approval/);
+    const result = JSON.parse(readFileSync(join(artifact, 'disposition-check.json'), 'utf8'));
+    assert.equal(result.ok, false);
+    assert.equal(result.forgeResultsProvided, true);
+    assert.deepEqual([...new Set(result.failures.map((f) => f.code))], ['AWAITING_OWNER']);
+    // A failing forge run that still prints JSON is checked; one that prints nothing is reported as not run.
+    fakeForge(`cat '${forgeJson}' | sed 's/"Success"/"Failure"/'; exit 1`);
+    assert.equal(run().status, 1);
+    assert.ok(JSON.parse(readFileSync(join(artifact, 'disposition-check.json'), 'utf8')).failures.some((f) => f.code === 'EVIDENCE_FAILED'));
+    fakeForge('echo "compiler error" >&2; exit 1');
+    rmSync(join(artifact, 'forge-evidence.json'));
+    assert.equal(run().status, 1);
+    assert.equal(JSON.parse(readFileSync(join(artifact, 'disposition-check.json'), 'utf8')).forgeResultsProvided, false);
+    assert.match(readFileSync(join(directory, 'summary.md'), 'utf8'), /no forge results/);
+    rmSync(join(artifact, 'report.log'));
+    rmSync(join(artifact, 'disposition-check.md'));
+    const missing = run();
+    assert.equal(missing.status, 2, missing.stdout + missing.stderr);
+    assert.match(readFileSync(join(directory, 'summary.md'), 'utf8'), /could not evaluate the collected report \(exit 2\)/);
   } finally { rmSync(directory, { recursive: true, force: true }); }
 });
 

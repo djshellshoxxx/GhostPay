@@ -5,6 +5,8 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { gunzipSync } from 'node:zlib';
+import { createRepo, evaluate } from '../contract-analysis/mythril-disposition-check.mjs';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const contracts = ['GhostPayRouter', 'GhostPaySweepRelayer', 'GhostPayPolicyRouter', 'PolicyAccount', 'PolicyAccountFactory'];
@@ -99,4 +101,21 @@ test('rejects abnormal exits even with clean-looking output from the affected co
       assert.match(result.stdout, new RegExp(`failed \\(rc=${code}\\)`));
     }
   }
+});
+
+test('the disposition checker binds the unchanged runner output to its targets and never turns it green', () => {
+  // Real per-target documents from CI artifact 15233488485, replayed through the real runner script.
+  const recorded = gunzipSync(readFileSync(join(root, 'docs/audits/data/mythril-disposition-gate-20261202/ci-15233488485-fd5e5911/report.log.gz')));
+  const documents = recorded.toString('utf8').split('\n').filter((line) => line.startsWith('{'));
+  assert.equal(documents.length, contracts.length);
+  // Mythril ends its JSON output with a newline; the runner concatenates outputs and annotations unchanged.
+  const result = run((name) => `${documents[contracts.indexOf(name)]}\n`, (name) => (JSON.parse(documents[contracts.indexOf(name)]).issues.length ? 1 : 0));
+  assert.equal(result.status, 1, 'the runner stays red on dispositioned issues');
+  const registry = JSON.parse(readFileSync(join(root, 'docs/audits/mythril-dispositions.json'), 'utf8'));
+  const check = evaluate({ registry, reportText: result.stdout, repo: createRepo(root), now: new Date('2026-12-02T00:00:00Z') });
+  assert.equal(check.counts.documents, contracts.length);
+  assert.equal(check.counts.matched, 12);
+  assert.equal(check.counts.awaitingOwner, 12);
+  assert.equal(check.ok, false);
+  assert.deepEqual([...new Set(check.failures.map((f) => f.code))], ['AWAITING_OWNER']);
 });

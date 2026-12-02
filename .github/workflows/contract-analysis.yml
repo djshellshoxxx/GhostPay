@@ -6,6 +6,9 @@ on:
       - 'scripts/tests/echidna-runner.test.mjs'
       - 'scripts/tests/mythril-runner.test.mjs'
       - 'scripts/tests/contract-analysis-workflow.test.mjs'
+      - 'scripts/tests/mythril-disposition-check.test.mjs'
+      - 'scripts/contract-analysis/**'
+      - 'docs/audits/mythril-dispositions.json'
       - '.github/actions/setup-forge/**'
       - '.github/workflows/contract-analysis.yml'
       - '.github/workflows/nightly.yml'
@@ -86,6 +89,28 @@ jobs:
         env:
           ANALYSIS_OUTCOME: ${{ steps.analysis.outcome }}
         run: python3 packages/contracts/scripts/collect-analysis-report.py "$RUNNER_TEMP/ghostpay-contract-analysis" "$RUNNER_TEMP/ghostpay-contract-analysis-artifact"
+      # Report only: the runner step above keeps its exit code, so a reported issue keeps this job red. The checker
+      # matches each issue to an owner-approved entry of docs/audits/mythril-dispositions.json; it is not the gate.
+      - name: Check finding-specific Mythril dispositions (report only)
+        if: always() && matrix.analyzer == 'mythril'
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/ghostpay-contract-analysis-artifact"
+          # Cited evidence tests on this exact checkout, default profile (10,000 fuzz runs). A failing or missing
+          # test is reported by the checker; a run that produced no JSON is reported as "not run".
+          forge_args=()
+          if (cd packages/contracts && forge test --match-path 'test/Mythril*.t.sol' --json) >"$RUNNER_TEMP/forge-evidence.json"; then :; fi
+          if jq -e 'type == "object"' "$RUNNER_TEMP/forge-evidence.json" >/dev/null 2>&1; then
+            cp "$RUNNER_TEMP/forge-evidence.json" "$out/forge-evidence.json"
+            forge_args=(--forge-results "$out/forge-evidence.json")
+          fi
+          status=0
+          node scripts/contract-analysis/mythril-disposition-check.mjs \
+            --report "$out/report.log" --metadata "$out/metadata.json" "${forge_args[@]}" \
+            --json-out "$out/disposition-check.json" --markdown-out "$out/disposition-check.md" >/dev/null || status=$?
+          if [[ -f "$out/disposition-check.md" ]]; then cat "$out/disposition-check.md" >> "$GITHUB_STEP_SUMMARY"
+          else echo "Mythril disposition check could not evaluate the collected report (exit $status)." >> "$GITHUB_STEP_SUMMARY"; fi
+          exit "$status"
       - name: Upload analysis evidence even after a failing gate
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
