@@ -19,6 +19,10 @@ Acceptance: each regression red on the base SHA and green after; fail closed thr
 present vault, no send with a corrupt mirror or full journal, no dropped or evicted attempt); web and ux-vault tests with
 unchanged thresholds; lean and full e2e; i18n check; secret and pin scans; exact-head hosted CI; independent review.
 
+Status (2026-12-02): implementation done in [draft PR #821](https://github.com/djshellshoxxx/GhostPay/pull/821); claim closed
+for new edits. Evidence, residuals and owner decisions: the PR body and `docs/handoffs/JOURNAL_CHECKPOINT_20261202.md`.
+Not merged; review follow-ups stay on the same branch.
+
 ---
 
 # Static guide footer keyboard navigation
