@@ -818,7 +818,7 @@ describe('REV-I6: serialized capacity and late completion boundaries', () => {
     }
   });
 
-  it.each([false, true])('recovers first returned evidence by confirmed unrelated clear (legacy=%s)', async (legacyPresent) => {
+  it.each([[false, false], [true, false], [false, true], [true, true]])('recovers first returned evidence by confirmed unrelated clear (legacy=%s, interrupted mirror=%s)', async (legacyPresent, interruptMirror) => {
     const pending = unknown(200);
     const caller = { ...pending, txDigest: keyOf(9002) };
     const hash = keyOf(9000);
@@ -853,6 +853,26 @@ describe('REV-I6: serialized capacity and late completion boundaries', () => {
       expect(readReturnedAttempts()).toEqual([outcome]);
       expect(unloadBlocked()).toBe(true);
 
+      if (interruptMirror) {
+        // Deny only the first mirror write after the authoritative clear commits.
+        const write = vi.spyOn(Storage.prototype, 'setItem').mockImplementationOnce(() => {
+          throw new DOMException('synthetic mirror interruption', 'QuotaExceededError');
+        });
+        try {
+          await expect(clearAttemptLocked(unrelated.id, true, access)).rejects.toThrow();
+        } finally {
+          write.mockRestore();
+        }
+        expect(window.localStorage.getItem(ATTEMPT_JOURNAL_KEY)).toBe(raw);
+        expect(window.sessionStorage.getItem(ATTEMPT_JOURNAL_KEY)).toBe(legacyRaw);
+        const interrupted = await updateJournalSnapshot((snapshot) => ({ result: snapshot, snapshot: snapshot as string }));
+        const committed = readAttempts(memory(interrupted.result as string));
+        expect(committed).toHaveLength(rows.length);
+        expect(committed).toEqual(expect.arrayContaining([...rows.slice(1), outcome]));
+        expect(readReturnedAttempts()).toEqual([outcome]);
+        expect(unloadBlocked()).toBe(true);
+      }
+      // Reconfirm the same exact ID after an interrupted mirror; a stale mirror may resurrect it.
       await clearAttemptLocked(unrelated.id, true, access);
       await retryReturnedAttempts();
       const recovered = window.localStorage.getItem(ATTEMPT_JOURNAL_KEY);

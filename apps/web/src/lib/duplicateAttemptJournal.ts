@@ -417,6 +417,7 @@ function mergeRetainedRecords(
 
 async function updateBrowserJournal<T>(
   operation: (storage: AttemptStorage) => T, storage: AttemptStorage, legacy: LegacyAttemptStorage | undefined,
+  confirmedClearKey?: string,
 ): Promise<{ readonly result: T; readonly mirror: () => void }> {
   const local = storedRaw(storage);
   const old = legacy === undefined ? null : storedRaw(legacy);
@@ -429,7 +430,19 @@ async function updateBrowserJournal<T>(
       // committed before this snapshot existed) still blocks its action and keeps its hash (QA-4). A record cleared in
       // another process within the mirror's propagation delay can reappear; that only blocks a send until cleared again.
       const committed = saved === undefined ? parseRaw(local) : mergeRecords(parseRaw(saved), parseRaw(local));
-      let raw = JSON.stringify(mergeRetainedRecords(mergeRecords(committed, parseRaw(old)), readReturnedAttempts(storage)));
+      const durable = mergeRecords(committed, parseRaw(old));
+      const retained = readReturnedAttempts(storage);
+      let remaining = durable;
+      if (confirmedClearKey !== undefined) {
+        // Validate the full union before filtering: a clear must not hide conflicting evidence.
+        mergeRecords(durable, retained);
+        if (retained.some((a) => a.id === confirmedClearKey || a.key === confirmedClearKey)) {
+          throw new UserFacingError({ key: 'error.duplicateAttemptJournal.returnedHashStillSaving' });
+        }
+        // Free space for returned evidence before creating the bounded staging snapshot.
+        remaining = durable.filter((a) => a.id !== confirmedClearKey && a.key !== confirmedClearKey);
+      }
+      let raw = JSON.stringify(mergeRetainedRecords(remaining, retained));
       const staged: AttemptStorage = {
         getItem: () => raw,
         setItem: (_key, value) => { raw = value; },
@@ -463,6 +476,13 @@ async function updateBrowserJournal<T>(
 export async function withAttemptJournal<T>(
   operation: (storage: AttemptStorage) => T, access: JournalAccess = {}, committed?: (result: T) => void,
 ): Promise<T> {
+  return mutateAttemptJournal(operation, access, committed);
+}
+
+async function mutateAttemptJournal<T>(
+  operation: (storage: AttemptStorage) => T, access: JournalAccess, committed?: (result: T) => void,
+  confirmedClearKey?: string,
+): Promise<T> {
   const run = async (): Promise<T> => {
     if (access.storage !== undefined) {
       const result = runOperation(operation, access.storage);
@@ -471,6 +491,14 @@ export async function withAttemptJournal<T>(
     }
     const storage = browserAttemptStorage() ?? fail();
     const legacy = access.legacyStorage === undefined ? legacyAttemptStorage() : access.legacyStorage ?? undefined;
+    if (confirmedClearKey !== undefined && readReturnedAttempts(storage).length > 0) {
+      // Separate migration may reject the over-capacity union before a clear can free space.
+      // Commit the validated clear and migration together; retain the outcome until its own retry settles.
+      const { result, mirror } = await updateBrowserJournal(operation, storage, legacy, confirmedClearKey);
+      mirror();
+      committed?.(result);
+      return result;
+    }
     if (legacy !== undefined && storedRaw(legacy) !== null) {
       // Commit and remove legacy data even if the new operation then sees and refuses a duplicate.
       const migrated = await updateBrowserJournal(() => undefined, storage, legacy);
@@ -595,7 +623,7 @@ export function removeUnsentAttempt(attempt: WalletAttempt, storage?: AttemptSto
 /** {@link clearAttempt} on the durable store, inside the journal lock. */
 export function clearAttemptLocked(key: string, confirmed: boolean, access?: JournalAccess): Promise<void> {
   if (!confirmed) return Promise.reject(new UserFacingError({ key: 'error.duplicateAttemptJournal.explicitConfirmationIsRequiredToClearAWalletAttempt' }));
-  return withAttemptJournal((store) => { clearAttempt(key, true, store); }, access);
+  return mutateAttemptJournal((store) => { clearAttempt(key, true, store); }, access ?? {}, undefined, key);
 }
 /**
  * Saves the account nonce observed on an RPC for a returned hash. Set once: a different nonce for the same hash refuses.
