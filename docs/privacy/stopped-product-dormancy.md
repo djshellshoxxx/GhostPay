@@ -29,6 +29,11 @@ defect** (reachable in the lean app, or shipped lean text advertising a stopped 
   imports `MerchantProfilePanel`, so this is defence in depth. Fix: the lean entry plugin refuses any truthy flag in
   `STOPPED_ACTIVATION_FLAGS` from Vite's resolved env or the process env. With the fix the same build fails:
   `lean build refuses stopped-product activation flag(s): VITE_GHOSTID_OFFLINE_REVIEW (F08 GhostID)`.
+  One exception exists. The CI exclusion scenario `ghostid-native (lean-with-flag)` proves that a flagged lean build
+  still omits the picker, so it sets the test-only override `GHOSTPAY_LEAN_EXCLUSION_TEST_ALLOW_FLAGS=1`. The override:
+  - is read from the process environment only, never from env files;
+  - logs "Not a release artifact";
+  - is stripped by `build-pages.sh` (`env -i`), and a test pins that the script never names it.
 - No other user-reachable defect was found. The informational items I1-I5 below are recorded, not changed.
 
 ## Activation flags (lean build refuses each when truthy)

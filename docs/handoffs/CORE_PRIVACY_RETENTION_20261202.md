@@ -71,6 +71,17 @@ mapping, node:test suites counted as passed, symlinked parent paths, JSON parsin
 matching. The ninth, Node version on the CI runner, is informational: the static verifier is dependency-free and uses
 only Node 20 APIs.
 
+## Hosted CI follow-up (after the PR opened)
+
+- `ghostid-native (lean-with-flag)` failed on `c9d40680`. Cause: this PR. The new lean refusal stopped the existing
+  exclusion scenario, which builds lean with `VITE_GHOSTID_OFFLINE_REVIEW=1`, from building at all. I kept that scenario
+  and added the process-env-only test override `GHOSTPAY_LEAN_EXCLUSION_TEST_ALLOW_FLAGS=1`, set only by that scenario;
+  build-pages strips it. Reproduced locally: without the override the build refuses (as in CI); with it,
+  `future-ghostid.spec.ts` gives 1 passed and 1 skipped, the counts that job asserts.
+- `ts-check` failed only at `npm audit` on a new `ws` advisory (GHSA-37g9-w4hg-h9qr, no fix published). The lockfile is
+  unchanged from main, and an unrelated branch on the same main fails identically. That needs a separate dependency
+  decision, recorded on the PR.
+
 ## Not run or not covered
 
 - Firefox, WebKit and Safari, real mobile devices, third-party wallet extensions and hardware wallets, Tor Browser, real

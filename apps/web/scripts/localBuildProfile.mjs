@@ -6,6 +6,8 @@ import { activeStoppedFlags, stoppedProductForModule, stripStoppedCatalogMessage
 
 export const PROFILE_ENV = 'GHOSTPAY_LOCAL_BUILD_PROFILE';
 export const REPORT_ENV = 'GHOSTPAY_LOCAL_MODULE_REPORT';
+/** Test-only: lets the CI lean exclusion scenario build with a stopped-product flag. Never set for a release. */
+export const ALLOW_FLAGS_ENV = 'GHOSTPAY_LEAN_EXCLUSION_TEST_ALLOW_FLAGS';
 /** Public embed SDK assets suppressed by the lean profile (exact top-level file names). */
 export const EMBED_SDK_FILES = Object.freeze(['ghostpay-embed-v1.js', 'ghostpay-embed-v2.js']);
 const HTML_ENTRY_FILES = ['index.html', 'help.html', 'privacy.html'];
@@ -225,9 +227,16 @@ export function localBuildProfilePlugins(opts) {
       // environment or any Vite env file (config.env) refuses the lean build instead of shipping a gated product.
       configResolved(config) {
         const active = activeStoppedFlags(config.env, opts.env);
-        if (active.length > 0) {
-          throw new Error(`lean build refuses stopped-product activation flag(s): ${active.map((f) => `${f.flag} (${f.product})`).join(', ')}`);
+        if (active.length === 0) return;
+        const list = active.map((f) => `${f.flag} (${f.product})`).join(', ');
+        // Test-only escape hatch for the CI exclusion scenario that proves a flagged lean build still omits the
+        // product (ci.yml ghostid-native lean-with-flag). Read from the process environment only (Vite env files load
+        // VITE_* keys alone), and stripped by scripts/pages/build-pages.sh (`env -i`), so a Pages build never sees it.
+        if (opts.env[ALLOW_FLAGS_ENV] === '1') {
+          config.logger.warn(`lean exclusion test build with stopped-product activation flag(s) (${ALLOW_FLAGS_ENV}=1): ${list}. Not a release artifact.`);
+          return;
         }
+        throw new Error(`lean build refuses stopped-product activation flag(s): ${list}`);
       },
       resolveId(source, importer) {
         return selectAppEntry(profile, source, importer, opts.leanAppPath);

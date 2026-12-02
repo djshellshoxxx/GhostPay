@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import {
+  ALLOW_FLAGS_ENV,
   EMBED_SDK_FILES,
   collectChunkModules,
   copyPublicFiltered,
@@ -512,4 +513,25 @@ test('lean catalog strip matches the real web root through a symlinked checkout 
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('the test-only override admits a flagged lean exclusion build only from the process env, exactly "1", with a warning', () => {
+  const warnings = [];
+  const config = (env) => ({ env: { MODE: 'production', ...env }, logger: { warn: (m) => warnings.push(m) } });
+  const allowed = leanEntry({ GHOSTPAY_LOCAL_BUILD_PROFILE: 'lean', [ALLOW_FLAGS_ENV]: '1' });
+  assert.doesNotThrow(() => allowed.configResolved(config({ VITE_GHOSTID_OFFLINE_REVIEW: '1' })));
+  assert.match(warnings.join(), /Not a release artifact/);
+  for (const value of ['true', 'yes', '0', '']) {
+    assert.throws(() => leanEntry({ GHOSTPAY_LOCAL_BUILD_PROFILE: 'lean', [ALLOW_FLAGS_ENV]: value }).configResolved(config({ VITE_GHOSTID_OFFLINE_REVIEW: '1' })), /refuses/, value);
+  }
+  // An env file cannot supply it: only VITE_* keys reach config.env, and the override is read from the process env.
+  assert.throws(() => leanEntry().configResolved(config({ VITE_GHOSTID_OFFLINE_REVIEW: '1', [ALLOW_FLAGS_ENV]: '1' })), /refuses/);
+});
+
+test('build-pages.sh builds in a cleared environment that cannot carry the lean exclusion-test override', () => {
+  const script = readFileSync(new URL('../../../scripts/pages/build-pages.sh', import.meta.url), 'utf8');
+  const call = script.slice(script.indexOf('env -i '), script.indexOf("bash -c 'npx tsc"));
+  assert.ok(call.length > 0 && call.startsWith('env -i '));
+  assert.doesNotMatch(call, new RegExp(ALLOW_FLAGS_ENV));
+  assert.doesNotMatch(script, new RegExp(ALLOW_FLAGS_ENV));
 });
