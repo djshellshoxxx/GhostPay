@@ -270,6 +270,12 @@ function vitestResults(root, workspace, files, tmp) {
   const r = run('npx', ['vitest', 'run', ...rel, '--coverage=false', '--reporter=json', `--outputFile=${out}`], join(root, workspace));
   if (!existsSync(out)) return { results: [], problems: [`vitest produced no report in ${workspace} (exit ${String(r.status)}): ${(r.stderr || r.stdout).slice(-400)}`], files: 0 };
   const report = JSON.parse(readFileSync(out, 'utf8'));
+  return vitestReportResults(report, root, workspace, r.status);
+}
+
+/** A runner with an unsuccessful or unknown exit cannot establish passing evidence. */
+export function vitestReportResults(report, root, workspace, status) {
+  if (status !== 0) return { results: [], problems: [`vitest in ${workspace} exited ${String(status)}`], files: 0 };
   const results = [];
   for (const tf of report.testResults ?? []) {
     const file = relative(root, tf.name).split(sep).join('/');
@@ -304,7 +310,7 @@ function nodeTestResults(root, files) {
  */
 export function playwrightTestPassed(t) {
   const annotated = (t?.annotations ?? []).some((a) => ['skip', 'fixme', 'fail'].includes(String(a?.type)));
-  return t?.status === 'expected' && (t.expectedStatus ?? 'passed') === 'passed' && t.results?.at(-1)?.status === 'passed' && !annotated;
+  return t?.status === 'expected' && t.expectedStatus === 'passed' && t.results?.at(-1)?.status === 'passed' && !annotated;
 }
 
 function playwrightResults(root, files, tmp) {
@@ -318,12 +324,18 @@ function playwrightResults(root, files, tmp) {
   } catch {
     return { results: [], problems: [`playwright produced no JSON report (exit ${String(r.status)}): ${(r.stderr || r.stdout).slice(-600)}`] };
   }
+  return playwrightReportResults(report, r.status);
+}
+
+/** Keep rejected outcomes distinct from a successful final retry. */
+export function playwrightReportResults(report, status) {
+  if (status !== 0) return { results: [], problems: [`playwright exited ${String(status)}`] };
   const results = [];
   const walk = (suite) => {
     for (const spec of suite.specs ?? []) {
       for (const t of spec.tests ?? []) {
         const last = t.results?.at(-1)?.status;
-        results.push({ file: `apps/web/e2e/${spec.file}`, title: spec.title, status: playwrightTestPassed(t) ? 'passed' : String(last ?? t.status) });
+        results.push({ file: `apps/web/e2e/${spec.file}`, title: spec.title, status: playwrightTestPassed(t) ? 'passed' : `rejected:${String(t.status ?? last ?? 'unknown')}` });
       }
     }
     for (const child of suite.suites ?? []) walk(child);
@@ -358,7 +370,7 @@ export function runManifest(manifest, root, mode = 'all') {
         if (runner === 'node') {
           for (const file of files) {
             const r = nodeTestResults(root, [file]);
-            results.push(...r.results.map((x) => ({ ...x, file })));
+            if (r.status === 0) results.push(...r.results.map((x) => ({ ...x, file })));
             record.node[file] = { exit: r.status, passed: r.results.filter((x) => x.status === 'passed').length, failed: r.results.filter((x) => x.status === 'failed').length, skipped: r.results.filter((x) => x.status === 'skipped').length };
             if (r.status !== 0) problems.push(`node --test ${file} exited ${String(r.status)}`);
           }

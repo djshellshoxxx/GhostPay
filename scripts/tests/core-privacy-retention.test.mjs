@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import {
-  REQUIRED_IDS, checkManifest, hasTitleLiteral, judgeTitles, playwrightTestPassed, runnerFor, safeRepoPath, titleMatcher, verifyCorePrivacyRetention,
+  REQUIRED_IDS, checkManifest, hasTitleLiteral, judgeTitles, playwrightTestPassed, playwrightReportResults, vitestReportResults, runnerFor, safeRepoPath, titleMatcher, verifyCorePrivacyRetention,
 } from '../release/verify-core-privacy-retention.mjs';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
@@ -257,4 +257,35 @@ test('NEGATIVE Playwright outcome: test.fail(), skipped, fixme, flaky or a faile
   assert.equal(playwrightTestPassed({ ...pass, status: 'flaky', results: [{ status: 'failed' }, { status: 'passed' }] }), false);
   assert.equal(playwrightTestPassed({ ...pass, results: [{ status: 'failed' }] }), false);
   assert.equal(playwrightTestPassed({ ...pass, results: [] }), false);
+});
+
+test('report adapters never credit a rejected Playwright outcome or unsuccessful runner exit', () => {
+  const file = 'apps/web/e2e/retention.spec.ts';
+  const cited = [{ row: 'masking', kind: 'browser spec', file, title: 'retains evidence' }];
+  const pass = { status: 'expected', expectedStatus: 'passed', annotations: [], results: [{ status: 'passed' }] };
+  const report = (entry) => ({ suites: [{ specs: [{ file: 'retention.spec.ts', title: 'retains evidence', tests: [entry] }] }] });
+  const judge = (entry, exit = 0) => judgeTitles(cited, playwrightReportResults(report(entry), exit).results);
+  assert.equal(judge(pass).passed, 1);
+  for (const entry of [
+    { ...pass, status: 'flaky', results: [{ status: 'failed' }, { status: 'passed' }] },
+    { ...pass, status: 'unexpected', expectedStatus: 'failed' },
+    { ...pass, expectedStatus: undefined },
+    { ...pass, annotations: [{ type: 'fail' }] },
+  ]) {
+    assert.equal(judge(entry).passed, 0);
+    assert.match(judge(entry).problems.join(), /did not pass/);
+  }
+  for (const exit of [1, null]) {
+    const result = playwrightReportResults(report(pass), exit);
+    assert.match(result.problems.join(), /exited/);
+    assert.equal(judge(pass, exit).passed, 0);
+  }
+  const unit = { testResults: [{ name: '/repo/apps/web/src/retention.test.ts', assertionResults: [{ title: 'retains evidence', status: 'passed' }] }] };
+  const unitCited = [{ row: 'masking', kind: 'test', file: 'apps/web/src/retention.test.ts', title: 'retains evidence' }];
+  assert.equal(judgeTitles(unitCited, vitestReportResults(unit, '/repo', 'apps/web', 0).results).passed, 1);
+  for (const exit of [1, null]) {
+    const result = vitestReportResults(unit, '/repo', 'apps/web', exit);
+    assert.match(result.problems.join(), /exited/);
+    assert.equal(judgeTitles(unitCited, result.results).passed, 0);
+  }
 });
