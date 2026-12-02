@@ -15,6 +15,7 @@ import { installTestLocks, type TestLockManager } from '../test/locks';
 import { backedManifest, withManifestChain } from '../test/manifestChain';
 import { chainWithLogs } from '../test/mockChain';
 import { makeServices, memoryCheckpoints, renderApp } from '../test/render';
+import { memoryIndexedDb } from '../test/memoryIndexedDb';
 
 // LATE-M1: a scan page that cannot open IndexedDB blocks the checkpoint only where a reconciliation vault may exist, and
 // only while the per-scope lock that every first vault write also takes is held from the presence check to the save.
@@ -61,6 +62,9 @@ interface Setup {
   readonly before?: (slot: string, lockName: string, locks: TestLockManager | undefined) => void;
   /** Wraps the scan RPC (e.g. to pause it while a checkpoint grant is held). */
   readonly wrapRpc?: (rpc: RpcClient, lockName: string, locks: TestLockManager | undefined) => RpcClient;
+  /** Replaces the always-failing IndexedDB (e.g. one that recovers after the first page). */
+  readonly indexedDb?: () => void;
+  readonly head?: number;
 }
 
 async function scanWithBrokenStorage(setup: Setup): Promise<{ readonly saved: unknown; readonly slot: string }> {
@@ -75,9 +79,9 @@ async function scanWithBrokenStorage(setup: Setup): Promise<{ readonly saved: un
   else Reflect.deleteProperty(navigator, 'locks');
   const lockName = `ghostpay:reconciliation-presence:v1:${hash}`;
   setup.before?.(slot, lockName, locks);
-  failIndexedDb();
+  if (setup.indexedDb === undefined) failIndexedDb(); else setup.indexedDb();
   const checkpoints = memoryCheckpoints();
-  const rpc = chainWithLogs(CHAIN_ID, 500, []);
+  const rpc = chainWithLogs(CHAIN_ID, setup.head ?? 500, []);
   const user = userEvent.setup();
   renderApp(makeServices({ loadManifest: loaded, checkpoints, createScanWorker: () => new InlineWorker(), createRpc: () => Promise.resolve(setup.wrapRpc === undefined ? withManifestChain(rpc) : setup.wrapRpc(withManifestChain(rpc), lockName, locks)) }));
   await user.click(within(screen.getByRole('navigation', { name: 'Main' })).getByRole('button', { name: 'Scan and receive' }));
@@ -159,6 +163,51 @@ describe('scan checkpoints when encrypted reconciliation storage cannot open (LA
       },
     });
     expect(revokedDuringPage).toBe(true);
+    expect(saved).toBeUndefined();
+    expect(screen.getByText(PERSISTENCE)).toBeTruthy();
+  });
+
+  it('after a dropped granted save, a later page with readable storage never saves a checkpoint past it in the same run', async () => {
+    // Review 7337662680 on #822: page 1 is granted without a vault and its grant is revoked before its save; storage then
+    // recovers, so page 2 is observed normally. Its ordinary save would move the cursor past page 1's unrecorded matches.
+    let opens = 0;
+    let revoked = false;
+    const { saved } = await scanWithBrokenStorage({
+      presence: 'absent',
+      head: 50_150,
+      indexedDb: () => {
+        const real = memoryIndexedDb();
+        vi.stubGlobal('indexedDB', {
+          ...real,
+          open: (...args: Parameters<IDBFactory['open']>) => {
+            opens += 1;
+            if (!revoked) {
+              const request: { onerror?: () => void } = {};
+              queueMicrotask(() => { request.onerror?.(); });
+              return request;
+            }
+            return real.open(...args);
+          },
+          databases: () => real.databases(),
+          deleteDatabase: (name: string) => real.deleteDatabase(name),
+        });
+      },
+      wrapRpc: (inner, lockName, locks) => {
+        const paused = async (): Promise<void> => {
+          if (revoked || locks?.isHeld(lockName) !== true) return;
+          revoked = true;
+          const otherTab = new BroadcastChannel('ghostpay:reconciliation-invalidation');
+          otherTab.postMessage('changed');
+          otherTab.close();
+          await new Promise((resolve) => { setTimeout(resolve, 30); });
+        };
+        return Object.fromEntries(Object.entries(inner).map(([key, value]) => [key, typeof value === 'function'
+          ? async (...args: unknown[]) => { await paused(); return (value as (...a: unknown[]) => unknown).apply(inner, args); }
+          : value])) as unknown as RpcClient;
+      },
+    });
+    expect(revoked).toBe(true);
+    expect(opens).toBeGreaterThan(1); // a later page opened storage again after page 1's grant was revoked
     expect(saved).toBeUndefined();
     expect(screen.getByText(PERSISTENCE)).toBeTruthy();
   });

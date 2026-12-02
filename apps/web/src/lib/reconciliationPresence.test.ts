@@ -489,3 +489,59 @@ describe('checkpoint gate for one scan run (LATE-M1, review 7336568520)', () => 
     expect(locks.isHeld(ctx.lockName)).toBe(false);
   });
 });
+
+describe('checkpoint gate latch (LATE-M1, review 7337662680)', () => {
+  const cursor = { nextBlock: 7n };
+  function setup() {
+    const saves: unknown[][] = [];
+    const cleared = vi.fn();
+    const dropped = vi.fn();
+    const base = { load: vi.fn(() => undefined), save: (...args: unknown[]) => { saves.push(args); }, clear: cleared };
+    return { saves, dropped, cleared, gate: createCheckpointGate(base, dropped) };
+  }
+  async function grantFor(holdMs = FALLBACK_HOLD_MS) {
+    const { ctx, storage } = world();
+    storage.setItem(ctx.slot, 'absent');
+    const grant = await authorizeWithoutVault(ctx, () => Promise.resolve(), holdMs);
+    if (grant === undefined) throw new Error('expected a grant');
+    return grant;
+  }
+
+  it('a revoked granted page refuses every later save of the run, even an ordinary one', async () => {
+    const { saves, dropped, cleared, gate } = setup();
+    gate.beginPage();
+    gate.grant(await grantFor());
+    gate.revoke();
+    gate.store.save(1, 'k', cursor, null);
+    gate.beginPage(); // page 2, observed normally once storage recovered
+    gate.store.save(1, 'k', { nextBlock: 9n }, null);
+    expect(saves).toEqual([]);
+    expect(dropped).toHaveBeenCalledTimes(2);
+    gate.store.clear(1, 'k'); // rewinding stays allowed
+    expect(cleared).toHaveBeenCalledOnce();
+  });
+
+  it('a grant that lapsed before its save also latches the run', async () => {
+    const { saves, dropped, gate } = setup();
+    const grant = await grantFor(1);
+    gate.beginPage();
+    gate.grant(grant);
+    await new Promise((resolve) => { setTimeout(resolve, 10); });
+    gate.store.save(1, 'k', cursor, null);
+    gate.beginPage();
+    gate.store.save(1, 'k', { nextBlock: 9n }, null);
+    expect(saves).toEqual([]);
+    expect(dropped).toHaveBeenCalledTimes(2);
+  });
+
+  it('a revoke with no granted page pending latches nothing (ordinary two-page control)', () => {
+    const { saves, dropped, gate } = setup();
+    gate.beginPage();
+    gate.store.save(1, 'k', cursor, null);
+    gate.revoke();
+    gate.beginPage();
+    gate.store.save(1, 'k', { nextBlock: 9n }, cursor);
+    expect(saves).toHaveLength(2);
+    expect(dropped).not.toHaveBeenCalled();
+  });
+});
