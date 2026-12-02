@@ -181,7 +181,7 @@ describe('negative-only admission before disclosure or provider requests (H51)',
   it.each(['explicit', 'mirror', 'legacy'] as const)('refuses a visible duplicate in %s without disclosure, provider requests or journal writes', async (location) => {
     const wallet = new MockWallet({ account: accountOf(0), chainId: CHAIN });
     const connected = await sessionFor(wallet);
-    const disclosure = vi.fn(async () => ({ assertCurrent: () => undefined }));
+    const disclosure = vi.fn(() => Promise.resolve({ assertCurrent: () => undefined }));
     const session: WalletSession = { ...connected, disclosure };
     const raw = JSON.stringify([record(1, { key: keyOf(1), status: 'submitted', hash: hashOf(1) })]);
     const shared = profile(() => false);
