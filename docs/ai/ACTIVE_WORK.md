@@ -5815,3 +5815,24 @@ Codex owns tools/device-compatibility and .github/workflows/device-compatibility
 qa/device-browser-matrix-20261128, based on 0934ea094cb1db90293b74d2d1e9d9324e09a883.
 Acceptance covers a ranked hardware, OS and browser inventory, a build-identifying smoke
 runner and distinct device, desktop VM and viewport evidence.
+
+
+# W5 independent payment-state verifier, trimmed for merge — 2026-12-03 UTC
+
+Worker: Claude cloud session W-K on `fix/w5-verifier-trim-20261203` from `c7621908`. Assigned by the lead (D7b option A).
+Source: #665 (`nodata/elegant-tesla-kpeojx` @ `429dc6e4`); that branch is preserved.
+No PR; one push.
+
+Owned paths: `verification/independent-beta/` (the code, tests and docs from #665, unchanged except as listed below)
+and this entry.
+
+The trim:
+- The raw `results/<run>/run.json` records (17,134,685 bytes) are dropped. The docs link them at #665 commit `429dc6e4`.
+- A new `results/.gitignore` keeps future `run.json` records out of commits.
+- A wording note says that "audit" here means a review of the harness itself, not a security audit of GhostPay.
+
+The harness stays as #665 left it: Base Sepolia (84532) only, synthetic RPC, and no off-origin requests (they are aborted).
+
+Acceptance:
+- The self-test passes, the affected checks exit 0, and the secret scan reports no key material.
+- No production path changes.
