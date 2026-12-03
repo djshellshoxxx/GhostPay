@@ -68,6 +68,8 @@ Guard rails (audit L-06), all enforced by the scripts and mirrored by `scripts/p
 - The chain id must be a built-in testnet (Sepolia, Base/OP/Arbitrum Sepolia, Polygon Amoy, Hoodi) or listed in
   `ALLOWED_CHAIN_IDS=8453,10,...` (spaces around entries are trimmed; empty or non-numeric entries abort with `InvalidChainIdEntry`).
   Chain id 31337 (anvil, also reported by a forked anvil) is accepted only with `ALLOW_LOCAL=1`.
+- Addresses (`FEE_RECIPIENT`, `FEE_TOKEN`, a custom `ANNOUNCER`) must use their exact EIP-55 spelling; the preflight checks
+  it with `cast to-check-sum-address` and only warns when `cast` is missing. `FLAT_FEE`/`MAX_FLAT_FEE` above uint256 are rejected.
 - After deployment every immutable is read back and compared with the inputs (`require`), the relayer's `DOMAIN_SEPARATOR` must be non-zero.
 - `DeployPolicy` additionally requires `MAX_FLAT_FEE` (no default) and aborts if `FLAT_FEE > MAX_FLAT_FEE`; it prints the `FEE_TOKEN` `decimals()`
   so the operator can check the unit (`3000000` is USD 3.00 only for 6 decimals).

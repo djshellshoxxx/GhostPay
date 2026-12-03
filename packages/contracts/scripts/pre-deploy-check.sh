@@ -25,6 +25,23 @@ warn() { echo "WARN  $*"; }
 lower() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]'; }
 is_addr() { [[ "${1:-}" =~ ^0x[0-9a-fA-F]{40}$ ]]; }
 is_zero() { [[ "$(lower "${1:-}")" == "0x0000000000000000000000000000000000000000" ]]; }
+UINT256_MAX=115792089237316195423570985008687907853269984665640564039457584007913129639935
+# The deploy scripts parse addresses with _parseChecksummedAddress (exact EIP-55 spelling); mirror it so the
+# preflight never passes an address the deployment refuses. Without cast the spelling cannot be computed offline.
+check_eip55() {
+  local name="$1" value="$2" expected
+  is_addr "$value" || return 0
+  if command -v cast >/dev/null; then
+    expected=$(cast to-check-sum-address "$value" 2>/dev/null || true)
+    if [[ "$expected" == "$value" ]]; then ok "$name uses its EIP-55 checksummed spelling"
+    else bad "$name must use its exact EIP-55 spelling${expected:+ ($expected)}"; fi
+  else warn "cast not found: cannot verify the EIP-55 spelling of $name (the deploy script refuses any other spelling)"; fi
+}
+# vm.parseUint reverts above uint256; compare as decimal strings without leading zeros.
+fits_uint256() {
+  local v="${1#"${1%%[!0]*}"}"
+  (( ${#v} < ${#UINT256_MAX} )) || { (( ${#v} == ${#UINT256_MAX} )) && ! [[ "$v" > "$UINT256_MAX" ]]; }
+}
 
 case "$mode" in router|policy) ;; *) echo "usage: $0 router|policy" >&2; exit 2 ;; esac
 
@@ -50,7 +67,7 @@ echo
 echo "== static checks =="
 if [[ -z "${FEE_RECIPIENT:-}" ]] || is_zero "$FEE_RECIPIENT"; then bad "FEE_RECIPIENT unset or zero"
 elif ! is_addr "$FEE_RECIPIENT"; then bad "FEE_RECIPIENT is not an address"
-else ok "FEE_RECIPIENT is a non-zero address"; fi
+else ok "FEE_RECIPIENT is a non-zero address"; check_eip55 FEE_RECIPIENT "$FEE_RECIPIENT"; fi
 if [[ -n "${SENDER:-}" && -n "${FEE_RECIPIENT:-}" && "$(lower "$SENDER")" == "$(lower "$FEE_RECIPIENT")" ]]; then
   bad "FEE_RECIPIENT equals the broadcaster (SENDER)"
 elif [[ -z "${SENDER:-}" ]]; then warn "SENDER not given: cannot check FEE_RECIPIENT != broadcaster (the script re-checks at run time)"; fi
@@ -74,10 +91,14 @@ if [[ "$mode" == router ]]; then
     if [[ "${ALLOW_CUSTOM_ANNOUNCER:-}" == 1 ]]; then warn "custom announcer $eff allowed by ALLOW_CUSTOM_ANNOUNCER=1 (testnets only)"
     else bad "ANNOUNCER differs from the canonical announcer and ALLOW_CUSTOM_ANNOUNCER=1 is not set"; fi
   else ok "announcer is the canonical one"; fi
+  # Deploy.s.sol parses ANNOUNCER (only when set) with the same exact EIP-55 rule.
+  if [[ -n "${ANNOUNCER:-}" ]]; then check_eip55 ANNOUNCER "$ANNOUNCER"; fi
 else
-  if [[ -z "${FEE_TOKEN:-}" ]] || is_zero "$FEE_TOKEN" || ! is_addr "$FEE_TOKEN"; then bad "FEE_TOKEN unset, zero or not an address"; else ok "FEE_TOKEN is a non-zero address"; fi
-  [[ "${FLAT_FEE:-}" =~ ^[0-9]+$ ]] || bad "FLAT_FEE unset or not a decimal integer"
-  [[ "${MAX_FLAT_FEE:-}" =~ ^[0-9]+$ ]] || bad "MAX_FLAT_FEE unset or not a decimal integer (required, no default)"
+  if [[ -z "${FEE_TOKEN:-}" ]] || is_zero "$FEE_TOKEN" || ! is_addr "$FEE_TOKEN"; then bad "FEE_TOKEN unset, zero or not an address"; else ok "FEE_TOKEN is a non-zero address"; check_eip55 FEE_TOKEN "$FEE_TOKEN"; fi
+  if [[ ! "${FLAT_FEE:-}" =~ ^[0-9]+$ ]]; then bad "FLAT_FEE unset or not a decimal integer"
+  elif ! fits_uint256 "$FLAT_FEE"; then bad "FLAT_FEE exceeds uint256"; fi
+  if [[ ! "${MAX_FLAT_FEE:-}" =~ ^[0-9]+$ ]]; then bad "MAX_FLAT_FEE unset or not a decimal integer (required, no default)"
+  elif ! fits_uint256 "$MAX_FLAT_FEE"; then bad "MAX_FLAT_FEE exceeds uint256"; fi
   if [[ "${FLAT_FEE:-}" =~ ^[0-9]+$ && "${MAX_FLAT_FEE:-}" =~ ^[0-9]+$ ]]; then
     # Compare as decimal strings (values may exceed 64 bits): strip leading zeros, then length, then lexicographic.
     f="${FLAT_FEE#"${FLAT_FEE%%[!0]*}"}"; m="${MAX_FLAT_FEE#"${MAX_FLAT_FEE%%[!0]*}"}"
@@ -134,11 +155,6 @@ if [[ -n "${RPC_URL:-}" ]]; then
         if [[ ! "$code" =~ ^0x([0-9a-fA-F]{2})+$ ]]; then bad "FEE_TOKEN has no valid code on this chain"
         else
           if (( fee_ack_required )); then
-            for address_var in FEE_TOKEN FEE_RECIPIENT; do
-              configured_address="${!address_var:-}"
-              checksummed_address=$(cast to-check-sum-address "$configured_address" 2>/dev/null || true)
-              [[ "$checksummed_address" == "$configured_address" ]] || bad "$address_var must use its exact EIP-55 spelling"
-            done
             token_hash=$(cast keccak "$code" 2>/dev/null || true)
             ack_domain=$(cast keccak 'GhostPay.DeployPolicy.FeeTokenFreezeAck.v1' 2>/dev/null || true)
             encoded=$(cast abi-encode 'f(bytes32,uint256,address,bytes32,uint256,address)' \
