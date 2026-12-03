@@ -5585,3 +5585,17 @@ it to the fifth (Web Locks) result. Browser-check runtime, unit tests and compon
 Owned paths: those already claimed by #798 and #767; no new paths. Acceptance: #798 and #767 acceptance above, plus
 exact-head hosted CI (unit, typecheck, lint, full/lean browser E2E) and independent review before main integration.
 #818's other donors stay in #818. No payment, contract, dependency, workflow or stopped-product change.
+
+## Open PR consolidation pass — lead integration (2026-12-03 UTC)
+
+Worker: Claude Code lead (session `nodata/keen-babbage-gklp72`), holder of integration lease generation 80 on
+`automation/ghostpay-integration-lock`. Integrates through PR #832 only (batch 1: #827 #808 #807 #777 #767 #795 #761;
+batch 2: #831 with the P12 M1 replay-retention fix, #798 with its Circuit Drift Labs allowlist entry reverted, #833).
+Canonical per-PR ledger: [`docs/engineering/PR_CONSOLIDATION_LEDGER_20261203.md`](../engineering/PR_CONSOLIDATION_LEDGER_20261203.md).
+Sibling salvage sessions W-A..W-M each own one fresh branch and draft PR as listed there; they do not merge or close
+PRs. Owned paths for the lead: the merge commits above, the ledger, the P12 lead note in
+`docs/handoffs/P12_SELECTIVE_DISCLOSURE_20261203.md`, `docs/engineering/FEATURE_INTEGRATION_LOG.md` entries and this
+claim. HOLD and OWNER DECISION rows (including #829 P04, #830 P06, #800/#821/#822, #819) stay untouched. Acceptance:
+exact-head hosted CI green on #832 before merge, local affected checks plus web build/bundle scan, independent review of
+each merged change; no stopped-product activation, deployment, live RPC or real-funds test.
+---
