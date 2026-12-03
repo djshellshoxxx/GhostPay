@@ -14,7 +14,7 @@ import { fail, isRecord, requireArray, requireRecord } from './validate.js';
 /** A sweep waiting to be released. */
 export interface PendingSweep {
   readonly id: string;
-  /** Signed-order deadline, unix seconds. */
+  /** Signed-order deadline, unix seconds (a non-negative safe integer). */
   readonly deadlineSec: number;
 }
 
@@ -33,46 +33,73 @@ export type ReleaseDecision =
 /** Options for {@link planRelease}. */
 export interface ReleaseOptions {
   readonly chainId: number;
-  /** Current time, unix milliseconds. */
+  /** Current time, unix milliseconds (a non-negative safe integer). */
   readonly nowMs: number;
   /** Operator `releaseWindowSec`, 1..3600. */
   readonly windowSec: number;
+  /**
+   * Order lifetime in seconds the relayer must still see when the sweep reaches it, 0..3600.
+   * Default 30: the `apps/relayer` default `deadline.minSeconds`. The relayer refuses a sweep with
+   * `deadline <= now + minSeconds` (`deadline_too_soon`); pass the value its `GET /v1/info`
+   * reports (`feePolicy.deadlineWindowSeconds.min`), plus any allowance for network delay.
+   */
+  readonly marginSec?: number;
 }
+
+/** `apps/relayer` default `deadline.minSeconds` (`src/config.ts`): the shortest order lifetime it admits. */
+const DEFAULT_MARGIN_SEC = 30;
+const MAX_MARGIN_SEC = 3600;
 
 /**
  * MH-REL-2: random release time (uniform in the window) and unbiased order per sweep.
  *
- * @remarks Timing only: still one tx per sweep, never a multicall (HY-CON-5). A sweep whose
- * remaining deadline is not longer than the window is rejected with `DEADLINE_TOO_CLOSE` rather
- * than released late. Ties are broken by a shuffle so the order is a uniform permutation.
- * The plan is plain data: keep it in memory only (PO-LOG-2).
+ * @remarks Timing only: still one tx per sweep, never a multicall (HY-CON-5). A sweep is
+ * scheduled only when even the latest release, `now + window`, is earlier than
+ * `deadline - marginSec`, so the relayer still sees more than `marginSec` seconds of order
+ * lifetime. Any other sweep is rejected with `DEADLINE_TOO_CLOSE` rather than released late.
+ * Ties are broken by a shuffle so the order is a uniform permutation. The plan is plain data:
+ * keep it in memory only (PO-LOG-2).
  *
  * Hides: arrival time/order versus chain order against a party that sees both edges. Does NOT hide
  * content or the payer-knows-S1 link.
+ *
+ * @throws {MetadataHardeningError} `UNSUPPORTED_CHAIN`; `INVALID_INPUT` for a time that is not a
+ * non-negative safe integer, a window or margin out of range, or a bad or duplicate sweep;
+ * `LIMIT_EXCEEDED` past 100 000 sweeps.
  */
 export function planRelease(sweeps: readonly PendingSweep[], opts: ReleaseOptions, rng?: RandomSource): ReleaseDecision[] {
   requireRecord(opts, 'options');
-  assertTestnetChain(opts.chainId);
-  requireInput(Number.isInteger(opts.windowSec) && opts.windowSec >= 1 && opts.windowSec <= 3600, 'window out of range');
-  requireInput(Number.isFinite(opts.nowMs), 'now must be finite');
+  // Each option and sweep field is read once: the values checked are the values planned with.
+  const { chainId, nowMs, windowSec } = opts;
+  const marginSec = opts.marginSec ?? DEFAULT_MARGIN_SEC;
+  assertTestnetChain(chainId);
+  requireInput(Number.isInteger(windowSec) && windowSec >= 1 && windowSec <= 3600, 'window out of range');
+  requireInput(Number.isInteger(marginSec) && marginSec >= 0 && marginSec <= MAX_MARGIN_SEC, 'margin out of range');
+  const windowMs = windowSec * 1000;
+  // Whole milliseconds, and `now + window` still exact, so every release time is a safe integer.
+  requireInput(Number.isSafeInteger(nowMs) && nowMs >= 0 && Number.isSafeInteger(nowMs + windowMs), 'now out of range');
   requireArray(sweeps, 'sweeps', MAX_SWEEPS);
-  const windowMs = opts.windowSec * 1000;
+  const checked: PendingSweep[] = [];
   const ids = new Set<string>();
   for (const s of sweeps) {
     requireRecord(s, 'sweep');
-    checkSweepId(s.id);
-    requireInput(!ids.has(s.id), 'duplicate sweep id');
-    ids.add(s.id);
-    requireInput(Number.isFinite(s.deadlineSec), 'deadline must be finite');
+    const { id, deadlineSec } = s;
+    checkSweepId(id);
+    requireInput(!ids.has(id), 'duplicate sweep id');
+    ids.add(id);
+    requireInput(Number.isSafeInteger(deadlineSec) && deadlineSec >= 0, 'deadline out of range');
+    checked.push({ id, deadlineSec });
   }
+  // Exact (bigint): the latest release must come before `deadline - margin`.
+  const latestMs = BigInt(nowMs + windowMs);
   const decisions: ReleaseDecision[] = [];
   const ok: { id: string; at: number }[] = [];
-  for (const s of shuffle(sweeps, rng)) {
-    if (s.deadlineSec * 1000 - opts.nowMs <= windowMs) {
+  for (const s of shuffle(checked, rng)) {
+    if ((BigInt(s.deadlineSec) - BigInt(marginSec)) * 1000n <= latestMs) {
       decisions.push({ id: s.id, status: 'rejected', reason: 'DEADLINE_TOO_CLOSE' });
       continue;
     }
-    ok.push({ id: s.id, at: opts.nowMs + Number(randomBelow(BigInt(windowMs) + 1n, rng)) });
+    ok.push({ id: s.id, at: nowMs + Number(randomBelow(BigInt(windowMs) + 1n, rng)) });
   }
   const sorted = ok.slice().sort((a, b) => a.at - b.at); // stable: ties keep shuffled order
   sorted.forEach((o, rank) => decisions.push({ id: o.id, status: 'scheduled', releaseAtMs: o.at, rank }));

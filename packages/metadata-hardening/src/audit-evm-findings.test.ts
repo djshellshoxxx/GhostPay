@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { buildDirectPayment, type DirectPaymentInput } from './direct.js';
 import { assertOnlyAllowedTxFields } from './gas.js';
 import { MetadataHardeningError } from './guard.js';
+import { planRelease, type ReleaseOptions } from './release.js';
 import { alignedScanRange, dedupeLogs, pruneSeen, type AlignedScanOptions } from './scan.js';
 import { CANONICAL_ANNOUNCER } from './tags.js';
 import { constRng, seededRng } from './testutil.testutil.js';
@@ -293,5 +294,102 @@ describe('EV-10 assertOnlyAllowedTxFields: no field can hide outside the checked
     expect(codeOf(() => assertOnlyAllowedTxFields(Object.assign(Object.create(null) as Record<string, unknown>, ok)))).toBe('NO_THROW');
     const vm = await import('node:vm');
     expect(codeOf(() => assertOnlyAllowedTxFields(vm.runInNewContext('({ to: "0x2", gas: "0x5208" })') as Record<string, unknown>))).toBe('NO_THROW');
+  });
+});
+
+describe('EV-7 planRelease: every release leaves the relayer its minimum deadline margin', () => {
+  /** `apps/relayer` config.ts default `deadline.minSeconds` (`minDeadlineSeconds`). */
+  const RELAYER_MIN_DEADLINE_SEC = 30;
+  /** `apps/relayer` service.ts admission: a sweep with `deadline <= floor(now / 1000) + minDeadlineSeconds` is refused. */
+  const relayerAccepts = (deadlineSec: number, atMs: number, minSec: number): boolean =>
+    deadlineSec > Math.floor(atMs / 1000) + minSec;
+  const base: ReleaseOptions = { chainId: 31337, nowMs: 1_000_000, windowSec: 60 };
+  const statusOf = (deadlineSec: number, extra: Partial<ReleaseOptions> = {}): string =>
+    planRelease([{ id: 'x', deadlineSec }], { ...base, ...extra }, seededRng(7))[0]?.status ?? 'none';
+
+  it('rejects the audit case: a deadline 1 s past the window, which the relayer refuses at a late release', () => {
+    // now = 1000 s, window 60 s: a release can land at 1060 s, where the relayer needs deadline > 1090.
+    expect(relayerAccepts(1061, base.nowMs + 60_000, RELAYER_MIN_DEADLINE_SEC)).toBe(false);
+    expect(statusOf(1061)).toBe('rejected');
+  });
+  it('defaults to the relayer default of 30 s: rejected up to now + window + 30, scheduled after', () => {
+    expect(statusOf(1090)).toBe('rejected');
+    expect(statusOf(1091)).toBe('scheduled');
+    expect(statusOf(1090, { marginSec: 30 })).toBe('rejected');
+    expect(statusOf(1091, { marginSec: 30 })).toBe('scheduled');
+  });
+  it('marginSec 0 keeps the window-only rule; a larger relayer minimum moves the boundary', () => {
+    expect(statusOf(1060, { marginSec: 0 })).toBe('rejected');
+    expect(statusOf(1061, { marginSec: 0 })).toBe('scheduled');
+    expect(statusOf(1180, { marginSec: 120 })).toBe('rejected');
+    expect(statusOf(1181, { marginSec: 120 })).toBe('scheduled');
+  });
+  it('property: scheduled exactly when the relayer accepts even the latest release; every release < deadline - margin', () => {
+    let scheduled = 0;
+    let rejected = 0;
+    fc.assert(
+      fc.property(
+        fc.nat({ max: 4_000_000_000_000 }),
+        fc.integer({ min: 1, max: 3600 }),
+        fc.option(fc.integer({ min: 0, max: 3600 }), { nil: undefined }),
+        fc.array(fc.integer({ min: -2, max: 3 }), { maxLength: 4 }),
+        fc.array(fc.integer({ min: -50, max: 7300 }), { maxLength: 4 }),
+        fc.nat({ max: 0xffff }),
+        (nowMs, windowSec, marginSec, near, far, seed) => {
+          const margin = marginSec ?? RELAYER_MIN_DEADLINE_SEC;
+          const nowSec = Math.floor(nowMs / 1000);
+          // `near` sits on the boundary (first schedulable deadline: now + window + margin + 1), `far` anywhere.
+          const deadlines = [...near.map((d) => nowSec + windowSec + margin + d), ...far.map((d) => Math.max(0, nowSec + d))];
+          const sweeps = deadlines.map((deadlineSec, i) => ({ id: `s${i}`, deadlineSec }));
+          const opts: ReleaseOptions = marginSec === undefined ? { chainId: 31337, nowMs, windowSec } : { chainId: 31337, nowMs, windowSec, marginSec };
+          const plan = planRelease(sweeps, opts, seededRng(seed + 1));
+          expect(plan).toHaveLength(sweeps.length);
+          const latestMs = nowMs + windowSec * 1000;
+          for (const d of plan) {
+            const deadlineSec = deadlines[Number(d.id.slice(1))] as number;
+            expect(d.status === 'scheduled').toBe(relayerAccepts(deadlineSec, latestMs, margin));
+            if (d.status === 'scheduled') {
+              scheduled++;
+              expect(d.releaseAtMs).toBeGreaterThanOrEqual(nowMs);
+              expect(d.releaseAtMs).toBeLessThanOrEqual(latestMs);
+              expect(d.releaseAtMs).toBeLessThan((deadlineSec - margin) * 1000);
+              expect(relayerAccepts(deadlineSec, d.releaseAtMs, margin)).toBe(true);
+            } else {
+              rejected++;
+            }
+          }
+        },
+      ),
+      { seed: 0x6d68, numRuns: 400 },
+    );
+    expect(scheduled).toBeGreaterThan(100);
+    expect(rejected).toBeGreaterThan(100);
+  });
+  it('rejects times that are not non-negative safe integers, and margins outside 0..3600 (INVALID_INPUT)', () => {
+    const ok = [{ id: 'a', deadlineSec: 1e9 }];
+    for (const marginSec of [-1, 1.5, NaN, Infinity, 3601, '30', 30n]) {
+      expect(codeOf(() => planRelease(ok, { ...base, marginSec: marginSec as never }))).toBe('INVALID_INPUT');
+    }
+    for (const nowMs of [-1, 0.5, 1_000_000.5, -Infinity, 2 ** 53, Number.MAX_SAFE_INTEGER]) {
+      expect(codeOf(() => planRelease(ok, { ...base, nowMs }))).toBe('INVALID_INPUT');
+    }
+    for (const deadlineSec of [-1, 1e9 + 0.5, -Infinity, 2 ** 53]) {
+      expect(codeOf(() => planRelease([{ id: 'a', deadlineSec }], base))).toBe('INVALID_INPUT');
+    }
+    expect(codeOf(() => planRelease(ok, { ...base, windowSec: 3600, marginSec: 3600 }))).toBe('NO_THROW');
+    expect(planRelease([{ id: 'a', deadlineSec: 0 }], { ...base, nowMs: 0 })).toEqual([{ id: 'a', status: 'rejected', reason: 'DEADLINE_TOO_CLOSE' }]);
+  });
+  it('reads each sweep field once: a getter cannot swap the deadline after it was checked', () => {
+    let reads = 0;
+    const sweep = {
+      id: 'g',
+      get deadlineSec(): number {
+        reads++;
+        return reads === 1 ? 1e9 : 1.5;
+      },
+    };
+    const plan = planRelease([sweep], base, seededRng(2));
+    expect(reads).toBe(1);
+    expect(plan[0]?.status).toBe('scheduled');
   });
 });

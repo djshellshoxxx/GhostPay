@@ -33,7 +33,7 @@ const KEYS = [
   'wantedFrom', 'head', 'grid', 'maxRequests', 'windowSize', 'maxExtraGrids', 'enabled', 'tagMode', 'scan', 'query', 'address', 'topics', 'kind',
   'token', 'announcer', 'routerAddress', 'stealthAddress', 'asset', 'amount', 'ephemeralPublicKey', 'metadata', 'signerMode', 'rbf',
   'acknowledgeUnusual', 'inputTotalSats', 'amountSats', 'feeSats', 'changeAddress', 'inputAddresses', 'extraSchemeId', 'unsafeFingerprintScheme',
-  'id', 'deadlineSec', 'pad', 'txid', 'vout', 'scriptPubKey', 'global', 'inputs', 'outputs', 'keyType', 'key', 'value', 'rounding', 'noise',
+  'id', 'deadlineSec', 'marginSec', 'pad', 'txid', 'vout', 'scriptPubKey', 'global', 'inputs', 'outputs', 'keyType', 'key', 'value', 'rounding', 'noise',
 ];
 
 const leaf = fc.oneof(
