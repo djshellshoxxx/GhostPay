@@ -117,14 +117,17 @@ wallet, a real chain or a real RPC provider; all of that is mocked.
   `ghostpay.scan.checkpoint.v1.`–`v4.`. These hold scan progress cursors only, never keys or payment records, so the
   effect is a forced rescan from the start block after upgrading. It is still a removal of a persisted format. The owner
   decides whether to keep the purge, migrate the cursors into the encrypted v5 history, or leave them in place.
-- **Saved-history replay cover reads (#818).** Resuming with saved payments re-reads their blocks mixed, in CSPRNG
-  order, with at least as many (min four) random other blocks from the saved history range (`planReplay` in
-  `src/lib/scanClient.ts`). The provider learns that saved payments exist, not which re-read window holds one; this is
-  stated in `scanPrivacy.disclosure.rpc`. Cover reads that fail, narrow or exceed the cap are skipped.
+- **Saved-history replay is visible to the scan RPC (#818).** Resuming with saved payments re-reads their blocks (in
+  CSPRNG order, `planReplay` in `src/lib/scanClient.ts`) and re-verifies them, because stored receipt flags are never
+  trusted. The re-verification asks for each payment's receipt or transfer logs again, so the provider can tell which
+  past blocks hold saved payments and can link resumes to one another; `scanPrivacy.disclosure.rpc` states this. Random
+  cover reads were tried and removed: they cannot hide the re-verification lookups, and fresh cover per resume can be
+  intersected away. Hiding replay would need cover for those lookups too (an open design decision).
 - **Session-only scan when IndexedDB is refused (#818).** If saved history cannot be opened and the browser refuses
   IndexedDB outright (missing factory or refused open of a fresh probe database, `indexedDbRefused` in
-  `src/lib/browserChecks.ts`), Scan runs for the page only with a visible notice: no checkpoint, journal or legacy
-  progress is written and each scan starts from the start block. Any other storage failure still fails closed. This is
+  `src/lib/browserChecks.ts`), Scan runs for the page only with a visible notice: no checkpoint, journal, reconciliation record or
+  legacy progress is written and each scan starts from the start block. Only storage-refusal errors (InvalidStateError,
+  SecurityError, NotAllowedError) count; quota, unknown and other storage failures still fail closed. This is
   separate from LATE-M1 (#821/#822, owner decision), which concerns checkpointing past unopenable storage. Verified in
   Chromium with emulated refusal (`e2e/private-scan-session-only.spec.ts`); real Firefox/Tor Browser private windows
   were not run (no Firefox build in the qualification environment). Recent Firefox ESR private windows are expected to

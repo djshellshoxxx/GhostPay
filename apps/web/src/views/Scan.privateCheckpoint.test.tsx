@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as scanClient from '../lib/scanClient';
 import * as browserChecks from '../lib/browserChecks';
+import * as reconciliationVault from '../lib/reconciliationVault';
 import { clearSession, generateSession, getSessionBackup, getSessionPublic, importSession, isSessionSuspended } from '../lib/session';
 import { notifyAppLock } from '../lib/appLock';
 import { PrivateScanVault } from '../lib/privateScanStore';
@@ -75,6 +76,7 @@ describe('private seller checkpoint UI', () => {
     s.saved.store.read = () => Promise.reject(new DOMException('private window', 'InvalidStateError'));
     const write = vi.spyOn(s.saved.store, 'compareAndSwap');
     vi.spyOn(browserChecks, 'indexedDbRefused').mockResolvedValue(true);
+    const reconciliation = vi.spyOn(reconciliationVault, 'createCurrentReconciliationVault');
     const runner = vi.spyOn(scanClient, 'runScan');
     const { user } = await open(s.services);
     expect(screen.getByText(/does not allow saved scan history/)).toBeTruthy();
@@ -89,6 +91,9 @@ describe('private seller checkpoint UI', () => {
     expect(write).not.toHaveBeenCalled();
     expect(s.legacy.save).not.toHaveBeenCalled();
     expect(s.legacy.load).not.toHaveBeenCalled();
+    // Observations stay in the page: no reconciliation write is attempted, so no storage warning appears.
+    expect(screen.queryByText(/Payment observations could not be saved/)).toBeNull();
+    expect(reconciliation).not.toHaveBeenCalled();
   });
 
   it('keeps failing closed when storage exists but the saved history cannot be opened', async () => {
@@ -129,8 +134,6 @@ describe('private seller checkpoint UI', () => {
     // The saved observation itself is handed to replay, so a provider that omits it cannot erase it from the journal.
     const firstMatch = (await runner.mock.results[0]?.value as Awaited<ReturnType<typeof scanClient.runScan>>).matches[0]!;
     expect(runner.mock.calls[1]?.[0].replayExpected).toEqual([{ blockNumber: 120n, id: firstMatch.announcement.id }]);
-    // Replay reads are mixed with cover reads drawn from the saved history range.
-    expect(runner.mock.calls[1]?.[0].replayCoverFrom).toBe(runner.mock.calls[0]?.[0].cursor.nextBlock);
   });
 
   it('keeps the completed checkpoint behind a failed durable write and reports a fixed recoverable failure', async () => {

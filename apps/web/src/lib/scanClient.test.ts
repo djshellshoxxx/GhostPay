@@ -181,60 +181,33 @@ describe('durable private scan discovery', () => {
     expect(result.matches).toHaveLength(3);
   });
 
-  it('plans saved-block replay with random cover blocks in CSPRNG order', () => {
-    const saved = [100n, 200n, 300n];
+  it('replays saved blocks in CSPRNG order, not chain order', () => {
+    const saved = [100n, 200n, 300n, 400n];
     let reordered = false;
     for (let run = 0; run < 30; run++) {
-      const plan = planReplay(saved, 50n, 2000n, crypto);
-      const covers = plan.filter((step) => step.cover).map((step) => step.block);
-      expect(plan.filter((step) => !step.cover).map((step) => step.block).sort()).toEqual([...saved].sort());
-      expect(covers.length).toBeGreaterThanOrEqual(4);
-      expect(new Set(plan.map((step) => step.block)).size).toBe(plan.length);
-      expect(covers.every((block) => block >= 50n && block < 2000n && !saved.includes(block))).toBe(true);
-      const blocks = plan.map((step) => step.block);
-      if (blocks.some((block, i) => i > 0 && block < blocks[i - 1]!)) reordered = true;
+      const plan = planReplay(saved, crypto);
+      expect([...plan].sort()).toEqual([...saved].sort());
+      if (plan.some((block, i) => i > 0 && block < plan[i - 1]!)) reordered = true;
     }
     expect(reordered).toBe(true);
-    // No saved payments: no replay reads at all. A tiny range bounds the cover count instead of looping.
-    expect(planReplay([], 0n, 2000n, crypto)).toEqual([]);
-    expect(planReplay([5n], 4n, 7n, crypto).map((step) => step.block).sort()).toEqual([4n, 5n, 6n]);
-    // Without a cover range the saved blocks are still replayed, in random order.
-    expect(planReplay(saved, undefined, 2000n, crypto).every((step) => !step.cover)).toBe(true);
+    expect(planReplay([], crypto)).toEqual([]);
   });
 
-  it('does not fetch saved payment blocks first and ascending, and mixes them with cover reads', async () => {
-    const s = setup();
-    let savedFirst = 0;
-    for (let run = 0; run < 12; run++) {
-      const client = chainWith(2500, s.logs);
-      const result = await scan(s, {
-        client, cursor: { nextBlock: 2000n, last: { number: 1999n, hash: blockHash(1999) } },
-        replayBlocks: [120n], replayCoverFrom: 0n, onCheckpoint: () => Promise.resolve(),
-      });
-      expect(result.matches.map((m) => m.stealthAddress)).toEqual([s.mine.stealthAddress, s.mine2.stealthAddress]);
+  it('does not re-read saved payment blocks in ascending order', async () => {
+    const s = setup(); const metaAddress = encodeMetaAddress(s.keys);
+    const blocks = [100, 200, 300, 400];
+    const logs = blocks.map((block) => makeLog({ announcer: FAKE_ANNOUNCER, metaAddress, block, index: 0, caller: '0x9999999999999999999999999999999999999999' }).log);
+    let ascending = 0;
+    for (let run = 0; run < 8; run++) {
+      const client = chainWith(2500, logs);
+      await scan(s, { client, cursor: { nextBlock: 2000n, last: { number: 1999n, hash: blockHash(1999) } }, replayBlocks: blocks.map(BigInt), onCheckpoint: () => Promise.resolve() });
       const replayReads = client.calls.filter((c) => c.method === 'eth_getLogs' && (c.params[0] as { address?: string }).address === manifest.announcer)
-        .map((c) => c.params[0] as { fromBlock: bigint; toBlock: bigint })
-        .filter((f) => f.fromBlock === f.toBlock && f.toBlock < 2000n).map((f) => f.fromBlock);
-      expect(replayReads).toContain(120n);
-      expect(new Set(replayReads).size).toBeGreaterThanOrEqual(5);
-      if (replayReads[0] === 120n) savedFirst++;
+        .map((c) => c.params[0] as { fromBlock: bigint; toBlock: bigint }).filter((f) => f.fromBlock === f.toBlock && f.toBlock < 2000n).map((f) => f.fromBlock);
+      expect([...replayReads].sort()).toEqual(blocks.map(BigInt));
+      if (replayReads.every((block, i) => i === 0 || block > replayReads[i - 1]!)) ascending++;
     }
-    // One saved block among at least four cover blocks: it leads the replay about a fifth of the time, not always.
-    expect(savedFirst).toBeLessThan(12);
-  });
-
-  it('skips a failing cover read instead of failing the resume', async () => {
-    const s = setup();
-    const base = chainWith(2500, s.logs);
-    const client = { ...base, getLogs: (f: LogFilter) => (f.fromBlock === f.toBlock && f.toBlock < 2000n && f.fromBlock !== 120n
-      ? Promise.reject(new ChainAdapterError('RPC_FAILURE', 'cover read refused')) : base.getLogs(f)) };
-    const onCheckpoint = vi.fn(() => Promise.resolve());
-    const result = await scan(s, {
-      client, cursor: { nextBlock: 2000n, last: { number: 1999n, hash: blockHash(1999) } },
-      replayBlocks: [120n], replayCoverFrom: 0n, onCheckpoint,
-    });
-    expect(result.matches.map((m) => m.stealthAddress)).toEqual([s.mine.stealthAddress, s.mine2.stealthAddress]);
-    expect(onCheckpoint).toHaveBeenCalled();
+    // 1 in 24 per run; eight ascending runs in a row would mean the order is not shuffled.
+    expect(ascending).toBeLessThan(8);
   });
 
   it('rejects unbounded or invalid replay plans before dispatching RPC', async () => {
@@ -1009,6 +982,21 @@ describe('announcement spam and a second RPC (L4-01, L3-F2)', () => {
     const onCheckpoint = vi.fn(() => Promise.resolve());
     const resumed = await scan(s, {
       client: chainWith(2500, s.logs.filter((log) => log !== s.mine.log)), replayBlocks: [120n],
+      replayExpected: [{ blockNumber: 120n, id: `0x${'ee'.repeat(32)}:100` }],
+      cursor: { nextBlock: 2400n, last: { number: 2399n, hash: blockHash(2399) as Hex } }, onCheckpoint,
+    });
+    expect(resumed.cursor.nextBlock).toBeGreaterThan(2400n);
+    expect(resumed.matches).toEqual([]);
+    expect(onCheckpoint).toHaveBeenCalled();
+  });
+
+  it('resumes past a replaced block that is now flooded, dropping its stale observation', async () => {
+    const s = setup();
+    const stranger = encodeMetaAddress(generateKeySet());
+    const spam = Array.from({ length: 5 }, (_, i) => makeLog({ announcer: FAKE_ANNOUNCER, metaAddress: stranger, block: 120, index: 10 + i, caller: OTHER }).log);
+    const onCheckpoint = vi.fn(() => Promise.resolve());
+    const resumed = await scan(s, {
+      client: capped(chainWith(2500, [...s.logs.filter((log) => log !== s.mine.log), ...spam]), 120n), replayBlocks: [120n],
       replayExpected: [{ blockNumber: 120n, id: `0x${'ee'.repeat(32)}:100` }],
       cursor: { nextBlock: 2400n, last: { number: 2399n, hash: blockHash(2399) as Hex } }, onCheckpoint,
     });

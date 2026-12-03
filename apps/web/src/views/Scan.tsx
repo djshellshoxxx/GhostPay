@@ -527,6 +527,8 @@ export function Scan(): ReactNode {
         const viewingKey = revealViewingKey();
         const withReconciliation = async (action: (vault: Awaited<ReturnType<typeof createCurrentReconciliationVault>>) => Promise<void>): Promise<void> => {
           assertScopeCurrent();
+          // Session-only: payment observations stay in this page; nothing is written to the reconciliation store.
+          if (sessionOnlyAtStart) return;
           const vault = await createCurrentReconciliationVault(chainId, keyId);
           const lockOnAbort = (): void => { vault.lock(); };
           ctl.signal.addEventListener('abort', lockOnAbort, { once: true });
@@ -560,7 +562,6 @@ export function Scan(): ReactNode {
           ...(persist === undefined ? sessionOnlyAtStart ? {} : { checkpoints: services.checkpoints, checkpointSeen: checkpoint ?? null } : {
             replayBlocks: [...new Set((savedState?.matches ?? []).map((match) => match.announcement.blockNumber))],
             replayExpected: (savedState?.matches ?? []).map((match) => ({ blockNumber: match.announcement.blockNumber, id: match.announcement.id })),
-            ...(savedState?.startBlock === undefined ? {} : { replayCoverFrom: savedState.startBlock }),
             onCheckpoint: async (nextCursor, matches, narrowedBlocks) => {
               assertScopeCurrent();
               if (nextCursor.nextBlock < historyStart) historyStart = nextCursor.nextBlock;

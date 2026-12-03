@@ -240,17 +240,40 @@ async function checkIndexedDb(factory: ProbeIndexedDb | undefined, name: string)
   return removed ? status : 'fail';
 }
 
+/** Error names browsers use when site storage is refused (private windows, blocked site data), not when it is full or broken. */
+const REFUSAL_ERRORS = new Set(['InvalidStateError', 'SecurityError', 'NotAllowedError']);
+
 /**
  * True only when this browser refuses IndexedDB outright: the factory is missing, or opening a fresh probe database is
- * refused (for example a private window or a hardened profile that blocks site storage). A database that opens but
- * fails a round trip, a timeout, or no randomness for a probe name is NOT a refusal: callers must keep failing closed.
+ * refused with a storage-refusal error (for example a private window or a hardened profile that blocks site storage).
+ * A quota, unknown or version error, a database that opens, a timeout, or no randomness for a probe name is NOT a
+ * refusal: callers must keep failing closed.
  */
 export async function indexedDbRefused(env: BrowserCheckEnvironment = browserCheckEnvironment()): Promise<boolean> {
   if (env.indexedDb === undefined) {
     try { return window.indexedDB === undefined || window.indexedDB === null; } catch { return true; }
   }
   if (env.probeKey === undefined) return false;
-  return (await checkIndexedDb(env.indexedDb, env.probeKey)) === 'unavailable';
+  const factory = env.indexedDb;
+  const name = env.probeKey;
+  let request: IDBOpenDBRequest;
+  try {
+    request = factory.open(name, 1);
+  } catch (error) {
+    return error instanceof DOMException && REFUSAL_ERRORS.has(error.name);
+  }
+  const outcome = await withDeadline(new Promise<'opened' | 'refused' | 'error'>((resolve) => {
+    request.onsuccess = () => { try { request.result.close(); } catch { /* closed below by delete */ } resolve('opened'); };
+    request.onerror = () => {
+      let refused = false;
+      try { refused = REFUSAL_ERRORS.has(request.error?.name ?? ''); } catch { /* unknown: not a refusal */ }
+      resolve(refused ? 'refused' : 'error');
+    };
+  }), 'error' as const);
+  if (outcome === 'opened') {
+    try { await withDeadline(settled(factory.deleteDatabase(name)), false); } catch { /* best effort cleanup of the empty probe */ }
+  }
+  return outcome === 'refused';
 }
 
 export async function runBrowserChecks(env: BrowserCheckEnvironment): Promise<readonly BrowserCheck[]> {

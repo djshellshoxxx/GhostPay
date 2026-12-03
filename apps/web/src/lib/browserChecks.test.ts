@@ -391,20 +391,24 @@ describe('local-only browser capability checks', () => {
 describe('indexedDbRefused', () => {
   const env = (indexedDb: unknown, probeKey: string | null = '__ghostpay_capability_t') =>
     ({ ...(indexedDb === undefined ? {} : { indexedDb }), ...(probeKey === null ? {} : { probeKey }) }) as BrowserCheckEnvironment;
+  const failingOpen = (name: string) => ({
+    open: () => { const req = { error: new DOMException('x', name) } as { error: DOMException; onerror?: () => void }; setTimeout(() => { req.onerror?.(); }, 0); return req; },
+    deleteDatabase: () => ({}),
+  });
   it('is true only for a refused or missing IndexedDB', async () => {
-    const throwing = { open: () => { throw new DOMException('blocked', 'SecurityError'); }, deleteDatabase: () => ({}) };
-    expect(await indexedDbRefused(env(throwing))).toBe(true);
-    const erroring = {
-      open: () => { const req = {} as { onerror?: () => void }; setTimeout(() => { req.onerror?.(); }, 0); return req; },
-      deleteDatabase: () => { const req = {} as { onsuccess?: () => void }; setTimeout(() => { req.onsuccess?.(); }, 0); return req; },
-    };
-    expect(await indexedDbRefused(env(erroring))).toBe(true);
+    expect(await indexedDbRefused(env({ open: () => { throw new DOMException('blocked', 'SecurityError'); }, deleteDatabase: () => ({}) }))).toBe(true);
+    expect(await indexedDbRefused(env(failingOpen('InvalidStateError')))).toBe(true);
+  });
+  it('is false for quota, unknown or non-DOM failures, so callers keep failing closed', async () => {
+    expect(await indexedDbRefused(env(failingOpen('QuotaExceededError')))).toBe(false);
+    expect(await indexedDbRefused(env(failingOpen('UnknownError')))).toBe(false);
+    expect(await indexedDbRefused(env({ open: () => { throw new Error('x'); }, deleteDatabase: () => ({}) }))).toBe(false);
   });
   it('is false for a working IndexedDB', async () => {
     expect(await indexedDbRefused(env(memoryIndexedDb()))).toBe(false);
   });
   it('is false when no random probe name exists, so callers keep failing closed', async () => {
-    const throwing = { open: () => { throw new Error('x'); }, deleteDatabase: () => ({}) };
+    const throwing = { open: () => { throw new DOMException('blocked', 'SecurityError'); }, deleteDatabase: () => ({}) };
     expect(await indexedDbRefused(env(throwing, null))).toBe(false);
   });
 });
