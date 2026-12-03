@@ -1,0 +1,52 @@
+// @vitest-environment jsdom
+import { screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { createElement } from 'react';
+import { describe, expect, it } from 'vitest';
+import { makeServices, renderWith } from '../../test/render';
+import { BtcView } from './BtcView';
+
+/** Every payment URI the view shows as text (the Mono step-2 line, and any QR caption text). */
+const shownUris = (): string[] => screen.queryAllByText(/^bitcoin:/).map((e) => e.textContent ?? '');
+
+async function walletWithAmountField() {
+  const user = userEvent.setup();
+  renderWith(createElement(BtcView), makeServices());
+  await user.selectOptions(screen.getByLabelText('Network'), 'regtest');
+  await user.click(screen.getByRole('button', { name: 'Create new test wallet' }));
+  const field = screen.getByLabelText<HTMLInputElement>(/Optional amount/);
+  return { user, field };
+}
+
+describe('BTC receive request amount (BtcView.tsx:229-236)', () => {
+  it('control: a plain decimal amount is carried exactly into the shown URI', async () => {
+    const { user, field } = await walletWithAmountField();
+    await user.type(field, '0.001');
+    const uris = shownUris();
+    expect(uris.length).toBeGreaterThan(0);
+    for (const u of uris) expect(u).toMatch(/[?&]amount=0\.001(?:&|$)/);
+  });
+
+  // Each typed text is not a plain decimal BTC amount with at most 8 places within the 21M supply.
+  // The view must not silently share a request for a different amount, or for no amount:
+  // it must either show no payment URI, or say on screen (an error notice) that the amount is not usable.
+  const bad: readonly (readonly [string, string])[] = [
+    ['0,5', 'comma decimal (NaN) silently drops the amount'],
+    ['1e2', 'exponent literal becomes amount=100'],
+    ['0x1', 'hex literal becomes amount=1'],
+    ['0b11', 'binary literal becomes amount=3'],
+    ['100000000', 'above MAX_SATS silently drops the amount'],
+    ['0.000000005', 'sub-satoshi value is silently rounded up to 1 sat'],
+  ];
+
+  it.each(bad)('typed %s (%s) is not silently turned into a different request', async (typed) => {
+    const { user, field } = await walletWithAmountField();
+    await user.type(field, typed);
+    const uris = shownUris();
+    const flagged = screen.queryAllByRole('alert').length > 0;
+    // Correct: either no shareable URI at all, or an explicit error is shown alongside it.
+    expect({ typed, uris, flagged }).toSatisfy(
+      (r: { uris: string[]; flagged: boolean }) => r.uris.length === 0 || r.flagged,
+    );
+  });
+});

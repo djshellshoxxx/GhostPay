@@ -315,3 +315,6 @@ Everything else under `src/` (all views, components and `lib/` logic) is measure
   construction (labels, roles, live regions, focus management, 44 px targets, contrast ratio check in e2e) plus a few Playwright checks.
 - The embed SDK was verified against a second local origin only; it was not tested inside real merchant pages.
 - No external audit. `README`-level claims of privacy are bounded by `docs/threat-model/THREAT_MODEL.md`.
+- BTC receive requests (2026-12-03): the optional amount is parsed strictly (plain decimal, at most 8 places, 1 sat to 21M BTC).
+  Anything else shows an error and no payment link; zero is now invalid. It is never rounded and never read as hex, binary,
+  exponent or comma-decimal text.

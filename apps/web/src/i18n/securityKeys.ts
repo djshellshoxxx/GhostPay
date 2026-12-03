@@ -2513,6 +2513,7 @@ export const NEUTRAL_KEY_LIST = [
   'btc.wallet.receiveAddress',
   'btc.wallet.copyAddress',
   'btc.request.amount',
+  'btc.request.amountInvalid',
   'btc.payment.heading',
   'btc.payment.copyLink',
   'btc.payment.caption',

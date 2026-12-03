@@ -5671,3 +5671,8 @@ Owned paths: `apps/web/src/lib/scannerCore{,.test}.ts` (unsupported-scheme skip 
 `apps/web/src/AppShell.idleClock.test.tsx`, `docs/handoffs/STACKED_RESIDUE_MAP_20261203.md` and this entry.
 Acceptance: each source fix has a regression test that fails on main and passes here. Every other residue item is routed
 to its owner or recorded as out of scope in the map. No stopped-product, dependency, contract or workflow change.
+## 2026-12-03 — BTC bug hunt fixes (bugs 1, 7, 8)
+
+Worker W-J, branch `fix/btc-bughunt-20261203`, base `09af80e3412f94eda138c331cc270cfe7b6de1aa`. Own
+`packages/payment-uri/src/addresses.ts`, `packages/btc-silent-payments/src/spend.ts`, `apps/web/src/features/btc/BtcView.tsx`
+and `requestAmount.ts`, the `btc.request.amountInvalid` locale key, and their tests. Lead merges.
