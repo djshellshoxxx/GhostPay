@@ -295,7 +295,7 @@ export interface SweepSimulation {
  */
 function bufferFeeReserve(rpc: Pick<RpcClient, 'request' | 'chainId'>, gasLimit: bigint, gasPrice: bigint, sweep: SweepSimulation | undefined): Promise<bigint> {
   const data = encodeFunctionData({ abi: erc20Abi, functionName: 'transfer', args: [L1_FEE_PLACEHOLDER, sweep?.amount ?? BigInt(L1_FEE_PLACEHOLDER)] });
-  return sweepFeeReserve(rpc, { chainId: rpc.chainId, nonce: SWEEP_NONCE, ...sweepFeeFields(gasPrice), gas: gasLimit, to: sweep?.token ?? L1_FEE_PLACEHOLDER, value: 0n, data });
+  return sweepFeeReserve(rpc, { chainId: rpc.chainId, nonce: SWEEP_NONCE, ...sweepFeeFields(gasPrice, rpc.chainId), gas: gasLimit, to: sweep?.token ?? L1_FEE_PLACEHOLDER, value: 0n, data });
 }
 
 /**
@@ -321,7 +321,7 @@ export async function quoteBuffer(rpc: Pick<RpcClient, 'request' | 'chainId'>, n
     if (margined > gasLimit) gasLimit = margined;
   }
   const gasPrice = parseQuantity(await rpc.request('eth_gasPrice', []));
-  const { maxFeePerGas } = sweepFeeFields(gasPrice);
+  const { maxFeePerGas } = sweepFeeFields(gasPrice, rpc.chainId);
   let bufferWei = calculateBuffer({ estimatedSweepGas: gasLimit, maxFeePerGas, safetyBps: FEE_SCHEDULE.DEFAULT_BUFFER_SAFETY_BPS });
   const opStack = findChain(rpc.chainId)?.opStack === true;
   const reserveWei = opStack ? await bufferFeeReserve(rpc, gasLimit, gasPrice, sweep) : 0n;
@@ -347,7 +347,7 @@ export async function assertBufferStillSufficient(built: BuiltPayment, rpc: Pick
   // The quote's safety margin exists to absorb drift, so only the margin-free requirement at today's price must fit;
   // otherwise every small fee tick would force the user to prepare again. Like the quote, on OP Stack that requirement
   // includes the L1 data and operator fee reserve, re-read now for the transfer the quote priced.
-  const l2 = calculateBuffer({ estimatedSweepGas: quote.gasLimit, maxFeePerGas: sweepFeeFields(gasPrice).maxFeePerGas, safetyBps: 0n });
+  const l2 = calculateBuffer({ estimatedSweepGas: quote.gasLimit, maxFeePerGas: sweepFeeFields(gasPrice, rpc.chainId).maxFeePerGas, safetyBps: 0n });
   // L2 gas alone already too high: refused without reading the fee oracle.
   if (l2 > built.tx.value) throw new UserFacingError({ key: 'error.pay.gasPricesRoseSinceTheBufferWasQuotedSoThe' });
   const reserve = findChain(rpc.chainId)?.opStack === true ? await bufferFeeReserve(rpc, quote.gasLimit, gasPrice, quote.opStackReserve?.sweep) : 0n;

@@ -42,10 +42,25 @@ async function readOperatorFee(rpc: Rpc, gas: bigint): Promise<bigint> {
   }
 }
 
-/** Fee fields a direct sweep signs for an `eth_gasPrice` reading: twice the price as the cap, a tenth as the tip. */
-export function sweepFeeFields(gasPrice: bigint): { readonly maxFeePerGas: bigint; readonly maxPriorityFeePerGas: bigint } {
-  const maxFeePerGas = gasPrice * 2n;
-  const tip = gasPrice / 10n;
+/**
+ * Lowest priority fee a chain's nodes accept, in wei. A transaction below it is refused as underpriced (or never mined),
+ * and a direct sweep that signed it would leave an unresolvable lock. Polygon's txpool requires 25 gwei on PoS and Amoy
+ * (verified against live Amoy nodes, 2026-12-03). Chains absent here have no known floor beyond `gasPrice / 10`.
+ */
+export const MIN_PRIORITY_FEE_WEI: Readonly<Record<number, bigint>> = Object.freeze({ 80002: 25n * 10n ** 9n });
+
+/**
+ * Fee fields a direct sweep signs for an `eth_gasPrice` reading: twice the price as the cap, a tenth as the tip, and
+ * never a tip below the chain's known minimum. The cap always covers the tip (`maxFeePerGas >= gasPrice + tip`, so the
+ * base fee implied by the reading plus the tip still fits), and the sweep fee guard still bounds both.
+ */
+export function sweepFeeFields(gasPrice: bigint, chainId?: number): { readonly maxFeePerGas: bigint; readonly maxPriorityFeePerGas: bigint } {
+  const floor = chainId === undefined ? 0n : MIN_PRIORITY_FEE_WEI[chainId] ?? 0n;
+  const tenth = gasPrice / 10n;
+  const tip = tenth > floor ? tenth : floor;
+  const doubled = gasPrice * 2n;
+  const covering = gasPrice + tip;
+  const maxFeePerGas = doubled > covering ? doubled : covering;
   return { maxFeePerGas, maxPriorityFeePerGas: tip > maxFeePerGas ? maxFeePerGas : tip };
 }
 
