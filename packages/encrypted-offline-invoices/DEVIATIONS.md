@@ -147,8 +147,10 @@ was checked against `src/`.
     checked with the importer's repeated percent-decoding. NFKC can expand text; the worst case measured at the
     size limit is about 0.1 s.
 40. **Every operation signal on an export aborts the sink.** The exporting, previewing and authorizing operations'
-    signals each get an abort listener for the whole export, so cancelling any of them, even from consumer code
-    during the final check, aborts the signal passed to `deliver` before or during the hand-over. A signal-like
-    object without `addEventListener` is only polled: if consumer code aborts it after the final poll, the sink can
-    receive the payload with a live signal, and `export` still reports `GRANT_INVALID` or `CANCELLED`. Use a real
-    `AbortSignal`.
+    signals each get an abort listener until `export` decides its result, so cancelling any of them, even from
+    consumer code during the final check, aborts the signal passed to `deliver` before or during the hand-over.
+    Any such abort seen before the result is decided fails the export with that signal's code: `CANCELLED` for the
+    exporting signal, `GRANT_INVALID` for a preview or authorization signal. A signal-like object without
+    `addEventListener` is only polled: if consumer code aborts it after the final poll, the sink can receive the
+    payload with a live signal, and `export` still reports a failure if the abort precedes the post-delivery poll.
+    Use a real `AbortSignal`.

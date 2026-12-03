@@ -2520,6 +2520,37 @@ describe('review findings (repair packet 8)', () => {
     expect(await pending).toMatchObject({ ok: false, code: 'STALE_SESSION' });
   });
 
+  it.each(['export', 'preview'] as const)(
+    'N1 a %s signal aborted by the post-delivery clock read is reported with its own code, not as a sink failure',
+    async (which) => {
+      let armed = false;
+      const sink: InvoiceArtifactSink = {
+        sinkId: 'n1.sink',
+        media: ['url'],
+        deliver() {
+          armed = true;
+        },
+      };
+      const h = harness({ extraSinks: [sink] });
+      const p = await prepared(h);
+      const exporter = new AbortController();
+      const previewer = new AbortController();
+      const preview = must(
+        h.provider.previewExport(p.artifact, 'url', sink, h.ctx({ signal: previewer.signal })),
+      );
+      const grant = must(h.provider.authorizeExport(preview.previewId, preview.artifactDigest, h.ctx()));
+      h.setClockHook(() => {
+        if (!armed) return;
+        armed = false;
+        (which === 'export' ? exporter : previewer).abort();
+      });
+      const r = await h.provider.export(p.artifact, grant, sink, h.ctx({ signal: exporter.signal }));
+      h.setClockHook(undefined);
+      // Aborted before the result was decided: fail closed, with the code of the signal that fired.
+      expect(r).toMatchObject({ ok: false, code: which === 'export' ? 'CANCELLED' : 'GRANT_INVALID' });
+    },
+  );
+
   it('containsSensitiveUrlPart treats a non-string as sensitive instead of throwing', () => {
     const values: unknown[] = [undefined, null, 42, {}, Symbol('x')];
     for (const v of values) expect(containsSensitiveUrlPart(v as string)).toBe(true);

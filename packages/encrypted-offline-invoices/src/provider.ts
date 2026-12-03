@@ -1041,13 +1041,22 @@ export function createOfflineInvoiceProvider(deps: ProviderDeps): OfflineInvoice
       // because registering them runs consumer code that could lock, revoke, cancel or change the session; they stay
       // until the result is decided. A signal-like object without listeners is only polled (DEVIATIONS 40).
       const scope = new AbortController();
-      const onAbort = (): void => abortScope(scope);
-      const listened: AbortSignal[] = [];
-      for (const s of [started.value.signal, ...g.signals]) {
-        if (listened.includes(s)) continue;
+      // The first listener to fire records its code: the exporting signal reports CANCELLED, a preview or
+      // authorization signal GRANT_INVALID (a signal shared with the exporting operation counts as exporting).
+      let abortCode: 'CANCELLED' | 'GRANT_INVALID' | undefined;
+      const listened: { signal: AbortSignal; onAbort: () => void }[] = [];
+      for (const [signal, code] of [
+        [started.value.signal, 'CANCELLED'] as const,
+        ...g.signals.map((x) => [x, 'GRANT_INVALID'] as const),
+      ]) {
+        if (listened.some((l) => l.signal === signal)) continue;
+        const onAbort = (): void => {
+          abortCode ??= code;
+          abortScope(scope);
+        };
         try {
-          s.addEventListener('abort', onAbort, { once: true });
-          listened.push(s);
+          signal.addEventListener('abort', onAbort, { once: true });
+          listened.push({ signal, onAbort });
         } catch {
           // Polled below instead.
         }
@@ -1063,7 +1072,7 @@ export function createOfflineInvoiceProvider(deps: ProviderDeps): OfflineInvoice
           if (late !== undefined) return failCode(late);
           if (resolveArtifact(artifact) !== entry) return failCode('INVALID_HANDLE');
           if (grantAborted) return failCode('GRANT_INVALID');
-          if (scope.signal.aborted) return failCode('CANCELLED');
+          if (scope.signal.aborted) return failCode(abortCode ?? 'CANCELLED');
           await g.sinkRecord.deliver.call(sink, payload.value, scope.signal);
         } catch {
           sinkFailed = true;
@@ -1077,12 +1086,15 @@ export function createOfflineInvoiceProvider(deps: ProviderDeps): OfflineInvoice
         if (after !== undefined) return failCode(after);
         if (resolveArtifact(artifact) !== entry) return failCode('INVALID_HANDLE');
         if (grantAbortedAfter) return failCode('GRANT_INVALID');
-        if (sinkFailed || scope.signal.aborted) return failCode('SINK_FAILED');
+        if (sinkFailed) return failCode('SINK_FAILED');
+        // An operation signal aborted at any point before the result is decided, including by consumer code in the
+        // checks above, is reported with its own code. Lock and revocation during delivery were reported above.
+        if (scope.signal.aborted) return failCode(abortCode ?? 'SINK_FAILED');
         return ok(Object.freeze({ published: true }));
       } finally {
-        for (const s of listened) {
+        for (const l of listened) {
           try {
-            s.removeEventListener('abort', onAbort);
+            l.signal.removeEventListener('abort', l.onAbort);
           } catch {
             // Ignore: the scope is no longer referenced.
           }
