@@ -1,3 +1,28 @@
+# CDL branding link privacy repair — 2026-12-02
+
+Worker: ChatGPT `ef9ad3f56150`; reuse the merged `fix/static-guides-back-to-top` branch.
+Base: `b462329e362c6188488ccf550d769e051ee27da2` (CDL branding on main).
+Own only the CDL footer link in `apps/web/index.html`, its local destination in `apps/web/help.html`,
+focused regressions in `apps/web/src/scanBundle.test.ts` and `apps/web/e2e/static-help.spec.ts`,
+this additive claim and `docs/handoffs/CDL_LINK_PRIVACY_20261202.md`.
+Acceptance: reproduce the exact postbuild URL rejection, restore both build profiles without changing
+the scanner/allowlist/CSP, preserve the app tab and no-referrer navigation, and verify that the CDL
+destination is requested only after an explicit click from the script-free guide. Keep all branding
+assets local and all payment/recovery/transport behavior unchanged. Independently review the patch,
+qualify the exact candidate through existing CI, and respect the integration lock before main changes.
+
+Continuation (2026-12-02/03, Claude Code `newghostpay-a5`, same branch and PR #827, merged main `09af80e3`):
+also owns the CDL link in the shared footer of `apps/web/src/AppShell.tsx` (with its `AppShell.i18n.test.tsx`
+row), the `<noscript>` fallback and removal of the second top-level footer in `apps/web/index.html`, the CDL rules
+in `apps/web/public/appearance.css`, the palette expectations in `apps/web/e2e/{print-targets,responsive-pages}.spec.ts`
+and `apps/web/src/lib/qrKinds.test.ts`, the new `apps/web/e2e/cdl-hosting-boundary.spec.ts`, and the `ws` pin
+(`package.json`, `package-lock.json`, `THIRD_PARTY.md`). The `ws`, forced-colours and palette-test commits are
+cherry-picked unchanged from #798 (`1a3a2e40`, `0a35e7ca`, `37fc04d1`); #798's ALLOWED_URLS entry (`3b7b67dc`) is
+deliberately not taken. Acceptance adds: one contentinfo landmark with JavaScript on and off, no duplicate-landmark
+findings, forced-colours audits over every route on all four projects, saved light/dark/system palettes and print
+safety unchanged, Pages-subpath and self-hosted-directory navigation without pre-click CDL contact, and a passing
+`npm audit --omit=dev --audit-level=high`.
+
 # Pages beta qualification and defect repair on main fd5e5911 (landed on 0934ea0) — 2026-11-27 UTC
 
 Worker: Claude (cloud session, read-only clone; no push, no integration lock) on `claude/pages-beta-qual-20261127`
