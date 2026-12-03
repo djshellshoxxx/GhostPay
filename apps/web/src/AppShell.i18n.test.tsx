@@ -57,6 +57,7 @@ describe('navigation localization', () => {
       ['Help and getting started', './help.html'],
       ['Privacy and verification limits', './privacy.html'],
       ['Source and attribution', './help.html#technology'],
+      ['Circuit Drift Labs', './help.html#circuit-drift-labs'],
     ]) {
       const link = screen.getByRole('link', { name: `${name} (opens in a new tab)` });
       expect(link.getAttribute('href')).toBe(href);

@@ -87,6 +87,7 @@ Root `package.json` declares no dependencies of its own (0 dependencies, 0 devDe
 | `@ghostpay/scan-source` | 0.1.0 | UNLICENSED | `packages/scan-source` |
 | `@ghostpay/sdk` | 0.1.0 | UNLICENSED | `packages/sdk` |
 | `@ghostpay/secret-box` | 0.1.0 | UNLICENSED | `packages/secret-box` |
+| `@ghostpay/selective-disclosure` | 0.1.0 | UNLICENSED | `packages/selective-disclosure` |
 | `@ghostpay/solana-stealth` | 0.1.0 | UNLICENSED | `packages/solana-stealth` |
 | `@ghostpay/tron-adapter` | 0.1.0 | UNLICENSED | `packages/tron-adapter` |
 | `@ghostpay/tx-review` | 0.1.0 | UNLICENSED | `packages/tx-review` |
@@ -260,7 +261,7 @@ Reachable from a workspace package through `dependencies` (and optional dependen
 | `wasmbuilder` | 0.0.16 | GPL-3.0 | external-pools-privacypools, pool-prover, pool-relayer; via @0xbow/privacy-pools-core-sdk, snarkjs | Transitive dependency of @0xbow/privacy-pools-core-sdk, snarkjs. | GPL-3.0 copyleft: confirm it stays build-time only |
 | `wasmcurves` | 0.2.2 | GPL-3.0 | external-pools-privacypools, pool-prover, pool-relayer; via @0xbow/privacy-pools-core-sdk, snarkjs | Transitive dependency of @0xbow/privacy-pools-core-sdk, snarkjs. | GPL-3.0 copyleft: confirm it stays build-time only |
 | `web-worker` | 1.2.0 | Apache-2.0 | external-pools-privacypools, pool-prover, pool-relayer; via @0xbow/privacy-pools-core-sdk, snarkjs | Transitive dependency of @0xbow/privacy-pools-core-sdk, snarkjs. | - |
-| `ws` | 8.21.0 | MIT | address-safety, amount-blur, chain-adapters, chain-evm-extra, chain-tron, confidential-amounts, core-crypto, donation, external-pools, external-pools-privacypools, external-pools-railgun, hops, hygiene, metadata-hardening, net-transport, ops-monitor, payer-sponsor, policy-scheme, pool-relayer, pool-sdk, relayer, solana-stealth, tron-adapter, tx-review, web; via @0xbow/privacy-pools-core-sdk, @solana/kit, @zk-kit/lean-imt, ... | Node WebSocket client used by `isows` on Node (relayer, tests). | Transitive of viem. Browsers use the native WebSocket. |
+| `ws` | 8.23.0 | MIT | address-safety, amount-blur, chain-adapters, chain-evm-extra, chain-tron, confidential-amounts, core-crypto, donation, external-pools, external-pools-privacypools, external-pools-railgun, hops, hygiene, metadata-hardening, net-transport, ops-monitor, payer-sponsor, policy-scheme, pool-relayer, pool-sdk, relayer, solana-stealth, tron-adapter, tx-review, web; via @0xbow/privacy-pools-core-sdk, @solana/kit, @zk-kit/lean-imt, ... | Node WebSocket client used by `isows` on Node (relayer, tests). | Transitive of viem. Browsers use the native WebSocket. |
 
 ### Build, test and tooling (556 entries)
 
