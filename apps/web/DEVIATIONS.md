@@ -284,7 +284,7 @@ Everything else under `src/` (all views, components and `lib/` logic) is measure
 ## Unverified (be explicit)
 - No real wallet, browser extension, mobile wallet, chain, RPC provider or relayer was used. Wallets and RPC are mocks; the manifest used in
   tests is a clearly fake placeholder in `src/test/fakeManifest.ts` and is never served by the app.
-- Only Chromium (the pre-installed build) was run; Firefox/Safari are untested. No screen-reader audit was run; axe-core runs in `e2e/accessibility.spec.ts` (`e2e/accessibility-audit.ts`): accessibility is by
+- Only Chromium (the pre-installed build) was run locally; Firefox/Safari are untested locally. `playwright.native.config.ts` / `.github/workflows/native-browser-qualification.yml` add a supplemental WebKit-only lane (weekly/manual/PRs touching the lane's own files; Firefox removed until a stable Playwright release fixes its CI page crash, #613) that excludes Chromium-only camera/clipboard specs, the throttled-KDF CDP case, the archived F09 `pos-terminal` spec and the `devices*` specs (mobile lane); WebKit iPhone SE/iPad Mini emulation runs `accessibility.spec.ts` only. These are native engines with viewport emulation, not physical devices. No screen-reader audit was run; axe-core runs in `e2e/accessibility.spec.ts` (`e2e/accessibility-audit.ts`): accessibility is by
   construction (labels, roles, live regions, focus management, 44 px targets, contrast ratio check in e2e) plus a few Playwright checks.
 - The embed SDK was verified against a second local origin only; it was not tested inside real merchant pages.
 - No external audit. `README`-level claims of privacy are bounded by `docs/threat-model/THREAT_MODEL.md`.
