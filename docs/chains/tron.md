@@ -26,7 +26,7 @@ Test vectors (`test-vectors/tron.json`, independently re-derived by `scripts/cro
 - TRC-20: `TriggerSmartContract` calling `transfer(address,uint256)` (selector `a9059cbb`), built locally as protobuf (not by the node), unsigned, for the payer's wallet. `fee_limit` is required (no hidden default).
 - TRX: `TransferContract`, amount in sun (1 TRX = 1 000 000 sun).
 - The announcement (`GPT1 || R(33) || viewTag`, 38 bytes) goes in `raw_data.data` of the payment tx itself. No announcer contract. Whether nodes/wallets accept a memo of this size and any memo fee: UNVERIFIED.
-- Scan: walks blocks (`/wallet/getblockbylimitnext`), keeps only successful txs whose id equals sha256 of their `raw_data_hex`, parses the memo, runs the view-tag check, then for TRC-20 requires a matching `Transfer` log in `/wallet/gettransactioninfobyid`. Untrusted contracts are flagged `trustedToken: false`.
+- Scan: walks blocks (`/wallet/getblockbylimitnext`), keeps only successful txs whose id equals sha256 of their `raw_data_hex`, parses the memo, runs the view-tag check, then for TRC-20 requires a matching `Transfer` log in `/wallet/gettransactioninfobyid`. Untrusted contracts are flagged `trustedToken: false`. Every scan result is the node's word: signatures are not checked and native TRX is not receipt-confirmed, so a lying node can fabricate a transaction, its result, its block and its payer. An unreadable or incomplete node answer (block range or TRC-20 receipt) throws instead of being skipped.
 - Spend: `deriveTronStealthKey` re-derives and verifies the key controls the address; `signTronTx` signs sha256(raw_data) (65 bytes r||s||recId, self-verified by public-key recovery).
 
 ## Energy and bandwidth (fees)

@@ -40,6 +40,7 @@ The code marks all TRON fee capabilities as `not_deployed`: no checkout fee is e
 - Only tokens you put in `trustedTokens` are scanned as payments. Choose them from the issuer's documentation, not from a list you found online.
 - The announcement and the transfer are public. The payer, amount, token and one-time address are visible on-chain.
 - RPC providers see your IP and the addresses you query. Use your own node where you can.
+- The scan believes the node: it does not check signatures or confirm native TRX against a receipt, so a dishonest node can show a payment that never happened. An unreadable node answer stops the scan with an error instead of skipping a payment.
 - The web view sweeps TRX only (no TRC-20 sweep). The package has no router and no relayer. Nothing enforces the GhostPay fee schedule on TRON.
 
 ## Testing
