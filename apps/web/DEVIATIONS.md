@@ -294,6 +294,12 @@ wallet, a real chain or a real RPC provider; all of that is mocked.
     is asked again after settings change (Pay) follows the same two-provider and private-path rule. The unused
     `src/lib/deployment.ts` (`checkDeployment`) and its tests were removed (2026-12-03, salvage of #720).
 
+27. **Scan checkpoint with a damaged reorg anchor (2026-12-03, lead decision).** A stored scan cursor whose `last` anchor is
+    present but malformed is untrusted as a whole (`parseCursor` in `src/lib/scanClient.ts` returns nothing), failing closed
+    like other damaged local state; it never resumes without its reorg check. The user sees no special message: Scan simply
+    offers no checkpoint to resume, asks for a start block as on a first scan, and the next scan overwrites the slot. A cursor
+    without an anchor (`{ nextBlock }`) still restores. (Numbered 27 because #834 adds item 26.)
+
 ## Coverage exclusions (thresholds 90/85/90/90 are NOT lowered)
 Test files named `*.nocov.test.*` run in a second pass without coverage (`vitest.nocov.config.ts`, chained in `npm test`). Only the
 150-case tag-archive fuzz (`src/lib/tagArchive.fuzz.nocov.test.ts`) does: v8 block coverage deoptimises scrypt ~10x (measured 13.9 s
