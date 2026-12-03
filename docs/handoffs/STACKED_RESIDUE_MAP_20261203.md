@@ -30,7 +30,7 @@ were reviewed hunk by hunk. The absent-file table below is complete; the "differ
 
 | PR | Item | On main? (evidence) | Action |
 |---|---|---|---|
-| #270 | `scannerCore.ts`: skip `checkAnnouncement` when `schemeId !== 1n` | No. Main calls `checkAnnouncement` for each unsupported-scheme log, and each call decompresses the spending point before it rejects the scheme. These logs have no memo key, so repeated spam is never cached. | **Ported**, with 3 tests. 2 of them fail on main. |
+| #270 | `scannerCore.ts`: skip `checkAnnouncement` when `schemeId !== 1n` | No. Main calls `checkAnnouncement` for each unsupported-scheme log, and each call decompresses the spending point before it rejects the scheme. The saving is small in practice: the production fetch already filters on the scheme topic, and the windowed client rejects logs outside that filter. The skip guards the worker against any other log source. #307 (W-F) and #278 (W-I) carry the identical hunk; #839 covers it. | **Ported**, with 3 tests. 2 of them fail on main. |
 | #246 | `pay.ts` permit `nonce` must be exactly one ABI word | No. On main, `BigInt(await call())` accepts `0x01` and a 31-byte word, and throws a raw `SyntaxError` on `0x`. | **Ported**, with `pay.permitNonce.test.ts`. 4 cases fail on main. |
 | #544 | Seeded wake-schedule fuzz in `AppShell.idleClock.test.tsx` | No: the `fc.sample` block is absent. The e2e half of the same commit (the 60 000 ms boundary and unlock after the deadline in `idle-session.spec.ts`) is already on main. | **Ported**: 64 seeded runs, seed 544. Test-only, and it passes on main. |
 | #544 | e2e idle-session cases | Yes. All 7 titles are in `e2e/idle-session.spec.ts` or `e2e/backup-ownership.spec.ts`. | None |
@@ -139,10 +139,10 @@ and `components/PrivacyControls.tsx` (clipboard), and `WalletDisclosure.quickHid
 | 386,632 | `apps/web/src/lib/scanClient.bulkEvidence.test.ts` | no (path absent; symbol grep none or partial) | scanner/recovery store | W-D | route |
 | 270,294,354,386,632 | `apps/web/src/lib/scanPrivacy.authorization.test.ts` | no (path absent; symbol grep none or partial) | network authorization/selection | W-I | route |
 | 246,260,270,294,354,386,632 | `apps/web/src/lib/scanPrivacy.bulkEvidence.test.ts` | no (path absent; symbol grep none or partial) | scanner/recovery store | W-D | route |
-| 270,294,354,386,632 | `apps/web/src/lib/scanPrivacy.scheduler.test.ts` | no (path absent; symbol grep none or partial) | scanner/recovery store | W-D | route |
+| 270,294,354,386,632 | `apps/web/src/lib/scanPrivacy.scheduler.test.ts` | no (path absent; symbol grep none or partial) | scanner/recovery store | W-E | in #836 (W-E), together with the windowed-client cancellation fix and the 4096-window bound |
 | 270,294,354,386,632 | `apps/web/src/lib/settings.loopback.test.ts` | no (path absent; symbol grep none or partial) | network authorization/selection | W-I | route |
 | 354,386,632 | `apps/web/src/lib/settings.uiPrivacy.test.ts` | no (path absent; symbol grep none or partial) | privacy TM/CSP/signer pins | W-E | route |
-| 270,294,354,386,632 | `apps/web/src/lib/settingsPrivacy.test.ts` | no (path absent; symbol grep none or partial) | privacy TM/CSP/signer pins | W-E | route |
+| 270,294,354,386,632 | `apps/web/src/lib/settingsPrivacy.test.ts` | no (path absent; symbol grep none or partial) | privacy TM/CSP/signer pins | W-E | in #836 (W-E) |
 | 246,260,270,294,354,386,632 | `apps/web/src/lib/sweep.destinations.privacy.test.ts` | no (path absent; symbol grep none or partial) | privacy TM/CSP/signer pins | W-E | route |
 | 294,354,386,632 | `apps/web/src/lib/sweep.nativeReview.test.ts` | no (path absent; symbol grep none or partial) | scanner/recovery store | W-D | route |
 | 270,294,354,386,632 | `apps/web/src/lib/transportCancellation.test.ts` | no (path absent; symbol grep none or partial) | network authorization/selection | W-I | route |
@@ -176,24 +176,24 @@ and `components/PrivacyControls.tsx` (clipboard), and `WalletDisclosure.quickHid
 | 246 | `packages/chain-adapters/src/quote.heartbeat.test.ts` | no (path absent; symbol grep none or partial) | fiat reference-rate quote | held #592 | skip: reference-rate checkout held (#592); not F13 but not beta |
 | 246 | `packages/chain-tron/src/compatibility.regression.test.ts` | no (path absent; symbol grep none or partial) | Tron PoC | W-J | route |
 | 246,270,294,354 | `packages/cli/src/observation-input.test.ts` | no (path absent; symbol grep none or partial) | CLI | unowned | skip: CLI not in Pages beta |
-| 294,354 | `packages/contracts/scripts/capture-mythril-evidence.py` | no (path absent; symbol grep none or partial) | contract analysis tooling | unowned | skip: contract tooling, not Pages beta |
+| 294,354 | `packages/contracts/scripts/capture-mythril-evidence.py` | no (path absent; symbol grep none or partial) | contract analysis tooling | owner (#819) | OWNER DECISION, same as #819 (this file is not in #819) |
 | 270,294,354,386,632 | `packages/invoice-schema/src/verificationStatus.test.ts` | no (path absent; symbol grep none or partial) | privacy TM/CSP/signer pins | W-E | route |
 | 246,260,270,294,354,386,632 | `packages/net-transport/src/selection.test.ts` | no (path absent; symbol grep none or partial) | network authorization/selection | W-I | route |
 | 246,260,270,294,354,386,632 | `packages/net-transport/src/selection.ts` | no (path absent; symbol grep none or partial) | network authorization/selection | W-I | route |
-| 246 | `packages/pool-sdk/src/seed-backup-interop.test.ts` | no (path absent; symbol grep none or partial) | pool (experimental) | unowned | skip: experimental pool, not activated |
-| 246 | `packages/pool-sdk/src/seed-backup-security.test.ts` | no (path absent; symbol grep none or partial) | pool (experimental) | unowned | skip: experimental pool, not activated |
+| 246 | `packages/pool-sdk/src/seed-backup-interop.test.ts` | no (path absent; symbol grep none or partial) | pool (experimental) | W-B | route to W-B (pool stack): seed-backup recovery tests |
+| 246 | `packages/pool-sdk/src/seed-backup-security.test.ts` | no (path absent; symbol grep none or partial) | pool (experimental) | W-B | route to W-B (pool stack): seed-backup recovery tests |
 | 246,270,294,354 | `packages/relayer-guard/src/limiter.abuse.test.ts` | no (path absent; symbol grep none or partial) | relayer | W-J | route (relayer not shipped in Pages beta) |
 | 246,260,270,294,354,386,632 | `packages/scan-source/src/padded.test.ts` | no (path absent; symbol grep none or partial) | scanner/recovery store | W-D | route |
 | 246,260,270,294,354,386,632 | `packages/scan-source/src/padded.ts` | no (path absent; symbol grep none or partial) | scanner/recovery store | W-D | route |
 | 294,354,386,544,632 | `scripts/automation/integration-lock.mjs` | no (path absent; symbol grep none or partial) | automation lock | lead | skip: lead-only lock tooling; do not touch |
-| 246,260,270,294,354 | `scripts/contract-analysis/mythril-disposition-check.mjs` | no (path absent; symbol grep none or partial) | contract analysis tooling | unowned | skip: contract tooling, not Pages beta |
+| 246,260,270,294,354 | `scripts/contract-analysis/mythril-disposition-check.mjs` | no (path absent; symbol grep none or partial) | contract analysis tooling | owner (#819) | OWNER DECISION via #819 (Mythril): do not port or skip until the owner decides |
 | 386,544,632 | `scripts/pages/build-pages-artifact-gate.test.mjs` | no (path absent; symbol grep none or partial) | Tor/hosting/lean exclusions | W-F | route |
 | 246,260,270,294,354,386,632 | `scripts/pages/lean-exclusions.d.mts` | no (path absent; symbol grep none or partial) | Tor/hosting/lean exclusions | W-F | route |
 | 246,260,270,294,354,386,632 | `scripts/pages/lean-exclusions.mjs` | no (path absent; symbol grep none or partial) | Tor/hosting/lean exclusions | W-F | route |
 | 246,260,270,294,354,386,632 | `scripts/pages/pages-hosting.test.mjs` | no (path absent; symbol grep none or partial) | Tor/hosting/lean exclusions | W-F | route |
 | 294,354,386,544,632 | `scripts/tests/integration-lock.test.mjs` | no (path absent; symbol grep none or partial) | automation lock | lead | skip: lead-only lock tooling; do not touch |
-| 294,354 | `scripts/tests/mythril-completeness.test.mjs` | no (path absent; symbol grep none or partial) | contract analysis tooling | unowned | skip: contract tooling, not Pages beta |
-| 246,260,270,294,354 | `scripts/tests/mythril-disposition-check.test.mjs` | no (path absent; symbol grep none or partial) | contract analysis tooling | unowned | skip: contract tooling, not Pages beta |
+| 294,354 | `scripts/tests/mythril-completeness.test.mjs` | no (path absent; symbol grep none or partial) | contract analysis tooling | owner (#819) | OWNER DECISION, same as #819 (this file is not in #819) |
+| 246,260,270,294,354 | `scripts/tests/mythril-disposition-check.test.mjs` | no (path absent; symbol grep none or partial) | contract analysis tooling | owner (#819) | OWNER DECISION via #819 (Mythril): do not port or skip until the owner decides |
 | 386,632 | `scripts/tests/native-crypto-probe.test.mjs` | no (path absent; symbol grep none or partial) | network authorization/selection | W-I | route |
 | 386,632 | `scripts/tests/native-http-redirect-fixture.test.mjs` | no (path absent; symbol grep none or partial) | network authorization/selection | W-I | route |
 | 246,270,294,354 | `scripts/tests/policy-predeploy.test.mjs` | no (path absent; symbol grep none or partial) | contract analysis tooling | unowned | skip: contract tooling, not Pages beta |
@@ -217,7 +217,9 @@ and `components/PrivacyControls.tsx` (clipboard), and `WalletDisclosure.quickHid
 
 - Relayer: `opFees.ts`, `hardening.test.ts`, `privacy.test.ts`, `relayer-guard` limiter test. The relayer does not ship in the Pages beta. Routed to W-J.
 - `pay.quoteAge.test.ts` and `chain-adapters quote.heartbeat.test.ts`: reference-rate freshness. That checkout is held in #592. It is not F13, but it is not beta scope.
-- Mythril and `policy-predeploy` scripts (contract tooling), `packages/cli` observation test (CLI), and `pool-sdk` seed-backup tests (experimental pool).
+- Mythril scripts: OWNER DECISION via [#819](https://github.com/djshellshoxxx/GhostPay/pull/819). Do not port or skip them until the owner decides.
+- `policy-predeploy` script (contract tooling) and the `packages/cli` observation test (CLI): recorded only.
+- `pool-sdk` seed-backup recovery tests: routed to W-B (pool stack).
 - `scripts/automation/integration-lock.mjs` and its test: lead-only lock tooling, not touched.
 - No item touches a stopped product (F01 F02 F04 F08 F09 F11 F12 F13 F14 P07).
 
@@ -225,9 +227,9 @@ and `components/PrivacyControls.tsx` (clipboard), and `WalletDisclosure.quickHid
 
 - **W-D**, 2026-12-03. #818 (local head `cef92237`) already contains the private scan store set: `privateScanStore`, `privateScanLifecycle`,
   `privateScanPerformance`, `Scan.privateCheckpoint` and `e2e/private-scan-checkpoints`. Those are not ported here.
-  W-D declined `scanPrivacy.scheduler.test`, `scanPrivacy.bulkEvidence.test`, `scanClient.bulkEvidence.test`,
+  W-D declined `scanPrivacy.bulkEvidence.test`, `scanClient.bulkEvidence.test`,
   `packages/scan-source/src/padded.ts` (+test), `payments.bulkCancellation.test` and `e2e/stealth-export.spec.ts`.
-  These are **unowned and not ported**. `padded.ts` adds scan-range padding, a new privacy capability wired through
+  These are **unowned and not ported**. `scanPrivacy.scheduler.test` is in #836 (W-E). `padded.ts` adds scan-range padding, a new privacy capability wired through
   `scanPrivacy.ts`, settings and i18n. Porting it is scoped core work, not residue salvage, and the lead must assign it.
   W-D also notes that #818 changes `scanClient.ts` replay (`ScanParams.replayExpected`), so scanClient tests should be
   rebased onto #818 after it lands. #818 does not touch `scannerCore.ts`, so the #270 port here has no textual collision.
@@ -239,3 +241,22 @@ and `components/PrivacyControls.tsx` (clipboard), and `WalletDisclosure.quickHid
   - The remaining TM/UI privacy items.
 
   All are **unowned and not ported**. The lead must route them.
+  #836 also carries `scanPrivacy.scheduler.test` and `settingsPrivacy.test`. It does not port `scan-source/padded.ts`, because
+  main's web scanner does not use `packages/scan-source`.
+
+## Lead follow-up: unowned test residue
+
+The lead assigned the unowned test residue to this branch, but only where a test exercises behaviour main already has.
+
+| Item | Source | Result |
+|---|---|---|
+| `scanPrivacy.scheduler.test.ts` | #386 `221cfa0d` | Not ported here: it duplicates #836 (W-E). That PR already carries the test, the windowed scan client's cancellation `signal` and the `MAX_SCAN_WINDOW_REQUESTS` bound. I first ported a signal-only fix (8 cases failed on main and passed after), then dropped it before pushing to avoid conflicting with #836. |
+| `scanPrivacy.bulkEvidence.test.ts` | #386 | Not ported. It imports `MAX_BULK_EVIDENCE`, `clampBulkEvidence` and `clampPadBlocks`, none of which main has; they belong to the TM15/bulk-evidence feature. Backlog. |
+| `scanClient.bulkEvidence.test.ts` | #386 `055d33e0` | Not ported. It needs the bulk-evidence settings, which main does not have (2 cases fail on missing behaviour, not on a bug). Backlog, together with `padded.ts`. |
+| `payments.bulkCancellation.test.ts` | #386 `3295a9dd` | Not ported. `fetchRouterEvidence` is not exported on main. Backlog. |
+| `e2e/stealth-export.spec.ts` | #386 `d81264b4` | Not ported. It needs 10 fixture helpers that main's refactored `stealthExportFixtures.ts` lacks (`holdNext`, `installCryptoProbe`, `downloadKeystore` and others). Main covers the cases in `individual-stealth-export`, `independent-keystore-recovery` and `stealth-archive-recovery`. One case remains uncovered: wiping the keys while the master backup KDF runs. That needs a new hold/probe fixture. Backlog. |
+| `e2e/wallet-token-disclosure.spec.ts` | #632 `697cb731` | Not ported. It needs `e2e/walletFixture.ts` (`injectWallet`), which W-E declined, and `helpers.approveWalletDisclosure`; main has `walletDisclosure.approveWalletDisclosures`. Unowned. |
+| `packages/scan-source/src/padded.ts` (TM15 `padBlocks`) | #386 | A new privacy capability. Not now; backlog for an owner. |
+| #254 BTC per-output coverage | #254 | A schema redesign. Recorded for an owner or a design decision. |
+
+Finding: on main, `createWindowedScanClient` allocates its window list without a bound. In a local run, a `MAX_SAFE_INTEGER` range ran out of memory. Cancellation is also missing on main. #836 (W-E) fixes both.
