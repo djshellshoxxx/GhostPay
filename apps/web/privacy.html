@@ -79,8 +79,8 @@
               </tr>
               <tr>
                 <th scope="row">Scan and receive <span class="status status-experimental">Experimental</span> on testnets, gated</th>
-                <td>A scan checkpoint, your privacy and lane settings, and encrypted tags</td>
-                <td>The RPC or scan provider sees the addresses and ranges your scan asks about, plus your IP address</td>
+                <td>An encrypted scan history (checkpoint and discovered public payment observations), your privacy and lane settings, and encrypted tags. If the browser refuses site storage, scans run for the page only and save nothing; Scan checks this by opening and deleting a temporary probe database</td>
+                <td>The RPC or scan provider sees the addresses and ranges your scan asks about, plus your IP address. Resuming re-reads the blocks of saved payments and checks them again, so the provider can tell which past blocks hold them</td>
                 <td>The privacy-set figure is a local estimate. Deep scans send more requests</td>
               </tr>
               <tr>

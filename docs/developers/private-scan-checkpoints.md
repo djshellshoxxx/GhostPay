@@ -47,17 +47,18 @@ The selected RPC can see IP/timing, exact header/anchor requests, coarse or exac
 | Historical replay block list | At most 10,000 supplied heights; duplicates collapsed; only heights below saved cursor replayed |
 | Announcements | At most 100,000 in historical revalidation and separately 100,000 in new-range scanning per run, or lower caller limits |
 | Open lane | Existing configurable new-range budget, default 20,000; history does not consume it; the existing first-page exception remains |
-| Matches retained | At most 10,000 across restored and newly discovered records |
+| Matches journaled | At most 10,000 records and the plaintext byte limit; records carry no announcement metadata, so the byte limit binds first at about 3,400 records. Before each save `fitPrivateScanState` keeps rank (router ? 0 : 2) + (verified ? 0 : 1), oldest first within a rank, and stops at the first record that does not fit; `matchesTruncated` is persisted and shown |
+| Matches per run | Replayed history (only saved ids) has its own budget; new pages at most 10,000 (`limitReached` stops cleanly before the page); the view holds at most 20,000 |
 | New-range pages | At most 10,000; callers can lower the cap |
 | Worker timeout | Existing 60-second silence timeout; forward worker progress refreshes it |
 | Journal plaintext | 2,000,000 bytes; encrypted envelope at most 4,000,512 bytes |
-| Per-record metadata | At most 4,096 bytes |
-| Router-only notes | At most 1,000 block numbers |
+| Per-record metadata | Not journaled in new records (replay re-reads it); legacy records up to 4,096 bytes still load, larger legacy metadata is ignored |
+| Router-only notes | At most 1,000 block numbers kept; beyond that the list is trimmed and `routerOnlyTruncated` is persisted and shown; scanning continues |
 | Window cache/split memo | Existing 64 cached windows / 4,096 split nodes |
 | Selected RPC | Existing default 10-second request timeout, two retries (three attempts), configured retry cap five |
 | Deletion transaction | At most 10,000 context rows; exceeding the bound aborts and reports failure |
 
-The byte limit may be reached before the match-count limit. Dense historical blocks can exceed the separate historical announcement budget; resume then stops with the previous journal preserved. There is no silent eviction or assertion that all payments are known. A large archive may need an explicit rescan from an appropriate earlier block or a selected provider/source able to serve its historical blocks. Ordinary forward progress is not starved by the default open-lane budget consumed during history replay.
+The byte limit is reached before the record-count limit. Trimming is never silent: it is flagged in the journal and in the UI, and trimmed observations are listed only for the page. Journal limits never stop cursor progress. Dense historical blocks can still exceed the separate historical announcement budget; resume then stops with the previous journal preserved. Nothing here asserts that all payments are known. A large archive may need an explicit rescan from an appropriate earlier block or a selected provider/source able to serve its historical blocks. Ordinary forward progress is not starved by the default open-lane budget consumed during history replay.
 
 The UI coalesces each synchronous page's match burst and publishes bounded progress updates. There is no scan server, telemetry or scheduled background work. Context count has no automatic eviction policy; browser quota failure is explicit. Timing/performance measurements belong to source-pinned validation records, not invented browser guarantees.
 

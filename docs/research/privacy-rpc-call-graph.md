@@ -98,7 +98,8 @@ non-matching twin is exactly two transaction-specific requests"), not absolute t
    (checkpoint anchor, page ends, announcement blocks, confirmation reads) are not, in every scenario. On resume the
    first request after the chain-id check is an exact read of the saved anchor block (H).
 7. **Reorg recovery repeats payment lookups.** After a fork at the anchor the scanner re-reads the range and asks about the
-   same payment again (G). A plain resume does not (H).
+   same payment again (G). A plain resume did not (H) when this was measured; since #818 (2026-12-03) a resume with saved
+   payment observations re-reads their blocks and re-verifies them, so it repeats those payment lookups too.
 8. **Retries repeat the same shape and add one chain-identity re-check**, and add no address, transaction or recipient
    disclosure beyond the same scan without a retry (J versus J0). The 12k-block scan stays bounded.
 9. **Direct (non-router) matches send no transaction, address or balance request.** They remain `claimed` (K). The

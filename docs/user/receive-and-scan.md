@@ -13,7 +13,7 @@ Sellers do not get a notification when someone pays. The router (or a payer payi
 
 ## Resume, pause and recover
 
-**Resume** first rechecks the blocks containing saved observations through your selected RPC, then scans from the last safely completed position. Previously saved receipt labels are not accepted as current payment evidence. The app shows a saved-observation count while loading; actionable payment results appear only after fresh scanning and verification. Unverified claims are retained for later checks, so a temporary receipt or transaction lookup failure does not make the payment disappear on the next resume.
+**Resume** first re-reads, in random order, the blocks that hold saved observations through your selected RPC and verifies those payments again, then scans from the last safely completed position. Your RPC provider can therefore tell which past blocks hold your saved payments. If a re-read fails or a provider leaves out a saved observation, resume stops and the saved history is kept. Previously saved receipt labels are not accepted as current payment evidence. The app shows a saved-observation count while loading; actionable payment results appear only after fresh scanning and verification. Unverified claims stay in the saved history for later checks, so a temporary receipt or transaction lookup failure does not make the payment disappear on the next resume, unless the history is full (see below).
 
 **Cancel** stops the current run. Closing the page has the same persistence boundary: only transactions that finished saving survive. A partially processed or failed page is scanned again. A storage error or another tab's conflicting update stops advancement and leaves the preceding committed history available. Use **Reload saved scan history** after a conflict, then Resume. There is no unattended scan while the browser is closed.
 
@@ -29,7 +29,7 @@ Older plaintext checkpoint formats are never used as progress: their position ca
 
 The checkpoint and public discovery records use the existing vault encryption and transactional storage design. No private viewing/spending/signing key or passphrase is serialized into them. Inspecting browser storage reveals opaque private-key-derived slot names, the number and size of records, format versions, encryption parameters, and empty-history markers. It does not reveal the scan block numbers, payment addresses, transaction hashes, amounts or selected configuration from those records. Browser code with access to your unlocked keys can read the history; encryption does not protect a compromised running frontend.
 
-The journal has bounded record and byte limits. If it fills, the app reports a storage limit and preserves the previous checkpoint. A very dense historical payment block may also exceed the bounded revalidation budget; the app stops rather than silently forgetting it. See the [technical limits](../developers/private-scan-checkpoints.md).
+The journal has bounded size: about 3,400 observations. Anyone can post announcements for your public payment address, so it can fill. When it does, scanning keeps going: router-posted and verified payments are kept first (oldest first), the rest are listed only for that page, and a notice says the saved history is full. Blocks too large to read whole are listed up to 1,000, with a notice beyond that. A full rescan reads unsaved observations again but can reach the same limits. See the [technical limits](../developers/private-scan-checkpoints.md).
 
 ## What your RPC provider learns
 

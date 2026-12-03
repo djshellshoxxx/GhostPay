@@ -122,8 +122,11 @@ wallet, a real chain or a real RPC provider; all of that is mocked.
   count and size caps (router-posted and verified first, oldest first; anyone can post announcements that take these
   places) and narrowed blocks to 1000, and persists flags shown as notices. Trimmed observations are listed only for the
   page; replay restores only saved observations, and replayed history is not charged to the new-page match budget. A full
-  rescan reads trimmed observations again but can reach the same limits. A single page with more than 10000 matches
-  still stops at the per-run match limit, as on main (follow-up).
+  rescan reads trimmed observations again but can reach the same limits. Effective capacity is about 3,400 records
+  (byte limit). Per run, new pages may add at most 10,000 matches: a run that reaches it stops cleanly before the next
+  page and saves, and the next resume continues. The view holds replayed history plus 10,000 new observations, so saved
+  history never uses up the room new pages need. Oldest-first trimming can drop newer verified payments once about
+  3,400 are saved (follow-up: newest-first among verified records, or a higher cap).
 - **Deleting the seller vault clears scan history for every identity (#818).** `deleteEncryptedVault` tombstones every
   private scan journal in this browser, not only the deleted identity's (`keyVault.ts`, `privateScanLifecycle.ts`). The
   confirmation text does not yet say so (follow-up).
