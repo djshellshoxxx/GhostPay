@@ -17,11 +17,12 @@ Use the reviewed lean web build with its matching `_headers` file. Relative asse
 URLs allow the same application to run at HTTPS and onion origins. Keys, settings,
 storage and permissions remain separate for each browser origin.
 
-The portable hosting kit creates the archive. From the repository root:
-
-A lean build writes `ghostpay-lean-build.json` (the module report) into `dist`. It is build evidence, not site
-content: move it out of the site before packaging, as `scripts/pages/build-pages.sh` does, and check the
-release exclusions against the site first:
+Do not use the GitHub Pages output (`scripts/pages/build-pages.sh`): it removes `_headers`
+and injects the Pages mirror banner. Build the lean app (`GHOSTPAY_LOCAL_BUILD_PROFILE=lean
+npm run build --workspace @ghostpay/web`, the same build the `tor-static` workflow runs) and
+package its `dist`. A lean build writes `ghostpay-lean-build.json` (the module report) into
+`dist`. It is build evidence, not site content: move it out of the site before packaging and
+check the release exclusions against the site first. From the repository root:
 
 ```sh
 mv /absolute/reviewed/site/ghostpay-lean-build.json /absolute/evidence/

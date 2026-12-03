@@ -274,6 +274,10 @@ if (isMain) {
   }
   const i = rest.indexOf('--expect-commit');
   const expectCommit = i >= 0 ? rest[i + 1] : undefined;
+  if (i >= 0 && (expectCommit === undefined || expectCommit.startsWith('--'))) {
+    console.error('--expect-commit requires a commit sha');
+    process.exit(2);
+  }
   let report;
   try {
     report = JSON.parse(readFileSync(reportPath, 'utf8'));

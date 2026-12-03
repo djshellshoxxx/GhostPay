@@ -1,6 +1,8 @@
 // node --test scripts/pages/verify-pages-site.test.mjs
 // Negative and positive cases for the GitHub Pages site verifier. Fixtures are synthetic; no build is needed.
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -205,4 +207,17 @@ test('the lean report is checked against the shared exclusion list', () => {
   assert.ok(checkLeanReport(embed).some((p) => p.includes('embedding startup/profile exports')));
   const ok = { ...REPORT, chunks: [{ fileName: 'a.js', modules: [{ id: 'src/lib/embedHost.ts', renderedLength: 3, renderedExports: ['notifyEmbedDone'] }] }] };
   assert.deepEqual(checkLeanReport(ok), []);
+});
+
+test('the CLI refuses --expect-commit without a value instead of ignoring it', () => {
+  const r = spawnSync(process.execPath, [fileURLToPath(new URL('./verify-pages-site.mjs', import.meta.url)), '/nonexistent-site', '/nonexistent-report.json', '--expect-commit'], { encoding: 'utf8' });
+  assert.equal(r.status, 2);
+  assert.match(r.stderr, /--expect-commit requires a commit sha/);
+});
+
+test('build-pages.sh refuses non-normalized output paths that could bypass the apps/web guard', () => {
+  const script = fileURLToPath(new URL('./build-pages.sh', import.meta.url));
+  const r = spawnSync('bash', [script, '/tmp/gp-never-created/../../home/user/GhostPay/apps/web/dist-x'], { encoding: 'utf8' });
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /normalized/);
 });
