@@ -286,7 +286,9 @@ describe('indexer completion retains the source and its omission limit (P14 F3)'
     act(() => { saveSource(source === 'indexer' ? 'rpc' : 'indexer'); });
     // A form edit re-renders the current settings disclosure, but does not authorize another scan.
     await user.type(screen.getByLabelText('Start block'), '1');
-    expect(screen.queryByText('Indexer operator:') !== null).toBe(source === 'rpc');
+    // Scoped to the disclosure: the P14 provider list above it also names the indexer operator when one is planned.
+    const disclosure = document.querySelector('section[aria-labelledby="scan-h"] details') as HTMLElement;
+    expect(within(disclosure).queryByText('Indexer operator:') !== null).toBe(source === 'rpc');
     expect(done.textContent).toBe(original);
     expect(liveText()).toBe(announcement);
     expect.soft(done.textContent?.includes(CAVEAT)).toBe(source === 'indexer');

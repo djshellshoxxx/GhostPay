@@ -228,7 +228,9 @@ describe('supported scan privacy copy follows the current locale without replay'
     expect(checkpoints.length).toBeGreaterThan(0);
     await user.click(screen.getByRole('button', { name: 'Test Spanish' }));
     expect(await screen.findByText('ES conjunto: bajo; 7d 1; 30d 1; cobertura parcial.')).toBeTruthy();
-    expect(screen.getByText('RPC de escaneo:')).toBeTruthy();
+    // The disclosure row and the P14 provider list both use the translated party label.
+    expect(within(document.querySelector('section[aria-labelledby="scan-h"] details') as HTMLElement).getByText('RPC de escaneo:')).toBeTruthy();
+    expect(within(document.querySelector('[data-scan-contacts="list"]') as HTMLElement).getByText('RPC de escaneo:')).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Test English' }));
     expect(await screen.findByText(source)).toBeTruthy();
     expect(rpc.calls).toEqual(calls);

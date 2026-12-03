@@ -32,13 +32,18 @@ beforeEach(() => {
   window.history.replaceState(null, '', '/');
 });
 
+/** The "what each party learns" disclosure (P14 also names the same parties, with origins, above it). */
+const disclosure = (): HTMLElement => document.querySelector('section[aria-labelledby="scan-h"] details') as HTMLElement;
+/** The P14 list of providers Start scan will contact, by origin. */
+const contacts = (): HTMLElement => document.querySelector('[data-scan-contacts="list"]') as HTMLElement;
+
 describe('Scan privacy (spec 10)', () => {
   it('does not mention cover lookups while the opt-in is off', async () => {
     generateSession();
     window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ rpcUrls: { '84532': 'https://rpc.test' } }));
     const rpc = chainWithLogs(84532, 2500, []);
     await openScan(makeServices({ loadManifest: loaded, createRpc: () => Promise.resolve(withManifestChain(rpc)) }));
-    expect(screen.getByText(/Scan RPC/)).toBeTruthy();
+    expect(within(disclosure()).getByText(/Scan RPC/)).toBeTruthy();
     expect(screen.queryByText(/about half of the other router payments each scan reads are looked up/)).toBeNull();
   });
 
@@ -104,7 +109,10 @@ describe('Scan privacy (spec 10)', () => {
     window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ rpcUrls: { '84532': 'https://rpc.test' } }));
     const rpc = chainWithLogs(84532, 2500, []);
     const user = await openScan(makeServices({ loadManifest: loaded, createRpc: () => Promise.resolve(withManifestChain(rpc)) }));
-    expect(screen.getByText(/Scan RPC/)).toBeTruthy();
+    expect(within(disclosure()).getByText(/Scan RPC/)).toBeTruthy();
+    // P14: the provider is named by origin before any request.
+    expect(within(contacts()).getByText('https://rpc.test')).toBeTruthy();
+    expect(rpc.calls).toEqual([]);
     await user.type(screen.getByLabelText('Start block'), '1234');
     await user.click(screen.getByRole('button', { name: 'Start scan' }));
     await waitFor(() => { expect(screen.getByText(/Finished\./)).toBeTruthy(); });
@@ -119,7 +127,8 @@ describe('Scan privacy (spec 10)', () => {
     const primary = chainWithLogs(84532, 2500, []);
     const secondary = chainWithLogs(84532, 2500, []);
     const user = await openScan(makeServices({ loadManifest: loaded, createRpc: (_c, url) => Promise.resolve(new URL(url).host === 'rpc2.test' ? secondary : withManifestChain(primary)) }));
-    expect(screen.getByText(/Second RPC/)).toBeTruthy();
+    expect(within(disclosure()).getByText(/Second RPC/)).toBeTruthy();
+    expect(within(contacts()).getByText('https://rpc2.test')).toBeTruthy();
     await user.type(screen.getByLabelText('Start block'), '1234');
     await user.click(screen.getByRole('button', { name: 'Start scan' }));
     await waitFor(() => { expect(screen.getByText(/Finished\./)).toBeTruthy(); });
