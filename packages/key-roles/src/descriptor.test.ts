@@ -457,9 +457,9 @@ describe('describeSessionPublic', () => {
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     expect(r.value.map((d) => [d.role, d.keyId, d.publicFingerprint, d.epoch])).toEqual([
-      ['spend', 'spend-3', `secp256k1:${K1}`, '3'],
-      ['view', 'view-3', `secp256k1:${K2}`, '3'],
-      ['invoice-sign', 'invoice-sign-3', `secp256k1:${K3}`, '3'],
+      ['spend', 'spend', `secp256k1:${K1}`, '3'],
+      ['view', 'view', `secp256k1:${K2}`, '3'],
+      ['invoice-sign', 'invoice-sign', `secp256k1:${K3}`, '3'],
     ]);
     expect(validateDescriptorSet(r.value).ok).toBe(true);
   });

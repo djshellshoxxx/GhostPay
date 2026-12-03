@@ -8,6 +8,7 @@
  */
 import {
   checkAnnouncement,
+  decodeMetaAddress,
   deriveStealthSecret,
   parseCompressedPoint,
   zeroize,
@@ -40,14 +41,14 @@ export interface ScopedKeyOperation<T> {
   readonly [resultBrand]?: T;
 }
 
-export interface PublicKeys {
-  readonly spend?: CompressedPoint;
-}
+/** Public keys the handle was bound to at acquire (see ROLE_PUBLIC_BINDING); already checked against the port. */
+export type PublicKeys = Readonly<Partial<Record<SecretRole, Uint8Array>>>;
 
 export interface OperationEntry {
   readonly role: SecretRole;
   readonly purpose: KeyPurpose;
-  readonly needsSpendPublic: boolean;
+  /** Public-only check run before anything is consumed or lent; `false` refuses with KEY_MISMATCH. */
+  readonly precheck?: (pub: PublicKeys) => boolean;
   readonly run: (lent: LentSecrets, pub: PublicKeys) => unknown;
 }
 
@@ -131,7 +132,6 @@ export function checkAnnouncementOp(
   return make('check-announcement', {
     role: 'view',
     purpose: 'scan.check-announcement',
-    needsSpendPublic: true,
     run: (lent, pub) => checkAnnouncement(snap, need(lent, 'view'), pub.spend as CompressedPoint, { ignoreViewTag }),
   });
 }
@@ -150,9 +150,27 @@ export function signInvoiceOp(invoice: unknown): ModuleResult<ScopedKeyOperation
   return make('invoice-sign', {
     role: 'invoice-sign',
     purpose: 'invoice.sign',
-    needsSpendPublic: false,
+    // An invoice-sign handle signs only invoices that pay its owner's own meta-address (security review F1).
+    precheck: (pub) => paysOwner(snap.metaAddress, pub),
     run: (lent) => signInvoice(snap, need(lent, 'invoice-sign')),
   });
+}
+
+function sameKey(a: Uint8Array, b: Uint8Array | undefined): boolean {
+  if (b === undefined || a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= (a[i] as number) ^ (b[i] as number);
+  return diff === 0;
+}
+
+/** True when `metaAddress` decodes to exactly the bound spend and view public keys. */
+function paysOwner(metaAddress: string, pub: PublicKeys): boolean {
+  try {
+    const keys = decodeMetaAddress(metaAddress);
+    return sameKey(keys.spendingPublicKey, pub.spend) && sameKey(keys.viewingPublicKey, pub.view);
+  } catch {
+    return false;
+  }
 }
 
 const RECEIPT_KEYS = ['amountMinorUnits', 'asset', 'chainId', 'invoiceDigest', 'issuedAt', 'stealthAddress', 'txHash'];
@@ -176,7 +194,6 @@ export function signReceiptOp(payload: unknown): ModuleResult<ScopedKeyOperation
   return make('receipt-sign', {
     role: 'invoice-sign',
     purpose: 'receipt.sign',
-    needsSpendPublic: false,
     run: (lent) => signReceipt(snap, need(lent, 'invoice-sign')),
   });
 }
@@ -197,7 +214,6 @@ export function verifyStealthControlOp(
   return make('verify-control', {
     role: 'spend',
     purpose: 'sweep.verify-control',
-    needsSpendPublic: true,
     run: (lent, pub) => {
       const viewingSecret = need(lent, 'view');
       const derived = deriveStealthSecret(snap, { viewingSecret, spendingSecret: need(lent, 'spend') }, { ignoreViewTag });

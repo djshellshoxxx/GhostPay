@@ -19,6 +19,7 @@ export const REFUSAL_CODES = Object.freeze([
   'ROLE_MISMATCH',
   'OPERATION_UNKNOWN',
   'ROLE_KEY_REUSE',
+  'PERSONA_KEY_REUSE',
   'KEY_MISMATCH',
   'KEY_UNAVAILABLE',
   // Lifetime / binding

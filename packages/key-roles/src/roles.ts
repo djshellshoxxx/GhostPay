@@ -67,7 +67,8 @@ export const ROLE_SECRET_NEEDS = Object.freeze({
 export const ROLE_PUBLIC_BINDING = Object.freeze({
   view: Object.freeze(['view', 'spend'] as const),
   spend: Object.freeze(['spend', 'view'] as const),
-  'invoice-sign': Object.freeze(['invoice-sign'] as const),
+  // Invoice signing is bound to the owner's meta-address (spend + view public keys), as apps/web invoiceCreate does.
+  'invoice-sign': Object.freeze(['invoice-sign', 'spend', 'view'] as const),
 } satisfies Readonly<Record<SecretRole, readonly SecretRole[]>>);
 
 /** Roles whose handles are single-use and capped at {@link SPEND_HANDLE_MAX_TTL_MS} (spec section 6). */

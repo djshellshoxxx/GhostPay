@@ -6,7 +6,7 @@
  * the operation exactly once and return its result unchanged are refused before a value is published.
  */
 import { parseCompressedPoint } from '@ghostpay/core-crypto';
-import { snapshotContext } from './context.js';
+import { isAborted, snapshotContext } from './context.js';
 import { handleState, issueHandle, type HandleState } from './handle.js';
 import { validateGrant } from './grant.js';
 import { lookupOperation, type ScopedKeyOperation } from './operations.js';
@@ -74,6 +74,8 @@ export function createKeyRoleProvider(options: KeyRoleProviderOptions): KeyRoleP
   const owner = Object.freeze({});
   const live = new Set<HandleState>();
   const busy = new Set<SecretRole>();
+  /** Incremented by revokeAll; a run started under an older generation never publishes (review F2b). */
+  let generation = 0;
 
   const now = (): number => {
     const t: unknown = clock();
@@ -92,7 +94,7 @@ export function createKeyRoleProvider(options: KeyRoleProviderOptions): KeyRoleP
   function gate(raw: unknown): OperationContext {
     const ctx = snapshotContext(raw);
     if (ctx === undefined) throw new Refusal('INVALID_INPUT');
-    if (ctx.signal.aborted) throw new Refusal('ABORTED');
+    if (isAborted(ctx.signal)) throw new Refusal('ABORTED');
     if (now() > ctx.deadlineMs) throw new Refusal('DEADLINE');
     return ctx;
   }
@@ -142,33 +144,35 @@ export function createKeyRoleProvider(options: KeyRoleProviderOptions): KeyRoleP
     }
   }
 
-  function useSync<T>(
-    handle: unknown,
-    purpose: string,
-    operation: ScopedKeyOperation<T>,
-    ctxInput: OperationContext,
-  ): ModuleResult<T> {
+  /** Post-run binding check: undefined when the result may still be published, else the refusal. */
+  type Settle = () => RefusalCode | undefined;
+  type Ran<T> = { readonly ok: false; readonly refusal: ModuleResult<T> } | { readonly ok: true; readonly value: T; readonly settle: Settle };
+
+  function runOnce<T>(handle: unknown, purpose: string, operation: ScopedKeyOperation<T>, ctxInput: OperationContext): Ran<T> {
+    const no = (code: RefusalCode): Ran<T> => ({ ok: false, refusal: refuse(code) });
     try {
       const ctx = gate(ctxInput);
       const state = handleState(handle, owner);
-      if (state === undefined) return refuse('HANDLE_UNKNOWN');
-      if (state.revoked) return refuse('HANDLE_REVOKED');
-      if (state.consumed) return refuse('HANDLE_CONSUMED');
-      if (now() >= state.expiresAt) return refuse('HANDLE_EXPIRED');
+      if (state === undefined) return no('HANDLE_UNKNOWN');
+      if (state.revoked) return no('HANDLE_REVOKED');
+      if (state.consumed) return no('HANDLE_CONSUMED');
+      if (now() >= state.expiresAt) return no('HANDLE_EXPIRED');
       const entry = lookupOperation(operation);
-      if (entry === undefined) return refuse('OPERATION_UNKNOWN');
-      if (entry.purpose !== purpose) return refuse('PURPOSE_DENIED');
-      if (entry.role !== state.role) return refuse('ROLE_MISMATCH');
-      if (!state.purposes.includes(purpose)) return refuse('PURPOSE_DENIED');
+      if (entry === undefined) return no('OPERATION_UNKNOWN');
+      if (entry.purpose !== purpose) return no('PURPOSE_DENIED');
+      if (entry.role !== state.role) return no('ROLE_MISMATCH');
+      if (!state.purposes.includes(purpose)) return no('PURPOSE_DENIED');
       if (port.epoch() !== state.epoch || ctx.sessionEpoch !== state.epoch || keysChanged(state)) {
         state.revoked = true;
-        return refuse('EPOCH_MISMATCH');
+        return no('EPOCH_MISMATCH');
       }
-      if (busy.has(state.role)) return refuse('BUSY');
-      // The handle's bound identity, already proven equal to the port's current key by keysChanged above.
-      const spendPub = entry.needsSpendPublic ? state.publicKeys.spend : undefined;
-      if (entry.needsSpendPublic && spendPub === undefined) return refuse('KEY_UNAVAILABLE');
+      if (busy.has(state.role)) return no('BUSY');
+      // Public-only binding checks (e.g. the invoice pays this handle's own meta-address) run before anything is
+      // consumed or lent, against the identity bound at acquire and just proven unchanged by keysChanged.
+      const pub = state.publicKeys;
+      if (entry.precheck !== undefined && !entry.precheck(pub)) return no('KEY_MISMATCH');
       if (state.singleUse) state.consumed = true;
+      const startGeneration = generation;
 
       busy.add(state.role);
       // The port must call back exactly once and return the operation's own result.
@@ -181,7 +185,7 @@ export function createKeyRoleProvider(options: KeyRoleProviderOptions): KeyRoleP
         returned = port.lend(ROLE_SECRET_NEEDS[state.role], (lent) => {
           calls += 1;
           if (calls > 1) throw new Refusal('INTERNAL');
-          produced = entry.run(lent, spendPub === undefined ? {} : { spend: spendPub as never });
+          produced = entry.run(lent, pub);
           ran = true;
           return produced;
         });
@@ -190,32 +194,53 @@ export function createKeyRoleProvider(options: KeyRoleProviderOptions): KeyRoleP
       } finally {
         busy.delete(state.role);
       }
-      if (failure !== undefined) return refuse(failure);
-      if (calls === 0) return refuse('KEY_UNAVAILABLE');
-      if (calls > 1 || !ran || returned !== produced) return refuse('INTERNAL');
+      if (failure !== undefined) return no(failure);
+      if (calls === 0) return no('KEY_UNAVAILABLE');
+      if (calls > 1 || !ran || returned !== produced) return no('INTERNAL');
 
       const value = plainCopy(produced);
-      if (value === NOT_PLAIN) return refuse('SECRET_IN_RESULT');
-      // Anything that changed while the operation ran withholds the result. These are post-run outcomes: none is
+      if (value === NOT_PLAIN) return no('SECRET_IN_RESULT');
+      // Anything that changed since the run started withholds the result. These are post-run outcomes: none is
       // retryable, so a consumer never silently re-runs (and, for spend, re-authorizes) an operation that already ran.
-      if (ctx.signal.aborted) return refuse('ABORTED');
-      const t = now();
-      if (t > ctx.deadlineMs || t >= state.expiresAt) return refuse('STALE_RESULT');
-      if (state.revoked || port.epoch() !== state.epoch || keysChanged(state)) return refuse('STALE_RESULT');
-      return ok(value as T);
+      const settle: Settle = () => {
+        if (isAborted(ctx.signal)) return 'ABORTED';
+        const t = now();
+        if (t > ctx.deadlineMs || t >= state.expiresAt) return 'STALE_RESULT';
+        if (state.revoked || generation !== startGeneration) return 'STALE_RESULT';
+        if (port.epoch() !== state.epoch || keysChanged(state)) return 'STALE_RESULT';
+        return undefined;
+      };
+      return { ok: true, value: value as T, settle };
+    } catch (e) {
+      return { ok: false, refusal: fail(e) };
+    }
+  }
+
+  function settleNow<T>(ran: Ran<T>): ModuleResult<T> {
+    if (!ran.ok) return ran.refusal;
+    try {
+      const code = ran.settle();
+      return code === undefined ? ok(ran.value) : refuse(code);
     } catch (e) {
       return fail(e);
     }
   }
 
-  /** All checks and the run are synchronous; the promise only wraps the finished result. */
+  /**
+   * Checks and the run are synchronous (no secret is lent across an await). The binding checks run again when the
+   * returned promise settles, so an abort, lock, revokeAll or key change between the call and the consumer's await
+   * withholds the result (review F3). Consumers still recheck their own epoch before external effects (COMMON.md).
+   */
   function use<T>(
     handle: unknown,
     purpose: string,
     operation: ScopedKeyOperation<T>,
     ctxInput: OperationContext,
   ): Promise<ModuleResult<T>> {
-    return Promise.resolve(useSync(handle, purpose, operation, ctxInput));
+    const ran = runOnce(handle, purpose, operation, ctxInput);
+    const first = settleNow(ran);
+    if (!first.ok) return Promise.resolve(first);
+    return Promise.resolve().then(() => settleNow(ran));
   }
 
   function revoke(handle: unknown): void {
@@ -227,6 +252,7 @@ export function createKeyRoleProvider(options: KeyRoleProviderOptions): KeyRoleP
   }
 
   function revokeAll(): void {
+    generation += 1;
     for (const s of live) s.revoked = true;
     live.clear();
   }

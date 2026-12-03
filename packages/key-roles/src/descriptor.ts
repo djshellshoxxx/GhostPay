@@ -188,12 +188,18 @@ export function validateDescriptorSet(values: unknown): ModuleResult<readonly Ke
   if (first !== undefined && out.some((d) => d.profileScope !== first.profileScope)) return refuse('PROFILE_MISMATCH');
   if (new Set(out.map((d) => d.keyId)).size !== out.length) return refuse('INVALID_DESCRIPTOR');
   // Keyed by x-coordinate: the same key, or a key and its negation (n - d reveals d), under two roles is reuse.
+  // Persona scopes are independent (spec section 7): one key under two personas (or with and without one) links them.
   const roleOf = new Map<string, SecretRole>();
+  const personaOf = new Map<string, string>();
   for (const d of out) {
     const x = d.publicFingerprint.slice(FINGERPRINT_PREFIX.length + 2);
     const seen = roleOf.get(x);
     if (seen !== undefined && seen !== d.role) return refuse('ROLE_KEY_REUSE');
     roleOf.set(x, d.role);
+    const persona = d.personaScope ?? '';
+    const seenPersona = personaOf.get(x);
+    if (seenPersona !== undefined && seenPersona !== persona) return refuse('PERSONA_KEY_REUSE');
+    personaOf.set(x, persona);
   }
   return ok(Object.freeze(out));
 }
@@ -233,7 +239,8 @@ export function describeSessionPublic(
     if (hex === undefined) return refuse('INVALID_INPUT');
     hexes.push(hex);
   }
-  if (new Set(hexes).size !== hexes.length) return refuse('ROLE_KEY_REUSE');
+  // x-coordinate comparison: equal keys or a key and its negation across roles.
+  if (new Set(hexes.map((h) => h.slice(2))).size !== hexes.length) return refuse('ROLE_KEY_REUSE');
   const e = epochString(epoch);
   if (e === null) return refuse('INVALID_INPUT');
   if (e === undefined || !isScopeId(profileScope)) return refuse('INVALID_DESCRIPTOR');
@@ -244,7 +251,8 @@ export function describeSessionPublic(
   ];
   const out: KeyDescriptorV1[] = [];
   for (const [i, [role, prefix]] of specs.entries()) {
-    const keyId = `${prefix}-${e}`; // at most 13 + 20 chars: always a valid scope id
+    // Role-only ids: the descriptor's own epoch field carries the epoch; repeating it here added nothing.
+    const keyId = prefix;
     out.push(freezeDescriptor(role, keyId, profileScope, undefined, hexes[i] as string, e));
   }
   return ok(Object.freeze(out));
