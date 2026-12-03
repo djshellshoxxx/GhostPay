@@ -49,4 +49,17 @@ describe('settings import -> Settings -> Scan with a WebSocket RPC', () => {
     expect(opened.length).toBeGreaterThan(0);
     expect(opened.every((u) => u.startsWith('https://'))).toBe(true);
   }, 30_000);
+
+  it('clears the WebSocket refusal as soon as the import input changes', async () => {
+    const user = userEvent.setup();
+    renderApp(makeServices());
+    await user.click(nav('Settings'));
+    const input = within(panel()).getByLabelText('Or paste QR text');
+    const wss = JSON.stringify({ format: 'ghostpay-settings', v: 2, settings: { rpcUrls: { '84532': 'wss://rpc2.example/ws' } } });
+    fireEvent.change(input, { target: { value: wss } });
+    await user.click(within(panel()).getByRole('button', { name: 'Use pasted text' }));
+    await within(panel()).findByText(/WebSocket \(wss:\/\/ or ws:\/\/\) RPC address.*Nothing was applied/);
+    fireEvent.change(input, { target: { value: 'not a settings code' } });
+    expect(within(panel()).queryByText(/WebSocket \(wss:\/\/ or ws:\/\/\) RPC address/)).toBeNull();
+  });
 });

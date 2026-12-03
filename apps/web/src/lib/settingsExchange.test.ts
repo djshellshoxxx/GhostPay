@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_SETTINGS, type Settings } from './settings';
+import { DEFAULT_SETTINGS, sanitizeSettings, type Settings } from './settings';
 import {
   applySettingsExchange, buildSettingsExport, DEFAULT_EXPORT_SECTIONS, defaultExchangeSelection, EXCHANGE_SECTIONS, exportSectionAvailable,
   exportSettingsExchange, needsTrustConfirmation, parseSettingsExchange, previewSettingsExchange, selectionChangesSomething,
@@ -89,6 +89,13 @@ describe('settings exchange: parse', () => {
       expect((caught as { translation?: { key?: string } } | undefined)?.translation?.key).toBe('error.settingsExchange.websocketRpc');
       expect(String((caught as Error).message)).toMatch(/WebSocket .* Nothing was applied/);
     }
+  });
+  it('reports exporting a stored legacy wss second RPC as an export failure, not as an import refusal', () => {
+    const s = sanitizeSettings({ rpcUrls: { '84532': 'https://rpc.test' }, rpcUrlsSecondary: { '84532': 'wss://legacy.example/ws' } });
+    let caught: unknown;
+    try { exportSettingsExchange(s, ['rpcUrlsSecondary'], [84532]); } catch (e) { caught = e; }
+    expect((caught as { translation?: { key?: string } } | undefined)?.translation?.key).toBe('settings.exchange.exportFailed');
+    expect(String((caught as Error | undefined)?.message)).not.toMatch(/Nothing was applied/);
   });
 });
 

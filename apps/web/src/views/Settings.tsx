@@ -296,7 +296,8 @@ function SettingsExchangeSection({ onApplied }: { readonly onApplied: (next: Set
   };
 
   const select = (patch: SettingsExchangeSelection): void => { setSelection((current) => ({ ...current, ...patch })); setConfirming(false); };
-  const discard = (): void => { setPreview(undefined); setConfirming(false); };
+  // New import input or a discarded review also clears the last import message (e.g. a WebSocket refusal).
+  const discard = (): void => { setPreview(undefined); setConfirming(false); setMessage(undefined); };
   const doApply = (): void => {
     if (preview === undefined) return;
     let next: SettingsData;
