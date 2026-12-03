@@ -1,0 +1,81 @@
+# P13 FHE + ZK hybrid research and CT-1 qualification: handoff 2026-12-03
+
+Status: **experimental, default off, synthetic local fixtures only, not independently reviewed, not deployed.** Nothing
+here activates confidential payments, authorizes settlement, deploys a contract or moves funds. All reviews below are
+AI-assisted, not an independent professional audit.
+
+- Repository: djshellshoxxx/GhostPay
+- Branch: `nodata/friendly-hamilton-of2le4`, stacked on the canonical P13 candidate PR #844
+  (`privacy/p13-audit-fixes-20261203`, head `d5c08682`, open draft, not merged).
+- Commits on this branch: `92cbc487` (claim), `402eff33` (phase C: implementation), `118c5bff` (claim paths),
+  `adbaf766` (phase D: qualification evidence and docs); phase E review fixes pending.
+- Node v22.23.5, Linux, 4 cores. No Zama relayer, RPC, key host or testnet was contacted.
+
+## Decisions (proposed, owner acceptance required)
+
+[ADR-0030](../adr/ADR-0030-p13-confidential-amount-modes.md), status Proposed:
+
+1. Keep exactly three modes: **Standard**, **Confidential amounts (FHE with input proofs)**, **Shielded settlement
+   (ZK)**. Only Standard is selectable in this build; the other two are never displayed or offered.
+2. **Verifiable FHE: no-go for this phase.** No candidate proves fhEVM's parameters, has maintained code with an
+   independent audit, or fits a static browser client without a Zama protocol change (research note section 5).
+3. **Distinct FHE + ZK hybrid: no-go.** Revisit only on the triggers in ADR-0030 (research note section 6).
+4. **FHE first.** CT-1 (Zama fhEVM / ERC-7984) is completed with its native, mandatory ZK input proofs, which are part
+   of CT-1 and not a separate or stronger mode. The shielded pool stays dormant.
+5. **Mode binding.** Seller-signed confidential terms bind the mode to the invoice; the invoice format is unchanged.
+   Absent terms mean Standard; present terms that fail are refused, never read as Standard.
+
+## Deliverables
+
+| # | Deliverable | Where |
+|---|---|---|
+| 1 | Research notes | [HYBRID_FHE_ZK_RESEARCH_20261203.md](../future/modules/P13-confidential-amounts/HYBRID_FHE_ZK_RESEARCH_20261203.md) |
+| 2 | Source-pinned protocol comparison | research note sections 2, 3.2, 5, 6; CT-0..CT-6 table in `docs/remote/privacy-specs/confidential-tokens.md` section 3 (reused) |
+| 3 | ADR | [ADR-0030](../adr/ADR-0030-p13-confidential-amount-modes.md) (Proposed) and the `ADR-LOG.md` pointer |
+| 4 | Native input-proof qualification | [QUALIFICATION_20261203.md](../future/modules/P13-confidential-amounts/QUALIFICATION_20261203.md); `src/backends/zama-proof.ts`; `DEVIATIONS.md` P13-15..P13-18 |
+| 5 | vFHE feasibility | research note section 5; ADR-0030 decision 2 |
+| 6 | Hybrid go/no-go | research note section 6; ADR-0030 decision 3 |
+| 7 | Mode explanations | [PRIVACY_MODES.md](../future/modules/P13-confidential-amounts/PRIVACY_MODES.md); `src/future/p13/modes.ts`, `copy.ts` |
+| 8 | Implementation and tests | `packages/confidential-amounts` (see "Implementation" below) |
+| 9 | Fuzz, stress, security, audit, bug-hunt and QA evidence | `evidence/` (fuzz ledger, mutation, benchmark); phase E review below |
+| 10 | Recovery and interop evidence | A09 test, browser regression, KAT and SDK differential (QUALIFICATION sections) |
+| 11 | Consolidation and post-merge record | below: blocked |
+| 12 | Remaining audit, approval and activation requirements | QUALIFICATION "Remaining professional audit, approval and activation requirements"; ADR-0030 "Gates before activation" |
+
+## Implementation
+
+- `src/backends/zama-proof.ts`: structural checks of the encrypted-input handle, the input proof and the KMS decryption
+  proof, plus the euint64 cleartext range; fixed error messages that never contain handles or amounts.
+- `src/backends/zama.ts`: every SDK result passes those checks before use; the decrypt chain guard runs before any key
+  request.
+- `src/calldata.ts`: `assertProofBytes` (even-length hex, at most 65,536 bytes) before encoding pay and finalize calls.
+- `src/backends/zama-sdk.ts`: the FHE public key and CRS are pinned by sha256 and injected; encryption off the local
+  chain is refused while they are unpinned; the SDK chain preset must equal the manifest; the cleartext runtime is
+  refused for payments.
+- `src/future/p13/modes.ts`, `terms.ts`: the three-mode catalogue and signed confidential terms bound to the invoice;
+  a present but failing term never falls back to Standard; a settlement offer must equal the bound mode.
+
+## Verification
+
+Pending: final checks run after the phase E fixes.
+
+## Phase E review (AI-assisted)
+
+In progress: six AI-assisted reviews with adversarial verification of each finding.
+
+## Consolidation and merge (deliverable 11): blocked
+
+- Consolidating into PR #844 means pushing to `privacy/p13-audit-fixes-20261203` or opening a stacked PR. This session
+  may push only to its own branch, and creating a pull request was refused earlier, so neither was done.
+- Merging into main and post-merge qualification on the merged main SHA need owner integration authority. Not done.
+- To consolidate: the owner opens a draft PR from `nodata/friendly-hamilton-of2le4` into
+  `privacy/p13-audit-fixes-20261203` (or authorizes the push), then reruns the full CI on #844.
+
+## Blockers needing the owner
+
+1. Permission to run solc 0.8.28 (or an approved solc source) for the Hardhat suite, the R-1 replay test and the
+   on-chain differential corpus (`DEVIATIONS.md` P13-20).
+2. PR or push authorization for consolidation into #844; merge authority for main.
+3. ADR-0030 acceptance and owner decisions D1-D8 (`IMPLEMENTATION.md` section 8).
+4. Independent professional cryptographic and contract audits before any activation.
+5. A separately authorized live Sepolia qualification (code-hash, FHE key and CRS pins, signer counts and thresholds).
