@@ -148,6 +148,12 @@ export class MockRpc {
       this.blockedOrigins.push(url.origin);
       return route.abort('blockedbyclient');
     });
+    // context.route does not see WebSockets, and the DNS rule does not stop a raw-IP ws:// URL. The app opens
+    // no WebSocket, so every one is refused (never connected to any server) and recorded as a harness error.
+    if (guard) await context.routeWebSocket(() => true, (ws) => {
+      this.blockedOrigins.push(new URL(ws.url()).origin);
+      ws.close({ code: 1008, reason: 'blocked by the verification harness' });
+    });
     await context.route(`${this.url}/**`, async (route) => {
       const req = route.request();
       if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS });
