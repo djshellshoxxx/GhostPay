@@ -37,7 +37,11 @@ out="${1:-}"
 [ "$#" -eq 1 ] && [[ "$out" = /* ]] || die "usage: build-pages.sh /absolute/new/output/dir"
 [ ! -e "$out" ] && [ ! -L "$out" ] || die "output path already exists: $out"
 case "/$out/" in */../*|*/./*) die "output path must be normalized (no . or .. components): $out" ;; esac
-case "$out/" in "$ROOT/apps/web/"*) die "output must not be inside apps/web" ;; esac
+# Resolve both sides (collapses '//', follows symlinked parents) before the prefix check.
+command -v realpath >/dev/null || die "realpath not found"
+out_real="$(realpath -m -- "$out")" || die "cannot resolve output path: $out"
+web_real="$(realpath -m -- "$ROOT/apps/web")" || die "cannot resolve $ROOT/apps/web"
+case "$out_real/" in "$web_real/"*) die "output must not be inside apps/web: $out" ;; esac
 command -v node >/dev/null || die "node not found"
 # NO_COLOR/FORCE_COLOR: Playwright's webServer exports FORCE_COLOR=1, which makes `node -p` print ANSI escapes.
 [ "$(NO_COLOR=1 FORCE_COLOR=0 node -p 'Number(process.versions.node.split(".")[0])')" -ge 22 ] || die "node >= 22 required"
