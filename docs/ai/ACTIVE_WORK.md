@@ -9,6 +9,36 @@ Owned paths: `docs/handoffs/PAGES_INTERRUPTED_PAYMENT_VERIFICATION.md` (journal 
 file changed.
 Acceptance: documentation matches `duplicateAttemptJournal.ts`; the qualification record states commands and real
 outcomes; no source, stopped-product, dependency, contract or workflow change.
+# Seller recovery-file recognition repair carried onto #773 — 2026-12-02 UTC
+
+Worker: Claude Code subagent on the existing branch `ux/nov28-recovery` (PR #773), from head `03c13775`; main `b462329e`.
+No new branch or PR; normal push only; the lead integrates.
+Donors (refs untouched): #789 `integration/owner-priority-20261128` `8ce1298f`, which #818
+`integration/core-consolidation-20261201` `560245e7` contains unchanged for these paths. Carry only the recovery-recognition
+repair: CR-3/UX-01 `70782493` (cherry-pick `-x`), the `8ce1298f` merge-resolution hunks in `recoveryFile.ts`, its unit test
+and `recovery-file-picker.spec.ts`, and the `b37a9700` master-backup row of `apps/web/help.html` with its static check.
+Not carried: scanner, payment safety, browser readiness, chain-adapter, settings, receipts, invoice entry, home guide,
+keyboard links and CR-1.
+Owned paths: those files, `packages/ux-vault/src/stealth-export-portable*`, `apps/web/src/lib/{stealthExport,paymentKeyExport}.ts`,
+a new seeded fuzz test beside `recoveryFile.test.ts`, `docs/specs/18-stealth-keypair-export-formats.md` (one sentence),
+`apps/web/e2e/static-help.spec.ts` (one case), this entry and `docs/handoffs/RECOVERY_RECOGNITION_20261202.md`.
+Acceptance: classify keystore, master backup, keypair and public files before any passphrase; refuse malformed,
+oversized, truncated, wrong-type, BOM/UTF-16 and unknown files without a passphrase field; report a later format version as
+unsupported; preserve sole-copy safety (IDLE-M1), identity/chain binding and existing formats; help.html tells the truth.
+Baseline failures owned elsewhere (PR #798): npm audit (ws/viem) and the CDL palette / forced-colors axe e2e from `b462329e`.
+Also owned: one paragraph in `docs/user/recover-stealth-payment-keys.md`. Status 2026-12-02: carried, merged with main,
+tested; commands, results and the remaining baseline items are in `docs/handoffs/RECOVERY_RECOGNITION_20261202.md`.
+
+---
+
+# Unified seller recovery file entry — 2026-11-28 UTC
+
+Worker: Codex recovery on `ux/nov28-recovery` from `70458ebe` for the UX audit recommendations.
+Owned paths: seller key recovery view and component, recovery-file recognition and tests, its localized strings, and the recovery acceptance spec.
+Acceptance: identify the supported seller backup before requesting a passphrase, preserve each importer's validation and key ownership safeguards, require explicit action, and reject unknown or ambiguous files.
+PR #773 qualification worker on `qa/773-picker-cases`, starting at `de411e8`, owns the recovery-file fixture and browser recovery cases. Check all four file types in fresh contexts and confirm their restored identities and key scopes.
+
+---
 
 # Static guide footer keyboard navigation
 
@@ -20,6 +50,124 @@ Base: `70458ebe3ae4a5502d7c39ae25d37342dbde971b`. With JavaScript disabled, Ente
 The follow-up on PR #768 starts at `0d7d069da7e0145b8a373e45de150e82744713ca` and adds
 the `<noscript>` navigation in `apps/web/index.html` to this claim. With JavaScript disabled,
 the first Tab must reveal the skip link, Enter must focus main, and the next Tab must reach the inline help guide.
+# Owner-requested sweep browser assertion follow-up — 2026-11-28
+
+Worker: ChatGPT coordinator 7127cc2b05b6, privacy_status review worker. Branch: `fix/owner-sweep-browser-20261128`. Exact donor: #774, `329e59eb2272d46c4548c1da2db967a5134848ca`, on `qa/direct-sweep-live-clock-20261128`. Current main inspected: `0934ea094cb1db90293b74d2d1e9d9324e09a883`.
+
+Owned paths: the assertions after transaction handoff in `apps/web/e2e/core-journey.spec.ts` and this additive claim. The existing donor owner and source branch remain untouched. This separate follow-up does not select a sweep implementation or supersede #772.
+
+Acceptance: match the current UI after an unresolved direct-sweep broadcast by requiring the signing control to be absent and the review control to be disabled. Preserve raw transaction, nonce, destination, recovered signer, transaction hash, journal and final single-broadcast checks. Run affected lint and web typecheck; report browser execution as unavailable unless actually run. No production, contract, fee, dependency, activation, main, original-branch or lease change. Independent review precedes publication; any future draft targets the exact donor branch, not main.
+
+Validation: dependency setup and `npm run build:libs` passed; affected-spec ESLint passed; `GHOSTPAY_LOCAL_BUILD_PROFILE=lean npm run build -w @ghostpay/web` passed its web TypeScript check, artifact build and 18-file bundle scan. Independent source review approved the two assertions and preservation of the transaction/journal checks. Both donor browser failures were confirmed at the obsolete disabled-sign-control assertion. No local browser journey or installed external-wallet acceptance was executed; the unavailable browser executable was not installed. Hosted full/lean checks on the resulting head remain required.
+
+# Direct sweep review clock qualification — 2026-11-28
+
+Codex owns the live review-clock regression and its signing-path fix on `qa/direct-sweep-live-clock-20261128`, based on `primary/sweep-review-20261128` at `e0b8dafd`. The branch uses synthetic RPC responses for verification.
+
+## Home recovery shortcut and sample invoice
+
+Codex owns branch `pages/recovery-sample-mobile-qa`, based on `0934ea094cb1db90293b74d2d1e9d9324e09a883`. Own the new Home controls, their small integration points in the Home and seller navigation, new locale keys and mobile journey tests. Acceptance covers opening the existing encrypted-keystore importer, a read-only sample with no wallet requests, and touch/browser qualification. Independent follow-up to the single approved Pages release.
+
+## ERC-20 Pages payment and recovery qualification, November 28
+
+Codex continues PR #753 on `test/erc20-pages-recovery-20261127-27c1`, from
+PR head `1d7bd4ea` and main `70458ebe`. Owned paths are the existing ERC-20
+workflow, its report collector regressions, and ERC-20-specific browser tests.
+Acceptance requires both token modes on three managed engines, all eight cases
+in each lane, a complete verified artifact, and recovery of the original funds.
+
+# ERC-20 browser qualification continuation — 2026-11-27 UTC
+
+Coordinator: ChatGPT `1b5b61042913`, continuing the owner's existing #753 task on
+`test/erc20-pages-recovery-20261127-27c1`, not creating a new remote branch.
+Prior head `94b6b5f86bd836461c54cd3f5c5783c731687110`; current main
+`b890a76603b924829fdbe2b4fb2c5626f0cf4e36` incorporated with both parents retained.
+The original implementation handoff reported no ongoing worker and authorized
+continuing the collector/integration gap. Live head and discussion checks found
+no intervening writer; the separate integration coordinator had left this branch
+untouched pending that continuation. The current owner request renews this work.
+
+Own only `.github/workflows/erc20-browser-qualification.yml`, new
+`scripts/beta/erc20-report-membership.mjs`, its focused tests in
+`scripts/tests/erc20-report-membership.test.mjs`, this additive claim, the existing
+ERC-20 handoff and `tasks/{plan,todo}.md`. Preserve original browser/fixture/config
+changes from #753 and all current main behavior. Do not edit #742, #665, the native
+Pages harness or P14 checkpoint-atomicity implementation.
+
+Acceptance: enforce all eight expected case identities exactly once for each
+plain/permit and Chromium/Firefox/WebKit lane; reject missing, duplicate,
+substituted, malformed, skipped and retried cases; bind public evidence to the
+exact primary test; regression-first implementation, independent review, current
+candidate browser evidence and applicable hosted checks. Preserve evidence
+sanitization and source/build binding. No product, dependency, contract,
+deployment or stopped-feature activation. No integration lease is held.
+
+---
+
+# ERC-20 Pages browser payment and fresh-profile recovery qualification — 2026-11-27 UTC
+
+Coordinator: ChatGPT `27c1c13e68a7`; branch `test/erc20-pages-recovery-20261127-27c1`.
+Base: main `c9177f57bc7293fa7a461cfc663c38cc7fe63bf2`. The owner requested continuation
+of the browser-journey design after reviewing qualification candidate #751
+`48254ae02edad512ee37ae072fa4215c947fceb8`. This is a separate test/fixture lane;
+it does not merge that composition or claim any other worker's runtime fixes.
+
+Owned paths: new `apps/web/e2e/devnet/erc20.ts`, `apps/web/e2e/devnet/erc20Ui.ts`,
+`apps/web/e2e/erc20-pages-devnet.spec.ts`, `apps/web/e2e/erc20-pages-boundaries.spec.ts`,
+new `.github/workflows/erc20-browser-qualification.yml`, the additive ERC-20 selection
+and engine configuration in `apps/web/playwright.pages-devnet.config.ts`, the new-spec
+exclusion in `apps/web/playwright.config.ts`, this additive claim, and new
+`docs/handoffs/ERC20_BROWSER_QUALIFICATION_20261127.md`.
+
+Ownership refresh inspected all 155 open PR changed-file inventories. These proposed
+new paths and config hunks have no identified competing claim. Preserve the existing
+`scripts/beta/browser-devnet.sh`, `e2e/devnet/{chain,pages,ui}.ts`, native Pages spec,
+manifest helper and Pages workflow byte-for-byte: older open PRs retain their claims.
+Fixture, browser-spec and CI workers use separate worktrees; only the coordinator integrates.
+
+Acceptance: the actual lean Pages build under `/GhostPay/` drives real local-Anvil
+ERC-20 approval/permit payments, confirmation-gated scan evidence, explicit matching,
+invoice-bound receipts and an actual downloaded seller-keystore restore into a fresh
+browser before spending the original token payment. Prove zero-gas refusal followed
+by an explicit local native top-up and one recovered direct sweep, truthful interruption
+states, and no duplicate payment. Plain/permit fixtures reuse existing test contracts
+at allowlisted addresses on disposable loopback Anvil only. No production contract,
+allowlist, chain scope, dependency, custody, deployed service or stopped-product change.
+No essential test skip counts as a pass. Record exact source/artifact identity and actual
+browser results. Run focused checks, independent review and current-head required CI;
+integration requires a fresh ownership/lease check. No integration lock is held by this claim.
+
+---
+# November 28 Pacific — stress evidence integrity continuation
+
+Worker: ChatGPT root with separate implementation and review agents. Branch:
+`fix/stress-evidence-continuation-20261129`, based on PR #765 head
+`b0a0ced51aec158c72b811782f999b7b97f2b122`. Current main inspected:
+`0934ea094cb1db90293b74d2d1e9d9324e09a883`.
+
+Scope: finish the four open review groups on #765 in an isolated child for the
+existing stress owner's review. Parent branch, main and integration lease remain
+under their existing owners; this claim does not transfer that ownership.
+Owned paths: `scripts/stress/{reporter,run-browser,replay-launch,diagnostics}.mjs`,
+`scripts/stress/replay-browser.config.mts`, focused `scripts/tests/stress-*.test.mjs`,
+this additive entry and `docs/handoffs/STRESS_EVIDENCE_CONTINUATION_20261129.md`.
+Root owns reporter/prefix recovery and existing runner tests; the diagnostics
+agent owns run-browser/diagnostics and a new diagnostics test file; the launch
+agent owns replay-launch/config and a new launch test file. Review is read-only.
+
+Acceptance: refuse reused result output without altering previous records;
+preserve and identify the fsynced complete prefix across short writes; required
+diagnostic persistence failures cause a nonzero run; preserve sanitized stderr
+line boundaries and final fragments; report the same executable the replay
+configuration selects. Add bounded synthetic regressions and run existing
+stress checks. Preserve zero retries and all payment/recovery assertions. No
+production app, contract, dependency, workflow, release, deployment or excluded
+product changes. Actual browser-crash attribution and the unexecuted engine
+matrix remain separate qualification obligations.
+
+# November 28 — stress replay qualification
+
+Codex on `ci/765-stress-replay-qa-nov28`, base `3e633f55e100fcb32eca7262919b9b8a413cbceb`. Scope covers the reporter and replay project configuration. Each browser must use its own executable and diagnostics must preserve the last successful step.
 
 # Recorded low residuals (web) — 2026-11-27 UTC
 
@@ -5432,3 +5580,25 @@ respective owners. Use disposable fixtures and record only sanitized results.
 ## November 27 audit — approved Pages payment origin
 
 Worker Codex origin, branch `audit/nov27-origin-87060`, base `b890a76603b924829fdbe2b4fb2c5626f0cf4e36`. Own the Pages build origin, lean manifest and wallet gates, smoke origin checks, corresponding workflow arguments, docs and regressions. Preserve the signed manifest, on-chain read-back, shared-testnet decision and explicit local fixture. Acceptance requires zero wallet requests on origin mismatch, working approved-origin payment and manifest-free demo, and an independent post-deployment origin check. Coordinate workflow hunks with the deployment archive worker.
+
+## November 27 stress replay runner — 2026-11-28 UTC
+
+- Worker: Codex stress investigation; isolated branch `fix/stress-runner-volume-crash`; base main `b890a76603b924829fdbe2b4fb2c5626f0cf4e36`.
+- Owned paths: new `scripts/stress/**`, new `scripts/tests/stress-replay-runner.test.mjs`, new `docs/handoffs/GHOSTPAY_STRESS_REPLAY_20261127.md`, and this additive claim. Do not modify production payment, recovery, keystore, or E2E assertion code; do not alter Playwright worker count, retries, or cryptographic cost.
+- Scope: preserve the six journeys and six-tab workload from `GhostPay_Stress_Test_Evidence_2026-11-27.zip`; make results output configurable and case records durable/incremental; on output errors exit nonzero and expose completed/failed/unrun counts on stderr; capture safe step/crash/disconnect, browser-version, stderr and process-resource diagnostics without wallet/backup secrets.
+- Ownership check: current open-PR list (147 entries) checked; #753 touches the shared Playwright config, #309 is historical QA evidence, #373 is native-browser qualification. None owns the new `scripts/stress/**` paths. Existing `ACTIVE_WORK.md` has no stress-runner claim. Recheck PR files and branch heads before opening/updating the PR.
+- Acceptance: injected results-write failure after several case records remains detectable, previously completed JSONL records remain readable, stderr reports counts, and normal output succeeds; original six browser journeys run three times on Chromium/Firefox/WebKit with retries disabled, then Chromium runs at two workers with overlapping six-tab journal work. If original crashes do not reproduce, keep them unresolved and report the actual executable/build, commands, last step, browser stderr and available process evidence; do not infer a cause from clean reruns.
+- Coordination: integration lock branch observed at generation 77, released. No lock acquisition or main merge is part of this task.
+
+---
+
+# Integration stack `integration/ux-recovery-stack-20261203` (PR #842) — 2026-12-03 UTC
+
+Worker: Claude (cloud session W-C) for the lead. Branch from main `09af80e3`; no integration lock, no main merge.
+Folded claims, now carried by this branch (closed when #842 lands): #773 (`3a7ce73ed`), #793 (`0f6d50de8`, carrying #774
+`329e59eb2`), #782 (`ce37c99f0`), #753 (`6bb0d3de7`), #797 (`6b4b5eb98`, carrying #765). Superseded and not merged here:
+#772/#794 (by #793), #764 (by #753). Left for restack after #818: #770, #780.
+Owned paths beyond those PRs' own: `eslint.config.js` (ignore the browser-injected `e2e/native-mobile/journey.js`),
+`.github/workflows/home-mobile-simulators.yml` (android-emulator-runner pinned to commit), `scripts/stress/redact.mjs`,
+`scripts/stress/diagnostics.mjs`, `scripts/stress/replay-browser.config.mts`, the sweep review disclosure
+(`sweep.direct.reviewNote`), `HomeWalkthroughs.tsx` sample fee, `recoveryFile.ts` newer-keystore message.
