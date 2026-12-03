@@ -26,7 +26,7 @@ import {
   syncHeaders,
   type HeaderStoreFor,
 } from './headers';
-import { parseRequestAmount } from './requestAmount';
+import { isUnfinishedAmount, parseRequestAmount } from './requestAmount';
 import { BTC_NETWORKS, btcNetwork, type BtcNetworkId } from './network';
 import { scanForPaymentsInWorker, type BtcScanWorkerFactory } from './scanWorkerClient';
 import { normalizeOracleConfig, type BtcOracleConfig } from './oracleSource';
@@ -229,6 +229,8 @@ export function BtcView(
   // A typed amount is parsed strictly (plain decimal, at most 8 places, 1 sat to the 21M supply) and never rounded.
   // Anything else shows an error and no payment link: a link that silently carries a different amount, or none, is unsafe.
   const requestAmount = useMemo(() => parseRequestAmount(amount), [amount]);
+  // Text such as '0' or '0.0' can still become valid: its error waits until the field loses focus.
+  const [amountLeft, setAmountLeft] = useState(false);
   const uri = useMemo(() => {
     if (wallet === undefined || !requestAmount.valid) return undefined;
     return paymentUri(wallet, requestAmount.sats);
@@ -697,10 +699,10 @@ export function BtcView(
             <CopyButton text={wallet.address} label={t('btc.wallet.copyAddress')} />
             <Field label={t('btc.request.amount')}>
               {(id) => (
-                <input id={id} inputMode="decimal" value={amount} onChange={(e) => { setAmount(e.target.value); }} />
+                <input id={id} inputMode="text" autoComplete="off" dir="ltr" value={amount} onChange={(e) => { setAmount(e.target.value); setAmountLeft(false); }} onBlur={() => { setAmountLeft(true); }} />
               )}
             </Field>
-            {!requestAmount.valid && <Notice kind="error">{t('btc.request.amountInvalid')}</Notice>}
+            {!requestAmount.valid && (amountLeft || !isUnfinishedAmount(amount)) && <Notice kind="error">{t('btc.request.amountInvalid')}</Notice>}
             {uri !== undefined && (
               <>
                 <h4>{t('btc.payment.heading')}</h4>
@@ -925,7 +927,7 @@ export function BtcView(
           )}
           <Field label={t('btc.sweep.feeLabel')} hint={t('btc.sweep.feeHint')}>
             {(id, d) => (
-              <input id={id} aria-describedby={d} inputMode="decimal" value={feeRate} onChange={(e) => { setFeeRate(e.target.value); clearReview(); }} />
+              <input id={id} aria-describedby={d} inputMode="text" autoComplete="off" dir="ltr" value={feeRate} onChange={(e) => { setFeeRate(e.target.value); clearReview(); }} />
             )}
           </Field>
           <button type="button" className="btn btn-primary" disabled={scanning || selected.length === 0 || destination.trim() === ''} onClick={doReview}>

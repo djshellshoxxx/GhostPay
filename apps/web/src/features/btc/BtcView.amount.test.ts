@@ -3,6 +3,10 @@ import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createElement } from 'react';
 import { describe, expect, it } from 'vitest';
+import en from '../../../locales/en.json';
+import es from '../../../locales/es.json';
+import ja from '../../../locales/ja.json';
+import ar from '../../../locales/ar.json';
 import { makeServices, renderWith } from '../../test/render';
 import { BtcView } from './BtcView';
 
@@ -48,5 +52,33 @@ describe('BTC receive request amount (BtcView.tsx:229-236)', () => {
     expect({ typed, uris, flagged }).toSatisfy(
       (r: { uris: string[]; flagged: boolean }) => r.uris.length === 0 || r.flagged,
     );
+  });
+
+  it('the amount input is a text field with no autocomplete and left-to-right digits (a comma keypad cannot be offered)', async () => {
+    const { field } = await walletWithAmountField();
+    expect(field.getAttribute('inputmode')).toBe('text');
+    expect(field.getAttribute('autocomplete')).toBe('off');
+    expect(field.getAttribute('dir')).toBe('ltr');
+  });
+
+  it.each([['en', en], ['es', es], ['ja', ja], ['ar', ar]] as const)('%s amountInvalid states the range and ASCII digits', (_l, cat) => {
+    const text = (cat as { messages: Record<string, string> }).messages['btc.request.amountInvalid'] ?? '';
+    expect(text).toContain('0.00000001');
+    expect(text).toContain('21000000');
+    expect(text).toContain('0.001');
+    expect(text).toContain('0-9');
+  });
+
+  it('does not flag zero-only text while it is being typed, but refuses it after the field is left', async () => {
+    const { user, field } = await walletWithAmountField();
+    await user.type(field, '0.');
+    expect(screen.queryAllByRole('alert')).toHaveLength(0);
+    expect(shownUris()).toHaveLength(0);
+    await user.tab();
+    expect(screen.queryAllByRole('alert').length).toBeGreaterThan(0);
+    expect(shownUris()).toHaveLength(0);
+    await user.clear(field);
+    await user.type(field, '1,');
+    expect(screen.queryAllByRole('alert').length).toBeGreaterThan(0);
   });
 });

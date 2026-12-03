@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_REQUEST_SATS, parseRequestAmount } from './requestAmount';
+import { MAX_REQUEST_SATS, isUnfinishedAmount, parseRequestAmount } from './requestAmount';
 
 /** Small seeded generator (mulberry32) so a failure is reproducible. */
 function rng(seed: number): () => number {
@@ -41,3 +41,9 @@ describe('parseRequestAmount', () => {
     }
   });
 });
+
+describe('isUnfinishedAmount', () => {
+  it.each(['0', '0.', '0.0', '00.0000000'])('treats %s as unfinished', (t) => { expect(isUnfinishedAmount(t)).toBe(true); });
+  it.each(['', '0.00000000', '0,', '1e2', '.', '1.', '0x', '0.5.'])('treats %s as final', (t) => { expect(isUnfinishedAmount(t)).toBe(false); });
+});
+
