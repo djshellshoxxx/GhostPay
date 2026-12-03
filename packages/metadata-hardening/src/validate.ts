@@ -123,12 +123,32 @@ export function findNonPlainMember(v: Record<string, unknown>, allowed: Readonly
   return undefined;
 }
 
+/** Own keys of a pristine `Array.prototype` (the same names in every realm). */
+const ARRAY_PROTOTYPE_KEYS: ReadonlySet<string | symbol> = new Set(Reflect.ownKeys(Array.prototype));
+
+/** True when `p` is a pristine `Array.prototype` of some realm (no added `toJSON` or other member). */
+function isPristineArrayPrototype(p: object): boolean {
+  const up: unknown = Object.getPrototypeOf(p);
+  if (up === null || !isPristineObjectPrototype(up as object)) return false;
+  const keys = Reflect.ownKeys(p);
+  return keys.length === ARRAY_PROTOTYPE_KEYS.size && keys.every((k) => ARRAY_PROTOTYPE_KEYS.has(k));
+}
+
 /**
- * Copies an array by index after checking that every element is an own data property (no getter
- * that could answer differently on a later read). The caller has already checked it is an array
- * without holes.
+ * Copies an array by index after checking that it is plain data: a pristine `Array.prototype`, no
+ * own key but indices and `length` (so no own `toJSON`), and every element an own data property
+ * (no getter that could answer differently on a later read). A serialiser such as `JSON.stringify`
+ * then sends exactly the copied elements. The caller has already checked it is an array without
+ * holes.
+ *
+ * @returns The copy, or `undefined` when the array is not plain data.
  */
 export function copyDataArray(list: readonly unknown[]): unknown[] | undefined {
+  const proto: unknown = Object.getPrototypeOf(list);
+  if (proto === null || !isPristineArrayPrototype(proto as object)) return undefined;
+  for (const k of Reflect.ownKeys(list)) {
+    if (k !== 'length' && !(typeof k === 'string' && /^(?:0|[1-9][0-9]*)$/.test(k))) return undefined;
+  }
   const out: unknown[] = [];
   for (let i = 0; i < list.length; i++) {
     const d = Object.getOwnPropertyDescriptor(list, i);

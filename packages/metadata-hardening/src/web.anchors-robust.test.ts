@@ -21,8 +21,8 @@ describe('MH-WEB-1 anchor lint: attribute tokenisation', () => {
     expect(findUnsafeAnchors('<a target="_self" target="_blank">')).toEqual([]);
     expect(findUnsafeAnchors('<a target="_blank" target="_self">')).toEqual([{ index: 0, reason: 'MISSING_REL' }]);
   });
-  it('matches the _blank keyword exactly (ASCII case-insensitive), not as a prefix', () => {
-    expect(findUnsafeAnchors('<a target="_blank2">')).toEqual([]);
+  it('checks every target except the same-context keywords (a name such as _blank2 opens a new context with opener)', () => {
+    expect(findUnsafeAnchors('<a target="_blank2">')).toEqual([{ index: 0, reason: 'MISSING_REL' }]);
     expect(findUnsafeAnchors('<a target="_BlAnK">')).toEqual([{ index: 0, reason: 'MISSING_REL' }]);
     expect(findUnsafeAnchors('<a target=_blank>')).toEqual([{ index: 0, reason: 'MISSING_REL' }]);
     expect(findUnsafeAnchors('<a target = "_blank" >')).toEqual([{ index: 0, reason: 'MISSING_REL' }]);
@@ -123,7 +123,7 @@ describe('MH-WEB-1 anchor lint: generated markup matches an independent oracle',
             const rel = relValue === undefined ? undefined : `rel=${a.q}${relValue}${a.q}`;
             const pair = a.order ? [tgt, rel] : [rel, tgt];
             for (const p of pair) if (p !== undefined) parts.push(p);
-            if (a.target?.toLowerCase() === '_blank') {
+            if (a.target !== undefined && !['', '_self', '_top', '_parent'].includes(a.target.toLowerCase())) {
               if (a.relTokens === undefined) expected.push({ index, reason: 'MISSING_REL' });
               else if (!a.relTokens.includes('noreferrer')) expected.push({ index, reason: 'MISSING_NOREFERRER' });
               else if (!a.relTokens.includes('noopener')) expected.push({ index, reason: 'MISSING_NOOPENER' });

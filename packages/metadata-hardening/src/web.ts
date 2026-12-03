@@ -115,8 +115,10 @@ function findEndTag(s: string, from: number, name: string): number {
 }
 
 /**
- * MH-WEB-1 R3: finds `<a>`/`<area>` tags with `target="_blank"` and without `rel` containing
- * `noreferrer` and `noopener`, and `<base target>` that would give every link a new browsing context.
+ * MH-WEB-1 R3: finds `<a>`/`<area>` tags whose `target` can open a new browsing context
+ * (`_blank` or any name; only empty, `_self`, `_top` and `_parent` are exempt) without `rel`
+ * containing `noreferrer` and `noopener`, and `<base target>` that would give every link a new
+ * browsing context.
  *
  * @remarks A forward tokeniser over HTML text, linear in its length: a lint aid, not an HTML
  * parser. It follows the HTML tokeniser where that decides what is a tag: comments, declarations
@@ -132,9 +134,9 @@ function findEndTag(s: string, from: number, name: string): number {
  * `<noscript>`), every later comment, CDATA section, `noscript` or raw-text element is reported as
  * `UNMODELLED_CONTENT` instead of being trusted (fail closed): foreign content, breakout and HTML
  * integration points are not modelled, so a page with an inline SVG and a later `<script>` or
- * comment needs a manual check. Not modelled: script double-escape. `target` matches the `_blank` keyword exactly (ASCII
- * case-insensitive); a value containing `&` may be a character reference and is treated as
- * `_blank` (conservative). `rel` splits on HTML whitespace only (a no-break space is not a
+ * comment needs a manual check. Not modelled: script double-escape. Every `target`
+ * except exactly empty, `_self`, `_top` or `_parent` (ASCII case-insensitive, not
+ * entity-decoded, so a character reference counts as a new context) is checked. `rel` splits on HTML whitespace only (a no-break space is not a
  * separator) and is not entity-decoded. It does not understand JSX: run it over rendered HTML.
  *
  * @throws {MetadataHardeningError} `INVALID_INPUT` for a non-string (never "no findings"),
@@ -163,6 +165,19 @@ interface ScanState {
 }
 
 const FOREIGN_ROOTS: ReadonlySet<string> = new Set(['svg', 'math']);
+
+/** Targets that stay in an existing browsing context (HTML "valid navigable target name or keyword"). */
+const SAME_CONTEXT_TARGETS: ReadonlySet<string> = new Set(['', '_self', '_top', '_parent']);
+
+/**
+ * True unless the raw `target` value is one of the same-context keywords (ASCII case-insensitive,
+ * compared exactly: `_self ` is a name). `_blank` and any other name can open a new browsing
+ * context, a named one with `window.opener`. A character reference is not decoded, so
+ * `&#95;self` counts as a new context (conservative).
+ */
+function opensNewContext(target: string): boolean {
+  return !SAME_CONTEXT_TARGETS.has(asciiLower(target));
+}
 
 /**
  * Tokenises one markup string into `state`. `splitNoscript` is true only at the top level, so
@@ -237,13 +252,12 @@ function scanMarkup(markup: string, state: ScanState, splitNoscript: boolean): v
       continue;
     }
     if (name === 'base') {
-      const t = attrs.target === undefined ? '' : asciiLower(attrs.target);
-      if (t !== '' && t !== '_self' && t !== '_top' && t !== '_parent') out.push({ index: state.index, reason: 'BASE_TARGET' });
+      if (attrs.target !== undefined && opensNewContext(attrs.target)) out.push({ index: state.index, reason: 'BASE_TARGET' });
       continue;
     }
     if (name !== 'a' && name !== 'area') continue;
     const idx = state.index++;
-    if (attrs.target === undefined || !(attrs.target.includes('&') || asciiLower(attrs.target) === '_blank')) continue;
+    if (attrs.target === undefined || !opensNewContext(attrs.target)) continue;
     if (attrs.rel === undefined) {
       out.push({ index: idx, reason: 'MISSING_REL' });
       continue;

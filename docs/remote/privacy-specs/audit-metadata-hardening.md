@@ -48,7 +48,7 @@ Ran in `packages/metadata-hardening` (2026-10-21): `npx vitest run --coverage` (
 
 ## Five-lens review 2026-12-03 (PR #813)
 
-AI-assisted self-review, not an independent audit. Five read-only lenses (cryptography; web and settings; EVM; Bitcoin; spec, claims and tests), 18 confirmed findings plus one found during re-verification (2 medium: tx-field allowlist bypass through inherited/hidden keys; `buildCsp` dropping `object-src`/`base-uri`/`form-action`/`worker-src`), all fixed with regression tests that fail before the fix. A separate agent re-verified them over three rounds and its bypasses of the first fixes were closed the same way. The Bitcoin items left open above (findings 8 and 9: PSBT parser round trip, silent-payment ordering) and BIP-326 are closed by tests added 2026-12-01. Details: [`packages/metadata-hardening/docs/audit-20261203.md`](../../../packages/metadata-hardening/docs/audit-20261203.md).
+AI-assisted self-review, not an independent audit. Five read-only lenses (cryptography; web and settings; EVM; Bitcoin; spec, claims and tests), 18 confirmed findings plus two found during re-verification (2 medium: tx-field allowlist bypass through inherited/hidden keys; `buildCsp` dropping `object-src`/`base-uri`/`form-action`/`worker-src`), all fixed with regression tests that fail before the fix. A separate agent re-verified them over four rounds and its bypasses of the first fixes were closed the same way. The Bitcoin items left open above (findings 8 and 9: PSBT parser round trip, silent-payment ordering) and BIP-326 are closed by tests added 2026-12-01. Details: [`packages/metadata-hardening/docs/audit-20261203.md`](../../../packages/metadata-hardening/docs/audit-20261203.md).
 
 ## Residual risk
 

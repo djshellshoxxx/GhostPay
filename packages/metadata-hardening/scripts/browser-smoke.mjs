@@ -211,7 +211,7 @@ try {
     const oracle = [];
     [...doc.querySelectorAll('a')].forEach((a, index) => {
       const target = a.getAttribute('target');
-      if (target === null || ascii(target) !== '_blank') return;
+      if (target === null || ['', '_self', '_top', '_parent'].includes(ascii(target))) return; // any other value can open a new context
       const rel = a.getAttribute('rel');
       if (rel === null) return oracle.push({ index, reason: 'MISSING_REL' });
       const tokens = ascii(rel).split(/[ \\t\\n\\f\\r]+/);

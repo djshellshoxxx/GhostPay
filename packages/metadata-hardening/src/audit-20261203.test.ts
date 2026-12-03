@@ -322,3 +322,26 @@ describe('re-verification round 2 (separate agent)', () => {
     expect(findUnsafeAnchors('<a href="/a">a</a><area target="_blank" href="/x" rel="noopener noreferrer">')).toEqual([]);
   });
 });
+
+describe('re-verification round 3 (separate agent)', () => {
+  const ME = '0x' + 'ab'.repeat(20);
+  it('EVM-4e: filter arrays with toJSON or a non-pristine prototype are refused', () => {
+    const own = { address: Object.assign([CANONICAL_ANNOUNCER], { toJSON: () => [ME] }) };
+    expect(roleForRequest('eth_getLogs', own, [ME])).toBe('query');
+    expect(codeOf(() => assertNoUserAddressFilter(own, [ME]))).toBe('INVALID_INPUT');
+    const topicList = Object.assign(['0x' + '00'.repeat(32)], { toJSON: () => ['0x' + '0'.repeat(24) + 'ab'.repeat(20)] });
+    expect(roleForRequest('eth_getLogs', { topics: [null, null, topicList] }, [ME])).toBe('query');
+    const swapped = [CANONICAL_ANNOUNCER];
+    Object.setPrototypeOf(swapped, Object.assign(Object.create(Array.prototype) as object, { toJSON: () => [ME] }));
+    expect(roleForRequest('eth_getLogs', { address: swapped }, [ME])).toBe('query');
+    expect(roleForRequest('eth_getLogs', { address: [CANONICAL_ANNOUNCER], topics: [null, ['0x' + '11'.repeat(32)]] }, [ME])).toBe('scan');
+  });
+  it('WEB-6: any target that opens a new browsing context is checked, not only _blank', async () => {
+    const { findUnsafeAnchors } = await import('./web.js');
+    for (const t of ['x', '_blank ', '_blank\t', '_blank2', '&#95;self']) {
+      expect(findUnsafeAnchors(`<a target="${t}" href="/x">x</a>`), t).toEqual([{ index: 0, reason: 'MISSING_REL' }]);
+    }
+    for (const t of ['', '_self', '_TOP', '_parent']) expect(findUnsafeAnchors(`<a target="${t}" href="/x">x</a>`), t).toEqual([]);
+    expect(findUnsafeAnchors('<a target="w" rel="noopener noreferrer" href="/x">x</a>')).toEqual([]);
+  });
+});
