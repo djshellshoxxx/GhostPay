@@ -15,14 +15,14 @@ Scanning means downloading every ERC-5564 announcement for a chain and testing e
 
 1. **Public provider chosen in Settings.** Easy, rate limited (`eth_getLogs` caps vary; the app defaults to 1000-block windows, "conservative defaults, not provider-verified"). The provider sees everything above with your IP.
 2. **Provider reached over Tor or a VPN.** Hides your IP from the provider, not your activity. Browser-level configuration; the app has no Tor mode (Feature 5 stage 1 is **not built**; SPEC_REVIEW previously said otherwise, corrected).
-3. **Your own full node** (execution client, for example Geth/Erigon/Nethermind/Reth) on a machine you control, exposed to the browser over HTTPS or WSS on localhost or your LAN. Nobody else sees queries. You still need an archive-capable range for logs from your start block; a node that has pruned history cannot serve old logs.
+3. **Your own full node** (execution client, for example Geth/Erigon/Nethermind/Reth) on a machine you control, exposed to the browser over HTTPS on localhost or your LAN. Nobody else sees queries. You still need an archive-capable range for logs from your start block; a node that has pruned history cannot serve old logs.
 4. **Your own node reached from outside through Tor onion service or a VPN** to sweep from untrusted networks.
 
 Run the node for the chain you scan (Sepolia, Base Sepolia today). Do not point GhostPay at an RPC you do not trust with your browsing identity.
 
 ## Using your own RPC in the app
 
-1. Settings > RPC endpoints: add `https://` or `wss://` URLs (plain `http://` and credentials in the URL are rejected). A local node needs a TLS front (for example Caddy with a local certificate) because the app only accepts https/wss and the page's CSP allows only `https:`/`wss:` connections.
+1. Settings > RPC endpoints: add `https://` URLs (plain `http://`, `wss://` and credentials in the URL are rejected). A local node needs a TLS front (for example Caddy with a local certificate) because the app only accepts https. The page's CSP also allows `wss:`, but no RPC transport uses it.
 2. The app calls `eth_chainId` on connect and rejects a wrong chain. Make sure CORS on your node/proxy allows the app origin (and only that origin).
 3. Settings are stored in `localStorage` as plain text, including any API key inside the URL. Use a URL without secrets, or a key restricted to your IP.
 4. Start block: block of your meta-address's first use. Resume from the checkpoint after the first scan.
