@@ -4,7 +4,7 @@ import { Field, Mono, Notice } from '../components/Common';
 import { StealthExportArchive } from '../components/StealthExportArchive';
 import { StealthExportPayment } from '../components/StealthExportPayment';
 import type { ExportRpc } from '../lib/paymentKeyExport';
-import { loadSettings } from '../lib/settings';
+import { loadEffectiveSettings } from '../lib/settings';
 import { ReceiptPanel } from '../components/ReceiptPanel';
 import { ReconciliationLedger } from '../components/ReconciliationLedger';
 import { useManifest } from '../components/Disclosure';
@@ -223,11 +223,11 @@ export function Scan(): ReactNode {
         // Every request of this scan re-checks the saved route it started with: its privacy settings, its cover choice,
         // the Settings RPC it uses and its second RPC. A change in this or another tab stops it before anything more is
         // sent.
-        const savedAtStart = loadSettings();
+        const savedAtStart = loadEffectiveSettings();
         const startRpcUrl = savedAtStart.rpcUrls[String(chainId)];
         const startSecondaryUrl = savedAtStart.rpcUrlsSecondary[String(chainId)];
         const assertScanPath = (): void => {
-          const saved = loadSettings();
+          const saved = loadEffectiveSettings();
           const cover = loadScanLanes(browserStorage());
           if (JSON.stringify(loadScanPrivacy(browserStorage())) !== scanPrivacySelection ||
               cover.unreadable === true || cover.matchCover !== lanes.matchCover ||
@@ -271,14 +271,14 @@ export function Scan(): ReactNode {
           return;
         }
         // The second RPC gets the same aligned announcement windows as the scan RPC, never the exact checkpoint range.
-        const secondary = rpc2 === undefined ? undefined : createWindowedScanClient(rpc2, { chain, announcer: manifest.manifest.announcer, router: manifest.manifest.router, policy: plan.window, sleep: services.sleep });
+        const secondary = rpc2 === undefined ? undefined : createWindowedScanClient(rpc2, { chain, announcer: manifest.manifest.announcer, router: manifest.manifest.router, policy: plan.window, sleep: services.sleep, signal: ctl.signal });
         assertScopeCurrent();
         // A stopped scan can still export its matches. Reuse only its verified client.
         // Check the saved route again before sending an address or returning an export.
         const assertScanRoute = (): void => {
           guardSession();
           if (JSON.stringify(loadScanPrivacy(browserStorage())) !== scanPrivacySelection ||
-              (plan.endpoint === undefined && loadSettings().rpcUrls[String(chainId)] !== selectedRpcUrl)) {
+              (plan.endpoint === undefined && loadEffectiveSettings().rpcUrls[String(chainId)] !== selectedRpcUrl)) {
             throw new UserFacingError({ key: 'error.paymentKeyExport.noRpc' });
           }
         };

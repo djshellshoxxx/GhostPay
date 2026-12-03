@@ -9,7 +9,7 @@ export function invoiceLinkClipboardDelay(value: unknown): InvoiceLinkClipboardD
   return INVOICE_LINK_CLIPBOARD_DELAYS_SEC.find((seconds) => seconds === value) ?? 0;
 }
 
-/** Non-secret preferences. RPC URLs are stored in plain text in this browser; the Settings page says so. */
+/** Non-secret preferences. RPC URLs are stored in plain text in this browser (unless marked session-only); the Settings page says so. */
 export interface Settings {
   readonly rpcUrls: Readonly<Record<string, string>>;
   /** Optional independent second provider per chain; its answers are compared with the primary at every scan checkpoint. */
@@ -46,6 +46,115 @@ export function checkRpcUrl(raw: string): string {
   } catch {
     throw new UserFacingError({ key: 'error.settings.rPCURLRejectedUseHttpsOrWssWithNoUsername' });
   }
+}
+
+// TM4 (salvaged from PR #222 72c4b533 and PR #249 221cfa0d): credential-looking endpoints and session-only retention.
+const SECRET_QUERY_NAME = /^(?:key|apikey|api[-_]?key|token|access[-_]?token|auth|authorization|secret|password|passwd|jwt|sig|signature|project[-_]?id)$/i;
+const SECRET_PATH_CONTEXT = /^(?:v[0-9]+|key|keys|token|apikey|api[-_]?key|auth|rpc|api)$/i;
+const SECRET_PATH_LABEL = /^(?:key|keys|token|access[-_]?token|apikey|api[-_]?key|auth|authorization|secret|password|passwd|jwt)$/i;
+
+function tokenLike(v: string, min: number): boolean {
+  return v.length >= min && /^[A-Za-z0-9_+/=-]+$/.test(v) && /[0-9]/.test(v) && /[A-Za-z]/.test(v);
+}
+
+/**
+ * Heuristic: does this RPC or relayer URL appear to carry a provider key in its path or query (`/v2/<token>`,
+ * `?apikey=`, a long hex or base64 segment)? A hit means the key would sit in plain text in this browser and be shown on
+ * screen. False negatives are possible; this is a warning aid, not a guarantee, and a miss is never treated as safe.
+ */
+export function rpcUrlLooksSecret(raw: string): boolean {
+  let u: URL;
+  try {
+    u = new URL(raw.trim());
+  } catch {
+    return false;
+  }
+  for (const [name, value] of u.searchParams) {
+    if (value !== '' && (SECRET_QUERY_NAME.test(name) || tokenLike(value, 20))) return true;
+  }
+  const segments = u.pathname.split('/').filter((x) => x !== '').map((segment) => {
+    try { return decodeURIComponent(segment); } catch { return segment; }
+  });
+  return segments.some((seg, i) => {
+    if (/^(?:0x)?[0-9a-f]{32,}$/i.test(seg)) return true;
+    if (tokenLike(seg, 24)) return true;
+    const prev = i > 0 ? segments[i - 1] : undefined;
+    return prev !== undefined && (SECRET_PATH_LABEL.test(prev) || (SECRET_PATH_CONTEXT.test(prev) && tokenLike(seg, 12)));
+  });
+}
+
+/**
+ * Endpoints the user chose to keep for this page session only. Module memory, never written to storage: `saveSettings`
+ * omits an entry whose slot, chain and normalized URL match, and settings exports omit it too. Reloading drops them.
+ */
+export type RpcSlot = 'primary' | 'secondary';
+const sessionOnly = new Map<string, string>();
+const sessionKey = (slot: RpcSlot, chainId: string): string => `${slot}:${chainId}`;
+
+/** Marks (url) or unmarks (undefined or empty) the slot/chain endpoint as session-only. Throws on an invalid URL. */
+export function setRpcSessionOnly(slot: RpcSlot, chainId: string, url: string | undefined): void {
+  if (url === undefined || url.trim() === '') sessionOnly.delete(sessionKey(slot, chainId));
+  else sessionOnly.set(sessionKey(slot, chainId), checkRpcUrl(url));
+}
+
+/** True when `url` (normalized) is the endpoint marked session-only for this slot and chain. */
+export function isRpcSessionOnly(slot: RpcSlot, chainId: string, url: string): boolean {
+  const saved = sessionOnly.get(sessionKey(slot, chainId));
+  if (saved === undefined) return false;
+  try { return saved === checkRpcUrl(url); } catch { return false; }
+}
+
+export function clearRpcSessionOnly(): void {
+  sessionOnly.clear();
+}
+
+/**
+ * This tab saved `saved` (a form save or an imported settings code): it is authoritative for this tab, so every
+ * session-only entry whose slot and chain now hold a different endpoint, or none, is dropped. A mark can then never name
+ * an endpoint the settings no longer use and later come back over another tab's save.
+ */
+export function retainSessionOnlyFor(saved: Settings): void {
+  for (const [key, url] of [...sessionOnly]) {
+    const [slot, chainId] = key.split(':') as [RpcSlot, string];
+    const current = (slot === 'primary' ? saved.rpcUrls : saved.rpcUrlsSecondary)[chainId];
+    let same: boolean;
+    try { same = current !== undefined && current !== '' && checkRpcUrl(current) === url; } catch { same = false; }
+    if (!same) sessionOnly.delete(key);
+  }
+}
+
+/**
+ * Another tab saved a different endpoint for a chain this tab keeps session-only: that tab's choice wins (see
+ * {@link withSessionOnlyRpc}) and this tab's entry is dropped, so it cannot come back if that endpoint is removed later.
+ */
+export function pruneSessionOnlyAgainst(stored: Settings): void {
+  for (const [key, url] of [...sessionOnly]) {
+    const [slot, chainId] = key.split(':') as [RpcSlot, string];
+    const other = (slot === 'primary' ? stored.rpcUrls : stored.rpcUrlsSecondary)[chainId];
+    if (other !== undefined && other !== '' && other !== url) sessionOnly.delete(key);
+  }
+}
+
+/**
+ * `s` plus this tab's session-only endpoints for chains `s` has no endpoint for. Saved settings never hold them, so
+ * anything that compares "the saved route" (Scan, Sweep, another tab's save) must look at this effective view or it
+ * would not see the endpoint this tab actually uses. A stored endpoint for the same chain (another tab's choice) wins.
+ */
+export function withSessionOnlyRpc(s: Settings): Settings {
+  if (sessionOnly.size === 0) return s;
+  const rpcUrls: Record<string, string> = { ...s.rpcUrls };
+  const rpcUrlsSecondary: Record<string, string> = { ...s.rpcUrlsSecondary };
+  for (const [key, url] of sessionOnly) {
+    const [slot, chainId] = key.split(':') as [RpcSlot, string];
+    const map = slot === 'primary' ? rpcUrls : rpcUrlsSecondary;
+    if (map[chainId] === undefined || map[chainId] === '') map[chainId] = url;
+  }
+  return { ...s, rpcUrls, rpcUrlsSecondary };
+}
+
+/** Saved settings as this tab uses them: storage plus this tab's session-only endpoints. */
+export function loadEffectiveSettings(storage?: Pick<Storage, 'getItem'>): Settings {
+  return withSessionOnlyRpc(loadSettings(storage));
 }
 
 /** Validates a relayer base URL (https only, no credentials, no query or fragment). */
@@ -173,7 +282,11 @@ export function saveSettings(s: Settings, storage: Pick<Storage, 'setItem'> | un
     if (storage === undefined) return false;
     // Structural typing permits callers to carry extra fields. Never persist those fields or their
     // toJSON hooks: this storage boundary is deliberately separate from encrypted key backups.
-    storage.setItem(SETTINGS_KEY, JSON.stringify(sanitizeSettings(s)));
+    const clean = sanitizeSettings(s);
+    // TM4: a session-only endpoint never reaches storage; every other endpoint is saved as before.
+    const strip = (slot: RpcSlot, map: Readonly<Record<string, string>>): Record<string, string> =>
+      Object.fromEntries(Object.entries(map).filter(([k, v]) => !isRpcSessionOnly(slot, k, v)));
+    storage.setItem(SETTINGS_KEY, JSON.stringify({ ...clean, rpcUrls: strip('primary', clean.rpcUrls), rpcUrlsSecondary: strip('secondary', clean.rpcUrlsSecondary) }));
     return true;
   } catch {
     return false;
