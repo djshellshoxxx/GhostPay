@@ -54,6 +54,7 @@ function SweepPanel(): ReactNode {
   const [mode, setMode] = useState<'relayer' | 'direct'>('relayer');
   const [balance, setBalance] = useState<bigint | undefined>(undefined);
   // Every balance lookup names this one-time address to the Settings RPC and needs its own click.
+  // Captured at mount: a change saved in another tab shows only after Sweep reopens (savedRoute still guards requests).
   const [privatePathRequired] = useState(() => privatePathForbidsDirect(loadScanPrivacy(browserStorage())));
   // A balance read names this one-time address to the Settings RPC. It is consented to for the settings this page was
   // opened with: when another tab has changed them, nothing is sent until Sweep is reopened with the current ones.
