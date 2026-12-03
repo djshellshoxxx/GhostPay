@@ -5701,3 +5701,29 @@ owner-stopped products (merchant-profile/GhostID reviewer excluded); keyboard, s
 hover-only information; static, no remote fonts; i18n keys in every locale; web build and bundle scan pass with the
 unmodified scanner; targeted Playwright (lean and full profiles, mobile viewport) pass.
 ---
+
+# Pay and RPC bug fixes from the 2026-12-03 bug hunt (#3, #4, #5) — 2026-12-03 UTC
+
+Worker: Claude cloud session W-K on `fix/pay-bughunt-20261203` from main `09af80e3412f94eda138c331cc270cfe7b6de1aa`.
+The task was assigned by the lead from `docs/engineering/BUG_HUNT_20261203.md` on `nodata/keen-babbage-gklp72` (`c7621908`).
+Draft PR only: no merge, no integration lock.
+
+Owned paths:
+- `packages/chain-adapters/src/rpc.ts` (`validateRpcUrl` scheme check only), its README line and `DEVIATIONS.md` item 19,
+  `rpc.test.ts`, and the new `rpcUrlTransportAgreement.test.ts`.
+- `apps/web/locales/*.json` (two RPC-URL strings), the `settings.ts` JSDoc, `settings.test.ts`, `settingsExchange.test.ts`
+  (wss fixtures changed to https), and the `net-transport` `fetchTransport.ts` JSDoc.
+- `apps/web/src/lib/errors.ts` (`PreparedPaymentStaleError`) and its three throw sites in `pay.ts` and `payExec.ts`.
+- `payExec.ts`: `ApprovalPlan.generation`, `approvalScope`, and `revokeApproval` returning the verified revoke's hash.
+- `views/Pay.tsx`: the stale branch in `onSend`'s catch, keeping the approval and its generation in `onPrepare`, and the
+  generation in `onRevoke`.
+- New tests `Pay.sendExpiryRecovery.test.ts` and `Pay.revokeReapprove.test.ts`, one `payExec.test.ts` case, and the
+  updated buffer-expiry case in `Pay.test.tsx`.
+
+Overlap: #834 (W-G) edits `Pay.tsx` around lines 592 and 1130. The hunks here are separate and minimal.
+
+Acceptance:
+- Each bug has a regression test that fails on main and passes here.
+- Stale prepared payments are never sent, and stale state never prompts the wallet.
+- Re-preparing is offered only when no wallet request for the payment was ever made or recorded.
+- Duplicate-attempt protection (L2-I3) still refuses a repeat within one approval generation.

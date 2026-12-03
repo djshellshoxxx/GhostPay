@@ -293,7 +293,7 @@
         <details>
           <summary title="Open or close the explanation of endpoint validation and fail-closed behaviour.">Technical details: endpoint validation and fail-closed behaviour</summary>
           <div class="technical">
-            <p>Endpoint validation accepts https (and wss, which the browser transport refuses). Requests omit credentials and refuse redirects. The optional second provider is used for verification only when it is set. The app's verification check compares each covered read and does not retry, so a mismatch is not hidden. The library also contains a reconciled client that retries once after a short pause for tip races; the app does not use it. On a mismatch the deployment becomes unverified, so payments stop.</p>
+            <p>Endpoint validation accepts https only. Requests omit credentials and refuse redirects. The optional second provider is used for verification only when it is set. The app's verification check compares each covered read and does not retry, so a mismatch is not hidden. The library also contains a reconciled client that retries once after a short pause for tip races; the app does not use it. On a mismatch the deployment becomes unverified, so payments stop.</p>
           </div>
         </details>
       </section>

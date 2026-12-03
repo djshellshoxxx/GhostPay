@@ -32,7 +32,7 @@ import {
 } from '@ghostpay/chain-adapters';
 import { checkExpiry, type ExpiryStatus, type Invoice, type ParsedInvoice } from '@ghostpay/invoice-schema';
 import { decodeFunctionData, decodeFunctionResult, encodeFunctionData, getAddress, recoverAddress } from 'viem/utils';
-import { UserFacingError, displayMessage, type MessageDescriptor } from './errors';
+import { PreparedPaymentStaleError, UserFacingError, displayMessage, type MessageDescriptor } from './errors';
 import type { MessageKey } from '../i18n/catalog';
 import type { Translator } from '../i18n/translator';
 import { fiatDecimals, formatFiat, formatUnits } from './format';
@@ -349,10 +349,10 @@ export async function assertBufferStillSufficient(built: BuiltPayment, rpc: Pick
   // includes the L1 data and operator fee reserve, re-read now for the transfer the quote priced.
   const l2 = calculateBuffer({ estimatedSweepGas: quote.gasLimit, maxFeePerGas: sweepFeeFields(gasPrice).maxFeePerGas, safetyBps: 0n });
   // L2 gas alone already too high: refused without reading the fee oracle.
-  if (l2 > built.tx.value) throw new UserFacingError({ key: 'error.pay.gasPricesRoseSinceTheBufferWasQuotedSoThe' });
+  if (l2 > built.tx.value) throw new PreparedPaymentStaleError('buffer', { key: 'error.pay.gasPricesRoseSinceTheBufferWasQuotedSoThe' });
   const reserve = findChain(rpc.chainId)?.opStack === true ? await bufferFeeReserve(rpc, quote.gasLimit, gasPrice, quote.opStackReserve?.sweep) : 0n;
   if (l2 + reserve > built.tx.value) {
-    throw new UserFacingError({ key: 'error.pay.gasPricesRoseSinceTheBufferWasQuotedSoThe' });
+    throw new PreparedPaymentStaleError('buffer', { key: 'error.pay.gasPricesRoseSinceTheBufferWasQuotedSoThe' });
   }
 }
 
@@ -363,7 +363,7 @@ export async function assertBufferStillSufficient(built: BuiltPayment, rpc: Pick
 export function assertPreparedBufferFresh(built: BuiltPayment, nowSeconds: number): void {
   const quote = builtBufferQuotes.get(built);
   if (quote !== undefined && nowSeconds >= quote.expiresAt) {
-    throw new UserFacingError({ key: 'error.pay.theGasBufferQuoteExpiredBeforeSendingNothingWasSent' });
+    throw new PreparedPaymentStaleError('buffer', { key: 'error.pay.theGasBufferQuoteExpiredBeforeSendingNothingWasSent' });
   }
 }
 

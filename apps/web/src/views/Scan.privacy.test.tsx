@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { screen, waitFor, within } from '@testing-library/react';
 import { encodeMetaAddress, generateKeySet } from '@ghostpay/core-crypto';
+import { validateRpcUrl } from '@ghostpay/chain-adapters';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { clearSession, generateSession } from '../lib/session';
@@ -126,6 +127,23 @@ describe('Scan privacy (spec 10)', () => {
     const scans = secondary.calls.filter((c) => c.method === 'eth_getLogs' && (c.params[0] as { address?: string }).address?.toLowerCase() === FAKE_ANNOUNCER.toLowerCase());
     expect(scans.length).toBeGreaterThan(0);
     for (const c of scans) expect((c.params[0] as { fromBlock: bigint }).fromBlock % 1000n).toBe(0n);
+  });
+
+  it('blocks, scanning nothing, when a stored second RPC is a WebSocket URL an earlier version accepted (bug hunt #3)', async () => {
+    generateSession();
+    window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ rpcUrls: { '84532': 'https://rpc.test' }, rpcUrlsSecondary: { '84532': 'wss://rpc2.test/ws' } }));
+    const primary = chainWithLogs(84532, 2500, []);
+    // Like the real services: an RPC URL the validator refuses cannot be opened.
+    const createRpc: Services['createRpc'] = (_c, url) => Promise.resolve().then(() => {
+      validateRpcUrl(url);
+      return withManifestChain(primary);
+    });
+    const user = await openScan(makeServices({ loadManifest: loaded, createRpc }));
+    await user.type(screen.getByLabelText('Start block'), '0');
+    await user.click(screen.getByRole('button', { name: 'Start scan' }));
+    await screen.findByText(/Scan blocked: the second RPC configured for this chain could not be used/);
+    expect(screen.queryByText(/Finished\./)).toBeNull();
+    expect(primary.calls.filter((c) => c.method === 'eth_getLogs')).toHaveLength(0);
   });
 
   it('blocks instead of scanning directly when the private path is required but the transport is Direct', async () => {

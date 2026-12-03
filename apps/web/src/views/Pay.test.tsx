@@ -977,10 +977,27 @@ describe('Pay: validity is rechecked before the initial approval', () => {
     expect(document.body.textContent).toContain(`0x${'9'.repeat(64)}`);
     expect(document.body.textContent).not.toMatch(/Nothing was sent/i);
     expect(screen.queryByText('Token approval needed first')).toBeNull();
+    if (expiry === 'invoice') {
+      // An expired invoice cannot be prepared again: the confirmed approval stays revocable in place.
+      expect(screen.getByRole('button', { name: 'Revoke approval' })).toBeTruthy();
+      await t.user.click(screen.getByRole('button', { name: 'Send payment in my wallet' }));
+      await screen.findByText(/approval was confirmed.*but no payment was sent/i);
+      expect(screen.getByText('Token approval confirmed')).toBeTruthy();
+      expect(wallet.calls.filter((c) => c.method === 'eth_sendTransaction')).toHaveLength(1);
+      return;
+    }
+    // Bug hunt #4: a stale buffer drops the stale build (no Send of it remains) and offers preparing again. The
+    // confirmed approval stays revocable meanwhile.
+    expect(screen.queryByRole('button', { name: 'Send payment in my wallet' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Revoke approval' })).toBeTruthy();
-    await t.user.click(screen.getByRole('button', { name: 'Send payment in my wallet' }));
-    await screen.findByText(/approval was confirmed.*but no payment was sent/i);
-    expect(screen.getByText('Token approval confirmed')).toBeTruthy();
+    const again = screen.queryByRole('button', { name: 'Prepare payment' }) ?? screen.getByRole('button', { name: 'Continue' });
+    if (again.textContent === 'Continue') await t.user.click(again);
+    await t.user.click(await screen.findByRole('button', { name: 'Prepare payment' }));
+    await screen.findByRole('heading', { name: 'Final check before your wallet' }, { timeout: 5000 });
+    // The confirmed approval is reused and still revocable; it is never requested again.
+    expect(screen.getByRole('button', { name: 'Revoke approval' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Send payment in my wallet' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Approve exactly/ })).toBeNull();
     expect(wallet.calls.filter((c) => c.method === 'eth_sendTransaction')).toHaveLength(1);
   });
 
