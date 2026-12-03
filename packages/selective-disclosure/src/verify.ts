@@ -9,6 +9,7 @@ import type {
   Claim,
   DisclosedValues,
   EvidenceOutcome,
+  HexString,
   NonClaim,
   ReasonCode,
   StatementId,
@@ -39,35 +40,137 @@ function result(
   };
 }
 
-function validContext(ctx: unknown, modules: ReadonlyMap<StatementId, StatementModule>): StatementModule | undefined {
-  if (!isPlainObject(ctx)) return undefined;
-  const statement = ctx['statement'];
-  if (typeof statement !== 'string' || !(STATEMENT_IDS as readonly string[]).includes(statement)) return undefined;
-  const module = modules.get(statement as StatementId);
-  if (module === undefined) return undefined;
-  const { audience, challenge, challengeIssuedAtSec, nowSec, maxAgeSec, clockSkewSec, replay } = ctx;
-  if (typeof audience !== 'string' || !AUDIENCE_RE.test(audience) || audience.trim() !== audience) return undefined;
-  if (parseHex(challenge, 32) === undefined) return undefined;
-  if (!isSafeUint(nowSec)) return undefined;
-  if (!isSafeUint(maxAgeSec) || maxAgeSec < 1 || maxAgeSec > MAX_VALIDITY_SEC) return undefined;
-  if (clockSkewSec !== undefined && (!isSafeUint(clockSkewSec) || clockSkewSec > 3600)) return undefined;
-  if (!isSafeUint(challengeIssuedAtSec) || challengeIssuedAtSec > nowSec + (clockSkewSec ?? DEFAULT_SKEW)) {
-    return undefined;
+const DEFAULT_REPLAY_TIMEOUT_MS = 5_000;
+const MAX_REPLAY_TIMEOUT_MS = 60_000;
+const MAX_SNAPSHOT_DEPTH = 6;
+
+type Consume = (key: HexString, expiresAtSec: number) => Promise<'consumed' | 'already-consumed' | 'unavailable'>;
+
+/** Immutable copy of the caller's context. Every later step reads only this; caller objects are never touched again. */
+interface ContextSnapshot {
+  readonly module: StatementModule;
+  readonly statement: StatementId;
+  readonly audience: string;
+  readonly challenge: HexString;
+  readonly challengeIssuedAtSec: number;
+  readonly nowSec: number;
+  readonly maxAgeSec: number;
+  readonly clockSkewSec: number | undefined;
+  readonly replayTimeoutMs: number;
+  readonly consume: Consume | undefined;
+  readonly expectations: unknown;
+}
+
+/**
+ * Deep-copies expectations into plain frozen objects/arrays, reading each property exactly once. Capability ports
+ * (`port`) are captured as a frozen `{ lookup }` whose function is read once. Anything else non-plain throws.
+ */
+function snapshotValue(v: unknown, key: string, depth: number): unknown {
+  if (depth > MAX_SNAPSHOT_DEPTH) throw new TypeError('too deep');
+  if (typeof v !== 'object' || v === null) {
+    if (typeof v === 'function' || typeof v === 'symbol' || typeof v === 'bigint') throw new TypeError('bad value');
+    return v;
   }
-  if (isPlainObject(replay) && replay['policy'] === 'reusable-evidence') {
-    if (!hasExactKeys(replay, ['policy'])) return undefined;
-  } else if (isPlainObject(replay) && replay['policy'] === 'single-use') {
-    if (!hasExactKeys(replay, ['policy', 'store'])) return undefined;
-    const store = replay['store'] as { consume?: unknown } | null | undefined;
-    if (typeof store !== 'object' || store === null || typeof store.consume !== 'function') return undefined;
-  } else {
-    return undefined;
+  if (key === 'port') {
+    const port = v as { lookup?: unknown };
+    const lookup = port.lookup;
+    if (typeof lookup !== 'function') throw new TypeError('bad port');
+    const fn = (q: unknown, signal: unknown): unknown => Reflect.apply(lookup, port, [q, signal]) as unknown;
+    return Object.freeze({ lookup: fn });
   }
-  if (!('expectations' in ctx)) return undefined;
+  if (Array.isArray(v)) {
+    const out: unknown[] = [];
+    const len = v.length;
+    if (len > 1024) throw new TypeError('too long');
+    for (let i = 0; i < len; i++) out.push(snapshotValue((v as unknown[])[i], '', depth + 1));
+    return Object.freeze(out);
+  }
+  if (!isPlainObject(v)) throw new TypeError('not plain');
+  const out: Record<string, unknown> = {};
+  for (const k of Object.keys(v)) {
+    Object.defineProperty(out, k, {
+      value: snapshotValue(v[k], k, depth + 1),
+      enumerable: true,
+      writable: false,
+      configurable: false,
+    });
+  }
+  return Object.freeze(out);
+}
+
+/**
+ * Step 0. Reads each caller property exactly once into a frozen snapshot; any throw (hostile getter, Proxy trap)
+ * is BAD_CONTEXT. Returns the registered module (when the statement is known) even on failure, for result shaping.
+ */
+function snapshotContext(
+  ctx: unknown,
+  modules: ReadonlyMap<StatementId, StatementModule>,
+): { snap?: ContextSnapshot; module?: StatementModule } {
+  let known: StatementModule | undefined;
   try {
-    return module.validateExpectations(ctx['expectations']) ? module : undefined;
+    if (!isPlainObject(ctx)) return {};
+    const statement = ctx['statement'];
+    if (typeof statement !== 'string' || !(STATEMENT_IDS as readonly string[]).includes(statement)) return {};
+    const module = modules.get(statement as StatementId);
+    if (module === undefined) return {};
+    known = module;
+    const audience = ctx['audience'];
+    const challenge = ctx['challenge'];
+    const challengeIssuedAtSec = ctx['challengeIssuedAtSec'];
+    const nowSec = ctx['nowSec'];
+    const maxAgeSec = ctx['maxAgeSec'];
+    const clockSkewSec = ctx['clockSkewSec'];
+    const replayTimeoutIn = ctx['replayTimeoutMs'];
+    const replay = ctx['replay'];
+    const hasExpectations = 'expectations' in ctx;
+    const expectationsIn = ctx['expectations'];
+    if (typeof audience !== 'string' || !AUDIENCE_RE.test(audience) || audience.trim() !== audience) return { module };
+    if (typeof challenge !== 'string' || parseHex(challenge, 32) === undefined) return { module };
+    if (!isSafeUint(nowSec)) return { module };
+    if (!isSafeUint(maxAgeSec) || maxAgeSec < 1 || maxAgeSec > MAX_VALIDITY_SEC) return { module };
+    if (clockSkewSec !== undefined && (!isSafeUint(clockSkewSec) || clockSkewSec > 3600)) return { module };
+    if (!isSafeUint(challengeIssuedAtSec) || challengeIssuedAtSec > nowSec + (clockSkewSec ?? DEFAULT_SKEW)) {
+      return { module };
+    }
+    let replayTimeoutMs = DEFAULT_REPLAY_TIMEOUT_MS;
+    if (replayTimeoutIn !== undefined) {
+      if (!isSafeUint(replayTimeoutIn) || replayTimeoutIn < 1 || replayTimeoutIn > MAX_REPLAY_TIMEOUT_MS) {
+        return { module };
+      }
+      replayTimeoutMs = replayTimeoutIn;
+    }
+    let consume: Consume | undefined;
+    if (isPlainObject(replay) && replay['policy'] === 'reusable-evidence') {
+      if (!hasExactKeys(replay, ['policy'])) return { module };
+    } else if (isPlainObject(replay) && replay['policy'] === 'single-use') {
+      if (!hasExactKeys(replay, ['policy', 'store'])) return { module };
+      const store = replay['store'] as { consume?: unknown } | null | undefined;
+      if (typeof store !== 'object' || store === null) return { module };
+      const fn = store.consume;
+      if (typeof fn !== 'function') return { module };
+      consume = (k, e) => Reflect.apply(fn, store, [k, e]) as ReturnType<Consume>;
+    } else {
+      return { module };
+    }
+    if (!hasExpectations) return { module };
+    const expectations = snapshotValue(expectationsIn, '', 0);
+    if (!module.validateExpectations(expectations)) return { module };
+    const snap: ContextSnapshot = Object.freeze({
+      module,
+      statement: statement as StatementId,
+      audience,
+      challenge: challenge as HexString,
+      challengeIssuedAtSec,
+      nowSec,
+      maxAgeSec,
+      clockSkewSec,
+      replayTimeoutMs,
+      consume,
+      expectations,
+    });
+    return { snap, module };
   } catch {
-    return undefined;
+    return known === undefined ? {} : { module: known };
   }
 }
 
@@ -92,17 +195,29 @@ async function runEvidence(
   }
 }
 
+/** Rejects after `ms`; always clears its timer. A late settlement of `fn` is ignored (and its rejection swallowed). */
+async function withTimeout<T>(fn: () => Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => reject(new Error('timeout')), ms);
+  });
+  const call = fn();
+  call.catch(() => undefined);
+  try {
+    return await Promise.race([call, timeout]);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
+}
+
 export function createVerifier(modules: readonly StatementModule[]): Verifier {
   const registry = new Map<StatementId, StatementModule>();
   for (const m of modules) registry.set(m.id, m);
 
   return async (text, ctxIn) => {
-    const ctx = ctxIn;
-    const ctxModule = validContext(ctxIn, registry);
-    if (ctxModule === undefined) {
-      const known = isPlainObject(ctxIn) ? registry.get((ctxIn as { statement?: StatementId }).statement as StatementId) : undefined;
-      return result('invalid', 'BAD_CONTEXT', known);
-    }
+    const { snap: ctx, module: known } = snapshotContext(ctxIn, registry);
+    if (ctx === undefined) return result('invalid', 'BAD_CONTEXT', known);
+    const ctxModule = ctx.module;
 
     // 1. envelope
     const parsed = parseEnvelope(text, registry);
@@ -138,6 +253,9 @@ export function createVerifier(modules: readonly StatementModule[]): Verifier {
     if (now - ctx.challengeIssuedAtSec > ctx.maxAgeSec || now - c.issuedAt > ctx.maxAgeSec) {
       return fail('stale', 'TOO_OLD');
     }
+    if (check.notBeforeSec !== undefined && check.notBeforeSec > now + skew) {
+      return fail('invalid', 'ATTESTATION_NOT_YET_VALID');
+    }
     if (check.notAfterSec !== undefined && now >= check.notAfterSec) return fail('stale', 'ATTESTATION_EXPIRED');
 
     // 6. evidence
@@ -151,12 +269,12 @@ export function createVerifier(modules: readonly StatementModule[]): Verifier {
     }
 
     // 7. replay, last
-    if (ctx.replay.policy === 'single-use') {
-      let outcome: 'consumed' | 'already-consumed' | 'unavailable';
+    if (ctx.consume !== undefined) {
+      let outcome: unknown;
       try {
-        outcome = await ctx.replay.store.consume(
-          replayKey(env.statement, ctx.challenge, ctx.audience),
-          c.expiresAt,
+        outcome = await withTimeout(
+          async () => ctx.consume?.(replayKey(env.statement, ctx.challenge, ctx.audience), c.expiresAt),
+          ctx.replayTimeoutMs,
         );
       } catch {
         return fail('indeterminate', 'REPLAY_STORE_UNAVAILABLE');

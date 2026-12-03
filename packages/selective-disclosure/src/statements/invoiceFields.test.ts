@@ -5,6 +5,7 @@ import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { invoiceDigest, parseStrictJson, type Invoice } from '@ghostpay/invoice-schema';
 import { CURVE_ORDER, canonicalBytes, parseHex, toHex } from '../encoding.js';
+import { createVerifier } from '../verify.js';
 import { SelectiveDisclosureError, ENVELOPE_SCHEMA, type HexString, type StatementContext } from '../types.js';
 import { NOW, pubHex, sampleInvoice, secretKey, seededRng } from '../testutil/invoice.testutil.js';
 import {
@@ -660,5 +661,148 @@ describe('F4 canonical paths and strings', () => {
       ),
     ).toBe('BAD_INPUT');
     expect(code(() => leafAttest([{ path: 'a', value: 1 }, { path: 'b', value: 1 }]))).toBe('NONE');
+  });
+});
+
+describe('review repairs R2/R3/R4/R9/R10', () => {
+  const code = (f: () => unknown): string => {
+    try {
+      f();
+    } catch (e) {
+      return e instanceof SelectiveDisclosureError ? e.code : `NON-SDE:${String(e)}`;
+    }
+    return 'NONE';
+  };
+  const constRng = (byte: number) => ({
+    getRandomValues<T extends ArrayBufferView | null>(a: T): T {
+      if (a !== null) new Uint8Array(a.buffer, a.byteOffset, a.byteLength).fill(byte);
+      return a;
+    },
+  });
+  const sequenceRng = (chunks: Uint8Array[]) => {
+    let i = 0;
+    const fallback = seededRng('seq');
+    return {
+      getRandomValues<T extends ArrayBufferView | null>(a: T): T {
+        const next = chunks[i++];
+        if (next === undefined) {
+          if (a !== null) fallback.getRandomValues(a);
+          return a;
+        }
+        if (a !== null) new Uint8Array(a.buffer, a.byteOffset, a.byteLength).set(next);
+        return a;
+      },
+    };
+  };
+  const leaves = (n: number) => Array.from({ length: n }, (_, i) => ({ path: `f${String(i).padStart(3, '0')}`, value: i }));
+  const mk = (n: number, rng: ReturnType<typeof constRng>) => () =>
+    createInvoiceFieldAttestation({
+      issuerSecret: ISSUER,
+      holderPublicKey: HOLDER_PUB,
+      invoiceDigest: `0x${'22'.repeat(32)}`,
+      leaves: leaves(n),
+      issuedAt: NOW,
+      expiresAt: NOW + 5,
+      rng,
+    });
+
+  it('R2: constant-byte RNG -> RNG_FAILURE (repeated salt), incl. leaf count multiple of 8', () => {
+    for (const n of [1, 2, 8, 16, 120]) expect(code(mk(n, constRng(7)))).toBe('RNG_FAILURE');
+  });
+  it('R2: decoy equal to a field digest or a salt -> RNG_FAILURE', () => {
+    const salt = new Uint8Array(32).fill(1);
+    const dig = fieldDigest(salt, 'f000', 0);
+    expect(code(mk(1, sequenceRng([salt, dig])))).toBe('RNG_FAILURE');
+    expect(code(mk(1, sequenceRng([salt, salt])))).toBe('RNG_FAILURE');
+  });
+
+  it('R3: attestation issuedAt beyond skew -> invalid ATTESTATION_NOT_YET_VALID; check exposes notBeforeSec', async () => {
+    const future = createInvoiceFieldAttestation({
+      issuerSecret: ISSUER,
+      holderPublicKey: HOLDER_PUB,
+      invoice: sampleInvoice(),
+      issuedAt: NOW + 1000,
+      expiresAt: NOW + 5000,
+      rng: seededRng('f'),
+    });
+    const text = present(future, ['chainId']);
+    const r = stmt.check(bodyOf(text), EXP);
+    expect(r.ok && r.notBeforeSec).toBe(NOW + 1000);
+    const verify = createVerifier([stmt]);
+    const vctx = (now: number) => ({
+      statement: 'ghostpay.sd.invoice-fields' as const,
+      audience: CTX.audience,
+      challenge: CTX.challenge,
+      challengeIssuedAtSec: NOW - 60,
+      nowSec: now,
+      maxAgeSec: 3600,
+      replay: { policy: 'reusable-evidence' as const },
+      expectations: EXP,
+    });
+    expect(await verify(text, vctx(NOW))).toMatchObject({ status: 'invalid', reason: 'ATTESTATION_NOT_YET_VALID', established: [] });
+    expect((await verify(text, vctx(NOW + 700))).reason).not.toBe('ATTESTATION_NOT_YET_VALID');
+    // exactly at now + skew is still accepted
+    const edge = vctx(NOW + 1000 - 300);
+    expect((await verify(text, { ...edge, challengeIssuedAtSec: NOW - 60 })).reason).not.toBe('ATTESTATION_NOT_YET_VALID');
+  });
+
+  it('R4: memo with line break cannot be attested (BAD_INPUT); documented v1 limitation', () => {
+    const inv = sampleInvoice({ memo: 'line one\nline two' });
+    expect(code(() => invoiceFieldLeaves(inv))).toBe('BAD_INPUT');
+    expect(
+      code(() =>
+        createInvoiceFieldAttestation({ issuerSecret: ISSUER, holderPublicKey: HOLDER_PUB, invoice: inv, issuedAt: NOW, expiresAt: NOW + 5 }),
+      ),
+    ).toBe('BAD_INPUT');
+  });
+
+  it('R9: present rejects a forged/tampered attestation signature', () => {
+    const c = make('a');
+    const bad = { payload: c.attestation.payload, signature: (c.attestation.signature.slice(0, -2) + '00') as HexString };
+    expect(code(() => present({ ...c, attestation: bad }, ['chainId']))).toBe('SIGNATURE_INVALID');
+    const other = createInvoiceFieldAttestation({
+      issuerSecret: ISSUER,
+      holderPublicKey: HOLDER_PUB,
+      invoice: sampleInvoice(),
+      issuedAt: NOW,
+      expiresAt: NOW + 5,
+      rng: seededRng('z'),
+    });
+    const swapped = { payload: c.attestation.payload, signature: other.attestation.signature };
+    expect(code(() => present({ ...c, attestation: swapped }, ['chainId']))).toBe('SIGNATURE_INVALID');
+    const tampered = { payload: { ...c.attestation.payload, expiresAt: c.attestation.payload.expiresAt + 1 }, signature: c.attestation.signature };
+    expect(code(() => present({ ...c, attestation: tampered }, ['chainId']))).toBe('SIGNATURE_INVALID');
+  });
+  it('R9: hostile attestation / openings only ever throw SelectiveDisclosureError', () => {
+    const c = make('a');
+    const p = c.attestation.payload;
+    const junk: unknown[] = [
+      null,
+      undefined,
+      {},
+      { payload: null, signature: 'x' },
+      { payload: { ...p, fieldDigests: [1n] }, signature: c.attestation.signature },
+      { payload: { ...p, issuedAt: 1n }, signature: c.attestation.signature },
+      { payload: { ...p, fieldDigests: 5 }, signature: c.attestation.signature },
+      { payload: p, signature: 5 },
+    ];
+    for (const attestation of junk) {
+      const out = code(() => presentInvoiceFields({ attestation: attestation as never, openings: c.openings, select: ['chainId'], holderSecret: HOLDER, context: CTX }));
+      expect(out).not.toMatch(/^NON-SDE/);
+      expect(out).not.toBe('NONE');
+    }
+    for (const openings of [null, [null], [{ path: 'chainId', salt: 5, value: 1n }]]) {
+      const out = code(() => presentInvoiceFields({ attestation: c.attestation, openings: openings as never, select: ['chainId'], holderSecret: HOLDER, context: CTX }));
+      expect(out).not.toMatch(/^NON-SDE/);
+    }
+  });
+
+  it('R10: bad issuer signature wins over pin mismatch (design order 3 -> 4)', () => {
+    const c = make('a');
+    const good2 = bodyOf(present(c, SELECT));
+    const b = clone(good2);
+    b['attestation'].payload.issuerPublicKey = OTHER_PUB; // claims other key, signature by ISSUER
+    expect(reason(b)).toBe('SIGNATURE_INVALID');
+    expect(reason(good2, { issuerPublicKey: OTHER_PUB })).toBe('PIN_MISMATCH');
   });
 });

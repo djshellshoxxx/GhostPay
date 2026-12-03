@@ -27,6 +27,11 @@ export function parseEnvelope(
   } catch {
     return invalid('MALFORMED');
   }
+  try {
+    if (canonicalize(parsed) !== text) return invalid('NON_CANONICAL');
+  } catch {
+    return invalid('NON_CANONICAL');
+  }
   if (!hasExactKeys(parsed, ['schema', 'statement', 'version', 'method', 'body'])) return invalid('ENVELOPE_SCHEMA');
   if (parsed['schema'] !== ENVELOPE_SCHEMA) return invalid('ENVELOPE_SCHEMA');
   const statement = parsed['statement'];

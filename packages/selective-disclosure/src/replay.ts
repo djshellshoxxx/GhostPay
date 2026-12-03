@@ -24,6 +24,10 @@ export function replayKey(statement: string, challenge: HexString, audience: str
 /**
  * Bounded single-process store. Prunes expired entries; never evicts an unexpired key:
  * when full after pruning it reports 'unavailable'. `consume` is synchronous inside, hence atomic.
+ *
+ * `clock` MUST return unix SECONDS (same unit as `expiresAtSec`). Fail closed: a clock that is not a safe
+ * non-negative integer, or an entry with `expiresAtSec <= clock()` (e.g. a millisecond clock), yields 'unavailable'
+ * and stores nothing, so a replay can never slip through on a mis-configured clock.
  */
 export class MemoryReplayStore implements ReplayStore {
   private readonly entries = new Map<string, number>();
@@ -44,7 +48,14 @@ export class MemoryReplayStore implements ReplayStore {
   }
 
   private consumeSync(key: HexString, expiresAtSec: number): 'consumed' | 'already-consumed' | 'unavailable' {
-    const now = this.clock();
+    let now: number;
+    try {
+      now = this.clock();
+    } catch {
+      return 'unavailable';
+    }
+    if (!Number.isSafeInteger(now) || now < 0) return 'unavailable';
+    if (!Number.isSafeInteger(expiresAtSec) || expiresAtSec <= now) return 'unavailable';
     const existing = this.entries.get(key);
     if (existing !== undefined && existing > now) return 'already-consumed';
     if (existing !== undefined) this.entries.delete(key);

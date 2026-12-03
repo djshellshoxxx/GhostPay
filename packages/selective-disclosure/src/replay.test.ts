@@ -60,3 +60,28 @@ describe('MemoryReplayStore', () => {
     expect(() => new MemoryReplayStore(() => 0, 1.5)).toThrow(RangeError);
   });
 });
+
+describe('MemoryReplayStore fail-closed (R5)', () => {
+  it('expiresAtSec <= clock() -> unavailable and nothing stored', async () => {
+    const s = new MemoryReplayStore(() => 100);
+    expect(await s.consume(k(1), 100)).toBe('unavailable');
+    expect(await s.consume(k(1), 99)).toBe('unavailable');
+    expect(s.size).toBe(0);
+  });
+  it('millisecond clock vs seconds expiry -> unavailable', async () => {
+    const s = new MemoryReplayStore(() => 1_800_000_000_000);
+    expect(await s.consume(k(1), 1_800_000_600)).toBe('unavailable');
+    expect(await s.consume(k(1), 1_800_000_600)).toBe('unavailable');
+  });
+  it.each([Number.NaN, -1, 1.5, Number.POSITIVE_INFINITY, 2 ** 53])('bad clock output %s -> unavailable', async (v) => {
+    const s = new MemoryReplayStore(() => v);
+    expect(await s.consume(k(1), 200)).toBe('unavailable');
+    expect(s.size).toBe(0);
+  });
+  it('throwing clock -> unavailable', async () => {
+    const s = new MemoryReplayStore(() => {
+      throw new Error('x');
+    });
+    expect(await s.consume(k(1), 200)).toBe('unavailable');
+  });
+});

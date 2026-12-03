@@ -2,7 +2,8 @@ import { secp256k1 } from '@noble/curves/secp256k1.js';
 import { bytesToNumberBE, numberToBytesBE } from '@noble/curves/utils.js';
 import { hexToBytes } from '@noble/hashes/utils.js';
 import fc from 'fast-check';
-import { describe, expect, it } from 'vitest';
+import { canonicalize } from '@ghostpay/invoice-schema';
+import { describe, expect, it, vi } from 'vitest';
 import { CURVE_ORDER, toHex } from './encoding.js';
 import { MemoryReplayStore } from './replay.js';
 import { createVerifier } from './verify.js';
@@ -118,7 +119,9 @@ describe('verify core', () => {
     expect(await verify(text.replace('"version":1', '"version":2'), verifyCtx())).toMatchObject({ status: 'unsupported', reason: 'UNSUPPORTED_VERSION' });
     expect(await verify(text.replace('"method":"signature"', '"method":"other"'), verifyCtx())).toMatchObject({ status: 'unsupported', reason: 'METHOD_MISMATCH' });
     expect(await verify(text.replace('"schema":"ghostpay.sd.envelope/v1"', '"schema":"z"'), verifyCtx())).toMatchObject({ reason: 'ENVELOPE_SCHEMA' });
-    expect(await verify(text.replace('"body":{', '"body":{"x":1,'), verifyCtx())).toMatchObject({ reason: 'BODY_SCHEMA' });
+    const withExtra = JSON.parse(text) as { body: Record<string, unknown> };
+    withExtra.body['x'] = 1;
+    expect(await verify(canonicalize(withExtra), verifyCtx())).toMatchObject({ reason: 'BODY_SCHEMA' });
     expect(await verify(text.replace('"audience":"verifier.example"', '"audience":"verifier.example","__proto__":1'), verifyCtx())).toMatchObject({ status: 'invalid' });
   });
   it('tampering reasons via real module', async () => {
@@ -331,5 +334,114 @@ describe('malleability and corruption', () => {
   it('audience constant sanity', () => {
     expect(AUDIENCE).toBe('verifier.example');
     expect(CHALLENGE).toHaveLength(66);
+  });
+});
+
+describe('R1 context snapshot (TOCTOU / hostile getters)', () => {
+  const never = (): never => {
+    throw new Error('should not be reached');
+  };
+  it('getter returning NaN after first read cannot yield valid', async () => {
+    let reads = 0;
+    const ctx = verifyCtx();
+    Object.defineProperty(ctx, 'nowSec', { enumerable: true, get: () => (reads++ === 0 ? NOW : Number.NaN) });
+    const r = await verify(text, ctx);
+    expect(reads).toBe(1);
+    expect(r.status).toBe('valid');
+    expect(r.disclosed).toBeDefined();
+  });
+  it('audience getter changing after first read is ignored', async () => {
+    let reads = 0;
+    const ctx = verifyCtx();
+    Object.defineProperty(ctx, 'audience', { enumerable: true, get: () => (reads++ === 0 ? AUDIENCE : 'other') });
+    const r = await verify(text, ctx);
+    expect(reads).toBe(1);
+    expect(r.status).toBe('valid');
+  });
+  it('expectations mutated after validation are not seen', async () => {
+    const exp = { address: ADDRESS };
+    let reads = 0;
+    const ctx = verifyCtx();
+    Object.defineProperty(ctx, 'expectations', {
+      enumerable: true,
+      get: () => (reads++ === 0 ? exp : { address: `0x${'11'.repeat(20)}` }),
+    });
+    expect((await verify(text, ctx)).status).toBe('valid');
+  });
+  it('Proxy throwing in getPrototypeOf -> invalid BAD_CONTEXT, never rejects', async () => {
+    const p = new Proxy({}, { getPrototypeOf: never });
+    expect(await verify(text, p as unknown as VerificationContext)).toMatchObject({ status: 'invalid', reason: 'BAD_CONTEXT' });
+    const inner = new Proxy({}, { getPrototypeOf: never });
+    expect(await verify(text, verifyCtx({ expectations: inner }))).toMatchObject({ status: 'invalid', reason: 'BAD_CONTEXT' });
+    const replay = new Proxy({ policy: 'reusable-evidence' }, { ownKeys: never });
+    expect(await verify(text, verifyCtx({ replay }))).toMatchObject({ status: 'invalid', reason: 'BAD_CONTEXT' });
+  });
+  it('throwing getters -> invalid BAD_CONTEXT', async () => {
+    const ctx = verifyCtx();
+    Object.defineProperty(ctx, 'challenge', { enumerable: true, get: never });
+    expect(await verify(text, ctx)).toMatchObject({ status: 'invalid', reason: 'BAD_CONTEXT' });
+    const ctx2 = verifyCtx();
+    Object.defineProperty(ctx2, 'statement', { enumerable: true, get: never });
+    expect(await verify(text, ctx2)).toMatchObject({ status: 'invalid', reason: 'BAD_CONTEXT' });
+  });
+  it('store.consume is captured once', async () => {
+    const store = newStore();
+    let reads = 0;
+    const real = store.consume.bind(store);
+    const wrapper = {} as ReplayStore;
+    Object.defineProperty(wrapper, 'consume', { get: () => (reads++ === 0 ? real : never) });
+    const r = await verify(text, verifyCtx({ replay: { policy: 'single-use', store: wrapper } }));
+    expect(r.status).toBe('valid');
+    expect(reads).toBe(1);
+  });
+});
+
+describe('R5/R8 replay hardening', () => {
+  it('ms clock: second presentation is not valid', async () => {
+    const store = new MemoryReplayStore(() => NOW * 1000);
+    const ctx = verifyCtx({ replay: { policy: 'single-use', store } });
+    const a = await verify(text, ctx);
+    const b = await verify(text, ctx);
+    expect(a.status).toBe('indeterminate');
+    expect(b).toMatchObject({ status: 'indeterminate', reason: 'REPLAY_STORE_UNAVAILABLE' });
+  });
+  it('never-resolving store times out -> indeterminate; timer cleared', async () => {
+    const hang: ReplayStore = { consume: () => new Promise(() => undefined) };
+    const t0 = Date.now();
+    const r = await verify(text, verifyCtx({ replayTimeoutMs: 20, replay: { policy: 'single-use', store: hang } }));
+    expect(r).toMatchObject({ status: 'indeterminate', reason: 'REPLAY_STORE_UNAVAILABLE', established: [] });
+    expect(Date.now() - t0).toBeLessThan(2000);
+  });
+  it('default replay timeout is 5 s (fake timers)', async () => {
+    vi.useFakeTimers();
+    try {
+      const hang: ReplayStore = { consume: () => new Promise(() => undefined) };
+      const p = verify(text, verifyCtx({ replay: { policy: 'single-use', store: hang } }));
+      await vi.advanceTimersByTimeAsync(4999);
+      let done = false;
+      void p.then(() => (done = true));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(done).toBe(false);
+      await vi.advanceTimersByTimeAsync(2);
+      expect(await p).toMatchObject({ status: 'indeterminate', reason: 'REPLAY_STORE_UNAVAILABLE' });
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it.each([0, -1, 1.5, 60_001, Number.NaN, '5', null])('replayTimeoutMs %s -> BAD_CONTEXT', async (v) => {
+    expect(await verify(text, verifyCtx({ replayTimeoutMs: v }))).toMatchObject({ status: 'invalid', reason: 'BAD_CONTEXT' });
+  });
+  it('replayTimeoutMs 1 and 60000 accepted', async () => {
+    expect((await verify(text, verifyCtx({ replayTimeoutMs: 1 }))).status).toBe('valid');
+    expect((await verify(text, verifyCtx({ replayTimeoutMs: 60_000 }))).status).toBe('valid');
+  });
+});
+
+describe('R3 attestation not yet valid', () => {
+  it('notBeforeSec in the future beyond skew -> invalid ATTESTATION_NOT_YET_VALID', async () => {
+    const run = (nb: number) => createVerifier([fakeModule({ notBeforeSec: nb })])(text, verifyCtx());
+    expect(await run(NOW + 301)).toMatchObject({ status: 'invalid', reason: 'ATTESTATION_NOT_YET_VALID' });
+    expect((await run(NOW + 300)).status).toBe('valid');
   });
 });

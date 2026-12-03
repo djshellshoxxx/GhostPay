@@ -38,7 +38,10 @@ Envelope (strict JSON via `@ghostpay/invoice-schema` `parseStrictJson`; canonica
 { "schema": "ghostpay.sd.envelope/v1", "statement": "<id>", "version": 1, "method": "<method>", "body": { } }
 ```
 
-- Max envelope text 65 536 UTF-16 code units (S1, S3: 8 192). Checked **before** parsing. Nesting depth is limited by
+- Max envelope text 65 536 UTF-16 code units, checked **before** parsing (global cap). After parsing and the
+  statement lookup, the statement's own cap (S1, S3: 8 192) is applied: `TOO_LARGE`. Envelope text must be the
+  **canonical** serialization of its parsed value (sorted keys, no insignificant whitespace, no escapes where a
+  literal is canonical): `canonicalize(parse(text)) === text`, else `invalid` `NON_CANONICAL`. Nesting depth is limited by
   `parseStrictJson` (8). Unknown keys anywhere are rejected. Integers only.
 - `statement` must be in the registry; otherwise result `unsupported`. Known statement with unknown `version` or a
   `method` different from the registered one: `unsupported`.
@@ -63,13 +66,17 @@ Order of checks (any failure stops; later steps never run):
    `challenge` well-formed; `nowSec`, `challengeIssuedAtSec`, `maxAgeSec`, `clockSkewSec` safe non-negative integers
    (NaN, Infinity, floats, negatives, strings rejected; `nowSec = NaN` can never yield `valid`);
    `maxAgeSec` in 1..31 622 400; skew in 0..3600; `challengeIssuedAtSec <= nowSec + skew`; replay policy exact shape
-   (`single-use` needs a store with `consume`); expectations well-formed per statement, with **pinned keys in
+   (`single-use` needs a store with `consume`); optional `replayTimeoutMs` an integer in 1..60 000 (default 5 000); expectations well-formed per statement, with **pinned keys in
    canonical lowercase hex** (S1 payee: two 33-byte compressed valid points; S2 issuer: 33-byte compressed valid
    point; S3 address: 20 bytes) and no unknown keys. Any violation is BAD_CONTEXT, never PIN_MISMATCH.
+   The caller context is **snapshotted once** into a frozen plain record (primitives copied, expectations deep-copied,
+   replay store `consume` captured once, evidence port `lookup` captured once); every later step reads only the
+   snapshot, so getters or mutation after step 0 cannot change the outcome. Any throw while snapshotting (hostile
+   getters, Proxy traps) is BAD_CONTEXT; the verifier never rejects its promise.
 1. size, strict parse, envelope schema, registry lookup (`unsupported`)
 2. statement body schema (`invalid`)
-3. cryptographic checks (`invalid`)
-4. expectations / pins (`invalid`)
+3. cryptographic checks (`invalid`); S2 issuer signature first
+4. expectations / pins (`invalid`); S2 compares the pin only after the issuer signature verified
 5. context: audience and challenge equality (`invalid`); `issuedAt > now + skew` (`invalid`, FUTURE_ISSUED);
    `issuedAt < challengeIssuedAtSec - skew` (`invalid`, ISSUED_BEFORE_CHALLENGE); `now >= expiresAt` (`stale`,
    EXPIRED); `now - challengeIssuedAtSec > maxAgeSec` or `now - issuedAt > maxAgeSec` (`stale`, TOO_OLD)
@@ -77,7 +84,9 @@ Order of checks (any failure stops; later steps never run):
 7. replay: single-use policy consumes `sha256("GhostPay/sd/replay/v1\0" || statement || 0x00 || challenge32 || audience)`
    atomically, **last**. The framing is unambiguous: statement ids contain no `0x00`, the challenge is fixed 32 bytes,
    the audience is the unbounded tail. Store TTL is the body `expiresAt`. Already consumed -> `invalid` REPLAYED;
-   store unavailable -> `indeterminate`. **Front-running:** the key is not bound to the prover, so anyone holding a
+   store unavailable, throwing, returning anything else, or not answering within `replayTimeoutMs` -> `indeterminate`
+   REPLAY_STORE_UNAVAILABLE. `MemoryReplayStore` clocks return unix **seconds**; it fails closed (`unavailable`) on a
+   non-integer clock or when `expiresAt <= clock()` (e.g. a millisecond clock). **Front-running:** the key is not bound to the prover, so anyone holding a
    valid proof for the same challenge/audience can consume it first and the honest presenter then sees REPLAYED.
    Single-use protects the verifier, not the prover; challenges must be unguessable and delivered over a trusted channel.
 
@@ -162,18 +171,25 @@ disclosed (path, value) pairs open commitments in that set; holder key H present
   is a string (≤ 1024 chars), safe non-negative integer, boolean or null. Strings must be well-formed UTF-16 (no lone
   surrogates), NFC (`v.normalize('NFC') === v`), and free of C0/C1 controls (U+0000–1F, U+007F–9F) and bidi controls
   (U+061C, U+200E/F, U+202A–E, U+2066–9): BODY_SCHEMA on verify, BAD_INPUT on create.
+  **v1 limitation:** because LF and every other C0 control is rejected, a string value containing a line break is not
+  representable. An invoice whose `memo` (or any string field) contains a line break cannot be attested:
+  `invoiceFieldLeaves` / `createInvoiceFieldAttestation` throw BAD_INPUT. A future v2 may define an escape.
 - **Issuer rule (normative).** The issuer computes every digest itself from validated leaves, one leaf per path
   (duplicate paths: BAD_INPUT), and never signs caller-supplied digests.
 - `fieldDigest = sha256(utf8("GhostPay/sd/invoice-fields/field/v1\0") || salt32 || utf8(canonicalize([path, value])))`.
 - Attestation payload: `{ statement, version, issuerPublicKey, holderPublicKey, invoiceDigest, fieldDigests, issuedAt, expiresAt }`
-  with `fieldDigests` sorted ascending, unique, 1..128 entries, padded with random decoys to a multiple of 8.
+  with `fieldDigests` sorted ascending, unique, 1..128 entries, padded with random decoys to a multiple of 8. The issuer rejects (RNG_FAILURE) any repeated salt, and any
+  decoy equal to a salt, a field digest or another decoy.
   Issuer signature over `keccak256(utf8("GhostPay/sd/invoice-fields/attestation/v1\0") || utf8(canonicalize(payload)))`.
 - Presentation body: `{ attestation: { payload, signature }, disclosures: [{ salt, path, value }], context, holderSignature }`.
   `disclosures` 1..64, unique paths, sorted by path. Holder signature over
   `keccak256(utf8("GhostPay/sd/invoice-fields/presentation/v1\0") || utf8(canonicalize({ attestationDigest, disclosureDigests, context })))`,
   `attestationDigest` = the attestation signing digest, `disclosureDigests` = the opened field digests in disclosure order.
 - Expectations: pinned `issuerPublicKey` (required; canonical 33-byte compressed valid point, else BAD_CONTEXT); optional `requiredPaths[]`. Attestation validity window is also
-  checked against `nowSec` (`stale` if expired).
+  checked against `nowSec`: `issuedAt > nowSec + skew` is `invalid` ATTESTATION_NOT_YET_VALID; `nowSec >= expiresAt`
+  is `stale` ATTESTATION_EXPIRED.
+- `presentInvoiceFields` verifies the issuer signature over the attestation before signing (SIGNATURE_INVALID) and
+  only ever throws `SelectiveDisclosureError`.
 - Established: `issuer-attested-fields`, `holder-presentation-binding`, `audience-challenge-binding`.
 - Not established: invoice paid, invoice unexpired or valid under `invoice-schema` rules, issuer real-world identity
   (only possession of the pinned key), values of undisclosed fields, absence of other fields.

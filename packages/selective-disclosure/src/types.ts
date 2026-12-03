@@ -43,6 +43,8 @@ export type ReasonCode =
   | 'EXPIRED'
   | 'TOO_OLD'
   | 'ATTESTATION_EXPIRED'
+  | 'ATTESTATION_NOT_YET_VALID'
+  | 'NON_CANONICAL'
   | 'EVIDENCE_UNAVAILABLE'
   | 'EVIDENCE_NOT_FINAL'
   | 'EVIDENCE_NOT_FOUND'
@@ -178,6 +180,8 @@ export interface VerificationContext<S extends StatementId = StatementId> {
   /** Default 300, max 3600. */
   readonly clockSkewSec?: number;
   readonly replay: ReplayPolicy;
+  /** Replay-store `consume` timeout in ms, integer 1..60000, default 5000; on expiry the result is indeterminate. */
+  readonly replayTimeoutMs?: number;
   readonly expectations: ExpectationsByStatement[S];
 }
 
@@ -235,6 +239,8 @@ export type StatementCheck =
       readonly notEstablished?: readonly NonClaim[];
       /** Extra validity window (S2 attestation); dispatcher treats now >= notAfter as stale ATTESTATION_EXPIRED. */
       readonly notAfterSec?: number;
+      /** Extra validity start (S2 attestation issuedAt); dispatcher treats notBefore > now + skew as invalid ATTESTATION_NOT_YET_VALID. */
+      readonly notBeforeSec?: number;
       /**
        * Step 6 (S1 with required evidence only). Called by the dispatcher after context checks pass, with an
        * AbortSignal that fires on timeout. Must not throw; the dispatcher still maps a throw to indeterminate.

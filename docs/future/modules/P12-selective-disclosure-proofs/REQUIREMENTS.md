@@ -12,14 +12,14 @@ technical blocker. **Future** = proposal only.
 | Source | Requirement | Status | Evidence |
 |---|---|---|---|
 | #284 P12 | Benchmark simpler signatures/commitments before ZK | Implemented | DESIGN §1 option table; `bench/RESULTS.md` |
-| #284 P12 | Invoice validity (selective) | Implemented (S2) as signed salted commitments, not ZK | `src/statements/invoiceFields.ts` |
-| #284 P12 | Payment receipt | Implemented (S1) DLEQ NIZK + control signature | `src/dleq.ts`, `src/statements/stealthReceipt.ts` |
-| #284 P12 | Ownership | Implemented (S3) key possession signature; identity not claimed | `src/statements/keyPossession.ts` |
+| #284 P12 | Invoice validity (selective) | Qualified (S2) as signed salted commitments, not ZK | `src/statements/invoiceFields.ts` |
+| #284 P12 | Payment receipt | Qualified (S1) DLEQ NIZK + control signature | `src/dleq.ts`, `src/statements/stealthReceipt.ts` |
+| #284 P12 | Ownership | Qualified (S3) key possession signature; identity not claimed | `src/statements/keyPossession.ts` |
 | #284 P12 | Minimum balance proof | Blocked | DESIGN §6 (no reviewed SNARK/state-proof stack; non-hiding form is meaningless) |
 | #283 B | Minimum amount without exposing tx data | Blocked | DESIGN §6 (transparent amounts are public; needs P13/P14) |
 | #283 B | Proof soundness tests | Implemented | negative/property tests per statement |
 | #283 B | Benchmark proving time, browser compatibility | Implemented (container Node + headless Chromium only) | `bench/RESULTS.md`; no mobile device measured |
-| #283 B | Independent cryptography review | AI-assisted review only | DESIGN review log; **no human/professional audit** |
+| #283 B | Independent cryptography review | AI-assisted review only | [REVIEW_LOG.md](../../../../packages/selective-disclosure/docs/REVIEW_LOG.md); **no human/professional audit** |
 | SPEC A01 | Simple statement uses signature path + trust limit | Implemented | S3, S2; `notEstablished` lists |
 | SPEC A02 | False statement rejected without private-data logging | Implemented | fixed reason codes; no logging in package |
 | SPEC A03 | Public-signal reorder/substitution rejected | Implemented | strict exact-key schemas, sorted lists, transplant tests |

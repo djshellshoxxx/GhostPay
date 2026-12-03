@@ -111,7 +111,7 @@ function isFieldValue(v: unknown): v is FieldValue {
 
 const cmp = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
-function bad(code: 'BAD_INPUT' | 'BAD_SECRET' | 'RNG_FAILURE' = 'BAD_INPUT'): never {
+function bad(code: 'BAD_INPUT' | 'BAD_SECRET' | 'RNG_FAILURE' | 'SIGNATURE_INVALID' = 'BAD_INPUT'): never {
   throw new SelectiveDisclosureError(code);
 }
 
@@ -237,8 +237,12 @@ export function createInvoiceFieldAttestation(params: CreateAttestationParams): 
 
   const openings: FieldOpening[] = [];
   const digests = new Set<string>();
+  const salts = new Set<string>();
   for (const leaf of leaves) {
     const salt = randomBytes(rng, 32);
+    const saltHex = toHex(salt);
+    if (salts.has(saltHex)) bad('RNG_FAILURE');
+    salts.add(saltHex);
     const d = toHex(fieldDigest(salt, leaf.path, leaf.value));
     if (digests.has(d)) bad('RNG_FAILURE');
     digests.add(d);
@@ -248,7 +252,10 @@ export function createInvoiceFieldAttestation(params: CreateAttestationParams): 
   let guard = 0;
   while (digests.size < total) {
     if (++guard > 1000) bad('RNG_FAILURE');
-    digests.add(toHex(randomBytes(rng, 32)));
+    const decoy = toHex(randomBytes(rng, 32));
+    // A repeated decoy, or one equal to a salt or a field digest, means the RNG is broken: never mask it.
+    if (digests.has(decoy) || salts.has(decoy)) bad('RNG_FAILURE');
+    digests.add(decoy);
   }
   const fieldDigests = [...digests].sort(cmp) as HexString[];
 
@@ -274,14 +281,28 @@ export interface PresentParams {
   readonly context: StatementContext;
 }
 
-/** Returns the serialized (canonical JSON) envelope text. */
+/** Returns the serialized (canonical JSON) envelope text. Only ever throws SelectiveDisclosureError. */
 export function presentInvoiceFields(params: PresentParams): string {
+  try {
+    return presentInner(params);
+  } catch (e) {
+    if (e instanceof SelectiveDisclosureError) throw e;
+    return bad();
+  }
+}
+
+function presentInner(params: PresentParams): string {
   const { attestation, openings, select, holderSecret, context } = params;
   if (!Array.isArray(select) || select.length < 1 || select.length > MAX_DISCLOSURES) bad();
   const ctx = parseContext(context);
   if (ctx === undefined) bad();
+  if (!hasExactKeys(attestation, ['payload', 'signature'])) bad();
   const payload = attestation.payload;
+  if (!isPlainObject(payload) || !Array.isArray(payload.fieldDigests)) bad();
   const holderPub = parseHex(payload.holderPublicKey, 33);
+  const issuerPub = parseHex(payload.issuerPublicKey, 33);
+  const issuerSig = parseHex(attestation.signature, 64);
+  if (issuerPub === undefined || issuerSig === undefined) bad();
   let derived: Uint8Array;
   try {
     derived = secp256k1.getPublicKey(holderSecret, true);
@@ -290,9 +311,15 @@ export function presentInvoiceFields(params: PresentParams): string {
   }
   if (holderPub === undefined || toHex(derived) !== payload.holderPublicKey) bad('BAD_SECRET');
 
+  // The holder never signs over an attestation whose issuer signature does not verify.
+  const attDigest = attestationDigest(payload);
+  if (!verifyCompact(issuerSig, attDigest, issuerPub)) bad('SIGNATURE_INVALID');
+
+  if (!Array.isArray(openings)) bad();
+  const opened = openings as readonly FieldOpening[];
   const paths: string[] = [...new Set<string>(select)].sort(cmp);
   if (paths.length !== select.length) bad();
-  const byPath = new Map(openings.map((o) => [o.path, o] as const));
+  const byPath = new Map(opened.map((o) => [o.path, o] as const));
   const disclosures = paths.map((p) => {
     const o = byPath.get(p);
     if (o === undefined) return bad();
@@ -305,7 +332,7 @@ export function presentInvoiceFields(params: PresentParams): string {
     if (!payload.fieldDigests.includes(h)) bad();
     return h;
   });
-  const digest = presentationDigest(attestationDigest(payload), digests, ctx);
+  const digest = presentationDigest(attDigest, digests, ctx);
   const holderSignature = toHex(signCompact(digest, holderSecret));
   return canonicalize({
     schema: ENVELOPE_SCHEMA,
@@ -392,9 +419,6 @@ function checkInner(body: unknown, expectations: InvoiceFieldsExpectations): Sta
   // --- expectations ---
   if (!validExpectations(expectations)) return invalid('BAD_CONTEXT');
 
-  // --- pin ---
-  if (p['issuerPublicKey'] !== expectations.issuerPublicKey) return invalid('PIN_MISMATCH');
-
   // --- keys and signatures ---
   const issuerPoint = parsePoint(p['issuerPublicKey']);
   const holderPoint = parsePoint(p['holderPublicKey']);
@@ -402,6 +426,8 @@ function checkInner(body: unknown, expectations: InvoiceFieldsExpectations): Sta
   const payload = p as unknown as InvoiceFieldAttestationPayload;
   const attDigest = attestationDigest(payload);
   if (!verifyCompact(issuerSig, attDigest, issuerKey)) return invalid('SIGNATURE_INVALID');
+  // --- pin: only a genuinely signed attestation is compared with the pinned issuer ---
+  if (p['issuerPublicKey'] !== expectations.issuerPublicKey) return invalid('PIN_MISMATCH');
 
   const known = new Set<string>(fieldDigests);
   const disclosureDigests: HexString[] = [];
@@ -422,6 +448,7 @@ function checkInner(body: unknown, expectations: InvoiceFieldsExpectations): Sta
     ok: true,
     context,
     established: ['issuer-attested-fields', 'holder-presentation-binding', 'audience-challenge-binding'],
+    notBeforeSec: issuedAt,
     notAfterSec: expiresAt,
     disclosed: {
       statement: STATEMENT,
