@@ -202,3 +202,10 @@ Fail-first: every new test was written and run before the fix and failed on the 
 Surviving, equivalent: ST30 removes the explicit `held !== undefined` check. `open(aad, undefined)` then throws inside the same `try`/`catch`, which refuses with the same code and fixed text, so no input changes the outcome (the check only narrows the type). S73 first survived: the unconditional check after the pinned-key step already stops the account derivation, so the missing check only showed as the pinned key loader (a large read and hash) still starting for an abandoned open. The test now asserts that the loader is not called, which kills it.
 
 Limits: the abort signal is cooperative. `createZamaSdkPort` honours it, but the key is a JavaScript string already handed to `port.open`, so the signer's wipe never covered that copy (unchanged); what the fix guarantees is that the port does not use the key after the abort and that the signer's key scope ends only after the open has settled or after 10 s. A third-party `ZamaSdkPort` that ignores the signal keeps the old exposure for at most that 10 s. A call whose open never settles now rejects 10 s after its open deadline instead of at it.
+
+## Addendum: ST31 (removed claim salt)
+
+After the R3 review, a missing salt while claim keys exist fails closed (`DEVIATIONS.md` P13-32). Mutant
+`ST31-salt-removed-claims` (drop that check) was run at `cc939038` in a detached worktree with
+`node scripts/mutate-security.mjs <worktree> --killers --only ST31-salt-removed-claims,ST30-salt-vanished`:
+ST31 killed by `src/future/p13/settlement-claims.test.ts`; ST30 survived as before (equivalent).

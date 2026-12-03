@@ -9,7 +9,8 @@ AI-assisted, not an independent professional audit.
   (`privacy/p13-audit-fixes-20261203`, head `d5c08682`, open draft, not merged).
 - Commits on this branch: `92cbc487` (claim), `402eff33` (phase C: implementation), `118c5bff` (claim paths),
   `adbaf766` (phase D: qualification evidence and docs), `a3f12577` (binding limit and gates 11-12), `91f07e1f` (phase E
-  fixes); re-qualification evidence pending.
+  fixes), `f96b4658` (mutation re-qualification), `cc939038` (re-qualification fixes R3-01, R3-03), and the final
+  evidence and docs commit after it.
 - Node v22.23.5, Linux, 4 cores. No Zama relayer, RPC, key host or testnet was contacted.
 
 ## Decisions (proposed, owner acceptance required)
@@ -60,7 +61,21 @@ AI-assisted, not an independent professional audit.
 
 ## Verification
 
-Pending: final checks run after the phase E fixes.
+On the final code `cc939038`, Node v22.23.5, in `packages/confidential-amounts` unless noted:
+
+| Check | Command | Result |
+|---|---|---|
+| Tests and coverage | `npx vitest run --coverage` | 31 files, 833 tests pass; 99.35 / 96.28 / 100 / 99.87 (statements / branches / functions / lines); thresholds 95 / 90 / 95 / 95 unchanged |
+| Types | `npm run typecheck` | clean |
+| Lint | `npm run lint` | clean |
+| KAT | `node scripts/gen-ct1-kat.mjs --check` | up to date |
+| Fuzz ledger | `node scripts/p13-qual-fuzz.mjs` | 20 critical properties x 100,000, 3,100,000 aggregate, no failure, 99.6 s |
+| Mutation | `node scripts/mutate-security.mjs <worktree> --killers` | 337 + ST31 mutants; every non-equivalent mutant killed; 14 equivalent survivors argued |
+| Browser (Chromium) | `npm run test:browser` | PASS on the final code. The harness now checks the stored key classes (2 records, 1 settlement claim, 1 sealed claim salt, nothing else) and that the paid transaction hash appears in no key or value; the old "2 stored values" check failed first, as expected after P13-29/P13-32 |
+| Package map (repo root) | `node scripts/agent/package-map.mjs --check` | current |
+| Secrets (repo root) | `bash scripts/scan-secrets.sh` | OK |
+| Hardhat, R-1, on-chain differential | solc 0.8.28 | **not run**: blocked (DEVIATIONS P13-20) |
+| Register (repo root) | `node docs/tools/third-party-table.mjs --check` | fails, as before this work (left to the register owner) |
 
 ## Phase E review (AI-assisted)
 

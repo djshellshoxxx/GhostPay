@@ -1,7 +1,7 @@
 {
   "schema": "ghostpay.p13-fuzz-ledger/v1",
   "date": "20261203",
-  "headSha": "118c5bff51bd39065a1157f2b40123dea0837695",
+  "headSha": "cc93903844ee158eaabcc98be0870798b2310b06",
   "nodeVersion": "v22.23.5",
   "fastCheckVersion": "4.10.2",
   "command": "node scripts/p13-qual-fuzz.mjs --runs 100000 --min-per-property 100000 --min-aggregate 1000000",
@@ -26,8 +26,8 @@
     "aggregateRuns": 3100000,
     "criticalAggregateRuns": 2000000,
     "repeatedLedgerRowsCollapsed": 0,
-    "wallMsElapsed": 107168,
-    "wallMsSumOfProperties": 242506,
+    "wallMsElapsed": 99620,
+    "wallMsSumOfProperties": 212611,
     "filesRunConcurrently": true
   },
   "met": {
@@ -43,7 +43,7 @@
       "runs": 100000,
       "skips": 0,
       "seed": 20261203,
-      "wallMs": 5273
+      "wallMs": 3781
     },
     {
       "name": "ct1.decryption-proof.single-byte-mutation-oracle",
@@ -52,7 +52,7 @@
       "runs": 100000,
       "skips": 460,
       "seed": 20261203,
-      "wallMs": 2159
+      "wallMs": 2232
     },
     {
       "name": "ct1.handle-parse.matches-sdk",
@@ -61,7 +61,7 @@
       "runs": 100000,
       "skips": 0,
       "seed": 20261203,
-      "wallMs": 2991
+      "wallMs": 1657
     },
     {
       "name": "ct1.input-proof.accept-agrees-with-sdk",
@@ -70,7 +70,7 @@
       "runs": 100000,
       "skips": 0,
       "seed": 20261203,
-      "wallMs": 8925
+      "wallMs": 6681
     },
     {
       "name": "ct1.input-proof.length-and-signer-cap",
@@ -79,7 +79,7 @@
       "runs": 100000,
       "skips": 0,
       "seed": 20261203,
-      "wallMs": 7930
+      "wallMs": 7023
     },
     {
       "name": "ct1.input-proof.single-byte-mutation-oracle",
@@ -88,7 +88,7 @@
       "runs": 100000,
       "skips": 500,
       "seed": 20261203,
-      "wallMs": 3924
+      "wallMs": 3452
     },
     {
       "name": "ct1.parser-totality.random-bytes",
@@ -97,7 +97,7 @@
       "runs": 100000,
       "skips": 0,
       "seed": 20261203,
-      "wallMs": 5336
+      "wallMs": 3991
     },
     {
       "name": "ct1.parser-totality.strings-and-anything",
@@ -106,7 +106,7 @@
       "runs": 100000,
       "skips": 0,
       "seed": 20261203,
-      "wallMs": 7220
+      "wallMs": 5904
     },
     {
       "name": "fuzz.asset-decoders-hostile-total",
@@ -115,7 +115,7 @@
       "runs": 100000,
       "skips": 0,
       "seed": 20261125,
-      "wallMs": 4205
+      "wallMs": 2984
     },
     {
       "name": "fuzz.asset-single-field-mutation",
@@ -124,7 +124,7 @@
       "runs": 100000,
       "skips": 0,
       "seed": 20261125,
-      "wallMs": 2574
+      "wallMs": 2371
     },
     {
       "name": "fuzz.gate-no-settlement",
@@ -133,7 +133,7 @@
       "runs": 100000,
       "skips": 0,
       "seed": 20261125,
-      "wallMs": 1360
+      "wallMs": 1313
     },
     {
       "name": "fuzz.gross-for-net-minimal-domain",
@@ -142,7 +142,7 @@
       "runs": 100000,
       "skips": 0,
       "seed": 20261125,
-      "wallMs": 2203
+      "wallMs": 1082
     },
     {
       "name": "fuzz.import-backup-hostile",
@@ -151,7 +151,7 @@
       "runs": 100000,
       "skips": 0,
       "seed": 20261125,
-      "wallMs": 2524
+      "wallMs": 3267
     },
     {
       "name": "fuzz.invoice-mapping-fee-policy",
@@ -160,7 +160,7 @@
       "runs": 100000,
       "skips": 0,
       "seed": 20261125,
-      "wallMs": 40934
+      "wallMs": 40023
     },
     {
       "name": "fuzz.parse-decimal-units-total",
@@ -169,7 +169,7 @@
       "runs": 100000,
       "skips": 0,
       "seed": 20261125,
-      "wallMs": 2680
+      "wallMs": 1831
     },
     {
       "name": "fuzz.parse-display-amount-total",
@@ -178,7 +178,7 @@
       "runs": 100000,
       "skips": 0,
       "seed": 20261125,
-      "wallMs": 1554
+      "wallMs": 2199
     },
     {
       "name": "fuzz.record-arbitrary-bytes-rejected",
@@ -187,7 +187,7 @@
       "runs": 100000,
       "skips": 0,
       "seed": 20261125,
-      "wallMs": 1394
+      "wallMs": 1434
     },
     {
       "name": "fuzz.record-byte-mutation",
@@ -196,7 +196,7 @@
       "runs": 100000,
       "skips": 0,
       "seed": 20261125,
-      "wallMs": 6532
+      "wallMs": 6531
     },
     {
       "name": "fuzz.router-vs-cleartext-ledger",
@@ -205,7 +205,7 @@
       "runs": 100000,
       "skips": 0,
       "seed": 20261125,
-      "wallMs": 21896
+      "wallMs": 18710
     },
     {
       "name": "fuzz.secret-scanner-depth",
@@ -214,7 +214,7 @@
       "runs": 100000,
       "skips": 0,
       "seed": 20261125,
-      "wallMs": 2273
+      "wallMs": 2090
     },
     {
       "name": "fuzz.store-envelope-mutation",
@@ -223,7 +223,7 @@
       "runs": 100000,
       "skips": 0,
       "seed": 20261125,
-      "wallMs": 11436
+      "wallMs": 12384
     },
     {
       "name": "metadata.parse-total-and-strict",
@@ -232,7 +232,7 @@
       "runs": 100000,
       "skips": 0,
       "seed": 20261203,
-      "wallMs": 3015
+      "wallMs": 2388
     },
     {
       "name": "metadata.roundtrip",
@@ -241,7 +241,7 @@
       "runs": 100000,
       "skips": 0,
       "seed": 20261203,
-      "wallMs": 9546
+      "wallMs": 5683
     },
     {
       "name": "modes.selectable-fail-closed",
@@ -250,7 +250,7 @@
       "runs": 100000,
       "skips": 0,
       "seed": 20261203,
-      "wallMs": 10210
+      "wallMs": 5148
     },
     {
       "name": "terms.resolve-no-downgrade",
@@ -259,7 +259,7 @@
       "runs": 100000,
       "skips": 0,
       "seed": 20261203,
-      "wallMs": 60503
+      "wallMs": 53354
     },
     {
       "name": "terms.settlement-mode-only-bound",
@@ -268,16 +268,16 @@
       "runs": 100000,
       "skips": 0,
       "seed": 20261203,
-      "wallMs": 2536
+      "wallMs": 4805
     },
     {
       "name": "terms.single-char-tamper-rejected",
       "file": "src/future/p13/terms.test.ts",
       "critical": true,
       "runs": 100000,
-      "skips": 435,
+      "skips": 438,
       "seed": 20261203,
-      "wallMs": 8909
+      "wallMs": 9305
     },
     {
       "name": "units.conservation-of-router-split",
@@ -286,7 +286,7 @@
       "runs": 100000,
       "skips": 0,
       "seed": 20261125,
-      "wallMs": 727
+      "wallMs": 158
     },
     {
       "name": "units.decimal-roundtrip",
@@ -295,7 +295,7 @@
       "runs": 100000,
       "skips": 0,
       "seed": 20261125,
-      "wallMs": 616
+      "wallMs": 320
     },
     {
       "name": "units.display-roundtrip",
@@ -304,7 +304,7 @@
       "runs": 100000,
       "skips": 0,
       "seed": 20261125,
-      "wallMs": 533
+      "wallMs": 381
     },
     {
       "name": "units.gross-for-net-minimal",
@@ -313,7 +313,7 @@
       "runs": 100000,
       "skips": 0,
       "seed": 20261125,
-      "wallMs": 588
+      "wallMs": 129
     }
   ],
   "criticalDescriptions": {

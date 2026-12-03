@@ -80,7 +80,10 @@ try {
   assert.equal(r.submittedState, 'unknown', 'interrupted submission must become unknown, never resent');
   assert.equal(r.submittedReason, 'reloaded');
   assert.equal(r.grossMatches, true);
-  assert.equal(r.storedValues, 2);
+  // Two records, one settlement claim for the submitted record's hash and the sealed claim salt (DEVIATIONS P13-29, P13-32).
+  assert.deepEqual(r.storedKeys, { records: 2, claims: 1, salts: 1, other: 0 });
+  assert.equal(r.storedValues, 4);
+  assert.equal(r.txLeak, false, 'the paid transaction hash must not appear in storage keys or values');
   assert.deepEqual(r.leaks, [], 'IndexedDB must hold ciphertext only');
   assert.deepEqual(r.backupLeaks, [], 'backup must hold ciphertext only');
   assert.equal(r.wrongKey, 'P13_RECORD_AUTH');

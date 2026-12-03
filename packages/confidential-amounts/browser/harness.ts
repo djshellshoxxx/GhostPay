@@ -14,6 +14,7 @@ import { ConfidentialRecordStore, type KvPort } from '../src/future/p13/store.js
 const DB = 'ghostpay-p13-qualification';
 const RESTORE_DB = 'ghostpay-p13-qualification-restore';
 const NS = 'p13:qual-profile:eip155-31337';
+const TX_HEX = '77'.repeat(32);
 const GATE = {
   enabled: true,
   protocolId: 'ctm-cleartext',
@@ -116,7 +117,7 @@ async function phase1(): Promise<{ reviewedId: string; submittedId: string; sett
   // Settlement is not reachable through the gate; the store is driven directly to simulate a future interrupted submit.
   await store.update(submittedId, 1, { state: 'reviewed', updatedAt: NOW });
   await store.update(submittedId, 2, { state: 'authorized', updatedAt: NOW });
-  await store.update(submittedId, 3, { state: 'submitted', updatedAt: NOW, evidence: { txHash: `0x${'77'.repeat(32)}` } });
+  await store.update(submittedId, 3, { state: 'submitted', updatedAt: NOW, evidence: { txHash: `0x${TX_HEX}` } });
   const gate = decideOperation('submit', GATE, 31337);
   db.close();
   return { reviewedId, submittedId, settlementGate: gate.ok ? 'allowed' : gate.code };
@@ -138,6 +139,17 @@ async function phase2(ids: { reviewedId: string; submittedId: string }): Promise
   const tx = db.transaction('kv', 'readonly');
   const values = (await req(tx.objectStore('kv').getAll())) as Uint8Array[];
   const decoder = new TextDecoder('latin1');
+  const keys = (await req(tx.objectStore('kv').getAllKeys())) as string[];
+  // Key classes (DEVIATIONS P13-29, P13-32): records, settlement claims, the sealed claim salt. Anything else is foreign.
+  const own = keys.filter((k) => k.startsWith(`${NS}/`)).map((k) => k.slice(NS.length + 1));
+  const storedKeys = {
+    records: own.filter((k) => /^[0-9a-f]{32}$/.test(k)).length,
+    claims: own.filter((k) => /^tx-[0-9a-f]{64}$/.test(k)).length,
+    salts: own.filter((k) => k === 'claim-salt').length,
+    other: keys.length - own.filter((k) => /^[0-9a-f]{32}$/.test(k) || /^tx-[0-9a-f]{64}$/.test(k) || k === 'claim-salt').length,
+  };
+  // The paid transaction hash must not appear in any key or value (claim keys are salted digests, values sealed).
+  const txLeak = keys.some((k) => k.includes(TX_HEX)) || values.some((v) => decoder.decode(new Uint8Array(v)).includes(TX_HEX));
   const leaks = NEEDLES.filter((n) => values.some((v) => decoder.decode(new Uint8Array(v)).includes(n)));
 
   const wrong = new ConfidentialRecordStore(idbKv(db), createAesGcmSealer(await generateRecordKey()), NS);
@@ -160,6 +172,8 @@ async function phase2(ids: { reviewedId: string; submittedId: string }): Promise
     submittedReason: submitted?.evidence?.reason,
     grossMatches,
     storedValues: values.length,
+    storedKeys,
+    txLeak,
     leaks,
     backupLeaks,
     wrongKey: wrongKey.ok ? 'opened' : wrongKey.code,

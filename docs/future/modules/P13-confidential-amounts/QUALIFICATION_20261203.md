@@ -92,6 +92,8 @@ and `20261125`.
 - Caveat: counts are executed cases, not distinct inputs. The single-byte mutation and single-character tamper
   properties revisit a domain of about 50,000 inputs; exhaustive tests in the same files cover those domains.
 - Default CI runs are unchanged (100 to 500 per property).
+- Re-run on the final code `cc939038` after the phase E and re-qualification fixes: thresholds met again (31
+  properties, 3,100,000 aggregate, 2,000,000 critical), elapsed 99.6 s; the evidence files now record that commit.
 
 ## Mutation testing
 
@@ -150,6 +152,11 @@ Command: `npm run test:browser` (Chromium, local vite build). Exit 0, `P13 brows
 race 25/25 with one winner (`P13_RECORD_CONFLICT` for the loser), 300-record stress. The harness prints no
 per-assertion count. Firefox, WebKit and mobile were not run.
 
+Re-run on the final code: PASS. The harness (`browser/harness.ts`, `browser/run.mjs`) now asserts the stored key
+classes (2 records, 1 settlement claim, 1 sealed claim salt, nothing else) and that the paid transaction hash appears
+in no storage key or value; the earlier "2 stored values" assertion failed after the settlement claims were added
+(DEVIATIONS P13-29, P13-32) and was replaced by these checks.
+
 ## Hardhat / on-chain differential (blocked)
 
 Not run. Running the downloaded and checksum-verified solc 0.8.28 binary
@@ -175,8 +182,15 @@ audit. Result: 0 critical, 0 high; 19 confirmed, 7 disputed, 9 refuted, 8 info. 
 - Historical findings: all 22 issues of `docs/audits/P13_CONFIDENTIAL_AMOUNTS_QA_20261125.md` have passing regression
   tests; of the CT-xx items in `docs/remote/privacy-specs/audit-confidential-tokens.md`, 10 remain open as before
   (owner decisions or live qualification), none regressed.
-- After the fixes: 31 test files, 797 tests pass; coverage 99.27% statements, 96.11% branches, 100% functions,
-  99.87% lines.
+- Re-qualification of the fixes (`91f07e1f`): a fresh AI-assisted review of the fix diff found two low issues
+  (R3-01: the claim key could be tested against public transaction hashes; R3-03: a timed-out session open could still
+  use the stealth key) and one disputed residual (R3-02). Both lows were fixed fail-first in `cc939038`, together with
+  a reviewer follow-up (a removed claim salt fails closed); R3-02 is recorded as residual (DEVIATIONS P13-32, P13-33).
+- Mutation re-run ([`evidence/mutation-phaseE-20261203.md`](evidence/mutation-phaseE-20261203.md)): 337 mutants
+  (233 earlier, 15 re-anchored; 104 new for the phase E and re-qualification code) plus ST31; every non-equivalent
+  mutant is killed; 14 equivalent survivors are argued in the evidence file.
+- Final code `cc939038`: 31 test files, 833 tests pass; coverage 99.35% statements, 96.28% branches, 100% functions,
+  99.87% lines; typecheck, lint, KAT check, package map and secret scan clean; fuzz ledger re-run passes.
 
 ## Remaining professional audit, approval and activation requirements
 
