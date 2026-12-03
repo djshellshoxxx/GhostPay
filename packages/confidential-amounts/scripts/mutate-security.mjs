@@ -1,0 +1,423 @@
+#!/usr/bin/env node
+/**
+ * Mutation harness for the P13 CT-1 security assertions (task D2).
+ *
+ * Usage: node scripts/mutate-security.mjs <copyRoot> [--out report.json] [--label before|after] [--killers] [--only id,id]
+ *
+ * <copyRoot> is a DISPOSABLE copy of the repository (for example a detached git worktree with node_modules symlinked).
+ * The harness refuses to run unless <copyRoot> differs from the repository that holds this script. It applies one mutant
+ * at a time to a source file inside the copy (exact find/replace; `find` must match exactly once), runs the mapped test
+ * files with `npx vitest run <files> --coverage=false --bail=1`, records killed / survived / timeout / invalid, and
+ * restores the file from the bytes read at start. With `--killers` the killer test files of this repository
+ * (`src/security.mutants.test.ts`, `src/future/p13/security.mutants.test.ts`) are copied into the copy and added to the
+ * mapped files of their area.
+ *
+ * Statuses: killed (a test failed), survived (all mapped tests passed), timeout, error (non-zero exit with no failed
+ * test, for example a transform error: counted separately and NOT as killed), invalid (find did not match once).
+ */
+import { spawnSync } from 'node:child_process';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const MAIN_PKG = resolve(HERE, '..');
+const PKG_REL = 'packages/confidential-amounts';
+const TIMEOUT_MS = 120_000;
+
+const SRC = {
+  proof: 'src/backends/zama-proof.ts',
+  zama: 'src/backends/zama.ts',
+  calldata: 'src/calldata.ts',
+  sdk: 'src/backends/zama-sdk.ts',
+  terms: 'src/future/p13/terms.ts',
+  modes: 'src/future/p13/modes.ts',
+};
+const T_PROOF = ['src/zama.proof.test.ts', 'src/zama.test.ts'];
+const T_ZAMA = ['src/zama.test.ts', 'src/zama.proof.test.ts', 'src/zama.manifest.test.ts'];
+const T_CALL = ['src/calldata.test.ts', 'src/zama.test.ts', 'src/cleartext.test.ts'];
+const T_SDK = ['src/zama-sdk.pins.test.ts', 'src/zama.manifest.test.ts'];
+const T_TERMS = ['src/future/p13/terms.test.ts', 'src/future/p13/fuzz.test.ts'];
+const T_MODES = ['src/future/p13/modes.test.ts', 'src/future/p13/terms.test.ts'];
+const KILLER_GENERAL = 'src/security.mutants.test.ts';
+const KILLER_P13 = 'src/future/p13/security.mutants.test.ts';
+
+/** @type {{id:string,file:string,find:string,repl:string,tests:string[],desc:string}[]} */
+const M = [];
+const m = (id, file, tests, find, repl, desc) => M.push({ id, file, find, repl, tests, desc });
+const del = (id, file, tests, find, desc) => m(id, file, tests, find, '', desc);
+
+// ---------------------------------------------------------------- zama-proof.ts
+const P = SRC.proof;
+del('P01-handle-version', P, T_PROOF, "  if (h.version !== CT1_HANDLE_VERSION) fail(code, 'handle version is not supported');\n", 'drop handle version check');
+m('P02-handle-version-flip', P, T_PROOF, 'h.version !== CT1_HANDLE_VERSION', 'h.version === CT1_HANDLE_VERSION', 'flip version compare');
+del('P03-handle-type', P, T_PROOF, "  if (h.fheType !== CT1_EUINT64_FHE_TYPE) fail(code, 'handle is not a euint64');\n", 'drop euint64 type check');
+m('P04-handle-type-const', P, T_PROOF, 'export const CT1_EUINT64_FHE_TYPE = 5;', 'export const CT1_EUINT64_FHE_TYPE = 4;', 'euint64 type id 5 -> 4');
+del('P05-handle-chain', P, T_PROOF, "  if (h.chainId !== chainId) fail(code, 'handle belongs to another chain');\n", 'drop handle chain check');
+m('P06-handle-chain-lowbyte', P, T_PROOF, 'chainId: toBig(b.subarray(22, 30)),', 'chainId: toBig(b.subarray(23, 30)),', 'chain id read from 7 bytes instead of 8');
+del('P07-input-index', P, T_PROOF, "  if (h.index !== 0) fail('INPUT_PROOF_INVALID', 'handle is not the first input handle');\n", 'drop input handle index==0 check');
+m('P08-input-index-gt', P, T_PROOF, "if (h.index !== 0) fail('INPUT_PROOF_INVALID'", "if (h.index > 0) fail('INPUT_PROOF_INVALID'", 'index !== 0 -> index > 0 (byte is unsigned: expected equivalent)');
+m('P09-input-index-eq', P, T_PROOF, "if (h.index !== 0) fail('INPUT_PROOF_INVALID'", "if (h.index === 0) fail('INPUT_PROOF_INVALID'", 'flip input index compare');
+del('P10-computed-index', P, T_PROOF, "  if (h.index !== CT1_COMPUTED_HANDLE_INDEX) fail('INVALID_INPUT', 'handle is not a computed handle');\n", 'drop computed index==0xff check');
+m('P11-computed-index-lt', P, T_PROOF, 'h.index !== CT1_COMPUTED_HANDLE_INDEX', 'h.index < CT1_COMPUTED_HANDLE_INDEX', 'index !== 0xff -> < 0xff (byte max 255: expected equivalent)');
+m('P12-computed-index-const', P, T_PROOF, 'export const CT1_COMPUTED_HANDLE_INDEX = 0xff;', 'export const CT1_COMPUTED_HANDLE_INDEX = 0xfe;', 'computed index 0xff -> 0xfe');
+m('P13-chainid-arg-zero', P, T_PROOF, 'chainId <= 0) fail', 'chainId < 0) fail', 'chainId argument 0 accepted');
+m('P14-chainid-arg-int', P, T_PROOF, '!Number.isSafeInteger(chainId) || chainId <= 0', 'chainId <= 0', 'chainId argument integer check dropped');
+m('P15-hexbytes-typeof', P, T_PROOF, "  if (typeof value !== 'string') fail(code, `${what} must be a hex string`);\n", '', 'hexBytes: drop string type check');
+m('P16-hexbytes-limit', P, T_PROOF, 'if (value.length > 2 + 2 * maxBytes)', 'if (value.length >= 2 + 2 * maxBytes)', 'hexBytes size limit off by one (> -> >=)');
+m('P17-hexbytes-limit-drop', P, T_PROOF, "  if (value.length > 2 + 2 * maxBytes) fail(code, `${what} exceeds its size limit`);\n", '', 'hexBytes: drop size limit');
+m('P18-hexbytes-regex', P, T_PROOF, "/^0x(?:[0-9a-fA-F]{2})*$/.test(value)", "/^0x(?:[0-9a-fA-F]{2})*/.test(value)", 'hexBytes: drop end anchor');
+m('P19-hexbytes-regex-pairs', P, T_PROOF, "/^0x(?:[0-9a-fA-F]{2})*$/.test(value)", "/^0x[0-9a-fA-F]*$/.test(value)", 'hexBytes: allow odd-length hex');
+m('P20-handle-typeof', P, T_PROOF, "if (typeof handle !== 'string' || !/^0x[0-9a-fA-F]{64}$/.test(handle))", "if (!/^0x[0-9a-fA-F]{64}$/.test(handle as string))", 'readHandle: drop string type check');
+m('P21-handle-len', P, T_PROOF, '/^0x[0-9a-fA-F]{64}$/.test(handle)', '/^0x[0-9a-fA-F]{64,}$/.test(handle)', 'readHandle: accept longer handles');
+m('P22a-assert-hdr-len', P, T_PROOF, "if (b.length < INPUT_HEADER_BYTES) fail(code, 'input proof is truncated');\n  if (b[0] !== 1)", "if (b.length <= INPUT_HEADER_BYTES) fail(code, 'input proof is truncated');\n  if (b[0] !== 1)", 'assertCt1InputProof: header length off by one (later checks refuse the same inputs: expected equivalent)');
+m('P22b-split-hdr-len', P, T_PROOF, "if (b.length < INPUT_HEADER_BYTES) fail(code, 'input proof is truncated');\n  const numHandles", "if (b.length <= INPUT_HEADER_BYTES) fail(code, 'input proof is truncated');\n  const numHandles", 'split: header length off by one (a 2-byte proof carries no handle and is refused anyway: expected equivalent)');
+del('P23-split-zero-handles', P, T_PROOF, "  if (numHandles === 0) fail(code, 'input proof carries no handle');\n", 'split: drop numHandles==0 refusal');
+m('P24-split-trunc-body', P, T_PROOF, 'if (b.length < extraStart) fail(code, \'input proof is truncated\');', 'if (b.length <= extraStart) fail(code, \'input proof is truncated\');', 'split: body length off by one (empty extraData refused)');
+m('P25-split-trunc-drop', P, T_PROOF, "  if (b.length < extraStart) fail(code, 'input proof is truncated');\n", '', 'split: drop truncation check');
+m('P26-input-numhandles', P, T_PROOF, 'if (b[0] !== 1) fail(code', 'if (b[0] === 0) fail(code', 'numHandles == 1 -> != 0 (multi-handle proofs accepted)');
+del('P27-input-numhandles-drop', P, T_PROOF, "  if (b[0] !== 1) fail(code, 'input proof must carry exactly one handle');\n", 'drop numHandles == 1 check');
+m('P28-input-signers-lo', P, T_PROOF, 'if (numSigners < 1 || numSigners > MAX_INPUT_PROOF_SIGNERS) fail(code, \'input', 'if (numSigners < 0 || numSigners > MAX_INPUT_PROOF_SIGNERS) fail(code, \'input', 'input signer lower bound 1 -> 0');
+m('P29-input-signers-hi', P, T_PROOF, 'numSigners > MAX_INPUT_PROOF_SIGNERS) fail(code, \'input', 'numSigners >= MAX_INPUT_PROOF_SIGNERS) fail(code, \'input', 'input signer upper bound off by one (> -> >=)');
+m('P30-input-signers-hi-plus', P, T_PROOF, 'numSigners > MAX_INPUT_PROOF_SIGNERS) fail(code, \'input', 'numSigners > MAX_INPUT_PROOF_SIGNERS + 1) fail(code, \'input', 'input signer upper bound off by one (allows 33)');
+m('P31-input-signers-const', P, T_PROOF, 'export const MAX_INPUT_PROOF_SIGNERS = 32;', 'export const MAX_INPUT_PROOF_SIGNERS = 33;', 'MAX_INPUT_PROOF_SIGNERS 32 -> 33');
+m('P32-input-extradata-drop', P, T_PROOF, "  if (parts.extraData !== CT1_INPUT_PROOF_EXTRA_DATA) fail(code, 'input proof extraData must be exactly 0x00');\n", '', 'drop input extraData == 0x00 check');
+m('P33-input-extradata-const', P, T_PROOF, "export const CT1_INPUT_PROOF_EXTRA_DATA: Hex = '0x00';", "export const CT1_INPUT_PROOF_EXTRA_DATA: Hex = '0x01';", 'extraData constant 0x00 -> 0x01');
+m('P34-input-readhandle', P, T_PROOF, '  readHandle(handle, code);\n  if (parts.handles[0]', '  if (parts.handles[0]', 'input proof: drop handle shape check');
+del('P35-input-embedded-handle', P, T_PROOF, "  if (parts.handles[0] !== handle.toLowerCase()) fail(code, 'input proof does not carry the encrypted handle');\n", 'drop embedded-handle equality');
+m('P36-input-embedded-case', P, T_PROOF, 'parts.handles[0] !== handle.toLowerCase()', 'parts.handles[0] !== handle', 'embedded-handle compare case-sensitive');
+m('P37-input-embedded-flip', P, T_PROOF, 'parts.handles[0] !== handle.toLowerCase()', 'parts.handles[0] === handle.toLowerCase()', 'embedded-handle compare flipped');
+del('P38-input-sigs-call', P, T_PROOF, "  assertSignatures(parts.signatures, code, 'input proof');\n", 'drop signature rules for input proofs');
+m('P39-sig-v-27', P, T_PROOF, 'if (v !== 27 && v !== 28)', 'if (v !== 28)', 'v=27 refused');
+m('P40-sig-v-28', P, T_PROOF, 'if (v !== 27 && v !== 28)', 'if (v !== 27)', 'v=28 refused');
+m('P41-sig-v-wide', P, T_PROOF, 'if (v !== 27 && v !== 28)', 'if (v !== 27 && v !== 28 && v !== 0 && v !== 1)', 'v in {0,1} accepted');
+del('P42-sig-v-drop', P, T_PROOF, "    if (v !== 27 && v !== 28) fail(code, `${what} signature has an invalid recovery byte`);\n", 'drop v check');
+m('P43-sig-r-zero', P, T_PROOF, 'if (r === 0n || r >= SECP256K1_N)', 'if (r >= SECP256K1_N)', 'r == 0 accepted');
+m('P44-sig-r-n', P, T_PROOF, 'if (r === 0n || r >= SECP256K1_N)', 'if (r === 0n || r > SECP256K1_N)', 'r == n accepted (>= -> >)');
+m('P45-sig-r-hi', P, T_PROOF, 'if (r === 0n || r >= SECP256K1_N)', 'if (r === 0n)', 'r >= n accepted');
+m('P46-sig-s-zero', P, T_PROOF, 'if (s === 0n || s > SECP256K1_HALF_N)', 'if (s > SECP256K1_HALF_N)', 's == 0 accepted');
+m('P47-sig-s-half-ge', P, T_PROOF, 'if (s === 0n || s > SECP256K1_HALF_N)', 'if (s === 0n || s >= SECP256K1_HALF_N)', 's == n/2 refused (> -> >=)');
+m('P48-sig-s-half-plus', P, T_PROOF, 'if (s === 0n || s > SECP256K1_HALF_N)', 'if (s === 0n || s > SECP256K1_HALF_N + 1n)', 's == n/2+1 accepted');
+m('P49-sig-s-drop', P, T_PROOF, 'if (s === 0n || s > SECP256K1_HALF_N)', 'if (s === 0n)', 'high-s accepted');
+m('P50-sig-halfn-const', P, T_PROOF, 'const SECP256K1_HALF_N = SECP256K1_N >> 1n;', 'const SECP256K1_HALF_N = SECP256K1_N;', 'low-s bound widened to n');
+m('P51-sig-n-const', P, T_PROOF, 'const SECP256K1_N = 0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141n;', 'const SECP256K1_N = 0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364142n;', 'group order n + 1');
+del('P52-sig-dup', P, T_PROOF, "    if (seen.has(key)) fail(code, `${what} signatures must be distinct`);\n", 'drop duplicate-signature check');
+m('P53-sig-dup-case', P, T_PROOF, 'const key = sig.toLowerCase();', 'const key = sig;', 'duplicate check case-sensitive');
+m('P54-sig-dup-add', P, T_PROOF, '    seen.add(key);\n', '', 'duplicate set never filled');
+m('P55-dec-numsigners-lo', P, T_PROOF, 'if (numSigners < 1 || numSigners > MAX_DECRYPTION_PROOF_SIGNERS)', 'if (numSigners < 0 || numSigners > MAX_DECRYPTION_PROOF_SIGNERS)', 'decryption signer lower bound 1 -> 0');
+m('P56-dec-numsigners-hi', P, T_PROOF, 'if (numSigners < 1 || numSigners > MAX_DECRYPTION_PROOF_SIGNERS)', 'if (numSigners < 1 || numSigners >= MAX_DECRYPTION_PROOF_SIGNERS)', 'decryption signer upper bound off by one (> -> >=)');
+m('P57-dec-numsigners-hi2', P, T_PROOF, 'if (numSigners < 1 || numSigners > MAX_DECRYPTION_PROOF_SIGNERS)', 'if (numSigners < 1 || numSigners > MAX_DECRYPTION_PROOF_SIGNERS + 1)', 'decryption signer upper bound allows 33');
+m('P58-dec-empty', P, T_PROOF, "  if (b.length < 1) fail(code, 'decryption proof is empty');\n  const numSigners = b[0] ?? 0;\n  if (numSigners < 1", "  const numSigners = b[0] ?? 0;\n  if (numSigners < 1", 'decryption: drop empty-proof refusal (the signer count check still refuses: expected equivalent)');
+m('P59-dec-split-trunc', P, T_PROOF, "if (b.length < extraStart) fail(code, 'decryption proof is truncated');", "if (b.length <= extraStart) fail(code, 'decryption proof is truncated');", 'decryption split: body length off by one (v0 empty extraData refused)');
+m('P60-dec-v0', P, T_PROOF, 'const v0 = extra.length === 0;', 'const v0 = false;', 'KMS extraData v0 (empty) refused');
+m('P61-dec-v0-open', P, T_PROOF, 'const v0 = extra.length === 0;', 'const v0 = extra.length <= 1;', 'one-byte extraData accepted as v0');
+m('P62-dec-v1-len', P, T_PROOF, 'extra.length === KMS_EXTRA_DATA_V1_BYTES &&', 'extra.length >= KMS_EXTRA_DATA_V1_BYTES &&', 'v1 length exact -> at least');
+m('P63-dec-v1-tag', P, T_PROOF, 'extra[0] === KMS_EXTRA_DATA_V1 &&', 'true &&', 'v1 tag byte unchecked');
+m('P64-dec-v1-ctx', P, T_PROOF, 'toBig(extra.subarray(1)) !== 0n;', 'true;', 'v1 contextId may be zero');
+m('P65-dec-v1-tag-const', P, T_PROOF, 'const KMS_EXTRA_DATA_V1 = 0x01;', 'const KMS_EXTRA_DATA_V1 = 0x02;', 'v1 tag 1 -> 2');
+m('P66-dec-ctx-offset', P, T_PROOF, 'toBig(extra.subarray(1)) !== 0n;', 'toBig(extra.subarray(2)) !== 0n;', 'contextId read skipping first context byte');
+del('P67-dec-extra-drop', P, T_PROOF, "  if (!v0 && !v1) fail(code, 'decryption proof extraData is not a supported KMS context encoding');\n", 'drop KMS extraData encoding check');
+del('P68-dec-sigs-call', P, T_PROOF, "  assertSignatures(parts.signatures, code, 'decryption proof');\n", 'drop signature rules for decryption proofs');
+m('P69-cleartext-typeof', P, T_PROOF, "typeof value !== 'bigint' || value < 0n", 'value < 0n', 'cleartext: drop bigint type check');
+m('P70-cleartext-neg', P, T_PROOF, 'value < 0n || value > UINT64_MAX', 'value < -1n || value > UINT64_MAX', 'cleartext: -1 accepted');
+m('P71-cleartext-max', P, T_PROOF, 'value < 0n || value > UINT64_MAX', 'value < 0n || value >= UINT64_MAX', 'cleartext: 2^64-1 refused');
+m('P72-cleartext-max-plus', P, T_PROOF, 'value < 0n || value > UINT64_MAX', 'value < 0n || value > UINT64_MAX + 1n', 'cleartext: 2^64 accepted');
+m('P73-cleartext-max-const', P, T_PROOF, 'const UINT64_MAX = (1n << 64n) - 1n;', 'const UINT64_MAX = (1n << 64n);', 'UINT64_MAX 2^64-1 -> 2^64');
+m('P74-evidence-object', P, T_PROOF, "  if (typeof evidence !== 'object' || evidence === null) fail('INPUT_PROOF_INVALID', 'encryption returned no evidence');\n", '', 'evidence: drop object check');
+del('P75-evidence-handle', P, T_PROOF, '  assertCt1InputHandle(handle, chainId);\n', 'evidence: drop handle check');
+del('P76-evidence-proof', P, T_PROOF, '  assertCt1InputProof(inputProof, handle);\n', 'evidence: drop proof check');
+m('P77-dec-code-default', P, T_PROOF, "code: 'DECRYPTION_PROOF_INVALID' | 'DECRYPT_FAILED' = 'DECRYPTION_PROOF_INVALID'", "code: 'DECRYPTION_PROOF_INVALID' | 'DECRYPT_FAILED' = 'DECRYPT_FAILED'", 'cleartext default error code changed');
+m('P78-input-hexbytes-max', P, T_PROOF, 'hexBytes(inputProof, MAX_INPUT_PROOF_BYTES, code,', 'hexBytes(inputProof, MAX_INPUT_PROOF_BYTES + 100000, code,', 'input proof size cap widened (shape checks still apply: expected equivalent)');
+m('P79-dec-hexbytes-max', P, T_PROOF, 'hexBytes(proof, MAX_DECRYPTION_PROOF_BYTES, code,', 'hexBytes(proof, MAX_DECRYPTION_PROOF_BYTES + 100000, code,', 'decryption proof size cap widened (shape checks still apply: expected equivalent)');
+
+// ---------------------------------------------------------------- zama.ts wiring
+const Z = SRC.zama;
+m('Z01-wire-input-evidence', Z, T_ZAMA, 'assertCt1InputEvidence(await s.encrypt({ contractAddress, userAddress, value: p.amount }), p.chainId)', 'await s.encrypt({ contractAddress, userAddress, value: p.amount })', 'encryptAmount: drop assertCt1InputEvidence');
+m('Z02-wire-input-chain', Z, T_ZAMA, 'value: p.amount }), p.chainId)', 'value: p.amount }), 1)', 'encryptAmount: evidence checked against the wrong chain');
+del('Z03-wire-computed', Z, T_ZAMA, '    assertCt1ComputedHandle(p.requestId, p.chainId);\n', 'finalizeUnwrap: drop assertCt1ComputedHandle');
+del('Z04-wire-handle', Z, T_ZAMA, '    assertCt1Handle(p.handle, p.chainId);\n', 'userDecrypt: drop assertCt1Handle');
+del('Z05-wire-decproof', Z, T_ZAMA, '        assertCt1DecryptionProof(decryptionProof);\n', 'finalizeUnwrap: drop assertCt1DecryptionProof');
+del('Z06-wire-cleartext-pub', Z, T_ZAMA, '        assertEuint64Cleartext(cleartext);\n', 'finalizeUnwrap: drop assertEuint64Cleartext');
+del('Z07-wire-cleartext-user', Z, T_ZAMA, "          assertEuint64Cleartext(value, 'DECRYPT_FAILED');\n", 'userDecrypt: drop assertEuint64Cleartext');
+m('Z08-wire-cleartext-user-code', Z, T_ZAMA, "assertEuint64Cleartext(value, 'DECRYPT_FAILED');", 'assertEuint64Cleartext(value);', 'userDecrypt: cleartext failure uses the public-decryption code');
+m('Z09-wire-nullout', Z, T_ZAMA, "if (typeof out !== 'object' || out === null) throw new CtError('DECRYPTION_PROOF_INVALID', 'public decryption returned no evidence');", '', 'finalizeUnwrap: drop null-evidence refusal');
+del('Z10-wire-manifest-contract', Z, T_ZAMA, '    assertManifestContract(entry, contractAddress);\n', 'encryptAmount: drop pinned contract check');
+del('Z11-wire-manifest-token-fin', Z, T_ZAMA, '    assertManifestToken(entry, token);\n    return withSession(', 'finalizeUnwrap: drop pinned token check');
+del('Z12-wire-manifest-router', Z, T_ZAMA, '    assertManifestRouter(entry, router);\n', 'buildPayCalldata: drop pinned router check');
+del('Z13-wire-manifest-operator', Z, T_ZAMA, "    assertManifestRouter(entry, parseAddress(p.operator, 'operator'), 'operator');\n", 'buildSetOperator: drop pinned operator check');
+m('Z14-wire-zero-handle', Z, T_ZAMA, 'if (BigInt(p.handle) === 0n) return 0n;', 'if (BigInt(p.handle) === 0n) return 1n;', 'userDecrypt: zero handle returns non-zero');
+m('Z15-wire-chain-guard', Z, T_ZAMA, '    assertCtChain(p.chainId, ID);\n    assertHandle(p.handle', '    assertHandle(p.handle', 'userDecrypt: drop chain guard');
+m('Z16-wire-session-error', Z, T_ZAMA, '    if (e instanceof CtError) throw e;\n    throw new CtError(code, message);\n  } finally', '    throw new CtError(code, message);\n  } finally', 'withSession: CtError codes remapped to the generic one');
+
+// ---------------------------------------------------------------- calldata.ts
+const C = SRC.calldata;
+m('C01-proof-typeof', C, T_CALL, "  requireInput(typeof value === 'string', `${label} must be a hex string`);\n", '', 'assertProofBytes: drop string type check');
+m('C02-proof-cap-ge', C, T_CALL, 'requireInput(value.length <= 2 + 2 * MAX_PROOF_BYTES,', 'requireInput(value.length < 2 + 2 * MAX_PROOF_BYTES,', 'assertProofBytes cap off by one (<= -> <)');
+m('C03-proof-cap-plus', C, T_CALL, 'requireInput(value.length <= 2 + 2 * MAX_PROOF_BYTES,', 'requireInput(value.length <= 2 + 2 * MAX_PROOF_BYTES + 2,', 'assertProofBytes cap off by one (+1 byte)');
+m('C04-proof-cap-drop', C, T_CALL, 'requireInput(value.length <= 2 + 2 * MAX_PROOF_BYTES, `${label} exceeds ${MAX_PROOF_BYTES} bytes`);\n', '', 'assertProofBytes: drop size cap');
+m('C05-proof-empty', C, T_CALL, '/^0x(?:[0-9a-fA-F]{2})+$/.test(value)', '/^0x(?:[0-9a-fA-F]{2})*$/.test(value)', 'assertProofBytes: empty proof accepted');
+m('C06-proof-odd', C, T_CALL, '/^0x(?:[0-9a-fA-F]{2})+$/.test(value)', '/^0x[0-9a-fA-F]+$/.test(value)', 'assertProofBytes: odd-length hex accepted');
+m('C07-proof-anchor', C, T_CALL, '/^0x(?:[0-9a-fA-F]{2})+$/.test(value)', '/^0x(?:[0-9a-fA-F]{2})+/.test(value)', 'assertProofBytes: end anchor dropped');
+m('C08-proof-prefix', C, T_CALL, '/^0x(?:[0-9a-fA-F]{2})+$/.test(value)', '/^(?:0x)?(?:[0-9a-fA-F]{2})+$/.test(value)', 'assertProofBytes: 0x prefix optional');
+m('C09-proof-const', C, T_CALL, 'export const MAX_PROOF_BYTES = 65_536;', 'export const MAX_PROOF_BYTES = 65_537;', 'MAX_PROOF_BYTES + 1');
+m('C10-pay-proof-call', C, T_CALL, "  assertProofBytes(enc.inputProof, 'inputProof');\n", '', 'encodePayConfidential: drop proof check');
+m('C11-fin-proof-call', C, T_CALL, "  assertProofBytes(p.decryptionProof, 'decryptionProof');\n", '', 'encodeFinalizeUnwrap: drop proof check');
+m('C12-pay-handle', C, T_CALL, "  assertHandle(enc.handle, 'encrypted gross');\n", '', 'encodePayConfidential: drop handle check');
+m('C13-fin-handle', C, T_CALL, "  assertHandle(p.requestId, 'requestId');\n  assertAmount(p.cleartext", "  assertAmount(p.cleartext", 'encodeFinalizeUnwrap: drop requestId check');
+m('C14-fin-amount', C, T_CALL, "  assertAmount(p.cleartext, 'cleartext', true);\n", '', 'encodeFinalizeUnwrap: drop cleartext range check');
+m('C15-amount-max', C, T_CALL, 'amount <= UINT64_MAX, `${label} out of range', 'amount < UINT64_MAX, `${label} out of range', 'assertAmount upper bound off by one');
+m('C16-amount-zero', C, T_CALL, 'amount >= (allowZero ? 0n : 1n)', 'amount >= 0n', 'assertAmount: zero gross accepted');
+m('C17-amount-type', C, T_CALL, "  requireInput(typeof amount === 'bigint', `${label} must be a bigint`);\n", '', 'assertAmount: drop bigint type check');
+m('C18-pay-stealth-proto', C, T_CALL, "  requireInput(stealth !== router && stealth !== token, 'stealth must not be a protocol contract');\n", '', 'validatePayParams: stealth may be a protocol contract');
+m('C19-pay-deadline', C, T_CALL, 'requireInput(p.deadline > 0n && p.deadline < 1n << 64n,', 'requireInput(p.deadline >= 0n && p.deadline < 1n << 64n,', 'deadline 0 accepted');
+m('C20-pay-viewtag', C, T_CALL, 'p.viewTag >= 0 && p.viewTag <= 255,', 'p.viewTag >= 0 && p.viewTag <= 256,', 'viewTag 256 accepted');
+m('C21-window-max', C, T_CALL, 'until > nowSec + MAX_OPERATOR_WINDOW_SECONDS', 'until > nowSec + MAX_OPERATOR_WINDOW_SECONDS + 1', 'operator window 901 s accepted');
+m('C22-window-past', C, T_CALL, 'until <= nowSec ||', 'until < nowSec ||', 'operator window ending at now accepted');
+m('C23-window-clock', C, T_CALL, 'nowSec >= MIN_PLAUSIBLE_NOW_SEC && nowSec < MAX_PLAUSIBLE_NOW_SEC_EXCLUSIVE', 'nowSec >= MIN_PLAUSIBLE_NOW_SEC', 'millisecond clock accepted');
+m('C24-nonzero-addr', C, T_CALL, "  requireInput(BigInt(a) !== 0n, `${label} must not be the zero address`);\n", '', 'parseNonZeroAddress: zero address accepted');
+
+// ---------------------------------------------------------------- zama-sdk.ts
+const S = SRC.sdk;
+m('S01-digest-pub-drop', S, T_SDK, "  if (sha256(publicKey) !== p.publicKeySha256) throw new CtError('MANIFEST_MISMATCH', 'FHE public key does not match the pinned digest');\n", '', 'drop public-key digest compare');
+m('S02-digest-pub-flip', S, T_SDK, 'sha256(publicKey) !== p.publicKeySha256', 'sha256(publicKey) === p.publicKeySha256', 'flip public-key digest compare');
+m('S03-digest-crs-drop', S, T_SDK, "  if (sha256(crs) !== p.crsSha256) throw new CtError('MANIFEST_MISMATCH', 'FHE CRS does not match the pinned digest');\n", '', 'drop CRS digest compare');
+m('S04-digest-crs-flip', S, T_SDK, 'sha256(crs) !== p.crsSha256', 'sha256(crs) === p.crsSha256', 'flip CRS digest compare');
+m('S05-digest-crs-uses-pub', S, T_SDK, 'sha256(crs) !== p.crsSha256', 'sha256(crs) !== p.publicKeySha256', 'CRS compared against the public-key pin');
+m('S06-digest-pub-uses-crs', S, T_SDK, 'sha256(publicKey) !== p.publicKeySha256', 'sha256(publicKey) !== p.crsSha256', 'public key compared against the CRS pin');
+m('S07-unpinned-encrypt', S, T_SDK, 'if (keyRequired && pinnedKey === undefined) throw', 'if (false) throw', 'encrypt without a pinned key allowed');
+m('S08-keyrequired-cleartext', S, T_SDK, "const keyRequired = runtime !== 'cleartext' && chainId !== 31337;", 'const keyRequired = chainId !== 31337;', 'keyRequired ignores runtime (cleartext off-chain is refused earlier: expected equivalent)');
+m('S09-keyrequired-local', S, T_SDK, "const keyRequired = runtime !== 'cleartext' && chainId !== 31337;", "const keyRequired = runtime !== 'cleartext';", 'pin required on the local chain too');
+m('S10-keyrequired-off', S, T_SDK, "const keyRequired = runtime !== 'cleartext' && chainId !== 31337;", 'const keyRequired = false;', 'pin never required');
+m('S11-pinned-not-loaded', S, T_SDK, 'keyRequired && fheKey !== undefined ? await loadPinnedKey', 'false ? await loadPinnedKey', 'pinned key never loaded');
+m('S12-preset-id', S, T_SDK, "p['id'] === chainId &&", 'true &&', 'preset id unchecked');
+m('S13-preset-gateway', S, T_SDK, "p['gatewayChainId'] === entry.gatewayChainId &&", 'true &&', 'preset gatewayChainId unchecked');
+m('S14-preset-acl', S, T_SDK, "addr(p['aclContractAddress']) === addr(pr.acl) &&", 'true &&', 'preset ACL unchecked');
+m('S15-preset-kms', S, T_SDK, "addr(p['kmsContractAddress']) === addr(pr.kmsVerifier) &&", 'true &&', 'preset KMS verifier unchecked');
+m('S16-preset-inputverifier', S, T_SDK, "addr(p['inputVerifierContractAddress']) === addr(pr.inputVerifier) &&", 'true &&', 'preset input verifier unchecked');
+m('S17-preset-registry', S, T_SDK, "addr(p['registryAddress']) === addr(pr.wrappersRegistry) &&", 'true &&', 'preset registry unchecked');
+m('S18-preset-executor', S, T_SDK, "(chainId !== 31337 || addr(p['executorAddress']) === addr(pr.coprocessor));", 'true;', 'preset executor (local chain) unchecked');
+m('S19-preset-executor-always', S, T_SDK, "(chainId !== 31337 || addr(p['executorAddress']) === addr(pr.coprocessor));", "addr(p['executorAddress']) === addr(pr.coprocessor);", 'preset executor required on every chain');
+m('S20-preset-call', S, T_SDK, '  assertPresetMatchesManifest(preset, chainId, manifest);\n', '', 'drop preset-vs-manifest check');
+m('S21-preset-ok-drop', S, T_SDK, "  if (!ok) throw new CtError('MANIFEST_MISMATCH', 'SDK chain preset does not match the pinned manifest');\n", '', 'preset mismatch not refused');
+m('S22-addr-nonstring', S, T_SDK, String.raw`: '\0invalid';`, ': null;', 'non-string address field compares equal to an absent one');
+m('S23-addr-case', S, T_SDK, 'typeof v === \'string\' ? v.toLowerCase() :', "typeof v === 'string' ? v :", 'address compare case-sensitive');
+m('S24-relayer-https', S, T_SDK, "url.protocol === 'https:' && ", '', 'relayer protocol unchecked');
+m('S25-relayer-origin', S, T_SDK, 'url.origin === DISCLOSED_RELAYER_ORIGIN,', 'true,', 'relayer origin unchecked');
+m('S26-relayer-origin-const', S, T_SDK, "const DISCLOSED_RELAYER_ORIGIN = 'https://relayer.testnet.zama.org';", "const DISCLOSED_RELAYER_ORIGIN = 'https://relayer.testnet.zama.org/';", 'disclosed origin constant gets a trailing slash');
+m('S27-relayer-empty-local', S, T_SDK, "    requireInput(chainId === 31337, 'manifest relayerUrl is required outside the local chain');\n", '', 'empty relayer url allowed outside the local chain');
+m('S28-relayer-call', S, T_SDK, '      assertDisclosedRelayer(chainId, manifest.relayerUrl);\n', '', 'drop disclosed-relayer check');
+m('S29-cleartext-local', S, T_SDK, "      if (o.runtime === 'cleartext') requireInput(chainId === 31337, 'cleartext runtime is local-only');\n", '', 'cleartext runtime allowed off the local chain');
+m('S30-rpc-required', S, T_SDK, "      requireInput(rpcUrl !== undefined && rpcUrl !== '', 'rpcUrl for this chain is required');\n", '', 'rpc url not required');
+m('S31-pin-nonzero', S, T_SDK, '&& /[1-9a-fA-F]/.test(v.slice(2))', '', 'all-zero digest pin accepted');
+m('S32-pin-shape', S, T_SDK, 'const SHA256_HEX = /^0x[0-9a-fA-F]{64}$/;', 'const SHA256_HEX = /^0x[0-9a-fA-F]{64,}$/;', 'digest pin may be longer than 32 bytes');
+m('S33-pin-loader', S, T_SDK, "  requireInput(typeof loader === 'function', 'FHE key loader is required');\n", '', 'pin loader presence unchecked');
+m('S34-bytes-empty', S, T_SDK, 'v.byteLength === 0 || v.byteLength > MAX_KEY_BYTES', 'v.byteLength > MAX_KEY_BYTES', 'empty key bytes accepted');
+m('S35-bytes-max', S, T_SDK, 'v.byteLength === 0 || v.byteLength > MAX_KEY_BYTES', 'v.byteLength === 0', 'oversize key bytes accepted');
+m('S36-bytes-type', S, T_SDK, '!(v instanceof Uint8Array) || ', '', 'key bytes type unchecked');
+m('S37-keyid-empty', S, T_SDK, "typeof v !== 'string' || v === '' || v.length > MAX_KEY_ID_LENGTH", "typeof v !== 'string' || v.length > MAX_KEY_ID_LENGTH", 'empty key id accepted');
+m('S38-keyid-max', S, T_SDK, "typeof v !== 'string' || v === '' || v.length > MAX_KEY_ID_LENGTH", "typeof v !== 'string' || v === ''", 'oversize key id accepted');
+m('S39-key-copy', S, T_SDK, '  return v.slice();\n', '  return v;\n', 'key bytes not copied (loader keeps a handle that can change them)');
+m('S40-key-obj', S, T_SDK, "  if (typeof raw !== 'object' || raw === null) {\n    throw new CtError('BACKEND_UNAVAILABLE', 'pinned FHE key material has an unexpected shape');\n  }\n", '', 'loader result shape unchecked');
+m('S41-crs-capacity', S, T_SDK, 'const CRS_CAPACITY = 2048;', 'const CRS_CAPACITY = 4096;', 'CRS capacity changed');
+m('S42-telemetry', S, T_SDK, 'telemetry: false,', 'telemetry: true,', 'SDK telemetry enabled');
+m('S43-storage', S, T_SDK, 'storage: new m.sdk.MemoryStorage(),', 'storage: undefined as never,', 'SDK storage not in-memory');
+m('S44-mapped-passthrough', S, T_SDK, '    if (e instanceof CtError) throw e;\n    throw new CtError(code, message);\n  }\n}\n\n/** @internal Unwraps', '    throw new CtError(code, message);\n  }\n}\n\n/** @internal Unwraps', 'mapped(): CtError codes remapped');
+m('S45-bigint', S, T_SDK, "  if (typeof v !== 'bigint') throw new CtError('DECRYPT_FAILED', 'unexpected decrypted value type');\n", '', 'asBigint: non-bigint accepted');
+m('S46-nohandle', S, T_SDK, "        if (handle === undefined) throw new CtError('DECRYPT_FAILED', 'encryption returned no handle');\n", '', 'encrypt: missing handle accepted');
+
+// ---------------------------------------------------------------- terms.ts
+const TM = SRC.terms;
+m('T01-verify-lows', TM, T_TERMS, 'hexToBytes(payload.signerPublicKey), {\n      prehash: false,\n      lowS: true,', 'hexToBytes(payload.signerPublicKey), {\n      prehash: false,\n      lowS: false,', 'verify accepts high-s signatures');
+m('T02-sign-lows', TM, T_TERMS, '{ prehash: false, lowS: true }', '{ prehash: false, lowS: false }', 'sign without lowS (noble signs low-s anyway: expected equivalent)');
+m('T03-verify-prehash', TM, T_TERMS, 'hexToBytes(payload.signerPublicKey), {\n      prehash: false,', 'hexToBytes(payload.signerPublicKey), {\n      prehash: true,', 'verify prehashes the digest');
+m('T04-verify-sigshape', TM, T_TERMS, "    if (typeof o['signature'] !== 'string' || !SIGNATURE.test(o['signature'])) return false;\n", "    if (typeof o['signature'] !== 'string') return false;\n", 'verify: drop signature shape regex');
+m('T05-sig-regex-upper', TM, T_TERMS, 'const SIGNATURE = /^[0-9a-f]{128}$/;', 'const SIGNATURE = /^[0-9a-fA-F]{128}$/;', 'uppercase signature accepted');
+m('T06-verify-extra-keys', TM, T_TERMS, "exactRecord(value, [...PAYLOAD_KEYS, 'signature'], [], INVALID)", "exactRecord(value, [...PAYLOAD_KEYS, 'signature'], [...PAYLOAD_KEYS, 'signature'], INVALID)", 'verify: every key optional');
+m('T07-verify-result', TM, T_TERMS, 'return secp256k1.verify(hexToBytes(o[\'signature\']), confidentialTermsDigest(payload)', 'return !secp256k1.verify(hexToBytes(o[\'signature\']), confidentialTermsDigest(payload)', 'verify result inverted (signature verdict ignored)');
+m('T08-verify-const-true', TM, T_TERMS, "    return secp256k1.verify(hexToBytes(o['signature']), confidentialTermsDigest(payload), hexToBytes(payload.signerPublicKey), {\n      prehash: false,\n      lowS: true,\n    });", '    return true;', 'verify always true after shape checks');
+m('T09-domain', TM, T_TERMS, "export const CONFIDENTIAL_TERMS_DOMAIN = 'GhostPay/confidential-terms/v1\\n';", "export const CONFIDENTIAL_TERMS_DOMAIN = '';", 'domain separator removed');
+m('T10-bind-verify', TM, T_TERMS, "export function bindTermsToInvoice(terms: unknown, signedInvoice: SignedInvoice): BoundPrivacyMode {\n  check(verifyConfidentialTerms(terms), INVALID, 'terms do not verify');\n", 'export function bindTermsToInvoice(terms: unknown, signedInvoice: SignedInvoice): BoundPrivacyMode {\n  const _t = terms as ConfidentialTerms;\n  void _t;\n', 'bind: terms signature not verified');
+m('T11-bind-invsig', TM, T_TERMS, "if (!verifyInvoiceSignature({ invoice: inv, signature: signedInvoice.signature })) throw new P13Error('P13_INVOICE_INCOMPATIBLE', 'invoice signature invalid');", '', 'bind: invoice signature not verified');
+m('T12-bind-signer', TM, T_TERMS, "  check(terms.signerPublicKey === signer, 'P13_TERMS_MISMATCH', 'terms are signed by another key');\n", '', 'bind: terms signer need not be the invoice signer');
+m('T13-bind-digest', TM, T_TERMS, "  check(terms.invoiceDigest === digest, 'P13_TERMS_MISMATCH', 'terms are for another invoice');\n", '', 'bind: invoice digest not compared');
+m('T14-bind-chain', TM, T_TERMS, "  check(terms.chainId === chainId, 'P13_TERMS_MISMATCH', 'terms are for another chain');\n", '', 'bind: chain id not compared');
+m('T15-bind-signer-case', TM, T_TERMS, 'signer = inv.signer.toLowerCase();', 'signer = inv.signer;', 'bind: signer compared case-sensitively (uppercase invoice signer refused)');
+m('T16-bind-digest-flip', TM, T_TERMS, 'check(terms.invoiceDigest === digest,', 'check(terms.invoiceDigest !== digest,', 'bind: digest compare flipped');
+m('T17-bind-validate', TM, T_TERMS, '    const inv = validateInvoice(signedInvoice.invoice);\n', '    const inv = signedInvoice.invoice as ReturnType<typeof validateInvoice>;\n', 'bind: invoice not validated');
+m('T18-notshielded-fhe', TM, T_TERMS, "const NOT_SHIELDED = ['ct1-zama', 'ctm-cleartext'];", "const NOT_SHIELDED = ['ctm-cleartext'];", "NOT_SHIELDED loses 'ct1-zama'");
+m('T19-notshielded-cleartext', TM, T_TERMS, "const NOT_SHIELDED = ['ct1-zama', 'ctm-cleartext'];", "const NOT_SHIELDED = ['ct1-zama'];", "NOT_SHIELDED loses 'ctm-cleartext'");
+m('T20-notshielded-empty', TM, T_TERMS, "const NOT_SHIELDED = ['ct1-zama', 'ctm-cleartext'];", 'const NOT_SHIELDED: string[] = [];', 'NOT_SHIELDED empty');
+m('T21-notshielded-flip', TM, T_TERMS, 'check(!NOT_SHIELDED.includes(protocolId)', 'check(NOT_SHIELDED.includes(protocolId)', 'NOT_SHIELDED check flipped');
+m('T22-fhe-protocol', TM, T_TERMS, "if (mode === 'confidential-fhe') check(protocolId === FHE_PROTOCOL, INVALID, 'wrong protocol for this mode');", "if (mode === 'confidential-fhe') check(true, INVALID, 'wrong protocol for this mode');", 'FHE terms may name any protocol');
+m('T23-fhe-protocol-const', TM, T_TERMS, "const FHE_PROTOCOL = 'ct1-zama';", "const FHE_PROTOCOL = 'ct1-zama2';", 'FHE protocol id constant changed');
+m('T24-standard-asset', TM, T_TERMS, "    check(value === null, INVALID, 'standard terms carry no asset');\n", '', 'standard terms may carry an asset');
+m('T25-standard-asset-undef', TM, T_TERMS, "check(value === null, INVALID, 'standard terms carry no asset');", "check(value === null || value === undefined, INVALID, 'standard terms carry no asset');", 'standard asset undefined accepted');
+m('T26-asset-keys', TM, T_TERMS, "exactRecord(value, ['manifestDigest', 'protocolId'], [], INVALID)", "exactRecord(value, ['manifestDigest', 'protocolId'], ['manifestDigest', 'protocolId'], INVALID)", 'asset keys all optional');
+m('T27-protocol-len', TM, T_TERMS, "  check(protocolId.length <= MAX_PROTOCOL_ID_LENGTH, INVALID, 'invalid string field');\n", '', 'protocol id length unchecked');
+m('T28-protocol-len-const', TM, T_TERMS, 'const MAX_PROTOCOL_ID_LENGTH = 64;', 'const MAX_PROTOCOL_ID_LENGTH = 65;', 'protocol id max length 64 -> 65');
+m('T29-schema', TM, T_TERMS, "  check(r['schema'] === CONFIDENTIAL_TERMS_SCHEMA, INVALID, 'unknown schema');\n", '', 'schema unchecked');
+m('T30-version', TM, T_TERMS, "  check(r['version'] === 1, INVALID, 'unknown version');\n", '', 'version unchecked');
+m('T31-chain-min', TM, T_TERMS, "intIn(r['chainId'], 1, Number.MAX_SAFE_INTEGER, INVALID)", "intIn(r['chainId'], 0, Number.MAX_SAFE_INTEGER, INVALID)", 'chain id 0 accepted');
+m('T32-mode', TM, T_TERMS, "  check(isPrivacyModeId(mode), INVALID, 'unknown privacy mode');\n", '', 'unknown privacy mode accepted');
+m('T33-point', TM, T_TERMS, '    secp256k1.Point.fromHex(signerPublicKey);\n', '    void signerPublicKey;\n', 'signer key not checked to be a curve point');
+m('T34-pubkey-regex', TM, T_TERMS, 'const PUBKEY = /^(?:02|03)[0-9a-f]{64}$/;', 'const PUBKEY = /^(?:02|03|04)[0-9a-f]{64}$/;', 'signer key prefix 04 accepted');
+m('T35-digest-regex', TM, T_TERMS, 'const DIGEST = /^0x[0-9a-f]{64}$/;', 'const DIGEST = /^0x[0-9a-fA-F]{64}$/;', 'uppercase invoice digest accepted');
+m('T36-manifest-regex', TM, T_TERMS, 'const MANIFEST_DIGEST = /^(?:sha256|keccak256):[0-9a-f]{64}$/;', 'const MANIFEST_DIGEST = /^(?:sha256|keccak256):[0-9a-f]{0,64}$/;', 'manifest digest may be short');
+m('T37-size-cap', TM, T_TERMS, "  check(new TextEncoder().encode(text).byteLength <= MAX_TERMS_JSON_BYTES, INVALID, 'terms too large');\n", '', 'terms size cap dropped');
+m('T38-size-cap-off', TM, T_TERMS, 'byteLength <= MAX_TERMS_JSON_BYTES', 'byteLength < MAX_TERMS_JSON_BYTES', 'terms size cap off by one');
+m('T39-size-cap-bytes', TM, T_TERMS, 'new TextEncoder().encode(text).byteLength <= MAX_TERMS_JSON_BYTES', 'text.length <= MAX_TERMS_JSON_BYTES', 'terms size measured in UTF-16 units not bytes');
+m('T40-parse-verify', TM, T_TERMS, "  check(verifyConfidentialTerms(parsed), INVALID, 'terms do not verify');\n  return parsed;", '  return parsed as ConfidentialTerms;', 'parse: terms not verified');
+m('T41-export-verify', TM, T_TERMS, "  check(verifyConfidentialTerms(terms), INVALID, 'terms do not verify');\n  return canonicalize(terms);", '  return canonicalize(terms);', 'export: terms not verified');
+m('T42-resolve-null', TM, T_TERMS, 'if (terms === undefined) return', 'if (terms === undefined || terms === null) return', 'null terms read as absent (downgrade)');
+m('T43-resolve-falsy', TM, T_TERMS, 'if (terms === undefined) return', 'if (!terms) return', 'falsy terms read as absent (downgrade)');
+m('T44-resolve-always', TM, T_TERMS, 'if (terms === undefined) return', 'if (true) return', 'terms always read as absent');
+m('T45-settle-bound-known', TM, T_TERMS, 'check(isPrivacyModeId(bound) && isPrivacyModeId(offered),', 'check(isPrivacyModeId(bound),', 'settlement: offered mode id unchecked');
+m('T46-settle-bound-known2', TM, T_TERMS, 'check(isPrivacyModeId(bound) && isPrivacyModeId(offered),', 'check(isPrivacyModeId(offered),', 'settlement: bound mode id unchecked');
+m('T47-settle-array', TM, T_TERMS, "  check(Array.isArray(selectable), 'P13_UNSUPPORTED', 'invalid selectable list');\n", '', 'settlement: selectable list shape unchecked');
+m('T48-settle-available', TM, T_TERMS, "  check(ids.includes(bound), 'P13_MODE_UNAVAILABLE', 'the required privacy mode is not available');\n", '', 'settlement: availability unchecked');
+m('T49-settle-available-offered', TM, T_TERMS, 'check(ids.includes(bound), ', 'check(ids.includes(offered), ', 'settlement: availability checked for the offered mode');
+m('T50-settle-equal', TM, T_TERMS, "  check(offered === bound, 'P13_MODE_MISMATCH', 'the offered privacy mode differs from the required one');\n", '', 'settlement: offered==bound unchecked');
+m('T51-settle-equal-flip', TM, T_TERMS, 'check(offered === bound,', 'check(offered !== bound,', 'settlement: equality flipped');
+m('T52-settle-return', TM, T_TERMS, '  return bound;\n}', '  return offered;\n}', 'settlement returns the offered mode');
+m('T53-settle-descriptor', TM, T_TERMS, "typeof m === 'string' ? m : (m as { id?: unknown } | null)?.id", "typeof m === 'string' ? m : bound", 'settlement: descriptor ids ignored (any object counts as available)');
+
+// ---------------------------------------------------------------- modes.ts
+const MD = SRC.modes;
+m('M01-select-filter', MD, T_MODES, "privacyModes().filter((m) => m.availability.state === 'available')", 'privacyModes()', 'selectableModes: availability filter dropped');
+m('M02-select-flip', MD, T_MODES, "m.availability.state === 'available'", "m.availability.state !== 'available'", 'selectableModes: filter flipped');
+m('M03-fhe-available', MD, T_MODES, "availability: { state: 'unavailable', reasonKey: 'P13_MODE_FHE_UNAVAILABLE' }", "availability: { state: 'available', reasonKey: 'P13_MODE_FHE_UNAVAILABLE' }", 'FHE mode marked available');
+m('M04-zk-available', MD, T_MODES, "availability: { state: 'unavailable', reasonKey: 'P13_MODE_ZK_UNAVAILABLE' }", "availability: { state: 'available', reasonKey: 'P13_MODE_ZK_UNAVAILABLE' }", 'shielded-zk mode marked available');
+m('M05-std-unavailable', MD, T_MODES, "availability: { state: 'available', reasonKey: 'P13_MODE_STANDARD_AVAILABLE' }", "availability: { state: 'unavailable', reasonKey: 'P13_MODE_STANDARD_AVAILABLE' }", 'standard mode marked unavailable');
+m('M06-forbidden-check', MD, T_MODES, "  check(findForbiddenWording(text) === null, 'P13_UNSUPPORTED', 'copy makes a forbidden claim');\n", '', 'line(): forbidden-wording check dropped');
+m('M07-forbidden-flip', MD, T_MODES, 'findForbiddenWording(text) === null', 'findForbiddenWording(text) !== null', 'line(): forbidden-wording check flipped');
+m('M08-forbidden-text', MD, T_MODES, 'const text = copyText(key) ?? \'\';\n  check(findForbiddenWording(text)', 'const text = copyText(key) ?? \'\';\n  check(findForbiddenWording(key)', 'line(): forbidden wording checked on the key not the text');
+m('M09-known-key', MD, T_MODES, "  check(isKnownCopyKey(key), 'P13_UNSUPPORTED', 'unknown copy key');\n", '', 'line(): unknown copy key not refused');
+m('M10-isid-typeof', MD, T_MODES, "return typeof value === 'string' && (PRIVACY_MODE_IDS", 'return (PRIVACY_MODE_IDS', 'isPrivacyModeId: drop string check (includes() never coerces: expected equivalent)');
+m('M11-digest-check', MD, T_MODES, "  check(d !== null && typeof d === 'object' && isPrivacyModeId(d.id), 'P13_UNSUPPORTED', 'unknown privacy mode');\n", '', 'modeDisclosureDigest: unknown mode unchecked');
+m('M12-digest-keys', MD, T_MODES, "  check(Array.isArray(keys) && keys.every((k): k is string => typeof k === 'string' && isKnownCopyKey(k)), 'P13_UNSUPPORTED', 'unknown copy key');\n", '', 'modeDisclosureDigest: descriptor copy keys unchecked');
+m('M13-digest-lines', MD, T_MODES, 'lines: (keys as readonly string[]).map((key) => ({ key, text: copyText(key) ?? \'\' }))', 'lines: []', 'modeDisclosureDigest: line text not covered by the digest');
+m('M14-modes-count', MD, T_MODES, "Object.freeze(['standard', 'confidential-fhe', 'shielded-zk'] as const)", "Object.freeze(['standard', 'confidential-fhe', 'shielded-zk', 'hybrid'] as const)", 'a fourth mode id (hybrid)');
+
+export const MUTANTS = M;
+
+// ---------------------------------------------------------------- runner
+function parseArgs(argv) {
+  const a = { root: undefined, out: undefined, label: 'run', killers: false, only: undefined };
+  const rest = [...argv];
+  while (rest.length > 0) {
+    const t = rest.shift();
+    if (t === '--out') a.out = rest.shift();
+    else if (t === '--label') a.label = rest.shift();
+    else if (t === '--killers') a.killers = true;
+    else if (t === '--only') a.only = new Set((rest.shift() ?? '').split(',').filter(Boolean));
+    else if (a.root === undefined) a.root = t;
+    else throw new Error(`unexpected argument: ${t}`);
+  }
+  return a;
+}
+
+function runVitest(pkgDir, files) {
+  const t0 = Date.now();
+  const r = spawnSync('npx', ['vitest', 'run', ...files, '--coverage=false', '--bail=1', '--reporter=default'], {
+    cwd: pkgDir,
+    encoding: 'utf8',
+    timeout: TIMEOUT_MS,
+    env: { ...process.env, CI: '1', NO_COLOR: '1', FORCE_COLOR: '0' },
+    maxBuffer: 64 * 1024 * 1024,
+  });
+  const out = `${r.stdout ?? ''}\n${r.stderr ?? ''}`;
+  const ms = Date.now() - t0;
+  if (r.error && r.error.code === 'ETIMEDOUT') return { status: 'timeout', ms, out };
+  if (r.status === 0) return { status: 'survived', ms, out };
+  const failedTests = /Tests\s+\d+ failed|FAIL\s+\S+\.test\.ts|AssertionError|AssertionError|expected .* to /.test(out) && /\bFAIL\b/.test(out);
+  const killedBy = [...out.matchAll(/FAIL\s+(\S+\.test\.ts)/g)].map((x) => x[1]);
+  return { status: failedTests ? 'killed' : 'error', ms, out, killedBy: [...new Set(killedBy)] };
+}
+
+function main() {
+  const args = parseArgs(process.argv.slice(2));
+  if (args.root === undefined) throw new Error('usage: mutate-security.mjs <copyRoot> [--out report.json] [--label name] [--killers] [--only ids]');
+  const root = resolve(args.root);
+  const pkgDir = join(root, PKG_REL);
+  if (realpathSync(pkgDir) === realpathSync(MAIN_PKG)) throw new Error('refusing to mutate the repository that holds this script; pass a disposable copy');
+  if (!existsSync(join(pkgDir, SRC.proof))) throw new Error(`not a repository copy: ${pkgDir}`);
+
+  const killerFiles = [];
+  if (args.killers) {
+    for (const rel of [KILLER_GENERAL, KILLER_P13]) {
+      const from = join(MAIN_PKG, rel);
+      if (!existsSync(from)) continue;
+      const to = join(pkgDir, rel);
+      mkdirSync(dirname(to), { recursive: true });
+      copyFileSync(from, to);
+      killerFiles.push(rel);
+    }
+  }
+  const withKillers = (file, tests) => {
+    if (!args.killers) return tests;
+    const k = file.startsWith('src/future/p13/') ? KILLER_P13 : KILLER_GENERAL;
+    return killerFiles.includes(k) ? [...tests, k] : tests;
+  };
+
+  const ids = new Set();
+  for (const mu of M) {
+    if (ids.has(mu.id)) throw new Error(`duplicate mutant id ${mu.id}`);
+    ids.add(mu.id);
+  }
+
+  // Baseline: all mapped files unmutated must pass.
+  const allTests = [...new Set(M.flatMap((x) => withKillers(x.file, x.tests)))];
+  const base = runVitest(pkgDir, allTests);
+  if (base.status !== 'survived') {
+    console.error(base.out.slice(-4000));
+    throw new Error('baseline run is not green; aborting');
+  }
+  console.log(`baseline green (${allTests.length} test files, ${base.ms} ms)`);
+
+  const results = [];
+  for (const mu of M) {
+    if (args.only && !args.only.has(mu.id)) continue;
+    const path = join(pkgDir, mu.file);
+    const original = readFileSync(path, 'utf8');
+    const first = original.indexOf(mu.find);
+    const count = first < 0 ? 0 : original.split(mu.find).length - 1;
+    if (count !== 1) {
+      results.push({ id: mu.id, file: mu.file, desc: mu.desc, status: 'invalid', note: `find matched ${count} times` });
+      console.log(`${mu.id}: INVALID (matched ${count})`);
+      continue;
+    }
+    const mutated = original.slice(0, first) + mu.repl + original.slice(first + mu.find.length);
+    let res;
+    try {
+      writeFileSync(path, mutated);
+      res = runVitest(pkgDir, withKillers(mu.file, mu.tests));
+    } finally {
+      writeFileSync(path, original);
+    }
+    if (readFileSync(path, 'utf8') !== original) throw new Error(`restore failed for ${mu.file}`);
+    results.push({ id: mu.id, file: mu.file, desc: mu.desc, status: res.status, ms: res.ms, killedBy: res.killedBy ?? [], ...(res.status === 'error' ? { note: res.out.slice(-1500) } : {}) });
+    console.log(`${mu.id}: ${res.status.toUpperCase()}${res.killedBy?.length ? ` by ${res.killedBy.join(',')}` : ''} (${res.ms} ms)`);
+  }
+
+  const count = (s) => results.filter((r) => r.status === s).length;
+  const valid = results.filter((r) => r.status !== 'invalid');
+  const killed = count('killed') + count('timeout');
+  const summary = {
+    label: args.label,
+    killersIncluded: killerFiles,
+    total: results.length,
+    invalid: count('invalid'),
+    killed: count('killed'),
+    timeout: count('timeout'),
+    error: count('error'),
+    survived: count('survived'),
+    scoreKilledOverValid: valid.length === 0 ? null : Number(((killed / valid.length) * 100).toFixed(2)),
+  };
+  console.log(JSON.stringify(summary));
+  if (args.out) {
+    mkdirSync(dirname(resolve(args.out)), { recursive: true });
+    writeFileSync(resolve(args.out), `${JSON.stringify({ summary, results }, null, 2)}\n`);
+  }
+}
+
+if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) main();

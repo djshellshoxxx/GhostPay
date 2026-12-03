@@ -157,3 +157,20 @@ this phase and no hybrid FHE + ZK mode is built; three modes stay (standard, con
   differential corpus need solc 0.8.28; running the downloaded, sha256-verified binary was refused by the session's
   permission policy. R-1 stays unverified: by reading `FHE.sol`, `fromExternal` is an internal library call, so in the
   empty-proof branch `msg.sender` is the router's caller and a replay should revert `SenderNotAllowedToUseHandle`.
+
+## P13 FHE + ZK qualification, phase D (2026-12-03)
+
+- **P13-21 Qualification-scale property runs.** `src/qual.testutil.ts` (`qualRuns`, `qualAssert`) lets the critical
+  properties run at `P13_QUAL_RUNS` and write a ledger row per property; default CI counts are unchanged.
+  `scripts/p13-qual-fuzz.mjs` runs them at 100,000 and refuses a ledger below 100,000 per critical property or
+  1,000,000 in aggregate (rows collapsed by name, never summed). Evidence:
+  `docs/future/modules/P13-confidential-amounts/evidence/fuzz-ledger-20261203.md`.
+- **P13-22 Mutation killers.** `scripts/mutate-security.mjs` mutates the CT-1/P13 security assertions one at a time;
+  `src/security.mutants.test.ts` and `src/future/p13/security.mutants.test.ts` kill every non-equivalent mutant
+  (233 mutants, 13 argued equivalent). Several killers assert the fixed error messages, so a reworded message must be
+  updated with its killer. No production code changed.
+- **P13-23 Local TFHE ZK-PoK benchmark.** `bench/` measures proving and verification with the SDK's tfhe wasm on
+  locally generated synthetic keys (Node and Chromium); it is not part of the test suite and contacts no network.
+- **P13-24 Copy wording.** `P13_MODE_FHE_PARTIES_3` says "The Zama relayer, run by Zama" instead of "The hosted Zama
+  relayer" (docs wording rules); `modeDisclosureDigest` for the FHE mode changes accordingly. No acknowledgement is
+  stored anywhere, so nothing is invalidated.

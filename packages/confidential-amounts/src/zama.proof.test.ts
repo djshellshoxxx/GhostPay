@@ -39,8 +39,9 @@ import { CtError } from './errors.js';
 import { CT1_MANIFEST, type CtManifest } from './manifest.js';
 import { PAYER, ROUTER, TOKEN, makeSigner, payParams } from './fixtures.testutil.js';
 import * as pkg from './index.js';
+import { qualAssert, qualRuns } from './qual.testutil.js';
 
-const RUNS = Number(process.env['P13_QUAL_RUNS'] ?? 300);
+const RUNS = qualRuns(300);
 const cfg = { seed: 20261203, numRuns: RUNS };
 
 /** secp256k1 group order (SEC 2 v2, section 2.4.1) and its half, the OZ ECDSA low-s bound (ECDSA.sol, tryRecover s check). */
@@ -245,7 +246,7 @@ describe('(b) differential against the pinned @fhevm/sdk parsers', () => {
   });
 
   it('property: any 32 bytes parse to the same fields as the SDK (unchecked) handle reader', () => {
-    fc.assert(
+    qualAssert('ct1.handle-parse.matches-sdk',
       fc.property(fc.uint8Array({ minLength: 32, maxLength: 32 }), (b) => {
         const hex = bytesToHex(b);
         const ref = sdk.handle.handleBytes32HexToHandle(hex);
@@ -258,7 +259,7 @@ describe('(b) differential against the pinned @fhevm/sdk parsers', () => {
   it('property: whenever both parsers accept a mutated proof, they agree on every field', () => {
     const v = inputFor(11155111, 2);
     const len = hexToBytes(asHex(v.inputProof)).length;
-    fc.assert(
+    qualAssert('ct1.input-proof.accept-agrees-with-sdk',
       fc.property(fc.integer({ min: 0, max: len - 1 }), fc.integer({ min: 0, max: 255 }), (i, b) => {
         const m = setByte(asHex(v.inputProof), i, b);
         let ref: SdkInputProof | undefined;
@@ -472,7 +473,7 @@ describe('(d) properties', () => {
   }
 
   it('single-byte mutation: accepted exactly when the oracle says the structure is still valid', () => {
-    fc.assert(
+    qualAssert('ct1.input-proof.single-byte-mutation-oracle',
       fc.property(fc.integer({ min: 0, max: bytes.length - 1 }), fc.integer({ min: 0, max: 255 }), (i, b) => {
         fc.pre(b !== bytes[i]);
         const m = hexToBytes(P);
@@ -495,7 +496,7 @@ describe('(d) properties', () => {
   });
 
   it('random bytes and strings never throw a non-CtError; random proofs are refused', () => {
-    fc.assert(
+    qualAssert('ct1.parser-totality.random-bytes',
       fc.property(fc.uint8Array({ maxLength: 2300 }), (b) => {
         const hex = bytesToHex(b);
         const c = outcome(() => assertCt1InputProof(hex, H));
@@ -505,7 +506,7 @@ describe('(d) properties', () => {
       }),
       cfg,
     );
-    fc.assert(
+    qualAssert('ct1.parser-totality.strings-and-anything',
       fc.property(fc.string({ maxLength: 300 }), fc.anything(), (s, a) => {
         expect(outcome(() => assertCt1InputProof(s as Hex, H))).toBe('INPUT_PROOF_INVALID');
         expect(outcome(() => assertCt1DecryptionProof(a as Hex))).toBe('DECRYPTION_PROOF_INVALID');
@@ -517,7 +518,7 @@ describe('(d) properties', () => {
   });
 
   it('length and size caps hold: only 35 + 65 * s bytes with 1 <= s <= 32 can pass', () => {
-    fc.assert(
+    qualAssert('ct1.input-proof.length-and-signer-cap',
       fc.property(fc.integer({ min: 0, max: 3000 }), (len) => {
         const b = new Uint8Array(len);
         b.fill(0x11);
@@ -538,7 +539,7 @@ describe('(d) properties', () => {
   it('decryption proofs: single-byte mutations of the v0 vector are accepted only inside a signature r||s or v', () => {
     const D = asHex(decFor(31337, 0).decryptionProof);
     const db = hexToBytes(D);
-    fc.assert(
+    qualAssert('ct1.decryption-proof.single-byte-mutation-oracle',
       fc.property(fc.integer({ min: 0, max: db.length - 1 }), fc.integer({ min: 0, max: 255 }), (i, b) => {
         fc.pre(b !== db[i]);
         const m = hexToBytes(D);

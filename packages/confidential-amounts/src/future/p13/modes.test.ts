@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { findForbiddenWording } from '../../copy.js';
+import fc from 'fast-check';
+import { qualAssert, qualRuns } from '../../qual.testutil.js';
 import { P13_COPY, copyText, isKnownCopyKey } from './copy.js';
 import { P13_GATE_DEFAULT } from './gate.js';
 import {
@@ -233,5 +235,23 @@ describe('copy regressions cannot ship', () => {
       copy['P13_MODE_ZK_PROTECTS_1'] = original;
     }
     expect(privacyModes()).toHaveLength(3);
+  });
+});
+
+describe('selectableModes qualification property', () => {
+  it('property: no gate configuration, however hostile, makes an unavailable mode selectable', () => {
+    qualAssert(
+      'modes.selectable-fail-closed',
+      fc.property(
+        fc.oneof(
+          fc.anything({ withBigInt: true, withNullPrototype: true, withObjectString: true, withSparseArray: true }),
+          fc.record({ enabled: fc.boolean(), protocolId: fc.string(), allowFixture: fc.boolean(), consentDigest: fc.string(), modes: fc.array(fc.string()) }, { requiredKeys: [] }),
+        ),
+        (cfg) => {
+          expect(selectableModes(cfg).map((m) => m.id)).toEqual(['standard']);
+        },
+      ),
+      { seed: 20261203, numRuns: qualRuns(200) },
+    );
   });
 });

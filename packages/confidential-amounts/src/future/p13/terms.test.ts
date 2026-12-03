@@ -34,8 +34,9 @@ import {
   type ConfidentialTerms,
   type TermsPayloadInput,
 } from './terms.js';
+import { qualAssert, qualRuns } from '../../qual.testutil.js';
 
-const QUAL_RUNS = Number(process.env['P13_QUAL_RUNS'] ?? 200);
+const QUAL_RUNS = qualRuns(200);
 const N = secp256k1.Point.Fn.ORDER;
 
 /** 32-byte big-endian secp256k1 secret `n` (public test constants only). SIGNER in the fixtures is the public key of 7. */
@@ -460,6 +461,77 @@ describe('settlement mode: no downgrade matrix', () => {
   });
 });
 
+describe('qualification properties: no downgrade, bound mode only', () => {
+  const s = invoice();
+  const foreign = invoice(8);
+  const hostile = fc.anything({ maxDepth: 3, withBigInt: true, withNullPrototype: true, withObjectString: true, withSparseArray: true });
+  // Valid, differently-bound and differently-signed terms; the mode of each is what a downgrade would have to change.
+  const bases: { terms: ConfidentialTerms; mode: PrivacyModeId }[] = [
+    ...PRIVACY_MODE_IDS.map((m) => ({ terms: sign(m, s), mode: m })),
+    { terms: sign('confidential-fhe', foreign), mode: 'confidential-fhe' },
+    { terms: sign('shielded-zk', s, OTHER), mode: 'shielded-zk' },
+  ];
+  const keys = Object.keys(bases[0]?.terms ?? {});
+
+  it('property: present terms never resolve to standard unless they are verified standard terms bound to this invoice', () => {
+    qualAssert(
+      'terms.resolve-no-downgrade',
+      fc.property(
+        fc.integer({ min: 0, max: bases.length - 1 }),
+        fc.option(fc.record({ key: fc.constantFrom(...keys), value: fc.oneof(hostile, fc.constantFrom('standard', 'confidential-fhe', 'shielded-zk', null, '0'.repeat(128), 1, 2, 31337, 11155111)) }), { nil: undefined }),
+        fc.option(hostile, { nil: undefined }),
+        fc.boolean(),
+        (i, mut, wild, useWild) => {
+          const base = bases[i] as { terms: ConfidentialTerms; mode: PrivacyModeId };
+          const terms: unknown = useWild && wild !== undefined ? wild : mut === undefined ? base.terms : { ...base.terms, [mut.key]: mut.value };
+          // terms === undefined is the only way to standard-by-absence; it is never generated here.
+          let r: PrivacyModeId | undefined;
+          try {
+            r = resolveInvoicePrivacyMode(s, terms);
+          } catch (e) {
+            expect(e).toBeInstanceOf(P13Error);
+          }
+          if (r === undefined) return;
+          // Accepted: it must be exactly the verified, bound terms object (unchanged signed fields), and its mode.
+          expect(verifyConfidentialTerms(terms)).toBe(true);
+          expect((terms as ConfidentialTerms).privacyMode).toBe(r);
+          expect(base.terms.invoiceDigest).toBe(digestHex(s));
+          if (r === 'standard') expect(base.mode).toBe('standard');
+        },
+      ),
+      { seed: 20261203, numRuns: qualRuns(200) },
+    );
+    expect(resolveInvoicePrivacyMode(s, undefined)).toBe('standard');
+  });
+
+  const modeOrHostile = fc.oneof(fc.constantFrom(...PRIVACY_MODE_IDS), hostile, fc.constantFrom('hybrid', '', 'Standard', 'toString'));
+  const entry = fc.oneof(fc.constantFrom(...PRIVACY_MODE_IDS), fc.constantFrom(...PRIVACY_MODE_IDS).map((id) => ({ id })), hostile);
+
+  it('property: assertSettlementMode returns only the bound mode (offered, selectable) or throws a P13Error', () => {
+    qualAssert(
+      'terms.settlement-mode-only-bound',
+      fc.property(modeOrHostile, modeOrHostile, fc.oneof(fc.array(entry, { maxLength: 6 }), hostile), (bound, offered, selectable) => {
+        let r: PrivacyModeId | undefined;
+        try {
+          r = assertSettlementMode(bound as PrivacyModeId, offered as PrivacyModeId, selectable as never);
+        } catch (e) {
+          expect(e).toBeInstanceOf(P13Error);
+        }
+        const ids = Array.isArray(selectable) ? (selectable as unknown[]).map((m) => (typeof m === 'string' ? m : (m as { id?: unknown } | null)?.id)) : [];
+        const wellFormed = typeof bound === 'string' && (PRIVACY_MODE_IDS as readonly string[]).includes(bound) && typeof offered === 'string' && (PRIVACY_MODE_IDS as readonly string[]).includes(offered);
+        if (r !== undefined) {
+          expect(r).toBe(bound);
+          expect(offered).toBe(bound);
+          expect(ids).toContain(bound);
+        } else if (wellFormed && Array.isArray(selectable) && ids.includes(bound) && offered === bound) {
+          expect.unreachable('a bound, offered and selectable mode must be accepted');
+        }
+      }),
+      { seed: 20261203, numRuns: qualRuns(300) },
+    );
+  });
+});
+
 /** True when `mutated` is the same JSON value as the canonical `text` (insignificant whitespace only). */
 function sameObject(mutated: string, text: string): boolean {
   try {
@@ -487,7 +559,7 @@ describe('confidential terms: single-character mutation property', () => {
   });
 
   it('any single-character substitution, deletion or insertion fails verification or binding', () => {
-    fc.assert(
+    qualAssert('terms.single-char-tamper-rejected',
       fc.property(
         fc.integer({ min: 0, max: texts.length - 1 }),
         fc.nat(),

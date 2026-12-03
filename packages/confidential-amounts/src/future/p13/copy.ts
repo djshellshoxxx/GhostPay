@@ -58,7 +58,7 @@ export const P13_COPY = {
     'Zama coprocessors compute on the encrypted values. Results are valid only while an honest majority of them behaves.',
   P13_MODE_FHE_PARTIES_2: 'The Zama threshold key-management service (KMS) decrypts values for you.',
   P13_MODE_FHE_PARTIES_3:
-    'The hosted Zama relayer sees your stealth address, the handle and your network address when you reveal an amount.',
+    'The Zama relayer, run by Zama, sees your stealth address, the handle and your network address when you reveal an amount.',
   P13_MODE_FHE_PARTIES_4: 'The hosts that serve the encryption key can see that your device downloaded it.',
   P13_MODE_FHE_RECOVERY_1: 'Your stealth keys and a rescan of chain data find the payments again.',
   P13_MODE_FHE_RECOVERY_2: 'Reading an amount again needs a live Zama decryption service.',
