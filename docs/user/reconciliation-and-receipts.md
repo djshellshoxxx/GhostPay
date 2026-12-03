@@ -72,6 +72,12 @@ Locking the vault clears access from the current component; it does not erase st
   untrusted until rescanned; known reorg invalidation is retained.
 - Deleting observations keeps invoice registrations, receipts and reorg invalidation history. Delete registrations and
   archived receipts separately in their sections. Removing a registration does not remove an existing observation link.
+- **Removing registration times (pending owner approval; not part of the beta).** An optional control can remove the
+  local registration time from every saved invoice registration. It needs separate consent, a count preview and a
+  confirmation. Afterwards the vault uses a newer format that older GhostPay versions cannot open. Backups exported
+  before cleanup still contain the times, and importing one can add times back for registrations not already saved.
+  Importing a backup that would move this vault to the newer format asks for a separate acknowledgement first.
+  Registrations made after cleanup record a time until you run cleanup again.
 - Clearing this site's data in browser settings removes the vault and other GhostPay site data. Back up what you need
   first. External files you previously exported remain until you delete those files separately.
 

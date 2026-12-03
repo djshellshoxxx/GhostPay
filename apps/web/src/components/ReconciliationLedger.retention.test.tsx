@@ -68,6 +68,7 @@ describe('persistent invoice timestamp cleanup in the actual ledger', () => {
     render(<PrivacyProvider enabled scope={sellerKeyId}><Controls />{panel()}</PrivacyProvider>);
     await user.click(screen.getByRole('button', { name: 'Reveal test details' }));
     await user.click(screen.getByRole('button', { name: 'Unlock encrypted reconciliation vault' }));
+    await screen.findByRole('checkbox', { name: CONSENT });
     await preview(user); const before = [...data];
     await user.click(screen.getByRole('button', { name: 'Hide test details' }));
     await waitFor(() => expect(screen.queryByText('Registration timestamps to remove: 1.')).toBeNull());
@@ -89,7 +90,7 @@ describe('persistent invoice timestamp cleanup in the actual ledger', () => {
     expect(screen.queryByRole('button', { name: CONFIRM })).toBeNull(); expect([...data]).toEqual(before);
     await user.click(screen.getByRole('button', { name: PREVIEW }));
     await user.click(await screen.findByRole('button', { name: CONFIRM }));
-    await screen.findByText('Local registration timestamps removed. Invoice registrations and payment history remain saved.');
+    await screen.findByText(/Registration times were removed from the current encrypted vault. Earlier encrypted copies may still contain them./);
     expect((await vault.readState()).invoices).toEqual([{ ...invoice(), version: 2, registeredAt: null }]);
     expect((await vault.readState()).records).toEqual([]);
     expect(writes).toBe(priorWrites + 1);
@@ -120,7 +121,7 @@ describe('persistent invoice timestamp cleanup in the actual ledger', () => {
     expect(screen.queryByRole('button', { name: CONFIRM })).toBeNull();
   });
 
-  it.each(['consent', 'cancel', 'lock', 'session'] as const)('revokes a pending write at the %s boundary', async (boundary) => {
+  it.each(['consent', 'lock', 'session'] as const)('revokes a pending write at the %s boundary', async (boundary) => {
     const user = await open(); await preview(user); const before = [...data]; const priorWrites = writes;
     let release: (() => void) | undefined;
     const held = new Promise<void>((resolve) => { release = resolve; });
@@ -129,14 +130,59 @@ describe('persistent invoice timestamp cleanup in the actual ledger', () => {
     await user.click(screen.getByRole('button', { name: CONFIRM }));
     await waitFor(() => expect(reached).toBe(true));
     if (boundary === 'consent') await user.click(screen.getByRole('checkbox', { name: CONSENT }));
-    else if (boundary === 'cancel') await user.click(screen.getByRole('button', { name: 'Cancel cleanup' }));
     else if (boundary === 'lock') await user.click(screen.getByRole('button', { name: 'Lock reconciliation vault' }));
     else { clearSession(); generateSession(); }
     release?.();
     await waitFor(() => {
-      if (boundary === 'consent' || boundary === 'cancel') expect(screen.getByRole('alert').textContent).toMatch(/stale/i);
+      if (boundary === 'consent') expect(screen.getByRole('alert').textContent).toMatch(/stale/i);
       else expect(screen.getByRole('button', { name: 'Unlock encrypted reconciliation vault' })).toBeTruthy();
     });
     expect([...data]).toEqual(before); expect(writes).toBe(priorWrites);
+  });
+
+  it('hides Cancel while a confirmed write is in flight and reports the committed result', async () => {
+    const user = await open(); await preview(user); const priorWrites = writes;
+    let release: (() => void) | undefined;
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    let reached = false;
+    beforeWrite = () => { reached = true; return held; };
+    await user.click(screen.getByRole('button', { name: CONFIRM }));
+    await waitFor(() => expect(reached).toBe(true));
+    expect(screen.queryByRole('button', { name: 'Cancel cleanup' })).toBeNull();
+    release?.();
+    await screen.findByText(/removed from the current encrypted vault/);
+    expect(writes).toBe(priorWrites + 1);
+    expect((await vault.readState()).invoices.every((i) => i.registeredAt === null)).toBe(true);
+  });
+
+  it('requires a separate acknowledgement before an import upgrades this vault to the newer format', async () => {
+    // A backup from another copy of this seller/chain vault whose registration times were removed.
+    const otherData = new Map<string, string>();
+    const other = new ReconciliationVault({
+      read: (key) => Promise.resolve(otherData.get(key) ?? null),
+      compareAndSwap: (key, expected, next) => {
+        if ((otherData.get(key) ?? null) !== expected) return Promise.resolve(false);
+        otherData.set(key, next); return Promise.resolve(true);
+      },
+    }, { chainId: 84532, sellerKeyId }, () => undefined);
+    await other.unlock(new Uint8Array(32).fill(7));
+    await other.registerInvoice(invoice(5));
+    await other.confirmInvoiceTimestampCleanup(await other.previewInvoiceTimestampCleanup());
+    const backup = await other.exportEncrypted();
+    const user = await open(); const priorWrites = writes;
+    await user.upload(screen.getByLabelText('Encrypted reconciliation backup file'), new File([backup], 'b.json', { type: 'application/json' }));
+    await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Preview encrypted backup' }).disabled).toBe(false));
+    await user.click(screen.getByRole('button', { name: 'Preview encrypted backup' }));
+    const ack = await screen.findByRole<HTMLInputElement>('checkbox', { name: /older GhostPay versions cannot open this encrypted vault/ });
+    const activate = screen.getByRole<HTMLButtonElement>('button', { name: 'Activate previewed historical records' });
+    expect(ack.checked).toBe(false);
+    expect(activate.disabled).toBe(true);
+    await user.click(activate);
+    expect(writes).toBe(priorWrites);
+    await user.click(ack);
+    expect(activate.disabled).toBe(false);
+    await user.click(activate);
+    await waitFor(() => expect(writes).toBe(priorWrites + 1));
+    expect((await vault.readState()).invoices.map((i) => i.version)).toEqual([1, 2]);
   });
 });

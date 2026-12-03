@@ -2641,15 +2641,16 @@
     "error.session.lockedBackupOnly": "操作がないためセッションがロックされています。保持された販売者の鍵をバックアップまたは検証した後、再度読み込んで続行してください。",
     "app.idle.keptUnconfirmed": "操作がないためローカルタグがロックされました。復元可能なコピーを確認できないため、販売者の鍵を保持しています。",
     "app.idle.keptSigner": "無操作のためローカルタグをロックしました。請求書署名鍵のバックアップがないため、販売者の鍵は読み込んだままです。",
-    "retention.invoiceTimes.title": "Local invoice registration times",
-    "retention.invoiceTimes.scope": "Remove only the local date and time when each invoice was registered in this encrypted vault. This is manual cleanup for the currently unlocked seller and chain.",
-    "retention.invoiceTimes.compatibility": "After cleanup, older GhostPay versions cannot open this updated encrypted vault. Backups exported before cleanup still contain these times, and importing one can add times back for registrations not already saved here. New registrations record a time until you run cleanup again.",
-    "retention.invoiceTimes.consent": "Allow registration-time cleanup for this unlocked vault",
-    "retention.invoiceTimes.preview": "Preview registration-time cleanup",
-    "retention.invoiceTimes.confirmTitle": "Confirm removal of local registration times",
-    "retention.invoiceTimes.count": "Registration timestamps to remove: {count}.",
-    "retention.invoiceTimes.preserved": "Invoice registrations, original invoice times, amounts, receipts, payment history and recovery records remain saved.",
-    "retention.invoiceTimes.confirm": "Remove registration timestamps",
-    "retention.invoiceTimes.completed": "Local registration timestamps removed. Invoice registrations and payment history remain saved."
+    "retention.invoiceTimes.title": "ローカルの請求書登録時刻",
+    "retention.invoiceTimes.scope": "この暗号化保管庫で各請求書が登録されたローカルの日時のみを削除します。現在ロック解除されている販売者とチェーンに対する手動のクリーンアップです。",
+    "retention.invoiceTimes.compatibility": "クリーンアップ後は、古いバージョンの GhostPay ではこの更新された暗号化保管庫を開けません。クリーンアップ前にエクスポートしたバックアップにはこれらの時刻が残っており、それをインポートすると、ここに保存されていない登録に時刻が戻る場合があります。新しい登録は、再度クリーンアップを実行するまで時刻を記録します。",
+    "retention.invoiceTimes.consent": "このロック解除済み保管庫の登録時刻クリーンアップを許可する",
+    "retention.invoiceTimes.preview": "登録時刻クリーンアップをプレビュー",
+    "retention.invoiceTimes.confirmTitle": "ローカル登録時刻の削除を確認",
+    "retention.invoiceTimes.count": "削除する登録タイムスタンプ: {count}。",
+    "retention.invoiceTimes.preserved": "請求書の登録、元の請求書時刻、金額、領収書、支払い履歴、復旧記録は保存されたままです。",
+    "retention.invoiceTimes.confirm": "登録タイムスタンプを削除",
+    "retention.invoiceTimes.completed": "現在の暗号化保管庫から登録時刻を削除しました。以前の暗号化コピーにはまだ含まれている可能性があります。請求書の登録と支払い履歴は保存されたままです。",
+    "retention.invoiceTimes.importAck": "このインポート後は、古いバージョンの GhostPay ではこの暗号化保管庫を開けないことを理解しました。"
   }
 }

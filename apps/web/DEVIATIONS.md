@@ -272,8 +272,9 @@ wallet, a real chain or a real RPC provider; all of that is mocked.
   crypto module and holds no keys. The P06 keystore and key derivation (owner review of #830 pending) are unchanged.
 - Invoice registration-time cleanup (ported 2026-12-03 from PR #383): reconciliation vault documents gain version 4 and
   `RegisteredInvoice` version 2 (`registeredAt: null`). Versions 1-3 still read; ordinary writes stay version 3; only an
-  explicit, default-off, previewed cleanup (or importing a version-4 backup) writes version 4, which older builds refuse to
-  open. Unknown versions are refused without writing. No record is deleted; receipt/observation times are unchanged.
+  explicit, default-off, previewed cleanup, or an import whose merged rows include a removed time (preview flags
+  `upgradesFormat`; ledger and tag-archive restore require a separate acknowledgement), writes version 4, which older
+  builds refuse to open. **Owner decision pending (spec 19 deferral); PR #840 is not for merge.** Unknown versions are refused without writing. No record is deleted; receipt/observation times are unchanged.
 
 ## Coverage exclusions (thresholds 90/85/90/90 are NOT lowered)
 Test files named `*.nocov.test.*` run in a second pass without coverage (`vitest.nocov.config.ts`, chained in `npm test`). Only the

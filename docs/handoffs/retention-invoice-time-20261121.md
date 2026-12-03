@@ -1,5 +1,9 @@
 # Manual invoice registration-time cleanup — 2026-11-21
 
+> **Donor-head evidence (historical).** This records the donor branch at `cfa8131b` (PR #383) before its 2026-12-03 port
+> in PR #840. Counts, hashes and gates below are not evidence for the #840 head. The raw-log JSON was not carried over;
+> it remains on the donor branch. Spec 19 records the owner's deferral of this feature until after the v1.0 beta.
+
 ## Disposition and exact source
 
 The bounded persistent cleanup implementation is complete and locally verified. A fresh independent source review identified no functional blocker; its one whitespace finding has been corrected and independently rechecked. This slice removes only `RegisteredInvoice.registeredAt`. Broader v1.1 retention and M3 remain partial. Exact published native/browser CI, parent integration, formal review requirements and the shared integration lease remain gates before qualified integration. This worker made no remote ref, lock, main, deployment, release or funds change.

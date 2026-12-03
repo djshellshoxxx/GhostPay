@@ -145,3 +145,13 @@ Consequences: matching can miss payments made by other clients that compute a di
 ## ADR-0026 Local reconciliation and receipt archive (implementation record)
 
 [ADR-0026](ADR-0026-local-reconciliation-and-receipt-archive.md) is the implementation-level description of the ADR-0025 entry above (matching, receipts, privacy and lifecycle). It records no new decision.
+
+## ADR-0026 addendum: reconciliation vault document version 4 (proposed; owner decision pending)
+
+Status: proposed in PR #840, not accepted. Spec 19 records the owner's 2026-11-26 deferral of persistent timestamp
+cleanup until after the v1.0 beta; this entry does not reverse it. If accepted: document version 4 permits
+`RegisteredInvoice` version 2 with `registeredAt: null`; versions 1-3 stay readable and ordinary writes stay version 3.
+Only an explicit cleanup, or an import whose merged rows include a removed time (after a separate acknowledgement),
+writes version 4. Builds that predate version 4 refuse such a vault without rewriting it; this build refuses unknown
+versions the same way. Backups taken before cleanup keep the times. Details:
+[ADR-0026](ADR-0026-local-reconciliation-and-receipt-archive.md) and `packages/ux-vault/src/reconciliation-retention.migration.test.ts`.

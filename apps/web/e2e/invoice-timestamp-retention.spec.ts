@@ -69,7 +69,7 @@ test('manual registration-time cleanup preserves encrypted invoice records acros
   expect(await backup(page, ledger)).toBe(originalText);
   await preview().click();
   await ledger.getByRole('button', { name: 'Remove registration timestamps', exact: true }).click();
-  await expect(ledger.getByText('Local registration timestamps removed. Invoice registrations and payment history remain saved.', { exact: true })).toBeVisible();
+  await expect(ledger.getByText('Registration times were removed from the current encrypted vault. Earlier encrypted copies may still contain them. Invoice registrations and payment history remain saved.', { exact: true })).toBeVisible();
   const cleaned = await inspect(await backup(page, ledger));
   expect(cleaned).toEqual({ ...original, invoices: original.invoices.map((invoice) => ({ ...invoice, version: 2, registeredAt: null })) });
   await ledger.getByLabel('Encrypted reconciliation backup', { exact: true }).fill(originalText);

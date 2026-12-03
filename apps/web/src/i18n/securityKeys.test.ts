@@ -34,6 +34,7 @@ describe('critical translation native-review boundary (IN-3)', () => {
       'retention.invoiceTimes.preserved',
       'retention.invoiceTimes.confirm',
       'retention.invoiceTimes.completed',
+      'retention.invoiceTimes.importAck',
       'walletAttempts.privateWarning',
       'walletAttempts.connectToReveal',
       'walletAttempts.noneForWallet',

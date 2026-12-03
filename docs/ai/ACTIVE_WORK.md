@@ -5444,6 +5444,10 @@ Worker Codex origin, branch `audit/nov27-origin-87060`, base `b890a76603b924829f
 
 # Invoice registration timestamp retention — 2026-11-21
 
+> **Historical donor claim (closed).** Superseded by the 2026-12-03 port claim below; the worker, base, lease and gate
+> statements here describe donor head `cfa8131b` only and are not current-head evidence.
+
+
 Worker: `/root/registered_timestamp_retention`; coordinator: `/root`.
 Branch: `feature/ghostpay-invoice-timestamp-retention-20261121-5ceb`.
 Base: `783231a46840cd869e39bd704751d4ab4c349c45`, tree `65e5cc6fdb7ab3337951ba0b0b58e87b71df095b` (published parent PR #372).
@@ -5452,3 +5456,16 @@ Acceptance: remove only the nonessential `RegisteredInvoice.registeredAt` timest
 Existing claims remain preserved. Root assigned this isolated follow-up after a field-level current-source review; the original generation-11 shared integration lease is held and unreconciled. This worker does not own any shared ref or integration lock. Browser-harness and contextual-help paths belong to separate workers.
 Verification: execute corrected-source API/component tests, original affected coverage/type/lint/build gates, preserve all existing assertions and record unexecuted native/browser/hosted gates. Also own the new `apps/web/e2e/invoice-timestamp-retention.spec.ts` only: real static-app import/create/register/preview/cancel/confirm/backup/reload journey with external requests blocked and independent Node decryption. Existing browser specs remain other-worker owned. Broader v1.1 retention remains partial. Root owns publication and fresh independent review.
 Milestone: product `16204479269401403e869fda79ecfe405321ea7e`, test follow-up `8cf505bae569fb2e8e3400a1489630991b71fa54`, whitespace qualification tip `8a4f2775386b1710a086ca340287e7481c59dd0e`. Local gates passed: vault 369; web 4,413 with 13 existing skips; prescribed non-coverage four; affected TypeScript/ESLint, package and full/lean builds, scans. Fresh source review passed 158 overlapping cases with no functional blocker; root independently verified the one-byte whitespace correction. Both new native journeys collected, none executed locally. Details and raw-log hashes: [bounded handoff](../handoffs/retention-invoice-time-20261121.md). Product source remains frozen; hosted/formal/parent/lease gates remain open. No shared-ref or integration-lock mutation.
+
+# Owner decision package: #383 vault v4 cleanup + #558/#559 dormant modules — 2026-12-03
+
+Worker: Claude Code session `session_01KtKj8jhVu56dPwVXzJmkdj` (W-L). Branch `privacy/dormant-modules-20261203`, PR #840
+(draft, **do not merge**). Lead: `session_01KtKj8js7qBC4HdfskFxjiV`. The P13 part moved to PR #844.
+Owner records blocking merge: spec 19 "Not implemented here" (persistent timestamp cleanup deferred 2026-11-26 until after
+v1.0 beta) and the tracker rows holding #558/#559 as dormant future modules; P06 keystore #830 pending owner review.
+Owned paths: `packages/ux-vault/src/reconciliation-portable.ts` (cleanup/import-version slice), its retention tests,
+`apps/web/src/components/{InvoiceTimestampRetentionControls,ReconciliationLedger,TagArchive}.tsx` (cleanup and
+import-acknowledgement hunks) and tests, `retention.invoiceTimes.*` locale/security keys, `apps/web/src/lib/keyRoleInventory*`,
+`packages/hygiene/src/future/linkability/*`, related DEVIATIONS/ADR-LOG/user-guide entries and handoffs.
+Acceptance if the owner approves: lossless v1-v3 to v4 migration, no record deletion, unknown versions refused without
+writes, separate acknowledgement before any import upgrades the format, committed cleanup always reported.

@@ -67,6 +67,15 @@ async function seeded(body: unknown) {
   return { store, vault, before };
 }
 const stripTime = (i: Record<string, unknown>) => ({ ...i, version: 2, registeredAt: null });
+type Vault = InstanceType<typeof ReconciliationVault>;
+/** Every writing entry point must refuse a document this build cannot read, leaving its bytes and write count alone. */
+async function expectWritesRefused(vault: Vault): Promise<void> {
+  await expect(vault.registerInvoice(invoice(77))).rejects.toThrow();
+  await expect(vault.removeInvoice(invoice(1).invoiceDigest)).rejects.toThrow();
+  await expect(vault.clearInvoices()).rejects.toThrow();
+  await expect(vault.previewInvoiceTimestampCleanup()).rejects.toThrow();
+  await expect(vault.previewImport(encrypt(v3Doc()))).rejects.toThrow();
+}
 
 describe('registration-time format migration from older encrypted documents', () => {
   it('reads a version-1 document losslessly without writing, and cleanup with nothing eligible writes nothing', async () => {
@@ -114,7 +123,7 @@ describe('registration-time format migration from older encrypted documents', ()
     const body = { ...v3Doc(), version };
     const { store, vault, before } = await seeded(body);
     await expect(vault.readState()).rejects.toThrow();
-    await expect(vault.previewInvoiceTimestampCleanup()).rejects.toThrow();
+    await expectWritesRefused(vault);
     const fresh = new Store();
     const target = new ReconciliationVault(fresh, scope, () => undefined);
     await target.unlock(Uint8Array.from(viewingKey));
@@ -128,8 +137,65 @@ describe('registration-time format migration from older encrypted documents', ()
       const { store, vault, before } = await seeded({ ...v3Doc(), ...(version === 2 ? { invalidatedAt: undefined } : {}), version,
         invoices: [stripTime(invoice(1))] });
       await expect(vault.readState()).rejects.toThrow();
+      await expectWritesRefused(vault);
       expect(store.data.get(slot)).toBe(before);
+      expect(store.writes).toBe(0);
     }
+  });
+
+  // A build that predates version 4 validates versions 1-3 only, exactly as this build treats version 5: the same
+  // refusal path pins that an older reader rejects a newer vault on every writing API without rewriting it.
+  it('pins the older-reader boundary: a newer-than-known vault is refused by every writing API without a write', async () => {
+    const { store, vault, before } = await seeded({ ...v3Doc(), version: 5, invoices: v3Doc().invoices.map(stripTime) });
+    await expectWritesRefused(vault);
+    expect(store.data.get(slot)).toBe(before);
+    expect(store.writes).toBe(0);
+  });
+});
+
+describe('backup import across vault versions', () => {
+  it('keeps a version-3 vault on version 3 when a version-4 backup brings no removed-time rows it lacks', async () => {
+    const local = await seeded(v3Doc());
+    const backup = encrypt({ ...v3Doc(), version: 4 });
+    const preview = await local.vault.previewImport(backup);
+    expect(preview.upgradesFormat).toBe(false);
+    await local.vault.activateImport(preview);
+    expect(decrypt(local.store.data.get(slot)!).version).toBe(3);
+  });
+
+  it('flags the upgrade when a backup brings removed-time rows, and writes version 4 only after that preview', async () => {
+    const local = await seeded(v3Doc());
+    const backup = encrypt({ ...v3Doc(), version: 4, invoices: [stripTime(invoice(9))] });
+    const preview = await local.vault.previewImport(backup);
+    expect(preview.upgradesFormat).toBe(true);
+    await local.vault.activateImport(preview);
+    const after = decrypt(local.store.data.get(slot)!);
+    expect(after.version).toBe(4);
+    expect(after.invoices).toEqual([...v3Doc().invoices, stripTime(invoice(9))]);
+  });
+
+  it('does not flag an upgrade for a vault that is already version 4', async () => {
+    const local = await seeded({ ...v3Doc(), version: 4, invoices: v3Doc().invoices.map(stripTime) });
+    const preview = await local.vault.previewImport(encrypt({ ...v3Doc(), version: 4, invoices: [stripTime(invoice(9))] }));
+    expect(preview.upgradesFormat).toBe(false);
+  });
+
+  it('refuses activation without a write when a concurrent change makes the merge newly upgrade', async () => {
+    // At preview the local vault already holds invoice 1 with its time, so the backup's removed-time copy is ignored.
+    const local = await seeded(v3Doc());
+    const backup = encrypt({ ...v3Doc(), version: 4, invoices: [stripTime(invoice(1))] });
+    const preview = await local.vault.previewImport(backup);
+    expect(preview.upgradesFormat).toBe(false);
+    // Another handle removes invoice 1; the vault stays on version 3, but activation would now add the removed-time row.
+    const other = new ReconciliationVault(local.store, scope, () => undefined);
+    await other.unlock(Uint8Array.from(viewingKey));
+    await other.removeInvoice(invoice(1).invoiceDigest);
+    const afterOther = local.store.data.get(slot)!;
+    const writes = local.store.writes;
+    await expect(local.vault.activateImport(preview)).rejects.toThrow();
+    expect(local.store.data.get(slot)).toBe(afterOther);
+    expect(local.store.writes).toBe(writes);
+    expect(decrypt(afterOther).version).toBe(3);
   });
 });
 

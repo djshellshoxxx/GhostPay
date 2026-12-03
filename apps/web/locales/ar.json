@@ -2641,15 +2641,16 @@
     "error.session.lockedBackupOnly": "الجلسة مقفلة بسبب عدم النشاط. أنشئ نسخة احتياطية من مفاتيح البائع المحتفظ بها أو تحقق منها، ثم أعد تحميلها للمتابعة.",
     "app.idle.keptUnconfirmed": "تم قفل العلامات المحلية بسبب عدم النشاط. يتم الاحتفاظ بمفاتيح البائع لتعذر التأكد من وجود نسخة قابلة للاسترداد.",
     "app.idle.keptSigner": "قُفلت الوسوم المحلية بعد الخمول. تظل مفاتيح البائع محمّلة لأن مفتاح توقيع الفواتير بلا نسخة احتياطية.",
-    "retention.invoiceTimes.title": "Local invoice registration times",
-    "retention.invoiceTimes.scope": "Remove only the local date and time when each invoice was registered in this encrypted vault. This is manual cleanup for the currently unlocked seller and chain.",
-    "retention.invoiceTimes.compatibility": "After cleanup, older GhostPay versions cannot open this updated encrypted vault. Backups exported before cleanup still contain these times, and importing one can add times back for registrations not already saved here. New registrations record a time until you run cleanup again.",
-    "retention.invoiceTimes.consent": "Allow registration-time cleanup for this unlocked vault",
-    "retention.invoiceTimes.preview": "Preview registration-time cleanup",
-    "retention.invoiceTimes.confirmTitle": "Confirm removal of local registration times",
-    "retention.invoiceTimes.count": "Registration timestamps to remove: {count}.",
-    "retention.invoiceTimes.preserved": "Invoice registrations, original invoice times, amounts, receipts, payment history and recovery records remain saved.",
-    "retention.invoiceTimes.confirm": "Remove registration timestamps",
-    "retention.invoiceTimes.completed": "Local registration timestamps removed. Invoice registrations and payment history remain saved."
+    "retention.invoiceTimes.title": "أوقات تسجيل الفواتير المحلية",
+    "retention.invoiceTimes.scope": "احذف فقط التاريخ والوقت المحليين لتسجيل كل فاتورة في هذا المخزن المشفر. هذا تنظيف يدوي للبائع والسلسلة المفتوحين حاليًا.",
+    "retention.invoiceTimes.compatibility": "بعد التنظيف، لا تستطيع إصدارات GhostPay الأقدم فتح هذا المخزن المشفر المحدَّث. النسخ الاحتياطية المصدَّرة قبل التنظيف ما زالت تحتوي على هذه الأوقات، وقد يعيد استيراد إحداها الأوقات للتسجيلات غير المحفوظة هنا. تسجّل التسجيلات الجديدة وقتًا حتى تشغّل التنظيف مرة أخرى.",
+    "retention.invoiceTimes.consent": "السماح بتنظيف أوقات التسجيل لهذا المخزن المفتوح",
+    "retention.invoiceTimes.preview": "معاينة تنظيف أوقات التسجيل",
+    "retention.invoiceTimes.confirmTitle": "تأكيد حذف أوقات التسجيل المحلية",
+    "retention.invoiceTimes.count": "طوابع وقت التسجيل التي ستُحذف: {count}.",
+    "retention.invoiceTimes.preserved": "تبقى تسجيلات الفواتير وأوقات الفواتير الأصلية والمبالغ والإيصالات وسجل المدفوعات وسجلات الاسترداد محفوظة.",
+    "retention.invoiceTimes.confirm": "حذف طوابع وقت التسجيل",
+    "retention.invoiceTimes.completed": "حُذفت أوقات التسجيل من المخزن المشفر الحالي. قد تظل النسخ المشفرة السابقة تحتوي عليها. تبقى تسجيلات الفواتير وسجل المدفوعات محفوظة.",
+    "retention.invoiceTimes.importAck": "أفهم أنه بعد هذا الاستيراد لا تستطيع إصدارات GhostPay الأقدم فتح هذا المخزن المشفر."
   }
 }

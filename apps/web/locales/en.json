@@ -2650,6 +2650,7 @@
     "retention.invoiceTimes.count": "Registration timestamps to remove: {count}.",
     "retention.invoiceTimes.preserved": "Invoice registrations, original invoice times, amounts, receipts, payment history and recovery records remain saved.",
     "retention.invoiceTimes.confirm": "Remove registration timestamps",
-    "retention.invoiceTimes.completed": "Local registration timestamps removed. Invoice registrations and payment history remain saved."
+    "retention.invoiceTimes.completed": "Registration times were removed from the current encrypted vault. Earlier encrypted copies may still contain them. Invoice registrations and payment history remain saved.",
+    "retention.invoiceTimes.importAck": "I understand that after this import, older GhostPay versions cannot open this encrypted vault."
   }
 }

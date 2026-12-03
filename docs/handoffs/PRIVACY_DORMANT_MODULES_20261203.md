@@ -1,8 +1,11 @@
 # Near-finished privacy modules port — 2026-12-03
 
-Branch `privacy/dormant-modules-20261203`, from main `09af80e3`. Owner-authorized selective completion of near-finished
-privacy work (not a blanket reactivation; see [STOP_WORK_20261125](../ai/STOP_WORK_20261125.md)). None of the ten stopped
-products is touched. Integration and merge belong to the lead integration session.
+Branch `privacy/dormant-modules-20261203` (PR #840), from main `09af80e3`. **Status: owner decision package, do not
+merge.** Lead review found owner records that block merge: spec 19 "Not implemented here" defers persistent timestamp
+cleanup (#383/#587) until after the v1.0 beta without new owner approval, and the tracker holds #558/#559 as dormant
+future modules ("do not merge"); the P06 keystore (#830) awaits owner review. The P13 item moved to PR #844
+(`privacy/p13-audit-fixes-20261203`), which is the mergeable part. This branch still carries the P13 merge commit; it is
+superseded by #844. None of the ten stopped products is touched.
 
 | Item | Source PR / head | Disposition | Production caller |
 | --- | --- | --- | --- |
@@ -24,6 +27,18 @@ The vault document gains version 4 and `RegisteredInvoice` version 2 (`registere
 - Nothing deletes records: only the local `registeredAt` field is cleared after explicit consent and confirmation.
 - PR #587 (vault v5, held) is not required.
 - Compatibility boundary: older builds cannot open a version-4 vault. The control states this before approval.
+
+## Review fixes applied for owner review (2026-12-03)
+
+- Import writes version 4 only when merged rows include a removed time; the preview reports `upgradesFormat`, the ledger and
+  tag-archive restore require a separate acknowledgement, and activation refuses a newly upgrading merge the preview did
+  not disclose.
+- A committed cleanup is always reported as done; Cancel is hidden while the write is in flight.
+- Completion copy says earlier encrypted copies may still contain the times; es/ja/ar strings are machine-drafted like the
+  rest of those catalogs.
+- Migration tests exercise every writing API on refused documents and assert zero writes, including the older-reader
+  boundary (simulated with a newer-than-known version, the same refusal path).
+- ADR-LOG addendum (proposed) and user-guide backup note; donor evidence JSON dropped, donor claims marked historical.
 
 ## Not done here
 

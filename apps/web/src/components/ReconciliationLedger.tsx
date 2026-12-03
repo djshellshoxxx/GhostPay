@@ -190,6 +190,8 @@ export function ReconciliationLedger(props: ReconciliationLedgerProps): ReactNod
   const [busy, setBusy] = useState(false);
   const [backup, setBackup] = useState('');
   const [preview, setPreview] = useState<ReconciliationImportPreview | undefined>();
+  // Acknowledgement binds to one preview object; any new or cleared preview needs a fresh one.
+  const [upgradeAck, setUpgradeAck] = useState<ReconciliationImportPreview | undefined>();
   const vault = useRef<ReconciliationVault | undefined>(undefined);
   const revision = useRef(0);
   const mounted = useRef(true);
@@ -641,12 +643,26 @@ export function ReconciliationLedger(props: ReconciliationLedgerProps): ReactNod
                 {t('ledger.import.counts', { records: preview.recordCount, invoices: preview.invoiceCount, receipts: preview.receiptCount })}{' '}
                 {t('ledger.import.invalidated', { count: preview.invalidatedCount })}{' '}
                 {t('ledger.import.meaning')}</p>
+              {preview.upgradesFormat && (
+                <>
+                  <Notice kind="warn">{t('retention.invoiceTimes.compatibility')}</Notice>
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={upgradeAck === preview}
+                      onChange={(event) => { setUpgradeAck(event.currentTarget.checked ? preview : undefined); }}
+                    />{' '}
+                    {t('retention.invoiceTimes.importAck')}
+                  </label>
+                </>
+              )}
               <button
                 type="button"
                 className="btn"
-                disabled={busy}
+                disabled={busy || (preview.upgradesFormat && upgradeAck !== preview)}
                 onClick={() =>
                   run(async (current, guard) => {
+                    if (preview.upgradesFormat && upgradeAck !== preview) return;
                     await current.activateImport(preview);
                     guard();
                     setPreview(undefined);

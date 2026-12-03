@@ -131,6 +131,12 @@ export interface ReconciliationImportPreview {
   readonly invalidatedCount: number;
   readonly invoiceCount: number;
   readonly receiptCount: number;
+  /**
+   * True when activation would write document version 4 into a vault that is not version 4 yet (the backup brings
+   * removed registration times). Older GhostPay builds and the CLI cannot open the result; callers must disclose this
+   * and obtain acknowledgement before activation.
+   */
+  readonly upgradesFormat: boolean;
 }
 
 /** Opaque, single-use approval for one exact encrypted snapshot. No invoice identities or times are exposed. */
@@ -708,7 +714,9 @@ function mergeImport(document: Document, imported: Document): Document {
     if (!receipts.some((r) => receiptId(r.receipt) === receiptId(entry.receipt))) receipts.push(entry);
   const cutoff = mergeCutoffs(local, remote);
   return {
-    version: document.version === 4 || imported.version === 4 ? 4 : 3,
+    // Version 4 only when the merged rows need it: a v4 backup whose removed-time rows are all already held locally
+    // must not lock a v3 vault out of older readers.
+    version: document.version === 4 || invoices.some((i) => i.version === 2) ? 4 : 3,
     records,
     tombstones: tombstones.slice(0, MAX_RECONCILIATION_RECORDS),
     invalidatedFrom: cutoff?.from.toString() ?? null,
@@ -1230,8 +1238,9 @@ class ReconciliationVault {
     });
     guard();
     const swapped = await this.store.compareAndSwap(scopeKey(this.scope), text, next, guard);
-    guard();
     if (!swapped) fail({ key: 'error.reconciliationVault.reconciliationDataChangedInAnotherTabReloadAndTryAgain' });
+    // The write committed: report success even if the session or caller changed afterwards, so the UI never claims
+    // a failure for a vault that was already rewritten.
     announce();
   }
   /** Removing a registration never changes saved observations or their annotations. */
@@ -1377,6 +1386,7 @@ class ReconciliationVault {
       invalidatedCount: invalidCount(merged) - invalidCount(current),
       invoiceCount: document.invoices.length,
       receiptCount: document.receipts.length,
+      upgradesFormat: current.version !== 4 && merged.version === 4,
     });
     // Retain encrypted input only. Activation decrypts and validates again against the current database.
     this.previews.set(preview, { text, revision: this.revision });
@@ -1391,6 +1401,9 @@ class ReconciliationVault {
     await this.change((document) => {
       // Imported tombstones apply to existing records too; imports cannot reverse known invalidation.
       const merged = mergeImport(document, imported);
+      // Never cross the older-reader compatibility boundary without the disclosure the preview carried.
+      if (merged.version === 4 && document.version !== 4 && !preview.upgradesFormat)
+        fail({ key: 'error.reconciliationVault.reconciliationVaultActionBecameStale' });
       if (merged.saturated && !preview.readOnly)
         throw new UserFacingError(
           { key: 'error.reconciliationVault.theReconciliationSafetyStateChangedPreviewThisBackupAgainBefore' },

@@ -84,6 +84,7 @@ export const SECURITY_KEY_GROUPS = {
     'retention.invoiceTimes.preserved',
     'retention.invoiceTimes.confirm',
     'retention.invoiceTimes.completed',
+    'retention.invoiceTimes.importAck',
     'retention.title',
     'retention.label',
     'retention.scope',

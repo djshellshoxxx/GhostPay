@@ -22,6 +22,8 @@ export function InvoiceTimestampRetentionControls(props: InvoiceTimestampRetenti
   const [consent, setConsent] = useState(false);
   const [preview, setPreview] = useState<InvoiceTimestampCleanupPreview>();
   const [completed, setCompleted] = useState(false);
+  // A committed write cannot be cancelled, so Cancel is hidden while a confirmation is in flight.
+  const [writing, setWriting] = useState(false);
   const allowed = useRef(false);
   const plan = useRef<InvoiceTimestampCleanupPreview | undefined>(undefined);
   const revision = useRef(0);
@@ -71,12 +73,17 @@ export function InvoiceTimestampRetentionControls(props: InvoiceTimestampRetenti
     const expected = revision.current;
     plan.current = undefined;
     setPreview(undefined);
+    setWriting(true);
     props.run(async (current, guard) => {
-      const check = currentGuard(current, expected, guard);
-      check();
-      await current.confirmInvoiceTimestampCleanup(selected, check);
-      check();
-      setCompleted(true);
+      try {
+        const check = currentGuard(current, expected, guard);
+        check();
+        await current.confirmInvoiceTimestampCleanup(selected, check);
+        // Resolved means the compare-and-swap committed; report it even if this view changed meanwhile.
+        if (mounted.current) setCompleted(true);
+      } finally {
+        if (mounted.current) setWriting(false);
+      }
     });
   };
   return (
@@ -101,7 +108,7 @@ export function InvoiceTimestampRetentionControls(props: InvoiceTimestampRetenti
         <button type="button" className="btn" disabled={!consent || masked || props.disabled || props.busy} onClick={requestPreview}>
           {t('retention.invoiceTimes.preview')}
         </button>
-        {(preview !== undefined || (props.busy && consent)) && (
+        {!writing && (preview !== undefined || (props.busy && consent)) && (
           <button type="button" className="btn" onClick={discard}>{t('retention.cancel')}</button>
         )}
       </div>

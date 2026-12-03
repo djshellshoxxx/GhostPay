@@ -259,7 +259,7 @@ Plaintext exports (deliberately unencrypted, each behind a confirmation):
   (`docs/audits/24-ai-assisted-security-audit-2026-10-28.md`, finding L3-F9), and ADR-LOG's ADR-0025 entry accepts it.
 - Plaintext exports of receipts and legacy records leak payment details if mishandled. They sit behind confirmations
   only.
-- The format and bounds are part of the encrypted-data contract. This build reads version 1, 2, 3 and 4 documents (`validateDocument`). Normal legacy writes retain version 3. Explicit registration-time cleanup and imported version-4 documents retain version 4. Older readers reject version 4 without overwriting its ciphertext; the cleanup control discloses this compatibility boundary before approval.
+- The format and bounds are part of the encrypted-data contract. This build reads version 1, 2, 3 and 4 documents (`validateDocument`). Normal legacy writes retain version 3. Explicit registration-time cleanup writes version 4; an import writes version 4 only when the merged registrations include a removed time, and only after the import preview flags `upgradesFormat` and the user acknowledges it (a concurrent change that would newly upgrade refuses activation). Older readers reject version 4 without overwriting its ciphertext; the cleanup control discloses this compatibility boundary before approval.
 - The reorg path depends on the scanner reporting canonical hashes. If they cannot be read, nothing is written and the
   seller is warned to stop relying on historical records.
 - The feature is web-only, experimental, and not audited on its own.
