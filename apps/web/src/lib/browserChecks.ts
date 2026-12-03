@@ -242,11 +242,17 @@ async function checkIndexedDb(factory: ProbeIndexedDb | undefined, name: string)
 
 export async function runBrowserChecks(env: BrowserCheckEnvironment): Promise<readonly BrowserCheck[]> {
   const secure: BrowserCheckStatus = env.secureContext === undefined ? 'unavailable' : env.secureContext ? 'pass' : 'fail';
-  const digest = await withDeadline(checkDigest(env.digest), 'fail');
+  const key = env.probeKey;
   // Without a random probe name, writing or locking could collide with another tab's probe, so named probes do not run.
-  const storage = env.probeKey === undefined ? 'unavailable' : checkStorage(env.storage, env.probeKey);
-  const indexedDb = env.probeKey === undefined ? 'unavailable' : await checkIndexedDb(env.indexedDb, env.probeKey);
-  const locks = env.probeKey === undefined ? 'unavailable' : await checkLocks(env.locks, env.probeKey);
+  const storage = key === undefined ? 'unavailable' : checkStorage(env.storage, key);
+  // The probes are independent (distinct names, no shared state), so they run concurrently: a browser where every probe
+  // hangs settles after the longest single probe (IndexedDB open then delete, two deadlines), not the sum of all deadlines.
+  // Each probe keeps its own deadline and fails closed.
+  const [digest, indexedDb, locks] = await Promise.all([
+    withDeadline(checkDigest(env.digest), 'fail'),
+    key === undefined ? Promise.resolve<BrowserCheckStatus>('unavailable') : checkIndexedDb(env.indexedDb, key),
+    key === undefined ? Promise.resolve<BrowserCheckStatus>('unavailable') : checkLocks(env.locks, key),
+  ]);
   return [
     { id: 'secure', status: secure },
     { id: 'digest', status: digest },
