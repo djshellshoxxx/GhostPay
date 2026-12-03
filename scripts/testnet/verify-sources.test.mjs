@@ -1,5 +1,6 @@
 // node --test scripts/testnet/verify-sources.test.mjs   (needs `cast` on PATH; no network: forge is a recording stub)
-// Without `cast` the tests skip with a reason, unless CI or REQUIRE_FOUNDRY=1 is set: then they fail (see foundry-gate.mjs).
+// Only the test that reaches `cast abi-encode` is gated: without `cast` it skips with a reason, unless CI or
+// REQUIRE_FOUNDRY=1 is set, then it fails (see foundry-gate.mjs). The validation tests (rejected before cast) always run.
 // SUPPLY-CHAIN-CI-06: manifest-derived strings must never reach a shell, and must be validated strictly.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -18,7 +19,8 @@ after(() => rmSync(tmp, { recursive: true, force: true }));
 let n = 0;
 const toolPath = `${process.env.PATH ?? ''}:/root/.foundry/bin`;
 const gate = foundryGate({ env: process.env, hasCast: castAvailable(toolPath) });
-const test = (name, fn) => baseTest(name, { skip: gate.skip }, (t) => {
+const test = baseTest;
+const castTest = (name, fn) => baseTest(name, { skip: gate.skip }, (t) => {
   if (gate.fail !== false) assert.fail(gate.fail);
   return fn(t);
 });
@@ -42,7 +44,7 @@ function run(manifest, env = {}) {
   return { ...r, root, forgeCalls: existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n') : [] };
 }
 
-test('valid manifest: confirmed run invokes forge with plain args (VERIFIER_URL only, no API key)', () => {
+castTest('valid manifest: confirmed run invokes forge with plain args (VERIFIER_URL only, no API key)', () => {
   const r = run(good, { CONFIRM_VERIFY: '1', VERIFIER_URL: 'https://blockscout.example/api' });
   assert.equal(r.status, 0, r.stderr);
   assert.equal(r.forgeCalls.length, 2);
