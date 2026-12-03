@@ -86,6 +86,10 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
     def do_GET(self):
+        if len(self.headers.get_all("Host") or []) > 1:
+            # RFC 9112 section 3.2: more than one Host field is a client error. Checking only the
+            # first one would let a proxy and this server disagree about the target origin.
+            return self.send_error(400)
         allowed = self.server.allowed_hosts
         if allowed is not None and (self.headers.get("Host") or "").lower() not in allowed:
             # A loopback server only answers its own origin, which defeats DNS rebinding.

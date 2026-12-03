@@ -254,6 +254,21 @@ class HardeningTests(Fixture, unittest.TestCase):
                     self.assertEqual(status, 421)
                     self.assertNotIn(self.files["index.html"], response)
 
+    def test_a_request_with_more_than_one_host_header_is_rejected(self):
+        # RFC 9112 section 3.2: more than one Host field is a 400, so a proxy and this server cannot
+        # disagree about which origin a request targets.
+        with self.running_server() as server:
+            port = server.server_port
+            for hosts in [[f"127.0.0.1:{port}", "attacker.example"], ["attacker.example", f"127.0.0.1:{port}"],
+                          [f"127.0.0.1:{port}", f"127.0.0.1:{port}"]]:
+                with self.subTest(hosts=hosts):
+                    with socket.create_connection(("127.0.0.1", port), timeout=3) as sock:
+                        fields = "".join(f"Host: {h}\r\n" for h in hosts)
+                        sock.sendall(f"GET / HTTP/1.0\r\n{fields}\r\n".encode("latin-1"))
+                        response = b"".join(iter(lambda: sock.recv(65536), b""))
+                    self.assertEqual(int(response.split(b" ", 2)[1]), 400)
+                    self.assertNotIn(self.files["index.html"], response)
+
     def test_served_files_are_not_mime_sniffed(self):
         with self.running_server() as server:
             self.assertEqual(self.get(server, "/assets/sample.bin")[1]["X-Content-Type-Options"], "nosniff")
