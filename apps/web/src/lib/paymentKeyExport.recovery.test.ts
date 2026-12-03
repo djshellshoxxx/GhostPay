@@ -8,9 +8,11 @@ import {
   RecoveredPaymentKeys,
   describePaymentArchive,
   distinctPayments,
+  exportEncryptedPayment,
   exportMasterBackup,
   exportPaymentArchive,
   exportPublicRecord,
+  exportRawPrivateKey,
   openStealthExport,
   verifyStealthExport,
 } from './paymentKeyExport';
@@ -173,6 +175,19 @@ describe('secret exports while idle-suspended (#689)', () => {
     await expect(exportPaymentArchive([vectorMatch('a1'), vectorMatch('a2')], 'all-discovered', keystore, EXPORT_PASS, { rpc: codeRpc(), N: TEST_N })).rejects.toThrow(/locked after inactivity/);
     expect(sealMaster).not.toHaveBeenCalled();
     expect(sealArchive).not.toHaveBeenCalled();
+    expect(isSessionSuspended()).toBe(true);
+    expect(getSessionPublic()).toBe(before);
+  });
+
+  it('refuses the single encrypted keypair and the raw key while suspended, before sealing or formatting a secret (spec 18 gap)', async () => {
+    const before = getSessionPublic();
+    suspendSession();
+    const seal = vi.spyOn(stealthExport, 'encryptPaymentKeys');
+    const raw = vi.spyOn(stealthExport, 'formatRawPrivateKey');
+    await expect(exportEncryptedPayment(vectorMatch('a1'), keystore, EXPORT_PASS, { rpc: codeRpc(), N: TEST_N })).rejects.toThrow(/locked after inactivity/);
+    await expect(exportRawPrivateKey(vectorMatch('a1'), keystore, true, { rpc: codeRpc() })).rejects.toThrow(/locked after inactivity/);
+    expect(seal).not.toHaveBeenCalled();
+    expect(raw).not.toHaveBeenCalled();
     expect(isSessionSuspended()).toBe(true);
     expect(getSessionPublic()).toBe(before);
   });
