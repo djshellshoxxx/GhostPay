@@ -1,3 +1,11 @@
+# Sweep private-path disclosure (PP-3, PP-4) — 2026-12-03 UTC
+
+Worker: W-I (Claude Code), assigned by the lead. Branch `fix/sweep-private-path-disclosure-20261203`, base `c76219082`,
+one push, no PR. Truthfulness only, no behaviour change. Owns one notice in `apps/web/src/views/Sweep.tsx`, the key
+`sweep.relayer.privatePathWarning` in the four locale catalogs and `securityKeys.ts`, the new
+`apps/web/src/views/Sweep.privatePathDisclosure.test.tsx`, one Sweep bullet in `docs/user/privacy-limits.md` (after
+W-E's Pay bullet) and this entry. Does not touch `Pay.tsx` or `scanPrivacy.ts` (W-E).
+
 # CDL branding link privacy repair — 2026-12-02
 
 Worker: ChatGPT `ef9ad3f56150`; reuse the merged `fix/static-guides-back-to-top` branch.
