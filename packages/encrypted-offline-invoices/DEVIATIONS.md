@@ -27,7 +27,10 @@ was checked against `src/`.
    `AssetRefV1`, `CapabilityDescriptorV1`, `SecretHandle`). Another copy exists in
    `packages/confidential-amounts/src/future/p13`. Unify only after review.
 9. **A session-epoch change disposes every handle, preview and grant.** This is stronger than the spec. The
-   provider notices the change at its next entry point.
+   provider notices the change at its next entry point. The epoch must be a safe integer that strictly increases
+   and is never reused; a reading lower than one already seen, or not a safe integer, fails `STALE_SESSION`. A
+   change that no provider call samples and that later returns to an earlier value (1 → 2 → 1) cannot be
+   detected; a consumer that derives the epoch from state that can repeat breaks this guarantee.
 10. **One passphrase KDF in flight per provider.** A second one gets `BUSY` (retryable). scrypt cannot be
     interrupted, so a cancelled, stale or late result is discarded after the KDF finishes.
 11. **Minimization removes optional private text only.** It does not coarsen timestamps.
@@ -85,8 +88,12 @@ was checked against `src/`.
     ones; dead grants (aborted or past their window) are disposed before any new handle is issued. A signal
     whose `aborted` getter throws or is not exactly `false` counts as aborted. `OperationContext` fields are read
     once; a throwing getter is `CONTEXT_INVALID`. The session check runs after the signal getter, so a lock it
-    triggers blocks the operation. The sink receives the export operation's signal only; preview and
-    authorization signals are checked immediately before delivery. A preview's validity is its own window
+    triggers blocks the operation. The sink receives a provider-owned signal that aborts on the export caller's
+    cancellation, `lock()`, a session change seen by any provider call, or `revokeArtifact` of that artifact.
+    Preview and authorization signals are checked immediately before delivery. After delivery the guard runs
+    again: a lock, session change, cancellation or revocation during delivery returns that failure instead of
+    `published`. A sink that ignores its aborted signal may already have written; treat any non-`ok` export
+    result as "possibly written". A preview's validity is its own window
     (`previewTtlMs`, capped by invoice expiry), not the creating call's deadline: approval may take human time, and
     an abandoned operation must abort its signal.
 28. **Sinks are snapshotted at registration.** `sinkId`, a frozen copy of `media` and the original `deliver` are
@@ -105,3 +112,15 @@ was checked against `src/`.
 33. **Hostile input never throws.** File-like objects with throwing getters, `Uint8Array` subclasses with lying
     `length` or throwing iterators, and proxies are closed failures. Key bytes are copied through the intrinsic
     TypedArray length and `set`, never through overridable properties.
+34. **Eligibility clock range.** `CurrentPaymentChecks.nowMs` must be a safe integer in [`MIN_CLOCK_MS`,
+    `MAX_EPOCH_MS`], the provider clock range. Seconds passed as milliseconds, `0` and sentinel values are
+    `invalid-checks` instead of comparing against a time in 1970.
+35. **Totals rule from apps/web.** `open` computes `totalsConsistent` (no line items, or signed line items plus
+    signed tax equal the signed fiat total, integer math) and eligibility blocks `totals-mismatch`, matching the
+    apps/web `reviewInvoice` rule. The apps/web fixed-amount-versus-fiat check needs token decimals and price
+    configuration, so it stays with the consumer.
+36. **One key, one role.** Roles stay caller-asserted (P06 stand-in), but the same public key cannot be live
+    under two roles at once (`KEY_ROLE`). A key imported only as `invoice-authentication` is not recognised as a
+    payment key unless it appears in the recipient meta-address.
+37. **A failed open leaves the artifact unverified.** The artifact becomes exportable only when `open` returns
+    success; a later failure (for example `HANDLE_LIMIT` for the private-fields handle) changes nothing.

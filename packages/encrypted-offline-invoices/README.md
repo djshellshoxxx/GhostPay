@@ -48,20 +48,23 @@ import {
 const sink: InvoiceArtifactSink = {
   sinkId: 'clipboard.copy',
   media: ['url'],
-  deliver: (payload, signal) => {
+  deliver: async (payload, signal) => {
+    // signal is provider-owned: it aborts on caller cancellation, lock(), a session change or revokeArtifact.
+    // Check it after every await and write nothing once it is aborted.
     /* consumer code: write payload.text, then forget it */
   },
 };
 
 const provider = createOfflineInvoiceProvider({
   clock: () => Date.now(),
-  currentSessionEpoch: () => session.epoch, // must change on lock or seller replacement
+  currentSessionEpoch: () => session.epoch, // safe integer; strictly increases on lock, unlock or seller change
   linkBaseUrl: 'https://example.org/app/', // https, or http on loopback; no query or fragment
   sinks: [sink], // id, media and deliver are snapshotted here; later edits to the object change nothing
 });
 
-const ctx = () => ({
-  operationId: 'op-1',
+// One operationId per user action. Preview, authorization and export of one export share it; nothing else does.
+const ctx = (operationId: string) => ({
+  operationId,
   sessionEpoch: session.epoch,
   signal: abort.signal,
   deadlineMs: Date.now() + 30_000,
@@ -87,23 +90,24 @@ const prepared = unwrap(
       privateFields: { memo: 'Order 42' },
     },
     signer,
-    ctx(),
+    ctx('prepare-1'),
     // 4th argument: passphrase handle, required only for 'separate-secret'
   ),
 );
 prepared.summary; // digests, size, protection, disclosureCodes. No envelope, no private text.
 
 // 3. Export: preview, explicit approval, then one grant delivers to one sink.
-const preview = unwrap(provider.previewExport(prepared.artifact, 'url', sink, ctx()));
+const preview = unwrap(provider.previewExport(prepared.artifact, 'url', sink, ctx('export-1')));
 // Show preview.disclosureCodes and preview.payloadDigest to the user. Wait for an explicit gesture.
-const grant = unwrap(provider.authorizeExport(preview.previewId, preview.artifactDigest, ctx()));
-await provider.export(prepared.artifact, grant, sink, ctx()); // grant is consumed
+const grant = unwrap(provider.authorizeExport(preview.previewId, preview.artifactDigest, ctx('export-1')));
+await provider.export(prepared.artifact, grant, sink, ctx('export-1')); // grant is consumed
+// A lock, session change, cancellation or revocation during delivery returns that failure, not `published`.
 
 // 4. Import untrusted text (link, QR text, or .gpr.json text). It stays unverified until open().
 const artifact = unwrap(provider.importArtifact(pastedText, 'url'));
 const passphrase = unwrap(provider.createPassphrase(typed)); // only for separate-secret links
 const opened = unwrap(
-  await provider.open(artifact, passphrase, ctx(), {
+  await provider.open(artifact, passphrase, ctx('open-1'), {
     pinnedSigners: [knownSellerKey],
     requirePinnedSigner: true,
   }),
@@ -113,13 +117,13 @@ opened.signerPinned; // a key match, not a real-world identity
 
 // 5. Private text only on an explicit call.
 if (opened.privateFields) {
-  const fields = unwrap(provider.revealPrivateFields(opened.privateFields, ctx()));
+  const fields = unwrap(provider.revealPrivateFields(opened.privateFields, ctx('reveal-1')));
   fields.memo; // plain text: never render as markup
 }
 
 // 6. Before paying, the consumer supplies fresh checks.
 const eligibility = assessPaymentEligibility(opened, {
-  nowMs: Date.now(),
+  nowMs: Date.now(), // epoch milliseconds; seconds or 0 give 'invalid-checks'
   selectedChainId: '84532',
   selectedAssetId: 'native',
   manifestVerified: true,
@@ -131,13 +135,17 @@ eligibility.eligible; // false if any blocker is listed in eligibility.blockers
 // Only the exact object `open` returned is accepted (a copy gives 'unauthenticated-invoice'), and only v1
 // seller_pays fixed-token invoices without a buffer policy can be eligible (fiat quotes, v2 and payer_pays give
 // 'unsupported-terms'); after revokeArtifact, lock() or a session change the result is 'stale-invoice'.
+// Line items that do not add up to the signed fiat total give 'totals-mismatch', as in the apps/web review.
 
 provider.lock(); // disposes every handle, preview and grant
 ```
 
 `unwrap` stands for a consumer helper that returns `value` when `ok` is true and handles `code` otherwise.
 `importArtifactFile(file, ctx)` reads a file-like object after its declared size passes the request-file bound.
-`revokeArtifact(handle)` disposes one artifact and everything derived from it.
+`revokeArtifact(handle)` disposes any provider handle (artifact, key, passphrase, grant or private fields). For an
+artifact it also disposes everything derived from it and aborts its in-flight deliveries. Roles are asserted by the
+caller (P06 stand-in): the provider only refuses non-signing roles for signing, signer keys that appear in the
+recipient meta-address, and the same key live under two roles at once.
 
 ## Protection modes and who can read what
 

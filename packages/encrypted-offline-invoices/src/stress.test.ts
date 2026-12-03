@@ -2,7 +2,7 @@
  * Stress, concurrency and timing tests for the P04 facade. Tests only; no source changes.
  */
 import { createHash } from 'node:crypto';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   BASE,
   EXPIRES_MS,
@@ -18,6 +18,10 @@ import {
 } from './fixtures.testutil.js';
 import { createOfflineInvoiceProvider } from './provider.js';
 import { LIMITS, type ExportPayload, type InvoiceArtifactSink, type SecretHandle } from './types.js';
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 function signer(h: Harness): SecretHandle {
   return must(h.provider.importSigningKey(key(7), 'invoice-authentication'));
@@ -165,6 +169,37 @@ describe('stress: handle and preview lifecycle', () => {
     const control = await setup();
     must(await control.h.provider.open(control.keyed, undefined, control.h.ctx()));
     expect(fillHandles(control.h).count).toBe(baseline - 1);
+  });
+
+  // Review packet 5, F7: a failed open (handle limit) must not leave the artifact marked verified.
+  it('an open that fails with HANDLE_LIMIT does not make the artifact exportable', async () => {
+    const h = harness({ rng: false });
+    const s = signer(h);
+    const p = must(await h.provider.prepare(draft(), s, h.ctx()));
+    const link = await exportOnce(h, p.artifact);
+    const imported = must(h.provider.importArtifact(link, 'url'));
+    expect(h.provider.previewExport(imported, 'url', h.urlSink, h.ctx())).toMatchObject({
+      code: 'ARTIFACT_UNVERIFIED',
+    });
+    fillHandles(h);
+    expect(await h.provider.open(imported, undefined, h.ctx())).toMatchObject({ code: 'HANDLE_LIMIT' });
+    expect(h.provider.previewExport(imported, 'url', h.urlSink, h.ctx())).toMatchObject({
+      code: 'ARTIFACT_UNVERIFIED',
+    });
+  });
+
+  // Review packet 5, F8: the key copy is zeroed when no handle slot is left.
+  it('importSigningKey zeroes its key copy when the handle limit is reached', () => {
+    const h = harness({ rng: false });
+    fillHandles(h);
+    const fill = vi.spyOn(Uint8Array.prototype, 'fill');
+    expect(h.provider.importSigningKey(key(9), 'invoice-authentication')).toMatchObject({
+      code: 'HANDLE_LIMIT',
+    });
+    const zeroed = fill.mock.calls.some(
+      (args, i) => args[0] === 0 && (fill.mock.contexts[i] as Uint8Array).length === 32,
+    );
+    expect(zeroed).toBe(true);
   });
 
   it('handle limit is enforced exactly and recovers after revoke (no residual slots)', async () => {
@@ -455,8 +490,10 @@ describe('stress: epoch flip storm', () => {
         if (r.ok) expect(f.isFlipped()).toBe(false);
         if (f.isFlipped()) {
           expect(r.ok).toBe(false);
-          expect(f.delivered).toEqual([]);
+          // Packet 5 F1: export rechecks after delivery, so a flip after the bytes were handed over is reported.
+          if (f.delivered.length > 0) expect(r).toMatchObject({ code: 'STALE_SESSION' });
         }
+        // Nothing is ever handed to the sink once the flip happened.
         expect(f.deliveredWhileFlipped).toEqual([]);
       }
     }

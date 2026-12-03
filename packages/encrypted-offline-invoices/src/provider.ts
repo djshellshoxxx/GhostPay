@@ -122,9 +122,12 @@ export interface OfflineInvoiceProvider {
     sink: InvoiceArtifactSink,
     ctx: OperationContext,
   ): Promise<ModuleResult<{ readonly published: boolean }>>;
-  /** Disposes the artifact plus every preview, grant and private-field handle derived from it. */
+  /**
+   * Disposes any provider handle (artifact, key, passphrase, grant or private fields). For an artifact it also
+   * disposes every preview, grant and private-field handle derived from it and aborts its in-flight deliveries.
+   */
   revokeArtifact(artifact: SecretHandle): void;
-  /** Disposes every handle, preview and grant (lock, seller replacement, teardown). */
+  /** Disposes every handle, preview and grant and aborts in-flight deliveries (lock, seller replacement, teardown). */
   lock(): void;
   capability(): CapabilityDescriptorV1;
 }
@@ -300,6 +303,24 @@ function utf8Length(text: string): number {
   return utf8ToBytes(text).length;
 }
 
+/**
+ * The apps/web `reviewInvoice` totals rule: signed line items plus the signed tax equal the signed fiat total.
+ * Integer math only; any malformed value fails closed as a mismatch.
+ */
+function lineItemsMatchFiat(invoice: {
+  readonly lineItems: readonly { readonly quantity: string; readonly unitMinorUnits: string }[];
+  readonly tax: { readonly minorUnits: string };
+  readonly fiat: { readonly minorUnits: string };
+}): boolean {
+  try {
+    let total = BigInt(invoice.tax.minorUnits);
+    for (const li of invoice.lineItems) total += BigInt(li.quantity) * BigInt(li.unitMinorUnits);
+    return total === BigInt(invoice.fiat.minorUnits);
+  } catch {
+    return false;
+  }
+}
+
 /** Maps invoice-schema failures to closed P04 codes. Unknown throwables become `INTERNAL`; nothing is echoed. */
 function mapInvoiceError(err: unknown, phase: 'prepare' | 'open'): P04ErrorCode {
   if (!(err instanceof InvoiceError)) return 'INTERNAL';
@@ -398,6 +419,10 @@ export function createOfflineInvoiceProvider(deps: ProviderDeps): OfflineInvoice
   const registry = createHandleRegistry(LIMITS.maxLiveHandles);
   const previews = new Map<string, PreviewEntry>();
   let boundEpoch: number | undefined;
+  /** Highest epoch ever sampled. The epoch contract is strictly increasing; a lower reading is refused. */
+  let highestEpoch: number | undefined;
+  /** In-flight sink deliveries: their abort scope and the artifact being exported. */
+  const deliveries = new Map<AbortController, SecretHandle>();
   /** Incremented by every full disposal (lock or epoch change); in-flight guards compare against it. */
   let generation = 0;
   let kdfBusy = false;
@@ -416,17 +441,49 @@ export function createOfflineInvoiceProvider(deps: ProviderDeps): OfflineInvoice
       : Number.POSITIVE_INFINITY;
   }
 
-  /** Session replacement invalidates every handle issued under the previous epoch. */
-  function syncEpoch(): void {
-    const current = deps.currentSessionEpoch();
+  /**
+   * The only reader of the epoch source. Any change it sees, from any entry point, guard check or eligibility
+   * liveness check, disposes every handle, preview, grant and in-flight delivery. Returns the reading, or
+   * `undefined` (callers fail `STALE_SESSION`) when the source throws, returns anything but a safe integer, or goes
+   * below an epoch already seen; such a reading also disposes everything.
+   */
+  function sampleEpoch(): number | undefined {
+    let current: unknown;
+    try {
+      current = deps.currentSessionEpoch();
+    } catch {
+      current = undefined;
+    }
+    if (
+      typeof current !== 'number' ||
+      !Number.isSafeInteger(current) ||
+      (highestEpoch !== undefined && current < highestEpoch)
+    ) {
+      if (boundEpoch !== undefined) disposeEverything();
+      boundEpoch = undefined;
+      return undefined;
+    }
     if (boundEpoch !== undefined && boundEpoch !== current) disposeEverything();
     boundEpoch = current;
+    highestEpoch = current;
+    return current;
+  }
+
+  /** Aborts the sink signal of every in-flight delivery the predicate selects. */
+  function abortDeliveries(select: (artifact: SecretHandle) => boolean): void {
+    for (const [scope, artifact] of deliveries) {
+      if (select(artifact)) {
+        deliveries.delete(scope);
+        scope.abort();
+      }
+    }
   }
 
   function disposeEverything(): void {
     generation += 1;
     registry.disposeAll();
     previews.clear();
+    abortDeliveries(() => true);
   }
 
   function purgeExpiredPreviews(at: number): void {
@@ -439,7 +496,7 @@ export function createOfflineInvoiceProvider(deps: ProviderDeps): OfflineInvoice
     if (snapshot === undefined) return failCode('CONTEXT_INVALID');
     const startMs = now();
     if (startMs === Number.POSITIVE_INFINITY) return failCode('INTERNAL');
-    syncEpoch();
+    if (sampleEpoch() === undefined) return failCode('STALE_SESSION');
     const { sessionEpoch, signal } = snapshot;
     const deadline = Math.min(snapshot.deadlineMs, startMs + LIMITS.operationBudgetMs);
     const startGeneration = generation;
@@ -451,7 +508,8 @@ export function createOfflineInvoiceProvider(deps: ProviderDeps): OfflineInvoice
         const aborted = isAborted(signal);
         const late = now() >= deadline;
         // lock() without an epoch change still invalidates every in-flight operation.
-        if (sessionEpoch !== deps.currentSessionEpoch() || startGeneration !== generation)
+        const epoch = sampleEpoch();
+        if (epoch === undefined || sessionEpoch !== epoch || startGeneration !== generation)
           return 'STALE_SESSION';
         if (aborted) return 'CANCELLED';
         if (late) return 'DEADLINE';
@@ -533,7 +591,7 @@ export function createOfflineInvoiceProvider(deps: ProviderDeps): OfflineInvoice
 
   const provider: OfflineInvoiceProvider = {
     importSigningKey(key, role) {
-      syncEpoch();
+      if (sampleEpoch() === undefined) return failCode('STALE_SESSION');
       if (!KEY_ROLES.includes(role)) return failCode('KEY_ROLE');
       const copy = copyKeyBytes(key);
       if (copy === undefined) return failCode('KEY_ROLE');
@@ -544,12 +602,25 @@ export function createOfflineInvoiceProvider(deps: ProviderDeps): OfflineInvoice
         copy.fill(0);
         return failCode('KEY_ROLE');
       }
+      // P06 stand-in: roles are caller-asserted, but one key is never live under two roles at once.
+      const otherRole = registry.some(
+        (kind, value) =>
+          kind === 'signing-key' &&
+          (value as KeyEntry).publicKey === publicKey &&
+          (value as KeyEntry).role !== role,
+      );
+      if (otherRole) {
+        copy.fill(0);
+        return failCode('KEY_ROLE');
+      }
       const entry: KeyEntry = { role, key: copy, publicKey };
-      return issue('signing-key', entry, (e) => e.key.fill(0));
+      const issued = issue('signing-key', entry, (e) => e.key.fill(0));
+      if (!issued.ok) copy.fill(0);
+      return issued;
     },
 
     createPassphrase(passphrase) {
-      syncEpoch();
+      if (sampleEpoch() === undefined) return failCode('STALE_SESSION');
       // Coarse pre-check in UTF-16 units only (bounds memory); invoice-schema enforces the exact NFKC/UTF-8 policy.
       if (
         typeof passphrase !== 'string' ||
@@ -562,7 +633,7 @@ export function createOfflineInvoiceProvider(deps: ProviderDeps): OfflineInvoice
     },
 
     importArtifact(text, medium) {
-      syncEpoch();
+      if (sampleEpoch() === undefined) return failCode('STALE_SESSION');
       let fragment: ModuleResult<string>;
       if (medium === 'url' || medium === 'qr') fragment = extractFragmentFromText(text);
       else if (medium === 'file') fragment = extractFragmentFromRequestFile(text);
@@ -710,7 +781,6 @@ export function createOfflineInvoiceProvider(deps: ProviderDeps): OfflineInvoice
       const canonicalDigest = canonicalTag(invoice);
       if (entry.verified !== undefined && entry.verified.canonicalDigest !== canonicalDigest)
         return failCode('INTERNAL');
-      entry.verified ??= { invoice, canonicalDigest, protection, disclosureCodes };
 
       const hasPrivateFields = invoice.lineItems.length > 0 || invoice.memo !== undefined;
       let privateFields: SecretHandle | undefined;
@@ -738,6 +808,7 @@ export function createOfflineInvoiceProvider(deps: ProviderDeps): OfflineInvoice
               minorUnits: invoice.fiat.minorUnits,
             });
       const buffer = invoice.bufferPolicy;
+      const totalsConsistent = invoice.lineItems.length === 0 || lineItemsMatchFiat(invoice);
       const opened: OpenedInvoiceV1 = Object.freeze({
         version: 1 as const,
         validation: 'offline-structural' as const,
@@ -774,21 +845,18 @@ export function createOfflineInvoiceProvider(deps: ProviderDeps): OfflineInvoice
         signerPinned: parsed.verification.signerPinned,
         protection,
         hasPrivateFields,
+        totalsConsistent,
         privateFields,
         disclosureCodes,
       });
+      // Only a successful open marks the artifact verified (exportable); a failure above leaves it unverified.
+      entry.verified ??= { invoice, canonicalDigest, protection, disclosureCodes };
       const openGeneration = generation;
       const openEpoch = guard.sessionEpoch;
       markAuthenticOpened(opened, () => {
-        try {
-          return (
-            openGeneration === generation &&
-            deps.currentSessionEpoch() === openEpoch &&
-            resolveArtifact(artifact) === entry
-          );
-        } catch {
-          return false;
-        }
+        // Sample first: an epoch change seen here disposes everything (and bumps the generation) like any entry point.
+        const epoch = sampleEpoch();
+        return epoch === openEpoch && openGeneration === generation && resolveArtifact(artifact) === entry;
       });
       return ok(opened);
     },
@@ -902,15 +970,44 @@ export function createOfflineInvoiceProvider(deps: ProviderDeps): OfflineInvoice
       if (sha256Tag(payload.value.text) !== g.payloadDigest) return failCode('DIGEST_MISMATCH');
       const late = started.value.check();
       if (late !== undefined) return failCode(late);
+      // The sink gets a provider-owned signal: lock, session change, revocation or caller cancellation aborts it.
+      const scope = new AbortController();
+      const callerSignal = started.value.signal;
+      const onCallerAbort = (): void => scope.abort();
+      let listening = false;
       try {
-        await g.sinkRecord.deliver.call(sink, payload.value, started.value.signal);
+        callerSignal.addEventListener('abort', onCallerAbort, { once: true });
+        listening = true;
       } catch {
-        return failCode('SINK_FAILED');
+        // A signal-like object without listeners is still polled by the guard below.
       }
+      deliveries.set(scope, artifact);
+      let sinkFailed = false;
+      try {
+        await g.sinkRecord.deliver.call(sink, payload.value, scope.signal);
+      } catch {
+        sinkFailed = true;
+      } finally {
+        deliveries.delete(scope);
+        if (listening) {
+          try {
+            callerSignal.removeEventListener('abort', onCallerAbort);
+          } catch {
+            // Ignore: the scope is no longer referenced.
+          }
+        }
+      }
+      // Late results are discarded like every other operation: a lock, session change, cancellation or revocation
+      // during delivery is reported instead of success. A sink that ignored its aborted signal may have written.
+      const after = started.value.check();
+      if (after !== undefined) return failCode(after);
+      if (resolveArtifact(artifact) !== entry) return failCode('INVALID_HANDLE');
+      if (sinkFailed || scope.signal.aborted) return failCode('SINK_FAILED');
       return ok(Object.freeze({ published: true }));
     },
 
     revokeArtifact(artifact) {
+      abortDeliveries((a) => a === artifact);
       dropDerived(artifact);
       registry.dispose(artifact);
     },

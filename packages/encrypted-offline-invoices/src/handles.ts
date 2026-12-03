@@ -18,6 +18,8 @@ export interface HandleRegistry {
   dispose(handle: unknown): boolean;
   /** Disposes every live entry the predicate accepts; returns the count. */
   disposeWhere(predicate: (kind: HandleKind, value: unknown) => boolean): number;
+  /** `true` when some live entry satisfies the predicate. Read-only. */
+  some(predicate: (kind: HandleKind, value: unknown) => boolean): boolean;
   /** Disposes every live entry; returns the count. */
   disposeAll(): number;
   readonly size: number;
@@ -109,6 +111,10 @@ export function createHandleRegistry(maxLive: number): HandleRegistry {
         }
       }
       return n;
+    },
+    some(predicate: (kind: HandleKind, value: unknown) => boolean): boolean {
+      for (const e of entries.values()) if (predicate(e.kind, e.value)) return true;
+      return false;
     },
     disposeAll(): number {
       const all = [...entries];

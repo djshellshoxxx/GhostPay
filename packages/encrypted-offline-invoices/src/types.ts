@@ -107,7 +107,7 @@ export type FeePolicy = 'payer_pays' | 'seller_pays';
 export type ExportMedium = 'url' | 'qr' | 'file';
 
 /** Private draft fields supported by facade v1. Every other key is refused with `UNSUPPORTED_FIELD`. */
-export const PRIVATE_FIELD_KEYS = ['memo'] as const;
+export const PRIVATE_FIELD_KEYS = Object.freeze(['memo'] as const);
 export type PrivateFieldKey = (typeof PRIVATE_FIELD_KEYS)[number];
 
 /**
@@ -158,7 +158,7 @@ export interface NormalizedDraftV1 {
  * Disclosure codes. Truthful exposure labels for summaries, previews and capability descriptors.
  * A code names who can see what; it never claims anonymity.
  */
-export const DISCLOSURE_CODES = [
+export const DISCLOSURE_CODES = Object.freeze([
   /** Chain, asset, amount, recipient meta-address, expiry, fee term, reference currency, signer key, creation time. */
   'link-holder:payment-terms',
   /** Any holder of the link can read every field, including private notes (plain or key-in-link). */
@@ -185,7 +185,7 @@ export const DISCLOSURE_CODES = [
   'minimized:memo',
   /** Opening or exporting copies the artifact into browser memory; JavaScript cannot guarantee erasure. */
   'browser-memory-not-zeroized',
-] as const;
+] as const);
 export type DisclosureCode = (typeof DISCLOSURE_CODES)[number];
 
 /** Public, serializable summary of a prepared artifact. Never contains the bearer envelope or private fields. */
@@ -260,6 +260,11 @@ export interface OpenedInvoiceV1 {
   readonly signerPinned: boolean;
   readonly protection: ProtectionMode;
   readonly hasPrivateFields: boolean;
+  /**
+   * `true` when there are no line items, or the signed line items plus signed tax equal the signed fiat total. Computed
+   * at `open` so eligibility can apply the apps/web totals rule without revealing private fields.
+   */
+  readonly totalsConsistent: boolean;
   /** Read only through `revealPrivateFields`; disposed with the artifact. */
   readonly privateFields: SecretHandle | undefined;
   readonly disclosureCodes: readonly DisclosureCode[];
@@ -294,7 +299,11 @@ export interface InvoiceArtifactSink {
   /** 1-64 chars of `[a-z0-9.-]`, starting with a letter. Public, non-secret label. */
   readonly sinkId: string;
   readonly media: readonly ExportMedium[];
-  /** Receives transient bytes once per consumed grant. Its return value is ignored. */
+  /**
+   * Receives transient bytes once per consumed grant. Its return value is ignored. `signal` is provider-owned and
+   * aborts on caller cancellation, `lock()`, a session change or revocation of the artifact; a sink must write
+   * nothing once it is aborted.
+   */
   deliver(payload: ExportPayload, signal: AbortSignal): Promise<void> | void;
 }
 
@@ -357,6 +366,8 @@ export type EligibilityBlocker =
    * fee-grossed amount). Use the reviewed app flow.
    */
   | 'unsupported-terms'
+  /** Signed line items plus signed tax do not equal the signed fiat total (the apps/web `totalsMismatch` rule). */
+  | 'totals-mismatch'
   | 'expired'
   | 'chain-mismatch'
   | 'asset-mismatch'
@@ -375,7 +386,11 @@ export interface PaymentEligibilityV1 {
 export interface ProviderDeps {
   /** Epoch milliseconds: a safe integer in [`MIN_CLOCK_MS`, `MAX_EPOCH_MS`]. Any other reading fails closed. */
   readonly clock: () => number;
-  /** The consumer's current session epoch; lock/seller replacement must change it. */
+  /**
+   * The consumer's current session epoch: a safe integer that strictly increases on every lock, unlock or seller
+   * replacement and is never reused. A value lower than one already seen is refused (`STALE_SESSION`). A change the
+   * provider never samples and that later returns to an earlier value cannot be detected (DEVIATIONS 9).
+   */
   readonly currentSessionEpoch: () => number;
   /** Link base for `url`/`qr` exports, e.g. `https://example.org/app/` (no query, no fragment, no credentials). */
   readonly linkBaseUrl: string;

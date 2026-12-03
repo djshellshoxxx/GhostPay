@@ -90,7 +90,9 @@ export interface Harness {
   ctx(overrides?: Partial<OperationContext>): OperationContext;
 }
 
-export function harness(options: { seed?: string; rng?: boolean; scryptN?: number } = {}): Harness {
+export function harness(
+  options: { seed?: string; rng?: boolean; scryptN?: number; extraSinks?: InvoiceArtifactSink[] } = {},
+): Harness {
   let nowMs = NOW_MS;
   let epoch = 1;
   const urlSink = recordingSink('clipboard.link', ['url']);
@@ -100,7 +102,7 @@ export function harness(options: { seed?: string; rng?: boolean; scryptN?: numbe
     clock: () => nowMs,
     currentSessionEpoch: () => epoch,
     linkBaseUrl: BASE,
-    sinks: [urlSink, fileSink, qrSink],
+    sinks: [urlSink, fileSink, qrSink, ...(options.extraSinks ?? [])],
     scryptN: options.scryptN ?? 1 << 15,
     ...(options.rng === false ? {} : { unsafeTestRng: seededRng(options.seed ?? 'p04') }),
   });

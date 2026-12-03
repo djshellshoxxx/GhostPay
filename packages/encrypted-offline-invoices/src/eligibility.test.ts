@@ -39,6 +39,7 @@ const base = {
   signerPinned: false,
   protection: 'bearer-key',
   hasPrivateFields: false,
+  totalsConsistent: true,
   privateFields: undefined,
   disclosureCodes: [],
 } as const;
@@ -124,6 +125,24 @@ describe('assessPaymentEligibility', () => {
     const checks: CurrentPaymentChecks = { ...good, ...patch };
     expect(assessPaymentEligibility(opened, checks)).toEqual({ eligible: false, blockers: [blocker] });
   });
+  it('inconsistent signed totals block, after unsupported-terms and before expired', () => {
+    const bad = authentic({
+      ...base,
+      totalsConsistent: false,
+      amount: { mode: 'fixed_token', amountAtomic: '1000' },
+    });
+    expect(assessPaymentEligibility(bad, good)).toEqual({ eligible: false, blockers: ['totals-mismatch'] });
+    const badQuote = authentic({
+      ...base,
+      totalsConsistent: false,
+      amount: { mode: 'fiat_quote', currency: 'USD', minorUnits: '1' },
+    });
+    expect(assessPaymentEligibility(badQuote, { ...good, nowMs: 1_800_000_000_000 }).blockers).toEqual([
+      'unsupported-terms',
+      'totals-mismatch',
+      'expired',
+    ]);
+  });
   it('amount absent blocks fixed_token', () => {
     const rest = omitAmount(good);
     expect(assessPaymentEligibility(fixed, rest).blockers).toEqual(['amount-mismatch']);
@@ -163,6 +182,9 @@ describe('assessPaymentEligibility', () => {
     ['nowMs negative', { ...good, nowMs: -1 }],
     ['nowMs NaN', { ...good, nowMs: NaN }],
     ['nowMs unsafe', { ...good, nowMs: 2 ** 53 }],
+    ['nowMs in seconds', { ...good, nowMs: 1_800_000_000 }],
+    ['nowMs zero', { ...good, nowMs: 0 }],
+    ['nowMs past year 9999', { ...good, nowMs: 253_402_300_799_001 }],
     ['chain number', { ...good, selectedChainId: 8453 }],
     ['asset missing', { ...good, selectedAssetId: undefined }],
     ['recipient number', { ...good, expectedRecipientMetaAddress: 1 }],

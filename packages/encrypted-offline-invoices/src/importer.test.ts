@@ -328,3 +328,15 @@ describe('buildFragmentUrl', () => {
     expect(code(buildFragmentUrl('https://e.org/gpi=x/', FRAG))).toBe('SENSITIVE_URL_PART');
   });
 });
+
+describe('review packet 5: bounded file text', () => {
+  it('refuses text longer than the byte limit before UTF-8 encoding it', async () => {
+    const encode = vi.spyOn(TextEncoder.prototype, 'encode');
+    const lying = { size: 10, text: () => Promise.resolve('A'.repeat(MAX_PAYMENT_REQUEST_FILE_BYTES + 1)) };
+    expect(await readBoundedFileText(lying, MAX_PAYMENT_REQUEST_FILE_BYTES)).toMatchObject({
+      code: 'ARTIFACT_TOO_LARGE',
+    });
+    expect(encode).not.toHaveBeenCalled();
+    encode.mockRestore();
+  });
+});

@@ -5,11 +5,13 @@
  * consumer checks and lists every blocker. No clock, no I/O. Licence: UNLICENSED (GhostPay).
  */
 import { openedProvenance } from './provenance.js';
-import type {
-  CurrentPaymentChecks,
-  EligibilityBlocker,
-  OpenedInvoiceV1,
-  PaymentEligibilityV1,
+import {
+  MAX_EPOCH_MS,
+  MIN_CLOCK_MS,
+  type CurrentPaymentChecks,
+  type EligibilityBlocker,
+  type OpenedInvoiceV1,
+  type PaymentEligibilityV1,
 } from './types.js';
 
 const result = (blockers: readonly EligibilityBlocker[]): PaymentEligibilityV1 =>
@@ -31,7 +33,9 @@ function readChecks(checks: unknown): CurrentPaymentChecks | undefined {
     if (
       typeof nowMs !== 'number' ||
       !Number.isSafeInteger(nowMs) ||
-      nowMs < 0 ||
+      // Same range as the provider clock: catches seconds passed as milliseconds, zero and sentinel values.
+      nowMs < MIN_CLOCK_MS ||
+      nowMs > MAX_EPOCH_MS ||
       typeof selectedChainId !== 'string' ||
       typeof selectedAssetId !== 'string' ||
       typeof expectedRecipientMetaAddress !== 'string' ||
@@ -59,7 +63,8 @@ function readChecks(checks: unknown): CurrentPaymentChecks | undefined {
  *
  * @param opened The exact object a provider `open` returned; anything else yields `unauthenticated-invoice`, and a
  * result whose artifact was revoked or whose provider was locked or changed session yields `stale-invoice`.
- * @param checks Fresh consumer checks, read once; malformed shapes or throwing getters yield `invalid-checks`.
+ * @param checks Fresh consumer checks, read once; malformed shapes, throwing getters or a `nowMs` outside
+ * [`MIN_CLOCK_MS`, `MAX_EPOCH_MS`] yield `invalid-checks`.
  * @security Fail closed: any malformed or missing check blocks. Only `v: 1` `seller_pays` fixed-token invoices
  * without a buffer policy can be eligible; fiat quotes, `v: 2` buffer policies and `payer_pays` fee gross-up need the
  * reviewed app flow (`unsupported-terms`). Blockers carry codes, never input text.
@@ -81,6 +86,7 @@ export function assessPaymentEligibility(
     opened.feePolicy !== 'seller_pays'
   )
     blockers.push('unsupported-terms');
+  if (!opened.totalsConsistent) blockers.push('totals-mismatch');
   if (k.nowMs >= Number(opened.expiresAt)) blockers.push('expired');
   if (k.selectedChainId !== opened.chainId) blockers.push('chain-mismatch');
   if (k.selectedAssetId !== opened.assetId) blockers.push('asset-mismatch');

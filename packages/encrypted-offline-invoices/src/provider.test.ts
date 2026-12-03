@@ -31,6 +31,7 @@ import {
   seededRng,
 } from './fixtures.testutil.js';
 import { containsSensitiveUrlPart } from './importer.js';
+import { DISCLOSURE_CODES, MAX_EPOCH_MS, MIN_CLOCK_MS, PRIVATE_FIELD_KEYS } from './types.js';
 import { createOfflineInvoiceProvider } from './provider.js';
 import { LIMITS, type InvoiceArtifactSink, type OperationContext, type SecretHandle } from './types.js';
 
@@ -511,6 +512,8 @@ describe('P04-A05 key-role separation', () => {
         ok: false,
         code: 'KEY_ROLE',
       });
+      // One key is never live under two roles (packet 5 F6), so drop it before trying the next role.
+      h.provider.revokeArtifact(handle);
     }
     for (const k of [SPEND_KEY, VIEW_KEY]) {
       const handle = must(h.provider.importSigningKey(k, 'invoice-authentication'));
@@ -1646,5 +1649,302 @@ describe('eligibility liveness with a failing epoch source', () => {
         reviewedCanonicalDigest: opened.canonicalDigest,
       }).blockers,
     ).toEqual(['stale-invoice']);
+  });
+});
+
+describe('review findings (repair packet 5)', () => {
+  /** A sink that parks inside deliver until released, then writes only if its signal is not aborted. */
+  function gatedSink(sinkId: string) {
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((r) => {
+      release = r;
+    });
+    const state: { signal: AbortSignal | undefined; writes: number } = { signal: undefined, writes: 0 };
+    const sink: InvoiceArtifactSink = {
+      sinkId,
+      media: ['url'],
+      async deliver(_payload, signal) {
+        state.signal = signal;
+        await gate;
+        if (!signal.aborted) state.writes += 1;
+      },
+    };
+    return { sink, state, release: () => release() };
+  }
+
+  type Trigger = (h: ReturnType<typeof harness>, artifact: SecretHandle, caller: AbortController) => void;
+  async function exportWith(trigger: Trigger) {
+    const gated = gatedSink('slow.clipboard');
+    const h = harness({ extraSinks: [gated.sink] });
+    const p = await prepared(h);
+    const caller = new AbortController();
+    const ctx = h.ctx({ signal: caller.signal });
+    const preview = must(h.provider.previewExport(p.artifact, 'url', gated.sink, ctx));
+    const grant = must(h.provider.authorizeExport(preview.previewId, preview.artifactDigest, ctx));
+    const pending = h.provider.export(p.artifact, grant, gated.sink, ctx);
+    await Promise.resolve();
+    expect(gated.state.signal?.aborted).toBe(false);
+    trigger(h, p.artifact, caller);
+    const abortedBeforeRelease = gated.state.signal?.aborted;
+    gated.release();
+    return { result: await pending, abortedBeforeRelease, writes: gated.state.writes };
+  }
+
+  it('F1 control: an undisturbed slow sink delivers once and the export is published', async () => {
+    const r = await exportWith(() => undefined);
+    expect(r).toEqual({
+      result: { ok: true, value: { published: true } },
+      abortedBeforeRelease: false,
+      writes: 1,
+    });
+  });
+  it.each<[string, Trigger, string]>([
+    ['lock()', (h) => h.provider.lock(), 'STALE_SESSION'],
+    ['revokeArtifact()', (h, a) => h.provider.revokeArtifact(a), 'INVALID_HANDLE'],
+    ['caller cancellation', (_h, _a, c) => c.abort(), 'CANCELLED'],
+    [
+      'an epoch change seen by another provider call',
+      (h) => {
+        h.setEpoch(2);
+        h.provider.importArtifact('#gpi=v1.AA', 'url');
+      },
+      'STALE_SESSION',
+    ],
+  ])(
+    'F1 %s during delivery aborts the sink signal and the export is not reported published',
+    async (_n, t, code) => {
+      const r = await exportWith(t);
+      expect(r.abortedBeforeRelease).toBe(true);
+      expect(r.writes).toBe(0);
+      expect(r.result).toMatchObject({ ok: false, code });
+    },
+  );
+  it('F1 revoking a different artifact during delivery does not disturb it', async () => {
+    const r = await exportWith((h) => {
+      h.provider.revokeArtifact(must(h.provider.importArtifact('#gpi=v1.AA', 'url')));
+    });
+    expect(r).toEqual({
+      result: { ok: true, value: { published: true } },
+      abortedBeforeRelease: false,
+      writes: 1,
+    });
+  });
+  it.each([
+    ['without listener methods', { aborted: false }],
+    [
+      'whose removeEventListener throws',
+      {
+        aborted: false,
+        addEventListener: () => undefined,
+        removeEventListener: () => {
+          throw new Error('hostile');
+        },
+      },
+    ],
+  ])('F1 a signal-like caller signal %s still exports through the guard', async (_n, signal) => {
+    const h = harness();
+    const p = await prepared(h);
+    const ctx = h.ctx({ signal: signal as unknown as AbortSignal });
+    const preview = must(h.provider.previewExport(p.artifact, 'url', h.urlSink, ctx));
+    const grant = must(h.provider.authorizeExport(preview.previewId, preview.artifactDigest, ctx));
+    expect(await h.provider.export(p.artifact, grant, h.urlSink, ctx)).toEqual({
+      ok: true,
+      value: { published: true },
+    });
+    expect(h.urlSink.deliveries).toHaveLength(1);
+  });
+  it('F1 an unobserved epoch change during delivery is still reported as STALE_SESSION', async () => {
+    const r = await exportWith((h) => h.setEpoch(2));
+    expect(r.result).toMatchObject({ ok: false, code: 'STALE_SESSION' });
+  });
+
+  async function openedFixed() {
+    const h = harness();
+    const p = await prepared(h);
+    const opened = must(await h.provider.open(p.artifact, undefined, h.ctx()));
+    const checks = {
+      nowMs: NOW_MS,
+      selectedChainId: '8453',
+      selectedAssetId: TOKEN,
+      manifestVerified: true,
+      expectedRecipientMetaAddress: META,
+      expectedAmountAtomic: '1250000',
+      reviewedCanonicalDigest: opened.canonicalDigest,
+    };
+    return { h, opened, checks };
+  }
+  it.each([
+    ['seconds instead of milliseconds', NOW_MS / 1000],
+    ['zero', 0],
+    ['below the minimum clock', MIN_CLOCK_MS - 1],
+    ['beyond the maximum epoch', MAX_EPOCH_MS + 1],
+  ])('F2 eligibility refuses a clock reading in %s', async (_n, nowMs) => {
+    const { opened, checks } = await openedFixed();
+    expect(assessPaymentEligibility(opened, { ...checks, nowMs })).toEqual({
+      eligible: false,
+      blockers: ['invalid-checks'],
+    });
+  });
+  it('F2 eligibility accepts the clock range bounds', async () => {
+    const { opened, checks } = await openedFixed();
+    expect(assessPaymentEligibility(opened, { ...checks, nowMs: MIN_CLOCK_MS }).eligible).toBe(true);
+    expect(assessPaymentEligibility(opened, { ...checks, nowMs: MAX_EPOCH_MS }).blockers).toEqual([
+      'expired',
+    ]);
+  });
+
+  it('F3 an epoch that goes backwards is refused until a newer epoch arrives', async () => {
+    const h = harness();
+    h.setEpoch(2);
+    const s2 = signerOf(h);
+    h.setEpoch(1);
+    expect(h.provider.importSigningKey(INVOICE_KEY, 'invoice-authentication')).toMatchObject({
+      code: 'STALE_SESSION',
+    });
+    expect(await h.provider.prepare(draft(), s2, h.ctx())).toMatchObject({ code: 'STALE_SESSION' });
+    h.setEpoch(3);
+    // The regression disposed everything issued before it.
+    expect(await h.provider.prepare(draft(), s2, h.ctx())).toMatchObject({ code: 'INVALID_HANDLE' });
+    must(await h.provider.prepare(draft(), signerOf(h), h.ctx()));
+  });
+  it('F3 an epoch change seen only by the eligibility check still disposes everything (1 -> 2 -> 1)', async () => {
+    const { h, opened, checks } = await openedFixed();
+    const signer = signerOf(h);
+    const p = await prepared(h);
+    const preview = must(h.provider.previewExport(p.artifact, 'url', h.urlSink, h.ctx()));
+    h.setEpoch(2);
+    expect(assessPaymentEligibility(opened, checks).blockers).toEqual(['stale-invoice']);
+    h.setEpoch(1);
+    expect(assessPaymentEligibility(opened, checks).blockers).toEqual(['stale-invoice']);
+    expect(h.provider.authorizeExport(preview.previewId, preview.artifactDigest, h.ctx())).toMatchObject({
+      ok: false,
+    });
+    h.setEpoch(3);
+    expect(await h.provider.prepare(draft(), signer, h.ctx())).toMatchObject({ code: 'INVALID_HANDLE' });
+  });
+  it('F3 an epoch change seen only inside an in-flight operation disposes everything', async () => {
+    const h = harness();
+    const signer = signerOf(h);
+    const pass = must(h.provider.createPassphrase(SECRET));
+    const pending = h.provider.prepare(draft({ protection: 'separate-secret' }), signer, h.ctx(), pass);
+    h.setEpoch(2);
+    expect(await pending).toMatchObject({ code: 'STALE_SESSION' });
+    h.setEpoch(1);
+    expect(await h.provider.prepare(draft(), signer, h.ctx())).toMatchObject({ code: 'STALE_SESSION' });
+    h.setEpoch(3);
+    expect(await h.provider.prepare(draft(), signer, h.ctx())).toMatchObject({ code: 'INVALID_HANDLE' });
+  });
+  it('F3 a throwing epoch source fails closed at every entry point instead of throwing', async () => {
+    let broken = false;
+    const provider = createOfflineInvoiceProvider({
+      clock: () => NOW_MS,
+      currentSessionEpoch: () => {
+        if (broken) throw new Error('epoch');
+        return 1;
+      },
+      linkBaseUrl: BASE,
+      sinks: [],
+      scryptN: 1 << 15,
+    });
+    const signer = must(provider.importSigningKey(INVOICE_KEY, 'invoice-authentication'));
+    broken = true;
+    const stale = { ok: false, code: 'STALE_SESSION' };
+    expect(provider.importSigningKey(INVOICE_KEY, 'invoice-authentication')).toMatchObject(stale);
+    expect(provider.createPassphrase(SECRET)).toMatchObject(stale);
+    expect(provider.importArtifact('#gpi=v1.AA', 'url')).toMatchObject(stale);
+    const ctx: OperationContext = {
+      operationId: 'op-1',
+      sessionEpoch: 1,
+      signal: new AbortController().signal,
+      deadlineMs: NOW_MS + 30_000,
+    };
+    expect(await provider.prepare(draft(), signer, ctx)).toMatchObject(stale);
+    broken = false;
+    expect(await provider.prepare(draft(), signer, ctx)).toMatchObject({ code: 'INVALID_HANDLE' });
+  });
+  it('F3 an epoch source that returns a non-integer fails closed', async () => {
+    const h = harness();
+    const signer = signerOf(h);
+    h.setEpoch(Number.NaN);
+    expect(h.provider.createPassphrase(SECRET)).toMatchObject({ code: 'STALE_SESSION' });
+    expect(await h.provider.prepare(draft(), signer, h.ctx({ sessionEpoch: 1 }))).toMatchObject({
+      code: 'STALE_SESSION',
+    });
+  });
+
+  async function openedLegacyFixed(fiatMinorUnits: string) {
+    const h = harness();
+    const signed = signInvoice(
+      createInvoice(
+        legacyInput({
+          amountPolicy: { mode: 'fixed_token', tokenAmount: '5' },
+          fiat: { currency: 'USD', minorUnits: fiatMinorUnits },
+        }),
+        seededRng('totals'),
+      ),
+      INVOICE_KEY,
+    );
+    const artifact = must(h.provider.importArtifact(await encodeFragment(signed, { encrypt: true }), 'url'));
+    const opened = must(await h.provider.open(artifact, undefined, h.ctx()));
+    return assessPaymentEligibility(opened, {
+      nowMs: NOW_MS,
+      selectedChainId: '8453',
+      selectedAssetId: TOKEN,
+      manifestVerified: true,
+      expectedRecipientMetaAddress: META,
+      expectedAmountAtomic: '5',
+      reviewedCanonicalDigest: opened.canonicalDigest,
+    });
+  }
+  it('F4 line items that do not add up to the signed fiat total block payment, as in apps/web', async () => {
+    // 2 x 5000 + 1 x 2000 + tax 345 = 12345.
+    expect(await openedLegacyFixed('12345')).toEqual({ eligible: true, blockers: [] });
+    expect(await openedLegacyFixed('100')).toEqual({ eligible: false, blockers: ['totals-mismatch'] });
+  });
+
+  it('F5 exported constant lists and capability reveals are frozen', async () => {
+    expect(Object.isFrozen(DISCLOSURE_CODES)).toBe(true);
+    expect(Object.isFrozen(PRIVATE_FIELD_KEYS)).toBe(true);
+    expect(Object.isFrozen(LIMITS)).toBe(true);
+    const h = harness();
+    const cap = h.provider.capability();
+    expect(Object.isFrozen(cap.reveals)).toBe(true);
+    expect(() => {
+      (cap.reveals as string[]).length = 0;
+    }).toThrow(TypeError);
+    const p = await prepared(h);
+    expect(p.summary.disclosureCodes).toContain('link-carries-key');
+  });
+
+  it('F6 the same key cannot be live under two roles at once', () => {
+    const h = harness();
+    const spend = must(h.provider.importSigningKey(SPEND_KEY, 'spend'));
+    expect(h.provider.importSigningKey(SPEND_KEY, 'invoice-authentication')).toMatchObject({
+      code: 'KEY_ROLE',
+    });
+    expect(h.provider.importSigningKey(SPEND_KEY, 'view')).toMatchObject({ code: 'KEY_ROLE' });
+    // The same role twice is still allowed.
+    must(h.provider.importSigningKey(SPEND_KEY, 'spend'));
+    must(h.provider.importSigningKey(INVOICE_KEY, 'invoice-authentication'));
+    expect(h.provider.importSigningKey(INVOICE_KEY, 'view')).toMatchObject({ code: 'KEY_ROLE' });
+    h.provider.revokeArtifact(spend);
+  });
+
+  it('F9 containsSensitiveUrlPart decodes repeatedly like the importer', () => {
+    for (const url of [
+      'https://x.test/%67pi%3dv1.abc',
+      'https://x.test/%2567pi%253dv1.abc',
+      'https://x.test/?q=%2523gpi',
+      'https://x.test/%47%50%49%3D',
+    ]) {
+      expect(containsSensitiveUrlPart(url), url).toBe(true);
+    }
+    for (const url of [
+      'https://x.test/app/#gpi=v1.abc',
+      'https://x.test/50%25off',
+      'https://x.test/caf%E9',
+    ]) {
+      expect(containsSensitiveUrlPart(url), url).toBe(false);
+    }
   });
 });

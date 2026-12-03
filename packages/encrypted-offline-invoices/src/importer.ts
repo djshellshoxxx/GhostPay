@@ -62,7 +62,12 @@ function percentDecodeBytes(text: string): string {
  * repeated percent-decoding. Decoding runs to a fixed point; input still changing after the round cap fails closed.
  */
 function parsedPartIsSensitive(url: URL, body: string): boolean {
-  let current = url.origin + url.pathname + url.search;
+  return textIsSensitive(url.origin + url.pathname + url.search, body);
+}
+
+/** Fixed-point decode loop shared by the importer and `containsSensitiveUrlPart`. */
+function textIsSensitive(text: string, body: string): boolean {
+  let current = text;
   for (let round = 0; round <= MAX_DECODE_ROUNDS; round++) {
     const visible = stripControls(current);
     if (hasMarker(visible.toLowerCase()) || (body !== '' && visible.includes(body))) return true;
@@ -78,15 +83,15 @@ function utf8Length(text: string): number {
 }
 
 /**
- * True when the envelope marker appears outside the fragment (path or query), in any common spelling.
+ * True when the envelope marker appears outside the fragment (path or query), raw or after repeated
+ * percent-decoding (the importer's rule; input still changing after the round cap counts as sensitive).
  *
  * @param url Any string; need not parse as a URL.
  * @security Envelope keys must live only in the fragment, which browsers never send to servers. Case-insensitive.
  */
 export function containsSensitiveUrlPart(url: string): boolean {
   const hash = url.indexOf('#');
-  const pre = stripControls(hash === -1 ? url : url.slice(0, hash)).toLowerCase();
-  return pre.includes('gpi=') || pre.includes('gpi%3d') || pre.includes('%23gpi');
+  return textIsSensitive(hash === -1 ? url : url.slice(0, hash), '');
 }
 
 /**
@@ -156,7 +161,8 @@ export async function readBoundedFileText(
     return fail('ARTIFACT_MALFORMED');
   }
   if (typeof text !== 'string') return fail('ARTIFACT_MALFORMED');
-  if (utf8Length(text) > maxBytes) return fail('ARTIFACT_TOO_LARGE');
+  // Every UTF-16 code unit encodes to at least one UTF-8 byte: refuse long text before allocating its encoding.
+  if (text.length > maxBytes || utf8Length(text) > maxBytes) return fail('ARTIFACT_TOO_LARGE');
   return ok(text);
 }
 
