@@ -118,6 +118,8 @@
     "settings.exchange.section.relayerUrl": "Relayer URL",
     "settings.exchange.section.pinnedSigners": "Pinned signer public keys",
     "settings.exchange.nothingSaved": "Nothing saved to include.",
+    "settings.exchange.withheldSecret": "Not included for {chains}: kept for this session only, or the URL looks like it contains a provider key.",
+    "settings.exchange.withheldRelayer": "Not included: the relayer URL looks like it contains a provider key.",
     "settings.exchange.includedHeading": "The QR will contain exactly:",
     "settings.exchange.includedNothing": "Nothing is selected. Select at least one section.",
     "settings.exchange.item": "{label}: {value}",

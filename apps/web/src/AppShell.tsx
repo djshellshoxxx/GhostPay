@@ -11,7 +11,7 @@ import type { ScanMatch } from './lib/scanClient';
 import { useServices } from './lib/services';
 import { captureSessionVersionGuard, clearSession, getSessionBackup, getSessionPublic, hasSession, isSessionSuspended, sessionHasExternalCopy, subscribeSession, subscribeSessionBackup, subscribeSessionExpiryCheck, suspendSession } from './lib/session';
 import { cancelClipboardCleanup } from './lib/clipboardPrivacy';
-import { loadEffectiveSettings, loadSettings, mergeSettings, saveSettings, storedSettingsText, SETTINGS_KEY, type Settings as SettingsData } from './lib/settings';
+import { loadSettings, mergeSettings, pruneSessionOnlyAgainst, withSessionOnlyRpc, saveSettings, storedSettingsText, SETTINGS_KEY, type Settings as SettingsData } from './lib/settings';
 import { UserFacingError } from './lib/errors';
 import { AppContext, VIEW_LABELS, type AppState, type ViewId } from './state';
 import { RegistryView } from './features/registry/RegistryView';
@@ -125,7 +125,8 @@ export function AppShell(props: AppShellProps): ReactNode {
   const settingsText = useRef<string | null | undefined>(undefined);
   const [settings, setSettings] = useState<SettingsData>(() => {
     settingsText.current = storedSettingsText();
-    return loadSettings();
+    // Session-only endpoints (TM4) survive a remount within this page; a fresh page load has none.
+    return withSessionOnlyRpc(loadSettings());
   });
   const [matches, setMatches] = useState<readonly ScanMatch[]>([]);
   const [sweepTarget, selectForSweep] = useState<AppState['sweepTarget']>(undefined);
@@ -153,7 +154,9 @@ export function AppShell(props: AppShellProps): ReactNode {
     settingsText.current = storedSettingsText();
     rpcCache.current.clear();
     // This tab's session-only endpoints are never stored; keep them when adopting another tab's save.
-    const stored = loadEffectiveSettings();
+    const raw = loadSettings();
+    pruneSessionOnlyAgainst(raw);
+    const stored = withSessionOnlyRpc(raw);
     setSettings((current) => mergeSettings(current, stored));
   }, []);
   useEffect(() => {
@@ -410,12 +413,15 @@ export function AppShell(props: AppShellProps): ReactNode {
       view,
       setView,
       settings,
-      updateSettings: (s) => {
+      updateSettings: (s, commit) => {
         // Values chosen before another tab saved must not replace that tab's choice, even before its notice arrives.
         if (storedSettingsText() !== settingsText.current) {
           adoptStoredSettings();
           throw new UserFacingError({ key: 'settings.changedElsewhere' });
         }
+        // Only now may the caller apply choices the save reads (TM4 session-only endpoints): a refused save above leaves
+        // them untouched, so adopting the other tab's save never picks up a refused form's endpoint.
+        commit?.();
         if (s.invoiceLinkClipboardDelaySec !== settings.invoiceLinkClipboardDelaySec) cancelClipboardCleanup();
         setSettings(s);
         const saved = saveSettings(s);

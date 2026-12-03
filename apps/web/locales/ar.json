@@ -116,6 +116,8 @@
     "settings.exchange.section.relayerUrl": "عنوان المُرحِّل",
     "settings.exchange.section.pinnedSigners": "المفاتيح العامة للموقّعين المثبّتين",
     "settings.exchange.nothingSaved": "لا يوجد شيء محفوظ لتضمينه.",
+    "settings.exchange.withheldSecret": "Not included for {chains}: kept for this session only, or the URL looks like it contains a provider key.",
+    "settings.exchange.withheldRelayer": "Not included: the relayer URL looks like it contains a provider key.",
     "settings.exchange.includedHeading": "سيحتوي رمز QR على ما يلي بالضبط:",
     "settings.exchange.includedNothing": "لم يُحدَّد شيء. حدّد قسمًا واحدًا على الأقل.",
     "settings.exchange.item": "{label}: {value}",

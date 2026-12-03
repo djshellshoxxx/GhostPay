@@ -1,7 +1,7 @@
 // Salvaged from PR #249 (221cfa0d) and PR #222 (72c4b533): TM4 endpoint confidentiality.
 import { afterEach, describe, expect, it } from 'vitest';
-import { DEFAULT_SETTINGS, clearRpcSessionOnly, isRpcSessionOnly, loadEffectiveSettings, loadSettings, restoreRpcSessionOnly, rpcUrlLooksSecret, saveSettings, setRpcSessionOnly, snapshotRpcSessionOnly, withSessionOnlyRpc } from './settings';
-import { buildSettingsExport, exportSectionAvailable, exportSettingsExchange, parseSettingsExchange } from './settingsExchange';
+import { DEFAULT_SETTINGS, clearRpcSessionOnly, isRpcSessionOnly, loadEffectiveSettings, loadSettings, pruneSessionOnlyAgainst, rpcUrlLooksSecret, saveSettings, setRpcSessionOnly, withSessionOnlyRpc } from './settings';
+import { buildSettingsExport, exportSectionAvailable, exportSettingsExchange, parseSettingsExchange, withheldFromExport } from './settingsExchange';
 
 afterEach(clearRpcSessionOnly);
 
@@ -138,13 +138,26 @@ describe('TM4 effective route view (review follow-up)', () => {
     expect(withSessionOnlyRpc(DEFAULT_SETTINGS).rpcUrlsSecondary).toEqual({ '84532': session });
     expect(withSessionOnlyRpc(DEFAULT_SETTINGS).rpcUrls).toEqual({});
   });
-  it('snapshot and restore undo a choice whose save was refused', () => {
+  it("drops this tab's entry when another tab saved a different endpoint for that chain, so it cannot resurrect", () => {
     setRpcSessionOnly('primary', '84532', session);
-    const before = snapshotRpcSessionOnly();
-    setRpcSessionOnly('primary', '84532', undefined);
-    setRpcSessionOnly('primary', '1', 'https://one.example/');
-    restoreRpcSessionOnly(before);
+    pruneSessionOnlyAgainst({ ...DEFAULT_SETTINGS, rpcUrls: { '84532': session } });
     expect(isRpcSessionOnly('primary', '84532', session)).toBe(true);
-    expect(isRpcSessionOnly('primary', '1', 'https://one.example/')).toBe(false);
+    pruneSessionOnlyAgainst(DEFAULT_SETTINGS);
+    expect(isRpcSessionOnly('primary', '84532', session)).toBe(true);
+    pruneSessionOnlyAgainst({ ...DEFAULT_SETTINGS, rpcUrls: { '84532': 'https://other.example/' } });
+    expect(isRpcSessionOnly('primary', '84532', session)).toBe(false);
+    // The other tab later removes its endpoint: nothing comes back.
+    expect(withSessionOnlyRpc(DEFAULT_SETTINGS).rpcUrls).toEqual({});
+  });
+  it('names what an export withholds, fully or partly', () => {
+    setRpcSessionOnly('primary', '84532', 'https://session.example/');
+    const s = { ...DEFAULT_SETTINGS, rpcUrls: { '84532': 'https://session.example/', '11155111': 'https://public.example/', '97': session }, relayerUrl: 'https://relay.example/?apikey=x' };
+    expect(withheldFromExport(s, 'rpcUrls', [84532, 11155111, 97])).toEqual(['97', '84532']);
+    expect(exportSectionAvailable(s, 'rpcUrls', [84532, 11155111, 97])).toBe(true);
+    expect(withheldFromExport(s, 'rpcUrls', [84532])).toEqual(['84532']);
+    expect(exportSectionAvailable(s, 'rpcUrls', [84532])).toBe(false);
+    expect(withheldFromExport(s, 'relayerUrl', [])).toEqual(['relayer']);
+    expect(withheldFromExport(DEFAULT_SETTINGS, 'relayerUrl', [])).toEqual([]);
+    expect(withheldFromExport(s, 'preferences', [])).toEqual([]);
   });
 });

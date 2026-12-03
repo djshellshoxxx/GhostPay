@@ -116,6 +116,8 @@
     "settings.exchange.section.relayerUrl": "URL del retransmisor",
     "settings.exchange.section.pinnedSigners": "Claves públicas de firmantes fijadas",
     "settings.exchange.nothingSaved": "No hay nada guardado que incluir.",
+    "settings.exchange.withheldSecret": "Not included for {chains}: kept for this session only, or the URL looks like it contains a provider key.",
+    "settings.exchange.withheldRelayer": "Not included: the relayer URL looks like it contains a provider key.",
     "settings.exchange.includedHeading": "El QR contendrá exactamente:",
     "settings.exchange.includedNothing": "No hay nada seleccionado. Selecciona al menos una sección.",
     "settings.exchange.item": "{label}: {value}",

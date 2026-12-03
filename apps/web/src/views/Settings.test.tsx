@@ -325,3 +325,41 @@ describe('Settings RPC secrets (TM4)', () => {
     expect(window.localStorage.getItem(SETTINGS_KEY) ?? '').not.toContain('AbCdEf');
   });
 });
+
+// Lead review B1: a save refused because another tab saved first must not leak the refused form's session-only
+// endpoint into the adopted settings, and a later save must never write it to storage.
+describe('Settings TM4 refused save (another tab saved first)', () => {
+  const SECRET = 'https://rpc.example/v2/AbCdEf0123456789AbCdEf0123456789';
+  it('keeps the refused endpoint out of app settings, the session-only map and storage, also after remount', async () => {
+    const user = await open();
+    await user.type(screen.getByLabelText('Base Sepolia RPC URL'), SECRET);
+    await user.click(screen.getByLabelText(/Keep the Base Sepolia endpoint for this session only/));
+    // Another tab saved; its storage event has not been handled yet.
+    window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ theme: 'light' }));
+    await user.click(screen.getByRole('button', { name: 'Save settings' }));
+    expect((await screen.findAllByText(/changed in another tab|changed elsewhere|another tab/i)).length).toBeGreaterThan(0);
+    expect(isRpcSessionOnly('primary', '84532', SECRET)).toBe(false);
+    expect(window.localStorage.getItem(SETTINGS_KEY) ?? '').not.toContain('AbCdEf');
+    // Leave and come back: the form shows the adopted settings, without the refused endpoint.
+    const nav = within(screen.getByRole('navigation', { name: 'Main' }));
+    await user.click(nav.getByRole('button', { name: 'About and privacy' }));
+    await user.click(nav.getByRole('button', { name: 'Settings' }));
+    expect(screen.getByLabelText<HTMLInputElement>('Base Sepolia RPC URL').value).toBe('');
+    await user.click(screen.getByRole('button', { name: 'Save settings' }));
+    expect(await screen.findByText('Settings saved.')).toBeTruthy();
+    expect(window.localStorage.getItem(SETTINGS_KEY) ?? '').not.toContain('AbCdEf');
+  });
+
+  it('shows which endpoints an export withholds instead of "Nothing saved to include."', async () => {
+    const user = await open();
+    await user.type(screen.getByLabelText('Base Sepolia RPC URL'), SECRET);
+    await user.click(screen.getByRole('button', { name: 'Save settings' }));
+    expect(await screen.findByText('Settings saved.')).toBeTruthy();
+    expect(screen.getByText(/Not included for Base Sepolia: kept for this session only, or the URL looks like it contains a provider key/)).toBeTruthy();
+  });
+
+  it('does not autofill-store endpoint URLs', async () => {
+    await open();
+    expect(screen.getByLabelText('Base Sepolia RPC URL').getAttribute('autocomplete')).toBe('off');
+  });
+});

@@ -124,6 +124,9 @@ wallet, a real chain or a real RPC provider; all of that is mocked.
     value, immutable `_headers` rule) and `scripts/csp.mjs` (`GHOSTPAY_CONNECT_ORIGINS` narrows `connect-src`) are unit-tested
     (`src/buildScripts.test.ts`) but **not wired into `npm run build`**: `dist/` has no content-addressed SDK file and no SRI value, and
     `connect-src` stays broad whatever `GHOSTPAY_CONNECT_ORIGINS` is set to.
+    The PR #836 tightening of `csp.mjs` (strict origin syntax, no input echo, `checkConnectSrc`) is unit-tested only and changes
+    no build output; the `apply-csp.mjs` postbuild wiring was deliberately not ported because its bundle-scan exemption relaxes
+    the host scan.
 21. **Bundle scan allowlist.** The scan fails on `eval`, `new Function`, `Function()`, string timers, `document.write`, `insertAdjacentHTML`,
     `outerHTML=`, `importScripts`, stray `Math.random`, any `innerHTML=` outside two React DOM fingerprints, any
     `dangerouslySetInnerHTML:`/`=` use, source maps, `@font-face`, remote CSS, inline HTML, shipped manifests and any URL host not in
