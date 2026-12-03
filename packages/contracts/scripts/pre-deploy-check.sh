@@ -21,24 +21,33 @@ ok()  { echo "ok    $*"; }
 warn() { echo "WARN  $*"; }
 lower() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]'; }
 is_addr() { [[ "${1:-}" =~ ^0x[0-9a-fA-F]{40}$ ]]; }
+# Inputs (environment, RPC answers, a token's symbol()) are untrusted and must never reach the terminal raw: a control
+# sequence could recolour, overwrite (\r) or hyperlink (OSC 8) the verdict lines. Only printable ASCII up to 200
+# characters is shown; anything else is replaced by a fixed-form placeholder, never a partial or escaped copy.
+show() {
+  local v="${1-}" extra
+  extra=$(printf '%s' "$v" | LC_ALL=C tr -d '\040-\176' | LC_ALL=C wc -c)
+  if (( extra == 0 && ${#v} <= 200 )); then printf '%s' "$v"
+  else printf '<hidden: %s bytes, not plain printable text>' "$(printf '%s' "$v" | LC_ALL=C wc -c | tr -d ' ')"; fi
+}
 is_zero() { [[ "$(lower "${1:-}")" == "0x0000000000000000000000000000000000000000" ]]; }
 
 case "$mode" in router|policy) ;; *) echo "usage: $0 router|policy" >&2; exit 2 ;; esac
 
 echo "== effective configuration ($mode) =="
 echo "RPC_URL                    : $([[ -n "${RPC_URL:-}" ]] && echo '<set, hidden>' || echo '<unset>')"
-echo "SENDER                     : ${SENDER:-<unset>}"
-echo "FEE_RECIPIENT              : ${FEE_RECIPIENT:-<unset>}"
-echo "ALLOWED_CHAIN_IDS          : ${ALLOWED_CHAIN_IDS:-<unset>}"
-echo "ALLOW_LOCAL                : ${ALLOW_LOCAL:-<unset>}"
+echo "SENDER                     : $(show "${SENDER:-<unset>}")"
+echo "FEE_RECIPIENT              : $(show "${FEE_RECIPIENT:-<unset>}")"
+echo "ALLOWED_CHAIN_IDS          : $(show "${ALLOWED_CHAIN_IDS:-<unset>}")"
+echo "ALLOW_LOCAL                : $(show "${ALLOW_LOCAL:-<unset>}")"
 if [[ "$mode" == router ]]; then
-  echo "ANNOUNCER (effective)      : ${ANNOUNCER:-$CANONICAL_ANNOUNCER}${ANNOUNCER:+ (from env)}"
-  echo "ALLOW_CUSTOM_ANNOUNCER     : ${ALLOW_CUSTOM_ANNOUNCER:-<unset>}"
-  echo "EXPECTED_ANNOUNCER_CODEHASH: ${EXPECTED_ANNOUNCER_CODEHASH:-<unset>}"
+  echo "ANNOUNCER (effective)      : $(show "${ANNOUNCER:-$CANONICAL_ANNOUNCER}")${ANNOUNCER:+ (from env)}"
+  echo "ALLOW_CUSTOM_ANNOUNCER     : $(show "${ALLOW_CUSTOM_ANNOUNCER:-<unset>}")"
+  echo "EXPECTED_ANNOUNCER_CODEHASH: $(show "${EXPECTED_ANNOUNCER_CODEHASH:-<unset>}")"
 else
-  echo "FEE_TOKEN                  : ${FEE_TOKEN:-<unset>}"
-  echo "FLAT_FEE                   : ${FLAT_FEE:-<unset>}"
-  echo "MAX_FLAT_FEE               : ${MAX_FLAT_FEE:-<unset>}"
+  echo "FEE_TOKEN                  : $(show "${FEE_TOKEN:-<unset>}")"
+  echo "FLAT_FEE                   : $(show "${FLAT_FEE:-<unset>}")"
+  echo "MAX_FLAT_FEE               : $(show "${MAX_FLAT_FEE:-<unset>}")"
 fi
 echo
 
@@ -57,7 +66,7 @@ if [[ -n "${ALLOWED_CHAIN_IDS:-}" ]]; then
   IFS=',' read -r -a parts <<<"$ALLOWED_CHAIN_IDS"
   for p in "${parts[@]}"; do
     t="${p#"${p%%[![:space:]]*}"}"; t="${t%"${t##*[![:space:]]}"}"
-    if [[ "$t" =~ ^[0-9]+$ ]]; then allowed_extra+=("$t"); else bad "ALLOWED_CHAIN_IDS entry '$p' is not a decimal number"; fi
+    if [[ "$t" =~ ^[0-9]+$ ]]; then allowed_extra+=("$t"); else bad "ALLOWED_CHAIN_IDS entry '$(show "$p")' is not a decimal number"; fi
   done
 fi
 [[ "${ALLOW_LOCAL:-}" == 1 ]] && warn "ALLOW_LOCAL=1: chain id 31337 will be accepted"
@@ -90,11 +99,11 @@ if [[ -n "${RPC_URL:-}" ]]; then
     chain=$(cast chain-id --rpc-url "$RPC_URL" 2>/dev/null || true)
     if [[ -z "$chain" ]]; then bad "cannot read chain id from RPC_URL"
     else
-      echo "chainId                    : $chain"
+      echo "chainId                    : $(show "$chain")"
       allowed=0
       for c in "${TESTNETS[@]}" "${allowed_extra[@]:-}"; do [[ "$c" == "$chain" ]] && allowed=1; done
       [[ "$chain" == 31337 && "${ALLOW_LOCAL:-}" == 1 ]] && allowed=1
-      (( allowed )) && ok "chain $chain is allowed" || bad "chain $chain is not a built-in testnet nor listed in ALLOWED_CHAIN_IDS"
+      (( allowed )) && ok "chain $(show "$chain") is allowed" || bad "chain $(show "$chain") is not a built-in testnet nor listed in ALLOWED_CHAIN_IDS"
     fi
     if [[ -n "${FEE_RECIPIENT:-}" ]] && is_addr "$FEE_RECIPIENT"; then
       len=$(cast code "$FEE_RECIPIENT" --rpc-url "$RPC_URL" 2>/dev/null | wc -c)
@@ -106,7 +115,7 @@ if [[ -n "${RPC_URL:-}" ]]; then
       if [[ ${#code} -le 3 ]]; then bad "announcer $eff has no code on this chain"
       else
         h=$(cast keccak "$code" 2>/dev/null || true)
-        echo "announcer codehash         : $h"
+        echo "announcer codehash         : $(show "$h")"
         if [[ -n "${EXPECTED_ANNOUNCER_CODEHASH:-}" && "$(lower "$h")" != "$(lower "$EXPECTED_ANNOUNCER_CODEHASH")" ]]; then bad "announcer codehash differs from EXPECTED_ANNOUNCER_CODEHASH"; else ok "announcer has code"; fi
       fi
     else
@@ -116,9 +125,9 @@ if [[ -n "${RPC_URL:-}" ]]; then
         else
           dec=$(cast call "$FEE_TOKEN" "decimals()(uint8)" --rpc-url "$RPC_URL" 2>/dev/null || true)
           sym=$(cast call "$FEE_TOKEN" "symbol()(string)" --rpc-url "$RPC_URL" 2>/dev/null || true)
-          echo "FEE_TOKEN symbol/decimals  : ${sym:-?} / ${dec:-?}"
+          echo "FEE_TOKEN symbol/decimals  : $(show "${sym:-?}") / $(show "${dec:-?}")"
           [[ -z "$dec" ]] && warn "decimals() unavailable: check FLAT_FEE manually"
-          [[ -n "$dec" && "${FLAT_FEE:-}" =~ ^[0-9]+$ ]] && echo "FLAT_FEE in whole tokens   : $(cast format-units "$FLAT_FEE" "$dec" 2>/dev/null)"
+          [[ -n "$dec" && "${FLAT_FEE:-}" =~ ^[0-9]+$ ]] && echo "FLAT_FEE in whole tokens   : $(show "$(cast format-units "$FLAT_FEE" "$dec" 2>/dev/null)")"
         fi
       fi
     fi
