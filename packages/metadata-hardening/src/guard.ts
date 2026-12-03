@@ -101,7 +101,7 @@ export function randomBelow(n: bigint, rng?: RandomSource): bigint {
   throw new MetadataHardeningError('INVALID_INPUT', 'random source failed rejection sampling');
 }
 
-/** Uniform integer in [0, n) as a number (n up to 2^53). */
+/** Uniform integer in [0, n) as a number. `n` must be a safe integer, 1 <= n <= Number.MAX_SAFE_INTEGER (2^53 - 1). */
 export function randomInt(n: number, rng?: RandomSource): number {
   requireInput(Number.isSafeInteger(n) && n >= 1, 'bound out of range');
   return Number(randomBelow(BigInt(n), rng));

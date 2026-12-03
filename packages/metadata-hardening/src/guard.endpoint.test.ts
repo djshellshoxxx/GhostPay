@@ -117,6 +117,12 @@ describe('guard: random helpers reject unexpected runtime types', () => {
       expect(code(() => randomInt(v as number))).toBe('INVALID_INPUT');
     }
   });
+  it('randomInt accepts its documented bounds: 1 up to Number.MAX_SAFE_INTEGER (2^53 - 1), not 2^53', () => {
+    const v = randomInt(Number.MAX_SAFE_INTEGER);
+    expect(Number.isSafeInteger(v) && v >= 0 && v < Number.MAX_SAFE_INTEGER).toBe(true);
+    expect(randomInt(1)).toBe(0);
+    expect(code(() => randomInt(Number.MAX_SAFE_INTEGER + 1))).toBe('INVALID_INPUT');
+  });
   it('shuffle needs an array and does not mutate it', () => {
     for (const v of [undefined, null, 'abc', 5, {}, new Set([1])]) {
       expect(code(() => shuffle(v as number[]))).toBe('INVALID_INPUT');
