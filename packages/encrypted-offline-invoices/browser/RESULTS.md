@@ -1,8 +1,8 @@
 # P04 browser qualification results (Chromium only)
 
-- Date: 2026-12-03T10:03:08.777Z
+- Date: 2026-12-03T10:15:08.807Z
 - Chromium version (browser.version()): 158.0.8127.36
-- Commit: 1e65aa81596197895a26a2deec18c04276f7658c
+- Commit: ba821eebed4feed2dacfd442ddd006e20894455e
 - Command: `node packages/encrypted-offline-invoices/browser/qualify.mjs` (bundle built with vite into a non-committed dir; served via Playwright route handler on https://p04.harness.test/, no real network)
 - Overall: **PASS**
 - Checks per pass: desktop-online-after-load 59, desktop-offline 59, mobile-emulated-pixel7-cpu4x-offline 59 (rows marked N/A are recorded, not evidence)
@@ -74,10 +74,10 @@
 
 | Protection | scrypt N | Desktop prepare | Desktop open | Mobile-emu(4x) prepare | Mobile-emu(4x) open | Mobile max (prep/open) |
 |---|---|---|---|---|---|---|
-| none | n/a | 2 | 1 | 19 | 8 | 19/9 |
-| bearer-key | n/a | 2 | 1 | 14 | 7 | 14/8 |
-| separate-secret | 2^15 | 124 | 123 | 635 | 686 | 762/777 |
-| separate-secret | 2^17 | 549 | 574 | 2688 | 2929 | 2940/3616 |
+| none | n/a | 3 | 1 | 16 | 11 | 18/11 |
+| bearer-key | n/a | 2 | 2 | 15 | 11 | 21/20 |
+| separate-secret | 2^15 | 193 | 195 | 713 | 654 | 767/744 |
+| separate-secret | 2^17 | 678 | 622 | 2415 | 2450 | 3187/2601 |
 
 Reps: desktop 3, mobile-emu 3. The 30 s operation budget is a pass/fail bound; all other numbers are measurements.
 
@@ -103,7 +103,7 @@ No navigation occurs: the envelope is only passed to the provider in memory; `lo
 
 ## Legacy interop (Node WebCrypto/scrypt <-> Chromium)
 
-Node-produced `fiat_quote` envelopes (plain, encrypted, passphrase scrypt 2^15, signer key 7) are opened in the page and must match Node's canonicalDigest (`keccak256:e0144e72cca0cab96a0f...`); envelopes produced in the page by the P04 provider (none, bearer-key, separate-secret) are opened in Node via invoice-schema `openFragment` and compared. See `legacy:*` and `interop-chromium-to-node:*` rows above.
+Node-produced `fiat_quote` envelopes (plain, encrypted, passphrase scrypt 2^15, signer key 7) are opened in the page and must match Node's canonicalDigest (`keccak256:4960fc97d328634c4501...`); envelopes produced in the page by the P04 provider (none, bearer-key, separate-secret) are opened in Node via invoice-schema `openFragment` and compared. See `legacy:*` and `interop-chromium-to-node:*` rows above.
 
 ## Not covered (BLOCKED)
 
