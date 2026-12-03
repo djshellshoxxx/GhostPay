@@ -53,12 +53,17 @@ for (const javaScriptEnabled of [true, false]) {
   test.describe(`CDL footer landmark with JavaScript ${mode}`, () => {
     test.use({ javaScriptEnabled });
 
-    test('renders exactly one contentinfo landmark without duplicate-landmark findings', async ({ page }) => {
+    test('renders exactly one top-level contentinfo landmark', async ({ page }) => {
       await page.goto('/');
-      await expect(page.getByRole('contentinfo')).toHaveCount(1);
-      await expect(page.getByRole('contentinfo').getByRole('link', { name: 'Circuit Drift Labs (opens in a new tab)', exact: true })).toBeVisible();
+      const footer = page.getByRole('contentinfo');
+      await expect(footer).toHaveCount(1);
+      await expect(footer.getByRole('link', { name: 'Circuit Drift Labs (opens in a new tab)', exact: true })).toBeVisible();
       await page.waitForLoadState('networkidle');
-      await expect(page.getByRole('contentinfo')).toHaveCount(1);
+      await expect(footer).toHaveCount(1);
+      expect(await footer.evaluate((element) => element.tagName === 'FOOTER' && element.parentElement?.closest('main, nav, aside, section, article, header, footer') === null)).toBe(true);
+      // axe schedules its work on page timers, which never fire while JavaScript is disabled. The duplicate
+      // landmark existed only with JavaScript (the AppShell footer is not rendered without it).
+      if (!javaScriptEnabled) return;
       await page.evaluate(AXE_SOURCE);
       const result = await page.evaluate(async (rules) => {
         const axe = (window as unknown as { axe?: { run: (context: Document, options: object) => Promise<AxeResults> } }).axe;
