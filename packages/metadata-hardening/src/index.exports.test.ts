@@ -26,7 +26,7 @@ const PUBLIC_API = [
   'addAmountNoise', 'alignedScanRange', 'assertBtcTestnet', 'assertHardening', 'assertLocktimeEffective', 'assertNoUserAddressFilter',
   'assertOnlyAllowedTxFields', 'assertSingleAmountMode', 'assertTestnetChain', 'assertUniformSequences', 'bucketGasLimit',
   'buildConnectSources', 'buildCsp', 'buildDirectPayment', 'buildMinimalMetadata', 'chooseLocktime', 'chooseSequence', 'classifyMetadata',
-  'coarsenExpiry', 'coarsenQuoteTimestamp', 'dedupeLogs', 'defaultHardening', 'deriveChainKeys', 'deriveInvoiceKeyRange', 'deriveInvoiceKeys',
+  'coarsenExpiry', 'coarsenQuoteExpiry', 'coarsenQuoteTimestamp', 'dedupeLogs', 'defaultHardening', 'deriveChainKeys', 'deriveInvoiceKeyRange', 'deriveInvoiceKeys',
   'describeTagMode', 'encodeViewTagByte', 'findUnsafeAnchors', 'hardenedSettings', 'isAcceptedScheme', 'isPaid', 'normalizeFeeRate',
   'normalizeHardening', 'orderInputs', 'orderOutputs', 'padBody', 'padLengthFor', 'padPrivatePart', 'parseEndpoint', 'parseHardeningJson',
   'parseTagMode', 'pickAllowedTxFields', 'pickLogFilter', 'planChange', 'planRelease', 'pruneSeen', 'publicKeyHex', 'randomBelow',
