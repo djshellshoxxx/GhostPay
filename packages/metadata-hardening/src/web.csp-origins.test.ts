@@ -89,7 +89,7 @@ describe('MH-WEB-2b connect sources', () => {
 });
 
 describe('MH-WEB-2 CSP string', () => {
-  it('has exactly six directives for any accepted origin list and never an unsafe keyword', () => {
+  it('has exactly ten directives for any accepted origin list and never an unsafe keyword', () => {
     const origin = fc.oneof(
       fc.domain().map((d) => `https://${d}`),
       fc.domain().map((d) => `wss://${d}`),

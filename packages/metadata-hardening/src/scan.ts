@@ -31,11 +31,6 @@ const BLOCK_TAG = /^(?:latest|earliest|pending|safe|finalized|0x(?:0|[1-9a-fA-F]
 const ADDRESS_HEX = /^0[xX][0-9a-fA-F]{40}$/;
 const TOPIC_HEX = /^0[xX][0-9a-fA-F]{0,64}$/;
 
-/** 64-hex (32-byte) lowercase form of a user address, for topic comparison. */
-function topicForm(address40: string): string {
-  return '0'.repeat(24) + address40;
-}
-
 /** The caller's own addresses as lowercase 40-hex strings (no `0x`). Invalid entries are a caller bug. */
 function ownedAddresses(list: unknown): Set<string> {
   requireArray(list, 'addresses', MAX_USER_ADDRESSES);
@@ -122,18 +117,29 @@ function readFilter(filter: unknown): ParsedFilter {
   };
 }
 
-/** True when any address or topic of the parsed filter names one of `mine`. */
+/**
+ * True when any address of the parsed filter is one of `mine`, or any topic carries one at any
+ * byte-aligned offset (ABI-encoded, packed or hashed-preimage layouts put an address at different
+ * places in a 32-byte word). 13 candidate windows per topic, each a set lookup.
+ */
 function namesOwned(f: ParsedFilter, mine: ReadonlySet<string>): boolean {
   if (f.addresses.some((a) => mine.has(a.slice(2).toLowerCase()))) return true;
-  const mine32 = new Set([...mine].map(topicForm));
-  return f.topics.some((slot) => slot !== null && slot.some((v) => mine32.has(topicKey(v))));
+  return f.topics.some(
+    (slot) =>
+      slot !== null &&
+      slot.some((v) => {
+        const word = topicKey(v);
+        for (let off = 0; off + 40 <= 64; off += 2) if (mine.has(word.slice(off, off + 40))) return true;
+        return false;
+      }),
+  );
 }
 
 /**
  * MH-SCAN-1 R1: no part of the `getLogs` filter may reference a user address.
  *
  * @remarks Spec R1 names `topic2`/`topic3`; this checks every place an address can appear (the
- * contract `address`, and every topic slot, padded or not, any case, `0x`/`0X`, in or-lists), a
+ * contract `address`, and every topic slot with the address at any byte-aligned offset, any case, `0x`/`0X`, in or-lists), a
  * strict superset: the announcer is never a user address, so there is no false positive. A value
  * that is not hex of the right size is rejected (`INVALID_INPUT`), never skipped.
  *
@@ -279,9 +285,11 @@ export function dedupeLogs<T extends { readonly blockNumber: number | bigint }>(
   if (Object.prototype.toString.call(seen) !== '[object Set]') fail('seen must be a Set');
   requireFunction(keyOf, 'keyOf');
   // Validate and key every log first so a bad entry leaves `seen` untouched.
-  const keyed: { log: T; key: string }[] = [];
+  const keyed: { log: T; key: string; block: bigint }[] = [];
   for (const l of logs) {
-    requireInput(isRecord(l) && isBlockNumber(l.blockNumber), 'log needs a block number');
+    requireInput(isRecord(l), 'log needs a block number');
+    const bn: unknown = l.blockNumber; // read once: the value checked is the value compared
+    requireInput(isBlockNumber(bn), 'log needs a block number');
     let key: unknown;
     try {
       key = keyOf(l);
@@ -289,11 +297,11 @@ export function dedupeLogs<T extends { readonly blockNumber: number | bigint }>(
       throw new MetadataHardeningError('INVALID_INPUT', 'log key function failed');
     }
     requireInput(typeof key === 'string', 'log key must be a string');
-    keyed.push({ log: l, key });
+    keyed.push({ log: l, key, block: BigInt(bn) });
   }
   const out: T[] = [];
-  for (const { log, key } of keyed) {
-    if (BigInt(log.blockNumber) < BigInt(discardBefore)) continue;
+  for (const { log, key, block } of keyed) {
+    if (block < BigInt(discardBefore)) continue;
     if (seen.has(key)) continue;
     seen.add(key);
     out.push(log);

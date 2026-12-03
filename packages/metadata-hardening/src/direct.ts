@@ -95,12 +95,15 @@ export function buildDirectPayment(input: DirectPaymentInput): DirectPayment {
   const announcer = addr(input.announcer);
   const router = addr(input.routerAddress);
   const stealth = addr(input.stealthAddress);
-  requireBigint(input.amount, 'amount');
-  requireInput(input.amount > 0n && input.amount <= UINT256_MAX, 'amount out of range');
-  requireRecord(input.asset, 'asset');
-  const kind: unknown = input.asset.kind;
+  // Each member is read exactly once into a local: a getter cannot answer the check and the encoder differently.
+  const amount: unknown = input.amount;
+  requireBigint(amount, 'amount');
+  requireInput(amount > 0n && amount <= UINT256_MAX, 'amount out of range');
+  const asset: unknown = input.asset;
+  requireRecord(asset, 'asset');
+  const kind: unknown = asset.kind;
   if (kind !== 'native' && kind !== 'erc20') fail('unsupported asset kind');
-  const token = kind === 'erc20' ? addr((input.asset as { token?: unknown }).token) : undefined;
+  const token = kind === 'erc20' ? addr(asset.token) : undefined;
   if (!isBytes(input.ephemeralPublicKey)) fail('ephemeral key must be a Uint8Array');
   // Snapshot both byte inputs once (no iterator, getter or later mutation): the bytes checked are
   // exactly the bytes encoded.
@@ -127,11 +130,11 @@ export function buildDirectPayment(input: DirectPaymentInput): DirectPayment {
   try {
     const transfer: DirectCall =
       token === undefined
-        ? { label: 'transfer', to: stealth, data: '0x', value: input.amount }
+        ? { label: 'transfer', to: stealth, data: '0x', value: amount }
         : {
             label: 'transfer',
             to: token,
-            data: encodeFunctionData({ abi: ERC20_ABI, functionName: 'transfer', args: [stealth as `0x${string}`, input.amount] }),
+            data: encodeFunctionData({ abi: ERC20_ABI, functionName: 'transfer', args: [stealth as `0x${string}`, amount] }),
             value: 0n,
           };
     const announce: DirectCall = {

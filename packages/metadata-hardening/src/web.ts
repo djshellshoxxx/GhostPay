@@ -27,6 +27,8 @@ function isHtmlSpace(c: number): boolean {
 interface AnchorAttrs {
   target?: string;
   rel?: string;
+  /** Any tag: an `iframe` `srcdoc` holds a whole (entity-encoded) document this lint cannot read. */
+  srcdoc?: boolean;
 }
 
 /**
@@ -71,6 +73,7 @@ function readAnchorAttrs(s: string, start: number, out: AnchorAttrs): number {
     }
     if (name === 'target' && out.target === undefined) out.target = value;
     else if (name === 'rel' && out.rel === undefined) out.rel = value;
+    else if (name === 'srcdoc') out.srcdoc = true;
   }
 }
 
@@ -134,7 +137,9 @@ function findEndTag(s: string, from: number, name: string): number {
  * `<noscript>`), every later comment, CDATA section, `noscript` or raw-text element is reported as
  * `UNMODELLED_CONTENT` instead of being trusted (fail closed): foreign content, breakout and HTML
  * integration points are not modelled, so a page with an inline SVG and a later `<script>` or
- * comment needs a manual check. Not modelled: script double-escape. Every `target`
+ * comment needs a manual check. Also `UNMODELLED_CONTENT`: any `srcdoc` attribute (a nested
+ * document), a `<script>` whose content holds `<!--` (script double-escape is not modelled), and a
+ * `<noscript>` whose content stops the scan early (the scripting-off continuation is not followed). Every `target`
  * except exactly empty, `_self`, `_top` or `_parent` (ASCII case-insensitive, not
  * entity-decoded, so a character reference counts as a new context) is checked. `rel` splits on HTML whitespace only (a no-break space is not a
  * separator) and is not entity-decoded. It does not understand JSX: run it over rendered HTML.
@@ -183,7 +188,7 @@ function opensNewContext(target: string): boolean {
  * Tokenises one markup string into `state`. `splitNoscript` is true only at the top level, so
  * total work stays linear (each character is scanned at most twice, plus one cached end-tag search).
  */
-function scanMarkup(markup: string, state: ScanState, splitNoscript: boolean): void {
+function scanMarkup(markup: string, state: ScanState, splitNoscript: boolean): boolean {
   const out = state.out;
   let from = 0;
   const unmodelled = (): void => {
@@ -192,13 +197,13 @@ function scanMarkup(markup: string, state: ScanState, splitNoscript: boolean): v
   };
   for (;;) {
     const lt = markup.indexOf('<', from);
-    if (lt === -1) break;
+    if (lt === -1) return true;
     from = lt + 1;
     const c1 = markup.charCodeAt(lt + 1);
     if (c1 === 0x21 || c1 === 0x3f) {
       if (state.foreign) unmodelled(); // CDATA ends at "]]>" in foreign content, at ">" in HTML
       const next = skipNonTag(markup, lt);
-      if (next === -1) break;
+      if (next === -1) return false;
       from = next;
       continue;
     }
@@ -208,7 +213,7 @@ function scanMarkup(markup: string, state: ScanState, splitNoscript: boolean): v
       if (isEnd) {
         // "</>" is ignored; any other "</" + non-letter is a bogus comment.
         const next = markup.charCodeAt(nameStart) === 0x3e ? nameStart + 1 : skipNonTag(markup, lt);
-        if (next === -1) break;
+        if (next === -1) return false;
         from = next;
       }
       continue;
@@ -218,14 +223,15 @@ function scanMarkup(markup: string, state: ScanState, splitNoscript: boolean): v
     const name = asciiLower(markup.slice(nameStart, nameEnd));
     const attrs: AnchorAttrs = {};
     const end = readAnchorAttrs(markup, nameEnd, attrs);
-    if (end === -1) break;
+    if (end === -1) return false;
     from = end;
     if (isEnd) continue;
+    if (attrs.srcdoc === true) unmodelled(); // a nested document, entity-encoded
     if (FOREIGN_ROOTS.has(name)) state.foreign = true;
     if (state.foreign && (name === 'plaintext' || name === 'noscript' || RAW_TEXT_ELEMENTS.has(name))) {
       unmodelled(); // a raw-text element in HTML is ordinary markup in foreign content
     }
-    if (name === 'plaintext') break;
+    if (name === 'plaintext') return false;
     if (name === 'noscript' && splitNoscript) {
       // Scripting on: the content is text up to "</noscript". Scripting off: it is markup. Scan the
       // content as markup, then continue after the end tag, so both readings are covered.
@@ -238,16 +244,24 @@ function scanMarkup(markup: string, state: ScanState, splitNoscript: boolean): v
         state.noscriptAt = close;
       }
       if (close !== -1) {
-        scanMarkup(markup.slice(end, close), state, false);
+        // An early stop inside the content (unterminated comment, raw text or tag) means the
+        // scripting-off reading continues past "</noscript>" in a state this scan does not follow.
+        if (!scanMarkup(markup.slice(end, close), state, false)) unmodelled();
         const after = readAnchorAttrs(markup, close + 2 + 'noscript'.length, {});
-        if (after === -1) break;
+        if (after === -1) return false;
         from = after;
         continue;
       }
     }
     if (RAW_TEXT_ELEMENTS.has(name)) {
+      // Script data with "<!--" can enter the double-escaped state, where "</script>" does not end
+      // the element: not modelled, so reported.
+      if (name === 'script') {
+        const close = findEndTag(markup, end, 'script');
+        if (markup.slice(end, close === -1 ? markup.length : close).includes('<!--')) unmodelled();
+      }
       const after = skipRawText(markup, end, name);
-      if (after === -1) break;
+      if (after === -1) return false;
       from = after;
       continue;
     }
@@ -318,8 +332,9 @@ export function buildConnectSources(origins: readonly string[]): string[] {
 
 /**
  * MH-WEB-2b R1/R3: the full CSP string for a deployment: same-origin everything plus the listed
- * connect origins; never `unsafe-inline`/`unsafe-eval`. Use the same string in `index.html` and
- * `_headers` so a test can assert identity.
+ * connect origins; never `unsafe-inline`/`unsafe-eval`. The `index.html` meta CSP is this string
+ * alone; `_headers` is this string plus `; frame-ancestors 'none'`, so a test can assert both.
+ * Never relax `form-action`.
  *
  * @remarks Exactly ten directives, whatever the list: the app's shipped policy
  * (`apps/web/public/_headers`) minus `frame-ancestors`, which a `<meta>` CSP ignores and which

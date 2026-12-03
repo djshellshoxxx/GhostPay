@@ -52,7 +52,7 @@ export const MH_CATALOGUE: Readonly<Record<MhId, MhEntry>> = Object.freeze({
   'MH-INV-1': row('Pad invoice private part', false, 'Memo and line-item length from people who see the ciphertext.', 'That an invoice exists, its public fields, or content from the link holder.'),
   'MH-INV-2': row('Encrypt invoice details by default', false, 'Line items and memo in partial exposure.', 'The key is in the same link: anyone with the full link can read it. Public fields stay readable.'),
   'MH-INV-3': row('Coarse invoice timestamps', false, 'Exact creation time and fixed-offset expiry pattern.', 'The hour, and the chain payment time.'),
-  'MH-WEB-1': row('Strict referrer policy', true, 'The page URL and origin from third parties and RPC hosts.', 'Your IP, the Origin header on cross-origin requests, browser history of the link.'),
+  'MH-WEB-1': row('Strict referrer policy', true, 'The page URL in the Referer header sent to third parties and RPC hosts.', 'Your IP, the Origin header on cross-origin requests, browser history of the link.'),
   'MH-WEB-2': row('No third-party resources (2a)', true, 'Limits where leaked data can go: no third-party scripts, styles, fonts or images.', 'Bugs in the app itself. connect-src stays open to any https/wss host unless the separate tight connect-src option (2b, off by default, needs a reload after changing RPC) is configured.'),
   'MH-WEB-3': row('Subresource integrity', false, 'A host silently swapping a script.', 'A tampered index page.'),
   'MH-ID-1': row('Per-invoice meta-address and signer', false, 'Linking invoices by meta-address or signer.', 'Same payer wallet, router, shared sweep destination, or a channel carrying two invoices.'),

@@ -209,7 +209,11 @@ describe('WEB-3: anchors hidden by foreign content or noscript are not silently 
       '<math><style></math><a target="_blank">x</a>',
       '<svg><![CDATA[ > <script> ]]></svg><a target="_blank">x</a>',
     ]) expect(findUnsafeAnchors(m).length, m).toBeGreaterThan(0);
-    expect(findUnsafeAnchors('<noscript><style></noscript><a target="_blank">x</a>')).toEqual([{ index: 0, reason: 'MISSING_REL' }]);
+    // The early stop inside <noscript> is also reported since the lead review (L2).
+    expect(findUnsafeAnchors('<noscript><style></noscript><a target="_blank">x</a>')).toEqual([
+      { index: 0, reason: 'UNMODELLED_CONTENT' },
+      { index: 0, reason: 'MISSING_REL' },
+    ]);
     expect(findUnsafeAnchors('<noscript><a target="_blank">in</a></noscript><a target="_blank">out</a>')).toEqual([
       { index: 0, reason: 'MISSING_REL' },
       { index: 1, reason: 'MISSING_REL' },
@@ -343,5 +347,56 @@ describe('re-verification round 3 (separate agent)', () => {
     }
     for (const t of ['', '_self', '_TOP', '_parent']) expect(findUnsafeAnchors(`<a target="${t}" href="/x">x</a>`), t).toEqual([]);
     expect(findUnsafeAnchors('<a target="w" rel="noopener noreferrer" href="/x">x</a>')).toEqual([]);
+  });
+});
+
+describe('lead review of a3f44296 (session 01KtKj8js7qBC4HdfskFxjiV)', () => {
+  const ME = '0x' + 'ab'.repeat(20);
+  it('M1: planChange accepts the BIP-352 silent-payment change address MH-BTC-1 recommends', async () => {
+    const { changeAddress, silentPaymentKeysFromSecrets, secretScalarFromBytes } = await import('@ghostpay/btc-silent-payments');
+    const keys = silentPaymentKeysFromSecrets(secretScalarFromBytes(new Uint8Array(32).fill(0x21)), secretScalarFromBytes(new Uint8Array(32).fill(0x22)));
+    const sp = changeAddress(keys, 'testnet');
+    expect(sp.startsWith('tsp1')).toBe(true);
+    const ok = { inputTotalSats: 100_000n, amountSats: 50_000n, feeSats: 1_000n, changeAddress: sp } as const;
+    for (const network of ['testnet', 'signet', 'regtest']) expect(codeOf(() => planChange({ ...ok, network })), network).toBe('NO_THROW');
+    expect(codeOf(() => planChange({ ...ok, network: 'regtest', changeAddress: changeAddress(keys, 'mainnet') }))).toBe('INVALID_INPUT');
+    expect(codeOf(() => planChange({ ...ok, network: 'regtest', changeAddress: 'tsp1' + 'q'.repeat(20) }))).toBe('INVALID_INPUT');
+  });
+  it('L1: buildDirectPayment reads amount and asset once (getter cannot change them after the check)', () => {
+    let reads = 0;
+    const input = { ...base, get amount() { return reads++ === 0 ? 1n : 999n; } };
+    const r = buildDirectPayment(input);
+    const t = decodeFunctionData({ abi: parseAbi(['function transfer(address,uint256) returns (bool)']), data: r.calls[0].data as `0x${string}` });
+    expect(t.args[1]).toBe(1n);
+    let kinds = 0;
+    const native = { ...base, get asset() { return kinds++ === 0 ? { kind: 'native' as const } : { kind: 'erc20' as const, token: TOKEN }; } };
+    expect(buildDirectPayment(native).calls[0].to).toBe(pay.stealthAddress);
+  });
+  it('L2: srcdoc, a <script> holding "<!--" and an early stop inside <noscript> are UNMODELLED_CONTENT', async () => {
+    const { findUnsafeAnchors } = await import('./web.js');
+    const reasons = (m: string): string[] => findUnsafeAnchors(m).map((f) => f.reason);
+    expect(reasons('<iframe srcdoc="&lt;a target=_blank href=/x&gt;x&lt;/a&gt;"></iframe>')).toContain('UNMODELLED_CONTENT');
+    expect(reasons('<script>"<!--<script>"</script><a target=_blank>x</a></script>')).toContain('UNMODELLED_CONTENT');
+    expect(reasons('<noscript><title></noscript><x title="</title><a target=_blank>">')).toContain('UNMODELLED_CONTENT');
+    expect(findUnsafeAnchors('<script>var a = 1 < 2;</script><noscript><p>x</p></noscript>')).toEqual([]);
+  });
+  it('L3: a topic that carries an owned address at any byte-aligned offset is caught', () => {
+    const hex = 'ab'.repeat(20);
+    for (const off of [0, 2, 10, 24]) {
+      const topic = '0x' + ('0'.repeat(off) + hex).padEnd(64, '0');
+      expect(codeOf(() => assertNoUserAddressFilter({ topics: [null, topic] }, [ME])), String(off)).toBe('POLICY_REJECTED');
+      expect(roleForRequest('eth_getLogs', { topics: [null, topic] }, [ME]), String(off)).toBe('query');
+    }
+    expect(codeOf(() => assertNoUserAddressFilter({ topics: [null, '0x' + '0'.repeat(23) + hex + '0'] }, [ME]))).toBe('NO_THROW');
+  });
+  it('L4: dedupeLogs reads blockNumber once', async () => {
+    const { dedupeLogs } = await import('./scan.js');
+    let reads = 0;
+    const log = { get blockNumber() { return reads++ === 0 ? 100 : 1; }, k: 'a' };
+    expect(dedupeLogs([log], 50, new Set<string>(), (l) => l.k)).toHaveLength(1);
+  });
+  it('L5: MH-WEB-1 does not claim to hide the Origin', () => {
+    expect(MH_CATALOGUE['MH-WEB-1'].hides).not.toMatch(/origin/i);
+    expect(MH_CATALOGUE['MH-WEB-1'].doesNotProtect).toMatch(/Origin header/);
   });
 });

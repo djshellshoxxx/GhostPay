@@ -26,6 +26,7 @@ jobs:
       pull-requests: read
     outputs:
       code: ${{ steps.filter.outputs.code }}
+      metadata_hardening: ${{ steps.filter.outputs.metadata_hardening }}
     steps:
       - id: filter
         env:
@@ -35,17 +36,23 @@ jobs:
           PR: ${{ github.event.pull_request.number }}
         run: |
           set -euo pipefail
-          if [ "$EVENT" != "pull_request" ]; then echo "code=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          if [ "$EVENT" != "pull_request" ]; then printf 'code=true\nmetadata_hardening=true\n' >> "$GITHUB_OUTPUT"; exit 0; fi
           files="$(gh api "repos/$REPO/pulls/$PR/files" --paginate --jq '.[] | .filename, (.previous_filename // empty)')"
-          if [ -z "$files" ]; then echo "code=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          if [ -z "$files" ]; then printf 'code=true\nmetadata_hardening=true\n' >> "$GITHUB_OUTPUT"; exit 0; fi
           # The files API lists at most 3000 files; a truncated list must not look docs-only (audit L7-L4). Compare with
           # the pull request's own count and run everything when the list may be incomplete.
           total="$(gh api "repos/$REPO/pulls/$PR" --jq '.changed_files')"
           listed="$(gh api "repos/$REPO/pulls/$PR/files" --paginate --jq 'length' | awk '{ n += $1 } END { print n + 0 }')"
           if [[ ! "$total" =~ ^[0-9]+$ ]] || [ "$total" -ge 3000 ] || [ "$total" -gt "$listed" ]; then
-            echo "code=true" >> "$GITHUB_OUTPUT"
+            printf 'code=true\nmetadata_hardening=true\n' >> "$GITHUB_OUTPUT"
             echo "Changed-file list may be incomplete ($listed listed, changed_files=$total): running every job."
             exit 0
+          fi
+          # The browser smoke for the dormant metadata-hardening package runs only when it or its inputs change.
+          if grep -qE '^(packages/(metadata-hardening|core-crypto|btc-silent-payments)/|package-lock\.json$|\.github/workflows/ci\.yml$|\.github/actions/setup-node-libs/)' <<<"$files"; then
+            echo "metadata_hardening=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "metadata_hardening=false" >> "$GITHUB_OUTPUT"
           fi
           # Here-string, not a pipe: with pipefail, `grep -q` exiting early SIGPIPEs the writer on large PRs and the
           # condition turns false, which would wrongly classify a code change as docs-only and skip every job.
@@ -226,7 +233,7 @@ jobs:
   # Stable required-check name: succeeds only if every TypeScript job succeeded (or was skipped as docs-only).
   typescript:
     if: always()
-    needs: [changes, ts-typecheck, ts-lint, ts-check, ts-test, ts-test-relayer]
+    needs: [changes, ts-typecheck, ts-lint, ts-check, ts-test, ts-test-relayer, metadata-hardening-smoke]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions: {}
@@ -242,10 +249,11 @@ jobs:
 
   # Real-engine smoke for the standalone @ghostpay/metadata-hardening package (not yet consumed by any app). The script
   # exits 2 when a prerequisite (dist/, vite, the engine binary) is missing; that is a failure here, never a skip.
-  # `changes` only distinguishes docs-only from code, so this runs on every code change like `e2e`.
+  # Runs only when the package, its library inputs, the lockfile or CI change (`changes.metadata_hardening`); it is
+  # part of the `typescript` aggregate, where a skip counts as success.
   metadata-hardening-smoke:
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.metadata_hardening == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -267,8 +275,7 @@ jobs:
           key: playwright-${{ runner.os }}-${{ matrix.browser }}-${{ steps.pw.outputs.version }}
       # With a warm cache only the OS packages are installed.
       - run: ./node_modules/.bin/playwright install --with-deps ${{ matrix.browser }}
-      # build:libs (inside setup-node-libs) does not include this package; core-crypto's dist is already built there.
-      - run: npm run build --workspace @ghostpay/metadata-hardening
+      # build:libs (inside setup-node-libs) builds every packages/* workspace, this one included.
       - run: node packages/metadata-hardening/scripts/browser-smoke.mjs --browser ${{ matrix.browser }}
 
   e2e:

@@ -22,16 +22,23 @@ function sameAddress(a: string, b: string): boolean {
 const BECH32_DATA = '[02-9ac-hj-np-z]{8,87}';
 const BASE58_TESTNET = /^[mn2][1-9A-HJ-NP-Za-km-z]{25,34}$/;
 const BECH32_HRP: Readonly<Record<string, string>> = Object.freeze({ testnet: 'tb', signet: 'tb', regtest: 'bcrt' });
+/** BIP-352 silent-payment address on every test network: HRP `tsp`, at least the v0 length, at most 1023 characters. */
+const SP_TEST_ADDRESS = /^tsp1[02-9ac-hj-np-z]{113,1019}$/;
 
 /**
  * Syntactic network check for a change address: bech32/bech32m with the network's HRP (one case
  * only, BIP-173) or a testnet base58 P2PKH/P2SH prefix (`m`, `n`, `2`, shared by all three test
- * networks). Refuses mainnet and garbage. Not a checksum check: the wallet still decodes it.
+ * networks), or a BIP-352 silent-payment address with HRP `tsp` (the label-0 change address that
+ * MH-BTC-1 recommends; `btc-silent-payments` derives the actual output). Refuses mainnet (`bc1`,
+ * `sp1`) and garbage. Not a checksum check: the wallet still decodes it.
  */
 function isNetworkAddress(network: string, a: string): boolean {
   if (BASE58_TESTNET.test(a)) return true;
   if (a !== a.toLowerCase() && a !== a.toUpperCase()) return false;
-  return new RegExp(`^${BECH32_HRP[network] as string}1${BECH32_DATA}$`).test(a.toLowerCase());
+  const lower = a.toLowerCase();
+  // MH-BTC-1 R2: the recommended change is the wallet's own BIP-352 label-0 address (`tsp1...`).
+  if (SP_TEST_ADDRESS.test(lower)) return true;
+  return new RegExp(`^${BECH32_HRP[network] as string}1${BECH32_DATA}$`).test(lower);
 }
 
 /** Default dust limit (sat) for a P2WPKH-class output. */
