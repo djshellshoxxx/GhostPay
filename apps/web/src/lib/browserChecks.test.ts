@@ -335,6 +335,25 @@ describe('local-only browser capability checks', () => {
     expect(statusOf(await pending, 'indexeddb')).toBe('fail');
   });
 
+  it('runs independent probes concurrently, so every probe hanging settles within two probe deadlines, not their sum', async () => {
+    vi.useFakeTimers();
+    const never = (): Promise<never> => new Promise<never>(() => undefined);
+    const fake = scriptedIndexedDb({ open: 'hangs', deleteHangs: true });
+    let result: readonly BrowserCheck[] | undefined;
+    const pending = runBrowserChecks({
+      secureContext: true, digest: never, storage: temporaryStorage().storage, indexedDb: fake.indexedDb,
+      locks: { request: never }, probeKey: 'probe',
+    }).then((checks) => { result = checks; });
+    await vi.advanceTimersByTimeAsync(9_999);
+    expect(result).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(1);
+    // Fail closed: every probe that did not answer in time is a failure, never a pass.
+    expect(result?.map((check) => check.status)).toEqual(['pass', 'fail', 'pass', 'fail', 'fail']);
+    expect(fake.deleted).toEqual(['probe']);
+    await vi.advanceTimersByTimeAsync(20_000);
+    await pending;
+  });
+
   it('names probes from cryptographic randomness, so tabs with equal clocks do not share a probe name', async () => {
     vi.spyOn(Date, 'now').mockReturnValue(1_700_000_000_000);
     try {
