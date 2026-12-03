@@ -1,7 +1,9 @@
 name: CLI operator qualification
 
 on:
-  pull_request:
+  # D-CI2 (d2): heavy lane moved off pull requests; ci.yml's full suite gates PRs. Runs after merge to main and on demand.
+  push:
+    branches: [main]
     paths:
       - 'packages/**'
       - 'apps/web/src/lib/**'
@@ -16,9 +18,12 @@ on:
 permissions:
   contents: read
 
+# A push to main gets its own group (the commit SHA): each merged commit gets its own run and a burst runs concurrently.
+# A per-ref group keeps one running plus one pending run and would skip intermediate commits (D-CI2 r3).
 concurrency:
-  group: cli-operator-${{ github.ref }}
-  cancel-in-progress: true
+  group: cli-operator-${{ github.event_name == 'push' && github.sha || github.ref }}
+  # Never cancel a run on main (D-CI2): every merged commit is qualified.
+  cancel-in-progress: false
 
 jobs:
   portable-cli:

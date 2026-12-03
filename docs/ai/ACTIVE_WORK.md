@@ -23,6 +23,13 @@ Worker: W-I (Claude Code), assigned by the lead. Branch `docs/private-path-enfor
 `apps/web/vitest.repro.config.ts` (with its `apps/web/tsconfig.json` include entry) and this entry. The reproductions
 fail by design and are outside `npm test`; fixes follow on the batch-3 base.
 
+# CI draft fast lane (D-CI2 option d2) — 2026-12-03 UTC
+
+Worker: W-I (Claude Code), assigned by the lead; owner-approved D-CI2 (d2). Branch `ci/draft-fast-lane-20261203`, base
+`c76219082`, branch push only, no PR. Owns `.github/workflows/{ci,beta-acceptance,cli-operator,pages,integration,
+mobile-browser-qualification,contract-analysis,hosting-kit}.yml` triggers and gates, `docs/developer/ci.md`, the new
+`scripts/tests/ci-draft-fast-lane.test.mjs` and this entry. No test removed or weakened; no action added or re-pinned.
+
 # CDL branding link privacy repair — 2026-12-02
 
 Worker: ChatGPT `ef9ad3f56150`; reuse the merged `fix/static-guides-back-to-top` branch.
