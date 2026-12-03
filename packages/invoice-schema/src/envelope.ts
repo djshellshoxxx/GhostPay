@@ -3,6 +3,7 @@ import { decodeBase64Url, encodeBase64Url } from './base64url.js';
 import {
   DecryptionError,
   FragmentFormatError,
+  PassphrasePolicyError,
   PassphraseRequiredError,
   PassphraseUnexpectedError,
   WrongPassphraseError,
@@ -28,6 +29,8 @@ import {
 import { verifyInvoiceSignature, type SignedInvoice } from './sign.js';
 import {
   PASSPHRASE_ALG,
+  MAX_PASSPHRASE_BYTES,
+  MIN_PASSPHRASE_CHARS,
   SALT_BYTES,
   SCRYPT_DEFAULT_N,
   SCRYPT_P,
@@ -261,6 +264,13 @@ async function encodePassphraseEnvelope(
 ): Promise<Record<string, unknown>> {
   const params: ScryptParams = { N: options.scryptN ?? SCRYPT_DEFAULT_N, r: SCRYPT_R, p: SCRYPT_P };
   if (!isAllowedScrypt(params)) throw new UnsupportedError();
+  // Encode only: the minimum also counts the characters as typed. NFKC can expand one typed character (U+FDFA becomes
+  // 18 code points), which passphraseToBytes would count as a long passphrase. Decoding keeps the NFKC-only rule so
+  // links made before this check still open. The length cap runs first so normalize() work stays bounded.
+  if (typeof passphrase === 'string' && passphrase.length <= MAX_PASSPHRASE_BYTES &&
+      Math.min(Array.from(passphrase).length, Array.from(passphrase.normalize('NFKC')).length) < MIN_PASSPHRASE_CHARS) {
+    throw new PassphrasePolicyError();
+  }
   const passBytes = passphraseToBytes(passphrase);
   let key: Uint8Array<ArrayBuffer> | undefined;
   const plain = utf8ToBytes(canonicalize({ inv: invoice, sig: signature }));

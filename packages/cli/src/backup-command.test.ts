@@ -193,6 +193,13 @@ it('authenticates reconciliation counts and dry-run import while rejecting viewi
   expect(io.files.has('new')).toBe(false);
 });
 
+it('reports a too-short new address-book passphrase as BAD_PASSPHRASE, not an invalid backup', async () => {
+  const source = await createBackup(defaultCryptoDeps(), { contacts: [] }, 'ab'.repeat(16), PASS, 10);
+  const io = Object.assign(makeIo({ ...defaults(), next: 'short' }), { readBinaryFile: () => Promise.resolve(source) });
+  expect(await run(['backup', 'rekey', '--in', 'backup', '--passphrase-file', 'pass', '--new-passphrase-file', 'next', '--out', 'rekeyed', '--json'], io)).toBe(2);
+  expect(JSON.parse(io.err.join(''))).toMatchObject({ error: { code: 'BAD_PASSPHRASE' } });
+  expect(io.files.has('rekeyed')).toBe(false);
+});
 it('rejects a weak replacement passphrase and ambiguous secret sources before publishing any backup', async () => {
   const io = makeIo({ ...defaults(), next: 'short' });
   expect(await run(['backup', 'rekey', '--in', 'backup', '--passphrase-file', 'pass', '--new-passphrase-file', 'next', '--out', 'new', '--json'], io)).toBe(2);

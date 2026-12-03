@@ -30,6 +30,14 @@ Worker: W-I (Claude Code), assigned by the lead; owner-approved D-CI2 (d2). Bran
 mobile-browser-qualification,contract-analysis,hosting-kit}.yml` triggers and gates, `docs/developer/ci.md`, the new
 `scripts/tests/ci-draft-fast-lane.test.mjs` and this entry. No test removed or weakened; no action added or re-pinned.
 
+# Passphrase typed-length follow-ups — 2026-12-03 UTC
+
+Worker: W-I (Claude Code), assigned by the lead. Branch `fix/passphrase-typed-length-followups-20261203`, base
+`f8a8f436` (W-G's CLI backup error scope), one push, no PR. Owns `packages/invoice-schema/src/envelope.ts` (encode-path
+check), its `passphrase.test.ts` cases and `DEVIATIONS.md` item 9; `packages/cli/src/backup-data.ts` (`WEAK_PASSWORD`
+mapping) and one `backup-command.test.ts` case; one section of `docs/engineering/BUG_HUNT_20261203.md`; this entry.
+Does not touch `packages/ux-vault` (W-L), invoice-schema `receipts.ts` (W-E) or the dormant `packages/external-pools`.
+
 # CDL branding link privacy repair — 2026-12-02
 
 Worker: ChatGPT `ef9ad3f56150`; reuse the merged `fix/static-guides-back-to-top` branch.
