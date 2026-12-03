@@ -2,8 +2,8 @@
 
 Worker W-I, assigned by the lead. Branch `docs/private-path-enforcement-20261203`, base `c7621908` plus #838's four
 commits cherry-picked unchanged (`c376d967`, `a7fbaa16`, `77559faf`, `5358c973`). This branch changes docs and tests
-only; there are no production edits. The bypasses are fixed later on the batch-3 base, where `scanPrivacy.ts`,
-`Pay.tsx`, #834 and #836 are already integrated.
+only; there are no production edits. This branch does not fix the bypasses; the fixes are proposed for the batch-3
+base, where `scanPrivacy.ts`, `Pay.tsx`, #834 and #836 are integrated.
 
 ## 1. What "private path required" means today
 
@@ -27,6 +27,9 @@ only; there are no production edits. The bypasses are fixed later on the batch-3
 Surface IDs are from `docs/privacy/network-egress-inventory.json`. Each row asks: when the private path is required
 (`local-proxy` + `requireProxy`, or unreadable settings), can this request still go direct?
 
+"Direct" in the reproductions means the app asked `services.createRpc` to build a client from the Settings RPC URL
+(a recording stub), and sent requests through it. It is what the app attempts, not an observed socket.
+
 | Surface | Trigger | Class | Evidence |
 |---|---|---|---|
 | evm-scan-bulk | Start scan | **enforced** | `planScan` blocks without a proxy endpoint; the base client is built on the loopback endpoint (`openScanClients`). |
@@ -37,13 +40,14 @@ Surface IDs are from `docs/privacy/network-egress-inventory.json`. Each row asks
 | evm-payment-recovery-export | Export in Scan | **enforced** | `exportRpc` wraps the scan base with `assertScanRoute`. |
 | evm-payment-preflight | **Automatic** on invoice open | **bypass: PP-1** | `Pay.tsx` `refreshContext` → `app.getRpc` → `verifyManifestForFlow` and `createPayContext` (`eth_call`, `eth_getCode`). |
 | evm-deployment-readback (Pay) | **Automatic** on invoice open | **bypass: PP-1** | Same path. The known logged gap; see section 4. |
-| evm-payment-status | Automatic follow-up after send, and Wallet attempts → check | **bypass: PP-1 / PP-2** | `payExec`/`transactionOutcome` and `WalletAttempts` via `app.getRpc`. |
+| evm-payment-status | Automatic follow-up after send, and Wallet attempts → check | **bypass: PP-1 / PP-2** | Pay `runtime()` → `app.getRpc` → `payExec`/`transactionOutcome` (`Pay.tsx:943-945`; `payExec` does not call `getRpc` itself), and `WalletAttempts` via `app.getRpc`. |
 | registry-lookup, registry-publication | Look up / Publish | **bypass: PP-2** | `RegistryView` `rpcFor` → `app.getRpc`. No private-path notice. |
 | policy-account | Verify on-chain, Receive, Pay | **bypass: PP-2** | `PolicyView`/`PolicyReceive`/`PolicyPay` → `app.getRpc`. Experimental flag. |
 | evm-sweep-balance | "Read balance" button | **disclosed-only** | On request only, with `sweep.balanceRead.warning` under a required path. |
 | evm-direct-sweep, evm-sweep-status | Sign / Check status | **disclosed-only** | `scanPrivacy.disclosure.sweepOnRequest`: "Signing a sweep also reads from it, and a direct sweep is sent through it … directly, not through the scan path." |
 | evm-relayer-quote, evm-relayer-submit | Get quote / Submit | **bypass: PP-3** | `relayerClient` via `services.fetchFn`, sent directly to `settings.relayerUrl`. Neither the Sweep disclosure nor the scan-privacy table mentions the relayer. |
-| evm-deployment-readback (Sweep quote) | Get relayer quote | **bypass: PP-4** | `Sweep.tsx` `verified(rpc)` in `onQuote`. The disclosure covers balance read and signing, not quote. |
+| evm-deployment-readback (Sweep) | Get relayer quote, relayer submit, direct sweep | **bypass: PP-4** | `Sweep.tsx` `verified(rpc)` at lines 269 (`onQuote`), 300 (`onRelay`) and 365 (direct). The disclosure covers balance read and signing, not the quote read-back. |
+| evm-payment-preflight (gas buffer) | Ticking the buffer option, and on send | **bypass: PP-2** | `Pay.tsx` `refreshBuffer` (713) → `app.getRpc` (717) → `quoteBuffer`; triggered at 1526 and 1023. |
 | evm-rpc-health | Settings → check | disclosed-only (n/a) | Explicit check of the endpoint being configured. |
 | merchant-profile-fetch | Load profile | disclosed-only | `merchantProfile.load.privacy` (IP and URL; no request until chosen). |
 | btc-esplora-bulk, btc-match-proof, btc-worker-bridge, btc-oracle-bridge, btc-sweep | BTC view actions | disclosed-only (no control) | BTC has its own endpoint settings. `btc.verification.limit.privacy` and `btc.oracle.disclosure` state that the server learns the IP. The EVM private-path setting does not claim to cover BTC. |
@@ -57,9 +61,9 @@ Surface IDs are from `docs/privacy/network-egress-inventory.json`. Each row asks
 | ID | Bypass | Severity | Why | Repro |
 |---|---|---|---|---|
 | **PP-1** | Opening an invoice in Pay **automatically** reads the Settings RPC directly (manifest read-back, `eth_call`, `eth_getCode`), and so does the automatic status follow-up after a send, while the private path is required or the settings are unreadable. No notice is shown. | **Medium** | The contract says nothing may contact the Settings RPC directly *on its own*. The provider learns the IP plus the chain, router and token of an invoice just opened, which correlates with a pending payment. Payer and merchant can be the same browser profile. | `src/test/repro/privatePath.repro.tsx`, PP-1 (two cases). Observed: `create https://rpc.test/`, 3× `eth_call`, 3× `eth_getCode` with no user action. |
-| **PP-2** | The shared factory `AppState.getRpc` ignores the private path. Every user-initiated EVM read outside Scan and Sweep goes direct with no notice: Registry lookup and publish, Policy views, and Wallet attempts → check status. | **Low** | User-initiated, but the requirement is silently not honoured and nothing says so. This is the root cause of PP-1. | `privatePath.repro.tsx`, PP-2: a probe inside the real `AppShell` obtains and uses a direct Settings-RPC client. |
+| **PP-2** | The shared factory `AppState.getRpc` ignores the private path. Every user-initiated EVM read outside Scan and Sweep goes direct with no notice: Registry lookup and publish, Policy views, Wallet attempts → check status, and Pay's gas-buffer quote (`refreshBuffer`, on ticking the buffer option and on send). | **Low** | User-initiated, but the requirement is silently not honoured and nothing says so. This is the root cause of PP-1. | `privatePath.repro.tsx`, PP-2: a probe inside the real `AppShell` obtains and uses a direct Settings-RPC client. |
 | **PP-3** | Sweep relayer quote and submit are sent directly to the relayer with a required private path. They are absent from the Sweep disclosure. | **Medium** | The relayer learns the IP, the one-time (stealth) address, the destination and the amount: the most linkable data in the app. The user asked for the private path and is told about Settings-RPC directness, not relayer directness. | Manual (below). The view-level harness needs a JSON-RPC-over-proxy fixture for the private scan; it is listed in the test plan. |
-| **PP-4** | Sweep's "Get relayer quote" first reads the manifest back from the Settings RPC directly. The disclosure names only the balance read, signing and direct sweep. | **Low** | On request, and the same provider as the disclosed reads, but the disclosure is incomplete. Same family as the logged Pay/Sweep read-back gap. | Manual (below). |
+| **PP-4** | Sweep's relayer quote, relayer submit and direct sweep each first read the manifest back from the Settings RPC directly (`verified(rpc)`, `Sweep.tsx:269/300/365`); the disclosure names the balance read and signing but not the quote read-back, until `fix/sweep-private-path-disclosure-20261203`. | **Low** | On request, and the same provider as the disclosed reads, but the disclosure is incomplete. Same family as the logged Pay/Sweep read-back gap. | Manual (below). |
 
 Manual repro for PP-3 and PP-4, on a local build:
 
@@ -79,6 +83,8 @@ cd apps/web && npx vitest run --config vitest.repro.config.ts
 ```
 
 ## 4. Known logged gap: Pay/Sweep manifest read-back on a required private path (#834)
+
+Per the batch-3 diff reviewed by W-I (not present on this base):
 
 #834 (L2-I4, batch 3) adds a second-RPC manifest read-back before Pay, Sweep and Scan (`createReconciledClient`). It
 correctly does **not** contact the second RPC behind a required private path. The *primary* read-back in Pay and Sweep
