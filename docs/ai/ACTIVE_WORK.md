@@ -1,3 +1,12 @@
+# Network egress audit — 2026-12-03 UTC
+
+Worker: W-I (Claude Code), assigned by the lead. Branch `fix/egress-audit-20261203`, base `c76219082`, with #838's
+four commits cherry-picked unchanged ahead of one audit commit (the lead folds only the audit commit; #838 is in batch
+3). One push, no PR. Owns only `docs/privacy/network-egress-inventory.json`,
+`scripts/tests/network-egress-inventory.test.mjs`, new `apps/web/src/lib/transportCancellation.test.ts` (tests only;
+no change to `scanPrivacy.ts`/`Pay.tsx` (W-E), `scripts/scan-bundle.mjs` (W-F), ux-vault (W-L) or #800 journal code),
+one paragraph of `docs/privacy/browser-network-isolation.md`, `docs/handoffs/EGRESS_AUDIT_20261203.md` and this entry.
+
 # CDL branding link privacy repair — 2026-12-02
 
 Worker: ChatGPT `ef9ad3f56150`; reuse the merged `fix/static-guides-back-to-top` branch.

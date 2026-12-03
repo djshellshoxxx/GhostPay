@@ -4,7 +4,15 @@
     "repository": "djshellshoxxx/GhostPay",
     "baseCommit": "dfc75ef2087fa6463ae59e0818abec01796c578d",
     "reviewDate": "2026-11-18",
-    "branchContext": "Current main baseline plus the scoped transport/startup repairs in codex/ghostpay-browser-isolation-20261118; active privacy integrations remain separate."
+    "branchContext": "Current main baseline plus the scoped transport/startup repairs in codex/ghostpay-browser-isolation-20261118; active privacy integrations remain separate.",
+    "audits": [
+      {
+        "date": "2026-12-03",
+        "baseCommit": "c7621908237da0efce2badb7b32472cbfb166183",
+        "record": "docs/handoffs/EGRESS_AUDIT_20261203.md",
+        "summary": "Re-audited apps/web, the packages its lean and full bundles ship and the CLI. Corrected stale symbols and the removed manifest helper; surface ids unchanged."
+      }
+    ]
   },
   "scope": "Application-controlled browser networking for full and lean Pages builds; backend/node-only/unshipped research transports are not represented as shipped behavior.",
   "evidenceKind": "Source-reviewed inventory. Regression and browser evidence is recorded separately in docs/handoffs/BROWSER_NETWORK_ISOLATION_2026-11-18.md; catalog coverage is not a guarantee of universal enforcement.",
@@ -137,32 +145,30 @@
     {
       "id": "manual-manifest-helper",
       "flows": [
-        "manual-manifest-readback",
-        "test-fixture"
+        "bundled-manifest-only"
       ],
       "sourcePaths": [
-        "apps/web/src/lib/manifest.ts"
+        "apps/web/src/lib/manifest.ts",
+        "apps/web/src/lib/defaultServices.ts"
       ],
       "symbols": [
+        "loadBundledManifest",
         "loadManifest"
       ],
-      "trigger": "Manual/test helper invocation; not the default app service.",
-      "destination": "Caller-supplied base plus deployments/<chainId>.json.",
-      "transport": "fetch",
-      "sensitiveData": [
-        "chain selection",
-        "connection metadata"
-      ],
+      "trigger": "None: the runtime manifest fetch helper was removed (SEC-14). The services loadManifest hook returns a bundled manifest.",
+      "destination": "None.",
+      "transport": "none",
+      "sensitiveData": [],
       "automatic": false,
-      "authorization": "Caller must explicitly invoke this helper; default app does not fetch manifests.",
-      "privatePath": "No cookies, referrer, redirects or cache; caller-supplied fetch can govern routing.",
-      "failureBehavior": "Returns absent or invalid; no alternate manifest server is contacted.",
+      "authorization": "Not applicable; no request is made.",
+      "privatePath": "Not applicable; no request is made.",
+      "failureBehavior": "An unknown chain has no bundled manifest and payment flows stay disabled; no manifest server is contacted.",
       "profile": [
         "full",
         "lean"
       ],
-      "ownership": "Read-only helper inventory.",
-      "status": "helper-not-used-by-default-app"
+      "ownership": "Read-only inventory record kept under its original id; egress audit 2026-12-03.",
+      "status": "removed; zero-egress (SEC-14)"
     },
     {
       "id": "evm-rpc-health",
@@ -378,7 +384,8 @@
         "packages/chain-adapters/src/verify.ts"
       ],
       "symbols": [
-        "verifyPayment",
+        "verifyClaimedPayment",
+        "verifyPaymentByTxHash",
         "createClient.request"
       ],
       "trigger": "Local matching triggers payment/receipt/header verification.",
@@ -568,7 +575,7 @@
       "symbols": [
         "readBalance",
         "privatePathForbidsDirect",
-        "balanceAllowed"
+        "routeCurrent"
       ],
       "trigger": "A selected payment opens Sweep, or user explicitly requests a balance when required by privacy settings.",
       "destination": "Settings EVM RPC via eth_getBalance or token balanceOf.",
@@ -803,7 +810,7 @@
         "apps/web/src/lib/wallet.ts"
       ],
       "symbols": [
-        "buildRegisterKeys",
+        "buildRegisterKeysCall",
         "signTypedDataViaWallet"
       ],
       "trigger": "User reviews and confirms publication/clearing/delegated registry operation.",
@@ -843,7 +850,7 @@
       "symbols": [
         "PolicyReceive",
         "PolicyPay",
-        "getBalance"
+        "readBalance"
       ],
       "trigger": "Full-profile policy account workflows and associated evidence/status checks.",
       "destination": "Selected EVM RPC plus external wallet provider.",

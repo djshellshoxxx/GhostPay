@@ -91,7 +91,8 @@ browser-required Origin header. No-referrer does not suppress CORS Origin.
    `apps/web/src/lib/boundedRequest.ts`: one deadline over fetch and the streamed body that settles even when an
    injected fetch or reader ignores abort, a streamed byte cap whose cleanup never awaits `cancel()`, and no dispatch
    of an already-cancelled operation. Evidence: `boundedRequest.test.ts`, `boundedRequest.fuzz.test.ts`,
-   `networkDeadline.salvage.test.ts`, `esplora.isolation.test.ts`, `transportNative.test.ts`. Global per-action
+   `networkDeadline.salvage.test.ts`, `esplora.isolation.test.ts`, `transportNative.test.ts`,
+   `transportCancellation.test.ts` (the cancellation cases deferred from #838; egress audit 2026-12-03). Global per-action
    enforcement of a selected private path remains deferred (see
    `docs/handoffs/NETWORK_AUTHORIZATION_SALVAGE_20261203.md`).
 4. **Browser and hosted qualification.** The full/lean original browser suites, real app failure/reload/polling/
