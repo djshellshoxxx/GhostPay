@@ -121,6 +121,28 @@ describe('Settings direct downgrade confirmation (main form)', () => {
     expect(isRpcSessionOnly('primary', '84532', url)).toBe(false);
   });
 
+  it('a second Save while asking moves focus to Cancel and keeps the question; nothing is saved', async () => {
+    const user = await open();
+    const before = storedText(SETTINGS_KEY);
+    await raiseLock(user, '60');
+    lockField().focus();
+    await user.click(screen.getByRole('button', { name: 'Save settings' }));
+    expect(document.activeElement).toBe(within(dialog()).getByRole('button', { name: 'Cancel and keep the current settings' }));
+    expect(storedText(SETTINGS_KEY)).toBe(before);
+  });
+
+  it('returns focus to Save settings after Cancel and after Confirm', async () => {
+    const user = await open();
+    const save = screen.getByRole('button', { name: 'Save settings' });
+    await raiseLock(user, '60');
+    await user.click(within(dialog()).getByRole('button', { name: 'Cancel and keep the current settings' }));
+    expect(document.activeElement).toBe(save);
+    await raiseLock(user, '60');
+    await user.click(within(dialog()).getByRole('button', { name: 'Save the weaker settings' }));
+    expect(await screen.findByText('Settings saved.')).toBeTruthy();
+    expect(document.activeElement).toBe(save);
+  });
+
   it('saves a stronger or cosmetic change at once, without asking', async () => {
     const user = await open();
     await user.selectOptions(screen.getByLabelText('Theme'), 'light');
@@ -166,6 +188,26 @@ describe('Settings direct downgrade confirmation (scan privacy)', () => {
     expect(JSON.parse(storedText(SCAN_PRIVACY_KEY) ?? '{}')).toMatchObject({ transport: 'direct', requireProxy: false });
   });
 
+  it('scan privacy: a second Save focuses Cancel; Cancel and Confirm return focus to Save scan privacy', async () => {
+    window.localStorage.setItem(SCAN_PRIVACY_KEY, JSON.stringify({ windowBlocks: 1000 }));
+    const user = await open();
+    const save = screen.getByRole('button', { name: 'Save scan privacy' });
+    const windowField = screen.getByLabelText<HTMLInputElement>('Fixed scan window (blocks, 0 = off)');
+    await user.clear(windowField);
+    await user.type(windowField, '10');
+    await user.click(save);
+    windowField.focus();
+    await user.click(save);
+    expect(document.activeElement).toBe(within(dialog()).getByRole('button', { name: 'Cancel and keep the current settings' }));
+    await user.click(within(dialog()).getByRole('button', { name: 'Cancel and keep the current settings' }));
+    expect(document.activeElement).toBe(save);
+    await user.clear(windowField);
+    await user.type(windowField, '10');
+    await user.click(save);
+    await user.click(within(dialog()).getByRole('button', { name: 'Save the weaker settings' }));
+    expect(document.activeElement).toBe(save);
+  });
+
   it('names finer windows and cover lookups turned off; Enter in a field never saves while asking', async () => {
     window.localStorage.setItem(SCAN_PRIVACY_KEY, JSON.stringify({ windowBlocks: 1000 }));
     window.localStorage.setItem(SCAN_LANES_KEY, JSON.stringify({ matchCover: true }));
@@ -183,6 +225,9 @@ describe('Settings direct downgrade confirmation (scan privacy)', () => {
     await user.keyboard('{Enter}');
     expect(storedText(SCAN_PRIVACY_KEY)).toBe(privacy);
     expect(storedText(SCAN_LANES_KEY)).toBe(lanes);
+    // The repeated submit hands focus to Cancel; Escape outside the (non-modal) dialog does nothing.
+    expect(document.activeElement).toBe(within(dialog()).getByRole('button', { name: 'Cancel and keep the current settings' }));
+    windowField.focus();
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('alertdialog')).not.toBeNull();
     within(dialog()).getByRole('button', { name: 'Cancel and keep the current settings' }).focus();

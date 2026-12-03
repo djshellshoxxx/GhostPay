@@ -74,6 +74,8 @@ confirm: a longer idle lock, invoices left in the address bar, shorter payment o
 endpoint saved to this browser, a private scan transport switched to Direct, the private-path requirement turned off, a
 finer or no fixed scan window, or match blurring turned off. Cancel, the default button, keeps the saved values. Imported
 settings ask in the same way. The confirmation only describes the change; it does not make either choice private.
+Saved scan privacy settings that cannot be read are treated as the strict choice (private path required, match blurring
+on): turning either off is asked, and Cancel shows both on, so a later save stores them on.
 
 ## Opt-in privacy features and what is still library-only
 

@@ -86,6 +86,9 @@ export function Settings(): ReactNode {
   const [checks, setChecks] = useState<Record<string, DisplayMessage>>({});
   // A save that would lower a protection waits here for an explicit confirmation (no silent downgrades).
   const [downgrade, setDowngrade] = useState<readonly Downgrade[] | undefined>(undefined);
+  // Bumped when the form is submitted again while asking: the dialog then takes focus back (never a silent no-op).
+  const [downgradeFocus, setDowngradeFocus] = useState(0);
+  const saveButton = useRef<HTMLButtonElement>(null);
   const testRevision = useRef(new Map<number, number>());
   const mounted = useRef(true);
 
@@ -137,7 +140,7 @@ export function Settings(): ReactNode {
   const onSave = (e: FormEvent): void => {
     e.preventDefault();
     // While a downgrade waits for its confirmation, submitting the form again (Enter in a field) never saves.
-    if (downgrade !== undefined) return;
+    if (downgrade !== undefined) { setDowngradeFocus((n) => n + 1); return; }
     save(undefined);
   };
 
@@ -196,6 +199,8 @@ export function Settings(): ReactNode {
   const confirmDowngrade = (): void => {
     const shown = downgrade;
     setDowngrade(undefined);
+    // Focus returns to Save before the dialog goes; a re-shown dialog (different set) takes it back to its Cancel.
+    saveButton.current?.focus();
     // Re-validated against the form as it is now: a different set of downgrades is shown again, never saved.
     if (shown !== undefined) save(downgradeIdentity(shown));
   };
@@ -209,6 +214,7 @@ export function Settings(): ReactNode {
       else if (d.kind === 'sessionOnly') { const key = `${d.slot}:${d.chainId}`; setSessionOnly((ticked) => ({ ...ticked, [key]: true })); }
     }
     setDowngrade(undefined);
+    saveButton.current?.focus();
     setMessage({ kind: 'warn', text: { key: 'settings.downgrade.cancelled' } });
   };
 
@@ -326,8 +332,8 @@ export function Settings(): ReactNode {
           </Field>
           <p className="hint">{t('settings.pins.count', { count: pins.split('\n').filter((line) => line.trim() !== '').length })}</p>
         </fieldset>
-        {downgrade !== undefined && <DowngradeConfirm list={downgrade} t={t} onConfirm={confirmDowngrade} onCancel={cancelDowngrade} />}
-        <button type="submit" className="btn btn-primary">{t('settings.save')}</button>
+        {downgrade !== undefined && <DowngradeConfirm list={downgrade} t={t} onConfirm={confirmDowngrade} onCancel={cancelDowngrade} focusRequest={downgradeFocus} />}
+        <button ref={saveButton} type="submit" className="btn btn-primary">{t('settings.save')}</button>
       </form>
       <ScanPrivacySection />
       <SettingsExchangeSection onApplied={(next, applied) => {
@@ -590,6 +596,8 @@ function ScanPrivacySection(): ReactNode {
   const [message, setMessage] = useState<{ kind: 'ok' | 'error' | 'warn'; text: DisplayMessage } | undefined>(undefined);
   // A save that lowers scan privacy or cover waits for an explicit confirmation, with the saved values Cancel restores.
   const [downgrade, setDowngrade] = useState<{ readonly list: readonly Downgrade[]; readonly before: ScanPrivacySettings } | undefined>(undefined);
+  const [downgradeFocus, setDowngradeFocus] = useState(0);
+  const saveButton = useRef<HTMLButtonElement>(null);
   const set = (patch: Partial<ScanPrivacySettings>): void => { setCfg((c) => ({ ...c, ...patch })); setMessage(undefined); };
   const setLane = (patch: Partial<ScanLaneSettings>): void => { setLanes((c) => ({ ...c, ...patch })); setMessage(undefined); };
   const num = (v: string): number => (v.trim() === '' ? Number.NaN : Number(v));
@@ -597,7 +605,7 @@ function ScanPrivacySection(): ReactNode {
   const onSave = (e: FormEvent): void => {
     e.preventDefault();
     // While a downgrade waits for its confirmation, submitting the form again (Enter in a field) never saves.
-    if (downgrade !== undefined) return;
+    if (downgrade !== undefined) { setDowngradeFocus((n) => n + 1); return; }
     save(undefined);
   };
 
@@ -643,6 +651,7 @@ function ScanPrivacySection(): ReactNode {
   const confirmDowngrade = (): void => {
     const shown = downgrade;
     setDowngrade(undefined);
+    saveButton.current?.focus();
     // Re-validated against the form as it is now: a different set of downgrades is shown again, never saved.
     if (shown !== undefined) save(downgradeIdentity(shown.list));
   };
@@ -651,10 +660,13 @@ function ScanPrivacySection(): ReactNode {
   const cancelDowngrade = (): void => {
     const shown = downgrade;
     setDowngrade(undefined);
+    saveButton.current?.focus();
     if (shown === undefined) return;
     const { before } = shown;
     for (const d of shown.list) {
       if (d.kind === 'transport') set({ transport: before.transport });
+      // Unreadable saved options count as strict (see scanPrivacyDowngrades): Cancel shows the strict value, which a later
+      // save then stores. That only ever strengthens the saved choice (docs/user/privacy-limits.md).
       else if (d.kind === 'requireProxy') set({ requireProxy: true });
       else if (d.kind === 'windows') set({ windowBlocks: before.windowBlocks });
       else if (d.kind === 'jitter') set({ jitterMinMs: before.jitterMinMs, jitterMaxMs: before.jitterMaxMs });
@@ -737,9 +749,9 @@ function ScanPrivacySection(): ReactNode {
         </ul>
         <div className="actions">
           <button type="button" className="btn" onClick={() => { set(applyParanoidPreset(cfg)); }}>{t('settings.scanPrivacy.paranoid')}</button>
-          <button type="submit" className="btn btn-primary">{t('settings.scanPrivacy.save')}</button>
+          <button ref={saveButton} type="submit" className="btn btn-primary">{t('settings.scanPrivacy.save')}</button>
         </div>
-        {downgrade !== undefined && <DowngradeConfirm list={downgrade.list} t={t} onConfirm={confirmDowngrade} onCancel={cancelDowngrade} />}
+        {downgrade !== undefined && <DowngradeConfirm list={downgrade.list} t={t} onConfirm={confirmDowngrade} onCancel={cancelDowngrade} focusRequest={downgradeFocus} />}
         {message !== undefined && <Notice kind={message.kind}>{displayMessage(message.text, t)}</Notice>}
       </fieldset>
     </form>

@@ -7,17 +7,23 @@ import type { Translator } from '../i18n/translator';
  * Explicit confirmation for a Settings save that lowers privacy protection (shared-core: no silent downgrades). Lists
  * what changes. Focus starts on Cancel, so Enter or Space on the default focus keeps the current settings; only an
  * explicit press of the confirm button saves. Both buttons are type="button": submitting the form again never confirms.
+ * A changed `focusRequest` (the form was submitted again while asking) moves focus back to Cancel and into view.
+ * The dialog is not modal: Escape cancels only while focus is inside it, and the rest of the form stays usable.
  */
 export function DowngradeConfirm(props: {
   readonly list: readonly Downgrade[];
   readonly t: Translator['t'];
   readonly onConfirm: () => void;
   readonly onCancel: () => void;
+  readonly focusRequest?: number;
 }): ReactNode {
   const { list, t } = props;
   const uid = useId();
   const cancel = useRef<HTMLButtonElement>(null);
-  useEffect(() => { cancel.current?.focus(); }, []);
+  useEffect(() => {
+    cancel.current?.focus();
+    cancel.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [props.focusRequest]);
   return (
     <div role="alertdialog" aria-labelledby={`${uid}-h`} aria-describedby={`${uid}-d`} className="panel" data-downgrade-confirm=""
       onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); props.onCancel(); } }}>
