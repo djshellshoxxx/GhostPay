@@ -10,6 +10,7 @@
 #   DRY_RUN=1 additionally runs `forge script` WITHOUT --broadcast (needs RPC_URL).
 # Exit status 0 = all checks passed, 1 = at least one check failed.
 set -uo pipefail
+shopt -u xpg_echo # echo never interprets backslash escapes in values
 cd "$(dirname "$0")/.."
 
 CANONICAL_ANNOUNCER=0x55649E01B5Df198D18D95b5cc5051630cfD45564
@@ -20,15 +21,19 @@ bad() { echo "FAIL  $*"; fail=1; }
 ok()  { echo "ok    $*"; }
 warn() { echo "WARN  $*"; }
 lower() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]'; }
-is_addr() { [[ "${1:-}" =~ ^0x[0-9a-fA-F]{40}$ ]]; }
+# Explicit ASCII character lists, not ranges: under some UTF-8 locales [0-9] also matches non-ASCII digits.
+RE_DEC='^[0123456789]+$'
+RE_ADDR='^0x[0123456789abcdefABCDEF]{40}$'
+is_addr() { [[ "${1:-}" =~ $RE_ADDR ]]; }
+is_dec() { [[ "${1:-}" =~ $RE_DEC ]]; }
 # Inputs (environment, RPC answers, a token's symbol()) are untrusted and must never reach the terminal raw: a control
 # sequence could recolour, overwrite (\r) or hyperlink (OSC 8) the verdict lines. Only printable ASCII up to 200
 # characters is shown; anything else is replaced by a fixed-form placeholder, never a partial or escaped copy.
 show() {
-  local v="${1-}" extra
-  extra=$(printf '%s' "$v" | LC_ALL=C tr -d '\040-\176' | LC_ALL=C wc -c)
-  if (( extra == 0 && ${#v} <= 200 )); then printf '%s' "$v"
-  else printf '<hidden: %s bytes, not plain printable text>' "$(printf '%s' "$v" | LC_ALL=C wc -c | tr -d ' ')"; fi
+  # Pure bash (no external tools, so it cannot fail open): printable ASCII 0x20-0x7e only, at most 200 characters.
+  local LC_ALL=C v="${1-}"
+  if [[ $v =~ ^[\ -~]{0,200}$ ]]; then printf '%s' "$v"
+  else printf '<hidden: %s bytes, not plain printable text>' "${#v}"; fi
 }
 is_zero() { [[ "$(lower "${1:-}")" == "0x0000000000000000000000000000000000000000" ]]; }
 
@@ -66,7 +71,7 @@ if [[ -n "${ALLOWED_CHAIN_IDS:-}" ]]; then
   IFS=',' read -r -a parts <<<"$ALLOWED_CHAIN_IDS"
   for p in "${parts[@]}"; do
     t="${p#"${p%%[![:space:]]*}"}"; t="${t%"${t##*[![:space:]]}"}"
-    if [[ "$t" =~ ^[0-9]+$ ]]; then allowed_extra+=("$t"); else bad "ALLOWED_CHAIN_IDS entry '$(show "$p")' is not a decimal number"; fi
+    if is_dec "$t"; then allowed_extra+=("$t"); else bad "ALLOWED_CHAIN_IDS entry '$(show "$p")' is not a decimal number"; fi
   done
 fi
 [[ "${ALLOW_LOCAL:-}" == 1 ]] && warn "ALLOW_LOCAL=1: chain id 31337 will be accepted"
@@ -80,13 +85,13 @@ if [[ "$mode" == router ]]; then
   else ok "announcer is the canonical one"; fi
 else
   if [[ -z "${FEE_TOKEN:-}" ]] || is_zero "$FEE_TOKEN" || ! is_addr "$FEE_TOKEN"; then bad "FEE_TOKEN unset, zero or not an address"; else ok "FEE_TOKEN is a non-zero address"; fi
-  [[ "${FLAT_FEE:-}" =~ ^[0-9]+$ ]] || bad "FLAT_FEE unset or not a decimal integer"
-  [[ "${MAX_FLAT_FEE:-}" =~ ^[0-9]+$ ]] || bad "MAX_FLAT_FEE unset or not a decimal integer (required, no default)"
-  if [[ "${FLAT_FEE:-}" =~ ^[0-9]+$ && "${MAX_FLAT_FEE:-}" =~ ^[0-9]+$ ]]; then
+  is_dec "${FLAT_FEE:-}" || bad "FLAT_FEE unset or not a decimal integer"
+  is_dec "${MAX_FLAT_FEE:-}" || bad "MAX_FLAT_FEE unset or not a decimal integer (required, no default)"
+  if is_dec "${FLAT_FEE:-}" && is_dec "${MAX_FLAT_FEE:-}"; then
     # Compare as decimal strings (values may exceed 64 bits): strip leading zeros, then length, then lexicographic.
     f="${FLAT_FEE#"${FLAT_FEE%%[!0]*}"}"; m="${MAX_FLAT_FEE#"${MAX_FLAT_FEE%%[!0]*}"}"
     if (( ${#f} > ${#m} )) || { (( ${#f} == ${#m} )) && [[ "$f" > "$m" ]]; }; then
-      bad "FLAT_FEE ($FLAT_FEE) exceeds MAX_FLAT_FEE ($MAX_FLAT_FEE)"
+      bad "FLAT_FEE ($(show "$FLAT_FEE")) exceeds MAX_FLAT_FEE ($(show "$MAX_FLAT_FEE"))"
     else ok "FLAT_FEE <= MAX_FLAT_FEE"; fi
   fi
 fi
@@ -111,8 +116,11 @@ if [[ -n "${RPC_URL:-}" ]]; then
     fi
     if [[ "$mode" == router ]]; then
       eff="${ANNOUNCER:-$CANONICAL_ANNOUNCER}"
-      code=$(cast code "$eff" --rpc-url "$RPC_URL" 2>/dev/null || true)
-      if [[ ${#code} -le 3 ]]; then bad "announcer $eff has no code on this chain"
+      code=''
+      # A non-address announcer already FAILed the static check; never pass it to cast or print it raw.
+      is_addr "$eff" && code=$(cast code "$eff" --rpc-url "$RPC_URL" 2>/dev/null || true)
+      if ! is_addr "$eff"; then warn "announcer chain queries skipped: $(show "$eff") is not an address"
+      elif [[ ${#code} -le 3 ]]; then bad "announcer $(show "$eff") has no code on this chain"
       else
         h=$(cast keccak "$code" 2>/dev/null || true)
         echo "announcer codehash         : $(show "$h")"
@@ -127,7 +135,7 @@ if [[ -n "${RPC_URL:-}" ]]; then
           sym=$(cast call "$FEE_TOKEN" "symbol()(string)" --rpc-url "$RPC_URL" 2>/dev/null || true)
           echo "FEE_TOKEN symbol/decimals  : $(show "${sym:-?}") / $(show "${dec:-?}")"
           [[ -z "$dec" ]] && warn "decimals() unavailable: check FLAT_FEE manually"
-          [[ -n "$dec" && "${FLAT_FEE:-}" =~ ^[0-9]+$ ]] && echo "FLAT_FEE in whole tokens   : $(show "$(cast format-units "$FLAT_FEE" "$dec" 2>/dev/null)")"
+          [[ -n "$dec" ]] && is_dec "${FLAT_FEE:-}" && echo "FLAT_FEE in whole tokens   : $(show "$(cast format-units "$FLAT_FEE" "$dec" 2>/dev/null)")"
         fi
       fi
     fi
@@ -140,6 +148,8 @@ if [[ "${DRY_RUN:-}" == 1 ]]; then
   echo
   echo "== forge script dry run (no --broadcast) =="
   [[ -n "${RPC_URL:-}" ]] || { bad "DRY_RUN=1 needs RPC_URL"; }
+  # forge would receive and may echo the sender verbatim.
+  if [[ -n "${SENDER:-}" ]] && ! is_addr "$SENDER"; then bad "SENDER is not an address: $(show "$SENDER")"; fi
   if (( fail == 0 )); then
     target=script/Deploy.s.sol; [[ "$mode" == policy ]] && target=script/DeployPolicy.s.sol
     forge script "$target" --rpc-url "$RPC_URL" ${SENDER:+--sender "$SENDER"} || fail=1

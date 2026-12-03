@@ -20,6 +20,7 @@
 #   ANNOUNCER / ALLOW_CUSTOM_ANNOUNCER / EXPECTED_ANNOUNCER_CODEHASH : see packages/contracts/script/Deploy.s.sol
 # No key, address or RPC URL is stored by this script. Exit codes: 0 ok, 1 failed check, 2 usage.
 set -euo pipefail
+shopt -u xpg_echo
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 export PATH="$PATH:/root/.foundry/bin"
 CONTRACTS="$ROOT/packages/contracts"
@@ -37,9 +38,16 @@ case "$network" in
   hoodi) chain_id=560048 ;;
   *) echo "usage: $0 <sepolia|base-sepolia|op-sepolia|arbitrum-sepolia|polygon-amoy|hoodi> [simulate|rehearse|broadcast]" >&2; exit 2 ;;
 esac
-case "$mode" in simulate | rehearse | broadcast) ;; *) echo "unknown mode '$mode'" >&2; exit 2 ;; esac
-
 die() { echo "REFUSED: $*" >&2; exit 1; }
+# Untrusted values (RPC answers) are printed only as printable ASCII up to 200 characters, else a fixed placeholder;
+# pure bash, so it cannot fail open. Same rule as packages/contracts/scripts/pre-deploy-check.sh.
+show() {
+  local LC_ALL=C v="${1-}"
+  if [[ $v =~ ^[\ -~]{0,200}$ ]]; then printf '%s' "$v"
+  else printf '<hidden: %s bytes, not plain printable text>' "${#v}"; fi
+}
+case "$mode" in simulate | rehearse | broadcast) ;; *) echo "unknown mode '$(show "$mode")'" >&2; exit 2 ;; esac
+
 [[ "${FEE_RECIPIENT:-}" =~ ^0x[0-9a-fA-F]{40}$ ]] || die "FEE_RECIPIENT must be set to a 0x address"
 command -v forge >/dev/null || die "forge not on PATH"
 BROADCAST_DIR="$CONTRACTS/broadcast/Deploy.s.sol/$chain_id"
@@ -74,8 +82,7 @@ fi
 # ---------------------------------------------------------------- simulate / broadcast against RPC_URL
 [[ -n "${RPC_URL:-}" ]] || die "RPC_URL is required"
 actual="$(cast chain-id --rpc-url "$RPC_URL" 2>/dev/null || true)"
-# The RPC answer is untrusted: show only printable ASCII (at most 80 characters), never terminal control sequences.
-[[ "$actual" == "$chain_id" ]] || die "RPC_URL reports chain id '$(printf '%s' "${actual:-unreachable}" | LC_ALL=C tr -c ' -~' '?' | cut -c1-80)', expected $chain_id for $network"
+[[ "$actual" == "$chain_id" ]] || die "RPC_URL reports chain id '$(show "${actual:-unreachable}")', expected $chain_id for $network"
 
 SENDER="${DEPLOYER_ADDRESS:-}" FEE_RECIPIENT="$FEE_RECIPIENT" RPC_URL="$RPC_URL" bash "$CONTRACTS/scripts/pre-deploy-check.sh" router
 
