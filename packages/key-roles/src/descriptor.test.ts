@@ -320,10 +320,13 @@ describe('serialize / parse', () => {
 
   it('duplicate keys and forbidden keys are rejected', () => {
     const s = ser(validateDescriptor(desc()).ok ? (validateDescriptor(desc()) as { value: KeyDescriptorV1 }).value : (null as never));
-    expectRefusal(parseDescriptor(s.replace('{', '{"epoch":"2",')), 'INVALID_DESCRIPTOR');
-    expectRefusal(parseDescriptor(s.replace('{', '{"__proto__":{},')), 'INVALID_DESCRIPTOR');
-    expectRefusal(parseDescriptor(s.replace('{', '{"constructor":1,')), 'INVALID_DESCRIPTOR');
-    expectRefusal(parseDescriptor(s.replace('{', '{"personaScope":"a","personaScope":"b",')), 'INVALID_DESCRIPTOR');
+    // Insert members right after the top-level opening brace (explicit slice, not a string replace).
+    expect(s.startsWith('{')).toBe(true);
+    const withLeading = (members: string): string => `{${members},${s.slice(1)}`;
+    expectRefusal(parseDescriptor(withLeading('"epoch":"2"')), 'INVALID_DESCRIPTOR');
+    expectRefusal(parseDescriptor(withLeading('"__proto__":{}')), 'INVALID_DESCRIPTOR');
+    expectRefusal(parseDescriptor(withLeading('"constructor":1')), 'INVALID_DESCRIPTOR');
+    expectRefusal(parseDescriptor(withLeading('"personaScope":"a","personaScope":"b"')), 'INVALID_DESCRIPTOR');
   });
 
   it('propagates validation codes', () => {
