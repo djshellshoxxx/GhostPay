@@ -2640,6 +2640,16 @@
     "app.idle.suspended.body": "العمليات المحمية مقفلة. إذا لم تكن مفاتيح البائع هذه مرتبطة بخزنة لها عبارة مرور سابقة، فيمكن لأي شخص يستخدم الجهاز وهو غير مقفل تصدير المفاتيح بعبارة مرور يختارها ثم استعادتها في مكان آخر. اقفل جهازك عندما تبتعد عنه. لاستعادة مفاتيحك، احفظ خزنة مشفّرة في المتصفح وافتحها، أو نزّل ملف المفاتيح وتحقّق منه قبل مسح المفاتيح من الذاكرة واستيراد الملف. تظل عبارة مرور الخزنة مطلوبة للمفاتيح المرتبطة بها.",
     "error.session.lockedBackupOnly": "الجلسة مقفلة بسبب عدم النشاط. أنشئ نسخة احتياطية من مفاتيح البائع المحتفظ بها أو تحقق منها، ثم أعد تحميلها للمتابعة.",
     "app.idle.keptUnconfirmed": "تم قفل العلامات المحلية بسبب عدم النشاط. يتم الاحتفاظ بمفاتيح البائع لتعذر التأكد من وجود نسخة قابلة للاسترداد.",
-    "app.idle.keptSigner": "قُفلت الوسوم المحلية بعد الخمول. تظل مفاتيح البائع محمّلة لأن مفتاح توقيع الفواتير بلا نسخة احتياطية."
+    "app.idle.keptSigner": "قُفلت الوسوم المحلية بعد الخمول. تظل مفاتيح البائع محمّلة لأن مفتاح توقيع الفواتير بلا نسخة احتياطية.",
+    "retention.invoiceTimes.title": "Local invoice registration times",
+    "retention.invoiceTimes.scope": "Remove only the local date and time when each invoice was registered in this encrypted vault. This is manual cleanup for the currently unlocked seller and chain.",
+    "retention.invoiceTimes.compatibility": "After cleanup, older GhostPay versions cannot open this updated encrypted vault.",
+    "retention.invoiceTimes.consent": "Allow registration-time cleanup for this unlocked vault",
+    "retention.invoiceTimes.preview": "Preview registration-time cleanup",
+    "retention.invoiceTimes.confirmTitle": "Confirm removal of local registration times",
+    "retention.invoiceTimes.count": "Registration timestamps to remove: {count}.",
+    "retention.invoiceTimes.preserved": "Invoice registrations, original invoice times, amounts, receipts, payment history and recovery records remain saved.",
+    "retention.invoiceTimes.confirm": "Remove registration timestamps",
+    "retention.invoiceTimes.completed": "Local registration timestamps removed. Invoice registrations and payment history remain saved."
   }
 }

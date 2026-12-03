@@ -2640,6 +2640,16 @@
     "app.idle.suspended.body": "保護された操作はロックされています。販売者の鍵に既存の保管庫のパスフレーズが設定されていない場合、ロックされていない端末を操作できる人は誰でも、自分で選んだパスフレーズで鍵を書き出し、別の場所で復元できます。席を離れるときは端末をロックしてください。鍵を復元するには、ブラウザに暗号化された保管庫を保存してロックを解除するか、キーストアをダウンロードして検証してから、メモリ内の鍵を消去し、そのキーストアを読み込んでください。保管庫に紐付いた鍵には引き続きその保管庫のパスフレーズが必要です。",
     "error.session.lockedBackupOnly": "操作がないためセッションがロックされています。保持された販売者の鍵をバックアップまたは検証した後、再度読み込んで続行してください。",
     "app.idle.keptUnconfirmed": "操作がないためローカルタグがロックされました。復元可能なコピーを確認できないため、販売者の鍵を保持しています。",
-    "app.idle.keptSigner": "無操作のためローカルタグをロックしました。請求書署名鍵のバックアップがないため、販売者の鍵は読み込んだままです。"
+    "app.idle.keptSigner": "無操作のためローカルタグをロックしました。請求書署名鍵のバックアップがないため、販売者の鍵は読み込んだままです。",
+    "retention.invoiceTimes.title": "Local invoice registration times",
+    "retention.invoiceTimes.scope": "Remove only the local date and time when each invoice was registered in this encrypted vault. This is manual cleanup for the currently unlocked seller and chain.",
+    "retention.invoiceTimes.compatibility": "After cleanup, older GhostPay versions cannot open this updated encrypted vault.",
+    "retention.invoiceTimes.consent": "Allow registration-time cleanup for this unlocked vault",
+    "retention.invoiceTimes.preview": "Preview registration-time cleanup",
+    "retention.invoiceTimes.confirmTitle": "Confirm removal of local registration times",
+    "retention.invoiceTimes.count": "Registration timestamps to remove: {count}.",
+    "retention.invoiceTimes.preserved": "Invoice registrations, original invoice times, amounts, receipts, payment history and recovery records remain saved.",
+    "retention.invoiceTimes.confirm": "Remove registration timestamps",
+    "retention.invoiceTimes.completed": "Local registration timestamps removed. Invoice registrations and payment history remain saved."
   }
 }

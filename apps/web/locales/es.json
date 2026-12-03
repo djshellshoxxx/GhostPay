@@ -2640,6 +2640,16 @@
     "app.idle.suspended.body": "Las operaciones protegidas están bloqueadas. Si estas claves del vendedor no tienen una contraseña de bóveda previa, cualquier persona que use el dispositivo desbloqueado puede exportarlas con una contraseña que elija y restaurarlas en otro lugar. Bloquea el dispositivo cuando te alejes. Para recuperar las claves, guarda y desbloquea una bóveda cifrada en el navegador o descarga y verifica un archivo de claves antes de borrarlas de la memoria e importar el archivo. Las claves vinculadas a una bóveda siguen requiriendo su contraseña.",
     "error.session.lockedBackupOnly": "La sesión está bloqueada por inactividad. Crea o verifica una copia de las claves del vendedor conservadas y vuelve a cargarlas para continuar.",
     "app.idle.keptUnconfirmed": "Las etiquetas locales se bloquearon por inactividad. Se conservan las claves del vendedor porque no se pudo confirmar una copia recuperable.",
-    "app.idle.keptSigner": "Las etiquetas locales se bloquearon por inactividad. Las claves del vendedor siguen cargadas porque la clave de firma de facturas no tiene copia de seguridad."
+    "app.idle.keptSigner": "Las etiquetas locales se bloquearon por inactividad. Las claves del vendedor siguen cargadas porque la clave de firma de facturas no tiene copia de seguridad.",
+    "retention.invoiceTimes.title": "Local invoice registration times",
+    "retention.invoiceTimes.scope": "Remove only the local date and time when each invoice was registered in this encrypted vault. This is manual cleanup for the currently unlocked seller and chain.",
+    "retention.invoiceTimes.compatibility": "After cleanup, older GhostPay versions cannot open this updated encrypted vault.",
+    "retention.invoiceTimes.consent": "Allow registration-time cleanup for this unlocked vault",
+    "retention.invoiceTimes.preview": "Preview registration-time cleanup",
+    "retention.invoiceTimes.confirmTitle": "Confirm removal of local registration times",
+    "retention.invoiceTimes.count": "Registration timestamps to remove: {count}.",
+    "retention.invoiceTimes.preserved": "Invoice registrations, original invoice times, amounts, receipts, payment history and recovery records remain saved.",
+    "retention.invoiceTimes.confirm": "Remove registration timestamps",
+    "retention.invoiceTimes.completed": "Local registration timestamps removed. Invoice registrations and payment history remain saved."
   }
 }

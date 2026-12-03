@@ -74,6 +74,16 @@ export const SECURITY_KEY_GROUPS = {
   ],
   // #287 item 4: retention of on-screen invoice and payment-proof previews (consent, scope and preserved records).
   metadataRetention: [
+    'retention.invoiceTimes.title',
+    'retention.invoiceTimes.scope',
+    'retention.invoiceTimes.compatibility',
+    'retention.invoiceTimes.consent',
+    'retention.invoiceTimes.preview',
+    'retention.invoiceTimes.confirmTitle',
+    'retention.invoiceTimes.count',
+    'retention.invoiceTimes.preserved',
+    'retention.invoiceTimes.confirm',
+    'retention.invoiceTimes.completed',
     'retention.title',
     'retention.label',
     'retention.scope',

@@ -8,3 +8,4 @@
 6. `grid125` never exceeds 2.5x, so the 3x cap is unreachable for it; the check is kept and tested via `assertWithinCap`.
 7. Not built: Option B contract; UI; IndexedDB/keystore persistence; `fetchTransferLogs` in chain-adapters (a local topic0-only helper path is used through `rpc.request`); jitter.
 8. Tests import `@noble/curves` (hoisted, via core-crypto) in `fixtures.testutil.ts` only.
+9. `src/future/linkability/historyCoverage.ts` (P08-A04, ported 2026-12-03 from PR #559) is a dormant, offline classifier with no production caller and no export from `index.ts`. It reports only `unknown | complete-empty | complete-nonempty` for one exact chain/profile/revision scope; partial, imported, unscoped or out-of-bounds (>10,000) snapshots are `unknown`. It makes no transaction decision.
