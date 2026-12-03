@@ -639,8 +639,8 @@ function SweepPanel(): ReactNode {
               <br />
               {t('sweep.resign.hint', { nonce: String(resignNonce) })}
               <br />
-              <span>{t('sweep.direct.reviewNote')}</span>
-              <br />
+              {/* In direct mode the same disclosure already sits above the review button. */}
+              {mode === 'relayer' && <><span>{t('sweep.direct.reviewNote')}</span><br /></>}
               <button type="button" className="btn" onClick={() => { onReviewDirect(true); }} disabled={busy || balance === undefined || balance === 0n}>{t('sweep.resign.button')}</button>
               {directReview?.resign === true && renderDirectReview(directReview)}
             </>

@@ -27,7 +27,7 @@ beforeEach(() => {
   const p = deriveStealthPayment(pub.metaAddress);
   const bytes = (b: Uint8Array): string => `0x${Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('')}`;
   const announcement: PublicAnnouncement = {
-    schemeId: 1n, stealthAddress: p.stealthAddress, ephemeralPublicKey: bytes(p.ephemeralPublicKey) as `0x${string}`, metadata: bytes(p.viewTag) as `0x${string}`,
+    schemeId: 1n, stealthAddress: p.stealthAddress, ephemeralPublicKey: bytes(p.ephemeralPublicKey), metadata: bytes(p.viewTag),
   };
   target = { chainId: AMOY, token: 'native', owner: p.stealthAddress, announcement };
 });

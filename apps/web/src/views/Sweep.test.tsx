@@ -350,7 +350,7 @@ describe('Sweep', () => {
     // The submitted hash is shown in the result and in the pending-attempt panel that keeps signing disarmed.
     expect((await screen.findAllByText('Submitted')).length).toBeGreaterThan(0);
     expect(screen.getAllByText(`0x${'34'.repeat(32)}`).length).toBeGreaterThan(0);
-    expect(posted).toEqual(['https://relay.test/v1/quote', 'https://relay.test/v1/sweep']);
+    expect(posted).toEqual(['https://relay.test/v1/quote', 'https://relay.test/v1/info', 'https://relay.test/v1/sweep']);
   });
 
   it('relayer path: an accepted relayed sweep disarms direct signing until its status is resolved', async () => {
@@ -652,6 +652,52 @@ describe('Sweep', () => {
       expect(await screen.findByText('Included on chain')).toBeTruthy();
       expect(screen.queryByRole('button', { name: REVIEW_RESIGN })).toBeNull();
       expect(screen.getByRole<HTMLButtonElement>('button', { name: REVIEW_DIRECT }).disabled).toBe(false);
+    });
+
+    describe('the replacement review discloses its RPC use wherever it can be started (R2 LOW)', () => {
+      const NOTE = /Pressing Review sends this one-time address/;
+
+      /** The note is shown once, beside the replacement button, and nothing is sent to the RPC until that button is used. */
+      async function expectNoteBesideResign(user: ReturnType<typeof userEvent.setup>, sink: RawSink): Promise<void> {
+        const note = screen.getAllByText(NOTE);
+        expect(note).toHaveLength(1);
+        const button = screen.getByRole('button', { name: REVIEW_RESIGN });
+        expect(button.parentElement?.contains(note[0]!)).toBe(true);
+        const before = sink.calls?.length ?? 0;
+        expect(screen.queryByRole('button', { name: SIGN_RESIGN })).toBeNull();
+        await user.click(button);
+        expect(await screen.findByRole('button', { name: SIGN_RESIGN })).toBeTruthy();
+        expect((sink.calls?.length ?? 0) > before).toBe(true);
+      }
+
+      it('shows it beside the replacement button after switching to relayer mode', async () => {
+        const sink: RawSink = { calls: [], raws: [], failSends: 1 };
+        const user = await toSweep({ raw: sink });
+        await screen.findByText('5 USDC');
+        await fill(user);
+        await signDirectly(user);
+        expect(await screen.findByText('Outcome unknown')).toBeTruthy();
+        await user.click(screen.getByLabelText(/Through the relayer/));
+        await expectNoteBesideResign(user, sink);
+      });
+
+      it('shows it beside the replacement button after the view is remounted into its default relayer mode', async () => {
+        const sink: RawSink = { calls: [], raws: [], failSends: 1 };
+        const user = await toSweep({ raw: sink });
+        await screen.findByText('5 USDC');
+        await fill(user);
+        await signDirectly(user);
+        expect(await screen.findByText('Outcome unknown')).toBeTruthy();
+        const nav = screen.getByRole('navigation', { name: 'Main' });
+        await user.click(within(nav).getByRole('button', { name: 'Scan and receive' }));
+        await user.click(within(nav).getByRole('button', { name: 'Sweep' }));
+        await user.click(await screen.findByRole('button', { name: 'Read balance from the Settings RPC' }));
+        await screen.findByText('5 USDC');
+        expect(screen.queryByLabelText<HTMLInputElement>(/Directly/)?.checked ?? false).toBe(false);
+        const destination = screen.getByLabelText<HTMLInputElement>('Destination address (your own wallet)');
+        if (destination.value === '') await user.type(destination, DEST);
+        await expectNoteBesideResign(user, sink);
+      });
     });
 
     it('refuses replacement at the journal hash limit before signing, including after reload', async () => {
@@ -1003,6 +1049,8 @@ describe('Sweep', () => {
     const DEADLINE = 1_800_000_000 + 1200;
     const quoteThen = (sweep: () => Promise<Response>): Services['fetchFn'] => (url) => {
       if (url.endsWith('/v1/quote')) return Promise.resolve(new Response(JSON.stringify({ fee: '25000', feeTo: FAKE_FEE_RECIPIENT, expiresAt: 1_800_000_100, quoteToken: 'tok' })));
+      // The relayer's public settings (deadline window); an answer without one keeps the default deadline.
+      if (url.endsWith('/v1/info')) return Promise.resolve(new Response('{}'));
       return sweep();
     };
     async function submitRelayed(fetchFn: Services['fetchFn'], sink: RawSink): Promise<ReturnType<typeof userEvent.setup>> {
@@ -1163,7 +1211,8 @@ describe('Sweep', () => {
       } finally {
         Object.defineProperty(proto, 'setItem', descriptor);
       }
-      expect(posted).toEqual(['https://relay.test/v1/quote']);
+      // Only the quote and the relayer's public settings were requested; no order was posted.
+      expect(posted).toEqual(['https://relay.test/v1/quote', 'https://relay.test/v1/info']);
     });
   });
 });

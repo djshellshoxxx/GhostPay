@@ -14,7 +14,7 @@ export function redactDiagnostics(value, limit = 1_000) {
   return text.slice(0, limit);
 }
 
-/** Redacts secrets in ONE line of text, keeping its length structure (for live output). Callers pass single lines. */
+/** Redacts secrets in ONE line of text (for live output). Callers pass single lines. */
 export function redactStream(value) {
   let text = String(value ?? '');
   for (const pattern of SECRET_PATTERNS) {
@@ -51,7 +51,7 @@ export function createLineRedactor(write) {
       }
     },
     end() {
-      if (pending.length > 0 && !dropping) write(redactStream(pending));
+      if (pending.length > 0 && !dropping) write(redactStream(pending.replace(/\r$/, '')));
       pending = '';
       dropping = false;
     },
