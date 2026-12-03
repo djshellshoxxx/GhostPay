@@ -78,7 +78,8 @@ function record(value: unknown, keys: readonly string[], name: string): Record<s
 
 /** Strictly validates and canonicalizes the signed receipt payload. */
 export function validateReceiptPayload(value: unknown): ReceiptPayload {
-  const o = record(value, PAYLOAD_KEYS, 'Receipt payload');
+  // Snapshot own data once: accessors must not return one value to a check and another to the result.
+  const o = { ...record(value, PAYLOAD_KEYS, 'Receipt payload') };
   if (o.version !== 1) throw new SignedReceiptError('VERSION');
   if (typeof o.invoiceDigest !== 'string' || !DIGEST.test(o.invoiceDigest)) throw new SignedReceiptError('DIGEST');
   if (!Number.isSafeInteger(o.chainId) || (o.chainId as number) <= 0) throw new SignedReceiptError('CHAIN');
@@ -89,7 +90,11 @@ export function validateReceiptPayload(value: unknown): ReceiptPayload {
   if (BigInt(o.amountMinorUnits) > MAX_AMOUNT) throw new SignedReceiptError('AMOUNT_RANGE');
   if (!Number.isSafeInteger(o.issuedAt) || (o.issuedAt as number) <= 0) throw new SignedReceiptError('ISSUE_TIME');
   if (typeof o.signerPublicKey !== 'string' || !PUBKEY.test(o.signerPublicKey)) throw new SignedReceiptError('SIGNER_KEY');
-  secp256k1.Point.fromHex(o.signerPublicKey);
+  try {
+    secp256k1.Point.fromHex(o.signerPublicKey);
+  } catch {
+    throw new SignedReceiptError('SIGNER_KEY');
+  }
   // All public values use one representation, avoiding semantically equivalent signed variants.
   if (o.invoiceDigest !== o.invoiceDigest.toLowerCase() || o.txHash !== o.txHash.toLowerCase() ||
       o.stealthAddress !== o.stealthAddress.toLowerCase() || o.asset !== o.asset.toLowerCase() ||
