@@ -75,3 +75,13 @@ Not run:
 5. A browser network-egress audit (Playwright request interception) and a mobile device benchmark.
 6. A human cryptographic review of the DLEQ instantiation and transcripts. Verify the RFC 9497 structure citation.
 7. Blocked items: revisit only after P13/P14 qualify commitments or notes, or after a reviewed SNARK/state-proof stack is approved.
+
+## Lead integration note (2026-12-03, integration lease generation 80)
+
+The owner's 2026-12-03 consolidation directive authorizes merging mature privacy work that stays dormant. This
+package is merged to `main` as a dormant workspace: no app imports it, nothing activates it, and it ships in no
+build. An independent AI review (not a professional audit) found no blocking crypto flaw and one medium issue, M1:
+single-use replay keys were retained only until the prover-chosen `expiresAt`. M1 is fixed with a regression test
+in the lead's integration commit. Still open, and blockers before any mounting: L1 (secrets as raw `Uint8Array`
+instead of SecretBox/SecretScalar), L2 (an export guard for stealth receipts), and I4 (do not expose the injectable
+RNG to app callers).
