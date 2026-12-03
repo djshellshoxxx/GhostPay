@@ -333,6 +333,45 @@ describe('Sweep', () => {
     expect(screen.queryByRole('button', { name: SIGN_DIRECT })).toBeNull();
   });
 
+  it('no relayer request, including the public-settings read, fires before the user asks for a quote or to sign', async () => {
+    const posted: string[] = [];
+    const fetchFn: Services['fetchFn'] = (url) => {
+      posted.push(new URL(url).pathname);
+      if (url.endsWith('/v1/quote')) return Promise.resolve(new Response(JSON.stringify({ fee: '25000', feeTo: FAKE_FEE_RECIPIENT, expiresAt: 1_800_000_100, quoteToken: 'tok' })));
+      if (url.endsWith('/v1/info')) return Promise.resolve(new Response('{}'));
+      return Promise.resolve(new Response(JSON.stringify({ txHash: `0x${'34'.repeat(32)}` }), { status: 200 }));
+    };
+    const user = await toSweep({ relayer: true, fetchFn });
+    await screen.findByText('5 USDC');
+    await user.type(screen.getByLabelText('Destination address (your own wallet)'), DEST);
+    expect(posted).toEqual([]);
+    await user.click(screen.getByRole('button', { name: 'Get relayer quote' }));
+    await screen.findByText(/Relayer fee: 0\.025 USDC/);
+    expect(posted).toEqual(['/v1/quote']);
+    await user.click(screen.getByRole('button', { name: 'Sign and submit to relayer' }));
+    await screen.findAllByText('Submitted');
+    expect(posted).toEqual(['/v1/quote', '/v1/info', '/v1/sweep']);
+  });
+
+  it('a relayer URL changed after the page opened stops the relayed sweep before any relayer request, the settings read included', async () => {
+    const posted: string[] = [];
+    const fetchFn: Services['fetchFn'] = (url) => {
+      posted.push(new URL(url).pathname);
+      if (url.endsWith('/v1/quote')) return Promise.resolve(new Response(JSON.stringify({ fee: '25000', feeTo: FAKE_FEE_RECIPIENT, expiresAt: 1_800_000_100, quoteToken: 'tok' })));
+      return Promise.resolve(new Response('{}'));
+    };
+    const user = await toSweep({ relayer: true, fetchFn });
+    await screen.findByText('5 USDC');
+    await user.type(screen.getByLabelText('Destination address (your own wallet)'), DEST);
+    await user.click(screen.getByRole('button', { name: 'Get relayer quote' }));
+    await screen.findByText(/Relayer fee: 0\.025 USDC/);
+    // Another tab points the relayer elsewhere: the page's authorization was for the URL it was opened with.
+    window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ rpcUrls: { '84532': 'https://rpc.test' }, relayerUrl: 'https://other-relay.test' }));
+    await user.click(screen.getByRole('button', { name: 'Sign and submit to relayer' }));
+    expect((await screen.findAllByText(/Nothing was sent: the RPC, relayer or scan privacy settings changed/)).length).toBeGreaterThan(0);
+    expect(posted).toEqual(['/v1/quote']);
+  });
+
   it('relayer path: shows the quoted fee and net, then signs and submits', async () => {
     const posted: string[] = [];
     const fetchFn: Services['fetchFn'] = (url) => {
