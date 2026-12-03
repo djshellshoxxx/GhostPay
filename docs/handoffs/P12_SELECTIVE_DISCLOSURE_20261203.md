@@ -1,0 +1,77 @@
+# Handoff: P12 selective disclosure (isolated, dormant), 2026-12-03
+
+- Branch: `future/p12-selective-disclosure-isolated`
+- Base main: `09af80e3412f94eda138c331cc270cfe7b6de1aa`
+- Code head: `fefc9cff70817f5ed738180939d3cca168b01896`. This handoff is the next commit on top of it.
+- Scope: experimental only. No app import, route, deployment, fee or main merge. Nothing here is audited.
+
+## Allowed paths (exclusive claim, ACTIVE_WORK entry 2026-12-03)
+
+- `packages/selective-disclosure/**`
+- `docs/future/modules/P12-selective-disclosure-proofs/**`
+- `docs/handoffs/P12_SELECTIVE_DISCLOSURE_*.md`
+- Additive rows only, nothing else in these shared files:
+  - `package-lock.json` (workspace entry)
+  - `THIRD_PARTY.md` (internal package row)
+  - `.claude/skills/ghostpay-package-map/PACKAGE_MAP.md` (regenerated)
+
+Never touch:
+- `apps/**`
+- P14 pool packages (#799 #802–#805 #807 #808 #816, #801)
+- `packages/ux-receipts`, `invoice-schema` or `core-crypto` (reuse them read-only)
+- CI or workflows
+- contracts
+
+## Delivered
+
+| Capability | State |
+|---|---|
+| S1 `ghostpay.sd.stealth-receipt` v1: DLEQ NIZK (the only ZK component) + EIP-191 control signature + read-only evidence port | Qualified (2 AI reviews + fuzz, findings repaired) |
+| S2 `ghostpay.sd.invoice-fields` v1: salted SHA-256 commitments + issuer/holder signatures, invoice adapter | Qualified |
+| S3 `ghostpay.sd.key-possession` v1: EIP-191 possession signature | Qualified |
+| Strict canonical envelope, context snapshot, freshness bounded by the challenge, single-use replay store, fixed reason codes, claims and non-claims | Qualified |
+| Benchmarks: Node 22 + headless Chromium 158, synthetic data | Measured: medians in ms; see `bench/RESULTS.md` |
+| Minimum balance, minimum amount, view-grade receipts, payer receipts, shielded receipts | Blocked (DESIGN §6) |
+
+Documents:
+- `packages/selective-disclosure/docs/DESIGN.md`: ADR, catalog, threat model, blockers
+- `docs/REVIEW_LOG.md`
+- `bench/RESULTS.md`
+- `docs/future/modules/P12-selective-disclosure-proofs/REQUIREMENTS.md`: matrix
+
+## Verified (fresh run at `fefc9cff`, this container)
+
+All commands run in `packages/selective-disclosure`:
+- `npx tsc -p tsconfig.json --noEmit`: clean
+- `npx eslint --config ../../eslint.config.js src`: clean
+- `npx vitest run --coverage`: 10 files, 295/295 passed. Coverage 96.71 stmt / 96.51 branch / 99.06 func / 98.71 line; thresholds 95/90/95/95 unchanged.
+- `npm run build`: ok.
+
+Repository-level checks:
+- `node bench/bench.mjs` and `node bench/browser.mjs`: all assertions pass.
+- `bash scripts/scan-secrets.sh`: OK.
+- `node scripts/agent/package-map.mjs --check`: current.
+- Dormancy: no file outside the package imports `@ghostpay/selective-disclosure`.
+
+Not run:
+- The full monorepo suite: the lockfile change widens affected checks to every workspace, so hosted CI on the PR is the gate.
+- The anvil and forge suites, since no contracts were touched.
+- Any mobile device measurement or human audit.
+
+## Decisions
+
+- No ZK beyond the DLEQ proof. Every other statement is labelled by its real method.
+- Noble 2.4.0 only. viem is used as a devDependency, for differential tests only.
+- Signatures use EIP-191, not EIP-712, so no typed-data encoder is needed. Wallets that return v ∈ {0,1} are rejected.
+- S1 derivation and DLEQ claims require a pinned payee. Announcement authenticity is never claimed.
+- A memo containing line breaks is not representable in S2 v1. Invoices with more than about 33 line items exceed the 120-leaf cap.
+
+## Next actions (highest value first)
+
+1. Owner decision: whether F05 should consume this provider. Integration belongs to F05 and stays dormant until then.
+2. S3 v2 with an EIP-4361 (SIWE) message, binding the verifier origin. This closes the relay-phishing residual.
+3. A reference `AnnouncementEvidencePort` adapter that reads logs through the existing chain-adapters RPC layer, with two-RPC cross-checking and reorg re-verification. It must stay read-only and stay out of the app.
+4. S2 v2: an escape scheme for multi-line strings, and chunked attestations for large invoices.
+5. A browser network-egress audit (Playwright request interception) and a mobile device benchmark.
+6. A human cryptographic review of the DLEQ instantiation and transcripts. Verify the RFC 9497 structure citation.
+7. Blocked items: revisit only after P13/P14 qualify commitments or notes, or after a reviewed SNARK/state-proof stack is approved.
