@@ -7,4 +7,4 @@
 5. `random()` fills raw bytes; it is not a scalar generator (use `core-crypto` `randomScalar` for secp256k1 scalars).
 6. Behaviour in browsers (structured clone into a real Worker / IndexedDB) is asserted only in Node 22 (`structuredClone`, `MessageChannel`); no Playwright run.
 
-7. `wipe()` skips detached (transferred) views and no longer stops at the first failing entry: every later buffer is still zeroed and the first error is rethrown afterwards. `withScope()` swallows a late rejection of a misused async callback (like `use()`) and also detects callable thenables.
+7. `wipe()` skips only views whose buffer is detached (transferred); an out-of-bounds view of an attached resizable buffer still throws and is reported, after every other entry was zeroed (the first error is rethrown). `withScope()` and `use()` swallow a late rejection of a misused async callback only for genuine `Promise`s (other thenables still raise ASYNC_IN_SYNC_USE but their `then` is never called, so a lazy one is not started).

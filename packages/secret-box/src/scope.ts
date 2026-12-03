@@ -104,10 +104,13 @@ export function withScope<T>(fn: (scope: SecretScope) => T): T {
     if (isThenable(result)) {
       // The async body already started and may still reject (e.g. DISPOSED from track() on the closed
       // scope); swallow that so the only observable failure is ASYNC_IN_SYNC_USE (audit L-4).
-      try {
-        result.then(undefined, noop);
-      } catch {
-        /* a throwing `then` is ignored; we are about to throw anyway */
+      // Only a genuine Promise is touched: calling then() on an arbitrary thenable would start a lazy one.
+      if (result instanceof Promise) {
+        try {
+          result.then(undefined, noop);
+        } catch {
+          /* a throwing `then` is ignored; we are about to throw anyway */
+        }
       }
       throw new SecretBoxError('ASYNC_IN_SYNC_USE', 'withScope() callback returned a promise; use withScopeAsync()');
     }

@@ -35,14 +35,42 @@ const MAX_RANDOM = 65_536;
 /** Intrinsic `fill` captured at load; never looked up on the (possibly attacker-shaped) buffer. */
 const TYPED_FILL = (Reflect.getPrototypeOf(Uint8Array.prototype) as { fill: (this: Uint8Array, v: number) => Uint8Array }).fill;
 
+/** The captured `%TypedArray%.prototype`; its accessors are only ever invoked via `.call(view)` (audit L-2). */
+const TYPED_PROTO = Reflect.getPrototypeOf(Uint8Array.prototype) as object;
+
 /**
- * Intrinsic `%TypedArray%.prototype.byteLength` getter captured at load. It returns 0 for a view whose
- * buffer was detached (transferred), where `fill` would throw, and is never read off the buffer itself.
+ * Intrinsic getters captured at load, never read off the (possibly attacker-shaped) view or buffer:
+ * `%TypedArray%.prototype.buffer`, `ArrayBuffer.prototype.detached`, and `byteLength` (fallback for
+ * engines without `detached`; it is 0 for a detached view where `fill` would throw).
  */
-// eslint-disable-next-line @typescript-eslint/unbound-method -- a getter, only ever invoked via .call(view)
-const TYPED_BYTE_LENGTH = Object.getOwnPropertyDescriptor(Reflect.getPrototypeOf(Uint8Array.prototype), 'byteLength')?.get as
-  | ((this: Uint8Array) => number)
-  | undefined;
+/* eslint-disable @typescript-eslint/unbound-method -- getters, only ever invoked via .call(...) */
+const TYPED_BUFFER = Object.getOwnPropertyDescriptor(TYPED_PROTO, 'buffer')?.get as ((this: Uint8Array) => unknown) | undefined;
+const AB_DETACHED = Object.getOwnPropertyDescriptor(ArrayBuffer.prototype, 'detached')?.get as ((this: unknown) => unknown) | undefined;
+const TYPED_BYTE_LENGTH = Object.getOwnPropertyDescriptor(TYPED_PROTO, 'byteLength')?.get as ((this: Uint8Array) => number) | undefined;
+/* eslint-enable @typescript-eslint/unbound-method */
+
+/**
+ * True only when the view's buffer was really detached (transferred). An out-of-bounds view of a still
+ * attached resizable buffer also reads `byteLength` 0 but still holds secret bytes, so it is NOT skipped:
+ * `fill` throws on it and the error is reported. A non-TypedArray returns false (so `fill` throws).
+ */
+function isDetachedView(b: Uint8Array): boolean {
+  if (TYPED_BUFFER !== undefined && AB_DETACHED !== undefined) {
+    let buf: unknown;
+    try {
+      buf = TYPED_BUFFER.call(b);
+    } catch {
+      return false;
+    }
+    try {
+      return AB_DETACHED.call(buf) === true;
+    } catch {
+      return false; // e.g. SharedArrayBuffer: never detached
+    }
+  }
+  return TYPED_BYTE_LENGTH !== undefined && TYPED_BYTE_LENGTH.call(b) === 0;
+}
+
 export const noop = (): void => undefined;
 
 export function isThenable(v: unknown): v is PromiseLike<unknown> {
@@ -54,8 +82,10 @@ export function isThenable(v: unknown): v is PromiseLike<unknown> {
 }
 
 /**
- * Overwrites every buffer with zeros. `null`/`undefined` entries and detached (transferred) views are
- * skipped: a detached view holds nothing to wipe, and it must not stop the later buffers being zeroed.
+ * Overwrites every buffer with zeros. `null`/`undefined` entries and views whose buffer is detached
+ * (transferred) are skipped: a detached view holds nothing to wipe, and it must not stop the later buffers
+ * being zeroed. An out-of-bounds view of an attached resizable buffer is NOT skipped: it throws and is
+ * reported after every other entry was wiped.
  *
  * @param buffers Buffers to clear.
  * @security Zeroing uses the `%TypedArray%.prototype.fill` intrinsic captured at module load, so a
@@ -69,8 +99,7 @@ export function wipe(...buffers: readonly (Uint8Array | null | undefined)[]): vo
   for (const b of buffers) {
     if (b === null || b === undefined) continue;
     try {
-      // byteLength is 0 for a detached view (and for an empty one, where fill is a no-op anyway).
-      if (TYPED_BYTE_LENGTH !== undefined && TYPED_BYTE_LENGTH.call(b) === 0) continue;
+      if (isDetachedView(b)) continue; // nothing left to wipe after a transfer
       TYPED_FILL.call(b, 0);
     } catch (e) {
       // Keep going so every later buffer is still zeroed; report the first failure afterwards.
@@ -195,10 +224,13 @@ export class SecretBox {
       if (isThenable(r)) {
         // The async body already started and may still reject; swallow that rejection so the
         // only observable failure is the ASYNC_IN_SYNC_USE error below (audit L-4).
-        try {
-          r.then(undefined, noop);
-        } catch {
-          /* a throwing `then` is ignored; we are about to throw anyway */
+        // Only a genuine Promise is touched: calling then() on an arbitrary thenable would start a lazy one.
+        if (r instanceof Promise) {
+          try {
+            r.then(undefined, noop);
+          } catch {
+            /* a throwing `then` is ignored; we are about to throw anyway */
+          }
         }
         throw new SecretBoxError('ASYNC_IN_SYNC_USE', 'use() callback returned a promise; use useAsync()');
       }

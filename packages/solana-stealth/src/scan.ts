@@ -38,20 +38,43 @@ function checkAbort(signal?: AbortSignal): void {
 }
 
 /**
- * Longest base58 instruction `data` string {@link memosOf} will decode. A Solana transaction is at most
- * 1232 bytes (about 1,700 base58 characters), so anything longer cannot be a real memo. `base58.decode`
- * is quadratic, so the length is checked BEFORE decoding: a hostile RPC must not freeze the tab (R2-10).
+ * Longest base58 instruction `data` string {@link memosOf} will decode. A legacy or v0 transaction (the
+ * only versions `getTransaction` requests, `maxSupportedTransactionVersion: 0`) is at most 1232 bytes
+ * (PACKET_DATA_SIZE), about 1,700 base58 characters, so longer data cannot be a real memo. No GhostPay
+ * announcement exceeds 394 base58 characters (MAX_MEMO_LEN 96, so at most 288 UTF-8 bytes), so the cap stays
+ * safe if larger transaction versions are ever requested. `base58.decode` is quadratic, so lengths are
+ * checked BEFORE decoding: a hostile RPC must not freeze the tab (R2-10).
  */
 export const MAX_MEMO_B58_CHARS = 1700;
 
-/** Memo texts of the transaction's top-level memo instructions (inner CPI memos are ignored). */
+/** Most memo instructions {@link memosOf} decodes per transaction (Solana MAX_INSTRUCTION_TRACE_LENGTH). */
+export const MAX_MEMO_INSTRUCTIONS_PER_TX = 64;
+
+/**
+ * Most base58 characters {@link memosOf} decodes in total per transaction. All memo data of one
+ * legacy/v0 transaction (at most 1232 bytes) is at most 1,683 base58 characters, plus at most one
+ * character of rounding per chunk over at most {@link MAX_MEMO_INSTRUCTIONS_PER_TX} chunks. A per-
+ * instruction cap alone is bypassed by thousands of at-cap instructions in one hostile response.
+ */
+export const MAX_MEMO_B58_CHARS_PER_TX = MAX_MEMO_B58_CHARS + MAX_MEMO_INSTRUCTIONS_PER_TX;
+
+/**
+ * Memo texts of the transaction's top-level memo instructions (inner CPI memos are ignored). Decode work
+ * is bounded per instruction and per transaction; anything over budget is skipped, never thrown, so one
+ * hostile transaction cannot abort the scan.
+ */
 export function memosOf(tx: RpcTransaction): string[] {
   const out: string[] = [];
   const decoder = new TextDecoder('utf-8', { fatal: true });
+  let charsLeft = MAX_MEMO_B58_CHARS_PER_TX;
+  let decodesLeft = MAX_MEMO_INSTRUCTIONS_PER_TX;
   for (const ix of tx.instructions) {
     const program = tx.accountKeys[ix.programIdIndex];
     if (program === undefined || !SCANNED_MEMO_PROGRAMS.includes(program as never)) continue;
     if (ix.data.length > MAX_MEMO_B58_CHARS) continue;
+    if (decodesLeft === 0 || ix.data.length > charsLeft) break;
+    decodesLeft--;
+    charsLeft -= ix.data.length;
     try {
       out.push(decoder.decode(base58.decode(ix.data)));
     } catch {

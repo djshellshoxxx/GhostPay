@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { SecretBox, wipe } from './secretBox.js';
 import { withScope } from './scope.js';
+import { SecretBoxError } from './secretBox.js';
 
 const KEY = Uint8Array.from({ length: 32 }, (_, i) => 0xa0 + i);
 
@@ -67,5 +68,43 @@ describe('detached (transferred) buffers (R2-1)', () => {
       wipe(...bufs);
       for (const b of live) expect(b.every((x) => x === 0)).toBe(true);
     }
+  });
+
+  it('does NOT skip an out-of-bounds view of an attached resizable buffer (#2)', () => {
+    // ES2024 resizable buffers are not in the ES2022 lib this workspace compiles against.
+    const RabCtor = ArrayBuffer as unknown as new (n: number, o: { maxByteLength: number }) => ArrayBuffer & { resize(n: number): void };
+    const rab = new RabCtor(32, { maxByteLength: 64 });
+    const v = new Uint8Array(rab, 0, 32).fill(0xab);
+    rab.resize(16); // v is now out of bounds: byteLength reads 0 but the buffer is NOT detached
+    const z = Uint8Array.of(2, 2, 2);
+    expect(() => wipe(v, z)).toThrow(TypeError);
+    expect([...z]).toEqual([0, 0, 0]);
+    let err: unknown;
+    try {
+      withScope((sc) => {
+        sc.track(v);
+        return 'ok';
+      });
+    } catch (e) {
+      err = e;
+    }
+    expect(err).toBeInstanceOf(SecretBoxError);
+    expect((err as SecretBoxError).code).toBe('INVALID_INPUT');
+  });
+
+  it('zeroes a SharedArrayBuffer-backed view (#2)', () => {
+    const v = new Uint8Array(new SharedArrayBuffer(4)).fill(7);
+    wipe(v);
+    expect([...v]).toEqual([0, 0, 0, 0]);
+  });
+
+  it('keeps zeroing after several bad entries and rethrows the first error (#4)', () => {
+    const a = Uint8Array.of(1, 2);
+    const z = Uint8Array.of(2, 2, 2);
+    expect(() =>
+      wipe(a, {} as unknown as Uint8Array, new Proxy(Uint8Array.of(5), {}) as unknown as Uint8Array, z),
+    ).toThrow(TypeError);
+    expect([...a]).toEqual([0, 0]);
+    expect([...z]).toEqual([0, 0, 0]);
   });
 });

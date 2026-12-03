@@ -2,7 +2,15 @@ import { describe, expect, it } from 'vitest';
 import { base58 } from '@scure/base';
 import { MEMO_PROGRAM, SYSTEM_PROGRAM } from './programs.js';
 import { MockRpc } from './rpc.mock.testutil.js';
-import { fetchAnnouncements, memosOf, MAX_MEMO_B58_CHARS } from './scan.js';
+import { deriveStealthKeysFromSeed } from './keys.js';
+import { encodeAnnouncementMemo, parseAnnouncementMemo } from './announcement.js';
+import {
+  fetchAnnouncements,
+  memosOf,
+  MAX_MEMO_B58_CHARS,
+  MAX_MEMO_B58_CHARS_PER_TX,
+  MAX_MEMO_INSTRUCTIONS_PER_TX,
+} from './scan.js';
 import type { RpcTransaction } from './rpc.js';
 
 // A real Solana transaction is at most 1232 bytes (~1700 base58 chars). A hostile RPC can return far more,
@@ -45,14 +53,14 @@ describe('solana scan: oversized memo instruction data from a hostile RPC', () =
     expect(ms).toBeLessThan(250);
   }, 120_000);
 
-  it('still decodes a legitimate memo at and just under the bound', () => {
+  it('decodes a short legitimate memo (well under the per-instruction cap)', () => {
     const text = 'gpst1:hello';
     const enc = base58.encode(new TextEncoder().encode(text));
     expect(enc.length).toBeLessThanOrEqual(MAX_MEMO_B58_CHARS);
     expect(memosOf(txWith(enc))).toEqual([text]);
   });
 
-  it('drops data one char over the bound and keeps data exactly at it (seeded fuzz of lengths)', () => {
+  it('drops data over the per-instruction cap, fast (seeded fuzz of lengths)', () => {
     let s = 99;
     for (let i = 0; i < 25; i++) {
       s = (Math.imul(s, 1103515245) + 12345) >>> 0;
@@ -82,4 +90,71 @@ describe('solana scan: oversized memo instruction data from a hostile RPC', () =
     expect(out).toEqual([]);
     expect(performance.now() - t0).toBeLessThan(250);
   }, 120_000);
+
+  it('pins the per-instruction boundary: exactly the cap is decoded, one over is skipped (#5)', () => {
+    // Leading '1's decode in linear time to NUL bytes, which are valid UTF-8.
+    expect(memosOf(txWith('1'.repeat(MAX_MEMO_B58_CHARS)))).toEqual(['\u0000'.repeat(MAX_MEMO_B58_CHARS)]);
+    expect(memosOf(txWith('1'.repeat(MAX_MEMO_B58_CHARS + 1)))).toEqual([]);
+  });
+});
+
+/** A tx with many memo instructions: the per-instruction cap alone does not bound the per-tx work. */
+function manyMemos(datas: readonly string[]): RpcTransaction {
+  return {
+    ...txWith(''),
+    instructions: datas.map((data) => ({ programIdIndex: 2, accounts: [], data })),
+  };
+}
+
+describe('solana scan: per-transaction decode budget (R2-10 bypass)', () => {
+  it('(a) 1000 at-cap instructions yield exactly one memo (the rest exceed the char budget)', () => {
+    const memos = memosOf(manyMemos(Array.from({ length: 1000 }, () => '1'.repeat(MAX_MEMO_B58_CHARS))));
+    expect(memos).toEqual(['\u0000'.repeat(MAX_MEMO_B58_CHARS)]);
+  });
+
+  it('(b) 65 short valid memo instructions yield exactly the instruction cap', () => {
+    const a = base58.encode(new TextEncoder().encode('a'));
+    const memos = memosOf(manyMemos(Array.from({ length: 65 }, () => a)));
+    expect(MAX_MEMO_INSTRUCTIONS_PER_TX).toBe(64);
+    expect(memos).toEqual(Array.from({ length: MAX_MEMO_INSTRUCTIONS_PER_TX }, () => 'a'));
+  });
+
+  it('exposes consistent constants', () => {
+    expect(MAX_MEMO_B58_CHARS_PER_TX).toBe(MAX_MEMO_B58_CHARS + MAX_MEMO_INSTRUCTIONS_PER_TX);
+  });
+
+  it('(c) 1000 pseudo-random at-cap instructions: memosOf and fetchAnnouncements stay under 250 ms', async () => {
+    const datas = Array.from({ length: 1000 }, (_, i) => hostileBase58(MAX_MEMO_B58_CHARS, 1000 + i));
+    const t0 = performance.now();
+    memosOf(manyMemos(datas));
+    expect(performance.now() - t0).toBeLessThan(250);
+
+    const rpc = new MockRpc({
+      getSlot: () => 100,
+      getSignaturesForAddress: () => [{ signature: SIG, slot: 10, err: null }],
+      getTransaction: () => ({
+        slot: 10,
+        transaction: {
+          signatures: [SIG],
+          message: {
+            accountKeys: [payer, SYSTEM_PROGRAM, MEMO_PROGRAM],
+            instructions: datas.map((data) => ({ programIdIndex: 2, accounts: [], data })),
+          },
+        },
+        meta: { err: null, preBalances: [0, 0, 0], postBalances: [0, 0, 0] },
+      }),
+    });
+    const t1 = performance.now();
+    const out = [];
+    for await (const r of fetchAnnouncements(rpc, { fromSlot: 0n, toSlot: 100n, maxPages: 3 })) out.push(r);
+    expect(performance.now() - t1).toBeLessThan(250);
+  }, 120_000);
+
+  it('(d) a real gpst1 announcement after one small unrelated memo is still returned', () => {
+    const memo = encodeAnnouncementMemo(deriveStealthKeysFromSeed(Uint8Array.from({ length: 32 }, (_, i) => i + 1)).viewPublicKey, 5);
+    const enc = (t: string): string => base58.encode(new TextEncoder().encode(t));
+    const memos = memosOf(manyMemos([enc('hello'), enc(memo)]));
+    expect(memos).toEqual(['hello', memo]);
+    expect(parseAnnouncementMemo(memos[1] ?? '')).not.toBeNull();
+  });
 });

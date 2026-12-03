@@ -86,4 +86,12 @@ describe('withScope async misuse (R2-2)', () => {
     }
     expect(codeOf(err)).toBe('ASYNC_IN_SYNC_USE');
   });
+
+  it('does not start a lazy non-promise thenable (#7): then() is never called', () => {
+    let called = 0;
+    const lazy = { then(): void { called++; } };
+    expect(() => withScope(() => lazy)).toThrow(SecretBoxError);
+    expect(() => SecretBox.copyOf(Uint8Array.of(1)).use(() => lazy)).toThrow(SecretBoxError);
+    expect(called).toBe(0);
+  });
 });

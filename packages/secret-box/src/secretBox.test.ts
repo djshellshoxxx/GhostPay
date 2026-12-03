@@ -262,6 +262,30 @@ describe('wipe intrinsic (L-2)', () => {
     SecretBox.copyOf(own);
     expect([...own]).toEqual([0, 0]);
   });
+
+  it('is not fooled by an overridden byteLength getter (subclass or own property)', () => {
+    class Evil extends Uint8Array {
+      public override get byteLength(): number {
+        return 0;
+      }
+    }
+    const e = new Evil([1, 2, 3]);
+    wipe(e);
+    expect([...e]).toEqual([0, 0, 0]);
+    const u = Uint8Array.of(1, 2, 3);
+    Object.defineProperty(u, 'byteLength', { get: () => 0 });
+    wipe(u);
+    expect([...u]).toEqual([0, 0, 0]);
+  });
+
+  it('is not fooled by an overridden buffer property reporting a detached buffer', () => {
+    const dead = new ArrayBuffer(4) as ArrayBuffer & { transfer(): ArrayBuffer }; // ES2024, not in the ES2022 lib
+    dead.transfer();
+    const u2 = Uint8Array.of(1, 2, 3);
+    Object.defineProperty(u2, 'buffer', { get: () => dead });
+    wipe(u2);
+    expect([...u2]).toEqual([0, 0, 0]);
+  });
 });
 
 describe('use() with async callback (L-4)', () => {
