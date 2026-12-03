@@ -5463,3 +5463,8 @@ Acceptance: package stays dormant (no app importer, shipped manifest pins no con
 CT-1 encrypted input and decryption evidence rejected when malformed, mismatched or unsupported, with fail-first tests;
 privacy mode bound to signed terms with no silent downgrade; research, protocol comparison, ADR and hybrid go/no-go
 source-pinned; no contract, circuit or new cryptography; thresholds unchanged.
+Update (Phase C committed `402eff33`): paths also include `src/backends/zama-sdk.ts` (FHE key pins), `errors.ts`,
+`future/p13/{copy,errors,boundary.test}.ts`, `package.json` (exact `@noble/*` 2.4.0, dev `@fhevm/sdk` 0.13.2) and the lockfile
+workspace entry, `scripts/`, `bench/`, `src/fixtures/`, `src/*.testutil.ts`, `docs/future/modules/P13-confidential-amounts/evidence/`,
+proposed `docs/adr/ADR-0030-p13-confidential-amount-modes.md` with an ADR-LOG pointer, and dated corrections to the
+2026-11-25 P13 handoff and IMPLEMENTATION.md. Blocked: Hardhat suite (solc 0.8.28 execution refused by session policy).
