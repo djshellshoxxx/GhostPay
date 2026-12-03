@@ -45,7 +45,7 @@ Status values:
 |---|---|---|---|
 | R1 | Explicit role separation | Met (package) | `roles.ts` frozen tables: `ROLE_PURPOSES`, `ROLE_SECRET_NEEDS`, `ROLE_PUBLIC_BINDING`. U: `roles.test.ts`. |
 | R2 | Least-privilege interfaces | Met (package) | `KeyMaterialPort.lend(roles)` lends exactly `ROLE_SECRET_NEEDS[role]`; U checks the lent roles per operation. A view operation never receives the spend or invoice secret. Spend operations need both spend and view (ADR-0001 scheme 1). |
-| R3 | Compile-time role validation | Met (package) | T: `types.compile.test.ts` covers `SecretHandle<R>`, `ScopedKeyOperation<T, P>`, `KeyGrantV1<R>` and `use()` with `NoInfer`. A mutation that loosens the handle type makes 9 directives unused, so the typecheck fails. Limit: casts, `any` and loosely typed operations bypass it, and runtime checks stay authoritative. |
+| R3 | Compile-time role validation | Met (package) | T: `types.compile.test.ts` covers `SecretHandle<R>`, `ScopedKeyOperation<T, P>`, `KeyGrantV1<R>` and `use()` with `NoInfer`. A mutation that loosens the handle type makes 9 directives unused, so the typecheck fails. Limit: casts, `any`, role-erased or union-typed handles, and operations with a union or default purpose type bypass it. Runtime checks stay authoritative; the re-verification confirmed that runtime refuses these cases. |
 | R4 | Runtime role validation | Met (package) | U: role, purpose, operation-registry, profile, epoch and public-key binding checks happen before `lend`. B: `ROLE_MISMATCH`. |
 | R5 | Domain separation only where a reviewed spec requires it | Met | R: no new cryptographic domain. `SIGNING_DOMAIN`, `RECEIPT_DOMAIN` and scheme 1 are reused unchanged; new labels are an open owner decision. |
 | R6 | Reject cross-role misuse and unsupported formats | Met (package) | U: `ROLE_KEY_REUSE` (equal or negated x-coordinate), `PERSONA_KEY_REUSE`, `UNSUPPORTED_VERSION`, `INVALID_DESCRIPTOR`, `OVERSIZED`. Fuzz (below). |
@@ -72,6 +72,7 @@ the table.
 | Bug-hunt repairs | `fcb7a37e` | Independent bug hunt of every public API at `ef7941ce` | 27 RED → green (`hardening.regression.test.ts`). |
 | Security-review repairs | `f5ff4422` | Independent security review of `ef7941ce` | 8 RED → green (`review.regression.test.ts`). |
 | Compile-time roles | `fa82f759` | Requirement R3 gap | 23 type errors RED → green. The mutation check described under R3 also passes. |
+| Proxy signals | this packet | Fresh re-verification of `f5ff4422` and `fa82f759` (separate model session) | 2 RED → green. See the re-verification table below. |
 
 ### Bug hunt at `ef7941ce` (H01–H20, S1–S7): all dispositions closed
 
@@ -103,6 +104,18 @@ the table.
 | I2 | Info | Spend needs an explicit user-action gate | Integration requirement (INTEGRATION.md section 3) |
 | I3 | Info | Match-timing oracle | Accepted: equivalent to the public view tag |
 | I4 | Info | Receipts accept any digest | Accepted: existing receipt attestation semantics, unchanged |
+
+### Re-verification at `fa82f759` (claims F1-F4, compile-time typing, retry and leakage)
+
+| Claim | Result | Note |
+|---|---|---|
+| F1 meta-address binding | Held | Swapped, negated and uppercase keys and getter-based input are refused, with 0 lends |
+| F2a genuine signals | **Broken on Node, fixed** | On Node 22 a `Proxy` around a genuine `AbortSignal` passed, because Node's `aborted` getter reads a symbol through the proxy. A lying trap hid an abort and ran caller code during the gate checks, never while secrets were lent. Fix: `util.types.isProxy` via `process.getBuiltinModule` before any read. U: 2 tests. B: Chromium rejects both proxies with its own brand check (`lyingProxyTraps: 0`). |
+| F2b and F3 stale publication | Held | Abort, deadline, expiry, `revokeAll` and key change during the run or before settle are all withheld. Re-entrant use gives `BUSY`. |
+| F4 key reuse | Held | Negated keys and keys with or without a persona are refused |
+| Compile-time typing | Held, limited | Union and default purpose types bypass it; runtime refuses (R3 limit) |
+| Retry and leakage | Held | Retryable codes are only `BUSY`, `HANDLE_LIMIT` and `DEADLINE`. A `DEADLINE` retry needs a fresh context (doc clarified). |
+| Info | Accepted | A spend handle is consumed when the port fails before calling back (`KEY_UNAVAILABLE`, then `HANDLE_CONSUMED`). This is fail-closed by design, because spend authority is never reused after any attempt. |
 
 ## 4. Commands (head of this branch)
 

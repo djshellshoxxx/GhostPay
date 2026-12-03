@@ -87,6 +87,9 @@ try {
   assert.ok(['KEY_UNAVAILABLE', 'EPOCH_MISMATCH'].includes(r.a05.acquireAfterLockStaleCtx));
   assert.ok(['KEY_UNAVAILABLE', 'EPOCH_MISMATCH'].includes(r.a05.acquireAfterLockFreshCtx));
   assert.equal(r.abort.code, 'ABORTED');
+  assert.equal(r.abort.lyingProxyCode, 'INVALID_INPUT');
+  assert.equal(r.abort.lyingProxyTraps, 0);
+  assert.equal(r.abort.transparentProxyCode, 'INVALID_INPUT');
   assert.deepEqual(foreign, [], 'no request may leave the local origin');
   assert.deepEqual(problems, []);
   console.log('P06 browser qualification: PASS');

@@ -171,6 +171,20 @@ async function run() {
   const ac = new AbortController();
   ac.abort();
   const aborted = await d.provider.use(v4, 'scan.check-announcement', must(checkAnnouncementOp(announcement())), d.ctx({ signal: ac.signal }));
+  // A Proxy around a genuine signal must be refused without running its traps (re-verification of F2a). The browser
+  // has no util.types.isProxy, so this checks the engine's own brand check.
+  let traps = 0;
+  const lying = new Proxy(ac.signal, {
+    get(target, key) {
+      traps += 1;
+      return typeof key === 'symbol' ? false : (Reflect.get(target, key, target) as unknown);
+    },
+  });
+  const proxyUse = await d.provider.use(v4, 'scan.check-announcement', must(checkAnnouncementOp(announcement())), d.ctx({ signal: lying }));
+  const transparent = d.provider.acquire(
+    grant('view', ['scan.check-announcement']),
+    d.ctx({ signal: new Proxy(new AbortController().signal, {}) }),
+  );
 
   return {
     view: { ok: viewOk, matches: viewValue?.matches === true, stealthAddressEqualsVector: viewValue?.stealthAddress === V.stealthAddress },
@@ -179,7 +193,7 @@ async function run() {
     a03: { ...a03, spreadCode: code(spreadUse), assignCode: code(assignUse) },
     a02: { viewHandleSignInvoice: code(wrongRole), spendFirstUse: code(spend1), spendSecondUse: code(spend2) },
     a05: { useAfterRevokeAll: code(afterRevoke), acquireAfterLockStaleCtx: code(afterLock), acquireAfterLockFreshCtx: code(afterLockFreshCtx) },
-    abort: { code: code(aborted) },
+    abort: { code: code(aborted), lyingProxyCode: code(proxyUse), lyingProxyTraps: traps, transparentProxyCode: code(transparent) },
   };
 }
 

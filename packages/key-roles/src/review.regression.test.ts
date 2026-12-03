@@ -3,9 +3,9 @@ import { describe, expect, it } from 'vitest';
 import { createInvoice, signerPublicKeyHex } from '@ghostpay/invoice-schema';
 import { describeKey, describeSessionPublic, validateDescriptorSet } from './descriptor.js';
 import { snapshotContext } from './context.js';
-import { signInvoiceOp, verifyStealthControlOp } from './operations.js';
+import { checkAnnouncementOp, signInvoiceOp, verifyStealthControlOp } from './operations.js';
 import { REFUSAL_CODES, type ModuleResult } from './result.js';
-import { SCOPE, SPEND, VIEW, announcement, fill, invoice, rig, signGrant, spendGrant } from './provider.testutil.js';
+import { SCOPE, SPEND, VIEW, announcement, fill, invoice, rig, signGrant, spendGrant, viewGrant } from './provider.testutil.js';
 
 function must<T>(r: ModuleResult<T>): T {
   if (!r.ok) throw new Error(r.code);
@@ -97,5 +97,30 @@ describe('session descriptors do not encode the lock/unlock count in key ids', (
       describeSessionPublic({ spendingPublicKey: hexOf(SPEND), viewingPublicKey: hexOf(VIEW), signerPublicKey: hexOf(fill(0x33)) }, { profileScope: SCOPE, epoch: 42 }),
     );
     expect(set.map((x) => x.keyId)).toEqual(['spend', 'view', 'invoice-sign']);
+  });
+});
+
+describe('re-verification of fa82f759: a Proxy around a genuine AbortSignal is refused', () => {
+  it('refuses a lying proxy over an aborted signal without running its traps or lending secrets', async () => {
+    const r = rig();
+    const h = must(r.provider.acquire(viewGrant(), r.ctx()));
+    const ac = new AbortController();
+    ac.abort();
+    let traps = 0;
+    const lying = new Proxy(ac.signal, {
+      get(target, key) {
+        traps += 1;
+        return typeof key === 'symbol' ? false : (Reflect.get(target, key, target) as unknown);
+      },
+    });
+    const res = await r.provider.use(h, 'scan.check-announcement', must(checkAnnouncementOp(announcement())), r.ctx({ signal: lying }));
+    expect(res).toMatchObject({ ok: false, code: 'INVALID_INPUT' });
+    expect(traps).toBe(0);
+    expect(r.port.calls).toHaveLength(0);
+  });
+
+  it('refuses even a transparent proxy', () => {
+    const proxied = new Proxy(new AbortController().signal, {});
+    expect(snapshotContext({ operationId: 'x', sessionEpoch: 1, signal: proxied, deadlineMs: 1 })).toBeUndefined();
   });
 });
