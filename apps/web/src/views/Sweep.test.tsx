@@ -3,6 +3,7 @@ import { ANNOUNCEMENT_TOPIC, ChainAdapterError, eip712DomainSeparator, erc20Abi,
 import { buildNativeMetadata, deriveStealthPayment } from '@ghostpay/core-crypto';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { SCAN_PRIVACY_KEY } from '../lib/scanPrivacy';
+import type { RpcClient } from '@ghostpay/chain-adapters';
 import userEvent from '@testing-library/user-event';
 import { decodeFunctionData, encodeAbiParameters, encodeFunctionData, encodeFunctionResult, keccak256, parseAbi, parseTransaction } from 'viem/utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -162,7 +163,13 @@ async function toSweep(opts: { balance?: bigint; native?: bigint; relayer?: bool
   // An optional independent second provider (L2-I4) with its own runtime-code table, answering the same chain data.
   const rpc2Inner = opts.secondaryCode === undefined ? undefined : withManifestChain(chainWithLogs(84532, 100, logs, extra(opts.balance ?? 5_000_000n, opts.native ?? 10n ** 17n, {})), { code: opts.secondaryCode });
   // Every request the second provider receives, so a test can assert it was never contacted (the client is cached).
-  const rpc2 = rpc2Inner === undefined ? undefined : { ...rpc2Inner, request: (m: string, p: readonly unknown[]) => { opts.secondAsked?.push(m); return rpc2Inner.request(m, p); } };
+  const rpc2: RpcClient | undefined = rpc2Inner === undefined ? undefined : {
+    ...rpc2Inner,
+    request: (m, p) => { opts.secondAsked?.push(m); return rpc2Inner.request(m, p); },
+    blockNumber: () => { opts.secondAsked?.push('blockNumber'); return rpc2Inner.blockNumber(); },
+    getBlock: (n) => { opts.secondAsked?.push('getBlock'); return rpc2Inner.getBlock(n); },
+    getLogs: (f) => { opts.secondAsked?.push('getLogs'); return rpc2Inner.getLogs(f); },
+  };
   const user = userEvent.setup();
   renderApp(makeServices({ loadManifest: opts.unsigned === true ? (id) => Promise.resolve({ status: 'loaded', manifest: backedManifest(id), trust: 'unsigned-dev', warning: 'UNSIGNED DEV MANIFEST (test)' }) : loaded, createRpc: (_c, url) => { opts.opened?.push(new URL(url).host); return Promise.resolve(rpc2 !== undefined && new URL(url).host === 'rpc2.test' ? rpc2 : withManifestChain(rpc, { code: opts.code ?? FAKE_CODE })); }, ...(opts.fetchFn === undefined ? {} : { fetchFn: opts.fetchFn }) }));
   await user.click(within(screen.getByRole('navigation', { name: 'Main' })).getByRole('button', { name: 'Scan and receive' }));
