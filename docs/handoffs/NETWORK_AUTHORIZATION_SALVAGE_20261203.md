@@ -44,6 +44,15 @@ system.
 | Grant idle expiry and permanent revocation on invalid clock | Deferred | Grant concept not on main; per-request clock check ported. |
 | `e2e/network-authorization.spec.ts`, AppShell/Policy/Registry network tests | Deferred | Exercise the deferred authority UI. |
 
+## Independent review (AI subagent, not a professional audit)
+
+Fixed: Esplora non-2xx replies are again classified by status without reading the error body
+(`readErrorBody: false`), and an exhausted block budget is `INVALID_RESPONSE` as on main, not `TRANSPORT_FAILURE`;
+`keepalive` is pinned to `false`. Kept by design (#251 fail-closed): a backwards wall-clock step or a reply completing
+after the deadline (e.g. tab sleep) fails as `TIMEOUT`; for a relayer submission or Esplora broadcast this is reported as
+uncertain and is never automatically resent. Residual (low): a hostile injected reader that ignores `cancel()` can keep
+up to `maxBytes` of buffered chunks reachable from its detached read; the caller still settles.
+
 ## Tests
 
 New/ported: `apps/web/src/lib/boundedRequest.test.ts`, `boundedRequest.browser.test.ts` (jsdom realm),

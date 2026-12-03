@@ -10,6 +10,11 @@ export interface BoundedRequestOptions {
   readonly timeoutMs: number;
   readonly maxBytes: number;
   readonly signal?: AbortSignal | undefined;
+  /**
+   * When false, a non-2xx reply returns at once with an empty body and its stream is cancelled unread, so a protocol
+   * that classifies by status never waits for, buffers or reclassifies a remote error page. Default true.
+   */
+  readonly readErrorBody?: boolean;
 }
 
 export interface BoundedResponse {
@@ -84,6 +89,7 @@ export async function boundedRequest(
       redirect: 'error',
       referrerPolicy: 'no-referrer',
       cache: 'no-store',
+      keepalive: false,
     });
     response = res;
     // The outer race may already have finished. Do not start a late body or leave it downloading.
@@ -95,6 +101,11 @@ export async function boundedRequest(
     if (res.redirected === true || (res.url !== undefined && res.url !== '' && new URL(res.url).href !== target.href) ||
         !Number.isInteger(res.status) || res.status < 200 || res.status > 599 || res.ok !== (res.status < 300)) {
       throw error('TRANSPORT');
+    }
+    if (!res.ok && options.readErrorBody === false) {
+      cancelQuietly(res.body);
+      completed = true;
+      return { status: res.status, ok: false, body: new Uint8Array(0) };
     }
     const declared = Number(res.headers.get('content-length'));
     if (Number.isFinite(declared) && declared > options.maxBytes) throw error('TOO_LARGE');
