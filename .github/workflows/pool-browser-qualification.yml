@@ -1,14 +1,28 @@
-# Disposable qualification branch only. No deployments, secrets, artifacts or cache writes.
+# Experimental shielded-pool qualification only. Local Anvil and insecure local artifacts; no deployments,
+# secrets, artifacts or cache writes. It qualifies the dormant source and never activates the feature.
 name: Shielded browser proof qualification
 on:
   pull_request:
-    branches: [test/pool-browser-acceptance-oracle-20261129]
+    branches: [main]
     types: [opened, synchronize, reopened]
+    paths:
+      - 'packages/pool-circuits/**'
+      - 'packages/pool-prover/**'
+      - 'packages/pool-sdk/**'
+      - 'packages/pool-contracts/**'
+      - 'packages/pool-relayer/src/e2e.anvil.test.ts'
+      - 'test-vectors/shielded-pool.json'
+      - '.github/workflows/pool-browser-qualification.yml'
+      - 'package-lock.json'
+  workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   local-proof:
-    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'test/pool-combined-browser-qualification-20261129'
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     strategy:
