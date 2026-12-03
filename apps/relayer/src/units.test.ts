@@ -248,6 +248,30 @@ describe('DailyBudget', () => {
     expect(b.remaining).toBe(20n);
     expect(b.reserve(21n)).toBe(false);
   });
+  it('charges an excess settled after UTC midnight to the new day (money leaves the hot key at inclusion)', () => {
+    let t = 86_400_000 * 10 - 60_000; // 23:59 UTC on day D
+    const b = new DailyBudget(100_000n, () => t);
+    const dayD = b.currentDay;
+    expect(b.reserve(1000n)).toBe(true);
+    t += 120_000; // 00:01 on day D+1
+    b.release(0n, dayD);
+    b.charge(9000n);
+    expect(b.currentDay).toBe(dayD + 1);
+    expect(b.used).toBe(9000n);
+  });
+
+  it('charge takes only the amount: the day it lands on is the day it settles (guarded end to end by extrafee.service.test)', () => {
+    expect(DailyBudget.prototype.charge.length).toBe(1);
+  });
+
+  it('saturates at the largest wei the state journal can store instead of growing without bound', () => {
+    const b = new DailyBudget(100n, () => 0);
+    b.charge(2n ** 256n);
+    b.charge(2n ** 256n);
+    expect(b.used).toBe(2n ** 256n - 1n);
+    expect(b.used.toString().length).toBeLessThanOrEqual(78);
+  });
+
   it('a wall clock stepped back across midnight keeps today\'s spending (no budget reset)', () => {
     let t = 86_400_000 * 10 + 1000;
     const b = new DailyBudget(100n, () => t);
