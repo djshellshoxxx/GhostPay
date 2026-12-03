@@ -1,7 +1,7 @@
 import { StringDecoder } from 'node:string_decoder';
 import * as nativeFs from 'node:fs';
 import { dirname, resolve } from 'node:path';
-import { redactDiagnostics } from './redact.mjs';
+import { createLineRedactor, redactDiagnostics } from './redact.mjs';
 
 const MAX_LINE_LENGTH = 10_000;
 const OMITTED_LINE = '[diagnostic line omitted: exceeds capture limit]';
@@ -164,9 +164,11 @@ export async function captureBrowserRun({
       forwards.set(signal, forward);
       signals.on(signal, forward);
     }
-    child.stdout.on('data', (chunk) => {
-      try { stdout.write(chunk); } catch (error) { diagnostics.fail('runner-stdout-failed', error); }
+    // Playwright failure text can echo filled secrets; only redacted complete lines reach the console.
+    const stdoutRedactor = createLineRedactor((text) => {
+      try { stdout.write(text); } catch (error) { diagnostics.fail('runner-stdout-failed', error); }
     });
+    child.stdout.on('data', (chunk) => stdoutRedactor.write(chunk));
     child.stderr.on('data', (chunk) => capture.write(chunk));
     child.stderr.on('error', (error) => diagnostics.fail('browser-stderr-read-failed', error));
     child.on('error', (error) => diagnostics.fail('child-launch-failed', error));
@@ -176,6 +178,7 @@ export async function captureBrowserRun({
       clearInterval(sampleTimer);
       for (const [name, forward] of forwards) signals.removeListener(name, forward);
       sample();
+      stdoutRedactor.end();
       capture.end();
       diagnostics.close();
       done(typeof code === 'number' && code !== 0 ? code :

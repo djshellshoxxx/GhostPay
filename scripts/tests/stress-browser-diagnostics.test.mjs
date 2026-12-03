@@ -223,3 +223,32 @@ test('oversized unterminated lines are discarded as whole lines without leaking 
   capture.end();
   assert.equal(output.join(''), '[diagnostic line omitted: exceeds capture limit]\nnext\n[diagnostic line omitted: exceeds capture limit]');
 });
+
+test('forwarded child stdout is redacted line by line, even when a secret is split across chunks', async (t) => {
+  const resultsDir = directory(t);
+  const out = [];
+  const key = `0x${'ab'.repeat(32)}`;
+  const status = await captureBrowserRun({
+    resultsDir,
+    stderr: { write() {} }, stdout: { write: (text) => out.push(text) }, signals: new EventEmitter(),
+    browserMetadata: () => [{ type: 'browser', name: 'synthetic' }],
+    sampleProcesses: () => ({ supported: false, processes: [] }),
+    spawnChild: () => {
+      const child = new EventEmitter();
+      child.stdout = new EventEmitter();
+      child.stderr = new EventEmitter();
+      child.kill = () => {};
+      queueMicrotask(() => {
+        child.stdout.emit('data', Buffer.from(`ok\nfilled ${key.slice(0, 30)}`));
+        child.stdout.emit('data', Buffer.from(`${key.slice(30)} then https://user:hunter2@rpc.example/x\npassphrase=tail-secret`));
+        child.emit('close', 0, null);
+      });
+      return child;
+    },
+  });
+  assert.equal(status, 0);
+  const text = out.join('');
+  assert.ok(text.startsWith('ok\n'));
+  for (const leaked of [key.slice(0, 30), 'hunter2', 'tail-secret']) assert.ok(!text.includes(leaked), leaked);
+  assert.ok(text.includes('passphrase=[redacted]'));
+});

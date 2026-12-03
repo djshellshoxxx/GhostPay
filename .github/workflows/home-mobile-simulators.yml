@@ -7,6 +7,10 @@ on:
       - '.github/workflows/home-mobile-simulators.yml'
       - 'apps/web/e2e/native-mobile/**'
       - 'apps/web/src/components/HomeWalkthroughs.tsx'
+      - 'apps/web/src/AppShell.tsx'
+      - 'apps/web/src/state.tsx'
+      - 'apps/web/src/views/Home.tsx'
+      - 'apps/web/src/views/SellerKeys.tsx'
 
 permissions:
   contents: read

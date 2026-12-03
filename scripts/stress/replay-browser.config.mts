@@ -26,6 +26,10 @@ function engine(browserName: (typeof browserNames)[number]) {
       ...baseUse,
       ...(desktop?.use ?? {}),
       browserName,
+      // Traces, screenshots and video can contain typed passphrases and keys; never write them to the results folder.
+      trace: 'off' as const,
+      screenshot: 'off' as const,
+      video: 'off' as const,
       launchOptions: selection.launchOptions,
     },
   };
