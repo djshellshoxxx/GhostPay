@@ -2759,7 +2759,7 @@
     "tips.about": "Read what each party can observe when you use GhostPay.",
     "tips.reuse": "Explains when an address has appeared before and why that matters for this payment.",
     "tips.requestStatus": "Shows whether the payment request is being read, is ready for review, or was rejected.",
-    "tips.hideProof": "Close the displayed payment proof to keep its details off screen.",
+    "tips.hideProof": "Close the displayed payment record to keep its details off screen.",
     "tips.showProof": "Show the payment record as text and a QR to share with the intended recipient.",
     "tips.saveProof": "Download the payer’s payment record. The file contains transaction details.",
     "tips.proofText": "Read or select the payment record for sharing. It can reveal payment details.",

@@ -5,6 +5,9 @@ hosting kit's verified archive extraction, header policy, v3 onion configuration
 network isolation and identity-volume contract. It starts no relayer or application
 backend. Preparation makes no network requests and starts no services.
 
+GhostPay is experimental, unaudited testnet software. This recipe does not make a mainnet or production
+deployment, and an onion address does not make payments anonymous.
+
 The legacy `deploy/docker-compose.yml --profile onion` includes a relayer. Use this
 directory for the static browser application.
 

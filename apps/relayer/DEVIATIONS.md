@@ -18,7 +18,8 @@ Contract code wins over docs. Items for the lead to confirm or reject.
    twice today's answer. If the oracle cannot be read, the quote and the sweep are refused (503 `rpc_unavailable`), never
    priced at zero. The daily budget and loss reservation include the same amount. Settlement charges `gasUsed * gasPrice`
    plus the receipt's `l1Fee` and operator fee (`gasUsed * operatorFeeScalar * 100 + operatorFeeConstant`, the OP Stack
-   Jovian formula, live on Base Sepolia and OP Sepolia since 2025-11-19; absent receipt fields are zero, and the value is
+   Jovian formula, live on Base Sepolia and OP Sepolia since 2025-11-19 16:00:01 UTC, Unix 1763568001, per the OP Stack
+   network-upgrades page and Upgrade 17 notice on docs.optimism.io, checked 2026-12-03; absent receipt fields are zero, and the value is
    never below the Isthmus one, so a pre-Jovian chain fails closed); a receipt on such a chain without `l1Fee` is treated as
    fully spent (the whole reservation is kept). Spend above the reservation is charged to the daily budget at actual cost
    (`DailyBudget.charge`), to the day the receipt settles in and saturating at 2^256 - 1 (78 decimal digits, within the 78-digit wei field the state journal accepts), so it stays a cap on real spend and one absurd receipt cannot make the state unreadable. `getOperatorFee` reads as zero only when the node itself answers with a

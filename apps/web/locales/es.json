@@ -2759,7 +2759,7 @@
     "tips.about": "Consulta qué puede observar cada parte al usar GhostPay.",
     "tips.reuse": "Explica cuándo apareció antes una dirección y qué implica para este pago.",
     "tips.requestStatus": "Indica si la solicitud se está leyendo, está lista para revisar o fue rechazada.",
-    "tips.hideProof": "Cierra el comprobante mostrado para ocultar sus datos.",
+    "tips.hideProof": "Cierra el registro de pago mostrado para ocultar sus datos.",
     "tips.showProof": "Muestra el registro como texto y QR para compartirlo con el destinatario previsto.",
     "tips.saveProof": "Descarga el registro de pago del pagador. El archivo contiene datos de la transacción.",
     "tips.proofText": "Lee o selecciona el registro para compartirlo. Puede revelar datos del pago.",

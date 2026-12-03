@@ -267,7 +267,8 @@ wallet, a real chain or a real RPC provider; all of that is mocked.
     locally; broadcasting can fail if an output was spent there. Provider answers may include mempool state but
     remain untrusted reports. These are scan-time evidence labels, not guarantees of spendability or full consensus.
 
-    Security disclosures use reviewed English fallback in all catalogs until native review. Existing full/lean
+    Security disclosures show English text in every catalog (no machine translation is shipped for these keys)
+    until native review. Existing full/lean
     profile boundaries remain: the full profile includes Bitcoin, the lean Pages profile intentionally excludes it.
     Exact tests, independent AI-assisted review and remaining qualification limits are recorded in
     `docs/handoffs/btc-spent-20261118/README.md`.
@@ -283,8 +284,8 @@ wallet, a real chain or a real RPC provider; all of that is mocked.
     required private path (`privatePathForbidsDirect`, including unreadable saved scan-privacy settings), the rule Scan
     already applied, so the "skip the direct second RPC behind a local proxy" promise and the unreadable-settings
     disclosure stay true for Pay and Sweep. Views render the cause through catalog keys (`manifest.readback.*`,
-    `scan.error.manifestDisagree`, `scan.error.manifestUnreadable`; reviewed English in all catalogs until native
-    review); `ManifestState.reason` keeps the English fallback. The audit-recommended `verifyDeployment` path was not
+    `scan.error.manifestDisagree`, `scan.error.manifestUnreadable`; English text in every catalog, with no machine
+    translation shipped for these keys, until native review); `ManifestState.reason` keeps the English fallback. The audit-recommended `verifyDeployment` path was not
     adopted because it refuses every chain without a canonical announcer entry (local chains and devnets). Instead,
     `verifyManifestState` requires the canonical announcer only where `canonicalAnnouncer(chainId)` has an entry (fail
     closed with `readback`) and skips just that comparison elsewhere. Answers both providers agree on (missing code, a
