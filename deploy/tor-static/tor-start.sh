@@ -23,6 +23,9 @@ fi
 # --verify-config is syntax/topology validation only: it neither loads onion keys
 # nor connects. Ordinary startup must validate the actual pinned identity first.
 if [ "${1-}" != '--verify-config' ]; then
+  # A stop/kill during startup must exit through the identity check's EXIT cleanup, so it can never leave the private
+  # identity lock behind (a stale lock blocks every later start). 143 = 128 + SIGTERM.
+  trap 'exit 143' TERM INT HUP
   . /usr/local/lib/ghostpay/identity-check.sh
   if [ "${1-}" = '--initialize-identity' ]; then
     check_tor_identity initialize /var/lib/tor /etc/tor/expected-hostname /usr/local/bin/tor

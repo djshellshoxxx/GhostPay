@@ -4,7 +4,7 @@ import { mkdtemp, readFile, readdir, mkdir, rm, symlink, writeFile } from 'node:
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { prepareStaticTor, TOR_SOURCE_SHA256, TOR_VERSION } from '../../deploy/tor-static/prepare.mjs';
 import { packageCommand } from '../../tools/portable-hosting-kit/src/cli.mjs';
 import { writeDemoSite } from '../../tools/portable-hosting-kit/src/demo/demo-site.mjs';
@@ -159,6 +159,25 @@ test('startup scripts parse as POSIX shell and reject unsupported arguments befo
   const refusal = spawnSync('sh', [startup, '--unexpected'], { encoding: 'utf8' });
   assert.equal(refusal.status, 1);
   assert.match(refusal.stderr, /Supported options/);
+});
+
+test('startup converts stop signals into a normal exit before the identity lock is taken, so no stale lock survives', async (t) => {
+  const source = await readFile(fileURLToPath(new URL('../../deploy/tor-static/tor-start.sh', import.meta.url)), 'utf8');
+  const trap = source.indexOf("trap 'exit 143' TERM INT HUP");
+  const identity = source.indexOf('. /usr/local/lib/ghostpay/identity-check.sh');
+  assert.ok(trap > 0 && identity > trap, 'the signal trap must precede sourcing and running the identity check');
+  // Behaviour of the same trap composition with an EXIT cleanup that owns a lock directory (as identity-check.sh does).
+  const dir = await mkdtemp(join(tmpdir(), 'gp-lock-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const script = `trap 'exit 143' TERM INT HUP
+lock="$1/lock"; mkdir -m 700 "$lock"; trap 'rmdir "$lock" 2>/dev/null || :' EXIT
+echo ready >&2; while :; do sleep 1; done`;
+  const child = spawn('sh', ['-c', script, 'sh', dir], { stdio: ['ignore', 'ignore', 'pipe'] });
+  await new Promise((resolve) => child.stderr.once('data', resolve));
+  const closed = new Promise((resolve) => child.once('close', (code) => resolve(code)));
+  child.kill('SIGTERM');
+  assert.equal(await closed, 143);
+  assert.deepEqual(await readdir(dir), []);
 });
 
 test('the configured public origin pins the read-only runtime hostname separately from the image', async (t) => {

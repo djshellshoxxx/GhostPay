@@ -8,6 +8,9 @@ on:
       - 'deploy/TOR.md'
       - 'scripts/tor/**'
       - 'tools/portable-hosting-kit/**'
+      - 'apps/web/locales/en.json'
+      - 'apps/web/src/views/SellerKeys.tsx'
+      - 'apps/web/src/views/Settings.tsx'
       - '.github/workflows/tor-static.yml'
   push:
     branches: [main]
@@ -35,7 +38,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   qualify:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 35
     env:
       NODE_OPTIONS: --max-old-space-size=2048
@@ -43,21 +46,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: '22'
-      - run: npm ci --ignore-scripts
-      # Whole-web typechecking includes tests that import other workspace libraries.
-      # Build their real declarations as well as the web runtime dependency closure.
-      - name: Build workspace libraries from source
-        run: npm run build:libs
-      - name: Validate hosting boundaries
-        run: |
-          npm run lint --prefix tools/portable-hosting-kit
-          npm run typecheck --prefix tools/portable-hosting-kit
-          node --test scripts/tor/hosting-config.test.mjs
-          node --test scripts/tor/identity.test.mjs scripts/tor/identity-diagnostics.test.mjs
-          node --test tools/portable-hosting-kit/test/config/host-config.test.mjs tools/portable-hosting-kit/test/adapters/tor.test.mjs tools/portable-hosting-kit/test/serve/headers.test.mjs
+      - uses: ./.github/actions/setup-node-libs
+      # Kit lint/typecheck/unit tests run in the portable-hosting-kit job of the main CI; only Tor-specific checks here.
+      - name: Validate Tor hosting boundaries
+        run: node --test scripts/tor/hosting-config.test.mjs scripts/tor/identity.test.mjs scripts/tor/identity-diagnostics.test.mjs
       - name: Build the actual static application
         env:
           GHOSTPAY_LOCAL_BUILD_PROFILE: lean
@@ -66,6 +58,11 @@ jobs:
       - name: Package and prepare static-only onion hosting
         run: |
           mkdir -p "$RUNNER_TEMP/tor-evidence"
+          # The lean module report is build evidence, not site content: keep it out of the packaged site (as
+          # scripts/pages/build-pages.sh does) and check the release exclusions against the built site.
+          test -f apps/web/dist/ghostpay-lean-build.json
+          mv apps/web/dist/ghostpay-lean-build.json "$RUNNER_TEMP/tor-evidence/ghostpay-lean-build.json"
+          node scripts/release/verify-release-exclusions.mjs "$RUNNER_TEMP/tor-evidence/ghostpay-lean-build.json" apps/web/dist
           node tools/portable-hosting-kit/bin/ghostpay-host.mjs validate apps/web/dist
           node tools/portable-hosting-kit/bin/ghostpay-host.mjs package apps/web/dist --out "$RUNNER_TEMP/ghostpay-web.zip" --label "ci-${GITHUB_SHA::12}" --git-dir . --license-file THIRD_PARTY.md
           # This local hash binds test bytes; it is not independent publisher authentication.

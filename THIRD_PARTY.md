@@ -850,6 +850,7 @@ Reachable only through `devDependencies`. None of these is shipped in `apps/web/
 ## 5. Not covered by this register
 
 - Tools installed outside npm: Foundry 1.8.5 (forge, anvil, cast), solc 0.8.28, Slither 0.11.6 and solc-select 1.2.0 (installed by CI with pip), Playwright browsers, Node 22. Their licences are not tabulated here; CI pins their versions in `.github/workflows/ci.yml`.
+- Tor 0.4.9.17 (`deploy/tor-static`): C source tarball from https://dist.torproject.org/tor-0.4.9.17.tar.gz, pinned by SHA-256 `ff372c41ee7013557fe5b7acd96c909950b27a7959c59fcb87c02591682fabe2` (also asserted in `deploy/tor-static/prepare.mjs`). Built by the operator inside the `deploy/tor-static` Docker image with `--enable-gpl` (required for PoW defence); Tor is BSD-3-Clause and the GPL option makes that build GPL-licensed, so the resulting binary/image must not be redistributed by GhostPay (operator-built, never distributed by this project). The upstream detached signature has not been verified; only the SHA-256 pin is checked.
 - GitHub Actions used by CI (pinned by commit SHA with a version comment). The SHAs were not independently verified by this register.
 - Operating-system and container base images (the relayer Dockerfile uses a distroless base; the image has not been built in the authoring sandbox).
 - Fonts, icons and images: none are loaded from third parties (SECURITY.md rule; enforced by `apps/web/scripts/scan-bundle.mjs`).

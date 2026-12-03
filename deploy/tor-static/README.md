@@ -16,7 +16,13 @@ storage and permissions remain separate for each browser origin.
 
 The portable hosting kit creates the archive. From the repository root:
 
+A lean build writes `ghostpay-lean-build.json` (the module report) into `dist`. It is build evidence, not site
+content: move it out of the site before packaging, as `scripts/pages/build-pages.sh` does, and check the
+release exclusions against the site first:
+
 ```sh
+mv /absolute/reviewed/site/ghostpay-lean-build.json /absolute/evidence/
+node scripts/release/verify-release-exclusions.mjs /absolute/evidence/ghostpay-lean-build.json /absolute/reviewed/site
 node tools/portable-hosting-kit/bin/ghostpay-host.mjs validate /absolute/reviewed/site
 node tools/portable-hosting-kit/bin/ghostpay-host.mjs package /absolute/reviewed/site \
   --out /absolute/releases/ghostpay-web.zip --label reviewed-build

@@ -16,6 +16,9 @@ const locale = JSON.parse(await readFile(new URL('../../apps/web/locales/en.json
 const scanPrivacySavedMessage = locale.messages?.['settings.scanPrivacy.saved'];
 assert.equal(typeof scanPrivacySavedMessage, 'string', 'missing English scan-privacy save confirmation');
 assert(scanPrivacySavedMessage.length > 0, 'empty English scan-privacy save confirmation');
+// SellerKeys renders the ok and limit messages together in one notice.
+const backupVerifiedMessage = `${locale.messages?.['sellerKeys.verify.ok']} ${locale.messages?.['sellerKeys.verify.limit']}`;
+assert(!backupVerifiedMessage.includes('undefined'), 'missing English backup-verified messages');
 const archiveSha256 = createHash('sha256').update(await readFile(archive)).digest('hex');
 const servers = [];
 let browser;
@@ -76,7 +79,7 @@ async function exportAndVerifyBackup(page) {
   });
   await keys.getByLabel('Keystore passphrase', { exact: true }).fill(BACKUP_PASSPHRASE);
   await keys.getByRole('button', { name: 'Verify backup', exact: true }).click();
-  await waitForKdf(keys.getByText('Backup verified: the file decrypts and holds exactly the loaded keys. Keep the file and its passphrase safe: neither can be recovered.', { exact: true }));
+  await waitForKdf(keys.getByText(backupVerifiedMessage, { exact: true }));
   const identity = await publicIdentity(page);
   assert.equal(envelope.meta.metaAddress, identity.meta);
   assert.equal(envelope.meta.signer, identity.signer);
