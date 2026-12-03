@@ -1,7 +1,14 @@
 #!/usr/bin/env node
 // Cooperative integration exclusion. Git's non-fast-forward rejection is the
 // atomic compare-and-swap; never force this ref or infer ownership from a cache.
+//
+// COOPERATIVE ONLY: anyone with push access can write the lock ref. The token is a
+// nonce that lets honest cooperating writers detect each other, not an
+// authentication secret. This protocol gives no protection against a hostile
+// or careless writer.
+// Salvaged-from: 33262b92 (PRs #261/#296/#356), adapted to the live lock format.
 import { execFile } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -28,9 +35,15 @@ function ttl(value = 3600) {
   return value * 1000;
 }
 
+// RFC 3339 UTC with or without milliseconds. Live locks contain both forms.
+const RFC3339_UTC = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/;
 function timestamp(value) {
-  return typeof value === 'string' && Number.isFinite(Date.parse(value)) && new Date(value).toISOString() === value;
+  if (typeof value !== 'string' || !RFC3339_UTC.test(value)) return false;
+  const ms = Date.parse(value);
+  // Round-trip rejects impossible dates such as February 30.
+  return Number.isFinite(ms) && new Date(ms).toISOString().slice(0, 19) === value.slice(0, 19);
 }
+const ms = (value) => Date.parse(value);
 
 function validateState(state) {
   if (!state || typeof state !== 'object' || state.format !== FORMAT
@@ -39,17 +52,18 @@ function validateState(state) {
       || typeof state.token !== 'string' || !TOKEN.test(state.token)
       || typeof state.base_sha !== 'string' || !SHA.test(state.base_sha)
       || !timestamp(state.acquired_at) || !timestamp(state.heartbeat_at) || !timestamp(state.expires_at)
-      || Date.parse(state.heartbeat_at) < Date.parse(state.acquired_at)
-      || Date.parse(state.expires_at) <= Date.parse(state.heartbeat_at)
-      || (state.status === 'released' && (!timestamp(state.released_at)
-        || Date.parse(state.released_at) < Date.parse(state.heartbeat_at)))) {
+      || ms(state.heartbeat_at) < ms(state.acquired_at)
+      // A held lock must still have time left. A released lock may have been closed at or after its expiry.
+      || (state.status === 'held' && ms(state.expires_at) <= ms(state.heartbeat_at))
+      || (state.status === 'released' && (!timestamp(state.released_at) || ms(state.released_at) < ms(state.heartbeat_at)))) {
     throw new Error('Invalid integration lock state; stop and inspect the remote ref.');
   }
   ownerName(state.owner);
   return state;
 }
 
-export function createIntegrationLock({ cwd = process.cwd(), remote = 'origin', now = Date.now } = {}) {
+export function createIntegrationLock({ cwd = process.cwd(), remote = 'origin', now = Date.now, baseSha } = {}) {
+  if (baseSha !== undefined && (typeof baseSha !== 'string' || !SHA.test(baseSha))) throw new Error('baseSha must be a full lowercase hex commit id.');
   if (typeof remote !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(remote)) {
     throw new Error('Use a configured Git remote name, not a URL or Git option.');
   }
@@ -76,6 +90,15 @@ export function createIntegrationLock({ cwd = process.cwd(), remote = 'origin', 
     if (fetchUrls.length !== 1 || pushUrls.length !== 1 || fetchUrls[0] !== pushUrls[0]) {
       throw new Error('The lock remote must read and write the same single destination.');
     }
+  }
+
+  // The base is the remote main tip (or an explicit id), never the caller's checkout.
+  async function resolveBase() {
+    if (baseSha !== undefined) return baseSha;
+    const out = await git(['ls-remote', '--refs', remote, 'refs/heads/main']);
+    const [sha, ref, ...extra] = out.split(/\s+/);
+    if (extra.length || ref !== 'refs/heads/main' || !SHA.test(sha)) throw new Error('Could not resolve remote main; pass --base-sha.');
+    return sha;
   }
 
   function clock() {
@@ -107,7 +130,7 @@ export function createIntegrationLock({ cwd = process.cwd(), remote = 'origin', 
     const tree = await git(['mktree'], `100644 blob ${blob}\t${STATE_PATH}\n`);
     const parents = previous ? ['-p', previous.sha] : [];
     const sha = await git([
-      '-c', 'user.name=GhostPay automation', '-c', 'user.email=ghostpay-automation@users.noreply.github.com',
+      '-c', 'user.name=GhostPay automation', '-c', 'user.email=ghostpay-automation@example.invalid',
       'commit-tree', tree, ...parents,
     ], `automation: ${state.status} integration lock for ${state.owner}\n`);
     // Every state transition has exactly the observed remote head as parent.
@@ -149,7 +172,7 @@ export function createIntegrationLock({ cwd = process.cwd(), remote = 'origin', 
       return publish(previous, {
         format: FORMAT, status: 'held', owner, token: randomBytes(16).toString('hex'),
         generation: (previous?.state.generation ?? 0) + 1,
-        base_sha: await git(['rev-parse', '--verify', 'HEAD']),
+        base_sha: await resolveBase(),
         acquired_at: at, heartbeat_at: at, expires_at: new Date(time + duration).toISOString(),
         transport: TRANSPORT,
       });
@@ -172,26 +195,33 @@ export function createIntegrationLock({ cwd = process.cwd(), remote = 'origin', 
   };
 }
 
-async function cli(args) {
-  const [command, ...options] = args;
+export async function cli(args, env = process.env) {
+  const [command, ...rest] = args;
   if (!['status', 'acquire', 'assert', 'heartbeat', 'release'].includes(command)) {
-    throw new Error('Usage: integration-lock.mjs status|acquire|assert|heartbeat|release [--owner ID] [--token TOKEN] [--ttl-seconds N] [--remote NAME]');
+    throw new Error('Usage: integration-lock.mjs status|acquire|assert|heartbeat|release [--owner ID] [--token TOKEN | --token-stdin | env GHOSTPAY_LOCK_TOKEN] [--ttl-seconds N] [--remote NAME] [--base-sha SHA]');
   }
+  const options = rest.filter((a) => a !== '--token-stdin');
+  const fromStdin = options.length !== rest.length;
   const parsed = {};
   for (let i = 0; i < options.length; i += 2) {
     const key = options[i];
     const value = options[i + 1];
-    if (!['--owner', '--token', '--ttl-seconds', '--remote'].includes(key) || value === undefined
+    if (!['--owner', '--token', '--ttl-seconds', '--remote', '--base-sha'].includes(key) || value === undefined
         || value.startsWith('--') || Object.hasOwn(parsed, key)) throw new Error('Invalid or duplicate lock option.');
     parsed[key] = value;
   }
-  const lock = createIntegrationLock({ remote: parsed['--remote'] });
+  if (fromStdin && Object.hasOwn(parsed, '--token')) throw new Error('Invalid or duplicate lock option.');
+  // Prefer stdin or the environment so the token stays out of process listings and shell history.
+  const token = fromStdin ? readFileSync(0, 'utf8').trim() : (parsed['--token'] ?? env.GHOSTPAY_LOCK_TOKEN);
+  const lock = createIntegrationLock({ remote: parsed['--remote'], baseSha: parsed['--base-sha'] });
   const identity = {
-    owner: parsed['--owner'], token: parsed['--token'],
+    owner: parsed['--owner'], token,
     ttlSeconds: parsed['--ttl-seconds'] === undefined ? undefined : Number(parsed['--ttl-seconds']),
   };
   const result = await lock[command === 'assert' ? 'assertOwned' : command](identity);
-  process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
+  // The token is shown once, on acquire. Everything else redacts it.
+  const shown = result && command !== 'acquire' ? { ...result, state: { ...result.state, token: '[redacted]' } } : result;
+  process.stdout.write(`${JSON.stringify(shown, null, 2)}\n`);
 }
 
 if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {
