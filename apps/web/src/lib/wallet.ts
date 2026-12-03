@@ -1,7 +1,7 @@
 import { parseQuantity, type Address, type Hex } from '@ghostpay/chain-adapters';
 import type { Abi } from 'viem';
 import { getAddress, isAddress, keccak256, toBytes } from 'viem/utils';
-import { attemptTxDigest, assertAttemptAdmission, beginAttempt, removeUnsentAttempt, browserAttemptStorage, finishReturnedAttempt, withAttemptJournal, type AttemptInput, type AttemptLockManager, type AttemptStorage, type JournalAccess, type WalletAttempt } from './duplicateAttemptJournal';
+import { attemptTxDigest, preflightAttemptAdmission, beginAttempt, removeUnsentAttempt, browserAttemptStorage, finishReturnedAttempt, withAttemptJournal, type AttemptInput, type AttemptLockManager, type AttemptStorage, type JournalAccess, type WalletAttempt } from './duplicateAttemptJournal';
 import { assertPagesWalletOrigin } from './pagesOrigin';
 import { UserFacingError } from './errors';
 import { TransactionOutcomeError, WalletRequestRejectedError } from './transactionOutcome';
@@ -561,10 +561,18 @@ export async function sendViaWallet(s: WalletSession, tx: TxRequest, assertCurre
       key: walletAttemptKey(s, captured, attemptOptions), chainId: s.chainId, account: s.account.toLowerCase(), kind: attemptOptions?.kind ?? 'transaction',
       txDigest: attemptTxDigest(s.chainId, s.account, captured.to, captured.data, captured.value),
     };
-    // Negative-only: visible unsafe admission must not reach disclosure or provider requests. Passing this check
-    // does not reserve capacity or authorize a send; beginAttempt still checks the committed state under the lock.
-    // Leave default storage undefined here so legacy, mirror and retained evidence participate in the visible read.
-    if (input !== undefined) assertAttemptAdmission(input, explicitStorage);
+    const access: JournalAccess = {
+      ...(explicitStorage === undefined ? {} : { storage: explicitStorage }),
+      ...(attemptOptions?.lockManager === undefined ? {} : { lockManager: attemptOptions.lockManager }),
+      ...(attemptOptions?.journalLockHeld === true ? { lockHeld: true } : {}),
+    };
+    // Negative-only: visible unsafe admission must not reach disclosure or provider requests. A valid legacy-only
+    // duplicate must first survive tab closure; the preflight may migrate it under the same caller-owned lock.
+    // Passing the visible check does not reserve capacity or authorize a send; beginAttempt still checks committed state.
+    if (input !== undefined) {
+      const migration = preflightAttemptAdmission(input, access);
+      if (migration !== undefined) await migration;
+    }
     // The approval is checked again immediately before the provider call, never after it returns a hash. A gate that
     // answers without a usable approval cancels.
     const approval = disclose === undefined || disclosed === undefined ? undefined : requireApproval(await disclose(disclosed.disclosure, authority.signal));
@@ -580,11 +588,6 @@ export async function sendViaWallet(s: WalletSession, tx: TxRequest, assertCurre
       pending.catch(() => undefined);
       try { attemptOptions?.onWalletRequest?.(); } catch { /* UI notification cannot interrupt tracking the wallet response. */ }
       return { attempt, pending };
-    };
-    const access: JournalAccess = {
-      ...(explicitStorage === undefined ? {} : { storage: explicitStorage }),
-      ...(attemptOptions?.lockManager === undefined ? {} : { lockManager: attemptOptions.lockManager }),
-      ...(attemptOptions?.journalLockHeld === true ? { lockHeld: true } : {}),
     };
     const box: { started?: StartedRequest; abandoned?: boolean; begun?: WalletAttempt } = {};
     const refuseIfAbandoned = (): void => {

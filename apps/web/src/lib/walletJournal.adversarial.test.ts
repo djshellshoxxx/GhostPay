@@ -9,6 +9,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   ATTEMPT_JOURNAL_KEY,
+  ATTEMPT_JOURNAL_EVENT,
   ATTEMPT_JOURNAL_LOCK,
   clearAttemptLocked,
   LOCK_WAIT_MS,
@@ -178,7 +179,7 @@ beforeEach(() => { window.localStorage.clear(); window.sessionStorage.clear(); i
 afterEach(() => { vi.restoreAllMocks(); installTestLocks(); });
 
 describe('negative-only admission before disclosure or provider requests (H51)', () => {
-  it.each(['explicit', 'mirror', 'legacy'] as const)('refuses a visible duplicate in %s without disclosure, provider requests or journal writes', async (location) => {
+  it.each(['explicit', 'mirror'] as const)('refuses a visible duplicate in %s without disclosure, provider requests or journal writes', async (location) => {
     const wallet = new MockWallet({ account: accountOf(0), chainId: CHAIN });
     const connected = await sessionFor(wallet);
     const disclosure = vi.fn(() => Promise.resolve({ assertCurrent: () => undefined }));
@@ -186,7 +187,7 @@ describe('negative-only admission before disclosure or provider requests (H51)',
     const raw = JSON.stringify([record(1, { key: keyOf(1), status: 'submitted', hash: hashOf(1) })]);
     const shared = profile(() => false);
     if (location === 'explicit') shared.backing.set(ATTEMPT_JOURNAL_KEY, raw);
-    else (location === 'mirror' ? window.localStorage : window.sessionStorage).setItem(ATTEMPT_JOURNAL_KEY, raw);
+    else window.localStorage.setItem(ATTEMPT_JOURNAL_KEY, raw);
     const mirrorBefore = window.localStorage.getItem(ATTEMPT_JOURNAL_KEY);
     const legacyBefore = window.sessionStorage.getItem(ATTEMPT_JOURNAL_KEY);
     const lockManager = createTestLocks();
@@ -896,10 +897,16 @@ describe('default browser journal: authoritative IndexedDB snapshot, localStorag
     const wallet = new MockWallet({ account: accountOf(0), chainId: CHAIN });
     const connected = await sessionFor(wallet);
     const disclosure = vi.fn(() => Promise.resolve({ assertCurrent: () => undefined }));
+    const lockManager = createTestLocks();
+    const requestLock = vi.spyOn(lockManager, 'request');
+    const beforeAttemptStart = vi.fn();
     wallet.calls.length = 0;
-    await expect(sendViaWallet({ ...connected, disclosure }, txOf(1), undefined, pay(1))).rejects.toThrow(DUPLICATE_ERROR);
+    await expect(sendViaWallet({ ...connected, disclosure }, txOf(1), undefined, { ...pay(1), lockManager, beforeAttemptStart })).rejects.toThrow(DUPLICATE_ERROR);
     expect(disclosure).not.toHaveBeenCalled();
     expect(wallet.calls).toHaveLength(0);
+    expect(beforeAttemptStart).not.toHaveBeenCalled();
+    expect(requestLock).toHaveBeenCalledTimes(1);
+    expect(window.sessionStorage.getItem(ATTEMPT_JOURNAL_KEY)).toBeNull();
 
     // Model tab closure: only the session-scoped store disappears. The origin's durable stores survive.
     window.sessionStorage.clear();
@@ -913,6 +920,83 @@ describe('default browser journal: authoritative IndexedDB snapshot, localStorag
     expect(disclosure).not.toHaveBeenCalled();
     expect(reopenedWallet.calls).toHaveLength(0);
     expect(await committedRecords()).toEqual([prior]);
+  });
+
+  it('legacy-only duplicate migration uses the existing caller-held lock without a second request', async () => {
+    vi.stubGlobal('indexedDB', memoryIndexedDb());
+    const prior = record(1, { key: keyOf(1) });
+    window.sessionStorage.setItem(ATTEMPT_JOURNAL_KEY, JSON.stringify([prior]));
+    const wallet = new MockWallet({ account: accountOf(0), chainId: CHAIN });
+    const connected = await sessionFor(wallet);
+    const disclosure = vi.fn(() => Promise.resolve({ assertCurrent: () => undefined }));
+    const lockManager = createTestLocks();
+    const requestLock = vi.spyOn(lockManager, 'request');
+    wallet.calls.length = 0;
+    await lockManager.request(ATTEMPT_JOURNAL_LOCK, async () => {
+      await expect(sendViaWallet({ ...connected, disclosure }, txOf(1), undefined, {
+        ...pay(1), lockManager, journalLockHeld: true,
+      })).rejects.toThrow(DUPLICATE_ERROR);
+    });
+    expect(requestLock).toHaveBeenCalledTimes(1);
+    expect(disclosure).not.toHaveBeenCalled();
+    expect(wallet.calls).toEqual([]);
+    expect(await committedRecords()).toEqual([prior]);
+    expect(readAttempts(window.localStorage)).toEqual([prior]);
+    expect(window.sessionStorage.getItem(ATTEMPT_JOURNAL_KEY)).toBeNull();
+  });
+
+  it('legacy-only duplicate migration retains original bytes when the mirror fails, then recovers on retry', async () => {
+    vi.stubGlobal('indexedDB', memoryIndexedDb());
+    const prior = record(1, { key: keyOf(1), status: 'submitted', hash: hashOf(1) });
+    const raw = JSON.stringify([prior]);
+    window.sessionStorage.setItem(ATTEMPT_JOURNAL_KEY, raw);
+    const wallet = new MockWallet({ account: accountOf(0), chainId: CHAIN });
+    const connected = await sessionFor(wallet);
+    const disclosure = vi.fn(() => Promise.resolve({ assertCurrent: () => undefined }));
+    const session = { ...connected, disclosure };
+    const originalSet = Storage.prototype.setItem;
+    const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, key: string, value: string) {
+      if (this === window.localStorage && key === ATTEMPT_JOURNAL_KEY) throw new DOMException('quota', 'QuotaExceededError');
+      originalSet.call(this, key, value);
+    });
+    wallet.calls.length = 0;
+    await expect(sendViaWallet(session, txOf(1), undefined, pay(1))).rejects.toThrow(JOURNAL_ERROR);
+    expect(window.sessionStorage.getItem(ATTEMPT_JOURNAL_KEY)).toBe(raw);
+    expect(window.localStorage.getItem(ATTEMPT_JOURNAL_KEY)).toBeNull();
+    expect(await committedRecords()).toEqual([prior]);
+    setItem.mockRestore();
+    await expect(sendViaWallet(session, txOf(1), undefined, pay(1))).rejects.toThrow(DUPLICATE_ERROR);
+    expect(window.sessionStorage.getItem(ATTEMPT_JOURNAL_KEY)).toBeNull();
+    expect(await committedRecords()).toEqual([prior]);
+    expect(readAttempts(window.localStorage)).toEqual([prior]);
+    expect(disclosure).not.toHaveBeenCalled();
+    expect(wallet.calls).toEqual([]);
+  });
+
+  it.each(['legacy', 'mirror'] as const)('preserves newer %s bytes written during the migration mirror event', async (location) => {
+    vi.stubGlobal('indexedDB', memoryIndexedDb());
+    const prior = record(1, { key: keyOf(1), status: 'submitted', hash: hashOf(1) });
+    const newer = record(2, { key: keyOf(2), status: 'submitted', hash: hashOf(2) });
+    const raw = JSON.stringify([prior]);
+    const changed = JSON.stringify([prior, newer]);
+    window.sessionStorage.setItem(ATTEMPT_JOURNAL_KEY, raw);
+    const wallet = new MockWallet({ account: accountOf(0), chainId: CHAIN });
+    const connected = await sessionFor(wallet);
+    const disclosure = vi.fn(() => Promise.resolve({ assertCurrent: () => undefined }));
+    const session = { ...connected, disclosure };
+    const store = location === 'legacy' ? window.sessionStorage : window.localStorage;
+    const mutate = (): void => { store.setItem(ATTEMPT_JOURNAL_KEY, changed); };
+    window.addEventListener(ATTEMPT_JOURNAL_EVENT, mutate, { once: true });
+    wallet.calls.length = 0;
+    try {
+      await expect(sendViaWallet(session, txOf(1), undefined, pay(1))).rejects.toThrow(JOURNAL_ERROR);
+    } finally { window.removeEventListener(ATTEMPT_JOURNAL_EVENT, mutate); }
+    expect(store.getItem(ATTEMPT_JOURNAL_KEY)).toBe(changed);
+    expect(window.sessionStorage.getItem(ATTEMPT_JOURNAL_KEY)).toBe(location === 'legacy' ? changed : raw);
+    expect(await committedRecords()).toEqual([prior]);
+    expect(readAttempts()).toEqual([prior, newer]);
+    expect(disclosure).not.toHaveBeenCalled();
+    expect(wallet.calls).toEqual([]);
   });
 
   it.each([

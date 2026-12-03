@@ -417,7 +417,7 @@ function mergeRetainedRecords(
 
 async function updateBrowserJournal<T>(
   operation: (storage: AttemptStorage) => T, storage: AttemptStorage, legacy: LegacyAttemptStorage | undefined,
-  confirmedClearKey?: string,
+  confirmedClearKey?: string, strictMigration = false,
 ): Promise<{ readonly result: T; readonly mirror: () => void }> {
   const local = storedRaw(storage);
   const old = legacy === undefined ? null : storedRaw(legacy);
@@ -432,6 +432,8 @@ async function updateBrowserJournal<T>(
       const committed = saved === undefined ? parseRaw(local) : mergeRecords(parseRaw(saved), parseRaw(local));
       const durable = mergeRecords(committed, parseRaw(old));
       const retained = readReturnedAttempts(storage);
+      // A preflight migration may not defer evidence or commit a stale legacy snapshot.
+      if (strictMigration && (legacy === undefined || old === null || storedRaw(legacy) !== old || storedRaw(storage) !== local)) return fail();
       let remaining = durable;
       if (confirmedClearKey !== undefined) {
         // Validate the full union before filtering: a clear must not hide conflicting evidence.
@@ -442,7 +444,7 @@ async function updateBrowserJournal<T>(
         // Free space for returned evidence before creating the bounded staging snapshot.
         remaining = durable.filter((a) => a.id !== confirmedClearKey && a.key !== confirmedClearKey);
       }
-      let raw = JSON.stringify(mergeRetainedRecords(remaining, retained));
+      let raw = JSON.stringify(strictMigration ? mergeRecords(remaining, retained) : mergeRetainedRecords(remaining, retained));
       const staged: AttemptStorage = {
         getItem: () => raw,
         setItem: (_key, value) => { raw = value; },
@@ -461,9 +463,13 @@ async function updateBrowserJournal<T>(
   return {
     result: updated.result,
     mirror: () => {
+      // An older tab or a synchronous journal-event listener may change the raw evidence while IDB commits.
+      // Keep both sources on a mismatch; a later locked reconciliation can merge them without losing records.
+      if (legacy !== undefined && old !== null && (storedRaw(storage) !== local || storedRaw(legacy) !== old)) return fail();
       if ((local ?? '[]') !== updated.snapshot) writeRaw(updated.snapshot, storage);
       if (legacy !== undefined && old !== null) {
         try {
+          if ((storedRaw(storage) ?? '[]') !== updated.snapshot || storedRaw(legacy) !== old) return fail();
           legacy.removeItem(ATTEMPT_JOURNAL_KEY);
           if (storedRaw(legacy) !== null) return fail();
         } catch { return fail(); }
@@ -552,6 +558,50 @@ function prepareAdmission(input: AttemptInput, records: readonly WalletAttempt[]
  */
 export function assertAttemptAdmission(input: AttemptInput, storage?: AttemptStorage): void {
   prepareAdmission(input, readAttempts(storage), () => '00000000-0000-4000-8000-000000000000');
+}
+
+/**
+ * Negative-only admission with one narrow exception: migrate a valid legacy-only browser duplicate before
+ * refusing it, since closing its tab would otherwise discard the evidence. Explicit stores, already-visible
+ * durable duplicates and unsafe journals remain read-only. Never reserve an attempt or invoke the provider here.
+ * A normal eligible admission stays synchronous; only legacy migration waits for the caller's journal lock.
+ */
+export function preflightAttemptAdmission(input: AttemptInput, access: JournalAccess): Promise<never> | undefined {
+  if (access.storage !== undefined) {
+    assertAttemptAdmission(input, access.storage);
+    return undefined;
+  }
+  const storage = browserAttemptStorage() ?? fail();
+  const legacy = access.legacyStorage === undefined ? legacyAttemptStorage() : access.legacyStorage ?? undefined;
+  const needsMigration = (): boolean => {
+    const local = readStore(storage);
+    const old = legacy === undefined ? [] : readStore(legacy);
+    const retained = readReturnedAttempts(storage);
+    const visible = mergeRecords(mergeRecords(local, old), retained);
+    const matching = (record: WalletAttempt): boolean => record.key === input.key;
+    if (!old.some(matching) || local.some(matching) || retained.some(matching)) {
+      prepareAdmission(input, visible, () => '00000000-0000-4000-8000-000000000000');
+      return false;
+    }
+    // Refuse an oversized or conflicting visible union before acquiring a lock or writing anything.
+    parseRaw(JSON.stringify(visible));
+    return true;
+  };
+  if (!needsMigration()) return undefined;
+  let settled = false;
+  let migrated = false;
+  const run = async (): Promise<void> => {
+    // Recheck under the caller's lock. Even if the evidence disappeared while waiting, never authorize this call.
+    if (settled || !needsMigration()) return fail();
+    const committed = await updateBrowserJournal(() => undefined, storage, legacy, undefined, true);
+    committed.mirror();
+    migrated = true;
+  };
+  const pending = access.lockHeld === true ? run() : (access.lockManager ?? browserAttemptLocks()).request(ATTEMPT_JOURNAL_LOCK, run);
+  return pending.then(() => {
+    if (!migrated) return fail();
+    throw new UserFacingError({ key: DUPLICATE_ATTEMPT_MESSAGE });
+  }).finally(() => { settled = true; });
 }
 
 /** No expiry or automatic eviction: a wallet may have broadcast even when its response was lost. */
