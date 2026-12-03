@@ -238,8 +238,9 @@ check that all three files belong to the same service, and restore their ownersh
 to the container UID/GID `10001:10001`, directory mode `0700` and file modes `0600`.
 This recipe refuses symlinks, hardlinked identity files and permissive modes.
 
-The lock directory contains an `owner` record (PID, process start time, kernel boot id
-and PID-namespace id). A later start reclaims a lock automatically, and says so on stderr,
+The lock directory contains an `owner` record (PID of the checker process that holds the
+lock, its process start time, kernel boot id and PID-namespace id). A finishing check removes
+the lock only while that record is still its own, so it never removes another holder's lock. A later start reclaims a lock automatically, and says so on stderr,
 only when that record proves the owner is gone: another boot, or the same boot and PID
 namespace with no such process or a different start time (a reused PID). It never reclaims
 a live owner's lock, a lock from another PID namespace (for example another container on
