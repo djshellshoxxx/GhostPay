@@ -5450,3 +5450,16 @@ Owned paths: `packages/confidential-amounts/**` (audit fixes from #678 and lead-
 `docs/audits/P13_CONFIDENTIAL_AMOUNTS_QA_20261125.md`, `docs/handoffs/P13_AUDIT_FIXES_PORT_20261203.md`, this claim.
 Acceptance: package stays dormant (no app importer, shipped manifest pins no contract, mainnet refused); every fix has a
 test that fails without it; full package suite with coverage passes three times locally; thresholds unchanged.
+
+# P13 FHE + ZK hybrid research, native input-proof qualification — 2026-12-03
+
+Worker: Claude Code session `session_01KtKj8k38biDYuHDwoEPjQu`. Branch `nodata/friendly-hamilton-of2le4`, stacked on the
+canonical P13 candidate PR #844 head `d5c08682` (`privacy/p13-audit-fixes-20261203`); consolidates into #844, no separate
+hybrid branch. Owned paths (additive to the #844 claim, no rewrite of its commits): new
+`packages/confidential-amounts/src/backends/zama-proof*.ts`, new `src/future/p13/{modes,terms}*.ts`, new qualification
+tests, additive edits to `zama.ts`, `calldata.ts`, `index.ts`, `DEVIATIONS.md`, `README.md`, and new docs under
+`docs/future/modules/P13-confidential-amounts/` (research notes, ADR, qualification record) plus this claim.
+Acceptance: package stays dormant (no app importer, shipped manifest pins no contract, mainnet refused, no new egress);
+CT-1 encrypted input and decryption evidence rejected when malformed, mismatched or unsupported, with fail-first tests;
+privacy mode bound to signed terms with no silent downgrade; research, protocol comparison, ADR and hybrid go/no-go
+source-pinned; no contract, circuit or new cryptography; thresholds unchanged.
