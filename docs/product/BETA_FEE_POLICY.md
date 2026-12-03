@@ -1,6 +1,6 @@
 # Beta fee baseline
 
-**Decision recorded:** the current **25 basis points (0.25%)** checkout fee is preserved through beta. This file changes no price, contract, manifest, supported asset or deployment, and approves no future incentive. Source-checked against main `09af80e` on 2026-12-03.
+**Baseline:** the current checkout fee is **25 basis points (0.25%)**. Owner priority #6, as quoted in unmerged PR #791 (`integration/owner-priority-20261128`), asks to preserve it through beta; this file records that request and the enforced baseline, not a new decision. It changes no price, contract, manifest, supported asset or deployment, and approves no future incentive. Source-checked against main `09af80e` on 2026-12-03.
 
 ## Current enforceable behaviour
 
