@@ -500,6 +500,7 @@
     "btc.wallet.receiveAddress": "Receive address ({network}):",
     "btc.wallet.copyAddress": "Copy address",
     "btc.request.amount": "Optional amount to request (BTC)",
+    "btc.request.amountInvalid": "Enter the amount in BTC using digits and one decimal point, with at most 8 decimal places (for example 0.001). No payment link is shown until the amount is valid.",
     "btc.payment.heading": "Payment instructions",
     "btc.payment.step1": "Open a wallet that supports BIP-352 silent payments on {network}.",
     "btc.payment.step2": "Send to the address above, or scan the QR code or open this link:",

@@ -500,6 +500,7 @@
     "btc.wallet.receiveAddress": "受取アドレス（{network}）：",
     "btc.wallet.copyAddress": "アドレスをコピー",
     "btc.request.amount": "請求する金額（任意、BTC）",
+    "btc.request.amountInvalid": "金額はBTCで、数字と小数点1つのみ、小数点以下は最大8桁で入力してください（例: 0.001）。金額が有効になるまで支払いリンクは表示されません。",
     "btc.payment.heading": "支払い手順",
     "btc.payment.step1": "{network}上のBIP-352サイレントペイメントに対応したウォレットを開いてください。",
     "btc.payment.step2": "上のアドレスに送信するか、QRコードをスキャンするか、次のリンクを開いてください：",

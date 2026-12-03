@@ -133,9 +133,17 @@ function btcNetwork(n: SilentPaymentNetwork, regtest = false): typeof NETWORK {
   return regtest ? REGTEST_NETWORK : TEST_NETWORK;
 }
 
+/**
+ * Destination output types a sweep or spend may pay. Anything else fails closed. In particular Pay-to-Anchor (`p2a`) is
+ * anyone-can-spend, so paying it would hand the whole balance to the first miner or bot that sees the transaction.
+ */
+const SPENDABLE_DESTINATION_TYPES: ReadonlySet<string> = new Set(['pkh', 'sh', 'wpkh', 'wsh', 'tr']);
+
 function scriptOf(address: string, network: SilentPaymentNetwork, regtest: boolean): Uint8Array {
   try {
-    return OutScript.encode(Address(btcNetwork(network, regtest)).decode(address));
+    const decoded = Address(btcNetwork(network, regtest)).decode(address);
+    if (!SPENDABLE_DESTINATION_TYPES.has(decoded.type)) return fail('INVALID_ADDRESS');
+    return OutScript.encode(decoded);
   } catch {
     return fail('INVALID_ADDRESS');
   }

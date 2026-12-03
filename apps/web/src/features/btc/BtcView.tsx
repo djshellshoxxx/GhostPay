@@ -26,6 +26,7 @@ import {
   syncHeaders,
   type HeaderStoreFor,
 } from './headers';
+import { parseRequestAmount } from './requestAmount';
 import { BTC_NETWORKS, btcNetwork, type BtcNetworkId } from './network';
 import { scanForPaymentsInWorker, type BtcScanWorkerFactory } from './scanWorkerClient';
 import { normalizeOracleConfig, type BtcOracleConfig } from './oracleSource';
@@ -225,15 +226,13 @@ export function BtcView(
     });
   };
 
+  // A typed amount is parsed strictly (plain decimal, at most 8 places, 1 sat to the 21M supply) and never rounded.
+  // Anything else shows an error and no payment link: a link that silently carries a different amount, or none, is unsafe.
+  const requestAmount = useMemo(() => parseRequestAmount(amount), [amount]);
   const uri = useMemo(() => {
-    if (wallet === undefined) return undefined;
-    try {
-      const sats = amount.trim() === '' ? undefined : BigInt(Math.round(Number(amount) * 1e8));
-      return paymentUri(wallet, sats !== undefined && sats > 0n ? sats : undefined);
-    } catch {
-      return paymentUri(wallet);
-    }
-  }, [wallet, amount]);
+    if (wallet === undefined || !requestAmount.valid) return undefined;
+    return paymentUri(wallet, requestAmount.sats);
+  }, [wallet, requestAmount]);
 
   /** Both payment inclusion and sufficient spentness evidence must remain current. */
   const spentStatus = scan?.spentStatus === 'local' && checkedTip !== undefined && scan.toHeight !== checkedTip ? 'unknown' : scan?.spentStatus;
@@ -701,6 +700,7 @@ export function BtcView(
                 <input id={id} inputMode="decimal" value={amount} onChange={(e) => { setAmount(e.target.value); }} />
               )}
             </Field>
+            {!requestAmount.valid && <Notice kind="error">{t('btc.request.amountInvalid')}</Notice>}
             {uri !== undefined && (
               <>
                 <h4>{t('btc.payment.heading')}</h4>
