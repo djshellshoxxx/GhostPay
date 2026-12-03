@@ -5599,3 +5599,16 @@ claim. HOLD and OWNER DECISION rows (including #829 P04, #830 P06, #800/#821/#82
 exact-head hosted CI green on #832 before merge, local affected checks plus web build/bundle scan, independent review of
 each merged change; no stopped-product activation, deployment, live RPC or real-funds test.
 ---
+
+Worker: Claude Code W-M (session `session_01KtKj8haf5CZp6fEiM3C8ZT`), branch `ux/control-tooltips-20261203`, draft PR #841.
+Base: `origin/main` `09af80e3`, premerged with the lead branch `nodata/keen-babbage-gklp72` (#832). Supersedes PR #766
+(`codex/beta-control-tooltips`, donor only; the lead closes it at integration, branch kept).
+Owns: `apps/web/src/components/ControlTips{,.test}.tsx`; `tips.*` keys in `apps/web/locales/*.json` and their
+classification in `apps/web/src/i18n/securityKeys.ts`; `ControlTip` wrappers (no logic change) in shared components and
+views; tip titles in `apps/web/{index,help,privacy}.html` and `public/help.css`; `e2e/control-tips.spec.ts`. Does not edit
+`ContextHelp.tsx` (W-F #835) or recovery views owned by W-C beyond wrapper-only edits.
+Acceptance: no tip claims anonymity, audit, mainnet or guarantees (PR #833 `claimsWording.test.ts` passes); no tips for
+owner-stopped products (merchant-profile/GhostID reviewer excluded); keyboard, screen-reader and touch reachable with no
+hover-only information; static, no remote fonts; i18n keys in every locale; web build and bundle scan pass with the
+unmodified scanner; targeted Playwright (lean and full profiles, mobile viewport) pass.
+---

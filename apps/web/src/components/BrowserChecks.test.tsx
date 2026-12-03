@@ -112,7 +112,8 @@ describe('shared mobile-friendly self-check footer', () => {
     expect(locks?.textContent).toContain(explanation);
     expect(locks?.textContent).toContain('wallet transaction requests');
     expect(locks?.textContent).toContain('backups and any pending transaction hashes');
-    const describedBy = outcome?.getAttribute('aria-describedby') ?? '';
+    // The control tip may append a second id after the visible explanation's id.
+    const describedBy = outcome?.getAttribute('aria-describedby')?.split(' ')[0] ?? '';
     expect(describedBy).not.toBe('');
     expect(document.getElementById(describedBy)?.textContent).toContain(explanation);
     expect(region.querySelectorAll('.browser-checks-explain')).toHaveLength(1);
