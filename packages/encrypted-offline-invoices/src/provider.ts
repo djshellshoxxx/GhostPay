@@ -169,6 +169,10 @@ type GrantEntry = PreviewEntry;
 
 /** Live operation guard: rechecked before and after every await. */
 interface Guard {
+  /** Context fields read once at the start; later checks never re-read consumer getters. */
+  readonly operationId: string;
+  readonly sessionEpoch: number;
+  readonly signal: AbortSignal;
   check(): P04ErrorCode | undefined;
 }
 
@@ -271,6 +275,8 @@ export function createOfflineInvoiceProvider(deps: ProviderDeps): OfflineInvoice
   const registry = createHandleRegistry(LIMITS.maxLiveHandles);
   const previews = new Map<string, PreviewEntry>();
   let boundEpoch: number | undefined;
+  /** Incremented by every full disposal (lock or epoch change); in-flight guards compare against it. */
+  let generation = 0;
   let kdfBusy = false;
   const rng = deps.rng;
 
@@ -279,11 +285,18 @@ export function createOfflineInvoiceProvider(deps: ProviderDeps): OfflineInvoice
   /** Session replacement invalidates every handle issued under the previous epoch. */
   function syncEpoch(): void {
     const current = deps.currentSessionEpoch();
-    if (boundEpoch !== undefined && boundEpoch !== current) {
-      registry.disposeAll();
-      previews.clear();
-    }
+    if (boundEpoch !== undefined && boundEpoch !== current) disposeEverything();
     boundEpoch = current;
+  }
+
+  function disposeEverything(): void {
+    generation += 1;
+    registry.disposeAll();
+    previews.clear();
+  }
+
+  function purgeExpiredPreviews(at: number): void {
+    for (const [id, p] of previews) if (at >= p.validUntilMs) previews.delete(id);
   }
 
   function contextError(ctx: OperationContext): P04ErrorCode | undefined {
@@ -307,11 +320,18 @@ export function createOfflineInvoiceProvider(deps: ProviderDeps): OfflineInvoice
     const bad = contextError(ctx);
     if (bad !== undefined) return failCode(bad);
     syncEpoch();
+    const { operationId, sessionEpoch, signal } = ctx;
     const deadline = Math.min(ctx.deadlineMs, now() + LIMITS.operationBudgetMs);
+    const startGeneration = generation;
     const guard: Guard = {
+      operationId,
+      sessionEpoch,
+      signal,
       check() {
-        if (ctx.sessionEpoch !== deps.currentSessionEpoch()) return 'STALE_SESSION';
-        if (ctx.signal.aborted) return 'CANCELLED';
+        // lock() without an epoch change still invalidates every in-flight operation.
+        if (sessionEpoch !== deps.currentSessionEpoch() || startGeneration !== generation)
+          return 'STALE_SESSION';
+        if (signal.aborted) return 'CANCELLED';
         if (now() >= deadline) return 'DEADLINE';
         return undefined;
       },
@@ -391,6 +411,7 @@ export function createOfflineInvoiceProvider(deps: ProviderDeps): OfflineInvoice
 
     createPassphrase(passphrase) {
       syncEpoch();
+      // Coarse pre-check in UTF-16 units only (bounds memory); invoice-schema enforces the exact NFKC/UTF-8 policy.
       if (
         typeof passphrase !== 'string' ||
         passphrase.length === 0 ||
@@ -611,6 +632,7 @@ export function createOfflineInvoiceProvider(deps: ProviderDeps): OfflineInvoice
       if (!sink.media.includes(medium)) return failCode('MEDIUM_UNSUPPORTED');
       const at = now();
       if (expired(entry.verified.invoice, at)) return failCode('EXPIRED');
+      purgeExpiredPreviews(at);
       if (previews.size >= LIMITS.maxLiveHandles) return failCode('HANDLE_LIMIT');
       const payload = buildPayload(entry.fragment, medium);
       if (!payload.ok) return payload;
@@ -622,8 +644,8 @@ export function createOfflineInvoiceProvider(deps: ProviderDeps): OfflineInvoice
         payloadDigest: sha256Tag(payload.value.text),
         medium,
         sink,
-        operationId: ctx.operationId,
-        sessionEpoch: ctx.sessionEpoch,
+        operationId: started.value.operationId,
+        sessionEpoch: started.value.sessionEpoch,
         validUntilMs,
       };
       previews.set(previewId, record);
@@ -637,7 +659,7 @@ export function createOfflineInvoiceProvider(deps: ProviderDeps): OfflineInvoice
           sinkId: sink.sinkId,
           medium,
           encodedBytes: utf8Length(payload.value.text),
-          sessionEpoch: ctx.sessionEpoch,
+          sessionEpoch: started.value.sessionEpoch,
           disclosureCodes: entry.verified.disclosureCodes,
           expiresAt: String(validUntilMs),
         }),
@@ -652,8 +674,8 @@ export function createOfflineInvoiceProvider(deps: ProviderDeps): OfflineInvoice
       if (preview === undefined) return failCode('PREVIEW_UNKNOWN');
       // Single use: any authorization attempt consumes the preview, so a failed approval must preview again.
       previews.delete(previewId);
-      if (preview.operationId !== ctx.operationId) return failCode('CONTEXT_INVALID');
-      if (preview.sessionEpoch !== ctx.sessionEpoch) return failCode('STALE_SESSION');
+      if (preview.operationId !== started.value.operationId) return failCode('CONTEXT_INVALID');
+      if (preview.sessionEpoch !== started.value.sessionEpoch) return failCode('STALE_SESSION');
       if (now() >= preview.validUntilMs) return failCode('EXPIRED');
       if (
         typeof approvedArtifactDigest !== 'string' ||
@@ -676,8 +698,8 @@ export function createOfflineInvoiceProvider(deps: ProviderDeps): OfflineInvoice
       // Consume first: a grant authorizes at most one delivery attempt, whatever happens next.
       registry.dispose(grant);
       if (g.artifact !== artifact) return failCode('GRANT_INVALID');
-      if (g.operationId !== ctx.operationId) return failCode('GRANT_INVALID');
-      if (g.sessionEpoch !== ctx.sessionEpoch) return failCode('STALE_SESSION');
+      if (g.operationId !== started.value.operationId) return failCode('GRANT_INVALID');
+      if (g.sessionEpoch !== started.value.sessionEpoch) return failCode('STALE_SESSION');
       if (g.sink !== sink || !sinks.has(sink)) return failCode('SINK_MISMATCH');
       const entry = resolveArtifact(artifact);
       if (entry === undefined) return failCode('INVALID_HANDLE');
@@ -691,7 +713,7 @@ export function createOfflineInvoiceProvider(deps: ProviderDeps): OfflineInvoice
       const late = started.value.check();
       if (late !== undefined) return failCode(late);
       try {
-        await sink.deliver(payload.value, ctx.signal);
+        await sink.deliver(payload.value, started.value.signal);
       } catch {
         return failCode('SINK_FAILED');
       }
@@ -704,8 +726,7 @@ export function createOfflineInvoiceProvider(deps: ProviderDeps): OfflineInvoice
     },
 
     lock() {
-      registry.disposeAll();
-      previews.clear();
+      disposeEverything();
     },
 
     capability() {

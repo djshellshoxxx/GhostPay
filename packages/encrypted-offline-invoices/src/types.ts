@@ -369,7 +369,7 @@ export const LIMITS = Object.freeze({
   operationBudgetMs: 30_000,
   /** Export preview validity in milliseconds. */
   previewTtlMs: 120_000,
-  /** Live handles (artifacts, keys, passphrases, previews, grants, private fields) per provider. */
+  /** Live handles (artifacts, keys, passphrases, grants, private fields) per provider; open previews have a separate cap of the same size. */
   maxLiveHandles: 256,
 });
 

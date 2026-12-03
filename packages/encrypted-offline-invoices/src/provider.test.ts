@@ -546,6 +546,22 @@ describe('P04-A06 lock, cancellation and replacement during work', () => {
       });
     }
   });
+  it('lock() alone during an in-flight prepare or open discards the late result', async () => {
+    const h = harness();
+    const pass = must(h.provider.createPassphrase(SECRET));
+    const pending = h.provider.prepare(draft({ protection: 'separate-secret' }), signerOf(h), h.ctx(), pass);
+    h.provider.lock();
+    expect(await pending).toMatchObject({ ok: false, code: 'STALE_SESSION' });
+    const p = await prepared(h, { protection: 'separate-secret' });
+    const pass2 = must(h.provider.createPassphrase(SECRET));
+    const opening = h.provider.open(p.artifact, pass2, h.ctx());
+    h.provider.lock();
+    expect(await opening).toMatchObject({ ok: false });
+    const text = vi.fn(() => Promise.resolve('{}'));
+    const importing = h.provider.importArtifactFile({ size: 2, text }, h.ctx());
+    h.provider.lock();
+    expect(await importing).toMatchObject({ ok: false, code: 'STALE_SESSION' });
+  });
   it('a session change invalidates every earlier handle, preview and grant', async () => {
     const h = harness();
     const p = await prepared(h);
@@ -911,6 +927,13 @@ describe('P04-A12 export gating', () => {
     });
     must(await h.provider.open(artifact, undefined, h.ctx()));
     expect(await exportText(h, artifact, 'url')).toBe(link);
+  });
+  it('expired previews are purged, so preview-only use never exhausts the cap', async () => {
+    const h = harness();
+    const p = await prepared(h);
+    for (let i = 0; i < 256; i++) must(h.provider.previewExport(p.artifact, 'url', h.urlSink, h.ctx()));
+    h.setNow(NOW_MS + 120_000);
+    must(h.provider.previewExport(p.artifact, 'url', h.urlSink, h.ctx()));
   });
   it('previews are bounded', async () => {
     const h = harness();
