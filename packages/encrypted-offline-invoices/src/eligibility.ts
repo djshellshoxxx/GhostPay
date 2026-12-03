@@ -79,6 +79,8 @@ export function assessPaymentEligibility(
   if (provenance === 'unknown') return result(['unauthenticated-invoice']);
   if (provenance === 'stale') return result(['stale-invoice']);
   const k = readChecks(checks);
+  // Reading the checks runs consumer getters, which may revoke the artifact or lock the provider: re-check liveness.
+  if (openedProvenance(opened) !== 'live') return result(['stale-invoice']);
   if (k === undefined) return result(['invalid-checks']);
   const blockers: EligibilityBlocker[] = [];
   if (

@@ -107,7 +107,8 @@ export function createHandleRegistry(maxLive: number): HandleRegistry {
       for (const [h, e] of [...entries]) {
         // A predicate may dispose other entries re-entrantly; skip anything no longer live.
         if (entries.get(h) !== e) continue;
-        if (predicate(e.kind, e.value)) {
+        // Re-check after the predicate too: it may have disposed this very entry.
+        if (predicate(e.kind, e.value) && entries.get(h) === e) {
           remove(h, e);
           n++;
         }

@@ -2310,3 +2310,218 @@ describe('review findings (repair packet 7)', () => {
     expect(containsSensitiveUrlPart('https://caf%C3%A9.example/app/#gpi=v1.x')).toBe(false);
   });
 });
+
+describe('review findings (repair packet 8)', () => {
+  /** A signal-like whose `aborted` getter runs `fire` on the `armAt`-th read (1-based); 0 disarms it. */
+  function countingTrap() {
+    const state = { armAt: 0, reads: 0, fire: () => undefined as void };
+    const signal = {
+      get aborted() {
+        state.reads += 1;
+        if (state.armAt > 0 && state.reads === state.armAt) state.fire();
+        return false;
+      },
+    };
+    return { signal: signal as unknown as AbortSignal, state };
+  }
+
+  it('P1 a key imported under another role while purging grants is never live under both roles', async () => {
+    const h = harness();
+    const p = await prepared(h);
+    const trap = countingTrap();
+    const preview = must(
+      h.provider.previewExport(
+        p.artifact,
+        'url',
+        h.urlSink,
+        h.ctx({ operationId: 'op-t', signal: trap.signal }),
+      ),
+    );
+    must(
+      h.provider.authorizeExport(preview.previewId, preview.artifactDigest, h.ctx({ operationId: 'op-t' })),
+    );
+    const other = key(9);
+    let inner: ReturnType<typeof h.provider.importSigningKey> | undefined;
+    trap.state.fire = () => {
+      inner = h.provider.importSigningKey(other, 'spend');
+    };
+    trap.state.reads = 0;
+    trap.state.armAt = 1;
+    const outer = h.provider.importSigningKey(other, 'invoice-authentication');
+    expect(inner).toMatchObject({ ok: true });
+    expect(outer).toMatchObject({ ok: false, code: 'KEY_ROLE' });
+  });
+
+  it.each(['lock', 'revoke'] as const)(
+    'P2 a %s triggered by a grant signal read after delivery is reported, not published',
+    async (action) => {
+      const trap = countingTrap();
+      const sink: InvoiceArtifactSink = {
+        sinkId: 'p2.sink',
+        media: ['url'],
+        deliver() {
+          trap.state.reads = 0;
+          trap.state.armAt = 1;
+        },
+      };
+      const h = harness({ extraSinks: [sink] });
+      const p = await prepared(h);
+      const preview = must(h.provider.previewExport(p.artifact, 'url', sink, h.ctx({ signal: trap.signal })));
+      const grant = must(h.provider.authorizeExport(preview.previewId, preview.artifactDigest, h.ctx()));
+      trap.state.fire = () => (action === 'lock' ? h.provider.lock() : h.provider.revokeArtifact(p.artifact));
+      const r = await h.provider.export(p.artifact, grant, sink, h.ctx());
+      expect(r).toMatchObject({ ok: false, code: action === 'lock' ? 'STALE_SESSION' : 'INVALID_HANDLE' });
+    },
+  );
+
+  it('P3 a preview signal aborted by consumer code at any export read never reaches the sink live', async () => {
+    for (let armAt = 1; armAt <= 6; armAt++) {
+      const previewer = new AbortController();
+      const trap = countingTrap();
+      const seen: { previewAborted: boolean; scopeAborted: boolean }[] = [];
+      const sink: InvoiceArtifactSink = {
+        sinkId: 'p3.sink',
+        media: ['url'],
+        deliver(_payload, signal) {
+          seen.push({ previewAborted: previewer.signal.aborted, scopeAborted: signal.aborted });
+        },
+      };
+      const h = harness({ extraSinks: [sink] });
+      const p = await prepared(h);
+      const preview = must(
+        h.provider.previewExport(p.artifact, 'url', sink, h.ctx({ signal: previewer.signal })),
+      );
+      const grant = must(
+        h.provider.authorizeExport(preview.previewId, preview.artifactDigest, h.ctx({ signal: trap.signal })),
+      );
+      trap.state.fire = () => previewer.abort();
+      trap.state.reads = 0;
+      trap.state.armAt = armAt;
+      const r = await h.provider.export(p.artifact, grant, sink, h.ctx());
+      expect(seen.filter((s) => s.previewAborted || s.scopeAborted)).toEqual([]);
+      if (previewer.signal.aborted) expect(r.ok).toBe(false);
+      else expect(r).toMatchObject({ ok: true });
+    }
+  });
+
+  it('P4 a lock at any clock read inside open never yields an ok result with a dead handle', async () => {
+    for (let n = 1; n <= 12; n++) {
+      const h = harness();
+      const p = await prepared(h);
+      let calls = 0;
+      h.setClockHook(() => {
+        calls += 1;
+        if (calls === n) h.provider.lock();
+      });
+      const r = await h.provider.open(p.artifact, undefined, h.ctx());
+      h.setClockHook(undefined);
+      if (calls >= n) {
+        // Lock may land before the guard captures the generation (INVALID_HANDLE) or after (STALE_SESSION).
+        expect(r.ok).toBe(false);
+      } else {
+        const opened = must(r);
+        expect(opened.privateFields).toBeDefined();
+        expect(h.provider.revealPrivateFields(opened.privateFields as SecretHandle, h.ctx())).toMatchObject({
+          ok: true,
+        });
+      }
+    }
+  });
+
+  it('P5 a checks getter that revokes the artifact yields stale-invoice, not eligible', async () => {
+    const h = harness();
+    const p = await prepared(h);
+    const opened = must(await h.provider.open(p.artifact, undefined, h.ctx()));
+    const checks = {
+      get nowMs() {
+        h.provider.revokeArtifact(p.artifact);
+        return NOW_MS + 1;
+      },
+      selectedChainId: '8453',
+      selectedAssetId: opened.assetId,
+      manifestVerified: true,
+      expectedRecipientMetaAddress: META,
+      expectedAmountAtomic: opened.amount.mode === 'fixed_token' ? opened.amount.amountAtomic : '',
+      reviewedCanonicalDigest: opened.canonicalDigest,
+    };
+    expect(assessPaymentEligibility(opened, checks)).toEqual({
+      eligible: false,
+      blockers: ['stale-invoice'],
+    });
+  });
+
+  it('P6 a lock at any clock read inside previewExport never yields a dead preview', async () => {
+    for (let n = 1; n <= 8; n++) {
+      const h = harness();
+      const p = await prepared(h);
+      let calls = 0;
+      h.setClockHook(() => {
+        calls += 1;
+        if (calls === n) h.provider.lock();
+      });
+      const r = h.provider.previewExport(p.artifact, 'url', h.urlSink, h.ctx());
+      h.setClockHook(undefined);
+      if (calls >= n) {
+        expect(r.ok).toBe(false);
+      } else {
+        const preview = must(r);
+        expect(h.provider.authorizeExport(preview.previewId, preview.artifactDigest, h.ctx())).toMatchObject({
+          ok: true,
+        });
+      }
+    }
+  });
+
+  it.each(['lock', 'revoke'] as const)(
+    'P6 a %s triggered while purging previews inside previewExport yields no preview',
+    async (action) => {
+      const h = harness();
+      const p = await prepared(h);
+      const trap = countingTrap();
+      must(h.provider.previewExport(p.artifact, 'url', h.urlSink, h.ctx({ signal: trap.signal })));
+      trap.state.fire = () => (action === 'lock' ? h.provider.lock() : h.provider.revokeArtifact(p.artifact));
+      trap.state.reads = 0;
+      trap.state.armAt = 1;
+      expect(h.provider.previewExport(p.artifact, 'url', h.urlSink, h.ctx())).toMatchObject({
+        ok: false,
+        code: action === 'lock' ? 'STALE_SESSION' : 'INVALID_HANDLE',
+      });
+    },
+  );
+
+  it('P8 an import started from a sink abort listener during lock() does not survive the lock', async () => {
+    const hook: { run?: () => void } = {};
+    const sink: InvoiceArtifactSink = {
+      sinkId: 'p8.sink',
+      media: ['url'],
+      deliver(_payload, signal) {
+        signal.addEventListener('abort', () => hook.run?.());
+        return new Promise<void>(() => undefined);
+      },
+    };
+    const h = harness({ extraSinks: [sink] });
+    const p = await prepared(h);
+    const fileText = await exportText(h, p.artifact, 'file');
+    const preview = must(h.provider.previewExport(p.artifact, 'url', sink, h.ctx()));
+    const grant = must(h.provider.authorizeExport(preview.previewId, preview.artifactDigest, h.ctx()));
+    void h.provider.export(p.artifact, grant, sink, h.ctx());
+    await Promise.resolve();
+    let release: (text: string) => void = () => undefined;
+    const text = new Promise<string>((r) => {
+      release = r;
+    });
+    let pending: ReturnType<typeof h.provider.importArtifactFile> | undefined;
+    hook.run = () => {
+      pending = h.provider.importArtifactFile({ size: fileText.length, text: () => text }, h.ctx());
+    };
+    h.provider.lock();
+    release(fileText);
+    expect(pending).toBeDefined();
+    expect(await pending).toMatchObject({ ok: false, code: 'STALE_SESSION' });
+  });
+
+  it('containsSensitiveUrlPart treats a non-string as sensitive instead of throwing', () => {
+    const values: unknown[] = [undefined, null, 42, {}, Symbol('x')];
+    for (const v of values) expect(containsSensitiveUrlPart(v as string)).toBe(true);
+  });
+});

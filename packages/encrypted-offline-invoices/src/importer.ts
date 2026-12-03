@@ -91,6 +91,8 @@ function utf8Length(text: string): number {
  * @security Envelope keys must live only in the fragment, which browsers never send to servers. Case-insensitive.
  */
 export function containsSensitiveUrlPart(url: string): boolean {
+  // Fail closed on a non-string from untyped callers instead of throwing.
+  if (typeof url !== 'string') return true;
   const hash = url.indexOf('#');
   const pre = hash === -1 ? url : url.slice(0, hash);
   // Bounded work: an oversize pre-fragment part is treated as sensitive instead of decoded repeatedly.

@@ -156,3 +156,18 @@ describe('review packet 7: re-entrant disposal', () => {
     expect(r.size).toBe(0);
   });
 });
+
+describe('review packet 8: self-disposing predicate', () => {
+  it('disposeWhere runs onDispose once when the predicate disposes the entry it is evaluating', () => {
+    const r = createHandleRegistry(4);
+    const onDispose = vi.fn();
+    const a = r.issue('grant', 'a', onDispose);
+    const n = r.disposeWhere(() => {
+      r.dispose(a);
+      return true;
+    });
+    expect(onDispose).toHaveBeenCalledTimes(1);
+    expect(n).toBe(0);
+    expect(r.resolve(a, 'grant')).toBeUndefined();
+  });
+});

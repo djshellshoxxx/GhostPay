@@ -87,6 +87,8 @@ export interface Harness {
   setNow(ms: number): void;
   now(): number;
   setEpoch(epoch: number): void;
+  /** Runs `hook` on every clock read (consumer code inside the provider); `undefined` removes it. */
+  setClockHook(hook: (() => void) | undefined): void;
   ctx(overrides?: Partial<OperationContext>): OperationContext;
 }
 
@@ -95,11 +97,15 @@ export function harness(
 ): Harness {
   let nowMs = NOW_MS;
   let epoch = 1;
+  let clockHook: (() => void) | undefined;
   const urlSink = recordingSink('clipboard.link', ['url']);
   const fileSink = recordingSink('download.file', ['file']);
   const qrSink = recordingSink('render.qr', ['qr']);
   const provider = createOfflineInvoiceProvider({
-    clock: () => nowMs,
+    clock: () => {
+      clockHook?.();
+      return nowMs;
+    },
     currentSessionEpoch: () => epoch,
     linkBaseUrl: BASE,
     sinks: [urlSink, fileSink, qrSink, ...(options.extraSinks ?? [])],
@@ -117,6 +123,9 @@ export function harness(
     now: () => nowMs,
     setEpoch(e) {
       epoch = e;
+    },
+    setClockHook(hook) {
+      clockHook = hook;
     },
     ctx(overrides = {}) {
       return {

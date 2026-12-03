@@ -496,8 +496,9 @@ export function createOfflineInvoiceProvider(deps: ProviderDeps): OfflineInvoice
   }
 
   /**
-   * Disposes first (so abort listeners find no grant to re-export with), then aborts deliveries, then disposes again:
-   * a handle that an abort listener issued re-entrantly does not survive.
+   * Disposes first (so abort listeners find no grant to re-export with), then aborts deliveries, then disposes again
+   * and bumps the generation again: neither a handle nor an operation that an abort listener started re-entrantly
+   * survives.
    */
   function disposeEverything(): void {
     generation += 1;
@@ -506,6 +507,8 @@ export function createOfflineInvoiceProvider(deps: ProviderDeps): OfflineInvoice
     abortDeliveries(() => true);
     registry.disposeAll();
     previews.clear();
+    // An async operation an abort listener started above captured the intermediate generation: make it stale too.
+    generation += 1;
   }
 
   function purgeExpiredPreviews(at: number): void {
@@ -638,20 +641,27 @@ export function createOfflineInvoiceProvider(deps: ProviderDeps): OfflineInvoice
         return failCode('KEY_ROLE');
       }
       // P06 stand-in: roles are caller-asserted, but one key is never live under two roles at once.
-      const otherRole = registry.some(
-        (kind, value) =>
-          kind === 'signing-key' &&
-          (value as KeyEntry).publicKey === publicKey &&
-          (value as KeyEntry).role !== role,
-      );
-      if (otherRole) {
+      const otherRole = (): boolean =>
+        registry.some(
+          (kind, value) =>
+            kind === 'signing-key' &&
+            (value as KeyEntry).publicKey === publicKey &&
+            (value as KeyEntry).role !== role,
+        );
+      if (otherRole()) {
         copy.fill(0);
         return failCode('KEY_ROLE');
       }
       const entry: KeyEntry = { role, key: copy, publicKey };
-      const issued = issue('signing-key', entry, (e) => e.key.fill(0));
+      // Re-checked after the grant purge inside `issue`, which runs consumer getters that may import this key again.
+      const issued = issue(
+        'signing-key',
+        entry,
+        (e) => e.key.fill(0),
+        () => !otherRole(),
+      );
       if (!issued.ok) copy.fill(0);
-      return issued;
+      return !issued.ok && issued.code === 'INVALID_HANDLE' ? failCode('KEY_ROLE') : issued;
     },
 
     createPassphrase(passphrase) {
@@ -803,6 +813,8 @@ export function createOfflineInvoiceProvider(deps: ProviderDeps): OfflineInvoice
       } finally {
         if (usesKdf) kdfBusy = false;
       }
+      // Read the clock (consumer code) before the last check, so a lock it triggers is seen there.
+      const openedAt = now();
       const late = guard.check();
       if (late !== undefined) return failCode(late);
       // The default parser reports an invalid signature instead of throwing; P04 rejects it outright.
@@ -887,7 +899,7 @@ export function createOfflineInvoiceProvider(deps: ProviderDeps): OfflineInvoice
                 refund: buffer.refund,
               }),
         expiresAt: legacySecondsToEpochMs(invoice.expiresAt),
-        expiry: expired(invoice, now()) ? ('expired' as const) : ('unexpired' as const),
+        expiry: expired(invoice, openedAt) ? ('expired' as const) : ('unexpired' as const),
         signature: 'valid' as const,
         signerKey: invoice.signer,
         signerPinned: parsed.verification.signerPinned,
@@ -925,6 +937,7 @@ export function createOfflineInvoiceProvider(deps: ProviderDeps): OfflineInvoice
     previewExport(artifact, medium, sink, ctx) {
       const started = begin(ctx);
       if (!started.ok) return started;
+      const startGeneration = generation;
       const entry = resolveArtifact(artifact);
       if (entry === undefined) return failCode('INVALID_HANDLE');
       if (entry.verified === undefined) return failCode('ARTIFACT_UNVERIFIED');
@@ -952,6 +965,9 @@ export function createOfflineInvoiceProvider(deps: ProviderDeps): OfflineInvoice
         validUntilMs,
         signals: Object.freeze([started.value.signal]),
       };
+      // The clock, the preview purge and the RNG ran consumer code after the guard: re-check internal state only.
+      if (generation !== startGeneration) return failCode('STALE_SESSION');
+      if (resolveArtifact(artifact) !== entry) return failCode('INVALID_HANDLE');
       previews.set(previewId, record);
       return ok(
         Object.freeze({
@@ -1020,50 +1036,58 @@ export function createOfflineInvoiceProvider(deps: ProviderDeps): OfflineInvoice
       const payload = buildPayload(entry.fragment, g.medium);
       if (!payload.ok) return payload;
       if (sha256Tag(payload.value.text) !== g.payloadDigest) return failCode('DIGEST_MISMATCH');
-      // The sink gets a provider-owned signal: lock, an observed session change, revocation or caller cancellation
-      // aborts it. It is registered before the final check, because registering the caller listener runs consumer
-      // code that could lock, revoke or change the session.
+      // The sink gets a provider-owned signal: lock, an observed session change, revocation, or cancelling the
+      // exporting, previewing or authorizing operation aborts it. Listeners are registered before the final check,
+      // because registering them runs consumer code that could lock, revoke, cancel or change the session; they stay
+      // until the result is decided. A signal-like object without listeners is only polled (DEVIATIONS 40).
       const scope = new AbortController();
-      const callerSignal = started.value.signal;
-      const onCallerAbort = (): void => abortScope(scope);
-      let listening = false;
-      try {
-        callerSignal.addEventListener('abort', onCallerAbort, { once: true });
-        listening = true;
-      } catch {
-        // A signal-like object without listeners is still polled by the guard.
+      const onAbort = (): void => abortScope(scope);
+      const listened: AbortSignal[] = [];
+      for (const s of [started.value.signal, ...g.signals]) {
+        if (listened.includes(s)) continue;
+        try {
+          s.addEventListener('abort', onAbort, { once: true });
+          listened.push(s);
+        } catch {
+          // Polled below instead.
+        }
       }
       deliveries.set(scope, artifact);
-      let sinkFailed = false;
       try {
-        // Final gate: no consumer code runs between it and the hand-over to the sink.
-        const late = started.value.check();
-        if (late !== undefined) return failCode(late);
+        let sinkFailed = false;
+        try {
+          // Final gate. Consumer reads (grant signals, then the guard's signal, clock and epoch) come before the
+          // internal state checks, and no consumer code runs between them and the hand-over to the sink.
+          const grantAborted = anyAborted(g.signals);
+          const late = started.value.check();
+          if (late !== undefined) return failCode(late);
+          if (resolveArtifact(artifact) !== entry) return failCode('INVALID_HANDLE');
+          if (grantAborted) return failCode('GRANT_INVALID');
+          if (scope.signal.aborted) return failCode('CANCELLED');
+          await g.sinkRecord.deliver.call(sink, payload.value, scope.signal);
+        } catch {
+          sinkFailed = true;
+        } finally {
+          deliveries.delete(scope);
+        }
+        // Late results are discarded like every other operation: a lock, session change, cancellation or revocation
+        // during delivery is reported instead of success. A sink that ignored its aborted signal may have written.
+        const grantAbortedAfter = anyAborted(g.signals);
+        const after = started.value.check();
+        if (after !== undefined) return failCode(after);
         if (resolveArtifact(artifact) !== entry) return failCode('INVALID_HANDLE');
-        // Preview and authorization signals may have been aborted by consumer code since the first check.
-        if (anyAborted(g.signals)) return failCode('GRANT_INVALID');
-        if (scope.signal.aborted) return failCode('CANCELLED');
-        await g.sinkRecord.deliver.call(sink, payload.value, scope.signal);
-      } catch {
-        sinkFailed = true;
+        if (grantAbortedAfter) return failCode('GRANT_INVALID');
+        if (sinkFailed || scope.signal.aborted) return failCode('SINK_FAILED');
+        return ok(Object.freeze({ published: true }));
       } finally {
-        deliveries.delete(scope);
-        if (listening) {
+        for (const s of listened) {
           try {
-            callerSignal.removeEventListener('abort', onCallerAbort);
+            s.removeEventListener('abort', onAbort);
           } catch {
             // Ignore: the scope is no longer referenced.
           }
         }
       }
-      // Late results are discarded like every other operation: a lock, session change, cancellation or revocation
-      // during delivery is reported instead of success. A sink that ignored its aborted signal may have written.
-      const after = started.value.check();
-      if (after !== undefined) return failCode(after);
-      if (resolveArtifact(artifact) !== entry) return failCode('INVALID_HANDLE');
-      if (anyAborted(g.signals)) return failCode('GRANT_INVALID');
-      if (sinkFailed || scope.signal.aborted) return failCode('SINK_FAILED');
-      return ok(Object.freeze({ published: true }));
     },
 
     revokeArtifact(artifact) {

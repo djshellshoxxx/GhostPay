@@ -134,9 +134,21 @@ was checked against `src/`.
     again, so a handle issued re-entrantly by an abort listener does not survive. `revokeArtifact` disposes the
     artifact and its grants before aborting its deliveries, so an abort listener cannot start another export of
     it. An invalid epoch reading disposes everything and makes the next valid reading dispose again. The registry
-    never runs a disposal callback twice when disposal re-enters it.
+    never runs a disposal callback twice when disposal re-enters it, even from the predicate deciding that entry.
+    The same rule holds wherever consumer code (a clock read, a signal getter, a check getter) runs after the last
+    check: `lock()` bumps the generation once more after its second disposal, so an asynchronous operation an abort
+    listener started there ends `STALE_SESSION`; a key imported under another role during the purge makes the
+    first import fail `KEY_ROLE`; `open` reads the clock before its last check; `previewExport` re-checks the
+    generation and the artifact before storing the preview; `export` reads the grant signals before its internal
+    checks; and `assessPaymentEligibility` re-checks liveness after reading the checks (`stale-invoice`).
 39. **`containsSensitiveUrlPart` is bounded and NFKC-aware.** A pre-fragment part longer than
     `LIMITS.maxImportTextChars` counts as sensitive without decoding. Otherwise the raw form, its NFKC form and,
     when it parses, the parsed URL (host percent-decoded and normalized, as the importer checks it) are each
     checked with the importer's repeated percent-decoding. NFKC can expand text; the worst case measured at the
     size limit is about 0.1 s.
+40. **Every operation signal on an export aborts the sink.** The exporting, previewing and authorizing operations'
+    signals each get an abort listener for the whole export, so cancelling any of them, even from consumer code
+    during the final check, aborts the signal passed to `deliver` before or during the hand-over. A signal-like
+    object without `addEventListener` is only polled: if consumer code aborts it after the final poll, the sink can
+    receive the payload with a live signal, and `export` still reports `GRANT_INVALID` or `CANCELLED`. Use a real
+    `AbortSignal`.
