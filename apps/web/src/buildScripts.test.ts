@@ -8,7 +8,7 @@ import { canonicalManifestJson, loadDeployment, manifestDigest, validateManifest
 import { keccak256, toBytes } from 'viem/utils';
 import { ESLint, Linter } from 'eslint';
 import { afterEach, describe, expect, it } from 'vitest';
-import { BROAD, applyConnectSrc, connectSrc, parseOrigins } from '../scripts/csp.mjs';
+import { BROAD, applyConnectSrc, checkConnectSrc, connectSrc, parseOrigins } from '../scripts/csp.mjs';
 import { emitEmbedSri } from '../scripts/embed-sri.mjs';
 import { parseReleaseKeys, validateDeployments } from '../scripts/validate-deployments.mjs';
 import { fakeManifestJson } from './test/fakeManifest';
@@ -129,6 +129,49 @@ describe('connect-src tightening (S3-11)', () => {
   it('rejects anything that is not a bare https/wss origin', () => {
     for (const bad of ['http://a.test', 'https://a.test/path', 'https://u:p@a.test', 'https://a.test/?q=1', 'ftp://a.test', 'nope', 'https://a.test/#x']) {
       expect(() => parseOrigins(bad)).toThrow(/GHOSTPAY_CONNECT_ORIGINS/);
+    }
+  });
+});
+
+// Salvaged from PR #249 (221cfa0d): strict origin validation before an origin is written into HTML/CSP/nginx text.
+describe('connect-src origin validation is strict and never echoes input (PR #249)', () => {
+  it('rejects wildcards, policy syntax, quoting and whitespace that URL() would repair or accept', () => {
+    for (const bad of ['https://*.a.test', "https://a.test'", 'https://a.test;script-src', 'https://a test', 'https://a.test\\',
+      'https://a.test"', 'https://a.test<x>', 'https://a.test`', 'https://a.$test', 'https://a_b.test', ' https://a.test/ ,', 'HTTPS://a.test:99999']) {
+      expect(() => parseOrigins(bad), bad).toThrow(/GHOSTPAY_CONNECT_ORIGINS/);
+    }
+    expect(() => connectSrc(["https://a.test; script-src 'unsafe-inline'"])).toThrow(/GHOSTPAY_CONNECT_ORIGINS/);
+    expect(parseOrigins('  ')).toEqual([]);
+    expect(parseOrigins(undefined)).toEqual([]);
+    expect(parseOrigins('https://[::1]:8545')).toEqual(['https://[::1]:8545']);
+  });
+  it('does not echo a mistaken path, query or userinfo that may carry an endpoint credential', () => {
+    for (const bad of ['https://rpc.example/v2/SECRETfixture123', 'https://user:SECRETfixture123@rpc.example', 'https://rpc.example/?apikey=SECRETfixture123']) {
+      let message = '';
+      try { parseOrigins(bad); } catch (e) { message = (e as Error).message; }
+      expect(message).toMatch(/GHOSTPAY_CONNECT_ORIGINS/);
+      expect(message).not.toContain('SECRETfixture123');
+    }
+  });
+  it('checks exactly one enforced connect-src directive', () => {
+    const o = ['https://rpc.example.org'];
+    expect(checkConnectSrc("default-src 'self'; connect-src 'self' https://rpc.example.org", o)).toEqual([]);
+    expect(checkConnectSrc(`default-src 'self'; ${BROAD}`, o)).toEqual(['still has the broad connect-src; expected the configured origin list']);
+    expect(checkConnectSrc("connect-src 'self' https://rpc.example.org; connect-src 'self'", o)).toEqual(['expected exactly one connect-src directive']);
+    expect(checkConnectSrc("connect-src 'self' https://other.example", o)).toEqual(['connect-src differs from the expected configured origin list']);
+  });
+  it('accepted origins never contain CSP or HTML metacharacters (seeded light fuzz)', () => {
+    let seed = 0xc59;
+    const next = (): number => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed; };
+    const alphabet = "ab9.-:/[]*;'\" <>`$,_@?#%";
+    for (let i = 0; i < 3000; i++) {
+      let tail = '';
+      const n = next() % 16;
+      for (let j = 0; j < n; j++) tail += alphabet[next() % alphabet.length];
+      const raw = (next() % 2 === 0 ? 'https://' : 'wss://') + tail;
+      let out: string[] | undefined;
+      try { out = parseOrigins(raw); } catch { continue; }
+      for (const origin of out) expect(origin, raw).toMatch(/^(?:https|wss):\/\/(?:[a-z0-9.-]+|\[[0-9a-f:.]+\])(?::\d+)?$/);
     }
   });
 });
