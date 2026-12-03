@@ -352,6 +352,20 @@ describe('#844 review: recorded transaction hash is permanent and the import cap
     expect(interpretEvidence({ ...base, receipt: 'reverted' })).toEqual({ state: 'reverted', reason: 'reverted', txHash: TX });
     expect(interpretEvidence({ ...base, receipt: 'none' })).toEqual({ state: 'unknown', reason: 'no-receipt' });
     expect(codeOf(() => interpretEvidence({ ...base, receipt: 'success', txHash: 'not-a-hash' } as unknown as EvidenceInput))).toBe('P13_RECORD_INVALID');
+    // Shape is exact: lowercase 0x + 64 hex only (record.ts TX_HASH_RE). Uppercase, short and long hashes are refused.
+    for (const txHash of [`0x${'Ab'.repeat(32)}`, `0x${'A'.repeat(64)}`, `0x${'7'.repeat(63)}`, '0x7', `0x${'7'.repeat(65)}`])
+      expect(codeOf(() => interpretEvidence({ ...base, receipt: 'success', txHash }))).toBe('P13_RECORD_INVALID');
+  });
+
+  it('V16: a record submitted without a hash takes the first terminal hash (current behaviour, pinned)', async () => {
+    const store = new ConfidentialRecordStore(createMemoryKv(), createAesGcmSealer(await generateRecordKey()), NS);
+    await store.create(record());
+    await walk(store, ID, ['reviewed', 'authorized', 'submitted']);
+    expect((await store.load(ID))?.evidence?.txHash).toBeUndefined();
+    const verified = await store.update(ID, 4, { state: 'verified', updatedAt: NOW, evidence: { txHash: TX, reason: 'delivered' } });
+    expect(verified.evidence).toEqual({ txHash: TX, reason: 'delivered' });
+    // That hash is now the recorded one: a later different hash is refused.
+    expect(await codeOfAsync(() => store.update(ID, 5, { state: 'submitted', updatedAt: NOW, evidence: { txHash: `0x${'88'.repeat(32)}` } }))).toBe('P13_TRANSITION');
   });
 
   it('refuses evidence that would replace the recorded transaction hash', async () => {

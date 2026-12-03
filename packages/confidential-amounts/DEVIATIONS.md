@@ -95,10 +95,12 @@ Spec: `docs/future/modules/P13-confidential-amounts/SPEC.md`; record: `.../IMPLE
   zero address, as `parseAddress`/`parseNonZeroAddress` do (independent review of #840, 2026-12-03).
 - **P13-14 Lead review of #844 (2026-12-03).**
   (a) `update` makes a recorded `evidence.txHash` permanent: a different hash is refused (`P13_TRANSITION`), and
-  non-terminal evidence (`unknown`) carries the recorded hash forward. Terminal evidence must name the recorded hash:
-  `verified` or `reverted` without it, or with another hash, is refused, and `interpretEvidence` returns the judged
-  `txHash` on terminal verdicts so callers can supply it. A replacement (speed-up or cancel) cannot be recorded on the
-  same record (fail-closed). Backups written before this fix whose later evidence dropped the hash import as conflicts
+  non-terminal evidence (`unknown`) carries the recorded hash forward. When a hash was recorded on the record, verified
+  or reverted evidence without it, or with another hash, is refused; a record submitted without a hash takes the first
+  terminal hash (pinned by a test; lead decision 2026-12-03, no behaviour change in this dormant module).
+  `interpretEvidence` echoes the `txHash` the caller supplies on terminal verdicts (shape-validated, not derived from
+  the receipt). Hashes must be lowercase `0x` + 64 hex (`record.ts` `TX_HASH_RE`); callers lowercase before supplying.
+  A replacement (speed-up or cancel) cannot be recorded on the same record (fail-closed). Backups written before this fix whose later evidence dropped the hash import as conflicts
   (the local copy is kept); recover by re-interpreting evidence locally (#844 review V10 LOW-2).
   (b) The import record cap counts growth only; an import that
   inserts nothing is allowed in an over-cap store. (c) The SDK port refuses a manifest `relayerUrl` that is not exactly
