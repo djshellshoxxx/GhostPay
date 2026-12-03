@@ -147,7 +147,7 @@ function chainMap(value: unknown, options: DeviceSettingsOptions): Record<string
   const checked: [number, string][] = entries.map(([key, url]) => {
     const id = Number(key);
     if (!CHAIN_KEY.test(key) || !Number.isSafeInteger(id) || !allowed.has(id)) throw new SettingsExchangeError();
-    return [id, checkedUrl(url, options.validateRpcUrl, ['https:', 'wss:'], true)];
+    return [id, checkedUrl(url, options.validateRpcUrl, ['https:'], true)];
   });
   const out: Record<string, string> = {};
   for (const [id, url] of checked.sort((a, b) => a[0] - b[0])) out[String(id)] = url;
