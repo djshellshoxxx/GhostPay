@@ -60,7 +60,7 @@ function payloadOf(r: Rand): string {
 const MARKER = '#gpi=v1.';
 /**
  * Mostly the exact marker; ~10% a wrong-case spelling (bug-hunt #2): a browser keeps it, so it must be refused.
- * Drawn from a separate PRNG so the established host/port/path stream of each seed is unchanged.
+ * The seeded fuzz passes its own stream; callers that omit it always get the exact marker.
  */
 function markerOf(r: Rand): string {
   if (r() >= 0.1) return MARKER;
@@ -82,6 +82,19 @@ function linkOf(r: Rand, markerRand?: Rand): { link: string; opts: InvoiceLinkOp
   return { link, opts, wrongCase: marker !== MARKER };
 }
 
+/**
+ * IPv4 oracle independent of the parser under test: the WHATWG URL parser normalises every IPv4 spelling
+ * (hex, octal, short forms) to dotted decimal, so a host is IPv4 exactly when that normalised form is dotted decimal.
+ * A host the URL parser rejects is not an address (an accepted link must parse, asserted separately).
+ */
+function isIpv4Host(host: string): boolean {
+  try {
+    return /^\d{1,3}(\.\d{1,3}){3}$/.test(new URL(`https://${host}/`).hostname);
+  } catch {
+    return false;
+  }
+}
+
 /** Everything a browser would load for an accepted link must be what the parser reports. */
 function assertBrowserAgrees(link: string, parsed: InvoiceLink, opts: InvoiceLinkOptions): void {
   const url = new URL(link); // an accepted link must be parseable at all
@@ -94,7 +107,7 @@ function assertBrowserAgrees(link: string, parsed: InvoiceLink, opts: InvoiceLin
   expect(parsed.fragment.startsWith(MARKER)).toBe(true); // reject, never repair (bug-hunt #2)
   expect(parsed.host).toBe(parsed.host.toLowerCase());
   // No spelling of an IPv4 literal other than dev 127.0.0.1 is accepted as a host.
-  if (/^[0-9.x]+$/i.test(parsed.host) || /(?:^|\.)(?:[0-9]+|0x[0-9a-f]*)$/i.test(parsed.host)) {
+  if (isIpv4Host(parsed.host)) {
     expect(opts.allowLocalDev === true && parsed.host === '127.0.0.1').toBe(true);
   }
   if (!(opts.allowLocalDev === true)) expect(['localhost', '127.0.0.1']).not.toContain(parsed.host);
@@ -120,16 +133,25 @@ function verdict(link: string, opts: InvoiceLinkOptions): string {
 const SEEDS = [6, 732, 1126];
 const ITERATIONS = 4000;
 
+describe('fuzz IPv4 oracle (independent of the parser under test)', () => {
+  it('follows the WHATWG URL parser: 6x is a domain, every IPv4 spelling is an address', () => {
+    expect(isIpv4Host('6x')).toBe(false);
+    expect(isIpv4Host('0x7f.1')).toBe(true);
+    expect(isIpv4Host('127.1')).toBe(true);
+    expect(isIpv4Host('127.0.0.1')).toBe(true);
+    expect(isIpv4Host('example.test')).toBe(false);
+  });
+});
+
 describe('parseInvoiceLink seeded host/port/path fuzz', () => {
   for (const seed of SEEDS) {
     it(`seed ${String(seed)}: ${String(ITERATIONS)} hostile links are refused typed or agree with the URL parser`, () => {
       const r = prng(seed);
-      const markerRand = prng(seed ^ 0x2026);
       let accepted = 0;
       let invalidPuny = 0;
       let wrongCaseSeen = 0;
       for (let i = 0; i < ITERATIONS; i++) {
-        const { link, opts, wrongCase } = linkOf(r, markerRand);
+        const { link, opts, wrongCase } = linkOf(r, r);
         const v = verdict(link, opts);
         if (v.startsWith('ok:')) accepted++;
         if (wrongCase) { wrongCaseSeen++; expect(v, link).toBe('err:INVALID_LINK'); }
