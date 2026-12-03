@@ -231,10 +231,11 @@ describe('scan-bundle', () => {
     expect(page('<a href="http://insecure.example/">x</a>').join()).toMatch(/help\.html: unexpected origin/);
     expect(page('<p>see https://tracker.example/x</p>').join()).toMatch(/help\.html: unexpected origin/);
     expect(page('<a href="https://ok.example/"><img src="https://tracker.example/p.png"></a>').join()).toMatch(/help\.html: unexpected origin or hostname "https:\/\/tracker\.example/);
-    // index.html stays strict: only the approved Circuit Drift Labs footer link may appear.
+    // index.html stays strict: no external link, including the Circuit Drift Labs one (the footer uses ./help.html#circuit-drift-labs).
     const indexWith = (body: string): string => scan(build({}, { html: GOOD_HTML.replace('<body></body>', `<body>${body}</body>`) })).join();
     expect(indexWith('<a href="https://github.com/example">x</a>')).toMatch(/index\.html: unexpected origin/);
-    expect(indexWith('<a rel="noreferrer" href="https://djshellshoxxx.github.io/circuitdriftlabs/">CDL</a>')).toBe('');
+    expect(indexWith('<a rel="noreferrer" href="https://djshellshoxxx.github.io/circuitdriftlabs/">CDL</a>')).toMatch(/index\.html: unexpected origin/);
+    expect(page('<a href="https://djshellshoxxx.github.io/circuitdriftlabs/" rel="noopener noreferrer">CDL</a>')).toEqual([]);
   });
 
   it('fails a lean build whose module report renders any excluded module from the shared list', () => {

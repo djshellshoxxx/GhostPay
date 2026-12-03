@@ -151,7 +151,7 @@ function scanHtmlDocument(html, label, problems) {
   if (!/name="referrer"\s+content="no-referrer"/.test(html)) problems.push(`${label}: meta referrer no-referrer missing`);
   if (/script-src[^;"]*'unsafe-(?:inline|eval)'/.test(html)) problems.push(`${label}: CSP allows unsafe-inline/eval scripts`);
   if (/style-src[^;"]*'unsafe-inline'/.test(html)) problems.push(`${label}: CSP allows unsafe-inline styles`);
-  // index.html is strict: only the ALLOWED_URLS entries (the CDL footer link) may appear. Other pages (help, privacy)
+  // index.html is strict: only the ALLOWED_URLS entries may appear. Other pages (help, privacy)
   // may link out with plain https <a href> navigation, never load an external resource; the href value is masked
   // before the host scan, so any other URL (img/script/link src, text, http: links) still fails.
   // An external https anchor on a non-index page must not leak a referrer: rel contains noreferrer, or the page carries
