@@ -105,6 +105,8 @@ export function createHandleRegistry(maxLive: number): HandleRegistry {
     disposeWhere(predicate: (kind: HandleKind, value: unknown) => boolean): number {
       let n = 0;
       for (const [h, e] of [...entries]) {
+        // A predicate may dispose other entries re-entrantly; skip anything no longer live.
+        if (entries.get(h) !== e) continue;
         if (predicate(e.kind, e.value)) {
           remove(h, e);
           n++;
@@ -117,9 +119,13 @@ export function createHandleRegistry(maxLive: number): HandleRegistry {
       return false;
     },
     disposeAll(): number {
-      const all = [...entries];
-      for (const [h, e] of all) remove(h, e);
-      return all.length;
+      let n = 0;
+      for (const [h, e] of [...entries]) {
+        if (entries.get(h) !== e) continue;
+        remove(h, e);
+        n++;
+      }
+      return n;
     },
     get size(): number {
       return entries.size;

@@ -95,8 +95,16 @@ export function containsSensitiveUrlPart(url: string): boolean {
   const pre = hash === -1 ? url : url.slice(0, hash);
   // Bounded work: an oversize pre-fragment part is treated as sensitive instead of decoded repeatedly.
   if (pre.length > LIMITS.maxImportTextChars) return true;
-  // NFKC like the URL host parser, so full-width look-alikes of the marker count too.
-  return textIsSensitive(pre, '') || textIsSensitive(pre.normalize('NFKC'), '');
+  // NFKC like the URL host parser, so full-width look-alikes of the marker count too; and, when it parses, the
+  // parsed URL itself (the host is percent-decoded, then normalized), exactly as the importer checks it.
+  if (textIsSensitive(pre, '') || textIsSensitive(pre.normalize('NFKC'), '')) return true;
+  let parsed: URL;
+  try {
+    parsed = new URL(pre);
+  } catch {
+    return false;
+  }
+  return parsedPartIsSensitive(parsed, '');
 }
 
 /**

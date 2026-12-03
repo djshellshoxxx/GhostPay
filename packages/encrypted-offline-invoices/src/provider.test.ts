@@ -2132,3 +2132,181 @@ describe('review findings (repair packet 6)', () => {
     expect(containsSensitiveUrlPart('https://x.test/app/#' + 'a'.repeat(100_000))).toBe(false);
   });
 });
+
+describe('review findings (repair packet 7)', () => {
+  function grantFor(
+    h: ReturnType<typeof harness>,
+    artifact: SecretHandle,
+    sink: InvoiceArtifactSink,
+    ctx: OperationContext,
+  ) {
+    const preview = must(h.provider.previewExport(artifact, 'url', sink, ctx));
+    return must(h.provider.authorizeExport(preview.previewId, preview.artifactDigest, ctx));
+  }
+
+  it('R1 an export started from a sink abort listener during revokeArtifact is never delivered', async () => {
+    const calls: boolean[] = [];
+    const hook: { run?: () => void } = {};
+    const sink: InvoiceArtifactSink = {
+      sinkId: 'reentrant.revoke',
+      media: ['url'],
+      deliver(_payload, signal) {
+        calls.push(signal.aborted);
+        if (calls.length === 1) {
+          signal.addEventListener('abort', () => hook.run?.());
+          return new Promise<void>(() => undefined);
+        }
+        return undefined;
+      },
+    };
+    const h = harness({ extraSinks: [sink] });
+    const p = await prepared(h);
+    const ctx1 = h.ctx({ operationId: 'op-1' });
+    const ctx2 = h.ctx({ operationId: 'op-2' });
+    const g1 = grantFor(h, p.artifact, sink, ctx1);
+    const g2 = grantFor(h, p.artifact, sink, ctx2);
+    void h.provider.export(p.artifact, g1, sink, ctx1);
+    await Promise.resolve();
+    let second: Promise<unknown> | undefined;
+    hook.run = () => {
+      second = h.provider.export(p.artifact, g2, sink, ctx2);
+    };
+    h.provider.revokeArtifact(p.artifact);
+    expect(await second).toMatchObject({ ok: false });
+    expect(calls).toEqual([false]);
+  });
+
+  it('R4 a handle issued from a sink abort listener during lock() does not survive the lock', async () => {
+    const hook: { run?: () => void } = {};
+    const sink: InvoiceArtifactSink = {
+      sinkId: 'reentrant.lock',
+      media: ['url'],
+      deliver(_payload, signal) {
+        signal.addEventListener('abort', () => hook.run?.());
+        return new Promise<void>(() => undefined);
+      },
+    };
+    const h = harness({ extraSinks: [sink] });
+    const p = await prepared(h);
+    void h.provider.export(p.artifact, grantFor(h, p.artifact, sink, h.ctx()), sink, h.ctx());
+    await Promise.resolve();
+    let reissued: SecretHandle | undefined;
+    hook.run = () => {
+      const r = h.provider.importSigningKey(INVOICE_KEY, 'invoice-authentication');
+      if (r.ok) reissued = r.value;
+    };
+    h.provider.lock();
+    expect(reissued).toBeDefined();
+    expect(await h.provider.prepare(draft(), reissued as SecretHandle, h.ctx())).toMatchObject({
+      code: 'INVALID_HANDLE',
+    });
+  });
+
+  it('R2 a preview signal aborted by consumer code after the first export check voids the grant', async () => {
+    const h = harness();
+    const p = await prepared(h);
+    const previewer = new AbortController();
+    const preview = must(
+      h.provider.previewExport(p.artifact, 'url', h.urlSink, h.ctx({ signal: previewer.signal })),
+    );
+    const grant = must(h.provider.authorizeExport(preview.previewId, preview.artifactDigest, h.ctx()));
+    const hostile = {
+      aborted: false,
+      addEventListener: () => previewer.abort(),
+      removeEventListener: () => undefined,
+    };
+    const r = await h.provider.export(
+      p.artifact,
+      grant,
+      h.urlSink,
+      h.ctx({ signal: hostile as unknown as AbortSignal }),
+    );
+    expect(r).toMatchObject({ ok: false, code: 'GRANT_INVALID' });
+    expect(h.urlSink.deliveries).toHaveLength(0);
+  });
+  it('R2 an authorization signal aborted during delivery is reported instead of published', async () => {
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((r) => {
+      release = r;
+    });
+    const sink: InvoiceArtifactSink = { sinkId: 'slow.sink', media: ['url'], deliver: () => gate };
+    const h = harness({ extraSinks: [sink] });
+    const p = await prepared(h);
+    const authorizer = new AbortController();
+    const preview = must(h.provider.previewExport(p.artifact, 'url', sink, h.ctx()));
+    const grant = must(
+      h.provider.authorizeExport(
+        preview.previewId,
+        preview.artifactDigest,
+        h.ctx({ signal: authorizer.signal }),
+      ),
+    );
+    const pending = h.provider.export(p.artifact, grant, sink, h.ctx());
+    await Promise.resolve();
+    authorizer.abort();
+    release();
+    expect(await pending).toMatchObject({ ok: false, code: 'GRANT_INVALID' });
+  });
+
+  function trapSignal() {
+    const state = { armed: false, onRead: () => undefined as void };
+    const signal = {
+      get aborted() {
+        if (state.armed) {
+          state.armed = false;
+          state.onRead();
+        }
+        return false;
+      },
+    };
+    return { signal: signal as unknown as AbortSignal, state };
+  }
+  function withTrapGrant(h: ReturnType<typeof harness>, artifact: SecretHandle) {
+    const trap = trapSignal();
+    grantFor(h, artifact, h.urlSink, h.ctx({ operationId: 'op-trap', signal: trap.signal }));
+    return trap;
+  }
+  it('R3 a revocation triggered while purging grants inside open issues no private-fields handle', async () => {
+    const h = harness();
+    const p = await prepared(h);
+    const imported = must(h.provider.importArtifact(await exportText(h, p.artifact, 'url'), 'url'));
+    const trap = withTrapGrant(h, p.artifact);
+    trap.state.onRead = () => h.provider.revokeArtifact(imported);
+    trap.state.armed = true;
+    expect(await h.provider.open(imported, undefined, h.ctx())).toMatchObject({
+      ok: false,
+      code: 'INVALID_HANDLE',
+    });
+  });
+  it('R3 a revocation triggered while purging grants inside authorizeExport issues no grant', async () => {
+    const h = harness();
+    const p = await prepared(h);
+    const trap = withTrapGrant(h, p.artifact);
+    const preview = must(h.provider.previewExport(p.artifact, 'url', h.urlSink, h.ctx()));
+    trap.state.onRead = () => h.provider.revokeArtifact(p.artifact);
+    trap.state.armed = true;
+    expect(h.provider.authorizeExport(preview.previewId, preview.artifactDigest, h.ctx())).toMatchObject({
+      ok: false,
+      code: 'INVALID_HANDLE',
+    });
+  });
+  it('R3 a signer revoked while purging grants inside prepare yields no artifact', async () => {
+    const h = harness();
+    const p = await prepared(h);
+    const trap = withTrapGrant(h, p.artifact);
+    const signer = signerOf(h);
+    trap.state.onRead = () => h.provider.revokeArtifact(signer);
+    trap.state.armed = true;
+    expect(await h.provider.prepare(draft(), signer, h.ctx())).toMatchObject({
+      ok: false,
+      code: 'INVALID_HANDLE',
+    });
+  });
+
+  it('N7 containsSensitiveUrlPart decodes and normalizes the host like the URL parser', () => {
+    expect(containsSensitiveUrlPart('https://%EF%BD%87%EF%BD%90%EF%BD%89%EF%BC%9Dv1.abc.example/')).toBe(
+      true,
+    );
+    expect(containsSensitiveUrlPart('https://caf%C3%A9.example/app/#gpi=v1.x')).toBe(false);
+  });
+});

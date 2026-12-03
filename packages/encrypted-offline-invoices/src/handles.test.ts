@@ -139,3 +139,20 @@ describe('createHandleRegistry', () => {
     expect(r.resolve(b, 'artifact')).toBe(v);
   });
 });
+
+describe('review packet 7: re-entrant disposal', () => {
+  it('disposeWhere skips entries a predicate already disposed, so onDispose runs once', () => {
+    const r = createHandleRegistry(8);
+    const disposed: string[] = [];
+    const a = r.issue('grant', 'a', (v) => disposed.push(v));
+    const b = r.issue('grant', 'b', (v) => disposed.push(v));
+    expect(a && b).toBeTruthy();
+    const n = r.disposeWhere((_kind, value) => {
+      if (value === 'a') r.dispose(b);
+      return true;
+    });
+    expect(disposed.sort()).toEqual(['a', 'b']);
+    expect(n).toBe(1);
+    expect(r.size).toBe(0);
+  });
+});

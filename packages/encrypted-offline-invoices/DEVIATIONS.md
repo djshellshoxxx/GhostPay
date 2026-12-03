@@ -92,8 +92,9 @@ was checked against `src/`.
     cancellation (when the caller signal supports `addEventListener`), `lock()`, a session change seen by any
     provider call, or `revokeArtifact` of that artifact. It is registered before the final check, so consumer code
     run while registering cannot slip a lock past it. Preview and authorization signals are checked immediately
-    before delivery. After delivery the guard runs again: a lock, session change, cancellation, deadline or
-    revocation during delivery returns that failure instead of `published`. The deadline does not abort the sink
+    before delivery, in the same final gate after the listener is registered, and again after delivery; they do not
+    abort the sink signal. After delivery the guard runs again: a lock, session change, cancellation, deadline,
+    revocation or a voided grant during delivery returns that failure instead of `published`. The deadline does not abort the sink
     signal. A sink that ignores its aborted signal may already have written; treat any non-`ok` export result as
     "possibly written". Aborting a scope never throws into the provider, even when a sink sabotages its signal. A preview's validity is its own window
     (`previewTtlMs`, capped by invoice expiry), not the creating call's deadline: approval may take human time, and
@@ -126,10 +127,16 @@ was checked against `src/`.
     payment key unless it appears in the recipient meta-address.
 37. **A failed open leaves the artifact unverified.** The artifact becomes exportable only when `open` returns
     success; a later failure (for example `HANDLE_LIMIT` for the private-fields handle) changes nothing.
-38. **Consumer code cannot slip a lock past issuance.** Purging dead grants reads their signals (consumer getters)
-    inside `issue`, after the caller's last check. If that triggers `lock()`, the new handle is not issued and the
-    operation returns `STALE_SESSION`. An invalid epoch reading disposes everything and makes the next valid
-    reading dispose again, so a handle issued re-entrantly during that disposal does not survive.
+38. **Consumer code cannot slip a lock or revocation past issuance.** Purging dead grants reads their signals
+    (consumer getters) inside `issue`, after the caller's last check. If that triggers `lock()`, the new handle is
+    not issued (`STALE_SESSION`); if it revokes an input (signer, passphrase or artifact), nothing is issued
+    (`INVALID_HANDLE`). `lock()` and every observed session change dispose, then abort deliveries, then dispose
+    again, so a handle issued re-entrantly by an abort listener does not survive. `revokeArtifact` disposes the
+    artifact and its grants before aborting its deliveries, so an abort listener cannot start another export of
+    it. An invalid epoch reading disposes everything and makes the next valid reading dispose again. The registry
+    never runs a disposal callback twice when disposal re-enters it.
 39. **`containsSensitiveUrlPart` is bounded and NFKC-aware.** A pre-fragment part longer than
-    `LIMITS.maxImportTextChars` counts as sensitive without decoding; otherwise the raw and NFKC forms are both
-    checked with the importer's repeated percent-decoding.
+    `LIMITS.maxImportTextChars` counts as sensitive without decoding. Otherwise the raw form, its NFKC form and,
+    when it parses, the parsed URL (host percent-decoded and normalized, as the importer checks it) are each
+    checked with the importer's repeated percent-decoding. NFKC can expand text; the worst case measured at the
+    size limit is about 0.1 s.

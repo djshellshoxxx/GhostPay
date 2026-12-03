@@ -485,18 +485,27 @@ export function createOfflineInvoiceProvider(deps: ProviderDeps): OfflineInvoice
     }
   }
 
-  /** Aborts the sink signal of every in-flight delivery the predicate selects. */
+  /**
+   * Aborts the sink signal of every in-flight delivery the predicate selects. Iterates the live map, so a delivery
+   * that an abort listener starts re-entrantly is visited (and aborted) too.
+   */
   function abortDeliveries(select: (artifact: SecretHandle) => boolean): void {
-    for (const [scope, artifact] of [...deliveries]) {
+    for (const [scope, artifact] of deliveries) {
       if (select(artifact) && deliveries.delete(scope)) abortScope(scope);
     }
   }
 
+  /**
+   * Disposes first (so abort listeners find no grant to re-export with), then aborts deliveries, then disposes again:
+   * a handle that an abort listener issued re-entrantly does not survive.
+   */
   function disposeEverything(): void {
     generation += 1;
     registry.disposeAll();
     previews.clear();
     abortDeliveries(() => true);
+    registry.disposeAll();
+    previews.clear();
   }
 
   function purgeExpiredPreviews(at: number): void {
@@ -542,11 +551,20 @@ export function createOfflineInvoiceProvider(deps: ProviderDeps): OfflineInvoice
     });
   }
 
-  function issue<T>(kind: HandleKind, value: T, onDispose?: (v: T) => void): ModuleResult<SecretHandle> {
-    // Purging reads grant signals (consumer getters) after the caller's last check: a lock they trigger wins.
+  /**
+   * Issues a handle. Purging dead grants reads their signals (consumer getters) after the caller's last check, so a
+   * lock they trigger wins (`STALE_SESSION`) and `stillValid` re-checks the caller's inputs (`INVALID_HANDLE`).
+   */
+  function issue<T>(
+    kind: HandleKind,
+    value: T,
+    onDispose?: (v: T) => void,
+    stillValid?: () => boolean,
+  ): ModuleResult<SecretHandle> {
     const before = generation;
     purgeDeadGrants(now());
     if (generation !== before) return failCode('STALE_SESSION');
+    if (stillValid !== undefined && !stillValid()) return failCode('INVALID_HANDLE');
     const handle = registry.issue(kind, value, onDispose);
     return handle === undefined ? failCode('HANDLE_LIMIT') : ok(handle);
   }
@@ -558,6 +576,7 @@ export function createOfflineInvoiceProvider(deps: ProviderDeps): OfflineInvoice
   function issueArtifact(
     fragment: string,
     verified: VerifiedArtifact | undefined,
+    stillValid?: () => boolean,
   ): ModuleResult<SecretHandle> {
     const entry: ArtifactEntry = {
       fragment,
@@ -565,7 +584,7 @@ export function createOfflineInvoiceProvider(deps: ProviderDeps): OfflineInvoice
       verified,
       privateFields: undefined,
     };
-    return issue('artifact', entry);
+    return issue('artifact', entry, undefined, stillValid);
   }
 
   function randomId(): string {
@@ -725,7 +744,13 @@ export function createOfflineInvoiceProvider(deps: ProviderDeps): OfflineInvoice
           protection: d.protection,
           disclosureCodes,
         };
-        const handle = issueArtifact(fragment, verified);
+        const handle = issueArtifact(
+          fragment,
+          verified,
+          () =>
+            registry.resolve<KeyEntry>(signer, 'signing-key') === key &&
+            (pass === undefined || registry.resolve<PassphraseEntry>(passphrase, 'passphrase') === pass),
+        );
         if (!handle.ok) return handle;
         return ok(
           Object.freeze({
@@ -809,7 +834,14 @@ export function createOfflineInvoiceProvider(deps: ProviderDeps): OfflineInvoice
             ...(invoice.memo === undefined ? {} : { memo: invoice.memo }),
             lineItems: Object.freeze(invoice.lineItems.map((li) => Object.freeze({ ...li }))),
           });
-          const issued = issue('private-fields', { artifact, fields } satisfies PrivateFieldsEntry);
+          const issued = issue(
+            'private-fields',
+            { artifact, fields } satisfies PrivateFieldsEntry,
+            undefined,
+            () =>
+              resolveArtifact(artifact) === entry &&
+              (pass === undefined || registry.resolve<PassphraseEntry>(passphrase, 'passphrase') === pass),
+          );
           if (!issued.ok) return issued;
           entry.privateFields = issued.value;
           privateFields = issued.value;
@@ -963,7 +995,7 @@ export function createOfflineInvoiceProvider(deps: ProviderDeps): OfflineInvoice
         ...preview,
         signals: Object.freeze([...preview.signals, started.value.signal]),
       };
-      return issue('grant', grant);
+      return issue('grant', grant, undefined, () => resolveArtifact(preview.artifact) === entry);
     },
 
     async export(artifact, grant, sink, ctx) {
@@ -1008,6 +1040,8 @@ export function createOfflineInvoiceProvider(deps: ProviderDeps): OfflineInvoice
         const late = started.value.check();
         if (late !== undefined) return failCode(late);
         if (resolveArtifact(artifact) !== entry) return failCode('INVALID_HANDLE');
+        // Preview and authorization signals may have been aborted by consumer code since the first check.
+        if (anyAborted(g.signals)) return failCode('GRANT_INVALID');
         if (scope.signal.aborted) return failCode('CANCELLED');
         await g.sinkRecord.deliver.call(sink, payload.value, scope.signal);
       } catch {
@@ -1027,14 +1061,16 @@ export function createOfflineInvoiceProvider(deps: ProviderDeps): OfflineInvoice
       const after = started.value.check();
       if (after !== undefined) return failCode(after);
       if (resolveArtifact(artifact) !== entry) return failCode('INVALID_HANDLE');
+      if (anyAborted(g.signals)) return failCode('GRANT_INVALID');
       if (sinkFailed || scope.signal.aborted) return failCode('SINK_FAILED');
       return ok(Object.freeze({ published: true }));
     },
 
     revokeArtifact(artifact) {
-      abortDeliveries((a) => a === artifact);
+      // Dispose first: an abort listener must find no grant or artifact to start another export with.
       dropDerived(artifact);
       registry.dispose(artifact);
+      abortDeliveries((a) => a === artifact);
     },
 
     lock() {
