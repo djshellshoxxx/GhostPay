@@ -168,7 +168,7 @@ export function SolanaView(): ReactNode {
         }
         scanRef.current = res;
         setScan(res);
-        setScanNote({ key: 'sol.scanned', values: { from: String(res.fromSlot), to: String(res.toSlot) } });
+        setScanNote({ key: res.skipped.length > 0 ? 'sol.scannedPartial' : 'sol.scanned', values: { from: String(res.fromSlot), to: String(res.toSlot) } });
         setPicked(res.found[0]?.stealthAddress);
       } catch (e) {
         if (live()) setError(captureSolErrorMessage(e));
@@ -373,16 +373,16 @@ export function SolanaView(): ReactNode {
           {scanNote !== undefined && <p role="status">{displayMessage(scanNote, t)}</p>}
           {scan !== undefined && (
             <>
+              {scan.skipped.length > 0 && <p role="alert">{t('sol.scan.partial', { count: String(scan.skipped.length) })}</p>}
               <p>
                 {scan.found.length === 0
-                  ? t('chainView.noneFound')
+                  ? t(scan.skipped.length > 0 ? 'sol.scan.noneFoundPartial' : 'chainView.noneFound')
                   : t('chainView.foundCount', { count: String(scan.found.length) })}
                 {scan.emptiedCount > 0 && ` ${t('chainView.alreadySwept', { count: String(scan.emptiedCount) })}`}
               </p>
-              {scan.skipped.length > 0 && <p role="alert">{t('sol.scan.partial', { count: String(scan.skipped.length) })}</p>}
+              {(scan.found.length > 0 || scan.skipped.length > 0) && <p role="note">{t('sol.singleProvider')}</p>}
               {scan.found.length > 0 && (
                 <div className="table-wrap">
-                  <p role="note">{t('sol.singleProvider')}</p>
                   <table>
                     <thead>
                       <tr><th>{t('btc.scan.sweep')}</th><th>{t('sweep.oneTimeAddress')}</th><th>{t('sol.col.slot')}</th><th>{t('policy.account.balance')}</th></tr>
@@ -490,4 +490,4 @@ export function SolanaView(): ReactNode {
 
 // i18n-use: sol.rpc.missing sol.slot.required sol.selectFirst
 
-// i18n-use: sol.found sol.scanned sol.scan.partial
+// i18n-use: sol.found sol.scanned sol.scannedPartial sol.scan.partial sol.scan.noneFoundPartial

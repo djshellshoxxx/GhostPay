@@ -242,6 +242,28 @@ describe('plain payment request', () => {
     await importSeed(user);
     await user.type(screen.getByLabelText(/First slot/), '0');
     await user.click(screen.getByRole('button', { name: 'Scan' }));
-    expect((await screen.findByRole('alert')).textContent).toMatch(/Scan incomplete: 1 transaction/);
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toMatch(/Scan incomplete: 1 transaction/);
+    // The summary must not read as a complete empty result next to the incomplete notice.
+    expect(screen.queryByText('No funded payments found in this range.')).toBeNull();
+    expect(screen.getByText(/No funded payments found in the transactions that could be read/)).toBeTruthy();
+    expect(screen.getByText(/Scanned finalized slots \d+ to \d+ \(incomplete\)/)).toBeTruthy();
+    // With nothing found the single-provider caveat still points the user at a second source.
+    expect(screen.getByText(/single-provider check/)).toBeTruthy();
+    // The notice comes before the result line.
+    const html = document.body.innerHTML;
+    expect(html.indexOf('Scan incomplete')).toBeLessThan(html.indexOf('No funded payments found in the transactions'));
+  });
+
+  it('keeps the incomplete notice when a payment is also found (show one, hide one)', async () => {
+    const { chain, user } = await setup();
+    const HIDDEN = 'HiddenV1Tx1111111111111111111111111111111111111111111111111111';
+    chain.extraSigs = [HIDDEN];
+    chain.txRpcErrorBySig[HIDDEN] = { code: -32015, message: 'Transaction version (1) is not supported' };
+    await importSeed(user);
+    await user.type(screen.getByLabelText(/First slot/), '0');
+    await user.click(screen.getByRole('button', { name: 'Scan' }));
+    await screen.findByText(/1 funded payment/);
+    expect(screen.getByRole('alert').textContent).toMatch(/Scan incomplete: 1 transaction/);
   });
 });

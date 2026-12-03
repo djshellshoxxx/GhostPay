@@ -103,6 +103,15 @@ describe('Solana scan and signing hardening', () => {
     expect(result.skipped.map((t) => t.reason)).toEqual(['UNSUPPORTED_TX_VERSION']);
   });
 
+  it('counts a signature the node lists twice only once as skipped', async () => {
+    const chain = mockChain('localnet', walletA());
+    const [S0, S1, S2] = ['DupSig0111111111111111111111111111111111111111111111111111111', 'DupSig1111111111111111111111111111111111111111111111111111111', 'DupSig2111111111111111111111111111111111111111111111111111111'] as const;
+    chain.extraSigs = [S0, S1, S1, S2];
+    chain.txRpcErrorBySig[S1] = { code: -32015, message: 'Transaction version (1) is not supported' };
+    const result = await scanForPayments({ rpc: createRpc('http://127.0.0.1:8899', chain.fetchFn), wallet: walletA(), fromSlot: 0n });
+    expect(result.skipped.map((t) => t.signature)).toEqual([S1]);
+  });
+
   it('any other transaction RPC error still fails the scan', async () => {
     const chain = mockChain('localnet', walletA());
     chain.txRpcError = { code: -32603, message: 'Internal error' };

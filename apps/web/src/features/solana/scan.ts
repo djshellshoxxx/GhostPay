@@ -65,11 +65,13 @@ export async function scanForPayments(p: ScanParams): Promise<ScanResult> {
   const toSlot = await getSlot(rpc, 'finalized', signal);
   if (toSlot < fromSlot) return { fromSlot, toSlot, found: [], emptiedCount: 0, skipped: [] };
   const skipped: SkippedTransaction[] = [];
+  const skippedSeen = new Set<string>();
   const records = fetchAnnouncements(rpc, {
     fromSlot,
     toSlot,
     maxPages: MAX_SCAN_PAGES,
-    onSkipped: (t) => { skipped.push(t); },
+    // A hostile node can list one signature repeatedly: count each skipped transaction once.
+    onSkipped: (t) => { if (!skippedSeen.has(t.signature)) { skippedSeen.add(t.signature); skipped.push(t); } },
     ...(signal === undefined ? {} : { signal }),
   });
   const found: FoundPayment[] = [];

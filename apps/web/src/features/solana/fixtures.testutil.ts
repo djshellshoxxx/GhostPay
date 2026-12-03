@@ -31,6 +31,10 @@ export interface MockChain {
   failMethod: string | undefined;
   /** When set, `getTransaction` answers with this JSON-RPC error object (e.g. -32015 for a v1 transaction). */
   txRpcError: { code: number; message: string } | undefined;
+  /** Extra signatures listed before `SIG` (newest first); each answers getTransaction with its own error or an empty transaction. */
+  extraSigs: string[];
+  /** Per-signature getTransaction error objects (checked before `txRpcError`). */
+  txRpcErrorBySig: Record<string, { code: number; message: string }>;
   /** When set, `getSlot` waits for this promise (stale-async tests). */
   gate: Promise<void> | undefined;
 }
@@ -47,6 +51,8 @@ export function mockChain(id: SolNetworkId, wallet: SolWallet): MockChain {
     balance: 2_000_000n,
     failMethod: undefined,
     txRpcError: undefined,
+    extraSigs: [],
+    txRpcErrorBySig: {},
     gate: undefined,
     fetchFn: async (_url, init) => {
       const body = JSON.parse(init.body as string) as { id: number; method: string; params: unknown[] };
@@ -61,8 +67,19 @@ export function mockChain(id: SolNetworkId, wallet: SolWallet): MockChain {
           if (chain.gate !== undefined) await chain.gate;
           return ok(TIP_SLOT);
         case 'getSignaturesForAddress':
-          return ok([{ signature: SIG, slot: FUNDED_SLOT, err: null }]);
-        case 'getTransaction':
+          return ok([...chain.extraSigs, SIG].map((signature) => ({ signature, slot: FUNDED_SLOT, err: null })));
+        case 'getTransaction': {
+          const wanted = String(body.params[0]);
+          const bySig = chain.txRpcErrorBySig[wanted];
+          if (bySig !== undefined) return new Response(JSON.stringify({ jsonrpc: '2.0', id: body.id, error: bySig }), { status: 200 });
+          if (wanted !== SIG && chain.extraSigs.includes(wanted)) {
+            // A transaction with no announcement memo: it lists, decodes and credits nothing.
+            return ok({
+              slot: FUNDED_SLOT,
+              transaction: { signatures: [wanted], message: { accountKeys: [PAYER, MEMO_PROGRAM], instructions: [] } },
+              meta: { err: null, preBalances: [1, 1], postBalances: [1, 1], preTokenBalances: [], postTokenBalances: [] },
+            });
+          }
           if (chain.txRpcError !== undefined) {
             return new Response(JSON.stringify({ jsonrpc: '2.0', id: body.id, error: chain.txRpcError }), { status: 200 });
           }
@@ -83,6 +100,7 @@ export function mockChain(id: SolNetworkId, wallet: SolWallet): MockChain {
               postTokenBalances: [],
             },
           });
+        }
         case 'getBalance':
           return ok({ context: { slot: TIP_SLOT }, value: Number(chain.balance) });
         case 'getLatestBlockhash':

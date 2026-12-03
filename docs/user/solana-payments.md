@@ -46,6 +46,7 @@ Source: `docs/chains/solana.md`, read from `@solana-program/*` packages on 2026-
 
 - The web view only receives, scans and sweeps SOL. There is no payer flow, no invoice flow, no SPL sweep and no router. Fees from [Fees](fees.md) are not applied on Solana.
 - Token-2022 mints with extensions (transfer fees, hooks and similar) are unsupported. Do not use them with this package.
+- Transactions the RPC provider reports as an unsupported version (v1) are skipped. The scan is then marked incomplete and payments inside them are not shown; check those with another provider or a wallet.
 - The announcement memo is public. Anyone can see that a one-time address received a payment from a given sender.
 - The sponsored fee payer is a new trust point. The sponsor sees the transaction it pays for.
 - Stablecoins on Solana are not allowlisted. Treat any mint address as unverified until checked against the issuer's documentation.
