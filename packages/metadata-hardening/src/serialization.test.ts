@@ -218,16 +218,22 @@ describe('MH-INV-1 padPrivatePart / stripPrivatePad', () => {
 });
 
 describe('MH-INV-3 coarse time: exact integer arithmetic near 2^53', () => {
-  it('rounds up and down without float error (property over a bigint oracle)', () => {
+  it('refuses every time near 2^53 in both directions, never rounding it inexactly', () => {
     fc.assert(
       fc.property(fc.integer({ min: 2 ** 52, max: Number.MAX_SAFE_INTEGER - 86_400 }), fc.integer({ min: 1, max: 86_400 }), (t, g) => {
-        const T = BigInt(t);
-        const G = BigInt(g);
         // Every t here is past 9999-12-31T23:59:59Z, the latest invoice time: refused, never rounded inexactly.
         // coarsenExpiry against the bigint oracle up to that maximum: audit-evm-findings.test.ts ("Info").
         expect(codeOf(() => coarsenExpiry(t, { chainId: 31337, gridSec: g }))).toBe('LIMIT_EXCEEDED');
-        const down = coarsenQuoteTimestamp(t, t, { chainId: 31337, gridSec: g });
-        expect(BigInt(down)).toBe((T / G) * G);
+        // Re-verification (2026-12-03): the quote timestamp is refused past that time too (it was rounded down and returned).
+        expect(codeOf(() => coarsenQuoteTimestamp(t, t, { chainId: 31337, gridSec: g }))).toBe('LIMIT_EXCEEDED');
+      }),
+      { seed: 0x6d68, numRuns: 500 },
+    );
+  });
+  it('rounds a quote timestamp down exactly up to the latest invoice time (property over a bigint oracle)', () => {
+    fc.assert(
+      fc.property(fc.integer({ min: 253_402_300_799 - 2 ** 30, max: 253_402_300_799 }), fc.integer({ min: 1, max: 86_400 }), (t, g) => {
+        expect(BigInt(coarsenQuoteTimestamp(t, t, { chainId: 31337, gridSec: g }))).toBe((BigInt(t) / BigInt(g)) * BigInt(g));
       }),
       { seed: 0x6d68, numRuns: 500 },
     );
@@ -265,10 +271,15 @@ describe('MH-INV-3 coarse time: runtime types and range', () => {
           expect(c - t).toBeLessThan(g);
           expect(coarsenExpiry(c, { chainId: 31337, gridSec: g })).toBe(c);
         }
-        const q = coarsenQuoteTimestamp(t, t + 5, { chainId: 31337, gridSec: g });
-        expect(q).toBeLessThanOrEqual(t);
-        expect(t - q).toBeLessThan(g);
-        expect(coarsenQuoteTimestamp(q, t + 5, { chainId: 31337, gridSec: g })).toBe(q);
+        // A quote timestamp past that time is refused too; at or below it, it rounds down within the grid.
+        if (t > 253_402_300_799) {
+          expect(codeOf(() => coarsenQuoteTimestamp(t, t + 5, { chainId: 31337, gridSec: g }))).toBe('LIMIT_EXCEEDED');
+        } else {
+          const q = coarsenQuoteTimestamp(t, t + 5, { chainId: 31337, gridSec: g });
+          expect(q).toBeLessThanOrEqual(t);
+          expect(t - q).toBeLessThan(g);
+          expect(coarsenQuoteTimestamp(q, t + 5, { chainId: 31337, gridSec: g })).toBe(q);
+        }
       }),
       // Under a quarter of 0..2^40 is below the cap: 1300 runs still check coarsenExpiry there at least
       // as often as the previous 300 (457 times with this seed).
