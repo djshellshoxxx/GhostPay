@@ -7,6 +7,8 @@
 name: Shielded browser proof qualification
 # Three browser jobs of up to an hour each, so it runs only when pool code changes: on pull requests and main
 # pushes that touch the pool paths, weekly, and on demand. Unrelated pull requests never start it.
+# package-lock.json is omitted from the pull_request paths as a cost trade-off (each dependency bump would otherwise
+# start three browser jobs); lockfile changes are qualified on the main push and by the weekly run.
 on:
   pull_request:
     branches: [main]

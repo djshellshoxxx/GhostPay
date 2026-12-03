@@ -157,11 +157,18 @@ previous head.
   `packages/pool-circuits/e2e`. They have their own Playwright config and no app webServer, so the app and Pages gates
   no longer touch pool code. pool-circuits now declares the four dev dependencies it imported through hoisting.
 - `6c86eca7` (GPL): THIRD_PARTY.md section 7 records that browser bundling of `@ghostpay/pool-prover/worker` is
-  **blocked** on the owner's GPL decision. The Pages `EXCLUDED_MODULE` now also refuses `snarkjs`, `ffjavascript`, `fastfile`, `r1csfile`, `@iden3/{binfileutils,bigarray}`,
-  `wasmcurves` and `wasmbuilder`, with tests. Lean-profile patterns are left to #835.
-- `6db58c86` and `e2376fa1` change the workflow:
-  - it runs only when pool paths change (pull requests to `main` and pushes to `main`), weekly, and by `workflow_dispatch`. This was added after the lead's verification of `5111ca62`, so this PR gets one hosted run of its exact head;
-  - `cancel-in-progress` applies only to manual runs on non-main refs;
+  **blocked** on the owner's GPL decision. The Pages `EXCLUDED_MODULE` now also refuses `snarkjs`, `ffjavascript`,
+  `wasmcurves` and `wasmbuilder`, with tests. Lean-profile patterns are left to #835. `56cb5e3e` extends the
+  exclusion to `fastfile`, `r1csfile`, `@iden3/binfileutils` and `@iden3/bigarray`, which covers all eight GPL-3.0
+  prover dependencies.
+- `6db58c86`, `e2376fa1` and `56cb5e3e` change the workflow:
+  - it runs only when pool paths change (pull requests to `main` and pushes to `main`), weekly, and by
+    `workflow_dispatch`. The pull-request trigger came in `56cb5e3e`, after the lead's verification of `5111ca62`, so
+    this PR gets one hosted run of its exact head. `package-lock.json` is deliberately not in the pull-request paths:
+    otherwise every dependency bump would cost three browser jobs. Lockfile changes are still qualified on the push
+    to `main` and by the weekly run;
+  - `cancel-in-progress` applies to pull requests only. Push, schedule and dispatch runs are grouped by event, ref and
+    commit SHA, so each one keeps its own record;
   - `fetch-depth: 1`, and it builds only the pool workspaces;
   - reviewed bytes are pinned by **content** (`scripts/browser-proof-pins.sha256`, enforced by
     `verifyContentPins`/`REQUIRED_PINS`) instead of commit ancestry;
