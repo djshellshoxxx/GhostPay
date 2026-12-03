@@ -95,8 +95,9 @@ echo "== switch the local chain to Base Sepolia id (84532) and stub the OP fee o
 rpc anvil_setChainId '[84532]' >/dev/null
 case "$(rpc eth_chainId)" in *'"0x14a34"'*) ;; *) die "anvil_setChainId did not take effect" ;; esac
 rpc anvil_setCode "[\"$OP_GAS_PRICE_ORACLE\",\"$ZERO_WORD_CODE\"]" >/dev/null
-# The stub quotes a zero L1 data fee, so the node must charge zero too. anvil only applies OP Stack fees when started on
-# an OP chain id (this one starts on 31337 and is switched). Probe a plain transfer from a fresh impersonated address
+# The stub quotes a zero L1 data fee, so the node must charge zero too. anvil applies OP Stack fees only when started on
+# an OP chain id (then priced from L1Block slot 1, which can be zeroed); this one starts on 31337 and is switched, so
+# it charges none. Probe a plain transfer from a fresh impersonated address
 # and stop if anvil ever charges more than gasUsed * effectiveGasPrice, so a hidden L1 fee cannot slip past the app's
 # 2x fee reserve.
 PROBE="0x0000000000000000000000000000000000011fee"
