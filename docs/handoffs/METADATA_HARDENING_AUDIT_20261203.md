@@ -74,3 +74,25 @@ Run in `packages/metadata-hardening` unless noted.
 - **Proxy limit:** a `Proxy` can answer validation checks differently from later reads. That is why the `pick*` copies exist.
 - **Accepted open items:** the "Not confirmed or accepted" list in the audit report.
 - **Integration:** still required, per `docs/remote/privacy-specs/wiring/metadata-hardening.md`. Nothing is activated.
+
+## Second pass and its re-verification (lead session `01Tj2Ycy7wPgFdvtV3S2yjZm`, 2026-12-03)
+
+- **Same PR, same branch:** #813, branch `claude/dazzling-johnson-6g96er`. This builds on top of the five-lens review above; nothing in it was rewritten.
+- **Second pass:** four AI lenses (cryptography, EVM, web and settings). 21 code and test findings were fixed test-first; overlaps with the first pass were kept as tests. Details: "Second pass" in `packages/metadata-hardening/docs/audit-20261203.md`.
+- **Independent re-verification:** a separate agent that wrote none of the fixes re-checked them. It found six bypasses (one Medium: SRI token separators), four claim mismatches and two nits. All are fixed in `68956b2c`..`db17c199`; see "Independent re-verification of the second pass" in the same report.
+- **Verification at `db17c199`:**
+  - 50 test files, 651 tests, coverage 99.69/99.11/100/100.
+  - Typecheck, lint and build clean; derive vectors current.
+  - Chromium smoke exit 0 (B 50, C 24).
+  - Secret scan, package map, action pins and agent script tests clean.
+  - Firefox and WebKit run in the hosted `metadata-hardening-smoke` job.
+- **Behaviour changes for callers:** README "2026-12-03 second pass". New exports: `pruneSeen`, `coarsenQuoteExpiry`. New lint reason: `FORM_TARGET`. `requireInput` and `resolveRng` are no longer exported.
+- **Still open:**
+  - CR-4: the invoice does not carry the tag mode.
+  - I-3: there is no view-only derivation.
+  - `formtarget` is not matched to its form's `rel`.
+  - Host separation is a text check only.
+  - No cryptographer review of `derive.ts`.
+  - The package is not wired into any app.
+- **Merge:** per `docs/engineering/PR_CONSOLIDATION_LEDGER_20261203.md`, #813 is W-A "finish-then-merge", and the consolidation lead holds the integration lease. The merge needs green hosted CI on the exact head and either the lead or the owner's go; the PR records the outcome.
+
