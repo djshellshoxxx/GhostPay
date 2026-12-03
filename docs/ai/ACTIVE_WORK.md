@@ -5676,3 +5676,16 @@ to its owner or recorded as out of scope in the map. No stopped-product, depende
 Worker W-J, branch `fix/btc-bughunt-20261203`, base `09af80e3412f94eda138c331cc270cfe7b6de1aa`. Own
 `packages/payment-uri/src/addresses.ts`, `packages/btc-silent-payments/src/spend.ts`, `apps/web/src/features/btc/BtcView.tsx`
 and `requestAmount.ts`, the `btc.request.amountInvalid` locale key, and their tests. Lead merges.
+
+Worker: Claude Code W-M (session `session_01KtKj8haf5CZp6fEiM3C8ZT`), branch `ux/control-tooltips-20261203`, draft PR #841.
+Base: `origin/main` `09af80e3`, premerged with the lead branch `nodata/keen-babbage-gklp72` (#832). Supersedes PR #766
+(`codex/beta-control-tooltips`, donor only; the lead closes it at integration, branch kept).
+Owns: `apps/web/src/components/ControlTips{,.test}.tsx`; `tips.*` keys in `apps/web/locales/*.json` and their
+classification in `apps/web/src/i18n/securityKeys.ts`; `ControlTip` wrappers (no logic change) in shared components and
+views; tip titles in `apps/web/{index,help,privacy}.html` and `public/help.css`; `e2e/control-tips.spec.ts`. Does not edit
+`ContextHelp.tsx` (W-F #835) or recovery views owned by W-C beyond wrapper-only edits.
+Acceptance: no tip claims anonymity, audit, mainnet or guarantees (PR #833 `claimsWording.test.ts` passes); no tips for
+owner-stopped products (merchant-profile/GhostID reviewer excluded); keyboard, screen-reader and touch reachable with no
+hover-only information; static, no remote fonts; i18n keys in every locale; web build and bundle scan pass with the
+unmodified scanner; targeted Playwright (lean and full profiles, mobile viewport) pass.
+---

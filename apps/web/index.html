@@ -20,15 +20,17 @@
   <body>
     <div id="root"></div>
     <noscript>
-      <a class="skip" href="#content">Skip to main content</a>
+      <a class="skip" href="#content" title="Move keyboard focus past the navigation to the main content on this page.">Skip to main content</a>
       <header class="site-header">
         <h1>GhostPay</h1>
         <p>Stealth-address payments. Experimental, unaudited testnet software.</p>
+        <label class="guide-tip-switch"><input id="guide-tips" type="checkbox" title="Keep the instructions for links, tables and expandable sections visible on this page." /> Show control tips</label>
+        <span class="guide-tip-hint">Keeps the instructions for links, tables and expandable sections visible on this page.</span>
       </header>
       <nav class="site-nav" aria-label="Help without JavaScript">
         <ul>
-          <li><a href="help.html">Help: paying an invoice, receiving, troubleshooting</a></li>
-          <li><a href="privacy.html">Privacy: what this app does and does not hide</a></li>
+          <li><a href="help.html" title="Read how to pay an invoice, receive funds and recover seller keys.">Help: paying an invoice, receiving, troubleshooting</a></li>
+          <li><a href="privacy.html" title="Review which payment details other people and service providers can see.">Privacy: what this app does and does not hide</a></li>
         </ul>
       </nav>
       <main id="content" tabindex="-1">
@@ -70,11 +72,11 @@
         <p>
           Test with test networks and test funds only. A verified deployment is required before payments can proceed,
           and a listed network does not prove that one exists. Read the
-          <a href="help.html">help guide</a> for backups, wallet steps, RPC settings and what each status means, and the
-          <a href="privacy.html">privacy matrix</a> for what each feature reveals.
+          <a href="help.html" title="Read how to pay an invoice, receive funds and recover seller keys.">help guide</a> for backups, wallet steps, RPC settings and what each status means, and the
+          <a href="privacy.html" title="Review which payment details other people and service providers can see.">privacy matrix</a> for what each feature reveals.
         </p>
         <details>
-          <summary>Technical summary</summary>
+          <summary title="Open or close the explanation of how this client works.">Technical summary</summary>
           <div class="technical">
             <p>
               Invoices can be plain, bearer-encrypted (the key follows the # in the link and never reaches a server), or
@@ -92,7 +94,7 @@
           payment verification. A QR image is a convenient representation of data, so retain the original file too.
         </p>
       </main>
-      <footer class="site-footer cdl-network"><a class="cdl-home" href="./help.html#circuit-drift-labs" target="_blank" rel="noopener noreferrer" aria-label="Circuit Drift Labs (opens in a new tab)"><img src="./cdl-mark.svg" alt="" width="32" height="32" /><span>Circuit Drift Labs</span></a></footer>
+      <footer class="site-footer cdl-network"><a class="cdl-home" title="Open the local guide section about Circuit Drift Labs in a new tab. The outbound link is on that page." aria-description="Open the local guide section about Circuit Drift Labs in a new tab. The outbound link is on that page." href="./help.html#circuit-drift-labs" target="_blank" rel="noopener noreferrer" aria-label="Circuit Drift Labs (opens in a new tab)"><img src="./cdl-mark.svg" alt="" width="32" height="32" /><span>Circuit Drift Labs</span></a></footer>
     </noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
