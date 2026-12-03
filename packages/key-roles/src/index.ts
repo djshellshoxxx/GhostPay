@@ -1,6 +1,6 @@
 export * from './roles.js';
 export * from './result.js';
-export * from './grant.js';
+export { validateGrant, isScopeId, parseDecimalMs, SCOPE_ID_RE, type KeyGrantV1 } from './grant.js';
 export type * from './port.js';
 export * from './descriptor.js';
 export {
