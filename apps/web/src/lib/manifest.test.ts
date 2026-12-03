@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import { backedManifest, withManifestChain } from '../test/manifestChain';
 import { mockRpc } from '../test/mockRpc';
+import { keccak256, toBytes } from 'viem/utils';
 import type { RpcClient } from '@ghostpay/chain-adapters';
 import { loadBundledManifest, MANIFEST_READBACK_KEYS, NO_SECONDARY, openSecondaryReadback, READBACK_REASONS, verifyManifestForFlow, verifyManifestState, type SecondaryReadback } from './manifest';
 
@@ -164,5 +165,50 @@ describe('two-provider manifest read-back (L2-I4)', () => {
       expect(s.status).toBe('invalid');
       expect(JSON.stringify(s)).not.toContain(LEAK);
     }
+  });
+
+  it('refuses a manifest that names another announcer than the canonical one, before asking any RPC', async () => {
+    const calls: string[] = [];
+    const counted = good();
+    const spy: RpcClient = { ...counted, request: (m, p) => { calls.push(m); return counted.request(m, p); } };
+    const other = { status: 'loaded', manifest: { ...state.manifest, announcer: '0x00000000000000000000000000000000000a11ce' } } as const;
+    expect(causeOf(await verifyManifestState(other, spy, NO_SECONDARY))).toBe('readback');
+    expect(causeOf(await verifyManifestState(other, spy, second(good()), noSleep))).toBe('readback');
+    expect(calls).toEqual([]);
+  });
+  it('skips only the announcer comparison for a chain without a canonical entry', async () => {
+    const chainId = 999_999;
+    const custom = '0x00000000000000000000000000000000000a11ce';
+    const base = backedManifest(chainId);
+    const local = { status: 'loaded', manifest: { ...base, announcer: custom } } as const;
+    const chain = withManifestChain(mockRpc(chainId, (m, p) => {
+      if (m === 'eth_getCode') return (p[0] as string).toLowerCase() === custom ? '0x6004600455' : '0x';
+      throw new Error(LEAK);
+    }));
+    const answers: RpcClient = {
+      ...chain,
+      request: (m, p) => {
+        const data = (p[0] as { data?: string }).data;
+        // The router reports the custom announcer; everything else is the fake deployment.
+        if (m === 'eth_call' && data === keccak256(toBytes('ANNOUNCER()')).slice(0, 10)) return Promise.resolve(`0x${custom.slice(2).padStart(64, '0')}`);
+        if (m === 'eth_getCode' && (p[0] as string).toLowerCase() === custom) return Promise.resolve('0x6004600455');
+        return chain.request(m, p);
+      },
+    };
+    expect((await verifyManifestState(local, answers, NO_SECONDARY)).status).toBe('loaded');
+  });
+  it('reports contracts the providers agree are missing or reverting as a mismatch, not as an unreadable RPC', async () => {
+    // No contract at the router: every provider answers eth_call with empty data.
+    const empty = (): RpcClient => mockRpc(84532, () => '0x');
+    expect(causeOf(await verifyManifestState(state, empty(), NO_SECONDARY))).toBe('readback');
+    expect(causeOf(await verifyManifestState(state, empty(), second(empty()), noSleep))).toBe('readback');
+    const reverting = (): RpcClient => mockRpc(84532, () => { throw Object.assign(new Error('RPC_FAILURE: json-rpc error 3'), { reverted: true }); });
+    expect(causeOf(await verifyManifestState(state, reverting(), NO_SECONDARY))).toBe('readback');
+    expect(causeOf(await verifyManifestState(state, reverting(), second(reverting()), noSleep))).toBe('readback');
+  });
+  it('attributes a failure of both providers to the primary even when the second one fails first', async () => {
+    const slow = broken();
+    const slowPrimary: RpcClient = { ...slow, request: (m, p) => new Promise((resolve, reject) => { setTimeout(() => { slow.request(m, p).then(resolve, reject); }, 20); }) };
+    expect(causeOf(await verifyManifestState(state, slowPrimary, second(broken()), noSleep))).toBe('rpc-unreadable');
   });
 });

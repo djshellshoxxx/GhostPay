@@ -161,7 +161,8 @@ Normative text: `docs/CONTRACTS_SPEC.md` section 4, fee F-SECURE in `docs/FEE_SC
   means locked funds); ERC-777/fee-on-transfer/rebasing tokens cannot be withdrawn; 2300-gas native senders cannot pay a clone (P14); not wallet-interoperable.
 
 ```bash
-FEE_RECIPIENT=<multisig> FEE_TOKEN=<stablecoin> FLAT_FEE=0 MAX_FLAT_FEE=0 \
+FEE_RECIPIENT=<multisig> FEE_TOKEN=<stablecoin> FLAT_FEE=3000000 MAX_FLAT_FEE=3000000 \
+FEE_TOKEN_FREEZE_ACK=<FEE_TOKEN> FEE_TOKEN_FREEZE_ACK_CONFIG=<reviewed configuration digest> \
 forge script script/DeployPolicy.s.sol --rpc-url "$RPC" --broadcast --account <keystore>
 ```
 
@@ -171,7 +172,7 @@ flat fee and recipient. Missing, malformed or changed configurations fail before
 the immutable factory reverts every fee-charging `deploy` when a fee-token view reverts or a transfer moves an
 unexpected amount, so an upgradeable, fee-switch, pausable or blacklisting token can freeze the counterfactual funds
 of every policy it creates. Set the acknowledgement only for a token known to have none of these properties; with
-any doubt use the supported `FLAT_FEE=0` configuration. A proxy implementation or a token's storage-based
+any doubt use the `FLAT_FEE=0` configuration (still experimental, ADR-0014). A proxy implementation or a token's storage-based
 controls can change behavior without changing the runtime codehash; neither acknowledgment certifies token
 safety or authorizes deployment. `scripts/pre-deploy-check.sh policy` verifies nonzero-fee acknowledgments
 against read-only RPC responses and therefore requires both `RPC_URL` and `cast`. Zero-fee preflight can run

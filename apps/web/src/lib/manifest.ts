@@ -1,4 +1,5 @@
 import {
+  canonicalAnnouncer,
   createReconciledClient,
   loadDeployment,
   verifyManifestOnChain,
@@ -102,17 +103,28 @@ export const MANIFEST_READBACK_KEYS = Object.freeze({
 
 const invalid = (cause: ManifestInvalidCause): ManifestState => ({ status: 'invalid', reason: READBACK_REASONS[cause], cause });
 
-/** Same client, but remembers whether one of its requests failed (to tell "second RPC unusable" from a mismatch). */
-function tracked(client: RpcClient, onFailure: () => void): RpcClient {
+/** A node's answer that execution failed (revert, out of gas): the chain answered, so this is not a read failure. */
+const answeredFailure = (e: unknown): boolean => typeof e === 'object' && e !== null && (e as { readonly reverted?: unknown }).reverted === true;
+
+/**
+ * Same client, but remembers whether one of its requests failed in transport (to tell "this RPC is unusable" from a
+ * chain/manifest mismatch) and keeps every request it starts in `inflight`, so the caller can let a provider still
+ * being asked finish before it attributes a failure.
+ */
+function tracked(client: RpcClient, onFailure: () => void, inflight: Promise<unknown>[]): RpcClient {
   return {
     ...client,
-    request: async (method, params) => {
-      try {
-        return await client.request(method, params);
-      } catch (e) {
-        onFailure();
-        throw e;
-      }
+    request: (method, params) => {
+      const p = (async () => {
+        try {
+          return await client.request(method, params);
+        } catch (e) {
+          if (!answeredFailure(e)) onFailure();
+          throw e;
+        }
+      })();
+      inflight.push(p);
+      return p;
     },
   };
 }
@@ -121,10 +133,17 @@ function tracked(client: RpcClient, onFailure: () => void): RpcClient {
  * Cross-checks a loaded manifest against the chain (FEE_RECIPIENT, ANNOUNCER, FEE_BPS, runtime codehashes).
  * Non-loaded states pass through. Any mismatch or RPC failure yields `invalid` (fail closed), never `loaded`.
  *
+ * For a chain with a known canonical ERC-5564 announcer the manifest must name it (audit 24 L2-I4); chains without an
+ * entry (local devnets) skip only that comparison.
+ *
  * With a second provider (L2-I4) every `eth_getCode` and `eth_call` of the read-back must return the same result from
  * both providers ({@link createReconciledClient}); a disagreement, a second provider that cannot be read, or one that
  * could not be opened at all refuses the flow. There is no silent fallback to one provider: the user removes the second
  * RPC in Settings to opt out of the cross-check.
+ *
+ * Causes: a transport failure of the primary is `rpc-unreadable` (also when both providers fail), one of the second RPC
+ * only is `second-rpc-unavailable`; answers the providers agree on but the manifest does not (a mismatch, missing code,
+ * a malformed or reverted call) are `readback`.
  */
 export async function verifyManifestState(
   state: ManifestState,
@@ -133,27 +152,28 @@ export async function verifyManifestState(
   deps: { readonly sleep?: (ms: number) => Promise<void> } = {},
 ): Promise<ManifestState> {
   if (state.status !== 'loaded') return state;
+  const announcer = canonicalAnnouncer(state.manifest.chainId);
+  if (announcer !== undefined && state.manifest.announcer.toLowerCase() !== announcer.toLowerCase()) return invalid('readback');
   if (secondary.kind === 'unavailable') return invalid('second-rpc-unavailable');
   if (secondary.kind === 'client' && secondary.client.chainId !== client.chainId) return invalid('second-rpc-unavailable');
   let primaryFailed = false;
   let secondFailed = false;
-  // When both providers fail, the primary is reported: the second RPC is not the cause of an unreadable chain.
+  const inflight: Promise<unknown>[] = [];
+  const primary = tracked(client, () => { primaryFailed = true; }, inflight);
   const readback = secondary.kind === 'client'
-    ? createReconciledClient(
-      tracked(client, () => { primaryFailed = true; }),
-      tracked(secondary.client, () => { secondFailed = true; }),
-      deps.sleep === undefined ? {} : { sleep: deps.sleep },
-    )
-    : client;
+    ? createReconciledClient(primary, tracked(secondary.client, () => { secondFailed = true; }, inflight), deps.sleep === undefined ? {} : { sleep: deps.sleep })
+    : primary;
   try {
     await verifyManifestOnChain(state.manifest, readback);
     return state;
   } catch (e) {
+    // Both providers are asked in parallel; let the slower one settle so a failure is attributed to the right one.
+    await Promise.allSettled(inflight);
     if (primaryFailed) return invalid('rpc-unreadable');
     if (secondFailed) return invalid('second-rpc-unavailable');
     if (secondary.kind === 'client' && e instanceof Error && e.message === 'RPC_FAILURE: providers disagree') return invalid('providers-disagree');
-    // verifyManifestOnChain reports a chain/manifest mismatch as INVALID_MANIFEST; anything else is a read failure.
-    if (e instanceof Error && e.message.startsWith('INVALID_MANIFEST')) return invalid('readback');
+    // Every provider answered: INVALID_MANIFEST (mismatch, no code) or RPC_FAILURE for a malformed or reverted answer.
+    if (e instanceof Error && (e.message.startsWith('INVALID_MANIFEST') || e.message.startsWith('RPC_FAILURE'))) return invalid('readback');
     return invalid('rpc-unreadable');
   }
 }

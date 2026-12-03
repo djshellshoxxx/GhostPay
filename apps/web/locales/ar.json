@@ -65,7 +65,7 @@
     "settings.rpc.connected": "تم الاتصال. تُبلغ نقطة الاتصال عن معرّف السلسلة المتوقع.",
     "settings.rpc.failed": "فشل: نقطة الاتصال غير قابلة للوصول أو تُبلغ عن سلسلة مختلفة.",
     "settings.rpc.secondary.label": "عنوان RPC الثاني لـ {chain} (اختياري)",
-    "settings.rpc.secondary.hint": "A different provider. Scans compare it with the main RPC and withhold the checkpoint when they disagree. Before Pay, Sweep and Scan the deployment manifest is also read through both providers, and the flow stays disabled when they disagree or the second RPC cannot be used. Behind a required private path it is not contacted at all.",
+    "settings.rpc.secondary.hint": "A different provider. Scans compare it with the main RPC and withhold the checkpoint when they disagree. It is also asked to confirm the contracts in the deployment manifest when an invoice is opened for payment (and again at each re-check before your wallet is asked), before a sweep quote or send, and before a scan; the flow stays disabled when the two disagree or the second RPC cannot be used. Behind a required private path it is not contacted at all.",
     "settings.relayer.legend": "المُرحِّل",
     "settings.relayer.label": "عنوان المُرحِّل (اختياري)",
     "settings.relayer.hint": "https فقط. يرى المُرحِّل العنوان ذا الاستخدام الواحد والوجهة والرمز والمبلغ وتوقيت كل عملية سحب يعالجها.",

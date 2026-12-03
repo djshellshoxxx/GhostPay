@@ -22,7 +22,11 @@ function offsets(bytes: string, needle: string): number[] {
   return found;
 }
 
-describe("CT-C-2 synthetic fee-log forensics (diagnostic only)", () => {
+// Diagnostic only (#442): it duplicates the broad CT-C-2 assertion with event-field detail, so it runs only with
+// CT_C2_FORENSICS=1. The #442 privacy review of the CT-C-2 fee log is still open; passing here is not that review.
+const forensics = process.env.CT_C2_FORENSICS === "1" ? describe : describe.skip;
+
+forensics("CT-C-2 synthetic fee-log forensics (diagnostic only)", () => {
   it("records the precise event field and preserves rejection of decoded public fee amounts", async () => {
     const fee = GROSS / FEE_DIVISOR;
     const secrets = [GROSS, GROSS - fee, fee];

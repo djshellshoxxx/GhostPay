@@ -279,8 +279,13 @@ wallet, a real chain or a real RPC provider; all of that is mocked.
     disclosure stay true for Pay and Sweep. Views render the cause through catalog keys (`manifest.readback.*`,
     `scan.error.manifestDisagree`, `scan.error.manifestUnreadable`; reviewed English in all catalogs until native
     review); `ManifestState.reason` keeps the English fallback. The audit-recommended `verifyDeployment` path was not
-    adopted because it requires a canonical announcer entry for the chain, which local chains and devnets lack; the
-    unused `src/lib/deployment.ts` (`checkDeployment`) and its tests were removed.
+    adopted because it refuses every chain without a canonical announcer entry (local chains and devnets). Instead,
+    `verifyManifestState` requires the canonical announcer only where `canonicalAnnouncer(chainId)` has an entry (fail
+    closed with `readback`) and skips just that comparison elsewhere. Answers both providers agree on (missing code, a
+    malformed or reverted call) count as `readback`; transport failures count as `rpc-unreadable` for the primary (also
+    when both fail, after both have settled) and `second-rpc-unavailable` for the second. The re-check before the wallet
+    is asked again after settings change (Pay) follows the same two-provider and private-path rule. The unused
+    `src/lib/deployment.ts` (`checkDeployment`) and its tests were removed (2026-12-03, salvage of #720).
 
 ## Coverage exclusions (thresholds 90/85/90/90 are NOT lowered)
 Test files named `*.nocov.test.*` run in a second pass without coverage (`vitest.nocov.config.ts`, chained in `npm test`). Only the

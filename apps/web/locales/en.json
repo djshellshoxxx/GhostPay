@@ -65,7 +65,7 @@
     "settings.rpc.connected": "Connected. The endpoint reports the expected chain id.",
     "settings.rpc.failed": "Failed: the endpoint is unreachable or reports a different chain.",
     "settings.rpc.secondary.label": "{chain} second RPC URL (optional)",
-    "settings.rpc.secondary.hint": "A different provider. Scans compare it with the main RPC and withhold the checkpoint when they disagree. Before Pay, Sweep and Scan the deployment manifest is also read through both providers, and the flow stays disabled when they disagree or the second RPC cannot be used. Behind a required private path it is not contacted at all.",
+    "settings.rpc.secondary.hint": "A different provider. Scans compare it with the main RPC and withhold the checkpoint when they disagree. It is also asked to confirm the contracts in the deployment manifest when an invoice is opened for payment (and again at each re-check before your wallet is asked), before a sweep quote or send, and before a scan; the flow stays disabled when the two disagree or the second RPC cannot be used. Behind a required private path it is not contacted at all.",
     "settings.relayer.legend": "Relayer",
     "settings.relayer.label": "Relayer URL (optional)",
     "settings.relayer.hint": "https only. The relayer sees the one-time address, destination, token, amount and timing of each sweep it handles.",

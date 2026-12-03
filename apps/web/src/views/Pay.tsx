@@ -1127,8 +1127,18 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
         // A handed-off checkout keeps its context when other settings are saved. Before the wallet is asked again, the
         // contracts are read back through the RPC saved now; without one, or on a failed check, nothing is asked.
         if (reviewedSettings.current !== app.settings) {
-          const checked = manifest === undefined ? undefined : await verifyManifestForFlow(manifest, rt.rpc);
-          if (checked?.status !== 'loaded') throw new UserFacingError(checked?.status === 'invalid' ? checked.reason : { key: 'pay.error.noManifest' });
+          // Same two-provider rule as the first read-back (L2-I4): a configured second RPC must agree, except behind a
+          // required private path, where it is never contacted directly.
+          const secondary = manifest === undefined || rt.rpc === undefined || privatePathForbidsDirect(loadScanPrivacy(browserStorage()))
+            ? NO_SECONDARY
+            : await openSecondaryReadback(() => app.getSecondaryRpc(ctx.review.invoice.chainId));
+          guard();
+          const checked = manifest === undefined ? undefined : await verifyManifestForFlow(manifest, rt.rpc, secondary, { sleep: services.sleep });
+          if (checked?.status !== 'loaded') {
+            throw new UserFacingError(checked?.status === 'invalid'
+              ? (checked.cause === undefined ? checked.reason : { key: MANIFEST_READBACK_KEYS[checked.cause] })
+              : { key: 'pay.error.noManifest' });
+          }
           preSignGuard();
         }
         if (approval?.required === true && actualAllowance === undefined) {
