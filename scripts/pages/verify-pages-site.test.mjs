@@ -197,6 +197,10 @@ test('the lean report is checked against the shared exclusion list', () => {
     const bad = { ...REPORT, chunks: [{ fileName: 'a.js', modules: [{ id, renderedLength: 3, renderedExports: [] }] }] };
     assert.ok(checkLeanReport(bad).some((p) => p.includes('excluded module')), id);
   }
+  for (const id of ['src/features/future/tips/TipView.tsx', 'src/ghostStore/index.ts']) {
+    const bad = { ...REPORT, chunks: [{ fileName: 'a.js', modules: [{ id, renderedLength: 3, renderedExports: [] }] }] };
+    assert.ok(checkLeanReport(bad).some((p) => p.includes('excluded')), id);
+  }
   const embed = { ...REPORT, chunks: [{ fileName: 'a.js', modules: [{ id: 'src/lib/embedHost.ts', renderedLength: 3, renderedExports: ['notifyEmbedDone', 'startEmbedHost'] }] }] };
   assert.ok(checkLeanReport(embed).some((p) => p.includes('embedding startup/profile exports')));
   const ok = { ...REPORT, chunks: [{ fileName: 'a.js', modules: [{ id: 'src/lib/embedHost.ts', renderedLength: 3, renderedExports: ['notifyEmbedDone'] }] }] };

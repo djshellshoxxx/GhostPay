@@ -4,6 +4,8 @@
 // report (apps/web/scripts/localBuildProfile.mjs: `src/...`, `../../packages/<pkg>/...`, `virtual:...`, `node:...`).
 // Each entry carries a `sample` id the tests feed through both gates.
 
+import { stoppedProductForModule } from '../../apps/web/scripts/stoppedProducts.mjs';
+
 const PACKAGES = [
   'btc-silent-payments', 'btc-family', 'btc-payjoin', 'chain-solana', 'chain-tron', 'chain-evm-extra', 'solana-stealth',
   'tron-adapter', 'policy-scheme', 'pool-[^/]+', 'external-pools(?:-[^/]+)?', 'pir-[^/]+', 'payer-sponsor', 'pool-relayer',
@@ -35,6 +37,9 @@ export function leanModuleProblem(m) {
   if (typeof m.renderedLength === 'number' && m.renderedLength <= 0) return undefined;
   const hit = LEAN_EXCLUDED_MODULES.find((e) => e.re.test(id));
   if (hit !== undefined) return `excluded module rendered into the lean build (${hit.reason}): ${id}`;
+  // Owner stop-work containment (AGENTS.md 2026-11-25): stopped/deferred products never ship in a lean build.
+  const stopped = stoppedProductForModule(id);
+  if (stopped !== undefined) return `excluded stopped-product module rendered into the lean build (${stopped.id} ${stopped.name}): ${id}`;
   if (EMBED_HOST.test(id)) {
     const exports = Array.isArray(m.renderedExports) ? m.renderedExports : undefined;
     if (exports === undefined || exports.some((name) => !EMBED_HOST_LEAN_EXPORTS.has(name))) {
