@@ -1,0 +1,401 @@
+/**
+ * S1 `ghostpay.sd.stealth-receipt` v1 (sigma-dleq+signature). Normative: docs/DESIGN.md section 3 (S1).
+ */
+import { secp256k1 } from '@noble/curves/secp256k1.js';
+import { bytesToNumberBE } from '@noble/curves/utils.js';
+import { keccak_256 } from '@noble/hashes/sha3.js';
+import { canonicalize } from '@ghostpay/invoice-schema';
+import { proveDleq, verifyDleq } from '../dleq.js';
+import {
+  addressOf,
+  canonicalBytes,
+  CURVE_ORDER,
+  eip191Digest,
+  hasExactKeys,
+  isPlainObject,
+  parseContext,
+  parseHex,
+  parsePoint,
+  personalMessage,
+  recoverEip191Address,
+  signEip191,
+  taggedSha256,
+  toHex,
+  wipe,
+} from '../encoding.js';
+import {
+  ENVELOPE_SCHEMA,
+  SelectiveDisclosureError,
+  type AnnouncementEvidence,
+  type Claim,
+  type EvidenceOutcome,
+  type HexString,
+  type StatementContext,
+  type StatementModule,
+  type StealthReceiptExpectations,
+} from '../types.js';
+
+export const STEALTH_RECEIPT_ID = 'ghostpay.sd.stealth-receipt' as const;
+const VERSION = 1;
+const METHOD = 'sigma-dleq+signature' as const;
+const FACTS_TAG = 'GhostPay/sd/stealth-receipt/facts/v1\0';
+const DEFAULT_EVIDENCE_TIMEOUT_MS = 10_000;
+const MAX_EVIDENCE_TIMEOUT_MS = 60_000;
+const MAX_APPROVED = 16;
+const META_HEX_RE = /^0x(?:[0-9a-f]{2})*$/;
+const G = secp256k1.Point.BASE;
+
+export interface StealthReceiptFacts {
+  readonly chainId: number;
+  readonly txHash: HexString;
+  readonly logIndex: number;
+  readonly stealthAddress: HexString;
+  readonly ephemeralPublicKey: HexString;
+  readonly payee: { readonly spendingPublicKey: HexString; readonly viewingPublicKey: HexString };
+  readonly sharedSecret: HexString;
+}
+
+export function computeFactsDigest(facts: StealthReceiptFacts): Uint8Array {
+  return taggedSha256(FACTS_TAG, canonicalBytes(facts));
+}
+
+function signaturePayload(
+  facts: StealthReceiptFacts,
+  c: HexString,
+  s: HexString,
+  context: StatementContext,
+): unknown {
+  return {
+    statement: STEALTH_RECEIPT_ID,
+    version: VERSION,
+    chainId: facts.chainId,
+    factsDigest: toHex(computeFactsDigest(facts)),
+    dleq: { c, s },
+    context,
+  };
+}
+
+function controlDigest(payload: unknown): Uint8Array {
+  return eip191Digest(personalMessage(STEALTH_RECEIPT_ID, VERSION, payload));
+}
+
+/** h = int(keccak256(S33)) mod n; undefined when zero. */
+function hashToScalar(sCompressed: Uint8Array): bigint | undefined {
+  const h = bytesToNumberBE(keccak_256(sCompressed)) % CURVE_ORDER;
+  return h === 0n ? undefined : h;
+}
+
+type FactsParse = {
+  facts: StealthReceiptFacts;
+  c: HexString;
+  s: HexString;
+  context: StatementContext;
+  signature: Uint8Array;
+};
+
+function parseBody(body: unknown): FactsParse | undefined {
+  if (!hasExactKeys(body, ['facts', 'dleq', 'context', 'signature'])) return undefined;
+  const { facts, dleq, context, signature } = body;
+  if (
+    !hasExactKeys(facts, [
+      'chainId',
+      'txHash',
+      'logIndex',
+      'stealthAddress',
+      'ephemeralPublicKey',
+      'payee',
+      'sharedSecret',
+    ])
+  ) {
+    return undefined;
+  }
+  if (!hasExactKeys(facts.payee, ['spendingPublicKey', 'viewingPublicKey'])) return undefined;
+  if (!hasExactKeys(dleq, ['c', 's'])) return undefined;
+  const { chainId, logIndex } = facts;
+  if (typeof chainId !== 'number' || !Number.isSafeInteger(chainId) || chainId < 1) return undefined;
+  if (typeof logIndex !== 'number' || !Number.isSafeInteger(logIndex) || logIndex < 0) return undefined;
+  if (parseHex(facts.txHash, 32) === undefined) return undefined;
+  if (parseHex(facts.stealthAddress, 20) === undefined) return undefined;
+  if (parseHex(facts.ephemeralPublicKey, 33) === undefined) return undefined;
+  if (parseHex(facts.payee.spendingPublicKey, 33) === undefined) return undefined;
+  if (parseHex(facts.payee.viewingPublicKey, 33) === undefined) return undefined;
+  if (parseHex(facts.sharedSecret, 33) === undefined) return undefined;
+  if (parseHex(dleq.c, 32) === undefined || parseHex(dleq.s, 32) === undefined) return undefined;
+  const sig = parseHex(signature, 65);
+  if (sig === undefined) return undefined;
+  const ctx = parseContext(context);
+  if (ctx === undefined) return undefined;
+  return {
+    facts: {
+      chainId,
+      txHash: facts.txHash as HexString,
+      logIndex,
+      stealthAddress: facts.stealthAddress as HexString,
+      ephemeralPublicKey: facts.ephemeralPublicKey as HexString,
+      payee: {
+        spendingPublicKey: facts.payee.spendingPublicKey as HexString,
+        viewingPublicKey: facts.payee.viewingPublicKey as HexString,
+      },
+      sharedSecret: facts.sharedSecret as HexString,
+    },
+    c: dleq.c as HexString,
+    s: dleq.s as HexString,
+    context: ctx,
+    signature: sig,
+  };
+}
+
+interface EvidenceConfig {
+  readonly port: { lookup: unknown };
+  readonly approved: readonly string[];
+  readonly timeoutMs: number;
+}
+
+/** Returns undefined for crypto-only, null for a malformed config, else the validated config. */
+function parseEvidenceConfig(ev: unknown): EvidenceConfig | undefined | null {
+  if (hasExactKeys(ev, ['mode']) && ev.mode === 'crypto-only') return undefined;
+  if (!isPlainObject(ev) || ev.mode !== 'required') return null;
+  const keys = Object.keys(ev);
+  const hasTimeout = Object.prototype.hasOwnProperty.call(ev, 'timeoutMs');
+  const expected = hasTimeout ? 4 : 3;
+  if (keys.length !== expected || !('port' in ev) || !('approvedAnnouncers' in ev)) return null;
+  const port = ev.port as { lookup?: unknown } | null | undefined;
+  if (typeof port !== 'object' || port === null || typeof port.lookup !== 'function') return null;
+  const list = ev.approvedAnnouncers;
+  if (!Array.isArray(list) || list.length < 1 || list.length > MAX_APPROVED) return null;
+  for (const a of list) if (parseHex(a, 20) === undefined) return null;
+  let timeoutMs = DEFAULT_EVIDENCE_TIMEOUT_MS;
+  if (hasTimeout) {
+    const t = ev.timeoutMs;
+    if (typeof t !== 'number' || !Number.isInteger(t) || t < 1 || t > MAX_EVIDENCE_TIMEOUT_MS) return null;
+    timeoutMs = t;
+  }
+  return { port: port as { lookup: unknown }, approved: list as string[], timeoutMs };
+}
+
+function parseFound(
+  v: unknown,
+): Extract<AnnouncementEvidence, { kind: 'found' }> | 'not-found' | 'unavailable' | undefined {
+  if (!isPlainObject(v)) return undefined;
+  if (hasExactKeys(v, ['kind']) && (v.kind === 'not-found' || v.kind === 'unavailable')) return v.kind;
+  if (
+    !hasExactKeys(v, [
+      'kind',
+      'emitter',
+      'schemeId',
+      'stealthAddress',
+      'ephemeralPublicKey',
+      'metadata',
+      'final',
+    ])
+  ) {
+    return undefined;
+  }
+  if (v.kind !== 'found') return undefined;
+  if (parseHex(v.emitter, 20) === undefined || parseHex(v.stealthAddress, 20) === undefined) return undefined;
+  if (parseHex(v.ephemeralPublicKey, 33) === undefined) return undefined;
+  if (typeof v.schemeId !== 'number' || !Number.isSafeInteger(v.schemeId)) return undefined;
+  if (typeof v.metadata !== 'string' || !META_HEX_RE.test(v.metadata)) return undefined;
+  if (typeof v.final !== 'boolean') return undefined;
+  return v as unknown as Extract<AnnouncementEvidence, { kind: 'found' }>;
+}
+
+const UNAVAILABLE: EvidenceOutcome = { ok: false, status: 'indeterminate', reason: 'EVIDENCE_UNAVAILABLE' };
+
+function makeEvidence(cfg: EvidenceConfig, facts: StealthReceiptFacts, viewTag: number) {
+  return async (signal: AbortSignal): Promise<EvidenceOutcome> => {
+    let raw: unknown;
+    try {
+      raw = await (cfg.port.lookup as (q: unknown, s: AbortSignal) => Promise<unknown>).call(
+        cfg.port,
+        { chainId: facts.chainId, txHash: facts.txHash, logIndex: facts.logIndex },
+        signal,
+      );
+    } catch {
+      return UNAVAILABLE;
+    }
+    const ev = parseFound(raw);
+    if (ev === undefined || ev === 'unavailable') return UNAVAILABLE;
+    if (ev === 'not-found') return { ok: false, status: 'invalid', reason: 'EVIDENCE_NOT_FOUND' };
+    if (!cfg.approved.includes(ev.emitter)) {
+      return { ok: false, status: 'invalid', reason: 'EVIDENCE_UNAPPROVED_EMITTER' };
+    }
+    const tag = parseHex(ev.metadata.length >= 4 ? `0x${ev.metadata.slice(2, 4)}` : '', 1);
+    if (
+      ev.schemeId !== 1 ||
+      ev.stealthAddress !== facts.stealthAddress ||
+      ev.ephemeralPublicKey !== facts.ephemeralPublicKey ||
+      tag === undefined ||
+      tag[0] !== viewTag
+    ) {
+      return { ok: false, status: 'invalid', reason: 'EVIDENCE_MISMATCH' };
+    }
+    if (ev.final !== true) return { ok: false, status: 'indeterminate', reason: 'EVIDENCE_NOT_FINAL' };
+    return { ok: true, established: ['announcement-on-chain-final'] };
+  };
+}
+
+const fail = (reason: import('../types.js').ReasonCode) => ({
+  ok: false as const,
+  status: 'invalid' as const,
+  reason,
+});
+
+export const stealthReceiptStatement: StatementModule<typeof STEALTH_RECEIPT_ID> = {
+  id: STEALTH_RECEIPT_ID,
+  version: VERSION,
+  method: METHOD,
+  maxEnvelopeChars: 8192,
+  notEstablished: [
+    'payer-identity',
+    'amount-or-asset',
+    'invoice-correspondence',
+    'funds-still-held',
+    'real-world-identity',
+    'completeness',
+    'exclusive-key-control',
+  ],
+  check(body: unknown, expectations: StealthReceiptExpectations) {
+    try {
+      const parsed = parseBody(body);
+      if (parsed === undefined) return fail('BODY_SCHEMA');
+      const { facts, c, s, context, signature } = parsed;
+      const R = parsePoint(facts.ephemeralPublicKey);
+      const pSpend = parsePoint(facts.payee.spendingPublicKey);
+      const pView = parsePoint(facts.payee.viewingPublicKey);
+      const S = parsePoint(facts.sharedSecret);
+      if (R === undefined || pSpend === undefined || pView === undefined || S === undefined)
+        return fail('BAD_POINT');
+      const sBytes = parseHex(facts.sharedSecret, 33) as Uint8Array;
+      const digest = keccak_256(sBytes);
+      const h = hashToScalar(sBytes);
+      if (h === undefined) return fail('DERIVATION_MISMATCH');
+      const Q = pSpend.add(G.multiplyUnsafe(h));
+      if (Q.is0() || addressOf(Q) !== facts.stealthAddress) return fail('DERIVATION_MISMATCH');
+      const factsDigest = computeFactsDigest(facts);
+      if (
+        !verifyDleq(pView, R, S, factsDigest, parseHex(c, 32) as Uint8Array, parseHex(s, 32) as Uint8Array)
+      ) {
+        return fail('PROOF_INVALID');
+      }
+      const signer = recoverEip191Address(controlDigest(signaturePayload(facts, c, s, context)), signature);
+      if (signer === undefined || signer !== facts.stealthAddress) return fail('SIGNATURE_INVALID');
+
+      if (!isPlainObject(expectations)) return fail('BAD_CONTEXT');
+      if (expectations.chainId !== facts.chainId) return fail('CHAIN_MISMATCH');
+      const pin = expectations.payee;
+      if (pin !== undefined) {
+        if (
+          !isPlainObject(pin) ||
+          pin.spendingPublicKey !== facts.payee.spendingPublicKey ||
+          pin.viewingPublicKey !== facts.payee.viewingPublicKey
+        ) {
+          return fail('PIN_MISMATCH');
+        }
+      }
+      const cfg = parseEvidenceConfig(expectations.evidence);
+      if (cfg === null) return fail('BAD_CONTEXT');
+
+      const established: Claim[] = [
+        'stealth-address-derivation',
+        'shared-secret-dleq',
+        'stealth-key-control-at-issuance',
+        'audience-challenge-binding',
+      ];
+      if (pin !== undefined) established.push('payee-meta-address-pinned');
+      const base = {
+        ok: true as const,
+        context,
+        established,
+        disclosed: {
+          statement: STEALTH_RECEIPT_ID,
+          chainId: facts.chainId,
+          txHash: facts.txHash,
+          logIndex: facts.logIndex,
+          stealthAddress: facts.stealthAddress,
+          payee: { ...facts.payee },
+        },
+      };
+      if (cfg === undefined) return base;
+      return {
+        ...base,
+        evidence: makeEvidence(cfg, facts, digest[0] as number),
+        evidenceTimeoutMs: cfg.timeoutMs,
+      };
+    } catch {
+      return fail('BODY_SCHEMA');
+    }
+  },
+};
+
+export interface CreateStealthReceiptInput {
+  /** Viewing secret p_view (32 bytes). */
+  readonly viewingSecret: Uint8Array;
+  /** One-time stealth private key q = p_spend + h (32 bytes). */
+  readonly stealthSecret: Uint8Array;
+  readonly spendingPublicKey: HexString;
+  readonly viewingPublicKey: HexString;
+  readonly chainId: number;
+  readonly txHash: HexString;
+  readonly logIndex: number;
+  readonly ephemeralPublicKey: HexString;
+  readonly context: StatementContext;
+  readonly aux?: Uint8Array | undefined;
+}
+
+/** Issues a serialized stealth-receipt envelope. Errors carry only fixed codes. */
+export function createStealthReceipt(input: CreateStealthReceiptInput): string {
+  const bad = (): never => {
+    throw new SelectiveDisclosureError('BAD_INPUT');
+  };
+  const { chainId, logIndex } = input;
+  if (!Number.isSafeInteger(chainId) || chainId < 1) bad();
+  if (!Number.isSafeInteger(logIndex) || logIndex < 0) bad();
+  if (parseHex(input.txHash, 32) === undefined) bad();
+  const context = parseContext(input.context);
+  if (context === undefined) return bad();
+  const R = parsePoint(input.ephemeralPublicKey);
+  const pSpend = parsePoint(input.spendingPublicKey);
+  const pView = parsePoint(input.viewingPublicKey);
+  if (R === undefined || pSpend === undefined || pView === undefined) return bad();
+  const secrets = [input.viewingSecret, input.stealthSecret];
+  for (const k of secrets) {
+    if (!(k instanceof Uint8Array) || k.length !== 32) throw new SelectiveDisclosureError('BAD_SECRET');
+    const n = bytesToNumberBE(k);
+    if (n < 1n || n >= CURVE_ORDER) throw new SelectiveDisclosureError('BAD_SECRET');
+  }
+  const pv = bytesToNumberBE(input.viewingSecret);
+  const q = bytesToNumberBE(input.stealthSecret);
+  if (!G.multiply(pv).equals(pView)) throw new SelectiveDisclosureError('BAD_SECRET');
+  const S = R.multiply(pv);
+  const sBytes = S.toBytes(true);
+  const h = hashToScalar(sBytes);
+  if (h === undefined) return bad();
+  const Q = pSpend.add(G.multiplyUnsafe(h));
+  const stealthAddress = addressOf(Q);
+  if (addressOf(G.multiply(q)) !== stealthAddress) throw new SelectiveDisclosureError('BAD_SECRET');
+
+  const facts: StealthReceiptFacts = {
+    chainId,
+    txHash: input.txHash,
+    logIndex,
+    stealthAddress,
+    ephemeralPublicKey: input.ephemeralPublicKey,
+    payee: { spendingPublicKey: input.spendingPublicKey, viewingPublicKey: input.viewingPublicKey },
+    sharedSecret: toHex(sBytes),
+  };
+  if (parsePoint(facts.ephemeralPublicKey) === undefined) return bad();
+  const proof = proveDleq(input.viewingSecret, R, computeFactsDigest(facts), input.aux);
+  const c = toHex(proof.c);
+  const s = toHex(proof.s);
+  const sig = signEip191(controlDigest(signaturePayload(facts, c, s, context)), input.stealthSecret);
+  wipe(proof.c);
+  wipe(proof.s);
+  return canonicalize({
+    schema: ENVELOPE_SCHEMA,
+    statement: STEALTH_RECEIPT_ID,
+    version: VERSION,
+    method: METHOD,
+    body: { facts, dleq: { c, s }, context, signature: toHex(sig) },
+  });
+}

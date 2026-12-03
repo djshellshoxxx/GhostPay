@@ -1,1 +1,17 @@
-export * from "./types.js";
+/**
+ * @ghostpay/selective-disclosure — P12 experimental, dormant. Not imported by any app. See docs/DESIGN.md.
+ */
+export * from './types.js';
+export { DEFAULT_STATEMENTS, verifyStatement } from './registry.js';
+export { createVerifier } from './verify.js';
+export { parseEnvelope, serializeEnvelope } from './envelope.js';
+export { MemoryReplayStore, replayKey } from './replay.js';
+export { stealthReceiptStatement, createStealthReceipt, computeFactsDigest } from './statements/stealthReceipt.js';
+export { proveDleq, verifyDleq } from './dleq.js';
+export {
+  invoiceFieldsStatement,
+  invoiceFieldLeaves,
+  createInvoiceFieldAttestation,
+  presentInvoiceFields,
+} from './statements/invoiceFields.js';
+export { keyPossessionStatement, createKeyPossession } from './statements/keyPossession.js';

@@ -87,6 +87,7 @@ Root `package.json` declares no dependencies of its own (0 dependencies, 0 devDe
 | `@ghostpay/scan-source` | 0.1.0 | UNLICENSED | `packages/scan-source` |
 | `@ghostpay/sdk` | 0.1.0 | UNLICENSED | `packages/sdk` |
 | `@ghostpay/secret-box` | 0.1.0 | UNLICENSED | `packages/secret-box` |
+| `@ghostpay/selective-disclosure` | 0.1.0 | UNLICENSED | `packages/selective-disclosure` |
 | `@ghostpay/solana-stealth` | 0.1.0 | UNLICENSED | `packages/solana-stealth` |
 | `@ghostpay/tron-adapter` | 0.1.0 | UNLICENSED | `packages/tron-adapter` |
 | `@ghostpay/tx-review` | 0.1.0 | UNLICENSED | `packages/tx-review` |
