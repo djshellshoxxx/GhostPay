@@ -8,6 +8,34 @@ import { Field } from './Common';
 afterEach(cleanup);
 
 describe('contextual help', () => {
+  // Other code (styles, e2e specs, container event handlers) relies on this DOM contract; do not rename without updating them.
+  it('exposes the stable DOM and prop contract: .context-help root, role=tooltip text, label/children/id', () => {
+    render(<ContextHelp label="About receipts" id="receipts-help">Keep the original digital receipt.</ContextHelp>);
+    const roots = document.querySelectorAll('.context-help');
+    expect(roots).toHaveLength(1);
+    const root = roots[0] as HTMLElement;
+    const button = within(root).getByRole('button', { name: 'About receipts' });
+    expect(root.contains(button)).toBe(true);
+    const tip = within(root).getByRole('tooltip', { hidden: true });
+    expect(root.contains(tip)).toBe(true);
+    expect(tip.id).toBe('receipts-help');
+    expect(tip.textContent).toBe('Keep the original digital receipt.');
+    expect(button.getAttribute('aria-describedby')).toBe('receipts-help');
+    expect(button.getAttribute('aria-controls')).toBe('receipts-help');
+    const events: string[] = [];
+    const record = (event: Event): void => { events.push(`${event.type}:${(event.target as Element).closest('.context-help') === null ? 'outside' : 'inside'}`); };
+    document.addEventListener('click', record);
+    try { fireEvent.click(button); } finally { document.removeEventListener('click', record); }
+    expect(events).toEqual(['click:inside']);
+  });
+
+  it('generates a distinct tooltip id when none is supplied', () => {
+    render(<ContextHelp label="About RPC">The RPC provider sees your requests.</ContextHelp>);
+    const tip = screen.getByRole('tooltip', { hidden: true });
+    expect(tip.id).not.toBe('');
+    expect(screen.getByRole('button', { name: 'About RPC' }).getAttribute('aria-describedby')).toBe(tip.id);
+  });
+
   // Hover dismissal keeps the in-flow space until the next interaction so a control below cannot move under the pointer.
   describe('reserved hover space', () => {
     const hoverThenLeave = (): HTMLElement => {
