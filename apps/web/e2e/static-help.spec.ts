@@ -46,6 +46,8 @@ test.describe('help without JavaScript', () => {
       await expect(heading).toBeFocused();
       await expect(heading).toBeInViewport();
       await page.keyboard.press('Tab');
+      await expect(page.getByRole('checkbox', { name: 'Show control tips' })).toBeFocused();
+      await page.keyboard.press('Tab');
       await expect(page.getByRole('navigation', { name: 'Site' }).getByRole('link', { name: 'Open app', exact: true })).toBeFocused();
     });
   }

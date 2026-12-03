@@ -8,6 +8,8 @@ async function expectControlHelp(page: Page): Promise<void> {
   const missing = await page.locator(selector).evaluateAll((nodes) => nodes.filter((node) => {
     if (!node.getClientRects().length || node.closest('[hidden], [inert], [aria-hidden="true"], .sr-only')) return false;
     if (node.getAttribute('aria-description')?.trim()) return false;
+    // The GhostID merchant-profile panel is an owner-stopped product (docs/ai/STOP_WORK_20261125.md): no tips by design.
+    if (node.closest('details')?.querySelector(':scope > summary')?.textContent === 'Merchant profile') return false;
     return !(node.matches('.context-help-button') && document.getElementById(node.getAttribute('aria-describedby') ?? '')?.textContent?.trim());
   }).map((node) => node.tagName + ' ' + (node.getAttribute('type') ?? '') + ' ' + (node.getAttribute('class') ?? '')));
   expect(missing).toEqual([]);
@@ -101,4 +103,19 @@ test('explains both sweep radio choices before the seller selects a route or sig
   expect(await direct.isChecked()).toBe(selected);
   expect(state.sent).toBeUndefined();
   await expectControlHelp(page);
+});
+
+test.describe('mobile viewport', () => {
+  test.use({ viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true });
+
+  test('control tips are reachable by touch without hover and the switch has a 44px target', async ({ page }) => {
+    await page.goto('/');
+    const toggle = page.getByRole('switch', { name: 'Show control tips' });
+    const box = await toggle.locator('xpath=ancestor::div[contains(@class,"control-tips-switch")]//label').boundingBox();
+    expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
+    await toggle.tap();
+    await expect(toggle).toBeChecked();
+    await expect(page.locator('.control-tip-inline:visible').first()).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+  });
 });
