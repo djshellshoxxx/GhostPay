@@ -1,3 +1,22 @@
+# #818 core consolidation refresh and lead-review fixes — 2026-12-03 UTC
+
+Worker: Claude Code cloud session W-D on `integration/core-consolidation-20261201` (PR #818), stacked on lead PR #832.
+No main merge, no integration lock; the lead (lease holder) integrates.
+
+Owned paths: `apps/web/src/lib/scanClient.ts` (saved-history replay revalidation and order, router-only coverage
+bound), `apps/web/src/lib/privateScanStore.ts` (journal fitting, metadata-free records, truncation flags),
+`apps/web/src/lib/privateScanLifecycle.ts` (v1–v3 purge only), `apps/web/src/lib/browserChecks.ts`
+(`indexedDbRefused`), `apps/web/src/views/Scan.tsx` (replay wiring, session-only mode, journal fitting and notices),
+their tests, `apps/web/e2e/private-scan-session-only.spec.ts`, the `scan.checkpoint.*` / `scan.sessionOnly.*` /
+`scanPrivacy.disclosure.rpc` strings in four catalogs and `securityKeys.ts`, `apps/web/DEVIATIONS.md` notes, and the
+v4 wording in user, developer and threat-model docs.
+
+Acceptance: journal limits never block cursor progress; replay keeps the journal on provider omission and never sticks
+on reproducibly narrowed blocks; session-only mode writes nothing durable and runs only on storage-refusal errors;
+v4 cursors are kept pending an owner decision; affected unit tests, targeted e2e and independent review pass.
+Not decided here (owner): LATE-M1 (#821/#822) — the session-only bypass of the reconciliation vault does not
+pre-decide it; v4 purge or migration; cover for replay verification lookups.
+
 # Owner-ordered recovery/navigation integration — 2026-11-28
 
 Worker: ChatGPT coordinator 7127cc2b05b6. Branch: integration/owner-priority-20261128. Base: 0934ea094cb1db90293b74d2d1e9d9324e09a883.

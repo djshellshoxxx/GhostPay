@@ -117,6 +117,13 @@ wallet, a real chain or a real RPC provider; all of that is mocked.
   `ghostpay.scan.checkpoint.v1.`–`v3.`, as main does. v4 keys (main's current cursor format) are ignored by the v5
   journal and kept: upgrading forces a rescan from the start block, but no v4 record is deleted. The owner decides
   whether to purge v4, migrate it into the encrypted v5 history, or leave it in place.
+- **Journal limits never stop scanning (#818).** New journal records omit announcement metadata (replay re-reads it; its
+  size is chosen by whoever posts the announcement). Before each save, `fitPrivateScanState` trims observations to the
+  count and size caps (router-posted and verified kept first) and narrowed blocks to 1000, and persists flags shown as
+  notices. Trimmed observations stay listed for the page and a full rescan finds them again.
+- **Deleting the seller vault clears scan history for every identity (#818).** `deleteEncryptedVault` tombstones every
+  private scan journal in this browser, not only the deleted identity's (`keyVault.ts`, `privateScanLifecycle.ts`). The
+  confirmation text does not yet say so (follow-up).
 - **Saved-history replay is visible to the scan RPC (#818).** Resuming with saved payments re-reads their blocks (in
   CSPRNG order, `planReplay` in `src/lib/scanClient.ts`) and re-verifies them, because stored receipt flags are never
   trusted. The re-verification asks for each payment's receipt or transfer logs again, so the provider can tell which
@@ -128,7 +135,9 @@ wallet, a real chain or a real RPC provider; all of that is mocked.
   `src/lib/browserChecks.ts`), Scan runs for the page only with a visible notice: no checkpoint, journal, reconciliation record or
   legacy progress is written and each scan starts from the start block. Only storage-refusal errors (InvalidStateError,
   SecurityError, NotAllowedError) count; quota, unknown and other storage failures still fail closed. This is
-  separate from LATE-M1 (#821/#822, owner decision), which concerns checkpointing past unopenable storage. Verified in
+  separate from LATE-M1 (#821/#822, owner decision), which concerns checkpointing past unopenable storage: this
+  session-only bypass of the private journal and the reconciliation vault does NOT pre-decide LATE-M1. It writes nothing
+  and never advances or replaces a saved checkpoint, so either LATE-M1 outcome can be applied on top of it. Verified in
   Chromium with emulated refusal (`e2e/private-scan-session-only.spec.ts`); real Firefox/Tor Browser private windows
   were not run (no Firefox build in the qualification environment). Recent Firefox ESR private windows are expected to
   provide in-memory IndexedDB (unverified here); there the encrypted history lasts only for the window.
