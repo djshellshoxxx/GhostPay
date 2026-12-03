@@ -112,11 +112,11 @@ wallet, a real chain or a real RPC provider; all of that is mocked.
 18. Settings (incl. RPC URLs that may contain provider keys) are stored in `localStorage` as plain text and the Settings page says so. No key
     material is ever stored; an e2e test inspects localStorage, sessionStorage, IndexedDB and cookies.
 
-- **OWNER NOTE, not decided: legacy scan cursor purge (#818).** `purgeLegacyPrivateScanHistory`
-  (`src/lib/privateScanLifecycle.ts`, run from `defaultServices.ts` on every app load) deletes `localStorage` keys
-  `ghostpay.scan.checkpoint.v1.`–`v4.`. These hold scan progress cursors only, never keys or payment records, so the
-  effect is a forced rescan from the start block after upgrading. It is still a removal of a persisted format. The owner
-  decides whether to keep the purge, migrate the cursors into the encrypted v5 history, or leave them in place.
+- **OWNER NOTE, not decided: v4 scan cursors (#818).** `purgeLegacyPrivateScanHistory`
+  (`src/lib/privateScanLifecycle.ts`, run from `defaultServices.ts` on every app load) deletes only `localStorage` keys
+  `ghostpay.scan.checkpoint.v1.`–`v3.`, as main does. v4 keys (main's current cursor format) are ignored by the v5
+  journal and kept: upgrading forces a rescan from the start block, but no v4 record is deleted. The owner decides
+  whether to purge v4, migrate it into the encrypted v5 history, or leave it in place.
 - **Saved-history replay is visible to the scan RPC (#818).** Resuming with saved payments re-reads their blocks (in
   CSPRNG order, `planReplay` in `src/lib/scanClient.ts`) and re-verifies them, because stored receipt flags are never
   trusted. The re-verification asks for each payment's receipt or transfer logs again, so the provider can tell which

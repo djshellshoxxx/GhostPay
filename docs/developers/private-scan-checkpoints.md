@@ -63,7 +63,7 @@ The UI coalesces each synchronous page's match burst and publishes bounded progr
 
 ## Migration and visible metadata
 
-v1–v4 plaintext checkpoints are never imported as coverage. Default services purge known legacy names best effort without reading their contents. Storage denial or an old open tab can leave/recreate legacy records, which v5 still ignores. Restoring keys without a journal starts from the chosen start, default zero, and reconstructs discovery from public chain data.
+v1–v4 plaintext checkpoints are never imported as coverage. Default services purge v1–v3 names best effort without reading their contents; v4 (the previous format) is ignored and kept pending an owner decision. Storage denial or an old open tab can leave/recreate legacy records, which v5 still ignores. Restoring keys without a journal starts from the chosen start, default zero, and reconstructs discovery from public chain data.
 
 Browser inspection can see opaque v5 slot names, namespace/version, the number and lengths of context records, random encryption parameters, and tombstones. The per-payment count is encrypted, although ciphertext size can suggest how much history is stored. Inspection cannot read the checkpoint, events or configuration from those encrypted records without the viewing key. Existing unrelated settings, seller-keystore public metadata and reconciliation identifier exposure retain their prior security model. New scan safety messages use the source-English fallback in existing draft locales pending native review.
 

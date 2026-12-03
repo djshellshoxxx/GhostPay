@@ -17,7 +17,7 @@ export function purgeLegacyPrivateScanHistory(storage: Storage | undefined): voi
     const count = Math.min(storage.length, 10_000);
     for (let i = 0; i < count; i++) {
       const name = storage.key(i);
-      if (name !== null && /^ghostpay\.scan\.checkpoint\.v[1-4]\./.test(name)) names.push(name);
+      if (name !== null && /^ghostpay\.scan\.checkpoint\.v[1-3]\./.test(name)) names.push(name);
     }
   } catch { /* Storage denial never authorizes legacy progress. */ }
   for (const name of names) { try { storage.removeItem(name); } catch { /* best effort */ } }

@@ -23,7 +23,7 @@ History is separated by spending/viewing identity, chain, signed deployment conf
 
 Deleting the browser's saved seller vault invalidates scan history for all contexts in that browser profile: GhostPay currently has one saved seller-vault slot. Existing loaded keys follow the existing key-retention policy. A session tied to the deleted vault cannot continue using its old scan handle; deliberately importing the keys again can start a fresh scan. If deletion reports that scan cleanup failed, the key vault has already been deleted and encrypted history may remain; the message explains how to remove it. Clearing site data also removes other locally saved GhostPay material, so keep any required key and data backups first.
 
-Older plaintext checkpoint formats (v1–v4) are ignored and removed best effort. Their position cannot safely establish that discovered payments were preserved, so this upgrade starts a fresh scan from the selected start block.
+Older plaintext checkpoint formats are never used as progress: their position cannot safely establish that discovered payments were preserved, so this upgrade starts a fresh scan from the selected start block. v1–v3 are removed best effort; v4 (the previous format) is ignored and kept pending an owner decision.
 
 ## What is stored in this browser
 

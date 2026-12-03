@@ -162,9 +162,10 @@ describe('private scan seller lifecycle', () => {
 });
 
 describe('invalidating unauthenticated legacy scan progress', () => {
-  it('removes only exact v1-v4 names, snapshots before deleting, and never reads their values', () => {
-    const legacy = [1, 2, 3, 4].map((version) => `ghostpay.scan.checkpoint.v${version}.old`);
-    const keep = ['ghostpay.scan.checkpoint.v5.opaque', 'ghostpay.scan.checkpoint.v40.keep', 'ghostpay.scan.checkpoint.v3', 'another.preference'];
+  it('removes only exact v1-v3 names, keeps v4 pending an owner decision, and never reads their values', () => {
+    const legacy = [1, 2, 3].map((version) => `ghostpay.scan.checkpoint.v${version}.old`);
+    // v4 is main's current cursor format: ignored by v5 and kept until the owner decides (apps/web/DEVIATIONS.md).
+    const keep = ['ghostpay.scan.checkpoint.v4.live', 'ghostpay.scan.checkpoint.v5.opaque', 'ghostpay.scan.checkpoint.v40.keep', 'ghostpay.scan.checkpoint.v3', 'another.preference'];
     const values = new Map([...legacy, ...keep].map((key) => [key, 'never-read']));
     const getItem = vi.fn((key: string) => values.get(key) ?? null);
     const storage: Storage = {
@@ -180,11 +181,11 @@ describe('invalidating unauthenticated legacy scan progress', () => {
     const remove = vi.fn(() => { throw new Error('denied'); });
     const getItem = vi.fn(() => 'should not read');
     const storage: Storage = {
-      length: 2, key: (index) => { if (index === 1) throw new Error('denied'); return 'ghostpay.scan.checkpoint.v4.old'; },
+      length: 2, key: (index) => { if (index === 1) throw new Error('denied'); return 'ghostpay.scan.checkpoint.v3.old'; },
       getItem, setItem: vi.fn(), removeItem: remove, clear: vi.fn(),
     };
     expect(() => purgeLegacyPrivateScanHistory(storage)).not.toThrow();
-    expect(remove).toHaveBeenCalledExactlyOnceWith('ghostpay.scan.checkpoint.v4.old');
+    expect(remove).toHaveBeenCalledExactlyOnceWith('ghostpay.scan.checkpoint.v3.old');
     expect(getItem).not.toHaveBeenCalled(); expect(() => purgeLegacyPrivateScanHistory(undefined)).not.toThrow();
   });
 });
