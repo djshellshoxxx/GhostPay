@@ -499,9 +499,17 @@ export class RelayerService {
     await this.d.sourceChecks?.ensureAgreement(req.chainId);
     const gasPrice = await this.quoteGasPrice(rt);
     const units = token.permit ? rt.cfg.gasUnits.sweepWithPermit : rt.cfg.gasUnits.sweep;
+    // OP Stack chains add an L1 data fee (and operator fee) to gas * price. Unreadable: refuse, never assume zero.
+    let extraFee: bigint;
+    try {
+      extraFee = await rt.client.quoteExtraFee(units);
+    } catch {
+      throw new RelayerError(503, 'rpc_unavailable');
+    }
+    const nativeCost = units * gasPrice + extraFee;
     const conversion = this.d.tokenPrices.quoteNativeToTokenUnits === undefined
-      ? { amount: await this.d.tokenPrices.nativeToTokenUnits(req.chainId, token, units * gasPrice) }
-      : await this.d.tokenPrices.quoteNativeToTokenUnits(req.chainId, token, units * gasPrice);
+      ? { amount: await this.d.tokenPrices.nativeToTokenUnits(req.chainId, token, nativeCost) }
+      : await this.d.tokenPrices.quoteNativeToTokenUnits(req.chainId, token, nativeCost);
     const gasCost = conversion.amount;
     // Spec 04 grief reserve: price a margin for gas lost when the owner drains or revokes first (rounded up).
     const griefBps = BigInt(this.d.config.gas.griefReserveBps ?? 0);
@@ -773,6 +781,14 @@ export class RelayerService {
       throw new RelayerError(503, 'send_unsettled', Math.max(1, Math.ceil(waitMs / 1000)));
     }
 
+    // R2-6: the node reads order state at `latest`, so an order whose first transaction is still unmined (a timed-out
+    // receipt, or a send reconciled as broadcast) looks unused. Refuse the same (owner, nonce) here, neutrally and before
+    // anything is simulated, reserved or signed: a second transaction would only revert and cost the relayer gas.
+    // Orders re-adopted after a restart carry no call (the journal keeps no owner), so they are not covered by this guard.
+    const owner = requested.sweep.owner.toLowerCase();
+    if (rt.pending.some((p) => p.call !== undefined && p.call.sweep.owner.toLowerCase() === owner && p.call.sweep.nonce === requested.sweep.nonce))
+      throw new RelayerError(409, 'nonce_used');
+
     // Operational (non-user) failures feed the breaker; user-caused reverts do not.
     const op = async <T>(fn: () => Promise<T>): Promise<T> => {
       try {
@@ -849,16 +865,19 @@ export class RelayerService {
       this.alerts.send({ kind: 'price_stale', chainId: cfg.chainId });
       return new RelayerError(503, 'price_stale');
     };
-    const coversGas = async (estimate: bigint, price: bigint): Promise<boolean> => {
+    const coversGas = async (estimate: bigint, price: bigint, extraFee: bigint): Promise<boolean> => {
+      const native = estimate * price + extraFee;
       const converted = this.d.tokenPrices.quoteNativeToTokenUnits === undefined
-        ? { amount: await this.d.tokenPrices.nativeToTokenUnits(cfg.chainId, token, estimate * price) }
-        : await this.d.tokenPrices.quoteNativeToTokenUnits(cfg.chainId, token, estimate * price);
+        ? { amount: await this.d.tokenPrices.nativeToTokenUnits(cfg.chainId, token, native) }
+        : await this.d.tokenPrices.quoteNativeToTokenUnits(cfg.chainId, token, native);
       priceValidUntil = converted.validUntil;
       const refusal = priceRefusal();
       if (refusal !== undefined) throw refusal;
       return call.sweep.fee * 100n >= converted.amount * BigInt(this.d.config.gas.coverPercent);
     };
-    if (!(await coversGas(firstSimulation.gasEstimate, gasPrice)))
+    // OP Stack L1 data fee and operator fee for this exact transaction (0 elsewhere); unreadable fails closed.
+    const firstExtraFee = await op(() => client.estimateExtraFee(call, firstSimulation.gasLimit));
+    if (!(await coversGas(firstSimulation.gasEstimate, gasPrice, firstExtraFee)))
       throw new RelayerError(422, 'fee_below_gas_cost');
 
     const sendGasPrice = await readGasPrice();
@@ -878,13 +897,14 @@ export class RelayerService {
     }
     if (finalSimulation.gasLimit > cfg.maxGasLimit) throw new RelayerError(422, 'gas_limit_too_high');
     await this.d.sourceChecks?.ensureAgreement(cfg.chainId);
-    if (!(await coversGas(finalSimulation.gasEstimate, sendGasPrice)))
+    const finalExtraFee = await op(() => client.estimateExtraFee(call, finalSimulation.gasLimit));
+    if (!(await coversGas(finalSimulation.gasEstimate, sendGasPrice, finalExtraFee)))
       throw new RelayerError(422, 'fee_below_gas_cost');
     // Next to the send and before anything is reserved: only the nonce read and the send itself follow.
     if (deadlineTooSoon()) throw new RelayerError(422, 'deadline_too_soon');
 
     const gasLimit = finalSimulation.gasLimit;
-    const reserved = gasLimit * sendGasPrice;
+    const reserved = gasLimit * sendGasPrice + finalExtraFee;
     // One reservation for the whole sweep: each source's key and group, and the global cap once (L5-02).
     const loss = this.lossBudget.reserveAll(keys, reserved);
     if (loss === null) {
@@ -1002,7 +1022,7 @@ export class RelayerService {
         return;
       }
       setOutcome(classifyRelayOutcome(r.status === 'success' ? 'confirmed' : 'mined_revert_state_changed'));
-      this.settleReceipt(rt, sent, { status: r.status, gasUsed: r.gasUsed });
+      this.settleReceipt(rt, sent, r.extraFeeWei === undefined ? { status: r.status, gasUsed: r.gasUsed } : { status: r.status, gasUsed: r.gasUsed, extraFeeWei: r.extraFeeWei });
     })();
     return { value: { txHash }, settled };
   }
@@ -1135,7 +1155,9 @@ export class RelayerService {
   /** Settles a mined sweep: returns unused budget and releases its loss reservations, or charges a mined revert. */
   private settleReceipt(rt: ChainRuntime, sent: SentSweep, r: MinedReceipt): void {
     const { cfg, budget } = rt;
-    const spent = r.gasUsed * sent.gasPrice;
+    // Execution gas plus any OP Stack L1 data and operator fee. A receipt that should carry the extra fee but does not
+    // (null) leaves the fee unknown: fail closed and treat the whole reservation as spent.
+    const spent = r.extraFeeWei === null ? sent.reserved : r.gasUsed * sent.gasPrice + (r.extraFeeWei ?? 0n);
     budget.release(sent.reserved > spent ? sent.reserved - spent : 0n, sent.reservedDay);
     this.journalWrite(rt, () => this.journal.removeSend(cfg.chainId, sent.recordId, budget.snapshot()));
     this.d.metrics?.addInteger('relayer_gas_spent_wei_total', spent, { chain_id: cfg.chainId });

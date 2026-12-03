@@ -1,0 +1,90 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import { call, CHAIN_ID, DEST, errCode, OWNER, prepare, startHarness, USDC, type Harness } from './harness.testutil.js';
+
+let h: Harness | undefined;
+afterEach(async () => {
+  await h?.stop();
+  h = undefined;
+});
+const settle = (): Promise<void> => new Promise((r) => setTimeout(r, 30));
+const used = (s: Harness): bigint =>
+  BigInt(/relayer_daily_budget_used_wei\{[^}]*\} (\d+)/.exec(s.relayer.metrics.render())?.[1] ?? '-1');
+const quoteBody = (amount = '100000000') => ({ chainId: CHAIN_ID, token: USDC, owner: OWNER, destination: DEST, amount });
+
+describe('extra (OP Stack L1) fee in the service (R2-5)', () => {
+  it('quote prices the extra fee: a larger L1 fee raises the fee and, past the cap, refuses amount_too_small', async () => {
+    const s = await startHarness();
+    h = s;
+    const base = BigInt(((await call(s, 'POST', '/v1/quote', quoteBody('20000000'))).json as { fee: string }).fee);
+    s.fake.extraFee = 5n * 10n ** 13n;
+    const raised = BigInt(((await call(s, 'POST', '/v1/quote', quoteBody('20000000'))).json as { fee: string }).fee);
+    expect(raised).toBeGreaterThan(base);
+    s.fake.extraFee = 10n ** 24n;
+    const huge = await call(s, 'POST', '/v1/quote', quoteBody('1000000'));
+    expect(huge.status).toBe(422);
+    expect(errCode(huge)).toBe('amount_too_small');
+  });
+
+  it('quote refuses with 503 rpc_unavailable when the extra fee cannot be read', async () => {
+    const s = await startHarness();
+    h = s;
+    s.fake.extraFeeFails = true;
+    const r = await call(s, 'POST', '/v1/quote', quoteBody());
+    expect(r.status).toBe(503);
+    expect(errCode(r)).toBe('rpc_unavailable');
+  });
+
+  it('refuses a sweep whose fee no longer covers gas plus the extra fee, and sends nothing', async () => {
+    const s = await startHarness();
+    h = s;
+    const { body } = await prepare(s, { nonce: 5n });
+    s.fake.extraFee = 10n ** 24n; // L1 fee spike after the quote
+    const r = await call(s, 'POST', '/v1/sweep', body);
+    expect(errCode(r)).toBe('fee_below_gas_cost');
+    expect(s.fake.sent).toHaveLength(0);
+  });
+
+  it('refuses with 503 and signs nothing when the extra fee cannot be read at send time', async () => {
+    const s = await startHarness();
+    h = s;
+    const { body } = await prepare(s, { nonce: 6n });
+    s.fake.extraFeeFails = true;
+    const r = await call(s, 'POST', '/v1/sweep', body);
+    expect(r.status).toBe(503);
+    expect(s.fake.sent).toHaveLength(0);
+  });
+
+  it('reserves gas plus the extra fee and settles the receipt extra fee on success', async () => {
+    const s = await startHarness();
+    h = s;
+    s.fake.extraFee = 4_000_000_000n; // reserve for this transaction
+    s.fake.receipt = { status: 'success', gasUsed: 100_000n, extraFeeWei: 1_000_000_000n };
+    const { body } = await prepare(s, { nonce: 7n });
+    expect((await call(s, 'POST', '/v1/sweep', body)).status).toBe(200);
+    await settle();
+    // gasUsed * price (1 gwei) + receipt extra fee; the rest of the reservation is returned.
+    expect(used(s)).toBe(100_000n * 1_000_000_000n + 1_000_000_000n);
+    expect(s.relayer.metrics.stats().integerCounters['relayer_gas_spent_wei_total']).toBe((100_000n * 1_000_000_000n + 1_000_000_000n).toString());
+  });
+
+  it('charges the extra fee to the loss counters on a mined revert', async () => {
+    const s = await startHarness();
+    h = s;
+    s.fake.receipt = { status: 'reverted', gasUsed: 100_000n, extraFeeWei: 2_000_000_000n };
+    const { body } = await prepare(s, { nonce: 8n });
+    expect((await call(s, 'POST', '/v1/sweep', body)).status).toBe(200);
+    await settle();
+    expect(s.relayer.metrics.stats().integerCounters['relayer_loss_wei_total']).toBe((100_000n * 1_000_000_000n + 2_000_000_000n).toString());
+  });
+
+  it('keeps the whole reservation when the receipt should carry an extra fee but does not (null)', async () => {
+    const s = await startHarness();
+    h = s;
+    s.fake.extraFee = 4_000_000_000n;
+    s.fake.receipt = { status: 'success', gasUsed: 100_000n, extraFeeWei: null };
+    const { body } = await prepare(s, { nonce: 9n });
+    expect((await call(s, 'POST', '/v1/sweep', body)).status).toBe(200);
+    await settle();
+    expect(used(s)).toBe(150_000n * 1_000_000_000n + 4_000_000_000n); // gasLimit * price + extra reserve, nothing returned
+  });
+});

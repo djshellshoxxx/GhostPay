@@ -18,8 +18,10 @@ import {
   encodeFunctionData,
   erc20Abi,
   keccak256,
+  parseAbi,
+  serializeTransaction,
 } from 'viem';
-import { erc2612PermitAbi, ghostPaySweepRelayerAbi } from '@ghostpay/chain-adapters';
+import { erc2612PermitAbi, findChain, ghostPaySweepRelayerAbi } from '@ghostpay/chain-adapters';
 import { SendOutcomeUnknown, SendRefused, SimulationRevert } from './errors.js';
 import type { PermitFields, SweepFields } from './validate.js';
 
@@ -62,16 +64,25 @@ export interface SimulationResult {
   readonly gasEstimate: bigint;
 }
 
+/**
+ * Fees a mined transaction paid on top of `gasUsed * gasPrice`: the OP Stack L1 data fee plus operator fee.
+ * `undefined` on a chain that has none, a number when the receipt carried it, and `null` when the chain has one but
+ * the receipt does not say (fail closed: the caller keeps the whole reservation).
+ */
+export type ExtraFeeWei = bigint | null | undefined;
+
 /** Final state of a sent transaction. */
 export interface ReceiptSummary {
   readonly status: 'success' | 'reverted' | 'timeout';
   readonly gasUsed: bigint;
+  readonly extraFeeWei?: ExtraFeeWei;
 }
 
 /** Receipt of a mined transaction. */
 export interface MinedReceipt {
   readonly status: 'success' | 'reverted';
   readonly gasUsed: bigint;
+  readonly extraFeeWei?: ExtraFeeWei;
 }
 
 /**
@@ -101,6 +112,17 @@ export interface ChainClient {
   /** Simulates the sweep (`simulateContract`) and returns a gas limit to use. */
   simulateSweep(call: SweepCall): Promise<SimulationResult>;
   /**
+   * Native fee beyond `gas * gasPrice` a typical sweep of `gasUnits` pays, for quoting (OP Stack: the L1 data fee upper
+   * bound plus the operator fee, with a reserve multiplier). `0n` on chains without one. Rejects when the fee cannot be
+   * read: the caller must refuse, never assume zero.
+   */
+  quoteExtraFee(gasUnits: bigint): Promise<bigint>;
+  /**
+   * The same for this exact transaction at gas limit `gas`: the oracle prices the unsigned serialized transaction.
+   * `0n` on chains without one; rejects when unreadable.
+   */
+  estimateExtraFee(call: SweepCall, gas: bigint): Promise<bigint>;
+  /**
    * Signs with the hot key and broadcasts once.
    *
    * @throws {SendRefused} only when the transaction certainly entered no mempool (safe to release and reuse the
@@ -124,6 +146,40 @@ export interface ViemChainDeps {
 
 /** Gas limit headroom over the node's estimate, in percent. */
 const GAS_HEADROOM_PERCENT = 20n;
+
+/** OP Stack GasPriceOracle predeploy: prices the L1 data fee and the operator fee. */
+const OP_GAS_PRICE_ORACLE: Address = '0x420000000000000000000000000000000000000F';
+const gasPriceOracleAbi = parseAbi([
+  'function getL1Fee(bytes _data) view returns (uint256)',
+  'function getL1FeeUpperBound(uint256 _unsignedTxSize) view returns (uint256)',
+  'function getOperatorFee(uint256 _gasUsed) view returns (uint256)',
+]);
+/** The L1 base fee and blob fee can rise before inclusion: keep back this multiple of today's oracle answer. */
+export const OP_STACK_FEE_RESERVE_MULTIPLIER = 2n;
+/** Conservative unsigned size of a signed sweep transaction (calldata of `sweepWithPermit` is about 600 bytes). */
+const QUOTE_UNSIGNED_TX_BYTES = 1024n;
+/** Placeholder hot-key nonce when pricing before one is assigned (only its byte length matters, and little). */
+const PRICING_NONCE = 0xffffff;
+
+function hexQuantity(v: unknown): bigint | undefined {
+  if (typeof v === 'bigint') return v >= 0n ? v : undefined;
+  if (typeof v === 'string' && /^0x[0-9a-fA-F]{1,64}$/.test(v)) return BigInt(v);
+  return undefined;
+}
+
+/**
+ * What an OP Stack receipt says the transaction paid beyond execution gas: `l1Fee` plus the operator fee
+ * (`gasUsed * operatorFeeScalar / 1e6 + operatorFeeConstant`, present from Isthmus). `null` when `l1Fee` is missing.
+ */
+function receiptExtraFee(r: unknown, gasUsed: bigint): bigint | null {
+  const o = r as { l1Fee?: unknown; operatorFeeScalar?: unknown; operatorFeeConstant?: unknown };
+  const l1 = hexQuantity(o.l1Fee);
+  if (l1 === undefined) return null;
+  const scalar = o.operatorFeeScalar === undefined || o.operatorFeeScalar === null ? 0n : hexQuantity(o.operatorFeeScalar);
+  const constant = o.operatorFeeConstant === undefined || o.operatorFeeConstant === null ? 0n : hexQuantity(o.operatorFeeConstant);
+  if (scalar === undefined || constant === undefined) return null;
+  return l1 + (gasUsed * scalar) / 1_000_000n + constant;
+}
 
 /** An operational RPC failure. The provider's error is not kept: its text can name the RPC URL. */
 function rpcFailure(): Error {
@@ -208,6 +264,17 @@ function sweepTuple(s: SweepFields): {
 export function createViemChainClient(d: ViemChainDeps): ChainClient {
   const { publicClient: pub, walletClient: wallet, account, chain } = d;
   const abi = ghostPaySweepRelayerAbi;
+  const opStack = findChain(chain.id)?.opStack === true;
+
+  /** `getOperatorFee` is absent before Isthmus (the call reverts: no operator fee). Any other failure is no answer. */
+  const operatorFee = async (gas: bigint): Promise<bigint> => {
+    try {
+      return await pub.readContract({ address: OP_GAS_PRICE_ORACLE, abi: gasPriceOracleAbi, functionName: 'getOperatorFee', args: [gas] });
+    } catch (e) {
+      if (isCalleeAnswer(e)) return 0n;
+      throw rpcFailure();
+    }
+  };
 
   return {
     chainId: chain.id,
@@ -264,6 +331,39 @@ export function createViemChainClient(d: ViemChainDeps): ChainClient {
       }
     },
 
+    async quoteExtraFee(gasUnits) {
+      if (!opStack) return 0n;
+      try {
+        const l1 = await pub.readContract({
+          address: OP_GAS_PRICE_ORACLE, abi: gasPriceOracleAbi, functionName: 'getL1FeeUpperBound', args: [QUOTE_UNSIGNED_TX_BYTES],
+        });
+        return (l1 + (await operatorFee(gasUnits))) * OP_STACK_FEE_RESERVE_MULTIPLIER;
+      } catch {
+        throw rpcFailure();
+      }
+    },
+
+    async estimateExtraFee(call, gas) {
+      if (!opStack) return 0n;
+      try {
+        const s = sweepTuple(call.sweep);
+        const p = call.permit;
+        const data =
+          p === undefined
+            ? encodeFunctionData({ abi, functionName: 'sweep', args: [s, call.sweepSig] })
+            : encodeFunctionData({
+                abi,
+                functionName: 'sweepWithPermit',
+                args: [s, call.sweepSig, { value: p.value, deadline: p.deadline, v: p.v, r: p.r, s: p.s }],
+              });
+        const unsigned = serializeTransaction({ type: 'legacy', chainId: chain.id, to: call.sweepRelayer, data, nonce: PRICING_NONCE, gas, gasPrice: 1n });
+        const l1 = await pub.readContract({ address: OP_GAS_PRICE_ORACLE, abi: gasPriceOracleAbi, functionName: 'getL1Fee', args: [unsigned] });
+        return (l1 + (await operatorFee(gas))) * OP_STACK_FEE_RESERVE_MULTIPLIER;
+      } catch {
+        throw rpcFailure();
+      }
+    },
+
     async sendSweep(call, opts) {
       // Signed here and sent raw so the hash is known before anything leaves the process: an unknown outcome can then
       // be settled later by a receipt lookup (EVM-3).
@@ -307,7 +407,7 @@ export function createViemChainClient(d: ViemChainDeps): ChainClient {
       try {
         const r = await pub.waitForTransactionReceipt({ hash, timeout: timeoutMs, pollingInterval: d.receiptPollMs ?? 1000 });
         if (!sameHash(r.transactionHash, hash)) return { status: 'timeout', gasUsed: 0n };
-        return { status: r.status, gasUsed: r.gasUsed };
+        return opStack ? { status: r.status, gasUsed: r.gasUsed, extraFeeWei: receiptExtraFee(r, r.gasUsed) } : { status: r.status, gasUsed: r.gasUsed };
       } catch {
         return { status: 'timeout', gasUsed: 0n };
       }
@@ -317,7 +417,7 @@ export function createViemChainClient(d: ViemChainDeps): ChainClient {
       try {
         const r = await pub.getTransactionReceipt({ hash });
         if (!sameHash(r.transactionHash, hash)) return null;
-        return { status: r.status, gasUsed: r.gasUsed };
+        return opStack ? { status: r.status, gasUsed: r.gasUsed, extraFeeWei: receiptExtraFee(r, r.gasUsed) } : { status: r.status, gasUsed: r.gasUsed };
       } catch (e) {
         if (e instanceof TransactionReceiptNotFoundError) return null;
         throw rpcFailure();
