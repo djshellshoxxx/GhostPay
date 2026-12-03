@@ -99,6 +99,28 @@ describe('R2-9: manual link to an on-time registered invoice', () => {
     await expect(vault.save({ ...late, invoiceDigest: `0x${'9'.repeat(64)}` })).rejects.toThrow(/SingleExact/);
   });
 
+  it('lets an unregistered digest annotate a payment when the only compatible expired invoice is already linked', async () => {
+    const vault = await unlocked();
+    const january = invoice(20, 1_000, 2_000);
+    await vault.registerInvoice(january);
+    const janPayment = payment(20, 1_500);
+    await vault.confirmProposal(janPayment, january.invoiceDigest, { current: [janPayment] });
+    // A later same-amount payment for an invoice issued outside this vault (not registered here).
+    const later = payment(21, 3_000);
+    const external = `0x${'7'.repeat(64)}`;
+    await expect(vault.save({ ...later, invoiceDigest: external })).resolves.toBeUndefined();
+    const { records } = await vault.readState();
+    expect(records.find((r) => r.id === later.id)?.invoiceDigest).toBe(external);
+    // January stays paid by its own payment only.
+    expect(summarizeInvoicePayments(january, records, scope).kind).toBe('equal');
+  });
+
+  it('still refuses that unregistered digest while the expired compatible invoice is unclaimed', async () => {
+    const vault = await unlocked();
+    await vault.registerInvoice(invoice(30, 1_000, 2_000));
+    await expect(vault.save({ ...payment(31, 3_000), invoiceDigest: `0x${'7'.repeat(64)}` })).rejects.toThrow(/SingleExact/);
+  });
+
   it('accepts a manual link exactly when the payment is on time for the linked registered invoice', async () => {
     await fc.assert(fc.asyncProperty(
       fc.integer({ min: 1_000, max: 9_000 }), fc.integer({ min: 1, max: 4_000 }), fc.integer({ min: 1, max: 4_000 }),

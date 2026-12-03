@@ -247,7 +247,8 @@ Plaintext exports (deliberately unencrypted, each behind a confirmation):
 - Manual links are seller annotations. They cannot substitute for the late acceptance action on a registered
   invoice. Lateness is judged against the invoice the link names: a manual link to a registered invoice the payment is
   on time for is allowed even if another registered invoice with the same amount has expired (bug-hunt R2-9). A link
-  to an unregistered digest is refused when any compatible registered invoice has expired.
+  to an unregistered digest is refused when any compatible registered invoice that no other payment already holds has
+  expired (same reservation rule as matching).
 
 ## Consequences
 

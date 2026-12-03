@@ -333,6 +333,17 @@ function verifiedLiveObservation(record: ContextRecord): boolean {
 
 
 /** Only current router-verified live observations without an annotation take part in automatic matching. */
+/**
+ * A live linked record keeps its invoice while it can still be restored: quarantined (unverified) or pending evidence
+ * is reversible, so releasing the invoice would let a second payment be linked and double-count it. Only a reorg
+ * tombstone (invalidated-after-reorg) frees the invoice.
+ */
+function reservesInvoice(r: ContextRecord): boolean {
+  return r.invoiceDigest !== undefined && (verifiedLiveObservation(r) ||
+    ((r.evidenceStatus === 'unverified-at-scan' || r.evidenceStatus === 'pending-at-scan') &&
+      (r.provenance === undefined || r.provenance === 'live-scan')));
+}
+
 function eligible(record: ContextRecord): boolean {
   return verifiedLiveObservation(record) && record.invoiceDigest === undefined;
 }
@@ -367,12 +378,6 @@ function proposeInvoiceMatch(
   const byId = new Map<string, ContextRecord>();
   for (const item of [...context, record]) byId.set(item.id, item);
   const all = [...byId.values()];
-  // A live linked record keeps its invoice while it can still be restored: quarantined (unverified) or pending evidence
-  // is reversible, so releasing the invoice would let a second payment be linked and double-count it. Only a reorg
-  // tombstone (invalidated-after-reorg) frees the invoice.
-  const reservesInvoice = (r: ContextRecord): boolean => r.invoiceDigest !== undefined && (verifiedLiveObservation(r) ||
-    ((r.evidenceStatus === 'unverified-at-scan' || r.evidenceStatus === 'pending-at-scan') &&
-      (r.provenance === undefined || r.provenance === 'live-scan')));
   const claimed = new Set(all.filter(reservesInvoice).map((r) => r.invoiceDigest));
   const open = invoices.filter((invoice) => !claimed.has(invoice.invoiceDigest));
   const candidates = open.filter((invoice) => candidate(invoice, record));
@@ -894,10 +899,13 @@ class ReconciliationVault {
       if (record.invoiceDigest !== undefined && record.blockTimestamp !== undefined) {
         // A manual link names one invoice: only that invoice's expiry decides lateness, so an older expired invoice with
         // the same amount cannot block the annotation that resolves an ambiguous match (ADR-0025 section 5). An
-        // unregistered digest still cannot bypass late acceptance for any compatible registered invoice.
+        // unregistered digest still cannot bypass late acceptance for any compatible registered invoice that is still
+        // open; an invoice another payment already holds (same reservation rule as matching) cannot be paid late here.
         const late = (invoice: RegisteredInvoice): boolean => BigInt(record.blockTimestamp!) >= BigInt(invoice.expiresAt);
         const target = document.invoices.find((invoice) => invoice.invoiceDigest === record.invoiceDigest);
-        if (target !== undefined ? late(target) : document.invoices.some((invoice) => candidate(invoice, record) && late(invoice)))
+        const claimed = new Set(document.records.filter((r) => r.id !== record.id && reservesInvoice(r)).map((r) => r.invoiceDigest));
+        if (target !== undefined ? late(target) : document.invoices.some((invoice) =>
+          !claimed.has(invoice.invoiceDigest) && candidate(invoice, record) && late(invoice)))
           fail({ key: 'error.reconciliationVault.thisPaymentNoLongerHasASingleExactInvoiceMatch' });
       }
       return withSaved(document, record);
