@@ -68,6 +68,13 @@ describe('adapter.scan: head that moves below the requested end (F2)', () => {
     await expect(run(a, mine, { fromBlock: 0n, toBlock: 100n })).rejects.toMatchObject({ code: 'RPC_FAILURE' });
   });
 
+  it('rejects when the later head is only one block below the end (boundary)', async () => {
+    const mine = generateKeySet();
+    const logs = [announcementLog(encodeMetaAddress(mine), 100)];
+    const a = await adapterOver(chain([100, 99], logs).transport);
+    await expect(run(a, mine, { fromBlock: 0n, toBlock: 100n })).rejects.toMatchObject({ code: 'RPC_FAILURE' });
+  });
+
   it('finds the payment at block 80 on the next scan once the head is back', async () => {
     const mine = generateKeySet();
     const logs = [announcementLog(encodeMetaAddress(mine), 80)];
@@ -135,6 +142,87 @@ describe('adapter.scan: abort stops the network work (F3)', () => {
     expect(sawSignal).toBe(true);
     expect(inFlight).toBe(1);
     expect(Date.now() - started).toBeLessThan(2000);
+  });
+});
+
+describe('fetchTransport: abort listener hygiene (F3)', () => {
+  it('leaves no abort listener behind after a completed or an aborted call', async () => {
+    const ac = new AbortController();
+    const added: unknown[] = [];
+    const removed: unknown[] = [];
+    const realAdd = ac.signal.addEventListener.bind(ac.signal);
+    const realRemove = ac.signal.removeEventListener.bind(ac.signal);
+    ac.signal.addEventListener = ((t: string, l: unknown, o: unknown) => { if (t === 'abort') added.push(l); realAdd(t, l as EventListener, o as AddEventListenerOptions); }) as typeof ac.signal.addEventListener;
+    ac.signal.removeEventListener = ((t: string, l: unknown, o: unknown) => { if (t === 'abort') removed.push(l); realRemove(t, l as EventListener, o as EventListenerOptions); }) as typeof ac.signal.removeEventListener;
+    const init = { timeoutMs: 60_000, maxBytes: 1024, signal: ac.signal };
+    try {
+      // 1) a completed call
+      vi.stubGlobal('fetch', () => Promise.resolve(new Response('{"ok":1}')));
+      await expect(fetchTransport.send('https://rpc.example.test', '{}', init)).resolves.toContain('ok');
+      expect(added.length).toBe(1);
+      expect(removed).toEqual(added);
+      // 2) an aborted call
+      vi.stubGlobal('fetch', (_u: unknown, i: { signal: AbortSignal }) => new Promise((_res, rej) => { i.signal.addEventListener('abort', () => { rej(new Error('aborted')); }, { once: true }); }));
+      const p = fetchTransport.send('https://rpc.example.test', '{}', init);
+      setTimeout(() => { ac.abort(); }, 5);
+      await expect(p).rejects.toMatchObject({ code: 'ABORTED' });
+      expect(added.length).toBe(2);
+      expect(removed.length).toBe(2);
+      expect(removed).toEqual(added);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
+describe('createClient: a retry backoff sleep is cut short by abort (F3)', () => {
+  it('rejects ABORTED promptly instead of waiting out the backoff', async () => {
+    const { RpcHttpError } = await import('./rpc.js');
+    const calls: string[] = [];
+    const transport: RpcTransport = {
+      send(_u, body) {
+        const req = JSON.parse(body) as { id: number; method: string };
+        calls.push(req.method);
+        if (req.method === 'eth_chainId') return Promise.resolve(JSON.stringify({ jsonrpc: '2.0', id: req.id, result: '0xaa36a7' }));
+        return Promise.reject(new RpcHttpError(503));
+      },
+    };
+    // A backoff sleep that never ends on its own: only the abort can end the wait.
+    const client = await createClient(SEPOLIA, 'https://rpc.example.test', { transport, sleep: () => new Promise<void>(() => undefined), retries: 3 });
+    const ac = new AbortController();
+    const scoped = client.withSignal!(ac.signal);
+    const p = scoped.blockNumber();
+    setTimeout(() => { ac.abort(); }, 10);
+    const started = Date.now();
+    await expect(p).rejects.toMatchObject({ code: 'ABORTED' });
+    expect(Date.now() - started).toBeLessThan(1000);
+    expect(calls.filter((m) => m === 'eth_blockNumber').length).toBe(1);
+  }, 5000);
+});
+
+describe('createClient: the backoff leaves no abort listener behind (F3)', () => {
+  it('adds and removes the same number of abort listeners across a retried request', async () => {
+    const { RpcHttpError } = await import('./rpc.js');
+    let blockCalls = 0;
+    const transport: RpcTransport = {
+      send(_u, body) {
+        const req = JSON.parse(body) as { id: number; method: string };
+        if (req.method === 'eth_blockNumber' && blockCalls++ === 0) return Promise.reject(new RpcHttpError(503));
+        return Promise.resolve(JSON.stringify({ jsonrpc: '2.0', id: req.id, result: req.method === 'eth_chainId' ? '0xaa36a7' : '0x10' }));
+      },
+    };
+    const client = await createClient(SEPOLIA, 'https://rpc.example.test', { transport, sleep: () => Promise.resolve(), retries: 2 });
+    const ac = new AbortController();
+    let added = 0;
+    let removed = 0;
+    const realAdd = ac.signal.addEventListener.bind(ac.signal);
+    const realRemove = ac.signal.removeEventListener.bind(ac.signal);
+    ac.signal.addEventListener = ((t: string, l: unknown, o: unknown) => { if (t === 'abort') added++; realAdd(t, l as EventListener, o as AddEventListenerOptions); }) as typeof ac.signal.addEventListener;
+    ac.signal.removeEventListener = ((t: string, l: unknown, o: unknown) => { if (t === 'abort') removed++; realRemove(t, l as EventListener, o as EventListenerOptions); }) as typeof ac.signal.removeEventListener;
+    expect(await client.withSignal!(ac.signal).blockNumber()).toBe(16n);
+    expect(blockCalls).toBe(2);
+    expect(added).toBeGreaterThan(0);
+    expect(removed).toBe(added);
   });
 });
 
