@@ -84,6 +84,20 @@ export class DailyBudget {
     this.spent = wei > this.spent ? 0n : this.spent - wei;
   }
 
+  /**
+   * Charges spend above what was reserved (a receipt that cost more than its reservation, such as an OP Stack L1 fee that
+   * rose more than the reserve multiple). Unlike {@link reserve} it has no limit check and no clamp: the money is gone, so
+   * later reservations are refused once the limit is exceeded.
+   *
+   * @param wei Excess amount to add to the day's total.
+   * @param reservedDay The day the reservation was made; a day that has rolled over is ignored (as in {@link release}).
+   */
+  public charge(wei: bigint, reservedDay?: number): void {
+    this.roll();
+    if (reservedDay !== undefined && reservedDay !== this.day) return;
+    this.spent += wei;
+  }
+
   /** @returns The UTC day index that a new reservation will belong to. */
   public get currentDay(): number {
     this.roll();

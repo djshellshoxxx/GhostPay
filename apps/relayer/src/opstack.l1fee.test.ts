@@ -337,6 +337,14 @@ describe('fail-closed and operator-fee branches of the viem client', () => {
     expect(higher).toBeGreaterThan(ok);
   });
 
+  it('(c3) the quote fee is exactly priced on (upper bound + operator fee) * 2', async () => {
+    const r = await startBaseSepolia(newNode({ l1Fee: 40_000_000_000_000n, operatorFee: 10_000_000_000_000n }));
+    const fee = BigInt((await r.relayer.service.quote({ ...quoteBody, amount: 20_000_000n })).fee);
+    // native cost = 200000 gas units * 0.001 gwei + (4e13 + 1e13) * 2 = 1.002e14 wei; at 3000 USD/ETH that is 300600
+    // token units; the sponsor margin of 10 % rounded up gives 330660.
+    expect(fee).toBe(330_660n);
+  });
+
   it('(d) an explicit getOperatorFee revert reads as zero operator fee and the send proceeds', async () => {
     const L = 40_000_000_000n;
     const node = newNode({ l1Fee: L, operatorMode: 'revert' });

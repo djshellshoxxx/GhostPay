@@ -17,9 +17,13 @@ Contract code wins over docs. Items for the lead to confirm or reject.
    unsigned transaction before sending, `getOperatorFee`, which is absent and read as zero before Isthmus) and kept back at
    twice today's answer. If the oracle cannot be read, the quote and the sweep are refused (503 `rpc_unavailable`), never
    priced at zero. The daily budget and loss reservation include the same amount. Settlement charges `gasUsed * gasPrice`
-   plus the receipt's `l1Fee` and operator fee (`gasUsed * operatorFeeScalar / 1e6 + operatorFeeConstant`; formula from the
-   OP Stack Isthmus specification, not independently verified here); a receipt on such a chain without `l1Fee` is treated as
-   fully spent (the whole reservation is kept). Other chains are unchanged.
+   plus the receipt's `l1Fee` and operator fee (`gasUsed * operatorFeeScalar * 100 + operatorFeeConstant`, the OP Stack
+   Jovian formula, live on Base Sepolia and OP Sepolia since 2025-11-19; absent receipt fields are zero, and the value is
+   never below the Isthmus one, so a pre-Jovian chain fails closed); a receipt on such a chain without `l1Fee` is treated as
+   fully spent (the whole reservation is kept). Spend above the reservation is charged to the daily budget at actual cost
+   (`DailyBudget.charge`), so it stays a cap on real spend. `getOperatorFee` reads as zero only on an explicit revert (before
+   Isthmus); an empty or undecodable answer is unreadable and refuses. The quote's oracle reads are cached for
+   `quoteCacheSeconds` and shared by concurrent quotes, like the gas price; a failure is never cached. Other chains are unchanged.
 5. **Quote token format** `v2.<keyId>.<expiresAt>.<fee>.<mac>` (fee readable inside the token so the server stays stateless;
    a verify-only previous key can be configured for one quote-TTL rotation window).
    Expired quote is HTTP 410; tampered/malformed is 400; the spec lists no codes for these.
@@ -31,10 +35,11 @@ Contract code wins over docs. Items for the lead to confirm or reject.
    transaction is broadcast. After a timeout or send failure the nonce is re-read from the pending count. A receipt
    timeout is recorded as a breaker failure and alerted; the transaction's reservations are kept until a later job's
    receipt lookup finds it (L5-06). Fee bumping or cancelling a stuck transaction is not implemented.
-   While such a transaction is unmined its `(owner, sweep nonce)` is refused with 409 `nonce_used`, because the node reads
-   order state at `latest` and would otherwise accept the same signed order again, broadcast a second transaction and pay for
-   its revert. Orders re-adopted from the journal after a restart carry no owner or nonce (the journal does not keep them),
-   so this guard does not cover them: a replay of the same order after a restart can still be sent once.
+   While such a transaction is unmined its `(owner, sweep nonce)` is refused with 409 `nonce_used` (an in-memory set kept
+   until the receipt settles or the order's deadline passes, independent of the capped receipt lookups), because the node
+   reads order state at `latest` and would otherwise accept the same signed order again, broadcast a second transaction and
+   pay for its revert. Orders re-adopted from the journal after a restart carry no owner or nonce (the journal does not keep
+   them), so this guard does not cover them: a replay of the same order after a restart can still be sent once.
 8. **Legacy (`gasPrice`) transactions** so the configured cap bounds the price on every chain type. EIP-1559 is not used.
 9. **Per-owner rate limit is applied after signature verification** so nobody can exhaust a victim's quota with forged
    requests; `/v1/quote` is limited per client network only (per IP, per /24 or /48 group, and process-wide).

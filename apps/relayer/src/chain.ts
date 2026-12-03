@@ -118,10 +118,10 @@ export interface ChainClient {
    */
   quoteExtraFee(gasUnits: bigint): Promise<bigint>;
   /**
-   * The same for this exact transaction at gas limit `gas`: the oracle prices the unsigned serialized transaction.
-   * `0n` on chains without one; rejects when unreadable.
+   * The same for this exact transaction at gas limit `gas` and gas price `gasPrice`: the oracle prices the unsigned
+   * serialized transaction. `0n` on chains without one; rejects when unreadable.
    */
-  estimateExtraFee(call: SweepCall, gas: bigint): Promise<bigint>;
+  estimateExtraFee(call: SweepCall, gas: bigint, gasPrice: bigint): Promise<bigint>;
   /**
    * Signs with the hot key and broadcasts once.
    *
@@ -158,7 +158,10 @@ const gasPriceOracleAbi = parseAbi([
 export const OP_STACK_FEE_RESERVE_MULTIPLIER = 2n;
 /** Conservative unsigned size of a signed sweep transaction (calldata of `sweepWithPermit` is about 600 bytes). */
 const QUOTE_UNSIGNED_TX_BYTES = 1024n;
-/** Placeholder hot-key nonce when pricing before one is assigned (only its byte length matters, and little). */
+/**
+ * Placeholder hot-key nonce when pricing before one is assigned. It is RLP-encoded like the real one (a few bytes at most),
+ * so the priced size is close to the signed size; the 2x reserve absorbs the small remainder.
+ */
 const PRICING_NONCE = 0xffffff;
 
 function hexQuantity(v: unknown): bigint | undefined {
@@ -168,8 +171,15 @@ function hexQuantity(v: unknown): bigint | undefined {
 }
 
 /**
- * What an OP Stack receipt says the transaction paid beyond execution gas: `l1Fee` plus the operator fee
- * (`gasUsed * operatorFeeScalar / 1e6 + operatorFeeConstant`, present from Isthmus). `null` when `l1Fee` is missing.
+ * What an OP Stack receipt says the transaction paid beyond execution gas: `l1Fee` plus the operator fee. `null` when
+ * `l1Fee` is missing.
+ *
+ * The operator fee follows the OP Stack Jovian execution-engine specification:
+ * `operatorFee = gasUsed * operatorFeeScalar * 100 + operatorFeeConstant`. Jovian has been active on Base Sepolia and
+ * OP Sepolia since 2025-11-19 (Unix 1763568001). For any scalar >= 0 this is at least the Isthmus value
+ * (`gasUsed * scalar / 1e6 + constant`), so it fails closed if a pre-Jovian chain is ever marked `opStack: true`. The
+ * receipt fields are present only when non-zero (Isthmus specification), so absent means 0. It is not re-read with
+ * `getOperatorFee` at the receipt's block: most RPCs prune that historical state.
  */
 function receiptExtraFee(r: unknown, gasUsed: bigint): bigint | null {
   const o = r as { l1Fee?: unknown; operatorFeeScalar?: unknown; operatorFeeConstant?: unknown };
@@ -178,7 +188,7 @@ function receiptExtraFee(r: unknown, gasUsed: bigint): bigint | null {
   const scalar = o.operatorFeeScalar === undefined || o.operatorFeeScalar === null ? 0n : hexQuantity(o.operatorFeeScalar);
   const constant = o.operatorFeeConstant === undefined || o.operatorFeeConstant === null ? 0n : hexQuantity(o.operatorFeeConstant);
   if (scalar === undefined || constant === undefined) return null;
-  return l1 + (gasUsed * scalar) / 1_000_000n + constant;
+  return l1 + gasUsed * scalar * 100n + constant;
 }
 
 /** An operational RPC failure. The provider's error is not kept: its text can name the RPC URL. */
@@ -266,12 +276,18 @@ export function createViemChainClient(d: ViemChainDeps): ChainClient {
   const abi = ghostPaySweepRelayerAbi;
   const opStack = findChain(chain.id)?.opStack === true;
 
-  /** `getOperatorFee` is absent before Isthmus (the call reverts: no operator fee). Any other failure is no answer. */
+  /**
+   * `getOperatorFee` is absent before Isthmus: the call reverts, which means no operator fee. Only an explicit revert
+   * reads as zero. An empty or undecodable answer, and any transport failure, is no answer (the caller refuses).
+   */
   const operatorFee = async (gas: bigint): Promise<bigint> => {
     try {
       return await pub.readContract({ address: OP_GAS_PRICE_ORACLE, abi: gasPriceOracleAbi, functionName: 'getOperatorFee', args: [gas] });
     } catch (e) {
-      if (isCalleeAnswer(e)) return 0n;
+      if (e instanceof BaseError) {
+        const hit = e.walk((x) => x instanceof ContractFunctionRevertedError || x instanceof ExecutionRevertedError);
+        if (hit instanceof ContractFunctionRevertedError || hit instanceof ExecutionRevertedError) return 0n;
+      }
       throw rpcFailure();
     }
   };
@@ -343,7 +359,7 @@ export function createViemChainClient(d: ViemChainDeps): ChainClient {
       }
     },
 
-    async estimateExtraFee(call, gas) {
+    async estimateExtraFee(call, gas, gasPrice) {
       if (!opStack) return 0n;
       try {
         const s = sweepTuple(call.sweep);
@@ -356,7 +372,7 @@ export function createViemChainClient(d: ViemChainDeps): ChainClient {
                 functionName: 'sweepWithPermit',
                 args: [s, call.sweepSig, { value: p.value, deadline: p.deadline, v: p.v, r: p.r, s: p.s }],
               });
-        const unsigned = serializeTransaction({ type: 'legacy', chainId: chain.id, to: call.sweepRelayer, data, nonce: PRICING_NONCE, gas, gasPrice: 1n });
+        const unsigned = serializeTransaction({ type: 'legacy', chainId: chain.id, to: call.sweepRelayer, data, nonce: PRICING_NONCE, gas, gasPrice });
         const l1 = await pub.readContract({ address: OP_GAS_PRICE_ORACLE, abi: gasPriceOracleAbi, functionName: 'getL1Fee', args: [unsigned] });
         return (l1 + (await operatorFee(gas))) * OP_STACK_FEE_RESERVE_MULTIPLIER;
       } catch {

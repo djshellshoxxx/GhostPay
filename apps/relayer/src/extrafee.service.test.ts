@@ -17,9 +17,11 @@ describe('extra (OP Stack L1) fee in the service (R2-5)', () => {
     h = s;
     const base = BigInt(((await call(s, 'POST', '/v1/quote', quoteBody('20000000'))).json as { fee: string }).fee);
     s.fake.extraFee = 5n * 10n ** 13n;
+    s.clock.ms += 4_000; // past the quote cache TTL
     const raised = BigInt(((await call(s, 'POST', '/v1/quote', quoteBody('20000000'))).json as { fee: string }).fee);
     expect(raised).toBeGreaterThan(base);
     s.fake.extraFee = 10n ** 24n;
+    s.clock.ms += 4_000;
     const huge = await call(s, 'POST', '/v1/quote', quoteBody('1000000'));
     expect(huge.status).toBe(422);
     expect(errCode(huge)).toBe('amount_too_small');
