@@ -119,48 +119,71 @@ All of these must come from hosted CI on the pushed head.
 
 ## 2026-12-03 consolidation and qualification (Linux, Node 22.23.5)
 
-The lead asked for one merge candidate. The "real-proof qualification vehicle" decision above is resolved: **#816 carries it.**
+The lead asked for one merge candidate, so #816 now **carries** the real-proof harness. This is an integration choice
+made at the lead's request. The "Real-proof qualification vehicle" owner decision above **stays open for owner
+confirmation**, as do every other owner decision and gate.
 
 ### Donor containment (evidence)
 
 | PR | Head | Disposition | Evidence |
 | --- | --- | --- | --- |
-| #799 | `339b9c50` | **Subsumed** | Ancestor of #805, merged here. Its `prover.ts` and `worker.ts` are older than #816's, which add the single-thread engine and the `=== true` check. Kept #816's side. |
-| #802 | `18c88e4c` | **Subsumed** (already an ancestor) | `git merge-base --is-ancestor` succeeds. |
-| #803 | `5e416d1e` | **Subsumed** | Ancestor of #805, merged here. `browser-proof-fixtures{,.test}.mjs` are now on #816 and run in the `pool-circuits` test script. |
-| #804 | `b6be2965` | **Subsumed** | Ancestor of #805, merged here. `browser-proof-acceptance{,.test}.mjs` (independent verification plus changed-signal negative control) are now on #816. |
-| #805 | `9fa8fbbe` | **Subsumed** | `--no-ff` merge `9282f00`. Runtime paths keep #816's reviewed superset. All harness paths are taken from #805. |
+| #799 | `339b9c50` | **Subsumed** | Ancestor of #805, merged here. #816's `prover.ts`/`worker.ts` are a strict superset: single-thread engine, `=== true` verify. |
+| #802 | `18c88e4c` | **Subsumed** | Already an ancestor. |
+| #803 | `5e416d1e` | **Subsumed** | Ancestor of #805. The fixture provenance scripts run in the `pool-circuits` `test` script. |
+| #804 | `b6be2965` | **Subsumed** | Ancestor of #805. The acceptance oracle (independent verification plus changed-signal negative control) is carried. |
+| #805 | `9fa8fbbe` | **Subsumed** | `--no-ff` merge `9282f00`. Runtime paths keep #816's reviewed version; the harness comes from #805. |
+| #807, #808 | via #832 `5d673707` | **Merged** | `--no-ff` merge `f2cee43f` of lead batch PR #832. pool-sdk keeps #807's preflight-before-mutation and #816's append checks. |
 
-After the merge, every donor head is an ancestor of #816 (`git merge-base --is-ancestor`). The workflow had only fired for the disposable branch. At the lead's request (runner cost), it now runs on pushes to `main` that touch pool paths, weekly (Sunday 04:23 UTC) and on `workflow_dispatch`, never per pull request. Superseded runs are cancelled only outside `main`. Its steps and pins are unchanged. A dispatch on this branch qualifies the candidate before merge. #816 also merges lead batch PR #832 (`5d673707`: #807 sync preflight and #808): pool-sdk keeps #807's preflight-before-mutation and #816's append checks, and its tests pass 223/223 with unchanged coverage.
+`git merge-base --is-ancestor` succeeds for every donor head.
 
 ### Review fixes
 
-Two independent reviewers looked at the code, one for pool-sdk and one for pool-prover plus the harness. Neither found a high or medium issue.
+These came from AI-assisted review passes: two subagents (pool-sdk; prover, harness and workflow) and the lead's
+multi-lens pass. They are **not** an external review or audit. Each code fix has a regression test that fails on the
+previous head.
 
-- `b46a2f1` fixes three low-severity issues; each has a regression test that fails without the fix:
-  - `readProveResult` now requires public signals below the BN254 scalar field and proof coordinates below the base field;
-  - `SyncedPool.append` now requires a bigint `blockNumber`, which closes a bypass of the duplicate-position check;
-  - `append` now requires ragequit fields to be field elements, so one unreduced value can no longer block withdrawals.
-- `df27b87` adds a seeded fuzz of `append`: 5 seeds × 60 steps. Every seed fails against the pre-fix code.
+- `b46a2f1`:
+  - prover results need public signals below the BN254 scalar field and proof coordinates below the base field;
+  - `append` refuses a number `blockNumber` and unreduced ragequit fields.
+- `df27b87` adds a seeded fuzz of `append` (5 seeds × 60 steps).
+- `ebe5c4ee`:
+  - **Recovery compatibility.** Main's exporters had no record-count, size or seed-length limit. Import now checks only
+    what every v1 export satisfied: a 12-byte IV, a 16-byte salt and `logN` 10..20. The 65,536-record and 1024-byte
+    bounds apply to export only. Regression tests open a 65,537-record legacy store and an independently produced
+    legacy 2048-byte seed backup.
+  - `append` validates `toBlock`, the batch, every `blockNumber` and every `logIndex` **before sorting**, so bad input
+    is `INVALID_INPUT` and never a comparator `TypeError`.
+- `21376e1d` (dormancy): the pool browser e2e specs and fixtures moved from `apps/web/e2e` to
+  `packages/pool-circuits/e2e`. They have their own Playwright config and no app webServer, so the app and Pages gates
+  no longer touch pool code. pool-circuits now declares the four dev dependencies it imported through hoisting.
+- `6c86eca7` (GPL): THIRD_PARTY.md section 7 records that browser bundling of `@ghostpay/pool-prover/worker` is
+  **blocked** on the owner's GPL decision. The Pages `EXCLUDED_MODULE` now also refuses `snarkjs`, `ffjavascript`,
+  `wasmcurves` and `wasmbuilder`, with tests. Lean-profile patterns are left to #835.
+- `6db58c86` and `e2376fa1` change the workflow:
+  - it runs only on a push to `main` touching pool paths, weekly, and by `workflow_dispatch`;
+  - `cancel-in-progress` applies only to manual runs on non-main refs;
+  - `fetch-depth: 1`, and it builds only the pool workspaces;
+  - reviewed bytes are pinned by **content** (`scripts/browser-proof-pins.sha256`, enforced by
+    `verifyContentPins`/`REQUIRED_PINS`) instead of commit ancestry;
+  - rotation is documented in the pool-circuits README.
 
-### Results on the final source
-
-The final source is `df27b87` plus this docs commit. Commands were run locally with a clean `npm ci --ignore-scripts && npm run build:libs`.
+### Results on the final source (local; clean `npm ci --ignore-scripts && npm run build:libs`)
 
 | Check | Result |
 | --- | --- |
-| pool-sdk typecheck, lint, build, test | Passed. 223/223 tests; coverage 99.39 / 97.36 / 99.18 / 100. |
-| pool-prover typecheck, lint, build, test | Passed. 161/161 tests; coverage 99.41 / 96.64 / 100 / 100. The Windows-only `defaultLoader` failure does not occur on Linux. |
-| pool-circuits typecheck, lint, build | Passed. |
-| pool-circuits test | `node --test` 30/30. With `REQUIRE_CIRCUITS=1`, 82/82 and zero skips. |
-| `build:circuits` (circom 2.2.3, checksum-pinned) | Passed. `git diff --exit-code 0934ea09` on SHA256SUMS, vkeys, verifiers, the transcript and the vectors is clean. `check:verifiers` passed. |
-| Real-browser proof qualification | **Passed on Chromium 156, Firefox 157 and WebKit 27.2** (repo-locked Playwright 1.64.1). It covers, for both circuits: real proofs with pinned signals; independent verification plus the negative control; wrong digest and redirect rejected before proving; abort during real proving, then a fresh proof; fresh-context encrypted recovery; and the SDK journey. Withdraw proof time was 5.9 s (Chromium), 6.5 s (Firefox) and 5.4 s (WebKit) on this container, which is not a supported-device measurement. |
-| Browser self-signing on local Anvil (Foundry v1.8.5, SHA-256 verified) | Passed on all three engines. |
-| pool-relayer `e2e.anvil.test.ts` (pinned blob `13dadc87`, `REQUIRE_POOL_E2E=1`) | 6/6 passed. |
-| apps/web typecheck, lint, test | Passed (3/3). |
-| apps/web build | **Failed on main's baseline**: the `scan-bundle` "unexpected origin" error in `index.html` comes from main `b462329` (CDL identity). #816 changes no `apps/web` source. Main's own checks also fail. |
-| `pool-note-recovery` and `pool-prover-worker` e2e (Chromium, temporary config without a webServer) | 4/4 passed. |
-| Secret scan, action pins, package map, automation-hardening tests, `git diff --check` | Passed. |
-| Gating | Source check only. Nothing in `apps/web/src`, the HTML, the Vite config or the web `package.json` imports the pool packages. The Pages verifier still excludes `pool-[^/]+`. No activation, deployment, contract, circuit or dependency change was made. |
+| pool-sdk typecheck, lint, build, test | Passed. 231/231 tests; coverage 99.24 / 97.15 / 99.18 / 100. |
+| pool-prover typecheck, lint, build, test | Passed. 161/161 tests; coverage 99.41 / 96.64 / 100 / 100. |
+| pool-circuits typecheck (now including e2e), lint, build | Passed. |
+| pool-circuits test | `node --test` 32/32 (including the content pins). Circuit tests 82/82. The circuit `build/` was present, as with `REQUIRE_CIRCUITS=1`. |
+| `build:circuits` (circom 2.2.3, checksum-pinned) | Committed outputs reproduce byte for byte and match the content pins. `check:verifiers` passed. A depth-1 clone passes `sha256sum --check --strict`. |
+| Real-browser proof qualification, runner reading pins and HEAD | **Passed on Chromium 156, Firefox 157 and WebKit 27.2.** Withdraw proof took 6.2–6.6 s on this container, which is not a device measurement. |
+| Browser self-signing on local Anvil (Foundry v1.8.5) | Passed on all three engines. |
+| pool-relayer `e2e.anvil.test.ts` (`REQUIRE_POOL_E2E=1`) and unit tests | 6/6, and 52/52 with coverage 97.88 / 96.14 / 97.72 / 100. |
+| `test:browser-e2e` (moved specs) | 4/4 on Chromium, Firefox and WebKit. |
+| apps/web typecheck, lint, **build** (bundle scan), test | Passed. The earlier main-baseline scan failure was fixed by the #832 merge. Unit tests: 4847 passed, 49 skipped. |
+| Script tests (testnet, regtest, tests, agent, pages, coordination) | 400 passed, 1 skipped, 0 failed. |
+| Secret scan, action pins, package map, `git diff --check` on #816's own files | Passed. |
+| Dormancy | No app, HTML, Vite or web `package.json` reference to pool packages; no pool specs in `apps/web`. The Pages verifier excludes `pool-*` and the GPL prover packages. |
 
-Remaining work: hosted CI on the pushed head. Items 2–7 above (SP-D2–D6, device measurements, ceremony/GPL/audit) remain open, as do the owner decisions.
+Remaining work: hosted CI on the pushed head. Items 2–7 above (SP-D2–D6, device measurements, ceremony/GPL/audit) and
+all owner decisions remain open.

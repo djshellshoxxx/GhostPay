@@ -86,9 +86,9 @@ export interface PreparedWithdrawal {
  * Guards: chain (`WRONG_CHAIN`), spent note (`NOTE_SPENT`), SP-EXIT recipient (`BAD_RECIPIENT`:
  * zero, the note's depositor, or a forbidden address), fee bound (`FEE_TOO_HIGH`), crowd gate
  * (`CROWD_TOO_SMALL`, SP-SDK-6), known-spent change nullifier or a change index that already holds a
- * deposit (`INVALID_INPUT`). These are partial checks: an index used only by a live or zero-value change
- * note is not detectable here, so a never-used change index (`recoverNotes().nextIndex` over a complete
- * scan) and a fresh `assertRootMatches` check remain caller obligations.
+ * deposit (`INVALID_INPUT`). These are partial checks. The caller must pass `recoverNotes().nextIndex` from a
+ * complete scan as the change index, and must run a fresh `assertRootMatches` check: public events do not reveal an
+ * index used only by a live or zero-value change note. A bounded scan for such reuse is possible future hardening.
  *
  * @security `inputs` and `changeNote` hold spending secrets. Fees are chosen here and bound into the proof.
  */
