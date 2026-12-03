@@ -83,7 +83,7 @@ describe('seller gas buffer policy control (ADR-0024)', () => {
     const { user } = mount();
     const select = screen.getByLabelText<HTMLSelectElement>('Gas buffer policy');
     expect(select.value).toBe('off');
-    expect(screen.getByText(/lean builds of this app do not accept/)).toBeTruthy();
+    expect(screen.getAllByText(/lean builds of this app do not accept/).length).toBeGreaterThan(0);
     fill();
     await user.click(screen.getByRole('button', { name: 'Create invoice link' }));
     const invoice = await parsedInvoice();
@@ -218,7 +218,7 @@ describe('CreateInvoice: payer safety cap copy', () => {
 
   it('renders the cap in the buffer hint from MAX_BUFFER_WEI, byte-identical to the English source text', () => {
     mount();
-    const hintId = screen.getByLabelText('Gas buffer policy').getAttribute('aria-describedby');
+    const hintId = screen.getByLabelText('Gas buffer policy').getAttribute('aria-describedby')?.split(' ')[0];
     const hint = document.getElementById(hintId ?? '')?.textContent ?? '';
     expect(hint).toBe('Payers may add a small native-coin buffer so the one-time address can be swept without a linked wallet; each buffer publicly links the payment, the address and the payer. Amounts are whole wei, digits only, the maximum must be at least the minimum, and the minimum may not exceed 10000000000000000 wei (0.01 native coin), because payers refuse larger buffers.');
     expect(hint).toContain(`may not exceed ${capWei} wei (${capNative} native coin)`);

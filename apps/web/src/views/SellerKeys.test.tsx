@@ -1006,7 +1006,7 @@ describe('G2-06: vault passphrases are not offered to the browser password manag
     expect(field.getAttribute('autocomplete')).toBe('off');
     expect(field.getAttribute('name')).toBe(name);
   };
-  const hintOf = (label: string): string => document.getElementById(screen.getByLabelText(label).getAttribute('aria-describedby') ?? '')?.textContent ?? '';
+  const hintOf = (label: string): string => document.getElementById(screen.getByLabelText(label).getAttribute('aria-describedby')?.split(' ')[0] ?? '')?.textContent ?? '';
 
   it('uses autocomplete="off" and distinct non-credential names on every vault and step-up field, and says not to save', async () => {
     importSession({ spendingKeyHex: '11'.repeat(32), viewingKeyHex: '22'.repeat(32), signingKeyHex: '33'.repeat(32) });
