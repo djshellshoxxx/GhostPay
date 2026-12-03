@@ -637,7 +637,7 @@ describe('permit post-sign pre-flight and fallback ladder (spec 04)', () => {
   const account = privateKeyToAccount(`0x${'cd'.repeat(32)}`);
   const word = (v: bigint): string => `0x${v.toString(16).padStart(64, '0')}`;
 
-  interface TokenState { allowance: bigint; nonce: bigint; permitReverts?: boolean; permitTransportFails?: boolean; onSign?: () => void }
+  interface TokenState { allowance: bigint; nonce: bigint; permitReverts?: boolean; permitTransportFails?: boolean; onSign?: () => void; beforePermitSimulation?: () => Promise<void> }
 
   async function permitSetup(state: TokenState): Promise<{ ctx: PayContext; session: WalletSession; rpc: MockRpc; signs: () => number; wallet: MockWallet }> {
     const wallet = new MockWallet({ account: account.address });
@@ -672,6 +672,7 @@ describe('permit post-sign pre-flight and fallback ladder (spec 04)', () => {
       if (data.startsWith('0xd505accf')) {
         if (state.permitReverts === true) throw new Error('execution reverted');
         if (state.permitTransportFails === true) throw new ChainAdapterError('RPC_FAILURE', 'http 429');
+        if (state.beforePermitSimulation !== undefined) return state.beforePermitSimulation().then(() => '0x');
         return '0x';
       }
       throw new Error('unexpected call');
@@ -702,6 +703,50 @@ describe('permit post-sign pre-flight and fallback ladder (spec 04)', () => {
     const built = await preparePayment(t.session, t.ctx, { usePermit: true }, { rpc: t.rpc, nowSeconds: () => NOW }, noStatus);
     expect(built.preview.method).toBe('payERC20WithPermit');
     expect(t.rpc.calls.some((c) => ((c.params[0] as { data?: string }).data ?? '').startsWith('0xd505accf'))).toBe(true);
+  });
+
+  it('blocks final submission when invoice expiry passes during the post-sign permit preflight', async () => {
+    const journal = stubAttemptJournal();
+    let releaseSimulation!: () => void;
+    let simulationEntered!: () => void;
+    const heldSimulation = new Promise<void>((resolve) => { releaseSimulation = resolve; });
+    const enteredSimulation = new Promise<void>((resolve) => { simulationEntered = resolve; });
+    const t = await permitSetup({
+      allowance: 0n,
+      nonce: 0n,
+      beforePermitSimulation: () => {
+        simulationEntered();
+        return heldSimulation;
+      },
+    });
+    const expiresAt = t.ctx.review.invoice.expiresAt;
+    let now = expiresAt - 60;
+    const rt: Runtime = { rpc: t.rpc, nowSeconds: () => now };
+    const preparing = preparePayment(t.session, t.ctx, { usePermit: true }, rt, noStatus);
+    try {
+      await Promise.race([
+        enteredSimulation,
+        preparing.then(() => { throw new Error('Expected a held post-sign permit simulation'); }),
+      ]);
+      expect(t.signs()).toBe(1);
+
+      // The static permit call is in flight after signing; completing it at expiry must not make a payable send.
+      now = expiresAt;
+      releaseSimulation();
+      const built = await preparing;
+      expect(built.preview.method).toBe('payERC20WithPermit');
+      expect(built.preview.deadline).toBeLessThan(BigInt(expiresAt));
+      const readsAfterPreparation = t.rpc.calls.length;
+
+      await expect(sendPayment(t.session, t.ctx, built, rt, noStatus)).rejects.toThrow(/invoice has expired/);
+      expect(t.rpc.calls).toHaveLength(readsAfterPreparation);
+      expect(t.wallet.calls.filter((call) => call.method === 'eth_sendTransaction')).toHaveLength(0);
+      expect(t.wallet.sent).toBeUndefined();
+      expect(JSON.parse(journal.get(ATTEMPT_JOURNAL_KEY) ?? '[]')).toEqual([]);
+    } finally {
+      releaseSimulation();
+      await preparing.catch(() => undefined);
+    }
   });
 
   it.each([

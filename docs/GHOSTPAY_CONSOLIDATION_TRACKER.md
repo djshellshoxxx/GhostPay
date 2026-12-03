@@ -141,6 +141,11 @@ Explicit rules were applied before the mechanical ones. They cover the owner's 2
   - **#372 reclassified C (archival composition).** 499 commits on its base. #677/#679/#708 re-cut parts of it; it is not
     "superseded" as a whole.
   - Still waiting: #591, #604 → #717 (now in consolidation stack 2, #728).
+- **Rec 2, closed out (re-checked 2026-12-03 via the GitHub REST API and source):**
+  - #717 reached main through #728 (`3dba277e`). #591 and #604 are closed without merge; their donor-only test cases were mapped to successor tests on main by the closing coordinator (that mapping was not re-derived here).
+  - Payment-safety check re-run in source: `apps/web/src/lib/payExec.ts:388` returns `unconfirmed` whenever `result.verification !== 'verified'` or no receipt is present, so an unreadable transaction is never reported as confirmed.
+  - #742 is merged (`7c8eec1e`). #569 and #355 are closed without merge. Whether each donor-only case on those two PRs is covered by #742 was not re-verified.
+  - #300 and #254 are still open and not yet owned.
 - **Rec 3, adopted:** the 59 historical C compositions are archival. Recover from them only on a concrete gap. They stay open for the owner to close in bulk if wanted.
 
 Recommendations as originally proposed:

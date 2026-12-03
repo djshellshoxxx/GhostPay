@@ -91,7 +91,7 @@ The older test counts below are historical snapshots only.
 |---|---|
 | Is it audited? | **No.** Only self-run and AI-assisted reviews exist ([`docs/audits/`](docs/audits/)). There is no independent third-party audit. |
 | Are public-chain deployments qualified? | **No.** Local test deployments exist only as fixtures; [`deployments/`](deployments/) holds no qualified public deployment. Without an accepted manifest the web app disables ordinary payment. |
-| Which chains are enabled in code? | Seven testnets are enabled in [`chains.ts`](packages/chain-adapters/src/config/chains.ts): Ethereum, Base, OP and Arbitrum Sepolia, Polygon Amoy, BNB Smart Chain Testnet and Avalanche Fuji. Mainnets remain disabled. |
+| Which chains are enabled in code? | Seven testnets are enabled in [`chains.ts`](packages/chain-adapters/src/config/chains.ts): Ethereum Sepolia, Base Sepolia, OP Sepolia and Arbitrum Sepolia, Polygon Amoy, BNB Smart Chain Testnet and Avalanche Fuji. Mainnets remain disabled. |
 | What execution evidence exists? | Unit tests, local Anvil integrations and hosted Chromium journeys are recorded in the handoffs. They do not qualify real wallets, funded public-chain operations, Safari or physical devices. |
 | Is production hosting qualified? | **No.** A Pages prototype is documented, but no qualified production host is recorded. See [Hosting](#hosting). |
 | Can I use it with real money? | **No.** Do not. Contracts are immutable once deployed and the audit round has open findings. |
@@ -136,9 +136,9 @@ Captured from the Vite dev server (`npm run dev --workspace @ghostpay/web`) on a
 - Privacy options (testnet PoC): `amount-blur`, `hops`, `hygiene`, `metadata-hardening`, `payer-sponsor`, `payer-hiding-contracts`, `privacy-pipeline`, `privacy-profiles`, `confidential-amounts`, `confidential-contracts`, `external-pools*`, `pool-*` (shielded pool; the circuits use an INSECURE DEV CEREMONY; `pool-prover` and `pool-circuits` are GPL-3.0 toolchain packages, licence is an open owner decision), `net-transport`, `net-harness`, `pir-two-server`, `scan-source`.
 - Usability logic (pure, no UI): the `ux-*` packages.
 
-Several of these (for example `cli`, `payment-uri`, `qr-exchange`) are built by `npm run build:libs`; `apps/web` imports only the packages named below.
+Several of these (for example `cli`, `payment-uri`, `qr-exchange`) are built by `npm run build:libs`.
 
-Workspace wiring is checked by `@ghostpay/*` imports. The web app uses `chain-adapters`, `core-crypto`, `invoice-schema`, `btc-silent-payments`, `secret-box`, `tx-review`, and `address-safety`; the relayer uses `chain-adapters` and `relayer-guard`. Other packages remain standalone unless their package-specific documentation says otherwise.
+Workspace wiring is checked by `@ghostpay/*` imports. The web app (`apps/web/src`) imports `address-safety`, `btc-silent-payments`, `chain-adapters`, `core-crypto`, `invoice-schema`, `net-transport`, `payment-uri`, `policy-scheme`, `qr-exchange`, `scan-source`, `secret-box`, `solana-stealth`, `tron-adapter`, `tx-review` and `ux-vault`; the relayer (`apps/relayer/src`) imports `chain-adapters` and `relayer-guard`. Other packages remain standalone unless their package-specific documentation says otherwise.
 
 Each package has its own README and a `DEVIATIONS.md` listing where the code differs from the specs. Where a README and the code disagree, the code wins and the discrepancy is a bug in the README.
 
@@ -152,7 +152,7 @@ npm run build:libs           # REQUIRED before typecheck/test/build: workspaces 
 npm run typecheck
 npm run lint
 npm test                     # vitest with coverage thresholds in every workspace that has a test script
-npm run build --workspace @ghostpay/web    # also runs the bundle scan (scripts/scan-bundle.mjs)
+npm run build --workspace @ghostpay/web    # also runs the bundle scan (`apps/web/scripts/scan-bundle.mjs`, run as `postbuild`)
 npm run test:e2e --workspace @ghostpay/web # Playwright; needs a Chromium build (not run by `npm test`)
 npm run ci:scan-secrets      # scripts/scan-secrets.sh
 npm run ci:check-actions     # scripts/check-actions-pinned.sh
@@ -163,12 +163,12 @@ npm run release:repro        # scripts/repro-check.sh
 CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs these jobs; docs-only pull requests (only `docs/` or `*.md` changed) skip the heavy ones:
 
 - `ts-typecheck` (`npm run typecheck`), `ts-lint` (`npm run lint`) and `ts-check` (`npm run build`, the build-profile and example guard tests, `node scripts/i18n/check.mjs`, `npm audit --omit=dev --audit-level=high`) run in parallel.
-- `ts-test` (matrix `core-crypto`, `btc-silent-payments`, `web`, `rest`): `npm test` per workspace; `rest` is every other workspace except `apps/relayer`.
+- `ts-test` (seven shards: `core-crypto`, `btc-silent-payments`, `web`, `confidential-contracts`, `rest-0`, `rest-1`, `rest-2`): `npm test` per workspace; the `rest-N` shards split the other workspaces except `apps/relayer`.
 - `ts-test-relayer`: `forge build` in `packages/contracts`, then `npm test -w apps/relayer` with `REQUIRE_ANVIL=1` (anvil e2e).
 - `e2e`: `npx playwright install --with-deps chromium`, then `npm run test:e2e --workspace @ghostpay/web`.
 - `contracts-test` (`forge build --sizes`, `forge test`), `contracts-coverage` (`forge coverage --ir-minimum --report summary --report lcov --report-file lcov.info`), `contracts-static` (`forge fmt --check`, `bash scripts/check-natspec.sh`, `forge snapshot --check`), `contracts-slither` (slither 0.11.6, solc 0.8.28, `--fail-medium`).
 - `secrets-and-egress`: `scripts/scan-secrets.sh`, `scripts/check-actions-pinned.sh`, `scripts/check-tx-origin.sh`.
-- Required-check gates: `typescript` (needs `ts-typecheck`, `ts-lint`, `ts-check`, `ts-test`, `ts-test-relayer`) and `contracts` (needs the four contracts jobs). `e2e` is not part of either gate.
+- Required-check gates: `typescript` (needs `ts-typecheck`, `ts-lint`, `ts-check`, `ts-test`, `ts-test-relayer`) and `contracts` (needs `contracts-test`, `contracts-coverage`, `contracts-static`, `contracts-slither` and `contracts-extra`). `e2e`, `ghostid-native` and `lean-candidate` are not part of either gate.
 
 The commands above describe the available gates. Executed checks, source revisions and unavailable
 checks for this assignment are recorded in the [product completion ledger](docs/handoffs/PRODUCT_COMPLETION_HANDOFF.md).
@@ -179,7 +179,7 @@ Re-checked 2026-11-11 (Node 22.22.0, sandbox without Foundry or internet): `npm 
 
 Full `npm test` on integration SHA `1ca74abb`, 2026-11-14: 11532 passed, 1 failed, 80 skipped across the workspace totals in that run. `@ghostpay/confidential-contracts` (hardhat) printed no totals there (compiler download blocked). The one failure (`apps/web` `Settings.test.tsx`) was fixed in `1f57b167`. Per-workspace counts: [`docs/remote/STATUS.md`](docs/remote/STATUS.md).
 
-Verified on a clean checkout of an earlier `HEAD` on 2026-10-21 (Node 22.22.0, npm 10.9.4): `npm ci --ignore-scripts`, `npm run build:libs` and `npm test` succeed. Test counts at that time: btc-silent-payments 286, chain-adapters 216, core-crypto 54, invoice-schema 174, relayer 192 passed + 1 skipped, web 320. The skipped relayer test is the anvil end-to-end test; it skips when `anvil` or `packages/contracts/out` is missing (set `ANVIL_BIN`, run `forge build` first). The newer [`docs/remote/STATUS.md`](docs/remote/STATUS.md) records per-package counts and coverage from the latest local run (2026-10-21: e.g. btc-silent-payments 299, policy-scheme 60, relayer 193, forge 377 tests in 23 suites) and its failures (one `forge coverage --ir-minimum` test fails). Counts change as work lands; treat them as a snapshot, not a guarantee. Note: CI sets `REQUIRE_ANVIL=1` for the relayer, but `apps/relayer/src/e2e.anvil.test.ts` does not read it yet (only `packages/policy-scheme` does), so that e2e can still skip silently there.
+Verified on a clean checkout of an earlier `HEAD` on 2026-10-21 (Node 22.22.0, npm 10.9.4): `npm ci --ignore-scripts`, `npm run build:libs` and `npm test` succeed. Test counts at that time: btc-silent-payments 286, chain-adapters 216, core-crypto 54, invoice-schema 174, relayer 192 passed + 1 skipped, web 320. The skipped relayer test is the anvil end-to-end test; it skips when `anvil` or `packages/contracts/out` is missing (set `ANVIL_BIN`, run `forge build` first). The newer [`docs/remote/STATUS.md`](docs/remote/STATUS.md) records per-package counts and coverage from the latest local run (2026-10-21: e.g. btc-silent-payments 299, policy-scheme 60, relayer 193, forge 377 tests in 23 suites) and its failures (one `forge coverage --ir-minimum` test fails). Counts change as work lands; treat them as a snapshot, not a guarantee. Note: `apps/relayer/src/e2e.anvil.test.ts` reads `REQUIRE_ANVIL=1` (and `CI=true`) and fails, rather than skipping, when anvil or the contract artifacts are missing. CI sets `REQUIRE_ANVIL=1`.
 
 Contracts (from `packages/contracts`):
 
