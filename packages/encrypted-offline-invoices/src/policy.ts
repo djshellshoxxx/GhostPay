@@ -75,9 +75,11 @@ export function disclosureCodesFor(
     set.add('link-holder:all-fields');
   }
   if (protection === 'bearer-key') set.add('link-carries-key');
+  if (protection === 'bearer-key' || protection === 'separate-secret') set.add('link-holder:content-size');
   if (protection === 'separate-secret') {
     set.add('link-holder:chain-and-signer');
     set.add('secret-holder:all-fields');
+    set.add('link-holder:offline-passphrase-guessing');
   }
   if (removed.includes('memo')) set.add('minimized:memo');
   return Object.freeze(DISCLOSURE_CODES.filter((c) => set.has(c)));

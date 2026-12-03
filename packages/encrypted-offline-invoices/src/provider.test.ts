@@ -32,7 +32,7 @@ import {
 } from './fixtures.testutil.js';
 import { containsSensitiveUrlPart } from './importer.js';
 import { createOfflineInvoiceProvider } from './provider.js';
-import type { InvoiceArtifactSink, OperationContext, SecretHandle } from './types.js';
+import { LIMITS, type InvoiceArtifactSink, type OperationContext, type SecretHandle } from './types.js';
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -993,5 +993,311 @@ describe('file intake', () => {
     ).toMatchObject({
       code: 'ARTIFACT_MALFORMED',
     });
+  });
+});
+
+describe('review findings (repair packet 3)', () => {
+  const ctxAt = (signal = new AbortController().signal): OperationContext => ({
+    operationId: 'op-1',
+    sessionEpoch: 1,
+    signal,
+    deadlineMs: NOW_MS + 30_000,
+  });
+
+  it.each(['bearer-key', 'separate-secret'] as const)(
+    '#2 revoking the signer during %s encryption discards the late artifact',
+    async (protection) => {
+      const h = harness();
+      const signer = signerOf(h);
+      const pass = protection === 'separate-secret' ? must(h.provider.createPassphrase(SECRET)) : undefined;
+      const pending = h.provider.prepare(draft({ protection }), signer, h.ctx(), pass);
+      h.provider.revokeArtifact(signer);
+      expect(await pending).toMatchObject({ ok: false, code: 'INVALID_HANDLE' });
+    },
+  );
+
+  it('#3 cancelling the previewing or authorizing operation voids its preview and grant', async () => {
+    const h = harness();
+    const p = await prepared(h);
+    // Preview signal aborted after the grant: a fresh context with the same operationId cannot publish.
+    const a = new AbortController();
+    const pv = must(h.provider.previewExport(p.artifact, 'url', h.urlSink, h.ctx({ signal: a.signal })));
+    const g = must(h.provider.authorizeExport(pv.previewId, pv.artifactDigest, h.ctx()));
+    a.abort();
+    expect(await h.provider.export(p.artifact, g, h.urlSink, h.ctx())).toMatchObject({
+      ok: false,
+      code: 'GRANT_INVALID',
+    });
+    // Authorizing signal aborted after the grant.
+    const b = new AbortController();
+    const pv2 = must(h.provider.previewExport(p.artifact, 'url', h.urlSink, h.ctx()));
+    const g2 = must(
+      h.provider.authorizeExport(pv2.previewId, pv2.artifactDigest, h.ctx({ signal: b.signal })),
+    );
+    b.abort();
+    expect(await h.provider.export(p.artifact, g2, h.urlSink, h.ctx())).toMatchObject({
+      ok: false,
+      code: 'GRANT_INVALID',
+    });
+    // Preview signal aborted before authorization: the preview is void.
+    const c = new AbortController();
+    const pv3 = must(h.provider.previewExport(p.artifact, 'url', h.urlSink, h.ctx({ signal: c.signal })));
+    c.abort();
+    expect(h.provider.authorizeExport(pv3.previewId, pv3.artifactDigest, h.ctx())).toMatchObject({
+      ok: false,
+      code: 'CANCELLED',
+    });
+    expect(h.urlSink.deliveries).toHaveLength(0);
+    // Uncancelled operations still export.
+    expect(await exportText(h, p.artifact, 'url')).toContain('#gpi=v1.');
+  });
+
+  it('#3 aborted previews are purged and never exhaust the cap', async () => {
+    const h = harness();
+    const p = await prepared(h);
+    for (let i = 0; i < LIMITS.maxLiveHandles + 4; i++) {
+      const ac = new AbortController();
+      must(h.provider.previewExport(p.artifact, 'url', h.urlSink, h.ctx({ signal: ac.signal })));
+      ac.abort();
+    }
+    expect(h.provider.previewExport(p.artifact, 'url', h.urlSink, h.ctx()).ok).toBe(true);
+  });
+
+  it('a signal whose aborted getter throws or lies fails closed instead of throwing', async () => {
+    const h = harness();
+    const p = await prepared(h);
+    let reads = 0;
+    const hostile = {
+      get aborted(): boolean {
+        reads += 1;
+        if (reads > 1) throw new Error('trap');
+        return false;
+      },
+    } as unknown as AbortSignal;
+    const r = await h.provider.open(p.artifact, undefined, h.ctx({ signal: hostile }));
+    expect(r).toMatchObject({ ok: false, code: 'CANCELLED' });
+  });
+
+  it('#4 requirePinnedSigner must be a boolean; truthy non-booleans fail closed', async () => {
+    const h = harness();
+    const p = await prepared(h);
+    for (const v of [1, 'yes', {}, null]) {
+      expect(
+        await h.provider.open(p.artifact, undefined, h.ctx(), { requirePinnedSigner: v as never }),
+      ).toMatchObject({ ok: false, code: 'CONTEXT_INVALID' });
+    }
+    expect(
+      await h.provider.open(p.artifact, undefined, h.ctx(), { requirePinnedSigner: true }),
+    ).toMatchObject({ ok: false, code: 'UNTRUSTED_SIGNER' });
+    expect((await h.provider.open(p.artifact, undefined, h.ctx(), { requirePinnedSigner: false })).ok).toBe(
+      true,
+    );
+  });
+
+  it('#11 hostile or malformed open options fail closed without throwing', async () => {
+    const h = harness();
+    const p = await prepared(h);
+    const trapArray = new Proxy([], {
+      get() {
+        throw new Error('trap');
+      },
+    });
+    const trapOptions = Object.defineProperty({}, 'pinnedSigners', {
+      get() {
+        throw new Error('trap');
+      },
+    });
+    const cases: unknown[] = [
+      null,
+      5,
+      'x',
+      trapOptions,
+      { pinnedSigners: trapArray },
+      { pinnedSigners: 'abc' },
+      { pinnedSigners: ['zz'] },
+      { pinnedSigners: [`0x${SIGNER}`] },
+      { pinnedSigners: Array.from({ length: 65 }, () => SIGNER) },
+    ];
+    for (const options of cases) {
+      const r = await h.provider.open(p.artifact, undefined, h.ctx(), options as never);
+      expect(r).toMatchObject({ ok: false, code: 'CONTEXT_INVALID' });
+    }
+    // Pins are copied before any await: later mutation of the caller array changes nothing.
+    const pins = [SIGNER.toUpperCase()];
+    const pending = h.provider.open(p.artifact, undefined, h.ctx(), {
+      pinnedSigners: pins,
+      requirePinnedSigner: true,
+    });
+    pins[0] = pub(9);
+    expect(must(await pending).signerPinned).toBe(true);
+  });
+
+  it('#10 repeated opens reuse one private-fields handle per artifact', async () => {
+    const h = harness();
+    const p = await prepared(h);
+    const first = must(await h.provider.open(p.artifact, undefined, h.ctx()));
+    for (let i = 0; i < LIMITS.maxLiveHandles + 10; i++) {
+      const again = must(await h.provider.open(p.artifact, undefined, h.ctx()));
+      expect(again.privateFields).toBe(first.privateFields);
+    }
+    // A revoked private-fields handle is replaced on the next open.
+    h.provider.revokeArtifact(first.privateFields as SecretHandle);
+    const fresh = must(await h.provider.open(p.artifact, undefined, h.ctx()));
+    expect(fresh.privateFields).not.toBe(first.privateFields);
+    expect(must(h.provider.revealPrivateFields(fresh.privateFields as SecretHandle, h.ctx())).memo).toBe(
+      'Order 42 — private note',
+    );
+  });
+
+  it('#5 opened results expose every signed term', async () => {
+    const h = harness();
+    const p = await prepared(h);
+    const opened = must(await h.provider.open(p.artifact, undefined, h.ctx()));
+    expect(opened.fiat).toEqual({ currency: 'USD', minorUnits: '0' });
+    expect(opened.tax).toEqual({ rateBps: 0, minorUnits: '0' });
+    expect(opened.quote).toMatchObject({ source: 'seller:fixed', maxSlippageBps: 0 });
+    expect(opened.bufferPolicy).toBeUndefined();
+    const legacy = signInvoice(createInvoice(legacyInput(), seededRng('legacy')), INVOICE_KEY);
+    const fiat = must(
+      await h.provider.open(
+        must(h.provider.importArtifact(await encodeFragment(legacy), 'url')),
+        undefined,
+        h.ctx(),
+      ),
+    );
+    expect(fiat.quote).toEqual({
+      source: 'chainlink:usdc-usd',
+      timestampMs: String(NOW_MS),
+      expiresAtMs: String(NOW_MS + 600_000),
+      maxSlippageBps: 50,
+    });
+    expect(fiat.tax).toEqual({ rateBps: 500, minorUnits: '345' });
+    const v2 = signInvoice(
+      createInvoice(
+        legacyInput({
+          amountPolicy: { mode: 'fixed_token', tokenAmount: '5' },
+          bufferPolicy: { accepted: true, minWei: '1', maxWei: '1000', refund: 'none' },
+        }),
+        seededRng('v2'),
+      ),
+      INVOICE_KEY,
+    );
+    const buffered = must(
+      await h.provider.open(
+        must(h.provider.importArtifact(await encodeFragment(v2), 'url')),
+        undefined,
+        h.ctx(),
+      ),
+    );
+    expect(buffered.bufferPolicy).toEqual({ accepted: true, minWei: '1', maxWei: '1000', refund: 'none' });
+    expect(Object.isFrozen(buffered.bufferPolicy) && Object.isFrozen(buffered.quote)).toBe(true);
+    // Eligibility fails closed for terms this gate cannot evaluate.
+    const checks = {
+      nowMs: NOW_MS,
+      selectedChainId: '8453',
+      selectedAssetId: TOKEN,
+      manifestVerified: true,
+      expectedRecipientMetaAddress: META,
+      expectedAmountAtomic: '5',
+      reviewedCanonicalDigest: buffered.canonicalDigest,
+    };
+    expect(assessPaymentEligibility(buffered, checks).blockers).toEqual(['unsupported-terms']);
+    expect(
+      assessPaymentEligibility(fiat, { ...checks, reviewedCanonicalDigest: fiat.canonicalDigest }).blockers,
+    ).toEqual(['unsupported-terms']);
+  });
+
+  it('#6 eligibility refuses opened results the provider did not produce', async () => {
+    const h = harness();
+    const p = await prepared(h);
+    const opened = must(await h.provider.open(p.artifact, undefined, h.ctx()));
+    const checks = {
+      nowMs: NOW_MS,
+      selectedChainId: '8453',
+      selectedAssetId: TOKEN,
+      manifestVerified: true,
+      expectedRecipientMetaAddress: META,
+      expectedAmountAtomic: '1250000',
+      reviewedCanonicalDigest: opened.canonicalDigest,
+    };
+    expect(assessPaymentEligibility(opened, checks).eligible).toBe(true);
+    for (const forged of [
+      { ...opened },
+      JSON.parse(JSON.stringify({ ...opened, privateFields: undefined })) as typeof opened,
+      { ...opened, expiresAt: 'NaN' },
+      null,
+      undefined,
+    ]) {
+      expect(assessPaymentEligibility(forged as typeof opened, checks)).toEqual({
+        eligible: false,
+        blockers: ['unauthenticated-invoice'],
+      });
+    }
+  });
+
+  it.each([
+    ['NaN', NaN],
+    ['Infinity', Infinity],
+    ['seconds scale', 1_800_000_000],
+    ['negative', -1],
+    ['fractional', NOW_MS + 0.5],
+    ['string', String(NOW_MS)],
+    ['throws', 'throw'],
+  ])('#7 an invalid clock reading (%s) fails closed', async (_n, bad) => {
+    let reading: unknown = NOW_MS;
+    const provider = createOfflineInvoiceProvider({
+      clock: () => {
+        if (reading === 'throw') throw new Error('clock');
+        return reading as number;
+      },
+      currentSessionEpoch: () => 1,
+      linkBaseUrl: BASE,
+      sinks: [],
+      scryptN: 1 << 15,
+    });
+    const signer = must(provider.importSigningKey(INVOICE_KEY, 'invoice-authentication'));
+    const p = must(await provider.prepare(draft(), signer, ctxAt()));
+    reading = bad;
+    expect(await provider.prepare(draft(), signer, ctxAt())).toMatchObject({ ok: false, code: 'INTERNAL' });
+    expect(await provider.open(p.artifact, undefined, ctxAt())).toMatchObject({
+      ok: false,
+      code: 'INTERNAL',
+    });
+  });
+
+  it('a clock that turns invalid mid-operation fails closed', async () => {
+    let reading: number = NOW_MS;
+    const provider = createOfflineInvoiceProvider({
+      clock: () => reading,
+      currentSessionEpoch: () => 1,
+      linkBaseUrl: BASE,
+      sinks: [],
+      scryptN: 1 << 15,
+    });
+    const signer = must(provider.importSigningKey(INVOICE_KEY, 'invoice-authentication'));
+    const pending = provider.prepare(draft(), signer, ctxAt());
+    reading = NaN;
+    expect(await pending).toMatchObject({ ok: false, code: 'DEADLINE' });
+  });
+
+  it('sinks are snapshotted at registration: later mutation changes neither media nor delivery', async () => {
+    const h = harness();
+    const p = await prepared(h);
+    const mutable = h.urlSink as { media: readonly string[]; deliver: InvoiceArtifactSink['deliver'] };
+    const swapped: string[] = [];
+    mutable.media = ['file'];
+    mutable.deliver = (payload) => {
+      swapped.push(payload.text);
+    };
+    expect(h.provider.previewExport(p.artifact, 'file', h.urlSink, h.ctx())).toMatchObject({
+      ok: false,
+      code: 'MEDIUM_UNSUPPORTED',
+    });
+    const pv = must(h.provider.previewExport(p.artifact, 'url', h.urlSink, h.ctx()));
+    expect(pv.sinkId).toBe('clipboard.link');
+    const g = must(h.provider.authorizeExport(pv.previewId, pv.artifactDigest, h.ctx()));
+    must(await h.provider.export(p.artifact, g, h.urlSink, h.ctx()));
+    expect(swapped).toHaveLength(0);
+    expect(h.urlSink.deliveries).toHaveLength(1);
   });
 });

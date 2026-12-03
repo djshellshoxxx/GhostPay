@@ -169,6 +169,10 @@ export const DISCLOSURE_CODES = [
   'link-holder:chain-and-signer',
   /** Whoever holds both the link and the out-of-band passphrase can read every field. */
   'secret-holder:all-fields',
+  /** A link holder can test passphrase guesses offline; scrypt slows guessing but a weak passphrase falls. */
+  'link-holder:offline-passphrase-guessing',
+  /** The link length reveals the approximate size of the encrypted content (no padding is applied). */
+  'link-holder:content-size',
   /** The signer key proves key control only; it is not a real-world identity. */
   'signer-is-key-not-identity',
   /** Offline preparation/opening checks structure and signature only; no chain, manifest or price check. */
@@ -208,6 +212,23 @@ export type OpenedAmountV1 =
   | { readonly mode: 'fixed_token'; readonly amountAtomic: string }
   | { readonly mode: 'fiat_quote'; readonly currency: string; readonly minorUnits: string };
 
+/** Signed quote terms, with times converted exactly to canonical decimal UTC epoch milliseconds. */
+export interface OpenedQuoteV1 {
+  readonly source: string;
+  readonly timestampMs: string;
+  /** The quote must not be used at or after this instant. */
+  readonly expiresAtMs: string;
+  readonly maxSlippageBps: number;
+}
+
+/** Signed gas-buffer policy of a `v: 2` invoice (ADR-0024). Reported, never evaluated, by P04. */
+export interface OpenedBufferPolicyV1 {
+  readonly accepted: boolean;
+  readonly maxWei: string;
+  readonly minWei: string;
+  readonly refund: 'none';
+}
+
 /** Result of opening an artifact: authenticated terms plus a scoped handle for private fields. */
 export interface OpenedInvoiceV1 {
   readonly version: 1;
@@ -221,6 +242,14 @@ export interface OpenedInvoiceV1 {
   readonly recipientMetaAddress: string;
   readonly feePolicy: FeePolicy;
   readonly referenceCurrency: string;
+  /** Signed fiat reference amount (P04-created fixed-token invoices carry `"0"`). */
+  readonly fiat: { readonly currency: string; readonly minorUnits: string };
+  /** Signed quote terms (P04-created fixed-token invoices carry source `seller:fixed`, slippage 0). */
+  readonly quote: OpenedQuoteV1;
+  /** Signed tax terms. */
+  readonly tax: { readonly rateBps: number; readonly minorUnits: string };
+  /** Signed buffer policy; present exactly on `v: 2` invoices. */
+  readonly bufferPolicy: OpenedBufferPolicyV1 | undefined;
   /** Canonical decimal UTC epoch milliseconds (exact conversion of the signed seconds). */
   readonly expiresAt: string;
   /** Expiry state at the provider's injected clock when opened. Not payment eligibility. */
@@ -292,10 +321,11 @@ export type InvoiceExportGrant = SecretHandle;
 /** Key roles (P06 stand-in). Only `invoice-authentication` may sign invoices. */
 export type KeyRole = 'spend' | 'view' | 'invoice-authentication';
 
+/** Open options. Any malformed value is `CONTEXT_INVALID`; nothing is coerced. */
 export interface OpenOptions {
-  /** Compressed signer keys trusted out of band (66 hex, no 0x). */
+  /** Compressed signer keys trusted out of band (66 hex, no 0x; at most `LIMITS.maxPinnedSigners`). Copied. */
   readonly pinnedSigners?: readonly string[];
-  /** Refuse any signer outside `pinnedSigners` (`UNTRUSTED_SIGNER`). */
+  /** Must be a boolean when present. `true` refuses any signer outside `pinnedSigners` (`UNTRUSTED_SIGNER`). */
   readonly requirePinnedSigner?: boolean;
 }
 
@@ -309,22 +339,23 @@ export interface CurrentPaymentChecks {
   readonly selectedAssetId: string;
   /** Whether the deployment manifest for `selectedChainId` was verified in this session. */
   readonly manifestVerified: boolean;
-  /** Required for `fiat_quote` invoices: a current, unexpired quote was obtained and checked. */
-  readonly quoteChecked?: boolean;
   /** The exact recipient meta-address the consumer is about to pay. */
   readonly expectedRecipientMetaAddress: string;
-  /** Required for `fixed_token`: the exact base-unit amount the consumer is about to send. Ignored for `fiat_quote`. */
+  /** The exact base-unit amount the consumer is about to send. */
   readonly expectedAmountAtomic?: string;
   /** The canonical digest the user reviewed. */
   readonly reviewedCanonicalDigest: string;
 }
 
 export type EligibilityBlocker =
+  /** The opened result did not come from a provider `open` in this realm (copied, parsed or hand-built). */
+  | 'unauthenticated-invoice'
+  /** Terms this gate cannot evaluate offline (fiat quote, `v: 2` buffer policy): use the reviewed app flow. */
+  | 'unsupported-terms'
   | 'expired'
   | 'chain-mismatch'
   | 'asset-mismatch'
   | 'manifest-unverified'
-  | 'quote-unchecked'
   | 'recipient-mismatch'
   | 'amount-mismatch'
   | 'digest-mismatch'
@@ -337,7 +368,7 @@ export interface PaymentEligibilityV1 {
 
 /** Injected environment. Pure dependency injection keeps the provider testable and network-free. */
 export interface ProviderDeps {
-  /** Epoch milliseconds. */
+  /** Epoch milliseconds: a safe integer in [`MIN_CLOCK_MS`, `MAX_EPOCH_MS`]. Any other reading fails closed. */
   readonly clock: () => number;
   /** The consumer's current session epoch; lock/seller replacement must change it. */
   readonly currentSessionEpoch: () => number;
@@ -345,8 +376,11 @@ export interface ProviderDeps {
   readonly linkBaseUrl: string;
   /** Closed sink set. Registered once; later additions are impossible. */
   readonly sinks: readonly InvoiceArtifactSink[];
-  /** Test-only deterministic randomness; defaults to `globalThis.crypto`. */
-  readonly rng?: Pick<Crypto, 'getRandomValues'>;
+  /**
+   * Deterministic randomness for fixtures only; defaults to `globalThis.crypto`. Never set in production: it feeds
+   * invoice nonces, AES-GCM keys and IVs, scrypt salts and preview ids.
+   */
+  readonly unsafeTestRng?: Pick<Crypto, 'getRandomValues'>;
   /** scrypt N for passphrase links (invoice-schema allow-list); default invoice-schema's 2^17. */
   readonly scryptN?: number;
 }
@@ -371,10 +405,15 @@ export const LIMITS = Object.freeze({
   previewTtlMs: 120_000,
   /** Live handles (artifacts, keys, passphrases, grants, private fields) per provider; open previews have a separate cap of the same size. */
   maxLiveHandles: 256,
+  /** Out-of-band pinned signer keys accepted by one `open`. */
+  maxPinnedSigners: 64,
 });
 
 /** Largest accepted time: 9999-12-31T23:59:59Z in epoch milliseconds (invoice-schema MAX_INVOICE_TIME × 1000). */
 export const MAX_EPOCH_MS = 253_402_300_799_000;
+
+/** Smallest accepted clock reading (2000-01-01T00:00:00Z). Rejects seconds-scale and zero clocks. */
+export const MIN_CLOCK_MS = 946_684_800_000;
 
 /** Helpers for building results. */
 export function ok<T>(value: T): ModuleResult<T> {

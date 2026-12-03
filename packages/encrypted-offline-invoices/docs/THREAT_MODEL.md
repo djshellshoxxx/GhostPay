@@ -27,8 +27,8 @@ Untrusted input:
 
 Trusted configuration (the composition root):
 
-- `linkBaseUrl`, the closed sink set, the injected clock and `currentSessionEpoch`, and the optional test RNG and
-  `scryptN`.
+- `linkBaseUrl`, the closed sink set (snapshotted at creation), the injected clock and `currentSessionEpoch`, and
+  the optional `unsafeTestRng` (fixtures only) and `scryptN`.
 - Bad configuration throws `TypeError` at creation.
 
 Trusted code the facade relies on: `@ghostpay/invoice-schema` for all parsing, signing, encryption and
@@ -71,8 +71,9 @@ decryption, and `@noble/hashes` for sha256.
 6. **Wallet and RPC disclosure.** The wallet and its RPC endpoint see the payment fields.
 7. **No zeroization guarantee.** Fragments, passphrases and decrypted notes are JavaScript strings. Key bytes are
    zero-filled on dispose, which is best effort.
-8. **Clock trust.** Expiry checks use the injected clock. A wrong or manipulated clock changes the answers. The
-   signed expiry itself is never moved or rounded.
+8. **Clock trust.** Expiry checks use the injected clock. A wrong but plausible clock changes the answers. A reading
+   that is not a safe integer between 2000-01-01 and 9999-12-31 fails closed. The signed expiry itself is never
+   moved or rounded.
 9. **No anti-replay at this layer.** An invoice can be paid more than once, or by different payers. Receipts and
    replay handling belong to the payment layer.
 10. **Clipboard, history and print.** The facade hands bytes to a sink and stops. Clipboard managers, browser
@@ -81,9 +82,14 @@ decryption, and `@noble/hashes` for sha256.
     `Referrer-Policy: no-referrer` and any link-preview handling.
 12. **Open previews are capped.** At most 256 unexpired previews exist per provider. Expired ones are purged
     when a new preview is requested. A caller that opens 256 previews inside one 120 s window gets
-    `HANDLE_LIMIT` until one expires, is authorized or is revoked. This costs availability only.
-13. **Passphrase strength.** The policy is a minimum length. scrypt slows guessing but does not stop it.
+    `HANDLE_LIMIT` until one expires, is authorized or is revoked. Previews whose operation was cancelled are purged
+    too. This costs availability only.
+13. **Passphrase strength.** The policy is a minimum length. Anyone holding a passphrase link can test guesses
+    offline; scrypt slows guessing but does not stop it. Code `link-holder:offline-passphrase-guessing`.
+    Encrypted links are not padded: their length reveals the approximate content size
+    (`link-holder:content-size`).
 14. **Public fields stay exact.** Expiry, quote timestamp and amounts are signed exactly. They are not coarsened.
 15. **Offline checks only.** No chain, manifest or price check happens here. `assessPaymentEligibility` only
-    compares what the consumer says it checked.
+    compares what the consumer says it checked, accepts only objects a provider `open` returned (a same-realm
+    misuse guard, not isolation) and refuses fiat-quote and `v: 2` buffer terms it cannot evaluate.
 16. **Not reviewed.** No independent review of the secret flow or this threat model has been done.

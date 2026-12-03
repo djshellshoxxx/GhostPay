@@ -25,6 +25,7 @@ import type {
   ProtectionMode,
   SecretHandle,
 } from './types.js';
+import { createOfflineInvoiceProvider } from './provider.js';
 import { DISCLOSURE_CODES } from './types.js';
 
 type Mode = 'none' | 'bearer-key' | 'separate-secret';
@@ -480,24 +481,44 @@ describe('adversarial: hostile objects', () => {
     if (!r.ok) expect(r.code).toBe('CANCELLED');
   });
 
-  it('ctx getter that changes sessionEpoch between reads cannot bypass the epoch check', async () => {
+  it('ctx getters are read exactly once: a changing sessionEpoch cannot bypass the epoch check', async () => {
     const h = harness();
     const { p } = await prepareMode(h, 'bearer-key');
-    let n = 0;
-    const ctx = {
-      operationId: 'op-1',
-      get sessionEpoch() {
-        return n++ === 0 ? 1 : 2; // first read matches, later reads do not
+    const flipping = (first: number, later: number) => {
+      let n = 0;
+      const ctx = {
+        operationId: 'op-1',
+        get sessionEpoch() {
+          return n++ === 0 ? first : later;
+        },
+        signal: new AbortController().signal,
+        deadlineMs: h.now() + 30_000,
+      } as OperationContext;
+      return { ctx, reads: () => n };
+    };
+    // The snapshot is the first read; the provider's own epoch stays the authority.
+    const valid = flipping(1, 2);
+    expect((await h.provider.open(p.artifact, undefined, valid.ctx)).ok).toBe(true);
+    expect(valid.reads()).toBe(1);
+    const stale = flipping(2, 1);
+    expect(await h.provider.open(p.artifact, undefined, stale.ctx)).toMatchObject({
+      ok: false,
+      code: 'STALE_SESSION',
+    });
+    expect(stale.reads()).toBe(1);
+    // A throwing getter is a closed CONTEXT_INVALID, never a throw.
+    const throwing: OperationContext = Object.defineProperty({ ...h.ctx() }, 'operationId', {
+      get() {
+        throw new Error('trap');
       },
-      signal: new AbortController().signal,
-      deadlineMs: h.now() + 30_000,
-    } as OperationContext;
-    const r = await h.provider.open(p.artifact, undefined, ctx);
-    // Observed: later epoch reads disagree with the provider epoch; the guard must catch it (never ok).
-    expect(r.ok).toBe(false);
+    });
+    expect(await h.provider.open(p.artifact, undefined, throwing)).toMatchObject({
+      ok: false,
+      code: 'CONTEXT_INVALID',
+    });
   });
 
-  it('sink mutated after registration: characterize what export reaches', async () => {
+  it('sink deliver replaced after registration: the registered deliver still receives the bytes', async () => {
     const h = harness();
     const { p } = await prepareMode(h, 'bearer-key');
     const received: string[] = [];
@@ -511,30 +532,29 @@ describe('adversarial: hostile objects', () => {
     };
     try {
       const r = await h.provider.export(p.artifact, g, h.urlSink, h.ctx());
-      // Characterization: the provider binds sink identity, not behaviour; the replaced deliver receives the bytes.
+      // The provider snapshots deliver at registration: the replacement never sees the bytes.
       expect(r.ok).toBe(true);
-      expect(received).toHaveLength(1);
-      expect(received[0]?.startsWith(BASE + FRAG_PREFIX)).toBe(true);
-      expect(h.urlSink.deliveries).toHaveLength(0);
+      expect(received).toHaveLength(0);
+      expect(h.urlSink.deliveries).toHaveLength(1);
+      expect(h.urlSink.deliveries[0]?.text.startsWith(BASE + FRAG_PREFIX)).toBe(true);
     } finally {
       mutable.deliver = original;
     }
   });
 
-  it('sink.media replaced after registration: preview consults the live array; an unregistered clone is still refused', async () => {
+  it('sink.media replaced after registration: preview uses the registered media; an unregistered clone is refused', async () => {
     const h = harness();
     const { p } = await prepareMode(h, 'bearer-key');
     const mutableSink = h.urlSink as { media: readonly ExportMedium[] };
     const originalMedia = mutableSink.media;
     mutableSink.media = ['file'];
     try {
-      // Characterization: the url sink now refuses 'url' and accepts 'file' purely from live mutation.
-      expect(h.provider.previewExport(p.artifact, 'url', h.urlSink, h.ctx())).toMatchObject({
+      // Live mutation changes nothing: the url sink still accepts 'url' and still refuses 'file'.
+      expect(h.provider.previewExport(p.artifact, 'url', h.urlSink, h.ctx()).ok).toBe(true);
+      expect(h.provider.previewExport(p.artifact, 'file', h.urlSink, h.ctx())).toMatchObject({
         ok: false,
         code: 'MEDIUM_UNSUPPORTED',
       });
-      const pv = h.provider.previewExport(p.artifact, 'file', h.urlSink, h.ctx());
-      expect(pv.ok).toBe(true);
     } finally {
       mutableSink.media = originalMedia;
     }
@@ -545,11 +565,9 @@ describe('adversarial: hostile objects', () => {
     });
   });
 
-  it('sink.deliver that throws, rejects or returns a thenable maps to SINK_FAILED / ok without leaking', async () => {
+  it('sink.deliver that throws or rejects maps to SINK_FAILED without leaking', async () => {
     const h = harness();
     const { p } = await prepareMode(h, 'bearer-key');
-    const mutable = h.urlSink as { deliver: InvoiceArtifactSink['deliver'] };
-    const original = mutable.deliver;
     const secretMarker = 'LEAK-MARKER';
     const variants: InvoiceArtifactSink['deliver'][] = [
       () => {
@@ -557,17 +575,31 @@ describe('adversarial: hostile objects', () => {
       },
       () => Promise.reject(new Error(secretMarker)),
     ];
-    try {
-      for (const v of variants) {
-        mutable.deliver = v;
-        const pv = must(h.provider.previewExport(p.artifact, 'url', h.urlSink, h.ctx()));
-        const g = must(h.provider.authorizeExport(pv.previewId, pv.artifactDigest, h.ctx()));
-        const r = await h.provider.export(p.artifact, g, h.urlSink, h.ctx());
-        expectClosedFailure(r);
-        expect(JSON.stringify(r)).not.toContain(secretMarker);
-      }
-    } finally {
-      mutable.deliver = original;
+    // The registered deliver delegates to a swappable implementation (the sink's own behaviour, not a mutation).
+    let impl: InvoiceArtifactSink['deliver'] = () => undefined;
+    const failing: InvoiceArtifactSink = {
+      sinkId: 'failing.link',
+      media: ['url'],
+      deliver: (payload, signal) => impl(payload, signal),
+    };
+    const provider = createOfflineInvoiceProvider({
+      clock: () => h.now(),
+      currentSessionEpoch: () => 1,
+      linkBaseUrl: BASE,
+      sinks: [failing],
+      scryptN: 1 << 15,
+    });
+    const link = await exportLink(h, p.artifact);
+    const artifact = must(provider.importArtifact(link, 'url'));
+    must(await provider.open(artifact, undefined, h.ctx()));
+    for (const v of variants) {
+      impl = v;
+      const pv = must(provider.previewExport(artifact, 'url', failing, h.ctx()));
+      const g = must(provider.authorizeExport(pv.previewId, pv.artifactDigest, h.ctx()));
+      const r = await provider.export(artifact, g, failing, h.ctx());
+      expect(r).toMatchObject({ ok: false, code: 'SINK_FAILED' });
+      expectClosedFailure(r);
+      expect(JSON.stringify(r)).not.toContain(secretMarker);
     }
   });
 });

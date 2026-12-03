@@ -57,7 +57,7 @@ const provider = createOfflineInvoiceProvider({
   clock: () => Date.now(),
   currentSessionEpoch: () => session.epoch, // must change on lock or seller replacement
   linkBaseUrl: 'https://example.org/app/', // https, or http on loopback; no query or fragment
-  sinks: [sink],
+  sinks: [sink], // id, media and deliver are snapshotted here; later edits to the object change nothing
 });
 
 const ctx = () => ({
@@ -128,6 +128,8 @@ const eligibility = assessPaymentEligibility(opened, {
   reviewedCanonicalDigest: opened.canonicalDigest,
 });
 eligibility.eligible; // false if any blocker is listed in eligibility.blockers
+// Only the exact object `open` returned is accepted (a copy gives 'unauthenticated-invoice'), and only v1
+// fixed-token invoices without a buffer policy can be eligible (fiat quotes and v2 give 'unsupported-terms').
 
 provider.lock(); // disposes every handle, preview and grant
 ```

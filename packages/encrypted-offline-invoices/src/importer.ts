@@ -16,6 +16,54 @@ const FRAGMENT_RE = /^#gpi=v1\.[A-Za-z0-9_-]+$/;
 const MAX_BASE_URL_CHARS = 2048;
 const LOOPBACK_HOSTS: ReadonlySet<string> = new Set(['localhost', '127.0.0.1', '[::1]']);
 
+/** ASCII whitespace per the URL/HTML spec: space, tab, LF, VT, FF, CR. */
+function isAsciiSpace(code: number): boolean {
+  return code === 0x20 || (code >= 0x09 && code <= 0x0d);
+}
+
+/** Linear index-based ASCII trim (no regex backtracking on attacker input). */
+function trimAscii(text: string): string {
+  let start = 0;
+  let end = text.length;
+  while (start < end && isAsciiSpace(text.charCodeAt(start))) start++;
+  while (end > start && isAsciiSpace(text.charCodeAt(end - 1))) end--;
+  return text.slice(start, end);
+}
+
+/** Removes ASCII tab, CR, LF and other C0 controls, which the URL parser ignores or strips. */
+function stripControls(text: string): string {
+  let out = '';
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    if (c > 0x20 && c !== 0x7f) out += text[i];
+  }
+  return out;
+}
+
+function hasMarker(lowered: string): boolean {
+  return (
+    lowered.includes('gpi=') ||
+    lowered.includes('gpi%3d') ||
+    lowered.includes('#gpi') ||
+    lowered.includes('%23gpi')
+  );
+}
+
+/** True when the parsed pre-fragment part carries the marker in raw or (up to 3 rounds) percent-decoded form. */
+function parsedPartIsSensitive(url: URL): boolean {
+  let current = url.origin + url.pathname + url.search;
+  for (let round = 0; round < 4; round++) {
+    if (hasMarker(stripControls(current).toLowerCase())) return true;
+    if (round === 3) break;
+    try {
+      current = decodeURIComponent(current);
+    } catch {
+      return true; // Undecodable escapes fail closed.
+    }
+  }
+  return false;
+}
+
 function utf8Length(text: string): number {
   return new TextEncoder().encode(text).byteLength;
 }
@@ -28,7 +76,7 @@ function utf8Length(text: string): number {
  */
 export function containsSensitiveUrlPart(url: string): boolean {
   const hash = url.indexOf('#');
-  const pre = (hash === -1 ? url : url.slice(0, hash)).toLowerCase();
+  const pre = stripControls(hash === -1 ? url : url.slice(0, hash)).toLowerCase();
   return pre.includes('gpi=') || pre.includes('gpi%3d') || pre.includes('%23gpi');
 }
 
@@ -41,7 +89,7 @@ export function containsSensitiveUrlPart(url: string): boolean {
 export function extractFragmentFromText(text: unknown): ModuleResult<string> {
   if (typeof text !== 'string') return fail('ARTIFACT_MALFORMED');
   if (text.length > LIMITS.maxImportTextChars) return fail('ARTIFACT_TOO_LARGE');
-  const trimmed = text.replace(/^[ \t\r\n\f\v]+|[ \t\r\n\f\v]+$/g, '');
+  const trimmed = trimAscii(text);
   if (trimmed.startsWith(FRAGMENT_PREFIX)) {
     return FRAGMENT_RE.test(trimmed) ? ok(trimmed) : fail('ARTIFACT_MALFORMED');
   }
@@ -53,7 +101,7 @@ export function extractFragmentFromText(text: unknown): ModuleResult<string> {
   }
   if (url.protocol !== 'https:' && url.protocol !== 'http:') return fail('URL_INVALID');
   if (url.username !== '' || url.password !== '') return fail('URL_INVALID');
-  if (containsSensitiveUrlPart(trimmed)) return fail('SENSITIVE_URL_PART');
+  if (containsSensitiveUrlPart(trimmed) || parsedPartIsSensitive(url)) return fail('SENSITIVE_URL_PART');
   return FRAGMENT_RE.test(url.hash) ? ok(url.hash) : fail('ARTIFACT_MALFORMED');
 }
 

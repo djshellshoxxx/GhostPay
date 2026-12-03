@@ -61,3 +61,31 @@ was checked against `src/`.
     point returns a `ModuleResult` instead of throwing.
 22. **Limits are targets.** `LIMITS` values follow the SPEC §6 proposals and are not benchmarked. Spec bounds
     of 50 line items and similar do not apply because drafts carry no line items.
+23. **Eligibility is narrower than the spec and fails closed.** `assessPaymentEligibility` accepts only the
+    exact object a provider `open` returned in this realm (`unauthenticated-invoice` otherwise; a misuse guard,
+    not an isolation boundary). Only `v: 1` fixed-token invoices without a buffer policy can be eligible. Fiat
+    quotes and `v: 2` buffer invoices are `unsupported-terms`: their amount depends on a live quote or buffer that
+    this offline gate cannot check. `CurrentPaymentChecks.quoteChecked` and the `quote-unchecked` blocker are
+    removed for that reason.
+24. **Opened results carry every signed term.** `OpenedInvoiceV1` adds `fiat`, `quote` (times as exact epoch-ms
+    strings), `tax` and `bufferPolicy` (present exactly on `v: 2`). Nothing signed is hidden from the reviewer.
+25. **`OpenOptions` is strict.** `requirePinnedSigner` must be a boolean; `pinnedSigners` must be an array of at
+    most `LIMITS.maxPinnedSigners` (64) compressed keys (66 hex, no `0x`). Anything else, including a throwing
+    getter or proxy, is `CONTEXT_INVALID`. Pins are copied and lowercased before any await.
+26. **The injected clock is validated.** A reading must be a safe integer in [`MIN_CLOCK_MS` (2000-01-01),
+    `MAX_EPOCH_MS`]. A throw or any other value fails closed: `INTERNAL` at the start of an operation, `DEADLINE`
+    mid-operation, `EXPIRED` for export checks.
+27. **Cancellation voids export authority.** A preview or grant records the abort signal of every operation it
+    passed through (preview, then authorization). If any of them aborts, authorization returns `CANCELLED` and
+    export returns `GRANT_INVALID`, whatever context is presented later. Aborted previews are purged with expired
+    ones. A signal whose `aborted` getter throws or is not exactly `false` counts as aborted. `OperationContext`
+    fields are read once; a throwing getter is `CONTEXT_INVALID`.
+28. **Sinks are snapshotted at registration.** `sinkId`, a frozen copy of `media` and the original `deliver` are
+    read once. Object identity stays the binding; later mutation of the consumer object has no effect.
+29. **Signer revocation during preparation wins.** If the signing-key handle is disposed while encryption is in
+    flight, `prepare` returns `INVALID_HANDLE`. Artifacts prepared earlier stay valid: revoke them with
+    `revokeArtifact`.
+30. **One private-fields handle per artifact.** Repeated `open` calls return the same live handle instead of
+    issuing a new one, so reopening cannot exhaust the handle limit.
+31. **Test randomness is named `unsafeTestRng`.** The former `rng` dependency feeds nonces, keys, IVs, salts and
+    preview ids; the name marks it as fixture-only.

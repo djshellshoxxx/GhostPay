@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { assessPaymentEligibility } from './eligibility.js';
+import { markAuthenticOpened } from './provenance.js';
 import type { CurrentPaymentChecks, OpenedInvoiceV1 } from './types.js';
+
+/** Test-only: registers a synthetic opened result as if a provider `open` produced it. */
+function authentic(o: OpenedInvoiceV1): OpenedInvoiceV1 {
+  const frozen = Object.freeze(o);
+  markAuthenticOpened(frozen);
+  return frozen;
+}
 
 const META = `st:eth:0x${'02'.repeat(33)}${'03'.repeat(33)}`;
 const DIGEST = `keccak256:${'ab'.repeat(32)}`;
@@ -15,6 +23,15 @@ const base = {
   recipientMetaAddress: META,
   feePolicy: 'payer_pays',
   referenceCurrency: 'USD',
+  fiat: { currency: 'USD', minorUnits: '0' },
+  quote: {
+    source: 'seller:fixed',
+    timestampMs: '1799999000000',
+    expiresAtMs: '1800000000000',
+    maxSlippageBps: 0,
+  },
+  tax: { rateBps: 0, minorUnits: '0' },
+  bufferPolicy: undefined,
   expiresAt: '1800000000000',
   expiry: 'unexpired',
   signature: 'valid',
@@ -25,11 +42,19 @@ const base = {
   privateFields: undefined,
   disclosureCodes: [],
 } as const;
-const fixed: OpenedInvoiceV1 = { ...base, amount: { mode: 'fixed_token', amountAtomic: '1000' } };
-const quote: OpenedInvoiceV1 = {
+const fixed = authentic({ ...base, amount: { mode: 'fixed_token', amountAtomic: '1000' } });
+const quote = authentic({ ...base, amount: { mode: 'fiat_quote', currency: 'USD', minorUnits: '100' } });
+const v2Declined = authentic({
   ...base,
-  amount: { mode: 'fiat_quote', currency: 'USD', minorUnits: '100' },
-};
+  invoiceVersion: 2,
+  amount: { mode: 'fixed_token', amountAtomic: '1000' },
+  bufferPolicy: { accepted: false, maxWei: '0', minWei: '0', refund: 'none' },
+});
+const v1WithBuffer = authentic({
+  ...base,
+  amount: { mode: 'fixed_token', amountAtomic: '1000' },
+  bufferPolicy: { accepted: true, maxWei: '10', minWei: '1', refund: 'none' },
+});
 const good: CurrentPaymentChecks = {
   nowMs: 1_799_999_999_999,
   selectedChainId: '8453',
@@ -52,12 +77,26 @@ describe('assessPaymentEligibility', () => {
     expect(r).toEqual({ eligible: true, blockers: [] });
     expect(Object.isFrozen(r) && Object.isFrozen(r.blockers)).toBe(true);
   });
-  it('all pass (quote); amount ignored', () => {
-    const rest = omitAmount(good);
-    expect(assessPaymentEligibility(quote, { ...rest, quoteChecked: true }).eligible).toBe(true);
-    expect(
-      assessPaymentEligibility(quote, { ...good, expectedAmountAtomic: '5', quoteChecked: true }).eligible,
-    ).toBe(true);
+  it.each([
+    ['fiat quote', quote],
+    ['v2 with a declined buffer', v2Declined],
+    ['a buffer policy on any version', v1WithBuffer],
+  ])('fails closed on terms it cannot evaluate: %s', (_n, opened) => {
+    expect(assessPaymentEligibility(opened, good)).toEqual({
+      eligible: false,
+      blockers: ['unsupported-terms'],
+    });
+  });
+  it.each([
+    ['a spread copy', () => ({ ...fixed })],
+    ['a structured clone', () => structuredClone(fixed)],
+    ['null', () => null],
+    ['a string', () => 'opened'],
+  ])('refuses an opened result the provider did not produce: %s', (_n, make) => {
+    expect(assessPaymentEligibility(make() as OpenedInvoiceV1, good)).toEqual({
+      eligible: false,
+      blockers: ['unauthenticated-invoice'],
+    });
   });
   it.each([
     ['expired', fixed, { nowMs: 1_800_000_000_000 }],
@@ -65,17 +104,11 @@ describe('assessPaymentEligibility', () => {
     ['chain-mismatch', fixed, { selectedChainId: '1' }],
     ['asset-mismatch', fixed, { selectedAssetId: `0x${'a'.repeat(40)}` }],
     ['manifest-unverified', fixed, { manifestVerified: false }],
-    ['quote-unchecked', quote, { quoteChecked: false }],
-    ['quote-unchecked', quote, { quoteChecked: undefined }],
     ['recipient-mismatch', fixed, { expectedRecipientMetaAddress: META.replace('02', '03') }],
     ['amount-mismatch', fixed, { expectedAmountAtomic: '1001' }],
     ['digest-mismatch', fixed, { reviewedCanonicalDigest: 'x' }],
   ] as const)('blocker %s alone', (blocker, opened, patch) => {
-    const checks = {
-      ...good,
-      ...(opened === quote ? { quoteChecked: true } : {}),
-      ...patch,
-    } as CurrentPaymentChecks;
+    const checks: CurrentPaymentChecks = { ...good, ...patch };
     expect(assessPaymentEligibility(opened, checks)).toEqual({ eligible: false, blockers: [blocker] });
   });
   it('amount absent blocks fixed_token', () => {
@@ -103,8 +136,8 @@ describe('assessPaymentEligibility', () => {
       'digest-mismatch',
     ]);
     expect(assessPaymentEligibility(quote, { ...good, manifestVerified: false }).blockers).toEqual([
+      'unsupported-terms',
       'manifest-unverified',
-      'quote-unchecked',
     ]);
   });
   it.each([
@@ -122,7 +155,6 @@ describe('assessPaymentEligibility', () => {
     ['recipient number', { ...good, expectedRecipientMetaAddress: 1 }],
     ['digest null', { ...good, reviewedCanonicalDigest: null }],
     ['manifest string', { ...good, manifestVerified: 'true' }],
-    ['quoteChecked wrong', { ...good, quoteChecked: 'yes' }],
     ['amount wrong', { ...good, expectedAmountAtomic: 1000 }],
   ])('invalid checks: %s', (_n, checks) => {
     expect(assessPaymentEligibility(fixed, checks as unknown as CurrentPaymentChecks)).toEqual({

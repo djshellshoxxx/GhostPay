@@ -112,6 +112,59 @@ describe('containsSensitiveUrlPart', () => {
   });
 });
 
+describe('sensitive part bypasses (parsed and decoded forms)', () => {
+  const F = '#gpi=v1.AAAA';
+  const cases: Record<string, string> = {
+    'tab inside path': `https://x.test/g\tpi=v1.AAAA${F}`,
+    'newline inside path': `https://x.test/g\npi=v1.AAAA${F}`,
+    'percent-encoded path marker': `https://x.test/%67pi=v1.AAAA${F}`,
+    'percent-encoded query key': `https://x.test/?%67%70%69=1${F}`,
+    'upper-case marker': `https://x.test/?GPI=1${F}`,
+    'double-encoded hash marker': `https://x.test/%2523gpi${F}`,
+    'triple-encoded marker': `https://x.test/%252567pi=1${F}`,
+    'encoded equals': `https://x.test/?gpi%3D1${F}`,
+    'undecodable escape': `https://x.test/%E0%A4%A${F}`,
+  };
+  for (const [name, link] of Object.entries(cases)) {
+    it(`refuses ${name}`, () => {
+      expect(code(extractFragmentFromText(link))).toBe('SENSITIVE_URL_PART');
+    });
+  }
+  it('keeps unrelated queries valid', () => {
+    expect(extractFragmentFromText(`https://x.test/a%20b?lang=en${F}`)).toEqual({
+      ok: true,
+      value: '#gpi=v1.AAAA',
+    });
+  });
+  it('containsSensitiveUrlPart strips tab/CR/LF', () => {
+    expect(containsSensitiveUrlPart('https://x.test/g\tp\ri\n=1')).toBe(true);
+  });
+});
+
+describe('trim performance', () => {
+  const inputs: Record<string, string> = {
+    spaces: 'x' + ' '.repeat(24574) + 'y',
+    tabs: 'x' + '\t'.repeat(24574) + 'y',
+    allWhitespace: ' '.repeat(24576),
+    alternating: 'x' + ' \t'.repeat(12287) + 'y',
+  };
+  for (const [name, input] of Object.entries(inputs)) {
+    it(`is linear for ${name}`, () => {
+      let best = Infinity;
+      for (let i = 0; i < 3; i++) {
+        const t = performance.now();
+        extractFragmentFromText(input);
+        best = Math.min(best, performance.now() - t);
+      }
+      expect(best).toBeLessThan(20);
+    });
+  }
+  it('keeps trim results', () => {
+    expect(code(extractFragmentFromText(' '.repeat(24576)))).toBe('URL_INVALID');
+    expect(extractFragmentFromText(`\v\f${FRAG}\f\v`)).toEqual({ ok: true, value: FRAG });
+  });
+});
+
 describe('extractFragmentFromRequestFile', () => {
   const file = serializePaymentRequestFile(FRAG);
 

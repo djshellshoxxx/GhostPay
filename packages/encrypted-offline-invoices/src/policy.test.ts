@@ -78,12 +78,24 @@ describe('disclosureCodesFor', () => {
   });
   it('bearer-key', () => {
     expect(disclosureCodesFor('bearer-key', [])).toEqual(
-      sorted([...base, 'link-holder:payment-terms', 'link-holder:all-fields', 'link-carries-key']),
+      sorted([
+        ...base,
+        'link-holder:payment-terms',
+        'link-holder:all-fields',
+        'link-carries-key',
+        'link-holder:content-size',
+      ]),
     );
   });
   it('separate-secret', () => {
     expect(disclosureCodesFor('separate-secret', [])).toEqual(
-      sorted([...base, 'link-holder:chain-and-signer', 'secret-holder:all-fields']),
+      sorted([
+        ...base,
+        'link-holder:chain-and-signer',
+        'secret-holder:all-fields',
+        'link-holder:offline-passphrase-guessing',
+        'link-holder:content-size',
+      ]),
     );
   });
   it('adds minimized:memo when memo removed, in canonical order', () => {

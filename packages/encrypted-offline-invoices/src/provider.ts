@@ -39,10 +39,13 @@ import {
   validateLinkBaseUrl,
 } from './importer.js';
 import { disclosureCodesFor } from './policy.js';
+import { markAuthenticOpened } from './provenance.js';
 import { legacySecondsToEpochMs } from './time.js';
 import {
   DISCLOSURE_CODES,
   LIMITS,
+  MAX_EPOCH_MS,
+  MIN_CLOCK_MS,
   fail,
   ok,
   type CapabilityDescriptorV1,
@@ -72,6 +75,7 @@ const OPERATION_ID_RE = /^[A-Za-z0-9._:-]{1,64}$/;
 const SINK_ID_RE = /^[a-z][a-z0-9.-]{0,63}$/;
 const PREVIEW_ID_RE = /^[0-9a-f]{32}$/;
 const DIGEST_RE = /^sha256:[0-9a-f]{64}$/;
+const PINNED_KEY_RE = /^0[23][0-9a-fA-F]{64}$/;
 const MEDIA: readonly ExportMedium[] = ['url', 'qr', 'file'];
 const KEY_ROLES: readonly KeyRole[] = ['spend', 'view', 'invoice-authentication'];
 
@@ -137,6 +141,8 @@ interface ArtifactEntry {
   readonly artifactDigest: string;
   /** Set by `prepare` or by a successful `open`; an unverified artifact can never be exported. */
   verified: VerifiedArtifact | undefined;
+  /** One private-fields handle per artifact, reused by repeated opens while it is live. */
+  privateFields: SecretHandle | undefined;
 }
 
 interface KeyEntry {
@@ -154,26 +160,109 @@ interface PrivateFieldsEntry {
   readonly fields: RevealedPrivateFieldsV1;
 }
 
+/** Sink fields read once at registration; later mutation of the consumer object changes nothing. */
+interface SinkRecord {
+  readonly sinkId: string;
+  readonly media: readonly ExportMedium[];
+  readonly deliver: (payload: ExportPayload, signal: AbortSignal) => Promise<void> | void;
+}
+
 interface PreviewEntry {
   readonly artifact: SecretHandle;
   readonly artifactDigest: string;
   readonly payloadDigest: string;
   readonly medium: ExportMedium;
   readonly sink: InvoiceArtifactSink;
+  readonly sinkRecord: SinkRecord;
   readonly operationId: string;
   readonly sessionEpoch: number;
   readonly validUntilMs: number;
+  /** Signals of every operation the authority passed through; aborting any of them voids it. */
+  readonly signals: readonly AbortSignal[];
 }
 
 type GrantEntry = PreviewEntry;
 
-/** Live operation guard: rechecked before and after every await. */
-interface Guard {
-  /** Context fields read once at the start; later checks never re-read consumer getters. */
+/** Context fields read once at the start; later checks never re-read consumer getters. */
+interface ContextSnapshot {
   readonly operationId: string;
   readonly sessionEpoch: number;
   readonly signal: AbortSignal;
+  readonly deadlineMs: number;
+}
+
+/** Live operation guard: rechecked before and after every await. */
+interface Guard extends ContextSnapshot {
+  /** Validated clock reading at the start of the operation. */
+  readonly startMs: number;
   check(): P04ErrorCode | undefined;
+}
+
+interface OpenPolicy {
+  readonly pinnedSigners: readonly string[] | undefined;
+  readonly requirePinnedSigner: boolean;
+}
+
+/** Fail closed: a signal whose `aborted` is not exactly `false`, or whose getter throws, counts as aborted. */
+function isAborted(signal: AbortSignal): boolean {
+  try {
+    return signal.aborted !== false;
+  } catch {
+    return true;
+  }
+}
+
+function anyAborted(signals: readonly AbortSignal[]): boolean {
+  return signals.some(isAborted);
+}
+
+/** Reads untrusted context fields exactly once. Throwing getters and malformed values yield `undefined`. */
+function readContext(ctx: unknown): ContextSnapshot | undefined {
+  try {
+    if (typeof ctx !== 'object' || ctx === null) return undefined;
+    const { operationId, sessionEpoch, signal, deadlineMs } = ctx as Record<string, unknown>;
+    if (
+      typeof operationId !== 'string' ||
+      !OPERATION_ID_RE.test(operationId) ||
+      typeof sessionEpoch !== 'number' ||
+      !Number.isSafeInteger(sessionEpoch) ||
+      typeof signal !== 'object' ||
+      signal === null ||
+      typeof (signal as { aborted?: unknown }).aborted !== 'boolean' ||
+      typeof deadlineMs !== 'number' ||
+      !Number.isSafeInteger(deadlineMs)
+    )
+      return undefined;
+    return { operationId, sessionEpoch, signal: signal as AbortSignal, deadlineMs };
+  } catch {
+    return undefined;
+  }
+}
+
+/** Reads untrusted open options exactly once and copies the pin list before any await. */
+function readOpenOptions(options: unknown): OpenPolicy | undefined {
+  if (options === undefined) return { pinnedSigners: undefined, requirePinnedSigner: false };
+  try {
+    if (typeof options !== 'object' || options === null) return undefined;
+    const { pinnedSigners, requirePinnedSigner } = options as Record<string, unknown>;
+    if (requirePinnedSigner !== undefined && typeof requirePinnedSigner !== 'boolean') return undefined;
+    let pins: string[] | undefined;
+    if (pinnedSigners !== undefined) {
+      if (!Array.isArray(pinnedSigners) || pinnedSigners.length > LIMITS.maxPinnedSigners) return undefined;
+      pins = [];
+      for (let i = 0; i < pinnedSigners.length; i++) {
+        const k: unknown = pinnedSigners[i];
+        if (typeof k !== 'string' || !PINNED_KEY_RE.test(k)) return undefined;
+        pins.push(k.toLowerCase());
+      }
+    }
+    return {
+      pinnedSigners: pins === undefined ? undefined : Object.freeze(pins),
+      requirePinnedSigner: requirePinnedSigner === true,
+    };
+  } catch {
+    return undefined;
+  }
 }
 
 function sha256Tag(text: string): string {
@@ -232,7 +321,10 @@ function failCode<T>(code: P04ErrorCode): ModuleResult<T> {
   return fail<T>(code, retryable(code));
 }
 
-function validateDeps(deps: ProviderDeps): { linkBase: string; sinks: ReadonlySet<InvoiceArtifactSink> } {
+function validateDeps(deps: ProviderDeps): {
+  linkBase: string;
+  sinks: ReadonlyMap<InvoiceArtifactSink, SinkRecord>;
+} {
   if (typeof deps.clock !== 'function' || typeof deps.currentSessionEpoch !== 'function')
     throw new TypeError('P04 provider: clock and currentSessionEpoch are required');
   const base = validateLinkBaseUrl(deps.linkBaseUrl);
@@ -240,24 +332,32 @@ function validateDeps(deps: ProviderDeps): { linkBase: string; sinks: ReadonlySe
   if (deps.scryptN !== undefined && !SCRYPT_ALLOWED_N.includes(deps.scryptN))
     throw new TypeError('P04 provider: scryptN outside the invoice-schema allow-list');
   const ids = new Set<string>();
-  const sinks = new Set<InvoiceArtifactSink>();
+  const sinks = new Map<InvoiceArtifactSink, SinkRecord>();
   for (const sink of deps.sinks) {
+    if (typeof sink !== 'object' || sink === null) throw new TypeError('P04 provider: invalid sink');
+    // Snapshot: identity stays the binding, but id, media and deliver are fixed at registration.
+    const { sinkId, media, deliver } = sink as unknown as Record<string, unknown>;
     if (
-      typeof sink !== 'object' ||
-      sink === null ||
-      typeof sink.sinkId !== 'string' ||
-      !SINK_ID_RE.test(sink.sinkId) ||
-      typeof sink.deliver !== 'function' ||
-      !Array.isArray(sink.media) ||
-      sink.media.length === 0 ||
-      !(sink.media as readonly unknown[]).every(
+      typeof sinkId !== 'string' ||
+      !SINK_ID_RE.test(sinkId) ||
+      typeof deliver !== 'function' ||
+      !Array.isArray(media) ||
+      media.length === 0 ||
+      !(media as readonly unknown[]).every(
         (m) => typeof m === 'string' && (MEDIA as readonly string[]).includes(m),
       )
     )
       throw new TypeError('P04 provider: invalid sink');
-    if (ids.has(sink.sinkId)) throw new TypeError('P04 provider: duplicate sinkId');
-    ids.add(sink.sinkId);
-    sinks.add(sink);
+    if (ids.has(sinkId)) throw new TypeError('P04 provider: duplicate sinkId');
+    ids.add(sinkId);
+    sinks.set(
+      sink,
+      Object.freeze({
+        sinkId,
+        media: Object.freeze([...(media as readonly ExportMedium[])]),
+        deliver: deliver as SinkRecord['deliver'],
+      }),
+    );
   }
   return { linkBase: base.value, sinks };
 }
@@ -278,9 +378,20 @@ export function createOfflineInvoiceProvider(deps: ProviderDeps): OfflineInvoice
   /** Incremented by every full disposal (lock or epoch change); in-flight guards compare against it. */
   let generation = 0;
   let kdfBusy = false;
-  const rng = deps.rng;
+  const rng = deps.unsafeTestRng;
 
-  const now = (): number => deps.clock();
+  /** Reads the injected clock; a throw or any reading outside [MIN_CLOCK_MS, MAX_EPOCH_MS] fails closed as +∞. */
+  function now(): number {
+    let t: unknown;
+    try {
+      t = deps.clock();
+    } catch {
+      return Number.POSITIVE_INFINITY;
+    }
+    return typeof t === 'number' && Number.isSafeInteger(t) && t >= MIN_CLOCK_MS && t <= MAX_EPOCH_MS
+      ? t
+      : Number.POSITIVE_INFINITY;
+  }
 
   /** Session replacement invalidates every handle issued under the previous epoch. */
   function syncEpoch(): void {
@@ -296,42 +407,27 @@ export function createOfflineInvoiceProvider(deps: ProviderDeps): OfflineInvoice
   }
 
   function purgeExpiredPreviews(at: number): void {
-    for (const [id, p] of previews) if (at >= p.validUntilMs) previews.delete(id);
-  }
-
-  function contextError(ctx: OperationContext): P04ErrorCode | undefined {
-    if (
-      typeof ctx !== 'object' ||
-      ctx === null ||
-      typeof ctx.operationId !== 'string' ||
-      !OPERATION_ID_RE.test(ctx.operationId) ||
-      !Number.isSafeInteger(ctx.sessionEpoch) ||
-      typeof ctx.signal !== 'object' ||
-      ctx.signal === null ||
-      typeof ctx.signal.aborted !== 'boolean' ||
-      !Number.isSafeInteger(ctx.deadlineMs)
-    )
-      return 'CONTEXT_INVALID';
-    return undefined;
+    for (const [id, p] of previews) if (at >= p.validUntilMs || anyAborted(p.signals)) previews.delete(id);
   }
 
   /** Validates the context and returns a guard that rechecks epoch, cancellation and the capped deadline. */
   function begin(ctx: OperationContext): ModuleResult<Guard> {
-    const bad = contextError(ctx);
-    if (bad !== undefined) return failCode(bad);
+    const snapshot = readContext(ctx);
+    if (snapshot === undefined) return failCode('CONTEXT_INVALID');
+    const startMs = now();
+    if (startMs === Number.POSITIVE_INFINITY) return failCode('INTERNAL');
     syncEpoch();
-    const { operationId, sessionEpoch, signal } = ctx;
-    const deadline = Math.min(ctx.deadlineMs, now() + LIMITS.operationBudgetMs);
+    const { sessionEpoch, signal } = snapshot;
+    const deadline = Math.min(snapshot.deadlineMs, startMs + LIMITS.operationBudgetMs);
     const startGeneration = generation;
     const guard: Guard = {
-      operationId,
-      sessionEpoch,
-      signal,
+      ...snapshot,
+      startMs,
       check() {
         // lock() without an epoch change still invalidates every in-flight operation.
         if (sessionEpoch !== deps.currentSessionEpoch() || startGeneration !== generation)
           return 'STALE_SESSION';
-        if (signal.aborted) return 'CANCELLED';
+        if (isAborted(signal)) return 'CANCELLED';
         if (now() >= deadline) return 'DEADLINE';
         return undefined;
       },
@@ -353,7 +449,12 @@ export function createOfflineInvoiceProvider(deps: ProviderDeps): OfflineInvoice
     fragment: string,
     verified: VerifiedArtifact | undefined,
   ): ModuleResult<SecretHandle> {
-    const entry: ArtifactEntry = { fragment, artifactDigest: sha256Tag(fragment), verified };
+    const entry: ArtifactEntry = {
+      fragment,
+      artifactDigest: sha256Tag(fragment),
+      verified,
+      privateFields: undefined,
+    };
     return issue('artifact', entry);
   }
 
@@ -446,7 +547,7 @@ export function createOfflineInvoiceProvider(deps: ProviderDeps): OfflineInvoice
       const started = begin(ctx);
       if (!started.ok) return started;
       const guard = started.value;
-      const startMs = now();
+      const startMs = guard.startMs;
       const valid = validateDraft(draft, startMs);
       if (!valid.ok) return valid;
       const d = valid.value;
@@ -487,6 +588,8 @@ export function createOfflineInvoiceProvider(deps: ProviderDeps): OfflineInvoice
         // Recheck after the await: a lock, cancellation, seller replacement or deadline discards the result.
         const late = guard.check();
         if (late !== undefined) return failCode(late);
+        // A signer revoked while encrypting wins over the in-flight result.
+        if (registry.resolve<KeyEntry>(signer, 'signing-key') !== key) return failCode('INVALID_HANDLE');
         if (!fragment.startsWith(FRAGMENT_PREFIX)) return failCode('INTERNAL');
         const disclosureCodes = disclosureCodesFor(d.protection, d.removedPrivateFields);
         const verified: VerifiedArtifact = {
@@ -517,7 +620,7 @@ export function createOfflineInvoiceProvider(deps: ProviderDeps): OfflineInvoice
       }
     },
 
-    async open(artifact, passphrase, ctx, options = {}) {
+    async open(artifact, passphrase, ctx, options) {
       const started = begin(ctx);
       if (!started.ok) return started;
       const guard = started.value;
@@ -528,9 +631,9 @@ export function createOfflineInvoiceProvider(deps: ProviderDeps): OfflineInvoice
         pass = registry.resolve<PassphraseEntry>(passphrase, 'passphrase');
         if (pass === undefined) return failCode('INVALID_HANDLE');
       }
-      const pinned = options.pinnedSigners;
-      if (pinned !== undefined && (!Array.isArray(pinned) || !pinned.every((k) => typeof k === 'string')))
-        return failCode('CONTEXT_INVALID');
+      const policy = readOpenOptions(options);
+      if (policy === undefined) return failCode('CONTEXT_INVALID');
+      const pinned = policy.pinnedSigners;
       const usesKdf = pass !== undefined;
       if (usesKdf && kdfBusy) return failCode('BUSY');
       if (usesKdf) kdfBusy = true;
@@ -538,7 +641,7 @@ export function createOfflineInvoiceProvider(deps: ProviderDeps): OfflineInvoice
       try {
         const result = await openFragment(entry.fragment, {
           ...(pinned === undefined ? {} : { pinnedSigners: pinned }),
-          ...(options.requirePinnedSigner === true ? { requirePinnedSigner: true } : {}),
+          ...(policy.requirePinnedSigner ? { requirePinnedSigner: true } : {}),
           ...(pass === undefined ? {} : { passphrase: pass.value }),
         });
         if (result.status !== 'ok') return failCode('PASSPHRASE_REQUIRED');
@@ -570,13 +673,19 @@ export function createOfflineInvoiceProvider(deps: ProviderDeps): OfflineInvoice
       const hasPrivateFields = invoice.lineItems.length > 0 || invoice.memo !== undefined;
       let privateFields: SecretHandle | undefined;
       if (hasPrivateFields) {
-        const fields: RevealedPrivateFieldsV1 = Object.freeze({
-          ...(invoice.memo === undefined ? {} : { memo: invoice.memo }),
-          lineItems: Object.freeze(invoice.lineItems.map((li) => Object.freeze({ ...li }))),
-        });
-        const issued = issue('private-fields', { artifact, fields } satisfies PrivateFieldsEntry);
-        if (!issued.ok) return issued;
-        privateFields = issued.value;
+        const cached = entry.privateFields;
+        if (cached !== undefined && registry.resolve(cached, 'private-fields') !== undefined) {
+          privateFields = cached;
+        } else {
+          const fields: RevealedPrivateFieldsV1 = Object.freeze({
+            ...(invoice.memo === undefined ? {} : { memo: invoice.memo }),
+            lineItems: Object.freeze(invoice.lineItems.map((li) => Object.freeze({ ...li }))),
+          });
+          const issued = issue('private-fields', { artifact, fields } satisfies PrivateFieldsEntry);
+          if (!issued.ok) return issued;
+          entry.privateFields = issued.value;
+          privateFields = issued.value;
+        }
       }
       const amount =
         invoice.amountPolicy.mode === 'fixed_token'
@@ -586,30 +695,48 @@ export function createOfflineInvoiceProvider(deps: ProviderDeps): OfflineInvoice
               currency: invoice.fiat.currency,
               minorUnits: invoice.fiat.minorUnits,
             });
-      return ok(
-        Object.freeze({
-          version: 1 as const,
-          validation: 'offline-structural' as const,
-          invoiceVersion: invoice.v,
-          canonicalDigest,
-          artifactDigest: entry.artifactDigest,
-          chainId: String(invoice.chainId),
-          assetId: invoice.token,
-          amount,
-          recipientMetaAddress: invoice.metaAddress,
-          feePolicy: invoice.feePolicy,
-          referenceCurrency: invoice.fiat.currency,
-          expiresAt: legacySecondsToEpochMs(invoice.expiresAt),
-          expiry: expired(invoice, now()) ? ('expired' as const) : ('unexpired' as const),
-          signature: 'valid' as const,
-          signerKey: invoice.signer,
-          signerPinned: parsed.verification.signerPinned,
-          protection,
-          hasPrivateFields,
-          privateFields,
-          disclosureCodes,
+      const buffer = invoice.bufferPolicy;
+      const opened: OpenedInvoiceV1 = Object.freeze({
+        version: 1 as const,
+        validation: 'offline-structural' as const,
+        invoiceVersion: invoice.v,
+        canonicalDigest,
+        artifactDigest: entry.artifactDigest,
+        chainId: String(invoice.chainId),
+        assetId: invoice.token,
+        amount,
+        recipientMetaAddress: invoice.metaAddress,
+        feePolicy: invoice.feePolicy,
+        referenceCurrency: invoice.fiat.currency,
+        fiat: Object.freeze({ currency: invoice.fiat.currency, minorUnits: invoice.fiat.minorUnits }),
+        quote: Object.freeze({
+          source: invoice.quote.source,
+          timestampMs: legacySecondsToEpochMs(invoice.quote.timestamp),
+          expiresAtMs: legacySecondsToEpochMs(invoice.quote.expiresAt),
+          maxSlippageBps: invoice.quote.maxSlippageBps,
         }),
-      );
+        tax: Object.freeze({ rateBps: invoice.tax.rateBps, minorUnits: invoice.tax.minorUnits }),
+        bufferPolicy:
+          buffer === undefined
+            ? undefined
+            : Object.freeze({
+                accepted: buffer.accepted,
+                maxWei: buffer.maxWei,
+                minWei: buffer.minWei,
+                refund: buffer.refund,
+              }),
+        expiresAt: legacySecondsToEpochMs(invoice.expiresAt),
+        expiry: expired(invoice, now()) ? ('expired' as const) : ('unexpired' as const),
+        signature: 'valid' as const,
+        signerKey: invoice.signer,
+        signerPinned: parsed.verification.signerPinned,
+        protection,
+        hasPrivateFields,
+        privateFields,
+        disclosureCodes,
+      });
+      markAuthenticOpened(opened);
+      return ok(opened);
     },
 
     revealPrivateFields(handle, ctx) {
@@ -628,8 +755,9 @@ export function createOfflineInvoiceProvider(deps: ProviderDeps): OfflineInvoice
       if (entry === undefined) return failCode('INVALID_HANDLE');
       if (entry.verified === undefined) return failCode('ARTIFACT_UNVERIFIED');
       if (!MEDIA.includes(medium)) return failCode('MEDIUM_UNSUPPORTED');
-      if (!sinks.has(sink)) return failCode('SINK_NOT_REGISTERED');
-      if (!sink.media.includes(medium)) return failCode('MEDIUM_UNSUPPORTED');
+      const sinkRecord = sinks.get(sink);
+      if (sinkRecord === undefined) return failCode('SINK_NOT_REGISTERED');
+      if (!sinkRecord.media.includes(medium)) return failCode('MEDIUM_UNSUPPORTED');
       const at = now();
       if (expired(entry.verified.invoice, at)) return failCode('EXPIRED');
       purgeExpiredPreviews(at);
@@ -644,9 +772,11 @@ export function createOfflineInvoiceProvider(deps: ProviderDeps): OfflineInvoice
         payloadDigest: sha256Tag(payload.value.text),
         medium,
         sink,
+        sinkRecord,
         operationId: started.value.operationId,
         sessionEpoch: started.value.sessionEpoch,
         validUntilMs,
+        signals: Object.freeze([started.value.signal]),
       };
       previews.set(previewId, record);
       return ok(
@@ -656,7 +786,7 @@ export function createOfflineInvoiceProvider(deps: ProviderDeps): OfflineInvoice
           canonicalDigest: entry.verified.canonicalDigest,
           artifactDigest: entry.artifactDigest,
           payloadDigest: record.payloadDigest,
-          sinkId: sink.sinkId,
+          sinkId: sinkRecord.sinkId,
           medium,
           encodedBytes: utf8Length(payload.value.text),
           sessionEpoch: started.value.sessionEpoch,
@@ -674,6 +804,7 @@ export function createOfflineInvoiceProvider(deps: ProviderDeps): OfflineInvoice
       if (preview === undefined) return failCode('PREVIEW_UNKNOWN');
       // Single use: any authorization attempt consumes the preview, so a failed approval must preview again.
       previews.delete(previewId);
+      if (anyAborted(preview.signals)) return failCode('CANCELLED');
       if (preview.operationId !== started.value.operationId) return failCode('CONTEXT_INVALID');
       if (preview.sessionEpoch !== started.value.sessionEpoch) return failCode('STALE_SESSION');
       if (now() >= preview.validUntilMs) return failCode('EXPIRED');
@@ -686,7 +817,10 @@ export function createOfflineInvoiceProvider(deps: ProviderDeps): OfflineInvoice
       const entry = resolveArtifact(preview.artifact);
       if (entry === undefined) return failCode('INVALID_HANDLE');
       if (entry.artifactDigest !== preview.artifactDigest) return failCode('DIGEST_MISMATCH');
-      const grant: GrantEntry = { ...preview };
+      const grant: GrantEntry = {
+        ...preview,
+        signals: Object.freeze([...preview.signals, started.value.signal]),
+      };
       return issue('grant', grant);
     },
 
@@ -698,9 +832,11 @@ export function createOfflineInvoiceProvider(deps: ProviderDeps): OfflineInvoice
       // Consume first: a grant authorizes at most one delivery attempt, whatever happens next.
       registry.dispose(grant);
       if (g.artifact !== artifact) return failCode('GRANT_INVALID');
-      if (g.operationId !== started.value.operationId) return failCode('GRANT_INVALID');
+      // Cancelling the previewing or authorizing operation voids the grant, whatever context exports it.
+      if (g.operationId !== started.value.operationId || anyAborted(g.signals))
+        return failCode('GRANT_INVALID');
       if (g.sessionEpoch !== started.value.sessionEpoch) return failCode('STALE_SESSION');
-      if (g.sink !== sink || !sinks.has(sink)) return failCode('SINK_MISMATCH');
+      if (g.sink !== sink) return failCode('SINK_MISMATCH');
       const entry = resolveArtifact(artifact);
       if (entry === undefined) return failCode('INVALID_HANDLE');
       if (entry.verified === undefined) return failCode('ARTIFACT_UNVERIFIED');
@@ -713,7 +849,7 @@ export function createOfflineInvoiceProvider(deps: ProviderDeps): OfflineInvoice
       const late = started.value.check();
       if (late !== undefined) return failCode(late);
       try {
-        await sink.deliver(payload.value, started.value.signal);
+        await g.sinkRecord.deliver.call(sink, payload.value, started.value.signal);
       } catch {
         return failCode('SINK_FAILED');
       }

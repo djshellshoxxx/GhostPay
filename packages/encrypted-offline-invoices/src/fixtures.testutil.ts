@@ -102,7 +102,7 @@ export function harness(options: { seed?: string; rng?: boolean; scryptN?: numbe
     linkBaseUrl: BASE,
     sinks: [urlSink, fileSink, qrSink],
     scryptN: options.scryptN ?? 1 << 15,
-    ...(options.rng === false ? {} : { rng: seededRng(options.seed ?? 'p04') }),
+    ...(options.rng === false ? {} : { unsafeTestRng: seededRng(options.seed ?? 'p04') }),
   });
   return {
     provider,

@@ -311,7 +311,7 @@ describe('stress: epoch flip storm', () => {
       },
       linkBaseUrl: BASE,
       sinks: [sink],
-      rng: seededRng(`storm-${flipAtCall}`),
+      unsafeTestRng: seededRng(`storm-${flipAtCall}`),
     });
     const ctx = (id = 'op-1') => ({
       operationId: id,
@@ -373,7 +373,7 @@ describe('stress: epoch flip storm', () => {
       },
       linkBaseUrl: BASE,
       sinks: [sink],
-      rng: seededRng('rel'),
+      unsafeTestRng: seededRng('rel'),
     });
     return {
       provider,
