@@ -5432,3 +5432,16 @@ respective owners. Use disposable fixtures and record only sanitized results.
 ## November 27 audit — approved Pages payment origin
 
 Worker Codex origin, branch `audit/nov27-origin-87060`, base `b890a76603b924829fdbe2b4fb2c5626f0cf4e36`. Own the Pages build origin, lean manifest and wallet gates, smoke origin checks, corresponding workflow arguments, docs and regressions. Preserve the signed manifest, on-chain read-back, shared-testnet decision and explicit local fixture. Acceptance requires zero wallet requests on origin mismatch, working approved-origin payment and manifest-free demo, and an independent post-deployment origin check. Coordinate workflow hunks with the deployment archive worker.
+
+## 2026-12-03 — P04 encrypted authenticated offline invoices, isolated dormant provider (future only)
+
+Worker: Claude Code P04 coordinator session. Branch `nodata/laughing-mccarthy-gtocg7` (this session's designated
+branch; stands in for the requested `future/p04-invoice-privacy-isolated`), base main
+`09af80e3412f94eda138c331cc270cfe7b6de1aa`. Spec source: `future/p04-encrypted-offline-invoices` @ `3090069a`
+(docs only; preserved, not modified). P04 is not one of the ten stopped products; encrypted invoices are retained
+shared core. Owned paths: new `packages/encrypted-offline-invoices/**`, its `package-lock.json` workspace entry,
+the generated package map and THIRD_PARTY tables only as regenerated for that workspace, and this entry. Not owned:
+`packages/invoice-schema` formats, `apps/web`, contracts, scanner, key derivation, recovery formats, fees, CI.
+Acceptance: dormant (no app imports it; lean closure test unchanged), reuses invoice-schema envelopes byte-for-byte,
+strict bounded draft/import validation, handle/grant/sink export gating, session/cancel/deadline rechecks,
+P04-A01..A13 mapped to tests or recorded as pending, independent review, no new third-party dependency.
