@@ -5599,3 +5599,8 @@ claim. HOLD and OWNER DECISION rows (including #829 P04, #830 P06, #800/#821/#82
 exact-head hosted CI green on #832 before merge, local affected checks plus web build/bundle scan, independent review of
 each merged change; no stopped-product activation, deployment, live RPC or real-funds test.
 ---
+## 2026-12-03 — misc security salvage (#837)
+
+Worker W-J, branch `salvage/misc-security-20261203`, base `09af80e3412f94eda138c331cc270cfe7b6de1aa`. Own only
+`scripts/automation/integration-lock.mjs`, `scripts/tests/integration-lock.test.mjs` and one Pay.test.tsx case. Draft PR
+#837; lead alone merges and never touches the real lock ref from this work.
