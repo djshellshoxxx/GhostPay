@@ -59,7 +59,7 @@ describe('createI18n', () => {
     expect(i.locales).toEqual(['en', 'es', 'ar']);
     expect(i.negotiate(['ar-EG']).locale).toBe('ar');
     expect(i.translator('ar').dir).toBe('rtl');
-    expect(i.translator('ar').t('a', { x: 'q' })).toBe('ا ⁨q⁩');
+    expect(i.translator('ar').t('a', { x: 'q' })).toBe('ا \u2068q\u2069');
     expect(i.translator('???').locale).toBe('en');
     expect(i.has('es', 'a')).toBe(true);
     expect(i.has('es', 'b')).toBe(false);

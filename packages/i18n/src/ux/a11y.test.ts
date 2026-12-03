@@ -20,7 +20,7 @@ describe('buildAccessibleName', () => {
     expect(buildAccessibleName({ label: '  Copy\n address ' })).toBe('Copy address');
   });
   it('strips bidi and controls, caps length', () => {
-    expect(buildAccessibleName({ label: 'a‮b\u0000' })).toBe('ab');
+    expect(buildAccessibleName({ label: 'a\u202eb\u0000' })).toBe('ab');
     const n = buildAccessibleName({ label: 'x'.repeat(500) });
     expect(n).toHaveLength(160);
     expect(n.endsWith('…')).toBe(true);

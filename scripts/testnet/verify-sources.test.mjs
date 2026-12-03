@@ -1,12 +1,14 @@
 // node --test scripts/testnet/verify-sources.test.mjs   (needs `cast` on PATH; no network: forge is a recording stub)
+// Without `cast` the tests skip with a reason, unless CI or REQUIRE_FOUNDRY=1 is set: then they fail (see foundry-gate.mjs).
 // SUPPLY-CHAIN-CI-06: manifest-derived strings must never reach a shell, and must be validated strictly.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
-import { after, test } from 'node:test';
+import { after, test as baseTest } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { castAvailable, foundryGate } from './foundry-gate.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const script = resolve(here, 'verify-sources.sh');
@@ -14,6 +16,12 @@ const good = JSON.parse(readFileSync(resolve(here, '../../deployments/31337.json
 const tmp = mkdtempSync(join(tmpdir(), 'verify-sources-'));
 after(() => rmSync(tmp, { recursive: true, force: true }));
 let n = 0;
+const toolPath = `${process.env.PATH ?? ''}:/root/.foundry/bin`;
+const gate = foundryGate({ env: process.env, hasCast: castAvailable(toolPath) });
+const test = (name, fn) => baseTest(name, { skip: gate.skip }, (t) => {
+  if (gate.fail !== false) assert.fail(gate.fail);
+  return fn(t);
+});
 
 // Fake repo root (script derives ROOT from its own path) with one manifest and a recording forge stub.
 function run(manifest, env = {}) {
@@ -28,7 +36,7 @@ function run(manifest, env = {}) {
   writeFileSync(join(root, 'bin/forge'), `#!/usr/bin/env bash\nprintf '%s\\n' "$*" >> "${log}"\n`);
   chmodSync(join(root, 'bin/forge'), 0o755);
   const r = spawnSync('bash', [join(root, 'scripts/testnet/verify-sources.sh'), '31337'], {
-    env: { PATH: `${join(root, 'bin')}:${process.env.PATH}:/root/.foundry/bin`, HOME: process.env.HOME ?? '/tmp', ...env },
+    env: { PATH: `${join(root, 'bin')}:${toolPath}`, HOME: process.env.HOME ?? '/tmp', ...env },
     encoding: 'utf8',
   });
   return { ...r, root, forgeCalls: existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n') : [] };

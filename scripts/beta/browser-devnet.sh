@@ -104,12 +104,12 @@ if [ "$MODE" = "pages" ]; then
   echo "== playwright (GitHub Pages artifact on http://localhost:$PAGES_PORT/GhostPay/ against $RPC_URL)"
   cd "$ROOT/apps/web"
   GHOSTPAY_DEVNET_STATE="$WORK/devnet.json" GHOSTPAY_PAGES_OUT="$WORK/pages" GHOSTPAY_PAGES_WEB_PORT="$PAGES_PORT" \
-    npx playwright test -c playwright.pages-devnet.config.ts
+    npx --no -- playwright test -c playwright.pages-devnet.config.ts
   echo "browser-devnet: PASS (pages)"
 else
 echo "== playwright (built app on http://localhost:$WEB_PORT against $RPC_URL)"
 cd "$ROOT/apps/web"
 GHOSTPAY_DEVNET_STATE="$WORK/devnet.json" GHOSTPAY_DEVNET_DIST="$WORK/dist" GHOSTPAY_DEVNET_WEB_PORT="$WEB_PORT" \
-  npx playwright test -c playwright.devnet.config.ts
+  npx --no -- playwright test -c playwright.devnet.config.ts
 echo "browser-devnet: PASS"
 fi
