@@ -155,6 +155,25 @@ export function scanSourceSinks(text, fileName) {
 }
 
 /** Scans a built `dist` directory (and optionally the app source tree) and returns a list of problems. */
+/**
+ * Vite builds its whole `import.meta.env` object as `{BASE_URL, MODE, DEV, PROD, SSR, ...every VITE_* value}`.
+ * Any source that passes, spreads or indexes `import.meta.env` (instead of reading one dotted name) makes that object
+ * appear in the emitted bundle together with every `VITE_*` value, whether or not the build sets any. The four fixed
+ * keys are the fingerprint: all of BASE_URL, MODE, DEV and PROD as object keys within one short window, in any order,
+ * quoted or not (minified `{BASE_URL:"./",DEV:!1,...}` or unminified `{"BASE_URL":"/",...}`). Individual
+ * `VITE_*` names are deliberately not banned: a legitimate object such as `{VITE_EMBED_IFRAME:...}` is one named value.
+ */
+const ENV_OBJECT_KEY = /(?<![\w$.])["'`]?MODE["'`]?\s*:/g;
+const ENV_OBJECT_WINDOW = 400;
+export function hasViteEnvObject(text) {
+  for (const m of text.matchAll(ENV_OBJECT_KEY)) {
+    const around = text.slice(Math.max(0, m.index - ENV_OBJECT_WINDOW), m.index + ENV_OBJECT_WINDOW);
+    if ((/(?<![\w$.])["'`]?BASE_URL["'`]?\s*:/.test(around)) && (/(?<![\w$.])["'`]?DEV["'`]?\s*:/.test(around))
+      && (/(?<![\w$.])["'`]?PROD["'`]?\s*:/.test(around))) return true;
+  }
+  return false;
+}
+
 export function scanBundle(distDir, srcDir, viteConfigPath, approvedOrigin) {
   const problems = [];
   if (!existsSync(distDir)) return [`dist directory not found: ${distDir}`];
@@ -164,6 +183,9 @@ export function scanBundle(distDir, srcDir, viteConfigPath, approvedOrigin) {
   for (const f of files) {
     const r = rel(f);
     if (r.endsWith('.map')) problems.push(`${r}: source map emitted`);
+    if (/\.(js|mjs|html)$/.test(r) && hasViteEnvObject(readFileSync(f, 'utf8'))) {
+      problems.push(`${r}: Vite import.meta.env object inlined (a source passes or indexes the whole env, leaking every VITE_* value)`);
+    }
     if (/\.(js|mjs|css)$/.test(r)) {
       const text = readFileSync(f, 'utf8');
       if (/sourceMappingURL/.test(text)) problems.push(`${r}: sourceMappingURL reference`);
