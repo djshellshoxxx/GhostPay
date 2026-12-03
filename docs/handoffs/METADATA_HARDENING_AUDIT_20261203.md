@@ -79,11 +79,14 @@ Run in `packages/metadata-hardening` unless noted.
 
 - **Same PR, same branch:** #813, branch `claude/dazzling-johnson-6g96er`. This builds on top of the five-lens review above; nothing in it was rewritten.
 - **Second pass:** four AI lenses (cryptography, EVM, web and settings). 21 code and test findings were fixed test-first; overlaps with the first pass were kept as tests. Details: "Second pass" in `packages/metadata-hardening/docs/audit-20261203.md`.
-- **Independent re-verification:** a separate agent that wrote none of the fixes re-checked them. It found six bypasses (one Medium: SRI token separators), four claim mismatches and two nits. All are fixed in `68956b2c`..`db17c199`; see "Independent re-verification of the second pass" in the same report.
-- **Verification at `db17c199`:**
-  - 50 test files, 651 tests, coverage 99.69/99.11/100/100.
+- **Independent re-verification, two rounds:** a separate agent that wrote none of the fixes re-checked them.
+  - Round 1 found six bypasses (one Medium: SRI token separators), four claim mismatches and two nits, fixed in `68956b2c`..`db17c199`.
+  - Round 2 confirmed those closed except the meta referrer lint, and found three more Low issues and three Info items, fixed in `f9ba466c` and `496cf669`.
+  - See "Independent re-verification of the second pass" and "Second re-verification" in the same report.
+- **Verification at `496cf669`:**
+  - 50 test files, 659 tests, coverage 99.69/99.11/100/100.
   - Typecheck, lint and build clean; derive vectors current.
-  - Chromium smoke exit 0 (B 50, C 24).
+  - Chromium smoke exit 0 (B 51, C 24).
   - Secret scan, package map, action pins and agent script tests clean.
   - Firefox and WebKit run in the hosted `metadata-hardening-smoke` job.
 - **Behaviour changes for callers:** README "2026-12-03 second pass". New exports: `pruneSeen`, `coarsenQuoteExpiry`. New lint reason: `FORM_TARGET`. `requireInput` and `resolveRng` are no longer exported.
