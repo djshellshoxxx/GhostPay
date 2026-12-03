@@ -120,14 +120,8 @@ function assertDisclosedRelayer(chainId: number, relayerUrl: string): void {
     requireInput(chainId === 31337, 'manifest relayerUrl is required outside the local chain');
     return;
   }
-  let url: URL | undefined;
-  try {
-    url = new URL(relayerUrl);
-  } catch {
-    url = undefined;
-  }
-  requireInput(url !== undefined && url.protocol === 'https:' && url.origin === DISCLOSED_RELAYER_ORIGIN,
-    'manifest relayerUrl must be the disclosed HTTPS relayer origin');
+  // Exact string match: the SDK receives this value verbatim, so no path, trailing slash or alternate spelling.
+  requireInput(relayerUrl === DISCLOSED_RELAYER_ORIGIN, 'manifest relayerUrl must be the disclosed HTTPS relayer origin');
 }
 
 /** @internal Builds one SDK instance and wraps it as a {@link ZamaSession}. Raw errors are mapped by the caller. */

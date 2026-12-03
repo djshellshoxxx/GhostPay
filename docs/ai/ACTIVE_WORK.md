@@ -701,6 +701,10 @@ Acceptance: advisory only (never blocks or authorizes a wallet action); no RPC, 
 
 # P13 confidential-amounts — fuzz, stress, QA, security audit, bug search — 2026-11-25
 
+> **Superseded (2026-12-03).** This claim's work was ported to main via PR #844 (`privacy/p13-audit-fixes-20261203`);
+> branch `nodata/eloquent-shannon-gfv6t9` / PR #678 is historical.
+
+
 Worker: Claude Code session `nodata/eloquent-shannon-gfv6t9` (restarted from main `69485773` after #642 merged).
 Owned paths: new test files under `packages/confidential-amounts/src/future/p13/` and `packages/confidential-amounts/src/`
 (fuzz/stress/differential only), `packages/confidential-amounts/browser/**`, focused fixes for confirmed findings inside

@@ -95,9 +95,12 @@ Spec: `docs/future/modules/P13-confidential-amounts/SPEC.md`; record: `.../IMPLE
   zero address, as `parseAddress`/`parseNonZeroAddress` do (independent review of #840, 2026-12-03).
 - **P13-14 Lead review of #844 (2026-12-03).** (a) `update` makes a recorded `evidence.txHash` permanent: later evidence
   carries it forward and a different hash is refused (`P13_TRANSITION`), so import (A1) no longer counts a legitimate
-  submitted -> verified/reverted progression as a conflict. (b) The import record cap counts growth only; an import that
-  inserts nothing is allowed in an over-cap store. (c) The SDK port refuses a manifest `relayerUrl` that is not the
-  disclosed HTTPS relayer origin (empty only on the local chain). (d) `interpretEvidence` does not derive its pins: callers
+  submitted -> verified/reverted progression as a conflict. Backups written before this fix whose later evidence dropped
+  the hash still import as conflicts (the local copy is kept); recover by re-interpreting evidence locally. Known
+  limitation (fail-closed): because the hash is permanent, a wallet speed-up/cancel replacement hash cannot be recorded
+  on the same record. (b) The import record cap counts growth only; an import that
+  inserts nothing is allowed in an over-cap store. (c) The SDK port refuses a manifest `relayerUrl` that is not exactly
+  the disclosed HTTPS relayer origin string (no path, trailing slash or other spelling; empty only on the local chain). (d) `interpretEvidence` does not derive its pins: callers
   must supply router/token from the reviewed manifest and stealth/handle from the stored plan (documented, not enforced
   in this dormant module). (e) A6 regressions assert structurally that no descriptors are built for oversized input;
   wall-clock bounds are sanity checks only.

@@ -288,7 +288,9 @@ describe('#844 review: the SDK only contacts the disclosed HTTPS relayer origin'
     return { code: err instanceof CtError ? err.code : 'other', loaded };
   }
 
-  it.each(['http://relayer.testnet.zama.org', 'https://relayer.example', 'https://relayer.testnet.zama.org.evil.example', 'not a url'])(
+  it.each(['http://relayer.testnet.zama.org', 'https://relayer.example', 'https://relayer.testnet.zama.org.evil.example', 'not a url',
+    'https://relayer.testnet.zama.org/', 'https://relayer.testnet.zama.org/v1', 'https://RELAYER.testnet.zama.org', 'https://relayer.testnet.zama.org:443',
+    'https://user@relayer.testnet.zama.org'])(
     'refuses %s before loading the SDK', async (url) => {
       expect(await openWith(11155111, url)).toEqual({ code: 'INVALID_INPUT', loaded: false });
     });
