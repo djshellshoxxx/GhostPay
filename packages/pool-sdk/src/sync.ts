@@ -2,6 +2,7 @@ import { getAddress, type Address, type Hex, type PublicClient } from 'viem';
 import { poolAbi } from './abi.js';
 import { assertPoolChain } from './chain.js';
 import { fail } from './errors.js';
+import { MAX_TREE_DEPTH, assertField } from './field.js';
 import { PoolTree } from './tree.js';
 
 interface EvtBase {
@@ -122,11 +123,27 @@ export class SyncedPool {
     return this.events.filter((e): e is RagequitEvt => e.kind === 'ragequit');
   }
 
-  /** Appends events (any order) up to `toBlock` and extends the tree. Events at or below `lastBlock` are refused. */
+  /** Appends events (any order) up to `toBlock` and extends the tree. Events outside `(lastBlock, toBlock]` are refused before mutation. */
   public append(events: readonly PoolEvt[], toBlock: bigint): void {
-    const sorted = [...events].sort(order);
+    // Retain snapshots of the primitive-valued event records, not caller-owned objects.
+    const sorted = events.map((e) => ({ ...e })).sort(order);
+    // Check the complete batch before modifying the mirror, including the tree's input guards.
+    let additions = 0;
+    let previous: PoolEvt | undefined;
     for (const e of sorted) {
       if (e.blockNumber <= this.lastBlock) fail('INVALID_INPUT', 'event at or below last synced block');
+      if (e.blockNumber > toBlock) fail('INVALID_INPUT', 'event above requested end block');
+      if (!Number.isSafeInteger(e.logIndex) || e.logIndex < 0) fail('INVALID_INPUT', 'invalid event log index');
+      // A log index identifies one event within a block, regardless of transaction or event kind.
+      if (previous !== undefined && previous.blockNumber === e.blockNumber && previous.logIndex === e.logIndex) fail('INVALID_INPUT', 'duplicate event position');
+      previous = e;
+      if (e.kind === 'deposit' || e.kind === 'withdraw') {
+        assertField(e.kind === 'deposit' ? e.commitment : e.newCommitment, 'leaf');
+        additions++;
+      }
+    }
+    if (this.tree.size + additions > 2 ** MAX_TREE_DEPTH) fail('INVALID_INPUT', 'tree full');
+    for (const e of sorted) {
       if (e.kind === 'deposit') this.tree.insert(e.commitment);
       else if (e.kind === 'withdraw') this.tree.insert(e.newCommitment);
       this.events.push(e);
@@ -185,15 +202,21 @@ export async function syncPool(rpc: PoolRpc, pool: Address, fromBlock: bigint, o
   const st = opts.prior ?? new SyncedPool(chainId, pool, fromBlock);
   if (st.chainId !== chainId || st.pool !== getAddress(pool)) fail('INVALID_INPUT', 'prior state is for another pool');
   const depth = opts.reorgDepth ?? 0n;
-  if (opts.prior !== undefined && depth > 0n) {
-    const back = st.lastBlock - depth;
-    st.rollbackTo(back < 0n ? -1n : back);
-  }
   const head = await rpc.getBlockNumber();
+  if (opts.prior !== undefined) {
+    const back = st.lastBlock - depth;
+    const checkpoint = depth > 0n ? (back < 0n ? -1n : back) : st.lastBlock;
+    // Do not report a mirror ahead of the observed head as synchronized, or rewind on a failed head lookup.
+    if (head < checkpoint) fail('ROOT_MISMATCH', 'RPC head below recovery checkpoint');
+    if (depth > 0n) st.rollbackTo(checkpoint);
+  }
   let start = st.lastBlock + 1n;
   while (start <= head) {
     const end = start + maxRange - 1n > head ? head : start + maxRange - 1n;
+    const tree = st.tree;
     const evts = await rpc.getPoolEvents({ pool: st.pool, fromBlock: start, toBlock: end });
+    // A concurrent rewind or advancement invalidates the range we requested.
+    if (st.lastBlock !== start - 1n || st.tree !== tree) fail('ROOT_MISMATCH', 'recovery mirror changed during log request');
     st.append(evts, end);
     start = end + 1n;
   }
@@ -201,11 +224,16 @@ export async function syncPool(rpc: PoolRpc, pool: Address, fromBlock: bigint, o
 }
 
 /**
- * Checks the local tree root is a root the pool still accepts (SP-SDK-4).
+ * Checks that the RPC reports the mirror's chain and that the pool still accepts the local root (SP-SDK-4).
  *
- * @throws PoolSdkError `ROOT_MISMATCH`.
+ * @throws PoolSdkError `WRONG_CHAIN` or `ROOT_MISMATCH`.
  * @security Run before proving: proving against a stale or forked tree wastes a proof and may leak timing.
  */
 export async function assertRootMatches(rpc: PoolRpc, st: SyncedPool): Promise<void> {
-  if (!(await rpc.isKnownRoot(st.pool, st.tree.root()))) fail('ROOT_MISMATCH', 'local tree root is not known to the pool');
+  const chainId = await rpc.getChainId();
+  assertPoolChain(chainId);
+  if (chainId !== st.chainId) fail('WRONG_CHAIN', 'RPC chain differs from recovery mirror');
+  const root = st.tree.root();
+  if ((await rpc.isKnownRoot(st.pool, root)) !== true) fail('ROOT_MISMATCH', 'local tree root is not known to the pool');
+  if (st.tree.root() !== root) fail('ROOT_MISMATCH', 'local tree changed during root check');
 }
