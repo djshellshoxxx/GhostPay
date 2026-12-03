@@ -7,7 +7,7 @@ import { keccak_256 } from '@noble/hashes/sha3.js';
 import { canonicalize } from '@ghostpay/invoice-schema';
 import { withScope, type SecretBox } from '@ghostpay/secret-box';
 import { assertNoSecrets, useSecret } from '../secrets.js';
-import type { ReceiptIssuanceRegistry } from '../exportGuard.js';
+import { normalizeStealthAddress, type ReceiptIssuanceRegistry } from '../exportGuard.js';
 import { proveDleq, verifyDleq } from '../dleq.js';
 import {
   addressOf,
@@ -461,7 +461,7 @@ export async function createStealthReceipt(input: CreateStealthReceiptInput): Pr
   const built = buildStealthReceiptWithAux(input);
   let mark: unknown;
   try {
-    mark = await reg.markIssued(built.stealthAddress);
+    mark = await reg.markIssued(normalizeStealthAddress(built.stealthAddress));
   } catch {
     throw new SelectiveDisclosureError('REGISTRY_UNAVAILABLE');
   }

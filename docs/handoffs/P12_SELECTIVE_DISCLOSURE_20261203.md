@@ -101,4 +101,6 @@ call `reserveStealthKeyExport` in F05/export with a durable, atomic registry (no
 
 R-D2 (independent review of `6d44d268`) found the first L2 guard keyed by chain (cross-chain bypass, medium), racy
 (check-then-record) and one-directional. Repaired: address-only key with case normalization, atomic two-way marks
-(`markIssued`/`markExported`), `RECEIPT_BLOCKED` when the key was exported first. Tests cover both orders and a race.
+(`markIssued`/`markExported`), `RECEIPT_BLOCKED` when the key was exported first. Tests cover both orders and a race. Re-review of the repair: resolved; open
+app-side residuals before mounting are per-device marks (restore/eviction), backfilling existing `apps/web`
+per-payment exports, and permanent reservations (DESIGN section 7).

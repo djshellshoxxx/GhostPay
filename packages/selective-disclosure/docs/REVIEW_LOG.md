@@ -74,6 +74,11 @@ Verdict: L1 and I4 resolved; L2 partial. Repaired in the following commit.
 API change: `recordIssued`/`hasIssued`/`assertStealthKeyExportAllowed` replaced by
 `markIssued`/`markExported`/`reserveStealthKeyExport`; new error code `RECEIPT_BLOCKED`.
 
+Re-review of the repair (`2240dd30`): all four resolved, no new fail-open path. Follow-ups: the issuer now passes
+the address through `normalizeStealthAddress` explicitly (was lowercase only by construction); per-device marks, the
+missing backfill of existing `apps/web` per-payment exports, and permanent reservations are documented as app-side
+residuals in DESIGN section 7 (open, block mounting).
+
 ## Not done
 
 - Human or professional cryptographic audit.

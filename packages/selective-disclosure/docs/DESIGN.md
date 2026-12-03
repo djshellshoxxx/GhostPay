@@ -303,6 +303,20 @@ registry (for example one IndexedDB readwrite transaction per mark). The in-memo
 which would silently re-allow the other direction. The package cannot enforce this for code that bypasses it; it is
 a guardrail, not a boundary. A receipt holder who copied `S` before the registry existed is out of scope.
 
+**Residuals the app must close before mounting (from review R-D2):**
+
+- *Per-device marks.* `q` derives from the seed, but marks live where the registry lives. A restore on another
+  device, cleared site data or browser storage eviction starts with no marks and would allow the second direction.
+  The app must either sync marks with the wallet backup, request persistent storage, or treat an empty registry on a
+  restored wallet as "unknown" and refuse both receipt issuance and per-payment export until marks are recovered.
+- *No backfill.* `apps/web` already exports per-payment stealth keys (`StealthExportPayment`) without this guard.
+  Before receipts are enabled, every past per-payment export must be recorded with `markExported`, or receipt
+  issuance must stay disabled for addresses whose export history is unknown. Master-key export (`StealthExportMaster`)
+  is a separate disclosure of `p_spend` itself and is not covered by this per-address guard.
+- *Reservations are permanent.* `reserveStealthKeyExport` is called before the export and cannot be undone; a
+  cancelled export still blocks receipts for that address. This fails closed by design. Release is not offered,
+  because the package cannot know whether the key was already shown.
+
 ### I4 No public randomness injection
 
 Salts, decoys and the DLEQ nonce `aux` always come from the platform CSPRNG. The public
