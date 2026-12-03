@@ -50,6 +50,10 @@ Ran in `packages/metadata-hardening` (2026-10-21): `npx vitest run --coverage` (
 
 AI-assisted self-review, not an independent audit. Five read-only lenses (cryptography; web and settings; EVM; Bitcoin; spec, claims and tests), 18 confirmed findings plus two found during re-verification (2 medium: tx-field allowlist bypass through inherited/hidden keys; `buildCsp` dropping `object-src`/`base-uri`/`form-action`/`worker-src`), all fixed with regression tests that fail before the fix. A separate agent re-verified them over four rounds and its bypasses of the first fixes were closed the same way. The Bitcoin items left open above (findings 8 and 9: PSBT parser round trip, silent-payment ordering) and BIP-326 are closed by tests added 2026-12-01. Details: [`packages/metadata-hardening/docs/audit-20261203.md`](../../../packages/metadata-hardening/docs/audit-20261203.md).
 
+## Second pass 2026-12-03 (PR #813)
+
+AI-assisted self-review, not an independent audit. Four lenses (cryptography; EVM; web and settings; Bitcoin, which stopped before reporting) from session `01Tj2Ycy7wPgFdvtV3S2yjZm`, checked against `558ca70b`. 21 code and test findings not covered by the five-lens review were fixed with tests that fail before the fix (1 high: `buildDirectPayment` sent the transfer before the announce, so a failed announce stranded funds; 3 medium: one derivation vector only, `quote.expiresAt` not coarsened, `verifySri` accepting algorithm names Chromium ignores). Copy and wiring corrections are included; CR-4 (tag mode not carried by the invoice) and I-3 (no view-only derivation) stay open. Details: "Second pass" in `packages/metadata-hardening/docs/audit-20261203.md`.
+
 ## Residual risk
 
 Nothing here hides payer, amount, token, time or router use. Effectiveness of every option against real analytics is unmeasured. New KDF unreviewed externally.

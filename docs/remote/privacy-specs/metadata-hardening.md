@@ -122,7 +122,7 @@ Recommended PoC preset ("hardened"): MH-ANN-1, TAG-1, AMT-1, INV-2, INV-3, WEB-1
 ### MH-TAG-2 Drop or mask the view tag
 
 - Default OFF. The router does not constrain `metadata[0]` ([R] CONTRACTS_SPEC section 1), so a sender may write any byte.
-- Variants: (a) constant `0x00`; (b) k-bit mask: write `tag & mask | random low bits` and scan with the same mask.
+- Variants: (a) constant `0x00`; (b) k-bit mask: write `tag & mask | random low bits` and scan with the same mask. Deviation (2026-12-03, PR #813): the package writes a CSPRNG byte instead of the constant in (a), because a constant `0x00` marks every such announcement (a real tag is `0x00` with probability 1/256). Scanners in `ignore` mode accept any byte, so detection is unchanged.
 - Hides: removes 8 (or k) bits of shared-secret hash from public data. Benefit is marginal [U]: no known attack uses the byte. Does NOT hide anything else.
 - Cost: scanner loses early reject: every announcement needs the point addition and address compare (the ECDH is needed either way). Interop break: any third-party ERC-5564 scanner that rejects on mismatched tag will never see the payment, so funds look lost in other wallets. `deriveStealthSecret` hard-fails on tag mismatch ([R] `stealth.ts:202`), so it needs a mode flag.
 - Dependencies/conflicts: breaks interoperability with MH-ANN-1's population benefit; incompatible with MH-SCAN-3 designs that rely on the tag as a bucket key.
