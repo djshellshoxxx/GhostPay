@@ -298,8 +298,9 @@ describe('guards', () => {
     const forged = Object.freeze({ role: 'view', purpose: VIEW_P, kind: 'check-announcement' });
     expect(await r.provider.use(h, VIEW_P, forged as never, r.ctx())).toMatchObject({ ok: false, code: 'OPERATION_UNKNOWN' });
     expect(await r.provider.use(h, VIEW_P, null as never, r.ctx())).toMatchObject({ ok: false, code: 'OPERATION_UNKNOWN' });
+    // The view handle is bound to the spend public key it was granted with; losing it is an identity change.
     r.port.publicOverride = (role) => (role === 'spend' ? undefined : r.keys.publicKey(role));
-    expect(await r.provider.use(h, VIEW_P, viewOp(), r.ctx())).toMatchObject({ ok: false, code: 'KEY_UNAVAILABLE' });
+    expect(await r.provider.use(h, VIEW_P, viewOp(), r.ctx())).toMatchObject({ ok: false, code: 'EPOCH_MISMATCH' });
   });
 
   it('refuses a handle issued by another provider and aborts/deadline during the run', async () => {

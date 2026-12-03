@@ -15,7 +15,7 @@ import {
   type OperationContext,
   type SecretHandle,
 } from './result.js';
-import { LIMITS, ROLE_SECRET_NEEDS, SPEND_HANDLE_MAX_TTL_MS, type SecretRole } from './roles.js';
+import { LIMITS, ROLE_PUBLIC_BINDING, ROLE_SECRET_NEEDS, SPEND_HANDLE_MAX_TTL_MS, type SecretRole } from './roles.js';
 
 export interface KeyRoleProviderOptions {
   readonly port: KeyMaterialPort;
@@ -93,7 +93,7 @@ export function createKeyRoleProvider(options: KeyRoleProviderOptions): KeyRoleP
     }
   };
   const keysChanged = (s: HandleState): boolean =>
-    ROLE_SECRET_NEEDS[s.role].some((r) => !sameBytes(s.publicKeys[r], safe(() => port.publicKey(r))));
+    ROLE_PUBLIC_BINDING[s.role].some((r) => !sameBytes(s.publicKeys[r], safe(() => port.publicKey(r))));
 
   /** Shared ctx gate: INVALID_INPUT, ABORTED, DEADLINE. */
   function gate(raw: unknown): ModuleResult<OperationContext> {
@@ -119,7 +119,7 @@ export function createKeyRoleProvider(options: KeyRoleProviderOptions): KeyRoleP
       const grantExpiry = Number(grant.value.expiresAt);
       if (grantExpiry <= t) return refuse('GRANT_EXPIRED');
       const publicKeys: Partial<Record<SecretRole, Uint8Array>> = {};
-      for (const needed of ROLE_SECRET_NEEDS[role as SecretRole]) {
+      for (const needed of ROLE_PUBLIC_BINDING[role as SecretRole]) {
         const key = port.publicKey(needed);
         if (key === undefined) return refuse('KEY_UNAVAILABLE');
         publicKeys[needed] = Uint8Array.from(key);
@@ -172,7 +172,8 @@ export function createKeyRoleProvider(options: KeyRoleProviderOptions): KeyRoleP
         return refuse('EPOCH_MISMATCH');
       }
       if (busy.has(state.role)) return refuse('BUSY');
-      const spendPub = entry.needsSpendPublic ? safe(() => port.publicKey('spend')) : undefined;
+      // The handle's bound identity, already proven equal to the port's current key by keysChanged above.
+      const spendPub = entry.needsSpendPublic ? state.publicKeys.spend : undefined;
       if (entry.needsSpendPublic && spendPub === undefined) return refuse('KEY_UNAVAILABLE');
       if (state.singleUse) state.consumed = true;
 

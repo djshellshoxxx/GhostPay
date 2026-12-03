@@ -59,6 +59,17 @@ export const ROLE_SECRET_NEEDS = Object.freeze({
   'invoice-sign': Object.freeze(['invoice-sign'] as const),
 } satisfies Readonly<Record<SecretRole, readonly SecretRole[]>>);
 
+/**
+ * Public keys a handle is bound to at acquire. Matching an announcement needs the spending PUBLIC key as well as the
+ * viewing secret, so a view handle is bound to both public keys: a key swap that a faulty port does not report as an
+ * epoch change still invalidates the handle instead of silently matching against another identity.
+ */
+export const ROLE_PUBLIC_BINDING = Object.freeze({
+  view: Object.freeze(['view', 'spend'] as const),
+  spend: Object.freeze(['spend', 'view'] as const),
+  'invoice-sign': Object.freeze(['invoice-sign'] as const),
+} satisfies Readonly<Record<SecretRole, readonly SecretRole[]>>);
+
 /** Roles whose handles are single-use and capped at {@link SPEND_HANDLE_MAX_TTL_MS} (spec section 6). */
 export const SINGLE_USE_ROLES: ReadonlySet<KeyRole> = new Set<KeyRole>(['spend']);
 

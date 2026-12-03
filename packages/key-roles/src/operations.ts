@@ -151,8 +151,12 @@ export function signReceiptOp(payload: unknown): ModuleResult<ScopedKeyOperation
  */
 export function verifyStealthControlOp(
   announcement: unknown,
+  options?: { readonly ignoreViewTag?: boolean },
 ): ModuleResult<ScopedKeyOperation<{ readonly controlled: true; readonly stealthAddress: string }>> {
   const snap = snapshotAnnouncement(announcement);
+  // Deep-scan parity with the production sweep (L4-02): the view tag is only a scan filter; control is still proven
+  // by deriveStealthSecret's address comparison, which ignoreViewTag never skips.
+  const ignoreViewTag = options?.ignoreViewTag === true;
   if (snap === undefined) return refuse('INVALID_INPUT');
   return make('verify-control', {
     role: 'spend',
@@ -160,9 +164,9 @@ export function verifyStealthControlOp(
     needsSpendPublic: true,
     run: (lent, pub) => {
       const viewingSecret = need(lent, 'view');
-      const derived = deriveStealthSecret(snap, { viewingSecret, spendingSecret: need(lent, 'spend') });
+      const derived = deriveStealthSecret(snap, { viewingSecret, spendingSecret: need(lent, 'spend') }, { ignoreViewTag });
       try {
-        const check = checkAnnouncement(snap, viewingSecret, pub.spend as CompressedPoint);
+        const check = checkAnnouncement(snap, viewingSecret, pub.spend as CompressedPoint, { ignoreViewTag });
         if (!check.matches) throw new Error('control not verified');
         return { controlled: true as const, stealthAddress: check.stealthAddress };
       } finally {
