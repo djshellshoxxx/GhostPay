@@ -119,7 +119,7 @@ describe('duplicate broadcast of an order whose first transaction is still unmin
     // The first order is now mined: on-chain nonceUsed is true (FakeChain kept it in `used`).
     const again = await call(s, 'POST', '/v1/sweep', bodies[0]);
     await settle();
-    expect({ status: again.status, code: errCode(again), sends: s.fake.sent.length }).toEqual({ status: 409, code: 'nonce_used', sends: 9 });
+    expect({ status: again.status, code: again.status === 200 ? 'none' : errCode(again), sends: s.fake.sent.length }).toEqual({ status: 409, code: 'nonce_used', sends: 9 });
   });
 });
 
@@ -207,7 +207,7 @@ describe('the in-flight guard follows the order, not the receipt lookups (verifi
     const sent = s.fake.sent.length;
     const again = await call(s, 'POST', '/v1/sweep', first.body);
     await settle();
-    expect({ status: again.status, code: errCode(again), sends: s.fake.sent.length }).toEqual({ status: 409, code: 'nonce_used', sends: sent });
+    expect({ status: again.status, code: again.status === 200 ? 'none' : errCode(again), sends: s.fake.sent.length }).toEqual({ status: 409, code: 'nonce_used', sends: sent });
   });
 
   it('a late receipt of the first, dropped send does not release the guard of the re-signed order that replaced it', async () => {
@@ -235,7 +235,7 @@ describe('the in-flight guard follows the order, not the receipt lookups (verifi
     s.fake.used.clear();
     const again = await call(s, 'POST', '/v1/sweep', second.body);
     await settle();
-    expect({ status: again.status, code: errCode(again), sends: s.fake.sent.length }).toEqual({ status: 409, code: 'nonce_used', sends: 2 });
+    expect({ status: again.status, code: again.status === 200 ? 'none' : errCode(again), sends: s.fake.sent.length }).toEqual({ status: 409, code: 'nonce_used', sends: 2 });
     expect(inflightSize(s)).toBe(1);
   });
 
@@ -249,8 +249,11 @@ describe('the in-flight guard follows the order, not the receipt lookups (verifi
     s.fake.lookup = null;
     s.clock.ms += 660_000; // 60 s past the 600 s deadline, inside the grace
     const duringGrace = await call(s, 'POST', '/v1/sweep', (await prepare(s, { nonce: 800n })).body);
-    expect({ status: duringGrace.status, code: errCode(duringGrace) }).toEqual({ status: 409, code: 'nonce_used' });
-    s.clock.ms += 120_000; // now 180 s past the deadline, outside the grace
+    expect({ status: duringGrace.status, code: duringGrace.status === 200 ? 'none' : errCode(duringGrace) }).toEqual({ status: 409, code: 'nonce_used' });
+    s.clock.ms += 60_000; // exactly the deadline plus 120 s: the entry is still kept
+    const atBoundary = await call(s, 'POST', '/v1/sweep', (await prepare(s, { nonce: 800n })).body);
+    expect({ status: atBoundary.status, code: atBoundary.status === 200 ? 'none' : errCode(atBoundary) }).toEqual({ status: 409, code: 'nonce_used' });
+    s.clock.ms += 1; // one millisecond later it is released
     s.fake.receipt = { status: 'success', gasUsed: 100_000n };
     const afterGrace = await call(s, 'POST', '/v1/sweep', (await prepare(s, { nonce: 800n })).body);
     expect(afterGrace.status).toBe(200);

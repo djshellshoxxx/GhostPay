@@ -264,7 +264,7 @@ describe('DailyBudget', () => {
     expect(DailyBudget.prototype.charge.length).toBe(1);
   });
 
-  it('saturates at the largest wei the state journal can store instead of growing without bound', () => {
+  it("saturates at 2^256 - 1 (78 digits, within the state journal's 78-digit wei field) instead of growing without bound", () => {
     const b = new DailyBudget(100n, () => 0);
     b.charge(2n ** 256n);
     b.charge(2n ** 256n);
