@@ -10,6 +10,8 @@ const UINT48_MAX = (1 << 24) * (1 << 24) - 1;
 const MIN_PLAUSIBLE_NOW_SEC = 1_600_000_000;
 /** `nowSec` must be below 2^32 (year 2106): rejects millisecond clocks such as `Date.now()`. */
 const MAX_PLAUSIBLE_NOW_SEC_EXCLUSIVE = 2 ** 32;
+/** Upper bound (bytes) on any proof GhostPay puts in calldata, for every backend. */
+export const MAX_PROOF_BYTES = 65_536;
 
 /** @internal {@link parseAddress} that also refuses the zero address (a burn target or an empty receiver). */
 export function parseNonZeroAddress(value: string, label: string): Address {
@@ -31,6 +33,20 @@ function assertAnyCtChain(chainId: number): void {
 export function assertAmount(amount: bigint, label: string, allowZero: boolean): void {
   requireInput(typeof amount === 'bigint', `${label} must be a bigint`);
   requireInput(amount >= (allowZero ? 0n : 1n) && amount <= UINT64_MAX, `${label} out of range for euint64`);
+}
+
+/**
+ * Backend-neutral guard for proof bytes placed in calldata (`inputProof`, `decryptionProof`): a non-empty,
+ * even-length `0x` hex string of at most {@link MAX_PROOF_BYTES} bytes. Backend-specific structure (CT-1:
+ * `backends/zama-proof.ts`) is checked by the backend before encoding. GhostPay never builds an empty-proof
+ * `payConfidential` (an empty proof lets the router reuse any handle it is allowed on) or `finalizeUnwrap`
+ * (KMSVerifier refuses it).
+ * @throws {CtError} `INVALID_INPUT` (also for `undefined`, numbers and other non-strings, instead of a raw viem error).
+ */
+export function assertProofBytes(value: unknown, label: string): asserts value is Hex {
+  requireInput(typeof value === 'string', `${label} must be a hex string`);
+  requireInput(value.length <= 2 + 2 * MAX_PROOF_BYTES, `${label} exceeds ${MAX_PROOF_BYTES} bytes`);
+  requireInput(/^0x(?:[0-9a-fA-F]{2})+$/.test(value), `${label} must be non-empty even-length 0x hex`);
 }
 
 /** Validates the 33-byte compressed ephemeral key (prefix 02/03). */
@@ -86,12 +102,14 @@ export function validatePayParams(p: CtPayParams): { router: Address; token: Add
 /**
  * Encodes `payConfidential` for an already-encrypted gross amount. `value == maxBufferWei == bufferWei`.
  * @throws {CtError} `MAINNET_REFUSED` / `CHAIN_NOT_SUPPORTED` if `p.chainId` is not a built backend's testnet;
- * `INVALID_INPUT` on malformed or zero addresses and a malformed or zero handle.
+ * `INVALID_INPUT` on malformed or zero addresses, a malformed or zero handle, and an empty, malformed or
+ * oversize `inputProof` ({@link assertProofBytes}).
  */
 export function encodePayConfidential(p: CtPayParams, enc: { handle: Hex; inputProof: Hex }): CtTx {
   assertAnyCtChain(p.chainId);
   const { router, token, stealth } = validatePayParams(p);
   assertHandle(enc.handle, 'encrypted gross');
+  assertProofBytes(enc.inputProof, 'inputProof');
   const viewTag: Hex = `0x${p.viewTag.toString(16).padStart(2, '0')}`;
   return {
     to: router,
@@ -128,10 +146,15 @@ export function encodeUnwrap(p: { token: Address; from: Address; to: Address; am
   };
 }
 
-/** Encodes `finalizeUnwrap(requestId, cleartext, proof)`. */
+/**
+ * Encodes `finalizeUnwrap(requestId, cleartext, proof)`.
+ * @throws {CtError} `INVALID_INPUT` on a malformed or zero request id or token, an out-of-range cleartext, and an
+ * empty, malformed or oversize `decryptionProof` ({@link assertProofBytes}).
+ */
 export function encodeFinalizeUnwrap(p: { token: Address; requestId: Hex; cleartext: bigint; decryptionProof: Hex }): CtTx {
   assertHandle(p.requestId, 'requestId');
   assertAmount(p.cleartext, 'cleartext', true);
+  assertProofBytes(p.decryptionProof, 'decryptionProof');
   return {
     to: parseNonZeroAddress(p.token, 'token'),
     data: encodeFunctionData({

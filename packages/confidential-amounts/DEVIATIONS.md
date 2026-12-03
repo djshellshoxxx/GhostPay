@@ -101,3 +101,59 @@ Spec: `docs/future/modules/P13-confidential-amounts/SPEC.md`; record: `.../IMPLE
   must supply router/token from the reviewed manifest and stealth/handle from the stored plan (documented, not enforced
   in this dormant module). (e) A6 regressions assert structurally that no descriptors are built for oversized input;
   wall-clock bounds are sanity checks only.
+
+## P13 FHE + ZK qualification, phase C (2026-12-03)
+
+Research decisions (docs under `docs/future/modules/P13-confidential-amounts/`): verifiable FHE (vFHE) is a no-go for
+this phase and no hybrid FHE + ZK mode is built; three modes stay (standard, confidential-fhe, shielded-zk).
+
+- **P13-15 CT-1 evidence qualification (structural) [E].** `backends/zama-proof.ts` mirrors the pinned verifiers
+  without cryptography. Handle: `hash21 | index[21] | chainId u64 BE [22..29] | type[30] | version[31]`, euint64 = 5,
+  version 0, computed index 0xff (`@fhevm/host-contracts` 0.10.0 `FHEVMExecutor.sol:779-802`, `shared/FheType.sol`,
+  `shared/Constants.sol:4`; `@fhevm/sdk` 0.13.2 `handle/FhevmHandle.js:46-51`). Input proof (`payConfidential`):
+  one handle, `1 <= numSigners <= 32`, length exactly `35 + 65 * numSigners`, extraData exactly `0x00`
+  (`coprocessor/encrypt.js:7`), embedded handle equals the returned handle, each signature `v` in {27, 28},
+  `0 < r < n`, `0 < s <= n/2`, no byte-identical duplicates (`InputVerifier.sol:239-328, 442-521`; OZ `ECDSA.sol`).
+  Decryption proof (`finalizeUnwrap`): `1 <= numSigners <= 32`, same signature rules, extraData empty (KMS v0) or
+  `0x01 || contextId` with contextId != 0 (v1); v2 refused (SDK 0.13.2 does not emit it). `ZamaBackend` applies these in
+  `encryptAmount`/`buildPayCalldata` (`INPUT_PROOF_INVALID`), `finalizeUnwrap` (request id must be a computed euint64
+  handle of the chain, `INVALID_INPUT` before any session; proof and cleartext range `DECRYPTION_PROOF_INVALID`) and
+  `userDecrypt` (handle must be a euint64 of the chain; result outside `[0, 2^64)` is `DECRYPT_FAILED`). **Not done:**
+  signature recovery, signer-set or threshold checks, ZK proof-of-knowledge verification (it never reaches GhostPay;
+  on-chain the input is a coprocessor threshold attestation), binding the cleartext to the KMS signature, detecting two
+  different signatures by one signer. A proof that passes here can still revert on-chain. The 32-signer bound is a
+  reviewed policy value (the format allows 255); the live Sepolia signer counts and KMSVerifier version are [U] and must
+  be rechecked at live qualification (if Sepolia emits more than 32 signatures every pay/finalize fails closed).
+- **P13-16 Cleartext runtime refused for payments.** The SDK cleartext runtime appends the plaintext amount to the input
+  proof extraData (`modules/encrypt/mock.js:102-103`), which would put the amount in calldata, so CT-1 with runtime
+  `cleartext` (31337) can no longer build `payConfidential` (`INPUT_PROOF_INVALID`). Decryption on 31337 still works.
+  `@fhevm/mock-utils` 0.4.2 builds decryption proofs with extraData `0x00`, which is refused; it is not on the adapter
+  path (the adapter uses `@zama-fhe/sdk` -> `@fhevm/sdk`).
+- **P13-17 Backend-neutral proof guard.** `assertProofBytes` / `MAX_PROOF_BYTES` (65,536): `encodePayConfidential` and
+  `encodeFinalizeUnwrap` refuse empty, odd-length, non-hex, non-string or oversize proofs with `INVALID_INPUT` (before:
+  a raw viem `TypeError`, or an accepted empty proof, which `FHE.fromExternal` treats as reuse of an already-allowed
+  handle). CT-M 32-byte fake proofs are unaffected.
+- **P13-18 FHE key pinning (K-1) [E for the code path, U live].** `ZamaSdkPortOptions.fheKey` takes sha256 pins of the
+  FHE public key and CRS plus a loader; the port loads once, checks both digests (`MANIFEST_MISMATCH` on mismatch) and
+  injects the verified bytes as `fheEncryptionKey` (`@zama-fhe/sdk` 3.7.1 `RelayerOptions`; CRS capacity 2048).
+  Outside chain 31337 `encrypt` refuses with `BACKEND_UNAVAILABLE` when no pins are given, so the adapter never fetches a
+  relayer-named, unpinned key. No pin values exist yet: the real key bytes have not been downloaded or reviewed. The
+  SDK key cache is process-global and keyed by relayer URL (an entry cached earlier by other code would win); the
+  adapter itself never fills it unpinned. Session open also compares the SDK chain preset with the manifest (id,
+  gatewayChainId, ACL, KMS verifier, input verifier, wrappers registry, and executor on 31337; `MANIFEST_MISMATCH`).
+  K-2 (disclosure only): `@fhevm/sdk` always sends `zama-sdk-version` / `zama-sdk-name` headers; `telemetry: false`
+  removes only the `x-zama-sdk-*` headers.
+- **P13-19 Privacy modes and signed terms (dormant, internal).** `future/p13/modes.ts` describes exactly three modes
+  (protected, public, technology, external parties, recovery, fees and performance, behaviour when unavailable,
+  expandable details); `selectableModes` returns `standard` only and no gate value can widen it. `future/p13/terms.ts`
+  adds a seller-signed `ghostpay.confidential-terms/v1` object (domain `GhostPay/confidential-terms/v1\n`, canonical
+  JSON, keccak-256, secp256k1 low-s ECDSA via `@noble/curves`/`@noble/hashes` 2.4.0, the receipts pattern) bound to the
+  invoice by `invoiceDigest`, chain and signer key; the invoice schema is unchanged. Absent terms mean standard;
+  present terms that fail never resolve to standard; `assertSettlementMode` refuses an unavailable bound mode and any
+  offered mode that differs (no downgrade or substitution). Terms do not check invoice expiry, the pinned manifest digest
+  or the approved asset: callers compose those checks. The P13 import boundary now allows these two noble subpaths in
+  `terms.ts` only. `@fhevm/sdk` 0.13.2 is an exact dev dependency (differential reference for the KAT tests).
+- **P13-20 Not executed (blocked).** The Hardhat suite, the empty-proof replay test (A1 R-1) and the on-chain
+  differential corpus need solc 0.8.28; running the downloaded, sha256-verified binary was refused by the session's
+  permission policy. R-1 stays unverified: by reading `FHE.sol`, `fromExternal` is an internal library call, so in the
+  empty-proof branch `msg.sender` is the router's caller and a replay should revert `SenderNotAllowedToUseHandle`.

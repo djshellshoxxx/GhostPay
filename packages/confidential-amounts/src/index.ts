@@ -41,6 +41,8 @@ export {
   encodeConfidentialTransfer,
   encodeUnwrap,
   encodeFinalizeUnwrap,
+  assertProofBytes,
+  MAX_PROOF_BYTES,
 } from './calldata.js';
 export { classifyPayment, wrapWarnings, verifyPaymentProvenance, MAX_RECEIPT_LOGS } from './payment.js';
 export type { PaymentStatus, WrapWarning, PaymentLog, PinnedPayment, ProvenanceResult } from './payment.js';
@@ -52,8 +54,27 @@ export { getBackend, BACKEND_INFOS } from './registry.js';
 export type { BackendDeps } from './registry.js';
 export { ZamaBackend, CT1_INFO } from './backends/zama.js';
 export type { ZamaSdkPort, ZamaSession } from './backends/zama.js';
+export {
+  CT1_HANDLE_VERSION,
+  CT1_EUINT64_FHE_TYPE,
+  CT1_COMPUTED_HANDLE_INDEX,
+  CT1_INPUT_PROOF_EXTRA_DATA,
+  MAX_INPUT_PROOF_SIGNERS,
+  MAX_DECRYPTION_PROOF_SIGNERS,
+  parseCt1Handle,
+  parseCt1InputProof,
+  parseCt1DecryptionProof,
+  assertCt1InputHandle,
+  assertCt1ComputedHandle,
+  assertCt1Handle,
+  assertCt1InputProof,
+  assertCt1InputEvidence,
+  assertCt1DecryptionProof,
+  assertEuint64Cleartext,
+} from './backends/zama-proof.js';
+export type { Ct1Handle, Ct1InputProofParts, Ct1DecryptionProofParts } from './backends/zama-proof.js';
 export { CleartextBackend, CTM_INFO } from './backends/cleartext.js';
 export { CleartextLedger, LEDGER_FEE_EPOCH } from './backends/ledger.js';
 export type { LedgerEvent, LedgerReceipt } from './backends/ledger.js';
 export { createZamaSdkPort, loadZamaSdk } from './backends/zama-sdk.js';
-export type { ZamaSdkModules, ZamaSdkPortOptions } from './backends/zama-sdk.js';
+export type { ZamaSdkModules, ZamaSdkPortOptions, ZamaFheKeyPins, ZamaFheKeyMaterial } from './backends/zama-sdk.js';

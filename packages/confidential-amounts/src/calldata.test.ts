@@ -106,7 +106,7 @@ describe('payConfidential calldata', () => {
     expectCode(() => validatePayParams(payParams({ stealth: ROUTER })), 'INVALID_INPUT');
     expectCode(() => validatePayParams(payParams({ stealth: TOKEN })), 'INVALID_INPUT');
     expectCode(() => validatePayParams(payParams({ router: '0x12' })), 'INVALID_INPUT');
-    expectCode(() => encodePayConfidential(payParams(), { handle: '0x12', inputProof: '0x' }), 'INVALID_INPUT');
+    expectCode(() => encodePayConfidential(payParams(), { handle: '0x12', inputProof: '0x1234' }), 'INVALID_INPUT');
   });
 
   it('B7: encodePayConfidential applies the chain guard to p.chainId', () => {
@@ -126,7 +126,7 @@ describe('payConfidential calldata', () => {
   });
 
   it('B7: refuses the zero handle as encrypted gross', () => {
-    expectCode(() => encodePayConfidential(payParams(), { handle: ZERO_HANDLE, inputProof: '0x' }), 'INVALID_INPUT');
+    expectCode(() => encodePayConfidential(payParams(), { handle: ZERO_HANDLE, inputProof: '0x1234' }), 'INVALID_INPUT');
   });
 
   it('assertAmount / assertEphemeralKey', () => {
@@ -158,15 +158,15 @@ describe('transfer, unwrap and finalize calldata', () => {
     expectCode(() => encodeUnwrap({ token: TOKEN, from: ZERO, to: DEST, amountHandle: H }), 'INVALID_INPUT');
     expectCode(() => encodeUnwrap({ token: ZERO, from: PAYER, to: DEST, amountHandle: H }), 'INVALID_INPUT');
     expectCode(() => encodeUnwrap({ token: TOKEN, from: PAYER, to: DEST, amountHandle: ZERO_HANDLE }), 'INVALID_INPUT');
-    expectCode(() => encodeFinalizeUnwrap({ token: TOKEN, requestId: ZERO_HANDLE, cleartext: 1n, decryptionProof: '0x' }), 'INVALID_INPUT');
-    expectCode(() => encodeFinalizeUnwrap({ token: ZERO, requestId: H, cleartext: 1n, decryptionProof: '0x' }), 'INVALID_INPUT');
+    expectCode(() => encodeFinalizeUnwrap({ token: TOKEN, requestId: ZERO_HANDLE, cleartext: 1n, decryptionProof: '0xaabb' }), 'INVALID_INPUT');
+    expectCode(() => encodeFinalizeUnwrap({ token: ZERO, requestId: H, cleartext: 1n, decryptionProof: '0xaabb' }), 'INVALID_INPUT');
     expectCode(() => encodeSetOperator({ token: ZERO, operator: ROUTER, until: NOW + 600, nowSec: NOW }), 'INVALID_INPUT');
     expectCode(() => encodeSetOperator({ token: TOKEN, operator: ZERO, until: NOW + 600, nowSec: NOW }), 'INVALID_INPUT');
   });
   it('finalizeUnwrap', () => {
     const tx = encodeFinalizeUnwrap({ token: TOKEN, requestId: H, cleartext: 42n, decryptionProof: '0xaabb' });
     expect(decodeFunctionData({ abi: TOKEN_ABI, data: tx.data }).args).toEqual([H, 42n, '0xaabb']);
-    expectCode(() => encodeFinalizeUnwrap({ token: TOKEN, requestId: H, cleartext: -1n, decryptionProof: '0x' }), 'INVALID_INPUT');
-    expectCode(() => encodeFinalizeUnwrap({ token: TOKEN, requestId: '0x1', cleartext: 1n, decryptionProof: '0x' }), 'INVALID_INPUT');
+    expectCode(() => encodeFinalizeUnwrap({ token: TOKEN, requestId: H, cleartext: -1n, decryptionProof: '0xaabb' }), 'INVALID_INPUT');
+    expectCode(() => encodeFinalizeUnwrap({ token: TOKEN, requestId: '0x1', cleartext: 1n, decryptionProof: '0xaabb' }), 'INVALID_INPUT');
   });
 });

@@ -23,6 +23,7 @@ import {
   type CtManifest,
 } from '../manifest.js';
 import { assertHandle } from '../metadata.js';
+import { assertCt1ComputedHandle, assertCt1DecryptionProof, assertCt1Handle, assertCt1InputEvidence, assertEuint64Cleartext } from './zama-proof.js';
 import type { ConfidentialBackend, CtBackendInfo, CtEncryptedInput, CtPayParams, CtTx, StealthSigner } from '../types.js';
 
 const ID = 'ct1-zama';
@@ -120,7 +121,13 @@ export class ZamaBackend implements ConfidentialBackend {
     return manifestForChain(chainId, this.#manifest);
   }
 
-  /** @inheritdoc @throws {CtError} also `MANIFEST_MISMATCH` unless `contract` is the pinned router or a pinned token. */
+  /**
+   * @inheritdoc
+   * @throws {CtError} also `MANIFEST_MISMATCH` unless `contract` is the pinned router or a pinned token, and
+   * `INPUT_PROOF_INVALID` unless the session's `{ handle, inputProof }` is structurally valid CT-1 evidence for
+   * `chainId` (`assertCt1InputEvidence`: euint64 input handle of this chain, one handle, extraData `0x00`, low-s
+   * signatures). Cleartext-runtime proofs, which carry the plaintext amount, are refused here.
+   */
   public async encryptAmount(p: { chainId: number; contract: Address; user: Address; amount: bigint }): Promise<CtEncryptedInput> {
     const entry = this.#entry(p.chainId);
     assertAmount(p.amount, 'amount', true);
@@ -130,7 +137,7 @@ export class ZamaBackend implements ConfidentialBackend {
     return withSession(
       this.#port,
       { chainId: p.chainId },
-      (s) => s.encrypt({ contractAddress, userAddress, value: p.amount }),
+      async (s) => assertCt1InputEvidence(await s.encrypt({ contractAddress, userAddress, value: p.amount }), p.chainId),
       'BACKEND_UNAVAILABLE',
       'client-side encryption failed',
     );
@@ -155,18 +162,26 @@ export class ZamaBackend implements ConfidentialBackend {
     return tx;
   }
 
-  /** @inheritdoc */
+  /**
+   * @inheritdoc A non-zero handle must be a euint64 handle of `chainId` (version 0) before a session opens
+   * (`INVALID_INPUT`); a returned value outside `[0, 2^64 - 1]` or not a bigint is `DECRYPT_FAILED`.
+   */
   public async userDecrypt(p: { chainId: number; contract: Address; handle: Hex; signer: StealthSigner }): Promise<bigint> {
     assertCtChain(p.chainId, ID);
     assertHandle(p.handle, 'handle', true);
     const contractAddress = parseAddress(p.contract, 'contract');
     parseAddress(p.signer.address, 'signer');
     if (BigInt(p.handle) === 0n) return 0n;
+    assertCt1Handle(p.handle, p.chainId);
     return p.signer.withKey((key) =>
       withSession(
         this.#port,
         { chainId: p.chainId, stealthKey: key },
-        (s) => s.decryptValue({ handle: p.handle, contractAddress }),
+        async (s) => {
+          const value = await s.decryptValue({ handle: p.handle, contractAddress });
+          assertEuint64Cleartext(value, 'DECRYPT_FAILED');
+          return value;
+        },
         'DECRYPT_FAILED',
         'user decryption failed',
       ),
@@ -189,17 +204,26 @@ export class ZamaBackend implements ConfidentialBackend {
     return tx;
   }
 
-  /** @inheritdoc Validates the request id and the pinned token before opening a relayer session. */
+  /**
+   * @inheritdoc Validates the request id (a computed euint64 handle of `chainId`, `INVALID_INPUT`) and the pinned
+   * token before opening a relayer session, then the returned evidence before encoding: the KMS decryption proof
+   * (`assertCt1DecryptionProof`) and the cleartext range, both `DECRYPTION_PROOF_INVALID`.
+   */
   public async finalizeUnwrap(p: { chainId: number; token: Address; requestId: Hex }): Promise<CtTx> {
     const entry = this.#entry(p.chainId);
     assertHandle(p.requestId, 'requestId');
+    assertCt1ComputedHandle(p.requestId, p.chainId);
     const token = parseNonZeroAddress(p.token, 'token');
     assertManifestToken(entry, token);
     return withSession(
       this.#port,
       { chainId: p.chainId },
       async (s) => {
-        const { cleartext, decryptionProof } = await s.decryptPublic(p.requestId);
+        const out = await s.decryptPublic(p.requestId);
+        if (typeof out !== 'object' || out === null) throw new CtError('DECRYPTION_PROOF_INVALID', 'public decryption returned no evidence');
+        const { cleartext, decryptionProof } = out;
+        assertCt1DecryptionProof(decryptionProof);
+        assertEuint64Cleartext(cleartext);
         return encodeFinalizeUnwrap({ token, requestId: p.requestId, cleartext, decryptionProof });
       },
       'PROOF_UNAVAILABLE',

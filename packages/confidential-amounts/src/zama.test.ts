@@ -6,9 +6,18 @@ import { createZamaSdkPort, loadZamaSdk, type ZamaSdkModules } from './backends/
 import { NOT_PROTECTED_KEYS } from './copy.js';
 import { CtError } from './errors.js';
 import { CT1_MANIFEST, type CtManifest } from './manifest.js';
-import { DEST, NOW, PAYER, ROUTER, STEALTH, STEALTH_KEY, TOKEN, makeSigner, payParams } from './fixtures.testutil.js';
+import * as zamaChains from '@zama-fhe/sdk/chains';
+import { DEST, NOW, PAYER, ROUTER, STEALTH, STEALTH_KEY, TOKEN, makeSigner, payParams, testFheKey } from './fixtures.testutil.js';
+import kat from './fixtures/ct1-kat.json' with { type: 'json' };
 
-const H: Hex = `0x${'ab'.repeat(32)}`;
+/** Structurally valid CT-1 evidence for Sepolia from the KAT fixture (computed euint64 handle, input and KMS proofs). */
+const SEPOLIA_IN = kat.input.find((v) => v.chainId === 11155111 && v.signatures.length === 1)!;
+const SEPOLIA_DEC = kat.decryption.find((v) => v.chainId === 11155111 && v.kmsExtraDataVersion === 0)!;
+const H = SEPOLIA_DEC.handle as Hex;
+const IN_H = SEPOLIA_IN.handle as Hex;
+const IN_PROOF = SEPOLIA_IN.inputProof as Hex;
+const DEC_PROOF = SEPOLIA_DEC.decryptionProof as Hex;
+/** Opaque bytes for the port-level glue tests (the port passes SDK output through; ZamaBackend validates it). */
 const PROOF: Hex = '0xfeedbeef';
 /** The shipped manifest pins no GhostPay contract (fail closed); these tests pin ROUTER and TOKEN on every chain. */
 const PINNED: CtManifest = {
@@ -30,10 +39,10 @@ function fakePort(over: Partial<ZamaSession> = {}): { port: ZamaSdkPort; rec: Re
       return Promise.resolve({
         encrypt: (p) => {
           rec.encrypted.push(p);
-          return Promise.resolve({ handle: H, inputProof: PROOF });
+          return Promise.resolve({ handle: IN_H, inputProof: IN_PROOF });
         },
         decryptValue: () => Promise.resolve(777n),
-        decryptPublic: () => Promise.resolve({ cleartext: 55n, decryptionProof: PROOF }),
+        decryptPublic: () => Promise.resolve({ cleartext: 55n, decryptionProof: DEC_PROOF }),
         close: () => {
           rec.closed++;
         },
@@ -63,8 +72,8 @@ describe('CT-1 Zama backend (injected port)', () => {
     expect(rec.closed).toBe(1);
     expect(rec.opens[0]?.stealthKey).toBeUndefined();
     const d = decodeFunctionData({ abi: ROUTER_ABI, data: tx.data });
-    expect(d.args?.[2]).toBe(H);
-    expect(d.args?.[3]).toBe(PROOF);
+    expect(d.args?.[2]).toBe(IN_H);
+    expect(d.args?.[3]).toBe(IN_PROOF);
     expect(tx.value).toBe(9n);
     // the plaintext amount is not present in the calldata
     expect(tx.data.includes((123_456n).toString(16).padStart(8, '0'))).toBe(false);
@@ -112,7 +121,7 @@ describe('CT-1 Zama backend (injected port)', () => {
   it('finalizeUnwrap fetches the public proof', async () => {
     const { port, rec } = fakePort();
     const tx = await new ZamaBackend(port, PINNED).finalizeUnwrap({ chainId: 11155111, token: TOKEN, requestId: H });
-    expect(decodeFunctionData({ abi: TOKEN_ABI, data: tx.data }).args).toEqual([H, 55n, PROOF]);
+    expect(decodeFunctionData({ abi: TOKEN_ABI, data: tx.data }).args).toEqual([H, 55n, DEC_PROOF]);
     expect(rec.closed).toBe(1);
   });
 
@@ -193,7 +202,8 @@ describe('createZamaSdkPort (glue over @zama-fhe/sdk, loader injected)', () => {
           return c;
         },
       },
-      chains: { sepolia: { id: 11155111 }, hardhat: { id: 31337 } },
+      // Real presets: the port refuses a preset that disagrees with the pinned manifest.
+      chains: zamaChains,
       relayer: { make: () => ({ type: 'fake' }) },
       viem: {
         defineChain: (c: unknown) => c,
@@ -208,7 +218,7 @@ describe('createZamaSdkPort (glue over @zama-fhe/sdk, loader injected)', () => {
 
   it('builds a memory-storage, telemetry-off config and wraps encrypt/decrypt', async () => {
     const { modules, calls, zama } = fakeModules();
-    const port = createZamaSdkPort({ rpcUrls: { 11155111: 'http://rpc.invalid' }, runtime: 'node', load: () => Promise.resolve(modules) });
+    const port = createZamaSdkPort({ rpcUrls: { 11155111: 'http://rpc.invalid' }, runtime: 'node', load: () => Promise.resolve(modules), fheKey: testFheKey() });
     const s = await port.open({ chainId: 11155111, stealthKey: STEALTH_KEY });
     const cfg = calls['config']?.[0] as Record<string, unknown>;
     expect(cfg['telemetry']).toBe(false);
@@ -248,7 +258,7 @@ describe('createZamaSdkPort (glue over @zama-fhe/sdk, loader injected)', () => {
     const { modules, zama } = fakeModules();
     zama.decryption.decryptValues.mockResolvedValueOnce({ [H]: 'text' as unknown as bigint });
     zama.encrypt.mockResolvedValueOnce({ encryptedValues: [], inputProof: PROOF });
-    const port = createZamaSdkPort({ rpcUrls: { 11155111: 'http://rpc.invalid' }, runtime: 'web', load: () => Promise.resolve(modules) });
+    const port = createZamaSdkPort({ rpcUrls: { 11155111: 'http://rpc.invalid' }, runtime: 'web', load: () => Promise.resolve(modules), fheKey: testFheKey() });
     const s = await port.open({ chainId: 11155111 });
     await expect(s.decryptValue({ handle: H, contractAddress: TOKEN })).rejects.toMatchObject({ code: 'DECRYPT_FAILED' });
     await expect(s.encrypt({ contractAddress: ROUTER, userAddress: PAYER, value: 1n })).rejects.toMatchObject({ code: 'DECRYPT_FAILED' });

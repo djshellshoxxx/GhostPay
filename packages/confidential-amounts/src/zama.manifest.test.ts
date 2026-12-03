@@ -6,11 +6,17 @@ import { createZamaSdkPort, type ZamaSdkModules } from './backends/zama-sdk.js';
 import { CtError } from './errors.js';
 import { CT1_MANIFEST, verifyManifestOnChain, type CtManifest } from './manifest.js';
 import { getBackend } from './registry.js';
-import { DEST, NOW, OTHER, PAYER, ROUTER, STEALTH, TOKEN, makeSigner, payParams } from './fixtures.testutil.js';
+import * as zamaChains from '@zama-fhe/sdk/chains';
+import { DEST, NOW, OTHER, PAYER, ROUTER, STEALTH, TOKEN, makeSigner, payParams, testFheKey } from './fixtures.testutil.js';
+import kat from './fixtures/ct1-kat.json' with { type: 'json' };
 
-const H: Hex = `0x${'ab'.repeat(32)}`;
-const PROOF: Hex = '0xfeedbeef';
 const CHAINS = [11155111, 31337] as const;
+/** Structurally valid CT-1 evidence per chain from the KAT fixture (input evidence, computed handle, KMS proof). */
+const katIn = (chainId: number) => kat.input.find((v) => v.chainId === chainId && v.signatures.length === 1)!;
+const katDec = (chainId: number) => kat.decryption.find((v) => v.chainId === chainId && v.kmsExtraDataVersion === 0)!;
+/** Computed euint64 handle of `chainId` (unwrap request ids, decryptable balances). */
+const hFor = (chainId: number): Hex => katDec(chainId).handle as Hex;
+const H: Hex = hFor(11155111);
 
 /** CT1_MANIFEST with GhostPay contracts pinned on every chain (test only; the shipped manifest pins none). */
 function pinned(router: Address | null = ROUTER, tokens: readonly Address[] = [TOKEN]): CtManifest {
@@ -21,12 +27,12 @@ function pinned(router: Address | null = ROUTER, tokens: readonly Address[] = [T
 function fakePort(over: Partial<ZamaSession> = {}): { port: ZamaSdkPort; opens: number; closed: () => number } {
   const st = { opens: 0, closed: 0 };
   const port: ZamaSdkPort = {
-    open() {
+    open({ chainId }) {
       st.opens++;
       return Promise.resolve({
-        encrypt: () => Promise.resolve({ handle: H, inputProof: PROOF }),
+        encrypt: () => Promise.resolve({ handle: katIn(chainId).handle as Hex, inputProof: katIn(chainId).inputProof as Hex }),
         decryptValue: () => Promise.resolve(7n),
-        decryptPublic: () => Promise.resolve({ cleartext: 5n, decryptionProof: PROOF }),
+        decryptPublic: () => Promise.resolve({ cleartext: 5n, decryptionProof: katDec(chainId).decryptionProof as Hex }),
         close: () => {
           st.closed++;
         },
@@ -63,7 +69,7 @@ async function allCodes(b: ZamaBackend, chainId: number, over: { router?: Addres
     buildSetOperator: await codeOf(() => b.buildSetOperator({ chainId, token, operator: over.operator ?? router, until: NOW + 600, nowSec: NOW })),
     buildConfidentialTransfer: await codeOf(() => b.buildConfidentialTransfer({ chainId, token, to: DEST, amountHandle: H })),
     buildUnwrap: await codeOf(() => b.buildUnwrap({ chainId, token, from: STEALTH, to: DEST, amountHandle: H })),
-    finalizeUnwrap: await codeOf(b.finalizeUnwrap({ chainId, token, requestId: H })),
+    finalizeUnwrap: await codeOf(b.finalizeUnwrap({ chainId, token, requestId: hFor(chainId) })),
   };
 }
 
@@ -202,13 +208,14 @@ describe('B5: no raw SDK/viem error (or key material) escapes the CT-1 backend',
     return {
       sdk: { MemoryStorage: class {}, ZamaSDK: class { public constructor() { return zama; } }, cleartext: () => ({}) },
       adapter: { createConfig: (c: unknown) => c },
-      chains: { sepolia: { id: 11155111 }, hardhat: { id: 31337 } },
+      // Real presets: the port refuses a preset that disagrees with the pinned manifest.
+      chains: zamaChains,
       relayer: { make: () => ({}) },
       viem: { defineChain: (c: unknown) => c, http: () => ({}), createPublicClient: () => ({}), createWalletClient: () => ({}) },
       accounts: { privateKeyToAccount: viemAccounts.privateKeyToAccount, generatePrivateKey: viemAccounts.generatePrivateKey },
     } as unknown as ZamaSdkModules;
   }
-  const port = (m: ZamaSdkModules) => createZamaSdkPort({ rpcUrls: { 11155111: 'http://rpc.invalid' }, runtime: 'node', load: () => Promise.resolve(m) });
+  const port = (m: ZamaSdkModules) => createZamaSdkPort({ rpcUrls: { 11155111: 'http://rpc.invalid' }, runtime: 'node', load: () => Promise.resolve(m), fheKey: testFheKey() });
 
   it('user decrypt with an out-of-range stealth key fails with a fixed CtError and never shows the key', async () => {
     const b = new ZamaBackend(port(modules()), pinned());

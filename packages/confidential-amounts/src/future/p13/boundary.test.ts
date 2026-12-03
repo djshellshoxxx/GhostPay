@@ -29,11 +29,14 @@ describe('P13 release boundary (default off, outside the lean artifact)', () => 
     }
   });
 
-  it('imports only viem, invoice-schema and this package', () => {
+  it('imports only viem, invoice-schema, the ADR-0004 noble primitives and this package', () => {
+    // noble subpaths are allowed only from the signed-terms module (secp256k1 + keccak, same as invoice receipts).
+    const noble = /^@noble\/(curves\/secp256k1|hashes\/(sha3|utils))\.js$/;
     for (const { f, text } of sources) {
       for (const m of text.matchAll(/from '([^']+)'/g)) {
         const spec = m[1] ?? '';
-        expect(spec === 'viem' || spec === '@ghostpay/invoice-schema' || spec.startsWith('.'), `${f}: ${spec}`).toBe(true);
+        const ok = spec === 'viem' || spec === '@ghostpay/invoice-schema' || spec.startsWith('.') || (f === 'terms.ts' && noble.test(spec));
+        expect(ok, `${f}: ${spec}`).toBe(true);
       }
     }
   });
