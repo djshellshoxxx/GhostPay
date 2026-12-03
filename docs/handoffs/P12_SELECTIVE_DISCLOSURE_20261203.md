@@ -108,7 +108,8 @@ per-payment exports, and permanent reservations (DESIGN section 7).
 ## Verified at `787fab7b3f1a9d7f114e33b5bdeaff1062322c3f` (2026-12-03, this container, Node 22.23.5)
 
 This block supersedes the lead note's "Still open ... L1, L2, I4": all three are resolved in the package (lead review
-of `1a9eb877..ddc405c1`: no blocking findings); only the app-side residuals in DESIGN section 7 remain.
+of `1a9eb877..ddc405c1`: no blocking findings); only the app-side residuals in DESIGN section 7 remain, plus the
+known L1 residual that `bigint` secret temporaries cannot be wiped.
 
 In `packages/selective-disclosure`:
 - `npx tsc -p tsconfig.json --noEmit`: clean.

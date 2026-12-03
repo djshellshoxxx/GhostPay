@@ -283,7 +283,6 @@ Scope limit: the guard only stops a **receipt-derived** `h` from meeting an expo
 ephemeral key and so computed `S`) and anyone holding the viewing key already know `h` for that payment. Exporting a
 per-payment key is therefore a spend-key exposure toward them regardless of receipts; the guard does not change that.
 
-
 - The guard is keyed on the **stealth address only**. `q` controls the same address on every EVM chain, so a chain
   id never distinguishes two payments here. Addresses are accepted as lowercase or checksummed hex and normalized to
   lowercase (`normalizeStealthAddress`); anything else is `BAD_INPUT`.
@@ -292,7 +291,7 @@ per-payment key is therefore a spend-key exposure toward them regardless of rece
   respect to each other and durable before resolving; each is idempotent for its own kind. Whichever is marked first
   wins, so both orders (receipt then export, export then receipt) and a concurrent race are refused. A
   check-then-record design cannot give this: an export check could always run between issuance and its record.
-- `MemoryReceiptIssuanceRegistry(capacity = 10000)`: bounded, never evicts, `REGISTRY_UNAVAILABLE` for a new address
+- `EphemeralTestReceiptIssuanceRegistry(capacity = 10000)`: bounded, never evicts, `REGISTRY_UNAVAILABLE` for a new address
   at capacity (fail closed). In-memory only: tests and single-session use; it does not meet the durability rule.
 - `createStealthReceipt` is **async** and requires `acknowledgeSpendKeyExposureRisk: true` (the literal; anything
   else is `BAD_INPUT`) and a `registry`. It builds the envelope, then awaits `markIssued`; the envelope is returned
@@ -306,9 +305,10 @@ per-payment key is therefore a spend-key exposure toward them regardless of rece
 call `reserveStealthKeyExport` once per address and honour the throw before any key leaves the guard. On main today
 those paths are `StealthExportPayment` (single payment), `StealthExportArchive` (bulk: reserve every selected address
 first and refuse the whole archive if any reservation fails), `StealthExportRecovery`, and the shared helper
-`apps/web/src/lib/paymentKeyExport.ts`. A new export path added later inherits the same rule. The app must supply a **durable**, atomic
-registry (for example one IndexedDB readwrite transaction per mark). The in-memory one loses its marks on reload,
-which would silently re-allow the other direction. The package cannot enforce this for code that bypasses it; it is
+`apps/web/src/lib/paymentKeyExport.ts`. A new export path added later inherits the same rule. The app must supply a
+**durable**, atomic registry (for example one IndexedDB readwrite transaction per mark). The package's
+`EphemeralTestReceiptIssuanceRegistry` is in-memory and loses its marks on reload, which would silently re-allow the
+other direction; it is for tests and benchmarks only. The package cannot enforce this for code that bypasses it; it is
 a guardrail, not a boundary. A receipt holder who copied `S` before the registry existed is out of scope.
 
 **Residuals the app must close before mounting (from review R-D2):**

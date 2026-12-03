@@ -5,7 +5,7 @@ import { SecretBox, SecretScope } from '@ghostpay/secret-box';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as api from './index.js';
 import { assertNoSecrets, useSecret } from './secrets.js';
-import { MemoryReceiptIssuanceRegistry } from './exportGuard.js';
+import { EphemeralTestReceiptIssuanceRegistry } from './exportGuard.js';
 import { createKeyPossession, keyPossessionStatement } from './statements/keyPossession.js';
 import {
   createInvoiceFieldAttestation,
@@ -21,7 +21,7 @@ import { makeStealthFixture } from './testutil/stealth.testutil.js';
 
 const hx = (b: Uint8Array): string => bytesToHex(b);
 const f = makeStealthFixture('p12-hard');
-const fresh = () => ({ ...f.input, registry: new MemoryReceiptIssuanceRegistry() });
+const fresh = () => ({ ...f.input, registry: new EphemeralTestReceiptIssuanceRegistry() });
 const CTX = { audience: 'verifier.example', challenge: `0x${'ab'.repeat(32)}` as const, issuedAt: NOW, expiresAt: NOW + 600 };
 const attParams = () => ({
   issuerSecret: secretBox(21),

@@ -42,11 +42,11 @@ export function normalizeStealthAddress(stealthAddress: unknown): HexString {
 type Kind = 'issued' | 'exported';
 
 /**
- * Bounded in-memory registry for tests and single-session use only. It is lost on reload, so it does not meet the
- * durability requirement of a real export path. Single-threaded JS makes each call atomic. At capacity a new address
+ * NOT DURABLE: bounded in-memory registry for tests and benchmarks only. Its marks are lost on reload, so it does not
+ * meet the durability requirement of a real export path; app code must supply its own registry. Single-threaded JS makes each call atomic. At capacity a new address
  * is refused with REGISTRY_UNAVAILABLE (fail closed: never evict, never forget).
  */
-export class MemoryReceiptIssuanceRegistry implements ReceiptIssuanceRegistry {
+export class EphemeralTestReceiptIssuanceRegistry implements ReceiptIssuanceRegistry {
   private readonly marks = new Map<string, Kind>();
   private readonly capacity: number;
 

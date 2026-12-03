@@ -10,7 +10,7 @@ import {
   type RandomSource,
 } from '@ghostpay/core-crypto';
 import { SecretBox } from '@ghostpay/secret-box';
-import { MemoryReceiptIssuanceRegistry } from '../exportGuard.js';
+import { EphemeralTestReceiptIssuanceRegistry } from '../exportGuard.js';
 import { buildStealthReceiptWithAux, type CreateStealthReceiptInput } from '../statements/stealthReceipt.js';
 import type {
   AnnouncementEvidence,
@@ -71,7 +71,7 @@ export interface StealthFixture {
   readonly input: CreateStealthReceiptInput;
   /** Fixed nonce aux, for deterministic issuance through the internal seam only. */
   readonly aux: Uint8Array;
-  readonly registry: MemoryReceiptIssuanceRegistry;
+  readonly registry: EphemeralTestReceiptIssuanceRegistry;
   readonly envelope: string;
 }
 
@@ -101,7 +101,7 @@ export function makeStealthFixture(
   const logIndex = over.logIndex ?? 3;
   const txHash = hex(sha256(utf8ToBytes(`${seed}:tx`)));
   const context = over.context ?? testContext();
-  const registry = new MemoryReceiptIssuanceRegistry();
+  const registry = new EphemeralTestReceiptIssuanceRegistry();
   const aux = over.aux ?? sha256(utf8ToBytes(`${seed}:aux`));
   const input: CreateStealthReceiptInput = {
     viewingSecret: SecretBox.copyOf(viewingSecret, { label: 'view', wipeSource: false }),

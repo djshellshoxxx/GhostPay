@@ -9,7 +9,7 @@ export { MemoryReplayStore, replayKey } from './replay.js';
 export { stealthReceiptStatement, createStealthReceipt, computeFactsDigest } from './statements/stealthReceipt.js';
 export { verifyDleq } from './dleq.js';
 export {
-  MemoryReceiptIssuanceRegistry,
+  EphemeralTestReceiptIssuanceRegistry,
   normalizeStealthAddress,
   reserveStealthKeyExport,
   type ExportMark,

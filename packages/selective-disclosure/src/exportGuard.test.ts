@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  MemoryReceiptIssuanceRegistry,
+  EphemeralTestReceiptIssuanceRegistry,
   normalizeStealthAddress,
   reserveStealthKeyExport,
   type ReceiptIssuanceRegistry,
@@ -48,9 +48,9 @@ describe('normalizeStealthAddress', () => {
   });
 });
 
-describe('MemoryReceiptIssuanceRegistry', () => {
+describe('EphemeralTestReceiptIssuanceRegistry', () => {
   it('marks are mutually exclusive per address, idempotent per kind, case-insensitive', async () => {
-    const r = new MemoryReceiptIssuanceRegistry();
+    const r = new EphemeralTestReceiptIssuanceRegistry();
     expect(await r.markIssued(ADDR)).toBe('recorded');
     expect(await r.markIssued(ADDR)).toBe('recorded');
     expect(await r.markExported(ADDR)).toBe('already-issued');
@@ -61,7 +61,7 @@ describe('MemoryReceiptIssuanceRegistry', () => {
     expect(await r.markIssued(B)).toBe('already-exported');
   });
   it('fails closed at capacity (never evicts) but still answers known addresses', async () => {
-    const r = new MemoryReceiptIssuanceRegistry(2);
+    const r = new EphemeralTestReceiptIssuanceRegistry(2);
     const B = '0x2222222222222222222222222222222222222222' as HexString;
     await r.markIssued(ADDR);
     await r.markExported(B);
@@ -72,8 +72,8 @@ describe('MemoryReceiptIssuanceRegistry', () => {
     expect(await r.markIssued(B)).toBe('already-exported');
   });
   it('validates capacity and addresses', async () => {
-    for (const c of [0, -1, 1.5, NaN, 1_000_001]) expect(() => new MemoryReceiptIssuanceRegistry(c)).toThrow(SelectiveDisclosureError);
-    const r = new MemoryReceiptIssuanceRegistry();
+    for (const c of [0, -1, 1.5, NaN, 1_000_001]) expect(() => new EphemeralTestReceiptIssuanceRegistry(c)).toThrow(SelectiveDisclosureError);
+    const r = new EphemeralTestReceiptIssuanceRegistry();
     expect(await codeOf(() => r.markIssued('0x12'))).toBe('BAD_INPUT');
     expect(await codeOf(() => r.markExported(42 as never))).toBe('BAD_INPUT');
   });
@@ -81,17 +81,17 @@ describe('MemoryReceiptIssuanceRegistry', () => {
 
 describe('reserveStealthKeyExport', () => {
   it('reserves when nothing was issued; blocks after createStealthReceipt on every chain and spelling', async () => {
-    const reg = new MemoryReceiptIssuanceRegistry();
+    const reg = new EphemeralTestReceiptIssuanceRegistry();
     await createStealthReceipt({ ...f.input, registry: reg });
     expect(await codeOf(() => reserveStealthKeyExport(reg, { stealthAddress: f.stealthAddress }))).toBe('EXPORT_BLOCKED');
     expect(await codeOf(() => reserveStealthKeyExport(reg, { stealthAddress: upper(f.stealthAddress) }))).toBe('EXPORT_BLOCKED');
     // The same q controls the same address on every EVM chain: a chain id in the target must not unlock it.
     const withChain = { stealthAddress: f.stealthAddress, chainId: f.chainId + 1 };
     expect(await codeOf(() => reserveStealthKeyExport(reg, withChain))).toBe('EXPORT_BLOCKED');
-    await expect(reserveStealthKeyExport(new MemoryReceiptIssuanceRegistry(), { stealthAddress: f.stealthAddress })).resolves.toBeUndefined();
+    await expect(reserveStealthKeyExport(new EphemeralTestReceiptIssuanceRegistry(), { stealthAddress: f.stealthAddress })).resolves.toBeUndefined();
   });
   it('reverse order: an export first makes createStealthReceipt refuse (no envelope), on any chain', async () => {
-    const reg = new MemoryReceiptIssuanceRegistry();
+    const reg = new EphemeralTestReceiptIssuanceRegistry();
     await reserveStealthKeyExport(reg, { stealthAddress: upper(f.stealthAddress) });
     await reserveStealthKeyExport(reg, { stealthAddress: f.stealthAddress }); // idempotent
     for (const chainId of [f.chainId, f.chainId + 1]) {
@@ -102,7 +102,7 @@ describe('reserveStealthKeyExport', () => {
   });
   it('race: concurrent receipt and export never both succeed; the one started first wins', async () => {
     for (const exportFirst of [false, true]) {
-      const reg = new MemoryReceiptIssuanceRegistry();
+      const reg = new EphemeralTestReceiptIssuanceRegistry();
       const startReceipt = () => createStealthReceipt({ ...f.input, registry: reg }).then(() => 'receipt' as const);
       const startExport = () => reserveStealthKeyExport(reg, { stealthAddress: f.stealthAddress }).then(() => 'export' as const);
       // Thunks are invoked in this order, so the first one reaches the registry first; neither is awaited before both start.
@@ -142,7 +142,7 @@ describe('reserveStealthKeyExport', () => {
 
 describe('createStealthReceipt L2 gating and ordering', () => {
   it('requires acknowledgeSpendKeyExposureRisk === true (literal) and marks nothing otherwise', async () => {
-    const reg = new MemoryReceiptIssuanceRegistry();
+    const reg = new EphemeralTestReceiptIssuanceRegistry();
     for (const v of [undefined, false, 'true', 1, null]) {
       const input = { ...f.input, registry: reg, acknowledgeSpendKeyExposureRisk: v } as never;
       expect(await codeOf(() => createStealthReceipt(input))).toBe('BAD_INPUT');
@@ -192,13 +192,13 @@ describe('createStealthReceipt L2 gating and ordering', () => {
       expect(await codeOf(async () => { out = await createStealthReceipt(withReg(mkReg({ markIssued }))); })).toBe(code);
       expect(out).toBe('unset');
     }
-    const full = new MemoryReceiptIssuanceRegistry(1);
+    const full = new EphemeralTestReceiptIssuanceRegistry(1);
     await full.markIssued(ADDR);
     expect(await codeOf(() => createStealthReceipt(withReg(full)))).toBe('REGISTRY_UNAVAILABLE');
     expect(await codeOf(() => full.markExported(f.stealthAddress))).toBe('REGISTRY_UNAVAILABLE');
   });
   it('a failed validation marks nothing', async () => {
-    const reg = new MemoryReceiptIssuanceRegistry();
+    const reg = new EphemeralTestReceiptIssuanceRegistry();
     expect(await codeOf(() => createStealthReceipt({ ...f.input, registry: reg, chainId: 0 }))).toBe('BAD_INPUT');
     expect(await codeOf(() => createStealthReceipt({ ...f.input, registry: reg, viewingSecret: f.input.stealthSecret }))).toBe('BAD_SECRET');
     expect(await reg.markExported(f.stealthAddress)).toBe('recorded');
