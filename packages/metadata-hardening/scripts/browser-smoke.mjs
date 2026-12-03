@@ -7,7 +7,8 @@
  * Bundles `dist/index.js` for the browser, loads it in the chosen headless engine and checks that
  *   A. deterministic results are byte-identical to Node's,
  *   B. `findUnsafeAnchors` agrees with the engine's own HTML parser (DOMParser) on every rule it applies (`<a>`, `<area>`
- *      and `<form>` targets, `<base target>`, `referrerpolicy`); where the input ends inside a comment, raw text or
+ *      and `<form>` targets, `<base target>`, `formtarget`, `referrerpolicy`, `<meta name="referrer">`); where the input
+ *      ends inside a comment, raw text or
  *      after `<plaintext>`, the lint must also end with `UNMODELLED_CONTENT` (it did not read on),
  *   C. `verifySri` is never MORE permissive than the engine's Subresource Integrity enforcement: whenever it
  *      returns true, the engine loads the matching file AND blocks a tampered one (the value really pins the file),
@@ -164,6 +165,9 @@ const ANCHOR_CORPUS = [
   '<img src="/i.png" referrerpolicy="unsafe-url"><a href="/" referrerpolicy="origin" target="_blank" rel="noopener noreferrer">x</a>',
   '<img referrerpolicy="NO-REFERRER"><img referrerpolicy="no-referrer "><iframe src="/f" referrerpolicy=""></iframe><script src="/s.js" referrerpolicy="same-origin"></script>',
   '<link rel="stylesheet" href="/c.css" referrerpolicy="strict-origin"><img referrerpolicy="no-referrer" referrerpolicy="unsafe-url">',
+  '<head><meta name="referrer" content="unsafe-url"><meta name="REFERRER" content="never"><meta name="referrer" content=""><meta name="description" content="origin"><meta name="referrer"></head><a href="/" target="_blank" rel="noopener noreferrer">x</a>',
+  '<p>t</p><meta name=referrer content=Origin referrerpolicy=unsafe-url><meta name="referrer" content="no-referrer" content="always">',
+  '<form rel="noopener noreferrer" action="/f"><button formtarget="_blank">a</button><input type="submit" formtarget="_self"><input type="image" formtarget="W"><button formtarget="">c</button></form><div formtarget="_blank"></div>',
 ];
 /**
  * Input that ends inside a comment, raw text or RCDATA, or after `<plaintext>`: the parser reads the rest as text, so
@@ -241,6 +245,11 @@ try {
     for (const el of doc.querySelectorAll('*')) {
       const policy = el.getAttribute('referrerpolicy');
       if (policy !== null && ascii(policy) !== 'no-referrer') oracle.push({ index, reason: 'REFERRER_POLICY' });
+      if (el.localName === 'meta' && ascii(el.getAttribute('name') ?? '') === 'referrer') {
+        const content = el.getAttribute('content'); // the document policy; never is the legacy no-referrer
+        if (content !== null && content !== '' && !['no-referrer', 'never'].includes(ascii(content))) oracle.push({ index, reason: 'REFERRER_POLICY' });
+      }
+      if (['button', 'input'].includes(el.localName) && newContext(el.getAttribute('formtarget'))) oracle.push({ index, reason: 'FORM_TARGET' });
       if (el.localName === 'base' && newContext(el.getAttribute('target'))) oracle.push({ index, reason: 'BASE_TARGET' });
       if (!['a', 'area', 'form'].includes(el.localName)) continue;
       const i = index++;

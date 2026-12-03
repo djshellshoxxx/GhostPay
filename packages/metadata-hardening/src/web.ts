@@ -18,8 +18,21 @@ export interface UnsafeAnchor {
    * `REFERRER_POLICY`: an element whose `referrerpolicy` is anything but `no-referrer` (ASCII
    * case-insensitive). It overrides the document policy for that request, so even a page with
    * `<meta name="referrer" content="no-referrer">` can send its full URL (path and query) as `Referer`.
+   * Also a `<meta name="referrer">` whose non-empty `content` is anything but `no-referrer` or its
+   * legacy spelling `never`: it sets the policy of the whole document (the last such tag wins).
+   *
+   * `FORM_TARGET`: a `<button>` or `<input>` whose `formtarget` can open a new browsing context. It
+   * overrides its form's `target`; the submission takes `rel` from the button's form owner, which a
+   * `form` attribute can point at any form, so check that form's `rel` by hand.
    */
-  readonly reason: 'MISSING_REL' | 'MISSING_NOREFERRER' | 'MISSING_NOOPENER' | 'UNMODELLED_CONTENT' | 'BASE_TARGET' | 'REFERRER_POLICY';
+  readonly reason:
+    | 'MISSING_REL'
+    | 'MISSING_NOREFERRER'
+    | 'MISSING_NOOPENER'
+    | 'UNMODELLED_CONTENT'
+    | 'BASE_TARGET'
+    | 'REFERRER_POLICY'
+    | 'FORM_TARGET';
 }
 
 /** Largest markup string {@link findUnsafeAnchors} accepts (UTF-16 units): a built page, not a crawl. */
@@ -35,6 +48,11 @@ interface AnchorAttrs {
   rel?: string;
   /** Any tag: overrides the document referrer policy for the request that tag makes. */
   referrerpolicy?: string;
+  /** `<button>`/`<input>`: overrides the form's `target` for a submission. */
+  formtarget?: string;
+  /** `<meta>`: `name="referrer"` with a `content` sets the document referrer policy. */
+  name?: string;
+  content?: string;
   /** Any tag: an `iframe` `srcdoc` holds a whole (entity-encoded) document this lint cannot read. */
   srcdoc?: boolean;
 }
@@ -82,6 +100,9 @@ function readAnchorAttrs(s: string, start: number, out: AnchorAttrs): number {
     if (name === 'target' && out.target === undefined) out.target = value;
     else if (name === 'rel' && out.rel === undefined) out.rel = value;
     else if (name === 'referrerpolicy' && out.referrerpolicy === undefined) out.referrerpolicy = value;
+    else if (name === 'formtarget' && out.formtarget === undefined) out.formtarget = value;
+    else if (name === 'name' && out.name === undefined) out.name = value;
+    else if (name === 'content' && out.content === undefined) out.content = value;
     else if (name === 'srcdoc') out.srcdoc = true;
   }
 }
@@ -130,7 +151,8 @@ function findEndTag(s: string, from: number, name: string): number {
  * MH-WEB-1 R3: finds `<a>`, `<area>` and `<form>` tags whose `target` can open a new browsing
  * context (`_blank` or any name; only empty, `_self`, `_top` and `_parent` are exempt) without `rel`
  * containing `noreferrer` and `noopener`, `<base target>` that would give every link a new browsing
- * context, and any element with a `referrerpolicy` other than `no-referrer`.
+ * context, a `<button>`/`<input>` `formtarget` that can open one, any element with a
+ * `referrerpolicy` other than `no-referrer`, and a `<meta name="referrer">` that sets another policy.
  *
  * @remarks A forward tokeniser over HTML text, linear in its length: a lint aid, not an HTML
  * parser. It follows the HTML tokeniser where that decides what is a tag: comments, declarations
@@ -141,7 +163,7 @@ function findEndTag(s: string, from: number, name: string): number {
  * gives a final `UNMODELLED_CONTENT` (the rest was not read as markup: fail closed, never "no
  * findings"); input that ends inside a tag drops that tag silently, as an HTML parser does. `index` is the
  * ordinal of the link among `<a>`, `<area>` and `<form>` start tags in SOURCE order (a `BASE_TARGET`,
- * `UNMODELLED_CONTENT` or `REFERRER_POLICY` finding carries the ordinal of the next link, which for a
+ * `UNMODELLED_CONTENT`, `FORM_TARGET` or `REFERRER_POLICY` finding carries the ordinal of the next link, which for a
  * `referrerpolicy` on a link is that link itself, listed before its `rel` finding); it can differ from
  * `querySelectorAll('a, area, form')` order where the tree builder moves, clones or drops tags (table
  * foster parenting, the adoption agency, a nested `<form>`), so use it to locate a tag in the source,
@@ -250,6 +272,13 @@ function scanMarkup(markup: string, state: ScanState, splitNoscript: boolean): b
     if (isEnd) continue;
     if (attrs.srcdoc === true) unmodelled(); // a nested document, entity-encoded
     if (attrs.referrerpolicy !== undefined && asciiLower(attrs.referrerpolicy) !== 'no-referrer') out.push({ index: state.index, reason: 'REFERRER_POLICY' });
+    if (name === 'meta' && attrs.name !== undefined && asciiLower(attrs.name) === 'referrer' && attrs.content !== undefined && attrs.content !== '') {
+      const policy = asciiLower(attrs.content);
+      if (policy !== 'no-referrer' && policy !== 'never') out.push({ index: state.index, reason: 'REFERRER_POLICY' });
+    }
+    if ((name === 'button' || name === 'input') && attrs.formtarget !== undefined && opensNewContext(attrs.formtarget)) {
+      out.push({ index: state.index, reason: 'FORM_TARGET' });
+    }
     if (FOREIGN_ROOTS.has(name)) state.foreign = true;
     if (state.foreign && (name === 'plaintext' || name === 'noscript' || RAW_TEXT_ELEMENTS.has(name))) {
       unmodelled(); // a raw-text element in HTML is ordinary markup in foreign content
