@@ -78,7 +78,8 @@ export function verifyPaymentProvenance(logs: readonly PaymentLog[], pinned: Pin
   if (!Array.isArray(logs) || logs.length > MAX_RECEIPT_LOGS) return 'invalid-input';
   if (typeof pinned.handle !== 'string' || !HANDLE_RE.test(pinned.handle) || /^0x0{64}$/.test(pinned.handle)) return 'invalid-input';
   const ids = [pinned.router, pinned.token, pinned.stealth];
-  if (!ids.every((a) => typeof a === 'string' && isAddress(a, { strict: false }))) return 'invalid-input';
+  // Same rules as the manifest parser: a valid EIP-55 checksum (or all one case) and never the zero address.
+  if (!ids.every((a) => typeof a === 'string' && isAddress(a, { strict: true }) && !/^0x0{40}$/i.test(a))) return 'invalid-input';
   const router = getAddress(pinned.router);
   const token = getAddress(pinned.token);
   const stealth = getAddress(pinned.stealth);

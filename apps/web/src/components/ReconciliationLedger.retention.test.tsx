@@ -68,13 +68,11 @@ describe('persistent invoice timestamp cleanup in the actual ledger', () => {
     render(<PrivacyProvider enabled scope={sellerKeyId}><Controls />{panel()}</PrivacyProvider>);
     await user.click(screen.getByRole('button', { name: 'Reveal test details' }));
     await user.click(screen.getByRole('button', { name: 'Unlock encrypted reconciliation vault' }));
-    await user.click(await screen.findByRole('button', { name: 'Reveal history for 30 seconds' }));
     await preview(user); const before = [...data];
     await user.click(screen.getByRole('button', { name: 'Hide test details' }));
     await waitFor(() => expect(screen.queryByText('Registration timestamps to remove: 1.')).toBeNull());
     await user.click(screen.getByRole('button', { name: 'Reveal test details' }));
-    await user.click(screen.getByRole('button', { name: 'Reveal history for 30 seconds' }));
-    expect(screen.getByRole<HTMLInputElement>('checkbox', { name: CONSENT }).checked).toBe(false);
+    expect((await screen.findByRole<HTMLInputElement>('checkbox', { name: CONSENT })).checked).toBe(false);
     expect([...data]).toEqual(before);
   });
 

@@ -2643,7 +2643,7 @@
     "app.idle.keptSigner": "Local tags locked after inactivity. Seller keys stay loaded because the invoice-signing key has no backup.",
     "retention.invoiceTimes.title": "Local invoice registration times",
     "retention.invoiceTimes.scope": "Remove only the local date and time when each invoice was registered in this encrypted vault. This is manual cleanup for the currently unlocked seller and chain.",
-    "retention.invoiceTimes.compatibility": "After cleanup, older GhostPay versions cannot open this updated encrypted vault.",
+    "retention.invoiceTimes.compatibility": "After cleanup, older GhostPay versions cannot open this updated encrypted vault. Backups exported before cleanup still contain these times, and importing one can add times back for registrations not already saved here. New registrations record a time until you run cleanup again.",
     "retention.invoiceTimes.consent": "Allow registration-time cleanup for this unlocked vault",
     "retention.invoiceTimes.preview": "Preview registration-time cleanup",
     "retention.invoiceTimes.confirmTitle": "Confirm removal of local registration times",
