@@ -1,5 +1,6 @@
-import { expect, test, type Request } from '@playwright/test';
+import type { Request } from '@playwright/test';
 import { auditAccessibility, retainAccessibilityAudit } from './accessibility-audit';
+import { expect, test } from './no-real-dns';
 
 test.afterEach(async ({ page }, info) => { await retainAccessibilityAudit(page, info); });
 
@@ -100,7 +101,8 @@ for (const javaScriptEnabled of [true, false]) {
       await expect(page.getByRole('contentinfo')).toHaveCount(1);
       const brand = page.getByRole('contentinfo').getByRole('link', { name: 'Circuit Drift Labs (opens in a new tab)', exact: true });
       await expect(brand).toBeVisible();
-      expect(await brand.locator('img').evaluate((image) => (image as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+      // With JavaScript the footer is rendered after load, so the local logo may still be decoding here.
+      await expect.poll(() => brand.locator('img').evaluate((image) => (image as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
       await page.waitForLoadState('networkidle');
       expect(external).toEqual([]);
 

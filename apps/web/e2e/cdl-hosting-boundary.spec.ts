@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { expect, test, type BrowserContext, type Request } from '@playwright/test';
+import type { BrowserContext, Request } from '@playwright/test';
 import type { AxeResults } from 'axe-core';
+import { expect, test } from './no-real-dns';
 
 // The CDL brand link must keep working where the site is really hosted. GitHub Pages serves this project at
 // /GhostPay/ and the CDL site at /circuitdriftlabs/ from ONE origin, so a "same origin is app traffic" rule would
@@ -46,6 +47,32 @@ async function mount(context: BrowserContext, baseURL: string, appRoot: string):
 
 const urls = (observed: Observed[], ...kinds: Observed['kind'][]): string[] =>
   observed.filter((entry) => kinds.includes(entry.kind)).map((entry) => entry.url);
+
+function contrast(a: string, b: string): number {
+  const luminance = (rgb: string): number => {
+    const channels = /^rgba?\((\d+), (\d+), (\d+)/.exec(rgb)?.slice(1).map(Number);
+    if (channels?.length !== 3) throw new Error(`unexpected colour ${rgb}`);
+    const [r = 0, g = 0, b = 0] = channels.map((v) => { const c = v / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const [high, low] = [luminance(a), luminance(b)].sort((x, y) => y - x) as [number, number];
+  return (high + 0.05) / (low + 0.05);
+}
+
+test('the CDL link keeps a 3:1 keyboard focus ring against the page in light and dark themes', async ({ page }) => {
+  await page.goto('/');
+  const brand = page.getByRole('contentinfo').getByRole('link', { name: 'Circuit Drift Labs (opens in a new tab)', exact: true });
+  for (const theme of ['light', 'dark'] as const) {
+    await page.evaluate((value) => { document.documentElement.dataset.theme = value; }, theme);
+    await brand.focus();
+    const ring = await brand.evaluate((link) => {
+      const style = getComputedStyle(link);
+      return { visible: link.matches(':focus-visible'), style: style.outlineStyle, width: style.outlineWidth, color: style.outlineColor, page: getComputedStyle(document.body).backgroundColor };
+    });
+    expect([ring.visible, ring.style, ring.width]).toEqual([true, 'solid', '3px']);
+    expect(contrast(ring.color, ring.page), `${theme}: ${ring.color} on ${ring.page}`).toBeGreaterThanOrEqual(3);
+  }
+});
 
 for (const javaScriptEnabled of [true, false]) {
   const mode = javaScriptEnabled ? 'enabled' : 'disabled';
