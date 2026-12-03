@@ -400,12 +400,25 @@ export interface WindowedOptions {
   readonly policy: WindowPolicy;
   readonly sleep: (ms: number) => Promise<void>;
   readonly cryptoApi?: CryptoLike;
+  /** The scan run: once aborted, no further window is scheduled and late results are rejected. */
+  readonly signal?: AbortSignal;
+}
+
+/** Per announcement `getLogs` call: initial grid windows and uncached dispatches, including provider-limit splits. */
+export const MAX_SCAN_WINDOW_REQUESTS = 4096;
+
+function assertScanActive(signal: AbortSignal | undefined): void {
+  // The Scan view's existing cancellation sentinel, never the caller's arbitrary abort reason.
+  if (signal?.aborted === true) throw new Error('scan-aborted');
 }
 
 /**
  * Announcement `eth_getLogs` calls become whole, grid-aligned windows (so different users send identical queries), fetched
  * in CSPRNG order with CSPRNG jitter between network requests; logs outside the caller's range are dropped locally after
- * provider-fault checks. Final windows are cached for this client's lifetime. All other calls pass through unchanged.
+ * provider-fault checks. Final windows are cached for this client's lifetime. The scan signal guards head and log calls
+ * (no window is dispatched, and no late answer accepted, after cancellation); `request` and `getBlock` pass through.
+ * Each call refuses an initial grid above {@link MAX_SCAN_WINDOW_REQUESTS} before allocating it and stops after that many
+ * uncached window dispatches, including splits (salvaged from PR #249, 221cfa0d).
  *
  * A window the provider refuses as too large (announcer spam, or a provider range or result limit) is split into
  * halves, the same way for every user, and retried; only that window is fetched in smaller pieces for the rest of the
@@ -428,13 +441,34 @@ export function createWindowedScanClient(inner: RpcClient, o: WindowedOptions): 
   const SPLIT_MAX = 4096;
   const nodeKey = (f: LogFilter, start: bigint, end: bigint): string => `${String(f.topics[1])}|${String(f.topics[3] ?? '')}:${start.toString()}:${end.toString()}`;
 
-  async function fetchWindow(f: LogFilter, start: bigint, end: bigint): Promise<readonly RpcLog[]> {
+  async function readHead(): Promise<bigint> {
+    assertScanActive(o.signal);
+    let h: bigint;
+    try { h = await inner.blockNumber(); }
+    finally { assertScanActive(o.signal); }
+    head = h;
+    return h;
+  }
+
+  async function readUnwindowed(f: LogFilter): Promise<readonly RpcLog[]> {
+    try { return await inner.getLogs(f); }
+    finally { assertScanActive(o.signal); }
+  }
+
+  async function fetchWindow(f: LogFilter, start: bigint, end: bigint, budget: { requests: number }): Promise<readonly RpcLog[]> {
+    assertScanActive(o.signal);
     const key = nodeKey(f, start, end);
     const hit = cache.get(key);
     if (hit !== undefined) return hit;
+    if (budget.requests >= MAX_SCAN_WINDOW_REQUESTS) throw new ChainAdapterError('INVALID_INPUT', 'scan request budget exceeded');
     if (networkRequests > 0 && jMax > 0) await o.sleep(randomDelayMs(jMin, jMax, cryptoApi));
+    // Cancelled while waiting out the jitter: the next window is never dispatched.
+    assertScanActive(o.signal);
+    budget.requests++;
     networkRequests++;
-    const logs = await inner.getLogs({ address: f.address, topics: f.topics, fromBlock: start, toBlock: end });
+    let logs: readonly RpcLog[];
+    try { logs = await inner.getLogs({ address: f.address, topics: f.topics, fromBlock: start, toBlock: end }); }
+    finally { assertScanActive(o.signal); }
     const list: unknown = logs;
     if (!Array.isArray(list)) throw new ChainAdapterError('RPC_FAILURE', 'logs not an array');
     const caller = f.topics[3];
@@ -457,7 +491,8 @@ export function createWindowedScanClient(inner: RpcClient, o: WindowedOptions): 
   }
 
   /** Collects the logs of grid window [start, end] that fall in [from, to], splitting refused windows into halves. */
-  async function fetchNode(f: LogFilter, start: bigint, end: bigint, out: RpcLog[]): Promise<void> {
+  async function fetchNode(f: LogFilter, start: bigint, end: bigint, out: RpcLog[], budget: { requests: number }): Promise<void> {
+    assertScanActive(o.signal);
     if (end < f.fromBlock || start > f.toBlock) return;
     const key = nodeKey(f, start, end);
     if (end > start && split.has(key)) {
@@ -465,18 +500,18 @@ export function createWindowedScanClient(inner: RpcClient, o: WindowedOptions): 
       const halves: [bigint, bigint][] = [[start, mid], [mid + 1n, end]];
       // CSPRNG order inside a split window as well.
       if (randomDelayMs(0, 1, cryptoApi) === 1) halves.reverse();
-      for (const [s, e] of halves) await fetchNode(f, s, e, out);
+      for (const [s, e] of halves) await fetchNode(f, s, e, out, budget);
       return;
     }
     let logs: readonly RpcLog[];
     try {
-      logs = await fetchWindow(f, start, end);
+      logs = await fetchWindow(f, start, end, budget);
     } catch (e) {
       // Too large: split this window and retry it. Only a single block too large to return is left to the scanner.
       if (!isLogLimitError(e) || end === start) throw e;
       if (split.size >= SPLIT_MAX) split.delete(split.values().next().value as string);
       split.add(key);
-      await fetchNode(f, start, end, out);
+      await fetchNode(f, start, end, out, budget);
       return;
     }
     for (const l of logs) {
@@ -489,20 +524,22 @@ export function createWindowedScanClient(inner: RpcClient, o: WindowedOptions): 
     chainId: inner.chainId,
     request: (m, p) => inner.request(m, p),
     getBlock: (n) => inner.getBlock(n),
-    async blockNumber() {
-      const h = await inner.blockNumber();
-      head = h;
-      return h;
-    },
+    blockNumber: readHead,
     async getLogs(f) {
-      if (!isAnnouncerQuery(f, o.announcer)) return inner.getLogs(f);
+      assertScanActive(o.signal);
+      if (!isAnnouncerQuery(f, o.announcer)) return readUnwindowed(f);
       assertScanFilter(f, o.router);
-      if (W === 0) return inner.getLogs(f);
+      if (W === 0) return readUnwindowed(f);
       if (f.fromBlock < 0n || f.toBlock < f.fromBlock) throw new ChainAdapterError('INVALID_INPUT', 'invalid scan range');
-      head ??= await inner.blockNumber();
+      const currentHead = head ?? await readHead();
+      assertScanActive(o.signal);
       const grid = padWindow(f.fromBlock, f.toBlock, W, W);
       // The window containing the head is clamped to it (inherent: it shows roughly where the head is, which is public).
-      const limit = head > f.toBlock ? head : f.toBlock;
+      const limit = currentHead > f.toBlock ? currentHead : f.toBlock;
+      // Check the window count arithmetically before allocating or shuffling it.
+      const gridEnd = grid.to < limit ? grid.to : limit;
+      const windowCount = (gridEnd - grid.from) / BigInt(W) + 1n;
+      if (windowCount > BigInt(MAX_SCAN_WINDOW_REQUESTS)) throw new ChainAdapterError('INVALID_INPUT', 'scan request budget exceeded');
       const windows: [bigint, bigint][] = [];
       for (let s = grid.from; s <= grid.to && s <= limit; s += BigInt(W)) {
         const e = s + BigInt(W) - 1n;
@@ -514,7 +551,9 @@ export function createWindowedScanClient(inner: RpcClient, o: WindowedOptions): 
         [windows[i], windows[j]] = [windows[j] as [bigint, bigint], windows[i] as [bigint, bigint]];
       }
       const out: RpcLog[] = [];
-      for (const [s, e] of windows) await fetchNode(f, s, e, out);
+      const budget = { requests: 0 };
+      for (const [s, e] of windows) await fetchNode(f, s, e, out, budget);
+      assertScanActive(o.signal);
       const pos = (l: RpcLog): bigint => (BigInt(l.blockNumber) << 32n) + (parseHexNumber(l.logIndex) ?? 0n);
       out.sort((a, b) => (pos(a) < pos(b) ? -1 : pos(a) > pos(b) ? 1 : 0));
       return out;
@@ -764,7 +803,7 @@ export async function openScanClients(o: OpenScanOptions): Promise<ScanClients |
   const router = o.router === undefined ? {} : { router: o.router };
   const stop = o.signal === undefined ? {} : { signal: o.signal };
   const logs = plan.indexerUrl === undefined ? base : createIndexerScanClient(base, { chain: o.chain, announcer: o.announcer, ...router, ...stop, baseUrl: plan.indexerUrl, fetchImpl, windowBlocks: plan.window.windowBlocks });
-  const scan = createWindowedScanClient(logs, { chain: o.chain, announcer: o.announcer, ...router, policy: plan.window, sleep: o.sleep });
+  const scan = createWindowedScanClient(logs, { chain: o.chain, announcer: o.announcer, ...router, policy: plan.window, sleep: o.sleep, ...stop });
   // The outer guard also turns an indexer or window failure that follows a route change into SCAN_ROUTE_CHANGED.
   return { base, scan: assertCurrent === undefined ? scan : guardScanClient(scan, assertCurrent) };
 }
