@@ -886,6 +886,8 @@
     "scan.intro": "アナウンスはお使いのRPCからダウンロードされ、専用ワーカー内で確認されます。ワーカーが受け取るのは公開ログと、今回のスキャン限定の閲覧キーのみで、ネットワークには接続できません。",
     "scan.rpcPrivacy.title": "RPCのプライバシー",
     "scan.rpcPrivacy.body": "RPCプロバイダーには、IPアドレス、スキャン範囲、ログが見えます。ルーター経由の支払いを検証する際は、ワンタイムアドレスで絞り込んだトークン転送ログ、またはトランザクションレシートも要求されます。これらのリクエストから、どの公開アナウンスがあなたのキーに一致したかが分かる場合があります。第2プロバイダーを設定している場合も、同じ検証情報が見えます。重要な場合は、信頼できるプライベートRPCプロバイダーまたは自分のノードを使用してください。",
+    "scan.contacts.title": "Start scan sends requests to these providers:",
+    "scan.contacts.none": "Start scan sends no requests now: no RPC is set for this chain in Settings, or your scan privacy settings block the scan.",
     "scan.disclosure.summary": "スキャンのプライバシー設定で各関係者が知る情報",
     "scan.disclosure.hint": "スキャンの通信方式、ウィンドウ、遅延は設定で変更できます。これらのオプションでオンチェーンの情報が隠れることはありません。",
     "scan.chain": "チェーン",

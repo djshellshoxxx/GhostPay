@@ -13,6 +13,7 @@ import { formatUnits } from '../lib/format';
 import { UserFacingError, displayMessage, captureUserMessage, type DisplayMessage } from '../lib/errors';
 import { checkpointKeyId, runScan, type ScanMatch, type ScanProgress } from '../lib/scanClient';
 import { placeScanMatch, sharedRouterAddresses } from '../lib/scanMatches';
+import { scanContacts } from '../lib/scanContacts';
 import { browserStorage, createWindowedScanClient, describeScanDisclosureMessages, guardScanClient, loadScanPrivacy, openScanClients, planScan, SCAN_ROUTE_CHANGED } from '../lib/scanPrivacy';
 import { PRIVACY_TRANSFER_WINDOW_BLOCKS, loadScanLanes, type AnonymitySet } from '../lib/scanSpam';
 import { useServices } from '../lib/services';
@@ -451,6 +452,10 @@ export function Scan(): ReactNode {
 
   autoTick.current = () => { begin({ append: true }); };
 
+  // P14: name every provider Start scan would contact before any request, from the same plan the scan uses.
+  const scanChain = findChain(chainId);
+  const contacts = scanChain === undefined ? [] : scanContacts(planScan(scanPrivacy, scanChain), app.settings, chainId);
+
   return (
     <section aria-labelledby="scan-h">
       <h2 id="scan-h">{t('scan.title')}</h2>
@@ -460,6 +465,18 @@ export function Scan(): ReactNode {
       <Notice kind="warn" title={t('scan.rpcPrivacy.title')}>
         {t('scan.rpcPrivacy.body')}
       </Notice>
+      {contacts.length === 0 ? (
+        <p className="hint" data-scan-contacts="none">{t('scan.contacts.none')}</p>
+      ) : (
+        <div data-scan-contacts="list">
+          <p className="hint">{t('scan.contacts.title')}</p>
+          <ul>
+            {contacts.map((c) => (
+              <li key={`${c.party.key} ${c.origin}`}><strong>{displayMessage(c.party, t)}:</strong> <bdi dir="ltr">{c.origin}</bdi></li>
+            ))}
+          </ul>
+        </div>
+      )}
       <details className="panel">
         <summary>{t('scan.disclosure.summary')}</summary>
         <ul>

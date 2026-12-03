@@ -886,6 +886,8 @@
     "scan.intro": "يتم تنزيل الإعلانات من RPC الخاص بك وفحصها داخل عامل مخصص. يحصل العامل على السجلات العامة ومفتاح العرض الخاص بك لهذا المسح فقط، ولا يمكنه الوصول إلى الشبكة.",
     "scan.rpcPrivacy.title": "خصوصية RPC",
     "scan.rpcPrivacy.body": "يرى مزود RPC عنوان IP الخاص بك ونطاقات المسح والسجلات. كما يطلب التحقق من دفعة الموجّه سجلات تحويل الرموز المصفاة حسب العنوان لمرة واحدة، أو إيصال المعاملة؛ وقد تكشف هذه الطلبات الإعلانات العامة التي طابقت مفاتيحك. ويرى المزود الثاني المهيأ أدلة التحقق نفسها. استخدم مزودي RPC خاصين موثوقين أو عقدك الخاصة إذا كان ذلك مهماً لك.",
+    "scan.contacts.title": "Start scan sends requests to these providers:",
+    "scan.contacts.none": "Start scan sends no requests now: no RPC is set for this chain in Settings, or your scan privacy settings block the scan.",
     "scan.disclosure.summary": "ما يعرفه كل طرف وفق إعدادات خصوصية المسح لديك",
     "scan.disclosure.hint": "غيّر نقل المسح والنوافذ والتأخيرات في الإعدادات. لا يخفي أي من هذه الخيارات أي شيء على السلسلة.",
     "scan.chain": "السلسلة",

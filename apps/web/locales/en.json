@@ -886,6 +886,8 @@
     "scan.intro": "Announcements are downloaded from your RPC and checked inside a dedicated worker. The worker gets public logs and your viewing key for this scan only; it cannot reach the network.",
     "scan.rpcPrivacy.title": "RPC privacy",
     "scan.rpcPrivacy.body": "Your RPC provider sees your IP address, scan ranges, and logs. Verifying a router payment also requests token transfer logs filtered for the one-time address, or the transaction receipt; these requests can reveal which public announcements matched your keys. A configured second provider sees the same verification evidence. Use trusted private RPC providers or your own nodes if this matters to you.",
+    "scan.contacts.title": "Start scan sends requests to these providers:",
+    "scan.contacts.none": "Start scan sends no requests now: no RPC is set for this chain in Settings, or your scan privacy settings block the scan.",
     "scan.disclosure.summary": "What each party learns with your scan privacy settings",
     "scan.disclosure.hint": "Change the scan transport, windows and delays in Settings. None of these options hides anything on-chain.",
     "scan.chain": "Chain",

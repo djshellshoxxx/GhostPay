@@ -1765,6 +1765,8 @@ export const SECURITY_KEY_GROUPS = {
     'scan.intro',
     'scan.rpcPrivacy.title',
     'scan.rpcPrivacy.body',
+    'scan.contacts.title',
+    'scan.contacts.none',
     'scan.disclosure.summary',
     'scan.disclosure.hint',
     'scan.manifest.unsignedFallback',

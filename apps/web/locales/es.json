@@ -886,6 +886,8 @@
     "scan.intro": "Los anuncios se descargan de tu RPC y se comprueban en un worker dedicado. El worker recibe registros públicos y tu clave de visualización solo para este análisis; no puede acceder a la red.",
     "scan.rpcPrivacy.title": "Privacidad del RPC",
     "scan.rpcPrivacy.body": "Tu proveedor de RPC ve tu dirección IP, los rangos analizados y los registros. Verificar un pago del router también solicita registros de transferencias de tokens filtrados por la dirección de un solo uso, o el recibo de la transacción; estas solicitudes pueden revelar qué anuncios públicos coincidieron con tus claves. Un segundo proveedor configurado ve la misma evidencia de verificación. Usa proveedores de RPC privados de confianza o tus propios nodos si esto te importa.",
+    "scan.contacts.title": "Start scan sends requests to these providers:",
+    "scan.contacts.none": "Start scan sends no requests now: no RPC is set for this chain in Settings, or your scan privacy settings block the scan.",
     "scan.disclosure.summary": "Qué aprende cada parte con tu configuración de privacidad de análisis",
     "scan.disclosure.hint": "Cambia el transporte, las ventanas y los retrasos del análisis en Ajustes. Ninguna de estas opciones oculta nada en la cadena.",
     "scan.chain": "Cadena",
