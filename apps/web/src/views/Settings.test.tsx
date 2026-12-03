@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ChainAdapterError } from '@ghostpay/chain-adapters';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { SETTINGS_KEY, clearRpcSessionOnly, isRpcSessionOnly } from '../lib/settings';
+import { DEFAULT_SETTINGS, SETTINGS_KEY, clearRpcSessionOnly, isRpcSessionOnly } from '../lib/settings';
+import { exportSettingsExchange } from '../lib/settingsExchange';
 import { SCAN_LANES_KEY } from '../lib/scanSpam';
 import { mockRpc } from '../test/mockRpc';
 import { makeServices, renderApp } from '../test/render';
@@ -361,5 +362,37 @@ describe('Settings TM4 refused save (another tab saved first)', () => {
   it('does not autofill-store endpoint URLs', async () => {
     await open();
     expect(screen.getByLabelText('Base Sepolia RPC URL').getAttribute('autocomplete')).toBe('off');
+  });
+});
+
+// Lead delta review (d0cb8e92): an imported endpoint replaced a session-only one but left its mark behind; another tab's
+// save without that chain then resurfaced the session-only endpoint, its tick was dropped, and the next ordinary save
+// wrote the key-bearing URL to localStorage.
+describe('Settings TM4 session-only mark after an imported endpoint', () => {
+  const SECRET = 'https://rpc.example/v2/AbCdEf0123456789AbCdEf0123456789';
+  const IMPORTED = 'https://imported.example/';
+  it('never persists the replaced session-only endpoint', async () => {
+    const user = await open();
+    await user.type(screen.getByLabelText('Base Sepolia RPC URL'), SECRET);
+    await user.click(screen.getByLabelText(/Keep the Base Sepolia endpoint for this session only/));
+    await user.click(screen.getByRole('button', { name: 'Save settings' }));
+    expect(await screen.findByText('Settings saved.')).toBeTruthy();
+    // Import a code whose RPC section sets Base Sepolia to another endpoint.
+    const panel = (): HTMLElement => screen.getByRole('region', { name: 'Move settings to your other devices' });
+    const code = exportSettingsExchange({ ...DEFAULT_SETTINGS, rpcUrls: { '84532': IMPORTED } }, ['preferences', 'rpcUrls'], [84532]);
+    fireEvent.change(within(panel()).getByLabelText('Or paste QR text'), { target: { value: code } });
+    await user.click(within(panel()).getByRole('button', { name: 'Use pasted text' }));
+    await user.click(within(panel()).getByRole('checkbox', { name: 'Apply RPC endpoints' }));
+    await user.click(within(panel()).getByRole('button', { name: 'Apply selected settings' }));
+    await user.click(within(within(panel()).getByRole('alertdialog', { name: 'Confirm trust changes' })).getByRole('button', { name: 'Confirm and apply' }));
+    await waitFor(() => { expect(stored()['rpcUrls']).toEqual({ '84532': IMPORTED }); });
+    expect(isRpcSessionOnly('primary', '84532', SECRET)).toBe(false);
+    // Another tab saves without any Base Sepolia endpoint while this view stays open.
+    window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ ...stored(), rpcUrls: {} }));
+    act(() => { window.dispatchEvent(new StorageEvent('storage', { key: SETTINGS_KEY })); });
+    expect(screen.getByLabelText<HTMLInputElement>('Base Sepolia RPC URL').value).not.toBe(SECRET);
+    await user.click(screen.getByRole('button', { name: 'Save settings' }));
+    await waitFor(() => { expect(screen.getByRole('button', { name: 'Save settings' })).toBeTruthy(); });
+    expect(window.localStorage.getItem(SETTINGS_KEY) ?? '').not.toContain('AbCdEf');
   });
 });

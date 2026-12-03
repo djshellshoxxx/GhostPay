@@ -109,6 +109,21 @@ export function clearRpcSessionOnly(): void {
 }
 
 /**
+ * This tab saved `saved` (a form save or an imported settings code): it is authoritative for this tab, so every
+ * session-only entry whose slot and chain now hold a different endpoint, or none, is dropped. A mark can then never name
+ * an endpoint the settings no longer use and later come back over another tab's save.
+ */
+export function retainSessionOnlyFor(saved: Settings): void {
+  for (const [key, url] of [...sessionOnly]) {
+    const [slot, chainId] = key.split(':') as [RpcSlot, string];
+    const current = (slot === 'primary' ? saved.rpcUrls : saved.rpcUrlsSecondary)[chainId];
+    let same: boolean;
+    try { same = current !== undefined && current !== '' && checkRpcUrl(current) === url; } catch { same = false; }
+    if (!same) sessionOnly.delete(key);
+  }
+}
+
+/**
  * Another tab saved a different endpoint for a chain this tab keeps session-only: that tab's choice wins (see
  * {@link withSessionOnlyRpc}) and this tab's entry is dropped, so it cannot come back if that endpoint is removed later.
  */

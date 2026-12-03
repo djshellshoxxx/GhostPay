@@ -26,6 +26,27 @@ function followMap(typed: Readonly<Record<string, string>>, before: Readonly<Rec
   return out;
 }
 
+/**
+ * TM4 ticks after the saved endpoints changed from `before` to `after`: for every chain whose endpoint changed (union of
+ * both maps) the tick shows whether the endpoint now in use is session-only; every other tick is the user's unsaved
+ * choice and stays.
+ */
+function reconcileTicks(ticked: Readonly<Record<string, boolean>>, before: SettingsData, after: SettingsData): Record<string, boolean> {
+  const next: Record<string, boolean> = { ...ticked };
+  for (const slot of ['primary', 'secondary'] as const) {
+    const was = slot === 'primary' ? before.rpcUrls : before.rpcUrlsSecondary;
+    const now = slot === 'primary' ? after.rpcUrls : after.rpcUrlsSecondary;
+    for (const chainId of new Set([...Object.keys(was), ...Object.keys(now)])) {
+      if (was[chainId] === now[chainId]) continue;
+      const key = `${slot}:${chainId}`;
+      const url = now[chainId];
+      if (url !== undefined && url !== '' && isRpcSessionOnly(slot, chainId, url)) next[key] = true;
+      else delete next[key];
+    }
+  }
+  return next;
+}
+
 export function Settings(): ReactNode {
   const app = useApp();
   const services = useServices();
@@ -74,18 +95,11 @@ export function Settings(): ReactNode {
     };
     follow('rpcUrls', (to) => { setRpc((typed) => followMap(typed, before.rpcUrls, to)); });
     follow('rpcUrlsSecondary', (to) => { setRpc2((typed) => followMap(typed, before.rpcUrlsSecondary, to)); });
-    // TM4: a session-only tick follows the endpoint it was given for; one another tab replaced is no longer ticked.
+    // TM4: where a saved endpoint changed, the tick shows whether the endpoint now in use is session-only, never a stale
+    // choice; elsewhere the user's unsaved tick stays. Never dropping a tick blindly keeps a resurfacing session-only
+    // endpoint from being written to storage by the next ordinary save.
     if (JSON.stringify(before.rpcUrls) !== JSON.stringify(s.rpcUrls) || JSON.stringify(before.rpcUrlsSecondary) !== JSON.stringify(s.rpcUrlsSecondary)) {
-      setSessionOnly((ticked) => {
-        const next: Record<string, boolean> = {};
-        for (const key of Object.keys(ticked)) {
-          const [slot, chainId] = key.split(':') as [RpcSlot, string];
-          const url = (slot === 'primary' ? s.rpcUrls : s.rpcUrlsSecondary)[chainId];
-          const changedHere = (slot === 'primary' ? before.rpcUrls : before.rpcUrlsSecondary)[chainId] !== url;
-          if (ticked[key] === true && !changedHere) next[key] = true;
-        }
-        return next;
-      });
+      setSessionOnly((ticked) => reconcileTicks(ticked, before, s));
     }
     follow('relayerUrl', setRelayer);
     follow('delayMinSec', setMinSec);
@@ -270,6 +284,8 @@ export function Settings(): ReactNode {
         if (applied.preferences === true) { setMinSec(next.delayMinSec); setMaxSec(next.delayMaxSec); setLock(next.lockTimeoutMin); setTheme(next.theme); setAutoClear(next.autoClearFragment); }
         if (applied.rpcUrls === true) setRpc({ ...next.rpcUrls });
         if (applied.rpcUrlsSecondary === true) setRpc2({ ...next.rpcUrlsSecondary });
+        // Imported endpoints replace session-only ones: updateSettings dropped their marks, the ticks follow.
+        setSessionOnly((ticked) => reconcileTicks(ticked, app.settings, next));
         if (applied.relayerUrl === true) setRelayer(next.relayerUrl);
         if ((applied.addSigners ?? []).length > 0 || applied.removeSigners === true) setPins(next.pinnedSigners.join('\n'));
         setMessage(undefined);
@@ -351,7 +367,8 @@ function SettingsExchangeSection({ onApplied }: { readonly onApplied: (next: Set
     // Validate everything first, then one save call; any failure leaves settings and form fields untouched.
     try {
       next = applySettingsExchange(app.settings, preview, selection);
-      saved = app.updateSettings(next);
+      // An imported code carries no session-only choice; updateSettings drops marks for endpoints it replaces.
+      saved = app.updateSettings(next, () => undefined);
     } catch (err) {
       setConfirming(false);
       setMessage({ kind: 'error', text: err instanceof UserFacingError ? captureUserMessage(err) : { key: 'settings.exchange.applyFailed' } });

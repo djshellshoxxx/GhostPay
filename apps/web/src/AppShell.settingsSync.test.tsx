@@ -107,7 +107,7 @@ describe('settings saved by another tab', () => {
 
     let refusal: unknown;
     act(() => {
-      try { app().updateSettings({ ...held, theme: 'light' }); } catch (error) { refusal = error; }
+      try { app().updateSettings({ ...held, theme: 'light' }, () => undefined); } catch (error) { refusal = error; }
     });
 
     expect(String(refusal)).toMatch(/changed in another tab/);
@@ -115,7 +115,7 @@ describe('settings saved by another tab', () => {
     expect(app().settings.rpcUrls).toEqual(AFTER.rpcUrls);
     // A save made from the adopted values goes through.
     let saved: boolean | undefined;
-    act(() => { saved = app().updateSettings({ ...app().settings, theme: 'light' }); });
+    act(() => { saved = app().updateSettings({ ...app().settings, theme: 'light' }, () => undefined); });
     expect(saved).toBe(true);
     expect(stored()).toMatchObject({ theme: 'light', rpcUrls: AFTER.rpcUrls, relayerUrl: '' });
   });
@@ -182,7 +182,7 @@ describe('settings saved by another tab and this tab\'s session-only endpoints (
     const opened = shell();
     act(() => {
       setRpcSessionOnly('primary', String(CHAIN), SESSION);
-      app().updateSettings({ ...BEFORE, rpcUrls: { [String(CHAIN)]: SESSION } });
+      app().updateSettings({ ...BEFORE, rpcUrls: { [String(CHAIN)]: SESSION } }, () => undefined);
     });
     expect(stored().rpcUrls).toEqual({});
     otherTabSaves({ ...stored(), relayerUrl: '' });
