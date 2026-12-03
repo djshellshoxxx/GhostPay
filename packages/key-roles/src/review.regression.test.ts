@@ -37,8 +37,6 @@ describe('F2a only genuine AbortSignals are accepted', () => {
   });
 
   it('reads aborted through the built-in getter, not a subclass override', () => {
-    class Lying extends EventTarget {}
-    void Lying;
     const ac = new AbortController();
     Object.defineProperty(ac.signal, 'aborted', { get: () => false });
     const r = rig();

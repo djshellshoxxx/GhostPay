@@ -8,7 +8,7 @@
 import { parseCompressedPoint } from '@ghostpay/core-crypto';
 import { isAborted, snapshotContext } from './context.js';
 import { handleState, issueHandle, type HandleState } from './handle.js';
-import { validateGrant } from './grant.js';
+import { validateGrant, type KeyGrantV1 } from './grant.js';
 import { lookupOperation, type ScopedKeyOperation } from './operations.js';
 import { NOT_PLAIN, plainCopy } from './plain.js';
 import type { KeyMaterialPort } from './port.js';
@@ -21,7 +21,15 @@ import {
   type RefusalCode,
   type SecretHandle,
 } from './result.js';
-import { LIMITS, ROLE_PUBLIC_BINDING, ROLE_SECRET_NEEDS, SINGLE_USE_ROLES, type SecretRole } from './roles.js';
+import {
+  LIMITS,
+  ROLE_PUBLIC_BINDING,
+  ROLE_SECRET_NEEDS,
+  SINGLE_USE_ROLES,
+  type KeyPurpose,
+  type RoleOfPurpose,
+  type SecretRole,
+} from './roles.js';
 
 export interface KeyRoleProviderOptions {
   readonly port: KeyMaterialPort;
@@ -29,9 +37,21 @@ export interface KeyRoleProviderOptions {
   readonly now?: () => number;
 }
 
+/**
+ * Types reject typed misuse at compile time (a handle of one role with another role's purpose or operation, a purpose
+ * that differs from the operation's, a grant listing another role's purpose). Every check is repeated at runtime on the
+ * actual values, which stay authoritative: casts, `any` and untrusted JavaScript callers reach the same refusals.
+ */
 export interface KeyRoleProvider {
+  /** A typed grant yields a role-typed handle; an untrusted grant yields a role-erased one that `use` will not accept. */
+  acquire<R extends SecretRole>(grant: KeyGrantV1<R>, ctx: OperationContext): ModuleResult<SecretHandle<R>>;
   acquire(grant: unknown, ctx: OperationContext): ModuleResult<SecretHandle>;
-  use<T>(handle: unknown, purpose: string, operation: ScopedKeyOperation<T>, ctx: OperationContext): Promise<ModuleResult<T>>;
+  use<T, P extends KeyPurpose>(
+    handle: SecretHandle<RoleOfPurpose<P>>,
+    purpose: NoInfer<P>,
+    operation: ScopedKeyOperation<T, P>,
+    ctx: OperationContext,
+  ): Promise<ModuleResult<T>>;
   revoke(handle: unknown): void;
   revokeAll(): void;
   liveHandles(): number;

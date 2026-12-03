@@ -85,13 +85,19 @@ export interface CapabilityDescriptorV1 {
   readonly qualificationRef?: string;
 }
 
+import type { SecretRole } from './roles.js';
+
 /** Brand that only this package can produce; a structurally similar object is never a handle. */
 declare const secretHandleBrand: unique symbol;
+/** Compile-time role of a handle; absent at runtime, where the provider's own state is authoritative. */
+declare const handleRoleBrand: unique symbol;
 
 /**
  * COMMON.md SecretHandle: an opaque, provider-issued, in-memory capability. It carries no key bytes. It refuses
  * JSON serialization and structured cloning, and a forged or cloned object is unknown to every provider.
+ * `R` is the handle's role for compile-time checks; `SecretHandle` alone is a role-erased handle.
  */
-export interface SecretHandle {
+export interface SecretHandle<R extends SecretRole = SecretRole> {
   readonly [secretHandleBrand]: true;
+  readonly [handleRoleBrand]: R;
 }

@@ -29,7 +29,7 @@ describe('handle objects', () => {
     const op = checkAnnouncementOp(announcement());
     if (!op.ok) throw new Error('fixture');
     for (const fake of [{ ...handle }, Object.assign({}, handle), {}, null, 'handle', Object.create(handle)]) {
-      expect(await r.provider.use(fake, 'scan.check-announcement', op.value, r.ctx())).toMatchObject({ ok: false, code: 'HANDLE_UNKNOWN' });
+      expect(await r.provider.use(fake as never, 'scan.check-announcement', op.value, r.ctx())).toMatchObject({ ok: false, code: 'HANDLE_UNKNOWN' });
     }
     expect(r.provider.revoke({})).toBeUndefined();
   });

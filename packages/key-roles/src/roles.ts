@@ -48,6 +48,9 @@ export const ROLE_PURPOSES = Object.freeze({
 export type KeyPurpose = (typeof ROLE_PURPOSES)[KeyRole][number];
 export type PurposeOf<R extends KeyRole> = (typeof ROLE_PURPOSES)[R][number];
 
+/** Compile-time inverse of the purpose allowlist: the one secret role that owns purpose `P`. */
+export type RoleOfPurpose<P extends KeyPurpose> = { [R in SecretRole]: P extends PurposeOf<R> ? R : never }[SecretRole];
+
 /**
  * Which secrets each role's operations borrow. ERC-5564 scheme 1 (ADR-0001) derives a one-time spending key from
  * the spending AND viewing secrets, so spend operations necessarily borrow both. View and invoice-sign operations

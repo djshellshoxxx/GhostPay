@@ -30,13 +30,14 @@ import { snapshotRecord } from './grant.js';
 import { NOT_PLAIN, plainCopy } from './plain.js';
 import type { LentSecrets } from './port.js';
 import { ok, refuse, type ModuleResult } from './result.js';
-import type { KeyPurpose, SecretRole } from './roles.js';
+import type { KeyPurpose, RoleOfPurpose, SecretRole } from './roles.js';
 
 declare const resultBrand: unique symbol;
 
-export interface ScopedKeyOperation<T> {
-  readonly role: SecretRole;
-  readonly purpose: KeyPurpose;
+/** `P` is the operation's purpose; its role follows from the closed allowlist ({@link RoleOfPurpose}). */
+export interface ScopedKeyOperation<T, P extends KeyPurpose = KeyPurpose> {
+  readonly role: RoleOfPurpose<P>;
+  readonly purpose: P;
   readonly kind: string;
   readonly [resultBrand]?: T;
 }
@@ -59,9 +60,12 @@ export function lookupOperation(value: unknown): OperationEntry | undefined {
   return typeof value === 'object' && value !== null ? REGISTRY.get(value) : undefined;
 }
 
-function make<T>(kind: string, entry: OperationEntry): ModuleResult<ScopedKeyOperation<T>> {
-  const op = Object.freeze({ role: entry.role, purpose: entry.purpose, kind }) as ScopedKeyOperation<T>;
-  REGISTRY.set(op, Object.freeze(entry));
+function make<T, P extends KeyPurpose>(
+  kind: string,
+  entry: OperationEntry & { readonly purpose: P; readonly role: RoleOfPurpose<P> },
+): ModuleResult<ScopedKeyOperation<T, P>> {
+  const op = Object.freeze({ role: entry.role, purpose: entry.purpose, kind }) as ScopedKeyOperation<T, P>;
+  REGISTRY.set(op, Object.freeze<OperationEntry>(entry));
   return ok(op);
 }
 
@@ -125,7 +129,7 @@ function readIgnoreViewTag(options: unknown): boolean | undefined {
 export function checkAnnouncementOp(
   announcement: unknown,
   options?: { readonly ignoreViewTag?: boolean },
-): ModuleResult<ScopedKeyOperation<AnnouncementCheck>> {
+): ModuleResult<ScopedKeyOperation<AnnouncementCheck, 'scan.check-announcement'>> {
   const snap = snapshotAnnouncement(announcement);
   const ignoreViewTag = readIgnoreViewTag(options);
   if (snap === undefined || ignoreViewTag === undefined) return refuse('INVALID_INPUT');
@@ -137,7 +141,7 @@ export function checkAnnouncementOp(
 }
 
 /** Signs one invoice with the invoice-signing key. Lends only that secret. */
-export function signInvoiceOp(invoice: unknown): ModuleResult<ScopedKeyOperation<SignedInvoice>> {
+export function signInvoiceOp(invoice: unknown): ModuleResult<ScopedKeyOperation<SignedInvoice, 'invoice.sign'>> {
   // Copy once, then validate the copy: a getter cannot answer differently to validation and to signing.
   const copy = plainCopy(invoice);
   if (copy === NOT_PLAIN) return refuse('INVALID_INPUT');
@@ -178,7 +182,7 @@ const RECEIPT_KEYS = ['amountMinorUnits', 'asset', 'chainId', 'invoiceDigest', '
 const PLACEHOLDER_SIGNER = '0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798';
 
 /** Signs one payment receipt with the invoice-signing key. Lends only that secret. */
-export function signReceiptOp(payload: unknown): ModuleResult<ScopedKeyOperation<SignedReceipt>> {
+export function signReceiptOp(payload: unknown): ModuleResult<ScopedKeyOperation<SignedReceipt, 'receipt.sign'>> {
   const rec = snapshotRecord(payload, RECEIPT_KEYS);
   if (rec === undefined) return refuse('INVALID_INPUT');
   let snap: Omit<ReceiptPayload, 'signerPublicKey' | 'version'>;
@@ -205,7 +209,7 @@ export function signReceiptOp(payload: unknown): ModuleResult<ScopedKeyOperation
 export function verifyStealthControlOp(
   announcement: unknown,
   options?: { readonly ignoreViewTag?: boolean },
-): ModuleResult<ScopedKeyOperation<{ readonly controlled: true; readonly stealthAddress: string }>> {
+): ModuleResult<ScopedKeyOperation<{ readonly controlled: true; readonly stealthAddress: string }, 'sweep.verify-control'>> {
   const snap = snapshotAnnouncement(announcement);
   // Deep-scan parity with the production sweep (L4-02): the view tag is only a scan filter; control is still proven
   // by deriveStealthSecret's address comparison, which ignoreViewTag never skips.

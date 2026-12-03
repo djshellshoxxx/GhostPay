@@ -153,7 +153,7 @@ describe('A06 purpose, expiry and refusal shape', () => {
       r.provider.acquire(null, r.ctx()),
       r.provider.acquire(grant('identity-sign' as never, ['x']), r.ctx()),
       await r.provider.use(h, 'invoice.sign', viewOp(), r.ctx()),
-      await r.provider.use({}, VIEW_P, viewOp(), r.ctx()),
+      await r.provider.use({} as never, VIEW_P, viewOp(), r.ctx()),
     ];
     for (const x of refusals) {
       expect(Object.keys(x).sort()).toEqual(['code', 'ok', 'retryable']);

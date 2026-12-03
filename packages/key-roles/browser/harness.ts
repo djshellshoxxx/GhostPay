@@ -10,9 +10,12 @@ import {
   signInvoiceOp,
   signReceiptOp,
   verifyStealthControlOp,
+  type KeyGrantV1,
   type ModuleResult,
   type OperationContext,
-} from '../src/index.ts';
+  type PurposeOf,
+  type SecretRole,
+} from '../src/index.js';
 
 // Public values of test-vectors/scheme1.json vector scheme1-001.
 const V = {
@@ -27,7 +30,7 @@ const fill = (b: number): Uint8Array => new Uint8Array(32).fill(b);
 const SIGN = fill(0x33);
 
 const announcement = () => ({ stealthAddress: V.stealthAddress, ephemeralPublicKey: V.ephemeralPublicKey, metadata: V.metadata });
-const grant = (role: string, purposes: string[]) => ({
+const grant = <R extends SecretRole>(role: R, purposes: readonly PurposeOf<R>[]): KeyGrantV1<R> => ({
   version: 1,
   role,
   allowedPurposes: purposes,
@@ -124,8 +127,8 @@ async function run() {
   const sh = must(a.provider.acquire(grant('invoice-sign', ['invoice.sign', 'receipt.sign']), a.ctx()));
   const signed = await a.provider.use(sh, 'invoice.sign', must(signInvoiceOp(invoice())), a.ctx());
   const rec = await a.provider.use(sh, 'receipt.sign', must(signReceiptOp(receiptFields())), a.ctx());
-  const invoiceVerified = signed.ok && verifyInvoiceSignature(signed.value as never);
-  const receiptVerified = rec.ok && verifyReceipt(rec.value as never);
+  const invoiceVerified = signed.ok && verifyInvoiceSignature(signed.value);
+  const receiptVerified = rec.ok && verifyReceipt(rec.value);
 
   // 3. A03: serialization and forgery
   const h = vh as unknown as object;
@@ -139,12 +142,14 @@ async function run() {
   };
   mc.port1.close();
   mc.port2.close();
-  const spreadUse = await a.provider.use({ ...h }, 'scan.check-announcement', must(checkAnnouncementOp(announcement())), a.ctx());
-  const assignUse = await a.provider.use(Object.assign({}, h), 'scan.check-announcement', must(checkAnnouncementOp(announcement())), a.ctx());
+  const spreadUse = await a.provider.use({ ...h } as never, 'scan.check-announcement', must(checkAnnouncementOp(announcement())), a.ctx());
+  const assignUse = await a.provider.use(Object.assign({}, h) as never, 'scan.check-announcement', must(checkAnnouncementOp(announcement())), a.ctx());
 
   // 4. A02
   const b = rig();
   const v2 = must(b.provider.acquire(grant('view', ['scan.check-announcement']), b.ctx()));
+  // Deliberate misuse: rejected at compile time (below) and, for untyped callers, at runtime (asserted by run.mjs).
+  // @ts-expect-error a view handle cannot sign invoices
   const wrongRole = await b.provider.use(v2, 'invoice.sign', must(signInvoiceOp(invoice())), b.ctx());
   const sp = must(b.provider.acquire(grant('spend', ['sweep.verify-control']), b.ctx()));
   const spend1 = await b.provider.use(sp, 'sweep.verify-control', must(verifyStealthControlOp(announcement())), b.ctx());

@@ -1,14 +1,15 @@
-import { isKeyRole, isSecretRole, LIMITS, ROLE_PURPOSES, type KeyPurpose, type KeyRole } from './roles.js';
+import { isKeyRole, isSecretRole, LIMITS, ROLE_PURPOSES, type KeyPurpose, type KeyRole, type PurposeOf } from './roles.js';
 import { ok, refuse, type ModuleResult } from './result.js';
 
 /**
  * P06 spec section 4 KeyGrantV1. `expiresAt` is a canonical unsigned decimal string of UTC milliseconds since the
  * Unix epoch: no sign, exponent, fraction, whitespace or leading zero, and at most Number.MAX_SAFE_INTEGER.
+ * With a specific `R`, the type also limits `allowedPurposes` to that role's allowlist at compile time.
  */
-export interface KeyGrantV1 {
+export interface KeyGrantV1<R extends KeyRole = KeyRole> {
   readonly version: 1;
-  readonly role: KeyRole;
-  readonly allowedPurposes: readonly KeyPurpose[];
+  readonly role: R;
+  readonly allowedPurposes: readonly PurposeOf<R>[];
   readonly expiresAt: string;
   readonly profileScope: string;
 }

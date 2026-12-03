@@ -110,9 +110,11 @@ export const grant = (
 ): KeyGrantV1 =>
   ({ version: 1, role, allowedPurposes: purposes, expiresAt: String(expiresAt), profileScope }) as KeyGrantV1;
 
-export const viewGrant = (): KeyGrantV1 => grant('view', ['scan.check-announcement']);
-export const spendGrant = (): KeyGrantV1 => grant('spend', ['sweep.verify-control']);
-export const signGrant = (): KeyGrantV1 => grant('invoice-sign', ['invoice.sign', 'receipt.sign']);
+// Typed grants yield role-typed handles; `grant()` above stays role-erased for runtime-only negative cases.
+export const viewGrant = (): KeyGrantV1<'view'> => grant('view', ['scan.check-announcement']) as KeyGrantV1<'view'>;
+export const spendGrant = (): KeyGrantV1<'spend'> => grant('spend', ['sweep.verify-control']) as KeyGrantV1<'spend'>;
+export const signGrant = (): KeyGrantV1<'invoice-sign'> =>
+  grant('invoice-sign', ['invoice.sign', 'receipt.sign']) as KeyGrantV1<'invoice-sign'>;
 
 export const SIGNER_HEX = signerPublicKeyHex(SIGN);
 
