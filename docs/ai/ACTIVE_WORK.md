@@ -5432,3 +5432,15 @@ respective owners. Use disposable fixtures and record only sanitized results.
 ## November 27 audit — approved Pages payment origin
 
 Worker Codex origin, branch `audit/nov27-origin-87060`, base `b890a76603b924829fdbe2b4fb2c5626f0cf4e36`. Own the Pages build origin, lean manifest and wallet gates, smoke origin checks, corresponding workflow arguments, docs and regressions. Preserve the signed manifest, on-chain read-back, shared-testnet decision and explicit local fixture. Acceptance requires zero wallet requests on origin mismatch, working approved-origin payment and manifest-free demo, and an independent post-deployment origin check. Coordinate workflow hunks with the deployment archive worker.
+
+---
+
+# P12 selective-disclosure proofs — isolated experimental implementation (2026-12-03)
+
+Worker: Claude Code P12 coordinator (session `nodata/magical-darwin-g0cnmp`). Branch `future/p12-selective-disclosure-isolated`; base main `09af80e3412f94eda138c331cc270cfe7b6de1aa`. Reconciled source: spec-only branch `future/p12-selective-disclosure-proofs` `6131e3c2` (no PR, no implementation; spec imported verbatim, branch untouched).
+
+Owned paths (exclusive): `packages/selective-disclosure/**` (new workspace), `docs/future/modules/P12-selective-disclosure-proofs/**`, the additive workspace entry in `package-lock.json`, additive `THIRD_PARTY.md`/package-map rows for the new workspace, `docs/handoffs/P12_SELECTIVE_DISCLOSURE_*.md`, and this entry.
+
+Excluded (not touched): `apps/**`, main, shared CI/workflows, P14 circuits/prover/SDK paths (`packages/pool-*`, PRs #799 #802-#805 #807 #808 #816, issue #801), confidential-payment contracts, `packages/ux-receipts`, `packages/invoice-schema`, `packages/core-crypto` (read-only reuse), F05 receipt-assurance branches (#323 #457).
+
+Acceptance: typed statements S1 stealth receipt (DLEQ + control signature), S2 invoice field selective disclosure (salted commitments), S3 key possession; strict envelope/context/replay verifier; positive and negative tests; differential tests against core-crypto and viem; benchmarks on synthetic data; independent review. Dormant: no app import, no route, no deployment, no fee, no main merge. Blocked items recorded in `packages/selective-disclosure/docs/DESIGN.md` section 6.
