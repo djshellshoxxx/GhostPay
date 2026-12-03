@@ -49,8 +49,8 @@ const sink: InvoiceArtifactSink = {
   sinkId: 'clipboard.copy',
   media: ['url'],
   deliver: async (payload, signal) => {
-    // signal is provider-owned: it aborts on caller cancellation, lock(), a session change or revokeArtifact.
-    // Check it after every await and write nothing once it is aborted.
+    // signal is provider-owned: it aborts on lock(), an observed session change, revokeArtifact or caller
+    // cancellation (real AbortSignal). Check it after every await and write nothing once it is aborted.
     /* consumer code: write payload.text, then forget it */
   },
 };

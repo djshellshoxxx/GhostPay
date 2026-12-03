@@ -97,8 +97,10 @@ decryption, and `@noble/hashes` for sha256.
 17. **Invoices of one seller are linkable.** The signer key is in clear in every mode, passphrase links included,
     and the recipient meta-address is in clear in `none` and `bearer-key` links. Both are stable across invoices,
     so anyone holding several links can tell they come from the same seller key and pay the same recipient.
-18. **Sinks must honour their signal.** `lock()`, a session change, cancellation or revocation aborts the signal
-    passed to `deliver`, and `export` then reports the failure. A sink that ignores the signal can still write
-    after a lock; the provider cannot undo a write that already happened.
+18. **Sinks must honour their signal.** `lock()`, a session change the provider observes, revocation, or caller
+    cancellation (only for a caller signal that supports `addEventListener`) aborts the signal passed to
+    `deliver`, and `export` then reports the failure. Passing the deadline does not abort it, and an epoch change
+    no provider call samples cannot. A sink that ignores the signal, or finishes before it is aborted, may have
+    written even when `export` reports a failure; the provider cannot undo a write that already happened.
 19. **Epochs must not repeat.** An epoch change that no provider call observes and that later returns to an
     earlier value cannot be detected (DEVIATIONS 9).

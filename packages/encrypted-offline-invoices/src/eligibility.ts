@@ -1,8 +1,10 @@
 /**
  * P04 payment eligibility gate (A07).
  *
- * Purpose: offline success is never enough to pay; this pure function compares an opened invoice with fresh
- * consumer checks and lists every blocker. No clock, no I/O. Licence: UNLICENSED (GhostPay).
+ * Purpose: offline success is never enough to pay; this function compares an opened invoice with fresh consumer
+ * checks and lists every blocker. No clock, no I/O. Not pure: the liveness check samples the issuing provider's
+ * epoch source, and a change it sees disposes that provider's handles like any provider call. Licence: UNLICENSED
+ * (GhostPay).
  */
 import { openedProvenance } from './provenance.js';
 import {

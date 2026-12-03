@@ -1948,3 +1948,187 @@ describe('review findings (repair packet 5)', () => {
     }
   });
 });
+
+describe('review findings (repair packet 6)', () => {
+  type Trigger = (h: ReturnType<typeof harness>, artifact: SecretHandle) => void;
+  it.each<[string, Trigger, string]>([
+    ['lock()', (h) => h.provider.lock(), 'STALE_SESSION'],
+    ['revokeArtifact()', (h, a) => h.provider.revokeArtifact(a), 'INVALID_HANDLE'],
+    ['an epoch change', (h) => h.setEpoch(2), 'STALE_SESSION'],
+  ])('N1 %s inside the caller signal addEventListener blocks delivery', async (_n, trigger, code) => {
+    const h = harness();
+    const p = await prepared(h);
+    const preview = must(h.provider.previewExport(p.artifact, 'url', h.urlSink, h.ctx()));
+    const grant = must(h.provider.authorizeExport(preview.previewId, preview.artifactDigest, h.ctx()));
+    const hostile = {
+      aborted: false,
+      addEventListener: () => trigger(h, p.artifact),
+      removeEventListener: () => undefined,
+    };
+    const r = await h.provider.export(
+      p.artifact,
+      grant,
+      h.urlSink,
+      h.ctx({ signal: hostile as unknown as AbortSignal }),
+    );
+    expect(r).toMatchObject({ ok: false, code });
+    expect(h.urlSink.deliveries).toHaveLength(0);
+  });
+
+  /** A slow sink that sabotages its signal's dispatchEvent (Node's abort() calls it). */
+  function sabotagingSink(sinkId: string) {
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((r) => {
+      release = r;
+    });
+    const seen: AbortSignal[] = [];
+    const sink: InvoiceArtifactSink = {
+      sinkId,
+      media: ['url'],
+      async deliver(_payload, signal) {
+        seen.push(signal);
+        (signal as unknown as { dispatchEvent: () => never }).dispatchEvent = () => {
+          throw new Error('sink-bug');
+        };
+        await gate;
+      },
+    };
+    return { sink, seen, release: () => release() };
+  }
+  it('N2 a sink whose signal throws on abort cannot make lock(), eligibility or other aborts throw', async () => {
+    const bad = sabotagingSink('bad.sink');
+    const good = gatedSinkFor('good.sink');
+    const h = harness({ extraSinks: [bad.sink, good.sink] });
+    const p = await prepared(h);
+    const opened = must(await h.provider.open(p.artifact, undefined, h.ctx()));
+    const start = (sink: InvoiceArtifactSink, op: string) => {
+      const ctx = h.ctx({ operationId: op });
+      const preview = must(h.provider.previewExport(p.artifact, 'url', sink, ctx));
+      const grant = must(h.provider.authorizeExport(preview.previewId, preview.artifactDigest, ctx));
+      return h.provider.export(p.artifact, grant, sink, ctx);
+    };
+    const first = start(bad.sink, 'op-bad');
+    const second = start(good.sink, 'op-good');
+    await Promise.resolve();
+    expect(() => h.provider.lock()).not.toThrow();
+    expect(good.signal()?.aborted).toBe(true);
+    bad.release();
+    good.release();
+    expect(await first).toMatchObject({ code: 'STALE_SESSION' });
+    expect(await second).toMatchObject({ code: 'STALE_SESSION' });
+    // Eligibility liveness samples the epoch, which may abort deliveries: it must not throw either.
+    const h2 = harness({ extraSinks: [bad.sink] });
+    const p2 = await prepared(h2);
+    const opened2 = must(await h2.provider.open(p2.artifact, undefined, h2.ctx()));
+    const ctx2 = h2.ctx({ operationId: 'op-bad' });
+    const pv2 = must(h2.provider.previewExport(p2.artifact, 'url', bad.sink, ctx2));
+    const g2 = must(h2.provider.authorizeExport(pv2.previewId, pv2.artifactDigest, ctx2));
+    void h2.provider.export(p2.artifact, g2, bad.sink, ctx2);
+    await Promise.resolve();
+    h2.setEpoch(2);
+    expect(() => assessPaymentEligibility(opened2, { nowMs: NOW_MS } as never)).not.toThrow();
+    expect(assessPaymentEligibility(opened, { nowMs: NOW_MS } as never).blockers).toEqual(['stale-invoice']);
+  });
+
+  function gatedSinkFor(sinkId: string) {
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((r) => {
+      release = r;
+    });
+    let received: AbortSignal | undefined;
+    const sink: InvoiceArtifactSink = {
+      sinkId,
+      media: ['url'],
+      async deliver(_payload, signal) {
+        received = signal;
+        await gate;
+      },
+    };
+    return { sink, signal: () => received, release: () => release() };
+  }
+
+  it('N3 a handle issued re-entrantly while an invalid epoch disposes everything does not survive the next change', async () => {
+    let reissued: SecretHandle | undefined;
+    const hook: { run?: () => void } = {};
+    const sink: InvoiceArtifactSink = {
+      sinkId: 'reentrant.sink',
+      media: ['url'],
+      deliver(_payload, signal) {
+        signal.addEventListener('abort', () => hook.run?.());
+        return new Promise<void>(() => undefined);
+      },
+    };
+    const h = harness({ extraSinks: [sink] });
+    const p = await prepared(h);
+    const preview = must(h.provider.previewExport(p.artifact, 'url', sink, h.ctx()));
+    const grant = must(h.provider.authorizeExport(preview.previewId, preview.artifactDigest, h.ctx()));
+    void h.provider.export(p.artifact, grant, sink, h.ctx());
+    await Promise.resolve();
+    hook.run = () => {
+      h.setEpoch(7);
+      const r = h.provider.importSigningKey(INVOICE_KEY, 'invoice-authentication');
+      if (r.ok) reissued = r.value;
+    };
+    h.setEpoch(Number.NaN);
+    expect(h.provider.importArtifact('#gpi=v1.AA', 'url')).toMatchObject({ code: 'STALE_SESSION' });
+    expect(reissued).toBeDefined();
+    h.setEpoch(9);
+    expect(await h.provider.prepare(draft(), reissued as SecretHandle, h.ctx())).toMatchObject({
+      code: 'INVALID_HANDLE',
+    });
+  });
+
+  /** A signal-like object that calls `onRead` the first time it is armed and read. */
+  function trapSignal() {
+    const state = { armed: false, onRead: () => undefined as void };
+    const signal = {
+      get aborted() {
+        if (state.armed) {
+          state.armed = false;
+          state.onRead();
+        }
+        return false;
+      },
+    };
+    return { signal: signal as unknown as AbortSignal, state };
+  }
+  it('N4 a lock triggered while purging old grants inside prepare discards the new artifact', async () => {
+    const h = harness();
+    const p = await prepared(h);
+    const trap = trapSignal();
+    const ctx = h.ctx({ operationId: 'op-trap', signal: trap.signal });
+    const preview = must(h.provider.previewExport(p.artifact, 'url', h.urlSink, ctx));
+    must(h.provider.authorizeExport(preview.previewId, preview.artifactDigest, ctx));
+    const signer = signerOf(h);
+    trap.state.onRead = () => h.provider.lock();
+    trap.state.armed = true;
+    expect(await h.provider.prepare(draft(), signer, h.ctx())).toMatchObject({
+      ok: false,
+      code: 'STALE_SESSION',
+    });
+  });
+  it('N4 a lock triggered while purging old grants inside open issues no private-fields handle', async () => {
+    const h = harness();
+    const p = await prepared(h);
+    const link = await exportText(h, p.artifact, 'url');
+    const imported = must(h.provider.importArtifact(link, 'url'));
+    const trap = trapSignal();
+    const ctx = h.ctx({ operationId: 'op-trap', signal: trap.signal });
+    const preview = must(h.provider.previewExport(p.artifact, 'url', h.urlSink, ctx));
+    must(h.provider.authorizeExport(preview.previewId, preview.artifactDigest, ctx));
+    trap.state.onRead = () => h.provider.lock();
+    trap.state.armed = true;
+    expect(await h.provider.open(imported, undefined, h.ctx())).toMatchObject({
+      ok: false,
+      code: 'STALE_SESSION',
+    });
+  });
+
+  it('N7 containsSensitiveUrlPart applies NFKC like the URL parser and treats oversize input as sensitive', () => {
+    expect(containsSensitiveUrlPart('https://ｇｐｉ＝v1.abc.example/')).toBe(true);
+    expect(
+      containsSensitiveUrlPart('https://x.test/' + 'a'.repeat(LIMITS.maxImportTextChars) + '#gpi=v1.x'),
+    ).toBe(true);
+    expect(containsSensitiveUrlPart('https://x.test/app/#' + 'a'.repeat(100_000))).toBe(false);
+  });
+});

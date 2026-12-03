@@ -301,8 +301,9 @@ export interface InvoiceArtifactSink {
   readonly media: readonly ExportMedium[];
   /**
    * Receives transient bytes once per consumed grant. Its return value is ignored. `signal` is provider-owned and
-   * aborts on caller cancellation, `lock()`, a session change or revocation of the artifact; a sink must write
-   * nothing once it is aborted.
+   * aborts on `lock()`, a session change the provider observes, revocation of the artifact, or cancellation of a
+   * caller signal that supports `addEventListener`. It does not abort on the deadline. A sink must write nothing
+   * once it is aborted; any non-`ok` export result means "possibly written".
    */
   deliver(payload: ExportPayload, signal: AbortSignal): Promise<void> | void;
 }

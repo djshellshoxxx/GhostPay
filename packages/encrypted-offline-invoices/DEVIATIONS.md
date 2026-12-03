@@ -89,11 +89,13 @@ was checked against `src/`.
     whose `aborted` getter throws or is not exactly `false` counts as aborted. `OperationContext` fields are read
     once; a throwing getter is `CONTEXT_INVALID`. The session check runs after the signal getter, so a lock it
     triggers blocks the operation. The sink receives a provider-owned signal that aborts on the export caller's
-    cancellation, `lock()`, a session change seen by any provider call, or `revokeArtifact` of that artifact.
-    Preview and authorization signals are checked immediately before delivery. After delivery the guard runs
-    again: a lock, session change, cancellation or revocation during delivery returns that failure instead of
-    `published`. A sink that ignores its aborted signal may already have written; treat any non-`ok` export
-    result as "possibly written". A preview's validity is its own window
+    cancellation (when the caller signal supports `addEventListener`), `lock()`, a session change seen by any
+    provider call, or `revokeArtifact` of that artifact. It is registered before the final check, so consumer code
+    run while registering cannot slip a lock past it. Preview and authorization signals are checked immediately
+    before delivery. After delivery the guard runs again: a lock, session change, cancellation, deadline or
+    revocation during delivery returns that failure instead of `published`. The deadline does not abort the sink
+    signal. A sink that ignores its aborted signal may already have written; treat any non-`ok` export result as
+    "possibly written". Aborting a scope never throws into the provider, even when a sink sabotages its signal. A preview's validity is its own window
     (`previewTtlMs`, capped by invoice expiry), not the creating call's deadline: approval may take human time, and
     an abandoned operation must abort its signal.
 28. **Sinks are snapshotted at registration.** `sinkId`, a frozen copy of `media` and the original `deliver` are
@@ -124,3 +126,10 @@ was checked against `src/`.
     payment key unless it appears in the recipient meta-address.
 37. **A failed open leaves the artifact unverified.** The artifact becomes exportable only when `open` returns
     success; a later failure (for example `HANDLE_LIMIT` for the private-fields handle) changes nothing.
+38. **Consumer code cannot slip a lock past issuance.** Purging dead grants reads their signals (consumer getters)
+    inside `issue`, after the caller's last check. If that triggers `lock()`, the new handle is not issued and the
+    operation returns `STALE_SESSION`. An invalid epoch reading disposes everything and makes the next valid
+    reading dispose again, so a handle issued re-entrantly during that disposal does not survive.
+39. **`containsSensitiveUrlPart` is bounded and NFKC-aware.** A pre-fragment part longer than
+    `LIMITS.maxImportTextChars` counts as sensitive without decoding; otherwise the raw and NFKC forms are both
+    checked with the importer's repeated percent-decoding.

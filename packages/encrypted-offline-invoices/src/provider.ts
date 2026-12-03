@@ -421,6 +421,8 @@ export function createOfflineInvoiceProvider(deps: ProviderDeps): OfflineInvoice
   let boundEpoch: number | undefined;
   /** Highest epoch ever sampled. The epoch contract is strictly increasing; a lower reading is refused. */
   let highestEpoch: number | undefined;
+  /** Set by an invalid reading: the next valid reading disposes again (handles may be issued re-entrantly). */
+  let disposeOnNextValidEpoch = false;
   /** In-flight sink deliveries: their abort scope and the artifact being exported. */
   const deliveries = new Map<AbortController, SecretHandle>();
   /** Incremented by every full disposal (lock or epoch change); in-flight guards compare against it. */
@@ -454,28 +456,39 @@ export function createOfflineInvoiceProvider(deps: ProviderDeps): OfflineInvoice
     } catch {
       current = undefined;
     }
+    // State is updated before disposing: disposal aborts deliveries, whose listeners may re-enter the provider.
     if (
       typeof current !== 'number' ||
       !Number.isSafeInteger(current) ||
       (highestEpoch !== undefined && current < highestEpoch)
     ) {
-      if (boundEpoch !== undefined) disposeEverything();
+      const hadState = boundEpoch !== undefined || disposeOnNextValidEpoch;
       boundEpoch = undefined;
+      disposeOnNextValidEpoch = true;
+      if (hadState) disposeEverything();
       return undefined;
     }
-    if (boundEpoch !== undefined && boundEpoch !== current) disposeEverything();
+    const changed = disposeOnNextValidEpoch || (boundEpoch !== undefined && boundEpoch !== current);
     boundEpoch = current;
     highestEpoch = current;
+    disposeOnNextValidEpoch = false;
+    if (changed) disposeEverything();
     return current;
+  }
+
+  /** Aborts a delivery scope. A sink can sabotage its signal's dispatch (Node), so a throw is contained. */
+  function abortScope(scope: AbortController): void {
+    try {
+      scope.abort();
+    } catch {
+      // The signal is still marked aborted; the post-delivery checks report the outcome.
+    }
   }
 
   /** Aborts the sink signal of every in-flight delivery the predicate selects. */
   function abortDeliveries(select: (artifact: SecretHandle) => boolean): void {
-    for (const [scope, artifact] of deliveries) {
-      if (select(artifact)) {
-        deliveries.delete(scope);
-        scope.abort();
-      }
+    for (const [scope, artifact] of [...deliveries]) {
+      if (select(artifact) && deliveries.delete(scope)) abortScope(scope);
     }
   }
 
@@ -530,7 +543,10 @@ export function createOfflineInvoiceProvider(deps: ProviderDeps): OfflineInvoice
   }
 
   function issue<T>(kind: HandleKind, value: T, onDispose?: (v: T) => void): ModuleResult<SecretHandle> {
+    // Purging reads grant signals (consumer getters) after the caller's last check: a lock they trigger wins.
+    const before = generation;
     purgeDeadGrants(now());
+    if (generation !== before) return failCode('STALE_SESSION');
     const handle = registry.issue(kind, value, onDispose);
     return handle === undefined ? failCode('HANDLE_LIMIT') : ok(handle);
   }
@@ -854,9 +870,13 @@ export function createOfflineInvoiceProvider(deps: ProviderDeps): OfflineInvoice
       const openGeneration = generation;
       const openEpoch = guard.sessionEpoch;
       markAuthenticOpened(opened, () => {
-        // Sample first: an epoch change seen here disposes everything (and bumps the generation) like any entry point.
-        const epoch = sampleEpoch();
-        return epoch === openEpoch && openGeneration === generation && resolveArtifact(artifact) === entry;
+        try {
+          // Sample first: an epoch change seen here disposes everything (and bumps the generation).
+          const epoch = sampleEpoch();
+          return epoch === openEpoch && openGeneration === generation && resolveArtifact(artifact) === entry;
+        } catch {
+          return false;
+        }
       });
       return ok(opened);
     },
@@ -968,22 +988,27 @@ export function createOfflineInvoiceProvider(deps: ProviderDeps): OfflineInvoice
       const payload = buildPayload(entry.fragment, g.medium);
       if (!payload.ok) return payload;
       if (sha256Tag(payload.value.text) !== g.payloadDigest) return failCode('DIGEST_MISMATCH');
-      const late = started.value.check();
-      if (late !== undefined) return failCode(late);
-      // The sink gets a provider-owned signal: lock, session change, revocation or caller cancellation aborts it.
+      // The sink gets a provider-owned signal: lock, an observed session change, revocation or caller cancellation
+      // aborts it. It is registered before the final check, because registering the caller listener runs consumer
+      // code that could lock, revoke or change the session.
       const scope = new AbortController();
       const callerSignal = started.value.signal;
-      const onCallerAbort = (): void => scope.abort();
+      const onCallerAbort = (): void => abortScope(scope);
       let listening = false;
       try {
         callerSignal.addEventListener('abort', onCallerAbort, { once: true });
         listening = true;
       } catch {
-        // A signal-like object without listeners is still polled by the guard below.
+        // A signal-like object without listeners is still polled by the guard.
       }
       deliveries.set(scope, artifact);
       let sinkFailed = false;
       try {
+        // Final gate: no consumer code runs between it and the hand-over to the sink.
+        const late = started.value.check();
+        if (late !== undefined) return failCode(late);
+        if (resolveArtifact(artifact) !== entry) return failCode('INVALID_HANDLE');
+        if (scope.signal.aborted) return failCode('CANCELLED');
         await g.sinkRecord.deliver.call(sink, payload.value, scope.signal);
       } catch {
         sinkFailed = true;

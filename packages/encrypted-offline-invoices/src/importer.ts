@@ -83,15 +83,20 @@ function utf8Length(text: string): number {
 }
 
 /**
- * True when the envelope marker appears outside the fragment (path or query), raw or after repeated
- * percent-decoding (the importer's rule; input still changing after the round cap counts as sensitive).
+ * True when the envelope marker appears outside the fragment (path or query), raw, after NFKC normalization, or
+ * after repeated percent-decoding (input still changing after the round cap, or a pre-fragment part longer than
+ * `LIMITS.maxImportTextChars`, counts as sensitive).
  *
  * @param url Any string; need not parse as a URL.
  * @security Envelope keys must live only in the fragment, which browsers never send to servers. Case-insensitive.
  */
 export function containsSensitiveUrlPart(url: string): boolean {
   const hash = url.indexOf('#');
-  return textIsSensitive(hash === -1 ? url : url.slice(0, hash), '');
+  const pre = hash === -1 ? url : url.slice(0, hash);
+  // Bounded work: an oversize pre-fragment part is treated as sensitive instead of decoded repeatedly.
+  if (pre.length > LIMITS.maxImportTextChars) return true;
+  // NFKC like the URL host parser, so full-width look-alikes of the marker count too.
+  return textIsSensitive(pre, '') || textIsSensitive(pre.normalize('NFKC'), '');
 }
 
 /**
