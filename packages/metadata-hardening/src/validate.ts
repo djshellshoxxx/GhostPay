@@ -88,23 +88,52 @@ export function asciiLower(s: string): string {
   return s.replace(/[A-Z]+/g, (m) => m.toLowerCase());
 }
 
+/** Own keys of a pristine `Object.prototype` (the same names in every realm). */
+const OBJECT_PROTOTYPE_KEYS: ReadonlySet<string | symbol> = new Set(Reflect.ownKeys(Object.prototype));
+
+/**
+ * True when `p` is a pristine `Object.prototype` of some realm: no prototype of its own and exactly
+ * the standard own keys. Prototype pollution (`Object.prototype.x = ...`) makes this false, so
+ * callers fail closed on a polluted realm.
+ */
+function isPristineObjectPrototype(p: object): boolean {
+  if (Object.getPrototypeOf(p) !== null) return false;
+  const keys = Reflect.ownKeys(p);
+  return keys.length === OBJECT_PROTOTYPE_KEYS.size && keys.every((k) => OBJECT_PROTOTYPE_KEYS.has(k));
+}
+
 /**
  * Checks that `v` carries only plain own data: every own key is a string in `allowed`, enumerable
  * and a data property (no getter, so a value cannot change between this check and a later read),
- * and none of `watched` (field names some consumer reads by name) is reachable through the
- * prototype chain unless it is an own member. Cross-realm safe; a `Proxy` can still lie, so callers
- * that must be exact send a detached copy.
+ * and nothing at all can be inherited: the prototype is `null` or a pristine `Object.prototype` of
+ * any realm. A consumer that reads fields by name (viem reads `dataSuffix`, `account`, ...) then
+ * sees exactly the own members. Cross-realm safe; a `Proxy` can still lie, so callers that must be
+ * exact send a detached copy.
  *
- * @returns `undefined` when clean, otherwise the first offending key (for a caller-chosen error).
+ * @returns `undefined` when clean, otherwise the first offending key, or `null` for a bad prototype.
  */
-export function findNonPlainMember(v: Record<string, unknown>, allowed: ReadonlySet<string>, watched: ReadonlySet<string>): string | symbol | undefined {
+export function findNonPlainMember(v: Record<string, unknown>, allowed: ReadonlySet<string>): string | symbol | null | undefined {
   for (const k of Reflect.ownKeys(v)) {
     if (typeof k !== 'string' || !allowed.has(k)) return k;
     const d = Object.getOwnPropertyDescriptor(v, k);
     if (d === undefined || d.enumerable !== true || !('value' in d)) return k;
   }
-  for (let p: unknown = Object.getPrototypeOf(v); p !== null; p = Object.getPrototypeOf(p)) {
-    for (const k of watched) if (Object.hasOwn(p as object, k)) return k;
-  }
+  const proto: unknown = Object.getPrototypeOf(v);
+  if (proto !== null && !isPristineObjectPrototype(proto as object)) return null;
   return undefined;
+}
+
+/**
+ * Copies an array by index after checking that every element is an own data property (no getter
+ * that could answer differently on a later read). The caller has already checked it is an array
+ * without holes.
+ */
+export function copyDataArray(list: readonly unknown[]): unknown[] | undefined {
+  const out: unknown[] = [];
+  for (let i = 0; i < list.length; i++) {
+    const d = Object.getOwnPropertyDescriptor(list, i);
+    if (d === undefined || !('value' in d)) return undefined;
+    out.push(d.value);
+  }
+  return out;
 }

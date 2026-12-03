@@ -6,11 +6,14 @@ import { asciiLower, fail, isLoopbackHost, requireArray, requireBytes } from './
 export interface UnsafeAnchor {
   readonly index: number;
   /**
-   * `UNMODELLED_CONTENT`: inside `<svg>`/`<math>` the markup holds a comment, CDATA section or a
-   * raw-text element, where the HTML and foreign-content readings differ and an anchor could be
-   * hidden from this lint. Treat it as a failure to review by hand (fail closed), not as safe.
+   * `UNMODELLED_CONTENT`: after an `<svg>`/`<math>` the markup holds a comment, CDATA section,
+   * `noscript` or raw-text element, where the HTML and foreign-content readings differ and an
+   * anchor could be hidden from this lint. Treat it as a failure to review by hand (fail closed).
+   *
+   * `BASE_TARGET`: a `<base>` with a `target` other than empty, `_self`, `_top` or `_parent`: it
+   * makes every link without its own `target` open a new browsing context, without `rel`.
    */
-  readonly reason: 'MISSING_REL' | 'MISSING_NOREFERRER' | 'MISSING_NOOPENER' | 'UNMODELLED_CONTENT';
+  readonly reason: 'MISSING_REL' | 'MISSING_NOREFERRER' | 'MISSING_NOOPENER' | 'UNMODELLED_CONTENT' | 'BASE_TARGET';
 }
 
 /** Largest markup string {@link findUnsafeAnchors} accepts (UTF-16 units): a built page, not a crawl. */
@@ -112,16 +115,17 @@ function findEndTag(s: string, from: number, name: string): number {
 }
 
 /**
- * MH-WEB-1 R3: finds `<a target="_blank">` tags without `rel` containing `noreferrer` and
- * `noopener`.
+ * MH-WEB-1 R3: finds `<a>`/`<area>` tags with `target="_blank"` and without `rel` containing
+ * `noreferrer` and `noopener`, and `<base target>` that would give every link a new browsing context.
  *
  * @remarks A forward tokeniser over HTML text, linear in its length: a lint aid, not an HTML
  * parser. It follows the HTML tokeniser where that decides what is a tag: comments, declarations
  * and bogus comments are skipped, the content of `script`, `style`, `textarea`, `title`, `xmp`,
  * `iframe`, `noembed` and `noframes` is text, `plaintext` ends the scan, and every other tag's
  * attributes are read (so `<div title="<a target=_blank>">` holds no anchor). `index` is the
- * ordinal of the `<a>` start tag among `<a>` start tags in SOURCE order; it can differ from
- * `querySelectorAll('a')` order where the tree builder moves or clones anchors (table foster
+ * ordinal of the link among `<a>` and `<area>` start tags in SOURCE order (a `BASE_TARGET` or
+ * `UNMODELLED_CONTENT` finding carries the ordinal of the next link); it can differ from
+ * `querySelectorAll('a, area')` order where the tree builder moves or clones anchors (table foster
  * parenting, the adoption agency), so use it to locate a tag in the source, not in the DOM.
  * `<noscript>` content is scanned as markup (scripting off) and the text after its end tag as
  * well (scripting on). Once any `<svg>`/`<math>` start tag has been seen (including inside
@@ -232,7 +236,12 @@ function scanMarkup(markup: string, state: ScanState, splitNoscript: boolean): v
       from = after;
       continue;
     }
-    if (name !== 'a') continue;
+    if (name === 'base') {
+      const t = attrs.target === undefined ? '' : asciiLower(attrs.target);
+      if (t !== '' && t !== '_self' && t !== '_top' && t !== '_parent') out.push({ index: state.index, reason: 'BASE_TARGET' });
+      continue;
+    }
+    if (name !== 'a' && name !== 'area') continue;
     const idx = state.index++;
     if (attrs.target === undefined || !(attrs.target.includes('&') || asciiLower(attrs.target) === '_blank')) continue;
     if (attrs.rel === undefined) {

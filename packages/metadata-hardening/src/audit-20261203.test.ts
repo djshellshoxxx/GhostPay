@@ -286,3 +286,39 @@ describe('EVM-4c: pickLogFilter range members and strict flag', () => {
     expect(codeOf(() => pickLogFilter({}, [ME], 'yes' as never))).toBe('INVALID_INPUT');
   });
 });
+
+describe('re-verification round 2 (separate agent)', () => {
+  it('EVM-1c: no inherited member of any name (viem also reads dataSuffix, account, assertChainId)', () => {
+    for (const name of ['dataSuffix', 'account', 'assertChainId', 'anyFutureField']) {
+      const tx = Object.assign(Object.create({ [name]: '0xdeadbeef' }) as object, { to: TO, data: '0x01', gas: 1n });
+      expect(codeOf(() => assertOnlyAllowedTxFields(tx)), name).toBe('POLICY_REJECTED');
+    }
+    // A polluted Object.prototype fails closed too.
+    const P = Object.prototype as Record<string, unknown>;
+    P.dataSuffix = '0xdead';
+    try {
+      expect(codeOf(() => assertOnlyAllowedTxFields({ to: TO }))).toBe('POLICY_REJECTED');
+    } finally {
+      delete P.dataSuffix;
+    }
+    expect(codeOf(() => assertOnlyAllowedTxFields({ to: TO }))).toBe('NO_THROW');
+  });
+  it('EVM-4d: accessor array elements in a filter are refused', () => {
+    const ME = '0x' + 'ab'.repeat(20);
+    let n = 0;
+    const arr: string[] = [];
+    Object.defineProperty(arr, 0, { get: () => (n++ === 0 ? CANONICAL_ANNOUNCER : ME), enumerable: true });
+    expect(roleForRequest('eth_getLogs', { address: arr }, [ME])).toBe('query');
+    const topics: (string | null)[] = [null, null];
+    Object.defineProperty(topics, 2, { get: () => ME, enumerable: true });
+    expect(codeOf(() => assertNoUserAddressFilter({ topics }, [ME]))).toBe('INVALID_INPUT');
+  });
+  it('WEB-5: <base target> and <area target=_blank> are reported', async () => {
+    const { findUnsafeAnchors } = await import('./web.js');
+    expect(findUnsafeAnchors('<base target="_blank"><a href="/x">x</a>').map((f) => f.reason)).toContain('BASE_TARGET');
+    expect(findUnsafeAnchors('<base target="w"><a href="/x">x</a>').map((f) => f.reason)).toContain('BASE_TARGET');
+    expect(findUnsafeAnchors('<base href="/" target="_self"><a href="/x">x</a>')).toEqual([]);
+    expect(findUnsafeAnchors('<map><area target="_blank" href="/x"></map>')).toEqual([{ index: 0, reason: 'MISSING_REL' }]);
+    expect(findUnsafeAnchors('<a href="/a">a</a><area target="_blank" href="/x" rel="noopener noreferrer">')).toEqual([]);
+  });
+});

@@ -6,7 +6,7 @@ import {
   requireInput,
   type RandomSource,
 } from './guard.js';
-import { fail, findNonPlainMember, isRecord, requireArray, requireFunction, requireRecord } from './validate.js';
+import { copyDataArray, fail, findNonPlainMember, isRecord, requireArray, requireFunction, requireRecord } from './validate.js';
 
 /** Subset of an `eth_getLogs` filter relevant to privacy checks. */
 export interface LogFilterLike {
@@ -63,13 +63,10 @@ interface ParsedFilter {
   readonly blockHash: string | undefined;
 }
 
-/** viem `getLogs` parameters a library may read by name: none may be inherited. */
-const WATCHED_FILTER_KEYS: ReadonlySet<string> = new Set([...FILTER_KEYS_LIST, 'args', 'event', 'events', 'strict']);
-
-/** Copies an array-like by index, reading each element once. */
+/** Copies a filter array by index; getter elements (which could answer differently later) are refused. */
 function copyList(list: readonly unknown[]): unknown[] {
-  const out: unknown[] = [];
-  for (let i = 0; i < list.length; i++) out.push(list[i]);
+  const out = copyDataArray(list);
+  if (out === undefined) fail('filter arrays must hold plain values');
   return out;
 }
 
@@ -82,7 +79,7 @@ function readFilter(filter: unknown): ParsedFilter {
   // Only eth_getLogs members held as plain data: an unknown or inherited member (viem `args`/`event`,
   // a typo) may carry a user address this check cannot see, and a getter could return a different
   // value after the check. Both are refused, never skipped.
-  if (findNonPlainMember(filter, FILTER_KEYS, WATCHED_FILTER_KEYS) !== undefined) fail('filter has a member eth_getLogs does not define');
+  if (findNonPlainMember(filter, FILTER_KEYS) !== undefined) fail('filter has a member eth_getLogs does not define');
   const { address, topics, fromBlock, toBlock, blockHash } = filter;
   let addresses: readonly string[] = [];
   let addressGiven = false;

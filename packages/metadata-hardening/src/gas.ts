@@ -49,18 +49,16 @@ const KNOWN_TX_FIELDS: ReadonlySet<string> = new Set([
   'blobVersionedHashes', 'blobs', 'kzgProofs', 'input', 'chain', 'hash', 'r', 's', 'v', 'yParity', 'blockHash', 'blockNumber', 'transactionIndex',
 ]);
 
-/** Field names a serialiser may read by name: none may be inherited. */
-const WATCHED_TX_FIELDS: ReadonlySet<string> = new Set([...ALLOWED_TX_FIELDS, ...KNOWN_TX_FIELDS]);
 
 /**
  * MH-WAL-1 R3: a payer tx request may carry only the existing fields plus `gas`. Exotic fee
  * fields would themselves be a fingerprint.
  *
  * @remarks Every own key (string or symbol, enumerable or not) must be an allowed field held as a
- * plain data property, and no allowed or known transaction field may be reachable through the
- * prototype chain: a serialiser such as viem's `formatTransactionRequest` reads fields by name, so
- * an inherited, hidden or getter-backed `nonce`/`gasPrice` would be sent although `Object.keys`
- * never shows it. A `Proxy` can still answer reads it does not
+ * plain data property, and nothing may be inherited (prototype `null` or a pristine
+ * `Object.prototype`; a polluted realm fails closed): viem reads fields by name (`nonce`,
+ * `gasPrice`, `dataSuffix`, `account`, ...), so an inherited, hidden or getter-backed field would
+ * be used although `Object.keys` never shows it. A `Proxy` can still answer reads it does not
  * list; send the detached copy from {@link pickAllowedTxFields}, not the caller's object. The
  * message names the first offending field only when it is a known transaction field name; any
  * other key is "(name withheld)", so a hostile key cannot inject log lines or smuggle data into logs.
@@ -68,7 +66,7 @@ const WATCHED_TX_FIELDS: ReadonlySet<string> = new Set([...ALLOWED_TX_FIELDS, ..
  */
 export function assertOnlyAllowedTxFields(tx: Readonly<Record<string, unknown>>): void {
   requireRecord(tx, 'transaction request');
-  const bad = findNonPlainMember(tx, ALLOWED_TX_FIELDS, WATCHED_TX_FIELDS);
+  const bad = findNonPlainMember(tx, ALLOWED_TX_FIELDS);
   if (bad !== undefined) {
     throw new MetadataHardeningError('POLICY_REJECTED', `tx field not allowed: ${typeof bad === 'string' && KNOWN_TX_FIELDS.has(bad) ? bad : '(name withheld)'}`);
   }
