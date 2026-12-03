@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 
 const verifier = fileURLToPath(new URL('../../deploy/tor-static/verify-source.sh', import.meta.url));
 const dockerfilePath = fileURLToPath(new URL('../../deploy/tor-static/Dockerfile', import.meta.url));
@@ -65,6 +66,45 @@ test('a valid signature from a pinned primary key over the pinned hash and the a
   assert.match(ok.stdout, new RegExp(`signed by ${f.good}`));
   // Any one pinned signer suffices.
   assert.equal(verify(f, { fingerprints: [PINNED[0], f.good] }).status, 0);
+});
+
+function signAll(f, keys) {
+  spawnSync('rm', ['-f', f.sig]);
+  gpg(f.home, ['--passphrase', '', '--pinentry-mode', 'loopback', ...keys.flatMap((key) => ['--local-user', key]), '--detach-sign', '--armor', '--output', f.sig, f.sums]);
+}
+function revoke(f, key) {
+  // gpg writes a revocation certificate for every generated key; its armor header is escaped with ':'.
+  const cert = readFileSync(join(f.home, 'openpgp-revocs.d', `${key}.rev`), 'utf8').replace(/^:-----BEGIN/m, '-----BEGIN');
+  gpg(f.home, ['--import'], cert);
+}
+
+test('a valid pinned signature is accepted when an unpinned co-signer key is absent (NO_PUBKEY)', { skip }, async (t) => {
+  const f = await fixture(t);
+  const cosigner = newKey(f.home, 'absent-cosigner');
+  signAll(f, [f.good, cosigner]);
+  gpg(f.home, ['--yes', '--delete-secret-and-public-key', cosigner]);
+  const status = spawnSync('gpg', ['--batch', '--no-tty', '--homedir', f.home, '--status-fd', '1', '--verify', f.sig, f.sums], { encoding: 'utf8' });
+  assert.match(status.stdout, /\[GNUPG:\] NO_PUBKEY /, 'the fixture really lacks the co-signer key');
+  const ok = verify(f);
+  assert.equal(ok.status, 0, ok.stderr);
+  assert.match(ok.stdout, new RegExp(`signed by ${f.good}`));
+  // An absent co-signer never substitutes for the pinned signer.
+  assert.equal(verify(f, { fingerprints: [cosigner] }).status, 1);
+});
+
+test('a signature by a revoked pinned key is refused, even alongside a valid unpinned co-signer', { skip }, async (t) => {
+  const f = await fixture(t);
+  signAll(f, [f.good, f.other]);
+  assert.equal(verify(f).status, 0);
+  revoke(f, f.good);
+  const status = spawnSync('gpg', ['--batch', '--no-tty', '--homedir', f.home, '--status-fd', '1', '--verify', f.sig, f.sums], { encoding: 'utf8' });
+  assert.match(status.stdout, /\[GNUPG:\] REVKEYSIG /, 'the fixture really revoked the pinned key');
+  const refused = verify(f);
+  assert.equal(refused.status, 1);
+  assert.match(refused.stderr, /no valid signature from a pinned/);
+  // Another pinned signer that is not revoked still suffices.
+  assert.equal(verify(f, { fingerprints: [f.good, f.other] }).status, 0);
+  assert.match(verify(f, { fingerprints: [f.good, f.other] }).stdout, new RegExp(`signed by ${f.other}`));
 });
 
 test('a valid signature from an unpinned key is refused', { skip }, async (t) => {

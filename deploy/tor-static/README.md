@@ -318,8 +318,10 @@ documents that older series' end of life and planned compatibility cutoff.
 Authenticity. Besides the SHA-256 check, the build stage (`verify-source.sh`, tested in
 `scripts/tor/source-verification.test.mjs`) requires a valid detached OpenPGP signature on
 Tor's `tor-0.4.9.17.tar.gz.sha256sum` from a pinned maintainer **primary** key, and the signed
-hash must equal the pin above. Any one pinned signer suffices; the tool also refuses extra list
-entries, a different file name, a link or a malformed fingerprint.
+hash must equal the pin above. Any one pinned signer suffices. A signature by a pinned key that
+gpg reports as revoked (`REVKEYSIG`/`KEYREVOKED`) is refused; a signature by an unpinned
+co-signer whose key is not imported (`NO_PUBKEY`) is ignored rather than failing the check. The
+tool also refuses extra list entries, a different file name, a link or a malformed fingerprint.
 
 | Pinned signer | Primary fingerprint |
 |---|---|
