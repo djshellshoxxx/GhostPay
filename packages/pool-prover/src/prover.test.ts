@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
 import { afterAll, describe, expect, it } from 'vitest';
-import { PUBLIC_SIGNAL_COUNT, ProverError, defaultLoader, handleWorkerRequest, loadArtifacts, prove, snarkjsEngine, terminateProver, verify, type Groth16Engine, type ProveRequest, type ProverArtifacts } from './prover.js';
+import { PUBLIC_SIGNAL_COUNT, ProverError, defaultLoader, handleWorkerRequest, loadArtifacts, prove, snarkjsEngine, terminateProver, verify, type Groth16Engine, type Groth16Proof, type ProveRequest, type ProverArtifacts } from './prover.js';
 
 const wasm = new Uint8Array([1, 2, 3]);
 const zkey = new Uint8Array([4, 5, 6, 7]);
@@ -96,6 +96,29 @@ describe('verify', () => {
         expect(await verify(kind, {}, proof, signals, { engine: engine({ verify: () => Promise.resolve(value as never) }) })).toBe(value === true);
       }
     }
+  });
+  it.each(['withdraw', 'commitment'] as const)('checks %s field bounds and proof shape before the engine', async (kind) => {
+    const r = 21888242871839275222246405745257275088548364400416034343698204186575808495617n;
+    const q = 21888242871839275222246405745257275088696311157297823662689037894645226208583n;
+    const n = PUBLIC_SIGNAL_COUNT[kind];
+    const withFirst = (v: bigint): string[] => [String(v), ...sig(n - 1)];
+    const cases: [string, Groth16Proof, string[], boolean][] = [
+      ['scalar max signal', proof, withFirst(r - 1n), true],
+      ['base max coordinate', { ...proof, pi_a: [String(q - 1n), '2', '1'] }, sig(n), true],
+      ['coordinate equal to scalar modulus (base field applies)', { ...proof, pi_c: [String(r), '6', '1'] }, sig(n), true],
+      ['scalar modulus signal', proof, withFirst(r), false],
+      ['scalar modulus + 1 signal', proof, withFirst(r + 1n), false],
+      ['base modulus coordinate', { ...proof, pi_b: [['1', '2'], [String(q), '4'], ['1', '0']] }, sig(n), false],
+      ['base modulus + 1 coordinate', { ...proof, pi_a: [String(q + 1n), '2', '1'] }, sig(n), false],
+      ['non-canonical signal', proof, ['01', ...sig(n - 1)], false],
+      ['malformed proof', { pi_a: ['1'] } as unknown as Groth16Proof, sig(n), false],
+    ];
+    for (const [name, p, signals, accepted] of cases) {
+      let calls = 0;
+      const e = engine({ verify: () => { calls++; return Promise.resolve(true); } });
+      expect([name, await verify(kind, {}, p, signals, { engine: e }), calls]).toEqual([name, accepted, accepted ? 1 : 0]);
+    }
+    expect(await verify('other' as never, {}, proof, sig(n), { engine: engine() })).toBe(false);
   });
   it('fails closed', async () => {
     expect(await verify('withdraw', {}, proof, sig(9), { engine: engine() })).toBe(true);

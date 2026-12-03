@@ -233,7 +233,10 @@ export async function prove(req: ProveRequest, opts: ProverOptions = {}): Promis
  * @returns False for an invalid proof or any engine error (fail closed).
  */
 export async function verify(kind: CircuitKind, vkey: unknown, proof: Groth16Proof, publicSignals: readonly string[], opts: ProverOptions = {}): Promise<boolean> {
-  if (publicSignals.length !== PUBLIC_SIGNAL_COUNT[kind]) return false;
+  // Refuse unknown circuits, unreduced or non-canonical signals and malformed proofs before the engine sees them.
+  // Public signals use the scalar field; proof coordinates use the base field (see isProof).
+  if ((kind !== 'withdraw' && kind !== 'commitment') ||
+      !isDecimalVector(publicSignals, PUBLIC_SIGNAL_COUNT[kind], SCALAR_FIELD) || !isProof(proof)) return false;
   try {
     return (await (opts.engine ?? snarkjsEngine).verify(vkey, publicSignals, proof)) === true;
   } catch {
