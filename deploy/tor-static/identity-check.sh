@@ -46,11 +46,52 @@ check_tor_identity() (
     [ ! -e "$identity_service" ] && [ ! -L "$identity_service" ] || identity_fail 'An onion identity directory already exists; initialization never replaces it.'
   fi
 
+  # The lock is a directory holding an `owner` record: PID, process start time,
+  # kernel boot id and PID-namespace id. A lock is reclaimed only when that record
+  # PROVES the owner is gone (same namespace and boot with no such process or a
+  # different start time, or a different boot). Anything unreadable, foreign or
+  # ambiguous is treated as a live owner and refused. See README.md for recovery.
   identity_lock=$identity_data/.ghostpay-identity-lock
-  mkdir -m 700 "$identity_lock" 2>/dev/null || identity_fail 'Another identity operation is in progress; inspect its private lock before retrying.'
-  identity_tmp=
-  identity_pid=
-  identity_stage=
+  identity_guard=$identity_lock.reclaim
+  identity_locked=
+  identity_guarded=
+  identity_self_token() {
+    identity_boot=$(cat /proc/sys/kernel/random/boot_id 2>/dev/null) || return 1
+    identity_ns=$(readlink /proc/self/ns/pid 2>/dev/null) || return 1
+    identity_start=$(identity_start_time "$$") || return 1
+    [ -n "$identity_boot" ] && [ -n "$identity_ns" ] && [ -n "$identity_start" ] || return 1
+    printf 'pid=%s start=%s boot=%s ns=%s\n' "$$" "$identity_start" "$identity_boot" "$identity_ns"
+  }
+  identity_start_time() {
+    # Field 22 of /proc/PID/stat; strip through the last ")" because comm may contain spaces.
+    [ -r "/proc/$1/stat" ] || return 1
+    sed -e 's/^.*) //' "/proc/$1/stat" 2>/dev/null | cut -d' ' -f20 | grep -E '^[0-9]+$'
+  }
+  identity_token_field() { printf '%s\n' "$2" | tr ' ' '\n' | sed -n "s/^$1=//p"; }
+  # Exit 0 only when the recorded owner is provably dead. Never guesses.
+  identity_owner_dead() {
+    identity_record=$(cat "$1/owner" 2>/dev/null) || return 1
+    [ "$(printf '%s\n' "$identity_record" | wc -l)" -eq 1 ] || return 1
+    identity_o_pid=$(identity_token_field pid "$identity_record")
+    identity_o_start=$(identity_token_field start "$identity_record")
+    identity_o_boot=$(identity_token_field boot "$identity_record")
+    identity_o_ns=$(identity_token_field ns "$identity_record")
+    case "$identity_o_pid" in ''|*[!0-9]*) return 1 ;; esac
+    case "$identity_o_start" in ''|*[!0-9]*) return 1 ;; esac
+    [ -n "$identity_o_boot" ] && [ -n "$identity_o_ns" ] || return 1
+    identity_boot=$(cat /proc/sys/kernel/random/boot_id 2>/dev/null) || return 1
+    identity_ns=$(readlink /proc/self/ns/pid 2>/dev/null) || return 1
+    [ -n "$identity_boot" ] && [ -n "$identity_ns" ] || return 1
+    # A different boot means every process of the earlier boot is gone.
+    [ "$identity_o_boot" = "$identity_boot" ] || return 0
+    # Another PID namespace (for example another container sharing the volume) cannot be inspected: assume alive.
+    [ "$identity_o_ns" = "$identity_ns" ] || return 1
+    if [ -e "/proc/$identity_o_pid" ]; then
+      identity_now=$(identity_start_time "$identity_o_pid") || return 1
+      [ "$identity_now" != "$identity_o_start" ] || return 1
+    fi
+    return 0
+  }
   identity_cleanup() {
     if [ -n "$identity_pid" ]; then
       kill -TERM "$identity_pid" 2>/dev/null || :
@@ -58,11 +99,48 @@ check_tor_identity() (
     fi
     [ -z "$identity_tmp" ] || rm -rf -- "$identity_tmp"
     [ -z "$identity_stage" ] || rm -rf -- "$identity_stage"
-    rmdir "$identity_lock" 2>/dev/null || :
+    [ -z "$identity_guarded" ] || rmdir "$identity_guard" 2>/dev/null || :
+    if [ -n "$identity_locked" ]; then
+      rm -f -- "$identity_lock/owner" "$identity_lock/owner.tmp"
+      rmdir "$identity_lock" 2>/dev/null || :
+    fi
   }
+  identity_tmp=
+  identity_pid=
+  identity_stage=
   trap identity_cleanup EXIT
   trap 'exit 1' HUP INT TERM
+  identity_token=$(identity_self_token) || identity_fail 'The identity lock needs Linux /proc process information, which is unavailable; refusing to continue.'
+  identity_acquire() {
+    mkdir -m 700 "$identity_lock" 2>/dev/null || return 1
+    identity_locked=1
+    printf '%s\n' "$identity_token" > "$identity_lock/owner.tmp" && mv -f -- "$identity_lock/owner.tmp" "$identity_lock/owner" \
+      || identity_fail 'Could not record the identity lock owner.'
+  }
+  if ! identity_acquire; then
+    # Reclaim only a lock whose recorded owner is provably dead, serialised by a second private guard
+    # so two starters cannot both remove and re-create it. The record is re-read under the guard.
+    if [ -d "$identity_lock" ] && [ ! -L "$identity_lock" ] && mkdir -m 700 "$identity_guard" 2>/dev/null; then
+      identity_guarded=1
+      if identity_owner_dead "$identity_lock"; then
+        rm -f -- "$identity_lock/owner" "$identity_lock/owner.tmp"
+        rmdir "$identity_lock" 2>/dev/null || :
+        printf '%s\n' 'Reclaimed a stale identity lock whose owner process no longer exists.' >&2
+        identity_acquire || :
+      fi
+      rmdir "$identity_guard" 2>/dev/null || :
+      identity_guarded=
+    fi
+    [ -n "$identity_locked" ] || identity_fail 'Another identity operation is in progress, or its lock owner cannot be proven dead; inspect its private lock before retrying.'
+  fi
   identity_tmp=$(mktemp -d /tmp/ghostpay-identity.XXXXXXXX)
+  # Private key copies must never reach persistent storage. Fail closed before any key byte is copied.
+  identity_fs=$(stat -f -c '%T' "$identity_tmp" 2>/dev/null) || identity_fs=unknown
+  case "$identity_fs" in
+    tmpfs|ramfs) ;;
+    *) printf 'Temporary directory filesystem: %s\n' "$identity_fs" >&2
+       identity_fail 'Identity key copies require a tmpfs /tmp; mount /tmp as tmpfs, see README.md.' ;;
+  esac
   mkdir -m 700 "$identity_tmp/data" "$identity_tmp/service"
   if [ "$identity_mode" = verify ]; then
     for identity_name in hs_ed25519_secret_key hs_ed25519_public_key; do
