@@ -72,7 +72,8 @@ export interface NoiseOptions {
  * in/out amount match across a sweep. Cost: direct loss to the payer (shown exactly).
  * Conflicts with MH-AMT-1 (use one).
  *
- * @throws {MetadataHardeningError} `INVALID_INPUT` when `maxBps` is outside 0..100.
+ * @throws {MetadataHardeningError} `INVALID_INPUT` when `maxBps` is outside 0..100; `LIMIT_EXCEEDED`
+ * when `amount` plus the largest possible surplus could exceed 2^256-1 (checked before drawing).
  */
 export function addAmountNoise(amount: bigint, opts: NoiseOptions, rng?: RandomSource): AdjustedAmount {
   requireRecord(opts, 'options');
@@ -81,16 +82,19 @@ export function addAmountNoise(amount: bigint, opts: NoiseOptions, rng?: RandomS
   requireInput(amount > 0n && amount <= UINT256_MAX, 'amount must be positive');
   requireInput(Number.isInteger(opts.maxBps) && opts.maxBps >= 0 && opts.maxBps <= 100, 'noise bound must be 0..100 bps');
   const max = (amount * BigInt(opts.maxBps)) / 10_000n;
+  // Decided before the draw, so the same input always fails the same way (CR-6).
+  if (amount + max > UINT256_MAX) throw new MetadataHardeningError('LIMIT_EXCEEDED', 'amount with noise could exceed uint256');
   const surplus = randomBelow(max + 1n, rng);
-  requireInput(amount + surplus <= UINT256_MAX, 'amount with noise exceeds uint256');
   return { amount: amount + surplus, surplus };
 }
 
-/** MH-AMT-2 R2: an invoice is paid when `net >= required` (noise only ever overpays). */
+/** MH-AMT-2 R2: an invoice is paid when `net >= required` (noise only ever overpays). `required` must be positive. */
 export function isPaid(net: bigint, required: bigint): boolean {
   requireBigint(net, 'net amount');
   requireBigint(required, 'required amount');
-  requireInput(net >= 0n && required >= 0n, 'amounts must be non-negative');
+  requireInput(net >= 0n, 'amounts must be non-negative');
+  // A zero requirement would count any payment, even none, as paid (CR-5).
+  requireInput(required > 0n, 'required amount must be positive');
   return net >= required;
 }
 
