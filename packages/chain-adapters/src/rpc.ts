@@ -197,6 +197,22 @@ function cryptoRandom(): number {
   return (b[0] as number) / 2 ** 32;
 }
 
+/** Waits `ms` with `sleep`, but ends at once with `ABORTED` when `signal` fires (the backoff must not outlive a cancel). */
+async function abortableSleep(sleep: (ms: number) => Promise<void>, ms: number, signal?: AbortSignal): Promise<void> {
+  if (signal === undefined) return sleep(ms);
+  let onAbort: (() => void) | undefined;
+  const aborted = new Promise<never>((_resolve, reject) => {
+    onAbort = () => { reject(new ChainAdapterError('ABORTED', 'request aborted')); };
+    signal.addEventListener('abort', onAbort, { once: true });
+  });
+  try {
+    await Promise.race([sleep(ms), aborted]);
+  } finally {
+    if (onAbort !== undefined) signal.removeEventListener('abort', onAbort);
+  }
+  if (signal.aborted) return fail('ABORTED', 'request aborted');
+}
+
 const defaultSleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 const QUANTITY = /^0x(?:0|[1-9a-f][0-9a-f]{0,63})$/;
 const HASH = /^0x[0-9a-f]{64}$/;
@@ -282,7 +298,7 @@ export async function createClient(chain: ChainConfig, url: string, opts: Client
           failureGeneration++;
         }
         if (attempt >= retries || !isRetryable(e)) return rethrow(e);
-        await sleep(Math.floor(random() * base * 2 ** attempt));
+        await abortableSleep(sleep, Math.floor(random() * base * 2 ** attempt), signal);
       }
     }
   }
