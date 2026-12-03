@@ -6,6 +6,7 @@ import { checkAnnouncement, secretScalarFromBytes, type CompressedPoint } from '
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { proveDleq } from '../dleq.js';
+import { createVerifier } from '../verify.js';
 import { CURVE_ORDER, parseHex } from '../encoding.js';
 import {
   bodyOf,
@@ -26,6 +27,7 @@ import {
 } from './stealthReceipt.js';
 
 const f = makeStealthFixture();
+const numberToBytes32 = (n: bigint): Uint8Array => numberToBytesBE(n, 32);
 const G = secp256k1.Point.BASE;
 const crypto_only = (fx: StealthFixture = f): StealthReceiptExpectations => ({
   chainId: fx.chainId,
@@ -55,6 +57,7 @@ describe('S1 module metadata', () => {
       'real-world-identity',
       'completeness',
       'exclusive-key-control',
+      'announcement-authenticity',
     ]);
   });
   it('envelope fits maxEnvelopeChars and has the exact envelope shape', () => {
@@ -71,12 +74,9 @@ describe('S1 positive', () => {
     const r = run(clone());
     expect(r.ok).toBe(true);
     if (!r.ok) return;
-    expect(r.established).toEqual([
-      'stealth-address-derivation',
-      'shared-secret-dleq',
-      'stealth-key-control-at-issuance',
-      'audience-challenge-binding',
-    ]);
+    // F1: no pinned payee -> only control + audience binding; derivation/DLEQ prove nothing about a real M.
+    expect(r.established).toEqual(['stealth-key-control-at-issuance', 'audience-challenge-binding']);
+    expect(r.notEstablished).toEqual(['meta-address-genuine', 'announcement-on-chain-final']);
     expect(r.evidence).toBeUndefined();
     expect(r.context).toEqual(f.context);
     expect(r.disclosed).toEqual({
@@ -100,7 +100,55 @@ describe('S1 positive', () => {
       ...crypto_only(),
       payee: { spendingPublicKey: f.spendingPublicKey, viewingPublicKey: f.viewingPublicKey },
     });
-    expect(r.ok && r.established.includes('payee-meta-address-pinned')).toBe(true);
+    expect(r.ok && r.established).toEqual([
+      'stealth-key-control-at-issuance',
+      'audience-challenge-binding',
+      'stealth-address-derivation',
+      'shared-secret-dleq',
+      'payee-meta-address-pinned',
+    ]);
+    expect(r.ok && r.notEstablished).toEqual(['announcement-on-chain-final']);
+  });
+  it('required evidence config: no announcement-on-chain-final extra', () => {
+    const r = stmt.check(clone(), {
+      chainId: f.chainId,
+      evidence: { mode: 'required', port: fakePort({ kind: 'not-found' }), approvedAnnouncers: [EMITTER] },
+    });
+    expect(r.ok && r.notEstablished).toEqual(['meta-address-genuine']);
+  });
+  it('F1 fabrication: a q-owner with a made-up meta-address passes unpinned but earns no derivation claim', () => {
+    // Attacker owns q (address Q). Picks any S' = x'R-like point, h' = H(S'), and M' = (Q - h'G, x'G).
+    const q = 0x1234567n;
+    const Q = G.multiply(q);
+    const Rf = G.multiply(0x777n);
+    const x = 0x999n; // fake viewing secret
+    const viewingSecret = numberToBytesBE(x, 32);
+    const Sf = Rf.multiply(x);
+    const h = bytesToNumberBE(keccak_256(Sf.toBytes(true))) % CURVE_ORDER;
+    const pSpendFake = Q.subtract(G.multiply(h));
+    const input = {
+      ...f.input,
+      viewingSecret,
+      stealthSecret: numberToBytes32(q),
+      spendingPublicKey: `0x${bytesToHex(pSpendFake.toBytes(true))}` as const,
+      viewingPublicKey: `0x${bytesToHex(G.multiply(x).toBytes(true))}` as const,
+      ephemeralPublicKey: `0x${bytesToHex(Rf.toBytes(true))}` as const,
+    };
+    const body = (JSON.parse(createStealthReceipt(input)) as { body: unknown }).body;
+    const unpinned = stmt.check(body, { chainId: f.chainId, evidence: { mode: 'crypto-only' } });
+    expect(unpinned.ok).toBe(true);
+    if (unpinned.ok) {
+      expect(unpinned.established).not.toContain('stealth-address-derivation');
+      expect(unpinned.established).not.toContain('shared-secret-dleq');
+      expect(unpinned.notEstablished).toContain('meta-address-genuine');
+    }
+    // A verifier pinning the genuine payee rejects it.
+    const pinned = stmt.check(body, {
+      chainId: f.chainId,
+      evidence: { mode: 'crypto-only' },
+      payee: { spendingPublicKey: f.spendingPublicKey, viewingPublicKey: f.viewingPublicKey },
+    });
+    expect(reason(pinned)).toBe('PIN_MISMATCH');
   });
   it('differential: S and address equal core-crypto and raw noble derivation', () => {
     const facts = clone().facts as StealthReceiptFacts;
@@ -420,16 +468,41 @@ describe('S1 expectations', () => {
       'CHAIN_MISMATCH',
     );
   });
-  it('PIN_MISMATCH on either key or malformed pin', () => {
+  it('PIN_MISMATCH on either key', () => {
     const pin = { spendingPublicKey: f.spendingPublicKey, viewingPublicKey: f.viewingPublicKey };
     const other = `0x${bytesToHex(G.multiply(5n).toBytes(true))}` as const;
     for (const p of [
       { ...pin, spendingPublicKey: other },
       { ...pin, viewingPublicKey: other },
-      null as never,
     ]) {
       expect(reason(run(clone(), { ...crypto_only(), payee: p }))).toBe('PIN_MISMATCH');
     }
+  });
+  it('F2: malformed pinned payee is BAD_CONTEXT (not PIN_MISMATCH), also via validateExpectations', () => {
+    const pin = { spendingPublicKey: f.spendingPublicKey, viewingPublicKey: f.viewingPublicKey };
+    const upper = { ...pin, viewingPublicKey: pin.viewingPublicKey.toUpperCase().replace('0X', '0x') };
+    const bad: unknown[] = [
+      null,
+      undefined,
+      {},
+      { ...pin, extra: 1 },
+      { spendingPublicKey: pin.spendingPublicKey },
+      { ...pin, spendingPublicKey: '0x1234' },
+      { ...pin, spendingPublicKey: `0x04${'11'.repeat(32)}` }, // wrong prefix/len
+      { ...pin, spendingPublicKey: `0x02${'ff'.repeat(32)}` }, // x >= p: not on curve
+      { ...pin, viewingPublicKey: `0x${'00'.repeat(33)}` },
+      upper,
+    ];
+    for (const p of bad) {
+      const e = { ...crypto_only(), payee: p } as unknown as StealthReceiptExpectations;
+      expect(reason(run(clone(), e))).toBe('BAD_CONTEXT');
+      expect(stmt.validateExpectations(e)).toBe(false);
+    }
+    expect(stmt.validateExpectations({ ...crypto_only(), payee: pin })).toBe(true);
+    expect(stmt.validateExpectations({ chainId: 0, evidence: { mode: 'crypto-only' } })).toBe(false);
+    expect(stmt.validateExpectations({ chainId: 1.5, evidence: { mode: 'crypto-only' } })).toBe(false);
+    expect(stmt.validateExpectations({ chainId: 1 })).toBe(false);
+    expect(stmt.validateExpectations({ chainId: 1, evidence: { mode: 'crypto-only' }, x: 1 })).toBe(false);
   });
   it('crypto failures take precedence over expectation failures', () => {
     const b = clone();
@@ -725,5 +798,62 @@ describe('S1 random corruption (fast-check)', () => {
       }),
       { numRuns: 200 },
     );
+  });
+});
+
+describe('S1 end to end through the dispatcher (F1 dynamic notEstablished, F3 challenge anchor)', () => {
+  const v = createVerifier([stmt]);
+  const now = f.context.issuedAt + 5;
+  const ctx = (over: Record<string, unknown> = {}) =>
+    ({
+      statement: stmt.id,
+      audience: f.context.audience,
+      challenge: f.context.challenge,
+      challengeIssuedAtSec: f.context.issuedAt - 1,
+      nowSec: now,
+      maxAgeSec: 600,
+      replay: { policy: 'reusable-evidence' },
+      expectations: crypto_only(),
+      ...over,
+    }) as never;
+  it('unpinned crypto-only: weakest claims, all caveats', async () => {
+    const r = await v(f.envelope, ctx());
+    expect(r.status).toBe('valid');
+    expect(r.established).toEqual(['stealth-key-control-at-issuance', 'audience-challenge-binding']);
+    expect(r.notEstablished).toEqual([...stmt.notEstablished, 'meta-address-genuine', 'announcement-on-chain-final']);
+  });
+  it('pinned + required evidence: derivation, DLEQ, pin, and only the static caveats remain', async () => {
+    const r = await v(
+      f.envelope,
+      ctx({
+        expectations: {
+          chainId: f.chainId,
+          payee: { spendingPublicKey: f.spendingPublicKey, viewingPublicKey: f.viewingPublicKey },
+          evidence: { mode: 'required', port: fakePort(foundEvidence(f)), approvedAnnouncers: [EMITTER] },
+        },
+      }),
+    );
+    expect(r.status).toBe('valid');
+    expect(r.established).toEqual([
+      'stealth-key-control-at-issuance',
+      'audience-challenge-binding',
+      'stealth-address-derivation',
+      'shared-secret-dleq',
+      'payee-meta-address-pinned',
+      'announcement-on-chain-final',
+    ]);
+    expect(r.notEstablished).toEqual(stmt.notEstablished);
+    expect(r.notEstablished).toContain('announcement-authenticity');
+  });
+  it('malformed pin is rejected at step 0 as BAD_CONTEXT', async () => {
+    const r = await v(f.envelope, ctx({ expectations: { ...crypto_only(), payee: { spendingPublicKey: '0x12', viewingPublicKey: '0x34' } } }));
+    expect(r).toMatchObject({ status: 'invalid', reason: 'BAD_CONTEXT' });
+  });
+  it('receipt made before the challenge existed: ISSUED_BEFORE_CHALLENGE; challenge too old: TOO_OLD', async () => {
+    expect(await v(f.envelope, ctx({ challengeIssuedAtSec: f.context.issuedAt + 400, nowSec: f.context.issuedAt + 400 }))).toMatchObject({
+      status: 'invalid',
+      reason: 'ISSUED_BEFORE_CHALLENGE',
+    });
+    expect(await v(f.envelope, ctx({ challengeIssuedAtSec: now - 601 }))).toMatchObject({ status: 'stale', reason: 'TOO_OLD' });
   });
 });

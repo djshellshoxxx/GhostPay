@@ -7,7 +7,7 @@ import { sha256 } from '@noble/hashes/sha2.js';
 import { keccak_256 } from '@noble/hashes/sha3.js';
 import { bytesToHex, concatBytes, hexToBytes, utf8ToBytes } from '@noble/hashes/utils.js';
 import { canonicalize } from '@ghostpay/invoice-schema';
-import type { HexString, StatementContext } from './types.js';
+import { SelectiveDisclosureError, type HexString, type StatementContext } from './types.js';
 
 export const CURVE_ORDER: bigint = secp256k1.Point.Fn.ORDER;
 const HALF_ORDER = CURVE_ORDER >> 1n;
@@ -62,8 +62,12 @@ export function pointBytes(p: Point): Uint8Array {
   return p.toBytes(true);
 }
 
-/** Lowercase EVM address of a point. */
+/**
+ * Lowercase EVM address of a point. Throws SelectiveDisclosureError('BAD_INPUT') for infinity (it has no address).
+ * Call sites either pre-check `is0()` or sit inside a try that maps failure to a fixed reason.
+ */
 export function addressOf(p: Point): HexString {
+  if (p.is0()) throw new SelectiveDisclosureError('BAD_INPUT');
   return toHex(keccak_256(p.toBytes(false).subarray(1)).subarray(12));
 }
 
@@ -82,12 +86,18 @@ export function canonicalBytes(v: unknown): Uint8Array {
   return utf8ToBytes(canonicalize(v));
 }
 
-/** sha256(utf8(tag) || canonical(v)). `tag` must end in "\0". */
+function assertTag(tag: string): void {
+  if (!tag.endsWith('\0')) throw new SelectiveDisclosureError('BAD_INPUT');
+}
+
+/** sha256(utf8(tag) || parts). `tag` must end in "\0" (throws BAD_INPUT otherwise). */
 export function taggedSha256(tag: string, ...parts: Uint8Array[]): Uint8Array {
+  assertTag(tag);
   return sha256(concatBytes(utf8ToBytes(tag), ...parts));
 }
 
 export function taggedKeccak(tag: string, ...parts: Uint8Array[]): Uint8Array {
+  assertTag(tag);
   return keccak_256(concatBytes(utf8ToBytes(tag), ...parts));
 }
 
@@ -104,17 +114,20 @@ export function eip191Digest(message: string): Uint8Array {
 
 /** Signs an EIP-191 digest; returns 65-byte r||s||v with v in {27,28}, low-s. */
 export function signEip191(digest: Uint8Array, secret: Uint8Array): Uint8Array {
+  if (digest.length !== 32) throw new SelectiveDisclosureError('BAD_INPUT');
   // noble 'recovered' format is recovery||r||s.
   const rec = secp256k1.sign(digest, secret, { prehash: false, lowS: true, format: 'recovered' });
+  const recovery = rec[0];
+  if (recovery !== 0 && recovery !== 1) throw new SelectiveDisclosureError('BAD_SECRET');
   const out = new Uint8Array(65);
   out.set(rec.subarray(1, 65), 0);
-  out[64] = 27 + (rec[0] as number);
+  out[64] = 27 + recovery;
   return out;
 }
 
 /** Recovers the signer address of a strict 65-byte r||s||v signature over `digest`, else undefined. */
 export function recoverEip191Address(digest: Uint8Array, sig: Uint8Array): HexString | undefined {
-  if (sig.length !== 65) return undefined;
+  if (sig.length !== 65 || digest.length !== 32) return undefined;
   const v = sig[64] as number;
   if (v !== 27 && v !== 28) return undefined;
   const r = bytesToNumberBE(sig.subarray(0, 32));
@@ -131,11 +144,12 @@ export function recoverEip191Address(digest: Uint8Array, sig: Uint8Array): HexSt
 
 /** Compact 64-byte low-s secp256k1 signature over a 32-byte digest. */
 export function signCompact(digest: Uint8Array, secret: Uint8Array): Uint8Array {
+  if (digest.length !== 32) throw new SelectiveDisclosureError('BAD_INPUT');
   return secp256k1.sign(digest, secret, { prehash: false, lowS: true });
 }
 
 export function verifyCompact(sig: Uint8Array, digest: Uint8Array, publicKey: Uint8Array): boolean {
-  if (sig.length !== 64) return false;
+  if (sig.length !== 64 || digest.length !== 32 || publicKey.length !== 33) return false;
   try {
     return secp256k1.verify(sig, digest, publicKey, { prehash: false, lowS: true });
   } catch {

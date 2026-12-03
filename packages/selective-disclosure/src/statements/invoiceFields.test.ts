@@ -12,6 +12,7 @@ import {
   fieldDigest,
   invoiceFieldLeaves,
   invoiceFieldsStatement as stmt,
+  isValidFieldPath,
   presentInvoiceFields,
   type CreatedAttestation,
 } from './invoiceFields.js';
@@ -579,5 +580,85 @@ describe('fuzz: random corruption never passes', () => {
       }),
       { numRuns: 300 },
     );
+  });
+});
+
+describe('F4 canonical paths and strings', () => {
+  const leafAttest = (leaves: unknown[]) =>
+    createInvoiceFieldAttestation({
+      issuerSecret: ISSUER,
+      holderPublicKey: HOLDER_PUB,
+      invoiceDigest: `0x${'33'.repeat(32)}`,
+      leaves: leaves as { path: string; value: string }[],
+      issuedAt: NOW,
+      expiresAt: NOW + 5,
+      rng: seededRng('f4'),
+    });
+  const code = (f: () => unknown): string => {
+    try {
+      f();
+    } catch (e) {
+      return (e as SelectiveDisclosureError).code;
+    }
+    return 'NONE';
+  };
+  it('path grammar: dot segments start with a letter; indices without leading zeros', () => {
+    for (const ok of ['a', 'a.b', 'a.bC1', 'a[0]', 'a[10]', 'a[999]', 'a[0].b[7]', 'lineItems[12].unitMinorUnits']) {
+      expect(isValidFieldPath(ok)).toBe(true);
+    }
+    for (const bad of ['a.1', 'a.1b', 'a.0', 'a[00]', 'a[01]', 'a[1000]', 'a[]', 'A', '1a', 'a.', 'a..b', 'a.b.', '', 'a b', 'a.b-c', 'a[-1]', 5, null]) {
+      expect(isValidFieldPath(bad)).toBe(false);
+    }
+    expect(isValidFieldPath('a' + '.b'.repeat(7))).toBe(true);
+    expect(isValidFieldPath('a' + '.b'.repeat(8))).toBe(false);
+  });
+  it('non-canonical path rejected on create (BAD_INPUT) and verify (BODY_SCHEMA)', () => {
+    expect(code(() => leafAttest([{ path: 'a.1', value: 1 }]))).toBe('BAD_INPUT');
+    expect(code(() => leafAttest([{ path: 'a[01]', value: 1 }]))).toBe('BAD_INPUT');
+    const c = leafAttest([{ path: 'a.b', value: 1 }]);
+    const b = bodyOf(present(c, ['a.b']));
+    ((b['disclosures'] as { path: string }[])[0] as { path: string }).path = 'a.1';
+    expect(reason(b, EXP)).toBe('BODY_SCHEMA');
+  });
+  it.each([
+    ['NUL', 'a\u0000b'],
+    ['newline', 'a\nb'],
+    ['tab', 'a\tb'],
+    ['DEL', 'a\u007fb'],
+    ['C1', 'a\u0085b'],
+    ['C1 end', 'a\u009fb'],
+    ['ALM', 'a\u061cb'],
+    ['LRM', 'a\u200eb'],
+    ['RLM', 'a\u200fb'],
+    ['LRE', 'a\u202ab'],
+    ['RLO', 'a\u202eb'],
+    ['LRI', 'a\u2066b'],
+    ['PDI', 'a\u2069b'],
+    ['lone high surrogate', 'a\ud800b'],
+    ['lone low surrogate', 'a\udc00b'],
+    ['non-NFC (e + combining acute)', 'cafe\u0301'],
+    ['non-NFC (angstrom sign)', '\u212b'],
+  ])('string value with %s: BAD_INPUT on create, BODY_SCHEMA on verify', (_n, v) => {
+    expect(code(() => leafAttest([{ path: 'a', value: v }]))).toBe('BAD_INPUT');
+    const c = leafAttest([{ path: 'a', value: 'ok' }]);
+    const b = bodyOf(present(c, ['a']));
+    ((b['disclosures'] as { value: unknown }[])[0] as { value: unknown }).value = v;
+    expect(reason(b, EXP)).toBe('BODY_SCHEMA');
+  });
+  it('NFC strings, astral chars and boundary code points are accepted', () => {
+    for (const v of ['caf\u00e9', '\ud83d\ude00', '\u00a0', '\u0020', '\u00a0\u2065\u206a', '\u202f', '']) {
+      expect(() => leafAttest([{ path: 'a', value: v }])).not.toThrow();
+    }
+  });
+  it('duplicate leaf paths -> BAD_INPUT (one leaf per path)', () => {
+    expect(
+      code(() =>
+        leafAttest([
+          { path: 'a', value: 1 },
+          { path: 'a', value: 2 },
+        ]),
+      ),
+    ).toBe('BAD_INPUT');
+    expect(code(() => leafAttest([{ path: 'a', value: 1 }, { path: 'b', value: 1 }]))).toBe('NONE');
   });
 });

@@ -7,6 +7,7 @@ import {
   addressOf,
   eip191Digest,
   hasExactKeys,
+  isPlainObject,
   parseContext,
   parseHex,
   personalMessage,
@@ -28,7 +29,7 @@ const ID = 'ghostpay.sd.key-possession' as const;
 const VERSION = 1;
 const METHOD = 'signature' as const;
 
-const fail = (reason: 'BODY_SCHEMA' | 'SIGNATURE_INVALID' | 'PIN_MISMATCH'): StatementCheck => ({
+const fail = (reason: 'BODY_SCHEMA' | 'SIGNATURE_INVALID' | 'PIN_MISMATCH' | 'BAD_CONTEXT'): StatementCheck => ({
   ok: false,
   status: 'invalid',
   reason,
@@ -38,13 +39,23 @@ function payloadDigest(address: HexString, context: StatementContext): Uint8Arra
   return eip191Digest(personalMessage(ID, VERSION, { statement: ID, version: VERSION, address, context }));
 }
 
+/** Expectations: plain object, only optional `address` (canonical lowercase 20-byte hex). */
+function validExpectations(e: unknown): e is KeyPossessionExpectations {
+  if (!isPlainObject(e)) return false;
+  const keys = Object.keys(e);
+  if (keys.some((k) => k !== 'address')) return false;
+  return e['address'] === undefined ? !keys.includes('address') : parseHex(e['address'], 20) !== undefined;
+}
+
 export const keyPossessionStatement: StatementModule<typeof ID> = {
   id: ID,
   version: VERSION,
   method: METHOD,
   maxEnvelopeChars: 8192,
-  notEstablished: ['real-world-identity', 'exclusive-key-control', 'current-key-control', 'balance', 'payment-authority'],
+  notEstablished: ['real-world-identity', 'exclusive-key-control', 'current-key-control', 'balance', 'payment-authority', 'verifier-origin-binding'],
+  validateExpectations: validExpectations,
   check(body: unknown, expectations: KeyPossessionExpectations): StatementCheck {
+    if (!validExpectations(expectations)) return fail('BAD_CONTEXT');
     if (!hasExactKeys(body, ['address', 'context', 'signature'])) return fail('BODY_SCHEMA');
     const addressBytes = parseHex(body['address'], 20);
     const sig = parseHex(body['signature'], 65);
@@ -53,7 +64,7 @@ export const keyPossessionStatement: StatementModule<typeof ID> = {
     const address = body['address'] as HexString;
     const recovered = recoverEip191Address(payloadDigest(address, context), sig);
     if (recovered !== address) return fail('SIGNATURE_INVALID');
-    const pinned = (expectations as { address?: unknown } | undefined)?.address;
+    const pinned = expectations.address;
     if (pinned !== undefined && pinned !== address) return fail('PIN_MISMATCH');
     return {
       ok: true,

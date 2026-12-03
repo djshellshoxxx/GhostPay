@@ -24,6 +24,7 @@ export function verifyCtx(over: Record<string, unknown> = {}, replay?: ReplayPol
     statement: 'ghostpay.sd.key-possession',
     audience: AUDIENCE,
     challenge: CHALLENGE,
+    challengeIssuedAtSec: NOW - 60,
     nowSec: NOW,
     maxAgeSec: 3600,
     replay: replay ?? { policy: 'reusable-evidence' },

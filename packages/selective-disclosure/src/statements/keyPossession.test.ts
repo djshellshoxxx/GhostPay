@@ -34,6 +34,22 @@ describe('key-possession', () => {
     expect(mod.maxEnvelopeChars).toBe(8192);
     expect(text.length).toBeLessThan(8192);
   });
+  it('F2: malformed pin -> BAD_CONTEXT, validated before the signature', () => {
+    const bad: unknown[] = [ADDRESS.toUpperCase().replace('0X', '0x'), '0x12', 5, null, `0x${'11'.repeat(21)}`, ADDRESS.slice(2)];
+    for (const address of bad) {
+      expect(mod.check(good, { address } as never)).toEqual({ ok: false, status: 'invalid', reason: 'BAD_CONTEXT' });
+      expect(mod.validateExpectations({ address })).toBe(false);
+    }
+    for (const e of [null, 5, [], { x: 1 }, { address: undefined }]) {
+      expect(mod.validateExpectations(e)).toBe(false);
+      expect(mod.check(good, e as never)).toMatchObject({ ok: false, reason: 'BAD_CONTEXT' });
+    }
+    expect(mod.validateExpectations({})).toBe(true);
+    expect(mod.validateExpectations({ address: ADDRESS })).toBe(true);
+  });
+  it('S3 lists verifier-origin-binding as not established', () => {
+    expect(mod.notEstablished).toContain('verifier-origin-binding');
+  });
   it('pin mismatch', () => {
     expect(mod.check(good, { address: `0x${'11'.repeat(20)}` })).toEqual({ ok: false, status: 'invalid', reason: 'PIN_MISMATCH' });
     expect(mod.check(good, { address: ADDRESS.toUpperCase() as never }).ok).toBe(false);

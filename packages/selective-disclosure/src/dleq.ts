@@ -13,12 +13,11 @@ const NONCE_TAG = utf8ToBytes('GhostPay/sd/stealth-receipt/nonce/v1\0');
 const CHALLENGE_TAG = utf8ToBytes('GhostPay/sd/stealth-receipt/dleq/v1\0');
 const MAX_TRIES = 8;
 const G = secp256k1.Point.BASE;
-const ZERO = secp256k1.Point.ZERO;
 
 export interface DleqProof {
   /** 32-byte big-endian challenge in [1, n-1]. */
   readonly c: Uint8Array;
-  /** 32-byte big-endian response in [0, n-1]. */
+  /** 32-byte big-endian response in [1, n-1]. */
   readonly s: Uint8Array;
 }
 
@@ -65,6 +64,8 @@ export function proveDleq(
     const c = challenge(pView, R, S, a1, a2, factsDigest);
     if (c === 0n) continue;
     const s = (((k - c * p) % CURVE_ORDER) + CURVE_ORDER) % CURVE_ORDER;
+    // s = 0 has probability ~2^-256 and is rejected by the verifier (noble multiply(0) throws); retry with fresh aux.
+    if (s === 0n) continue;
     return { c: numberToBytesBE(c, 32), s: numberToBytesBE(s, 32) };
   }
   throw new SelectiveDisclosureError('RNG_FAILURE');
@@ -83,12 +84,10 @@ export function verifyDleq(
     if (c.length !== 32 || s.length !== 32 || factsDigest.length !== 32) return false;
     const cn = bytesToNumberBE(c);
     const sn = bytesToNumberBE(s);
-    if (cn < 1n || cn >= CURVE_ORDER || sn >= CURVE_ORDER) return false;
+    if (cn < 1n || cn >= CURVE_ORDER || sn < 1n || sn >= CURVE_ORDER) return false;
     if (pView.is0() || R.is0() || S.is0()) return false;
-    const sG = sn === 0n ? ZERO : G.multiplyUnsafe(sn);
-    const sR = sn === 0n ? ZERO : R.multiplyUnsafe(sn);
-    const a1 = sG.add(pView.multiplyUnsafe(cn));
-    const a2 = sR.add(S.multiplyUnsafe(cn));
+    const a1 = G.multiplyUnsafe(sn).add(pView.multiplyUnsafe(cn));
+    const a2 = R.multiplyUnsafe(sn).add(S.multiplyUnsafe(cn));
     if (a1.is0() || a2.is0()) return false;
     return challenge(pView, R, S, a1, a2, factsDigest) === cn;
   } catch {

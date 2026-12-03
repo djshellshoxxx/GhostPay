@@ -39,6 +39,7 @@ export type ReasonCode =
   | 'AUDIENCE_MISMATCH'
   | 'CHALLENGE_MISMATCH'
   | 'FUTURE_ISSUED'
+  | 'ISSUED_BEFORE_CHALLENGE'
   | 'EXPIRED'
   | 'TOO_OLD'
   | 'ATTESTATION_EXPIRED'
@@ -83,7 +84,10 @@ export type NonClaim =
   | 'absence-of-other-fields'
   | 'balance'
   | 'payment-authority'
-  | 'announcement-on-chain-final';
+  | 'announcement-on-chain-final'
+  | 'meta-address-genuine'
+  | 'announcement-authenticity'
+  | 'verifier-origin-binding';
 
 /** Signed binding carried in every statement body. */
 export interface StatementContext {
@@ -164,6 +168,11 @@ export interface VerificationContext<S extends StatementId = StatementId> {
   readonly statement: S;
   readonly audience: string;
   readonly challenge: HexString;
+  /**
+   * When the verifier issued `challenge` (unix seconds, safe uint, <= nowSec + skew). The only trusted time anchor:
+   * the prover-chosen `issuedAt` is bounded by it, never trusted on its own.
+   */
+  readonly challengeIssuedAtSec: number;
   readonly nowSec: number;
   readonly maxAgeSec: number;
   /** Default 300, max 3600. */
@@ -222,6 +231,8 @@ export type StatementCheck =
       readonly context: StatementContext;
       readonly established: readonly Claim[];
       readonly disclosed: DisclosedValues;
+      /** Extra non-claims for this particular result; merged after the module list (deduped, stable order). */
+      readonly notEstablished?: readonly NonClaim[];
       /** Extra validity window (S2 attestation); dispatcher treats now >= notAfter as stale ATTESTATION_EXPIRED. */
       readonly notAfterSec?: number;
       /**
@@ -234,7 +245,7 @@ export type StatementCheck =
     };
 
 export type EvidenceOutcome =
-  | { readonly ok: true; readonly established: readonly Claim[] }
+  | { readonly ok: true; readonly established: readonly Claim[]; readonly notEstablished?: readonly NonClaim[] }
   | { readonly ok: false; readonly status: 'invalid' | 'indeterminate'; readonly reason: ReasonCode };
 
 /** A registered statement. `check` performs DESIGN.md steps 2-4 synchronously and never throws. */
@@ -243,7 +254,10 @@ export interface StatementModule<S extends StatementId = StatementId> {
   readonly version: number;
   readonly method: ProofMethod;
   readonly maxEnvelopeChars: number;
+  /** Fixed non-claims; dynamic extras come from `StatementCheck.notEstablished`. */
   readonly notEstablished: readonly NonClaim[];
+  /** Step 0: true iff verifier expectations are well-formed (canonical pins, shapes). Pure; never throws. */
+  validateExpectations(expectations: unknown): boolean;
   check(body: unknown, expectations: ExpectationsByStatement[S]): StatementCheck;
 }
 

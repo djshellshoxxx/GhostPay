@@ -38,7 +38,7 @@ const FIELD_TAG = 'GhostPay/sd/invoice-fields/field/v1\0';
 const ATTESTATION_TAG = 'GhostPay/sd/invoice-fields/attestation/v1\0';
 const PRESENTATION_TAG = 'GhostPay/sd/invoice-fields/presentation/v1\0';
 
-const PATH_RE = /^[a-z][a-zA-Z0-9]{0,31}(?:\.[a-zA-Z0-9]{1,32}|\[[0-9]{1,3}\]){0,7}$/;
+const PATH_RE = /^[a-z][a-zA-Z0-9]{0,31}(?:\.[a-zA-Z][a-zA-Z0-9]{0,31}|\[(?:0|[1-9][0-9]{0,2})\]){0,7}$/;
 const MAX_PATH_CHARS = 128;
 const MAX_STRING_CHARS = 1024;
 const MAX_LEAVES = 120;
@@ -75,6 +75,16 @@ export function isValidFieldPath(path: unknown): path is string {
   return typeof path === 'string' && path.length <= MAX_PATH_CHARS && PATH_RE.test(path);
 }
 
+/** C0/C1 controls (U+0000-1F, U+007F-9F) and bidi controls (U+061C, U+200E/F, U+202A-E, U+2066-9). */
+function hasForbiddenChar(s: string): boolean {
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    if (c <= 0x1f || (c >= 0x7f && c <= 0x9f) || c === 0x61c || c === 0x200e || c === 0x200f) return true;
+    if ((c >= 0x202a && c <= 0x202e) || (c >= 0x2066 && c <= 0x2069)) return true;
+  }
+  return false;
+}
+
 function hasLoneSurrogate(s: string): boolean {
   for (let i = 0; i < s.length; i++) {
     const c = s.charCodeAt(i);
@@ -88,7 +98,14 @@ function hasLoneSurrogate(s: string): boolean {
 }
 
 function isFieldValue(v: unknown): v is FieldValue {
-  if (typeof v === 'string') return v.length <= MAX_STRING_CHARS && !hasLoneSurrogate(v);
+  if (typeof v === 'string') {
+    return (
+      v.length <= MAX_STRING_CHARS &&
+      !hasLoneSurrogate(v) &&
+      v.normalize('NFC') === v &&
+      !hasForbiddenChar(v)
+    );
+  }
   return isSafeUint(v) || typeof v === 'boolean' || v === null;
 }
 
@@ -429,5 +446,6 @@ export const invoiceFieldsStatement: StatementModule<typeof STATEMENT> = {
     'absence-of-other-fields',
     'completeness',
   ],
+  validateExpectations: validExpectations,
   check,
 };

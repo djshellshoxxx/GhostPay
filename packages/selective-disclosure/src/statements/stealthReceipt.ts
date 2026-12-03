@@ -30,6 +30,7 @@ import {
   type Claim,
   type EvidenceOutcome,
   type HexString,
+  type NonClaim,
   type StatementContext,
   type StatementModule,
   type StealthReceiptExpectations,
@@ -200,6 +201,21 @@ function parseFound(
   return v as unknown as Extract<AnnouncementEvidence, { kind: 'found' }>;
 }
 
+/** Step 0: pinned keys must be canonical compressed valid points; evidence config well-formed; chainId a safe uint. */
+function validExpectations(e: unknown): e is StealthReceiptExpectations {
+  if (!isPlainObject(e)) return false;
+  if (Object.keys(e).some((k) => k !== 'chainId' && k !== 'payee' && k !== 'evidence')) return false;
+  if (typeof e['chainId'] !== 'number' || !Number.isSafeInteger(e['chainId']) || e['chainId'] < 1) return false;
+  if (!('evidence' in e) || parseEvidenceConfig(e['evidence']) === null) return false;
+  if (!('payee' in e)) return true;
+  const pin = e['payee'];
+  return (
+    hasExactKeys(pin, ['spendingPublicKey', 'viewingPublicKey']) &&
+    parsePoint(pin['spendingPublicKey']) !== undefined &&
+    parsePoint(pin['viewingPublicKey']) !== undefined
+  );
+}
+
 const UNAVAILABLE: EvidenceOutcome = { ok: false, status: 'indeterminate', reason: 'EVIDENCE_UNAVAILABLE' };
 
 function makeEvidence(cfg: EvidenceConfig, facts: StealthReceiptFacts, viewTag: number) {
@@ -254,11 +270,14 @@ export const stealthReceiptStatement: StatementModule<typeof STEALTH_RECEIPT_ID>
     'real-world-identity',
     'completeness',
     'exclusive-key-control',
+    'announcement-authenticity',
   ],
+  validateExpectations: validExpectations,
   check(body: unknown, expectations: StealthReceiptExpectations) {
     try {
       const parsed = parseBody(body);
       if (parsed === undefined) return fail('BODY_SCHEMA');
+      if (!validExpectations(expectations)) return fail('BAD_CONTEXT');
       const { facts, c, s, context, signature } = parsed;
       const R = parsePoint(facts.ephemeralPublicKey);
       const pSpend = parsePoint(facts.payee.spendingPublicKey);
@@ -281,32 +300,27 @@ export const stealthReceiptStatement: StatementModule<typeof STEALTH_RECEIPT_ID>
       const signer = recoverEip191Address(controlDigest(signaturePayload(facts, c, s, context)), signature);
       if (signer === undefined || signer !== facts.stealthAddress) return fail('SIGNATURE_INVALID');
 
-      if (!isPlainObject(expectations)) return fail('BAD_CONTEXT');
       if (expectations.chainId !== facts.chainId) return fail('CHAIN_MISMATCH');
       const pin = expectations.payee;
-      if (pin !== undefined) {
-        if (
-          !isPlainObject(pin) ||
-          pin.spendingPublicKey !== facts.payee.spendingPublicKey ||
-          pin.viewingPublicKey !== facts.payee.viewingPublicKey
-        ) {
-          return fail('PIN_MISMATCH');
-        }
-      }
-      const cfg = parseEvidenceConfig(expectations.evidence);
-      if (cfg === null) return fail('BAD_CONTEXT');
+      const pinned =
+        pin !== undefined &&
+        pin.spendingPublicKey === facts.payee.spendingPublicKey &&
+        pin.viewingPublicKey === facts.payee.viewingPublicKey;
+      if (pin !== undefined && !pinned) return fail('PIN_MISMATCH');
+      const cfg = parseEvidenceConfig(expectations.evidence) as EvidenceConfig | undefined;
 
-      const established: Claim[] = [
-        'stealth-address-derivation',
-        'shared-secret-dleq',
-        'stealth-key-control-at-issuance',
-        'audience-challenge-binding',
-      ];
-      if (pin !== undefined) established.push('payee-meta-address-pinned');
+      // Without a pinned payee, a holder of q can fabricate M' = (Q - h(S')G, x'G): derivation and DLEQ then
+      // prove nothing about any real meta-address, so those claims are made only for a pinned payee.
+      const established: Claim[] = ['stealth-key-control-at-issuance', 'audience-challenge-binding'];
+      if (pinned) established.push('stealth-address-derivation', 'shared-secret-dleq', 'payee-meta-address-pinned');
+      const extra: NonClaim[] = [];
+      if (!pinned) extra.push('meta-address-genuine');
+      if (cfg === undefined) extra.push('announcement-on-chain-final');
       const base = {
         ok: true as const,
         context,
         established,
+        notEstablished: extra,
         disclosed: {
           statement: STEALTH_RECEIPT_ID,
           chainId: facts.chainId,
@@ -372,6 +386,7 @@ export function createStealthReceipt(input: CreateStealthReceiptInput): string {
   const h = hashToScalar(sBytes);
   if (h === undefined) return bad();
   const Q = pSpend.add(G.multiplyUnsafe(h));
+  if (Q.is0()) return bad();
   const stealthAddress = addressOf(Q);
   if (addressOf(G.multiply(q)) !== stealthAddress) throw new SelectiveDisclosureError('BAD_SECRET');
 

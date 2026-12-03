@@ -82,6 +82,24 @@ describe('dleq', () => {
     const proof = proveDleq(secret(q), Rpt, digest('facts'), aux);
     expect(verifyDleq(G.multiply(P), Rpt, Rpt.multiply(q), digest('facts'), proof.c, proof.s)).toBe(false);
   });
+  it('F6: s = 0 is rejected (range is [1, n-1])', () => {
+    const t = setup();
+    expect(verifyDleq(t.pView, t.R, t.S, t.d, t.c, new Uint8Array(32))).toBe(false);
+    expect(verifyDleq(t.pView, t.R, t.S, t.d, t.c, numberToBytesBE(CURVE_ORDER, 32))).toBe(false);
+    // Forged transcript with s = 0: A1 = c*P_view, A2 = c*S; pick c as the hash of that transcript's fixed point.
+    // Even if such a (c, 0) pair were self-consistent, verification must refuse it without calling multiply(0).
+    for (let i = 1n; i < 40n; i++) {
+      expect(verifyDleq(t.pView, t.R, t.S, t.d, numberToBytesBE(i, 32), new Uint8Array(32))).toBe(false);
+    }
+  });
+  it('proveDleq never returns s = 0 or c = 0 (property over many keys)', () => {
+    for (let i = 1n; i <= 30n; i++) {
+      const t = setup(i * 7919n, G.multiply(i + 5n), digest(`z${i}`));
+      expect(bytesToNumberBE(t.s)).toBeGreaterThan(0n);
+      expect(bytesToNumberBE(t.s)).toBeLessThan(CURVE_ORDER);
+      expect(bytesToNumberBE(t.c)).toBeGreaterThan(0n);
+    }
+  });
   it('rejects swapped R/S and swapped c/s', () => {
     const t = setup();
     expect(verifyDleq(t.pView, t.S, t.R, t.d, t.c, t.s)).toBe(false);

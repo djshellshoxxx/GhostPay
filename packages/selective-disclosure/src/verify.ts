@@ -9,6 +9,7 @@ import type {
   Claim,
   DisclosedValues,
   EvidenceOutcome,
+  NonClaim,
   ReasonCode,
   StatementId,
   StatementModule,
@@ -44,12 +45,15 @@ function validContext(ctx: unknown, modules: ReadonlyMap<StatementId, StatementM
   if (typeof statement !== 'string' || !(STATEMENT_IDS as readonly string[]).includes(statement)) return undefined;
   const module = modules.get(statement as StatementId);
   if (module === undefined) return undefined;
-  const { audience, challenge, nowSec, maxAgeSec, clockSkewSec, replay } = ctx;
+  const { audience, challenge, challengeIssuedAtSec, nowSec, maxAgeSec, clockSkewSec, replay } = ctx;
   if (typeof audience !== 'string' || !AUDIENCE_RE.test(audience) || audience.trim() !== audience) return undefined;
   if (parseHex(challenge, 32) === undefined) return undefined;
   if (!isSafeUint(nowSec)) return undefined;
   if (!isSafeUint(maxAgeSec) || maxAgeSec < 1 || maxAgeSec > MAX_VALIDITY_SEC) return undefined;
   if (clockSkewSec !== undefined && (!isSafeUint(clockSkewSec) || clockSkewSec > 3600)) return undefined;
+  if (!isSafeUint(challengeIssuedAtSec) || challengeIssuedAtSec > nowSec + (clockSkewSec ?? DEFAULT_SKEW)) {
+    return undefined;
+  }
   if (isPlainObject(replay) && replay['policy'] === 'reusable-evidence') {
     if (!hasExactKeys(replay, ['policy'])) return undefined;
   } else if (isPlainObject(replay) && replay['policy'] === 'single-use') {
@@ -60,7 +64,11 @@ function validContext(ctx: unknown, modules: ReadonlyMap<StatementId, StatementM
     return undefined;
   }
   if (!('expectations' in ctx)) return undefined;
-  return module;
+  try {
+    return module.validateExpectations(ctx['expectations']) ? module : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 async function runEvidence(
@@ -125,16 +133,21 @@ export function createVerifier(modules: readonly StatementModule[]): Verifier {
     const now = ctx.nowSec;
     const skew = ctx.clockSkewSec ?? DEFAULT_SKEW;
     if (c.issuedAt > now + skew) return fail('invalid', 'FUTURE_ISSUED');
+    if (c.issuedAt < ctx.challengeIssuedAtSec - skew) return fail('invalid', 'ISSUED_BEFORE_CHALLENGE');
     if (now >= c.expiresAt) return fail('stale', 'EXPIRED');
-    if (now - c.issuedAt > ctx.maxAgeSec) return fail('stale', 'TOO_OLD');
+    if (now - ctx.challengeIssuedAtSec > ctx.maxAgeSec || now - c.issuedAt > ctx.maxAgeSec) {
+      return fail('stale', 'TOO_OLD');
+    }
     if (check.notAfterSec !== undefined && now >= check.notAfterSec) return fail('stale', 'ATTESTATION_EXPIRED');
 
     // 6. evidence
     let established: Claim[] = [...check.established];
+    let extras: readonly NonClaim[] = check.notEstablished ?? [];
     if (check.evidence !== undefined) {
       const outcome = await runEvidence(check.evidence, check.evidenceTimeoutMs ?? DEFAULT_EVIDENCE_TIMEOUT_MS);
       if (!outcome.ok) return fail(outcome.status, outcome.reason);
       established = [...new Set([...established, ...outcome.established])];
+      extras = [...extras, ...(outcome.notEstablished ?? [])];
     }
 
     // 7. replay, last
@@ -157,7 +170,7 @@ export function createVerifier(modules: readonly StatementModule[]): Verifier {
       status: 'valid',
       statement: env.statement,
       established,
-      notEstablished: module.notEstablished,
+      notEstablished: [...new Set<NonClaim>([...module.notEstablished, ...extras])],
       disclosed,
     };
   };

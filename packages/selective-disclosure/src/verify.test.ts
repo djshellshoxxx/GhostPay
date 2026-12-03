@@ -41,6 +41,29 @@ describe('verify core', () => {
     ['challenge short', { challenge: '0x12' }],
     ['challenge upper', { challenge: `0x${'AB'.repeat(32)}` }],
     ['now neg', { nowSec: -1 }],
+    ['now NaN', { nowSec: Number.NaN }],
+    ['now Infinity', { nowSec: Number.POSITIVE_INFINITY }],
+    ['now -Infinity', { nowSec: Number.NEGATIVE_INFINITY }],
+    ['now string', { nowSec: '1800000000' }],
+    ['now unsafe', { nowSec: 2 ** 53 }],
+    ['maxAge NaN', { maxAgeSec: Number.NaN }],
+    ['maxAge frac', { maxAgeSec: 1.5 }],
+    ['skew NaN', { clockSkewSec: Number.NaN }],
+    ['skew Infinity', { clockSkewSec: Number.POSITIVE_INFINITY }],
+    ['challengeIssuedAt missing', { challengeIssuedAtSec: undefined }],
+    ['challengeIssuedAt NaN', { challengeIssuedAtSec: Number.NaN }],
+    ['challengeIssuedAt Infinity', { challengeIssuedAtSec: Number.POSITIVE_INFINITY }],
+    ['challengeIssuedAt neg', { challengeIssuedAtSec: -1 }],
+    ['challengeIssuedAt frac', { challengeIssuedAtSec: 1.5 }],
+    ['challengeIssuedAt beyond now+skew', { challengeIssuedAtSec: NOW + 301 }],
+    ['challengeIssuedAt beyond now+custom skew', { challengeIssuedAtSec: NOW + 11, clockSkewSec: 10 }],
+    ['replay null', { replay: null }],
+    ['replay array', { replay: [] }],
+    ['expectations pin: S3 address upper', { expectations: { address: ADDRESS.toUpperCase().replace('0X', '0x') } }],
+    ['expectations pin: S3 address short', { expectations: { address: '0x1234' } }],
+    ['expectations pin: S3 address not string', { expectations: { address: 5 } }],
+    ['expectations pin: S3 unknown key', { expectations: { x: 1 } }],
+    ['expectations not object', { expectations: 5 }],
     ['now frac', { nowSec: 1.5 }],
     ['maxAge 0', { maxAgeSec: 0 }],
     ['maxAge huge', { maxAgeSec: 31_622_401 }],
@@ -65,6 +88,22 @@ describe('verify core', () => {
     expect(r.status).toBe('invalid');
     expect(r.reason).toBe('BAD_CONTEXT');
     expect(r.established).toEqual([]);
+  });
+  it('BAD_CONTEXT is returned before parsing, even for garbage text', async () => {
+    const r = await verify('not json', verifyCtx({ nowSec: Number.NaN }));
+    expect(r).toMatchObject({ status: 'invalid', reason: 'BAD_CONTEXT', established: [] });
+  });
+  it('nowSec NaN never yields valid, for any text or replay policy', async () => {
+    for (const t of [text, 'x', '']) {
+      const r = await verify(t, verifyCtx({ nowSec: Number.NaN }, { policy: 'single-use', store: newStore() }));
+      expect(r.status).not.toBe('valid');
+      expect(r.established).toEqual([]);
+    }
+  });
+  it('challengeIssuedAtSec equal to now + skew is accepted', async () => {
+    const r = await verify(text, verifyCtx({ challengeIssuedAtSec: NOW + 300 }));
+    expect(r.reason).not.toBe('BAD_CONTEXT');
+    expect((await verify(text, verifyCtx({ challengeIssuedAtSec: NOW + 301 }))).reason).toBe('BAD_CONTEXT');
   });
   it('BAD_CONTEXT for unregistered statement has empty notEstablished', async () => {
     const r = await verify(text, verifyCtx({ statement: 'ghostpay.sd.invoice-fields' }));
@@ -120,6 +159,19 @@ describe('freshness boundaries', () => {
     expect((await at(t2, { clockSkewSec: 301 })).status).toBe('valid');
     expect(await at(t, { clockSkewSec: 299 })).toMatchObject({ reason: 'FUTURE_ISSUED' });
     expect((await at(t, { clockSkewSec: 0, nowSec: NOW + 300 })).status).toBe('valid');
+  });
+  it('challenge freshness: now - challengeIssuedAt > maxAge is stale TOO_OLD even if issuedAt is recent', async () => {
+    const t = mk(NOW - 1, NOW + 1000);
+    expect((await at(t, { challengeIssuedAtSec: NOW - 3600, maxAgeSec: 3600 })).status).toBe('valid');
+    expect(await at(t, { challengeIssuedAtSec: NOW - 3601, maxAgeSec: 3600 })).toMatchObject({ status: 'stale', reason: 'TOO_OLD' });
+  });
+  it('issuedAt before challenge issuance (beyond skew) is invalid ISSUED_BEFORE_CHALLENGE', async () => {
+    const t = mk(NOW - 1000, NOW + 1000);
+    expect((await at(t, { challengeIssuedAtSec: NOW - 700 })).status).toBe('valid'); // exactly skew
+    expect(await at(t, { challengeIssuedAtSec: NOW - 699 })).toMatchObject({ status: 'invalid', reason: 'ISSUED_BEFORE_CHALLENGE' });
+    expect((await at(t, { challengeIssuedAtSec: NOW - 699, clockSkewSec: 301 })).status).toBe('valid');
+    // invalid beats stale: prover-chosen old issuedAt cannot launder a proof made before the challenge
+    expect(await at(t, { challengeIssuedAtSec: NOW - 100, maxAgeSec: 3600 })).toMatchObject({ reason: 'ISSUED_BEFORE_CHALLENGE' });
   });
   it('context failure does not consume replay key', async () => {
     const store = newStore();
@@ -215,6 +267,25 @@ describe('evidence and notAfter (fake module)', () => {
     const r = await run({ evidence: () => { called = true; return Promise.resolve({ ok: true, established: [] }); } }, { audience: 'nope' });
     expect(r.reason).toBe('AUDIENCE_MISMATCH');
     expect(called).toBe(false);
+  });
+});
+
+describe('notEstablished merge (F1)', () => {
+  const run = (extra: Partial<Extract<StatementCheck, { ok: true }>>) =>
+    createVerifier([fakeModule(extra)])(text, verifyCtx());
+  it('module list first, then check extras, then evidence extras; deduped in stable order', async () => {
+    const r = await run({
+      notEstablished: ['meta-address-genuine', 'balance', 'meta-address-genuine'],
+      evidence: () =>
+        Promise.resolve<EvidenceOutcome>({ ok: true, established: [], notEstablished: ['balance', 'announcement-authenticity'] }),
+    });
+    expect(r.status).toBe('valid');
+    expect(r.notEstablished).toEqual([...NE, 'meta-address-genuine', 'announcement-authenticity']);
+  });
+  it('failures carry only the static module list', async () => {
+    const r = await createVerifier([fakeModule({ notEstablished: ['meta-address-genuine'], notAfterSec: NOW })])(text, verifyCtx());
+    expect(r.status).toBe('stale');
+    expect(r.notEstablished).toEqual(NE);
   });
 });
 
