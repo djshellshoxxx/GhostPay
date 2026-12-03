@@ -111,7 +111,7 @@ const answeredFailure = (e: unknown): boolean => typeof e === 'object' && e !== 
  * chain/manifest mismatch) and keeps every request it starts in `inflight`, so the caller can let a provider still
  * being asked finish before it attributes a failure.
  */
-function tracked(client: RpcClient, onFailure: () => void, inflight: Promise<unknown>[]): RpcClient {
+function tracked(client: RpcClient, onFailure: () => void, onReverted: () => void, inflight: Promise<unknown>[]): RpcClient {
   return {
     ...client,
     request: (method, params) => {
@@ -119,7 +119,7 @@ function tracked(client: RpcClient, onFailure: () => void, inflight: Promise<unk
         try {
           return await client.request(method, params);
         } catch (e) {
-          if (!answeredFailure(e)) onFailure();
+          if (answeredFailure(e)) onReverted(); else onFailure();
           throw e;
         }
       })();
@@ -142,8 +142,8 @@ function tracked(client: RpcClient, onFailure: () => void, inflight: Promise<unk
  * RPC in Settings to opt out of the cross-check.
  *
  * Causes: a transport failure of the primary is `rpc-unreadable` (also when both providers fail), one of the second RPC
- * only is `second-rpc-unavailable`; answers the providers agree on but the manifest does not (a mismatch, missing code,
- * a malformed or reverted call) are `readback`.
+ * only is `second-rpc-unavailable`; a call only one provider reports as reverted is `providers-disagree`; answers the
+ * providers agree on but the manifest does not (a mismatch, missing code, a malformed or reverted call) are `readback`.
  */
 export async function verifyManifestState(
   state: ManifestState,
@@ -158,10 +158,12 @@ export async function verifyManifestState(
   if (secondary.kind === 'client' && secondary.client.chainId !== client.chainId) return invalid('second-rpc-unavailable');
   let primaryFailed = false;
   let secondFailed = false;
+  let primaryReverted = false;
+  let secondReverted = false;
   const inflight: Promise<unknown>[] = [];
-  const primary = tracked(client, () => { primaryFailed = true; }, inflight);
+  const primary = tracked(client, () => { primaryFailed = true; }, () => { primaryReverted = true; }, inflight);
   const readback = secondary.kind === 'client'
-    ? createReconciledClient(primary, tracked(secondary.client, () => { secondFailed = true; }, inflight), deps.sleep === undefined ? {} : { sleep: deps.sleep })
+    ? createReconciledClient(primary, tracked(secondary.client, () => { secondFailed = true; }, () => { secondReverted = true; }, inflight), deps.sleep === undefined ? {} : { sleep: deps.sleep })
     : primary;
   try {
     await verifyManifestOnChain(state.manifest, readback);
@@ -172,6 +174,8 @@ export async function verifyManifestState(
     if (primaryFailed) return invalid('rpc-unreadable');
     if (secondFailed) return invalid('second-rpc-unavailable');
     if (secondary.kind === 'client' && e instanceof Error && e.message === 'RPC_FAILURE: providers disagree') return invalid('providers-disagree');
+    // Only one provider reported a failed execution: they disagree about the chain, not with the manifest.
+    if (secondary.kind === 'client' && primaryReverted !== secondReverted) return invalid('providers-disagree');
     // Every provider answered: INVALID_MANIFEST (mismatch, no code) or RPC_FAILURE for a malformed or reverted answer.
     if (e instanceof Error && (e.message.startsWith('INVALID_MANIFEST') || e.message.startsWith('RPC_FAILURE'))) return invalid('readback');
     return invalid('rpc-unreadable');

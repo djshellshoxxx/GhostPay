@@ -206,6 +206,11 @@ describe('two-provider manifest read-back (L2-I4)', () => {
     expect(causeOf(await verifyManifestState(state, reverting(), NO_SECONDARY))).toBe('readback');
     expect(causeOf(await verifyManifestState(state, reverting(), second(reverting()), noSleep))).toBe('readback');
   });
+  it('reports a call that only one provider says reverted as a disagreement between the providers', async () => {
+    const reverting = (): RpcClient => mockRpc(84532, () => { throw Object.assign(new Error('RPC_FAILURE: json-rpc error 3'), { reverted: true }); });
+    expect(causeOf(await verifyManifestState(state, reverting(), second(good()), noSleep))).toBe('providers-disagree');
+    expect(causeOf(await verifyManifestState(state, good(), second(reverting()), noSleep))).toBe('providers-disagree');
+  });
   it('attributes a failure of both providers to the primary even when the second one fails first', async () => {
     const slow = broken();
     const slowPrimary: RpcClient = { ...slow, request: (m, p) => new Promise((resolve, reject) => { setTimeout(() => { slow.request(m, p).then(resolve, reject); }, 20); }) };

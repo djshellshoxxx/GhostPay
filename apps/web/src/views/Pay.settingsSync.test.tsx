@@ -6,6 +6,7 @@ import { readAttempts } from '../lib/duplicateAttemptJournal';
 import type { InvoiceForm } from '../lib/invoiceCreate';
 import type { Services } from '../lib/services';
 import { clearSession } from '../lib/session';
+import { SCAN_PRIVACY_KEY } from '../lib/scanPrivacy';
 import { SETTINGS_KEY } from '../lib/settings';
 import type { WalletInfo } from '../lib/wallet';
 import { makeParsed } from '../test/invoiceFixtures';
@@ -359,6 +360,27 @@ describe('Pay: settings saved by another tab', () => {
     expect(t.sends()).toBe(1);
     // The send path reports the refusal generically, as for a primary RPC that fails the check.
     expect(document.body.textContent).toMatch(/no payment was sent/i);
+  });
+
+  it('L2-I4: behind a required local proxy the re-check after an approval never contacts a second RPC saved meanwhile', async () => {
+    window.localStorage.setItem(SCAN_PRIVACY_KEY, JSON.stringify({ transport: 'local-proxy', requireProxy: true, endpoints: { '84532': 'http://127.0.0.1:8545' } }));
+    const gate = deferred();
+    const secondAsked: string[] = [];
+    const t = await toPreparedToken(async (nth) => { if (nth === 1) await gate.wait; },
+      (method, _params, answer, url) => {
+        if (new URL(url).host === 'rpc2.test') secondAsked.push(method);
+        return answer();
+      });
+    await t.user.click(screen.getByRole('button', { name: APPROVE }));
+    await waitFor(() => { expect(t.sends()).toBe(1); });
+    otherTabSaves({ rpcUrlsSecondary: { '84532': 'https://rpc2.test' } });
+    gate.release();
+    const send = (): HTMLButtonElement => screen.getByRole<HTMLButtonElement>('button', { name: SEND });
+    await waitFor(() => { expect(send().disabled).toBe(false); });
+    await t.user.click(send());
+    await screen.findByRole('heading', { name: 'Submitted' });
+    expect(t.sends()).toBe(2);
+    expect(secondAsked).toEqual([]);
   });
 
   it('asks the wallet for nothing when the RPC changes while the send is still being checked', async () => {

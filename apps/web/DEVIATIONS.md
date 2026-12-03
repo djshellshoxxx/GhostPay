@@ -282,7 +282,7 @@ wallet, a real chain or a real RPC provider; all of that is mocked.
     adopted because it refuses every chain without a canonical announcer entry (local chains and devnets). Instead,
     `verifyManifestState` requires the canonical announcer only where `canonicalAnnouncer(chainId)` has an entry (fail
     closed with `readback`) and skips just that comparison elsewhere. Answers both providers agree on (missing code, a
-    malformed or reverted call) count as `readback`; transport failures count as `rpc-unreadable` for the primary (also
+    malformed or reverted call) count as `readback`, a call only one of them reports as reverted as `providers-disagree`; transport failures count as `rpc-unreadable` for the primary (also
     when both fail, after both have settled) and `second-rpc-unavailable` for the second. The re-check before the wallet
     is asked again after settings change (Pay) follows the same two-provider and private-path rule. The unused
     `src/lib/deployment.ts` (`checkDeployment`) and its tests were removed (2026-12-03, salvage of #720).

@@ -182,8 +182,9 @@ Changes made after the independent review. Items A1-A6 change code; the remainin
   `FEE_TOKEN_FREEZE_ACK_CONFIG` equals `keccak256(abi.encode(keccak256("GhostPay.DeployPolicy.FeeTokenFreezeAck.v1"), chainId, feeToken,
   feeToken.codehash, flatFee, feeRecipient))` (`FeeFreezeConfigurationNotAcknowledged(expected)`), checked before `startBroadcast`. The digest
   deliberately excludes the new implementation address. A zero fee needs neither value. `pre-deploy-check.sh policy` recomputes the digest
-  from read-only `cast`/`RPC_URL` answers, so a nonzero-fee preflight cannot pass offline; it also checks the exact EIP-55 spelling of every
-  address input and uint256 bounds for both fees, as the scripts do. The acknowledgment is an operator statement, not proof of token safety:
+  from read-only `cast`/`RPC_URL` answers, so a nonzero-fee preflight cannot pass offline. For every fee it also checks uint256 bounds for
+  both fees and the exact EIP-55 spelling of every address input, as the scripts do; without `cast` (a zero-fee or offline run) the
+  spelling check only warns that it could not verify, matching the README. The acknowledgment is an operator statement, not proof of token safety:
   a proxy can change behaviour without changing its codehash.
 - **A5. Slither.** The two CI exclusions (`arbitrary-send-erc20`, `incorrect-equality`) are replaced by inline `// slither-disable-next-line` comments with rationale at the three sites
   (`GhostPaySweepRelayer._execute` x2, `PolicyAccount._consume`); Slither passes with `--fail-medium --exclude-informational --exclude-low` and no `--exclude`.
