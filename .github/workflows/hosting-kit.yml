@@ -35,8 +35,8 @@ on:
 permissions:
   contents: read
 
-# A push to main gets its own group (the commit SHA), so a burst of merges queues every commit instead of replacing a
-# pending run: one running plus one pending per group would otherwise skip intermediate commits (D-CI2 r3).
+# A push to main gets its own group (the commit SHA): each merged commit gets its own run and a burst runs concurrently.
+# A per-ref group keeps one running plus one pending run and would skip intermediate commits (D-CI2 r3).
 concurrency:
   group: hosting-kit-${{ github.event_name == 'push' && github.sha || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
