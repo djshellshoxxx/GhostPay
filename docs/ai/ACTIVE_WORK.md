@@ -1,3 +1,12 @@
+# Device lab #790 finishing round — 2026-12-03 UTC
+
+Worker: W-I (Claude Code), assigned by the lead (D7a option A). Branch `fix/device-lab-790-finish-20261203`, base
+`c76219082`, #790's own commits cherry-picked, no main merges, one push, no PR (the lead integrates). Owns only
+`tools/device-compatibility/{serve,native,run,test_serve}.py`, its README, `.github/workflows/device-compatibility.yml`,
+`docs/handoffs/DEVICE_LAB_790_FINISH_20261203.md` and this entry. Acceptance: snapshot-server security review with
+findings; traversal and bind tests; affected checks exit 0; action pins OK. Record:
+`docs/handoffs/DEVICE_LAB_790_FINISH_20261203.md`.
+
 # CDL branding link privacy repair — 2026-12-02
 
 Worker: ChatGPT `ef9ad3f56150`; reuse the merged `fix/static-guides-back-to-top` branch.
@@ -103,6 +112,78 @@ Owned paths: `docs/handoffs/PAGES_INTERRUPTED_PAYMENT_VERIFICATION.md` (journal 
 file changed.
 Acceptance: documentation matches `duplicateAttemptJournal.ts`; the qualification record states commands and real
 outcomes; no source, stopped-product, dependency, contract or workflow change.
+# Owner priority 3: device-lab hosted evidence checkpoint — 2026-11-28 23:42 UTC
+
+Worker: ChatGPT `/root/fee_analysis`, delegated by the lead coordinator.
+This continuation owns only this additive evidence record. Local branch:
+`fix/owner-device-lab-evidence-20261128`; publication branch:
+`fix/owner-device-lab-20261128`; expected publication parent:
+`8fbff1588dee488a96a9a20c33e7293c26b8c670`. Acceptance is exact-tree publication
+under that expected head and an observed CodeQL result, without changing runtime,
+workflow configuration, alert dispositions, original donor refs or the lease.
+
+Evidence is for published source `8fbff1588dee488a96a9a20c33e7293c26b8c670`,
+tree `79cfda538039aa4961b59b1feb0396a5a0087414`:
+
+- [Native browser run 46202017918](https://github.com/djshellshoxxx/GhostPay/actions/runs/46202017918)
+  completed **five of five** installed-browser smoke jobs: Windows Server 2025
+  Firefox 160.0.1, Edge 158.0.4370.33 and Chrome 158.0.8127.89; macOS 15 Safari 27.2
+  and Chrome 158.0.8127.36. The logs identify tested merge `e63f2d63`, whose tree
+  equals the source tree above. These hosted desktop VM results cover the existing
+  capability/navigation/layout smoke; they are not physical-device acceptance.
+- [Secrets and action-pin job 141156148083](https://github.com/djshellshoxxx/GhostPay/actions/runs/46202017958/job/141156148083)
+  passed and reports all **126** action references pinned with version comments.
+  This is current candidate evidence for the repaired pin-policy failure.
+- The lead independently reviewed local candidate `e7f206b6` (the same source tree)
+  and reran all ten local server tests: passed. Broader independent review of the
+  full QA-tooling composition against main remains pending at this checkpoint.
+- The lead retargeted draft [#790](https://github.com/djshellshoxxx/GhostPay/pull/790)
+  to main `0934ea094cb1db90293b74d2d1e9d9324e09a883` at 23:39:23 UTC. It now
+  presents #783 plus the four-path repair. The new main-target merge `eb4fb348`
+  has the same tree as the tested merge; original #783 remains unchanged.
+- After retargeting, raw Actions runs and head checks still showed **no CodeQL run**
+  for `8fbff158`. GitHub-managed default setup uses `on: dynamic`; no repository
+  CodeQL workflow was found. The five earlier donor alerts are **not cleared by
+  the native or pin passes**. This documentation checkpoint records the actual
+  evidence and leaves fresh CodeQL analysis and applicable resulting-head gates
+  required. Observe the synchronized main-target PR; if analysis does not start,
+  report the gap rather than changing gates or dismissing findings.
+
+The source remains a draft QA-lab proposal. No physical camera, OS picker,
+external-wallet or live-Tor pass is claimed. The earlier local-only checkpoint
+below is superseded only by the specifically identified hosted results above.
+
+# Owner priority 3: bounded device-lab follow-up — 2026-11-28 UTC
+
+Worker: ChatGPT `/root/fee_analysis`, delegated by the lead coordinator.
+Branch: `fix/owner-device-lab-20261128`; base PR #783 at
+`5dacc4feb993f2460b0d64e96850c159eb65c866`; current main instructions checked at
+`0934ea094cb1db90293b74d2d1e9d9324e09a883`.
+Owned paths: `tools/device-compatibility/serve.py`, a narrow standard-library
+functional test in that directory, the five existing action version comments in
+`.github/workflows/device-compatibility.yml`, and this additive claim/evidence.
+Acceptance: precomputed exact routes serve only the selected snapshot and QA files;
+MIME headers use closed values; optional HTTPS requires TLS 1.2 or later; existing
+root/QA/asset/build-identity behavior and loopback-default/LAN-TLS requirement are
+preserved; ordinary local page/asset/404/content-type/TLS tests and repository
+secret/action-pin scans pass. No deployment-target or vulnerability-reproduction
+testing. Original #783 refs remain untouched; no #782 edits or inclusion in #778's
+one-release scope; no app activation, physical-device claims or remote publication.
+The lead independently reviews this local follow-up and controls any publication.
+
+Local evidence (Python 3.12.14 / OpenSSL 3.5.8):
+- `python3 -m unittest discover -s tools/device-compatibility -p test_serve.py -v`:
+  unchanged donor server 7 passed / 3 failed (new files entering a running snapshot,
+  changed bytes diverging from its digest, absent explicit TLS minimum); candidate
+  10 passed. These are ordinary synthetic local fixture/configuration checks.
+- `bash scripts/scan-secrets.sh`, `bash scripts/check-actions-pinned.sh` (126 pinned
+  references), and `git diff --check`: passed.
+- Existing action SHAs verified against upstream tag refs: checkout v7.0.1,
+  upload-artifact v7.0.2, download-artifact v8.0.2. Only comments changed.
+- Application bytes, native runners, case catalog and prior evidence are unchanged.
+  Hosted CodeQL and full PR qualification have not run for this follow-up; the
+  five donor alerts are not claimed cleared. Physical hardware, external wallets
+  and live Tor were not exercised. Snapshot bytes now stay fixed until restart.
 
 # Static guide footer keyboard navigation
 
@@ -5727,3 +5808,10 @@ Acceptance:
 - Stale prepared payments are never sent, and stale state never prompts the wallet.
 - Re-preparing is offered only when no wallet request for the payment was ever made or recorded.
 - Duplicate-attempt protection (L2-I3) still refuses a repeat within one approval generation.
+
+## Device and browser compatibility testing
+
+Codex owns tools/device-compatibility and .github/workflows/device-compatibility.yml on
+qa/device-browser-matrix-20261128, based on 0934ea094cb1db90293b74d2d1e9d9324e09a883.
+Acceptance covers a ranked hardware, OS and browser inventory, a build-identifying smoke
+runner and distinct device, desktop VM and viewport evidence.
