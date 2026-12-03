@@ -2,6 +2,7 @@ import { createServer } from 'node:http';
 import { mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -146,10 +147,10 @@ describe('worker handler', () => {
 describe('defaultLoader', () => {
   it('reads files, file urls and loopback http; refuses others', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'prover-'));
-    const f = join(dir, 'a.bin');
+    const f = join(dir, 'a #%.bin');
     await writeFile(f, new Uint8Array([9, 8]));
     expect(await defaultLoader(f)).toEqual(new Uint8Array([9, 8]));
-    expect(await defaultLoader(`file://${f}`)).toEqual(new Uint8Array([9, 8]));
+    expect(await defaultLoader(pathToFileURL(f).href)).toEqual(new Uint8Array([9, 8]));
     const srv = createServer((rq, rs) => {
       if (rq.url === '/ok') rs.end(Buffer.from([1, 1]));
       else {

@@ -92,15 +92,18 @@ const LOOPBACK = /^(localhost|127\.0\.0\.1|\[::1\])$/;
  */
 export const defaultLoader: ArtifactLoader = async (url) => {
   try {
-    if (url.startsWith('/') || url.startsWith('file:')) {
+    // Windows drive paths (C:\x or C:/x) are filesystem paths, not URLs with a "c:" scheme.
+    const windowsDrivePath = typeof process !== 'undefined' && process.platform === 'win32' && /^[A-Za-z]:[\\/](?![\\/])/.test(url);
+    if (url.startsWith('/') || url.startsWith('file:') || windowsDrivePath) {
       const { readFile } = await import('node:fs/promises');
       const path = url.startsWith('file:') ? new URL(url) : url;
       return new Uint8Array(await readFile(path));
     }
     const u = new URL(url);
     if (u.protocol !== 'https:' && !(u.protocol === 'http:' && LOOPBACK.test(u.hostname))) throw new Error('scheme');
-    const res = await fetch(u);
-    if (!res.ok) throw new Error('status');
+    // Never follow a redirect: the artifact host is the only origin the caller chose.
+    const res = await fetch(u, { redirect: 'error' });
+    if (!res.ok || res.redirected) throw new Error('status');
     return new Uint8Array(await res.arrayBuffer());
   } catch {
     throw new ProverError('ARTIFACT_LOAD', 'could not load circuit artifact');
@@ -137,12 +140,19 @@ export interface LoadedArtifacts {
  *   means the files are not the ones the on-chain verifier was generated from; refuse to prove with them.
  */
 export async function loadArtifacts(a: ProverArtifacts, opts: ProverOptions = {}): Promise<LoadedArtifacts> {
-  if (a.label !== 'INSECURE-LOCAL' && a.label !== 'TESTNET-CEREMONY') throw new ProverError('ARTIFACT_LABEL', 'artifacts must be labelled INSECURE-LOCAL or TESTNET-CEREMONY');
+  // Snapshot URLs, label and pins before any await, so a caller or loader mutating the request cannot change them.
+  const { label, wasmUrl, zkeyUrl, sha256: hashes } = a;
+  if (label !== 'INSECURE-LOCAL' && label !== 'TESTNET-CEREMONY') throw new ProverError('ARTIFACT_LABEL', 'artifacts must be labelled INSECURE-LOCAL or TESTNET-CEREMONY');
+  const wasmHash = hashes.wasm.toLowerCase();
+  const zkeyHash = hashes.zkey.toLowerCase();
   const load = opts.loader ?? defaultLoader;
-  const [wasm, zkey] = await Promise.all([load(a.wasmUrl), load(a.zkeyUrl)]);
-  if (!sameHex(bytesToHex(sha256(wasm)), a.sha256.wasm.toLowerCase())) throw new ProverError('ARTIFACT_HASH', 'wasm hash mismatch');
-  if (!sameHex(bytesToHex(sha256(zkey)), a.sha256.zkey.toLowerCase())) throw new ProverError('ARTIFACT_HASH', 'zkey hash mismatch');
-  return { wasm, zkey, label: a.label };
+  const [rawWasm, rawZkey] = await Promise.all([load(wasmUrl), load(zkeyUrl)]);
+  // Own copies: the bytes that are hashed are the bytes used, even if the loader later mutates its buffers.
+  const wasm = new Uint8Array(rawWasm);
+  const zkey = new Uint8Array(rawZkey);
+  if (!sameHex(bytesToHex(sha256(wasm)), wasmHash)) throw new ProverError('ARTIFACT_HASH', 'wasm hash mismatch');
+  if (!sameHex(bytesToHex(sha256(zkey)), zkeyHash)) throw new ProverError('ARTIFACT_HASH', 'zkey hash mismatch');
+  return { wasm, zkey, label };
 }
 
 /** Parameters of {@link prove}. */
@@ -216,6 +226,9 @@ export function readProveResult(value: unknown, kind: CircuitKind, expectedSigna
  */
 export async function prove(req: ProveRequest, opts: ProverOptions = {}): Promise<ProveResult> {
   validateProveRequest(req);
+  // Snapshot the result criteria before awaiting; later request mutation cannot select another circuit or signals.
+  const kind = req.kind;
+  const expectedSignals = req.expectedSignals === undefined ? undefined : [...req.expectedSignals];
   const { wasm, zkey } = await loadArtifacts(req.artifacts, opts);
   const engine = opts.engine ?? snarkjsEngine;
   let out: { proof: unknown; publicSignals: string[] };
@@ -224,7 +237,7 @@ export async function prove(req: ProveRequest, opts: ProverOptions = {}): Promis
   } catch {
     throw new ProverError('PROVE_FAILED', 'proof generation failed (inputs violate a circuit constraint or artifacts are invalid)');
   }
-  return readProveResult(out, req.kind, req.expectedSignals);
+  return readProveResult(out, kind, expectedSignals);
 }
 
 /**
@@ -235,9 +248,10 @@ export async function prove(req: ProveRequest, opts: ProverOptions = {}): Promis
 export async function verify(kind: CircuitKind, vkey: unknown, proof: Groth16Proof, publicSignals: readonly string[], opts: ProverOptions = {}): Promise<boolean> {
   // Refuse unknown circuits, unreduced or non-canonical signals and malformed proofs before the engine sees them.
   // Public signals use the scalar field; proof coordinates use the base field (see isProof).
-  if ((kind !== 'withdraw' && kind !== 'commitment') ||
-      !isDecimalVector(publicSignals, PUBLIC_SIGNAL_COUNT[kind], SCALAR_FIELD) || !isProof(proof)) return false;
   try {
+    // Inside try: hostile input (throwing getters, proxies) also fails closed.
+    if ((kind !== 'withdraw' && kind !== 'commitment') ||
+        !isDecimalVector(publicSignals, PUBLIC_SIGNAL_COUNT[kind], SCALAR_FIELD) || !isProof(proof)) return false;
     return (await (opts.engine ?? snarkjsEngine).verify(vkey, publicSignals, proof)) === true;
   } catch {
     return false;
