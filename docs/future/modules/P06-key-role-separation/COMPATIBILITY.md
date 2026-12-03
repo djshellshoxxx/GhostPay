@@ -54,7 +54,7 @@ them; [INTEGRATION.md](INTEGRATION.md) proposes the role-narrowed adapter.
 | Spec 18 stealth exports (`ghostpay-stealth-{public,keypair,master}-v1`) | v1 | unchanged; P06 never exports keys or one-time keys |
 | Local encrypted drafts, scan cursors (slot v4), reconciliation vault, tag archive | current | unchanged; still keyed from the viewing key (P06-F1) |
 | `KeyDescriptorV1` (new, public, not persisted by any consumer) | 1 | new; refuses every other version; contains only public keys, local labels and an epoch |
-| `KeyGrantV1` (new, in-memory) | 1 | new; never persisted |
+| `KeyGrantV1` (new, in-memory) | 1 | new; never persisted. TypeScript `KeyGrantV1<R>` narrows purposes at compile time only; the runtime shape is unchanged |
 
 Recovery: P06 creates no key, derives no replacement, changes no address and adds no recovery path, guardian, publisher
 key or remote copy (P06-A08/A10). Existing keystore, vault and spec 18 recovery remain the only recovery paths. A
@@ -68,3 +68,6 @@ Rollback is deletion of the unwired workspace; no persisted data depends on it.
 | P06-F1 | Medium (design) | The viewing key is also the HKDF input keying material for local encrypted drafts, scan-cursor slots, the reconciliation vault and the tag archive. A future view-only delegate or exported viewing key would therefore also decrypt those local records, which is broader than payment discovery. Domain separation between these uses is by HKDF `info` labels and is not itself a defect. | `invoiceDraft.ts:155,183-189`; `scanCursorSlot.ts:38,58`; `reconciliationVault.ts:218`; `TagArchive.tsx:180` | Not changed: re-keying is a persisted-format migration outside P06. Any view delegation/export design must either re-key local records under a separate local-storage role or disclose this reach. Recorded in THREAT_MODEL.md and INTEGRATION.md. |
 | P06-F2 | Medium | Seven `withSessionSecrets` call sites receive spend, view and invoice-sign secrets but use fewer (section 2). A bug or compromise in any one callback reaches all three. | Section 2 | Adapter contract delivered (`KeyMaterialPort`); production change proposed, not made. |
 | P06-F3 | Info (pinned) | Viewing key plus any single one-time key plus public chain data recovers the master spending key (audit B-1). | `packages/core-crypto/src/viewing-key-boundary.test.ts` | P06 spend operations never return one-time keys; view handles never reach the spending secret. |
+
+Review and bug-hunt findings against the package itself (F1-F4, I1-I4, H01-H20, S1-S7), with dispositions and
+commits, are recorded in [REQUIREMENTS.md](REQUIREMENTS.md) section 3.

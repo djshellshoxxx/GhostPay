@@ -15,7 +15,11 @@ live beside it.
 - `use(handle, purpose, operation, ctx)` runs one operation from a closed reviewed set (`checkAnnouncementOp`,
   `signInvoiceOp`, `signReceiptOp`, `verifyStealthControlOp`). The provider asks the key-material port for exactly the
   secrets that role needs: a view operation never receives the spending or invoice-signing secret.
-- Results are public data only. Late results after lock, key replacement, revocation, abort or deadline are withheld.
+- Invoice-sign handles only sign invoices that pay the owner's own meta-address.
+- Results are public data only. Late results after lock, key replacement, revocation, abort or deadline are withheld,
+  also when they change between `use()` and awaiting its promise.
+- Types: `SecretHandle<R>`, `ScopedKeyOperation<T, P>` and `KeyGrantV1<R>` make typed role misuse a compile error;
+  runtime checks repeat every rule for untyped or cast values.
 - `KeyDescriptorV1` describes a public key (algorithm-tagged compressed key, local labels, epoch) with strict parsing,
   identity checks and cross-role reuse refusal.
 
@@ -32,4 +36,7 @@ npm run build -w @ghostpay/core-crypto -w @ghostpay/invoice-schema -w @ghostpay/
 npm test -w @ghostpay/key-roles
 npm run typecheck -w @ghostpay/key-roles
 npm run lint -w @ghostpay/key-roles
+npm run build -w @ghostpay/key-roles && npm run test:browser -w @ghostpay/key-roles   # local Chromium
 ```
+
+Evidence and open gaps: `docs/future/modules/P06-key-role-separation/REQUIREMENTS.md`.

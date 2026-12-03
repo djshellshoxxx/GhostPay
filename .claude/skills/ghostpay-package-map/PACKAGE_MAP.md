@@ -27,7 +27,7 @@
 | `hygiene` | Own-leak hygiene options HY-DST/CON/VER/BUF/FUND (testnet PoC). | chain-adapters, core-crypto | - | - |
 | `i18n` | GhostPay localisation framework: message catalogs, ICU-lite plural/placeholder formatting, locale negotiation, RTL, BCP47 validation, completeness checks. | - | cli, ux-i18n | - |
 | `invoice-schema` | GhostPay v1 invoice schema, canonical serialization, signing and fragment envelope (ADR-0002, ADR-0005). | - | apps/web, chain-adapters, cli, confidential-amounts, key-roles, merchant-billing, merchant-hooks, merchant-ledger, qr-exchange, sdk, ux-vault | - |
-| `key-roles` | P06 future module (dormant, not wired in): least-privilege spend/view/invoice-sign key-role handles, grants and public key descriptors over existing GhostPay crypto. | core-crypto, invoice-schema, secret-box | - | - |
+| `key-roles` | P06 future module (dormant, not wired in): least-privilege spend/view/invoice-sign key-role handles, grants and public key descriptors over existing GhostPay crypto. | core-crypto, invoice-schema, secret-box | - | test:browser |
 | `merchant-billing` | Pure merchant billing logic for GhostPay: subscriptions (reminder invoices), deposits and installments, private refund plans, split and bulk payouts. | invoice-schema, merchant-hooks | cli | - |
 | `merchant-hooks` | Self-hosted order webhooks, payment buttons, POS/QR and NFC payload builders (pure). | invoice-schema | cli, merchant-billing | - |
 | `merchant-ledger` | Merchant reconciliation and accounting/tax exports (pure, bigint money). | invoice-schema | cli | - |

@@ -26,6 +26,23 @@ export function sessionKeyEpoch(): number; // sessionRevision, plus a suspension
 `sessionKeyEpoch` must change on suspension as well as on revision, because `captureSessionGuard` already rejects work
 across both. The adapter then satisfies `KeyMaterialPort` without moving keys out of `session.ts`.
 
+### 2a. Obligations for any production consumer
+
+1. **One provider per port.** `busy` is per provider (bug hunt H18), so two providers over one session port could
+   run concurrently. Create a single provider for the session and share it.
+2. **Explicit user action before spend.** The provider caps spend handles (single use, 60 s) but cannot see the UI.
+   Acquire a spend grant only from a direct user action on the reviewed sweep screen (review I2).
+3. **Do not retry post-run refusals.** `STALE_RESULT` and a post-run `ABORTED` are `retryable: false`. Re-review with
+   the user instead of re-running, because a spend operation may already have run.
+4. **Recheck before external effects.** `use()` rechecks binding when its promise settles. Anything the consumer does
+   after that, such as broadcasting or storing, needs the consumer's own `captureSessionGuard` check (COMMON.md).
+5. **Typed grants.** Build grants as `KeyGrantV1<'view'>` and similar, so that handles are role-typed and misuse fails
+   to compile. Grants parsed from untrusted data yield role-erased handles, which typed `use()` calls reject.
+6. **Invoice signing pays the owner.** An invoice-sign handle signs only invoices whose `metaAddress` is the
+   session's own (spend and view public keys), which matches `invoiceCreate.ts` today (review F1).
+7. **Descriptor sharing.** Descriptors are public, but their epoch and fingerprints are linkable. Do not publish them
+   where linkage across personas or sessions matters.
+
 ## 3. Proposed consumer migration order (one reviewed PR each)
 
 | Order | Consumer | Operation | Removes |
