@@ -672,6 +672,8 @@ describe('Sweep', () => {
       expect(screen.getByRole<HTMLButtonElement>('button', { name: REVIEW_DIRECT }).disabled).toBe(true);
       expect(screen.getByText(/so at most one of them can ever be included/)).toBeTruthy();
 
+      // Direct mode already shows the disclosure above the review button: it is not repeated beside the replacement button.
+      expect(screen.getAllByText(/Pressing Review sends this one-time address/)).toHaveLength(1);
       sink.gasPrice = '0x77359400'; // the fee moved meanwhile, so the replacement differs from the first transaction
       await resignDirectly(user);
       expect((await screen.findAllByText('Submitted')).length).toBeGreaterThan(0);

@@ -1947,6 +1947,7 @@
     "error.sweep.setARelayerURLInSettingsOrSweepDirectly": "設定でリレイヤー URL を指定するか、直接スイープしてください。",
     "error.sweep.theRelayerAskedForAFeeAboveThePublishedCap": "リレイヤーが公開されている上限を超える手数料を要求しました。拒否します。",
     "error.sweep.theRelayerQuoteHasAlreadyExpired": "リレイヤーの見積もりはすでに期限切れです。",
+    "error.sweep.theRelayerDeadlineWindowIsNotSupported": "This relayer's order-deadline window is not supported. Nothing was signed or sent.",
     "error.sweep.theRelayerFeeAddressIsUnacceptable": "リレイヤーの手数料アドレスは受け入れられません。",
     "error.sweep.couldNotCheckTheOrderOnChainTheRPCFailed": "オンチェーンで注文を確認できませんでした（RPC が失敗したか、ファイナライズ済みブロックを報告しません）。結果はまだ不明です。後でもう一度確認してください。",
     "error.sweep.couldNotCheckEveryTransactionReceiptTheOutcomeIsStill": "すべてのトランザクションレシートを確認できませんでした。結果はまだ不明で、署名はロックされたままです。後でもう一度確認してください。",

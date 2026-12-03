@@ -1947,6 +1947,7 @@
     "error.sweep.setARelayerURLInSettingsOrSweepDirectly": "Configura una URL de retransmisor en Ajustes o barre directamente.",
     "error.sweep.theRelayerAskedForAFeeAboveThePublishedCap": "El retransmisor pidió una comisión superior al límite publicado. Se rechaza.",
     "error.sweep.theRelayerQuoteHasAlreadyExpired": "La cotización del retransmisor ya ha caducado.",
+    "error.sweep.theRelayerDeadlineWindowIsNotSupported": "This relayer's order-deadline window is not supported. Nothing was signed or sent.",
     "error.sweep.theRelayerFeeAddressIsUnacceptable": "La dirección de comisión del retransmisor no es aceptable.",
     "error.sweep.couldNotCheckTheOrderOnChainTheRPCFailed": "No se pudo comprobar la orden en la cadena (el RPC falló o no informa de bloques finalizados). Su resultado sigue siendo desconocido; vuelve a comprobarlo más tarde.",
     "error.sweep.couldNotCheckEveryTransactionReceiptTheOutcomeIsStill": "No se pudieron comprobar todos los comprobantes de transacción. El resultado sigue siendo desconocido; la firma sigue bloqueada. Vuelve a comprobarlo más tarde.",

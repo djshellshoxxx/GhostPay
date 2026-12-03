@@ -84,7 +84,7 @@ wallet, a real chain or a real RPC provider; all of that is mocked.
     the loaded meta-address needs its passphrase, any other vault is deleted after its meta-address is shown (audit L1-02). Keys
     that were never in a vault have no step-up passphrase.
 12. **Gas buffer sizing** (Feature 1, spec 13): `calculateBuffer` over `max(100 000, eth_estimateGas of the token transfer + 25 %)`
-    (fails closed when the simulation fails), `2 x eth_gasPrice` as max fee, `DEFAULT_BUFFER_SAFETY_BPS` (20 %), a hard cap of 0.01
+    (fails closed when the simulation fails), max fee = `max(2 x eth_gasPrice, eth_gasPrice + tip)` with tip = `max(eth_gasPrice / 10, per-chain minimum)` (`sweepFeeFields`, shared with `directSweep`: Polygon Amoy 80002 and Polygon 137 = 25 gwei, never below 1 wei; BNB Smart Chain 56/97 have a zero base fee, so the tip is the whole gas price), `DEFAULT_BUFFER_SAFETY_BPS` (20 %), a hard cap of 0.01
     native coin, and a 60 s quote lifetime, re-checked before the wallet is asked. On OP Stack chains the quote and the re-check add the
     L1 data and operator fee reserve the direct sweep demands (2 x the GasPriceOracle quote for an ERC-20 transfer at the buffer's gas
     limit, `src/lib/opStackFee.ts`, shared with `directSweep`); an unreadable oracle refuses the quote. It needs the user's RPC. Buffer payments go through
@@ -92,6 +92,11 @@ wallet, a real chain or a real RPC provider; all of that is mocked.
     bounds it by `min(maxWei, cap)` and raises a smaller estimate to `minWei` (shown); `buildFinal` re-checks the bounds. The Create page
     has no control for the policy yet (v2 invoices can only be produced through `buildInvoiceLink({ bufferPolicy })`). The fiat
     estimate stays hidden while no feed exists for the chain and pair.
+    **Known limitation:** the buffer cap is a flat 0.01 native coin (`MAX_BUFFER_WEI`), so on Polygon Amoy an ERC-20 buffered payment is
+    refused above about 41.7 gwei, where the 25 gwei minimum tip pushes the quote over the cap. Not fixed here.
+    **Open defect (deferred):** a same-nonce re-sign recomputes the same fee fields. A node that requires a 10 % higher tip and cap to
+    replace a pending transaction (Bor) refuses it when the Amoy minimum already pinned the tip, and the refused re-sign uses one of
+    the 3 same-nonce hashes the attempt journal allows. A fix needs the previous attempt's fee fields recorded in the journal.
 13. **Permit domain version** is probed as `"2"` then `"1"`; each candidate is accepted only if the locally computed domain separator equals
     the token's on-chain `DOMAIN_SEPARATOR`. The wallet's permit signature is verified to recover to the payer before it is used.
     Spec 04 post-sign: `classifyPermit` (`chain-adapters/src/permit.ts`) re-reads allowance, nonce and domain and runs a static `permit`

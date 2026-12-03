@@ -151,6 +151,21 @@ describe('Sweep helper review authority', () => {
     expect(h.handoff).not.toHaveBeenCalled(); expect(h.fetchFn).not.toHaveBeenCalled();
   });
 
+  // These two drive the real relayedSweep, without the stub that answers /v1/info: the relayer's public-settings read must
+  // not be sent before the review and the session are confirmed, so the raw fetch must never be called.
+  it('sends no relayer request, the public-settings read included, for a revoked review', async () => {
+    const h = relayedInput(); h.authority.revoke();
+    await expect(relayedSweepReal(h.input)).rejects.toThrow('review replaced');
+    expect(h.fetchFn).not.toHaveBeenCalled();
+  });
+
+  it('sends no relayer request, the public-settings read included, without a loaded session', async () => {
+    const h = relayedInput();
+    clearSession();
+    await expect(relayedSweepReal(h.input)).rejects.toThrow();
+    expect(h.fetchFn).not.toHaveBeenCalled();
+  });
+
   it('does not obtain a permit after the review changes during the sweep signature', async () => {
     const h = relayedInput();
     const actual = await vi.importActual<typeof import('@ghostpay/chain-adapters')>('@ghostpay/chain-adapters');

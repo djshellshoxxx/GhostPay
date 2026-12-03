@@ -32,10 +32,11 @@ const permitRpc = mockRpc(CHAIN_ID, (_m, params) => {
 
 let target: SweepTarget & { token: Address };
 let h: Harness;
-let posted: { path: string; body: unknown }[];
+let posted: { path: string; method: string; body: unknown }[];
 /** Real HTTP to the harness relayer; records every body the web client sends. */
 const recordingFetch: FetchFn = (url, init) => {
-  posted.push({ path: new URL(url).pathname, body: JSON.parse(typeof init.body === 'string' ? init.body : '') });
+  // A body-less GET (the public-settings read) has no body to parse; parsing '' would throw and be swallowed.
+  posted.push({ path: new URL(url).pathname, method: init.method ?? 'GET', body: typeof init.body === 'string' ? JSON.parse(init.body) : undefined });
   return fetch(url, init);
 };
 
@@ -70,8 +71,9 @@ describe('web relayer client vs the real relayer (wire contract)', () => {
       target, manifest, destination: DEST, amount: AMOUNT, quote, relayerUrl: h.url, rpc: permitRpc,
       nowSeconds: () => NOW_SEC, fetchFn: recordingFetch, randomNonce: () => 42n,
     });
-    expect(posted.map((x) => x.path)).toEqual(['/v1/quote', '/v1/sweep']);
-    const parsed = parseSweepRequest(posted[1]?.body);
+    expect(posted.map((x) => `${x.method} ${x.path}`)).toEqual(['POST /v1/quote', 'GET /v1/info', 'POST /v1/sweep']);
+    expect(posted[1]?.body).toBeUndefined();
+    const parsed = parseSweepRequest(posted[2]?.body);
     expect(parsed.chainId).toBe(CHAIN_ID);
     expect(parsed.sweep).toMatchObject({ token: USDC, owner: target.owner, destination: DEST, feeTo: FEE_TO, amount: AMOUNT, fee: quote.fee, nonce: 42n });
     expect(parsed.permit?.value).toBe(AMOUNT);

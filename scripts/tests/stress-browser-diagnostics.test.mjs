@@ -264,3 +264,11 @@ test('line redactor handles each line separately and never emits an over-long li
   const text = out.join('');
   assert.equal(text, 'password=[redacted]\nkeep this line\n[line too long; omitted]\nafter\n');
 });
+
+test('line redactor strips a CR before each newline and from an unterminated last line', () => {
+  const out = [];
+  const redactor = createLineRedactor((text) => out.push(text));
+  redactor.write('a\r\nb\r');
+  redactor.end();
+  assert.deepEqual(out, ['a\n', 'b']);
+});

@@ -599,6 +599,7 @@ export const SECURITY_KEY_GROUPS = {
     'error.sweep.setARelayerURLInSettingsOrSweepDirectly',
     'error.sweep.theRelayerAskedForAFeeAboveThePublishedCap',
     'error.sweep.theRelayerQuoteHasAlreadyExpired',
+    'error.sweep.theRelayerDeadlineWindowIsNotSupported',
     'error.sweep.theRelayerFeeAddressIsUnacceptable',
     'error.sweep.couldNotCheckTheOrderOnChainTheRPCFailed',
     'error.sweep.couldNotCheckEveryTransactionReceiptTheOutcomeIsStill',

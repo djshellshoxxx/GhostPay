@@ -5602,3 +5602,6 @@ Owned paths beyond those PRs' own: `eslint.config.js` (ignore the browser-inject
 `.github/workflows/home-mobile-simulators.yml` (android-emulator-runner pinned to commit), `scripts/stress/redact.mjs`,
 `scripts/stress/diagnostics.mjs`, `scripts/stress/replay-browser.config.mts`, the sweep review disclosure
 (`sweep.direct.reviewNote`), `HomeWalkthroughs.tsx` sample fee, `recoveryFile.ts` newer-keystore message.
+Open defect (deferred, W-C round 3): a same-nonce direct-sweep re-sign recomputes the same fee fields, so a node that requires a
+10 % higher tip and cap to replace a pending transaction (Bor) refuses it when the Polygon minimum already pinned the tip; the refused
+re-sign uses one of the 3 same-nonce hashes. Needs the previous attempt's fee fields in the journal (`apps/web/DEVIATIONS.md` item 12).

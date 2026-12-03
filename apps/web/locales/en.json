@@ -1947,6 +1947,7 @@
     "error.sweep.setARelayerURLInSettingsOrSweepDirectly": "Set a relayer URL in Settings, or sweep directly.",
     "error.sweep.theRelayerAskedForAFeeAboveThePublishedCap": "The relayer asked for a fee above the published cap. Refusing.",
     "error.sweep.theRelayerQuoteHasAlreadyExpired": "The relayer quote has already expired.",
+    "error.sweep.theRelayerDeadlineWindowIsNotSupported": "This relayer's order-deadline window is not supported. Nothing was signed or sent.",
     "error.sweep.theRelayerFeeAddressIsUnacceptable": "The relayer fee address is unacceptable.",
     "error.sweep.couldNotCheckTheOrderOnChainTheRPCFailed": "Could not check the order on chain (the RPC failed or does not report finalized blocks). Its outcome is still unknown; check again later.",
     "error.sweep.couldNotCheckEveryTransactionReceiptTheOutcomeIsStill": "Could not check every transaction receipt. The outcome is still unknown; signing remains locked. Check again later.",

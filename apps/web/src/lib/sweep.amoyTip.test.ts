@@ -101,9 +101,25 @@ describe('direct sweep on Polygon Amoy signs a tip the node accepts (R2-7)', () 
 });
 
 describe('sweepFeeFields', () => {
+  it('signs the whole gas price as the tip on BNB Smart Chain, whose base fee is fixed at zero (chain 97, live 0.11 gwei)', () => {
+    // Validators there include only transactions paying about the gas price; gasPrice / 10 (0.011 gwei) is never mined.
+    for (const chainId of [97, 56]) {
+      const fields = sweepFeeFields(110_000_000n, chainId);
+      expect(fields.maxPriorityFeePerGas).toBe(110_000_000n);
+      expect(fields.maxPriorityFeePerGas >= 50_000_000n).toBe(true);
+      expect(fields.maxFeePerGas >= fields.maxPriorityFeePerGas).toBe(true);
+      expect(fields.maxFeePerGas).toBe(220_000_000n);
+    }
+  });
+
+  it('applies the 25 gwei floor on Polygon mainnet too, and never signs a zero tip on any chain', () => {
+    expect(sweepFeeFields(56n * GWEI, 137).maxPriorityFeePerGas).toBe(25n * GWEI);
+    expect(sweepFeeFields(9n, 11155111)).toEqual({ maxFeePerGas: 18n, maxPriorityFeePerGas: 1n });
+    expect(sweepFeeFields(0n, 11155111).maxPriorityFeePerGas).toBe(1n);
+  });
+
   it('keeps gasPrice / 10 and twice the price on chains without a known floor', () => {
     expect(sweepFeeFields(100n * GWEI, 11155111)).toEqual({ maxFeePerGas: 200n * GWEI, maxPriorityFeePerGas: 10n * GWEI });
-    expect(sweepFeeFields(100n * GWEI)).toEqual({ maxFeePerGas: 200n * GWEI, maxPriorityFeePerGas: 10n * GWEI });
   });
 
   it('applies the Amoy floor and never lets the tip exceed the cap (seeded sweep over prices)', () => {

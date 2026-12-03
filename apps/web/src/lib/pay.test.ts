@@ -458,6 +458,26 @@ describe('R04-2: the buffer quote covers the L1 data and operator fee directSwee
     }
   });
 
+  describe('the Amoy tip floor sizes the gas buffer like the sweep it funds (chain 80002, gas price 10 gwei)', () => {
+    const GWEI = 1_000_000_000n;
+    const amoy = (gasPrice: bigint) => feeRpc(80002, { gasPrice, l1Fee: 0n, operatorFee: 0n });
+
+    it('quoteBuffer sizes the cap as gasPrice + 25 gwei tip (35 gwei), not twice the price (20 gwei)', async () => {
+      const q = await quoteBuffer(amoy(10n * GWEI), NOW);
+      expect(q.maxFeePerGas).toBe(35n * GWEI);
+      expect(q.bufferWei).toBe(100_000n * 35n * GWEI * 12n / 10n);
+    });
+
+    it('the send-time recheck uses the same cap: 17 gwei still fits the buffer, 18 gwei does not', async () => {
+      const { parsed } = await makeParsed();
+      const ctx = await createPayContext(reviewInvoice(parsed, NOW, LOADED(84532)), undefined, { nowSeconds: NOW });
+      const b = buildFinal(ctx, { nowSeconds: NOW, buffer: await quoteBuffer(amoy(10n * GWEI), NOW) });
+      // 100 000 gas * max(2 x price, price + 25 gwei): 4.2e15 wei at 17 gwei is exactly the quoted buffer.
+      await expect(assertBufferStillSufficient(b, amoy(17n * GWEI))).resolves.toBeUndefined();
+      await expect(assertBufferStillSufficient(b, amoy(18n * GWEI))).rejects.toThrow(/Gas prices rose/);
+    });
+  });
+
   it('on OP Stack adds twice the L1 data fee plus operator fee, inside the safety cap', async () => {
     const f: Fees = { gasPrice: 1_000_000n, l1Fee: 70_000_000_000n, operatorFee: 5n };
     const q = await quoteBuffer(feeRpc(84532, f), NOW, { token: USDC_84532, from: PAYER, amount: 5_000_000n });

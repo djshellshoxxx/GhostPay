@@ -43,21 +43,28 @@ async function readOperatorFee(rpc: Rpc, gas: bigint): Promise<bigint> {
 }
 
 /**
- * Lowest priority fee a chain's nodes accept, in wei. A transaction below it is refused as underpriced (or never mined),
- * and a direct sweep that signed it would leave an unresolvable lock. Polygon's txpool requires 25 gwei on PoS and Amoy
- * (verified against live Amoy nodes, 2026-12-03). Chains absent here have no known floor beyond `gasPrice / 10`.
+ * Lowest priority fee a chain's nodes or validators accept, in wei. A transaction below it is refused as underpriced or
+ * never included, and a direct sweep that signed it would leave an unresolvable lock. Polygon's txpool requires 25 gwei
+ * on PoS and Amoy (Bor PIP-35; verified against live Amoy nodes, 2026-12-03). Every other chain floors at 1 wei, so no
+ * chain signs a zero tip.
  */
-export const MIN_PRIORITY_FEE_WEI: Readonly<Record<number, bigint>> = Object.freeze({ 80002: 25n * 10n ** 9n });
+export const MIN_PRIORITY_FEE_WEI: Readonly<Record<number, bigint>> = Object.freeze({ 137: 25n * 10n ** 9n, 80002: 25n * 10n ** 9n });
 
 /**
- * Fee fields a direct sweep signs for an `eth_gasPrice` reading: twice the price as the cap, a tenth as the tip, and
- * never a tip below the chain's known minimum. The cap always covers the tip (`maxFeePerGas >= gasPrice + tip`, so the
- * base fee implied by the reading plus the tip still fits), and the sweep fee guard still bounds both.
+ * Chains whose base fee is fixed at zero (BEP-226): `eth_gasPrice` is then the whole price, and validators include only
+ * transactions that pay about that much, so the tip is the whole gas price there. BNB Smart Chain and its testnet.
  */
-export function sweepFeeFields(gasPrice: bigint, chainId?: number): { readonly maxFeePerGas: bigint; readonly maxPriorityFeePerGas: bigint } {
-  const floor = chainId === undefined ? 0n : MIN_PRIORITY_FEE_WEI[chainId] ?? 0n;
-  const tenth = gasPrice / 10n;
-  const tip = tenth > floor ? tenth : floor;
+const ZERO_BASE_FEE_CHAINS: ReadonlySet<number> = new Set([56, 97]);
+
+/**
+ * Fee fields a direct sweep signs for an `eth_gasPrice` reading: twice the price as the cap, a tenth as the tip (the whole
+ * gas price on zero-base-fee chains), and never a tip below the chain's minimum. The cap always covers the tip
+ * (`maxFeePerGas >= gasPrice + tip`), and the sweep fee guard still bounds both.
+ */
+export function sweepFeeFields(gasPrice: bigint, chainId: number): { readonly maxFeePerGas: bigint; readonly maxPriorityFeePerGas: bigint } {
+  const floor = MIN_PRIORITY_FEE_WEI[chainId] ?? 1n;
+  const wanted = ZERO_BASE_FEE_CHAINS.has(chainId) ? gasPrice : gasPrice / 10n;
+  const tip = wanted > floor ? wanted : floor;
   const doubled = gasPrice * 2n;
   const covering = gasPrice + tip;
   const maxFeePerGas = doubled > covering ? doubled : covering;

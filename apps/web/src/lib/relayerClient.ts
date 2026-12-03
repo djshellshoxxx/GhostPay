@@ -78,6 +78,8 @@ function errorClass(text: string): string | undefined {
 
 const MAX_RESPONSE = 16 * 1024;
 const TIMEOUT_MS = 15_000;
+/** The public-settings read is optional (it fails soft), so it must never eat the quote's short lifetime. */
+const INFO_TIMEOUT_MS = 4_000;
 
 /** Enforce the response budget while receiving bytes, before a remote body can be fully buffered. */
 async function readBoundedResponse(res: Response): Promise<string> {
@@ -117,11 +119,11 @@ async function readBoundedResponse(res: Response): Promise<string> {
   }
 }
 
-async function post(base: string, path: string, body: unknown, fetchFn: FetchFn, method: 'POST' | 'GET' = 'POST'): Promise<unknown> {
+async function post(base: string, path: string, body: unknown, fetchFn: FetchFn, method: 'POST' | 'GET' = 'POST', timeoutMs: number = TIMEOUT_MS): Promise<unknown> {
   const ctl = new AbortController();
   const timer = setTimeout(() => {
     ctl.abort();
-  }, TIMEOUT_MS);
+  }, timeoutMs);
   try {
     const res = await fetchFn(`${base}${path}`, {
       method,
@@ -218,7 +220,7 @@ export interface DeadlineWindow {
  */
 export async function requestDeadlineWindow(base: string, fetchFn: FetchFn = (u, i) => fetch(u, i)): Promise<DeadlineWindow | undefined> {
   try {
-    const feePolicy = obj(obj(await post(base, '/v1/info', undefined, fetchFn, 'GET'))['feePolicy']);
+    const feePolicy = obj(obj(await post(base, '/v1/info', undefined, fetchFn, 'GET', INFO_TIMEOUT_MS))['feePolicy']);
     const w = obj(feePolicy['deadlineWindowSeconds']);
     const min = w['min'];
     const max = w['max'];

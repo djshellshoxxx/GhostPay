@@ -676,11 +676,12 @@
       ],
       "symbols": [
         "submitSweep",
-        "relayedSweep"
+        "relayedSweep",
+        "requestDeadlineWindow"
       ],
       "trigger": "User confirms the reviewed relayed sweep.",
-      "destination": "User-configured relayer base plus /v1/sweep.",
-      "transport": "http-post-json",
+      "destination": "User-configured relayer base plus /v1/sweep, and GET /v1/info (public relayer settings; no payment data; sent only after Sign and submit, before signing).",
+      "transport": "http-post-json, plus http-get (GET /v1/info, no body)",
       "sensitiveData": [
         "signed order",
         "owner and destination",
@@ -697,6 +698,10 @@
       "profile": [
         "full",
         "lean"
+      ],
+      "testPaths": [
+        "apps/web/src/lib/sweep.relayerPolicy.test.ts",
+        "apps/web/src/lib/relayerContract.test.ts"
       ],
       "ownership": "#222 owns relayerClient/Sweep integration.",
       "status": "baseline-source-reviewed",

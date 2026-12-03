@@ -1947,6 +1947,7 @@
     "error.sweep.setARelayerURLInSettingsOrSweepDirectly": "حدّد عنوان مُرحِّل في الإعدادات، أو حوّل الرصيد مباشرة.",
     "error.sweep.theRelayerAskedForAFeeAboveThePublishedCap": "طلب المُرحِّل رسومًا أعلى من الحد المنشور. تم الرفض.",
     "error.sweep.theRelayerQuoteHasAlreadyExpired": "انتهت صلاحية عرض سعر المُرحِّل بالفعل.",
+    "error.sweep.theRelayerDeadlineWindowIsNotSupported": "This relayer's order-deadline window is not supported. Nothing was signed or sent.",
     "error.sweep.theRelayerFeeAddressIsUnacceptable": "عنوان رسوم المُرحِّل غير مقبول.",
     "error.sweep.couldNotCheckTheOrderOnChainTheRPCFailed": "تعذّر التحقق من الطلب على السلسلة (فشل RPC أو لا يُبلغ عن الكتل النهائية). لا تزال نتيجته غير معروفة؛ تحقق مرة أخرى لاحقًا.",
     "error.sweep.couldNotCheckEveryTransactionReceiptTheOutcomeIsStill": "تعذّر التحقق من كل إيصالات المعاملات. لا تزال النتيجة غير معروفة؛ ويبقى التوقيع مقفلًا. تحقق مرة أخرى لاحقًا.",

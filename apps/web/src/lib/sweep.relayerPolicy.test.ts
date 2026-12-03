@@ -1,12 +1,12 @@
 import { eip712DomainSeparator, erc20MetadataAbi, erc2612PermitAbi, loadDeployment, type Address } from '@ghostpay/chain-adapters';
 import { deriveStealthPayment, type PublicAnnouncement } from '@ghostpay/core-crypto';
 import { encodeFunctionResult } from 'viem/utils';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 // Real relayer HTTP server and request parsers (apps/relayer test harness, scripted chain), as relayerContract.test.ts.
 import { CHAIN_ID, FEE_TO, NOW_SEC, SWEEP_CONTRACT, USDC, startHarness, type Harness, type HarnessOptions } from '../../../relayer/src/harness.testutil';
 import { fakeManifestJson } from '../test/fakeManifest';
 import { mockRpc } from '../test/mockRpc';
-import type { FetchFn } from './relayerClient';
+import { requestDeadlineWindow, type FetchFn } from './relayerClient';
 import { clearSession, generateSession } from './session';
 import { getSweepQuote, quoteExpiryMargin, relayedDeadlineSeconds, relayedSweep, type SweepTarget } from './sweep';
 
@@ -105,5 +105,72 @@ describe('quote margin and deadline helpers', () => {
       expect(d >= min && d <= max).toBe(true);
     }
     expect(relayedDeadlineSeconds({ min: 30, max: 1800 })).toBe(1200);
+  });
+});
+
+describe('quote validation before signing (R2-8 follow-ups)', () => {
+  const quoteWith = (extra: Record<string, unknown>) => ({ fee: 25_000n, feeTo: manifest.feeRecipient, expiresAt: NOW_SEC + 5, quoteToken: 'tok', ...extra });
+  const relayInput = (quote: ReturnType<typeof quoteWith>, fetchFn: FetchFn) => ({
+    target, manifest, destination: DEST, amount: AMOUNT, quote, relayerUrl: 'https://relay.test', rpc: permitRpc,
+    nowSeconds: () => NOW_SEC, fetchFn, randomNonce: () => 7n,
+  });
+
+  it.each([Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, 1.5, NOW_SEC + 10])('an unvalidated receivedAt (%s) cannot shrink the margin: the near-expired quote is refused and nothing is fetched', async (receivedAt) => {
+    const fetchFn = vi.fn<FetchFn>(() => Promise.reject(new Error('must not be called')));
+    await expect(relayedSweep(relayInput(quoteWith({ receivedAt }), fetchFn))).rejects.toThrow(/expired or is about to/);
+    expect(fetchFn).not.toHaveBeenCalled();
+  });
+
+  it('getSweepQuote refuses an invalid local clock', async () => {
+    const fetchFn: FetchFn = () => Promise.resolve(new Response(JSON.stringify({ fee: '25000', feeTo: manifest.feeRecipient, expiresAt: NOW_SEC + 60, quoteToken: 'tok' })));
+    for (const now of [Number.NaN, Number.POSITIVE_INFINITY, -1, 1.5]) {
+      await expect(getSweepQuote('https://relay.test', target, DEST, AMOUNT, now, manifest.feeRecipient, fetchFn)).rejects.toThrow(/local clock/);
+    }
+  });
+
+  it.each([[1, false], [2, false], [3, false], [4, true], [10, true]])('a quote living %i s is %s as signable', async (lifetime, offered) => {
+    const fetchFn: FetchFn = () => Promise.resolve(new Response(JSON.stringify({ fee: '25000', feeTo: manifest.feeRecipient, expiresAt: NOW_SEC + lifetime, quoteToken: 'tok' })));
+    const result = getSweepQuote('https://relay.test', target, DEST, AMOUNT, NOW_SEC, manifest.feeRecipient, fetchFn);
+    if (offered) await expect(result).resolves.toMatchObject({ quote: { receivedAt: NOW_SEC } });
+    else await expect(result).rejects.toThrow(/expired or is about to/);
+  });
+
+  it('a relayer window that no deadline within 30 minutes can satisfy is refused before anything is signed or posted', async () => {
+    const posted: string[] = [];
+    const fetchFn: FetchFn = (url) => {
+      posted.push(new URL(url).pathname);
+      return Promise.resolve(new Response(JSON.stringify({ feePolicy: { deadlineWindowSeconds: { min: 1800, max: 3600 } } })));
+    };
+    await expect(relayedSweep(relayInput(quoteWith({ expiresAt: NOW_SEC + 60 }), fetchFn))).rejects.toThrow(/deadline window is not supported/);
+    expect(posted).toEqual(['/v1/info']);
+    expect(() => relayedDeadlineSeconds({ min: 1800, max: 3600 })).toThrow();
+    expect(relayedDeadlineSeconds({ min: 1500, max: 1800 })).toBeLessThanOrEqual(1800);
+  });
+});
+
+describe('the optional settings read gives up quickly (R2-8 follow-up)', () => {
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('settles undefined at 4 s, so a short quote stays signable', async () => {
+    vi.useFakeTimers();
+    // A relayer that never answers: the request ends only when its signal aborts.
+    const fetchFn: FetchFn = (_url, init) => new Promise<Response>((_resolve, reject) => {
+      init.signal?.addEventListener('abort', () => { reject(new Error('aborted')); });
+    });
+    let settled: unknown = 'pending';
+    void requestDeadlineWindow('https://relay.test', fetchFn).then((w) => { settled = w; });
+    await vi.advanceTimersByTimeAsync(3_999);
+    expect(settled).toBe('pending');
+    await vi.advanceTimersByTimeAsync(1);
+    expect(settled).toBeUndefined();
+  });
+
+  it('keeps credentials omitted, no redirects, no referrer, no cache and sends no body or content type on the GET', async () => {
+    let seen: RequestInit | undefined;
+    const fetchFn: FetchFn = (_url, init) => { seen = init; return Promise.resolve(new Response('{}')); };
+    await requestDeadlineWindow('https://relay.test', fetchFn);
+    expect(seen).toMatchObject({ method: 'GET', credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer', cache: 'no-store' });
+    expect(seen?.body).toBeUndefined();
+    expect(seen?.headers).toEqual({ accept: 'application/json' });
   });
 });

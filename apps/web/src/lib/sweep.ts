@@ -28,7 +28,7 @@ import { buildPermit } from './pay';
 import type { MessageKey } from '../i18n/catalog';
 import { RelayerRefusedError, requestDeadlineWindow, requestQuote, submitSweep, type FetchFn, type RelayerQuote } from './relayerClient';
 import { captureSessionGuard, withSessionSecrets } from './session';
-import { DIRECT_MAX_FEE_SHARE_BPS, guardTx, guardTypedData, reportsRevert, reviewPolicy, simulateCall, type Simulation } from './txGuard';
+import { DIRECT_MAX_FEE_SHARE_BPS, MAX_REVIEW_DEADLINE_SECONDS, guardTx, guardTypedData, reportsRevert, reviewPolicy, simulateCall, type Simulation } from './txGuard';
 
 export interface SweepTarget {
   readonly chainId: number;
@@ -113,16 +113,27 @@ export const RELAYED_ORDER_DEADLINE_SECONDS = 20 * 60;
  * own lifetime when that is shorter, so a relayer with a 10 to 30 second quote TTL still leaves time to sign.
  */
 export function quoteExpiryMargin(quote: { readonly expiresAt: number; readonly receivedAt?: number }): number {
-  if (quote.receivedAt === undefined) return SWEEP_QUOTE_EXPIRY_SAFETY_SECONDS;
+  // An unvalidated receipt time (NaN, Infinity, after the expiry) must never shrink the margin.
+  if (quote.receivedAt === undefined || !Number.isSafeInteger(quote.receivedAt) || quote.receivedAt > quote.expiresAt) {
+    return SWEEP_QUOTE_EXPIRY_SAFETY_SECONDS;
+  }
   const lifetime = quote.expiresAt - quote.receivedAt;
   return Math.min(SWEEP_QUOTE_EXPIRY_SAFETY_SECONDS, Math.max(3, Math.floor(lifetime / 2)));
 }
 
-/** Seconds from now for the order deadline: 20 minutes, moved inside the relayer's published window (with slack at both ends). */
+/**
+ * Seconds from now for the order deadline: 20 minutes, moved inside the relayer's published window (with slack at both
+ * ends) and never beyond the 30 minutes a review accepts.
+ * @throws {UserFacingError} when no deadline inside the window can be signed, before anything is signed or posted.
+ */
 export function relayedDeadlineSeconds(window?: { readonly min: number; readonly max: number }): number {
   if (window === undefined) return RELAYED_ORDER_DEADLINE_SECONDS;
   const slack = Math.min(60, Math.floor((window.max - window.min) / 4));
-  return Math.min(Math.max(RELAYED_ORDER_DEADLINE_SECONDS, window.min + slack), window.max - slack);
+  const wanted = Math.min(Math.max(RELAYED_ORDER_DEADLINE_SECONDS, window.min + slack), window.max - slack);
+  const clamped = Math.min(wanted, MAX_REVIEW_DEADLINE_SECONDS);
+  // The 30-minute review cap must leave the same slack above the window's minimum as the window's maximum gets.
+  if (clamped < window.min + slack) throw new UserFacingError({ key: 'error.sweep.theRelayerDeadlineWindowIsNotSupported' });
+  return clamped;
 }
 
 function assertRelayerQuote(
@@ -162,7 +173,12 @@ export async function getSweepQuote(
   } catch {
     throw new UserFacingError({ key: 'error.sweep.theRelayerAskedForAFeeAboveThePublishedCap' });
   }
+  if (!Number.isSafeInteger(nowSeconds) || nowSeconds < 0) throw new UserFacingError({ key: 'error.sweep.theLocalClockIsInvalidRefusingToSignASweep' });
   if (quote.expiresAt <= nowSeconds) throw new UserFacingError({ key: 'error.sweep.theRelayerQuoteHasAlreadyExpired' });
+  // A quote the signer would refuse at once is not offered as signable.
+  if (quote.expiresAt <= nowSeconds + quoteExpiryMargin({ expiresAt: quote.expiresAt, receivedAt: nowSeconds })) {
+    throw new UserFacingError({ key: 'error.sweep.theRelayerQuoteHasExpiredOrIsAboutToRequest' });
+  }
   if (quote.feeTo === target.owner || quote.feeTo === destination) throw new UserFacingError({ key: 'error.sweep.theRelayerFeeAddressIsUnacceptable' });
   if (quote.feeTo !== getAddress(feeRecipient)) throw new UserFacingError({ key: 'error.sweep.theRelayerFeeAddressDoesNotMatchTheDeploymentFee' });
   return { quote: { ...quote, receivedAt: nowSeconds }, net: amount - quote.fee };
@@ -919,5 +935,6 @@ export function sweepPermitSuggestsDirect(key: MessageKey): boolean {
   return key === 'sweep.permit.failed' || key === 'sweep.permit.simulationFailed' || key === 'sweep.permit.unsupported' || key === 'sweep.permit.noAllowance';
 }
 
+// i18n-use: error.sweep.theRelayerDeadlineWindowIsNotSupported
 // i18n-use: error.sweep.directReviewExpired error.sweep.directReviewOutdated sweep.reviewChanged
 // i18n-use: error.sweep.aTransactionWithThisNonceIsAlreadyOnChainSo error.sweep.blockedADryRunOfThisTransferFailsItWould error.sweep.blockedTheDerivedKeyDoesNotControlThatAddress error.sweep.blockedThisAddressLooksAlmostIdenticalToAnAddressYou error.sweep.couldNotCheckEveryTransactionReceiptTheOutcomeIsStill error.sweep.couldNotCheckTheOrderOnChainTheRPCFailed error.sweep.couldNotReadTheL1DataFeeFromThisChain error.sweep.enterAValidDestinationAddress0xMixedCaseAddressesMust error.sweep.excessiveFee error.sweep.invalidNonceForAReplacementTransaction error.sweep.setARelayerURLInSettingsOrSweepDirectly error.sweep.theBalanceDoesNotCoverTheNetworkFee error.sweep.theBalanceDoesNotCoverTheNetworkFeeIncludingThe error.sweep.theDestinationMustDifferFromTheStealthAddress error.sweep.theDestinationMustNotBeAGhostPayContractOrThe error.sweep.theDestinationMustNotBeATokenContract error.sweep.theLocalClockIsInvalidRefusingToSignASweep error.sweep.theRelayerAskedForAFeeAboveThePublishedCap error.sweep.theRelayerFeeAddressDoesNotMatchTheDeploymentFee error.sweep.theRelayerFeeAddressIsUnacceptable error.sweep.theRelayerFeeIsAboveThePublishedCapForThis error.sweep.theRelayerQuoteHasAlreadyExpired error.sweep.theRelayerQuoteHasExpiredOrIsAboutToRequest error.sweep.theStealthAddressDoesNotHoldEnoughNativeCoinFor error.sweep.theStealthAddressHasNoNativeCoinForGasUse error.sweep.yourRPCReturnedAnUnexpectedBalance sweep.permit.alreadyAllowed sweep.permit.expired sweep.permit.failed sweep.permit.noAllowance sweep.permit.nonceConsumed sweep.permit.ok sweep.permit.ownerFailureLimit sweep.permit.simulationFailed sweep.permit.unsupported sweep.permit.valueTooLow transaction.sweep.hashMismatch transaction.sweep.legacy transaction.sweep.unknown
