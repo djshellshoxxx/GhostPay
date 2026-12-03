@@ -28,6 +28,7 @@ import {
 import { FIRST_USE_NOTICE, TOR_BROWSER_NOTICE, createFetchTransport, type FetchLike } from '@ghostpay/net-transport/browser';
 import { createIndexerSource, padWindow, ScanSourceError, TESTNET_CHAIN_IDS, type HttpTransport, type HeadSource, type ScanAnnouncement } from '@ghostpay/scan-source';
 import { encodeAbiParameters } from 'viem/utils';
+import { boundedRequest, BoundedRequestError } from './boundedRequest';
 import { UserFacingError, displayMessage, type MessageDescriptor } from './errors';
 import { randomDelayMs, type CryptoLike } from './jitter';
 
@@ -530,52 +531,18 @@ export function createWindowedScanClient(inner: RpcClient, o: WindowedOptions): 
  * one chunk beyond the cap is ever held. A response without a body reads as empty. (The capped readers in net-transport
  * and the Esplora client are private and throw their own error types, so this one stays local.)
  */
-async function readBodyCapped(res: Response, max: number, ctl: AbortController): Promise<Uint8Array> {
-  const tooLarge = (): ScanSourceError => new ScanSourceError('TRANSPORT', 'response too large');
-  const declared = Number(res.headers.get('content-length'));
-  if (Number.isFinite(declared) && declared > max) {
-    await res.body?.cancel().catch(() => undefined);
-    ctl.abort();
-    throw tooLarge();
-  }
-  if (res.body === null) return new Uint8Array(0);
-  const reader = res.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    total += value.byteLength;
-    if (total > max) {
-      await reader.cancel().catch(() => undefined);
-      ctl.abort();
-      throw tooLarge();
-    }
-    chunks.push(value);
-  }
-  const all = new Uint8Array(total);
-  let off = 0;
-  for (const c of chunks) {
-    all.set(c, off);
-    off += c.byteLength;
-  }
-  return all;
-}
-
-/** Browser GET transport for the indexer: no redirects, no cookies, no referrer, streamed size cap, timeout. */
+/** Browser GET transport for the indexer: no redirects, cookies, referrer or cache; one deadline over fetch and the streamed, size-capped body. */
 export function fetchHttpTransport(fetchImpl: (url: string, init: RequestInit) => Promise<Response>): HttpTransport {
   return {
     async request(req) {
-      const ctl = new AbortController();
-      const timer = setTimeout(() => { ctl.abort(); }, req.timeoutMs);
-      const onAbort = (): void => { ctl.abort(); };
-      req.signal?.addEventListener('abort', onAbort, { once: true });
       try {
-        const res = await fetchImpl(req.url, { method: req.method, signal: ctl.signal, redirect: 'error', credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer', headers: { accept: 'application/json' } });
-        return { status: res.status, body: await readBodyCapped(res, req.maxBytes, ctl) };
-      } finally {
-        clearTimeout(timer);
-        req.signal?.removeEventListener('abort', onAbort);
+        const res = await boundedRequest(fetchImpl, req.url, { method: req.method, headers: { accept: 'application/json' } }, {
+          timeoutMs: req.timeoutMs, maxBytes: req.maxBytes, signal: req.signal,
+        });
+        return { status: res.status, body: res.body };
+      } catch (e) {
+        // Only fixed local classifications reach the source; never surface request URLs or transport errors.
+        throw new ScanSourceError('TRANSPORT', e instanceof BoundedRequestError && e.code === 'TOO_LARGE' ? 'response too large' : 'request failed or cancelled');
       }
     },
   };

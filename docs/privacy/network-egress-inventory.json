@@ -333,7 +333,8 @@
       ],
       "sourcePaths": [
         "apps/web/src/lib/scanPrivacy.ts",
-        "packages/scan-source/src/indexer.ts"
+        "packages/scan-source/src/indexer.ts",
+        "apps/web/src/lib/boundedRequest.ts"
       ],
       "symbols": [
         "checkIndexerUrl",
@@ -358,7 +359,11 @@
       ],
       "ownership": "#222 owns scanPrivacy and scan-source work; verify exact indexer source path before final integration.",
       "status": "baseline-source-reviewed",
-      "remainingTransportQualification": "Active owner follow-up: abort-only/non-cooperative injected transport deadline behavior remains unqualified; Esplora cap cancellation can await an unresponsive stream. This branch does not change these owned modules."
+      "remainingTransportQualification": "Resolved for this boundary by apps/web/src/lib/boundedRequest.ts (salvaged from PR #251, 2026-12-03): one deadline over dispatch and streamed body settles even when an injected fetch or reader ignores abort; an already-cancelled caller never dispatches; wall-clock is rechecked after suspension; cleanup never awaits an unresponsive stream. Global selected-private-path enforcement (per-action authority) remains deferred; see docs/handoffs/NETWORK_AUTHORIZATION_SALVAGE_20261203.md.",
+      "testPaths": [
+        "apps/web/src/lib/boundedRequest.test.ts",
+        "apps/web/src/lib/networkDeadline.salvage.test.ts"
+      ]
     },
     {
       "id": "evm-scan-verification",
@@ -634,7 +639,8 @@
       "sourcePaths": [
         "apps/web/src/lib/relayerClient.ts",
         "apps/web/src/lib/sweep.ts",
-        "apps/web/src/views/Sweep.tsx"
+        "apps/web/src/views/Sweep.tsx",
+        "apps/web/src/lib/boundedRequest.ts"
       ],
       "symbols": [
         "requestQuote",
@@ -654,14 +660,18 @@
       "automatic": false,
       "authorization": "Explicit quote request with configured relayer; does not by itself authorize a sweep.",
       "privatePath": "Uses injected Services.fetchFn. Baseline defaultServices forwards to browser fetch without a global selected-private-path policy. Browser or OS routing remains external. Existing relayer requests already omit credentials/referrer/cache and reject redirects.",
-      "failureBehavior": "Refusal/timeout yields a public error; no implicit direct sweep fallback. Baseline abort-only deadline is a separate liveness limitation.",
+      "failureBehavior": "Refusal/timeout yields a public error; no implicit direct sweep fallback. The deadline is enforced independently of transport cooperation.",
       "profile": [
         "full",
         "lean"
       ],
       "ownership": "#222 owns relayerClient; do not duplicate its active changes.",
       "status": "baseline-source-reviewed",
-      "remainingTransportQualification": "Active owner follow-up: abort-only/non-cooperative injected transport deadline behavior remains unqualified; Esplora cap cancellation can await an unresponsive stream. This branch does not change these owned modules."
+      "remainingTransportQualification": "Resolved for this boundary by apps/web/src/lib/boundedRequest.ts (salvaged from PR #251, 2026-12-03): one deadline over dispatch and streamed body settles even when an injected fetch or reader ignores abort; an already-cancelled caller never dispatches; wall-clock is rechecked after suspension; cleanup never awaits an unresponsive stream. Global selected-private-path enforcement (per-action authority) remains deferred; see docs/handoffs/NETWORK_AUTHORIZATION_SALVAGE_20261203.md.",
+      "testPaths": [
+        "apps/web/src/lib/boundedRequest.test.ts",
+        "apps/web/src/lib/networkDeadline.salvage.test.ts"
+      ]
     },
     {
       "id": "evm-relayer-submit",
@@ -672,7 +682,8 @@
       "sourcePaths": [
         "apps/web/src/lib/relayerClient.ts",
         "apps/web/src/lib/sweep.ts",
-        "apps/web/src/views/Sweep.tsx"
+        "apps/web/src/views/Sweep.tsx",
+        "apps/web/src/lib/boundedRequest.ts"
       ],
       "symbols": [
         "submitSweep",
@@ -700,7 +711,11 @@
       ],
       "ownership": "#222 owns relayerClient/Sweep integration.",
       "status": "baseline-source-reviewed",
-      "remainingTransportQualification": "Active owner follow-up: abort-only/non-cooperative injected transport deadline behavior remains unqualified; Esplora cap cancellation can await an unresponsive stream. This branch does not change these owned modules."
+      "remainingTransportQualification": "Resolved for this boundary by apps/web/src/lib/boundedRequest.ts (salvaged from PR #251, 2026-12-03): one deadline over dispatch and streamed body settles even when an injected fetch or reader ignores abort; an already-cancelled caller never dispatches; wall-clock is rechecked after suspension; cleanup never awaits an unresponsive stream. Global selected-private-path enforcement (per-action authority) remains deferred; see docs/handoffs/NETWORK_AUTHORIZATION_SALVAGE_20261203.md.",
+      "testPaths": [
+        "apps/web/src/lib/boundedRequest.test.ts",
+        "apps/web/src/lib/networkDeadline.salvage.test.ts"
+      ]
     },
     {
       "id": "evm-sweep-status",
@@ -925,7 +940,8 @@
       "sourcePaths": [
         "apps/web/src/features/btc/BtcView.tsx",
         "apps/web/src/features/btc/esplora.ts",
-        "apps/web/src/features/btc/headers.ts"
+        "apps/web/src/features/btc/headers.ts",
+        "apps/web/src/lib/boundedRequest.ts"
       ],
       "symbols": [
         "EsploraClient",
@@ -952,7 +968,12 @@
       ],
       "ownership": "#222 owns BTC view/Esplora changes; preserve worker/source owners.",
       "status": "baseline-source-reviewed",
-      "remainingTransportQualification": "Active owner follow-up: abort-only/non-cooperative injected transport deadline behavior remains unqualified; Esplora cap cancellation can await an unresponsive stream. This branch does not change these owned modules."
+      "remainingTransportQualification": "Resolved for this boundary by apps/web/src/lib/boundedRequest.ts (salvaged from PR #251, 2026-12-03): one deadline over dispatch and streamed body settles even when an injected fetch or reader ignores abort; an already-cancelled caller never dispatches; wall-clock is rechecked after suspension; cleanup never awaits an unresponsive stream. Global selected-private-path enforcement (per-action authority) remains deferred; see docs/handoffs/NETWORK_AUTHORIZATION_SALVAGE_20261203.md.",
+      "testPaths": [
+        "apps/web/src/lib/boundedRequest.test.ts",
+        "apps/web/src/lib/networkDeadline.salvage.test.ts",
+        "apps/web/src/features/btc/esplora.isolation.test.ts"
+      ]
     },
     {
       "id": "btc-match-proof",
@@ -964,7 +985,8 @@
         "apps/web/src/features/btc/esplora.ts",
         "apps/web/src/features/btc/scan.ts",
         "apps/web/src/features/btc/oracleSource.ts",
-        "apps/web/src/features/btc/inclusion.ts"
+        "apps/web/src/features/btc/inclusion.ts",
+        "apps/web/src/lib/boundedRequest.ts"
       ],
       "symbols": [
         "rawTransaction",
@@ -988,7 +1010,12 @@
       ],
       "ownership": "#222/BTC source ownership.",
       "status": "baseline-source-reviewed",
-      "remainingTransportQualification": "Active owner follow-up: abort-only/non-cooperative injected transport deadline behavior remains unqualified; Esplora cap cancellation can await an unresponsive stream. This branch does not change these owned modules."
+      "remainingTransportQualification": "Resolved for this boundary by apps/web/src/lib/boundedRequest.ts (salvaged from PR #251, 2026-12-03): one deadline over dispatch and streamed body settles even when an injected fetch or reader ignores abort; an already-cancelled caller never dispatches; wall-clock is rechecked after suspension; cleanup never awaits an unresponsive stream. Global selected-private-path enforcement (per-action authority) remains deferred; see docs/handoffs/NETWORK_AUTHORIZATION_SALVAGE_20261203.md.",
+      "testPaths": [
+        "apps/web/src/lib/boundedRequest.test.ts",
+        "apps/web/src/lib/networkDeadline.salvage.test.ts",
+        "apps/web/src/features/btc/esplora.isolation.test.ts"
+      ]
     },
     {
       "id": "btc-worker-bridge",
@@ -1073,7 +1100,8 @@
       "sourcePaths": [
         "apps/web/src/features/btc/BtcView.tsx",
         "apps/web/src/features/btc/sweep.ts",
-        "apps/web/src/features/btc/esplora.ts"
+        "apps/web/src/features/btc/esplora.ts",
+        "apps/web/src/lib/boundedRequest.ts"
       ],
       "symbols": [
         "broadcast",
@@ -1098,7 +1126,12 @@
       ],
       "ownership": "#222 owns BTC view/sweep-related active source.",
       "status": "baseline-source-reviewed",
-      "remainingTransportQualification": "Active owner follow-up: abort-only/non-cooperative injected transport deadline behavior remains unqualified; Esplora cap cancellation can await an unresponsive stream. This branch does not change these owned modules."
+      "remainingTransportQualification": "Resolved for this boundary by apps/web/src/lib/boundedRequest.ts (salvaged from PR #251, 2026-12-03): one deadline over dispatch and streamed body settles even when an injected fetch or reader ignores abort; an already-cancelled caller never dispatches; wall-clock is rechecked after suspension; cleanup never awaits an unresponsive stream. Global selected-private-path enforcement (per-action authority) remains deferred; see docs/handoffs/NETWORK_AUTHORIZATION_SALVAGE_20261203.md.",
+      "testPaths": [
+        "apps/web/src/lib/boundedRequest.test.ts",
+        "apps/web/src/lib/networkDeadline.salvage.test.ts",
+        "apps/web/src/features/btc/esplora.isolation.test.ts"
+      ]
     },
     {
       "id": "solana-rpc",
