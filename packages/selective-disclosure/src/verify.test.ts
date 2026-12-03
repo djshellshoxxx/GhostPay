@@ -114,8 +114,7 @@ describe('verify core', () => {
     expect(await verify(5, verifyCtx())).toMatchObject({ status: 'invalid', reason: 'MALFORMED', notEstablished: NE });
     expect(await verify('x'.repeat(70_000), verifyCtx())).toMatchObject({ reason: 'TOO_LARGE' });
     expect(await verify('x'.repeat(9000), verifyCtx())).toMatchObject({ reason: 'MALFORMED' });
-    const pad = text.replace('"body"', '"body"');
-    expect(await verify(pad.replace('key-possession', 'unknown'), verifyCtx())).toMatchObject({ status: 'unsupported', reason: 'UNKNOWN_STATEMENT', notEstablished: [] });
+    expect(await verify(text.replace('key-possession', 'unknown'), verifyCtx())).toMatchObject({ status: 'unsupported', reason: 'UNKNOWN_STATEMENT', notEstablished: [] });
     expect(await verify(text.replace('"version":1', '"version":2'), verifyCtx())).toMatchObject({ status: 'unsupported', reason: 'UNSUPPORTED_VERSION' });
     expect(await verify(text.replace('"method":"signature"', '"method":"other"'), verifyCtx())).toMatchObject({ status: 'unsupported', reason: 'METHOD_MISMATCH' });
     expect(await verify(text.replace('"schema":"ghostpay.sd.envelope/v1"', '"schema":"z"'), verifyCtx())).toMatchObject({ reason: 'ENVELOPE_SCHEMA' });
