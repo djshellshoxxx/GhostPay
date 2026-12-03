@@ -1020,6 +1020,43 @@ describe('announcement spam and a second RPC (L4-01, L3-F2)', () => {
     expect(onCheckpoint).not.toHaveBeenCalled();
   });
 
+  it('replays only saved observations and does not charge them to the new-page match budget', async () => {
+    const s = setup();
+    const extra = makeLog({ announcer: FAKE_ANNOUNCER, metaAddress: encodeMetaAddress(s.keys), block: 120, index: 7, caller: OTHER });
+    const logs = [...s.logs, extra.log];
+    const first = await scan(s, { client: chainWith(2500, logs) });
+    const savedOnly = first.matches.filter((m) => m.announcement.blockNumber === 120n && m.stealthAddress === s.mine.stealthAddress)
+      .map((m) => ({ blockNumber: 120n, id: m.announcement.id }));
+    expect(savedOnly).toHaveLength(1);
+    const onCheckpoint = vi.fn(() => Promise.resolve());
+    // One saved observation replayed plus one new match at 2100, with a per-run budget of one: the new page commits.
+    const resumed = await scan(s, {
+      client: chainWith(2500, logs), replayBlocks: [120n], replayExpected: savedOnly, maxMatchesPerScan: 1, onCheckpoint,
+      cursor: { nextBlock: 2000n, last: { number: 1999n, hash: blockHash(1999) as Hex } },
+    });
+    expect(resumed.limitReached).toBe(false);
+    expect(resumed.cursor.nextBlock).toBeGreaterThan(2000n);
+    // The trimmed observation in the replayed block did not come back.
+    expect(resumed.matches.map((m) => m.stealthAddress)).toEqual([s.mine.stealthAddress, s.mine2.stealthAddress]);
+    expect(onCheckpoint).toHaveBeenCalled();
+  });
+
+  it('does not report unresolved evidence when the providers disagree on a saved-history re-read', async () => {
+    const s = setup();
+    const first = await scan(s, { client: chainWith(2500, s.logs) });
+    const replayExpected = first.matches.filter((m) => m.announcement.blockNumber === 120n).map((m) => ({ blockNumber: 120n, id: m.announcement.id }));
+    const onUnresolvedEvidence = vi.fn(() => Promise.resolve());
+    const onCheckpoint = vi.fn(() => Promise.resolve());
+    const result = await scan(s, {
+      client: chainWith(2500, s.logs), secondaryClient: chainWith(2500, s.logs.filter((log) => log !== s.mine.log)),
+      replayBlocks: [120n], replayExpected, onUnresolvedEvidence, onCheckpoint,
+      cursor: { nextBlock: 2000n, last: { number: 1999n, hash: blockHash(1999) as Hex } },
+    });
+    expect(result.discrepancies.length).toBeGreaterThan(0);
+    expect(onUnresolvedEvidence).not.toHaveBeenCalled();
+    expect(onCheckpoint).not.toHaveBeenCalled();
+  });
+
   it('rejects an invalid saved observation list before dispatching RPC', async () => {
     const s = setup();
     for (const replayExpected of [Array.from({ length: 10_001 }, () => ({ blockNumber: 1n, id: 'x' })), [{ blockNumber: 1, id: 'x' }], [{ blockNumber: 1n, id: 'x'.repeat(201) }]]) {

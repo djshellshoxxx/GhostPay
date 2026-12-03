@@ -291,6 +291,8 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
   let trustedSeen = 0;
   let openSeen = 0;
   let replayScanned = 0;
+  // Matches in `all` that came from replay pages; they are not charged to the incremental match budget.
+  let replayedInAll = 0;
   let incrementalScanned = 0;
   let incrementalOpen = 0;
   let suspected = 0;
@@ -556,10 +558,19 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
         const viaRouter = announcement.caller.toLowerCase() === p.manifest.router.toLowerCase();
         claims.push({ stealthAddress: m.stealthAddress as Address, announcement, metadata, viaRouter });
       }
+      // Replay restores only the saved observations: ones the journal trimmed stay trimmed, so a flood that once
+      // filled the journal cannot refill this run's match budget on every resume.
+      if (replaying && p.replayExpected !== undefined) {
+        const saved = new Set(expectedByBlock.get(replayBlock) ?? []);
+        for (let i = claims.length - 1; i >= 0; i--) if (!saved.has(claims[i]!.announcement.id.toLowerCase())) claims.splice(i, 1);
+      }
       // Drop public replay announcements before any payment verification. The helper keeps every router record of a
       // one-time address/ephemeral-key pair (F1), else the earliest non-router log; each is verified on its own.
       const uniqueClaims = dedupeClaims(claims);
-      if (all.length + uniqueClaims.items.length > maxMatches) {
+      // Replayed history has its own budget (bounded by the saved journal); new pages are not charged for it.
+      const charged = replaying ? replayedInAll : Math.max(0, all.length - replayedInAll);
+      const lengthBeforePage = all.length;
+      if (charged + uniqueClaims.items.length > maxMatches) {
         limitReached = true;
         if (res.reorg !== undefined) {
           cursor = { nextBlock: pageFrom };
@@ -686,11 +697,13 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
           p.onMatch?.(match);
         }
       }
+      if (replaying) replayedInAll += Math.max(0, all.length - lengthBeforePage);
       // A page the providers disagree on must be re-scanned. Do not advance the in-memory cursor
       // or continue into later pages, since a later successful page could otherwise checkpoint
       // past these withheld logs and permanently skip them on resume.
       if (disagree) {
-        await p.onUnresolvedEvidence?.(uncertainFrom(pageFrom, pageHead));
+        // Disagreement over a re-read of saved history is not evidence about current payments (see the fetch path).
+        if (!replaying) await p.onUnresolvedEvidence?.(uncertainFrom(pageFrom, pageHead));
         if (res.reorg !== undefined) {
           cursor = { nextBlock: pageFrom };
           clearOwnedCheckpoint();

@@ -221,15 +221,24 @@ function stateFrom(value: unknown, scope: PrivateScanScope): PrivateScanState {
  * people post on chain. Router-posted and verified observations are kept first; trimmed parts are flagged for the UI.
  * Dropped observations stay listed for the page and a full rescan finds them again.
  */
-export function fitPrivateScanState(state: PrivateScanState, scope: PrivateScanScope): PrivateScanState {
+/** Upper estimate of one saved record's JSON size, without validation or point decompression. */
+function savedSizeEstimate(match: ScanMatch): number {
+  const a = match.announcement;
+  return 260 + a.stealthAddress.length + a.caller.length + a.ephemeralPublicKey.length + a.blockHash.length +
+    String(a.blockNumber).length + String(a.logIndex).length + (a.transactionHash?.length ?? 0) + (a.blockTimestamp?.length ?? 0);
+}
+
+export function fitPrivateScanState(state: PrivateScanState): PrivateScanState {
   const rank = (m: ScanMatch): number => (m.viaRouter ? 0 : 2) + (m.receipt === 'verified' ? 0 : 1);
   const order = state.matches.map((match, index) => ({ match, index })).sort((x, y) => rank(x.match) - rank(y.match) || x.index - y.index);
   const keep = new Set<number>();
   let size = 0;
+  // Highest rank first, oldest first within a rank; stop at the first entry that does not fit, so a lower-ranked entry
+  // never takes a place a higher-ranked one was refused. Sizes are estimated cheaply; encodeState validates every kept one.
   for (const { match, index } of order) {
     if (keep.size >= PRIVATE_SCAN_MAX_MATCHES) break;
-    const bytes = JSON.stringify(savedMatch(match, scope)).length + 1;
-    if (size + bytes > PRIVATE_SCAN_MAX_PLAINTEXT_BYTES - FIT_OVERHEAD_BYTES) continue;
+    const bytes = savedSizeEstimate(match) + 1;
+    if (size + bytes > PRIVATE_SCAN_MAX_PLAINTEXT_BYTES - FIT_OVERHEAD_BYTES) break;
     size += bytes;
     keep.add(index);
   }

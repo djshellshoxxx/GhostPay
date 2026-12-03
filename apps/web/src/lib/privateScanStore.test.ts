@@ -321,7 +321,7 @@ describe('encrypted private seller scan journal', () => {
     const flood = matches(PRIVATE_SCAN_MAX_MATCHES, (index) => index % 50 === 0);
     await expect(vault.save({ ...sample(), matches: flood })).rejects.toMatchObject({ code: 'limit' });
     expect(entry(store)[1]).toBe(before);
-    const fitted = fitPrivateScanState({ ...sample(), matches: flood, routerOnlyBlocks: Array.from({ length: 1001 }, (_, i) => BigInt(i)) }, SCOPE);
+    const fitted = fitPrivateScanState({ ...sample(), matches: flood, routerOnlyBlocks: Array.from({ length: 1001 }, (_, i) => BigInt(i)) });
     expect(fitted.matchesTruncated).toBe(true);
     expect(fitted.routerOnlyTruncated).toBe(true);
     expect(fitted.routerOnlyBlocks).toHaveLength(1000);

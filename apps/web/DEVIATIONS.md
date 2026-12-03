@@ -119,8 +119,11 @@ wallet, a real chain or a real RPC provider; all of that is mocked.
   whether to purge v4, migrate it into the encrypted v5 history, or leave it in place.
 - **Journal limits never stop scanning (#818).** New journal records omit announcement metadata (replay re-reads it; its
   size is chosen by whoever posts the announcement). Before each save, `fitPrivateScanState` trims observations to the
-  count and size caps (router-posted and verified kept first) and narrowed blocks to 1000, and persists flags shown as
-  notices. Trimmed observations stay listed for the page and a full rescan finds them again.
+  count and size caps (router-posted and verified first, oldest first; anyone can post announcements that take these
+  places) and narrowed blocks to 1000, and persists flags shown as notices. Trimmed observations are listed only for the
+  page; replay restores only saved observations, and replayed history is not charged to the new-page match budget. A full
+  rescan reads trimmed observations again but can reach the same limits. A single page with more than 10000 matches
+  still stops at the per-run match limit, as on main (follow-up).
 - **Deleting the seller vault clears scan history for every identity (#818).** `deleteEncryptedVault` tombstones every
   private scan journal in this browser, not only the deleted identity's (`keyVault.ts`, `privateScanLifecycle.ts`). The
   confirmation text does not yet say so (follow-up).

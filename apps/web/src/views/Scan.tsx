@@ -21,7 +21,7 @@ import { captureSessionGuard, revealViewingKey, subscribeSession } from '../lib/
 import { recordFromObservedMatch } from '../lib/reconciliationLedger';
 import { subscribeAppLock } from '../lib/appLock';
 import { createCurrentReconciliationVault } from '../lib/reconciliationVault';
-import { fitPrivateScanState, ScanStateError, type PrivateScanScope, type PrivateScanState, type PrivateScanVault } from '../lib/privateScanStore';
+import { fitPrivateScanState, PRIVATE_SCAN_MAX_ROUTER_ONLY, ScanStateError, type PrivateScanScope, type PrivateScanState, type PrivateScanVault } from '../lib/privateScanStore';
 import { openCurrentPrivateScanVault, subscribePrivateScanInvalidation } from '../lib/privateScanLifecycle';
 import { indexedDbRefused } from '../lib/browserChecks';
 import { loadSettings, SETTINGS_KEY } from '../lib/settings';
@@ -527,10 +527,10 @@ export function Scan(): ReactNode {
         const allRouterOnly = (blocks: readonly bigint[]): bigint[] => [...new Set([...historicalRouterOnly, ...blocks])];
         const publishRouterOnly = (blocks: readonly bigint[]): void => {
           currentRouterOnly = blocks;
-          setRouterOnlyBlocks(allRouterOnly(blocks));
+          // The scanner reports one marker beyond the persisted cap; the list never shows more than the cap.
+          setRouterOnlyBlocks(allRouterOnly(blocks).slice(0, PRIVATE_SCAN_MAX_ROUTER_ONLY));
         };
         const persist = privateVault;
-        const fitScope = privateScope;
         // Only a copy of the viewing key leaves the session, and runScan wipes it; spending and signing keys stay boxed.
         const viewingKey = revealViewingKey();
         const withReconciliation = async (action: (vault: Awaited<ReturnType<typeof createCurrentReconciliationVault>>) => Promise<void>): Promise<void> => {
@@ -573,14 +573,13 @@ export function Scan(): ReactNode {
             onCheckpoint: async (nextCursor, matches, narrowedBlocks) => {
               assertScopeCurrent();
               if (nextCursor.nextBlock < historyStart) historyStart = nextCursor.nextBlock;
-              if (fitScope === undefined) throw new ScanStateError('stale');
               // Trimmed to the journal limits, never refused: what others post on chain must not stop durable progress.
               const next: PrivateScanState = fitPrivateScanState({
                 cursor: nextCursor, matches: [...matches], startBlock: historyStart,
                 routerOnlyBlocks: allRouterOnly(narrowedBlocks),
                 ...(savedState?.matchesTruncated === true ? { matchesTruncated: true as const } : {}),
                 ...(savedState?.routerOnlyTruncated === true ? { routerOnlyTruncated: true as const } : {}),
-              }, fitScope);
+              });
               await awaitCurrent(() => persist.save(next));
               assertScopeCurrent();
               if (contextAtStart !== undefined) setPrivateData({ context: contextAtStart, state: next });
