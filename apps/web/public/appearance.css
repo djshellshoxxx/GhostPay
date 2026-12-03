@@ -1,15 +1,15 @@
 /* Circuit Drift Labs Pages palette, shared with the script-free guides. */
 :root {
   color-scheme: dark;
-  --bg: light-dark(#f7f8fa, #050912);
-  --surface: light-dark(#fff, #09111f);
-  --text: light-dark(#14171c, #f4f9ff);
-  --muted: light-dark(#4a5260, #a8c3da);
-  --border: light-dark(#667685, #12708c);
-  --accent: light-dark(#005e75, #00e5ff);
-  --accent-text: light-dark(#fff, #001218);
+  --bg: light-dark(#f7f8fa, #0E1116);
+  --surface: light-dark(#fff, #171B22);
+  --text: light-dark(#14171c, #E6E8EC);
+  --muted: light-dark(#4a5260, #A8B2BC);
+  --border: light-dark(#667685, #667685);
+  --accent: light-dark(#005e75, #E8532A);
+  --accent-text: light-dark(#fff, #0E1116);
   --danger: light-dark(#a4161a, #ff7b8c);
-  --ok: light-dark(#1b6b35, #5dffb2);
+  --ok: light-dark(#1b6b35, #7BC96F);
   --warn-bg: light-dark(#fff4d6, #2a2106);
   --warn-border: light-dark(#805300, #ffcf5e);
   --error-bg: light-dark(#fde8e8, #2c0b14);
@@ -39,3 +39,18 @@
    Declared before print so that print (light) wins when both apply, including in pages that load no print.css. */
 @media (forced-colors: active) { :root { color-scheme: light dark; } }
 @media print { :root { color-scheme: light; } }
+
+/* Circuit Drift Labs: local brand asset, keyboard-visible home link. */
+.cdl-home { display: inline-flex; align-items: center; gap: .65rem; min-height: 44px; max-width: 100%; padding: .35rem .65rem; border: 1px solid #4FB6C4; border-radius: 4px; background: #171B22; color: #E6E8EC; font: 600 .875rem/1.4 system-ui, sans-serif; text-decoration: none; overflow-wrap: anywhere; }
+.cdl-home img, .cdl-home svg { flex: 0 0 32px; width: 32px; height: 32px; }
+.cdl-home:hover { color: #fff; border-color: #E8532A; }
+/* The ring sits on the page background, so it follows the theme focus colour (teal #4FB6C4 was 2.24:1 on light). */
+.cdl-home:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+.cdl-network { margin: 0 auto; padding: 1rem; max-width: 100%; }
+/* Forced colours repaint the link but its label would still inherit the hard-coded brand colours: use system colours
+   explicitly so the label matches the forced Canvas in light and dark system schemes. Declared before print. */
+@media (forced-colors: active) {
+  .cdl-home, .cdl-home:hover { color: LinkText; background: Canvas; border-color: LinkText; }
+  .cdl-home:focus-visible { outline-color: Highlight; }
+}
+@media print { .cdl-home { color: #111; background: #fff; border-color: #555; } }
