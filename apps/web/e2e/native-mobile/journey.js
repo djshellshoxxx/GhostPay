@@ -31,7 +31,7 @@ async function run() {
   window.addEventListener('eip6963:requestProvider', () => calls.push('discovery'));
   Object.defineProperty(window, 'ethereum', { configurable: true, value: { request({ method }) { calls.push(method); throw Error('Unexpected wallet request'); } } });
   sample.querySelector('summary').click();
-  assert(sample.open && sample.innerText.includes('0.0101 ETH') && sample.innerText.includes('your selected account'), 'Sample totals and wallet disclosure');
+  assert(sample.open && sample.innerText.includes('0.010025 ETH') && sample.innerText.includes('your selected account'), 'Sample totals and wallet disclosure');
   assert(document.documentElement.scrollWidth <= document.documentElement.clientWidth, 'Horizontal overflow');
   sample.querySelector('summary').click();
   assert(!sample.open && calls.length === 0, 'Close sample without wallet access');

@@ -1309,6 +1309,7 @@ export const SECURITY_KEY_GROUPS = {
     'sweep.direct.leftoverNative',
     'sweep.direct.feeFromNative',
     'sweep.direct.validFor',
+    'sweep.direct.reviewNote',
     'sweep.direct.reviewDryRunUnavailable',
     'sweep.direct.signResign',
     'sweep.gasFunding.title',

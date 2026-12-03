@@ -234,6 +234,7 @@
     "sweep.resign.button": "Revisar un reemplazo con el mismo nonce",
     "sweep.resign.nothingPending": "No hay ningún barrido directo pendiente que sustituir. Comprueba su estado.",
     "sweep.direct.review": "Revisar el barrido directo",
+    "sweep.direct.reviewNote": "Pressing Review sends this one-time address, your chosen destination and, for a token, the token contract to the RPC provider in Settings (fee price, nonce, balance, gas estimate and a dry-run call). Nothing is signed or broadcast by the review, but the provider can see that this one-time address is about to pay that destination.",
     "sweep.direct.reviewTitle": "Comprueba este barrido antes de firmarlo",
     "sweep.direct.sends": "Envía {amount} a",
     "sweep.direct.maxGas": "Comisión de red: como máximo {fee} (límite de gas {gas}, como máximo {price} gwei por unidad de gas).",

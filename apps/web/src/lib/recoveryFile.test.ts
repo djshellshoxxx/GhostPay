@@ -32,6 +32,13 @@ describe('recovery envelope recognition', () => {
     });
   });
 
+  it('reports a newer keystore version as unsupported, not as an unrecognized file', async () => {
+    const text = JSON.stringify({ v: 2, format: 'ghostpay-keystore' });
+    await expect(recognizeRecoveryFile(new File([text], 'ghostpay-keystore.json'))).rejects.toMatchObject({
+      translation: { key: 'error.keystore.unsupportedVersion' },
+    });
+  });
+
   it.each([
     '{}',
     '{"format":"ghostpay-stealth-master"}',

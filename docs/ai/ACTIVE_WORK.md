@@ -5589,3 +5589,16 @@ Worker Codex origin, branch `audit/nov27-origin-87060`, base `b890a76603b924829f
 - Ownership check: current open-PR list (147 entries) checked; #753 touches the shared Playwright config, #309 is historical QA evidence, #373 is native-browser qualification. None owns the new `scripts/stress/**` paths. Existing `ACTIVE_WORK.md` has no stress-runner claim. Recheck PR files and branch heads before opening/updating the PR.
 - Acceptance: injected results-write failure after several case records remains detectable, previously completed JSONL records remain readable, stderr reports counts, and normal output succeeds; original six browser journeys run three times on Chromium/Firefox/WebKit with retries disabled, then Chromium runs at two workers with overlapping six-tab journal work. If original crashes do not reproduce, keep them unresolved and report the actual executable/build, commands, last step, browser stderr and available process evidence; do not infer a cause from clean reruns.
 - Coordination: integration lock branch observed at generation 77, released. No lock acquisition or main merge is part of this task.
+
+---
+
+# Integration stack `integration/ux-recovery-stack-20261203` (PR #842) — 2026-12-03 UTC
+
+Worker: Claude (cloud session W-C) for the lead. Branch from main `09af80e3`; no integration lock, no main merge.
+Folded claims, now carried by this branch (closed when #842 lands): #773 (`3a7ce73ed`), #793 (`0f6d50de8`, carrying #774
+`329e59eb2`), #782 (`ce37c99f0`), #753 (`6bb0d3de7`), #797 (`6b4b5eb98`, carrying #765). Superseded and not merged here:
+#772/#794 (by #793), #764 (by #753). Left for restack after #818: #770, #780.
+Owned paths beyond those PRs' own: `eslint.config.js` (ignore the browser-injected `e2e/native-mobile/journey.js`),
+`.github/workflows/home-mobile-simulators.yml` (android-emulator-runner pinned to commit), `scripts/stress/redact.mjs`,
+`scripts/stress/diagnostics.mjs`, `scripts/stress/replay-browser.config.mts`, the sweep review disclosure
+(`sweep.direct.reviewNote`), `HomeWalkthroughs.tsx` sample fee, `recoveryFile.ts` newer-keystore message.

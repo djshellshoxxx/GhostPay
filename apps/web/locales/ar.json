@@ -234,6 +234,7 @@
     "sweep.resign.button": "راجع بديلاً بنفس الرقم التسلسلي",
     "sweep.resign.nothingPending": "لا يوجد تحويل رصيد مباشر معلّق لاستبداله. افحص حالته.",
     "sweep.direct.review": "راجع الكنس المباشر",
+    "sweep.direct.reviewNote": "Pressing Review sends this one-time address, your chosen destination and, for a token, the token contract to the RPC provider in Settings (fee price, nonce, balance, gas estimate and a dry-run call). Nothing is signed or broadcast by the review, but the provider can see that this one-time address is about to pay that destination.",
     "sweep.direct.reviewTitle": "تحقق من هذا الكنس قبل توقيعه",
     "sweep.direct.sends": "يرسل {amount} إلى",
     "sweep.direct.maxGas": "رسوم الشبكة: {fee} كحد أقصى (حد الغاز {gas}، و{price} gwei كحد أقصى لكل وحدة غاز).",

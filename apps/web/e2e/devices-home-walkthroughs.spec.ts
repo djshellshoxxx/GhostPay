@@ -24,10 +24,10 @@ test('read-only sample opens offline, shows fees and disclosures, and leaves no 
   await context.setOffline(true);
   await summary.tap();
   const sample = page.locator('#home-sample');
-  for (const value of ['0.010 ETH', 'Sepolia', '15 minutes after issue', '0.0101 ETH']) {
+  for (const value of ['0.010 ETH', 'Sepolia', '15 minutes after issue', '0.010025 ETH']) {
     await expect(sample.getByText(value, { exact: true })).toBeVisible();
   }
-  await expect(sample.getByText('0.0001 ETH', { exact: true })).toBeVisible();
+  await expect(sample.getByText('0.000025 ETH', { exact: true })).toBeVisible();
   await expect(sample.getByText(/your selected account/)).toBeVisible();
   await expect(sample.getByRole('button')).toHaveCount(0);
   await expect(page.locator('html')).toHaveJSProperty('scrollWidth', await page.locator('html').evaluate(el => el.clientWidth));

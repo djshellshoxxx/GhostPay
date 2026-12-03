@@ -292,10 +292,13 @@ test(`ERC-20 ${mode}: approved payment, final scan and receipt, then recovered o
     expect(countBalanceReads()).toBe(balanceReadsBefore + 1);
     await sweep.getByLabel('Directly (the one-time address must hold native coin for gas)', { exact: true }).check();
     await sweep.getByLabel('Destination address (your own wallet)', { exact: true }).fill(ANVIL_ACCOUNTS.destination);
+    const reviewButton = sweep.getByRole('button', { name: 'Review the direct sweep', exact: true });
     const sweepButton = sweep.getByRole('button', { name: 'Sign and broadcast directly', exact: true });
-    await expect(sweepButton).toBeEnabled();
-    await sweepButton.click();
+    await expect(reviewButton).toBeEnabled();
+    await reviewButton.click();
+    // Without native coin the review itself refuses: nothing is shown to sign and nothing is broadcast.
     await expect(sweep.getByText('The stealth address has no native coin for gas.', { exact: false })).toBeVisible({ timeout: 30_000 });
+    await expect(sweepButton).toHaveCount(0);
     expect(network.sentRaw).toHaveLength(0);
     expect(await anvil.nonce(stealth)).toBe(0);
     expect(await fixture.tokenBalance(fixture.usdc, stealth)).toBe(NET);
@@ -304,6 +307,11 @@ test(`ERC-20 ${mode}: approved payment, final scan and receipt, then recovered o
     expect((await anvil.receipt(fundingHash))?.status).toBe('0x1');
     expect((await anvil.tx(fundingHash))?.to?.toLowerCase()).toBe(stealth.toLowerCase());
     const destinationBefore = await fixture.tokenBalance(fixture.usdc, ANVIL_ACCOUNTS.destination);
+    await reviewButton.click();
+    const reviewGroup = sweep.getByRole('group', { name: 'Check this sweep before you sign it' });
+    await expect(reviewGroup).toBeVisible({ timeout: 30_000 });
+    await expect(reviewGroup).toContainText('Sends 99.75 USDC to');
+    expect(network.sentRaw).toHaveLength(0);
     await sweepButton.click();
     await expect.poll(() => network.sentRaw.length, { timeout: 60_000 }).toBe(1);
     const raw = network.sentRaw[0];

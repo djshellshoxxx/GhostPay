@@ -31,7 +31,11 @@ export async function recognizeRecoveryFile(file: File, signal?: AbortSignal): P
     try {
       validateKeystoreEnvelope(text);
       return { kind: 'keystore', text };
-    } catch { /* No accepted envelope. Do not request a passphrase. */ }
+    } catch (error) {
+      // A keystore from a newer GhostPay is a known family this build cannot open: say so instead of "not recognized".
+      if (error instanceof UserFacingError && typeof error.translation === 'object' && error.translation.key === 'error.keystore.unsupportedVersion') throw error;
+      /* No accepted envelope. Do not request a passphrase. */
+    }
   }
   throw new UserFacingError({ key: 'recoveryFile.unrecognized' });
 }

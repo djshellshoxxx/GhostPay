@@ -234,6 +234,7 @@
     "sweep.resign.button": "同じノンスの置き換えを確認",
     "sweep.resign.nothingPending": "置き換え対象となる保留中の直接スイープがありません。状態を確認してください。",
     "sweep.direct.review": "直接スイープを確認",
+    "sweep.direct.reviewNote": "Pressing Review sends this one-time address, your chosen destination and, for a token, the token contract to the RPC provider in Settings (fee price, nonce, balance, gas estimate and a dry-run call). Nothing is signed or broadcast by the review, but the provider can see that this one-time address is about to pay that destination.",
     "sweep.direct.reviewTitle": "署名する前にこのスイープを確認してください",
     "sweep.direct.sends": "{amount} を次へ送金:",
     "sweep.direct.maxGas": "ネットワーク手数料: 最大 {fee}（ガス上限 {gas}、ガス1単位あたり最大 {price} gwei）。",

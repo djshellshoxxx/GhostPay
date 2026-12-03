@@ -1,6 +1,13 @@
 import type { ReactNode } from 'react';
+import { routerFee } from '@ghostpay/chain-adapters';
+import { formatUnits } from '../lib/format';
 import { SOURCE_TRANSLATOR, useI18nOptional } from '../i18n/context';
 import { useApp } from '../state';
+
+// The sample invoice is 0.010 ETH; its fee is the contract schedule's (25 bps), added by the payer.
+const SAMPLE_AMOUNT = 10n ** 16n;
+const SAMPLE_FEE = routerFee(SAMPLE_AMOUNT);
+const SAMPLE_TOTAL = SAMPLE_AMOUNT + SAMPLE_FEE;
 
 export function HomeWalkthroughs(): ReactNode {
   const app = useApp();
@@ -25,8 +32,8 @@ export function HomeWalkthroughs(): ReactNode {
           <dt>{t('pay.invoiceTotal')}</dt><dd><bdi>0.010 ETH</bdi></dd>
           <dt>{t('pay.chain')}</dt><dd>Sepolia</dd>
           <dt>{t('pay.expires')}</dt><dd>{t('home.sample.expiry')}</dd>
-          <dt>{t('pay.final.fee')}</dt><dd><bdi>0.0001 ETH</bdi> · {t('pay.feePayer.payer')}</dd>
-          <dt>{t('home.sample.total')}</dt><dd><bdi>0.0101 ETH</bdi></dd>
+          <dt>{t('pay.final.fee')}</dt><dd><bdi>{formatUnits(SAMPLE_FEE, 18)} ETH</bdi> · {t('pay.feePayer.payer')}</dd>
+          <dt>{t('home.sample.total')}</dt><dd><bdi>{formatUnits(SAMPLE_TOTAL, 18)} ETH</bdi></dd>
           <dt>{t('pay.wallet')}</dt><dd>{t('home.sample.wallet')}</dd>
         </dl>
       </details>

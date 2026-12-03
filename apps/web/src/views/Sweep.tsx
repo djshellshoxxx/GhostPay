@@ -596,6 +596,7 @@ function SweepPanel(): ReactNode {
         ) : (
           <>
             {tokenAddr !== 'native' && <Notice kind="warn" title={t('sweep.gasFunding.title')}>{t('sweep.gasFunding.body')}</Notice>}
+            <p>{t('sweep.direct.reviewNote')}</p>
             <button type="button" className="btn" onClick={() => { onReviewDirect(false); }} disabled={busy || signingLocked || balance === undefined || balance === 0n}>{t('sweep.direct.review')}</button>
             {directReview !== undefined && !directReview.resign && !signingLocked && renderDirectReview(directReview)}
           </>
@@ -656,5 +657,5 @@ function SweepPanel(): ReactNode {
   );
 }
 
-// i18n-use: sweep.direct.review sweep.direct.reviewTitle sweep.direct.sends sweep.direct.maxGas sweep.direct.l1Reserve sweep.direct.leftoverNative sweep.direct.feeFromNative sweep.direct.validFor sweep.direct.reviewDryRunUnavailable sweep.direct.signResign sweep.gasFunding.title sweep.gasFunding.body
+// i18n-use: sweep.direct.review sweep.direct.reviewNote sweep.direct.reviewTitle sweep.direct.sends sweep.direct.maxGas sweep.direct.l1Reserve sweep.direct.leftoverNative sweep.direct.feeFromNative sweep.direct.validFor sweep.direct.reviewDryRunUnavailable sweep.direct.signResign sweep.gasFunding.title sweep.gasFunding.body
 // i18n-use: sweep.announceBroadcast sweep.announceRelayer sweep.asset sweep.attempt.executed sweep.attempt.expired sweep.attempt.expiredBody sweep.attempt.included sweep.attempt.refused sweep.attempt.refusedBody sweep.attempt.relayerHashUnverified sweep.attempt.replaced sweep.attempt.replacedBody sweep.attempt.reverted sweep.attempt.unknown sweep.attempt.unknownDirect sweep.attempt.unknownRelayed sweep.balanceOnChain sweep.balanceRead.button sweep.balanceNotRead sweep.balanceRead.noRpc sweep.balanceRead.note sweep.balanceRead.warning sweep.balanceUnknown sweep.cancelVault sweep.chain sweep.checkExplorer sweep.checkStatus sweep.choosePayment sweep.copyHash sweep.destination.label sweep.dryRunUnavailable sweep.feeLegend sweep.getQuote sweep.goToScan sweep.importQr sweep.journalBroken.body sweep.journalBroken.title sweep.keysGone sweep.modeDirect sweep.modeRelayer sweep.noManifest sweep.note.checkFailed sweep.note.lockChanged sweep.note.noRpc sweep.note.pendingDirect sweep.note.pendingRelayed sweep.note.rpcForgot sweep.oneTimeAddress sweep.payerFollow.body sweep.payerFollow.title sweep.paymentsDisabledChain sweep.pendingBlocksSigning sweep.permit.directFallback sweep.permit.withFallback sweep.relayerFee sweep.relayerNeeds sweep.reviewChanged sweep.routeChanged sweep.resign.button sweep.resign.hint sweep.resign.limit sweep.resign.nothingPending sweep.signDirect sweep.signRelayer sweep.submitted sweep.title sweep.tokenFallback sweep.tokenNotAllowed sweep.txHash sweep.vaultCancelled sweep.vaultCancelledKeys sweep.vaultChecking sweep.vaultError sweep.vaultPass.hint sweep.vaultPass.label sweep.working sweep.youReceive

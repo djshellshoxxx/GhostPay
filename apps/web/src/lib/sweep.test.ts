@@ -958,6 +958,33 @@ describe('L2-F2: a native direct sweep keeps back every fee the chain charges', 
       expect(sends(rpc)).toBe(0);
     });
 
+    it.each(['eth_getTransactionCount', 'eth_getBalance', 'eth_call'])('aborts without signing or handoff when the session changes while the signing step awaits %s', async (held) => {
+      const seen: Seen = {};
+      const base = chainRpc(84532, {}, seen);
+      const review = await sweepModule.reviewDirectSweep({ target, manifest, destination: DEST, amount: 777n, rpc: base, nowSeconds: NOW_S });
+      let release!: () => void;
+      const gate = new Promise<void>((resolve) => { release = resolve; });
+      let heldCalls = 0;
+      const rpc = {
+        ...base,
+        request: async (m: string, p: readonly unknown[]): Promise<unknown> => {
+          const answer = await base.request(m, p);
+          if (m === held && heldCalls++ === 0) await gate;
+          return answer;
+        },
+      };
+      let handoffs = 0;
+      const pending = sweepModule.signReviewedDirectSweep(review, { target, manifest, rpc, nowSeconds: NOW_S + 5, onBeforeHandoff: () => { handoffs += 1; } });
+      // Let the signing step reach the held RPC, then change the seller keys while it waits.
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      clearSession();
+      release();
+      await expect(pending).rejects.toThrow(/Seller keys changed during this action/);
+      expect(handoffs).toBe(0);
+      expect(sends(rpc)).toBe(0);
+      expect(seen.raw).toBeUndefined();
+    });
+
     it('refuses a review for another payment, chain or asset', async () => {
       const rpc = chainRpc(84532, {}, {});
       const review = await sweepModule.reviewDirectSweep({ target, manifest, destination: DEST, amount: 777n, rpc, nowSeconds: NOW_S });
