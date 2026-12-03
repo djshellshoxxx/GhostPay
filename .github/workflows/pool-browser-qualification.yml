@@ -1,10 +1,11 @@
 # Experimental shielded-pool qualification only. Local Anvil and insecure local artifacts; no deployments,
 # secrets, artifacts or cache writes. It qualifies the dormant source and never activates the feature.
 name: Shielded browser proof qualification
+# Three browser jobs of up to an hour each, so this never runs per pull request. It runs on main after a
+# pool change, weekly, and on demand (workflow_dispatch on a branch qualifies that branch before merge).
 on:
-  pull_request:
+  push:
     branches: [main]
-    types: [opened, synchronize, reopened]
     paths:
       - 'packages/pool-circuits/**'
       - 'packages/pool-prover/**'
@@ -14,15 +15,19 @@ on:
       - 'test-vectors/shielded-pool.json'
       - '.github/workflows/pool-browser-qualification.yml'
       - 'package-lock.json'
+  schedule:
+    - cron: '23 4 * * 0'
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # Every main run is kept as a qualification record; superseded runs on other refs are cancelled.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 jobs:
   local-proof:
-    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    # Scheduled runs must not spend runners in forks.
+    if: github.repository_owner == 'djshellshoxxx'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     strategy:

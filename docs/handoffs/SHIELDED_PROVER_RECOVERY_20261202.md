@@ -131,7 +131,7 @@ The lead asked for one merge candidate. The "real-proof qualification vehicle" d
 | #804 | `b6be2965` | **Subsumed** | Ancestor of #805, merged here. `browser-proof-acceptance{,.test}.mjs` (independent verification plus changed-signal negative control) are now on #816. |
 | #805 | `9fa8fbbe` | **Subsumed** | `--no-ff` merge `9282f00`. Runtime paths keep #816's reviewed superset. All harness paths are taken from #805. |
 
-After the merge, every donor head is an ancestor of #816 (`git merge-base --is-ancestor`). The workflow had only fired for the disposable branch. `d27afe7` retargets it to pull requests into `main` that touch pool paths, adds a manual trigger, and cancels superseded runs. Its steps and pins are unchanged.
+After the merge, every donor head is an ancestor of #816 (`git merge-base --is-ancestor`). The workflow had only fired for the disposable branch. At the lead's request (runner cost), it now runs on pushes to `main` that touch pool paths, weekly (Sunday 04:23 UTC) and on `workflow_dispatch`, never per pull request. Superseded runs are cancelled only outside `main`. Its steps and pins are unchanged. A dispatch on this branch qualifies the candidate before merge. #816 also merges lead batch PR #832 (`5d673707`: #807 sync preflight and #808): pool-sdk keeps #807's preflight-before-mutation and #816's append checks, and its tests pass 223/223 with unchanged coverage.
 
 ### Review fixes
 
