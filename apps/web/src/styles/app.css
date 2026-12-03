@@ -271,8 +271,8 @@ summary { cursor: pointer; min-height: 44px; display: flex; align-items: center;
 
 /* Control instructions never cover a pressed control in inline (touch) mode. */
 .control-tips-switch { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; }
-.control-tips-switch input { inline-size: 1.25rem; block-size: 1.25rem; }
-.control-tips-switch label { padding-block: .5rem; }
+.control-tips-switch input { inline-size: 1.25rem; block-size: 1.25rem; margin: .75rem; }
+.control-tips-switch label { padding-block: .5rem; min-block-size: 2.75rem; display: inline-flex; align-items: center; }
 .control-tip-inline, .control-tip-bubble {
   color: var(--text);
   background: var(--surface);
