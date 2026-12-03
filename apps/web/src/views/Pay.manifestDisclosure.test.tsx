@@ -108,8 +108,11 @@ describe('Pay discloses that paying does not use the required scan proxy', () =>
 
   it('shows the same disclosure when the saved scan privacy settings are unreadable (treated as required)', async () => {
     window.localStorage.setItem(SCAN_PRIVACY_KEY, '{broken');
-    await openPay();
+    const log = await openPay();
     expect(screen.getByText(TITLE)).toBeTruthy();
+    // Pinned like the required-proxy case. The stub client skips the real client's eth_chainId check (rpc.ts checkChain).
+    expect(log.filter((r) => r.method === 'eth_call')).toHaveLength(3);
+    expectPublicContractReads(log);
   });
 
   it('does not show it when the scan proxy is not required', async () => {
