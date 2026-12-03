@@ -387,6 +387,8 @@ describe('Settings TM4 session-only mark after an imported endpoint', () => {
     await user.click(within(within(panel()).getByRole('alertdialog', { name: 'Confirm trust changes' })).getByRole('button', { name: 'Confirm and apply' }));
     await waitFor(() => { expect(stored()['rpcUrls']).toEqual({ '84532': IMPORTED }); });
     expect(isRpcSessionOnly('primary', '84532', SECRET)).toBe(false);
+    // The tick follows the imported endpoint (not session-only), so the next save cannot drop a mark silently.
+    expect(screen.getByLabelText<HTMLInputElement>(/Keep the Base Sepolia endpoint for this session only/).checked).toBe(false);
     // Another tab saves without any Base Sepolia endpoint while this view stays open.
     window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ ...stored(), rpcUrls: {} }));
     act(() => { window.dispatchEvent(new StorageEvent('storage', { key: SETTINGS_KEY })); });
