@@ -20,7 +20,6 @@ export const ALLOWED_URLS = [
   { prefix: 'https://react.dev/errors/', reason: 'React production error-decoder text in a thrown message' },
   { prefix: 'https://viem.sh', reason: 'viem error documentation link inside error message text' },
   { prefix: 'https://4byte.sourcify.dev/', reason: 'viem error hint text ("you can look up the signature here")' },
-  { prefix: 'https://djshellshoxxx.github.io/circuitdriftlabs/', reason: 'Circuit Drift Labs home link in the index.html footer: plain <a rel=noreferrer> navigation, never fetched' },
 ];
 
 /** React DOM internals that legitimately contain these substrings (name-agnostic fingerprints). */
