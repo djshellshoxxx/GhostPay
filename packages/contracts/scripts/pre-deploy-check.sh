@@ -11,6 +11,8 @@
 # Exit status 0 = all checks passed, 1 = at least one check failed.
 set -uo pipefail
 shopt -u xpg_echo # echo never interprets backslash escapes in values
+# lower() needs tr; without it the zero-address and codehash comparisons would silently fail open.
+command -v tr >/dev/null 2>&1 || { echo "pre-deploy-check: tr is required" >&2; exit 2; }
 cd "$(dirname "$0")/.."
 
 CANONICAL_ANNOUNCER=0x55649E01B5Df198D18D95b5cc5051630cfD45564
@@ -24,6 +26,8 @@ lower() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]'; }
 # Explicit ASCII character lists, not ranges: under some UTF-8 locales [0-9] also matches non-ASCII digits.
 RE_DEC='^[0123456789]+$'
 RE_ADDR='^0x[0123456789abcdefABCDEF]{40}$'
+RE_CODE='^0x([0123456789abcdefABCDEF][0123456789abcdefABCDEF])+$'
+RE_EMPTY_ENTRY=$'(^|,)[ \t]*(,|$)'
 is_addr() { [[ "${1:-}" =~ $RE_ADDR ]]; }
 is_dec() { [[ "${1:-}" =~ $RE_DEC ]]; }
 # Inputs (environment, RPC answers, a token's symbol()) are untrusted and must never reach the terminal raw: a control
@@ -64,13 +68,15 @@ if [[ -n "${SENDER:-}" && -n "${FEE_RECIPIENT:-}" && "$(lower "$SENDER")" == "$(
   bad "FEE_RECIPIENT equals the broadcaster (SENDER)"
 elif [[ -z "${SENDER:-}" ]]; then warn "SENDER not given: cannot check FEE_RECIPIENT != broadcaster (the script re-checks at run time)"; fi
 
-# Allowlist: strict parse like the forge script (spaces/tabs trimmed, digits only).
+# Allowlist: strict parse like the forge script (only spaces and tabs trimmed, ASCII digits only). [[:space:]] is wider
+# and locale-dependent, and `read` would silently drop everything after a newline.
 allowed_extra=()
 if [[ -n "${ALLOWED_CHAIN_IDS:-}" ]]; then
-  [[ "$ALLOWED_CHAIN_IDS" =~ (^|,)[[:space:]]*(,|$) ]] && bad "ALLOWED_CHAIN_IDS contains an empty entry"
+  [[ "$ALLOWED_CHAIN_IDS" =~ $RE_EMPTY_ENTRY ]] && bad "ALLOWED_CHAIN_IDS contains an empty entry"
+  [[ "$ALLOWED_CHAIN_IDS" == *$'\n'* ]] && bad "ALLOWED_CHAIN_IDS contains a newline"
   IFS=',' read -r -a parts <<<"$ALLOWED_CHAIN_IDS"
   for p in "${parts[@]}"; do
-    t="${p#"${p%%[![:space:]]*}"}"; t="${t%"${t##*[![:space:]]}"}"
+    t="${p#"${p%%[!$' \t']*}"}"; t="${t%"${t##*[!$' \t']}"}"
     if is_dec "$t"; then allowed_extra+=("$t"); else bad "ALLOWED_CHAIN_IDS entry '$(show "$p")' is not a decimal number"; fi
   done
 fi
@@ -111,8 +117,10 @@ if [[ -n "${RPC_URL:-}" ]]; then
       (( allowed )) && ok "chain $(show "$chain") is allowed" || bad "chain $(show "$chain") is not a built-in testnet nor listed in ALLOWED_CHAIN_IDS"
     fi
     if [[ -n "${FEE_RECIPIENT:-}" ]] && is_addr "$FEE_RECIPIENT"; then
-      len=$(cast code "$FEE_RECIPIENT" --rpc-url "$RPC_URL" 2>/dev/null | wc -c)
-      (( len > 3 )) && warn "FEE_RECIPIENT has code: it must accept plain ETH / the fee token and not be blacklistable" || ok "FEE_RECIPIENT is an EOA"
+      rcode=$(cast code "$FEE_RECIPIENT" --rpc-url "$RPC_URL" 2>/dev/null || true)
+      if [[ -z "$rcode" ]]; then warn "cannot read FEE_RECIPIENT code from RPC_URL"
+      elif [[ "$rcode" != 0x ]]; then warn "FEE_RECIPIENT has code: it must accept plain ETH / the fee token and not be blacklistable"
+      else ok "FEE_RECIPIENT is an EOA"; fi
     fi
     if [[ "$mode" == router ]]; then
       eff="${ANNOUNCER:-$CANONICAL_ANNOUNCER}"
@@ -120,7 +128,7 @@ if [[ -n "${RPC_URL:-}" ]]; then
       # A non-address announcer already FAILed the static check; never pass it to cast or print it raw.
       is_addr "$eff" && code=$(cast code "$eff" --rpc-url "$RPC_URL" 2>/dev/null || true)
       if ! is_addr "$eff"; then warn "announcer chain queries skipped: $(show "$eff") is not an address"
-      elif [[ ${#code} -le 3 ]]; then bad "announcer $(show "$eff") has no code on this chain"
+      elif ! [[ $code =~ $RE_CODE ]]; then bad "announcer $(show "$eff") has no code on this chain"
       else
         h=$(cast keccak "$code" 2>/dev/null || true)
         echo "announcer codehash         : $(show "$h")"
@@ -129,7 +137,7 @@ if [[ -n "${RPC_URL:-}" ]]; then
     else
       if [[ -n "${FEE_TOKEN:-}" ]] && is_addr "$FEE_TOKEN"; then
         code=$(cast code "$FEE_TOKEN" --rpc-url "$RPC_URL" 2>/dev/null || true)
-        if [[ ${#code} -le 3 ]]; then bad "FEE_TOKEN has no code on this chain"
+        if ! [[ $code =~ $RE_CODE ]]; then bad "FEE_TOKEN has no code on this chain"
         else
           dec=$(cast call "$FEE_TOKEN" "decimals()(uint8)" --rpc-url "$RPC_URL" 2>/dev/null || true)
           sym=$(cast call "$FEE_TOKEN" "symbol()(string)" --rpc-url "$RPC_URL" 2>/dev/null || true)

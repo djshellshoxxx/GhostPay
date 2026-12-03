@@ -38,6 +38,9 @@ case "$network" in
   hoodi) chain_id=560048 ;;
   *) echo "usage: $0 <sepolia|base-sepolia|op-sepolia|arbitrum-sepolia|polygon-amoy|hoodi> [simulate|rehearse|broadcast]" >&2; exit 2 ;;
 esac
+# Explicit ASCII character lists, not ranges: under some UTF-8 locales [0-9a-f] also matches non-ASCII digits.
+RE_ADDR='^0x[0123456789abcdefABCDEF]{40}$'
+RE_KEY='^(0x)?[0123456789abcdefABCDEF]{64}$'
 die() { echo "REFUSED: $*" >&2; exit 1; }
 # Untrusted values (RPC answers) are printed only as printable ASCII up to 200 characters, else a fixed placeholder;
 # pure bash, so it cannot fail open. Same rule as packages/contracts/scripts/pre-deploy-check.sh.
@@ -48,7 +51,7 @@ show() {
 }
 case "$mode" in simulate | rehearse | broadcast) ;; *) echo "unknown mode '$(show "$mode")'" >&2; exit 2 ;; esac
 
-[[ "${FEE_RECIPIENT:-}" =~ ^0x[0-9a-fA-F]{40}$ ]] || die "FEE_RECIPIENT must be set to a 0x address"
+[[ "${FEE_RECIPIENT:-}" =~ $RE_ADDR ]] || die "FEE_RECIPIENT must be set to a 0x address"
 command -v forge >/dev/null || die "forge not on PATH"
 BROADCAST_DIR="$CONTRACTS/broadcast/Deploy.s.sol/$chain_id"
 
@@ -87,7 +90,7 @@ actual="$(cast chain-id --rpc-url "$RPC_URL" 2>/dev/null || true)"
 SENDER="${DEPLOYER_ADDRESS:-}" FEE_RECIPIENT="$FEE_RECIPIENT" RPC_URL="$RPC_URL" bash "$CONTRACTS/scripts/pre-deploy-check.sh" router
 
 if [[ "$mode" == simulate ]]; then
-  [[ "${DEPLOYER_ADDRESS:-}" =~ ^0x[0-9a-fA-F]{40}$ ]] || die "simulate needs DEPLOYER_ADDRESS (public address of the funded deployer)"
+  [[ "${DEPLOYER_ADDRESS:-}" =~ $RE_ADDR ]] || die "simulate needs DEPLOYER_ADDRESS (public address of the funded deployer)"
   (cd "$CONTRACTS" && forge script script/Deploy.s.sol --rpc-url "$RPC_URL" --sender "$DEPLOYER_ADDRESS")
   echo "SIMULATION ONLY: nothing was broadcast."
   exit 0
@@ -99,7 +102,7 @@ signer_args=()
 if [[ -n "${KEYSTORE_ACCOUNT:-}" && -n "${PRIVATE_KEY:-}" ]]; then die "set only one of KEYSTORE_ACCOUNT and PRIVATE_KEY"; fi
 if [[ -n "${KEYSTORE_ACCOUNT:-}" ]]; then signer_args=(--account "$KEYSTORE_ACCOUNT")
 elif [[ -n "${PRIVATE_KEY:-}" ]]; then
-  [[ "$PRIVATE_KEY" =~ ^(0x)?[0-9a-fA-F]{64}$ ]] || die "PRIVATE_KEY is not a 32-byte hex key"
+  [[ "$PRIVATE_KEY" =~ $RE_KEY ]] || die "PRIVATE_KEY is not a 32-byte hex key"
   [[ "$PRIVATE_KEY" != "$DEV_KEY" ]] || die "refusing the public anvil dev key on a public network"
   signer_args=(--private-key "$PRIVATE_KEY")
 else die "no signer: set KEYSTORE_ACCOUNT (preferred) or PRIVATE_KEY"; fi
