@@ -514,14 +514,17 @@ export function createReconciledClient(primary: RpcClient, secondary: RpcClient,
   const methods = new Set(opts.methods ?? DEFAULT_RECONCILED_METHODS);
   const sleep = opts.sleep ?? defaultSleep;
   const delay = opts.retryDelayMs ?? 1000;
-  const request = async (method: string, params: readonly unknown[]): Promise<unknown> => {
-    if (!methods.has(method)) return primary.request(method, params);
+  const request = async (method: string, params: readonly unknown[], signal?: AbortSignal): Promise<unknown> => {
+    // Both providers' requests (and the retry delay) are scoped to the caller's signal, so a cancel reaches both.
+    const p = signal === undefined ? primary : (primary.withSignal?.(signal) ?? primary);
+    const q = signal === undefined ? secondary : (secondary.withSignal?.(signal) ?? secondary);
+    if (!methods.has(method)) return p.request(method, params);
     try {
-      return await requestWithFallbackCheck(primary, secondary, method, params);
+      return await requestWithFallbackCheck(p, q, method, params);
     } catch (e) {
       if (!(e instanceof Error) || e.message !== 'RPC_FAILURE: providers disagree') throw e;
-      await sleep(delay);
-      return requestWithFallbackCheck(primary, secondary, method, params);
+      await abortableSleep(sleep, delay, signal);
+      return requestWithFallbackCheck(p, q, method, params);
     }
   };
   return clientFromRequest(primary.chainId, request);

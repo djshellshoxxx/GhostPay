@@ -485,6 +485,8 @@ export function createWindowedScanClient(inner: RpcClient, o: WindowedOptions): 
   }
 
   return {
+    // A fresh windowed client per scan: its caches and window state belong to that scan, so scoping it is safe.
+    ...(inner.withSignal === undefined ? {} : { withSignal: (sig: AbortSignal) => createWindowedScanClient((inner.withSignal as (x: AbortSignal) => RpcClient)(sig), o) }),
     chainId: inner.chainId,
     request: (m, p) => inner.request(m, p),
     getBlock: (n) => inner.getBlock(n),
@@ -653,6 +655,7 @@ export function createIndexerScanClient(inner: RpcClient, o: IndexerClientOption
     maxCrossChecks: (Math.ceil(o.chain.getLogsMaxRange / w) + 1) * w,
   });
   return {
+    ...(inner.withSignal === undefined ? {} : { withSignal: (sig: AbortSignal) => createIndexerScanClient((inner.withSignal as (x: AbortSignal) => RpcClient)(sig), { ...o, signal: sig }) }),
     chainId: inner.chainId,
     request: (m, p) => inner.request(m, p),
     blockNumber: () => inner.blockNumber(),
@@ -732,6 +735,7 @@ async function checkedCall<T>(assertCurrent: () => void, call: () => Promise<T>)
  */
 export function guardScanClient(inner: RpcClient, assertCurrent: () => void): RpcClient {
   return {
+    ...(inner.withSignal === undefined ? {} : { withSignal: (s: AbortSignal) => guardScanClient((inner.withSignal as (x: AbortSignal) => RpcClient)(s), assertCurrent) }),
     chainId: inner.chainId,
     request: (method, params) => checkedCall(assertCurrent, () => inner.request(method, params)),
     blockNumber: () => checkedCall(assertCurrent, () => inner.blockNumber()),

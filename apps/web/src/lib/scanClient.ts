@@ -183,7 +183,28 @@ function toWire(a: ScannedAnnouncement, skipTag: boolean): WireLog {
  * Network access happens here (via chain-adapters), never in the worker. The worker receives public logs and, once,
  * the viewing key. Cancelling via `signal` stops fetching, tells the worker to stop, and terminates it.
  */
-export async function runScan(p: ScanParams): Promise<{ readonly matches: readonly ScanMatch[]; readonly cursor: ScanCursor; readonly scanned: number; readonly discrepancies: readonly ProviderDiscrepancy[]; readonly limitReached: boolean; readonly backlog?: number; readonly telemetry?: ScanTelemetry; readonly routerOnlyBlocks?: readonly bigint[]; readonly secondaryLag?: SecondaryLag }> {
+export async function runScan(params: ScanParams): Promise<{ readonly matches: readonly ScanMatch[]; readonly cursor: ScanCursor; readonly scanned: number; readonly discrepancies: readonly ProviderDiscrepancy[]; readonly limitReached: boolean; readonly backlog?: number; readonly telemetry?: ScanTelemetry; readonly routerOnlyBlocks?: readonly bigint[]; readonly secondaryLag?: SecondaryLag }> {
+  const ABORTED = new Error('scan cancelled');
+  // Every read of the run goes through the guarded clients below: one stopped run sends none of the remaining ones.
+  const assertRunning = (): void => { if (params.signal.aborted) throw ABORTED; };
+  // A client that can scope its requests to a signal also cancels the one already in flight (and its retries) on
+  // Cancel; any other client keeps the between-request assertion alone. Both providers are scoped, and every use below
+  // (page fetch, compareProviders, verifyClaimedPayment, anchors, estimates) takes these, never the raw ones.
+  const scoped = (client: RpcClient): RpcClient => {
+    const inner: RpcClient = client.withSignal?.(params.signal) ?? client;
+    return {
+      chainId: client.chainId,
+      request: async (method, rpcParams) => { assertRunning(); return inner.request(method, rpcParams); },
+      blockNumber: async () => { assertRunning(); return inner.blockNumber(); },
+      getBlock: async (n) => { assertRunning(); return inner.getBlock(n); },
+      getLogs: async (f) => { assertRunning(); return inner.getLogs(f); },
+    };
+  };
+  const p: ScanParams = {
+    ...params,
+    client: scoped(params.client),
+    ...(params.secondaryClient === undefined ? {} : { secondaryClient: scoped(params.secondaryClient) }),
+  };
   let worker: ScanWorkerLike | undefined;
   let stopped = false;
   // Derived before the viewing key is handed to the worker (which zeroizes it); undefined when cover is off. A failure
@@ -207,19 +228,8 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
   let failed: ((e: Error) => void) | undefined;
   let progressed: ((scanned: number) => void) | undefined;
   const timeoutMs = p.replyTimeoutMs ?? 60_000;
-  const ABORTED = new Error('scan cancelled');
-  // A fetch reads one block per announcement block, one at a time: a stopped run sends none of the remaining ones.
-  const assertRunning = (): void => { if (p.signal.aborted) throw ABORTED; };
-  // A client that can scope its requests to a signal also cancels the one already in flight (and its retries) on
-  // Cancel; any other client keeps the between-request assertion alone.
-  const base: RpcClient = p.client.withSignal?.(p.signal) ?? p.client;
-  const fetchClient: RpcClient = {
-    chainId: p.client.chainId,
-    request: async (method, params) => { assertRunning(); return base.request(method, params); },
-    blockNumber: async () => { assertRunning(); return base.blockNumber(); },
-    getBlock: async (n) => { assertRunning(); return base.getBlock(n); },
-    getLogs: async (f) => { assertRunning(); return base.getLogs(f); },
-  };
+  // The page fetch uses the guarded client as well.
+  const fetchClient: RpcClient = p.client;
   // Settles on a reply, a worker error, the reply timeout, or Cancel: a hung worker can never block the caller.
   const wait = (register: (resolve: (m: FromWorker) => void) => void): Promise<FromWorker> =>
     new Promise<FromWorker>((resolve, reject) => {
