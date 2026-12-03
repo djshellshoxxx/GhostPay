@@ -53,6 +53,12 @@ after the deadline (e.g. tab sleep) fails as `TIMEOUT`; for a relayer submission
 uncertain and is never automatically resent. Residual (low): a hostile injected reader that ignores `cancel()` can keep
 up to `maxBytes` of buffered chunks reachable from its detached read; the caller still settles.
 
+## Overlap with #222/#249 (relayer padding)
+
+`relayerClient.post` now dispatches through `boundedRequest`. Relayer padding (#222/#249 lineage) should layer on top by
+encoding the wire body before `post()` and passing it in (as the #251 lineage did with `post(base, path, wireBody, …)`);
+it must not add a second dispatcher. A caller `signal` for relayer cancellation belongs to that same follow-up.
+
 ## Tests
 
 New/ported: `apps/web/src/lib/boundedRequest.test.ts`, `boundedRequest.browser.test.ts` (jsdom realm),

@@ -31,7 +31,11 @@ Owned paths: new `apps/web/src/lib/boundedRequest{,.test,.browser.test}.ts`,
 `apps/web/src/lib/networkDeadline.salvage.test.ts`, `apps/web/src/features/btc/esplora.isolation.test.ts`; the request
 helpers only in `apps/web/src/lib/relayerClient.ts` (`post`), `apps/web/src/lib/scanPrivacy.ts` (`fetchHttpTransport`)
 and `apps/web/src/features/btc/esplora.ts` (`EsploraClient.request`/constructor);
-`docs/handoffs/NETWORK_AUTHORIZATION_SALVAGE_20261203.md` and this entry. `defaultServices.ts` is not edited here
+`docs/handoffs/NETWORK_AUTHORIZATION_SALVAGE_20261203.md` and this entry. Shared files also edited (narrow hunks):
+`apps/web/src/privacyInvariants.test.ts` (relayer hygiene case), `docs/privacy/network-egress-inventory.json` and
+`docs/privacy/browser-network-isolation.md` (residual notes for the bounded surfaces), and
+`apps/web/src/lib/transportNative.test.ts` (new, from #386). Overlap: #222/#249 relayer padding must layer on
+`relayerClient.post` by passing a pre-encoded wire body, not add a dispatcher. `defaultServices.ts` is not edited here
 (sibling W-E owns #228/#249 there).
 Acceptance: each ported guarantee has a regression test that fails on main and passes here; no egress inventory ID
 removed; web build and bundle privacy scan pass.

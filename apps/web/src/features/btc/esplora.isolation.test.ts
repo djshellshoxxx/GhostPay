@@ -1,6 +1,7 @@
 import { SilentPaymentError } from '@ghostpay/btc-silent-payments';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { EsploraClient, type EsploraFetch } from './esplora';
+import { withTxid } from './fixtures.testutil';
 
 const BASE = 'https://esplora.test/api';
 const never = <T>(): Promise<T> => new Promise(() => undefined);
@@ -66,4 +67,25 @@ describe('Esplora cancellation isolation', () => {
     expect(await result(client(fetchFn).broadcast('00', signal))).toBe('ABORTED');
     expect(fetchFn).not.toHaveBeenCalled();
   });
+
+  it('treats a block budget spent to exactly zero as invalid data and requests no further page', async () => {
+    const hash = 'a'.repeat(64);
+    const tx = withTxid({
+      version: 2, locktime: 0,
+      vin: [{ txid: '12'.repeat(32), vout: 0, sequence: 0xffffffff, prevout: { scriptpubkey: `0014${'6'.repeat(40)}` }, scriptsig: '', witness: [], is_coinbase: false }],
+      vout: [{ scriptpubkey: `0014${'5'.repeat(40)}`, value: 1_000 }],
+    });
+    const PAGE_BYTES = 16 * 1024 * 1024; // MAX_TEXT; four pages spend MAX_BLOCK_JSON exactly
+    const page = JSON.stringify(Array.from({ length: 25 }, () => tx));
+    const padded = page + ' '.repeat(PAGE_BYTES - new TextEncoder().encode(page).byteLength);
+    const pages: string[] = [];
+    const fetchFn = vi.fn<EsploraFetch>((url) => {
+      if (url.endsWith(`/block/${hash}`)) return Promise.resolve(new Response(JSON.stringify({ id: hash, tx_count: 125 })));
+      pages.push(url);
+      return Promise.resolve(new Response(padded));
+    });
+    const c = new EsploraClient({ baseUrl: BASE, fetchFn });
+    expect(await result(c.blockTxs(hash))).toBe('INVALID_RESPONSE');
+    expect(pages).toHaveLength(4);
+  }, 60_000);
 });
