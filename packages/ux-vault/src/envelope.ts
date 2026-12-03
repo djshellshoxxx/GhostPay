@@ -11,8 +11,12 @@ export interface KdfPolicy {
 
 /** Production defaults (OWASP 2023 PBKDF2-HMAC-SHA256 guidance is 600k). */
 export const DEFAULT_KDF: KdfPolicy = { iterations: 600_000, minIterations: 210_000 };
-/** Upper bound so a tampered header cannot force an unbounded KDF (DoS). */
-export const MAX_ITERATIONS = 10_000_000;
+/**
+ * Upper bound so a tampered header cannot force a long KDF before authentication (DoS). Every GhostPay writer since the
+ * first merged one (ca30bf82, PR #24) has used DEFAULT_KDF (600,000); `checkPolicy` keeps writers at or below this
+ * bound, so no file a GhostPay writer can produce is refused. Was 10,000,000 (~1.7 s of PBKDF2 per forged header).
+ */
+export const MAX_ITERATIONS = 1_000_000;
 /** Hard cap on accepted blob size (bytes). */
 export const MAX_BLOB_BYTES = 16 * 1024 * 1024;
 
