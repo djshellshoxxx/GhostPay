@@ -208,7 +208,7 @@ export async function syncPool(rpc: PoolRpc, pool: Address, fromBlock: bigint, o
     const checkpoint = depth > 0n ? (back < 0n ? -1n : back) : st.lastBlock;
     // Do not report a mirror ahead of the observed head as synchronized, or rewind on a failed head lookup. A head below
     // the checkpoint is a provider that has not seen blocks the mirror already holds: retryable, not a root mismatch.
-    if (head < checkpoint) fail('RPC_BEHIND', 'RPC head is behind the recovery checkpoint; the provider is lagging, retry later');
+    if (head < checkpoint) fail('RPC_BEHIND', 'the RPC reports a head behind the synced mirror (lagging or misreporting provider); retry or use another RPC');
     if (depth > 0n) st.rollbackTo(checkpoint);
   }
   let start = st.lastBlock + 1n;
@@ -238,8 +238,9 @@ export async function assertRootMatches(rpc: PoolRpc, st: SyncedPool): Promise<v
   const root = st.tree.root();
   if ((await rpc.isKnownRoot(st.pool, root)) !== true) {
     // Only classifies the refusal: an unknown root is never accepted. A head that cannot be read proves no lag.
-    const head = await rpc.getBlockNumber().catch(() => undefined);
-    if (typeof head === 'bigint' && head < st.lastBlock) fail('RPC_BEHIND', 'RPC head is behind the synced mirror; the provider is lagging, retry later');
+    // Promise.resolve().then also catches a synchronous throw or non-promise from a non-conforming PoolRpc.
+    const head = await Promise.resolve().then(() => rpc.getBlockNumber()).catch(() => undefined);
+    if (typeof head === 'bigint' && head < st.lastBlock) fail('RPC_BEHIND', 'the RPC reports a head behind the synced mirror (lagging or misreporting provider); retry or use another RPC');
     fail('ROOT_MISMATCH', 'local tree root is not known to the pool');
   }
   if (st.tree.root() !== root) fail('ROOT_MISMATCH', 'local tree changed during root check');
