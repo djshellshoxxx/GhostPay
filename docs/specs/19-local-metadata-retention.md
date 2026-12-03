@@ -55,10 +55,12 @@ Source: [issue #287](https://github.com/djshellshoxxx/GhostPay/issues/287) item 
   **Deferred past the beta (owner decision D4a, 2026-12-03; recorded in
   `docs/engineering/OWNER_DECISIONS_20261203.md`).** The whole erasure chain stays out of the beta: #383 (invoice
   registration time, vault v4), its port and review fixes in #840, #587 (receipt archive time, v5) and #609. All
-  their branches and refs are kept. Resume from #840 head `6c48da4c`. That head ports #383 onto main and adds the
-  review fixes: an import moves a vault to v4 only when the merged rows need it and only after a separate
-  acknowledgement, a committed cleanup is always reported, and every writing API refuses unknown versions without a
-  write.
+  their branches and refs are kept. Resume from #840 head `6c48da4c` (2026-12-03; the pin may move if #840's
+  unrelated dormant modules, P13 among them, are split out). Besides the #383 port and its review fixes, that head
+  also carries those unrelated dormant modules, which are not part of this deferral. The review fixes: an import
+  moves a vault to v4 only when the merged rows need it and only after a separate acknowledgement, and every
+  writing API refuses unknown versions without a write. That a committed cleanup is always reported is the stated
+  intent of those fixes; no test at that head was found that asserts it, so treat it as unverified until one does.
 
   On resumption it ships in two releases. A single release must not both write v4 and be the first build able to read it.
   1. **Reader release.** It opens v4 documents and v2 registrations (`registeredAt: null`), keeps them on v4 for
