@@ -160,7 +160,7 @@ function deriveSigner(prk: Uint8Array, mode: SignerMode, chainId: number | undef
 
 const PER_CHAIN_SIGNER_LINK = 'Invoices on the same chain still share one signer key, so they stay linkable through it.';
 const CHAIN_KEY_LINK =
-  'All invoices that use this chain key share one meta-address and one signer key, so they stay linkable through either; only invoices on other chains are kept apart.';
+  'All invoices that use this chain key share one meta-address and one signer key, so they stay linkable through either. Invoices on other chains get other keys, which only stops linking them by key.';
 const PAYMENT_LINK =
   'Payments still use the same router and payer wallet; sweeps to one destination re-link them; an out-of-band channel carrying two invoices links them.';
 

@@ -82,9 +82,9 @@ function addr(a: unknown): string {
  * 3. Send `calls[0]` (announce); send `calls[1]` (transfer) only after the announce receipt shows
  *    success.
  *
- * @throws {MetadataHardeningError} `UNSUPPORTED_CHAIN`, `INVALID_INPUT` (also when the stealth
- * address, token and announcer are not three different addresses), `LIMIT_EXCEEDED` (metadata over
- * 1024 bytes), `POLICY_REJECTED` if the announcer or any target equals the router.
+ * @throws {MetadataHardeningError} `UNSUPPORTED_CHAIN`, `INVALID_INPUT`, `LIMIT_EXCEEDED` (metadata
+ * over 1024 bytes), `POLICY_REJECTED` if the announcer or any target equals the router, or the
+ * stealth address, token and announcer are not three different addresses.
  * @security Testnet only. Builder output goes to the user's wallet for explicit approval.
  */
 export function buildDirectPayment(input: DirectPaymentInput): DirectPayment {

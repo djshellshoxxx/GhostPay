@@ -142,11 +142,15 @@ export function coarsenExpiry(requestedSec: number, opts: CoarseTimeOptions): nu
 /**
  * MH-INV-3 R2: rounds `quote.timestamp` DOWN to the grid; result <= now, so it is never in the
  * future. Does NOT hide the hour, or chain payment time.
+ *
+ * @throws {MetadataHardeningError} `INVALID_INPUT`, `UNSUPPORTED_CHAIN`, `LIMIT_EXCEEDED` when
+ * `tsSec` is past 9999-12-31T23:59:59Z (253402300799), the latest time invoice-schema accepts.
  */
 export function coarsenQuoteTimestamp(tsSec: number, nowSec: number, opts: CoarseTimeOptions): number {
   const g = grid(opts);
   requireInput(Number.isSafeInteger(tsSec) && tsSec >= 0 && Number.isSafeInteger(nowSec) && tsSec <= nowSec, 'timestamp must be <= now');
-  return Number((BigInt(tsSec) / g) * g); // never above `tsSec`, a safe integer
+  const t = BigInt(toInvoiceTime(BigInt(tsSec))); // a time invoice-schema refuses is refused, as in coarsenExpiry
+  return Number((t / g) * g); // never above `tsSec`, a safe integer
 }
 
 /**
