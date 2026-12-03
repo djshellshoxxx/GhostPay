@@ -9,6 +9,10 @@ import type { ScanMatch } from './scanClient';
 export const PRIVATE_SCAN_SLOT_PREFIX = 'ghostpay.scan.checkpoint.v5.';
 export const PRIVATE_SCAN_MAX_MATCHES = 10_000;
 export const PRIVATE_SCAN_MAX_PLAINTEXT_BYTES = 2_000_000;
+/** Persisted router-only (narrowed) block warnings; beyond this the list is trimmed and flagged, never fatal. */
+export const PRIVATE_SCAN_MAX_ROUTER_ONLY = 1000;
+/** Room kept for the cursor, router-only list and envelope fields when fitting observations into the plaintext cap. */
+const FIT_OVERHEAD_BYTES = 64_000;
 const MAX_ENVELOPE_BYTES = PRIVATE_SCAN_MAX_PLAINTEXT_BYTES * 2 + 512;
 const MAX_METADATA_BYTES = 4096;
 const MAX_BLOCK = 10_000_000_000n;
@@ -35,6 +39,10 @@ export interface PrivateScanState {
   readonly matches: readonly ScanMatch[];
   readonly startBlock: bigint;
   readonly routerOnlyBlocks?: readonly bigint[];
+  /** Some observations did not fit the journal limits and were not saved (a full rescan finds them again). */
+  readonly matchesTruncated?: true;
+  /** More narrowed blocks than PRIVATE_SCAN_MAX_ROUTER_ONLY: only the first ones are listed. */
+  readonly routerOnlyTruncated?: true;
 }
 
 export type ScanStateErrorCode = 'invalid' | 'conflict' | 'limit' | 'stale' | 'unavailable';
@@ -124,7 +132,8 @@ interface SavedMatch {
   readonly stealthAddress: Address;
   readonly caller: Address;
   readonly ephemeralPublicKey: string;
-  readonly metadata: string;
+  /** Older journals only. New records omit it: replay re-reads the announcement, and its size is attacker-chosen. */
+  readonly metadata?: string;
   readonly blockNumber: string;
   readonly blockHash: Hex;
   readonly logIndex: number;
@@ -135,15 +144,17 @@ interface SavedMatch {
 
 function matchFrom(value: unknown, scope: PrivateScanScope): ScanMatch {
   if (!object(value)) return fail('invalid');
-  const expected = ['blockHash', 'blockNumber', 'caller', 'ephemeralPublicKey', 'logIndex', 'metadata', 'schemeId', 'stealthAddress', 'tagMatches'];
+  const expected = ['blockHash', 'blockNumber', 'caller', 'ephemeralPublicKey', 'logIndex', 'schemeId', 'stealthAddress', 'tagMatches'];
+  if (value.metadata !== undefined) expected.push('metadata');
   if (value.transactionHash !== undefined) expected.push('transactionHash');
   if (value.blockTimestamp !== undefined) expected.push('blockTimestamp');
   if (!exact(value, expected.sort().join('|')) || value.schemeId !== '1' || typeof value.tagMatches !== 'boolean' ||
       typeof value.logIndex !== 'number' || !Number.isSafeInteger(value.logIndex) || value.logIndex < 0 || value.logIndex > 0xffffff ||
       typeof value.ephemeralPublicKey !== 'string' || !/^0x0[23][0-9a-f]{64}$/.test(value.ephemeralPublicKey) ||
-      typeof value.metadata !== 'string') return fail('invalid');
-  if (value.metadata.length > MAX_METADATA_BYTES * 2 + 2) return fail('limit');
-  if (!/^0x(?:[0-9a-f]{2})+$/.test(value.metadata)) return fail('invalid');
+      (value.metadata !== undefined && typeof value.metadata !== 'string')) return fail('invalid');
+  // Legacy records may carry metadata. Oversized metadata is ignored, never a reason to refuse the whole journal.
+  const legacyMetadata = typeof value.metadata === 'string' && value.metadata.length <= MAX_METADATA_BYTES * 2 + 2 ? value.metadata : undefined;
+  if (legacyMetadata !== undefined && !/^0x(?:[0-9a-f]{2})+$/.test(legacyMetadata)) return fail('invalid');
   try { parseCompressedPoint(hexToBytes(value.ephemeralPublicKey.slice(2))); } catch { return fail('invalid'); }
   if (value.blockTimestamp !== undefined && (typeof value.blockTimestamp !== 'string' ||
       !/^(0|[1-9][0-9]{0,19})$/.test(value.blockTimestamp))) return fail('invalid');
@@ -152,13 +163,13 @@ function matchFrom(value: unknown, scope: PrivateScanScope): ScanMatch {
   const blockHash = hash(value.blockHash);
   const announcement: ScannedAnnouncement = {
     schemeId: 1n, stealthAddress, caller, blockNumber: integer(value.blockNumber), blockHash,
-    ephemeralPublicKey: value.ephemeralPublicKey, metadata: value.metadata, logIndex: value.logIndex,
+    ephemeralPublicKey: value.ephemeralPublicKey, metadata: legacyMetadata ?? '0x', logIndex: value.logIndex,
     id: `${blockHash}:${String(value.logIndex)}`,
     ...(value.transactionHash === undefined ? {} : { transactionHash: hash(value.transactionHash) }),
     ...(value.blockTimestamp === undefined ? {} : { blockTimestamp: value.blockTimestamp }),
   };
   let metadata: ParsedMetadata | undefined;
-  try { metadata = parseMetadata(announcement.metadata); } catch { metadata = undefined; }
+  try { metadata = legacyMetadata === undefined ? undefined : parseMetadata(legacyMetadata); } catch { metadata = undefined; }
   // Decryption proves local integrity, not current canonical-chain or payment evidence. The caller replays these blocks.
   return { chainId: scope.chainId, announcement, stealthAddress, metadata, viaRouter: caller === scope.router, tagMatches: value.tagMatches, receipt: 'claimed' };
 }
@@ -169,7 +180,7 @@ function savedMatch(match: ScanMatch, scope: PrivateScanScope): SavedMatch {
       a.id !== `${a.blockHash}:${String(a.logIndex)}` || a.schemeId !== 1n || typeof a.blockNumber !== 'bigint') return fail('invalid');
   const saved: SavedMatch = {
     schemeId: '1', stealthAddress: address(a.stealthAddress), caller: address(a.caller),
-    ephemeralPublicKey: a.ephemeralPublicKey, metadata: a.metadata, blockNumber: a.blockNumber.toString(),
+    ephemeralPublicKey: a.ephemeralPublicKey, blockNumber: a.blockNumber.toString(),
     blockHash: a.blockHash, logIndex: a.logIndex, tagMatches: match.tagMatches,
     ...(a.transactionHash === undefined ? {} : { transactionHash: a.transactionHash }),
     ...(a.blockTimestamp === undefined ? {} : { blockTimestamp: a.blockTimestamp }),
@@ -179,9 +190,14 @@ function savedMatch(match: ScanMatch, scope: PrivateScanScope): SavedMatch {
 }
 
 function stateFrom(value: unknown, scope: PrivateScanScope): PrivateScanState {
-  if (!object(value) || !exact(value, 'cursor|matches|routerOnlyBlocks|startBlock') || !Array.isArray(value.matches) ||
-      !Array.isArray(value.routerOnlyBlocks)) return fail('invalid');
-  if (value.matches.length > PRIVATE_SCAN_MAX_MATCHES || value.routerOnlyBlocks.length > 1000) return fail('limit');
+  if (!object(value)) return fail('invalid');
+  const keys = ['cursor', 'matches', 'routerOnlyBlocks', 'startBlock'];
+  if (value.matchesTruncated !== undefined) keys.push('matchesTruncated');
+  if (value.routerOnlyTruncated !== undefined) keys.push('routerOnlyTruncated');
+  if (!exact(value, keys.sort().join('|')) || !Array.isArray(value.matches) || !Array.isArray(value.routerOnlyBlocks) ||
+      (value.matchesTruncated !== undefined && value.matchesTruncated !== true) ||
+      (value.routerOnlyTruncated !== undefined && value.routerOnlyTruncated !== true)) return fail('invalid');
+  if (value.matches.length > PRIVATE_SCAN_MAX_MATCHES || value.routerOnlyBlocks.length > PRIVATE_SCAN_MAX_ROUTER_ONLY) return fail('limit');
   const startBlock = integer(value.startBlock);
   const cursor = cursorFrom(value.cursor, startBlock);
   const seen = new Set<string>();
@@ -193,12 +209,46 @@ function stateFrom(value: unknown, scope: PrivateScanScope): PrivateScanState {
   });
   const routerOnlyBlocks = value.routerOnlyBlocks.map((block: unknown) => integer(block));
   if (new Set(routerOnlyBlocks).size !== routerOnlyBlocks.length) return fail('invalid');
-  return { startBlock, cursor, matches, ...(routerOnlyBlocks.length === 0 ? {} : { routerOnlyBlocks }) };
+  return {
+    startBlock, cursor, matches, ...(routerOnlyBlocks.length === 0 ? {} : { routerOnlyBlocks }),
+    ...(value.matchesTruncated === true ? { matchesTruncated: true as const } : {}),
+    ...(value.routerOnlyTruncated === true ? { routerOnlyTruncated: true as const } : {}),
+  };
+}
+
+/**
+ * Trims a state to the journal limits so a save never fails, and never blocks cursor progress, because of what other
+ * people post on chain. Router-posted and verified observations are kept first; trimmed parts are flagged for the UI.
+ * Dropped observations stay listed for the page and a full rescan finds them again.
+ */
+export function fitPrivateScanState(state: PrivateScanState, scope: PrivateScanScope): PrivateScanState {
+  const rank = (m: ScanMatch): number => (m.viaRouter ? 0 : 2) + (m.receipt === 'verified' ? 0 : 1);
+  const order = state.matches.map((match, index) => ({ match, index })).sort((x, y) => rank(x.match) - rank(y.match) || x.index - y.index);
+  const keep = new Set<number>();
+  let size = 0;
+  for (const { match, index } of order) {
+    if (keep.size >= PRIVATE_SCAN_MAX_MATCHES) break;
+    const bytes = JSON.stringify(savedMatch(match, scope)).length + 1;
+    if (size + bytes > PRIVATE_SCAN_MAX_PLAINTEXT_BYTES - FIT_OVERHEAD_BYTES) continue;
+    size += bytes;
+    keep.add(index);
+  }
+  const matches = state.matches.filter((_, index) => keep.has(index));
+  const routerOnly = state.routerOnlyBlocks ?? [];
+  const routerOnlyBlocks = routerOnly.slice(0, PRIVATE_SCAN_MAX_ROUTER_ONLY);
+  const matchesTruncated = state.matchesTruncated === true || matches.length < state.matches.length;
+  const routerOnlyTruncated = state.routerOnlyTruncated === true || routerOnlyBlocks.length < routerOnly.length;
+  return {
+    cursor: state.cursor, startBlock: state.startBlock, matches,
+    ...(routerOnlyBlocks.length === 0 ? {} : { routerOnlyBlocks }),
+    ...(matchesTruncated ? { matchesTruncated: true as const } : {}),
+    ...(routerOnlyTruncated ? { routerOnlyTruncated: true as const } : {}),
+  };
 }
 
 function encodeState(state: PrivateScanState, scope: PrivateScanScope, scopeDigest: string): Uint8Array<ArrayBuffer> {
   if (!Array.isArray(state.matches) || state.matches.length > PRIVATE_SCAN_MAX_MATCHES ||
-      (state.routerOnlyBlocks?.length ?? 0) > 1000) return fail('limit');
+      (state.routerOnlyBlocks?.length ?? 0) > PRIVATE_SCAN_MAX_ROUTER_ONLY) return fail('limit');
   if (typeof state.startBlock !== 'bigint' || typeof state.cursor.nextBlock !== 'bigint') return fail('invalid');
   const startBlock = integer(state.startBlock.toString());
   const cursor = { nextBlock: state.cursor.nextBlock.toString(), ...(state.cursor.last === undefined ? {} : {
@@ -221,7 +271,11 @@ function encodeState(state: PrivateScanState, scope: PrivateScanScope, scopeDige
     if (size > PRIVATE_SCAN_MAX_PLAINTEXT_BYTES) return fail('limit');
     return saved;
   });
-  const saved = { startBlock: startBlock.toString(), cursor, matches, routerOnlyBlocks };
+  const saved = {
+    startBlock: startBlock.toString(), cursor, matches, routerOnlyBlocks,
+    ...(state.matchesTruncated === true ? { matchesTruncated: true } : {}),
+    ...(state.routerOnlyTruncated === true ? { routerOnlyTruncated: true } : {}),
+  };
   const plain = text.encode(JSON.stringify({ version: 1, scope: scopeDigest, state: saved }));
   if (plain.length > PRIVATE_SCAN_MAX_PLAINTEXT_BYTES) { plain.fill(0); return fail('limit'); }
   return plain;

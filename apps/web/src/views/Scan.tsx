@@ -21,7 +21,7 @@ import { captureSessionGuard, revealViewingKey, subscribeSession } from '../lib/
 import { recordFromObservedMatch } from '../lib/reconciliationLedger';
 import { subscribeAppLock } from '../lib/appLock';
 import { createCurrentReconciliationVault } from '../lib/reconciliationVault';
-import { ScanStateError, type PrivateScanScope, type PrivateScanState, type PrivateScanVault } from '../lib/privateScanStore';
+import { fitPrivateScanState, ScanStateError, type PrivateScanScope, type PrivateScanState, type PrivateScanVault } from '../lib/privateScanStore';
 import { openCurrentPrivateScanVault, subscribePrivateScanInvalidation } from '../lib/privateScanLifecycle';
 import { indexedDbRefused } from '../lib/browserChecks';
 import { loadSettings, SETTINGS_KEY } from '../lib/settings';
@@ -523,6 +523,7 @@ export function Scan(): ReactNode {
           setRouterOnlyBlocks(allRouterOnly(blocks));
         };
         const persist = privateVault;
+        const fitScope = privateScope;
         // Only a copy of the viewing key leaves the session, and runScan wipes it; spending and signing keys stay boxed.
         const viewingKey = revealViewingKey();
         const withReconciliation = async (action: (vault: Awaited<ReturnType<typeof createCurrentReconciliationVault>>) => Promise<void>): Promise<void> => {
@@ -565,11 +566,14 @@ export function Scan(): ReactNode {
             onCheckpoint: async (nextCursor, matches, narrowedBlocks) => {
               assertScopeCurrent();
               if (nextCursor.nextBlock < historyStart) historyStart = nextCursor.nextBlock;
-              const next: PrivateScanState = {
+              if (fitScope === undefined) throw new ScanStateError('stale');
+              // Trimmed to the journal limits, never refused: what others post on chain must not stop durable progress.
+              const next: PrivateScanState = fitPrivateScanState({
                 cursor: nextCursor, matches: [...matches], startBlock: historyStart,
                 routerOnlyBlocks: allRouterOnly(narrowedBlocks),
-              };
-              if ((next.routerOnlyBlocks?.length ?? 0) > 1000) throw new ScanStateError('limit');
+                ...(savedState?.matchesTruncated === true ? { matchesTruncated: true as const } : {}),
+                ...(savedState?.routerOnlyTruncated === true ? { routerOnlyTruncated: true as const } : {}),
+              }, fitScope);
               await awaitCurrent(() => persist.save(next));
               assertScopeCurrent();
               if (contextAtStart !== undefined) setPrivateData({ context: contextAtStart, state: next });
@@ -791,6 +795,8 @@ export function Scan(): ReactNode {
         <p>{t(PRIVATE_SCAN_STATUS_KEYS[displayedPrivateStatus], { block: checkpointBlock?.toString() ?? '' })}</p>
         {checkpointBlock !== undefined && <p>{t('scan.checkpoint.last', { block: checkpointBlock.toString() })}</p>}
         {savedPrivateState !== undefined && <p>{t('scan.checkpoint.saved', { count: String(savedPrivateState.matches.length) })}</p>}
+        {savedPrivateState?.matchesTruncated === true && <Notice kind="warn">{t('scan.checkpoint.matchesTruncated')}</Notice>}
+        {savedPrivateState?.routerOnlyTruncated === true && <Notice kind="warn">{t('scan.checkpoint.routerOnlyTruncated', { limit: '1000' })}</Notice>}
         {sessionOnly ? <Notice kind="warn">{t('scan.checkpoint.sessionOnly')}</Notice> : <p className="hint">{t('scan.checkpoint.privacy')}</p>}
       </div>}
       <details className="panel">

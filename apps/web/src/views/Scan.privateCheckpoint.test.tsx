@@ -422,7 +422,29 @@ describe('private seller checkpoint UI', () => {
     expect(screen.getByText(/Block 120 held more announcements/)).toBeTruthy();
   });
 
-  it('stops instead of truncating accumulated incomplete-coverage history', async () => {
+  it('keeps the cursor moving and finds a later payment after an attacker-sized announcement for this seller', async () => {
+    const pub = importSession(KEYS);
+    // Anyone can post an announcement for a seller's derived address with oversized metadata.
+    const hostile = makeLog({ announcer: FAKE_ANNOUNCER, metaAddress: pub.metaAddress, block: 100, index: 0, caller: `0x${'7'.repeat(40)}`, padMetadataBytes: 64 * 1024 });
+    const later = makeLog({ announcer: FAKE_ANNOUNCER, metaAddress: pub.metaAddress, block: 300, index: 0, caller: `0x${'8'.repeat(40)}`, amount: 2_500_000n });
+    const rpc = chainWithLogs(84532, 500, [hostile.log, later.log]);
+    const saved = memoryStore();
+    const legacy = { load: vi.fn(() => undefined), save: vi.fn(), clear: vi.fn() };
+    const services = makeServices({ loadManifest: loaded, createRpc: () => Promise.resolve(withManifestChain(rpc)), createScanWorker: () => new InlineWorker(), checkpoints: legacy, privateScanStore: saved.store });
+    const { user, view } = await open(services);
+    await user.click(screen.getByRole('button', { name: 'Start scan' }));
+    await screen.findByText(/Finished\./);
+    expect(screen.getByText(later.stealthAddress)).toBeTruthy();
+    expect(screen.queryByText(/safety limit/)).toBeNull();
+    const journal = [...saved.data.values()].find((value) => value.includes('ciphertext'));
+    expect(journal).toBeDefined();
+    expect(journal!.length).toBeLessThan(32 * 1024);
+    view.unmount();
+    await open(services);
+    expect(await screen.findByText(/2 saved payment observations/)).toBeTruthy();
+  });
+
+  it('keeps advancing past the narrowed-block cap and flags the trimmed coverage list instead of stopping', async () => {
     const s = setup();
     let runs = 0;
     vi.spyOn(scanClient, 'runScan').mockImplementation(async (p) => {
@@ -439,9 +461,10 @@ describe('private seller checkpoint UI', () => {
     await screen.findByText(/Finished\./);
     const before = [...s.saved.data.entries()];
     await user.click(screen.getByRole('button', { name: 'Start scan' }));
-    expect((await screen.findByRole('alert')).textContent).toMatch(/safety limit/);
-    expect([...s.saved.data.entries()]).toEqual(before);
-    expect(screen.queryByText(/Finished\./)).toBeNull();
+    // A flooded chain must not stop durable progress: the journal advances, the list is trimmed and flagged.
+    await waitFor(() => expect([...s.saved.data.entries()]).not.toEqual(before));
+    expect(await screen.findByText(/More than 1000 blocks were too large to read whole/)).toBeTruthy();
+    expect(screen.queryByText(/safety limit/)).toBeNull();
   });
 
   it('offers reload after a conflicting checkpoint write and safely retries', async () => {

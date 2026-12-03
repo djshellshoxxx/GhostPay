@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { Address, Hex } from '@ghostpay/chain-adapters';
 import type { ScanMatch } from './scanClient';
 import type { ReconciliationVaultStore } from './reconciliationVault';
-import { PrivateScanVault, PRIVATE_SCAN_MAX_MATCHES, isPrivateScanTombstone, ScanStateError, type PrivateScanScope, type PrivateScanState } from './privateScanStore';
+import { fitPrivateScanState, PrivateScanVault, PRIVATE_SCAN_MAX_MATCHES, isPrivateScanTombstone, ScanStateError, type PrivateScanScope, type PrivateScanState } from './privateScanStore';
 import { captureSessionGuard, clearSession, importSession } from './session';
 
 const DOMAIN = 'GhostPay/EVM/private-scan/v5';
@@ -74,7 +74,8 @@ describe('encrypted private seller scan journal', () => {
     expect(await vault.load()).toBeUndefined();
     await vault.save(sample()); vault.lock();
     const restored = await open(store);
-    expect(await restored.load()).toEqual({ ...sample(), matches: [{ ...MATCH, receipt: 'claimed' }] });
+    // Announcement metadata is not journaled (replay re-reads it), so it comes back empty.
+    expect(await restored.load()).toEqual({ ...sample(), matches: [{ ...MATCH, announcement: { ...MATCH.announcement, metadata: '0x' }, receipt: 'claimed' }] });
   });
 
   it('stores only an opaque private slot, encryption parameters and ciphertext', async () => {
@@ -280,25 +281,56 @@ describe('encrypted private seller scan journal', () => {
     }
   });
 
-  it('bounds metadata, discovery count, and schema fields before encryption', async () => {
+  it('bounds discovery count and schema fields before encryption, and never journals attacker-sized metadata', async () => {
     const store = new Store(); const vault = await open(store); await vault.load();
     const reserved = entry(store)[1];
     await expect(vault.save({ ...sample(), matches: Array.from({ length: PRIVATE_SCAN_MAX_MATCHES + 1 }, () => MATCH) })).rejects.toMatchObject({ code: 'limit' });
-    await expect(vault.save({ ...sample(), matches: [{ ...MATCH, announcement: { ...MATCH.announcement, metadata: `0x${'aa'.repeat(4097)}` } }] })).rejects.toMatchObject({ code: 'limit' });
     await expect(vault.save({ ...sample(), matches: [{ ...MATCH, chainId: 1 }] })).rejects.toMatchObject({ code: 'invalid' });
     expect(entry(store)[1]).toBe(reserved);
     expect(isPrivateScanTombstone(reserved)).toBe(true);
+    // Anyone can post an announcement with oversized metadata for a seller's address: it must not block the journal.
+    await vault.save({ ...sample(), matches: [{ ...MATCH, announcement: { ...MATCH.announcement, metadata: `0x${'aa'.repeat(64 * 1024)}` } }] });
+    expect(entry(store)[1].length).toBeLessThan(8192);
+    expect((await vault.load())?.matches[0]?.announcement.metadata).toBe('0x');
   });
 
-  it('round-trips a large bounded journal and refuses an over-cap document without advancing', async () => {
+  it('still opens a legacy journal record with metadata, ignoring oversized legacy metadata', async () => {
     const store = new Store(); const vault = await open(store); await vault.load();
-    const matches = (length: number): ScanMatch[] => Array.from({ length }, (_, index) => ({
-      ...MATCH, announcement: { ...MATCH.announcement, logIndex: index, id: `${HASH}:${String(index)}`, metadata: `0x${'ab'.repeat(4096)}` },
+    await vault.save(sample());
+    editPlaintext(store, (value) => {
+      const state = value['state'] as { matches: Record<string, unknown>[] };
+      state.matches[0]!['metadata'] = `0x${'ab'.repeat(5000)}`;
+    });
+    expect((await vault.load())?.matches[0]?.announcement.metadata).toBe('0x');
+    editPlaintext(store, (value) => {
+      const state = value['state'] as { matches: Record<string, unknown>[] };
+      state.matches[0]!['metadata'] = '0x01';
+    });
+    expect((await vault.load())?.matches[0]?.announcement.metadata).toBe('0x01');
+  });
+
+  it('round-trips a large journal; a raw over-cap save is refused, the fitted state saves and is flagged', async () => {
+    const store = new Store(); const vault = await open(store); await vault.load();
+    const matches = (length: number, viaRouter: (index: number) => boolean = () => true): ScanMatch[] => Array.from({ length }, (_, index) => ({
+      ...MATCH, viaRouter: viaRouter(index), receipt: viaRouter(index) ? 'verified' : 'claimed',
+      announcement: { ...MATCH.announcement, logIndex: index, id: `${HASH}:${String(index)}`, metadata: `0x${'ab'.repeat(4096)}` },
     }));
-    await vault.save({ ...sample(), matches: matches(200) });
-    expect((await vault.load())?.matches).toHaveLength(200);
+    await vault.save({ ...sample(), matches: matches(300) });
+    expect((await vault.load())?.matches).toHaveLength(300);
     const before = entry(store)[1];
-    await expect(vault.save({ ...sample(), matches: matches(300) })).rejects.toMatchObject({ code: 'limit' });
+    const flood = matches(PRIVATE_SCAN_MAX_MATCHES, (index) => index % 50 === 0);
+    await expect(vault.save({ ...sample(), matches: flood })).rejects.toMatchObject({ code: 'limit' });
     expect(entry(store)[1]).toBe(before);
+    const fitted = fitPrivateScanState({ ...sample(), matches: flood, routerOnlyBlocks: Array.from({ length: 1001 }, (_, i) => BigInt(i)) }, SCOPE);
+    expect(fitted.matchesTruncated).toBe(true);
+    expect(fitted.routerOnlyTruncated).toBe(true);
+    expect(fitted.routerOnlyBlocks).toHaveLength(1000);
+    // Router-posted, verified observations are kept first.
+    expect(fitted.matches.filter((m) => m.viaRouter)).toHaveLength(PRIVATE_SCAN_MAX_MATCHES / 50);
+    await vault.save(fitted);
+    const loaded = await vault.load();
+    expect(loaded?.matchesTruncated).toBe(true);
+    expect(loaded?.routerOnlyTruncated).toBe(true);
+    expect(loaded?.matches.length).toBe(fitted.matches.length);
   });
 });

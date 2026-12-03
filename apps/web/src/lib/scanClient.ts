@@ -301,11 +301,9 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
   const retainCoverage = (blocks: readonly bigint[]): void => {
     for (const block of blocks) {
       if (routerOnlyBlocks.has(block)) continue;
-      if (routerOnlyBlocks.size >= 1000) {
-        // Durable history must not silently lose knowledge that a completed range was only partially scanned.
-        if (p.onCheckpoint !== undefined) throw new UserFacingError({ key: 'scan.checkpoint.limit' });
-        continue;
-      }
+      // Bounded list. One entry beyond the persisted cap is kept so the journal can flag the overflow; a flooded chain
+      // must never stop the scan or block durable progress.
+      if (routerOnlyBlocks.size > 1000) continue;
       routerOnlyBlocks.add(block);
     }
   };

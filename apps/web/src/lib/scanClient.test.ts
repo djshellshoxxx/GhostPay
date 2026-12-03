@@ -1014,22 +1014,26 @@ describe('announcement spam and a second RPC (L4-01, L3-F2)', () => {
     }
   });
 
-  it('stops before committing a page that would silently drop the 1001st coverage warning', async () => {
+  it('keeps scanning past 1000 narrowed blocks, reporting one more so the journal can flag the overflow', async () => {
     const s = setup();
-    const base = chainWith(1001, []);
+    const base = chainWith(1101, []);
     const committed: { cursor: ScanCursor; blocks: readonly bigint[] }[] = [];
     const client = { ...base, getLogs: (f: LogFilter) => f.topics.length === 2
       ? Promise.reject(tooBig()) : base.getLogs(f) };
-    await expect(scan(s, {
-      client, maxPages: 200,
+    const result = await scan(s, {
+      client, maxPages: 400,
       onCheckpoint: (cursor, _matches, blocks) => {
         committed.push({ cursor, blocks });
         return Promise.resolve();
       },
-    })).rejects.toMatchObject({ translation: { key: 'scan.checkpoint.limit' } });
+    });
     expect(committed.length).toBeGreaterThan(0);
-    expect(committed.every((entry) => entry.blocks.length <= 1000)).toBe(true);
-    expect(committed.at(-1)?.cursor.nextBlock).toBeLessThanOrEqual(1000n);
+    // Bounded: the cap plus one marker entry, never the whole flooded range.
+    expect(committed.every((entry) => entry.blocks.length <= 1001)).toBe(true);
+    expect(committed.at(-1)?.blocks.length).toBe(1001);
+    // Durable progress continues past the cap.
+    expect(committed.at(-1)!.cursor.nextBlock).toBeGreaterThan(1001n);
+    expect(result.cursor.nextBlock).toBeGreaterThan(1001n);
   });
 
   it('scans the router lane of a block too large for one response, reports it, and compares it the same way', async () => {
