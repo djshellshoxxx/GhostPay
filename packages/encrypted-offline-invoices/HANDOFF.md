@@ -26,7 +26,9 @@ Experimental, dormant, unmerged. Fixture-only evidence. Not audited, qualified, 
 | fc532106 | Chromium evidence for fa86d2a4, matrix totals, this handoff    |
 | 81b633b2 | repair packet 8 (independent verification of packet 7)         |
 | ea3db1ca | Chromium evidence for 81b633b2, matrix totals                  |
-| (head)   | this handoff                                                   |
+| 367ef017 | handoff at packet 8                                            |
+| 439af2f1 | repair packet 9 (independent verification of packet 8)         |
+| (head)   | Chromium evidence for 439af2f1, matrix totals, this handoff    |
 
 ## Owned paths
 
@@ -35,11 +37,11 @@ Experimental, dormant, unmerged. Fixture-only evidence. Not audited, qualified, 
   regenerated `.claude/skills/ghostpay-package-map/PACKAGE_MAP.md` and the `ACTIVE_WORK.md` claim. Nothing else in
   the repository was changed.
 
-## Results at 81b633b2
+## Results at 439af2f1
 
 | Check                                                          | Result                                                         |
 | -------------------------------------------------------------- | -------------------------------------------------------------- |
-| `npm test -w @ghostpay/encrypted-offline-invoices`             | 366/366 pass, 9 files; coverage 97.9/97/100/99.14              |
+| `npm test -w @ghostpay/encrypted-offline-invoices`             | 368/368 pass, 9 files; coverage 97.91/96.76/100/99.15          |
 | `tsc --noEmit`, eslint, prettier (src, docs)                   | clean                                                          |
 | `node --test scripts/tests/lean-core-reachability.test.mjs`    | 4/4 pass (package not reachable from apps/web or relayer)      |
 | `node scripts/agent/package-map.mjs --check`                   | current                                                        |
@@ -83,7 +85,12 @@ PR CI is red on inherited base failures from #828 (`index.html: unexpected origi
 - Independent verification of packet 6: findings R1-R4 plus re-entrant registry disposal and the parsed-URL check
   fixed in fa86d2a4 (repair packet 7).
 - Independent verification of packet 7: P1-P8 ordering and re-entrancy findings (one low regression, P2) fixed in
-  81b633b2 (repair packet 8); the reviewer's probes all pass. Narrow verification of packet 8: in progress.
+  81b633b2 (repair packet 8); the reviewer's probes all pass.
+- Independent verification of packet 8: all nine claims fixed, no cleanup leaks; verdict converged except one low
+  finding (N1, wrong code for an abort after delivery). Fixed in 439af2f1 (repair packet 9) by recording each
+  signal's own code rather than the suggested snapshot, which would have reported success for a preview abort seen
+  before the result. Packet 9 is covered by the reviewer's probes and a regression test; it has not had its own
+  independent re-review.
 - Every finding was reproduced or confirmed by reading the code, fixed test-first, and the reviewer's probe
   re-run. No reviewer reviewed its own work.
 

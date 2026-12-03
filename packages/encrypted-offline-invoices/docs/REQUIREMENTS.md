@@ -2,8 +2,8 @@
 
 Status words:
 
-- **verified**: a named passing test in this package covers it. All 366 tests in the 9 test files passed on commit
-  81b633b2 (statement/branch/function/line coverage 97.9/97/100/99.14).
+- **verified**: a named passing test in this package covers it. All 368 tests in the 9 test files passed on commit
+  439af2f1 (statement/branch/function/line coverage 97.91/96.76/100/99.15).
 - **partial**: part is covered here, the rest is missing or belongs to the consumer.
 - **missing**: not implemented or not tested.
 - **blocked**: cannot be done in this environment.
@@ -11,7 +11,7 @@ Status words:
 - **out-of-scope**: enforced by the consumer, not by this package. Reason in Notes.
 
 Test files below are in `src/`. Evidence is fixture-only. Nothing here is audited, qualified or released.
-Browser evidence is [`browser/RESULTS.md`](../browser/RESULTS.md): Chromium 158.0.8127.36, every check PASS on commit 81b633b2 (59 checks per pass; desktop
+Browser evidence is [`browser/RESULTS.md`](../browser/RESULTS.md): Chromium 158.0.8127.36, every check PASS on commit 439af2f1 (59 checks per pass; desktop
 online after load, desktop offline, Pixel 7 device emulation with 4x CPU throttling). Emulation is not a physical
 device. Firefox, WebKit and physical devices are BLOCKED: not installed.
 
@@ -79,5 +79,5 @@ device. Firefox, WebKit and physical devices are BLOCKED: not installed.
 
 - Independent review of secret flow and threat model: pending.
 - Firefox, WebKit and physical devices: BLOCKED, not installed.
-- Chromium results: PASS on 81b633b2 (browser/RESULTS.md). Emulated mobile only.
+- Chromium results: PASS on 439af2f1 (browser/RESULTS.md). Emulated mobile only.
 - Any live-chain or wallet check: not run.
