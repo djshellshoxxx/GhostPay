@@ -157,9 +157,12 @@ export class FakeChain implements ChainClient {
   public readPermitState(): Promise<PermitTokenState> {
     return this.rpcDown ? Promise.reject(new Error('down')) : Promise.resolve(this.permitState);
   }
-  public getReceipt(): Promise<MinedReceipt | null> {
+  /** Per-hash lookup results; a hash without an entry falls back to {@link lookup}. */
+  public readonly lookupByHash = new Map<Hex, MinedReceipt | null>();
+  public getReceipt(hash?: Hex): Promise<MinedReceipt | null> {
     this.lookups += 1;
-    return this.rpcDown ? Promise.reject(new Error('down')) : Promise.resolve(this.lookup);
+    if (this.rpcDown) return Promise.reject(new Error('down'));
+    return Promise.resolve(hash !== undefined && this.lookupByHash.has(hash) ? (this.lookupByHash.get(hash) ?? null) : this.lookup);
   }
 }
 

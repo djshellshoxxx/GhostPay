@@ -179,7 +179,7 @@ interface ChainRuntime {
    * re-broadcast cannot succeed (the order's deadline). Unlike `pending` it is not capped or aged out by receipt lookups,
    * so an order evicted from the lookups is still refused (R2-6).
    */
-  readonly inflightOrders: Map<string, number>;
+  readonly inflightOrders: Map<string, { readonly until: number; readonly recordId: SentSweep['recordId'] }>;
   readonly reverts: RevertRate;
   /** At most one: while set, the lane refuses to send (`send_unsettled`), so no nonce is handed out twice or skipped. */
   unknownSend: UnknownSend | undefined;
@@ -227,6 +227,8 @@ export function lossCleanReserve(globalWei: bigint): bigint {
 const MAX_PENDING_RECEIPTS = 8;
 /** A timed-out sweep never found for this long is dropped: its budget day and loss window are over by then. */
 const PENDING_RECEIPT_MAX_AGE_MS = 86_400_000;
+/** A transaction mined at the very end of the order's deadline may still be reported a little later: keep its guard that long. */
+const INFLIGHT_DEADLINE_GRACE_MS = 120_000;
 
 /** Spec 04: costly failures tolerated per proven owner per window before sweeps are refused up front. */
 const OWNER_FAILURES_PER_WINDOW = 3;
@@ -439,7 +441,8 @@ export class RelayerService {
   private trackPending(rt: ChainRuntime, sent: SentSweep): void {
     if (sent.call !== undefined) {
       const deadlineMs = Number(sent.call.sweep.deadline) * 1000;
-      rt.inflightOrders.set(this.orderKey(sent.call), Number.isSafeInteger(deadlineMs) ? deadlineMs : this.now() + PENDING_RECEIPT_MAX_AGE_MS);
+      const until = Number.isSafeInteger(deadlineMs) ? deadlineMs + INFLIGHT_DEADLINE_GRACE_MS : this.now() + PENDING_RECEIPT_MAX_AGE_MS;
+      rt.inflightOrders.set(this.orderKey(sent.call), { until, recordId: sent.recordId });
     }
     rt.pending.push(sent);
     if (rt.pending.length > MAX_PENDING_RECEIPTS) {
@@ -823,7 +826,7 @@ export class RelayerService {
     // receipt, or a send reconciled as broadcast) looks unused. Refuse the same (owner, nonce) here, neutrally and before
     // anything is simulated, reserved or signed: a second transaction would only revert and cost the relayer gas.
     // Orders re-adopted after a restart carry no call (the journal keeps no owner), so they are not covered by this guard.
-    for (const [key, until] of rt.inflightOrders) if (until < this.now()) rt.inflightOrders.delete(key);
+    for (const [key, entry] of rt.inflightOrders) if (entry.until < this.now()) rt.inflightOrders.delete(key);
     const orderKey = this.orderKey(requested);
     if (rt.inflightOrders.has(orderKey)) throw new RelayerError(409, 'nonce_used');
 
@@ -1193,7 +1196,12 @@ export class RelayerService {
   /** Settles a mined sweep: returns unused budget and releases its loss reservations, or charges a mined revert. */
   private settleReceipt(rt: ChainRuntime, sent: SentSweep, r: MinedReceipt): void {
     const { cfg, budget } = rt;
-    if (sent.call !== undefined) rt.inflightOrders.delete(this.orderKey(sent.call));
+    // Only the send that set the entry clears it: a late receipt of an earlier, dropped send of the same order must not
+    // release the guard of the re-signed order that replaced it.
+    if (sent.call !== undefined) {
+      const key = this.orderKey(sent.call);
+      if (rt.inflightOrders.get(key)?.recordId === sent.recordId) rt.inflightOrders.delete(key);
+    }
     // Execution gas plus any OP Stack L1 data and operator fee. A receipt that should carry the extra fee but does not
     // (null) leaves the fee unknown: fail closed and treat the whole reservation as spent.
     const spent = r.extraFeeWei === null ? sent.reserved : r.gasUsed * sent.gasPrice + (r.extraFeeWei ?? 0n);

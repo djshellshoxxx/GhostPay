@@ -1,5 +1,5 @@
 const DAY_MS = 86_400_000;
-/** 2^256 - 1: 78 decimal digits, the most the state journal's wei field accepts. */
+/** 2^256 - 1: 78 decimal digits, within the 78-digit wei field the state journal accepts. */
 export const MAX_SPENT_WEI = 2n ** 256n - 1n;
 /** Wall/monotonic disagreement tolerated as clock slew (NTP) rather than a step. */
 const SLEW_TOLERANCE_MS = 600_000;

@@ -43,7 +43,7 @@ interface Node {
   /** Fails the next `getL1FeeUpperBound`/`getOperatorFee` call once, then recovers. */
   oracleFailOnce?: boolean;
   operatorFee?: bigint;
-  operatorMode?: 'ok' | 'revert' | 'revert32000' | 'internal' | 'timeout' | 'gasAllowance' | 'empty';
+  operatorMode?: 'ok' | 'revert' | 'revert32000' | 'internal' | 'timeout' | 'gasAllowance' | 'internalReverted' | 'empty';
   /** When set, `getOperatorFee(gas)` answers `gas * operatorPerGas` and logs `gas` in `operatorArgs`. */
   operatorPerGas?: bigint;
   readonly operatorArgs?: bigint[];
@@ -100,6 +100,7 @@ function opStackClient(node: Node) {
             if (node.operatorMode === 'revert') throw Object.assign(new Error('execution reverted'), { code: 3, data: '0x' });
             if (node.operatorMode === 'revert32000') throw Object.assign(new Error('execution reverted'), { code: -32000 });
             if (node.operatorMode === 'internal') throw Object.assign(new Error('Internal error'), { code: -32603 });
+            if (node.operatorMode === 'internalReverted') throw Object.assign(new Error('execution reverted'), { code: -32603, data: '0x' });
             if (node.operatorMode === 'timeout') throw Object.assign(new Error('upstream request timeout'), { code: -32603 });
             if (node.operatorMode === 'gasAllowance') throw Object.assign(new Error('gas required exceeds allowance (0)'), { code: -32000 });
             if (node.operatorMode === 'empty') return '0x';
@@ -410,6 +411,7 @@ describe('only an explicit revert reads as a zero operator fee (verification #1)
     ['-32603 Internal error', 'internal'],
     ['-32603 upstream request timeout', 'timeout'],
     ['-32000 gas required exceeds allowance', 'gasAllowance'],
+    ['-32603 with the text execution reverted', 'internalReverted'],
   ] as const;
 
   it.each(unreadable)('%s: the client rejects, the sweep is a 503 with no broadcast and the budget is untouched', async (_name, operatorMode) => {

@@ -138,7 +138,7 @@ describe('the in-flight guard follows the order, not the receipt lookups (verifi
     // The transaction was dropped from the mempool: no receipt, the nonce is unused on chain.
     s.fake.used.clear();
     s.fake.lookup = null;
-    s.clock.ms += 700_000; // past the first order's 600 s deadline
+    s.clock.ms += 800_000; // past the first order's 600 s deadline
     s.fake.receipt = { status: 'success', gasUsed: 100_000n };
     const second = await prepare(s, { nonce: 400n });
     const r = await call(s, 'POST', '/v1/sweep', second.body);
@@ -176,7 +176,7 @@ describe('the in-flight guard follows the order, not the receipt lookups (verifi
     expect(inflightSize(s)).toBe(9);
     s.fake.used.clear();
     s.fake.lookup = null;
-    s.clock.ms += 700_000;
+    s.clock.ms += 800_000;
     s.fake.receipt = { status: 'success', gasUsed: 100_000n };
     const resigned = await prepare(s, { nonce: 500n });
     const r = await call(s, 'POST', '/v1/sweep', resigned.body);
@@ -208,5 +208,51 @@ describe('the in-flight guard follows the order, not the receipt lookups (verifi
     const again = await call(s, 'POST', '/v1/sweep', first.body);
     await settle();
     expect({ status: again.status, code: errCode(again), sends: s.fake.sent.length }).toEqual({ status: 409, code: 'nonce_used', sends: sent });
+  });
+
+  it('a late receipt of the first, dropped send does not release the guard of the re-signed order that replaced it', async () => {
+    const s = await startHarness({ config: noBreaker });
+    h = s;
+    s.fake.receipt = { status: 'timeout', gasUsed: 0n };
+    const first = await prepare(s, { nonce: 700n });
+    const firstReply = await call(s, 'POST', '/v1/sweep', first.body);
+    expect(firstReply.status).toBe(200);
+    const tx1 = (firstReply.json as { txHash: `0x${string}` }).txHash;
+    await settle();
+    // The first send was dropped; its deadline and grace pass; the order is re-signed with a fresh deadline.
+    s.fake.used.clear();
+    s.fake.lookup = null;
+    s.clock.ms += 800_000;
+    const second = await prepare(s, { nonce: 700n });
+    const secondReply = await call(s, 'POST', '/v1/sweep', second.body);
+    expect(secondReply.status).toBe(200);
+    const tx2 = (secondReply.json as { txHash: `0x${string}` }).txHash;
+    await settle();
+    expect(inflightSize(s)).toBe(1);
+    // Now a LATE receipt for tx1 appears (reverted); tx2 is still unmined. The next job reconciles before its guard.
+    s.fake.lookupByHash.set(tx1, { status: 'reverted', gasUsed: 100_000n });
+    s.fake.lookupByHash.set(tx2, null);
+    s.fake.used.clear();
+    const again = await call(s, 'POST', '/v1/sweep', second.body);
+    await settle();
+    expect({ status: again.status, code: errCode(again), sends: s.fake.sent.length }).toEqual({ status: 409, code: 'nonce_used', sends: 2 });
+    expect(inflightSize(s)).toBe(1);
+  });
+
+  it('keeps the guard for a 120 s grace after the order deadline, then releases it', async () => {
+    const s = await startHarness({ config: noBreaker });
+    h = s;
+    s.fake.receipt = { status: 'timeout', gasUsed: 0n };
+    expect((await call(s, 'POST', '/v1/sweep', (await prepare(s, { nonce: 800n })).body)).status).toBe(200);
+    await settle();
+    s.fake.used.clear();
+    s.fake.lookup = null;
+    s.clock.ms += 660_000; // 60 s past the 600 s deadline, inside the grace
+    const duringGrace = await call(s, 'POST', '/v1/sweep', (await prepare(s, { nonce: 800n })).body);
+    expect({ status: duringGrace.status, code: errCode(duringGrace) }).toEqual({ status: 409, code: 'nonce_used' });
+    s.clock.ms += 120_000; // now 180 s past the deadline, outside the grace
+    s.fake.receipt = { status: 'success', gasUsed: 100_000n };
+    const afterGrace = await call(s, 'POST', '/v1/sweep', (await prepare(s, { nonce: 800n })).body);
+    expect(afterGrace.status).toBe(200);
   });
 });

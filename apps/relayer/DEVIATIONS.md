@@ -21,8 +21,7 @@ Contract code wins over docs. Items for the lead to confirm or reject.
    Jovian formula, live on Base Sepolia and OP Sepolia since 2025-11-19; absent receipt fields are zero, and the value is
    never below the Isthmus one, so a pre-Jovian chain fails closed); a receipt on such a chain without `l1Fee` is treated as
    fully spent (the whole reservation is kept). Spend above the reservation is charged to the daily budget at actual cost
-   (`DailyBudget.charge`), to the day the receipt settles in and saturating at 2^256 - 1 (the largest value the state journal
-   stores), so it stays a cap on real spend and one absurd receipt cannot make the state unreadable. `getOperatorFee` reads as zero only when the node itself answers with a
+   (`DailyBudget.charge`), to the day the receipt settles in and saturating at 2^256 - 1 (78 decimal digits, within the 78-digit wei field the state journal accepts), so it stays a cap on real spend and one absurd receipt cannot make the state unreadable. `getOperatorFee` reads as zero only when the node itself answers with a
    revert (before Isthmus): JSON-RPC code 3, or code -32000 with a message starting "execution reverted". Any -32603
    (internal error, upstream timeout), "gas required exceeds allowance", an empty or undecodable answer and any transport
    error are unreadable and refuse. The quote's oracle reads are cached for
@@ -38,8 +37,9 @@ Contract code wins over docs. Items for the lead to confirm or reject.
    transaction is broadcast. After a timeout or send failure the nonce is re-read from the pending count. A receipt
    timeout is recorded as a breaker failure and alerted; the transaction's reservations are kept until a later job's
    receipt lookup finds it (L5-06). Fee bumping or cancelling a stuck transaction is not implemented.
-   While such a transaction is unmined its `(owner, sweep nonce)` is refused with 409 `nonce_used` (an in-memory set kept
-   until the receipt settles or the order's deadline passes, independent of the capped receipt lookups), because the node
+   While such a transaction is unmined its `(owner, sweep nonce)` is refused with 409 `nonce_used` (an in-memory set, independent of the
+   capped receipt lookups; an entry clears only when the receipt of the send that set it settles, or at the order's deadline
+   plus a 120 s grace; a late receipt of an earlier, dropped send of the same order does not clear it), because the node
    reads order state at `latest` and would otherwise accept the same signed order again, broadcast a second transaction and
    pay for its revert. Orders re-adopted from the journal after a restart carry no owner or nonce (the journal does not keep
    them), so this guard does not cover them: a replay of the same order after a restart can still be sent once.

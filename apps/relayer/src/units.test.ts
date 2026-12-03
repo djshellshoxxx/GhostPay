@@ -260,6 +260,10 @@ describe('DailyBudget', () => {
     expect(b.used).toBe(9000n);
   });
 
+  it('charge takes only the amount: the day it lands on is the day it settles (guarded end to end by extrafee.service.test)', () => {
+    expect(DailyBudget.prototype.charge.length).toBe(1);
+  });
+
   it('saturates at the largest wei the state journal can store instead of growing without bound', () => {
     const b = new DailyBudget(100n, () => 0);
     b.charge(2n ** 256n);
