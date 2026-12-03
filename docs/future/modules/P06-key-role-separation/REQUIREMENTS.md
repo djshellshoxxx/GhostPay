@@ -72,7 +72,7 @@ the table.
 | Bug-hunt repairs | `fcb7a37e` | Independent bug hunt of every public API at `ef7941ce` | 27 RED → green (`hardening.regression.test.ts`). |
 | Security-review repairs | `f5ff4422` | Independent security review of `ef7941ce` | 8 RED → green (`review.regression.test.ts`). |
 | Compile-time roles | `fa82f759` | Requirement R3 gap | 23 type errors RED → green. The mutation check described under R3 also passes. |
-| Proxy signals | this packet | Fresh re-verification of `f5ff4422` and `fa82f759` (separate model session) | 2 RED → green. See the re-verification table below. |
+| Proxy signals | `98ac0c0b` | Fresh re-verification of `f5ff4422` and `fa82f759` (separate model session) | 2 RED → green. See the re-verification table below. |
 
 ### Bug hunt at `ef7941ce` (H01–H20, S1–S7): all dispositions closed
 

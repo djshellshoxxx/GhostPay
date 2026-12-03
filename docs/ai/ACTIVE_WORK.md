@@ -5442,3 +5442,5 @@ Owned paths (exclusive): new workspace `packages/key-roles/**`; new `docs/future
 Open-PR census: 204 open PRs; only #558 is P06-related. No open PR touches `packages/key-roles`.
 
 Acceptance: regression-first tests for P06-A02/A03/A04/A05/A06/A09/A11 (and A01/A07/A08/A10 where testable in-package) with synthetic deterministic vectors and existing scheme-1/invoice vectors; strict typecheck, lint, coverage at secret-box thresholds; no production caller, route, flag, dependency outside existing workspaces, or network egress. Draft PR only.
+
+Status 2026-12-03: implementation and qualification packets committed through `98ac0c0b` (code) on `future/p06-key-role-isolated`; handoff `docs/handoffs/P06_KEY_ROLE_ISOLATED_20261203.md`; one draft PR. Claim stays open for review repairs only; no integration is authorized.
