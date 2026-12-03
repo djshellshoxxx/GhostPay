@@ -47,13 +47,33 @@ export function assertBtcTestnet(network: string): asserts network is BtcNetwork
 /** Minimal random source: `crypto` or a deterministic test double. */
 export type RandomSource = Pick<Crypto, 'getRandomValues'>;
 
-/** @internal Resolves the injected or global CSPRNG. */
-export function resolveRng(rng?: RandomSource): RandomSource {
+/** A draw of at least this many bytes that comes back exactly as pre-filled is refused (2^-128 for a working CSPRNG). */
+const UNFILLED_CHECK_BYTES = 16;
+
+/**
+ * @internal Resolves the injected or global CSPRNG, checking every draw against the Web Crypto
+ * contract: `getRandomValues(buf)` must fill `buf` in place and return that same object, else
+ * `INVALID_INPUT`. `getRandomValues` is read once and called on its source. `buf` is pre-filled
+ * with 0xff, so a source that never writes is refused for a draw of 16 bytes or more and makes
+ * {@link randomBelow}'s rejection sampling fail for any bound that is not a power of two; a shorter
+ * draw for a power-of-two bound from such a source cannot be told from a real one.
+ */
+export function resolveRng(rng?: RandomSource): { getRandomValues(array: Uint8Array): Uint8Array } {
   const r = rng ?? (globalThis as { crypto?: RandomSource }).crypto;
-  if (typeof r !== 'object' || r === null || typeof r.getRandomValues !== 'function') {
-    throw new MetadataHardeningError('INVALID_INPUT', 'no CSPRNG available');
-  }
-  return r;
+  const fill: unknown = typeof r === 'object' && r !== null ? Reflect.get(r, 'getRandomValues') : undefined;
+  if (typeof fill !== 'function') throw new MetadataHardeningError('INVALID_INPUT', 'no CSPRNG available');
+  return {
+    getRandomValues(array: Uint8Array): Uint8Array {
+      array.fill(0xff);
+      if (Reflect.apply(fill, r, [array]) !== array) {
+        throw new MetadataHardeningError('INVALID_INPUT', 'random source must fill and return the given array');
+      }
+      if (array.length >= UNFILLED_CHECK_BYTES && array.every((b) => b === 0xff)) {
+        throw new MetadataHardeningError('INVALID_INPUT', 'random source left the array unfilled');
+      }
+      return array;
+    },
+  };
 }
 
 /**
