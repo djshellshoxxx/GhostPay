@@ -1183,6 +1183,8 @@ export const SECURITY_KEY_GROUPS = {
     'settings.rpc.secretStored',
     'settings.rpc.sessionOnly',
     'settings.rpc.sessionOnlySecondary',
+    'settings.exchange.withheldSecret',
+    'settings.exchange.withheldRelayer',
     'settings.rpc.connected',
     'settings.rpc.failed',
     'settings.rpc.secondary.hint',

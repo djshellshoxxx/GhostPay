@@ -1,3 +1,17 @@
+# Shared-core privacy salvage (TM4, SEC-18 frame guard, CSP origins, scan cancel) — 2026-12-03 UTC
+
+Worker: W-E, Claude cloud session, on `salvage/privacy-tm-hardening-20261203` from main `09af80e3`. Draft PR #836 only:
+no merge, no integration lock. Sources: #209 `595da5e5`, #222 `72c4b533`, #249 `221cfa0d` (ported, credited per commit).
+
+Owned paths: `apps/web/src/lib/{frameGuard,settings,settingsExchange,scanPrivacy}.ts`, `AppShell.tsx` (frame refusal,
+framed prelude, settings adoption), `state.tsx` (`updateSettings` commit hook), `views/Settings.tsx`, `views/Scan.tsx`
+(effective-settings route checks, secondary windowed-client signal), `views/Sweep.tsx` (lines 19/27 `savedRoute` only),
+`scripts/csp.{mjs,d.mts}`, six `settings.*` keys in `locales/*.json` and `i18n/securityKeys.ts`, `DEVIATIONS.md` items 18
+and 20, their tests and this entry. Overlaps: `Sweep.tsx` with W-C #772/#774 (separate hunks); `scanPrivacy.ts` with
+W-netauth (`fetchHttpTransport` only, merge-tree clean); `relayerClient.ts` with #838 is not touched here.
+Acceptance: each port has a regression test that fails on main and passes here; no guard loosened, no `ALLOWED_URLS`
+change, no dependency, contract, workflow or activation change; not ported items are recorded in PR #836.
+
 # CDL branding link privacy repair — 2026-12-02
 
 Worker: ChatGPT `ef9ad3f56150`; reuse the merged `fix/static-guides-back-to-top` branch.

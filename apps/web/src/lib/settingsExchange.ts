@@ -47,6 +47,21 @@ function exportableChains(map: Readonly<Record<string, string>>, chainIds: reado
   return out;
 }
 
+/**
+ * TM4: what a section holds but an export withholds (session-only or credential-looking endpoints): chain ids for the
+ * RPC sections, `['relayer']` for a withheld relayer URL. Shown so an empty or shorter export is not mistaken for
+ * "nothing saved".
+ */
+export function withheldFromExport(s: Settings, section: ExchangeSection, chainIds: readonly number[]): readonly string[] {
+  if (section === 'rpcUrls' || section === 'rpcUrlsSecondary') {
+    const slot: RpcSlot = section === 'rpcUrls' ? 'primary' : 'secondary';
+    const exportable = exportableChains(s[section], chainIds, slot);
+    return Object.keys(knownChains(s[section], chainIds)).filter((k) => exportable[k] === undefined);
+  }
+  if (section === 'relayerUrl') return rpcUrlLooksSecret(s.relayerUrl) ? ['relayer'] : [];
+  return [];
+}
+
 /** Whether a section has anything to export (empty maps are never sent; an empty relayer means "no relayer"). */
 export function exportSectionAvailable(s: Settings, section: ExchangeSection, chainIds: readonly number[]): boolean {
   if (section === 'rpcUrls') return Object.keys(exportableChains(s.rpcUrls, chainIds, 'primary')).length > 0;

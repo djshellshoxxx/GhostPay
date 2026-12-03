@@ -119,6 +119,8 @@
     "settings.exchange.section.relayerUrl": "リレイヤー URL",
     "settings.exchange.section.pinnedSigners": "固定した署名者の公開鍵",
     "settings.exchange.nothingSaved": "含められる保存済みの項目はありません。",
+    "settings.exchange.withheldSecret": "Not included for {chains}: kept for this session only, or the URL looks like it contains a provider key.",
+    "settings.exchange.withheldRelayer": "Not included: the relayer URL looks like it contains a provider key.",
     "settings.exchange.includedHeading": "QR に含まれる内容は次のとおりです:",
     "settings.exchange.includedNothing": "何も選択されていません。少なくとも 1 つの項目を選んでください。",
     "settings.exchange.item": "{label}: {value}",

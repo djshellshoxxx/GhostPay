@@ -108,14 +108,16 @@ export function clearRpcSessionOnly(): void {
   sessionOnly.clear();
 }
 
-/** Opaque copy of the session-only choices, to undo a change whose save did not happen. */
-export function snapshotRpcSessionOnly(): ReadonlyMap<string, string> {
-  return new Map(sessionOnly);
-}
-
-export function restoreRpcSessionOnly(snapshot: ReadonlyMap<string, string>): void {
-  sessionOnly.clear();
-  for (const [k, v] of snapshot) sessionOnly.set(k, v);
+/**
+ * Another tab saved a different endpoint for a chain this tab keeps session-only: that tab's choice wins (see
+ * {@link withSessionOnlyRpc}) and this tab's entry is dropped, so it cannot come back if that endpoint is removed later.
+ */
+export function pruneSessionOnlyAgainst(stored: Settings): void {
+  for (const [key, url] of [...sessionOnly]) {
+    const [slot, chainId] = key.split(':') as [RpcSlot, string];
+    const other = (slot === 'primary' ? stored.rpcUrls : stored.rpcUrlsSecondary)[chainId];
+    if (other !== undefined && other !== '' && other !== url) sessionOnly.delete(key);
+  }
 }
 
 /**
