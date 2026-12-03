@@ -5432,3 +5432,8 @@ respective owners. Use disposable fixtures and record only sanitized results.
 ## November 27 audit — approved Pages payment origin
 
 Worker Codex origin, branch `audit/nov27-origin-87060`, base `b890a76603b924829fdbe2b4fb2c5626f0cf4e36`. Own the Pages build origin, lean manifest and wallet gates, smoke origin checks, corresponding workflow arguments, docs and regressions. Preserve the signed manifest, on-chain read-back, shared-testnet decision and explicit local fixture. Acceptance requires zero wallet requests on origin mismatch, working approved-origin payment and manifest-free demo, and an independent post-deployment origin check. Coordinate workflow hunks with the deployment archive worker.
+## 2026-12-03 — BTC bug hunt fixes (bugs 1, 7, 8)
+
+Worker W-J, branch `fix/btc-bughunt-20261203`, base `09af80e3412f94eda138c331cc270cfe7b6de1aa`. Own
+`packages/payment-uri/src/addresses.ts`, `packages/btc-silent-payments/src/spend.ts`, `apps/web/src/features/btc/BtcView.tsx`
+and `requestAmount.ts`, the `btc.request.amountInvalid` locale key, and their tests. Lead merges.

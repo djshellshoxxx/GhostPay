@@ -103,6 +103,13 @@ describe('checkDestination', () => {
     }
     expect(code(() => checkDestination(w, '  '))).toBe('INVALID_INPUT');
   });
+
+  it('refuses the anyone-can-spend Pay-to-Anchor destination on every network', () => {
+    const w = walletA();
+    expect(code(() => checkDestination(w, 'bcrt1pfeesnyr2tx'))).toBe('INVALID_ADDRESS');
+    expect(code(() => checkDestination(w, 'tb1pfees9rn5nz'))).toBe('INVALID_ADDRESS');
+    expect(code(() => checkDestination(w, 'bc1pfeessrawgf'))).toBe('INVALID_ADDRESS');
+  });
 });
 
 describe('destination letter case (BIP-173)', () => {
