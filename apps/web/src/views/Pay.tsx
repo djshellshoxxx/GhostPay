@@ -173,6 +173,8 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
   // Every wallet request from checkout (connect, network switch, permit, send) is shown and approved first.
   const walletDisclosure = useWalletDisclosure();
   // Read once per Pay view, like Sweep: the scan's required private path does not apply to Pay's Settings RPC checks.
+  // Limitation: a change to the scan privacy settings in another tab is not reflected until this view is opened again,
+  // so the notice can be stale for an already open Pay view. Display only; no request depends on this value.
   const [scanProxyRequired] = useState(() => privatePathForbidsDirect(loadScanPrivacy(browserStorage())));
   const latestT = useRef(t); latestT.current = t;
   const announce = (message: MessageDescriptor): void => { if (mounted.current) app.announce(displayMessage(message, latestT.current)); };

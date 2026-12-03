@@ -92,12 +92,17 @@ and [seller privacy](seller-privacy.md).
   second RPC is not contacted and Sweep reads a balance only when you ask, until you review and save the settings.
 - Sweep, paying an invoice and checking a receipt use the RPC in Settings directly, not the scan path (see the table
   above).
-- **"Require the private path" covers scanning only.** When it is on, Pay still checks an invoice's payment contracts
-  automatically through the RPC in Settings, without the proxy, and says so on the Pay page. That check confirms the
-  chain id and reads only GhostPay's public deployment contracts (three `eth_call` reads of router values and three to
-  five `eth_getCode` reads). It sends no address of yours or the seller's, but the provider sees your internet address,
-  the time and that this browser is preparing a GhostPay payment on that chain. Sweep's balance read and sends are
-  likewise direct (see `privatePathForbidsDirect` in `apps/web/src/lib/scanPrivacy.ts`).
+- **"Require the private path" covers scanning only.** When it is on with a local proxy (or the saved scan settings
+  cannot be read), Pay still checks an invoice's payment contracts automatically through the RPC in Settings, without the
+  proxy, and says so on the Pay page. That check confirms the chain id and reads only GhostPay's public deployment
+  contracts (three `eth_call` reads of router values and three to five `eth_getCode` reads, each time it runs); for a
+  fiat-priced invoice the same step also reads the public price feed for that token and currency (two `eth_call` reads).
+  These send no address of yours or the seller's, but the provider sees your internet address, the time and that this
+  browser is preparing a GhostPay payment on that chain. After you connect a wallet, Pay's preparation and send-time
+  checks go to the same RPC directly and include your address and the token and, before your wallet is asked to send,
+  the one-time address and the amount (`evm-payment-preflight` in `docs/privacy/network-egress-inventory.json`).
+  Sweep's balance read and sends are likewise direct (see `privatePathForbidsDirect` in
+  `apps/web/src/lib/scanPrivacy.ts`).
 - **Your wallet's own traffic is outside them.** A browser wallet or wallet app that you connect to pay, sign or
   publish talks to its own RPC provider and services, with its own network settings. GhostPay's transport, local proxy,
   Tor Browser setting, second RPC and request checks do not apply to that traffic, and GhostPay can neither see nor

@@ -247,14 +247,15 @@ function blockedPlan(reasonMessage: MessageDescriptor): Extract<ScanPlan, { kind
 
 /**
  * True when the user requires the scan's private path through a local proxy (or the saved scan privacy settings are
- * unreadable). It gates scanning only: the scan never falls back to the Settings RPC, skips the second RPC, and Sweep
- * reads a balance only when asked.
+ * unreadable). Only Scan routes through the proxy. Elsewhere this only withholds direct requests the user did not ask
+ * for: the scan never falls back to the Settings RPC and skips the second RPC, and Sweep reads a balance only when asked.
  *
- * It does NOT route other flows through the proxy. Pay's automatic deployment check (verifyManifestForFlow: chain id,
- * three router reads, three to five contract code reads of GhostPay's public deployment contracts) and Sweep's reads
- * and sends still use the Settings RPC directly; Pay discloses that in the app when this returns true. See
- * docs/user/privacy-limits.md ("What the scan privacy settings cover") and the `evm-deployment-readback` row of
- * docs/privacy/network-egress-inventory.json.
+ * It does NOT route any other flow through the proxy. Pay's deployment check (the RPC client's chain-id check, then
+ * verifyManifestForFlow's three router reads and three to five code reads of GhostPay's public deployment contracts),
+ * the price-feed reads of a fiat-priced invoice, Pay's preparation and send-time reads (payer address, token, one-time
+ * address, amount) and Sweep's reads and sends use the primary Settings RPC directly; Pay discloses that in the app when
+ * this returns true. See docs/user/privacy-limits.md ("What the scan privacy settings cover") and the
+ * `evm-deployment-readback` and `evm-payment-preflight` rows of docs/privacy/network-egress-inventory.json.
  */
 export function privatePathForbidsDirect(s: ScanPrivacySettings): boolean {
   // Unreadable saved settings may have required the private path: treat them as if they did.
