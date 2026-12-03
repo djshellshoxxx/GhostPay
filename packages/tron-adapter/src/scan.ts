@@ -145,9 +145,10 @@ async function confirmTrc20(rpc: TronRpc, c: Candidate & { txID: string }, signa
  * TRC-20 credits are checked against the receipt's `Transfer` log; native TRX is not
  * receipt-confirmed.
  *
- * Malformed or hostile transactions in a block, and TRC-20 receipts with no matching `Transfer`,
- * are skipped. An unreadable or incomplete node answer (block range or TRC-20 receipt) throws
- * `INVALID_RESPONSE` or `TRANSPORT_FAILURE`, so a payment is never dropped silently.
+ * Malformed or hostile transactions in a block, and TRC-20 receipts that report failure or have
+ * no matching `Transfer`, are skipped. An unreadable or incomplete node answer (block range or
+ * TRC-20 receipt) throws `INVALID_RESPONSE` or `TRANSPORT_FAILURE` rather than being read as
+ * "no payment"; a node that omits or alters a transaction can still hide a payment.
  *
  * @security Every result is the RPC node's word. Signatures are not checked and nothing is
  * proven against consensus: a lying node can fabricate a transaction, its result, its block and
