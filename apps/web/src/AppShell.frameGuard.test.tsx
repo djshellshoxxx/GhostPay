@@ -3,6 +3,7 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppLean } from './AppLean';
+import { AppShell, CORE_ORDER } from './AppShell';
 import * as frameGuard from './lib/frameGuard';
 import { MemoryKeyVaultStore, setKeyVaultStoreForTests } from './lib/keyVault';
 import { clearSession } from './lib/session';
@@ -58,5 +59,17 @@ describe('AppShell frame guard (SEC-18)', () => {
     const nav = screen.getByRole('navigation', { name: 'Main' });
     await user.click(within(nav).getByRole('button', { name: 'Seller keys' }));
     expect(within(screen.getByRole('main')).queryByText(REFUSAL)).toBeNull();
+  });
+
+  // Review follow-up: the full profile's main prelude (merchant profile and signer-pin controls) is refused too.
+  it('does not render the main prelude while framed outside embed mode', () => {
+    vi.spyOn(frameGuard, 'isFramed').mockReturnValue(true);
+    renderWith(<AppShell profile="full" order={CORE_ORDER} mainPrelude={<button type="button">Forget signer pin</button>} />);
+    expect(screen.queryByRole('button', { name: 'Forget signer pin' })).toBeNull();
+  });
+
+  it('renders the main prelude in a top-level context', () => {
+    renderWith(<AppShell profile="full" order={CORE_ORDER} mainPrelude={<button type="button">Forget signer pin</button>} />);
+    expect(screen.getByRole('button', { name: 'Forget signer pin' })).toBeTruthy();
   });
 });

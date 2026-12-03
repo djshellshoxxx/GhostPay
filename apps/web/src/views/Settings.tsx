@@ -11,7 +11,7 @@ import type { MessageKey } from '../i18n/sourceCatalog';
 import { Field, Notice } from '../components/Common';
 import { MetadataRetentionControls } from '../components/MetadataRetentionControls';
 import { displayMessage, captureUserMessage, type DisplayMessage, UserFacingError } from '../lib/errors';
-import { checkDelayRange, checkRelayerUrl, checkRpcUrl, INVOICE_LINK_CLIPBOARD_DELAYS_SEC, invoiceLinkClipboardDelay, isRpcSessionOnly, rpcUrlLooksSecret, setRpcSessionOnly, type RpcSlot, type Settings as SettingsData } from '../lib/settings';
+import { checkDelayRange, checkRelayerUrl, checkRpcUrl, INVOICE_LINK_CLIPBOARD_DELAYS_SEC, invoiceLinkClipboardDelay, isRpcSessionOnly, restoreRpcSessionOnly, rpcUrlLooksSecret, setRpcSessionOnly, snapshotRpcSessionOnly, type RpcSlot, type Settings as SettingsData } from '../lib/settings';
 import { SCAN_PRIVACY_KEY, applyParanoidPreset, browserStorage, checkIndexerUrl, checkScanEndpoint, describeScanDisclosureMessages, loadScanPrivacy, saveScanPrivacy, type ScanPrivacySettings, type ScanTransportKind } from '../lib/scanPrivacy';
 import { MAX_FLOOD_PER_BLOCK, PRIVACY_TRANSFER_WINDOW_BLOCKS, SCAN_LANES_KEY, loadScanLanes, saveScanLanes, type ScanLaneSettings } from '../lib/scanSpam';
 import { useServices } from '../lib/services';
@@ -117,13 +117,21 @@ export function Settings(): ReactNode {
         rpcUrls, rpcUrlsSecondary, relayerUrl: checkRelayerUrl(relayer), delayMinSec: minSec, delayMaxSec: maxSec,
         lockTimeoutMin: lock, theme, autoClearFragment: autoClear, invoiceLinkClipboardDelaySec: clipboardDelaySec, pinnedSigners,
       };
-      // Commit retention choices only after the entire form validates. A rejected form must not clear an earlier
-      // session-only decision that a later, unrelated preference save still needs to honor.
-      for (const [slot, map] of [['primary', rpcUrls], ['secondary', rpcUrlsSecondary]] as const) {
-        const known = slot === 'primary' ? rpc : rpc2;
-        for (const k of Object.keys(known)) setRpcSessionOnly(slot, k, sessionOnly[`${slot}:${k}`] === true ? map[k] : undefined);
+      // Commit retention choices only after the entire form validates, and undo them when the save itself is refused
+      // (another tab saved): a rejected form must not change an earlier session-only decision. saveSettings reads them,
+      // so they are set just before the save.
+      const before = snapshotRpcSessionOnly();
+      let saved: boolean;
+      try {
+        for (const [slot, map] of [['primary', rpcUrls], ['secondary', rpcUrlsSecondary]] as const) {
+          const known = slot === 'primary' ? rpc : rpc2;
+          for (const k of Object.keys(known)) setRpcSessionOnly(slot, k, sessionOnly[`${slot}:${k}`] === true ? map[k] : undefined);
+        }
+        saved = app.updateSettings(next);
+      } catch (err) {
+        restoreRpcSessionOnly(before);
+        throw err;
       }
-      const saved = app.updateSettings(next);
       followed.current = next;
       setMessage(saved ? { kind: 'ok', text: { key: 'settings.saved' } } : { kind: 'warn', text: { key: 'settings.storageUnavailable' } });
       app.announce(t('settings.announce'));

@@ -1,6 +1,6 @@
 // Salvaged from PR #249 (221cfa0d) and PR #222 (72c4b533): TM4 endpoint confidentiality.
 import { afterEach, describe, expect, it } from 'vitest';
-import { DEFAULT_SETTINGS, clearRpcSessionOnly, isRpcSessionOnly, loadSettings, rpcUrlLooksSecret, saveSettings, setRpcSessionOnly } from './settings';
+import { DEFAULT_SETTINGS, clearRpcSessionOnly, isRpcSessionOnly, loadEffectiveSettings, loadSettings, restoreRpcSessionOnly, rpcUrlLooksSecret, saveSettings, setRpcSessionOnly, snapshotRpcSessionOnly, withSessionOnlyRpc } from './settings';
 import { buildSettingsExport, exportSectionAvailable, exportSettingsExchange, parseSettingsExchange } from './settingsExchange';
 
 afterEach(clearRpcSessionOnly);
@@ -113,5 +113,38 @@ describe('TM4 credential heuristic and session-only storage (salvaged from PR #2
       expect(typeof rpcUrlLooksSecret(u)).toBe('boolean');
       expect(isRpcSessionOnly('primary', '1', u)).toBe(false);
     }
+  });
+});
+
+describe('TM4 effective route view (review follow-up)', () => {
+  const session = 'https://rpc.example/v2/AbCdEf0123456789AbCdEf0123456789';
+  it('route checks see the session-only endpoint that storage never holds', () => {
+    let text = '';
+    setRpcSessionOnly('primary', '84532', session);
+    saveSettings({ ...DEFAULT_SETTINGS, rpcUrls: { '84532': session, '1': 'https://one.example/' } }, { setItem: (_k, v) => { text = v; } });
+    const storage = { getItem: () => text };
+    expect(loadSettings(storage).rpcUrls).toEqual({ '1': 'https://one.example/' });
+    // Before the fix Scan/Sweep compared storage (no endpoint) with the endpoint in use and refused or missed changes.
+    expect(loadEffectiveSettings(storage).rpcUrls).toEqual({ '1': 'https://one.example/', '84532': session });
+    expect(loadEffectiveSettings(storage).rpcUrlsSecondary).toEqual({});
+    // Unmarking it is a visible route change.
+    setRpcSessionOnly('primary', '84532', undefined);
+    expect(loadEffectiveSettings(storage).rpcUrls).toEqual({ '1': 'https://one.example/' });
+  });
+  it("another tab's stored endpoint for the same chain wins over this tab's session-only one", () => {
+    setRpcSessionOnly('secondary', '84532', session);
+    const stored = { ...DEFAULT_SETTINGS, rpcUrlsSecondary: { '84532': 'https://other.example/' } };
+    expect(withSessionOnlyRpc(stored).rpcUrlsSecondary).toEqual({ '84532': 'https://other.example/' });
+    expect(withSessionOnlyRpc(DEFAULT_SETTINGS).rpcUrlsSecondary).toEqual({ '84532': session });
+    expect(withSessionOnlyRpc(DEFAULT_SETTINGS).rpcUrls).toEqual({});
+  });
+  it('snapshot and restore undo a choice whose save was refused', () => {
+    setRpcSessionOnly('primary', '84532', session);
+    const before = snapshotRpcSessionOnly();
+    setRpcSessionOnly('primary', '84532', undefined);
+    setRpcSessionOnly('primary', '1', 'https://one.example/');
+    restoreRpcSessionOnly(before);
+    expect(isRpcSessionOnly('primary', '84532', session)).toBe(true);
+    expect(isRpcSessionOnly('primary', '1', 'https://one.example/')).toBe(false);
   });
 });
