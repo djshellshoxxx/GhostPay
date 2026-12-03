@@ -48,7 +48,7 @@ const SECRET_PATTERNS = [
 ];
 
 /** Module paths that must never be rendered into the Pages bundle. */
-const EXCLUDED_MODULE = /(?:^|\/)(?:apps\/relayer\/|src\/features\/(?:btc|solana|tron|policy)\/|(?:packages|node_modules\/@ghostpay)\/(?:btc-silent-payments|btc-family|btc-payjoin|chain-solana|chain-tron|solana-stealth|tron-adapter|policy-scheme|pool-[^/]+|external-pools(?:-[^/]+)?|pir-[^/]+|payer-sponsor|pool-relayer|merchant-billing|merchant-hooks)\/)|^(?:virtual:)?node:/;
+const EXCLUDED_MODULE = /(?:^|\/)(?:apps\/relayer\/|src\/features\/(?:btc|solana|tron|policy)\/|(?:packages|node_modules\/@ghostpay)\/(?:btc-silent-payments|btc-family|btc-payjoin|chain-solana|chain-tron|solana-stealth|tron-adapter|policy-scheme|pool-[^/]+|external-pools(?:-[^/]+)?|pir-[^/]+|payer-sponsor|pool-relayer|merchant-billing|merchant-hooks|confidential-amounts)\/)|(?:^|\/)node_modules\/@zama-fhe\/|^(?:virtual:)?node:/;
 
 function walk(dir, root, out, problems) {
   for (const name of readdirSync(dir).sort()) {

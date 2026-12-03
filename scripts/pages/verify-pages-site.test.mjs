@@ -141,6 +141,11 @@ test('lean report: wrong profile, missing workers and excluded modules fail', ()
     const bad = { ...REPORT, chunks: [{ fileName: 'a.js', modules: [{ id, renderedLength: 1 }] }] };
     assert.ok(checkLeanReport(bad).some((p) => p.includes('excluded module')), id);
   }
+  // Dormant confidential amounts (P13) and its FHE SDK must never be bundled into the Pages site (#844 review V10 INFO-4).
+  for (const id of ['../../packages/confidential-amounts/dist/index.js', '../../node_modules/@ghostpay/confidential-amounts/dist/payment.js', '../../node_modules/@zama-fhe/sdk/dist/esm/index.js']) {
+    const bad = { ...REPORT, chunks: [{ fileName: 'a.js', modules: [{ id, renderedLength: 1 }] }] };
+    assert.ok(checkLeanReport(bad).some((p) => p.includes('excluded module')), id);
+  }
   // A tree-shaken (zero-length) reference is not rendered code.
   assert.deepEqual(checkLeanReport({ ...REPORT, chunks: [{ fileName: 'a.js', modules: [{ id: 'src/features/btc/x.ts', renderedLength: 0 }] }] }), []);
 });
