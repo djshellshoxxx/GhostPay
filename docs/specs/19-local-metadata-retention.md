@@ -51,6 +51,30 @@ Source: [issue #287](https://github.com/djshellshoxxx/GhostPay/issues/287) item 
   with main's newer reconciliation code. The timestamps already sit inside an encrypted vault. Do not implement or
   claim it without new owner approval. When it is resumed, it needs its own review of the vault code, CLI
   compatibility, and checks that backups taken before and after cleanup both restore.
+
+  **Deferred past the beta (owner decision D4a, 2026-12-03; recorded in
+  `docs/engineering/OWNER_DECISIONS_20261203.md`).** The whole erasure chain stays out of the beta: #383 (invoice
+  registration time, vault v4), its port and review fixes in #840, #587 (receipt archive time, v5) and #609. All
+  their branches and refs are kept. Resume from #840 head `6c48da4c`. That head ports #383 onto main and adds the
+  review fixes: an import moves a vault to v4 only when the merged rows need it and only after a separate
+  acknowledgement, a committed cleanup is always reported, and every writing API refuses unknown versions without a
+  write.
+
+  On resumption it ships in two releases. A single release must not both write v4 and be the first build able to read it.
+  1. **Reader release.** It opens v4 documents and v2 registrations (`registeredAt: null`), keeps them on v4 for
+     ordinary writes, and never downgrades. No cleanup control, and no import path that can upgrade a vault, is
+     reachable. The CLI ships the same reader, since it uses `packages/ux-vault`.
+  2. **Cleanup release.** It follows once the reader release has been the current build long enough for users and the
+     CLI to have it. It enables the default-off cleanup control and the acknowledged v4 import.
+
+  Checks required before each step, in addition to those above:
+  - lossless v1, v2 and v3 to v4 migration from encrypted fixtures;
+  - refusal of unknown versions, and of removed-time rows inside v2/v3 documents, on every writing API with zero writes;
+  - the older-reader boundary;
+  - backups taken before and after cleanup restoring in the reader release and in the cleanup release;
+  - CLI read and write of a v4 vault;
+  - an independent review of the vault code.
+  The browser journey `apps/web/e2e/invoice-timestamp-retention.spec.ts` must run natively, not only be collected.
 - **Merchant template issuer adapter.** That screen is full-profile only, beside deferred merchant features, and is
   excluded from the beta.
 - The tab-scoped address-reuse history (`ghostpay.destination-review.v1`, #674) is advisory data. It is cleared when
