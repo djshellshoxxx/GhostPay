@@ -22,6 +22,7 @@ deliberately not taken. Acceptance adds: one contentinfo landmark with JavaScrip
 findings, forced-colours audits over every route on all four projects, saved light/dark/system palettes and print
 safety unchanged, Pages-subpath and self-hosted-directory navigation without pre-click CDL contact, and a passing
 `npm audit --omit=dev --audit-level=high`.
+
 # Network-authorization salvage from PR #251 — 2026-12-03 UTC
 
 Worker: Claude cloud session W-netauth on `salvage/network-authorization-20261203` from main `09af80e3`. Draft PR only:
@@ -5621,6 +5622,7 @@ each merged change; no stopped-product activation, deployment, live RPC or real-
 Worker W-J, branch `salvage/misc-security-20261203`, base `09af80e3412f94eda138c331cc270cfe7b6de1aa`. Own only
 `scripts/automation/integration-lock.mjs`, `scripts/tests/integration-lock.test.mjs` and one Pay.test.tsx case. Draft PR
 #837; lead alone merges and never touches the real lock ref from this work.
+
 # Stacked-PR residue salvage — 2026-12-03 UTC
 
 Worker: Claude cloud salvage session on `salvage/stacked-residue-20261203` from main `09af80e3412f94eda138c331cc270cfe7b6de1aa`.
