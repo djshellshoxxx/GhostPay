@@ -142,6 +142,9 @@ export function TagArchive(props: { readonly onExport?: (result: ArchiveExportRe
   const [mode, setMode] = useState<'merge' | 'replace'>('merge');
   const [file, setFile] = useState<File | undefined>(undefined);
   const [staged, setStaged] = useState<Staged | undefined>(undefined);
+  // Acknowledgement of the vault-format upgrade binds to one staged preview object.
+  const [upgradeAck, setUpgradeAck] = useState<Staged | undefined>(undefined);
+  const upgrades = staged?.history.some((h) => h.preview.upgradesFormat) === true;
   const [confirm, setConfirm] = useState<'none' | 'rotate' | 'wipe1' | 'wipe2'>('none');
   const operation = useRef<AbortController | null>(null);
   const mounted = useRef(false);
@@ -315,6 +318,7 @@ export function TagArchive(props: { readonly onExport?: (result: ArchiveExportRe
 
   const onApply = (): void => {
     if (staged === undefined) return;
+    if (staged.history.some((h) => h.preview.upgradesFormat) && upgradeAck !== staged) return;
     const c = start(true); const unchanged = captureSessionVersionGuard();
     const s = staged;
     let tags: ImportOutcome = 'notStarted';
@@ -430,7 +434,16 @@ export function TagArchive(props: { readonly onExport?: (result: ArchiveExportRe
                 {staged.history.length > 0 && ` ${t('tagArchive.import.historyNote', { count: String(staged.history.length) })}`}
               </p>
               {staged.history.map((h) => <p key={h.chainId}>{t('tagArchive.import.chainLine', { chain: String(h.chainId), records: String(h.preview.recordCount), invalidated: String(h.preview.invalidatedCount) })}{h.preview.readOnly && ` ${t('tagArchive.import.readOnly')}`}</p>)}
-              <button type="button" className="btn btn-primary" disabled={busy} onClick={onApply}>{t('tagArchive.import.apply')}</button>{' '}
+              {upgrades && (
+                <>
+                  <p role="note">{t('retention.invoiceTimes.compatibility')}</p>
+                  <label>
+                    <input type="checkbox" checked={upgradeAck === staged} onChange={(event) => { setUpgradeAck(event.currentTarget.checked ? staged : undefined); }} />{' '}
+                    {t('retention.invoiceTimes.importAck')}
+                  </label>
+                </>
+              )}
+              <button type="button" className="btn btn-primary" disabled={busy || (upgrades && upgradeAck !== staged)} onClick={onApply}>{t('tagArchive.import.apply')}</button>{' '}
               <button type="button" className="btn" onClick={reset}>{t('tagArchive.import.discard')}</button>
             </div>
           )}

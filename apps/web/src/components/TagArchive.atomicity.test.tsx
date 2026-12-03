@@ -37,7 +37,7 @@ function deferred(): { promise: Promise<void>; resolve: () => void } {
 beforeEach(() => { clearSession(); window.history.replaceState(null, '', '/'); });
 afterEach(() => { vi.restoreAllMocks(); });
 
-async function setup() {
+async function setup(options: { readonly withRemovedTimes?: boolean } = {}) {
   generateSession();
   const services = makeServices();
   const session = getSessionPublic()!;
@@ -57,6 +57,11 @@ async function setup() {
       blockNumber: '123', stealthAddress: ADDR, logIndex: 1, asset: 'native', amountMinorUnits: '42',
       viewTagMatched: true, recordedAt: 1, evidenceStatus: 'verified-at-scan', evidenceSource: 'verified-router-scan',
       id: `${sellerKeyId}:${String(chain.chainId)}:${transactionHash}:${ADDR}:${blockHash}:1` });
+    if (options.withRemovedTimes === true && stores.length === 0) {
+      await source.registerInvoice({ version: 1, invoiceDigest: `0x${'5'.repeat(64)}`, nonce: '5'.repeat(32), chainId: chain.chainId,
+        asset: 'native', expectedNetMinorUnits: '42', createdAt: 1_000, expiresAt: 2_000, registeredAt: 1_500_000 });
+      await source.confirmInvoiceTimestampCleanup(await source.previewInvoiceTimestampCleanup());
+    }
     history[String(chain.chainId)] = await source.exportEncrypted();
     source.lock();
     stores.push(store); vaults.push(vault);
@@ -242,5 +247,21 @@ describe('combined archive restore commit boundaries', () => {
     await waitFor(() => { expect(screen.getByRole('button', { name: 'Decrypt and preview' }).hasAttribute('disabled')).toBe(false); });
     expect(screen.queryByRole('button', { name: 'Apply import' })).toBeNull();
     expect(await f.services.vault.list()).toHaveLength(0);
+  });
+
+  it('requires a format-upgrade acknowledgement before restoring a history with removed registration times', async () => {
+    const f = await setup({ withRemovedTimes: true }); await f.preview();
+    const ack = screen.getByRole<HTMLInputElement>('checkbox', { name: /older GhostPay versions cannot open this encrypted vault/ });
+    const apply = screen.getByRole<HTMLButtonElement>('button', { name: 'Apply import' });
+    expect(ack.checked).toBe(false);
+    expect(apply.disabled).toBe(true);
+    expect(await f.services.vault.list()).toHaveLength(0);
+    await f.user.click(ack);
+    expect(apply.disabled).toBe(false);
+    await f.user.click(apply);
+    await waitFor(() => { expect(screen.queryByRole('button', { name: 'Apply import' })).toBeNull(); });
+    const reader = new reconciliation.ReconciliationVault(f.stores[0]!, { sellerKeyId: checkpointKeyId(getSessionPublic()!.spendingPublicKey, getSessionPublic()!.viewingPublicKey), chainId: f.services.chains[0]!.chainId }, () => undefined);
+    await reader.unlock(revealViewingKey());
+    expect((await reader.readState()).invoices.map((i) => i.registeredAt)).toEqual([null]);
   });
 });

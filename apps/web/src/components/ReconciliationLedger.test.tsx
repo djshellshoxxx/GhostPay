@@ -258,7 +258,7 @@ describe('encrypted reconciliation UI', () => {
   });
   it('words the preview count as what activating would mark invalid, not as a future reorg (A-R4)', async () => {
     const preview = vi.spyOn(vault, 'previewImport');
-    for (const count of [1, 3]) preview.mockResolvedValueOnce({ recordCount: 4, invalidatedCount: count, readOnly: false, invoiceCount: 0, receiptCount: 0 });
+    for (const count of [1, 3]) preview.mockResolvedValueOnce({ recordCount: 4, invalidatedCount: count, readOnly: false, invoiceCount: 0, receiptCount: 0, upgradesFormat: false });
     const user = userEvent.setup();
     render(panel());
     await user.click(screen.getByRole('button', { name: 'Unlock encrypted reconciliation vault' }));
@@ -271,7 +271,7 @@ describe('encrypted reconciliation UI', () => {
     }
   });
   it('rejects stale preview callbacks after encrypted input changes', async () => {
-    const staged = { recordCount: 4, invalidatedCount: 0, readOnly: false, invoiceCount: 0, receiptCount: 0 };
+    const staged = { recordCount: 4, invalidatedCount: 0, readOnly: false, invoiceCount: 0, receiptCount: 0, upgradesFormat: false };
     let release!: (value: typeof staged) => void;
     vi.spyOn(vault, 'previewImport').mockReturnValue(
       new Promise((resolve) => {
