@@ -5516,6 +5516,33 @@ Worker: GhostPay bug-only sequential worker; branch `automation/20261128/bug/net
 Worker: GhostPay bug-repair rounds; branch `automation/20261127/bug/browser-digest-deadline`; base `b890a76603b924829fdbe2b4fb2c5626f0cf4e36`. All 152 open PR changed-file inventories inspected and no overlap with `apps/web/src/lib/browserChecks.ts` or `apps/web/src/lib/browserChecks.test.ts`; older #703/#719 self-check claims are merged. Own only those two files, this additive claim and `docs/handoffs/BROWSER_DIGEST_DEADLINE_20261127.md`.
 
 A synthetic pending digest prevents all browser self-check results, including storage diagnostics, from resolving. Reproduced against hash-matched original source (two failing scenarios, five passing controls). Acceptance: a digest that does not settle within the existing five-second probe phase budget is failed, not passed or unavailable; later settlement cannot relabel the outcome; storage diagnostics still proceed and remove their probe; normal digest success, incorrect digest, rejection, thrown error and absence remain unchanged. Preserve IndexedDB phase deadlines, no change to actual cryptography/signing, wallets, payments, data formats, dependencies, deployment, privacy activation or stopped products. Native repository and browser qualification and independent review required before any merge. No integration lock held.
+# Browser self-check: Web Locks readiness — 2026-11-28 Pacific
+
+Worker: ChatGPT coordinator `2302baf8c372`; branch `feat/browser-web-locks-self-check-20261128`.
+Base main: `0934ea094cb1db90293b74d2d1e9d9324e09a883`. Preserves #767's exact head
+`7534b8a656de126bf0f233912ed3b184e3cb1b60` as a merge parent for its existing digest deadline;
+the original branch and PR are untouched.
+
+Owned paths: the additive Web Locks environment, probe and result in `apps/web/src/lib/browserChecks.ts`,
+its existing tests and new `browserChecks.locks.test.ts`; the label/explanation maps in
+`apps/web/src/components/BrowserChecks.tsx` and its tests; `apps/web/e2e/browser-checks.spec.ts`;
+three `app.checks.locks*` keys in the four locale catalogs and their security-key classifications/tests;
+`docs/handoffs/BROWSER_LOCKS_READINESS_20261128.md`; this additive entry.
+
+Acceptance: a unique temporary exclusive lock is acquired and released before reporting pass; absent/inaccessible
+Web Locks reports unavailable; rejection, a malformed acquisition or a stalled request fails within five seconds;
+queued work is aborted at the deadline and late completion cannot change the result. No real payment-journal lock,
+wallet request, payment record or network request is used. The fifth result has an accessible explanation, with
+existing unreviewed-translation safeguards preserved. Existing digest/IndexedDB deadlines remain intact. Verify
+focused regressions, web typecheck/lint, production build and bounded local-browser acceptance before handoff.
+
+Overlap screen: all 176 open PRs were inventoried. #767 is incorporated with ancestry; #766's ControlTip wrappers
+in BrowserChecks are separate from the owned maps; locale/security-key additions must be retained together at
+integration. #783/#790 own separate QA tooling. No payment logic, contract, dependency, release or deployment change.
+No integration lock is held; exact-head CI and independent review gate any later main integration.
+
+---
+
 
 ## Browser digest deadline — completion qualification, 2026-11-28 Pacific
 
@@ -5548,3 +5575,13 @@ Owned paths (exclusive): `packages/selective-disclosure/**` (new workspace), `do
 Excluded (not touched): `apps/**`, main, shared CI/workflows, P14 circuits/prover/SDK paths (`packages/pool-*`, PRs #799 #802-#805 #807 #808 #816, issue #801), confidential-payment contracts, `packages/ux-receipts`, `packages/invoice-schema`, `packages/core-crypto` (read-only reuse), F05 receipt-assurance branches (#323 #457).
 
 Acceptance: typed statements S1 stealth receipt (DLEQ + control signature), S2 invoice field selective disclosure (salted commitments), S3 key possession; strict envelope/context/replay verifier; positive and negative tests; differential tests against core-crypto and viem; benchmarks on synthetic data; independent review. Dormant: no app import, no route, no deployment, no fee, no main merge. Blocked items recorded in `packages/selective-disclosure/docs/DESIGN.md` section 6.
+
+## Browser readiness integration (#798 + #767 final) — 2026-12-02 UTC
+
+Worker: Claude Code lead `newghostpay-a5`; existing branch `feat/browser-web-locks-self-check-20261128` (PR #798),
+base main `0934ea094cb1db90293b74d2d1e9d9324e09a883`, prior head `d8ee7ac0`. Merges #767 head
+`2166116bce` with ancestry; its stalled-digest browser test is taken byte-for-byte from #818 `560245e7`, which adapts
+it to the fifth (Web Locks) result. Browser-check runtime, unit tests and component files equal #818's blobs.
+Owned paths: those already claimed by #798 and #767; no new paths. Acceptance: #798 and #767 acceptance above, plus
+exact-head hosted CI (unit, typecheck, lint, full/lean browser E2E) and independent review before main integration.
+#818's other donors stay in #818. No payment, contract, dependency, workflow or stopped-product change.
