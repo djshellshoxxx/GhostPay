@@ -546,6 +546,7 @@ export function Scan(): ReactNode {
           ...(persist === undefined ? { checkpoints: services.checkpoints, checkpointSeen: checkpoint ?? null } : {
             replayBlocks: [...new Set((savedState?.matches ?? []).map((match) => match.announcement.blockNumber))],
             replayExpected: (savedState?.matches ?? []).map((match) => ({ blockNumber: match.announcement.blockNumber, id: match.announcement.id })),
+            ...(savedState?.startBlock === undefined ? {} : { replayCoverFrom: savedState.startBlock }),
             onCheckpoint: async (nextCursor, matches, narrowedBlocks) => {
               assertScopeCurrent();
               if (nextCursor.nextBlock < historyStart) historyStart = nextCursor.nextBlock;

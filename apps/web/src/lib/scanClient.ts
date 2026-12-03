@@ -19,6 +19,7 @@ import {
 } from '@ghostpay/chain-adapters';
 import { parseMetadata, type ParsedMetadata } from '@ghostpay/core-crypto';
 import { UserFacingError } from './errors';
+import type { CryptoLike } from './jitter';
 import { createMatchCover } from './matchCover';
 import { checkpointSlotNamer, isLegacyCheckpointSlot, legacyCheckpointSlot, sessionViewingKey, type ViewingKeyLender } from './scanCursorSlot';
 import { anonymitySet, estimateSimilarTransfers, splitLanes, type AnonymitySet, type ScanLaneOptions, type TransferEstimate } from './scanSpam';
@@ -135,6 +136,14 @@ export interface ScanParams {
    * narrowed to its router lane is accepted only when every saved observation of it was read again.
    */
   readonly replayExpected?: readonly { readonly blockNumber: bigint; readonly id: string }[];
+  /**
+   * Lowest block of the saved history. Replay reads are mixed, in CSPRNG order, with at least as many reads of random
+   * other blocks from [replayCoverFrom, cursor), so the RPC cannot tell which re-read window held a saved payment.
+   * Omitted: no cover reads (the replay order is still random).
+   */
+  readonly replayCoverFrom?: bigint;
+  /** CSPRNG for replay order and cover blocks; defaults to `crypto`. */
+  readonly cryptoApi?: CryptoLike;
   /** Rechecks the captured seller, network and selected-endpoint policy immediately before each RPC dispatch. */
   readonly assertCurrent?: () => void;
   readonly onProgress?: (p: ScanProgress) => void;
@@ -357,7 +366,7 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
     for (const e of p.replayExpected ?? []) expectedByBlock.set(e.blockNumber, [...(expectedByBlock.get(e.blockNumber) ?? []), e.id.toLowerCase()]);
     // The ordinary incremental pass revalidates the saved finality tail. Replaying it first could retain an orphan
     // if that tail reorganizes between the replay and the ordinary fetch while the older saved anchor stays valid.
-    const replayBlocks = [...new Set(p.replayBlocks ?? [])].filter((block) => block < p.cursor.nextBlock).sort((a, b) => a < b ? -1 : a > b ? 1 : 0);
+    const replayPlan = planReplay([...new Set(p.replayBlocks ?? [])].filter((block) => block < p.cursor.nextBlock), p.replayCoverFrom, p.cursor.nextBlock, p.cryptoApi ?? crypto);
     // Created inside the try so a throwing factory still reaches the key wipe below (S3-15).
     const w = p.createWorker();
     worker = w;
@@ -382,10 +391,13 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
     const maxAnnouncements = Math.max(1, Math.min(100_000, Number.isSafeInteger(p.maxAnnouncementsPerScan) ? p.maxAnnouncementsPerScan! : 100_000));
     const maxMatches = Math.max(1, Math.min(10_000, Number.isSafeInteger(p.maxMatchesPerScan) ? p.maxMatchesPerScan! : 10_000));
     const openBudget = Math.max(1, Math.min(100_000, Number.isSafeInteger(p.openLaneBudget) ? p.openLaneBudget! : 20_000));
-    for (let page = 0; page < maxPages + replayBlocks.length; page++) {
+    for (let page = 0; page < maxPages + replayPlan.length; page++) {
       if (p.signal.aborted) break;
-      const replayBlock = replayBlocks[page];
+      const replayStep = replayPlan[page];
+      const replayBlock = replayStep?.block;
       const replaying = replayBlock !== undefined;
+      // A cover read only hides which re-read held a saved payment: any failure of it is skipped, never fatal.
+      const coverRead = replayStep?.cover === true;
       const fetchCursor = replaying ? { nextBlock: replayBlock } : cursor;
       // With a second provider, end the page at the lower of the two heads: a second RPC a few blocks behind the
       // primary can then corroborate the page instead of withholding it on every run.
@@ -403,12 +415,13 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
         }
         if (p.signal.aborted) break;
       }
-      const res = await fetchAnnouncements({
+      const fetched = await fetchAnnouncements({
         chain: p.chain, client: p.client, announcer: p.manifest.announcer, router: p.manifest.router, cursor: fetchCursor,
         ...(replaying ? { toBlock: replayBlock } : secondaryHead === undefined ? {} : { toBlock: secondaryHead }),
       }).catch(async (cause: unknown) => {
         // A read refused or dropped because the run was stopped is the cancellation itself, not a provider failure.
         if (p.signal.aborted) throw ABORTED;
+        if (coverRead) return undefined;
         if (p.onUnresolvedEvidence !== undefined) {
           let from = fetchCursor.nextBlock;
           if (fetchCursor.last !== undefined) {
@@ -421,10 +434,14 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
         throw cause;
       });
       if (p.signal.aborted) break;
+      if (fetched === undefined) continue;
+      const res = fetched;
       // A page that reached the second RPC's head while the scan RPC is far ahead: say so, the scan stops there.
       secondaryLag = secondaryHead !== undefined && !res.truncated && res.head > secondaryHead + BigInt(p.chain.finalityDepth) ? { secondaryHead, head: res.head } : undefined;
       const pageRouterOnly = res.routerOnlyBlocks ?? [];
       const pageHead = secondaryHead !== undefined && secondaryHead < res.head ? secondaryHead : res.head;
+      if (coverRead && replayBlock !== undefined && (res.reorg !== undefined || pageHead < replayBlock || res.truncated || res.cursor.nextBlock !== replayBlock + 1n ||
+          pageRouterOnly.length > 0 || replayScanned + res.announcements.length > maxAnnouncements)) continue;
       // An absent/unreachable historical block is not proof its saved observations vanished. Keep the old journal.
       if (replaying && (res.reorg !== undefined || pageHead < replayBlock || res.truncated || res.cursor.nextBlock !== replayBlock + 1n)) {
         throw new ChainAdapterError('RPC_FAILURE', 'saved scan history could not be revalidated');
@@ -1085,3 +1102,51 @@ export function localCheckpointStore(storage: StorageLike | undefined, viewingKe
 }
 
 // i18n-use: error.scanClient.theScannerDidNotAnswerInTimeAndWasStopped error.scanClient.theScannerWorkerFailed error.scanClient.theScannerRejectedTheKeys error.scanClient.theScannerReturnedAnUnexpectedReply
+
+/** Uniform bigint in [0, n) from the CSPRNG by rejection sampling (no modulo bias). */
+function randomBelow(n: bigint, cryptoApi: CryptoLike): bigint {
+  if (n <= 0n) throw new RangeError('empty range');
+  const bits = n.toString(2).length;
+  const words = Math.ceil(bits / 32);
+  const mask = (1n << BigInt(bits)) - 1n;
+  for (;;) {
+    const buf = cryptoApi.getRandomValues(new Uint32Array(words));
+    let v = 0n;
+    for (const w of buf) v = (v << 32n) | BigInt(w);
+    v &= mask;
+    if (v < n) return v;
+  }
+}
+
+/** Maximum replay reads per run, saved and cover together. */
+const MAX_REPLAY_READS = 20_000;
+
+/**
+ * Saved-history replay plan: the saved blocks plus at least as many (and at least four) distinct random cover blocks
+ * from [coverFrom, cursor), all in CSPRNG order. A provider sees whole re-read windows in random order and cannot tell
+ * which of them held a saved payment; it can still learn that a resume re-read past windows, which it would not without
+ * saved payments. With windows off (exact ranges) the cover blocks are still random single blocks.
+ */
+export function planReplay(saved: readonly bigint[], coverFrom: bigint | undefined, cursor: bigint, cryptoApi: CryptoLike): { readonly block: bigint; readonly cover: boolean }[] {
+  const plan: { block: bigint; cover: boolean }[] = saved.map((block) => ({ block, cover: false }));
+  if (saved.length > 0 && coverFrom !== undefined && coverFrom >= 0n && coverFrom < cursor) {
+    const span = cursor - coverFrom;
+    const taken = new Set(saved);
+    const target = BigInt(Math.min(Math.max(saved.length, 4), MAX_REPLAY_READS - saved.length));
+    const want = target < span - BigInt(taken.size) ? target : span - BigInt(taken.size);
+    let attempts = 0;
+    for (let added = 0n; added < want && attempts < Number(want) * 8 + 64; attempts++) {
+      const block = coverFrom + randomBelow(span, cryptoApi);
+      if (taken.has(block)) continue;
+      taken.add(block);
+      plan.push({ block, cover: true });
+      added++;
+    }
+  }
+  // Fisher-Yates with the CSPRNG: replay order follows neither the chain nor the saved list.
+  for (let i = plan.length - 1; i > 0; i--) {
+    const j = Number(randomBelow(BigInt(i + 1), cryptoApi));
+    [plan[i], plan[j]] = [plan[j]!, plan[i]!];
+  }
+  return plan;
+}

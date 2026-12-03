@@ -6,7 +6,7 @@ import { FAKE_ANNOUNCER, FAKE_ROUTER, fakeManifest } from '../test/fakeManifest'
 import { InlineWorker } from '../test/inlineWorker';
 import { makeLog, TOKEN_84532 } from '../test/announcements';
 import { mockRpc } from '../test/mockRpc';
-import { checkpointKeyId, localCheckpointStore as secretKeyedStore, runScan, type CheckpointStore, type ScanProgress } from './scanClient';
+import { checkpointKeyId, localCheckpointStore as secretKeyedStore, planReplay, runScan, type CheckpointStore, type ScanProgress } from './scanClient';
 
 /** These scanner fixtures use a fixed private key instead of the loaded seller session. */
 const localCheckpointStore = (storage: Parameters<typeof secretKeyedStore>[0]) => secretKeyedStore(storage, (_keyId, use) => {
@@ -179,6 +179,62 @@ describe('durable private scan discovery', () => {
     expect(result.cursor.nextBlock).toBeGreaterThan(50_000n);
     expect(onCheckpoint).toHaveBeenCalled();
     expect(result.matches).toHaveLength(3);
+  });
+
+  it('plans saved-block replay with random cover blocks in CSPRNG order', () => {
+    const saved = [100n, 200n, 300n];
+    let reordered = false;
+    for (let run = 0; run < 30; run++) {
+      const plan = planReplay(saved, 50n, 2000n, crypto);
+      const covers = plan.filter((step) => step.cover).map((step) => step.block);
+      expect(plan.filter((step) => !step.cover).map((step) => step.block).sort()).toEqual([...saved].sort());
+      expect(covers.length).toBeGreaterThanOrEqual(4);
+      expect(new Set(plan.map((step) => step.block)).size).toBe(plan.length);
+      expect(covers.every((block) => block >= 50n && block < 2000n && !saved.includes(block))).toBe(true);
+      const blocks = plan.map((step) => step.block);
+      if (blocks.some((block, i) => i > 0 && block < blocks[i - 1]!)) reordered = true;
+    }
+    expect(reordered).toBe(true);
+    // No saved payments: no replay reads at all. A tiny range bounds the cover count instead of looping.
+    expect(planReplay([], 0n, 2000n, crypto)).toEqual([]);
+    expect(planReplay([5n], 4n, 7n, crypto).map((step) => step.block).sort()).toEqual([4n, 5n, 6n]);
+    // Without a cover range the saved blocks are still replayed, in random order.
+    expect(planReplay(saved, undefined, 2000n, crypto).every((step) => !step.cover)).toBe(true);
+  });
+
+  it('does not fetch saved payment blocks first and ascending, and mixes them with cover reads', async () => {
+    const s = setup();
+    let savedFirst = 0;
+    for (let run = 0; run < 12; run++) {
+      const client = chainWith(2500, s.logs);
+      const result = await scan(s, {
+        client, cursor: { nextBlock: 2000n, last: { number: 1999n, hash: blockHash(1999) } },
+        replayBlocks: [120n], replayCoverFrom: 0n, onCheckpoint: () => Promise.resolve(),
+      });
+      expect(result.matches.map((m) => m.stealthAddress)).toEqual([s.mine.stealthAddress, s.mine2.stealthAddress]);
+      const replayReads = client.calls.filter((c) => c.method === 'eth_getLogs' && (c.params[0] as { address?: string }).address === manifest.announcer)
+        .map((c) => c.params[0] as { fromBlock: bigint; toBlock: bigint })
+        .filter((f) => f.fromBlock === f.toBlock && f.toBlock < 2000n).map((f) => f.fromBlock);
+      expect(replayReads).toContain(120n);
+      expect(new Set(replayReads).size).toBeGreaterThanOrEqual(5);
+      if (replayReads[0] === 120n) savedFirst++;
+    }
+    // One saved block among at least four cover blocks: it leads the replay about a fifth of the time, not always.
+    expect(savedFirst).toBeLessThan(12);
+  });
+
+  it('skips a failing cover read instead of failing the resume', async () => {
+    const s = setup();
+    const base = chainWith(2500, s.logs);
+    const client = { ...base, getLogs: (f: LogFilter) => (f.fromBlock === f.toBlock && f.toBlock < 2000n && f.fromBlock !== 120n
+      ? Promise.reject(new ChainAdapterError('RPC_FAILURE', 'cover read refused')) : base.getLogs(f)) };
+    const onCheckpoint = vi.fn(() => Promise.resolve());
+    const result = await scan(s, {
+      client, cursor: { nextBlock: 2000n, last: { number: 1999n, hash: blockHash(1999) } },
+      replayBlocks: [120n], replayCoverFrom: 0n, onCheckpoint,
+    });
+    expect(result.matches.map((m) => m.stealthAddress)).toEqual([s.mine.stealthAddress, s.mine2.stealthAddress]);
+    expect(onCheckpoint).toHaveBeenCalled();
   });
 
   it('rejects unbounded or invalid replay plans before dispatching RPC', async () => {

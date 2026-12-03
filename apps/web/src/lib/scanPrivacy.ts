@@ -346,7 +346,7 @@ export function describeScanDisclosure(s: ScanPrivacySettings, o: { readonly has
   const logsFrom = s.source === 'indexer' ? 'block hashes for the scanned windows and announcement blocks' : `that you read GhostPay announcements, ${windows}, and when`;
   // Windows cover only the eth_getLogs ranges: block reads at the checkpoint, window ends and page ends are exact.
   const position = 'The block reads that check your checkpoint and each page still show exactly how far you have scanned.';
-  rows.push({ party: 'Scan RPC', learns: `${ip}; ${logsFrom}. ${position} Checking a router payment that matched asks for its receipt, which can reveal which announcement is yours.` });
+  rows.push({ party: 'Scan RPC', learns: `${ip}; ${logsFrom}. ${position} Checking a router payment that matched asks for its receipt, which can reveal which announcement is yours. Resuming a scan with saved payments reads the windows of their blocks again, mixed in random order with at least as many other past windows: the provider learns that you have saved payments, but these reads alone do not show which window holds one.` });
   if (s.source === 'indexer') {
     rows.push({ party: 'Indexer operator', learns: `${ip}; ${windows}, and when. Block hashes are cross-checked against your RPC, but the indexer could still omit announcements inside blocks it reports.` });
   }

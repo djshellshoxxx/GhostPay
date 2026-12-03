@@ -2333,7 +2333,7 @@
     "scanPrivacy.disclosure.logsIndexer": "block hashes for the scanned windows and announcement blocks",
     "scanPrivacy.disclosure.logsRpc": "that you read GhostPay announcements, {windows}, and when",
     "scanPrivacy.disclosure.rpcParty": "Scan RPC",
-    "scanPrivacy.disclosure.rpc": "{ip}; {logs}. The block reads that check your checkpoint and each page still show exactly how far you have scanned. Checking a router payment that matched asks for its receipt, which can reveal which announcement is yours.",
+    "scanPrivacy.disclosure.rpc": "{ip}; {logs}. The block reads that check your checkpoint and each page still show exactly how far you have scanned. Checking a router payment that matched asks for its receipt, which can reveal which announcement is yours. Resuming a scan with saved payments reads the windows of their blocks again, mixed in random order with at least as many other past windows: the provider learns that you have saved payments, but these reads alone do not show which window holds one.",
     "scanPrivacy.disclosure.indexerParty": "Indexer operator",
     "scanPrivacy.disclosure.indexer": "{ip}; {windows}, and when. Block hashes are cross-checked against your RPC, but the indexer could still omit announcements inside blocks it reports.",
     "scanPrivacy.disclosure.proxyParty": "Your local proxy",

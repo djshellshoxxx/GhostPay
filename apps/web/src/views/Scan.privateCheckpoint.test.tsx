@@ -97,6 +97,8 @@ describe('private seller checkpoint UI', () => {
     // The saved observation itself is handed to replay, so a provider that omits it cannot erase it from the journal.
     const firstMatch = (await runner.mock.results[0]?.value as Awaited<ReturnType<typeof scanClient.runScan>>).matches[0]!;
     expect(runner.mock.calls[1]?.[0].replayExpected).toEqual([{ blockNumber: 120n, id: firstMatch.announcement.id }]);
+    // Replay reads are mixed with cover reads drawn from the saved history range.
+    expect(runner.mock.calls[1]?.[0].replayCoverFrom).toBe(runner.mock.calls[0]?.[0].cursor.nextBlock);
   });
 
   it('keeps the completed checkpoint behind a failed durable write and reports a fixed recoverable failure', async () => {
