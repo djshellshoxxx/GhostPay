@@ -180,6 +180,34 @@ describe('scan-bundle', () => {
   });
 
   // SEC-24: the lean module report in dist is checked against the one exclusion list the Pages verifier also uses.
+  // SEC-24 / E-13: every HTML entry of the output gets the inline-code and CSP checks, not just index.html.
+  it.each(['help.html', 'privacy.html', 'nested/extra.html', 'custom.HTM'])('checks %s like index.html', (name) => {
+    const help = GOOD_HTML.replace('<script type="module" src="./assets/a.js"></script>', '');
+    expect(scan(build({ [`dist/${name}`]: help }))).toEqual([]);
+    const bad = (html: string): string => scan(build({ [`dist/${name}`]: html })).join('\n');
+    expect(bad(help.replace('</body>', '<script>alert(1)</script></body>'))).toContain(`${name}: inline <script>`);
+    expect(bad(help.replace(/<meta http-equiv[^>]*>/, ''))).toContain(`${name}: meta CSP missing`);
+    expect(bad(help.replace('<body>', '<body onload="x()">'))).toContain(`${name}: inline event handler attribute`);
+    expect(bad(help.replace('</body>', '<style>a{}</style></body>'))).toContain(`${name}: inline <style>`);
+    expect(bad(help.replace("script-src 'self'", "script-src 'self' 'unsafe-inline'"))).toContain(`${name}: CSP allows unsafe-inline/eval scripts`);
+    expect(bad(help.replace('</head>', '<script src="https://cdn.example/a.js"></script></head>'))).toContain(`${name}: remote script`);
+  });
+
+  // Static help pages link to external documentation as plain navigation; anything else external still fails.
+  it('allows external https navigation links in pages other than index.html, but no external resources', () => {
+    const help = GOOD_HTML.replace('<script type="module" src="./assets/a.js"></script>', '');
+    const page = (body: string): string[] => scan(build({ 'dist/help.html': help.replace('<body></body>', `<body>${body}</body>`) }));
+    expect(page('<a href="https://github.com/example/GhostPay" rel="noopener noreferrer">source</a> <a href="https://eips.ethereum.org/EIPS/eip-5564">EIP</a>')).toEqual([]);
+    expect(page('<img src="https://tracker.example/p.png">').join()).toMatch(/help\.html: unexpected origin or hostname "https:\/\/tracker\.example/);
+    expect(page('<a href="http://insecure.example/">x</a>').join()).toMatch(/help\.html: unexpected origin/);
+    expect(page('<p>see https://tracker.example/x</p>').join()).toMatch(/help\.html: unexpected origin/);
+    expect(page('<a href="https://ok.example/"><img src="https://tracker.example/p.png"></a>').join()).toMatch(/help\.html: unexpected origin or hostname "https:\/\/tracker\.example/);
+    // index.html stays strict: only the approved Circuit Drift Labs footer link may appear.
+    const indexWith = (body: string): string => scan(build({}, { html: GOOD_HTML.replace('<body></body>', `<body>${body}</body>`) })).join();
+    expect(indexWith('<a href="https://github.com/example">x</a>')).toMatch(/index\.html: unexpected origin/);
+    expect(indexWith('<a rel="noreferrer" href="https://djshellshoxxx.github.io/circuitdriftlabs/">CDL</a>')).toBe('');
+  });
+
   it('fails a lean build whose module report renders any excluded module from the shared list', () => {
     const report = (modules: readonly object[]): string => JSON.stringify({ format: 'ghostpay-lean-build/1', profile: 'lean', chunks: [{ fileName: 'assets/a.js', modules }], workers: [] });
     expect(scan(build({ 'dist/ghostpay-lean-build.json': report([{ id: 'src/main.tsx', renderedLength: 5, renderedExports: [] }]) }))).toEqual([]);
