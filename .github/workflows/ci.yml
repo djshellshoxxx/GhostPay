@@ -1,6 +1,11 @@
 name: CI
 on:
+  # D-CI2 (d2): a draft pull request runs only the fast lane (changes, ts-typecheck, ts-lint, ts-check,
+  # secrets-and-egress). Marking it ready (ready_for_review) and every push after that run the full suite; main and
+  # manual runs always run everything. The required aggregates (typescript, browser, contracts) FAIL on a draft instead
+  # of skipping, because branch protection counts a skipped required check as passing.
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
   push:
     branches: [main]
   workflow_dispatch:
@@ -26,7 +31,21 @@ jobs:
       pull-requests: read
     outputs:
       code: ${{ steps.filter.outputs.code }}
+      # 'false' only for a draft pull request: heavy jobs skip and the required aggregates fail (D-CI2 d2).
+      full: ${{ steps.mode.outputs.full }}
     steps:
+      - id: mode
+        env:
+          EVENT: ${{ github.event_name }}
+          DRAFT: ${{ github.event.pull_request.draft }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" = "pull_request" ] && [ "$DRAFT" = "true" ]; then
+            echo "full=false" >> "$GITHUB_OUTPUT"
+            echo "Draft pull request: fast lane only; the full suite runs when it is marked ready."
+          else
+            echo "full=true" >> "$GITHUB_OUTPUT"
+          fi
       - id: filter
         env:
           GH_TOKEN: ${{ github.token }}
@@ -117,7 +136,8 @@ jobs:
   # dynamically discovered remainder so newly migrated packages do not overflow one runner's budget.
   ts-test:
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    # Full suite only: skipped on a draft pull request (D-CI2 d2).
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.full == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: ${{ matrix.group == 'confidential-contracts' && 60 || 30 }}
     permissions:
@@ -198,7 +218,8 @@ jobs:
 
   ts-test-relayer:
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    # Full suite only: skipped on a draft pull request (D-CI2 d2).
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.full == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -233,16 +254,29 @@ jobs:
     steps:
       - env:
           RESULTS: ${{ join(needs.*.result, ' ') }}
+          CHANGES: ${{ needs.changes.result }}
+          CODE: ${{ needs.changes.outputs.code }}
+          FULL: ${{ needs.changes.outputs.full }}
         run: |
-          echo "needs results: $RESULTS"
-          # Only success, or skipped (docs-only run), is acceptable; failure, cancelled or anything unknown fails.
+          set -euo pipefail
+          echo "needs results: $RESULTS (changes=$CHANGES code=$CODE full=$FULL)"
+          if [ "$CHANGES" != "success" ]; then echo "::error::the changes job ended as '$CHANGES'"; exit 1; fi
+          # A required check must fail, not skip, on a draft: a skipped required check counts as passing.
+          if [ "$FULL" = "false" ]; then echo "::error::draft: full suite runs when the PR is marked ready"; exit 1; fi
+          if [ "$FULL" != "true" ]; then echo "::error::unknown run mode '$FULL'"; exit 1; fi
+          # Success is required; skipped is acceptable only on a docs-only run. Failure, cancelled or unknown fails.
           for r in $RESULTS; do
-            case "$r" in success|skipped) ;; *) echo "::error::a needed job ended as '$r'"; exit 1 ;; esac
+            case "$r" in
+              success) ;;
+              skipped) if [ "$CODE" != "false" ]; then echo "::error::a needed job was skipped on a code change"; exit 1; fi ;;
+              *) echo "::error::a needed job ended as '$r'"; exit 1 ;;
+            esac
           done
 
   e2e:
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    # Full suite only: skipped on a draft pull request (D-CI2 d2).
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.full == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -344,7 +378,8 @@ jobs:
 
   ghostid-native:
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    # Full suite only: skipped on a draft pull request (D-CI2 d2).
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.full == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -426,7 +461,8 @@ jobs:
 
   lean-candidate:
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    # Full suite only: skipped on a draft pull request (D-CI2 d2).
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.full == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     permissions:
@@ -449,9 +485,40 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  # Stable required-check name for the browser lanes (e2e, ghostid-native, lean-candidate), which had none. Same rules
+  # as typescript and contracts: fails on a draft, on any failed, cancelled or unexpectedly skipped lane.
+  browser:
+    if: always()
+    needs: [changes, e2e, ghostid-native, lean-candidate]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+          CHANGES: ${{ needs.changes.result }}
+          CODE: ${{ needs.changes.outputs.code }}
+          FULL: ${{ needs.changes.outputs.full }}
+        run: |
+          set -euo pipefail
+          echo "needs results: $RESULTS (changes=$CHANGES code=$CODE full=$FULL)"
+          if [ "$CHANGES" != "success" ]; then echo "::error::the changes job ended as '$CHANGES'"; exit 1; fi
+          # A required check must fail, not skip, on a draft: a skipped required check counts as passing.
+          if [ "$FULL" = "false" ]; then echo "::error::draft: full suite runs when the PR is marked ready"; exit 1; fi
+          if [ "$FULL" != "true" ]; then echo "::error::unknown run mode '$FULL'"; exit 1; fi
+          # Success is required; skipped is acceptable only on a docs-only run. Failure, cancelled or unknown fails.
+          for r in $RESULTS; do
+            case "$r" in
+              success) ;;
+              skipped) if [ "$CODE" != "false" ]; then echo "::error::a needed job was skipped on a code change"; exit 1; fi ;;
+              *) echo "::error::a needed job ended as '$r'"; exit 1 ;;
+            esac
+          done
+
   contracts-test:
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    # Full suite only: skipped on a draft pull request (D-CI2 d2).
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.full == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     permissions:
@@ -474,7 +541,8 @@ jobs:
 
   contracts-coverage:
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    # Full suite only: skipped on a draft pull request (D-CI2 d2).
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.full == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     permissions:
@@ -500,7 +568,8 @@ jobs:
 
   contracts-static:
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    # Full suite only: skipped on a draft pull request (D-CI2 d2).
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.full == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     permissions:
@@ -521,7 +590,8 @@ jobs:
 
   contracts-slither:
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    # Full suite only: skipped on a draft pull request (D-CI2 d2).
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.full == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     permissions:
@@ -555,7 +625,8 @@ jobs:
   # Standalone Foundry projects are not under packages/contracts and need their own compilation/test jobs.
   contracts-extra:
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    # Full suite only: skipped on a draft pull request (D-CI2 d2).
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.full == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     permissions:
@@ -615,11 +686,23 @@ jobs:
     steps:
       - env:
           RESULTS: ${{ join(needs.*.result, ' ') }}
+          CHANGES: ${{ needs.changes.result }}
+          CODE: ${{ needs.changes.outputs.code }}
+          FULL: ${{ needs.changes.outputs.full }}
         run: |
-          echo "needs results: $RESULTS"
-          # Only success, or skipped (docs-only run), is acceptable; failure, cancelled or anything unknown fails.
+          set -euo pipefail
+          echo "needs results: $RESULTS (changes=$CHANGES code=$CODE full=$FULL)"
+          if [ "$CHANGES" != "success" ]; then echo "::error::the changes job ended as '$CHANGES'"; exit 1; fi
+          # A required check must fail, not skip, on a draft: a skipped required check counts as passing.
+          if [ "$FULL" = "false" ]; then echo "::error::draft: full suite runs when the PR is marked ready"; exit 1; fi
+          if [ "$FULL" != "true" ]; then echo "::error::unknown run mode '$FULL'"; exit 1; fi
+          # Success is required; skipped is acceptable only on a docs-only run. Failure, cancelled or unknown fails.
           for r in $RESULTS; do
-            case "$r" in success|skipped) ;; *) echo "::error::a needed job ended as '$r'"; exit 1 ;; esac
+            case "$r" in
+              success) ;;
+              skipped) if [ "$CODE" != "false" ]; then echo "::error::a needed job was skipped on a code change"; exit 1; fi ;;
+              *) echo "::error::a needed job ended as '$r'"; exit 1 ;;
+            esac
           done
 
   secrets-and-egress:

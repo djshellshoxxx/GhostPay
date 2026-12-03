@@ -11,6 +11,12 @@ A `changes` job classifies pull requests. If every changed file is under `docs/`
 skipped. Pushes to `main` and manual runs always run everything. `secrets-and-egress` never depends on `changes`.
 A new push to a PR cancels the superseded run; runs on `main` are never cancelled.
 
+**Draft pull requests run only the fast lane** (D-CI2 option d2): `changes`, `ts-typecheck`, `ts-lint`, `ts-check` and
+`secrets-and-egress`. Marking the PR ready for review starts the full suite, and so does every push after that.
+Converting it back to a draft returns it to the fast lane. On a draft, the required aggregates (`typescript`,
+`browser`, `contracts`) **fail** with "draft: full suite runs when the PR is marked ready". They do not skip, because
+branch protection treats a skipped required check as passing. Pinned by `scripts/tests/ci-draft-fast-lane.test.mjs`.
+
 | Job | What it does | Reproduce locally |
 | --- | --- | --- |
 | `ts-check` | `npm ls --all --omit=dev` (dependency-integrity gate), typecheck, lint, build, `npm audit --omit=dev` | `npm ci --ignore-scripts && npm ls --all --omit=dev && npm run typecheck && npm run lint && npm run build` |
@@ -28,23 +34,25 @@ A new push to a PR cancels the superseded run; runs on `main` are never cancelle
 
 Use these stable names as the required status checks:
 
-- `typescript` aggregates `ts-check`, `ts-test`, `ts-test-relayer`.
+- `typescript` aggregates `ts-typecheck`, `ts-lint`, `ts-check`, `ts-test`, `ts-test-relayer`.
+- `browser` aggregates `e2e`, `ghostid-native`, `lean-candidate`.
 - `contracts` aggregates `contracts-test`, `contracts-coverage`, `contracts-static`, `contracts-slither`, `contracts-extra`.
-- `e2e` and `secrets-and-egress` are standalone.
+- `secrets-and-egress` is standalone and runs on drafts too.
 
-The aggregate gates run with `if: always()` and accept only `success` or `skipped` from every needed job (the `changes`
-job included). `failure`, `cancelled`, or any unknown result fails the gate. Skipped passes only for the docs-only case,
-because a failed `changes` job is itself a failing result.
+The aggregate gates run with `if: always()`. They fail when the `changes` job did not succeed, on a draft, and on any
+needed job that ended as `failure`, `cancelled` or an unknown result. `skipped` is accepted only on a docs-only run.
 
 ## Integration (`integration.yml`)
 
-Docker stack with anvil, bitcoind regtest and solana-test-validator. Runs nightly, on manual dispatch, and on pull
-requests that touch the paths listed in the workflow. Runs are queued, not cancelled, on purpose: each run is slow and
+Docker stack with anvil, bitcoind regtest and solana-test-validator. Runs nightly, on manual dispatch, and on
+non-draft pull requests that touch the paths listed in the workflow (including when a draft is marked ready). Runs are queued, not cancelled, on purpose: each run is slow and
 every result is useful. Locally: `bash scripts/integration/run-all.sh up && bash scripts/integration/run-all.sh test`.
 
 ## Pages mirror (`pages.yml`)
 
-`workflow_dispatch` only, main ref only, behind the `github-pages` environment. Nothing deploys automatically. The build
+Publishing is `workflow_dispatch` only, main ref only, behind the `github-pages` environment. Nothing deploys
+automatically. Build and acceptance validation runs on pushes to `main` that touch its paths; it no longer runs on pull
+requests (D-CI2 d2), where `ci.yml` covers the same typecheck, lint, unit and browser tests. The build
 job rebuilds `apps/web`, runs the bundle scan, and checks the CSP meta and the absence of source maps before upload.
 
 ## Contract analysis (`contract-analysis.yml`)
@@ -87,3 +95,15 @@ locally: it exits 0 on the fixed tree and exits 1 (ELSPROBLEMS, invalid `zod@4.6
 - The echidna install URL and checksum are unverified until a green nightly run.
 - No CodeQL, dependency review on PRs, or CODEOWNERS (see `docs/operators/release-and-verify.md`, open gaps).
 - Integration only runs on PRs for the path filter above, so a change outside it relies on the nightly run.
+
+## Off pull requests or draft-gated (D-CI2 d2)
+
+| Workflow | Pull requests | Otherwise |
+| --- | --- | --- |
+| `beta-acceptance.yml` | not run (heavy; overlaps `ci.yml`) | push to `main` on its paths, manual |
+| `cli-operator.yml` | not run (macOS and Windows legs) | push to `main` on its paths, manual |
+| `pages.yml` | not run | push to `main` on its paths (validation only), manual (publish) |
+| `integration.yml`, `mobile-browser-qualification.yml`, `contract-analysis.yml`, `hosting-kit.yml` | non-draft only; each is the only PR gate for its own paths | unchanged (nightly, `main`, manual or `workflow_call`) |
+
+Runs on `main` are never cancelled. These workflows are not required checks.
+

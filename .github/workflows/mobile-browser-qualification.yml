@@ -27,6 +27,7 @@ on:
       - 'packages/ux-vault/src/keystore-portable.vectors.testutil.ts'
       - 'test-vectors/seller-keystore-v1.json'
       - 'package-lock.json'
+    types: [opened, synchronize, reopened, ready_for_review]
 
 permissions:
   contents: read
@@ -37,6 +38,8 @@ concurrency:
 
 jobs:
   workflows:
+    # D-CI2 (d2): heavy lane; skipped on a draft pull request, runs once it is marked ready.
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     name: Phone and tablet engines (${{ matrix.profile }})
     runs-on: ubuntu-24.04
     timeout-minutes: 35

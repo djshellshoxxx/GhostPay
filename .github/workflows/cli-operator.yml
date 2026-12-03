@@ -1,7 +1,9 @@
 name: CLI operator qualification
 
 on:
-  pull_request:
+  # D-CI2 (d2): heavy lane moved off pull requests; ci.yml's full suite gates PRs. Runs after merge to main and on demand.
+  push:
+    branches: [main]
     paths:
       - 'packages/**'
       - 'apps/web/src/lib/**'
@@ -18,7 +20,8 @@ permissions:
 
 concurrency:
   group: cli-operator-${{ github.ref }}
-  cancel-in-progress: true
+  # Never cancel a run on main (D-CI2): every merged commit is qualified.
+  cancel-in-progress: false
 
 jobs:
   portable-cli:

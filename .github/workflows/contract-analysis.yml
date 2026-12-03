@@ -10,6 +10,7 @@ on:
       - '.github/workflows/contract-analysis.yml'
       - '.github/workflows/nightly.yml'
       - '.github/workflows/release.yml'
+    types: [opened, synchronize, reopened, ready_for_review]
   workflow_call:
 
 permissions:
@@ -23,6 +24,8 @@ concurrency:
 
 jobs:
   analysis:
+    # D-CI2 (d2): heavy lane; skipped on a draft pull request, runs once it is marked ready.
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     name: ${{ matrix.analyzer }}
     runs-on: ubuntu-24.04
     timeout-minutes: 120

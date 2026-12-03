@@ -7,7 +7,7 @@ name: Pages
 # clickjacking protection is absent and the iframe embed mode is unavailable (docs/pages/README.md).
 #
 # Triggers:
-#   pull_request       validation only: Pages verifier/server tests, the Pages artifact build + independent site
+#   push (main)        validation only (moved off pull requests, D-CI2 d2): Pages verifier/server tests, the Pages artifact build + independent site
 #                      verification, and the real-chain browser acceptance of that artifact under /GhostPay/ on anvil.
 #                      Typecheck, lint, unit and mocked browser tests already run in ci.yml for the same PR.
 #   workflow_dispatch  on main only, with deploy=true: the full release gate (typecheck, lint, web unit tests, mocked
@@ -18,7 +18,10 @@ name: Pages
 # apps/web/deployments/ and the repository variable GHOSTPAY_RELEASE_PUBKEYS lists the verifying public keys;
 # scripts/pages/build-pages.sh refuses any mainnet manifest.
 on:
-  pull_request:
+  # D-CI2 (d2): heavy lane moved off pull requests; ci.yml's full suite gates PRs. Runs after merge to main and on demand.
+  # A push never publishes: publish=true only for workflow_dispatch on main with deploy=true (site/mode step).
+  push:
+    branches: [main]
     paths:
       - ".github/workflows/pages.yml"
       - ".github/actions/**"
