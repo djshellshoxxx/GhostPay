@@ -898,6 +898,78 @@ describe('announcement spam and a second RPC (L4-01, L3-F2)', () => {
     expect(onCheckpoint).not.toHaveBeenCalled();
   });
 
+  it('still refuses a narrowed replay that loses a saved non-router observation, with its saved id', async () => {
+    const s = setup();
+    const first = await scan(s, { client: chainWith(2500, s.logs) });
+    const replayExpected = first.matches.filter((m) => m.announcement.blockNumber === 2100n).map((m) => ({ blockNumber: 2100n, id: m.announcement.id }));
+    expect(replayExpected).toHaveLength(1);
+    const onCheckpoint = vi.fn();
+    await expect(scan(s, {
+      client: capped(chainWith(2500, s.logs), 2100n), replayBlocks: [2100n], replayExpected,
+      cursor: { nextBlock: 2400n, last: { number: 2399n, hash: blockHash(2399) as Hex } }, onCheckpoint,
+    })).rejects.toThrow('saved scan history could not be revalidated');
+    expect(onCheckpoint).not.toHaveBeenCalled();
+  });
+
+  it('resumes past a flooded block whose saved router payment is read again from its router lane', async () => {
+    const s = setup();
+    const stranger = encodeMetaAddress(generateKeySet());
+    const spam = Array.from({ length: 5 }, (_, i) => makeLog({ announcer: FAKE_ANNOUNCER, metaAddress: stranger, block: 120, index: 10 + i, caller: OTHER }).log);
+    const logs = [...s.logs, ...spam];
+    const first = await scan(s, { client: capped(chainWith(2500, logs), 120n) });
+    expect(first.routerOnlyBlocks).toEqual([120n]);
+    const replayExpected = first.matches.filter((m) => m.announcement.blockNumber === 120n).map((m) => ({ blockNumber: 120n, id: m.announcement.id }));
+    expect(replayExpected).toHaveLength(1);
+    const committed: { cursor: ScanCursor; addresses: string[] }[] = [];
+    const resumed = await scan(s, {
+      client: capped(chainWith(2500, logs), 120n), replayBlocks: [120n], replayExpected,
+      cursor: { nextBlock: 2400n, last: { number: 2399n, hash: blockHash(2399) as Hex } },
+      onCheckpoint: (cursor, matches) => { committed.push({ cursor, addresses: matches.map((m) => m.stealthAddress) }); return Promise.resolve(); },
+    });
+    expect(resumed.cursor.nextBlock).toBeGreaterThan(2400n);
+    expect(resumed.matches.map((m) => m.stealthAddress)).toEqual([s.mine.stealthAddress]);
+    expect(committed.length).toBeGreaterThan(0);
+    expect(committed.every((c) => c.addresses.includes(s.mine.stealthAddress))).toBe(true);
+  });
+
+  it('keeps the saved journal when the provider omits a saved observation from an unchanged block', async () => {
+    const s = setup();
+    const first = await scan(s, { client: chainWith(2500, s.logs) });
+    const replayExpected = first.matches.filter((m) => m.announcement.blockNumber === 120n).map((m) => ({ blockNumber: 120n, id: m.announcement.id }));
+    expect(replayExpected).toHaveLength(1);
+    const base = chainWith(2500, s.logs);
+    // Same block hash, but the announcer logs of the replayed block come back empty.
+    const client = { ...base, getLogs: async (f: LogFilter) => (f.fromBlock === 120n && f.toBlock === 120n ? [] : base.getLogs(f)) };
+    const onCheckpoint = vi.fn();
+    await expect(scan(s, {
+      client, replayBlocks: [120n], replayExpected,
+      cursor: { nextBlock: 2400n, last: { number: 2399n, hash: blockHash(2399) as Hex } }, onCheckpoint,
+    })).rejects.toThrow('saved scan history could not be revalidated');
+    expect(onCheckpoint).not.toHaveBeenCalled();
+  });
+
+  it('drops a saved observation whose block was replaced, without failing the resume', async () => {
+    const s = setup();
+    const onCheckpoint = vi.fn(() => Promise.resolve());
+    const resumed = await scan(s, {
+      client: chainWith(2500, s.logs.filter((log) => log !== s.mine.log)), replayBlocks: [120n],
+      replayExpected: [{ blockNumber: 120n, id: `0x${'ee'.repeat(32)}:100` }],
+      cursor: { nextBlock: 2400n, last: { number: 2399n, hash: blockHash(2399) as Hex } }, onCheckpoint,
+    });
+    expect(resumed.cursor.nextBlock).toBeGreaterThan(2400n);
+    expect(resumed.matches).toEqual([]);
+    expect(onCheckpoint).toHaveBeenCalled();
+  });
+
+  it('rejects an invalid saved observation list before dispatching RPC', async () => {
+    const s = setup();
+    for (const replayExpected of [Array.from({ length: 10_001 }, () => ({ blockNumber: 1n, id: 'x' })), [{ blockNumber: 1, id: 'x' }], [{ blockNumber: 1n, id: 'x'.repeat(201) }]]) {
+      const client = chainWith(2500, s.logs);
+      await expect(scan(s, { client, replayBlocks: [1n], replayExpected: replayExpected as never })).rejects.toThrow('invalid saved scan replay plan');
+      expect(client.calls).toEqual([]);
+    }
+  });
+
   it('stops before committing a page that would silently drop the 1001st coverage warning', async () => {
     const s = setup();
     const base = chainWith(1001, []);

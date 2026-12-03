@@ -129,6 +129,12 @@ export interface ScanParams {
   readonly onCheckpoint?: (cursor: ScanCursor, matches: readonly ScanMatch[], routerOnlyBlocks: readonly bigint[]) => Promise<void>;
   /** Previously discovered blocks to re-fetch under the current RPC policy; stored receipt flags are never trusted. */
   readonly replayBlocks?: readonly bigint[];
+  /**
+   * Saved observations (`id` is `blockHash:logIndex`) that replay must read again. A block whose hash is unchanged
+   * cannot lose a log, so a provider that omits one fails revalidation instead of erasing it from the journal; a block
+   * narrowed to its router lane is accepted only when every saved observation of it was read again.
+   */
+  readonly replayExpected?: readonly { readonly blockNumber: bigint; readonly id: string }[];
   /** Rechecks the captured seller, network and selected-endpoint policy immediately before each RPC dispatch. */
   readonly assertCurrent?: () => void;
   readonly onProgress?: (p: ScanProgress) => void;
@@ -344,6 +350,11 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
     if ((p.replayBlocks?.length ?? 0) > 10_000 || p.replayBlocks?.some((block) => typeof block !== 'bigint' || block < 0n || block > 10_000_000_000n)) {
       throw new ChainAdapterError('RPC_FAILURE', 'invalid saved scan replay plan');
     }
+    if ((p.replayExpected?.length ?? 0) > 10_000 || p.replayExpected?.some((e) => typeof e.blockNumber !== 'bigint' || typeof e.id !== 'string' || e.id.length > 200)) {
+      throw new ChainAdapterError('RPC_FAILURE', 'invalid saved scan replay plan');
+    }
+    const expectedByBlock = new Map<bigint, string[]>();
+    for (const e of p.replayExpected ?? []) expectedByBlock.set(e.blockNumber, [...(expectedByBlock.get(e.blockNumber) ?? []), e.id.toLowerCase()]);
     // The ordinary incremental pass revalidates the saved finality tail. Replaying it first could retain an orphan
     // if that tail reorganizes between the replay and the ordinary fetch while the older saved anchor stays valid.
     const replayBlocks = [...new Set(p.replayBlocks ?? [])].filter((block) => block < p.cursor.nextBlock).sort((a, b) => a < b ? -1 : a > b ? 1 : 0);
@@ -415,8 +426,19 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
       const pageRouterOnly = res.routerOnlyBlocks ?? [];
       const pageHead = secondaryHead !== undefined && secondaryHead < res.head ? secondaryHead : res.head;
       // An absent/unreachable historical block is not proof its saved observations vanished. Keep the old journal.
-      if (replaying && (res.reorg !== undefined || pageHead < replayBlock || res.truncated || res.cursor.nextBlock !== replayBlock + 1n || pageRouterOnly.length > 0)) {
+      if (replaying && (res.reorg !== undefined || pageHead < replayBlock || res.truncated || res.cursor.nextBlock !== replayBlock + 1n)) {
         throw new ChainAdapterError('RPC_FAILURE', 'saved scan history could not be revalidated');
+      }
+      if (replaying) {
+        const expected = expectedByBlock.get(replayBlock) ?? [];
+        const returned = new Set(res.announcements.map((a) => a.id.toLowerCase()));
+        const canonical = res.cursor.last?.number === replayBlock ? `${res.cursor.last.hash.toLowerCase()}:` : undefined;
+        // Logs of an unchanged block are immutable: a missing saved observation is a provider omission, never a removal.
+        const omitted = expected.some((id) => (canonical === undefined || id.startsWith(canonical)) && !returned.has(id));
+        // A flooded block is read for its router lane only, as when it was found. That is reproducible, so it must not
+        // block every resume; it is accepted only when the narrowed read still contains every saved observation.
+        const narrowedLoss = pageRouterOnly.length > 0 && (expected.length === 0 || expected.some((id) => !returned.has(id)));
+        if (omitted || narrowedLoss) throw new ChainAdapterError('RPC_FAILURE', 'saved scan history could not be revalidated');
       }
       reachableHead = pageHead;
       skipped += res.skipped;
