@@ -57,16 +57,29 @@ function payloadOf(r: Rand): string {
   return p;
 }
 
-function linkOf(r: Rand): { link: string; opts: InvoiceLinkOptions } {
+const MARKER = '#gpi=v1.';
+/**
+ * Mostly the exact marker; ~10% a wrong-case spelling (bug-hunt #2): a browser keeps it, so it must be refused.
+ * Drawn from a separate PRNG so the established host/port/path stream of each seed is unchanged.
+ */
+function markerOf(r: Rand): string {
+  if (r() >= 0.1) return MARKER;
+  let m = MARKER;
+  while (m === MARKER) m = [...MARKER].map((c) => (/[a-z]/.test(c) && r() < 0.5 ? c.toUpperCase() : c)).join('');
+  return m;
+}
+
+function linkOf(r: Rand, markerRand?: Rand): { link: string; opts: InvoiceLinkOptions; wrongCase: boolean } {
   const scheme = pick(r, ['https', 'https', 'https', 'HTTPS', 'http', 'ftp']);
   const userinfo = r() < 0.08 ? `${pick(r, ['user', 'a:b', 'x@y'])}@` : '';
   const query = r() < 0.05 ? '?q=1' : '';
-  const link = `${scheme}://${userinfo}${hostOf(r)}${portOf(r)}${pathOf(r)}${query}#gpi=v1.${payloadOf(r)}`;
+  const marker = markerRand === undefined ? MARKER : markerOf(markerRand);
+  const link = `${scheme}://${userinfo}${hostOf(r)}${portOf(r)}${pathOf(r)}${query}${marker}${payloadOf(r)}`;
   const opts: InvoiceLinkOptions = {
     ...(r() < 0.3 ? { allowLocalDev: true } : {}),
     ...(r() < 0.1 ? { allowedHosts: ['example.test', 'xn--bcher-kva.example'] } : {}),
   };
-  return { link, opts };
+  return { link, opts, wrongCase: marker !== MARKER };
 }
 
 /** Everything a browser would load for an accepted link must be what the parser reports. */
@@ -78,6 +91,7 @@ function assertBrowserAgrees(link: string, parsed: InvoiceLink, opts: InvoiceLin
   expect(url.search).toBe('');
   expect(url.pathname).toBe(parsed.path === '' ? '/' : parsed.path);
   expect(url.hash).toBe(parsed.fragment);
+  expect(parsed.fragment.startsWith(MARKER)).toBe(true); // reject, never repair (bug-hunt #2)
   expect(parsed.host).toBe(parsed.host.toLowerCase());
   // No spelling of an IPv4 literal other than dev 127.0.0.1 is accepted as a host.
   if (/^[0-9.x]+$/i.test(parsed.host) || /(?:^|\.)(?:[0-9]+|0x[0-9a-f]*)$/i.test(parsed.host)) {
@@ -110,12 +124,15 @@ describe('parseInvoiceLink seeded host/port/path fuzz', () => {
   for (const seed of SEEDS) {
     it(`seed ${String(seed)}: ${String(ITERATIONS)} hostile links are refused typed or agree with the URL parser`, () => {
       const r = prng(seed);
+      const markerRand = prng(seed ^ 0x2026);
       let accepted = 0;
       let invalidPuny = 0;
+      let wrongCaseSeen = 0;
       for (let i = 0; i < ITERATIONS; i++) {
-        const { link, opts } = linkOf(r);
+        const { link, opts, wrongCase } = linkOf(r, markerRand);
         const v = verdict(link, opts);
         if (v.startsWith('ok:')) accepted++;
+        if (wrongCase) { wrongCaseSeen++; expect(v, link).toBe('err:INVALID_LINK'); }
         // A punycode label the URL parser rejects must be refused (the #732 case), never reported as a host.
         if (/xn--/i.test(link)) {
           let urlThrows = false;
@@ -125,6 +142,7 @@ describe('parseInvoiceLink seeded host/port/path fuzz', () => {
       }
       expect(accepted).toBeGreaterThan(20);
       expect(invalidPuny).toBeGreaterThan(5);
+      expect(wrongCaseSeen).toBeGreaterThan(100);
     });
   }
 
