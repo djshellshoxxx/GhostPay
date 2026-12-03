@@ -93,14 +93,22 @@ Spec: `docs/future/modules/P13-confidential-amounts/SPEC.md`; record: `.../IMPLE
 - **P13-13 Provenance address rules match the manifest.** `verifyPaymentProvenance` refuses a pinned router, token or
   stealth address that is not a valid EIP-55 checksum or all-lowercase (all-uppercase is refused), and refuses the
   zero address, as `parseAddress`/`parseNonZeroAddress` do (independent review of #840, 2026-12-03).
-- **P13-14 Lead review of #844 (2026-12-03).** (a) `update` makes a recorded `evidence.txHash` permanent: later evidence
-  carries it forward and a different hash is refused (`P13_TRANSITION`), so import (A1) no longer counts a legitimate
-  submitted -> verified/reverted progression as a conflict. Backups written before this fix whose later evidence dropped
-  the hash still import as conflicts (the local copy is kept); recover by re-interpreting evidence locally. Known
-  limitation (fail-closed): because the hash is permanent, a wallet speed-up/cancel replacement hash cannot be recorded
-  on the same record. (b) The import record cap counts growth only; an import that
+- **P13-14 Lead review of #844 (2026-12-03).**
+  (a) `update` makes a recorded `evidence.txHash` permanent: a different hash is refused (`P13_TRANSITION`), and
+  non-terminal evidence (`unknown`) carries the recorded hash forward. Terminal evidence must name the recorded hash:
+  `verified` or `reverted` without it, or with another hash, is refused, and `interpretEvidence` returns the judged
+  `txHash` on terminal verdicts so callers can supply it. A replacement (speed-up or cancel) cannot be recorded on the
+  same record (fail-closed). Backups written before this fix whose later evidence dropped the hash import as conflicts
+  (the local copy is kept); recover by re-interpreting evidence locally (#844 review V10 LOW-2).
+  (b) The import record cap counts growth only; an import that
   inserts nothing is allowed in an over-cap store. (c) The SDK port refuses a manifest `relayerUrl` that is not exactly
   the disclosed HTTPS relayer origin string (no path, trailing slash or other spelling; empty only on the local chain). (d) `interpretEvidence` does not derive its pins: callers
   must supply router/token from the reviewed manifest and stealth/handle from the stored plan (documented, not enforced
   in this dormant module). (e) A6 regressions assert structurally that no descriptors are built for oversized input;
   wall-clock bounds are sanity checks only.
+- **P13-15 Duplicate plans are the caller's concern (#844 review V10 INFO-3).** `ConfidentialRecordStore.create` accepts
+  a second record with the same `planDigest`/`invoiceDigest` under a new `recordId`; the store does not deduplicate
+  replacements into new records. By design for this dormant module; plan-digest uniqueness is a later owner question.
+- **P13-16 SDK relayer snapshot (#844 review V10 LOW-1).** `createZamaSdkPort().open()` reads `relayerUrl` and `name`
+  from the manifest entry once, validates that snapshot and passes only it to the SDK, so an entry changed while the
+  SDK loads cannot redirect it.

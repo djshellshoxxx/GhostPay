@@ -98,9 +98,13 @@ export function createZamaSdkPort(o: ZamaSdkPortOptions): ZamaSdkPort {
       const rpcUrl = o.rpcUrls[chainId];
       requireInput(rpcUrl !== undefined && rpcUrl !== '', 'rpcUrl for this chain is required');
       if (o.runtime === 'cleartext') requireInput(chainId === 31337, 'cleartext runtime is local-only');
-      assertDisclosedRelayer(chainId, manifest.relayerUrl);
+      // Snapshot once: the entry is caller-supplied and could change while the SDK loads, so the SDK gets exactly the
+      // value that was validated (check-then-use).
+      const relayerUrl = manifest.relayerUrl;
+      const name = manifest.name;
+      assertDisclosedRelayer(chainId, relayerUrl);
       return mapped(
-        () => openSession(load, o.runtime, chainId, rpcUrl, manifest, stealthKey),
+        () => openSession(load, o.runtime, chainId, rpcUrl, { name, relayerUrl }, stealthKey),
         'BACKEND_UNAVAILABLE',
         'could not start a CT-1 SDK session',
       );

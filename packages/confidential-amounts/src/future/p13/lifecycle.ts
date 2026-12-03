@@ -5,7 +5,7 @@
 import { MAX_RECEIPT_LOGS, classifyPayment, verifyPaymentProvenance, type PaymentLog, type PinnedPayment } from '../../payment.js';
 import { check, fail } from './errors.js';
 import { SecretAmount } from './secret.js';
-import { dataArray, exactRecord } from './strict.js';
+import { dataArray, exactRecord, matchString } from './strict.js';
 
 /** Persisted states. `unavailable`/`research-qualified` are capability states, not record states. */
 export type P13State = 'prepared' | 'reviewed' | 'authorized' | 'submitted' | 'unknown' | 'verified' | 'reverted' | 'cancelled';
@@ -59,6 +59,8 @@ export interface EvidenceInput {
   readonly logs: readonly PaymentLog[];
   /** Pinned router, token, stealth address and the announced handle. */
   readonly pinned: PinnedPayment;
+  /** Hash of the transaction whose receipt and logs are judged; echoed on terminal verdicts for the record store. */
+  readonly txHash?: string;
 }
 
 /** Interpretation of {@link EvidenceInput}. */
@@ -73,6 +75,8 @@ export interface EvidenceVerdict {
     | 'underpaid'
     | 'delivered'
     | 'reverted';
+  /** The judged transaction (only on `verified`/`reverted`, when the input named it). */
+  readonly txHash?: string;
 }
 
 /**
@@ -84,7 +88,9 @@ export interface EvidenceVerdict {
  */
 export function interpretEvidence(input: EvidenceInput): EvidenceVerdict {
   // Read every field exactly once (audit A4): accessors and unknown keys are refused, amounts must be real SecretAmounts.
-  const e = exactRecord(input, ['receipt', 'confirmations', 'minConfirmations', 'expectedNet', 'logs', 'pinned'], ['delivered'], 'P13_RECORD_INVALID');
+  const e = exactRecord(input, ['receipt', 'confirmations', 'minConfirmations', 'expectedNet', 'logs', 'pinned'], ['delivered', 'txHash'], 'P13_RECORD_INVALID');
+  const txHash = e['txHash'] === undefined ? undefined : matchString(e['txHash'], /^0x[0-9a-f]{64}$/, 'P13_RECORD_INVALID');
+  const named = txHash === undefined ? {} : { txHash };
   const confirmations = e['confirmations'];
   const minConfirmations = e['minConfirmations'];
   check(
@@ -100,7 +106,7 @@ export function interpretEvidence(input: EvidenceInput): EvidenceVerdict {
   const receipt = e['receipt'];
   if (receipt === 'none') return { state: 'unknown', reason: 'no-receipt' };
   if (confirmations < minConfirmations) return { state: 'unknown', reason: 'confirmations' };
-  if (receipt === 'reverted') return { state: 'reverted', reason: 'reverted' };
+  if (receipt === 'reverted') return { state: 'reverted', reason: 'reverted', ...named };
   check(receipt === 'success', 'P13_RECORD_INVALID', 'invalid receipt status');
   // A handle that decrypts proves nothing (audit B1): the pinned router and token must have emitted the payment.
   const logs = dataArray(e['logs'], MAX_RECEIPT_LOGS, 'P13_RECORD_INVALID') as readonly PaymentLog[];
@@ -109,7 +115,7 @@ export function interpretEvidence(input: EvidenceInput): EvidenceVerdict {
   if (verifyPaymentProvenance(logs, pinned) !== 'verified') return { state: 'unknown', reason: 'unverified-source' };
   if (delivered === undefined) return { state: 'unknown', reason: 'not-decrypted' };
   const status = expectedNet.reveal((expected) => delivered.reveal((got) => classifyPayment(expected, got)));
-  if (status === 'confirmed') return { state: 'verified', reason: 'delivered' };
+  if (status === 'confirmed') return { state: 'verified', reason: 'delivered', ...named };
   return { state: 'unknown', reason: status === 'failed_insufficient_balance' ? 'zero-delivery' : 'underpaid' };
 }
 

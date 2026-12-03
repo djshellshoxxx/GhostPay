@@ -251,11 +251,15 @@ export class ConfidentialRecordStore {
     if (patch.state === 'verified') check(patch.evidence?.reason === 'delivered', 'P13_TRANSITION', 'verified needs delivery evidence');
     if (patch.state === 'reverted') check(patch.evidence?.reason === 'reverted', 'P13_TRANSITION', 'reverted needs revert evidence');
     check(Number.isSafeInteger(patch.updatedAt) && patch.updatedAt >= cur.updatedAt, 'P13_RECORD_INVALID', 'time went backwards');
-    // A recorded transaction hash is permanent: later evidence carries it forward and may never replace it, so the
-    // import rule (audit A1) can treat any changed or missing hash as real divergence.
+    // A recorded transaction hash is permanent: later evidence may never replace it, so the import rule (audit A1) can
+    // treat any changed or missing hash as real divergence. Terminal evidence (verified/reverted) must name that hash
+    // explicitly, so delivery observed on a replacement transaction is never recorded under the original hash; only
+    // non-terminal evidence carries it forward.
     const knownTx = cur.evidence?.txHash;
     if (knownTx !== undefined && patch.evidence?.txHash !== undefined)
       check(patch.evidence.txHash === knownTx, 'P13_TRANSITION', 'evidence would replace the recorded transaction');
+    if (knownTx !== undefined && (patch.state === 'verified' || patch.state === 'reverted'))
+      check(patch.evidence?.txHash === knownTx, 'P13_TRANSITION', 'terminal evidence must name the recorded transaction');
     const evidence = patch.evidence === undefined || knownTx === undefined || patch.evidence.txHash !== undefined
       ? patch.evidence
       : { ...patch.evidence, txHash: knownTx };

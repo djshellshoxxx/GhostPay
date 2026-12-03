@@ -318,17 +318,40 @@ describe('#844 review: recorded transaction hash is permanent and the import cap
     await walk(a, ID, ['reviewed', 'authorized', 'submitted'], 1, { txHash: TX });
     const b = new ConfidentialRecordStore(createMemoryKv(), sealer, NS);
     await b.importBackup(await a.exportBackup());
-    const verified = await b.update(ID, 4, { state: 'verified', updatedAt: NOW, evidence: { reason: 'delivered' } });
+    const verified = await b.update(ID, 4, { state: 'verified', updatedAt: NOW, evidence: { txHash: TX, reason: 'delivered' } });
     expect(verified.evidence).toEqual({ txHash: TX, reason: 'delivered' });
     expect(await a.importBackup(await b.exportBackup())).toMatchObject({ replacedOlder: 1, conflicts: 0 });
     expect((await a.load(ID))?.state).toBe('verified');
   });
 
-  it('carries the hash forward into reverted evidence too', async () => {
+  it('V10 LOW-2: terminal evidence must name the recorded hash; only non-terminal evidence carries it forward', async () => {
     const store = new ConfidentialRecordStore(createMemoryKv(), createAesGcmSealer(await generateRecordKey()), NS);
     await store.create(record());
     await walk(store, ID, ['reviewed', 'authorized', 'submitted'], 1, { txHash: TX });
-    expect((await store.update(ID, 4, { state: 'reverted', updatedAt: NOW, evidence: { reason: 'reverted' } })).evidence?.txHash).toBe(TX);
+    // Delivery seen on some transaction, hash not named: never recorded as verified (or reverted) under the original hash.
+    for (const [state, reason] of [['verified', 'delivered'], ['reverted', 'reverted']] as const)
+      expect(await codeOfAsync(() => store.update(ID, 4, { state, updatedAt: NOW, evidence: { reason } }))).toBe('P13_TRANSITION');
+    expect((await store.load(ID))?.state).toBe('submitted');
+    // Non-terminal evidence keeps the recorded hash.
+    const unknown = await store.update(ID, 4, { state: 'unknown', updatedAt: NOW, evidence: { reason: 'confirmations' } });
+    expect(unknown.evidence).toEqual({ txHash: TX, reason: 'confirmations' });
+    expect((await store.update(ID, 5, { state: 'reverted', updatedAt: NOW, evidence: { txHash: TX, reason: 'reverted' } })).evidence?.txHash).toBe(TX);
+  });
+
+  it('V10 LOW-2: interpretEvidence returns the observed hash for terminal verdicts only', () => {
+    const ROUTER = getAddress(`0x${'a1'.repeat(20)}`);
+    const TOKEN = getAddress(`0x${'b2'.repeat(20)}`);
+    const STEALTH = getAddress(`0x${'c3'.repeat(20)}`);
+    const HANDLE: Hex = `0x${'7d'.repeat(32)}`;
+    const logs: PaymentLog[] = [
+      { address: TOKEN, topics: encodeEventTopics({ abi: TOKEN_ABI, eventName: 'ConfidentialTransfer', args: { from: ROUTER, to: STEALTH, amount: HANDLE } }) as Hex[], data: '0x' },
+      { address: ROUTER, topics: encodeEventTopics({ abi: ROUTER_ABI, eventName: 'ConfidentialPayment', args: { token: TOKEN } }) as Hex[], data: encodeAbiParameters([{ type: 'bytes32' }], [HANDLE]) },
+    ];
+    const base = { confirmations: 3, minConfirmations: 2, expectedNet: SecretAmount.from(1000n), delivered: SecretAmount.from(1000n), logs, pinned: { router: ROUTER, token: TOKEN, stealth: STEALTH, handle: HANDLE }, txHash: TX } as const;
+    expect(interpretEvidence({ ...base, receipt: 'success' })).toEqual({ state: 'verified', reason: 'delivered', txHash: TX });
+    expect(interpretEvidence({ ...base, receipt: 'reverted' })).toEqual({ state: 'reverted', reason: 'reverted', txHash: TX });
+    expect(interpretEvidence({ ...base, receipt: 'none' })).toEqual({ state: 'unknown', reason: 'no-receipt' });
+    expect(codeOf(() => interpretEvidence({ ...base, receipt: 'success', txHash: 'not-a-hash' } as unknown as EvidenceInput))).toBe('P13_RECORD_INVALID');
   });
 
   it('refuses evidence that would replace the recorded transaction hash', async () => {

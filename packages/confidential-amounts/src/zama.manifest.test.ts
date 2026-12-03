@@ -307,3 +307,29 @@ describe('#844 review: the SDK only contacts the disclosed HTTPS relayer origin'
     expect(CT1_MANIFEST.chains['11155111']?.relayerUrl).toBe(CT1_INFO.relayerOrigin);
   });
 });
+
+describe('#844 V10 LOW-1: the relayer URL the SDK receives is the one that was validated', () => {
+  it('ignores a manifest entry rewritten while the SDK loads', async () => {
+    const { CT1_INFO } = await import('./backends/zama.js');
+    const base = CT1_MANIFEST.chains['11155111'];
+    if (base === undefined) throw new Error('fixture chain missing');
+    const entry = { ...base, relayerUrl: CT1_INFO.relayerOrigin! };
+    const manifest: CtManifest = { ...CT1_MANIFEST, chains: { ...CT1_MANIFEST.chains, '11155111': entry } };
+    let configured: unknown;
+    const modules = {
+      sdk: { MemoryStorage: class {}, ZamaSDK: class { public constructor() { return { terminate: () => undefined }; } }, cleartext: () => ({}) },
+      adapter: { createConfig: (c: unknown) => { configured = c; return c; } },
+      chains: { sepolia: { id: 11155111 }, hardhat: { id: 31337 } },
+      relayer: { make: () => ({}) },
+      viem: { defineChain: (c: unknown) => c, http: () => ({}), createPublicClient: () => ({}), createWalletClient: () => ({}) },
+      accounts: { privateKeyToAccount: viemAccounts.privateKeyToAccount, generatePrivateKey: viemAccounts.generatePrivateKey },
+    } as unknown as ZamaSdkModules;
+    const port = createZamaSdkPort({
+      rpcUrls: { 11155111: 'http://rpc.invalid' }, runtime: 'node', manifest,
+      load: () => { (entry as { relayerUrl: string }).relayerUrl = 'https://evil.example'; return Promise.resolve(modules); },
+    });
+    await port.open({ chainId: 11155111 }).catch(() => undefined);
+    const chains = (configured as { chains?: readonly { relayerUrl?: string }[] } | undefined)?.chains;
+    expect(chains?.[0]?.relayerUrl).toBe(CT1_INFO.relayerOrigin);
+  });
+});
