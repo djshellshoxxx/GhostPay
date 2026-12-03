@@ -269,15 +269,18 @@ export function alignedScanRange(opts: AlignedScanOptions, rng?: RandomSource): 
   // The deepest lookback is `wantedFrom % grid` plus `extra` whole grids: at most `(extra + 1) * grid - 1`
   // blocks. A budget that covers it makes `toBlock >= wantedFrom` for every plan (exact: bigint).
   requireInput(BigInt(windowSize) * BigInt(maxRequests) >= BigInt(extra + 1) * BigInt(grid), 'request budget cannot cover the lookback');
-  requireInput(Number.isSafeInteger(opts.wantedFrom) && opts.wantedFrom >= 0, 'wantedFrom out of range');
-  requireInput(Number.isSafeInteger(opts.head) && opts.head >= opts.wantedFrom, 'head must be >= wantedFrom');
+  // Read once: a getter could otherwise pass these checks and then return something else.
+  const wantedFrom = opts.wantedFrom;
+  const head = opts.head;
+  requireInput(Number.isSafeInteger(wantedFrom) && wantedFrom >= 0, 'wantedFrom out of range');
+  requireInput(Number.isSafeInteger(head) && head >= wantedFrom, 'head must be >= wantedFrom');
   const back = extra === 0 ? 0 : randomInt(extra + 1, rng);
   // `%` is exact on safe integers; `Math.floor(a / b) * b` can round up past `a` near 2^53.
-  const fromBlock = Math.max(0, opts.wantedFrom - (opts.wantedFrom % grid) - back * grid);
+  const fromBlock = Math.max(0, wantedFrom - (wantedFrom % grid) - back * grid);
   const windows: { from: number; to: number }[] = [];
   let cursor = fromBlock;
-  while (cursor <= opts.head && windows.length < maxRequests) {
-    const to = cursor + Math.min(windowSize - 1, opts.head - cursor);
+  while (cursor <= head && windows.length < maxRequests) {
+    const to = cursor + Math.min(windowSize - 1, head - cursor);
     windows.push({ from: cursor, to });
     cursor = to + 1;
   }
@@ -286,8 +289,8 @@ export function alignedScanRange(opts: AlignedScanOptions, rng?: RandomSource): 
     fromBlock,
     toBlock: last.to,
     windows,
-    truncated: last.to < opts.head,
-    discardBefore: opts.wantedFrom,
+    truncated: last.to < head,
+    discardBefore: wantedFrom,
   };
 }
 

@@ -30,22 +30,26 @@ export function parseTagMode(s: string): TagMode {
 }
 
 /**
- * Re-checks a hand-built {@link TagMode}: only the three shapes `parseTagMode` produces, `bits`
- * an integer 1..7, no extra members. `bits` 0 or 8 would silently mean "no tag" or "full tag".
+ * Re-checks a hand-built {@link TagMode} and returns a fresh copy: only the three shapes
+ * `parseTagMode` produces, `bits` an integer 1..7, no extra members. `bits` 0 or 8 would silently
+ * mean "no tag" or "full tag". Each member is read once, so a getter cannot pass the check with one
+ * value and then act with another.
  */
-function assertTagMode(mode: unknown): asserts mode is TagMode {
+function readTagMode(mode: unknown): TagMode {
   requireRecord(mode, 'tag mode');
   const keys = Object.keys(mode);
-  const ok =
-    ((mode.kind === 'full' || mode.kind === 'ignore') && keys.length === 1) ||
-    (mode.kind === 'mask' && keys.length === 2 && Number.isInteger(mode.bits) && (mode.bits as number) >= 1 && (mode.bits as number) <= 7);
-  if (!ok) fail('unknown tag mode');
+  const kind: unknown = mode.kind;
+  if ((kind === 'full' || kind === 'ignore') && keys.length === 1) return { kind };
+  if (kind === 'mask' && keys.length === 2) {
+    const bits: unknown = mode.bits;
+    if (typeof bits === 'number' && Number.isInteger(bits) && bits >= 1 && bits <= 7) return { kind, bits };
+  }
+  return fail('unknown tag mode');
 }
 
 /** UI copy for a tag mode. Normative "does NOT" text for MH-TAG-2 (spec). */
 export function describeTagMode(mode: TagMode): string {
-  assertTagMode(mode);
-  if (mode.kind === 'full') return 'Full view tag (default). Keeps compatibility with other ERC-5564 wallets.';
+  if (readTagMode(mode).kind === 'full') return 'Full view tag (default). Keeps compatibility with other ERC-5564 wallets.';
   return (
     'Reduced view tag: removes some bits of a shared-secret hash from public data (benefit is marginal). ' +
     'Other wallets may not detect this payment, and scanning is slower. It hides nothing else.'
@@ -73,11 +77,11 @@ function checkByte(b: number): void {
  */
 export function encodeViewTagByte(trueTag: number, mode: TagMode, rng?: RandomSource): number {
   checkByte(trueTag);
-  assertTagMode(mode);
-  if (mode.kind === 'full') return trueTag;
-  if (mode.kind === 'ignore') return randomInt(256, rng);
-  const hm = highMask(mode.bits);
-  const low = randomInt(1 << (8 - mode.bits), rng);
+  const m = readTagMode(mode);
+  if (m.kind === 'full') return trueTag;
+  if (m.kind === 'ignore') return randomInt(256, rng);
+  const hm = highMask(m.bits);
+  const low = randomInt(1 << (8 - m.bits), rng);
   return (trueTag & hm) | low;
 }
 
@@ -90,10 +94,10 @@ export function encodeViewTagByte(trueTag: number, mode: TagMode, rng?: RandomSo
 export function viewTagAccepts(announced: number, trueTag: number, mode: TagMode): boolean {
   checkByte(announced);
   checkByte(trueTag);
-  assertTagMode(mode);
-  if (mode.kind === 'full') return announced === trueTag;
-  if (mode.kind === 'ignore') return true;
-  const hm = highMask(mode.bits);
+  const m = readTagMode(mode);
+  if (m.kind === 'full') return announced === trueTag;
+  if (m.kind === 'ignore') return true;
+  const hm = highMask(m.bits);
   return (announced & hm) === (trueTag & hm);
 }
 
