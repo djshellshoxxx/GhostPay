@@ -8,7 +8,8 @@ AI-assisted, not an independent professional audit.
 - Branch: `nodata/friendly-hamilton-of2le4`, stacked on the canonical P13 candidate PR #844
   (`privacy/p13-audit-fixes-20261203`, head `d5c08682`, open draft, not merged).
 - Commits on this branch: `92cbc487` (claim), `402eff33` (phase C: implementation), `118c5bff` (claim paths),
-  `adbaf766` (phase D: qualification evidence and docs); phase E review fixes pending.
+  `adbaf766` (phase D: qualification evidence and docs), `a3f12577` (binding limit and gates 11-12), `91f07e1f` (phase E
+  fixes); re-qualification evidence pending.
 - Node v22.23.5, Linux, 4 cores. No Zama relayer, RPC, key host or testnet was contacted.
 
 ## Decisions (proposed, owner acceptance required)
@@ -63,7 +64,22 @@ Pending: final checks run after the phase E fixes.
 
 ## Phase E review (AI-assisted)
 
-In progress: six AI-assisted reviews with adversarial verification of each finding.
+Six AI-assisted reviewers with separate assignments (cryptographic implementation, protocol and trust, bug hunt,
+security and supply chain, QA, code and architecture) reviewed `d5c08682..adbaf766`; every finding above info level
+went to two or three skeptical verifiers told to refute it. Not an independent professional audit.
+
+- Result: 0 critical, 0 high; 19 confirmed, 7 disputed, 9 refuted, 8 info. Record:
+  [`evidence/review-20261203.md`](../future/modules/P13-confidential-amounts/evidence/review-20261203.md).
+- Fixed fail-first in `91f07e1f` (`DEVIATIONS.md` P13-25 to P13-31): pinned key bytes copied; decryption no longer
+  needs the FHE key; key read-back before the first encrypt; gateway verifying contracts pinned; deadlines on session
+  open and key loading; async close contained; no optional-SDK types in the published declarations; signed terms
+  used only through their verified copy; settlement mode re-checked against the catalogue; one transaction hash
+  settles at most one record; mode copy states the unwrap, pause, upgrade, relayer and RPC dependencies; the
+  shielded-pool summary no longer claims the link is broken; qualification scripts fail closed.
+- Documented, not fixed in code: absent signed terms are not authenticated (ADR-0030 gate 11, owner decision D3);
+  register regeneration stays with its owner.
+- Historical: all 22 P13 QA issues (2026-11-25) have passing regression tests; 10 CT-xx items stay open as before
+  (owner decisions or live qualification); none regressed.
 
 ## Consolidation and merge (deliverable 11): blocked
 
