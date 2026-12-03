@@ -59,9 +59,17 @@ function artifact(name: string): { abi: Abi; bytecode: Hex } {
 const spawned = new Set<ChildProcess>();
 process.once('exit', () => { for (const proc of spawned) proc.kill('SIGKILL'); });
 
-function startAnvil(chainId: number): Promise<{ proc: ChildProcess; url: string }> {
+/**
+ * Starts anvil. For an OP Stack chain it starts on anvil's default chain id and the caller switches with
+ * `anvil_setChainId`: anvil 1.8.5 enables OP Stack fee accounting only for an OP chain id given at startup, and then
+ * deducts an L1 data fee from its built-in defaults (1.6e12 wei for a plain transfer) that no `L1Block` storage seeding
+ * removes. The stubbed GasPriceOracle below quotes 0, so the node must charge 0 too, as scripts/beta/browser-devnet.sh
+ * already does. The app's non-zero L1 fee paths are covered against mocked oracles (pay.test.ts, sweep.test.ts,
+ * Sweep.test.tsx). opStackFee.anvil.test.ts checks this consistency on the real node.
+ */
+function startAnvil(chainId: number, opStack: boolean): Promise<{ proc: ChildProcess; url: string }> {
   return new Promise((resolveStart, reject) => {
-    const proc = spawn(ANVIL, ['--port', '0', '--host', '127.0.0.1', '--chain-id', String(chainId)], { stdio: ['ignore', 'pipe', 'pipe'] });
+    const proc = spawn(ANVIL, ['--port', '0', '--host', '127.0.0.1', ...(opStack ? [] : ['--chain-id', String(chainId)])], { stdio: ['ignore', 'pipe', 'pipe'] });
     spawned.add(proc);
     proc.once('exit', () => { spawned.delete(proc); });
     let output = '';
@@ -147,7 +155,7 @@ async function startLocalChainOnce(options: LocalChainOptions, holder: { proc?: 
   const usdcEntry = listed.find((t) => t.symbol === 'USDC');
   if (usdcEntry === undefined) throw new Error('chain table lists no USDC for this chain');
   const eurcEntry = listed.find((t) => t.symbol === 'EURC');
-  const started = await startAnvil(chainId);
+  const started = await startAnvil(chainId, chain.opStack === true);
   holder.proc = started.proc;
   try {
     const url = started.url;
@@ -160,6 +168,10 @@ async function startLocalChainOnce(options: LocalChainOptions, holder: { proc?: 
       if (body.error !== undefined) throw new Error(`anvil ${method}: ${body.error.message ?? 'rejected'}`);
       return body.result;
     };
+    if (chain.opStack === true) {
+      await rawRequest('anvil_setChainId', [chainId]);
+      if (Number(await rawRequest('eth_chainId')) !== chainId) throw new Error('anvil_setChainId did not take effect');
+    }
     const rpc = await createClient(chain, url, { allowInsecureLocalhost: true, retries: 0, chainRecheckMs: 0 });
     const fund = [KEYS.deployer, ...(options.fund ?? [KEYS.payer, KEYS.payer2, KEYS.payer3, KEYS.attacker])];
     for (const key of fund) await rawRequest('anvil_setBalance', [privateKeyToAccount(key).address, '0x21e19e0c9bab2400000']);

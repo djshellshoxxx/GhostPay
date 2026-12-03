@@ -95,6 +95,23 @@ echo "== switch the local chain to Base Sepolia id (84532) and stub the OP fee o
 rpc anvil_setChainId '[84532]' >/dev/null
 case "$(rpc eth_chainId)" in *'"0x14a34"'*) ;; *) die "anvil_setChainId did not take effect" ;; esac
 rpc anvil_setCode "[\"$OP_GAS_PRICE_ORACLE\",\"$ZERO_WORD_CODE\"]" >/dev/null
+# The stub quotes a zero L1 data fee, so the node must charge zero too. anvil only applies OP Stack fees when started on
+# an OP chain id (this one starts on 31337 and is switched). Probe a plain transfer from a fresh impersonated address
+# and stop if anvil ever charges more than gasUsed * effectiveGasPrice, so a hidden L1 fee cannot slip past the app's
+# 2x fee reserve.
+PROBE="0x0000000000000000000000000000000000011fee"
+rpc anvil_setBalance "[\"$PROBE\",\"0xde0b6b3a7640000\"]" >/dev/null
+rpc anvil_impersonateAccount "[\"$PROBE\"]" >/dev/null
+probe_hash="$(rpc eth_sendTransaction "[{\"from\":\"$PROBE\",\"to\":\"$DEV_FEE_RECIPIENT\",\"value\":\"0x1\",\"gas\":\"0x5208\"}]" \
+  | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>process.stdout.write(JSON.parse(s).result))')"
+rpc anvil_stopImpersonatingAccount "[\"$PROBE\"]" >/dev/null
+probe_receipt="$(rpc eth_getTransactionReceipt "[\"$probe_hash\"]")"
+probe_after="$(rpc eth_getBalance "[\"$PROBE\",\"latest\"]")"
+node -e '
+  const r = JSON.parse(process.argv[1]).result, after = BigInt(JSON.parse(process.argv[2]).result);
+  const hidden = 10n ** 18n - after - BigInt(r.gasUsed) * BigInt(r.effectiveGasPrice) - 1n;
+  if (r.status !== "0x1" || hidden !== 0n) { console.error(`browser-devnet: node charged a hidden L1 fee of ${hidden} wei but the oracle stub quotes 0`); process.exit(1); }
+' "$probe_receipt" "$probe_after" || die "fee oracle stub and node disagree"
 
 echo "== sign the devnet manifest with the public Playwright test key"
 node "$ROOT/apps/web/e2e/devnet/prepare-devnet-manifest.mjs" --rpc "$RPC_URL" --broadcast "$BROADCAST" \
