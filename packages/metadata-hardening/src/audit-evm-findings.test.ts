@@ -1,4 +1,5 @@
 /** Regression tests for the EVM findings (EV-*) of the metadata-hardening audit. Seeded, so failures reproduce. */
+import { readFileSync } from 'node:fs';
 import { generateKeySet } from '@ghostpay/core-crypto';
 import fc from 'fast-check';
 import { decodeFunctionData, encodeFunctionData, parseAbi } from 'viem';
@@ -6,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { buildDirectPayment, type DirectPaymentInput } from './direct.js';
 import { assertOnlyAllowedTxFields } from './gas.js';
 import { MetadataHardeningError } from './guard.js';
+import { coarsenExpiry } from './invoice.js';
 import { planRelease, RelayerPinning, validateRelayerUrls, type ReleaseOptions } from './release.js';
 import { alignedScanRange, dedupeLogs, pruneSeen, validateRpcRoles, type AlignedScanOptions } from './scan.js';
 import { CANONICAL_ANNOUNCER } from './tags.js';
@@ -456,5 +458,55 @@ describe('EV-9 RPC roles and relayers are told apart by host, not by full URL', 
     }
     expect(err).toBeInstanceOf(MetadataHardeningError);
     expect((err as Error).message).not.toMatch(/secret|relay\.example/);
+  });
+});
+
+describe('Info: coarsenExpiry never returns a time invoice-schema refuses', () => {
+  /** `MAX_INVOICE_TIME` in packages/invoice-schema/src/schema.ts: 9999-12-31T23:59:59Z, inclusive. */
+  const MAX_INVOICE_TIME = 253_402_300_799;
+  const c = { chainId: 31337 };
+  it('the copied maximum still equals the invoice-schema constant', () => {
+    const schema = readFileSync(new URL('../../invoice-schema/src/schema.ts', import.meta.url), 'utf8');
+    const m = /const MAX_INVOICE_TIME = ([0-9_]+);/.exec(schema);
+    expect(Number(m?.[1]?.replaceAll('_', ''))).toBe(MAX_INVOICE_TIME);
+  });
+  it('refuses a rounded expiry past 9999-12-31T23:59:59Z (LIMIT_EXCEEDED); the last grid point still passes', () => {
+    expect(coarsenExpiry(253_402_297_200, c)).toBe(253_402_297_200); // 9999-12-31T23:00:00Z
+    expect(codeOf(() => coarsenExpiry(253_402_297_201, c))).toBe('LIMIT_EXCEEDED'); // would round to 10000-01-01T00:00:00Z
+    expect(codeOf(() => coarsenExpiry(MAX_INVOICE_TIME, c))).toBe('LIMIT_EXCEEDED');
+    expect(coarsenExpiry(MAX_INVOICE_TIME, { ...c, gridSec: 1 })).toBe(MAX_INVOICE_TIME);
+    expect(codeOf(() => coarsenExpiry(MAX_INVOICE_TIME + 1, { ...c, gridSec: 1 }))).toBe('LIMIT_EXCEEDED');
+    expect(codeOf(() => coarsenExpiry(2 ** 40 + 1, c))).toBe('LIMIT_EXCEEDED');
+    expect(codeOf(() => coarsenExpiry(Number.MAX_SAFE_INTEGER, c))).toBe('LIMIT_EXCEEDED');
+  });
+  it('property: the exact bigint round-up, or LIMIT_EXCEEDED exactly when that is past the maximum', () => {
+    let refused = 0;
+    fc.assert(
+      fc.property(
+        fc.oneof(fc.nat({ max: MAX_INVOICE_TIME }), fc.integer({ min: MAX_INVOICE_TIME - 2 * 86_400, max: MAX_INVOICE_TIME + 86_400 })),
+        fc.integer({ min: 1, max: 86_400 }),
+        (t, g) => {
+          const want = ((BigInt(t) + BigInt(g) - 1n) / BigInt(g)) * BigInt(g);
+          if (want > BigInt(MAX_INVOICE_TIME)) {
+            refused++;
+            expect(codeOf(() => coarsenExpiry(t, { ...c, gridSec: g }))).toBe('LIMIT_EXCEEDED');
+          } else {
+            expect(BigInt(coarsenExpiry(t, { ...c, gridSec: g }))).toBe(want);
+          }
+        },
+      ),
+      { seed: 0x6d68, numRuns: 600 },
+    );
+    expect(refused).toBeGreaterThan(20);
+  });
+  it('the error text is fixed (no time value)', () => {
+    let err: unknown;
+    try {
+      coarsenExpiry(253_402_299_999, c);
+    } catch (e) {
+      err = e;
+    }
+    expect(err).toBeInstanceOf(MetadataHardeningError);
+    expect((err as Error).message).not.toMatch(/[0-9]/);
   });
 });

@@ -111,9 +111,17 @@ function seconds(v: unknown): bigint {
   return BigInt(v as number);
 }
 
-/** Back to a number; a result past 2^53 would be inexact, so it is refused. */
-function toSafeNumber(v: bigint): number {
-  if (v > BigInt(Number.MAX_SAFE_INTEGER)) throw new MetadataHardeningError('LIMIT_EXCEEDED', 'time out of range');
+/**
+ * Latest time invoice-schema accepts in `expiresAt`, `quote.timestamp` and `quote.expiresAt`:
+ * 9999-12-31T23:59:59Z, inclusive. Copied from `MAX_INVOICE_TIME` in
+ * packages/invoice-schema/src/schema.ts, not imported (no dependency on invoice-schema); a test
+ * checks that the two stay equal.
+ */
+const MAX_INVOICE_TIME = 253_402_300_799;
+
+/** Back to a number; a time invoice-schema would refuse (past {@link MAX_INVOICE_TIME}) is refused here. */
+function toInvoiceTime(v: bigint): number {
+  if (v > BigInt(MAX_INVOICE_TIME)) throw new MetadataHardeningError('LIMIT_EXCEEDED', 'time is past the latest invoice time');
   return Number(v);
 }
 
@@ -123,12 +131,12 @@ function toSafeNumber(v: bigint): number {
  *
  * @remarks Integer arithmetic (bigint): float division loses the remainder near 2^53.
  * @throws {MetadataHardeningError} `INVALID_INPUT`, `UNSUPPORTED_CHAIN`, `LIMIT_EXCEEDED` when the
- * rounded value would exceed 2^53 - 1.
+ * rounded value is past 9999-12-31T23:59:59Z (253402300799), the latest time invoice-schema accepts.
  */
 export function coarsenExpiry(requestedSec: number, opts: CoarseTimeOptions): number {
   const g = grid(opts);
   const t = seconds(requestedSec);
-  return toSafeNumber(((t + g - 1n) / g) * g);
+  return toInvoiceTime(((t + g - 1n) / g) * g);
 }
 
 /**
@@ -138,5 +146,5 @@ export function coarsenExpiry(requestedSec: number, opts: CoarseTimeOptions): nu
 export function coarsenQuoteTimestamp(tsSec: number, nowSec: number, opts: CoarseTimeOptions): number {
   const g = grid(opts);
   requireInput(Number.isSafeInteger(tsSec) && tsSec >= 0 && Number.isSafeInteger(nowSec) && tsSec <= nowSec, 'timestamp must be <= now');
-  return toSafeNumber((BigInt(tsSec) / g) * g);
+  return Number((BigInt(tsSec) / g) * g); // never above `tsSec`, a safe integer
 }

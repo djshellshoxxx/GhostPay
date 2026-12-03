@@ -223,8 +223,9 @@ describe('MH-INV-3 coarse time: exact integer arithmetic near 2^53', () => {
       fc.property(fc.integer({ min: 2 ** 52, max: Number.MAX_SAFE_INTEGER - 86_400 }), fc.integer({ min: 1, max: 86_400 }), (t, g) => {
         const T = BigInt(t);
         const G = BigInt(g);
-        const up = coarsenExpiry(t, { chainId: 31337, gridSec: g });
-        expect(BigInt(up)).toBe(((T + G - 1n) / G) * G);
+        // Every t here is past 9999-12-31T23:59:59Z, the latest invoice time: refused, never rounded inexactly.
+        // coarsenExpiry against the bigint oracle up to that maximum: audit-evm-findings.test.ts ("Info").
+        expect(codeOf(() => coarsenExpiry(t, { chainId: 31337, gridSec: g }))).toBe('LIMIT_EXCEEDED');
         const down = coarsenQuoteTimestamp(t, t, { chainId: 31337, gridSec: g });
         expect(BigInt(down)).toBe((T / G) * G);
       }),
@@ -246,22 +247,34 @@ describe('MH-INV-3 coarse time: runtime types and range', () => {
   });
   it('never returns an unsafe integer (regression: MAX_SAFE_INTEGER rounded up past 2^53)', () => {
     expect(codeOf(() => coarsenExpiry(Number.MAX_SAFE_INTEGER, { chainId: 31337 }))).toBe('LIMIT_EXCEEDED');
-    expect(coarsenExpiry(2 ** 40 + 1, { chainId: 31337 })).toBe(Math.ceil((2 ** 40 + 1) / 3600) * 3600);
+    expect(coarsenExpiry(2 ** 37 + 1, { chainId: 31337 })).toBe(Math.ceil((2 ** 37 + 1) / 3600) * 3600);
+    // 2^40 + 1 s is past 9999-12-31T23:59:59Z, which invoice-schema refuses.
+    expect(codeOf(() => coarsenExpiry(2 ** 40 + 1, { chainId: 31337 }))).toBe('LIMIT_EXCEEDED');
   });
   it('is idempotent and bounded by the grid', () => {
+    let belowCap = 0;
     fc.assert(
       fc.property(fc.nat({ max: 2 ** 40 }), fc.integer({ min: 1, max: 86_400 }), (t, g) => {
-        const c = coarsenExpiry(t, { chainId: 31337, gridSec: g });
-        expect(c).toBeGreaterThanOrEqual(t);
-        expect(c - t).toBeLessThan(g);
-        expect(coarsenExpiry(c, { chainId: 31337, gridSec: g })).toBe(c);
+        // A round-up past 9999-12-31T23:59:59Z (253402300799, invoice-schema's latest time) is refused.
+        if (((BigInt(t) + BigInt(g) - 1n) / BigInt(g)) * BigInt(g) > 253_402_300_799n) {
+          expect(codeOf(() => coarsenExpiry(t, { chainId: 31337, gridSec: g }))).toBe('LIMIT_EXCEEDED');
+        } else {
+          belowCap++;
+          const c = coarsenExpiry(t, { chainId: 31337, gridSec: g });
+          expect(c).toBeGreaterThanOrEqual(t);
+          expect(c - t).toBeLessThan(g);
+          expect(coarsenExpiry(c, { chainId: 31337, gridSec: g })).toBe(c);
+        }
         const q = coarsenQuoteTimestamp(t, t + 5, { chainId: 31337, gridSec: g });
         expect(q).toBeLessThanOrEqual(t);
         expect(t - q).toBeLessThan(g);
         expect(coarsenQuoteTimestamp(q, t + 5, { chainId: 31337, gridSec: g })).toBe(q);
       }),
-      { seed: 0x6d68, numRuns: 300 },
+      // Under a quarter of 0..2^40 is below the cap: 1300 runs still check coarsenExpiry there at least
+      // as often as the previous 300 (457 times with this seed).
+      { seed: 0x6d68, numRuns: 1300 },
     );
+    expect(belowCap).toBeGreaterThanOrEqual(300);
   });
 });
 
