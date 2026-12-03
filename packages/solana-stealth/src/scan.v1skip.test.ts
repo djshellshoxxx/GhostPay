@@ -35,6 +35,8 @@ function rpcWith(
   errorFor: (signature: string) => { code: number; message: string } | undefined,
   /** Raw JSON of the error object a method answers with (so non-standard shapes and huge integers can be sent). */
   rawErrorFor: (method: string, params: readonly unknown[]) => string | undefined = () => undefined,
+  /** Signatures whose getTransaction answers `null` (the node lists them but returns nothing). */
+  nullFor: (signature: string) => boolean = () => false,
 ) {
   const fetch = (_url: unknown, init: { body: string }): Promise<Response> => {
     const req = JSON.parse(init.body) as { id: number; method: string; params: unknown[] };
@@ -47,6 +49,7 @@ function rpcWith(
     } else {
       const signature = req.params[0] as string;
       const err = errorFor(signature);
+      if (nullFor(signature)) return Promise.resolve(new Response(JSON.stringify({ jsonrpc: '2.0', id: req.id, result: null })));
       out = err !== undefined ? { error: err } : { result: goodTx(signature, 30 - SIGS.indexOf(signature), SIGS.indexOf(signature)) };
     }
     return Promise.resolve(new Response(JSON.stringify({ jsonrpc: '2.0', id: req.id, ...out })));
@@ -132,6 +135,28 @@ describe('solana scan: v1 transaction (-32015) is skipped and reported', () => {
     const skipped: SkippedTransaction[] = [];
     const recs = await collect(rpcWith(() => undefined), (s) => skipped.push(s));
     expect(recs.length).toBe(3);
+    expect(skipped).toEqual([]);
+  });
+});
+
+describe('solana scan: a listed finalized signature whose transaction is null (issue 10)', () => {
+  const nullV1 = (): ReturnType<typeof rpcWith> => rpcWith(() => undefined, () => undefined, (s) => s === V1);
+
+  it('is reported as skipped (UNAVAILABLE) when onSkipped is passed, and the other announcements still come back', async () => {
+    const skipped: SkippedTransaction[] = [];
+    const recs = await collect(nullV1(), (s) => skipped.push(s));
+    expect(recs.map((r) => r.signature)).toEqual([SIGS[0], SIGS[2]]);
+    expect(skipped).toEqual([{ signature: V1, slot: 29n, reason: 'UNAVAILABLE' }]);
+  });
+
+  it('keeps today\'s behaviour without onSkipped: the null transaction is ignored, no throw', async () => {
+    const recs = await collect(nullV1());
+    expect(recs.map((r) => r.signature)).toEqual([SIGS[0], SIGS[2]]);
+  });
+
+  it('a transaction that is returned normally is never reported as skipped', async () => {
+    const skipped: SkippedTransaction[] = [];
+    await collect(rpcWith(() => undefined), (s) => skipped.push(s));
     expect(skipped).toEqual([]);
   });
 });

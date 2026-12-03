@@ -3,7 +3,7 @@ import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { makeServices, renderWith } from '../../test/render';
-import { DEST, SEED_A, mockChain, walletA, type MockChain } from './fixtures.testutil';
+import { DEST, SEED_A, SIG, mockChain, walletA, type MockChain } from './fixtures.testutil';
 import { MAINNET_GENESIS } from './network';
 import { SolanaView } from './SolanaView';
 
@@ -265,5 +265,17 @@ describe('plain payment request', () => {
     await user.click(screen.getByRole('button', { name: 'Scan' }));
     await screen.findByText(/1 funded payment/);
     expect(screen.getByRole('alert').textContent).toMatch(/Scan incomplete: 1 transaction/);
+  });
+
+  it('says the provider could not return a listed transaction, and never blames the version (UNAVAILABLE)', async () => {
+    const { chain, user } = await setup();
+    chain.nullSigs = [SIG];
+    await importSeed(user);
+    await user.type(screen.getByLabelText(/First slot/), '0');
+    await user.click(screen.getByRole('button', { name: 'Scan' }));
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toMatch(/Scan incomplete: 1 transaction\(s\) could not be fetched from the RPC provider/);
+    expect(alert.textContent).not.toMatch(/version/i);
+    expect(screen.getByText(/No funded payments found in the transactions that could be read/)).toBeTruthy();
   });
 });

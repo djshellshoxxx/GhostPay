@@ -44,8 +44,12 @@ export interface FetchAnnouncementsOptions {
 export interface SkippedTransaction {
   readonly signature: string;
   readonly slot: bigint;
-  /** Only v1 (or later) transactions, which `getTransaction` at `maxSupportedTransactionVersion: 0` rejects. */
-  readonly reason: 'UNSUPPORTED_TX_VERSION';
+  /**
+   * `UNSUPPORTED_TX_VERSION`: a v1 (or later) transaction, which `getTransaction` at `maxSupportedTransactionVersion: 0`
+   * rejects. `UNAVAILABLE`: the provider listed a finalized signature but returned no transaction for it (null), which
+   * can hide a payment; never attribute it to the transaction version.
+   */
+  readonly reason: 'UNSUPPORTED_TX_VERSION' | 'UNAVAILABLE';
 }
 
 function checkAbort(signal?: AbortSignal): void {
@@ -150,7 +154,13 @@ export async function* fetchAnnouncements(
         }
         throw e;
       }
-      if (tx === null || tx.failed) continue;
+      if (tx === null) {
+        // A listed finalized signature with no transaction: report it when the caller asked to be told, so the scan
+        // shows as incomplete. Without onSkipped it is ignored as before.
+        opts.onSkipped?.({ signature: s.signature, slot: s.slot, reason: 'UNAVAILABLE' });
+        continue;
+      }
+      if (tx.failed) continue;
       if (tx.slot !== s.slot) fail('INVALID_RESPONSE');
       for (const memo of memosOf(tx)) {
         let announcement: Announcement | null;

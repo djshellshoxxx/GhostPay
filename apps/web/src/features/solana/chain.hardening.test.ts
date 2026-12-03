@@ -2,7 +2,7 @@ import { displayMessage } from '../../lib/errors';
 import { base58 } from '@scure/base';
 import { SolanaStealthError, type SolanaRpc } from '@ghostpay/solana-stealth';
 import { describe, expect, it } from 'vitest';
-import { DEST, SEED_A, mockChain, walletA } from './fixtures.testutil';
+import { DEST, SEED_A, SIG, mockChain, walletA } from './fixtures.testutil';
 import { DEVNET_GENESIS, MAINNET_GENESIS, TESTNET_GENESIS, solNetwork } from './network';
 import { checkNetwork, createRpc, getBalance, sendTransaction, solErrorMessage, SolViewError } from './rpc';
 import { scanForPayments, wipeFound } from './scan';
@@ -110,6 +110,14 @@ describe('Solana scan and signing hardening', () => {
     chain.txRpcErrorBySig[S1] = { code: -32015, message: 'Transaction version (1) is not supported' };
     const result = await scanForPayments({ rpc: createRpc('http://127.0.0.1:8899', chain.fetchFn), wallet: walletA(), fromSlot: 0n });
     expect(result.skipped.map((t) => t.signature)).toEqual([S1]);
+  });
+
+  it('reports a listed signature whose transaction is null as UNAVAILABLE, not as a version problem', async () => {
+    const chain = mockChain('localnet', walletA());
+    chain.nullSigs = [SIG];
+    const result = await scanForPayments({ rpc: createRpc('http://127.0.0.1:8899', chain.fetchFn), wallet: walletA(), fromSlot: 0n });
+    expect(result.found).toEqual([]);
+    expect(result.skipped.map((t) => t.reason)).toEqual(['UNAVAILABLE']);
   });
 
   it('any other transaction RPC error still fails the scan', async () => {

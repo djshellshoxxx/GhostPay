@@ -143,6 +143,9 @@ export function SolanaView(): ReactNode {
     });
   };
 
+  // Per-reason counts: a provider that listed a signature but returned nothing is never described as a version problem.
+  const unsupportedCount = scan?.skipped.filter((x) => x.reason === 'UNSUPPORTED_TX_VERSION').length ?? 0;
+  const unavailableCount = scan?.skipped.filter((x) => x.reason === 'UNAVAILABLE').length ?? 0;
   const selected: FoundPayment | undefined = scan?.found.find((f) => f.stealthAddress === picked);
 
   const runScan = (): void => {
@@ -373,7 +376,8 @@ export function SolanaView(): ReactNode {
           {scanNote !== undefined && <p role="status">{displayMessage(scanNote, t)}</p>}
           {scan !== undefined && (
             <>
-              {scan.skipped.length > 0 && <p role="alert">{t('sol.scan.partial', { count: String(scan.skipped.length) })}</p>}
+              {unsupportedCount > 0 && <p role="alert">{t('sol.scan.partial', { count: String(unsupportedCount) })}</p>}
+              {unavailableCount > 0 && <p role="alert">{t('sol.scan.partialUnavailable', { count: String(unavailableCount) })}</p>}
               <p>
                 {scan.found.length === 0
                   ? t(scan.skipped.length > 0 ? 'sol.scan.noneFoundPartial' : 'chainView.noneFound')
@@ -490,4 +494,4 @@ export function SolanaView(): ReactNode {
 
 // i18n-use: sol.rpc.missing sol.slot.required sol.selectFirst
 
-// i18n-use: sol.found sol.scanned sol.scannedPartial sol.scan.partial sol.scan.noneFoundPartial
+// i18n-use: sol.found sol.scanned sol.scannedPartial sol.scan.partial sol.scan.partialUnavailable sol.scan.noneFoundPartial

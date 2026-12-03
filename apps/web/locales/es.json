@@ -1353,6 +1353,7 @@
     "sol.found": "Se encontró un pago en el slot {slot}",
     "sol.scanned": "Se analizaron los slots finalizados {from} a {to}.",
     "sol.scan.partial": "Análisis incompleto: se omitieron {count} transacción(es) porque el proveedor de RPC indicó una versión de transacción que este analizador no puede leer. Los pagos que contienen pueden faltar. Este proveedor las volverá a omitir en un nuevo análisis; compruébalas con otro proveedor de RPC o con una billetera.",
+    "sol.scan.partialUnavailable": "Análisis incompleto: no se pudieron obtener {count} transacción(es) del proveedor de RPC. Los pagos que contienen pueden faltar; compruébalas con otro proveedor de RPC o con una billetera.",
     "sol.scan.noneFoundPartial": "No se encontraron pagos financiados en las transacciones que se pudieron leer.",
     "sol.scannedPartial": "Se analizaron los slots finalizados {from} a {to} (incompleto).",
     "sol.singleProvider": "Los pagos y saldos se comprobaron con el proveedor de RPC configurado. Es una comprobación con un solo proveedor, no una verificación independiente. Selecciona y revisa abajo la dirección exacta de un solo uso.",

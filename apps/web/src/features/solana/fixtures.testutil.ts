@@ -33,6 +33,8 @@ export interface MockChain {
   txRpcError: { code: number; message: string } | undefined;
   /** Extra signatures listed before `SIG` (newest first); each answers getTransaction with its own error or an empty transaction. */
   extraSigs: string[];
+  /** Signatures whose getTransaction answers `null` (listed but not returned). */
+  nullSigs: string[];
   /** Per-signature getTransaction error objects (checked before `txRpcError`). */
   txRpcErrorBySig: Record<string, { code: number; message: string }>;
   /** When set, `getSlot` waits for this promise (stale-async tests). */
@@ -52,6 +54,7 @@ export function mockChain(id: SolNetworkId, wallet: SolWallet): MockChain {
     failMethod: undefined,
     txRpcError: undefined,
     extraSigs: [],
+    nullSigs: [],
     txRpcErrorBySig: {},
     gate: undefined,
     fetchFn: async (_url, init) => {
@@ -70,6 +73,7 @@ export function mockChain(id: SolNetworkId, wallet: SolWallet): MockChain {
           return ok([...chain.extraSigs, SIG].map((signature) => ({ signature, slot: FUNDED_SLOT, err: null })));
         case 'getTransaction': {
           const wanted = String(body.params[0]);
+          if (chain.nullSigs.includes(wanted)) return ok(null);
           const bySig = chain.txRpcErrorBySig[wanted];
           if (bySig !== undefined) return new Response(JSON.stringify({ jsonrpc: '2.0', id: body.id, error: bySig }), { status: 200 });
           if (wanted !== SIG && chain.extraSigs.includes(wanted)) {
