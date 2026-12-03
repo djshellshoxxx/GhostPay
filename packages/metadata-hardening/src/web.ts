@@ -433,12 +433,16 @@ export function sriDigest(bytes: Uint8Array, algo: SriAlgo = 'sha384'): string {
  * value makes it `false` (Chromium ignores the uppercase name, so any file loads, and honours
  * `sha-384` and `ed25519`, which the spec reading here would skip). Empty or all-unknown metadata
  * returns `false` (the spec treats it as "no integrity required"); a non-string or over-long value
- * is `false`.
+ * is `false`. So is a value holding any character outside printable ASCII and the five HTML
+ * whitespace characters, because browsers split tokens differently (Chromium also splits on U+000B).
  * @throws {MetadataHardeningError} `INVALID_INPUT` when `bytes` is not a `Uint8Array`.
  */
 export function verifySri(bytes: Uint8Array, integrity: string): boolean {
   requireBytes(bytes, 'bytes', 0, Number.MAX_SAFE_INTEGER);
   if (typeof integrity !== 'string' || integrity.length > MAX_INTEGRITY_LENGTH) return false;
+  // Browsers disagree on separators (Chromium also splits on U+000B), so any character outside
+  // printable ASCII and the five HTML whitespace characters makes the result false.
+  if (/[^\x21-\x7e \t\n\f\r]/.test(integrity)) return false;
   const entries: { algo: SriAlgo; value: string }[] = [];
   for (const token of integrity.split(/[ \t\n\f\r]+/)) {
     const bare = token.split('?')[0] ?? '';
