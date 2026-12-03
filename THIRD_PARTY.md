@@ -55,6 +55,7 @@ Root `package.json` declares no dependencies of its own (0 dependencies, 0 devDe
 | `@ghostpay/confidential-contracts` | 0.1.0 | UNLICENSED | `packages/confidential-contracts` |
 | `@ghostpay/core-crypto` | 0.1.0 | UNLICENSED | `packages/core-crypto` |
 | `@ghostpay/donation` | 0.1.0 | UNLICENSED | `packages/donation` |
+| `@ghostpay/encrypted-offline-invoices` | 0.1.0 | UNLICENSED | `packages/encrypted-offline-invoices` |
 | `@ghostpay/external-pools` | 0.1.0 | UNLICENSED | `packages/external-pools` |
 | `@ghostpay/external-pools-privacypools` | 0.1.0 | UNLICENSED | `packages/external-pools-privacypools` |
 | `@ghostpay/external-pools-railgun` | 0.1.0 | UNLICENSED | `packages/external-pools-railgun` |

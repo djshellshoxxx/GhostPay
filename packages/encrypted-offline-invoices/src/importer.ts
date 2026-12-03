@@ -1,0 +1,134 @@
+/**
+ * P04 importer: bounded intake and egress of invoice link text.
+ *
+ * Purpose: extract the `#gpi=v1.` fragment from pasted/scanned text, payment-request files and file objects, and build
+ * export links, with every size bound checked before decoding or URL parsing. Pure and network-free; failures are
+ * closed codes that never echo input. Dormant, default off. Licence: UNLICENSED (GhostPay).
+ */
+import {
+  FRAGMENT_PREFIX,
+  MAX_PAYMENT_REQUEST_FILE_BYTES,
+  parsePaymentRequestFile,
+} from '@ghostpay/invoice-schema';
+import { LIMITS, fail, ok, type ModuleResult } from './types.js';
+
+const FRAGMENT_RE = /^#gpi=v1\.[A-Za-z0-9_-]+$/;
+const MAX_BASE_URL_CHARS = 2048;
+const LOOPBACK_HOSTS: ReadonlySet<string> = new Set(['localhost', '127.0.0.1', '[::1]']);
+
+function utf8Length(text: string): number {
+  return new TextEncoder().encode(text).byteLength;
+}
+
+/**
+ * True when the envelope marker appears outside the fragment (path or query), in any common spelling.
+ *
+ * @param url Any string; need not parse as a URL.
+ * @security Envelope keys must live only in the fragment, which browsers never send to servers. Case-insensitive.
+ */
+export function containsSensitiveUrlPart(url: string): boolean {
+  const hash = url.indexOf('#');
+  const pre = (hash === -1 ? url : url.slice(0, hash)).toLowerCase();
+  return pre.includes('gpi=') || pre.includes('gpi%3d') || pre.includes('%23gpi');
+}
+
+/**
+ * Extracts the exact `#gpi=v1.` fragment from a bare fragment or an http(s) link.
+ *
+ * @param text Untrusted pasted or scanned text.
+ * @security Length is bounded before trim or URL parsing. Never throws; never echoes input; the envelope is not decoded.
+ */
+export function extractFragmentFromText(text: unknown): ModuleResult<string> {
+  if (typeof text !== 'string') return fail('ARTIFACT_MALFORMED');
+  if (text.length > LIMITS.maxImportTextChars) return fail('ARTIFACT_TOO_LARGE');
+  const trimmed = text.replace(/^[ \t\r\n\f\v]+|[ \t\r\n\f\v]+$/g, '');
+  if (trimmed.startsWith(FRAGMENT_PREFIX)) {
+    return FRAGMENT_RE.test(trimmed) ? ok(trimmed) : fail('ARTIFACT_MALFORMED');
+  }
+  let url: URL;
+  try {
+    url = new URL(trimmed);
+  } catch {
+    return fail('URL_INVALID');
+  }
+  if (url.protocol !== 'https:' && url.protocol !== 'http:') return fail('URL_INVALID');
+  if (url.username !== '' || url.password !== '') return fail('URL_INVALID');
+  if (containsSensitiveUrlPart(trimmed)) return fail('SENSITIVE_URL_PART');
+  return FRAGMENT_RE.test(url.hash) ? ok(url.hash) : fail('ARTIFACT_MALFORMED');
+}
+
+/**
+ * Extracts the fragment from a `.gpr.json` payment-request file text.
+ *
+ * @param text Untrusted file text already decoded as UTF-8.
+ * @security Size is checked in characters and UTF-8 bytes first; any parser failure maps to `ARTIFACT_MALFORMED`.
+ */
+export function extractFragmentFromRequestFile(text: unknown): ModuleResult<string> {
+  if (typeof text !== 'string') return fail('ARTIFACT_MALFORMED');
+  if (text.length > MAX_PAYMENT_REQUEST_FILE_BYTES || utf8Length(text) > MAX_PAYMENT_REQUEST_FILE_BYTES) {
+    return fail('ARTIFACT_TOO_LARGE');
+  }
+  try {
+    return ok(parsePaymentRequestFile(text).fragment);
+  } catch {
+    // Every parser failure, whatever its class, is the same closed code; the underlying message is never retained.
+    return fail('ARTIFACT_MALFORMED');
+  }
+}
+
+/**
+ * Reads a file's text only when its declared size fits, then re-checks the real UTF-8 length.
+ *
+ * @security `text()` is never called for an oversize declared size. The re-check covers a file that grew meanwhile.
+ */
+export async function readBoundedFileText(
+  file: { readonly size: number; text(): Promise<string> },
+  maxBytes: number,
+): Promise<ModuleResult<string>> {
+  const size: unknown = file.size;
+  if (typeof size !== 'number' || !Number.isSafeInteger(size) || size < 0) return fail('ARTIFACT_MALFORMED');
+  if (size > maxBytes) return fail('ARTIFACT_TOO_LARGE');
+  let text: unknown;
+  try {
+    text = await file.text();
+  } catch {
+    return fail('ARTIFACT_MALFORMED');
+  }
+  if (typeof text !== 'string') return fail('ARTIFACT_MALFORMED');
+  if (utf8Length(text) > maxBytes) return fail('ARTIFACT_TOO_LARGE');
+  return ok(text);
+}
+
+/**
+ * Validates a link base: https, or http only on loopback; no credentials, query or fragment.
+ *
+ * @returns The normalized `href`.
+ */
+export function validateLinkBaseUrl(baseUrl: unknown): ModuleResult<string> {
+  if (typeof baseUrl !== 'string' || baseUrl.length > MAX_BASE_URL_CHARS) return fail('URL_INVALID');
+  if (baseUrl.includes('#') || baseUrl.includes('?')) return fail('URL_INVALID');
+  let url: URL;
+  try {
+    url = new URL(baseUrl);
+  } catch {
+    return fail('URL_INVALID');
+  }
+  const secure = url.protocol === 'https:';
+  if (!secure && !(url.protocol === 'http:' && LOOPBACK_HOSTS.has(url.hostname))) return fail('URL_INVALID');
+  if (url.username !== '' || url.password !== '') return fail('URL_INVALID');
+  return ok(url.href);
+}
+
+/**
+ * Builds `<base><#gpi=v1.…>` for export.
+ *
+ * @security The envelope is appended only as a fragment; a result with a marker in path or query is refused.
+ */
+export function buildFragmentUrl(baseUrl: string, fragment: string): ModuleResult<string> {
+  const base = validateLinkBaseUrl(baseUrl);
+  if (!base.ok) return base;
+  if (typeof fragment !== 'string' || !FRAGMENT_RE.test(fragment)) return fail('ARTIFACT_MALFORMED');
+  const result = base.value + fragment;
+  if (containsSensitiveUrlPart(result)) return fail('SENSITIVE_URL_PART');
+  return ok(result);
+}

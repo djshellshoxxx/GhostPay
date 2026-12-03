@@ -1,0 +1,726 @@
+/**
+ * P04 offline invoice provider facade.
+ *
+ * Purpose: create, authenticate, encrypt, open and export invoices locally through scoped, nonserializable handles,
+ * with preview → explicit grant → single approved sink export, session/cancel/deadline rechecks after every await,
+ * and one expensive KDF per provider at a time. All cryptography and wire formats are `@ghostpay/invoice-schema`
+ * (ADR-0002 signing, ADR-0005 `A256GCM`, ADR-0020 `A256GCM-PW`); this module never alters signed bytes.
+ * Dormant: no application imports it. Licence: UNLICENSED (GhostPay).
+ *
+ * @security JavaScript cannot guarantee erasure of strings (fragments, passphrases, decrypted notes). Key bytes are
+ * copied into the provider and zero-filled on dispose; that is best effort against later reads, not a guarantee.
+ */
+import {
+  FRAGMENT_PREFIX,
+  InvoiceError,
+  MAX_PASSPHRASE_BYTES,
+  MAX_PAYMENT_REQUEST_FILE_BYTES,
+  PAYMENT_REQUEST_FILE_NAME,
+  SCRYPT_ALLOWED_N,
+  createInvoice,
+  encodeFragment,
+  invoiceDigest,
+  openFragment,
+  serializePaymentRequestFile,
+  signInvoice,
+  signerPublicKeyHex,
+  type Invoice,
+  type ParsedInvoice,
+} from '@ghostpay/invoice-schema';
+import { sha256 } from '@noble/hashes/sha2.js';
+import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js';
+import { buildNewInvoice, metaAddressKeys, validateDraft } from './draft.js';
+import { createHandleRegistry, type HandleKind } from './handles.js';
+import {
+  buildFragmentUrl,
+  extractFragmentFromRequestFile,
+  extractFragmentFromText,
+  readBoundedFileText,
+  validateLinkBaseUrl,
+} from './importer.js';
+import { disclosureCodesFor } from './policy.js';
+import { legacySecondsToEpochMs } from './time.js';
+import {
+  DISCLOSURE_CODES,
+  LIMITS,
+  fail,
+  ok,
+  type CapabilityDescriptorV1,
+  type DisclosureCode,
+  type ExportMedium,
+  type ExportPayload,
+  type InvoiceArtifactSink,
+  type InvoiceExportGrant,
+  type InvoiceExportPreviewV1,
+  type KeyRole,
+  type ModuleResult,
+  type OpenOptions,
+  type OpenedInvoiceV1,
+  type OperationContext,
+  type P04ErrorCode,
+  type PreparedInvoiceV1,
+  type ProtectionMode,
+  type ProviderDeps,
+  type RevealedPrivateFieldsV1,
+  type SecretHandle,
+} from './types.js';
+
+/** Implementation version reported by {@link OfflineInvoiceProvider.capability}. */
+export const P04_IMPLEMENTATION_VERSION = '0.1.0';
+
+const OPERATION_ID_RE = /^[A-Za-z0-9._:-]{1,64}$/;
+const SINK_ID_RE = /^[a-z][a-z0-9.-]{0,63}$/;
+const PREVIEW_ID_RE = /^[0-9a-f]{32}$/;
+const DIGEST_RE = /^sha256:[0-9a-f]{64}$/;
+const MEDIA: readonly ExportMedium[] = ['url', 'qr', 'file'];
+const KEY_ROLES: readonly KeyRole[] = ['spend', 'view', 'invoice-authentication'];
+
+/** The P04 provider surface (SPEC §4, adapted; see DEVIATIONS.md). */
+export interface OfflineInvoiceProvider {
+  /** Copies a 32-byte secp256k1 scalar into provider scope tagged with its role (P06 stand-in). */
+  importSigningKey(key: Uint8Array, role: KeyRole): ModuleResult<SecretHandle>;
+  /** Wraps an out-of-band passphrase; policy is enforced by invoice-schema when used. */
+  createPassphrase(passphrase: string): ModuleResult<SecretHandle>;
+  /** Bounded intake of untrusted link/QR text or payment-request file text. Unverified until {@link open}. */
+  importArtifact(text: string, medium: ExportMedium): ModuleResult<SecretHandle>;
+  /** Reads a file-like object only after its declared size passes the request-file bound. */
+  importArtifactFile(
+    file: { readonly size: number; text(): Promise<string> },
+    ctx: OperationContext,
+  ): Promise<ModuleResult<SecretHandle>>;
+  prepare(
+    draft: unknown,
+    signer: SecretHandle,
+    ctx: OperationContext,
+    passphrase?: SecretHandle,
+  ): Promise<ModuleResult<PreparedInvoiceV1>>;
+  open(
+    artifact: SecretHandle,
+    passphrase: SecretHandle | undefined,
+    ctx: OperationContext,
+    options?: OpenOptions,
+  ): Promise<ModuleResult<OpenedInvoiceV1>>;
+  revealPrivateFields(handle: SecretHandle, ctx: OperationContext): ModuleResult<RevealedPrivateFieldsV1>;
+  previewExport(
+    artifact: SecretHandle,
+    medium: ExportMedium,
+    sink: InvoiceArtifactSink,
+    ctx: OperationContext,
+  ): ModuleResult<InvoiceExportPreviewV1>;
+  authorizeExport(
+    previewId: string,
+    approvedArtifactDigest: string,
+    ctx: OperationContext,
+  ): ModuleResult<InvoiceExportGrant>;
+  export(
+    artifact: SecretHandle,
+    grant: InvoiceExportGrant,
+    sink: InvoiceArtifactSink,
+    ctx: OperationContext,
+  ): Promise<ModuleResult<{ readonly published: boolean }>>;
+  /** Disposes the artifact plus every preview, grant and private-field handle derived from it. */
+  revokeArtifact(artifact: SecretHandle): void;
+  /** Disposes every handle, preview and grant (lock, seller replacement, teardown). */
+  lock(): void;
+  capability(): CapabilityDescriptorV1;
+}
+
+interface VerifiedArtifact {
+  readonly invoice: Invoice;
+  readonly canonicalDigest: string;
+  readonly protection: ProtectionMode;
+  readonly disclosureCodes: readonly DisclosureCode[];
+}
+
+interface ArtifactEntry {
+  readonly fragment: string;
+  readonly artifactDigest: string;
+  /** Set by `prepare` or by a successful `open`; an unverified artifact can never be exported. */
+  verified: VerifiedArtifact | undefined;
+}
+
+interface KeyEntry {
+  readonly role: KeyRole;
+  readonly key: Uint8Array;
+  readonly publicKey: string;
+}
+
+interface PassphraseEntry {
+  readonly value: string;
+}
+
+interface PrivateFieldsEntry {
+  readonly artifact: SecretHandle;
+  readonly fields: RevealedPrivateFieldsV1;
+}
+
+interface PreviewEntry {
+  readonly artifact: SecretHandle;
+  readonly artifactDigest: string;
+  readonly payloadDigest: string;
+  readonly medium: ExportMedium;
+  readonly sink: InvoiceArtifactSink;
+  readonly operationId: string;
+  readonly sessionEpoch: number;
+  readonly validUntilMs: number;
+}
+
+type GrantEntry = PreviewEntry;
+
+/** Live operation guard: rechecked before and after every await. */
+interface Guard {
+  check(): P04ErrorCode | undefined;
+}
+
+function sha256Tag(text: string): string {
+  return `sha256:${bytesToHex(sha256(utf8ToBytes(text)))}`;
+}
+
+function canonicalTag(invoice: Invoice): string {
+  return `keccak256:${bytesToHex(invoiceDigest(invoice))}`;
+}
+
+function utf8Length(text: string): number {
+  return utf8ToBytes(text).length;
+}
+
+/** Maps invoice-schema failures to closed P04 codes. Unknown throwables become `INTERNAL`; nothing is echoed. */
+function mapInvoiceError(err: unknown, phase: 'prepare' | 'open'): P04ErrorCode {
+  if (!(err instanceof InvoiceError)) return 'INTERNAL';
+  switch (err.code) {
+    case 'FRAGMENT_TOO_LARGE':
+      return 'ARTIFACT_TOO_LARGE';
+    case 'DECRYPT':
+      return 'ARTIFACT_TAMPERED';
+    case 'UNSUPPORTED':
+      return phase === 'open' ? 'ARTIFACT_UNSUPPORTED' : 'INTERNAL';
+    case 'INVALID_SIGNATURE':
+      return 'INVALID_SIGNATURE';
+    case 'UNTRUSTED_SIGNER':
+      return 'UNTRUSTED_SIGNER';
+    case 'PASSPHRASE_REQUIRED':
+      return 'PASSPHRASE_REQUIRED';
+    case 'PASSPHRASE_UNEXPECTED':
+      return 'PASSPHRASE_UNEXPECTED';
+    case 'PASSPHRASE_POLICY':
+      return 'PASSPHRASE_POLICY';
+    case 'PASSPHRASE':
+      return 'WRONG_PASSPHRASE';
+    case 'FRAGMENT_FORMAT':
+    case 'BASE64URL':
+    case 'UTF8':
+    case 'JSON':
+    case 'NON_CANONICAL':
+    case 'SCHEMA':
+    case 'FORBIDDEN_CHARACTER':
+      return phase === 'open' ? 'ARTIFACT_MALFORMED' : 'DRAFT_INVALID';
+    default:
+      // SIGNING / RANDOMNESS: internal invariant or platform failure.
+      return 'INTERNAL';
+  }
+}
+
+function retryable(code: P04ErrorCode): boolean {
+  return code === 'BUSY' || code === 'PASSPHRASE_REQUIRED' || code === 'WRONG_PASSPHRASE';
+}
+
+function failCode<T>(code: P04ErrorCode): ModuleResult<T> {
+  return fail<T>(code, retryable(code));
+}
+
+function validateDeps(deps: ProviderDeps): { linkBase: string; sinks: ReadonlySet<InvoiceArtifactSink> } {
+  if (typeof deps.clock !== 'function' || typeof deps.currentSessionEpoch !== 'function')
+    throw new TypeError('P04 provider: clock and currentSessionEpoch are required');
+  const base = validateLinkBaseUrl(deps.linkBaseUrl);
+  if (!base.ok) throw new TypeError('P04 provider: invalid linkBaseUrl');
+  if (deps.scryptN !== undefined && !SCRYPT_ALLOWED_N.includes(deps.scryptN))
+    throw new TypeError('P04 provider: scryptN outside the invoice-schema allow-list');
+  const ids = new Set<string>();
+  const sinks = new Set<InvoiceArtifactSink>();
+  for (const sink of deps.sinks) {
+    if (
+      typeof sink !== 'object' ||
+      sink === null ||
+      typeof sink.sinkId !== 'string' ||
+      !SINK_ID_RE.test(sink.sinkId) ||
+      typeof sink.deliver !== 'function' ||
+      !Array.isArray(sink.media) ||
+      sink.media.length === 0 ||
+      !(sink.media as readonly unknown[]).every(
+        (m) => typeof m === 'string' && (MEDIA as readonly string[]).includes(m),
+      )
+    )
+      throw new TypeError('P04 provider: invalid sink');
+    if (ids.has(sink.sinkId)) throw new TypeError('P04 provider: duplicate sinkId');
+    ids.add(sink.sinkId);
+    sinks.add(sink);
+  }
+  return { linkBase: base.value, sinks };
+}
+
+/**
+ * Creates a P04 provider. Configuration is trusted composition-root input and throws `TypeError` when invalid;
+ * every runtime entry point returns a {@link ModuleResult} and never throws for untrusted input.
+ *
+ * @param deps Injected clock, session epoch, link base, closed sink set and optional test RNG / scrypt N.
+ * @returns A provider whose handles are valid only within the session epoch they were issued in.
+ * @security Network-free: no fetch, storage, logging or DOM access. The composition root owns sinks.
+ */
+export function createOfflineInvoiceProvider(deps: ProviderDeps): OfflineInvoiceProvider {
+  const { linkBase, sinks } = validateDeps(deps);
+  const registry = createHandleRegistry(LIMITS.maxLiveHandles);
+  const previews = new Map<string, PreviewEntry>();
+  let boundEpoch: number | undefined;
+  let kdfBusy = false;
+  const rng = deps.rng;
+
+  const now = (): number => deps.clock();
+
+  /** Session replacement invalidates every handle issued under the previous epoch. */
+  function syncEpoch(): void {
+    const current = deps.currentSessionEpoch();
+    if (boundEpoch !== undefined && boundEpoch !== current) {
+      registry.disposeAll();
+      previews.clear();
+    }
+    boundEpoch = current;
+  }
+
+  function contextError(ctx: OperationContext): P04ErrorCode | undefined {
+    if (
+      typeof ctx !== 'object' ||
+      ctx === null ||
+      typeof ctx.operationId !== 'string' ||
+      !OPERATION_ID_RE.test(ctx.operationId) ||
+      !Number.isSafeInteger(ctx.sessionEpoch) ||
+      typeof ctx.signal !== 'object' ||
+      ctx.signal === null ||
+      typeof ctx.signal.aborted !== 'boolean' ||
+      !Number.isSafeInteger(ctx.deadlineMs)
+    )
+      return 'CONTEXT_INVALID';
+    return undefined;
+  }
+
+  /** Validates the context and returns a guard that rechecks epoch, cancellation and the capped deadline. */
+  function begin(ctx: OperationContext): ModuleResult<Guard> {
+    const bad = contextError(ctx);
+    if (bad !== undefined) return failCode(bad);
+    syncEpoch();
+    const deadline = Math.min(ctx.deadlineMs, now() + LIMITS.operationBudgetMs);
+    const guard: Guard = {
+      check() {
+        if (ctx.sessionEpoch !== deps.currentSessionEpoch()) return 'STALE_SESSION';
+        if (ctx.signal.aborted) return 'CANCELLED';
+        if (now() >= deadline) return 'DEADLINE';
+        return undefined;
+      },
+    };
+    const first = guard.check();
+    return first === undefined ? ok(guard) : failCode(first);
+  }
+
+  function issue<T>(kind: HandleKind, value: T, onDispose?: (v: T) => void): ModuleResult<SecretHandle> {
+    const handle = registry.issue(kind, value, onDispose);
+    return handle === undefined ? failCode('HANDLE_LIMIT') : ok(handle);
+  }
+
+  function resolveArtifact(handle: unknown): ArtifactEntry | undefined {
+    return registry.resolve<ArtifactEntry>(handle, 'artifact');
+  }
+
+  function issueArtifact(
+    fragment: string,
+    verified: VerifiedArtifact | undefined,
+  ): ModuleResult<SecretHandle> {
+    const entry: ArtifactEntry = { fragment, artifactDigest: sha256Tag(fragment), verified };
+    return issue('artifact', entry);
+  }
+
+  function randomId(): string {
+    const bytes = new Uint8Array(16);
+    (rng ?? globalThis.crypto).getRandomValues(bytes);
+    return bytesToHex(bytes);
+  }
+
+  function expired(invoice: Invoice, atMs: number): boolean {
+    return atMs >= invoice.expiresAt * 1000;
+  }
+
+  /** Builds the exact bytes a sink receives for one medium. Never stored outside the call. */
+  function buildPayload(fragment: string, medium: ExportMedium): ModuleResult<ExportPayload> {
+    if (medium === 'file') {
+      return ok(
+        Object.freeze({
+          medium,
+          text: serializePaymentRequestFile(fragment),
+          fileName: PAYMENT_REQUEST_FILE_NAME,
+          mimeType: 'application/json',
+        }),
+      );
+    }
+    const url = buildFragmentUrl(linkBase, fragment);
+    if (!url.ok) return url;
+    if (medium === 'qr' && utf8Length(url.value) > LIMITS.maxQrBytes) return failCode('QR_CAPACITY');
+    return ok(Object.freeze({ medium, text: url.value }));
+  }
+
+  function dropDerived(artifact: SecretHandle): void {
+    registry.disposeWhere((kind, value) => {
+      if (kind === 'grant') return (value as GrantEntry).artifact === artifact;
+      if (kind === 'private-fields') return (value as PrivateFieldsEntry).artifact === artifact;
+      return false;
+    });
+    for (const [id, p] of previews) if (p.artifact === artifact) previews.delete(id);
+  }
+
+  const provider: OfflineInvoiceProvider = {
+    importSigningKey(key, role) {
+      syncEpoch();
+      if (!KEY_ROLES.includes(role)) return failCode('KEY_ROLE');
+      if (!(key instanceof Uint8Array) || key.length !== 32) return failCode('KEY_ROLE');
+      let publicKey: string;
+      try {
+        publicKey = signerPublicKeyHex(key);
+      } catch {
+        return failCode('KEY_ROLE');
+      }
+      const entry: KeyEntry = { role, key: Uint8Array.from(key), publicKey };
+      return issue('signing-key', entry, (e) => e.key.fill(0));
+    },
+
+    createPassphrase(passphrase) {
+      syncEpoch();
+      if (
+        typeof passphrase !== 'string' ||
+        passphrase.length === 0 ||
+        passphrase.length > MAX_PASSPHRASE_BYTES
+      )
+        return failCode('PASSPHRASE_POLICY');
+      const entry: PassphraseEntry = { value: passphrase };
+      return issue('passphrase', entry);
+    },
+
+    importArtifact(text, medium) {
+      syncEpoch();
+      let fragment: ModuleResult<string>;
+      if (medium === 'url' || medium === 'qr') fragment = extractFragmentFromText(text);
+      else if (medium === 'file') fragment = extractFragmentFromRequestFile(text);
+      else return failCode('MEDIUM_UNSUPPORTED');
+      if (!fragment.ok) return fragment;
+      return issueArtifact(fragment.value, undefined);
+    },
+
+    async importArtifactFile(file, ctx) {
+      const started = begin(ctx);
+      if (!started.ok) return started;
+      const text = await readBoundedFileText(file, MAX_PAYMENT_REQUEST_FILE_BYTES);
+      const late = started.value.check();
+      if (late !== undefined) return failCode(late);
+      if (!text.ok) return text;
+      return provider.importArtifact(text.value, 'file');
+    },
+
+    async prepare(draft, signer, ctx, passphrase) {
+      const started = begin(ctx);
+      if (!started.ok) return started;
+      const guard = started.value;
+      const startMs = now();
+      const valid = validateDraft(draft, startMs);
+      if (!valid.ok) return valid;
+      const d = valid.value;
+
+      const key = registry.resolve<KeyEntry>(signer, 'signing-key');
+      if (key === undefined) return failCode('INVALID_HANDLE');
+      // P04-A05: only the invoice-authentication role signs, and never with a key that is also a payment key.
+      if (key.role !== 'invoice-authentication') return failCode('KEY_ROLE');
+      const { spendPub, viewPub } = metaAddressKeys(d.metaAddress);
+      if (key.publicKey === spendPub || key.publicKey === viewPub) return failCode('KEY_ROLE');
+
+      let pass: PassphraseEntry | undefined;
+      if (passphrase !== undefined) {
+        pass = registry.resolve<PassphraseEntry>(passphrase, 'passphrase');
+        if (pass === undefined) return failCode('INVALID_HANDLE');
+      }
+      if (d.protection === 'separate-secret' && pass === undefined) return failCode('PASSPHRASE_REQUIRED');
+      if (d.protection !== 'separate-secret' && pass !== undefined) return failCode('PASSPHRASE_UNEXPECTED');
+
+      const usesKdf = d.protection === 'separate-secret';
+      if (usesKdf && kdfBusy) return failCode('BUSY');
+      if (usesKdf) kdfBusy = true;
+      try {
+        let fragment: string;
+        let invoice: Invoice;
+        try {
+          invoice = createInvoice(buildNewInvoice(d, startMs, key.publicKey), rng);
+          const signed = signInvoice(invoice, key.key);
+          fragment = await encodeFragment(signed, {
+            encrypt: d.protection !== 'none',
+            ...(pass === undefined ? {} : { passphrase: pass.value }),
+            ...(usesKdf && deps.scryptN !== undefined ? { scryptN: deps.scryptN } : {}),
+            ...(rng === undefined ? {} : { rng }),
+          });
+        } catch (err) {
+          return failCode(mapInvoiceError(err, 'prepare'));
+        }
+        // Recheck after the await: a lock, cancellation, seller replacement or deadline discards the result.
+        const late = guard.check();
+        if (late !== undefined) return failCode(late);
+        if (!fragment.startsWith(FRAGMENT_PREFIX)) return failCode('INTERNAL');
+        const disclosureCodes = disclosureCodesFor(d.protection, d.removedPrivateFields);
+        const verified: VerifiedArtifact = {
+          invoice,
+          canonicalDigest: canonicalTag(invoice),
+          protection: d.protection,
+          disclosureCodes,
+        };
+        const handle = issueArtifact(fragment, verified);
+        if (!handle.ok) return handle;
+        return ok(
+          Object.freeze({
+            version: 1 as const,
+            artifact: handle.value,
+            summary: Object.freeze({
+              version: 1 as const,
+              canonicalDigest: verified.canonicalDigest,
+              artifactDigest: sha256Tag(fragment),
+              encodedBytes: utf8Length(fragment),
+              validation: 'offline-structural' as const,
+              protection: d.protection,
+              disclosureCodes,
+            }),
+          }),
+        );
+      } finally {
+        if (usesKdf) kdfBusy = false;
+      }
+    },
+
+    async open(artifact, passphrase, ctx, options = {}) {
+      const started = begin(ctx);
+      if (!started.ok) return started;
+      const guard = started.value;
+      const entry = resolveArtifact(artifact);
+      if (entry === undefined) return failCode('INVALID_HANDLE');
+      let pass: PassphraseEntry | undefined;
+      if (passphrase !== undefined) {
+        pass = registry.resolve<PassphraseEntry>(passphrase, 'passphrase');
+        if (pass === undefined) return failCode('INVALID_HANDLE');
+      }
+      const pinned = options.pinnedSigners;
+      if (pinned !== undefined && (!Array.isArray(pinned) || !pinned.every((k) => typeof k === 'string')))
+        return failCode('CONTEXT_INVALID');
+      const usesKdf = pass !== undefined;
+      if (usesKdf && kdfBusy) return failCode('BUSY');
+      if (usesKdf) kdfBusy = true;
+      let parsed: ParsedInvoice;
+      try {
+        const result = await openFragment(entry.fragment, {
+          ...(pinned === undefined ? {} : { pinnedSigners: pinned }),
+          ...(options.requirePinnedSigner === true ? { requirePinnedSigner: true } : {}),
+          ...(pass === undefined ? {} : { passphrase: pass.value }),
+        });
+        if (result.status !== 'ok') return failCode('PASSPHRASE_REQUIRED');
+        parsed = result.parsed;
+      } catch (err) {
+        return failCode(mapInvoiceError(err, 'open'));
+      } finally {
+        if (usesKdf) kdfBusy = false;
+      }
+      const late = guard.check();
+      if (late !== undefined) return failCode(late);
+      // The default parser reports an invalid signature instead of throwing; P04 rejects it outright.
+      if (!parsed.verification.signatureValid) return failCode('INVALID_SIGNATURE');
+      // The handle may have been revoked while decrypting.
+      if (resolveArtifact(artifact) !== entry) return failCode('INVALID_HANDLE');
+
+      const invoice = parsed.invoice;
+      const protection: ProtectionMode = parsed.passphraseProtected
+        ? 'separate-secret'
+        : parsed.encrypted
+          ? 'bearer-key'
+          : 'none';
+      const disclosureCodes = disclosureCodesFor(protection, []);
+      const canonicalDigest = canonicalTag(invoice);
+      if (entry.verified !== undefined && entry.verified.canonicalDigest !== canonicalDigest)
+        return failCode('INTERNAL');
+      entry.verified ??= { invoice, canonicalDigest, protection, disclosureCodes };
+
+      const hasPrivateFields = invoice.lineItems.length > 0 || invoice.memo !== undefined;
+      let privateFields: SecretHandle | undefined;
+      if (hasPrivateFields) {
+        const fields: RevealedPrivateFieldsV1 = Object.freeze({
+          ...(invoice.memo === undefined ? {} : { memo: invoice.memo }),
+          lineItems: Object.freeze(invoice.lineItems.map((li) => Object.freeze({ ...li }))),
+        });
+        const issued = issue('private-fields', { artifact, fields } satisfies PrivateFieldsEntry);
+        if (!issued.ok) return issued;
+        privateFields = issued.value;
+      }
+      const amount =
+        invoice.amountPolicy.mode === 'fixed_token'
+          ? Object.freeze({ mode: 'fixed_token' as const, amountAtomic: invoice.amountPolicy.tokenAmount })
+          : Object.freeze({
+              mode: 'fiat_quote' as const,
+              currency: invoice.fiat.currency,
+              minorUnits: invoice.fiat.minorUnits,
+            });
+      return ok(
+        Object.freeze({
+          version: 1 as const,
+          validation: 'offline-structural' as const,
+          invoiceVersion: invoice.v,
+          canonicalDigest,
+          artifactDigest: entry.artifactDigest,
+          chainId: String(invoice.chainId),
+          assetId: invoice.token,
+          amount,
+          recipientMetaAddress: invoice.metaAddress,
+          feePolicy: invoice.feePolicy,
+          referenceCurrency: invoice.fiat.currency,
+          expiresAt: legacySecondsToEpochMs(invoice.expiresAt),
+          expiry: expired(invoice, now()) ? ('expired' as const) : ('unexpired' as const),
+          signature: 'valid' as const,
+          signerKey: invoice.signer,
+          signerPinned: parsed.verification.signerPinned,
+          protection,
+          hasPrivateFields,
+          privateFields,
+          disclosureCodes,
+        }),
+      );
+    },
+
+    revealPrivateFields(handle, ctx) {
+      const started = begin(ctx);
+      if (!started.ok) return started;
+      const entry = registry.resolve<PrivateFieldsEntry>(handle, 'private-fields');
+      if (entry === undefined || resolveArtifact(entry.artifact) === undefined)
+        return failCode('INVALID_HANDLE');
+      return ok(entry.fields);
+    },
+
+    previewExport(artifact, medium, sink, ctx) {
+      const started = begin(ctx);
+      if (!started.ok) return started;
+      const entry = resolveArtifact(artifact);
+      if (entry === undefined) return failCode('INVALID_HANDLE');
+      if (entry.verified === undefined) return failCode('ARTIFACT_UNVERIFIED');
+      if (!MEDIA.includes(medium)) return failCode('MEDIUM_UNSUPPORTED');
+      if (!sinks.has(sink)) return failCode('SINK_NOT_REGISTERED');
+      if (!sink.media.includes(medium)) return failCode('MEDIUM_UNSUPPORTED');
+      const at = now();
+      if (expired(entry.verified.invoice, at)) return failCode('EXPIRED');
+      if (previews.size >= LIMITS.maxLiveHandles) return failCode('HANDLE_LIMIT');
+      const payload = buildPayload(entry.fragment, medium);
+      if (!payload.ok) return payload;
+      const validUntilMs = Math.min(at + LIMITS.previewTtlMs, entry.verified.invoice.expiresAt * 1000);
+      const previewId = randomId();
+      const record: PreviewEntry = {
+        artifact,
+        artifactDigest: entry.artifactDigest,
+        payloadDigest: sha256Tag(payload.value.text),
+        medium,
+        sink,
+        operationId: ctx.operationId,
+        sessionEpoch: ctx.sessionEpoch,
+        validUntilMs,
+      };
+      previews.set(previewId, record);
+      return ok(
+        Object.freeze({
+          version: 1 as const,
+          previewId,
+          canonicalDigest: entry.verified.canonicalDigest,
+          artifactDigest: entry.artifactDigest,
+          payloadDigest: record.payloadDigest,
+          sinkId: sink.sinkId,
+          medium,
+          encodedBytes: utf8Length(payload.value.text),
+          sessionEpoch: ctx.sessionEpoch,
+          disclosureCodes: entry.verified.disclosureCodes,
+          expiresAt: String(validUntilMs),
+        }),
+      );
+    },
+
+    authorizeExport(previewId, approvedArtifactDigest, ctx) {
+      const started = begin(ctx);
+      if (!started.ok) return started;
+      if (typeof previewId !== 'string' || !PREVIEW_ID_RE.test(previewId)) return failCode('PREVIEW_UNKNOWN');
+      const preview = previews.get(previewId);
+      if (preview === undefined) return failCode('PREVIEW_UNKNOWN');
+      // Single use: any authorization attempt consumes the preview, so a failed approval must preview again.
+      previews.delete(previewId);
+      if (preview.operationId !== ctx.operationId) return failCode('CONTEXT_INVALID');
+      if (preview.sessionEpoch !== ctx.sessionEpoch) return failCode('STALE_SESSION');
+      if (now() >= preview.validUntilMs) return failCode('EXPIRED');
+      if (
+        typeof approvedArtifactDigest !== 'string' ||
+        !DIGEST_RE.test(approvedArtifactDigest) ||
+        approvedArtifactDigest !== preview.artifactDigest
+      )
+        return failCode('DIGEST_MISMATCH');
+      const entry = resolveArtifact(preview.artifact);
+      if (entry === undefined) return failCode('INVALID_HANDLE');
+      if (entry.artifactDigest !== preview.artifactDigest) return failCode('DIGEST_MISMATCH');
+      const grant: GrantEntry = { ...preview };
+      return issue('grant', grant);
+    },
+
+    async export(artifact, grant, sink, ctx) {
+      const started = begin(ctx);
+      if (!started.ok) return started;
+      const g = registry.resolve<GrantEntry>(grant, 'grant');
+      if (g === undefined) return failCode('GRANT_INVALID');
+      // Consume first: a grant authorizes at most one delivery attempt, whatever happens next.
+      registry.dispose(grant);
+      if (g.artifact !== artifact) return failCode('GRANT_INVALID');
+      if (g.operationId !== ctx.operationId) return failCode('GRANT_INVALID');
+      if (g.sessionEpoch !== ctx.sessionEpoch) return failCode('STALE_SESSION');
+      if (g.sink !== sink || !sinks.has(sink)) return failCode('SINK_MISMATCH');
+      const entry = resolveArtifact(artifact);
+      if (entry === undefined) return failCode('INVALID_HANDLE');
+      if (entry.verified === undefined) return failCode('ARTIFACT_UNVERIFIED');
+      if (entry.artifactDigest !== g.artifactDigest) return failCode('DIGEST_MISMATCH');
+      const at = now();
+      if (at >= g.validUntilMs || expired(entry.verified.invoice, at)) return failCode('EXPIRED');
+      const payload = buildPayload(entry.fragment, g.medium);
+      if (!payload.ok) return payload;
+      if (sha256Tag(payload.value.text) !== g.payloadDigest) return failCode('DIGEST_MISMATCH');
+      const late = started.value.check();
+      if (late !== undefined) return failCode(late);
+      try {
+        await sink.deliver(payload.value, ctx.signal);
+      } catch {
+        return failCode('SINK_FAILED');
+      }
+      return ok(Object.freeze({ published: true }));
+    },
+
+    revokeArtifact(artifact) {
+      dropDerived(artifact);
+      registry.dispose(artifact);
+    },
+
+    lock() {
+      registry.disposeAll();
+      previews.clear();
+    },
+
+    capability() {
+      return Object.freeze({
+        schema: 'ghostpay.capability/v1' as const,
+        moduleId: 'P04',
+        implementationVersion: P04_IMPLEMENTATION_VERSION,
+        evidence: 'fixture-only' as const,
+        chainsAndAssets: Object.freeze([]),
+        requires: Object.freeze(['P06', 'P11']),
+        optionalPorts: Object.freeze([]),
+        limits: LIMITS,
+        reveals: DISCLOSURE_CODES,
+      });
+    },
+  };
+  return Object.freeze(provider);
+}
