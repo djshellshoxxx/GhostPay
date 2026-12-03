@@ -1336,7 +1336,7 @@
     "chainView.noneFound": "この範囲に入金済みの支払いは見つかりませんでした。",
     "chainView.foundCount": "入金済みの支払いが {count} 件見つかりました。",
     "chainView.alreadySwept": "{count} 件はスイープ済みです。",
-    "sol.tokens": "{count} payment(s) credited only SPL tokens and are not shown; this view sweeps SOL only. The tokens are not swept here.",
+    "sol.tokens": "{count} payment(s) received SPL tokens and have no SOL left at the one-time address. This view shows and sweeps SOL only, so those tokens are not swept here.",
     "chainView.broadcastTo": "{network} にブロードキャスト",
     "sol.title": "Solana のステルス支払い（テストネットワーク）",
     "sol.warning.body": "未監査です。メインネットは無効です。価値のないコインのみを使用してください（devnet、testnet、またはローカルのバリデーター）。鍵はメモリーに保持され、保存されません。ウォレットを維持するにはシードを書き留めてください。",

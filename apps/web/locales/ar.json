@@ -1336,7 +1336,7 @@
     "chainView.noneFound": "لم يُعثر على دفعات ممولة في هذا النطاق.",
     "chainView.foundCount": "عُثر على {count} من الدفعات الممولة.",
     "chainView.alreadySwept": "{count} سبق تحويل رصيدها.",
-    "sol.tokens": "{count} payment(s) credited only SPL tokens and are not shown; this view sweeps SOL only. The tokens are not swept here.",
+    "sol.tokens": "{count} payment(s) received SPL tokens and have no SOL left at the one-time address. This view shows and sweeps SOL only, so those tokens are not swept here.",
     "chainView.broadcastTo": "البث إلى {network}",
     "sol.title": "مدفوعات سولانا الخفية (شبكات الاختبار)",
     "sol.warning.body": "غير مدقّق. الشبكة الرئيسية معطّلة. استخدم فقط عملات بلا قيمة (devnet أو testnet أو مدقّق محلي). تبقى المفاتيح في الذاكرة ولا تُحفظ أبدًا؛ دوّن البذرة إن أردت الاحتفاظ بالمحفظة.",

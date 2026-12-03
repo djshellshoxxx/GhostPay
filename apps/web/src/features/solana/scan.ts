@@ -32,8 +32,9 @@ export interface ScanResult {
   /** Detected payments whose one-time address is already empty (not offered for sweeping). */
   readonly emptiedCount: number;
   /**
-   * Detected payments that credited SPL tokens to a one-time address holding no SOL. This view sweeps SOL only, so they
-   * are not shown; they are never counted as already swept, because their tokens may still be there.
+   * Detected payments with token receipts and no SOL left at the one-time address (token-only, or SOL already swept).
+   * This view shows and sweeps SOL only, so they are not shown; they are never counted as already swept, because their
+   * tokens may still be there.
    */
   readonly tokenCount: number;
   /**

@@ -150,6 +150,16 @@ describe('Solana scan and signing hardening', () => {
     expect(result.found).toEqual([]);
   });
 
+  it('counts a SOL-and-token payment whose SOL was already swept as a token payment, not as already swept', async () => {
+    const chain = mockChain('localnet', walletA());
+    chain.tokenWithSol = true;
+    chain.balance = 0n;
+    const result = await scanForPayments({ rpc: createRpc('http://127.0.0.1:8899', chain.fetchFn), wallet: walletA(), fromSlot: 0n });
+    expect(result.tokenCount).toBe(1);
+    expect(result.emptiedCount).toBe(0);
+    expect(result.found).toEqual([]);
+  });
+
   it('treats a disappeared finalized transaction as absent and rejects a slot mismatch', async () => {
     const chain = mockChain('localnet', walletA());
     const missing = changeResponse(chain, 'getTransaction', () => null);

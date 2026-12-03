@@ -43,6 +43,8 @@ export interface MockChain {
   gate: Promise<void> | undefined;
   /** The funding transaction credits only an SPL token account owned by the one-time address, no lamports to it. */
   tokenOnly: boolean;
+  /** The default funding transaction (which credits SOL) also credits an SPL token account owned by the one-time address. */
+  tokenWithSol: boolean;
 }
 
 /** In-memory Solana JSON-RPC double holding one funded stealth payment for `wallet`. */
@@ -62,6 +64,7 @@ export function mockChain(id: SolNetworkId, wallet: SolWallet): MockChain {
     txRpcErrorBySig: {},
     gate: undefined,
     tokenOnly: false,
+    tokenWithSol: false,
     fetchFn: async (_url, init) => {
       const body = JSON.parse(init.body as string) as { id: number; method: string; params: unknown[] };
       chain.calls.push(body.method);
@@ -116,16 +119,18 @@ export function mockChain(id: SolNetworkId, wallet: SolWallet): MockChain {
             transaction: {
               signatures: [SIG],
               message: {
-                accountKeys: [PAYER, payment.stealthAddress, MEMO_PROGRAM],
+                accountKeys: [PAYER, payment.stealthAddress, MEMO_PROGRAM, ...(chain.tokenWithSol ? [TOKEN_ACCOUNT] : [])],
                 instructions: [{ programIdIndex: 2, accounts: [], data: base58.encode(new TextEncoder().encode(memo)) }],
               },
             },
             meta: {
               err: null,
-              preBalances: [5_000_000_000, 0, 1],
-              postBalances: [4_997_000_000, 2_000_000, 1],
+              preBalances: [5_000_000_000, 0, 1, ...(chain.tokenWithSol ? [0] : [])],
+              postBalances: [4_997_000_000, 2_000_000, 1, ...(chain.tokenWithSol ? [2_039_280] : [])],
               preTokenBalances: [],
-              postTokenBalances: [],
+              postTokenBalances: chain.tokenWithSol
+                ? [{ accountIndex: 3, mint: MINT, owner: payment.stealthAddress, uiTokenAmount: { amount: '5000000', decimals: 6 } }]
+                : [],
             },
           });
         }
