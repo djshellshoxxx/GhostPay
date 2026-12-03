@@ -130,16 +130,27 @@ export function signReceipt(payload: Omit<ReceiptPayload, 'signerPublicKey' | 'v
   return { ...clean, signature };
 }
 
+/**
+ * Snapshots own data once, validates the snapshot and verifies its signature. Returns the verified snapshot, never the
+ * caller's object: an accessor (in-process only; strict JSON cannot produce one) must not show one value to the check
+ * and another to a later reader. Internal; not exported from the package index.
+ */
+function verifiedSnapshot(value: unknown): SignedReceipt | undefined {
+  try {
+    const s = { ...record(value, RECEIPT_KEYS, 'Receipt') };
+    const payload = validateReceiptPayload(Object.fromEntries(PAYLOAD_KEYS.map((key) => [key, s[key]])));
+    const signature = s.signature;
+    if (typeof signature !== 'string' || !SIGNATURE.test(signature)) return undefined;
+    if (!secp256k1.verify(hexToBytes(signature), receiptDigest(payload), hexToBytes(payload.signerPublicKey), { prehash: false, lowS: true })) return undefined;
+    return { ...payload, signature };
+  } catch {
+    return undefined;
+  }
+}
+
 /** Returns false for malformed or tampered receipts; accepts no unknown fields. */
 export function verifyReceipt(value: unknown): value is SignedReceipt {
-  try {
-    const o = record(value, RECEIPT_KEYS, 'Receipt');
-    const payload = validateReceiptPayload(Object.fromEntries(PAYLOAD_KEYS.map((key) => [key, o[key]])));
-    if (typeof o.signature !== 'string' || !SIGNATURE.test(o.signature)) return false;
-    return secp256k1.verify(hexToBytes(o.signature), receiptDigest(payload), hexToBytes(payload.signerPublicKey), { prehash: false, lowS: true });
-  } catch {
-    return false;
-  }
+  return verifiedSnapshot(value) !== undefined;
 }
 
 /**
@@ -147,8 +158,9 @@ export function verifyReceipt(value: unknown): value is SignedReceipt {
  * This establishes key control and field consistency only; it does not independently prove an on-chain payment.
  */
 export function bindReceiptToInvoice(value: unknown, binding: ReceiptInvoiceBinding): BoundReceipt {
-  if (!verifyReceipt(value)) throw new SignedReceiptError('SIGNATURE');
-  const receipt = value;
+  // Every comparison below, and the returned receipt, use the verified snapshot, not the caller's object.
+  const receipt = verifiedSnapshot(value);
+  if (receipt === undefined) throw new SignedReceiptError('SIGNATURE');
   if (receipt.invoiceDigest !== binding.invoiceDigest.toLowerCase()) throw new SignedReceiptError('OTHER_INVOICE');
   if (receipt.chainId !== binding.chainId) throw new SignedReceiptError('RECEIPT_CHAIN_MISMATCH');
   if (receipt.asset !== binding.asset.toLowerCase()) throw new SignedReceiptError('RECEIPT_ASSET_MISMATCH');
@@ -181,7 +193,8 @@ export function parseVerifiedReceipt(text: string): SignedReceipt {
 
 /** Deterministic JSON export. */
 export function receiptJson(receipt: SignedReceipt): string {
-  if (!verifyReceipt(receipt)) throw new SignedReceiptError('EXPORT_INVALID');
-  return canonicalize(receipt);
+  const verified = verifiedSnapshot(receipt);
+  if (verified === undefined) throw new SignedReceiptError('EXPORT_INVALID');
+  return canonicalize(verified);
 }
 

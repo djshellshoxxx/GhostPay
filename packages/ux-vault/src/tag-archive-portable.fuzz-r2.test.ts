@@ -1,11 +1,20 @@
 // Seeded hostile-input fuzzing of the tag archive import (.gpa): inspectArchive (header only) and decodeArchive,
 // including authenticated hostile plaintexts. Oracle: valid contents that re-encode and decode to the same value, or a
 // PortableVaultError; never a raw error, no prototype pollution, bounded time per input.
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import fc from 'fast-check';
 import { scryptAsync } from '@noble/hashes/scrypt.js';
 import { createTagArchiveApi, type ArchiveContents } from './tag-archive-portable.js';
 import { PortableVaultError } from './portable-errors.js';
+
+// Pass-through spy on the real KDF: tests assert structurally (how often and with which cost the KDF runs) instead of
+// timing it, which flakes on a loaded machine. vitest's testTimeout remains the hang guard.
+vi.mock('@noble/hashes/scrypt.js', async (importOriginal) => {
+  const real = await importOriginal<typeof import('@noble/hashes/scrypt.js')>();
+  return { ...real, scryptAsync: vi.fn(real.scryptAsync) };
+});
+const kdf = vi.mocked(scryptAsync);
+beforeEach(() => { kdf.mockClear(); });
 
 const SEED = 0x7a6a_2026;
 const PASS = 'birch-velvet-otter-copper-archer-quartz';
@@ -34,15 +43,13 @@ async function sealer(): Promise<(plain: string) => Promise<Uint8Array>> {
   };
 }
 
-// Every decode derives a real scrypt key (N=2^14) before parsing, which alone takes up to ~0.8 s under coverage and a
-// loaded machine; the per-input bound here is a hang guard. Header-only paths below keep a 50 ms bound.
-async function check(bytes: Uint8Array, limitMs = 3_000): Promise<void> {
-  const started = performance.now();
+// Every decode derives a real scrypt key (N=2^14) before parsing. No wall-clock bound on this path: it flaked under
+// load, and vitest's testTimeout is the hang guard. Header-only paths below assert that the KDF never runs.
+async function check(bytes: Uint8Array): Promise<void> {
   let out: ArchiveContents | undefined;
   try { out = await api.decodeArchive(bytes, PASS); } catch (e) {
     expect(e, `${(e as Error)?.constructor?.name}: ${(e as Error)?.message}`).toBeInstanceOf(PortableVaultError);
   }
-  expect(performance.now() - started).toBeLessThan(limitMs);
   expect(Object.prototype).not.toHaveProperty('polluted');
   if (out === undefined) return;
   // Re-encode and decode: the same contents come back (the archive a user restores is the archive they saved).
@@ -78,7 +85,13 @@ const TEXTUAL = [
 
 describe('tag archive import under hostile input (seeded)', () => {
   it('a genuine archive round-trips', async () => {
-    await check(await api.encodeArchive(VALID, PASS, { N }));
+    const bytes = await api.encodeArchive(VALID, PASS, { N });
+    kdf.mockClear();
+    expect(await api.decodeArchive(bytes, PASS)).toEqual(VALID);
+    // Structural cost check: one derivation per decode, with the parameters from the header.
+    expect(kdf).toHaveBeenCalledTimes(1);
+    expect(kdf.mock.calls[0]?.[2]).toMatchObject({ N, r: 8, p: 1, dkLen: 32 });
+    await check(bytes);
   });
 
   it('header inspection: truncation, bit flips and parameter bytes never escape the typed error', () => {
@@ -86,7 +99,6 @@ describe('tag archive import under hostile input (seeded)', () => {
     fc.assert(fc.property(fc.nat(base.length), fc.array(fc.tuple(fc.nat(base.length - 1), fc.integer({ min: 0, max: 255 })), { maxLength: 4 }), (cut, flips) => {
       const b = base.slice(0, cut);
       for (const [i, v] of flips) if (i < b.length) b[i] = v;
-      const started = performance.now();
       try {
         const info = api.inspectArchive(b);
         expect(info.N).toBeGreaterThanOrEqual(1 << 14);
@@ -94,7 +106,7 @@ describe('tag archive import under hostile input (seeded)', () => {
         expect(info.r).toBeLessThanOrEqual(8);
         expect(info.p).toBeLessThanOrEqual(2);
       } catch (e) { expect(e).toBeInstanceOf(PortableVaultError); }
-      expect(performance.now() - started).toBeLessThan(50);
+      expect(kdf).not.toHaveBeenCalled();
     }), { seed: SEED, numRuns: 1000 });
   });
 
@@ -112,9 +124,8 @@ describe('tag archive import under hostile input (seeded)', () => {
   it('arbitrary bytes behind the magic are refused before key derivation', () => {
     fc.assert(fc.property(fc.uint8Array({ maxLength: 80 }), (tail) => {
       const b = new Uint8Array(4 + tail.length); b.set(new TextEncoder().encode('GPA1')); b.set(tail, 4);
-      const started = performance.now();
       try { api.inspectArchive(b); } catch (e) { expect(e).toBeInstanceOf(PortableVaultError); }
-      expect(performance.now() - started).toBeLessThan(50);
+      expect(kdf).not.toHaveBeenCalled();
     }), { seed: SEED + 3, numRuns: 500 });
   });
 });

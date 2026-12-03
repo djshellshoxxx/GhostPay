@@ -192,3 +192,48 @@ describe('receipts fuzz round 2', () => {
     );
   });
 });
+
+/** A signed receipt whose amount reads as the signed value only on the first read, then as `later`. */
+function amountFlipper(later: string): { receipt: SignedReceipt; reads: () => number } {
+  let n = 0;
+  const receipt = { ...SIGNED } as Record<string, unknown>;
+  Object.defineProperty(receipt, 'amountMinorUnits', { enumerable: true, configurable: true, get: () => (n++ < 1 ? SIGNED.amountMinorUnits : later) });
+  return { receipt: receipt as unknown as SignedReceipt, reads: () => n };
+}
+
+describe('receipts: the verified snapshot is what callers get (accessors in-process only)', () => {
+  const binding = (amountMinorUnits: string): ReceiptInvoiceBinding => ({
+    invoiceDigest: FIELDS.invoiceDigest, chainId: FIELDS.chainId, asset: FIELDS.asset, amountMinorUnits,
+    invoiceSignerPublicKey: SIGNED.signerPublicKey, invoiceSignatureValid: true,
+  });
+
+  it('bindReceiptToInvoice refuses an amount the signature does not cover', () => {
+    const { receipt } = amountFlipper('999999');
+    let error: unknown;
+    try { bindReceiptToInvoice(receipt, binding('999999')); } catch (e) { error = e; }
+    expect(error).toBeInstanceOf(SignedReceiptError);
+    expect((error as SignedReceiptError).code).toBe('RECEIPT_AMOUNT_MISMATCH');
+  });
+
+  it('bindReceiptToInvoice returns the verified values, not the caller object', () => {
+    const { receipt, reads } = amountFlipper('999999');
+    const bound = bindReceiptToInvoice(receipt, binding('1000'));
+    expect(reads()).toBe(1);
+    expect(bound.receipt).not.toBe(receipt);
+    expect(Object.getOwnPropertyDescriptor(bound.receipt, 'amountMinorUnits')).toMatchObject({ value: '1000', writable: true });
+    expect(bound.receipt).toEqual(SIGNED);
+  });
+
+  it('receiptJson exports the verified amount', () => {
+    const { receipt } = amountFlipper('999999');
+    expect(receiptJson(receipt)).toBe(JSON_TEXT);
+  });
+
+  it('verifyReceipt reads the signature once', () => {
+    let n = 0;
+    const receipt = { ...SIGNED } as Record<string, unknown>;
+    Object.defineProperty(receipt, 'signature', { enumerable: true, get: () => { n++; return SIGNED.signature; } });
+    expect(bindReceiptToInvoice(receipt, binding('1000')).receipt).toEqual(SIGNED);
+    expect(n).toBe(1);
+  });
+});
