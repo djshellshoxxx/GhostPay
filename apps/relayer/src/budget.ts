@@ -91,7 +91,8 @@ export class DailyBudget {
    * rose more than the reserve multiple). Unlike {@link reserve} it has no limit check and is not clamped to the limit: the
    * money is gone, so metrics show the real spend and later reservations are refused once the limit is exceeded. It is
    * charged to the current UTC day, whichever day the reservation was made: the money leaves the hot key at inclusion.
-   * It saturates at {@link MAX_SPENT_WEI}, the largest value the state journal can store, so one absurd receipt cannot
+   * It saturates at {@link MAX_SPENT_WEI} (2^256 - 1: 78 decimal digits, within the 78-digit wei field the state
+   * journal accepts), so one absurd receipt cannot
    * write state the relayer then refuses to restart from.
    *
    * @param wei Excess amount to add to the day's total.
