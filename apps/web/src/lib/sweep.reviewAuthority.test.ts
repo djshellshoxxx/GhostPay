@@ -6,7 +6,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeManifest } from '../test/fakeManifest';
 import { mockRpc } from '../test/mockRpc';
 import { clearSession, generateSession } from './session';
-import { directSweep, DirectSweepOutcomeUnknownError, relayedSweep, type SweepTarget } from './sweep';
+import { directSweep, DirectSweepOutcomeUnknownError, relayedSweep as relayedSweepReal, type SweepTarget } from './sweep';
+import { answerRelayerInfo } from '../test/relayerInfo';
+
+/** The relayed sweep as these tests drive it: the relayer's public-settings read is answered without reaching the stub fetch. */
+const relayedSweep: typeof relayedSweepReal = (i) => relayedSweepReal({ ...i, ...(i.fetchFn === undefined ? {} : { fetchFn: answerRelayerInfo(i.fetchFn) }) });
 
 // Observe actual signing and derivation while retaining their cryptographic implementations.
 // Assert call counts separately so a failure never asks the reporter to render secret arguments.

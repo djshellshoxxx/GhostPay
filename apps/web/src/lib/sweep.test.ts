@@ -7,12 +7,16 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { FAKE_ANNOUNCER, FAKE_FEE_RECIPIENT, FAKE_ROUTER, FAKE_SWEEP_RELAYER, fakeManifest } from '../test/fakeManifest';
 import { mockRpc } from '../test/mockRpc';
 import { clearSession, generateSession } from './session';
-import { checkDestination, describeDestination, deriveVerifiedSweepKey, directSweep, DirectSweepOutcomeUnknownError, getSweepQuote, OP_STACK_GAS_PRICE_ORACLE, readBalance, reconcileRelayedOrder, reconcileSweepLock, RELAYED_EXPIRY_MARGIN_SECONDS, relayedSweep, type RelayedOrderRef, type SweepLock, type SweepTarget } from './sweep';
+import { checkDestination, describeDestination, deriveVerifiedSweepKey, directSweep, DirectSweepOutcomeUnknownError, getSweepQuote, OP_STACK_GAS_PRICE_ORACLE, readBalance, reconcileRelayedOrder, reconcileSweepLock, RELAYED_EXPIRY_MARGIN_SECONDS, relayedSweep as relayedSweepReal, type RelayedOrderRef, type SweepLock, type SweepTarget } from './sweep';
 import { ChainAdapterError, createClient, findChain, erc20Abi, ghostPaySweepRelayerAbi, tokensForChain } from '@ghostpay/chain-adapters';
 import { quoteBuffer } from './pay';
 import { userMessage } from './errors';
 import * as sweepModule from './sweep';
 import en from '../../locales/en.json';
+import { answerRelayerInfo } from '../test/relayerInfo';
+
+/** The relayed sweep as these tests drive it: the relayer's public-settings read is answered without reaching the stub fetch. */
+const relayedSweep: typeof relayedSweepReal = (i) => relayedSweepReal({ ...i, ...(i.fetchFn === undefined ? {} : { fetchFn: answerRelayerInfo(i.fetchFn) }) });
 
 const TOKEN = '0x036CbD53842c5426634e7929541eC2318f3dCF7e' as Address;
 const DEST = '0x6666666666666666666666666666666666666666' as Address;

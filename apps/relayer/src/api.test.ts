@@ -247,7 +247,7 @@ describe('POST /v1/quote', () => {
     // 130000 gas * 1 gwei * 3000 USD/ETH = 390000 token units; x1.10 = 429000
     expect(j.fee).toBe('429000');
     expect(j.feeTo).toBe(FEE_TO);
-    expect(j.expiresAt).toBe(NOW_SEC + 120);
+    expect(j.expiresAt).toBe(NOW_SEC + 60);
     expect(j.quoteToken).toMatch(/^v2\.[0-9a-f]{8}\.\d+\.429000\.[0-9a-f]{64}$/);
   });
 
