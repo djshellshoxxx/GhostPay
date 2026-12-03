@@ -108,22 +108,31 @@ export function isLoopbackHost(hostname: string): boolean {
 const LOOPBACK_IDENTITY = '<loopback>';
 /** 127.0.0.0/8 and 0.0.0.0, as the URL parser writes every IPv4 spelling (`127.1`, `0x7f.1`, `2130706433`). */
 const LOOPBACK_IPV4 = /^(?:127\.\d{1,3}\.\d{1,3}\.\d{1,3}|0\.0\.0\.0)$/;
-/** `[::1]`, `[::]` and IPv4-mapped 127.0.0.0/8 (`[::ffff:7fxx:xxxx]`), as the URL parser writes IPv6. */
-const LOOPBACK_IPV6 = /^\[(?:::1?|::ffff:7f[0-9a-f]{2}:[0-9a-f]{1,4})\]$/;
+/** `[::1]` and `[::]`, as the URL parser writes IPv6. */
+const LOOPBACK_IPV6 = /^\[::1?\]$/;
+/** IPv4-mapped IPv6 (`[::ffff:a.b.c.d]`), which the URL parser writes as `[::ffff:hhhh:hhhh]`. */
+const MAPPED_IPV4 = /^\[::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})\]$/;
 
 /**
  * Host identity of an endpoint that `parseEndpoint` accepted: its hostname (the URL parser has
- * lowercased it and written every IPv4 and IPv6 spelling one way) without one trailing dot, with
- * every loopback name (`localhost`, `*.localhost`, 127.0.0.0/8, `0.0.0.0`, `[::1]`, `[::]`,
- * IPv4-mapped loopback) folded into one value. Scheme, port and path are ignored: two endpoints
- * with one identity reach one host.
+ * lowercased it and written every IPv4 and IPv6 spelling one way) without one trailing dot, with an
+ * IPv4-mapped IPv6 address written as its IPv4 address, and with every loopback name
+ * (`localhost`, `*.localhost`, 127.0.0.0/8, `0.0.0.0`, `[::1]`, `[::]`) folded into one value.
+ * Scheme, port and path are ignored: two endpoints with one identity reach one host.
  *
  * @remarks Syntactic only, no DNS: two names of one provider (a sub-domain, a CNAME, a name and
- * its IP literal) still get different identities.
+ * its IP literal) still get different identities, as do IPv4-compatible (`[::a.b.c.d]`) and NAT64
+ * (`[64:ff9b::a.b.c.d]`) spellings of an IPv4 address.
  */
 export function hostIdentity(endpoint: string): string {
   const name = new URL(endpoint).hostname;
-  const host = name.endsWith('.') ? name.slice(0, -1) : name;
+  let host = name.endsWith('.') ? name.slice(0, -1) : name;
+  const mapped = MAPPED_IPV4.exec(host);
+  if (mapped !== null) {
+    const hi = parseInt(mapped[1] as string, 16);
+    const lo = parseInt(mapped[2] as string, 16);
+    host = `${hi >> 8}.${hi & 255}.${lo >> 8}.${lo & 255}`;
+  }
   const loopback = host === 'localhost' || host.endsWith('.localhost') || LOOPBACK_IPV4.test(host) || LOOPBACK_IPV6.test(host);
   return loopback ? LOOPBACK_IDENTITY : host;
 }
