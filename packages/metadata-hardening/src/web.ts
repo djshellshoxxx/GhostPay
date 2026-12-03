@@ -14,8 +14,12 @@ export interface UnsafeAnchor {
    *
    * `BASE_TARGET`: a `<base>` with a `target` other than empty, `_self`, `_top` or `_parent`: it
    * makes every link without its own `target` open a new browsing context, without `rel`.
+   *
+   * `REFERRER_POLICY`: an element whose `referrerpolicy` is anything but `no-referrer` (ASCII
+   * case-insensitive). It overrides the document policy for that request, so even a page with
+   * `<meta name="referrer" content="no-referrer">` can send its full URL (path and query) as `Referer`.
    */
-  readonly reason: 'MISSING_REL' | 'MISSING_NOREFERRER' | 'MISSING_NOOPENER' | 'UNMODELLED_CONTENT' | 'BASE_TARGET';
+  readonly reason: 'MISSING_REL' | 'MISSING_NOREFERRER' | 'MISSING_NOOPENER' | 'UNMODELLED_CONTENT' | 'BASE_TARGET' | 'REFERRER_POLICY';
 }
 
 /** Largest markup string {@link findUnsafeAnchors} accepts (UTF-16 units): a built page, not a crawl. */
@@ -29,6 +33,8 @@ function isHtmlSpace(c: number): boolean {
 interface AnchorAttrs {
   target?: string;
   rel?: string;
+  /** Any tag: overrides the document referrer policy for the request that tag makes. */
+  referrerpolicy?: string;
   /** Any tag: an `iframe` `srcdoc` holds a whole (entity-encoded) document this lint cannot read. */
   srcdoc?: boolean;
 }
@@ -75,6 +81,7 @@ function readAnchorAttrs(s: string, start: number, out: AnchorAttrs): number {
     }
     if (name === 'target' && out.target === undefined) out.target = value;
     else if (name === 'rel' && out.rel === undefined) out.rel = value;
+    else if (name === 'referrerpolicy' && out.referrerpolicy === undefined) out.referrerpolicy = value;
     else if (name === 'srcdoc') out.srcdoc = true;
   }
 }
@@ -120,10 +127,10 @@ function findEndTag(s: string, from: number, name: string): number {
 }
 
 /**
- * MH-WEB-1 R3: finds `<a>`/`<area>` tags whose `target` can open a new browsing context
- * (`_blank` or any name; only empty, `_self`, `_top` and `_parent` are exempt) without `rel`
- * containing `noreferrer` and `noopener`, and `<base target>` that would give every link a new
- * browsing context.
+ * MH-WEB-1 R3: finds `<a>`, `<area>` and `<form>` tags whose `target` can open a new browsing
+ * context (`_blank` or any name; only empty, `_self`, `_top` and `_parent` are exempt) without `rel`
+ * containing `noreferrer` and `noopener`, `<base target>` that would give every link a new browsing
+ * context, and any element with a `referrerpolicy` other than `no-referrer`.
  *
  * @remarks A forward tokeniser over HTML text, linear in its length: a lint aid, not an HTML
  * parser. It follows the HTML tokeniser where that decides what is a tag: comments, declarations
@@ -133,10 +140,12 @@ function findEndTag(s: string, from: number, name: string): number {
  * inside a comment, declaration, bogus comment, raw-text or RCDATA element, or after `<plaintext>`
  * gives a final `UNMODELLED_CONTENT` (the rest was not read as markup: fail closed, never "no
  * findings"); input that ends inside a tag drops that tag silently, as an HTML parser does. `index` is the
- * ordinal of the link among `<a>` and `<area>` start tags in SOURCE order (a `BASE_TARGET` or
- * `UNMODELLED_CONTENT` finding carries the ordinal of the next link); it can differ from
- * `querySelectorAll('a, area')` order where the tree builder moves or clones anchors (table foster
- * parenting, the adoption agency), so use it to locate a tag in the source, not in the DOM.
+ * ordinal of the link among `<a>`, `<area>` and `<form>` start tags in SOURCE order (a `BASE_TARGET`,
+ * `UNMODELLED_CONTENT` or `REFERRER_POLICY` finding carries the ordinal of the next link, which for a
+ * `referrerpolicy` on a link is that link itself, listed before its `rel` finding); it can differ from
+ * `querySelectorAll('a, area, form')` order where the tree builder moves, clones or drops tags (table
+ * foster parenting, the adoption agency, a nested `<form>`), so use it to locate a tag in the source,
+ * not in the DOM.
  * `<noscript>` content is scanned as markup (scripting off) and the text after its end tag as
  * well (scripting on). Once any `<svg>`/`<math>` start tag has been seen (including inside
  * `<noscript>`), every later comment, CDATA section, `noscript` or raw-text element is reported as
@@ -155,7 +164,7 @@ function findEndTag(s: string, from: number, name: string): number {
 export function findUnsafeAnchors(markup: string): UnsafeAnchor[] {
   if (typeof markup !== 'string') fail('markup must be a string');
   if (markup.length > MAX_MARKUP_LENGTH) throw new MetadataHardeningError('LIMIT_EXCEEDED', 'markup is too large');
-  const state: ScanState = { index: 0, out: [], foreign: false, noscriptFrom: -1, noscriptAt: -1 };
+  const state: ScanState = { index: 0, out: [], foreign: false, noscriptFrom: -1, noscriptAt: -1, unmodelledAt: -1 };
   scanMarkup(markup, state, true);
   return state.out;
 }
@@ -172,6 +181,8 @@ interface ScanState {
   /** Last `</noscript` search on the top-level markup: a later search from at or after `from` that is not past `at` has the same answer. */
   noscriptFrom: number;
   noscriptAt: number;
+  /** Link ordinal of the last UNMODELLED_CONTENT pushed: at most one per ordinal (ordinals never decrease). */
+  unmodelledAt: number;
 }
 
 const FOREIGN_ROOTS: ReadonlySet<string> = new Set(['svg', 'math']);
@@ -197,8 +208,9 @@ function scanMarkup(markup: string, state: ScanState, splitNoscript: boolean): b
   const out = state.out;
   let from = 0;
   const unmodelled = (): void => {
-    const last = out[out.length - 1];
-    if (last?.reason !== 'UNMODELLED_CONTENT' || last.index !== state.index) out.push({ index: state.index, reason: 'UNMODELLED_CONTENT' });
+    if (state.unmodelledAt === state.index) return;
+    state.unmodelledAt = state.index;
+    out.push({ index: state.index, reason: 'UNMODELLED_CONTENT' });
   };
   /** The input ends inside a comment, declaration, raw text or `<plaintext>`: the rest is not read, so say so. */
   const unterminated = (): false => {
@@ -237,6 +249,7 @@ function scanMarkup(markup: string, state: ScanState, splitNoscript: boolean): b
     from = end;
     if (isEnd) continue;
     if (attrs.srcdoc === true) unmodelled(); // a nested document, entity-encoded
+    if (attrs.referrerpolicy !== undefined && asciiLower(attrs.referrerpolicy) !== 'no-referrer') out.push({ index: state.index, reason: 'REFERRER_POLICY' });
     if (FOREIGN_ROOTS.has(name)) state.foreign = true;
     if (state.foreign && (name === 'plaintext' || name === 'noscript' || RAW_TEXT_ELEMENTS.has(name))) {
       unmodelled(); // a raw-text element in HTML is ordinary markup in foreign content
@@ -279,7 +292,7 @@ function scanMarkup(markup: string, state: ScanState, splitNoscript: boolean): b
       if (attrs.target !== undefined && opensNewContext(attrs.target)) out.push({ index: state.index, reason: 'BASE_TARGET' });
       continue;
     }
-    if (name !== 'a' && name !== 'area') continue;
+    if (name !== 'a' && name !== 'area' && name !== 'form') continue;
     const idx = state.index++;
     if (attrs.target === undefined || !opensNewContext(attrs.target)) continue;
     if (attrs.rel === undefined) {

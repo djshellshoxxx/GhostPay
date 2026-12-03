@@ -6,8 +6,9 @@
  *
  * Bundles `dist/index.js` for the browser, loads it in the chosen headless engine and checks that
  *   A. deterministic results are byte-identical to Node's,
- *   B. `findUnsafeAnchors` agrees with the engine's own HTML parser (DOMParser); where the input ends inside a
- *      comment, raw text or after `<plaintext>`, the lint must also end with `UNMODELLED_CONTENT` (it did not read on),
+ *   B. `findUnsafeAnchors` agrees with the engine's own HTML parser (DOMParser) on every rule it applies (`<a>`, `<area>`
+ *      and `<form>` targets, `<base target>`, `referrerpolicy`); where the input ends inside a comment, raw text or
+ *      after `<plaintext>`, the lint must also end with `UNMODELLED_CONTENT` (it did not read on),
  *   C. `verifySri` is never MORE permissive than the engine's Subresource Integrity enforcement: whenever it
  *      returns true, the engine loads the matching file AND blocks a tampered one (the value really pins the file),
  *   D. a `buildCsp` string is accepted by the engine without parse warnings and enforced,
@@ -156,6 +157,13 @@ const ANCHOR_CORPUS = [
   '<a target="&#95;blank">',
   '<a target="&#x5f;blank" rel="noopener noreferrer">',
   'a < b <a target="_blank"> 1<2',
+  '<form action="/x" target="_blank"><input name="q"></form><form target="w" rel="noopener"></form><form target="_self"></form>',
+  '<FORM TARGET=_BLANK REL="NOREFERRER NOOPENER"></FORM><a href="/" target="_blank">after a form</a>',
+  '<map><area href="/a" target="_blank"><area href="/b" target="_blank" rel="noreferrer"></map>',
+  '<base target="_blank"><a href="/">x</a>',
+  '<img src="/i.png" referrerpolicy="unsafe-url"><a href="/" referrerpolicy="origin" target="_blank" rel="noopener noreferrer">x</a>',
+  '<img referrerpolicy="NO-REFERRER"><img referrerpolicy="no-referrer "><iframe src="/f" referrerpolicy=""></iframe><script src="/s.js" referrerpolicy="same-origin"></script>',
+  '<link rel="stylesheet" href="/c.css" referrerpolicy="strict-origin"><img referrerpolicy="no-referrer" referrerpolicy="unsafe-url">',
 ];
 /**
  * Input that ends inside a comment, raw text or RCDATA, or after `<plaintext>`: the parser reads the rest as text, so
@@ -170,6 +178,7 @@ const UNTERMINATED_CORPUS = [
   '<title><a target=_blank>',
   '<plaintext><a target=_blank>',
   '<a href="/">1</a><!-- <a target=_blank>',
+  '<form target="_blank"></form><!-- <a target=_blank>',
 ];
 const SRI_SCRIPT = 'window.__sri = (window.__sri || 0) + 1;';
 /** Served for the tamper check: its hash appears in no integrity value below. */
@@ -225,19 +234,27 @@ try {
   // ---- B. anchor lint vs the browser's HTML parser
   const rows = await page.evaluate(`((corpus, unterminated) => [...corpus.map((h) => [h, false]), ...unterminated.map((h) => [h, true])].map(([html, cut]) => {
     const ascii = (s) => s.replace(/[A-Z]/g, (c) => c.toLowerCase());
+    const newContext = (t) => t !== null && !['', '_self', '_top', '_parent'].includes(ascii(t)); // any other value can open a new context
     const doc = new DOMParser().parseFromString(html, 'text/html');
     const oracle = [];
-    const links = [...doc.querySelectorAll('a')];
-    links.forEach((a, index) => {
-      const target = a.getAttribute('target');
-      if (target === null || ['', '_self', '_top', '_parent'].includes(ascii(target))) return; // any other value can open a new context
-      const rel = a.getAttribute('rel');
-      if (rel === null) return oracle.push({ index, reason: 'MISSING_REL' });
+    let index = 0; // ordinal among a, area and form elements, in document order
+    for (const el of doc.querySelectorAll('*')) {
+      const policy = el.getAttribute('referrerpolicy');
+      if (policy !== null && ascii(policy) !== 'no-referrer') oracle.push({ index, reason: 'REFERRER_POLICY' });
+      if (el.localName === 'base' && newContext(el.getAttribute('target'))) oracle.push({ index, reason: 'BASE_TARGET' });
+      if (!['a', 'area', 'form'].includes(el.localName)) continue;
+      const i = index++;
+      if (!newContext(el.getAttribute('target'))) continue;
+      const rel = el.getAttribute('rel');
+      if (rel === null) {
+        oracle.push({ index: i, reason: 'MISSING_REL' });
+        continue;
+      }
       const tokens = ascii(rel).split(/[ \\t\\n\\f\\r]+/);
-      if (!tokens.includes('noreferrer')) oracle.push({ index, reason: 'MISSING_NOREFERRER' });
-      else if (!tokens.includes('noopener')) oracle.push({ index, reason: 'MISSING_NOOPENER' });
-    });
-    if (cut) oracle.push({ index: links.length, reason: 'UNMODELLED_CONTENT' });
+      if (!tokens.includes('noreferrer')) oracle.push({ index: i, reason: 'MISSING_NOREFERRER' });
+      else if (!tokens.includes('noopener')) oracle.push({ index: i, reason: 'MISSING_NOOPENER' });
+    }
+    if (cut) oracle.push({ index, reason: 'UNMODELLED_CONTENT' });
     return { html, oracle, ours: window.__MH.findUnsafeAnchors(html) };
   }))(${json(ANCHOR_CORPUS)}, ${json(UNTERMINATED_CORPUS)})`);
   for (const r of rows) {
