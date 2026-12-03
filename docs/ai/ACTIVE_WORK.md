@@ -9,6 +9,36 @@ Owned paths: `docs/handoffs/PAGES_INTERRUPTED_PAYMENT_VERIFICATION.md` (journal 
 file changed.
 Acceptance: documentation matches `duplicateAttemptJournal.ts`; the qualification record states commands and real
 outcomes; no source, stopped-product, dependency, contract or workflow change.
+# Seller recovery-file recognition repair carried onto #773 — 2026-12-02 UTC
+
+Worker: Claude Code subagent on the existing branch `ux/nov28-recovery` (PR #773), from head `03c13775`; main `b462329e`.
+No new branch or PR; normal push only; the lead integrates.
+Donors (refs untouched): #789 `integration/owner-priority-20261128` `8ce1298f`, which #818
+`integration/core-consolidation-20261201` `560245e7` contains unchanged for these paths. Carry only the recovery-recognition
+repair: CR-3/UX-01 `70782493` (cherry-pick `-x`), the `8ce1298f` merge-resolution hunks in `recoveryFile.ts`, its unit test
+and `recovery-file-picker.spec.ts`, and the `b37a9700` master-backup row of `apps/web/help.html` with its static check.
+Not carried: scanner, payment safety, browser readiness, chain-adapter, settings, receipts, invoice entry, home guide,
+keyboard links and CR-1.
+Owned paths: those files, `packages/ux-vault/src/stealth-export-portable*`, `apps/web/src/lib/{stealthExport,paymentKeyExport}.ts`,
+a new seeded fuzz test beside `recoveryFile.test.ts`, `docs/specs/18-stealth-keypair-export-formats.md` (one sentence),
+`apps/web/e2e/static-help.spec.ts` (one case), this entry and `docs/handoffs/RECOVERY_RECOGNITION_20261202.md`.
+Acceptance: classify keystore, master backup, keypair and public files before any passphrase; refuse malformed,
+oversized, truncated, wrong-type, BOM/UTF-16 and unknown files without a passphrase field; report a later format version as
+unsupported; preserve sole-copy safety (IDLE-M1), identity/chain binding and existing formats; help.html tells the truth.
+Baseline failures owned elsewhere (PR #798): npm audit (ws/viem) and the CDL palette / forced-colors axe e2e from `b462329e`.
+Also owned: one paragraph in `docs/user/recover-stealth-payment-keys.md`. Status 2026-12-02: carried, merged with main,
+tested; commands, results and the remaining baseline items are in `docs/handoffs/RECOVERY_RECOGNITION_20261202.md`.
+
+---
+
+# Unified seller recovery file entry — 2026-11-28 UTC
+
+Worker: Codex recovery on `ux/nov28-recovery` from `70458ebe` for the UX audit recommendations.
+Owned paths: seller key recovery view and component, recovery-file recognition and tests, its localized strings, and the recovery acceptance spec.
+Acceptance: identify the supported seller backup before requesting a passphrase, preserve each importer's validation and key ownership safeguards, require explicit action, and reject unknown or ambiguous files.
+PR #773 qualification worker on `qa/773-picker-cases`, starting at `de411e8`, owns the recovery-file fixture and browser recovery cases. Check all four file types in fresh contexts and confirm their restored identities and key scopes.
+
+---
 
 # Static guide footer keyboard navigation
 

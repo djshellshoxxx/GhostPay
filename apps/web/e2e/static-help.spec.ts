@@ -130,3 +130,16 @@ test.describe('help guide coverage', () => {
     for (const status of used) expect(legend).toContain(status);
   });
 });
+
+test.describe('static recovery guidance', () => {
+  test.use({ javaScriptEnabled: false });
+
+  test('describes the master stealth key backup that Seller keys recovers', async ({ page }) => {
+    await page.goto('/help.html');
+    const master = page.getByRole('row').filter({ has: page.getByRole('rowheader', { name: /Master stealth key backup/ }) });
+    await expect(master.getByRole('cell').nth(0)).toContainText('master spending and viewing keys');
+    await expect(master.getByRole('cell').nth(0)).toContainText('Recover from a file');
+    await expect(master.getByRole('cell').nth(1)).toContainText('creates a new invoice-signing key');
+    await expect(master.getByRole('cell').nth(2)).toHaveText('Implemented both builds');
+  });
+});
