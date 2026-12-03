@@ -668,7 +668,9 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
       setBuilt(undefined);
       setBuiltFor(undefined);
       setBuiltForContext(undefined);
-      setApproval(undefined);
+      // Keep only an approval generation from a verified revoke (bug hunt #5): preparing again re-plans from the chain
+      // and carries it for the same token and spender, so the approval it requires is not refused as a duplicate.
+      setApproval((a) => (a?.generation === undefined ? undefined : a));
       setPhase('review');
       setError((current) => current ?? { key: 'pay.error.reviewChanged' });
     }

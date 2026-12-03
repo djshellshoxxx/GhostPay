@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { screen, waitFor } from '@testing-library/react';
+import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { clearSession } from '../lib/session';
@@ -95,4 +95,59 @@ describe('Pay: re-approval after a revoke on the exact-approval path', () => {
     }, { timeout: 5000 });
     expect(document.body.textContent).not.toMatch(/previous wallet attempt for this action already exists/i);
   });
+
+  it('keeps the post-revoke approval generation across a settings save in another tab (bug hunt #5 known limit)', async () => {
+    const { fragment } = await makeParsed();
+    const wallet = new MockWallet();
+    const base = { rpcUrls: { '84532': 'https://rpc.test' } };
+    window.localStorage.setItem(SETTINGS_KEY, JSON.stringify(base));
+    let allowance = 0n;
+    let paymentReverts = false;
+    const rpc = mockRpc(84532, (method, params) => {
+      const s = wallet.sent;
+      if (method === 'eth_call') {
+        const call = params[0] as { to?: string };
+        if (call.to?.toLowerCase() === FAKE_ROUTER.toLowerCase() && paymentReverts) throw new Error('execution reverted');
+        return `0x${allowance.toString(16).padStart(64, '0')}`;
+      }
+      if (method === 'eth_getTransactionByHash') {
+        if (s === undefined) return null;
+        if (String(s['to']).toLowerCase() === USDC) allowance = BigInt(`0x${String(s['data']).slice(-64)}`);
+        return { hash: params[0], from: s['from'], to: s['to'], input: s['data'], value: s['value'], chainId: '0x14a34' };
+      }
+      if (method === 'eth_getTransactionReceipt') return { transactionHash: params[0], status: '0x1', blockNumber: '0x64', to: s?.['to'] };
+      if (method === 'eth_gasPrice') return '0x3b9aca00';
+      if (method === 'eth_estimateGas') return '0xfde8';
+      throw new Error(`unexpected ${method}`);
+    });
+    const sends = (): number => wallet.calls.filter((c) => c.method === 'eth_sendTransaction').length;
+    setHash(fragment);
+    renderApp(makeServices({ loadManifest: loaded(84532), createRpc: () => Promise.resolve(withManifestChain(rpc)), discoverWallets: () => Promise.resolve([walletInfo(wallet)]) }));
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Continue' }, { timeout: 5000 }));
+    await user.click(await screen.findByRole('button', { name: /Connect Mock Wallet/ }, { timeout: 5000 }));
+    await user.click(await screen.findByRole('button', { name: 'Prepare payment' }, { timeout: 5000 }));
+    await screen.findByRole('heading', { name: 'Final check before your wallet' }, { timeout: 5000 });
+    paymentReverts = true;
+    await user.click(screen.getByRole('button', { name: APPROVE }));
+    await screen.findByText(/approval was confirmed.*but no payment was sent/i, undefined, { timeout: 5000 });
+    await user.click(screen.getByRole('button', { name: 'Revoke approval' }));
+    await waitFor(() => { expect(sends()).toBe(2); }, { timeout: 5000 });
+    await waitFor(() => { expect(screen.queryByRole('button', { name: 'Revoke approval' })).toBeNull(); }, { timeout: 5000 });
+    expect(allowance).toBe(0n);
+
+    // Another tab saves settings: the prepared payment is dropped and checkout returns to the review.
+    window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ rpcUrls: { '84532': 'https://rpc2.test' } }));
+    act(() => { window.dispatchEvent(new StorageEvent('storage', { key: SETTINGS_KEY })); });
+    await waitFor(() => { expect(screen.queryByRole('heading', { name: 'Final check before your wallet' })).toBeNull(); }, { timeout: 5000 });
+    paymentReverts = false;
+    await user.click(await screen.findByRole('button', { name: 'Continue' }, { timeout: 5000 }));
+    await user.click(await screen.findByRole('button', { name: 'Prepare payment' }, { timeout: 5000 }));
+    await user.click(await screen.findByRole('button', { name: APPROVE }, { timeout: 5000 }));
+    await waitFor(() => {
+      const text = document.body.textContent ?? '';
+      if (/previous wallet attempt for this action already exists/i.test(text)) throw new Error(`refused as duplicate: journal=${JSON.stringify(readAttempts().map((a) => [a.kind, a.status]))}`);
+      expect(sends()).toBeGreaterThanOrEqual(3);
+    }, { timeout: 5000 });
+  }, 30_000);
 });
