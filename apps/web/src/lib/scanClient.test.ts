@@ -995,7 +995,9 @@ describe('localCheckpointStore', () => {
     const cp = localCheckpointStore(st);
     expect(cp.load(1, KEY)).toBeUndefined();
     expect(cp.load(2, KEY)).toBeUndefined();
-    expect(cp.load(3, KEY)).toEqual({ nextBlock: 5n });
+    // A malformed reorg anchor makes the whole slot untrusted (lead decision 2026-12-03, fail closed): restart, never
+    // resume without the reorg check. See scanClient.checkpointAnchor.test.ts.
+    expect(cp.load(3, KEY)).toBeUndefined();
     const none = localCheckpointStore(undefined);
     expect(none.load(1, KEY)).toBeUndefined();
     none.save(1, KEY, { nextBlock: 1n });
