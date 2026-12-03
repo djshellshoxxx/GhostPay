@@ -858,3 +858,19 @@ Reachable only through `devDependencies`. None of these is shipped in `apps/web/
 ## 6. Spot-check of licences
 
 `node docs/tools/third-party-table.mjs --verify` (run 2026-10-21 after `npm ci --ignore-scripts`) compares every installed `package.json` licence and version with the lockfile: all matched. Two limits: the lockfile itself is the source of the licence strings (they come from the registry metadata, not from reading each licence text), and uninstalled optional platform packages (for example `fsevents`, the per-platform `lightningcss`/`rolldown` binaries) cannot be checked on Linux. The one package whose lockfile entry has no licence, `@scopelift/stealth-address-sdk`, was checked by reading its shipped `LICENSE` file (MIT).
+
+## 7. Shielded-pool prover: GPL-3.0 browser bundling is blocked
+
+`@ghostpay/pool-prover` depends at runtime on `snarkjs` 0.7.6. That package, and its `ffjavascript`, `wasmcurves`,
+`wasmbuilder`, `@iden3/binfileutils` and `@iden3/bigarray` dependencies, are **GPL-3.0** (see the generated register
+above).
+
+- The package exports a browser Worker entry, `@ghostpay/pool-prover/worker`. Bundling that entry, or anything that
+  imports `snarkjs`, into a distributed browser build would ship GPL-3.0 code.
+- **That is blocked until the owner decides on GPL distribution.** No GhostPay application, Pages or lean build may
+  include it. The shielded-pool feature is dormant and has no application route.
+- `scripts/pages/verify-pages-site.mjs` (`EXCLUDED_MODULE`) refuses a Pages build that renders any `pool-*` workspace
+  module or any module from `snarkjs`, `ffjavascript`, `wasmcurves` or `wasmbuilder`. `scripts/pages/verify-pages-site.test.mjs`
+  tests that refusal.
+- The test-only harness in `packages/pool-circuits` (qualification runner and `e2e/`) bundles these modules into
+  temporary local pages. Those pages are never published or distributed.
