@@ -104,11 +104,11 @@ describe('checkDestination', () => {
     expect(code(() => checkDestination(w, '  '))).toBe('INVALID_INPUT');
   });
 
-  it('refuses the anyone-can-spend Pay-to-Anchor destination on every network', () => {
-    const w = walletA();
-    expect(code(() => checkDestination(w, 'bcrt1pfeesnyr2tx'))).toBe('INVALID_ADDRESS');
-    expect(code(() => checkDestination(w, 'tb1pfees9rn5nz'))).toBe('INVALID_ADDRESS');
-    expect(code(() => checkDestination(w, 'bc1pfeessrawgf'))).toBe('INVALID_ADDRESS');
+  it('refuses the anyone-can-spend Pay-to-Anchor destination on its own network (regtest and testnet4 wallets; mainnet wallets are disabled in the app and covered in btc-silent-payments)', () => {
+    // Each address is checked with a wallet of ITS network, so only the output-type allow-list can refuse it.
+    for (const [net, p2a] of [['regtest', 'bcrt1pfeesnyr2tx'], ['testnet4', 'tb1pfees9rn5nz']] as const) {
+      expect(code(() => checkDestination(walletA(net), p2a)), net).toBe('INVALID_ADDRESS');
+    }
   });
 });
 

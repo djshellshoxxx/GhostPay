@@ -706,7 +706,10 @@ export class SoftwareSilentPaymentSigner implements SilentPaymentSigner {
         if (spEntry !== undefined) address = spEntry.address;
         else {
           try {
-            address = Address(net).encode(OutScript.decode(o.script));
+            const decoded = OutScript.decode(o.script);
+            // Same allow-list as `scriptOf`: a hostile host must not slip an anyone-can-spend output past the signer.
+            if (!SPENDABLE_DESTINATION_TYPES.has(decoded.type)) return fail('SIGNER_REFUSED');
+            address = Address(net).encode(decoded);
           } catch {
             return fail('SIGNER_REFUSED'); // never sign an output the user cannot be shown
           }

@@ -185,6 +185,12 @@ describe('buildSpendTransactionWithSigner + SoftwareSilentPaymentSigner', () => 
     expect(await code(buildSpendTransactionWithSigner(base, wrap({ mapReq: presigned })))).toBe('SIGNER_REFUSED');
   });
 
+  it('signer refuses an output type a sweep may not pay (Pay-to-Anchor is anyone-can-spend), even if the user would confirm it', async () => {
+    const p2a = Uint8Array.of(0x51, 0x02, 0x4e, 0x73);
+    const addP2a = (r: SignSpendRequest) => editPsbt(r, (tx) => { tx.addOutput({ script: p2a, amount: 546n }); });
+    expect(await code(buildSpendTransactionWithSigner(base, wrap({ mapReq: addP2a })))).toBe('SIGNER_REFUSED');
+  });
+
   it('host refuses a hostile or broken signer', async () => {
     const real = new SoftwareSilentPaymentSigner(wallet.spendSecret);
     // Wrong spend key: claimed outputs do not belong to it.

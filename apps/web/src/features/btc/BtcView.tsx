@@ -697,7 +697,7 @@ export function BtcView(
             <CopyButton text={wallet.address} label={t('btc.wallet.copyAddress')} />
             <Field label={t('btc.request.amount')}>
               {(id) => (
-                <input id={id} inputMode="decimal" value={amount} onChange={(e) => { setAmount(e.target.value); }} />
+                <input id={id} inputMode="text" autoComplete="off" value={amount} onChange={(e) => { setAmount(e.target.value); }} />
               )}
             </Field>
             {!requestAmount.valid && <Notice kind="error">{t('btc.request.amountInvalid')}</Notice>}
