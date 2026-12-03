@@ -152,9 +152,9 @@ function requestWithFallbackCheck(a: RpcClient, b: RpcClient, method: string, pa
 
 - `createClient` calls `eth_chainId` first and throws `CHAIN_MISMATCH` if the endpoint reports another chain. It rejects
   batch responses, id mismatches, non-canonical quantities and over-size bodies.
-- URL policy: `https:` and `wss:` only; `http:`/`ws:` only for `localhost`, `127.0.0.1`, `[::1]` with
+- URL policy: `https:` only; `http:` only for `localhost`, `127.0.0.1`, `[::1]` with
   `allowInsecureLocalhost: true`. Credentials (`user:pass@`), fragments and empty hosts are rejected and never echoed.
-  The default `fetchTransport` is http(s) only (`wss:` needs a custom transport), uses `redirect: 'error'`, and enforces
+  `wss:`/`ws:` are refused because no transport speaks WebSocket (DEVIATIONS #19). The default `fetchTransport` is http(s) only, uses `redirect: 'error'`, and enforces
   a streamed size cap and abort timeout.
 - Retries use full-jitter exponential back-off on transport failures, HTTP 429/5xx and JSON-RPC `-32005`/`-32097`
   only; never on malformed responses.
