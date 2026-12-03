@@ -101,7 +101,7 @@ file-wide rules and `/` checked. GhostPay's `apps/web/public/_headers` and the d
 - `Strict-Transport-Security: max-age=63072000; includeSubDomains` only for `transport: clearnet` with an
   `https://` `publicOrigin`.
 - `Onion-Location: <onionLocation origin><$request_uri>` only for clearnet with `onionLocation` set (validated
-  as `http(s)://<56 base32>.onion`, else `E_CONFIG`). Nothing extra for onion or I2P.
+  as the canonical `http://<56 base32>.onion` origin with a valid v3 checksum, no port/path; `https://` is refused, else `E_CONFIG`). Nothing extra for onion or I2P.
 - A transport header is only added when the site's rules leave that name unset, so a stricter site value (for
   example HSTS with `preload`) is never replaced by the kit's.
 

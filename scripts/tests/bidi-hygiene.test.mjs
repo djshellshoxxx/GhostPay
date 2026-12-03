@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 // U+202A-202E, U+2066-2069, U+200E, U+200F, U+061C
-const BIDI = /[‪-‮⁦-⁩‎‏؜]/u;
+const BIDI = /[\u202a-\u202e\u2066-\u2069\u200e\u200f\u061c]/u;
 const CHECKED = /\.(?:ts|tsx|mts|cts|mjs|cjs|js|jsx)$/;
 // Explicit allowlist: locale catalogs (real RTL strings) and documentation. Never source files.
 const ALLOWED = [/^apps\/web\/locales\/[^/]+\.json$/, /\.md$/];
@@ -30,9 +30,9 @@ test('detector flags every bidi control in a source file and ignores the allowli
     assert.equal(bidiHits('x.ts', `a${String.fromCodePoint(cp)}b`).length, 1, cp.toString(16));
   }
   assert.deepEqual(bidiHits('x.ts', 'a\\u202eb and ​ zero-width'), [], 'escapes and non-bidi characters pass');
-  assert.deepEqual(bidiHits('apps/web/locales/ar.json', 'a‏b'), []);
-  assert.deepEqual(bidiHits('docs/x.md', 'a‮b'), []);
-  assert.equal(bidiHits('apps/web/src/x.tsx', 'a‮b').length, 1);
+  assert.deepEqual(bidiHits('apps/web/locales/ar.json', 'a\u200fb'), []);
+  assert.deepEqual(bidiHits('docs/x.md', 'a\u202eb'), []);
+  assert.equal(bidiHits('apps/web/src/x.tsx', 'a\u202eb').length, 1);
 });
 
 test('no tracked source file contains a raw bidi control character', () => {

@@ -36,6 +36,7 @@ cd "$ROOT"  # the inline node modules below import ./scripts/pages/verify-pages-
 out="${1:-}"
 [ "$#" -eq 1 ] && [[ "$out" = /* ]] || die "usage: build-pages.sh /absolute/new/output/dir"
 [ ! -e "$out" ] && [ ! -L "$out" ] || die "output path already exists: $out"
+case "/$out/" in */../*|*/./*) die "output path must be normalized (no . or .. components): $out" ;; esac
 case "$out/" in "$ROOT/apps/web/"*) die "output must not be inside apps/web" ;; esac
 command -v node >/dev/null || die "node not found"
 # NO_COLOR/FORCE_COLOR: Playwright's webServer exports FORCE_COLOR=1, which makes `node -p` print ANSI escapes.
