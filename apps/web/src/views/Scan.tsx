@@ -159,6 +159,8 @@ export function Scan(): ReactNode {
   const [sessionOnly, setSessionOnly] = useState(false);
   // More narrowed blocks than the list shows, seen in this run before (or without) a save.
   const [routerOnlyOverflow, setRouterOnlyOverflow] = useState(false);
+  // Saved observations the last run could not re-check (kept unchanged in the history).
+  const [notRechecked, setNotRechecked] = useState(0);
   const [clearing, setClearing] = useState(false);
   const livePrivateContext = useRef<string | undefined>(undefined);
   const manifest = useManifest(chainId);
@@ -229,6 +231,7 @@ export function Scan(): ReactNode {
     setPrivacyNote(undefined);
     setRouterOnlyBlocks(undefined);
     setRouterOnlyOverflow(false);
+    setNotRechecked(0);
     setLagNote(undefined);
     setPrivateFailure(undefined);
     setPrivateData(undefined);
@@ -364,6 +367,7 @@ export function Scan(): ReactNode {
     setPrivacyNote(undefined);
     setRouterOnlyBlocks(undefined);
     setRouterOnlyOverflow(false);
+    setNotRechecked(0);
     setLagNote(undefined);
     if (privateMode) setPrivateStatus(checkpoint !== undefined && (resume || append) ? 'resuming' : 'scanning');
     if (!append || privateMode) {
@@ -577,12 +581,17 @@ export function Scan(): ReactNode {
           ...(persist === undefined ? sessionOnlyAtStart ? {} : { checkpoints: services.checkpoints, checkpointSeen: checkpoint ?? null } : {
             replayBlocks: [...new Set((savedState?.matches ?? []).map((match) => match.announcement.blockNumber))],
             replayExpected: (savedState?.matches ?? []).map((match) => ({ blockNumber: match.announcement.blockNumber, id: match.announcement.id })),
-            onCheckpoint: async (nextCursor, matches, narrowedBlocks) => {
+            onCheckpoint: async (nextCursor, matches, narrowedBlocks, unreplayedBlocks) => {
               assertScopeCurrent();
               if (nextCursor.nextBlock < historyStart) historyStart = nextCursor.nextBlock;
+              // Saved observations of blocks this run could not re-check stay in the journal unchanged (still unverified,
+              // never treated as freshly checked), ahead of this run's observations.
+              const unreplayedSet = new Set(unreplayedBlocks);
+              const seen = new Set(matches.map((m) => m.announcement.id));
+              const carried = (savedState?.matches ?? []).filter((m) => unreplayedSet.has(m.announcement.blockNumber) && !seen.has(m.announcement.id));
               // Trimmed to the journal limits, never refused: what others post on chain must not stop durable progress.
               const next: PrivateScanState = fitPrivateScanState({
-                cursor: nextCursor, matches: [...matches], startBlock: historyStart,
+                cursor: nextCursor, matches: [...carried, ...matches], startBlock: historyStart,
                 routerOnlyBlocks: allRouterOnly(narrowedBlocks),
                 ...(savedState?.matchesTruncated === true ? { matchesTruncated: true as const } : {}),
                 ...(savedState?.routerOnlyTruncated === true ? { routerOnlyTruncated: true as const } : {}),
@@ -701,6 +710,10 @@ export function Scan(): ReactNode {
         setPrivacyNote(res.telemetry?.anonymity);
         publishRouterOnly(res.routerOnlyBlocks ?? []);
         if (res.secondaryLag !== undefined) setLagNote(msg('scan.lag', { secondary: res.secondaryLag.secondaryHead.toString(), behind: (res.secondaryLag.head - res.secondaryLag.secondaryHead).toString(), head: res.secondaryLag.head.toString() }));
+        if ((res.unreplayedBlocks?.length ?? 0) > 0) {
+          const blocks = new Set(res.unreplayedBlocks);
+          setNotRechecked((savedState?.matches ?? []).filter((m) => blocks.has(m.announcement.blockNumber)).length);
+        }
         if (res.limitReached) setError(msg(sessionOnlyAtStart ? 'scan.sessionOnly.limitReached' : 'scan.error.limitReached', { block: res.cursor.nextBlock.toString() }));
         if (privateMode) setPrivateStatus(ctl.signal.aborted ? 'paused' : res.discrepancies.length > 0 || (res.backlog ?? 0) > 0 || res.limitReached || res.cursor.nextBlock <= historyStart ? 'interrupted' : 'completed');
         const note = msg('scan.done.note', { block: cursor.nextBlock.toString(), fromCheckpoint: (resume || append) && checkpoint !== undefined ? 'yes' : 'no', oneRpc: rpc2 === undefined ? 'yes' : 'no' });
@@ -816,6 +829,7 @@ export function Scan(): ReactNode {
         {checkpointBlock !== undefined && <p>{t('scan.checkpoint.last', { block: checkpointBlock.toString() })}</p>}
         {savedPrivateState !== undefined && <p>{t('scan.checkpoint.saved', { count: String(savedPrivateState.matches.length) })}</p>}
         {savedPrivateState?.matchesTruncated === true && <Notice kind="warn">{t('scan.checkpoint.matchesTruncated')}</Notice>}
+        {notRechecked > 0 && <Notice kind="warn">{t('scan.checkpoint.notRechecked', { count: String(notRechecked) })}</Notice>}
         {(savedPrivateState?.routerOnlyTruncated === true || routerOnlyOverflow) && <Notice kind="warn">{t('scan.checkpoint.routerOnlyTruncated', { limit: '1000' })}</Notice>}
         {sessionOnly ? <Notice kind="warn">{t('scan.checkpoint.sessionOnly')}</Notice> : <p className="hint">{t('scan.checkpoint.privacy')}</p>}
       </div>}

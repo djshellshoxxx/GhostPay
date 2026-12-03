@@ -146,6 +146,7 @@ export const SECURITY_KEY_GROUPS = {
     'scan.sessionOnly.limitReached',
     'scan.checkpoint.matchesTruncated',
     'scan.checkpoint.routerOnlyTruncated',
+    'scan.checkpoint.notRechecked',
     'scan.checkpoint.clear',
     'scan.checkpoint.cleared',
     'scan.checkpoint.loadStart',

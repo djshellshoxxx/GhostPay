@@ -127,6 +127,11 @@ wallet, a real chain or a real RPC provider; all of that is mocked.
   page and saves, and the next resume continues. The view holds replayed history plus 10,000 new observations, so saved
   history never uses up the room new pages need. Oldest-first trimming can drop newer verified payments once about
   3,400 are saved (follow-up: newest-first among verified records, or a higher cap).
+- **Replay never blocks new blocks (#818).** A saved-history block that cannot be re-checked this run (history
+  announcement or match budget used up, re-read failure, omission, narrowed loss, or second-provider disagreement) is
+  reported as unreplayed; Scan keeps its saved observations unchanged and unverified, shows how many were not
+  re-checked, and the incremental pass continues. They are retried on the next resume. Re-verification only happens
+  when a block can be fully re-checked.
 - **Deleting the seller vault clears scan history for every identity (#818).** `deleteEncryptedVault` tombstones every
   private scan journal in this browser, not only the deleted identity's (`keyVault.ts`, `privateScanLifecycle.ts`). The
   confirmation text does not yet say so (follow-up).

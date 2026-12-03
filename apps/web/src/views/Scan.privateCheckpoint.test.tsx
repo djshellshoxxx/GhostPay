@@ -448,7 +448,7 @@ describe('private seller checkpoint UI', () => {
         const blocks = ++runs === 1 ? [120n] : [];
         const nextBlock = runs === 1 ? 140n : 180n;
         const cursor = { nextBlock, last: { number: nextBlock - 1n, hash: `0x${scalar(Number(nextBlock - 1n))}` as const } };
-        await p.onCheckpoint?.(cursor, [], blocks);
+        await p.onCheckpoint?.(cursor, [], blocks, []);
         p.onProgress?.({ nextBlock: cursor.nextBlock, scanned: 0, matches: 0, skipped: 0, caughtUp: true, routerOnlyBlocks: blocks });
         return { cursor, matches: [], scanned: 0, discrepancies: [], limitReached: false, routerOnlyBlocks: blocks };
       } finally { p.viewingKey.fill(0); }
@@ -462,6 +462,39 @@ describe('private seller checkpoint UI', () => {
     await second.user.click(screen.getByRole('button', { name: 'Start scan' }));
     await screen.findByText(/Finished\./);
     expect(screen.getByText(/Block 120 held more announcements/)).toBeTruthy();
+  });
+
+  it('lists a later payment when saved history cannot be re-read, keeping the saved observation unchanged', async () => {
+    const pub = importSession(KEYS);
+    const saved1 = makeLog({ announcer: FAKE_ANNOUNCER, metaAddress: pub.metaAddress, block: 120, index: 0, caller: `0x${'8'.repeat(40)}` });
+    const later = makeLog({ announcer: FAKE_ANNOUNCER, metaAddress: pub.metaAddress, block: 600, index: 0, caller: `0x${'8'.repeat(40)}`, amount: 2_500_000n });
+    let rpc = chainWithLogs(84532, 500, [saved1.log]);
+    const store = memoryStore();
+    const legacy = { load: vi.fn(() => undefined), save: vi.fn(), clear: vi.fn() };
+    const services = makeServices({ loadManifest: loaded, createRpc: () => Promise.resolve(withManifestChain(rpc)), createScanWorker: () => new InlineWorker(), checkpoints: legacy, privateScanStore: store.store });
+    const first = await open(services);
+    await first.user.click(screen.getByRole('button', { name: 'Start scan' }));
+    await screen.findByText(/Finished\./);
+    first.view.unmount();
+    // The saved block cannot be read again: the provider refuses the first log read (the history re-read); later
+    // reads of new blocks succeed.
+    let refusals = 0;
+    rpc = chainWithLogs(84532, 800, [saved1.log, later.log], (method) => {
+      if (method === 'eth_getLogs' && refusals < 1) { refusals++; throw new Error('historical logs unavailable'); }
+      return undefined;
+    });
+    const second = await open(services);
+    expect(await screen.findByText(/1 saved payment observation/)).toBeTruthy();
+    await second.user.click(screen.getByRole('button', { name: 'Start scan' }));
+    await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Start scan' }).disabled).toBe(false));
+    expect(refusals).toBe(1);
+    await screen.findByText(/Finished\./);
+    expect(screen.getByText(later.stealthAddress)).toBeTruthy();
+    expect(screen.getByText(/1 saved payment observations were not re-checked in this run/)).toBeTruthy();
+    // The unreplayed observation is still in saved history (not dropped), next to the new one.
+    second.view.unmount();
+    await open(services);
+    expect(await screen.findByText(/2 saved payment observations/)).toBeTruthy();
   });
 
   it('keeps the cursor moving and finds a later payment after an attacker-sized announcement for this seller', async () => {
@@ -494,7 +527,7 @@ describe('private seller checkpoint UI', () => {
         const blocks = ++runs === 1 ? Array.from({ length: 1000 }, (_, index) => BigInt(index)) : [1000n];
         const nextBlock = runs === 1 ? 1000n : 1001n;
         const cursor = { nextBlock, last: { number: nextBlock - 1n, hash: `0x${scalar(Number(nextBlock - 1n))}` as const } };
-        await p.onCheckpoint?.(cursor, [], blocks);
+        await p.onCheckpoint?.(cursor, [], blocks, []);
         return { cursor, matches: [], scanned: 0, discrepancies: [], limitReached: false, routerOnlyBlocks: blocks };
       } finally { p.viewingKey.fill(0); }
     });

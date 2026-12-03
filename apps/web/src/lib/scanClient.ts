@@ -127,13 +127,18 @@ export interface ScanParams {
    */
   readonly checkpointSeen?: ScanCursor | null;
   /** Atomically commits the safe cursor with ALL discovered observations, including replayed history. */
-  readonly onCheckpoint?: (cursor: ScanCursor, matches: readonly ScanMatch[], routerOnlyBlocks: readonly bigint[]) => Promise<void>;
+  /**
+   * `unreplayedBlocks`: saved-history blocks this run could not re-check (replay budget, provider failure or
+   * disagreement). The caller keeps their saved observations unchanged; they are neither dropped nor freshly verified.
+   */
+  readonly onCheckpoint?: (cursor: ScanCursor, matches: readonly ScanMatch[], routerOnlyBlocks: readonly bigint[], unreplayedBlocks: readonly bigint[]) => Promise<void>;
   /** Previously discovered blocks to re-fetch under the current RPC policy; stored receipt flags are never trusted. */
   readonly replayBlocks?: readonly bigint[];
   /**
    * Saved observations (`id` is `blockHash:logIndex`) that replay must read again. A block whose hash is unchanged
-   * cannot lose a log, so a provider that omits one fails revalidation instead of erasing it from the journal; a block
-   * narrowed to its router lane is accepted only when every saved observation of it was read again.
+   * cannot lose a log, so a provider that omits one leaves the block unreplayed (kept unchanged) instead of erasing it
+   * from the journal; a block narrowed to its router lane is accepted only when every saved observation of it was read
+   * again.
    */
   readonly replayExpected?: readonly { readonly blockNumber: bigint; readonly id: string }[];
   /** CSPRNG for the replay order; defaults to `crypto`. */
@@ -200,7 +205,7 @@ function toWire(a: ScannedAnnouncement, skipTag: boolean): WireLog {
  * Network access happens here (via chain-adapters), never in the worker. The worker receives public logs and, once,
  * the viewing key. Cancelling via `signal` stops fetching, tells the worker to stop, and terminates it.
  */
-export async function runScan(p: ScanParams): Promise<{ readonly matches: readonly ScanMatch[]; readonly cursor: ScanCursor; readonly scanned: number; readonly discrepancies: readonly ProviderDiscrepancy[]; readonly limitReached: boolean; readonly backlog?: number; readonly telemetry?: ScanTelemetry; readonly routerOnlyBlocks?: readonly bigint[]; readonly secondaryLag?: SecondaryLag }> {
+export async function runScan(p: ScanParams): Promise<{ readonly matches: readonly ScanMatch[]; readonly cursor: ScanCursor; readonly scanned: number; readonly discrepancies: readonly ProviderDiscrepancy[]; readonly limitReached: boolean; readonly backlog?: number; readonly telemetry?: ScanTelemetry; readonly routerOnlyBlocks?: readonly bigint[]; readonly unreplayedBlocks?: readonly bigint[]; readonly secondaryLag?: SecondaryLag }> {
   let worker: ScanWorkerLike | undefined;
   let stopped = false;
   // Derived before the viewing key is handed to the worker (which zeroizes it); undefined when cover is off. A failure
@@ -293,6 +298,10 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
   let replayScanned = 0;
   // Matches in `all` that came from replay pages; they are not charged to the incremental match budget.
   let replayedInAll = 0;
+  // Saved-history blocks not re-checked this run. Replay never blocks new pages: when it cannot finish, the rest of the
+  // replay plan is left for the next run and the incremental pass continues with its own budgets.
+  const unreplayed = new Set<bigint>();
+  let replayStopped = false;
   let incrementalScanned = 0;
   let incrementalOpen = 0;
   let suspected = 0;
@@ -389,6 +398,7 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
       if (p.signal.aborted) break;
       const replayBlock = replayPlan[page];
       const replaying = replayBlock !== undefined;
+      if (replaying && replayStopped) { unreplayed.add(replayBlock); continue; }
       const fetchCursor = replaying ? { nextBlock: replayBlock } : cursor;
       // With a second provider, end the page at the lower of the two heads: a second RPC a few blocks behind the
       // primary can then corroborate the page instead of withholding it on every run.
@@ -406,15 +416,15 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
         }
         if (p.signal.aborted) break;
       }
-      const res = await fetchAnnouncements({
+      const fetched = await fetchAnnouncements({
         chain: p.chain, client: p.client, announcer: p.manifest.announcer, router: p.manifest.router, cursor: fetchCursor,
         ...(replaying ? { toBlock: replayBlock } : secondaryHead === undefined ? {} : { toBlock: secondaryHead }),
       }).catch(async (cause: unknown) => {
         // A read refused or dropped because the run was stopped is the cancellation itself, not a provider failure.
         if (p.signal.aborted) throw ABORTED;
-        // A failed re-read of saved history is not evidence about current payments: keep the journal and the
-        // reconciliation records as they are, and fail this run.
-        if (replaying) throw cause;
+        // A failed re-read of saved history is not evidence about current payments: keep its saved observations and the
+        // reconciliation records as they are, and go on to new pages.
+        if (replaying) return undefined;
         if (p.onUnresolvedEvidence !== undefined) {
           let from = fetchCursor.nextBlock;
           if (fetchCursor.last !== undefined) {
@@ -427,13 +437,16 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
         throw cause;
       });
       if (p.signal.aborted) break;
+      if (fetched === undefined) { if (replaying) unreplayed.add(replayBlock); continue; }
+      const res = fetched;
       // A page that reached the second RPC's head while the scan RPC is far ahead: say so, the scan stops there.
       secondaryLag = secondaryHead !== undefined && !res.truncated && res.head > secondaryHead + BigInt(p.chain.finalityDepth) ? { secondaryHead, head: res.head } : undefined;
       const pageRouterOnly = res.routerOnlyBlocks ?? [];
       const pageHead = secondaryHead !== undefined && secondaryHead < res.head ? secondaryHead : res.head;
       // An absent/unreachable historical block is not proof its saved observations vanished. Keep the old journal.
       if (replaying && (res.reorg !== undefined || pageHead < replayBlock || res.truncated || res.cursor.nextBlock !== replayBlock + 1n)) {
-        throw new ChainAdapterError('RPC_FAILURE', 'saved scan history could not be revalidated');
+        unreplayed.add(replayBlock);
+        continue;
       }
       if (replaying) {
         const expected = expectedByBlock.get(replayBlock) ?? [];
@@ -446,7 +459,7 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
         // Only observations of the unchanged block count: a replaced block that is now flooded drops them as stale.
         const live = canonical === undefined ? expected : expected.filter((id) => id.startsWith(canonical));
         const narrowedLoss = pageRouterOnly.length > 0 && (expected.length === 0 || live.some((id) => !returned.has(id)));
-        if (omitted || narrowedLoss) throw new ChainAdapterError('RPC_FAILURE', 'saved scan history could not be revalidated');
+        if (omitted || narrowedLoss) { unreplayed.add(replayBlock); continue; }
       }
       reachableHead = pageHead;
       skipped += res.skipped;
@@ -505,7 +518,13 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
         }
         if (p.signal.aborted) break;
       }
-      if ((replaying ? replayScanned : incrementalScanned) + res.announcements.length > maxAnnouncements) {
+      if (replaying && replayScanned + res.announcements.length > maxAnnouncements) {
+        // History budget used up: leave this and the remaining saved blocks for the next run, and scan new pages.
+        replayStopped = true;
+        unreplayed.add(replayBlock);
+        continue;
+      }
+      if (!replaying && incrementalScanned + res.announcements.length > maxAnnouncements) {
         limitReached = true;
         if (res.reorg !== undefined) {
           cursor = { nextBlock: pageFrom };
@@ -570,6 +589,11 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
       // Replayed history has its own budget (bounded by the saved journal); new pages are not charged for it.
       const charged = replaying ? replayedInAll : Math.max(0, all.length - replayedInAll);
       const lengthBeforePage = all.length;
+      if (replaying && charged + uniqueClaims.items.length > maxMatches) {
+        replayStopped = true;
+        unreplayed.add(replayBlock);
+        continue;
+      }
       if (charged + uniqueClaims.items.length > maxMatches) {
         limitReached = true;
         if (res.reorg !== undefined) {
@@ -701,9 +725,19 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
       // A page the providers disagree on must be re-scanned. Do not advance the in-memory cursor
       // or continue into later pages, since a later successful page could otherwise checkpoint
       // past these withheld logs and permanently skip them on resume.
+      if (disagree && replaying) {
+        // Disagreement over a re-read of saved history is not evidence about current payments (see the fetch path):
+        // drop what this page re-added, keep the block's saved observations unchanged and go on to new pages.
+        const added = Math.max(0, all.length - lengthBeforePage);
+        all.length = lengthBeforePage;
+        replayedInAll = Math.max(0, replayedInAll - added);
+        claimLedger.clear();
+        all.forEach((match, index) => { const pair = claimPairKey(match); if (!claimLedger.has(pair)) claimLedger.set(pair, index); });
+        unreplayed.add(replayBlock);
+        continue;
+      }
       if (disagree) {
-        // Disagreement over a re-read of saved history is not evidence about current payments (see the fetch path).
-        if (!replaying) await p.onUnresolvedEvidence?.(uncertainFrom(pageFrom, pageHead));
+        await p.onUnresolvedEvidence?.(uncertainFrom(pageFrom, pageHead));
         if (res.reorg !== undefined) {
           cursor = { nextBlock: pageFrom };
           clearOwnedCheckpoint();
@@ -764,7 +798,7 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
           break;
         }
         if (saved !== undefined && p.onCheckpoint !== undefined) {
-          await p.onCheckpoint(saved as ScanCursor, all, [...routerOnlyBlocks]);
+          await p.onCheckpoint(saved as ScanCursor, all, [...routerOnlyBlocks], [...unreplayed]);
           if (p.signal.aborted) break;
         }
         if (saved !== undefined && p.checkpoints !== undefined && !checkpointYielded) {
@@ -808,7 +842,7 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
       : await estimateSimilarTransfers({ client: p.client, chain: p.chain, token: paid.metadata.token, amount: paid.metadata.netAmount, head: windowHead });
   }
   const anonymity = counted ? anonymitySet({ chain: p.chain, routerBlocks, head: windowHead, scannedFrom: p.cursor.nextBlock, scannedTo: scanHead, ...(transfers === undefined ? {} : { transfers }) }) : undefined;
-  return { matches: all, cursor, scanned, discrepancies, limitReached, backlog, routerOnlyBlocks: [...routerOnlyBlocks], ...(secondaryLag === undefined ? {} : { secondaryLag }), telemetry: { trusted: trustedSeen, open: openSeen, suspected, anonymity } };
+  return { matches: all, cursor, scanned, discrepancies, limitReached, backlog, routerOnlyBlocks: [...routerOnlyBlocks], ...(unreplayed.size === 0 ? {} : { unreplayedBlocks: [...unreplayed] }), ...(secondaryLag === undefined ? {} : { secondaryLag }), telemetry: { trusted: trustedSeen, open: openSeen, suspected, anonymity } };
 }
 
 /**

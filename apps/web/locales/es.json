@@ -2689,6 +2689,7 @@
     "scan.checkpoint.unavailable": "Encrypted scan history could not be saved or opened. Check browser storage and resume; no completed progress was skipped.",
     "scan.checkpoint.matchesTruncated": "Saved scan history is full, so some observations were not saved. Router-posted and verified payments were kept first, oldest first; anyone can post announcements that fill these places. Observations that were not saved are listed only on this page. A full rescan reads them again but can reach the same limit.",
     "scan.checkpoint.routerOnlyTruncated": "More than {limit} blocks were too large to read whole, so only their router-posted payments were checked. Only the first {limit} are listed.",
+    "scan.checkpoint.notRechecked": "{count} saved payment observations were not re-checked in this run, because their blocks could not be read again or the history check limit was reached. They stay in saved history, unverified, and are checked again on the next resume. New blocks were still scanned.",
     "scan.checkpoint.sessionOnly": "This browser does not allow saved scan history, for example in a private window that blocks site storage. Scans here run for this page only: no progress or payment observations are saved, and each scan starts again from the start block. Payments are still checked the same way.",
     "scan.sessionOnly.notStarted": "Not started. Scans in this browser run for this page only and save nothing.",
     "scan.sessionOnly.scanning": "Scanning for this page only. Nothing is saved.",
