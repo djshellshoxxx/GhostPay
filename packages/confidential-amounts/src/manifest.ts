@@ -15,6 +15,13 @@ export interface CtChainManifest {
   readonly relayerUrl: string;
   /** Zama gateway chain id. */
   readonly gatewayChainId: number;
+  /**
+   * Gateway contracts the SDK uses as EIP-712 verifying contracts (the `@zama-fhe/sdk` chain preset fields
+   * `verifyingContractAddressDecryption` and `verifyingContractAddressInputVerification`). They decide which domain
+   * the stealth key signs user-decrypt permits for and which domain coprocessor and KMS signatures are checked against,
+   * so the SDK preset must agree with them at session open.
+   */
+  readonly gateway: { readonly decryption: Address; readonly inputVerification: Address };
   /** Zama protocol contracts (addresses only; no deployments of GhostPay contracts exist). */
   readonly protocol: {
     readonly acl: Address;
@@ -59,6 +66,9 @@ export const CT1_MANIFEST: CtManifest = {
       name: 'Ethereum Sepolia',
       relayerUrl: 'https://relayer.testnet.zama.org',
       gatewayChainId: 10901,
+      // @zama-fhe/sdk 3.7.1 dist/esm/chains-BwlDI944.js line 1 (minified), sepolia preset `id:11155111`:
+      // verifyingContractAddressDecryption / verifyingContractAddressInputVerification.
+      gateway: { decryption: '0x5D8BD78e2ea6bbE41f26dFe9fdaEAa349e077478', inputVerification: '0x483b9dE06E4E4C7D35CCf5837A1668487406D955' },
       protocol: {
         acl: '0xf0Ffdc93b7E186bC2f8CB3dAA75D86d1930A433D',
         coprocessor: '0x92C920834Ec8941d2C77D188936E1f7A6f49c127',
@@ -74,6 +84,8 @@ export const CT1_MANIFEST: CtManifest = {
       name: 'Local Hardhat (fhEVM mock)',
       relayerUrl: '',
       gatewayChainId: 10901,
+      // @zama-fhe/sdk 3.7.1 dist/esm/chains-BwlDI944.js line 1 (minified), hardhat preset `id:31337`: same two fields.
+      gateway: { decryption: '0x5ffdaAB0373E62E2ea2944776209aEf29E631A64', inputVerification: '0x812b06e1CDCE800494b79fFE4f925A504a9A9810' },
       protocol: {
         acl: '0x50157CFfD6bBFA2DECe204a89ec419c23ef5755D',
         coprocessor: '0xe3a9105a3a932253A70F126eb1E3b589C643dD24',
@@ -88,6 +100,7 @@ export const CT1_MANIFEST: CtManifest = {
   provenance: [
     '@fhevm/solidity 0.11.1 config/ZamaConfig.sol (ACL, Coprocessor, KMSVerifier for 11155111 and 31337)',
     '@zama-fhe/sdk 3.7.0 dist/esm/chains-*.js sepolia and hardhat presets (inputVerifier, gatewayChainId 10901, registry, relayerUrl)',
+    '@zama-fhe/sdk 3.7.1 dist/esm/chains-BwlDI944.js sepolia and hardhat presets (gateway verifyingContractAddressDecryption and verifyingContractAddressInputVerification)',
     'codeHashes: not pinned, no RPC reachable from the build sandbox',
   ],
 };

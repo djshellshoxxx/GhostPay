@@ -19,7 +19,7 @@ import {
 import { P13Error } from './errors.js';
 import { PINNED_MANIFEST_DIGESTS } from './asset.js';
 import { sampleInvoice, mutable } from './fixtures.testutil.js';
-import { PRIVACY_MODE_IDS, selectableModes, type PrivacyModeId } from './modes.js';
+import { PRIVACY_MODE_IDS, privacyModes, selectableModes, type PrivacyModeDescriptor, type PrivacyModeId } from './modes.js';
 import {
   CONFIDENTIAL_TERMS_DOMAIN,
   MAX_TERMS_JSON_BYTES,
@@ -415,13 +415,15 @@ describe('settlement mode: no downgrade matrix', () => {
   for (let mask = 0; mask < 8; mask++) subsets.push(ids.filter((_, i) => (mask & (1 << i)) !== 0));
 
   it('over every (bound, offered, availability) combination: settle only the bound mode, only when selectable, never substitute', () => {
+    // E2-protocol-3: the caller's list can only narrow what the catalogue itself offers (selectableModes(undefined)).
+    const offeredByCatalogue: readonly string[] = selectableModes(undefined).map((m) => m.id);
     let accepted = 0;
     for (const bound of ids) {
       for (const offered of ids) {
         for (const selectable of subsets) {
           const outcome = code(() => assertSettlementMode(bound, offered, selectable));
           const label = `${bound} / ${offered} / [${selectable.join(',')}]`;
-          if (!selectable.includes(bound)) expect(outcome, label).toBe('P13_MODE_UNAVAILABLE');
+          if (!selectable.includes(bound) || !offeredByCatalogue.includes(bound)) expect(outcome, label).toBe('P13_MODE_UNAVAILABLE');
           else if (offered !== bound) expect(outcome, label).toBe('P13_MODE_MISMATCH');
           else {
             expect(outcome, label).toBe('ok');
@@ -431,8 +433,8 @@ describe('settlement mode: no downgrade matrix', () => {
         }
       }
     }
-    // 3 modes, each selectable in 4 of the 8 availability subsets, offered equal to bound.
-    expect(accepted).toBe(12);
+    // Only `standard` is offered by the catalogue, and it is in 4 of the 8 caller subsets, offered equal to bound.
+    expect(accepted).toBe(4);
   });
 
   it('in the shipped default an invoice bound to an experimental mode is refused, never paid as standard', () => {
@@ -518,12 +520,14 @@ describe('qualification properties: no downgrade, bound mode only', () => {
           expect(e).toBeInstanceOf(P13Error);
         }
         const ids = Array.isArray(selectable) ? (selectable as unknown[]).map((m) => (typeof m === 'string' ? m : (m as { id?: unknown } | null)?.id)) : [];
+        const catalogue: readonly unknown[] = selectableModes(undefined).map((m) => m.id);
         const wellFormed = typeof bound === 'string' && (PRIVACY_MODE_IDS as readonly string[]).includes(bound) && typeof offered === 'string' && (PRIVACY_MODE_IDS as readonly string[]).includes(offered);
         if (r !== undefined) {
           expect(r).toBe(bound);
           expect(offered).toBe(bound);
           expect(ids).toContain(bound);
-        } else if (wellFormed && Array.isArray(selectable) && ids.includes(bound) && offered === bound) {
+          expect(catalogue).toContain(bound);
+        } else if (wellFormed && Array.isArray(selectable) && ids.includes(bound) && catalogue.includes(bound) && offered === bound) {
           expect.unreachable('a bound, offered and selectable mode must be accepted');
         }
       }),
@@ -587,5 +591,114 @@ describe('confidential terms: single-character mutation property', () => {
         expect(accepts(text.slice(0, i) + other + text.slice(i + 1)), `${i}`).toBe(false);
       }
     }
+  });
+});
+
+describe('verified terms are read once (E1-crypto-03, E4-security-2)', () => {
+  const s = invoice();
+  const TAMPER_MODE: PrivacyModeId = 'shielded-zk';
+  const TAMPER_ASSET = { protocolId: 'ct1-zama', manifestDigest: MANIFEST };
+
+  /**
+   * A Proxy whose descriptor traps (the default: they pass through to the target) present validly signed terms, but
+   * whose `get` trap returns another mode and asset. Anything that reads the live object after verification sees them.
+   */
+  function lying(target: ConfidentialTerms): ConfidentialTerms {
+    return new Proxy(target, {
+      get: (t, k, r): unknown => (k === 'privacyMode' ? TAMPER_MODE : k === 'asset' ? TAMPER_ASSET : Reflect.get(t, k, r)),
+    });
+  }
+
+  it('bindTermsToInvoice returns the signed mode and asset, not what the live object answers afterwards', () => {
+    const bound = bindTermsToInvoice(lying(sign('standard', s)), s);
+    expect(bound.privacyMode).toBe('standard');
+    expect(bound.asset).toBeNull();
+  });
+
+  it('resolveInvoicePrivacyMode follows the signed mode, not a get trap', () => {
+    expect(resolveInvoicePrivacyMode(s, lying(sign('standard', s)))).toBe('standard');
+  });
+
+  it('confidentialTermsJson exports exactly the signed fields', () => {
+    const t = sign('standard', s);
+    expect(confidentialTermsJson(lying(t))).toBe(canonicalize(t));
+  });
+
+  it('a nested asset whose getters lie is exported and bound as the signed asset', () => {
+    const t = sign('confidential-fhe', s);
+    const asset = new Proxy({ ...t.asset }, {
+      get: (target, k, r): unknown => (k === 'manifestDigest' ? `sha256:${'ee'.repeat(32)}` : Reflect.get(target, k, r)),
+    });
+    const wrapped = new Proxy(t, { get: (target, k, r): unknown => (k === 'asset' ? asset : Reflect.get(target, k, r)) });
+    expect(bindTermsToInvoice(wrapped, s).asset).toEqual({ protocolId: 'ct1-zama', manifestDigest: MANIFEST });
+    expect(confidentialTermsJson(wrapped)).toBe(canonicalize(t));
+  });
+
+  it('returns deep-frozen snapshot copies, never the caller objects', () => {
+    const t = sign('confidential-fhe', s);
+    const bound = bindTermsToInvoice(t, s);
+    expect(bound.asset).toEqual(t.asset);
+    expect(bound.asset).not.toBe(t.asset);
+    expect(Object.isFrozen(bound)).toBe(true);
+    expect(Object.isFrozen(bound.asset)).toBe(true);
+    // Mutating the caller's object afterwards cannot change what was bound.
+    (t.asset as { manifestDigest: string }).manifestDigest = `sha256:${'11'.repeat(32)}`;
+    expect(bound.asset?.manifestDigest).toBe(MANIFEST);
+    const parsed = parseConfidentialTerms(canonicalize(sign('confidential-fhe', s)));
+    expect(Object.isFrozen(parsed)).toBe(true);
+    expect(Object.isFrozen(parsed.asset)).toBe(true);
+  });
+
+  it('terms that fail verification still refuse (the snapshot path adds no accepting route)', () => {
+    const t = sign('standard', s);
+    expect(code(() => bindTermsToInvoice({ ...t, privacyMode: 'confidential-fhe' }, s))).toBe('P13_TERMS_INVALID');
+    expect(code(() => confidentialTermsJson({ ...t, signature: '0'.repeat(128) }))).toBe('P13_TERMS_INVALID');
+  });
+});
+
+describe('assertSettlementMode does not trust the caller list for availability (E2-protocol-3)', () => {
+  const ids = [...PRIVACY_MODE_IDS];
+
+  it('privacyModes() (every descriptor) does not make an unavailable mode settleable', () => {
+    for (const mode of ['confidential-fhe', 'shielded-zk'] as const) {
+      expect(code(() => assertSettlementMode(mode, mode, privacyModes())), mode).toBe('P13_MODE_UNAVAILABLE');
+    }
+    expect(code(() => assertSettlementMode('standard', 'standard', privacyModes()))).toBe('ok');
+  });
+
+  it('a hard-coded id list does not make an unavailable mode settleable', () => {
+    expect(code(() => assertSettlementMode('confidential-fhe', 'confidential-fhe', ['confidential-fhe']))).toBe('P13_MODE_UNAVAILABLE');
+    expect(code(() => assertSettlementMode('shielded-zk', 'shielded-zk', ids))).toBe('P13_MODE_UNAVAILABLE');
+  });
+
+  it('a descriptor that claims an unavailable mode is selectable is not believed', () => {
+    const fake = privacyModes().find((m) => m.id === 'confidential-fhe') as PrivacyModeDescriptor;
+    expect(fake.availability.state).toBe('unavailable');
+    expect(code(() => assertSettlementMode('confidential-fhe', 'confidential-fhe', [fake]))).toBe('P13_MODE_UNAVAILABLE');
+    const forged: PrivacyModeDescriptor = { ...fake, availability: { ...fake.availability, state: 'available' } };
+    expect(code(() => assertSettlementMode('confidential-fhe', 'confidential-fhe', [forged]))).toBe('P13_MODE_UNAVAILABLE');
+  });
+
+  it('keeps the error order: unavailable before mismatch', () => {
+    expect(code(() => assertSettlementMode('confidential-fhe', 'standard', privacyModes()))).toBe('P13_MODE_UNAVAILABLE');
+    expect(code(() => assertSettlementMode('standard', 'confidential-fhe', privacyModes()))).toBe('P13_MODE_MISMATCH');
+  });
+
+  it('a mode left out of the caller list stays refused even when the catalogue offers it', () => {
+    expect(code(() => assertSettlementMode('standard', 'standard', []))).toBe('P13_MODE_UNAVAILABLE');
+    expect(code(() => assertSettlementMode('standard', 'standard', ['confidential-fhe']))).toBe('P13_MODE_UNAVAILABLE');
+  });
+});
+
+describe('absent terms are not authenticated (E2-protocol-1, documented limit)', () => {
+  it('absent terms are not authenticated: removing signed confidential terms in transit makes the invoice standard', () => {
+    const s = invoice();
+    const terms = sign('confidential-fhe', s);
+    expect(resolveInvoicePrivacyMode(s, terms)).toBe('confidential-fhe');
+    // The invoice signature does not commit to the terms existing, so the same invoice without them resolves to standard.
+    expect(resolveInvoicePrivacyMode(s, undefined)).toBe('standard');
+    // Terms that are present and wrong are never read as absent.
+    expect(code(() => resolveInvoicePrivacyMode(s, { ...terms, signature: '0'.repeat(128) }))).toBe('P13_TERMS_INVALID');
+    expect(code(() => resolveInvoicePrivacyMode(s, null))).toBe('P13_TERMS_INVALID');
   });
 });

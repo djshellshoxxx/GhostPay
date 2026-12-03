@@ -1,6 +1,6 @@
 import { sha256, type Hex } from 'viem';
-import { describe, expect, it, vi } from 'vitest';
-import { createZamaSdkPort, type ZamaFheKeyPins, type ZamaSdkModules } from './backends/zama-sdk.js';
+import { afterEach, describe, expect, it, vi, type Mock } from 'vitest';
+import { createZamaSdkPort, DEFAULT_KEY_LOAD_TIMEOUT_MS, loadZamaSdk, type ZamaFheKeyPins, type ZamaSdkModules } from './backends/zama-sdk.js';
 import { CtError } from './errors.js';
 import { findForbiddenWording } from './copy.js';
 import { CT1_MANIFEST } from './manifest.js';
@@ -20,6 +20,8 @@ interface Spies {
   readonly encrypt: ReturnType<typeof vi.fn>;
   readonly decryptValues: ReturnType<typeof vi.fn>;
   readonly decryptPublicValues: ReturnType<typeof vi.fn>;
+  /** `ZamaSDK.relayer.fetchFheEncryptionKeyBytes`: what the SDK will actually use (its process-global cache). */
+  readonly fetchKey: Mock<() => Promise<unknown>>;
 }
 
 const HANDLE: Hex = `0x${'ab'.repeat(32)}`;
@@ -33,10 +35,12 @@ async function fake(over: { chains?: unknown } = {}): Promise<{ modules: ZamaSdk
     encrypt: vi.fn(() => Promise.resolve({ encryptedValues: [HANDLE], inputProof: '0x00' })),
     decryptValues: vi.fn(() => Promise.resolve({ [HANDLE]: 5n })),
     decryptPublicValues: vi.fn(() => Promise.resolve({ clearValues: { [HANDLE]: 6n }, decryptionProof: '0x01' })),
+    fetchKey: vi.fn(() => Promise.resolve({ publicKeyBytes: { id: PK_ID, bytes: PK }, crsBytes: { id: CRS_ID, capacity: 2048, bytes: CRS } })),
   };
   const zama = {
     encrypt: spies.encrypt,
     decryption: { decryptValues: spies.decryptValues, decryptPublicValues: spies.decryptPublicValues },
+    relayer: { fetchFheEncryptionKeyBytes: spies.fetchKey },
     terminate: () => undefined,
   };
   const modules = {
@@ -73,6 +77,29 @@ async function codeOf(p: Promise<unknown>): Promise<{ code: string; message: str
   return { code: e.code, message: e.message };
 }
 
+/**
+ * Compile-time assertion (E6-arch-01): the REAL `@zama-fhe/sdk` modules satisfy the package's structural
+ * `ZamaSdkModules`, which is what keeps `@zama-fhe/sdk` out of the published declarations. If the SDK drifts, `tsc`
+ * (npm run typecheck) fails on the assignment below.
+ */
+interface RealSdkModules {
+  readonly sdk: typeof import('@zama-fhe/sdk');
+  readonly adapter: typeof import('@zama-fhe/sdk/viem');
+  readonly chains: typeof import('@zama-fhe/sdk/chains');
+  readonly relayer: { readonly make: (options?: import('@zama-fhe/sdk').RelayerOptions) => import('@zama-fhe/sdk').RelayerConfig };
+  readonly viem: typeof import('viem');
+  readonly accounts: typeof import('viem/accounts');
+}
+const realSatisfiesStructuralType: (real: RealSdkModules) => ZamaSdkModules = (real) => real;
+
+describe('ZamaSdkModules is structural', () => {
+  it('is satisfied by the real SDK modules (checked at compile time) and by the real loader result', async () => {
+    expect(typeof realSatisfiesStructuralType).toBe('function');
+    const m: ZamaSdkModules = await loadZamaSdk('cleartext');
+    expect(m.chains.sepolia.id).toBe(11155111);
+  });
+});
+
 describe('K-1: FHE public key and CRS are pinned by sha256 and injected as fheEncryptionKey', () => {
   it('passes the verified bytes to the relayer factory exactly as the SDK fheEncryptionKey type', async () => {
     const { modules, spies } = await fake();
@@ -104,6 +131,20 @@ describe('K-1: FHE public key and CRS are pinned by sha256 and injected as fheEn
     const arg = spies.make.mock.calls[0]?.[0] as { fheEncryptionKey: { publicKeyBytes: { bytes: Uint8Array } } };
     expect(arg.fheEncryptionKey.publicKeyBytes.bytes).toEqual(PK);
     expect(sha256(arg.fheEncryptionKey.publicKeyBytes.bytes)).toBe(PINS.publicKeySha256);
+  });
+
+  it('hands the SDK real copies even when the loader returns Node Buffers (Buffer#slice is a view, not a copy)', async () => {
+    const { modules, spies } = await fake();
+    const pk = Buffer.from(PK);
+    const crs = Buffer.from(CRS);
+    const load = () => Promise.resolve({ publicKeyId: PK_ID, publicKey: pk, crsId: CRS_ID, crs });
+    await sepolia(modules, pins({ load })).open({ chainId: 11155111 });
+    // A holder of the loader's buffers writes to them after the digest check.
+    pk.fill(0x41);
+    crs.fill(0x42);
+    const arg = spies.make.mock.calls[0]?.[0] as { fheEncryptionKey: { publicKeyBytes: { bytes: Uint8Array }; crsBytes: { bytes: Uint8Array } } };
+    expect(sha256(arg.fheEncryptionKey.publicKeyBytes.bytes)).toBe(PINS.publicKeySha256);
+    expect(sha256(arg.fheEncryptionKey.crsBytes.bytes)).toBe(PINS.crsSha256);
   });
 
   it('accepts upper-case pin digests', async () => {
@@ -233,6 +274,197 @@ describe('K-1: without pins a non-local session refuses to encrypt but can still
   });
 });
 
+describe('K-1: the key the SDK will actually use is read back and compared with the pins before the first encrypt', () => {
+  const evil = (b: Uint8Array): Uint8Array => {
+    const c = b.slice();
+    c[0] = (c[0] ?? 0) ^ 1;
+    return c;
+  };
+  const served = (pk: Uint8Array, crs: Uint8Array) => ({ publicKeyBytes: { id: PK_ID, bytes: pk }, crsBytes: { id: CRS_ID, capacity: 2048, bytes: crs } });
+
+  it.each([
+    ['public key', () => served(evil(PK), CRS), 'FHE public key in use does not match the pinned digest'],
+    ['CRS', () => served(PK, evil(CRS)), 'FHE CRS in use does not match the pinned digest'],
+  ] as const)('a cached %s that differs from the pin (the SDK cache ignores supplied keys) refuses to encrypt: MANIFEST_MISMATCH', async (_n, other, message) => {
+    const { modules, spies } = await fake();
+    spies.fetchKey.mockImplementation(() => Promise.resolve(other()));
+    const s = await sepolia(modules, pins()).open({ chainId: 11155111 });
+    expect(await codeOf(s.encrypt(ENC))).toEqual({ code: 'MANIFEST_MISMATCH', message });
+    expect(spies.encrypt).not.toHaveBeenCalled();
+  });
+
+  it('reads the key back once per session and then encrypts', async () => {
+    const { modules, spies } = await fake();
+    const s = await sepolia(modules, pins()).open({ chainId: 11155111 });
+    await s.encrypt(ENC);
+    await s.encrypt(ENC);
+    expect(spies.fetchKey).toHaveBeenCalledTimes(1);
+    expect(spies.encrypt).toHaveBeenCalledTimes(2);
+  });
+
+  it('a failed read-back is not remembered: the next encrypt checks again', async () => {
+    const { modules, spies } = await fake();
+    spies.fetchKey.mockImplementationOnce(() => Promise.resolve(served(evil(PK), CRS)));
+    const s = await sepolia(modules, pins()).open({ chainId: 11155111 });
+    expect((await codeOf(s.encrypt(ENC))).code).toBe('MANIFEST_MISMATCH');
+    await expect(s.encrypt(ENC)).resolves.toEqual({ handle: HANDLE, inputProof: '0x00' });
+    expect(spies.fetchKey).toHaveBeenCalledTimes(2);
+  });
+
+  it('a read-back that throws is a fixed BACKEND_UNAVAILABLE with no raw text', async () => {
+    const { modules, spies } = await fake();
+    spies.fetchKey.mockImplementation(() => Promise.reject(new Error(SECRET)));
+    const s = await sepolia(modules, pins()).open({ chainId: 11155111 });
+    const r = await codeOf(s.encrypt(ENC));
+    expect(r).toEqual({ code: 'BACKEND_UNAVAILABLE', message: 'could not read back the FHE key material in use' });
+    expect(spies.encrypt).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['null', null],
+    ['no crs', { publicKeyBytes: { id: PK_ID, bytes: PK } }],
+    ['string bytes', served('abcd' as never, CRS)],
+    ['empty bytes', served(new Uint8Array(0), CRS)],
+  ])('a malformed read-back (%s) is refused and never encrypts', async (_n, bad) => {
+    const { modules, spies } = await fake();
+    spies.fetchKey.mockImplementation(() => Promise.resolve(bad));
+    const s = await sepolia(modules, pins()).open({ chainId: 11155111 });
+    expect((await codeOf(s.encrypt(ENC))).code).toBe('BACKEND_UNAVAILABLE');
+    expect(spies.encrypt).not.toHaveBeenCalled();
+  });
+
+  it('is not used when nothing is pinned, on the local chain, or by decrypt-purpose sessions', async () => {
+    const { modules, spies } = await fake();
+    await (await sepolia(modules).open({ chainId: 11155111 })).decryptValue({ handle: HANDLE, contractAddress: ENC.contractAddress });
+    await (await sepolia(modules, pins()).open({ chainId: 11155111, purpose: 'decrypt' })).decryptPublic(HANDLE);
+    const local = createZamaSdkPort({ rpcUrls: { 31337: 'http://127.0.0.1:8545' }, runtime: 'cleartext', load: () => Promise.resolve(modules) });
+    await (await local.open({ chainId: 31337 })).encrypt(ENC);
+    expect(spies.fetchKey).not.toHaveBeenCalled();
+  });
+});
+
+describe('K-1: the pinned key loader has a deadline', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+  const never = (): Promise<never> => new Promise<never>(() => undefined);
+  const OPEN = { chainId: 11155111 } as const;
+
+  it('a never-resolving loader refuses the session within the deadline with fixed text, before any SDK config', async () => {
+    const { modules, spies } = await fake();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const p = codeOf(sepolia(modules, pins({ load: never, loadTimeoutMs: 2_000 })).open(OPEN));
+    await vi.advanceTimersByTimeAsync(1_999);
+    let done = false;
+    void p.then(() => { done = true; });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(done).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await p).toEqual({ code: 'BACKEND_UNAVAILABLE', message: 'loading the pinned FHE key material timed out' });
+    expect(spies.createConfig).not.toHaveBeenCalled();
+    expect(spies.make).not.toHaveBeenCalled();
+  });
+
+  it('defaults to DEFAULT_KEY_LOAD_TIMEOUT_MS', async () => {
+    const { modules } = await fake();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const p = codeOf(sepolia(modules, pins({ load: never })).open(OPEN));
+    await vi.advanceTimersByTimeAsync(DEFAULT_KEY_LOAD_TIMEOUT_MS);
+    expect((await p).code).toBe('BACKEND_UNAVAILABLE');
+    expect(DEFAULT_KEY_LOAD_TIMEOUT_MS).toBeGreaterThanOrEqual(60_000);
+  });
+
+  it('a loader that answers in time is unaffected and leaves no timer behind', async () => {
+    const { modules } = await fake();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    await sepolia(modules, pins({ loadTimeoutMs: 5_000 })).open(OPEN);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('a loader that fails or resolves after the deadline raises no unhandled rejection and is ignored', async () => {
+    const seen: unknown[] = [];
+    const h = (r: unknown): void => { seen.push(r); };
+    process.on('unhandledRejection', h);
+    try {
+      const { modules, spies } = await fake();
+      let reject: (e: unknown) => void = () => undefined;
+      let resolve: (v: { publicKeyId: string; publicKey: Uint8Array; crsId: string; crs: Uint8Array }) => void = () => undefined;
+      const slowFail = () => new Promise<never>((_r, j) => { reject = j; });
+      const slowOk = () => new Promise<{ publicKeyId: string; publicKey: Uint8Array; crsId: string; crs: Uint8Array }>((r) => { resolve = r; });
+      expect((await codeOf(sepolia(modules, pins({ load: slowFail, loadTimeoutMs: 5 })).open(OPEN))).message).toBe('loading the pinned FHE key material timed out');
+      expect((await codeOf(sepolia(modules, pins({ load: slowOk, loadTimeoutMs: 5 })).open(OPEN))).message).toBe('loading the pinned FHE key material timed out');
+      reject(new Error(SECRET));
+      resolve({ publicKeyId: PK_ID, publicKey: PK, crsId: CRS_ID, crs: CRS });
+      for (let i = 0; i < 3; i++) await new Promise<void>((r) => setImmediate(r));
+      expect(seen).toEqual([]);
+      expect(spies.createConfig).not.toHaveBeenCalled();
+    } finally {
+      process.off('unhandledRejection', h);
+    }
+  });
+
+  it.each([0, -5, Number.NaN, Number.POSITIVE_INFINITY, 2 ** 31, '100', null])('rejects the invalid loadTimeoutMs %s up front, before any load', (bad) => {
+    const load = vi.fn();
+    let err: unknown;
+    try { createZamaSdkPort({ rpcUrls: {}, runtime: 'node', fheKey: { ...pins({ load }), loadTimeoutMs: bad as never } }); } catch (e) { err = e; }
+    expect(err).toBeInstanceOf(CtError);
+    expect((err as CtError).code).toBe('INVALID_INPUT');
+    expect(load).not.toHaveBeenCalled();
+  });
+});
+
+describe('K-1: only encrypting sessions need the FHE key (decrypt-purpose sessions never load or inject it)', () => {
+  const STEALTH_KEY_HEX: Hex = `0x${'0a'.repeat(32)}`;
+
+  it('with pins and a loader that rejects, a decrypt-purpose session still decrypts and the loader is never called', async () => {
+    const { modules, spies } = await fake();
+    const load = vi.fn(() => Promise.reject(new Error(SECRET)));
+    const port = sepolia(modules, pins({ load }));
+    const user = await port.open({ chainId: 11155111, stealthKey: STEALTH_KEY_HEX, purpose: 'decrypt' });
+    await expect(user.decryptValue({ handle: HANDLE, contractAddress: ENC.contractAddress })).resolves.toBe(5n);
+    const pub = await port.open({ chainId: 11155111, purpose: 'decrypt' });
+    await expect(pub.decryptPublic(HANDLE)).resolves.toEqual({ cleartext: 6n, decryptionProof: '0x01' });
+    expect(load).not.toHaveBeenCalled();
+    // No key option at all: the SDK is not handed key material it will not use.
+    expect(spies.make).toHaveBeenCalledTimes(2);
+    for (const c of spies.make.mock.calls) expect(c).toEqual([]);
+  });
+
+  it('a decrypt-purpose session refuses to encrypt with a fixed BACKEND_UNAVAILABLE and never calls the SDK', async () => {
+    const { modules, spies } = await fake();
+    for (const fheKey of [undefined, pins()]) {
+      const s = await sepolia(modules, fheKey).open({ chainId: 11155111, purpose: 'decrypt' });
+      expect(await codeOf(s.encrypt(ENC))).toEqual({ code: 'BACKEND_UNAVAILABLE', message: 'session was opened for decryption only' });
+    }
+    expect(spies.encrypt).not.toHaveBeenCalled();
+  });
+
+  it('a decrypt-purpose session on the local chain does not encrypt either', async () => {
+    const { modules, spies } = await fake();
+    const port = createZamaSdkPort({ rpcUrls: { 31337: 'http://127.0.0.1:8545' }, runtime: 'cleartext', load: () => Promise.resolve(modules) });
+    const s = await port.open({ chainId: 31337, purpose: 'decrypt' });
+    expect((await codeOf(s.encrypt(ENC))).code).toBe('BACKEND_UNAVAILABLE');
+    expect(spies.encrypt).not.toHaveBeenCalled();
+  });
+
+  it.each([['absent', undefined], ['encrypt', 'encrypt'], ['unknown value', 'bogus']] as const)(
+    'purpose %s fails closed: the key is loaded and a loader failure refuses the session', async (_n, purpose) => {
+      const { modules, spies } = await fake();
+      const load = vi.fn(() => Promise.reject(new Error(SECRET)));
+      const r = await codeOf(sepolia(modules, pins({ load })).open({ chainId: 11155111, ...(purpose === undefined ? {} : { purpose: purpose as 'encrypt' }) }));
+      expect(r).toEqual({ code: 'BACKEND_UNAVAILABLE', message: 'could not load the pinned FHE key material' });
+      expect(load).toHaveBeenCalledTimes(1);
+      expect(spies.createConfig).not.toHaveBeenCalled();
+    });
+
+  it('an encrypt-purpose session still injects the verified key', async () => {
+    const { modules, spies } = await fake();
+    const s = await sepolia(modules, pins()).open({ chainId: 11155111, purpose: 'encrypt' });
+    expect((spies.make.mock.calls[0]?.[0] as { fheEncryptionKey?: unknown }).fheEncryptionKey).toBeDefined();
+    await expect(s.encrypt(ENC)).resolves.toEqual({ handle: HANDLE, inputProof: '0x00' });
+  });
+});
+
 describe('31337 is unaffected by key pins', () => {
   it('cleartext runtime never loads or injects a key and still encrypts', async () => {
     const { modules, spies } = await fake();
@@ -285,6 +517,12 @@ describe('preset vs manifest protocol block is compared at session open', () => 
     ['gatewayChainId', 1],
     ['id', 1],
     ['aclContractAddress', undefined],
+    // The two gateway EIP-712 verifying contracts: they decide which domain the stealth key signs permits for and which
+    // domain coprocessor and KMS signatures are checked against.
+    ['verifyingContractAddressDecryption', other],
+    ['verifyingContractAddressDecryption', undefined],
+    ['verifyingContractAddressInputVerification', other],
+    ['verifyingContractAddressInputVerification', undefined],
   ])('sepolia preset %s=%s differs from the manifest: MANIFEST_MISMATCH before any key load or SDK config', async (field, value) => {
     const { r, spies, fheLoad } = await openWith(11155111, { [field]: value });
     expect(r).toBe('MANIFEST_MISMATCH|SDK chain preset does not match the pinned manifest');
@@ -300,6 +538,8 @@ describe('preset vs manifest protocol block is compared at session open', () => 
     ['executorAddress', other],
     ['gatewayChainId', 1],
     ['registryAddress', other],
+    ['verifyingContractAddressDecryption', other],
+    ['verifyingContractAddressInputVerification', other],
   ])('hardhat preset %s differs from the manifest: MANIFEST_MISMATCH', async (field, value) => {
     const { r, spies } = await openWith(31337, { [field]: value });
     expect(r).toBe('MANIFEST_MISMATCH|SDK chain preset does not match the pinned manifest');
@@ -310,6 +550,25 @@ describe('preset vs manifest protocol block is compared at session open', () => 
     const real = await import('@zama-fhe/sdk/chains');
     const { r } = await openWith(11155111, { aclContractAddress: real.sepolia.aclContractAddress.toLowerCase() });
     expect(r).toBe('opened');
+  });
+
+  it('the manifest records the gateway verifying contracts of both chains exactly as the 3.7.1 presets do', async () => {
+    const real = await import('@zama-fhe/sdk/chains');
+    for (const [id, preset] of [['11155111', real.sepolia], ['31337', real.hardhat]] as const) {
+      const g = CT1_MANIFEST.chains[id]?.gateway;
+      expect(g?.decryption).toBe(preset.verifyingContractAddressDecryption);
+      expect(g?.inputVerification).toBe(preset.verifyingContractAddressInputVerification);
+    }
+  });
+
+  it.each(['decryption', 'inputVerification'] as const)('a manifest whose gateway.%s differs from the preset is MANIFEST_MISMATCH', async (field) => {
+    const base = CT1_MANIFEST.chains['11155111'];
+    if (base === undefined) throw new Error('fixture');
+    const manifest = { ...CT1_MANIFEST, chains: { ...CT1_MANIFEST.chains, '11155111': { ...base, gateway: { ...base.gateway, [field]: other } } } };
+    const { modules, spies } = await fake();
+    const port = createZamaSdkPort({ rpcUrls: { 11155111: 'http://rpc.invalid' }, runtime: 'node', load: () => Promise.resolve(modules), manifest });
+    expect((await codeOf(port.open({ chainId: 11155111 }))).code).toBe('MANIFEST_MISMATCH');
+    expect(spies.createConfig).not.toHaveBeenCalled();
   });
 
   it('checks the manifest it was given, not the built-in one', async () => {

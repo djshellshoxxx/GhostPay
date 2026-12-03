@@ -23,7 +23,7 @@ production parameter set is not exposed by name; timings for it may differ [U].
 | Node proof generation, Verify load (n=5 after 1 warm-up) | median 9,212 ms, p95 9,803 ms |
 | Node proof generation, Proof load (n=3, comparison) | median 10,445 ms, p95 10,608 ms |
 | Node `verify_and_expand`, Verify load | median 19,530 ms (expansion alone 18,105 ms) |
-| Node rejection of an invalid proof | 1.49 to 2.10 s (proof check bound) |
+| Node rejection of an invalid proof | 1.49 to 2.10 s across run 1 (per-variant ms in `run1_negative_rejections`); 1.49 to 1.71 s in run 2 (`negative`); proof check bound |
 | Node peak RSS (whole process, incl. CRS/server key) | 411.8 MiB |
 | Browser proof generation, Verify load (n=5 after 1 warm-up) | median 7,026 ms, p95 7,262 ms |
 | Browser wasm init / key fetch / pk+CRS deserialize | 39 ms / 29 ms / 23 ms |

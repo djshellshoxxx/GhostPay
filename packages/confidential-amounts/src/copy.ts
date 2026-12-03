@@ -47,11 +47,12 @@ export const CT_COPY: Readonly<Record<string, string>> = {
 
 /**
  * Words the UI must not use about these options (CT-UX-3 and the repo wording rule in SECURITY.md /
- * `docs/user/privacy-limits.md`): no anonymity claims, and no audited / deployed / mainnet-ready /
- * "verified seller" claims (nothing is audited or deployed; testnet only).
+ * `docs/user/privacy-limits.md`): no anonymity claims, no "breaks the (on-chain) link" claims (a claim that two
+ * on-chain events cannot be matched), and no audited / deployed / mainnet-ready / "verified seller" claims (nothing is audited or
+ * deployed; testnet only).
  */
 const FORBIDDEN =
-  /\b(anonymous(ly)?|anonymity|untraceable|unlinkable|private|privately|mix(er|ers|ing|ed)?|tumbl\w*|audited|deployed|mainnet[- ]ready|verified\s+seller)\b/i;
+  /\b(anonymous(ly)?|anonymity|untraceable|unlinkable|private|privately|mix(er|ers|ing|ed)?|tumbl\w*|break(s|ing)?\s+the\s+(on[- ]?chain\s+)?link|audited|deployed|mainnet[- ]ready|verified\s+seller)\b/i;
 
 /**
  * Returns the first forbidden wording found in `text`, or `null`.

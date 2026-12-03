@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { findForbiddenWording } from '../../copy.js';
 import fc from 'fast-check';
 import { qualAssert, qualRuns } from '../../qual.testutil.js';
+import { MAX_OPERATOR_WINDOW_SECONDS } from '../../abi.js';
 import { P13_COPY, copyText, isKnownCopyKey } from './copy.js';
 import { P13_GATE_DEFAULT } from './gate.js';
 import {
@@ -119,6 +120,61 @@ describe('privacy modes: content is accurate to this repository', () => {
     expect(copyText('P13_MODE_FHE_UNAVAILABLE')).toMatch(/preparation is turned off/i);
     // The on-chain check is an attestation, never described as an on-chain proof verification.
     expect(t).not.toMatch(/verified on-chain by the contract|proof is verified on-chain/i);
+  });
+
+  it('confidential-fhe recovery says unwrapping needs a live Zama decryption service and that funds stay if it stops (E2-protocol-2)', () => {
+    const rec = byId('confidential-fhe').recoveryDependencies.join('\n');
+    expect(rec).toMatch(/unwrap/i);
+    expect(rec).toMatch(/live Zama decryption service/i);
+    expect(rec).toMatch(/stay in the confidential token/i);
+  });
+
+  it('confidential-fhe says who can pause, block or upgrade the encryption contracts and what fails meanwhile (E2-protocol-2)', () => {
+    const d = byId('confidential-fhe');
+    const line = [...d.externalParties, ...d.details].find((l) => /pause/i.test(l)) ?? '';
+    expect(line).toMatch(/pause/i);
+    expect(line).toMatch(/block an address/i);
+    expect(line).toMatch(/upgrade/i);
+    expect(line).toMatch(/decryption signers/i);
+    expect(line).toMatch(/payments and unwraps fail/i);
+  });
+
+  it('confidential-fhe says only a handle is on-chain and the encrypted amount is held by coprocessors (E2-protocol-2)', () => {
+    const p = byId('confidential-fhe').protects.join(' ');
+    expect(p).toMatch(/only a reference \(handle\) is on-chain/i);
+    expect(p).toMatch(/held by Zama coprocessors/i);
+    expect(p).not.toMatch(/stored encrypted on-chain/i);
+  });
+
+  it('confidential-fhe lists the RPC provider and the relayer exposure when paying (E2-protocol-4)', () => {
+    const parties = byId('confidential-fhe').externalParties;
+    expect(parties.join(' ')).toMatch(/RPC provider/i);
+    expect(parties).toContain(copyText('P13_MODE_STANDARD_PARTIES_1'));
+    const relayer = parties.find((l) => /relayer/i.test(l)) ?? '';
+    expect(relayer).toMatch(/when you pay/i);
+    expect(relayer).toMatch(/payer address/i);
+    expect(relayer).toMatch(/router address/i);
+    expect(relayer).toMatch(/encrypted amount/i);
+    expect(relayer).toMatch(/unwrap/i);
+  });
+
+  it('confidential-fhe says paying approves the router for a short capped time, matching the operator window cap (E2-protocol-4)', () => {
+    const line = byId('confidential-fhe').details.find((l) => /approves the router/i.test(l)) ?? '';
+    expect(line).toMatch(/confidential balance/i);
+    expect(line).toContain(`${MAX_OPERATOR_WINDOW_SECONDS / 60} minutes`);
+  });
+
+  it('shielded-zk summary does not claim the on-chain link is broken, and the filter refuses that wording (E4-security-4)', () => {
+    const summary = byId('shielded-zk').summary;
+    expect(summary).not.toMatch(/break/i);
+    expect(summary).toMatch(/hidden among the deposits of a small test crowd/i);
+    expect(summary).toMatch(/timing and matching amounts can narrow it/i);
+    expect(findForbiddenWording(summary)).toBeNull();
+    const old =
+      'Deposits into a shielded test pool and withdraws with a zero-knowledge proof, which breaks the on-chain link between a deposit and a withdrawal for a small test crowd.';
+    expect(findForbiddenWording(old)).not.toBeNull();
+    // The summary stays one sentence per the catalogue rule above even though it states the limit.
+    expect(summary.split(/[.!?]\s/).length).toBe(1);
   });
 
   it('shielded-zk: Groth16 pool facts, public values, test crowd, insecure ceremony, seed and note backup, dormant', () => {

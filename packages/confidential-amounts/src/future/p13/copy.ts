@@ -44,7 +44,8 @@ export const P13_COPY = {
   P13_MODE_FHE_TITLE: 'Confidential amount (Sepolia test network)',
   P13_MODE_FHE_SUMMARY:
     'Encrypts the amount of supported tokens with Zama fhEVM and ERC-7984 confidential tokens, while addresses and timing stay public.',
-  P13_MODE_FHE_PROTECTS_1: 'The amount of a supported-token payment is stored encrypted on-chain, so the public cannot read it.',
+  P13_MODE_FHE_PROTECTS_1:
+    'The public cannot read the amount of a supported-token payment. Only a reference (handle) is on-chain; the encrypted amount is held by Zama coprocessors.',
   P13_MODE_FHE_PROTECTS_2:
     'Only addresses the token grants access can ask to decrypt it: the payer, the stealth key holder and, for fee totals, the fee recipient. The Zama key service could decrypt any amount if enough of its nodes worked together.',
   P13_MODE_FHE_PUBLIC_1: 'The payer address, the stealth address, the token, the time and the use of the router.',
@@ -58,11 +59,16 @@ export const P13_COPY = {
     'Zama coprocessors compute on the encrypted values. Results are valid only while an honest majority of them behaves.',
   P13_MODE_FHE_PARTIES_2: 'The Zama threshold key-management service (KMS) decrypts values for you.',
   P13_MODE_FHE_PARTIES_3:
-    'The Zama relayer, run by Zama, sees your stealth address, the handle and your network address when you reveal an amount.',
+    'The Zama relayer, run by Zama, receives your payer address, the router address and the encrypted amount when you pay. It receives your stealth address and the handle when you reveal an amount, and the handle when you unwrap. It also sees your network address.',
   P13_MODE_FHE_PARTIES_4: 'The hosts that serve the encryption key can see that your device downloaded it.',
+  P13_MODE_FHE_PARTIES_5: 'Your RPC provider sees the addresses you query and your network address.',
+  P13_MODE_FHE_PARTIES_6:
+    'The owner and pause accounts of the Zama encryption contracts can pause them, block an address, upgrade them and change the decryption signers. While they are paused, confidential payments and unwraps fail.',
   P13_MODE_FHE_RECOVERY_1: 'Your stealth keys and a rescan of chain data find the payments again.',
   P13_MODE_FHE_RECOVERY_2: 'Reading an amount again needs a live Zama decryption service.',
-  P13_MODE_FHE_RECOVERY_3: 'Saved records open only with your local record key.',
+  P13_MODE_FHE_RECOVERY_3:
+    'Unwrapping back to the normal token needs a proof from a live Zama decryption service. If it stops, your funds stay in the confidential token.',
+  P13_MODE_FHE_RECOVERY_4: 'Saved records open only with your local record key.',
   P13_MODE_FHE_FEES_1: 'The router keeps 0.25% of the gross amount. This mode adds no extra GhostPay fee.',
   P13_MODE_FHE_FEES_2: 'The first use downloads encryption key files of about 50 MB.',
   P13_MODE_FHE_FEES_3: 'Network gas applies.',
@@ -73,11 +79,13 @@ export const P13_COPY = {
     'A payment can silently transfer 0 if the payer balance was too low. Only decrypting the received amount confirms payment.',
   P13_MODE_FHE_DETAIL_3: 'The owner of the input verifier contract can change its signer set.',
   P13_MODE_FHE_DETAIL_4: 'Wrapping into the confidential token and unwrapping out of it are normal transactions with public amounts.',
+  P13_MODE_FHE_DETAIL_5:
+    'Paying approves the router to move your confidential balance for a short, capped time of at most 15 minutes. The approval then ends on its own.',
   P13_MODE_FHE_UNAVAILABLE:
     'Confidential amount preparation is turned off in this build. The Zama route has no pinned contract manifest and has only been run against test doubles.',
   P13_MODE_ZK_TITLE: 'Shielded pool (test pool, not wired into the app)',
   P13_MODE_ZK_SUMMARY:
-    'Deposits into a shielded test pool and withdraws with a zero-knowledge proof, which breaks the on-chain link between a deposit and a withdrawal for a small test crowd.',
+    'Deposits into a shielded test pool and withdraws with a zero-knowledge proof, so a withdrawal is hidden among the deposits of a small test crowd, and timing and matching amounts can narrow it.',
   P13_MODE_ZK_PROTECTS_1:
     'The link between a deposit and a later withdrawal is hidden among the deposits of a small test crowd.',
   P13_MODE_ZK_PUBLIC_1: 'Deposit value and depositor address.',

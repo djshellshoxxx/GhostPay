@@ -1,13 +1,13 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { decodeFunctionData, type Hex } from 'viem';
 import { ROUTER_ABI, TOKEN_ABI } from './abi.js';
-import { CT1_INFO, ZamaBackend, type ZamaSdkPort, type ZamaSession } from './backends/zama.js';
+import { CT1_INFO, DEFAULT_OPEN_TIMEOUT_MS, ZamaBackend, type ZamaSdkPort, type ZamaSession } from './backends/zama.js';
 import { createZamaSdkPort, loadZamaSdk, type ZamaSdkModules } from './backends/zama-sdk.js';
 import { NOT_PROTECTED_KEYS } from './copy.js';
 import { CtError } from './errors.js';
 import { CT1_MANIFEST, type CtManifest } from './manifest.js';
 import * as zamaChains from '@zama-fhe/sdk/chains';
-import { DEST, NOW, PAYER, ROUTER, STEALTH, STEALTH_KEY, TOKEN, makeSigner, payParams, testFheKey } from './fixtures.testutil.js';
+import { DEST, NOW, PAYER, ROUTER, STEALTH, STEALTH_KEY, TOKEN, makeSigner, payParams, testFheKey, testKeyInUse } from './fixtures.testutil.js';
 import kat from './fixtures/ct1-kat.json' with { type: 'json' };
 
 /** Structurally valid CT-1 evidence for Sepolia from the KAT fixture (computed euint64 handle, input and KMS proofs). */
@@ -93,7 +93,7 @@ describe('CT-1 Zama backend (injected port)', () => {
     const v = await new ZamaBackend(port).userDecrypt({ chainId: 11155111, contract: TOKEN, handle: H, signer });
     expect(v).toBe(777n);
     expect(signer.calls).toBe(1);
-    expect(rec.opens).toEqual([{ chainId: 11155111, stealthKey: STEALTH_KEY }]);
+    expect(rec.opens).toEqual([{ chainId: 11155111, stealthKey: STEALTH_KEY, purpose: 'decrypt' }]);
     expect(rec.closed).toBe(1);
   });
 
@@ -184,6 +184,8 @@ describe('createZamaSdkPort (glue over @zama-fhe/sdk, loader injected)', () => {
           return Promise.resolve({ clearValues: { [H]: 9n }, decryptionProof: PROOF, abiEncodedClearValues: '0x' });
         }),
       },
+      // What the SDK would encrypt under (its key cache): the synthetic bytes testFheKey() pins.
+      relayer: { fetchFheEncryptionKeyBytes: vi.fn(() => testKeyInUse()) },
       terminate: vi.fn(() => calls['terminate']?.push(1)),
     };
     const modules = {
@@ -231,7 +233,7 @@ describe('createZamaSdkPort (glue over @zama-fhe/sdk, loader injected)', () => {
     expect(calls['encrypt']?.[0]).toEqual({ values: [{ type: 'euint64', value: 5n }], contractAddress: ROUTER, userAddress: PAYER });
     expect(await s.decryptValue({ handle: H, contractAddress: TOKEN })).toBe(42n);
     expect(await s.decryptPublic(H)).toEqual({ cleartext: 9n, decryptionProof: PROOF });
-    s.close();
+    await s.close();
     expect(zama.terminate).toHaveBeenCalledTimes(1);
   });
 
@@ -261,7 +263,8 @@ describe('createZamaSdkPort (glue over @zama-fhe/sdk, loader injected)', () => {
     const port = createZamaSdkPort({ rpcUrls: { 11155111: 'http://rpc.invalid' }, runtime: 'web', load: () => Promise.resolve(modules), fheKey: testFheKey() });
     const s = await port.open({ chainId: 11155111 });
     await expect(s.decryptValue({ handle: H, contractAddress: TOKEN })).rejects.toMatchObject({ code: 'DECRYPT_FAILED' });
-    await expect(s.encrypt({ contractAddress: ROUTER, userAddress: PAYER, value: 1n })).rejects.toMatchObject({ code: 'DECRYPT_FAILED' });
+    // An encryption-side failure is BACKEND_UNAVAILABLE (as the port documents), not an ACL-style DECRYPT_FAILED.
+    await expect(s.encrypt({ contractAddress: ROUTER, userAddress: PAYER, value: 1n })).rejects.toMatchObject({ code: 'BACKEND_UNAVAILABLE', message: 'encryption returned no handle' });
   });
 
   it('the real loader resolves all pinned SDK entry points (no network)', async () => {
@@ -272,5 +275,169 @@ describe('createZamaSdkPort (glue over @zama-fhe/sdk, loader injected)', () => {
       expect(m.chains.sepolia.id).toBe(11155111);
       expect(m.relayer.make()).toBeDefined();
     }
+  });
+});
+
+/** Collects unhandled rejections (a rejecting promise nobody awaits) while a test runs. */
+function trackUnhandled(): { seen: unknown[]; stop: () => void } {
+  const seen: unknown[] = [];
+  const h = (r: unknown): void => {
+    seen.push(r);
+  };
+  process.on('unhandledRejection', h);
+  return { seen, stop: () => process.off('unhandledRejection', h) };
+}
+const flush = async (): Promise<void> => {
+  for (let i = 0; i < 3; i++) await new Promise<void>((r) => setImmediate(r));
+};
+
+describe('withSession: an asynchronous close is awaited and contained', () => {
+  it('a close that rejects raises no unhandled rejection, shows no raw text and the result survives', async () => {
+    const t = trackUnhandled();
+    try {
+      const { port } = fakePort({ close: () => Promise.reject(new Error('RAW-SDK-ERR key=0xdeadbeef')) });
+      const b = new ZamaBackend(port, PINNED);
+      await expect(b.finalizeUnwrap({ chainId: 11155111, token: TOKEN, requestId: H })).resolves.toBeDefined();
+      await expect(b.userDecrypt({ chainId: 11155111, contract: TOKEN, handle: H, signer: makeSigner() })).resolves.toBe(777n);
+      await flush();
+      expect(t.seen).toEqual([]);
+    } finally {
+      t.stop();
+    }
+  });
+
+  it('the result is returned only after an asynchronous close has finished', async () => {
+    const order: string[] = [];
+    const { port } = fakePort({
+      close: () => new Promise<void>((r) => setTimeout(() => { order.push('closed'); r(); }, 20)),
+    });
+    const b = new ZamaBackend(port, PINNED);
+    await b.userDecrypt({ chainId: 11155111, contract: TOKEN, handle: H, signer: makeSigner() });
+    order.push('returned');
+    expect(order).toEqual(['closed', 'returned']);
+  });
+
+  it('a close that never settles is abandoned after its own short deadline', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const { port } = fakePort({ close: () => new Promise<void>(() => undefined) });
+      const b = new ZamaBackend(port, PINNED);
+      const p = b.userDecrypt({ chainId: 11155111, contract: TOKEN, handle: H, signer: makeSigner() });
+      await vi.advanceTimersByTimeAsync(10_000);
+      await expect(p).resolves.toBe(777n);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe('withSession: port.open has a deadline', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+  const decrypt = (b: ZamaBackend, signer = makeSigner()) => b.userDecrypt({ chainId: 11155111, contract: TOKEN, handle: H, signer });
+
+  it('a never-resolving open rejects with a fixed BACKEND_UNAVAILABLE and the stealth-key callback returns', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const port: ZamaSdkPort = { open: () => new Promise<ZamaSession>(() => undefined) };
+    const signer = makeSigner();
+    let released = false;
+    const guarded = { ...signer, withKey: <T,>(fn: (k: Hex) => Promise<T>): Promise<T> => signer.withKey(fn).finally(() => { released = true; }) };
+    const p = decrypt(new ZamaBackend(port, PINNED, { openTimeoutMs: 1_000 }), guarded).then(() => undefined, (e: unknown) => e);
+    await vi.advanceTimersByTimeAsync(999);
+    expect(released).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    const err = await p;
+    expect(err).toBeInstanceOf(CtError);
+    expect(err).toMatchObject({ code: 'BACKEND_UNAVAILABLE', message: 'CT-1 SDK session did not open in time' });
+    expect(released).toBe(true);
+    expect(signer.calls).toBe(1);
+  });
+
+  it('applies to every entry point and defaults to DEFAULT_OPEN_TIMEOUT_MS', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const port: ZamaSdkPort = { open: () => new Promise<ZamaSession>(() => undefined) };
+    const b = new ZamaBackend(port, PINNED);
+    const calls = [
+      b.encryptAmount({ chainId: 11155111, contract: ROUTER, user: PAYER, amount: 1n }),
+      decrypt(b),
+      b.finalizeUnwrap({ chainId: 11155111, token: TOKEN, requestId: H }),
+    ].map((p) => p.then(() => 'ok', (e: unknown) => (e as CtError).code));
+    await vi.advanceTimersByTimeAsync(DEFAULT_OPEN_TIMEOUT_MS - 1);
+    let settled = 0;
+    void Promise.all(calls).then(() => { settled = 1; });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(settled).toBe(0);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await Promise.all(calls)).toEqual(['BACKEND_UNAVAILABLE', 'BACKEND_UNAVAILABLE', 'BACKEND_UNAVAILABLE']);
+  });
+
+  it('a session that resolves after the deadline is closed, and a late failure is swallowed', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const t = trackUnhandled();
+    try {
+      const closed = vi.fn();
+      let resolveLate: (s: ZamaSession) => void = () => undefined;
+      let rejectLate: (e: unknown) => void = () => undefined;
+      const { port: inner } = fakePort({ close: closed });
+      const ports: ZamaSdkPort[] = [
+        { open: () => new Promise<ZamaSession>((r) => { resolveLate = r; }) },
+        { open: () => new Promise<ZamaSession>((_r, j) => { rejectLate = j; }) },
+      ];
+      const first = decrypt(new ZamaBackend(ports[0]!, PINNED, { openTimeoutMs: 50 })).then(() => undefined, () => undefined);
+      await vi.advanceTimersByTimeAsync(50);
+      await first;
+      resolveLate(await inner.open({ chainId: 11155111 }));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(closed).toHaveBeenCalledTimes(1);
+      const second = decrypt(new ZamaBackend(ports[1]!, PINNED, { openTimeoutMs: 50 })).then(() => undefined, () => undefined);
+      await vi.advanceTimersByTimeAsync(50);
+      await second;
+      rejectLate(new Error('RAW late failure'));
+      vi.useRealTimers();
+      await flush();
+      expect(t.seen).toEqual([]);
+    } finally {
+      t.stop();
+    }
+  });
+
+  it('bounds only open: a session call slower than the open deadline is not cut off (the SDK has its own request timeout)', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const { port } = fakePort({ decryptValue: () => new Promise<bigint>((r) => setTimeout(() => r(9n), 5_000)) });
+    const p = decrypt(new ZamaBackend(port, PINNED, { openTimeoutMs: 100 }));
+    await vi.advanceTimersByTimeAsync(5_000);
+    await expect(p).resolves.toBe(9n);
+  });
+
+  it('an open that throws synchronously, or fails with a non-Error value, is a fixed CtError', async () => {
+    const notAnError: unknown = 'RAW string';
+    const ports: ZamaSdkPort[] = [
+      { open: () => { throw new Error('RAW sync'); } },
+      { open: () => new Promise<ZamaSession>((_r, reject) => (reject as (e: unknown) => void)(notAnError)) },
+      { open: () => { throw (notAnError as Error); } },
+    ];
+    for (const port of ports) {
+      const err = await decrypt(new ZamaBackend(port, PINNED)).then(() => undefined, (e: unknown) => e);
+      expect(err).toMatchObject({ code: 'DECRYPT_FAILED', message: 'user decryption failed' });
+    }
+  });
+
+  it('a prompt open leaves no timer behind', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const { port } = fakePort();
+    await decrypt(new ZamaBackend(port, PINNED));
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it.each([0, -1, Number.NaN, Number.POSITIVE_INFINITY, 2 ** 31, '100', null])('rejects the invalid openTimeoutMs %s up front', (bad) => {
+    const { port } = fakePort();
+    expect(() => new ZamaBackend(port, PINNED, { openTimeoutMs: bad as never })).toThrow(expect.objectContaining({ code: 'INVALID_INPUT' }));
+  });
+
+  it('accepts a positive finite openTimeoutMs', () => {
+    const { port } = fakePort();
+    expect(() => new ZamaBackend(port, PINNED, { openTimeoutMs: 1 })).not.toThrow();
+    expect(() => new ZamaBackend(port, PINNED, { openTimeoutMs: 2 ** 31 - 1 })).not.toThrow();
   });
 });

@@ -176,3 +176,50 @@ this phase and no hybrid FHE + ZK mode is built; three modes stay (standard, con
 - **P13-24 Copy wording.** `P13_MODE_FHE_PARTIES_3` says "The Zama relayer, run by Zama" instead of "The hosted Zama
   relayer" (docs wording rules); `modeDisclosureDigest` for the FHE mode changes accordingly. No acknowledgement is
   stored anywhere, so nothing is invalidated.
+
+## P13 FHE + ZK qualification, phase E review fixes (2026-12-03)
+
+AI-assisted review with adversarial verification of each finding (not an independent professional audit); finding
+ids refer to the review record in `docs/handoffs/P13_FHE_ZK_QUALIFICATION_20261203.md`.
+
+- **P13-25 FHE key handling (E1-crypto-01/-02/-05, E6-arch-02, E3-bughunt-5/-6).** Pinned key and CRS bytes are
+  always copied into fresh memory (a Node `Buffer.slice` used to alias them). `ZamaSdkPort.open` takes an optional
+  purpose: `decrypt` sessions (user decryption, unwrap finalisation) never load or inject the key and refuse to
+  encrypt, so a key-host outage no longer blocks decryption; an absent or unknown purpose is an encrypting session
+  (fail closed). Before the first encrypt of a pinned session the port reads back, through the SDK's public
+  `relayer.fetchFheEncryptionKeyBytes`, the key and CRS the SDK will actually use and refuses with
+  `MANIFEST_MISMATCH` unless both match the pins; this detects the process-global SDK key cache holding another key.
+  The read-back has only been exercised with fakes. The preset-versus-manifest check also compares the two gateway
+  EIP-712 verifying contracts, which the manifest now records (copied from the `@zama-fhe/sdk` 3.7.1 presets); the
+  pinned CT-1 manifest digest changed accordingly.
+- **P13-26 Bounded waits and session close (E3-bughunt-4/-7).** `port.open` (`openTimeoutMs`, default 5 min) and the
+  pin loader (`loadTimeoutMs`, default 4 min) have deadlines and fail with `BACKEND_UNAVAILABLE`; a session that opens
+  late is closed. `close()` may return a promise; it is awaited, its failure is swallowed without raw text, and a close
+  that never settles is abandoned after 10 s. Calls on an open session rely on the SDK's own request timeout.
+  The encryption path's "no handle returned" is now `BACKEND_UNAVAILABLE`, not `DECRYPT_FAILED` (E3-bughunt-10).
+- **P13-27 Public types (E6-arch-01).** `ZamaSdkModules` is a local structural type, so the published declarations no
+  longer import the optional `@zama-fhe/sdk`; a compile-time test keeps the real SDK modules assignable to it. The new
+  option types and default deadlines are exported.
+- **P13-28 Signed terms use only the verified copy (E1-crypto-03, E4-security-2, E2-protocol-3).** Terms are decoded
+  and verified once into a deep-frozen plain copy; binding, resolution, export and parsing use and return only that
+  copy, so a Proxy cannot change the mode or asset after verification. `assertSettlementMode` settles only a mode that
+  the caller lists and the catalogue's own `selectableModes()` offers, so a caller list can only narrow (today only
+  `standard` passes). Absent terms still mean standard and are not authenticated (P13-19, ADR-0030 gate 11).
+- **P13-29 One transaction settles at most one record (E3-bughunt-1).** In the P13 record store, `verified` and
+  `reverted` need a recorded transaction hash, and per namespace a hash can be held by one record only: the first
+  record to record it claims it by compare-and-set on a claim key (a digest of namespace and hash; value sealed with
+  the record key). Another record is refused with `P13_RECORD_CONFLICT`; the same record may re-observe its hash after
+  a reorg; `importBackup` applies the same rule. Claims are never released, so a claim left by a failed write can only
+  refuse a different record (fails closed). This is local bookkeeping, not proof of on-chain settlement.
+- **P13-30 Mode copy states real dependencies (E2-protocol-2/-4, E4-security-4).** The confidential-amount mode now
+  says that unwrapping needs a live Zama decryption service, that the encryption contracts' owner and pause accounts
+  can pause them, block an address, upgrade them and change decryption signers, that only a handle is on-chain, what
+  the relayer receives when paying, revealing and unwrapping, that an RPC provider is involved, and that paying
+  approves the router for at most 15 minutes. The shielded-pool summary no longer says the on-chain link is broken, and
+  the forbidden-wording filter now refuses "break(s/ing) the (on-chain) link". Mode disclosure digests changed; no
+  stored acknowledgement exists. This supersedes the relayer wording described in P13-24.
+- **P13-31 Qualification scripts fail closed (E6-arch-03/-04, E4-security-5).** `p13-qual-fuzz.mjs` and
+  `mutate-security.mjs` reject unknown flags, missing values and non-positive or non-integer counts (exit 2) before
+  any run or evidence write; threshold checks treat a missing count as a miss. The mutation harness restores the
+  mutated file on SIGINT, SIGTERM, SIGHUP, an uncaught exception or exit, and refuses to write inside the checkout that
+  holds the script (SIGKILL cannot be handled; discard such a copy). Tests: `src/qual-scripts.test.ts`.

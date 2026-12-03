@@ -9,7 +9,7 @@
 //        [--log-dir DIR] [--sequential] [--no-write]
 // Local, synthetic fixtures only; no network access is made by the tests or by this script.
 import { spawn, execFileSync } from 'node:child_process';
-import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -18,17 +18,53 @@ const here = dirname(fileURLToPath(import.meta.url));
 const pkgDir = resolve(here, '..');
 const repoRoot = resolve(pkgDir, '..', '..');
 
-const args = process.argv.slice(2);
-const opt = (name, fallback) => {
-  const i = args.indexOf(`--${name}`);
-  return i >= 0 ? args[i + 1] : fallback;
-};
-const flag = (name) => args.includes(`--${name}`);
+const USAGE =
+  'usage: node scripts/p13-qual-fuzz.mjs [--runs N] [--min-per-property N] [--min-aggregate N] [--date YYYYMMDD] [--log-dir DIR] [--sequential] [--no-write]';
+const VALUE_FLAGS = new Set(['runs', 'min-per-property', 'min-aggregate', 'date', 'log-dir']);
+const BOOLEAN_FLAGS = new Set(['sequential', 'no-write']);
 
-const RUNS = Number(opt('runs', process.env.P13_QUAL_RUNS ?? '100000'));
-const MIN_PER_PROPERTY = Number(opt('min-per-property', '100000'));
-const MIN_AGGREGATE = Number(opt('min-aggregate', '1000000'));
+/** Exit before any vitest run, log directory or evidence file exists. One line, fixed text (no echo of the bad value). */
+function usageError(message) {
+  console.error(`${message}. ${USAGE}`);
+  process.exit(2);
+}
+
+/** Strictly parse argv: known flags only, a value for every value flag, no positional arguments. */
+function parseFlags(argv) {
+  const values = new Map();
+  const flags = new Set();
+  for (let i = 0; i < argv.length; i++) {
+    const t = argv[i];
+    if (!t.startsWith('--')) usageError('unexpected positional argument');
+    const name = t.slice(2);
+    if (BOOLEAN_FLAGS.has(name)) flags.add(name);
+    else if (VALUE_FLAGS.has(name)) {
+      const v = argv[i + 1];
+      if (v === undefined || v === '' || v.startsWith('--')) usageError(`missing value for --${name}`);
+      values.set(name, v);
+      i++;
+    } else usageError('unknown flag');
+  }
+  return { values, flags };
+}
+
+/** A positive safe integer written as plain decimal digits: NaN, Infinity, 0, negatives, fractions and exponents fail. */
+function positiveInt(label, text) {
+  if (typeof text !== 'string' || !/^[1-9][0-9]*$/.test(text)) usageError(`${label} must be a positive integer`);
+  const n = Number(text);
+  if (!Number.isSafeInteger(n)) usageError(`${label} must be a positive integer`);
+  return n;
+}
+
+const { values: cliValues, flags: cliFlags } = parseFlags(process.argv.slice(2));
+const opt = (name, fallback) => cliValues.get(name) ?? fallback;
+const flag = (name) => cliFlags.has(name);
+
+const RUNS = positiveInt('--runs (or P13_QUAL_RUNS)', opt('runs', process.env.P13_QUAL_RUNS ?? '100000'));
+const MIN_PER_PROPERTY = positiveInt('--min-per-property', opt('min-per-property', '100000'));
+const MIN_AGGREGATE = positiveInt('--min-aggregate', opt('min-aggregate', '1000000'));
 const DATE = opt('date', '20261203');
+if (!/^[0-9]{8}$/.test(DATE)) usageError('--date must be YYYYMMDD');
 const LOG_DIR = resolve(opt('log-dir', join(tmpdir(), `p13-qual-${DATE}`)));
 const EVIDENCE_DIR = join(repoRoot, 'docs', 'future', 'modules', 'P13-confidential-amounts', 'evidence');
 
@@ -134,11 +170,12 @@ const repeatedRows = rows.length - byName.size;
 for (const name of Object.keys(CRITICAL)) {
   const p = byName.get(name);
   if (p === undefined) problems.push(`critical property missing from ledger: ${name}`);
-  else if (p.numRuns < MIN_PER_PROPERTY) problems.push(`critical property below ${MIN_PER_PROPERTY}: ${name} ran ${p.numRuns}`);
+  // fail closed: a missing or non-numeric run count is below the bar, never "not below it"
+  else if (!(p.numRuns >= MIN_PER_PROPERTY)) problems.push(`critical property below ${MIN_PER_PROPERTY}: ${name} ran ${p.numRuns}`);
 }
 const aggregate = properties.reduce((a, p) => a + p.runs, 0);
 const criticalAggregate = properties.filter((p) => p.critical).reduce((a, p) => a + p.runs, 0);
-if (aggregate < MIN_AGGREGATE) problems.push(`aggregate ${aggregate} below ${MIN_AGGREGATE}`);
+if (!(aggregate >= MIN_AGGREGATE)) problems.push(`aggregate ${aggregate} below ${MIN_AGGREGATE}`);
 // a repeated row is informational only (collapsed); it is not a threshold failure
 const blocking = problems.filter((p) => !p.startsWith('ledger had'));
 
@@ -197,7 +234,7 @@ if (!flag('no-write')) {
   writeFileSync(join(EVIDENCE_DIR, `fuzz-ledger-${DATE}.md`), md);
 }
 console.log(md);
-if (!existsSync(ledger) || blocking.length > 0) {
+if (blocking.length > 0) {
   console.error(`FAILED: ${blocking.length} problem(s). Logs: ${LOG_DIR}`);
   process.exit(1);
 }

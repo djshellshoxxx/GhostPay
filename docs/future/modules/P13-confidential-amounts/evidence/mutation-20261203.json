@@ -7,6 +7,7 @@
   "command": "node scripts/mutate-security.mjs <detached worktree of HEAD> --label before|after [--killers] --out <file>",
   "perMutantRun": "npx vitest run <mapped test files> --coverage=false --bail=1 (timeout 120 s)",
   "notes": [
+    "T02-sign-lows is not equivalent, despite the harness label. Under @noble/curves 2.4.0, signing with lowS:false gives a high-s signature for about 49% of random digests (2000 sampled). Before the killers, it was killed only by fixture digests that happen to sign to high-s (terms.test.ts 'is deterministic (RFC 6979) and always low-s'); security.mutants.test.ts T02 now checks 64 distinct digests. The harness label in scripts/mutate-security.mjs still says 'expected equivalent' and needs the same correction outside this worker's files.",
     "The mutated copy is a detached worktree of HEAD; the test files at HEAD (not the uncommitted working-tree edits another worker was making) are what the before score measures.",
     "Mutants are deterministic (no seeds). Fuzz properties inside the mapped suites use their own fixed seeds.",
     "Fixed-message assertions (error text) are treated as part of the contract: a mutant that only changes which fixed message is thrown counts as killed by a message assertion."
@@ -2093,7 +2094,7 @@
     {
       "id": "T02-sign-lows",
       "file": "src/future/p13/terms.ts",
-      "mutation": "sign without lowS (noble signs low-s anyway: expected equivalent)",
+      "mutation": "sign without lowS (not equivalent: lowS:false gives a high-s signature for about half of digests; killed before the killers were added only by fixture digests that happen to be high-s)",
       "before": "killed",
       "after": "killed",
       "killedByAfter": [

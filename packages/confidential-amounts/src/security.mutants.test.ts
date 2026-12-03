@@ -301,7 +301,8 @@ describe('zama-sdk.ts killers', () => {
     const { modules } = fakeModules({ encryptedValues: [] });
     const port = createZamaSdkPort({ rpcUrls: { 31337: 'http://rpc.invalid' }, runtime: 'cleartext', load: () => Promise.resolve(modules) });
     const s = await port.open({ chainId: 31337 });
-    expect(await codeOfAsync(s.encrypt(ENC))).toEqual({ code: 'DECRYPT_FAILED', message: 'encryption returned no handle' });
+    // An encryption-side failure: BACKEND_UNAVAILABLE as the port documents (it was DECRYPT_FAILED, an ACL-style code).
+    expect(await codeOfAsync(s.encrypt(ENC))).toEqual({ code: 'BACKEND_UNAVAILABLE', message: 'encryption returned no handle' });
   });
 
   it('S22: a preset address field that is not a string never matches an absent manifest address', async () => {

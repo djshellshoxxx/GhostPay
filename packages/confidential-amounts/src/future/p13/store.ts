@@ -3,8 +3,14 @@
  * Each value is an envelope `GPC1 | version | recordId | revision | sealed`, sealed with AAD = header + namespace, so
  * an envelope cannot be moved to another record, revision or profile namespace undetected. Writes use
  * compare-and-set (two tabs cannot silently overwrite each other). Nothing is ever deleted automatically.
+ *
+ * One transaction hash settles at most one record per namespace: the first record to record a hash claims it with a
+ * compare-and-set on a claim key (`<ns>/tx-<digest>`, not a record key) and any other record is refused
+ * (`P13_RECORD_CONFLICT`). A claim is never released: it may outlive a write that failed after claiming, which only
+ * ever refuses a different record for that hash (fails closed); the claiming record re-claims idempotently.
  */
 import { decodeBase64Url, encodeBase64Url } from '@ghostpay/invoice-schema';
+import { sha256, stringToBytes } from 'viem';
 import { check, fail } from './errors.js';
 import type { RecordSealer } from './cipher.js';
 import { assertTransition, mayHaveEffect, type P13State } from './lifecycle.js';
@@ -44,6 +50,9 @@ export const MAX_STORE_RECORDS = 10_000;
 const NAMESPACE_RE = /^[a-z0-9][a-z0-9:_-]{0,127}$/;
 const RECORD_ID_RE = /^[0-9a-f]{32}$/;
 const B64URL_RE = /^[A-Za-z0-9_-]{1,87456}$/;
+const CLAIM_DOMAIN = 'GhostPay/p13/tx-claim/v1\n';
+/** `verified` and `reverted` are the settled verdicts: they need a recorded transaction hash. */
+const settles = (s: P13State): boolean => s === 'verified' || s === 'reverted';
 
 function equalBytes(a: Uint8Array, b: Uint8Array): boolean {
   if (a.length !== b.length) return false;
@@ -195,11 +204,43 @@ export class ConfidentialRecordStore {
     this.#highWater.set(r.recordId, r.revision);
   }
 
+  /**
+   * Claim key of a transaction hash. The key holds a digest bound to the namespace, so a stored key does not show which
+   * transactions the user paid; the claim value is sealed with an AAD that binds it to this key.
+   */
+  #claimKey(txHash: string): string {
+    return `${this.#namespace}/tx-${sha256(stringToBytes(`${CLAIM_DOMAIN}${this.#namespace}\n${txHash}`)).slice(2)}`;
+  }
+
+  #claimAad(claimKey: string): Uint8Array {
+    return new TextEncoder().encode(`${CLAIM_DOMAIN}${claimKey}`);
+  }
+
+  /**
+   * Claims `txHash` for `recordId` with compare-and-set: exactly one of two racing records wins. Returns true if the
+   * hash is now (or already was) held by `recordId`, false if another record holds it or the claim cannot be read.
+   */
+  async #claimTx(txHash: string, recordId: string): Promise<boolean> {
+    const key = this.#claimKey(txHash);
+    const aad = this.#claimAad(key);
+    const mine = await this.#sealer.seal(aad, hexToBytes(recordId));
+    if (await this.#kv.compareAndSet(key, undefined, mine)) return true;
+    const held = await this.#kv.get(key);
+    if (held === undefined) return false; // vanished between the two calls: let the caller retry rather than assume
+    try {
+      return equalBytes(await this.#sealer.open(aad, held), hexToBytes(recordId));
+    } catch {
+      return false; // unreadable claim: keep it, refuse
+    }
+  }
+
   /** Stores a new record (revision 1, state `prepared`). @throws `P13_RECORD_CONFLICT` if the id exists. */
   public async create(input: ConfidentialRecordV1, guard?: CommitGuard): Promise<RecordSummary> {
     // Validate and store one decoded snapshot, never the caller's object (audit A4).
     const r = decodeRecord(encodeRecord(input));
     check(r.revision === 1 && r.state === 'prepared', 'P13_RECORD_INVALID', 'new records start prepared at revision 1');
+    // A hash is recorded (and claimed) by update only.
+    check(r.evidence?.txHash === undefined, 'P13_RECORD_INVALID', 'new records carry no transaction hash');
     check((await this.#ownKeys()).length < this.#maxRecords, 'P13_RECORD_LIMIT', 'record cap reached');
     const env = await this.#seal(r);
     guard?.();
@@ -221,9 +262,11 @@ export class ConfidentialRecordStore {
 
   /**
    * Applies `patch` if the stored revision equals `expectedRevision` and the lifecycle allows the transition.
-   * `verified` / `reverted` need the matching evidence reason from `interpretEvidence`. The store persists state; it
-   * does not authorise settlement (the gate does).
-   * @throws {P13Error} `P13_RECORD_CONFLICT` (retryable) on a concurrent write; `P13_TRANSITION`.
+   * `verified` / `reverted` need the matching evidence reason from `interpretEvidence` and a recorded transaction hash
+   * (already on the record or in the patch). A hash is claimed for one record per namespace when first recorded and
+   * again when a verdict is filed. The store persists state; it does not authorise settlement (the gate does).
+   * @throws {P13Error} `P13_RECORD_CONFLICT` on a concurrent write (retryable) or when another record holds the
+   * transaction hash (not retryable); `P13_TRANSITION`.
    */
   public async update(
     recordId: string,
@@ -259,6 +302,9 @@ export class ConfidentialRecordStore {
     const evidence = patch.evidence === undefined || knownTx === undefined || patch.evidence.txHash !== undefined
       ? patch.evidence
       : { ...patch.evidence, txHash: knownTx };
+    // A settled verdict needs a hash, from the record or the patch: nothing else can key a duplicate-settlement guard.
+    const txHash = evidence?.txHash;
+    if (settles(patch.state)) check(txHash !== undefined, 'P13_TRANSITION', 'a verdict needs a recorded transaction hash');
     const next: ConfidentialRecordV1 = {
       ...cur,
       revision: cur.revision + 1,
@@ -268,6 +314,10 @@ export class ConfidentialRecordStore {
     };
     const nextEnv = await this.#seal(next);
     guard?.();
+    // Claim on first recording and on a verdict; a carried hash on other transitions (a reorg rollback) is not
+    // re-claimed, so history recorded before claims existed is never blocked from rolling back.
+    if (txHash !== undefined && (knownTx === undefined || settles(patch.state)))
+      check(await this.#claimTx(txHash, recordId), 'P13_RECORD_CONFLICT', 'transaction already belongs to another record');
     const ok = await this.#kv.compareAndSet(key, env, nextEnv);
     if (!ok) fail('P13_RECORD_CONFLICT', 'record changed concurrently', true);
     this.#observe(next);
@@ -362,7 +412,9 @@ export class ConfidentialRecordStore {
    * Restores a backup. Every envelope is opened and validated first (staged); if any fails, nothing is written.
    * A stored record is replaced only by a higher revision of the same plan that keeps its evidence: never by an older
    * or equal revision, another plan under the same id, a branch that drops a possible on-chain effect, or one that
-   * loses a recorded transaction hash (audit A1). Such cases are counted as conflicts and the local copy is kept.
+   * loses a recorded transaction hash (audit A1). A record is also not imported when it is verified or reverted
+   * without a transaction hash, or when another record of this namespace already holds its hash (claimed here as for
+   * `update`). Such cases are counted as conflicts and the local copy is kept.
    */
   public async importBackup(value: unknown): Promise<ImportReport> {
     const b = exactRecord(value, ['schema', 'namespace', 'records'], [], 'P13_RECORD_INVALID');
@@ -391,9 +443,15 @@ export class ConfidentialRecordStore {
     let conflicts = 0;
     for (const { env, record } of staged) {
       const key = this.#key(record.recordId);
+      const incomingTx = record.evidence?.txHash;
+      if (settles(record.state) && incomingTx === undefined) {
+        conflicts += 1;
+        continue;
+      }
       const existing = await this.#kv.get(key);
       if (existing === undefined) {
-        if (await this.#kv.compareAndSet(key, undefined, env)) inserted += 1;
+        if (incomingTx !== undefined && !(await this.#claimTx(incomingTx, record.recordId))) conflicts += 1;
+        else if (await this.#kv.compareAndSet(key, undefined, env)) inserted += 1;
         else conflicts += 1;
         continue;
       }
@@ -411,7 +469,8 @@ export class ConfidentialRecordStore {
           sameLineage(current, record) &&
           (!mayHaveEffect(current.state) || mayHaveEffect(record.state)) &&
           (txHash === undefined || record.evidence?.txHash === txHash);
-        if (safe && (await this.#kv.compareAndSet(key, existing, env))) replacedOlder += 1;
+        const claimed = safe && (incomingTx === undefined || (await this.#claimTx(incomingTx, record.recordId)));
+        if (claimed && (await this.#kv.compareAndSet(key, existing, env))) replacedOlder += 1;
         else conflicts += 1;
       } else if (current.revision === record.revision && !equalBytes(existing, env)) {
         conflicts += 1;

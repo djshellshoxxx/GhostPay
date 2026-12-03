@@ -18,7 +18,7 @@ If this page and `copy.ts` ever differ, `copy.ts` wins.
 |---|---|---|---|
 | Amount on-chain | Public | Encrypted for supported tokens; wrap and unwrap amounts are public | Deposit and withdrawn values are public |
 | Addresses and time | Public | Public | Depositor, recipient and time are public |
-| Who else you rely on | Your RPC provider; a relayer if you use one | Zama coprocessors, the Zama key service (KMS), the Zama relayer, key file hosts | Relayer (optional), RPC provider, association-set publisher, proving-file host |
+| Who else you rely on | Your RPC provider; a relayer if you use one | Zama coprocessors, the Zama key service (KMS), the Zama relayer, key file hosts, your RPC provider, the owner and pause accounts of the Zama encryption contracts | Relayer (optional), RPC provider, association-set publisher, proving-file host |
 | Selectable in this build | **Yes** | No | No |
 
 ## How the mode of an invoice is decided
@@ -98,7 +98,8 @@ contract manifest and has only been run against test doubles.
 
 **What is protected**
 
-- The amount of a supported-token payment is stored encrypted on-chain, so the public cannot read it.
+- The public cannot read the amount of a supported-token payment. Only a reference (handle) is on-chain; the encrypted
+  amount is held by Zama coprocessors.
 - Only addresses the token grants access can ask to decrypt it: the payer, the stealth key holder and, for fee totals,
   the fee recipient. The Zama key service could decrypt any amount if enough of its nodes worked together.
 
@@ -119,14 +120,20 @@ contract manifest and has only been run against test doubles.
 
 - Zama coprocessors compute on the encrypted values. Results are valid only while an honest majority of them behaves.
 - The Zama threshold key-management service (KMS) decrypts values for you.
-- The Zama relayer, run by Zama, sees your stealth address, the handle and your network address when you reveal an
-  amount. *(Reworded from `P13_MODE_FHE_PARTIES_3`.)*
+- The Zama relayer, run by Zama, receives your payer address, the router address and the encrypted amount when you pay.
+  It receives your stealth address and the handle when you reveal an amount, and the handle when you unwrap. It also
+  sees your network address. *(Reworded from `P13_MODE_FHE_PARTIES_3`.)*
 - The hosts that serve the encryption key can see that your device downloaded it.
+- Your RPC provider sees the addresses you query and your network address.
+- The owner and pause accounts of the Zama encryption contracts can pause them, block an address, upgrade them and
+  change the decryption signers. While they are paused, confidential payments and unwraps fail.
 
 **Recovery depends on**
 
 - Your stealth keys and a rescan of chain data find the payments again.
 - Reading an amount again needs a live Zama decryption service.
+- Unwrapping back to the normal token needs a proof from a live Zama decryption service. If it stops, your funds stay
+  in the confidential token.
 - Saved records open only with your local record key.
 
 **Fees and performance**
@@ -147,6 +154,8 @@ standard payment, because that would make the amount public.
   payment.
 - The owner of the input verifier contract can change its signer set.
 - Wrapping into the confidential token and unwrapping out of it are normal transactions with public amounts.
+- Paying approves the router to move your confidential balance for a short, capped time of at most 15 minutes. The
+  approval then ends on its own.
 - Test networks and test tokens only. This code has had no independent security review.
 
 **What is proven and what is not** (from the
@@ -161,8 +170,8 @@ majority of coprocessors. The input proof is part of how this mode works. It is 
 
 ## Shielded pool (test pool, not wired into the app)
 
-Deposits into a shielded test pool and withdraws with a zero-knowledge proof, which breaks the on-chain link between a
-deposit and a withdrawal for a small test crowd.
+Deposits into a shielded test pool and withdraws with a zero-knowledge proof, so a withdrawal is hidden among the
+deposits of a small test crowd, and timing and matching amounts can narrow it.
 
 **Not offered in this build.** The shielded pool is dormant: no app screen uses it and no live contract is pinned in
 this build.

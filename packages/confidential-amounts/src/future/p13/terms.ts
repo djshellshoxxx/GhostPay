@@ -12,6 +12,10 @@
  * Security notes: a valid signature proves control of the signer key, not seller identity or a payment. Absent terms
  * mean a standard payment, but terms that are present and fail are never read as absent. A payer never settles in a
  * mode other than the bound one ({@link assertSettlementMode}).
+ *
+ * Snapshot rule: terms are decoded once into a frozen plain copy (`snapshotTerms`). Verification, binding, export and
+ * mode resolution read only that copy and return copies of it, never the caller's object, so a hostile object (for
+ * example a Proxy) cannot vary between the check and the use.
  */
 import { secp256k1 } from '@noble/curves/secp256k1.js';
 import { keccak_256 } from '@noble/hashes/sha3.js';
@@ -27,7 +31,7 @@ import {
 } from '@ghostpay/invoice-schema';
 import { check, fail, P13Error } from './errors.js';
 import { exactRecord, intIn, matchString } from './strict.js';
-import { isPrivacyModeId, type PrivacyModeDescriptor, type PrivacyModeId } from './modes.js';
+import { isPrivacyModeId, selectableModes, type PrivacyModeDescriptor, type PrivacyModeId } from './modes.js';
 
 /** Domain separation: distinct from `GhostPay.Invoice.v1\0`, `GhostPay/receipt/v1\n` and the merchant-profile domain. */
 export const CONFIDENTIAL_TERMS_DOMAIN = 'GhostPay/confidential-terms/v1\n';
@@ -149,31 +153,52 @@ export function signConfidentialTerms(payload: TermsPayloadInput, signingKey: Ui
 }
 
 /**
- * Type guard: true only for exactly-shaped terms with a valid low-s signature by `signerPublicKey` over the terms
- * domain. False (never a throw) for anything malformed, tampered, high-s, uppercase or carrying unknown keys.
+ * Decodes and verifies `value` once. Returns a deep-frozen plain copy built from the captured own data properties
+ * (exactRecord snapshots), or `undefined` for anything malformed, tampered, high-s, uppercase or carrying unknown keys.
+ * Every later step must use the returned copy and never `value` again.
  */
-export function verifyConfidentialTerms(value: unknown): value is ConfidentialTerms {
+function snapshotTerms(value: unknown): ConfidentialTerms | undefined {
   try {
     const o = exactRecord(value, [...PAYLOAD_KEYS, 'signature'], [], INVALID);
     const payload = validatePayload(Object.fromEntries(PAYLOAD_KEYS.map((key) => [key, o[key]])));
-    if (typeof o['signature'] !== 'string' || !SIGNATURE.test(o['signature'])) return false;
-    return secp256k1.verify(hexToBytes(o['signature']), confidentialTermsDigest(payload), hexToBytes(payload.signerPublicKey), {
+    const signature = o['signature'];
+    if (typeof signature !== 'string' || !SIGNATURE.test(signature)) return undefined;
+    const ok = secp256k1.verify(hexToBytes(signature), confidentialTermsDigest(payload), hexToBytes(payload.signerPublicKey), {
       prehash: false,
       lowS: true,
     });
+    if (!ok) return undefined;
+    return Object.freeze({ ...payload, asset: payload.asset === null ? null : Object.freeze({ ...payload.asset }), signature });
   } catch {
-    return false;
+    return undefined;
   }
 }
 
-/** Deterministic export (canonical JSON) of valid terms. @throws {P13Error} `P13_TERMS_INVALID`. */
+/** The verified snapshot of `value`. @throws {P13Error} `P13_TERMS_INVALID`. */
+function verifiedTerms(value: unknown): ConfidentialTerms {
+  const t = snapshotTerms(value);
+  check(t !== undefined, INVALID, 'terms do not verify');
+  return t;
+}
+
+/**
+ * Type guard: true only for exactly-shaped terms with a valid low-s signature by `signerPublicKey` over the terms
+ * domain. False (never a throw) for anything malformed, tampered, high-s, uppercase or carrying unknown keys.
+ * It only answers the question: use {@link bindTermsToInvoice}, {@link confidentialTermsJson} or
+ * {@link parseConfidentialTerms}, which return what was checked, rather than reading `value` after this returns.
+ */
+export function verifyConfidentialTerms(value: unknown): value is ConfidentialTerms {
+  return snapshotTerms(value) !== undefined;
+}
+
+/** Deterministic export (canonical JSON) of the verified copy of valid terms. @throws {P13Error} `P13_TERMS_INVALID`. */
 export function confidentialTermsJson(terms: ConfidentialTerms): string {
-  check(verifyConfidentialTerms(terms), INVALID, 'terms do not verify');
-  return canonicalize(terms);
+  return canonicalize(verifiedTerms(terms));
 }
 
 /**
  * Parses a terms file: size cap in bytes first, then strict JSON (no duplicate keys, integers only), then verification.
+ * Returns the frozen verified copy.
  * @throws {P13Error} `P13_TERMS_INVALID`.
  */
 export function parseConfidentialTerms(text: string): ConfidentialTerms {
@@ -185,18 +210,18 @@ export function parseConfidentialTerms(text: string): ConfidentialTerms {
   } catch {
     return fail(INVALID, 'terms are not valid JSON');
   }
-  check(verifyConfidentialTerms(parsed), INVALID, 'terms do not verify');
-  return parsed;
+  return verifiedTerms(parsed);
 }
 
 /**
  * Binds verified terms to the invoice they were made for: the invoice signature must verify, the terms signer must be
- * the invoice signer, and the invoice digest and chain must be equal. Returns the bound mode and asset.
+ * the invoice signer, and the invoice digest and chain must be equal. Returns the bound mode and a frozen copy of the
+ * asset, both taken from the verified snapshot of `terms`, never from the caller's object.
  * @throws {P13Error} `P13_TERMS_INVALID` (terms fail), `P13_INVOICE_INCOMPATIBLE` (invoice invalid or its signature
  * fails), `P13_TERMS_MISMATCH` (other signer, invoice or chain).
  */
 export function bindTermsToInvoice(terms: unknown, signedInvoice: SignedInvoice): BoundPrivacyMode {
-  check(verifyConfidentialTerms(terms), INVALID, 'terms do not verify');
+  const t = verifiedTerms(terms);
   let signer: string;
   let digest: string;
   let chainId: number;
@@ -209,15 +234,19 @@ export function bindTermsToInvoice(terms: unknown, signedInvoice: SignedInvoice)
   } catch {
     return fail('P13_INVOICE_INCOMPATIBLE', 'invoice does not verify');
   }
-  check(terms.signerPublicKey === signer, 'P13_TERMS_MISMATCH', 'terms are signed by another key');
-  check(terms.invoiceDigest === digest, 'P13_TERMS_MISMATCH', 'terms are for another invoice');
-  check(terms.chainId === chainId, 'P13_TERMS_MISMATCH', 'terms are for another chain');
-  return Object.freeze({ privacyMode: terms.privacyMode, asset: terms.asset, signerPublicKey: terms.signerPublicKey });
+  check(t.signerPublicKey === signer, 'P13_TERMS_MISMATCH', 'terms are signed by another key');
+  check(t.invoiceDigest === digest, 'P13_TERMS_MISMATCH', 'terms are for another invoice');
+  check(t.chainId === chainId, 'P13_TERMS_MISMATCH', 'terms are for another chain');
+  return Object.freeze({ privacyMode: t.privacyMode, asset: t.asset, signerPublicKey: t.signerPublicKey });
 }
 
 /**
  * The privacy mode an invoice requires: `standard` only when no terms exist (`undefined`). Terms that are present are
  * bound or refused; a failure is never read as "no terms", so a broken or foreign terms object cannot downgrade.
+ *
+ * Limit: absent terms are not authenticated. The signed invoice does not commit to terms existing (its format is
+ * unchanged), so removing the terms in transit makes the invoice standard, and nothing here can tell. Only present
+ * terms are bound; binding their absence needs a field inside what the seller signs.
  * @throws {P13Error} as {@link bindTermsToInvoice}.
  */
 export function resolveInvoicePrivacyMode(signedInvoice: SignedInvoice, terms: unknown): PrivacyModeId {
@@ -228,7 +257,9 @@ export function resolveInvoicePrivacyMode(signedInvoice: SignedInvoice, terms: u
 /**
  * Refuses to settle in anything but the bound mode. Never substitutes: a bound mode that is not selectable is refused
  * (not paid as standard), and an offered mode that differs from the bound one is refused (no downgrade, no upgrade).
- * @param selectable Mode ids or descriptors currently selectable (see `selectableModes`).
+ * Availability is not taken from the caller: a mode is settleable only if it is in `selectable` AND the catalogue's own
+ * `selectableModes(undefined)` offers it, so a list or descriptor that claims more than the catalogue grants is ignored.
+ * @param selectable Mode ids or descriptors the caller offers (normally `selectableModes()`); it can only narrow.
  * @returns The bound mode, when it is offered and selectable.
  * @throws {P13Error} `P13_MODE_UNAVAILABLE`, `P13_MODE_MISMATCH`, `P13_UNSUPPORTED` (unknown mode or list).
  */
@@ -240,7 +271,8 @@ export function assertSettlementMode(
   check(isPrivacyModeId(bound) && isPrivacyModeId(offered), 'P13_UNSUPPORTED', 'unknown privacy mode');
   check(Array.isArray(selectable), 'P13_UNSUPPORTED', 'invalid selectable list');
   const ids = (selectable as readonly unknown[]).map((m) => (typeof m === 'string' ? m : (m as { id?: unknown } | null)?.id));
-  check(ids.includes(bound), 'P13_MODE_UNAVAILABLE', 'the required privacy mode is not available');
+  const available = selectableModes(undefined).map((m) => m.id);
+  check(ids.includes(bound) && available.includes(bound), 'P13_MODE_UNAVAILABLE', 'the required privacy mode is not available');
   check(offered === bound, 'P13_MODE_MISMATCH', 'the offered privacy mode differs from the required one');
   return bound;
 }

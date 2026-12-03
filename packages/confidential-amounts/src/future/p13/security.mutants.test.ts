@@ -14,6 +14,8 @@ import { sampleInvoice } from './fixtures.testutil.js';
 import { modeDisclosureDigest, privacyModes } from './modes.js';
 import {
   MAX_TERMS_JSON_BYTES,
+  assertSettlementMode,
+  bindTermsToInvoice,
   confidentialTermsDigest,
   confidentialTermsJson,
   parseConfidentialTerms,
@@ -117,6 +119,24 @@ describe('terms.ts killers', () => {
     expect(terms(() => parseConfidentialTerms(pad(MAX_TERMS_JSON_BYTES + 1)))).toEqual({ code: 'P13_TERMS_INVALID', message: 'terms too large' });
     // 40 000 two-byte characters: under the cap as UTF-16 units, over it as bytes.
     expect(terms(() => parseConfidentialTerms('é'.repeat(40_000)))).toEqual({ code: 'P13_TERMS_INVALID', message: 'terms too large' });
+  });
+
+  it('T40: settlement availability comes from the catalogue, not from the caller list (E2-protocol-3)', () => {
+    // Kills a mutant that drops the selectableModes(undefined) intersection in assertSettlementMode.
+    expect(terms(() => assertSettlementMode('confidential-fhe', 'confidential-fhe', ['confidential-fhe']))).toEqual({
+      code: 'P13_MODE_UNAVAILABLE',
+      message: 'the required privacy mode is not available',
+    });
+    expect(terms(() => assertSettlementMode('standard', 'standard', ['standard'])).code).toBe('ok');
+  });
+
+  it('T41: binding returns a frozen copy of the verified asset, not the caller object (E1-crypto-03)', () => {
+    // Kills a mutant that returns `terms.asset` from the live object or skips the freeze of the copy.
+    const s = signed();
+    const t = signConfidentialTerms(base(s), SELLER);
+    const bound = bindTermsToInvoice(t, s);
+    expect(bound.asset).not.toBe(t.asset);
+    expect(Object.isFrozen(bound.asset)).toBe(true);
   });
 });
 

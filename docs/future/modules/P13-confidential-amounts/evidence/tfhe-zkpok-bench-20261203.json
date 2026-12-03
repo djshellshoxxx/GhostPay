@@ -206,6 +206,23 @@
     "control_accepted": true,
     "all_negative_rejected": true
   },
+  "run1_negative_rejections": {
+    "source": "Raw output of run 1 (generatedAt 2026-12-03T10:21:24.419Z, node v22.23.5, keys generated in that run). Its iterations and negative block were replaced by run 2, which this file holds. Values are copied without rounding.",
+    "note": "Run 1 recorded correct_control with rejected=true and outcome accepted; run 2 records rejected=false. Only the seven rejection rows are copied here.",
+    "wrong_metadata": [
+      { "label": "wrong contract byte (offset 0)", "rejected": true, "outcome": "Error { kind: InvalidZkProof }", "ms": 1493.9 },
+      { "label": "wrong user byte (offset 20)", "rejected": true, "outcome": "Error { kind: InvalidZkProof }", "ms": 2096.54 },
+      { "label": "wrong chain-id byte (offset 71)", "rejected": true, "outcome": "Error { kind: InvalidZkProof }", "ms": 1861.01 },
+      { "label": "empty metadata", "rejected": true, "outcome": "Error { kind: InvalidZkProof }", "ms": 1635.98 }
+    ],
+    "tampered_bytes": [
+      { "label": "flip low bit of serialized byte 375 of 18794", "rejected": true, "outcome": "Error { kind: InvalidZkProof }", "ms": 1548.43 },
+      { "label": "flip low bit of serialized byte 9397 of 18794", "rejected": true, "outcome": "Error { kind: InvalidZkProof }", "ms": 1639.86 },
+      { "label": "flip low bit of serialized byte 18418 of 18794", "rejected": true, "outcome": "Error { kind: InvalidZkProof }", "ms": 1623.69 }
+    ],
+    "min_ms": 1493.9,
+    "max_ms": 2096.54
+  },
   "process": {
     "peak_rss_mib_final": 411.83,
     "heap_used_mib": 7.95,

@@ -36,7 +36,7 @@ Line numbers are at `402eff33` (unchanged at `118c5bff`). Paths are under `packa
 | Backend applies the input checks on every encryption | `zama.ts:140` (`encryptAmount`, used by `buildPayCalldata` at `zama.ts:152`) | `INPUT_PROOF_INVALID` | |
 | Proof bytes in calldata: non-empty, even-length `0x` hex, at most 65,536 bytes, strings only | `src/calldata.ts:14, 46-50`; applied at `calldata.ts:112` (`encodePayConfidential`) and `:157` (`encodeFinalizeUnwrap`) (P13-17) | `INVALID_INPUT` | `@fhevm/solidity` 0.11.1 `lib/FHE.sol:8598-8609` (an empty proof means handle reuse) |
 | FHE public key and CRS match sha256 pins before they are injected as `fheEncryptionKey`; outside 31337, `encrypt` refuses without pins (P13-18) | `src/backends/zama-sdk.ts:189` (pin shape), `:216-236` (load once, digest checks), `:311` (no pins) | `MANIFEST_MISMATCH`, `BACKEND_UNAVAILABLE` | `@zama-fhe/sdk` 3.7.1 `relayer/fhevm-relayer.ts:106-116`; `@fhevm/sdk` `core/runtime/CoreFhevm-p.js:262-265` |
-| SDK chain preset equals the manifest (id, gateway chain id, ACL, KMS verifier, input verifier, wrappers registry; executor on 31337) | `zama-sdk.ts:255-266`, called at `:281` | `MANIFEST_MISMATCH` | `@zama-fhe/sdk` 3.7.1 `chains/configs.ts:38-49` |
+| SDK chain preset equals the manifest (id, gateway chain id, ACL, KMS verifier, input verifier, wrappers registry, the two gateway EIP-712 verifying contracts since phase E; executor on 31337) | `zama-sdk.ts` `assertPresetMatchesManifest`, called when a session opens | `MANIFEST_MISMATCH` | `@zama-fhe/sdk` 3.7.1 `chains/configs.ts:38-49` |
 | Privacy mode bound to the invoice by signed terms when the terms are present; no downgrade of present terms and no substitution; only `standard` selectable (P13-19). Absent terms are not authenticated: removing them makes the invoice standard (ADR-0030 gate 11) | `src/future/p13/terms.ts:121-122` (digest), `:198-216` (bind), `:223-226` (resolve), `:235-246` (`assertSettlementMode`); `src/future/p13/modes.ts:165-168` (`selectableModes`) | `P13_TERMS_INVALID`, `P13_TERMS_MISMATCH`, `P13_MODE_UNAVAILABLE`, `P13_MODE_MISMATCH` | `packages/invoice-schema` receipts pattern |
 
 ## Tests and commands
@@ -107,7 +107,8 @@ Code at `402eff33`.
   proofs; the `userDecrypt` chain guard; `assertProofBytes` (empty, odd-length and over-cap proofs); odd-length hex;
   over-long handles; the KMS v1 `extraData` length and `contextId` offset; the pinned SDK `telemetry:false` and
   `MemoryStorage`; terms with chain id 0, an unknown mode id (`hybrid`) or an off-curve signer key; and the low-s
-  signing check, which before was only caught by chance.
+  signing check, which before was killed only because the fixture digests happen to sign to a high-s value without
+  `lowS` (about half of digests do); the killer checks 64 digests.
 - Out of scope by design: signature recovery and KMS/coprocessor signer-set checks (GhostPay checks structure only).
 
 ## TFHE ZK-PoK benchmark
@@ -121,7 +122,7 @@ Scripts: `bench/tfhe-zkpok.bench.mjs` (Node) and `bench/tfhe-zkpok.browser.mjs` 
 |---|---|
 | Prove one euint64 input, Node (`ZkComputeLoad.Verify`, n=5) | median 9,212 ms, p95 9,803 ms |
 | Prove, Chromium 158 (n=5) | median 7,026 ms, p95 7,262 ms; 0 external requests |
-| Verify and expand, Node | median 19,530 ms (expansion about 18 s); invalid proof rejected in 1.5 to 2.1 s |
+| Verify and expand, Node | median 19,530 ms (expansion about 18 s); invalid proof rejected in 1.49 to 2.10 s (run 1, `run1_negative_rejections`) and 1.49 to 1.71 s (run 2, `negative`) |
 | Proven list size | 18,794 B (Verify load), 19,374 B (Proof load) |
 | Public key / CRS size | 33,018 B / 4,571,368 B |
 | Node peak RSS | 411.8 MiB |
@@ -157,6 +158,25 @@ permission policy, so the Hardhat suite, the R-1 empty-proof replay test and the
 run (`DEVIATIONS.md` P13-20). R-1 stays unverified: source reading suggests a replay reverts with
 `SenderNotAllowedToUseHandle`, because `fromExternal` runs as an internal library call. Needs owner permission to run
 solc, or a solc 0.8.28 from an approved source.
+
+## Phase E: AI-assisted review and fixes
+
+Six independent AI reviewers (cryptographic implementation, protocol and trust, bug hunt, security and supply chain,
+QA, code and architecture) reviewed `d5c08682..adbaf766`. Each finding above info level was given to two or three
+skeptical verifiers told to refute it (reproduce, scope and source lenses). This is not an independent professional
+audit. Result: 0 critical, 0 high; 19 confirmed, 7 disputed, 9 refuted, 8 info. Full record:
+[`evidence/review-20261203.md`](evidence/review-20261203.md).
+
+- Fixed with fail-first tests: DEVIATIONS P13-25 to P13-31 (key copy, decrypt sessions without the key, key read-back,
+  gateway verifying contracts, deadlines and async close, structural public types, terms snapshot, catalogue-checked
+  settlement mode, one transaction per record, mode copy, script argument checks).
+- Not fixed, documented: absent signed terms are not authenticated (ADR-0030 gate 11, owner decision D3); the register
+  regeneration (`THIRD_PARTY.md`) stays with its owner.
+- Historical findings: all 22 issues of `docs/audits/P13_CONFIDENTIAL_AMOUNTS_QA_20261125.md` have passing regression
+  tests; of the CT-xx items in `docs/remote/privacy-specs/audit-confidential-tokens.md`, 10 remain open as before
+  (owner decisions or live qualification), none regressed.
+- After the fixes: 31 test files, 797 tests pass; coverage 99.27% statements, 96.11% branches, 100% functions,
+  99.87% lines.
 
 ## Remaining professional audit, approval and activation requirements
 

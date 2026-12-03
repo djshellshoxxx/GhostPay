@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { keccak256, type Address, type Hex } from 'viem';
 import * as viemAccounts from 'viem/accounts';
 import { ZamaBackend, type ZamaSdkPort, type ZamaSession } from './backends/zama.js';
@@ -7,7 +7,7 @@ import { CtError } from './errors.js';
 import { CT1_MANIFEST, verifyManifestOnChain, type CtManifest } from './manifest.js';
 import { getBackend } from './registry.js';
 import * as zamaChains from '@zama-fhe/sdk/chains';
-import { DEST, NOW, OTHER, PAYER, ROUTER, STEALTH, TOKEN, makeSigner, payParams, testFheKey } from './fixtures.testutil.js';
+import { DEST, NOW, OTHER, PAYER, ROUTER, STEALTH, TOKEN, makeSigner, payParams, testFheKey, testKeyInUse } from './fixtures.testutil.js';
 import kat from './fixtures/ct1-kat.json' with { type: 'json' };
 
 const CHAINS = [11155111, 31337] as const;
@@ -200,6 +200,7 @@ describe('B5: no raw SDK/viem error (or key material) escapes the CT-1 backend',
         decryptValues: () => Promise.reject(new Error(`relayer rejected permit signed by ${BAD_KEY}`)),
         decryptPublicValues: () => Promise.reject(new Error(`kms said ${BAD_KEY}`)),
       },
+      relayer: { fetchFheEncryptionKeyBytes: () => testKeyInUse() },
       terminate: () => {
         throw new Error(`terminate failed ${BAD_KEY}`);
       },
@@ -247,6 +248,22 @@ describe('B5: no raw SDK/viem error (or key material) escapes the CT-1 backend',
     // success path with a throwing terminate(): the result survives, no raw error
     const ok = new ZamaBackend(port(modules({ decryption: { decryptValues: () => Promise.resolve({ [H]: 3n }), decryptPublicValues: () => Promise.reject(new Error('x')) } })), pinned());
     expect(await ok.userDecrypt({ chainId: 11155111, contract: TOKEN, handle: H, signer: makeSigner() })).toBe(3n);
+  });
+
+  it('user decryption and unwrap finalisation never call the FHE key loader; encryption does, and refuses when it fails', async () => {
+    const load = vi.fn(() => Promise.reject(new Error(`key host down ${BAD_KEY}`)));
+    const m = modules({
+      decryption: { decryptValues: () => Promise.resolve({ [H]: 3n }), decryptPublicValues: () => Promise.resolve({ clearValues: { [H]: 5n }, decryptionProof: katDec(11155111).decryptionProof }) },
+    });
+    const withPins = createZamaSdkPort({ rpcUrls: { 11155111: 'http://rpc.invalid' }, runtime: 'node', load: () => Promise.resolve(m), fheKey: { ...testFheKey(), load } });
+    const b = new ZamaBackend(withPins, pinned());
+    expect(await b.userDecrypt({ chainId: 11155111, contract: TOKEN, handle: H, signer: makeSigner() })).toBe(3n);
+    await expect(b.finalizeUnwrap({ chainId: 11155111, token: TOKEN, requestId: H })).resolves.toBeDefined();
+    expect(load).not.toHaveBeenCalled();
+    const enc = await b.encryptAmount({ chainId: 11155111, contract: ROUTER, user: PAYER, amount: 1n }).catch((e: unknown) => e);
+    expect(enc).toMatchObject({ code: 'BACKEND_UNAVAILABLE', message: 'could not load the pinned FHE key material' });
+    expect(leaks(enc)).toBe(false);
+    expect(load).toHaveBeenCalledTimes(1);
   });
 
   it('ZamaBackend wraps a raw port.open failure and a raw close failure from any port', async () => {

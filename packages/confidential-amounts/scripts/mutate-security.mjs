@@ -12,12 +12,21 @@
  * (`src/security.mutants.test.ts`, `src/future/p13/security.mutants.test.ts`) are copied into the copy and added to the
  * mapped files of their area.
  *
+ * Interrupts: SIGINT, SIGTERM and an uncaught exception restore the file being mutated (the restore also runs from the
+ * process `exit` event) and the harness then exits non-zero (130 / 143 / 1). SIGKILL cannot be caught; if the harness is
+ * killed that way, discard the disposable copy. The harness also refuses to mutate any file that resolves inside the
+ * checkout that holds this script, so a symlinked `src` in the "copy" cannot reach the real sources.
+ *
+ * Exit codes: 0 only when the run completed and no mutant ended as `error` or `invalid`; 2 for a usage error (unknown
+ * option, missing value, empty or unmatched --only); 1 for any other harness failure. Survivors do not change the exit
+ * code (some are documented equivalent mutants); read the summary.
+ *
  * Statuses: killed (a test failed), survived (all mapped tests passed), timeout, error (non-zero exit with no failed
  * test, for example a transform error: counted separately and NOT as killed), invalid (find did not match once).
  */
-import { spawnSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -301,46 +310,198 @@ m('M14-modes-count', MD, T_MODES, "Object.freeze(['standard', 'confidential-fhe'
 export const MUTANTS = M;
 
 // ---------------------------------------------------------------- runner
-function parseArgs(argv) {
+const USAGE = 'usage: mutate-security.mjs <copyRoot> [--out report.json] [--label name] [--killers] [--only id,id]';
+
+/** A usage error: reported with the usage line, exit code 2. */
+class UsageError extends Error {}
+
+export function parseArgs(argv) {
   const a = { root: undefined, out: undefined, label: 'run', killers: false, only: undefined };
   const rest = [...argv];
+  const value = (name) => {
+    const v = rest.shift();
+    if (v === undefined || v === '' || v.startsWith('--')) throw new UsageError(`missing value for ${name}`);
+    return v;
+  };
   while (rest.length > 0) {
     const t = rest.shift();
-    if (t === '--out') a.out = rest.shift();
-    else if (t === '--label') a.label = rest.shift();
+    if (t === '--out') a.out = value('--out');
+    else if (t === '--label') a.label = value('--label');
     else if (t === '--killers') a.killers = true;
-    else if (t === '--only') a.only = new Set((rest.shift() ?? '').split(',').filter(Boolean));
+    else if (t === '--only') {
+      const ids = value('--only').split(',').filter(Boolean);
+      if (ids.length === 0) throw new UsageError('--only needs at least one mutant id');
+      a.only = new Set(ids);
+    } else if (t.startsWith('-')) throw new UsageError('unknown option');
     else if (a.root === undefined) a.root = t;
-    else throw new Error(`unexpected argument: ${t}`);
+    else throw new UsageError('unexpected extra argument');
   }
+  if (a.root === undefined) throw new UsageError('missing <copyRoot>');
   return a;
 }
 
-function runVitest(pkgDir, files) {
-  const t0 = Date.now();
-  const r = spawnSync('npx', ['vitest', 'run', ...files, '--coverage=false', '--bail=1', '--reporter=default'], {
-    cwd: pkgDir,
-    encoding: 'utf8',
-    timeout: TIMEOUT_MS,
-    env: { ...process.env, CI: '1', NO_COLOR: '1', FORCE_COLOR: '0' },
-    maxBuffer: 64 * 1024 * 1024,
-  });
-  const out = `${r.stdout ?? ''}\n${r.stderr ?? ''}`;
-  const ms = Date.now() - t0;
-  if (r.error && r.error.code === 'ETIMEDOUT') return { status: 'timeout', ms, out };
-  if (r.status === 0) return { status: 'survived', ms, out };
-  const failedTests = /Tests\s+\d+ failed|FAIL\s+\S+\.test\.ts|AssertionError|AssertionError|expected .* to /.test(out) && /\bFAIL\b/.test(out);
-  const killedBy = [...out.matchAll(/FAIL\s+(\S+\.test\.ts)/g)].map((x) => x[1]);
-  return { status: failedTests ? 'killed' : 'error', ms, out, killedBy: [...new Set(killedBy)] };
+/** Ids requested with --only that no mutant carries (fixed text, so the ids are the only variable part). */
+export function unknownMutantIds(only) {
+  const known = new Set(M.map((x) => x.id));
+  return [...only].filter((id) => !known.has(id));
 }
 
-function main() {
+// ---- self-mutation guard -------------------------------------------------------------------------------------------
+function gitToplevel(dir) {
+  try {
+    return realpathSync(execFileSync('git', ['-C', dir, 'rev-parse', '--show-toplevel'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim());
+  } catch {
+    return undefined;
+  }
+}
+
+/** Real path of `p` even when it (or its tail) does not exist yet: resolve the nearest existing ancestor. */
+function realpathLoose(p) {
+  const tail = [];
+  let cur = resolve(p);
+  while (!existsSync(cur)) {
+    tail.unshift(basename(cur));
+    const up = dirname(cur);
+    if (up === cur) break;
+    cur = up;
+  }
+  return join(realpathSync(cur), ...tail);
+}
+
+/**
+ * Refuse a path that lies inside the checkout that holds this script (the git toplevel of this file, or the repository
+ * root two levels above the package when git is unavailable). A separate git worktree has its own toplevel and a plain
+ * copy has none, so both are allowed; symlinks are resolved first.
+ */
+export function assertOutsideMainCheckout(path) {
+  const mainTop = gitToplevel(HERE) ?? realpathSync(resolve(MAIN_PKG, '..', '..'));
+  const real = realpathLoose(path);
+  const inside = (dir) => real === dir || real.startsWith(dir.endsWith(sep) ? dir : dir + sep);
+  if (inside(mainTop)) {
+    const ownTop = gitToplevel(dirname(real));
+    if (ownTop === undefined || ownTop === mainTop) throw new Error('refusing to mutate files inside the checkout that holds this script; pass a disposable copy or a separate worktree');
+  }
+}
+
+// ---- restore on interrupt --------------------------------------------------------------------------------------------
+/** Files currently holding a mutant: path -> original text. Restored synchronously on exit, signal or crash. */
+const active = new Map();
+
+function restoreAll() {
+  for (const [path, original] of active) {
+    try {
+      writeFileSync(path, original);
+    } catch {
+      // nothing more can be done here; the exit code is already non-zero on every path that reaches this
+    }
+    active.delete(path);
+  }
+}
+
+/** Write `mutated` to `path` and return a function that restores `original` (idempotent). */
+export function applyMutation(path, mutated, original) {
+  active.set(path, original);
+  writeFileSync(path, mutated);
+  return () => {
+    if (!active.has(path)) return;
+    writeFileSync(path, original);
+    active.delete(path);
+  };
+}
+
+/** Child process groups started by runVitest, killed when the harness is interrupted. */
+const children = new Set();
+let handlersInstalled = false;
+
+export function installRestoreHandlers() {
+  if (handlersInstalled) return;
+  handlersInstalled = true;
+  const killChildren = () => {
+    for (const c of children) {
+      try {
+        process.kill(-c.pid, 'SIGKILL');
+      } catch {
+        // already gone
+      }
+    }
+  };
+  process.on('exit', () => {
+    killChildren();
+    restoreAll();
+  });
+  for (const [sig, code] of [['SIGINT', 130], ['SIGTERM', 143], ['SIGHUP', 129]]) {
+    process.on(sig, () => {
+      console.error(`interrupted by ${sig}; restoring the mutated file`);
+      killChildren();
+      restoreAll();
+      process.exit(code);
+    });
+  }
+  process.on('uncaughtException', (err) => {
+    console.error(`harness error: ${err instanceof Error ? err.message : 'unknown'}`);
+    killChildren();
+    restoreAll();
+    process.exit(1);
+  });
+}
+
+// Asynchronous on purpose: a blocking spawnSync would starve the event loop and defer the signal handlers until the
+// whole run had finished.
+function runVitest(pkgDir, files) {
+  return new Promise((resolveRun) => {
+    const t0 = Date.now();
+    const child = spawn('npx', ['vitest', 'run', ...files, '--coverage=false', '--bail=1', '--reporter=default'], {
+      cwd: pkgDir,
+      env: { ...process.env, CI: '1', NO_COLOR: '1', FORCE_COLOR: '0' },
+      stdio: ['ignore', 'pipe', 'pipe'],
+      detached: true, // own process group, so an interrupt or a timeout can stop npx and the vitest workers together
+    });
+    children.add(child);
+    const MAX = 64 * 1024 * 1024;
+    let out = '';
+    let timedOut = false;
+    const take = (d) => {
+      if (out.length < MAX) out += d;
+    };
+    child.stdout.on('data', take);
+    child.stderr.on('data', take);
+    const timer = setTimeout(() => {
+      timedOut = true;
+      try {
+        process.kill(-child.pid, 'SIGKILL');
+      } catch {
+        // already gone
+      }
+    }, TIMEOUT_MS);
+    const finish = (code) => {
+      clearTimeout(timer);
+      children.delete(child);
+      const ms = Date.now() - t0;
+      if (timedOut) return resolveRun({ status: 'timeout', ms, out });
+      if (code === 0) return resolveRun({ status: 'survived', ms, out });
+      const failedTests = /Tests\s+\d+ failed|FAIL\s+\S+\.test\.ts|AssertionError|AssertionError|expected .* to /.test(out) && /\bFAIL\b/.test(out);
+      const killedBy = [...out.matchAll(/FAIL\s+(\S+\.test\.ts)/g)].map((x) => x[1]);
+      resolveRun({ status: failedTests ? 'killed' : 'error', ms, out, killedBy: [...new Set(killedBy)] });
+    };
+    child.on('error', () => finish(1));
+    child.on('close', (code) => finish(code));
+  });
+}
+
+async function main() {
   const args = parseArgs(process.argv.slice(2));
-  if (args.root === undefined) throw new Error('usage: mutate-security.mjs <copyRoot> [--out report.json] [--label name] [--killers] [--only ids]');
+  if (args.only) {
+    const unknown = unknownMutantIds(args.only);
+    if (unknown.length > 0) throw new UsageError(`--only ids not found: ${unknown.join(', ')}`);
+  }
+  installRestoreHandlers();
   const root = resolve(args.root);
   const pkgDir = join(root, PKG_REL);
+  if (!existsSync(pkgDir)) throw new Error(`not a repository copy: ${pkgDir}`);
   if (realpathSync(pkgDir) === realpathSync(MAIN_PKG)) throw new Error('refusing to mutate the repository that holds this script; pass a disposable copy');
   if (!existsSync(join(pkgDir, SRC.proof))) throw new Error(`not a repository copy: ${pkgDir}`);
+  // Every file that may be written (mutated sources and copied killer tests) must resolve outside the main checkout.
+  for (const rel of new Set([...M.map((x) => x.file), KILLER_GENERAL, KILLER_P13])) assertOutsideMainCheckout(join(pkgDir, rel));
 
   const killerFiles = [];
   if (args.killers) {
@@ -367,7 +528,7 @@ function main() {
 
   // Baseline: all mapped files unmutated must pass.
   const allTests = [...new Set(M.flatMap((x) => withKillers(x.file, x.tests)))];
-  const base = runVitest(pkgDir, allTests);
+  const base = await runVitest(pkgDir, allTests);
   if (base.status !== 'survived') {
     console.error(base.out.slice(-4000));
     throw new Error('baseline run is not green; aborting');
@@ -388,11 +549,11 @@ function main() {
     }
     const mutated = original.slice(0, first) + mu.repl + original.slice(first + mu.find.length);
     let res;
+    const restore = applyMutation(path, mutated, original);
     try {
-      writeFileSync(path, mutated);
-      res = runVitest(pkgDir, withKillers(mu.file, mu.tests));
+      res = await runVitest(pkgDir, withKillers(mu.file, mu.tests));
     } finally {
-      writeFileSync(path, original);
+      restore();
     }
     if (readFileSync(path, 'utf8') !== original) throw new Error(`restore failed for ${mu.file}`);
     results.push({ id: mu.id, file: mu.file, desc: mu.desc, status: res.status, ms: res.ms, killedBy: res.killedBy ?? [], ...(res.status === 'error' ? { note: res.out.slice(-1500) } : {}) });
@@ -418,6 +579,20 @@ function main() {
     mkdirSync(dirname(resolve(args.out)), { recursive: true });
     writeFileSync(resolve(args.out), `${JSON.stringify({ summary, results }, null, 2)}\n`);
   }
+  const survivors = results.filter((r) => r.status === 'survived').map((r) => r.id);
+  if (survivors.length > 0) console.log(`survivors: ${survivors.join(', ')}`);
+  // A mutant that errored (not killed by a test) or was invalid (find no longer matches) is a harness problem, not a pass.
+  const broken = results.filter((r) => r.status === 'error' || r.status === 'invalid').map((r) => r.id);
+  if (broken.length > 0) {
+    console.error(`harness problem: ${broken.length} mutant(s) ended as error or invalid: ${broken.join(', ')}`);
+    process.exitCode = 1;
+  }
 }
 
-if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) main();
+if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main().catch((err) => {
+    const usage = err instanceof UsageError;
+    console.error(`${err instanceof Error ? err.message : 'harness error'}${usage ? `\n${USAGE}` : ''}`);
+    process.exit(usage ? 2 : 1);
+  });
+}

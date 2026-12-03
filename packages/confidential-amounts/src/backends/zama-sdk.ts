@@ -1,27 +1,81 @@
-import { sha256, type Hex } from 'viem';
+import { sha256, type Address, type Hex } from 'viem';
 import { CtError, requireInput, type CtErrorCode } from '../errors.js';
 import { assertCtChain, CT1_MANIFEST, manifestForChain, type CtChainManifest, type CtManifest } from '../manifest.js';
-import type { ZamaSdkPort, ZamaSession } from './zama.js';
+import { assertTimeoutMs, withDeadline, type ZamaSdkPort, type ZamaSession, type ZamaSessionOptions, type ZamaSessionPurpose } from './zama.js';
+
+/**
+ * Opaque relayer entry: produced by {@link ZamaSdkModules.relayer} `make` and `sdk.cleartext`, consumed by
+ * `adapter.createConfig` (`@zama-fhe/sdk` `RelayerConfig`). This package never looks inside it.
+ */
+export type ZamaRelayerConfig = object;
+
+/** The `fheEncryptionKey` relayer option (`@zama-fhe/sdk` `RelayerOptions['fheEncryptionKey']`, the pinned key and CRS). */
+export interface ZamaFheEncryptionKey {
+  readonly publicKeyBytes: { readonly id: string; readonly bytes: Uint8Array };
+  readonly crsBytes: { readonly id: string; readonly capacity: number; readonly bytes: Uint8Array };
+  readonly metadata: { readonly relayerUrl: string; readonly chainId: number };
+}
+
+/** The members of a `@zama-fhe/sdk` `ZamaSDK` instance this package calls. */
+export interface ZamaSdkInstance {
+  /** Client-side encryption of one `euint64` input. */
+  encrypt(p: {
+    values: readonly { type: 'euint64'; value: bigint }[];
+    contractAddress: Address;
+    userAddress: Address;
+  }): Promise<{ encryptedValues: readonly Hex[]; inputProof: Hex }>;
+  readonly decryption: {
+    decryptValues(i: readonly { encryptedValue: Hex; contractAddress: Address }[]): Promise<Readonly<Record<string, unknown>>>;
+    decryptPublicValues(handles: readonly Hex[]): Promise<{ clearValues: Readonly<Record<string, unknown>>; decryptionProof: Hex }>;
+  };
+  /** The single-chain relayer backend; its key read-back is served from the SDK key cache (see {@link createZamaSdkPort}). */
+  readonly relayer: { fetchFheEncryptionKeyBytes(): Promise<unknown> };
+  /** Releases workers and key material. */
+  terminate(): void;
+}
 
 /**
  * The subset of `@zama-fhe/sdk` 3.7.1 this package uses, loaded lazily (CT-SUP-1). Kept as a
  * function so that nothing from `@zama-fhe/*` is imported until a CT-1 session is opened.
+ *
+ * Declared structurally on purpose: `@zama-fhe/sdk` is an optional dependency, so its types must not appear in this
+ * package's published declarations (a consumer without it would fail to typecheck). The adapter itself is still checked
+ * against the real SDK types (see `SdkModules`), and `loadZamaSdk` plus a compile-time assertion in
+ * `zama-sdk.pins.test.ts` check that the real modules satisfy this type. Members are declared with method syntax, so
+ * parameter types are compared bivariantly: the SDK's own option types are deliberately not mirrored here.
  */
 export interface ZamaSdkModules {
   /** `@zama-fhe/sdk` main entry. */
-  readonly sdk: typeof import('@zama-fhe/sdk');
+  readonly sdk: {
+    readonly MemoryStorage: new () => object;
+    readonly ZamaSDK: new (config: never) => ZamaSdkInstance;
+    cleartext(): ZamaRelayerConfig;
+  };
   /** `@zama-fhe/sdk/viem` adapter. */
-  readonly adapter: typeof import('@zama-fhe/sdk/viem');
-  /** `@zama-fhe/sdk/chains` presets. */
-  readonly chains: typeof import('@zama-fhe/sdk/chains');
+  readonly adapter: { createConfig(params: never): object };
+  /** `@zama-fhe/sdk/chains` presets (the SDK `FheChain` records; compared with the manifest at session open). */
+  readonly chains: { readonly sepolia: { readonly id: number }; readonly hardhat: { readonly id: number } };
   /** Relayer factory for the chosen runtime. */
   readonly relayer: {
     /** `options` is `@zama-fhe/sdk` `RelayerOptions` (types-CHepK8MK.d.ts:63-97); only `fheEncryptionKey` is ever set. */
-    readonly make: (options?: import('@zama-fhe/sdk').RelayerOptions) => import('@zama-fhe/sdk').RelayerConfig;
+    make(options?: { readonly fheEncryptionKey?: ZamaFheEncryptionKey | undefined }): ZamaRelayerConfig;
   };
   /** viem core. */
   readonly viem: typeof import('viem');
   /** viem accounts. */
+  readonly accounts: typeof import('viem/accounts');
+}
+
+/**
+ * @internal The same modules typed by the real SDK declarations. Used only inside this file so every call the adapter
+ * makes is checked against `@zama-fhe/sdk`; never referenced by an exported declaration, so it stays out of `dist/*.d.ts`.
+ */
+interface SdkModules {
+  readonly sdk: typeof import('@zama-fhe/sdk');
+  readonly adapter: typeof import('@zama-fhe/sdk/viem');
+  readonly chains: typeof import('@zama-fhe/sdk/chains');
+  readonly relayer: { readonly make: (options?: import('@zama-fhe/sdk').RelayerOptions) => import('@zama-fhe/sdk').RelayerConfig };
+  readonly viem: typeof import('viem');
   readonly accounts: typeof import('viem/accounts');
 }
 
@@ -53,9 +107,18 @@ export interface ZamaFheKeyPins {
   readonly publicKeySha256: Hex;
   /** Expected sha256 of `crs` (32-byte hex, not all zero). */
   readonly crsSha256: Hex;
-  /** Returns the key material. Called once per session. Its errors are never surfaced. */
+  /** Returns the key material. Called once per session that encrypts (never for decrypt-only sessions). Its errors are never surfaced. */
   readonly load: () => Promise<ZamaFheKeyMaterial>;
+  /**
+   * Deadline for {@link ZamaFheKeyPins.load} in milliseconds (positive, finite, at most 2^31-1). Past it the session is
+   * refused with `BACKEND_UNAVAILABLE`. Default {@link DEFAULT_KEY_LOAD_TIMEOUT_MS}: sized for a ~50 MB key download. Keep it
+   * below the `ZamaBackend` `openTimeoutMs`, which also covers module loading and SDK start-up.
+   */
+  readonly loadTimeoutMs?: number;
 }
+
+/** Default deadline of {@link ZamaFheKeyPins.load}: 4 minutes (a ~50 MB download at about 1.7 Mbit/s). */
+export const DEFAULT_KEY_LOAD_TIMEOUT_MS = 240_000;
 
 /** Options of {@link createZamaSdkPort}. */
 export interface ZamaSdkPortOptions {
@@ -70,7 +133,8 @@ export interface ZamaSdkPortOptions {
   /**
    * Pins and loader for the FHE public key and CRS. Required to ENCRYPT outside the local chain with the `node` or
    * `web` runtime; without it such a session can still decrypt (decryption does not use the FHE public key) but
-   * `encrypt` refuses. Ignored for the local chain 31337.
+   * `encrypt` refuses. Only sessions opened to encrypt (`purpose` absent or `encrypt`) load it: decrypt sessions never
+   * call the loader, so a key-host outage cannot block user decryption or unwrap finalisation. Ignored for the local chain 31337.
    */
   readonly fheKey?: ZamaFheKeyPins;
 }
@@ -80,6 +144,14 @@ export interface ZamaSdkPortOptions {
  * session is opened, so the core bundle never contains `@zama-fhe/*`.
  */
 export async function loadZamaSdk(runtime: 'node' | 'web' | 'cleartext'): Promise<ZamaSdkModules> {
+  // Typed by the real SDK declarations and returned as the structural type: tsc fails here if the real modules stop
+  // satisfying `ZamaSdkModules`.
+  const real: SdkModules = await loadSdkModules(runtime);
+  return real;
+}
+
+/** @internal The real modules, typed by the real SDK declarations. */
+async function loadSdkModules(runtime: 'node' | 'web' | 'cleartext'): Promise<SdkModules> {
   const [sdk, adapter, chains, viem, accounts] = await Promise.all([
     import('@zama-fhe/sdk'),
     import('@zama-fhe/sdk/viem'),
@@ -134,7 +206,7 @@ export function createZamaSdkPort(o: ZamaSdkPortOptions): ZamaSdkPort {
   const load = o.load ?? loadZamaSdk;
   const fheKey = snapshotPins(o.fheKey);
   return {
-    async open({ chainId, stealthKey }): Promise<ZamaSession> {
+    async open({ chainId, stealthKey, purpose }: ZamaSessionOptions): Promise<ZamaSession> {
       assertCtChain(chainId, 'ct1-zama');
       const manifest = manifestForChain(chainId, o.manifest ?? CT1_MANIFEST);
       const rpcUrl = o.rpcUrls[chainId];
@@ -142,7 +214,7 @@ export function createZamaSdkPort(o: ZamaSdkPortOptions): ZamaSdkPort {
       if (o.runtime === 'cleartext') requireInput(chainId === 31337, 'cleartext runtime is local-only');
       assertDisclosedRelayer(chainId, manifest.relayerUrl);
       return mapped(
-        () => openSession(load, o.runtime, chainId, rpcUrl, manifest, stealthKey, fheKey),
+        () => openSession(load, o.runtime, chainId, rpcUrl, manifest, stealthKey, fheKey, purpose),
         'BACKEND_UNAVAILABLE',
         'could not start a CT-1 SDK session',
       );
@@ -150,7 +222,11 @@ export function createZamaSdkPort(o: ZamaSdkPortOptions): ZamaSdkPort {
   };
 }
 
-/** The CT-1 relayer origin disclosed to users (`CT1_INFO.relayerOrigin`); kept here to avoid an import cycle. */
+/**
+ * The CT-1 relayer origin disclosed to users, a second literal of `CT1_INFO.relayerOrigin` and of the manifest
+ * `relayerUrl`. Kept as its own constant so that this check does not read the value it guards (the info object a caller
+ * may hold a reference to); `zama.manifest.test.ts` fails if the three ever drift apart.
+ */
 const DISCLOSED_RELAYER_ORIGIN = 'https://relayer.testnet.zama.org';
 
 /**
@@ -193,15 +269,23 @@ function snapshotPins(p: ZamaFheKeyPins | undefined): ZamaFheKeyPins | undefined
   const crsSha256 = digest(p.crsSha256);
   const loader = p.load;
   requireInput(typeof loader === 'function', 'FHE key loader is required');
-  return { publicKeySha256, crsSha256, load: () => loader() };
+  const loadTimeoutMs = p.loadTimeoutMs === undefined ? DEFAULT_KEY_LOAD_TIMEOUT_MS : assertTimeoutMs(p.loadTimeoutMs, 'FHE key loadTimeoutMs');
+  return { publicKeySha256, crsSha256, load: () => loader(), loadTimeoutMs };
 }
 
-/** @internal Checks one loader byte array and returns a private copy (the loader keeps no handle that can change it later). */
+/**
+ * @internal Checks one loader byte array and returns a private copy: fresh memory that the loader's array does not
+ * share. `slice()` is not enough: on a Node `Buffer` (what `fs.readFile` returns) it returns a view onto the same memory,
+ * so the copy is made explicitly and is always a plain `Uint8Array`, whatever subclass the loader returned. The digest
+ * check and the SDK then see the same bytes, and nothing the loader still holds can change them afterwards.
+ */
 function copyKeyBytes(v: unknown): Uint8Array {
   if (!(v instanceof Uint8Array) || v.byteLength === 0 || v.byteLength > MAX_KEY_BYTES) {
     throw new CtError('BACKEND_UNAVAILABLE', 'pinned FHE key material has an unexpected shape');
   }
-  return v.slice();
+  const out = new Uint8Array(v.byteLength);
+  out.set(v);
+  return out;
 }
 
 /** @internal Checks a relayer-assigned key id. */
@@ -218,10 +302,14 @@ function keyId(v: unknown): string {
  * `@zama-fhe/sdk` `RelayerOptions.fheEncryptionKey`). Failures are fixed-text and never carry key bytes or loader errors.
  */
 async function loadPinnedKey(p: ZamaFheKeyPins, chainId: number, relayerUrl: string): Promise<SdkFheKey> {
+  // The loader is caller code (a download from your own store or mirror) with no deadline of its own, so it is bounded
+  // here. A loader that settles after the deadline is ignored: its result is only bytes, there is nothing to release.
+  const expired = new CtError('BACKEND_UNAVAILABLE', 'loading the pinned FHE key material timed out');
   let raw: unknown;
   try {
-    raw = await p.load();
-  } catch {
+    raw = await withDeadline(() => p.load(), p.loadTimeoutMs ?? DEFAULT_KEY_LOAD_TIMEOUT_MS, () => expired);
+  } catch (e) {
+    if (e === expired) throw expired;
     throw new CtError('BACKEND_UNAVAILABLE', 'could not load the pinned FHE key material');
   }
   if (typeof raw !== 'object' || raw === null) {
@@ -241,6 +329,35 @@ async function loadPinnedKey(p: ZamaFheKeyPins, chainId: number, relayerUrl: str
   };
 }
 
+/**
+ * @internal Reads back, through the public `ZamaSDK.relayer.fetchFheEncryptionKeyBytes` (`RelayerSDK`, `@zama-fhe/sdk`
+ * `types-CHepK8MK.d.ts:181`), the key and CRS the SDK will actually encrypt under and requires their sha256 to equal the
+ * pins. The result comes from the SDK key cache (`@fhevm/sdk` `fetchFheEncryptionKeyBytes.js:12-23`: `ensureBytes` then
+ * `resolveBytes`), so with the pinned key installed this is a local read; if an earlier entry won (`FheEncryptionKeyCache-p.js`
+ * `setBytes` returns early when an entry exists) it is that entry, which is exactly what must be refused. This call has no
+ * deadline of its own: an empty cache makes the SDK fetch, under the SDK's own request timeout. Failures are fixed text.
+ */
+async function assertKeyInUse(zama: { readonly relayer: { fetchFheEncryptionKeyBytes(): Promise<unknown> } }, pins: ZamaFheKeyPins): Promise<void> {
+  let raw: unknown;
+  try {
+    raw = await zama.relayer.fetchFheEncryptionKeyBytes();
+  } catch {
+    throw new CtError('BACKEND_UNAVAILABLE', 'could not read back the FHE key material in use');
+  }
+  const r = (typeof raw === 'object' && raw !== null ? raw : {}) as Record<string, unknown>;
+  const bytesOf = (part: unknown): Uint8Array => {
+    const b = typeof part === 'object' && part !== null ? (part as Record<string, unknown>)['bytes'] : undefined;
+    if (!(b instanceof Uint8Array) || b.byteLength === 0 || b.byteLength > MAX_KEY_BYTES) {
+      throw new CtError('BACKEND_UNAVAILABLE', 'FHE key material in use has an unexpected shape');
+    }
+    return b;
+  };
+  const publicKey = bytesOf(r['publicKeyBytes']);
+  const crs = bytesOf(r['crsBytes']);
+  if (sha256(publicKey) !== pins.publicKeySha256) throw new CtError('MANIFEST_MISMATCH', 'FHE public key in use does not match the pinned digest');
+  if (sha256(crs) !== pins.crsSha256) throw new CtError('MANIFEST_MISMATCH', 'FHE CRS in use does not match the pinned digest');
+}
+
 /** @internal Address-or-absent normal form: case-insensitive; absent (`undefined`/`null`) is `null`; a non-string never matches. */
 function addr(v: unknown): string | null {
   if (v === undefined || v === null) return null;
@@ -249,7 +366,10 @@ function addr(v: unknown): string | null {
 
 /**
  * @internal The SDK chain preset supplies the addresses the SDK verifies against, so every one the manifest also records must
- * agree with it (`FheChain` fields, `@zama-fhe/sdk` `index-D1Wtji3m.d.ts:21-55`). The manifest `coprocessor` has a preset
+ * agree with it (`FheChain` fields, `@zama-fhe/sdk` `index-D1Wtji3m.d.ts:21-55`). That includes the two gateway
+ * EIP-712 verifying contracts (`verifyingContractAddressDecryption`, `verifyingContractAddressInputVerification`; the
+ * manifest `gateway` block): the SDK spreads them into the chain it hands to `@fhevm/sdk`, where they are the domains of
+ * the coprocessor and KMS signature checks and of the user-decrypt permit. The manifest `coprocessor` has a preset
  * counterpart only on the local chain (`executorAddress`).
  */
 function assertPresetMatchesManifest(preset: unknown, chainId: number, entry: CtChainManifest): void {
@@ -262,6 +382,8 @@ function assertPresetMatchesManifest(preset: unknown, chainId: number, entry: Ct
     addr(p['kmsContractAddress']) === addr(pr.kmsVerifier) &&
     addr(p['inputVerifierContractAddress']) === addr(pr.inputVerifier) &&
     addr(p['registryAddress']) === addr(pr.wrappersRegistry) &&
+    addr(p['verifyingContractAddressDecryption']) === addr(entry.gateway.decryption) &&
+    addr(p['verifyingContractAddressInputVerification']) === addr(entry.gateway.inputVerification) &&
     (chainId !== 31337 || addr(p['executorAddress']) === addr(pr.coprocessor));
   if (!ok) throw new CtError('MANIFEST_MISMATCH', 'SDK chain preset does not match the pinned manifest');
 }
@@ -275,13 +397,18 @@ async function openSession(
   manifest: CtChainManifest,
   stealthKey: Hex | undefined,
   fheKey: ZamaFheKeyPins | undefined,
+  purpose: ZamaSessionPurpose | undefined,
 ): Promise<ZamaSession> {
-  const m = await load(runtime);
+  const m = (await load(runtime)) as SdkModules;
   const preset = chainId === 11155111 ? m.chains.sepolia : m.chains.hardhat;
   assertPresetMatchesManifest(preset, chainId, manifest);
   // Encryption needs the FHE public key. Outside the local chain it must be pinned, never relayer-named (K-1).
   const keyRequired = runtime !== 'cleartext' && chainId !== 31337;
-  const pinnedKey = keyRequired && fheKey !== undefined ? await loadPinnedKey(fheKey, chainId, manifest.relayerUrl) : undefined;
+  // Decryption never uses the FHE public key or CRS, so a decrypt session neither loads nor injects them: a key host
+  // outage or a ~50 MB read and hash must not block user decryption or unwrap finalisation. Only an explicit `decrypt`
+  // opts out; an absent or unknown purpose is an encrypting session and needs the key (fail closed).
+  const decryptOnly = purpose === 'decrypt';
+  const pinnedKey = keyRequired && !decryptOnly && fheKey !== undefined ? await loadPinnedKey(fheKey, chainId, manifest.relayerUrl) : undefined;
   const chain = { ...preset, network: rpcUrl, relayerUrl: manifest.relayerUrl };
   const viemChain = m.viem.defineChain({
     id: chainId,
@@ -305,13 +432,25 @@ async function openSession(
     telemetry: false,
   });
   const zama = new m.sdk.ZamaSDK(config);
+  // The SDK key cache is process-global and keyed by relayer URL, and it ignores a supplied key when an entry exists. So
+  // the pins checked at open say nothing about the key the SDK will use: read it back once, before the first encrypt.
+  let keyInUse: Promise<void> | undefined;
   return {
     encrypt({ contractAddress, userAddress, value }) {
       return mapped(async () => {
+        if (decryptOnly) throw new CtError('BACKEND_UNAVAILABLE', 'session was opened for decryption only');
         if (keyRequired && pinnedKey === undefined) throw new CtError('BACKEND_UNAVAILABLE', 'FHE public key and CRS are not pinned');
+        if (pinnedKey !== undefined && fheKey !== undefined) {
+          // A failed check is not remembered: the next encrypt checks again.
+          keyInUse ??= assertKeyInUse(zama, fheKey).catch((e: unknown) => {
+            keyInUse = undefined;
+            throw e;
+          });
+          await keyInUse;
+        }
         const r = await zama.encrypt({ values: [{ type: 'euint64', value }], contractAddress, userAddress });
         const handle = r.encryptedValues[0];
-        if (handle === undefined) throw new CtError('DECRYPT_FAILED', 'encryption returned no handle');
+        if (handle === undefined) throw new CtError('BACKEND_UNAVAILABLE', 'encryption returned no handle');
         return { handle, inputProof: r.inputProof };
       }, 'BACKEND_UNAVAILABLE', 'client-side encryption failed');
     },

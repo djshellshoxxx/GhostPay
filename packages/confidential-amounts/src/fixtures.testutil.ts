@@ -71,3 +71,12 @@ export function testFheKey(): ZamaFheKeyPins {
     load: () => Promise.resolve({ publicKeyId: 'pk-id-test', publicKey, crsId: 'crs-id-test', crs }),
   };
 }
+
+/**
+ * What a fake `ZamaSDK.relayer.fetchFheEncryptionKeyBytes` returns for {@link testFheKey}: the key and CRS the SDK would
+ * encrypt under, read back from its cache. The port compares them with the pins before the first encrypt (K-1).
+ */
+export async function testKeyInUse(): Promise<{ publicKeyBytes: { id: string; bytes: Uint8Array }; crsBytes: { id: string; capacity: number; bytes: Uint8Array } }> {
+  const m = await testFheKey().load();
+  return { publicKeyBytes: { id: m.publicKeyId, bytes: m.publicKey }, crsBytes: { id: m.crsId, capacity: 2048, bytes: m.crs } };
+}
