@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { buildDirectPayment, type DirectPaymentInput } from './direct.js';
 import { assertOnlyAllowedTxFields } from './gas.js';
 import { MetadataHardeningError } from './guard.js';
-import { coarsenExpiry } from './invoice.js';
+import { coarsenExpiry, coarsenQuoteExpiry, coarsenQuoteTimestamp } from './invoice.js';
 import { planRelease, RelayerPinning, validateRelayerUrls, type ReleaseOptions } from './release.js';
 import { alignedScanRange, dedupeLogs, pruneSeen, validateRpcRoles, type AlignedScanOptions } from './scan.js';
 import { CANONICAL_ANNOUNCER } from './tags.js';
@@ -508,5 +508,95 @@ describe('Info: coarsenExpiry never returns a time invoice-schema refuses', () =
     }
     expect(err).toBeInstanceOf(MetadataHardeningError);
     expect((err as Error).message).not.toMatch(/[0-9]/);
+  });
+});
+
+describe('EV-4 coarsenQuoteExpiry: the quote expiry no longer gives back the creation second', () => {
+  const c = { chainId: 31337 };
+  /** Result, or the error code of a MetadataHardeningError; anything else is rethrown. */
+  const outcome = (fn: () => number): number | string => {
+    try {
+      return fn();
+    } catch (e) {
+      if (e instanceof MetadataHardeningError) return e.code;
+      throw e;
+    }
+  };
+  /** The three invoice time fields (invoice-schema: expiresAt, quote.timestamp, quote.expiresAt), all coarsened. */
+  const coarseFields = (nowSec: number, quoteTtl: number, invoiceTtl: number, gridSec: number): [number, number, number] => {
+    const o = { chainId: 31337, gridSec };
+    return [coarsenExpiry(nowSec + invoiceTtl, o), coarsenQuoteTimestamp(nowSec, nowSec, o), coarsenQuoteExpiry(nowSec + quoteTtl, o)];
+  };
+
+  it('rounds quote.expiresAt up to the grid', () => {
+    expect(coarsenQuoteExpiry(1_700_000_600, c)).toBe(1_700_002_800);
+    expect(coarsenQuoteExpiry(3600, c)).toBe(3600);
+    expect(coarsenQuoteExpiry(3601, c)).toBe(7200);
+    expect(coarsenQuoteExpiry(0, c)).toBe(0);
+    expect(coarsenQuoteExpiry(1_700_000_601, { ...c, gridSec: 300 })).toBe(1_700_000_700);
+  });
+  it('has the semantics, bounds and errors of coarsenExpiry (same result or same code for any input)', () => {
+    const time = fc.oneof(
+      fc.nat({ max: 253_402_300_799 }),
+      fc.integer({ min: 253_402_300_799 - 86_400, max: Number.MAX_SAFE_INTEGER }),
+      fc.constantFrom<unknown>(-1, 1.5, NaN, Infinity, '5', 5n, null, undefined),
+    );
+    const opts = fc.record({
+      chainId: fc.constantFrom<unknown>(31337, 11155111, 84532, 1, '31337'),
+      gridSec: fc.constantFrom<unknown>(undefined, 1, 60, 3600, 86_400, 0, 86_401, 1.5, '60'),
+    });
+    fc.assert(
+      fc.property(time, opts, (t, o) => {
+        expect(outcome(() => coarsenQuoteExpiry(t as never, o as never))).toBe(outcome(() => coarsenExpiry(t as never, o as never)));
+      }),
+      { seed: 0x6d68, numRuns: 600 },
+    );
+  });
+  it('with all three helpers applied, every invoice time field lands on the grid and the schema order holds', () => {
+    fc.assert(
+      fc.property(
+        fc.integer({ min: 1_600_000_000, max: 4_000_000_000 }),
+        fc.integer({ min: 1, max: 86_400 }),
+        fc.integer({ min: 0, max: 30 * 86_400 }),
+        fc.constantFrom(60, 300, 900, 3600, 86_400),
+        (now, quoteTtl, extra, g) => {
+          const [expiresAt, quoteTimestamp, quoteExpiresAt] = coarseFields(now, quoteTtl, quoteTtl + extra, g);
+          for (const t of [expiresAt, quoteTimestamp, quoteExpiresAt]) expect(t % g).toBe(0);
+          expect(quoteTimestamp).toBeLessThanOrEqual(now);
+          expect(quoteExpiresAt).toBeGreaterThanOrEqual(now + quoteTtl); // never shorter than asked
+          expect(quoteExpiresAt - (now + quoteTtl)).toBeLessThan(g); // at most one grid step longer
+          expect(quoteExpiresAt).toBeGreaterThanOrEqual(quoteTimestamp); // invoice-schema: quote.expiresAt >= quote.timestamp
+          expect(quoteExpiresAt).toBeLessThanOrEqual(expiresAt); // the quote still ends with the invoice
+        },
+      ),
+      { seed: 0x6d68, numRuns: 500 },
+    );
+  });
+  it('with TTLs of whole grid steps, every creation second inside one grid step gives the same three fields', () => {
+    fc.assert(
+      fc.property(
+        fc.integer({ min: 444_444, max: 1_111_111 }),
+        fc.constantFrom(300, 900, 3600),
+        fc.integer({ min: 1, max: 4 }),
+        fc.integer({ min: 0, max: 48 }),
+        fc.nat(),
+        fc.nat(),
+        (k, g, quoteSteps, extraSteps, a, b) => {
+          const step = k * g; // a grid instant; every second strictly after it, up to the next one
+          const at = (n: number): [number, number, number] => coarseFields(step + 1 + (n % (g - 1)), quoteSteps * g, (quoteSteps + extraSteps) * g, g);
+          expect(at(a)).toEqual(at(b));
+        },
+      ),
+      { seed: 0x6d68, numRuns: 500 },
+    );
+    // Example: invoices made 7 s and 41 min 13 s into one hour (hour grid, 1 h quote, 24 h invoice).
+    const t0 = 1_700_002_800; // a whole hour
+    expect(coarseFields(t0 + 7, 3600, 86_400, 3600)).toEqual(coarseFields(t0 + 2473, 3600, 86_400, 3600));
+  });
+  it('documented residual: a TTL that is not a whole grid step still shows the end of the grid step', () => {
+    const t0 = 1_700_002_800;
+    // 10-minute quote at the hour grid: made at :40 the quote ends on the next hour, made at :55 one hour later.
+    expect(coarseFields(t0 + 40 * 60, 600, 86_400, 3600)[2]).toBe(t0 + 3600);
+    expect(coarseFields(t0 + 55 * 60, 600, 86_400, 3600)[2]).toBe(t0 + 7200);
   });
 });

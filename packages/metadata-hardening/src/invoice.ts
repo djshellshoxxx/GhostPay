@@ -148,3 +148,22 @@ export function coarsenQuoteTimestamp(tsSec: number, nowSec: number, opts: Coars
   requireInput(Number.isSafeInteger(tsSec) && tsSec >= 0 && Number.isSafeInteger(nowSec) && tsSec <= nowSec, 'timestamp must be <= now');
   return Number((BigInt(tsSec) / g) * g); // never above `tsSec`, a safe integer
 }
+
+/**
+ * MH-INV-3: rounds `quote.expiresAt` UP to the grid, exactly like {@link coarsenExpiry} (same
+ * result, bounds and errors). Use the grid given to {@link coarsenExpiry} and
+ * {@link coarsenQuoteTimestamp}: an exact quote expiry is `quote.timestamp + TTL`, which gives back
+ * the creation second even when the other two fields are coarsened.
+ *
+ * Cost: the quote stays usable up to one grid step past its requested expiry (a 10-minute quote at
+ * the default hour grid can last up to 70 minutes).
+ *
+ * @remarks With TTLs that are whole grid steps, the three coarsened fields depend only on the grid
+ * step the invoice was made in (unless it was made exactly on a grid second). With any other TTL,
+ * the round-up still shows whether the invoice was made in about the last `TTL mod grid` seconds
+ * of its step.
+ * @throws {MetadataHardeningError} as {@link coarsenExpiry}.
+ */
+export function coarsenQuoteExpiry(requestedSec: number, opts: CoarseTimeOptions): number {
+  return coarsenExpiry(requestedSec, opts);
+}
