@@ -1,8 +1,8 @@
 # P04 browser qualification results (Chromium only)
 
-- Date: 2026-12-03T02:14:29.791Z
+- Date: 2026-12-03T02:30:30.269Z
 - Chromium version (browser.version()): 158.0.8127.36
-- Commit: 87c2dcba53044259435b22b32c7ecb81d49e2561 (src dirty in working tree)
+- Commit: ee709bae0b2d9307f7c49dcb4253c8d2716d0ed4
 - Command: `node packages/encrypted-offline-invoices/browser/qualify.mjs` (bundle built with vite into a non-committed dir; served via Playwright route handler on https://p04.harness.test/, no real network)
 - Overall: **PASS**
 
@@ -73,10 +73,10 @@
 
 | Protection | scrypt N | Desktop prepare | Desktop open | Mobile-emu(4x) prepare | Mobile-emu(4x) open | Mobile max (prep/open) |
 |---|---|---|---|---|---|---|
-| none | n/a | 2 | 1 | 15 | 9 | 15/10 |
-| bearer-key | n/a | 2 | 1 | 16 | 9 | 17/9 |
-| separate-secret | 2^15 | 99 | 104 | 487 | 454 | 557/486 |
-| separate-secret | 2^17 | 443 | 425 | 1639 | 1952 | 1915/1960 |
+| none | n/a | 2 | 1 | 9 | 4 | 12/7 |
+| bearer-key | n/a | 2 | 1 | 10 | 5 | 10/7 |
+| separate-secret | 2^15 | 108 | 108 | 466 | 458 | 508/492 |
+| separate-secret | 2^17 | 456 | 420 | 1967 | 1912 | 2021/1937 |
 
 Reps: desktop 3, mobile-emu 3. The 30 s operation budget is a pass/fail bound; all other numbers are measurements.
 
@@ -102,7 +102,7 @@ No navigation occurs: the envelope is only passed to the provider in memory; `lo
 
 ## Legacy interop (Node WebCrypto/scrypt <-> Chromium)
 
-Node-produced `fiat_quote` envelopes (plain, encrypted, passphrase scrypt 2^15, signer key 7) are opened in the page and must match Node's canonicalDigest (`keccak256:9502b6bb1eaf86104d7f...`); envelopes produced in the page by the P04 provider (none, bearer-key, separate-secret) are opened in Node via invoice-schema `openFragment` and compared. See `legacy:*` and `interop-chromium-to-node:*` rows above.
+Node-produced `fiat_quote` envelopes (plain, encrypted, passphrase scrypt 2^15, signer key 7) are opened in the page and must match Node's canonicalDigest (`keccak256:676843d74e0f8844d0f1...`); envelopes produced in the page by the P04 provider (none, bearer-key, separate-secret) are opened in Node via invoice-schema `openFragment` and compared. See `legacy:*` and `interop-chromium-to-node:*` rows above.
 
 ## Not covered (BLOCKED)
 
