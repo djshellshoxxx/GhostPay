@@ -36,14 +36,14 @@ const STORE_SALT = new TextEncoder().encode('ghostpay/shielded-pool/store/v1');
 const AAD = new TextEncoder().encode('ghostpay/pool-notes/v1');
 
 /**
- * Import-boundary resource bounds. Export refuses anything import would refuse, so a sealed store or
- * seed backup is never an unopenable sole copy. v1 always used a 12-byte IV and a 16-byte salt.
+ * Export-only resource bounds. Earlier v1 exports had no record-count, size or seed-length limit, so
+ * import must not apply these: every v1 export ever written stays openable (no stranded sole copy).
+ * Import checks only what every v1 export satisfied: a 12-byte IV, a 16-byte salt and logN 10..20.
  */
 export const MAX_NOTE_RECORDS = 65_536;
 /** Characters of a sealed note store; ~260 characters per maximal record, base64-expanded. */
 export const MAX_NOTE_STORE_CHARS = 32 * 1024 * 1024;
 export const MAX_SEED_BYTES = 1024;
-const MAX_SEED_BACKUP_CHARS = 4096;
 const IV_BYTES = 12;
 const SALT_BYTES = 16;
 
@@ -79,7 +79,8 @@ async function storeKey(withSeed: WithSeed, usage: KeyUsage[]): Promise<CryptoKe
  * @security Confidentiality of note metadata (values, labels) at rest; secrets are never stored.
  */
 export async function sealNotes(withSeed: WithSeed, records: readonly NoteRecord[], rng: RandomSource = globalThis.crypto): Promise<string> {
-  // Refuse before key derivation or randomness: never seal a store that openNotes would reject.
+  // Refuse before key derivation or randomness: never seal a store that openNotes would reject,
+  // and keep new stores within the export-only bounds.
   if (!Array.isArray(records) || records.length > MAX_NOTE_RECORDS) fail('INVALID_INPUT', 'too many note records');
   let valid: NoteRecord[];
   try {
@@ -93,7 +94,7 @@ export async function sealNotes(withSeed: WithSeed, records: readonly NoteRecord
   const pt = new TextEncoder().encode(JSON.stringify({ v: 1, records: valid }));
   const ct = new Uint8Array(await globalThis.crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: AAD }, key, pt));
   const out = JSON.stringify({ v: 1, iv: b64(iv), ct: b64(ct) });
-  // Parity guard: unreachable while MAX_NOTE_RECORDS maximal records fit within the import bound.
+  // Export-only size guard: unreachable while MAX_NOTE_RECORDS maximal records fit within it.
   /* c8 ignore next */
   if (out.length > MAX_NOTE_STORE_CHARS) fail('INVALID_INPUT', 'note store too large');
   return out;
@@ -106,7 +107,8 @@ export async function sealNotes(withSeed: WithSeed, records: readonly NoteRecord
  */
 export async function openNotes(withSeed: WithSeed, blob: string): Promise<NoteRecord[]> {
   try {
-    if (typeof blob !== 'string' || blob.length > MAX_NOTE_STORE_CHARS) throw new Error('size');
+    // No size or count ceiling: earlier v1 exports had none. Work is linear in the caller-held input.
+    if (typeof blob !== 'string') throw new Error('type');
     const o = JSON.parse(blob) as { v?: unknown; iv?: unknown; ct?: unknown };
     if (typeof o !== 'object' || o === null || o.v !== 1 || typeof o.iv !== 'string' || typeof o.ct !== 'string') throw new Error('shape');
     const iv = unb64(o.iv);
@@ -114,7 +116,7 @@ export async function openNotes(withSeed: WithSeed, blob: string): Promise<NoteR
     const key = await storeKey(withSeed, ['decrypt']);
     const pt = await globalThis.crypto.subtle.decrypt({ name: 'AES-GCM', iv, additionalData: AAD }, key, unb64(o.ct));
     const inner = JSON.parse(new TextDecoder().decode(pt)) as { v?: unknown; records?: unknown };
-    if (typeof inner !== 'object' || inner === null || inner.v !== 1 || !Array.isArray(inner.records) || inner.records.length > MAX_NOTE_RECORDS) throw new Error('shape');
+    if (typeof inner !== 'object' || inner === null || inner.v !== 1 || !Array.isArray(inner.records)) throw new Error('shape');
     return (inner.records as unknown[]).map(validateRecord);
   } catch {
     return fail('STORE_CORRUPT', 'note store could not be opened');
@@ -167,7 +169,7 @@ export async function exportSeedEncrypted(withSeed: WithSeed, passphrase: string
   // Match the minimum accepted by deriveNoteSecrets; do not export unusable recovery material.
   const copy = withSeed((seed) => {
     if (seed.length < 16) fail('INVALID_INPUT', 'seed too short');
-    // Import refuses longer seeds; do not export an unopenable backup.
+    // Export-only bound for new backups; import still accepts longer legacy seeds.
     if (seed.length > MAX_SEED_BYTES) fail('INVALID_INPUT', 'seed too long');
     return Uint8Array.from(seed);
   });
@@ -193,7 +195,9 @@ export async function exportSeedEncrypted(withSeed: WithSeed, passphrase: string
 /** Restores a seed from {@link exportSeedEncrypted}. @throws PoolSdkError `STORE_CORRUPT` on a wrong passphrase or tampering. */
 export async function importSeedEncrypted(blob: string, passphrase: string): Promise<SecretBox> {
   try {
-    if (typeof blob !== 'string' || blob.length > MAX_SEED_BACKUP_CHARS) throw new Error('size');
+    // No size ceiling: earlier v1 exports had no seed-length limit. scrypt cost is bounded by logN and
+    // runs only after the fixed salt/IV lengths are confirmed, so input size adds only linear work.
+    if (typeof blob !== 'string') throw new Error('type');
     const o = JSON.parse(blob) as { v?: unknown; logN?: unknown; salt?: unknown; iv?: unknown; ct?: unknown };
     if (typeof o !== 'object' || o === null || o.v !== 1 || !isSeedBackupLogN(o.logN) || typeof o.salt !== 'string' || typeof o.iv !== 'string' || typeof o.ct !== 'string') throw new Error('shape');
     // Check fixed v1 lengths before spending scrypt memory/time on the input.
@@ -209,7 +213,8 @@ export async function importSeedEncrypted(blob: string, passphrase: string): Pro
     }
     const pt = new Uint8Array(await globalThis.crypto.subtle.decrypt({ name: 'AES-GCM', iv, additionalData: AAD }, key, unb64(o.ct)));
     try {
-      if (pt.length < 16 || pt.length > MAX_SEED_BYTES) throw new Error('seed length');
+      // Seeds under 16 bytes never derived note secrets (deriveNoteSecrets refuses them), so nothing recoverable is lost.
+      if (pt.length < 16) throw new Error('seed length');
       return SecretBox.copyOf(pt, { label: 'pool-seed', wipeSource: false });
     } finally {
       pt.fill(0);

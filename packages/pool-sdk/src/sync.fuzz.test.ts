@@ -75,7 +75,7 @@ describe.each(SEEDS)('seeded append fuzz %#', (seed) => {
         else if (mutation === 'numberBlock') target['blockNumber'] = Number(target['blockNumber']);
         else if (mutation === 'lowBlock') target['blockNumber'] = last;
         else if (mutation === 'highBlock') target['blockNumber'] = toBlock + 1n;
-        else if (mutation === 'logIndex') target['logIndex'] = pick([-1, 0.5, Number.NaN, Number.MAX_SAFE_INTEGER + 1]);
+        else if (mutation === 'logIndex') target['logIndex'] = pick([-1, 0.5, Number.NaN, Number.MAX_SAFE_INTEGER + 1, 1n, '1']);
         else {
           const k = target['kind'] === 'deposit' ? 'commitment' : target['kind'] === 'withdraw' ? 'newCommitment' : pick(['commitment', 'label', 'value']);
           target[k] = SNARK_SCALAR_FIELD + BigInt(Math.floor(rnd() * 3));

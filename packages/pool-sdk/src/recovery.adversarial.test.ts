@@ -6,6 +6,7 @@
  */
 import { getAddress, type Address, type Hex } from 'viem';
 import { describe, expect, it } from 'vitest';
+import { scrypt } from '@noble/hashes/scrypt.js';
 import { PoolSdkError } from './errors.js';
 import { prepareWithdrawal, type PrepareWithdrawArgs } from './flows.js';
 import { MAX_VALUE, SNARK_SCALAR_FIELD } from './field.js';
@@ -237,9 +238,15 @@ describe('note-store resource bounds', () => {
     expect(Object.keys(back[0] as object).sort()).toEqual(Object.keys(VALID).sort());
   });
 
-  it('rejects an oversized envelope before parsing and too many records after authentication', async () => {
-    expect(await asyncCodeOf(() => openNotes(withSeed, ' '.repeat(MAX_NOTE_STORE_CHARS + 1)))).toBe('STORE_CORRUPT');
+  it('bounds new exports only; a larger legacy v1 store still opens', async () => {
     expect(await asyncCodeOf(() => openNotes(withSeed, 5 as never))).toBe('STORE_CORRUPT');
+    expect(await asyncCodeOf(() => openNotes(withSeed, ' '.repeat(MAX_NOTE_STORE_CHARS + 1)))).toBe('STORE_CORRUPT');
+    // Earlier sealNotes had no record-count limit: an authenticated store above the export bound must open.
+    const legacy = await sealRawRecords(new Array<NoteRecord>(MAX_NOTE_RECORDS + 1).fill(VALID));
+    const back = await openNotes(withSeed, legacy);
+    expect(back.length).toBe(MAX_NOTE_RECORDS + 1);
+    expect(back[MAX_NOTE_RECORDS]).toEqual(VALID);
+    // Invalid content is still refused after authentication, whatever the count.
     const many = await sealRawV1({ v: 1, records: new Array<number>(MAX_NOTE_RECORDS + 1).fill(0) });
     expect(await asyncCodeOf(() => openNotes(withSeed, many))).toBe('STORE_CORRUPT');
     const access = (): never => { throw new Error('unexpected seed access'); };
@@ -256,18 +263,35 @@ describe('note-store resource bounds', () => {
 describe('seed backup resource bounds', () => {
   const passphrase = 'synthetic passphrase';
 
-  it('rejects wrong salt or IV lengths and oversized envelopes before key derivation', async () => {
+  it('rejects wrong salt or IV lengths before key derivation and tolerates padded legacy envelopes', async () => {
     const env = JSON.parse(await exportSeedEncrypted(withSeed, passphrase, { logN: 10 })) as Record<string, unknown>;
     const enc = (n: number): string => btoa(String.fromCharCode(...new Uint8Array(n)));
     for (const patch of [{ salt: enc(15) }, { salt: enc(17) }, { salt: enc(4096) }, { iv: enc(11) }, { iv: enc(16) }, { salt: '%%%' }]) {
       expect(await asyncCodeOf(() => importSeedEncrypted(JSON.stringify({ ...env, ...patch }), passphrase))).toBe('STORE_CORRUPT');
     }
-    expect(await asyncCodeOf(() => importSeedEncrypted(`${JSON.stringify(env)}${' '.repeat(4096)}`, passphrase))).toBe('STORE_CORRUPT');
+    // No envelope-size ceiling: earlier exports had none, and size adds only linear work before the fixed-cost KDF.
+    expect(await asyncCodeOf(async () => (await importSeedEncrypted(`${JSON.stringify(env)}${' '.repeat(4096)}`, passphrase)).dispose())).toBe('ok');
     expect(await asyncCodeOf(() => importSeedEncrypted('null', passphrase))).toBe('STORE_CORRUPT');
     expect(await asyncCodeOf(() => importSeedEncrypted(7 as never, passphrase))).toBe('STORE_CORRUPT');
   });
 
-  it('keeps export and import seed-length bounds in parity', async () => {
+  it('imports a legacy backup of a seed longer than the export bound', async () => {
+    // Independent re-implementation of the earlier exporter, which had no seed-length limit.
+    const seed = new Uint8Array(2048).fill(9);
+    const salt = new Uint8Array(16).fill(1);
+    const iv = new Uint8Array(12).fill(2);
+    const raw = scrypt(new TextEncoder().encode(passphrase), salt, { N: 2 ** 10, r: 8, p: 1, dkLen: 32 });
+    const key = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt']);
+    raw.fill(0);
+    const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: new TextEncoder().encode('ghostpay/pool-notes/v1') }, key, seed);
+    const b64 = (u: Uint8Array): string => Buffer.from(u).toString('base64');
+    const blob = JSON.stringify({ v: 1, logN: 10, salt: b64(salt), iv: b64(iv), ct: b64(new Uint8Array(ct)) });
+    expect(blob.length).toBeGreaterThan(2048);
+    const box = await importSeedEncrypted(blob, passphrase);
+    try { expect(box.equals(seed)).toBe(true); } finally { box.dispose(); }
+  });
+
+  it('bounds the seed length of new exports', async () => {
     for (const length of [1024, 1025]) {
       const seed = new Uint8Array(length).fill(5);
       const code = await asyncCodeOf(async () => {

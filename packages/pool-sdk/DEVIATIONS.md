@@ -20,13 +20,18 @@
 9. **Seed backup** (scrypt + AES-GCM) and the random pool seed helper are additions for SP-PAY payers without GhostPay keys.
 10. **No `depositWithPermit` helper.** Only `deposit`; the sponsor/permit path (SP-CON-8) has no client builder here.
 11. **Minimum crowd default 50** is enforced in `prepareWithdrawal` (`CROWD_TOO_SMALL`) unless `crowdConfirmed`.
-12. **Import/export bounds (v1 format unchanged).** `openNotes` refuses envelopes over `MAX_NOTE_STORE_CHARS`, IVs other than
-    12 bytes and more than `MAX_NOTE_RECORDS` records; `importSeedEncrypted` refuses envelopes over 4096 characters, salts
-    other than 16 bytes and IVs other than 12 bytes before scrypt, and seeds over `MAX_SEED_BYTES` (1024). Every v1 export
-    already satisfied these. For sole-copy safety the export side refuses anything import would refuse: `sealNotes`
-    validates every record and the count, and `exportSeedEncrypted` refuses seeds over 1024 bytes.
+12. **Export-only bounds; import stays v1-compatible (format unchanged).** Earlier v1 exports had no record-count,
+    envelope-size or seed-length limit, so import must not add one: `openNotes` and `importSeedEncrypted` check only what
+    every v1 export satisfied, which is a 12-byte IV, a 16-byte salt and `logN` 10..20 (the earlier import's own
+    range). The salt and IV lengths are checked before scrypt. Import still refuses seeds under 16 bytes; those never
+    derived note secrets, so nothing recoverable is lost. New exports are bounded: `sealNotes` refuses more than
+    `MAX_NOTE_RECORDS` (65,536) records or any record `openNotes` would reject, and `exportSeedEncrypted` refuses seeds
+    over `MAX_SEED_BYTES` (1024). Regression tests open a 65,537-record legacy store and a legacy 2048-byte seed backup.
 13. **Partial change-index check.** `prepareWithdrawal` refuses a change index whose nullifier is spent, that matches a
     ragequit or that already holds a deposit (public precommitment). An index used only by a live or zero-value change
-    note is not detectable from public events; the caller must still pass `recoverNotes().nextIndex` from a complete scan.14. **Strict event batch shape.** `SyncedPool.append` refuses, before any mutation, events whose `blockNumber` is not a
-    bigint (a number at a duplicate position would otherwise compare unequal) and ragequits whose commitment, label or
-    value is not a field element (one would otherwise make every later change-index check throw).
+    note is not detectable from public events; the caller must still pass `recoverNotes().nextIndex` from a complete scan.
+14. **Strict event batch shape.** `SyncedPool.append` validates, before sorting or any mutation, that `toBlock` and every
+    `blockNumber` are bigints and every `logIndex` is a safe non-negative integer. Malformed input is therefore
+    `INVALID_INPUT`, never a comparator `TypeError`, and a number block cannot slip past the duplicate-position check. It
+    also refuses ragequits whose commitment, label or value is not a field element; one such ragequit would otherwise make
+    every later change-index check throw.

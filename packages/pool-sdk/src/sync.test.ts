@@ -223,6 +223,8 @@ describe('syncPool', () => {
   });
   it.each([
     -1, 0.5, Number.NaN, Number.POSITIVE_INFINITY, Number.MAX_SAFE_INTEGER + 1,
+    // Mixed bigint/number subtraction in the sort comparator would otherwise throw a TypeError.
+    3n as unknown as number, '3' as unknown as number,
   ])('rejects invalid log index %s before mutation', (logIndex) => {
     const initial = foreignDeposit(1, 3n);
     const next = foreignDeposit(2, 4n);
@@ -276,6 +278,24 @@ describe('syncPool', () => {
     expect(s.events).toEqual([initial]);
     expect(s.tree.root()).toBe(root);
     expect(s.lastBlock).toBe(3n);
+  });
+  it.each([5, '5', undefined])('rejects a non-bigint end block %s before mutation', (toBlock) => {
+    const initial = foreignDeposit(1, 3n);
+    const s = synced([initial], 3n);
+    expect(() => s.append([foreignDeposit(2, 4n)], toBlock as unknown as bigint)).toThrow(PoolSdkError);
+    expect(s.events).toEqual([initial]);
+    expect(s.lastBlock).toBe(3n);
+  });
+  it('rejects a bigint log index in a shared block as INVALID_INPUT, not a comparator TypeError', () => {
+    const s = synced([], 3n);
+    const a = { ...foreignDeposit(1, 4n), logIndex: 2n as unknown as number };
+    const b = foreignDeposit(2, 4n);
+    expect(() => s.append([a, b], 4n)).toThrow(PoolSdkError);
+    expect(s.events).toEqual([]);
+  });
+  it('rejects a non-array batch as INVALID_INPUT', () => {
+    const s = synced([], 3n);
+    expect(() => s.append({} as unknown as PoolEvt[], 4n)).toThrow(PoolSdkError);
   });
   it('allows distinct positions in the same block and reused log indexes in different blocks', () => {
     const first = foreignDeposit(1, 4n);

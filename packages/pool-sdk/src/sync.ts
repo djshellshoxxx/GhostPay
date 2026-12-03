@@ -125,17 +125,24 @@ export class SyncedPool {
 
   /** Appends events (any order) up to `toBlock` and extends the tree. Events outside `(lastBlock, toBlock]` are refused before mutation. */
   public append(events: readonly PoolEvt[], toBlock: bigint): void {
+    if (typeof toBlock !== 'bigint') fail('INVALID_INPUT', 'invalid end block');
+    const batch: unknown = events;
+    if (!Array.isArray(batch)) fail('INVALID_INPUT', 'invalid event batch');
     // Retain snapshots of the primitive-valued event records, not caller-owned objects.
-    const sorted = events.map((e) => ({ ...e })).sort(order);
+    const snapshots = events.map((e) => ({ ...e }));
+    // Validate every position before sorting, so a malformed event is INVALID_INPUT, never a comparator TypeError.
+    // A number blockNumber would also compare unequal to the same bigint and pass the duplicate-position check.
+    for (const e of snapshots) {
+      if (typeof e.blockNumber !== 'bigint') fail('INVALID_INPUT', 'invalid event block number');
+      if (typeof e.logIndex !== 'number' || !Number.isSafeInteger(e.logIndex) || e.logIndex < 0) fail('INVALID_INPUT', 'invalid event log index');
+    }
+    const sorted = snapshots.sort(order);
     // Check the complete batch before modifying the mirror, including the tree's input guards.
     let additions = 0;
     let previous: PoolEvt | undefined;
     for (const e of sorted) {
-      // Without this, a number and a bigint at the same block compare unequal and pass the duplicate-position check.
-      if (typeof e.blockNumber !== 'bigint') fail('INVALID_INPUT', 'invalid event block number');
       if (e.blockNumber <= this.lastBlock) fail('INVALID_INPUT', 'event at or below last synced block');
       if (e.blockNumber > toBlock) fail('INVALID_INPUT', 'event above requested end block');
-      if (!Number.isSafeInteger(e.logIndex) || e.logIndex < 0) fail('INVALID_INPUT', 'invalid event log index');
       // A log index identifies one event within a block, regardless of transaction or event kind.
       if (previous !== undefined && previous.blockNumber === e.blockNumber && previous.logIndex === e.logIndex) fail('INVALID_INPUT', 'duplicate event position');
       previous = e;
