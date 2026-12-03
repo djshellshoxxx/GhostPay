@@ -90,4 +90,3 @@ export function createKeyPossession(secret: Uint8Array, context: StatementContex
     wipe(sig);
   }
 }
-
