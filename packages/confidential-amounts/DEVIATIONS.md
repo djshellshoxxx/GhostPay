@@ -93,3 +93,11 @@ Spec: `docs/future/modules/P13-confidential-amounts/SPEC.md`; record: `.../IMPLE
 - **P13-13 Provenance address rules match the manifest.** `verifyPaymentProvenance` refuses a pinned router, token or
   stealth address that is not a valid EIP-55 checksum or all-lowercase (all-uppercase is refused), and refuses the
   zero address, as `parseAddress`/`parseNonZeroAddress` do (independent review of #840, 2026-12-03).
+- **P13-14 Lead review of #844 (2026-12-03).** (a) `update` makes a recorded `evidence.txHash` permanent: later evidence
+  carries it forward and a different hash is refused (`P13_TRANSITION`), so import (A1) no longer counts a legitimate
+  submitted -> verified/reverted progression as a conflict. (b) The import record cap counts growth only; an import that
+  inserts nothing is allowed in an over-cap store. (c) The SDK port refuses a manifest `relayerUrl` that is not the
+  disclosed HTTPS relayer origin (empty only on the local chain). (d) `interpretEvidence` does not derive its pins: callers
+  must supply router/token from the reviewed manifest and stealth/handle from the stored plan (documented, not enforced
+  in this dormant module). (e) A6 regressions assert structurally that no descriptors are built for oversized input;
+  wall-clock bounds are sanity checks only.

@@ -2,7 +2,7 @@
  * Regression tests for the 2026-11-25 P13 audit (docs/audits/P13_CONFIDENTIAL_AMOUNTS_QA_20261125.md). Each case was
  * written to fail on the pre-fix sources (commit 6b0a4980) and pass after the fix.
  */
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { encodeAbiParameters, encodeEventTopics, getAddress, type Hex } from 'viem';
 import { NOT_PROTECTED_KEYS } from '../../copy.js';
 import { ROUTER_ABI, TOKEN_ABI } from '../../abi.js';
@@ -226,19 +226,31 @@ describe('A6: size checks run before per-element work', () => {
   it('a huge records array is refused quickly with P13_RECORD_LIMIT', async () => {
     const store = new ConfidentialRecordStore(createMemoryKv(), createAesGcmSealer(await generateRecordKey()), NS);
     const huge = new Array<string>(2_000_000).fill('AA');
+    // Structural check (the real regression): the length is refused before any per-element descriptor is built.
+    const descriptors = vi.spyOn(Object, 'getOwnPropertyDescriptors');
     const t0 = performance.now();
     expect(await codeOfAsync(() => store.importBackup({ schema: 'ghostpay.confidential-backup/v1', namespace: NS, records: huge }))).toBe('P13_RECORD_LIMIT');
-    expect(performance.now() - t0).toBeLessThan(250);
+    const calledWithHuge = descriptors.mock.calls.some(([target]) => target === huge);
+    descriptors.mockRestore();
+    expect(calledWithHuge).toBe(false);
+    // Generous sanity bound only; load-dependent timing is not the assertion.
+    expect(performance.now() - t0).toBeLessThan(5_000);
   });
 
   it('an object with many extra keys is refused before descriptors are built', () => {
     const big: Record<string, number> = {};
     for (let i = 0; i < 200_000; i++) big[`k${i}`] = i;
+    const descriptors = vi.spyOn(Object, 'getOwnPropertyDescriptors');
     const t0 = performance.now();
     expect(codeOf(() => exactRecord(big, ['a'], [], 'P13_RECORD_INVALID'))).toBe('P13_RECORD_INVALID');
-    expect(performance.now() - t0).toBeLessThan(250);
+    const called = descriptors.mock.calls.some(([target]) => target === big);
+    descriptors.mockRestore();
+    expect(called).toBe(false);
+    expect(performance.now() - t0).toBeLessThan(5_000);
   });
 });
+
+afterEach(() => { vi.restoreAllMocks(); });
 
 describe('A7, A8, A9: strict edges', () => {
   it('A7: a BOM-prefixed record is not canonical', () => {
@@ -294,5 +306,52 @@ describe('A11: the store cannot rebind a plan to another session epoch', () => {
     await store.create(record());
     expect(await codeOfAsync(() => store.update(ID, 1, { state: 'reviewed', updatedAt: NOW, sessionEpoch: 2 } as never))).toBe('P13_RECORD_INVALID');
     expect((await store.load(ID))?.sessionEpoch).toBe(1);
+  });
+});
+
+describe('#844 review: recorded transaction hash is permanent and the import cap counts growth only', () => {
+  const TX = `0x${'77'.repeat(32)}`;
+  it('carries the submitted hash forward into verified evidence, so a legitimate progression imports as newer', async () => {
+    const sealer = createAesGcmSealer(await generateRecordKey());
+    const a = new ConfidentialRecordStore(createMemoryKv(), sealer, NS);
+    await a.create(record());
+    await walk(a, ID, ['reviewed', 'authorized', 'submitted'], 1, { txHash: TX });
+    const b = new ConfidentialRecordStore(createMemoryKv(), sealer, NS);
+    await b.importBackup(await a.exportBackup());
+    const verified = await b.update(ID, 4, { state: 'verified', updatedAt: NOW, evidence: { reason: 'delivered' } });
+    expect(verified.evidence).toEqual({ txHash: TX, reason: 'delivered' });
+    expect(await a.importBackup(await b.exportBackup())).toMatchObject({ replacedOlder: 1, conflicts: 0 });
+    expect((await a.load(ID))?.state).toBe('verified');
+  });
+
+  it('carries the hash forward into reverted evidence too', async () => {
+    const store = new ConfidentialRecordStore(createMemoryKv(), createAesGcmSealer(await generateRecordKey()), NS);
+    await store.create(record());
+    await walk(store, ID, ['reviewed', 'authorized', 'submitted'], 1, { txHash: TX });
+    expect((await store.update(ID, 4, { state: 'reverted', updatedAt: NOW, evidence: { reason: 'reverted' } })).evidence?.txHash).toBe(TX);
+  });
+
+  it('refuses evidence that would replace the recorded transaction hash', async () => {
+    const store = new ConfidentialRecordStore(createMemoryKv(), createAesGcmSealer(await generateRecordKey()), NS);
+    await store.create(record());
+    await walk(store, ID, ['reviewed', 'authorized', 'submitted'], 1, { txHash: TX });
+    expect(await codeOfAsync(() => store.update(ID, 4, { state: 'verified', updatedAt: NOW, evidence: { txHash: `0x${'88'.repeat(32)}`, reason: 'delivered' } })))
+      .toBe('P13_TRANSITION');
+    expect((await store.load(ID))?.state).toBe('submitted');
+  });
+
+  it('lets an over-cap store import a newer revision that inserts nothing', async () => {
+    const sealer = createAesGcmSealer(await generateRecordKey());
+    const kv = createMemoryKv();
+    const wide = new ConfidentialRecordStore(kv, sealer, NS);
+    for (let i = 1; i <= 4; i++) await wide.create(record({ recordId: i.toString(16).padStart(32, '0') }));
+    const capped = new ConfidentialRecordStore(kv, sealer, NS, { maxRecords: 3 });
+    const other = new ConfidentialRecordStore(createMemoryKv(), sealer, NS);
+    await other.create(record({ recordId: '1'.padStart(32, '0') }));
+    await walk(other, '1'.padStart(32, '0'), ['reviewed']);
+    expect(await capped.importBackup(await other.exportBackup())).toMatchObject({ replacedOlder: 1, inserted: 0 });
+    const fresh = new ConfidentialRecordStore(createMemoryKv(), sealer, NS);
+    await fresh.create(record({ recordId: 'ee'.repeat(16) }));
+    expect(await codeOfAsync(async () => capped.importBackup(await fresh.exportBackup()))).toBe('P13_RECORD_LIMIT');
   });
 });

@@ -5441,3 +5441,12 @@ respective owners. Use disposable fixtures and record only sanitized results.
 ## November 27 audit — approved Pages payment origin
 
 Worker Codex origin, branch `audit/nov27-origin-87060`, base `b890a76603b924829fdbe2b4fb2c5626f0cf4e36`. Own the Pages build origin, lean manifest and wallet gates, smoke origin checks, corresponding workflow arguments, docs and regressions. Preserve the signed manifest, on-chain read-back, shared-testnet decision and explicit local fixture. Acceptance requires zero wallet requests on origin mismatch, working approved-origin payment and manifest-free demo, and an independent post-deployment origin check. Coordinate workflow hunks with the deployment archive worker.
+
+# P13 confidential-amounts audit fixes port — 2026-12-03
+
+Worker: Claude Code session `session_01KtKj8jhVu56dPwVXzJmkdj` (W-L). Branch `privacy/p13-audit-fixes-20261203`, PR #844
+(draft), base main `09af80e3`. Lead `session_01KtKj8js7qBC4HdfskFxjiV` merges.
+Owned paths: `packages/confidential-amounts/**` (audit fixes from #678 and lead-review fixes), its DEVIATIONS/README,
+`docs/audits/P13_CONFIDENTIAL_AMOUNTS_QA_20261125.md`, `docs/handoffs/P13_AUDIT_FIXES_PORT_20261203.md`, this claim.
+Acceptance: package stays dormant (no app importer, shipped manifest pins no contract, mainnet refused); every fix has a
+test that fails without it; full package suite with coverage passes three times locally; thresholds unchanged.

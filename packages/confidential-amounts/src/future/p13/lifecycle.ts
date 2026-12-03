@@ -78,6 +78,9 @@ export interface EvidenceVerdict {
 /**
  * Interprets evidence (P13-A06, A09). `verified` needs a confirmed successful receipt AND a decrypted delivery of at
  * least the expected net; a silent zero transfer or underpayment stays `unknown`, never `verified`.
+ * @security `pinned` is trusted as given. The caller MUST take `router` and `token` from the reviewed manifest entry
+ * (`assertManifestRouter` / `assertManifestToken`) and the record's asset, and `stealth`/`handle` from the stored plan;
+ * never from the announcement or receipt being judged, or an attacker could pin their own contracts.
  */
 export function interpretEvidence(input: EvidenceInput): EvidenceVerdict {
   // Read every field exactly once (audit A4): accessors and unknown keys are refused, amounts must be real SecretAmounts.

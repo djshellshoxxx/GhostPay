@@ -271,3 +271,37 @@ describe('B8: finalizeUnwrap validates the token before opening a relayer sessio
     expect(f.opens).toBe(0);
   });
 });
+
+describe('#844 review: the SDK only contacts the disclosed HTTPS relayer origin', () => {
+  function withRelayer(chainId: 11155111 | 31337, relayerUrl: string): CtManifest {
+    const base = CT1_MANIFEST.chains[String(chainId)];
+    if (base === undefined) throw new Error('fixture chain missing');
+    return { ...CT1_MANIFEST, chains: { ...CT1_MANIFEST.chains, [String(chainId)]: { ...base, relayerUrl } } };
+  }
+  async function openWith(chainId: 11155111 | 31337, relayerUrl: string): Promise<{ code: string; loaded: boolean }> {
+    let loaded = false;
+    const port = createZamaSdkPort({
+      rpcUrls: { [chainId]: 'http://rpc.invalid' }, runtime: 'node', manifest: withRelayer(chainId, relayerUrl),
+      load: () => { loaded = true; return Promise.reject(new Error('stop after load')); },
+    });
+    const err = await port.open({ chainId }).catch((e: unknown) => e);
+    return { code: err instanceof CtError ? err.code : 'other', loaded };
+  }
+
+  it.each(['http://relayer.testnet.zama.org', 'https://relayer.example', 'https://relayer.testnet.zama.org.evil.example', 'not a url'])(
+    'refuses %s before loading the SDK', async (url) => {
+      expect(await openWith(11155111, url)).toEqual({ code: 'INVALID_INPUT', loaded: false });
+    });
+
+  it('refuses an empty relayer outside the local chain and accepts it locally', async () => {
+    expect(await openWith(11155111, '')).toEqual({ code: 'INVALID_INPUT', loaded: false });
+    expect((await openWith(31337, '')).loaded).toBe(true);
+  });
+
+  it('accepts the disclosed origin (CT1_INFO.relayerOrigin)', async () => {
+    const { CT1_INFO } = await import('./backends/zama.js');
+    expect(CT1_INFO.relayerOrigin).not.toBeNull();
+    expect((await openWith(11155111, CT1_INFO.relayerOrigin!)).loaded).toBe(true);
+    expect(CT1_MANIFEST.chains['11155111']?.relayerUrl).toBe(CT1_INFO.relayerOrigin);
+  });
+});

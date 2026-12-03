@@ -251,12 +251,20 @@ export class ConfidentialRecordStore {
     if (patch.state === 'verified') check(patch.evidence?.reason === 'delivered', 'P13_TRANSITION', 'verified needs delivery evidence');
     if (patch.state === 'reverted') check(patch.evidence?.reason === 'reverted', 'P13_TRANSITION', 'reverted needs revert evidence');
     check(Number.isSafeInteger(patch.updatedAt) && patch.updatedAt >= cur.updatedAt, 'P13_RECORD_INVALID', 'time went backwards');
+    // A recorded transaction hash is permanent: later evidence carries it forward and may never replace it, so the
+    // import rule (audit A1) can treat any changed or missing hash as real divergence.
+    const knownTx = cur.evidence?.txHash;
+    if (knownTx !== undefined && patch.evidence?.txHash !== undefined)
+      check(patch.evidence.txHash === knownTx, 'P13_TRANSITION', 'evidence would replace the recorded transaction');
+    const evidence = patch.evidence === undefined || knownTx === undefined || patch.evidence.txHash !== undefined
+      ? patch.evidence
+      : { ...patch.evidence, txHash: knownTx };
     const next: ConfidentialRecordV1 = {
       ...cur,
       revision: cur.revision + 1,
       state: patch.state,
       updatedAt: patch.updatedAt,
-      ...(patch.evidence !== undefined ? { evidence: patch.evidence } : {}),
+      ...(evidence !== undefined ? { evidence } : {}),
     };
     const nextEnv = await this.#seal(next);
     guard?.();
@@ -375,7 +383,8 @@ export class ConfidentialRecordStore {
     check(new Set(ids).size === ids.length, 'P13_RECORD_INVALID', 'duplicate record in backup');
     const present = new Set(await this.#ownKeys());
     const inserts = ids.filter((id) => !present.has(this.#key(id))).length;
-    check(present.size + inserts <= this.#maxRecords, 'P13_RECORD_LIMIT', 'record cap would be exceeded');
+    // Only growth is capped: an import that inserts nothing (e.g. newer revisions) stays allowed in an over-cap store.
+    check(inserts === 0 || present.size + inserts <= this.#maxRecords, 'P13_RECORD_LIMIT', 'record cap would be exceeded');
     let inserted = 0;
     let replacedOlder = 0;
     let keptNewerOrEqual = 0;

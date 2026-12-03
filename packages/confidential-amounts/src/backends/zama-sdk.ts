@@ -98,6 +98,7 @@ export function createZamaSdkPort(o: ZamaSdkPortOptions): ZamaSdkPort {
       const rpcUrl = o.rpcUrls[chainId];
       requireInput(rpcUrl !== undefined && rpcUrl !== '', 'rpcUrl for this chain is required');
       if (o.runtime === 'cleartext') requireInput(chainId === 31337, 'cleartext runtime is local-only');
+      assertDisclosedRelayer(chainId, manifest.relayerUrl);
       return mapped(
         () => openSession(load, o.runtime, chainId, rpcUrl, manifest, stealthKey),
         'BACKEND_UNAVAILABLE',
@@ -105,6 +106,28 @@ export function createZamaSdkPort(o: ZamaSdkPortOptions): ZamaSdkPort {
       );
     },
   };
+}
+
+/** The CT-1 relayer origin disclosed to users (`CT1_INFO.relayerOrigin`); kept here to avoid an import cycle. */
+const DISCLOSED_RELAYER_ORIGIN = 'https://relayer.testnet.zama.org';
+
+/**
+ * The SDK contacts `relayerUrl` directly, so it must be the disclosed origin over HTTPS. Empty is allowed only as the
+ * local (hardhat) preset, which uses no relayer.
+ */
+function assertDisclosedRelayer(chainId: number, relayerUrl: string): void {
+  if (relayerUrl === '') {
+    requireInput(chainId === 31337, 'manifest relayerUrl is required outside the local chain');
+    return;
+  }
+  let url: URL | undefined;
+  try {
+    url = new URL(relayerUrl);
+  } catch {
+    url = undefined;
+  }
+  requireInput(url !== undefined && url.protocol === 'https:' && url.origin === DISCLOSED_RELAYER_ORIGIN,
+    'manifest relayerUrl must be the disclosed HTTPS relayer origin');
 }
 
 /** @internal Builds one SDK instance and wraps it as a {@link ZamaSession}. Raw errors are mapped by the caller. */
