@@ -1,38 +1,49 @@
 /**
- * Export guard for S1 (shared-secret disclosure). Issuing a stealth receipt discloses S, which lets anyone
- * derive the per-payment stealth public key; exporting that stealth private key afterwards would then hand
- * the receipt holder spend authority over the same address. DESIGN.md section 8 (L2) is normative.
+ * Export guard for S1 (shared-secret disclosure), DESIGN.md section 7 (L2), normative.
+ *
+ * A stealth receipt discloses S, so its holder knows h = H(S). Whoever also learns that payment's stealth key
+ * q = p_spend + h recovers p_spend. q controls the same address on every EVM chain, so the guard is keyed on the
+ * stealth address alone, never per chain. Receipt issuance and key export are mutually exclusive per address and the
+ * registry decides that atomically: whichever is marked first wins and the other is refused, in either order.
  */
-import { parseHex } from './encoding.js';
 import { SelectiveDisclosureError, type HexString } from './types.js';
 
+export type IssueMark = 'recorded' | 'already-exported';
+export type ExportMark = 'recorded' | 'already-issued';
+
+/**
+ * App-supplied durable registry. For one address, `markIssued` and `markExported` MUST be atomic with respect to each
+ * other (for example one IndexedDB readwrite transaction per call) and durable before resolving. Each is idempotent
+ * for its own kind. Addresses arrive lowercase.
+ */
 export interface ReceiptIssuanceRegistry {
-  /** Records that a receipt was issued for this stealth address. Must be durable before resolving. */
-  recordIssued(stealthAddress: HexString, chainId: number): Promise<void>;
-  hasIssued(stealthAddress: HexString, chainId: number): Promise<boolean>;
+  /** Marks that a receipt is issued, unless the key was already exported. */
+  markIssued(stealthAddress: HexString): Promise<IssueMark>;
+  /** Marks that the stealth key is exported, unless a receipt was already issued. */
+  markExported(stealthAddress: HexString): Promise<ExportMark>;
 }
 
+const ADDRESS_RE = /^0x[0-9a-fA-F]{40}$/;
 const DEFAULT_CAPACITY = 10_000;
 const MAX_CAPACITY = 1_000_000;
 
-function checkKey(stealthAddress: unknown, chainId: unknown): string {
-  if (
-    parseHex(stealthAddress, 20) === undefined ||
-    typeof chainId !== 'number' ||
-    !Number.isSafeInteger(chainId) ||
-    chainId < 1
-  ) {
+/** Accepts lowercase or checksummed hex and returns the lowercase form; anything else is BAD_INPUT. */
+export function normalizeStealthAddress(stealthAddress: unknown): HexString {
+  if (typeof stealthAddress !== 'string' || !ADDRESS_RE.test(stealthAddress)) {
     throw new SelectiveDisclosureError('BAD_INPUT');
   }
-  return `${chainId}:${stealthAddress as string}`;
+  return stealthAddress.toLowerCase() as HexString;
 }
 
+type Kind = 'issued' | 'exported';
+
 /**
- * Bounded in-memory registry for tests and single-session use only; it is lost on reload. At capacity a new
- * address is refused with `REGISTRY_UNAVAILABLE` (fail closed: never evict, never forget).
+ * Bounded in-memory registry for tests and single-session use only. It is lost on reload, so it does not meet the
+ * durability requirement of a real export path. Single-threaded JS makes each call atomic. At capacity a new address
+ * is refused with REGISTRY_UNAVAILABLE (fail closed: never evict, never forget).
  */
 export class MemoryReceiptIssuanceRegistry implements ReceiptIssuanceRegistry {
-  private readonly keys = new Set<string>();
+  private readonly marks = new Map<string, Kind>();
   private readonly capacity: number;
 
   public constructor(capacity: number = DEFAULT_CAPACITY) {
@@ -42,22 +53,23 @@ export class MemoryReceiptIssuanceRegistry implements ReceiptIssuanceRegistry {
     this.capacity = capacity;
   }
 
-  public recordIssued(stealthAddress: HexString, chainId: number): Promise<void> {
-    try {
-      const k = checkKey(stealthAddress, chainId);
-      if (!this.keys.has(k) && this.keys.size >= this.capacity) {
-        throw new SelectiveDisclosureError('REGISTRY_UNAVAILABLE');
-      }
-      this.keys.add(k);
-      return Promise.resolve();
-    } catch (e) {
-      return Promise.reject(e instanceof Error ? e : new SelectiveDisclosureError('REGISTRY_UNAVAILABLE'));
-    }
+  public markIssued(stealthAddress: HexString): Promise<IssueMark> {
+    return this.mark(stealthAddress, 'issued').then((ok) => (ok ? 'recorded' : 'already-exported'));
   }
 
-  public hasIssued(stealthAddress: HexString, chainId: number): Promise<boolean> {
+  public markExported(stealthAddress: HexString): Promise<ExportMark> {
+    return this.mark(stealthAddress, 'exported').then((ok) => (ok ? 'recorded' : 'already-issued'));
+  }
+
+  /** Resolves true when the address now carries `kind`, false when it already carries the other kind. */
+  private mark(stealthAddress: HexString, kind: Kind): Promise<boolean> {
     try {
-      return Promise.resolve(this.keys.has(checkKey(stealthAddress, chainId)));
+      const key = normalizeStealthAddress(stealthAddress);
+      const current = this.marks.get(key);
+      if (current !== undefined) return Promise.resolve(current === kind);
+      if (this.marks.size >= this.capacity) throw new SelectiveDisclosureError('REGISTRY_UNAVAILABLE');
+      this.marks.set(key, kind);
+      return Promise.resolve(true);
     } catch (e) {
       return Promise.reject(e instanceof Error ? e : new SelectiveDisclosureError('REGISTRY_UNAVAILABLE'));
     }
@@ -65,23 +77,24 @@ export class MemoryReceiptIssuanceRegistry implements ReceiptIssuanceRegistry {
 }
 
 /**
- * MUST be called by any export UX before exporting a per-payment stealth private key.
+ * MUST be called by any export UX before exporting, revealing or sweeping-by-key a per-payment stealth private key.
+ * It atomically reserves the export, after which `createStealthReceipt` refuses that address on every chain.
  *
- * @throws SelectiveDisclosureError EXPORT_BLOCKED if a receipt was issued for the address;
- *   REGISTRY_UNAVAILABLE if the registry throws or answers anything but a boolean (fail closed);
- *   BAD_INPUT for a malformed address or chain id.
+ * @throws SelectiveDisclosureError EXPORT_BLOCKED if a receipt was already issued for the address;
+ *   REGISTRY_UNAVAILABLE if the registry throws or answers anything else (fail closed);
+ *   BAD_INPUT for a malformed target (checked before the registry is consulted).
  */
-export async function assertStealthKeyExportAllowed(
+export async function reserveStealthKeyExport(
   registry: ReceiptIssuanceRegistry,
-  target: { readonly stealthAddress: HexString; readonly chainId: number },
+  target: { readonly stealthAddress: HexString },
 ): Promise<void> {
-  checkKey(target?.stealthAddress, target?.chainId);
-  let issued: unknown;
+  const address = normalizeStealthAddress((target as { stealthAddress?: unknown } | null | undefined)?.stealthAddress);
+  let mark: unknown;
   try {
-    issued = await registry.hasIssued(target.stealthAddress, target.chainId);
+    mark = await registry.markExported(address);
   } catch {
     throw new SelectiveDisclosureError('REGISTRY_UNAVAILABLE');
   }
-  if (issued === true) throw new SelectiveDisclosureError('EXPORT_BLOCKED');
-  if (issued !== false) throw new SelectiveDisclosureError('REGISTRY_UNAVAILABLE');
+  if (mark === 'already-issued') throw new SelectiveDisclosureError('EXPORT_BLOCKED');
+  if (mark !== 'recorded') throw new SelectiveDisclosureError('REGISTRY_UNAVAILABLE');
 }

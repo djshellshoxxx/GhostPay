@@ -361,7 +361,7 @@ export interface CreateStealthReceiptInput {
    * this payment's stealth public key; the per-payment stealth private key must not be exported afterwards.
    */
   readonly acknowledgeSpendKeyExposureRisk: true;
-  /** Issuance is recorded here BEFORE the envelope is returned (see `assertStealthKeyExportAllowed`). */
+  /** Issuance is marked here BEFORE the envelope is returned (see `reserveStealthKeyExport`). */
   readonly registry: ReceiptIssuanceRegistry;
 }
 
@@ -445,8 +445,9 @@ export function buildStealthReceiptWithAux(input: BuildInput, aux?: Uint8Array):
 /**
  * Issues a serialized stealth-receipt envelope. Errors carry only fixed codes.
  *
- * Requires `acknowledgeSpendKeyExposureRisk: true` and a `registry`; issuance is recorded BEFORE the envelope is
- * returned, and a failing registry means no envelope (`REGISTRY_UNAVAILABLE`). Randomness is always the platform
+ * Requires `acknowledgeSpendKeyExposureRisk: true` and a `registry`; issuance is marked (address-keyed, all chains)
+ * BEFORE the envelope is returned. A failing registry means no envelope (`REGISTRY_UNAVAILABLE`); an address whose
+ * key was already exported means no envelope (`RECEIPT_BLOCKED`). Randomness is always the platform
  * CSPRNG: there is no public nonce/aux injection (an `aux` or `rng` key is rejected with `BAD_INPUT`).
  */
 export async function createStealthReceipt(input: CreateStealthReceiptInput): Promise<string> {
@@ -456,12 +457,16 @@ export async function createStealthReceipt(input: CreateStealthReceiptInput): Pr
   }
   if (input.acknowledgeSpendKeyExposureRisk !== true) throw new SelectiveDisclosureError('BAD_INPUT');
   const reg: Partial<ReceiptIssuanceRegistry> | undefined = input.registry;
-  if (typeof reg?.recordIssued !== 'function') throw new SelectiveDisclosureError('BAD_INPUT');
+  if (typeof reg?.markIssued !== 'function') throw new SelectiveDisclosureError('BAD_INPUT');
   const built = buildStealthReceiptWithAux(input);
+  let mark: unknown;
   try {
-    await reg.recordIssued(built.stealthAddress, built.chainId);
+    mark = await reg.markIssued(built.stealthAddress);
   } catch {
     throw new SelectiveDisclosureError('REGISTRY_UNAVAILABLE');
   }
+  // The stealth key was already exported: issuing S now would let the holder recover p_spend.
+  if (mark === 'already-exported') throw new SelectiveDisclosureError('RECEIPT_BLOCKED');
+  if (mark !== 'recorded') throw new SelectiveDisclosureError('REGISTRY_UNAVAILABLE');
   return built.envelope;
 }

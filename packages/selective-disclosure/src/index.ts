@@ -10,7 +10,10 @@ export { stealthReceiptStatement, createStealthReceipt, computeFactsDigest } fro
 export { verifyDleq } from './dleq.js';
 export {
   MemoryReceiptIssuanceRegistry,
-  assertStealthKeyExportAllowed,
+  normalizeStealthAddress,
+  reserveStealthKeyExport,
+  type ExportMark,
+  type IssueMark,
   type ReceiptIssuanceRegistry,
 } from './exportGuard.js';
 export {

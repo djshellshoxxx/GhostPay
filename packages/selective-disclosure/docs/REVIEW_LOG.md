@@ -53,12 +53,26 @@ Findings and resolution (DESIGN.md section 7):
   `assertNoSecretBox`. Residual: `bigint` temporaries cannot be wiped.
 - **L2** a stealth receipt discloses `S`; a later per-payment key export would share spend authority. Resolved in
   the package: required `acknowledgeSpendKeyExposureRisk: true`, `ReceiptIssuanceRegistry`, issuance recorded before
-  the envelope is returned (`createStealthReceipt` is now async), `assertStealthKeyExportAllowed` fails closed.
+  the envelope is returned (`createStealthReceipt` is now async), an export check that fails closed (redesigned in R-D2).
   Open for the app: F05/export must call the guard and persist the registry.
 - **I4** callers could inject `rng` (S2) and `aux` (S1 nonce), and `proveDleq` was exported. Resolved: removed from
   the public API and `index.ts`; internal test seams remain unexported; an `rng`/`aux` key is `BAD_INPUT`.
 
 Tests: `src/hardening.test.ts`, `src/exportGuard.test.ts`. Still not a professional audit.
+
+### R-D2: independent review of the hardening commit (`6d44d268`)
+
+Verdict: L1 and I4 resolved; L2 partial. Repaired in the following commit.
+
+| # | Sev | Finding | Resolution + regression |
+|---|---|---|---|
+| 1 | med | Guard keyed by `(address, chainId)`: `q` controls the same address on every EVM chain, so exporting "for another chain" bypassed it; a test asserted the bypass as correct | Keyed on the address only; the test now asserts `EXPORT_BLOCKED` with a different chain id |
+| 2 | low | Check-then-record race: an export check between envelope build and `recordIssued` passed | Atomic two-way marks (`markIssued`/`markExported`); concurrent race test in both orders |
+| 3 | low | Reverse order (export first, then receipt) was not blocked | `markIssued` answers `already-exported`, giving `RECEIPT_BLOCKED` and no envelope |
+| 4 | note | Checksummed addresses were rejected | Mixed case accepted and normalized to lowercase |
+
+API change: `recordIssued`/`hasIssued`/`assertStealthKeyExportAllowed` replaced by
+`markIssued`/`markExported`/`reserveStealthKeyExport`; new error code `RECEIPT_BLOCKED`.
 
 ## Not done
 

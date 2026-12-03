@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   MemoryReceiptIssuanceRegistry,
-  assertStealthKeyExportAllowed,
+  normalizeStealthAddress,
+  reserveStealthKeyExport,
   type ReceiptIssuanceRegistry,
 } from './exportGuard.js';
 import { createStealthReceipt } from './statements/stealthReceipt.js';
@@ -10,6 +11,7 @@ import { SelectiveDisclosureError, type HexString } from './types.js';
 
 const f = makeStealthFixture('p12-guard');
 const ADDR: HexString = '0x1111111111111111111111111111111111111111';
+const MIXED = '0xABCDEFabcdefABCDEFabcdefABCDEFabcdefABCD' as HexString;
 const codeOf = async (p: () => unknown): Promise<string> => {
   try {
     await p();
@@ -20,79 +22,126 @@ const codeOf = async (p: () => unknown): Promise<string> => {
   return 'none';
 };
 const withReg = (registry: unknown) => ({ ...f.input, registry: registry as ReceiptIssuanceRegistry });
-const deferred = () => {
-  let resolve!: () => void;
-  let reject!: (e: unknown) => void;
-  const promise = new Promise<void>((res, rej) => {
+const deferred = <T>() => {
+  let resolve!: (v: T) => void;
+  const promise = new Promise<T>((res) => {
     resolve = res;
-    reject = rej;
   });
-  return { promise, resolve, reject };
+  return { promise, resolve };
 };
+const mkReg = (over: Partial<Record<keyof ReceiptIssuanceRegistry, unknown>>): ReceiptIssuanceRegistry =>
+  ({
+    markIssued: () => Promise.resolve('recorded'),
+    markExported: () => Promise.resolve('recorded'),
+    ...over,
+  }) as unknown as ReceiptIssuanceRegistry;
+/** Upper-cases the hex digits of a lowercase address (a valid-format, non-canonical spelling). */
+const upper = (a: string): HexString => `0x${a.slice(2).toUpperCase()}`;
 
-describe('MemoryReceiptIssuanceRegistry', () => {
-  it('records and reports per (address, chain)', async () => {
-    const r = new MemoryReceiptIssuanceRegistry();
-    expect(await r.hasIssued(ADDR, 1)).toBe(false);
-    await r.recordIssued(ADDR, 1);
-    await r.recordIssued(ADDR, 1); // idempotent
-    expect(await r.hasIssued(ADDR, 1)).toBe(true);
-    expect(await r.hasIssued(ADDR, 2)).toBe(false);
-    expect(await r.hasIssued('0x2222222222222222222222222222222222222222', 1)).toBe(false);
-  });
-  it('fails closed at capacity (never evicts) but still accepts known keys', async () => {
-    const r = new MemoryReceiptIssuanceRegistry(2);
-    await r.recordIssued(ADDR, 1);
-    await r.recordIssued(ADDR, 2);
-    expect(await codeOf(() => r.recordIssued(ADDR, 3))).toBe('REGISTRY_UNAVAILABLE');
-    await r.recordIssued(ADDR, 1);
-    expect(await r.hasIssued(ADDR, 1)).toBe(true);
-    expect(await r.hasIssued(ADDR, 3)).toBe(false);
-  });
-  it('validates capacity and keys', async () => {
-    for (const c of [0, -1, 1.5, NaN, 1_000_001]) expect(() => new MemoryReceiptIssuanceRegistry(c)).toThrow(SelectiveDisclosureError);
-    const r = new MemoryReceiptIssuanceRegistry();
-    expect(await codeOf(() => r.recordIssued('0x12', 1))).toBe('BAD_INPUT');
-    expect(await codeOf(() => r.recordIssued('0xABCDEFabcdefABCDEFabcdefABCDEFabcdefABCD', 1))).toBe('BAD_INPUT');
-    expect(await codeOf(() => r.hasIssued(ADDR, 0))).toBe('BAD_INPUT');
-    expect(await codeOf(() => r.hasIssued(ADDR, 1.5))).toBe('BAD_INPUT');
+describe('normalizeStealthAddress', () => {
+  it('lowercases checksummed or upper-case hex, rejects anything else', () => {
+    expect(normalizeStealthAddress(MIXED)).toBe(MIXED.toLowerCase());
+    expect(normalizeStealthAddress(ADDR)).toBe(ADDR);
+    for (const bad of ['0x12', `${ADDR}00`, `0X${ADDR.slice(2)}`, ADDR.slice(2), ` ${ADDR}`, `0x${'g'.repeat(40)}`, 1, null, undefined, {}]) {
+      expect(() => normalizeStealthAddress(bad)).toThrow(SelectiveDisclosureError);
+    }
   });
 });
 
-describe('assertStealthKeyExportAllowed', () => {
-  it('allows when nothing was issued, blocks after createStealthReceipt', async () => {
+describe('MemoryReceiptIssuanceRegistry', () => {
+  it('marks are mutually exclusive per address, idempotent per kind, case-insensitive', async () => {
+    const r = new MemoryReceiptIssuanceRegistry();
+    expect(await r.markIssued(ADDR)).toBe('recorded');
+    expect(await r.markIssued(ADDR)).toBe('recorded');
+    expect(await r.markExported(ADDR)).toBe('already-issued');
+    expect(await r.markExported(upper(ADDR))).toBe('already-issued');
+    const B = '0x2222222222222222222222222222222222222222' as HexString;
+    expect(await r.markExported(upper(B))).toBe('recorded');
+    expect(await r.markExported(B)).toBe('recorded');
+    expect(await r.markIssued(B)).toBe('already-exported');
+  });
+  it('fails closed at capacity (never evicts) but still answers known addresses', async () => {
+    const r = new MemoryReceiptIssuanceRegistry(2);
+    const B = '0x2222222222222222222222222222222222222222' as HexString;
+    await r.markIssued(ADDR);
+    await r.markExported(B);
+    expect(await codeOf(() => r.markIssued(MIXED))).toBe('REGISTRY_UNAVAILABLE');
+    expect(await codeOf(() => r.markExported(MIXED))).toBe('REGISTRY_UNAVAILABLE');
+    expect(await r.markIssued(ADDR)).toBe('recorded');
+    expect(await r.markExported(ADDR)).toBe('already-issued');
+    expect(await r.markIssued(B)).toBe('already-exported');
+  });
+  it('validates capacity and addresses', async () => {
+    for (const c of [0, -1, 1.5, NaN, 1_000_001]) expect(() => new MemoryReceiptIssuanceRegistry(c)).toThrow(SelectiveDisclosureError);
+    const r = new MemoryReceiptIssuanceRegistry();
+    expect(await codeOf(() => r.markIssued('0x12'))).toBe('BAD_INPUT');
+    expect(await codeOf(() => r.markExported(42 as never))).toBe('BAD_INPUT');
+  });
+});
+
+describe('reserveStealthKeyExport', () => {
+  it('reserves when nothing was issued; blocks after createStealthReceipt on every chain and spelling', async () => {
     const reg = new MemoryReceiptIssuanceRegistry();
-    const t = { stealthAddress: f.stealthAddress, chainId: f.chainId };
-    await expect(assertStealthKeyExportAllowed(reg, t)).resolves.toBeUndefined();
     await createStealthReceipt({ ...f.input, registry: reg });
-    expect(await codeOf(() => assertStealthKeyExportAllowed(reg, t))).toBe('EXPORT_BLOCKED');
-    // another chain id is a different payment
-    await expect(assertStealthKeyExportAllowed(reg, { ...t, chainId: f.chainId + 1 })).resolves.toBeUndefined();
+    expect(await codeOf(() => reserveStealthKeyExport(reg, { stealthAddress: f.stealthAddress }))).toBe('EXPORT_BLOCKED');
+    expect(await codeOf(() => reserveStealthKeyExport(reg, { stealthAddress: upper(f.stealthAddress) }))).toBe('EXPORT_BLOCKED');
+    // The same q controls the same address on every EVM chain: a chain id in the target must not unlock it.
+    const withChain = { stealthAddress: f.stealthAddress, chainId: f.chainId + 1 };
+    expect(await codeOf(() => reserveStealthKeyExport(reg, withChain))).toBe('EXPORT_BLOCKED');
+    await expect(reserveStealthKeyExport(new MemoryReceiptIssuanceRegistry(), { stealthAddress: f.stealthAddress })).resolves.toBeUndefined();
   });
-  it('fails closed when the registry throws, rejects or answers a non-boolean', async () => {
-    const t = { stealthAddress: ADDR, chainId: 1 };
-    const mk = (hasIssued: unknown): ReceiptIssuanceRegistry =>
-      ({ recordIssued: () => Promise.resolve(), hasIssued }) as unknown as ReceiptIssuanceRegistry;
-    expect(await codeOf(() => assertStealthKeyExportAllowed(mk(() => { throw new Error('boom'); }), t))).toBe('REGISTRY_UNAVAILABLE');
-    expect(await codeOf(() => assertStealthKeyExportAllowed(mk(() => Promise.reject(new Error('down'))), t))).toBe('REGISTRY_UNAVAILABLE');
-    for (const v of [undefined, null, 'false', 0, 1, {}]) {
-      expect(await codeOf(() => assertStealthKeyExportAllowed(mk(() => Promise.resolve(v)), t))).toBe('REGISTRY_UNAVAILABLE');
+  it('reverse order: an export first makes createStealthReceipt refuse (no envelope), on any chain', async () => {
+    const reg = new MemoryReceiptIssuanceRegistry();
+    await reserveStealthKeyExport(reg, { stealthAddress: upper(f.stealthAddress) });
+    await reserveStealthKeyExport(reg, { stealthAddress: f.stealthAddress }); // idempotent
+    for (const chainId of [f.chainId, f.chainId + 1]) {
+      let out: unknown = 'unset';
+      expect(await codeOf(async () => { out = await createStealthReceipt({ ...f.input, chainId, registry: reg }); })).toBe('RECEIPT_BLOCKED');
+      expect(out).toBe('unset');
     }
-    expect(await codeOf(() => assertStealthKeyExportAllowed(mk(() => Promise.resolve(true)), t))).toBe('EXPORT_BLOCKED');
-    expect(await codeOf(() => assertStealthKeyExportAllowed(mk(() => Promise.resolve(false)), t))).toBe('none');
   });
-  it('rejects malformed targets before consulting the registry', async () => {
-    let calls = 0;
-    const reg = { recordIssued: () => Promise.resolve(), hasIssued: () => { calls++; return Promise.resolve(false); } };
-    for (const t of [{ stealthAddress: '0x12', chainId: 1 }, { stealthAddress: ADDR, chainId: 0 }, null, undefined]) {
-      expect(await codeOf(() => assertStealthKeyExportAllowed(reg, t as never))).toBe('BAD_INPUT');
+  it('race: concurrent receipt and export never both succeed, whichever lands first', async () => {
+    for (const exportFirst of [false, true]) {
+      const reg = new MemoryReceiptIssuanceRegistry();
+      const ops = [
+        createStealthReceipt({ ...f.input, registry: reg }).then(() => 'receipt'),
+        reserveStealthKeyExport(reg, { stealthAddress: f.stealthAddress }).then(() => 'export'),
+      ];
+      const settled = await Promise.allSettled(exportFirst ? ops.reverse() : ops);
+      const ok = settled.filter((s) => s.status === 'fulfilled');
+      expect(ok).toHaveLength(1);
+      const failed = settled.find((s) => s.status === 'rejected') as PromiseRejectedResult;
+      expect(failed.reason).toBeInstanceOf(SelectiveDisclosureError);
+      expect(['EXPORT_BLOCKED', 'RECEIPT_BLOCKED']).toContain((failed.reason as SelectiveDisclosureError).code);
     }
-    expect(calls).toBe(0);
+  });
+  it('fails closed when the registry throws, rejects or answers anything else', async () => {
+    const t = { stealthAddress: ADDR };
+    const mk = (markExported: unknown) => mkReg({ markExported });
+    expect(await codeOf(() => reserveStealthKeyExport(mk(() => { throw new Error('boom'); }), t))).toBe('REGISTRY_UNAVAILABLE');
+    expect(await codeOf(() => reserveStealthKeyExport(mk(() => Promise.reject(new Error('down'))), t))).toBe('REGISTRY_UNAVAILABLE');
+    expect(await codeOf(() => reserveStealthKeyExport(mk(undefined), t))).toBe('REGISTRY_UNAVAILABLE');
+    expect(await codeOf(() => reserveStealthKeyExport(null as never, t))).toBe('REGISTRY_UNAVAILABLE');
+    for (const v of [undefined, null, true, false, 'already-exported', 'RECORDED', 0, {}]) {
+      expect(await codeOf(() => reserveStealthKeyExport(mk(() => Promise.resolve(v)), t))).toBe('REGISTRY_UNAVAILABLE');
+    }
+    expect(await codeOf(() => reserveStealthKeyExport(mk(() => Promise.resolve('already-issued')), t))).toBe('EXPORT_BLOCKED');
+    expect(await codeOf(() => reserveStealthKeyExport(mk(() => Promise.resolve('recorded')), t))).toBe('none');
+  });
+  it('passes the lowercase address and rejects malformed targets before consulting the registry', async () => {
+    const seen: string[] = [];
+    const reg = mkReg({ markExported: (a: string) => { seen.push(a); return Promise.resolve('recorded'); } });
+    await reserveStealthKeyExport(reg, { stealthAddress: MIXED });
+    expect(seen).toEqual([MIXED.toLowerCase()]);
+    for (const t of [{ stealthAddress: '0x12' }, { stealthAddress: 7 }, {}, null, undefined]) {
+      expect(await codeOf(() => reserveStealthKeyExport(reg, t as never))).toBe('BAD_INPUT');
+    }
+    expect(seen).toHaveLength(1);
   });
 });
 
 describe('createStealthReceipt L2 gating and ordering', () => {
-  it('requires acknowledgeSpendKeyExposureRisk === true (literal) and records nothing otherwise', async () => {
+  it('requires acknowledgeSpendKeyExposureRisk === true (literal) and marks nothing otherwise', async () => {
     const reg = new MemoryReceiptIssuanceRegistry();
     for (const v of [undefined, false, 'true', 1, null]) {
       const input = { ...f.input, registry: reg, acknowledgeSpendKeyExposureRisk: v } as never;
@@ -101,57 +150,57 @@ describe('createStealthReceipt L2 gating and ordering', () => {
     const rest: Record<string, unknown> = { ...f.input, registry: reg };
     delete rest['acknowledgeSpendKeyExposureRisk'];
     expect(await codeOf(() => createStealthReceipt(rest as never))).toBe('BAD_INPUT');
-    expect(await reg.hasIssued(f.stealthAddress, f.chainId)).toBe(false);
+    expect(await reg.markExported(f.stealthAddress)).toBe('recorded');
   });
-  it('requires a registry object with recordIssued', async () => {
-    for (const r of [undefined, null, {}, { recordIssued: 1 }, 'x']) {
+  it('requires a registry object with markIssued', async () => {
+    for (const r of [undefined, null, {}, { markIssued: 1 }, { recordIssued: () => Promise.resolve() }, 'x']) {
       expect(await codeOf(() => createStealthReceipt(withReg(r)))).toBe('BAD_INPUT');
     }
   });
-  it('records the issuance (address, chain) and returns the envelope', async () => {
-    const calls: [string, number][] = [];
-    const reg: ReceiptIssuanceRegistry = {
-      recordIssued: (a, c) => { calls.push([a, c]); return Promise.resolve(); },
-      hasIssued: () => Promise.resolve(false),
-    };
+  it('marks the lowercase stealth address (no chain) and returns the envelope', async () => {
+    const calls: unknown[][] = [];
+    const reg = mkReg({ markIssued: (...a: unknown[]) => { calls.push(a); return Promise.resolve('recorded'); } });
     const text = await createStealthReceipt(withReg(reg));
-    expect(calls).toEqual([[f.stealthAddress, f.chainId]]);
+    expect(calls).toEqual([[f.stealthAddress]]);
+    expect(f.stealthAddress).toBe(f.stealthAddress.toLowerCase());
     expect(JSON.parse(text)).toMatchObject({ body: { facts: { stealthAddress: f.stealthAddress } } });
   });
-  it('does not resolve before recordIssued resolves (record happens BEFORE the envelope is returned)', async () => {
-    const d = deferred();
+  it('does not resolve before markIssued resolves (mark happens BEFORE the envelope is returned)', async () => {
+    const d = deferred<string>();
     const events: string[] = [];
-    const reg: ReceiptIssuanceRegistry = {
-      recordIssued: () => { events.push('record-called'); return d.promise.then(() => { events.push('record-done'); }); },
-      hasIssued: () => Promise.resolve(false),
-    };
+    const reg = mkReg({
+      markIssued: () => { events.push('mark-called'); return d.promise.then((v) => { events.push('mark-done'); return v; }); },
+    });
     const p = createStealthReceipt(withReg(reg)).then((t) => { events.push('envelope'); return t; });
     await new Promise((r) => setTimeout(r, 20));
-    expect(events).toEqual(['record-called']);
-    d.resolve();
+    expect(events).toEqual(['mark-called']);
+    d.resolve('recorded');
     expect(typeof (await p)).toBe('string');
-    expect(events).toEqual(['record-called', 'record-done', 'envelope']);
+    expect(events).toEqual(['mark-called', 'mark-done', 'envelope']);
   });
-  it('a failing record means no envelope: REGISTRY_UNAVAILABLE for reject, sync throw and full registry', async () => {
-    const regs: unknown[] = [
-      { recordIssued: () => Promise.reject(new Error('disk full')) },
-      { recordIssued: () => { throw new Error('sync'); } },
+  it('a failing or unexpected mark means no envelope', async () => {
+    const cases: [unknown, string][] = [
+      [() => Promise.reject(new Error('disk full')), 'REGISTRY_UNAVAILABLE'],
+      [() => { throw new Error('sync'); }, 'REGISTRY_UNAVAILABLE'],
+      [() => Promise.resolve(undefined), 'REGISTRY_UNAVAILABLE'],
+      [() => Promise.resolve(true), 'REGISTRY_UNAVAILABLE'],
+      [() => Promise.resolve('already-issued'), 'REGISTRY_UNAVAILABLE'],
+      [() => Promise.resolve('already-exported'), 'RECEIPT_BLOCKED'],
     ];
-    for (const r of regs) {
+    for (const [markIssued, code] of cases) {
       let out: unknown = 'unset';
-      const code = await codeOf(async () => { out = await createStealthReceipt(withReg(r)); });
-      expect(code).toBe('REGISTRY_UNAVAILABLE');
+      expect(await codeOf(async () => { out = await createStealthReceipt(withReg(mkReg({ markIssued }))); })).toBe(code);
       expect(out).toBe('unset');
     }
     const full = new MemoryReceiptIssuanceRegistry(1);
-    await full.recordIssued(ADDR, 1);
+    await full.markIssued(ADDR);
     expect(await codeOf(() => createStealthReceipt(withReg(full)))).toBe('REGISTRY_UNAVAILABLE');
-    expect(await full.hasIssued(f.stealthAddress, f.chainId)).toBe(false);
+    expect(await codeOf(() => full.markExported(f.stealthAddress))).toBe('REGISTRY_UNAVAILABLE');
   });
-  it('a failed validation records nothing', async () => {
+  it('a failed validation marks nothing', async () => {
     const reg = new MemoryReceiptIssuanceRegistry();
     expect(await codeOf(() => createStealthReceipt({ ...f.input, registry: reg, chainId: 0 }))).toBe('BAD_INPUT');
     expect(await codeOf(() => createStealthReceipt({ ...f.input, registry: reg, viewingSecret: f.input.stealthSecret }))).toBe('BAD_SECRET');
-    expect(await reg.hasIssued(f.stealthAddress, f.chainId)).toBe(false);
+    expect(await reg.markExported(f.stealthAddress)).toBe('recorded');
   });
 });

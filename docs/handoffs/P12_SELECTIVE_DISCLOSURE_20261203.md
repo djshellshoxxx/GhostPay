@@ -96,5 +96,9 @@ dependency, tsconfig path and vitest alias added); L2 `src/exportGuard.ts` plus 
 `acknowledgeSpendKeyExposureRisk: true` and `registry` on `createStealthReceipt`, which is now async and records
 before returning; I4 `rng`/`aux` removed from the public API, `proveDleq` no longer exported, internal seams
 unexported. Details: `docs/DESIGN.md` section 7, `docs/REVIEW_LOG.md` R-D. Remaining before any mount: the app must
-call `assertStealthKeyExportAllowed` in F05/export with a durable registry (not done, out of scope here), and
+call `reserveStealthKeyExport` in F05/export with a durable, atomic registry (not done, out of scope here), and
 `bigint` secret temporaries cannot be wiped.
+
+R-D2 (independent review of `6d44d268`) found the first L2 guard keyed by chain (cross-chain bypass, medium), racy
+(check-then-record) and one-directional. Repaired: address-only key with case normalization, atomic two-way marks
+(`markIssued`/`markExported`), `RECEIPT_BLOCKED` when the key was exported first. Tests cover both orders and a race.

@@ -275,24 +275,33 @@ fails with `BAD_SECRET` and the value is never echoed.
 
 ### L2 Export guard for S1 (shared-secret disclosure)
 
-A stealth receipt discloses `S`, so its holder can derive the per-payment stealth public key `Q`. If the payee later
-exports the per-payment stealth private key `q`, the receipt holder and the exporter share spend authority over
-that address. The package therefore records issuance and exposes a check:
+A stealth receipt discloses `S`, so its holder knows `h = H(S)`. Whoever also learns that payment's stealth private
+key `q = p_spend + h` recovers the payee's spending key `p_spend` (every payment, not just this one). Receipt
+issuance and per-payment key export are therefore mutually exclusive per stealth address:
 
-- `ReceiptIssuanceRegistry { recordIssued(stealthAddress, chainId); hasIssued(stealthAddress, chainId) }`, async.
-- `MemoryReceiptIssuanceRegistry(capacity = 10000)`: bounded, never evicts, throws `REGISTRY_UNAVAILABLE` for a new
-  key at capacity (fail closed). In-memory only: for tests and single-session use.
+- The guard is keyed on the **stealth address only**. `q` controls the same address on every EVM chain, so a chain
+  id never distinguishes two payments here. Addresses are accepted as lowercase or checksummed hex and normalized to
+  lowercase (`normalizeStealthAddress`); anything else is `BAD_INPUT`.
+- `ReceiptIssuanceRegistry { markIssued(address): 'recorded' | 'already-exported';
+  markExported(address): 'recorded' | 'already-issued' }`, async. For one address the two calls MUST be atomic with
+  respect to each other and durable before resolving; each is idempotent for its own kind. Whichever is marked first
+  wins, so both orders (receipt then export, export then receipt) and a concurrent race are refused. A
+  check-then-record design cannot give this: an export check could always run between issuance and its record.
+- `MemoryReceiptIssuanceRegistry(capacity = 10000)`: bounded, never evicts, `REGISTRY_UNAVAILABLE` for a new address
+  at capacity (fail closed). In-memory only: tests and single-session use; it does not meet the durability rule.
 - `createStealthReceipt` is **async** and requires `acknowledgeSpendKeyExposureRisk: true` (the literal; anything
-  else is `BAD_INPUT`) and a `registry`. It builds the envelope, then awaits `recordIssued`; the envelope is
-  returned only after the record resolved. A failing or throwing registry gives `REGISTRY_UNAVAILABLE` and no
-  envelope.
-- `assertStealthKeyExportAllowed(registry, { stealthAddress, chainId })` throws `EXPORT_BLOCKED` if a receipt was
-  issued, and `REGISTRY_UNAVAILABLE` (also blocking) if the registry throws or returns a non-boolean.
+  else is `BAD_INPUT`) and a `registry`. It builds the envelope, then awaits `markIssued`; the envelope is returned
+  only after `'recorded'`. `'already-exported'` gives `RECEIPT_BLOCKED`; a throw, rejection or any other answer gives
+  `REGISTRY_UNAVAILABLE`. In every failure case no envelope is returned.
+- `reserveStealthKeyExport(registry, { stealthAddress })` validates the address before consulting the registry, then
+  awaits `markExported`: `'already-issued'` gives `EXPORT_BLOCKED`; a throw, rejection or any other answer gives
+  `REGISTRY_UNAVAILABLE` (also blocking). Resolving means the export is reserved and later receipts are refused.
 
-**App-side hook (MUST).** The F05/export UX must call `assertStealthKeyExportAllowed` and honour the throw before
-exporting, revealing or sweeping-by-key any per-payment stealth private key, and must supply a **durable** registry
-(persistence is the app's job; the in-memory one loses the record on reload, which would silently re-allow export).
-The package cannot enforce this for code that bypasses it; it is a guardrail, not a boundary.
+**App-side hook (MUST).** The F05/export UX must call `reserveStealthKeyExport` and honour the throw before
+exporting, revealing or sweeping-by-key any per-payment stealth private key, and must supply a **durable**, atomic
+registry (for example one IndexedDB readwrite transaction per mark). The in-memory one loses its marks on reload,
+which would silently re-allow the other direction. The package cannot enforce this for code that bypasses it; it is
+a guardrail, not a boundary. A receipt holder who copied `S` before the registry existed is out of scope.
 
 ### I4 No public randomness injection
 
