@@ -1,0 +1,115 @@
+# Disposable qualification branch only. No deployments, secrets, artifacts or cache writes.
+name: Shielded browser proof qualification
+on:
+  pull_request:
+    branches: [test/pool-browser-acceptance-oracle-20261129]
+    types: [opened, synchronize, reopened]
+permissions:
+  contents: read
+jobs:
+  local-proof:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'test/pool-combined-browser-qualification-20261129'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+    env:
+      POOL_BROWSER_ENGINE: ${{ matrix.browser }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Confirm exact reviewed ancestry
+        run: |
+          set -euo pipefail
+          git merge-base --is-ancestor 0934ea094cb1db90293b74d2d1e9d9324e09a883 HEAD
+          git merge-base --is-ancestor 339b9c5077a1e6d0e1c45d636999112e8a802224 HEAD
+          git merge-base --is-ancestor b6be296528a9614417feaa9e01709c23df9013dd HEAD
+          git rev-parse HEAD
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts
+      - run: npm run build:libs
+      - name: Install checksum-pinned Circom
+        run: bash packages/pool-circuits/scripts/install-circom.sh
+      - name: Regenerate local-only fixtures and verify reviewed bytes
+        env:
+          POOL_CEREMONY_CONTRIBUTE: '0'
+          POOL_PTAU: ''
+        run: |
+          set -euo pipefail
+          export CIRCOM="$PWD/packages/pool-circuits/.tools/circom"
+          npm run build:circuits -w @ghostpay/pool-circuits
+          git diff --exit-code 0934ea094cb1db90293b74d2d1e9d9324e09a883 -- packages/pool-circuits/SHA256SUMS packages/pool-circuits/vkeys packages/pool-circuits/verifiers packages/pool-circuits/ceremony/transcript.txt test-vectors/shielded-pool.json
+          npm run check:verifiers -w @ghostpay/pool-circuits
+      - name: Require every circuit witness and proof test
+        env:
+          REQUIRE_CIRCUITS: '1'
+        run: npm test -w @ghostpay/pool-circuits
+      - name: Install selected repository-locked browser
+        run: ./node_modules/.bin/playwright install --with-deps "$POOL_BROWSER_ENGINE"
+      - name: Prove both circuits inside the browser and verify independently
+        run: timeout 10m node packages/pool-circuits/scripts/run-browser-proof-qualification.mjs
+      # Reuse reviewed local-only artifacts; the existing Node harness runs once, direct browser signing runs on every engine.
+      - name: Install pinned Foundry for local-chain qualification
+        uses: foundry-rs/foundry-toolchain@dba66c27052e63476d886f22216e119ba7e615bf # v1.9.2
+        with:
+          version: v1.8.5
+          cache: false
+      - name: Build existing local pool contract fixtures
+        working-directory: packages/pool-contracts
+        run: forge build --force
+      - name: Require the existing signed local-chain pool journey (no skips)
+        if: matrix.browser == 'chromium'
+        working-directory: packages/pool-relayer
+        env:
+          REQUIRE_POOL_E2E: '1'
+        run: |
+          set -euo pipefail
+          test "$(git hash-object src/e2e.anvil.test.ts)" = 13dadc87b30072ee27934076a64ebfce41af9de8
+          export ANVIL_BIN="$(command -v anvil)"
+          test -x "$ANVIL_BIN"
+          report="$(mktemp "$RUNNER_TEMP/pool-local-chain.XXXXXX.json")"
+          trap 'rm -f "$report"' EXIT
+          timeout 15m ../../node_modules/.bin/vitest run src/e2e.anvil.test.ts --reporter=verbose --reporter=json --outputFile="$report"
+          node - "$report" <<'NODE'
+          const { readFileSync } = require('node:fs');
+          function requireLocalChainReport(report,expected) {
+            if (report?.success !== true || report.numTotalTests !== expected.length ||
+                report.numPassedTests !== expected.length || report.numFailedTests !== 0 ||
+                report.numPendingTests !== 0 || report.numTodoTests !== 0 ||
+                !Array.isArray(report.testResults) || report.testResults.length !== 1) {
+              throw new Error('Local-chain qualification incomplete or skipped');
+            }
+            const result = report.testResults[0];
+            if (result.status !== 'passed' || typeof result.name !== 'string' ||
+                !result.name.endsWith('/packages/pool-relayer/src/e2e.anvil.test.ts') ||
+                !Array.isArray(result.assertionResults) || result.assertionResults.length !== expected.length ||
+                result.assertionResults.some(a => a.status !== 'passed') ||
+                JSON.stringify(result.assertionResults.map(a => a.title).sort()) !== JSON.stringify([...expected].sort())) {
+              throw new Error('Local-chain test identity or result mismatch');
+            }
+          }
+          requireLocalChainReport(JSON.parse(readFileSync(process.argv[2], 'utf8')), ["SP-EXIT: partial withdrawal through the relayer, then recover the change note","replay and tampering are rejected by the relayer","second withdrawal of the change note with an association set (aspEnabled = 1)","SP-PAY: pool announces to the seller, caller is the pool, seller scan finds it","SP-RQ: ragequit returns the full note to the depositor","keeps the local seed out of the relayer traffic"]);
+          console.log('Local-chain pool qualification: 6/6 reviewed cases passed, zero skips; local-only, not browser signing or production qualification.');
+          NODE
+      - name: Require direct browser self-signing on existing local contracts
+        env:
+          POOL_BROWSER_CHAIN_ONLY: '1'
+        run: |
+          set -euo pipefail
+          export ANVIL_BIN="$(command -v anvil)"
+          test -x "$ANVIL_BIN"
+          timeout 10m node packages/pool-circuits/scripts/run-browser-proof-qualification.mjs
+      - name: Remove local development artifacts
+        if: always()
+        run: rm -rf packages/pool-circuits/build packages/pool-circuits/.tools
+
+      - name: Remove local chain build artifacts
+        if: always()
+        run: rm -rf packages/pool-contracts/out packages/pool-contracts/cache
