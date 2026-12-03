@@ -61,7 +61,7 @@ AI-assisted, not an independent professional audit.
 
 ## Verification
 
-On the final code `cc939038`, Node v22.23.5, in `packages/confidential-amounts` unless noted:
+On the final source `cc939038` (the browser harness change and evidence are in `31693779`), Node v22.23.5, in `packages/confidential-amounts` unless noted:
 
 | Check | Command | Result |
 |---|---|---|

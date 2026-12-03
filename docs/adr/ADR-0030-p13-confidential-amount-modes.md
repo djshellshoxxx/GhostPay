@@ -122,10 +122,10 @@ separate owner decision.
 | 11. The signed invoice commits to the mode or the terms digest, so removing terms in transit is detected; one set of terms per invoice | Open | Owner decision D3 (invoice-schema field); phase E finding E2-protocol-1 |
 | 12. `shielded-zk` only: a multi-party trusted setup with a public transcript replacing the insecure development ceremony; an independent audit of the pool contracts, circuits and association-set publisher; its own ADR | Open | `P13_MODE_ZK_DETAIL_1`; `packages/pool-contracts` |
 
-## Status in code (`402eff33`)
+## Status in code (`402eff33`, fixes through `cc939038`)
 
 `src/future/p13/modes.ts` (three modes, `selectableModes`), `src/future/p13/terms.ts` (signed terms, binding,
 `assertSettlementMode`), `src/backends/zama-proof.ts` (structural CT-1 evidence checks), `assertProofBytes` in
 `src/calldata.ts`, FHE key pinning in `src/backends/zama-sdk.ts`. Recorded in
-`packages/confidential-amounts/DEVIATIONS.md` items P13-15 to P13-20. Qualification record:
+`packages/confidential-amounts/DEVIATIONS.md` items P13-15 to P13-33. Qualification record:
 [`QUALIFICATION_20261203.md`](../future/modules/P13-confidential-amounts/QUALIFICATION_20261203.md).
