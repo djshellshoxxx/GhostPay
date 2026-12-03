@@ -177,6 +177,15 @@ Changes made after the independent review. Items A1-A6 change code; the remainin
   `DeployPolicy`: required `MAX_FLAT_FEE` (no default; `FlatFeeAboveMax`), `FEE_TOKEN.decimals()` printed (a token without `decimals()` only warns). `Deploy` now uses the same virtual `_env()` as `DeployPolicy` (test injection).
   `scripts/pre-deploy-check.sh router|policy` prints the effective configuration and runs the same static checks plus optional read-only `cast` queries (`RPC_URL`); `DRY_RUN=1` runs `forge script` without `--broadcast`. It never needs a key.
   Not verified: the behaviour of `--account`/`--ledger` senders with `vm.readCallers()` on a real broadcast (only simulated in tests).
+  **Residual N1 fee-token freeze acknowledgment (2026-12-03, from #217/#255; script-only, no contract change).** `DeployPolicy` refuses
+  `FLAT_FEE != 0` unless `FEE_TOKEN_FREEZE_ACK` is exactly the checksummed `FEE_TOKEN` (`FeeChargingFactoryNotAcknowledged`) and
+  `FEE_TOKEN_FREEZE_ACK_CONFIG` equals `keccak256(abi.encode(keccak256("GhostPay.DeployPolicy.FeeTokenFreezeAck.v1"), chainId, feeToken,
+  feeToken.codehash, flatFee, feeRecipient))` (`FeeFreezeConfigurationNotAcknowledged(expected)`), checked before `startBroadcast`. The digest
+  deliberately excludes the new implementation address. A zero fee needs neither value. `pre-deploy-check.sh policy` recomputes the digest
+  from read-only `cast`/`RPC_URL` answers, so a nonzero-fee preflight cannot pass offline. For every fee it also checks uint256 bounds for
+  both fees and the exact EIP-55 spelling of every address input, as the scripts do; without `cast` (a zero-fee or offline run) the
+  spelling check only warns that it could not verify, matching the README. The acknowledgment is an operator statement, not proof of token safety:
+  a proxy can change behaviour without changing its codehash.
 - **A5. Slither.** The two CI exclusions (`arbitrary-send-erc20`, `incorrect-equality`) are replaced by inline `// slither-disable-next-line` comments with rationale at the three sites
   (`GhostPaySweepRelayer._execute` x2, `PolicyAccount._consume`); Slither passes with `--fail-medium --exclude-informational --exclude-low` and no `--exclude`.
 - **A6. Audit tests.** `test_returnDataBomb_gasOverhead`/`..._destinationInflatesExecutorGas` became `test_returnDataBomb_*Bounded`; `test_EXPLOIT_duplicateLeafSubmitterPicksPermissiveLimit` became

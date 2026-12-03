@@ -40,6 +40,7 @@ and `apps/web/src/features/btc/esplora.ts` (`EsploraClient.request`/constructor)
 (sibling W-E owns #228/#249 there).
 Acceptance: each ported guarantee has a regression test that fails on main and passes here; no egress inventory ID
 removed; web build and bundle privacy scan pass.
+
 # Shared-core privacy salvage (TM4, SEC-18 frame guard, CSP origins, scan cancel) — 2026-12-03 UTC
 
 Worker: W-E, Claude cloud session, on `salvage/privacy-tm-hardening-20261203` from main `09af80e3`. Draft PR #836 only:
@@ -53,6 +54,31 @@ and 20, their tests and this entry. Overlaps: `Sweep.tsx` with W-C #772/#774 (se
 W-netauth (`fetchHttpTransport` only, merge-tree clean); `relayerClient.ts` with #838 is not touched here.
 Acceptance: each port has a regression test that fails on main and passes here; no guard loosened, no `ALLOWED_URLS`
 change, no dependency, contract, workflow or activation change; not ported items are recorded in PR #836.
+
+# Deploy-preflight safety and L2-I4 salvage (W-G) — 2026-12-03 UTC
+
+Worker: Claude cloud worker W-G on `salvage/deploy-safety-20261203` (PR #834, draft), base main `09af80e3`.
+Lead session alone merges; no integration lock. Sources: #217 and #255 (deploy parts only), #763 (test only), #442 (test
+only) and the web L2-I4 part of #720. Not taken: the #255 Mythril disposition parts (owner decision, #819) and the #720 router
+entry point `payERC20WithPermitAndBuffer` (ADR-0030, owner decision).
+
+Owned paths: `packages/contracts/script/DeployPolicy.s.sol`, `packages/contracts/scripts/pre-deploy-check.sh`, the forge
+tests `DeployPolicy`, `DeployChecksum`, `DeployPolicyFreezeConfig`, `PolicyAccountFactoryFreezeRisk` and
+`MythrilFactoryPostFeeRead`, `.gas-snapshot`, the contracts README and DEVIATIONS (A4), the deployment runbook, and
+`scripts/tests/{deploy-policy-preflight,pre-deploy-fee-ack,pre-deploy-static-parity}.test.mjs`. On the web side:
+`apps/web/src/lib/manifest.ts` and its tests, the L2-I4 hunks of `views/{Pay,Sweep,Scan}.tsx` and their tests,
+`state.tsx` (one comment), the L2-I4 locale keys and `i18n/securityKeys.ts`, `apps/web/{DEVIATIONS.md,deployments/README.md}`,
+and the L2-I4 rows in `docs/engineering/SECURITY_FINDINGS.md`, `docs/user/privacy-limits.md`, `docs/pages/README.md` and
+`docs/developer/architecture.md`. Also `packages/confidential-contracts/test/fee-log.forensics.test.ts` and
+`docs/handoffs/SALVAGE_DEPLOY_SAFETY_20261203.md`.
+
+Removed as superseded: `apps/web/src/lib/deployment.ts` and `deployment.test.ts`, plus the `hardening.test.ts` cases that
+imported them. Those tests were the only importers; this supersedes the 2026-11-24 deployment-diagnostic recovery claim
+below.
+
+Acceptance: no contract source or bytecode change; forge build, test, fmt, natspec and the gas-snapshot check pass; the
+node script tests pass; the web suite passes with coverage thresholds unchanged; each new gate has a test that fails when
+the gate is removed.
 
 # Pages beta qualification and defect repair on main fd5e5911 (landed on 0934ea0) — 2026-11-27 UTC
 

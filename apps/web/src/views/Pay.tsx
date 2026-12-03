@@ -33,7 +33,9 @@ import {
   type SweepSimulation,
   type PayContext,
 } from '../lib/pay';
-import { verifyManifestForFlow } from '../lib/manifest';
+import { MANIFEST_READBACK_KEYS, NO_SECONDARY, openSecondaryReadback, verifyManifestForFlow } from '../lib/manifest';
+import { browserStorage, loadScanPrivacy, privatePathForbidsDirect } from '../lib/scanPrivacy';
+// i18n-use: manifest.readback.mismatch manifest.readback.rpcUnreadable manifest.readback.secondRpc manifest.readback.disagree
 import { PaymentProofQr } from '../components/PaymentRequestQr';
 import { PrintBillButton } from '../components/PrintableBill';
 import { PermitRejectedError, PostBroadcastError, buildReceipt, classifyPayerPermit, grantApproval, planApproval, preparePayment, revokeApproval, sendPayment, type ApprovalPlan, type Runtime, type SubmitResult } from '../lib/payExec';
@@ -584,12 +586,20 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
     try {
       const rpc = await app.getRpc(p.invoice.chainId);
       if (!current()) return undefined;
-      // WEB-APP-01: read the manifest back from the chain before any payment is built from it.
-      const checked = await verifyManifestForFlow(m, rpc);
+      // WEB-APP-01: read the manifest back from the chain before any payment is built from it; a configured second
+      // RPC must agree (L2-I4) and an unusable one blocks instead of falling back to one provider. It is not opened
+      // without a primary (nothing to cross-check) nor behind a required private path (never contacted directly, as in Scan).
+      const secondary = rpc === undefined || privatePathForbidsDirect(loadScanPrivacy(browserStorage()))
+        ? NO_SECONDARY
+        : await openSecondaryReadback(() => app.getSecondaryRpc(p.invoice.chainId));
+      if (!current()) return undefined;
+      const checked = await verifyManifestForFlow(m, rpc, secondary, { sleep: services.sleep });
       if (!current()) return undefined;
       if (checked.status !== 'loaded') {
         setCtx(undefined);
-        setCtxError(checked.status === 'invalid' ? checked.reason : { key: 'pay.error.noManifest' });
+        setCtxError(checked.status === 'invalid'
+          ? (checked.cause === undefined ? checked.reason : { key: MANIFEST_READBACK_KEYS[checked.cause] })
+          : { key: 'pay.error.noManifest' });
         return undefined;
       }
       const c = await createPayContext(fresh, rpc, { nowSeconds: now });
@@ -1117,8 +1127,18 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
         // A handed-off checkout keeps its context when other settings are saved. Before the wallet is asked again, the
         // contracts are read back through the RPC saved now; without one, or on a failed check, nothing is asked.
         if (reviewedSettings.current !== app.settings) {
-          const checked = manifest === undefined ? undefined : await verifyManifestForFlow(manifest, rt.rpc);
-          if (checked?.status !== 'loaded') throw new UserFacingError(checked?.status === 'invalid' ? checked.reason : { key: 'pay.error.noManifest' });
+          // Same two-provider rule as the first read-back (L2-I4): a configured second RPC must agree, except behind a
+          // required private path, where it is never contacted directly.
+          const secondary = manifest === undefined || rt.rpc === undefined || privatePathForbidsDirect(loadScanPrivacy(browserStorage()))
+            ? NO_SECONDARY
+            : await openSecondaryReadback(() => app.getSecondaryRpc(ctx.review.invoice.chainId));
+          guard();
+          const checked = manifest === undefined ? undefined : await verifyManifestForFlow(manifest, rt.rpc, secondary, { sleep: services.sleep });
+          if (checked?.status !== 'loaded') {
+            throw new UserFacingError(checked?.status === 'invalid'
+              ? (checked.cause === undefined ? checked.reason : { key: MANIFEST_READBACK_KEYS[checked.cause] })
+              : { key: 'pay.error.noManifest' });
+          }
           preSignGuard();
         }
         if (approval?.required === true && actualAllowance === undefined) {
