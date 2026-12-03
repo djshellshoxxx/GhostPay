@@ -83,7 +83,9 @@ Order of checks (any failure stops; later steps never run):
 6. external evidence (S1 only): unavailable or not final -> `indeterminate`; mismatch/not found -> `invalid`
 7. replay: single-use policy consumes `sha256("GhostPay/sd/replay/v1\0" || statement || 0x00 || challenge32 || audience)`
    atomically, **last**. The framing is unambiguous: statement ids contain no `0x00`, the challenge is fixed 32 bytes,
-   the audience is the unbounded tail. Store TTL is the body `expiresAt`. Already consumed -> `invalid` REPLAYED;
+   the audience is the unbounded tail. Store TTL is `max(expiresAt, challengeIssuedAtSec + maxAgeSec + skew + 1)`:
+   the prover chooses `expiresAt`, so a short one must not free the key while step 5 would still accept another
+   proof for the same challenge. Already consumed -> `invalid` REPLAYED;
    store unavailable, throwing, returning anything else, or not answering within `replayTimeoutMs` -> `indeterminate`
    REPLAY_STORE_UNAVAILABLE. `MemoryReplayStore` clocks return unix **seconds**; it fails closed (`unavailable`) on a
    non-integer clock or when `expiresAt <= clock()` (e.g. a millisecond clock). **Front-running:** the key is not bound to the prover, so anyone holding a

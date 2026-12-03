@@ -270,10 +270,15 @@ export function createVerifier(modules: readonly StatementModule[]): Verifier {
 
     // 7. replay, last
     if (ctx.consume !== undefined) {
+      // Keep the key while ANY proof for this (statement, challenge, audience) could still verify. The body
+      // expiresAt is prover-chosen: retaining only until it would let a second proof for the same challenge
+      // verify after a deliberately short first expiry. Step 5 accepts while
+      // now - challengeIssuedAtSec <= maxAgeSec, so retain past that bound plus the clock skew allowance.
+      const retainUntilSec = Math.max(c.expiresAt, ctx.challengeIssuedAtSec + ctx.maxAgeSec + skew + 1);
       let outcome: unknown;
       try {
         outcome = await withTimeout(
-          async () => ctx.consume?.(replayKey(env.statement, ctx.challenge, ctx.audience), c.expiresAt),
+          async () => ctx.consume?.(replayKey(env.statement, ctx.challenge, ctx.audience), retainUntilSec),
           ctx.replayTimeoutMs,
         );
       } catch {

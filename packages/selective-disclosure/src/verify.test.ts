@@ -184,6 +184,22 @@ describe('freshness boundaries', () => {
 });
 
 describe('replay', () => {
+  it('a short prover-chosen expiresAt does not free a single-use key while the challenge is still acceptable', async () => {
+    let clock = NOW;
+    const store = new MemoryReplayStore(() => clock);
+    const replay = { policy: 'single-use', store };
+    const first = createKeyPossession(SECRET, context({ issuedAt: NOW - 10, expiresAt: NOW + 1 }));
+    expect((await verify(first, verifyCtx({ replay }))).status).toBe('valid');
+    // After the first proof expires, a second proof for the same challenge and audience must still be refused.
+    const second = createKeyPossession(SECRET, context({ issuedAt: NOW - 10, expiresAt: NOW + 3600 }));
+    clock = NOW + 2;
+    expect(await verify(second, verifyCtx({ replay, nowSec: NOW + 2 }))).toMatchObject({ status: 'invalid', reason: 'REPLAYED' });
+    // Last second the verifier still accepts the challenge (challengeIssuedAtSec NOW-60, maxAgeSec 3600).
+    clock = NOW + 3540;
+    expect(await verify(second, verifyCtx({ replay, nowSec: NOW + 3540 }))).toMatchObject({ status: 'invalid', reason: 'REPLAYED' });
+    // Once the challenge window is closed the proof is stale before the replay store is consulted.
+    expect(await verify(second, verifyCtx({ replay, nowSec: NOW + 3541 }))).toMatchObject({ status: 'stale', reason: 'TOO_OLD' });
+  });
   it('concurrent verifies: exactly one valid', async () => {
     const store = newStore();
     const ctx = verifyCtx({ replay: { policy: 'single-use', store } });
