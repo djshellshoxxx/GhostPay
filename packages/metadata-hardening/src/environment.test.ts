@@ -55,13 +55,6 @@ function outerOf(n: ts.Node): ts.Node {
   return cur;
 }
 
-/** `e` without the parentheses, type assertions and non-null assertions around it. */
-function unwrap(e: ts.Expression): ts.Expression {
-  let cur = e;
-  while (isWrapper(cur)) cur = cur.expression;
-  return cur;
-}
-
 const EQUALITY: ReadonlySet<ts.SyntaxKind> = new Set([
   ts.SyntaxKind.EqualsEqualsEqualsToken,
   ts.SyntaxKind.ExclamationEqualsEqualsToken,
@@ -70,15 +63,30 @@ const EQUALITY: ReadonlySet<ts.SyntaxKind> = new Set([
 ]);
 
 /**
- * `x.constructor` or `x['constructor']` read as anything but one side of an equality test. From any
- * function value it reaches Function or AsyncFunction (dynamic code), whether it is then called,
- * passed on (`Reflect.construct`, `Reflect.apply`) or stored.
+ * Any `constructor` name or string except `x.constructor` as one side of an equality test. From any
+ * function value it reaches Function or AsyncFunction (dynamic code), whether it is called, passed
+ * on (`Reflect.construct`, `Reflect.apply`, `Reflect.get(f, 'constructor')`), stored, destructured
+ * (`{ constructor: F }`) or used as a wrapped key (`f[('constructor')]`). A class `constructor`
+ * declaration is a keyword, not a name. A key built at run time (`'constr' + 'uctor'`) is not seen.
  */
-function isConstructorRead(n: ts.Node): boolean {
-  const key = ts.isPropertyAccessExpression(n) ? n.name.text : ts.isElementAccessExpression(n) && ts.isStringLiteralLike(n.argumentExpression) ? n.argumentExpression.text : undefined;
-  if (key !== 'constructor') return false;
-  const p = outerOf(n).parent;
-  return !(ts.isBinaryExpression(p) && EQUALITY.has(p.operatorToken.kind));
+function isConstructorUse(n: ts.Node): boolean {
+  if (!(ts.isIdentifier(n) || ts.isStringLiteralLike(n)) || n.text !== 'constructor') return false;
+  const p = n.parent;
+  if (ts.isPropertyAccessExpression(p) && p.name === n) {
+    const q = outerOf(p).parent;
+    return !(ts.isBinaryExpression(q) && EQUALITY.has(q.operatorToken.kind));
+  }
+  return true;
+}
+
+/** Runtime dependencies of the package: the only bare module specifiers a shipped source may import. */
+const RUNTIME_DEPENDENCIES: readonly string[] = Object.keys(
+  (JSON.parse(readFileSync(join(pkgDir, 'package.json'), 'utf8')) as { dependencies: Record<string, string> }).dependencies,
+);
+
+/** A relative path, or a runtime dependency or one of its subpaths. */
+function isAllowedImport(spec: string): boolean {
+  return spec.startsWith('./') || spec.startsWith('../') || RUNTIME_DEPENDENCIES.some((d) => spec === d || spec.startsWith(`${d}/`));
 }
 
 function offenders(text: string, fileName: string): string[] {
@@ -93,13 +101,11 @@ function offenders(text: string, fileName: string): string[] {
       const p = outer.parent;
       if (!(ts.isPropertyAccessExpression(p) && p.expression === outer && ALLOWED_GLOBAL_MEMBERS.has(p.name.text))) found.push(`${fileName}: global object ${n.text}`);
     }
-    if (isConstructorRead(n)) found.push(`${fileName}: .constructor read`);
-    if ((ts.isCallExpression(n) || ts.isNewExpression(n)) && (n.arguments ?? []).some((a) => { const u = unwrap(a); return ts.isStringLiteralLike(u) && u.text === 'constructor'; })) {
-      found.push(`${fileName}: 'constructor' key passed to a call`); // Reflect.get(f, 'constructor') and the like
-    }
+    if (isConstructorUse(n)) found.push(`${fileName}: constructor use`);
     if (ts.isImportDeclaration(n) || ts.isExportDeclaration(n)) {
       const spec = n.moduleSpecifier;
-      if (spec !== undefined && ts.isStringLiteral(spec) && (spec.text.startsWith('node:') || ['fs', 'path', 'crypto', 'os', 'child_process', 'http', 'https', 'net', 'url', 'util'].includes(spec.text))) found.push(`${fileName}: import ${spec.text}`);
+      // Node built-ins, URLs and undeclared packages alike: only relative paths and runtime dependencies.
+      if (spec !== undefined && ts.isStringLiteral(spec) && !isAllowedImport(spec.text)) found.push(`${fileName}: import ${spec.text}`);
     }
     if (ts.isCallExpression(n) && n.expression.kind === ts.SyntaxKind.ImportKeyword) found.push(`${fileName}: dynamic import()`);
     if (ts.isPropertyAccessExpression(n) && n.expression.getText(sf) === 'Math' && n.name.text === 'random') found.push(`${fileName}: Math.random`);
@@ -107,6 +113,84 @@ function offenders(text: string, fileName: string): string[] {
     ts.forEachChild(n, visit);
   };
   visit(sf);
+  return found;
+}
+
+/**
+ * Default-library globals (ES2022, DOM) the shipped sources may read. Reviewed: none reaches the
+ * network, storage, other windows or dynamic code.
+ */
+const ALLOWED_LIB_GLOBALS: ReadonlySet<string> = new Set([
+  'Array', 'BigInt', 'DataView', 'Error', 'JSON', 'Map', 'Math', 'Number', 'Object', 'Reflect', 'RegExp', 'Set', 'String', 'Symbol', 'Uint8Array', 'parseInt',
+  'TextEncoder', 'URL', 'btoa',
+]);
+
+/** A member name (`x.name`, `{ name: v }`, a method or property declaration): not a read of a global. */
+function isMemberName(n: ts.Identifier): boolean {
+  const p = n.parent;
+  if (ts.isPropertyAccessExpression(p)) return p.name === n;
+  if (ts.isQualifiedName(p)) return p.right === n;
+  if (ts.isBindingElement(p)) return p.propertyName === n;
+  const named = ts.isPropertyAssignment(p) || ts.isPropertyDeclaration(p) || ts.isPropertySignature(p) || ts.isMethodDeclaration(p) || ts.isMethodSignature(p) || ts.isGetAccessorDeclaration(p) || ts.isSetAccessorDeclaration(p) || ts.isEnumMember(p);
+  return named && p.name === n;
+}
+
+/** Inside a type (an annotation, `implements`, an interface): no value is read. `class X extends Y` reads `Y`. */
+function inTypePosition(n: ts.Node): boolean {
+  for (let p = n.parent; p !== undefined; p = p.parent) {
+    if (ts.isExpressionWithTypeArguments(p)) {
+      const h = p.parent;
+      return !(ts.isHeritageClause(h) && h.token === ts.SyntaxKind.ExtendsKeyword && ts.isClassLike(h.parent));
+    }
+    if (ts.isTypeNode(p)) return true;
+    if (ts.isStatement(p) || ts.isExpression(p)) return false;
+  }
+  return false;
+}
+
+/**
+ * Type-checker pass (WS-12, second re-verification): every identifier in a value position that
+ * resolves only to a default-library declaration must be in {@link ALLOWED_LIB_GLOBALS}, and none
+ * may be unresolved. Scope-aware, unlike the syntactic scan: a local `name` is fine, the global
+ * `name` (`window.name`) is not. Modules are not resolved (`noResolve`), so imported names are local.
+ */
+function libGlobalReads(files: readonly { name: string; text: string }[]): string[] {
+  const options: ts.CompilerOptions = {
+    target: ts.ScriptTarget.ES2022,
+    module: ts.ModuleKind.ESNext,
+    lib: ['lib.es2022.d.ts', 'lib.dom.d.ts', 'lib.dom.iterable.d.ts'],
+    types: [],
+    noResolve: true,
+    noEmit: true,
+    skipLibCheck: true,
+  };
+  const virtual = new Map(files.map((f) => [`/virtual/src/${f.name}`, f.text]));
+  const host = ts.createCompilerHost(options, true);
+  const getSourceFile = host.getSourceFile.bind(host);
+  const fileExists = host.fileExists.bind(host);
+  const readFile = host.readFile.bind(host);
+  host.getSourceFile = (fileName, languageVersion, onError, shouldCreate) => {
+    const text = virtual.get(fileName);
+    return text === undefined ? getSourceFile(fileName, languageVersion, onError, shouldCreate) : ts.createSourceFile(fileName, text, languageVersion, true);
+  };
+  host.fileExists = (fileName) => virtual.has(fileName) || fileExists(fileName);
+  host.readFile = (fileName) => virtual.get(fileName) ?? readFile(fileName);
+  const program = ts.createProgram([...virtual.keys()], options, host);
+  const checker = program.getTypeChecker();
+  const found: string[] = [];
+  for (const sf of program.getSourceFiles()) {
+    if (!virtual.has(sf.fileName)) continue;
+    const visit = (n: ts.Node): void => {
+      if (ts.isIdentifier(n) && !isMemberName(n) && !inTypePosition(n)) {
+        const sym = ts.isShorthandPropertyAssignment(n.parent) ? checker.getShorthandAssignmentValueSymbol(n.parent) : checker.getSymbolAtLocation(n);
+        const decls = sym?.declarations ?? [];
+        const libOnly = decls.length > 0 && decls.every((d) => program.isSourceFileDefaultLibrary(d.getSourceFile()));
+        if ((sym === undefined || libOnly) && !ALLOWED_LIB_GLOBALS.has(n.text)) found.push(`${sf.fileName.slice('/virtual/src/'.length)}: global ${n.text}`);
+      }
+      ts.forEachChild(n, visit);
+    };
+    visit(sf);
+  }
   return found;
 }
 
@@ -183,6 +267,59 @@ describe('static: shipped sources are browser-safe and network-free', () => {
     for (const s of bad) expect(offenders(s, 'x.ts'), s).not.toEqual([]);
     const fine = ['x.constructor !== Object;', 'Object === x.constructor;', 'const o = { open: 1, top: 2 }; o.open; o.top;'];
     for (const s of fine) expect(offenders(s, 'x.ts'), s).toEqual([]);
+  });
+  it('the scanner sees destructured or wrapped constructor keys and imports from outside the dependencies (second re-verification)', () => {
+    // Each sample on its own must be flagged. Parsed by the TypeScript compiler, never executed.
+    const bad = [
+      "const { constructor: F } = () => 1; F('return this')();",
+      'const { constructor } = () => 1;',
+      'function g({ constructor: F }) { return F; }',
+      'let F; ({ constructor: F } = () => 1);',
+      "for (const { constructor: F } of [() => 1]) F('x');",
+      "f[('constructor')]('x');",
+      "f['constructor' as 'constructor']('x');",
+      "import x from 'https://x.example/m.js';",
+      "export { y } from 'https://x.example/m.js';",
+      "import 'left-pad';",
+    ];
+    for (const s of bad) expect(offenders(s, 'x.ts'), s).not.toEqual([]);
+    const fine = [
+      "import { keccak256 } from 'viem';",
+      "import { sha256 } from '@noble/hashes/sha2.js';",
+      "import type { KeySet } from '@ghostpay/core-crypto';",
+      "import { fail } from './validate.js';",
+      'class A { constructor() {} }',
+      'x.constructor === Object;',
+    ];
+    for (const s of fine) expect(offenders(s, 'x.ts'), s).toEqual([]);
+  });
+  it('no shipped source reads a default-library global outside the reviewed list (type checker)', () => {
+    expect(libGlobalReads(sources)).toEqual([]);
+  });
+  it('the type-checker pass flags DOM globals in value positions and nothing local or type-only', () => {
+    const bad = [
+      "export function f(): void { name = 'x'; }",
+      "export const a = CSS.escape('a');",
+      'export const b = new AudioContext();',
+      'export const c = navigation;',
+      'export class D extends WebSocket {}',
+      'export const e = { fetch };',
+      'export const g = new PaymentRequest([], {});',
+      'export const h = WebSocketStream;',
+      'export const i = self;',
+      'export const j = location.href;',
+    ];
+    for (const s of bad) expect(libGlobalReads([{ name: 'x.ts', text: s }]), s).not.toEqual([]);
+    const fine = [
+      'export function f(name: string): string { return name; }',
+      "export const t = new TextEncoder().encode('x');",
+      "export const u = new URL('https://a.example').host;",
+      'export class E extends Error {}',
+      'export type T = Window | Document;',
+      "import { keccak256 } from 'viem'; export const k = keccak256;",
+      'export const n = Number.MAX_SAFE_INTEGER;',
+    ];
+    for (const s of fine) expect(libGlobalReads([{ name: 'x.ts', text: s }]), s).toEqual([]);
   });
   it('package metadata: ESM, side-effect free, one entry point, only the reviewed runtime dependencies', () => {
     const pkg = JSON.parse(readFileSync(join(pkgDir, 'package.json'), 'utf8')) as Record<string, unknown>;
