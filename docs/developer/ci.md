@@ -22,8 +22,8 @@ after the PR is marked ready. Use the `ready_for_review` run, or push a commit; 
 
 Pushes to `main` use a per-commit concurrency group (`github.event_name == 'push' && github.sha || github.ref`) and are
 never cancelled. With a per-ref group, `cancel-in-progress: false` still keeps only one pending run, and a newer pending
-run replaces it, so a burst of merges would skip qualifying intermediate commits. The same applies to `beta-acceptance.yml`,
-`cli-operator.yml`, `pages.yml` and `hosting-kit.yml`.
+run replaces it, so a burst of merges would skip qualifying intermediate commits. With the per-commit group, each merged commit gets its own run; runs for a burst of merges execute concurrently (runner load scales with the burst; Pages publish still serialises through the job-level pages-deploy group). The
+same applies to `beta-acceptance.yml`, `cli-operator.yml`, `pages.yml` and `hosting-kit.yml`.
 
 | Job | What it does | Reproduce locally |
 | --- | --- | --- |

@@ -144,8 +144,9 @@ test('no workflow cancels a run on main', () => {
     if (!/^ {2}push:\n {4}branches: \[main\]/m.test(wf)) continue;
     const cancel = /^ {2}cancel-in-progress: (.*)$/m.exec(wf)?.[1];
     assert.ok(cancel === 'false' || cancel === "${{ github.event_name == 'pull_request' }}", `${file}: cancel-in-progress ${cancel}`);
-    // cancel-in-progress: false still keeps only one pending run per group, and a newer pending run replaces it. A
-    // per-commit group for pushes queues every merged commit instead.
+    // cancel-in-progress: false still keeps only one pending run per group, and a newer pending run replaces it. With a
+    // per-commit group for pushes, each merged commit gets its own run; runs for a burst of merges execute concurrently
+    // (runner load scales with the burst; Pages publish still serialises through the job-level pages-deploy group).
     const group = /^ {2}group: (.*)$/m.exec(wf)?.[1] ?? '';
     assert.ok(group.includes("${{ github.event_name == 'push' && github.sha || github.ref }}"), `${file}: push runs need a per-commit group (${group})`);
   }
