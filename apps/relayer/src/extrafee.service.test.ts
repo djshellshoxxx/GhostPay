@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { call, CHAIN_ID, DEST, errCode, OWNER, prepare, startHarness, USDC, type Harness } from './harness.testutil.js';
+import { call, CHAIN_ID, testConfig, DEST, errCode, OWNER, prepare, startHarness, USDC, type Harness } from './harness.testutil.js';
 
 let h: Harness | undefined;
 afterEach(async () => {
@@ -86,5 +86,22 @@ describe('extra (OP Stack L1) fee in the service (R2-5)', () => {
     expect((await call(s, 'POST', '/v1/sweep', body)).status).toBe(200);
     await settle();
     expect(used(s)).toBe(150_000n * 1_000_000_000n + 4_000_000_000n); // gasLimit * price + extra reserve, nothing returned
+  });
+
+  it('charges the daily budget at actual cost when a receipt exceeds the reservation, and later sweeps feel it', async () => {
+    const s = await startHarness({ config: { chains: [{ ...testConfig().chains[0]!, dailyBudgetWei: 10_200_000_000_000_000n }] } });
+    h = s;
+    s.fake.extraFee = 1_000_000_000n; // reserve
+    s.fake.receipt = { status: 'success', gasUsed: 100_000n, extraFeeWei: 10n ** 16n }; // the L1 fee more than doubled
+    const first = await prepare(s, { nonce: 60n });
+    expect((await call(s, 'POST', '/v1/sweep', first.body)).status).toBe(200);
+    await settle();
+    const actual = 100_000n * 1_000_000_000n + 10n ** 16n;
+    expect(used(s)).toBe(actual);
+    // 1.01e16 used of 1.02e16: the next reservation (1.5e14 + reserve) no longer fits.
+    const second = await prepare(s, { nonce: 61n });
+    const refused = await call(s, 'POST', '/v1/sweep', second.body);
+    expect(refused.status).toBe(503);
+    expect(errCode(refused)).toBe('budget_exhausted');
   });
 });

@@ -78,4 +78,47 @@ describe('duplicate broadcast of an order whose first transaction is still unmin
     expect((await call(s, 'POST', '/v1/sweep', b.body)).status).toBe(200);
     expect(s.fake.sent).toHaveLength(2);
   });
+
+  it('keeps refusing an order evicted from the receipt lookups (more than 8 timed-out sends) while it may still be mined', async () => {
+    const s = await startHarness({ config: { breaker: { windowSize: 50, minSamples: 50, failureRatio: 0.9, cooldownSeconds: 60, probeTimeoutSeconds: 60 } } });
+    h = s;
+    s.fake.receipt = { status: 'timeout', gasUsed: 0n };
+    const bodies: Record<string, unknown>[] = [];
+    for (let i = 0; i < 9; i += 1) {
+      const { body } = await prepare(s, { nonce: BigInt(200 + i) });
+      bodies.push(body);
+      expect((await call(s, 'POST', '/v1/sweep', body)).status).toBe(200);
+      await settle();
+    }
+    expect(s.fake.sent).toHaveLength(9);
+    // The first order has left the receipt lookups (the cap is 8). The node still reads `latest`: not mined, unused.
+    s.fake.used.clear();
+    s.fake.lookup = null;
+    s.fake.pendingNonce = 40;
+    s.fake.receipt = { status: 'success', gasUsed: 100_000n };
+    const again = await call(s, 'POST', '/v1/sweep', bodies[0]);
+    await settle();
+    expect({ status: again.status, code: again.status === 200 ? 'none' : errCode(again), sends: s.fake.sent.length }).toEqual({
+      status: 409, code: 'nonce_used', sends: 9,
+    });
+  });
+
+  it('once the evicted order is mined the ordinary nonce-used handling applies and nothing is broadcast', async () => {
+    const s = await startHarness({ config: { breaker: { windowSize: 50, minSamples: 50, failureRatio: 0.9, cooldownSeconds: 60, probeTimeoutSeconds: 60 } } });
+    h = s;
+    s.fake.receipt = { status: 'timeout', gasUsed: 0n };
+    const bodies: Record<string, unknown>[] = [];
+    for (let i = 0; i < 9; i += 1) {
+      const { body } = await prepare(s, { nonce: BigInt(300 + i) });
+      bodies.push(body);
+      expect((await call(s, 'POST', '/v1/sweep', body)).status).toBe(200);
+      await settle();
+    }
+    s.fake.lookup = null;
+    s.fake.pendingNonce = 40;
+    // The first order is now mined: on-chain nonceUsed is true (FakeChain kept it in `used`).
+    const again = await call(s, 'POST', '/v1/sweep', bodies[0]);
+    await settle();
+    expect({ status: again.status, code: errCode(again), sends: s.fake.sent.length }).toEqual({ status: 409, code: 'nonce_used', sends: 9 });
+  });
 });

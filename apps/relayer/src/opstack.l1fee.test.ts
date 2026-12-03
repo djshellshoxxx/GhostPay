@@ -4,9 +4,10 @@
  * real OP Stack node, reports the L1 fee in the GasPriceOracle predeploy and in every receipt (`l1Fee`).
  */
 import { afterEach, describe, expect, it } from 'vitest';
-import { createPublicClient, createWalletClient, custom, defineChain, keccak256, toFunctionSelector, toHex, type Address, type Hex } from 'viem';
+import { createPublicClient, createWalletClient, custom, decodeAbiParameters, defineChain, keccak256, toFunctionSelector, toHex, type Address, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { buildSweepTypedData, findChain } from '@ghostpay/chain-adapters';
+import { parseTransaction } from 'viem';
 import { createViemChainClient } from './chain.js';
 import { createLogger } from './log.js';
 import { buildRelayer, type Relayer } from './runtime.js';
@@ -36,7 +37,27 @@ interface Node {
   oracleDown?: boolean;
   /** When true receipts omit `l1Fee`. */
   noReceiptL1Fee?: boolean;
+  /** Oracle failure injection and call log. */
+  upperBoundFails?: boolean;
+  getL1FeeFails?: boolean;
+  /** Fails the next `getL1FeeUpperBound`/`getOperatorFee` call once, then recovers. */
+  oracleFailOnce?: boolean;
+  operatorFee?: bigint;
+  operatorMode?: 'ok' | 'revert' | 'empty';
+  /** Isthmus/Jovian receipt operator fee fields (hex quantities). */
+  receiptOperator?: { scalar?: Hex; constant?: Hex };
+  gasUsed?: bigint;
+  /** While true no receipt is found yet (the transaction is unmined). */
+  holdReceipt?: boolean;
+  /** Answer a receipt lookup for any hash (for `getReceipt` tests). */
+  anyHash?: boolean;
+  /** Names of the GasPriceOracle calls served, in order. */
+  readonly oracleCalls: string[];
+  /** `_data` of every getL1Fee call (the unsigned transaction the relayer priced). */
+  readonly l1Priced: Hex[];
 }
+
+const newNode = (o: Partial<Node> = {}): Node => ({ l1Fee: 0n, status: '0x1', raw: [], oracleCalls: [], l1Priced: [], ...o });
 
 function opStackClient(node: Node) {
   const account = privateKeyToAccount(toHex(HOT_KEY));
@@ -57,9 +78,24 @@ function opStackClient(node: Node) {
       case 'eth_call': {
         const { to, data = '0x' } = (p[0] ?? {}) as { to?: string; data?: string };
         if (to?.toLowerCase() === GAS_PRICE_ORACLE) {
+          const name = data.startsWith(SEL.getL1FeeUpperBound) ? 'getL1FeeUpperBound' : data.startsWith(SEL.getL1Fee) ? 'getL1Fee' : data.startsWith(SEL.getOperatorFee) ? 'getOperatorFee' : 'other';
+          node.oracleCalls.push(name);
           if (node.oracleDown === true) throw new Error('oracle unreachable');
-          if (data.startsWith(SEL.getL1Fee) || data.startsWith(SEL.getL1FeeUpperBound)) return word(node.l1Fee);
-          if (data.startsWith(SEL.getOperatorFee)) return word(0n);
+          if (node.oracleFailOnce === true) { node.oracleFailOnce = false; throw new Error('oracle unreachable'); }
+          if (name === 'getL1FeeUpperBound') {
+            if (node.upperBoundFails === true) throw new Error('oracle unreachable');
+            return word(node.l1Fee);
+          }
+          if (name === 'getL1Fee') {
+            if (node.getL1FeeFails === true) throw new Error('oracle unreachable');
+            node.l1Priced.push(decodeAbiParameters([{ type: 'bytes' }], `0x${data.slice(10)}`)[0]);
+            return word(node.l1Fee);
+          }
+          if (name === 'getOperatorFee') {
+            if (node.operatorMode === 'revert') throw Object.assign(new Error('execution reverted'), { code: 3, data: '0x' });
+            if (node.operatorMode === 'empty') return '0x';
+            return word(node.operatorFee ?? 0n);
+          }
           throw new Error('unmodelled GasPriceOracle call');
         }
         if (data.startsWith('0x70a08231') || data.startsWith('0xdd62ed3e')) return word(10n ** 30n); // balanceOf, allowance
@@ -72,14 +108,17 @@ function opStackClient(node: Node) {
       }
       case 'eth_getTransactionReceipt': {
         const hash = String(p[0]).toLowerCase();
-        if (!node.raw.some((r) => keccak256(r) === hash)) return null;
+        if (node.holdReceipt === true) return null;
+        if (node.anyHash !== true && !node.raw.some((r) => keccak256(r) === hash)) return null;
         // What an OP Stack node returns: execution gas plus the L1 data fee actually charged to the sender.
         return {
-          blockHash: H32, blockNumber: '0x10', contractAddress: null, cumulativeGasUsed: toHex(GAS_USED),
-          effectiveGasPrice: toHex(GAS_PRICE), from: account.address, gasUsed: toHex(GAS_USED), logs: [],
+          blockHash: H32, blockNumber: '0x10', contractAddress: null, cumulativeGasUsed: toHex(node.gasUsed ?? GAS_USED),
+          effectiveGasPrice: toHex(GAS_PRICE), from: account.address, gasUsed: toHex(node.gasUsed ?? GAS_USED), logs: [],
           logsBloom: `0x${'00'.repeat(256)}`, status: node.status, to: SWEEP_CONTRACT, transactionHash: hash,
           transactionIndex: '0x1', type: '0x0',
           ...(node.noReceiptL1Fee === true ? {} : { l1Fee: toHex(node.l1Fee), l1GasPrice: toHex(20_000_000_000n), l1GasUsed: toHex(6_400n), l1FeeScalar: null }),
+          ...(node.receiptOperator?.scalar === undefined ? {} : { operatorFeeScalar: node.receiptOperator.scalar }),
+          ...(node.receiptOperator?.constant === undefined ? {} : { operatorFeeConstant: node.receiptOperator.constant }),
         };
       }
       case 'eth_fillTransaction':
@@ -106,7 +145,7 @@ afterEach(async () => {
   running = undefined;
 });
 
-async function startBaseSepolia(node: Node): Promise<{ relayer: Relayer; url: string }> {
+async function startBaseSepolia(node: Node): Promise<{ relayer: Relayer; url: string; clock: { ms: number } }> {
   const base = testConfig();
   const chain = {
     ...(base.chains[0] as NonNullable<(typeof base.chains)[0]>),
@@ -131,7 +170,7 @@ async function startBaseSepolia(node: Node): Promise<{ relayer: Relayer; url: st
   });
   running = relayer;
   const addr = await relayer.server.listen();
-  return { relayer, url: `http://127.0.0.1:${String(addr.port)}` };
+  return { relayer, url: `http://127.0.0.1:${String(addr.port)}`, clock };
 }
 
 /** Quotes, signs and submits one sweep. Returns the refusal code, or 'broadcast'. */
@@ -177,7 +216,7 @@ describe('OP Stack L1 data fee is part of what a relayed sweep costs (R2-5)', ()
 
   it('does not relay a sweep whose L1 data fee alone exceeds the highest fee the policy allows (DEVIATIONS #4)', async () => {
     // Control: same node, no L1 fee -> the 1 USDC sweep is relayed (the setup works end to end).
-    const controlNode: Node = { l1Fee: 0n, status: '0x1', raw: [] };
+    const controlNode = newNode({ l1Fee: 0n, status: '0x1', raw: []  });
     const control = await startBaseSepolia(controlNode);
     expect(await quoteAndSweep(control, 1_000_000n, 1n)).toBe('broadcast');
     expect(controlNode.raw).toHaveLength(1);
@@ -187,7 +226,7 @@ describe('OP Stack L1 data fee is part of what a relayed sweep costs (R2-5)', ()
 
     // L1 data fee 2e13 wei = 0.06 USD at 3000 USD/ETH, above the 300 bps cap of a 1 USDC sweep (0.03 USDC): no fee the
     // relayer may charge covers it, so it must refuse (amount_too_small at quote or fee_below_gas_cost in the lane).
-    const node: Node = { l1Fee: 20_000_000_000_000n, status: '0x1', raw: [] };
+    const node = newNode({ l1Fee: 20_000_000_000_000n, status: '0x1', raw: []  });
     const r = await startBaseSepolia(node);
     const outcome = await quoteAndSweep(r, 1_000_000n, 2n);
     expect({ outcome, broadcastCount: node.raw.length }).toEqual({
@@ -198,7 +237,7 @@ describe('OP Stack L1 data fee is part of what a relayed sweep costs (R2-5)', ()
 
   it('charges the receipt L1 fee to spend metrics, the daily budget and the loss budget', async () => {
     const L1 = 300_000_000_000n; // 3e11 wei: twice the L2 execution cost (150k gas x 0.001 gwei)
-    const node: Node = { l1Fee: L1, status: '0x1', raw: [] };
+    const node = newNode({ l1Fee: L1, status: '0x1', raw: []  });
     const r = await startBaseSepolia(node);
     const realCost = GAS_USED * GAS_PRICE + L1; // what the hot key actually paid per transaction
 
@@ -221,14 +260,14 @@ describe('OP Stack L1 data fee is part of what a relayed sweep costs (R2-5)', ()
   });
 
   it('fails closed when the L1 fee cannot be read: it quotes and sends nothing', async () => {
-    const node: Node = { l1Fee: 1n, status: '0x1', raw: [], oracleDown: true };
+    const node = newNode({ l1Fee: 1n, status: '0x1', raw: [], oracleDown: true  });
     const r = await startBaseSepolia(node);
     const outcome = await quoteAndSweep(r, 100_000_000n, 21n);
     expect({ outcome, broadcastCount: node.raw.length }).toEqual({ outcome: expect.not.stringMatching(/^broadcast$/) as unknown, broadcastCount: 0 });
   });
 
   it('keeps the whole reservation when a receipt on an OP Stack chain carries no L1 fee', async () => {
-    const node: Node = { l1Fee: 300_000_000_000n, status: '0x1', raw: [], noReceiptL1Fee: true };
+    const node = newNode({ l1Fee: 300_000_000_000n, status: '0x1', raw: [], noReceiptL1Fee: true  });
     const r = await startBaseSepolia(node);
     expect(await quoteAndSweep(r, 100_000_000n, 31n)).toBe('broadcast');
     await receiptsSettled(r.relayer, 1);
@@ -236,5 +275,112 @@ describe('OP Stack L1 data fee is part of what a relayed sweep costs (R2-5)', ()
     const used = stats.gauges.find((g) => g.name === 'relayer_daily_budget_used_wei')?.value ?? -1;
     // Unknown actual fee: nothing is handed back, so the budget stays above what execution gas alone would leave.
     expect(used).toBeGreaterThan(Number(GAS_USED * GAS_PRICE));
+  });
+});
+
+const used = (r: { relayer: Relayer }): bigint =>
+  BigInt(/relayer_daily_budget_used_wei\{[^}]*\} (\d+)/.exec(r.relayer.metrics.render())?.[1] ?? '-1');
+const quoteBody = { chainId: BASE_SEPOLIA, token: USDC, owner: OWNER, destination: DEST, amount: 100_000_000n };
+
+describe('operator fee on receipts follows the Jovian formula (verification: medium)', () => {
+  // Jovian (live on Base Sepolia and OP Sepolia since 2025-11-19): operatorFee = gasUsed * scalar * 100 + constant.
+  it('settles gasUsed 150000, scalar 10, l1Fee 3e11 as 450150000000 wei', async () => {
+    const node = newNode({ l1Fee: 300_000_000_000n, receiptOperator: { scalar: '0xa', constant: '0x0' } });
+    const r = await startBaseSepolia(node);
+    expect(await quoteAndSweep(r, 100_000_000n, 41n)).toBe('broadcast');
+    await receiptsSettled(r.relayer, 1);
+    expect(r.relayer.metrics.stats().integerCounters['relayer_gas_spent_wei_total']).toBe('450150000000');
+  });
+
+  it('getReceipt prices scalar 1000 over gasUsed 150000 at 15000000000 wei and a constant adds exactly its value', async () => {
+    const client = opStackClient(newNode({ l1Fee: 0n, anyHash: true, receiptOperator: { scalar: '0x3e8', constant: '0x0' } }));
+    expect((await client.getReceipt(H32))?.extraFeeWei).toBe(15_000_000_000n);
+    const withConstant = opStackClient(newNode({ l1Fee: 0n, anyHash: true, receiptOperator: { scalar: '0x0', constant: '0x3e8' } }));
+    expect((await withConstant.getReceipt(H32))?.extraFeeWei).toBe(1000n);
+  });
+});
+
+describe('fail-closed and operator-fee branches of the viem client', () => {
+  it('(a) a failing getL1FeeUpperBound refuses the quote with 503 rpc_unavailable', async () => {
+    const r = await startBaseSepolia(newNode({ l1Fee: 1n, upperBoundFails: true }));
+    expect(await quoteAndSweep(r, 100_000_000n, 51n)).toBe('rpc_unavailable');
+  });
+
+  it('(b) getL1Fee failing at send time is a 503, nothing is broadcast, and the breaker records the failures', async () => {
+    const node = newNode({ l1Fee: 1n, getL1FeeFails: true });
+    const r = await startBaseSepolia(node);
+    for (const nonce of [52n, 53n, 54n]) expect(await quoteAndSweep(r, 100_000_000n, nonce)).toBe('rpc_unavailable');
+    expect(node.raw).toHaveLength(0);
+    // minSamples 3 at a 0.5 failure ratio: three RPC failures open the breaker.
+    expect(await quoteAndSweep(r, 100_000_000n, 55n)).toBe('breaker_open');
+  });
+
+  it('(c) reserves gasLimit*gasPrice + (L1 + operator) * 2 and quotes (upper bound + operator) * 2', async () => {
+    const L = 40_000_000_000n;
+    const X = 7_000_000_000n;
+    const node = newNode({ l1Fee: L, operatorFee: X });
+    const r = await startBaseSepolia(node);
+    node.holdReceipt = true; // read the reservation before the receipt settles it
+    expect(await quoteAndSweep(r, 100_000_000n, 53n)).toBe('broadcast');
+    // gasLimit is the node estimate plus 20 %.
+    expect(used(r)).toBe((GAS_USED + (GAS_USED * 20n) / 100n) * GAS_PRICE + (L + X) * 2n);
+    node.holdReceipt = false;
+  });
+
+  it('(c2) the quote prices (upper bound + operator fee) * 2: a large operator fee alone can make a sweep too small', async () => {
+    const small = await startBaseSepolia(newNode({ l1Fee: 0n, operatorFee: 0n }));
+    const ok = BigInt((await small.relayer.service.quote({ ...quoteBody, amount: 20_000_000n })).fee);
+    await running?.server.close();
+    running?.dispose();
+    const big = await startBaseSepolia(newNode({ l1Fee: 0n, operatorFee: 5n * 10n ** 13n }));
+    const higher = BigInt((await big.relayer.service.quote({ ...quoteBody, amount: 20_000_000n })).fee);
+    expect(higher).toBeGreaterThan(ok);
+  });
+
+  it('(d) an explicit getOperatorFee revert reads as zero operator fee and the send proceeds', async () => {
+    const L = 40_000_000_000n;
+    const node = newNode({ l1Fee: L, operatorMode: 'revert' });
+    const r = await startBaseSepolia(node);
+    node.holdReceipt = true;
+    expect(await quoteAndSweep(r, 100_000_000n, 54n)).toBe('broadcast');
+    expect(used(r)).toBe((GAS_USED + (GAS_USED * 20n) / 100n) * GAS_PRICE + L * 2n);
+  });
+
+  it('an undecodable (empty) getOperatorFee answer is unreadable, not zero: 503 and nothing broadcast', async () => {
+    const node = newNode({ l1Fee: 40_000_000_000n, operatorMode: 'empty' });
+    const r = await startBaseSepolia(node);
+    expect(await quoteAndSweep(r, 100_000_000n, 55n)).toBe('rpc_unavailable');
+    expect(node.raw).toHaveLength(0);
+  });
+
+  it('prices the unsigned transaction with the real send gas price, not a placeholder', async () => {
+    const node = newNode({ l1Fee: 40_000_000_000n });
+    const r = await startBaseSepolia(node);
+    expect(await quoteAndSweep(r, 100_000_000n, 56n)).toBe('broadcast');
+    expect(node.l1Priced.length).toBeGreaterThan(0);
+    expect(parseTransaction(node.l1Priced[0] as Hex).gasPrice).toBe(GAS_PRICE);
+  });
+});
+
+describe('quote-path oracle reads are cached and coalesced (S3-07, L5-03)', () => {
+  it('10 concurrent and 10 sequential quotes make 2 oracle calls; one more after the TTL makes 2 more', async () => {
+    const node = newNode({ l1Fee: 40_000_000_000n });
+    const r = await startBaseSepolia(node);
+    const q = (): Promise<unknown> => r.relayer.service.quote({ ...quoteBody });
+    await Promise.all(Array.from({ length: 10 }, q));
+    for (let i = 0; i < 10; i++) await q();
+    expect(node.oracleCalls.sort()).toEqual(['getL1FeeUpperBound', 'getOperatorFee']);
+    r.clock.ms += 4_000; // quoteCacheSeconds is 3
+    await q();
+    expect(node.oracleCalls).toHaveLength(4);
+  });
+
+  it('never caches a failure: it is a 503, and the next quote asks the node again', async () => {
+    const node = newNode({ l1Fee: 40_000_000_000n, oracleFailOnce: true });
+    const r = await startBaseSepolia(node);
+    await expect(r.relayer.service.quote({ ...quoteBody })).rejects.toMatchObject({ status: 503, code: 'rpc_unavailable' });
+    const before = node.oracleCalls.length;
+    await expect(r.relayer.service.quote({ ...quoteBody })).resolves.toBeDefined();
+    expect(node.oracleCalls.length).toBeGreaterThan(before);
   });
 });
