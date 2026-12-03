@@ -309,7 +309,7 @@ test.describe.serial('GitHub Pages artifact on a real devnet', () => {
       expect(headers[h], h).toBeUndefined();
     }
     const csp = await sp.locator('meta[http-equiv="Content-Security-Policy"]').getAttribute('content');
-    for (const directive of ["default-src 'self'", "script-src 'self'", "object-src 'none'", "base-uri 'none'", "form-action 'none'", "connect-src 'self' https: wss:"]) {
+    for (const directive of ["default-src 'self'", "script-src 'self'", "object-src 'none'", "base-uri 'none'", "form-action 'none'", "connect-src 'self' https:;"]) {
       expect(csp, directive).toContain(directive);
     }
     // The meta CSP is enforced on the Pages origin: an injected inline script is refused and never runs.

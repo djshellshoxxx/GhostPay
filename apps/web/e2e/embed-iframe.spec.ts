@@ -96,7 +96,7 @@ test.describe('embed SDK (iframe mode)', () => {
       if (!existsSync(file) || !statSync(file).isFile()) file = join(root, 'index.html');
       res.writeHead(200, {
         'content-type': MIME[extname(file)] ?? 'application/octet-stream',
-        'content-security-policy': `default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' https: wss:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors ${GOOD_MERCHANT} ${OTHER_MERCHANT}; worker-src 'self'`,
+        'content-security-policy': `default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' https:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors ${GOOD_MERCHANT} ${OTHER_MERCHANT}; worker-src 'self'`,
       });
       res.end(readFileSync(file));
     });

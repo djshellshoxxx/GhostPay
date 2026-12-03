@@ -18,7 +18,7 @@ GhostPay is a static single-page app (`apps/web/dist`). The host must serve exac
 
 The in-app "release hash" widget fetches the entry script from the same origin and hashes it. It cannot detect a compromised host (audit S3-04). Verification must happen outside the page.
 
-`connect-src 'self' https: wss:` is deliberately broad because users choose their own RPC and relayer origins. The RPC adapter validates every URL (https/wss only, no credentials) and checks `eth_chainId`. This is a known trade-off (S3-11).
+`connect-src 'self' https:` is deliberately broad because users choose their own RPC and relayer origins (`wss:` is not allowed: nothing in the app speaks WebSocket). The RPC adapter validates every URL (https only, no credentials) and checks `eth_chainId`. This is a known trade-off (S3-11).
 
 ## 2. Per host
 

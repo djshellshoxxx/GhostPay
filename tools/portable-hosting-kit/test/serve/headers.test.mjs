@@ -309,8 +309,8 @@ test('R3: effective script sources may only be self, explicit hosts and hashes',
     `default-src 'self'; script-src 'self' https://cdn.example.org 'sha256-AAAA' 'sha512-BBBB'; ${tail}`,
     `default-src 'self'; script-src 'self' *.example.org cdn.example.org:443/js/; ${tail}`,
     `default-src 'none'; script-src 'self' 'wasm-unsafe-eval' 'report-sample'; ${tail}`,
-    // Non-script directives keep broad sources (GhostPay's connect-src https: wss:).
-    `default-src 'self'; connect-src 'self' https: wss:; img-src * data: blob:; ${tail}`,
+    // Non-script directives keep broad sources (GhostPay's connect-src https:).
+    `default-src 'self'; connect-src 'self' https:; img-src * data: blob:; ${tail}`,
     // default-src is irrelevant for scripts once script-src is present.
     `default-src * data:; script-src 'self'; ${tail}`,
   ];

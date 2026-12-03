@@ -116,18 +116,18 @@ describe('Playwright-only structured manifest fixture', () => {
 });
 
 describe('connect-src tightening (S3-11)', () => {
-  const page = `connect-src 'self' https: wss:; worker-src 'self'`;
+  const page = `connect-src 'self' https:; worker-src 'self'`;
   it('leaves the broad default alone when no origins are configured', () => {
     expect(applyConnectSrc(page, [])).toBe(page);
     expect(connectSrc([])).toBe(BROAD);
   });
-  it('replaces https: wss: with exactly the configured origins', () => {
-    const o = parseOrigins('https://rpc.example.org, wss://ws.example.org:8546/ ,https://rpc.example.org');
-    expect(o).toEqual(['https://rpc.example.org', 'wss://ws.example.org:8546']);
-    expect(applyConnectSrc(page, o)).toBe(`connect-src 'self' https://rpc.example.org wss://ws.example.org:8546; worker-src 'self'`);
+  it('replaces https: with exactly the configured origins', () => {
+    const o = parseOrigins('https://rpc.example.org, https://other.example.org:8546/ ,https://rpc.example.org');
+    expect(o).toEqual(['https://rpc.example.org', 'https://other.example.org:8546']);
+    expect(applyConnectSrc(page, o)).toBe(`connect-src 'self' https://rpc.example.org https://other.example.org:8546; worker-src 'self'`);
   });
-  it('rejects anything that is not a bare https/wss origin', () => {
-    for (const bad of ['http://a.test', 'https://a.test/path', 'https://u:p@a.test', 'https://a.test/?q=1', 'ftp://a.test', 'nope', 'https://a.test/#x']) {
+  it('rejects anything that is not a bare https origin (no WebSocket schemes)', () => {
+    for (const bad of ['wss://a.test', 'ws://a.test', 'http://a.test', 'https://a.test/path', 'https://u:p@a.test', 'https://a.test/?q=1', 'ftp://a.test', 'nope', 'https://a.test/#x']) {
       expect(() => parseOrigins(bad)).toThrow(/GHOSTPAY_CONNECT_ORIGINS/);
     }
   });

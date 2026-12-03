@@ -218,7 +218,7 @@ Record them in a dated file under `docs/handoffs/`. Local anvil results do not c
 ### Limits of a GitHub Pages host
 
 - Only the `<meta>` CSP applies. `frame-ancestors`, `X-Frame-Options`, `X-Content-Type-Options`, `Permissions-Policy`, COOP/CORP and `Cache-Control` cannot be set, so the site can be framed (clickjacking) and the iframe embed mode is unavailable.
-- `connect-src 'self' https: wss:` is broad on purpose, because users choose their own RPCs.
+- `connect-src 'self' https:` is broad on purpose, because users choose their own RPCs.
 - GitHub (and anyone who controls the repository or its Actions) controls the code you run. Compare served files with `SHA256SUMS` from the workflow run.
 - ADR-0015 (hosting gating) and [ADR-0029](../adr/ADR-0029-github-pages-static-beta.md) record which hosting gates are met and which still need the owner.
 

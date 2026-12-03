@@ -243,7 +243,7 @@ owner, destination, amount and timing; the RPC provider sees IP and the addresse
 
 Enforcement points in the code:
 
-- **CSP and headers**: `apps/web/public/_headers` (real policy: `default-src 'self'; script-src 'self'; connect-src 'self' https: wss:; worker-src 'self'`,
+- **CSP and headers**: `apps/web/public/_headers` (real policy: `default-src 'self'; script-src 'self'; connect-src 'self' https:; worker-src 'self'`,
   `frame-ancestors 'none'`, `Referrer-Policy: no-referrer`, `Permissions-Policy` denying most features) and the meta CSP in `apps/web/index.html`
   (same minus `frame-ancestors`). GitHub Pages cannot apply `_headers`.
 - **Bundle scan**: `apps/web/scripts/scan-bundle.mjs` runs as `postbuild` and fails on `eval`, `new Function`, string timers,

@@ -1,8 +1,8 @@
-// Build-time CSP tightening (S3-11). By default connect-src stays `'self' https: wss:` because RPC and relayer origins are
-// user data. When GHOSTPAY_CONNECT_ORIGINS lists origins (comma separated, https:// or wss:// origins without a path),
+// Build-time CSP tightening (S3-11). By default connect-src stays `'self' https:` (no WebSocket transport exists) because RPC and relayer origins are
+// user data. When GHOSTPAY_CONNECT_ORIGINS lists origins (comma separated, https:// origins without a path),
 // connect-src becomes `'self'` plus exactly those origins, in the meta CSP and in `_headers`. Origins a user adds later in
 // Settings are then blocked by the browser until the host's `_headers` is edited (see README).
-export const BROAD = "connect-src 'self' https: wss:";
+export const BROAD = "connect-src 'self' https:";
 
 export function parseOrigins(text) {
   const out = [];
@@ -13,8 +13,8 @@ export function parseOrigins(text) {
     } catch {
       throw new Error(`GHOSTPAY_CONNECT_ORIGINS: not a URL: ${raw}`);
     }
-    if ((u.protocol !== 'https:' && u.protocol !== 'wss:') || u.username !== '' || u.password !== '' || u.pathname !== '/' || u.search !== '' || u.hash !== '') {
-      throw new Error(`GHOSTPAY_CONNECT_ORIGINS: use a bare https:// or wss:// origin: ${raw}`);
+    if (u.protocol !== 'https:' || u.username !== '' || u.password !== '' || u.pathname !== '/' || u.search !== '' || u.hash !== '') {
+      throw new Error(`GHOSTPAY_CONNECT_ORIGINS: use a bare https:// origin: ${raw}`);
     }
     if (!out.includes(u.origin)) out.push(u.origin);
   }
