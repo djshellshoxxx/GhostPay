@@ -9,6 +9,7 @@ const LABELS: Readonly<Record<BrowserCheckId, MessageKey>> = {
   digest: 'app.checks.digest',
   storage: 'app.checks.storage',
   indexeddb: 'app.checks.indexeddb',
+  locks: 'app.checks.locks',
 };
 
 const RESULTS: Readonly<Record<BrowserCheckStatus, MessageKey>> = {
@@ -23,6 +24,7 @@ const EXPLANATIONS: Readonly<Record<BrowserCheckId, Readonly<Record<Exclude<Brow
   digest: { fail: 'app.checks.digest.fail', unavailable: 'app.checks.digest.unavailable' },
   storage: { fail: 'app.checks.storage.fail', unavailable: 'app.checks.storage.unavailable' },
   indexeddb: { fail: 'app.checks.indexeddb.fail', unavailable: 'app.checks.indexeddb.unavailable' },
+  locks: { fail: 'app.checks.locks.fail', unavailable: 'app.checks.locks.unavailable' },
 };
 
 /** Local startup/resume diagnostics shared by every view, never a code authenticity or funds-safety claim. */

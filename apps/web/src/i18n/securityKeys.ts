@@ -11,6 +11,7 @@ export const SECURITY_KEY_GROUPS = {
     'tips.buffer',
     'tips.cancelDelay',
     'tips.cancelScan',
+    'tips.cdlGuide',
     'tips.checkReceipt',
     'tips.checkpoint',
     'tips.cleanupStatus',
@@ -225,6 +226,8 @@ export const SECURITY_KEY_GROUPS = {
     'app.checks.storage.unavailable',
     'app.checks.indexeddb.fail',
     'app.checks.indexeddb.unavailable',
+    'app.checks.locks.fail',
+    'app.checks.locks.unavailable',
   ],
   // #287 item 4: retention of on-screen invoice and payment-proof previews (consent, scope and preserved records).
   metadataRetention: [
@@ -2406,6 +2409,7 @@ export const NEUTRAL_KEY_LIST = [
   'app.checks.digest',
   'app.checks.storage',
   'app.checks.indexeddb',
+  'app.checks.locks',
   'app.checks.pass',
   'app.checks.unavailable',
   'app.checks.fail',

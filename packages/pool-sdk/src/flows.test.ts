@@ -7,10 +7,11 @@ import { buildSpPayAnnounce } from './announce.js';
 import { assertSignals, encodeRagequitCall, encodeWithdrawCall, commitmentOf, planDeposit, prepareRagequit, prepareWithdrawal, type PrepareWithdrawArgs } from './flows.js';
 import { buildRagequitInputs, buildWithdrawInputs, expectedWithdrawSignals } from './inputs.js';
 import { deriveNoteSecrets, noteCommitment, nullifierHash, type Note } from './notes.js';
-import { A1, A2, POOL, dep, foreignDeposit, synced, withSeed } from './fixtures.testutil.js';
+import { A1, A2, POOL, dep, foreignDeposit, synced, wd, withOther, withSeed } from './fixtures.testutil.js';
 import { SP_OPTION_INFO, LIMIT_COPY, LIMIT_IDS, BANNED_COPY, TEST_POOL_LINE } from './options.js';
 import { toCalldataProof } from './wire.js';
 import { PoolTree } from './tree.js';
+import { recoverNotes } from './recover.js';
 
 function mkNote(index: number, value: bigint, label: bigint, leafIndex?: number): Note {
   const s = deriveNoteSecrets(withSeed, 31337, POOL, index);
@@ -141,6 +142,42 @@ describe('prepareWithdrawal', () => {
     expect(code({ withdrawnValue: 0n })).toBe('INVALID_INPUT');
     const s = synced([...evts, { kind: 'withdraw', blockNumber: 3n, logIndex: 0, txHash: d0.txHash, recipient: A2, value: 1n, relayerFee: 0n, spentNullifier: nullifierHash(note0.nullifier), newCommitment: 5n, aspPublisher: zeroAddress, aspRoot: 0n }], 3n);
     expect(code({ synced: s })).toBe('NOTE_SPENT');
+  });
+  it('rejects a stale unspent note after its commitment has been ragequit', () => {
+    const mirror = synced([...evts, { kind: 'ragequit', blockNumber: 3n, logIndex: 0, txHash: d0.txHash, depositor: A1, commitment: commitmentOf(note0), label: note0.label, value: note0.value }], 3n);
+    expect(recoverNotes(withSeed, mirror, 4).notes.find((n) => n.index === 0)?.spent).toBe(true);
+    let accesses = 0;
+    expect(() => prepareWithdrawal(base({ synced: mirror, withSeed: (f) => { accesses++; return withSeed(f); } }))).toThrow(/note was ragequit/);
+    expect(accesses).toBe(0);
+  });
+  it('does not reject a note after an unrelated commitment has been ragequit', () => {
+    const other = foreignDeposit(1, 1n);
+    const mirror = synced([...evts, { kind: 'ragequit', blockNumber: 3n, logIndex: 0, txHash: d0.txHash, depositor: other.depositor, commitment: other.commitment, label: other.label, value: other.value }], 3n);
+    expect(prepareWithdrawal(base({ synced: mirror })).changeNote.value).toBe(600n);
+  });
+  it('refuses a note from another permitted chain before preparing change', () => {
+    expect(() => prepareWithdrawal(base({ note: { ...note0, chainId: 11155111 } }))).toThrow(/note chain differs/);
+  });
+  it('refuses a note from an unsupported chain', () => {
+    expect(() => prepareWithdrawal(base({ note: { ...note0, chainId: 1 } }))).toThrow(/note chain differs/);
+  });
+  it('refuses a note from another pool even with the same commitment', () => {
+    expect(() => prepareWithdrawal(base({ note: { ...note0, pool: A2 } }))).toThrow(/note pool differs/);
+  });
+  it('refuses a different recovery seed before preparing change', () => {
+    expect(() => prepareWithdrawal(base({ withSeed: withOther }))).toThrow(/note does not match recovery seed and index/);
+  });
+  it('refuses an incorrect derivation index even with the same commitment', () => {
+    expect(() => prepareWithdrawal(base({ note: { ...note0, index: 2 } }))).toThrow(/note does not match recovery seed and index/);
+  });
+  it('derives input and change in one seed scope and recovers the change from events', () => {
+    let accesses = 0;
+    const p = prepareWithdrawal(base({ withSeed: (f) => (++accesses === 1 ? withSeed : withOther)(f) }));
+    expect(accesses).toBe(1);
+    const mirror = synced([...evts, wd(nullifierHash(note0.nullifier), 400n, commitmentOf(p.changeNote), 3n)], 3n);
+    const recovered = recoverNotes(withSeed, mirror, 4);
+    expect(recovered.notes.find((n) => n.index === 1)).toMatchObject({ ...p.changeNote, spent: false });
+    expect(recovered.nextIndex).toBe(2);
   });
   it('SP-PAY needs announce and may pay a depositor-linked S1', () => {
     expect(() => prepareWithdrawal(base({ option: 'SP-PAY' }))).toThrow(/announcement/);
