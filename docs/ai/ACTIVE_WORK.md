@@ -64,6 +64,10 @@ Validation: dependency setup and `npm run build:libs` passed; affected-spec ESLi
 
 Codex owns the live review-clock regression and its signing-path fix on `qa/direct-sweep-live-clock-20261128`, based on `primary/sweep-review-20261128` at `e0b8dafd`. The branch uses synthetic RPC responses for verification.
 
+## Home recovery shortcut and sample invoice
+
+Codex owns branch `pages/recovery-sample-mobile-qa`, based on `0934ea094cb1db90293b74d2d1e9d9324e09a883`. Own the new Home controls, their small integration points in the Home and seller navigation, new locale keys and mobile journey tests. Acceptance covers opening the existing encrypted-keystore importer, a read-only sample with no wallet requests, and touch/browser qualification. Independent follow-up to the single approved Pages release.
+
 # Recorded low residuals (web) — 2026-11-27 UTC
 
 Worker: local Claude Code worker W7 on the existing merged branch `claude/consolidation-stack-20261126`, fast-forwarded
