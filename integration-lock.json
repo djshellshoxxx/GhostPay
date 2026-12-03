@@ -6,8 +6,8 @@
   "generation": 80,
   "base_sha": "09af80e3412f94eda138c331cc270cfe7b6de1aa",
   "acquired_at": "2026-12-03T04:58:16.000Z",
-  "heartbeat_at": "2026-12-03T07:19:24.000Z",
-  "expires_at": "2026-12-03T10:19:24.000Z",
+  "heartbeat_at": "2026-12-03T09:35:21.000Z",
+  "expires_at": "2026-12-03T12:35:21.000Z",
   "transport": "git-ref-nonforce-cas",
   "purpose": "owner-authorized consolidation (2026-12-03): repair main CI via #827, batch-integrate qualified open PRs through integration branch nodata/keen-babbage-gklp72"
 }
