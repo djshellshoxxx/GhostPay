@@ -1,10 +1,11 @@
-// node --test scripts/testnet/verify-sources.test.mjs   (needs `cast` on PATH; no network: forge is a recording stub)
+// node --test scripts/testnet/verify-sources.test.mjs   (needs Foundry's `cast` on PATH or in ~/.foundry/bin; no network:
+// forge is a recording stub)
 // SUPPLY-CHAIN-CI-06: manifest-derived strings must never reach a shell, and must be validated strictly.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { accessSync, chmodSync, constants, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
+import { delimiter, dirname, join, resolve } from 'node:path';
 import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
@@ -14,6 +15,21 @@ const good = JSON.parse(readFileSync(resolve(here, '../../deployments/31337.json
 const tmp = mkdtempSync(join(tmpdir(), 'verify-sources-'));
 after(() => rmSync(tmp, { recursive: true, force: true }));
 let n = 0;
+
+// The script encodes constructor args with the real `cast`. Resolve it once, from PATH or Foundry's default install
+// directory, and give every run the same absolute binary through its stub dir: a run never depends on the caller's
+// PATH or HOME (an unresolvable `cast` used to surface as an opaque exit 127 from the script).
+function findCast() {
+  const dirs = [...(process.env.PATH ?? '').split(delimiter), join(homedir(), '.foundry', 'bin'), '/root/.foundry/bin'];
+  for (const dir of dirs) {
+    if (dir === '') continue;
+    const candidate = join(dir, 'cast');
+    try { accessSync(candidate, constants.X_OK); return candidate; } catch { /* next */ }
+  }
+  return undefined;
+}
+const castPath = findCast();
+const CAST_MISSING = 'Foundry `cast` not found on PATH or in ~/.foundry/bin: install Foundry v1.8.5 (see .devcontainer or CI ts-test)';
 
 // Fake repo root (script derives ROOT from its own path) with one manifest and a recording forge stub.
 function run(manifest, env = {}) {
@@ -27,14 +43,16 @@ function run(manifest, env = {}) {
   const log = join(root, 'forge.log');
   writeFileSync(join(root, 'bin/forge'), `#!/usr/bin/env bash\nprintf '%s\\n' "$*" >> "${log}"\n`);
   chmodSync(join(root, 'bin/forge'), 0o755);
+  if (castPath !== undefined) symlinkSync(castPath, join(root, 'bin/cast'));
   const r = spawnSync('bash', [join(root, 'scripts/testnet/verify-sources.sh'), '31337'], {
-    env: { PATH: `${join(root, 'bin')}:${process.env.PATH}:/root/.foundry/bin`, HOME: process.env.HOME ?? '/tmp', ...env },
+    env: { PATH: `${join(root, 'bin')}${delimiter}${process.env.PATH ?? ''}`, HOME: process.env.HOME ?? '/tmp', ...env },
     encoding: 'utf8',
   });
   return { ...r, root, forgeCalls: existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n') : [] };
 }
 
 test('valid manifest: confirmed run invokes forge with plain args (VERIFIER_URL only, no API key)', () => {
+  assert.ok(castPath, CAST_MISSING);
   const r = run(good, { CONFIRM_VERIFY: '1', VERIFIER_URL: 'https://blockscout.example/api' });
   assert.equal(r.status, 0, r.stderr);
   assert.equal(r.forgeCalls.length, 2);
