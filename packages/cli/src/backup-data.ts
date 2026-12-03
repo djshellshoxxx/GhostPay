@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { parseStrictJson } from '@ghostpay/invoice-schema';
+import { JsonParseError, parseStrictJson } from '@ghostpay/invoice-schema';
 import { backupFromText, decodeBackup, defaultCryptoDeps, parseHeader, VaultError, type DecodedBackup } from '@ghostpay/ux-vault';
 import { createKeystoreApi, createReconciliationApi, createTagArchiveApi, PortableVaultError, type KeystoreFile, type ReconciliationScope, type ReconciliationVaultHandle, type ReconciliationVaultStore, type ArchiveContents } from '@ghostpay/ux-vault/portable';
 import type { Parsed } from './args.js';
@@ -68,6 +68,8 @@ export class MemoryReconciliationStore implements ReconciliationVaultStore {
 export function withBackupErrors<T>(task: () => Promise<T>): Promise<T> {
   return task().catch((error: unknown) => {
     if (error instanceof CliError) throw error;
+    // A file that is no supported binary format and not strict JSON is an invalid backup, not an invoice error.
+    if (error instanceof JsonParseError) throw failError('BACKUP_INVALID', 'the backup is not a supported encrypted backup format.');
     if (error instanceof PortableVaultError) {
       const code = error.code;
       if (/wrongPassphrase|authentication|couldNotDecrypt/.test(code))
