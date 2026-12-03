@@ -1,15 +1,13 @@
 {
   "format": "ghostpay-integration-lock/1",
-  "status": "released",
-  "owner": "claude-cloud-lead-ghostpay-6a",
-  "token": "83054ba49f2dafaf64bd97b26803ff6e",
-  "generation": 79,
-  "base_sha": "0934ea094cb1db90293b74d2d1e9d9324e09a883",
-  "acquired_at": "2026-11-28T11:22:51.000Z",
-  "heartbeat_at": "2026-11-28T11:22:51.000Z",
-  "expires_at": "2026-11-28T12:07:51.000Z",
+  "status": "held",
+  "owner": "claude-keen-babbage-gklp72",
+  "token": "256486e0b8bb2ad08fc2ab2c3d805ef3",
+  "generation": 80,
+  "base_sha": "09af80e3412f94eda138c331cc270cfe7b6de1aa",
+  "acquired_at": "2026-12-03T04:58:16.000Z",
+  "heartbeat_at": "2026-12-03T04:58:16.000Z",
+  "expires_at": "2026-12-03T07:58:16.000Z",
   "transport": "git-ref-nonforce-cas",
-  "released_at": "2026-12-02T09:22:50.000Z",
-  "released_by": "claude-newghostpay-a5",
-  "release_authority": "repository owner confirmed the holder session is stopped (2026-12-02); main unchanged at base_sha; no merge under generation 79"
+  "purpose": "owner-authorized consolidation (2026-12-03): repair main CI via #827, batch-integrate qualified open PRs through integration branch nodata/keen-babbage-gklp72"
 }
