@@ -17,6 +17,14 @@ Converting it back to a draft returns it to the fast lane. On a draft, the requi
 `browser`, `contracts`) **fail** with "draft: full suite runs when the PR is marked ready". They do not skip, because
 branch protection treats a skipped required check as passing. Pinned by `scripts/tests/ci-draft-fast-lane.test.mjs`.
 
+A re-run of a run that started while the PR was a draft keeps the draft event payload, so its aggregates fail again even
+after the PR is marked ready. Use the `ready_for_review` run, or push a commit; do not re-run the old draft run.
+
+Pushes to `main` use a per-commit concurrency group (`github.event_name == 'push' && github.sha || github.ref`) and are
+never cancelled. With a per-ref group, `cancel-in-progress: false` still keeps only one pending run, and a newer pending
+run replaces it, so a burst of merges would skip qualifying intermediate commits. The same applies to `beta-acceptance.yml`,
+`cli-operator.yml`, `pages.yml` and `hosting-kit.yml`.
+
 | Job | What it does | Reproduce locally |
 | --- | --- | --- |
 | `ts-check` | `npm ls --all --omit=dev` (dependency-integrity gate), typecheck, lint, build, `npm audit --omit=dev` | `npm ci --ignore-scripts && npm ls --all --omit=dev && npm run typecheck && npm run lint && npm run build` |
@@ -42,7 +50,9 @@ Use these stable names as the required status checks:
 Branch protection for `main` (decision D11a, applied by the lead; as of 2026-12-03 `main` has no protection and no
 rulesets): require exactly `typescript`, `browser`, `contracts` and `secrets-and-egress`, each with the expected source set
 to GitHub Actions (app id 15368), so a commit status posted under the same context by anything else cannot satisfy it.
-Also require branches to be up to date before merging, and allow no bypass. Do not require matrix leg names
+Also require branches to be up to date before merging, and allow no bypass. Before applying this, open a throwaway PR
+and confirm which check of that name branch protection actually reads (the aggregate job, not a same-named leg or
+status). Do not require matrix leg names
 (`e2e (lean)`, `ts-test (web)`, …): they skip on drafts and a skipped required check counts as passing.
 
 The aggregate gates run with `if: always()`. They fail when the `changes` job did not succeed, on a draft, and on any
@@ -120,10 +130,11 @@ ready PR can merge while one is red or still running.
 
 **Accepted gaps (owner decision D-CI2 d2): coverage that now runs only after merge to `main` or on dispatch.**
 
-- `cli-operator.yml`: the macOS and Windows CLI legs, the CLI bundle build test (`npm run test:cli-build`) and the CLI
-  workspace tests on all three platforms.
-- `pages.yml`: the Pages build (`scripts/pages/build-pages.sh`), independent site verification, the uploaded-archive
-  verification and the Pages artifact on anvil (`scripts/beta/browser-devnet.sh`).
+- `cli-operator.yml`: the macOS and Windows CLI legs, the CLI bundle build test (`npm run test:cli-build`), the CLI
+  bundle build itself (`npm run build:cli`) and the CLI workspace tests on all three platforms.
+- `pages.yml`: the Pages build (`scripts/pages/build-pages.sh`), independent site verification, the local smoke of the
+  built artifact (step "Smoke the built Pages artifact locally"), the uploaded-archive verification and the Pages
+  artifact on anvil (`scripts/beta/browser-devnet.sh`).
 - `beta-acceptance.yml`: the library devnet journey (`scripts/devnet/e2e.mjs`), the CLI devnet journey and the browser
   journey on anvil.
 
