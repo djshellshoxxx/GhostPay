@@ -145,7 +145,9 @@ export function AppShell(props: AppShellProps): ReactNode {
   const first = useRef(true);
   // Framed by another site outside the explicit embed mode: key, sweep and settings views are refused (SEC-18).
   const [framed] = useState(() => isFramed(window));
-  const embedMode = embedModeEnabled(import.meta.env, profile);
+  // Read the one flag by name: passing the whole Vite env object makes Vite inline every VITE_* value into the bundle,
+  // including a second copy of the Pages origin that the bundle egress scan (rightly) rejects.
+  const embedMode = embedModeEnabled({ VITE_EMBED_IFRAME: import.meta.env.VITE_EMBED_IFRAME }, profile);
   const rpcCache = useRef(new Map<string, Promise<RpcClient>>());
   // Configuration/service rerenders do not count as activity. Only actual key installation starts a new session lease.
   const idleLease = useRef<IdleLease | undefined>(undefined);
