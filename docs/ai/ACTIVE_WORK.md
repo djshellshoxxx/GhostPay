@@ -80,6 +80,18 @@ Acceptance: no contract source or bytecode change; forge build, test, fmt, natsp
 node script tests pass; the web suite passes with coverage thresholds unchanged; each new gate has a test that fails when
 the gate is removed.
 
+# Library contract bug-hunt fixes #2 and #6 — 2026-12-03 UTC
+
+Worker: Claude cloud session W-netauth (W-I) on `fix/lib-contract-bughunt-20261203` from main `09af80e3`, assigned by the
+lead from `docs/engineering/BUG_HUNT_20261203.md` (on `nodata/keen-babbage-gklp72` `c7621908`). Draft PR only: no merge,
+no integration lock.
+
+Owned paths: `packages/payment-uri/src/invoice-link.ts` (LINK pattern only), `packages/payment-uri/DEVIATIONS.md`
+(item 10), new `packages/payment-uri/src/invoice-link.fragment-case.test.ts`; `packages/tx-review/src/decode.ts`
+(`decodeStrict` re-encode), new `packages/tx-review/src/decode.{uint8-range,fuzz}.test.ts`; this entry.
+Acceptance: the bug-hunt regression tests fail on main and pass here; seeded decodeTx fuzz never throws; package
+typecheck, lint and tests with coverage pass.
+
 # Pages beta qualification and defect repair on main fd5e5911 (landed on 0934ea0) — 2026-11-27 UTC
 
 Worker: Claude (cloud session, read-only clone; no push, no integration lock) on `claude/pages-beta-qual-20261127`
