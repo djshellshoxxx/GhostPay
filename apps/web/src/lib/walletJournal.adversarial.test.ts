@@ -954,10 +954,12 @@ describe('default browser journal: authoritative IndexedDB snapshot, localStorag
     const connected = await sessionFor(wallet);
     const disclosure = vi.fn(() => Promise.resolve({ assertCurrent: () => undefined }));
     const session = { ...connected, disclosure };
-    const originalSet = Storage.prototype.setItem;
+    const toLocal = Storage.prototype.setItem.bind(window.localStorage);
+    const toSession = Storage.prototype.setItem.bind(window.sessionStorage);
     const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, key: string, value: string) {
-      if (this === window.localStorage && key === ATTEMPT_JOURNAL_KEY) throw new DOMException('quota', 'QuotaExceededError');
-      originalSet.call(this, key, value);
+      if (this !== window.localStorage) { toSession(key, value); return; }
+      if (key === ATTEMPT_JOURNAL_KEY) throw new DOMException('quota', 'QuotaExceededError');
+      toLocal(key, value);
     });
     wallet.calls.length = 0;
     await expect(sendViaWallet(session, txOf(1), undefined, pay(1))).rejects.toThrow(JOURNAL_ERROR);
