@@ -1,6 +1,6 @@
 # TRON payments (TRX and TRC-20)
 
-> **Proof of concept, test networks only, unaudited.** The web app has a "TRON (test)" view for Nile, Shasta and a local node. It can create a stealth meta-address, scan for payments and sweep **TRX only**. TRC-20 payments are detected and counted, but not swept: the view shows how many were not listed and the tokens stay at the one-time address. The view cannot send payments. Mainnet is disabled in the app and in code and refuses every call. Do not use real TRX or TRC-20 tokens.
+> **Proof of concept, test networks only, unaudited.** The web app has a "TRON (test)" view for Nile, Shasta and a local node. It can create a stealth meta-address, scan for payments and sweep **TRX only**. TRC-20 payments are detected but not shown or swept: the view only says how many it found (from any token contract, including untrusted ones) and the tokens stay at the one-time address. The view cannot send payments. Mainnet is disabled in the app and in code and refuses every call. Do not use real TRX or TRC-20 tokens.
 
 TRON support lives in `packages/tron-adapter` (`@ghostpay/tron-adapter`); the web test view is `apps/web/src/features/tron`. It reuses the ERC-5564 scheme-1 secp256k1 derivation from `core-crypto` with a TRON-specific meta-address prefix (`st:trx:0x...`). It covers native TRX and TRC-20 transfers, scanning, and a `ChainAdapter`-style interface.
 
@@ -27,7 +27,7 @@ Source: `packages/tron-adapter/src/adapter.ts`. In the web view the node URL is 
 - **Meta-address.** The seller publishes a meta-address for the TRON prefix. The seller keeps the view and spend keys.
 - **Payment.** The payer builds a TRX transfer or a TRC-20 `transfer` to a one-time TRON address derived from a fresh ephemeral key.
 - **Announcement.** A memo tagged with a GhostPay magic value carries the ephemeral key and view tag.
-- **Scanning.** `scanTron` reads the chain through your RPC and matches announcements to your view key. Only tokens listed in `trustedTokens` count as real value when scanning. Unlisted TRC-20 contracts are not trusted.
+- **Scanning.** `scanTron` reads the chain through your RPC and matches announcements to your view key. Payments from every TRC-20 contract are reported; only contracts listed in `trustedTokens` are marked trusted (`trustedToken: true`). Unlisted contracts are reported with `trustedToken: false`.
 - **Sweep.** The seller signs a transfer from the one-time key. Transaction resources (energy, bandwidth) are not covered by GhostPay; plan for them yourself.
 
 ## Fees
@@ -37,9 +37,10 @@ The code marks all TRON fee capabilities as `not_deployed`: no checkout fee is e
 ## Limits
 
 - A TRC-20 transfer costs energy. A fresh recipient costs more than an existing holder. Estimates are not guarantees.
-- Only tokens you put in `trustedTokens` are scanned as payments. Choose them from the issuer's documentation, not from a list you found online.
+- `scanTron` reports TRC-20 payments from any token contract. Only contracts in `trustedTokens` get `trustedToken: true`; treat every other one as worthless until checked. Choose trusted tokens from the issuer's documentation, not from a list you found online. The web view does not use `trustedTokens`: it lists and sweeps TRX only.
 - The announcement and the transfer are public. The payer, amount, token and one-time address are visible on-chain.
 - RPC providers see your IP and the addresses you query. Use your own node where you can.
+- The scan believes the node: it does not check signatures or confirm native TRX against a receipt, so a dishonest node can show a payment that never happened. An unreadable node answer stops the scan with an error instead of skipping a payment.
 - The web view sweeps TRX only (no TRC-20 sweep). The package has no router and no relayer. Nothing enforces the GhostPay fee schedule on TRON.
 
 ## Testing

@@ -131,6 +131,21 @@ describe('scan with mock RPC', () => {
     expect(out).toHaveLength(1);
     expect(out[0]?.trustedToken).toBe(false);
   });
+  it('accepts a receipt whose id differs only in letter case', async () => {
+    const usdt = build('usdt', 9n, 'b');
+    const rpc = mockRpc([{ number: 5, transactions: [nodeTx(usdt)] }], {
+      [usdt.tx.txID]: { id: usdt.tx.txID.toUpperCase(), log: [transferLog(usdt.stealthAddress, 9n)] },
+    });
+    const out = (await collect(scanTron(rpc, { fromBlock: 5n, toBlock: 5n, viewingSecret: keys.viewingSecret, spendingPublicKey: keys.spendingPublicKey, signal: sc.signal }))) as { txID: string; amount: bigint }[];
+    expect(out.map((p) => [p.txID, p.amount])).toEqual([[usdt.tx.txID, 9n]]);
+  });
+  it('refuses a receipt with a missing, non-string or different id instead of skipping the payment', async () => {
+    const usdt = build('usdt', 9n, 'b');
+    for (const id of [{}, { id: 5 }, { id: '11'.repeat(32) }]) {
+      const rpc = mockRpc([{ number: 5, transactions: [nodeTx(usdt)] }], { [usdt.tx.txID]: { ...id, log: [transferLog(usdt.stealthAddress, 9n)] } });
+      await expect(collect(scanTron(rpc, { fromBlock: 5n, toBlock: 5n, viewingSecret: keys.viewingSecret, spendingPublicKey: keys.spendingPublicKey, signal: sc.signal }))).rejects.toMatchObject({ code: 'INVALID_RESPONSE' });
+    }
+  });
   it('skips fake-token spoof: no Transfer log, wrong amount/recipient/contract, failed receipt', async () => {
     const usdt = build('usdt', 50n, 'b');
     const t = usdt.tx.txID;

@@ -56,7 +56,9 @@ export function parseCandidate(tx: unknown): (Candidate & { txID: string }) | un
   const raw = tx['raw_data'];
   const rawHex = tx['raw_data_hex'];
   if (!isRec(raw) || typeof rawHex !== 'string' || !HEX.test(rawHex) || rawHex.length % 2 !== 0) return undefined;
-  // Never trust a node-supplied id: recompute it from the bytes the node claims it signed.
+  // Never trust a node-supplied id: recompute it from the bytes the node claims it signed. This only binds the id to
+  // those bytes. Signatures are not checked and `ret`, the block and its inclusion are the node's word, so a lying node
+  // can still fabricate the whole transaction, its result, its block and its payer.
   if (bytesToHex(sha256(hexToBytes(rawHex))) !== tx['txID'].toLowerCase()) return undefined;
   const ret = tx['ret'];
   if (!Array.isArray(ret) || !isRec(ret[0]) || ret[0]['contractRet'] !== 'SUCCESS') return undefined;
@@ -140,8 +142,17 @@ async function confirmTrc20(rpc: TronRpc, c: Candidate & { txID: string }, signa
 /**
  * Scans blocks for GhostPay memos that pay the viewing key. No announcer contract is used
  * (ADR-0019): the announcement lives in `raw_data.data` of the payment transaction itself.
- * TRC-20 credits are confirmed against the receipt's `Transfer` log. Malformed or hostile
- * transactions are skipped, never thrown on.
+ * TRC-20 credits are checked against the receipt's `Transfer` log; native TRX is not
+ * receipt-confirmed.
+ *
+ * Malformed or hostile transactions in a block, and TRC-20 receipts that report failure or have
+ * no matching `Transfer`, are skipped. An unreadable or incomplete node answer (block range or
+ * TRC-20 receipt) throws `INVALID_RESPONSE` or `TRANSPORT_FAILURE` rather than being read as
+ * "no payment"; a node that omits or alters a transaction can still hide a payment.
+ *
+ * @security Every result is the RPC node's word. Signatures are not checked and nothing is
+ * proven against consensus: a lying node can fabricate a transaction, its result, its block and
+ * its payer. Use a node you trust.
  */
 export async function* scanTron(rpc: TronRpc, o: TronScanOptions): AsyncGenerator<DetectedTronPayment> {
   const assertActive = (): void => {
