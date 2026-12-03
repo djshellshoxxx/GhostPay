@@ -12,7 +12,9 @@
 //     service, BTC, Solana, TRON, policy, pools, Node built-ins, full entry, embed protocol), and has worker evidence;
 //   - every bundled deployment manifest is for a known EVM *testnet*; a mainnet chain id fails closed;
 //   - index.html carries the mirror banner (ADR-0015: a Pages instance is a labelled, degraded mirror).
-// Usage: node scripts/pages/verify-pages-site.mjs <site dir> <lean report json> [--expect-commit <sha>]
+// Usage: node scripts/pages/verify-pages-site.mjs <site dir> <lean report json> [--expect-commit <40-hex sha>]
+//   --expect-commit takes the full 40-char lowercase hex id as a separate argument (compared by equality with
+//   build-info.json). `--expect-commit=<sha>`, abbreviations, unknown or extra arguments exit 2 (usage error).
 import { createHash } from 'node:crypto';
 import { lstatSync, readFileSync, readdirSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
@@ -272,10 +274,21 @@ if (isMain) {
     console.error('usage: verify-pages-site.mjs <site dir> <lean report json> [--expect-commit <sha>]');
     process.exit(2);
   }
-  const i = rest.indexOf('--expect-commit');
-  const expectCommit = i >= 0 ? rest[i + 1] : undefined;
-  if (i >= 0 && (expectCommit === undefined || expectCommit.startsWith('--'))) {
+  // Strict: nothing or exactly `--expect-commit <sha>`. The sha is the full 40-char lowercase hex id, because it is
+  // compared by string equality with build-info.json's commit (always a full id); an abbreviation could never match.
+  // No `=` form, no abbreviations, no extra or repeated arguments.
+  let expectCommit;
+  if (rest.length === 2 && rest[0] === '--expect-commit') {
+    expectCommit = rest[1];
+    if (!/^[0-9a-f]{40}$/.test(expectCommit)) {
+      console.error('--expect-commit requires a full 40-character lowercase hex commit sha');
+      process.exit(2);
+    }
+  } else if (rest.length === 1 && rest[0] === '--expect-commit') {
     console.error('--expect-commit requires a commit sha');
+    process.exit(2);
+  } else if (rest.length > 0) {
+    console.error('usage: verify-pages-site.mjs <site dir> <lean report json> [--expect-commit <40-hex sha>]');
     process.exit(2);
   }
   let report;
