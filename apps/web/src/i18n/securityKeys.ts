@@ -136,6 +136,7 @@ export const SECURITY_KEY_GROUPS = {
     'scan.checkpoint.conflict',
     'scan.checkpoint.limit',
     'scan.checkpoint.unavailable',
+    'scan.checkpoint.sessionOnly',
     'scan.checkpoint.clear',
     'scan.checkpoint.cleared',
     'scan.checkpoint.loadStart',

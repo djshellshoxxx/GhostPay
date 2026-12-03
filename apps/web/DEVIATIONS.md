@@ -112,6 +112,24 @@ wallet, a real chain or a real RPC provider; all of that is mocked.
 18. Settings (incl. RPC URLs that may contain provider keys) are stored in `localStorage` as plain text and the Settings page says so. No key
     material is ever stored; an e2e test inspects localStorage, sessionStorage, IndexedDB and cookies.
 
+- **OWNER NOTE, not decided: legacy scan cursor purge (#818).** `purgeLegacyPrivateScanHistory`
+  (`src/lib/privateScanLifecycle.ts`, run from `defaultServices.ts` on every app load) deletes `localStorage` keys
+  `ghostpay.scan.checkpoint.v1.`–`v4.`. These hold scan progress cursors only, never keys or payment records, so the
+  effect is a forced rescan from the start block after upgrading. It is still a removal of a persisted format. The owner
+  decides whether to keep the purge, migrate the cursors into the encrypted v5 history, or leave them in place.
+- **Saved-history replay cover reads (#818).** Resuming with saved payments re-reads their blocks mixed, in CSPRNG
+  order, with at least as many (min four) random other blocks from the saved history range (`planReplay` in
+  `src/lib/scanClient.ts`). The provider learns that saved payments exist, not which re-read window holds one; this is
+  stated in `scanPrivacy.disclosure.rpc`. Cover reads that fail, narrow or exceed the cap are skipped.
+- **Session-only scan when IndexedDB is refused (#818).** If saved history cannot be opened and the browser refuses
+  IndexedDB outright (missing factory or refused open of a fresh probe database, `indexedDbRefused` in
+  `src/lib/browserChecks.ts`), Scan runs for the page only with a visible notice: no checkpoint, journal or legacy
+  progress is written and each scan starts from the start block. Any other storage failure still fails closed. This is
+  separate from LATE-M1 (#821/#822, owner decision), which concerns checkpointing past unopenable storage. Verified in
+  Chromium with emulated refusal (`e2e/private-scan-session-only.spec.ts`); real Firefox/Tor Browser private windows
+  were not run (no Firefox build in the qualification environment). Recent Firefox ESR private windows are expected to
+  provide in-memory IndexedDB (unverified here); there the encrypted history lasts only for the window.
+
 ## Hardening notes
 19. `public/_headers` is the real header policy. Neither `vite preview` nor the unit tests apply it, so e2e exercises the **meta** CSP (same
     directives minus `frame-ancestors`, which browsers ignore in a meta tag). `scripts/scan-bundle.mjs` asserts the `_headers` file still

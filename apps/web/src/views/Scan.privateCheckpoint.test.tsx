@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-libra
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as scanClient from '../lib/scanClient';
+import * as browserChecks from '../lib/browserChecks';
 import { clearSession, generateSession, getSessionBackup, getSessionPublic, importSession, isSessionSuspended } from '../lib/session';
 import { notifyAppLock } from '../lib/appLock';
 import { PrivateScanVault } from '../lib/privateScanStore';
@@ -69,6 +70,37 @@ beforeEach(() => {
 afterEach(() => { cleanup(); clearSession(); vi.restoreAllMocks(); });
 
 describe('private seller checkpoint UI', () => {
+  it('scans for this page only, saving nothing, when the browser refuses IndexedDB outright', async () => {
+    const s = setup();
+    s.saved.store.read = () => Promise.reject(new DOMException('private window', 'InvalidStateError'));
+    const write = vi.spyOn(s.saved.store, 'compareAndSwap');
+    vi.spyOn(browserChecks, 'indexedDbRefused').mockResolvedValue(true);
+    const runner = vi.spyOn(scanClient, 'runScan');
+    const { user } = await open(s.services);
+    expect(screen.getByText(/does not allow saved scan history/)).toBeTruthy();
+    expect(screen.queryByText(/could not be saved or opened/)).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Start scan' }));
+    await screen.findByText(/Finished\./);
+    expect(screen.getByText(s.mine.stealthAddress)).toBeTruthy();
+    const params = runner.mock.calls[0]![0];
+    expect(params.checkpoints).toBeUndefined();
+    expect(params.onCheckpoint).toBeUndefined();
+    expect(params.cursor.nextBlock).toBe(0n);
+    expect(write).not.toHaveBeenCalled();
+    expect(s.legacy.save).not.toHaveBeenCalled();
+    expect(s.legacy.load).not.toHaveBeenCalled();
+  });
+
+  it('keeps failing closed when storage exists but the saved history cannot be opened', async () => {
+    const s = setup();
+    s.saved.store.read = () => Promise.reject(new Error('transient'));
+    vi.spyOn(browserChecks, 'indexedDbRefused').mockResolvedValue(false);
+    await open(s.services, false);
+    expect(await screen.findByText(/could not be saved or opened/)).toBeTruthy();
+    expect(screen.queryByText(/does not allow saved scan history/)).toBeNull();
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Start scan' }).disabled).toBe(true);
+  });
+
   it('atomically saves discovery and resumes it after remount without using legacy plaintext progress', async () => {
     const s = setup();
     const runner = vi.spyOn(scanClient, 'runScan');

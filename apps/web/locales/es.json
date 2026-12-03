@@ -2687,6 +2687,7 @@
     "scan.checkpoint.conflict": "Scan history changed in another tab. Resume again to load its completed work.",
     "scan.checkpoint.limit": "Encrypted scan history reached its safety limit. Existing history and its checkpoint were preserved.",
     "scan.checkpoint.unavailable": "Encrypted scan history could not be saved or opened. Check browser storage and resume; no completed progress was skipped.",
+    "scan.checkpoint.sessionOnly": "This browser does not allow saved scan history, for example in a private window that blocks site storage. Scans here run for this page only: no progress or payment observations are saved, and each scan starts again from the start block. Payments are still checked the same way.",
     "scan.checkpoint.clear": "Clear saved scan history",
     "scan.checkpoint.cleared": "Saved scan history cleared. Choose an earlier start block to rescan.",
     "scan.checkpoint.loadStart": "Wait for encrypted scan history to load before scanning.",

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { browserCheckEnvironment, runBrowserChecks, type BrowserCheck, type BrowserCheckEnvironment } from './browserChecks';
+import { browserCheckEnvironment, indexedDbRefused, runBrowserChecks, type BrowserCheck, type BrowserCheckEnvironment } from './browserChecks';
 import { memoryIndexedDb } from '../test/memoryIndexedDb';
 
 const validDigest = (bytes: ArrayBuffer): Promise<ArrayBuffer> => crypto.subtle.digest('SHA-256', bytes);
@@ -385,5 +385,26 @@ describe('local-only browser capability checks', () => {
     expect(statusOf(first, 'indexeddb')).toBe('pass');
     expect(statusOf(second, 'indexeddb')).toBe('pass');
     expect(await indexedDb.databases()).toEqual([{ name: 'ghostpay-tags', version: 2 }]);
+  });
+});
+
+describe('indexedDbRefused', () => {
+  const env = (indexedDb: unknown, probeKey: string | null = '__ghostpay_capability_t') =>
+    ({ ...(indexedDb === undefined ? {} : { indexedDb }), ...(probeKey === null ? {} : { probeKey }) }) as BrowserCheckEnvironment;
+  it('is true only for a refused or missing IndexedDB', async () => {
+    const throwing = { open: () => { throw new DOMException('blocked', 'SecurityError'); }, deleteDatabase: () => ({}) };
+    expect(await indexedDbRefused(env(throwing))).toBe(true);
+    const erroring = {
+      open: () => { const req = {} as { onerror?: () => void }; setTimeout(() => { req.onerror?.(); }, 0); return req; },
+      deleteDatabase: () => { const req = {} as { onsuccess?: () => void }; setTimeout(() => { req.onsuccess?.(); }, 0); return req; },
+    };
+    expect(await indexedDbRefused(env(erroring))).toBe(true);
+  });
+  it('is false for a working IndexedDB', async () => {
+    expect(await indexedDbRefused(env(memoryIndexedDb()))).toBe(false);
+  });
+  it('is false when no random probe name exists, so callers keep failing closed', async () => {
+    const throwing = { open: () => { throw new Error('x'); }, deleteDatabase: () => ({}) };
+    expect(await indexedDbRefused(env(throwing, null))).toBe(false);
   });
 });

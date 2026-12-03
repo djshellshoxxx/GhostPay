@@ -23,6 +23,7 @@ import { subscribeAppLock } from '../lib/appLock';
 import { createCurrentReconciliationVault } from '../lib/reconciliationVault';
 import { ScanStateError, type PrivateScanScope, type PrivateScanState, type PrivateScanVault } from '../lib/privateScanStore';
 import { openCurrentPrivateScanVault, subscribePrivateScanInvalidation } from '../lib/privateScanLifecycle';
+import { indexedDbRefused } from '../lib/browserChecks';
 import { loadSettings, SETTINGS_KEY } from '../lib/settings';
 import { randomDelayMs } from '../lib/jitter';
 import type { TagPayload } from '../lib/tags';
@@ -145,6 +146,9 @@ export function Scan(): ReactNode {
   const [privateData, setPrivateData] = useState<{ readonly context: string; readonly state: PrivateScanState | undefined } | undefined>(undefined);
   const [privateFailure, setPrivateFailure] = useState<ScanText | undefined>(undefined);
   const [privateLoading, setPrivateLoading] = useState(false);
+  // This browser refuses IndexedDB outright (e.g. a private window that blocks site storage): scans run for this page
+  // only and save nothing. Any other storage failure keeps failing closed.
+  const [sessionOnly, setSessionOnly] = useState(false);
   const [clearing, setClearing] = useState(false);
   const livePrivateContext = useRef<string | undefined>(undefined);
   const manifest = useManifest(chainId);
@@ -217,6 +221,7 @@ export function Scan(): ReactNode {
     setLagNote(undefined);
     setPrivateFailure(undefined);
     setPrivateData(undefined);
+    setSessionOnly(false);
     setStart('0');
     const context = privateContext;
     const scope = privateScope;
@@ -245,7 +250,14 @@ export function Scan(): ReactNode {
         if (state?.routerOnlyBlocks !== undefined) setRouterOnlyBlocks(state.routerOnlyBlocks);
       } catch (cause) {
         try { guard(); } catch { return; }
+        const refused = cause instanceof ScanStateError && cause.code === 'unavailable' && await indexedDbRefused().catch(() => false);
+        try { guard(); } catch { return; }
         setPrivateData({ context, state: undefined });
+        if (refused) {
+          setSessionOnly(true);
+          setPrivateStatus('notStarted');
+          return;
+        }
         setPrivateFailure(privateScanError(cause));
         setPrivateStatus(cause instanceof ScanStateError && cause.code === 'invalid' ? 'invalidated' : 'failed');
       } finally {
@@ -328,6 +340,7 @@ export function Scan(): ReactNode {
     const seed: readonly ScanMatch[] = append && !privateMode ? scopedMatches : [];
     const guardSession = captureSessionGuard();
     const contextAtStart = privateContext;
+    const sessionOnlyAtStart = sessionOnly;
     const preferencesAtStart = scanPreferenceSnapshot();
     const scope = { chainId, keyId, signerPublicKey: sessionAtStart.signerPublicKey };
     const ctl = new AbortController();
@@ -389,7 +402,7 @@ export function Scan(): ReactNode {
         const chain = findChain(chainId);
         if (chain === undefined || manifest?.status !== 'loaded') throw new Error('manifest');
         let savedState: PrivateScanState | undefined;
-        if (services.privateScanStore !== undefined && privateScope !== undefined) {
+        if (services.privateScanStore !== undefined && privateScope !== undefined && !sessionOnlyAtStart) {
           const store = services.privateScanStore;
           const scanScope = privateScope;
           privateVault = await awaitCurrent(() => openCurrentPrivateScanVault(scanScope, store, assertScopeCurrent), (vault) => { vault.lock(); });
@@ -543,7 +556,8 @@ export function Scan(): ReactNode {
           createWorker: services.createScanWorker,
           signal: ctl.signal,
           assertCurrent: assertScopeCurrent,
-          ...(persist === undefined ? { checkpoints: services.checkpoints, checkpointSeen: checkpoint ?? null } : {
+          // Session-only: no checkpoint store at all, so nothing about this scan is written to the browser.
+          ...(persist === undefined ? sessionOnlyAtStart ? {} : { checkpoints: services.checkpoints, checkpointSeen: checkpoint ?? null } : {
             replayBlocks: [...new Set((savedState?.matches ?? []).map((match) => match.announcement.blockNumber))],
             replayExpected: (savedState?.matches ?? []).map((match) => ({ blockNumber: match.announcement.blockNumber, id: match.announcement.id })),
             ...(savedState?.startBlock === undefined ? {} : { replayCoverFrom: savedState.startBlock }),
@@ -776,7 +790,7 @@ export function Scan(): ReactNode {
         <p>{t(PRIVATE_SCAN_STATUS_KEYS[displayedPrivateStatus], { block: checkpointBlock?.toString() ?? '' })}</p>
         {checkpointBlock !== undefined && <p>{t('scan.checkpoint.last', { block: checkpointBlock.toString() })}</p>}
         {savedPrivateState !== undefined && <p>{t('scan.checkpoint.saved', { count: String(savedPrivateState.matches.length) })}</p>}
-        <p className="hint">{t('scan.checkpoint.privacy')}</p>
+        {sessionOnly ? <Notice kind="warn">{t('scan.checkpoint.sessionOnly')}</Notice> : <p className="hint">{t('scan.checkpoint.privacy')}</p>}
       </div>}
       <details className="panel">
         <summary>{t('scan.disclosure.summary')}</summary>

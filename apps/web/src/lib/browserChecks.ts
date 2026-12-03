@@ -240,6 +240,19 @@ async function checkIndexedDb(factory: ProbeIndexedDb | undefined, name: string)
   return removed ? status : 'fail';
 }
 
+/**
+ * True only when this browser refuses IndexedDB outright: the factory is missing, or opening a fresh probe database is
+ * refused (for example a private window or a hardened profile that blocks site storage). A database that opens but
+ * fails a round trip, a timeout, or no randomness for a probe name is NOT a refusal: callers must keep failing closed.
+ */
+export async function indexedDbRefused(env: BrowserCheckEnvironment = browserCheckEnvironment()): Promise<boolean> {
+  if (env.indexedDb === undefined) {
+    try { return window.indexedDB === undefined || window.indexedDB === null; } catch { return true; }
+  }
+  if (env.probeKey === undefined) return false;
+  return (await checkIndexedDb(env.indexedDb, env.probeKey)) === 'unavailable';
+}
+
 export async function runBrowserChecks(env: BrowserCheckEnvironment): Promise<readonly BrowserCheck[]> {
   const secure: BrowserCheckStatus = env.secureContext === undefined ? 'unavailable' : env.secureContext ? 'pass' : 'fail';
   const digest = await withDeadline(checkDigest(env.digest), 'fail');
