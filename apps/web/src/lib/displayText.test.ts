@@ -34,7 +34,7 @@ describe('safeText (S3-12)', () => {
   });
 
   it('caps multi-line text without splitting a visible marker', () => {
-    const long = safeText(`${'x'.repeat(4000)}\n${'‮'.repeat(20)}`);
+    const long = safeText(`${'x'.repeat(4000)}\n${'\u202e'.repeat(20)}`);
     expect(long).toEqual({ text: `${'x'.repeat(4000)}\n${'⟦U+202E⟧'.repeat(11)}`, flagged: true });
     // A marker that expands a later line past the cap never leaves half a surrogate pair behind.
     const pair = safeText(`${'x'.repeat(4089)}\nраy \u{1f600}`);
