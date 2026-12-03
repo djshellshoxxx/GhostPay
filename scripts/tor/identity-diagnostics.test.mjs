@@ -125,3 +125,11 @@ else if (args[0] === 'run') {
     }
   });
 }
+
+test('every authored identity_fail message in identity-check.sh has a bounded diagnostic code', async () => {
+  const script = await readFile(new URL('../../deploy/tor-static/identity-check.sh', import.meta.url), 'utf8');
+  const map = await readFile(new URL('./identity-container.mjs', import.meta.url), 'utf8');
+  const messages = [...script.matchAll(/identity_fail '([^']+)'/g)].map((m) => m[1]);
+  assert.ok(messages.length > 20);
+  for (const message of messages) assert.ok(map.includes(`'${message}'`), `unmapped identity message: ${message}`);
+});

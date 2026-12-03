@@ -240,14 +240,31 @@ check that all three files belong to the same service, and restore their ownersh
 to the container UID/GID `10001:10001`, directory mode `0700` and file modes `0600`.
 This recipe refuses symlinks, hardlinked identity files and permissive modes.
 
-If an interrupted operation leaves `.ghostpay-identity-lock`, first stop the Tor
+The lock directory contains an `owner` record (PID, process start time, kernel boot id
+and PID-namespace id). A later start reclaims a lock automatically, and says so on stderr,
+only when that record proves the owner is gone: another boot, or the same boot and PID
+namespace with no such process or a different start time (a reused PID). It never reclaims
+a live owner's lock, a lock from another PID namespace (for example another container on
+the same volume, which cannot be inspected), or a lock with a missing or malformed
+record, and it refuses a `.ghostpay-identity-lock.reclaim` guard left by a crash during
+reclaim. A killed container normally leaves a lock from another namespace, so it normally
+needs the manual recovery below.
+
+Manual recovery. If an interrupted operation leaves `.ghostpay-identity-lock`, first stop the Tor
 service and confirm that no `docker compose run` identity check or initializer is
 still active. Only then remove that **empty** lock directory with `rmdir` in an
-offline container using the same volume. Never delete identity files to clear a
+offline container using the same volume. Remove `.ghostpay-identity-lock.reclaim` the same way if it remains. Never delete identity files to clear a
 lock. Any `.ghostpay-identity-init.*` staging directory contains private material:
 keep it private, inspect the completed `ghostpay` identity and retained backup,
 and resolve the interrupted initialization explicitly. Normal startup does not
 guess which incomplete identity to use.
+
+Identity checks copy the private key files to a temporary directory under `/tmp`. The
+check refuses to run (before copying any key byte) unless `stat -f -c %T` reports
+`tmpfs` or `ramfs` for that directory. The generated compose files and
+`identity-container.mjs` mount `/tmp` as `tmpfs` with `noexec,nosuid,nodev`; an operator
+who runs the image another way must do the same. tmpfs can still be swapped to disk by the
+host, so enable encrypted swap or no swap on the Docker host.
 
 ## 6. Offline runtime qualification
 
@@ -300,14 +317,36 @@ documents that older series' end of life and planned compatibility cutoff.
 | Debian base | Existing hosting-kit `trixie-slim` digest; review/update it with the generated recipe |
 | Runtime floor | Stable Tor `>= 0.4.9.17`, `pow: yes` and GPL puzzle support |
 
-The official checksum and signature links were identified, but their bodies could
-not be retrieved here: the web reader rejected their content types and normal
-download returned HTTP 403. No local upstream signature verification is claimed.
-The hash was cross-checked against downstream packaging evidence. Docker enforces
-it on official HTTPS source bytes before compilation. Verify Tor's signed checksum
-independently before a production image build and record the resulting image digest.
+Authenticity. Besides the SHA-256 check, the build stage (`verify-source.sh`, tested in
+`scripts/tor/source-verification.test.mjs`) requires a valid detached OpenPGP signature on
+Tor's `tor-0.4.9.17.tar.gz.sha256sum` from a pinned maintainer **primary** key, and the signed
+hash must equal the pin above. Any one pinned signer suffices; the tool also refuses extra list
+entries, a different file name, a link or a malformed fingerprint.
 
-The base and Tor source are pinned; distribution compiler/runtime packages are
+| Pinned signer | Primary fingerprint |
+|---|---|
+| David Goulet | `B74417EDDF22AC9F9E90F49142E86A2A11F48D36` |
+| Alexander Faeroey | `1C1BC007A9F607AA8152C040BEA7B180B1491921` |
+
+Provenance, checked on 2026-12-03: the fingerprints are from "Keys that CAN sign a release" in
+the README of the Tor source repository (`tpo/core/tor`, main branch). That list shows
+Alexander's *signing subkey* `514102454D0A87DB0767A1EBBE6A0531C18A9179` as link text but links
+his primary `1C1BC007...`; the primary is pinned because gpg reports it as the signer's primary
+key. Both signatures on the 0.4.9.17 list verified against keys fetched by fingerprint from
+keys.openpgp.org, and the signed hash equals the pin above. Nick Mathewson (listed there as
+`2133BC600AB133E1D826D173FE43009C4607B1FB`) did not sign 0.4.9.17 and is not pinned. Keys are
+fetched at build time over HTTPS from keys.openpgp.org by fingerprint; a forged key cannot carry
+a pinned primary fingerprint. Residual trust: the maintainers list is read from Tor's own
+repository over TLS, and any key rotation needs a reviewed fingerprint update here, in the
+Dockerfile and in `THIRD_PARTY.md`. The build needs network access to dist.torproject.org and
+keys.openpgp.org; a failure to verify fails the image build.
+
+The base image and Tor source are pinned. Debian packages (compiler, `gnupg` and runtime
+libraries) are **not** version-pinned: `apt-get` takes the current trixie repository state
+at build time, and pinning exact versions would break once Debian replaces them. Their
+residual trust is Debian's signed archive over the pinned base image; only the build stage
+carries `gnupg` and the compiler, and the runtime stage installs only
+`libevent-2.1-7t64 libssl3t64 zlib1g passwd`. Distribution compiler/runtime packages are
 installed at build time. The complete image is not bit-reproducible. Review newer
 Tor security releases before rollout: a version floor cannot predict future fixes.
 Local tests do not imply Docker execution, live onion reachability, Tor Browser

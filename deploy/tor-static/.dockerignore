@@ -5,3 +5,4 @@
 !runtime-check.sh
 !identity-check.sh
 !tor-start.sh
+!verify-source.sh

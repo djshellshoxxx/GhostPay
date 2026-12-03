@@ -60,7 +60,8 @@ all three Compose files in the stated order:
     docker compose -f compose.yaml -f tor/compose.tor.yml -f compose.onion.yaml build --pull tor
     docker compose -f compose.yaml -f tor/compose.tor.yml -f compose.onion.yaml run --rm --no-deps tor --check-runtime
 
-The build pins Tor ${TOR_VERSION} source by SHA-256 and requires PoW/GPL support.
+The build pins Tor ${TOR_VERSION} source by SHA-256, verifies Tor's detached OpenPGP signature
+from pinned maintainer keys (it fetches them from keys.openpgp.org) and requires PoW/GPL support.
 Debian dependencies are current at build time, so the image is not bit-reproducible.
 No Docker image build or real Tor connection is implied by preparing these files.
 
@@ -78,7 +79,7 @@ Before activation and after restoring a backup, check the pinned identity offlin
 
     docker compose -f compose.yaml -f tor/compose.tor.yml -f compose.onion.yaml -f compose.identity.yaml run --rm --no-deps tor --check-identity
 
-Tor loads private copies in tmpfs with networking disabled and derives the hostname
+Tor loads private copies in tmpfs (the check refuses any other /tmp) with networking disabled and derives the hostname
 from the keys. Stored keys are never repaired or replaced during this check.
 After deployment authorization and review, start with the normal THREE files:
 
@@ -157,7 +158,7 @@ export async function prepareStaticTor(options) {
     const torDir = join(profileDir, 'container', 'tor');
     // Replace the kit's distro-package Dockerfile with the source-pinned recipe.
     // torrc, nginx policy, static bytes, networks and volume contract remain reused.
-    for (const name of ['Dockerfile', '.dockerignore', 'tor-start.sh', 'runtime-check.sh', 'identity-check.sh']) {
+    for (const name of ['Dockerfile', '.dockerignore', 'tor-start.sh', 'runtime-check.sh', 'identity-check.sh', 'verify-source.sh']) {
       await copyFile(join(templates, name), join(torDir, name));
     }
     await writeFile(join(torDir, 'expected-hostname'), host.publicOrigin === null ? '' : `${new URL(host.publicOrigin).hostname}\n`, { flag: 'wx', mode: 0o644 });

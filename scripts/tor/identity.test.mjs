@@ -6,7 +6,8 @@ import { chmod, copyFile, link, mkdir, mkdtemp, readFile, readdir, rm, symlink, 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
+import { chmodSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 
 const checker = fileURLToPath(new URL('../../deploy/tor-static/identity-check.sh', import.meta.url));
 const HOST = '2gzyxa5ihm7nsggfxnu52rck2vv4rvmdlkiu3zzui5du4xyclen53wid.onion';
@@ -40,7 +41,8 @@ const ready = () => {
   process.on('SIGTERM', () => process.exit(process.env.TEST_TOR_MODE === 'reject-stop' ? 3 : 0));
   console.error('[notice] Bootstrapped 0% (starting): Starting');
 };
-if (process.env.TEST_TOR_MODE === 'early-hostname') setTimeout(ready, 350);
+if (process.env.TEST_TOR_MODE === 'hang') fs.writeFileSync(process.env.TEST_TOR_HANG_MARK, 'x');
+else if (process.env.TEST_TOR_MODE === 'early-hostname') setTimeout(ready, 350);
 else if (process.env.TEST_TOR_MODE === 'exit-before-ready') setTimeout(() => process.exit(3), 350);
 else if (process.env.TEST_TOR_MODE === 'no-ready-marker') {
   process.on('SIGTERM', () => process.exit(0));
@@ -52,10 +54,22 @@ setInterval(() => {}, 1000);
   return { root, data, pin, tor, calls };
 }
 
+// The checker requires its key copies on tmpfs. CI and developer /tmp may be a
+// disk, so the deterministic tests put a `stat` shim first on PATH that reports the
+// filesystem type of `stat -f` only; the real-filesystem cases below do not use it.
+const shimDir = mkdtempSync(join(tmpdir(), 'ghostpay-stat-shim-'));
+process.on('exit', () => rmSync(shimDir, { recursive: true, force: true }));
+const realStat = spawnSync('sh', ['-c', 'command -v stat'], { encoding: 'utf8' }).stdout.trim();
+writeFileSync(join(shimDir, 'stat'), `#!/bin/sh
+case " $* " in *" -f "*) [ -n "$TEST_STAT_FSTYPE" ] && { echo "$TEST_STAT_FSTYPE"; exit 0; } ;; esac
+exec ${realStat} "$@"
+`);
+chmodSync(join(shimDir, 'stat'), 0o755);
+
 function run(f, mode, env = {}) {
   return spawnSync('sh', ['-c', '. "$1"; check_tor_identity "$2" "$3" "$4" "$5"', '_', checker, mode, f.data, f.pin, f.tor], {
     encoding: 'utf8', timeout: 20000,
-    env: { ...process.env, TEST_TOR_CALLS: f.calls, ...env },
+    env: { ...process.env, PATH: `${shimDir}:${process.env.PATH}`, TEST_STAT_FSTYPE: 'tmpfs', TEST_TOR_CALLS: f.calls, ...env },
   });
 }
 
@@ -251,4 +265,160 @@ test('actual Tor derives the pinned hostname and rejects a mismatched restored k
   assert.deepEqual(await identityBytes(f), mismatched);
   await writeFile(join(f.data, 'ghostpay', 'hs_ed25519_public_key'), before[2]);
   assert.equal(run(f, 'verify').status, 0);
+});
+
+// --- Identity lock ownership and stale-lock recovery --------------------------------
+
+const lockDir = (f) => join(f.data, '.ghostpay-identity-lock');
+const bootId = () => readFileSync('/proc/sys/kernel/random/boot_id', 'utf8').trim();
+const pidNamespace = () => spawnSync('readlink', ['/proc/self/ns/pid'], { encoding: 'utf8' }).stdout.trim();
+const startTime = (pid) => readFileSync(`/proc/${pid}/stat`, 'utf8').replace(/^.*\) /, '').split(' ')[19];
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function plantLock(f, record) {
+  await mkdir(lockDir(f), { mode: 0o700 });
+  await writeFile(join(lockDir(f), 'owner'), `${record}\n`, { mode: 0o600 });
+}
+function deadPid() {
+  const child = spawnSync('sh', ['-c', 'echo $$']);
+  return { pid: Number(child.stdout.toString().trim()) };
+}
+
+test('a lock left by a killed owner is reclaimed; a live owner records PID and boot and is never reclaimed', async (t) => {
+  const f = await fixture(t);
+  const hangMark = join(f.root, 'hang-started');
+  // The child runs the real checker with a Tor double that never becomes ready, so the lock stays held.
+  const child = spawn('sh', ['-c', '. "$1"; check_tor_identity initialize "$2" "$3" "$4"', '_', checker, f.data, f.pin, f.tor], {
+    detached: true, stdio: 'ignore',
+    env: { ...process.env, PATH: `${shimDir}:${process.env.PATH}`, TEST_STAT_FSTYPE: 'tmpfs', TEST_TOR_CALLS: f.calls, TEST_TOR_MODE: 'hang', TEST_TOR_HANG_MARK: hangMark },
+  });
+  t.after(() => { try { process.kill(-child.pid, 'SIGKILL'); } catch { /* already gone */ } });
+  for (let i = 0; i < 100 && !existsSync(hangMark); i += 1) await sleep(100);
+  assert.ok(existsSync(hangMark), 'checker did not reach Tor');
+  const record = readFileSync(join(lockDir(f), 'owner'), 'utf8');
+  assert.equal(record, `pid=${child.pid} start=${startTime(child.pid)} boot=${bootId()} ns=${pidNamespace()}\n`);
+  // While the owner lives, a second operation must not reclaim its lock.
+  const live = run(f, 'initialize');
+  assert.notEqual(live.status, 0);
+  assert.match(live.stderr, /identity operation/);
+  assert.equal(readFileSync(join(lockDir(f), 'owner'), 'utf8'), record);
+  assert.ok(!existsSync(`${lockDir(f)}.reclaim`), 'the reclaim guard must not outlive a refused attempt');
+  // Kill the whole group the way a container kill would; the EXIT cleanup cannot run.
+  process.kill(-child.pid, 'SIGKILL');
+  await new Promise((resolve) => child.once('exit', resolve));
+  assert.ok(existsSync(lockDir(f)), 'SIGKILL must leave the stale lock behind');
+  const recovered = run(f, 'initialize');
+  assert.equal(recovered.status, 0, recovered.stderr);
+  assert.match(recovered.stderr, /Reclaimed a stale identity lock/);
+  assert.equal(recovered.stdout.trim(), HOST);
+  assert.deepEqual(await readdir(f.data), ['ghostpay']);
+});
+
+test('lock reclaim refuses every record it cannot prove stale and never touches a live owner', async (t) => {
+  const live = spawn('sleep', ['60'], { stdio: 'ignore' });
+  t.after(() => live.kill('SIGKILL'));
+  await sleep(100);
+  const cases = {
+    'live owner': `pid=${live.pid} start=${startTime(live.pid)} boot=${bootId()} ns=${pidNamespace()}`,
+    'foreign pid namespace': `pid=999999 start=1 boot=${bootId()} ns=pid:[1]`,
+    'empty record': '',
+    'garbage': 'not a record',
+    'non-numeric pid': `pid=1;rm start=1 boot=${bootId()} ns=${pidNamespace()}`,
+    'missing start': `pid=${live.pid} boot=${bootId()} ns=${pidNamespace()}`,
+    'two lines': `pid=${live.pid} start=${startTime(live.pid)} boot=${bootId()} ns=${pidNamespace()}\npid=1 start=1 boot=x ns=y`,
+  };
+  for (const [name, record] of Object.entries(cases)) {
+    await t.test(name, async (t) => {
+      const f = await fixture(t);
+      await plantLock(f, record);
+      const result = run(f, 'initialize');
+      assert.notEqual(result.status, 0);
+      assert.match(result.stderr, /identity operation/);
+      assert.deepEqual(await readdir(f.data), ['.ghostpay-identity-lock']);
+      assert.equal(await readFile(join(lockDir(f), 'owner'), 'utf8'), `${record}\n`);
+      assert.equal(existsSync(f.calls), false, 'Tor must not run while the lock is refused');
+    });
+  }
+  await t.test('a symlinked lock directory is never followed', async (t) => {
+    const f = await fixture(t);
+    const outside = join(f.root, 'outside');
+    await mkdir(outside, { mode: 0o700 });
+    await writeFile(join(outside, 'owner'), `pid=${deadPid().pid} start=1 boot=${bootId()} ns=${pidNamespace()}\n`);
+    await symlink(outside, lockDir(f));
+    assert.notEqual(run(f, 'initialize').status, 0);
+    assert.ok(existsSync(join(outside, 'owner')));
+  });
+  await t.test('an existing reclaim guard blocks reclaim', async (t) => {
+    const f = await fixture(t);
+    await plantLock(f, `pid=${deadPid().pid} start=1 boot=${bootId()} ns=${pidNamespace()}`);
+    await mkdir(`${lockDir(f)}.reclaim`, { mode: 0o700 });
+    const result = run(f, 'initialize');
+    assert.notEqual(result.status, 0);
+    assert.ok(existsSync(join(lockDir(f), 'owner')));
+  });
+});
+
+test('lock reclaim accepts a dead PID, a reused PID with another start time and another boot', async (t) => {
+  const live = spawn('sleep', ['60'], { stdio: 'ignore' });
+  t.after(() => live.kill('SIGKILL'));
+  await sleep(100);
+  const cases = {
+    'dead pid': `pid=${deadPid().pid} start=${startTime(live.pid)} boot=${bootId()} ns=${pidNamespace()}`,
+    'pid reused by another process': `pid=${live.pid} start=${Number(startTime(live.pid)) + 1} boot=${bootId()} ns=${pidNamespace()}`,
+    'earlier boot': `pid=${live.pid} start=${startTime(live.pid)} boot=00000000-0000-0000-0000-000000000000 ns=${pidNamespace()}`,
+  };
+  for (const [name, record] of Object.entries(cases)) {
+    await t.test(name, async (t) => {
+      const f = await fixture(t);
+      await plantLock(f, record);
+      const result = run(f, 'initialize');
+      assert.equal(result.status, 0, result.stderr);
+      assert.match(result.stderr, /Reclaimed a stale identity lock/);
+      assert.deepEqual(await readdir(f.data), ['ghostpay']);
+    });
+  }
+});
+
+// --- tmpfs enforcement for private key copies ---------------------------------------
+
+test('key copies are refused unless the temporary directory is tmpfs, before any key byte is copied', async (t) => {
+  for (const fstype of ['ext2/ext3', 'overlayfs', 'btrfs', 'unknown']) {
+    await t.test(`fstype ${fstype}`, async (t) => {
+      const f = await initialized(t);
+      const callsBefore = await readFile(f.calls, 'utf8');
+      const before = await identityBytes(f);
+      const tmpBefore = readdirSync('/tmp').filter((n) => n.startsWith('ghostpay-identity.'));
+      const result = run(f, 'verify', { TEST_STAT_FSTYPE: fstype });
+      assert.equal(result.status, 1);
+      assert.match(result.stderr, /require a tmpfs/);
+      assert.equal(result.stdout, '');
+      assert.equal(await readFile(f.calls, 'utf8'), callsBefore, 'Tor must not run');
+      assert.deepEqual(await identityBytes(f), before);
+      assert.deepEqual(await readdir(f.data), ['ghostpay'], 'the lock is released');
+      assert.deepEqual(readdirSync('/tmp').filter((n) => n.startsWith('ghostpay-identity.')), tmpBefore, 'the temporary directory is removed');
+      const fresh = await fixture(t);
+      const init = run(fresh, 'initialize', { TEST_STAT_FSTYPE: fstype });
+      assert.equal(init.status, 1);
+      assert.match(init.stderr, /require a tmpfs/);
+      assert.deepEqual(await readdir(fresh.data), []);
+    });
+  }
+  for (const fstype of ['tmpfs', 'ramfs']) {
+    const f = await initialized(t);
+    assert.equal(run(f, 'verify', { TEST_STAT_FSTYPE: fstype }).status, 0, fstype);
+  }
+});
+
+test('with the real filesystem, the checker succeeds exactly when /tmp is tmpfs', async (t) => {
+  const f = await fixture(t);
+  const realType = spawnSync('stat', ['-f', '-c', '%T', '/tmp'], { encoding: 'utf8' }).stdout.trim();
+  const result = spawnSync('sh', ['-c', '. "$1"; check_tor_identity initialize "$2" "$3" "$4"', '_', checker, f.data, f.pin, f.tor], {
+    encoding: 'utf8', timeout: 20000, env: { ...process.env, TEST_TOR_CALLS: f.calls },
+  });
+  if (realType === 'tmpfs' || realType === 'ramfs') assert.equal(result.status, 0, result.stderr);
+  else {
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /require a tmpfs/);
+    assert.ok(result.stderr.includes(`Temporary directory filesystem: ${realType}\n`), result.stderr);
+  }
 });

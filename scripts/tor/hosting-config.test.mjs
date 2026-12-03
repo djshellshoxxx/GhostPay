@@ -123,13 +123,13 @@ test('source-pinned image checks bytes before extraction and excludes identity m
   const dockerfile = await readFile(join(torDir, 'Dockerfile'), 'utf8');
   assert.ok(dockerfile.includes(`tor-${TOR_VERSION}.tar.gz`));
   assert.ok(dockerfile.includes(TOR_SOURCE_SHA256));
-  assert.ok(dockerfile.indexOf('sha256sum --check') < dockerfile.indexOf('tar --extract'));
+  assert.ok(dockerfile.indexOf('verify-source.sh tor-source.tar.gz') < dockerfile.indexOf('tar --extract'));
   assert.match(dockerfile, /--enable-gpl/);
   assert.match(dockerfile, /USER 10001:10001/);
   assert.match(dockerfile, /tor-start\.sh --check-runtime/);
   assert.doesNotMatch(dockerfile, /COPY\s+\.\s|COPY\s+torrc|apt-get install[^\n]*\stor(?:\s|$)/);
   const dockerignore = (await readFile(join(torDir, '.dockerignore'), 'utf8')).split('\n').filter((line) => line && !line.startsWith('#'));
-  assert.deepEqual(dockerignore, ['**', '!Dockerfile', '!.dockerignore', '!runtime-check.sh', '!identity-check.sh', '!tor-start.sh']);
+  assert.deepEqual(dockerignore, ['**', '!Dockerfile', '!.dockerignore', '!runtime-check.sh', '!identity-check.sh', '!tor-start.sh', '!verify-source.sh']);
 });
 
 function checkRuntime(version, modules = 'relay: yes\npow: yes\n', gpl = true) {
