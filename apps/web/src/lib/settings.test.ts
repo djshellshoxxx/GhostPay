@@ -27,6 +27,8 @@ describe('settings validation', () => {
     expect(s.rpcUrlsSecondary).toEqual({ '84532': REJECTED_SECOND_RPC });
     expect(JSON.stringify(s)).not.toContain('secret');
     expect(() => checkRpcUrl(REJECTED_SECOND_RPC)).toThrow(/RPC URL rejected/);
+    // The marker survives a reload, so the block does too.
+    expect(sanitizeSettings(JSON.parse(JSON.stringify(s))).rpcUrlsSecondary).toEqual({ '84532': REJECTED_SECOND_RPC });
   });
   it('validates the relayer URL', () => {
     expect(checkRelayerUrl('')).toBe('');

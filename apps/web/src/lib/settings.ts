@@ -73,10 +73,11 @@ export function checkDelayRange(minSec: number, maxSec: number): void {
 }
 
 /**
- * Stored in place of a WebSocket second RPC that cannot be kept safely (userinfo, fragment, no host). It is unusable on
- * purpose (`.invalid` never resolves, and `wss:` is refused), so opening it fails and the scan still blocks.
+ * Stored in place of a WebSocket second RPC that cannot be kept safely (userinfo, fragment, no host). It is not a URL
+ * and names no origin, so opening it fails (`validateRpcUrl` refuses it) and the scan still blocks until the user
+ * replaces or removes it.
  */
-export const REJECTED_SECOND_RPC = 'wss://rejected-second-rpc.invalid/';
+export const REJECTED_SECOND_RPC = 'rejected-websocket-second-rpc';
 
 /**
  * A stored WebSocket second RPC, which earlier versions accepted and which is refused now that only https is (bug hunt
@@ -85,6 +86,7 @@ export const REJECTED_SECOND_RPC = 'wss://rejected-second-rpc.invalid/';
  * A raw stored string (credentials, controls) is never kept.
  */
 function storedWebSocketSecondRpc(v: string): string | undefined {
+  if (v === REJECTED_SECOND_RPC) return v;
   if (v.length > 4096) return undefined;
   let u: URL;
   try {
