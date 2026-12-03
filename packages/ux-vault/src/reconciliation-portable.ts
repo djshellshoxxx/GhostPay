@@ -338,13 +338,18 @@ function eligible(record: ContextRecord): boolean {
 }
 
 
+/** The payment is not older than the invoice (within the clock-skew allowance); unknown block time is not refused. */
+function paymentNotBefore(invoice: RegisteredInvoice, record: ContextRecord): boolean {
+  return record.blockTimestamp === undefined ||
+    BigInt(record.blockTimestamp) * 1000n >= BigInt(invoice.createdAt * 1000 - MATCH_CLOCK_SKEW_MS);
+}
+
 function candidate(invoice: RegisteredInvoice, record: ContextRecord): boolean {
   return (
     invoice.chainId === record.chainId &&
     invoice.asset === record.asset &&
     invoice.expectedNetMinorUnits === record.amountMinorUnits &&
-    (record.blockTimestamp === undefined ||
-      BigInt(record.blockTimestamp) * 1000n >= BigInt(invoice.createdAt * 1000 - MATCH_CLOCK_SKEW_MS))
+    paymentNotBefore(invoice, record)
   );
 }
 
@@ -891,13 +896,22 @@ class ReconciliationVault {
     if (record.evidenceStatus !== 'verified-at-scan')
       fail({ key: 'error.reconciliationVault.onlyACurrentVerifiedScanObservationCanBeSaved' });
     await this.change((document) => {
-      if (record.invoiceDigest !== undefined && record.blockTimestamp !== undefined) {
-        // A manual link names one invoice: only that invoice's expiry decides lateness, so an older expired invoice with
-        // the same amount cannot block the annotation that resolves an ambiguous match (ADR-0025 section 5). An
-        // unregistered digest still cannot bypass late acceptance for any compatible registered invoice.
-        const late = (invoice: RegisteredInvoice): boolean => BigInt(record.blockTimestamp!) >= BigInt(invoice.expiresAt);
+      // Judge lateness with the block time that will be stored: a re-save that omits it keeps the stored time.
+      const prior = document.records.find((r) => r.id === record.id);
+      const keepsTime = prior !== undefined && prior.evidenceStatus === 'verified-at-scan' &&
+        (prior.provenance === undefined || prior.provenance === 'live-scan');
+      const blockTimestamp = record.blockTimestamp ?? (keepsTime ? prior.blockTimestamp : undefined);
+      if (record.invoiceDigest !== undefined && blockTimestamp !== undefined) {
+        // A manual link names one invoice: when the payment does not predate it, only that invoice's expiry decides
+        // lateness, so an older expired invoice with the same amount cannot block the annotation that resolves an
+        // ambiguous match (ADR-0025 section 5). A payment that predates the named invoice (e.g. a reissue created after
+        // a late payment) is judged like an unregistered digest: it cannot bypass late acceptance for any compatible
+        // registered invoice.
+        const timed = { ...record, blockTimestamp };
+        const late = (invoice: RegisteredInvoice): boolean => BigInt(blockTimestamp) >= BigInt(invoice.expiresAt);
         const target = document.invoices.find((invoice) => invoice.invoiceDigest === record.invoiceDigest);
-        if (target !== undefined ? late(target) : document.invoices.some((invoice) => candidate(invoice, record) && late(invoice)))
+        if (target !== undefined && paymentNotBefore(target, timed) ? late(target)
+          : (target !== undefined && late(target)) || document.invoices.some((invoice) => candidate(invoice, timed) && late(invoice)))
           fail({ key: 'error.reconciliationVault.thisPaymentNoLongerHasASingleExactInvoiceMatch' });
       }
       return withSaved(document, record);

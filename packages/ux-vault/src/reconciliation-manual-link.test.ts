@@ -99,6 +99,50 @@ describe('R2-9: manual link to an on-time registered invoice', () => {
     await expect(vault.save({ ...late, invoiceDigest: `0x${'9'.repeat(64)}` })).rejects.toThrow(/SingleExact/);
   });
 
+  it('refuses linking a late payment to a reissue created after it (judged as an unregistered digest)', async () => {
+    const vault = await unlocked();
+    const expiredA = invoice(50, 1_000, 2_000);
+    const reissueC = invoice(51, 4_000, 9_000);
+    await vault.registerInvoice(expiredA);
+    await vault.registerInvoice(reissueC);
+    const late = payment(50, 3_000); // late for A, and before C existed
+    expect((await vault.proposals([late])).get(late.id)).toMatchObject({ kind: 'ambiguous', reason: 'late-observation' });
+    await expect(vault.save({ ...late, invoiceDigest: reissueC.invoiceDigest })).rejects.toThrow(/SingleExact/);
+    expect((await vault.proposals([late])).get(late.id)).toMatchObject({ kind: 'ambiguous', reason: 'late-observation' });
+  });
+
+  it('judges lateness with the stored block time when a re-save omits it', async () => {
+    const vault = await unlocked();
+    const expiredA = invoice(60, 1_000, 2_000);
+    await vault.registerInvoice(expiredA);
+    const late = payment(60, 3_000);
+    await vault.save(late);
+    const { blockTimestamp: _omitted, ...withoutTime } = late;
+    void _omitted;
+    await expect(vault.save({ ...withoutTime, invoiceDigest: expiredA.invoiceDigest })).rejects.toThrow(/SingleExact/);
+    expect((await vault.readState()).records.find((r) => r.id === late.id)?.invoiceDigest).toBeUndefined();
+  });
+
+  it('judges a link by the named invoice only when the payment does not predate it (any creation times)', async () => {
+    const skew = 300; // MATCH_CLOCK_SKEW_MS in seconds
+    await fc.assert(fc.asyncProperty(
+      fc.integer({ min: 1_000, max: 9_000 }), fc.integer({ min: 1, max: 4_000 }),
+      fc.integer({ min: 1_000, max: 9_000 }), fc.integer({ min: 1, max: 4_000 }), fc.integer({ min: 1, max: 14_000 }),
+      async (createdA, lifeA, createdB, lifeB, paidAt) => {
+        const vault = await unlocked();
+        const a = invoice(1, createdA, createdA + lifeA);
+        const b = invoice(2, createdB, createdB + lifeB);
+        await vault.registerInvoice(a);
+        await vault.registerInvoice(b);
+        const notBefore = (x: RegisteredInvoice): boolean => paidAt >= x.createdAt - skew;
+        const late = (x: RegisteredInvoice): boolean => paidAt >= x.expiresAt;
+        const refused = notBefore(b) ? late(b) : late(b) || (notBefore(a) && late(a));
+        const outcome = await vault.save({ ...payment(1, paidAt), invoiceDigest: b.invoiceDigest }).then(() => 'linked', () => 'refused');
+        expect(outcome).toBe(refused ? 'refused' : 'linked');
+      },
+    ), { numRuns: 80, seed: SEED });
+  });
+
   it('accepts a manual link exactly when the payment is on time for the linked registered invoice', async () => {
     await fc.assert(fc.asyncProperty(
       fc.integer({ min: 1_000, max: 9_000 }), fc.integer({ min: 1, max: 4_000 }), fc.integer({ min: 1, max: 4_000 }),

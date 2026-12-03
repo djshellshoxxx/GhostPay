@@ -62,6 +62,15 @@ describe('R2-3: NFKC expansion must not satisfy the passphrase minimum', () => {
     expect(() => normalizeNewPassword(ONE_CHAR)).toThrow();
   });
 
+  it('does not credit NFKC expansion as strength, and counts composition down to the NFKC length', () => {
+    // 14 typed ligatures: long enough, but the strength credit must scale to what was typed.
+    expect(keystore.passphraseProblemMessage('\uFDFA'.repeat(14))?.key).toBe('error.keystore.passphraseWeak');
+    expect(keystore.passphraseStrength('\u2474\u2475\u2476\u2477\u2478\u2479\u247A\u247B\u247C\u247D\u247E\u247F\u2480\u2481').score).toBeLessThan(2);
+    // 14 raw code points (a + combining acute) compose to 7 under NFKC: too short.
+    expect(Array.from('a\u0301'.repeat(7))).toHaveLength(14);
+    expect(keystore.passphraseProblemMessage('a\u0301'.repeat(7))?.key).toBe('error.keystore.passphraseShort');
+  });
+
   it('accepts a long passphrase built from expanding characters and keeps NFKC derivation form', () => {
     const typed = 'ﷺ'.repeat(1) + ' correct horse battery staple';
     expect(keystore.passphraseProblemMessage(typed)).toBeUndefined();
