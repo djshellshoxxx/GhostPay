@@ -68,4 +68,17 @@ describe('BTC receive request amount (BtcView.tsx:229-236)', () => {
     expect(text).toContain('0.001');
     expect(text).toContain('0-9');
   });
+
+  it('does not flag zero-only text while it is being typed, but refuses it after the field is left', async () => {
+    const { user, field } = await walletWithAmountField();
+    await user.type(field, '0.');
+    expect(screen.queryAllByRole('alert')).toHaveLength(0);
+    expect(shownUris()).toHaveLength(0);
+    await user.tab();
+    expect(screen.queryAllByRole('alert').length).toBeGreaterThan(0);
+    expect(shownUris()).toHaveLength(0);
+    await user.clear(field);
+    await user.type(field, '1,');
+    expect(screen.queryAllByRole('alert').length).toBeGreaterThan(0);
+  });
 });

@@ -19,3 +19,12 @@ export function parseRequestAmount(text: string): RequestAmount {
   const sats = parseUnits(text, 8);
   return sats !== undefined && sats > 0n && sats <= MAX_REQUEST_SATS ? { sats, valid: true } : { sats: undefined, valid: false };
 }
+
+/**
+ * Zero-only text that can still become a valid amount by typing more digits ('0', '0.', '0.00', ... up to seven
+ * decimal zeros). It is still invalid (no amount, no link), but the view waits for blur before calling it an error.
+ */
+export function isUnfinishedAmount(text: string): boolean {
+  return /^0+(?:\.0{0,7})?$/.test(text.trim());
+}
+
