@@ -1,13 +1,88 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ContextHelp } from './ContextHelp';
 import { Field } from './Common';
 
 afterEach(cleanup);
 
 describe('contextual help', () => {
+  // Other code (styles, e2e specs, container event handlers) relies on this DOM contract; do not rename without updating them.
+  it('exposes the stable DOM and prop contract: .context-help root, role=tooltip text, label/children/id', () => {
+    render(<ContextHelp label="About receipts" id="receipts-help">Keep the original digital receipt.</ContextHelp>);
+    const roots = document.querySelectorAll('.context-help');
+    expect(roots).toHaveLength(1);
+    const root = roots[0] as HTMLElement;
+    const button = within(root).getByRole('button', { name: 'About receipts' });
+    expect(root.contains(button)).toBe(true);
+    const tip = within(root).getByRole('tooltip', { hidden: true });
+    expect(root.contains(tip)).toBe(true);
+    expect(tip.id).toBe('receipts-help');
+    expect(tip.textContent).toBe('Keep the original digital receipt.');
+    expect(button.getAttribute('aria-describedby')).toBe('receipts-help');
+    expect(button.getAttribute('aria-controls')).toBe('receipts-help');
+    const events: string[] = [];
+    const record = (event: Event): void => { events.push(`${event.type}:${(event.target as Element).closest('.context-help') === null ? 'outside' : 'inside'}`); };
+    document.addEventListener('click', record);
+    try { fireEvent.click(button); } finally { document.removeEventListener('click', record); }
+    expect(events).toEqual(['click:inside']);
+  });
+
+  it('generates a distinct tooltip id when none is supplied', () => {
+    render(<ContextHelp label="About RPC">The RPC provider sees your requests.</ContextHelp>);
+    const tip = screen.getByRole('tooltip', { hidden: true });
+    expect(tip.id).not.toBe('');
+    expect(screen.getByRole('button', { name: 'About RPC' }).getAttribute('aria-describedby')).toBe(tip.id);
+  });
+
+  // Hover dismissal keeps the in-flow space until the next interaction so a control below cannot move under the pointer.
+  describe('reserved hover space', () => {
+    const hoverThenLeave = (): HTMLElement => {
+      render(<ContextHelp label="About receipts">Keep the original digital receipt.</ContextHelp>);
+      const root = document.querySelector('.context-help') as HTMLElement;
+      fireEvent.pointerEnter(root);
+      expect(screen.getByRole('tooltip').hasAttribute('hidden')).toBe(false);
+      fireEvent.pointerLeave(root);
+      return root;
+    };
+    const spacer = (): Element | null => document.querySelector('.context-help-space');
+
+    it('keeps an aria-hidden spacer while the explanation is hidden after the pointer leaves', () => {
+      hoverThenLeave();
+      expect(screen.getByRole('tooltip', { hidden: true }).hasAttribute('hidden')).toBe(true);
+      expect(spacer()?.getAttribute('aria-hidden')).toBe('true');
+      expect(spacer()?.textContent).toBe('Keep the original digital receipt.');
+    });
+
+    it('removes the spacer after the press ends (task queued at mouseup)', () => {
+      vi.useFakeTimers();
+      try {
+        hoverThenLeave();
+        expect(spacer()).not.toBeNull();
+        fireEvent.mouseUp(document.body);
+        expect(spacer()).not.toBeNull();
+        act(() => { vi.runAllTimers(); });
+        expect(spacer()).toBeNull();
+      } finally { vi.useRealTimers(); }
+    });
+
+    it('removes the spacer on keydown, on resize and on re-entry', () => {
+      const root = hoverThenLeave();
+      fireEvent.keyDown(document.body, { key: 'a' });
+      expect(spacer()).toBeNull();
+      fireEvent.pointerEnter(root);
+      fireEvent.pointerLeave(root);
+      expect(spacer()).not.toBeNull();
+      act(() => { window.dispatchEvent(new Event('resize')); });
+      expect(spacer()).toBeNull();
+      fireEvent.pointerEnter(root);
+      fireEvent.pointerLeave(root);
+      fireEvent.pointerEnter(root);
+      expect(spacer()).toBeNull();
+    });
+  });
+
   it('opens on keyboard focus, dismisses with Escape without moving focus, and can be reopened', async () => {
     const user = userEvent.setup();
     render(<><ContextHelp label="About receipts">Keep the original digital receipt.</ContextHelp><button>Next control</button></>);
