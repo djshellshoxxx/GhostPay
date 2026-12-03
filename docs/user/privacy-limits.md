@@ -60,7 +60,7 @@ Do these in roughly this order; each helps with one named risk and none gives an
 
 1. **Sweep to a fresh destination every time** (a new address you do not use for anything else). Sweep in batches, not immediately after each payment, knowing this only blurs timing.
 2. **Do not fund a one-time address with gas from a wallet you use elsewhere.** Use the relayer path or the payer's buffer, knowing the relayer sees the sweep.
-3. **Use your own RPC node** if you can run one (the app accepts `https://` or `wss://` addresses only, so a local node needs TLS in front). Otherwise use a provider you trust, and a different one for sweeping than for scanning if you can.
+3. **Use your own RPC node** if you can run one (the app accepts `https://` addresses only, so a local node needs TLS in front). Otherwise use a provider you trust, and a different one for sweeping than for scanning if you can.
 4. **Do not put an API key in an RPC address** you are not willing to leave unencrypted in your browser.
 5. **Use Tor Browser or a trusted VPN** if you want to hide your internet address from the RPC provider and the website host. The page cannot make you use it, and it does not hide what you send. The optional onion service in `deploy/TOR.md` covers only the app files, not your RPC calls, and has not been tested.
 6. **Self-host** the app if you do not want the host to see you open it.

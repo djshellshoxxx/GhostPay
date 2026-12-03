@@ -952,8 +952,10 @@ describe('Pay: validity is rechecked before the initial approval', () => {
       expect(wallet.calls.filter((c) => c.method === 'eth_sendTransaction')).toHaveLength(1);
       return;
     }
-    // Bug hunt #4: a stale buffer drops the stale build (no Send of it remains) and offers preparing again.
+    // Bug hunt #4: a stale buffer drops the stale build (no Send of it remains) and offers preparing again. The
+    // confirmed approval stays revocable meanwhile.
     expect(screen.queryByRole('button', { name: 'Send payment in my wallet' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Revoke approval' })).toBeTruthy();
     const again = screen.queryByRole('button', { name: 'Prepare payment' }) ?? screen.getByRole('button', { name: 'Continue' });
     if (again.textContent === 'Continue') await t.user.click(again);
     await t.user.click(await screen.findByRole('button', { name: 'Prepare payment' }));

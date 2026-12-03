@@ -341,16 +341,18 @@ export async function preparePayment(session: WalletSession, ctx: PayContext, op
 
 /** Final gate and send. The assertion runs on exactly the object that is passed to the wallet. */
 export async function sendPayment(session: WalletSession, ctx: PayContext, built: BuiltPayment, rt: Runtime, status: StatusFn, assertCurrent?: () => void, onWalletRequest?: () => void): Promise<SubmitResult> {
-  const guard = (): void => {
+  // One clock reading per check, so the validity checks in it cannot disagree with each other.
+  const guard = (now = rt.nowSeconds()): void => {
     assertCurrent?.();
     assertReadyToSend(built, ctx);
-    assertInvoiceStillPayable(ctx.review.invoice, rt.nowSeconds());
-    assertPreparedBufferFresh(built, rt.nowSeconds());
-    if (BigInt(rt.nowSeconds()) >= built.preview.deadline) throw new PreparedPaymentStaleError('deadline', { key: 'error.payExec.thePreparedPaymentHasExpiredReviewAgain' });
+    assertInvoiceStillPayable(ctx.review.invoice, now);
+    assertPreparedBufferFresh(built, now);
+    if (BigInt(now) >= built.preview.deadline) throw new PreparedPaymentStaleError('deadline', { key: 'error.payExec.thePreparedPaymentHasExpiredReviewAgain' });
   };
-  guard();
+  const first = rt.nowSeconds();
+  guard(first);
   // Independent decode of the exact calldata + allowlist/fee/deadline policy before the wallet is asked.
-  guardRouterPayment(built.tx, built.preview, ctx.manifest, rt.nowSeconds());
+  guardRouterPayment(built.tx, built.preview, ctx.manifest, first);
   await assertBufferStillSufficient(built, rt.rpc);
   guard();
   const dryRun = rt.rpc === undefined ? undefined : await simulateCall(rt.rpc, { from: session.account, to: built.tx.to, data: built.tx.data, value: built.tx.value });

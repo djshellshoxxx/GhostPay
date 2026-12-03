@@ -8,6 +8,16 @@ describe('settings validation', () => {
       expect(() => checkRpcUrl(bad)).toThrow(/RPC URL rejected/);
     }
   });
+  it('keeps a stored WebSocket second RPC as given so it blocks, and drops a WebSocket primary (bug hunt #3)', () => {
+    const s = sanitizeSettings({
+      rpcUrls: { '84532': 'wss://one.example/ws', '1': 'https://ok.example/' },
+      rpcUrlsSecondary: { '84532': ' wss://two.example/ws ', '11155111': 'ws://localhost:8546', '1': 'ftp://x.example/', '10': 'javascript:alert(1)' },
+    });
+    expect(s.rpcUrls).toEqual({ '1': 'https://ok.example/' });
+    // Unusable on purpose: opening it fails, so a scan blocks instead of silently using one provider.
+    expect(s.rpcUrlsSecondary).toEqual({ '84532': 'wss://two.example/ws', '11155111': 'ws://localhost:8546' });
+    expect(() => checkRpcUrl(s.rpcUrlsSecondary['84532'] as string)).toThrow(/RPC URL rejected/);
+  });
   it('validates the relayer URL', () => {
     expect(checkRelayerUrl('')).toBe('');
     expect(checkRelayerUrl('https://relay.example/')).toBe('https://relay.example');

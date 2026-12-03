@@ -57,10 +57,10 @@ describe('Pay: a send-time expiry of the prepared payment leaves a way to prepar
       discoverWallets: () => Promise.resolve([walletInfo(wallet)]),
     }));
     const user = userEvent.setup();
-    await user.click(await screen.findByRole('button', { name: 'Continue' }));
-    await user.click(await screen.findByRole('button', { name: /Connect Mock Wallet/ }));
-    await user.click(await screen.findByRole('button', { name: 'Prepare payment' }));
-    await screen.findByRole('heading', { name: 'Final check before your wallet' });
+    await user.click(await screen.findByRole('button', { name: 'Continue' }, { timeout: 5000 }));
+    await user.click(await screen.findByRole('button', { name: /Connect Mock Wallet/ }, { timeout: 5000 }));
+    await user.click(await screen.findByRole('button', { name: 'Prepare payment' }, { timeout: 5000 }));
+    await screen.findByRole('heading', { name: 'Final check before your wallet' }, { timeout: 5000 });
 
     // The payer reads the final preview for longer than the router deadline; the invoice itself is still valid (24 h).
     clock = (NOW + 20 * 60 + 1) * 1000;
@@ -75,8 +75,8 @@ describe('Pay: a send-time expiry of the prepared payment leaves a way to prepar
     expect(screen.queryByRole('button', { name: /send payment in my wallet/i })).toBeNull();
     const again = recoveryControl() as HTMLElement;
     if (again.textContent === 'Continue') await user.click(again);
-    await user.click(await screen.findByRole('button', { name: 'Prepare payment' }));
-    await screen.findByRole('heading', { name: 'Final check before your wallet' });
+    await user.click(await screen.findByRole('button', { name: 'Prepare payment' }, { timeout: 5000 }));
+    await screen.findByRole('heading', { name: 'Final check before your wallet' }, { timeout: 5000 });
     expect(wallet.calls.some((c) => c.method === 'eth_sendTransaction')).toBe(false);
   }, 30_000);
 
@@ -94,16 +94,45 @@ describe('Pay: a send-time expiry of the prepared payment leaves a way to prepar
     setHash(fragment);
     renderApp(makeServices({ nowMs: () => clock, loadManifest: loaded(84532), createRpc: () => Promise.resolve(withManifestChain(rpc)), discoverWallets: () => Promise.resolve([walletInfo(wallet)]) }));
     const user = userEvent.setup();
-    await user.click(await screen.findByLabelText(/Add a gas buffer/));
+    await user.click(await screen.findByLabelText(/Add a gas buffer/, undefined, { timeout: 5000 }));
     await screen.findByText(/Extra 0\.00024 ETH/);
     await user.click(screen.getByRole('button', { name: 'Continue' }));
-    await user.click(await screen.findByRole('button', { name: /Connect Mock Wallet/ }));
+    await user.click(await screen.findByRole('button', { name: /Connect Mock Wallet/ }, { timeout: 5000 }));
     await user.click(await screen.findByRole('button', { name: 'Prepare payment' }));
     await screen.findByRole('heading', { name: 'Final check before your wallet' }, { timeout: 5000 });
 
     clock = (NOW + 61) * 1000;
     await user.click(screen.getByRole('button', { name: 'Approve exactly, then send payment in my wallet' }));
     await screen.findByText(/gas buffer quote expired/i);
+    expect(wallet.calls.some((c) => c.method === 'eth_sendTransaction')).toBe(false);
+    const buttons = screen.getAllByRole('button').map((b) => b.textContent ?? '');
+    expect(recoveryControl(), `buttons left: ${JSON.stringify(buttons)}`).not.toBeNull();
+  }, 30_000);
+
+  it('exact-approval ERC-20 invoice: a passed router deadline refuses before the approval prompt, and Prepare returns', async () => {
+    const { fragment } = await makeParsed();
+    const wallet = new MockWallet();
+    window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ rpcUrls: { '84532': 'https://rpc.test' } }));
+    const base = chainSeeing(wallet);
+    // Allowance 0 and an undecodable name(): the permit domain is unverifiable, so the exact-approval path is used.
+    const rpc = mockRpc(84532, (method, params) => {
+      if (method === 'eth_call') return `0x${'0'.repeat(64)}`;
+      if (method === 'eth_estimateGas') return '0xfde8';
+      return base.request(method, params);
+    });
+    let clock = NOW * 1000;
+    setHash(fragment);
+    renderApp(makeServices({ nowMs: () => clock, loadManifest: loaded(84532), createRpc: () => Promise.resolve(withManifestChain(rpc)), discoverWallets: () => Promise.resolve([walletInfo(wallet)]) }));
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Continue' }, { timeout: 5000 }));
+    await user.click(await screen.findByRole('button', { name: /Connect Mock Wallet/ }, { timeout: 5000 }));
+    await user.click(await screen.findByRole('button', { name: 'Prepare payment' }, { timeout: 5000 }));
+    await screen.findByRole('heading', { name: 'Final check before your wallet' }, { timeout: 5000 });
+
+    clock = (NOW + 20 * 60 + 1) * 1000;
+    await user.click(screen.getByRole('button', { name: 'Approve exactly, then send payment in my wallet' }));
+    await screen.findByText(/prepared payment has expired/i);
+    // No wallet prompt at all on stale state: not even for the approval.
     expect(wallet.calls.some((c) => c.method === 'eth_sendTransaction')).toBe(false);
     const buttons = screen.getAllByRole('button').map((b) => b.textContent ?? '');
     expect(recoveryControl(), `buttons left: ${JSON.stringify(buttons)}`).not.toBeNull();

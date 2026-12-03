@@ -60,9 +60,9 @@ The contracts' real code wins over spec text. Each item should be confirmed or r
     topic is not exported (`payments.ts` keeps it private); the web app's same-token estimate carries the constant itself.
 19. **RPC URLs are https only (spec "https/wss only").** `validateRpcUrl` refuses `wss:` and loopback `ws:`, because no `RpcTransport` in the
     repository speaks WebSocket: the default `fetchTransport` and net-transport `createFetchTransport` both refuse non-http URLs. A saved
-    `wss:` URL broke every RPC call on its chain (bug hunt 2026-12-03 #3). A previously stored `wss:` entry is dropped on load by the web
-    settings sanitizer. For a primary RPC that leaves the chain without an RPC, which the app already reports. A stored `wss:`
-    secondary RPC is dropped without a notice, and verification falls back to the single provider; it was unusable before. The static
-    CSP still allows `wss:` and is unchanged. Known follow-ups, not changed here: the QR settings import
-    (`qr-exchange` `settings-exchange.ts`) still lists `wss:` as a scheme, but the injected `validateRpcUrl` refuses it, so such
-    an import fails closed as a whole.
+    `wss:` URL broke every RPC call on its chain (bug hunt 2026-12-03 #3). A stored `wss:` primary RPC is dropped on load by the web
+    settings sanitizer, leaving that chain without an RPC, which the app already reports. A stored `wss:`/`ws:` second RPC is kept as
+    given (unusable): opening it fails, so Scan (and the manifest read-back that uses the second RPC) stays blocked until the user fixes or
+    removes it, as before this change; saving Settings re-validates it and shows the RPC URL error. The static CSP still allows `wss:` and
+    is unchanged. Known follow-up, not changed here: the QR settings import (`qr-exchange` `settings-exchange.ts`) still lists `wss:` as a
+    package-minimum scheme; the injected `validateRpcUrl` refuses it, so such an import fails closed as a whole.

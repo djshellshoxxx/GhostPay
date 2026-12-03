@@ -11,7 +11,7 @@ Supplements DEVELOPER_SPECIFICATION Modules C and D, the Roadmap features, and F
 4. **Pay**: parse `#gpi=` -> validation errors fail closed -> review screen (chain, token, destination derived, gross, fee from `FEE_SCHEDULE`, net, expiry, quote source/timestamp, fee recipient from manifest, public-data notice) -> optional jitter delay (Feature 6, nothing signed while waiting) -> optional gas buffer (Feature 1) -> wallet call built from the SAME object that the preview rendered; before sending, decode the final calldata and assert equality with the preview (token, stealth, gross, minNet, fee, metadata).
 5. **Scan and receive**: select chain/RPC/start block; scanner worker; list matches; local encrypted tags (Feature 4).
 6. **Sweep**: for a match, derive the stealth key in memory, show source/destination/fee/linkability notice, produce the EIP-712 sweep (+permit) signature, submit to relayer (quote shown) or direct broadcast if the user funds gas.
-7. **Settings**: RPC URLs per chain (validated, https/wss only, chainId verified on connect), relayer URL, delay range, lock timeout, theme.
+7. **Settings**: RPC URLs per chain (validated, https only per `packages/chain-adapters/DEVIATIONS.md` #19 (the spec said https/wss), chainId verified on connect), relayer URL, delay range, lock timeout, theme.
 8. **About/Privacy**: observer table, limitations, fee disclosure, how to verify the release.
 
 ### Security controls (all testable)

@@ -1048,7 +1048,8 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
         setApproval(plan === undefined || generation === undefined ? plan : { ...plan, generation });
         // Preparing again after a stale send (bug hunt #4) keeps an approval this flow already confirmed while the chain
         // still shows it, so Revoke stays offered and the approval is never requested twice.
-        const kept = plan !== undefined && granted !== undefined && plan.have >= granted;
+        const kept = plan !== undefined && granted !== undefined && approval !== undefined &&
+          approval.token === plan.token && approval.spender === plan.spender && plan.have >= granted;
         if (!kept) {
           setGranted(undefined);
           setApprovalHash(undefined);
@@ -1117,8 +1118,11 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
         // Not part of `guard`: after a broadcast approval the allowance is kept and only the payment is refused.
         const preSignGuard = (): void => {
           guard();
-          assertInvoiceStillPayable(ctx.review.invoice, rt.nowSeconds());
-          assertPreparedBufferFresh(built, rt.nowSeconds());
+          const now = rt.nowSeconds();
+          assertInvoiceStillPayable(ctx.review.invoice, now);
+          assertPreparedBufferFresh(built, now);
+          // A passed router deadline refuses before any wallet prompt, the initial approval included (bug hunt #4).
+          if (BigInt(now) >= built.preview.deadline) throw new PreparedPaymentStaleError('deadline', { key: 'error.payExec.thePreparedPaymentHasExpiredReviewAgain' });
         };
         preSignGuard();
         // A handed-off checkout keeps its context when other settings are saved. Before the wallet is asked again, the
@@ -1607,6 +1611,14 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
               {t('pay.prepare')}
             </button>
           )}
+        </div>
+      )}
+
+      {built === undefined && granted !== undefined && approval !== undefined && ctx !== undefined && wallet !== undefined && phase !== 'done' && phase !== 'submitted' && (
+        // After a stale prepared payment was dropped (bug hunt #4), a confirmed approval stays revocable until the payer
+        // prepares again, also when the invoice then expires.
+        <div className="panel">
+          <p>{t('pay.approval.now', { granted: formatUnits(granted, decimals), symbol })} <button type="button" className="btn" onClick={onRevoke} disabled={!online || phase === 'busy'}>{t('pay.approval.revoke')}</button></p>
         </div>
       )}
 
