@@ -10,6 +10,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseReleaseKeys, validateDeployments } from './validate-deployments.mjs';
+import { leanModuleProblem } from '../../../scripts/pages/lean-exclusions.mjs';
 
 /** Hosts/URLs that may appear as inert string literals. None is ever fetched; each has a reason. */
 export const ALLOWED_URLS = [
@@ -221,6 +222,26 @@ export function scanBundle(distDir, srcDir, viteConfigPath, approvedOrigin) {
     if (/script-src[^;"]*'unsafe-(?:inline|eval)'/.test(html)) problems.push("index.html: CSP allows unsafe-inline/eval scripts");
     if (/style-src[^;"]*'unsafe-inline'/.test(html)) problems.push("index.html: CSP allows unsafe-inline styles");
     scanHosts(html, 'index.html', problems);
+  }
+
+  // The lean module report (lean profile only) against the exclusion list shared with the Pages verifier (SEC-24).
+  const leanReportPath = join(distDir, 'ghostpay-lean-build.json');
+  if (existsSync(leanReportPath)) {
+    let report;
+    try {
+      report = JSON.parse(readFileSync(leanReportPath, 'utf8'));
+    } catch {
+      problems.push('ghostpay-lean-build.json: not valid JSON');
+    }
+    if (report !== undefined) {
+      const groups = [...(Array.isArray(report?.chunks) ? report.chunks : []), ...(Array.isArray(report?.workers) ? report.workers.flatMap((w) => w?.chunks ?? []) : [])];
+      for (const chunk of groups) {
+        for (const m of Array.isArray(chunk?.modules) ? chunk.modules : []) {
+          const why = leanModuleProblem(m);
+          if (why !== undefined) problems.push(`ghostpay-lean-build.json: ${why}`);
+        }
+      }
+    }
   }
 
   const headersPath = join(distDir, '_headers');

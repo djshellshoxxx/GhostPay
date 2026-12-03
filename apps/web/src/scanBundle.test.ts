@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { ALLOWED_URLS, scanBundle } from '../scripts/scan-bundle.mjs';
+import { LEAN_EXCLUDED_MODULES } from '../../../scripts/pages/lean-exclusions.mjs';
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -188,6 +189,20 @@ describe('scan-bundle', () => {
     // An unterminated element is not a parsable external script either.
     expect(scan(build({}, { html: GOOD_HTML.replace(module, '<script>alert(1)') }))).toContain('index.html: unterminated <script>');
     expect(scan(build())).toEqual([]);
+  });
+
+  // SEC-24: the lean module report in dist is checked against the one exclusion list the Pages verifier also uses.
+  it('fails a lean build whose module report renders any excluded module from the shared list', () => {
+    const report = (modules: readonly object[]): string => JSON.stringify({ format: 'ghostpay-lean-build/1', profile: 'lean', chunks: [{ fileName: 'assets/a.js', modules }], workers: [] });
+    expect(scan(build({ 'dist/ghostpay-lean-build.json': report([{ id: 'src/main.tsx', renderedLength: 5, renderedExports: [] }]) }))).toEqual([]);
+    expect(LEAN_EXCLUDED_MODULES.length).toBeGreaterThan(5);
+    for (const { sample } of LEAN_EXCLUDED_MODULES) {
+      const out = scan(build({ 'dist/ghostpay-lean-build.json': report([{ id: sample, renderedLength: 5, renderedExports: [] }]) })).join('\n');
+      expect(out, sample).toContain(`ghostpay-lean-build.json: excluded module rendered into the lean build`);
+    }
+    const embed = scan(build({ 'dist/ghostpay-lean-build.json': report([{ id: 'src/lib/embedHost.ts', renderedLength: 5, renderedExports: ['startEmbedHost'] }]) })).join('\n');
+    expect(embed).toContain('embedding startup/profile exports');
+    expect(scan(build({ 'dist/ghostpay-lean-build.json': '{ nope' })).join()).toMatch(/ghostpay-lean-build\.json: not valid JSON/);
   });
 
   it('requires a hardened _headers file', () => {
