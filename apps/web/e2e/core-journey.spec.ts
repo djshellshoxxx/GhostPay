@@ -402,6 +402,10 @@ async function reviewToFinalCheck(payer: Page, sim: ChainSim, link: string, idle
     await nav(payer).getByRole('button', { name: 'Settings' }).click();
     await payer.getByLabel('Idle lock after minutes without activity', { exact: true }).fill(String(idleLockMinutes));
     await payer.getByRole('button', { name: 'Save settings' }).click();
+    // 240 minutes is longer than the default 15-minute lock, a downgrade: it is saved only after the explicit confirmation.
+    const weaker = payer.getByRole('alertdialog', { name: 'Confirm weaker privacy settings' });
+    await expect(weaker).toBeVisible();
+    await weaker.getByRole('button', { name: 'Save the weaker settings' }).click();
     await expect(payer.getByText('Settings saved.', { exact: true })).toBeVisible();
     expect(await payer.evaluate(() => JSON.parse(window.localStorage.getItem('ghostpay.settings.v1') ?? '{}') as unknown))
       .toMatchObject({ lockTimeoutMin: idleLockMinutes });

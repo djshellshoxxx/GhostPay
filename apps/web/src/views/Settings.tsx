@@ -10,6 +10,8 @@ import { shortHex } from '../lib/format';
 import type { MessageKey } from '../i18n/sourceCatalog';
 import { Field, Notice } from '../components/Common';
 import { MetadataRetentionControls } from '../components/MetadataRetentionControls';
+import { DowngradeConfirm } from '../components/DowngradeConfirm';
+import { downgradeIdentity, preferenceDowngrades, scanPrivacyDowngrades, sessionOnlyDowngrades, type Downgrade } from '../lib/privacyDowngrade';
 import { displayMessage, captureUserMessage, type DisplayMessage, UserFacingError } from '../lib/errors';
 import { checkDelayRange, checkRelayerUrl, checkRpcUrl, INVOICE_LINK_CLIPBOARD_DELAYS_SEC, invoiceLinkClipboardDelay, isRpcSessionOnly, rpcUrlLooksSecret, setRpcSessionOnly, type RpcSlot, type Settings as SettingsData } from '../lib/settings';
 import { SCAN_PRIVACY_KEY, applyParanoidPreset, browserStorage, checkIndexerUrl, checkScanEndpoint, describeScanDisclosureMessages, loadScanPrivacy, saveScanPrivacy, type ScanPrivacySettings, type ScanTransportKind } from '../lib/scanPrivacy';
@@ -47,6 +49,13 @@ function reconcileTicks(ticked: Readonly<Record<string, boolean>>, before: Setti
   return next;
 }
 
+/** Chains whose saved endpoint in `slot` is kept for this tab session only (TM4). */
+function sessionOnlyMarks(slot: RpcSlot, map: Readonly<Record<string, string>>): Record<string, boolean> {
+  const out: Record<string, boolean> = {};
+  for (const [chainId, url] of Object.entries(map)) if (url !== '' && isRpcSessionOnly(slot, chainId, url)) out[chainId] = true;
+  return out;
+}
+
 export function Settings(): ReactNode {
   const app = useApp();
   const services = useServices();
@@ -75,6 +84,8 @@ export function Settings(): ReactNode {
   const [pins, setPins] = useState(s.pinnedSigners.join('\n'));
   const [message, setMessage] = useState<{ kind: 'ok' | 'error' | 'warn'; text: DisplayMessage } | undefined>(undefined);
   const [checks, setChecks] = useState<Record<string, DisplayMessage>>({});
+  // A save that would lower a protection waits here for an explicit confirmation (no silent downgrades).
+  const [downgrade, setDowngrade] = useState<readonly Downgrade[] | undefined>(undefined);
   const testRevision = useRef(new Map<number, number>());
   const mounted = useRef(true);
 
@@ -125,6 +136,13 @@ export function Settings(): ReactNode {
 
   const onSave = (e: FormEvent): void => {
     e.preventDefault();
+    // While a downgrade waits for its confirmation, submitting the form again (Enter in a field) never saves.
+    if (downgrade !== undefined) return;
+    save(undefined);
+  };
+
+  /** Validates and saves; a save that lowers a protection is saved only with `confirmed` matching exactly that list. */
+  const save = (confirmed: string | undefined): void => {
     try {
       const rpcUrls: Record<string, string> = {};
       for (const [k, v] of Object.entries(rpc)) if (v.trim() !== '') rpcUrls[k] = checkRpcUrl(v);
@@ -144,6 +162,20 @@ export function Settings(): ReactNode {
         rpcUrls, rpcUrlsSecondary, relayerUrl: checkRelayerUrl(relayer), delayMinSec: minSec, delayMaxSec: maxSec,
         lockTimeoutMin: lock, theme, autoClearFragment: autoClear, invoiceLinkClipboardDelaySec: clipboardDelaySec, pinnedSigners,
       };
+      const weaker = [
+        ...sessionOnlyDowngrades(
+          { primary: sessionOnlyMarks('primary', s.rpcUrls), secondary: sessionOnlyMarks('secondary', s.rpcUrlsSecondary) },
+          next,
+          (slot, chainId) => sessionOnly[`${slot}:${chainId}`] === true,
+          (chainId) => services.chains.find((c) => String(c.chainId) === chainId)?.name ?? chainId,
+        ),
+        ...preferenceDowngrades(s, next),
+      ];
+      if (weaker.length > 0 && confirmed !== downgradeIdentity(weaker)) {
+        setMessage(undefined);
+        setDowngrade(weaker);
+        return;
+      }
       // Retention choices are committed only after the whole form validated AND updateSettings found no newer save from
       // another tab (it runs `commit` after that check): a rejected or refused form never changes a session-only
       // decision, and the refused form's endpoint never reaches the adopted settings.
@@ -159,6 +191,25 @@ export function Settings(): ReactNode {
     } catch (err) {
       setMessage({ kind: 'error', text: err instanceof Error && err.message === 'lock' ? { key: 'settings.error.lock' } : captureUserMessage(err) });
     }
+  };
+
+  const confirmDowngrade = (): void => {
+    const shown = downgrade;
+    setDowngrade(undefined);
+    // Re-validated against the form as it is now: a different set of downgrades is shown again, never saved.
+    if (shown !== undefined) save(downgradeIdentity(shown));
+  };
+
+  /** Cancel: nothing is saved and every lowered field shows its saved value again; other unsaved edits stay. */
+  const cancelDowngrade = (): void => {
+    for (const d of downgrade ?? []) {
+      if (d.kind === 'lock') setLock(s.lockTimeoutMin);
+      else if (d.kind === 'autoClear') setAutoClear(s.autoClearFragment);
+      else if (d.kind === 'delays') { setMinSec(s.delayMinSec); setMaxSec(s.delayMaxSec); }
+      else if (d.kind === 'sessionOnly') { const key = `${d.slot}:${d.chainId}`; setSessionOnly((ticked) => ({ ...ticked, [key]: true })); }
+    }
+    setDowngrade(undefined);
+    setMessage({ kind: 'warn', text: { key: 'settings.downgrade.cancelled' } });
   };
 
   const onTest = (chainId: number): void => {
@@ -275,6 +326,7 @@ export function Settings(): ReactNode {
           </Field>
           <p className="hint">{t('settings.pins.count', { count: pins.split('\n').filter((line) => line.trim() !== '').length })}</p>
         </fieldset>
+        {downgrade !== undefined && <DowngradeConfirm list={downgrade} t={t} onConfirm={confirmDowngrade} onCancel={cancelDowngrade} />}
         <button type="submit" className="btn btn-primary">{t('settings.save')}</button>
       </form>
       <ScanPrivacySection />
@@ -536,12 +588,20 @@ function ScanPrivacySection(): ReactNode {
   // Spec 05 lane and privacy-set options: own key, saved by the same button.
   const [lanes, setLanes] = useState<ScanLaneSettings>(() => loadScanLanes(browserStorage()));
   const [message, setMessage] = useState<{ kind: 'ok' | 'error' | 'warn'; text: DisplayMessage } | undefined>(undefined);
+  // A save that lowers scan privacy or cover waits for an explicit confirmation, with the saved values Cancel restores.
+  const [downgrade, setDowngrade] = useState<{ readonly list: readonly Downgrade[]; readonly before: ScanPrivacySettings } | undefined>(undefined);
   const set = (patch: Partial<ScanPrivacySettings>): void => { setCfg((c) => ({ ...c, ...patch })); setMessage(undefined); };
   const setLane = (patch: Partial<ScanLaneSettings>): void => { setLanes((c) => ({ ...c, ...patch })); setMessage(undefined); };
   const num = (v: string): number => (v.trim() === '' ? Number.NaN : Number(v));
 
   const onSave = (e: FormEvent): void => {
     e.preventDefault();
+    // While a downgrade waits for its confirmation, submitting the form again (Enter in a field) never saves.
+    if (downgrade !== undefined) return;
+    save(undefined);
+  };
+
+  const save = (confirmed: string | undefined): void => {
     if (scanOptionsText() !== filledFrom.current) {
       filledFrom.current = scanOptionsText();
       setCfg(loadScanPrivacy(browserStorage()));
@@ -560,6 +620,14 @@ function ScanPrivacySection(): ReactNode {
       if (!ok(cfg.openLaneBudget, 1, 100_000)) throw new UserFacingError({ key: 'settings.scanPrivacy.errBudget' });
       if (!ok(lanes.floodPerBlock, 1, MAX_FLOOD_PER_BLOCK)) throw new UserFacingError({ key: 'settings.scanLanes.errFlood' });
       const next = { ...cfg, endpoints, indexerUrls };
+      // The stored values match what this form was filled from (checked above): compare against them.
+      const before = loadScanPrivacy(browserStorage());
+      const weaker = scanPrivacyDowngrades(before, next, loadScanLanes(browserStorage()), lanes);
+      if (weaker.length > 0 && confirmed !== downgradeIdentity(weaker)) {
+        setMessage(undefined);
+        setDowngrade({ list: weaker, before });
+        return;
+      }
       const savedPrivacy = saveScanPrivacy(browserStorage(), next);
       // A successful save replaces settings that could not be read: show what is saved now, without the lock.
       setCfg(savedPrivacy ? loadScanPrivacy(browserStorage()) : next);
@@ -570,6 +638,29 @@ function ScanPrivacySection(): ReactNode {
     } catch (err) {
       setMessage({ kind: 'error', text: captureUserMessage(err) });
     }
+  };
+
+  const confirmDowngrade = (): void => {
+    const shown = downgrade;
+    setDowngrade(undefined);
+    // Re-validated against the form as it is now: a different set of downgrades is shown again, never saved.
+    if (shown !== undefined) save(downgradeIdentity(shown.list));
+  };
+
+  /** Cancel: nothing is saved and every lowered option shows its saved value again; other unsaved edits stay. */
+  const cancelDowngrade = (): void => {
+    const shown = downgrade;
+    setDowngrade(undefined);
+    if (shown === undefined) return;
+    const { before } = shown;
+    for (const d of shown.list) {
+      if (d.kind === 'transport') set({ transport: before.transport });
+      else if (d.kind === 'requireProxy') set({ requireProxy: true });
+      else if (d.kind === 'windows') set({ windowBlocks: before.windowBlocks });
+      else if (d.kind === 'jitter') set({ jitterMinMs: before.jitterMinMs, jitterMaxMs: before.jitterMaxMs });
+      else if (d.kind === 'matchCover') setLane({ matchCover: true });
+    }
+    setMessage({ kind: 'warn', text: { key: 'settings.downgrade.cancelled' } });
   };
 
   return (
@@ -648,6 +739,7 @@ function ScanPrivacySection(): ReactNode {
           <button type="button" className="btn" onClick={() => { set(applyParanoidPreset(cfg)); }}>{t('settings.scanPrivacy.paranoid')}</button>
           <button type="submit" className="btn btn-primary">{t('settings.scanPrivacy.save')}</button>
         </div>
+        {downgrade !== undefined && <DowngradeConfirm list={downgrade.list} t={t} onConfirm={confirmDowngrade} onCancel={cancelDowngrade} />}
         {message !== undefined && <Notice kind={message.kind}>{displayMessage(message.text, t)}</Notice>}
       </fieldset>
     </form>

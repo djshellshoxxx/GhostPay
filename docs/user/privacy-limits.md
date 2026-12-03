@@ -69,6 +69,12 @@ Do these in roughly this order; each helps with one named risk and none gives an
 9. **Run a relayer yourself** if you sweep through one often.
 10. Only use test funds. Report problems privately ([SECURITY.md](../../SECURITY.md)).
 
+When a direct change in Settings would lower one of these protections, the app lists what changes and saves only after you
+confirm: a longer idle lock, invoices left in the address bar, shorter payment or scan request delays, a session-only RPC
+endpoint saved to this browser, a private scan transport switched to Direct, the private-path requirement turned off, a
+finer or no fixed scan window, or match blurring turned off. Cancel, the default button, keeps the saved values. Imported
+settings ask in the same way. The confirmation only describes the change; it does not make either choice private.
+
 ## Opt-in privacy features and what is still library-only
 
 Scan privacy in the web app is **opt-in and off by default**: fixed, grid-aligned scan windows with random order and
