@@ -370,7 +370,7 @@ describe('lead review of a3f44296 (session 01KtKj8js7qBC4HdfskFxjiV)', () => {
     expect(t.args[1]).toBe(1n);
     let kinds = 0;
     const native = { ...base, get asset() { return kinds++ === 0 ? { kind: 'native' as const } : { kind: 'erc20' as const, token: TOKEN }; } };
-    expect(buildDirectPayment(native).calls[0].to).toBe(pay.stealthAddress);
+    expect(buildDirectPayment(native).calls[1].to).toBe(pay.stealthAddress);
   });
   it('L2: srcdoc, a <script> holding "<!--" and an early stop inside <noscript> are UNMODELLED_CONTENT', async () => {
     const { findUnsafeAnchors } = await import('./web.js');

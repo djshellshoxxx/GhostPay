@@ -4,6 +4,7 @@ import fc from 'fast-check';
 import { decodeFunctionData, encodeFunctionData, parseAbi } from 'viem';
 import { describe, expect, it } from 'vitest';
 import { buildDirectPayment, type DirectPaymentInput } from './direct.js';
+import { assertOnlyAllowedTxFields } from './gas.js';
 import { MetadataHardeningError } from './guard.js';
 import { alignedScanRange, dedupeLogs, pruneSeen, type AlignedScanOptions } from './scan.js';
 import { CANONICAL_ANNOUNCER } from './tags.js';
@@ -243,5 +244,54 @@ describe('EV-5 dedupeLogs: block-bound keys, and `seen` rolled back together wit
     const bad = new Map<string, unknown>([['a', 5n], ['b', 'x'], ['c', 9n]]);
     expect(codeOf(() => pruneSeen(bad as never, 0))).toBe('INVALID_INPUT');
     expect(bad.size).toBe(3);
+  });
+});
+
+describe('EV-10 assertOnlyAllowedTxFields: no field can hide outside the checked own keys', () => {
+  const ok = { from: '0x1', to: '0x2', data: '0x', value: '0x0' };
+  it('rejects an inherited toJSON that adds nonce, fee and type fields to the serialised request (audit probe)', () => {
+    const proto = {
+      toJSON(this: Record<string, unknown>): Record<string, unknown> {
+        return { ...this, nonce: '0x7', maxPriorityFeePerGas: '0x1', type: '0x2' };
+      },
+    };
+    const tx = Object.assign(Object.create(proto) as Record<string, unknown>, ok);
+    expect(Object.keys(tx)).toEqual(Object.keys(ok)); // the old own-enumerable check saw only allowed keys
+    expect(JSON.stringify(tx)).toContain('"nonce"'); // what a JSON-RPC serialiser sends
+    expect(codeOf(() => assertOnlyAllowedTxFields(tx))).toBe('POLICY_REJECTED');
+  });
+  it('rejects a class instance (methods such as toJSON live on its prototype)', () => {
+    class Tx {
+      public readonly to = '0x2';
+      public toJSON(): Record<string, unknown> {
+        return { to: this.to, nonce: '0x9' };
+      }
+    }
+    expect(codeOf(() => assertOnlyAllowedTxFields(new Tx() as unknown as Record<string, unknown>))).toBe('POLICY_REJECTED');
+  });
+  it('rejects inherited fields, which by-name readers (viem formatTransactionRequest) pick up', () => {
+    expect(codeOf(() => assertOnlyAllowedTxFields(Object.create({ maxFeePerGas: 1 }) as Record<string, unknown>))).toBe('POLICY_REJECTED');
+    const nullProtoCarrier = Object.assign(Object.create(null) as Record<string, unknown>, { nonce: 1 });
+    expect(codeOf(() => assertOnlyAllowedTxFields(Object.assign(Object.create(nullProtoCarrier) as Record<string, unknown>, ok)))).toBe('POLICY_REJECTED');
+  });
+  it('rejects a non-enumerable own field or toJSON (property reads and JSON.stringify ignore enumerability)', () => {
+    const hidden: Record<string, unknown> = { ...ok };
+    Object.defineProperty(hidden, 'nonce', { value: '0x1', enumerable: false });
+    expect(codeOf(() => assertOnlyAllowedTxFields(hidden))).toBe('POLICY_REJECTED');
+    const toJson: Record<string, unknown> = { ...ok };
+    Object.defineProperty(toJson, 'toJSON', { value: () => ({ nonce: '0x1' }), enumerable: false });
+    expect(codeOf(() => assertOnlyAllowedTxFields(toJson))).toBe('POLICY_REJECTED');
+  });
+  it('a polluted Object.prototype (here in another realm) fails closed', async () => {
+    const vm = await import('node:vm');
+    const polluted = vm.runInNewContext('Object.prototype.nonce = 1; ({ to: "0x2" })') as Record<string, unknown>;
+    expect(codeOf(() => assertOnlyAllowedTxFields(polluted))).toBe('POLICY_REJECTED');
+  });
+  it('still accepts plain literals (bigint values too), null-prototype objects and literals from another realm', async () => {
+    expect(codeOf(() => assertOnlyAllowedTxFields(ok))).toBe('NO_THROW');
+    expect(codeOf(() => assertOnlyAllowedTxFields({ ...ok, gas: 21_000n, value: 0n, chainId: 1 }))).toBe('NO_THROW');
+    expect(codeOf(() => assertOnlyAllowedTxFields(Object.assign(Object.create(null) as Record<string, unknown>, ok)))).toBe('NO_THROW');
+    const vm = await import('node:vm');
+    expect(codeOf(() => assertOnlyAllowedTxFields(vm.runInNewContext('({ to: "0x2", gas: "0x5208" })') as Record<string, unknown>))).toBe('NO_THROW');
   });
 });
