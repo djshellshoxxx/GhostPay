@@ -205,6 +205,23 @@ describe('scan-bundle', () => {
     expect(bad(help.replace('</head>', '<script src="https://cdn.example/a.js"></script></head>'))).toContain(`${name}: remote script`);
   });
 
+  // External anchors on non-index pages must not leak a referrer: rel=noreferrer on the anchor, or the page-level
+  // <meta name="referrer" content="no-referrer"> (which GOOD_HTML carries).
+  it('requires rel=noreferrer on external anchors unless the page sets the no-referrer meta', () => {
+    const base = GOOD_HTML.replace('<script type="module" src="./assets/a.js"></script>', '');
+    const noMeta = base.replace('<meta name="referrer" content="no-referrer">', '');
+    const page = (html: string, body: string): string => scan(build({ 'dist/help.html': html.replace('<body></body>', `<body>${body}</body>`) })).join('\n');
+    const reason = /help\.html: external link without rel=noreferrer and no page-level no-referrer meta: https:\/\/docs\.example\//;
+    // RED: neither form present
+    expect(page(noMeta, '<a href="https://docs.example/x">doc</a>')).toMatch(reason);
+    expect(page(noMeta, '<a rel="noopener" href="https://docs.example/x">doc</a>')).toMatch(reason);
+    // each of the two forms passes the anchor rule (the missing meta is still reported separately)
+    expect(page(noMeta, '<a rel="noopener noreferrer" href="https://docs.example/x">doc</a>')).not.toMatch(/external link without/);
+    expect(page(base, '<a href="https://docs.example/x">doc</a>')).toBe('');
+    // relative anchors are not external links
+    expect(page(noMeta, '<a href="./privacy.html">privacy</a>')).not.toMatch(/external link without/);
+  });
+
   // Static help pages link to external documentation as plain navigation; anything else external still fails.
   it('allows external https navigation links in pages other than index.html, but no external resources', () => {
     const help = GOOD_HTML.replace('<script type="module" src="./assets/a.js"></script>', '');

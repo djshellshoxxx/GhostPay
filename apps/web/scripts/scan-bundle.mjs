@@ -154,6 +154,16 @@ function scanHtmlDocument(html, label, problems) {
   // index.html is strict: only the ALLOWED_URLS entries (the CDL footer link) may appear. Other pages (help, privacy)
   // may link out with plain https <a href> navigation, never load an external resource; the href value is masked
   // before the host scan, so any other URL (img/script/link src, text, http: links) still fails.
+  // An external https anchor on a non-index page must not leak a referrer: rel contains noreferrer, or the page carries
+  // the no-referrer meta (checked above, so this reports the anchor itself with a clear reason).
+  if (label !== 'index.html' && !/name="referrer"\s+content="no-referrer"/.test(html)) {
+    for (const m of html.matchAll(/<a\b[^>]*?\bhref\s*=\s*(["'])(https:\/\/[^"'<>\s]*)\1[^>]*>/gi)) {
+      const rel = /\brel\s*=\s*(["'])([^"']*)\1/i.exec(m[0])?.[2] ?? '';
+      if (!rel.toLowerCase().split(/\s+/).includes('noreferrer')) {
+        problems.push(`${label}: external link without rel=noreferrer and no page-level no-referrer meta: ${m[2].slice(0, 80)}`);
+      }
+    }
+  }
   scanHosts(label === 'index.html' ? html : html.replace(/(<a\b[^>]*?\bhref\s*=\s*)(["'])https:\/\/[^"'<>\s]*\2/gi, '$1$2#$2'), label, problems);
 }
 
