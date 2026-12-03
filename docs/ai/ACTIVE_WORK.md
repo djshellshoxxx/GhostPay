@@ -15,6 +15,14 @@ one push, no PR. Truthfulness only, no behaviour change. Owns one notice in `app
 `apps/web/src/views/Sweep.privatePathDisclosure.test.tsx`, one Sweep bullet in `docs/user/privacy-limits.md` (after
 W-E's Pay bullet) and this entry. Does not touch `Pay.tsx` or `scanPrivacy.ts` (W-E).
 
+# Private-path enforcement gap analysis — 2026-12-03 UTC
+
+Worker: W-I (Claude Code), assigned by the lead. Branch `docs/private-path-enforcement-20261203`, base `c76219082` plus
+#838's four commits cherry-picked unchanged. Docs and tests only, one push, no PR. Owns only
+`docs/handoffs/PRIVATE_PATH_ENFORCEMENT_20261203.md`, the new `apps/web/src/test/repro/privatePath.repro.tsx`, the new
+`apps/web/vitest.repro.config.ts` (with its `apps/web/tsconfig.json` include entry) and this entry. The reproductions
+fail by design and are outside `npm test`; fixes follow on the batch-3 base.
+
 # CDL branding link privacy repair — 2026-12-02
 
 Worker: ChatGPT `ef9ad3f56150`; reuse the merged `fix/static-guides-back-to-top` branch.
