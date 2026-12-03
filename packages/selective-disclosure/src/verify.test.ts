@@ -200,6 +200,39 @@ describe('replay', () => {
     // Once the challenge window is closed the proof is stale before the replay store is consulted.
     expect(await verify(second, verifyCtx({ replay, nowSec: NOW + 3541 }))).toMatchObject({ status: 'stale', reason: 'TOO_OLD' });
   });
+  it('retention depends only on the challenge window, never on the prover-chosen expiresAt', async () => {
+    const seen: Array<[string, number]> = [];
+    const recorder: ReplayStore = {
+      consume: (key, until) => {
+        seen.push([key, until]);
+        return Promise.resolve('consumed');
+      },
+    };
+    const replay = { policy: 'single-use', store: recorder };
+    // challengeIssuedAtSec NOW-60 + maxAgeSec 3600 + custom skew 120 + 1
+    const expected = NOW - 60 + 3600 + 120 + 1;
+    for (const expiresAt of [NOW + 1, NOW + 3600, NOW + 300 * 86_400]) {
+      const proof = createKeyPossession(SECRET, context({ issuedAt: NOW - 10, expiresAt }));
+      expect((await verify(proof, verifyCtx({ replay, clockSkewSec: 120 }))).status).toBe('valid');
+    }
+    expect(seen.map(([, until]) => until)).toEqual([expected, expected, expected]);
+    expect(new Set(seen.map(([key]) => key)).size).toBe(1);
+  });
+  it('a replay store clock ahead of nowSec fails closed instead of accepting a second proof', async () => {
+    let clock = NOW;
+    const store = new MemoryReplayStore(() => clock);
+    const replay = { policy: 'single-use', store };
+    const first = createKeyPossession(SECRET, context({ issuedAt: NOW - 10, expiresAt: NOW + 1 }));
+    expect((await verify(first, verifyCtx({ replay, clockSkewSec: 0 }))).status).toBe('valid');
+    const second = createKeyPossession(SECRET, context({ issuedAt: NOW - 10, expiresAt: NOW + 3600 }));
+    // Last accepted second for the challenge; the store clock has already passed the retention bound.
+    clock = NOW + 3541;
+    expect(await verify(second, verifyCtx({ replay, clockSkewSec: 0, nowSec: NOW + 3540 }))).toMatchObject({
+      status: 'indeterminate',
+      reason: 'REPLAY_STORE_UNAVAILABLE',
+      established: [],
+    });
+  });
   it('concurrent verifies: exactly one valid', async () => {
     const store = newStore();
     const ctx = verifyCtx({ replay: { policy: 'single-use', store } });

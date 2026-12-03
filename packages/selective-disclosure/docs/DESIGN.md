@@ -83,12 +83,18 @@ Order of checks (any failure stops; later steps never run):
 6. external evidence (S1 only): unavailable or not final -> `indeterminate`; mismatch/not found -> `invalid`
 7. replay: single-use policy consumes `sha256("GhostPay/sd/replay/v1\0" || statement || 0x00 || challenge32 || audience)`
    atomically, **last**. The framing is unambiguous: statement ids contain no `0x00`, the challenge is fixed 32 bytes,
-   the audience is the unbounded tail. Store TTL is `max(expiresAt, challengeIssuedAtSec + maxAgeSec + skew + 1)`:
-   the prover chooses `expiresAt`, so a short one must not free the key while step 5 would still accept another
-   proof for the same challenge. Already consumed -> `invalid` REPLAYED;
-   store unavailable, throwing, returning anything else, or not answering within `replayTimeoutMs` -> `indeterminate`
-   REPLAY_STORE_UNAVAILABLE. `MemoryReplayStore` clocks return unix **seconds**; it fails closed (`unavailable`) on a
-   non-integer clock or when `expiresAt <= clock()` (e.g. a millisecond clock). **Front-running:** the key is not bound to the prover, so anyone holding a
+   the audience is the unbounded tail. The retention passed to the store (`retainUntilSec`) is
+   `challengeIssuedAtSec + maxAgeSec + skew + 1`, derived from verifier-owned values only. The prover-chosen
+   `expiresAt` is not used: a short one would free the key while step 5 still accepts another proof for the same
+   challenge, and a long one would let a later proof store a fresh key when the store clock runs ahead of `nowSec`
+   and would pin store capacity for up to 366 days. Every proof for one challenge gets the same retention, so the
+   guarantee holds as long as the caller keeps `challengeIssuedAtSec`, `maxAgeSec` and `clockSkewSec` fixed per
+   challenge; if the store clock has already passed the retention bound the store refuses and the result is
+   `indeterminate` (fail closed). Already consumed -> `invalid` REPLAYED;
+   store unavailable, throwing, returning anything else, a retention that is not a safe integer, or not answering
+   within `replayTimeoutMs` -> `indeterminate` REPLAY_STORE_UNAVAILABLE. `MemoryReplayStore` clocks return unix
+   **seconds**; it fails closed (`unavailable`) on a non-integer clock or when `retainUntilSec <= clock()` (e.g. a
+   millisecond clock). **Front-running:** the key is not bound to the prover, so anyone holding a
    valid proof for the same challenge/audience can consume it first and the honest presenter then sees REPLAYED.
    Single-use protects the verifier, not the prover; challenges must be unguessable and delivered over a trusted channel.
 

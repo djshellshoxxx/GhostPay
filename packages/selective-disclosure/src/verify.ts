@@ -270,11 +270,15 @@ export function createVerifier(modules: readonly StatementModule[]): Verifier {
 
     // 7. replay, last
     if (ctx.consume !== undefined) {
-      // Keep the key while ANY proof for this (statement, challenge, audience) could still verify. The body
-      // expiresAt is prover-chosen: retaining only until it would let a second proof for the same challenge
-      // verify after a deliberately short first expiry. Step 5 accepts while
-      // now - challengeIssuedAtSec <= maxAgeSec, so retain past that bound plus the clock skew allowance.
-      const retainUntilSec = Math.max(c.expiresAt, ctx.challengeIssuedAtSec + ctx.maxAgeSec + skew + 1);
+      // Keep the key while ANY proof for this (statement, challenge, audience) could still verify. Step 5 accepts
+      // only while now - challengeIssuedAtSec <= maxAgeSec, so the retention is derived from verifier-owned values
+      // alone. The prover-chosen expiresAt is deliberately NOT used: a short one would free the key early, and a
+      // long one would let the second proof store a later key when the store clock leads nowSec (fail open) and
+      // pin store capacity for up to MAX_VALIDITY_SEC. Every proof for one challenge therefore gets the same
+      // retention, and a store whose clock has passed it refuses ('unavailable' -> indeterminate, fail closed).
+      // Callers must keep challengeIssuedAtSec, maxAgeSec and clockSkewSec fixed per challenge.
+      const retainUntilSec = ctx.challengeIssuedAtSec + ctx.maxAgeSec + skew + 1;
+      if (!Number.isSafeInteger(retainUntilSec)) return fail('indeterminate', 'REPLAY_STORE_UNAVAILABLE');
       let outcome: unknown;
       try {
         outcome = await withTimeout(

@@ -81,7 +81,10 @@ Not run:
 The owner's 2026-12-03 consolidation directive authorizes merging mature privacy work that stays dormant. This
 package is merged to `main` as a dormant workspace: no app imports it, nothing activates it, and it ships in no
 build. An independent AI review (not a professional audit) found no blocking crypto flaw and one medium issue, M1:
-single-use replay keys were retained only until the prover-chosen `expiresAt`. M1 is fixed with a regression test
-in the lead's integration commit. Still open, and blockers before any mounting: L1 (secrets as raw `Uint8Array`
+single-use replay keys were retained only until the prover-chosen `expiresAt`. M1 is fixed with regression tests
+in the lead's integration commits: retention is now `challengeIssuedAtSec + maxAgeSec + skew + 1`, independent
+of `expiresAt`. A second independent review of the first fix (`max(expiresAt, ...)`) found that it could still fail
+open when the replay store clock runs ahead of `nowSec`, and let a prover pin store capacity for up to 366 days;
+the follow-up commit removes `expiresAt` from the bound so such cases fail closed (`indeterminate`). Still open, and blockers before any mounting: L1 (secrets as raw `Uint8Array`
 instead of SecretBox/SecretScalar), L2 (an export guard for stealth receipts), and I4 (do not expose the injectable
 RNG to app callers).
