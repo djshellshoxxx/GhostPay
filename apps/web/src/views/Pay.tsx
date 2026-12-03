@@ -1173,7 +1173,9 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
           return;
         }
         let earlierRequest = paymentWalletRequested;
-        try { earlierRequest ||= paymentAttemptRecorded(invoice); } catch { /* The original storage error is shown below. */ }
+        // An unreadable journal may hide another tab's payment: never offer preparing again on that basis.
+        let journalUnreadable = false;
+        try { earlierRequest ||= paymentAttemptRecorded(invoice); } catch { journalUnreadable = true; /* The original storage error is shown below. */ }
         // Refused, or failed across a connection loss, before this payer's wallet was asked for anything: the chain is
         // checked again before another try.
         if ((isOfflineRefusal(e) || connection.lost()) && !approvalRequested && !earlierRequest && actualAllowance === undefined && approvalBroadcastHash === undefined) {
@@ -1182,8 +1184,9 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
         }
         // A stale prepared payment (deadline passed, buffer quote expired or outpriced) refused before the payment ever
         // reached the wallet or the attempt journal: drop the stale build so it can be prepared again. A confirmed
-        // approval is kept and reused; an approval whose outcome is unknown keeps the refusal below. Bug hunt #4.
-        const stale = e instanceof PreparedPaymentStaleError && !earlierRequest && !requestedThisAttempt &&
+        // approval is kept and reused; an approval requested in this attempt with an unknown outcome keeps the refusal
+        // below (preparing again re-reads the allowance, and the approval journal still refuses a repeat). Bug hunt #4.
+        const stale = e instanceof PreparedPaymentStaleError && !journalUnreadable && !earlierRequest && !requestedThisAttempt &&
           (actualAllowance !== undefined || (!approvalRequested && approvalBroadcastHash === undefined));
         if (stale) {
           setBuilt(undefined);

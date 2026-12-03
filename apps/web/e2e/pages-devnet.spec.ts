@@ -1037,7 +1037,7 @@ test.describe('GitHub Pages artifact: refusals', () => {
         await field.fill(bad);
         await expect(page.getByText(/RPC URL rejected/)).toHaveCount(0);
         await page.getByRole('button', { name: 'Save settings' }).click();
-        await expect(page.getByRole('alert').filter({ hasText: 'RPC URL rejected: use https:// or wss://, with no username, password or fragment.' })).toBeVisible();
+        await expect(page.getByRole('alert').filter({ hasText: 'RPC URL rejected: use https://, with no username, password or fragment.' })).toBeVisible();
         await expect(page.getByText('Settings saved.', { exact: true })).toHaveCount(0);
         expect(await storedSettings(page)).toEqual(before);
         await page.getByRole('button', { name: 'Test Base Sepolia' }).click();
