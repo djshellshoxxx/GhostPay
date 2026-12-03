@@ -7,7 +7,7 @@ Experimental, dormant, unmerged. Fixture-only evidence. Not audited, qualified, 
 - Branch: `nodata/laughing-mccarthy-gtocg7` (session-designated stand-in for `future/p04-invoice-privacy-isolated`).
 - Base: `origin/main` 09af80e3. Draft PR: djshellshoxxx/GhostPay#829 (HOLD, experimental).
 - Commits: 87c2dcba (facade), 418fae58 (lock/preview repairs, docs, fuzz, browser harness), ee709bae (repair
-  packet 3). Ownership claim: `docs/ai/ACTIVE_WORK.md`, entry dated 2026-12-03.
+  packet 3), d205628c (evidence), 14cc9387 (repair packet 4: independent re-review findings). Ownership claim: `docs/ai/ACTIVE_WORK.md`, entry dated 2026-12-03.
 
 ## Owned paths
 
@@ -16,11 +16,11 @@ Experimental, dormant, unmerged. Fixture-only evidence. Not audited, qualified, 
   regenerated `.claude/skills/ghostpay-package-map/PACKAGE_MAP.md` and the `ACTIVE_WORK.md` claim. Nothing else in
   the repository was changed.
 
-## Results at ee709bae
+## Results at 14cc9387
 
 | Check                                                          | Result                                                    |
 | -------------------------------------------------------------- | --------------------------------------------------------- |
-| `npm test -w @ghostpay/encrypted-offline-invoices`             | 282/282 pass, 9 files; coverage 97.56/96.4/100/99.3       |
+| `npm test -w @ghostpay/encrypted-offline-invoices`             | 301/301 pass, 9 files; coverage 97.71/96.6/100/99.34      |
 | `tsc --noEmit`, eslint, prettier (src, docs)                   | clean                                                     |
 | `node --test scripts/tests/lean-core-reachability.test.mjs`    | 4/4 pass (package not reachable from apps/web or relayer) |
 | `node scripts/agent/package-map.mjs --check`                   | current                                                   |
@@ -51,10 +51,17 @@ PR CI is red on inherited base failures from #828 (`index.html: unexpected origi
 6. `currentSessionEpoch` and sink objects are trusted composition-root configuration; they are not defended
    against throwing getters beyond creation-time validation.
 
+## Review history
+
+- Opus review of 87c2dcba: 14 findings; #1 and #8 fixed in 418fae58, the rest in ee709bae (#14 typing note only).
+- Independent Opus re-review of ee709bae: all claimed fixes complete except the pin cap; 7 new low/info findings.
+  All fixed in 14cc9387 with regression tests, except preview validity vs. caller deadline, which is documented as
+  intended (DEVIATIONS 27).
+
 ## Next task
 
-Integrate the findings of the independent re-review of ee709bae (if any), rerun the checks above on the new head,
-regenerate `browser/RESULTS.md`, update this file and the PR body. Do not activate, wire into `apps/web` or merge.
+A further independent review of 14cc9387 (different reviewer), then the open items above that this environment can
+reach. Do not activate, wire into `apps/web` or merge.
 
 ## Continuation prompt
 
