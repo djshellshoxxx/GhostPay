@@ -48,8 +48,18 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup-node-libs
       # Kit lint/typecheck/unit tests run in the portable-hosting-kit job of the main CI; only Tor-specific checks here.
-      - name: Validate Tor hosting boundaries
-        run: node --test scripts/tor/hosting-config.test.mjs scripts/tor/identity.test.mjs scripts/tor/identity-diagnostics.test.mjs
+      # The OpenPGP source-signature tests need gpg; with REQUIRE_GPG they fail (never skip) without it.
+      - name: Ensure gpg for the Tor source-signature tests
+        run: |
+          if ! command -v gpg >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends gnupg
+          fi
+          gpg --version
+      - name: Validate Tor hosting boundaries and source verification
+        env:
+          REQUIRE_GPG: '1'
+        run: node --test scripts/tor/*.test.mjs
       - name: Build the actual static application
         env:
           GHOSTPAY_LOCAL_BUILD_PROFILE: lean

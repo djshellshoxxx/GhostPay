@@ -65,6 +65,15 @@ case " $* " in *" -f "*) [ -n "$TEST_STAT_FSTYPE" ] && { echo "$TEST_STAT_FSTYPE
 exec ${realStat} "$@"
 `);
 chmodSync(join(shimDir, 'stat'), 0o755);
+// A `mktemp` shim records the directories this run creates in its own log, so tests check their
+// own temporary directories instead of listing the shared host /tmp.
+const realMktemp = spawnSync('sh', ['-c', 'command -v mktemp'], { encoding: 'utf8' }).stdout.trim();
+writeFileSync(join(shimDir, 'mktemp'), `#!/bin/sh
+created=$(${realMktemp} "$@") || exit $?
+[ -z "$TEST_MKTEMP_LOG" ] || printf '%s\\n' "$created" >> "$TEST_MKTEMP_LOG"
+printf '%s\\n' "$created"
+`);
+chmodSync(join(shimDir, 'mktemp'), 0o755);
 
 function run(f, mode, env = {}) {
   return spawnSync('sh', ['-c', '. "$1"; check_tor_identity "$2" "$3" "$4" "$5"', '_', checker, mode, f.data, f.pin, f.tor], {
@@ -279,6 +288,26 @@ async function plantLock(f, record) {
   await mkdir(lockDir(f), { mode: 0o700 });
   await writeFile(join(lockDir(f), 'owner'), `${record}\n`, { mode: 0o600 });
 }
+const parentPid = (pid) => Number(readFileSync(`/proc/${pid}/stat`, 'utf8').replace(/^.*\) /, '').split(' ')[1]);
+// True while any process of process group `pgid` exists (the checker, its subshell or the Tor double).
+function groupAlive(pgid) {
+  for (const entry of readdirSync('/proc')) {
+    if (!/^\d+$/.test(entry)) continue;
+    try {
+      if (Number(readFileSync(`/proc/${entry}/stat`, 'utf8').replace(/^.*\) /, '').split(' ')[2]) === pgid) return true;
+    } catch { /* exited while scanning */ }
+  }
+  return false;
+}
+function holdLock(t, f) {
+  const hangMark = join(f.root, 'hang-started');
+  const child = spawn('sh', ['-c', '. "$1"; check_tor_identity initialize "$2" "$3" "$4"', '_', checker, f.data, f.pin, f.tor], {
+    detached: true, stdio: 'ignore',
+    env: { ...process.env, PATH: `${shimDir}:${process.env.PATH}`, TEST_STAT_FSTYPE: 'tmpfs', TEST_TOR_CALLS: f.calls, TEST_TOR_MODE: 'hang', TEST_TOR_HANG_MARK: hangMark },
+  });
+  t.after(() => { try { process.kill(-child.pid, 'SIGKILL'); } catch { /* already gone */ } });
+  return { child, hangMark };
+}
 function deadPid() {
   const child = spawnSync('sh', ['-c', 'echo $$']);
   return { pid: Number(child.stdout.toString().trim()) };
@@ -296,7 +325,10 @@ test('a lock left by a killed owner is reclaimed; a live owner records PID and b
   for (let i = 0; i < 100 && !existsSync(hangMark); i += 1) await sleep(100);
   assert.ok(existsSync(hangMark), 'checker did not reach Tor');
   const record = readFileSync(join(lockDir(f), 'owner'), 'utf8');
-  assert.equal(record, `pid=${child.pid} start=${startTime(child.pid)} boot=${bootId()} ns=${pidNamespace()}\n`);
+  // The holder is the checker's subshell, a child of the invoking shell, not the invoking shell itself.
+  const holder = Number(/^pid=(\d+) /.exec(record)[1]);
+  assert.equal(parentPid(holder), child.pid);
+  assert.equal(record, `pid=${holder} start=${startTime(holder)} boot=${bootId()} ns=${pidNamespace()}\n`);
   // While the owner lives, a second operation must not reclaim its lock.
   const live = run(f, 'initialize');
   assert.notEqual(live.status, 0);
@@ -306,12 +338,54 @@ test('a lock left by a killed owner is reclaimed; a live owner records PID and b
   // Kill the whole group the way a container kill would; the EXIT cleanup cannot run.
   process.kill(-child.pid, 'SIGKILL');
   await new Promise((resolve) => child.once('exit', resolve));
+  // The holder subshell is reparented when the invoking shell dies; wait until it is reaped.
+  for (let i = 0; i < 100 && groupAlive(child.pid); i += 1) await sleep(50);
+  assert.ok(!groupAlive(child.pid), 'the killed holder was not reaped');
   assert.ok(existsSync(lockDir(f)), 'SIGKILL must leave the stale lock behind');
   const recovered = run(f, 'initialize');
   assert.equal(recovered.status, 0, recovered.stderr);
   assert.match(recovered.stderr, /Reclaimed a stale identity lock/);
   assert.equal(recovered.stdout.trim(), HOST);
   assert.deepEqual(await readdir(f.data), ['ghostpay']);
+});
+
+test('killing only the invoking shell leaves a live holder whose lock is never reclaimed', async (t) => {
+  const f = await fixture(t);
+  const { child, hangMark } = holdLock(t, f);
+  for (let i = 0; i < 100 && !existsSync(hangMark); i += 1) await sleep(100);
+  assert.ok(existsSync(hangMark), 'checker did not reach Tor');
+  const record = readFileSync(join(lockDir(f), 'owner'), 'utf8');
+  // SIGKILL the invoking shell alone: the checker subshell that holds the lock keeps running.
+  process.kill(child.pid, 'SIGKILL');
+  await new Promise((resolve) => child.once('exit', resolve));
+  assert.ok(groupAlive(child.pid), 'the lock holder must still be alive');
+  const second = run(f, 'initialize');
+  assert.notEqual(second.status, 0, 'a live holder lock was reclaimed');
+  assert.match(second.stderr, /identity operation/);
+  assert.doesNotMatch(second.stderr, /Reclaimed/);
+  assert.equal(readFileSync(join(lockDir(f), 'owner'), 'utf8'), record);
+});
+
+test('a holder exiting never removes a lock whose owner record is another holder', async (t) => {
+  const f = await fixture(t);
+  const { child, hangMark } = holdLock(t, f);
+  for (let i = 0; i < 100 && !existsSync(hangMark); i += 1) await sleep(100);
+  assert.ok(existsSync(hangMark), 'checker did not reach Tor');
+  // Another live holder now owns the lock (for example after a manual recovery).
+  const other = spawn('sleep', ['60'], { stdio: 'ignore' });
+  t.after(() => other.kill('SIGKILL'));
+  await sleep(100);
+  const otherRecord = `pid=${other.pid} start=${startTime(other.pid)} boot=${bootId()} ns=${pidNamespace()}\n`;
+  await writeFile(join(lockDir(f), 'owner'), otherRecord, { mode: 0o600 });
+  // A normal stop: the first holder runs its EXIT cleanup.
+  process.kill(-child.pid, 'SIGTERM');
+  for (let i = 0; i < 100 && groupAlive(child.pid); i += 1) await sleep(100);
+  assert.ok(!groupAlive(child.pid), 'the first holder did not exit');
+  assert.ok(existsSync(lockDir(f)), 'the other holder lock was removed');
+  assert.equal(readFileSync(join(lockDir(f), 'owner'), 'utf8'), otherRecord);
+  const refused = run(f, 'initialize');
+  assert.notEqual(refused.status, 0);
+  assert.match(refused.stderr, /identity operation/);
 });
 
 test('lock reclaim refuses every record it cannot prove stale and never touches a live owner', async (t) => {
@@ -387,15 +461,18 @@ test('key copies are refused unless the temporary directory is tmpfs, before any
       const f = await initialized(t);
       const callsBefore = await readFile(f.calls, 'utf8');
       const before = await identityBytes(f);
-      const tmpBefore = readdirSync('/tmp').filter((n) => n.startsWith('ghostpay-identity.'));
-      const result = run(f, 'verify', { TEST_STAT_FSTYPE: fstype });
+      const created = join(f.root, 'mktemp.log');
+      const result = run(f, 'verify', { TEST_STAT_FSTYPE: fstype, TEST_MKTEMP_LOG: created });
       assert.equal(result.status, 1);
       assert.match(result.stderr, /require a tmpfs/);
       assert.equal(result.stdout, '');
       assert.equal(await readFile(f.calls, 'utf8'), callsBefore, 'Tor must not run');
       assert.deepEqual(await identityBytes(f), before);
       assert.deepEqual(await readdir(f.data), ['ghostpay'], 'the lock is released');
-      assert.deepEqual(readdirSync('/tmp').filter((n) => n.startsWith('ghostpay-identity.')), tmpBefore, 'the temporary directory is removed');
+      const tmpDirs = readFileSync(created, 'utf8').trim().split('\n');
+      assert.equal(tmpDirs.length, 1);
+      assert.match(tmpDirs[0], /^\/tmp\/ghostpay-identity\.[A-Za-z0-9]{8}$/);
+      assert.equal(existsSync(tmpDirs[0]), false, 'the temporary directory is removed');
       const fresh = await fixture(t);
       const init = run(fresh, 'initialize', { TEST_STAT_FSTYPE: fstype });
       assert.equal(init.status, 1);
@@ -421,4 +498,69 @@ test('with the real filesystem, the checker succeeds exactly when /tmp is tmpfs'
     assert.match(result.stderr, /require a tmpfs/);
     assert.ok(result.stderr.includes(`Temporary directory filesystem: ${realType}\n`), result.stderr);
   }
+});
+
+// --- Manual lock recovery, exactly as documented in deploy/tor-static/README.md -----
+
+const readmePath = fileURLToPath(new URL('../../deploy/tor-static/README.md', import.meta.url));
+function recoveryBlocks() {
+  const readme = readFileSync(readmePath, 'utf8');
+  const start = readme.indexOf('Manual lock recovery.');
+  assert.ok(start >= 0, 'README documents manual lock recovery');
+  const section = readme.slice(start, readme.indexOf('\nIdentity checks copy', start));
+  return [...section.matchAll(/```bash\n([\s\S]*?)```/g)].map((m) => m[1]);
+}
+// The single-quoted script that a documented `docker run ... -c '...'` executes in the offline container.
+function containerScript(block) {
+  const match = /--entrypoint \/bin\/sh ghostpay-static-tor:0\.4\.9\.17 -c \\\n\s*'([^']*)'/.exec(block);
+  assert.ok(match, block);
+  return match[1];
+}
+
+test('the README manual lock recovery clears a killed container lock so a new verify succeeds', async (t) => {
+  const blocks = recoveryBlocks();
+  assert.equal(blocks.length, 3, 'check, inspect, remove');
+  const [check, inspect, remove] = blocks;
+  // Step 1 proves the holder is gone: Tor is stopped and no running container uses the identity volume.
+  assert.match(check, /compose\.onion\.yaml stop tor\n/);
+  assert.match(check, /docker ps --filter volume=hk-ghostpay-onion_tor-data /);
+  for (const block of [inspect, remove]) {
+    assert.match(block, /--network none --read-only --cap-drop ALL/);
+    assert.match(block, /source=hk-ghostpay-onion_tor-data,target=\/var\/lib\/tor/);
+  }
+  assert.match(inspect, /target=\/var\/lib\/tor,readonly/, 'inspection is read-only');
+  assert.doesNotMatch(remove, /rm -r|rm -fr|rm -rf|ghostpay\/|hs_ed25519/, 'recovery never removes identity files');
+
+  const f = await initialized(t);
+  const before = await identityBytes(f);
+  // What a container killed mid-check leaves: a lock with an owner record from another PID namespace.
+  const record = `pid=7 start=123 boot=${bootId()} ns=pid:[4026599999]`;
+  await plantLock(f, record);
+  const blocked = run(f, 'verify');
+  assert.notEqual(blocked.status, 0);
+  assert.match(blocked.stderr, /identity operation/);
+
+  const inContainer = (script) => spawnSync('sh', ['-c', script.replaceAll('/var/lib/tor', f.data)], { encoding: 'utf8' });
+  const inspected = inContainer(containerScript(inspect));
+  assert.equal(inspected.status, 0, inspected.stderr);
+  assert.ok(inspected.stdout.includes(`${record}\n`), 'inspection shows the owner record');
+  assert.ok(inspected.stdout.includes(bootId()), 'inspection shows the current boot id');
+  const removed = inContainer(containerScript(remove));
+  assert.equal(removed.status, 0, removed.stderr);
+  assert.deepEqual(await readdir(f.data), ['ghostpay']);
+
+  const verified = run(f, 'verify');
+  assert.equal(verified.status, 0, verified.stderr);
+  assert.deepEqual(await identityBytes(f), before);
+  assert.deepEqual(await readdir(f.data), ['ghostpay']);
+
+  // A leftover reclaim guard is cleared the same way, and anything unexpected in the lock is never deleted.
+  await plantLock(f, record);
+  await mkdir(`${lockDir(f)}.reclaim`, { mode: 0o700 });
+  assert.equal(inContainer(containerScript(remove)).status, 0);
+  assert.deepEqual(await readdir(f.data), ['ghostpay']);
+  await plantLock(f, record);
+  await writeFile(join(lockDir(f), 'unexpected'), 'keep');
+  assert.notEqual(inContainer(containerScript(remove)).status, 0);
+  assert.ok(existsSync(join(lockDir(f), 'unexpected')));
 });

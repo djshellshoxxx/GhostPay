@@ -238,8 +238,9 @@ check that all three files belong to the same service, and restore their ownersh
 to the container UID/GID `10001:10001`, directory mode `0700` and file modes `0600`.
 This recipe refuses symlinks, hardlinked identity files and permissive modes.
 
-The lock directory contains an `owner` record (PID, process start time, kernel boot id
-and PID-namespace id). A later start reclaims a lock automatically, and says so on stderr,
+The lock directory contains an `owner` record (PID of the checker process that holds the
+lock, its process start time, kernel boot id and PID-namespace id). A finishing check removes
+the lock only while that record is still its own, so it never removes another holder's lock. A later start reclaims a lock automatically, and says so on stderr,
 only when that record proves the owner is gone: another boot, or the same boot and PID
 namespace with no such process or a different start time (a reused PID). It never reclaims
 a live owner's lock, a lock from another PID namespace (for example another container on
@@ -248,10 +249,44 @@ record, and it refuses a `.ghostpay-identity-lock.reclaim` guard left by a crash
 reclaim. A killed container normally leaves a lock from another namespace, so it normally
 needs the manual recovery below.
 
-Manual recovery. If an interrupted operation leaves `.ghostpay-identity-lock`, first stop the Tor
-service and confirm that no `docker compose run` identity check or initializer is
-still active. Only then remove that **empty** lock directory with `rmdir` in an
-offline container using the same volume. Remove `.ghostpay-identity-lock.reclaim` the same way if it remains. Never delete identity files to clear a
+Manual lock recovery. If an interrupted operation leaves `.ghostpay-identity-lock`, the lock
+directory still holds its `owner` record, so a plain `rmdir` fails. First prove that the
+recorded holder is gone: stop the Tor service and confirm that no running container (no
+`docker compose run` identity check or initializer) uses the identity volume.
+
+```bash
+docker compose -f compose.yaml -f tor/compose.tor.yml -f compose.onion.yaml stop tor
+docker ps --filter volume=hk-ghostpay-onion_tor-data --format '{{.ID}} {{.Names}} {{.Status}}'
+```
+
+Expected result: the second command prints nothing. If it lists any container, stop here:
+the holder may still be alive. Next, read the owner record without changing the volume:
+
+```bash
+docker run --rm --pull never --network none --read-only --cap-drop ALL \
+  --security-opt no-new-privileges:true \
+  --mount type=volume,source=hk-ghostpay-onion_tor-data,target=/var/lib/tor,readonly \
+  --entrypoint /bin/sh ghostpay-static-tor:0.4.9.17 -c \
+  'cat /var/lib/tor/.ghostpay-identity-lock/owner; cat /proc/sys/kernel/random/boot_id'
+```
+
+The first line is the record `pid=... start=... boot=... ns=...`, the second the host's
+current boot id. The holder is dead when its `boot=` differs from the current boot id, or when
+its `ns=` is another container's PID namespace and the `docker ps` check above listed no
+container. Only then remove the lock directory together with its `owner` record, and a
+leftover `.ghostpay-identity-lock.reclaim` guard, in an offline container on the same volume:
+
+```bash
+docker run --rm --pull never --network none --read-only --cap-drop ALL \
+  --security-opt no-new-privileges:true \
+  --mount type=volume,source=hk-ghostpay-onion_tor-data,target=/var/lib/tor \
+  --entrypoint /bin/sh ghostpay-static-tor:0.4.9.17 -c \
+  'set -eu; lock=/var/lib/tor/.ghostpay-identity-lock; test -d "$lock"; test ! -L "$lock"; rm -f -- "$lock/owner" "$lock/owner.tmp"; rmdir -- "$lock"; if [ -d "$lock.reclaim" ] && [ ! -L "$lock.reclaim" ]; then rmdir -- "$lock.reclaim"; fi'
+```
+
+Expected result: exit zero. `rmdir` refuses a lock that holds anything besides the owner
+record; investigate such a lock instead of forcing it. Then run the `--check-identity` command above
+before starting Tor. Never delete identity files to clear a
 lock. Any `.ghostpay-identity-init.*` staging directory contains private material:
 keep it private, inspect the completed `ghostpay` identity and retained backup,
 and resolve the interrupted initialization explicitly. Normal startup does not
@@ -318,8 +353,10 @@ documents that older series' end of life and planned compatibility cutoff.
 Authenticity. Besides the SHA-256 check, the build stage (`verify-source.sh`, tested in
 `scripts/tor/source-verification.test.mjs`) requires a valid detached OpenPGP signature on
 Tor's `tor-0.4.9.17.tar.gz.sha256sum` from a pinned maintainer **primary** key, and the signed
-hash must equal the pin above. Any one pinned signer suffices; the tool also refuses extra list
-entries, a different file name, a link or a malformed fingerprint.
+hash must equal the pin above. Any one pinned signer suffices. A signature by a pinned key that
+gpg reports as revoked (`REVKEYSIG`/`KEYREVOKED`) is refused; a signature by an unpinned
+co-signer whose key is not imported (`NO_PUBKEY`) is ignored rather than failing the check. The
+tool also refuses extra list entries, a different file name, a link or a malformed fingerprint.
 
 | Pinned signer | Primary fingerprint |
 |---|---|

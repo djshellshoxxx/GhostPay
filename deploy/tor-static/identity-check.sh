@@ -55,12 +55,19 @@ check_tor_identity() (
   identity_guard=$identity_lock.reclaim
   identity_locked=
   identity_guarded=
+  # The lock holder is THIS subshell, which outlives a killed invoking shell, so record its PID and
+  # not $$ (the invoking shell). `read` is a builtin, so /proc/self here is this subshell; a command
+  # substitution would fork and report its own PID instead.
+  identity_holder=
+  { read -r identity_self_stat < /proc/self/stat; } 2>/dev/null && identity_holder=${identity_self_stat%% *} || :
+  case "$identity_holder" in ''|*[!0-9]*) identity_holder= ;; esac
   identity_self_token() {
+    [ -n "$identity_holder" ] || return 1
     identity_boot=$(cat /proc/sys/kernel/random/boot_id 2>/dev/null) || return 1
     identity_ns=$(readlink /proc/self/ns/pid 2>/dev/null) || return 1
-    identity_start=$(identity_start_time "$$") || return 1
+    identity_start=$(identity_start_time "$identity_holder") || return 1
     [ -n "$identity_boot" ] && [ -n "$identity_ns" ] && [ -n "$identity_start" ] || return 1
-    printf 'pid=%s start=%s boot=%s ns=%s\n' "$$" "$identity_start" "$identity_boot" "$identity_ns"
+    printf 'pid=%s start=%s boot=%s ns=%s\n' "$identity_holder" "$identity_start" "$identity_boot" "$identity_ns"
   }
   identity_start_time() {
     # Field 22 of /proc/PID/stat; strip through the last ")" because comm may contain spaces.
@@ -100,7 +107,11 @@ check_tor_identity() (
     [ -z "$identity_tmp" ] || rm -rf -- "$identity_tmp"
     [ -z "$identity_stage" ] || rm -rf -- "$identity_stage"
     [ -z "$identity_guarded" ] || rmdir "$identity_guard" 2>/dev/null || :
-    if [ -n "$identity_locked" ]; then
+    # Release only a lock whose owner record is still this holder's: another holder's lock (for
+    # example one taken after a manual recovery) is never removed. An unrecorded lock is left for
+    # the manual recovery in README.md.
+    if [ -n "$identity_locked" ] && [ -d "$identity_lock" ] && [ ! -L "$identity_lock" ] \
+        && [ "$(cat "$identity_lock/owner" 2>/dev/null)" = "$identity_token" ]; then
       rm -f -- "$identity_lock/owner" "$identity_lock/owner.tmp"
       rmdir "$identity_lock" 2>/dev/null || :
     fi
@@ -108,6 +119,7 @@ check_tor_identity() (
   identity_tmp=
   identity_pid=
   identity_stage=
+  identity_token=
   trap identity_cleanup EXIT
   trap 'exit 1' HUP INT TERM
   identity_token=$(identity_self_token) || identity_fail 'The identity lock needs Linux /proc process information, which is unavailable; refusing to continue.'

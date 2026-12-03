@@ -5,7 +5,8 @@
 #   verify-source.sh ARCHIVE ARCHIVE_NAME EXPECTED_SHA256 SUMS SUMS_SIGNATURE FINGERPRINT...
 #
 # Requires: SUMS (Tor's `<archive>.sha256sum`) carries a VALID detached OpenPGP signature
-# made by a key whose PRIMARY fingerprint is one of the pinned FINGERPRINTs, SUMS lists
+# made by an unrevoked key whose PRIMARY fingerprint is one of the pinned FINGERPRINTs (other,
+# unpinned co-signers may be absent from the keyring), SUMS lists
 # exactly ARCHIVE_NAME with EXPECTED_SHA256 (the independent pin), and ARCHIVE hashes to
 # it. The keyring is whatever GNUPGHOME holds; a forged key cannot carry a pinned primary
 # fingerprint, so which keys are imported does not matter. Fails closed on any anomaly.
@@ -30,10 +31,24 @@ for path in "$archive" "$sums" "$signature"; do
 done
 command -v gpg >/dev/null 2>&1 || fail 'gpg is not installed'
 
-# 1. The signed checksum list must be authentic. VALIDSIG's last field is the primary key fingerprint.
-status=$(gpg --batch --no-tty --status-fd 1 --verify "$signature" "$sums" 2>/dev/null) || status=
+# 1. The signed checksum list must be authentic. gpg's exit status is not used: a signature by an
+# unpinned co-signer whose key is absent (NO_PUBKEY/ERRSIG) makes it non-zero although the pinned
+# signature is valid. Instead the status lines are split per signature (NEWSIG). A signature counts
+# only if it has a VALIDSIG, whose last field is the PRIMARY key fingerprint, and neither REVKEYSIG
+# nor KEYREVOKED; a fingerprint revoked in any signature is never accepted from another one.
+status=$(gpg --batch --no-tty --status-fd 1 --verify "$signature" "$sums" 2>/dev/null) || :
+valid=$(printf '%s\n' "$status" | awk '
+  function flush() {
+    if (fpr != "") { if (revoked) bad[fpr] = 1; else good[fpr] = 1 }
+    fpr = ""; revoked = 0
+  }
+  $1 != "[GNUPG:]" { next }
+  $2 == "NEWSIG" { flush(); next }
+  $2 == "VALIDSIG" { fpr = $NF; next }
+  $2 == "REVKEYSIG" || $2 == "KEYREVOKED" { revoked = 1; next }
+  END { flush(); for (f in good) if (!(f in bad)) print f }')
 signer=
-for candidate in $(printf '%s\n' "$status" | awk '$1 == "[GNUPG:]" && $2 == "VALIDSIG" { print $NF }'); do
+for candidate in $valid; do
   case "$allowed " in *" $candidate "*) signer=$candidate; break ;; esac
 done
 [ -n "$signer" ] || fail 'no valid signature from a pinned Tor release signing key'
