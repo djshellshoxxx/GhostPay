@@ -5599,3 +5599,15 @@ claim. HOLD and OWNER DECISION rows (including #829 P04, #830 P06, #800/#821/#82
 exact-head hosted CI green on #832 before merge, local affected checks plus web build/bundle scan, independent review of
 each merged change; no stopped-product activation, deployment, live RPC or real-funds test.
 ---
+
+## 2026-12-03 — P06 isolated key-role separation (future module, dormant)
+
+Worker: P06 cryptographic engineering coordinator (Claude Code cloud session), branch `future/p06-key-role-isolated`, base origin/main `09af80e3412f94eda138c331cc270cfe7b6de1aa`. Owner prompt authorizes isolated P06 development only: no production activation, contract, deployment, main integration or release. P06 spending/viewing key separation is protected shared core under the 2026-11-25 owner clarification; none of the ten stopped workstreams is touched.
+
+Owned paths (exclusive): new workspace `packages/key-roles/**`; new `docs/future/modules/P06-key-role-separation/{REQUIREMENTS,THREAT_MODEL,COMPATIBILITY,INTEGRATION}.md` and `docs/handoffs/P06_KEY_ROLE_ISOLATED_20261203.md`; additive `package-lock.json` workspace entries and regenerated `.claude/skills/ghostpay-package-map/PACKAGE_MAP.md` for the new workspace; this additive claim. Read-only: `apps/web/src/lib/session.ts`, `packages/{core-crypto,secret-box,invoice-schema,policy-scheme}` (no edits; adapter contract plus integration proposal instead). Not modified: PR #558 branch `qualification/p06-existing-role-inventory-20261123` (head `d2429260`), spec branch `future/p06-key-role-separation` (head `db5b5cda`), P04/P05/P14 code, main.
+
+Open-PR census: 204 open PRs; only #558 is P06-related. No open PR touches `packages/key-roles`.
+
+Acceptance: regression-first tests for P06-A02/A03/A04/A05/A06/A09/A11 (and A01/A07/A08/A10 where testable in-package) with synthetic deterministic vectors and existing scheme-1/invoice vectors; strict typecheck, lint, coverage at secret-box thresholds; no production caller, route, flag, dependency outside existing workspaces, or network egress. Draft PR only.
+
+Status 2026-12-03: implementation and qualification packets committed through `98ac0c0b` (code) on `future/p06-key-role-isolated`; handoff `docs/handoffs/P06_KEY_ROLE_ISOLATED_20261203.md`; one draft PR. Claim stays open for review repairs only; no integration is authorized.
