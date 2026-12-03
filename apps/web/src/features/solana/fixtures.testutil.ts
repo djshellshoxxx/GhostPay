@@ -14,6 +14,8 @@ export const DEST = base58.encode(new Uint8Array(32).fill(9));
 export const SIG = 'SigOfTheFundingTransaction1111111111111111111111111111111111111111111';
 export const FUNDED_SLOT = 500;
 export const TIP_SLOT = 600;
+const TOKEN_ACCOUNT = base58.encode(new Uint8Array(32).fill(11));
+const MINT = base58.encode(new Uint8Array(32).fill(13));
 
 export function walletA(id: SolNetworkId = 'localnet'): SolWallet {
   return walletFromSeedHex(SEED_A, solNetwork(id));
@@ -39,6 +41,8 @@ export interface MockChain {
   txRpcErrorBySig: Record<string, { code: number; message: string }>;
   /** When set, `getSlot` waits for this promise (stale-async tests). */
   gate: Promise<void> | undefined;
+  /** The funding transaction credits only an SPL token account owned by the one-time address, no lamports to it. */
+  tokenOnly: boolean;
 }
 
 /** In-memory Solana JSON-RPC double holding one funded stealth payment for `wallet`. */
@@ -57,6 +61,7 @@ export function mockChain(id: SolNetworkId, wallet: SolWallet): MockChain {
     nullSigs: [],
     txRpcErrorBySig: {},
     gate: undefined,
+    tokenOnly: false,
     fetchFn: async (_url, init) => {
       const body = JSON.parse(init.body as string) as { id: number; method: string; params: unknown[] };
       chain.calls.push(body.method);
@@ -86,6 +91,25 @@ export function mockChain(id: SolNetworkId, wallet: SolWallet): MockChain {
           }
           if (chain.txRpcError !== undefined) {
             return new Response(JSON.stringify({ jsonrpc: '2.0', id: body.id, error: chain.txRpcError }), { status: 200 });
+          }
+          if (chain.tokenOnly) {
+            return ok({
+              slot: FUNDED_SLOT,
+              transaction: {
+                signatures: [SIG],
+                message: {
+                  accountKeys: [PAYER, payment.stealthAddress, TOKEN_ACCOUNT, MEMO_PROGRAM],
+                  instructions: [{ programIdIndex: 3, accounts: [], data: base58.encode(new TextEncoder().encode(memo)) }],
+                },
+              },
+              meta: {
+                err: null,
+                preBalances: [5_000_000_000, 0, 0, 1],
+                postBalances: [4_997_960_000, 0, 2_039_280, 1],
+                preTokenBalances: [],
+                postTokenBalances: [{ accountIndex: 2, mint: MINT, owner: payment.stealthAddress, uiTokenAmount: { amount: '5000000', decimals: 6 } }],
+              },
+            });
           }
           return ok({
             slot: FUNDED_SLOT,

@@ -383,6 +383,7 @@ export function SolanaView(): ReactNode {
                   ? t(scan.skipped.length > 0 ? 'sol.scan.noneFoundPartial' : 'chainView.noneFound')
                   : t('chainView.foundCount', { count: String(scan.found.length) })}
                 {scan.emptiedCount > 0 && ` ${t('chainView.alreadySwept', { count: String(scan.emptiedCount) })}`}
+                {scan.tokenCount > 0 && ` ${t('sol.tokens', { count: String(scan.tokenCount) })}`}
               </p>
               {(scan.found.length > 0 || scan.skipped.length > 0) && <p role="note">{t('sol.singleProvider')}</p>}
               {scan.found.length > 0 && (

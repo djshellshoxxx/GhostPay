@@ -2040,6 +2040,7 @@ export const SECURITY_KEY_GROUPS = {
     'sol.scan.partial',
     'sol.scan.partialUnavailable',
     'sol.scan.noneFoundPartial',
+    'sol.tokens',
     'sol.scannedPartial',
     'sol.singleProvider',
     'sol.destination.hint',

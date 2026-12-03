@@ -267,6 +267,17 @@ describe('plain payment request', () => {
     expect(screen.getByRole('alert').textContent).toMatch(/Scan incomplete: 1 transaction/);
   });
 
+  it('reports a token-only payment to an address without SOL as tokens not shown, never as already swept', async () => {
+    const { chain, user } = await setup();
+    chain.tokenOnly = true;
+    chain.balance = 0n;
+    await importSeed(user);
+    await user.type(screen.getByLabelText(/First slot/), '0');
+    await user.click(screen.getByRole('button', { name: 'Scan' }));
+    expect(await screen.findByText(/1 payment\(s\) credited only SPL tokens/)).toBeTruthy();
+    expect(screen.queryByText(/already swept/)).toBeNull();
+  });
+
   it('says the provider could not return a listed transaction, and never blames the version (UNAVAILABLE)', async () => {
     const { chain, user } = await setup();
     chain.nullSigs = [SIG];

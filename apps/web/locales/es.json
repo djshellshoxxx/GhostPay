@@ -1336,6 +1336,7 @@
     "chainView.noneFound": "No se encontraron pagos con fondos en este rango.",
     "chainView.foundCount": "Se encontraron {count} pago(s) con fondos.",
     "chainView.alreadySwept": "{count} ya barridos.",
+    "sol.tokens": "{count} payment(s) credited only SPL tokens and are not shown; this view sweeps SOL only. The tokens are not swept here.",
     "chainView.broadcastTo": "Difundir a {network}",
     "sol.title": "Pagos sigilosos en Solana (redes de prueba)",
     "sol.warning.body": "Sin auditar. La red principal está deshabilitada. Usa solo monedas sin valor (devnet, testnet o un validador local). Las claves se mantienen en la memoria y nunca se guardan; anota la semilla si quieres conservar la cartera.",

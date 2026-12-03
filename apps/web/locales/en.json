@@ -1336,6 +1336,7 @@
     "chainView.noneFound": "No funded payments found in this range.",
     "chainView.foundCount": "{count} funded payment(s) found.",
     "chainView.alreadySwept": "{count} already swept.",
+    "sol.tokens": "{count} payment(s) credited only SPL tokens and are not shown; this view sweeps SOL only. The tokens are not swept here.",
     "chainView.broadcastTo": "Broadcast to {network}",
     "sol.title": "Solana stealth payments (test networks)",
     "sol.warning.body": "Unaudited. Mainnet is disabled. Use only coins that have no value (devnet, testnet or a local validator). Keys are held in memory and are never saved; write down the seed if you want to keep the wallet.",

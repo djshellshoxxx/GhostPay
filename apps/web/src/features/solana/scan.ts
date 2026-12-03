@@ -32,6 +32,11 @@ export interface ScanResult {
   /** Detected payments whose one-time address is already empty (not offered for sweeping). */
   readonly emptiedCount: number;
   /**
+   * Detected payments that credited SPL tokens to a one-time address holding no SOL. This view sweeps SOL only, so they
+   * are not shown; they are never counted as already swept, because their tokens may still be there.
+   */
+  readonly tokenCount: number;
+  /**
    * Transactions the scan could not read (v1 transactions) and skipped. Non-empty means the scan is INCOMPLETE:
    * payments in them are not shown. Not persisted: scanning the same slot range again retries them (and skips
    * them again until v1 decoding exists), a later start slot does not.
@@ -63,7 +68,7 @@ export async function scanForPayments(p: ScanParams): Promise<ScanResult> {
   const { rpc, wallet, fromSlot, signal } = p;
   if (fromSlot < 0n) throw new SolViewError({ key: 'sol.slot.required' });
   const toSlot = await getSlot(rpc, 'finalized', signal);
-  if (toSlot < fromSlot) return { fromSlot, toSlot, found: [], emptiedCount: 0, skipped: [] };
+  if (toSlot < fromSlot) return { fromSlot, toSlot, found: [], emptiedCount: 0, tokenCount: 0, skipped: [] };
   const skipped: SkippedTransaction[] = [];
   const skippedSeen = new Set<string>();
   const records = fetchAnnouncements(rpc, {
@@ -76,6 +81,7 @@ export async function scanForPayments(p: ScanParams): Promise<ScanResult> {
   });
   const found: FoundPayment[] = [];
   let emptiedCount = 0;
+  let tokenCount = 0;
   const seen = new Set<string>();
   try {
     for await (const d of scanAnnouncements(records, wallet.keys.viewSecret, wallet.keys.spendPublicKey, signal)) {
@@ -85,7 +91,12 @@ export async function scanForPayments(p: ScanParams): Promise<ScanResult> {
         if (seen.has(d.stealthAddress)) continue;
         seen.add(d.stealthAddress);
         const balance = await getBalance(rpc, d.stealthAddress, signal);
-        if (balance === 0n) { emptiedCount++; continue; }
+        if (balance === 0n) {
+          // No SOL is not "swept": a payment that credited tokens keeps them in token accounts this view does not read.
+          if (d.tokenReceipts.length > 0) tokenCount++;
+          else emptiedCount++;
+          continue;
+        }
         found.push({
           signature: d.signature,
           slot: d.slot,
@@ -105,7 +116,7 @@ export async function scanForPayments(p: ScanParams): Promise<ScanResult> {
     wipeFound(found);
     throw e;
   }
-  return { fromSlot, toSlot, found, emptiedCount, skipped };
+  return { fromSlot, toSlot, found, emptiedCount, tokenCount, skipped };
 }
 
 // i18n-use: sol.slot.required

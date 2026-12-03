@@ -91,7 +91,7 @@ describe('Solana scan and signing hardening', () => {
   it('returns an empty bounded result when the finalized head precedes the requested slot', async () => {
     const chain = mockChain('localnet', walletA());
     const result = await scanForPayments({ rpc: createRpc('http://127.0.0.1:8899', chain.fetchFn), wallet: walletA(), fromSlot: 601n });
-    expect(result).toEqual({ fromSlot: 601n, toSlot: 600n, found: [], emptiedCount: 0, skipped: [] });
+    expect(result).toEqual({ fromSlot: 601n, toSlot: 600n, found: [], emptiedCount: 0, tokenCount: 0, skipped: [] });
     expect(chain.calls).toEqual(['getSlot']);
   });
 
@@ -137,6 +137,16 @@ describe('Solana scan and signing hardening', () => {
     chain.balance = 0n;
     const result = await scanForPayments({ rpc: createRpc('http://127.0.0.1:8899', chain.fetchFn), wallet: walletA(), fromSlot: 0n });
     expect(result.emptiedCount).toBe(1);
+    expect(result.found).toEqual([]);
+  });
+
+  it('counts a token-only payment to an address without SOL as a token payment, never as already swept', async () => {
+    const chain = mockChain('localnet', walletA());
+    chain.tokenOnly = true;
+    chain.balance = 0n;
+    const result = await scanForPayments({ rpc: createRpc('http://127.0.0.1:8899', chain.fetchFn), wallet: walletA(), fromSlot: 0n });
+    expect(result.tokenCount).toBe(1);
+    expect(result.emptiedCount).toBe(0);
     expect(result.found).toEqual([]);
   });
 
