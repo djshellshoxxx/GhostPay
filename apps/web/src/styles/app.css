@@ -292,6 +292,7 @@ summary { cursor: pointer; min-height: 44px; display: flex; align-items: center;
   box-sizing: border-box;
   max-inline-size: min(36ch, calc(100vw - 12px));
   max-block-size: 42vh;
+  pointer-events: none; /* a passive note must never intercept the click on the control beneath it */
   overflow: auto;
 }
 .control-tip-inline { display: block; max-inline-size: 65ch; margin-block: .25rem .5rem; }

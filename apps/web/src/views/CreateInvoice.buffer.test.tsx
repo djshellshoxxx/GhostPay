@@ -83,7 +83,7 @@ describe('seller gas buffer policy control (ADR-0024)', () => {
     const { user } = mount();
     const select = screen.getByLabelText<HTMLSelectElement>('Gas buffer policy');
     expect(select.value).toBe('off');
-    expect(screen.getAllByText(/lean builds of this app do not accept/).length).toBeGreaterThan(0);
+    expect(screen.getByText(/lean builds of this app do not accept/)).toBeTruthy();
     fill();
     await user.click(screen.getByRole('button', { name: 'Create invoice link' }));
     const invoice = await parsedInvoice();

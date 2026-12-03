@@ -81,6 +81,7 @@ dl.glossary dd { margin: 0 0 .6rem; }
 /* The static guides and the no-script landing page share the same optional instructions. */
 .guide-tip-switch { display: inline-flex; align-items: center; gap: .5rem; min-height: 44px; }
 .guide-tip-switch input { width: 1.25rem; height: 1.25rem; }
+.guide-tip-hint { display: block; font-size: .875rem; max-inline-size: 65ch; }
 @media screen {
   body:has(#guide-tips:checked) :is(a, summary, .table-wrap)[title]::after,
   :is(a, summary, .table-wrap)[title]:focus-visible::after {

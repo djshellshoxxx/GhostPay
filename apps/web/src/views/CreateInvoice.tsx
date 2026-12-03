@@ -290,12 +290,12 @@ function InvoiceForm({ supportedOnly }: { readonly supportedOnly: boolean }): Re
           <legend>{t('create.amount.legend')}</legend>
           <Field label={t('create.pricing')}>
             {(id) => (
-              <select id={id} value={effectiveAmountMode} onChange={(e) => { change({ amountMode: !supportedOnly && FIAT_QUOTE_AVAILABLE && e.target.value === 'fiat_quote' ? 'fiat_quote' : 'fixed_token' }); }}>
+              <ControlTip message="tips.pricing"><select id={id} value={effectiveAmountMode} onChange={(e) => { change({ amountMode: !supportedOnly && FIAT_QUOTE_AVAILABLE && e.target.value === 'fiat_quote' ? 'fiat_quote' : 'fixed_token' }); }}>
                 <option value="fixed_token">{t('create.pricing.fixed')}</option>
                 {!supportedOnly && <option value="fiat_quote" disabled={!FIAT_QUOTE_AVAILABLE}>
                   {FIAT_QUOTE_AVAILABLE ? t('create.pricing.fiat') : t('create.pricing.fiatUnavailable')}
                 </option>}
-              </select>
+              </select></ControlTip>
             )}
           </Field>
           {effectiveAmountMode === 'fixed_token' ? (
@@ -307,7 +307,7 @@ function InvoiceForm({ supportedOnly }: { readonly supportedOnly: boolean }): Re
               {t('create.fiatNotice')}
             </Notice>
           )}
-          <Field label={t('create.currency')}>{(id) => <input id={id} maxLength={3} value={currency} onChange={(e) => { change({ currency: e.target.value }); }} />}</Field>
+          <Field label={t('create.currency')}>{(id) => <ControlTip message="tips.currency"><input id={id} maxLength={3} value={currency} onChange={(e) => { change({ currency: e.target.value }); }} /></ControlTip>}</Field>
           <Field label={t('create.feePolicy')}>
             {(id) => (
               <ControlTip message="tips.feePayer"><select id={id} value={feePolicy} onChange={(e) => { change({ feePolicy: e.target.value as FeePolicy }); }}>
@@ -349,13 +349,13 @@ function InvoiceForm({ supportedOnly }: { readonly supportedOnly: boolean }): Re
         <fieldset>
           <legend>{t('create.validity.legend')}</legend>
           <Field label={t('create.expiryHours')}>{(id) => <ControlTip message="tips.expiry"><input id={id} type="number" min={1} max={2160} value={expiryHours} onChange={(e) => { change({ expiryHours: Number(e.target.value) }); }} /></ControlTip>}</Field>
-          <Field label={t('create.quoteMinutes')}>{(id) => <input id={id} type="number" min={1} max={1440} value={quoteMinutes} onChange={(e) => { change({ quoteMinutes: Number(e.target.value) }); }} />}</Field>
-          <Field label={t('create.slippage')}>{(id) => <input id={id} type="number" min={0} max={10000} value={slippage} onChange={(e) => { change({ slippage: Number(e.target.value) }); }} />}</Field>
+          <Field label={t('create.quoteMinutes')}>{(id) => <ControlTip message="tips.quoteExpiry"><input id={id} type="number" min={1} max={1440} value={quoteMinutes} onChange={(e) => { change({ quoteMinutes: Number(e.target.value) }); }} /></ControlTip>}</Field>
+          <Field label={t('create.slippage')}>{(id) => <ControlTip message="tips.slippage"><input id={id} type="number" min={0} max={10000} value={slippage} onChange={(e) => { change({ slippage: Number(e.target.value) }); }} /></ControlTip>}</Field>
           {!supportedOnly && (
             <>
               <Field label={t('create.buffer.label')} hint={t('create.buffer.hint', BUFFER_CAP_VALUES)}>
                 {(id, d) => (
-                  <ControlTip message="create.buffer.v2Notice"><select id={id} aria-describedby={d} value={effectiveBufferMode} onChange={(e) => { change({ bufferMode: e.target.value as BufferMode }); }}>
+                  <ControlTip message="tips.bufferPolicy"><select id={id} aria-describedby={d} value={effectiveBufferMode} onChange={(e) => { change({ bufferMode: e.target.value as BufferMode }); }}>
                     <option value="off">{t('create.buffer.off')}</option>
                     <option value="declined" disabled={!bufferChoicesAvailable}>{t('create.buffer.declined')}</option>
                     <option value="range" disabled={!bufferChoicesAvailable}>{t('create.buffer.range')}</option>

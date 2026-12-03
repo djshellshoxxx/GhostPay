@@ -472,7 +472,7 @@ export function AppShell(props: AppShellProps): ReactNode {
           // Payments stay sweepable from typed hex when only the signing key generated for it is unsaved (C-R10).
           <Notice kind="warn" title={backup.signerOnly ? t('app.backup.signerOnly.title') : t('app.backup.title')}>
             {backup.signerOnly ? t('app.backup.signerOnly.body') : t('app.backup.body')}
-            {view !== 'seller' && <> <ControlTip message="tips.keystoreDownload"><button type="button" className="btn" onClick={() => { setViewState('seller'); }}>{t('app.backup.action')}</button></ControlTip></>}
+            {view !== 'seller' && <> <ControlTip message="tips.backupNow"><button type="button" className="btn" onClick={() => { setViewState('seller'); }}>{t('app.backup.action')}</button></ControlTip></>}
           </Notice>
         )}
         {session === undefined && idleWipedAfterMinutes !== undefined && (

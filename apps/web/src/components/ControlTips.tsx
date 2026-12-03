@@ -31,7 +31,8 @@ export function ControlTip({ message, children }: {
       return described?.textContent?.trim() === text.trim();
     });
     setAppendDescription(!alreadyDescribed);
-  }, [originalDescribedBy, text]);
+    // No dependency list: the referenced element's text can change without this component rerendering with new props.
+  });
   const describedBy = appendDescription
     ? [...(originalDescribedBy?.split(/\s+/).filter(Boolean) ?? []), instructionId].join(' ')
     : originalDescribedBy;
@@ -74,6 +75,7 @@ function HoverTips(): ReactNode {
     let owner: Element | null = null;
     let touch = false;
     let pointerPressed = false;
+    let keyNavAt = -Infinity;
     let pending: ReturnType<typeof setTimeout> | undefined;
     const cancelPending = (): void => { clearTimeout(pending); pending = undefined; };
     const hide = (): void => {
@@ -121,15 +123,23 @@ function HoverTips(): ReactNode {
       cancelPending();
       const next = event.type === 'focusout' ? event.relatedTarget : event.target;
       if (next instanceof Element && next.closest('.context-help')) { reset(); return; }
-      focused = touch || pointerPressed ? null : tipTarget(next);
+      // Only focus the user moved with the keyboard explains itself. Programmatic focus (a dialog moving focus to its
+      // first button) must not cover that dialog, and a modal dialog suppresses tips on controls behind it.
+      const modal = document.querySelector('[aria-modal="true"]');
+      const userMoved = event.type === 'focusin' && event.timeStamp - keyNavAt < 150;
+      const behindModal = modal !== null && next instanceof Element && !modal.contains(next);
+      focused = touch || pointerPressed || !userMoved || behindModal ? null : tipTarget(next);
       show(focused ?? hovered);
     };
     const key = (event: KeyboardEvent): void => {
       touch = false;
       pointerPressed = false;
+      if (['Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) keyNavAt = event.timeStamp;
       if (event.key === 'Escape' && (owner !== null || pending !== undefined)) {
         reset();
-        // A passive tip must also let the same Escape cancel a dialog or close a disclosure.
+        // The tip closes first: this Escape must not also cancel a wallet review or close a dialog beneath it.
+        event.preventDefault();
+        event.stopPropagation();
       }
     };
     // A route, language, dialog, privacy mask or async state can change with the pointer stationary.

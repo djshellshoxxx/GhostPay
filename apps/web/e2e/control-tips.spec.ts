@@ -8,7 +8,7 @@ async function expectControlHelp(page: Page): Promise<void> {
   const missing = await page.locator(selector).evaluateAll((nodes) => nodes.filter((node) => {
     if (!node.getClientRects().length || node.closest('[hidden], [inert], [aria-hidden="true"], .sr-only')) return false;
     if (node.getAttribute('aria-description')?.trim()) return false;
-    // The GhostID merchant-profile panel is an owner-stopped product (docs/ai/STOP_WORK_20261125.md): no tips by design.
+    // Full profile only: the GhostID merchant-profile panel is an owner-stopped product (docs/ai/STOP_WORK_20261125.md), so it gets no tips.
     if (node.closest('details')?.querySelector(':scope > summary')?.textContent === 'Merchant profile') return false;
     return !(node.matches('.context-help-button') && document.getElementById(node.getAttribute('aria-describedby') ?? '')?.textContent?.trim());
   }).map((node) => node.tagName + ' ' + (node.getAttribute('type') ?? '') + ' ' + (node.getAttribute('class') ?? '')));
@@ -41,13 +41,40 @@ test('hover, keyboard focus and Escape explain actions without activating them',
   await expect(bubble).toHaveText(/Configure endpoints/);
   await expect(page.locator('[data-view="home"]')).toHaveAttribute('aria-current', 'page');
   await page.mouse.move(0, 0);
+  // Programmatic focus (as a dialog does when it opens) must not raise a tip; keyboard navigation does.
   await settings.focus();
+  await expect(bubble).toBeHidden();
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Tab');
+  await expect(settings).toBeFocused();
   await expect(bubble).toBeVisible();
+  // The tip closes first: an Escape that dismisses it must not reach handlers that cancel a dialog beneath it.
+  await page.evaluate(() => {
+    (window as unknown as { escapes: number }).escapes = 0;
+    document.addEventListener('keydown', (event) => { if (event.key === 'Escape') (window as unknown as { escapes: number }).escapes += 1; });
+  });
   await settings.press('Escape');
   await expect(bubble).toBeHidden();
+  expect(await page.evaluate(() => (window as unknown as { escapes: number }).escapes)).toBe(0);
+  await settings.press('Escape');
+  expect(await page.evaluate(() => (window as unknown as { escapes: number }).escapes)).toBe(1);
   await expect(settings).toBeFocused();
   await settings.press('Enter');
   await expect(settings).toHaveAttribute('aria-current', 'page');
+});
+
+test('a hover note never intercepts the click on the stacked field below it', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('button[data-view="settings"]').click();
+  const first = page.locator('[aria-description*="shortest optional payment delay"]');
+  const second = page.locator('[aria-description*="longest optional payment delay"]');
+  await first.scrollIntoViewIfNeeded();
+  await first.hover();
+  await expect(page.locator('.control-tip-bubble')).toBeVisible();
+  const box = await second.boundingBox();
+  expect(box).not.toBeNull();
+  await page.mouse.click(box!.x + box!.width / 2, box!.y + box!.height / 2);
+  await expect(second).toBeFocused();
 });
 
 test.describe('inline help on touchscreens', () => {
