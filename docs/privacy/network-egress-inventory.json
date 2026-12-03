@@ -359,10 +359,11 @@
       ],
       "ownership": "#222 owns scanPrivacy and scan-source work; verify exact indexer source path before final integration.",
       "status": "baseline-source-reviewed",
-      "remainingTransportQualification": "Resolved for this boundary by apps/web/src/lib/boundedRequest.ts (salvaged from PR #251, 2026-12-03): one deadline over dispatch and streamed body settles even when an injected fetch or reader ignores abort; an already-cancelled caller never dispatches; wall-clock is rechecked after suspension; cleanup never awaits an unresponsive stream. Global selected-private-path enforcement (per-action authority) remains deferred; see docs/handoffs/NETWORK_AUTHORIZATION_SALVAGE_20261203.md.",
+      "remainingTransportQualification": "Addressed in source (pending CI on PR #838) by apps/web/src/lib/boundedRequest.ts (salvaged from PR #251, 2026-12-03): one deadline over dispatch and streamed body settles even when an injected fetch or reader ignores abort; an already-cancelled caller never dispatches; wall-clock is rechecked after suspension; cleanup never awaits an unresponsive stream. Global selected-private-path enforcement (per-action authority) remains deferred; see docs/handoffs/NETWORK_AUTHORIZATION_SALVAGE_20261203.md. Local evidence 2026-12-03 at 9c2179d2: `npx vitest run --coverage=false` in apps/web, 365 files / 4841 tests passed; 15 of 18 new deadline cases fail against main's sources.",
       "testPaths": [
         "apps/web/src/lib/boundedRequest.test.ts",
-        "apps/web/src/lib/networkDeadline.salvage.test.ts"
+        "apps/web/src/lib/networkDeadline.salvage.test.ts",
+        "apps/web/src/lib/transportNative.test.ts"
       ]
     },
     {
@@ -667,10 +668,11 @@
       ],
       "ownership": "#222 owns relayerClient; do not duplicate its active changes.",
       "status": "baseline-source-reviewed",
-      "remainingTransportQualification": "Resolved for this boundary by apps/web/src/lib/boundedRequest.ts (salvaged from PR #251, 2026-12-03): one deadline over dispatch and streamed body settles even when an injected fetch or reader ignores abort; an already-cancelled caller never dispatches; wall-clock is rechecked after suspension; cleanup never awaits an unresponsive stream. Global selected-private-path enforcement (per-action authority) remains deferred; see docs/handoffs/NETWORK_AUTHORIZATION_SALVAGE_20261203.md.",
+      "remainingTransportQualification": "Addressed in source (pending CI on PR #838) by apps/web/src/lib/boundedRequest.ts (salvaged from PR #251, 2026-12-03): one deadline over dispatch and streamed body settles even when an injected fetch or reader ignores abort; an already-cancelled caller never dispatches; wall-clock is rechecked after suspension; cleanup never awaits an unresponsive stream. Global selected-private-path enforcement (per-action authority) remains deferred; see docs/handoffs/NETWORK_AUTHORIZATION_SALVAGE_20261203.md. Local evidence 2026-12-03 at 9c2179d2: `npx vitest run --coverage=false` in apps/web, 365 files / 4841 tests passed; 15 of 18 new deadline cases fail against main's sources.",
       "testPaths": [
         "apps/web/src/lib/boundedRequest.test.ts",
-        "apps/web/src/lib/networkDeadline.salvage.test.ts"
+        "apps/web/src/lib/networkDeadline.salvage.test.ts",
+        "apps/web/src/lib/transportNative.test.ts"
       ]
     },
     {
@@ -711,10 +713,11 @@
       ],
       "ownership": "#222 owns relayerClient/Sweep integration.",
       "status": "baseline-source-reviewed",
-      "remainingTransportQualification": "Resolved for this boundary by apps/web/src/lib/boundedRequest.ts (salvaged from PR #251, 2026-12-03): one deadline over dispatch and streamed body settles even when an injected fetch or reader ignores abort; an already-cancelled caller never dispatches; wall-clock is rechecked after suspension; cleanup never awaits an unresponsive stream. Global selected-private-path enforcement (per-action authority) remains deferred; see docs/handoffs/NETWORK_AUTHORIZATION_SALVAGE_20261203.md.",
+      "remainingTransportQualification": "Addressed in source (pending CI on PR #838) by apps/web/src/lib/boundedRequest.ts (salvaged from PR #251, 2026-12-03): one deadline over dispatch and streamed body settles even when an injected fetch or reader ignores abort; an already-cancelled caller never dispatches; wall-clock is rechecked after suspension; cleanup never awaits an unresponsive stream. Global selected-private-path enforcement (per-action authority) remains deferred; see docs/handoffs/NETWORK_AUTHORIZATION_SALVAGE_20261203.md. Local evidence 2026-12-03 at 9c2179d2: `npx vitest run --coverage=false` in apps/web, 365 files / 4841 tests passed; 15 of 18 new deadline cases fail against main's sources.",
       "testPaths": [
         "apps/web/src/lib/boundedRequest.test.ts",
-        "apps/web/src/lib/networkDeadline.salvage.test.ts"
+        "apps/web/src/lib/networkDeadline.salvage.test.ts",
+        "apps/web/src/lib/transportNative.test.ts"
       ]
     },
     {
@@ -968,11 +971,12 @@
       ],
       "ownership": "#222 owns BTC view/Esplora changes; preserve worker/source owners.",
       "status": "baseline-source-reviewed",
-      "remainingTransportQualification": "Resolved for this boundary by apps/web/src/lib/boundedRequest.ts (salvaged from PR #251, 2026-12-03): one deadline over dispatch and streamed body settles even when an injected fetch or reader ignores abort; an already-cancelled caller never dispatches; wall-clock is rechecked after suspension; cleanup never awaits an unresponsive stream. Global selected-private-path enforcement (per-action authority) remains deferred; see docs/handoffs/NETWORK_AUTHORIZATION_SALVAGE_20261203.md.",
+      "remainingTransportQualification": "Addressed in source (pending CI on PR #838) by apps/web/src/lib/boundedRequest.ts (salvaged from PR #251, 2026-12-03): one deadline over dispatch and streamed body settles even when an injected fetch or reader ignores abort; an already-cancelled caller never dispatches; wall-clock is rechecked after suspension; cleanup never awaits an unresponsive stream. Global selected-private-path enforcement (per-action authority) remains deferred; see docs/handoffs/NETWORK_AUTHORIZATION_SALVAGE_20261203.md. Local evidence 2026-12-03 at 9c2179d2: `npx vitest run --coverage=false` in apps/web, 365 files / 4841 tests passed; 15 of 18 new deadline cases fail against main's sources.",
       "testPaths": [
         "apps/web/src/lib/boundedRequest.test.ts",
         "apps/web/src/lib/networkDeadline.salvage.test.ts",
-        "apps/web/src/features/btc/esplora.isolation.test.ts"
+        "apps/web/src/features/btc/esplora.isolation.test.ts",
+        "apps/web/src/lib/transportNative.test.ts"
       ]
     },
     {
@@ -1010,11 +1014,12 @@
       ],
       "ownership": "#222/BTC source ownership.",
       "status": "baseline-source-reviewed",
-      "remainingTransportQualification": "Resolved for this boundary by apps/web/src/lib/boundedRequest.ts (salvaged from PR #251, 2026-12-03): one deadline over dispatch and streamed body settles even when an injected fetch or reader ignores abort; an already-cancelled caller never dispatches; wall-clock is rechecked after suspension; cleanup never awaits an unresponsive stream. Global selected-private-path enforcement (per-action authority) remains deferred; see docs/handoffs/NETWORK_AUTHORIZATION_SALVAGE_20261203.md.",
+      "remainingTransportQualification": "Addressed in source (pending CI on PR #838) by apps/web/src/lib/boundedRequest.ts (salvaged from PR #251, 2026-12-03): one deadline over dispatch and streamed body settles even when an injected fetch or reader ignores abort; an already-cancelled caller never dispatches; wall-clock is rechecked after suspension; cleanup never awaits an unresponsive stream. Global selected-private-path enforcement (per-action authority) remains deferred; see docs/handoffs/NETWORK_AUTHORIZATION_SALVAGE_20261203.md. Local evidence 2026-12-03 at 9c2179d2: `npx vitest run --coverage=false` in apps/web, 365 files / 4841 tests passed; 15 of 18 new deadline cases fail against main's sources.",
       "testPaths": [
         "apps/web/src/lib/boundedRequest.test.ts",
         "apps/web/src/lib/networkDeadline.salvage.test.ts",
-        "apps/web/src/features/btc/esplora.isolation.test.ts"
+        "apps/web/src/features/btc/esplora.isolation.test.ts",
+        "apps/web/src/lib/transportNative.test.ts"
       ]
     },
     {
@@ -1126,11 +1131,12 @@
       ],
       "ownership": "#222 owns BTC view/sweep-related active source.",
       "status": "baseline-source-reviewed",
-      "remainingTransportQualification": "Resolved for this boundary by apps/web/src/lib/boundedRequest.ts (salvaged from PR #251, 2026-12-03): one deadline over dispatch and streamed body settles even when an injected fetch or reader ignores abort; an already-cancelled caller never dispatches; wall-clock is rechecked after suspension; cleanup never awaits an unresponsive stream. Global selected-private-path enforcement (per-action authority) remains deferred; see docs/handoffs/NETWORK_AUTHORIZATION_SALVAGE_20261203.md.",
+      "remainingTransportQualification": "Addressed in source (pending CI on PR #838) by apps/web/src/lib/boundedRequest.ts (salvaged from PR #251, 2026-12-03): one deadline over dispatch and streamed body settles even when an injected fetch or reader ignores abort; an already-cancelled caller never dispatches; wall-clock is rechecked after suspension; cleanup never awaits an unresponsive stream. Global selected-private-path enforcement (per-action authority) remains deferred; see docs/handoffs/NETWORK_AUTHORIZATION_SALVAGE_20261203.md. Local evidence 2026-12-03 at 9c2179d2: `npx vitest run --coverage=false` in apps/web, 365 files / 4841 tests passed; 15 of 18 new deadline cases fail against main's sources.",
       "testPaths": [
         "apps/web/src/lib/boundedRequest.test.ts",
         "apps/web/src/lib/networkDeadline.salvage.test.ts",
-        "apps/web/src/features/btc/esplora.isolation.test.ts"
+        "apps/web/src/features/btc/esplora.isolation.test.ts",
+        "apps/web/src/lib/transportNative.test.ts"
       ]
     },
     {

@@ -40,9 +40,13 @@ describe('relayer exchange deadline', () => {
   });
 
   it('refuses a transport that followed a redirect despite redirect: error', async () => {
-    const redirected = new Response('{}', { status: 200 });
+    // An otherwise valid quote, so only the redirect guard can refuse it.
+    const valid = JSON.stringify({ fee: '5000', feeTo: '0x7777777777777777777777777777777777777777', expiresAt: 1_800_000_100, quoteToken: 'abc.DEF-123_=' });
+    await expect(requestQuote('https://relay.test', QUOTE, () => Promise.resolve(new Response(valid)))).resolves.toMatchObject({ fee: 5000n });
+    const redirected = new Response(valid, { status: 200 });
     Object.defineProperty(redirected, 'redirected', { value: true });
-    await expect(requestQuote('https://relay.test', QUOTE, () => Promise.resolve(redirected))).rejects.toMatchObject({ name: 'UserFacingError' });
+    await expect(requestQuote('https://relay.test', QUOTE, () => Promise.resolve(redirected)))
+      .rejects.toMatchObject({ translation: { key: 'error.relayerClient.couldNotReachTheRelayer' } });
   });
 
   it('never forwards credentials, referrer or cache use to the relayer', async () => {

@@ -525,12 +525,6 @@ export function createWindowedScanClient(inner: RpcClient, o: WindowedOptions): 
 // ---------------------------------------------------------------------------------------------------------------
 // Indexer
 
-/**
- * Reads at most `max` bytes of a response body. A declared Content-Length above the cap is refused unread; otherwise the
- * stream is counted chunk by chunk and, once it passes the cap, the reader is cancelled and the request aborted, so at most
- * one chunk beyond the cap is ever held. A response without a body reads as empty. (The capped readers in net-transport
- * and the Esplora client are private and throw their own error types, so this one stays local.)
- */
 /** Browser GET transport for the indexer: no redirects, cookies, referrer or cache; one deadline over fetch and the streamed, size-capped body. */
 export function fetchHttpTransport(fetchImpl: (url: string, init: RequestInit) => Promise<Response>): HttpTransport {
   return {
