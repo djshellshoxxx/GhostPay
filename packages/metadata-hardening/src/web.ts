@@ -117,10 +117,10 @@ function isAsciiLetter(c: number): boolean {
 /** Index just after the end of a comment, declaration or bogus comment starting at `lt` (`<!` or `<?`); -1 when unterminated. */
 function skipNonTag(s: string, lt: number): number {
   if (s.startsWith('<!--', lt)) {
-    const open = lt + 4;
-    if (s.charCodeAt(open) === 0x3e) return open + 1; // "<!-->"
-    if (s.startsWith('->', open)) return open + 2; // "<!--->"
-    for (let i = s.indexOf('--', open); i !== -1; i = s.indexOf('--', i + 1)) {
+    const body = lt + 4;
+    if (s.charCodeAt(body) === 0x3e) return body + 1; // "<!-->"
+    if (s.startsWith('->', body)) return body + 2; // "<!--->"
+    for (let i = s.indexOf('--', body); i !== -1; i = s.indexOf('--', i + 1)) {
       if (s.charCodeAt(i + 2) === 0x3e) return i + 3; // "-->"
       if (s.charCodeAt(i + 2) === 0x21 && s.charCodeAt(i + 3) === 0x3e) return i + 4; // "--!>"
     }

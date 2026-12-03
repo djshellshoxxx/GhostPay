@@ -26,8 +26,9 @@ const FORBIDDEN_IDENTIFIERS = new Set([
   'Buffer', 'process', 'require', '__dirname', '__filename', 'module', 'global',
   // network and messaging
   'fetch', 'XMLHttpRequest', 'WebSocket', 'EventSource', 'sendBeacon', 'Image', 'importScripts', 'Worker', 'SharedWorker', 'BroadcastChannel', 'postMessage', 'RTCPeerConnection',
-  // ambient state and DOM
-  'window', 'document', 'navigator', 'localStorage', 'sessionStorage', 'indexedDB', 'location', 'cookieStore', 'console',
+  'WebTransport', 'fetchLater', 'caches', 'Audio', 'FontFace', 'open',
+  // ambient state and DOM; `frames`, `parent`, `top` and `opener` are other names for a window
+  'window', 'frames', 'parent', 'top', 'opener', 'document', 'navigator', 'localStorage', 'sessionStorage', 'indexedDB', 'location', 'cookieStore', 'console',
   // dynamic code and non-crypto randomness
   'eval', 'Function', 'setTimeout', 'setInterval',
 ]);
@@ -61,6 +62,25 @@ function unwrap(e: ts.Expression): ts.Expression {
   return cur;
 }
 
+const EQUALITY: ReadonlySet<ts.SyntaxKind> = new Set([
+  ts.SyntaxKind.EqualsEqualsEqualsToken,
+  ts.SyntaxKind.ExclamationEqualsEqualsToken,
+  ts.SyntaxKind.EqualsEqualsToken,
+  ts.SyntaxKind.ExclamationEqualsToken,
+]);
+
+/**
+ * `x.constructor` or `x['constructor']` read as anything but one side of an equality test. From any
+ * function value it reaches Function or AsyncFunction (dynamic code), whether it is then called,
+ * passed on (`Reflect.construct`, `Reflect.apply`) or stored.
+ */
+function isConstructorRead(n: ts.Node): boolean {
+  const key = ts.isPropertyAccessExpression(n) ? n.name.text : ts.isElementAccessExpression(n) && ts.isStringLiteralLike(n.argumentExpression) ? n.argumentExpression.text : undefined;
+  if (key !== 'constructor') return false;
+  const p = outerOf(n).parent;
+  return !(ts.isBinaryExpression(p) && EQUALITY.has(p.operatorToken.kind));
+}
+
 function offenders(text: string, fileName: string): string[] {
   const sf = ts.createSourceFile(fileName, text, ts.ScriptTarget.ES2022, true);
   const found: string[] = [];
@@ -73,11 +93,9 @@ function offenders(text: string, fileName: string): string[] {
       const p = outer.parent;
       if (!(ts.isPropertyAccessExpression(p) && p.expression === outer && ALLOWED_GLOBAL_MEMBERS.has(p.name.text))) found.push(`${fileName}: global object ${n.text}`);
     }
-    if (ts.isCallExpression(n) || ts.isNewExpression(n)) {
-      // `x.constructor(...)` reaches Function or AsyncFunction from any function value: dynamic code.
-      const callee = unwrap(n.expression);
-      const name = ts.isPropertyAccessExpression(callee) ? callee.name.text : ts.isElementAccessExpression(callee) && ts.isStringLiteralLike(callee.argumentExpression) ? callee.argumentExpression.text : undefined;
-      if (name === 'constructor') found.push(`${fileName}: .constructor() call`);
+    if (isConstructorRead(n)) found.push(`${fileName}: .constructor read`);
+    if ((ts.isCallExpression(n) || ts.isNewExpression(n)) && (n.arguments ?? []).some((a) => { const u = unwrap(a); return ts.isStringLiteralLike(u) && u.text === 'constructor'; })) {
+      found.push(`${fileName}: 'constructor' key passed to a call`); // Reflect.get(f, 'constructor') and the like
     }
     if (ts.isImportDeclaration(n) || ts.isExportDeclaration(n)) {
       const spec = n.moduleSpecifier;
@@ -140,6 +158,30 @@ describe('static: shipped sources are browser-safe and network-free', () => {
       "const csp = \"default-src 'self'\";",
       'const o = { self: 1, globalThis: 2 }; o.self;',
     ];
+    for (const s of fine) expect(offenders(s, 'x.ts'), s).toEqual([]);
+  });
+  it('the scanner also sees window aliases, more network APIs and indirect constructor reads (re-verification)', () => {
+    // Each sample on its own must be flagged. Parsed by the TypeScript compiler, never executed.
+    const bad = [
+      "frames.fetch('x');",
+      "parent.fetch('x');",
+      "top.location = 'https://x.example';",
+      "opener.fetch('x');",
+      "open('https://x.example');",
+      "new Audio('https://x.example/a.mp3');",
+      "new WebTransport('https://x.example');",
+      "fetchLater('https://x.example');",
+      "caches.open('c');",
+      "new FontFace('f', 'url(https://x.example/f.woff2)').load();",
+      "''.constructor.constructor.call(null, 'return this')();",
+      "Reflect.construct(''.constructor.constructor, ['return 1']);",
+      "Reflect.apply((() => 1).constructor, null, ['return 1']);",
+      'const C = (async () => {}).constructor;',
+      "Reflect.get(() => 1, 'constructor');",
+      'Object.getOwnPropertyDescriptor(Object.getPrototypeOf(f), `constructor`);',
+    ];
+    for (const s of bad) expect(offenders(s, 'x.ts'), s).not.toEqual([]);
+    const fine = ['x.constructor !== Object;', 'Object === x.constructor;', 'const o = { open: 1, top: 2 }; o.open; o.top;'];
     for (const s of fine) expect(offenders(s, 'x.ts'), s).toEqual([]);
   });
   it('package metadata: ESM, side-effect free, one entry point, only the reviewed runtime dependencies', () => {
@@ -216,6 +258,12 @@ describe('runtime: a browser-like environment with every network API stubbed', (
     vi.stubGlobal('Worker', Spy);
     vi.stubGlobal('BroadcastChannel', Spy);
     vi.stubGlobal('navigator', { sendBeacon: spy('sendBeacon') });
+    vi.stubGlobal('WebTransport', Spy);
+    vi.stubGlobal('Audio', Spy);
+    vi.stubGlobal('FontFace', Spy);
+    vi.stubGlobal('fetchLater', spy('fetchLater'));
+    vi.stubGlobal('open', spy('open'));
+    vi.stubGlobal('caches', { open: spy('caches.open'), match: spy('caches.match') });
     vi.stubGlobal('Buffer', undefined);
     expect(typeof Buffer).toBe('undefined');
     expect(exercise).not.toThrow();
