@@ -32,15 +32,52 @@ const FORBIDDEN_IDENTIFIERS = new Set([
   'eval', 'Function', 'setTimeout', 'setInterval',
 ]);
 
+/** Names of the global object the scan follows (`window` and `global` are forbidden outright above). */
+const GLOBAL_OBJECTS = new Set(['globalThis', 'self']);
+/** The only member a source may read from the global object: the Web Crypto CSPRNG. */
+const ALLOWED_GLOBAL_MEMBERS = new Set(['crypto']);
+
+/** `process`/`module`/... as a property name is harmless; reading the global is not. */
+function isPropertyName(n: ts.Identifier): boolean {
+  const parent = n.parent;
+  return (ts.isPropertyAccessExpression(parent) && parent.name === n) || (ts.isPropertyAssignment(parent) && parent.name === n) || (ts.isPropertySignature(parent) && parent.name === n);
+}
+
+function isWrapper(n: ts.Node): n is ts.ParenthesizedExpression | ts.AsExpression | ts.TypeAssertion | ts.NonNullExpression | ts.SatisfiesExpression {
+  return ts.isParenthesizedExpression(n) || ts.isAsExpression(n) || ts.isTypeAssertionExpression(n) || ts.isNonNullExpression(n) || ts.isSatisfiesExpression(n);
+}
+
+/** The outermost parenthesis, type assertion or non-null assertion around `n` (or `n` itself). */
+function outerOf(n: ts.Node): ts.Node {
+  let cur = n;
+  while (isWrapper(cur.parent) && cur.parent.expression === cur) cur = cur.parent;
+  return cur;
+}
+
+/** `e` without the parentheses, type assertions and non-null assertions around it. */
+function unwrap(e: ts.Expression): ts.Expression {
+  let cur = e;
+  while (isWrapper(cur)) cur = cur.expression;
+  return cur;
+}
+
 function offenders(text: string, fileName: string): string[] {
   const sf = ts.createSourceFile(fileName, text, ts.ScriptTarget.ES2022, true);
   const found: string[] = [];
   const visit = (n: ts.Node): void => {
-    if (ts.isIdentifier(n) && FORBIDDEN_IDENTIFIERS.has(n.text)) {
-      // `process`/`module`/... as a property name or declaration name is harmless; reading the global is not.
-      const parent = n.parent;
-      const isPropertyName = (ts.isPropertyAccessExpression(parent) && parent.name === n) || (ts.isPropertyAssignment(parent) && parent.name === n) || (ts.isPropertySignature(parent) && parent.name === n);
-      if (!isPropertyName) found.push(`${fileName}: identifier ${n.text}`);
+    if (ts.isIdentifier(n) && FORBIDDEN_IDENTIFIERS.has(n.text) && !isPropertyName(n)) found.push(`${fileName}: identifier ${n.text}`);
+    if (ts.isIdentifier(n) && GLOBAL_OBJECTS.has(n.text) && !isPropertyName(n)) {
+      // The global object may only be read as `<global>.crypto`: any other member, a computed key, an
+      // alias or passing it to a call (`Reflect.get(globalThis, 'fetch')`) can reach a forbidden API.
+      const outer = outerOf(n);
+      const p = outer.parent;
+      if (!(ts.isPropertyAccessExpression(p) && p.expression === outer && ALLOWED_GLOBAL_MEMBERS.has(p.name.text))) found.push(`${fileName}: global object ${n.text}`);
+    }
+    if (ts.isCallExpression(n) || ts.isNewExpression(n)) {
+      // `x.constructor(...)` reaches Function or AsyncFunction from any function value: dynamic code.
+      const callee = unwrap(n.expression);
+      const name = ts.isPropertyAccessExpression(callee) ? callee.name.text : ts.isElementAccessExpression(callee) && ts.isStringLiteralLike(callee.argumentExpression) ? callee.argumentExpression.text : undefined;
+      if (name === 'constructor') found.push(`${fileName}: .constructor() call`);
     }
     if (ts.isImportDeclaration(n) || ts.isExportDeclaration(n)) {
       const spec = n.moduleSpecifier;
@@ -68,6 +105,42 @@ describe('static: shipped sources are browser-safe and network-free', () => {
     const bad = "import fs from 'node:fs'; const a = fetch('x'); const b = Buffer.from('a'); const c = Math.random(); const d = import('x'); new WebSocket('x'); eval('1'); el.innerHTML = 'x'; localStorage.x; ";
     expect(offenders(bad, 'x.ts').length).toBeGreaterThanOrEqual(8);
     expect(offenders('const o = { process: 1 }; o.process; type T = { fetch: number };', 'x.ts')).toEqual([]);
+  });
+  it('the scanner sees through global-object, string-keyed, constructor and indirect-eval access (WS-12)', () => {
+    // Each sample on its own must be flagged. Parsed by the TypeScript compiler, never executed.
+    const bad = [
+      "globalThis.fetch('x');",
+      "self.fetch('x');",
+      'self.XMLHttpRequest;',
+      "globalThis.localStorage.getItem('k');",
+      '(globalThis as { WebSocket: unknown }).WebSocket;',
+      "globalThis.eval('1');",
+      "self.Function('return 1')();",
+      "globalThis['fetch']('x');",
+      "globalThis[`fetch`]('x');",
+      'globalThis[name];',
+      "Reflect.get(globalThis, 'fetch');",
+      "Reflect.get(self, 'indexedDB');",
+      "Object.getOwnPropertyDescriptor(globalThis, 'eval');",
+      "const g = globalThis; g.fetch('x');",
+      "(0, eval)('1');",
+      "''.constructor.constructor('return this')();",
+      "(() => 1).constructor('return 1')();",
+      "new (Object.getPrototypeOf(async () => {}).constructor)('return 1');",
+      "x['constructor']('code');",
+      'window.crypto;',
+    ];
+    for (const s of bad) expect(offenders(s, 'x.ts'), s).not.toEqual([]);
+    const fine = [
+      '(globalThis as { crypto?: C }).crypto;',
+      'globalThis.crypto.getRandomValues(b);',
+      'class A { constructor() {} }',
+      'x.constructor === Object;',
+      "Reflect.get(desc, 'get');",
+      "const csp = \"default-src 'self'\";",
+      'const o = { self: 1, globalThis: 2 }; o.self;',
+    ];
+    for (const s of fine) expect(offenders(s, 'x.ts'), s).toEqual([]);
   });
   it('package metadata: ESM, side-effect free, one entry point, only the reviewed runtime dependencies', () => {
     const pkg = JSON.parse(readFileSync(join(pkgDir, 'package.json'), 'utf8')) as Record<string, unknown>;
