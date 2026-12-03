@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium, expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { parseTransaction, type Hex } from 'viem';
 import { generateKeys, ORIGIN } from './helpers';
 import { DESTINATION, installSweepNetwork, readSweepJournal, SWEEP_RPC } from './sweep-network';
 
@@ -146,7 +147,7 @@ test('encrypted vault: a crash inside the vault write leaves the previous state 
   expect(meta).toMatch(/^st:eth:0x/);
 });
 
-test('direct sweep: a crash while the signed transaction is in flight keeps the vault and cannot move the funds twice', async () => {
+test('direct sweep: a crash while the signed transaction is in flight keeps the vault; with the nonce still unused, a new sweep re-signs the same nonce', async () => {
   const p = profile!;
   const network = await installSweepNetwork(p.context, p.page, 'unknown');
   await p.context.addInitScript((rpc) => { localStorage.setItem('ghostpay.settings.v1', JSON.stringify({ rpcUrls: { '84532': rpc } })); }, SWEEP_RPC);
@@ -180,7 +181,6 @@ test('direct sweep: a crash while the signed transaction is in flight keeps the 
   await crash(p);
 
   // Restart on the same profile. The vault survives; the tab-scoped sweep journal does not (sessionStorage).
-  const before = network.state.raws.length;
   Object.assign(p, await launch(p.dir));
   const again = await installSweepNetwork(p.context, p.page, 'unknown');
   // The same on-chain payment as before the crash (setPayment would author a new one).
@@ -193,10 +193,18 @@ test('direct sweep: a crash while the signed transaction is in flight keeps the 
   await toSweep(p.page);
   await sweep(p.page).getByRole('button', { name: 'Sign and broadcast directly' }).click();
   await slowExpect.poll(() => again.state.raws.length).toBe(1);
-  // The second signature reuses the nonce of the in-flight transaction the node still reports as unused: it can only
-  // replace the first, never be included next to it, so the payment cannot be moved twice.
+  // With the node reporting the nonce unused (this mock answers eth_getTransactionCount 0; the first transaction never
+  // reached a pool), the new sweep signs the same nonce, destination and value: it can only replace the first, never be
+  // included next to it. A real node that already holds the first transaction reports pending nonce 1; that case is the
+  // open gap recorded in the beta tracker (row 10), not covered here.
   expect(again.state.handoffLocks[0]?.[0]).toMatchObject({ nonce: 0, owner: network.state.owner });
   expect(network.state.owner.toLowerCase()).toBe(mine.stealthAddress.toLowerCase());
-  expect(network.state.raws.length).toBe(before);
+  const before = parseTransaction(first as Hex);
+  const after = parseTransaction(again.state.raws[0] as Hex);
+  expect(after.nonce).toBe(0);
+  expect(after.nonce).toBe(before.nonce);
+  expect(after.to?.toLowerCase()).toBe(before.to?.toLowerCase());
+  expect(after.value).toBe(before.value);
+  expect(after.data).toBe(before.data);
   again.state.releaseBroadcast?.();
 });

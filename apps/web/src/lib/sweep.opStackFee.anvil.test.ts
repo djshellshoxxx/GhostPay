@@ -6,11 +6,11 @@ import { stubJournalWindow } from '../test/locks';
 import { KEYS, erc20AnvilAvailable, erc20AnvilRequired, startLocalChain, type LocalChain } from './erc20Anvil.testutil';
 import { finalize, foreignRouterPayment, newSeller, scanSeller } from './erc20Flow.testutil';
 import { OP_STACK_FEE_RESERVE_MULTIPLIER, OP_STACK_GAS_PRICE_ORACLE } from './opStackFee';
+import { clearSession } from './session';
+import { directSweep, readBalance, reconcileDirectSweep } from './sweep';
 
 /** The documented safety margin (docs/user/sweep-and-gas-privacy.md: "twice the L1 data fee and operator fee"). */
 const RESERVE_MULTIPLIER = 2n;
-import { clearSession } from './session';
-import { directSweep, readBalance, reconcileDirectSweep } from './sweep';
 
 // Beta tracker row 9 (docs/beta/CORE_BETA_COMPLETION_TRACKER.md): a direct sweep on an OP Stack chain must reserve the
 // L1 data fee and the operator fee that the chain charges outside gas * price. The other anvil suites stub the
@@ -18,10 +18,11 @@ import { directSweep, readBalance, reconcileDirectSweep } from './sweep';
 // distinct fees and the sweep runs on a real local chain (Base Sepolia id, so opStack = true).
 //
 // anvil 1.8.5 on chain id 84532 does charge an OP Stack L1 data fee outside gas * price, computed from the L1Block
-// predeploy's storage (slot 1: L1 base fee; seeded with 1 gwei). The other suites stub the oracle with 0 while the node
-// still charges ~1.6e12 wei; the 2x gas-price headroom hides that. Here the L1 base fee is raised until the real charge
-// exceeds that headroom, the oracle reports the charge measured on this node, and the sweep must reserve it or the node
-// refuses the transfer.
+// predeploy's storage (slot 1: L1 base fee; seeded with 1 gwei, ~1.6e12 wei per plain transfer), while the other suites
+// stub the oracle with 0. The node accounts for that fee up front: with any non-zero L1 base fee a transfer that keeps
+// back only gas * maxFee is not included, and with an L1 base fee of 0 the same transfer is (both are checked below).
+// Here the L1 base fee is raised to make the charge large, the oracle reports the charge measured on this node, and the
+// sweep must reserve it or the node refuses the transfer.
 it('needs anvil and the compiled contracts when REQUIRE_ANVIL=1', () => {
   if (erc20AnvilRequired) expect(erc20AnvilAvailable, 'REQUIRE_ANVIL=1 needs anvil and packages/contracts/out (run forge build)').toBe(true);
 });
@@ -102,18 +103,31 @@ describe.skipIf(!erc20AnvilAvailable)('row 9: direct sweep with a non-zero OP St
   }
 
   it('reserves the L1 fee the chain really charges: included, L1 fee deducted, bounded dust; without it the node refuses', async () => {
-    await setL1BaseFee(100n * 10n ** 9n); // 100 gwei: the real L1 charge now exceeds the 2x gas-price headroom
+    await setL1BaseFee(100n * 10n ** 9n); // 100 gwei: an L1 charge larger than the gas-price slack, so the reserve dominates the leftover
     const l1Charge = await measuredL1Charge();
     const gasPrice = BigInt((await local.raw('eth_gasPrice', [])) as Hex);
-    const headroom = 21_000n * gasPrice; // gas * (2 * price) - gas * price, the slack a missing reserve could hide in
+    const headroom = 21_000n * gasPrice; // gas * (2 * price) - gas * price: the unused gas slack of a 21 000 gas transfer
     expect(l1Charge).toBeGreaterThan(headroom);
 
-    // Negative control on this node: a transfer that leaves only gas * maxFee and no L1 fee is refused.
-    const key: Hex = `0x${'c8'.repeat(32)}`;
-    const acct = privateKeyToAccount(key);
-    await local.setBalance(acct.address, 10n ** 16n);
-    const maxFeePerGas = gasPrice * 2n;
-    const raw = await acct.signTransaction({ type: 'eip1559', chainId: 84532, nonce: 0, gas: 21_000n, maxFeePerGas, maxPriorityFeePerGas: gasPrice / 10n, to: destination(), value: 10n ** 16n - 21_000n * maxFeePerGas });
+    /** Signs, from a fresh key holding 1e16 wei, a transfer that keeps back exactly gas * maxFee and nothing for L1. */
+    const gasOnlyTransfer = async (seed: string): Promise<{ readonly raw: Hex; readonly from: Address }> => {
+      const signer = privateKeyToAccount(`0x${seed.repeat(32)}`);
+      await local.setBalance(signer.address, 10n ** 16n);
+      const maxFeePerGas = gasPrice * 2n;
+      const raw = await signer.signTransaction({ type: 'eip1559', chainId: 84532, nonce: 0, gas: 21_000n, maxFeePerGas, maxPriorityFeePerGas: gasPrice / 10n, to: destination(), value: 10n ** 16n - 21_000n * maxFeePerGas });
+      return { raw, from: signer.address };
+    };
+
+    // Positive control: with an L1 base fee of 0 the node includes that transfer (status 0x1)...
+    await setL1BaseFee(0n);
+    const ok = await gasOnlyTransfer('c9');
+    const okHash = (await local.raw('eth_sendRawTransaction', [ok.raw])) as Hex;
+    await local.mine(1);
+    expect(((await local.raw('eth_getTransactionReceipt', [okHash])) as { status: Hex } | null)?.status).toBe('0x1');
+    await setL1BaseFee(100n * 10n ** 9n);
+
+    // ...negative control: with the L1 fee due, the same shape of transfer is never included successfully.
+    const { raw, from: acctAddress } = await gasOnlyTransfer('c8');
     let refusedHash: Hex | undefined;
     try { refusedHash = (await local.raw('eth_sendRawTransaction', [raw])) as Hex; } catch { refusedHash = undefined; }
     if (refusedHash !== undefined) {
@@ -123,7 +137,7 @@ describe.skipIf(!erc20AnvilAvailable)('row 9: direct sweep with a non-zero OP St
       expect(r?.status ?? 'not included').not.toBe('0x1');
       await local.dropTransaction(refusedHash);
     }
-    expect(await local.nonce(acct.address)).toBe(0);
+    expect(await local.nonce(acctAddress)).toBe(0);
 
     const OPERATOR_FEE = 1_000_000_000_000n; // quoted by the oracle; this node charges none, so it only adds reserve
     await setOracle(oracleCode(l1Charge, OPERATOR_FEE));
