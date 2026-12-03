@@ -9,7 +9,7 @@ export function InvoiceMetadataChoice(props: { readonly minimal: boolean; readon
   return (
     <div>
       <div className="check">
-        <ControlTip message="create.metadata.omitted"><input id={id} type="checkbox" checked={props.minimal} aria-describedby={`${id}-details ${id}-required`}
+        <ControlTip message="tips.invoiceMinimal"><input id={id} type="checkbox" checked={props.minimal} aria-describedby={`${id}-details ${id}-required`}
           onChange={(event) => { props.onChange(event.currentTarget.checked); }} /></ControlTip>
         <label htmlFor={id}>{t('create.metadata.minimal')}</label>
       </div>

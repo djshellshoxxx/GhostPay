@@ -56,6 +56,7 @@ export const SECURITY_KEY_GROUPS = {
     'tips.importStatus',
     'tips.indexer',
     'tips.invoiceAsset',
+    'tips.invoiceMinimal',
     'tips.invoiceNetwork',
     'tips.invoicePass',
     'tips.itemText',

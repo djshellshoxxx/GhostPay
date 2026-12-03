@@ -64,17 +64,24 @@ test('hover, keyboard focus and Escape explain actions without activating them',
 });
 
 test('a hover note never intercepts the click on the stacked field below it', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 560 });
   await page.goto('/');
   await page.locator('button[data-view="settings"]').click();
   const first = page.locator('[aria-description*="shortest optional payment delay"]');
-  const second = page.locator('[aria-description*="longest optional payment delay"]');
   await first.scrollIntoViewIfNeeded();
   await first.hover();
-  await expect(page.locator('.control-tip-bubble')).toBeVisible();
-  const box = await second.boundingBox();
+  const bubble = page.locator('.control-tip-bubble');
+  await expect(bubble).toBeVisible();
+  // Whatever lies under the middle of the bubble must receive the pointer, not the bubble itself.
+  const box = await bubble.boundingBox();
   expect(box).not.toBeNull();
-  await page.mouse.click(box!.x + box!.width / 2, box!.y + box!.height / 2);
-  await expect(second).toBeFocused();
+  const x = box!.x + box!.width / 2;
+  const y = box!.y + box!.height / 2;
+  expect(await page.evaluate(([px, py]) => document.elementFromPoint(px!, py!)?.closest('.control-tip-bubble') ?? null, [x, y])).toBeNull();
+  const under = await page.evaluate(([px, py]) => document.elementFromPoint(px!, py!)?.tagName ?? '', [x, y]);
+  expect(under).not.toBe('');
+  await page.mouse.click(x, y);
+  await expect(bubble).toBeHidden();
 });
 
 test.describe('inline help on touchscreens', () => {

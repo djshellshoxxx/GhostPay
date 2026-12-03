@@ -135,11 +135,16 @@ function HoverTips(): ReactNode {
       touch = false;
       pointerPressed = false;
       if (['Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) keyNavAt = event.timeStamp;
-      if (event.key === 'Escape' && (owner !== null || pending !== undefined)) {
-        reset();
-        // The tip closes first: this Escape must not also cancel a wallet review or close a dialog beneath it.
+      else if (event.key === 'Enter' || event.key === ' ') keyNavAt = -Infinity;
+      if (event.key !== 'Escape') return;
+      const visible = owner !== null && !tip.hidden;
+      if (!visible && pending === undefined) return;
+      reset();
+      // Only a tip that is actually showing takes the Escape: it must not also cancel a wallet review or close a dialog
+      // beneath it. This listener is on window in the capture phase and registered before any dialog's, so it runs first.
+      if (visible) {
         event.preventDefault();
-        event.stopPropagation();
+        event.stopImmediatePropagation();
       }
     };
     // A route, language, dialog, privacy mask or async state can change with the pointer stationary.
@@ -155,7 +160,7 @@ function HoverTips(): ReactNode {
     document.addEventListener('pointerout', pointer, true);
     document.addEventListener('focusin', focus, true);
     document.addEventListener('focusout', focus, true);
-    document.addEventListener('keydown', key, true);
+    window.addEventListener('keydown', key, true);
     window.addEventListener('scroll', reposition, true);
     window.addEventListener('resize', reposition);
     window.addEventListener('blur', reset);
@@ -169,7 +174,7 @@ function HoverTips(): ReactNode {
       document.removeEventListener('pointerout', pointer, true);
       document.removeEventListener('focusin', focus, true);
       document.removeEventListener('focusout', focus, true);
-      document.removeEventListener('keydown', key, true);
+      window.removeEventListener('keydown', key, true);
       window.removeEventListener('scroll', reposition, true);
       window.removeEventListener('resize', reposition);
       window.removeEventListener('blur', reset);
