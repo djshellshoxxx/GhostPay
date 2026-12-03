@@ -6,14 +6,21 @@
  * by the provider. This is a misuse guard, not an isolation boundary: same-realm code can always call the provider.
  * Licence: UNLICENSED (GhostPay).
  */
-const AUTHENTIC = new WeakSet<object>();
+const AUTHENTIC = new WeakMap<object, () => boolean>();
 
-/** Records an opened result produced by the provider. */
-export function markAuthenticOpened(opened: object): void {
-  AUTHENTIC.add(opened);
+/**
+ * Records an opened result produced by the provider.
+ *
+ * @param isLive Reports whether the artifact, provider generation and session epoch behind the result still hold.
+ */
+export function markAuthenticOpened(opened: object, isLive: () => boolean): void {
+  AUTHENTIC.set(opened, isLive);
 }
 
-/** True only for the exact object reference a provider `open` returned. */
-export function isAuthenticOpened(value: unknown): boolean {
-  return typeof value === 'object' && value !== null && AUTHENTIC.has(value);
+/** `live` only for the exact object a provider `open` returned whose artifact and session are still current. */
+export function openedProvenance(value: unknown): 'live' | 'stale' | 'unknown' {
+  if (typeof value !== 'object' || value === null) return 'unknown';
+  const isLive = AUTHENTIC.get(value);
+  if (isLive === undefined) return 'unknown';
+  return isLive() ? 'live' : 'stale';
 }

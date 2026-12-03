@@ -4,9 +4,9 @@ import { markAuthenticOpened } from './provenance.js';
 import type { CurrentPaymentChecks, OpenedInvoiceV1 } from './types.js';
 
 /** Test-only: registers a synthetic opened result as if a provider `open` produced it. */
-function authentic(o: OpenedInvoiceV1): OpenedInvoiceV1 {
+function authentic(o: OpenedInvoiceV1, isLive: () => boolean = () => true): OpenedInvoiceV1 {
   const frozen = Object.freeze(o);
-  markAuthenticOpened(frozen);
+  markAuthenticOpened(frozen, isLive);
   return frozen;
 }
 
@@ -21,7 +21,7 @@ const base = {
   chainId: '8453',
   assetId: 'native',
   recipientMetaAddress: META,
-  feePolicy: 'payer_pays',
+  feePolicy: 'seller_pays',
   referenceCurrency: 'USD',
   fiat: { currency: 'USD', minorUnits: '0' },
   quote: {
@@ -49,6 +49,11 @@ const v2Declined = authentic({
   invoiceVersion: 2,
   amount: { mode: 'fixed_token', amountAtomic: '1000' },
   bufferPolicy: { accepted: false, maxWei: '0', minWei: '0', refund: 'none' },
+});
+const payerPays = authentic({
+  ...base,
+  feePolicy: 'payer_pays',
+  amount: { mode: 'fixed_token', amountAtomic: '1000' },
 });
 const v1WithBuffer = authentic({
   ...base,
@@ -81,10 +86,18 @@ describe('assessPaymentEligibility', () => {
     ['fiat quote', quote],
     ['v2 with a declined buffer', v2Declined],
     ['a buffer policy on any version', v1WithBuffer],
+    ['payer_pays fee gross-up', payerPays],
   ])('fails closed on terms it cannot evaluate: %s', (_n, opened) => {
     expect(assessPaymentEligibility(opened, good)).toEqual({
       eligible: false,
       blockers: ['unsupported-terms'],
+    });
+  });
+  it('reports a stale result before reading any check', () => {
+    const stale = authentic({ ...base, amount: { mode: 'fixed_token', amountAtomic: '1000' } }, () => false);
+    expect(assessPaymentEligibility(stale, null as never)).toEqual({
+      eligible: false,
+      blockers: ['stale-invoice'],
     });
   });
   it.each([

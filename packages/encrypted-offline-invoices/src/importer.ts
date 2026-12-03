@@ -49,19 +49,28 @@ function hasMarker(lowered: string): boolean {
   );
 }
 
-/** True when the parsed pre-fragment part carries the marker in raw or (up to 3 rounds) percent-decoded form. */
-function parsedPartIsSensitive(url: URL): boolean {
+const MAX_DECODE_ROUNDS = 8;
+const PERCENT_ESCAPE_RE = /%([0-9A-Fa-f]{2})/g;
+
+/** Decodes each `%XX` escape to one Latin-1 code unit. Never throws; enough to expose an ASCII marker. */
+function percentDecodeBytes(text: string): string {
+  return text.replace(PERCENT_ESCAPE_RE, (_m, hex: string) => String.fromCharCode(parseInt(hex, 16)));
+}
+
+/**
+ * True when the parsed pre-fragment part (origin, path, query) carries the marker or the envelope body, raw or after
+ * repeated percent-decoding. Decoding runs to a fixed point; input still changing after the round cap fails closed.
+ */
+function parsedPartIsSensitive(url: URL, body: string): boolean {
   let current = url.origin + url.pathname + url.search;
-  for (let round = 0; round < 4; round++) {
-    if (hasMarker(stripControls(current).toLowerCase())) return true;
-    if (round === 3) break;
-    try {
-      current = decodeURIComponent(current);
-    } catch {
-      return true; // Undecodable escapes fail closed.
-    }
+  for (let round = 0; round <= MAX_DECODE_ROUNDS; round++) {
+    const visible = stripControls(current);
+    if (hasMarker(visible.toLowerCase()) || (body !== '' && visible.includes(body))) return true;
+    const next = percentDecodeBytes(current);
+    if (next === current) return false;
+    current = next;
   }
-  return false;
+  return true;
 }
 
 function utf8Length(text: string): number {
@@ -101,7 +110,9 @@ export function extractFragmentFromText(text: unknown): ModuleResult<string> {
   }
   if (url.protocol !== 'https:' && url.protocol !== 'http:') return fail('URL_INVALID');
   if (url.username !== '' || url.password !== '') return fail('URL_INVALID');
-  if (containsSensitiveUrlPart(trimmed) || parsedPartIsSensitive(url)) return fail('SENSITIVE_URL_PART');
+  const body = url.hash.startsWith('#gpi=') ? url.hash.slice('#gpi='.length) : '';
+  if (containsSensitiveUrlPart(trimmed) || parsedPartIsSensitive(url, body))
+    return fail('SENSITIVE_URL_PART');
   return FRAGMENT_RE.test(url.hash) ? ok(url.hash) : fail('ARTIFACT_MALFORMED');
 }
 
@@ -133,11 +144,13 @@ export async function readBoundedFileText(
   file: { readonly size: number; text(): Promise<string> },
   maxBytes: number,
 ): Promise<ModuleResult<string>> {
-  const size: unknown = file.size;
-  if (typeof size !== 'number' || !Number.isSafeInteger(size) || size < 0) return fail('ARTIFACT_MALFORMED');
-  if (size > maxBytes) return fail('ARTIFACT_TOO_LARGE');
   let text: unknown;
   try {
+    // Hostile file-likes (null, throwing getters, non-functions) are a closed failure, never a throw.
+    const size: unknown = file.size;
+    if (typeof size !== 'number' || !Number.isSafeInteger(size) || size < 0)
+      return fail('ARTIFACT_MALFORMED');
+    if (size > maxBytes) return fail('ARTIFACT_TOO_LARGE');
     text = await file.text();
   } catch {
     return fail('ARTIFACT_MALFORMED');

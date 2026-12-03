@@ -1301,3 +1301,231 @@ describe('review findings (repair packet 3)', () => {
     expect(h.urlSink.deliveries).toHaveLength(1);
   });
 });
+
+describe('review findings (repair packet 4)', () => {
+  it('F1 a pin list whose length changes while being read cannot exceed the cap', async () => {
+    const h = harness();
+    const p = await prepared(h);
+    let lengthReads = 0;
+    let indexReads = 0;
+    const pins = new Proxy([SIGNER], {
+      get(target, prop, receiver) {
+        if (prop === 'length') return lengthReads++ === 0 ? 1 : 100_000;
+        if (typeof prop === 'string' && /^\d+$/.test(prop)) indexReads += 1;
+        return Reflect.get(target, prop, receiver) as unknown;
+      },
+    });
+    const opened = must(
+      await h.provider.open(p.artifact, undefined, h.ctx(), {
+        pinnedSigners: pins,
+        requirePinnedSigner: true,
+      }),
+    );
+    expect(opened.signerPinned).toBe(true);
+    expect(lengthReads).toBe(1);
+    expect(indexReads).toBe(1);
+  });
+
+  it('F2 aborted or expired grants are purged and never exhaust the handle limit', async () => {
+    const h = harness();
+    const rounds = LIMITS.maxLiveHandles + 10;
+    // The invoice must outlive every expired-grant round below.
+    const p = await prepared(h, { expiresAt: String(NOW_MS + (rounds + 1) * LIMITS.previewTtlMs) });
+    for (let i = 0; i < rounds; i++) {
+      const ac = new AbortController();
+      const pv = must(h.provider.previewExport(p.artifact, 'url', h.urlSink, h.ctx()));
+      must(h.provider.authorizeExport(pv.previewId, pv.artifactDigest, h.ctx({ signal: ac.signal })));
+      ac.abort();
+    }
+    for (let i = 0; i < rounds; i++) {
+      const pv = must(h.provider.previewExport(p.artifact, 'url', h.urlSink, h.ctx()));
+      must(h.provider.authorizeExport(pv.previewId, pv.artifactDigest, h.ctx()));
+      h.setNow(h.now() + LIMITS.previewTtlMs);
+    }
+    expect((await h.provider.open(p.artifact, undefined, h.ctx())).ok).toBe(true);
+  });
+
+  it('F3 file intake and key import never throw on hostile objects', async () => {
+    const h = harness();
+    expect(await h.provider.importArtifactFile(null as never, h.ctx())).toMatchObject({
+      ok: false,
+      code: 'ARTIFACT_MALFORMED',
+    });
+    const throwingSize = Object.defineProperty({ text: () => Promise.resolve('') }, 'size', {
+      get() {
+        throw new Error('trap');
+      },
+    }) as { size: number; text(): Promise<string> };
+    expect(await h.provider.importArtifactFile(throwingSize, h.ctx())).toMatchObject({
+      ok: false,
+      code: 'ARTIFACT_MALFORMED',
+    });
+    class IteratorTrap extends Uint8Array {
+      override [Symbol.iterator](): ArrayIterator<number> {
+        throw new Error('trap');
+      }
+    }
+    const trapped = new IteratorTrap(32);
+    trapped[31] = 7;
+    const signer = must(h.provider.importSigningKey(trapped, 'invoice-authentication'));
+    expect(must(await h.provider.prepare(draft(), signer, h.ctx())).summary.validation).toBe(
+      'offline-structural',
+    );
+    class LengthLie extends Uint8Array {
+      override get length(): number {
+        return 32;
+      }
+    }
+    expect(h.provider.importSigningKey(new LengthLie(16), 'invoice-authentication')).toMatchObject({
+      ok: false,
+      code: 'KEY_ROLE',
+    });
+    const proxied = new Proxy(new Uint8Array(32), {}) as Uint8Array;
+    expect(h.provider.importSigningKey(proxied, 'invoice-authentication')).toMatchObject({
+      ok: false,
+      code: 'KEY_ROLE',
+    });
+  });
+
+  it('F3 eligibility reads each check once and never throws', async () => {
+    const h = harness();
+    const p = await prepared(h);
+    const opened = must(await h.provider.open(p.artifact, undefined, h.ctx()));
+    const base = {
+      selectedChainId: '8453',
+      selectedAssetId: TOKEN,
+      manifestVerified: true,
+      expectedRecipientMetaAddress: META,
+      expectedAmountAtomic: '1250000',
+      reviewedCanonicalDigest: opened.canonicalDigest,
+    };
+    let reads = 0;
+    const flipping = Object.defineProperty({ ...base }, 'nowMs', {
+      enumerable: true,
+      get() {
+        return reads++ === 0 ? EXPIRES_MS : 'x';
+      },
+    }) as unknown as Parameters<typeof assessPaymentEligibility>[1];
+    expect(assessPaymentEligibility(opened, flipping).blockers).toEqual(['expired']);
+    expect(reads).toBe(1);
+    const throwing = Object.defineProperty({ ...base }, 'nowMs', {
+      get() {
+        throw new Error('trap');
+      },
+    }) as unknown as Parameters<typeof assessPaymentEligibility>[1];
+    expect(assessPaymentEligibility(opened, throwing).blockers).toEqual(['invalid-checks']);
+  });
+
+  it('eligibility reports a stale invoice after revoke, lock or session change', async () => {
+    const checksFor = (digest: string) => ({
+      nowMs: NOW_MS,
+      selectedChainId: '8453',
+      selectedAssetId: TOKEN,
+      manifestVerified: true,
+      expectedRecipientMetaAddress: META,
+      expectedAmountAtomic: '1250000',
+      reviewedCanonicalDigest: digest,
+    });
+    const stale = { eligible: false, blockers: ['stale-invoice'] };
+    const h = harness();
+    const a = await prepared(h);
+    const openedA = must(await h.provider.open(a.artifact, undefined, h.ctx()));
+    expect(assessPaymentEligibility(openedA, checksFor(openedA.canonicalDigest)).eligible).toBe(true);
+    h.provider.revokeArtifact(a.artifact);
+    expect(assessPaymentEligibility(openedA, checksFor(openedA.canonicalDigest))).toEqual(stale);
+    const b = await prepared(h);
+    const openedB = must(await h.provider.open(b.artifact, undefined, h.ctx()));
+    h.provider.lock();
+    expect(assessPaymentEligibility(openedB, checksFor(openedB.canonicalDigest))).toEqual(stale);
+    const c = await prepared(h);
+    const openedC = must(await h.provider.open(c.artifact, undefined, h.ctx()));
+    h.setEpoch(2);
+    expect(assessPaymentEligibility(openedC, checksFor(openedC.canonicalDigest))).toEqual(stale);
+  });
+
+  it('payer_pays invoices are unsupported-terms (the payer sends a grossed-up amount)', async () => {
+    const h = harness();
+    const p = await prepared(h, { feePolicy: 'payer_pays' });
+    const opened = must(await h.provider.open(p.artifact, undefined, h.ctx()));
+    expect(
+      assessPaymentEligibility(opened, {
+        nowMs: NOW_MS,
+        selectedChainId: '8453',
+        selectedAssetId: TOKEN,
+        manifestVerified: true,
+        expectedRecipientMetaAddress: META,
+        expectedAmountAtomic: '1250000',
+        reviewedCanonicalDigest: opened.canonicalDigest,
+      }).blockers,
+    ).toEqual(['unsupported-terms']);
+  });
+
+  it('revoking the passphrase during the KDF discards the late result', async () => {
+    const h = harness();
+    const pass = must(h.provider.createPassphrase(SECRET));
+    const pending = h.provider.prepare(draft({ protection: 'separate-secret' }), signerOf(h), h.ctx(), pass);
+    h.provider.revokeArtifact(pass);
+    expect(await pending).toMatchObject({ ok: false, code: 'INVALID_HANDLE' });
+    const p = await prepared(h, { protection: 'separate-secret' });
+    const pass2 = must(h.provider.createPassphrase(SECRET));
+    const opening = h.provider.open(p.artifact, pass2, h.ctx());
+    h.provider.revokeArtifact(pass2);
+    expect(await opening).toMatchObject({ ok: false, code: 'INVALID_HANDLE' });
+  });
+
+  it('F7 a lock triggered from the signal getter during the final export check blocks delivery', async () => {
+    const h = harness();
+    const p = await prepared(h);
+    const pv = must(h.provider.previewExport(p.artifact, 'url', h.urlSink, h.ctx()));
+    const g = must(h.provider.authorizeExport(pv.previewId, pv.artifactDigest, h.ctx()));
+    let reads = 0;
+    const hostile = {
+      get aborted(): boolean {
+        // Read 1: context snapshot; read 2: entry check; read 3: final check before delivery.
+        if (++reads === 3) h.provider.lock();
+        return false;
+      },
+    } as unknown as AbortSignal;
+    const r = await h.provider.export(p.artifact, g, h.urlSink, h.ctx({ signal: hostile }));
+    expect(r).toMatchObject({ ok: false, code: 'STALE_SESSION' });
+    expect(reads).toBe(3);
+    expect(h.urlSink.deliveries).toHaveLength(0);
+  });
+});
+
+describe('eligibility liveness with a failing epoch source', () => {
+  it('a throwing currentSessionEpoch makes an opened result stale, never eligible', async () => {
+    let broken = false;
+    const provider = createOfflineInvoiceProvider({
+      clock: () => NOW_MS,
+      currentSessionEpoch: () => {
+        if (broken) throw new Error('epoch');
+        return 1;
+      },
+      linkBaseUrl: BASE,
+      sinks: [],
+      scryptN: 1 << 15,
+    });
+    const ctx = (): OperationContext => ({
+      operationId: 'op-1',
+      sessionEpoch: 1,
+      signal: new AbortController().signal,
+      deadlineMs: NOW_MS + 30_000,
+    });
+    const signer = must(provider.importSigningKey(INVOICE_KEY, 'invoice-authentication'));
+    const p = must(await provider.prepare(draft(), signer, ctx()));
+    const opened = must(await provider.open(p.artifact, undefined, ctx()));
+    broken = true;
+    expect(
+      assessPaymentEligibility(opened, {
+        nowMs: NOW_MS,
+        selectedChainId: '8453',
+        selectedAssetId: TOKEN,
+        manifestVerified: true,
+        expectedRecipientMetaAddress: META,
+        expectedAmountAtomic: '1250000',
+        reviewedCanonicalDigest: opened.canonicalDigest,
+      }).blockers,
+    ).toEqual(['stale-invoice']);
+  });
+});

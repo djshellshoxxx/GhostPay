@@ -123,18 +123,25 @@ describe('sensitive part bypasses (parsed and decoded forms)', () => {
     'double-encoded hash marker': `https://x.test/%2523gpi${F}`,
     'triple-encoded marker': `https://x.test/%252567pi=1${F}`,
     'encoded equals': `https://x.test/?gpi%3D1${F}`,
-    'undecodable escape': `https://x.test/%E0%A4%A${F}`,
+    'undecodable escape before an encoded marker': `https://x.test/%E0%A4%A/%67pi=1${F}`,
+    'marker encoded five times': `https://x.test/?x=gpi%252525253D${F}`,
+    'marker encoded beyond the decode cap': `https://x.test/?x=gpi%${'25'.repeat(10)}3D${F}`,
+    'envelope body before the fragment': `https://x.test/v1.AAAA${F}`,
+    'encoded envelope body before the fragment': `https://x.test/v1%2EAAAA${F}`,
   };
   for (const [name, link] of Object.entries(cases)) {
     it(`refuses ${name}`, () => {
       expect(code(extractFragmentFromText(link))).toBe('SENSITIVE_URL_PART');
     });
   }
-  it('keeps unrelated queries valid', () => {
-    expect(extractFragmentFromText(`https://x.test/a%20b?lang=en${F}`)).toEqual({
-      ok: true,
-      value: '#gpi=v1.AAAA',
-    });
+  it.each([
+    `https://x.test/a%20b?lang=en${F}`,
+    `https://x.test/50%25off${F}`,
+    `https://x.test/50%off${F}`,
+    `https://x.test/caf%E9${F}`,
+    `https://x.test/%E0%A4%A${F}`,
+  ])('keeps unrelated paths and queries valid: %s', (link) => {
+    expect(extractFragmentFromText(link)).toEqual({ ok: true, value: '#gpi=v1.AAAA' });
   });
   it('containsSensitiveUrlPart strips tab/CR/LF', () => {
     expect(containsSensitiveUrlPart('https://x.test/g\tp\ri\n=1')).toBe(true);

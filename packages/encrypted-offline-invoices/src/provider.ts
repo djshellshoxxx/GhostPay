@@ -216,6 +216,25 @@ function anyAborted(signals: readonly AbortSignal[]): boolean {
   return signals.some(isAborted);
 }
 
+/** The intrinsic TypedArray length accessor: reads the internal slot, not an overridable `length` property. */
+const typedArrayLength = Object.getOwnPropertyDescriptor(
+  Object.getPrototypeOf(Uint8Array.prototype) as object,
+  'length',
+) as { readonly get: (this: Uint8Array) => number };
+
+/** Copies exactly 32 key bytes without consulting overridable properties or iterators. */
+function copyKeyBytes(key: unknown): Uint8Array | undefined {
+  try {
+    if (!(key instanceof Uint8Array) || typedArrayLength.get.call(key) !== 32) return undefined;
+    const copy = new Uint8Array(32);
+    copy.set(key);
+    return copy;
+  } catch {
+    // A proxy or detached buffer has no usable internal slot.
+    return undefined;
+  }
+}
+
 /** Reads untrusted context fields exactly once. Throwing getters and malformed values yield `undefined`. */
 function readContext(ctx: unknown): ContextSnapshot | undefined {
   try {
@@ -248,9 +267,13 @@ function readOpenOptions(options: unknown): OpenPolicy | undefined {
     if (requirePinnedSigner !== undefined && typeof requirePinnedSigner !== 'boolean') return undefined;
     let pins: string[] | undefined;
     if (pinnedSigners !== undefined) {
-      if (!Array.isArray(pinnedSigners) || pinnedSigners.length > LIMITS.maxPinnedSigners) return undefined;
+      if (!Array.isArray(pinnedSigners)) return undefined;
+      // Length is read once: a getter or proxy cannot grow the list past the cap while it is being copied.
+      const n: unknown = pinnedSigners.length;
+      if (typeof n !== 'number' || !Number.isSafeInteger(n) || n < 0 || n > LIMITS.maxPinnedSigners)
+        return undefined;
       pins = [];
-      for (let i = 0; i < pinnedSigners.length; i++) {
+      for (let i = 0; i < n; i++) {
         const k: unknown = pinnedSigners[i];
         if (typeof k !== 'string' || !PINNED_KEY_RE.test(k)) return undefined;
         pins.push(k.toLowerCase());
@@ -424,11 +447,14 @@ export function createOfflineInvoiceProvider(deps: ProviderDeps): OfflineInvoice
       ...snapshot,
       startMs,
       check() {
+        // Consumer code (the signal getter) runs first, so a lock it triggers is seen by the session check below.
+        const aborted = isAborted(signal);
+        const late = now() >= deadline;
         // lock() without an epoch change still invalidates every in-flight operation.
         if (sessionEpoch !== deps.currentSessionEpoch() || startGeneration !== generation)
           return 'STALE_SESSION';
-        if (isAborted(signal)) return 'CANCELLED';
-        if (now() >= deadline) return 'DEADLINE';
+        if (aborted) return 'CANCELLED';
+        if (late) return 'DEADLINE';
         return undefined;
       },
     };
@@ -436,7 +462,17 @@ export function createOfflineInvoiceProvider(deps: ProviderDeps): OfflineInvoice
     return first === undefined ? ok(guard) : failCode(first);
   }
 
+  /** Disposes grants that can never be used again (aborted operation or past their window). */
+  function purgeDeadGrants(at: number): void {
+    registry.disposeWhere((kind, value) => {
+      if (kind !== 'grant') return false;
+      const g = value as GrantEntry;
+      return at >= g.validUntilMs || anyAborted(g.signals);
+    });
+  }
+
   function issue<T>(kind: HandleKind, value: T, onDispose?: (v: T) => void): ModuleResult<SecretHandle> {
+    purgeDeadGrants(now());
     const handle = registry.issue(kind, value, onDispose);
     return handle === undefined ? failCode('HANDLE_LIMIT') : ok(handle);
   }
@@ -499,14 +535,16 @@ export function createOfflineInvoiceProvider(deps: ProviderDeps): OfflineInvoice
     importSigningKey(key, role) {
       syncEpoch();
       if (!KEY_ROLES.includes(role)) return failCode('KEY_ROLE');
-      if (!(key instanceof Uint8Array) || key.length !== 32) return failCode('KEY_ROLE');
+      const copy = copyKeyBytes(key);
+      if (copy === undefined) return failCode('KEY_ROLE');
       let publicKey: string;
       try {
-        publicKey = signerPublicKeyHex(key);
+        publicKey = signerPublicKeyHex(copy);
       } catch {
+        copy.fill(0);
         return failCode('KEY_ROLE');
       }
-      const entry: KeyEntry = { role, key: Uint8Array.from(key), publicKey };
+      const entry: KeyEntry = { role, key: copy, publicKey };
       return issue('signing-key', entry, (e) => e.key.fill(0));
     },
 
@@ -588,8 +626,10 @@ export function createOfflineInvoiceProvider(deps: ProviderDeps): OfflineInvoice
         // Recheck after the await: a lock, cancellation, seller replacement or deadline discards the result.
         const late = guard.check();
         if (late !== undefined) return failCode(late);
-        // A signer revoked while encrypting wins over the in-flight result.
+        // A signer or passphrase revoked while encrypting wins over the in-flight result.
         if (registry.resolve<KeyEntry>(signer, 'signing-key') !== key) return failCode('INVALID_HANDLE');
+        if (pass !== undefined && registry.resolve<PassphraseEntry>(passphrase, 'passphrase') !== pass)
+          return failCode('INVALID_HANDLE');
         if (!fragment.startsWith(FRAGMENT_PREFIX)) return failCode('INTERNAL');
         const disclosureCodes = disclosureCodesFor(d.protection, d.removedPrivateFields);
         const verified: VerifiedArtifact = {
@@ -655,8 +695,10 @@ export function createOfflineInvoiceProvider(deps: ProviderDeps): OfflineInvoice
       if (late !== undefined) return failCode(late);
       // The default parser reports an invalid signature instead of throwing; P04 rejects it outright.
       if (!parsed.verification.signatureValid) return failCode('INVALID_SIGNATURE');
-      // The handle may have been revoked while decrypting.
+      // The artifact or passphrase handle may have been revoked while decrypting.
       if (resolveArtifact(artifact) !== entry) return failCode('INVALID_HANDLE');
+      if (pass !== undefined && registry.resolve<PassphraseEntry>(passphrase, 'passphrase') !== pass)
+        return failCode('INVALID_HANDLE');
 
       const invoice = parsed.invoice;
       const protection: ProtectionMode = parsed.passphraseProtected
@@ -735,7 +777,19 @@ export function createOfflineInvoiceProvider(deps: ProviderDeps): OfflineInvoice
         privateFields,
         disclosureCodes,
       });
-      markAuthenticOpened(opened);
+      const openGeneration = generation;
+      const openEpoch = guard.sessionEpoch;
+      markAuthenticOpened(opened, () => {
+        try {
+          return (
+            openGeneration === generation &&
+            deps.currentSessionEpoch() === openEpoch &&
+            resolveArtifact(artifact) === entry
+          );
+        } catch {
+          return false;
+        }
+      });
       return ok(opened);
     },
 

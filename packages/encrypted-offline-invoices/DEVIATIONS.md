@@ -63,29 +63,45 @@ was checked against `src/`.
     of 50 line items and similar do not apply because drafts carry no line items.
 23. **Eligibility is narrower than the spec and fails closed.** `assessPaymentEligibility` accepts only the
     exact object a provider `open` returned in this realm (`unauthenticated-invoice` otherwise; a misuse guard,
-    not an isolation boundary). Only `v: 1` fixed-token invoices without a buffer policy can be eligible. Fiat
-    quotes and `v: 2` buffer invoices are `unsupported-terms`: their amount depends on a live quote or buffer that
-    this offline gate cannot check. `CurrentPaymentChecks.quoteChecked` and the `quote-unchecked` blocker are
-    removed for that reason.
+    not an isolation boundary). A result whose artifact was revoked, or whose provider was locked or changed
+    session after `open`, is `stale-invoice`. Only `v: 1` `seller_pays` fixed-token invoices without a buffer
+    policy can be eligible. Fiat quotes, `v: 2` buffer invoices and `payer_pays` invoices are `unsupported-terms`:
+    the amount actually sent depends on a live quote, a buffer or the ADR-0026 fee gross-up
+    (`grossForNet`), none of which this offline gate computes. `CurrentPaymentChecks.quoteChecked` and the
+    `quote-unchecked` blocker are removed for that reason. Checks are read once; a throwing getter is
+    `invalid-checks`.
 24. **Opened results carry every signed term.** `OpenedInvoiceV1` adds `fiat`, `quote` (times as exact epoch-ms
     strings), `tax` and `bufferPolicy` (present exactly on `v: 2`). Nothing signed is hidden from the reviewer.
 25. **`OpenOptions` is strict.** `requirePinnedSigner` must be a boolean; `pinnedSigners` must be an array of at
-    most `LIMITS.maxPinnedSigners` (64) compressed keys (66 hex, no `0x`). Anything else, including a throwing
-    getter or proxy, is `CONTEXT_INVALID`. Pins are copied and lowercased before any await.
+    most `LIMITS.maxPinnedSigners` (64) compressed keys (66 hex, no `0x`). Its `length` is read once, so a getter
+    or proxy cannot grow it past the cap. Anything malformed, or a getter or proxy trap that throws, is
+    `CONTEXT_INVALID`. Pins are copied and lowercased before any await.
 26. **The injected clock is validated.** A reading must be a safe integer in [`MIN_CLOCK_MS` (2000-01-01),
     `MAX_EPOCH_MS`]. A throw or any other value fails closed: `INTERNAL` at the start of an operation, `DEADLINE`
     mid-operation, `EXPIRED` for export checks.
 27. **Cancellation voids export authority.** A preview or grant records the abort signal of every operation it
     passed through (preview, then authorization). If any of them aborts, authorization returns `CANCELLED` and
     export returns `GRANT_INVALID`, whatever context is presented later. Aborted previews are purged with expired
-    ones. A signal whose `aborted` getter throws or is not exactly `false` counts as aborted. `OperationContext`
-    fields are read once; a throwing getter is `CONTEXT_INVALID`.
+    ones; dead grants (aborted or past their window) are disposed before any new handle is issued. A signal
+    whose `aborted` getter throws or is not exactly `false` counts as aborted. `OperationContext` fields are read
+    once; a throwing getter is `CONTEXT_INVALID`. The session check runs after the signal getter, so a lock it
+    triggers blocks the operation. The sink receives the export operation's signal only; preview and
+    authorization signals are checked immediately before delivery. A preview's validity is its own window
+    (`previewTtlMs`, capped by invoice expiry), not the creating call's deadline: approval may take human time, and
+    an abandoned operation must abort its signal.
 28. **Sinks are snapshotted at registration.** `sinkId`, a frozen copy of `media` and the original `deliver` are
     read once. Object identity stays the binding; later mutation of the consumer object has no effect.
-29. **Signer revocation during preparation wins.** If the signing-key handle is disposed while encryption is in
-    flight, `prepare` returns `INVALID_HANDLE`. Artifacts prepared earlier stay valid: revoke them with
+29. **Revocation during work wins.** If the signing-key or passphrase handle is disposed while encryption or
+    decryption is in flight, `prepare` or `open` returns `INVALID_HANDLE`. Artifacts prepared earlier stay valid: revoke them with
     `revokeArtifact`.
 30. **One private-fields handle per artifact.** Repeated `open` calls return the same live handle instead of
     issuing a new one, so reopening cannot exhaust the handle limit.
 31. **Test randomness is named `unsafeTestRng`.** The former `rng` dependency feeds nonces, keys, IVs, salts and
     preview ids; the name marks it as fixture-only.
+32. **Pasted links are checked more strictly than the spec.** Before the fragment, the parsed origin, path and query
+    are refused (`SENSITIVE_URL_PART`) when they contain the marker or the envelope body, raw or after byte-wise
+    `%XX` decoding repeated to a fixed point; input still changing after 8 rounds is refused. Byte-wise decoding
+    never throws, so ordinary links such as `/50%25off` or `/caf%E9` stay valid.
+33. **Hostile input never throws.** File-like objects with throwing getters, `Uint8Array` subclasses with lying
+    `length` or throwing iterators, and proxies are closed failures. Key bytes are copied through the intrinsic
+    TypedArray length and `set`, never through overridable properties.

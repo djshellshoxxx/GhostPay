@@ -129,7 +129,8 @@ const eligibility = assessPaymentEligibility(opened, {
 });
 eligibility.eligible; // false if any blocker is listed in eligibility.blockers
 // Only the exact object `open` returned is accepted (a copy gives 'unauthenticated-invoice'), and only v1
-// fixed-token invoices without a buffer policy can be eligible (fiat quotes and v2 give 'unsupported-terms').
+// seller_pays fixed-token invoices without a buffer policy can be eligible (fiat quotes, v2 and payer_pays give
+// 'unsupported-terms'); after revokeArtifact, lock() or a session change the result is 'stale-invoice'.
 
 provider.lock(); // disposes every handle, preview and grant
 ```

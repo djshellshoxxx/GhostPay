@@ -350,7 +350,12 @@ export interface CurrentPaymentChecks {
 export type EligibilityBlocker =
   /** The opened result did not come from a provider `open` in this realm (copied, parsed or hand-built). */
   | 'unauthenticated-invoice'
-  /** Terms this gate cannot evaluate offline (fiat quote, `v: 2` buffer policy): use the reviewed app flow. */
+  /** The artifact was revoked, or the provider was locked or its session changed, after `open`. */
+  | 'stale-invoice'
+  /**
+   * Terms this gate cannot evaluate offline: fiat quote, `v: 2` buffer policy, or `payer_pays` (the payer sends a
+   * fee-grossed amount). Use the reviewed app flow.
+   */
   | 'unsupported-terms'
   | 'expired'
   | 'chain-mismatch'

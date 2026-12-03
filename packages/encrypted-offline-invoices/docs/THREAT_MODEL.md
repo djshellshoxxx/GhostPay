@@ -90,6 +90,6 @@ decryption, and `@noble/hashes` for sha256.
     (`link-holder:content-size`).
 14. **Public fields stay exact.** Expiry, quote timestamp and amounts are signed exactly. They are not coarsened.
 15. **Offline checks only.** No chain, manifest or price check happens here. `assessPaymentEligibility` only
-    compares what the consumer says it checked, accepts only objects a provider `open` returned (a same-realm
-    misuse guard, not isolation) and refuses fiat-quote and `v: 2` buffer terms it cannot evaluate.
+    compares what the consumer says it checked, accepts only live objects a provider `open` returned (a same-realm
+    misuse guard, not isolation) and refuses fiat-quote, `v: 2` buffer and `payer_pays` terms it cannot evaluate.
 16. **Not reviewed.** No independent review of the secret flow or this threat model has been done.
