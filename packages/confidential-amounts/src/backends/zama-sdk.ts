@@ -206,7 +206,8 @@ export function createZamaSdkPort(o: ZamaSdkPortOptions): ZamaSdkPort {
   const load = o.load ?? loadZamaSdk;
   const fheKey = snapshotPins(o.fheKey);
   return {
-    async open({ chainId, stealthKey, purpose }: ZamaSessionOptions): Promise<ZamaSession> {
+    async open({ chainId, stealthKey, purpose, signal }: ZamaSessionOptions): Promise<ZamaSession> {
+      assertLive(signal);
       assertCtChain(chainId, 'ct1-zama');
       const manifest = manifestForChain(chainId, o.manifest ?? CT1_MANIFEST);
       const rpcUrl = o.rpcUrls[chainId];
@@ -214,7 +215,7 @@ export function createZamaSdkPort(o: ZamaSdkPortOptions): ZamaSdkPort {
       if (o.runtime === 'cleartext') requireInput(chainId === 31337, 'cleartext runtime is local-only');
       assertDisclosedRelayer(chainId, manifest.relayerUrl);
       return mapped(
-        () => openSession(load, o.runtime, chainId, rpcUrl, manifest, stealthKey, fheKey, purpose),
+        () => openSession(load, o.runtime, chainId, rpcUrl, manifest, stealthKey, fheKey, purpose, signal),
         'BACKEND_UNAVAILABLE',
         'could not start a CT-1 SDK session',
       );
@@ -388,7 +389,16 @@ function assertPresetMatchesManifest(preset: unknown, chainId: number, entry: Ct
   if (!ok) throw new CtError('MANIFEST_MISMATCH', 'SDK chain preset does not match the pinned manifest');
 }
 
-/** @internal Builds one SDK instance and wraps it as a {@link ZamaSession}. Raw errors are mapped by the caller. */
+/** @internal Refuses once the backend has given up on this open (its deadline): the stealth key must not be used after that. */
+function assertLive(signal: AbortSignal | undefined): void {
+  if (signal?.aborted === true) throw new CtError('BACKEND_UNAVAILABLE', 'CT-1 SDK session open was cancelled');
+}
+
+/**
+ * @internal Builds one SDK instance and wraps it as a {@link ZamaSession}. Raw errors are mapped by the caller. The signal
+ * is checked by `open` before anything starts and here after each await, so no account or wallet client is derived from
+ * `stealthKey` once the open was cancelled.
+ */
 async function openSession(
   load: (runtime: 'node' | 'web' | 'cleartext') => Promise<ZamaSdkModules>,
   runtime: 'node' | 'web' | 'cleartext',
@@ -398,8 +408,10 @@ async function openSession(
   stealthKey: Hex | undefined,
   fheKey: ZamaFheKeyPins | undefined,
   purpose: ZamaSessionPurpose | undefined,
+  signal: AbortSignal | undefined,
 ): Promise<ZamaSession> {
   const m = (await load(runtime)) as SdkModules;
+  assertLive(signal);
   const preset = chainId === 11155111 ? m.chains.sepolia : m.chains.hardhat;
   assertPresetMatchesManifest(preset, chainId, manifest);
   // Encryption needs the FHE public key. Outside the local chain it must be pinned, never relayer-named (K-1).
@@ -409,6 +421,7 @@ async function openSession(
   // opts out; an absent or unknown purpose is an encrypting session and needs the key (fail closed).
   const decryptOnly = purpose === 'decrypt';
   const pinnedKey = keyRequired && !decryptOnly && fheKey !== undefined ? await loadPinnedKey(fheKey, chainId, manifest.relayerUrl) : undefined;
+  assertLive(signal);
   const chain = { ...preset, network: rpcUrl, relayerUrl: manifest.relayerUrl };
   const viemChain = m.viem.defineChain({
     id: chainId,

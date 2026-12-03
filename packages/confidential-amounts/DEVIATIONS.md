@@ -223,3 +223,23 @@ ids refer to the review record in `docs/handoffs/P13_FHE_ZK_QUALIFICATION_202612
   any run or evidence write; threshold checks treat a missing count as a miss. The mutation harness restores the
   mutated file on SIGINT, SIGTERM, SIGHUP, an uncaught exception or exit, and refuses to write inside the checkout that
   holds the script (SIGKILL cannot be handled; discard such a copy). Tests: `src/qual-scripts.test.ts`.
+- **P13-32 Re-qualification fixes (R3-01, R3-03; 2026-12-03).** A fresh AI-assisted review of the phase E fixes found
+  two low issues, both fixed fail-first. (R3-01) The claim key of P13-29 was an unkeyed digest of public data, so anyone
+  able to list storage key names could test which public transactions were recorded. It is now
+  `<ns>/tx-` + sha256(domain v2, claim salt, namespace, hash), where the claim salt is 32 random bytes created on first
+  need, sealed with the record key under the fixed key `<ns>/claim-salt` (compare-and-set, so racing tabs converge on
+  one salt). An unreadable salt, or a missing salt while claim keys exist, fails closed with `P13_RECORD_CONFLICT` and
+  is never regenerated. The salt hides which hashes were recorded only from readers of key names without the record
+  key, not the number of claims. Claims written by earlier builds (claim domain v1; nothing deployed) are not seen.
+  An import refused by the record cap may already have created the salt (harmless). (R3-03) With the open deadline of
+  P13-26, a late `port.open` could still use the stealth key after `StealthSigner.withKey` ended. `ZamaSessionOptions`
+  now carries an `AbortSignal`; on the deadline the open is aborted and the call waits up to 10 s more for the late
+  open to settle and closes its session before rejecting, so a timed-out call can take up to 10 s longer.
+  `createZamaSdkPort` checks the signal before it derives an account from the stealth key; a third-party port that
+  ignores the signal keeps the earlier exposure. Mutation: `evidence/mutation-phaseE-20261203.md` (addendum).
+- **P13-33 Residual: key read-back after the first session (R3-02, disputed, not changed).** The SDK key cache is
+  process-global and first-write-wins, and after the first encrypt it holds the deserialized key; later read-backs
+  return a re-serialization, not the pinned file. The P13-25 check then holds only if serialize(deserialize(pinned
+  file)) is byte-identical to the pinned file. If not, every later encrypting session in the process fails with
+  `MANIFEST_MISMATCH` (availability only; a wrong key is never used), and each re-hashes tens of MB. Not measured: no
+  real key is available offline. Needs a live-key round-trip measurement in a separately authorized testnet phase.

@@ -93,7 +93,7 @@ describe('CT-1 Zama backend (injected port)', () => {
     const v = await new ZamaBackend(port).userDecrypt({ chainId: 11155111, contract: TOKEN, handle: H, signer });
     expect(v).toBe(777n);
     expect(signer.calls).toBe(1);
-    expect(rec.opens).toEqual([{ chainId: 11155111, stealthKey: STEALTH_KEY, purpose: 'decrypt' }]);
+    expect(rec.opens).toEqual([{ chainId: 11155111, stealthKey: STEALTH_KEY, purpose: 'decrypt', signal: expect.any(AbortSignal) as AbortSignal }]);
     expect(rec.closed).toBe(1);
   });
 
@@ -346,6 +346,10 @@ describe('withSession: port.open has a deadline', () => {
     const p = decrypt(new ZamaBackend(port, PINNED, { openTimeoutMs: 1_000 }), guarded).then(() => undefined, (e: unknown) => e);
     await vi.advanceTimersByTimeAsync(999);
     expect(released).toBe(false);
+    // The deadline passes, but the call waits (bounded) for the open to settle before the key scope ends (R3-03).
+    await vi.advanceTimersByTimeAsync(1);
+    await vi.advanceTimersByTimeAsync(9_999);
+    expect(released).toBe(false);
     await vi.advanceTimersByTimeAsync(1);
     const err = await p;
     expect(err).toBeInstanceOf(CtError);
@@ -369,6 +373,7 @@ describe('withSession: port.open has a deadline', () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(settled).toBe(0);
     await vi.advanceTimersByTimeAsync(1);
+    await vi.advanceTimersByTimeAsync(10_000); // the bounded wait for an open that never settles (R3-03)
     expect(await Promise.all(calls)).toEqual(['BACKEND_UNAVAILABLE', 'BACKEND_UNAVAILABLE', 'BACKEND_UNAVAILABLE']);
   });
 
@@ -386,14 +391,15 @@ describe('withSession: port.open has a deadline', () => {
       ];
       const first = decrypt(new ZamaBackend(ports[0]!, PINNED, { openTimeoutMs: 50 })).then(() => undefined, () => undefined);
       await vi.advanceTimersByTimeAsync(50);
-      await first;
+      // The late open settles inside the bounded wait: its session is closed before the call rejects.
       resolveLate(await inner.open({ chainId: 11155111 }));
       await vi.advanceTimersByTimeAsync(0);
+      await first;
       expect(closed).toHaveBeenCalledTimes(1);
       const second = decrypt(new ZamaBackend(ports[1]!, PINNED, { openTimeoutMs: 50 })).then(() => undefined, () => undefined);
       await vi.advanceTimersByTimeAsync(50);
-      await second;
       rejectLate(new Error('RAW late failure'));
+      await second;
       vi.useRealTimers();
       await flush();
       expect(t.seen).toEqual([]);
@@ -439,5 +445,102 @@ describe('withSession: port.open has a deadline', () => {
     const { port } = fakePort();
     expect(() => new ZamaBackend(port, PINNED, { openTimeoutMs: 1 })).not.toThrow();
     expect(() => new ZamaBackend(port, PINNED, { openTimeoutMs: 2 ** 31 - 1 })).not.toThrow();
+  });
+});
+
+describe('withSession: the stealth-key scope outlives a late open (R3-03)', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+  const decrypt = (b: ZamaBackend, signer = makeSigner()) => b.userDecrypt({ chainId: 11155111, contract: TOKEN, handle: H, signer });
+  const okSession = (events: string[]): ZamaSession => ({
+    encrypt: () => Promise.resolve({ handle: IN_H, inputProof: IN_PROOF }),
+    decryptValue: () => Promise.resolve(777n),
+    decryptPublic: () => Promise.resolve({ cleartext: 55n, decryptionProof: DEC_PROOF }),
+    close: () => {
+      events.push('late session closed');
+    },
+  });
+  /** A signer that records when its key scope ends. */
+  const scoped = (events: string[]) => {
+    const inner = makeSigner();
+    return { ...inner, withKey: <T,>(fn: (k: Hex) => Promise<T>): Promise<T> => inner.withKey(fn).finally(() => { events.push('withKey settled (key scope ended)'); }) };
+  };
+
+  it('fn settles only after the late open has settled and its session is closed', async () => {
+    const events: string[] = [];
+    let sawAbort = false;
+    const port: ZamaSdkPort = {
+      open: (o) => new Promise<ZamaSession>((resolve) => {
+        setTimeout(() => {
+          sawAbort = o.signal?.aborted === true;
+          events.push(o.stealthKey === undefined ? 'late open settled (no key)' : 'late open settled (holds the stealth key)');
+          resolve(okSession(events));
+        }, 30);
+      }),
+    };
+    const err = await decrypt(new ZamaBackend(port, PINNED, { openTimeoutMs: 5 }), scoped(events)).then(() => undefined, (e: unknown) => e);
+    expect(err).toMatchObject({ code: 'BACKEND_UNAVAILABLE', message: 'CT-1 SDK session did not open in time' });
+    expect(events).toEqual(['late open settled (holds the stealth key)', 'late session closed', 'withKey settled (key scope ended)']);
+    expect(sawAbort).toBe(true);
+  });
+
+  it('hands every open a live signal, aborts it on the deadline and never on a prompt open', async () => {
+    const signals: AbortSignal[] = [];
+    const { port } = fakePort();
+    const spy: ZamaSdkPort = { open: (o) => { if (o.signal !== undefined) signals.push(o.signal); return port.open(o); } };
+    await decrypt(new ZamaBackend(spy, PINNED));
+    expect(signals).toHaveLength(1);
+    expect(signals[0]).toBeInstanceOf(AbortSignal);
+    expect(signals[0]?.aborted).toBe(false);
+  });
+
+  it('a failure of the late open is swallowed and the call still rejects with the fixed timeout error', async () => {
+    const t = trackUnhandled();
+    try {
+      const port: ZamaSdkPort = { open: () => new Promise<ZamaSession>((_r, j) => { setTimeout(() => j(new Error('RAW late failure')), 30); }) };
+      const err = await decrypt(new ZamaBackend(port, PINNED, { openTimeoutMs: 5 })).then(() => undefined, (e: unknown) => e);
+      expect(err).toMatchObject({ code: 'BACKEND_UNAVAILABLE', message: 'CT-1 SDK session did not open in time' });
+      await flush();
+      expect(t.seen).toEqual([]);
+    } finally {
+      t.stop();
+    }
+  });
+
+  it('a late open that settles after the bounded wait still has its session closed', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const events: string[] = [];
+    let resolveLate: (s: ZamaSession) => void = () => undefined;
+    const port: ZamaSdkPort = { open: () => new Promise<ZamaSession>((r) => { resolveLate = r; }) };
+    const p = decrypt(new ZamaBackend(port, PINNED, { openTimeoutMs: 100 }), scoped(events)).then(() => undefined, (e: unknown) => e);
+    await vi.advanceTimersByTimeAsync(100);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(await p).toMatchObject({ code: 'BACKEND_UNAVAILABLE' });
+    expect(events).toEqual(['withKey settled (key scope ended)']);
+    resolveLate(okSession(events));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(events).toEqual(['withKey settled (key scope ended)', 'late session closed']);
+  });
+
+  it('a late open that never settles lets the call reject after the bounded extra wait, not before', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const port: ZamaSdkPort = { open: () => new Promise<ZamaSession>(() => undefined) };
+    let settled = false;
+    const p = decrypt(new ZamaBackend(port, PINNED, { openTimeoutMs: 100 })).then(() => undefined, (e: unknown) => e).finally(() => { settled = true; });
+    await vi.advanceTimersByTimeAsync(100);
+    await vi.advanceTimersByTimeAsync(9_999);
+    expect(settled).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await p).toMatchObject({ code: 'BACKEND_UNAVAILABLE', message: 'CT-1 SDK session did not open in time' });
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('an open that fails on its own (no deadline) is not delayed and its failure keeps the entry point code', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const port: ZamaSdkPort = { open: () => Promise.reject(new Error('RAW open failure')) };
+    const err = await decrypt(new ZamaBackend(port, PINNED, { openTimeoutMs: 100 })).then(() => undefined, (e: unknown) => e);
+    expect(err).toMatchObject({ code: 'DECRYPT_FAILED', message: 'user decryption failed' });
+    expect(vi.getTimerCount()).toBe(0);
   });
 });

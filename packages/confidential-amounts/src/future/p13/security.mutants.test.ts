@@ -210,7 +210,7 @@ describe('phase E killers (P13-29): one transaction settles at most one record p
   const ID_B = 'bb'.repeat(16);
   const ID_Z = 'cc'.repeat(16);
   const TX = `0x${'5a'.repeat(32)}`;
-  const isClaimKey = (k: string): boolean => !/\/[0-9a-f]{32}$/.test(k);
+  const isClaimKey = (k: string): boolean => /\/tx-[0-9a-f]{64}$/.test(k);
 
   const record = (recordId: string): ConfidentialRecordV1 => ({
     schema: 'ghostpay.confidential-record/v1',
@@ -259,12 +259,21 @@ describe('phase E killers (P13-29): one transaction settles at most one record p
     expect((await store.load(ID_A))?.state).toBe('submitted');
   });
 
-  it('ST10 ST11: the claim key is `<namespace>/tx-` plus the sha256 of domain, namespace and hash', async () => {
+  it('ST10 ST11: the claim key is `<namespace>/tx-` plus the sha256 of domain, salt, namespace and hash', async () => {
     const kv = createMemoryKv();
-    const store = new ConfidentialRecordStore(kv, createAesGcmSealer(await generateRecordKey()), NS);
+    const sealer = createAesGcmSealer(await generateRecordKey());
+    const store = new ConfidentialRecordStore(kv, sealer, NS);
     const a = await authorize(store, ID_A);
     await store.update(ID_A, a, { state: 'submitted', updatedAt: NOW, evidence: { txHash: TX } });
-    const expected = `${NS}/tx-${sha256(stringToBytes(`GhostPay/p13/tx-claim/v1\n${NS}\n${TX}`)).slice(2)}`;
+    const saltKey = `${NS}/claim-salt`;
+    const salt = await sealer.open(new TextEncoder().encode(`GhostPay/p13/tx-claim-salt/v1\n${saltKey}`), kv.raw.get(saltKey) ?? new Uint8Array());
+    const prefix = stringToBytes('GhostPay/p13/tx-claim/v2\n');
+    const tail = stringToBytes(`${NS}\n${TX}`);
+    const input = new Uint8Array(prefix.length + salt.length + tail.length);
+    input.set(prefix, 0);
+    input.set(salt, prefix.length);
+    input.set(tail, prefix.length + salt.length);
+    const expected = `${NS}/tx-${sha256(input).slice(2)}`;
     expect([...kv.raw.keys()].filter(isClaimKey)).toEqual([expected]);
   });
 

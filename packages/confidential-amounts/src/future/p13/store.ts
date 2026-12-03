@@ -8,9 +8,17 @@
  * compare-and-set on a claim key (`<ns>/tx-<digest>`, not a record key) and any other record is refused
  * (`P13_RECORD_CONFLICT`). A claim is never released: it may outlive a write that failed after claiming, which only
  * ever refuses a different record for that hash (fails closed); the claiming record re-claims idempotently.
+ *
+ * Transaction hashes are public, so the digest is keyed: it covers a random 32-byte claim salt that is created on first
+ * need, sealed with the record sealer and stored under the fixed non-record key `<ns>/claim-salt`. Without the record key
+ * a reader of the key names cannot recompute a claim key from a namespace and a candidate hash, so the key names do not
+ * show which transactions were paid. The salt key and the claim keys are not records: not listed, counted, exported or
+ * capped. A salt that cannot be opened fails closed (`P13_RECORD_CONFLICT`); it is never replaced. This hides which
+ * hashes were recorded from key-name readers only: it does not hide that claims exist, their number, or anything from a
+ * holder of the record key.
  */
 import { decodeBase64Url, encodeBase64Url } from '@ghostpay/invoice-schema';
-import { sha256, stringToBytes } from 'viem';
+import { concat, sha256, stringToBytes } from 'viem';
 import { check, fail } from './errors.js';
 import type { RecordSealer } from './cipher.js';
 import { assertTransition, mayHaveEffect, type P13State } from './lifecycle.js';
@@ -50,7 +58,13 @@ export const MAX_STORE_RECORDS = 10_000;
 const NAMESPACE_RE = /^[a-z0-9][a-z0-9:_-]{0,127}$/;
 const RECORD_ID_RE = /^[0-9a-f]{32}$/;
 const B64URL_RE = /^[A-Za-z0-9_-]{1,87456}$/;
-const CLAIM_DOMAIN = 'GhostPay/p13/tx-claim/v1\n';
+const CLAIM_DOMAIN = 'GhostPay/p13/tx-claim/v2\n';
+const SALT_DOMAIN = 'GhostPay/p13/tx-claim-salt/v1\n';
+/** Fixed key name of the claim salt in a namespace. Not 32 hex, so it is never a record key. */
+const SALT_NAME = 'claim-salt';
+const SALT_BYTES = 32;
+/** Claim key suffix after `<ns>/`. */
+const CLAIM_KEY_RE = /^tx-[0-9a-f]{64}$/;
 /** `verified` and `reverted` are the settled verdicts: they need a recorded transaction hash. */
 const settles = (s: P13State): boolean => s === 'verified' || s === 'reverted';
 
@@ -136,6 +150,9 @@ export class ConfidentialRecordStore {
   readonly #maxRecords: number;
   /** Highest revision seen per record in this session (rollback detection within a session). */
   readonly #highWater = new Map<string, number>();
+  /** Opened claim salt of this namespace (cached for the life of the store), or the load in flight. */
+  #salt: Uint8Array | undefined;
+  #saltLoading: Promise<Uint8Array> | undefined;
 
   /**
    * @param namespace Profile/network scope, e.g. `p13:profile-1:eip155-31337`.
@@ -154,7 +171,8 @@ export class ConfidentialRecordStore {
   }
 
   /**
-   * Keys of exactly this namespace (`ns/<32 hex>`), sorted. Reads tolerate up to twice the write cap (tabs racing past
+   * Keys of exactly this namespace (`ns/<32 hex>`), sorted. The claim keys (`ns/tx-<digest>`) and the claim salt key
+   * (`ns/claim-salt`) are not record keys and are never returned, so they are not listed, counted, exported or capped. Reads tolerate up to twice the write cap (tabs racing past
    * the cap, older data) so inspection, export and reconciliation never lock out; beyond that only a storage writer
    * could have put the records there, and the read is refused as hostile.
    */
@@ -204,12 +222,65 @@ export class ConfidentialRecordStore {
     this.#highWater.set(r.recordId, r.revision);
   }
 
+  #saltKey(): string {
+    return `${this.#namespace}/${SALT_NAME}`;
+  }
+
   /**
-   * Claim key of a transaction hash. The key holds a digest bound to the namespace, so a stored key does not show which
-   * transactions the user paid; the claim value is sealed with an AAD that binds it to this key.
+   * The namespace's claim salt, created on first need. Both tabs of a race seal a fresh random salt and compare-and-set
+   * it into the absent key: the loser reads and opens the winner's, so one salt survives. A salt that cannot be read or
+   * opened (modified, from another key or namespace, wrong length, vanished) fails closed and is never replaced.
    */
-  #claimKey(txHash: string): string {
-    return `${this.#namespace}/tx-${sha256(stringToBytes(`${CLAIM_DOMAIN}${this.#namespace}\n${txHash}`)).slice(2)}`;
+  #claimSalt(): Promise<Uint8Array> {
+    if (this.#salt !== undefined) return Promise.resolve(this.#salt);
+    this.#saltLoading ??= this.#loadSalt().then(
+      (salt) => {
+        this.#salt = salt;
+        this.#saltLoading = undefined;
+        return salt;
+      },
+      (e: unknown) => {
+        this.#saltLoading = undefined; // a failure is not remembered: the next claim reads again
+        throw e;
+      },
+    );
+    return this.#saltLoading;
+  }
+
+  async #loadSalt(): Promise<Uint8Array> {
+    const key = this.#saltKey();
+    const aad = new TextEncoder().encode(`${SALT_DOMAIN}${key}`);
+    if ((await this.#kv.get(key)) === undefined) {
+      // Claims are written only after a salt exists, so claim keys without a salt mean the salt was removed. A new salt
+      // would silently switch off every recorded claim (and the duplicate-settlement guard with it): refuse instead.
+      const prefix = `${this.#namespace}/`;
+      const claims = (await this.#kv.keys(prefix)).some((k) => k.startsWith(prefix) && CLAIM_KEY_RE.test(k.slice(prefix.length)));
+      check(!claims, 'P13_RECORD_CONFLICT', 'claim salt unreadable');
+    }
+    const fresh = globalThis.crypto.getRandomValues(new Uint8Array(SALT_BYTES));
+    if (await this.#kv.compareAndSet(key, undefined, await this.#sealer.seal(aad, fresh))) return fresh;
+    fresh.fill(0);
+    const held = await this.#kv.get(key);
+    check(held !== undefined, 'P13_RECORD_CONFLICT', 'claim salt unreadable');
+    let salt: Uint8Array;
+    try {
+      salt = await this.#sealer.open(aad, held);
+    } catch {
+      return fail('P13_RECORD_CONFLICT', 'claim salt unreadable');
+    }
+    check(salt.length === SALT_BYTES, 'P13_RECORD_CONFLICT', 'claim salt unreadable');
+    return salt;
+  }
+
+  /**
+   * Claim key of a transaction hash: `<ns>/tx-` plus the sha256 of domain, claim salt, namespace and hash. The hash is
+   * public and the namespace is a plaintext key prefix, so the salt (readable only with the record key) is what keeps a
+   * reader of the key names from testing candidate hashes against them. The claim value is sealed with an AAD that binds
+   * it to this key.
+   */
+  async #claimKey(txHash: string): Promise<string> {
+    const salt = await this.#claimSalt();
+    return `${this.#namespace}/tx-${sha256(concat([stringToBytes(CLAIM_DOMAIN), salt, stringToBytes(`${this.#namespace}\n${txHash}`)])).slice(2)}`;
   }
 
   #claimAad(claimKey: string): Uint8Array {
@@ -221,7 +292,7 @@ export class ConfidentialRecordStore {
    * hash is now (or already was) held by `recordId`, false if another record holds it or the claim cannot be read.
    */
   async #claimTx(txHash: string, recordId: string): Promise<boolean> {
-    const key = this.#claimKey(txHash);
+    const key = await this.#claimKey(txHash);
     const aad = this.#claimAad(key);
     const mine = await this.#sealer.seal(aad, hexToBytes(recordId));
     if (await this.#kv.compareAndSet(key, undefined, mine)) return true;
@@ -433,6 +504,9 @@ export class ConfidentialRecordStore {
     }
     const ids = staged.map((s) => s.record.recordId);
     check(new Set(ids).size === ids.length, 'P13_RECORD_INVALID', 'duplicate record in backup');
+    // Claims use this store's own salt (the backup carries none). Read or create it before the first write, so an
+    // unreadable salt refuses the import instead of leaving it half done.
+    if (staged.some((s) => s.record.evidence?.txHash !== undefined)) await this.#claimSalt();
     const present = new Set(await this.#ownKeys());
     const inserts = ids.filter((id) => !present.has(this.#key(id))).length;
     // Only growth is capped: an import that inserts nothing (e.g. newer revisions) stays allowed in an over-cap store.

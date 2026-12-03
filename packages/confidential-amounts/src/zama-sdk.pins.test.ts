@@ -22,6 +22,9 @@ interface Spies {
   readonly decryptPublicValues: ReturnType<typeof vi.fn>;
   /** `ZamaSDK.relayer.fetchFheEncryptionKeyBytes`: what the SDK will actually use (its process-global cache). */
   readonly fetchKey: Mock<() => Promise<unknown>>;
+  /** The signer derivation from the stealth key and the wallet client built with it (R3-03: never after an abort). */
+  readonly privateKeyToAccount: ReturnType<typeof vi.fn>;
+  readonly createWalletClient: ReturnType<typeof vi.fn>;
 }
 
 const HANDLE: Hex = `0x${'ab'.repeat(32)}`;
@@ -35,6 +38,8 @@ async function fake(over: { chains?: unknown } = {}): Promise<{ modules: ZamaSdk
     encrypt: vi.fn(() => Promise.resolve({ encryptedValues: [HANDLE], inputProof: '0x00' })),
     decryptValues: vi.fn(() => Promise.resolve({ [HANDLE]: 5n })),
     decryptPublicValues: vi.fn(() => Promise.resolve({ clearValues: { [HANDLE]: 6n }, decryptionProof: '0x01' })),
+    privateKeyToAccount: vi.fn((k: string) => ({ key: k })),
+    createWalletClient: vi.fn(() => ({})),
     fetchKey: vi.fn(() => Promise.resolve({ publicKeyBytes: { id: PK_ID, bytes: PK }, crsBytes: { id: CRS_ID, capacity: 2048, bytes: CRS } })),
   };
   const zama = {
@@ -48,8 +53,8 @@ async function fake(over: { chains?: unknown } = {}): Promise<{ modules: ZamaSdk
     adapter: { createConfig: spies.createConfig },
     chains: over.chains ?? realChains,
     relayer: { make: spies.make },
-    viem: { defineChain: (c: unknown) => c, http: () => ({}), createPublicClient: () => ({}), createWalletClient: () => ({}) },
-    accounts: { privateKeyToAccount: (k: string) => ({ key: k }), generatePrivateKey: () => '0xgenerated' },
+    viem: { defineChain: (c: unknown) => c, http: () => ({}), createPublicClient: () => ({}), createWalletClient: spies.createWalletClient },
+    accounts: { privateKeyToAccount: spies.privateKeyToAccount, generatePrivateKey: () => '0xgenerated' },
   } as unknown as ZamaSdkModules;
   return { modules, spies };
 }
@@ -579,5 +584,85 @@ describe('preset vs manifest protocol block is compared at session open', () => 
     const port = createZamaSdkPort({ rpcUrls: { 11155111: 'http://rpc.invalid' }, runtime: 'node', load: () => Promise.resolve(modules), manifest });
     expect((await codeOf(port.open({ chainId: 11155111 }))).code).toBe('MANIFEST_MISMATCH');
     expect(spies.createConfig).not.toHaveBeenCalled();
+  });
+});
+
+describe('R3-03: an open that the backend gave up on never derives a signer from the stealth key', () => {
+  const STEALTH_KEY_HEX: Hex = `0x${'0a'.repeat(32)}`;
+  const CANCELLED = { code: 'BACKEND_UNAVAILABLE', message: 'CT-1 SDK session open was cancelled' };
+  const deferred = <T,>() => {
+    let resolve!: (v: T) => void;
+    const promise = new Promise<T>((r) => { resolve = r; });
+    return { promise, resolve };
+  };
+  const untouched = (spies: Spies): void => {
+    expect(spies.privateKeyToAccount).not.toHaveBeenCalled();
+    expect(spies.createWalletClient).not.toHaveBeenCalled();
+    expect(spies.createConfig).not.toHaveBeenCalled();
+  };
+
+  it('a signal that is already aborted refuses with fixed text, before the SDK is even loaded', async () => {
+    const { modules, spies } = await fake();
+    const load = vi.fn(() => Promise.resolve(modules));
+    const port = createZamaSdkPort({ rpcUrls: { 11155111: 'http://rpc.invalid' }, runtime: 'node', load });
+    const err = await codeOf(port.open({ chainId: 11155111, stealthKey: STEALTH_KEY_HEX, purpose: 'decrypt', signal: AbortSignal.abort() }));
+    expect(err).toEqual(CANCELLED);
+    expect(err.message).not.toContain(STEALTH_KEY_HEX.slice(2));
+    expect(load).not.toHaveBeenCalled();
+    untouched(spies);
+  });
+
+  it('an abort while the SDK modules load refuses afterwards: no account, no wallet client, no pinned key load', async () => {
+    const { modules, spies } = await fake();
+    const gate = deferred<ZamaSdkModules>();
+    const keyLoader = vi.fn(() => Promise.resolve({ publicKeyId: PK_ID, publicKey: PK, crsId: CRS_ID, crs: CRS }));
+    const port = createZamaSdkPort({ rpcUrls: { 11155111: 'http://rpc.invalid' }, runtime: 'node', load: () => gate.promise, fheKey: pins({ load: keyLoader }) });
+    const c = new AbortController();
+    const p = codeOf(port.open({ chainId: 11155111, stealthKey: STEALTH_KEY_HEX, purpose: 'encrypt', signal: c.signal }));
+    c.abort();
+    gate.resolve(modules);
+    expect(await p).toEqual(CANCELLED);
+    expect(keyLoader).not.toHaveBeenCalled(); // the ~50 MB read and hash is not started for an open nobody waits for
+    untouched(spies);
+  });
+
+  it('an abort while the SDK modules load of a decrypt session refuses afterwards and builds no account', async () => {
+    const { modules, spies } = await fake();
+    const gate = deferred<ZamaSdkModules>();
+    const port = createZamaSdkPort({ rpcUrls: { 11155111: 'http://rpc.invalid' }, runtime: 'node', load: () => gate.promise });
+    const c = new AbortController();
+    const p = codeOf(port.open({ chainId: 11155111, stealthKey: STEALTH_KEY_HEX, purpose: 'decrypt', signal: c.signal }));
+    c.abort();
+    gate.resolve(modules);
+    expect(await p).toEqual(CANCELLED);
+    untouched(spies);
+  });
+
+  it('an abort while the pinned key loads refuses afterwards and builds no account or wallet client', async () => {
+    const { modules, spies } = await fake();
+    const gate = deferred<{ publicKeyId: string; publicKey: Uint8Array; crsId: string; crs: Uint8Array }>();
+    const port = sepolia(modules, pins({ load: () => gate.promise }));
+    const c = new AbortController();
+    const p = codeOf(port.open({ chainId: 11155111, stealthKey: STEALTH_KEY_HEX, purpose: 'encrypt', signal: c.signal }));
+    await Promise.resolve();
+    c.abort();
+    gate.resolve({ publicKeyId: PK_ID, publicKey: PK, crsId: CRS_ID, crs: CRS });
+    expect(await p).toEqual(CANCELLED);
+    untouched(spies);
+  });
+
+  it('a live signal changes nothing: the account is derived from the stealth key and the session works', async () => {
+    const { modules, spies } = await fake();
+    const c = new AbortController();
+    const s = await sepolia(modules, pins()).open({ chainId: 11155111, stealthKey: STEALTH_KEY_HEX, purpose: 'encrypt', signal: c.signal });
+    expect(spies.privateKeyToAccount).toHaveBeenCalledWith(STEALTH_KEY_HEX);
+    expect(spies.createWalletClient).toHaveBeenCalledTimes(1);
+    await expect(s.encrypt(ENC)).resolves.toEqual({ handle: HANDLE, inputProof: '0x00' });
+  });
+
+  it('no signal at all behaves as before', async () => {
+    const { modules, spies } = await fake();
+    await sepolia(modules).open({ chainId: 11155111, stealthKey: STEALTH_KEY_HEX, purpose: 'decrypt' });
+    expect(spies.privateKeyToAccount).toHaveBeenCalledWith(STEALTH_KEY_HEX);
   });
 });

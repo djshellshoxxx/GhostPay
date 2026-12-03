@@ -393,6 +393,7 @@ describe('phase E killers (P13-25, P13-26): key bytes, loader deadline, session 
       chains: Object.fromEntries(Object.entries(CT1_MANIFEST.chains).map(([k, c]) => [k, { ...c, ghostpay: { router, tokens: [token] } }])),
     };
     await codeOfAsync(new ZamaBackend(port, manifest).encryptAmount({ chainId: SEPOLIA, contract: router, user: `0x${'00'.repeat(19)}d4`, amount: 1n }));
-    expect(opens).toEqual([{ chainId: SEPOLIA, purpose: 'encrypt' }]);
+    // The port also gets an abort signal (R3-03); everything else is exactly the chain and the purpose.
+    expect(opens).toEqual([{ chainId: SEPOLIA, purpose: 'encrypt', signal: expect.any(AbortSignal) as AbortSignal }]);
   });
 });

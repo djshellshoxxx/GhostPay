@@ -71,6 +71,13 @@ export interface ZamaSessionOptions {
    * needs the pinned FHE key. A `decrypt` session never loads the key and refuses `encrypt`.
    */
   readonly purpose?: ZamaSessionPurpose;
+  /**
+   * Aborted when the backend gives up waiting for `open` (its open deadline). An implementation must then stop: it must
+   * not use `stealthKey` after the abort (nor build a signer from it), and it settles, rejecting or resolving, as soon as
+   * it can. A session it still opens is closed by the backend. The backend keeps the caller's stealth-key scope open until
+   * the open has settled (bounded), so a port that honours the signal never uses the key outside that scope.
+   */
+  readonly signal?: AbortSignal;
 }
 
 /** Opens {@link ZamaSession}s. The default implementation wraps `@zama-fhe/sdk`; tests inject fakes. */
@@ -151,13 +158,58 @@ async function closeQuietly(session: ZamaSession | undefined): Promise<void> {
 }
 
 /**
+ * @internal Opens a session within `ms`. On the deadline it aborts the signal handed to `port.open`, then waits for the
+ * open to settle (at most {@link CLOSE_TIMEOUT_MS}) and closes a session that opened meanwhile BEFORE rejecting, so the
+ * caller's stealth-key scope (`StealthSigner.withKey`) ends only after the port is done with the key. A session that
+ * opens even later is still closed, in the background. Rejects with `BACKEND_UNAVAILABLE` on the deadline.
+ */
+async function openWithDeadline(port: ZamaSdkPort, o: ZamaSessionOptions, ms: number): Promise<ZamaSession> {
+  const controller = new AbortController();
+  let opening: Promise<ZamaSession> | undefined;
+  let expired = false;
+  try {
+    return await withDeadline(
+      () => (opening = Promise.resolve(port.open({ ...o, signal: controller.signal }))),
+      ms,
+      () => {
+        expired = true;
+        controller.abort();
+        return new CtError('BACKEND_UNAVAILABLE', 'CT-1 SDK session did not open in time');
+      },
+    );
+  } catch (e) {
+    if (expired && opening !== undefined) await settleLateOpen(opening);
+    throw e;
+  }
+}
+
+/** @internal Waits (bounded) for an open that missed its deadline, closes the session it produced and swallows its failure. */
+async function settleLateOpen(opening: Promise<ZamaSession>): Promise<void> {
+  try {
+    const late = await withDeadline(
+      () => opening,
+      CLOSE_TIMEOUT_MS,
+      () => new CtError('BACKEND_UNAVAILABLE', 'late session open timed out'),
+      (s) => void closeQuietly(s),
+    );
+    await closeQuietly(late);
+  } catch {
+    // Best effort: nothing is waiting for this open any more, and its raw failure must not surface.
+  }
+}
+
+/**
  * @internal Opens one session, runs `fn`, always closes it. Any failure that is not already a
  * {@link CtError} (raw SDK, viem or port errors, which can embed key material such as an out-of-range
  * key scalar) becomes `CtError(code, message)` with a fixed message. A failing `close` (synchronous or an
  * asynchronous one that rejects) is contained and awaited.
  *
  * Only `port.open` has a deadline (`openTimeoutMs`, `BACKEND_UNAVAILABLE`): it runs injected code (module loading,
- * the pinned key loader, SDK start-up) with no timeout of its own. A session that opens after its deadline is closed.
+ * the pinned key loader, SDK start-up) with no timeout of its own. A session that opens after its deadline is closed,
+ * and the open is told to stop (`ZamaSessionOptions.signal`): the call rejects only once the open has settled or a
+ * further {@link CLOSE_TIMEOUT_MS} has passed. A port that honours the signal (the default `createZamaSdkPort` does)
+ * therefore never uses a caller's stealth key after the call ends; a port that ignores it and opens later than that
+ * still receives the key after the caller's key scope has ended.
  * `fn` is not bounded here: the SDK calls it makes carry the SDK's own per-request timeout.
  */
 async function withSession<T>(
@@ -170,12 +222,7 @@ async function withSession<T>(
 ): Promise<T> {
   let session: ZamaSession | undefined;
   try {
-    session = await withDeadline(
-      () => port.open(o),
-      openTimeoutMs,
-      () => new CtError('BACKEND_UNAVAILABLE', 'CT-1 SDK session did not open in time'),
-      (late) => void closeQuietly(late),
-    );
+    session = await openWithDeadline(port, o, openTimeoutMs);
     return await fn(session);
   } catch (e) {
     if (e instanceof CtError) throw e;

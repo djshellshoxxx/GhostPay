@@ -164,3 +164,41 @@ Mapping to test files follows the harness format: `T_SDK` for `zama-sdk.ts`, `T_
 - Z17 is killed on the port protocol (the backend tells the port what the session is for). With the default SDK port, an absent purpose already means `encrypt`.
 - The new killers use fake timers, get-trap objects and a key-value port that loses claims. Nothing here ran against a real relayer, RPC or key host.
 - AI-assisted mutation testing, not an independent professional audit.
+
+## Addendum: re-qualification fixes R3-01 and R3-03 (2026-12-03)
+
+Scope: the claim salt in `src/future/p13/store.ts` (R3-01) and the open abort signal in `src/backends/zama.ts` and `src/backends/zama-sdk.ts` (R3-03). Source HEAD f96b4658 plus the working-tree fixes, run in a detached worktree with `node_modules` symlinked, harness `--killers`; the worktree is removed. Synthetic fixtures only; no network access. This addendum does not change the tables above, which describe HEAD 91f07e1f.
+
+23 new mutants (ST20 to ST30, Z36 to Z42, S72 to S76), mapped like the phase E mutants (`T_STORE`, `T_ZAMA`, `T_SDK` plus the killer files). Two earlier mutants were re-anchored because the fixes moved their code: Z23 and Z24 (the open now goes through `openWithDeadline` and `settleLateOpen`; ids and meaning of Z24 unchanged: a late session is not closed), and Z28 and ST10 (their `find` text moved; meaning unchanged). Full harness run over all 337 mutants: 323 killed, 14 survived (the 13 equivalent survivors above plus ST30), 0 invalid, 0 error (three mutants, P40, S05 and S19, ended as `error` once in the full run, the known one-line-summary flake; rerun together with the two re-anchored ones they were all `killed`). Score 323 / 337 = 95.85%, 100% excluding the 14 equivalent survivors. Raw text and JSON of these runs are in the session scratchpad only; `mutation-phaseE-20261203.json` is not regenerated.
+
+Fail-first: every new test was written and run before the fix and failed on the unfixed source (15 failures in `settlement-claims.test.ts` and `security.mutants.test.ts` for R3-01; 8 in `zama.test.ts`, `zama-sdk.pins.test.ts` and `security.mutants.test.ts` for R3-03), then passed after it. Existing tests that asserted the old behaviour were adjusted, not weakened: the claim-key killer (ST10, ST11) now includes the salt, claim keys are told apart from the salt key, the open-deadline tests now allow the bounded extra wait (10 s) and the late session is asserted closed before the call rejects, and the port receives an abort signal in addition to chain and purpose.
+
+| Mutant | Change | Result |
+|---|---|---|
+| ST20-claim-salt-unused | claim key digest does not cover the claim salt | killed by settlement-claims.test.ts |
+| ST21-salt-cas-ignored | salt compare-and-set result ignored (the tab that lost keeps its own salt) | killed by settlement-claims.test.ts (two stores racing) |
+| ST22-salt-key-listed | salt key included in record listing, counts, export and the cap | killed by settlement-claims.test.ts |
+| ST23-salt-not-cached | salt not cached per store | killed by settlement-claims.test.ts (one compare-and-set, no re-read) |
+| ST24-salt-aad | salt value not bound to its key | killed by settlement-claims.test.ts (salt moved from another namespace) |
+| ST25-salt-length | salt of the wrong length accepted | killed by settlement-claims.test.ts |
+| ST26-salt-failure-remembered | a failed salt load is remembered | killed by settlement-claims.test.ts |
+| ST27-import-salt-late | importBackup reads the salt only at the first claim (half-written import) | killed by settlement-claims.test.ts |
+| ST28-salt-size | salt 32 to 16 bytes | killed by settlement-claims.test.ts |
+| ST29-salt-failure-open | an unopenable salt replaced by a constant | killed by settlement-claims.test.ts |
+| ST30-salt-vanished | explicit refusal of a salt that vanished after a lost compare-and-set dropped | survived (equivalent) |
+| Z36-abort-not-signalled | the signal handed to `port.open` is never aborted | killed by zama.test.ts |
+| Z37-no-wait-late-open | the call rejects without waiting for the late open (key scope ends first) | killed by zama.test.ts |
+| Z38-late-wait-unbounded | the wait for a late open that never settles is never abandoned | killed by zama.test.ts |
+| Z39-late-wait-short | no extra wait | killed by zama.test.ts |
+| Z40-late-after-wait-not-closed | a session that opens after the extra wait is not closed | killed by zama.test.ts |
+| Z41-signal-not-passed | `port.open` is not given the signal | killed by zama.test.ts |
+| Z42-signal-lost-on-timeout | the timeout is not recorded (no wait, no close) | killed by zama.test.ts |
+| S72-signal-never-checked | `assertLive` never refuses | killed by zama-sdk.pins.test.ts |
+| S73-signal-after-load | no check after the SDK modules load | killed by zama-sdk.pins.test.ts (the pinned key loader must not start) |
+| S74-signal-after-pinned-key | no check after the pinned key loads | killed by zama-sdk.pins.test.ts |
+| S75-signal-at-open | no check before anything starts | killed by zama-sdk.pins.test.ts |
+| S76-signal-not-threaded | `open` does not pass the signal on to `openSession` | killed by zama-sdk.pins.test.ts |
+
+Surviving, equivalent: ST30 removes the explicit `held !== undefined` check. `open(aad, undefined)` then throws inside the same `try`/`catch`, which refuses with the same code and fixed text, so no input changes the outcome (the check only narrows the type). S73 first survived: the unconditional check after the pinned-key step already stops the account derivation, so the missing check only showed as the pinned key loader (a large read and hash) still starting for an abandoned open. The test now asserts that the loader is not called, which kills it.
+
+Limits: the abort signal is cooperative. `createZamaSdkPort` honours it, but the key is a JavaScript string already handed to `port.open`, so the signer's wipe never covered that copy (unchanged); what the fix guarantees is that the port does not use the key after the abort and that the signer's key scope ends only after the open has settled or after 10 s. A third-party `ZamaSdkPort` that ignores the signal keeps the old exposure for at most that 10 s. A call whose open never settles now rejects 10 s after its open deadline instead of at it.
