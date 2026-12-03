@@ -23,7 +23,10 @@ Experimental, dormant, unmerged. Fixture-only evidence. Not audited, qualified, 
 | ba821eeb | requirement rows for packets 5 and 6                           |
 | afe89ed3 | Chromium evidence for packet 6                                 |
 | fa86d2a4 | repair packet 7 (independent verification of packet 6)         |
-| (head)   | Chromium evidence for fa86d2a4, matrix totals, this handoff    |
+| fc532106 | Chromium evidence for fa86d2a4, matrix totals, this handoff    |
+| 81b633b2 | repair packet 8 (independent verification of packet 7)         |
+| ea3db1ca | Chromium evidence for 81b633b2, matrix totals                  |
+| (head)   | this handoff                                                   |
 
 ## Owned paths
 
@@ -32,11 +35,11 @@ Experimental, dormant, unmerged. Fixture-only evidence. Not audited, qualified, 
   regenerated `.claude/skills/ghostpay-package-map/PACKAGE_MAP.md` and the `ACTIVE_WORK.md` claim. Nothing else in
   the repository was changed.
 
-## Results at fa86d2a4
+## Results at 81b633b2
 
 | Check                                                          | Result                                                         |
 | -------------------------------------------------------------- | -------------------------------------------------------------- |
-| `npm test -w @ghostpay/encrypted-offline-invoices`             | 354/354 pass, 9 files; coverage 97.75/96.82/100/99.13          |
+| `npm test -w @ghostpay/encrypted-offline-invoices`             | 366/366 pass, 9 files; coverage 97.9/97/100/99.14              |
 | `tsc --noEmit`, eslint, prettier (src, docs)                   | clean                                                          |
 | `node --test scripts/tests/lean-core-reachability.test.mjs`    | 4/4 pass (package not reachable from apps/web or relayer)      |
 | `node scripts/agent/package-map.mjs --check`                   | current                                                        |
@@ -79,6 +82,8 @@ PR CI is red on inherited base failures from #828 (`index.html: unexpected origi
 - Independent verification of packet 5: findings N1-N7 fixed in 00a8bdee (repair packet 6).
 - Independent verification of packet 6: findings R1-R4 plus re-entrant registry disposal and the parsed-URL check
   fixed in fa86d2a4 (repair packet 7).
+- Independent verification of packet 7: P1-P8 ordering and re-entrancy findings (one low regression, P2) fixed in
+  81b633b2 (repair packet 8); the reviewer's probes all pass. Narrow verification of packet 8: in progress.
 - Every finding was reproduced or confirmed by reading the code, fixed test-first, and the reviewer's probe
   re-run. No reviewer reviewed its own work.
 
