@@ -67,3 +67,22 @@ describe('seeded fuzz: the network always follows the decoded HRP', () => {
     }
   });
 });
+
+describe('seeded fuzz: unrelated HRPs are never read as Bitcoin addresses', () => {
+  it('rejects 200 checksum-valid segwit strings whose lowercase HRP does not start with bc, tb or bcrt', () => {
+    let a = 0xb1a5;
+    const next = (): number => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+    const letters = 'abcdefghijklmnopqrstuvwxyz';
+    let made = 0;
+    while (made < 200) {
+      let hrp = '';
+      for (let n = 1 + Math.floor(next() * 12); n > 0; n -= 1) hrp += letters[Math.floor(next() * letters.length)];
+      if (hrp.startsWith('bc') || hrp.startsWith('tb')) continue;
+      const prog = new Uint8Array(20).map(() => Math.floor(next() * 256));
+      const addr = bech32.encode(hrp as 'x', [0, ...bech32.toWords(prog)]);
+      expect(codeOf(() => parseBtcAddress(addr)), addr).toBe('INVALID_ADDRESS');
+      made += 1;
+    }
+  });
+});
+

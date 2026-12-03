@@ -291,3 +291,5 @@ Everything else under `src/` (all views, components and `lib/` logic) is measure
 - BTC receive requests (2026-12-03): the optional amount is parsed strictly (plain decimal, at most 8 places, 1 sat to 21M BTC).
   Anything else shows an error and no payment link; zero is now invalid. It is never rounded and never read as hex, binary,
   exponent or comma-decimal text.
+  The BTC amount and fee-rate inputs use `inputMode="text"` (and `dir="ltr"`): their parsers accept only a dot decimal, and
+  `inputmode="decimal"` can show a comma keypad on some devices.

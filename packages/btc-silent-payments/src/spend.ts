@@ -467,7 +467,9 @@ export interface SignSpendRequest {
  * `b_spend + tweak` (parity-normalized) for the claimed output key and amount, refuse any sighash other than
  * SIGHASH_DEFAULT (so ANYONECANPAY / collaborative transactions are impossible) and any foreign input,
  * re-derive every silent-payment output itself from its own keys and the transaction's outpoints, and show
- * the user what is being paid before signing.
+ * the user what is being paid before signing. It must also refuse (`SIGNER_REFUSED`) any output not declared as a
+ * silent-payment output whose script type is not pkh, sh, wpkh, wsh or tr (for example anyone-can-spend Pay-to-Anchor),
+ * before asking the user or signing.
  */
 export interface SilentPaymentSigner {
   readonly kind: 'software' | 'hardware';

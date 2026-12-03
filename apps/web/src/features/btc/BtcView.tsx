@@ -697,7 +697,7 @@ export function BtcView(
             <CopyButton text={wallet.address} label={t('btc.wallet.copyAddress')} />
             <Field label={t('btc.request.amount')}>
               {(id) => (
-                <input id={id} inputMode="text" autoComplete="off" value={amount} onChange={(e) => { setAmount(e.target.value); }} />
+                <input id={id} inputMode="text" autoComplete="off" dir="ltr" value={amount} onChange={(e) => { setAmount(e.target.value); }} />
               )}
             </Field>
             {!requestAmount.valid && <Notice kind="error">{t('btc.request.amountInvalid')}</Notice>}
@@ -925,7 +925,7 @@ export function BtcView(
           )}
           <Field label={t('btc.sweep.feeLabel')} hint={t('btc.sweep.feeHint')}>
             {(id, d) => (
-              <input id={id} aria-describedby={d} inputMode="decimal" value={feeRate} onChange={(e) => { setFeeRate(e.target.value); clearReview(); }} />
+              <input id={id} aria-describedby={d} inputMode="text" autoComplete="off" dir="ltr" value={feeRate} onChange={(e) => { setFeeRate(e.target.value); clearReview(); }} />
             )}
           </Field>
           <button type="button" className="btn btn-primary" disabled={scanning || selected.length === 0 || destination.trim() === ''} onClick={doReview}>

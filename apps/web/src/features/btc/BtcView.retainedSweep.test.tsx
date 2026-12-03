@@ -51,6 +51,8 @@ describe('retained sweep handlers use the current scan', () => {
     await user.click(screen.getByRole('checkbox', { name: /^Sweep / }));
     await user.type(screen.getByLabelText('Destination address'), DEST);
     const fee = screen.getByLabelText('Fee rate (sat/vB)');
+    // Dot-only parser: a text field with left-to-right digits, never a decimal keypad that may offer a comma.
+    expect([fee.getAttribute('inputmode'), fee.getAttribute('autocomplete'), fee.getAttribute('dir')]).toEqual(['text', 'off', 'ltr']);
     await user.clear(fee); await user.type(fee, '2');
     expect(screen.getByRole<HTMLInputElement>('checkbox', { name: /^Sweep / }).checked).toBe(true);
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Review sweep' }).disabled).toBe(false);

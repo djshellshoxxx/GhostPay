@@ -500,7 +500,7 @@
     "btc.wallet.receiveAddress": "Dirección de recepción ({network}):",
     "btc.wallet.copyAddress": "Copiar dirección",
     "btc.request.amount": "Importe opcional que solicitar (BTC)",
-    "btc.request.amountInvalid": "Introduce el importe en BTC con dígitos y un solo punto decimal, con un máximo de 8 decimales (por ejemplo, 0.001), desde 0.00000001 hasta 21000000. No se muestra ningún enlace de pago hasta que el importe sea válido.",
+    "btc.request.amountInvalid": "Introduce el importe en BTC con dígitos 0-9 y un solo punto decimal, con un máximo de 8 decimales (por ejemplo, 0.001), desde 0.00000001 hasta 21000000. No se muestra ningún enlace de pago hasta que el importe sea válido.",
     "btc.payment.heading": "Instrucciones de pago",
     "btc.payment.step1": "Abre una cartera compatible con pagos silenciosos BIP-352 en {network}.",
     "btc.payment.step2": "Envía a la dirección de arriba, escanea el código QR o abre este enlace:",
