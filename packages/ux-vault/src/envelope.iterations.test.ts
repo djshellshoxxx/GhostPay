@@ -19,8 +19,8 @@ function withIterations(blob: Uint8Array, n: number): Uint8Array<ArrayBuffer> {
 function countingDeps(): { deps: CryptoDeps; derive: ReturnType<typeof vi.fn> } {
   const base = defaultCryptoDeps();
   const derive = vi.fn(base.subtle.deriveBits.bind(base.subtle));
-  const subtle = new Proxy(base.subtle, { get: (t, k) => (k === 'deriveBits' ? derive : Reflect.get(t, k, t)) });
-  return { deps: { ...base, subtle: subtle as SubtleCrypto }, derive };
+  const subtle = new Proxy(base.subtle, { get: (t, k): unknown => (k === 'deriveBits' ? derive : Reflect.get(t, k, t) as unknown) });
+  return { deps: { ...base, subtle }, derive };
 }
 const code = async (p: Promise<unknown>): Promise<string> => p.then(() => 'ok', (e: { code?: string }) => e.code ?? 'other');
 
