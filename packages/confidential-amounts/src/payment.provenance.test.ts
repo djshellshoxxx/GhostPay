@@ -71,4 +71,18 @@ describe('verifyPaymentProvenance (B1: a decryptable handle is not a payment)', 
     expect(verifyPaymentProvenance(genuine(), { ...pinned, handle: `0x${'00'.repeat(32)}` })).toBe('invalid-input');
     expect(verifyPaymentProvenance('x' as unknown as PaymentLog[], pinned)).toBe('invalid-input');
   });
+  it('refuses a bad checksum or the zero address for any pinned address, like the manifest parser', () => {
+    const badChecksum = ROUTER.replace(/[a-f]/, (c) => c.toUpperCase()) === ROUTER
+      ? ROUTER.replace(/[A-F]/, (c) => c.toLowerCase()) : ROUTER.replace(/[a-f]/, (c) => c.toUpperCase());
+    const zero = `0x${'0'.repeat(40)}`;
+    for (const key of ['router', 'token', 'stealth'] as const) {
+      expect(verifyPaymentProvenance(genuine(), { ...pinned, [key]: zero })).toBe('invalid-input');
+      expect(verifyPaymentProvenance(genuine(), { ...pinned, [key]: badChecksum })).toBe('invalid-input');
+    }
+    expect(verifyPaymentProvenance(genuine(), { ...pinned, router: ROUTER.toLowerCase() })).toBe('verified');
+    // All-uppercase hex is not EIP-55 and is not all-lowercase, so it is refused like the manifest parser does.
+    const upper = `0x${ROUTER.slice(2).toUpperCase()}`;
+    expect(upper).not.toBe(ROUTER);
+    expect(verifyPaymentProvenance(genuine(), { ...pinned, router: upper })).toBe('invalid-input');
+  });
 });

@@ -90,3 +90,6 @@ Spec: `docs/future/modules/P13-confidential-amounts/SPEC.md`; record: `.../IMPLE
   into 1,000-record backups. Nothing deletes records yet: an archival design is still needed.
 - **P13-12 Stricter lifecycle and inputs.** `authorized -> cancelled` is removed; `RecordPatch` has no `sessionEpoch`;
   inputs to `create`, `update`, `interpretEvidence` and `checkFeeRequest` are snapshotted once and type-checked.
+- **P13-13 Provenance address rules match the manifest.** `verifyPaymentProvenance` refuses a pinned router, token or
+  stealth address that is not a valid EIP-55 checksum or all-lowercase (all-uppercase is refused), and refuses the
+  zero address, as `parseAddress`/`parseNonZeroAddress` do (independent review of #840, 2026-12-03).
