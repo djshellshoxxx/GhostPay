@@ -65,6 +65,15 @@ case " $* " in *" -f "*) [ -n "$TEST_STAT_FSTYPE" ] && { echo "$TEST_STAT_FSTYPE
 exec ${realStat} "$@"
 `);
 chmodSync(join(shimDir, 'stat'), 0o755);
+// A `mktemp` shim records the directories this run creates in its own log, so tests check their
+// own temporary directories instead of listing the shared host /tmp.
+const realMktemp = spawnSync('sh', ['-c', 'command -v mktemp'], { encoding: 'utf8' }).stdout.trim();
+writeFileSync(join(shimDir, 'mktemp'), `#!/bin/sh
+created=$(${realMktemp} "$@") || exit $?
+[ -z "$TEST_MKTEMP_LOG" ] || printf '%s\\n' "$created" >> "$TEST_MKTEMP_LOG"
+printf '%s\\n' "$created"
+`);
+chmodSync(join(shimDir, 'mktemp'), 0o755);
 
 function run(f, mode, env = {}) {
   return spawnSync('sh', ['-c', '. "$1"; check_tor_identity "$2" "$3" "$4" "$5"', '_', checker, mode, f.data, f.pin, f.tor], {
@@ -452,15 +461,18 @@ test('key copies are refused unless the temporary directory is tmpfs, before any
       const f = await initialized(t);
       const callsBefore = await readFile(f.calls, 'utf8');
       const before = await identityBytes(f);
-      const tmpBefore = readdirSync('/tmp').filter((n) => n.startsWith('ghostpay-identity.'));
-      const result = run(f, 'verify', { TEST_STAT_FSTYPE: fstype });
+      const created = join(f.root, 'mktemp.log');
+      const result = run(f, 'verify', { TEST_STAT_FSTYPE: fstype, TEST_MKTEMP_LOG: created });
       assert.equal(result.status, 1);
       assert.match(result.stderr, /require a tmpfs/);
       assert.equal(result.stdout, '');
       assert.equal(await readFile(f.calls, 'utf8'), callsBefore, 'Tor must not run');
       assert.deepEqual(await identityBytes(f), before);
       assert.deepEqual(await readdir(f.data), ['ghostpay'], 'the lock is released');
-      assert.deepEqual(readdirSync('/tmp').filter((n) => n.startsWith('ghostpay-identity.')), tmpBefore, 'the temporary directory is removed');
+      const tmpDirs = readFileSync(created, 'utf8').trim().split('\n');
+      assert.equal(tmpDirs.length, 1);
+      assert.match(tmpDirs[0], /^\/tmp\/ghostpay-identity\.[A-Za-z0-9]{8}$/);
+      assert.equal(existsSync(tmpDirs[0]), false, 'the temporary directory is removed');
       const fresh = await fixture(t);
       const init = run(fresh, 'initialize', { TEST_STAT_FSTYPE: fstype });
       assert.equal(init.status, 1);
