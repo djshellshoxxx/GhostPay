@@ -5,6 +5,10 @@
  * q = p_spend + h recovers p_spend. q controls the same address on every EVM chain, so the guard is keyed on the
  * stealth address alone, never per chain. Receipt issuance and key export are mutually exclusive per address and the
  * registry decides that atomically: whichever is marked first wins and the other is refused, in either order.
+ *
+ * Scope: this only stops a receipt-derived h from meeting an exported q. The payer (who chose the ephemeral key) and
+ * any holder of the viewing key already know h, so exporting a per-payment key remains a spend-key exposure toward
+ * them whether or not a receipt exists.
  */
 import { SelectiveDisclosureError, type HexString } from './types.js';
 

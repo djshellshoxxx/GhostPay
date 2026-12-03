@@ -48,7 +48,7 @@ serialization (NON_CANONICAL); the case is now a passing test.
 
 Findings and resolution (DESIGN.md section 7):
 
-- **L1** issuer APIs took secrets as raw `Uint8Array`. Resolved: all six secret parameters are `SecretBox`, read only
+- **L1** issuer APIs took secrets as raw `Uint8Array`. Resolved: all five secret parameters are `SecretBox`, read only
   in `use()`, raw bytes rejected with `BAD_SECRET`, derived buffers tracked and wiped, outputs checked with
   `assertNoSecretBox`. Residual: `bigint` temporaries cannot be wiped.
 - **L2** a stealth receipt discloses `S`; a later per-payment key export would share spend authority. Resolved in

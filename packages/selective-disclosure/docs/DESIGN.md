@@ -277,7 +277,12 @@ fails with `BAD_SECRET` and the value is never echoed.
 
 A stealth receipt discloses `S`, so its holder knows `h = H(S)`. Whoever also learns that payment's stealth private
 key `q = p_spend + h` recovers the payee's spending key `p_spend` (every payment, not just this one). Receipt
-issuance and per-payment key export are therefore mutually exclusive per stealth address:
+issuance and per-payment key export are therefore mutually exclusive per stealth address.
+
+Scope limit: the guard only stops a **receipt-derived** `h` from meeting an exported `q`. The payer (who chose the
+ephemeral key and so computed `S`) and anyone holding the viewing key already know `h` for that payment. Exporting a
+per-payment key is therefore a spend-key exposure toward them regardless of receipts; the guard does not change that.
+
 
 - The guard is keyed on the **stealth address only**. `q` controls the same address on every EVM chain, so a chain
   id never distinguishes two payments here. Addresses are accepted as lowercase or checksummed hex and normalized to
@@ -297,8 +302,11 @@ issuance and per-payment key export are therefore mutually exclusive per stealth
   awaits `markExported`: `'already-issued'` gives `EXPORT_BLOCKED`; a throw, rejection or any other answer gives
   `REGISTRY_UNAVAILABLE` (also blocking). Resolving means the export is reserved and later receipts are refused.
 
-**App-side hook (MUST).** The F05/export UX must call `reserveStealthKeyExport` and honour the throw before
-exporting, revealing or sweeping-by-key any per-payment stealth private key, and must supply a **durable**, atomic
+**App-side hook (MUST).** Every path that exports, reveals or sweeps-by-key a per-payment stealth private key must
+call `reserveStealthKeyExport` once per address and honour the throw before any key leaves the guard. On main today
+those paths are `StealthExportPayment` (single payment), `StealthExportArchive` (bulk: reserve every selected address
+first and refuse the whole archive if any reservation fails), `StealthExportRecovery`, and the shared helper
+`apps/web/src/lib/paymentKeyExport.ts`. A new export path added later inherits the same rule. The app must supply a **durable**, atomic
 registry (for example one IndexedDB readwrite transaction per mark). The in-memory one loses its marks on reload,
 which would silently re-allow the other direction. The package cannot enforce this for code that bypasses it; it is
 a guardrail, not a boundary. A receipt holder who copied `S` before the registry existed is out of scope.
@@ -309,10 +317,17 @@ a guardrail, not a boundary. A receipt holder who copied `S` before the registry
   device, cleared site data or browser storage eviction starts with no marks and would allow the second direction.
   The app must either sync marks with the wallet backup, request persistent storage, or treat an empty registry on a
   restored wallet as "unknown" and refuse both receipt issuance and per-payment export until marks are recovered.
-- *No backfill.* `apps/web` already exports per-payment stealth keys (`StealthExportPayment`) without this guard.
-  Before receipts are enabled, every past per-payment export must be recorded with `markExported`, or receipt
+- *No backfill.* `apps/web` already exports per-payment stealth keys without this guard, through every path listed
+  above (`StealthExportPayment`, `StealthExportArchive`, `StealthExportRecovery`, `paymentKeyExport.ts`). Before
+  receipts are enabled, every past export through any of them must be recorded with `markExported`, or receipt
   issuance must stay disabled for addresses whose export history is unknown. Master-key export (`StealthExportMaster`)
   is a separate disclosure of `p_spend` itself and is not covered by this per-address guard.
+- *Tron and other address encodings.* Normalization happens only in `normalizeStealthAddress`, which accepts
+  `0x` + 40 hex digits and nothing else. The Tron proof of concept derives its stealth key with the same
+  `@ghostpay/core-crypto` scheme-1 code, so one `q` controls both the EVM address and the Tron address `0x41 || same
+  20 bytes` (shown as base58check). The app must key a Tron payment on those 20 bytes in `0x` form: a base58 or
+  `41`-prefixed string is `BAD_INPUT` (fails closed), and keying it any other way would split one key across two
+  registry entries.
 - *Reservations are permanent.* `reserveStealthKeyExport` is called before the export and cannot be undone; a
   cancelled export still blocks receipts for that address. This fails closed by design. Release is not offered,
   because the package cannot know whether the key was already shown.

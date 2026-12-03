@@ -100,19 +100,19 @@ describe('reserveStealthKeyExport', () => {
       expect(out).toBe('unset');
     }
   });
-  it('race: concurrent receipt and export never both succeed, whichever lands first', async () => {
+  it('race: concurrent receipt and export never both succeed; the one started first wins', async () => {
     for (const exportFirst of [false, true]) {
       const reg = new MemoryReceiptIssuanceRegistry();
-      const ops = [
-        createStealthReceipt({ ...f.input, registry: reg }).then(() => 'receipt'),
-        reserveStealthKeyExport(reg, { stealthAddress: f.stealthAddress }).then(() => 'export'),
-      ];
-      const settled = await Promise.allSettled(exportFirst ? ops.reverse() : ops);
-      const ok = settled.filter((s) => s.status === 'fulfilled');
-      expect(ok).toHaveLength(1);
-      const failed = settled.find((s) => s.status === 'rejected') as PromiseRejectedResult;
-      expect(failed.reason).toBeInstanceOf(SelectiveDisclosureError);
-      expect(['EXPORT_BLOCKED', 'RECEIPT_BLOCKED']).toContain((failed.reason as SelectiveDisclosureError).code);
+      const startReceipt = () => createStealthReceipt({ ...f.input, registry: reg }).then(() => 'receipt' as const);
+      const startExport = () => reserveStealthKeyExport(reg, { stealthAddress: f.stealthAddress }).then(() => 'export' as const);
+      // Thunks are invoked in this order, so the first one reaches the registry first; neither is awaited before both start.
+      const ops = exportFirst ? [startExport(), startReceipt()] : [startReceipt(), startExport()];
+      const settled = await Promise.allSettled(ops);
+      const ok = settled.filter((s): s is PromiseFulfilledResult<'receipt' | 'export'> => s.status === 'fulfilled');
+      expect(ok.map((s) => s.value)).toEqual([exportFirst ? 'export' : 'receipt']);
+      const failed = settled.find((s): s is PromiseRejectedResult => s.status === 'rejected');
+      expect(failed?.reason).toBeInstanceOf(SelectiveDisclosureError);
+      expect((failed?.reason as SelectiveDisclosureError).code).toBe(exportFirst ? 'RECEIPT_BLOCKED' : 'EXPORT_BLOCKED');
     }
   });
   it('fails closed when the registry throws, rejects or answers anything else', async () => {
