@@ -8,7 +8,9 @@ export interface UnsafeAnchor {
   /**
    * `UNMODELLED_CONTENT`: after an `<svg>`/`<math>` the markup holds a comment, CDATA section,
    * `noscript` or raw-text element, where the HTML and foreign-content readings differ and an
-   * anchor could be hidden from this lint. Treat it as a failure to review by hand (fail closed).
+   * anchor could be hidden from this lint; or the input ends inside a comment, declaration,
+   * raw-text or RCDATA element, or after `<plaintext>`, so the rest was not read as markup. Treat
+   * it as a failure to review by hand (fail closed).
    *
    * `BASE_TARGET`: a `<base>` with a `target` other than empty, `_self`, `_top` or `_parent`: it
    * makes every link without its own `target` open a new browsing context, without `rel`.
@@ -127,7 +129,10 @@ function findEndTag(s: string, from: number, name: string): number {
  * parser. It follows the HTML tokeniser where that decides what is a tag: comments, declarations
  * and bogus comments are skipped, the content of `script`, `style`, `textarea`, `title`, `xmp`,
  * `iframe`, `noembed` and `noframes` is text, `plaintext` ends the scan, and every other tag's
- * attributes are read (so `<div title="<a target=_blank>">` holds no anchor). `index` is the
+ * attributes are read (so `<div title="<a target=_blank>">` holds no anchor). Input that ends
+ * inside a comment, declaration, bogus comment, raw-text or RCDATA element, or after `<plaintext>`
+ * gives a final `UNMODELLED_CONTENT` (the rest was not read as markup: fail closed, never "no
+ * findings"); input that ends inside a tag drops that tag silently, as an HTML parser does. `index` is the
  * ordinal of the link among `<a>` and `<area>` start tags in SOURCE order (a `BASE_TARGET` or
  * `UNMODELLED_CONTENT` finding carries the ordinal of the next link); it can differ from
  * `querySelectorAll('a, area')` order where the tree builder moves or clones anchors (table foster
@@ -195,6 +200,11 @@ function scanMarkup(markup: string, state: ScanState, splitNoscript: boolean): b
     const last = out[out.length - 1];
     if (last?.reason !== 'UNMODELLED_CONTENT' || last.index !== state.index) out.push({ index: state.index, reason: 'UNMODELLED_CONTENT' });
   };
+  /** The input ends inside a comment, declaration, raw text or `<plaintext>`: the rest is not read, so say so. */
+  const unterminated = (): false => {
+    unmodelled();
+    return false;
+  };
   for (;;) {
     const lt = markup.indexOf('<', from);
     if (lt === -1) return true;
@@ -203,7 +213,7 @@ function scanMarkup(markup: string, state: ScanState, splitNoscript: boolean): b
     if (c1 === 0x21 || c1 === 0x3f) {
       if (state.foreign) unmodelled(); // CDATA ends at "]]>" in foreign content, at ">" in HTML
       const next = skipNonTag(markup, lt);
-      if (next === -1) return false;
+      if (next === -1) return unterminated();
       from = next;
       continue;
     }
@@ -213,7 +223,7 @@ function scanMarkup(markup: string, state: ScanState, splitNoscript: boolean): b
       if (isEnd) {
         // "</>" is ignored; any other "</" + non-letter is a bogus comment.
         const next = markup.charCodeAt(nameStart) === 0x3e ? nameStart + 1 : skipNonTag(markup, lt);
-        if (next === -1) return false;
+        if (next === -1) return unterminated();
         from = next;
       }
       continue;
@@ -223,7 +233,7 @@ function scanMarkup(markup: string, state: ScanState, splitNoscript: boolean): b
     const name = asciiLower(markup.slice(nameStart, nameEnd));
     const attrs: AnchorAttrs = {};
     const end = readAnchorAttrs(markup, nameEnd, attrs);
-    if (end === -1) return false;
+    if (end === -1) return false; // end of input inside a tag: an HTML parser drops the tag, nothing follows
     from = end;
     if (isEnd) continue;
     if (attrs.srcdoc === true) unmodelled(); // a nested document, entity-encoded
@@ -231,7 +241,7 @@ function scanMarkup(markup: string, state: ScanState, splitNoscript: boolean): b
     if (state.foreign && (name === 'plaintext' || name === 'noscript' || RAW_TEXT_ELEMENTS.has(name))) {
       unmodelled(); // a raw-text element in HTML is ordinary markup in foreign content
     }
-    if (name === 'plaintext') return false;
+    if (name === 'plaintext') return unterminated();
     if (name === 'noscript' && splitNoscript) {
       // Scripting on: the content is text up to "</noscript". Scripting off: it is markup. Scan the
       // content as markup, then continue after the end tag, so both readings are covered.
@@ -261,7 +271,7 @@ function scanMarkup(markup: string, state: ScanState, splitNoscript: boolean): b
         if (markup.slice(end, close === -1 ? markup.length : close).includes('<!--')) unmodelled();
       }
       const after = skipRawText(markup, end, name);
-      if (after === -1) return false;
+      if (after === -1) return unterminated();
       from = after;
       continue;
     }

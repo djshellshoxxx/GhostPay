@@ -206,10 +206,18 @@ describe('review round 2: the anchor lint follows the HTML tokeniser through com
       expect(findUnsafeAnchors(html), html).toEqual(unsafe0);
     }
   });
-  it('an unterminated comment or raw-text element consumes the rest of the input', () => {
-    for (const html of ['<!doctype html <a target=_blank>', '</ x <a target=_blank>', '</a title="<a target=_blank>', '<script></b><a target=_blank>', '<!-- <a target="_blank">', '<script><a target=_blank>', '<plaintext><a target=_blank>', '<a href="x"><!-- <a target=_blank>']) {
+  it('an unterminated comment or raw-text element consumes the rest of the input, and is reported (WS-4)', () => {
+    // A declaration or bogus comment ends at the first ">" and an end tag cut off by the end of
+    // input is dropped: the anchor-looking text is consumed, nothing is unread.
+    for (const html of ['<!doctype html <a target=_blank>', '</ x <a target=_blank>', '</a title="<a target=_blank>']) {
       expect(findUnsafeAnchors(html), html).toEqual([]);
     }
+    // The input ends inside a comment, raw text or <plaintext>: consumed too, but not read as
+    // markup, so the lint says so instead of reporting "no findings" (fail closed).
+    for (const html of ['<script></b><a target=_blank>', '<!-- <a target="_blank">', '<script><a target=_blank>', '<plaintext><a target=_blank>']) {
+      expect(findUnsafeAnchors(html), html).toEqual([{ index: 0, reason: 'UNMODELLED_CONTENT' }]);
+    }
+    expect(findUnsafeAnchors('<a href="x"><!-- <a target=_blank>')).toEqual([{ index: 1, reason: 'UNMODELLED_CONTENT' }]);
   });
   it('a character reference in target is treated as a possible _blank (conservative), rel stays literal', () => {
     expect(findUnsafeAnchors('<a target="&#95;blank">')).toEqual(unsafe0);
@@ -219,8 +227,9 @@ describe('review round 2: the anchor lint follows the HTML tokeniser through com
   });
   it('stays linear with many comments, scripts and raw-text elements', () => {
     const t0 = Date.now();
-    expect(findUnsafeAnchors('<!-- '.repeat(200_000))).toEqual([]);
-    expect(findUnsafeAnchors('<script>'.repeat(100_000))).toEqual([]);
+    // Both never terminate (one long comment, one long script), so each ends in the WS-4 sentinel.
+    expect(findUnsafeAnchors('<!-- '.repeat(200_000))).toEqual([{ index: 0, reason: 'UNMODELLED_CONTENT' }]);
+    expect(findUnsafeAnchors('<script>'.repeat(100_000))).toEqual([{ index: 0, reason: 'UNMODELLED_CONTENT' }]);
     expect(findUnsafeAnchors('<!--x--><script></script><a target=_blank>'.repeat(20_000)).length).toBe(20_000);
     expect(findUnsafeAnchors('<a "'.repeat(500_000))).toEqual([]);
     expect(Date.now() - t0).toBeLessThan(5000);

@@ -6,7 +6,8 @@
  *
  * Bundles `dist/index.js` for the browser, loads it in the chosen headless engine and checks that
  *   A. deterministic results are byte-identical to Node's,
- *   B. `findUnsafeAnchors` agrees with the engine's own HTML parser (DOMParser),
+ *   B. `findUnsafeAnchors` agrees with the engine's own HTML parser (DOMParser); where the input ends inside a
+ *      comment, raw text or after `<plaintext>`, the lint must also end with `UNMODELLED_CONTENT` (it did not read on),
  *   C. `verifySri` is never MORE permissive than the engine's Subresource Integrity enforcement: whenever it
  *      returns true, the engine loads the matching file AND blocks a tampered one (the value really pins the file),
  *   D. a `buildCsp` string is accepted by the engine without parse warnings and enforced,
@@ -152,10 +153,23 @@ const ANCHOR_CORPUS = [
   '<!-- x --!><a target=_blank>',
   '</a title=">"><a target="_blank">',
   '</ x><a target="_blank">',
-  '<!-- <a target="_blank">',
   '<a target="&#95;blank">',
   '<a target="&#x5f;blank" rel="noopener noreferrer">',
   'a < b <a target="_blank"> 1<2',
+];
+/**
+ * Input that ends inside a comment, raw text or RCDATA, or after `<plaintext>`: the parser reads the rest as text, so
+ * the expected findings are the parser's for the part before it plus a final `UNMODELLED_CONTENT` at the next link
+ * ordinal (WS-4: the lint stopped reading markup there and must say so).
+ */
+const UNTERMINATED_CORPUS = [
+  '<!-- <a target="_blank">',
+  '<a target="_blank">x</a><script>x<a target=_blank href=x>',
+  '<a href="/">1</a><style><a target=_blank>',
+  '<textarea><a target=_blank>',
+  '<title><a target=_blank>',
+  '<plaintext><a target=_blank>',
+  '<a href="/">1</a><!-- <a target=_blank>',
 ];
 const SRI_SCRIPT = 'window.__sri = (window.__sri || 0) + 1;';
 /** Served for the tamper check: its hash appears in no integrity value below. */
@@ -209,11 +223,12 @@ try {
   ok(routed.length === baseline, `E: library calls caused ${routed.length - baseline} network request(s): ${routed.slice(baseline).join(', ')}`);
 
   // ---- B. anchor lint vs the browser's HTML parser
-  const rows = await page.evaluate(`((corpus) => corpus.map((html) => {
+  const rows = await page.evaluate(`((corpus, unterminated) => [...corpus.map((h) => [h, false]), ...unterminated.map((h) => [h, true])].map(([html, cut]) => {
     const ascii = (s) => s.replace(/[A-Z]/g, (c) => c.toLowerCase());
     const doc = new DOMParser().parseFromString(html, 'text/html');
     const oracle = [];
-    [...doc.querySelectorAll('a')].forEach((a, index) => {
+    const links = [...doc.querySelectorAll('a')];
+    links.forEach((a, index) => {
       const target = a.getAttribute('target');
       if (target === null || ['', '_self', '_top', '_parent'].includes(ascii(target))) return; // any other value can open a new context
       const rel = a.getAttribute('rel');
@@ -222,8 +237,9 @@ try {
       if (!tokens.includes('noreferrer')) oracle.push({ index, reason: 'MISSING_NOREFERRER' });
       else if (!tokens.includes('noopener')) oracle.push({ index, reason: 'MISSING_NOOPENER' });
     });
+    if (cut) oracle.push({ index: links.length, reason: 'UNMODELLED_CONTENT' });
     return { html, oracle, ours: window.__MH.findUnsafeAnchors(html) };
-  }))(${json(ANCHOR_CORPUS)})`);
+  }))(${json(ANCHOR_CORPUS)}, ${json(UNTERMINATED_CORPUS)})`);
   for (const r of rows) {
     const nodeResult = mh.findUnsafeAnchors(r.html);
     ok(json(r.oracle) === json(r.ours), `B: anchor lint disagrees with the HTML parser for ${JSON.stringify(r.html)}: parser ${json(r.oracle)} vs lint ${json(r.ours)}`);

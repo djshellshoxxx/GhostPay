@@ -75,12 +75,24 @@ describe('fuzz: findUnsafeAnchors on mutated real markup', () => {
         const markup = mutate(base, ALPHABET, steps);
         const first = findUnsafeAnchors(markup);
         expect(findUnsafeAnchors(markup)).toEqual(first);
+        const anchors = (markup.match(/<a/gi) ?? []).length;
+        expect(new Set(first.map((f) => `${f.index}:${f.reason}`)).size).toBe(first.length);
         let last = -1;
+        let lastLink = -1;
         for (const f of first) {
-          expect(f.index).toBeGreaterThan(last);
+          expect(f.index).toBeGreaterThanOrEqual(last);
           last = f.index;
+          if (f.reason === 'UNMODELLED_CONTENT') {
+            // Carries the ordinal of the next link (WS-4: the input ended inside a comment or script,
+            // or a script holds "<!--"); only those constructs can come out of this corpus and alphabet.
+            expect(f.index).toBeLessThanOrEqual(anchors);
+            expect(markup).toMatch(/<[!?/]|<script/i);
+            continue;
+          }
           // `index` is the ordinal among <a> start tags, so it is below the count of "<a" substrings.
-          expect(f.index).toBeLessThan((markup.match(/<a/gi) ?? []).length);
+          expect(f.index).toBeGreaterThan(lastLink);
+          lastLink = f.index;
+          expect(f.index).toBeLessThan(anchors);
           expect(['MISSING_REL', 'MISSING_NOREFERRER', 'MISSING_NOOPENER']).toContain(f.reason);
         }
       }),
@@ -88,12 +100,15 @@ describe('fuzz: findUnsafeAnchors on mutated real markup', () => {
     );
   });
 
-  it('never reports markup that has no target attribute', () => {
+  it('never reports a link for markup that has no target attribute', () => {
     fc.assert(
       fc.property(fc.constantFrom(...CORPUS), mutations, (base, steps) => {
         const markup = mutate(base, ALPHABET, steps);
         if (/target/i.test(markup)) return;
-        expect(findUnsafeAnchors(markup)).toEqual([]);
+        // Only the WS-4 sentinel can remain (a mutation can leave a comment or script unterminated).
+        const found = findUnsafeAnchors(markup);
+        expect(found.filter((f) => f.reason !== 'UNMODELLED_CONTENT')).toEqual([]);
+        if (found.length > 0) expect(markup).toMatch(/<[!?/]|<script/i);
       }),
       { seed: SEED + 1, numRuns: RUNS },
     );
