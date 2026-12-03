@@ -1,6 +1,6 @@
 # P12 selective disclosure — normative design (v1)
 
-Status: **experimental, dormant, unaudited.** Not mounted by `apps/web` or any other workspace. Nothing here is
+Status: **experimental, dormant, unaudited, testnet-only.** Not mounted by `apps/web` or any other workspace. Nothing here is
 deployed, enabled, priced or released. Base: `origin/main` `09af80e3412f94eda138c331cc270cfe7b6de1aa`.
 Source spec: `future/p12-selective-disclosure-proofs` `6131e3c2` (`docs/future/modules/P12-selective-disclosure-proofs/SPEC.md`),
 idea spec `docs/specs/ideas/07-selective-disclosure-receipts.md`, issues #283 (Track B) and #284 (P12).
@@ -26,7 +26,7 @@ zero-knowledge component (the DLEQ proof); its envelope method is `sigma-dleq+si
 All cryptography uses `@noble/curves` 2.4.0 and `@noble/hashes` 2.4.0 (ADR-0004); no new runtime dependency.
 `viem` is a devDependency used only for differential tests.
 
-Consequences: simple, auditable, fast (milliseconds), browser-safe; no artifacts or workers needed. Statements that
+Consequences: small enough to review, fast (milliseconds), browser-safe; no artifacts or workers needed. Statements that
 need hidden values over public chain state remain blocked until P13/P14 supply commitments or a reviewed SNARK
 stack exists.
 
@@ -226,14 +226,14 @@ observer (only if the caller transmits envelopes; this package performs no I/O),
 | Threat | Mitigation | Residual |
 |---|---|---|
 | Forged receipt for someone else's payment | DLEQ binds S to P_view; signature binds control of Q | A thief of q can issue receipts |
-| Proof transplant to other facts/context | factsDigest in DLEQ transcript; signature covers facts digest, proof and context | none known |
+| Proof transplant to other facts/context | factsDigest in DLEQ transcript; signature covers facts digest, proof and context | none identified in AI-assisted review |
 | Replay to another verifier | audience + challenge equality; optional single-use replay store | Reusable-evidence policy accepts repeats by design; local store is not global; front-running consumes a proof first; audience is an unauthenticated label (relay) |
 | Fabricated meta-address (S1 unpinned) | derivation/DLEQ claims only with pinned payee | Unpinned S1 proves only key control of Q |
 | Backdated `issuedAt` | challenge issuance anchors time (F3) | A prover may act any time after the challenge is issued |
 | Stale evidence | issuedAt/expiresAt/maxAge; S1 evidence `final` | Reorg after verification is not detected |
 | Malicious RPC | evidence is a verifier-supplied port; mismatch -> invalid, unavailable -> indeterminate | A lying RPC can confirm a non-final or absent log |
 | Oversized/hostile input | pre-parse size caps, strict JSON, fixed list bounds | CPU per verify is bounded (≤ 3 scalar mults per S1 + recovery) |
-| Signature malleability | low-s, canonical r/s/v (v in {27,28}), canonical field paths and NFC/control-free strings | — |
+| Signature malleability | low-s, canonical r/s/v (v in {27,28}), canonical field paths and NFC/control-free strings | none identified; canonical encodings are enforced |
 | Information leakage via errors | fixed reason codes, no echo, no logging | Timing is not constant-time on verify (public data only) |
 | Witness leakage on prove | secrets accepted as `Uint8Array`, temporaries zeroized best effort, no logging | JS cannot guarantee memory erasure |
 | Linkability | documented in each statement | Disclosed M, invoiceDigest, holder key, tx hash correlate |

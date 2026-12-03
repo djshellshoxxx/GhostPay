@@ -1,7 +1,8 @@
 # @ghostpay/selective-disclosure (P12, experimental, dormant)
 
-Typed selective-disclosure statements and a local verifier. **Not mounted by `apps/web` or any workspace, not
-deployed, not audited, no fees.** Normative design, statement catalog, threat model and blocked capabilities:
+Typed selective-disclosure statements and a local verifier. **Dormant: not mounted by `apps/web` or any workspace, not
+deployed, not audited, no fees. Experimental and testnet-only: no real funds, no mainnet.** It is not a working
+end-to-end selective-disclosure feature, and nothing here makes a payment anonymous or unlinkable. Normative design, statement catalog, threat model and blocked capabilities:
 [docs/DESIGN.md](docs/DESIGN.md).
 
 | Statement | Method | Zero knowledge? |
