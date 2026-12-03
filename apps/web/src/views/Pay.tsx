@@ -10,6 +10,7 @@ import { watchDestinationWallet } from '../lib/destinationWalletScope';
 import { checkDestinationReuse, type DestinationNotice } from '../lib/destinationReuse';
 import { CameraImporter } from '../components/CameraImporter';
 import { browserOnline, useBrowserOnline } from '../lib/browserOnline';
+import { browserStorage, loadScanPrivacy, privatePathForbidsDirect } from '../lib/scanPrivacy';
 import { PaymentRequestFileInput } from '../components/PaymentRequestFileInput';
 import { WalletAttempts } from '../components/WalletAttempts';
 import { FeeDisclosure, useManifest } from '../components/Disclosure';
@@ -171,6 +172,8 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
   const online = useBrowserOnline();
   // Every wallet request from checkout (connect, network switch, permit, send) is shown and approved first.
   const walletDisclosure = useWalletDisclosure();
+  // Read once per Pay view, like Sweep: the scan's required private path does not apply to Pay's Settings RPC checks.
+  const [scanProxyRequired] = useState(() => privatePathForbidsDirect(loadScanPrivacy(browserStorage())));
   const latestT = useRef(t); latestT.current = t;
   const announce = (message: MessageDescriptor): void => { if (mounted.current) app.announce(displayMessage(message, latestT.current)); };
   const services = useServices();
@@ -1499,6 +1502,12 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
       <Notice kind="info" title={t('pay.public.title')}>
         {t('pay.public.body')}
       </Notice>
+      {/* The scan's required private path does not cover this check; say so instead of implying it does. */}
+      {scanProxyRequired && (
+        <Notice kind="warn" title={t('pay.manifestCheck.title')}>
+          {t('pay.manifestCheck.body')}
+        </Notice>
+      )}
 
       {phase === 'review' && (
         <fieldset className="options">

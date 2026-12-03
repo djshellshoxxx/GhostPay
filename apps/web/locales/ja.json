@@ -1052,6 +1052,8 @@
     "pay.receipt.matchTrustedKey": "署名は入力した明示的に信頼する鍵と一致し、請求書のダイジェスト、チェーン、資産、販売者の金額も一致します。これは販売者の鍵による証明であり、独立した支払いの証明ではありません。",
     "pay.public.title": "公開される情報",
     "pay.public.body": "あなたのアドレス、トークン、金額、手数料、時刻はオンチェーンで公開されます。使い捨てアドレスから販売者の身元が明らかになることはありません。",
+    "pay.manifestCheck.title": "This check does not use the scan proxy",
+    "pay.manifestCheck.body": "Your scan privacy settings require a local proxy, but that applies to scanning only. To check this invoice's payment contracts, this page contacts the RPC in Settings directly: it confirms the chain and reads only GhostPay's public deployment contracts (three router values and three to five contract code checks). No address of yours or the seller's is sent in this check. The RPC provider can still see your IP address, the time, and that this browser is preparing a GhostPay payment on this chain.",
     "pay.delay.label": "先にランダムな時間待つ ({min} ～ {max} 分)",
     "pay.delay.hint": "これはタイミングの摩擦にすぎず、匿名性ではありません。待機中は何も署名も送信もされず、ページを開いたままにする必要があります。キャンセルまたは今すぐ送信できます。",
     "pay.buffer.notAccepted": "この請求書では、販売者はガスバッファーを受け付けません。",

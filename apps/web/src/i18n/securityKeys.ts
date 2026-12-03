@@ -1690,6 +1690,8 @@ export const SECURITY_KEY_GROUPS = {
     'pay.receipt.matchTrustedKey',
     'pay.public.title',
     'pay.public.body',
+    'pay.manifestCheck.title',
+    'pay.manifestCheck.body',
     'pay.delay.label',
     'pay.delay.hint',
     'pay.buffer.notAccepted',
