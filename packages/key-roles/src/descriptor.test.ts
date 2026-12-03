@@ -14,6 +14,12 @@ import {
   type KeyDescriptorV1,
 } from './descriptor.js';
 
+const ser = (d: KeyDescriptorV1): string => {
+  const r = serializeDescriptor(d);
+  if (!r.ok) throw new Error(r.code);
+  return r.value;
+};
+
 const vectors = JSON.parse(
   readFileSync(new URL('../../../test-vectors/scheme1.json', import.meta.url), 'utf8'),
 ) as { vectors: Record<string, unknown>[] };
@@ -286,20 +292,20 @@ describe('serialize / parse', () => {
   it('is canonical (sorted keys, no whitespace) and round-trips', () => {
     const v = validateDescriptor(desc({ personaScope: 'p1' }));
     if (!v.ok) throw new Error('setup');
-    const s = serializeDescriptor(v.value);
+    const s = ser(v.value);
     expect(s).toBe(
       `{"epoch":"1","keyId":"spend-1","personaScope":"p1","profileScope":"default","publicFingerprint":"secp256k1:${K1}","role":"spend","version":1}`,
     );
     const p = parseDescriptor(s);
     expect(p.ok && p.value).toEqual(v.value);
-    expect(p.ok && serializeDescriptor(p.value)).toBe(s);
+    expect(p.ok && ser(p.value)).toBe(s);
   });
 
   it('parses non-canonical but valid JSON (whitespace/ordering) and re-serializes canonically', () => {
     const text = ` { "version" : 1, "role":"view","keyId":"view-2","profileScope":"default","publicFingerprint":"secp256k1:${K2}","epoch":"2" }\n`;
     const p = parseDescriptor(text);
     expect(p.ok).toBe(true);
-    if (p.ok) expect(serializeDescriptor(p.value)).toBe(JSON.stringify(Object.fromEntries(Object.entries(p.value).sort(([a], [b]) => (a < b ? -1 : 1)))));
+    if (p.ok) expect(ser(p.value)).toBe(JSON.stringify(Object.fromEntries(Object.entries(p.value).sort(([a], [b]) => (a < b ? -1 : 1)))));
   });
 
   it('non-string -> INVALID_INPUT', () => {
@@ -313,7 +319,7 @@ describe('serialize / parse', () => {
   });
 
   it('duplicate keys and forbidden keys are rejected', () => {
-    const s = serializeDescriptor(validateDescriptor(desc()).ok ? (validateDescriptor(desc()) as { value: KeyDescriptorV1 }).value : (null as never));
+    const s = ser(validateDescriptor(desc()).ok ? (validateDescriptor(desc()) as { value: KeyDescriptorV1 }).value : (null as never));
     expectRefusal(parseDescriptor(s.replace('{', '{"epoch":"2",')), 'INVALID_DESCRIPTOR');
     expectRefusal(parseDescriptor(s.replace('{', '{"__proto__":{},')), 'INVALID_DESCRIPTOR');
     expectRefusal(parseDescriptor(s.replace('{', '{"constructor":1,')), 'INVALID_DESCRIPTOR');
@@ -351,9 +357,9 @@ describe('verifyDescriptorKey', () => {
   });
 
   it('rejects mismatched identity and mutates nothing', () => {
-    const before = serializeDescriptor(d.value);
+    const before = ser(d.value);
     expectRefusal(verifyDescriptorKey(d.value, fromHex(K2)), 'KEY_MISMATCH');
-    expect(serializeDescriptor(d.value)).toBe(before);
+    expect(ser(d.value)).toBe(before);
   });
 
   it('rejects invalid keys with INVALID_INPUT', () => {

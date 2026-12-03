@@ -62,7 +62,8 @@ describe('A04 key replacement', () => {
       r.keys.replace({ spendingSecret: fill(0x44), viewingSecret: VIEW, signingSecret: SIGN, profileScope: 'seller-main' });
     };
     const res = await r.provider.use(h, 'invoice.sign', signOp(), r.ctx());
-    expect(res).toEqual({ ok: false, code: 'STALE_RESULT', retryable: true });
+    // Post-run refusals are never retryable: keys changed, so the consumer must re-review.
+    expect(res).toEqual({ ok: false, code: 'STALE_RESULT', retryable: false });
   });
 
   it('treats a changed public key without an epoch change as stale', async () => {
@@ -315,7 +316,8 @@ describe('guards', () => {
     r.port.onRun = () => {
       r.clock.t += 20_000;
     };
-    expect(await r.provider.use(h, VIEW_P, viewOp(), r.ctx())).toMatchObject({ ok: false, code: 'DEADLINE' });
+    // A deadline passing during the run is a post-run (stale) outcome, not a retryable pre-run DEADLINE.
+    expect(await r.provider.use(h, VIEW_P, viewOp(), r.ctx())).toMatchObject({ ok: false, code: 'STALE_RESULT' });
   });
 
   it('uses Date.now when no clock is injected and publishes its capability descriptor', () => {

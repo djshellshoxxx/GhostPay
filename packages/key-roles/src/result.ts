@@ -46,8 +46,13 @@ export type ModuleResult<T> =
   | { readonly ok: true; readonly value: T }
   | { readonly ok: false; readonly code: RefusalCode; readonly retryable: boolean };
 
-/** Codes a caller may retry after a fresh acquire/unlock; everything else needs different input or authority. */
-const RETRYABLE: ReadonlySet<RefusalCode> = new Set<RefusalCode>(['BUSY', 'STALE_RESULT', 'HANDLE_LIMIT', 'DEADLINE']);
+/**
+ * `retryable` means the identical request may succeed later WITHOUT a new user decision: only pre-run capacity and
+ * time refusals qualify. Every post-run refusal (STALE_RESULT, a post-run ABORTED) and every refusal caused by changed
+ * keys, lock state or authority is not retryable: the consumer must re-review, because an operation that already ran
+ * must never be silently re-run and spend authority is never silently reacquired (spec section 5).
+ */
+const RETRYABLE: ReadonlySet<RefusalCode> = new Set<RefusalCode>(['BUSY', 'HANDLE_LIMIT', 'DEADLINE']);
 
 export function ok<T>(value: T): ModuleResult<T> {
   return Object.freeze({ ok: true as const, value });

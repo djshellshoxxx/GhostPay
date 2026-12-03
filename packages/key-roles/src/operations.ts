@@ -9,6 +9,7 @@
 import {
   checkAnnouncement,
   deriveStealthSecret,
+  parseCompressedPoint,
   zeroize,
   type AnnouncementCheck,
   type CompressedPoint,
@@ -25,6 +26,7 @@ import {
   type SignedReceipt,
 } from '@ghostpay/invoice-schema';
 import { snapshotRecord } from './grant.js';
+import { NOT_PLAIN, plainCopy } from './plain.js';
 import type { LentSecrets } from './port.js';
 import { ok, refuse, type ModuleResult } from './result.js';
 import type { KeyPurpose, SecretRole } from './roles.js';
@@ -71,6 +73,26 @@ function need<K extends SecretRole>(lent: LentSecrets, role: K): NonNullable<Len
 const MAX_FIELD = 4096;
 const ANNOUNCEMENT_KEYS = ['ephemeralPublicKey', 'metadata', 'stealthAddress'] as const;
 
+const ADDRESS_RE = /^0x[0-9a-fA-F]{40}$/;
+const POINT_HEX_RE = /^0x([0-9a-fA-F]{66})$/;
+const METADATA_RE = /^0x(?:[0-9a-fA-F]{2})+$/;
+
+/** True for a 0x-prefixed 33-byte compressed point on secp256k1. */
+function isPointHex(value: string): boolean {
+  const m = POINT_HEX_RE.exec(value);
+  if (m === null) return false;
+  try {
+    parseCompressedPoint(Uint8Array.from((m[1] as string).match(/../g) as string[], (h) => parseInt(h, 16)));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Single-read snapshot plus format check of a public announcement. Malformed announcements are refused at operation
+ * creation, so no secret is lent for them and a single-use spend handle is never burned on unusable input.
+ */
 function snapshotAnnouncement(value: unknown): PublicAnnouncement | undefined {
   const rec = snapshotRecord(value, ANNOUNCEMENT_KEYS) ?? snapshotRecord(value, [...ANNOUNCEMENT_KEYS, 'schemeId']);
   if (rec === undefined) return undefined;
@@ -78,6 +100,8 @@ function snapshotAnnouncement(value: unknown): PublicAnnouncement | undefined {
   for (const f of [stealthAddress, ephemeralPublicKey, metadata]) {
     if (typeof f !== 'string' || f.length > MAX_FIELD) return undefined;
   }
+  if (!ADDRESS_RE.test(stealthAddress as string) || !METADATA_RE.test(metadata as string)) return undefined;
+  if (!isPointHex(ephemeralPublicKey as string)) return undefined;
   if ('schemeId' in rec && typeof schemeId !== 'bigint') return undefined;
   const base = {
     stealthAddress: stealthAddress as string,
@@ -87,14 +111,23 @@ function snapshotAnnouncement(value: unknown): PublicAnnouncement | undefined {
   return Object.freeze('schemeId' in rec ? { ...base, schemeId: schemeId as bigint } : base);
 }
 
+/** Reads `{ ignoreViewTag?: boolean }` once; `undefined` means refuse. Absent options mean the strict default. */
+function readIgnoreViewTag(options: unknown): boolean | undefined {
+  if (options === undefined) return false;
+  const rec = snapshotRecord(options, []) ?? snapshotRecord(options, ['ignoreViewTag']);
+  if (rec === undefined) return undefined;
+  if (!('ignoreViewTag' in rec)) return false;
+  return typeof rec.ignoreViewTag === 'boolean' ? rec.ignoreViewTag : undefined;
+}
+
 /** Scan: does this announcement pay the holder of the viewing key? Lends only the view secret. */
 export function checkAnnouncementOp(
   announcement: unknown,
   options?: { readonly ignoreViewTag?: boolean },
 ): ModuleResult<ScopedKeyOperation<AnnouncementCheck>> {
   const snap = snapshotAnnouncement(announcement);
-  const ignoreViewTag = options?.ignoreViewTag === true;
-  if (snap === undefined) return refuse('INVALID_INPUT');
+  const ignoreViewTag = readIgnoreViewTag(options);
+  if (snap === undefined || ignoreViewTag === undefined) return refuse('INVALID_INPUT');
   return make('check-announcement', {
     role: 'view',
     purpose: 'scan.check-announcement',
@@ -105,9 +138,12 @@ export function checkAnnouncementOp(
 
 /** Signs one invoice with the invoice-signing key. Lends only that secret. */
 export function signInvoiceOp(invoice: unknown): ModuleResult<ScopedKeyOperation<SignedInvoice>> {
+  // Copy once, then validate the copy: a getter cannot answer differently to validation and to signing.
+  const copy = plainCopy(invoice);
+  if (copy === NOT_PLAIN) return refuse('INVALID_INPUT');
   let snap: Invoice;
   try {
-    snap = validateInvoice(invoice);
+    snap = validateInvoice(copy);
   } catch {
     return refuse('INVALID_INPUT');
   }
@@ -156,8 +192,8 @@ export function verifyStealthControlOp(
   const snap = snapshotAnnouncement(announcement);
   // Deep-scan parity with the production sweep (L4-02): the view tag is only a scan filter; control is still proven
   // by deriveStealthSecret's address comparison, which ignoreViewTag never skips.
-  const ignoreViewTag = options?.ignoreViewTag === true;
-  if (snap === undefined) return refuse('INVALID_INPUT');
+  const ignoreViewTag = readIgnoreViewTag(options);
+  if (snap === undefined || ignoreViewTag === undefined) return refuse('INVALID_INPUT');
   return make('verify-control', {
     role: 'spend',
     purpose: 'sweep.verify-control',

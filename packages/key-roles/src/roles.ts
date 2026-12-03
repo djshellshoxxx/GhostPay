@@ -71,7 +71,7 @@ export const ROLE_PUBLIC_BINDING = Object.freeze({
 } satisfies Readonly<Record<SecretRole, readonly SecretRole[]>>);
 
 /** Roles whose handles are single-use and capped at {@link SPEND_HANDLE_MAX_TTL_MS} (spec section 6). */
-export const SINGLE_USE_ROLES: ReadonlySet<KeyRole> = new Set<KeyRole>(['spend']);
+export const SINGLE_USE_ROLES: readonly KeyRole[] = Object.freeze(['spend'] as const);
 
 /** Spec section 6 resource limits. */
 export const LIMITS = Object.freeze({

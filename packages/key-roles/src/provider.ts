@@ -1,11 +1,16 @@
 /**
  * P06 least-privilege key-role provider. Hands out opaque, short-lived handles for one role and runs only reviewed
  * operations from `operations.ts`, synchronously, while exactly the needed secrets are lent by the port.
+ *
+ * Fail-closed rules: an invalid clock, malformed or reused public keys, and any key-material port that does not run
+ * the operation exactly once and return its result unchanged are refused before a value is published.
  */
+import { parseCompressedPoint } from '@ghostpay/core-crypto';
 import { snapshotContext } from './context.js';
 import { handleState, issueHandle, type HandleState } from './handle.js';
 import { validateGrant } from './grant.js';
 import { lookupOperation, type ScopedKeyOperation } from './operations.js';
+import { NOT_PLAIN, plainCopy } from './plain.js';
 import type { KeyMaterialPort } from './port.js';
 import {
   ok,
@@ -13,12 +18,14 @@ import {
   type CapabilityDescriptorV1,
   type ModuleResult,
   type OperationContext,
+  type RefusalCode,
   type SecretHandle,
 } from './result.js';
-import { LIMITS, ROLE_PUBLIC_BINDING, ROLE_SECRET_NEEDS, SPEND_HANDLE_MAX_TTL_MS, type SecretRole } from './roles.js';
+import { LIMITS, ROLE_PUBLIC_BINDING, ROLE_SECRET_NEEDS, SINGLE_USE_ROLES, type SecretRole } from './roles.js';
 
 export interface KeyRoleProviderOptions {
   readonly port: KeyMaterialPort;
+  /** UTC milliseconds. Anything but a non-negative safe integer makes every call refuse with INTERNAL. */
   readonly now?: () => number;
 }
 
@@ -31,47 +38,34 @@ export interface KeyRoleProvider {
   capability(): CapabilityDescriptorV1;
 }
 
-const MAX_DEPTH = 8;
-const MAX_NODES = 10_000;
-const FAIL = Symbol('not-plain-data');
-
-/** Deep-copies plain JSON-like data (frozen); returns FAIL for anything else, including secrets and thenables. */
-function plainCopy(value: unknown, depth: number, budget: { n: number }): unknown {
-  if (++budget.n > MAX_NODES || depth > MAX_DEPTH) return FAIL;
-  if (value === null || typeof value === 'string' || typeof value === 'boolean') return value;
-  if (typeof value === 'number') return Number.isFinite(value) ? value : FAIL;
-  if (typeof value !== 'object') return FAIL;
-  if (Array.isArray(value)) {
-    if (Object.getPrototypeOf(value) !== Array.prototype) return FAIL;
-    const out: unknown[] = [];
-    for (let i = 0; i < value.length; i++) {
-      const desc = Object.getOwnPropertyDescriptor(value, String(i));
-      if (desc === undefined || !('value' in desc)) return FAIL;
-      const item = plainCopy(desc.value, depth + 1, budget);
-      if (item === FAIL) return FAIL;
-      out.push(item);
-    }
-    return Object.freeze(out);
+/** Thrown internally for an invalid clock or a port contract violation; always mapped to a fixed refusal code. */
+class Refusal extends Error {
+  public constructor(public readonly code: RefusalCode) {
+    super(code);
   }
-  const proto = Object.getPrototypeOf(value) as unknown;
-  if (proto !== Object.prototype && proto !== null) return FAIL;
-  const out: Record<string, unknown> = {};
-  for (const key of Reflect.ownKeys(value)) {
-    if (typeof key !== 'string') return FAIL;
-    const desc = Object.getOwnPropertyDescriptor(value, key);
-    if (desc === undefined || !('value' in desc) || !desc.enumerable) return FAIL;
-    const item = plainCopy(desc.value, depth + 1, budget);
-    if (item === FAIL) return FAIL;
-    Object.defineProperty(out, key, { value: item, enumerable: true, writable: false, configurable: false });
-  }
-  return Object.freeze(out);
 }
 
 function sameBytes(a: Uint8Array | undefined, b: Uint8Array | undefined): boolean {
   if (a === undefined || b === undefined || a.length !== b.length) return false;
   let diff = 0;
-  for (let i = 0; i < a.length; i++) diff |= a[i]! ^ b[i]!;
+  for (let i = 0; i < a.length; i++) diff |= (a[i] as number) ^ (b[i] as number);
   return diff === 0;
+}
+
+/** Same x-coordinate: equal keys, or a key and its negation (which would reveal one secret from the other). */
+function sameX(a: Uint8Array, b: Uint8Array): boolean {
+  return sameBytes(a.subarray(1), b.subarray(1));
+}
+
+/** A validated copy of a port-reported public key, or `undefined` for anything malformed or a throwing port. */
+function readPublicKey(port: KeyMaterialPort, role: SecretRole): Uint8Array | undefined {
+  try {
+    const key: unknown = port.publicKey(role);
+    if (!(key instanceof Uint8Array)) return undefined;
+    return Uint8Array.from(parseCompressedPoint(key));
+  } catch {
+    return undefined;
+  }
 }
 
 export function createKeyRoleProvider(options: KeyRoleProviderOptions): KeyRoleProvider {
@@ -81,56 +75,57 @@ export function createKeyRoleProvider(options: KeyRoleProviderOptions): KeyRoleP
   const live = new Set<HandleState>();
   const busy = new Set<SecretRole>();
 
+  const now = (): number => {
+    const t: unknown = clock();
+    if (typeof t !== 'number' || !Number.isSafeInteger(t) || t < 0) throw new Refusal('INTERNAL');
+    return t;
+  };
   const isDead = (s: HandleState, t: number): boolean => s.revoked || s.consumed || t >= s.expiresAt;
   const purge = (t: number): void => {
     for (const s of live) if (isDead(s, t)) live.delete(s);
   };
-  const safe = <T>(fn: () => T): T | undefined => {
-    try {
-      return fn();
-    } catch {
-      return undefined;
-    }
-  };
   const keysChanged = (s: HandleState): boolean =>
-    ROLE_PUBLIC_BINDING[s.role].some((r) => !sameBytes(s.publicKeys[r], safe(() => port.publicKey(r))));
+    ROLE_PUBLIC_BINDING[s.role].some((r) => !sameBytes(s.publicKeys[r], readPublicKey(port, r)));
+  const fail = (e: unknown): ModuleResult<never> => refuse(e instanceof Refusal ? e.code : 'INTERNAL');
 
   /** Shared ctx gate: INVALID_INPUT, ABORTED, DEADLINE. */
-  function gate(raw: unknown): ModuleResult<OperationContext> {
+  function gate(raw: unknown): OperationContext {
     const ctx = snapshotContext(raw);
-    if (ctx === undefined) return refuse('INVALID_INPUT');
-    if (ctx.signal.aborted) return refuse('ABORTED');
-    if (clock() > ctx.deadlineMs) return refuse('DEADLINE');
-    return ok(ctx);
+    if (ctx === undefined) throw new Refusal('INVALID_INPUT');
+    if (ctx.signal.aborted) throw new Refusal('ABORTED');
+    if (now() > ctx.deadlineMs) throw new Refusal('DEADLINE');
+    return ctx;
   }
 
   function acquire(grantInput: unknown, ctxInput: OperationContext): ModuleResult<SecretHandle> {
     try {
-      const g = gate(ctxInput);
-      if (!g.ok) return refuse(g.code);
-      const ctx = g.value;
+      const ctx = gate(ctxInput);
       const grant = validateGrant(grantInput);
       if (!grant.ok) return refuse(grant.code);
       const { role, allowedPurposes, profileScope } = grant.value;
+      const secretRole = role as SecretRole; // validateGrant admits secret roles only
       if (profileScope !== port.profileScope) return refuse('PROFILE_MISMATCH');
       const epoch = port.epoch();
       if (ctx.sessionEpoch !== epoch) return refuse('EPOCH_MISMATCH');
-      const t = clock();
+      const t = now();
       const grantExpiry = Number(grant.value.expiresAt);
       if (grantExpiry <= t) return refuse('GRANT_EXPIRED');
       const publicKeys: Partial<Record<SecretRole, Uint8Array>> = {};
-      for (const needed of ROLE_PUBLIC_BINDING[role as SecretRole]) {
-        const key = port.publicKey(needed);
+      const bound: Uint8Array[] = [];
+      for (const needed of ROLE_PUBLIC_BINDING[secretRole]) {
+        const key = readPublicKey(port, needed);
         if (key === undefined) return refuse('KEY_UNAVAILABLE');
-        publicKeys[needed] = Uint8Array.from(key);
+        if (bound.some((k) => sameX(k, key))) return refuse('ROLE_KEY_REUSE');
+        bound.push(key);
+        publicKeys[needed] = key;
       }
       purge(t);
       if (live.size >= LIMITS.maxLiveHandles) return refuse('HANDLE_LIMIT');
-      const singleUse = role === 'spend';
-      const ttl = singleUse ? SPEND_HANDLE_MAX_TTL_MS : LIMITS.maxHandleTtlMs;
+      const singleUse = (SINGLE_USE_ROLES as readonly string[]).includes(secretRole);
+      const ttl = singleUse ? LIMITS.spendHandleMaxTtlMs : LIMITS.maxHandleTtlMs;
       const state: HandleState = {
         owner,
-        role: role as SecretRole,
+        role: secretRole,
         purposes: allowedPurposes,
         profileScope,
         epoch,
@@ -142,8 +137,8 @@ export function createKeyRoleProvider(options: KeyRoleProviderOptions): KeyRoleP
       };
       live.add(state);
       return ok(issueHandle(state));
-    } catch {
-      return refuse('INTERNAL');
+    } catch (e) {
+      return fail(e);
     }
   }
 
@@ -154,14 +149,12 @@ export function createKeyRoleProvider(options: KeyRoleProviderOptions): KeyRoleP
     ctxInput: OperationContext,
   ): ModuleResult<T> {
     try {
-      const g = gate(ctxInput);
-      if (!g.ok) return refuse(g.code);
-      const ctx = g.value;
+      const ctx = gate(ctxInput);
       const state = handleState(handle, owner);
       if (state === undefined) return refuse('HANDLE_UNKNOWN');
       if (state.revoked) return refuse('HANDLE_REVOKED');
       if (state.consumed) return refuse('HANDLE_CONSUMED');
-      if (clock() >= state.expiresAt) return refuse('HANDLE_EXPIRED');
+      if (now() >= state.expiresAt) return refuse('HANDLE_EXPIRED');
       const entry = lookupOperation(operation);
       if (entry === undefined) return refuse('OPERATION_UNKNOWN');
       if (entry.purpose !== purpose) return refuse('PURPOSE_DENIED');
@@ -178,29 +171,40 @@ export function createKeyRoleProvider(options: KeyRoleProviderOptions): KeyRoleP
       if (state.singleUse) state.consumed = true;
 
       busy.add(state.role);
-      let entered = false;
-      let raw: unknown;
-      let failure: 'KEY_UNAVAILABLE' | 'OPERATION_FAILED' | undefined;
+      // The port must call back exactly once and return the operation's own result.
+      let calls = 0;
+      let ran = false;
+      let produced: unknown;
+      let returned: unknown;
+      let failure: RefusalCode | undefined;
       try {
-        raw = port.lend(ROLE_SECRET_NEEDS[state.role], (lent) => {
-          entered = true;
-          return entry.run(lent, spendPub === undefined ? {} : { spend: spendPub as never });
+        returned = port.lend(ROLE_SECRET_NEEDS[state.role], (lent) => {
+          calls += 1;
+          if (calls > 1) throw new Refusal('INTERNAL');
+          produced = entry.run(lent, spendPub === undefined ? {} : { spend: spendPub as never });
+          ran = true;
+          return produced;
         });
       } catch {
-        failure = entered ? 'OPERATION_FAILED' : 'KEY_UNAVAILABLE';
+        failure = calls === 0 ? 'KEY_UNAVAILABLE' : calls > 1 ? 'INTERNAL' : 'OPERATION_FAILED';
       } finally {
         busy.delete(state.role);
       }
       if (failure !== undefined) return refuse(failure);
+      if (calls === 0) return refuse('KEY_UNAVAILABLE');
+      if (calls > 1 || !ran || returned !== produced) return refuse('INTERNAL');
 
-      const value = plainCopy(raw, 0, { n: 0 });
-      if (value === FAIL) return refuse('SECRET_IN_RESULT');
+      const value = plainCopy(produced);
+      if (value === NOT_PLAIN) return refuse('SECRET_IN_RESULT');
+      // Anything that changed while the operation ran withholds the result. These are post-run outcomes: none is
+      // retryable, so a consumer never silently re-runs (and, for spend, re-authorizes) an operation that already ran.
       if (ctx.signal.aborted) return refuse('ABORTED');
-      if (clock() > ctx.deadlineMs) return refuse('DEADLINE');
+      const t = now();
+      if (t > ctx.deadlineMs || t >= state.expiresAt) return refuse('STALE_RESULT');
       if (state.revoked || port.epoch() !== state.epoch || keysChanged(state)) return refuse('STALE_RESULT');
       return ok(value as T);
-    } catch {
-      return refuse('INTERNAL');
+    } catch (e) {
+      return fail(e);
     }
   }
 
@@ -228,7 +232,11 @@ export function createKeyRoleProvider(options: KeyRoleProviderOptions): KeyRoleP
   }
 
   function liveHandles(): number {
-    purge(clock());
+    try {
+      purge(now());
+    } catch {
+      // An invalid clock cannot expire anything; report the current count.
+    }
     return live.size;
   }
 

@@ -87,10 +87,10 @@ describe('snapshotRecord', () => {
     expect(snapshotRecord(new Proxy({ a: 1, b: 2 }, { ownKeys() { throw new Error('x'); } }), keys)).toBeUndefined();
     expect(snapshotRecord(new Proxy({ a: 1, b: 2 }, { getPrototypeOf() { throw new Error('x'); } }), keys)).toBeUndefined();
   });
-  it('treats non-enumerable own data properties as present (reads descriptors, not enumeration)', () => {
+  it('refuses non-enumerable own data properties (strict plain data, bug-hunt S2)', () => {
     const o = { a: 1 };
     Object.defineProperty(o, 'b', { value: 2, enumerable: false });
-    expect(snapshotRecord(o, keys)).toEqual({ a: 1, b: 2 });
+    expect(snapshotRecord(o, keys)).toBeUndefined();
   });
 });
 

@@ -50,6 +50,7 @@ function bytesEqual(a: Uint8Array, b: Uint8Array): boolean {
 /** Validates every scalar, then builds boxes and public keys. Nothing is built unless everything is valid. */
 function prepare(input: unknown): ModuleResult<{ boxes: Boxes; pubs: Pubs; scope: string }> {
   const copies: Partial<Record<SecretRole, Uint8Array>> = {};
+  let built: Partial<Record<SecretRole, SecretBox>> = {};
   try {
     if (typeof input !== 'object' || input === null) return refuse('INVALID_INPUT');
     const rec = input as Record<string, unknown>;
@@ -62,18 +63,22 @@ function prepare(input: unknown): ModuleResult<{ boxes: Boxes; pubs: Pubs; scope
       copies[role] = new Uint8Array(scalar);
       zeroize(scalar);
     }
-    const [a, b, c] = SECRET_ROLES.map((r) => copies[r] as Uint8Array) as [Uint8Array, Uint8Array, Uint8Array];
-    if (bytesEqual(a, b) || bytesEqual(a, c) || bytesEqual(b, c)) return refuse('ROLE_KEY_REUSE');
     const pubs = {} as Record<SecretRole, Uint8Array>;
     for (const role of SECRET_ROLES) {
       pubs[role] = parseCompressedPoint(hexToBytes(signerPublicKeyHex(copies[role] as Uint8Array)));
     }
-    const boxes = {} as Record<SecretRole, SecretBox>;
-    for (const role of SECRET_ROLES) boxes[role] = SecretBox.copyOf(copies[role] as Uint8Array, { label: role, wipeSource: false });
+    // Equal x-coordinates mean equal scalars or d and n - d: either way one role's secret reveals another's.
+    const [a, b, c] = SECRET_ROLES.map((r) => pubs[r].subarray(1)) as [Uint8Array, Uint8Array, Uint8Array];
+    if (bytesEqual(a, b) || bytesEqual(a, c) || bytesEqual(b, c)) return refuse('ROLE_KEY_REUSE');
+    for (const role of SECRET_ROLES) built[role] = SecretBox.copyOf(copies[role] as Uint8Array, { label: role, wipeSource: false });
+    const boxes = built as Boxes;
+    built = {};
     return ok({ boxes, pubs, scope });
   } catch {
     return refuse('INVALID_INPUT');
   } finally {
+    // Dispose any box built before a failure; on success `built` was emptied above.
+    for (const box of Object.values(built)) box.dispose();
     for (const c of Object.values(copies)) zeroize(c);
   }
 }

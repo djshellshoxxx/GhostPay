@@ -123,9 +123,11 @@ export function validateDescriptor(value: unknown): ModuleResult<KeyDescriptorV1
   return ok(freezeDescriptor(role, keyId, profileScope, personaScope as string | undefined, hex, epoch));
 }
 
-/** Canonical JSON text (sorted keys, no whitespace). Intended for descriptors that passed validation. */
-export function serializeDescriptor(d: KeyDescriptorV1): string {
-  return canonicalize(d);
+/** Canonical JSON text (sorted keys, no whitespace). Validates first; never throws. */
+export function serializeDescriptor(d: KeyDescriptorV1): ModuleResult<string> {
+  const v = validateDescriptor(d);
+  if (!v.ok) return refuse(v.code);
+  return ok(canonicalize(v.value));
 }
 
 /** Parses untrusted descriptor JSON. The size check runs before any parsing. */
@@ -185,11 +187,13 @@ export function validateDescriptorSet(values: unknown): ModuleResult<readonly Ke
   const first = out[0];
   if (first !== undefined && out.some((d) => d.profileScope !== first.profileScope)) return refuse('PROFILE_MISMATCH');
   if (new Set(out.map((d) => d.keyId)).size !== out.length) return refuse('INVALID_DESCRIPTOR');
+  // Keyed by x-coordinate: the same key, or a key and its negation (n - d reveals d), under two roles is reuse.
   const roleOf = new Map<string, SecretRole>();
   for (const d of out) {
-    const seen = roleOf.get(d.publicFingerprint);
+    const x = d.publicFingerprint.slice(FINGERPRINT_PREFIX.length + 2);
+    const seen = roleOf.get(x);
     if (seen !== undefined && seen !== d.role) return refuse('ROLE_KEY_REUSE');
-    roleOf.set(d.publicFingerprint, d.role);
+    roleOf.set(x, d.role);
   }
   return ok(Object.freeze(out));
 }

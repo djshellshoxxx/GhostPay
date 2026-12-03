@@ -10,6 +10,12 @@ import {
   verifyDescriptorKey,
   type KeyDescriptorV1,
 } from './descriptor.js';
+
+const ser = (d: KeyDescriptorV1): string => {
+  const r = serializeDescriptor(d);
+  if (!r.ok) throw new Error(r.code);
+  return r.value;
+};
 import { REFUSAL_CODES, type ModuleResult } from './result.js';
 import { SECRET_ROLES } from './roles.js';
 
@@ -127,12 +133,12 @@ describe('round trip', () => {
         const v = validateDescriptor(d);
         expect(v.ok).toBe(true);
         if (!v.ok) return;
-        const s = serializeDescriptor(v.value);
+        const s = ser(v.value);
         const p = parseDescriptor(s);
         expect(p.ok).toBe(true);
         if (!p.ok) return;
         expect(p.value).toEqual(v.value);
-        expect(serializeDescriptor(p.value)).toBe(s);
+        expect(ser(p.value)).toBe(s);
       }),
       PARAMS,
     );
@@ -160,16 +166,16 @@ describe('mutation', () => {
   it('single character flips are rejected or still canonical valid descriptors', () => {
     fc.assert(
       fc.property(descriptorArb, fc.nat(), fc.string({ minLength: 1, maxLength: 1 }), (d, pos, ch) => {
-        const text = serializeDescriptor(d);
+        const text = ser(d);
         const i = pos % text.length;
         const mutated = text.slice(0, i) + ch + text.slice(i + 1);
         const r = parseDescriptor(mutated);
         wellFormed(r);
         if (r.ok) {
-          const again = serializeDescriptor(r.value);
+          const again = ser(r.value);
           const re = parseDescriptor(again);
           expect(re.ok && re.value).toEqual(r.value);
-          expect(serializeDescriptor((re as { value: KeyDescriptorV1 }).value)).toBe(again);
+          expect(ser((re as { value: KeyDescriptorV1 }).value)).toBe(again);
           expect(verifyDescriptorKey(r.value, new Uint8Array(33)).ok).toBe(false);
         }
       }),
@@ -180,7 +186,7 @@ describe('mutation', () => {
   it('single character deletions and insertions never throw', () => {
     fc.assert(
       fc.property(descriptorArb, fc.nat(), fc.boolean(), (d, pos, insert) => {
-        const text = serializeDescriptor(d);
+        const text = ser(d);
         const i = pos % text.length;
         wellFormed(parseDescriptor(insert ? text.slice(0, i) + ' ' + text.slice(i) : text.slice(0, i) + text.slice(i + 1)));
       }),

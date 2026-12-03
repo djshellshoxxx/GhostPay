@@ -44,7 +44,7 @@ export function snapshotRecord(value: unknown, keys: readonly string[]): Record<
     for (const key of own) {
       if (typeof key !== 'string' || !keys.includes(key)) return undefined;
       const desc = Object.getOwnPropertyDescriptor(value, key);
-      if (desc === undefined || !('value' in desc)) return undefined;
+      if (desc === undefined || !('value' in desc) || desc.enumerable !== true) return undefined;
       out[key] = desc.value;
     }
     return out;
