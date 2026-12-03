@@ -153,4 +153,3 @@ The pool-prover commands validate an existing foundation only, not new P12 state
 ## Rollback and decisions
 
 Keep legacy receipts readable and clearly label their checksum-only integrity. Never relabel them ZK proofs. Disable new proof creation without deleting saved evidence or verifier definitions needed to inspect prior proofs. Owner/reviewer decisions: first supported statements, protocol and setup, artifact trust, proof privacy semantics, license compatibility, device budgets and optional paid-service model.
-
