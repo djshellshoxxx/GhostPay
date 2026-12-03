@@ -94,6 +94,28 @@ describe('private seller checkpoint UI', () => {
     // Observations stay in the page: no reconciliation write is attempted, so no storage warning appears.
     expect(screen.queryByText(/Payment observations could not be saved/)).toBeNull();
     expect(reconciliation).not.toHaveBeenCalled();
+    // Never saved-history or checkpoint wording after a session-only scan.
+    const panel = screen.getByTestId('private-scan-state');
+    expect(panel.textContent).toMatch(/Scanned through block \d+ for this page only\. Nothing was saved\./);
+    expect(panel.textContent).not.toMatch(/Saved scan history is available|saved payment observation|durably|[Cc]heckpoint|encrypted in this browser|Resume/);
+  });
+
+  it('says nothing was saved when a session-only scan is cancelled', async () => {
+    const s = setup();
+    s.saved.store.read = () => Promise.reject(new DOMException('private window', 'InvalidStateError'));
+    vi.spyOn(browserChecks, 'indexedDbRefused').mockResolvedValue(true);
+    vi.spyOn(scanClient, 'runScan').mockImplementation(async (p) => {
+      try {
+        await new Promise<void>((resolve) => { p.signal.addEventListener('abort', () => { resolve(); }, { once: true }); });
+        return { cursor: p.cursor, matches: [], scanned: 0, discrepancies: [], limitReached: false };
+      } finally { p.viewingKey.fill(0); }
+    });
+    const { user } = await open(s.services);
+    await user.click(screen.getByRole('button', { name: 'Start scan' }));
+    expect((await screen.findByTestId('private-scan-state')).textContent).toMatch(/Scanning for this page only/);
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.getByTestId('private-scan-state').textContent).toMatch(/Stopped before the latest block\. Nothing was saved/));
+    expect(screen.getByTestId('private-scan-state').textContent).not.toMatch(/Saved scan history is available|saved payment observation|durably|[Cc]heckpoint|encrypted in this browser|Resume/);
   });
 
   it('keeps failing closed when storage exists but the saved history cannot be opened', async () => {

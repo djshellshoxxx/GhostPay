@@ -68,6 +68,13 @@ const PRIVATE_SCAN_STATUS_KEYS = {
   scanning: 'scan.checkpoint.scanning', resuming: 'scan.checkpoint.resuming', paused: 'scan.checkpoint.paused',
   completed: 'scan.checkpoint.completed', failed: 'scan.checkpoint.failed', invalidated: 'scan.checkpoint.invalidated',
 } as const;
+// Session-only scans save nothing: they never show saved-history or checkpoint wording.
+// i18n-use: scan.sessionOnly.notStarted scan.sessionOnly.scanning scan.sessionOnly.completed scan.sessionOnly.stopped scan.sessionOnly.failed
+const SESSION_ONLY_STATUS_KEYS = {
+  loading: 'scan.checkpoint.loading', notStarted: 'scan.sessionOnly.notStarted', interrupted: 'scan.sessionOnly.stopped',
+  scanning: 'scan.sessionOnly.scanning', resuming: 'scan.sessionOnly.scanning', paused: 'scan.sessionOnly.stopped',
+  completed: 'scan.sessionOnly.completed', failed: 'scan.sessionOnly.failed', invalidated: 'scan.sessionOnly.failed',
+} as const;
 
 function privateScanError(error: unknown): ScanText {
   if (error instanceof ScanStateError) {
@@ -780,6 +787,8 @@ export function Scan(): ReactNode {
 
   const checkpointBlock = checkpoint?.nextBlock === undefined || checkpoint.nextBlock === 0n || (privateMode && (savedPrivateState === undefined || checkpoint.nextBlock <= savedPrivateState.startBlock)) ? undefined : checkpoint.nextBlock - 1n;
   const displayedPrivateStatus = privateStatus === 'completed' && checkpointBlock === undefined ? 'interrupted' : privateStatus;
+  // Session-only: the last block this page scanned, from live progress; nothing durable exists.
+  const sessionBlock = progress !== undefined && progress.nextBlock > 0n ? progress.nextBlock - 1n : undefined;
 
   return (
     <section aria-labelledby="scan-h">
@@ -792,7 +801,9 @@ export function Scan(): ReactNode {
       </Notice>
       {privateMode && <div className="panel" aria-live="polite" aria-atomic="true" data-testid="private-scan-state">
         <p>{t('scan.checkpoint.network', { network: configuredChain?.name ?? String(chainId) })}</p>
-        <p>{t(PRIVATE_SCAN_STATUS_KEYS[displayedPrivateStatus], { block: checkpointBlock?.toString() ?? '' })}</p>
+        {sessionOnly
+          ? <p>{t(SESSION_ONLY_STATUS_KEYS[privateStatus === 'completed' && sessionBlock === undefined ? 'paused' : privateStatus], { block: sessionBlock?.toString() ?? '' })}</p>
+          : <p>{t(PRIVATE_SCAN_STATUS_KEYS[displayedPrivateStatus], { block: checkpointBlock?.toString() ?? '' })}</p>}
         {checkpointBlock !== undefined && <p>{t('scan.checkpoint.last', { block: checkpointBlock.toString() })}</p>}
         {savedPrivateState !== undefined && <p>{t('scan.checkpoint.saved', { count: String(savedPrivateState.matches.length) })}</p>}
         {savedPrivateState?.matchesTruncated === true && <Notice kind="warn">{t('scan.checkpoint.matchesTruncated')}</Notice>}
