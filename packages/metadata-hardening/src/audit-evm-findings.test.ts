@@ -6,8 +6,8 @@ import { describe, expect, it } from 'vitest';
 import { buildDirectPayment, type DirectPaymentInput } from './direct.js';
 import { assertOnlyAllowedTxFields } from './gas.js';
 import { MetadataHardeningError } from './guard.js';
-import { planRelease, type ReleaseOptions } from './release.js';
-import { alignedScanRange, dedupeLogs, pruneSeen, type AlignedScanOptions } from './scan.js';
+import { planRelease, RelayerPinning, validateRelayerUrls, type ReleaseOptions } from './release.js';
+import { alignedScanRange, dedupeLogs, pruneSeen, validateRpcRoles, type AlignedScanOptions } from './scan.js';
 import { CANONICAL_ANNOUNCER } from './tags.js';
 import { constRng, seededRng } from './testutil.testutil.js';
 
@@ -391,5 +391,70 @@ describe('EV-7 planRelease: every release leaves the relayer its minimum deadlin
     const plan = planRelease([sweep], base, seededRng(2));
     expect(reads).toBe(1);
     expect(plan[0]?.status).toBe('scheduled');
+  });
+});
+
+describe('EV-9 RPC roles and relayers are told apart by host, not by full URL', () => {
+  /** Pairs that reach one host: scheme, port and path differ, or the host is spelled another way. */
+  const SAME_HOST: readonly (readonly [string, string])[] = [
+    ['https://rpc.example/v2/key-a', 'https://rpc.example/v2/key-b'], // two API keys on one provider host
+    ['https://RPC.Example/a', 'https://rpc.example/a'], // case only
+    ['https://RPC.Example/a', 'https://rpc.example/b'], // case and path
+    ['https://rpc.example./a', 'https://rpc.example/a'], // one trailing dot
+    ['https://Rpc.Example./a', 'https://rpc.example/b'],
+    ['https://rpc.example:8443/a', 'https://rpc.example/a'], // port
+    ['http://127.0.0.1:8545', 'http://localhost:8546'], // loopback aliases
+    ['http://127.1:8545', 'http://127.0.0.1:8545/x'],
+    ['http://[::1]:8545', 'http://localhost:8545'],
+    ['https://localhost./rpc', 'http://127.0.0.1:1'],
+    ['https://node.localhost/a', 'http://localhost:8545'],
+    ['https://0x7f.1/a', 'https://127.0.0.2/b'],
+    ['https://[::ffff:127.0.0.1]/a', 'http://localhost:8545'],
+    ['https://0.0.0.0/a', 'https://[::]/b'],
+  ];
+  /** Pairs on different hosts, including names that only look like loopback or like each other. */
+  const OTHER_HOST: readonly (readonly [string, string])[] = [
+    ['https://scan.example/v2/k', 'https://query.example/v2/k'],
+    ['https://a.example', 'https://a.example.example'],
+    ['https://localhost.example', 'http://localhost:8545'],
+    ['https://notlocalhost', 'http://localhost:8545'],
+    ['https://127.0.0.1.example', 'http://127.0.0.1:8545'],
+    ['https://[2001:db8::1]', 'http://[::1]:8545'],
+  ];
+  it('validateRpcRoles: two endpoints on one host are not separated, either way round', () => {
+    for (const [scan, query] of SAME_HOST) {
+      expect(validateRpcRoles(31337, { scan, query }).separated, `${scan} | ${query}`).toBe(false);
+      expect(validateRpcRoles(31337, { scan: query, query: scan }).separated, `${query} | ${scan}`).toBe(false);
+    }
+  });
+  it('validateRpcRoles: different hosts are separated, and the normalised URLs come back unchanged', () => {
+    for (const [scan, query] of OTHER_HOST) {
+      expect(validateRpcRoles(31337, { scan, query }).separated, `${scan} | ${query}`).toBe(true);
+    }
+    expect(validateRpcRoles(31337, { scan: 'https://Scan.example./v2/k/', query: 'https://query.example/v2/k' })).toEqual({
+      scan: 'https://scan.example./v2/k',
+      query: 'https://query.example/v2/k',
+      separated: true,
+    });
+  });
+  it('validateRelayerUrls and RelayerPinning refuse two URLs on one host, so failover always changes host', () => {
+    for (const [a, b] of SAME_HOST) {
+      expect(codeOf(() => validateRelayerUrls([a, b])), `${a} | ${b}`).toBe('INVALID_INPUT');
+      expect(codeOf(() => new RelayerPinning(['https://other.example', a, b]))).toBe('INVALID_INPUT');
+    }
+    for (const pair of OTHER_HOST) expect(validateRelayerUrls(pair)).toHaveLength(2);
+    const pin = new RelayerPinning(['https://r1.example/a', 'https://r2.example/a'], seededRng(4));
+    const first = pin.assign('s');
+    expect(new URL(pin.failover('s', true)).hostname).not.toBe(new URL(first).hostname);
+  });
+  it('error text names no host', () => {
+    let err: unknown;
+    try {
+      validateRelayerUrls(['https://secret-relay.example/a', 'https://secret-relay.example/b']);
+    } catch (e) {
+      err = e;
+    }
+    expect(err).toBeInstanceOf(MetadataHardeningError);
+    expect((err as Error).message).not.toMatch(/secret|relay\.example/);
   });
 });

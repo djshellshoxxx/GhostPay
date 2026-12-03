@@ -6,7 +6,16 @@ import {
   requireInput,
   type RandomSource,
 } from './guard.js';
-import { copyDataArray, fail, findNonPlainMember, isRecord, requireArray, requireFunction, requireRecord } from './validate.js';
+import {
+  copyDataArray,
+  fail,
+  findNonPlainMember,
+  hostIdentity,
+  isRecord,
+  requireArray,
+  requireFunction,
+  requireRecord,
+} from './validate.js';
 
 /** Subset of an `eth_getLogs` filter relevant to privacy checks. */
 export interface LogFilterLike {
@@ -421,18 +430,25 @@ export function roleForRequest(
 export interface RpcRoles {
   readonly scan: string;
   readonly query: string;
-  /** False when both roles share one endpoint: no separation achieved. */
+  /**
+   * False when both roles reach one host: no separation achieved. Hosts are compared by name, not
+   * by URL: case, one trailing dot, scheme, port and path are ignored, and all loopback names
+   * (`localhost`, 127.0.0.0/8, `[::1]`, ...) are one host.
+   */
   readonly separated: boolean;
 }
 
 /**
  * MH-NET-1 R1: validates `{scan, query}` for a chain. Does NOT hide the IP from either provider;
  * a provider that sees both IPs can still join them. Errors never contain the URLs.
+ *
+ * @remarks `separated` is judged on the hostname alone, without DNS: two names of one provider (a
+ * sub-domain, a CNAME, a name and its IP literal) still count as separated.
  */
 export function validateRpcRoles(chainId: number, cfg: { scan: string; query: string }): RpcRoles {
   assertTestnetChain(chainId);
   requireRecord(cfg, 'rpc config');
   const scan = parseEndpoint(cfg.scan);
   const query = parseEndpoint(cfg.query);
-  return { scan, query, separated: scan !== query };
+  return { scan, query, separated: hostIdentity(scan) !== hostIdentity(query) };
 }

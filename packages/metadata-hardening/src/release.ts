@@ -9,7 +9,7 @@ import {
   shuffle,
   type RandomSource,
 } from './guard.js';
-import { fail, isRecord, requireArray, requireRecord } from './validate.js';
+import { fail, hostIdentity, isRecord, requireArray, requireRecord } from './validate.js';
 
 /** A sweep waiting to be released. */
 export interface PendingSweep {
@@ -186,7 +186,12 @@ const MAX_PINS = 4096;
 
 /**
  * MH-REL-4 R1: validates a relayer URL list (1..8 entries, https or loopback http, no credentials,
- * no duplicates).
+ * each on its own host).
+ *
+ * @remarks Hosts are compared by name, not by URL: two entries that differ only in case, one
+ * trailing dot, scheme, port or path, or that are both loopback names, are one host and are
+ * refused, so a failover always moves to another host. Syntactic only, without DNS: two names of
+ * one operator still pass.
  *
  * @returns Normalised URLs.
  */
@@ -194,7 +199,7 @@ export function validateRelayerUrls(urls: readonly string[]): string[] {
   requireArray(urls, 'relayer list', MAX_RELAYERS, 'INVALID_INPUT');
   requireInput(urls.length >= 1, 'relayer list must have 1..8 entries');
   const out = urls.map((u) => parseEndpoint(u));
-  requireInput(new Set(out).size === out.length, 'duplicate relayer URL');
+  requireInput(new Set(out.map((u) => hostIdentity(u))).size === out.length, 'relayer URLs must be on different hosts');
   return out;
 }
 

@@ -80,6 +80,30 @@ export function isLoopbackHost(hostname: string): boolean {
   return hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '[::1]';
 }
 
+/** Stands for every loopback host in {@link hostIdentity}: `<` is a forbidden host code point, so no hostname equals it. */
+const LOOPBACK_IDENTITY = '<loopback>';
+/** 127.0.0.0/8 and 0.0.0.0, as the URL parser writes every IPv4 spelling (`127.1`, `0x7f.1`, `2130706433`). */
+const LOOPBACK_IPV4 = /^(?:127\.\d{1,3}\.\d{1,3}\.\d{1,3}|0\.0\.0\.0)$/;
+/** `[::1]`, `[::]` and IPv4-mapped 127.0.0.0/8 (`[::ffff:7fxx:xxxx]`), as the URL parser writes IPv6. */
+const LOOPBACK_IPV6 = /^\[(?:::1?|::ffff:7f[0-9a-f]{2}:[0-9a-f]{1,4})\]$/;
+
+/**
+ * Host identity of an endpoint that `parseEndpoint` accepted: its hostname (the URL parser has
+ * lowercased it and written every IPv4 and IPv6 spelling one way) without one trailing dot, with
+ * every loopback name (`localhost`, `*.localhost`, 127.0.0.0/8, `0.0.0.0`, `[::1]`, `[::]`,
+ * IPv4-mapped loopback) folded into one value. Scheme, port and path are ignored: two endpoints
+ * with one identity reach one host.
+ *
+ * @remarks Syntactic only, no DNS: two names of one provider (a sub-domain, a CNAME, a name and
+ * its IP literal) still get different identities.
+ */
+export function hostIdentity(endpoint: string): string {
+  const name = new URL(endpoint).hostname;
+  const host = name.endsWith('.') ? name.slice(0, -1) : name;
+  const loopback = host === 'localhost' || host.endsWith('.localhost') || LOOPBACK_IPV4.test(host) || LOOPBACK_IPV6.test(host);
+  return loopback ? LOOPBACK_IDENTITY : host;
+}
+
 /** Largest `uint256` value (EVM amount ceiling). */
 export const UINT256_MAX = (1n << 256n) - 1n;
 
