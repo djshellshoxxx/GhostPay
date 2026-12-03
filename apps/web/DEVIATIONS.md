@@ -111,6 +111,9 @@ wallet, a real chain or a real RPC provider; all of that is mocked.
     A mismatch blocks payment. Tax is rounded half-up from the percentage.
 18. Settings (incl. RPC URLs that may contain provider keys) are stored in `localStorage` as plain text and the Settings page says so. No key
     material is ever stored; an e2e test inspects localStorage, sessionStorage, IndexedDB and cookies.
+    TM4: an RPC endpoint the user marks "this session only" is held in page memory and omitted from `localStorage`; URLs that look like
+    they carry a provider key are flagged (heuristic, false negatives possible) and, like session-only endpoints, are never included in a
+    settings export. A stored key-like URL is flagged but never dropped silently.
 
 ## Hardening notes
 19. `public/_headers` is the real header policy. Neither `vite preview` nor the unit tests apply it, so e2e exercises the **meta** CSP (same
