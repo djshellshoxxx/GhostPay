@@ -88,6 +88,10 @@ describe('RPC endpoints in a settings transfer are https only (bug hunt 2026-12-
   it('refuses the whole transfer: one wss entry among https entries applies nothing', () => {
     expect(code(() => parse(v2({ rpcUrls: { '1': 'https://eth.example/', '84532': 'wss://base.example/' } })))).toBe('SETTINGS_RPC_SCHEME');
   });
+  it.each(['rpcUrls', 'rpcUrlsSecondary'] as const)('refuses a %s entry the injected validator turns into wss: the package floor is https only', (section) => {
+    const toWss: DeviceSettingsOptions = { ...options, validateRpcUrl: (u) => u.replace(/^https:/, 'wss:') };
+    rejects(v2({ [section]: { '84532': 'https://base.example/' } }), toWss);
+  });
   it('still accepts https RPC endpoints', () => {
     expect(parse(v2({ rpcUrlsSecondary: { '84532': 'https://two.example/' } })).rpcUrlsSecondary).toEqual({ '84532': 'https://two.example/' });
   });
