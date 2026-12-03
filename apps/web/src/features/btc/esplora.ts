@@ -269,8 +269,10 @@ export class EsploraClient {
   private async request(path: string, init: RequestInit, signal: AbortSignal | undefined, max: number): Promise<{ readonly text: string; readonly bytes: number }> {
     // boundedRequest refuses an already-cancelled operation before dispatch and settles at the deadline even when an
     // injected fetch or body reader ignores abort.
+    // A shared block budget spent to exactly zero is invalid data, as on main, not a transport failure.
+    if (max < 1) return bad();
     try {
-      const response = await boundedRequest(this.fetchFn, `${this.baseUrl}${path}`, init, { timeoutMs: this.timeoutMs, maxBytes: max, signal });
+      const response = await boundedRequest(this.fetchFn, `${this.baseUrl}${path}`, init, { timeoutMs: this.timeoutMs, maxBytes: max, signal, readErrorBody: false });
       if (!response.ok) throw new EsploraHttpError(response.status);
       return { text: new TextDecoder().decode(response.body), bytes: response.body.byteLength };
     } catch (e) {

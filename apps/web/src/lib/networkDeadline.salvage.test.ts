@@ -78,3 +78,19 @@ describe('indexer transport cancellation', () => {
     expect(cancel).toHaveBeenCalled();
   });
 });
+
+describe('review fixes: no reclassification or lost replies', () => {
+  it('returns an Esplora HTTP error by status without reading a stalled error body', async () => {
+    vi.useFakeTimers();
+    const { EsploraClient, EsploraHttpError } = await import('../features/btc/esplora');
+    const cancel = vi.fn(() => never<void>());
+    const reader = { read: () => never<ReadableStreamReadResult<Uint8Array>>(), cancel, releaseLock: () => undefined };
+    const response = { ok: false, status: 502, headers: new Headers(), body: { getReader: () => reader, cancel } } as unknown as Response;
+    const c = new EsploraClient({ baseUrl: 'https://esplora.test/api', fetchFn: () => Promise.resolve(response), timeoutMs: 50 });
+    let caught: unknown;
+    void c.tipHeight().catch((e: unknown) => { caught = e; });
+    await vi.advanceTimersByTimeAsync(1);
+    expect(caught).toBeInstanceOf(EsploraHttpError);
+    expect(cancel).toHaveBeenCalled();
+  });
+});
