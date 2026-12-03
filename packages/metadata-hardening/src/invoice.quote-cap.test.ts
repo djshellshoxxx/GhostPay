@@ -19,6 +19,8 @@ describe('coarsenQuoteTimestamp refuses a time past the latest invoice time', ()
   it('past the cap: LIMIT_EXCEEDED, like coarsenExpiry', () => {
     expect(codeOf(() => coarsenQuoteTimestamp(MAX + 1, MAX + 1, opts))).toBe('LIMIT_EXCEEDED');
     expect(codeOf(() => coarsenQuoteTimestamp(2 ** 52, 2 ** 52, { chainId: 31337, gridSec: 7 }))).toBe('LIMIT_EXCEEDED');
+    // MAX + 1 rounds down to MAX - 4 on a 7 s grid: the input is refused, not the rounded result.
+    expect(codeOf(() => coarsenQuoteTimestamp(MAX + 1, MAX + 1, { chainId: 31337, gridSec: 7 }))).toBe('LIMIT_EXCEEDED');
   });
   it('at the cap and below: rounded down as before', () => {
     expect(coarsenQuoteTimestamp(MAX, MAX, opts)).toBe(MAX - (MAX % 3600));

@@ -1,9 +1,12 @@
 // Re-verification (2026-12-03): two helpers still read a caller field several times, so a getter
 // could pass the check with one value and act with another. Each field is now read once.
 import { describe, expect, it } from 'vitest';
-import type { RandomSource } from './guard.js';
+import { addAmountNoise, assertSingleAmountMode } from './amounts.js';
+import { deriveInvoiceKeys, publicKeyHex } from './derive.js';
+import { MetadataHardeningError, type RandomSource } from './guard.js';
 import { alignedScanRange } from './scan.js';
 import { encodeViewTagByte, viewTagAccepts, type TagMode } from './tags.js';
+import { SEED, seededRng } from './testutil.testutil.js';
 
 const fill = (byte: number): RandomSource => ({
   getRandomValues: <T extends ArrayBufferView | null>(b: T): T => {
@@ -42,3 +45,38 @@ describe('alignedScanRange reads each option once', () => {
     expect(plan.toBlock).toBe(20_000);
   });
 });
+
+// Second re-verification (2026-12-03): the same getter class in amounts.ts and derive.ts.
+describe('amount options are read once', () => {
+  it('a maxBps getter cannot pass the 0..100 check and then widen the noise', () => {
+    let n = 0;
+    const opts = { chainId: 31337, get maxBps() { return ++n <= 3 ? 100 : 1e6; } };
+    const r = addAmountNoise(1_000_000n, opts, seededRng(7));
+    expect(r.surplus).toBeLessThanOrEqual(10_000n); // 1 % of 1_000_000
+    expect(n).toBe(1);
+  });
+  it('assertSingleAmountMode decides on the flags it checked', () => {
+    const next = sequence<boolean>([true], false);
+    const opts = { get rounding() { return next(); }, noise: true };
+    expect(() => assertSingleAmountMode(opts)).toThrow(MetadataHardeningError);
+  });
+});
+
+describe('publicKeyHex hexes the intrinsic bytes', () => {
+  const real = deriveInvoiceKeys(SEED, 0).keys.spendingPublicKey;
+  const hex = Array.from(real, (b) => b.toString(16).padStart(2, '0')).join('');
+  it('a subclass length getter cannot make three bytes pass as 33', () => {
+    class Fake extends Uint8Array {
+      public override get length(): number {
+        return 33;
+      }
+    }
+    expect(() => publicKeyHex(new Fake([1, 2, 3]) as never)).toThrow(MetadataHardeningError);
+  });
+  it('an own iterator cannot change the bytes that are printed', () => {
+    const k = Uint8Array.from(real);
+    Object.defineProperty(k, Symbol.iterator, { value: function* () { yield 0xde; yield 0xad; } });
+    expect(publicKeyHex(k as never)).toBe(hex);
+  });
+});
+

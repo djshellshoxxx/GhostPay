@@ -272,9 +272,12 @@ function scanMarkup(markup: string, state: ScanState, splitNoscript: boolean): b
     if (isEnd) continue;
     if (attrs.srcdoc === true) unmodelled(); // a nested document, entity-encoded
     if (attrs.referrerpolicy !== undefined && asciiLower(attrs.referrerpolicy) !== 'no-referrer') out.push({ index: state.index, reason: 'REFERRER_POLICY' });
-    if (name === 'meta' && attrs.name !== undefined && asciiLower(attrs.name) === 'referrer' && attrs.content !== undefined && attrs.content !== '') {
+    if (name === 'meta' && attrs.name !== undefined && attrs.content !== undefined && attrs.content !== '') {
+      // The parser decodes character references in the name and this lint does not, so a name
+      // holding `&` counts as `referrer` (fail closed).
+      const metaName = asciiLower(attrs.name);
       const policy = asciiLower(attrs.content);
-      if (policy !== 'no-referrer' && policy !== 'never') out.push({ index: state.index, reason: 'REFERRER_POLICY' });
+      if ((metaName === 'referrer' || metaName.includes('&')) && policy !== 'no-referrer' && policy !== 'never') out.push({ index: state.index, reason: 'REFERRER_POLICY' });
     }
     if ((name === 'button' || name === 'input') && attrs.formtarget !== undefined && opensNewContext(attrs.formtarget)) {
       out.push({ index: state.index, reason: 'FORM_TARGET' });

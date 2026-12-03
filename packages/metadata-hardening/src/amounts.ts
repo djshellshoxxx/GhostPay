@@ -80,8 +80,9 @@ export function addAmountNoise(amount: bigint, opts: NoiseOptions, rng?: RandomS
   assertTestnetChain(opts.chainId);
   requireBigint(amount, 'amount');
   requireInput(amount > 0n && amount <= UINT256_MAX, 'amount must be positive');
-  requireInput(Number.isInteger(opts.maxBps) && opts.maxBps >= 0 && opts.maxBps <= 100, 'noise bound must be 0..100 bps');
-  const max = (amount * BigInt(opts.maxBps)) / 10_000n;
+  const maxBps = opts.maxBps; // read once: a getter must not pass the check and then widen the bound
+  requireInput(Number.isInteger(maxBps) && maxBps >= 0 && maxBps <= 100, 'noise bound must be 0..100 bps');
+  const max = (amount * BigInt(maxBps)) / 10_000n;
   // Decided before the draw, so the same input always fails the same way (CR-6).
   if (amount + max > UINT256_MAX) throw new MetadataHardeningError('LIMIT_EXCEEDED', 'amount with noise could exceed uint256');
   const surplus = randomBelow(max + 1n, rng);
@@ -101,8 +102,10 @@ export function isPaid(net: bigint, required: bigint): boolean {
 /** MH-AMT-1 vs MH-AMT-2: pick one. */
 export function assertSingleAmountMode(opts: { rounding: boolean; noise: boolean }): void {
   requireRecord(opts, 'options');
-  requireInput(typeof opts.rounding === 'boolean' && typeof opts.noise === 'boolean', 'flags must be booleans');
-  if (opts.rounding && opts.noise) {
+  const rounding: unknown = opts.rounding; // each flag read once, so the check and the decision agree
+  const noise: unknown = opts.noise;
+  requireInput(typeof rounding === 'boolean' && typeof noise === 'boolean', 'flags must be booleans');
+  if (rounding && noise) {
     throw new MetadataHardeningError('CONFLICT', 'amount rounding and amount noise cannot both be on');
   }
 }

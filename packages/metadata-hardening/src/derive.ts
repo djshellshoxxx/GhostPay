@@ -303,8 +303,8 @@ export function deriveInvoiceKeyRange(
   }
 }
 
-/** Hex form of a public key, for tests and display. */
+/** Hex form of a public key, for tests and display. Reads the intrinsic length and bytes once. */
 export function publicKeyHex(k: CompressedPoint): string {
-  requireInput(isBytes(k) && k.length === 33, 'public key must be 33 bytes');
-  return bytesToHex(Uint8Array.from(k));
+  requireInput(isBytes(k) && bytesLength(k) === 33, 'public key must be 33 bytes');
+  return bytesToHex(snapshotBytes(k));
 }

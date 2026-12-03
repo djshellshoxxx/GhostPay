@@ -167,6 +167,7 @@ const ANCHOR_CORPUS = [
   '<link rel="stylesheet" href="/c.css" referrerpolicy="strict-origin"><img referrerpolicy="no-referrer" referrerpolicy="unsafe-url">',
   '<head><meta name="referrer" content="unsafe-url"><meta name="REFERRER" content="never"><meta name="referrer" content=""><meta name="description" content="origin"><meta name="referrer"></head><a href="/" target="_blank" rel="noopener noreferrer">x</a>',
   '<p>t</p><meta name=referrer content=Origin referrerpolicy=unsafe-url><meta name="referrer" content="no-referrer" content="always">',
+  '<meta name="&#114;eferrer" content="unsafe-url"><meta name="&#x52;EFERRER" content="no-referrer"><meta name="refe&#x72;rer" content="origin">',
   '<form rel="noopener noreferrer" action="/f"><button formtarget="_blank">a</button><input type="submit" formtarget="_self"><input type="image" formtarget="W"><button formtarget="">c</button></form><div formtarget="_blank"></div>',
 ];
 /**

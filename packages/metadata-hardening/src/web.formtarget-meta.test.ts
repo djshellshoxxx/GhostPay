@@ -47,3 +47,13 @@ describe('findUnsafeAnchors: <meta name="referrer">', () => {
       expect(findUnsafeAnchors(html), html).toEqual([]);
   });
 });
+
+describe('findUnsafeAnchors: a character reference in a meta name fails closed', () => {
+  it('the parser decodes the name, so any meta name holding & is treated as referrer', () => {
+    for (const name of ['&#114;eferrer', '&#x52;EFERRER', 'refe&#x72;rer', '&amp;'])
+      expect(findUnsafeAnchors(`<meta name="${name}" content="unsafe-url">`), name).toEqual([{ index: 0, reason: 'REFERRER_POLICY' }]);
+    expect(findUnsafeAnchors('<meta name="&#114;eferrer" content="no-referrer">')).toEqual([]);
+    expect(findUnsafeAnchors('<meta name="&#114;eferrer" content="">')).toEqual([]);
+  });
+});
+
