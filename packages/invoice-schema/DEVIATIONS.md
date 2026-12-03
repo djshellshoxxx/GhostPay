@@ -22,6 +22,10 @@
    a `SchemaError` (reachable only by someone who knows the passphrase).
 9. **Passphrase minimum** is the keystore's value (10) but counted in Unicode code points after NFKC, where the keystore
    counts UTF-16 units of the raw string; so NFKC-equivalent inputs always get the same verdict. Upper cap 1024 UTF-8 bytes.
+   On **encode** the minimum also applies to the characters as typed: `encodeFragment` refuses a passphrase whose raw or
+   NFKC form has fewer than 10 code points (2026-12-03). NFKC can expand one typed character, for example U+FDFA into 18
+   code points, which would otherwise count as a long passphrase. Decoding keeps the NFKC-only rule, so links made before
+   this change still open.
 10. **Errors after authentication are specific.** Only the GCM failure is collapsed into `WrongPassphraseError`; UTF-8,
     JSON, canonical and schema errors after a successful decrypt keep their own types because reaching them already
     requires the passphrase, so they are not an oracle for guessing it.

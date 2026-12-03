@@ -544,3 +544,26 @@ describe('passphrase fuzzing', () => {
     );
   });
 });
+
+describe('typed passphrase length on encode (NFKC expansion is not typed length)', () => {
+  // U+FDFA is one typed character that NFKC expands to 18 code points.
+  const EXPANDS = 'ﷺ';
+
+  it.each([EXPANDS, `${EXPANDS}${EXPANDS}`, `abcdefgh${EXPANDS}`])('refuses %j on encode as too short', async (passphrase) => {
+    expect(Array.from(passphrase.normalize('NFKC')).length).toBeGreaterThanOrEqual(10);
+    await expect(pwEncode(sampleSigned(), passphrase)).rejects.toBeInstanceOf(PassphrasePolicyError);
+  });
+
+  it('still accepts ten typed characters, including ones that NFKC changes', async () => {
+    for (const passphrase of ['abcdefghij', 'ＡＢＣＤＥＦＧＨＩＪ', `abcdefghi${EXPANDS}`]) {
+      const f = await pwEncode(sampleSigned(), passphrase);
+      expect((await parseFragment(f, { passphrase })).passphraseProtected).toBe(true);
+    }
+  });
+
+  it('a link made with an expanding passphrase before this check still opens', async () => {
+    const s = sampleSigned();
+    const f = craft({ plaintext: enc(canonicalize({ inv: s.invoice, sig: s.signature })), passphrase: EXPANDS });
+    expect((await parseFragment(f, { passphrase: EXPANDS })).invoice).toEqual(s.invoice);
+  });
+});
