@@ -40,38 +40,56 @@ const TYPED_PROTO = Reflect.getPrototypeOf(Uint8Array.prototype) as object;
 
 /**
  * Intrinsic getters captured at load, never read off the (possibly attacker-shaped) view or buffer:
- * `%TypedArray%.prototype.buffer`, `ArrayBuffer.prototype.detached`, and `byteLength` (fallback for
- * engines without `detached`; it is 0 for a detached view where `fill` would throw).
+ * `%TypedArray%.prototype.buffer`, `ArrayBuffer.prototype.detached`, and `ArrayBuffer.prototype.byteLength` (fallback
+ * for engines without `detached`: a detached buffer reads 0).
  */
 /* eslint-disable @typescript-eslint/unbound-method -- getters, only ever invoked via .call(...) */
 const TYPED_BUFFER = Object.getOwnPropertyDescriptor(TYPED_PROTO, 'buffer')?.get as ((this: Uint8Array) => unknown) | undefined;
 const AB_DETACHED = Object.getOwnPropertyDescriptor(ArrayBuffer.prototype, 'detached')?.get as ((this: unknown) => unknown) | undefined;
-const TYPED_BYTE_LENGTH = Object.getOwnPropertyDescriptor(TYPED_PROTO, 'byteLength')?.get as ((this: Uint8Array) => number) | undefined;
+const AB_BYTE_LENGTH = Object.getOwnPropertyDescriptor(ArrayBuffer.prototype, 'byteLength')?.get as ((this: unknown) => number) | undefined;
 /* eslint-enable @typescript-eslint/unbound-method */
 
 /**
- * True only when the view's buffer was really detached (transferred). An out-of-bounds view of a still
- * attached resizable buffer also reads `byteLength` 0 but still holds secret bytes, so it is NOT skipped:
- * `fill` throws on it and the error is reported. A non-TypedArray returns false (so `fill` throws).
+ * True only when the view's buffer was really detached (transferred). Called only AFTER `fill` threw, so a live view's
+ * `.buffer` is never read (reading it makes V8 move a small on-heap typed array off-heap, leaving the original bytes
+ * unzeroed). An out-of-bounds view of a still attached resizable buffer is NOT detached: `fill` throws on it and the
+ * error is reported. Without `ArrayBuffer.prototype.detached`, a buffer of byteLength 0 counts as detached (a resizable
+ * buffer shrunk to 0 is then indistinguishable from it).
  */
 function isDetachedView(b: Uint8Array): boolean {
-  if (TYPED_BUFFER !== undefined && AB_DETACHED !== undefined) {
-    let buf: unknown;
-    try {
-      buf = TYPED_BUFFER.call(b);
-    } catch {
-      return false;
-    }
-    try {
-      return AB_DETACHED.call(buf) === true;
-    } catch {
-      return false; // e.g. SharedArrayBuffer: never detached
-    }
+  if (TYPED_BUFFER === undefined) return false;
+  let buf: unknown;
+  try {
+    buf = TYPED_BUFFER.call(b);
+  } catch {
+    return false; // not a typed array
   }
-  return TYPED_BYTE_LENGTH !== undefined && TYPED_BYTE_LENGTH.call(b) === 0;
+  try {
+    if (AB_DETACHED !== undefined) return AB_DETACHED.call(buf) === true;
+    return AB_BYTE_LENGTH !== undefined && AB_BYTE_LENGTH.call(buf) === 0;
+  } catch {
+    return false; // e.g. SharedArrayBuffer: never detached
+  }
 }
 
 export const noop = (): void => undefined;
+
+/** `Promise.prototype.then` captured at load: it works on a promise of any realm and ignores a replaced own `then`. */
+// eslint-disable-next-line @typescript-eslint/unbound-method -- only ever invoked via .call(promise, ...)
+const PROMISE_THEN = Promise.prototype.then;
+
+/**
+ * Swallows the later rejection of a promise that a misused sync API abandons (audit L-4). Only a genuine promise of any
+ * realm is touched, through the intrinsic `then`; a non-promise thenable's own `then()` is never called (it could start
+ * lazy work). A thenable that wraps a running promise is the caller's responsibility.
+ */
+export function swallowIfPromise(r: unknown): void {
+  try {
+    void PROMISE_THEN.call(r as Promise<unknown>, undefined, noop);
+  } catch {
+    /* not a genuine promise of any realm: never call a foreign then() */
+  }
+}
 
 export function isThenable(v: unknown): v is PromiseLike<unknown> {
   return (
@@ -99,9 +117,11 @@ export function wipe(...buffers: readonly (Uint8Array | null | undefined)[]): vo
   for (const b of buffers) {
     if (b === null || b === undefined) continue;
     try {
-      if (isDetachedView(b)) continue; // nothing left to wipe after a transfer
       TYPED_FILL.call(b, 0);
     } catch (e) {
+      // A detached (transferred) view holds nothing to wipe and `fill` throws on it; checked only after the fill
+      // failed, so a live view's .buffer is never read.
+      if (isDetachedView(b)) continue;
       // Keep going so every later buffer is still zeroed; report the first failure afterwards.
       if (!failed) firstError = e;
       failed = true;
@@ -176,7 +196,10 @@ export class SecretBox {
     }
     const label = SecretBox.checkLabel(opts.label);
     const bytes = new Uint8Array(length);
-    (opts.rng ?? globalThis.crypto).getRandomValues(bytes);
+    const rng: RandomSource | undefined = opts.rng ?? globalThis.crypto;
+    // Fail closed with a typed error where Web Crypto is missing (never fall back to a weaker source).
+    if (typeof rng?.getRandomValues !== 'function') throw new SecretBoxError('INVALID_INPUT', 'no secure random source available');
+    rng.getRandomValues(bytes);
     return new SecretBox(bytes, label);
   }
 
@@ -213,7 +236,9 @@ export class SecretBox {
    * @param fn Must not return a promise: the copy would be wiped before the awaited code ran.
    * @returns The value of `fn`.
    * @throws SecretBoxError ASYNC_IN_SYNC_USE if `fn` returns a thenable (the work has already
-   *   started and cannot be cancelled; its later rejection is swallowed, its result is lost);
+   *   started and cannot be cancelled; the later rejection of a genuine promise, of any realm, is swallowed and its
+   *   result is lost; a non-promise thenable's `then()` is never called, so a thenable wrapping a running promise is
+   *   the caller's responsibility);
    *   DISPOSED if disposed.
    * @security Do not keep a reference to the lent view; it is zero after return.
    */
@@ -224,14 +249,8 @@ export class SecretBox {
       if (isThenable(r)) {
         // The async body already started and may still reject; swallow that rejection so the
         // only observable failure is the ASYNC_IN_SYNC_USE error below (audit L-4).
-        // Only a genuine Promise is touched: calling then() on an arbitrary thenable would start a lazy one.
-        if (r instanceof Promise) {
-          try {
-            r.then(undefined, noop);
-          } catch {
-            /* a throwing `then` is ignored; we are about to throw anyway */
-          }
-        }
+        // Only a genuine promise (any realm) is touched, via the intrinsic then; see swallowIfPromise.
+        swallowIfPromise(r);
         throw new SecretBoxError('ASYNC_IN_SYNC_USE', 'use() callback returned a promise; use useAsync()');
       }
       return r;

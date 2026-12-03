@@ -1,4 +1,4 @@
-import { SecretBox, SecretBoxError, isThenable, noop, wipe } from './secretBox.js';
+import { SecretBox, SecretBoxError, isThenable, swallowIfPromise, wipe } from './secretBox.js';
 
 /**
  * Collects temporary secret buffers and boxes so one `close()` wipes all of them, on success and on
@@ -94,7 +94,8 @@ export class SecretScope {
  * Runs a synchronous `fn` with a fresh {@link SecretScope} and closes it in `finally`.
  *
  * @throws SecretBoxError ASYNC_IN_SYNC_USE if `fn` returns a thenable (the scope would close before
- *   the awaited work ran); use {@link withScopeAsync}.
+ *   the awaited work ran); use {@link withScopeAsync}. The later rejection of a genuine promise (any realm) is
+ *   swallowed; a non-promise thenable's `then()` is never called.
  */
 export function withScope<T>(fn: (scope: SecretScope) => T): T {
   const scope = new SecretScope();
@@ -104,14 +105,8 @@ export function withScope<T>(fn: (scope: SecretScope) => T): T {
     if (isThenable(result)) {
       // The async body already started and may still reject (e.g. DISPOSED from track() on the closed
       // scope); swallow that so the only observable failure is ASYNC_IN_SYNC_USE (audit L-4).
-      // Only a genuine Promise is touched: calling then() on an arbitrary thenable would start a lazy one.
-      if (result instanceof Promise) {
-        try {
-          result.then(undefined, noop);
-        } catch {
-          /* a throwing `then` is ignored; we are about to throw anyway */
-        }
-      }
+      // Only a genuine promise (any realm) is touched, via the intrinsic then; see swallowIfPromise.
+      swallowIfPromise(result);
       throw new SecretBoxError('ASYNC_IN_SYNC_USE', 'withScope() callback returned a promise; use withScopeAsync()');
     }
   } catch (e) {
