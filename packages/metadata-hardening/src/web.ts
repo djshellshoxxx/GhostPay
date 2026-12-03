@@ -5,7 +5,12 @@ import { asciiLower, fail, isLoopbackHost, requireArray, requireBytes } from './
 /** Result of an anchor audit. */
 export interface UnsafeAnchor {
   readonly index: number;
-  readonly reason: 'MISSING_REL' | 'MISSING_NOREFERRER' | 'MISSING_NOOPENER';
+  /**
+   * `UNMODELLED_CONTENT`: inside `<svg>`/`<math>` the markup holds a comment, CDATA section or a
+   * raw-text element, where the HTML and foreign-content readings differ and an anchor could be
+   * hidden from this lint. Treat it as a failure to review by hand (fail closed), not as safe.
+   */
+  readonly reason: 'MISSING_REL' | 'MISSING_NOREFERRER' | 'MISSING_NOOPENER' | 'UNMODELLED_CONTENT';
 }
 
 /** Largest markup string {@link findUnsafeAnchors} accepts (UTF-16 units): a built page, not a crawl. */
@@ -91,13 +96,17 @@ function skipNonTag(s: string, lt: number): number {
 
 /** Index just after the end tag `</name` of a raw-text element, searching from `from` (ASCII case-insensitive); -1 when absent. */
 function skipRawText(s: string, from: number, name: string): number {
+  const at = findEndTag(s, from, name);
+  return at === -1 ? -1 : readAnchorAttrs(s, at + 2 + name.length, {}); // end index of the end tag, -1 when unterminated
+}
+
+/** Index of the `<` of the first appropriate end tag `</name` at or after `from` (ASCII case-insensitive); -1 when absent. */
+function findEndTag(s: string, from: number, name: string): number {
   for (let i = s.indexOf('</', from); i !== -1; i = s.indexOf('</', i + 2)) {
     const nameEnd = i + 2 + name.length;
     if (asciiLower(s.slice(i + 2, nameEnd)) !== name) continue;
     const after = s.charCodeAt(nameEnd);
-    if (isHtmlSpace(after) || after === 0x2f || after === 0x3e) {
-      return readAnchorAttrs(s, nameEnd, {}); // end index of the end tag, -1 when unterminated
-    }
+    if (isHtmlSpace(after) || after === 0x2f || after === 0x3e) return i;
   }
   return -1;
 }
@@ -111,9 +120,13 @@ function skipRawText(s: string, from: number, name: string): number {
  * and bogus comments are skipped, the content of `script`, `style`, `textarea`, `title`, `xmp`,
  * `iframe`, `noembed` and `noframes` is text, `plaintext` ends the scan, and every other tag's
  * attributes are read (so `<div title="<a target=_blank>">` holds no anchor). `index` is the
- * ordinal of the `<a>` start tag among all `<a>` start tags, as `querySelectorAll('a')` orders them.
- * Not modelled: `<noscript>` (read as markup, as with scripting disabled), foreign content
- * (`<svg>` CDATA) and script double-escape. `target` matches the `_blank` keyword exactly (ASCII
+ * ordinal of the `<a>` start tag among `<a>` start tags in SOURCE order; it can differ from
+ * `querySelectorAll('a')` order where the tree builder moves or clones anchors (table foster
+ * parenting, the adoption agency), so use it to locate a tag in the source, not in the DOM.
+ * `<noscript>` content is scanned as markup (scripting off) and the text after its end tag as
+ * well (scripting on), so both readings are covered. Inside `<svg>`/`<math>` (foreign content) a
+ * comment, CDATA section or raw-text element is reported as `UNMODELLED_CONTENT` instead of being
+ * trusted (fail closed). Not modelled: script double-escape. `target` matches the `_blank` keyword exactly (ASCII
  * case-insensitive); a value containing `&` may be a character reference and is treated as
  * `_blank` (conservative). `rel` splits on HTML whitespace only (a no-break space is not a
  * separator) and is not entity-decoded. It does not understand JSX: run it over rendered HTML.
@@ -124,15 +137,36 @@ function skipRawText(s: string, from: number, name: string): number {
 export function findUnsafeAnchors(markup: string): UnsafeAnchor[] {
   if (typeof markup !== 'string') fail('markup must be a string');
   if (markup.length > MAX_MARKUP_LENGTH) throw new MetadataHardeningError('LIMIT_EXCEEDED', 'markup is too large');
-  const out: UnsafeAnchor[] = [];
+  const state: ScanState = { index: 0, out: [] };
+  scanMarkup(markup, state, true);
+  return state.out;
+}
+
+interface ScanState {
+  index: number;
+  readonly out: UnsafeAnchor[];
+}
+
+const FOREIGN_ROOTS: ReadonlySet<string> = new Set(['svg', 'math']);
+
+/** Tokenises one markup string into `state`. `splitNoscript` is true only at the top level, so total work stays linear (at most 2n). */
+function scanMarkup(markup: string, state: ScanState, splitNoscript: boolean): void {
+  const out = state.out;
   let from = 0;
-  let index = 0;
+  // Depth of <svg>/<math> start tags not yet closed. HTML breakout is not modelled: staying in
+  // foreign mode too long only adds UNMODELLED_CONTENT findings (conservative).
+  let foreign = 0;
+  const unmodelled = (): void => {
+    const last = out[out.length - 1];
+    if (last?.reason !== 'UNMODELLED_CONTENT' || last.index !== state.index) out.push({ index: state.index, reason: 'UNMODELLED_CONTENT' });
+  };
   for (;;) {
     const lt = markup.indexOf('<', from);
     if (lt === -1) break;
     from = lt + 1;
     const c1 = markup.charCodeAt(lt + 1);
     if (c1 === 0x21 || c1 === 0x3f) {
+      if (foreign > 0) unmodelled(); // CDATA ends at "]]>" in foreign content, at ">" in HTML
       const next = skipNonTag(markup, lt);
       if (next === -1) break;
       from = next;
@@ -156,8 +190,27 @@ export function findUnsafeAnchors(markup: string): UnsafeAnchor[] {
     const end = readAnchorAttrs(markup, nameEnd, attrs);
     if (end === -1) break;
     from = end;
-    if (isEnd) continue;
+    if (isEnd) {
+      if (foreign > 0 && FOREIGN_ROOTS.has(name)) foreign--;
+      continue;
+    }
+    if (FOREIGN_ROOTS.has(name)) foreign++;
+    if (foreign > 0 && (name === 'plaintext' || name === 'noscript' || RAW_TEXT_ELEMENTS.has(name))) {
+      unmodelled(); // a raw-text element in HTML is ordinary markup in foreign content
+    }
     if (name === 'plaintext') break;
+    if (name === 'noscript' && splitNoscript) {
+      // Scripting on: the content is text up to "</noscript". Scripting off: it is markup. Scan the
+      // content as markup, then continue after the end tag, so both readings are covered.
+      const close = findEndTag(markup, end, 'noscript');
+      if (close !== -1) {
+        scanMarkup(markup.slice(end, close), state, false);
+        const after = readAnchorAttrs(markup, close + 2 + 'noscript'.length, {});
+        if (after === -1) break;
+        from = after;
+        continue;
+      }
+    }
     if (RAW_TEXT_ELEMENTS.has(name)) {
       const after = skipRawText(markup, end, name);
       if (after === -1) break;
@@ -165,7 +218,7 @@ export function findUnsafeAnchors(markup: string): UnsafeAnchor[] {
       continue;
     }
     if (name !== 'a') continue;
-    const idx = index++;
+    const idx = state.index++;
     if (attrs.target === undefined || !(attrs.target.includes('&') || asciiLower(attrs.target) === '_blank')) continue;
     if (attrs.rel === undefined) {
       out.push({ index: idx, reason: 'MISSING_REL' });
@@ -175,17 +228,18 @@ export function findUnsafeAnchors(markup: string): UnsafeAnchor[] {
     if (!tokens.includes('noreferrer')) out.push({ index: idx, reason: 'MISSING_NOREFERRER' });
     else if (!tokens.includes('noopener')) out.push({ index: idx, reason: 'MISSING_NOOPENER' });
   }
-  return out;
 }
 
 const MAX_ORIGINS = 32;
 const MAX_ORIGIN_LENGTH = 512;
-/** CSP host-source grammar: ALPHA / DIGIT / "-" labels (punycode for IDN), or a bracketed IPv6 literal. */
+/**
+ * CSP3 host-source grammar: `host-char` is ALPHA / DIGIT / "-" (punycode for IDN). An IPv6
+ * literal is not expressible: Chromium ignores `http://[::1]` with a console warning, so it is
+ * refused here (use `127.0.0.1` for a local node).
+ */
 const DNS_LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
-const IPV6_LITERAL = /^\[[0-9a-f:.]{2,45}\]$/;
 
 function isCspHost(hostname: string): boolean {
-  if (hostname.startsWith('[')) return IPV6_LITERAL.test(hostname);
   return hostname.length <= 253 && hostname.split('.').every((label) => DNS_LABEL.test(label));
 }
 
@@ -229,8 +283,10 @@ export function buildConnectSources(origins: readonly string[]): string[] {
  * connect origins; never `unsafe-inline`/`unsafe-eval`. Use the same string in `index.html` and
  * `_headers` so a test can assert identity.
  *
- * @remarks Exactly six directives, whatever the list. `base-uri` and `form-action` do not fall
- * back to `default-src`; adding them is a deployment decision outside this builder (see README).
+ * @remarks Exactly ten directives, whatever the list: the app's shipped policy
+ * (`apps/web/public/_headers`) minus `frame-ancestors`, which a `<meta>` CSP ignores and which
+ * therefore belongs in the HTTP header only. `object-src`, `base-uri`, `form-action` and
+ * `worker-src` are always present: `base-uri` and `form-action` do not fall back to `default-src`.
  */
 export function buildCsp(connectOrigins: readonly string[]): string {
   const connect = ["'self'", ...buildConnectSources(connectOrigins)].join(' ');
@@ -241,6 +297,10 @@ export function buildCsp(connectOrigins: readonly string[]): string {
     "img-src 'self' data:",
     "font-src 'self'",
     `connect-src ${connect}`,
+    "object-src 'none'",
+    "base-uri 'none'",
+    "form-action 'none'",
+    "worker-src 'self'",
   ].join('; ');
 }
 

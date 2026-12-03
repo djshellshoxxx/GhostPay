@@ -32,7 +32,7 @@ export const MH_CATALOGUE: Readonly<Record<MhId, MhEntry>> = Object.freeze({
   'MH-ANN-1': row('Standard shared announcer (scheme 1)', true, 'Scheme id does not mark GhostPay.', 'The router address as caller and the fixed 57-byte metadata layout still mark router payments.'),
   'MH-ANN-2': row('GhostPay-specific scheme id', false, 'Nothing.', 'Makes your payments easier to find and breaks compatibility with other wallets.'),
   'MH-ANN-3': row('Minimal metadata (view tag only)', false, 'Amount and token from the announcement log.', 'The token transfer itself still shows the amount.'),
-  'MH-TAG-1': row('Keep the view tag', true, 'Tag is noise without the viewing key.', 'Reveals one byte of a shared-secret hash (security margin 128 to 124 bits).'),
+  'MH-TAG-1': row('Keep the view tag', true, 'Nothing (keeps the scheme-1 default that other wallets scan).', 'Reveals one byte of a shared-secret hash (security margin 128 to 124 bits).'),
   'MH-TAG-2': row('Drop or mask the view tag', false, 'Some bits of a shared-secret hash.', 'Benefit is marginal; other wallets may not detect the payment; scanning is slower.'),
   'MH-AMT-1': row('Round quote-derived amounts', true, 'Client and quote-moment fingerprint in the amount.', 'The amount itself stays public; you overpay up to one grid step.'),
   'MH-AMT-2': row('Add random overpayment', false, 'Exact match between invoice amount and chain amount.', 'The amount stays public and in/out amounts still match across a sweep; you lose the extra.'),
@@ -53,7 +53,7 @@ export const MH_CATALOGUE: Readonly<Record<MhId, MhEntry>> = Object.freeze({
   'MH-INV-2': row('Encrypt invoice details by default', false, 'Line items and memo in partial exposure.', 'The key is in the same link: anyone with the full link can read it. Public fields stay readable.'),
   'MH-INV-3': row('Coarse invoice timestamps', false, 'Exact creation time and fixed-offset expiry pattern.', 'The hour, and the chain payment time.'),
   'MH-WEB-1': row('Strict referrer policy', true, 'The page URL and origin from third parties and RPC hosts.', 'Your IP, the Origin header on cross-origin requests, browser history of the link.'),
-  'MH-WEB-2': row('No third parties; tight connect-src', true, 'Limits where leaked data can go.', 'Bugs in the app itself; changing RPC needs a reload.'),
+  'MH-WEB-2': row('No third-party resources (2a)', true, 'Limits where leaked data can go: no third-party scripts, styles, fonts or images.', 'Bugs in the app itself. connect-src stays open to any https/wss host unless the separate tight connect-src option (2b, off by default, needs a reload after changing RPC) is configured.'),
   'MH-WEB-3': row('Subresource integrity', false, 'A host silently swapping a script.', 'A tampered index page.'),
   'MH-ID-1': row('Per-invoice meta-address and signer', false, 'Linking invoices by meta-address or signer.', 'Same payer wallet, router, shared sweep destination, or a channel carrying two invoices.'),
   'MH-ID-2': row('Per-chain keys', false, 'Linking invoices across chains.', 'Same payer wallets across chains, destination reuse, bridging, one RPC provider seeing both chains.'),
@@ -99,7 +99,10 @@ export interface HardeningReport {
 }
 
 /**
- * Spec section 6 conflict and dependency rules.
+ * Spec section 6 conflict and dependency rules that concern a settings object, plus the TAG-1/TAG-2
+ * exclusivity and tagMode consistency. Not encoded (no settings flag): MH-REL-2 vs HY-CON-5
+ * (enforced by {@link planRelease} being timing only), MH-NET-1 + MH-SCAN-2 (compose), MH-WEB-2b vs
+ * configurable RPC (2b has no flag here).
  *
  * @remarks Errors block (mutually exclusive or invalid pair); warnings are dependency notes. Every
  * id must be present as a real boolean (run {@link normalizeHardening} first to fill defaults); a
@@ -130,7 +133,9 @@ export function validateHardening(s: HardeningSettings): HardeningReport {
   if (on('MH-FEE-1') && on('MH-ANN-3')) warnings.push('Scanner must read the amount from the token transfer (unverified until read).');
   if (on('MH-ANN-2')) warnings.push('MH-ANN-2 makes your payments easier to find.');
   if (on('MH-TAG-2')) warnings.push('MH-TAG-2: other wallets may not detect the payment.');
-  if (on('MH-ID-1') && !on('MH-ID-2')) warnings.push('MH-ID-1 and MH-ID-2 share one seed derivation module.');
+  if (on('MH-ID-1')) warnings.push('MH-ID-1: a per-invoice signer defeats a pinned signer; keep the signer long-lived or accept linking.');
+  if (on('MH-REL-4')) warnings.push('MH-REL-4: the quote and the sweep must use the same relayer (stateless quotes).');
+  if (on('MH-FEE-2')) warnings.push('MH-FEE-2: the router holds token balances, a new audit scope beyond the current contract invariants.');
   if (on('MH-BTC-3')) warnings.push('MH-BTC-3 conflicts with PayJoin unless locktime stays unchanged.');
   if (on('MH-REL-2') && !on('MH-REL-1')) warnings.push('MH-REL-2 is timing only: still one tx per sweep.');
   return { errors, warnings };
@@ -165,8 +170,11 @@ export function normalizeHardening(raw: unknown): HardeningSettings {
   let tagMode = 'full';
   if (raw !== undefined && raw !== null) {
     requireRecord(raw, 'settings');
-    if (raw.enabled !== undefined) {
-      const given = raw.enabled;
+    // Own members only: an inherited `enabled` (prototype pollution elsewhere) must not switch options.
+    const ownEnabled = Object.hasOwn(raw, 'enabled') ? raw.enabled : undefined;
+    const ownTagMode = Object.hasOwn(raw, 'tagMode') ? raw.tagMode : undefined;
+    if (ownEnabled !== undefined) {
+      const given = ownEnabled;
       requireRecord(given, 'settings.enabled');
       for (const id of MH_IDS) {
         if (!Object.hasOwn(given, id) || given[id] === undefined) continue;
@@ -174,10 +182,10 @@ export function normalizeHardening(raw: unknown): HardeningSettings {
         enabled[id] = given[id];
       }
     }
-    if (raw.tagMode !== undefined) {
-      requireInput(typeof raw.tagMode === 'string', 'tagMode must be a string');
-      parseTagMode(raw.tagMode);
-      tagMode = raw.tagMode;
+    if (ownTagMode !== undefined) {
+      requireInput(typeof ownTagMode === 'string', 'tagMode must be a string');
+      parseTagMode(ownTagMode);
+      tagMode = ownTagMode;
     }
   }
   const out: HardeningSettings = Object.freeze({ enabled: Object.freeze(enabled) as Record<MhId, boolean>, tagMode });

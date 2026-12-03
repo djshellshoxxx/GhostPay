@@ -73,9 +73,9 @@ describe('review 3: a malformed SRI token can never match', () => {
 
 describe('review 4: optional arrays are not silently disabled by null', () => {
   it('planChange rejects inputAddresses: null', () => {
-    const base = { network: 'regtest', inputTotalSats: 100_000n, amountSats: 1000n, feeSats: 100n, changeAddress: 'bcrt1qabc' };
+    const base = { network: 'regtest', inputTotalSats: 100_000n, amountSats: 1000n, feeSats: 100n, changeAddress: 'bcrt1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq' };
     expect(codeOf(() => planChange({ ...base, inputAddresses: null as never }))).toBe('INVALID_INPUT');
-    expect(codeOf(() => planChange({ ...base, inputAddresses: ['bcrt1qabc'] }))).toBe('INVALID_INPUT');
+    expect(codeOf(() => planChange({ ...base, inputAddresses: ['bcrt1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq'] }))).toBe('INVALID_INPUT');
     expect(codeOf(() => planChange(base))).toBe('NO_THROW');
   });
 });

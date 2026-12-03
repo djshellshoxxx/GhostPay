@@ -16,7 +16,7 @@ describe('catalogue honesty', () => {
     for (const id of MH_IDS) {
       const e = MH_CATALOGUE[id];
       expect(e.doesNotProtect.length).toBeGreaterThan(10);
-      expect(`${e.title} ${e.hides} ${e.doesNotProtect}`).not.toMatch(/\b(anonymous|untraceable|unlinkable|mix(er|ing)?)\b/i);
+      expect(`${e.title} ${e.hides} ${e.doesNotProtect}`).not.toMatch(/\b(anonymous|untraceable|unlinkable|mix(er|ing)?|audited|deployed|hosted|mainnet-ready|verified seller)\b/i);
     }
   });
   it('defaults match the spec table', () => {
@@ -45,7 +45,7 @@ describe('conflict rules', () => {
   });
   it('warnings for dependencies', () => {
     const w = validateHardening(with_(['MH-INV-1', 'MH-ANN-3', 'MH-ANN-2', 'MH-ID-1', 'MH-BTC-3', 'MH-REL-2'])).warnings.join(' | ');
-    for (const r of [/INV-1.*moot/, /ANN-3 only works/, /easier to find/, /ID-1 and MH-ID-2/, /BTC-3 conflicts with PayJoin/, /timing only/]) expect(w).toMatch(r);
+    for (const r of [/INV-1.*moot/, /ANN-3 only works/, /easier to find/, /per-invoice signer defeats a pinned signer/, /BTC-3 conflicts with PayJoin/, /timing only/]) expect(w).toMatch(r);
     expect(validateHardening(with_(['MH-FEE-1', 'MH-ANN-3'])).warnings.join()).toMatch(/unverified until read/);
     const t2 = { enabled: { ...defaultHardening().enabled, 'MH-TAG-1': false, 'MH-TAG-2': true }, tagMode: 'ignore' };
     expect(validateHardening(t2)).toEqual({ errors: [], warnings: [expect.stringMatching(/other wallets/)] });

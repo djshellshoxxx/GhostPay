@@ -12,12 +12,18 @@ import { fail, isRecord, requireArray, requireFunction, requireRecord } from './
 export interface LogFilterLike {
   readonly address?: string | readonly string[];
   readonly topics?: readonly (string | readonly string[] | null)[];
+  /** Range members are allowed and not inspected; any other member is refused. */
+  readonly fromBlock?: unknown;
+  readonly toBlock?: unknown;
+  readonly blockHash?: unknown;
 }
 
 const MAX_USER_ADDRESSES = 100_000;
 const MAX_TOPIC_SLOTS = 8;
 const MAX_TOPIC_OR_LIST = 1024;
 const MAX_FILTER_ADDRESSES = 1024;
+/** The `eth_getLogs` filter object members (Ethereum JSON-RPC spec). */
+const FILTER_KEYS: ReadonlySet<string> = new Set(['address', 'topics', 'fromBlock', 'toBlock', 'blockHash']);
 /** `0x` or `0X`: a node may accept either; an unrecognised form must never be skipped. */
 const ADDRESS_HEX = /^0[xX][0-9a-fA-F]{40}$/;
 const TOPIC_HEX = /^0[xX][0-9a-fA-F]{0,64}$/;
@@ -52,6 +58,11 @@ interface ParsedFilter {
 /** Validates the filter shape; `INVALID_INPUT` for anything an `eth_getLogs` filter could not be. */
 function readFilter(filter: unknown): ParsedFilter {
   requireRecord(filter, 'filter');
+  // Only eth_getLogs members: an unknown member (viem `args`/`event`, a typo) may carry a user
+  // address this check cannot see, so it is refused, never skipped.
+  for (const k of Reflect.ownKeys(filter)) {
+    if (typeof k !== 'string' || !FILTER_KEYS.has(k)) fail('filter has a member eth_getLogs does not define');
+  }
   const { address, topics } = filter;
   let addresses: readonly string[] = [];
   if (address !== undefined) {

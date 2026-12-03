@@ -35,6 +35,7 @@ describe('parseEndpoint: normalisation', () => {
     expect(code(() => parseEndpoint('http://localhost.example'))).toBe('INVALID_INPUT');
   });
   it('is idempotent', () => {
+    let ok = 0;
     fc.assert(
       fc.property(fc.webUrl({ validSchemes: ['https'], withQueryParameters: false, withFragments: false }), (u) => {
         let once: string;
@@ -45,9 +46,11 @@ describe('parseEndpoint: normalisation', () => {
           return;
         }
         expect(parseEndpoint(once)).toBe(once);
+        ok++;
       }),
       { seed: 0x6d68, numRuns: 300 },
     );
+    expect(ok, 'property must not pass by rejecting everything').toBeGreaterThan(150);
   });
 });
 

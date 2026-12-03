@@ -117,7 +117,7 @@ describe('runtime: a browser-like environment with every network API stubbed', (
     mh.findUnsafeAnchors('<a href="/" target="_blank">x</a>');
     mh.buildCsp(['https://a.example']);
     mh.verifySri(new Uint8Array(3), mh.sriDigest(new Uint8Array(3)));
-    mh.planChange({ network: 'regtest', inputTotalSats: 10_000n, amountSats: 1000n, feeSats: 100n, changeAddress: 'bcrt1qchange' });
+    mh.planChange({ network: 'regtest', inputTotalSats: 10_000n, amountSats: 1000n, feeSats: 100n, changeAddress: 'bcrt1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq' });
     mh.orderOutputs('regtest', [{ amountSats: 1n, scriptPubKey: 'aa' }], 'bip69');
     mh.stripPsbtFingerprints('regtest', { global: [], inputs: [], outputs: [] });
     mh.parseHardeningJson(JSON.stringify(mh.hardenedSettings()));

@@ -51,6 +51,7 @@ describe('MH-FEE-1 buildDirectPayment: unsupported inputs fail explicitly', () =
     expect(buildDirectPayment({ ...base, asset: { kind: 'erc20', token: TOKEN }, amount: max }).calls[0].label).toBe('transfer');
     try {
       buildDirectPayment({ ...base, amount: 1n << 300n });
+      expect.unreachable('an amount above 2^256-1 must be rejected');
     } catch (e) {
       expect((e as Error).message).not.toMatch(/\d{30}/);
     }

@@ -44,6 +44,29 @@ const WARNING =
   'No GhostPay fee, no router protection (no minimum-received or deadline check), and the amount is unverified by the receiver until read from the chain. ' +
   'Your wallet address, the amount, the token and the time stay public.';
 
+const TYPED_ARRAY_LENGTH: (this: Uint8Array) => number = (() => {
+  const desc = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Uint8Array.prototype) as object, 'length');
+  const get: unknown = desc === undefined ? undefined : Reflect.get(desc, 'get');
+  return get as (this: Uint8Array) => number;
+})();
+
+/**
+ * Copies a (possibly cross-realm) `Uint8Array` through its internal slots only: the intrinsic
+ * `length` getter and integer indexing, which an own property, iterator or subclass cannot change.
+ */
+function snapshot(b: Uint8Array): Uint8Array {
+  const len = TYPED_ARRAY_LENGTH.call(b);
+  const out = new Uint8Array(len);
+  for (let i = 0; i < len; i++) out[i] = b[i] as number;
+  return out;
+}
+
+function bytesToHexString(b: Uint8Array): string {
+  let s = '';
+  for (let i = 0; i < b.length; i++) s += (b[i] as number).toString(16).padStart(2, '0');
+  return s;
+}
+
 function addr(a: unknown): string {
   // `isAddress` tests a regex, which would coerce an object with a `toString` to a string.
   if (typeof a !== 'string' || !isAddress(a, { strict: true }) || /^0x0{40}$/.test(a)) {
@@ -79,18 +102,28 @@ export function buildDirectPayment(input: DirectPaymentInput): DirectPayment {
   if (kind !== 'native' && kind !== 'erc20') fail('unsupported asset kind');
   const token = kind === 'erc20' ? addr((input.asset as { token?: unknown }).token) : undefined;
   if (!isBytes(input.ephemeralPublicKey)) fail('ephemeral key must be a Uint8Array');
+  // Snapshot both byte inputs once (no iterator, getter or later mutation): the bytes checked are
+  // exactly the bytes encoded.
+  const ephemeralKey = snapshot(input.ephemeralPublicKey);
   try {
-    parseCompressedPoint(input.ephemeralPublicKey);
+    parseCompressedPoint(ephemeralKey);
   } catch {
     throw new MetadataHardeningError('INVALID_INPUT', 'ephemeral key is not a valid compressed point');
   }
-  if (!isBytes(input.metadata) || input.metadata.length < 1) fail('metadata needs the view tag byte');
-  if (input.metadata.length > MAX_METADATA_BYTES) throw new MetadataHardeningError('LIMIT_EXCEEDED', 'metadata is too long');
+  if (!isBytes(input.metadata)) fail('metadata needs the view tag byte');
+  const metadata = snapshot(input.metadata);
+  if (metadata.length < 1) fail('metadata needs the view tag byte');
+  if (metadata.length > MAX_METADATA_BYTES) throw new MetadataHardeningError('LIMIT_EXCEEDED', 'metadata is too long');
   const lower = (s: string): string => s.toLowerCase();
   if ([announcer, stealth, token].some((t) => t !== undefined && lower(t) === lower(router))) {
     throw new MetadataHardeningError('POLICY_REJECTED', 'direct payment must not target the router');
   }
-  const hex = (b: Uint8Array): `0x${string}` => `0x${Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('')}`;
+  // The announcer must be a distinct contract: an announce sent to the stealth address or the token
+  // succeeds without emitting the event, so the payment is never found.
+  if (lower(announcer) === lower(stealth) || (token !== undefined && (lower(announcer) === lower(token) || lower(stealth) === lower(token)))) {
+    throw new MetadataHardeningError('POLICY_REJECTED', 'announcer, stealth address and token must be distinct');
+  }
+  const hex = (b: Uint8Array): `0x${string}` => `0x${bytesToHexString(b)}`;
   try {
     const transfer: DirectCall =
       token === undefined
@@ -107,7 +140,7 @@ export function buildDirectPayment(input: DirectPaymentInput): DirectPayment {
       data: encodeFunctionData({
         abi: ANNOUNCER_ABI,
         functionName: 'announce',
-        args: [1n, stealth as `0x${string}`, hex(input.ephemeralPublicKey), hex(input.metadata)],
+        args: [1n, stealth as `0x${string}`, hex(ephemeralKey), hex(metadata)],
       }),
       value: 0n,
     };

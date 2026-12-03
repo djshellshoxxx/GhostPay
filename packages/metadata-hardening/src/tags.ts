@@ -177,7 +177,7 @@ export interface AnnouncerCheck {
  */
 export function validateAnnouncerConfig(chainId: number, announcer: string): AnnouncerCheck {
   assertTestnetChain(chainId);
-  if (typeof announcer !== 'string' || !isAddress(announcer, { strict: true })) {
+  if (typeof announcer !== 'string' || !isAddress(announcer, { strict: true }) || /^0x0{40}$/.test(announcer)) {
     throw new MetadataHardeningError('INVALID_INPUT', 'announcer is not a valid address');
   }
   return { announcer, canonical: announcer.toLowerCase() === CANONICAL_ANNOUNCER.toLowerCase() };

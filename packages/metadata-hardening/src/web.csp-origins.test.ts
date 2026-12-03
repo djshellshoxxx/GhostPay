@@ -57,8 +57,8 @@ describe('MH-WEB-2b connect sources', () => {
     }
   });
   it('accepts normal origins and normalises them', () => {
-    expect(buildConnectSources(['HTTPS://A.Example:443', 'wss://b.example:8443/', 'http://[::1]:8545', 'ws://localhost', 'https://bücher.example'])).toEqual([
-      'http://[::1]:8545',
+    expect(buildConnectSources(['HTTPS://A.Example:443', 'wss://b.example:8443/', 'http://127.0.0.1:8545', 'ws://localhost', 'https://bücher.example'])).toEqual([
+      'http://127.0.0.1:8545',
       'https://a.example',
       'https://xn--bcher-kva.example',
       'ws://localhost',
@@ -95,6 +95,7 @@ describe('MH-WEB-2 CSP string', () => {
       fc.domain().map((d) => `wss://${d}`),
       fc.nat({ max: 65535 }).map((p) => `http://127.0.0.1:${p}`),
     );
+    let ok = 0;
     fc.assert(
       fc.property(fc.array(origin, { maxLength: 10 }), (origins) => {
         let csp: string;
@@ -105,13 +106,15 @@ describe('MH-WEB-2 CSP string', () => {
           return;
         }
         const directives = csp.split('; ');
-        expect(directives).toHaveLength(6);
-        expect(directives.map((d) => d.split(' ')[0])).toEqual(['default-src', 'script-src', 'style-src', 'img-src', 'font-src', 'connect-src']);
+        expect(directives).toHaveLength(10);
+        expect(directives.map((d) => d.split(' ')[0])).toEqual(['default-src', 'script-src', 'style-src', 'img-src', 'font-src', 'connect-src', 'object-src', 'base-uri', 'form-action', 'worker-src']);
         expect(csp).not.toMatch(/unsafe-|\*|,|\n|;;/);
         expect(buildCsp(origins)).toBe(csp);
+        ok++;
       }),
       { seed: 0x6d68, numRuns: 300 },
     );
+    expect(ok, 'property must not pass by rejecting everything').toBeGreaterThan(20);
   });
   it('a hostile list cannot add a directive', () => {
     expect(() => buildCsp(['https://a.example;object-src'])).toThrow(MetadataHardeningError);

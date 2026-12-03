@@ -81,6 +81,7 @@ describe('MH catalogue: normalizeHardening (load/migrate persisted settings)', (
     expect(raw.enabled).toEqual({ 'MH-WAL-1': true });
   });
   it('property: any object either normalises to a valid settings object or fails typed; normalising twice is stable', () => {
+    let ok = 0;
     fc.assert(
       fc.property(
         fc.record({ enabled: fc.option(fc.dictionary(fc.constantFrom(...MH_IDS, 'MH-X-1', '__proto__'), fc.anything()), { nil: undefined }), tagMode: fc.option(fc.anything(), { nil: undefined }) }),
@@ -95,10 +96,12 @@ describe('MH catalogue: normalizeHardening (load/migrate persisted settings)', (
           expect(validateHardening(n).errors).toEqual([]);
           expect(normalizeHardening(n)).toEqual(n);
           for (const id of MH_IDS) expect(typeof n.enabled[id]).toBe('boolean');
+          ok++;
         },
       ),
       { seed: 0x6d68, numRuns: 400 },
     );
+    expect(ok, 'property must not pass by rejecting everything').toBeGreaterThanOrEqual(10);
   });
 });
 

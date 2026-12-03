@@ -46,6 +46,10 @@ Typecheck error in a test, found and fixed. Rounding helper falls back to finer 
 
 Ran in `packages/metadata-hardening` (2026-10-21): `npx vitest run --coverage` (115 tests, 10 files, statements 99.48 %, branches 98.83 %, functions 100 %, lines 100 %); 2026-11-25: 403 tests, 28 files, statements 99.6 %, branches 99.08 %, functions 100 %, lines 100 %, plus a real-Chromium smoke run (`scripts/browser-smoke.mjs`), `npm run typecheck`, `npm run lint`, `npm run build`: all clean. Not run: anvil/e2e, Playwright, any real wallet/RPC/relayer, `btc-silent-payments` vectors with ordering, a cross-implementation check of PSBT numbers or SRI semantics. Spec acceptance items that are pure logic (AT-MH-AMT-1 1 000 quotes, AMT-2 1 000 runs, REL-2 chi-square and majority-reorder, INV-1 fuzz <= 3 lengths, INV-3 100 invoices, ID-1 five invoices all found and none shared, ID-2 cross-chain miss, BIP-69 vectors) are covered; integration acceptance items are listed in `wiring/metadata-hardening.md`.
 
+## Five-lens review 2026-12-03 (PR #813)
+
+AI-assisted self-review, not an independent audit. Five read-only lenses (cryptography; web and settings; EVM; Bitcoin; spec, claims and tests), 18 confirmed findings (2 medium: tx-field allowlist bypass through inherited/hidden keys; `buildCsp` dropping `object-src`/`base-uri`/`form-action`/`worker-src`), all fixed with regression tests that fail on `bf6278f4`, re-verified by a separate agent. The Bitcoin items left open above (findings 8 and 9: PSBT parser round trip, silent-payment ordering) and BIP-326 are closed by tests added 2026-12-01. Details: [`packages/metadata-hardening/docs/audit-20261203.md`](../../../packages/metadata-hardening/docs/audit-20261203.md).
+
 ## Residual risk
 
 Nothing here hides payer, amount, token, time or router use. Effectiveness of every option against real analytics is unmeasured. New KDF unreviewed externally.

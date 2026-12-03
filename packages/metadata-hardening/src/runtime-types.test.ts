@@ -104,14 +104,15 @@ describe('MH-WAL-1 assertOnlyAllowedTxFields: field names never inject log lines
       expect((e as Error).message.length).toBeLessThan(60);
     }
   });
-  it('requires a plain object, ignores inherited keys, and does not mutate', () => {
+  it('requires a plain object, rejects inherited, hidden and symbol keys, and does not mutate', () => {
     for (const v of [undefined, null, 5, 'x', [], [1]]) expect(codeOf(() => assertOnlyAllowedTxFields(v as never))).toBe('INVALID_INPUT');
     const tx = Object.freeze({ from: '0x1', to: '0x2', data: '0x', value: 0n, chainId: 1, gas: 1n });
     expect(codeOf(() => assertOnlyAllowedTxFields(tx))).toBe('NO_THROW');
     expect(codeOf(() => assertOnlyAllowedTxFields({ ...tx, nonce: 1 }))).toBe('POLICY_REJECTED');
-    expect(codeOf(() => assertOnlyAllowedTxFields(Object.create({ maxFeePerGas: 1 }) as Record<string, unknown>))).toBe('NO_THROW');
+    // A serialiser reads fields by name, so inherited and symbol keys are rejected (2026-12-03 review EVM-1).
+    expect(codeOf(() => assertOnlyAllowedTxFields(Object.create({ maxFeePerGas: 1 }) as Record<string, unknown>))).toBe('POLICY_REJECTED');
     const sym = { [Symbol('fee')]: 1 };
-    expect(codeOf(() => assertOnlyAllowedTxFields(sym))).toBe('NO_THROW');
+    expect(codeOf(() => assertOnlyAllowedTxFields(sym))).toBe('POLICY_REJECTED');
   });
 });
 

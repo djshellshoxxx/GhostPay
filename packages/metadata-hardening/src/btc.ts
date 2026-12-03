@@ -19,6 +19,21 @@ function sameAddress(a: string, b: string): boolean {
   return bech32.test(a) && bech32.test(b) && a.toLowerCase() === b.toLowerCase();
 }
 
+const BECH32_DATA = '[02-9ac-hj-np-z]{8,87}';
+const BASE58_TESTNET = /^[mn2][1-9A-HJ-NP-Za-km-z]{25,34}$/;
+const BECH32_HRP: Readonly<Record<string, string>> = Object.freeze({ testnet: 'tb', signet: 'tb', regtest: 'bcrt' });
+
+/**
+ * Syntactic network check for a change address: bech32/bech32m with the network's HRP (one case
+ * only, BIP-173) or a testnet base58 P2PKH/P2SH prefix (`m`, `n`, `2`, shared by all three test
+ * networks). Refuses mainnet and garbage. Not a checksum check: the wallet still decodes it.
+ */
+function isNetworkAddress(network: string, a: string): boolean {
+  if (BASE58_TESTNET.test(a)) return true;
+  if (a !== a.toLowerCase() && a !== a.toUpperCase()) return false;
+  return new RegExp(`^${BECH32_HRP[network] as string}1${BECH32_DATA}$`).test(a.toLowerCase());
+}
+
 /** Default dust limit (sat) for a P2WPKH-class output. */
 export const DEFAULT_DUST_SATS = 546n;
 /** BIP-125 default RBF-signalling sequence. */
@@ -36,8 +51,9 @@ export interface ChangePlan {
 }
 
 /**
- * MH-BTC-1: decides the change output. Funds above amount + fee + dust REQUIRE a change address;
- * a sub-dust remainder is folded into the fee; the change address may not equal an input address.
+ * MH-BTC-1: decides the change output. Funds of at least amount + fee + dust REQUIRE a change
+ * address of the selected network; a remainder below dust is folded into the fee; the change
+ * address may not equal an input address.
  *
  * @remarks Does NOT hide which output is change by value-pattern heuristics, nor common-input
  * ownership. A BIP-352 label-0 change address must never be handed to payers (R2).
@@ -67,9 +83,11 @@ export function planChange(opts: {
   requireInput(opts.amountSats > 0n && opts.feeSats >= 0n && dust >= 0n, 'amounts out of range');
   const left = opts.inputTotalSats - opts.amountSats - opts.feeSats;
   requireInput(left >= 0n, 'inputs do not cover amount and fee');
-  if (left <= dust) return { changeSats: 0n, hasChange: false, dustToFeeSats: left };
+  // Bitcoin Core: an output is dust when its value is BELOW the threshold, so exactly `dust` is kept.
+  if (left === 0n || left < dust) return { changeSats: 0n, hasChange: false, dustToFeeSats: left };
   requireInput(opts.changeAddress !== undefined && opts.changeAddress !== '', 'change address required');
   const change = opts.changeAddress;
+  requireInput(isNetworkAddress(opts.network, change), 'change address is not an address of this network');
   requireInput(!(inputAddresses).some((a) => sameAddress(a, change)), 'change address must not reuse an input address');
   return { changeSats: left, hasChange: true, dustToFeeSats: 0n };
 }
@@ -219,6 +237,9 @@ export function orderInputs<T extends OrderableInput>(network: string, inputs: r
   for (const i of inputs) {
     requireInput(isRecord(i) && typeof i.txid === 'string' && /^[0-9a-fA-F]{64}$/.test(i.txid) && isU32(i.vout), 'bad input');
   }
+  // Spending one outpoint twice makes the transaction invalid: refuse it rather than order it.
+  const outpoints = new Set(inputs.map((i) => `${i.txid.toLowerCase()}:${i.vout}`));
+  requireInput(outpoints.size === inputs.length, 'duplicate input outpoint');
   return apply(inputs, strategy, (a, b) => cmpStr(a.txid.toLowerCase(), b.txid.toLowerCase()) || a.vout - b.vout, rng);
 }
 
@@ -288,10 +309,15 @@ export function stripPsbtFingerprints(network: string, psbt: PlainPsbt): { psbt:
   const keep = (recs: unknown, allow: ReadonlySet<number>): PsbtRecord[] => {
     requireArray(recs, 'psbt record map', MAX_PSBT_RECORDS);
     const out: PsbtRecord[] = [];
+    const seen = new Set<string>();
     for (const r of recs) {
       if (!isRecord(r) || !isU32(r.keyType) || typeof r.key !== 'string' || typeof r.value !== 'string' || !HEX_BYTES.test(r.key) || !HEX_BYTES.test(r.value)) {
         fail('psbt record is malformed');
       }
+      // BIP-174: a map with two records of the same key (type and key data) is invalid.
+      const id = `${r.keyType}:${r.key.toLowerCase()}`;
+      if (seen.has(id)) fail('psbt map has a duplicate key');
+      seen.add(id);
       if (allow.has(r.keyType)) out.push({ keyType: r.keyType, key: r.key, value: r.value });
       else removed++;
     }

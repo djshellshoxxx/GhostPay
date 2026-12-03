@@ -53,16 +53,43 @@ const KNOWN_TX_FIELDS: ReadonlySet<string> = new Set([
  * MH-WAL-1 R3: a payer tx request may carry only the existing fields plus `gas`. Exotic fee
  * fields would themselves be a fingerprint.
  *
- * @remarks Checks own enumerable string keys (what a JSON-RPC serialiser would send). The message
- * names the first offending field only when it is a known transaction field name; any other key is
- * "(name withheld)", so a hostile key cannot inject log lines or smuggle data into logs.
+ * @remarks Checks every own key (string or symbol, enumerable or not) and refuses any prototype
+ * other than `Object.prototype` (of any realm) or `null`: a serialiser such as viem's
+ * `formatTransactionRequest` reads fields by name, so an inherited or hidden `nonce`/`gasPrice`
+ * would be sent although `Object.keys` never shows it. A `Proxy` can still answer reads it does not
+ * list; send the detached copy from {@link pickAllowedTxFields}, not the caller's object. The
+ * message names the first offending field only when it is a known transaction field name; any
+ * other key is "(name withheld)", so a hostile key cannot inject log lines or smuggle data into logs.
  * @throws {MetadataHardeningError} `POLICY_REJECTED` naming the first offending field.
  */
 export function assertOnlyAllowedTxFields(tx: Readonly<Record<string, unknown>>): void {
   requireRecord(tx, 'transaction request');
-  for (const k of Object.keys(tx)) {
-    if (!ALLOWED_TX_FIELDS.has(k)) {
+  const proto: unknown = Object.getPrototypeOf(tx);
+  if (proto !== null && Object.getPrototypeOf(proto) !== null) {
+    throw new MetadataHardeningError('POLICY_REJECTED', 'tx request must be a plain object (inherited fields are not allowed)');
+  }
+  for (const k of Reflect.ownKeys(tx)) {
+    if (typeof k !== 'string') throw new MetadataHardeningError('POLICY_REJECTED', 'tx field not allowed: (name withheld)');
+    if (!ALLOWED_TX_FIELDS.has(k) || Object.getOwnPropertyDescriptor(tx, k)?.enumerable !== true) {
       throw new MetadataHardeningError('POLICY_REJECTED', `tx field not allowed: ${KNOWN_TX_FIELDS.has(k) ? k : '(name withheld)'}`);
     }
   }
+}
+
+/**
+ * MH-WAL-1 R3: {@link assertOnlyAllowedTxFields}, then a frozen plain copy holding only the allowed
+ * fields that are present. Hand this copy to the wallet: each value is read exactly once, so a
+ * getter or `Proxy` cannot add a field or change a value after the check.
+ *
+ * @throws {MetadataHardeningError} `POLICY_REJECTED` as {@link assertOnlyAllowedTxFields}.
+ */
+export function pickAllowedTxFields(tx: Readonly<Record<string, unknown>>): Readonly<Record<string, unknown>> {
+  assertOnlyAllowedTxFields(tx);
+  const out: Record<string, unknown> = {};
+  for (const k of ALLOWED_TX_FIELDS) {
+    if (!Object.hasOwn(tx, k)) continue;
+    const v = tx[k];
+    if (v !== undefined) out[k] = v;
+  }
+  return Object.freeze(out);
 }
