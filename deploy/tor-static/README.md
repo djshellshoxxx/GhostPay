@@ -249,10 +249,44 @@ record, and it refuses a `.ghostpay-identity-lock.reclaim` guard left by a crash
 reclaim. A killed container normally leaves a lock from another namespace, so it normally
 needs the manual recovery below.
 
-Manual recovery. If an interrupted operation leaves `.ghostpay-identity-lock`, first stop the Tor
-service and confirm that no `docker compose run` identity check or initializer is
-still active. Only then remove that **empty** lock directory with `rmdir` in an
-offline container using the same volume. Remove `.ghostpay-identity-lock.reclaim` the same way if it remains. Never delete identity files to clear a
+Manual lock recovery. If an interrupted operation leaves `.ghostpay-identity-lock`, the lock
+directory still holds its `owner` record, so a plain `rmdir` fails. First prove that the
+recorded holder is gone: stop the Tor service and confirm that no running container (no
+`docker compose run` identity check or initializer) uses the identity volume.
+
+```bash
+docker compose -f compose.yaml -f tor/compose.tor.yml -f compose.onion.yaml stop tor
+docker ps --filter volume=hk-ghostpay-onion_tor-data --format '{{.ID}} {{.Names}} {{.Status}}'
+```
+
+Expected result: the second command prints nothing. If it lists any container, stop here:
+the holder may still be alive. Next, read the owner record without changing the volume:
+
+```bash
+docker run --rm --pull never --network none --read-only --cap-drop ALL \
+  --security-opt no-new-privileges:true \
+  --mount type=volume,source=hk-ghostpay-onion_tor-data,target=/var/lib/tor,readonly \
+  --entrypoint /bin/sh ghostpay-static-tor:0.4.9.17 -c \
+  'cat /var/lib/tor/.ghostpay-identity-lock/owner; cat /proc/sys/kernel/random/boot_id'
+```
+
+The first line is the record `pid=... start=... boot=... ns=...`, the second the host's
+current boot id. The holder is dead when its `boot=` differs from the current boot id, or when
+its `ns=` is another container's PID namespace and the `docker ps` check above listed no
+container. Only then remove the lock directory together with its `owner` record, and a
+leftover `.ghostpay-identity-lock.reclaim` guard, in an offline container on the same volume:
+
+```bash
+docker run --rm --pull never --network none --read-only --cap-drop ALL \
+  --security-opt no-new-privileges:true \
+  --mount type=volume,source=hk-ghostpay-onion_tor-data,target=/var/lib/tor \
+  --entrypoint /bin/sh ghostpay-static-tor:0.4.9.17 -c \
+  'set -eu; lock=/var/lib/tor/.ghostpay-identity-lock; test -d "$lock"; test ! -L "$lock"; rm -f -- "$lock/owner" "$lock/owner.tmp"; rmdir -- "$lock"; if [ -d "$lock.reclaim" ] && [ ! -L "$lock.reclaim" ]; then rmdir -- "$lock.reclaim"; fi'
+```
+
+Expected result: exit zero. `rmdir` refuses a lock that holds anything besides the owner
+record; investigate such a lock instead of forcing it. Then run the `--check-identity` command above
+before starting Tor. Never delete identity files to clear a
 lock. Any `.ghostpay-identity-init.*` staging directory contains private material:
 keep it private, inspect the completed `ghostpay` identity and retained backup,
 and resolve the interrupted initialization explicitly. Normal startup does not

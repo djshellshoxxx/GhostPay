@@ -487,3 +487,68 @@ test('with the real filesystem, the checker succeeds exactly when /tmp is tmpfs'
     assert.ok(result.stderr.includes(`Temporary directory filesystem: ${realType}\n`), result.stderr);
   }
 });
+
+// --- Manual lock recovery, exactly as documented in deploy/tor-static/README.md -----
+
+const readmePath = fileURLToPath(new URL('../../deploy/tor-static/README.md', import.meta.url));
+function recoveryBlocks() {
+  const readme = readFileSync(readmePath, 'utf8');
+  const start = readme.indexOf('Manual lock recovery.');
+  assert.ok(start >= 0, 'README documents manual lock recovery');
+  const section = readme.slice(start, readme.indexOf('\nIdentity checks copy', start));
+  return [...section.matchAll(/```bash\n([\s\S]*?)```/g)].map((m) => m[1]);
+}
+// The single-quoted script that a documented `docker run ... -c '...'` executes in the offline container.
+function containerScript(block) {
+  const match = /--entrypoint \/bin\/sh ghostpay-static-tor:0\.4\.9\.17 -c \\\n\s*'([^']*)'/.exec(block);
+  assert.ok(match, block);
+  return match[1];
+}
+
+test('the README manual lock recovery clears a killed container lock so a new verify succeeds', async (t) => {
+  const blocks = recoveryBlocks();
+  assert.equal(blocks.length, 3, 'check, inspect, remove');
+  const [check, inspect, remove] = blocks;
+  // Step 1 proves the holder is gone: Tor is stopped and no running container uses the identity volume.
+  assert.match(check, /compose\.onion\.yaml stop tor\n/);
+  assert.match(check, /docker ps --filter volume=hk-ghostpay-onion_tor-data /);
+  for (const block of [inspect, remove]) {
+    assert.match(block, /--network none --read-only --cap-drop ALL/);
+    assert.match(block, /source=hk-ghostpay-onion_tor-data,target=\/var\/lib\/tor/);
+  }
+  assert.match(inspect, /target=\/var\/lib\/tor,readonly/, 'inspection is read-only');
+  assert.doesNotMatch(remove, /rm -r|rm -fr|rm -rf|ghostpay\/|hs_ed25519/, 'recovery never removes identity files');
+
+  const f = await initialized(t);
+  const before = await identityBytes(f);
+  // What a container killed mid-check leaves: a lock with an owner record from another PID namespace.
+  const record = `pid=7 start=123 boot=${bootId()} ns=pid:[4026599999]`;
+  await plantLock(f, record);
+  const blocked = run(f, 'verify');
+  assert.notEqual(blocked.status, 0);
+  assert.match(blocked.stderr, /identity operation/);
+
+  const inContainer = (script) => spawnSync('sh', ['-c', script.replaceAll('/var/lib/tor', f.data)], { encoding: 'utf8' });
+  const inspected = inContainer(containerScript(inspect));
+  assert.equal(inspected.status, 0, inspected.stderr);
+  assert.ok(inspected.stdout.includes(`${record}\n`), 'inspection shows the owner record');
+  assert.ok(inspected.stdout.includes(bootId()), 'inspection shows the current boot id');
+  const removed = inContainer(containerScript(remove));
+  assert.equal(removed.status, 0, removed.stderr);
+  assert.deepEqual(await readdir(f.data), ['ghostpay']);
+
+  const verified = run(f, 'verify');
+  assert.equal(verified.status, 0, verified.stderr);
+  assert.deepEqual(await identityBytes(f), before);
+  assert.deepEqual(await readdir(f.data), ['ghostpay']);
+
+  // A leftover reclaim guard is cleared the same way, and anything unexpected in the lock is never deleted.
+  await plantLock(f, record);
+  await mkdir(`${lockDir(f)}.reclaim`, { mode: 0o700 });
+  assert.equal(inContainer(containerScript(remove)).status, 0);
+  assert.deepEqual(await readdir(f.data), ['ghostpay']);
+  await plantLock(f, record);
+  await writeFile(join(lockDir(f), 'unexpected'), 'keep');
+  assert.notEqual(inContainer(containerScript(remove)).status, 0);
+  assert.ok(existsSync(join(lockDir(f), 'unexpected')));
+});
