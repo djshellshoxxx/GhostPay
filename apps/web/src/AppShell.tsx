@@ -11,7 +11,7 @@ import type { ScanMatch } from './lib/scanClient';
 import { useServices } from './lib/services';
 import { captureSessionVersionGuard, clearSession, getSessionBackup, getSessionPublic, hasSession, isSessionSuspended, sessionHasExternalCopy, subscribeSession, subscribeSessionBackup, subscribeSessionExpiryCheck, suspendSession } from './lib/session';
 import { cancelClipboardCleanup } from './lib/clipboardPrivacy';
-import { loadSettings, mergeSettings, pruneSessionOnlyAgainst, withSessionOnlyRpc, saveSettings, storedSettingsText, SETTINGS_KEY, type Settings as SettingsData } from './lib/settings';
+import { loadSettings, mergeSettings, pruneSessionOnlyAgainst, retainSessionOnlyFor, withSessionOnlyRpc, saveSettings, storedSettingsText, SETTINGS_KEY, type Settings as SettingsData } from './lib/settings';
 import { UserFacingError } from './lib/errors';
 import { AppContext, VIEW_LABELS, type AppState, type ViewId } from './state';
 import { RegistryView } from './features/registry/RegistryView';
@@ -126,7 +126,9 @@ export function AppShell(props: AppShellProps): ReactNode {
   const [settings, setSettings] = useState<SettingsData>(() => {
     settingsText.current = storedSettingsText();
     // Session-only endpoints (TM4) survive a remount within this page; a fresh page load has none.
-    return withSessionOnlyRpc(loadSettings());
+    const raw = loadSettings();
+    pruneSessionOnlyAgainst(raw);
+    return withSessionOnlyRpc(raw);
   });
   const [matches, setMatches] = useState<readonly ScanMatch[]>([]);
   const [sweepTarget, selectForSweep] = useState<AppState['sweepTarget']>(undefined);
@@ -421,7 +423,9 @@ export function AppShell(props: AppShellProps): ReactNode {
         }
         // Only now may the caller apply choices the save reads (TM4 session-only endpoints): a refused save above leaves
         // them untouched, so adopting the other tab's save never picks up a refused form's endpoint.
-        commit?.();
+        commit();
+        // This tab's own save is authoritative: no session-only mark may outlive the endpoint it was given for.
+        retainSessionOnlyFor(s);
         if (s.invoiceLinkClipboardDelaySec !== settings.invoiceLinkClipboardDelaySec) cancelClipboardCleanup();
         setSettings(s);
         const saved = saveSettings(s);

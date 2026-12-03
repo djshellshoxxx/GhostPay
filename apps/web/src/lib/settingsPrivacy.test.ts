@@ -1,6 +1,6 @@
 // Salvaged from PR #249 (221cfa0d) and PR #222 (72c4b533): TM4 endpoint confidentiality.
 import { afterEach, describe, expect, it } from 'vitest';
-import { DEFAULT_SETTINGS, clearRpcSessionOnly, isRpcSessionOnly, loadEffectiveSettings, loadSettings, pruneSessionOnlyAgainst, rpcUrlLooksSecret, saveSettings, setRpcSessionOnly, withSessionOnlyRpc } from './settings';
+import { DEFAULT_SETTINGS, clearRpcSessionOnly, isRpcSessionOnly, loadEffectiveSettings, loadSettings, pruneSessionOnlyAgainst, retainSessionOnlyFor, rpcUrlLooksSecret, saveSettings, setRpcSessionOnly, withSessionOnlyRpc } from './settings';
 import { buildSettingsExport, exportSectionAvailable, exportSettingsExchange, parseSettingsExchange, withheldFromExport } from './settingsExchange';
 
 afterEach(clearRpcSessionOnly);
@@ -159,5 +159,20 @@ describe('TM4 effective route view (review follow-up)', () => {
     expect(withheldFromExport(s, 'relayerUrl', [])).toEqual(['relayer']);
     expect(withheldFromExport(DEFAULT_SETTINGS, 'relayerUrl', [])).toEqual([]);
     expect(withheldFromExport(s, 'preferences', [])).toEqual([]);
+  });
+});
+
+describe("TM4 this tab's own save is authoritative for session-only marks (lead delta review)", () => {
+  it('drops a mark whose slot and chain now hold another endpoint or none, keeps matching ones', () => {
+    const session = 'https://rpc.example/v2/AbCdEf0123456789AbCdEf0123456789';
+    setRpcSessionOnly('primary', '84532', session);
+    setRpcSessionOnly('secondary', '84532', session);
+    setRpcSessionOnly('primary', '1', 'https://one.example/');
+    retainSessionOnlyFor({ ...DEFAULT_SETTINGS, rpcUrls: { '84532': 'https://imported.example/', '1': ' https://one.example ' }, rpcUrlsSecondary: {} });
+    expect(isRpcSessionOnly('primary', '84532', session)).toBe(false);
+    expect(isRpcSessionOnly('secondary', '84532', session)).toBe(false);
+    expect(isRpcSessionOnly('primary', '1', 'https://one.example/')).toBe(true);
+    // Nothing left to resurface over another tab's save without that chain.
+    expect(withSessionOnlyRpc(DEFAULT_SETTINGS).rpcUrls).toEqual({ '1': 'https://one.example/' });
   });
 });

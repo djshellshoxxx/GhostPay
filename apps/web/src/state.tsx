@@ -32,14 +32,12 @@ export interface AppState {
   readonly settings: Settings;
   /**
    * Persists settings; returns false if browser storage refused (settings still apply for this tab).
+   * `commit` runs only once the staleness check passed, just before the write: in-memory choices the save depends on
+   * (TM4 session-only RPC endpoints) are applied there, so a refused save never changes them. Callers with none pass a
+   * no-op. After `commit`, session-only entries whose endpoint `s` no longer uses are dropped.
    * @throws {UserFacingError} when another tab saved since this tab last read them: those are taken over instead.
    */
-  /**
-   * Saves `s` unless another tab saved first (then throws `settings.changedElsewhere` after adopting that save).
-   * `commit` runs only once that staleness check passed, just before the write: in-memory choices the save depends on
-   * (session-only RPC endpoints) are applied there, so a refused save never changes them.
-   */
-  readonly updateSettings: (s: Settings, commit?: () => void) => boolean;
+  readonly updateSettings: (s: Settings, commit: () => void) => boolean;
   readonly session: SessionPublic | undefined;
   /** Invoice fragment read at load or pasted by the user; held in memory only. */
   readonly fragment: string | undefined;
