@@ -7,7 +7,8 @@
  * Bundles `dist/index.js` for the browser, loads it in the chosen headless engine and checks that
  *   A. deterministic results are byte-identical to Node's,
  *   B. `findUnsafeAnchors` agrees with the engine's own HTML parser (DOMParser),
- *   C. `verifySri` is never MORE permissive than the engine's Subresource Integrity enforcement,
+ *   C. `verifySri` is never MORE permissive than the engine's Subresource Integrity enforcement: whenever it
+ *      returns true, the engine loads the matching file AND blocks a tampered one (the value really pins the file),
  *   D. a `buildCsp` string is accepted by the engine without parse warnings and enforced,
  *   E. none of this makes a network request.
  * The checks and their strictness are identical for every engine. Only engine mechanics differ: how the engine
@@ -157,6 +158,8 @@ const ANCHOR_CORPUS = [
   'a < b <a target="_blank"> 1<2',
 ];
 const SRI_SCRIPT = 'window.__sri = (window.__sri || 0) + 1;';
+/** Served for the tamper check: its hash appears in no integrity value below. */
+const SRI_TAMPERED = 'window.__sri = -1;';
 
 const executablePath = process.env.MH_SMOKE_EXECUTABLE_PATH || undefined;
 let browser;
@@ -183,6 +186,7 @@ try {
       return route.fulfill({ status: 200, contentType: 'text/html', body: html(meta) });
     }
     if (url.startsWith(`${ORIGIN}/sri.js`)) return route.fulfill({ status: 200, contentType: 'text/javascript', body: SRI_SCRIPT });
+    if (url.startsWith(`${ORIGIN}/sri-tampered.js`)) return route.fulfill({ status: 200, contentType: 'text/javascript', body: SRI_TAMPERED });
     return route.abort();
   });
   await context.addInitScript({ content: `${bundle}\nwindow.__MH = MH;` });
@@ -227,6 +231,9 @@ try {
   }
 
   // ---- C. SRI: never more permissive than the engine
+  // Every case loads the matching file and a tampered one. Where verifySri says true, the engine must load the
+  // first AND block the second: a value the engine ignores (for example an algorithm name it does not recognise)
+  // loads both, which is no pinning at all.
   // The engine may log its own warnings for the deliberately malformed integrity values below.
   const problemsBeforeSri = consoleProblems.length;
   page.removeAllListeners('console');
@@ -236,6 +243,7 @@ try {
     const other = new TextEncoder().encode('window.__sri = 2;');
     const g256 = MH.sriDigest(good, 'sha256'), g384 = MH.sriDigest(good, 'sha384'), g512 = MH.sriDigest(good, 'sha512');
     const b256 = MH.sriDigest(other, 'sha256'), b384 = MH.sriDigest(other, 'sha384'), b512 = MH.sriDigest(other, 'sha512');
+    const key = 'ed25519-AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA=';
     const cases = {
       'sha384 match': g384, 'sha256 match': g256, 'sha512 match': g512, 'sha384 mismatch': b384,
       'strongest wrong, weaker right': b512 + ' ' + g384, 'strongest right, weaker wrong': g512 + ' ' + b384,
@@ -244,27 +252,36 @@ try {
       'unknown algorithm + valid': 'md5-AAAA ' + g384, 'unknown algorithm only': 'md5-AAAA', 'empty': '',
       'options after ?': g384 + '?ct=text/javascript', 'tab separated': b256 + '\\t' + g256,
       'lowercased hash': g384.toLowerCase(), 'nbsp separated': 'sha384-AAAA\\u00a0' + g384,
+      'mixed-case algorithm': g256.replace('sha256', 'Sha256'), 'dashed alias': g384.replace('sha384', 'sha-384'),
+      'dashed strongest wrong + canonical weaker right': b512.replace('sha512', 'sha-512') + ' ' + g384,
+      'canonical weaker right + dashed stronger wrong': g256 + ' ' + b384.replace('sha384', 'sha-384'),
+      'uppercase strongest wrong + canonical weaker right': b512.replace('sha512', 'SHA512') + ' ' + g384,
+      'signature key + valid hash': key + ' ' + g384, 'uppercase signature key + valid hash': key.replace('ed25519', 'ED25519') + ' ' + g384,
     };
+    const load = (file, integrity) => new Promise((resolve) => {
+      const s = document.createElement('script');
+      s.src = '${ORIGIN}/' + file + '?n=' + n++;
+      s.integrity = integrity;
+      s.crossOrigin = 'anonymous';
+      s.onload = () => resolve(true);
+      s.onerror = () => resolve(false);
+      document.head.appendChild(s);
+    });
     const out = [];
     let n = 0;
     for (const [name, integrity] of Object.entries(cases)) {
-      const loaded = await new Promise((resolve) => {
-        const s = document.createElement('script');
-        s.src = '${ORIGIN}/sri.js?n=' + n++;
-        s.integrity = integrity;
-        s.crossOrigin = 'anonymous';
-        s.onload = () => resolve(true);
-        s.onerror = () => resolve(false);
-        document.head.appendChild(s);
-      });
-      out.push({ name, integrity: integrity.slice(0, 40), engine: loaded, ours: MH.verifySri(good, integrity) });
+      const engineGood = await load('sri.js', integrity);
+      const engineTampered = await load('sri-tampered.js', integrity);
+      out.push({ name, integrity: integrity.slice(0, 40), engineGood, engineTampered, ours: MH.verifySri(good, integrity) });
     }
     return out;
   })()`);
   for (const r of sriRows) {
-    if (r.ours && !r.engine) failures.push(`C: verifySri accepted but ${engine} blocked: ${r.name}`);
-    else if (r.ours !== r.engine) notes.push(`C: stricter than ${engine} (fail closed): "${r.name}" ${engine}=${r.engine} ours=${r.ours}`);
+    if (r.ours && !r.engineGood) failures.push(`C: verifySri accepted but ${engine} blocked the matching file: ${r.name}`);
+    else if (r.ours && r.engineTampered) failures.push(`C: verifySri accepted but ${engine} also loaded a tampered file (not pinned): ${r.name}`);
+    else if (r.ours !== r.engineGood) notes.push(`C: stricter than ${engine} (fail closed): "${r.name}" ${engine}=${r.engineGood} ours=${r.ours}${r.engineTampered ? `; ${engine} loads any file for this value` : ''}`);
   }
+  ok(sriRows.filter((r) => r.ours).length >= 8, `C: too few accepted SRI cases to show pinning (${sriRows.filter((r) => r.ours).length})`);
 
   // ---- D. CSP accepted and enforced
   const cspPage = await context.newPage();

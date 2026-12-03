@@ -147,9 +147,10 @@ describe('MH-WEB-3 SRI: runtime types', () => {
     // be skipped so that a weaker valid hash can rescue it.
     expect(verifySri(bytes, `sha512-!!! ${d384}`)).toBe(false);
     expect(verifySri(bytes, `sha512 ${d384}`)).toBe(false);
-    // Unknown algorithms are ignored when a valid token exists; algorithm names are ASCII case-insensitive.
+    // Unknown algorithms are ignored when a valid token exists. An upper-case algorithm name fails
+    // closed (WS-1): the spec reads it case-insensitively but Chromium ignores it, so nothing is pinned.
     expect(verifySri(bytes, `md5-AAAA ${d384}`)).toBe(true);
-    expect(verifySri(bytes, d384.replace('sha384', 'SHA384'))).toBe(true);
+    expect(verifySri(bytes, d384.replace('sha384', 'SHA384'))).toBe(false);
     // The hash itself is case-sensitive base64.
     expect(verifySri(bytes, d384.toLowerCase())).toBe(false);
     // Options after "?" are ignored.

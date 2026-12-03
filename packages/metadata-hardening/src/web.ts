@@ -374,6 +374,16 @@ function isSriAlgo(v: unknown): v is SriAlgo {
 }
 
 /**
+ * A SHA-2 algorithm name in any spelling (case, `sha-384`, `sha_384`). Engines disagree on every
+ * spelling but the exact lowercase one: Chromium ignores `SHA384` (nothing is pinned) and honours
+ * `sha-384`; the SRI spec reads names ASCII case-insensitively and has no dashed alias.
+ */
+const SHA2_SPELLING = /^sha[-_]?(?:256|384|512)(?:-|$)/i;
+const CANONICAL_SHA2 = /^sha(?:256|384|512)(?:-|$)/;
+/** Signature-based integrity (`ed25519-<public key>`): Chromium then demands a response signature, which is not checked here. */
+const SIGNATURE_TOKEN = /^ed25519(?:-|$)/i;
+
+/**
  * MH-WEB-3: SRI string `sha384-<base64>` (default) for a file.
  *
  * @remarks Does NOT protect against a tampered `index.html`. Not a metadata hide: it stops a host
@@ -389,13 +399,18 @@ export function sriDigest(bytes: Uint8Array, algo: SriAlgo = 'sha384'): string {
 /**
  * MH-WEB-3 R2/R3: checks bytes against an `integrity` attribute value, following W3C SRI
  * "parse metadata" and "match": tokens split on HTML whitespace, options after `?` ignored,
- * algorithm names ASCII case-insensitive, unknown algorithms skipped. Only the strongest algorithm
- * present is considered, and a token of that algorithm with a malformed value still counts (it
- * can never match), so a weaker valid hash cannot rescue it. Any one hash of the strongest
- * algorithm may match; the base64 comparison is case-sensitive.
+ * unknown algorithms skipped. Only the strongest algorithm present is considered, and a token of
+ * that algorithm with a malformed value still counts (it can never match), so a weaker valid hash
+ * cannot rescue it. Any one hash of the strongest algorithm may match; the base64 comparison is
+ * case-sensitive.
  *
- * @remarks Stricter than the spec in one place: empty or all-unknown metadata returns `false`
- * here (the spec treats it as "no integrity required"); a non-string or over-long value is `false`.
+ * @remarks Stricter than the spec, so a `true` is never a pin the browser may not enforce:
+ * only the exact lowercase names `sha256`, `sha384` and `sha512` count, and any other spelling of
+ * them (`SHA384`, `Sha384`, `sha-384`, `sha_384`) or an `ed25519` signature token anywhere in the
+ * value makes it `false` (Chromium ignores the uppercase name, so any file loads, and honours
+ * `sha-384` and `ed25519`, which the spec reading here would skip). Empty or all-unknown metadata
+ * returns `false` (the spec treats it as "no integrity required"); a non-string or over-long value
+ * is `false`.
  * @throws {MetadataHardeningError} `INVALID_INPUT` when `bytes` is not a `Uint8Array`.
  */
 export function verifySri(bytes: Uint8Array, integrity: string): boolean {
@@ -404,8 +419,9 @@ export function verifySri(bytes: Uint8Array, integrity: string): boolean {
   const entries: { algo: SriAlgo; value: string }[] = [];
   for (const token of integrity.split(/[ \t\n\f\r]+/)) {
     const bare = token.split('?')[0] ?? '';
+    if (SIGNATURE_TOKEN.test(bare) || (SHA2_SPELLING.test(bare) && !CANONICAL_SHA2.test(bare))) return false;
     const dash = bare.indexOf('-');
-    const algo = asciiLower(dash < 0 ? bare : bare.slice(0, dash));
+    const algo = dash < 0 ? bare : bare.slice(0, dash);
     // Everything after the first "-" is the value, so trailing text after the hash can never match
     // (the spec reads only the segment up to the next "-").
     if (isSriAlgo(algo)) entries.push({ algo, value: dash < 0 ? '' : bare.slice(dash + 1) });
