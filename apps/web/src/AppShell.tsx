@@ -11,7 +11,7 @@ import type { ScanMatch } from './lib/scanClient';
 import { useServices } from './lib/services';
 import { captureSessionVersionGuard, clearSession, getSessionBackup, getSessionPublic, hasSession, isSessionSuspended, sessionHasExternalCopy, subscribeSession, subscribeSessionBackup, subscribeSessionExpiryCheck, suspendSession } from './lib/session';
 import { cancelClipboardCleanup } from './lib/clipboardPrivacy';
-import { loadSettings, mergeSettings, saveSettings, storedSettingsText, SETTINGS_KEY, type Settings as SettingsData } from './lib/settings';
+import { loadEffectiveSettings, loadSettings, mergeSettings, saveSettings, storedSettingsText, SETTINGS_KEY, type Settings as SettingsData } from './lib/settings';
 import { UserFacingError } from './lib/errors';
 import { AppContext, VIEW_LABELS, type AppState, type ViewId } from './state';
 import { RegistryView } from './features/registry/RegistryView';
@@ -152,7 +152,8 @@ export function AppShell(props: AppShellProps): ReactNode {
   const adoptStoredSettings = useCallback((): void => {
     settingsText.current = storedSettingsText();
     rpcCache.current.clear();
-    const stored = loadSettings();
+    // This tab's session-only endpoints are never stored; keep them when adopting another tab's save.
+    const stored = loadEffectiveSettings();
     setSettings((current) => mergeSettings(current, stored));
   }, []);
   useEffect(() => {
@@ -466,7 +467,8 @@ export function AppShell(props: AppShellProps): ReactNode {
         <PrivacyControls />
       </header>
       <main id="main" tabIndex={-1} ref={main}>
-        <SensitiveContent>{!suspended && props.mainPrelude}</SensitiveContent>
+        {/* The prelude (full profile: merchant profile and signer-pin controls) is refused while framed, like the views. */}
+        <SensitiveContent>{!suspended && !(framed && !embedMode) && props.mainPrelude}</SensitiveContent>
         {!pagesOriginAllowsPayments() && <Notice kind="warn">{t('app.pagesOriginMismatch')}</Notice>}
         {!online && <Notice kind="warn">{t('app.offline')}</Notice>}
         {suspended && <Notice kind="warn" title={t('app.idle.suspended.title')}>{t('app.idle.suspended.body')}</Notice>}

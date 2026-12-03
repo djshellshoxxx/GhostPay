@@ -283,7 +283,7 @@ describe('Settings RPC secrets (TM4)', () => {
     expect(isRpcSessionOnly('primary', '84532', SECRET)).toBe(true);
     expect(window.localStorage.getItem(SETTINGS_KEY) ?? '').not.toContain('AbCdEf');
     // Still usable in this session: the form keeps the endpoint.
-    expect((screen.getByLabelText('Base Sepolia RPC URL') as HTMLInputElement).value).toBe(SECRET);
+    expect(screen.getByLabelText<HTMLInputElement>('Base Sepolia RPC URL').value).toBe(SECRET);
   });
   it('without the tick the URL is saved as before (no silent change)', async () => {
     const user = await open();

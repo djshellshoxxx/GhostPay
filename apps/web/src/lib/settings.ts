@@ -108,6 +108,38 @@ export function clearRpcSessionOnly(): void {
   sessionOnly.clear();
 }
 
+/** Opaque copy of the session-only choices, to undo a change whose save did not happen. */
+export function snapshotRpcSessionOnly(): ReadonlyMap<string, string> {
+  return new Map(sessionOnly);
+}
+
+export function restoreRpcSessionOnly(snapshot: ReadonlyMap<string, string>): void {
+  sessionOnly.clear();
+  for (const [k, v] of snapshot) sessionOnly.set(k, v);
+}
+
+/**
+ * `s` plus this tab's session-only endpoints for chains `s` has no endpoint for. Saved settings never hold them, so
+ * anything that compares "the saved route" (Scan, Sweep, another tab's save) must look at this effective view or it
+ * would not see the endpoint this tab actually uses. A stored endpoint for the same chain (another tab's choice) wins.
+ */
+export function withSessionOnlyRpc(s: Settings): Settings {
+  if (sessionOnly.size === 0) return s;
+  const rpcUrls: Record<string, string> = { ...s.rpcUrls };
+  const rpcUrlsSecondary: Record<string, string> = { ...s.rpcUrlsSecondary };
+  for (const [key, url] of sessionOnly) {
+    const [slot, chainId] = key.split(':') as [RpcSlot, string];
+    const map = slot === 'primary' ? rpcUrls : rpcUrlsSecondary;
+    if (map[chainId] === undefined || map[chainId] === '') map[chainId] = url;
+  }
+  return { ...s, rpcUrls, rpcUrlsSecondary };
+}
+
+/** Saved settings as this tab uses them: storage plus this tab's session-only endpoints. */
+export function loadEffectiveSettings(storage?: Pick<Storage, 'getItem'>): Settings {
+  return withSessionOnlyRpc(loadSettings(storage));
+}
+
 /** Validates a relayer base URL (https only, no credentials, no query or fragment). */
 export function checkRelayerUrl(raw: string): string {
   const trimmed = raw.trim();
