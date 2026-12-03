@@ -150,7 +150,9 @@ this phase and no hybrid FHE + ZK mode is built; three modes stay (standard, con
   JSON, keccak-256, secp256k1 low-s ECDSA via `@noble/curves`/`@noble/hashes` 2.4.0, the receipts pattern) bound to the
   invoice by `invoiceDigest`, chain and signer key; the invoice schema is unchanged. Absent terms mean standard;
   present terms that fail never resolve to standard; `assertSettlementMode` refuses an unavailable bound mode and any
-  offered mode that differs (no downgrade or substitution). Terms do not check invoice expiry, the pinned manifest digest
+  offered mode that differs (no downgrade or substitution of present terms). Absent terms are not authenticated: the
+  invoice does not commit to terms existing, so removing them in transit makes the invoice standard (ADR-0030 gate 11,
+  owner decision D3). Terms do not check invoice expiry, the pinned manifest digest
   or the approved asset: callers compose those checks. The P13 import boundary now allows these two noble subpaths in
   `terms.ts` only. `@fhevm/sdk` 0.13.2 is an exact dev dependency (differential reference for the KAT tests).
 - **P13-20 Not executed (blocked).** The Hardhat suite, the empty-proof replay test (A1 R-1) and the on-chain

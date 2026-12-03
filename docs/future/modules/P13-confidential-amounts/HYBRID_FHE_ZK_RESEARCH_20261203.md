@@ -22,7 +22,9 @@ Source tags:
    separate or stronger mode: the input proof is part of how CT-1 works.
 2. Verifiable FHE (proofs of correct FHE computation): no-go for this phase (section 5).
 3. A distinct hybrid FHE + ZK mode: no-go. Keep three modes: `standard`, `confidential-fhe`, `shielded-zk` (section 6).
-4. The mode is bound to the invoice by seller-signed confidential terms. Never downgrade or substitute.
+4. The mode is bound to the invoice by seller-signed confidential terms. Present terms are never downgraded or
+   substituted. The invoice does not commit to the terms existing, so removing them makes the invoice standard;
+   closing that needs an invoice field (owner decision D3, ADR-0030 gate 11).
 5. No contract, circuit or new cryptography. P13 stays dormant.
 
 ## 2. What is proven, what is attested, what is not provided
@@ -249,7 +251,8 @@ All dormant, testnet-only, no contract or circuit change (details in `packages/c
 - **P13-18** K-1 code path: sha256-pinned FHE public key and CRS, injected as `fheEncryptionKey`; SDK chain preset
   compared with the manifest at session open.
 - **P13-19** `src/future/p13/modes.ts` (exactly three modes; only `standard` selectable) and `src/future/p13/terms.ts`
-  (seller-signed `ghostpay.confidential-terms/v1`, bound by `invoiceDigest`, chain and signer; no downgrade).
+  (seller-signed `ghostpay.confidential-terms/v1`, bound by `invoiceDigest`, chain and signer; no downgrade of present
+  terms; absent terms are not authenticated).
 - Known-answer and differential tests against `@fhevm/sdk` 0.13.2 (exact dev dependency) for handle and proof parsing.
 
 ## 8. What remains unverified

@@ -99,6 +99,13 @@ main `c8e131c1` (`node docs/tools/third-party-table.mjs --check` fails there); r
 owner to avoid a 333-line unrelated rewrite. CT-1 code paths remain subject to Zama BSD-3-Clause-Clear plus patent
 licence for commercial use (audit CT-16; owner decision D7).
 
+Update 2026-12-03 (FHE + ZK qualification): `@noble/curves` and `@noble/hashes` 2.4.0 (MIT, already in the register)
+are now direct runtime dependencies of this package, used only by `src/future/p13/terms.ts` for signed confidential
+terms (ADR-0004 primitives). `@fhevm/sdk` 0.13.2 (BSD-3-Clause-Clear, subject to D7) is a direct dev dependency used
+only by tests, the KAT generator and the benchmark; it is never shipped. The register still lists `@fhevm/sdk` as
+transitive and has no curated note for it; `node docs/tools/third-party-table.mjs --check` already failed before this
+change (about 30 direct dependencies without notes), so regeneration stays with the register owner.
+
 ## 7. Recovery guarantees and limits
 
 - Records survive reload (Chromium evidence) and restore from a ciphertext-only backup into a fresh database **with the

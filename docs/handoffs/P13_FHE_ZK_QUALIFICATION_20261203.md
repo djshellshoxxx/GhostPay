@@ -23,7 +23,9 @@ AI-assisted, not an independent professional audit.
 4. **FHE first.** CT-1 (Zama fhEVM / ERC-7984) is completed with its native, mandatory ZK input proofs, which are part
    of CT-1 and not a separate or stronger mode. The shielded pool stays dormant.
 5. **Mode binding.** Seller-signed confidential terms bind the mode to the invoice; the invoice format is unchanged.
-   Absent terms mean Standard; present terms that fail are refused, never read as Standard.
+   Absent terms mean Standard; present terms that fail are refused, never read as Standard. **Limit:** the invoice
+   does not commit to the terms existing, so terms removed in transit make the invoice Standard. Closing this needs an
+   invoice-schema field (owner decision D3, ADR-0030 gate 11).
 
 ## Deliverables
 

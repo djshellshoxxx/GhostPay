@@ -43,12 +43,16 @@ automatic activation), and the P13 claim (no contract, circuit or new cryptograp
    independent audit, or fits a static browser client without a Zama protocol change.
 3. **Distinct hybrid FHE + ZK mode: no-go.** Keep exactly three modes: `standard`, `confidential-fhe`, `shielded-zk`.
    Revisit only on a trigger below.
-4. **Mode binding.** The mode is bound to the invoice by seller-signed confidential terms
-   (`ghostpay.confidential-terms/v1`, domain `GhostPay/confidential-terms/v1\n`, bound by `invoiceDigest`, chain and
-   signer key; `src/future/p13/terms.ts`). The invoice format is unchanged. Absent terms mean standard; terms that are
-   present and fail are refused, never read as standard. A payer never settles in another mode: no downgrade, no
-   substitution (`assertSettlementMode`). Unavailable modes are not shown in the shipped beta (`selectableModes`
-   returns `standard` only; no gate value can widen it).
+4. **Mode binding.** Seller-signed confidential terms (`ghostpay.confidential-terms/v1`, domain
+   `GhostPay/confidential-terms/v1\n`, bound by `invoiceDigest`, chain and signer key; `src/future/p13/terms.ts`) bind
+   the mode to the invoice. The invoice format is unchanged. Present terms cannot be altered or moved to another
+   invoice, chain or signer; present terms that fail are refused, never read as standard; a payer never settles in a
+   mode other than the bound one (`assertSettlementMode`, which also re-checks availability itself). **Limit:** the
+   signed invoice does not commit to the terms existing, so terms removed in transit make the invoice standard, and if
+   a seller signs two sets of terms for one invoice, whoever forwards it chooses. Closing this needs an invoice field
+   the seller's signature covers (owner decision D3); it is activation gate 11. Until then the property is "no
+   downgrade of terms that are present", not "the mode is bound to the signed invoice". Unavailable modes are not
+   shown in the shipped beta (`selectableModes` returns `standard` only; no gate value can widen it).
 5. **No contract, circuit or new cryptography.** P13 stays dormant: not exported to any app, settlement refused in
    every configuration, testnet only.
 
@@ -89,14 +93,19 @@ owner approval request:
 - An invoice whose signed terms require `confidential-fhe` or `shielded-zk` cannot be paid in this build. That is
   intended: refusing is safer than making the amount public.
 - CT-1 confidentiality keeps depending on the Zama KMS (threshold), the coprocessors (honest majority), the relayer
-  (sees stealth address, handle and network address on decryption) and the FHE key delivery (K-1: pin code path done,
-  no pin values yet).
+  (receives the payer address, router address and encrypted amount when paying, and the stealth address and handle
+  when revealing or unwrapping, each with the network address) and the FHE key delivery (K-1: pin code path done, no
+  pin values yet).
+- CT-1 availability and control depend on Zama: unwrapping to the normal token needs a live KMS decryption proof, and
+  the host contracts can be paused, can block addresses and can be upgraded. While they are paused, confidential
+  payments and unwraps fail.
 - Computation correctness and decryption correctness stay attested, not proven. Copy and docs must not say otherwise.
 - The research is preserved; revisiting needs a trigger and a new ADR, not a code switch.
 
 ## Gates before activation
 
-None of these is met. Activation of any non-standard mode needs all of them and a separate owner decision.
+None of these is met. Activation of any non-standard mode needs all of them (gate 12 only for `shielded-zk`) and a
+separate owner decision.
 
 | Gate | State | Evidence or owner action |
 |---|---|---|
@@ -110,6 +119,8 @@ None of these is met. Activation of any non-standard mode needs all of them and 
 | 8. Key roles (P06) and vault/backup integration (P05, D6) | Open | P06 is a dormant package; P05 is a spec |
 | 9. Browser matrix: Firefox, WebKit, mobile | Open | Only Chromium evidence exists |
 | 10. No mainnet | Standing | Mainnet chain ids are refused in code |
+| 11. The signed invoice commits to the mode or the terms digest, so removing terms in transit is detected; one set of terms per invoice | Open | Owner decision D3 (invoice-schema field); phase E finding E2-protocol-1 |
+| 12. `shielded-zk` only: a multi-party trusted setup with a public transcript replacing the insecure development ceremony; an independent audit of the pool contracts, circuits and association-set publisher; its own ADR | Open | `P13_MODE_ZK_DETAIL_1`; `packages/pool-contracts` |
 
 ## Status in code (`402eff33`)
 
