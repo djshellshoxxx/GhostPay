@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_SETTINGS, SETTINGS_KEY, checkDelayRange, checkRelayerUrl, checkRpcUrl, loadSettings, sanitizeSettings, saveSettings } from './settings';
+import { DEFAULT_SETTINGS, REJECTED_SECOND_RPC, SETTINGS_KEY, checkDelayRange, checkRelayerUrl, checkRpcUrl, loadSettings, sanitizeSettings, saveSettings } from './settings';
 
 describe('settings validation', () => {
   it('accepts https RPC URLs and rejects the rest', () => {
@@ -8,15 +8,25 @@ describe('settings validation', () => {
       expect(() => checkRpcUrl(bad)).toThrow(/RPC URL rejected/);
     }
   });
-  it('keeps a stored WebSocket second RPC as given so it blocks, and drops a WebSocket primary (bug hunt #3)', () => {
+  it('keeps a stored WebSocket second RPC (normalized) so it blocks, and drops a WebSocket primary (bug hunt #3)', () => {
     const s = sanitizeSettings({
       rpcUrls: { '84532': 'wss://one.example/ws', '1': 'https://ok.example/' },
-      rpcUrlsSecondary: { '84532': ' wss://two.example/ws ', '11155111': 'ws://localhost:8546', '1': 'ftp://x.example/', '10': 'javascript:alert(1)' },
+      rpcUrlsSecondary: { '84532': ' wss://two.example/ws ', '11155111': 'ws://\tlocalhost:8546/a', '1': 'ftp://x.example/', '10': 'javascript:alert(1)' },
     });
     expect(s.rpcUrls).toEqual({ '1': 'https://ok.example/' });
     // Unusable on purpose: opening it fails, so a scan blocks instead of silently using one provider.
-    expect(s.rpcUrlsSecondary).toEqual({ '84532': 'wss://two.example/ws', '11155111': 'ws://localhost:8546' });
+    expect(s.rpcUrlsSecondary).toEqual({ '84532': 'wss://two.example/ws', '11155111': 'ws://localhost:8546/a' });
     expect(() => checkRpcUrl(s.rpcUrlsSecondary['84532'] as string)).toThrow(/RPC URL rejected/);
+  });
+  it.each([
+    ['credentials', 'wss://user:secret@two.example/ws'],
+    ['a fragment', 'wss://two.example/ws#secret'],
+    ['an unparsable host', 'wss://[bad/secret'],
+  ])('never keeps a stored WebSocket second RPC with %s as given; an inert marker still blocks', (_what, raw) => {
+    const s = sanitizeSettings({ rpcUrlsSecondary: { '84532': raw } });
+    expect(s.rpcUrlsSecondary).toEqual({ '84532': REJECTED_SECOND_RPC });
+    expect(JSON.stringify(s)).not.toContain('secret');
+    expect(() => checkRpcUrl(REJECTED_SECOND_RPC)).toThrow(/RPC URL rejected/);
   });
   it('validates the relayer URL', () => {
     expect(checkRelayerUrl('')).toBe('');

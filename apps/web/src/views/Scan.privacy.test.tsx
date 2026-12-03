@@ -129,9 +129,9 @@ describe('Scan privacy (spec 10)', () => {
     for (const c of scans) expect((c.params[0] as { fromBlock: bigint }).fromBlock % 1000n).toBe(0n);
   });
 
-  it('blocks, scanning nothing, when a stored second RPC is a WebSocket URL an earlier version accepted (bug hunt #3)', async () => {
+  it.each(['wss://rpc2.test/ws', 'wss://user:secret@rpc2.test/ws#frag'])('blocks, scanning nothing, when a stored second RPC is a WebSocket URL an earlier version accepted: %s (bug hunt #3)', async (stored) => {
     generateSession();
-    window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ rpcUrls: { '84532': 'https://rpc.test' }, rpcUrlsSecondary: { '84532': 'wss://rpc2.test/ws' } }));
+    window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ rpcUrls: { '84532': 'https://rpc.test' }, rpcUrlsSecondary: { '84532': stored } }));
     const primary = chainWithLogs(84532, 2500, []);
     // Like the real services: an RPC URL the validator refuses cannot be opened.
     const createRpc: Services['createRpc'] = (_c, url) => Promise.resolve().then(() => {

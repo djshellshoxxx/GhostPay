@@ -72,21 +72,37 @@ export function checkDelayRange(minSec: number, maxSec: number): void {
   }
 }
 
-/** A stored WebSocket RPC URL: accepted by earlier versions, refused now that only https is (bug hunt 2026-12-03 #3). */
-function isStoredWebSocketUrl(v: string): boolean {
-  if (v.length > 4096) return false;
+/**
+ * Stored in place of a WebSocket second RPC that cannot be kept safely (userinfo, fragment, no host). It is unusable on
+ * purpose (`.invalid` never resolves, and `wss:` is refused), so opening it fails and the scan still blocks.
+ */
+export const REJECTED_SECOND_RPC = 'wss://rejected-second-rpc.invalid/';
+
+/**
+ * A stored WebSocket second RPC, which earlier versions accepted and which is refused now that only https is (bug hunt
+ * 2026-12-03 #3). Returns the normalized URL when it is safe to keep as given (no userinfo, no fragment, a host),
+ * the inert {@link REJECTED_SECOND_RPC} marker for any other WebSocket entry, and undefined for anything else.
+ * A raw stored string (credentials, controls) is never kept.
+ */
+function storedWebSocketSecondRpc(v: string): string | undefined {
+  if (v.length > 4096) return undefined;
+  let u: URL;
   try {
-    const u = new URL(v.trim());
-    return u.protocol === 'wss:' || u.protocol === 'ws:';
+    u = new URL(v.trim());
   } catch {
-    return false;
+    return /^\s*wss?:/i.test(v) ? REJECTED_SECOND_RPC : undefined;
   }
+  if (u.protocol !== 'wss:' && u.protocol !== 'ws:') return undefined;
+  if (u.username !== '' || u.password !== '' || u.hash !== '' || u.hostname === '') return REJECTED_SECOND_RPC;
+  return u.toString();
 }
 
 /**
  * `keepRejectedWebSocket`: a stored second RPC is a user-chosen cross-check. A `wss:`/`ws:` entry saved by an earlier
- * version is kept as given (unusable), so opening it fails and Scan, Pay and Sweep block until the user fixes or removes
- * it, instead of silently falling back to one provider. Saving Settings re-validates it and shows the RPC URL error.
+ * version stays (normalized, or as the inert marker), unusable, so opening it fails and every flow that opens the
+ * second RPC (Scan; Pay and Sweep manifest read-back once that check lands) blocks until the user fixes or removes it,
+ * instead of silently falling back to one provider. Saving Settings re-validates it and shows the RPC URL error, and a
+ * settings export (QR or file) that includes the second-RPC section refuses for the same reason.
  */
 function sanitizeRpcMap(raw: unknown, keepRejectedWebSocket = false): Record<string, string> {
   const out: Record<string, string> = {};
@@ -96,7 +112,8 @@ function sanitizeRpcMap(raw: unknown, keepRejectedWebSocket = false): Record<str
       try {
         out[k] = checkRpcUrl(v);
       } catch {
-        if (keepRejectedWebSocket && isStoredWebSocketUrl(v)) out[k] = v.trim();
+        const kept = keepRejectedWebSocket ? storedWebSocketSecondRpc(v) : undefined;
+        if (kept !== undefined) out[k] = kept;
         /* otherwise drop the invalid entry */
       }
     }
