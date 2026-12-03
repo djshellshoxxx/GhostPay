@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { base58 } from '@scure/base';
 import { encodeAnnouncementMemo } from './announcement.js';
 import { deriveStealthKeysFromSeed } from './keys.js';
@@ -31,9 +31,15 @@ function goodTx(signature: string, slot: number, tag: number): unknown {
 }
 
 /** A real HTTP RPC client over a fake fetch, so the JSON-RPC error object takes the production path. */
-function rpcWith(errorFor: (signature: string) => { code: number; message: string } | undefined) {
+function rpcWith(
+  errorFor: (signature: string) => { code: number; message: string } | undefined,
+  /** Raw JSON of the error object a method answers with (so non-standard shapes and huge integers can be sent). */
+  rawErrorFor: (method: string, params: readonly unknown[]) => string | undefined = () => undefined,
+) {
   const fetch = (_url: unknown, init: { body: string }): Promise<Response> => {
     const req = JSON.parse(init.body) as { id: number; method: string; params: unknown[] };
+    const raw = rawErrorFor(req.method, req.params);
+    if (raw !== undefined) return Promise.resolve(new Response(`{"jsonrpc":"2.0","id":${req.id},"error":${raw}}`));
     let out: Record<string, unknown>;
     if (req.method === 'getSlot') out = { result: 100 };
     else if (req.method === 'getSignaturesForAddress') {
@@ -48,9 +54,12 @@ function rpcWith(errorFor: (signature: string) => { code: number; message: strin
   return createHttpRpc({ url: 'https://rpc.invalid', fetch: fetch as unknown as typeof globalThis.fetch });
 }
 
-async function collect(rpc: ReturnType<typeof rpcWith>, onSkipped?: (s: SkippedTransaction) => void) {
+/** An RPC whose getTransaction(V1) answers with this raw error JSON. */
+const rawTx = (raw: string): ReturnType<typeof rpcWith> => rpcWith(() => undefined, (m, p) => (m === 'getTransaction' && p[0] === V1 ? raw : undefined));
+
+async function collect(rpc: ReturnType<typeof rpcWith>, onSkipped?: (s: SkippedTransaction) => void, toSlot: bigint | null = 100n) {
   const out: AnnouncementRecord[] = [];
-  for await (const r of fetchAnnouncements(rpc, { fromSlot: 0n, toSlot: 100n, ...(onSkipped ? { onSkipped } : {}) })) out.push(r);
+  for await (const r of fetchAnnouncements(rpc, { fromSlot: 0n, ...(toSlot === null ? {} : { toSlot }), ...(onSkipped ? { onSkipped } : {}) })) out.push(r);
   return out;
 }
 
@@ -77,11 +86,41 @@ describe('solana scan: v1 transaction (-32015) is skipped and reported', () => {
     }
   });
 
-  it('an error object without a numeric code still fails closed', async () => {
-    const rpc = rpcWith((s) => (s === V1 ? ({ message: 'x' } as unknown as { code: number; message: string }) : undefined));
-    await expect(collect(rpc)).rejects.toMatchObject({ code: 'RPC_ERROR' });
-    const rpc2 = rpcWith((s) => (s === V1 ? ({ code: '-32015', message: 'x' } as unknown as { code: number; message: string }) : undefined));
-    await expect(collect(rpc2)).rejects.toMatchObject({ code: 'RPC_ERROR' });
+  // Every body below is a near-miss for -32015 that a lenient parser could mistake for it; each must fail the scan
+  // closed even though the caller asked to be told about skips (so a skip can never hide on a coerced code).
+  it.each([
+    ['no code at all', '{"message":"x"}'],
+    ['a string code', '{"code":"-32015","message":"x"}'],
+    ['a nested data.code', '{"code":-32603,"data":{"code":-32015},"message":"x"}'],
+    ['data.code without a top-level code', '{"data":{"code":-32015},"message":"x"}'],
+    ['a fractional code', '{"code":-32015.5,"message":"x"}'],
+    ['a code beyond the safe integer range', '{"code":-9007199254772007,"message":"x"}'],
+    ['a null code', '{"code":null,"message":"x"}'],
+    ['an array error', '[-32015]'],
+  ])('fails closed on %s (onSkipped passed, never called)', async (_name, raw) => {
+    const onSkipped = vi.fn();
+    await expect(collect(rawTx(raw), onSkipped)).rejects.toMatchObject({ code: 'RPC_ERROR' });
+    expect(onSkipped).not.toHaveBeenCalled();
+  });
+
+  it('still skips a plain integer -32015 (control for the cases above)', async () => {
+    const onSkipped = vi.fn();
+    await collect(rawTx('{"code":-32015,"message":"x"}'), onSkipped);
+    expect(onSkipped).toHaveBeenCalledTimes(1);
+  });
+
+  it('getSignaturesForAddress answering -32015 still fails closed with onSkipped passed', async () => {
+    const onSkipped = vi.fn();
+    const rpc = rpcWith(() => undefined, (m) => (m === 'getSignaturesForAddress' ? '{"code":-32015,"message":"x"}' : undefined));
+    await expect(collect(rpc, onSkipped)).rejects.toMatchObject({ code: 'RPC_ERROR', rpcCode: -32015 });
+    expect(onSkipped).not.toHaveBeenCalled();
+  });
+
+  it('getSlot (toSlot omitted) answering -32015 still fails closed with onSkipped passed', async () => {
+    const onSkipped = vi.fn();
+    const rpc = rpcWith(() => undefined, (m) => (m === 'getSlot' ? '{"code":-32015,"message":"x"}' : undefined));
+    await expect(collect(rpc, onSkipped, null)).rejects.toMatchObject({ code: 'RPC_ERROR', rpcCode: -32015 });
+    expect(onSkipped).not.toHaveBeenCalled();
   });
 
   it('without an onSkipped callback the skip is still never silent: the scan refuses (fails closed)', async () => {

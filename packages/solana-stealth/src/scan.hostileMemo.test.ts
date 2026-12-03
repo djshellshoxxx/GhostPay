@@ -1,5 +1,14 @@
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { base58 } from '@scure/base';
+
+// Work counters instead of wall-clock bounds (a loaded CI machine or v8 coverage must not flake these): every
+// base58 decode the package performs is counted by call and by input characters.
+const work = vi.hoisted(() => ({ calls: 0, chars: 0 }));
+vi.mock('@scure/base', async (importOriginal) => {
+  const real = await importOriginal<typeof import('@scure/base')>();
+  return { ...real, base58: { ...real.base58, decode: (s: string) => { work.calls++; work.chars += s.length; return real.base58.decode(s); } } };
+});
+beforeEach(() => { work.calls = 0; work.chars = 0; });
 import { MEMO_PROGRAM, SYSTEM_PROGRAM } from './programs.js';
 import { MockRpc } from './rpc.mock.testutil.js';
 import { deriveStealthKeysFromSeed } from './keys.js';
@@ -46,11 +55,9 @@ function txWith(data: string): RpcTransaction {
 
 describe('solana scan: oversized memo instruction data from a hostile RPC', () => {
   it('memosOf skips memo data longer than any real transaction without a quadratic decode', () => {
-    const t0 = performance.now();
     const memos = memosOf(txWith(HUGE));
-    const ms = performance.now() - t0;
     expect(memos).toEqual([]);
-    expect(ms).toBeLessThan(250);
+    expect(work.calls).toBe(0); // never decoded: no quadratic work at all
   }, 120_000);
 
   it('decodes a short legitimate memo (well under the per-instruction cap)', () => {
@@ -65,9 +72,9 @@ describe('solana scan: oversized memo instruction data from a hostile RPC', () =
     for (let i = 0; i < 25; i++) {
       s = (Math.imul(s, 1103515245) + 12345) >>> 0;
       const over = MAX_MEMO_B58_CHARS + 1 + ((s >>> 16) % 5000);
-      const t0 = performance.now();
+      work.calls = 0;
       expect(memosOf(txWith(hostileBase58(over, s)))).toEqual([]);
-      expect(performance.now() - t0).toBeLessThan(250);
+      expect(work.calls).toBe(0);
     }
   });
 
@@ -84,11 +91,10 @@ describe('solana scan: oversized memo instruction data from a hostile RPC', () =
         meta: { err: null, preBalances: [0, 0, 0], postBalances: [0, 0, 0] },
       }),
     });
-    const t0 = performance.now();
     const out = [];
     for await (const r of fetchAnnouncements(rpc, { fromSlot: 0n, toSlot: 100n, maxPages: 3 })) out.push(r);
     expect(out).toEqual([]);
-    expect(performance.now() - t0).toBeLessThan(250);
+    expect(work.calls).toBe(0);
   }, 120_000);
 
   it('pins the per-instruction boundary: exactly the cap is decoded, one over is skipped (#5)', () => {
@@ -123,11 +129,13 @@ describe('solana scan: per-transaction decode budget (R2-10 bypass)', () => {
     expect(MAX_MEMO_B58_CHARS_PER_TX).toBe(MAX_MEMO_B58_CHARS + MAX_MEMO_INSTRUCTIONS_PER_TX);
   });
 
-  it('(c) 1000 pseudo-random at-cap instructions: memosOf and fetchAnnouncements stay under 250 ms', async () => {
+  it('(c) 1000 pseudo-random at-cap instructions: decode work stays within the per-transaction budget', async () => {
     const datas = Array.from({ length: 1000 }, (_, i) => hostileBase58(MAX_MEMO_B58_CHARS, 1000 + i));
-    const t0 = performance.now();
     memosOf(manyMemos(datas));
-    expect(performance.now() - t0).toBeLessThan(250);
+    expect(work.calls).toBeLessThanOrEqual(MAX_MEMO_INSTRUCTIONS_PER_TX);
+    expect(work.chars).toBeLessThanOrEqual(MAX_MEMO_B58_CHARS_PER_TX);
+    work.calls = 0;
+    work.chars = 0;
 
     const rpc = new MockRpc({
       getSlot: () => 100,
@@ -144,10 +152,11 @@ describe('solana scan: per-transaction decode budget (R2-10 bypass)', () => {
         meta: { err: null, preBalances: [0, 0, 0], postBalances: [0, 0, 0] },
       }),
     });
-    const t1 = performance.now();
     const out = [];
     for await (const r of fetchAnnouncements(rpc, { fromSlot: 0n, toSlot: 100n, maxPages: 3 })) out.push(r);
-    expect(performance.now() - t1).toBeLessThan(250);
+    expect(out).toEqual([]);
+    expect(work.calls).toBeLessThanOrEqual(MAX_MEMO_INSTRUCTIONS_PER_TX);
+    expect(work.chars).toBeLessThanOrEqual(MAX_MEMO_B58_CHARS_PER_TX);
   }, 120_000);
 
   it('(d) a real gpst1 announcement after one small unrelated memo is still returned', () => {
