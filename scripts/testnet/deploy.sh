@@ -74,7 +74,8 @@ fi
 # ---------------------------------------------------------------- simulate / broadcast against RPC_URL
 [[ -n "${RPC_URL:-}" ]] || die "RPC_URL is required"
 actual="$(cast chain-id --rpc-url "$RPC_URL" 2>/dev/null || true)"
-[[ "$actual" == "$chain_id" ]] || die "RPC_URL reports chain id '${actual:-unreachable}', expected $chain_id for $network"
+# The RPC answer is untrusted: show only printable ASCII (at most 80 characters), never terminal control sequences.
+[[ "$actual" == "$chain_id" ]] || die "RPC_URL reports chain id '$(printf '%s' "${actual:-unreachable}" | LC_ALL=C tr -c ' -~' '?' | cut -c1-80)', expected $chain_id for $network"
 
 SENDER="${DEPLOYER_ADDRESS:-}" FEE_RECIPIENT="$FEE_RECIPIENT" RPC_URL="$RPC_URL" bash "$CONTRACTS/scripts/pre-deploy-check.sh" router
 
