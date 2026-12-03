@@ -27,6 +27,30 @@ export function isBytes(v: unknown): v is Uint8Array {
   return typedArrayName === undefined ? v instanceof Uint8Array : typedArrayName.call(v) === 'Uint8Array';
 }
 
+/** `%TypedArray%.prototype.length` getter: reads the internal length, which a subclass getter cannot change. */
+const TYPED_ARRAY_LENGTH: (this: Uint8Array) => number = (() => {
+  const desc = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Uint8Array.prototype) as object, 'length');
+  const get: unknown = desc === undefined ? undefined : Reflect.get(desc, 'get');
+  return get as (this: Uint8Array) => number;
+})();
+
+/** The internal length of a real (possibly cross-realm) `Uint8Array`; call only after {@link isBytes}. */
+export function bytesLength(b: Uint8Array): number {
+  return TYPED_ARRAY_LENGTH.call(b);
+}
+
+/**
+ * Copies a (possibly cross-realm) `Uint8Array` through its internal slots only: the intrinsic
+ * `length` getter and integer indexing, which an own property, iterator or subclass cannot change.
+ * Call only after {@link isBytes}.
+ */
+export function snapshotBytes(b: Uint8Array): Uint8Array {
+  const len = TYPED_ARRAY_LENGTH.call(b);
+  const out = new Uint8Array(len);
+  for (let i = 0; i < len; i++) out[i] = b[i] as number;
+  return out;
+}
+
 /** Asserts `v` is a `Uint8Array` of `min..max` bytes. */
 export function requireBytes(v: unknown, what: string, min: number, max: number): asserts v is Uint8Array {
   if (!isBytes(v)) fail(`${what} must be a Uint8Array`);

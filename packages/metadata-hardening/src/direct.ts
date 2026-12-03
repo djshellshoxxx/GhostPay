@@ -1,7 +1,7 @@
 import { parseCompressedPoint } from '@ghostpay/core-crypto';
 import { encodeFunctionData, isAddress, parseAbi } from 'viem';
 import { assertTestnetChain, MetadataHardeningError, requireInput } from './guard.js';
-import { fail, isBytes, requireBigint, requireRecord, UINT256_MAX } from './validate.js';
+import { fail, isBytes, requireBigint, requireRecord, snapshotBytes, UINT256_MAX } from './validate.js';
 
 const ANNOUNCER_ABI = parseAbi(['function announce(uint256 schemeId, address stealthAddress, bytes ephemeralPubKey, bytes metadata)']);
 const ERC20_ABI = parseAbi(['function transfer(address to, uint256 amount) returns (bool)']);
@@ -46,23 +46,6 @@ export interface DirectPayment {
 const WARNING =
   'No GhostPay fee, no router protection (no minimum-received or deadline check), and the amount is unverified by the receiver until read from the chain. ' +
   'Your wallet address, the amount, the token and the time stay public.';
-
-const TYPED_ARRAY_LENGTH: (this: Uint8Array) => number = (() => {
-  const desc = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Uint8Array.prototype) as object, 'length');
-  const get: unknown = desc === undefined ? undefined : Reflect.get(desc, 'get');
-  return get as (this: Uint8Array) => number;
-})();
-
-/**
- * Copies a (possibly cross-realm) `Uint8Array` through its internal slots only: the intrinsic
- * `length` getter and integer indexing, which an own property, iterator or subclass cannot change.
- */
-function snapshot(b: Uint8Array): Uint8Array {
-  const len = TYPED_ARRAY_LENGTH.call(b);
-  const out = new Uint8Array(len);
-  for (let i = 0; i < len; i++) out[i] = b[i] as number;
-  return out;
-}
 
 function bytesToHexString(b: Uint8Array): string {
   let s = '';
@@ -122,14 +105,14 @@ export function buildDirectPayment(input: DirectPaymentInput): DirectPayment {
   if (!isBytes(input.ephemeralPublicKey)) fail('ephemeral key must be a Uint8Array');
   // Snapshot both byte inputs once (no iterator, getter or later mutation): the bytes checked are
   // exactly the bytes encoded.
-  const ephemeralKey = snapshot(input.ephemeralPublicKey);
+  const ephemeralKey = snapshotBytes(input.ephemeralPublicKey);
   try {
     parseCompressedPoint(ephemeralKey);
   } catch {
     throw new MetadataHardeningError('INVALID_INPUT', 'ephemeral key is not a valid compressed point');
   }
   if (!isBytes(input.metadata)) fail('metadata needs the view tag byte');
-  const metadata = snapshot(input.metadata);
+  const metadata = snapshotBytes(input.metadata);
   if (metadata.length < 1) fail('metadata needs the view tag byte');
   if (metadata.length > MAX_METADATA_BYTES) throw new MetadataHardeningError('LIMIT_EXCEEDED', 'metadata is too long');
   const lower = (s: string): string => s.toLowerCase();

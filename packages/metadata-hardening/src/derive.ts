@@ -11,7 +11,7 @@ import {
   type StealthKeySet,
 } from '@ghostpay/core-crypto';
 import { assertTestnetChain, MetadataHardeningError, requireInput } from './guard.js';
-import { checkRecord, isBytes } from './validate.js';
+import { bytesLength, checkRecord, isBytes, snapshotBytes } from './validate.js';
 
 const enc = new TextEncoder();
 const MAX_RANGE = 10_000;
@@ -71,14 +71,26 @@ export interface ChainKeys {
   readonly linkability: readonly string[];
 }
 
-function checkSeed(seed: Uint8Array): void {
-  requireInput(isBytes(seed) && seed.length >= MIN_SEED_BYTES && seed.length <= MAX_SEED_BYTES, 'seed must be 32 to 64 bytes');
+/**
+ * Validated private copy of the seed. It is copied once through the intrinsic length and integer
+ * indexing (an own iterator, a subclass `length` getter or an own property cannot change it), and
+ * the copy is what is checked and derived from. The caller must wipe it.
+ */
+function seedCopy(seed: Uint8Array): Uint8Array {
+  requireInput(isBytes(seed), 'seed must be 32 to 64 bytes');
+  const len = bytesLength(seed);
+  requireInput(len >= MIN_SEED_BYTES && len <= MAX_SEED_BYTES, 'seed must be 32 to 64 bytes');
+  const copy = snapshotBytes(seed);
   // One byte repeated (all 0x00, all 0xff, ...) is a placeholder or a broken RNG, not entropy. Every
   // byte is folded in, so the time taken does not depend on where the seed first differs.
-  const first = seed[0] as number;
+  const first = copy[0] as number;
   let diff = 0;
-  for (let i = 1; i < seed.length; i++) diff |= (seed[i] as number) ^ first;
-  requireInput(diff !== 0, 'seed must not repeat a single byte');
+  for (let i = 1; i < copy.length; i++) diff |= (copy[i] as number) ^ first;
+  if (diff === 0) {
+    copy.fill(0);
+    throw new MetadataHardeningError('INVALID_INPUT', 'seed must not repeat a single byte');
+  }
+  return copy;
 }
 
 /**
@@ -86,15 +98,9 @@ function checkSeed(seed: Uint8Array): void {
  * HKDF-Expand from this PRK: the same bytes as a full HKDF per block, without hashing the seed again.
  * The caller must wipe the result.
  */
-function rootKey(seed: Uint8Array): Uint8Array {
-  // Private copy: the caller's buffer is not read after this, and a cross-realm array is normalised
-  // to this realm's Uint8Array for the hash primitives.
-  const copy = Uint8Array.from(seed);
-  try {
-    return extract(sha256, copy);
-  } finally {
-    copy.fill(0);
-  }
+function rootKey(copy: Uint8Array): Uint8Array {
+  // `copy` comes from seedCopy: a this-realm Uint8Array the caller's buffer cannot change.
+  return extract(sha256, copy);
 }
 
 const SIGNER_MODES: readonly string[] = ['per-invoice', 'per-chain', 'long-lived'];
@@ -179,14 +185,18 @@ const PAYMENT_LINK =
  * root secret: store only encrypted. Legacy random keys cannot be derived retroactively.
  */
 export function deriveInvoiceKeys(seed: Uint8Array, index: number, options: DeriveOptions = {}): InvoiceKeys {
-  checkSeed(seed);
-  requireInput(Number.isInteger(index) && index >= 0 && index <= U32_MAX, 'index out of range');
-  const { chainId, signerMode } = checkOptions(options);
-  const prk = rootKey(seed);
+  const copy = seedCopy(seed);
   try {
-    return derive(prk, index, chainId, signerMode);
+    requireInput(Number.isInteger(index) && index >= 0 && index <= U32_MAX, 'index out of range');
+    const { chainId, signerMode } = checkOptions(options);
+    const prk = rootKey(copy);
+    try {
+      return derive(prk, index, chainId, signerMode);
+    } finally {
+      prk.fill(0);
+    }
   } finally {
-    prk.fill(0);
+    copy.fill(0);
   }
 }
 
@@ -241,21 +251,25 @@ function derive(prk: Uint8Array, index: number, chainId: number | undefined, sig
  * @security As for {@link deriveInvoiceKeys}: never persist or log `keys`/`signer.secret`.
  */
 export function deriveChainKeys(seed: Uint8Array, chainId: number): ChainKeys {
-  checkSeed(seed);
-  assertTestnetChain(chainId);
-  const prk = rootKey(seed);
+  const copy = seedCopy(seed);
   try {
-    const keys = deriveKeySet(prk, 'stealth', chainId, undefined);
-    return {
-      chainId,
-      metaAddress: encodeMetaAddress(keys),
-      keys,
-      signer: signerAt(prk, chainId, undefined),
-      signerMode: 'per-chain',
-      linkability: [CHAIN_KEY_LINK, PAYMENT_LINK],
-    };
+    assertTestnetChain(chainId);
+    const prk = rootKey(copy);
+    try {
+      const keys = deriveKeySet(prk, 'stealth', chainId, undefined);
+      return {
+        chainId,
+        metaAddress: encodeMetaAddress(keys),
+        keys,
+        signer: signerAt(prk, chainId, undefined),
+        signerMode: 'per-chain',
+        linkability: [CHAIN_KEY_LINK, PAYMENT_LINK],
+      };
+    } finally {
+      prk.fill(0);
+    }
   } finally {
-    prk.fill(0);
+    copy.fill(0);
   }
 }
 
@@ -271,17 +285,21 @@ export function deriveInvoiceKeyRange(
   count: number,
   options: DeriveOptions = {},
 ): InvoiceKeys[] {
-  checkSeed(seed);
-  const { chainId, signerMode } = checkOptions(options);
-  requireInput(Number.isInteger(count) && count >= 0 && count <= MAX_RANGE, 'count out of range');
-  requireInput(Number.isInteger(from) && from >= 0 && from + count - 1 <= U32_MAX, 'range out of bounds');
-  const prk = rootKey(seed);
+  const copy = seedCopy(seed);
   try {
-    const out: InvoiceKeys[] = [];
-    for (let i = 0; i < count; i++) out.push(derive(prk, from + i, chainId, signerMode));
-    return out;
+    const { chainId, signerMode } = checkOptions(options);
+    requireInput(Number.isInteger(count) && count >= 0 && count <= MAX_RANGE, 'count out of range');
+    requireInput(Number.isInteger(from) && from >= 0 && from + count - 1 <= U32_MAX, 'range out of bounds');
+    const prk = rootKey(copy);
+    try {
+      const out: InvoiceKeys[] = [];
+      for (let i = 0; i < count; i++) out.push(derive(prk, from + i, chainId, signerMode));
+      return out;
+    } finally {
+      prk.fill(0);
+    }
   } finally {
-    prk.fill(0);
+    copy.fill(0);
   }
 }
 
