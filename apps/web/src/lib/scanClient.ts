@@ -410,6 +410,9 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
       }).catch(async (cause: unknown) => {
         // A read refused or dropped because the run was stopped is the cancellation itself, not a provider failure.
         if (p.signal.aborted) throw ABORTED;
+        // A failed re-read of saved history is not evidence about current payments: keep the journal and the
+        // reconciliation records as they are, and fail this run.
+        if (replaying) throw cause;
         if (p.onUnresolvedEvidence !== undefined) {
           let from = fetchCursor.nextBlock;
           if (fetchCursor.last !== undefined) {

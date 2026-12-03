@@ -1005,6 +1005,21 @@ describe('announcement spam and a second RPC (L4-01, L3-F2)', () => {
     expect(onCheckpoint).toHaveBeenCalled();
   });
 
+  it('does not report unresolved evidence when a saved-history re-read fails', async () => {
+    const s = setup();
+    const base = chainWith(2500, s.logs);
+    const client = { ...base, getLogs: (f: LogFilter) => (f.fromBlock === 120n && f.toBlock === 120n
+      ? Promise.reject(new ChainAdapterError('RPC_FAILURE', 'transient')) : base.getLogs(f)) };
+    const onUnresolvedEvidence = vi.fn(() => Promise.resolve());
+    const onCheckpoint = vi.fn(() => Promise.resolve());
+    await expect(scan(s, {
+      client, replayBlocks: [120n], onUnresolvedEvidence, onCheckpoint,
+      cursor: { nextBlock: 2400n, last: { number: 2399n, hash: blockHash(2399) as Hex } },
+    })).rejects.toThrow();
+    expect(onUnresolvedEvidence).not.toHaveBeenCalled();
+    expect(onCheckpoint).not.toHaveBeenCalled();
+  });
+
   it('rejects an invalid saved observation list before dispatching RPC', async () => {
     const s = setup();
     for (const replayExpected of [Array.from({ length: 10_001 }, () => ({ blockNumber: 1n, id: 'x' })), [{ blockNumber: 1, id: 'x' }], [{ blockNumber: 1n, id: 'x'.repeat(201) }]]) {
