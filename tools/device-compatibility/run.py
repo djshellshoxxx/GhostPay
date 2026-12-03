@@ -9,7 +9,7 @@ import threading
 from datetime import datetime, timezone
 from pathlib import Path
 from playwright.sync_api import sync_playwright
-from serve import HERE, build_id, make_server
+from serve import HERE, make_server
 
 SIZES = {"desktop":(1366,768), "desktop-hd":(1920,1080), "phone-small":(320,568),
          "phone":(390,844),"phone-landscape":(844,390),"fold-cover":(360,800),
@@ -36,20 +36,22 @@ def main():
         parser.error("Use unique named sizes from --help")
     bundled = args.build.resolve() == (HERE/"snapshot").resolve()
     original = json.loads((HERE/"snapshot-id.json").read_text()) if bundled else {}
-    if bundled and build_id(args.build)!=original["tree_sha256"]:
-        parser.error("Bundled snapshot identity mismatch")
     revision = args.revision or original.get("source")
     if not revision or not re.fullmatch(r'[a-fA-F0-9]{40}',revision):
         parser.error("Supply the complete Git source SHA")
     if bundled and revision != original["source"]:
         parser.error("The supplied commit conflicts with the bundled snapshot")
-    server = make_server(args.build,"127.0.0.1",0,revision)
+    try:
+        # One capture: the bundled digest is checked against exactly the bytes that will be served.
+        server = make_server(args.build,"127.0.0.1",0,revision,expected_digest=original.get("tree_sha256"))
+    except ValueError as exc:
+        parser.error(str(exc))
     thread = threading.Thread(target=server.serve_forever,daemon=True)
     thread.start()
     report = {"utc":datetime.now(timezone.utc).isoformat(),"host":platform.platform(),
               "architecture":platform.machine(),"engine":args.engine,"channel":args.channel,
               "automation":"Playwright desktop process; viewport only","source":revision,
-              "tree_sha256":build_id(args.build),"sessions":[]}
+              "tree_sha256":server.identity["tree_sha256"],"sessions":[]}
     try:
         with sync_playwright() as pw:
             launch = {}

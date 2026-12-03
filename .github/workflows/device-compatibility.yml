@@ -7,7 +7,22 @@ on:
       - '.github/workflows/device-compatibility.yml'
 permissions:
   contents: read
+# D-CI2: heavy native lanes run only on manual dispatch or when this lab's own files change; no push trigger.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
+  server-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: tools/device-compatibility
+      - name: Snapshot server tests (traversal, bind, origin, TLS, logging)
+        working-directory: tools/device-compatibility
+        run: python3 -m unittest -v test_serve
   build:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
@@ -28,7 +43,7 @@ jobs:
           if-no-files-found: error
           retention-days: 5
   native:
-    needs: build
+    needs: [build, server-tests]
     timeout-minutes: 15
     strategy:
       fail-fast: false

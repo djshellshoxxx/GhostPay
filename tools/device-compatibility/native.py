@@ -13,7 +13,7 @@ import urllib.error
 import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
-from serve import HERE, make_server, build_id
+from serve import HERE, make_server
 
 PRODUCTS = {
     "edge": ("msedgedriver","MicrosoftEdge","ms:edgeOptions"),
@@ -43,15 +43,18 @@ def run(args):
     sha = info["commit"]
     if len(sha)!=40 or any(c not in "0123456789abcdef" for c in sha):
         raise ValueError("Build with GP_COMMIT set to the full source commit")
+    expected=None
     if args.build.resolve()==(HERE/"snapshot").resolve():
         original=json.loads((HERE/"snapshot-id.json").read_text())
-        if original["source"]!=sha or original["tree_sha256"]!=build_id(args.build):
+        if original["source"]!=sha:
             raise ValueError("Bundled snapshot identity mismatch")
+        expected=original["tree_sha256"]
+    # One capture: the reported digest is the digest of the bytes the server holds.
+    server = make_server(args.build,"127.0.0.1",0,sha,expected_digest=expected)
     report = {"suite":"ghostpay-native/1","utc":datetime.now(timezone.utc).isoformat(),
               "os":platform.platform(),"machine":platform.machine(),"source":sha,
               "os_edition":platform.win32_edition() if sys.platform=="win32" else platform.mac_ver()[0],
-              "target_browser":args.browser,"target_major":args.expect_major,"tree_sha256":build_id(args.build)}
-    server = make_server(args.build,"127.0.0.1",0,sha)
+              "target_browser":args.browser,"target_major":args.expect_major,"tree_sha256":server.identity["tree_sha256"]}
     threading.Thread(target=server.serve_forever,daemon=True).start()
     with socket.socket() as sock:
         sock.bind(("127.0.0.1",0)); port=sock.getsockname()[1]

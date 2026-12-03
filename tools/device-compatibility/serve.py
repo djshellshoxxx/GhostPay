@@ -1,9 +1,9 @@
 """Serve a built GhostPay snapshot and its same-origin QA page (Python 3.9+)."""
 import argparse
 import hashlib
+import ipaddress
 import json
 import ssl
-from functools import partial
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from types import MappingProxyType
@@ -53,17 +53,45 @@ def snapshot_routes(files, prefix=""):
             routes[prefix + "/"] = (data, mime)
     return routes
 
+LOOPBACK_NAMES = ("localhost",)
+REQUEST_TIMEOUT_SECONDS = 10
+
+def is_loopback(host):
+    """True only for an IPv4 loopback literal or the name localhost (bound as 127.0.0.1)."""
+    if host in LOOPBACK_NAMES:
+        return True
+    try:
+        address = ipaddress.ip_address(host)
+    except ValueError:
+        return False  # Hostnames other than localhost and "" (all interfaces) are not loopback.
+    return address.version == 4 and address.is_loopback
+
 class Handler(BaseHTTPRequestHandler):
-    def __init__(self, *args, routes, **kwargs):
-        self.routes = routes
-        super().__init__(*args, **kwargs)
+    # A stalled or slow client cannot hold a worker thread (or, with TLS, the handshake) indefinitely.
+    timeout = REQUEST_TIMEOUT_SECONDS
+
+    def handle(self):
+        # The listening socket defers the TLS handshake to this worker thread so one silent
+        # client cannot block accept() for everyone else.
+        if isinstance(self.connection, ssl.SSLSocket):
+            try:
+                self.connection.do_handshake()
+            except (ssl.SSLError, OSError):
+                self.close_connection = True
+                return
+        super().handle()
 
     def log_message(self, *args):
+        # Deliberately silent: request lines, client addresses and headers are never written out.
         pass
 
     def do_GET(self):
+        allowed = self.server.allowed_hosts
+        if allowed is not None and (self.headers.get("Host") or "").lower() not in allowed:
+            # A loopback server only answers its own origin, which defeats DNS rebinding.
+            return self.send_error(421)
         route = unquote(urlsplit(self.path).path)
-        entry = self.routes.get(route)
+        entry = self.server.routes.get(route)
         if entry is None:
             return self.send_error(404)
         data, mime = entry
@@ -72,6 +100,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Content-Security-Policy", "connect-src 'self'; frame-ancestors 'self'; form-action 'none'")
         self.end_headers()
         try:
@@ -79,19 +108,51 @@ class Handler(BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError):
             pass
 
-def make_server(root, host, port, revision):
+def loopback_host_headers(port):
+    names = ("127.0.0.1", "localhost")
+    return frozenset(name + suffix for name in names for suffix in ("", f":{port}"))
+
+def make_server(root, host, port, revision, expected_digest=None, allow_lan=False):
+    """Capture the build once, check its identity, then bind.
+
+    Every check runs on the same in-memory capture that is served, so a rebuild on disk between the
+    check and the bind cannot change what is served under the reported digest. A non-loopback bind
+    requires allow_lan, which the CLI grants only with a TLS certificate.
+    """
+    loopback = is_loopback(host)
+    if not loopback and not allow_lan:
+        raise ValueError("Bind to 127.0.0.1 or localhost; LAN serving requires HTTPS")
     root = root.resolve()
     if not (root / "index.html").is_file() or not (root / "assets").is_dir():
         raise ValueError("Select the built apps/web/dist directory")
     files = read_snapshot(root)
+    if "build-info.json" not in files:
+        raise ValueError("The build has no build-info.json")
     metadata = json.loads(files["build-info.json"])
     if metadata.get("commit") != revision:
         raise ValueError("The supplied source revision differs from build-info.json")
     identity = {"source": revision, "tree_sha256": snapshot_id(files)}
+    if expected_digest is not None and identity["tree_sha256"] != expected_digest:
+        raise ValueError("The bundled snapshot digest changed")
     routes = snapshot_routes(files)
     routes.update(snapshot_routes(read_snapshot(HERE / "web"), "/qa"))
     routes["/qa/build.json"] = (json.dumps(identity).encode(), "application/json")
-    return ThreadingHTTPServer((host, port), partial(Handler, routes=MappingProxyType(routes)))
+    bind_host = "127.0.0.1" if host in LOOPBACK_NAMES else host
+    server = ThreadingHTTPServer((bind_host, port), Handler)
+    server.daemon_threads = True
+    server.routes = MappingProxyType(routes)
+    server.identity = MappingProxyType(identity)
+    # The port is known only after binding (port 0 picks an ephemeral one). A LAN server is reached
+    # by whatever name its certificate carries, so only the loopback origin is pinned.
+    server.allowed_hosts = loopback_host_headers(server.server_port) if loopback else None
+    return server
+
+def enable_tls(server, cert, key):
+    """Serve TLS 1.2+ only; each handshake runs (with the request timeout) in its worker thread."""
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.minimum_version = ssl.TLSVersion.TLSv1_2
+    context.load_cert_chain(cert, key)
+    server.socket = context.wrap_socket(server.socket, server_side=True, do_handshake_on_connect=False)
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
@@ -104,19 +165,19 @@ if __name__ == "__main__":
     args = parser.parse_args()
     if bool(args.cert) != bool(args.key):
         parser.error("Provide the certificate and key together")
-    if args.bind not in ("127.0.0.1", "localhost") and not args.cert:
+    if not is_loopback(args.bind) and not args.cert:
         parser.error("LAN devices need HTTPS with a certificate trusted by the device")
     bundled = args.build.resolve() == (HERE / "snapshot").resolve()
     if not args.revision and not bundled:
         parser.error("Supply --revision for an alternate build")
     info = json.loads((HERE / "snapshot-id.json").read_text()) if bundled else {}
-    if bundled and build_id(args.build) != info["tree_sha256"]:
-        parser.error("The bundled snapshot digest changed")
-    server = make_server(args.build, args.bind, args.port, args.revision or info["source"])
+    try:
+        # One capture: the bundled digest is checked against exactly the bytes that will be served.
+        server = make_server(args.build, args.bind, args.port, args.revision or info["source"],
+                             expected_digest=info.get("tree_sha256"), allow_lan=bool(args.cert))
+    except ValueError as exc:
+        parser.error(str(exc))
     if args.cert:
-        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-        context.minimum_version = ssl.TLSVersion.TLSv1_2
-        context.load_cert_chain(args.cert, args.key)
-        server.socket = context.wrap_socket(server.socket, server_side=True)
+        enable_tls(server, args.cert, args.key)
     print(f'Open {"https" if args.cert else "http"}://{args.bind}:{server.server_port}/qa/', flush=True)
     server.serve_forever()

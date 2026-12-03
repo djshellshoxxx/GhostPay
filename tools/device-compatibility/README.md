@@ -18,6 +18,8 @@ For several devices, run the server on a lab computer. Supply a certificate and 
 python3 serve.py --bind 0.0.0.0 --port 8443 --cert lab-cert.pem --key lab-key.pem
 ```
 
+Without `--cert` and `--key` the server binds only to an IPv4 loopback address (`localhost` binds `127.0.0.1`); any other address, including IPv6 and all-interfaces, is refused before a socket opens. A loopback server answers only `Host: 127.0.0.1` or `localhost` on its own port and returns 421 for any other name, so a page that rebinds its DNS name to 127.0.0.1 cannot read the lab. Request paths are looked up in the in-memory file map captured at start; nothing is resolved on disk per request, so `..`, encoded separators and dotfiles return 404. The server writes no request, header or client-address log. Idle connections close after 10 seconds, and each TLS handshake runs in its own worker so a silent client cannot stall others.
+
 ## Build a different GhostPay revision
 
 From a clean GhostPay checkout with Node 22+, use the locked dependencies. Example for Bash:

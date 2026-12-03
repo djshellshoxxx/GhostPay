@@ -1,3 +1,12 @@
+# Device lab #790 finishing round — 2026-12-03 UTC
+
+Worker: W-I (Claude Code), assigned by the lead (D7a option A). Branch `fix/device-lab-790-finish-20261203`, base
+`c76219082`, #790's own commits cherry-picked, no main merges, one push, no PR (the lead integrates). Owns only
+`tools/device-compatibility/{serve,native,run,test_serve}.py`, its README, `.github/workflows/device-compatibility.yml`,
+`docs/handoffs/DEVICE_LAB_790_FINISH_20261203.md` and this entry. Acceptance: snapshot-server security review with
+findings; traversal and bind tests; affected checks exit 0; action pins OK. Record:
+`docs/handoffs/DEVICE_LAB_790_FINISH_20261203.md`.
+
 # CDL branding link privacy repair — 2026-12-02
 
 Worker: ChatGPT `ef9ad3f56150`; reuse the merged `fix/static-guides-back-to-top` branch.
