@@ -78,6 +78,6 @@
 
 ## Foundry projects (no package.json; run `forge` inside the directory)
 
-- `packages/contracts`: Solidity 0.8.28 (EVM `cancun`, optimizer 200 runs), Foundry, OpenZeppelin Contracts 5.6.1 (vendored). Normative spec:
+- `packages/contracts`: Not an npm workspace: there is no `package.json` and no `@ghostpay/contracts` package. Contracts are not deployed.
 - `packages/pool-contracts`: Solidity 0.8.28 (EVM `cancun`, optimizer 200), Foundry, OpenZeppelin 5.6.1 and forge-std remapped read-only from
 - `packages/payer-hiding-contracts`: Foundry project with the on-chain pieces of the payer-hiding modes PH-2, PH-3 and PH-4 (spec, sections 6.2 to 6.4). **Testnet-only proof of concept. Not deployed. Not independently audited** (self rev
