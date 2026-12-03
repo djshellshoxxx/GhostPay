@@ -92,8 +92,13 @@ const LOOPBACK = /^(localhost|127\.0\.0\.1|\[::1\])$/;
  */
 export const defaultLoader: ArtifactLoader = async (url) => {
   try {
+    const win32 = typeof process !== 'undefined' && process.platform === 'win32';
+    // On Windows, `//host`, `\\host` (and mixed) paths and file: URLs naming a host reach SMB servers: refuse them.
+    if (win32 && (/^[\\/]{2}/.test(url) || (url.startsWith('file:') && (new URL(url).hostname !== '' || new URL(url).pathname.startsWith('//'))))) {
+      throw new Error('unc');
+    }
     // Windows drive paths (C:\x or C:/x) are filesystem paths, not URLs with a "c:" scheme.
-    const windowsDrivePath = typeof process !== 'undefined' && process.platform === 'win32' && /^[A-Za-z]:[\\/](?![\\/])/.test(url);
+    const windowsDrivePath = win32 && /^[A-Za-z]:[\\/](?![\\/])/.test(url);
     if (url.startsWith('/') || url.startsWith('file:') || windowsDrivePath) {
       const { readFile } = await import('node:fs/promises');
       const path = url.startsWith('file:') ? new URL(url) : url;
@@ -147,6 +152,8 @@ export async function loadArtifacts(a: ProverArtifacts, opts: ProverOptions = {}
   const zkeyHash = hashes.zkey.toLowerCase();
   const load = opts.loader ?? defaultLoader;
   const [rawWasm, rawZkey] = await Promise.all([load(wasmUrl), load(zkeyUrl)]);
+  // An ArrayBuffer (or anything else) would make the copy below a shared view; refuse it.
+  if (!(rawWasm instanceof Uint8Array) || !(rawZkey instanceof Uint8Array)) throw new ProverError('ARTIFACT_LOAD', 'artifact loader must return a Uint8Array');
   // Own copies: the bytes that are hashed are the bytes used, even if the loader later mutates its buffers.
   const wasm = new Uint8Array(rawWasm);
   const zkey = new Uint8Array(rawZkey);
@@ -225,15 +232,17 @@ export function readProveResult(value: unknown, kind: CircuitKind, expectedSigna
  * @security Runs in the caller's process (Web Worker or Node). Error messages deliberately omit inputs.
  */
 export async function prove(req: ProveRequest, opts: ProverOptions = {}): Promise<ProveResult> {
-  validateProveRequest(req);
-  // Snapshot the result criteria before awaiting; later request mutation cannot select another circuit or signals.
-  const kind = req.kind;
-  const expectedSignals = req.expectedSignals === undefined ? undefined : [...req.expectedSignals];
-  const { wasm, zkey } = await loadArtifacts(req.artifacts, opts);
+  if (typeof req !== 'object' || req === null) throw new ProverError('BAD_REQUEST', 'invalid proof request');
+  // Read every request field and the engine once, before validation and before any await: later mutation of the
+  // request or options cannot change the circuit, inputs, artifacts, expected signals or engine used.
+  const { kind, chainId, inputs, artifacts, expectedSignals: expected } = req;
   const engine = opts.engine ?? snarkjsEngine;
+  validateProveRequest({ kind, chainId, inputs, artifacts });
+  const expectedSignals = expected === undefined ? undefined : [...expected];
+  const { wasm, zkey } = await loadArtifacts(artifacts, opts);
   let out: { proof: unknown; publicSignals: string[] };
   try {
-    out = await engine.fullProve(req.inputs, wasm, zkey);
+    out = await engine.fullProve(inputs, wasm, zkey);
   } catch {
     throw new ProverError('PROVE_FAILED', 'proof generation failed (inputs violate a circuit constraint or artifacts are invalid)');
   }
@@ -246,16 +255,34 @@ export async function prove(req: ProveRequest, opts: ProverOptions = {}): Promis
  * @returns False for an invalid proof or any engine error (fail closed).
  */
 export async function verify(kind: CircuitKind, vkey: unknown, proof: Groth16Proof, publicSignals: readonly string[], opts: ProverOptions = {}): Promise<boolean> {
-  // Refuse unknown circuits, unreduced or non-canonical signals and malformed proofs before the engine sees them.
+  // Everything runs inside try, so hostile input (throwing getters, proxies) fails closed. The caller's signals and
+  // proof are copied once, then only the copies are checked and passed to the engine: mutating the originals while
+  // the engine loads cannot deliver an unchecked value (no check-then-use across the await).
   // Public signals use the scalar field; proof coordinates use the base field (see isProof).
   try {
-    // Inside try: hostile input (throwing getters, proxies) also fails closed.
-    if ((kind !== 'withdraw' && kind !== 'commitment') ||
-        !isDecimalVector(publicSignals, PUBLIC_SIGNAL_COUNT[kind], SCALAR_FIELD) || !isProof(proof)) return false;
-    return (await (opts.engine ?? snarkjsEngine).verify(vkey, publicSignals, proof)) === true;
+    const engine = opts.engine ?? snarkjsEngine;
+    if (kind !== 'withdraw' && kind !== 'commitment') return false;
+    const signals: unknown = Array.isArray(publicSignals) ? Array.from(publicSignals as readonly unknown[]) : undefined;
+    const owned = copyProof(proof);
+    if (owned === undefined || !isDecimalVector(signals, PUBLIC_SIGNAL_COUNT[kind], SCALAR_FIELD) || !isProof(owned)) return false;
+    return (await engine.verify(vkey, signals, owned)) === true;
   } catch {
     return false;
   }
+}
+
+/** One read of each proof field, copied into fresh arrays; shape and range are checked afterwards by isProof. */
+function copyProof(p: unknown): Record<string, unknown> | undefined {
+  if (typeof p !== 'object' || p === null) return undefined;
+  const { pi_a, pi_b, pi_c, protocol, curve } = p as Record<string, unknown>;
+  if (!Array.isArray(pi_a) || !Array.isArray(pi_b) || !Array.isArray(pi_c)) return undefined;
+  return {
+    pi_a: Array.from(pi_a as unknown[]),
+    pi_b: Array.from(pi_b as unknown[], (row) => (Array.isArray(row) ? Array.from(row as unknown[]) : row)),
+    pi_c: Array.from(pi_c as unknown[]),
+    ...(protocol === undefined ? {} : { protocol }),
+    ...(curve === undefined ? {} : { curve }),
+  };
 }
 
 /** Message protocol for the Web Worker entry (`worker.ts`). */

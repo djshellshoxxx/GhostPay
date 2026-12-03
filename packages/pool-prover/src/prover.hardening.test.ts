@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { createServer, type Server } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { it } from 'vitest';
+import { it, vi } from 'vitest';
 import { defaultLoader, loadArtifacts, prove, verify, ProverError, type Groth16Engine, type ProveRequest, type ProverArtifacts } from './prover.js';
 
 const digest = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex');
@@ -161,3 +161,127 @@ for (const kind of ['withdraw', 'commitment'] as const) {
     });
   }
 }
+
+// --- Lead verification of 6c7f0a5b: owned copies, fail-closed try, loader type, Windows paths, snapshots. ---
+const validSignals = (): string[] => signals(9);
+const countingEngine = () => {
+  const state = { calls: 0, seen: undefined as undefined | { s0: unknown; a0: unknown; sameS: boolean; sameP: boolean } };
+  return { state, make: (s: string[], p: object) => engine({ verify: async (_vk, gotS, gotP) => {
+    state.calls++;
+    await new Promise((r) => setTimeout(r, 0));
+    state.seen = { s0: gotS[0], a0: (gotP as { pi_a: string[] }).pi_a[0], sameS: gotS === s, sameP: gotP === p };
+    return true;
+  } }) };
+};
+
+it('verify hands the engine owned copies, not the caller references mutated after the call', async () => {
+  const s = validSignals();
+  const p = proof();
+  const c = countingEngine();
+  const pending = verify('withdraw', {}, p, s, { engine: c.make(s, p) });
+  s[0] = '01';
+  p.pi_a[0] = (base + 1n).toString();
+  assert.equal(await pending, true);
+  assert.deepEqual(c.state.seen, { s0: '1', a0: '1', sameS: false, sameP: false });
+});
+
+it('verify reads each signal once, so a re-reading Proxy cannot swap a checked value', async () => {
+  let reads = 0;
+  const s = new Proxy(validSignals(), { get(t, k, r) { if (k === '0' && reads++ > 0) return scalar.toString(); return Reflect.get(t, k, r) as unknown; } });
+  let got: readonly string[] = [];
+  const ok = await verify('withdraw', {}, proof(), s, { engine: engine({ verify: (_vk, gotS) => { got = [...gotS]; return Promise.resolve(true); } }) });
+  assert.equal(ok, true);
+  assert.equal(got[0], '1');
+});
+
+it('verify resolves false without calling the engine on throwing getters and lengths', async () => {
+  let calls = 0;
+  const opts = { engine: engine({ verify: () => { calls++; return Promise.resolve(true); } }) };
+  const hostileProof = { ...proof(), get pi_a(): string[] { throw new Error('boom'); } };
+  const hostileSignals = new Proxy(validSignals(), { get(t, k, r) { if (k === 'length') throw new Error('len'); return Reflect.get(t, k, r) as unknown; } });
+  assert.equal(await verify('withdraw', {}, hostileProof, validSignals(), opts), false);
+  assert.equal(await verify('withdraw', {}, proof(), hostileSignals, opts), false);
+  assert.equal(calls, 0);
+});
+
+it('refuses a loader that returns an ArrayBuffer instead of a Uint8Array', async () => {
+  const f = fixture();
+  const buffers = { 'mem:wasm': new Uint8Array(f.wasm).buffer, 'mem:zkey': new Uint8Array(f.zkey).buffer };
+  const result = loadArtifacts(f.artifacts, { loader: (url) => Promise.resolve(buffers[url as keyof typeof buffers] as unknown as Uint8Array) });
+  await assert.rejects(result, code('ARTIFACT_LOAD'));
+});
+
+it('does not accept a result for a circuit selected during artifact loading (no expectedSignals)', async () => {
+  const f = fixture();
+  const req: ProveRequest = { kind: 'withdraw', chainId: 31337, inputs: { fixture: '1' }, artifacts: f.artifacts };
+  const result = prove(req, { loader: (url) => { (req as { kind: string }).kind = 'commitment'; return f.loader(url); },
+    engine: engine({ fullProve: () => Promise.resolve({ proof: proof(), publicSignals: signals(4) }) }) });
+  await assert.rejects(result, code('BAD_PROOF'));
+});
+
+it('refuses a response that reports a followed redirect', async () => {
+  vi.stubGlobal('fetch', () => Promise.resolve({ ok: true, redirected: true, arrayBuffer: () => Promise.resolve(new ArrayBuffer(1)) }));
+  try {
+    await assert.rejects(defaultLoader('http://127.0.0.1/x'), code('ARTIFACT_LOAD'));
+  } finally { vi.unstubAllGlobals(); }
+});
+
+// Windows behaviour is simulated by overriding process.platform (the pool runs tests in forked processes).
+it('reads drive-letter paths only on Windows and refuses UNC paths and file URLs with a host there', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'gp-drive-'));
+  const cwd = process.cwd();
+  const desc = Object.getOwnPropertyDescriptor(process, 'platform');
+  assert.ok(desc);
+  try {
+    await mkdir(join(dir, 'C:'));
+    await writeFile(join(dir, 'C:', 'a.bin'), Uint8Array.of(7, 7));
+    await writeFile(join(dir, 'C:\\b.bin'), Uint8Array.of(8, 8));
+    await writeFile(join(dir, 'C:a.bin'), Uint8Array.of(9));
+    await writeFile(join(dir, 'unc.bin'), Uint8Array.of(6));
+    const abs = join(dir, 'unc.bin');
+    const unc = `/${abs}`; // "//tmp/..." is the same file on POSIX, an SMB host on Windows
+    process.chdir(dir);
+    // POSIX control: drive-letter strings are not paths; the doubled slash and localhost/empty-host URLs still read.
+    await assert.rejects(defaultLoader('C:/a.bin'), code('ARTIFACT_LOAD'));
+    await assert.rejects(defaultLoader('C:\\b.bin'), code('ARTIFACT_LOAD'));
+    assert.deepEqual(await defaultLoader(unc), Uint8Array.of(6));
+    assert.deepEqual(await defaultLoader(`file://localhost${abs}`), Uint8Array.of(6));
+    assert.deepEqual(await defaultLoader(`file:///${abs}`), Uint8Array.of(6));
+    Object.defineProperty(process, 'platform', { ...desc, value: 'win32' });
+    assert.deepEqual(await defaultLoader('C:/a.bin'), Uint8Array.of(7, 7));
+    assert.deepEqual(await defaultLoader('C:\\b.bin'), Uint8Array.of(8, 8));
+    await assert.rejects(defaultLoader('C://127.0.0.1/a.bin'), code('ARTIFACT_LOAD'));
+    await assert.rejects(defaultLoader('C:a.bin'), code('ARTIFACT_LOAD'));
+    // file://localhost normalises to an empty host (a local path on Windows too), so it is not refused.
+    assert.equal(new URL(`file://localhost${abs}`).hostname, '');
+    for (const url of [unc, `\\\\host\\share\\a.bin`, `/\\host/share/a.bin`, `file:///${abs}`, 'file://host/share/a.bin']) {
+      await assert.rejects(defaultLoader(url), code('ARTIFACT_LOAD'), url);
+    }
+  } finally {
+    Object.defineProperty(process, 'platform', desc);
+    process.chdir(cwd);
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+it('covers the defensive shape branches of verify, prove and loadArtifacts', async () => {
+  let calls = 0;
+  const opts = { engine: engine({ verify: () => { calls++; return Promise.resolve(true); } }) };
+  const p = proof();
+  for (const bad of [null, 5, { ...p, pi_b: 'x' }, { ...p, pi_a: undefined }, { ...p, pi_b: [['1', '2'], 'row', ['1', '0']] }]) {
+    assert.equal(await verify('withdraw', {}, bad as never, signals(9), opts), false);
+  }
+  assert.equal(await verify('other' as never, {}, p, signals(9), opts), false);
+  assert.equal(calls, 0);
+  // Explicit snarkjs metadata is carried through to the engine; anything else is refused.
+  let got: unknown;
+  assert.equal(await verify('withdraw', {}, { ...p, protocol: 'groth16', curve: 'bn128' }, signals(9),
+    { engine: engine({ verify: (_vk, _s, gp) => { got = gp; return Promise.resolve(true); } }) }), true);
+  assert.deepEqual(got, { ...p, protocol: 'groth16', curve: 'bn128' });
+  assert.equal(await verify('withdraw', {}, { ...p, curve: 'bls12381' }, signals(9), opts), false);
+  await assert.rejects(prove(null as never, { engine: engine() }), code('BAD_REQUEST'));
+  const f = fixture();
+  const onlyZkey = loadArtifacts(f.artifacts, { loader: (url) => (url === 'mem:zkey'
+    ? Promise.resolve(new Uint8Array(f.zkey).buffer as unknown as Uint8Array) : f.loader(url)) });
+  await assert.rejects(onlyZkey, code('ARTIFACT_LOAD'));
+});
