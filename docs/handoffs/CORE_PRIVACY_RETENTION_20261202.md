@@ -101,6 +101,18 @@ only Node 20 APIs.
 - The likely fix is a separate dependency PR that raises the override to a patched `ws` (8.23.x), with lockfile and
   `THIRD_PARTY.md` updates and a full CI run.
 
+## W-K review follow-up (2026-12-03, items L2, L4 and the full-dist crash)
+
+- **L2:** a manual lean build with `GHOSTPAY_LEAN_EXCLUSION_TEST_ALLOW_FLAGS=1` exported now records
+  `exclusionTestOverride` in its lean report, and `verify-release-exclusions.mjs` refuses any report carrying that
+  marker. A real manual flagged build was refused, exit 1. A normal `build-pages.sh` (dev) still passes:
+  383 modules, 17 text files.
+- **L4:** the lean route test now covers hash routes for all ten products (12 hashes).
+- **Full-dist crash:** an unreadable report made the CLI throw `TypeError: unusedAllow is not iterable`. It still exited
+  1, but with a stack trace. It now prints a clean `cannot read lean report` problem. Regression added.
+- Not changed here: M1 (static false credit, the coordinator's seam), M2 (F05/F10 rules, pending a recorded owner
+  decision), M3 (extra manifest rows, owner scope) and M4 (a fresh `--run` after #832 lands, planned).
+
 ## Not run or not covered
 
 - Firefox, WebKit and Safari, real mobile devices, third-party wallet extensions and hardware wallets, Tor Browser, real

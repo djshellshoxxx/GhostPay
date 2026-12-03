@@ -535,3 +535,31 @@ test('build-pages.sh builds in a cleared environment that cannot carry the lean 
   assert.doesNotMatch(call, new RegExp(ALLOW_FLAGS_ENV));
   assert.doesNotMatch(script, new RegExp(ALLOW_FLAGS_ENV));
 });
+
+test('a lean build admitted by the exclusion-test override is marked in its report; a normal lean build is not', () => {
+  for (const override of [true, false]) {
+    const dir = tmp();
+    try {
+      const publicDir = join(dir, 'public');
+      mkdirSync(publicDir);
+      const workerEvidence = [];
+      const env = { GHOSTPAY_LOCAL_BUILD_PROFILE: 'lean', ...(override ? { [ALLOW_FLAGS_ENV]: '1' } : {}) };
+      const plugins = localBuildProfilePlugins({ env, publicDir, leanAppPath: join(dir, 'src', 'AppLean.tsx'), workerEvidence });
+      const entry = plugins.find((p) => p.name === 'ghostpay-local-lean-entry');
+      const output = plugins.find((p) => p.name === 'ghostpay-local-profile-output');
+      const flagged = { env: { MODE: 'production', ...(override ? { VITE_GHOSTID_OFFLINE_REVIEW: '1', VITE_EMBED_IFRAME: 'true' } : {}) }, logger: { warn: () => {} } };
+      entry.configResolved(flagged);
+      localBuildProfilePlugins({ env, publicDir, leanAppPath: join(dir, 'src', 'AppLean.tsx'), workerEvidence, worker: true })
+        .find((p) => p.name === 'ghostpay-local-profile-output').generateBundle({}, chunk(join(dir, 'src', 'lib', 'scanner.worker.ts'), 80, ['scan']));
+      output.configResolved({ root: dir, build: { outDir: 'dist' } });
+      const bundle = chunk(join(dir, 'src', 'AppLean.tsx'), 20, ['App']);
+      output.generateBundle({}, bundle);
+      output.writeBundle({}, bundle);
+      const report = JSON.parse(readFileSync(join(dir, 'dist', 'ghostpay-lean-build.json'), 'utf8'));
+      if (override) assert.deepEqual(report.exclusionTestOverride, ['VITE_GHOSTID_OFFLINE_REVIEW', 'VITE_EMBED_IFRAME']);
+      else assert.equal(Object.hasOwn(report, 'exclusionTestOverride'), false);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+});

@@ -72,6 +72,12 @@ export function checkReportExclusions(report) {
   if (report === null || typeof report !== 'object' || Array.isArray(report)) return { problems: ['lean report is not an object'], modules: 0 };
   if (report.format !== 'ghostpay-lean-build/1') problems.push('lean report has an unexpected format');
   if (report.profile !== 'lean') problems.push('release exclusions are only verified for the lean profile');
+  // A lean build that admitted a stopped-product activation flag through the test-only override is never release
+  // evidence (apps/web/scripts/localBuildProfile.mjs ALLOW_FLAGS_ENV). Any value of the marker, even malformed, refuses.
+  if (Object.hasOwn(report, 'exclusionTestOverride')) {
+    const flags = Array.isArray(report.exclusionTestOverride) ? report.exclusionTestOverride.map(String).join(', ') : 'malformed marker';
+    problems.push(`lean report was built with the exclusion-test override admitting stopped-product activation flag(s): ${flags}`);
+  }
   const groups = reportGroups(report, problems);
   let modules = 0;
   let appModules = 0;
@@ -169,7 +175,8 @@ export function verifyReleaseExclusions(reportPath, siteDir) {
   try {
     report = JSON.parse(readFileSync(reportPath, 'utf8'));
   } catch (e) {
-    return { problems: [`cannot read lean report: ${e instanceof Error ? e.message : String(e)}`], modules: 0, files: 0 };
+    // Same result shape as a successful read, so the CLI reports this as a problem instead of crashing.
+    return { problems: [`cannot read lean report: ${e instanceof Error ? e.message : String(e)}`], modules: 0, files: 0, textFiles: 0, unusedAllow: [] };
   }
   const fromReport = checkReportExclusions(report);
   const fromSite = siteDir === undefined ? { problems: [], files: 0 } : checkSiteExclusions(siteDir, report);

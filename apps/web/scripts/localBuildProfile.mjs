@@ -217,6 +217,8 @@ export function localBuildProfilePlugins(opts) {
   }
   if (profile === 'full' && reportPath === undefined) return plugins;
   const workerEvidence = opts.workerEvidence ?? [];
+  /** Stopped-product activation flags the test-only override admitted into this lean build (normally empty). */
+  const overriddenFlags = [];
   if (profile === 'lean' && opts.worker !== true) {
     const localeRoots = [...new Set([webRoot, existsSync(webRoot) ? realpathSync(webRoot) : webRoot].map((root) => `${root.replaceAll('\\', '/')}/locales/`))];
     plugins.push({
@@ -234,6 +236,9 @@ export function localBuildProfilePlugins(opts) {
         // VITE_* keys alone), and stripped by scripts/pages/build-pages.sh (`env -i`), so a Pages build never sees it.
         if (opts.env[ALLOW_FLAGS_ENV] === '1') {
           config.logger.warn(`lean exclusion test build with stopped-product activation flag(s) (${ALLOW_FLAGS_ENV}=1): ${list}. Not a release artifact.`);
+          // Recorded in the emitted lean report, so scripts/release/verify-release-exclusions.mjs refuses this output
+          // whoever built it (a manual build with the override exported cannot become release evidence).
+          overriddenFlags.push(...active.map((f) => f.flag));
           return;
         }
         throw new Error(`lean build refuses stopped-product activation flag(s): ${list}`);
@@ -296,7 +301,10 @@ export function localBuildProfilePlugins(opts) {
         checkOutputModules(dest, allowed);
         publicCopied = copyPublicFiltered(opts.publicDir, dest, EMBED_SDK_FILES, true);
         checkOutputModules(dest, allowed);
-        const report = { format: 'ghostpay-lean-build/1', profile, chunks, workers: workerEvidence, publicCopied };
+        const report = {
+          format: 'ghostpay-lean-build/1', profile, chunks, workers: workerEvidence, publicCopied,
+          ...(overriddenFlags.length > 0 ? { exclusionTestOverride: [...new Set(overriddenFlags)] } : {}),
+        };
         writeFileSync(join(dest, 'ghostpay-lean-build.json'), `${JSON.stringify(report, null, 2)}\n`, { flag: 'wx', mode: 0o644 });
       }
       if (reportPath !== undefined) writeReportExclusive(reportPath, { profile, chunks, workers: workerEvidence, publicCopied });

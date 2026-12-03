@@ -51,7 +51,9 @@ describe('stopped-product routes', () => {
   });
 
   it('lean redirects a stopped-product hash or view request to Home instead of a hidden route', () => {
-    for (const hash of ['#/ghostid', '#/store', '#/dashboard', '#view=pos', '#/teams']) {
+    // One or more per stopped product: F01, F02, F04, F08, F09, F11, F12, F13, F14, P07.
+    for (const hash of ['#/tips', '#/store', '#/dashboard', '#/ghostid', '#view=pos', '#/teams', '#/bridge', '#/offramp',
+      '#/fiat', '#/routing', '#/sync', '#view=device-sync']) {
       setHash(hash);
       const { unmount } = renderWith(<AppLean />);
       expect(screen.getByRole('heading', { name: /^What do you want to do\?$/ })).toBeTruthy();

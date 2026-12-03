@@ -336,3 +336,30 @@ test('build-pages.sh runs the verifier on the final site: after every site mutat
   assert.ok(verify < finalBlock && finalBlock < checksums && checksums < publish, `verify ${String(verify)} block ${String(finalBlock)} sums ${String(checksums)} publish ${String(publish)}`);
   assert.ok(lines.includes('set -euo pipefail'));
 });
+
+test('a lean report marked by the exclusion-test override is never release evidence (any marker value)', () => {
+  const clean = report(CORE_SAMPLES);
+  assert.deepEqual(checkReportExclusions(clean).problems, []);
+  for (const marker of [['VITE_GHOSTID_OFFLINE_REVIEW'], [], 'VITE_EMBED_IFRAME', null, { flag: 'x' }]) {
+    const { problems } = checkReportExclusions({ ...clean, exclusionTestOverride: marker });
+    assert.equal(problems.length, 1, JSON.stringify(marker));
+    assert.match(problems[0], /built with the exclusion-test override/);
+  }
+  assert.match(checkReportExclusions({ ...clean, exclusionTestOverride: ['VITE_GHOSTID_OFFLINE_REVIEW'] }).problems[0], /VITE_GHOSTID_OFFLINE_REVIEW/);
+});
+
+test('CLI reports an unreadable lean report (e.g. a full-profile dist) as a clean failure, not a crash', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'gp-release-excl-noreport-'));
+  try {
+    writeFileSync(join(dir, 'index.html'), '<!doctype html><title>x</title>');
+    const result = verifyReleaseExclusions(join(dir, 'ghostpay-lean-build.json'), dir);
+    assert.match(result.problems.join(), /cannot read lean report/);
+    assert.deepEqual(result.unusedAllow, []);
+    const cli = spawnSync(process.execPath, [CLI, join(dir, 'ghostpay-lean-build.json'), dir], { encoding: 'utf8' });
+    assert.equal(cli.status, 1);
+    assert.match(cli.stderr, /Release-exclusion verification FAILED:\n - cannot read lean report/);
+    assert.doesNotMatch(cli.stderr, /TypeError|at file:/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

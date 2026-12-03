@@ -5,6 +5,13 @@ Branch: `audit/core-privacy-retention-20261202`, base main `0934ea094cb1db90293b
 Status: **done** (code head `a3c2a9077e1aefabeafdd8c4228fee6db0ff0fdc`); evidence in
 `docs/handoffs/CORE_PRIVACY_RETENTION_20261202.md`. Draft PR only; no merge. Claim released.
 
+**Follow-up claim (2026-12-03 UTC, same worker, same branch):** W-K review items L2 and L4 only. Owned paths:
+`apps/web/scripts/localBuildProfile.mjs` (lean report marker when the exclusion-test override is honoured) and its test,
+`scripts/release/verify-release-exclusions.mjs` (refuse a marked report) and `scripts/tests/release-exclusions.test.mjs`,
+`apps/web/src/stoppedProductRoutes.test.tsx` (all ten products' hash routes), handoff note. The coordinator's
+verifier/test seam (`scripts/release/verify-core-privacy-retention.mjs`, `scripts/tests/core-privacy-retention.test.mjs`)
+is untouched. No merge of main until the lead's post-#832 ping.
+
 Owned paths: `docs/privacy/{core-privacy-retention.json,CORE_PRIVACY_RETENTION.md,stopped-product-dormancy.md}`;
 `scripts/release/{verify-core-privacy-retention.mjs,emitted-content-scan.mjs}`; `scripts/release/verify-release-exclusions.mjs`
 (content-scan wiring only); `scripts/tests/{core-privacy-retention.test.mjs,release-content-scan.test.mjs}`;
