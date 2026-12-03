@@ -1466,6 +1466,7 @@ export const SECURITY_KEY_GROUPS = {
     'sweep.journalBroken.body',
     'sweep.balanceRead.button',
     'sweep.balanceRead.warning',
+    'sweep.relayer.privatePathWarning',
     'sweep.balanceRead.note',
     'sweep.balanceRead.noRpc',
     'sweep.balanceRead.settingsChanged',

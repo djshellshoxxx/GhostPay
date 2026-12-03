@@ -92,6 +92,13 @@ and [seller privacy](seller-privacy.md).
   second RPC is not contacted and Sweep reads a balance only when you ask, until you review and save the settings.
 - Sweep, paying an invoice and checking a receipt use the RPC in Settings directly, not the scan path (see the table
   above).
+- **A relayer sweep does not use the private path either.** When "Require the private path" is on with a local proxy
+  (or the saved scan settings cannot be read), Sweep says so before the relayer is contacted. **Get relayer quote**
+  first reads the GhostPay deployment back from the RPC in Settings directly (`eth_getCode` and `eth_call` reads of
+  public contracts), and signing the relayed sweep reads the token's permit details from that RPC again, which sends
+  it the one-time address and the token. The quote request and the signed sweep then go directly to the relayer in
+  Settings, not through the proxy. The relayer learns your internet address, the one-time address, the token, your
+  destination and the amount (`apps/web/src/views/Sweep.tsx` `onQuote`/`onRelay`).
 - **Your wallet's own traffic is outside them.** A browser wallet or wallet app that you connect to pay, sign or
   publish talks to its own RPC provider and services, with its own network settings. GhostPay's transport, local proxy,
   Tor Browser setting, second RPC and request checks do not apply to that traffic, and GhostPay can neither see nor
