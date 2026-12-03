@@ -1,3 +1,19 @@
+# Shielded browser qualification workflow and #816 consolidation — 2026-12-03
+
+Worker: Claude Code subagent for the lead (lease holder `session_01KtKj8js7qBC4HdfskFxjiV`). Branch:
+`finish/shielded-source-review-20261201` (#816). Subsumes #799, #802, #803, #804 and #805 (all ancestors) and
+merges lead batch PR #832. **Owns `.github/workflows/pool-browser-qualification.yml`** with these final triggers:
+push to `main` filtered to pool paths, weekly `23 4 * * 0`, and `workflow_dispatch`. It never runs per pull
+request, and `cancel-in-progress` applies only to manual runs on non-main refs. Other settings: `contents: read`,
+`fetch-depth: 1`, pool-only workspace build, and reviewed bytes pinned by
+`packages/pool-circuits/scripts/browser-proof-pins.sha256` rather than commit ancestry.
+Also owns `packages/pool-circuits/{e2e/**,playwright.config.ts,scripts/browser-proof-*}`, which moved from
+`apps/web/e2e`. It also owns the pool-sdk store/sync import-compatibility and batch-validation fixes, the
+`EXCLUDED_MODULE` GPL patterns in `scripts/pages/verify-pages-site.mjs` (lean patterns are left to #835), and
+THIRD_PARTY.md section 7.
+Experimental and dormant: no app route, activation, deployment, contract, circuit or runtime-dependency change.
+Owner decisions stay open. Results: `docs/handoffs/SHIELDED_PROVER_RECOVERY_20261202.md`.
+
 # Shielded prover and recovery donor reconciliation — 2026-12-02
 
 Worker: Claude Code subagent for the lead. Branch: existing `finish/shielded-source-review-20261201` (#816),

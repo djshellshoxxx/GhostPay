@@ -58,3 +58,33 @@ export function loadBrowserProofFixtures(root, sourceSha) {
     return { kind, chainId: 31337, label: 'INSECURE-LOCAL', input: vector.input, expectedSignals: [...vector.publicSignals], wasm, zkey, verificationKey };
   });
 }
+
+/** Reviewed-content pin file (sha256sum format, repo-relative paths). Rotate it in the same reviewed change as the files. */
+export const PINS = `${PKG}/scripts/browser-proof-pins.sha256`;
+/** Paths a pin file must cover; dropping one from the pin file cannot silently unpin it. */
+export const REQUIRED_PINS = [
+  `${PKG}/SHA256SUMS`, `${PKG}/ceremony/transcript.txt`, `${PKG}/vkeys/commitment.vkey.json`, `${PKG}/vkeys/withdraw32.vkey.json`,
+  `${PKG}/verifiers/RagequitVerifier.sol`, `${PKG}/verifiers/WithdrawVerifier.sol`, `${PKG}/verifiers/SELECTORS.txt`, VECTORS,
+  `${PKG}/scripts/browser-proof-fixtures.mjs`, `${PKG}/scripts/browser-proof-acceptance.mjs`,
+  `${PKG}/scripts/run-browser-proof-qualification.mjs`, `${PKG}/scripts/browser-chain-qualification.mjs`,
+  `${PKG}/scripts/browser-proof-page/index.html`, `${PKG}/scripts/browser-proof-page/main.mjs`,
+  'packages/pool-relayer/src/e2e.anvil.test.ts',
+];
+
+/**
+ * Check reviewed content by digest instead of commit ancestry, so a shallow checkout or a squash merge still
+ * qualifies the same bytes. Returns the number of checked files; throws on any mismatch, gap or malformed line.
+ */
+export function verifyContentPins(root, pinsPath = PINS, required = REQUIRED_PINS) {
+  const pins = new Map();
+  for (const line of readFileSync(join(root, pinsPath), 'utf8').trimEnd().split('\n')) {
+    const match = /^([a-f0-9]{64})  ([A-Za-z0-9._/-]+)$/.exec(line);
+    if (!match || pins.has(match[2]) || match[2].startsWith('/') || match[2].split('/').includes('..')) throw new Error(`Malformed or duplicate content pin: ${line}`);
+    pins.set(match[2], match[1]);
+  }
+  for (const path of required) if (!pins.has(path)) throw new Error(`Missing content pin: ${path}`);
+  for (const [path, expected] of pins) {
+    if (sha256(readFileSync(join(root, path))) !== expected) throw new Error(`Content pin mismatch: ${path}`);
+  }
+  return pins.size;
+}

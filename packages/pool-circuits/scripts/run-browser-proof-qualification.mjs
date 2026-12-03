@@ -6,18 +6,17 @@ import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { loadBrowserProofFixtures } from './browser-proof-fixtures.mjs';
+import { loadBrowserProofFixtures, verifyContentPins } from './browser-proof-fixtures.mjs';
 import { verifyBrowserProofAcceptance } from './browser-proof-acceptance.mjs';
 
 // An explicit engine must never silently fall back to Chromium.
 const browserName = process.env.POOL_BROWSER_ENGINE ?? 'chromium';
 if (!['chromium', 'firefox', 'webkit'].includes(browserName)) throw new Error('Unsupported qualification browser engine');
 const root = fileURLToPath(new URL('../../../', import.meta.url));
-const source = '0934ea094cb1db90293b74d2d1e9d9324e09a883';
-const worker = '339b9c5077a1e6d0e1c45d636999112e8a802224';
-// Fail before browser startup if the independently owned transport is absent.
-execFileSync('git', ['-C', root, 'merge-base', '--is-ancestor', worker, 'HEAD'], { stdio: 'ignore' });
-execFileSync('git', ['-C', root, 'merge-base', '--is-ancestor', '18c88e4c80916b820db1cb2281a48eaa37e24058', 'HEAD'], { stdio: 'ignore' });
+// Fail before browser startup unless the reviewed artifacts, vectors and harness bytes match their content pins.
+// The committed (pre-build) bytes come from HEAD, which a depth-1 checkout has; build:circuits rewrites SHA256SUMS.
+verifyContentPins(root);
+const source = execFileSync('git', ['-C', root, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
 const fixtures = loadBrowserProofFixtures(root, source);
 assert.deepEqual(fixtures.map(f => f.kind), ['commitment', 'withdraw']);
 const { build } = await import('vite');

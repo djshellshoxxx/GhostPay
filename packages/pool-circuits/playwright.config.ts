@@ -6,11 +6,15 @@ import { defineConfig } from '@playwright/test';
  * application webServer, so the shipped app and Pages build never depend on dormant pool code.
  * Run from pool-browser-qualification.yml, not per pull request.
  */
+const engine = process.env['POOL_BROWSER_ENGINE'] ?? 'chromium';
+// An explicit engine must never silently fall back to Chromium.
+if (engine !== 'chromium' && engine !== 'firefox' && engine !== 'webkit') throw new Error('Unsupported POOL_BROWSER_ENGINE');
+
 export default defineConfig({
   testDir: './e2e',
   testMatch: /pool-.*\.spec\.ts$/,
   workers: 1,
   forbidOnly: true,
   reporter: [['list']],
-  use: { serviceWorkers: 'block', trace: 'off' },
+  use: { browserName: engine, serviceWorkers: 'block', trace: 'off' },
 });

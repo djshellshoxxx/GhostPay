@@ -69,6 +69,36 @@ Because the dev ceremony is deterministic, `build:circuits` on a clean checkout 
 tools reproduces the committed `SHA256SUMS` exactly. With `POOL_CEREMONY_CONTRIBUTE=1` it does not
 (random contributions), and the verifiers, vkeys and fixtures must be recommitted together.
 
+## Browser qualification harness (test-only, local)
+
+`scripts/run-browser-proof-qualification.mjs` proves both circuits inside a real browser. It verifies each proof
+independently with a changed-signal negative control, checks cancellation and fresh-context recovery, and, with
+`POOL_BROWSER_CHAIN_ONLY=1` and `ANVIL_BIN`, runs direct browser signing against local Anvil contracts.
+`npm run test:browser-e2e -w @ghostpay/pool-circuits` runs the isolated worker and note-recovery specs in `e2e/`.
+`POOL_BROWSER_ENGINE` selects `chromium`, `firefox` or `webkit`.
+
+These runs use the insecure local artifacts only. They are never part of the application, Pages or lean build.
+`.github/workflows/pool-browser-qualification.yml` runs them on main after a pool change, weekly, and on demand; it does
+not run per pull request.
+
+**Content pins and rotation.** `scripts/browser-proof-pins.sha256` pins by SHA-256, not by commit ancestry, so shallow
+and squash-merged checkouts qualify the same bytes. It covers:
+
+- `SHA256SUMS`, the vkeys, the verifiers and the transcript;
+- `test-vectors/shielded-pool.json`;
+- the harness scripts and page;
+- `packages/pool-relayer/src/e2e.anvil.test.ts`.
+
+The runner and the workflow refuse any mismatch, and `REQUIRED_PINS` in `scripts/browser-proof-fixtures.mjs` stops a
+path from being dropped. To rotate, change the files and regenerate the pin file in the same reviewed pull request:
+
+```bash
+node -e "import('./packages/pool-circuits/scripts/browser-proof-fixtures.mjs').then(m=>console.log(m.REQUIRED_PINS.join('\n')))" \
+  | xargs sha256sum > packages/pool-circuits/scripts/browser-proof-pins.sha256
+```
+
+Reviewers check that every changed digest corresponds to an intended content change.
+
 ## Licence (OWNER DECISION)
 
 circomlib (GPL-3.0 per npm, LGPL-3.0 per repo), snarkjs-generated verifiers (GPL-3.0) and the

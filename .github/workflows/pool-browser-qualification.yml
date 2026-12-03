@@ -1,8 +1,12 @@
 # Experimental shielded-pool qualification only. Local Anvil and insecure local artifacts; no deployments,
 # secrets, artifacts or cache writes. It qualifies the dormant source and never activates the feature.
+#
+# Reviewed content is pinned by digest, not by commit ancestry: packages/pool-circuits/scripts/browser-proof-pins.sha256
+# lists the circuit outputs, vectors, harness and local-chain test. Rotation: change those files and regenerate the pin
+# file in the same reviewed pull request (see packages/pool-circuits/README.md).
 name: Shielded browser proof qualification
 # Three browser jobs of up to an hour each, so this never runs per pull request. It runs on main after a
-# pool change, weekly, and on demand (workflow_dispatch on a branch qualifies that branch before merge).
+# pool change, weekly, and on demand.
 on:
   push:
     branches: [main]
@@ -22,8 +26,8 @@ permissions:
   contents: read
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  # Every main run is kept as a qualification record; superseded runs on other refs are cancelled.
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+  # Keep every main and scheduled run as a qualification record; cancel only superseded manual runs on other refs.
+  cancel-in-progress: ${{ github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main' }}
 jobs:
   local-proof:
     # Scheduled runs must not spend runners in forks.
@@ -39,21 +43,23 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
+          fetch-depth: 1
           persist-credentials: false
-      - name: Confirm exact reviewed ancestry
+      - name: Confirm reviewed content pins
         run: |
           set -euo pipefail
-          git merge-base --is-ancestor 0934ea094cb1db90293b74d2d1e9d9324e09a883 HEAD
-          git merge-base --is-ancestor 339b9c5077a1e6d0e1c45d636999112e8a802224 HEAD
-          git merge-base --is-ancestor b6be296528a9614417feaa9e01709c23df9013dd HEAD
+          sha256sum --check --strict --quiet packages/pool-circuits/scripts/browser-proof-pins.sha256
           git rev-parse HEAD
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '22'
           package-manager-cache: false
       - run: npm ci --ignore-scripts
-      - run: npm run build:libs
+      - name: Build only the pool workspaces and their dependencies
+        run: |
+          set -euo pipefail
+          node scripts/build-workspaces.mjs --workspace @ghostpay/pool-circuits
+          node scripts/build-workspaces.mjs --workspace @ghostpay/pool-relayer
       - name: Install checksum-pinned Circom
         run: bash packages/pool-circuits/scripts/install-circom.sh
       - name: Regenerate local-only fixtures and verify reviewed bytes
@@ -64,7 +70,9 @@ jobs:
           set -euo pipefail
           export CIRCOM="$PWD/packages/pool-circuits/.tools/circom"
           npm run build:circuits -w @ghostpay/pool-circuits
-          git diff --exit-code 0934ea094cb1db90293b74d2d1e9d9324e09a883 -- packages/pool-circuits/SHA256SUMS packages/pool-circuits/vkeys packages/pool-circuits/verifiers packages/pool-circuits/ceremony/transcript.txt test-vectors/shielded-pool.json
+          # Regenerated outputs must equal the committed bytes, which the content pins already tied to the reviewed digests.
+          git diff --exit-code HEAD -- packages/pool-circuits/SHA256SUMS packages/pool-circuits/vkeys packages/pool-circuits/verifiers packages/pool-circuits/ceremony/transcript.txt test-vectors/shielded-pool.json
+          sha256sum --check --strict --quiet packages/pool-circuits/scripts/browser-proof-pins.sha256
           npm run check:verifiers -w @ghostpay/pool-circuits
       - name: Require every circuit witness and proof test
         env:
@@ -74,6 +82,8 @@ jobs:
         run: ./node_modules/.bin/playwright install --with-deps "$POOL_BROWSER_ENGINE"
       - name: Prove both circuits inside the browser and verify independently
         run: timeout 10m node packages/pool-circuits/scripts/run-browser-proof-qualification.mjs
+      - name: Run isolated pool browser e2e (worker transport and encrypted note recovery)
+        run: npm run test:browser-e2e -w @ghostpay/pool-circuits
       # Reuse reviewed local-only artifacts; the existing Node harness runs once, direct browser signing runs on every engine.
       - name: Install pinned Foundry for local-chain qualification
         uses: foundry-rs/foundry-toolchain@dba66c27052e63476d886f22216e119ba7e615bf # v1.9.2
@@ -90,7 +100,6 @@ jobs:
           REQUIRE_POOL_E2E: '1'
         run: |
           set -euo pipefail
-          test "$(git hash-object src/e2e.anvil.test.ts)" = 13dadc87b30072ee27934076a64ebfce41af9de8
           export ANVIL_BIN="$(command -v anvil)"
           test -x "$ANVIL_BIN"
           report="$(mktemp "$RUNNER_TEMP/pool-local-chain.XXXXXX.json")"

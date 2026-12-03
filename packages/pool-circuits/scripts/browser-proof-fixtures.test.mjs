@@ -3,9 +3,10 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { loadBrowserProofFixtures } from './browser-proof-fixtures.mjs';
+import { PINS, REQUIRED_PINS, loadBrowserProofFixtures, verifyContentPins } from './browser-proof-fixtures.mjs';
 
 const PKG = 'packages/pool-circuits';
 const manifest = `${PKG}/SHA256SUMS`;
@@ -98,4 +99,27 @@ for (const invalid of ['01', '-1', '1\n', '2188824287183927522224640574525727508
 test('rejects wrong expected signal count', (t) => {
   const { root, sha } = setup(t, (v) => v.withdrawExample.publicSignals.pop());
   assert.throws(() => loadBrowserProofFixtures(root, sha), /Invalid reviewed synthetic vector/);
+});
+
+test('content pins: the committed pin file covers and matches the reviewed artifacts and harness', () => {
+  const root = fileURLToPath(new URL('../../../', import.meta.url));
+  assert.equal(verifyContentPins(root), REQUIRED_PINS.length);
+});
+
+test('content pins: drift, gaps, duplicates, traversal and malformed lines fail closed', (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'ghostpay-content-pins-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const files = { 'a/one.txt': 'one', 'b/two.txt': 'two' };
+  for (const [path, text] of Object.entries(files)) { mkdirSync(dirname(join(root, path)), { recursive: true }); writeFileSync(join(root, path), text); }
+  const line = (path, text = files[path]) => `${sha256(Buffer.from(text))}  ${path}`;
+  const run = (lines, required = Object.keys(files)) => { writeFileSync(join(root, 'pins'), lines.join('\n') + '\n'); return verifyContentPins(root, 'pins', required); };
+  assert.equal(run([line('a/one.txt'), line('b/two.txt')]), 2);
+  assert.throws(() => run([line('a/one.txt'), line('b/two.txt', 'changed')]), /Content pin mismatch: b\/two.txt/);
+  assert.throws(() => run([line('a/one.txt')]), /Missing content pin: b\/two.txt/);
+  assert.throws(() => run([line('a/one.txt'), line('a/one.txt'), line('b/two.txt')]), /duplicate/);
+  assert.throws(() => run([line('a/one.txt'), line('b/two.txt'), `${'0'.repeat(64)}  ../outside`]), /Malformed/);
+  assert.throws(() => run([line('a/one.txt'), line('b/two.txt'), `${'0'.repeat(64)}  /etc/passwd`]), /Malformed/);
+  assert.throws(() => run([line('a/one.txt'), line('b/two.txt'), `${'0'.repeat(64)} a/one.txt`]), /Malformed/);
+  assert.throws(() => run([line('a/one.txt'), line('b/two.txt'), `${'0'.repeat(64)}  missing.txt`]), /ENOENT/);
+  assert.equal(PINS, 'packages/pool-circuits/scripts/browser-proof-pins.sha256');
 });
