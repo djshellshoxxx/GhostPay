@@ -1,13 +1,60 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ContextHelp } from './ContextHelp';
 import { Field } from './Common';
 
 afterEach(cleanup);
 
 describe('contextual help', () => {
+  // Hover dismissal keeps the in-flow space until the next interaction so a control below cannot move under the pointer.
+  describe('reserved hover space', () => {
+    const hoverThenLeave = (): HTMLElement => {
+      render(<ContextHelp label="About receipts">Keep the original digital receipt.</ContextHelp>);
+      const root = document.querySelector('.context-help') as HTMLElement;
+      fireEvent.pointerEnter(root);
+      expect(screen.getByRole('tooltip').hasAttribute('hidden')).toBe(false);
+      fireEvent.pointerLeave(root);
+      return root;
+    };
+    const spacer = (): Element | null => document.querySelector('.context-help-space');
+
+    it('keeps an aria-hidden spacer while the explanation is hidden after the pointer leaves', () => {
+      hoverThenLeave();
+      expect(screen.getByRole('tooltip', { hidden: true }).hasAttribute('hidden')).toBe(true);
+      expect(spacer()?.getAttribute('aria-hidden')).toBe('true');
+      expect(spacer()?.textContent).toBe('Keep the original digital receipt.');
+    });
+
+    it('removes the spacer after the press ends (task queued at mouseup)', () => {
+      vi.useFakeTimers();
+      try {
+        hoverThenLeave();
+        expect(spacer()).not.toBeNull();
+        fireEvent.mouseUp(document.body);
+        expect(spacer()).not.toBeNull();
+        act(() => { vi.runAllTimers(); });
+        expect(spacer()).toBeNull();
+      } finally { vi.useRealTimers(); }
+    });
+
+    it('removes the spacer on keydown, on resize and on re-entry', () => {
+      const root = hoverThenLeave();
+      fireEvent.keyDown(document.body, { key: 'a' });
+      expect(spacer()).toBeNull();
+      fireEvent.pointerEnter(root);
+      fireEvent.pointerLeave(root);
+      expect(spacer()).not.toBeNull();
+      act(() => { window.dispatchEvent(new Event('resize')); });
+      expect(spacer()).toBeNull();
+      fireEvent.pointerEnter(root);
+      fireEvent.pointerLeave(root);
+      fireEvent.pointerEnter(root);
+      expect(spacer()).toBeNull();
+    });
+  });
+
   it('opens on keyboard focus, dismisses with Escape without moving focus, and can be reopened', async () => {
     const user = userEvent.setup();
     render(<><ContextHelp label="About receipts">Keep the original digital receipt.</ContextHelp><button>Next control</button></>);
