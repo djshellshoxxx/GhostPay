@@ -5432,3 +5432,13 @@ respective owners. Use disposable fixtures and record only sanitized results.
 ## November 27 audit — approved Pages payment origin
 
 Worker Codex origin, branch `audit/nov27-origin-87060`, base `b890a76603b924829fdbe2b4fb2c5626f0cf4e36`. Own the Pages build origin, lean manifest and wallet gates, smoke origin checks, corresponding workflow arguments, docs and regressions. Preserve the signed manifest, on-chain read-back, shared-testnet decision and explicit local fixture. Acceptance requires zero wallet requests on origin mismatch, working approved-origin payment and manifest-free demo, and an independent post-deployment origin check. Coordinate workflow hunks with the deployment archive worker.
+
+# Stacked-PR residue salvage — 2026-12-03 UTC
+
+Worker: Claude cloud salvage session on `salvage/stacked-residue-20261203` from main `09af80e3412f94eda138c331cc270cfe7b6de1aa`.
+Draft PR only: no merge, no PR closure, no integration lock.
+Owned paths: `apps/web/src/lib/scannerCore{,.test}.ts` (unsupported-scheme skip only), `apps/web/src/lib/pay.ts` (permit
+`nonce` word check only), the new `apps/web/src/lib/pay.permitNonce.test.ts`, the fuzz block in
+`apps/web/src/AppShell.idleClock.test.tsx`, `docs/handoffs/STACKED_RESIDUE_MAP_20261203.md` and this entry.
+Acceptance: each source fix has a regression test that fails on main and passes here. Every other residue item is routed
+to its owner or recorded as out of scope in the map. No stopped-product, dependency, contract or workflow change.
