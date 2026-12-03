@@ -1,4 +1,6 @@
 const DAY_MS = 86_400_000;
+/** 2^256 - 1: 78 decimal digits, the most the state journal's wei field accepts. */
+export const MAX_SPENT_WEI = 2n ** 256n - 1n;
 /** Wall/monotonic disagreement tolerated as clock slew (NTP) rather than a step. */
 const SLEW_TOLERANCE_MS = 600_000;
 
@@ -86,16 +88,18 @@ export class DailyBudget {
 
   /**
    * Charges spend above what was reserved (a receipt that cost more than its reservation, such as an OP Stack L1 fee that
-   * rose more than the reserve multiple). Unlike {@link reserve} it has no limit check and no clamp: the money is gone, so
-   * later reservations are refused once the limit is exceeded.
+   * rose more than the reserve multiple). Unlike {@link reserve} it has no limit check and is not clamped to the limit: the
+   * money is gone, so metrics show the real spend and later reservations are refused once the limit is exceeded. It is
+   * charged to the current UTC day, whichever day the reservation was made: the money leaves the hot key at inclusion.
+   * It saturates at {@link MAX_SPENT_WEI}, the largest value the state journal can store, so one absurd receipt cannot
+   * write state the relayer then refuses to restart from.
    *
    * @param wei Excess amount to add to the day's total.
-   * @param reservedDay The day the reservation was made; a day that has rolled over is ignored (as in {@link release}).
    */
-  public charge(wei: bigint, reservedDay?: number): void {
+  public charge(wei: bigint): void {
     this.roll();
-    if (reservedDay !== undefined && reservedDay !== this.day) return;
-    this.spent += wei;
+    const total = this.spent + wei;
+    this.spent = total > MAX_SPENT_WEI ? MAX_SPENT_WEI : total;
   }
 
   /** @returns The UTC day index that a new reservation will belong to. */

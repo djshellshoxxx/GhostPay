@@ -21,8 +21,11 @@ Contract code wins over docs. Items for the lead to confirm or reject.
    Jovian formula, live on Base Sepolia and OP Sepolia since 2025-11-19; absent receipt fields are zero, and the value is
    never below the Isthmus one, so a pre-Jovian chain fails closed); a receipt on such a chain without `l1Fee` is treated as
    fully spent (the whole reservation is kept). Spend above the reservation is charged to the daily budget at actual cost
-   (`DailyBudget.charge`), so it stays a cap on real spend. `getOperatorFee` reads as zero only on an explicit revert (before
-   Isthmus); an empty or undecodable answer is unreadable and refuses. The quote's oracle reads are cached for
+   (`DailyBudget.charge`), to the day the receipt settles in and saturating at 2^256 - 1 (the largest value the state journal
+   stores), so it stays a cap on real spend and one absurd receipt cannot make the state unreadable. `getOperatorFee` reads as zero only when the node itself answers with a
+   revert (before Isthmus): JSON-RPC code 3, or code -32000 with a message starting "execution reverted". Any -32603
+   (internal error, upstream timeout), "gas required exceeds allowance", an empty or undecodable answer and any transport
+   error are unreadable and refuse. The quote's oracle reads are cached for
    `quoteCacheSeconds` and shared by concurrent quotes, like the gas price; a failure is never cached. Other chains are unchanged.
 5. **Quote token format** `v2.<keyId>.<expiresAt>.<fee>.<mac>` (fee readable inside the token so the server stays stateless;
    a verify-only previous key can be configured for one quote-TTL rotation window).

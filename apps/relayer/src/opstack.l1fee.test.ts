@@ -12,7 +12,7 @@ import { createViemChainClient } from './chain.js';
 import { createLogger } from './log.js';
 import { buildRelayer, type Relayer } from './runtime.js';
 import { RelayerError } from './errors.js';
-import { DEST, NOW_MS, NOW_SEC, OWNER, OWNER_KEY, SWEEP_CONTRACT, testConfig } from './harness.testutil.js';
+import { DEST, NOPERMIT, NOW_MS, NOW_SEC, OWNER, OWNER_KEY, SWEEP_CONTRACT, testConfig } from './harness.testutil.js';
 
 const BASE_SEPOLIA = 84532;
 const USDC: Address = '0x036CbD53842c5426634e7929541eC2318f3dCF7e';
@@ -43,7 +43,10 @@ interface Node {
   /** Fails the next `getL1FeeUpperBound`/`getOperatorFee` call once, then recovers. */
   oracleFailOnce?: boolean;
   operatorFee?: bigint;
-  operatorMode?: 'ok' | 'revert' | 'empty';
+  operatorMode?: 'ok' | 'revert' | 'revert32000' | 'internal' | 'timeout' | 'gasAllowance' | 'empty';
+  /** When set, `getOperatorFee(gas)` answers `gas * operatorPerGas` and logs `gas` in `operatorArgs`. */
+  operatorPerGas?: bigint;
+  readonly operatorArgs?: bigint[];
   /** Isthmus/Jovian receipt operator fee fields (hex quantities). */
   receiptOperator?: { scalar?: Hex; constant?: Hex };
   gasUsed?: bigint;
@@ -57,7 +60,7 @@ interface Node {
   readonly l1Priced: Hex[];
 }
 
-const newNode = (o: Partial<Node> = {}): Node => ({ l1Fee: 0n, status: '0x1', raw: [], oracleCalls: [], l1Priced: [], ...o });
+const newNode = (o: Partial<Node> = {}): Node => ({ l1Fee: 0n, status: '0x1', raw: [], oracleCalls: [], l1Priced: [], operatorArgs: [], ...o });
 
 function opStackClient(node: Node) {
   const account = privateKeyToAccount(toHex(HOT_KEY));
@@ -92,9 +95,15 @@ function opStackClient(node: Node) {
             return word(node.l1Fee);
           }
           if (name === 'getOperatorFee') {
+            const gasArg = BigInt(`0x${data.slice(10)}`);
+            node.operatorArgs?.push(gasArg);
             if (node.operatorMode === 'revert') throw Object.assign(new Error('execution reverted'), { code: 3, data: '0x' });
+            if (node.operatorMode === 'revert32000') throw Object.assign(new Error('execution reverted'), { code: -32000 });
+            if (node.operatorMode === 'internal') throw Object.assign(new Error('Internal error'), { code: -32603 });
+            if (node.operatorMode === 'timeout') throw Object.assign(new Error('upstream request timeout'), { code: -32603 });
+            if (node.operatorMode === 'gasAllowance') throw Object.assign(new Error('gas required exceeds allowance (0)'), { code: -32000 });
             if (node.operatorMode === 'empty') return '0x';
-            return word(node.operatorFee ?? 0n);
+            return word(node.operatorPerGas === undefined ? (node.operatorFee ?? 0n) : gasArg * node.operatorPerGas);
           }
           throw new Error('unmodelled GasPriceOracle call');
         }
@@ -151,7 +160,10 @@ async function startBaseSepolia(node: Node): Promise<{ relayer: Relayer; url: st
     ...(base.chains[0] as NonNullable<(typeof base.chains)[0]>),
     chainId: BASE_SEPOLIA,
     name: 'Base Sepolia',
-    tokens: [{ address: USDC, symbol: 'USDC', decimals: 6, permit: true, usdStable: true }],
+    tokens: [
+      { address: USDC, symbol: 'USDC', decimals: 6, permit: true, usdStable: true },
+      { address: NOPERMIT, symbol: 'NPT', decimals: 6, permit: false, usdStable: true },
+    ],
     nativeUsdMicro: 3_000_000_000n, // 3000 USD per ETH
     gasUnits: { sweep: 150_000n, sweepWithPermit: 200_000n },
     maxGasLimit: 500_000n,
@@ -390,5 +402,47 @@ describe('quote-path oracle reads are cached and coalesced (S3-07, L5-03)', () =
     const before = node.oracleCalls.length;
     await expect(r.relayer.service.quote({ ...quoteBody })).resolves.toBeDefined();
     expect(node.oracleCalls.length).toBeGreaterThan(before);
+  });
+});
+
+describe('only an explicit revert reads as a zero operator fee (verification #1)', () => {
+  const unreadable = [
+    ['-32603 Internal error', 'internal'],
+    ['-32603 upstream request timeout', 'timeout'],
+    ['-32000 gas required exceeds allowance', 'gasAllowance'],
+  ] as const;
+
+  it.each(unreadable)('%s: the client rejects, the sweep is a 503 with no broadcast and the budget is untouched', async (_name, operatorMode) => {
+    const node = newNode({ l1Fee: 40_000_000_000n, operatorMode });
+    const client = opStackClient(node);
+    await expect(client.quoteExtraFee(150_000n)).rejects.toThrow();
+    const r = await startBaseSepolia(node);
+    expect(await quoteAndSweep(r, 100_000_000n, 70n)).toBe('rpc_unavailable');
+    expect(node.raw).toHaveLength(0);
+    expect(used(r)).toBe(0n);
+  });
+
+  it.each([['code 3', 'revert'], ['-32000 execution reverted', 'revert32000']] as const)('%s reads as zero and the send proceeds', async (_name, operatorMode) => {
+    const L = 40_000_000_000n;
+    const node = newNode({ l1Fee: L, operatorMode });
+    const r = await startBaseSepolia(node);
+    node.holdReceipt = true;
+    expect(await quoteAndSweep(r, 100_000_000n, 71n)).toBe('broadcast');
+    expect(used(r)).toBe((GAS_USED + (GAS_USED * 20n) / 100n) * GAS_PRICE + L * 2n);
+  });
+});
+
+describe('the quote extra-fee cache is keyed by gas units (verification #7)', () => {
+  it('a permit and a non-permit token get their own operator fee within the TTL', async () => {
+    const node = newNode({ l1Fee: 40_000_000_000n, operatorPerGas: 10_000_000_000n });
+    const r = await startBaseSepolia(node);
+    const permitFee = BigInt((await r.relayer.service.quote({ ...quoteBody, amount: 1_000_000_000n })).fee);
+    const plainFee = BigInt((await r.relayer.service.quote({ ...quoteBody, token: NOPERMIT, amount: 1_000_000_000n })).fee);
+    expect(node.operatorArgs).toEqual([200_000n, 150_000n]); // sweepWithPermit and sweep gas units
+    expect(permitFee).not.toBe(plainFee);
+    // Within the TTL both are cached under their own key: repeating either adds no oracle call.
+    await r.relayer.service.quote({ ...quoteBody, amount: 1_000_000_000n });
+    await r.relayer.service.quote({ ...quoteBody, token: NOPERMIT, amount: 1_000_000_000n });
+    expect(node.operatorArgs).toHaveLength(2);
   });
 });

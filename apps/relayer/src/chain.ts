@@ -196,6 +196,18 @@ function rpcFailure(): Error {
   return new Error('rpc_failure');
 }
 
+/** True only when the node itself answered with a revert (see `operatorFee`), judged on the raw JSON-RPC error. */
+function isNodeRevert(e: unknown): boolean {
+  if (!(e instanceof BaseError)) return false;
+  // The first error in the chain that carries a numeric JSON-RPC code is the node's own answer (or viem's typed copy of it).
+  const raw = e.walk((x) => !(x instanceof UnknownRpcError) && typeof (x as { code?: unknown } | null)?.code === 'number') as { code?: unknown; details?: unknown; message?: unknown } | null;
+  if (raw === null || typeof raw !== 'object') return false;
+  if (raw.code === 3) return true;
+  // `details` carries the node's own message; `message` is viem's wrapper text.
+  const text = (typeof raw.details === 'string' && raw.details !== '' ? raw.details : typeof raw.message === 'string' ? raw.message : '').trim();
+  return raw.code === -32000 && /^execution reverted\b/i.test(text);
+}
+
 function toRevert(e: unknown): Error {
   if (e instanceof BaseError) {
     const hit = e.walk((x) => x instanceof ContractFunctionRevertedError || x instanceof ExecutionRevertedError);
@@ -277,17 +289,17 @@ export function createViemChainClient(d: ViemChainDeps): ChainClient {
   const opStack = findChain(chain.id)?.opStack === true;
 
   /**
-   * `getOperatorFee` is absent before Isthmus: the call reverts, which means no operator fee. Only an explicit revert
-   * reads as zero. An empty or undecodable answer, and any transport failure, is no answer (the caller refuses).
+   * `getOperatorFee` is absent before Isthmus: the call reverts, which means no operator fee. Only the node's own
+   * revert answer reads as zero: JSON-RPC code 3, or code -32000 with a message that starts "execution reverted". Every
+   * other failure is no answer and the caller refuses: any -32603 (internal error, upstream timeout), "gas required
+   * exceeds allowance", an empty or undecodable answer, and any transport error. The class viem maps an error to is not
+   * trusted for this: a node can return -32603 and viem still builds a contract-revert error around it.
    */
   const operatorFee = async (gas: bigint): Promise<bigint> => {
     try {
       return await pub.readContract({ address: OP_GAS_PRICE_ORACLE, abi: gasPriceOracleAbi, functionName: 'getOperatorFee', args: [gas] });
     } catch (e) {
-      if (e instanceof BaseError) {
-        const hit = e.walk((x) => x instanceof ContractFunctionRevertedError || x instanceof ExecutionRevertedError);
-        if (hit instanceof ContractFunctionRevertedError || hit instanceof ExecutionRevertedError) return 0n;
-      }
+      if (isNodeRevert(e)) return 0n;
       throw rpcFailure();
     }
   };

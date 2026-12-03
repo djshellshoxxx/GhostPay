@@ -825,8 +825,7 @@ export class RelayerService {
     // Orders re-adopted after a restart carry no call (the journal keeps no owner), so they are not covered by this guard.
     for (const [key, until] of rt.inflightOrders) if (until < this.now()) rt.inflightOrders.delete(key);
     const orderKey = this.orderKey(requested);
-    if (rt.inflightOrders.has(orderKey) || rt.pending.some((p) => p.call !== undefined && this.orderKey(p.call) === orderKey))
-      throw new RelayerError(409, 'nonce_used');
+    if (rt.inflightOrders.has(orderKey)) throw new RelayerError(409, 'nonce_used');
 
     // Operational (non-user) failures feed the breaker; user-caused reverts do not.
     const op = async <T>(fn: () => Promise<T>): Promise<T> => {
@@ -1201,7 +1200,7 @@ export class RelayerService {
     budget.release(sent.reserved > spent ? sent.reserved - spent : 0n, sent.reservedDay);
     // Spend above the reservation (an L1 fee that rose past the reserve multiple) is charged too, so the daily budget
     // stays a cap on what the hot key really spends.
-    if (spent > sent.reserved) budget.charge(spent - sent.reserved, sent.reservedDay);
+    if (spent > sent.reserved) budget.charge(spent - sent.reserved);
     this.journalWrite(rt, () => this.journal.removeSend(cfg.chainId, sent.recordId, budget.snapshot()));
     this.d.metrics?.addInteger('relayer_gas_spent_wei_total', spent, { chain_id: cfg.chainId });
     this.d.metrics?.inc('relayer_sweep_receipts_total', { chain_id: cfg.chainId, outcome: r.status });

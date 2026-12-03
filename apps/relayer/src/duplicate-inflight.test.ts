@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { call, errCode, prepare, startHarness, type Harness } from './harness.testutil.js';
+import { call, CHAIN_ID, errCode, prepare, startHarness, type Harness } from './harness.testutil.js';
 
 let h: Harness | undefined;
 afterEach(async () => {
@@ -120,5 +120,93 @@ describe('duplicate broadcast of an order whose first transaction is still unmin
     const again = await call(s, 'POST', '/v1/sweep', bodies[0]);
     await settle();
     expect({ status: again.status, code: errCode(again), sends: s.fake.sent.length }).toEqual({ status: 409, code: 'nonce_used', sends: 9 });
+  });
+});
+
+describe('the in-flight guard follows the order, not the receipt lookups (verification #3, #5, #6, #8)', () => {
+  const noBreaker = { breaker: { windowSize: 50, minSamples: 50, failureRatio: 0.9, cooldownSeconds: 60, probeTimeoutSeconds: 60 } };
+  const inflightSize = (s: Harness): number =>
+    ((s.relayer.service as unknown as { chains: Map<number, { inflightOrders: Map<string, number> }> }).chains.get(CHAIN_ID) as { inflightOrders: Map<string, number> }).inflightOrders.size;
+
+  it('#3 accepts a re-signed order with a fresh deadline once a dropped, never-mined send is past its deadline', async () => {
+    const s = await startHarness({ config: noBreaker });
+    h = s;
+    s.fake.receipt = { status: 'timeout', gasUsed: 0n };
+    const first = await prepare(s, { nonce: 400n });
+    expect((await call(s, 'POST', '/v1/sweep', first.body)).status).toBe(200);
+    await settle();
+    // The transaction was dropped from the mempool: no receipt, the nonce is unused on chain.
+    s.fake.used.clear();
+    s.fake.lookup = null;
+    s.clock.ms += 700_000; // past the first order's 600 s deadline
+    s.fake.receipt = { status: 'success', gasUsed: 100_000n };
+    const second = await prepare(s, { nonce: 400n });
+    const r = await call(s, 'POST', '/v1/sweep', second.body);
+    await settle();
+    expect({ status: r.status, sends: s.fake.sent.length }).toEqual({ status: 200, sends: 2 });
+  });
+
+  it('#5 a mined revert settles the order: the same body is relayed again when the contract nonce is still unused', async () => {
+    const s = await startHarness({ config: noBreaker });
+    h = s;
+    s.fake.receipt = { status: 'timeout', gasUsed: 0n };
+    const { body } = await prepare(s, { nonce: 410n });
+    expect((await call(s, 'POST', '/v1/sweep', body)).status).toBe(200);
+    await settle();
+    s.fake.lookup = { status: 'reverted', gasUsed: 100_000n }; // mined and reverted
+    s.fake.used.clear(); // the contract nonce stays unused
+    s.fake.receipt = { status: 'success', gasUsed: 100_000n };
+    const again = await call(s, 'POST', '/v1/sweep', body);
+    await settle();
+    expect({ status: again.status, sends: s.fake.sent.length }).toEqual({ status: 200, sends: 2 });
+    expect(inflightSize(s)).toBe(0);
+  });
+
+  it('#6 prunes an order past its deadline after the receipt lookups evicted it', async () => {
+    const s = await startHarness({ config: noBreaker });
+    h = s;
+    s.fake.receipt = { status: 'timeout', gasUsed: 0n };
+    const first = await prepare(s, { nonce: 500n });
+    expect((await call(s, 'POST', '/v1/sweep', first.body)).status).toBe(200);
+    await settle();
+    for (let i = 1; i < 9; i += 1) {
+      expect((await call(s, 'POST', '/v1/sweep', (await prepare(s, { nonce: BigInt(500 + i) })).body)).status).toBe(200);
+      await settle();
+    }
+    expect(inflightSize(s)).toBe(9);
+    s.fake.used.clear();
+    s.fake.lookup = null;
+    s.clock.ms += 700_000;
+    s.fake.receipt = { status: 'success', gasUsed: 100_000n };
+    const resigned = await prepare(s, { nonce: 500n });
+    const r = await call(s, 'POST', '/v1/sweep', resigned.body);
+    await settle();
+    expect({ status: r.status, sends: s.fake.sent.length }).toEqual({ status: 200, sends: 10 });
+    expect(inflightSize(s)).toBeLessThanOrEqual(1);
+  });
+
+  it('#8 an order that entered the lookups through the unknown-send reconcile is still refused after eviction', async () => {
+    const s = await startHarness({ config: noBreaker });
+    h = s;
+    s.fake.sendUnknown = { accepted: true, withHash: true };
+    const first = await prepare(s, { nonce: 600n });
+    expect((await call(s, 'POST', '/v1/sweep', first.body)).status).toBe(503);
+    await settle();
+    s.fake.sendUnknown = undefined;
+    s.fake.used.clear();
+    s.fake.lookup = null;
+    s.fake.pendingNonce = 8; // the node holds it: reconciled as broadcast, unmined
+    s.fake.receipt = { status: 'timeout', gasUsed: 0n };
+    // The next job reconciles it into the lookups; eight more timeouts then push it out.
+    for (let i = 1; i <= 9; i += 1) {
+      expect((await call(s, 'POST', '/v1/sweep', (await prepare(s, { nonce: BigInt(600 + i) })).body)).status).toBe(200);
+      await settle();
+    }
+    s.fake.used.clear();
+    s.fake.lookup = null;
+    const sent = s.fake.sent.length;
+    const again = await call(s, 'POST', '/v1/sweep', first.body);
+    await settle();
+    expect({ status: again.status, code: errCode(again), sends: s.fake.sent.length }).toEqual({ status: 409, code: 'nonce_used', sends: sent });
   });
 });

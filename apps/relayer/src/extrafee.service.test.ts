@@ -106,4 +106,31 @@ describe('extra (OP Stack L1) fee in the service (R2-5)', () => {
     expect(refused.status).toBe(503);
     expect(errCode(refused)).toBe('budget_exhausted');
   });
+
+  it('books a receipt that overshoots the daily limit at its real cost, and refuses the next sweep', async () => {
+    const s = await startHarness({ config: { chains: [{ ...testConfig().chains[0]!, dailyBudgetWei: 5_000_000_000_000_000n }] } });
+    h = s;
+    s.fake.extraFee = 1_000_000_000n;
+    s.fake.receipt = { status: 'success', gasUsed: 100_000n, extraFeeWei: 10n ** 16n };
+    expect((await call(s, 'POST', '/v1/sweep', (await prepare(s, { nonce: 62n })).body)).status).toBe(200);
+    await settle();
+    expect(used(s)).toBe(100_000n * 1_000_000_000n + 10n ** 16n); // above the 5e15 limit: neither clamped nor skipped
+    const refused = await call(s, 'POST', '/v1/sweep', (await prepare(s, { nonce: 63n })).body);
+    expect(refused.status).toBe(503);
+    expect(errCode(refused)).toBe('budget_exhausted');
+  });
+
+  it('charges an excess that settles after UTC midnight to the new day', async () => {
+    const s = await startHarness();
+    h = s;
+    let release: () => void = () => undefined;
+    s.fake.receiptGate = new Promise<void>((r) => { release = r; });
+    s.fake.receipt = { status: 'success', gasUsed: 100_000n, extraFeeWei: 10n ** 15n };
+    expect((await call(s, 'POST', '/v1/sweep', (await prepare(s, { nonce: 64n })).body)).status).toBe(200);
+    s.clock.ms = (Math.floor(s.clock.ms / 86_400_000) + 1) * 86_400_000 + 60_000; // 00:01 UTC the next day
+    release();
+    await settle();
+    // The reservation belonged to the old day; the real cost above it (1.1e15 - 1.5e14) is charged to the new one.
+    expect(used(s)).toBe(100_000n * 1_000_000_000n + 10n ** 15n - 150_000n * 1_000_000_000n);
+  });
 });
