@@ -68,6 +68,8 @@ Guard rails (audit L-06), all enforced by the scripts and mirrored by `scripts/p
 - The chain id must be a built-in testnet (Sepolia, Base/OP/Arbitrum Sepolia, Polygon Amoy, Hoodi) or listed in
   `ALLOWED_CHAIN_IDS=8453,10,...` (spaces around entries are trimmed; empty or non-numeric entries abort with `InvalidChainIdEntry`).
   Chain id 31337 (anvil, also reported by a forked anvil) is accepted only with `ALLOW_LOCAL=1`.
+- Addresses (`FEE_RECIPIENT`, `FEE_TOKEN`, a custom `ANNOUNCER`) must use their exact EIP-55 spelling; the preflight checks
+  it with `cast to-check-sum-address` and only warns when `cast` is missing. `FLAT_FEE`/`MAX_FLAT_FEE` above uint256 are rejected.
 - After deployment every immutable is read back and compared with the inputs (`require`), the relayer's `DOMAIN_SEPARATOR` must be non-zero.
 - `DeployPolicy` additionally requires `MAX_FLAT_FEE` (no default) and aborts if `FLAT_FEE > MAX_FLAT_FEE`; it prints the `FEE_TOKEN` `decimals()`
   so the operator can check the unit (`3000000` is USD 3.00 only for 6 decimals).
@@ -159,9 +161,23 @@ Normative text: `docs/CONTRACTS_SPEC.md` section 4, fee F-SECURE in `docs/FEE_SC
   means locked funds); ERC-777/fee-on-transfer/rebasing tokens cannot be withdrawn; 2300-gas native senders cannot pay a clone (P14); not wallet-interoperable.
 
 ```bash
-FEE_RECIPIENT=<multisig> FEE_TOKEN=<stablecoin> FLAT_FEE=3000000 \
+FEE_RECIPIENT=<multisig> FEE_TOKEN=<stablecoin> FLAT_FEE=3000000 MAX_FLAT_FEE=3000000 \
+FEE_TOKEN_FREEZE_ACK=<FEE_TOKEN> FEE_TOKEN_FREEZE_ACK_CONFIG=<reviewed configuration digest> \
 forge script script/DeployPolicy.s.sol --rpc-url "$RPC" --broadcast --account <keystore>
 ```
+
+`FLAT_FEE != 0` additionally needs `FEE_TOKEN_FREEZE_ACK=<FEE_TOKEN>` (the same checksummed address) and
+`FEE_TOKEN_FREEZE_ACK_CONFIG`, the digest binding the actual chain ID, token address, token runtime codehash,
+flat fee and recipient. Missing, malformed or changed configurations fail before broadcasting. Residual N1:
+the immutable factory reverts every fee-charging `deploy` when a fee-token view reverts or a transfer moves an
+unexpected amount, so an upgradeable, fee-switch, pausable or blacklisting token can freeze the counterfactual funds
+of every policy it creates. Set the acknowledgement only for a token known to have none of these properties; with
+any doubt use the `FLAT_FEE=0` configuration (still experimental, ADR-0014). A proxy implementation or a token's storage-based
+controls can change behavior without changing the runtime codehash; neither acknowledgment certifies token
+safety or authorizes deployment. `scripts/pre-deploy-check.sh policy` verifies nonzero-fee acknowledgments
+against read-only RPC responses and therefore requires both `RPC_URL` and `cast`. Zero-fee preflight can run
+offline. The deployment script still requires a nonzero token address with code even for its zero-fee path.
+See the [configuration-digest procedure](../../docs/operators/deployment-runbook.md#fee-token-freeze-acknowledgment).
 
 Verification: see "Verification status" above (the policy contracts are covered by the account unit/fuzz/invariant suites, the factory suite and the audit regression tests). No fork test, no live deployment, no external audit, and no independent
 review of the merkle-leaf format by a client implementation yet.

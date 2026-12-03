@@ -6,6 +6,7 @@ import { readAttempts } from '../lib/duplicateAttemptJournal';
 import type { InvoiceForm } from '../lib/invoiceCreate';
 import type { Services } from '../lib/services';
 import { clearSession } from '../lib/session';
+import { SCAN_PRIVACY_KEY } from '../lib/scanPrivacy';
 import { SETTINGS_KEY } from '../lib/settings';
 import type { WalletInfo } from '../lib/wallet';
 import { makeParsed } from '../test/invoiceFixtures';
@@ -42,7 +43,7 @@ function otherTabSaves(patch: Record<string, unknown>): void {
   act(() => { window.dispatchEvent(new StorageEvent('storage', { key: SETTINGS_KEY })); });
 }
 
-type Around = (method: string, params: readonly unknown[], answer: () => Promise<unknown>) => Promise<unknown>;
+type Around = (method: string, params: readonly unknown[], answer: () => Promise<unknown>, url: string) => Promise<unknown>;
 
 const NATIVE: Partial<InvoiceForm> = { token: 'native', tokenAmount: '0.5' };
 /** Chain answers for a native payment: no transaction is found for any hash. */
@@ -60,9 +61,9 @@ function deferred(): { readonly wait: Promise<void>; readonly release: () => voi
 async function toReview(wallet: MockWallet, around?: Around, form = NATIVE, answers = nativeAnswers): Promise<{ user: ReturnType<typeof userEvent.setup>; opened: () => string[] }> {
   if (window.localStorage.getItem(SETTINGS_KEY) === null) window.localStorage.setItem(SETTINGS_KEY, JSON.stringify(BASE));
   const { fragment } = await makeParsed(form);
-  const createRpc = vi.fn<Services['createRpc']>(() => {
+  const createRpc = vi.fn<Services['createRpc']>((_chainId, url) => {
     const rpc = withManifestChain(mockRpc(84532, answers));
-    return Promise.resolve(around === undefined ? rpc : { ...rpc, request: (method: string, params: readonly unknown[]) => around(method, params, () => rpc.request(method, params)) });
+    return Promise.resolve(around === undefined ? rpc : { ...rpc, request: (method: string, params: readonly unknown[]) => around(method, params, () => rpc.request(method, params), url) });
   });
   const info: WalletInfo = { id: 'mock', name: 'Mock Wallet', kind: 'eip6963', provider: wallet };
   setHash(fragment);
@@ -335,6 +336,51 @@ describe('Pay: settings saved by another tab', () => {
     await t.user.click(send());
     await screen.findByRole('heading', { name: 'Submitted' });
     expect(t.sends()).toBe(2);
+  });
+
+  it('L2-I4: the re-check after an approval reads the contracts through a second RPC saved meanwhile and refuses on disagreement', async () => {
+    const gate = deferred();
+    const secondAsked: string[] = [];
+    const t = await toPreparedToken(async (nth) => { if (nth === 1) await gate.wait; },
+      (method, _params, answer, url) => {
+        if (new URL(url).host !== 'rpc2.test') return answer();
+        secondAsked.push(method);
+        // The second provider reports different runtime code for every contract: the providers disagree.
+        return method === 'eth_getCode' ? Promise.resolve('0x00') : answer();
+      });
+    await t.user.click(screen.getByRole('button', { name: APPROVE }));
+    await waitFor(() => { expect(t.sends()).toBe(1); });
+    otherTabSaves({ rpcUrlsSecondary: { '84532': 'https://rpc2.test' } });
+    gate.release();
+    const send = (): HTMLButtonElement => screen.getByRole<HTMLButtonElement>('button', { name: SEND });
+    await waitFor(() => { expect(send().disabled).toBe(false); });
+    await t.user.click(send());
+    await settle();
+    expect(secondAsked).toContain('eth_getCode');
+    expect(t.sends()).toBe(1);
+    // The send path reports the refusal generically, as for a primary RPC that fails the check.
+    expect(document.body.textContent).toMatch(/no payment was sent/i);
+  });
+
+  it('L2-I4: behind a required local proxy the re-check after an approval never contacts a second RPC saved meanwhile', async () => {
+    window.localStorage.setItem(SCAN_PRIVACY_KEY, JSON.stringify({ transport: 'local-proxy', requireProxy: true, endpoints: { '84532': 'http://127.0.0.1:8545' } }));
+    const gate = deferred();
+    const secondAsked: string[] = [];
+    const t = await toPreparedToken(async (nth) => { if (nth === 1) await gate.wait; },
+      (method, _params, answer, url) => {
+        if (new URL(url).host === 'rpc2.test') secondAsked.push(method);
+        return answer();
+      });
+    await t.user.click(screen.getByRole('button', { name: APPROVE }));
+    await waitFor(() => { expect(t.sends()).toBe(1); });
+    otherTabSaves({ rpcUrlsSecondary: { '84532': 'https://rpc2.test' } });
+    gate.release();
+    const send = (): HTMLButtonElement => screen.getByRole<HTMLButtonElement>('button', { name: SEND });
+    await waitFor(() => { expect(send().disabled).toBe(false); });
+    await t.user.click(send());
+    await screen.findByRole('heading', { name: 'Submitted' });
+    expect(t.sends()).toBe(2);
+    expect(secondAsked).toEqual([]);
   });
 
   it('asks the wallet for nothing when the RPC changes while the send is still being checked', async () => {
