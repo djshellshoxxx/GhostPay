@@ -122,7 +122,7 @@ if ! (
     GHOSTPAY_PAGES_DEV="$dev" \
     GHOSTPAY_DEPLOYMENTS_DIR="$deployments" \
     GP_COMMIT="$commit" SOURCE_DATE_EPOCH="$epoch" \
-    bash -c 'npx tsc -p tsconfig.json --noEmit && npx vite build --outDir "$0" --emptyOutDir && node e2e/devnet/scan-dist.mjs "$0"' "$work/dist"
+    bash -c 'npx --no -- tsc -p tsconfig.json --noEmit && npx --no -- vite build --outDir "$0" --emptyOutDir && node e2e/devnet/scan-dist.mjs "$0"' "$work/dist"
 ) >"$log" 2>&1; then
   tail -n 60 "$log" >&2
   die "web build failed"

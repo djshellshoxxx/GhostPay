@@ -10,7 +10,7 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="$(cd "$HERE/../../.." && pwd)"
 if [ "$SKIP_APP" = 0 ]; then
   ( cd "$REPO" && npm run build:libs >/dev/null )
-  ( cd "$REPO/apps/web" && npx vite build --base="$BASE" --outDir "$OUT" --emptyOutDir )
+  ( cd "$REPO/apps/web" && npx --no -- vite build --base="$BASE" --outDir "$OUT" --emptyOutDir )
   rm -f "$OUT/_headers"
 fi
 [ -f "$OUT/index.html" ] || { echo "no app build in $OUT" >&2; exit 1; }

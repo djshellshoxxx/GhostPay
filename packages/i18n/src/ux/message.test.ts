@@ -182,8 +182,8 @@ describe('escaping and sanitising (no HTML injection)', () => {
     expect(formatMessage('{v}', { v: '<a>' }, text)).toBe('<a>');
   });
   it('strips bidi overrides, zero-width and control characters', () => {
-    expect(sanitizeValue('ab‮cd​e\u0000f\u0007⁦g﻿')).toBe('abcdefg');
-    expect(formatMessage('{a}', { a: '0x12‮34' }, text)).toBe('0x1234');
+    expect(sanitizeValue('ab\u202ecd​e\u0000f\u0007\u2066g﻿')).toBe('abcdefg');
+    expect(formatMessage('{a}', { a: '0x12\u202e34' }, text)).toBe('0x1234');
   });
   it('caps value length', () => {
     expect(sanitizeValue('a'.repeat(5000))).toHaveLength(1000);
