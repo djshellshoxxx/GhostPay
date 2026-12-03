@@ -3,7 +3,9 @@ import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js';
 import { secp256k1 } from '@noble/curves/secp256k1.js';
 import { deriveStealthPayment, deriveStealthSecret, encodeMetaAddress, generateKeySet, unsafeRevealSecret } from '@ghostpay/core-crypto';
+import { SecretBox } from '@ghostpay/secret-box';
 import {
+  MemoryReceiptIssuanceRegistry,
   createInvoiceFieldAttestation,
   createKeyPossession,
   createStealthReceipt,
@@ -21,6 +23,7 @@ const sk = (n) => {
   k[31] = n;
   return k;
 };
+const box = (b) => SecretBox.copyOf(b, { wipeSource: false });
 const pubHex = (n) => hex(secp256k1.getPublicKey(sk(n), true));
 
 function seededRng(seed) {
@@ -63,8 +66,9 @@ function stealthFixture() {
     keys,
   );
   return {
-    viewingSecret: Uint8Array.from(unsafeRevealSecret(keys.viewingSecret)),
-    stealthSecret: Uint8Array.from(unsafeRevealSecret(secretScalar)),
+    viewingSecret: box(Uint8Array.from(unsafeRevealSecret(keys.viewingSecret))),
+    stealthSecret: box(Uint8Array.from(unsafeRevealSecret(secretScalar))),
+    acknowledgeSpendKeyExposureRisk: true,
     spendingPublicKey: hex(keys.spendingPublicKey),
     viewingPublicKey: hex(keys.viewingPublicKey),
     chainId: 11155111,
@@ -72,12 +76,11 @@ function stealthFixture() {
     logIndex: 3,
     ephemeralPublicKey,
     context: CTX,
-    aux: sha256(utf8ToBytes('bench-s1:aux')),
   };
 }
 
-const ISSUER = sk(21);
-const HOLDER = sk(22);
+const ISSUER = box(sk(21));
+const HOLDER = box(sk(22));
 function syntheticLeaves(n) {
   const leaves = [];
   for (let i = 0; i < n; i++) {
@@ -144,11 +147,12 @@ export async function runSuite({ warmup = 20, n = 200, heap = () => null } = {})
 
   // S1
   const s1 = stealthFixture();
-  const s1Env = createStealthReceipt(s1);
+  const s1Env = await createStealthReceipt({ ...s1, registry: new MemoryReceiptIssuanceRegistry() });
   const s1Ctx = vctx('ghostpay.sd.stealth-receipt', { chainId: s1.chainId, evidence: { mode: 'crypto-only' } });
   await mustValid(s1Env, s1Ctx, 'S1');
   tampered.S1 = await mustNotValid(tamper(s1Env, (b) => { b.facts.logIndex += 1; }), s1Ctx, 'S1');
-  rows.push(await measure('S1 create', () => createStealthReceipt(s1), { ...opts, bytes: bytesOf(s1Env) }));
+  rows.push(await measure('S1 create', // Fresh registry per call: the bounded in-memory one would fill up over the timing iterations.
+    () => createStealthReceipt({ ...s1, registry: new MemoryReceiptIssuanceRegistry() }), { ...opts, bytes: bytesOf(s1Env) }));
   rows.push(await measure('S1 verify', () => mustValid(s1Env, s1Ctx, 'S1'), { ...opts, bytes: bytesOf(s1Env) }));
 
   // S2

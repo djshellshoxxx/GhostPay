@@ -7,9 +7,10 @@ import { invoiceDigest, parseStrictJson, type Invoice } from '@ghostpay/invoice-
 import { CURVE_ORDER, canonicalBytes, parseHex, toHex } from '../encoding.js';
 import { createVerifier } from '../verify.js';
 import { SelectiveDisclosureError, ENVELOPE_SCHEMA, type HexString, type StatementContext } from '../types.js';
-import { NOW, pubHex, sampleInvoice, secretKey, seededRng } from '../testutil/invoice.testutil.js';
+import { SecretBox } from '@ghostpay/secret-box';
+import { NOW, pubHex, sampleInvoice, secretBox, secretKey, seededRng } from '../testutil/invoice.testutil.js';
 import {
-  createInvoiceFieldAttestation,
+  createInvoiceFieldAttestationWithRng as createInvoiceFieldAttestation,
   fieldDigest,
   invoiceFieldLeaves,
   invoiceFieldsStatement as stmt,
@@ -18,9 +19,9 @@ import {
   type CreatedAttestation,
 } from './invoiceFields.js';
 
-const ISSUER = secretKey(21);
-const HOLDER = secretKey(22);
-const OTHER = secretKey(23);
+const ISSUER = secretBox(21);
+const HOLDER = secretBox(22);
+const OTHER = secretBox(23);
 const ISSUER_PUB = pubHex(21);
 const HOLDER_PUB = pubHex(22);
 const OTHER_PUB = pubHex(23);
@@ -449,7 +450,7 @@ describe('present: input errors', () => {
   };
   it('wrong holder secret -> BAD_SECRET; invalid secret -> BAD_SECRET', () => {
     expect(code(() => present(c, ['chainId'], CTX, OTHER))).toBe('BAD_SECRET');
-    expect(code(() => present(c, ['chainId'], CTX, new Uint8Array(32)))).toBe('BAD_SECRET');
+    expect(code(() => present(c, ['chainId'], CTX, SecretBox.copyOf(new Uint8Array(32))))).toBe('BAD_SECRET');
   });
   it('unknown path, empty, duplicate, >64 select -> BAD_INPUT', () => {
     expect(code(() => present(c, ['nope']))).toBe('BAD_INPUT');
@@ -462,7 +463,7 @@ describe('present: input errors', () => {
     expect(
       code(() =>
         createInvoiceFieldAttestation({
-          issuerSecret: new Uint8Array(32),
+          issuerSecret: SecretBox.copyOf(new Uint8Array(32)),
           holderPublicKey: HOLDER_PUB,
           invoice: sampleInvoice(),
           issuedAt: NOW,
@@ -503,8 +504,8 @@ describe('leakage', () => {
     expect(text).not.toContain('Consulting');
     expect(text).not.toContain('Thanks! Ref #42');
     expect(text).not.toContain('Café');
-    expect(text).not.toContain(bytesHex(ISSUER));
-    expect(text).not.toContain(bytesHex(HOLDER));
+    expect(text).not.toContain(bytesHex(secretKey(21)));
+    expect(text).not.toContain(bytesHex(secretKey(22)));
   });
 });
 

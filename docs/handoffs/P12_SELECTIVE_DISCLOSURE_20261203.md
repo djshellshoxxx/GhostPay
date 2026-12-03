@@ -88,3 +88,13 @@ open when the replay store clock runs ahead of `nowSec`, and let a prover pin st
 the follow-up commit removes `expiresAt` from the bound so such cases fail closed (`indeterminate`). Still open, and blockers before any mounting: L1 (secrets as raw `Uint8Array`
 instead of SecretBox/SecretScalar), L2 (an export guard for stealth receipts), and I4 (do not expose the injectable
 RNG to app callers).
+
+## Pre-mount hardening (L1, L2, I4)
+
+Done in the package, still dormant (no app imports it): L1 secrets are `SecretBox` (`@ghostpay/secret-box` 0.1.0
+dependency, tsconfig path and vitest alias added); L2 `src/exportGuard.ts` plus required
+`acknowledgeSpendKeyExposureRisk: true` and `registry` on `createStealthReceipt`, which is now async and records
+before returning; I4 `rng`/`aux` removed from the public API, `proveDleq` no longer exported, internal seams
+unexported. Details: `docs/DESIGN.md` section 7, `docs/REVIEW_LOG.md` R-D. Remaining before any mount: the app must
+call `assertStealthKeyExportAllowed` in F05/export with a durable registry (not done, out of scope here), and
+`bigint` secret temporaries cannot be wiped.

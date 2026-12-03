@@ -235,7 +235,7 @@ observer (only if the caller transmits envelopes; this package performs no I/O),
 | Oversized/hostile input | pre-parse size caps, strict JSON, fixed list bounds | CPU per verify is bounded (≤ 3 scalar mults per S1 + recovery) |
 | Signature malleability | low-s, canonical r/s/v (v in {27,28}), canonical field paths and NFC/control-free strings | — |
 | Information leakage via errors | fixed reason codes, no echo, no logging | Timing is not constant-time on verify (public data only) |
-| Witness leakage on prove | secrets accepted as `Uint8Array`, temporaries zeroized best effort, no logging | JS cannot guarantee memory erasure |
+| Witness leakage on prove | secrets accepted only as `SecretBox` (section 7), temporaries zeroized best effort, no logging | JS cannot guarantee memory erasure; `bigint` scalars cannot be wiped |
 | Linkability | documented in each statement | Disclosed M, invoiceDigest, holder key, tx hash correlate |
 | Signing-oracle confusion | EIP-191 prefix + statement header; raw digests domain-separated | A wallet user can still be phished into signing a GhostPay statement |
 
@@ -253,3 +253,51 @@ S1 verify: 2 double-scalar multiplications, 1 single multiplication, 1 recovery,
 | View-grade (no control signature) receipts | Anyone holding the view key could issue them; deferred until a reviewed delegation/watch-only design exists. |
 | Payer-side receipts (proof of knowing r) | Requires persisted ephemeral r; recovery and storage design not in P12 scope. |
 | Shielded payment receipts | P14-owned note/nullifier semantics; P12 must not touch P14 circuits or SDKs. |
+
+## 7. Pre-mount hardening (L1, L2, I4; normative)
+
+### L1 Secrets are `SecretBox`
+
+`createStealthReceipt` (`viewingSecret`, `stealthSecret`), `createKeyPossession` (`secret`),
+`createInvoiceFieldAttestation` (`issuerSecret`) and `presentInvoiceFields` (`holderSecret`) take a
+`SecretBox` from `@ghostpay/secret-box`, never a `Uint8Array`. Anything else (raw bytes, strings, a disposed box)
+fails with `BAD_SECRET` and the value is never echoed.
+
+- Bytes are read only inside `box.use(...)`, which lends a copy and wipes it afterwards. The box is **not**
+  consumed: the caller keeps ownership and must dispose it.
+- Derived byte buffers (shared secret `S` bytes, proof scalars, signatures, S2 salts and decoys) are registered in a
+  `SecretScope` and wiped when it closes, on success and on every error path. The DLEQ nonce `aux` and its hash
+  input are wiped inside `proveDleq`.
+- Residual: `bigint` temporaries (`p_view`, `q`, the nonce `k`, scalars) are immutable in JavaScript and cannot be
+  wiped. They live until garbage collection. Zeroization is best effort (see secret-box `wipe`).
+- Every issuer output object passes `assertNoSecretBox` before serialization (defense in depth; failure is
+  `BAD_INPUT`).
+
+### L2 Export guard for S1 (shared-secret disclosure)
+
+A stealth receipt discloses `S`, so its holder can derive the per-payment stealth public key `Q`. If the payee later
+exports the per-payment stealth private key `q`, the receipt holder and the exporter share spend authority over
+that address. The package therefore records issuance and exposes a check:
+
+- `ReceiptIssuanceRegistry { recordIssued(stealthAddress, chainId); hasIssued(stealthAddress, chainId) }`, async.
+- `MemoryReceiptIssuanceRegistry(capacity = 10000)`: bounded, never evicts, throws `REGISTRY_UNAVAILABLE` for a new
+  key at capacity (fail closed). In-memory only: for tests and single-session use.
+- `createStealthReceipt` is **async** and requires `acknowledgeSpendKeyExposureRisk: true` (the literal; anything
+  else is `BAD_INPUT`) and a `registry`. It builds the envelope, then awaits `recordIssued`; the envelope is
+  returned only after the record resolved. A failing or throwing registry gives `REGISTRY_UNAVAILABLE` and no
+  envelope.
+- `assertStealthKeyExportAllowed(registry, { stealthAddress, chainId })` throws `EXPORT_BLOCKED` if a receipt was
+  issued, and `REGISTRY_UNAVAILABLE` (also blocking) if the registry throws or returns a non-boolean.
+
+**App-side hook (MUST).** The F05/export UX must call `assertStealthKeyExportAllowed` and honour the throw before
+exporting, revealing or sweeping-by-key any per-payment stealth private key, and must supply a **durable** registry
+(persistence is the app's job; the in-memory one loses the record on reload, which would silently re-allow export).
+The package cannot enforce this for code that bypasses it; it is a guardrail, not a boundary.
+
+### I4 No public randomness injection
+
+Salts, decoys and the DLEQ nonce `aux` always come from the platform CSPRNG. The public
+`createInvoiceFieldAttestation` and `createStealthReceipt` reject an `rng` or `aux` key with `BAD_INPUT`;
+`proveDleq` is no longer exported. Deterministic tests use module-internal seams that `index.ts` does not
+re-export: `createInvoiceFieldAttestationWithRng` (invoiceFields.ts), `buildStealthReceiptWithAux`
+(stealthReceipt.ts, sync, does not record issuance) and `proveDleq(..., aux)` (dleq.ts). A test pins this.

@@ -44,6 +44,22 @@ arbitrary input, secret egress), fixed seed `0x5d12`, 50–300 runs each. One co
 otherwise non-canonical envelope text was accepted (signatures were unaffected). Fixed: text must equal its canonical
 serialization (NON_CANONICAL); the case is now a passing test.
 
+## R-D pre-mount hardening (lead review of a9ec50e1: L1, L2, I4)
+
+Findings and resolution (DESIGN.md section 7):
+
+- **L1** issuer APIs took secrets as raw `Uint8Array`. Resolved: all six secret parameters are `SecretBox`, read only
+  in `use()`, raw bytes rejected with `BAD_SECRET`, derived buffers tracked and wiped, outputs checked with
+  `assertNoSecretBox`. Residual: `bigint` temporaries cannot be wiped.
+- **L2** a stealth receipt discloses `S`; a later per-payment key export would share spend authority. Resolved in
+  the package: required `acknowledgeSpendKeyExposureRisk: true`, `ReceiptIssuanceRegistry`, issuance recorded before
+  the envelope is returned (`createStealthReceipt` is now async), `assertStealthKeyExportAllowed` fails closed.
+  Open for the app: F05/export must call the guard and persist the registry.
+- **I4** callers could inject `rng` (S2) and `aux` (S1 nonce), and `proveDleq` was exported. Resolved: removed from
+  the public API and `index.ts`; internal test seams remain unexported; an `rng`/`aux` key is `BAD_INPUT`.
+
+Tests: `src/hardening.test.ts`, `src/exportGuard.test.ts`. Still not a professional audit.
+
 ## Not done
 
 - Human or professional cryptographic audit.

@@ -5,6 +5,9 @@ import { secp256k1 } from '@noble/curves/secp256k1.js';
 import { bytesToNumberBE } from '@noble/curves/utils.js';
 import { keccak_256 } from '@noble/hashes/sha3.js';
 import { canonicalize } from '@ghostpay/invoice-schema';
+import { withScope, type SecretBox } from '@ghostpay/secret-box';
+import { assertNoSecrets, useSecret } from '../secrets.js';
+import type { ReceiptIssuanceRegistry } from '../exportGuard.js';
 import { proveDleq, verifyDleq } from '../dleq.js';
 import {
   addressOf,
@@ -21,7 +24,6 @@ import {
   signEip191,
   taggedSha256,
   toHex,
-  wipe,
 } from '../encoding.js';
 import {
   ENVELOPE_SCHEMA,
@@ -343,10 +345,10 @@ export const stealthReceiptStatement: StatementModule<typeof STEALTH_RECEIPT_ID>
 };
 
 export interface CreateStealthReceiptInput {
-  /** Viewing secret p_view (32 bytes). */
-  readonly viewingSecret: Uint8Array;
-  /** One-time stealth private key q = p_spend + h (32 bytes). */
-  readonly stealthSecret: Uint8Array;
+  /** Viewing secret p_view (32 bytes) in a `SecretBox`. Read only inside `use()`; not consumed. */
+  readonly viewingSecret: SecretBox;
+  /** One-time stealth private key q = p_spend + h (32 bytes) in a `SecretBox`. Not consumed. */
+  readonly stealthSecret: SecretBox;
   readonly spendingPublicKey: HexString;
   readonly viewingPublicKey: HexString;
   readonly chainId: number;
@@ -354,11 +356,29 @@ export interface CreateStealthReceiptInput {
   readonly logIndex: number;
   readonly ephemeralPublicKey: HexString;
   readonly context: StatementContext;
-  readonly aux?: Uint8Array | undefined;
+  /**
+   * Must be the literal `true`. Issuing discloses the shared secret S, so whoever holds the receipt can derive
+   * this payment's stealth public key; the per-payment stealth private key must not be exported afterwards.
+   */
+  readonly acknowledgeSpendKeyExposureRisk: true;
+  /** Issuance is recorded here BEFORE the envelope is returned (see `assertStealthKeyExportAllowed`). */
+  readonly registry: ReceiptIssuanceRegistry;
 }
 
-/** Issues a serialized stealth-receipt envelope. Errors carry only fixed codes. */
-export function createStealthReceipt(input: CreateStealthReceiptInput): string {
+/** Result of the synchronous builder: the envelope text and the facts the registry needs. */
+export interface BuiltStealthReceipt {
+  readonly envelope: string;
+  readonly stealthAddress: HexString;
+  readonly chainId: number;
+}
+
+type BuildInput = Omit<CreateStealthReceiptInput, 'acknowledgeSpendKeyExposureRisk' | 'registry'>;
+
+/**
+ * INTERNAL test seam, not exported from index.ts: builds the envelope without recording issuance and with an
+ * optional caller-chosen nonce `aux`. Production code must use {@link createStealthReceipt}.
+ */
+export function buildStealthReceiptWithAux(input: BuildInput, aux?: Uint8Array): BuiltStealthReceipt {
   const bad = (): never => {
     throw new SelectiveDisclosureError('BAD_INPUT');
   };
@@ -372,45 +392,76 @@ export function createStealthReceipt(input: CreateStealthReceiptInput): string {
   const pSpend = parsePoint(input.spendingPublicKey);
   const pView = parsePoint(input.viewingPublicKey);
   if (R === undefined || pSpend === undefined || pView === undefined) return bad();
-  const secrets = [input.viewingSecret, input.stealthSecret];
-  for (const k of secrets) {
-    if (!(k instanceof Uint8Array) || k.length !== 32) throw new SelectiveDisclosureError('BAD_SECRET');
-    const n = bytesToNumberBE(k);
-    if (n < 1n || n >= CURVE_ORDER) throw new SelectiveDisclosureError('BAD_SECRET');
-  }
-  const pv = bytesToNumberBE(input.viewingSecret);
-  const q = bytesToNumberBE(input.stealthSecret);
-  if (!G.multiply(pv).equals(pView)) throw new SelectiveDisclosureError('BAD_SECRET');
-  const S = R.multiply(pv);
-  const sBytes = S.toBytes(true);
-  const h = hashToScalar(sBytes);
-  if (h === undefined) return bad();
-  const Q = pSpend.add(G.multiplyUnsafe(h));
-  if (Q.is0()) return bad();
-  const stealthAddress = addressOf(Q);
-  if (addressOf(G.multiply(q)) !== stealthAddress) throw new SelectiveDisclosureError('BAD_SECRET');
+  return useSecret(input.viewingSecret, (pvBytes) =>
+    useSecret(input.stealthSecret, (qBytes) =>
+      withScope((scope) => {
+        for (const k of [pvBytes, qBytes]) {
+          if (k.length !== 32) throw new SelectiveDisclosureError('BAD_SECRET');
+          const n = bytesToNumberBE(k);
+          if (n < 1n || n >= CURVE_ORDER) throw new SelectiveDisclosureError('BAD_SECRET');
+        }
+        // bigint scalars below cannot be wiped (JS has no mutable bigint); only the byte buffers are.
+        const pv = bytesToNumberBE(pvBytes);
+        const q = bytesToNumberBE(qBytes);
+        if (!G.multiply(pv).equals(pView)) throw new SelectiveDisclosureError('BAD_SECRET');
+        const S = R.multiply(pv);
+        const sBytes = scope.track(S.toBytes(true));
+        const h = hashToScalar(sBytes);
+        if (h === undefined) return bad();
+        const Q = pSpend.add(G.multiplyUnsafe(h));
+        if (Q.is0()) return bad();
+        const stealthAddress = addressOf(Q);
+        if (addressOf(G.multiply(q)) !== stealthAddress) throw new SelectiveDisclosureError('BAD_SECRET');
 
-  const facts: StealthReceiptFacts = {
-    chainId,
-    txHash: input.txHash,
-    logIndex,
-    stealthAddress,
-    ephemeralPublicKey: input.ephemeralPublicKey,
-    payee: { spendingPublicKey: input.spendingPublicKey, viewingPublicKey: input.viewingPublicKey },
-    sharedSecret: toHex(sBytes),
-  };
-  if (parsePoint(facts.ephemeralPublicKey) === undefined) return bad();
-  const proof = proveDleq(input.viewingSecret, R, computeFactsDigest(facts), input.aux);
-  const c = toHex(proof.c);
-  const s = toHex(proof.s);
-  const sig = signEip191(controlDigest(signaturePayload(facts, c, s, context)), input.stealthSecret);
-  wipe(proof.c);
-  wipe(proof.s);
-  return canonicalize({
-    schema: ENVELOPE_SCHEMA,
-    statement: STEALTH_RECEIPT_ID,
-    version: VERSION,
-    method: METHOD,
-    body: { facts, dleq: { c, s }, context, signature: toHex(sig) },
-  });
+        const facts: StealthReceiptFacts = {
+          chainId,
+          txHash: input.txHash,
+          logIndex,
+          stealthAddress,
+          ephemeralPublicKey: input.ephemeralPublicKey,
+          payee: { spendingPublicKey: input.spendingPublicKey, viewingPublicKey: input.viewingPublicKey },
+          sharedSecret: toHex(sBytes),
+        };
+        const proof = proveDleq(pvBytes, R, computeFactsDigest(facts), aux);
+        scope.track(proof.c);
+        scope.track(proof.s);
+        const c = toHex(proof.c);
+        const s = toHex(proof.s);
+        const sig = scope.track(signEip191(controlDigest(signaturePayload(facts, c, s, context)), qBytes));
+        const out = {
+          schema: ENVELOPE_SCHEMA,
+          statement: STEALTH_RECEIPT_ID,
+          version: VERSION,
+          method: METHOD,
+          body: { facts, dleq: { c, s }, context, signature: toHex(sig) },
+        };
+        assertNoSecrets(out);
+        return { envelope: canonicalize(out), stealthAddress, chainId };
+      }),
+    ),
+  );
+}
+
+/**
+ * Issues a serialized stealth-receipt envelope. Errors carry only fixed codes.
+ *
+ * Requires `acknowledgeSpendKeyExposureRisk: true` and a `registry`; issuance is recorded BEFORE the envelope is
+ * returned, and a failing registry means no envelope (`REGISTRY_UNAVAILABLE`). Randomness is always the platform
+ * CSPRNG: there is no public nonce/aux injection (an `aux` or `rng` key is rejected with `BAD_INPUT`).
+ */
+export async function createStealthReceipt(input: CreateStealthReceiptInput): Promise<string> {
+  const raw: unknown = input;
+  if (typeof raw !== 'object' || raw === null || 'aux' in raw || 'rng' in raw) {
+    throw new SelectiveDisclosureError('BAD_INPUT');
+  }
+  if (input.acknowledgeSpendKeyExposureRisk !== true) throw new SelectiveDisclosureError('BAD_INPUT');
+  const reg: Partial<ReceiptIssuanceRegistry> | undefined = input.registry;
+  if (typeof reg?.recordIssued !== 'function') throw new SelectiveDisclosureError('BAD_INPUT');
+  const built = buildStealthReceiptWithAux(input);
+  try {
+    await reg.recordIssued(built.stealthAddress, built.chainId);
+  } catch {
+    throw new SelectiveDisclosureError('REGISTRY_UNAVAILABLE');
+  }
+  return built.envelope;
 }
