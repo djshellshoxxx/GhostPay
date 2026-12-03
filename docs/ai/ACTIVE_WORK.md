@@ -1,3 +1,28 @@
+# CDL branding link privacy repair — 2026-12-02
+
+Worker: ChatGPT `ef9ad3f56150`; reuse the merged `fix/static-guides-back-to-top` branch.
+Base: `b462329e362c6188488ccf550d769e051ee27da2` (CDL branding on main).
+Own only the CDL footer link in `apps/web/index.html`, its local destination in `apps/web/help.html`,
+focused regressions in `apps/web/src/scanBundle.test.ts` and `apps/web/e2e/static-help.spec.ts`,
+this additive claim and `docs/handoffs/CDL_LINK_PRIVACY_20261202.md`.
+Acceptance: reproduce the exact postbuild URL rejection, restore both build profiles without changing
+the scanner/allowlist/CSP, preserve the app tab and no-referrer navigation, and verify that the CDL
+destination is requested only after an explicit click from the script-free guide. Keep all branding
+assets local and all payment/recovery/transport behavior unchanged. Independently review the patch,
+qualify the exact candidate through existing CI, and respect the integration lock before main changes.
+
+Continuation (2026-12-02/03, Claude Code `newghostpay-a5`, same branch and PR #827, merged main `09af80e3`):
+also owns the CDL link in the shared footer of `apps/web/src/AppShell.tsx` (with its `AppShell.i18n.test.tsx`
+row), the `<noscript>` fallback and removal of the second top-level footer in `apps/web/index.html`, the CDL rules
+in `apps/web/public/appearance.css`, the palette expectations in `apps/web/e2e/{print-targets,responsive-pages}.spec.ts`
+and `apps/web/src/lib/qrKinds.test.ts`, the new `apps/web/e2e/cdl-hosting-boundary.spec.ts`, and the `ws` pin
+(`package.json`, `package-lock.json`, `THIRD_PARTY.md`). The `ws`, forced-colours and palette-test commits are
+cherry-picked unchanged from #798 (`1a3a2e40`, `0a35e7ca`, `37fc04d1`); #798's ALLOWED_URLS entry (`3b7b67dc`) is
+deliberately not taken. Acceptance adds: one contentinfo landmark with JavaScript on and off, no duplicate-landmark
+findings, forced-colours audits over every route on all four projects, saved light/dark/system palettes and print
+safety unchanged, Pages-subpath and self-hosted-directory navigation without pre-click CDL contact, and a passing
+`npm audit --omit=dev --audit-level=high`.
+
 # Pages beta qualification and defect repair on main fd5e5911 (landed on 0934ea0) — 2026-11-27 UTC
 
 Worker: Claude (cloud session, read-only clone; no push, no integration lock) on `claude/pages-beta-qual-20261127`
@@ -5432,6 +5457,148 @@ respective owners. Use disposable fixtures and record only sanitized results.
 ## November 27 audit — approved Pages payment origin
 
 Worker Codex origin, branch `audit/nov27-origin-87060`, base `b890a76603b924829fdbe2b4fb2c5626f0cf4e36`. Own the Pages build origin, lean manifest and wallet gates, smoke origin checks, corresponding workflow arguments, docs and regressions. Preserve the signed manifest, on-chain read-back, shared-testnet decision and explicit local fixture. Acceptance requires zero wallet requests on origin mismatch, working approved-origin payment and manifest-free demo, and an independent post-deployment origin check. Coordinate workflow hunks with the deployment archive worker.
+
+
+## Shielded withdrawal recovery-scope guard — 2026-11-30 UTC
+Worker: shielded engineering continuation coordinator, isolated branch `fix/pool-withdrawal-note-scope-20261130`, base `0934ea094cb1db90293b74d2d1e9d9324e09a883`. Own only `packages/pool-sdk/src/flows.ts`, `packages/pool-sdk/src/flows.test.ts` and this additive claim. Existing six shielded PR file lists and related recovery/consolidation PRs reviewed; no overlap in these two paths. Actual fetched flows.ts blob `091c859dea05f88a18018daeec7f647b8ecee235` function executed with synthetic dependency stubs: 2/5 baseline vs 5/5 candidate. A note with unchanged commitment fields but another chain/pool can enter withdrawal preparation and yield change-note metadata inconsistent with the derivation scope. Acceptance: reject mismatched allowed/unsupported chain and wrong pool before witness/change derivation; retain same-scope behavior and address normalization; no changes to proof generation, contracts, dependencies, activation or stopped scope. Native tests and exact-head CI, genuine independent review and legitimate integration ownership required. Generation 79 held externally; no takeover or donor edits.
+
+
+## Shielded withdrawal recovery seed continuity — 2026-11-30 UTC
+Worker: same shielded continuation coordinator on #808, exact prior head `c70c2a442158c7bee6ec29ceee776e402dd9ef63`; main `0934ea094cb1db90293b74d2d1e9d9324e09a883`. Existing ownership only flows.ts, flows.test.ts and this claim; named shielded and related pool PR file lists refreshed with no other overlap. SP-SDK-1 requires seed-only recovery; preparation currently permits an input note with a different derivation seed/index, stranding change from recovery of the original seed. Acceptance: reject mismatching recovery seed/index before witness generation, derive original and change in one seed scope, preserve valid preparation and recover change from synthetic event history using original seed. Fetched source function with synthetic stubs reproduced wrong seed/index acceptance; native regression-first and hosted exact-head qualification required. No cross-seed transfer feature, new service/contract, live funds, production activation or gate change. Generation 79 externally held; no merge or takeover.
+
+
+## Shielded withdrawal stale ragequit guard — 2026-11-30 UTC
+Worker: shielded engineering continuation coordinator, existing draft #808 branch `fix/pool-withdrawal-note-scope-20261130`, exact starting head `b158441185dda7653c6e02d47b4a9da92165ac42`, main `0934ea094cb1db90293b74d2d1e9d9324e09a883`. Own only flows.ts, flows.test.ts and this additive claim. Fifteen relevant PR changed-file inventories checked; only #808 touches those two paths. Existing synced ragequit events identify the commitment, not a nullifier; the withdrawal guard currently misses a ragequit when the caller retains an older unspent note, despite recovery marking it spent. Acceptance: refuse matching ragequit before seed access/witness construction, allow unrelated ragequit, preserve prior spent/normal behavior. Exact fetched guard with synthetic dependencies: baseline 4/5, candidate 5/5. Native regression-first and exact-head qualification plus genuine independent review required. No integration-lock takeover, contract, dependency, activation, stopped scope or live funds.
+
+
+## Shielded recovery single-seed scan — 2026-11-30 Pacific
+Worker: same sequential shielded continuation coordinator, existing draft #808 `fix/pool-withdrawal-note-scope-20261130`, start `6fecec496f3468a53456d50a8fadf3e50e71d4ef`, main `0934ea094cb1db90293b74d2d1e9d9324e09a883`. Additive bounded ownership: `packages/pool-sdk/src/recover.ts`, new `packages/pool-sdk/src/recover.seed-scope.test.ts`, this entry; preserve all prior #808 paths and other owners. Fifteen relevant PR inventories checked (first 100 files per PR; #380 not exhaustive); no selected path in returned lists or main registry. Exact fetched recovery body blob `686052eded980e0d589b114421855a6c704e3118` with synthetic dependencies: baseline 3/5 vs proposed 5/5. Repeated withSeed access can mix distinct seeds in one recovery operation, include foreign-to-initial-seed notes, miss own notes/change and return wrong nextIndex. Acceptance: derive entire bounded index set under one seed callback, preserve invalid-bound rejection before seed access, normal recovery and spent/change semantics. No seed escape, contract, dependency, service, activation, stopped-scope, funds or gate changes. Regression first; native CI and independent review required; generation 79 externally held, no takeover or main merge. This is not a claim of native or cryptographic qualification.
+# Shielded SDK sync batch preflight — 2026-11-30 UTC
+
+Worker: shielded engineering coordinator, isolated branch `fix/pool-sync-batch-preflight-20261130`, base `0934ea094cb1db90293b74d2d1e9d9324e09a883`.
+Owned paths: `packages/pool-sdk/src/sync.ts`, `packages/pool-sdk/src/sync.test.ts`, and this additive claim only. No overlap with #799/#802/#803/#804/#805 package paths; 184 open PR titles/bodies and related/broad changed-file inventories inspected, not unpublished local workers. Acceptance: reject an event outside the requested block range or an invalid later leaf or capacity-overflow batch before changing existing events, tree or lastBlock; retry valid input without duplicate insertion; preserve valid ordering, empty ranges and non-leaf events. Local stub-based regression plus exact-head native package, lint, typecheck, build and hosted CI; independent review and legitimate integration ownership before merge. No production activation, contracts, services, real funds, chain expansion, or stopped scope. Existing integration lock and all donor refs untouched.
+
+
+## Shielded SDK sync event identity — 2026-11-30 UTC
+
+Worker: continuation of the #807 shielded engineering coordinator's existing claim, branch `fix/pool-sync-batch-preflight-20261130`, prior head `78568f8c5b37759034efd5f3871be80a5dbf32f3`, main `0934ea094cb1db90293b74d2d1e9d9324e09a883`. Same owned `packages/pool-sdk/src/sync.ts`, `sync.test.ts` and additive claim only. Prior hosted CI 27/27 and native SDK 52/52. Regression: repeated block/log positions (including cross-kind and non-leaf events) or invalid log indexes can corrupt event order/mirror before checkpoint; reject complete batch before any mutation. Retain distinct log positions, valid order, retry and prior preflight. Source-transcribed Node stub oracle red 4/12, green 12/12; require actual repository CI and independent review. Integration lock generation 79 externally held; no takeover, production activation or donor changes.
+
+
+## Shielded SDK sync checkpoint preflight — 2026-11-30 UTC
+
+Worker: continuation of #807 shielded engineering coordinator on `fix/pool-sync-batch-preflight-20261130`; main `0934ea094cb1db90293b74d2d1e9d9324e09a883`, prior head `927eb12b6eb5035b964f42291291b6fa32566b6c`. Same owned sync.ts, sync.test.ts and additive registry only. All five prior workflows green, 61 SDK / 24 sync native tests. Acceptance: a reported head below the effective retained recovery checkpoint rejects before changing events/tree/cursor or fetching logs; failed head lookup preserves prior state even with a requested rewind. Valid rewind within depth, exact checkpoint, incremental and fresh predeployment controls retained. Source-transcribed Node stub test red 5/8, green 8/8; native exact-head tests and CI plus independent review required. No lock takeover (generation 79 held), donor changes, activation, contract, service or funds action.
+
+
+## Shielded SDK root-check binding — 2026-11-30 UTC
+
+Worker: continuation of existing #807 shielded engineering coordinator, branch `fix/pool-sync-batch-preflight-20261130`, prior head `6d5651a344649c053d8a67ff268aac236cdf365a`, main `0934ea094cb1db90293b74d2d1e9d9324e09a883`. Same owned `packages/pool-sdk/src/sync.ts`, `sync.test.ts`, additive registry only. Prior exact-head five workflows green, 27 CI jobs, 67 SDK / 30 sync tests. Acceptance: before a known-root lookup verify the RPC chain is the mirror chain (including rejecting another allowed testnet); require literal true and reject if the local root changes during the async lookup. On failed chain lookup no root request; valid matching chain/root and existing false result behavior retained. Source-transcribed JS oracle red 2/10 green 10/10; native exact-head CI and independent review required. This does not authenticate a dishonest RPC or guarantee future root availability. Generation 79 externally held; no takeover, donor edits, stopped features, contract/service/fund operation or activation.
+
+
+## Shielded SDK root-check lint repair — 2026-11-30 UTC
+
+Worker: continuation of existing #807 coordinator on `fix/pool-sync-batch-preflight-20261130`; main `0934ea094cb1db90293b74d2d1e9d9324e09a883`, prior head `4cc1e5e343c19a01d207eceb904b373a96a11a17`. Own only `packages/pool-sdk/src/sync.test.ts` and this additive claim. Exact-head CI 46408198657: 75 native SDK tests including 38 sync pass; ts-lint fails at line 45:76 (`require-await`), aggregate typescript fails. Repair the mock so root mutation happens after an actual await, preserve negative and retry assertions and production source blob. No lint suppression/config change. Require fresh native tests/lint/typecheck/build and independent review; integration lock remains held, no takeover, donor edits or activation.
+
+## Shielded SDK recovery event snapshot — 2026-11-30 UTC
+
+Worker: continuation of existing #807 coordinator on `fix/pool-sync-batch-preflight-20261130`; main `0934ea094cb1db90293b74d2d1e9d9324e09a883`, prior head `d757a6f29e128e2b9c4733c74ac0a6d006a2bfc0`. Owned paths remain sync.ts, sync.test.ts and additive registry. Prior exact-head five workflows green. Acceptance: caller-owned deposit, withdrawal and ragequit objects mutated after append must not rewrite retained event values, spent classification or rollback/rebuilt root. Preserve ordering, batch preflight, retry and non-leaf behavior. Source-transcribed Node stub regression red 1/4 green 4/4; require native package and exact-head CI plus independent review. No lock takeover, new branch, activation, contract/service or funds. Prior 24-path candidate remains historical until updated SDK qualification.
+
+
+## Shielded SDK stale asynchronous log batch — 2026-11-30 UTC
+
+Worker: continuation of the existing #807 coordinator on `fix/pool-sync-batch-preflight-20261130`, main `0934ea094cb1db90293b74d2d1e9d9324e09a883`, prior head `a5a8cded9e369c5624eb6ccea619c9d298cb074c`. Existing owned paths only: `packages/pool-sdk/src/sync.ts`, `sync.test.ts`, additive registry. Prior five workflows green; other five shielded donor changed-file lists and related broad PRs checked without sync path overlap. Acceptance: reject an in-flight log response if the mirror checkpoint advanced or rewound, or the tree was rebuilt at the same checkpoint; do not insert that response or advance the cursor, preserve intervening state, allow stable retry and normal chunking/rewind. Node 22 source-transcribed stub oracle red 2/5, green 5/5, no skips; native tests, exact-head CI and independent review required. This is not a comprehensive concurrency lock or RPC authenticity guarantee. Generation 79 externally held; no integration, activation, new dependencies or donor edits.
+# Bug-only network clock-skew reset — 2026-11-28 UTC
+
+Worker: GhostPay bug-only sequential worker; branch `automation/20261128/bug/netstate-reconnect-clock-skew`; base `70458ebe3ae4a5502d7c39ae25d37342dbde971b`. Owns only `packages/ux-core/src/netstate.ts`, new `packages/ux-core/src/netstate.reconnect.test.ts`, this additive entry and `docs/handoffs/NETSTATE_RECONNECT_CLOCK_SKEW_20261128.md`. All 160 enumerated open PR file inventories checked for netstate paths; no overlap observed, refresh before integration. Source blob `18a29c06d6a33d4023759a5236bb07cfe85ffee2`: on reconnect reachability becomes unknown but old clock-skew evidence still drives summary. Isolated exact-source Node 22.16.0 baseline 8/12 assertions pass. Acceptance: regression-first; invalidate old skew on reconnect, preserve fresh warning and other network status priorities; exact-head CI and independent review required. Existing standalone package only; no new Pages wiring, network probes, feature activation, dependencies, contracts, funds or deployment. Generation 78 integration lease observed released, not acquired. Native repo checkout unavailable (DNS).
+---
+
+# BUG-only: bound browser self-check digest wait — 2026-11-27 Pacific
+
+Worker: GhostPay bug-repair rounds; branch `automation/20261127/bug/browser-digest-deadline`; base `b890a76603b924829fdbe2b4fb2c5626f0cf4e36`. All 152 open PR changed-file inventories inspected and no overlap with `apps/web/src/lib/browserChecks.ts` or `apps/web/src/lib/browserChecks.test.ts`; older #703/#719 self-check claims are merged. Own only those two files, this additive claim and `docs/handoffs/BROWSER_DIGEST_DEADLINE_20261127.md`.
+
+A synthetic pending digest prevents all browser self-check results, including storage diagnostics, from resolving. Reproduced against hash-matched original source (two failing scenarios, five passing controls). Acceptance: a digest that does not settle within the existing five-second probe phase budget is failed, not passed or unavailable; later settlement cannot relabel the outcome; storage diagnostics still proceed and remove their probe; normal digest success, incorrect digest, rejection, thrown error and absence remain unchanged. Preserve IndexedDB phase deadlines, no change to actual cryptography/signing, wallets, payments, data formats, dependencies, deployment, privacy activation or stopped products. Native repository and browser qualification and independent review required before any merge. No integration lock held.
+# Browser self-check: Web Locks readiness — 2026-11-28 Pacific
+
+Worker: ChatGPT coordinator `2302baf8c372`; branch `feat/browser-web-locks-self-check-20261128`.
+Base main: `0934ea094cb1db90293b74d2d1e9d9324e09a883`. Preserves #767's exact head
+`7534b8a656de126bf0f233912ed3b184e3cb1b60` as a merge parent for its existing digest deadline;
+the original branch and PR are untouched.
+
+Owned paths: the additive Web Locks environment, probe and result in `apps/web/src/lib/browserChecks.ts`,
+its existing tests and new `browserChecks.locks.test.ts`; the label/explanation maps in
+`apps/web/src/components/BrowserChecks.tsx` and its tests; `apps/web/e2e/browser-checks.spec.ts`;
+three `app.checks.locks*` keys in the four locale catalogs and their security-key classifications/tests;
+`docs/handoffs/BROWSER_LOCKS_READINESS_20261128.md`; this additive entry.
+
+Acceptance: a unique temporary exclusive lock is acquired and released before reporting pass; absent/inaccessible
+Web Locks reports unavailable; rejection, a malformed acquisition or a stalled request fails within five seconds;
+queued work is aborted at the deadline and late completion cannot change the result. No real payment-journal lock,
+wallet request, payment record or network request is used. The fifth result has an accessible explanation, with
+existing unreviewed-translation safeguards preserved. Existing digest/IndexedDB deadlines remain intact. Verify
+focused regressions, web typecheck/lint, production build and bounded local-browser acceptance before handoff.
+
+Overlap screen: all 176 open PRs were inventoried. #767 is incorporated with ancestry; #766's ControlTip wrappers
+in BrowserChecks are separate from the owned maps; locale/security-key additions must be retained together at
+integration. #783/#790 own separate QA tooling. No payment logic, contract, dependency, release or deployment change.
+No integration lock is held; exact-head CI and independent review gate any later main integration.
+
+---
+
+
+## Browser digest deadline — completion qualification, 2026-11-28 Pacific
+
+Worker: ChatGPT `1aae624cdc9a-root`, with independent read-only source and integration reviewers. Continue existing PR #767 and remote branch `automation/20261127/bug/browser-digest-deadline` from `7534b8a656de126bf0f233912ed3b184e3cb1b60`; local isolated branch `qualification/browser-digest-767-20261128`. Reconcile main `0934ea094cb1db90293b74d2d1e9d9324e09a883`, preserving both ownership histories. Own only a bounded synthetic browser acceptance addition in `apps/web/e2e/browser-checks.spec.ts`, this additive entry, and the existing digest-deadline handoff. Preserve the reviewed runtime and unit-test blobs unchanged.
+
+All 176 current open PR file inventories were reviewed; no competing PR changes the runtime, unit test, or browser spec. PR #766 separately owns tooltip changes to `BrowserChecks.tsx`, which remains untouched. Acceptance: native diagnostic/unit and consumer checks, typecheck, scoped lint and static build; browser proof that a pending known-answer digest reaches failure while both storage probes complete and clean up, and a late correct reply cannot relabel that result; independent source review and exact-head hosted checks. Use only synthetic local fixtures. No wallet, live RPC, funds, deployed-site tests, dependency/workflow changes, archived products or release activation. The generation-79 integration lock remains held by its existing owner; qualification is allowed but no takeover or main merge is claimed.
+## Consolidation worker — held post-sign permit expiry regression (2026-11-29)
+
+- Worker: ChatGPT consolidation continuation, `run29` (root); independent source/ownership review by `review_761`.
+- Branch: `test/permit-postsign-expiry-donor-371d235-20261129`.
+- Base: current main `0934ea094cb1db90293b74d2d1e9d9324e09a883`.
+- Owned paths: `apps/web/src/lib/payExec.test.ts`; this additive claim; `docs/handoffs/PERMIT_POSTSIGN_EXPIRY_DONOR_20261129.md`.
+- Source: preserve `codex/ghostpay-recovered-lean-checkpoint-20261028` at `371d235c3e5926014c00e027196b6aa567ea1b82`; recover only its held post-sign permit preflight expiry test and the optional synthetic RPC gate from `apps/web/src/lib/payExec.test.ts` blob `e9463157d9628cba6027f7abb61f284127dfadaf`.
+- Ownership check: all 174 open PR heads inspected at the payment executor test paths; no equivalent gate/test found. #773, #789 and #784 change neither payment executor path. Historical permit-clock #744 is merged and its head is an ancestor of main. Preserve all other owners and current transport-failure tests.
+- Acceptance: one synthetic permit signature before the held static call; advance to invoice expiry while that call is held; prepared permit method/deadline remain inspected; final send rejects expiry with no additional RPC, no wallet submission and no reserved payment attempt. Deterministic fixture cleanup; no production behavior, dependency, workflow, persisted-data or excluded-product change. Run affected complete suites, typed lint/typecheck and independent source/specification review on the resulting tree.
+- Scope: narrowly recovered shared-core payment regression only. This is not a newly demonstrated product defect or authority to alter permit production behavior. No archived feature activation, deployment, live RPC or real-funds test. Normal hosted checks and the cooperative integration lease still gate any main merge.
+---
+
+# Quick-hide donor #300 test recovery — 2026-11-27 UTC
+
+Worker: consolidation coordinator; isolated branch `test/quick-hide-donor-300-20261127`, base `fd5e591151765b2dafe6345501ca40393e0f176a`. Own only new `apps/web/src/components/PrivacyControls.donor300.test.tsx`, new `docs/handoffs/QUICK_HIDE_300_DISPOSITION_20261127.md` and this additive claim. #760 identifies #300 residual tests as unassigned; #742 owns separate masking and wallet focus files and is untouched. Donor #300 head `137628961463fc5abd8b7927b2efe6b18a0a206a` remains unchanged. Preserve current PrivacyControls implementation; adapt applicable test intent to #708 global reveal design, do not restore PrivateHistory or change product behavior. Exact-head hosted CI and independent review required; no main merge or lease acquisition. All ten exclusions remain binding.
+---
+
+# P12 selective-disclosure proofs — isolated experimental implementation (2026-12-03)
+
+Worker: Claude Code P12 coordinator (session `nodata/magical-darwin-g0cnmp`). Branch `future/p12-selective-disclosure-isolated`; base main `09af80e3412f94eda138c331cc270cfe7b6de1aa`. Reconciled source: spec-only branch `future/p12-selective-disclosure-proofs` `6131e3c2` (no PR, no implementation; spec imported verbatim, branch untouched).
+
+Owned paths (exclusive): `packages/selective-disclosure/**` (new workspace), `docs/future/modules/P12-selective-disclosure-proofs/**`, the additive workspace entry in `package-lock.json`, additive `THIRD_PARTY.md`/package-map rows for the new workspace, `docs/handoffs/P12_SELECTIVE_DISCLOSURE_*.md`, and this entry.
+
+Excluded (not touched): `apps/**`, main, shared CI/workflows, P14 circuits/prover/SDK paths (`packages/pool-*`, PRs #799 #802-#805 #807 #808 #816, issue #801), confidential-payment contracts, `packages/ux-receipts`, `packages/invoice-schema`, `packages/core-crypto` (read-only reuse), F05 receipt-assurance branches (#323 #457).
+
+Acceptance: typed statements S1 stealth receipt (DLEQ + control signature), S2 invoice field selective disclosure (salted commitments), S3 key possession; strict envelope/context/replay verifier; positive and negative tests; differential tests against core-crypto and viem; benchmarks on synthetic data; independent review. Dormant: no app import, no route, no deployment, no fee, no main merge. Blocked items recorded in `packages/selective-disclosure/docs/DESIGN.md` section 6.
+
+## Browser readiness integration (#798 + #767 final) — 2026-12-02 UTC
+
+Worker: Claude Code lead `newghostpay-a5`; existing branch `feat/browser-web-locks-self-check-20261128` (PR #798),
+base main `0934ea094cb1db90293b74d2d1e9d9324e09a883`, prior head `d8ee7ac0`. Merges #767 head
+`2166116bce` with ancestry; its stalled-digest browser test is taken byte-for-byte from #818 `560245e7`, which adapts
+it to the fifth (Web Locks) result. Browser-check runtime, unit tests and component files equal #818's blobs.
+Owned paths: those already claimed by #798 and #767; no new paths. Acceptance: #798 and #767 acceptance above, plus
+exact-head hosted CI (unit, typecheck, lint, full/lean browser E2E) and independent review before main integration.
+#818's other donors stay in #818. No payment, contract, dependency, workflow or stopped-product change.
+
+## Open PR consolidation pass — lead integration (2026-12-03 UTC)
+
+Worker: Claude Code lead (session `nodata/keen-babbage-gklp72`), holder of integration lease generation 80 on
+`automation/ghostpay-integration-lock`. Integrates through PR #832 only (batch 1: #827 #808 #807 #777 #767 #795 #761;
+batch 2: #831 with the P12 M1 replay-retention fix, #798 with its Circuit Drift Labs allowlist entry reverted, #833).
+Canonical per-PR ledger: [`docs/engineering/PR_CONSOLIDATION_LEDGER_20261203.md`](../engineering/PR_CONSOLIDATION_LEDGER_20261203.md).
+Sibling salvage sessions W-A..W-M each own one fresh branch and draft PR as listed there; they do not merge or close
+PRs. Owned paths for the lead: the merge commits above, the ledger, the P12 lead note in
+`docs/handoffs/P12_SELECTIVE_DISCLOSURE_20261203.md`, `docs/engineering/FEATURE_INTEGRATION_LOG.md` entries and this
+claim. HOLD and OWNER DECISION rows (including #829 P04, #830 P06, #800/#821/#822, #819) stay untouched. Acceptance:
+exact-head hosted CI green on #832 before merge, local affected checks plus web build/bundle scan, independent review of
+each merged change; no stopped-product activation, deployment, live RPC or real-funds test.
+---
 
 ## 2026-12-03 — P06 isolated key-role separation (future module, dormant)
 
