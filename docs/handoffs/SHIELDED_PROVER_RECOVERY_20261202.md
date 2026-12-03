@@ -116,3 +116,51 @@ All of these must come from hosted CI on the pushed head.
 - **Seed-backup KDF bound.** Import accepts scrypt `logN` up to 20, which is about 1 GiB of memory. A hostile backup file could crash a mobile tab. Lowering the bound could strand existing exports made at high cost.
 - **Duplicate note records.** The contract accepts a reused precommitment, so same-index records can be real on-chain state. The store keeps duplicates verbatim. Decide whether a future schema version should reject them.
 - **Real-proof qualification vehicle.** Decide whether #816 should carry it, meaning #803's fixture pin plus #805's runner and workflow, or whether it stays on the #805 carrier.
+
+## 2026-12-03 consolidation and qualification (Linux, Node 22.23.5)
+
+The lead asked for one merge candidate. The "real-proof qualification vehicle" decision above is resolved: **#816 carries it.**
+
+### Donor containment (evidence)
+
+| PR | Head | Disposition | Evidence |
+| --- | --- | --- | --- |
+| #799 | `339b9c50` | **Subsumed** | Ancestor of #805, merged here. Its `prover.ts` and `worker.ts` are older than #816's, which add the single-thread engine and the `=== true` check. Kept #816's side. |
+| #802 | `18c88e4c` | **Subsumed** (already an ancestor) | `git merge-base --is-ancestor` succeeds. |
+| #803 | `5e416d1e` | **Subsumed** | Ancestor of #805, merged here. `browser-proof-fixtures{,.test}.mjs` are now on #816 and run in the `pool-circuits` test script. |
+| #804 | `b6be2965` | **Subsumed** | Ancestor of #805, merged here. `browser-proof-acceptance{,.test}.mjs` (independent verification plus changed-signal negative control) are now on #816. |
+| #805 | `9fa8fbbe` | **Subsumed** | `--no-ff` merge `9282f00`. Runtime paths keep #816's reviewed superset. All harness paths are taken from #805. |
+
+After the merge, every donor head is an ancestor of #816 (`git merge-base --is-ancestor`). The workflow had only fired for the disposable branch. `d27afe7` retargets it to pull requests into `main` that touch pool paths, adds a manual trigger, and cancels superseded runs. Its steps and pins are unchanged.
+
+### Review fixes
+
+Two independent reviewers looked at the code, one for pool-sdk and one for pool-prover plus the harness. Neither found a high or medium issue.
+
+- `b46a2f1` fixes three low-severity issues; each has a regression test that fails without the fix:
+  - `readProveResult` now requires public signals below the BN254 scalar field and proof coordinates below the base field;
+  - `SyncedPool.append` now requires a bigint `blockNumber`, which closes a bypass of the duplicate-position check;
+  - `append` now requires ragequit fields to be field elements, so one unreduced value can no longer block withdrawals.
+- `df27b87` adds a seeded fuzz of `append`: 5 seeds × 60 steps. Every seed fails against the pre-fix code.
+
+### Results on the final source
+
+The final source is `df27b87` plus this docs commit. Commands were run locally with a clean `npm ci --ignore-scripts && npm run build:libs`.
+
+| Check | Result |
+| --- | --- |
+| pool-sdk typecheck, lint, build, test | Passed. 223/223 tests; coverage 99.39 / 97.36 / 99.18 / 100. |
+| pool-prover typecheck, lint, build, test | Passed. 161/161 tests; coverage 99.41 / 96.64 / 100 / 100. The Windows-only `defaultLoader` failure does not occur on Linux. |
+| pool-circuits typecheck, lint, build | Passed. |
+| pool-circuits test | `node --test` 30/30. With `REQUIRE_CIRCUITS=1`, 82/82 and zero skips. |
+| `build:circuits` (circom 2.2.3, checksum-pinned) | Passed. `git diff --exit-code 0934ea09` on SHA256SUMS, vkeys, verifiers, the transcript and the vectors is clean. `check:verifiers` passed. |
+| Real-browser proof qualification | **Passed on Chromium 156, Firefox 157 and WebKit 27.2** (repo-locked Playwright 1.64.1). It covers, for both circuits: real proofs with pinned signals; independent verification plus the negative control; wrong digest and redirect rejected before proving; abort during real proving, then a fresh proof; fresh-context encrypted recovery; and the SDK journey. Withdraw proof time was 5.9 s (Chromium), 6.5 s (Firefox) and 5.4 s (WebKit) on this container, which is not a supported-device measurement. |
+| Browser self-signing on local Anvil (Foundry v1.8.5, SHA-256 verified) | Passed on all three engines. |
+| pool-relayer `e2e.anvil.test.ts` (pinned blob `13dadc87`, `REQUIRE_POOL_E2E=1`) | 6/6 passed. |
+| apps/web typecheck, lint, test | Passed (3/3). |
+| apps/web build | **Failed on main's baseline**: the `scan-bundle` "unexpected origin" error in `index.html` comes from main `b462329` (CDL identity). #816 changes no `apps/web` source. Main's own checks also fail. |
+| `pool-note-recovery` and `pool-prover-worker` e2e (Chromium, temporary config without a webServer) | 4/4 passed. |
+| Secret scan, action pins, package map, automation-hardening tests, `git diff --check` | Passed. |
+| Gating | Source check only. Nothing in `apps/web/src`, the HTML, the Vite config or the web `package.json` imports the pool packages. The Pages verifier still excludes `pool-[^/]+`. No activation, deployment, contract, circuit or dependency change was made. |
+
+Remaining work: hosted CI on the pushed head. Items 2–7 above (SP-D2–D6, device measurements, ceremony/GPL/audit) remain open, as do the owner decisions.
