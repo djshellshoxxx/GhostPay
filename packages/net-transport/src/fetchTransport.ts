@@ -29,7 +29,7 @@ export interface FetchTransportOptions {
  * `maxBytes` cap, non-2xx -> `RpcHttpError`, `redirect: 'error'`, no cookies, no referrer.
  *
  * @security The URL is validated with chain-adapters `validateRpcUrl` (https, no userinfo/fragment;
- * loopback http only with the flag) and must be http(s) (this transport cannot do `wss`).
+ * loopback http only with the flag), so it is always http(s).
  * @param o Options.
  */
 export function createFetchTransport(o: FetchTransportOptions = {}): RpcTransport {

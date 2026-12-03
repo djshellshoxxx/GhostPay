@@ -619,6 +619,32 @@ describe('approval and revoke attempts are scoped to their invoice (L2-I3)', () 
     expect(new Set(attempts.map((a) => a.key)).size).toBe(4);
   });
 
+  it('a verified revoke starts a new approval generation; repeats within a generation are still refused (bug hunt #5)', async () => {
+    const journal = stubAttemptJournal();
+    const wallet = new MockWallet();
+    const { ctx, session } = await setup({}, wallet);
+    const rt: Runtime = { rpc: allowanceChain(wallet), nowSeconds: () => NOW, sleep };
+    const plan = await planApproval(ctx, session, USDC_84532, rt);
+    await expect(grantApproval(session, ctx, plan, rt, noStatus)).resolves.toBe(plan.need);
+    const revoked = await revokeApproval(session, ctx, plan, rt, noStatus);
+    expect(revoked).toMatch(/^0x[0-9a-f]{64}$/);
+    // Without a generation, the approval after the revoke is the earlier attempt again and is refused.
+    const again = { ...plan, have: 0n, required: true };
+    await expect(grantApproval(session, ctx, again, rt, noStatus)).rejects.toThrow(/previous wallet attempt/);
+    expect(sends(wallet)).toBe(2);
+    // With the verified revoke's generation, it is a new logical action and reaches the wallet once.
+    const next = { ...again, generation: revoked };
+    await expect(grantApproval(session, ctx, next, rt, noStatus)).resolves.toBe(plan.need);
+    expect(sends(wallet)).toBe(3);
+    await expect(grantApproval(session, ctx, next, rt, noStatus)).rejects.toThrow(/previous wallet attempt/);
+    // Its revoke is new in this generation too, and also refused when repeated.
+    await revokeApproval(session, ctx, next, rt, noStatus);
+    await expect(revokeApproval(session, ctx, next, rt, noStatus)).rejects.toThrow(/previous wallet attempt/);
+    expect(sends(wallet)).toBe(4);
+    const attempts = JSON.parse(journal.get(ATTEMPT_JOURNAL_KEY) ?? '[]') as { key: string }[];
+    expect(new Set(attempts.map((a) => a.key)).size).toBe(4);
+  });
+
   it('a rejected approval still leaves its attempt unknown and blocks repeating it for that invoice', async () => {
     const journal = stubAttemptJournal();
     const wallet = new MockWallet({ rejectSend: true });

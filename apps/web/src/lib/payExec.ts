@@ -1,7 +1,7 @@
 import { invoiceDigest } from '@ghostpay/invoice-schema';
 import { bytesToHex } from '@noble/hashes/utils.js';
 import { ChainAdapterError, classifyPermit, type Address, type BuiltPayment, type Hex, type PermitState, type RpcClient } from '@ghostpay/chain-adapters';
-import { UserFacingError, type MessageDescriptor } from './errors';
+import { PreparedPaymentStaleError, UserFacingError, type MessageDescriptor } from './errors';
 import { TransactionOutcomeError, reportTransactionStatus, type TransactionStatusFn } from './transactionOutcome';
 import { formatUnits } from './format';
 import { guardApprove, guardRouterPayment, simulateCall } from './txGuard';
@@ -178,6 +178,21 @@ export interface ApprovalPlan {
   readonly need: bigint;
   readonly have: bigint;
   readonly required: boolean;
+  /**
+   * Approval generation: the hash of the last revoke of this plan that {@link revokeApproval} verified on-chain
+   * (allowance 0). Absent until then. Set only from that verified result, never from user input.
+   */
+  readonly generation?: Hex;
+}
+
+/**
+ * Attempt-journal scope of an approval or revoke. L2-I3: scoped to the invoice, so the identical approval for a later
+ * invoice is not refused as a duplicate, while a repeat within one invoice is. A verified revoke starts a new
+ * generation, so the approval it makes necessary again is a new logical action (bug hunt 2026-12-03 #5).
+ */
+function approvalScope(ctx: PayContext, plan: ApprovalPlan): string {
+  const digest = bytesToHex(invoiceDigest(ctx.review.invoice));
+  return plan.generation === undefined ? digest : `${digest}:approval:${plan.generation}`;
 }
 
 /** Spec 04 payer-side subset of `PermitState`; nonce/signature states are caught by the send-time `eth_call` simulation. */
@@ -224,10 +239,9 @@ export async function grantApproval(session: WalletSession, ctx: PayContext, pla
   guardApprove(tx, ctx.chain.chainId, { token: plan.token, spender: plan.spender, amount: plan.need }, ctx.manifest, rt.nowSeconds());
   reportTransactionStatus(status, { phase: 'awaiting-authorization', message: { key: 'transaction.status.approve', values: { amount: formatUnits(plan.need, ctx.review.token?.decimals ?? 18), symbol: ctx.review.token?.symbol ?? '' } } });
   assertCurrent?.();
-  // L2-I3: scoped to this invoice, so the identical approval for a later invoice is not refused as a duplicate.
   const res = await submitTx(session, tx, rt, status, assertCurrent, onBroadcast, {
     kind: 'approval',
-    scope: bytesToHex(invoiceDigest(ctx.review.invoice)),
+    scope: approvalScope(ctx, plan),
     ...(onWalletRequest === undefined ? {} : { onWalletRequest }),
   });
   try {
@@ -242,15 +256,18 @@ export async function grantApproval(session: WalletSession, ctx: PayContext, pla
   }
 }
 
-/** Revokes a router allowance with approve(spender, 0), then verifies it on-chain. */
-export async function revokeApproval(session: WalletSession, ctx: PayContext, plan: ApprovalPlan, rt: Runtime, status: StatusFn, assertCurrent?: () => void, onBroadcast?: BroadcastFn): Promise<void> {
+/**
+ * Revokes a router allowance with approve(spender, 0), then verifies it on-chain.
+ * @returns The verified revoke's hash: the caller's next approval {@link ApprovalPlan.generation}.
+ */
+export async function revokeApproval(session: WalletSession, ctx: PayContext, plan: ApprovalPlan, rt: Runtime, status: StatusFn, assertCurrent?: () => void, onBroadcast?: BroadcastFn): Promise<Hex> {
   if (rt.rpc === undefined) throw new UserFacingError({ key: 'error.payExec.revokingNeedsAnRPCForThisChainConfigureOneIn' });
   const tx = buildApproveTx(plan.token, plan.spender, 0n);
   assertApproveTx(tx, plan.token, plan.spender, 0n);
   guardApprove(tx, ctx.chain.chainId, { token: plan.token, spender: plan.spender, amount: 0n }, ctx.manifest, rt.nowSeconds());
   reportTransactionStatus(status, { phase: 'awaiting-authorization', message: { key: 'transaction.status.revoke', values: { spender: plan.spender } } });
   assertCurrent?.();
-  const res = await submitTx(session, tx, rt, status, assertCurrent, onBroadcast, { kind: 'approval', scope: bytesToHex(invoiceDigest(ctx.review.invoice)) });
+  const res = await submitTx(session, tx, rt, status, assertCurrent, onBroadcast, { kind: 'approval', scope: approvalScope(ctx, plan) });
   try {
     if (res.receipt === undefined || res.receipt.status !== 'success') throw new UserFacingError({ key: 'error.payExec.theRevokeWasNotConfirmedCheckYourAllowancesInYour' });
     if (res.verification !== 'verified') throw new UserFacingError({ key: 'error.payExec.yourRPCReportsAReceiptForTheRevokeButDid' });
@@ -259,6 +276,7 @@ export async function revokeApproval(session: WalletSession, ctx: PayContext, pl
   } catch (e) {
     throw new PostBroadcastError(res.hash, postBroadcastDetail(e, 'allowance'), e);
   }
+  return res.hash;
 }
 
 export interface PrepareOptions {
@@ -328,7 +346,7 @@ export async function sendPayment(session: WalletSession, ctx: PayContext, built
     assertReadyToSend(built, ctx);
     assertInvoiceStillPayable(ctx.review.invoice, rt.nowSeconds());
     assertPreparedBufferFresh(built, rt.nowSeconds());
-    if (BigInt(rt.nowSeconds()) >= built.preview.deadline) throw new UserFacingError({ key: 'error.payExec.thePreparedPaymentHasExpiredReviewAgain' });
+    if (BigInt(rt.nowSeconds()) >= built.preview.deadline) throw new PreparedPaymentStaleError('deadline', { key: 'error.payExec.thePreparedPaymentHasExpiredReviewAgain' });
   };
   guard();
   // Independent decode of the exact calldata + allowlist/fee/deadline policy before the wallet is asked.

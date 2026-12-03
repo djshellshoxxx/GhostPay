@@ -17,7 +17,7 @@ import { ManifestBanner } from '../components/ManifestBanner';
 import { clearFragment, extractFragment } from '../lib/fragment';
 import { safeText, payeeFingerprint } from '../lib/displayText';
 import { formatCountdown, formatFiat, formatUnits, formatUnix, shortHex } from '../lib/format';
-import { UserFacingError, displayMessage, captureUserMessage, type DisplayMessage, type MessageDescriptor } from '../lib/errors';
+import { PreparedPaymentStaleError, UserFacingError, displayMessage, captureUserMessage, type DisplayMessage, type MessageDescriptor } from '../lib/errors';
 import { DelayScheduler, randomDelayMs, type ScheduleSnapshot } from '../lib/jitter';
 import {
   createPayContext,
@@ -1043,9 +1043,16 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
         }
         const b = await preparePayment(wallet, ctx, { usePermit: permit, ...(buffer === undefined ? {} : { buffer }) }, rt, scopedStatus, guard);
         guard();
-        setApproval(plan);
-        setGranted(undefined);
-        setApprovalHash(undefined);
+        // A generation from an earlier verified revoke of this token and spender stays in force (bug hunt #5).
+        const generation = approval?.generation !== undefined && plan !== undefined && approval.token === plan.token && approval.spender === plan.spender ? approval.generation : undefined;
+        setApproval(plan === undefined || generation === undefined ? plan : { ...plan, generation });
+        // Preparing again after a stale send (bug hunt #4) keeps an approval this flow already confirmed while the chain
+        // still shows it, so Revoke stays offered and the approval is never requested twice.
+        const kept = plan !== undefined && granted !== undefined && plan.have >= granted;
+        if (!kept) {
+          setGranted(undefined);
+          setApprovalHash(undefined);
+        }
         if (!mounted.current) return;
         // Advisory only: nothing here may throw into the payment flow.
         let notice: DestinationNotice | undefined;
@@ -1173,6 +1180,16 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
           returnToReview();
           return;
         }
+        // A stale prepared payment (deadline passed, buffer quote expired or outpriced) refused before the payment ever
+        // reached the wallet or the attempt journal: drop the stale build so it can be prepared again. A confirmed
+        // approval is kept and reused; an approval whose outcome is unknown keeps the refusal below. Bug hunt #4.
+        const stale = e instanceof PreparedPaymentStaleError && !earlierRequest && !requestedThisAttempt &&
+          (actualAllowance !== undefined || (!approvalRequested && approvalBroadcastHash === undefined));
+        if (stale) {
+          setBuilt(undefined);
+          setBuiltFor(undefined);
+          setBuiltForContext(undefined);
+        }
         if (actualAllowance !== undefined) {
           const outcome = approvedPaymentOutcome(e, earlierRequest, approvalBroadcastHash as Hex | undefined);
           setError(outcome.message);
@@ -1182,7 +1199,8 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
         } else {
           setError(captureUserMessage(e));
         }
-        setPhase('prepared');
+        // Deadline: prepare again with a new deadline. Buffer: back to the review, where the buffer is quoted afresh.
+        setPhase(stale ? (e.kind === 'buffer' ? 'review' : 'ready') : 'prepared');
       }
     })();
   };
@@ -1204,7 +1222,7 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
         const rt = await runtime();
         if (!isCurrent()) return;
         // Runs before the wallet is asked, so a connection loss during the review refuses the revocation.
-        await revokeApproval(wallet, ctx, approval, rt, scopedStatus, () => {
+        const revoked = await revokeApproval(wallet, ctx, approval, rt, scopedStatus, () => {
           connection.assert();
           sessionGuard();
           assertSameSettings();
@@ -1213,7 +1231,9 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
         if (!isCurrent()) return;
         setGranted(undefined);
         setApprovalHash(undefined);
-        setApproval({ ...approval, have: 0n, required: true });
+        // A verified revoke starts a new approval generation, so the approval offered next is not refused as a
+        // duplicate of the revoked one (bug hunt #5). A repeat within the generation is still refused.
+        setApproval({ ...approval, have: 0n, required: true, generation: revoked });
         announce({ key: 'pay.announce.revoked' });
       } catch (e) {
         if (!isCurrent()) return;
