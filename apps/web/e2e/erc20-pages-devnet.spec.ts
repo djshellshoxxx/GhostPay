@@ -335,7 +335,7 @@ test(`ERC-20 ${mode}: approved payment, final scan and receipt, then recovered o
     await nav(recovered).getByRole('button', { name: 'Sweep', exact: true }).click();
     await sweep.getByRole('button', { name: 'Read balance from the Settings RPC', exact: true }).click();
     await sweep.getByLabel('Directly (the one-time address must hold native coin for gas)', { exact: true }).check();
-    await expect(sweepButton).toBeDisabled();
+    await expect(reviewButton).toBeDisabled();
     expect(network.sentRaw).toHaveLength(1);
     expect(await anvil.nonce(stealth)).toBe(1);
 

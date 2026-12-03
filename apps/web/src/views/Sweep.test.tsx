@@ -49,6 +49,8 @@ async function signDirectly(user: ReturnType<typeof userEvent.setup>, timeout = 
 
 /** Reviews and signs a same-nonce replacement of the recorded direct lock. */
 async function resignDirectly(user: ReturnType<typeof userEvent.setup>): Promise<void> {
+  // The replacement review also sends the destination to the RPC: its disclosure must be on screen before the click.
+  expect(screen.getAllByText(/Pressing Review sends this one-time address/).length).toBeGreaterThan(0);
   await user.click(screen.getByRole('button', { name: REVIEW_RESIGN }));
   await user.click(await screen.findByRole('button', { name: SIGN_RESIGN }));
 }

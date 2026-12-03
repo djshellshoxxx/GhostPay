@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { EventEmitter } from 'node:events';
 import { spawn } from 'node:child_process';
 import { captureBrowserRun, createRunDiagnostics, createStderrCapture } from '../stress/diagnostics.mjs';
+import { createLineRedactor } from '../stress/redact.mjs';
 
 function directory(t) {
   const parent = fs.mkdtempSync(join(tmpdir(), 'ghostpay-stress-diagnostics-'));
@@ -251,4 +252,15 @@ test('forwarded child stdout is redacted line by line, even when a secret is spl
   assert.ok(text.startsWith('ok\n'));
   for (const leaked of [key.slice(0, 30), 'hunter2', 'tail-secret']) assert.ok(!text.includes(leaked), leaked);
   assert.ok(text.includes('passphrase=[redacted]'));
+});
+
+test('line redactor handles each line separately and never emits an over-long line', () => {
+  const out = [];
+  const redactor = createLineRedactor((text) => out.push(text));
+  redactor.write('password=one\nkeep this line\n');
+  redactor.write(`${'x'.repeat(70_000)}`);
+  redactor.write('tail-of-long-line\nafter\n');
+  redactor.end();
+  const text = out.join('');
+  assert.equal(text, 'password=[redacted]\nkeep this line\n[line too long; omitted]\nafter\n');
 });

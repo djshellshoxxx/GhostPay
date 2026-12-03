@@ -14,7 +14,7 @@ export function redactDiagnostics(value, limit = 1_000) {
   return text.slice(0, limit);
 }
 
-/** Redacts secrets in a text block while keeping line structure and length (for live output). */
+/** Redacts secrets in ONE line of text, keeping its length structure (for live output). Callers pass single lines. */
 export function redactStream(value) {
   let text = String(value ?? '');
   for (const pattern of SECRET_PATTERNS) {
@@ -23,23 +23,37 @@ export function redactStream(value) {
   return text;
 }
 
+const MAX_PENDING_LINE = 65_536;
+
 /**
- * Line-buffered stream redactor: a secret split across two chunks is never emitted half-redacted,
- * because only complete lines are redacted and written. Call end() to flush a final partial line.
+ * Line-buffered stream redactor: only complete lines are written, each redacted on its own, so a secret split across
+ * chunks is never emitted half-redacted and a multi-line pattern never spans lines. A line longer than the buffer is
+ * replaced by a marker and its remainder is dropped up to the next newline (never written unredacted).
  */
 export function createLineRedactor(write) {
   let pending = '';
+  let dropping = false;
+  const emit = (line) => write(`${redactStream(line.replace(/\r$/, ''))}\n`);
   return {
     write(chunk) {
       pending += String(chunk);
-      const lines = pending.split('\n');
-      pending = lines.pop() ?? '';
-      if (lines.length > 0) write(`${redactStream(lines.join('\n'))}\n`);
-      if (pending.length > 65_536) { write(redactStream(pending)); pending = ''; }
+      let newline;
+      while ((newline = pending.indexOf('\n')) !== -1) {
+        const line = pending.slice(0, newline);
+        pending = pending.slice(newline + 1);
+        if (dropping) dropping = false;
+        else emit(line);
+      }
+      if (pending.length > MAX_PENDING_LINE) {
+        if (!dropping) write('[line too long; omitted]\n');
+        dropping = true;
+        pending = '';
+      }
     },
     end() {
-      if (pending.length > 0) write(redactStream(pending));
+      if (pending.length > 0 && !dropping) write(redactStream(pending));
       pending = '';
+      dropping = false;
     },
   };
 }
