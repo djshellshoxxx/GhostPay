@@ -37,6 +37,13 @@ function checkAbort(signal?: AbortSignal): void {
   if (signal?.aborted === true) fail('ABORTED');
 }
 
+/**
+ * Longest base58 instruction `data` string {@link memosOf} will decode. A Solana transaction is at most
+ * 1232 bytes (about 1,700 base58 characters), so anything longer cannot be a real memo. `base58.decode`
+ * is quadratic, so the length is checked BEFORE decoding: a hostile RPC must not freeze the tab (R2-10).
+ */
+export const MAX_MEMO_B58_CHARS = 1700;
+
 /** Memo texts of the transaction's top-level memo instructions (inner CPI memos are ignored). */
 export function memosOf(tx: RpcTransaction): string[] {
   const out: string[] = [];
@@ -44,6 +51,7 @@ export function memosOf(tx: RpcTransaction): string[] {
   for (const ix of tx.instructions) {
     const program = tx.accountKeys[ix.programIdIndex];
     if (program === undefined || !SCANNED_MEMO_PROGRAMS.includes(program as never)) continue;
+    if (ix.data.length > MAX_MEMO_B58_CHARS) continue;
     try {
       out.push(decoder.decode(base58.decode(ix.data)));
     } catch {

@@ -1,4 +1,4 @@
-import { SecretBox, SecretBoxError, wipe } from './secretBox.js';
+import { SecretBox, SecretBoxError, isThenable, noop, wipe } from './secretBox.js';
 
 /**
  * Collects temporary secret buffers and boxes so one `close()` wipes all of them, on success and on
@@ -101,7 +101,14 @@ export function withScope<T>(fn: (scope: SecretScope) => T): T {
   let result: T;
   try {
     result = fn(scope);
-    if (typeof result === 'object' && result !== null && typeof (result as { then?: unknown }).then === 'function') {
+    if (isThenable(result)) {
+      // The async body already started and may still reject (e.g. DISPOSED from track() on the closed
+      // scope); swallow that so the only observable failure is ASYNC_IN_SYNC_USE (audit L-4).
+      try {
+        result.then(undefined, noop);
+      } catch {
+        /* a throwing `then` is ignored; we are about to throw anyway */
+      }
       throw new SecretBoxError('ASYNC_IN_SYNC_USE', 'withScope() callback returned a promise; use withScopeAsync()');
     }
   } catch (e) {

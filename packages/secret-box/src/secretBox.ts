@@ -34,9 +34,18 @@ const MAX_RANDOM = 65_536;
 
 /** Intrinsic `fill` captured at load; never looked up on the (possibly attacker-shaped) buffer. */
 const TYPED_FILL = (Reflect.getPrototypeOf(Uint8Array.prototype) as { fill: (this: Uint8Array, v: number) => Uint8Array }).fill;
-const noop = (): void => undefined;
 
-function isThenable(v: unknown): v is PromiseLike<unknown> {
+/**
+ * Intrinsic `%TypedArray%.prototype.byteLength` getter captured at load. It returns 0 for a view whose
+ * buffer was detached (transferred), where `fill` would throw, and is never read off the buffer itself.
+ */
+// eslint-disable-next-line @typescript-eslint/unbound-method -- a getter, only ever invoked via .call(view)
+const TYPED_BYTE_LENGTH = Object.getOwnPropertyDescriptor(Reflect.getPrototypeOf(Uint8Array.prototype), 'byteLength')?.get as
+  | ((this: Uint8Array) => number)
+  | undefined;
+export const noop = (): void => undefined;
+
+export function isThenable(v: unknown): v is PromiseLike<unknown> {
   return (
     (typeof v === 'object' || typeof v === 'function') &&
     v !== null &&
@@ -45,7 +54,8 @@ function isThenable(v: unknown): v is PromiseLike<unknown> {
 }
 
 /**
- * Overwrites every buffer with zeros. `null`/`undefined` entries are skipped.
+ * Overwrites every buffer with zeros. `null`/`undefined` entries and detached (transferred) views are
+ * skipped: a detached view holds nothing to wipe, and it must not stop the later buffers being zeroed.
  *
  * @param buffers Buffers to clear.
  * @security Zeroing uses the `%TypedArray%.prototype.fill` intrinsic captured at module load, so a
@@ -54,7 +64,21 @@ function isThenable(v: unknown): v is PromiseLike<unknown> {
  *   strings, `structuredClone`, transferred-then-received buffers). This clears only the given views.
  */
 export function wipe(...buffers: readonly (Uint8Array | null | undefined)[]): void {
-  for (const b of buffers) if (b !== null && b !== undefined) TYPED_FILL.call(b, 0);
+  let firstError: unknown;
+  let failed = false;
+  for (const b of buffers) {
+    if (b === null || b === undefined) continue;
+    try {
+      // byteLength is 0 for a detached view (and for an empty one, where fill is a no-op anyway).
+      if (TYPED_BYTE_LENGTH !== undefined && TYPED_BYTE_LENGTH.call(b) === 0) continue;
+      TYPED_FILL.call(b, 0);
+    } catch (e) {
+      // Keep going so every later buffer is still zeroed; report the first failure afterwards.
+      if (!failed) firstError = e;
+      failed = true;
+    }
+  }
+  if (failed) throw firstError;
 }
 
 function stateOf(box: SecretBox): State {
