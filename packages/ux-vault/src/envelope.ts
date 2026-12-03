@@ -79,7 +79,8 @@ export function randomBytes(deps: CryptoDeps, n: number): Uint8Array<ArrayBuffer
  */
 export function normalizeNewPassword(pw: string): string {
   const n = normalizePasswordForUnlock(pw);
-  if ([...n].length < MIN_PASSWORD_LENGTH)
+  // Count what was typed as well: NFKC expansion of one character must not satisfy the minimum.
+  if (Math.min([...pw].length, [...n].length) < MIN_PASSWORD_LENGTH)
     fail('WEAK_PASSWORD', `password must be at least ${MIN_PASSWORD_LENGTH} characters`);
   return n;
 }

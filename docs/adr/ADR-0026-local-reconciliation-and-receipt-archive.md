@@ -245,7 +245,9 @@ Plaintext exports (deliberately unencrypted, each behind a confirmation):
   announcements have no automatic invoice attribution through this scanner. Completing a scan or waiting for a
   timeout is insufficient evidence for reissuance.
 - Manual links are seller annotations. They cannot substitute for the late acceptance action on a registered
-  invoice.
+  invoice. Lateness is judged against the invoice the link names: a manual link to a registered invoice the payment is
+  on time for is allowed even if another registered invoice with the same amount has expired (bug-hunt R2-9). A link
+  to an unregistered digest is refused when any compatible registered invoice has expired.
 
 ## Consequences
 

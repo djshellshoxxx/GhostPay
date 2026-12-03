@@ -882,3 +882,38 @@ describe('late payments in the encrypted reconciliation vault', () => {
     ]);
   });
 });
+
+describe('R2-9: manual links resolve ambiguity despite an older expired same-amount invoice', () => {
+  const timed = (n: number, createdAt: number, expiresAt: number): RegisteredInvoice => ({ ...synthetic(n), createdAt, expiresAt });
+
+  it('links an on-time payment to the reissued invoice while a manual link to the expired one stays refused', async () => {
+    const vault = await unlocked();
+    const expired = timed(1, NOW - 7_200, NOW - 3_600);
+    const reissued = timed(2, NOW - 3_000, NOW + 3_600);
+    await vault.registerInvoice(expired);
+    await vault.registerInvoice(reissued);
+    const paid = rec(1); // block time NOW + 60: after `expired`, before `reissued` expires
+    expect((await vault.proposals([paid])).get(paid.id)).toMatchObject({ kind: 'ambiguous', reason: 'multiple-invoices' });
+    await expect(vault.save({ ...paid, invoiceDigest: expired.invoiceDigest })).rejects.toThrow(/single exact/);
+    await vault.save({ ...paid, invoiceDigest: reissued.invoiceDigest });
+    const records = await vault.read();
+    expect(records.find((r) => r.id === paid.id)?.invoiceDigest).toBe(reissued.invoiceDigest);
+    expect(summarizeInvoicePayments(reissued, records, scope).kind).toBe('equal');
+  });
+
+  it('links one of two new same-amount invoices although an older one was paid and linked', async () => {
+    const vault = await unlocked();
+    const january = timed(10, NOW - 7_200, NOW - 3_600);
+    await vault.registerInvoice(january);
+    const janPayment = rec(10, { blockTimestamp: String(NOW - 5_000), recordedAt: (NOW - 5_000) * 1000 });
+    await vault.confirmProposal(janPayment, january.invoiceDigest, { current: [janPayment] });
+    const febA = timed(11, NOW - 600, NOW + 3_600);
+    const febB = timed(12, NOW - 600, NOW + 3_600);
+    await vault.registerInvoice(febA);
+    await vault.registerInvoice(febB);
+    const feb = rec(11);
+    expect((await vault.proposals([feb])).get(feb.id)).toMatchObject({ kind: 'ambiguous', reason: 'multiple-invoices' });
+    await vault.save({ ...feb, invoiceDigest: febA.invoiceDigest });
+    expect(summarizeInvoicePayments(febA, await vault.read(), scope).kind).toBe('equal');
+  });
+});

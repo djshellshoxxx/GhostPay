@@ -183,16 +183,27 @@ function cheapCharacters(chars: readonly string[]): (number | undefined)[] {
 
 
 /**
+ * Code points the user actually typed, never more than the NFKC form: compatibility expansion (U+FDFA becomes 18
+ * characters) must not satisfy the minimum, and composition (e + U+0301) must not either.
+ */
+function typedLength(raw: string, normalized: readonly string[]): number {
+  return Math.min(Array.from(raw).length, normalized.length);
+}
+
+/**
  * Crude strength estimate: character-pool size times an effective length that discounts repeated characters, where the
  * characters a guesser's rules produce cheaply (common words, the app name, years, keyboard walks, sequences and
  * repeats) only earn the bits `cheapCharacters` gives them. It rejects the obvious and is shown as an estimate.
  */
-function passphraseStrength(pass: string): PassphraseStrength {
+function passphraseStrength(raw: string): PassphraseStrength {
   // Rate the same characters that derive() uses; compatibility spellings must not
   // disguise common words or inflate the effective length of a backup password.
-  pass = pass.normalize('NFKC');
+  const pass = raw.normalize('NFKC');
   const chars = Array.from(pass);
-  if (chars.length < MIN_PASSPHRASE) return { score: 0, label: 'too short', bits: 0 };
+  // Length counts what was typed: one ligature that NFKC expands to many characters is still one keystroke's worth.
+  const typed = typedLength(raw, chars);
+  if (typed < MIN_PASSPHRASE) return { score: 0, label: 'too short', bits: 0 };
+  const shrink = typed / chars.length;
   let pool = 0;
   if (/[a-z]/.test(pass)) pool += 26;
   if (/[A-Z]/.test(pass)) pool += 26;
@@ -201,8 +212,10 @@ function passphraseStrength(pass: string): PassphraseStrength {
   const cheap = cheapCharacters(chars);
   const free = chars.filter((_, i) => cheap[i] === undefined);
   const distinct = new Set(free).size;
-  const effective = distinct + (free.length - distinct) * 0.25;
-  const bits = Math.max(0, Math.round(effective * Math.log2(Math.max(pool, 2)) + cheap.reduce<number>((sum, b) => sum + (b ?? 0), 0)));
+  // Scale credit down to the typed length when NFKC expanded the input (shrink < 1); otherwise unchanged.
+  const effective = (distinct + (free.length - distinct) * 0.25) * shrink;
+  const cheapBits = cheap.reduce<number>((sum, b) => sum + (b ?? 0), 0) * shrink;
+  const bits = Math.max(0, Math.round(effective * Math.log2(Math.max(pool, 2)) + cheapBits));
   if (bits < 45) return { score: 1, label: 'weak', bits };
   if (bits < 60) return { score: 2, label: 'fair', bits };
   if (bits < 80) return { score: 3, label: 'good', bits };
@@ -212,8 +225,8 @@ function passphraseStrength(pass: string): PassphraseStrength {
 
 /** Public diagnostics only: never retain the candidate passphrase in the descriptor. */
 function passphraseProblemMessage(pass: string): MessageDescriptor | undefined {
-  pass = pass.normalize('NFKC');
-  if (Array.from(pass).length < MIN_PASSPHRASE) return { key: 'error.keystore.passphraseShort', values: { minimum: String(MIN_PASSPHRASE) } };
+  if (typedLength(pass, Array.from(pass.normalize('NFKC'))) < MIN_PASSPHRASE)
+    return { key: 'error.keystore.passphraseShort', values: { minimum: String(MIN_PASSPHRASE) } };
   if (passphraseStrength(pass).score < 2) return { key: 'error.keystore.passphraseWeak' };
   return undefined;
 }

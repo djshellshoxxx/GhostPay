@@ -891,10 +891,15 @@ class ReconciliationVault {
     if (record.evidenceStatus !== 'verified-at-scan')
       fail({ key: 'error.reconciliationVault.onlyACurrentVerifiedScanObservationCanBeSaved' });
     await this.change((document) => {
-      if (record.invoiceDigest !== undefined && record.blockTimestamp !== undefined &&
-          document.invoices.some((invoice) => (invoice.invoiceDigest === record.invoiceDigest || candidate(invoice, record)) &&
-            BigInt(record.blockTimestamp!) >= BigInt(invoice.expiresAt)))
-        fail({ key: 'error.reconciliationVault.thisPaymentNoLongerHasASingleExactInvoiceMatch' });
+      if (record.invoiceDigest !== undefined && record.blockTimestamp !== undefined) {
+        // A manual link names one invoice: only that invoice's expiry decides lateness, so an older expired invoice with
+        // the same amount cannot block the annotation that resolves an ambiguous match (ADR-0025 section 5). An
+        // unregistered digest still cannot bypass late acceptance for any compatible registered invoice.
+        const late = (invoice: RegisteredInvoice): boolean => BigInt(record.blockTimestamp!) >= BigInt(invoice.expiresAt);
+        const target = document.invoices.find((invoice) => invoice.invoiceDigest === record.invoiceDigest);
+        if (target !== undefined ? late(target) : document.invoices.some((invoice) => candidate(invoice, record) && late(invoice)))
+          fail({ key: 'error.reconciliationVault.thisPaymentNoLongerHasASingleExactInvoiceMatch' });
+      }
       return withSaved(document, record);
     }, actionGuard);
   }

@@ -139,6 +139,15 @@ describe('L1-06: guessable passphrases', () => {
     await expect(encryptKeystore(secrets(), META, decomposed, FAST)).rejects.toThrow(/at least/);
   });
 
+  it('R2-3: counts typed characters, so NFKC expansion of a ligature cannot satisfy the minimum', async () => {
+    for (const typed of ['\uFDFA', '\uFDFA!', '\u3300\u3301\u3302\u3303', '\u2474\u2475\u2476\u2477\u2478']) {
+      expect(Array.from(typed.normalize('NFKC')).length).toBeGreaterThanOrEqual(14);
+      expect(passphraseStrength(typed)).toEqual({ score: 0, label: 'too short', bits: 0 });
+      expect(passphraseProblemMessage(typed)).toEqual({ key: 'error.keystore.passphraseShort', values: { minimum: '14' } });
+    }
+    await expect(encryptKeystore(secrets(), META, '\uFDFA', FAST)).rejects.toThrow(/at least/);
+  });
+
   it('keeps accepted Unicode backups interoperable with their normalized passphrase', async () => {
     const canonical = 'violet comet maple lantern';
     const fullwidth = Array.from(canonical, (char) => char === ' ' ? '\u3000' : String.fromCharCode(char.charCodeAt(0) + 0xfee0)).join('');
