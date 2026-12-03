@@ -217,3 +217,32 @@ Totals: CLOSED: 46; HOLD: 12; OWNER DECISION: 18; merged via batch #832 (pending
 | #82 | `codex/setup-autonomous-agent-20261104` | Configure OpenAI autonomous development workflow and prompts | infra-obsolete | close-obsolete | CLOSED: verified superseded/obsolete; evidence comment on the PR |
 | #52 | `automation/ghostpay-parallel-four-agents-20261103` | ci: add four parallel API-funded GhostPay QA agents with guarded integration | infra-obsolete | close-obsolete | CLOSED: verified superseded/obsolete; evidence comment on the PR |
 | #51 | `automation/ghostpay-recurrent-backlog-20261103` | ci: continue GhostPay API-funded backlog development twice daily | infra-obsolete | close-obsolete | CLOSED: verified superseded/obsolete; evidence comment on the PR |
+
+## Status updates (2026-12-03, 06:45 UTC)
+
+Lead reviews use three independent AI lenses (security, correctness, scope) with adversarial verification of every
+blocking or medium finding. They are not a professional audit.
+
+| PR | Head | State |
+|---|---|---|
+| #834 | `7078fe74` | Changes requested (W-G): Pay/Sweep private-path gate has no test, Pay re-check uses one RPC, runbook warning dropped; 8 low |
+| #835 | `f6786ab6` | Fixes verified; batch 3. Native browser lane split to #843 |
+| #843 | `1603a6a5` | HOLD: Firefox crashes in CI (#613); not merged until green on its exact head, no quarantine |
+| #836 | `d0cb8e92` | Fix push for a verified fail-open (a refused Settings save could persist a session-only RPC URL); independent verification running |
+| #837 | `c3e113c8` | Fixes verified; batch 3 |
+| #838 | `488d34b9` | Fixes verified (redirect test now fails without the guard); batch 3 |
+| #839 | `89c7bff9` | Fixes verified; batch 3 |
+| #840 | `1e6c17e0` | OWNER DECISION: carries #383 (vault v4 timestamp cleanup, deferred by the owner on 2026-11-26, spec 19) and #558/#559 (tracker row 6: do not merge). The P13 (#678) part moves to a separate PR |
+| #841 | `c403db93` | Review running; W-M holds a local premerge of #832 |
+| #842 | `92dc37f8`, `c8076fbe` | Changes requested (W-C): ERC-20 devnet spec clicks a removed button; Review sends the one-time-address-to-destination link to the RPC before consent without disclosure; session-lock regression test lost; tag-object action pin; CI cost |
+| #813 | `a3f44296` | Review running |
+| #816 | `5111ca62` | Fix push (6 items, includes #832); independent verification running. Owner gates stay open: ceremony, GPL worker bundling, audit, KDF parameters, duplicate records, real-proof vehicle |
+| #818 | `47f04a2a` | Review running. Owner items: replay-lookup hiding design, legacy private-scan history purge (v1–v4), LATE-M1 #821/#822. Real Firefox/Tor private-mode run not done |
+| #831 | `ddc405c1` | Pre-mount hardening L1/L2/I4 pushed by the P12 owner session; review running; merges after #832 |
+
+Backlog without an owner (needs code absent on main): bulk-evidence tests (`scanPrivacy.bulkEvidence`,
+`scanClient.bulkEvidence`, `payments.bulkCancellation`) with `scan-source/padded.ts`, a new privacy capability that needs an
+owner/scope decision; the stealth-export e2e case "wipe keys while the master KDF runs"; `e2e/wallet-token-disclosure.spec.ts`.
+
+Main bug fixed by #836: `createWindowedScanClient` allocated its window list without a bound (out of memory on a
+`MAX_SAFE_INTEGER` range) and could not be cancelled. Other bugs found on main: [BUG_HUNT_20261203.md](BUG_HUNT_20261203.md).
