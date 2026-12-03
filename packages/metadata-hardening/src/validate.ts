@@ -87,3 +87,24 @@ export const UINT256_MAX = (1n << 256n) - 1n;
 export function asciiLower(s: string): string {
   return s.replace(/[A-Z]+/g, (m) => m.toLowerCase());
 }
+
+/**
+ * Checks that `v` carries only plain own data: every own key is a string in `allowed`, enumerable
+ * and a data property (no getter, so a value cannot change between this check and a later read),
+ * and none of `watched` (field names some consumer reads by name) is reachable through the
+ * prototype chain unless it is an own member. Cross-realm safe; a `Proxy` can still lie, so callers
+ * that must be exact send a detached copy.
+ *
+ * @returns `undefined` when clean, otherwise the first offending key (for a caller-chosen error).
+ */
+export function findNonPlainMember(v: Record<string, unknown>, allowed: ReadonlySet<string>, watched: ReadonlySet<string>): string | symbol | undefined {
+  for (const k of Reflect.ownKeys(v)) {
+    if (typeof k !== 'string' || !allowed.has(k)) return k;
+    const d = Object.getOwnPropertyDescriptor(v, k);
+    if (d === undefined || d.enumerable !== true || !('value' in d)) return k;
+  }
+  for (let p: unknown = Object.getPrototypeOf(v); p !== null; p = Object.getPrototypeOf(p)) {
+    for (const k of watched) if (Object.hasOwn(p as object, k)) return k;
+  }
+  return undefined;
+}

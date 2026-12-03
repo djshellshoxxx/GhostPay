@@ -230,3 +230,59 @@ describe('SETTINGS-1: normalizeHardening reads own members only', () => {
     expect(out.tagMode).toBe('full');
   });
 });
+
+describe('re-verification (separate agent) bypasses of the first fixes', () => {
+  it('EVM-1b: a null-prototype object in the chain cannot supply a tx field', () => {
+    const proto = Object.create(Object.create(null, { nonce: { value: 7, enumerable: true }, gasPrice: { value: 9n, enumerable: true } }) as object) as object;
+    const tx = Object.assign(proto, { to: TO, gas: 1n });
+    expect(codeOf(() => assertOnlyAllowedTxFields(tx))).toBe('POLICY_REJECTED');
+    const deep = Object.assign(Object.create(Object.create(Object.create(null, { maxFeePerGas: { value: 1n } }) as object) as object) as object, { to: TO });
+    expect(codeOf(() => assertOnlyAllowedTxFields(deep))).toBe('POLICY_REJECTED');
+  });
+  it('EVM-4b: accessor and inherited filter members are refused; pickLogFilter returns what was checked', async () => {
+    const { pickLogFilter } = await import('./scan.js');
+    const ME = '0x' + 'ab'.repeat(20);
+    let n = 0;
+    const flipping = { get address() { return n++ === 0 ? CANONICAL_ANNOUNCER : ME; } };
+    expect(roleForRequest('eth_getLogs', flipping as never, [ME])).toBe('query');
+    expect(codeOf(() => assertNoUserAddressFilter(flipping as never, [ME]))).toBe('INVALID_INPUT');
+    const inherited = Object.assign(Object.create({ args: { stealthAddress: ME } }) as object, { address: CANONICAL_ANNOUNCER });
+    expect(roleForRequest('eth_getLogs', inherited as never, [ME])).toBe('query');
+    const f = pickLogFilter({ address: CANONICAL_ANNOUNCER, topics: [null, ['0x' + '11'.repeat(32)]], fromBlock: '0x1' }, [ME]);
+    expect(f).toEqual({ address: [CANONICAL_ANNOUNCER], topics: [null, ['0x' + '11'.repeat(32)]], fromBlock: '0x1' });
+    expect(Object.isFrozen(f) && Object.isFrozen(f.topics)).toBe(true);
+    expect(codeOf(() => pickLogFilter({ address: ME }, [ME]))).toBe('POLICY_REJECTED');
+  });
+  it('WEB-3b: mismatched foreign end tags and head-noscript foreign content are not trusted', async () => {
+    const { findUnsafeAnchors } = await import('./web.js');
+    for (const m of [
+      '<svg></math><style><p><a target="_blank" href="about:blank">x</a>',
+      '<math></svg><style><p><a target="_blank" href="about:blank">x</a>',
+      '<noscript><svg></noscript><style><p><a target="_blank">x</a>',
+      '<svg><foreignObject><div></svg></div></foreignObject><style><p><a target="_blank">x</a>',
+    ]) expect(findUnsafeAnchors(m).length, m).toBeGreaterThan(0);
+  });
+  it('WEB-3c: unterminated <noscript> runs stay linear', async () => {
+    const { findUnsafeAnchors } = await import('./web.js');
+    for (const unit of ['<noscript></b>', '<noscript>']) {
+      const t0 = performance.now();
+      findUnsafeAnchors(unit.repeat(Math.floor((1024 * 1024) / unit.length)));
+      expect(performance.now() - t0, unit).toBeLessThan(3000);
+    }
+  });
+});
+
+describe('EVM-4c: pickLogFilter range members and strict flag', () => {
+  it('accepts tags, hex quantities and integers; rejects anything else', async () => {
+    const { pickLogFilter } = await import('./scan.js');
+    const ME = '0x' + 'ab'.repeat(20);
+    const H = '0x' + 'cd'.repeat(32);
+    expect(pickLogFilter({ fromBlock: 'latest', toBlock: 5n }, [ME])).toEqual({ fromBlock: 'latest', toBlock: 5n });
+    expect(pickLogFilter({ fromBlock: 7, blockHash: H, topics: [] }, [ME])).toEqual({ fromBlock: 7, blockHash: H, topics: [] });
+    for (const bad of [{ fromBlock: '0x01' }, { toBlock: -1 }, { fromBlock: 1.5 }, { toBlock: -1n }, { fromBlock: 'soon' }, { blockHash: '0x12' }]) {
+      expect(codeOf(() => pickLogFilter(bad as never, [ME])), JSON.stringify(bad, (_, v: unknown) => (typeof v === 'bigint' ? `${v}n` : v))).toBe('INVALID_INPUT');
+    }
+    expect(codeOf(() => pickLogFilter({ topics: [null, null, H] }, [ME], true))).toBe('POLICY_REJECTED');
+    expect(codeOf(() => pickLogFilter({}, [ME], 'yes' as never))).toBe('INVALID_INPUT');
+  });
+});

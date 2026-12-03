@@ -1,5 +1,5 @@
 import { assertTestnetChain, MetadataHardeningError, requireInput } from './guard.js';
-import { requireBigint, requireRecord } from './validate.js';
+import { findNonPlainMember, requireBigint, requireRecord } from './validate.js';
 
 /** Default bucket: 10 000 gas (spec MH-WAL-1). */
 export const DEFAULT_GAS_BUCKET = 10_000n;
@@ -49,14 +49,18 @@ const KNOWN_TX_FIELDS: ReadonlySet<string> = new Set([
   'blobVersionedHashes', 'blobs', 'kzgProofs', 'input', 'chain', 'hash', 'r', 's', 'v', 'yParity', 'blockHash', 'blockNumber', 'transactionIndex',
 ]);
 
+/** Field names a serialiser may read by name: none may be inherited. */
+const WATCHED_TX_FIELDS: ReadonlySet<string> = new Set([...ALLOWED_TX_FIELDS, ...KNOWN_TX_FIELDS]);
+
 /**
  * MH-WAL-1 R3: a payer tx request may carry only the existing fields plus `gas`. Exotic fee
  * fields would themselves be a fingerprint.
  *
- * @remarks Checks every own key (string or symbol, enumerable or not) and refuses any prototype
- * other than `Object.prototype` (of any realm) or `null`: a serialiser such as viem's
- * `formatTransactionRequest` reads fields by name, so an inherited or hidden `nonce`/`gasPrice`
- * would be sent although `Object.keys` never shows it. A `Proxy` can still answer reads it does not
+ * @remarks Every own key (string or symbol, enumerable or not) must be an allowed field held as a
+ * plain data property, and no allowed or known transaction field may be reachable through the
+ * prototype chain: a serialiser such as viem's `formatTransactionRequest` reads fields by name, so
+ * an inherited, hidden or getter-backed `nonce`/`gasPrice` would be sent although `Object.keys`
+ * never shows it. A `Proxy` can still answer reads it does not
  * list; send the detached copy from {@link pickAllowedTxFields}, not the caller's object. The
  * message names the first offending field only when it is a known transaction field name; any
  * other key is "(name withheld)", so a hostile key cannot inject log lines or smuggle data into logs.
@@ -64,15 +68,9 @@ const KNOWN_TX_FIELDS: ReadonlySet<string> = new Set([
  */
 export function assertOnlyAllowedTxFields(tx: Readonly<Record<string, unknown>>): void {
   requireRecord(tx, 'transaction request');
-  const proto: unknown = Object.getPrototypeOf(tx);
-  if (proto !== null && Object.getPrototypeOf(proto) !== null) {
-    throw new MetadataHardeningError('POLICY_REJECTED', 'tx request must be a plain object (inherited fields are not allowed)');
-  }
-  for (const k of Reflect.ownKeys(tx)) {
-    if (typeof k !== 'string') throw new MetadataHardeningError('POLICY_REJECTED', 'tx field not allowed: (name withheld)');
-    if (!ALLOWED_TX_FIELDS.has(k) || Object.getOwnPropertyDescriptor(tx, k)?.enumerable !== true) {
-      throw new MetadataHardeningError('POLICY_REJECTED', `tx field not allowed: ${KNOWN_TX_FIELDS.has(k) ? k : '(name withheld)'}`);
-    }
+  const bad = findNonPlainMember(tx, ALLOWED_TX_FIELDS, WATCHED_TX_FIELDS);
+  if (bad !== undefined) {
+    throw new MetadataHardeningError('POLICY_REJECTED', `tx field not allowed: ${typeof bad === 'string' && KNOWN_TX_FIELDS.has(bad) ? bad : '(name withheld)'}`);
   }
 }
 

@@ -124,9 +124,11 @@ function findEndTag(s: string, from: number, name: string): number {
  * `querySelectorAll('a')` order where the tree builder moves or clones anchors (table foster
  * parenting, the adoption agency), so use it to locate a tag in the source, not in the DOM.
  * `<noscript>` content is scanned as markup (scripting off) and the text after its end tag as
- * well (scripting on), so both readings are covered. Inside `<svg>`/`<math>` (foreign content) a
- * comment, CDATA section or raw-text element is reported as `UNMODELLED_CONTENT` instead of being
- * trusted (fail closed). Not modelled: script double-escape. `target` matches the `_blank` keyword exactly (ASCII
+ * well (scripting on). Once any `<svg>`/`<math>` start tag has been seen (including inside
+ * `<noscript>`), every later comment, CDATA section, `noscript` or raw-text element is reported as
+ * `UNMODELLED_CONTENT` instead of being trusted (fail closed): foreign content, breakout and HTML
+ * integration points are not modelled, so a page with an inline SVG and a later `<script>` or
+ * comment needs a manual check. Not modelled: script double-escape. `target` matches the `_blank` keyword exactly (ASCII
  * case-insensitive); a value containing `&` may be a character reference and is treated as
  * `_blank` (conservative). `rel` splits on HTML whitespace only (a no-break space is not a
  * separator) and is not entity-decoded. It does not understand JSX: run it over rendered HTML.
@@ -137,7 +139,7 @@ function findEndTag(s: string, from: number, name: string): number {
 export function findUnsafeAnchors(markup: string): UnsafeAnchor[] {
   if (typeof markup !== 'string') fail('markup must be a string');
   if (markup.length > MAX_MARKUP_LENGTH) throw new MetadataHardeningError('LIMIT_EXCEEDED', 'markup is too large');
-  const state: ScanState = { index: 0, out: [] };
+  const state: ScanState = { index: 0, out: [], foreign: false, noscriptFrom: -1, noscriptAt: -1 };
   scanMarkup(markup, state, true);
   return state.out;
 }
@@ -145,17 +147,26 @@ export function findUnsafeAnchors(markup: string): UnsafeAnchor[] {
 interface ScanState {
   index: number;
   readonly out: UnsafeAnchor[];
+  /**
+   * Sticky: set at the first `<svg>`/`<math>` start tag and never cleared. End tags are not trusted
+   * to leave foreign content (a mismatched `</math>` does not, and an HTML integration point can
+   * return to it), so every later comment, CDATA or raw-text element is UNMODELLED_CONTENT.
+   */
+  foreign: boolean;
+  /** Last `</noscript` search on the top-level markup: a later search from at or after `from` that is not past `at` has the same answer. */
+  noscriptFrom: number;
+  noscriptAt: number;
 }
 
 const FOREIGN_ROOTS: ReadonlySet<string> = new Set(['svg', 'math']);
 
-/** Tokenises one markup string into `state`. `splitNoscript` is true only at the top level, so total work stays linear (at most 2n). */
+/**
+ * Tokenises one markup string into `state`. `splitNoscript` is true only at the top level, so
+ * total work stays linear (each character is scanned at most twice, plus one cached end-tag search).
+ */
 function scanMarkup(markup: string, state: ScanState, splitNoscript: boolean): void {
   const out = state.out;
   let from = 0;
-  // Depth of <svg>/<math> start tags not yet closed. HTML breakout is not modelled: staying in
-  // foreign mode too long only adds UNMODELLED_CONTENT findings (conservative).
-  let foreign = 0;
   const unmodelled = (): void => {
     const last = out[out.length - 1];
     if (last?.reason !== 'UNMODELLED_CONTENT' || last.index !== state.index) out.push({ index: state.index, reason: 'UNMODELLED_CONTENT' });
@@ -166,7 +177,7 @@ function scanMarkup(markup: string, state: ScanState, splitNoscript: boolean): v
     from = lt + 1;
     const c1 = markup.charCodeAt(lt + 1);
     if (c1 === 0x21 || c1 === 0x3f) {
-      if (foreign > 0) unmodelled(); // CDATA ends at "]]>" in foreign content, at ">" in HTML
+      if (state.foreign) unmodelled(); // CDATA ends at "]]>" in foreign content, at ">" in HTML
       const next = skipNonTag(markup, lt);
       if (next === -1) break;
       from = next;
@@ -190,19 +201,23 @@ function scanMarkup(markup: string, state: ScanState, splitNoscript: boolean): v
     const end = readAnchorAttrs(markup, nameEnd, attrs);
     if (end === -1) break;
     from = end;
-    if (isEnd) {
-      if (foreign > 0 && FOREIGN_ROOTS.has(name)) foreign--;
-      continue;
-    }
-    if (FOREIGN_ROOTS.has(name)) foreign++;
-    if (foreign > 0 && (name === 'plaintext' || name === 'noscript' || RAW_TEXT_ELEMENTS.has(name))) {
+    if (isEnd) continue;
+    if (FOREIGN_ROOTS.has(name)) state.foreign = true;
+    if (state.foreign && (name === 'plaintext' || name === 'noscript' || RAW_TEXT_ELEMENTS.has(name))) {
       unmodelled(); // a raw-text element in HTML is ordinary markup in foreign content
     }
     if (name === 'plaintext') break;
     if (name === 'noscript' && splitNoscript) {
       // Scripting on: the content is text up to "</noscript". Scripting off: it is markup. Scan the
       // content as markup, then continue after the end tag, so both readings are covered.
-      const close = findEndTag(markup, end, 'noscript');
+      // Cached: every later search starts after this one, so all searches together stay linear.
+      let close: number;
+      if (state.noscriptFrom !== -1 && end >= state.noscriptFrom && (state.noscriptAt === -1 || end <= state.noscriptAt)) close = state.noscriptAt;
+      else {
+        close = findEndTag(markup, end, 'noscript');
+        state.noscriptFrom = end;
+        state.noscriptAt = close;
+      }
       if (close !== -1) {
         scanMarkup(markup.slice(end, close), state, false);
         const after = readAnchorAttrs(markup, close + 2 + 'noscript'.length, {});

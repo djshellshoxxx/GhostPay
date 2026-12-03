@@ -6,16 +6,16 @@ import {
   requireInput,
   type RandomSource,
 } from './guard.js';
-import { fail, isRecord, requireArray, requireFunction, requireRecord } from './validate.js';
+import { fail, findNonPlainMember, isRecord, requireArray, requireFunction, requireRecord } from './validate.js';
 
 /** Subset of an `eth_getLogs` filter relevant to privacy checks. */
 export interface LogFilterLike {
   readonly address?: string | readonly string[];
   readonly topics?: readonly (string | readonly string[] | null)[];
   /** Range members are allowed and not inspected; any other member is refused. */
-  readonly fromBlock?: unknown;
-  readonly toBlock?: unknown;
-  readonly blockHash?: unknown;
+  readonly fromBlock?: string | number | bigint;
+  readonly toBlock?: string | number | bigint;
+  readonly blockHash?: string;
 }
 
 const MAX_USER_ADDRESSES = 100_000;
@@ -23,7 +23,10 @@ const MAX_TOPIC_SLOTS = 8;
 const MAX_TOPIC_OR_LIST = 1024;
 const MAX_FILTER_ADDRESSES = 1024;
 /** The `eth_getLogs` filter object members (Ethereum JSON-RPC spec). */
-const FILTER_KEYS: ReadonlySet<string> = new Set(['address', 'topics', 'fromBlock', 'toBlock', 'blockHash']);
+const FILTER_KEYS_LIST = ['address', 'topics', 'fromBlock', 'toBlock', 'blockHash'] as const;
+const FILTER_KEYS: ReadonlySet<string> = new Set(FILTER_KEYS_LIST);
+/** Block tag or hex quantity, as `eth_getLogs` accepts. */
+const BLOCK_TAG = /^(?:latest|earliest|pending|safe|finalized|0x(?:0|[1-9a-fA-F][0-9a-fA-F]{0,63}))$/;
 /** `0x` or `0X`: a node may accept either; an unrecognised form must never be skipped. */
 const ADDRESS_HEX = /^0[xX][0-9a-fA-F]{40}$/;
 const TOPIC_HEX = /^0[xX][0-9a-fA-F]{0,64}$/;
@@ -51,41 +54,75 @@ function topicKey(v: string): string {
 
 interface ParsedFilter {
   readonly addresses: readonly string[];
+  readonly addressGiven: boolean;
   /** One entry per topic slot: `null` for a wildcard, otherwise the or-list. */
   readonly topics: readonly (readonly string[] | null)[];
+  readonly topicsGiven: boolean;
+  readonly fromBlock: string | number | bigint | undefined;
+  readonly toBlock: string | number | bigint | undefined;
+  readonly blockHash: string | undefined;
 }
 
-/** Validates the filter shape; `INVALID_INPUT` for anything an `eth_getLogs` filter could not be. */
+/** viem `getLogs` parameters a library may read by name: none may be inherited. */
+const WATCHED_FILTER_KEYS: ReadonlySet<string> = new Set([...FILTER_KEYS_LIST, 'args', 'event', 'events', 'strict']);
+
+/** Copies an array-like by index, reading each element once. */
+function copyList(list: readonly unknown[]): unknown[] {
+  const out: unknown[] = [];
+  for (let i = 0; i < list.length; i++) out.push(list[i]);
+  return out;
+}
+
+/**
+ * Validates the filter shape and returns a detached copy of what was checked (each member and
+ * element read exactly once); `INVALID_INPUT` for anything an `eth_getLogs` filter could not be.
+ */
 function readFilter(filter: unknown): ParsedFilter {
   requireRecord(filter, 'filter');
-  // Only eth_getLogs members: an unknown member (viem `args`/`event`, a typo) may carry a user
-  // address this check cannot see, so it is refused, never skipped.
-  for (const k of Reflect.ownKeys(filter)) {
-    if (typeof k !== 'string' || !FILTER_KEYS.has(k)) fail('filter has a member eth_getLogs does not define');
-  }
-  const { address, topics } = filter;
+  // Only eth_getLogs members held as plain data: an unknown or inherited member (viem `args`/`event`,
+  // a typo) may carry a user address this check cannot see, and a getter could return a different
+  // value after the check. Both are refused, never skipped.
+  if (findNonPlainMember(filter, FILTER_KEYS, WATCHED_FILTER_KEYS) !== undefined) fail('filter has a member eth_getLogs does not define');
+  const { address, topics, fromBlock, toBlock, blockHash } = filter;
   let addresses: readonly string[] = [];
+  let addressGiven = false;
   if (address !== undefined) {
-    const list = typeof address === 'string' ? [address] : address;
-    requireArray(list, 'filter address', MAX_FILTER_ADDRESSES, 'INVALID_INPUT');
+    addressGiven = true;
+    const raw = typeof address === 'string' ? [address] : address;
+    requireArray(raw, 'filter address', MAX_FILTER_ADDRESSES, 'INVALID_INPUT');
+    const list = copyList(raw);
     requireInput(list.every((a) => typeof a === 'string' && ADDRESS_HEX.test(a)), 'filter address must be 20-byte hex');
-    addresses = list as readonly string[];
+    addresses = list as string[];
   }
-  const slots: (readonly string[] | null)[] = [];
+  let slots: (readonly string[] | null)[] | undefined;
   if (topics !== undefined) {
     requireArray(topics, 'filter topics', MAX_TOPIC_SLOTS, 'INVALID_INPUT');
-    for (const t of topics) {
+    slots = [];
+    for (const t of copyList(topics)) {
       if (t === undefined || t === null) {
         slots.push(null);
         continue;
       }
-      const vals = typeof t === 'string' ? [t] : t;
-      requireArray(vals, 'topic', MAX_TOPIC_OR_LIST, 'INVALID_INPUT');
+      const raw = typeof t === 'string' ? [t] : t;
+      requireArray(raw, 'topic', MAX_TOPIC_OR_LIST, 'INVALID_INPUT');
+      const vals = copyList(raw);
       requireInput(vals.every((v) => typeof v === 'string' && TOPIC_HEX.test(v)), 'topic must be hex of at most 32 bytes');
-      slots.push(vals as readonly string[]);
+      slots.push(vals as string[]);
     }
   }
-  return { addresses, topics: slots };
+  for (const b of [fromBlock, toBlock]) {
+    requireInput(b === undefined || (typeof b === 'string' && BLOCK_TAG.test(b)) || (typeof b === 'bigint' && b >= 0n) || (typeof b === 'number' && Number.isSafeInteger(b) && b >= 0), 'block must be a tag, hex quantity or non-negative integer');
+  }
+  requireInput(blockHash === undefined || (typeof blockHash === 'string' && /^0x[0-9a-fA-F]{64}$/.test(blockHash)), 'blockHash must be 32-byte hex');
+  return {
+    addresses,
+    addressGiven,
+    topics: slots ?? [],
+    topicsGiven: slots !== undefined,
+    fromBlock: fromBlock as string | number | bigint | undefined,
+    toBlock: toBlock as string | number | bigint | undefined,
+    blockHash,
+  };
 }
 
 /** True when any address or topic of the parsed filter names one of `mine`. */
@@ -115,13 +152,46 @@ export function assertNoUserAddressFilter(
   strict = false,
 ): void {
   const mine = ownedAddresses(userAddresses);
-  const parsed = readFilter(filter);
+  checkParsed(readFilter(filter), mine, strict);
+}
+
+function checkParsed(parsed: ParsedFilter, mine: ReadonlySet<string>, strict: boolean): void {
+  if (strict !== true && strict !== false) fail('strict must be a boolean');
   if (strict && parsed.topics.some((slot, i) => i >= 2 && i <= 3 && slot !== null)) {
     throw new MetadataHardeningError('POLICY_REJECTED', 'topic2/topic3 filters are not allowed');
   }
   if (namesOwned(parsed, mine)) {
     throw new MetadataHardeningError('POLICY_REJECTED', 'log filter would reveal a user address');
   }
+}
+
+/** Detached, frozen `eth_getLogs` filter returned by {@link pickLogFilter}. */
+export interface CheckedLogFilter {
+  readonly address?: readonly string[];
+  readonly topics?: readonly (readonly string[] | null)[];
+  readonly fromBlock?: string | number | bigint;
+  readonly toBlock?: string | number | bigint;
+  readonly blockHash?: string;
+}
+
+/**
+ * MH-SCAN-1 R1: {@link assertNoUserAddressFilter}, then a frozen copy of exactly the values that
+ * were checked. Send this copy, never the caller's object: each member and element was read once,
+ * so a getter or `Proxy` cannot swap in a user address after the check.
+ *
+ * @throws {MetadataHardeningError} as {@link assertNoUserAddressFilter}.
+ */
+export function pickLogFilter(filter: LogFilterLike, userAddresses: readonly string[], strict = false): CheckedLogFilter {
+  const mine = ownedAddresses(userAddresses);
+  const parsed = readFilter(filter);
+  checkParsed(parsed, mine, strict);
+  const out: { -readonly [K in keyof CheckedLogFilter]: CheckedLogFilter[K] } = {};
+  if (parsed.addressGiven) out.address = Object.freeze([...parsed.addresses]);
+  if (parsed.topicsGiven) out.topics = Object.freeze(parsed.topics.map((t) => (t === null ? null : Object.freeze([...t]))));
+  if (parsed.fromBlock !== undefined) out.fromBlock = parsed.fromBlock;
+  if (parsed.toBlock !== undefined) out.toBlock = parsed.toBlock;
+  if (parsed.blockHash !== undefined) out.blockHash = parsed.blockHash;
+  return Object.freeze(out);
 }
 
 /** Largest request budget accepted: bounds the plan's memory and the scan's cost. */
