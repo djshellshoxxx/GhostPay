@@ -1936,6 +1936,7 @@
     "error.sweep.blockedADryRunOfThisTransferFailsItWould": "ブロックしました: この送金の事前実行が失敗します（リバートされます）。何も送信されていません。",
     "error.sweep.invalidNonceForAReplacementTransaction": "置き換えトランザクションのノンスが無効です。",
     "error.sweep.aTransactionWithThisNonceIsAlreadyOnChainSo": "このノンスのトランザクションはすでにオンチェーンにあるため、置き換えが取り込まれることはありません。保留中のスイープの状態を確認してください。",
+    "error.sweep.pendingTransactionFromThisAddress": "このアドレスからのトランザクションがまだ保留中です（例: ブラウザーが閉じる前に送信したもの）。確定するか破棄されるまで待ってから、残高をもう一度確認してください。",
     "error.sweep.theBalanceDoesNotCoverTheNetworkFee": "残高がネットワーク手数料に足りません。",
     "error.sweep.theBalanceDoesNotCoverTheNetworkFeeIncludingThe": "残高が、L1 データ手数料を含むネットワーク手数料に足りません。",
     "error.sweep.theStealthAddressHasNoNativeCoinForGasUse": "ステルスアドレスにガス用のネイティブコインがありません。リレイヤーを使うか、先に少額のネイティブコインを送ってください。",

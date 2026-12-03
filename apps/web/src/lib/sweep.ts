@@ -561,7 +561,15 @@ async function estimateGas(rpc: Rpc, call: { readonly from: Address; readonly to
 /** The owner nonce to sign with: the pending count, or for a same-nonce re-sign exactly the locked nonce while unused. */
 async function sweepNonce(i: DirectSweepInput): Promise<number> {
   const owner = i.target.owner;
-  if (i.replaceNonce === undefined) return Number(parseQuantity(await i.rpc.request('eth_getTransactionCount', [owner, 'pending'])));
+  if (i.replaceNonce === undefined) {
+    // No journal lock for this owner (a crash can lose the tab-scoped journal). A transaction the RPC still reports as
+    // pending from this address would make a new sweep sign the next nonce, which can only stall or fail once the earlier
+    // one mines: refuse before anything is signed instead of auto-replacing it.
+    const pending = parseQuantity(await i.rpc.request('eth_getTransactionCount', [owner, 'pending']));
+    const latest = parseQuantity(await i.rpc.request('eth_getTransactionCount', [owner, 'latest']));
+    if (pending > latest) throw new UserFacingError({ key: 'error.sweep.pendingTransactionFromThisAddress' });
+    return Number(pending);
+  }
   if (!Number.isSafeInteger(i.replaceNonce) || i.replaceNonce < 0) throw new UserFacingError({ key: 'error.sweep.invalidNonceForAReplacementTransaction' });
   const mined = parseQuantity(await i.rpc.request('eth_getTransactionCount', [owner, 'latest']));
   if (mined > BigInt(i.replaceNonce)) {

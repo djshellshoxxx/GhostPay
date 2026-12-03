@@ -608,6 +608,7 @@ export const SECURITY_KEY_GROUPS = {
     'error.sweep.blockedADryRunOfThisTransferFailsItWould',
     'error.sweep.invalidNonceForAReplacementTransaction',
     'error.sweep.aTransactionWithThisNonceIsAlreadyOnChainSo',
+    'error.sweep.pendingTransactionFromThisAddress',
     'error.sweep.theBalanceDoesNotCoverTheNetworkFee',
     'error.sweep.theBalanceDoesNotCoverTheNetworkFeeIncludingThe',
     'error.sweep.theStealthAddressHasNoNativeCoinForGasUse',

@@ -49,13 +49,13 @@ function assertEip1559Transaction(value: unknown): asserts value is TransactionS
   expect(typeof value === 'string' && value.startsWith('0x02')).toBe(true);
 }
 
-function directInput(onRequest: (method: string) => void = () => undefined) {
+function directInput(onRequest: (method: string) => void = () => undefined, nonces = { pending: '0x7', latest: '0x7' }) {
   const authority = review();
   const rpc = mockRpc(11155111, (method, params) => {
     onRequest(method);
     switch (method) {
       case 'eth_gasPrice': return '0x3b9aca00';
-      case 'eth_getTransactionCount': return '0x7';
+      case 'eth_getTransactionCount': return params[1] === 'latest' ? nonces.latest : nonces.pending;
       case 'eth_getBalance': return `0x${BALANCE.toString(16)}`;
       case 'eth_estimateGas': return '0x5208';
       case 'eth_call': return '0x';
@@ -245,5 +245,39 @@ describe('native sweep reviewed balance', () => {
     expect(parseTransaction(raw).value).toBe(BALANCE - maximumGas);
     expect(result.sent).toBe(BALANCE - maximumGas); expect(result.maxGasCost).toBe(maximumGas);
     expect(await recoverTransactionAddress({ serializedTransaction: raw })).toBe(target.owner);
+  });
+});
+
+describe('direct sweep pending-transaction guard (a crash loses the tab-scoped attempt journal)', () => {
+  /** A direct sweep with no journal lock (`replaceNonce` unset) against an RPC reporting the given owner nonces. */
+  const withNonces = (pending: string, latest: string) => directInput(undefined, { pending, latest });
+
+  it('refuses to sign while the owner has a transaction pending above the mined nonce, and wipes the key', async () => {
+    const h = withNonces('0x1', '0x0');
+    await expect(directSweep(h.input)).rejects.toMatchObject({ name: 'UserFacingError', translation: { key: 'error.sweep.pendingTransactionFromThisAddress' } });
+    expect(vi.mocked(signDigest).mock.calls.length).toBe(0); expect(h.handoff).not.toHaveBeenCalled();
+    expect(h.rpc.calls.map((call) => call.method)).not.toContain('eth_sendRawTransaction');
+    expect(h.rpc.calls.filter((call) => call.method === 'eth_getTransactionCount').map((call) => call.params)).toEqual([
+      [h.input.target.owner, 'pending'], [h.input.target.owner, 'latest'],
+    ]);
+    const secret = vi.mocked(deriveStealthSecret).mock.results[0]?.value as Uint8Array;
+    expect(Array.from(secret).every((byte) => byte === 0)).toBe(true);
+  });
+
+  it('signs and broadcasts with the pending nonce when nothing is pending (pending == latest)', async () => {
+    const h = withNonces('0x3', '0x3');
+    const res = await directSweep(h.input);
+    expect(vi.mocked(signDigest).mock.calls.length).toBe(1);
+    const raw = h.rpc.calls.find((call) => call.method === 'eth_sendRawTransaction')?.params[0];
+    assertEip1559Transaction(raw);
+    expect(parseTransaction(raw).nonce).toBe(3);
+    expect(res.attempt).toMatchObject({ nonce: 3, status: 'submitted' });
+  });
+
+  it('a journal-locked re-sign keeps its own path: it reads only the mined nonce and ignores a pending one', async () => {
+    const h = withNonces('0x8', '0x7');
+    const res = await directSweep({ ...h.input, replaceNonce: 7 });
+    expect(res.attempt).toMatchObject({ nonce: 7, status: 'submitted' });
+    expect(h.rpc.calls.filter((call) => call.method === 'eth_getTransactionCount').map((call) => call.params[1])).toEqual(['latest']);
   });
 });
