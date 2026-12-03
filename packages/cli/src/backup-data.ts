@@ -41,7 +41,14 @@ export function inspectBackup(bytes: Uint8Array): BackupInput {
     return { format: 'address-book', bytes, blob };
   }
   if (text.length > reconciliationApi.MAX_VAULT_BYTES) throw failError('BACKUP_TOO_LARGE', 'encrypted backup exceeds the format limit.');
-  const raw: unknown = parseStrictJson(text);
+  // Only this fallback maps a strict-JSON failure to BACKUP_INVALID: the file is no supported binary format and not
+  // strict JSON. Other JSON inputs read under withBackupErrors (invoices, observations, proposals) keep their own code.
+  let raw: unknown;
+  try { raw = parseStrictJson(text); }
+  catch (error) {
+    if (error instanceof JsonParseError) throw failError('BACKUP_INVALID', 'the backup is not a supported encrypted backup format.');
+    throw error;
+  }
   if (typeof raw === 'object' && raw !== null && !Array.isArray(raw)) {
     const object = raw as Record<string, unknown>;
     if ((object['kdf'] === 'scrypt' && object['v'] !== 1) || (object['format'] === 'ghostpay-reconciliation' && object['version'] !== 1))
@@ -68,8 +75,6 @@ export class MemoryReconciliationStore implements ReconciliationVaultStore {
 export function withBackupErrors<T>(task: () => Promise<T>): Promise<T> {
   return task().catch((error: unknown) => {
     if (error instanceof CliError) throw error;
-    // A file that is no supported binary format and not strict JSON is an invalid backup, not an invoice error.
-    if (error instanceof JsonParseError) throw failError('BACKUP_INVALID', 'the backup is not a supported encrypted backup format.');
     if (error instanceof PortableVaultError) {
       const code = error.code;
       if (/wrongPassphrase|authentication|couldNotDecrypt/.test(code))
