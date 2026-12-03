@@ -63,10 +63,10 @@ test('a stalled digest fails without blocking storage checks or accepting a late
   await page.goto('/');
   const region = selfChecks(page);
   const summary = region.locator('summary');
-  // The digest deadline (5 s) plus a real IndexedDB round trip can approach the default 10 s budget on WebKit.
   await expect(summary).toContainText('Check browser capabilities');
   await summary.click();
   const results = region.locator('.browser-checks-list li strong');
+  // The digest deadline (5 s) plus a real IndexedDB round trip can approach the default 10 s budget on WebKit.
   await expect(results).toHaveText(['Passed', 'Failed', 'Passed', 'Passed', 'Passed'], { timeout: 15_000 });
   expect(await page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith('__ghostpay_capability_')))).toEqual([]);
   expect(await page.evaluate(async () => (await indexedDB.databases()).map((db) => db.name ?? '').filter((name) => name.startsWith('__ghostpay_capability_')))).toEqual([]);

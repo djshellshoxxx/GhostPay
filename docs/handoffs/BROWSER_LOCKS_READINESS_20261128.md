@@ -82,3 +82,20 @@ Implementation and local acceptance are complete for this bounded feature. Hoste
 The inventory covered 176 open PRs before this PR was created. #766's `ControlTip` wrappers are separate from this change's `BrowserChecks` label/explanation maps. Preserve both workers' locale, security-key and ownership additions when composing them. The original #767 history is already retained here.
 
 No integration lock was acquired, no PR was merged into main, and no site was deployed. Integration still requires current-head checks, refreshed overlap review and the repository's integration-lock protocol.
+
+
+## Integration review — 2026-12-02 UTC (Claude Code lead `newghostpay-a5`)
+
+Head `72048e7c` merged #767's final head `2166116b` with ancestry; the stalled-digest browser test is #818's
+five-result adaptation. An independent AI-assisted read-only review (no tests run by the reviewer) of
+`apps/web` against main `0934ea09` reported no blocker or should-fix finding: deadline/abort paths clear their
+timers, a late digest or lock grant cannot relabel a settled result, pass requires the exact probe lock name and
+exclusive mode, the probe name cannot collide with `ghostpay:durable-wallet-attempts:v1`, and all three
+`app.checks.locks*` keys exist in en/es/ja/ar and in `securityKeys.ts`.
+
+Fixed: the first stalled-digest e2e assertion now allows 15 s (5 s deadline plus a real IndexedDB round trip on
+WebKit). Accepted nits, not release-blocking: two "late reply does not relabel" unit assertions re-read an already
+returned array and the in-callback abort guard is unobservable; `src/test/locks.ts` calls callbacks without a
+`Lock`, so a jsdom render of the real component would show Web Locks as failed (no current assertion depends on
+it); a `SecurityError` rejection reports fail rather than unavailable, as specified; `privacy.html` does not list
+the temporary lock, which persists nothing.
