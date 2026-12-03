@@ -5604,3 +5604,12 @@ each merged change; no stopped-product activation, deployment, live RPC or real-
 Worker W-J, branch `salvage/misc-security-20261203`, base `09af80e3412f94eda138c331cc270cfe7b6de1aa`. Own only
 `scripts/automation/integration-lock.mjs`, `scripts/tests/integration-lock.test.mjs` and one Pay.test.tsx case. Draft PR
 #837; lead alone merges and never touches the real lock ref from this work.
+# Stacked-PR residue salvage — 2026-12-03 UTC
+
+Worker: Claude cloud salvage session on `salvage/stacked-residue-20261203` from main `09af80e3412f94eda138c331cc270cfe7b6de1aa`.
+Draft PR only: no merge, no PR closure, no integration lock.
+Owned paths: `apps/web/src/lib/scannerCore{,.test}.ts` (unsupported-scheme skip only), `apps/web/src/lib/pay.ts` (permit
+`nonce` word check only), the new `apps/web/src/lib/pay.permitNonce.test.ts`, the fuzz block in
+`apps/web/src/AppShell.idleClock.test.tsx`, `docs/handoffs/STACKED_RESIDUE_MAP_20261203.md` and this entry.
+Acceptance: each source fix has a regression test that fails on main and passes here. Every other residue item is routed
+to its owner or recorded as out of scope in the map. No stopped-product, dependency, contract or workflow change.
