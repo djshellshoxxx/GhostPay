@@ -191,6 +191,8 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
   const [unlocking, setUnlocking] = useState(false);
   const [phase, setPhase] = useState<Phase>('input');
   const [useDelay, setUseDelay] = useState(false);
+  // A revoke in flight: no Prepare may read the allowance it is about to change (bug hunt #4 follow-up).
+  const revoking = useRef(false);
   const [useBuffer, setUseBuffer] = useState(false);
   const [bufferQuote, setBufferQuote] = useState<BufferQuote | undefined>(undefined);
   // Spec 04: after a signed permit was refused, the next (user-pressed) Prepare uses a one-time approval.
@@ -993,6 +995,7 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
 
   const onPrepare = (): void => {
     if (wallet === undefined || ctx === undefined || parsed === undefined || ctx.review.invoice !== parsed.invoice) return;
+    if (revoking.current) return;
     if (requestedInvoice === parsed.invoice) return;
     const revision = flowRevision.current;
     let privacyScope;
@@ -1222,6 +1225,10 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
     const isCurrent = (): boolean => viewMatches(privacyScope) && flowRevision.current === revision && latest.current.parsed?.invoice === invoice && latest.current.ctx?.review.invoice === invoice;
     const scopedStatus = (message: string, outcome?: TransactionOutcome): void => { if (isCurrent()) setStatus(outcome?.message ?? message); };
     const connection = captureConnection();
+    if (revoking.current || phase === 'waiting') return;
+    // With a prepared payment the preview returns; after a dropped stale build, the review or Prepare step it came from.
+    const resumePhase: Phase = built !== undefined ? 'prepared' : phase === 'review' ? 'review' : 'ready';
+    revoking.current = true;
     setError(undefined);
     setPhase('busy');
     void (async () => {
@@ -1246,9 +1253,10 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
         if (!isCurrent()) return;
         setError(captureUserMessage(e));
       } finally {
+        revoking.current = false;
         if (isCurrent()) {
           setStatus('');
-          setPhase('prepared');
+          setPhase(resumePhase);
         }
       }
     })();
@@ -1618,7 +1626,7 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
         // After a stale prepared payment was dropped (bug hunt #4), a confirmed approval stays revocable until the payer
         // prepares again, also when the invoice then expires.
         <div className="panel">
-          <p>{t('pay.approval.now', { granted: formatUnits(granted, decimals), symbol })} <button type="button" className="btn" onClick={onRevoke} disabled={!online || phase === 'busy'}>{t('pay.approval.revoke')}</button></p>
+          <p>{t('pay.approval.now', { granted: formatUnits(granted, decimals), symbol })} <button type="button" className="btn" onClick={onRevoke} disabled={!online || phase === 'busy' || phase === 'waiting'}>{t('pay.approval.revoke')}</button></p>
         </div>
       )}
 
