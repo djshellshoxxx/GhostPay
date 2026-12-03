@@ -131,6 +131,8 @@ export class SyncedPool {
     let additions = 0;
     let previous: PoolEvt | undefined;
     for (const e of sorted) {
+      // Without this, a number and a bigint at the same block compare unequal and pass the duplicate-position check.
+      if (typeof e.blockNumber !== 'bigint') fail('INVALID_INPUT', 'invalid event block number');
       if (e.blockNumber <= this.lastBlock) fail('INVALID_INPUT', 'event at or below last synced block');
       if (e.blockNumber > toBlock) fail('INVALID_INPUT', 'event above requested end block');
       if (!Number.isSafeInteger(e.logIndex) || e.logIndex < 0) fail('INVALID_INPUT', 'invalid event log index');
@@ -140,6 +142,11 @@ export class SyncedPool {
       if (e.kind === 'deposit' || e.kind === 'withdraw') {
         assertField(e.kind === 'deposit' ? e.commitment : e.newCommitment, 'leaf');
         additions++;
+      } else if (e.kind === 'ragequit') {
+        // Change-index checks hash every ragequit; one unreduced value would block later withdrawals.
+        assertField(e.commitment, 'ragequit commitment');
+        assertField(e.label, 'ragequit label');
+        assertField(e.value, 'ragequit value');
       }
     }
     if (this.tree.size + additions > 2 ** MAX_TREE_DEPTH) fail('INVALID_INPUT', 'tree full');

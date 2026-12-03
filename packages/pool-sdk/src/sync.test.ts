@@ -258,6 +258,25 @@ describe('syncPool', () => {
     expect(s.events).toEqual([initial, next]);
     expect(s.tree.size).toBe(2);
   });
+  it.each([
+    ['number block at a bigint duplicate position', [
+      { ...foreignDeposit(3, 5n), kind: 'ragequit' as const, logIndex: 0 },
+      { ...foreignDeposit(3, 5n), kind: 'ragequit' as const, logIndex: 0, blockNumber: 5 as unknown as bigint },
+    ]],
+    ['number block alone', [{ ...foreignDeposit(3, 5n), blockNumber: 5 as unknown as bigint }]],
+    ['unreduced ragequit value', [{ ...foreignDeposit(3, 5n), kind: 'ragequit' as const, value: SNARK_SCALAR_FIELD }]],
+    ['unreduced ragequit label', [{ ...foreignDeposit(3, 5n), kind: 'ragequit' as const, label: SNARK_SCALAR_FIELD }]],
+    ['unreduced ragequit commitment', [{ ...foreignDeposit(3, 5n), kind: 'ragequit' as const, commitment: SNARK_SCALAR_FIELD }]],
+  ] as const)('rejects a malformed event (%s) before mutation', (_name, bad) => {
+    const initial = foreignDeposit(1, 3n);
+    const next = foreignDeposit(2, 4n);
+    const s = synced([initial], 3n);
+    const root = s.tree.root();
+    expect(() => s.append([...bad, next], 5n)).toThrow(PoolSdkError);
+    expect(s.events).toEqual([initial]);
+    expect(s.tree.root()).toBe(root);
+    expect(s.lastBlock).toBe(3n);
+  });
   it('allows distinct positions in the same block and reused log indexes in different blocks', () => {
     const first = foreignDeposit(1, 4n);
     const second = foreignDeposit(2, 4n);

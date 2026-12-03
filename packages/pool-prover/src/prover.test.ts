@@ -69,6 +69,19 @@ describe('prove', () => {
     expect(await code(prove(req(), { loader, engine: engine({ fullProve: () => Promise.resolve({ proof, publicSignals: sig(4) }) }) }))).toBe('BAD_PROOF');
     expect(await code(prove(req({ kind: 'commitment' }), { loader, engine: engine({ fullProve: () => Promise.resolve({ proof, publicSignals: sig(4) }) }) }))).toBe('ok');
   });
+  it('refuses unreduced public signals and proof coordinates without expectedSignals', async () => {
+    const r = 21888242871839275222246405745257275088548364400416034343698204186575808495617n;
+    const q = 21888242871839275222246405745257275088696311157297823662689037894645226208583n;
+    const run = (out: unknown) => code(prove(req({ kind: 'commitment' }), { loader, engine: engine({ fullProve: () => Promise.resolve(out as never) }) }));
+    // Largest reduced values are accepted.
+    expect(await run({ proof: { ...proof, pi_a: [String(q - 1n), '2', '1'] }, publicSignals: [String(r - 1n), '0', '0', '0'] })).toBe('ok');
+    // Scalar-field modulus, a 78-digit value and a base-field modulus are refused.
+    expect(await run({ proof, publicSignals: [String(r), '0', '0', '0'] })).toBe('BAD_PROOF');
+    expect(await run({ proof, publicSignals: ['9'.repeat(78), '0', '0', '0'] })).toBe('BAD_PROOF');
+    expect(await run({ proof: { ...proof, pi_a: [String(q), '2', '1'] }, publicSignals: sig(4) })).toBe('BAD_PROOF');
+    expect(await run({ proof: { ...proof, pi_b: [['1', '2'], [String(q), '4'], ['1', '0']] }, publicSignals: sig(4) })).toBe('BAD_PROOF');
+    expect(await run({ proof: { ...proof, pi_c: ['5', '9'.repeat(78), '1'] }, publicSignals: sig(4) })).toBe('BAD_PROOF');
+  });
   it('default engine rejects garbage artifacts as PROVE_FAILED', async () => {
     expect(await code(prove(req(), { loader }))).toBe('PROVE_FAILED');
   });

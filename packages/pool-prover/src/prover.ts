@@ -163,11 +163,15 @@ export function validateProveRequest(req: ProveRequest): void {
   if (req.kind !== 'withdraw' && req.kind !== 'commitment') throw new ProverError('BAD_REQUEST', 'unknown circuit');
 }
 
-function isDecimalVector(value: unknown, length: number): value is string[] {
+/** BN254 scalar field (public signals) and base field (proof coordinates). Values must be canonical and reduced. */
+const SCALAR_FIELD = 21888242871839275222246405745257275088548364400416034343698204186575808495617n;
+const BASE_FIELD = 21888242871839275222246405745257275088696311157297823662689037894645226208583n;
+
+function isDecimalVector(value: unknown, length: number, modulus: bigint): value is string[] {
   if (!Array.isArray(value) || value.length !== length) return false;
   // for..of also visits sparse entries, unlike Array.every.
   for (const item of value as unknown[]) {
-    if (typeof item !== 'string' || !/^(0|[1-9][0-9]{0,77})$/.test(item)) return false;
+    if (typeof item !== 'string' || !/^(0|[1-9][0-9]{0,76})$/.test(item) || BigInt(item) >= modulus) return false;
   }
   return true;
 }
@@ -175,9 +179,9 @@ function isDecimalVector(value: unknown, length: number): value is string[] {
 function isProof(p: unknown): p is Groth16Proof {
   if (typeof p !== 'object' || p === null) return false;
   const o = p as Record<string, unknown>;
-  return isDecimalVector(o['pi_a'], 3) && isDecimalVector(o['pi_c'], 3) &&
+  return isDecimalVector(o['pi_a'], 3, BASE_FIELD) && isDecimalVector(o['pi_c'], 3, BASE_FIELD) &&
     Array.isArray(o['pi_b']) && o['pi_b'].length === 3 &&
-    [...o['pi_b'] as unknown[]].every((row) => isDecimalVector(row, 2)) &&
+    [...o['pi_b'] as unknown[]].every((row) => isDecimalVector(row, 2, BASE_FIELD)) &&
     (o['protocol'] === undefined || o['protocol'] === 'groth16') &&
     (o['curve'] === undefined || o['curve'] === 'bn128');
 }
@@ -186,7 +190,7 @@ function isProof(p: unknown): p is Groth16Proof {
 export function readProveResult(value: unknown, kind: CircuitKind, expectedSignals?: readonly string[]): ProveResult {
   if (typeof value !== 'object' || value === null) throw new ProverError('BAD_PROOF', 'prover output has an unexpected shape');
   const out = value as Record<string, unknown>;
-  if (!isProof(out['proof']) || !isDecimalVector(out['publicSignals'], PUBLIC_SIGNAL_COUNT[kind])) {
+  if (!isProof(out['proof']) || !isDecimalVector(out['publicSignals'], PUBLIC_SIGNAL_COUNT[kind], SCALAR_FIELD)) {
     throw new ProverError('BAD_PROOF', 'prover output has an unexpected shape');
   }
   const publicSignals = [...out['publicSignals']];

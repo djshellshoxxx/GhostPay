@@ -8,3 +8,4 @@
 5. `snarkjs` has no type declarations; `src/snarkjs.d.ts` declares only the two functions used.
 6. The browser entry fetches only same-origin HTTPS/loopback HTTP artifacts and resolves relative paths against its own URL. Node callers retain the existing filesystem loader. The shared module still contains a dynamic Node filesystem import; successful Vite bundling does not mean that import has been removed from the module graph.
 7. The client defaults to a two-minute deadline and terminates its dedicated worker on all terminal paths. Callers can choose a longer bounded deadline. Cancellation does not erase caller-owned witness inputs or prove physical memory erasure.
+8. Transport-shape checks (`readProveResult`) require public signals below the BN254 scalar field and proof coordinates below the base field, so an unreduced worker or engine reply is refused even when the caller supplies no `expectedSignals`. This is still not cryptographic verification.
