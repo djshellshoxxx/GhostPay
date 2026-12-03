@@ -2017,6 +2017,7 @@
     "error.txGuard.reviewFailed": "Bloqueado antes de firmar: no se pudo ejecutar la revisión de seguridad ({code}).",
     "error.sweep.excessiveFee": "Bloqueado antes de firmar: la comisión de red, incluida la comisión de datos de L1, superaría el {maximum} % del importe movido.",
     "error.settingsExchange.invalid": "Esta no es una transferencia de ajustes no secretos compatible.",
+    "error.settingsExchange.websocketRpc": "Esta transferencia incluye una dirección RPC WebSocket (wss:// o ws://), que esta aplicación no puede usar. Las direcciones RPC deben empezar por https://. No se ha aplicado nada.",
     "error.sellerPairing.invalid": "Esta no es una configuración pública de vendedor compatible.",
     "error.keystore.fileTooLarge": "El archivo del almacén de claves supera el tamaño máximo admitido.",
     "error.keystore.invalidKeys": "El almacén de claves descifrado contiene claves de vendedor no válidas.",

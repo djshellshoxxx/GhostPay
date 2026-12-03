@@ -21,7 +21,7 @@ export interface SharedSettings {
 export const SETTINGS_EXCHANGE_FORMAT = 'ghostpay-settings';
 export const SETTINGS_EXCHANGE_VERSION = 1;
 export const MAX_SETTINGS_EXCHANGE_BYTES = 4096;
-export type SettingsExchangeErrorCode = 'INVALID_SETTINGS_EXCHANGE' | 'SETTINGS_DELAY_RANGE' | 'SETTINGS_EXCHANGE_TOO_LARGE';
+export type SettingsExchangeErrorCode = 'INVALID_SETTINGS_EXCHANGE' | 'SETTINGS_DELAY_RANGE' | 'SETTINGS_EXCHANGE_TOO_LARGE' | 'SETTINGS_RPC_SCHEME';
 export class SettingsExchangeError extends TypeError {
   public constructor(public readonly code: SettingsExchangeErrorCode = 'INVALID_SETTINGS_EXCHANGE') {
     super(`Settings exchange validation failed (${code}).`);
@@ -139,6 +139,19 @@ function checkedUrl(raw: unknown, validate: (url: string) => string, protocols: 
   return floorUrl(normalized, protocols, allowQuery);
 }
 
+/**
+ * RPC endpoints are https only: no RPC transport speaks WebSocket (chain-adapters DEVIATIONS #19). A `ws:`/`wss:` entry
+ * refuses the whole transfer with its own code, whatever the injected validator allows, so an importer can say why and
+ * nothing is applied. Stored legacy entries are handled by the app's settings loader, not here.
+ */
+const RPC_PROTOCOLS: readonly string[] = ['https:'];
+function rejectWebSocketRpc(raw: unknown): void {
+  if (typeof raw !== 'string') return;
+  let u: URL;
+  try { u = new URL(raw); } catch { return; }
+  if (u.protocol === 'wss:' || u.protocol === 'ws:') throw new SettingsExchangeError('SETTINGS_RPC_SCHEME');
+}
+
 function chainMap(value: unknown, options: DeviceSettingsOptions): Record<string, string> {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) throw new SettingsExchangeError();
   const entries = Object.entries(value as Record<string, unknown>);
@@ -147,7 +160,8 @@ function chainMap(value: unknown, options: DeviceSettingsOptions): Record<string
   const checked: [number, string][] = entries.map(([key, url]) => {
     const id = Number(key);
     if (!CHAIN_KEY.test(key) || !Number.isSafeInteger(id) || !allowed.has(id)) throw new SettingsExchangeError();
-    return [id, checkedUrl(url, options.validateRpcUrl, ['https:', 'wss:'], true)];
+    rejectWebSocketRpc(url);
+    return [id, checkedUrl(url, options.validateRpcUrl, RPC_PROTOCOLS, true)];
   });
   const out: Record<string, string> = {};
   for (const [id, url] of checked.sort((a, b) => a[0] - b[0])) out[String(id)] = url;

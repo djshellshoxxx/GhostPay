@@ -2017,6 +2017,7 @@
     "error.txGuard.reviewFailed": "Blocked before signing: the safety review could not run ({code}).",
     "error.sweep.excessiveFee": "Blocked before signing: the network fee, including the L1 data fee, would be more than {maximum} % of the amount moved.",
     "error.settingsExchange.invalid": "This is not a supported nonsecret settings transfer.",
+    "error.settingsExchange.websocketRpc": "This transfer includes a WebSocket (wss:// or ws://) RPC address, which this app cannot use. RPC addresses must start with https://. Nothing was applied.",
     "error.sellerPairing.invalid": "This is not a supported public seller config.",
     "error.keystore.fileTooLarge": "The keystore file exceeds the supported size limit.",
     "error.keystore.invalidKeys": "The decrypted keystore contains invalid seller keys.",

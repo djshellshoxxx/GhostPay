@@ -2017,6 +2017,7 @@
     "error.txGuard.reviewFailed": "署名前にブロックしました: 安全確認を実行できませんでした（{code}）。",
     "error.sweep.excessiveFee": "署名前にブロックしました: L1 データ手数料を含むネットワーク手数料が、移動する金額の {maximum} % を超えます。",
     "error.settingsExchange.invalid": "これは対応している非秘密の設定転送ではありません。",
+    "error.settingsExchange.websocketRpc": "この転送には、このアプリで使えない WebSocket（wss:// または ws://）の RPC アドレスが含まれています。RPC アドレスは https:// で始まる必要があります。何も適用されていません。",
     "error.sellerPairing.invalid": "これは対応している公開販売者設定ではありません。",
     "error.keystore.fileTooLarge": "キーストアファイルが対応サイズの上限を超えています。",
     "error.keystore.invalidKeys": "復号したキーストアに無効な販売者キーが含まれています。",

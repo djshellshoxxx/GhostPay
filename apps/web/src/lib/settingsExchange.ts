@@ -17,7 +17,9 @@ function localized<T>(operation: () => T, fallback: 'error.settingsExchange.inva
   catch (error) {
     if (error instanceof SettingsExchangeError) {
       throw new UserFacingError({ key: error.code === 'SETTINGS_DELAY_RANGE' ? 'error.settings.delayRangeMustBeWholeSecondsMinimumAtMostMaximum'
-        : error.code === 'SETTINGS_EXCHANGE_TOO_LARGE' ? 'settings.exchange.tooLarge' : fallback });
+        : error.code === 'SETTINGS_EXCHANGE_TOO_LARGE' ? 'settings.exchange.tooLarge'
+          // A WebSocket RPC (wss:/ws:) refuses the whole transfer; nothing is applied (bug hunt 2026-12-03 #3).
+          : error.code === 'SETTINGS_RPC_SCHEME' ? 'error.settingsExchange.websocketRpc' : fallback });
     }
     throw error;
   }
@@ -244,4 +246,4 @@ export function applySettingsExchange(current: Settings, preview: SettingsExchan
   return next;
 }
 
-// i18n-use: error.settingsExchange.invalid error.settings.delayRangeMustBeWholeSecondsMinimumAtMostMaximum settings.exchange.tooLarge settings.exchange.exportFailed settings.exchange.applyFailed
+// i18n-use: error.settingsExchange.invalid error.settings.delayRangeMustBeWholeSecondsMinimumAtMostMaximum settings.exchange.tooLarge settings.exchange.exportFailed settings.exchange.applyFailed error.settingsExchange.websocketRpc

@@ -377,7 +377,17 @@ function SettingsExchangeSection({ onApplied }: { readonly onApplied: (next: Set
       </fieldset>
       {transfer !== undefined && <><QrFrame kind="device" text={transfer} caption={t('settings.exchange.title')} allowExport={!sections.some((x) => x === 'rpcUrls' || x === 'rpcUrlsSecondary' || x === 'relayerUrl')} /><button type="button" className="btn" onClick={() => { setTransfer(undefined); }}>{t('settings.exchange.hide')}</button></>}
       <CameraImporter label={t('settings.exchange.import')} scopeKey={s} onInputChange={discard} onText={(text, signal) => {
-        const incoming = parseSettingsExchange(text, chainIds);
+        let incoming;
+        try {
+          incoming = parseSettingsExchange(text, chainIds);
+        } catch (error) {
+          // A WebSocket RPC refuses the whole transfer; say why, since the importer only reports "unusable" (bug hunt #3).
+          if (!signal.aborted && error instanceof UserFacingError && error.translation?.key === 'error.settingsExchange.websocketRpc') {
+            setPreview(undefined);
+            setMessage({ kind: 'error', text: captureUserMessage(error) });
+          }
+          throw error;
+        }
         if (signal.aborted) return false;
         const next = previewSettingsExchange(app.settings, incoming, chainIds);
         setPreview(next); setSelection(defaultExchangeSelection(next)); setConfirming(false); setMessage(undefined); return true;

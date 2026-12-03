@@ -2017,6 +2017,7 @@
     "error.txGuard.reviewFailed": "تم الحظر قبل التوقيع: تعذّر تشغيل مراجعة الأمان ({code}).",
     "error.sweep.excessiveFee": "تم الحظر قبل التوقيع: ستتجاوز رسوم الشبكة، بما في ذلك رسوم بيانات L1، نسبة {maximum}% من المبلغ المنقول.",
     "error.settingsExchange.invalid": "هذا ليس نقل إعدادات غير سرية مدعومًا.",
+    "error.settingsExchange.websocketRpc": "يتضمن هذا النقل عنوان RPC من نوع WebSocket (wss:// أو ws://)، ولا يمكن لهذا التطبيق استخدامه. يجب أن تبدأ عناوين RPC بـ https://. لم يُطبَّق أي شيء.",
     "error.sellerPairing.invalid": "هذا ليس إعداد بائع عامًا مدعومًا.",
     "error.keystore.fileTooLarge": "يتجاوز ملف مخزن المفاتيح الحد الأقصى للحجم المدعوم.",
     "error.keystore.invalidKeys": "يحتوي مخزن المفاتيح بعد فك تشفيره على مفاتيح بائع غير صالحة.",

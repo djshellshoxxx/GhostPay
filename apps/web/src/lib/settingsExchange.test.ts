@@ -81,6 +81,15 @@ describe('settings exchange: parse', () => {
     expect(() => parseSettingsExchange(v2({ relayerUrl: 'https://r.example/?k=1' }), CHAINS)).toThrow(/not a supported/);
     expect(() => parseSettingsExchange(v2({ preferences: { ...PREFS, delayMinSec: 901 } }), CHAINS)).toThrow(/Delay range/);
   });
+  it.each(['rpcUrls', 'rpcUrlsSecondary'] as const)('refuses an imported wss/ws %s with a WebSocket-specific message (bug hunt #3)', (section) => {
+    const v2 = (settings: unknown): string => JSON.stringify({ format: 'ghostpay-settings', v: 2, settings });
+    for (const url of ['wss://a.example/ws', 'ws://localhost:8546/']) {
+      let caught: unknown;
+      try { parseSettingsExchange(v2({ [section]: { '84532': url } }), CHAINS); } catch (e) { caught = e; }
+      expect((caught as { translation?: { key?: string } } | undefined)?.translation?.key).toBe('error.settingsExchange.websocketRpc');
+      expect(String((caught as Error).message)).toMatch(/WebSocket .* Nothing was applied/);
+    }
+  });
 });
 
 describe('settings exchange: preview and apply', () => {

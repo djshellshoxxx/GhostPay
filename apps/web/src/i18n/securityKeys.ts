@@ -536,6 +536,7 @@ export const SECURITY_KEY_GROUPS = {
     'error.txGuard.reviewFailed',
     'error.sweep.excessiveFee',
     'error.settingsExchange.invalid',
+    'error.settingsExchange.websocketRpc',
     'error.sellerPairing.invalid',
     'error.keystore.fileTooLarge',
     'error.keystore.invalidFile',
