@@ -4,7 +4,7 @@ import { toHex } from './ecc.js';
 import { SilentPaymentError } from './errors.js';
 import { fakeTxid, p2wpkhInput } from './fixtures.testutil.js';
 import { generateSilentPaymentKeys } from './keys.js';
-import { silentPaymentAddress } from './labels.js';
+import { createLabelTable, silentPaymentAddress } from './labels.js';
 import { computeTransactionTweak, scanOutputsForTweak } from './receiver.js';
 import { seededRng } from './rng.testutil.js';
 import { createSilentPaymentOutputs } from './sender.js';
@@ -37,7 +37,7 @@ function received(amountSats: bigint): SpendableOutput {
   const tw = computeTransactionTweak([t.input]);
   if (tw === null) throw new Error('ineligible');
   const found = scanOutputsForTweak(
-    { scanSecret: wallet.scanSecret, spendPublicKey: wallet.spendPublicKey, labels: new Map() },
+    { scanSecret: wallet.scanSecret, spendPublicKey: wallet.spendPublicKey, labels: createLabelTable(wallet.scanSecret) },
     tw.tweak,
     outs.map((o) => o.xOnlyPublicKey),
   );
