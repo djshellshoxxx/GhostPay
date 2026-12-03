@@ -25,7 +25,7 @@ import { PERMIT_TYPES, eip712DomainSeparator, erc20MetadataAbi } from '@ghostpay
 import { privateKeyToAccount } from 'viem/accounts';
 import { encodeFunctionResult } from 'viem/utils';
 import { useAutoApprovedWalletDisclosures } from '../test/walletDisclosure';
-import { readAttempts } from '../lib/duplicateAttemptJournal';
+import { ATTEMPT_JOURNAL_KEY, readAttempts } from '../lib/duplicateAttemptJournal';
 
 beforeEach(() => {
   clearSession();
@@ -528,6 +528,39 @@ describe('Pay: sending', () => {
       prepareSpy.mockRestore();
       releasePreparation();
     }
+  });
+
+  // Salvaged-from: feature/ghostpay-retention-completion-20261120 (PR #326)
+  it('closes the included proof preview without changing the completed payment, receipt exports or attempt journal', async () => {
+    const wallet = new MockWallet();
+    const rpc = chainSeeing(wallet);
+    const user = await toPrepared(wallet, makeServices({ loadManifest: loaded(84532), createRpc: () => Promise.resolve(withManifestChain(rpc)) }));
+    await user.click(screen.getByRole('button', { name: 'Send payment in my wallet' }));
+    await screen.findByText(/Independently verified on your RPC/);
+    const journal = window.localStorage.getItem(ATTEMPT_JOURNAL_KEY);
+    expect(journal).not.toBeNull();
+    const requests = wallet.calls.slice();
+    const sent = wallet.sent;
+    await user.click(screen.getByRole('button', { name: 'Show proof QR' }));
+    expect(document.querySelector('[data-qr-kind="proof"]')).not.toBeNull();
+    const originalProof = screen.getByLabelText<HTMLTextAreaElement>('Proof of payment text').value;
+    await user.click(screen.getByRole('button', { name: 'Preview proof cleanup' }));
+    expect(screen.getByText('Payment proof previews to close: 1')).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Close previewed proofs' }));
+    expect(screen.queryByLabelText('Proof of payment text')).toBeNull();
+    expect(document.querySelector('[data-qr-kind="proof"]')).toBeNull();
+    expect(screen.getByText(/Independently verified on your RPC/)).toBeTruthy();
+    expect(screen.getByText(/included in block 100/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Download local receipt' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Copy proof JSON' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Download proof JSON' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Send payment in my wallet' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Prepare payment' })).toBeNull();
+    expect(window.localStorage.getItem(ATTEMPT_JOURNAL_KEY)).toBe(journal);
+    expect(wallet.sent).toBe(sent);
+    expect(wallet.calls).toEqual(requests);
+    await user.click(screen.getByRole('button', { name: 'Show proof QR' }));
+    expect(screen.getByLabelText<HTMLTextAreaElement>('Proof of payment text').value).toBe(originalProof);
   });
 
   it('shows decoded calldata, sends only after the explicit click, and reports an unverified result honestly (the RPC cannot see the transaction yet)', async () => {
