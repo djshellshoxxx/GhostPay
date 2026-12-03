@@ -162,7 +162,7 @@ export function testConfig(over: Partial<RelayerConfig> = {}): RelayerConfig {
     trustedProxies: [],
     allowFeeToHotKey: false,
     gas: { coverPercent: 100, maxMovePercent: 25, quoteCacheSeconds: 3 },
-    quoteTtlSeconds: 120,
+    quoteTtlSeconds: 60,
     minDeadlineSeconds: 30,
     maxDeadlineSeconds: 1800,
     rateLimit: { ipPerMinute: 600, ipBurst: 100, ownerPerMinute: 60, ownerBurst: 20, maxKeys: 100, saltRotationHours: 24, quoteGlobalPerMinute: 6000, quoteGlobalBurst: 1000, quoteGroupPerMinute: 6000, quoteGroupBurst: 1000 },

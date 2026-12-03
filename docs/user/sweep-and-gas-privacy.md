@@ -23,6 +23,8 @@ The Sweep page says that the payer can follow the sweep, warns about destination
 6. The stealth key is derived in memory only for the signature and never displayed or stored. Because it is signed inside the page, there is no wallet confirmation on this path: **a compromised page could sweep to an attacker.** The review is your only confirmation: read the destination and amount on screen before you sign.
 7. Keep the transaction hash and check it on a block explorer you trust.
 
+Before it signs a relayed sweep, the app also reads the relayer's public settings (`GET /v1/info`: the order-deadline window it accepts). That request carries no payment data. The app uses it to pick a deadline the relayer will accept, and it shortens its expiry margin for relayers whose quotes live less than a minute.
+
 ## What the relayer fee covers
 
 A relayer fee of `max(gas cost x 1.10, 0.50 %)`, capped at 3 %, is fixed inside your signature. The relayer cannot take more than you signed. See [Fees](fees.md). Tokens without permit (for example USDT) cannot use the relayer path; use the direct path or the payer's gas buffer.

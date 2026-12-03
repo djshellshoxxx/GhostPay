@@ -26,7 +26,7 @@ import { sweepFeeFields, sweepFeeReserve } from './opStackFee';
 import { TransactionOutcomeError } from './transactionOutcome';
 import { buildPermit } from './pay';
 import type { MessageKey } from '../i18n/catalog';
-import { RelayerRefusedError, requestQuote, submitSweep, type FetchFn, type RelayerQuote } from './relayerClient';
+import { RelayerRefusedError, requestDeadlineWindow, requestQuote, submitSweep, type FetchFn, type RelayerQuote } from './relayerClient';
 import { captureSessionGuard, withSessionSecrets } from './session';
 import { DIRECT_MAX_FEE_SHARE_BPS, guardTx, guardTypedData, reportsRevert, reviewPolicy, simulateCall, type Simulation } from './txGuard';
 
@@ -105,6 +105,26 @@ export interface SweepQuoteView {
 /** Keep a quote from expiring while the local signatures are assembled or the relay request is posted. */
 export const SWEEP_QUOTE_EXPIRY_SAFETY_SECONDS = 30;
 
+/** The deadline a relayed order asks for when the relayer publishes no window: 20 minutes. */
+export const RELAYED_ORDER_DEADLINE_SECONDS = 20 * 60;
+
+/**
+ * Margin before expiry at which a quote is no longer signed: {@link SWEEP_QUOTE_EXPIRY_SAFETY_SECONDS}, or half the quote's
+ * own lifetime when that is shorter, so a relayer with a 10 to 30 second quote TTL still leaves time to sign.
+ */
+export function quoteExpiryMargin(quote: { readonly expiresAt: number; readonly receivedAt?: number }): number {
+  if (quote.receivedAt === undefined) return SWEEP_QUOTE_EXPIRY_SAFETY_SECONDS;
+  const lifetime = quote.expiresAt - quote.receivedAt;
+  return Math.min(SWEEP_QUOTE_EXPIRY_SAFETY_SECONDS, Math.max(3, Math.floor(lifetime / 2)));
+}
+
+/** Seconds from now for the order deadline: 20 minutes, moved inside the relayer's published window (with slack at both ends). */
+export function relayedDeadlineSeconds(window?: { readonly min: number; readonly max: number }): number {
+  if (window === undefined) return RELAYED_ORDER_DEADLINE_SECONDS;
+  const slack = Math.min(60, Math.floor((window.max - window.min) / 4));
+  return Math.min(Math.max(RELAYED_ORDER_DEADLINE_SECONDS, window.min + slack), window.max - slack);
+}
+
 function assertRelayerQuote(
   quote: RelayerQuote,
   manifest: DeploymentManifest,
@@ -112,7 +132,7 @@ function assertRelayerQuote(
   nowSeconds: number,
 ): void {
   if (!Number.isSafeInteger(nowSeconds) || nowSeconds < 0) throw new UserFacingError({ key: 'error.sweep.theLocalClockIsInvalidRefusingToSignASweep' });
-  if (quote.expiresAt <= nowSeconds + SWEEP_QUOTE_EXPIRY_SAFETY_SECONDS) {
+  if (quote.expiresAt <= nowSeconds + quoteExpiryMargin(quote)) {
     throw new UserFacingError({ key: 'error.sweep.theRelayerQuoteHasExpiredOrIsAboutToRequest' });
   }
   if (getAddress(quote.feeTo) !== getAddress(manifest.feeRecipient)) {
@@ -145,7 +165,7 @@ export async function getSweepQuote(
   if (quote.expiresAt <= nowSeconds) throw new UserFacingError({ key: 'error.sweep.theRelayerQuoteHasAlreadyExpired' });
   if (quote.feeTo === target.owner || quote.feeTo === destination) throw new UserFacingError({ key: 'error.sweep.theRelayerFeeAddressIsUnacceptable' });
   if (quote.feeTo !== getAddress(feeRecipient)) throw new UserFacingError({ key: 'error.sweep.theRelayerFeeAddressDoesNotMatchTheDeploymentFee' });
-  return { quote, net: amount - quote.fee };
+  return { quote: { ...quote, receivedAt: nowSeconds }, net: amount - quote.fee };
 }
 
 export interface RelayedSweepInput {
@@ -185,9 +205,13 @@ export async function relayedSweep(i: RelayedSweepInput): Promise<string> {
   const assertCurrent = (): void => { assertSessionUnchanged(); i.assertReviewCurrent?.(); };
   // A loaded session does not authorize a review that the user has since changed or cancelled.
   assertCurrent();
+  // The relayer publishes the order-deadline window it enforces; a fixed 20 minutes is refused by a narrower config.
+  const window = await requestDeadlineWindow(i.relayerUrl, i.fetchFn);
+  assertCurrent();
+  checkQuote();
   const secret = deriveVerifiedSweepKey(i.target);
   try {
-    const deadline = BigInt(readNow() + 20 * 60);
+    const deadline = BigInt(readNow() + relayedDeadlineSeconds(window));
     const order: SweepOrder = {
       token: i.target.token,
       owner: i.target.owner,

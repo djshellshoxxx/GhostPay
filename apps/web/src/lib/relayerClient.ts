@@ -9,6 +9,8 @@ export interface RelayerQuote {
   readonly feeTo: Address;
   readonly expiresAt: number;
   readonly quoteToken: string;
+  /** Local clock seconds when the quote was received; lets the signer size its expiry margin to the quote's own lifetime. */
+  readonly receivedAt?: number;
 }
 
 export interface QuoteRequest {
@@ -115,16 +117,16 @@ async function readBoundedResponse(res: Response): Promise<string> {
   }
 }
 
-async function post(base: string, path: string, body: unknown, fetchFn: FetchFn): Promise<unknown> {
+async function post(base: string, path: string, body: unknown, fetchFn: FetchFn, method: 'POST' | 'GET' = 'POST'): Promise<unknown> {
   const ctl = new AbortController();
   const timer = setTimeout(() => {
     ctl.abort();
   }, TIMEOUT_MS);
   try {
     const res = await fetchFn(`${base}${path}`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', accept: 'application/json' },
-      body: JSON.stringify(body, (_k, v: unknown) => (typeof v === 'bigint' ? v.toString() : v)),
+      method,
+      headers: method === 'POST' ? { 'content-type': 'application/json', accept: 'application/json' } : { accept: 'application/json' },
+      ...(method === 'POST' ? { body: JSON.stringify(body, (_k, v: unknown) => (typeof v === 'bigint' ? v.toString() : v)) } : {}),
       credentials: 'omit',
       redirect: 'error',
       referrerPolicy: 'no-referrer',
@@ -202,3 +204,28 @@ export async function submitSweep(base: string, s: SweepSubmission, fetchFn: Fet
 }
 
 // i18n-use: error.relayerClient.theRelayerResponseWasTooLargeAndWasIgnored error.relayerClient.theRelayerReturnedAnInvalidResponse error.relayerClient.couldNotReachTheRelayer error.relayerClient.theRelayerReturnedAnInvalidFee error.relayerClient.theRelayerReturnedAnInvalidFeeAddress error.relayerClient.theRelayerReturnedAnInvalidExpiry error.relayerClient.theRelayerReturnedAnInvalidQuoteToken error.relayerClient.theRelayerReturnedAnInvalidTransactionHash error.relayerClient.theRelayerRefusedTheRequest error.relayerClient.theRelayerRefusedTheRequestWithCode
+
+/** The order-deadline window a relayer accepts, in seconds from now. */
+export interface DeadlineWindow {
+  readonly min: number;
+  readonly max: number;
+}
+
+/**
+ * GET /v1/info, reduced to the deadline window (`feePolicy.deadlineWindowSeconds`). A public configuration read that
+ * carries no payment data. Anything unreadable or implausible is `undefined`: the caller then keeps its default, and a
+ * relayer that still disagrees refuses the order before broadcast.
+ */
+export async function requestDeadlineWindow(base: string, fetchFn: FetchFn = (u, i) => fetch(u, i)): Promise<DeadlineWindow | undefined> {
+  try {
+    const feePolicy = obj(obj(await post(base, '/v1/info', undefined, fetchFn, 'GET'))['feePolicy']);
+    const w = obj(feePolicy['deadlineWindowSeconds']);
+    const min = w['min'];
+    const max = w['max'];
+    if (typeof min !== 'number' || typeof max !== 'number' || !Number.isSafeInteger(min) || !Number.isSafeInteger(max)) return undefined;
+    if (min < 1 || max > 86_400 || min >= max) return undefined;
+    return { min, max };
+  } catch {
+    return undefined;
+  }
+}
