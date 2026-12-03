@@ -39,6 +39,12 @@ Use these stable names as the required status checks:
 - `contracts` aggregates `contracts-test`, `contracts-coverage`, `contracts-static`, `contracts-slither`, `contracts-extra`.
 - `secrets-and-egress` is standalone and runs on drafts too.
 
+Branch protection for `main` (decision D11a, applied by the lead; as of 2026-12-03 `main` has no protection and no
+rulesets): require exactly `typescript`, `browser`, `contracts` and `secrets-and-egress`, each with the expected source set
+to GitHub Actions (app id 15368), so a commit status posted under the same context by anything else cannot satisfy it.
+Also require branches to be up to date before merging, and allow no bypass. Do not require matrix leg names
+(`e2e (lean)`, `ts-test (web)`, …): they skip on drafts and a skipped required check counts as passing.
+
 The aggregate gates run with `if: always()`. They fail when the `changes` job did not succeed, on a draft, and on any
 needed job that ended as `failure`, `cancelled` or an unknown result. `skipped` is accepted only on a docs-only run.
 
@@ -52,7 +58,8 @@ every result is useful. Locally: `bash scripts/integration/run-all.sh up && bash
 
 Publishing is `workflow_dispatch` only, main ref only, behind the `github-pages` environment. Nothing deploys
 automatically. Build and acceptance validation runs on pushes to `main` that touch its paths; it no longer runs on pull
-requests (D-CI2 d2), where `ci.yml` covers the same typecheck, lint, unit and browser tests. The build
+requests (D-CI2 d2). Its fast tooling tests (`node --test scripts/pages/*.test.mjs`) moved into `ci.yml` `ts-check`; the
+Pages build, site verification and the Pages artifact on anvil now run only after merge (see the accepted gaps below). The build
 job rebuilds `apps/web`, runs the bundle scan, and checks the CSP meta and the absence of source maps before upload.
 
 ## Contract analysis (`contract-analysis.yml`)
@@ -105,5 +112,24 @@ locally: it exits 0 on the fixed tree and exits 1 (ELSPROBLEMS, invalid `zod@4.6
 | `pages.yml` | not run | push to `main` on its paths (validation only), manual (publish) |
 | `integration.yml`, `mobile-browser-qualification.yml`, `contract-analysis.yml`, `hosting-kit.yml` | non-draft only; each is the only PR gate for its own paths | unchanged (nightly, `main`, manual or `workflow_call`) |
 
-Runs on `main` are never cancelled. These workflows are not required checks.
+Runs on `main` are never cancelled. Path-filtered workflows cannot be required checks, so these are **advisory**: a
+ready PR can merge while one is red or still running.
+
+`ci.yml` `ts-check` (fast lane, every PR) now also runs the two fast checks that used to run only in the moved workflows:
+`node --test scripts/pages/*.test.mjs` and `npm run test:compiled -w @ghostpay/cli`.
+
+**Accepted gaps (owner decision D-CI2 d2): coverage that now runs only after merge to `main` or on dispatch.**
+
+- `cli-operator.yml`: the macOS and Windows CLI legs, the CLI bundle build test (`npm run test:cli-build`) and the CLI
+  workspace tests on all three platforms.
+- `pages.yml`: the Pages build (`scripts/pages/build-pages.sh`), independent site verification, the uploaded-archive
+  verification and the Pages artifact on anvil (`scripts/beta/browser-devnet.sh`).
+- `beta-acceptance.yml`: the library devnet journey (`scripts/devnet/e2e.mjs`), the CLI devnet journey and the browser
+  journey on anvil.
+
+To qualify one of these before merging, dispatch the workflow on the PR branch.
+
+Known flake (pre-existing, not changed here): `scripts/testnet/verify-sources.test.mjs` "valid manifest: confirmed run
+invokes forge with plain args" can exit 127 under the parallel scripts run. One observed cause is `cast: command not
+found` on a machine without Foundry on PATH.
 

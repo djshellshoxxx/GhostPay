@@ -65,6 +65,13 @@ test('every ci.yml job is classified, and only the fast lane runs on a draft', (
   }
   for (const id of ['ts-typecheck', 'ts-lint', 'ts-check']) assert.equal(ifOf(jobs[id]), "needs.changes.outputs.code == 'true'", `${id} stays in the fast lane`);
   assert.equal(ifOf(jobs['secrets-and-egress']), undefined, 'secrets-and-egress is never gated');
+  // The fast PR-only checks of the workflows moved off pull requests still run on every PR, after the build.
+  const check = jobs['ts-check'];
+  const build = check.indexOf('- run: npm run build\n');
+  for (const command of ['node --test scripts/pages/*.test.mjs', 'npm run test:compiled -w @ghostpay/cli']) {
+    assert.ok(check.indexOf(`run: ${command}\n`) > build && build > 0, `ts-check runs ${command} after npm run build`);
+    assert.ok(read(`.github/workflows/${command.includes('pages') ? 'pages' : 'cli-operator'}.yml`).includes(command), `${command} is the same command as its source workflow`);
+  }
   assert.deepEqual(needsOf(jobs['secrets-and-egress']), []);
 });
 

@@ -130,6 +130,12 @@ jobs:
         run: node --test examples/merchant-checkout/money.test.mjs examples/pos-terminal/parity.test.mjs examples/pos-terminal/session.test.mjs
       - name: Locale catalog completeness and template safety
         run: node scripts/i18n/check.mjs
+      # Fast checks that ran only in pages.yml and cli-operator.yml before those moved off pull requests (D-CI2 d2).
+      # They need only the build above (about 2 s and 50 s).
+      - name: Pages tooling tests
+        run: node --test scripts/pages/*.test.mjs
+      - name: Compiled CLI binary, operator and build-info tests
+        run: npm run test:compiled -w @ghostpay/cli
       - run: npm audit --omit=dev --audit-level=high
 
   # Every test workspace runs once. Keep the expensive FHE stress suite independent and split the
