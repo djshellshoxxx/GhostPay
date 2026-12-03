@@ -21,7 +21,7 @@ import { captureSessionGuard, revealViewingKey, subscribeSession } from '../lib/
 import { recordFromObservedMatch } from '../lib/reconciliationLedger';
 import { subscribeAppLock } from '../lib/appLock';
 import { createCurrentReconciliationVault } from '../lib/reconciliationVault';
-import { fitPrivateScanState, PRIVATE_SCAN_MAX_ROUTER_ONLY, ScanStateError, type PrivateScanScope, type PrivateScanState, type PrivateScanVault } from '../lib/privateScanStore';
+import { fitPrivateScanState, PRIVATE_SCAN_MAX_MATCHES, PRIVATE_SCAN_MAX_ROUTER_ONLY, ScanStateError, type PrivateScanScope, type PrivateScanState, type PrivateScanVault } from '../lib/privateScanStore';
 import { openCurrentPrivateScanVault, subscribePrivateScanInvalidation } from '../lib/privateScanLifecycle';
 import { indexedDbRefused } from '../lib/browserChecks';
 import { loadSettings, SETTINGS_KEY } from '../lib/settings';
@@ -69,6 +69,7 @@ const PRIVATE_SCAN_STATUS_KEYS = {
   completed: 'scan.checkpoint.completed', failed: 'scan.checkpoint.failed', invalidated: 'scan.checkpoint.invalidated',
 } as const;
 // Session-only scans save nothing: they never show saved-history or checkpoint wording.
+// i18n-use: scan.sessionOnly.backlog scan.sessionOnly.limitReached
 // i18n-use: scan.sessionOnly.notStarted scan.sessionOnly.scanning scan.sessionOnly.completed scan.sessionOnly.stopped scan.sessionOnly.failed
 const SESSION_ONLY_STATUS_KEYS = {
   loading: 'scan.checkpoint.loading', notStarted: 'scan.sessionOnly.notStarted', interrupted: 'scan.sessionOnly.stopped',
@@ -156,6 +157,8 @@ export function Scan(): ReactNode {
   // This browser refuses IndexedDB outright (e.g. a private window that blocks site storage): scans run for this page
   // only and save nothing. Any other storage failure keeps failing closed.
   const [sessionOnly, setSessionOnly] = useState(false);
+  // More narrowed blocks than the list shows, seen in this run before (or without) a save.
+  const [routerOnlyOverflow, setRouterOnlyOverflow] = useState(false);
   const [clearing, setClearing] = useState(false);
   const livePrivateContext = useRef<string | undefined>(undefined);
   const manifest = useManifest(chainId);
@@ -225,6 +228,7 @@ export function Scan(): ReactNode {
     setError(undefined);
     setPrivacyNote(undefined);
     setRouterOnlyBlocks(undefined);
+    setRouterOnlyOverflow(false);
     setLagNote(undefined);
     setPrivateFailure(undefined);
     setPrivateData(undefined);
@@ -359,6 +363,7 @@ export function Scan(): ReactNode {
     setDone(undefined);
     setPrivacyNote(undefined);
     setRouterOnlyBlocks(undefined);
+    setRouterOnlyOverflow(false);
     setLagNote(undefined);
     if (privateMode) setPrivateStatus(checkpoint !== undefined && (resume || append) ? 'resuming' : 'scanning');
     if (!append || privateMode) {
@@ -528,7 +533,9 @@ export function Scan(): ReactNode {
         const publishRouterOnly = (blocks: readonly bigint[]): void => {
           currentRouterOnly = blocks;
           // The scanner reports one marker beyond the persisted cap; the list never shows more than the cap.
-          setRouterOnlyBlocks(allRouterOnly(blocks).slice(0, PRIVATE_SCAN_MAX_ROUTER_ONLY));
+          const all = allRouterOnly(blocks);
+          if (all.length > PRIVATE_SCAN_MAX_ROUTER_ONLY) setRouterOnlyOverflow(true);
+          setRouterOnlyBlocks(all.slice(0, PRIVATE_SCAN_MAX_ROUTER_ONLY));
         };
         const persist = privateVault;
         // Only a copy of the viewing key leaves the session, and runScan wipes it; spending and signing keys stay boxed.
@@ -647,7 +654,9 @@ export function Scan(): ReactNode {
             const slot = placeScanMatch(found, m);
             if (slot === 'skip') return;
             if (slot === 'append') {
-              if (found.length + quarantined.length >= 10_000) throw new UserFacingError({ key: 'scan.error.observationLimit' });
+              // runScan bounds each run: replayed history (at most the saved journal) plus at most 10,000 new matches. The
+              // view cap covers both, so replayed observations never use up the room new pages need.
+              if (found.length + quarantined.length >= (persist === undefined ? 10_000 : PRIVATE_SCAN_MAX_MATCHES + 10_000)) throw new UserFacingError({ key: 'scan.error.observationLimit' });
               found.push(m);
             }
             else found[slot] = m;
@@ -687,11 +696,12 @@ export function Scan(): ReactNode {
         }
         app.setMatches([...found]);
         if (res.discrepancies.length > 0) setError(msg('scan.error.discrepancy', { count: String(res.discrepancies.length) }));
-        if ((res.backlog ?? 0) > 0) setError(msg('scan.error.backlog', { count: String(res.backlog), block: res.cursor.nextBlock.toString() }));
+        // Session-only scans save nothing: continuing means a new scan from that block, not a resume.
+        if ((res.backlog ?? 0) > 0) setError(msg(sessionOnlyAtStart ? 'scan.sessionOnly.backlog' : 'scan.error.backlog', { count: String(res.backlog), block: res.cursor.nextBlock.toString() }));
         setPrivacyNote(res.telemetry?.anonymity);
         publishRouterOnly(res.routerOnlyBlocks ?? []);
         if (res.secondaryLag !== undefined) setLagNote(msg('scan.lag', { secondary: res.secondaryLag.secondaryHead.toString(), behind: (res.secondaryLag.head - res.secondaryLag.secondaryHead).toString(), head: res.secondaryLag.head.toString() }));
-        if (res.limitReached) setError(msg('scan.error.limitReached', { block: res.cursor.nextBlock.toString() }));
+        if (res.limitReached) setError(msg(sessionOnlyAtStart ? 'scan.sessionOnly.limitReached' : 'scan.error.limitReached', { block: res.cursor.nextBlock.toString() }));
         if (privateMode) setPrivateStatus(ctl.signal.aborted ? 'paused' : res.discrepancies.length > 0 || (res.backlog ?? 0) > 0 || res.limitReached || res.cursor.nextBlock <= historyStart ? 'interrupted' : 'completed');
         const note = msg('scan.done.note', { block: cursor.nextBlock.toString(), fromCheckpoint: (resume || append) && checkpoint !== undefined ? 'yes' : 'no', oneRpc: rpc2 === undefined ? 'yes' : 'no' });
         const counts = { scanned: String(res.scanned), found: String(res.matches.length) };
@@ -806,7 +816,7 @@ export function Scan(): ReactNode {
         {checkpointBlock !== undefined && <p>{t('scan.checkpoint.last', { block: checkpointBlock.toString() })}</p>}
         {savedPrivateState !== undefined && <p>{t('scan.checkpoint.saved', { count: String(savedPrivateState.matches.length) })}</p>}
         {savedPrivateState?.matchesTruncated === true && <Notice kind="warn">{t('scan.checkpoint.matchesTruncated')}</Notice>}
-        {savedPrivateState?.routerOnlyTruncated === true && <Notice kind="warn">{t('scan.checkpoint.routerOnlyTruncated', { limit: '1000' })}</Notice>}
+        {(savedPrivateState?.routerOnlyTruncated === true || routerOnlyOverflow) && <Notice kind="warn">{t('scan.checkpoint.routerOnlyTruncated', { limit: '1000' })}</Notice>}
         {sessionOnly ? <Notice kind="warn">{t('scan.checkpoint.sessionOnly')}</Notice> : <p className="hint">{t('scan.checkpoint.privacy')}</p>}
       </div>}
       <details className="panel">

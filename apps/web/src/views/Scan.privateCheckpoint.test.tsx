@@ -100,6 +100,26 @@ describe('private seller checkpoint UI', () => {
     expect(panel.textContent).not.toMatch(/Saved scan history is available|saved payment observation|durably|[Cc]heckpoint|encrypted in this browser|Resume/);
   });
 
+  it('session-only limit and narrowed-overflow alerts never suggest resuming saved progress', async () => {
+    const s = setup();
+    s.saved.store.read = () => Promise.reject(new DOMException('private window', 'InvalidStateError'));
+    vi.spyOn(browserChecks, 'indexedDbRefused').mockResolvedValue(true);
+    vi.spyOn(scanClient, 'runScan').mockImplementation(async (p) => {
+      try {
+        const blocks = Array.from({ length: 1001 }, (_, index) => BigInt(index));
+        const cursor = { nextBlock: 1301n, last: { number: 1300n, hash: `0x${scalar(1300)}` as const } };
+        p.onProgress?.({ nextBlock: 1301n, scanned: 0, matches: 0, skipped: 0, caughtUp: false, routerOnlyBlocks: blocks });
+        return Promise.resolve({ cursor, matches: [], scanned: 0, discrepancies: [], limitReached: true, routerOnlyBlocks: blocks });
+      } finally { p.viewingKey.fill(0); }
+    });
+    const { user } = await open(s.services);
+    await user.click(screen.getByRole('button', { name: 'Start scan' }));
+    expect((await screen.findByRole('alert')).textContent).toMatch(/Nothing was saved: to continue, start a new scan with start block 1301/);
+    expect(screen.getByRole('alert').textContent).not.toMatch(/resume/i);
+    // Hidden narrowed blocks are flagged as soon as they are seen, without a save.
+    expect(screen.getByText(/More than 1000 blocks were too large to read whole/)).toBeTruthy();
+  });
+
   it('says nothing was saved when a session-only scan is cancelled', async () => {
     const s = setup();
     s.saved.store.read = () => Promise.reject(new DOMException('private window', 'InvalidStateError'));

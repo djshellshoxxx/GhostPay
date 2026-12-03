@@ -142,6 +142,8 @@ export const SECURITY_KEY_GROUPS = {
     'scan.sessionOnly.completed',
     'scan.sessionOnly.stopped',
     'scan.sessionOnly.failed',
+    'scan.sessionOnly.backlog',
+    'scan.sessionOnly.limitReached',
     'scan.checkpoint.matchesTruncated',
     'scan.checkpoint.routerOnlyTruncated',
     'scan.checkpoint.clear',

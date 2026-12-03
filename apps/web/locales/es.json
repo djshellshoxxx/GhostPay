@@ -2695,6 +2695,8 @@
     "scan.sessionOnly.completed": "Scanned through block {block} for this page only. Nothing was saved.",
     "scan.sessionOnly.stopped": "Stopped before the latest block. Nothing was saved; the next scan starts again from the start block.",
     "scan.sessionOnly.failed": "Interrupted by a recoverable error. Nothing was saved; the next scan starts again from the start block.",
+    "scan.sessionOnly.backlog": "{count} announcements not posted by the GhostPay router were deferred by the per-scan budget (Settings). Nothing was saved: to continue, start a new scan with start block {block}.",
+    "scan.sessionOnly.limitReached": "This scan reached its safety limit and stopped before block {block}. Nothing was saved: to continue, start a new scan with start block {block}.",
     "scan.checkpoint.clear": "Clear saved scan history",
     "scan.checkpoint.cleared": "Saved scan history cleared. Choose an earlier start block to rescan.",
     "scan.checkpoint.loadStart": "Wait for encrypted scan history to load before scanning.",
