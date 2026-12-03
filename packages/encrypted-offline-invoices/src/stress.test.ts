@@ -122,6 +122,51 @@ describe('stress: handle and preview lifecycle', () => {
     must(h.provider.previewExport(p.artifact, 'url', h.urlSink, h.ctx()));
   });
 
+  // P04-A04: failed opens must not install a private-fields handle (or anything else) in the registry.
+  it('failed opens install no handle; a successful open installs exactly one', async () => {
+    const setup = async () => {
+      const h = harness({ rng: false });
+      const s = signer(h);
+      const pass = must(h.provider.createPassphrase(SECRET));
+      const secret = must(
+        await h.provider.prepare(draft({ protection: 'separate-secret' }), s, h.ctx(), pass),
+      ).artifact;
+      const keyed = must(await h.provider.prepare(draft(), s, h.ctx())).artifact;
+      const link = await exportOnce(h, keyed);
+      const env = Buffer.from(link.slice(link.indexOf('#') + '#gpi=v1.'.length), 'base64url').toString(
+        'utf8',
+      );
+      const flipped = env.replace(/"c":"([0-9a-f])/, (_, c: string) => `"c":"${c === '0' ? '1' : '0'}`);
+      const tampered = must(
+        h.provider.importArtifact('#gpi=v1.' + Buffer.from(flipped).toString('base64url'), 'url'),
+      );
+      const wrong = must(h.provider.createPassphrase('wrong horse battery staple'));
+      return { h, secret, keyed, tampered, wrong };
+    };
+    const baseline = fillHandles((await setup()).h).count;
+
+    const failing = await setup();
+    const { h } = failing;
+    expect(await h.provider.open(failing.secret, failing.wrong, h.ctx())).toMatchObject({
+      code: 'WRONG_PASSPHRASE',
+    });
+    expect(await h.provider.open(failing.secret, undefined, h.ctx())).toMatchObject({
+      code: 'PASSPHRASE_REQUIRED',
+    });
+    expect(await h.provider.open(failing.keyed, failing.wrong, h.ctx())).toMatchObject({
+      code: 'PASSPHRASE_UNEXPECTED',
+    });
+    expect(await h.provider.open(failing.tampered, undefined, h.ctx())).toMatchObject({
+      code: 'ARTIFACT_TAMPERED',
+    });
+    expect(fillHandles(h).count).toBe(baseline);
+
+    // Control: the measurement is sensitive to one installed handle.
+    const control = await setup();
+    must(await control.h.provider.open(control.keyed, undefined, control.h.ctx()));
+    expect(fillHandles(control.h).count).toBe(baseline - 1);
+  });
+
   it('handle limit is enforced exactly and recovers after revoke (no residual slots)', async () => {
     const h = harness({ rng: false });
     const s = signer(h);

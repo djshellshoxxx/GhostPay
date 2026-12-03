@@ -36,6 +36,7 @@ import { LIMITS, type InvoiceArtifactSink, type OperationContext, type SecretHan
 
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 function signerOf(h: ReturnType<typeof harness>, k: Uint8Array = INVOICE_KEY): SecretHandle {
@@ -139,7 +140,6 @@ describe('P04-A01 offline, network-free operation', () => {
       await exportText(h, p.artifact, 'file');
     }
     expect(fetchSpy).not.toHaveBeenCalled();
-    vi.unstubAllGlobals();
   });
   it('source contains no network, storage, logging or DOM access', () => {
     const dir = new URL('.', import.meta.url);
@@ -217,6 +217,40 @@ describe('P04-A02 compatibility with existing envelopes', () => {
     );
     expect(buffered.invoiceVersion).toBe(2);
     expect(buffered.amount).toEqual({ mode: 'fixed_token', amountAtomic: '5' });
+  });
+});
+
+describe('5f-04 signing is independent of the protection mode', () => {
+  it('the same draft and seed sign identical canonical bytes under every protection mode', async () => {
+    const d = (protection: 'none' | 'bearer-key' | 'separate-secret') =>
+      draft({ protection, metadataPolicyId: 'p04.minimal.v1' });
+    const digests = new Set<string>();
+    const signatures = new Set<string>();
+    for (const protection of ['none', 'bearer-key', 'separate-secret'] as const) {
+      const h = harness({ seed: 'indep' });
+      const pass = protection === 'separate-secret' ? must(h.provider.createPassphrase(SECRET)) : undefined;
+      const p = must(await h.provider.prepare(d(protection), signerOf(h), h.ctx(), pass));
+      const opened = must(await h.provider.open(p.artifact, pass, h.ctx()));
+      expect(opened.protection).toBe(protection);
+      expect(opened.signerKey).toBe(SIGNER);
+      digests.add(opened.canonicalDigest);
+      if (protection !== 'separate-secret') {
+        const link = await exportText(h, p.artifact, 'url');
+        const env = JSON.parse(
+          Buffer.from(link.slice(link.indexOf('#') + '#gpi=v1.'.length), 'base64url').toString('utf8'),
+        ) as { sig: string };
+        signatures.add(env.sig);
+      }
+    }
+    expect(digests.size).toBe(1);
+    expect(signatures.size).toBe(1);
+    // The shared digest is the direct invoice-schema digest of the same invoice: the mode never reaches signing.
+    const invoice = createInvoice(
+      buildNewInvoice(must(validateDraft(d('none'), NOW_MS)), NOW_MS, SIGNER),
+      seededRng('indep'),
+    );
+    const direct = signInvoice(invoice, INVOICE_KEY);
+    expect(signatures).toEqual(new Set([direct.signature]));
   });
 });
 
@@ -325,6 +359,27 @@ describe('P04-A03 minimization before signing', () => {
     expect(opened.hasPrivateFields).toBe(false);
     expect(opened.privateFields).toBeUndefined();
     expect(opened.amount).toEqual({ mode: 'fixed_token', amountAtomic: '1250000' });
+    // Every signed public term matches the same invoice prepared without minimization.
+    const full = must(await h.provider.open((await prepared(h)).artifact, undefined, h.ctx()));
+    const differs = new Set([
+      'canonicalDigest',
+      'artifactDigest',
+      'protection',
+      'hasPrivateFields',
+      'privateFields',
+      'disclosureCodes',
+    ]);
+    const publicTerms = (o: object) => Object.entries(o).filter(([k]) => !differs.has(k));
+    expect(publicTerms(opened)).toEqual(publicTerms(full));
+    expect(opened).toMatchObject({
+      chainId: '8453',
+      assetId: TOKEN,
+      recipientMetaAddress: META,
+      feePolicy: 'seller_pays',
+      referenceCurrency: 'USD',
+      expiresAt: String(EXPIRES_MS),
+      signerKey: SIGNER,
+    });
   });
   it('detects tampering with any authenticated payment term in a plaintext link', async () => {
     const h = harness();
@@ -337,6 +392,9 @@ describe('P04-A03 minimization before signing', () => {
       ['"chainId":8453', '"chainId":8454'],
       ['"feePolicy":"seller_pays"', '"feePolicy":"payer_pays"'],
       [`"token":"${TOKEN}"`, '"token":"native"'],
+      [`"metaAddress":"${META}"`, `"metaAddress":"st:eth:0x${pub(5)}${pub(6)}"`],
+      [`"expiresAt":${EXPIRES_MS / 1000}`, `"expiresAt":${EXPIRES_MS / 1000 + 3600}`],
+      [`"signer":"${SIGNER}"`, `"signer":"${pub(8)}"`],
     ] as const) {
       expect(json).toContain(from);
       const forged = '#gpi=v1.' + Buffer.from(json.replace(from, to), 'utf8').toString('base64url');
@@ -556,7 +614,7 @@ describe('P04-A06 lock, cancellation and replacement during work', () => {
     const pass2 = must(h.provider.createPassphrase(SECRET));
     const opening = h.provider.open(p.artifact, pass2, h.ctx());
     h.provider.lock();
-    expect(await opening).toMatchObject({ ok: false });
+    expect(await opening).toEqual({ ok: false, code: 'STALE_SESSION', retryable: false });
     const text = vi.fn(() => Promise.resolve('{}'));
     const importing = h.provider.importArtifactFile({ size: 2, text }, h.ctx());
     h.provider.lock();
@@ -635,6 +693,7 @@ describe('P04-A07 offline success is not payment eligibility', () => {
     h.setNow(EXPIRES_MS);
     const late = must(await h.provider.open(p.artifact, undefined, h.ctx()));
     expect(late.expiry).toBe('expired');
+    expect(assessPaymentEligibility(late, { ...checks, nowMs: EXPIRES_MS }).blockers).toEqual(['expired']);
     expect(h.provider.previewExport(p.artifact, 'url', h.urlSink, h.ctx())).toMatchObject({
       code: 'EXPIRED',
     });
@@ -657,6 +716,48 @@ describe('P04-A08 truthful exposure labels', () => {
     expect(p.summary.disclosureCodes).toContain('settlement-public-on-chain');
     if (protection === 'separate-secret') expect(p.summary.disclosureCodes).not.toContain('link-carries-key');
   });
+  it.each(['none', 'bearer-key', 'separate-secret'] as const)(
+    '%s labels match what the exported link carries',
+    async (protection) => {
+      const h = harness();
+      const p = await prepared(h, {
+        protection,
+        ...(protection === 'none' ? { metadataPolicyId: 'p04.minimal.v1' } : {}),
+      });
+      const codes = p.summary.disclosureCodes;
+      const link = await exportText(h, p.artifact, 'url');
+      const env = JSON.parse(
+        Buffer.from(link.slice(link.indexOf('#') + '#gpi=v1.'.length), 'base64url').toString('utf8'),
+      ) as Record<string, unknown>;
+      const clear = JSON.stringify(env);
+      const termsInClear = [META, TOKEN, '"tokenAmount":"1250000"', '"feePolicy":"seller_pays"'].every((t) =>
+        clear.includes(t),
+      );
+      expect(termsInClear).toBe(codes.includes('link-holder:payment-terms'));
+      const enc = env['enc'] as Record<string, unknown> | undefined;
+      expect(typeof enc?.['k'] === 'string').toBe(codes.includes('link-carries-key'));
+      expect(clear).toContain(SIGNER);
+      expect(clear).toContain('8453');
+      expect(clear).not.toContain('Order 42');
+      if (codes.includes('link-holder:chain-and-signer')) {
+        expect(Object.keys(env).sort()).toEqual(['alg', 'chainId', 'enc', 'kdf', 'signer']);
+      }
+      const linkAlone = await h.provider.open(
+        must(h.provider.importArtifact(link, 'url')),
+        undefined,
+        h.ctx(),
+      );
+      expect(linkAlone.ok).toBe(codes.includes('link-holder:all-fields'));
+      if (codes.includes('secret-holder:all-fields')) {
+        expect(linkAlone).toMatchObject({ code: 'PASSPHRASE_REQUIRED' });
+        const pass = must(h.provider.createPassphrase(SECRET));
+        const opened = must(
+          await h.provider.open(must(h.provider.importArtifact(link, 'url')), pass, h.ctx()),
+        );
+        expect(opened.hasPrivateFields).toBe(true);
+      }
+    },
+  );
   it('refuses private notes in a plaintext link', async () => {
     const h = harness();
     expect(await h.provider.prepare(draft({ protection: 'none' }), signerOf(h), h.ctx())).toMatchObject({
@@ -858,6 +959,24 @@ describe('P04-A12 export gating', () => {
     h.setNow(NOW_MS + 120_000);
     expect(await h.provider.export(p.artifact, grant, h.urlSink, h.ctx())).toMatchObject({ code: 'EXPIRED' });
     expect(h.urlSink.deliveries).toHaveLength(0);
+  });
+  it('a grant is also bounded by the invoice expiry inside the preview window', async () => {
+    const h = harness();
+    const end = NOW_MS + 60_000;
+    const p = await prepared(h, { expiresAt: String(end) });
+    const preview = must(h.provider.previewExport(p.artifact, 'url', h.urlSink, h.ctx()));
+    expect(preview.expiresAt).toBe(String(end));
+    const grant = must(h.provider.authorizeExport(preview.previewId, preview.artifactDigest, h.ctx()));
+    h.setNow(end - 1);
+    must(await h.provider.export(p.artifact, grant, h.urlSink, h.ctx()));
+    expect(h.urlSink.deliveries).toHaveLength(1);
+    const preview2 = must(h.provider.previewExport(p.artifact, 'url', h.urlSink, h.ctx()));
+    const grant2 = must(h.provider.authorizeExport(preview2.previewId, preview2.artifactDigest, h.ctx()));
+    h.setNow(end);
+    expect(await h.provider.export(p.artifact, grant2, h.urlSink, h.ctx())).toMatchObject({
+      code: 'EXPIRED',
+    });
+    expect(h.urlSink.deliveries).toHaveLength(1);
   });
   it('refuses unregistered sinks, unsupported media and QR overflow', async () => {
     const h = harness();

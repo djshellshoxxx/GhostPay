@@ -158,7 +158,7 @@ async function runPass(name, { deviceName, throttle, offline, reps }) {
   const afterLoad = requests.slice(loadReqs);
   const allowed = new Set([`${ORIGIN}/`, `${ORIGIN}/harness.js`]);
   const unexpected = requests.filter((r) => !allowed.has(r.url));
-  const extra = (id, pass, detail) => report.checks.push({ id, pass, detail });
+  const extra = (id, pass, detail, na = false) => report.checks.push({ id, pass, detail, na });
   extra(
     'network:only-harness-document-and-bundle',
     unexpected.length === 0 && requests.length === 2,
@@ -166,10 +166,12 @@ async function runPass(name, { deviceName, throttle, offline, reps }) {
   );
   extra('network:zero-requests-during-runP04', afterLoad.length === 0, `${afterLoad.length}`);
   extra('navigation:single-frame-navigation', framenav.length === 1, framenav.join(' | '));
+  // Not evidence about referrer leakage: the harness never navigates. Reported as N/A, fails only if non-empty.
   extra(
-    'navigation:referrer-N/A-no-navigation',
+    'navigation:document-referrer-empty',
     secure.referrer === '',
     `document.referrer=${JSON.stringify(secure.referrer)}`,
+    true,
   );
   extra('env:secure-context+subtle', secure.secure && secure.subtle, JSON.stringify(secure));
   extra('page:no-uncaught-errors', pageErrors.length === 0, pageErrors.join(' | ') || 'none');
@@ -233,11 +235,13 @@ const allIds = [
   ...new Set(passes.flatMap((p) => p.report.checks.map((c) => c.id.replace(/^timing:.*/, 'timing:*')))),
 ];
 const get = (p, id) => p.report.checks.find((c) => c.id === id);
-const cell = (c) => (c ? (c.pass ? 'PASS' : `**FAIL** (${String(c.detail).replace(/\|/g, '/')})`) : 'n/a');
+const cell = (c) =>
+  c ? (c.pass ? (c.na ? 'N/A (no navigation)' : 'PASS') : `**FAIL** (${String(c.detail).replace(/\|/g, '/')})`) : 'n/a';
 let md = `# P04 browser qualification results (Chromium only)\n\n`;
 md += `- Date: ${date}\n- Chromium version (browser.version()): ${chromiumVersion}\n- Commit: ${commit}${dirty ? ' (src dirty in working tree)' : ''}\n`;
 md += `- Command: \`node packages/encrypted-offline-invoices/browser/qualify.mjs\` (bundle built with vite into a non-committed dir; served via Playwright route handler on ${ORIGIN}/, no real network)\n`;
-md += `- Overall: **${passes.every((p) => p.report.pass) ? 'PASS' : 'FAIL'}**\n\n`;
+md += `- Overall: **${passes.every((p) => p.report.pass) ? 'PASS' : 'FAIL'}**\n`;
+md += `- Checks per pass: ${passes.map((p) => `${p.name} ${p.report.checks.length}`).join(', ')} (rows marked N/A are recorded, not evidence)\n\n`;
 md += `> Mobile rows are **Playwright device emulation (Pixel 7 profile) plus CDP CPU throttling 4x on desktop hardware**. This is NOT a physical device: real phone CPU, thermal throttling, memory pressure, OS-level background kill and mobile browser differences are not measured.\n\n`;
 md += `## Per-check results\n\n| Check | ${passes.map((p) => p.name).join(' | ')} |\n|---|${passes.map(() => '---').join('|')}|\n`;
 for (const id of allIds) {
