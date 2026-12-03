@@ -1936,7 +1936,7 @@
     "error.sweep.blockedADryRunOfThisTransferFailsItWould": "تم الحظر: يفشل التشغيل التجريبي لهذا التحويل (سيتم التراجع عنه). لم يُرسَل أي شيء.",
     "error.sweep.invalidNonceForAReplacementTransaction": "رقم مؤقت (nonce) غير صالح لمعاملة بديلة.",
     "error.sweep.aTransactionWithThisNonceIsAlreadyOnChainSo": "توجد بالفعل معاملة بهذا الرقم المؤقت (nonce) على السلسلة، لذا لا يمكن أبدًا تضمين معاملة بديلة. تحقق من حالة تحويل الرصيد المعلّق.",
-    "error.sweep.pendingTransactionFromThisAddress": "لا تزال معاملة من هذا العنوان معلّقة (مثلًا من قبل إغلاق المتصفح). انتظر حتى يتم تأكيدها أو إسقاطها، ثم تحقق من الرصيد مرة أخرى.",
+    "error.sweep.pendingTransactionFromThisAddress": "A transaction from this address is still pending (for example from before the browser closed). Wait until it is confirmed or dropped, then check the balance again.",
     "error.sweep.theBalanceDoesNotCoverTheNetworkFee": "الرصيد لا يغطي رسوم الشبكة.",
     "error.sweep.theBalanceDoesNotCoverTheNetworkFeeIncludingThe": "الرصيد لا يغطي رسوم الشبكة، بما في ذلك رسوم بيانات L1.",
     "error.sweep.theStealthAddressHasNoNativeCoinForGasUse": "لا يحتوي العنوان الخفي على عملة أصلية للغاز. استخدم المُرحِّل، أو أرسل إليه مبلغًا صغيرًا من العملة الأصلية أولًا.",

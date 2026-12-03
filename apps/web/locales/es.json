@@ -1936,7 +1936,7 @@
     "error.sweep.blockedADryRunOfThisTransferFailsItWould": "Bloqueado: una simulación de esta transferencia falla (se revertiría). No se envió nada.",
     "error.sweep.invalidNonceForAReplacementTransaction": "Nonce no válido para una transacción de reemplazo.",
     "error.sweep.aTransactionWithThisNonceIsAlreadyOnChainSo": "Ya hay en la cadena una transacción con este nonce, así que un reemplazo nunca podría incluirse. Comprueba el estado del barrido pendiente.",
-    "error.sweep.pendingTransactionFromThisAddress": "Una transacción de esta dirección sigue pendiente (por ejemplo, de antes de que se cerrara el navegador). Espera a que se confirme o se descarte y luego vuelve a comprobar el saldo.",
+    "error.sweep.pendingTransactionFromThisAddress": "A transaction from this address is still pending (for example from before the browser closed). Wait until it is confirmed or dropped, then check the balance again.",
     "error.sweep.theBalanceDoesNotCoverTheNetworkFee": "El saldo no cubre la comisión de red.",
     "error.sweep.theBalanceDoesNotCoverTheNetworkFeeIncludingThe": "El saldo no cubre la comisión de red, incluida la comisión de datos de L1.",
     "error.sweep.theStealthAddressHasNoNativeCoinForGasUse": "La dirección sigilosa no tiene moneda nativa para el gas. Usa el retransmisor o envíale primero una pequeña cantidad de moneda nativa.",
