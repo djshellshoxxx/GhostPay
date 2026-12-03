@@ -116,7 +116,9 @@ wallet, a real chain or a real RPC provider; all of that is mocked.
 19. `public/_headers` is the real header policy. Neither `vite preview` nor the unit tests apply it, so e2e exercises the **meta** CSP (same
     directives minus `frame-ancestors`, which browsers ignore in a meta tag). `scripts/scan-bundle.mjs` asserts the `_headers` file still
     contains the key directives and that the built `index.html` has no inline script/style/handler.
-20. `connect-src` is `'self' https: wss:` because RPC and relayer origins are user data (spec section 1); the RPC adapter allows only https/wss.
+20. `connect-src` is `'self' https: wss:` because RPC and relayer origins are user data (spec section 1); the RPC adapter allows https only
+    (chain-adapters DEVIATIONS #19), and the qr-exchange settings-transfer floor is https only as well: a WebSocket RPC in an imported
+    settings transfer is refused with `error.settingsExchange.websocketRpc` and nothing is applied. The CSP itself is unchanged here.
     **Still open: audit S3-10 and S3-11.** `scripts/embed-sri.mjs` (content-addressed SDK copy, `embed-sri.json` with the SHA-384 SRI
     value, immutable `_headers` rule) and `scripts/csp.mjs` (`GHOSTPAY_CONNECT_ORIGINS` narrows `connect-src`) are unit-tested
     (`src/buildScripts.test.ts`) but **not wired into `npm run build`**: `dist/` has no content-addressed SDK file and no SRI value, and
@@ -280,6 +282,15 @@ Excluded from the coverage denominator, each with its own evidence instead:
 - `src/lib/defaultServices.ts`: wires real `fetch`, IndexedDB, `Worker` and wallet discovery into the `Services` interface (e2e).
 - `src/test/**`, `*.test.*`, `*.testutil.*`, `src/vite-env.d.ts`: test code and ambient types.
 Everything else under `src/` (all views, components and `lib/` logic) is measured.
+
+26. **Known limit: re-approval after a revoke survives only another tab's settings save (bug hunt 2026-12-03 #5).** After a verified
+    revoke, the approval plan carries a generation so a fresh approval is not refused as a duplicate (L2-I3 attempt journal). That
+    generation lives in Pay's component state (`Pay.tsx`, the `approval` state). It survives a settings save made in another tab while
+    Pay stays open (`Pay.revokeReapprove.test.ts`). It is lost when Pay unmounts (opening Settings in the same tab and saving, or any
+    navigation away and back) and on a wallet account or chain change. A re-approval is then refused as a duplicate: this fails closed,
+    and the payer recovers with "Clear this attempt after checking my wallet" in the Wallet attempts panel. Any settings save resets
+    the prepared payment (settings are compared by identity), including a theme-only save; that is harmless and the generation is kept.
+    No revoke record is persisted (for example in sessionStorage) to close this gap.
 
 ## Unverified (be explicit)
 - No real wallet, browser extension, mobile wallet, chain, RPC provider or relayer was used. Wallets and RPC are mocks; the manifest used in
