@@ -41,6 +41,8 @@ const SRC = {
   sdk: 'src/backends/zama-sdk.ts',
   terms: 'src/future/p13/terms.ts',
   modes: 'src/future/p13/modes.ts',
+  copy: 'src/copy.ts',
+  store: 'src/future/p13/store.ts',
 };
 const T_PROOF = ['src/zama.proof.test.ts', 'src/zama.test.ts'];
 const T_ZAMA = ['src/zama.test.ts', 'src/zama.proof.test.ts', 'src/zama.manifest.test.ts'];
@@ -48,6 +50,8 @@ const T_CALL = ['src/calldata.test.ts', 'src/zama.test.ts', 'src/cleartext.test.
 const T_SDK = ['src/zama-sdk.pins.test.ts', 'src/zama.manifest.test.ts'];
 const T_TERMS = ['src/future/p13/terms.test.ts', 'src/future/p13/fuzz.test.ts'];
 const T_MODES = ['src/future/p13/modes.test.ts', 'src/future/p13/terms.test.ts'];
+const T_COPY = ['src/misc.test.ts'];
+const T_STORE = ['src/future/p13/store.test.ts', 'src/future/p13/settlement-claims.test.ts'];
 const KILLER_GENERAL = 'src/security.mutants.test.ts';
 const KILLER_P13 = 'src/future/p13/security.mutants.test.ts';
 
@@ -197,7 +201,7 @@ m('S07-unpinned-encrypt', S, T_SDK, 'if (keyRequired && pinnedKey === undefined)
 m('S08-keyrequired-cleartext', S, T_SDK, "const keyRequired = runtime !== 'cleartext' && chainId !== 31337;", 'const keyRequired = chainId !== 31337;', 'keyRequired ignores runtime (cleartext off-chain is refused earlier: expected equivalent)');
 m('S09-keyrequired-local', S, T_SDK, "const keyRequired = runtime !== 'cleartext' && chainId !== 31337;", "const keyRequired = runtime !== 'cleartext';", 'pin required on the local chain too');
 m('S10-keyrequired-off', S, T_SDK, "const keyRequired = runtime !== 'cleartext' && chainId !== 31337;", 'const keyRequired = false;', 'pin never required');
-m('S11-pinned-not-loaded', S, T_SDK, 'keyRequired && fheKey !== undefined ? await loadPinnedKey', 'false ? await loadPinnedKey', 'pinned key never loaded');
+m('S11-pinned-not-loaded', S, T_SDK, 'keyRequired && !decryptOnly && fheKey !== undefined ? await loadPinnedKey', 'false ? await loadPinnedKey', 'pinned key never loaded');
 m('S12-preset-id', S, T_SDK, "p['id'] === chainId &&", 'true &&', 'preset id unchecked');
 m('S13-preset-gateway', S, T_SDK, "p['gatewayChainId'] === entry.gatewayChainId &&", 'true &&', 'preset gatewayChainId unchecked');
 m('S14-preset-acl', S, T_SDK, "addr(p['aclContractAddress']) === addr(pr.acl) &&", 'true &&', 'preset ACL unchecked');
@@ -225,33 +229,33 @@ m('S35-bytes-max', S, T_SDK, 'v.byteLength === 0 || v.byteLength > MAX_KEY_BYTES
 m('S36-bytes-type', S, T_SDK, '!(v instanceof Uint8Array) || ', '', 'key bytes type unchecked');
 m('S37-keyid-empty', S, T_SDK, "typeof v !== 'string' || v === '' || v.length > MAX_KEY_ID_LENGTH", "typeof v !== 'string' || v.length > MAX_KEY_ID_LENGTH", 'empty key id accepted');
 m('S38-keyid-max', S, T_SDK, "typeof v !== 'string' || v === '' || v.length > MAX_KEY_ID_LENGTH", "typeof v !== 'string' || v === ''", 'oversize key id accepted');
-m('S39-key-copy', S, T_SDK, '  return v.slice();\n', '  return v;\n', 'key bytes not copied (loader keeps a handle that can change them)');
+m('S39-key-copy', S, T_SDK, '  const out = new Uint8Array(v.byteLength);\n  out.set(v);\n  return out;\n', '  return v;\n', 'key bytes not copied (loader keeps a handle that can change them)');
 m('S40-key-obj', S, T_SDK, "  if (typeof raw !== 'object' || raw === null) {\n    throw new CtError('BACKEND_UNAVAILABLE', 'pinned FHE key material has an unexpected shape');\n  }\n", '', 'loader result shape unchecked');
 m('S41-crs-capacity', S, T_SDK, 'const CRS_CAPACITY = 2048;', 'const CRS_CAPACITY = 4096;', 'CRS capacity changed');
 m('S42-telemetry', S, T_SDK, 'telemetry: false,', 'telemetry: true,', 'SDK telemetry enabled');
 m('S43-storage', S, T_SDK, 'storage: new m.sdk.MemoryStorage(),', 'storage: undefined as never,', 'SDK storage not in-memory');
 m('S44-mapped-passthrough', S, T_SDK, '    if (e instanceof CtError) throw e;\n    throw new CtError(code, message);\n  }\n}\n\n/** @internal Unwraps', '    throw new CtError(code, message);\n  }\n}\n\n/** @internal Unwraps', 'mapped(): CtError codes remapped');
 m('S45-bigint', S, T_SDK, "  if (typeof v !== 'bigint') throw new CtError('DECRYPT_FAILED', 'unexpected decrypted value type');\n", '', 'asBigint: non-bigint accepted');
-m('S46-nohandle', S, T_SDK, "        if (handle === undefined) throw new CtError('DECRYPT_FAILED', 'encryption returned no handle');\n", '', 'encrypt: missing handle accepted');
+m('S46-nohandle', S, T_SDK, "        if (handle === undefined) throw new CtError('BACKEND_UNAVAILABLE', 'encryption returned no handle');\n", '', 'encrypt: missing handle accepted');
 
 // ---------------------------------------------------------------- terms.ts
 const TM = SRC.terms;
 m('T01-verify-lows', TM, T_TERMS, 'hexToBytes(payload.signerPublicKey), {\n      prehash: false,\n      lowS: true,', 'hexToBytes(payload.signerPublicKey), {\n      prehash: false,\n      lowS: false,', 'verify accepts high-s signatures');
 m('T02-sign-lows', TM, T_TERMS, '{ prehash: false, lowS: true }', '{ prehash: false, lowS: false }', 'sign without lowS (noble signs low-s anyway: expected equivalent)');
 m('T03-verify-prehash', TM, T_TERMS, 'hexToBytes(payload.signerPublicKey), {\n      prehash: false,', 'hexToBytes(payload.signerPublicKey), {\n      prehash: true,', 'verify prehashes the digest');
-m('T04-verify-sigshape', TM, T_TERMS, "    if (typeof o['signature'] !== 'string' || !SIGNATURE.test(o['signature'])) return false;\n", "    if (typeof o['signature'] !== 'string') return false;\n", 'verify: drop signature shape regex');
+m('T04-verify-sigshape', TM, T_TERMS, "    if (typeof signature !== 'string' || !SIGNATURE.test(signature)) return undefined;\n", "    if (typeof signature !== 'string') return undefined;\n", 'snapshot: drop signature shape regex');
 m('T05-sig-regex-upper', TM, T_TERMS, 'const SIGNATURE = /^[0-9a-f]{128}$/;', 'const SIGNATURE = /^[0-9a-fA-F]{128}$/;', 'uppercase signature accepted');
 m('T06-verify-extra-keys', TM, T_TERMS, "exactRecord(value, [...PAYLOAD_KEYS, 'signature'], [], INVALID)", "exactRecord(value, [...PAYLOAD_KEYS, 'signature'], [...PAYLOAD_KEYS, 'signature'], INVALID)", 'verify: every key optional');
-m('T07-verify-result', TM, T_TERMS, 'return secp256k1.verify(hexToBytes(o[\'signature\']), confidentialTermsDigest(payload)', 'return !secp256k1.verify(hexToBytes(o[\'signature\']), confidentialTermsDigest(payload)', 'verify result inverted (signature verdict ignored)');
-m('T08-verify-const-true', TM, T_TERMS, "    return secp256k1.verify(hexToBytes(o['signature']), confidentialTermsDigest(payload), hexToBytes(payload.signerPublicKey), {\n      prehash: false,\n      lowS: true,\n    });", '    return true;', 'verify always true after shape checks');
+m('T07-verify-result', TM, T_TERMS, 'const ok = secp256k1.verify(hexToBytes(signature), confidentialTermsDigest(payload)', 'const ok = !secp256k1.verify(hexToBytes(signature), confidentialTermsDigest(payload)', 'snapshot: signature verdict inverted');
+m('T08-verify-const-true', TM, T_TERMS, "    const ok = secp256k1.verify(hexToBytes(signature), confidentialTermsDigest(payload), hexToBytes(payload.signerPublicKey), {\n      prehash: false,\n      lowS: true,\n    });", '    const ok = true;', 'snapshot: signature always accepted after shape checks');
 m('T09-domain', TM, T_TERMS, "export const CONFIDENTIAL_TERMS_DOMAIN = 'GhostPay/confidential-terms/v1\\n';", "export const CONFIDENTIAL_TERMS_DOMAIN = '';", 'domain separator removed');
-m('T10-bind-verify', TM, T_TERMS, "export function bindTermsToInvoice(terms: unknown, signedInvoice: SignedInvoice): BoundPrivacyMode {\n  check(verifyConfidentialTerms(terms), INVALID, 'terms do not verify');\n", 'export function bindTermsToInvoice(terms: unknown, signedInvoice: SignedInvoice): BoundPrivacyMode {\n  const _t = terms as ConfidentialTerms;\n  void _t;\n', 'bind: terms signature not verified');
+m('T10-bind-verify', TM, T_TERMS, '  const t = verifiedTerms(terms);\n  let signer: string;', '  const t = terms as ConfidentialTerms;\n  let signer: string;', 'bind: terms signature not verified (caller object used)');
 m('T11-bind-invsig', TM, T_TERMS, "if (!verifyInvoiceSignature({ invoice: inv, signature: signedInvoice.signature })) throw new P13Error('P13_INVOICE_INCOMPATIBLE', 'invoice signature invalid');", '', 'bind: invoice signature not verified');
-m('T12-bind-signer', TM, T_TERMS, "  check(terms.signerPublicKey === signer, 'P13_TERMS_MISMATCH', 'terms are signed by another key');\n", '', 'bind: terms signer need not be the invoice signer');
-m('T13-bind-digest', TM, T_TERMS, "  check(terms.invoiceDigest === digest, 'P13_TERMS_MISMATCH', 'terms are for another invoice');\n", '', 'bind: invoice digest not compared');
-m('T14-bind-chain', TM, T_TERMS, "  check(terms.chainId === chainId, 'P13_TERMS_MISMATCH', 'terms are for another chain');\n", '', 'bind: chain id not compared');
+m('T12-bind-signer', TM, T_TERMS, "  check(t.signerPublicKey === signer, 'P13_TERMS_MISMATCH', 'terms are signed by another key');\n", '', 'bind: terms signer need not be the invoice signer');
+m('T13-bind-digest', TM, T_TERMS, "  check(t.invoiceDigest === digest, 'P13_TERMS_MISMATCH', 'terms are for another invoice');\n", '', 'bind: invoice digest not compared');
+m('T14-bind-chain', TM, T_TERMS, "  check(t.chainId === chainId, 'P13_TERMS_MISMATCH', 'terms are for another chain');\n", '', 'bind: chain id not compared');
 m('T15-bind-signer-case', TM, T_TERMS, 'signer = inv.signer.toLowerCase();', 'signer = inv.signer;', 'bind: signer compared case-sensitively (uppercase invoice signer refused)');
-m('T16-bind-digest-flip', TM, T_TERMS, 'check(terms.invoiceDigest === digest,', 'check(terms.invoiceDigest !== digest,', 'bind: digest compare flipped');
+m('T16-bind-digest-flip', TM, T_TERMS, 'check(t.invoiceDigest === digest,', 'check(t.invoiceDigest !== digest,', 'bind: digest compare flipped');
 m('T17-bind-validate', TM, T_TERMS, '    const inv = validateInvoice(signedInvoice.invoice);\n', '    const inv = signedInvoice.invoice as ReturnType<typeof validateInvoice>;\n', 'bind: invoice not validated');
 m('T18-notshielded-fhe', TM, T_TERMS, "const NOT_SHIELDED = ['ct1-zama', 'ctm-cleartext'];", "const NOT_SHIELDED = ['ctm-cleartext'];", "NOT_SHIELDED loses 'ct1-zama'");
 m('T19-notshielded-cleartext', TM, T_TERMS, "const NOT_SHIELDED = ['ct1-zama', 'ctm-cleartext'];", "const NOT_SHIELDED = ['ct1-zama'];", "NOT_SHIELDED loses 'ctm-cleartext'");
@@ -275,16 +279,16 @@ m('T36-manifest-regex', TM, T_TERMS, 'const MANIFEST_DIGEST = /^(?:sha256|keccak
 m('T37-size-cap', TM, T_TERMS, "  check(new TextEncoder().encode(text).byteLength <= MAX_TERMS_JSON_BYTES, INVALID, 'terms too large');\n", '', 'terms size cap dropped');
 m('T38-size-cap-off', TM, T_TERMS, 'byteLength <= MAX_TERMS_JSON_BYTES', 'byteLength < MAX_TERMS_JSON_BYTES', 'terms size cap off by one');
 m('T39-size-cap-bytes', TM, T_TERMS, 'new TextEncoder().encode(text).byteLength <= MAX_TERMS_JSON_BYTES', 'text.length <= MAX_TERMS_JSON_BYTES', 'terms size measured in UTF-16 units not bytes');
-m('T40-parse-verify', TM, T_TERMS, "  check(verifyConfidentialTerms(parsed), INVALID, 'terms do not verify');\n  return parsed;", '  return parsed as ConfidentialTerms;', 'parse: terms not verified');
-m('T41-export-verify', TM, T_TERMS, "  check(verifyConfidentialTerms(terms), INVALID, 'terms do not verify');\n  return canonicalize(terms);", '  return canonicalize(terms);', 'export: terms not verified');
+m('T40-parse-verify', TM, T_TERMS, '  return verifiedTerms(parsed);', '  return parsed as ConfidentialTerms;', 'parse: terms not verified');
+m('T41-export-verify', TM, T_TERMS, '  return canonicalize(verifiedTerms(terms));', '  return canonicalize(terms);', 'export: terms not verified');
 m('T42-resolve-null', TM, T_TERMS, 'if (terms === undefined) return', 'if (terms === undefined || terms === null) return', 'null terms read as absent (downgrade)');
 m('T43-resolve-falsy', TM, T_TERMS, 'if (terms === undefined) return', 'if (!terms) return', 'falsy terms read as absent (downgrade)');
 m('T44-resolve-always', TM, T_TERMS, 'if (terms === undefined) return', 'if (true) return', 'terms always read as absent');
 m('T45-settle-bound-known', TM, T_TERMS, 'check(isPrivacyModeId(bound) && isPrivacyModeId(offered),', 'check(isPrivacyModeId(bound),', 'settlement: offered mode id unchecked');
 m('T46-settle-bound-known2', TM, T_TERMS, 'check(isPrivacyModeId(bound) && isPrivacyModeId(offered),', 'check(isPrivacyModeId(offered),', 'settlement: bound mode id unchecked');
 m('T47-settle-array', TM, T_TERMS, "  check(Array.isArray(selectable), 'P13_UNSUPPORTED', 'invalid selectable list');\n", '', 'settlement: selectable list shape unchecked');
-m('T48-settle-available', TM, T_TERMS, "  check(ids.includes(bound), 'P13_MODE_UNAVAILABLE', 'the required privacy mode is not available');\n", '', 'settlement: availability unchecked');
-m('T49-settle-available-offered', TM, T_TERMS, 'check(ids.includes(bound), ', 'check(ids.includes(offered), ', 'settlement: availability checked for the offered mode');
+m('T48-settle-available', TM, T_TERMS, "  check(ids.includes(bound) && available.includes(bound), 'P13_MODE_UNAVAILABLE', 'the required privacy mode is not available');\n", '', 'settlement: availability unchecked');
+m('T49-settle-available-offered', TM, T_TERMS, 'check(ids.includes(bound) && available.includes(bound), ', 'check(ids.includes(offered) && available.includes(offered), ', 'settlement: availability checked for the offered mode');
 m('T50-settle-equal', TM, T_TERMS, "  check(offered === bound, 'P13_MODE_MISMATCH', 'the offered privacy mode differs from the required one');\n", '', 'settlement: offered==bound unchecked');
 m('T51-settle-equal-flip', TM, T_TERMS, 'check(offered === bound,', 'check(offered !== bound,', 'settlement: equality flipped');
 m('T52-settle-return', TM, T_TERMS, '  return bound;\n}', '  return offered;\n}', 'settlement returns the offered mode');
@@ -306,6 +310,98 @@ m('M11-digest-check', MD, T_MODES, "  check(d !== null && typeof d === 'object' 
 m('M12-digest-keys', MD, T_MODES, "  check(Array.isArray(keys) && keys.every((k): k is string => typeof k === 'string' && isKnownCopyKey(k)), 'P13_UNSUPPORTED', 'unknown copy key');\n", '', 'modeDisclosureDigest: descriptor copy keys unchecked');
 m('M13-digest-lines', MD, T_MODES, 'lines: (keys as readonly string[]).map((key) => ({ key, text: copyText(key) ?? \'\' }))', 'lines: []', 'modeDisclosureDigest: line text not covered by the digest');
 m('M14-modes-count', MD, T_MODES, "Object.freeze(['standard', 'confidential-fhe', 'shielded-zk'] as const)", "Object.freeze(['standard', 'confidential-fhe', 'shielded-zk', 'hybrid'] as const)", 'a fourth mode id (hybrid)');
+
+// ---------------------------------------------------------------- phase E (P13-25 .. P13-30), re-qualification
+// zama-sdk.ts: decrypt-only sessions, key read-back, gateway verifying contracts, deadlines.
+m('S47-decrypt-only-false', S, T_SDK, "const decryptOnly = purpose === 'decrypt';", 'const decryptOnly = false;', 'decryptOnly always false (a decrypt session loads the key and may encrypt)');
+m('S48-decrypt-only-true', S, T_SDK, "const decryptOnly = purpose === 'decrypt';", 'const decryptOnly = true;', 'decryptOnly always true (no session loads the key or encrypts)');
+m('S49-decrypt-only-default', S, T_SDK, "const decryptOnly = purpose === 'decrypt';", "const decryptOnly = purpose !== 'encrypt';", 'an absent or unknown purpose is read as decrypt-only (not fail closed)');
+del('S50-decrypt-only-refusal', S, T_SDK, "        if (decryptOnly) throw new CtError('BACKEND_UNAVAILABLE', 'session was opened for decryption only');\n", "drop the 'session was opened for decryption only' refusal");
+m('S51-keyinuse-call', S, T_SDK, "          keyInUse ??= assertKeyInUse(zama, fheKey).catch((e: unknown) => {\n            keyInUse = undefined;\n            throw e;\n          });\n          await keyInUse;\n", '', 'encrypt: key read-back (assertKeyInUse) never called');
+m('S52-keyinuse-pub-drop', S, T_SDK, "  if (sha256(publicKey) !== pins.publicKeySha256) throw new CtError('MANIFEST_MISMATCH', 'FHE public key in use does not match the pinned digest');\n", '', 'assertKeyInUse: drop public-key digest compare');
+m('S53-keyinuse-crs-drop', S, T_SDK, "  if (sha256(crs) !== pins.crsSha256) throw new CtError('MANIFEST_MISMATCH', 'FHE CRS in use does not match the pinned digest');\n", '', 'assertKeyInUse: drop CRS digest compare');
+m('S54-keyinuse-pub-flip', S, T_SDK, 'sha256(publicKey) !== pins.publicKeySha256', 'sha256(publicKey) === pins.publicKeySha256', 'assertKeyInUse: flip public-key digest compare');
+m('S55-keyinuse-crs-flip', S, T_SDK, 'sha256(crs) !== pins.crsSha256', 'sha256(crs) === pins.crsSha256', 'assertKeyInUse: flip CRS digest compare');
+m('S56-keyinuse-pub-uses-crs', S, T_SDK, 'sha256(publicKey) !== pins.publicKeySha256', 'sha256(publicKey) !== pins.crsSha256', 'assertKeyInUse: public key compared against the CRS pin');
+m('S57-keyinuse-crs-uses-pub', S, T_SDK, 'sha256(crs) !== pins.crsSha256', 'sha256(crs) !== pins.publicKeySha256', 'assertKeyInUse: CRS compared against the public-key pin');
+m('S58-keyinuse-sticky', S, T_SDK, "          keyInUse ??= assertKeyInUse(zama, fheKey).catch((e: unknown) => {\n            keyInUse = undefined;\n", "          keyInUse ??= assertKeyInUse(zama, fheKey).catch((e: unknown) => {\n", 'key read-back: a failed check is remembered (later encrypts reuse the failure)');
+m('S59-keyinuse-every-time', S, T_SDK, 'keyInUse ??= assertKeyInUse(zama, fheKey)', 'keyInUse = assertKeyInUse(zama, fheKey)', 'key read-back repeated before every encrypt (not once per session)');
+m('S60-keyinuse-shape', S, T_SDK, "    if (!(b instanceof Uint8Array) || b.byteLength === 0 || b.byteLength > MAX_KEY_BYTES) {\n      throw new CtError('BACKEND_UNAVAILABLE', 'FHE key material in use has an unexpected shape');\n    }\n", '', 'assertKeyInUse: read-back shape unchecked');
+m('S61-keyinuse-fetch-error', S, T_SDK, "  } catch {\n    throw new CtError('BACKEND_UNAVAILABLE', 'could not read back the FHE key material in use');\n", "  } catch (e) {\n    throw e;\n", 'assertKeyInUse: raw read-back failure surfaced');
+m('S62-gateway-decryption', S, T_SDK, "    addr(p['verifyingContractAddressDecryption']) === addr(entry.gateway.decryption) &&\n", '', 'preset: gateway decryption verifying contract unchecked');
+m('S63-gateway-inputverification', S, T_SDK, "    addr(p['verifyingContractAddressInputVerification']) === addr(entry.gateway.inputVerification) &&\n", '', 'preset: gateway input-verification verifying contract unchecked');
+m('S64-gateway-decryption-swap', S, T_SDK, "addr(p['verifyingContractAddressDecryption']) === addr(entry.gateway.decryption)", "addr(p['verifyingContractAddressDecryption']) === addr(entry.gateway.inputVerification)", 'preset: decryption verifying contract compared against the input-verification pin');
+m('S65-gateway-inputverification-swap', S, T_SDK, "addr(p['verifyingContractAddressInputVerification']) === addr(entry.gateway.inputVerification)", "addr(p['verifyingContractAddressInputVerification']) === addr(entry.gateway.decryption)", 'preset: input-verification verifying contract compared against the decryption pin');
+m('S66-loader-deadline', S, T_SDK, 'raw = await withDeadline(() => p.load(), p.loadTimeoutMs ?? DEFAULT_KEY_LOAD_TIMEOUT_MS, () => expired);', 'raw = await p.load();', 'key loader without a deadline');
+del('S67-loader-expired-passthrough', S, T_SDK, '    if (e === expired) throw expired;\n', 'loader deadline reported as the generic load failure');
+m('S68-loader-timeout-unchecked', S, T_SDK, "assertTimeoutMs(p.loadTimeoutMs, 'FHE key loadTimeoutMs')", 'p.loadTimeoutMs', 'loadTimeoutMs not validated');
+m('S69-loader-timeout-default', S, T_SDK, 'p.loadTimeoutMs === undefined ? DEFAULT_KEY_LOAD_TIMEOUT_MS : assertTimeoutMs', 'p.loadTimeoutMs === undefined ? 1 : assertTimeoutMs', 'default loader deadline of 1 ms');
+m('S70-loader-timeout-const', S, T_SDK, 'export const DEFAULT_KEY_LOAD_TIMEOUT_MS = 240_000;', 'export const DEFAULT_KEY_LOAD_TIMEOUT_MS = 2_400_000;', 'default loader deadline 4 min -> 40 min');
+m('S71-keyid-checked-after', S, T_SDK, "  const publicKeyId = keyId(r['publicKeyId']);\n  const crsId = keyId(r['crsId']);\n", "  const publicKeyId = r['publicKeyId'] as string;\n  const crsId = r['crsId'] as string;\n", 'loader result: key ids unchecked');
+
+// zama.ts: purposes, deadlines, close handling.
+m('Z17-purpose-encrypt', Z, T_ZAMA, "{ chainId: p.chainId, purpose: 'encrypt' },", '{ chainId: p.chainId },', 'encryptAmount: purpose not stated (the default SDK port reads an absent purpose as encrypt, but a port is told what the session is for)');
+m('Z18-purpose-encrypt-decrypt', Z, T_ZAMA, "{ chainId: p.chainId, purpose: 'encrypt' },", "{ chainId: p.chainId, purpose: 'decrypt' },", 'encryptAmount opens a decrypt-only session');
+m('Z19-purpose-userdecrypt', Z, T_ZAMA, "{ chainId: p.chainId, stealthKey: key, purpose: 'decrypt' },", "{ chainId: p.chainId, stealthKey: key, purpose: 'encrypt' },", 'userDecrypt opens an encrypting session (loads the FHE key)');
+m('Z20-purpose-userdecrypt-drop', Z, T_ZAMA, "{ chainId: p.chainId, stealthKey: key, purpose: 'decrypt' },", '{ chainId: p.chainId, stealthKey: key },', 'userDecrypt: purpose not stated (loads the FHE key)');
+m('Z21-purpose-finalize', Z, T_ZAMA, "{ chainId: p.chainId, purpose: 'decrypt' },", "{ chainId: p.chainId, purpose: 'encrypt' },", 'finalizeUnwrap opens an encrypting session (loads the FHE key)');
+m('Z22-purpose-finalize-drop', Z, T_ZAMA, "{ chainId: p.chainId, purpose: 'decrypt' },", '{ chainId: p.chainId },', 'finalizeUnwrap: purpose not stated (loads the FHE key)');
+m('Z23-open-deadline', Z, T_ZAMA, "    session = await withDeadline(\n      () => port.open(o),\n      openTimeoutMs,\n      () => new CtError('BACKEND_UNAVAILABLE', 'CT-1 SDK session did not open in time'),\n      (late) => void closeQuietly(late),\n    );\n", '    session = await port.open(o);\n', 'port.open without a deadline');
+m('Z24-open-late-close', Z, T_ZAMA, "      (late) => void closeQuietly(late),\n", '', 'a session that opens after its deadline is not closed');
+m('Z25-close-not-awaited', Z, T_ZAMA, '    await closeQuietly(session);\n', '    void closeQuietly(session);\n', 'withSession: closeQuietly not awaited');
+m('Z26-close-async-not-awaited', Z, T_ZAMA, 'await withDeadline(() => Promise.resolve().then(() => session.close()), CLOSE_TIMEOUT_MS,', 'await withDeadline(() => Promise.resolve(void session.close()), CLOSE_TIMEOUT_MS,', 'closeQuietly: asynchronous close not awaited (its rejection is unhandled)');
+m('Z27-close-deadline', Z, T_ZAMA, 'const CLOSE_TIMEOUT_MS = 10_000;', 'const CLOSE_TIMEOUT_MS = 2_000_000_000;', 'a close that never settles is never abandoned');
+m('Z28-close-swallow', Z, T_ZAMA, "  } catch {\n    // Best effort: the session is unusable either way, and its raw error must not surface.\n  }\n}\n\n/**\n * @internal Opens one session", "  } catch (e) {\n    throw e;\n  }\n}\n\n/**\n * @internal Opens one session", 'closeQuietly: close failure surfaced');
+m('Z29-open-timeout-default', Z, T_ZAMA, 'options.openTimeoutMs === undefined ? DEFAULT_OPEN_TIMEOUT_MS : assertTimeoutMs(options.openTimeoutMs, \'openTimeoutMs\')', 'DEFAULT_OPEN_TIMEOUT_MS', 'openTimeoutMs option ignored');
+m('Z30-open-timeout-unchecked', Z, T_ZAMA, "assertTimeoutMs(options.openTimeoutMs, 'openTimeoutMs')", 'options.openTimeoutMs', 'openTimeoutMs not validated');
+m('Z31-timeout-max', Z, T_ZAMA, ' && v <= MAX_TIMEOUT_MS, `${name}', ', `${name}', 'assertTimeoutMs: no upper bound (a timer above 2^31-1 ms fires at once)');
+m('Z32-timeout-zero', Z, T_ZAMA, '&& Number.isFinite(v) && v > 0 &&', '&& Number.isFinite(v) && v >= 0 &&', 'assertTimeoutMs: 0 accepted');
+m('Z33-timeout-finite', Z, T_ZAMA, 'Number.isFinite(v) && v > 0', 'v > 0', 'assertTimeoutMs: isFinite dropped (v > 0 and v <= MAX_TIMEOUT_MS already refuse NaN and both infinities: expected equivalent)');
+m('Z34-deadline-late', Z, T_ZAMA, '          late?.(value);\n', '', 'withDeadline: a late result is not handed to `late`');
+m('Z35-deadline-expired-flag', Z, T_ZAMA, '        if (!expired) {\n          resolve(value);\n          return;\n        }\n', '        resolve(value);\n        return;\n', 'withDeadline: a late result is also treated as in time (late handler never runs)');
+
+// terms.ts: verified snapshot, settlement availability from the catalogue.
+m('T54-settle-catalogue', TM, T_TERMS, 'check(ids.includes(bound) && available.includes(bound), ', 'check(ids.includes(bound), ', 'settlement: catalogue availability check dropped (caller list decides)');
+m('T55-settle-caller-list', TM, T_TERMS, 'check(ids.includes(bound) && available.includes(bound), ', 'check(available.includes(bound), ', 'settlement: caller list ignored (it can no longer narrow)');
+m('T56-settle-catalogue-offered', TM, T_TERMS, 'check(ids.includes(bound) && available.includes(bound), ', 'check(ids.includes(bound) && available.includes(offered), ', 'settlement: catalogue availability checked for the offered mode');
+m('T57-bind-reread-mode', TM, T_TERMS, 'return Object.freeze({ privacyMode: t.privacyMode, asset: t.asset, signerPublicKey: t.signerPublicKey });', 'return Object.freeze({ privacyMode: (terms as ConfidentialTerms).privacyMode, asset: t.asset, signerPublicKey: t.signerPublicKey });', 'bind: the mode is re-read from the caller object after verification');
+m('T58-bind-reread-asset', TM, T_TERMS, 'return Object.freeze({ privacyMode: t.privacyMode, asset: t.asset, signerPublicKey: t.signerPublicKey });', 'return Object.freeze({ privacyMode: t.privacyMode, asset: (terms as ConfidentialTerms).asset, signerPublicKey: t.signerPublicKey });', 'bind: the asset is re-read from the caller object after verification');
+m('T59-bind-reread-signer', TM, T_TERMS, 'return Object.freeze({ privacyMode: t.privacyMode, asset: t.asset, signerPublicKey: t.signerPublicKey });', 'return Object.freeze({ privacyMode: t.privacyMode, asset: t.asset, signerPublicKey: (terms as ConfidentialTerms).signerPublicKey });', 'bind: the signer key is re-read from the caller object after verification');
+m('T60-bind-reread-all', TM, T_TERMS, 'return Object.freeze({ privacyMode: t.privacyMode, asset: t.asset, signerPublicKey: t.signerPublicKey });', 'return Object.freeze({ privacyMode: (terms as ConfidentialTerms).privacyMode, asset: (terms as ConfidentialTerms).asset, signerPublicKey: (terms as ConfidentialTerms).signerPublicKey });', 'bind: mode, asset and signer re-read from the caller object after verification');
+m('T61-bind-reread-checks', TM, T_TERMS, "  check(t.signerPublicKey === signer, 'P13_TERMS_MISMATCH'", "  check((terms as ConfidentialTerms).signerPublicKey === signer, 'P13_TERMS_MISMATCH'", 'bind: the signer compare reads the caller object, not the snapshot');
+m('T62-verified-returns-input', TM, T_TERMS, "  check(t !== undefined, INVALID, 'terms do not verify');\n  return t;", "  check(t !== undefined, INVALID, 'terms do not verify');\n  return value as ConfidentialTerms;", 'verifiedTerms returns the caller object, not the snapshot');
+m('T63-snapshot-freeze', TM, T_TERMS, 'return Object.freeze({ ...payload, asset: payload.asset === null ? null : Object.freeze({ ...payload.asset }), signature });', 'return { ...payload, asset: payload.asset === null ? null : { ...payload.asset }, signature };', 'snapshot not frozen');
+m('T64-snapshot-asset-copy', TM, T_TERMS, 'asset: payload.asset === null ? null : Object.freeze({ ...payload.asset }), signature });', 'asset: payload.asset, signature });', 'snapshot asset is not a separate frozen copy');
+m('T65-snapshot-payload-copy', TM, T_TERMS, 'validatePayload(Object.fromEntries(PAYLOAD_KEYS.map((key) => [key, o[key]])))', 'validatePayload(value)', 'snapshot: payload validated from the caller object, not from the captured fields');
+m('T66-snapshot-digest-input', TM, T_TERMS, 'confidentialTermsDigest(payload), hexToBytes(payload.signerPublicKey)', 'confidentialTermsDigest(value as ConfidentialTermsPayload), hexToBytes(payload.signerPublicKey)', 'snapshot: signature checked over a digest of the caller object');
+m('T67-resolve-uses-bound', TM, T_TERMS, '  return bindTermsToInvoice(terms, signedInvoice).privacyMode;', '  return (terms as ConfidentialTerms).privacyMode;', 'resolve: mode read from the caller object, terms never bound');
+
+// store.ts: transaction claims (P13-29).
+m('ST01-update-verdict-hash', SRC.store, T_STORE, "    if (settles(patch.state)) check(txHash !== undefined, 'P13_TRANSITION', 'a verdict needs a recorded transaction hash');\n", '', 'update: verified or reverted without a transaction hash accepted');
+m('ST02-update-claim-ignored', SRC.store, T_STORE, "check(await this.#claimTx(txHash, recordId), 'P13_RECORD_CONFLICT', 'transaction already belongs to another record');", 'await this.#claimTx(txHash, recordId);', 'update: claim result ignored (another record may settle the same hash)');
+m('ST03-update-claim-never', SRC.store, T_STORE, "check(await this.#claimTx(txHash, recordId), 'P13_RECORD_CONFLICT', 'transaction already belongs to another record');", 'void txHash;', 'update: the transaction is never claimed');
+m('ST04-update-claim-first-only', SRC.store, T_STORE, 'if (txHash !== undefined && (knownTx === undefined || settles(patch.state)))', 'if (txHash !== undefined && knownTx === undefined)', 'update: no claim check when a verdict is filed');
+m('ST05-update-claim-verdict-only', SRC.store, T_STORE, 'if (txHash !== undefined && (knownTx === undefined || settles(patch.state)))', 'if (txHash !== undefined && settles(patch.state))', 'update: no claim when the hash is first recorded');
+m('ST06-update-claim-always', SRC.store, T_STORE, 'if (txHash !== undefined && (knownTx === undefined || settles(patch.state)))', 'if (txHash !== undefined)', 'update: claim re-checked on every transition that carries a hash (blocks a reorg rollback)');
+m('ST07-import-claim-insert', SRC.store, T_STORE, 'if (incomingTx !== undefined && !(await this.#claimTx(incomingTx, record.recordId))) conflicts += 1;', 'if (false) conflicts += 1;', 'importBackup: no claim when a record is inserted');
+m('ST08-import-claim-replace', SRC.store, T_STORE, 'const claimed = safe && (incomingTx === undefined || (await this.#claimTx(incomingTx, record.recordId)));', 'const claimed = safe;', 'importBackup: no claim when an older record is replaced');
+m('ST09-import-verdict-hash', SRC.store, T_STORE, '      if (settles(record.state) && incomingTx === undefined) {\n        conflicts += 1;\n        continue;\n      }\n', '', 'importBackup: a verdict without a transaction hash imported');
+m('ST10-claim-key-namespace-digest', SRC.store, T_STORE, '`${CLAIM_DOMAIN}${this.#namespace}\\n${txHash}`', '`${CLAIM_DOMAIN}${txHash}`', 'claim key digest not bound to the namespace');
+m('ST11-claim-key-namespace-prefix', SRC.store, T_STORE, '`${this.#namespace}/tx-${sha256(', '`tx-${sha256(', 'claim key without the namespace prefix (claims shared across profiles)');
+m('ST12-claim-holder-compare', SRC.store, T_STORE, 'return equalBytes(await this.#sealer.open(aad, held), hexToBytes(recordId));', 'return (await this.#sealer.open(aad, held)).length > 0;', 'claim: any readable claim counts as held by this record');
+m('ST13-claim-unreadable', SRC.store, T_STORE, 'return false; // unreadable claim: keep it, refuse', 'return true; // unreadable claim: keep it, refuse', 'claim: an unreadable claim counts as held by this record');
+m('ST14-claim-vanished', SRC.store, T_STORE, 'if (held === undefined) return false; // vanished between the two calls: let the caller retry rather than assume', 'if (held === undefined) return true;', 'claim: a claim that vanished counts as won');
+m('ST15-claim-cas', SRC.store, T_STORE, 'if (await this.#kv.compareAndSet(key, undefined, mine)) return true;\n', '', 'claim: not written (the first record never holds the hash)');
+m('ST16-claim-aad', SRC.store, T_STORE, 'return new TextEncoder().encode(`${CLAIM_DOMAIN}${claimKey}`);', 'return new TextEncoder().encode(CLAIM_DOMAIN);', 'claim value not bound to its key (a claim can be moved to another hash)');
+m('ST17-create-no-hash', SRC.store, T_STORE, "    check(r.evidence?.txHash === undefined, 'P13_RECORD_INVALID', 'new records carry no transaction hash');\n", '', 'create: a new record may carry a transaction hash (recorded without a claim)');
+m('ST18-settles-verified-only', SRC.store, T_STORE, "const settles = (s: P13State): boolean => s === 'verified' || s === 'reverted';", "const settles = (s: P13State): boolean => s === 'verified';", 'settles(): reverted is not a verdict');
+m('ST19-settles-reverted-only', SRC.store, T_STORE, "const settles = (s: P13State): boolean => s === 'verified' || s === 'reverted';", "const settles = (s: P13State): boolean => s === 'reverted';", 'settles(): verified is not a verdict');
+
+// copy.ts: forbidden wording (P13-30).
+m('W01-forbidden-link', SRC.copy, T_COPY, 'break(s|ing)?\\s+the\\s+(on[- ]?chain\\s+)?link|', '', 'FORBIDDEN: the "break(s/ing) the (on-chain) link" alternative dropped');
+m('W02-forbidden-link-onchain', SRC.copy, T_COPY, 'break(s|ing)?\\s+the\\s+(on[- ]?chain\\s+)?link|', 'break(s|ing)?\\s+the\\s+link|', 'FORBIDDEN: "breaks the on-chain link" no longer matched');
+m('W03-forbidden-link-inflect', SRC.copy, T_COPY, 'break(s|ing)?\\s+the\\s+(on[- ]?chain\\s+)?link|', 'breaks\\s+the\\s+(on[- ]?chain\\s+)?link|', 'FORBIDDEN: only "breaks" matched (not "break" or "breaking")');
+m('W04-forbidden-link-hyphen', SRC.copy, T_COPY, 'break(s|ing)?\\s+the\\s+(on[- ]?chain\\s+)?link|', 'break(s|ing)?\\s+the\\s+(on-chain\\s+)?link|', 'FORBIDDEN: "onchain" and "on chain" spellings no longer matched');
 
 export const MUTANTS = M;
 

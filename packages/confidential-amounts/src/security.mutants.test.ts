@@ -4,7 +4,7 @@
  * written fail-first against the surviving mutants and pass on the unmodified source. Synthetic bytes only.
  */
 import { describe, expect, it, vi } from 'vitest';
-import type { Hex } from 'viem';
+import { sha256, type Hex } from 'viem';
 import * as zamaChains from '@zama-fhe/sdk/chains';
 import { ZamaBackend, type ZamaSdkPort } from './backends/zama.js';
 import { createZamaSdkPort, type ZamaSdkModules } from './backends/zama-sdk.js';
@@ -320,5 +320,79 @@ describe('zama-sdk.ts killers', () => {
       load: () => Promise.resolve(fakeModules({ chains: { ...zamaChains, hardhat: { ...hardhat, registryAddress: 12345 } } }).modules),
     });
     expect(await codeOfAsync(bad.open({ chainId: 31337 }))).toEqual({ code: 'MANIFEST_MISMATCH', message: 'SDK chain preset does not match the pinned manifest' });
+  });
+});
+
+describe('phase E killers (P13-25, P13-26): key bytes, loader deadline, session purpose', () => {
+  const PK = Uint8Array.from({ length: 16 }, (_, i) => i + 1);
+  const CRS = Uint8Array.from({ length: 16 }, (_, i) => i + 101);
+  const SEPOLIA_RPC = { [SEPOLIA]: 'http://rpc.invalid' };
+
+  it('S36: loader key bytes that are not a Uint8Array are refused with the fixed shape message (a byteLength is not enough)', async () => {
+    // Without the instanceof check these either fall through to a digest mismatch (empty or zero-filled copy) or to a raw
+    // RangeError mapped to the generic session failure, never to the fixed shape message.
+    const bads: unknown[] = ['abcdefgh', [1, 2, 3, 4], { byteLength: 4, length: 4, 0: 1, 1: 2, 2: 3, 3: 4 }, new ArrayBuffer(8)];
+    const { modules } = fakeModules();
+    for (const bad of bads) {
+      for (const field of ['publicKey', 'crs'] as const) {
+        const pins = {
+          publicKeySha256: sha256(PK),
+          crsSha256: sha256(CRS),
+          load: () => Promise.resolve({ publicKeyId: 'pk', publicKey: PK, crsId: 'crs', crs: CRS, [field]: bad } as never),
+        };
+        const port = createZamaSdkPort({ rpcUrls: SEPOLIA_RPC, runtime: 'node', load: () => Promise.resolve(modules), fheKey: pins });
+        expect(await codeOfAsync(port.open({ chainId: SEPOLIA })), `${field} ${Object.prototype.toString.call(bad)}`).toEqual({
+          code: 'BACKEND_UNAVAILABLE',
+          message: 'pinned FHE key material has an unexpected shape',
+        });
+      }
+    }
+    // The same loader with real bytes opens.
+    const ok = {
+      publicKeySha256: sha256(PK),
+      crsSha256: sha256(CRS),
+      load: () => Promise.resolve({ publicKeyId: 'pk', publicKey: PK, crsId: 'crs', crs: CRS }),
+    };
+    const good = createZamaSdkPort({ rpcUrls: SEPOLIA_RPC, runtime: 'node', load: () => Promise.resolve(modules), fheKey: ok });
+    expect((await codeOfAsync(good.open({ chainId: SEPOLIA }))).code).toBe('ok');
+  });
+
+  it('S69 S70: a key loader that never settles is abandoned after exactly 240 000 ms by default (4 minutes)', async () => {
+    vi.useFakeTimers();
+    try {
+      const { modules } = fakeModules();
+      const pins = { publicKeySha256: sha256(PK), crsSha256: sha256(CRS), load: () => new Promise<never>(() => undefined) };
+      const port = createZamaSdkPort({ rpcUrls: SEPOLIA_RPC, runtime: 'node', load: () => Promise.resolve(modules), fheKey: pins });
+      let outcome: string | undefined;
+      void port.open({ chainId: SEPOLIA }).then(
+        () => (outcome = 'opened'),
+        (e: unknown) => (outcome = e instanceof CtError ? `${e.code}: ${e.message}` : 'raw error'),
+      );
+      await vi.advanceTimersByTimeAsync(0);
+      await vi.advanceTimersByTimeAsync(239_999);
+      expect(outcome).toBeUndefined();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(outcome).toBe('BACKEND_UNAVAILABLE: loading the pinned FHE key material timed out');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('Z17: encryptAmount states the encrypt purpose to the port instead of leaving it to the port default', async () => {
+    const opens: unknown[] = [];
+    const port: ZamaSdkPort = {
+      open: (o) => {
+        opens.push(o);
+        return Promise.reject(new CtError('BACKEND_UNAVAILABLE', 'stop here'));
+      },
+    };
+    const router = `0x${'00'.repeat(19)}a1` as const;
+    const token = `0x${'00'.repeat(19)}b2` as const;
+    const manifest: CtManifest = {
+      ...CT1_MANIFEST,
+      chains: Object.fromEntries(Object.entries(CT1_MANIFEST.chains).map(([k, c]) => [k, { ...c, ghostpay: { router, tokens: [token] } }])),
+    };
+    await codeOfAsync(new ZamaBackend(port, manifest).encryptAmount({ chainId: SEPOLIA, contract: router, user: `0x${'00'.repeat(19)}d4`, amount: 1n }));
+    expect(opens).toEqual([{ chainId: SEPOLIA, purpose: 'encrypt' }]);
   });
 });
