@@ -96,7 +96,9 @@ for (const javaScriptEnabled of [true, false]) {
 
       await page.goto('/?cdl-local-marker=1#cdl-local-fragment');
       const appURL = page.url();
-      const brand = page.locator('footer.cdl-network').getByRole('link', { name: 'Circuit Drift Labs (opens in a new tab)', exact: true });
+      // One page footer in both modes: the shared app footer, or the script-free fallback inside <noscript>.
+      await expect(page.getByRole('contentinfo')).toHaveCount(1);
+      const brand = page.getByRole('contentinfo').getByRole('link', { name: 'Circuit Drift Labs (opens in a new tab)', exact: true });
       await expect(brand).toBeVisible();
       expect(await brand.locator('img').evaluate((image) => (image as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
       await page.waitForLoadState('networkidle');
