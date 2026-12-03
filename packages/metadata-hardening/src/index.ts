@@ -1,4 +1,18 @@
-export * from './guard.js';
+// guard.ts also holds @internal helpers (requireInput, resolveRng): list its public API by name.
+export {
+  MetadataHardeningError,
+  type MhErrorCode,
+  TESTNET_CHAIN_IDS,
+  BTC_TESTNETS,
+  type BtcNetwork,
+  assertTestnetChain,
+  assertBtcTestnet,
+  type RandomSource,
+  randomBelow,
+  randomInt,
+  shuffle,
+  parseEndpoint,
+} from './guard.js';
 export * from './derive.js';
 export * from './tags.js';
 export * from './amounts.js';
