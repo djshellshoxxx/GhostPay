@@ -210,12 +210,15 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
   const ABORTED = new Error('scan cancelled');
   // A fetch reads one block per announcement block, one at a time: a stopped run sends none of the remaining ones.
   const assertRunning = (): void => { if (p.signal.aborted) throw ABORTED; };
+  // A client that can scope its requests to a signal also cancels the one already in flight (and its retries) on
+  // Cancel; any other client keeps the between-request assertion alone.
+  const base: RpcClient = p.client.withSignal?.(p.signal) ?? p.client;
   const fetchClient: RpcClient = {
     chainId: p.client.chainId,
-    request: async (method, params) => { assertRunning(); return p.client.request(method, params); },
-    blockNumber: async () => { assertRunning(); return p.client.blockNumber(); },
-    getBlock: async (n) => { assertRunning(); return p.client.getBlock(n); },
-    getLogs: async (f) => { assertRunning(); return p.client.getLogs(f); },
+    request: async (method, params) => { assertRunning(); return base.request(method, params); },
+    blockNumber: async () => { assertRunning(); return base.blockNumber(); },
+    getBlock: async (n) => { assertRunning(); return base.getBlock(n); },
+    getLogs: async (f) => { assertRunning(); return base.getLogs(f); },
   };
   // Settles on a reply, a worker error, the reply timeout, or Cancel: a hung worker can never block the caller.
   const wait = (register: (resolve: (m: FromWorker) => void) => void): Promise<FromWorker> =>
