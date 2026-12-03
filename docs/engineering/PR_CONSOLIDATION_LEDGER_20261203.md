@@ -410,3 +410,188 @@ These are the integration lead's working notes in the order they were written. T
 - 10:32Z W-F: a7d7ac7f HTML scan masks external https <a> in non-index pages (rel not checked); index.html unmasked vs ALLOWED_URLS -> batch-3 (footer -> ./help.html) passes without 685930d8. Assigned fix/html-anchor-rel-20261203 from f55b90b7: require rel=noreferrer or meta referrer no-referrer for masked external anchors.
 - NOTE: concurrent workflow fetches clobber FETCH_HEAD in /home/user/GhostPay; always fetch into explicit refs (+refs/heads/X:refs/remotes/origin/X).
 - 10:35Z W-F fix/html-anchor-rel-20261203 39fe59ba (on f55b90b7): lead-reviewed diff OK (non-index external https <a> needs rel~noreferrer or page meta no-referrer; red 1 -> green 64/64; lean+full scans pass). Fold with #835's 4 commits after the wf_3181a4d6-0cf verdict.
+
+## Lead session log, 2026-12-03 10:43–12:57 UTC (continued; folded from the lead session)
+
+Working notes, chronological. Verdicts name the verifying session and the exact SHA; "fold" means merged into the batch-3 integration branch.
+
+- 10:43Z OWNER APPROVED ALL RECOMMENDATIONS (conditions: keep all features, non-custodial, client-side). Record b3 3d96628c; ledger fold bb447616; continuation prompt delivered (scratchpad/CONTINUATION_PROMPT_20261203.md). Bulk cancel of queued PR runs DENIED by tool policy (nothing cancelled; owner given gh script). D-CI3 workflow ids: 406080756 API-Funded Cloud Development, 406377707 Parallel Research and Verification (+406366404 Parallel API-Funded QA not in scope). #832 ci.yml run (27 jobs) still QUEUED. W-B told not to merge 685930d8; W-L assigned D2d fold #558->P06 + D4a spec-19 deferral note. Asked owner for backup push of b3.
+- 10:47Z assignments (all base c7621908, new branches, one push, no PR):
+  - W-G: B parser fuzz r2 → fix/parser-fuzz-r2-20261203.
+  - W-E: excluded-product dormancy gate → fix/dormancy-gate-20261203.
+  - W-L: PBKDF2 ceiling + R2-9 claimed follow-up + spec 18 recovery qualification → fix/recovery-qualification-20261203, stacked on 68fb78d7.
+  - W-D: D3b/D3c #800 finish → fix/journal-800-finish-20261203 (single-writer check first).
+  - W-F: D9a #843 split → fix/native-lane-small-fixes-20261203 + ci/native-webkit-lane-20261203.
+  - W-I: D7a #790 finish → fix/device-lab-790-finish-20261203.
+  - W-K: D7b #665 trim → fix/w5-verifier-trim-20261203.
+  - W-C: D11d orphan regression tests → fix/orphan-regression-tests-20261203.
+  - W-A: D11b read-only branch audit + restore manifest → docs/branch-audit-20261203.
+  - W-J: independent verification of W-G 5e6c1a9a (loader fuzz + cli BACKUP_INVALID fix) and W-L f5703e1d (spec 19 D4a note); offloaded because container load is 70.
+  - P06 coordinator the P06 coordinator session: asked to fold #558 d2429260 into #830 own commits (D2d) under its exclusive claim; W-L Task A stopped.
+  - #840 close note from W-L: held until b3 is on main.
+  - W-G de1798f6: lead cherry-picks the single commit.
+  - Found an external "privacy retention verification gate" session (the #820 session), blocked on CDL-link and ws-override decisions.
+- 10:50Z b3 3b3bce94 lead wording commit (M1 M3 L2 L3 L5-sourced L6). M2 + L1 wait for the 39fc1c08 fold. de1798f6 CHANGES-NEEDED (wf_f364b331-2ea): blocker at :115 raw ANNOUNCER; round 2 sent to W-G on fix/predeploy-escape-r2-20261203; the #834 wraps (FEE_TOKEN_FREEZE_ACK, FEE_TOKEN_FREEZE_ACK_CONFIG, check_eip55 expected) are done by the lead at the fold.
+- 10:5xZ R1 merge prepared locally at scratchpad/r1wt 1556904e (merge 54599666 + revert); tree a34247d9 == c7621908^{tree}. Not pushed: waiting for ci.yml run 47052118100.
+- Reroutes:
+  - W-D STOP on #800: a live external writer holds it (H72-H76, ~2h cadence; blocked on #367 ordering and path allocation). D3 decisions posted on #800 (issuecomment-7375937511). W-D now has D6a tooling-update prep (chore/tooling-updates-20261203) and D6c setup-python SHA check (ci/setup-python-v7.1.0-20261203).
+  - W-E dormancy gate duplicated draft #820 (external runner) → stopped. W-E now has beta tracker row 9 (non-zero OP L1 fee sweep) and row 10 (browser crash mid-write) → fix/beta-rows-9-10-20261203.
+- W-K delivered D7b 4693eebb (fix/w5-verifier-trim-20261203: run.json dropped, -17.1 MB, selftest 54/54). Its independent verification, with full browser runs, is assigned to the P12 session. W-K next: read-only review of #820 af221045.
+- W-I: D7a #790 first, then the egress audit on fix/egress-audit-20261203.
+- W-B: integration dry run of d19f77e2 + c7621908 (merged clean), then the SP-D2 design note.
+- P12 session: A-D declined (D10d mount checklist, D-G1c F05 deferred); assigned to verify W-K.
+- #820 session told about R1, D8a and the W-K review.
+- Paid-AI workflows 406080756 and 406377707 are still active; the 406080756 run queued at 10:37Z. The #800 writer cadence does not match them.
+- #380 closure (D7d) is HELD: the external runners use #380 comments as coordinator checkpoints, so closing it could strand them. Move the loops to an issue first.
+- 10:55Z deliveries:
+  - W-I D7a 431f4fee: fix/device-lab-790-finish-20261203, #790 cherry-picks + snapshot-server security fixes F1-F4, F7, test_serve 24/24.
+  - W-H F2+F3 39e6cbf4: fix/evm-scan-head-regression-abort-20261203.
+  - Both go to W-J as V3/V4.
+  - W-H next: fix/web-scan-inflight-abort-20261203.
+  - W-A D11b audit c5871921 is LOCAL only. It cannot push because its allowed branch claude/dazzling-johnson-6g96er is #813's head. It has asked the user for push approval to docs/branch-audit-20261203.
+  - Audit counts: 967 branches; 310 merged into main (193 deletable after exclusions, 117 excluded); 657 unmerged (415 with unique work); 0 protected branches, 0 rulesets.
+- 10:57Z ws advisory GHSA-37g9-w4hg-h9qr: cleared by #832 d1b71cd8 (override 8.21.0 on main → 8.23.0 on c7621908); told the #820 session. #820 status: native 16/16, --run 139/139, lean Playwright 66/0/1 skip; its red CI is the CDL origin-scan reject (fixed by R1 + #832).
+- 10:57Z W-E's dormancy findings forwarded to the #820 session: (1) CLI F10 planners sub schedule and merchant subscriptions; (2) no F05/F10 entries in stoppedProducts.mjs; (3) CLI invoice imports F09 merchant-hooks; (4) lean cannot import a tag archive. W-I egress branch = c7621908 + #838's 4 cherry-picks + audit commits; fold only the audit commits.
+- 10:57Z The #820 session leaves #820 unchanged.
+  - F05/F10 containment becomes a separate small PR once OWNER_DECISIONS, which carries D-G1c, is on main. The #820 session offers to do it if asked.
+  - NEW owner decisions to surface:
+    - (O1) merchant-hooks URL helpers used by the core CLI: reclassify as core, or move them out of F09.
+    - (O2) RET-3, lean tag-archive import: build a lean-safe tag backup, or document that tags are not portable on lean.
+- 11:00Z W-K #820 review: the release path works; the CI static path can be fooled.
+  - M1: static gives false credit for describe.skip and if(false).
+  - M2: F05/F10 have no gate.
+  - M3: STOP_WORK per-product retained mechanisms have no rows.
+  - M4: run evidence is 96 commits stale.
+  - L1-L5 minor.
+  - Forwarded to the #820 session.
+- W-K next: P14 RPC-disclosure browser spec + Settings direct-downgrade warning → fix/settings-downgrade-rpc-disclosure-20261203, after an overlap check against the F18 session, #836, #770 and #780.
+- Owner question O3: should the dormancy gate include F05/F10 (D-G1c deferred them), i.e. widen the ten-product gate?
+- 11:02Z W-K item 2 overlaps #836 (in b3). Now on fix/settings-downgrade-confirm-20261203: c7621908 + #836 cherry-picks (up to fff4a3aa, then 8ff4b920, af10f14e) + the confirmation, covering the session-only RPC untick. Fold only the confirmation commits. Settings.tsx hotspot: W-M tooltips, #818, #836.
+- 11:03Z W-G predeploy r2 b460e437 (on bc9a0f1d = cherry-pick of de1798f6, on c7621908) under verification wf_f73921c0-692 (woufh26qy), shell-portability lens + b3 trial with the #834 wraps. W-G parser fuzz r2 in progress: qr-exchange CLEAN; scan-checkpoint reorg-anchor bug fixed red-first.
+- 11:04Z W-F #843 split delivered: fix/native-lane-small-fixes-20261203 799b724f and ci/native-webkit-lane-20261203 ef5c91fd. Verification wf_b68a88b4-c3b (w4du2435i), with a ci-cost lens. WebKit not run locally (Chromium only). W-F next: fix/csp-drop-wss-20261203 (drop wss: from connect-src if unused; header parity test).
+- 11:04Z W-L local Pages qualification, c7621908 vs 685930d8:
+  - c7621908 ALL PASS: pages script tests; build-pages lean; smoke; web e2e lean 208/0/6 and full 221/0/3; beta-acceptance browser; Pages artifact on anvil.
+  - Sweep 43/43; zero external requests.
+  - 685930d8 fails e2e lean 191/6/6 and full 204/6/3 (#828 restyle contrast/bg) plus the sweep footer href and help anchor.
+  - No defects beyond the scan, so fix/pages-sweep-20261203 was not created.
+- 11:04Z #820 session pushed a802a2ab:
+  - L2: refuse override-marked lean reports.
+  - L4: 12 hashes covering all 10 products.
+  - Clean full-dist error message.
+  - Node 88/88.
+  - It claims core-privacy-retention.json row updates.
+- Owner decisions:
+  - O4: M1 #820, make --run=unit a release-blocking job (main/release only), or harden static.
+  - O5: M3 extra STOP_WORK per-product rows.
+- 11:07Z W-J V1 5e6c1a9a ACCEPT. Folded into b3 as 7442d7d4.
+  - LOW: withBackupErrors maps JsonParseError broadly. Follow-up queued to W-G: fix/cli-backup-error-scope-20261203.
+- W-J V2 f5703e1d CHANGES-NEEDED (docs).
+  - Issue 1, dangling OWNER_DECISIONS: resolved inside b3.
+  - Issues 2 and 3 fixed by the lead in 4e68f99d: the #840 pin carries unrelated dormant modules; "committed cleanup reported" marked unverified.
+  - Folded as 955b558c.
+  - Fix the #840 close note the same way before posting.
+- b3 HEAD 4e68f99d.
+- 11:10Z W-B dry run: d19f77e2 + c7621908 merges CLEAN.
+  - Gates: pool-sdk 234; prover 190; circuits 32+82 (REQUIRE_CIRCUITS); pool-relayer 52 (REQUIRE_POOL_E2E/ANVIL); web 4847/49 plus build/scan; scripts 384; Chromium proofs PASS.
+  - SP-D2 note f751b829 is local; it ships with the final fold.
+  - D-SP2-a..d join the D10b pool activation gates.
+- 11:11Z W-F CSP c78f62ca (fix/csp-drop-wss-20261203): wss: dropped from 8 header sources; parity test red-first. Verification wf_a39988eb-52b (wmgbp6r8s) with an egress-truth lens and a b3 trial. W-F next: fix/rpc-wss-validators-20261203 (core validators outside #847; STEP 0 diff vs #847 first).
+- 11:15Z W-J V4 431f4fee (#790 device lab finish) ACCEPT.
+  - Folded into b3 as 6f296c0b; the ACTIVE_WORK conflict was resolved as a union.
+  - LOW1 (duplicate Host header): fixed by the lead in 428c6d7e. The new test was red at 200/421 and is green now; test_serve passes 25/25.
+  - LOW2: the README already says IPv4 loopback only.
+  - LOW3 (model-name trailer): not an issue. The Co-Authored-By attribution line is the harness-mandated trailer.
+- b3 HEAD 428c6d7e.
+- 11:16Z W-I egress audit: fold ONLY 7d270be91, on fix/egress-audit-20261203; #838 cherry-picks c376d967..5358c973 underneath are to be dropped. AD-1..AD-4 fixed; transportCancellation 21 cases; AW-1 is covered by W-H's withSignal. Verification wf_d0b49862-8d2 (wqbsfhcdo), with an egress-truth lens and a b3 trial. W-I next: docs/private-path-enforcement-20261203 (bypass gap analysis + #251 authority design).
+- 11:25Z b3 2220f7ab: W5 harness WebSocket guard (P12 LOW on 4693eebb). Probe ws://203.0.113.7:9 closed 1008 + recorded; selftest 54/54.
+- 11:30Z VERIFY wu4x9mh1c W-M fix/policy-flag-env 4bb790aa: CHANGES-NEEDED (guard misses bracket form; base 685930d8 not ancestor of c7621908 -> rebase; scan-bundle env fingerprint follow-up). Round 2 sent to W-M.
+- 11:30Z VERIFY wzuerhve0 W-E fix/pay-manifest-disclosure 599e045a: CHANGES-NEEDED (disclosure omits fiat feed + preflight reads; test race; docstring). Dup import resolved by lead at integration. Round 2 sent to W-E.
+- 11:35Z P12 assigned: #831 dry run (head now 4b79f084) on c7621908 + gates; then verify W-L recovery branch.
+- 11:35Z W-C delivered fix/orphan-regression-tests-20261203 @ 568c9a4f (e2e regression guards; bugs not live on c7621908; mutation proofs). Verify -> W-J V5.
+- 11:35Z W-I delivered docs/private-path-enforcement-20261203 @ bcdaea48 (fold only bcdaea48). PP-1..PP-4 bypass list; owner decisions §5.5 (O6-O9). Verify -> W-F V6. W-I next: fix/sweep-private-path-disclosure-20261203 (PP-3/PP-4 disclosure).
+- 11:35Z W-J V3 W-H 39e6cbf4: CHANGES-NEEDED (M2 boundary, M6 listener-leak test gaps). Round 2 -> W-H.
+- 11:35Z W-F delivered fix/rpc-wss-validators-20261203 @ 9dc44785 (qr-exchange floor https only). Verify -> W-J V4.
+- 11:30Z W-L delivered fix/recovery-qualification-20261203 @ 6213f338 (stacked on 68fb78d7): PBKDF2 ceiling 10M->1M, R2-9 follow-up, spec 18 qualification doc + e2e. Verify -> P12 V7 (lockout/pre-auth focus). d9dbf092 (#844 follow-up) still local under D10e.
+- 11:45Z VERIFY w1e62wo84 W-H fix/solana-v1-tx-partial-scan 7b80597c (on d5d43aff): ACCEPT-WITH-FOLLOWUPS (no fail-open; 9 revert mutants red). Follow-ups 1-10 sent to W-H (test gaps, partial-scan wording, dedupe, docs, hostileMemo timing flake from d5d43aff, null->UNAVAILABLE skip). Ledger: omission/short-page/sentinel silent hiding = pre-existing, needs two-provider cross-check.
+- 11:50Z W-D delivered D6c ci/setup-python-v7.1.0-20261203 @ 87e59bfc and D6a chore/tooling-updates-20261203 @ 91ac3861. D6c lead-verified ACCEPT (tags v7.1.0/v7 -> 6d4fd22b; 3 swaps; pins OK 120; YAML OK) -> folded b3 954886425. D6a -> W-C V8 (supply chain + full suite).
+- 11:50Z W-L told O10 logged; next: push d9dbf092 as fix/p13-844-followup-20261203 (D10e).
+- 11:55Z W-E delivered fix/beta-rows-9-10-20261203 @ 34c29dad (rows 9/10 tests+tracker; anvil OP L1 fee; crash mid-write e2e). Verify -> W-A V9. Findings: F1 crash loses sessionStorage sweep journal -> W-D fix/sweep-crash-pending-guard-20261203 (pending>latest refuse); F2 #800 wallet-journal crash test (needs core-journey stack; backlog); F3 OS power-loss durability untested (backlog, disclose).
+- NOTE: anvil test stubs (browser-devnet.sh, erc20Anvil.testutil) price the OP L1 oracle at 0 while the node charges; 2x headroom hides it. Backlog: make stubs truthful.
+- 12:00Z W-L delivered fix/p13-844-followup-20261203 @ d9dbf092 (base #844 head d5c08682; relayerUrl exact-origin match; DEVIATIONS P13-14(a)). Verify -> W-B V10. W-L next: fix/anvil-oracle-stubs-truthful-20261203.
+- 12:05Z W-I delivered fix/sweep-private-path-disclosure-20261203 @ e002e9bb. Lead verify: CHANGES-NEEDED (medium underclaim: relayed-sweep signing sends one-time address + token to Settings RPC via permit nonce(token, owner) read, packages/chain-adapters/src/sweep.ts:275; low docs condition "with a local proxy"; low sign-leg test gap; nit cross-tab comment). Round 2 sent.
+- NOTE W-I: #838/#845 failing checks are "Bundle scan FAILED" from main footer-link issue, fixed by #832/#827 (R1).
+- 12:10Z V6 (W-F) W-I bcdaea48: ACCEPT with wording fixes 1-4 (PP-2 gas-buffer read, PP-4 submit/direct read-back, "fixed later" overclaim, §4 provenance + runtime() path). Sent to W-I as one doc commit. Fold bcdaea48 + fix commit only.
+- 12:10Z W-G still running fix/parser-fuzz-r2 checks (reverted its scanClient parseCursor change: existing test pins unanchored-cursor restore by design; scrypt fuzz bound -> 3 s hang guard).
+- 12:15Z V4 (W-J) W-F 9dc44785: ACCEPT. Folded b3 0aed8ecdb (clean; qr-exchange 106/106, web settingsExchange 21/21). Locale wss strings already gone in b3 via #847 e4f17a1f (W-J saw c7621908). Remaining low: import error does not name wss as the reason (UX), asserts bundled in one it().
+- 12:17Z W-H delivered fix/web-scan-inflight-abort-20261203 @ 9c19c12f (parent 39e6cbf4). Verify -> W-F V13 (incl. #834 createReconciledClient withSignal forwarding risk). W-H next: 39e6cbf4 r2, then solana v1 follow-ups.
+- 12:20Z V10 (W-B) W-L d9dbf092: CHANGES-NEEDED (LOW-1 relayerUrl check-then-use after await load; LOW-2 terminal evidence carried under original txHash -> "fail-closed" overclaim; INFO-3 duplicate record by planDigest; INFO-4 verify-pages-site exclusion). Round 2 sent to W-L (priority over oracle stubs).
+- 12:25Z VERIFY wqm1230sm W-K fix/settings-import-https-only 8856c8a5 (base 39fc1c08): ACCEPT-WITH-FOLLOWUPS. Lead decisions: (c) other-tab only + known-limit doc; export legacy wss -> generic exportFailed; CSP wss removal stays with W-F c78f62ca; issues 1-6 on branch before merge. Fold order: 39fc1c08 (wmaixvvg3 pending) -> bbbdc55f+8856c8a5+r2. Overlap with 9dc44785 (in b3) resolved at merge, W-K version wins.
+- 12:30Z W-G delivered fix/parser-fuzz-r2-20261203 @ 8fca0c93 (receipts B1 SIGNER_KEY, B2 snapshot; fuzz CLEAN elsewhere) and fix/cli-backup-error-scope-20261203 @ f8a8f436 (on 5e6c1a9a). Verify -> W-B V14.
+- 12:30Z LEAD DECISION: malformed scan checkpoint `last` anchor -> whole slot untrusted (rescan from user block); slot without `last` unchanged. W-G next: fix/scan-checkpoint-anchor-strict-20261203 + JsonParseError localization + codec doc.
+- Observations (ledger only): relayer-guard challenge outer base64url not canonical (~3 spellings; nonce replay prevents reuse); qr-exchange floorUrl keeps typed URL when caller validator does not normalize (web validators do).
+- 12:35Z W-D delivered fix/sweep-crash-pending-guard-20261203 @ 6e33f214 (pending>latest refuse before sign; lock path unchanged; relayed path no owner nonce). Lead found machine-translated es/ja/ar security key (violates apps/web/DEVIATIONS.md:264 English-until-native-review) -> W-D fix commit. Verify workflow w619ml5es (incl. anvil --no-mining lens).
+- 12:35Z W-I round 2: d66029dc (sweep disclosure) + 08d79248 (V6 doc fixes; fold bcdaea48+08d79248) -> W-F V11 delta. W-I next: V15 delta verify of W-E 4407c6e6.
+- 12:35Z W-E round 2 fix/pay-manifest-disclosure @ 4407c6e6 -> V15 (W-I).
+- 11:56Z V5 (W-J) W-C 568c9a4f: CHANGES-NEEDED (medium: wipe-spec mutation proof confounded by a late click; pin click inside KDF; low: note guard redundancy). Round 2 -> W-C after V8. W-J idle.
+- 11:58Z W-D 00f1735b (on 6e33f214): es/ja/ar pendingTransactionFromThisAddress = exact en (DEVIATIONS:264). Lead-verified diff 3 locale lines. Fold 6e33f214+00f1735b after w619ml5es verdict.
+- 12:04Z W-L r2 fix/p13-844-followup-20261203 d9dbf092..c14bb67f (81ab1118 LOW-1 relayer snapshot + LOW-2 terminal txHash equality + DEVIATIONS P13-14a/15/16; c14bb67f INFO-4 EXCLUDED_MODULE confidential-amounts/@zama-fhe). Claimed red-first; affected EXIT 0. -> V16 verify W-J. W-L now on oracle-stubs e026b1ce (local).
+- 12:06Z V16 (W-J) W-L c14bb67f: ACCEPT-WITH-FOLLOWUPS (3 red reproduced; M1/M2/M4-M8 red; survivors M3a/M3b txHash regex untested, M9 name re-read cosmetic). Follow-ups r3 -> W-L after oracle-stubs: tests uppercase/short hash; DEVIATIONS P13-14(a) reword (guard only when hash recorded — lead decision: no behaviour change in dormant module, pin with test; 'echoes caller txHash'). W-J idle.
+- 12:10Z V17 (D5a) -> W-J: independent re-check of the 13 Mythril records vs factory R4-R11 + EXP-1..3 dispositions on c7621908; reconcile #834 MythrilFactoryPostFeeRead.t.sol; confirm #720 deferred; checker pass/fail proposal (no edits). Approval itself only after #832 merges.
+- 12:06Z V9 (W-A) W-E fix/beta-rows-9-10-20261203 34c29dad: ACCEPT + L1 (nonce-reuse claim is mock-driven) L2 (vacuous raws.length assert) L3 (row-9 headroom rationale contradicted at admission; add L1=0 positive control) N1. -> W-E.
+- 12:06Z V7 (P12) W-L fix/recovery-qualification-20261203 6213f338: CHANGES-NEEDED (MEDIUM flaky IDB-empty assert races BrowserChecks __ghostpay_capability_*; LOW ws route; LOW untested self-exclusion reconciliation-portable:906). Core fixes ACCEPT. -> W-L priority after oracle-stubs. #831 lean/e2e red = stale-base CDL scan (known).
+- 12:06Z V15 (W-I) W-E fix/pay-manifest-disclosure-20261203 4407c6e6: ACCEPT (red 4/1 base; race fix necessary; recorder mutations red). Nits N1 gas-buffer pre-connect reads, N2 status polling, N3 unreadable-case traffic -> W-E one commit; lead verifies diff then folds (hazards: dup Pay.tsx import, batch-3 docstring clause, rpc2 assertion).
+- 12:12Z L4 stale key name: b3 already rewords error.settings.rPCURLRejectedUseHttpsOrWssWithNoUsername to https-only in all 4 catalogs (clause deletion of existing reviewed text, not a new translation). Key rename deferred (cosmetic, conflict risk).
+- 12:13Z New tasks: W-I D-CI2 (d2) prep on ci/draft-fast-lane-20261203 (measure first; required aggregators fail on drafts); W-A bug hunt r3 core-crypto + secret-box (coverage gap).
+- 12:10Z V13 (W-F) W-H fix/web-scan-inflight-abort-20261203 9c19c12f: CHANGES-NEEDED. HIGH-1 scanPrivacy wrappers (guard/windowed/indexer) drop withSignal -> app path never cancels in flight (repro HUNG >3.3s). HIGH-2 net-transport createFetchTransport ignores init.signal. MEDIUM createReconciledClient (rpc.ts:511, on c7621908) exposes withSignal that ignores the signal. Lead confirmed structurally. -> W-H priority (pause Solana); W-F pushes failing tests on test/scan-inflight-prodpath-20261203; W-H merges f2f2928f into inflight branch first. Re-verify V13 r2 by W-F.
+- 12:10Z W-H evm round 2 fix/evm-scan-head-regression-abort-20261203 f2f2928f (M2 head-1 test, M6 listener balance, abortableSleep backoff). Needs verification (V3 r2).
+- 12:14Z Lead verify W-H f2f2928f (evm r2): ACCEPT. 12/12; mutants M2/sleep-listener/transport-listener/non-abortable backoff each red.
+- 12:14Z wjqvxzlpz (F1-F4 hostile-RPC, 3 lenses each): F1 Tron invented payment CONFIRMED LOW (library overclaims; fix brief verifier = owner O11; doc fixes queued msg_tron_f1f4.md). F2 CONFIRMED LOW (W-H f2f2928f). F3 CONFIRMED library-only LOW (W-H 39e6cbf4/f2f2928f; side LOWs: windowed client no signal -> V13 fix (2); runScan unwrapped secondary/client in compareProviders/verifyClaimedPayment -> addendum to W-H inflight). F4 Tron receipt id case LOW (minimal fix + docstring queued; reject try/catch-skip). All pre-existing on main 685930d8.
+- 12:20Z V17 (W-J) D5a Mythril: AGREE all 11 observed records (EXP-1..3, R4-R11); "13" = #819 registry R1..R13, R12/R13 have no Mythril record (evidence only in #834). 64 disposition tests pass; 9 mutants all killed (F-M1 nonReentrant weak). #834 MythrilFactoryPostFeeRead.t.sol only on #834 (no conflict). #720 absent (precondition holds). Checker = strict zero-issue gate; proposal #819 fingerprint gate. LEAD DECISION: approve 11 after #832 merges; R12/R13 only with #834 evidence merged; R7/R8 (fee-token availability residual, std ERC20 only) + R11 (AUD24-02 sender hook, gas-starvation waiver) = preconditions before any production deploy; record approval in #819 ownerApproval fields.
+- 12:20Z V11 (W-F): W-I d66029dc ACCEPT (sweep relayer private-path warning identical en/es/ja/ar; sign-leg recorder: only nonces(owner)/name/DOMAIN_SEPARATOR + manifest read-back, no amount/destination; mutants red; red 2/1 on base). W-I 08d79248 (V6 fixes on bcdaea48) ACCEPT. -> fold e002e9bb+d66029dc and bcdaea48+08d79248.
+- 12:20Z W-A R3 crypto (core-crypto + secret-box, c7621908): F1 uncompressed 0x04 ephemeral key never matched (interop; payments invisible in-app, recoverable) -> owner O12; F2 secret-box withScope async unhandled rejection (fixed); F3 random() raw TypeError (typed). Local 1d185940 (not pushed; patch requested). Many no-defect checks recorded (scalars, points, h=keccak mod n, view tag, hex, metadata, zeroization). secret-box is in-memory, not at-rest (envelope/vault/backup still unread).
+- 12:20Z W-F handover test/scan-inflight-prodpath-20261203 36ee006d (2 red tests on 9c19c12f) -> W-H.
+- 12:20Z P12 #831 dry run onto c7621908 (bf113ca5 local): ACCEPT for integration after #832; 2 trivial conflicts (take P12 side); lean/full builds byte-identical to base; dormancy clean; 16766 tests pass; net-harness harness.test.ts:247 TOCTOU port flake pre-existing LOW (follow-up).
+- 12:20Z W-G fix/scan-checkpoint-anchor-strict-20261203 3c8e5d29 (strict anchor + receipt JsonParseError + docs) -> V21 W-I.
+- 12:20Z W-K fix/settings-downgrade-rpc-disclosure-20261203 e25976ac (P14 provider disclosure) -> V18 W-F; fix/settings-downgrade-confirm-20261203 64213ddd (11 cherry-picks of c7621908 + 64213ddd; fold only 64213ddd) -> V19 W-J. https-only r2 pending push.
+- 12:20Z #820 session: conflict with main in ACTIVE_WORK.md only; holding for post-#832 ping.
+- 12:20Z W-I D-CI2 ci/draft-fast-lane-20261203 da0fa164: measured (queue 30-65 min/job is the bottleneck; ~62 runner-min/full run); drafts -> 8 jobs ~11 min; required checks typescript/browser/contracts/secrets-and-egress -> V23 P12.
+- 12:20Z W-D fix/pool-sync-startup-lows-20261203 031e8bfe: L-b CONFIRMED (lag misclassified ROOT_MISMATCH -> RPC_BEHIND, fail-closed kept); L-a CONFIRMED diagnostics 20 s -> 10 s (never gated the app) -> V22 W-G. W-D -> Tron F1/F4 task.
+- 12:20Z W-L fix/anvil-oracle-stubs-truthful-20261203 e026b1ce (anvil --chain-id 84532 charges hidden 1.6e12 L1 fee; setChainId path charges 0) -> V20 W-A. W-L V7 fix 92078ca5 running; V16 r3 689cafd1 local.
+- 12:35Z b3 folds: a68b44e50 Merge fix/sweep-private-path-disclosure-20261203 d66029dc (V11 ACCEPT; Sweep.tsx conflict: kept ControlTip + added PP-3/PP-4 notice; ACTIVE_WORK union) + cherry-picks 5f09fda7f (bcdaea48) and fc7074796 (08d79248) from docs/private-path-enforcement-20261203 (NOT its 4 underlying #838 commits). apps/web tsc 0; Sweep tests 5 files/182 pass. b3 HEAD fc7074796.
+- 12:35Z wdwctar6k W-H d5d43aff (secret-box/solana r2): CHANGES-NEEDED. All claimed fixes hold; MEDIUM wipe() reads .buffer on live views -> V8 copies on-heap secrets (<=64 B) off-heap leaving unzeroed copies (/proc/self/mem); LOW cross-realm promise L-4 regression; LOW hostileMemo 250 ms flake; 2 nits. -> W-H queue (after inflight HIGH), plus W-A R3 F3 (random() typed error) on the same branch. W-A 1d185940 withScope fix superseded by W-H's (same R2-2 class).
+- 12:35Z woufh26qy W-G b460e437 (predeploy r2): ACCEPT-WITH-FOLLOWUPS (blocking leak fixed: real cast 11 control bytes -> 0; differentials clean). 11 issues: 1-4,7-11 -> W-G r3 after V22 (incl. pre-existing fail-open: lower() without tr); 5-6 (#834 integration wraps + ranges + $expected_ack) -> lead at fold (resolution text in issues_woufh26qy.md).
+- 12:35Z we1cbcccw W-J b11b2082 (BTC lows): ACCEPT-WITH-FOLLOWUPS (L1-L5 hold). 10 issues -> W-J r2 after V19 (1-5, 9 dir=ltr, 8 first-keystroke alert as separate commit; 6 optional; 7 keep neutral; 10 skip).
+- 12:32Z W-A R3 secret-box patch (1d185940) received; SUPERSEDED by W-H's secret-box r3 (withScope swallow must not call a foreign then(): PROMISE_THEN.call on genuine promises only; random() typed error now on W-H's branch). Patch kept for reference only (not folded).
+- 12:32Z V23 (P12) W-I D-CI2 da0fa164: CHANGES-NEEDED (MEDIUM: scripts/pages tests + cli test:compiled lost from PRs -> add to ts-check fast lane; LOW docs overclaim; INFO main has NO branch protection/rulesets -> D11a: required typescript/browser/contracts/secrets-and-egress, expected source GitHub Actions app 15368, up-to-date, no bypass). Core aggregate logic ACCEPT (17 crafted cases). make-manifest.test.mjs parallel flake pre-existing. -> W-I r2 after V21.
+- 12:32Z V8 (W-C) D6a tooling 91ac3861: ACCEPT (dev-only, 51 lock entries integrity-verified, no install scripts, 69 workspaces green, builds -0.05%). MEDIUM freshness: transitive rolldown 1.3.4 (+16 bindings, 6.9 d), postcss 8.5.34 (6.1 d), source-map-js 1.3.0 (3.5 d), vite 8.4.0 7.0 d. LEAD DECISION: D6a PR lands no earlier than 2026-12-06 (all >= 7 d); clean merge-tree with D6c. W-C -> V5 round 2.
+- 12:34Z lead verify W-K fix/settings-import-https-only-20261203 @ 47948e37b: ACCEPT (web 27/27, qr-exchange 112/112; mutants m1/m5/m6 red; DEVIATIONS #20/#26 per lead decisions). Fold 8856c8a5..47948e37 at integration; W-K SETTINGS_RPC_SCHEME version wins over 9dc44785.
+- 12:36Z V19 (W-J) W-K fix/settings-downgrade-confirm-20261203 @ 64213ddd: APPROVE-WITH-NITS (unit 43/43 x3, e2e 6/6 x3, web 4923 pass; 10/11 cherry-picks patch-id identical, e3068c1b≈d0cb8e92 context-only). Fold 64213ddd only. Nits 1-3 → W-K r2; nit 4 (classification gaps) → owner item O13.
+- 12:36Z W-D fix/tron-receipt-id-docs-20261203 @ b64bed8d DONE (F4 code + F1/F4 docs; tron 29/29, affected EXIT 0). Verify V24 → W-I. Side note trustedTokens wording → W-I rules.
+- 12:36Z V21 (W-I) W-G fix/scan-checkpoint-anchor-strict-20261203 @ 3c8e5d29: ACCEPT (115/115; 12+8 red on base). L1 (anchor >= nextBlock) adopted → W-G r3.
+- 12:36Z W-I ci/draft-fast-lane-20261203 r2 @ 01b56225 (V23 fixes: pages+cli compiled tests in fast lane, accepted-gaps doc, D11a text). Verify V23r2 → W-J.
+- 12:36Z lead wf wgyyp3gm4 W-L fix/bughunt-r2-ux-vault-20261203 @ 68fb78d7: ACCEPT-WITH-FOLLOWUPS (R2-9, R2-3 hold). Issues 1 (regression, fold), 2, 6, 10 → W-L r2; 3 optional; 5/7/8/9 pre-existing passphrase-length ledger follow-ups. ENV finding: shared .vitest-cache across worktrees → broadcast.
+- 12:37Z FOLD ORDER: W-K https-only (8856c8a5..47948e37) sits on fix/pay-bughunt-20261203-followup 39fc1c08 (W-K, 4 commits over #847 e4f17a1f), verification = lead wf wmaixvvg3 (wf_4f719c1b-74d, still running). Fold 39fc1c08 first after wmaixvvg3 ACCEPT, then https-only (resolve vs 9dc44785: W-K wins), then 3b3bce94-deferred M2+L1.
+- 12:39Z V14 (W-B) W-G fix/cli-backup-error-scope-20261203 @ f8a8f436: ACCEPT (red/green + 2 mutants red; cli 1001/1001). Fold-ready.
+- 12:39Z V14 (W-B) W-G fix/parser-fuzz-r2-20261203 @ 8fca0c93: CHANGES-NEEDED (LOW-1 receipts.ts snapshot re-read in bindReceiptToInvoice/receiptJson/signature; LOW-2 scrypt wall-clock flake). Round 2 ownership → W-E (W-G overloaded; both told).
+- 12:39Z W-E pushed fix/pay-manifest-disclosure-20261203 @ 510955bb (V15 N1-N3) and fix/beta-rows-9-10-20261203 @ af949058 (V9 L1-L3,N1). W-H pushed fix/solana-v1-tx-partial-scan-20261203 @ 25c046c7 (issues 1-10 incl. null→UNAVAILABLE). Lead verify wf w4n6lrdqk (wf_cdd9d572-902; egress-truth + hostile-rpc lenses).
+- 12:39Z W-D docs sweep: T1-T3 Tron trustedTokens wording → W-I ruling in V24 → W-D one commit. S1 Solana token-only SPL payment shown 'already swept' (apps/web/src/features/solana/scan.ts ~76-78) → confirm in w4n6lrdqk; W-D preps red-first fix stacked on 25c046c7. S2 covered by W-H issue 10.
+- 12:39Z verify workflow script fixed: per-worktree node_modules dir, never link .vitest-cache/.vite/.vite-temp.
+- 12:45Z b3 FOLDS: 1d74d719a merge f8a8f436 (cli 2/2, tsc 0); 63a4c2dc8 merge 3c8e5d29 (DEVIATIONS union 26+27; web 126/126, tsc web+relayer 0).
+- 12:50Z V18 (W-F) W-K fix/settings-downgrade-rpc-disclosure-20261203 @ e25976ac: ACCEPT-WITH-FOLLOWUPS (M1 MEDIUM render/Start TOCTOU reproduced; L1 host-key shown; L2; L3). r2 → W-B (ownership transfer), verify W-F.
+- 12:50Z W-J fix/btc-bughunt-lows-20261203 @ a993a160 (we1cbcccw r2). Verify V25 → W-F.
+- 12:50Z W-K F-b flake: evidence = W-I note (cast not on PATH, exit 127); fix proceeds, CI Foundry presence to be checked.
+- 12:50Z V20 (W-A) W-L fix/anvil-oracle-stubs-truthful-20261203 @ e026b1ce: CHANGES-NEEDED (M1: setChainId disables OP L1 fee accounting, breaks W-E row 9; root-cause claim refuted; tested fix = keep --chain-id, zero L1Block slot1). r2 → W-A (ownership transfer).
+- 12:50Z V22 (W-G) W-D fix/pool-sync-startup-lows-20261203 @ 031e8bfe: ACCEPT (+N-a/N-b → W-D). Folded b3 d4fb5cc42 (pool-sdk 47/47, web browserChecks 22/22, tsc 0).
+- 12:50Z V23r2 (W-J) W-I ci/draft-fast-lane-20261203 @ 01b56225: APPROVE-WITH-NITS (1 medium: push concurrency group drops queued intermediates; 3 low). r3 → W-I after V24.
+- 12:51Z V24 (W-I) W-D fix/tron-receipt-id-docs-20261203 @ b64bed8d: ACCEPT + L1 JSDoc overclaim ('never dropped silently') + T1-T3 ruled → W-D one docs commit, then fold. Case-fold brute force: 0 non-ASCII code points lower to [0-9a-f].
+- 12:51Z W-B cannot push side branches (policy): r2 of e25976ac delivered as mbox via lead → W-K git am + push; tree id check.
+- 12:51Z W-I ci/draft-fast-lane-20261203 r3 @ fa768337 (per-commit push concurrency groups in 5 workflows, ci.md notes, gaps). Verify V23r3 → W-J.
+- 12:51Z W-I new task fix/passphrase-typed-length-followups-20261203 (base f8a8f436): ux-vault-verify pre-existing issues 5 (invoice-schema encode typed length), 7 (CLI WEAK_PASSWORD→BAD_PASSPHRASE), 9 (external-pools, only if not frozen). Issue 8 (estimator non-ASCII runs) ledger-only.
+- 12:51Z W-L: ux-vault r2 57b46b77 committed locally (affected running); V7 and V16 r3 checks green, pending push.
+- 12:52Z W-D tron fa6631fb (V24 wording, docs-only diff matches ruling exactly) folded b3 26be7c373 (tron-adapter 109/109, tsc 0).
+- 12:52Z V23r3 (W-J) W-I ci/draft-fast-lane @ fa768337: APPROVE-WITH-1-NIT (per-sha push groups run bursts concurrently). Lead: keep per-commit groups, wording fix → W-I.
+- 12:52Z W-C fix/orphan-regression-tests-20261203 r2 @ 4c4d0145 (wipe pinned at seal via holdNext; all-3-guards-removed RED, any single guard GREEN). Verify V26 → W-J (incl. holdNext not reachable in production build).
+- 12:54Z #832 ci.yml run 47052118100: 27/27 jobs success on exact head c7621908 (all other workflows on c7621908 green except contract-analysis/mythril: the same 11 pre-existing findings main already fails on, D5a).
+- 12:55Z R1 PUSHED (non-force): main 685930d8 → 1556904e (545996667 = merge of #832 c7621908, then 1556904e = revert of the CDL bundle-scan allowance). Tree a34247d9 == CI-tested c7621908 tree. Preconditions re-checked: main unchanged, #832 head unchanged, lease gen 80 held. #832 and #827 show merged. Main CI 47110339700 + Hosting kit 47110339745 watching.
+- 12:56Z Dependabot flagged cross-spawn 7.0.6 and elliptic 6.6.1: both dev-only in package-lock (elliptic via @ethersproject/signing-key and secp256k1); nothing shipped. Follow-up: D6a tooling update (lands >= 2026-12-06).
+- 12:57Z siblings told main moved (bases unchanged; tree identical). P12 released for #831 rebase; #820 session released (R1 resolves CDL link); W-B #816 5-commit push released.
