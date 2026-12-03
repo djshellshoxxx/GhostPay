@@ -179,7 +179,12 @@ export function createHttpRpc(opts: HttpRpcOptions): SolanaRpc {
       if (typeof body !== 'object' || body === null) return fail('INVALID_RESPONSE');
       const b = body as { id?: unknown; result?: unknown; error?: unknown };
       if (b.id !== id) return fail('INVALID_RESPONSE');
-      if (b.error !== undefined && b.error !== null) return fail('RPC_ERROR');
+      if (b.error !== undefined && b.error !== null) {
+        // Keep only the numeric JSON-RPC code (never the server's message text) so callers can tell
+        // "unsupported transaction version" from every other error.
+        const c = typeof b.error === 'object' ? (b.error as { code?: unknown }).code : undefined;
+        throw new SolanaStealthError('RPC_ERROR', typeof c === 'number' && Number.isSafeInteger(c) ? c : undefined);
+      }
       if (!('result' in b)) return fail('INVALID_RESPONSE');
       return b.result;
     },
@@ -313,6 +318,9 @@ function tokenBalances(v: unknown): TokenBalance[] {
     };
   });
 }
+
+/** JSON-RPC error code a node returns when a transaction has a version above `maxSupportedTransactionVersion`. */
+export const RPC_ERROR_UNSUPPORTED_TX_VERSION = -32015;
 
 /** `getTransaction(signature, {encoding:'json', maxSupportedTransactionVersion: 0})`; `null` if unknown. */
 export async function getTransaction(

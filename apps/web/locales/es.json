@@ -1352,6 +1352,7 @@
     "sol.slot.required": "Introduce el primer slot que analizar.",
     "sol.found": "Se encontró un pago en el slot {slot}",
     "sol.scanned": "Se analizaron los slots finalizados {from} a {to}.",
+    "sol.scan.partial": "Análisis incompleto: {count} transacción(es) usan una versión de transacción que este analizador no puede leer y se omitieron. Los pagos que contienen no se muestran. Volver a analizar el mismo rango no las leerá.",
     "sol.singleProvider": "Los pagos y saldos se comprobaron con el proveedor de RPC configurado. Es una comprobación con un solo proveedor, no una verificación independiente. Selecciona y revisa abajo la dirección exacta de un solo uso.",
     "sol.col.slot": "Slot",
     "sol.destination.hint": "Una dirección de {network}. Compruébala con cuidado: una transacción enviada no se puede revertir.",

@@ -235,4 +235,13 @@ describe('plain payment request', () => {
     expect(screen.getByTestId('payment-request-text').textContent).toMatch(/^solana:/);
     expect(screen.getByRole('button', { name: 'Copy payment request' })).toBeTruthy();
   });
+
+  it('tells the user when the scan is incomplete because a v1 transaction was skipped', async () => {
+    const { chain, user } = await setup();
+    chain.txRpcError = { code: -32015, message: 'Transaction version (1) is not supported' };
+    await importSeed(user);
+    await user.type(screen.getByLabelText(/First slot/), '0');
+    await user.click(screen.getByRole('button', { name: 'Scan' }));
+    expect((await screen.findByRole('alert')).textContent).toMatch(/Scan incomplete: 1 transaction/);
+  });
 });

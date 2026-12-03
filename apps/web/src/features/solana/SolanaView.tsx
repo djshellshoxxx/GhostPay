@@ -379,6 +379,7 @@ export function SolanaView(): ReactNode {
                   : t('chainView.foundCount', { count: String(scan.found.length) })}
                 {scan.emptiedCount > 0 && ` ${t('chainView.alreadySwept', { count: String(scan.emptiedCount) })}`}
               </p>
+              {scan.skipped.length > 0 && <p role="alert">{t('sol.scan.partial', { count: String(scan.skipped.length) })}</p>}
               {scan.found.length > 0 && (
                 <div className="table-wrap">
                   <p role="note">{t('sol.singleProvider')}</p>
@@ -489,4 +490,4 @@ export function SolanaView(): ReactNode {
 
 // i18n-use: sol.rpc.missing sol.slot.required sol.selectFirst
 
-// i18n-use: sol.found sol.scanned
+// i18n-use: sol.found sol.scanned sol.scan.partial

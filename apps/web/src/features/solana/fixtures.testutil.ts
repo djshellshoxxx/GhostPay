@@ -29,6 +29,8 @@ export interface MockChain {
   genesis: string;
   balance: bigint;
   failMethod: string | undefined;
+  /** When set, `getTransaction` answers with this JSON-RPC error object (e.g. -32015 for a v1 transaction). */
+  txRpcError: { code: number; message: string } | undefined;
   /** When set, `getSlot` waits for this promise (stale-async tests). */
   gate: Promise<void> | undefined;
 }
@@ -44,6 +46,7 @@ export function mockChain(id: SolNetworkId, wallet: SolWallet): MockChain {
     genesis: id === 'devnet' ? DEVNET_GENESIS : id === 'testnet' ? TESTNET_GENESIS : '9'.repeat(43),
     balance: 2_000_000n,
     failMethod: undefined,
+    txRpcError: undefined,
     gate: undefined,
     fetchFn: async (_url, init) => {
       const body = JSON.parse(init.body as string) as { id: number; method: string; params: unknown[] };
@@ -60,6 +63,9 @@ export function mockChain(id: SolNetworkId, wallet: SolWallet): MockChain {
         case 'getSignaturesForAddress':
           return ok([{ signature: SIG, slot: FUNDED_SLOT, err: null }]);
         case 'getTransaction':
+          if (chain.txRpcError !== undefined) {
+            return new Response(JSON.stringify({ jsonrpc: '2.0', id: body.id, error: chain.txRpcError }), { status: 200 });
+          }
           return ok({
             slot: FUNDED_SLOT,
             transaction: {

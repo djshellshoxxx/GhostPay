@@ -7,6 +7,7 @@ import {
   getSignaturesForAddress,
   getSlot,
   getTransaction,
+  RPC_ERROR_UNSUPPORTED_TX_VERSION,
   type RpcTransaction,
   type SolanaRpc,
 } from './rpc.js';
@@ -31,6 +32,20 @@ export interface FetchAnnouncementsOptions {
   readonly pageLimit?: number;
   readonly maxPages?: number;
   readonly signal?: AbortSignal;
+  /**
+   * Called for each transaction the scan could not decode and skipped (see {@link SkippedTransaction}), so the
+   * caller can mark the result partial and retry later. Without it such a transaction fails the scan
+   * (`RPC_ERROR`) rather than being dropped silently.
+   */
+  readonly onSkipped?: (skipped: SkippedTransaction) => void;
+}
+
+/** A transaction a scan skipped instead of decoding. The scan is INCOMPLETE until it is retried. */
+export interface SkippedTransaction {
+  readonly signature: string;
+  readonly slot: bigint;
+  /** Only v1 (or later) transactions, which `getTransaction` at `maxSupportedTransactionVersion: 0` rejects. */
+  readonly reason: 'UNSUPPORTED_TX_VERSION';
 }
 
 function checkAbort(signal?: AbortSignal): void {
@@ -118,7 +133,23 @@ export async function* fetchAnnouncements(
       checkAbort(signal);
       if (s.slot > toSlot || s.failed) continue;
       if (s.slot < opts.fromSlot) return;
-      const tx = await getTransaction(rpc, s.signature, 'finalized', signal);
+      let tx: RpcTransaction | null;
+      try {
+        tx = await getTransaction(rpc, s.signature, 'finalized', signal);
+      } catch (e) {
+        // Only the numeric -32015 (transaction version unsupported) is skippable, and only when the caller
+        // asked to be told; every other RPC error keeps failing the scan closed.
+        if (
+          opts.onSkipped !== undefined &&
+          e instanceof SolanaStealthError &&
+          e.code === 'RPC_ERROR' &&
+          e.rpcCode === RPC_ERROR_UNSUPPORTED_TX_VERSION
+        ) {
+          opts.onSkipped({ signature: s.signature, slot: s.slot, reason: 'UNSUPPORTED_TX_VERSION' });
+          continue;
+        }
+        throw e;
+      }
       if (tx === null || tx.failed) continue;
       if (tx.slot !== s.slot) fail('INVALID_RESPONSE');
       for (const memo of memosOf(tx)) {

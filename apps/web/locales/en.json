@@ -1352,6 +1352,7 @@
     "sol.slot.required": "Enter the first slot to scan.",
     "sol.found": "Found a payment in slot {slot}",
     "sol.scanned": "Scanned finalized slots {from} to {to}.",
+    "sol.scan.partial": "Scan incomplete: {count} transaction(s) use a transaction version this scanner cannot read and were skipped. Payments inside them are not shown. Scanning the same range again will not read them.",
     "sol.singleProvider": "Payments and balances were checked with the configured RPC provider. This is a single-provider check, not independent verification. Select and review the exact one-time address below.",
     "sol.col.slot": "Slot",
     "sol.destination.hint": "A {network} address. Check it carefully: a sent transaction cannot be reversed.",

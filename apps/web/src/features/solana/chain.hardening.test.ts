@@ -91,8 +91,22 @@ describe('Solana scan and signing hardening', () => {
   it('returns an empty bounded result when the finalized head precedes the requested slot', async () => {
     const chain = mockChain('localnet', walletA());
     const result = await scanForPayments({ rpc: createRpc('http://127.0.0.1:8899', chain.fetchFn), wallet: walletA(), fromSlot: 601n });
-    expect(result).toEqual({ fromSlot: 601n, toSlot: 600n, found: [], emptiedCount: 0 });
+    expect(result).toEqual({ fromSlot: 601n, toSlot: 600n, found: [], emptiedCount: 0, skipped: [] });
     expect(chain.calls).toEqual(['getSlot']);
+  });
+
+  it('reports a v1 transaction (-32015) as skipped, so the scan is marked incomplete', async () => {
+    const chain = mockChain('localnet', walletA());
+    chain.txRpcError = { code: -32015, message: 'Transaction version (1) is not supported' };
+    const result = await scanForPayments({ rpc: createRpc('http://127.0.0.1:8899', chain.fetchFn), wallet: walletA(), fromSlot: 0n });
+    expect(result.found).toEqual([]);
+    expect(result.skipped.map((t) => t.reason)).toEqual(['UNSUPPORTED_TX_VERSION']);
+  });
+
+  it('any other transaction RPC error still fails the scan', async () => {
+    const chain = mockChain('localnet', walletA());
+    chain.txRpcError = { code: -32603, message: 'Internal error' };
+    await expect(scanForPayments({ rpc: createRpc('http://127.0.0.1:8899', chain.fetchFn), wallet: walletA(), fromSlot: 0n })).rejects.toThrow();
   });
 
   it('rejects negative scan bounds before any node call', async () => {

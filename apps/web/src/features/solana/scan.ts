@@ -4,6 +4,7 @@ import {
   scanAnnouncements,
   zeroize,
   type SecretScalar,
+  type SkippedTransaction,
   type SolanaRpc,
 } from '@ghostpay/solana-stealth';
 import { getBalance, SolViewError } from './rpc';
@@ -30,6 +31,12 @@ export interface ScanResult {
   readonly found: readonly FoundPayment[];
   /** Detected payments whose one-time address is already empty (not offered for sweeping). */
   readonly emptiedCount: number;
+  /**
+   * Transactions the scan could not read (v1 transactions) and skipped. Non-empty means the scan is INCOMPLETE:
+   * payments in them are not shown. Not persisted: scanning the same slot range again retries them (and skips
+   * them again until v1 decoding exists), a later start slot does not.
+   */
+  readonly skipped: readonly SkippedTransaction[];
 }
 
 /** Signature pages per scan: each page is up to 1000 transactions fetched one by one. */
@@ -56,11 +63,13 @@ export async function scanForPayments(p: ScanParams): Promise<ScanResult> {
   const { rpc, wallet, fromSlot, signal } = p;
   if (fromSlot < 0n) throw new SolViewError({ key: 'sol.slot.required' });
   const toSlot = await getSlot(rpc, 'finalized', signal);
-  if (toSlot < fromSlot) return { fromSlot, toSlot, found: [], emptiedCount: 0 };
+  if (toSlot < fromSlot) return { fromSlot, toSlot, found: [], emptiedCount: 0, skipped: [] };
+  const skipped: SkippedTransaction[] = [];
   const records = fetchAnnouncements(rpc, {
     fromSlot,
     toSlot,
     maxPages: MAX_SCAN_PAGES,
+    onSkipped: (t) => { skipped.push(t); },
     ...(signal === undefined ? {} : { signal }),
   });
   const found: FoundPayment[] = [];
@@ -94,7 +103,7 @@ export async function scanForPayments(p: ScanParams): Promise<ScanResult> {
     wipeFound(found);
     throw e;
   }
-  return { fromSlot, toSlot, found, emptiedCount };
+  return { fromSlot, toSlot, found, emptiedCount, skipped };
 }
 
 // i18n-use: sol.slot.required

@@ -59,11 +59,14 @@ const MESSAGES: Readonly<Record<SolanaStealthErrorCode, string>> = {
 export class SolanaStealthError extends Error {
   /** Machine-readable failure code. */
   public readonly code: SolanaStealthErrorCode;
+  /** For `RPC_ERROR`: the JSON-RPC error `code` when the server sent an integer one. Never the message text. */
+  public readonly rpcCode: number | undefined;
 
-  public constructor(code: SolanaStealthErrorCode) {
+  public constructor(code: SolanaStealthErrorCode, rpcCode?: number) {
     super(MESSAGES[code]);
     this.name = 'SolanaStealthError';
     this.code = code;
+    this.rpcCode = rpcCode;
   }
 }
 

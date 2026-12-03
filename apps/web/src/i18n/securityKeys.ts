@@ -2037,6 +2037,7 @@ export const SECURITY_KEY_GROUPS = {
     'sol.slot.required',
     'sol.found',
     'sol.scanned',
+    'sol.scan.partial',
     'sol.singleProvider',
     'sol.destination.hint',
     'sol.selectFirst',
