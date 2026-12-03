@@ -150,7 +150,13 @@ describe('privacy invariants: web app', () => {
   });
 
   it('sends relayer requests without cookies or referrer and never follows redirects', () => {
-    const text = web.find((s) => s.file === 'lib/relayerClient.ts')?.text ?? '';
+    // The flags moved from relayerClient into the shared bounded exchange (PR #251 salvage). Follow the audited call
+    // graph: the relayer must dispatch only through boundedRequest, and boundedRequest must pin every flag.
+    const relayer = web.find((s) => s.file === 'lib/relayerClient.ts')?.text ?? '';
+    expect(relayer).toMatch(/import \{[^}]*\bboundedRequest\b[^}]*\} from '\.\/boundedRequest'/);
+    expect(relayer).toMatch(/\bawait boundedRequest\(fetchFn, /);
+    expect(relayer).not.toMatch(/\bfetchFn\s*(?:\?\.)?\(/);
+    const text = web.find((s) => s.file === 'lib/boundedRequest.ts')?.text ?? '';
     expect(text).toMatch(/credentials:\s*'omit'/);
     expect(text).toMatch(/referrerPolicy:\s*'no-referrer'/);
     expect(text).toMatch(/redirect:\s*'error'/);
