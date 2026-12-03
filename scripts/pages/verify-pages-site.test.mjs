@@ -141,12 +141,13 @@ test('lean report: wrong profile, missing workers and excluded modules fail', ()
     '../../node_modules/@ghostpay/pool-prover/dist/worker.js', '../../packages/pool-sdk/dist/index.js',
     '../../node_modules/snarkjs/build/browser.esm.js', '../../node_modules/ffjavascript/build/browser.esm.js',
     '../../node_modules/r1csfile/node_modules/ffjavascript/src/f1field.js', '../../node_modules/wasmcurves/index.js',
-    '../../node_modules/wasmbuilder/index.js']) {
+    '../../node_modules/wasmbuilder/index.js', '../../node_modules/fastfile/src/fastfile.js', '../../node_modules/r1csfile/src/r1csfile.js',
+    '../../node_modules/@iden3/binfileutils/src/binfileutils.js', '../../node_modules/@iden3/bigarray/src/bigarray.js']) {
     const bad = { ...REPORT, chunks: [{ fileName: 'a.js', modules: [{ id, renderedLength: 1 }] }] };
     assert.ok(checkLeanReport(bad).some((p) => p.includes('excluded module')), id);
   }
   // Names that merely contain an excluded package name are not excluded.
-  for (const id of ['../../node_modules/snarkjs-types/index.js', '../../node_modules/my-ffjavascript/index.js', 'src/lib/wasmcurvesNote.ts']) {
+  for (const id of ['../../node_modules/snarkjs-types/index.js', '../../node_modules/my-ffjavascript/index.js', 'src/lib/wasmcurvesNote.ts', '../../node_modules/fastfile-lite/index.js', '../../node_modules/@iden3/js-crypto/index.js']) {
     assert.deepEqual(checkLeanReport({ ...REPORT, chunks: [{ fileName: 'a.js', modules: [{ id, renderedLength: 1 }] }] }), [], id);
   }
   // A tree-shaken (zero-length) reference is not rendered code.

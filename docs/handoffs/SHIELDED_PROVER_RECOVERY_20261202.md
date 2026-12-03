@@ -157,10 +157,10 @@ previous head.
   `packages/pool-circuits/e2e`. They have their own Playwright config and no app webServer, so the app and Pages gates
   no longer touch pool code. pool-circuits now declares the four dev dependencies it imported through hoisting.
 - `6c86eca7` (GPL): THIRD_PARTY.md section 7 records that browser bundling of `@ghostpay/pool-prover/worker` is
-  **blocked** on the owner's GPL decision. The Pages `EXCLUDED_MODULE` now also refuses `snarkjs`, `ffjavascript`,
+  **blocked** on the owner's GPL decision. The Pages `EXCLUDED_MODULE` now also refuses `snarkjs`, `ffjavascript`, `fastfile`, `r1csfile`, `@iden3/{binfileutils,bigarray}`,
   `wasmcurves` and `wasmbuilder`, with tests. Lean-profile patterns are left to #835.
 - `6db58c86` and `e2376fa1` change the workflow:
-  - it runs only on a push to `main` touching pool paths, weekly, and by `workflow_dispatch`;
+  - it runs only when pool paths change (pull requests to `main` and pushes to `main`), weekly, and by `workflow_dispatch`. This was added after the lead's verification of `5111ca62`, so this PR gets one hosted run of its exact head;
   - `cancel-in-progress` applies only to manual runs on non-main refs;
   - `fetch-depth: 1`, and it builds only the pool workspaces;
   - reviewed bytes are pinned by **content** (`scripts/browser-proof-pins.sha256`, enforced by

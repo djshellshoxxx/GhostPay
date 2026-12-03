@@ -5,9 +5,15 @@
 # lists the circuit outputs, vectors, harness and local-chain test. Rotation: change those files and regenerate the pin
 # file in the same reviewed pull request (see packages/pool-circuits/README.md).
 name: Shielded browser proof qualification
-# Three browser jobs of up to an hour each, so this never runs per pull request. It runs on main after a
-# pool change, weekly, and on demand.
+# Three browser jobs of up to an hour each, so it runs only when pool code changes: on pull requests and main
+# pushes that touch the pool paths, weekly, and on demand. Unrelated pull requests never start it.
 on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'packages/pool-*/**'
+      - 'test-vectors/shielded-pool.json'
+      - '.github/workflows/pool-browser-qualification.yml'
   push:
     branches: [main]
     paths:
@@ -25,13 +31,15 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  # Keep every main and scheduled run as a qualification record; cancel only superseded manual runs on other refs.
-  cancel-in-progress: ${{ github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main' }}
+  # GitHub keeps one pending run per group and replaces an older pending run even without cancel-in-progress.
+  # A pull request shares one group per ref, so a new head cancels the superseded run. Push, schedule and dispatch
+  # runs key on the event, ref and commit, so each qualified main commit keeps its own record.
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || format('{0}-{1}-{2}', github.event_name, github.ref, github.sha) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   local-proof:
-    # Scheduled runs must not spend runners in forks.
-    if: github.repository_owner == 'djshellshoxxx'
+    # Never in forks (scheduled runs) and never for fork pull requests.
+    if: github.repository_owner == 'djshellshoxxx' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     strategy:

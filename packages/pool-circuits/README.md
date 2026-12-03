@@ -78,8 +78,8 @@ independently with a changed-signal negative control, checks cancellation and fr
 `POOL_BROWSER_ENGINE` selects `chromium`, `firefox` or `webkit`.
 
 These runs use the insecure local artifacts only. They are never part of the application, Pages or lean build.
-`.github/workflows/pool-browser-qualification.yml` runs them on main after a pool change, weekly, and on demand; it does
-not run per pull request.
+`.github/workflows/pool-browser-qualification.yml` runs them on pull requests and main pushes that touch pool paths,
+weekly, and on demand. Unrelated pull requests never start it.
 
 **Content pins and rotation.** `scripts/browser-proof-pins.sha256` pins by SHA-256, not by commit ancestry, so shallow
 and squash-merged checkouts qualify the same bytes. It covers:

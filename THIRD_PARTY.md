@@ -862,15 +862,16 @@ Reachable only through `devDependencies`. None of these is shipped in `apps/web/
 ## 7. Shielded-pool prover: GPL-3.0 browser bundling is blocked
 
 `@ghostpay/pool-prover` depends at runtime on `snarkjs` 0.7.6. That package, and its `ffjavascript`, `wasmcurves`,
-`wasmbuilder`, `@iden3/binfileutils` and `@iden3/bigarray` dependencies, are **GPL-3.0** (see the generated register
-above).
+`wasmbuilder`, `fastfile`, `r1csfile`, `@iden3/binfileutils` and `@iden3/bigarray` dependencies, are **GPL-3.0** (see
+the generated register above).
 
 - The package exports a browser Worker entry, `@ghostpay/pool-prover/worker`. Bundling that entry, or anything that
   imports `snarkjs`, into a distributed browser build would ship GPL-3.0 code.
 - **That is blocked until the owner decides on GPL distribution.** No GhostPay application, Pages or lean build may
   include it. The shielded-pool feature is dormant and has no application route.
 - `scripts/pages/verify-pages-site.mjs` (`EXCLUDED_MODULE`) refuses a Pages build that renders any `pool-*` workspace
-  module or any module from `snarkjs`, `ffjavascript`, `wasmcurves` or `wasmbuilder`. `scripts/pages/verify-pages-site.test.mjs`
+  module or any module from `snarkjs`, `ffjavascript`, `wasmcurves`, `wasmbuilder`, `fastfile`, `r1csfile`,
+  `@iden3/binfileutils` or `@iden3/bigarray`. `scripts/pages/verify-pages-site.test.mjs`
   tests that refusal.
 - The test-only harness in `packages/pool-circuits` (qualification runner and `e2e/`) bundles these modules into
   temporary local pages. Those pages are never published or distributed.

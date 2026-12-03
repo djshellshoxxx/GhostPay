@@ -3,8 +3,9 @@
 Worker: Claude Code subagent for the lead (lease holder `session_01KtKj8js7qBC4HdfskFxjiV`). Branch:
 `finish/shielded-source-review-20261201` (#816). Subsumes #799, #802, #803, #804 and #805 (all ancestors) and
 merges lead batch PR #832. **Owns `.github/workflows/pool-browser-qualification.yml`** with these final triggers:
-push to `main` filtered to pool paths, weekly `23 4 * * 0`, and `workflow_dispatch`. It never runs per pull
-request, and `cancel-in-progress` applies only to manual runs on non-main refs. Other settings: `contents: read`,
+pull requests to `main` and pushes to `main`, both filtered to pool paths, plus weekly `23 4 * * 0` and
+`workflow_dispatch`. Unrelated pull requests never start it. `cancel-in-progress` applies only to pull requests;
+push, schedule and dispatch runs are grouped by commit SHA. Other settings: `contents: read`,
 `fetch-depth: 1`, pool-only workspace build, and reviewed bytes pinned by
 `packages/pool-circuits/scripts/browser-proof-pins.sha256` rather than commit ancestry.
 Also owns `packages/pool-circuits/{e2e/**,playwright.config.ts,scripts/browser-proof-*}`, which moved from

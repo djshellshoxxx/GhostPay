@@ -293,6 +293,17 @@ describe('syncPool', () => {
     expect(() => s.append([a, b], 4n)).toThrow(PoolSdkError);
     expect(s.events).toEqual([]);
   });
+  it.each([
+    ['sparse hole', (e: PoolEvt): PoolEvt[] => { const batch: PoolEvt[] = [e]; batch.length = 2; return batch; }],
+    ['null entry', (e: PoolEvt): PoolEvt[] => [e, null as unknown as PoolEvt]],
+    ['primitive entry', (e: PoolEvt): PoolEvt[] => [e, 7 as unknown as PoolEvt]],
+  ] as const)('rejects a batch with a %s as INVALID_INPUT before mutation', (_name, make) => {
+    const initial = foreignDeposit(1, 3n);
+    const s = synced([initial], 3n);
+    expect(() => s.append(make(foreignDeposit(2, 4n)), 4n)).toThrow(PoolSdkError);
+    expect(s.events).toEqual([initial]);
+    expect(s.lastBlock).toBe(3n);
+  });
   it('rejects a non-array batch as INVALID_INPUT', () => {
     const s = synced([], 3n);
     expect(() => s.append({} as unknown as PoolEvt[], 4n)).toThrow(PoolSdkError);

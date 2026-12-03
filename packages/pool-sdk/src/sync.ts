@@ -128,8 +128,12 @@ export class SyncedPool {
     if (typeof toBlock !== 'bigint') fail('INVALID_INPUT', 'invalid end block');
     const batch: unknown = events;
     if (!Array.isArray(batch)) fail('INVALID_INPUT', 'invalid event batch');
-    // Retain snapshots of the primitive-valued event records, not caller-owned objects.
-    const snapshots = events.map((e) => ({ ...e }));
+    // Retain snapshots of the primitive-valued event records, not caller-owned objects. Array.from visits sparse holes
+    // (map would skip them and leave undefined entries for the checks below).
+    const snapshots = Array.from(events, (e: unknown) => {
+      if (typeof e !== 'object' || e === null) fail('INVALID_INPUT', 'invalid event record');
+      return { ...(e as PoolEvt) };
+    });
     // Validate every position before sorting, so a malformed event is INVALID_INPUT, never a comparator TypeError.
     // A number blockNumber would also compare unequal to the same bigint and pass the duplicate-position check.
     for (const e of snapshots) {
