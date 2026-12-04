@@ -498,9 +498,9 @@ export function AppShell(props: AppShellProps): ReactNode {
           <li><a href="./privacy.html" target="_blank" rel="noopener noreferrer">{t('app.shell.privacy')} <span className="sr-only">{t('app.shell.newTab')}</span></a></li>
           <li><a href="./help.html#technology" target="_blank" rel="noopener noreferrer">{t('footer.sources')} <span className="sr-only">{t('app.shell.newTab')}</span></a></li>
         </ul>
-        {profile === 'lean' && <p><small>{t('home.guide.disclaimer')}</small></p>}
         {/* Local guide section only: the guide, not this executable page, offers the outbound CDL link. */}
         <p><a className="cdl-home" href="./help.html#circuit-drift-labs" target="_blank" rel="noopener noreferrer"><img src="./cdl-mark.svg" alt="" width={32} height={32} /><span>Circuit Drift Labs <span className="sr-only">{t('app.shell.newTab')}</span></span></a></p>
+        {profile === 'lean' && <p><small>{t('home.guide.disclaimer')}</small></p>}
       </footer>
       </WalletDisclosureProvider>
       </PrivacyProvider>

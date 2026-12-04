@@ -920,9 +920,12 @@ async function latePaymentJourney(browser: Browser, scenario: 'reorg' | 'missing
       // A failed historical read after reload must preserve the journal without granting current evidence.
       sim.unavailableHeader = late.block;
       await s.getByRole('button', { name: 'Start scan' }).click();
-      await expect(s.getByTestId('private-scan-state')).toContainText('Interrupted by a recoverable error. The last committed checkpoint is unchanged.');
+      const privateScanState = s.getByTestId('private-scan-state');
+      await expect(privateScanState).toContainText(`Completed through block ${healthyHead - finality}.`);
+      await expect(privateScanState).toContainText('1 saved payment observations were not re-checked in this run');
       await expect(s.getByRole('button', { name: 'Start scan' })).toBeEnabled();
       await expect(saved).toBeVisible();
+      await expect(scanMatches(s)).toHaveCount(0);
       await expect(accept).toHaveCount(0);
       await expect(amountPaid).toHaveCount(0);
       sim.unavailableHeader = undefined;

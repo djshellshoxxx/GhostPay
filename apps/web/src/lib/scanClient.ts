@@ -408,6 +408,13 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
           secondaryHead = await p.secondaryClient.blockNumber();
         } catch {
           if (p.signal.aborted) break;
+          if (replaying) {
+            // The head lookup is shared by every replay block. Leave the remaining history unchecked and
+            // give the new range its own head lookup with both providers still configured.
+            replayStopped = true;
+            unreplayed.add(replayBlock);
+            continue;
+          }
           const conflicts: readonly ProviderDiscrepancy[] = [{ kind: 'secondary_error', ref: cursor.nextBlock.toString() }];
           discrepancies.push(...conflicts);
           p.onDiscrepancy?.(conflicts);
