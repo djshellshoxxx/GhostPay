@@ -1,0 +1,100 @@
+{
+  "schema": "ghostpay.p13-continuation-evidence/v1",
+  "date": "2026-12-04",
+  "base_commit": "068a010881627ce41faa75cd5e2f77de5d0aae12",
+  "branch": "fix/p13-fhe-continuation-20261204",
+  "status": "LOCAL_ENGINEERING_VERIFIED_LIVE_SETTLEMENT_BLOCKED",
+  "validation": {
+    "package_tests": {
+      "status": "PASS",
+      "vitest_tests": 560,
+      "vitest_files": 27,
+      "node_result_guard_tests": 5,
+      "coverage_percent": {
+        "statements": 99.22,
+        "branches": 96.5,
+        "functions": 100,
+        "lines": 99.87
+      },
+      "coverage_thresholds_unchanged": true
+    },
+    "typecheck": {
+      "status": "PASS"
+    },
+    "typed_eslint": {
+      "status": "PASS",
+      "files": 62,
+      "method": "Sequential batches of eight; unchanged repository typed ESLint config; final batch rerun after matcher type repair"
+    },
+    "build": {
+      "status": "PASS",
+      "command": "node --max-old-space-size=384 --max-semi-space-size=8 ../../node_modules/typescript/lib/tsc.js -p tsconfig.build.json"
+    },
+    "browser_recovery": {
+      "status": "PASS",
+      "chromium": "158.0.8127.0",
+      "cross_tab_races": 25,
+      "one_success_each": true,
+      "stress_records": 300,
+      "foreign_page_requests": 0,
+      "settlement_gate": "P13_SETTLEMENT_DISABLED"
+    },
+    "real_tfhe": {
+      "status": "PASS",
+      "scope": "Local key and local CRS64; not network protocol or settlement qualification",
+      "evidence": "continuation-20261204-tfhe-local.json",
+      "sha256": "978025ac2c48cd9cf867a3dda16ab6cdd6df658423a7ba203cc8488368d28a09"
+    },
+    "independent_review": {
+      "status": "AI_ASSISTED_SOURCE_REVIEW_PASSED",
+      "external_security_audit": false
+    },
+    "secret_scan": {
+      "status": "PASS",
+      "scope": "Repository scan command; no new real secrets"
+    },
+    "package_map": {
+      "status": "PASS"
+    },
+    "diff_whitespace": {
+      "status": "PASS"
+    }
+  },
+  "source_sha256": {
+    "packages/confidential-amounts/DEVIATIONS.md": "81b02868cdfc1c92385895b881e9529bb6fd2d89f7fb277687d85835871ffda4",
+    "packages/confidential-amounts/package.json": "e0caec2f666882c25257edc859f4a00eef0e3726c714c140f590b52ece739b3e",
+    "packages/confidential-amounts/qualification/tfhe-local.mjs": "ee1680fb7822bc03f8f01222a877bd688d25fe16f5403419abfb44c036697b26",
+    "packages/confidential-amounts/qualification/tfhe-result.mjs": "117aebdacfdd9fdb483f7f317d5fc5cf4eb4bd5c606083fabb5018b40baa4c34",
+    "packages/confidential-amounts/qualification/tfhe-result.test.mjs": "7c72e4ae313af4c3dd2a0a6ebf24d9d01e79fc8886611a7721ba6c711bdd2cd3",
+    "packages/confidential-amounts/src/backends/zama.ts": "a14a4d6a6329136d27e0d20d2a6cbcbad1942eb2d07d87efcb5607e9f4ae1f27",
+    "packages/confidential-amounts/src/future/p13/record.ts": "3e8d6c555b2965bbe56a5e6944b47fbe07bd4c7e87965578d66867458d2f586c",
+    "packages/confidential-amounts/src/future/p13/store.recovery-integrity.test.ts": "e9104836bb2018a664ae85ce83b5f50b6b6c67ff3c11d1cb34ca09b1a58457e0",
+    "packages/confidential-amounts/src/future/p13/store.ts": "1bbedb09731e944077f58f4fce464562a2ed17933e0b603c240b07ead6e47172",
+    "packages/confidential-amounts/src/payment.provenance.test.ts": "c6c604b12ed6a6b4a0deae324c56f931ede23b68897d00f9e435cd8bb06e5e01",
+    "packages/confidential-amounts/src/payment.ts": "9175d7ea4716c8ed4a371a5e662c3e3c3a676069a46edaa006776f8eabf8ec1e",
+    "packages/confidential-amounts/src/qualification/authority.test.ts": "3482f684b59d65a6e523248404b050dc348f358f3bb39784b96ad7efafca53b5",
+    "packages/confidential-amounts/src/qualification/authority.ts": "aaee06df0f28051b7aef98a020320f9f70c51851239043512965ac878f098b87",
+    "packages/confidential-amounts/src/qualification/composition.test.ts": "fa185f1151f03de3b839fff2c37083b013dc09ad2a584a5fe5d970153a2c2ae7",
+    "packages/confidential-amounts/src/qualification/composition.ts": "66148179fec5ce2d4949a868316562e95750ca749a4077ff2186dc74964bf065",
+    "packages/confidential-amounts/src/zama.test.ts": "1a8383c44e916153497c44e64f1a8fe9fccdfc44b689949155c707ece4bbb669"
+  },
+  "release": {
+    "settlement_enabled": false,
+    "deployments_performed": false,
+    "real_funds_used": false,
+    "integration_lease_transferred": false,
+    "future_gp_fp_proposals_activated": false
+  },
+  "limits": [
+    "No real SDK relayer/KMS/RPC qualification",
+    "No reviewed deployed GhostPay router/token or network FHE key/CRS pins",
+    "No production vault/effect-evidence integration or cross-session rollback protection",
+    "No Firefox/WebKit/physical-mobile qualification",
+    "No independent external cryptographic or contract audit"
+  ],
+  "environment": [
+    "Some concurrent/full lint and build attempts were killed with exit 137; sequential typed lint and lower-heap direct TypeScript build passed with identical rules and compiler config",
+    "Coverage output placed in temporary storage to avoid workspace disk pressure",
+    "No dependency or compiler versions changed"
+  ]
+}

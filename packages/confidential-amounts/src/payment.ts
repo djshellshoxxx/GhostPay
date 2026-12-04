@@ -62,8 +62,44 @@ export type ProvenanceResult = 'verified' | 'missing-router-event' | 'missing-to
 export const MAX_RECEIPT_LOGS = 1024;
 const HANDLE_RE = /^0x[0-9a-fA-F]{64}$/;
 
+// Read only required own data fields: receipt/pin objects may have accessors or proxy traps.
+// Callers contain descriptor failures at the input or individual-log boundary.
+function ownData(value: unknown, key: PropertyKey): unknown {
+  if (typeof value !== 'object' || value === null) return undefined;
+  const descriptor = Object.getOwnPropertyDescriptor(value, key);
+  return descriptor && 'value' in descriptor ? descriptor.value : undefined;
+}
+
+function boundedArrayLength(value: unknown, maximum: number): number | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const length = ownData(value, 'length');
+  return typeof length === 'number' && Number.isInteger(length) && length >= 0 && length <= maximum
+    ? length : undefined;
+}
+
+function isWord(value: unknown): value is Hex {
+  return typeof value === 'string' && value.length === 66 && HANDLE_RE.test(value);
+}
+
+function snapshotTopics(value: unknown, count: 2 | 4): [Hex, ...Hex[]] | undefined {
+  if (boundedArrayLength(value, count) !== count) return undefined;
+  const topics: Hex[] = [];
+  for (let i = 0; i < count; i += 1) {
+    const topic = ownData(value, String(i));
+    if (!isWord(topic)) return undefined;
+    topics.push(topic);
+  }
+  return topics as [Hex, ...Hex[]];
+}
+
+function pinnedAddress(value: unknown): Address | undefined {
+  // Same rules as the manifest parser: EIP-55 or all-lowercase, and never zero.
+  return typeof value === 'string' && value.length === 42 && isAddress(value, { strict: true }) && !/^0x0{40}$/i.test(value)
+    ? getAddress(value) : undefined;
+}
+
 function sameAddress(a: unknown, b: Address): boolean {
-  return typeof a === 'string' && isAddress(a, { strict: false }) && getAddress(a) === b;
+  return typeof a === 'string' && a.length === 42 && isAddress(a, { strict: false }) && getAddress(a) === b;
 }
 
 /**
@@ -75,29 +111,54 @@ function sameAddress(a: unknown, b: Address): boolean {
  * @security Never throws on hostile logs; malformed entries are ignored.
  */
 export function verifyPaymentProvenance(logs: readonly PaymentLog[], pinned: PinnedPayment): ProvenanceResult {
-  if (!Array.isArray(logs) || logs.length > MAX_RECEIPT_LOGS) return 'invalid-input';
-  if (typeof pinned.handle !== 'string' || !HANDLE_RE.test(pinned.handle) || /^0x0{64}$/.test(pinned.handle)) return 'invalid-input';
-  const ids = [pinned.router, pinned.token, pinned.stealth];
-  // Same rules as the manifest parser: a valid EIP-55 checksum, or all-lowercase, and never the zero address.
-  if (!ids.every((a) => typeof a === 'string' && isAddress(a, { strict: true }) && !/^0x0{40}$/i.test(a))) return 'invalid-input';
-  const router = getAddress(pinned.router);
-  const token = getAddress(pinned.token);
-  const stealth = getAddress(pinned.stealth);
-  const handle = pinned.handle.toLowerCase();
+  let logCount: number;
+  let router: Address;
+  let token: Address;
+  let stealth: Address;
+  let handle: string;
+  try {
+    const length = boundedArrayLength(logs, MAX_RECEIPT_LOGS);
+    if (length === undefined) return 'invalid-input';
+    const rawHandle = ownData(pinned, 'handle');
+    const rawRouter = ownData(pinned, 'router');
+    const rawToken = ownData(pinned, 'token');
+    const rawStealth = ownData(pinned, 'stealth');
+    if (!isWord(rawHandle) || /^0x0{64}$/.test(rawHandle)) return 'invalid-input';
+    const pinnedRouter = pinnedAddress(rawRouter);
+    const pinnedToken = pinnedAddress(rawToken);
+    const pinnedStealth = pinnedAddress(rawStealth);
+    if (!pinnedRouter || !pinnedToken || !pinnedStealth) return 'invalid-input';
+    logCount = length;
+    router = pinnedRouter;
+    token = pinnedToken;
+    stealth = pinnedStealth;
+    handle = rawHandle.toLowerCase();
+  } catch {
+    return 'invalid-input';
+  }
   let routerEvent = false;
   let tokenTransfer = false;
-  for (const log of logs as readonly unknown[]) {
-    if (typeof log !== 'object' || log === null) continue;
-    const { address, topics, data } = log as Partial<PaymentLog>;
-    if (!Array.isArray(topics) || typeof data !== 'string') continue;
+  for (let i = 0; i < logCount; i += 1) {
     try {
+      const log = ownData(logs, String(i));
+      const address = ownData(log, 'address');
       if (sameAddress(address, router)) {
-        const ev = decodeEventLog({ abi: ROUTER_ABI, topics: topics as [Hex, ...Hex[]], data, strict: true });
+        // ConfidentialPayment has one indexed address and one non-indexed bytes32.
+        const data = ownData(log, 'data');
+        if (!isWord(data)) continue;
+        const topics = snapshotTopics(ownData(log, 'topics'), 2);
+        if (!topics) continue;
+        const ev = decodeEventLog({ abi: ROUTER_ABI, topics, data, strict: true });
         if (ev.eventName === 'ConfidentialPayment' && getAddress(ev.args.token) === token && ev.args.netHandle.toLowerCase() === handle) {
           routerEvent = true;
         }
       } else if (sameAddress(address, token)) {
-        const ev = decodeEventLog({ abi: TOKEN_ABI, topics: topics as [Hex, ...Hex[]], data, strict: true });
+        // ConfidentialTransfer has three indexed fields and no non-indexed data.
+        const data = ownData(log, 'data');
+        if (data !== '0x') continue;
+        const topics = snapshotTopics(ownData(log, 'topics'), 4);
+        if (!topics) continue;
+        const ev = decodeEventLog({ abi: TOKEN_ABI, topics, data, strict: true });
         if (
           ev.eventName === 'ConfidentialTransfer' &&
           getAddress(ev.args.from) === router &&

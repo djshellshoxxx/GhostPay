@@ -1,5 +1,9 @@
 # P13-07: real FHE SDK execution and truthful transport (qualification record)
 
+December 4 continuation: [defensive repairs and fresh local evidence](../../../handoffs/P13_FHE_CONTINUATION_20261204.md)
+address revoked/queued authority, mutable inputs, recovery integrity, provenance and the runner's final verdict.
+The live qualification and independent-review gates below remain open; the new future-only GP-FP proposals remain held.
+
 Date: 2026-12-04. Branch `claude/pensive-faraday-3p9ji9`, stacked on `fix/p13-844-followup-20261203` (`689cafd1`), which
 is stacked on open PR #844 (`d5c08682`). Package: `@ghostpay/confidential-amounts`. AI-assisted work; **not an
 independent review.**

@@ -124,10 +124,14 @@ export class SessionAuthority {
     return this.#unlocked;
   }
 
-  /** Starts a new epoch and accepts requests. Returns the epoch. */
+  /** Starts a new epoch, revokes prior work (even on re-unlock), and accepts requests. Returns the epoch. */
   public unlock(): number {
     this.#epoch += 1;
     this.#unlocked = true;
+    // A second unlock is also a new identity/session epoch. In-flight relayer work observes the abort signal,
+    // not just RPC/signing checkpoints, so changing the epoch must revoke both active and queued authority.
+    for (const w of this.#queue.splice(0)) this.#fail(w, 'STALE_RESULT');
+    if (this.#active !== undefined) this.#abort(this.#active, 'STALE_RESULT');
     return this.#epoch;
   }
 
@@ -186,6 +190,7 @@ export class SessionAuthority {
   public async run<T>(kind: LeaseKind, fn: (lease: Lease) => Promise<T>, signal?: AbortSignal): Promise<T> {
     const lease = await this.acquire(kind, signal);
     try {
+      lease.checkpoint();
       const out = await fn(lease);
       lease.checkpoint();
       return out;

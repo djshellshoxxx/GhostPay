@@ -188,13 +188,47 @@ describe('SessionAuthority limits and lifecycle', () => {
     expect(a.stats()).toMatchObject({ timedOut: 1, active: 0 });
   });
 
-  it('epoch change without abort makes the lease stale', async () => {
+  it('re-unlock revokes the active signal as well as making its lease stale', async () => {
     const a = new SessionAuthority({ maxQueued: 0, deadlineMs: 1000 }, manualClock());
     a.unlock();
     const l = await a.acquire('encrypt');
     a.unlock(); // re-unlock (new epoch) without lock
+    expect(l.signal.aborted).toBe(true);
     expect(() => l.checkpoint()).toThrow(expect.objectContaining({ code: 'STALE_RESULT' }));
     l.release();
+  });
+
+  it('re-unlock clears old queued requests but keeps the revoked active lease held until release', async () => {
+    const clock = manualClock();
+    const a = new SessionAuthority({ maxQueued: 2, deadlineMs: 1000 }, clock);
+    a.unlock();
+    const first = await a.acquire('encrypt');
+    const oldQueued = code(a.acquire('user-decrypt'));
+    a.unlock();
+    expect(a.stats()).toMatchObject({ active: 1, queued: 0 });
+    expect(await oldQueued).toBe('STALE_RESULT');
+    const current = a.acquire('encrypt');
+    expect(a.stats()).toMatchObject({ active: 1, queued: 1, granted: 1 });
+    first.release();
+    const next = await current;
+    expect(next.epoch).toBe(a.epoch);
+    expect(() => next.checkpoint()).not.toThrow();
+    next.release();
+    expect(clock.pending()).toBe(0);
+  });
+
+  it('run never invokes an effect after lock between acquisition and its continuation', async () => {
+    const a = new SessionAuthority({ maxQueued: 1, deadlineMs: 1000 }, manualClock());
+    a.unlock();
+    let effects = 0;
+    const pending = a.run('artifact', () => {
+      effects += 1;
+      return Promise.resolve('unexpected effect');
+    });
+    a.lock();
+    expect(await code(pending)).toBe('SESSION_LOCKED');
+    expect(effects).toBe(0);
+    expect(a.stats()).toMatchObject({ active: 0, queued: 0 });
   });
 
   it('run() returns the value, releases on error, and discards a late result', async () => {

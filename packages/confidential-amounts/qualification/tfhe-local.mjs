@@ -15,6 +15,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { assertTfheQualification } from './tfhe-result.mjs';
 
 const PIN = { version: '1.5.3', size: 4_997_890, sha256: 'dd349c2e34834527890a80e1b70bf5ee57a02aabb7f65e32a1bca654db9201ec' };
 const LIMIT = 1n << 32n;
@@ -124,6 +125,7 @@ for (let i = 0; i < RUNS; i++) {
 }
 rec.timingsMs.encryptProveU64 = encTimes;
 rec.timingsMs.verifyExpandDecrypt = verTimes;
+rec.nodeVerifiedAndDecrypted = true;
 rec.sizes.provenList = proofBytes.length;
 rec.nodeRssPeakMB = Number((rssPeak / 1e6).toFixed(0));
 
@@ -155,11 +157,8 @@ if (BROWSER) rec.browser = await browserRun();
 
 writeFileSync(join(outDir, 'tfhe-local.json'), `${JSON.stringify(rec, null, 2)}\n`);
 console.log(JSON.stringify(rec, null, 2));
-const bad = Object.entries(rec.negative).filter(([, v]) => v !== true);
-if (bad.length > 0) {
-  console.error('negative checks failed:', bad.map(([k]) => k).join(', '));
-  process.exit(1);
-}
+// Preserve failed evidence, but never return a successful process status for a failed or missing required check.
+assertTfheQualification(rec, { browserRequired: BROWSER });
 
 async function browserRun() {
   const { chromium } = require('playwright');

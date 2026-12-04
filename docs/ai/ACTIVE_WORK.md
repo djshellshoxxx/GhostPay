@@ -1,3 +1,31 @@
+# P13 FHE continuation and defensive qualification — 2026-12-04
+
+Worker: ChatGPT root `fbed73408893` with parallel `privacy_tech`, `ghostpay_inventory`, and
+`future_specs_support` agents. Branch `fix/p13-fhe-continuation-20261204`; base
+`068a010881627ce41faa75cd5e2f77de5d0aae12` (open #853). The owner explicitly requested continued
+existing FHE implementation and parallel work after the separate future-only privacy specifications.
+Those nine GP-FP proposals remain held and are not activated by this work.
+
+Owned paths for this continuation: defensive fixes and regression tests in
+`packages/confidential-amounts/src/payment.ts`, `src/payment.provenance.test.ts`,
+`src/qualification/{authority,composition}.ts` and their tests; qualification assertion fixes in
+`packages/confidential-amounts/qualification/{tfhe-local,tfhe-result,tfhe-result.test}.mjs`;
+additive P13 documentation/evidence and this claim.
+Root also owns the package `test` script so the new qualification-result regressions run in ordinary package CI.
+Additional confirmed-defect ownership: root owns `src/backends/zama.ts` and `src/zama.test.ts` for immutable
+operation inputs across SDK awaits; `ghostpay_inventory` owns `src/future/p13/{store,record}.ts` and a new
+`src/future/p13/store.recovery-integrity.test.ts` for same-session rollback and terminal-record invariants.
+`ghostpay_inventory` additionally owns payment provenance after completing recovery; `privacy_tech` owns authority/composition; `future_specs_support` owns the
+qualification runner. Further source ownership will be recorded here before edits.
+
+Overlap: #853 and #844 own the earlier package work; their exact source is retained as the base. This
+isolated follow-up does not push their branches, change their claims, take the integration lease, or merge.
+Acceptance: concrete failures reproduced, focused regressions pass, package tests/typecheck/lint/build
+pass without weaker thresholds, local real-crypto/browser outcomes are accurately enforced and recorded,
+no late operation may cross an invalid session boundary, and provenance rejects malformed input safely.
+Existing settlement gates, unpinned-artifact refusal, testnet limits, and stopped-product exclusions remain.
+No deployment, real funds, new hosted service, protocol activation, or external-audit claim is authorized here.
+
 # P13-07 real FHE SDK execution and truthful transport (qualification adapter) — 2026-12-04 UTC
 
 Worker: Claude Code cloud session on `claude/pensive-faraday-3p9ji9`, stacked on `fix/p13-844-followup-20261203`
