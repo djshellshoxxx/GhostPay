@@ -5600,6 +5600,14 @@ exact-head hosted CI green on #832 before merge, local affected checks plus web 
 each merged change; no stopped-product activation, deployment, live RPC or real-funds test.
 ---
 
+## Scanner RPC cancellation during reconnect and response delivery
+
+Local qualification worker f483cf. Branch qualify/scanner-cancel-edges-f483cf, on current-main 1556904e plus existing scanner donor 849941ac (combined tree 3048db09). Own only the local follow-up in packages/chain-adapters/src/rpc.ts and a new rpc.cancellationBoundary.test.ts. A canceled read must not send a retry after chain revalidation or return a response that became ready as cancellation occurred. Also verify that the optional opening signal cancels the initial chain handshake without binding the returned client and that cancellation suppresses disagreement backoff. No remote ownership transfer.
+
+## Custom scanner endpoint opening cancellation — 2026-12-04
+
+Worker: Codex privacy qualification, local branch `qualify/custom-scan-handshake-f483cf`, base `adeff3b90f8355485a0e1f4ca9094cb8e34495c5`. Scope: the custom-endpoint opening call in `apps/web/src/lib/scanPrivacy.ts` and its `scanPrivacy.clients.test.ts` regressions. Bind only the chain-identity handshake to the scanner signal. Verify no submission if already cancelled, prompt termination of a pending handshake, and continued usability of the verified base client after a later cancellation. The integration lead owns the adapter option separately. Cached app and secondary client opens, existing donor owners and deployment remain outside this claim.
+
 ## Wallet cancellation during chain-switch verification — 2026-12-04
 
 Worker: Codex payment. Branch: `fix/wallet-cancel-chain-switch-readback-20261204`.
@@ -5609,3 +5617,15 @@ in `apps/web/src/lib/wallet.disclosure.test.ts`, and this claim.
 Acceptance: a cancelled connection dispatches no further provider reads after the
 chain switch or its first verification read. A live connection still verifies the
 switch and selected account. Test with a local mock provider.
+
+## Scanner checkpoint cancellation result — 2026-12-04
+
+Worker: Codex browser qualification. Local branch `fix/scan-stop-browser-854-20261204`,
+base #854 head `db0eab1ac303e3fcfeced3f0e12fbfe30716f317`. Own cancellation
+classification in `apps/web/src/lib/scanClient.ts` and regressions in
+`apps/web/src/lib/scanClient.checkpoint.test.ts`. No overlap with the adapter,
+custom endpoint opening, or payment export owners. The existing browser fixture
+remains the acceptance check. A cancelled scan returns published verified matches,
+leaves the interrupted checkpoint unwritten, and permits reauthenticated export
+through its distinct base client. Verify with local synthetic RPC and browser
+fixtures. Remote branch ownership, hosted gates, and deployment are unchanged.

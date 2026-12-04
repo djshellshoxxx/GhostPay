@@ -1,5 +1,5 @@
 import { CHAINS } from '@ghostpay/chain-adapters';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { FAKE_ANNOUNCER } from '../test/fakeManifest';
 import { mockRpc } from '../test/mockRpc';
 import { openScanClients, type ScanPlan } from './scanPrivacy';
@@ -33,5 +33,62 @@ describe('openScanClients', () => {
     expect(seen).toEqual(['http://127.0.0.1:8545/']);
     await expect(openScanClients({ plan, chain, announcer: FAKE_ANNOUNCER, appRpc, fetchImpl: noFetch, sleep })).rejects.toThrow(/did not fall back/);
     expect(appAsked).toBe(false);
+  });
+
+  const noFallback = (): never => { throw new Error('unexpected Settings RPC fallback'); };
+
+  it('does not send a custom chain handshake when the scan is already cancelled', async () => {
+    const ctl = new AbortController();
+    ctl.abort();
+    const fetchImpl = vi.fn(noFetch);
+    await expect(openScanClients({
+      plan: ready({ endpoint: 'https://rpc.example.test/' }), chain, announcer: FAKE_ANNOUNCER,
+      appRpc: noFallback, fetchImpl, sleep, signal: ctl.signal,
+    })).rejects.toThrow('scan-aborted');
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it('cancels the pending loopback handshake before the proxy responds', async () => {
+    const ctl = new AbortController();
+    let requestSignal: AbortSignal | null | undefined;
+    let reply!: (value: Response) => void;
+    const pending = new Promise<Response>((resolve) => { reply = resolve; });
+    const fetchImpl = vi.fn((_url: string, init: RequestInit) => {
+      requestSignal = init.signal;
+      return pending;
+    });
+    const open = openScanClients({
+      plan: ready({ endpoint: 'http://127.0.0.1:8545/', allowLoopbackHttp: true }), chain,
+      announcer: FAKE_ANNOUNCER, appRpc: noFallback, fetchImpl, sleep, signal: ctl.signal,
+    });
+    try {
+      expect(fetchImpl).toHaveBeenCalledTimes(1);
+      expect(requestSignal?.aborted).toBe(false);
+      ctl.abort();
+      expect(requestSignal?.aborted).toBe(true);
+      await expect(open).rejects.toThrow('scan-aborted');
+      expect(fetchImpl).toHaveBeenCalledTimes(1);
+    } finally {
+      reply(new Response(JSON.stringify({ jsonrpc: '2.0', id: 1, result: '0x14a34' })));
+      await open.catch(() => undefined);
+    }
+  });
+
+  it('allows the export code check on the verified base after the opening scan is cancelled', async () => {
+    const ctl = new AbortController();
+    const methods: string[] = [];
+    const fetchImpl = (_url: string, init: RequestInit): Promise<Response> => {
+      const { method, id } = JSON.parse(init.body as string) as { method: string; id: number };
+      methods.push(method);
+      const result = method === 'eth_chainId' ? '0x14a34' : '0x';
+      return Promise.resolve(new Response(JSON.stringify({ jsonrpc: '2.0', id, result })));
+    };
+    const clients = await openScanClients({
+      plan: ready({ endpoint: 'https://rpc.example.test/' }), chain, announcer: FAKE_ANNOUNCER,
+      appRpc: noFallback, fetchImpl, sleep, signal: ctl.signal,
+    });
+    ctl.abort();
+    await expect(clients?.base.request('eth_getCode', [FAKE_ANNOUNCER, 'latest'])).resolves.toBe('0x');
+    expect(methods).toEqual(['eth_chainId', 'eth_getCode']);
   });
 });

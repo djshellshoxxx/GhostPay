@@ -46,14 +46,22 @@ export function createFetchTransport(o: FetchTransportOptions = {}): RpcTranspor
       if (f === undefined) throw new NetTransportError('UNSUPPORTED_ENV', 'no fetch implementation available');
       const ctl = new AbortController();
       const failure = new ChainAdapterError('RPC_FAILURE', 'transport error or timeout');
+      // The caller's signal (a user Cancel) ends the request now, composed with the deadline; nothing is sent when it
+      // has already fired. The client above turns any failure after its own abort into ABORTED.
+      if (init.signal?.aborted === true) throw failure;
       let responseError: ChainAdapterError | RpcHttpError | undefined;
       let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
       let timer: ReturnType<typeof setTimeout> | undefined;
+      let onCallerAbort: (() => void) | undefined;
       const deadline = new Promise<never>((_resolve, reject) => {
         timer = setTimeout(() => {
           ctl.abort();
           reject(failure);
         }, init.timeoutMs);
+        if (init.signal !== undefined) {
+          onCallerAbort = () => { ctl.abort(); reject(failure); };
+          init.signal.addEventListener('abort', onCallerAbort, { once: true });
+        }
       });
       const read = async (): Promise<string> => {
         const res = await f(checked, {
@@ -117,6 +125,7 @@ export function createFetchTransport(o: FetchTransportOptions = {}): RpcTranspor
         throw failure;
       } finally {
         clearTimeout(timer);
+        if (onCallerAbort !== undefined) init.signal?.removeEventListener('abort', onCallerAbort);
         ctl.abort();
         if (reader !== undefined) {
           cancelQuietly(reader);
