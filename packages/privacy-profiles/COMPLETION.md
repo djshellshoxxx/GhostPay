@@ -153,9 +153,9 @@ unless otherwise specified.
 | F18-AC05, AC06 (D04, D11, D12) | Partially implemented | The fixture asserts zero capabilities and labels results unqualified. Provider descriptor composition, rule parity and exact-context qualification are pending. |
 | F18-AC07 (D10, D13, D15) | Partially implemented | Fixture-local review binds role, session, revision, context and applicable terms. There is no live vault epoch, quote provider or execution authorization wiring. |
 | F18-AC08 (D11, D15, D16) | Partially implemented | No fixture code path calls a provider, wallet or fee operation. Actual-browser and network policy qualification are pending. |
-| F18-AC09 (D13, D14) | Missing | Payment, invoice, scan and Sweep paths still need action-specific integration and final authority checks. The fixture cannot change those flows. |
+| F18-AC09 (D13, D14) | Partially implemented | A dormant action snapshot and one-use preflight bind the reviewed operation, workflow and policy. Payment, invoice, scan and Sweep still need authoritative live adapters and final-executor integration. |
 | F18-AC10 (D06, D15) | Partially implemented | Component regressions exercised keyboard review, focus, disclosures and unavailable fees. Native screen-reader, language and exact supported fee UI remain unqualified. |
-| F18-AC11, AC12 (D07, D11–D13) | Partially implemented | The fixture has no live observations and assumes no authority. P11, FEE01 and P18 ports and qualified provider contexts remain pending. |
+| F18-AC11, AC12 (D07, D11–D13) | Partially implemented | A bounded evaluator separates historical qualification, registry maturity, exact-context availability and dependency readiness. The fixture assumes no authority. Live P11, FEE01 and P18 ports and reviewed mappings to library capabilities remain pending. |
 | Restoration (D08, D10) | Partially implemented | Strict v1/v2 text import strips historic acknowledgements and consents, rejects invalid or newer input, and preserves rejected text in the fixture. Encrypted role storage, concurrency and recovery remain pending. |
 
 ### Local verification
@@ -229,3 +229,30 @@ QA, and post-merge verification are pending.
   lint passed. The port has no production credential, nonce policy or browser
   store binding. Authenticated older ciphertext rollback and a revocation after
   durable commit require separate design and acceptance.
+
+### #855 capability, action approval and Shielded planner follow-up
+
+- AC11/AC12 derive readiness from the canonical module registry, independently
+  reviewed descriptors, exact-context qualification references and consented,
+  fresh observations. Missing policy, disabled mandatory dependencies and
+  fixture-only evidence cannot authorize an action.
+- AC09's dormant composition reuses the package snapshot and checks the same
+  operation, profile, account, role, asset, fee terms, evidence, workflow
+  revision and expiry at both confirmation and one-use preflight. Unapproved
+  terms and unmapped library capability assertions fail closed. No wallet,
+  journal, signer or provider is called by the new modules.
+- Planner D04/D05 now offers buffer-funded Shielded seller exits in the existing
+  pool order, retaining explicit downgrade or unavailable results. It preserves
+  old planner defaults and Maximum behavior. Shielded payer remains explicitly
+  unavailable in the planner because it has no step for an existing payer pool
+  note. No deposit is invented as a substitute.
+- Local verification covered all 776 pipeline tests, 123 focused web regressions,
+  and 10,000 deterministic one-use action scenarios (seed 1857001). Pipeline
+  coverage was 99.34% statements, 97.11% branches, 99.71% functions and
+  99.50% lines. Native Chromium 158 passed the opt-in fixture smoke. Hosted
+  qualification remains separate.
+- The published provider branches for P11, FEE01 and P18 contain specifications.
+  Shipping requires reviewed adapters for the approved asset and evidence, and a
+  payer credential with recovery and concrete browser-write qualification.
+  Preserve the disabled boundary and the current integration coordinator while
+  closing those requirements.

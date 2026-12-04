@@ -5621,3 +5621,10 @@ switch and selected account. Test with a local mock provider.
 - Coordinator: Codex `/root` on the existing #855 candidate at `d42e50180a39f3d6ad0775d574c104b75b20dcce`. Own the native fixture runner, static exclusion assertion, associated CI step, root lockfile and this claim. Keep the default and static release boundary closed.
 - `/root/parity` owns `packages/privacy-pipeline/src/chainRules.test.ts`, its development manifest, and rule-parity documentation. Check every declared chain refinement against canonical profile policy without changing runtime rule authorities.
 - `/root/storage_review` owns the dormant `profileStorage.ts` port and its test under `apps/web/src/features/future/privacy-modes/`. Exercise authenticated binding, ciphertext-only atomic revision updates and stale-session rejection. Production vault keys and browser storage integration remain distinct acceptance.
+
+## F18 capability and action authorization follow-up — December 3, 2026 Pacific
+
+- Coordinator: Codex `/root` on existing #855, head `b98963f0898c981d916ea2a73b5f285a717439d8`. Own the dormant action authorization boundary and tests in `apps/web/src/features/future/privacy-modes/`, this claim, and the F18 completion record. Use existing wallet and journal paths without changing the production release gate.
+- `/root/f18_capability` owns `capabilityEvidence.ts` and its test in the same directory. Derive AC11/AC12 readiness from reviewed descriptors, policy and consented observations with bounded pure evaluation.
+- Acceptance: capability qualification and current availability remain separate. Action authorization binds the reviewed operation, role, session, config, asset, source, evidence, fees and deadline, is one-use in memory, and cannot survive a material change. Provider integration, vault credentials, and exact-head hosted qualification remain separate gates.
+- `/root/f18_projection` owns only the pipeline preset implementation and focused tests. Preserve existing planner outputs and v1 defaults while checking the dormant buffer-only Shielded proposal against D04/D05.
