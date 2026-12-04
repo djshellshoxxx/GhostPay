@@ -143,3 +143,38 @@ Spec: `docs/future/modules/P13-confidential-amounts/SPEC.md`; record: `.../IMPLE
   elapsed deadline before its timer runs. (3) `ZamaSdkPort.checkHandle`: `ZamaBackend` checks a non-zero handle's
   chain, type and version before unsealing the stealth key or opening a session. (4) The SDK's own relayer redirects
   and unbounded response parsing are disclosed as Q-NET-2, not enforced.
+
+- **P13-22 December 4 continuation.** Source base `068a010881627ce41faa75cd5e2f77de5d0aae12` (#853).
+  Backend operations and queued SDK startup now use scalar snapshots so validation and execution cannot see
+  different caller-mutated terms. Revoked leases are checked before effect startup, and re-unlock aborts stale
+  active/queued authority while retaining the active SDK lease until its underlying work settles.
+- **P13-23 Recovery integrity.** Accepted backup imports now advance the session revision watermark without
+  letting discarded divergent backups poison it. Record decoding requires `delivered` evidence for `verified`
+  and `reverted` evidence for `reverted`. Matching legacy terminal records without hashes remain supported;
+  corrupt ciphertext is kept and exportable. This does not provide cross-session rollback protection.
+- **P13-24 Bounded provenance.** Receipt verification reads only required own data fields, bounds receipt/topic
+  counts, and checks exact existing ABI event sizes before decoding. Accessor fields and malformed entries cannot
+  throw raw errors or prevent later genuine logs from being checked. This primitive still trusts the caller's
+  source/receipt/finality inputs; it is not the missing integrated settlement-evidence provider.
+- **P13-25 Local qualification verdict.** The real-TFHE runner now fails for false or missing mandatory Node/browser
+  verification instead of exiting successfully with a false browser result. Five acceptance-policy regressions
+  run before the normal Vitest suite. Fresh local Node/Chromium crypto and recovery evidence, parallel AI review,
+  compatibility limits, and unchanged live-execution gates are recorded in
+  [`P13_FHE_CONTINUATION_20261204.md`](../../docs/handoffs/P13_FHE_CONTINUATION_20261204.md).
+
+- **P13-26 Artifact pin binding follow-up.** Lower-level artifact helpers now capture known descriptor fields,
+  both key artifacts and metadata before validation and before any download awaits. Both downloads retain the
+  original fetch function and live abort signal. Changing a caller's URL, size, digest, CRS, metadata or options
+  cannot rewrite the verified request; capture errors are fixed-message failures. Eighteen new regressions failed
+  before repair; both artifact suites then passed 54/54 with two additional request-accessor controls. The normal
+  qualification composition already freezes its configuration. This repair supplies no network key/CRS pin,
+  does not qualify a real SDK session, and leaves the settlement gate disabled.
+
+- **P13-27 Offline SDK artifact verification (Q-ART-3 partial).** A representative isolated SDK browser graph now
+  has an offline build/verifier under `qualification/browser-artifacts/`. It verifies actual emitted gzip/base64
+  WASM and embedded thread-worker bytes against existing provenance pins, with separate main/offload requirements,
+  build-source inventories, bounded decompression and corruption/removal negatives. Seventeen Node regressions run
+  in the package test command; `qualify:browser-artifacts` runs the real local build and its eight output negatives.
+  Fourteen emitted files and ten embedded payloads verified. This is not the actual app build or live SDK execution;
+  runtime selection, cache isolation, workers, transport and settlement remain unqualified. The report retains
+  alternate bundled versions and the browser-externalization warning rather than suppressing them.

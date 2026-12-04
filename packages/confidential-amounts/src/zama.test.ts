@@ -7,6 +7,7 @@ import { NOT_PROTECTED_KEYS } from './copy.js';
 import { CtError } from './errors.js';
 import { CT1_MANIFEST, type CtManifest } from './manifest.js';
 import { DEST, NOW, PAYER, ROUTER, STEALTH, STEALTH_KEY, TOKEN, makeSigner, payParams } from './fixtures.testutil.js';
+import type { StealthSigner } from './types.js';
 
 const H: Hex = `0x${'ab'.repeat(32)}`;
 const PROOF: Hex = '0xfeedbeef';
@@ -154,6 +155,87 @@ describe('CT-1 Zama backend (injected port)', () => {
     await expect(b.userDecrypt({ chainId: 11155111, contract: TOKEN, handle: '0x1', signer: makeSigner() })).rejects.toMatchObject({ code: 'INVALID_INPUT' });
     await expect(b.finalizeUnwrap({ chainId: 11155111, token: TOKEN, requestId: '0x1' })).rejects.toMatchObject({ code: 'INVALID_INPUT' });
     expect(rec.opens).toEqual([]);
+  });
+});
+
+describe('CT-1 operation input snapshots', () => {
+  it('checks the same operator that is encoded when given a changing accessor', () => {
+    let reads = 0;
+    const input = {
+      chainId: 11155111, token: TOKEN, until: NOW + 60, nowSec: NOW,
+      get operator() { reads++; return reads === 1 ? DEST : ROUTER; },
+    };
+    expect(() => new ZamaBackend(fakePort().port, PINNED).buildSetOperator(input))
+      .toThrow(expect.objectContaining({ code: 'MANIFEST_MISMATCH' }));
+    expect(reads).toBe(1);
+  });
+
+  it('keeps the checked decrypt handle and chain while waiting for the signer', async () => {
+    let release!: () => void;
+    const ready = new Promise<void>((resolve) => { release = resolve; });
+    const signer: StealthSigner = {
+      address: STEALTH,
+      withKey: async (fn) => { await ready; return fn(STEALTH_KEY); },
+    };
+    const decryptValue = vi.fn(() => Promise.resolve(777n));
+    const { port, rec } = fakePort({ decryptValue });
+    const checkHandle = vi.fn();
+    port.checkHandle = checkHandle;
+    const input = { chainId: 11155111, contract: TOKEN, handle: H, signer };
+    const pending = new ZamaBackend(port).userDecrypt(input);
+    Object.assign(input, { chainId: 1, contract: DEST, handle: '0x1' });
+    release();
+    await expect(pending).resolves.toBe(777n);
+    expect(checkHandle).toHaveBeenCalledExactlyOnceWith(H);
+    expect(rec.opens).toEqual([{ chainId: 11155111, stealthKey: STEALTH_KEY }]);
+    expect(decryptValue).toHaveBeenCalledExactlyOnceWith({ handle: H, contractAddress: TOKEN });
+  });
+
+  it('uses one checked unwrap request through decryption and calldata construction', async () => {
+    const input = { chainId: 11155111, token: TOKEN, requestId: H };
+    const decryptPublic = vi.fn(() => {
+      input.requestId = `0x${'cc'.repeat(32)}`;
+      return Promise.resolve({ cleartext: 55n, decryptionProof: PROOF });
+    });
+    const { port } = fakePort({ decryptPublic });
+    const checkHandle = vi.fn();
+    port.checkHandle = checkHandle;
+    const pending = new ZamaBackend(port, PINNED).finalizeUnwrap(input);
+    input.requestId = `0x${'dd'.repeat(32)}`;
+    const tx = await pending;
+    expect(checkHandle).toHaveBeenCalledExactlyOnceWith(H);
+    expect(decryptPublic).toHaveBeenCalledExactlyOnceWith(H);
+    expect(decodeFunctionData({ abi: TOKEN_ABI, data: tx.data }).args).toEqual([H, 55n, PROOF]);
+  });
+
+  it('binds payment calldata to the validated terms across encryption', async () => {
+    const { port, rec } = fakePort();
+    const input = { ...payParams({ chainId: 11155111, gross: 700n, bufferWei: 9n }) };
+    const original = { ...input };
+    const pending = new ZamaBackend(port, PINNED).buildPayCalldata(input);
+    Object.assign(input, {
+      router: DEST, token: DEST, stealth: PAYER, payer: DEST, gross: 9_000n,
+      deadline: original.deadline + 1n, bufferWei: 99n, viewTag: 1,
+      ephemeralPubKey: `0x03${'22'.repeat(32)}`,
+    });
+    const tx = await pending;
+    expect(tx.to).toBe(ROUTER);
+    expect(tx.value).toBe(original.bufferWei);
+    expect(decodeFunctionData({ abi: ROUTER_ABI, data: tx.data }).args).toEqual([
+      TOKEN, STEALTH, H, PROOF, original.deadline, original.bufferWei, original.ephemeralPubKey, '0xab',
+    ]);
+    expect(rec.encrypted).toEqual([{ contractAddress: ROUTER, userAddress: PAYER, value: original.gross }]);
+  });
+
+  it('encrypts the validated amount while opening a session', async () => {
+    const { port, rec } = fakePort();
+    const input = { chainId: 11155111, contract: ROUTER, user: PAYER, amount: 7n };
+    const pending = new ZamaBackend(port, PINNED).encryptAmount(input);
+    Object.assign(input, { chainId: 1, contract: DEST, user: DEST, amount: -1n });
+    await pending;
+    expect(rec.opens).toEqual([{ chainId: 11155111 }]);
+    expect(rec.encrypted).toEqual([{ contractAddress: ROUTER, userAddress: PAYER, value: 7n }]);
+    expect(rec.closed).toBe(1);
   });
 });
 

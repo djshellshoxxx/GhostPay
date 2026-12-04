@@ -5,10 +5,11 @@ import { CtError } from '../errors.js';
 import { CT1_MANIFEST, type CtManifest } from '../manifest.js';
 import type { ZamaSdkPort, ZamaSession, ZamaRequestOptions } from '../backends/zama.js';
 import type { ArtifactFetch, FheKeyPin } from '../backends/zama-artifacts.js';
-import { OTHER, PAYER, ROUTER, TOKEN, makeSigner, payParams } from '../fixtures.testutil.js';
+import { OTHER, PAYER, ROUTER, STEALTH_KEY, TOKEN, makeSigner, payParams } from '../fixtures.testutil.js';
 import { SessionAuthority } from './authority.js';
 import {
   createQualificationComposition,
+  GuardedZamaPort,
   QUALIFICATION_CAPABILITIES,
   QUALIFICATION_DISCLOSURE,
   QUALIFICATION_ONLY,
@@ -217,6 +218,56 @@ describe('P13-07 qualification composition: construction', () => {
   });
 });
 
+describe('P13-07 guarded port: caller-owned session options', () => {
+  function direct() {
+    const a = authority();
+    const p = port();
+    const inner = p.make({});
+    const opened: Parameters<ZamaSdkPort['open']>[0][] = [];
+    const guarded = new GuardedZamaPort({
+      inner: { open: (o) => { opened.push(o); return inner.open(o); } },
+      authority: a,
+      chainId: SEPOLIA,
+      requestTimeoutMs: 1000,
+      kind: 'user-decrypt',
+    });
+    return { a, ctl: p.ctl, opened, guarded };
+  }
+
+  it.each(['chainId', 'stealthKey'] as const)('keeps the original %s while session acquisition is queued', async (field) => {
+    const { a, ctl, opened, guarded } = direct();
+    const hold = await a.acquire('encrypt');
+    const input = { chainId: SEPOLIA, stealthKey: STEALTH_KEY };
+    const pending = guarded.open(input);
+    const queued = a.stats().queued;
+    if (field === 'chainId') input.chainId = 1;
+    else input.stealthKey = `0x${'02'.repeat(32)}`;
+    hold.release();
+    const session = await pending;
+    session.close();
+    expect(queued).toBe(1);
+    expect(opened).toHaveLength(1);
+    expect(opened[0]).toMatchObject({ chainId: SEPOLIA, stealthKey: STEALTH_KEY });
+    expect(typeof opened[0]?.fence).toBe('function');
+    expect(ctl).toMatchObject({ opens: 1, closes: 1, live: 0 });
+    expect(a.stats()).toMatchObject({ active: 0, queued: 0 });
+  });
+
+  it('contains raw errors from session-key accessors without starting the SDK or retaining a lease', async () => {
+    const { a, ctl, guarded } = direct();
+    const input = {
+      chainId: SEPOLIA,
+      get stealthKey(): Hex { throw new Error('key=0xsecret from caller accessor'); },
+    };
+    const err = await guarded.open(input).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(CtError);
+    expect((err as CtError).code).toBe('BACKEND_UNAVAILABLE');
+    expect((err as CtError).message).not.toContain('secret');
+    expect(ctl).toMatchObject({ opens: 0, closes: 0, live: 0 });
+    expect(a.stats()).toMatchObject({ active: 0, queued: 0 });
+  });
+});
+
 describe('P13-07 qualification composition: operations', () => {
   async function make(behave: Partial<ZamaSession> = {}, a = authority(), gate?: Promise<void>) {
     const p = port(behave, gate);
@@ -239,6 +290,65 @@ describe('P13-07 qualification composition: operations', () => {
     expect(await code(c.backend('encrypt').encryptAmount({ ...encryptArgs, contract: OTHER }))).toBe('MANIFEST_MISMATCH');
     expect(await code(c.backend('encrypt').buildPayCalldata(payParams({ chainId: SEPOLIA, token: OTHER })))).toBe('MANIFEST_MISMATCH');
     expect(ctl.opens).toBe(0);
+  });
+
+  it.each(['cancel', 'lock', 're-unlock'] as const)('does not open the SDK when %s revokes an acquired lease before its continuation', async (action) => {
+    const { c, ctl, a } = await make();
+    const abort = new AbortController();
+    const pending = c.backend('encrypt', abort.signal).encryptAmount(encryptArgs);
+    if (action === 'cancel') abort.abort();
+    else if (action === 'lock') a.lock();
+    else a.unlock();
+    expect(await code(pending)).toBe(action === 'cancel' ? 'CANCELLED' : action === 'lock' ? 'SESSION_LOCKED' : 'STALE_RESULT');
+    expect(ctl).toMatchObject({ opens: 0, closes: 0, live: 0 });
+    expect(ctl.calls).toHaveLength(0);
+    expect(a.stats()).toMatchObject({ active: 0, queued: 0 });
+  });
+
+  it('does not open the SDK when the acquired lease expires before its continuation and the timer has not run', async () => {
+    let now = 0;
+    const a = new SessionAuthority(
+      { maxQueued: 1, deadlineMs: 1000 },
+      { now: () => now, setTimer: () => 0, clearTimer: () => undefined },
+    );
+    a.unlock();
+    const { c, ctl } = await make({}, a);
+    const pending = c.backend('encrypt').encryptAmount(encryptArgs);
+    now = 1000;
+    expect(await code(pending)).toBe('TIMEOUT');
+    expect(ctl).toMatchObject({ opens: 0, closes: 0, live: 0 });
+    expect(a.stats()).toMatchObject({ active: 0, timedOut: 1 });
+  });
+
+  it('re-unlock aborts the SDK request immediately while retaining its lease until the underlying work settles', async () => {
+    let finish: (() => void) | undefined;
+    let entered: (() => void) | undefined;
+    const started = new Promise<void>((r) => (entered = r));
+    let signal: AbortSignal | undefined;
+    let calls = 0;
+    const { c, ctl, a } = await make({
+      encrypt: (_p, options) => {
+        calls += 1;
+        if (calls > 1) return Promise.resolve({ handle: HANDLE(), inputProof: '0xbeef' });
+        signal = options?.signal;
+        entered?.();
+        return new Promise((r) => (finish = () => r({ handle: HANDLE(), inputProof: '0xbeef' })));
+      },
+    });
+    const pending = c.backend('encrypt').encryptAmount(encryptArgs);
+    const outcome = code(pending);
+    await started;
+    a.unlock();
+    expect(signal?.aborted).toBe(true);
+    expect(await outcome).toBe('STALE_RESULT');
+    expect(ctl).toMatchObject({ opens: 1, closes: 1, live: 0 });
+    expect(a.stats().active).toBe(1);
+    const current = c.backend('encrypt').encryptAmount(encryptArgs);
+    expect(a.stats().queued).toBe(1);
+    finish?.();
+    expect(await code(current)).toBe('ok');
+    expect(ctl.maxLive).toBe(1);
+    expect(a.stats()).toMatchObject({ active: 0, queued: 0 });
   });
 
   it.each<[string, Partial<ZamaSession>]>([

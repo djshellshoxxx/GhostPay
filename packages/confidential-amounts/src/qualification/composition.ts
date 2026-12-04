@@ -165,7 +165,18 @@ export class GuardedZamaPort implements ZamaSdkPort {
   }
 
   public async open(o: { chainId: number; stealthKey?: Hex }): Promise<ZamaSession> {
-    requireInput(o.chainId === this.#chainId, 'session chain differs from the composition chain');
+    // Callers can mutate their options while acquisition is queued. Read only known scalars once, so validation
+    // and SDK startup use the same chain and signer. Keep raw accessor errors inside the fixed-message boundary.
+    let input: { chainId: number; stealthKey?: Hex };
+    try {
+      const chainId = o.chainId;
+      requireInput(chainId === this.#chainId, 'session chain differs from the composition chain');
+      const stealthKey = o.stealthKey;
+      input = { chainId, ...(stealthKey === undefined ? {} : { stealthKey }) };
+    } catch (e) {
+      if (e instanceof CtError) throw e;
+      throw new CtError('BACKEND_UNAVAILABLE', 'SDK request failed');
+    }
     const lease = await this.#authority.acquire(this.#kind, this.#signal);
     let inner: ZamaSession | undefined;
     let closed = false;
@@ -204,15 +215,19 @@ export class GuardedZamaPort implements ZamaSdkPort {
     // Fence: every RPC read and signature the SDK makes checks the lease first, so revocation, cancellation or an
     // elapsed deadline stops later ACL reads and the permit signature, not only the next session.
     const fence = (): void => lease.checkpoint();
-    const pending = track((async () => this.#inner.open({ ...o, fence }))());
-    pending.then(
-      (x) => {
-        if (closed) closeInner(x);
-      },
-      () => undefined,
-    );
     try {
-      inner = await guarded(lease, () => pending);
+      inner = await guarded(lease, () => {
+        // Acquisition resumes on a microtask: lock, cancellation, re-unlock or the deadline can revoke the lease
+        // before this continuation. Start SDK work only inside guarded(), after its initial checkpoint.
+        const pending = track((async () => this.#inner.open({ ...input, fence }))());
+        pending.then(
+          (x) => {
+            if (closed) closeInner(x);
+          },
+          () => undefined,
+        );
+        return pending;
+      });
     } catch (e) {
       close();
       throw e;

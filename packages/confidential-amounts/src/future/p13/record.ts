@@ -212,6 +212,11 @@ export function decodeRecord(bytes: Uint8Array): ConfidentialRecordV1 {
   );
   const createdAt = intIn(r['createdAt'], 0, MAX_TIME, 'P13_RECORD_INVALID');
   const updatedAt = intIn(r['updatedAt'], createdAt, MAX_TIME, 'P13_RECORD_INVALID');
+  const evidence = r['evidence'] === undefined ? undefined : decodeEvidence(r['evidence']);
+  // Recovery must enforce the same terminal evidence reasons as store.update. An authenticated envelope alone
+  // does not establish delivery or reversion. Legacy records with the matching reason but no hash remain valid.
+  if (state === 'verified') check(evidence?.reason === 'delivered', 'P13_RECORD_INVALID', 'verified record needs delivery evidence');
+  if (state === 'reverted') check(evidence?.reason === 'reverted', 'P13_RECORD_INVALID', 'reverted record needs revert evidence');
   const record: ConfidentialRecordV1 = {
     schema: 'ghostpay.confidential-record/v1',
     recordId: matchString(r['recordId'], RECORD_ID_RE, 'P13_RECORD_INVALID'),
@@ -227,7 +232,7 @@ export function decodeRecord(bytes: Uint8Array): ConfidentialRecordV1 {
     sessionEpoch: intIn(r['sessionEpoch'], 0, Number.MAX_SAFE_INTEGER, 'P13_RECORD_INVALID'),
     createdAt,
     updatedAt,
-    ...(r['evidence'] !== undefined ? { evidence: decodeEvidence(r['evidence']) } : {}),
+    ...(evidence !== undefined ? { evidence } : {}),
   };
   const canonical = canonicalize(toJson(record));
   check(canonical === text, 'P13_RECORD_INVALID', 'record is not in canonical form');

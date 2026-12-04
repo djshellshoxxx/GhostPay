@@ -139,15 +139,16 @@ export class ZamaBackend implements ConfidentialBackend {
 
   /** @inheritdoc @throws {CtError} also `MANIFEST_MISMATCH` unless `contract` is the pinned router or a pinned token. */
   public async encryptAmount(p: { chainId: number; contract: Address; user: Address; amount: bigint }): Promise<CtEncryptedInput> {
-    const entry = this.#entry(p.chainId);
-    assertAmount(p.amount, 'amount', true);
-    const contractAddress = parseNonZeroAddress(p.contract, 'contract');
-    const userAddress = parseNonZeroAddress(p.user, 'user');
+    const { chainId, contract, user, amount } = p;
+    const entry = this.#entry(chainId);
+    assertAmount(amount, 'amount', true);
+    const contractAddress = parseNonZeroAddress(contract, 'contract');
+    const userAddress = parseNonZeroAddress(user, 'user');
     assertManifestContract(entry, contractAddress);
     return withSession(
       this.#port,
-      { chainId: p.chainId },
-      (s) => s.encrypt({ contractAddress, userAddress, value: p.amount }),
+      { chainId },
+      (s) => s.encrypt({ contractAddress, userAddress, value: amount }),
       'BACKEND_UNAVAILABLE',
       'client-side encryption failed',
     );
@@ -155,36 +156,44 @@ export class ZamaBackend implements ConfidentialBackend {
 
   /** @inheritdoc Validates every parameter and the pinned router and token before encrypting. */
   public async buildPayCalldata(p: CtPayParams): Promise<CtTx> {
-    const entry = this.#entry(p.chainId);
-    const { router, token } = validatePayParams(p);
+    // The caller owns p: validation, encryption and calldata must use the same scalar snapshot.
+    const input: CtPayParams = {
+      chainId: p.chainId, router: p.router, token: p.token, stealth: p.stealth, payer: p.payer,
+      gross: p.gross, deadline: p.deadline, bufferWei: p.bufferWei,
+      ephemeralPubKey: p.ephemeralPubKey, viewTag: p.viewTag,
+    };
+    const entry = this.#entry(input.chainId);
+    const { router, token } = validatePayParams(input);
     assertManifestRouter(entry, router);
     assertManifestToken(entry, token);
-    const enc = await this.encryptAmount({ chainId: p.chainId, contract: router, user: p.payer, amount: p.gross });
-    return encodePayConfidential(p, enc);
+    const enc = await this.encryptAmount({ chainId: input.chainId, contract: router, user: input.payer, amount: input.gross });
+    return encodePayConfidential(input, enc);
   }
 
   /** @inheritdoc The token must be pinned and the operator must be the pinned router. */
   public buildSetOperator(p: { chainId: number; token: Address; operator: Address; until: number; nowSec: number }): CtTx {
-    const entry = this.#entry(p.chainId);
-    const tx = encodeSetOperator(p);
+    const { chainId, token, operator, until, nowSec } = p;
+    const entry = this.#entry(chainId);
+    const tx = encodeSetOperator({ token, operator, until, nowSec });
     assertManifestToken(entry, tx.to);
-    assertManifestRouter(entry, parseAddress(p.operator, 'operator'), 'operator');
+    assertManifestRouter(entry, parseAddress(operator, 'operator'), 'operator');
     return tx;
   }
 
   /** @inheritdoc */
   public async userDecrypt(p: { chainId: number; contract: Address; handle: Hex; signer: StealthSigner }): Promise<bigint> {
-    assertCtChain(p.chainId, ID);
-    assertHandle(p.handle, 'handle', true);
-    const contractAddress = parseAddress(p.contract, 'contract');
-    parseAddress(p.signer.address, 'signer');
-    if (BigInt(p.handle) === 0n) return 0n;
-    this.#port.checkHandle?.(p.handle);
-    return p.signer.withKey((key) =>
+    const { chainId, contract, handle, signer } = p;
+    assertCtChain(chainId, ID);
+    assertHandle(handle, 'handle', true);
+    const contractAddress = parseAddress(contract, 'contract');
+    parseAddress(signer.address, 'signer');
+    if (BigInt(handle) === 0n) return 0n;
+    this.#port.checkHandle?.(handle);
+    return signer.withKey((key) =>
       withSession(
         this.#port,
-        { chainId: p.chainId, stealthKey: key },
-        (s) => s.decryptValue({ handle: p.handle, contractAddress }),
+        { chainId, stealthKey: key },
+        (s) => s.decryptValue({ handle, contractAddress }),
         'DECRYPT_FAILED',
         'user decryption failed',
       ),
@@ -193,33 +202,36 @@ export class ZamaBackend implements ConfidentialBackend {
 
   /** @inheritdoc The token must be pinned. */
   public buildConfidentialTransfer(p: { chainId: number; token: Address; to: Address; amountHandle: Hex }): CtTx {
-    const entry = this.#entry(p.chainId);
-    const tx = encodeConfidentialTransfer(p);
+    const { chainId, token, to, amountHandle } = p;
+    const entry = this.#entry(chainId);
+    const tx = encodeConfidentialTransfer({ token, to, amountHandle });
     assertManifestToken(entry, tx.to);
     return tx;
   }
 
   /** @inheritdoc The token must be pinned. */
   public buildUnwrap(p: { chainId: number; token: Address; from: Address; to: Address; amountHandle: Hex }): CtTx {
-    const entry = this.#entry(p.chainId);
-    const tx = encodeUnwrap(p);
+    const { chainId, token, from, to, amountHandle } = p;
+    const entry = this.#entry(chainId);
+    const tx = encodeUnwrap({ token, from, to, amountHandle });
     assertManifestToken(entry, tx.to);
     return tx;
   }
 
   /** @inheritdoc Validates the request id and the pinned token before opening a relayer session. */
   public async finalizeUnwrap(p: { chainId: number; token: Address; requestId: Hex }): Promise<CtTx> {
-    const entry = this.#entry(p.chainId);
-    assertHandle(p.requestId, 'requestId');
-    const token = parseNonZeroAddress(p.token, 'token');
+    const { chainId, token: tokenInput, requestId } = p;
+    const entry = this.#entry(chainId);
+    assertHandle(requestId, 'requestId');
+    const token = parseNonZeroAddress(tokenInput, 'token');
     assertManifestToken(entry, token);
-    this.#port.checkHandle?.(p.requestId);
+    this.#port.checkHandle?.(requestId);
     return withSession(
       this.#port,
-      { chainId: p.chainId },
+      { chainId },
       async (s) => {
-        const { cleartext, decryptionProof } = await s.decryptPublic(p.requestId);
-        return encodeFinalizeUnwrap({ token, requestId: p.requestId, cleartext, decryptionProof });
+        const { cleartext, decryptionProof } = await s.decryptPublic(requestId);
+        return encodeFinalizeUnwrap({ token, requestId, cleartext, decryptionProof });
       },
       'PROOF_UNAVAILABLE',
       'public decryption proof unavailable',

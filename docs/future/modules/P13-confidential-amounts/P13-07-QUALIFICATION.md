@@ -1,5 +1,11 @@
 # P13-07: real FHE SDK execution and truthful transport (qualification record)
 
+December 4 continuation: [defensive repairs and fresh local evidence](../../../handoffs/P13_FHE_CONTINUATION_20261204.md)
+address revoked/queued authority, mutable inputs, recovery integrity, provenance and the runner's final verdict.
+The same continuation adds artifact-pin snapshots and an offline representative SDK build verifier. Its pinned
+embedded WASM/worker checks pass; actual application/runtime/live-service qualification remains open.
+The live qualification and independent-review gates below remain open; the new future-only GP-FP proposals remain held.
+
 Date: 2026-12-04. Branch `claude/pensive-faraday-3p9ji9`, stacked on `fix/p13-844-followup-20261203` (`689cafd1`), which
 is stacked on open PR #844 (`d5c08682`). Package: `@ghostpay/confidential-amounts`. AI-assisted work; **not an
 independent review.**
@@ -86,8 +92,15 @@ single-threaded WASM). No network route to Zama or Sepolia.
 - **Q-ART-2** `@fhevm/sdk` caches the key process-wide, keyed by runtime and relayer URL, and the first write wins. A
   pinned key only takes effect if no unpinned client in the same page/process wrote first. Run qualification in a
   fresh page/process. Whether the SDK still calls `v2/keyurl` when a key is supplied was not observed at runtime.
-- **Q-ART-3** The SDK checks its bundled WASM internally, and the lockfile pins the package. The browser build's
-  emitted WASM/worker assets are not yet hash-checked by a GhostPay build step.
+- **Q-ART-3 — partially addressed offline.** The SDK checks its bundled WASM internally, and the lockfile pins the
+  package. The continuation's `qualification/browser-artifacts/` fixture builds a representative SDK graph and
+  verifies actual emitted gzip/base64 WASM and embedded thread-worker bytes, separately in main and offload graphs.
+  The 14-file output passed five required-artifact checks and eight real-output negative cases; seventeen verifier
+  regressions pass. [Evidence](evidence/continuation-20261204-browser-artifacts.json) records source/build hashes,
+  bundled alternate versions and the existing `node:url` browser-externalization warning. This is static integrity
+  evidence for that isolated graph: it neither executes the SDK/worker nor proves runtime version selection.
+  Exact application-build verification, worker execution and live SDK qualification remain open. It is not A01
+  evidence against an approved network configuration and does not change any settlement gate.
 - **Q-INIT-1** SDK init (protocol-version reads, key import, WASM load) runs lazily on the first request, takes no
   signal or timeout and memoizes a rejected init. The composition rejects the caller at the deadline, closes
   (terminates) the SDK and holds the lease until every underlying call has settled. If termination does not settle

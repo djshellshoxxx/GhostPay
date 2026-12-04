@@ -9,7 +9,8 @@ import { CtError, requireInput } from '../errors.js';
  *    (sha512 integrity) and is pinned again here by version and WASM sha256 so a qualification run can record it.
  * 2. The FHE public key and PKE CRS (~50 MB). By default the SDK asks the relayer's `v2/keyurl` for URLs and downloads
  *    them with no integrity check of its own. P13-07 replaces that: the key is fetched here from a reviewed pin
- *    (URL, id, size, sha256), verified, and handed to the SDK as `fheEncryptionKey`, so the SDK never fetches it.
+ *    (URL, id, size, sha256), verified, and handed to the SDK as `fheEncryptionKey`. Live key-fetch behaviour and
+ *    the SDK's process-global cache still require qualification (Q-ART-2).
  *    No reviewed pin exists yet (no network to Zama from the build sandbox), so every pin is `null` and the
  *    qualification composition refuses to start: unsupported verification is an explicit gap, never a silent fetch.
  */
@@ -131,28 +132,54 @@ export const ARTIFACT_REQUEST_INIT: Readonly<RequestInit> = Object.freeze({
   mode: 'cors',
 });
 
+/** @internal Reads each known artifact field once; the caller contains capture errors and validates the copy. */
+function capturePinnedBlob(blob: PinnedBlob): PinnedBlob {
+  return { id: blob.id, url: blob.url, size: blob.size, sha256: blob.sha256 };
+}
+
+/** @internal Captures both request capabilities before work starts; accessor failures stay redacted. */
+function snapshotArtifactRequest(o: { fetch: ArtifactFetch; signal?: AbortSignal }): { fetch: ArtifactFetch; signal?: AbortSignal } {
+  let signal: AbortSignal | undefined;
+  try {
+    signal = o.signal;
+    const fetch = o.fetch;
+    return { fetch, ...(signal === undefined ? {} : { signal }) };
+  } catch {
+    if (aborted(signal)) throw new CtError('CANCELLED', 'artifact download cancelled');
+    throw new CtError('BACKEND_UNAVAILABLE', 'artifact download failed');
+  }
+}
+
 /**
  * Downloads one pinned artifact and verifies size and sha256 before returning it.
  * Refuses redirects, a different final URL, a declared or streamed length other than the pin (one over is refused
  * without reading further), and any digest mismatch. Errors carry fixed messages only (no URL, status or body).
  */
 export async function fetchPinnedBlob(blob: PinnedBlob, o: { fetch: ArtifactFetch; signal?: AbortSignal }): Promise<Uint8Array> {
-  assertBlob(blob);
+  let pin: PinnedBlob;
+  try {
+    pin = capturePinnedBlob(blob);
+  } catch {
+    throw new CtError('INVALID_INPUT', 'pinned artifact descriptor could not be read');
+  }
+  // Validate and use only the captured values, including when the caller supplied changing accessors.
+  assertBlob(pin);
+  const { fetch: fetchArtifact, signal } = snapshotArtifactRequest(o);
   let res: Response;
   try {
-    res = await o.fetch(blob.url, { ...ARTIFACT_REQUEST_INIT, ...(o.signal ? { signal: o.signal } : {}) });
+    res = await fetchArtifact(pin.url, { ...ARTIFACT_REQUEST_INIT, ...(signal ? { signal } : {}) });
   } catch {
-    if (aborted(o.signal)) throw new CtError('CANCELLED', 'artifact download cancelled');
+    if (aborted(signal)) throw new CtError('CANCELLED', 'artifact download cancelled');
     throw new CtError('BACKEND_UNAVAILABLE', 'artifact download failed');
   }
-  if (!res.ok || res.redirected || (res.url !== '' && res.url !== blob.url) || res.body === null) {
+  if (!res.ok || res.redirected || (res.url !== '' && res.url !== pin.url) || res.body === null) {
     throw new CtError('ARTIFACT_MISMATCH', 'artifact response refused');
   }
   const declared = res.headers.get('content-length');
-  if (declared !== null && declared !== String(blob.size)) throw new CtError('ARTIFACT_MISMATCH', 'artifact size mismatch');
-  const bytes = await readExactly(res.body, blob.size, o.signal);
+  if (declared !== null && declared !== String(pin.size)) throw new CtError('ARTIFACT_MISMATCH', 'artifact size mismatch');
+  const bytes = await readExactly(res.body, pin.size, signal);
   const digest = await sha256Hex(bytes);
-  if (digest !== blob.sha256) throw new CtError('ARTIFACT_MISMATCH', 'artifact digest mismatch');
+  if (digest !== pin.sha256) throw new CtError('ARTIFACT_MISMATCH', 'artifact digest mismatch');
   return bytes;
 }
 
@@ -212,15 +239,34 @@ export async function loadVerifiedFheKey(
   chainId: number,
   o: { fetch: ArtifactFetch; signal?: AbortSignal; pins?: Readonly<Record<number, FheKeyPin>> },
 ): Promise<VerifiedFheKey> {
-  const pin = (o.pins ?? CT1_FHE_KEY_PINS)[chainId];
+  let pin: FheKeyPin | undefined;
+  try {
+    const supplied = (o.pins ?? CT1_FHE_KEY_PINS)[chainId];
+    if (supplied !== undefined) {
+      const { chainId: pinnedChainId, relayerUrl, origins, publicKey, crs, tfhe, kms } = supplied;
+      pin = {
+        chainId: pinnedChainId,
+        relayerUrl,
+        origins: [...origins],
+        publicKey: publicKey === null ? null : capturePinnedBlob(publicKey),
+        crs: crs === null ? null : { ...capturePinnedBlob(crs), capacity: crs.capacity },
+        tfhe,
+        kms,
+      };
+    }
+  } catch {
+    throw new CtError('INVALID_INPUT', 'FHE key pin could not be read');
+  }
+  // Preserve missing/null-pin refusal while validating only our private snapshot.
   assertKeyPin(pin, chainId);
+  const request = snapshotArtifactRequest(o);
   // Sequential on purpose: halves peak memory and keeps one artifact request in flight.
-  const pk = await fetchPinnedBlob(pin.publicKey, o);
-  const crs = await fetchPinnedBlob(pin.crs, o);
+  const pk = await fetchPinnedBlob(pin.publicKey, request);
+  const crs = await fetchPinnedBlob(pin.crs, request);
   return Object.freeze({
     publicKeyBytes: Object.freeze({ id: pin.publicKey.id, bytes: pk }),
     crsBytes: Object.freeze({ id: pin.crs.id, capacity: 2048 as const, bytes: crs }),
-    metadata: Object.freeze({ relayerUrl: pin.relayerUrl, chainId }),
+    metadata: Object.freeze({ relayerUrl: pin.relayerUrl, chainId: pin.chainId }),
   });
 }
 

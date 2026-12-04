@@ -189,10 +189,15 @@ export class ConfidentialRecordStore {
     return record;
   }
 
+  #remember(r: ConfidentialRecordV1): void {
+    // A newer concurrent write may already have been observed after our CAS committed. Never lower that watermark.
+    this.#highWater.set(r.recordId, Math.max(this.#highWater.get(r.recordId) ?? 0, r.revision));
+  }
+
   #observe(r: ConfidentialRecordV1): void {
     const seen = this.#highWater.get(r.recordId) ?? 0;
     check(r.revision >= seen, 'P13_RECORD_ROLLBACK', 'record revision went backwards');
-    this.#highWater.set(r.recordId, r.revision);
+    this.#remember(r);
   }
 
   /** Stores a new record (revision 1, state `prepared`). @throws `P13_RECORD_CONFLICT` if the id exists. */
@@ -397,15 +402,24 @@ export class ConfidentialRecordStore {
       const key = this.#key(record.recordId);
       const existing = await this.#kv.get(key);
       if (existing === undefined) {
-        if (await this.#kv.compareAndSet(key, undefined, env)) inserted += 1;
+        // Storage disappearance must not erase what this session already learned about a possible effect.
+        if (record.revision < (this.#highWater.get(record.recordId) ?? 0)) {
+          conflicts += 1;
+          continue;
+        }
+        if (await this.#kv.compareAndSet(key, undefined, env)) {
+          this.#remember(record);
+          inserted += 1;
+        }
         else conflicts += 1;
         continue;
       }
       let current: ConfidentialRecordV1 | undefined;
       try {
         current = await this.#open(existing, record.recordId);
+        this.#observe(current);
       } catch {
-        current = undefined; // unreadable local copy: keep it, report a conflict, do not overwrite
+        current = undefined; // unreadable or rolled-back local copy: keep it, report a conflict, do not overwrite
       }
       if (current === undefined) {
         conflicts += 1;
@@ -415,7 +429,10 @@ export class ConfidentialRecordStore {
           sameLineage(current, record) &&
           (!mayHaveEffect(current.state) || mayHaveEffect(record.state)) &&
           (txHash === undefined || record.evidence?.txHash === txHash);
-        if (safe && (await this.#kv.compareAndSet(key, existing, env))) replacedOlder += 1;
+        if (safe && (await this.#kv.compareAndSet(key, existing, env))) {
+          this.#remember(record);
+          replacedOlder += 1;
+        }
         else conflicts += 1;
       } else if (current.revision === record.revision && !equalBytes(existing, env)) {
         conflicts += 1;
