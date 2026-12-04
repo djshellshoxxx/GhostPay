@@ -1,3 +1,12 @@
+# Permit nonce checkout qualification - 2026-12-04 UTC
+
+Worker: Codex integration coordinator, with independent payment review. Carrier: `integration/permit-nonce-qualification-20261204`, based on main `7567d0f32f1d8f1a7fe9fe65ae7366fb27539e83`.
+Source: payment-only portion of #839, donor `fd521ea6745103b9ba9d44d92db6cf76b7a68ac1`. The mixed #839 branch stays with its existing writer.
+Owned paths on this carrier: `apps/web/src/lib/pay.ts` (permit nonce decoding only), `apps/web/src/lib/pay.permitNonce.test.ts`, and `apps/web/src/views/Pay.test.tsx` (checkout nonce cases only).
+Acceptance: seven ABI word controls and four mock-wallet checkout controls. A short nonce at classification starts zero signatures, approvals or payments through Prepare. Explicit fallback requires separate approval and payment disclosures. A later malformed read stops submission. A canonical nonce allows one permit signature and one confirmed payment.
+
+---
+
 # CDL branding link privacy repair — 2026-12-02
 
 Worker: ChatGPT `ef9ad3f56150`; reuse the merged `fix/static-guides-back-to-top` branch.
