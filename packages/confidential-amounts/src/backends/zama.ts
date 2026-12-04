@@ -62,8 +62,16 @@ export interface ZamaSession {
 
 /** Opens {@link ZamaSession}s. The default implementation wraps `@zama-fhe/sdk`; tests inject fakes. */
 export interface ZamaSdkPort {
-  /** Opens a session. `stealthKey` (if given) is the signer of user-decrypt permits. */
-  open(o: { chainId: number; stealthKey?: Hex }): Promise<ZamaSession>;
+  /**
+   * Opens a session. `stealthKey` (if given) is the signer of user-decrypt permits. `fence` (if given) is called before
+   * every JSON-RPC request and every signature the SDK makes, and throws to stop the step (P13-07 lease checks).
+   */
+  open(o: { chainId: number; stealthKey?: Hex; fence?: () => void }): Promise<ZamaSession>;
+  /**
+   * Optional check of a non-zero ciphertext handle (chain, type, version) before the stealth key is unsealed or a
+   * session is opened. Throws to refuse the handle.
+   */
+  checkHandle?(handle: Hex): void;
 }
 
 /**
@@ -171,6 +179,7 @@ export class ZamaBackend implements ConfidentialBackend {
     const contractAddress = parseAddress(p.contract, 'contract');
     parseAddress(p.signer.address, 'signer');
     if (BigInt(p.handle) === 0n) return 0n;
+    this.#port.checkHandle?.(p.handle);
     return p.signer.withKey((key) =>
       withSession(
         this.#port,
@@ -204,6 +213,7 @@ export class ZamaBackend implements ConfidentialBackend {
     assertHandle(p.requestId, 'requestId');
     const token = parseNonZeroAddress(p.token, 'token');
     assertManifestToken(entry, token);
+    this.#port.checkHandle?.(p.requestId);
     return withSession(
       this.#port,
       { chainId: p.chainId },

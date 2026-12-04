@@ -120,7 +120,7 @@ function asBigint(v: unknown): bigint {
 export function createZamaSdkPort(o: ZamaSdkPortOptions): ZamaSdkPort {
   const load = o.load ?? loadZamaSdk;
   return {
-    async open({ chainId, stealthKey }): Promise<ZamaSession> {
+    async open({ chainId, stealthKey, fence }): Promise<ZamaSession> {
       assertCtChain(chainId, 'ct1-zama');
       const manifest = manifestForChain(chainId, o.manifest ?? CT1_MANIFEST);
       const rpcUrl = o.rpcUrls[chainId];
@@ -132,7 +132,7 @@ export function createZamaSdkPort(o: ZamaSdkPortOptions): ZamaSdkPort {
       const name = manifest.name;
       assertDisclosedRelayer(chainId, relayerUrl);
       return mapped(
-        () => openSession(load, o.runtime, chainId, rpcUrl, { name, relayerUrl }, stealthKey, o.relayer),
+        () => openSession(load, o.runtime, chainId, rpcUrl, { name, relayerUrl }, stealthKey, o.relayer, fence),
         'BACKEND_UNAVAILABLE',
         'could not start a CT-1 SDK session',
       );
@@ -156,6 +156,47 @@ function assertDisclosedRelayer(chainId: number, relayerUrl: string): void {
   requireInput(relayerUrl === DISCLOSED_RELAYER_ORIGIN, 'manifest relayerUrl must be the disclosed HTTPS relayer origin');
 }
 
+/** Minimal EIP-1193 provider handed to the SDK as `chain.network` and used by the viem clients. */
+interface FencedProvider {
+  request(args: { method: string; params?: unknown }): Promise<unknown>;
+}
+
+/** JSON-RPC methods that send, sign or change wallet state: never needed by encrypt or decrypt, always refused. */
+const REFUSED_RPC = /^(eth_send|eth_sign|personal_|wallet_|eth_accounts$|eth_requestAccounts$)/;
+
+/**
+ * @internal P13-07 fencing. Every JSON-RPC request the SDK or viem makes (protocol reads, ACL checks, in the main
+ * thread or proxied from the SDK worker) and every EIP-712 signature first calls `fence`, which throws once the lease
+ * is cancelled, locked, stale or past its deadline, so revocation stops later reads and the permit signature. viem's
+ * own retries are off (`retryCount: 0`). Transactions and message signatures are refused outright.
+ */
+function fencedSigner(
+  m: ZamaSdkModules,
+  rpc: { readonly url: string; readonly chain: import('viem').Chain },
+  key: import('viem').PrivateKeyAccount,
+  fence: () => void,
+): { provider: FencedProvider; account: import('viem').LocalAccount } {
+  const raw = m.viem.http(rpc.url, { retryCount: 0 })({ chain: rpc.chain, retryCount: 0 });
+  const refused = (): CtError => new CtError('CAPABILITY_REFUSED', 'transactions and message signatures are refused');
+  const provider: FencedProvider = {
+    request: async (args) => {
+      fence();
+      if (REFUSED_RPC.test(args.method)) throw refused();
+      return raw.request(args);
+    },
+  };
+  const account = m.accounts.toAccount({
+    address: key.address,
+    signTypedData: async (p) => {
+      fence();
+      return key.signTypedData(p);
+    },
+    signMessage: () => Promise.reject(refused()),
+    signTransaction: () => Promise.reject(refused()),
+  });
+  return { provider, account };
+}
+
 /** @internal Builds one SDK instance and wraps it as a {@link ZamaSession}. Raw errors are mapped by the caller. */
 async function openSession(
   load: (runtime: 'node' | 'web' | 'cleartext') => Promise<ZamaSdkModules>,
@@ -165,24 +206,29 @@ async function openSession(
   manifest: { readonly name: string; readonly relayerUrl: string },
   stealthKey: Hex | undefined,
   pins: ZamaRelayerPins | undefined,
+  fence: (() => void) | undefined,
 ): Promise<ZamaSession> {
   const m = await load(runtime);
   const preset = chainId === 11155111 ? m.chains.sepolia : m.chains.hardhat;
-  const chain = { ...preset, network: rpcUrl, relayerUrl: manifest.relayerUrl };
   const viemChain = m.viem.defineChain({
     id: chainId,
     name: manifest.name,
     nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
     rpcUrls: { default: { http: [rpcUrl] } },
   });
-  const transport = m.viem.http(rpcUrl);
-  const publicClient = m.viem.createPublicClient({ chain: viemChain, transport });
   // The SDK's viem config requires a wallet. Sessions that only encrypt or public-decrypt get a
   // throw-away key that never signs anything bound to a user address.
-  const account = m.accounts.privateKeyToAccount(stealthKey ?? m.accounts.generatePrivateKey());
+  const key = m.accounts.privateKeyToAccount(stealthKey ?? m.accounts.generatePrivateKey());
+  // With a fence (P13-07 qualification) the SDK and viem share one fenced EIP-1193 provider; otherwise plain HTTP.
+  const f = fence === undefined ? undefined : fencedSigner(m, { url: rpcUrl, chain: viemChain }, key, fence);
+  const network: string | FencedProvider = f?.provider ?? rpcUrl;
+  const transport = f === undefined ? m.viem.http(rpcUrl) : m.viem.custom(f.provider, { retryCount: 0 });
+  const account: import('viem').Account = f?.account ?? key;
+  const chain = { ...preset, network, relayerUrl: manifest.relayerUrl };
+  const publicClient = m.viem.createPublicClient({ chain: viemChain, transport });
   const walletClient = m.viem.createWalletClient({ chain: viemChain, transport, account });
   const config = m.adapter.createConfig({
-    chains: [chain],
+    chains: [chain as typeof preset],
     publicClient,
     walletClient,
     // The chain-id key set is a union type (11155111 | 31337); only the active chain is present at runtime.

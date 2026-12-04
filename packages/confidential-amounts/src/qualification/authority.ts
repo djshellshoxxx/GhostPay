@@ -41,7 +41,7 @@ export interface Lease {
   readonly epoch: number;
   /** Aborted on cancel, deadline, lock or release. Pass it to every SDK request. */
   readonly signal: AbortSignal;
-  /** Throws `CANCELLED`, `TIMEOUT`, `SESSION_LOCKED` or `STALE_RESULT` when the lease is no longer valid. */
+  /** Throws `CANCELLED`, `TIMEOUT`, `SESSION_LOCKED` or `STALE_RESULT` when the lease is no longer valid (an elapsed deadline counts even before its timer runs). */
   checkpoint(): void;
   /** Milliseconds left before the deadline (>= 0). */
   remainingMs(): number;
@@ -219,6 +219,8 @@ export class SessionAuthority {
       epoch: w.epoch,
       signal: w.ctl.signal,
       checkpoint: () => {
+        // The deadline timer may not have run yet (busy event loop): an elapsed deadline ends the lease here too.
+        if (w.reason === undefined && !released && this.#clock.now() >= w.deadlineAt) this.#onDeadline(w);
         if (w.reason !== undefined) throw new CtError(w.reason, MESSAGES[w.reason]);
         if (w.epoch !== this.#epoch) throw new CtError('STALE_RESULT', MESSAGES.STALE_RESULT);
         if (released) throw new CtError('STALE_RESULT', MESSAGES.STALE_RESULT);
@@ -252,6 +254,7 @@ export class SessionAuthority {
   }
 
   #onDeadline(w: Waiter): void {
+    if (w.reason !== undefined) return; // already ended (cancelled, locked or timed out at a checkpoint)
     this.#timedOut += 1;
     if (this.#active === w) this.#abort(w, 'TIMEOUT');
     else this.#dequeue(w, 'TIMEOUT');

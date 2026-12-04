@@ -16,7 +16,13 @@ import {
   type QualificationConfig,
 } from './composition.js';
 
-const DIGEST = await qualificationDisclosureDigest();
+const DEST = {
+  chainId: 11155111,
+  rpcUrl: 'http://127.0.0.1:8545',
+  relayerUrl: 'https://relayer.testnet.zama.org',
+  keyOrigins: ['https://keys.example.test'],
+};
+const DIGEST = await qualificationDisclosureDigest(DEST);
 
 const SEPOLIA = 11155111;
 const KEY = new Uint8Array([1, 2, 3, 4]);
@@ -74,15 +80,17 @@ interface Ctl {
   maxLive: number;
   calls: ZamaRequestOptions[];
   pins: unknown[];
+  fences: (() => void)[];
 }
 
 /** Fake SDK port. `behave` overrides session methods; `openDelay` holds `open` until resolved. */
 function port(behave: Partial<ZamaSession> = {}, openGate?: Promise<void>): { ctl: Ctl; make: (p: unknown) => ZamaSdkPort } {
-  const ctl: Ctl = { opens: 0, closes: 0, live: 0, maxLive: 0, calls: [], pins: [] };
+  const ctl: Ctl = { opens: 0, closes: 0, live: 0, maxLive: 0, calls: [], pins: [], fences: [] };
   const make = (pins: unknown): ZamaSdkPort => {
     ctl.pins.push(pins);
     return {
-      async open() {
+      async open(o) {
+        if (o.fence) ctl.fences.push(o.fence);
         ctl.opens++;
         ctl.live++;
         ctl.maxLive = Math.max(ctl.maxLive, ctl.live);
@@ -140,13 +148,28 @@ describe('P13-07 qualification composition: construction', () => {
     expect(await code(createQualificationComposition(cfg({ disclosureDigest: '00'.repeat(32) }), deps))).toBe('CAPABILITY_REFUSED');
     const rpc = QUALIFICATION_DISCLOSURE.recipients.find((r) => r.who.includes('JSON-RPC'));
     expect(rpc?.fields).toMatch(/ACL reads that pair each ciphertext handle with the user/);
+    expect(rpc?.fields).toMatch(/during public decryption, an ACL read of the ciphertext handle/);
+    expect(QUALIFICATION_DISCLOSURE.retries).toMatch(/at most 3 times in total/);
     expect(QUALIFICATION_DISCLOSURE.retries).toMatch(/429/);
+    expect(QUALIFICATION_DISCLOSURE.notProvided).toMatch(/follow redirects/);
     expect(DIGEST).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it('binds consent to the exact RPC, relayer and key-host destinations', async () => {
+    const deps = (): Parameters<typeof createQualificationComposition>[1] => ({ authority: authority(), fetch: keyFetch, port: port().make });
+    // Same disclosure, another RPC: the old consent does not carry over.
+    expect(await code(createQualificationComposition(cfg({ rpcUrl: 'https://rpc.other.test' }), deps()))).toBe('CAPABILITY_REFUSED');
+    const movedKeys = { [SEPOLIA]: { ...PINS[SEPOLIA]!, origins: ['https://keys.example.test', 'https://mirror.example.test'] } };
+    expect(await code(createQualificationComposition(cfg({ keyPins: movedKeys }), deps()))).toBe('CAPABILITY_REFUSED');
+    // Renewed consent for the new destination is accepted.
+    const renewed = await qualificationDisclosureDigest({ ...DEST, rpcUrl: 'https://rpc.other.test' });
+    expect(renewed).not.toBe(DIGEST);
+    expect(await code(createQualificationComposition(cfg({ rpcUrl: 'https://rpc.other.test', disclosureDigest: renewed }), deps()))).toBe('ok');
   });
 
   it('refuses while no reviewed key pin exists (shipped default) and never opens the SDK', async () => {
     const { ctl, make } = port();
-    const noPins: QualificationConfig = { ...cfg(), keyPins: undefined as never };
+    const noPins: QualificationConfig = { ...cfg(), keyPins: undefined as never, disclosureDigest: await qualificationDisclosureDigest({ ...DEST, keyOrigins: [] }) };
     delete (noPins as { keyPins?: unknown }).keyPins;
     expect(await code(createQualificationComposition(noPins, { authority: authority(), fetch: keyFetch, port: make }))).toBe('ARTIFACT_UNPINNED');
     expect(ctl.opens).toBe(0);
@@ -331,16 +354,57 @@ describe('P13-07 qualification composition: operations', () => {
     expect(await code(c.backend('encrypt').encryptAmount(encryptArgs))).toBe('TIMEOUT'); // hung fake again, lease reusable
   });
 
-  it('validates decrypt handles before any request is sent', async () => {
-    const { c, ctl } = await make();
-    const signer = makeSigner();
+  it('validates decrypt handles before the stealth key is unsealed, a lease is taken or a session opened', async () => {
+    const { c, ctl, a } = await make();
+    const granted = a.stats().granted;
+    let unsealed = 0;
+    const inner = makeSigner();
+    const signer = { address: inner.address, withKey: <T>(fn: (k: Hex) => Promise<T>) => ((unsealed += 1), inner.withKey(fn)) };
     expect(await code(c.backend('user-decrypt').userDecrypt({ chainId: SEPOLIA, contract: TOKEN, handle: HANDLE(1n), signer }))).toBe('RESPONSE_INVALID');
     expect(await code(c.backend('user-decrypt').userDecrypt({ chainId: SEPOLIA, contract: TOKEN, handle: HANDLE(BigInt(SEPOLIA), 0), signer }))).toBe(
       'RESPONSE_INVALID',
     );
     expect(await code(c.backend('public-decrypt').finalizeUnwrap({ chainId: SEPOLIA, token: TOKEN, requestId: HANDLE(1n) }))).toBe('RESPONSE_INVALID');
+    expect(unsealed).toBe(0);
+    expect(a.stats().granted).toBe(granted);
+    expect(ctl).toMatchObject({ opens: 0, live: 0 });
     expect(ctl.calls).toHaveLength(0);
-    expect(ctl.live).toBe(0);
+    // A valid handle proceeds.
+    expect(await c.backend('user-decrypt').userDecrypt({ chainId: SEPOLIA, contract: TOKEN, handle: HANDLE(), signer })).toBe(42n);
+    expect(unsealed).toBe(1);
+  });
+
+  it('fences the SDK steps inside one operation: after lock or an elapsed deadline, later RPC reads and signing throw', async () => {
+    let gate: (() => void) | undefined;
+    const fenceResults: string[] = [];
+    const tryFence = (): void => {
+      try {
+        ctl.fences[0]?.();
+        fenceResults.push('ok');
+      } catch (e) {
+        fenceResults.push(e instanceof CtError ? e.code : 'raw');
+      }
+    };
+    const a = authority(1, 2000);
+    const { c, ctl } = await make(
+      {
+        decryptValue: async () => {
+          tryFence(); // e.g. ACL read: allowed
+          await new Promise<void>((r) => (gate = r));
+          tryFence(); // e.g. permit signature after revocation: refused
+          throw new Error('stopped');
+        },
+      },
+      a,
+    );
+    const pending = c.backend('user-decrypt').userDecrypt({ chainId: SEPOLIA, contract: TOKEN, handle: HANDLE(), signer: makeSigner() });
+    await new Promise((r) => setTimeout(r, 5));
+    expect(ctl.fences).toHaveLength(1);
+    a.lock();
+    expect(await code(pending)).toBe('SESSION_LOCKED');
+    gate?.();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(fenceResults).toEqual(['ok', 'SESSION_LOCKED']);
   });
 
   it('hung SDK init: caller times out, the lease stays held (no second SDK instance) until init settles', async () => {

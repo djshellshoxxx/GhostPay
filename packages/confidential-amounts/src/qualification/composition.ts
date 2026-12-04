@@ -45,33 +45,50 @@ export const QUALIFICATION_CAPABILITIES = Object.freeze({
  * what was shown; it is not proof that a person read it.
  */
 export const QUALIFICATION_DISCLOSURE = Object.freeze({
-  version: 1,
+  version: 2,
   recipients: Object.freeze([
     Object.freeze({
-      who: 'Zama relayer (relayer.testnet.zama.org)',
+      who: 'Zama relayer (manifest relayer origin)',
       fields:
         'IP address and timing; SDK name/version headers. Input proof: ciphertext, proof, contract, user, chain. ' +
         'User decryption: stealth address, handles, contract addresses, signed permit, transport public key. ' +
-        'Public decryption: handle.',
+        'Public decryption: handle. Job status polls repeat the job id.',
     }),
     Object.freeze({ who: 'Threshold KMS behind the relayer', fields: 'Decryption requests: handles, user address, re-encryption key.' }),
     Object.freeze({
       who: 'Configured JSON-RPC provider',
       fields:
         'IP address and timing; protocol and key version reads at SDK start; during user decryption, ACL reads that pair ' +
-        'each ciphertext handle with the user (stealth) address and with the contract address.',
+        'each ciphertext handle with the user (stealth) address and with the contract address; during public decryption, ' +
+        'an ACL read of the ciphertext handle.',
     }),
     Object.freeze({ who: 'Pinned key hosts', fields: 'IP address and timing of the key and CRS downloads (no cookies, no referrer).' }),
   ]),
   retries:
-    'The SDK retries network errors up to 3 times and retries HTTP 429 throttling (honouring Retry-After) until the ' +
-    'request timeout; this cannot be disabled with the pinned SDK.',
-  notProvided: 'Per-request network isolation (separate Tor circuit per job) is not available and is not applied.',
+    'Relayer: each POST and each status poll is attempted at most 3 times in total on a network error (2 further ' +
+    'attempts, 1 s apart); HTTP 429 replies and pending jobs are retried after Retry-After, up to 1,440 rounds, until ' +
+    'the request timeout. These cannot be disabled with the pinned SDK. JSON-RPC: no retries (this adapter sets ' +
+    'retryCount 0). Key hosts: one request each, no retries.',
+  notProvided:
+    'Per-request network isolation (separate Tor circuit per job) is not available and is not applied. The SDK\'s own ' +
+    'relayer requests follow redirects and parse responses without a size bound; only the key downloads are bounded.',
 });
 
-/** SHA-256 (hex) of the canonical JSON of {@link QUALIFICATION_DISCLOSURE}: the required consent value. */
-export function qualificationDisclosureDigest(): Promise<string> {
-  return sha256Hex(new TextEncoder().encode(JSON.stringify(QUALIFICATION_DISCLOSURE)));
+/** The endpoints a run contacts. Part of the consent: a changed endpoint changes the digest and needs new consent. */
+export interface QualificationDestinations {
+  readonly chainId: number;
+  readonly rpcUrl: string;
+  readonly relayerUrl: string;
+  readonly keyOrigins: readonly string[];
+}
+
+/**
+ * SHA-256 (hex) of the canonical JSON of {@link QUALIFICATION_DISCLOSURE} together with the exact destinations: the
+ * required consent value. Consent given for one RPC, relayer or key host does not carry over to another.
+ */
+export function qualificationDisclosureDigest(d: QualificationDestinations): Promise<string> {
+  const destinations = { chainId: d.chainId, rpcUrl: d.rpcUrl, relayerUrl: d.relayerUrl, keyOrigins: [...d.keyOrigins] };
+  return sha256Hex(new TextEncoder().encode(JSON.stringify({ disclosure: QUALIFICATION_DISCLOSURE, destinations })));
 }
 
 /** Configuration of one composition. Snapshotted (deep-copied and frozen) before the first await. */
@@ -86,7 +103,7 @@ export interface QualificationConfig {
   readonly keyPins?: Readonly<Record<number, FheKeyPin>>;
   /** Relayer request bound in ms (also capped by the lease deadline). */
   readonly requestTimeoutMs: number;
-  /** Consent: must equal {@link qualificationDisclosureDigest} (the disclosure shown before the run). */
+  /** Consent: must equal {@link qualificationDisclosureDigest} of the disclosure and this config's destinations. */
   readonly disclosureDigest: string;
 }
 
@@ -142,6 +159,11 @@ export class GuardedZamaPort implements ZamaSdkPort {
     this.#kind = o.kind;
   }
 
+  /** Handle layout check (chain, euint64, version) run by `ZamaBackend` before the key is unsealed or a lease taken. */
+  public checkHandle(handle: Hex): void {
+    assertSdkHandle(handle, { chainId: this.#chainId, input: false });
+  }
+
   public async open(o: { chainId: number; stealthKey?: Hex }): Promise<ZamaSession> {
     requireInput(o.chainId === this.#chainId, 'session chain differs from the composition chain');
     const lease = await this.#authority.acquire(this.#kind, this.#signal);
@@ -179,7 +201,10 @@ export class GuardedZamaPort implements ZamaSdkPort {
       maybeRelease();
     };
     lease.signal.addEventListener('abort', () => closeInner(inner), { once: true });
-    const pending = track((async () => this.#inner.open(o))());
+    // Fence: every RPC read and signature the SDK makes checks the lease first, so revocation, cancellation or an
+    // elapsed deadline stops later ACL reads and the permit signature, not only the next session.
+    const fence = (): void => lease.checkpoint();
+    const pending = track((async () => this.#inner.open({ ...o, fence }))());
     pending.then(
       (x) => {
         if (closed) closeInner(x);
@@ -288,10 +313,16 @@ export async function createQualificationComposition(
   requireInput(cfg.chainId !== 31337, 'the local mock chain is not a qualification target');
   manifestForChain(cfg.chainId, cfg.manifest);
   requireInput(Number.isInteger(cfg.requestTimeoutMs) && cfg.requestTimeoutMs > 0, 'requestTimeoutMs must be positive');
-  if (cfg.disclosureDigest !== (await qualificationDisclosureDigest())) {
-    throw new CtError('CAPABILITY_REFUSED', 'the current disclosure was not acknowledged');
-  }
   const pins = cfg.keyPins ?? CT1_FHE_KEY_PINS;
+  const destinations: QualificationDestinations = {
+    chainId: cfg.chainId,
+    rpcUrl: cfg.rpcUrl,
+    relayerUrl: manifestForChain(cfg.chainId, cfg.manifest).relayerUrl,
+    keyOrigins: pins[cfg.chainId]?.origins ?? [],
+  };
+  if (cfg.disclosureDigest !== (await qualificationDisclosureDigest(destinations))) {
+    throw new CtError('CAPABILITY_REFUSED', 'the current disclosure was not acknowledged for these destinations');
+  }
   const authority = deps.authority;
   const key = await authority.run('artifact', (lease) =>
     guarded(lease, () => loadVerifiedFheKey(cfg.chainId, { fetch: deps.fetch, signal: lease.signal, pins })),

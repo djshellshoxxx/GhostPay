@@ -169,6 +169,25 @@ describe('SessionAuthority limits and lifecycle', () => {
     expect(a.stats()).toMatchObject({ timedOut: 1, active: 0, queued: 0 });
   });
 
+  it('an active lease past its deadline fails its next checkpoint even before the timer runs (counted once)', async () => {
+    const clock = manualClock();
+    let now = 0;
+    const lagging: AuthorityClock = { ...clock, now: () => now };
+    const a = new SessionAuthority({ maxQueued: 1, deadlineMs: 100 }, lagging);
+    a.unlock();
+    const l = await a.acquire('user-decrypt');
+    now = 99;
+    expect(() => l.checkpoint()).not.toThrow();
+    now = 100; // timer not run (busy event loop)
+    expect(() => l.checkpoint()).toThrow(expect.objectContaining({ code: 'TIMEOUT' }));
+    expect(l.signal.aborted).toBe(true);
+    clock.advance(100); // the timer fires late: no second count
+    expect(a.stats()).toMatchObject({ timedOut: 1, active: 1 });
+    l.release();
+    expect(() => l.checkpoint()).toThrow(expect.objectContaining({ code: 'TIMEOUT' }));
+    expect(a.stats()).toMatchObject({ timedOut: 1, active: 0 });
+  });
+
   it('epoch change without abort makes the lease stale', async () => {
     const a = new SessionAuthority({ maxQueued: 0, deadlineMs: 1000 }, manualClock());
     a.unlock();

@@ -134,3 +134,12 @@ Spec: `docs/future/modules/P13-confidential-amounts/SPEC.md`; record: `.../IMPLE
   pair handles with the user and contract during user decryption. The composition requires `disclosureDigest`
   consent to that list. Also: a queued request is never granted after its deadline; decrypt handles are checked
   before any request; key artifacts must come from the pin's explicit `origins`.
+- **P13-21 Re-review fixes on #853 (2026-12-04, independent AI-assisted re-review on `61f65ec2`).** (1) Disclosure v2
+  names the RPC's ACL read during public decryption and states relayer retries as total attempts (3 = 2 further).
+  `qualificationDisclosureDigest` now covers the exact RPC URL, relayer URL and key origins, so a changed endpoint
+  needs new consent. (2) Fencing inside one operation: with `open({ fence })`, the SDK port hands the SDK one fenced
+  EIP-1193 provider (viem `retryCount: 0`; send, sign and wallet methods refused) and a local account whose EIP-712
+  signing checks the fence and whose transaction and message signing is refused. `Lease.checkpoint` also fails on an
+  elapsed deadline before its timer runs. (3) `ZamaSdkPort.checkHandle`: `ZamaBackend` checks a non-zero handle's
+  chain, type and version before unsealing the stealth key or opening a session. (4) The SDK's own relayer redirects
+  and unbounded response parsing are disclosed as Q-NET-2, not enforced.
