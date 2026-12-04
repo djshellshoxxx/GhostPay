@@ -39,14 +39,23 @@ export const CT1_INFO: CtBackendInfo = {
   whatItDoesNotHide: [...NOT_PROTECTED_KEYS],
 };
 
+/** Per-request bounds passed to the SDK (`RelayerRequestOptions`): cancellation and a request deadline in ms. */
+export interface ZamaRequestOptions {
+  readonly signal?: AbortSignal;
+  readonly timeout?: number;
+}
+
 /** One short-lived SDK session. A session bound to a stealth key must serve exactly one decrypt request (CT-DEC-1). */
 export interface ZamaSession {
   /** Encrypts a `euint64` input bound to `contractAddress` and `userAddress`. */
-  encrypt(p: { contractAddress: Address; userAddress: Address; value: bigint }): Promise<{ handle: Hex; inputProof: Hex }>;
+  encrypt(
+    p: { contractAddress: Address; userAddress: Address; value: bigint },
+    o?: ZamaRequestOptions,
+  ): Promise<{ handle: Hex; inputProof: Hex }>;
   /** User-decrypts one handle as the session's signer. */
-  decryptValue(p: { handle: Hex; contractAddress: Address }): Promise<bigint>;
+  decryptValue(p: { handle: Hex; contractAddress: Address }, o?: ZamaRequestOptions): Promise<bigint>;
   /** Public-decrypts one handle; returns the cleartext and the KMS proof for `finalizeUnwrap`. */
-  decryptPublic(handle: Hex): Promise<{ cleartext: bigint; decryptionProof: Hex }>;
+  decryptPublic(handle: Hex, o?: ZamaRequestOptions): Promise<{ cleartext: bigint; decryptionProof: Hex }>;
   /** Releases workers and key material. Must be called when done. */
   close(): void;
 }

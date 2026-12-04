@@ -114,3 +114,16 @@ Spec: `docs/future/modules/P13-confidential-amounts/SPEC.md`; record: `.../IMPLE
 - **P13-16 SDK relayer snapshot (#844 review V10 LOW-1).** `createZamaSdkPort().open()` reads `relayerUrl` and `name`
   from the manifest entry once, validates that snapshot and passes only it to the SDK, so an entry changed while the
   SDK loads cannot redirect it.
+- **P13-17 P13-07 qualification adapter (2026-12-04).** Record: `docs/future/modules/P13-confidential-amounts/P13-07-QUALIFICATION.md`.
+  Status IMPLEMENTED_UNQUALIFIED for the adapter controls; BLOCKED for real execution (no approved protocol, no
+  reviewed key pin, no network route, review gate open). Added `src/backends/zama-artifacts.ts` (SDK provenance, FHE key
+  pins that are all `null`, verified pinned download, handle/proof checks) and `src/qualification/` (`SessionAuthority`,
+  `GuardedZamaPort`, `createQualificationComposition`). Neither is exported. New `CtErrorCode`s: `ARTIFACT_UNPINNED`,
+  `ARTIFACT_MISMATCH`, `RESPONSE_INVALID`, `STALE_RESULT`, `TIMEOUT`, `SESSION_LOCKED`, `CAPABILITY_REFUSED`.
+  `ZamaSession` methods take optional `{ signal, timeout }`. `createZamaSdkPort` takes optional `relayer` pins and
+  always passes `debug: false`.
+- **P13-18 Transport isolation refused.** Item 5 above stays true for 3.7.1: no SDK transport hook. The qualification
+  composition reports `perJobTransportIsolation: 'refused'` and throws `CAPABILITY_REFUSED` on request. The
+  `DecryptScheduler` `isolate` hook is not wired to the Zama port.
+- **P13-19 SDK key cache is process-global (Q-ART-2).** `@fhevm/sdk` 0.13.2 caches the supplied key per runtime and
+  relayer URL, and the first write wins. A pinned key is only effective in a fresh page/process.

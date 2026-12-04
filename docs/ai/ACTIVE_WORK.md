@@ -1,3 +1,16 @@
+# P13-07 real FHE SDK execution and truthful transport (qualification adapter) — 2026-12-04 UTC
+
+Worker: Claude Code cloud session on `claude/pensive-faraday-3p9ji9`, stacked on `fix/p13-844-followup-20261203`
+(`689cafd1`, itself on open #844 `d5c08682`). Draft PR only; no merge, no integration lock.
+Owned paths: `packages/confidential-amounts/src/backends/{zama-artifacts.ts,zama-artifacts.test.ts}`, the
+`ZamaRequestOptions`/relayer-pin hunks in `src/backends/{zama.ts,zama-sdk.ts}` and new codes in `src/errors.ts`,
+new `src/qualification/**`, new `qualification/tfhe-local.mjs`, the package `README.md`/`DEVIATIONS.md`/`package.json`
+script line, `docs/future/modules/P13-confidential-amounts/{P13-07-QUALIFICATION.md,evidence/**}`, the regenerated
+package map and this entry. Overlap: #844 and its follow-up touch the same package; this branch carries them unchanged.
+Acceptance: dormant (not exported, no app import, gate still refuses settlement); unpinned keys refused; one SDK lease
+per unlocked session under seeded stress; negative cases fail closed with fixed messages; per-job transport isolation
+refused, not advertised; honest IMPLEMENTED_UNQUALIFIED/BLOCKED verdict. No network, deployment or testnet action.
+
 # Pages beta qualification and defect repair on main fd5e5911 (landed on 0934ea0) — 2026-11-27 UTC
 
 Worker: Claude (cloud session, read-only clone; no push, no integration lock) on `claude/pages-beta-qual-20261127`
