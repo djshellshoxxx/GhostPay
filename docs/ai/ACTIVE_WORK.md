@@ -5804,3 +5804,10 @@ claim. HOLD and OWNER DECISION rows (including #829 P04, #830 P06, #800/#821/#82
 exact-head hosted CI green on #832 before merge, local affected checks plus web build/bundle scan, independent review of
 each merged change; no stopped-product activation, deployment, live RPC or real-funds test.
 ---
+
+## Restore beta footer disclaimer order — 2026-12-04
+
+Worker: Codex release verification. Stacked qualification base: `34ff646af17f36b3feef2ae8f60bcf44a7bcf550` on #852, targeting #818.
+Owned paths: child order in the single AppShell and noscript footers, and this additive claim.
+Acceptance: preserve the R1 local CDL disclosure, accessible badge, and one top-level contentinfo.
+Restore #776's final test-assets warning in the lean shell and noscript entry and retain the current lean browser assertion.
