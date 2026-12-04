@@ -7,7 +7,15 @@ export { createVerifier } from './verify.js';
 export { parseEnvelope, serializeEnvelope } from './envelope.js';
 export { MemoryReplayStore, replayKey } from './replay.js';
 export { stealthReceiptStatement, createStealthReceipt, computeFactsDigest } from './statements/stealthReceipt.js';
-export { proveDleq, verifyDleq } from './dleq.js';
+export { verifyDleq } from './dleq.js';
+export {
+  EphemeralTestReceiptIssuanceRegistry,
+  normalizeStealthAddress,
+  reserveStealthKeyExport,
+  type ExportMark,
+  type IssueMark,
+  type ReceiptIssuanceRegistry,
+} from './exportGuard.js';
 export {
   invoiceFieldsStatement,
   invoiceFieldLeaves,

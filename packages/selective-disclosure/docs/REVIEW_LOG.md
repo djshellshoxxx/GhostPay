@@ -44,6 +44,41 @@ arbitrary input, secret egress), fixed seed `0x5d12`, 50–300 runs each. One co
 otherwise non-canonical envelope text was accepted (signatures were unaffected). Fixed: text must equal its canonical
 serialization (NON_CANONICAL); the case is now a passing test.
 
+## R-D pre-mount hardening (lead review of a9ec50e1: L1, L2, I4)
+
+Findings and resolution (DESIGN.md section 7):
+
+- **L1** issuer APIs took secrets as raw `Uint8Array`. Resolved: all five secret parameters are `SecretBox`, read only
+  in `use()`, raw bytes rejected with `BAD_SECRET`, derived buffers tracked and wiped, outputs checked with
+  `assertNoSecretBox`. Residual: `bigint` temporaries cannot be wiped.
+- **L2** a stealth receipt discloses `S`; a later per-payment key export would share spend authority. Resolved in
+  the package: required `acknowledgeSpendKeyExposureRisk: true`, `ReceiptIssuanceRegistry`, issuance recorded before
+  the envelope is returned (`createStealthReceipt` is now async), an export check that fails closed (redesigned in R-D2).
+  Open for the app: F05/export must call the guard and persist the registry.
+- **I4** callers could inject `rng` (S2) and `aux` (S1 nonce), and `proveDleq` was exported. Resolved: removed from
+  the public API and `index.ts`; internal test seams remain unexported; an `rng`/`aux` key is `BAD_INPUT`.
+
+Tests: `src/hardening.test.ts`, `src/exportGuard.test.ts`. Still not a professional audit.
+
+### R-D2: independent review of the hardening commit (`6d44d268`)
+
+Verdict: L1 and I4 resolved; L2 partial. Repaired in the following commit.
+
+| # | Sev | Finding | Resolution + regression |
+|---|---|---|---|
+| 1 | med | Guard keyed by `(address, chainId)`: `q` controls the same address on every EVM chain, so exporting "for another chain" bypassed it; a test asserted the bypass as correct | Keyed on the address only; the test now asserts `EXPORT_BLOCKED` with a different chain id |
+| 2 | low | Check-then-record race: an export check between envelope build and `recordIssued` passed | Atomic two-way marks (`markIssued`/`markExported`); concurrent race test in both orders |
+| 3 | low | Reverse order (export first, then receipt) was not blocked | `markIssued` answers `already-exported`, giving `RECEIPT_BLOCKED` and no envelope |
+| 4 | note | Checksummed addresses were rejected | Mixed case accepted and normalized to lowercase |
+
+API change: `recordIssued`/`hasIssued`/`assertStealthKeyExportAllowed` replaced by
+`markIssued`/`markExported`/`reserveStealthKeyExport`; new error code `RECEIPT_BLOCKED`.
+
+Re-review of the repair (`2240dd30`): all four resolved, no new fail-open path. Follow-ups: the issuer now passes
+the address through `normalizeStealthAddress` explicitly (was lowercase only by construction); per-device marks, the
+missing backfill of existing `apps/web` per-payment exports, and permanent reservations are documented as app-side
+residuals in DESIGN section 7 (open, block mounting).
+
 ## Not done
 
 - Human or professional cryptographic audit.

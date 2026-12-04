@@ -3,6 +3,8 @@
  * (DESIGN.md section 3). Not zero knowledge: disclosed values are revealed. Experimental and dormant.
  */
 import { secp256k1 } from '@noble/curves/secp256k1.js';
+import { withScope, type SecretBox } from '@ghostpay/secret-box';
+import { assertNoSecrets, useSecret } from '../secrets.js';
 import { canonicalize, invoiceDigest, validateInvoice, type Invoice, type RandomSource } from '@ghostpay/invoice-schema';
 import {
   canonicalBytes,
@@ -180,11 +182,11 @@ function randomBytes(rng: RandomSource, n: number): Uint8Array {
 }
 
 export type CreateAttestationParams = {
-  readonly issuerSecret: Uint8Array;
+  /** Issuer key (32 bytes) in a `SecretBox`; read only inside `use()`, not consumed. */
+  readonly issuerSecret: SecretBox;
   readonly holderPublicKey: HexString;
   readonly issuedAt: number;
   readonly expiresAt: number;
-  readonly rng?: RandomSource;
 } & (
   | { readonly invoice: Invoice; readonly invoiceDigest?: undefined; readonly leaves?: undefined }
   | {
@@ -199,8 +201,25 @@ export interface CreatedAttestation {
   readonly openings: FieldOpening[];
 }
 
+/**
+ * INTERNAL test seam, not exported from index.ts: like {@link createInvoiceFieldAttestation} but with a caller
+ * supplied `rng` (salts and decoys). Caller-chosen randomness would let a caller predict or replay salts.
+ */
+export function createInvoiceFieldAttestationWithRng(
+  params: CreateAttestationParams & { readonly rng?: RandomSource },
+): CreatedAttestation {
+  const { rng, ...rest } = params;
+  return issueAttestation(rest, rng ?? globalThis.crypto);
+}
+
+/** Issues an attestation. Randomness is always the platform CSPRNG; an `rng` or `aux` key is `BAD_INPUT`. */
 export function createInvoiceFieldAttestation(params: CreateAttestationParams): CreatedAttestation {
-  const rng: RandomSource = params.rng ?? globalThis.crypto;
+  const raw: unknown = params;
+  if (typeof raw !== 'object' || raw === null || 'rng' in raw || 'aux' in raw) return bad();
+  return issueAttestation(params, globalThis.crypto);
+}
+
+function issueAttestation(params: CreateAttestationParams, rng: RandomSource): CreatedAttestation {
   let leaves: FieldLeaf[];
   let digestBytes: Uint8Array;
   if (params.invoice !== undefined) {
@@ -228,35 +247,39 @@ export function createInvoiceFieldAttestation(params: CreateAttestationParams): 
   if (!(params.issuedAt < params.expiresAt) || params.expiresAt - params.issuedAt > MAX_VALIDITY_SEC) bad();
   if (parsePoint(params.holderPublicKey) === undefined) bad();
 
-  let issuerPub: Uint8Array;
-  try {
-    issuerPub = secp256k1.getPublicKey(params.issuerSecret, true);
-  } catch {
-    return bad('BAD_SECRET');
-  }
+  const issuerPub = useSecret(params.issuerSecret, (k) => {
+    try {
+      return secp256k1.getPublicKey(k, true);
+    } catch {
+      return bad('BAD_SECRET');
+    }
+  });
 
   const openings: FieldOpening[] = [];
   const digests = new Set<string>();
   const salts = new Set<string>();
-  for (const leaf of leaves) {
-    const salt = randomBytes(rng, 32);
-    const saltHex = toHex(salt);
-    if (salts.has(saltHex)) bad('RNG_FAILURE');
-    salts.add(saltHex);
-    const d = toHex(fieldDigest(salt, leaf.path, leaf.value));
-    if (digests.has(d)) bad('RNG_FAILURE');
-    digests.add(d);
-    openings.push({ salt: toHex(salt), path: leaf.path, value: leaf.value });
-  }
-  const total = Math.ceil(leaves.length / 8) * 8;
-  let guard = 0;
-  while (digests.size < total) {
-    if (++guard > 1000) bad('RNG_FAILURE');
-    const decoy = toHex(randomBytes(rng, 32));
-    // A repeated decoy, or one equal to a salt or a field digest, means the RNG is broken: never mask it.
-    if (digests.has(decoy) || salts.has(decoy)) bad('RNG_FAILURE');
-    digests.add(decoy);
-  }
+  // Salt/decoy buffers are blinding secrets until disclosed: tracked and wiped on every path.
+  withScope((scope) => {
+    for (const leaf of leaves) {
+      const salt = scope.track(randomBytes(rng, 32));
+      const saltHex = toHex(salt);
+      if (salts.has(saltHex)) bad('RNG_FAILURE');
+      salts.add(saltHex);
+      const d = toHex(fieldDigest(salt, leaf.path, leaf.value));
+      if (digests.has(d)) bad('RNG_FAILURE');
+      digests.add(d);
+      openings.push({ salt: saltHex, path: leaf.path, value: leaf.value });
+    }
+    const total = Math.ceil(leaves.length / 8) * 8;
+    let guard = 0;
+    while (digests.size < total) {
+      if (++guard > 1000) bad('RNG_FAILURE');
+      const decoy = toHex(scope.track(randomBytes(rng, 32)));
+      // A repeated decoy, or one equal to a salt or a field digest, means the RNG is broken: never mask it.
+      if (digests.has(decoy) || salts.has(decoy)) bad('RNG_FAILURE');
+      digests.add(decoy);
+    }
+  });
   const fieldDigests = [...digests].sort(cmp) as HexString[];
 
   const payload: InvoiceFieldAttestationPayload = {
@@ -269,15 +292,18 @@ export function createInvoiceFieldAttestation(params: CreateAttestationParams): 
     issuedAt: params.issuedAt,
     expiresAt: params.expiresAt,
   };
-  const signature = toHex(signCompact(attestationDigest(payload), params.issuerSecret));
-  return { attestation: { payload, signature }, openings };
+  const signature = toHex(useSecret(params.issuerSecret, (k) => signCompact(attestationDigest(payload), k)));
+  const out = { attestation: { payload, signature }, openings };
+  assertNoSecrets(out);
+  return out;
 }
 
 export interface PresentParams {
   readonly attestation: InvoiceFieldAttestation;
   readonly openings: readonly FieldOpening[];
   readonly select: readonly string[];
-  readonly holderSecret: Uint8Array;
+  /** Holder key (32 bytes) in a `SecretBox`; read only inside `use()`, not consumed. */
+  readonly holderSecret: SecretBox;
   readonly context: StatementContext;
 }
 
@@ -303,12 +329,13 @@ function presentInner(params: PresentParams): string {
   const issuerPub = parseHex(payload.issuerPublicKey, 33);
   const issuerSig = parseHex(attestation.signature, 64);
   if (issuerPub === undefined || issuerSig === undefined) bad();
-  let derived: Uint8Array;
-  try {
-    derived = secp256k1.getPublicKey(holderSecret, true);
-  } catch {
-    return bad('BAD_SECRET');
-  }
+  const derived = useSecret(holderSecret, (k) => {
+    try {
+      return secp256k1.getPublicKey(k, true);
+    } catch {
+      return bad('BAD_SECRET');
+    }
+  });
   if (holderPub === undefined || toHex(derived) !== payload.holderPublicKey) bad('BAD_SECRET');
 
   // The holder never signs over an attestation whose issuer signature does not verify.
@@ -333,14 +360,16 @@ function presentInner(params: PresentParams): string {
     return h;
   });
   const digest = presentationDigest(attDigest, digests, ctx);
-  const holderSignature = toHex(signCompact(digest, holderSecret));
-  return canonicalize({
+  const holderSignature = toHex(useSecret(holderSecret, (k) => signCompact(digest, k)));
+  const out = {
     schema: ENVELOPE_SCHEMA,
     statement: STATEMENT,
     version: VERSION,
     method: METHOD,
     body: { attestation, disclosures, context: ctx, holderSignature },
-  });
+  };
+  assertNoSecrets(out);
+  return canonicalize(out);
 }
 
 const invalid = (reason: ReasonCode): StatementCheck => ({ ok: false, status: 'invalid', reason });
