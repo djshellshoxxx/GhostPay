@@ -112,6 +112,47 @@ wallet, a real chain or a real RPC provider; all of that is mocked.
 18. Settings (incl. RPC URLs that may contain provider keys) are stored in `localStorage` as plain text and the Settings page says so. No key
     material is ever stored; an e2e test inspects localStorage, sessionStorage, IndexedDB and cookies.
 
+- **OWNER NOTE, not decided: v4 scan cursors (#818).** `purgeLegacyPrivateScanHistory`
+  (`src/lib/privateScanLifecycle.ts`, run from `defaultServices.ts` on every app load) deletes only `localStorage` keys
+  `ghostpay.scan.checkpoint.v1.`–`v3.`, as main does. v4 keys (main's current cursor format) are ignored by the v5
+  journal and kept: upgrading forces a rescan from the start block, but no v4 record is deleted. The owner decides
+  whether to purge v4, migrate it into the encrypted v5 history, or leave it in place.
+- **Journal limits never stop scanning (#818).** New journal records omit announcement metadata (replay re-reads it; its
+  size is chosen by whoever posts the announcement). Before each save, `fitPrivateScanState` trims observations to the
+  count and size caps (router-posted and verified first, oldest first; anyone can post announcements that take these
+  places) and narrowed blocks to 1000, and persists flags shown as notices. Trimmed observations are listed only for the
+  page; replay restores only saved observations, and replayed history is not charged to the new-page match budget. A full
+  rescan reads trimmed observations again but can reach the same limits. Effective capacity is about 3,400 records
+  (byte limit). Per run, new pages may add at most 10,000 matches: a run that reaches it stops cleanly before the next
+  page and saves, and the next resume continues. The view holds replayed history plus 10,000 new observations, so saved
+  history never uses up the room new pages need. Oldest-first trimming can drop newer verified payments once about
+  3,400 are saved (follow-up: newest-first among verified records, or a higher cap).
+- **Replay never blocks new blocks (#818).** A saved-history block that cannot be re-checked this run (history
+  announcement or match budget used up, re-read failure, omission, narrowed loss, or second-provider disagreement) is
+  reported as unreplayed; Scan keeps its saved observations unchanged and unverified, shows how many were not
+  re-checked, and the incremental pass continues. They are retried on the next resume. Re-verification only happens
+  when a block can be fully re-checked.
+- **Deleting the seller vault clears scan history for every identity (#818).** `deleteEncryptedVault` tombstones every
+  private scan journal in this browser, not only the deleted identity's (`keyVault.ts`, `privateScanLifecycle.ts`). The
+  confirmation text does not yet say so (follow-up).
+- **Saved-history replay is visible to the scan RPC (#818).** Resuming with saved payments re-reads their blocks (in
+  CSPRNG order, `planReplay` in `src/lib/scanClient.ts`) and re-verifies them, because stored receipt flags are never
+  trusted. The re-verification asks for each payment's receipt or transfer logs again, so the provider can tell which
+  past blocks hold saved payments and can link resumes to one another; `scanPrivacy.disclosure.rpc` states this. Random
+  cover reads were tried and removed: they cannot hide the re-verification lookups, and fresh cover per resume can be
+  intersected away. Hiding replay would need cover for those lookups too (an open design decision).
+- **Session-only scan when IndexedDB is refused (#818).** If saved history cannot be opened and the browser refuses
+  IndexedDB outright (missing factory or refused open of a fresh probe database, `indexedDbRefused` in
+  `src/lib/browserChecks.ts`), Scan runs for the page only with a visible notice: no checkpoint, journal, reconciliation record or
+  legacy progress is written and each scan starts from the start block. Only storage-refusal errors (InvalidStateError,
+  SecurityError, NotAllowedError) count; quota, unknown and other storage failures still fail closed. This is
+  separate from LATE-M1 (#821/#822, owner decision), which concerns checkpointing past unopenable storage: this
+  session-only bypass of the private journal and the reconciliation vault does NOT pre-decide LATE-M1. It writes nothing
+  and never advances or replaces a saved checkpoint, so either LATE-M1 outcome can be applied on top of it. Verified in
+  Chromium with emulated refusal (`e2e/private-scan-session-only.spec.ts`); real Firefox/Tor Browser private windows
+  were not run (no Firefox build in the qualification environment). Recent Firefox ESR private windows are expected to
+  provide in-memory IndexedDB (unverified here); there the encrypted history lasts only for the window.
+
 ## Hardening notes
 19. `public/_headers` is the real header policy. Neither `vite preview` nor the unit tests apply it, so e2e exercises the **meta** CSP (same
     directives minus `frame-ancestors`, which browsers ignore in a meta tag). `scripts/scan-bundle.mjs` asserts the `_headers` file still

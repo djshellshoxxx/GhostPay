@@ -1,3 +1,106 @@
+# #818 core consolidation refresh and lead-review fixes — 2026-12-03 UTC
+
+Worker: Claude Code cloud session W-D on `integration/core-consolidation-20261201` (PR #818), stacked on lead PR #832.
+No main merge, no integration lock; the lead (lease holder) integrates.
+
+Owned paths: `apps/web/src/lib/scanClient.ts` (saved-history replay revalidation and order, router-only coverage
+bound), `apps/web/src/lib/privateScanStore.ts` (journal fitting, metadata-free records, truncation flags),
+`apps/web/src/lib/privateScanLifecycle.ts` (v1–v3 purge only), `apps/web/src/lib/browserChecks.ts`
+(`indexedDbRefused`), `apps/web/src/views/Scan.tsx` (replay wiring, session-only mode, journal fitting and notices),
+their tests, `apps/web/e2e/private-scan-session-only.spec.ts`, the `scan.checkpoint.*` / `scan.sessionOnly.*` /
+`scanPrivacy.disclosure.rpc` strings in four catalogs and `securityKeys.ts`, `apps/web/DEVIATIONS.md` notes, and the
+v4 wording in user, developer and threat-model docs.
+
+Acceptance: journal limits never block cursor progress; replay keeps the journal on provider omission and never sticks
+on reproducibly narrowed blocks; session-only mode writes nothing durable and runs only on storage-refusal errors;
+v4 cursors are kept pending an owner decision; affected unit tests, targeted e2e and independent review pass.
+Not decided here (owner): LATE-M1 (#821/#822) — the session-only bypass of the reconciliation vault does not
+pre-decide it; v4 purge or migration; cover for replay verification lookups.
+
+# Owner-ordered recovery/navigation integration — 2026-11-28
+
+Worker: ChatGPT coordinator 7127cc2b05b6. Branch: integration/owner-priority-20261128. Base: 0934ea094cb1db90293b74d2d1e9d9324e09a883.
+
+User order: recovery/navigation (#4), scanner/recovery (#1), public-testnet independent recovery acceptance (#2), device/P14 qualification (#3), documentation (#5), then fee review keeping 0.25% (#6).
+
+This isolated candidate composes existing #770 (0a158a51), #773 (03c13775), #779 (3abf5528), and #776 (420961dd). Their original branches and ownership remain unchanged. Owned work: conflict resolutions, the unsupported-version interaction between recovery recognition and opening, its regression, the static help table's recovery-panel label after #773 renames it, and composition evidence.
+
+Acceptance: preserve the four existing PR behaviors, later-version feedback, locale policy and core-only routes; `apps/web/e2e/recovery-file-picker.spec.ts` covers unsupported-v2 selection without a password followed by successful valid-v1 public-record replacement; focused tests, typecheck, lint, build and applicable browser checks on this combined source; fresh hosted checks and independent review before integration. Integration lease generation 79 is held externally; no takeover based on timestamp. No main merge until the existing coordination gate is satisfied. Payments stay disabled; no contract, fee or archived-feature change.
+
+# Unified seller recovery file entry — 2026-11-28 UTC
+
+Worker: Codex recovery on `ux/nov28-recovery` from `70458ebe` for the UX audit recommendations.
+Owned paths: seller key recovery view and component, recovery-file recognition and tests, its localized strings, and the recovery acceptance spec.
+Acceptance: identify the supported seller backup before requesting a passphrase, preserve each importer's validation and key ownership safeguards, require explicit action, and reject unknown or ambiguous files.
+PR #773 qualification worker on `qa/773-picker-cases`, starting at `de411e8`, owns the recovery-file fixture and browser recovery cases. Check all four file types in fresh contexts and confirm their restored identities and key scopes.
+
+# Spec 18 export lows CR-1 and CR-3/UX-01 — 2026-11-28 UTC
+
+Worker: Claude Code cloud session ghostpay-consolidation-9xhtxg; branch `claude/ghostpay-consolidation-9xhtxg-spec18-lows`
+(base main `70458ebe`, #762; merged with main `0934ea09`, #768). Draft PR #779 only: no merge, no integration lock.
+
+Owned paths (exact): `packages/ux-vault/src/stealth-export-portable.ts` (the `encryptPaymentKeys` input check and the
+format detection helpers only), `packages/ux-vault/src/stealth-export-portable.test.ts`,
+`packages/ux-vault/src/stealth-export-portable.property.test.ts`, `apps/web/src/lib/stealthExport.ts` (one re-export),
+`apps/web/src/lib/paymentKeyExport.ts` (the final refusal of `openStealthExport` and its one import only),
+`apps/web/src/lib/paymentKeyExport.recovery.test.ts`, `scripts/recovery/stealth-export-recover.test.mjs` (one
+cross-implementation case), `docs/specs/18-stealth-keypair-export-formats.md` section 9 (one sentence), this entry.
+
+Acceptance: CR-1, an export in which any (record, secret) pair has a key that does not control its own record refuses
+with `error.stealthExport.keyDoesNotMatch` whatever the input order, a dropped duplicate included; identical duplicates
+still collapse; the conflict and tie-break rules are unchanged. CR-3/UX-01, a file that claims another version of a
+spec 18 family (`ghostpay-stealth-{public,keypair,master}-vN`, N not 1) opens with
+`error.stealthExport.unsupportedVersion` instead of `invalidFile`, as the reference decoder reports it;
+`detectStealthExportFormat` keeps its signature. Each regression red on main and green with its fix; ux-vault and web
+build, typecheck, lint and full tests; recovery node tests; i18n check; lean web build with its bundle scan.
+
+Overlap: open #773 calls `detectStealthExportFormat` (unchanged here) from `apps/web/src/lib/recoveryFile.ts`; open
+#769/#771/#773 do not touch `paymentKeyExport.ts` or `stealthExport.ts` (GitHub file lists, 2026-11-28); all three add
+entries to this file. Once #773 lands, its selection-time `recognizeRecoveryFile` should call
+`isUnsupportedStealthExportVersion` so a later-version file is named as such before `openStealthExport` runs.
+# Core fee inverse boundary — 2026-11-28 Pacific
+
+Worker: foreground ChatGPT coordinator, cycle 20261129-fee-boundary. Branch `automation/20261129-fee-boundary/root/gross-for-net`, base `0934ea094cb1db90293b74d2d1e9d9324e09a883`. Owned paths: `packages/chain-adapters/src/fees.ts` and `fees.test.ts`, this branch-only claim. Follow-up to #791 comment 7249534180; no fee policy, contract, deployment, relayer, or archived feature changes. Acceptance: maximum feasible net accepted, next net rejected, exact minimal gross at rounding thresholds; existing fee tests and applicable hosted gates, independent review before merge. Integration lock generation 79 held by another coordinator; no shared integration or takeover. Checked 28 relevant PR file inventories, no overlap with fee module/tests; census not exhaustive. Main instructions read.
+# Browser readiness source composition — 2026-12-01
+
+- Worker: ChatGPT payment/recovery worker for the owner-requested GhostPay consolidation.
+- Branch: `test/browser-readiness-composition-20261201`.
+- Base: #798 `d8ee7ac062df0905e5616b1440371fce01865caf`; source #767 `2166116b98931f631ecc75ea8cf230fcc56c7ef6`; current main `0934ea094cb1db90293b74d2d1e9d9324e09a883`.
+- Owned paths: only `apps/web/e2e/browser-checks.spec.ts`, this additive claim and `docs/handoffs/BROWSER_READINESS_COMPOSITION_20261201.md`.
+- Scope: preserve both source ancestries and all existing browser assertions, carry #767's missing stalled-digest/late-native-reply regression into #798, and adapt both result arrays to the fifth Web Locks row. No production, catalog, dependency, contract, workflow, release or stopped-product changes.
+- Acceptance: source-preservation review, full and lean real-browser execution of all four diagnostic cases, changed-file typed lint, web typecheck, clean diff. Original branches remain unchanged. Root owns external publication and integration; generation 79 remains held and no lease takeover or main merge is authorized by this claim.
+
+---
+
+# Owner-requested scanner acceptance follow-up — 2026-11-28
+
+Worker: ChatGPT coordinator 7127cc2b05b6 and assigned reviewers. Branch: integration/owner-scan-followup-20261128. Base: #784 at 3f3e69cb0d21033e149d4a0f56852ca874929408. Original integration and donor branches remain owned and untouched; this is a proposed corrective follow-up for their review.
+
+Owned paths: apps/web/src/test/{memoryIndexedDb.ts,memoryIndexedDb.test.ts,setup.ts}; views/Scan.privateCheckpoint.test.tsx; e2e/{private-scan-checkpoints,core-journey}.spec.ts; lib/scanDisclosure.test.ts (all relative to apps/web/src except e2e); docs/research/privacy-rpc-call-graph.md; this entry and a concise handoff. Scope is faithful test storage, current lock/replay/finality expectations, and typed request parsing. Add seller-deletion coverage only if needed to prove the faithful fixture.
+
+Acceptance: preserve deletion-failure signaling, tombstone/CAS guards, suspended-session policy, no late RPC/commit or automatic restart, historical revalidation and explicit late-payment acceptance. Do not merely relax assertions to get green. Run focused and broader affected tests, typecheck/lint, then resulting-head CI. No production behavior change is justified by the diagnosed fixture/assertion failures; any new defect needs separate review. No merge, lease takeover, release, contract, fee or excluded-feature change.
+
+Follow-up at local 7debdc01: also owns apps/web/src/views/Scan.stealthExport.test.tsx solely for the bounded wait before the cancellation test's account read. The unchanged test passed without coverage and failed in isolation with v8 coverage while real vault authorization preceded the read. Match adjacent real-crypto waits at 30 seconds; retain exactly-once read, signal false-to-true, finally cleanup and zero downloads. Production cancellation and cryptography remain unchanged.
+
+## Scan consent and recovery-export cancellation — November 28, 2026
+
+## Scanner and recovery integration — 2026-11-28
+
+Codex owns the integration on `integration/scan-recovery-769-781-248` from #769 `3880670b`, #781 `549a71e4` and #248 `9105b219`. Work covers the Scan view, scan engine, RPC guards, durable scan storage and their core recovery tests. Preserve the individual PRs and their tests. Acceptance includes cancellation and consent, independent payment finality, durable discovery after reload, canonical replacement, archive key membership and stale-tab write rejection.
+
+Codex, branch `fix/scan-consent-and-export-cancel-70458ebe`, base `70458ebe3ae4a5502d7c39ae25d37342dbde971b`. Own the Scan route consent check, recovery export RPC signal forwarding, the corresponding chain-adapter and fetch transport code, and focused tests. Acceptance requires zero additional payment-address lookups after cancellation, ordinary retry success, and enforcement of the current transfer-estimate preference before optional token lookups. Use mock transports and synthetic local sessions. No release or contract changes.
+
+# Cancel seller payment-key export RPC reads — 2026-11-28 UTC
+
+Worker: Codex, branch `ux/nov28-export`, base main `70458ebe3ae4a5502d7c39ae25d37342dbde971b`.
+Owned paths: the export RPC binding in `apps/web/src/views/Scan.tsx`, request forwarding in
+`apps/web/src/lib/scanPrivacy.ts`, the JSON-RPC request/retry path in `packages/chain-adapters/src/rpc.ts`,
+the browser fetch transport in `packages/net-transport/src/fetchTransport.ts`, and focused synthetic tests.
+Acceptance: an aborted export cannot start another account read or reconnect check, either Pages fetch path
+aborts the in-flight browser request, and an independent later export may still use the verified client.
+Draft #269's network grant and stopped-scan export design are separate. No changes to that branch, financial
+operations, on-chain deployment, or release activation. The scan UX repair owns different Scan.tsx hunks.
+
 # CDL branding link privacy repair — 2026-12-02
 
 Worker: ChatGPT `ef9ad3f56150`; reuse the merged `fix/static-guides-back-to-top` branch.
@@ -2267,6 +2370,31 @@ comparison/dependency. PR #235 seller checkpoint architecture and other feature 
 
 No main merge, deployment, publication, transaction signing/construction changes, unrelated dependencies,
 contracts, general checkpoint architecture, or broad consolidation. Tests retain all release gates.
+# November 28 — private checkpoint CI
+
+Codex CI qualification on `ci/248-checkpoint-qualification-nov28`, based on `18b367457103fb1731a5b4ef5c51faa37a010e47`. Scope covers private scan browser fixtures, scan error handling and affected lint/unit tests. Acceptance requires the original assertions, targeted test runs and an exact-head CI check.
+
+# Private seller scan completion — 2026-11-19
+
+Owner: ChatGPT coordinator with independent scan reviewer, encrypted-storage worker and scan UI worker.
+Branch: `chatgpt/ghostpay-private-scan-completion-20261119`.
+Base: PR #235 `a5076f4d4e8d2dc515bdc31f304b6c6ce75bf3b1`; main observed
+`dfc75ef2087fa6463ae59e0818abec01796c578d`. Updated main
+`58d89b39b27a66454ebf392bcd35d5c68b57b2f8` (#241 transport isolation and #237 log retention)
+was merged into this feature branch at `684eec18` before combined qualification.
+Owned paths: EVM `scanClient`, new `privateScanStore` and `privateScanLifecycle`, `views/Scan`,
+scan services, focused scanner/storage/lifecycle/browser tests, minimal seller-vault deletion integration,
+related locale strings and scoped user/developer/handoff documentation. The scanner's optional per-dispatch guard
+in `scanPrivacy.ts` is included; PR #241 transport implementations remain separate. Storage worker owns
+`privateScanStore.ts` and its tests; UI worker owns Scan/services and view/browser tests; coordinator owns
+engine/lifecycle/integration. Independent reviewer owns only
+`docs/handoffs/private-scan-independent-review.md` and otherwise remains read-only.
+Acceptance: atomic encrypted discovery+cursor persistence; seller/network/config/session isolation;
+safe interruption, recovery, cross-tab conflicts, deletion and reorg handling; bounded scan work;
+failing-first regression evidence; full/lean browser qualification and unchanged security gates.
+PR #238 is a read-only consolidation input; #241 transport modules, Spec 18 formats, contracts,
+dependency inputs, automation branches and unrelated work stay with their existing owners.
+No merge into main, deployment or release is authorized.
 
 # Browser network isolation: unowned transport gaps — 2026-11-18
 
@@ -4277,6 +4405,17 @@ Worker: Codex on `fix/pages-offline-session` from main `f76904301cff0b24d65ea4e3
 
 Worker: Codex. Branch: `fix/364-responsive-pages`. Base: C1 #504 at `1a7447d58c08363209b6b9b67e9a6afad07d87f3` (main `f76904301cff0b24d65ea4e31cbf37d470db4d95`). Reuse #387/#512; do not edit the parent branch. Own shared app/static presentation styles, theme assets and references, affected layout regressions and a scoped handoff. Verify supported navigation, RPC controls, local assets, contrast, focus and reduced motion at 320/375/768/1280/1920 CSS pixels and native 200% zoom. Payment logic, deployment and other issue workstreams are outside this claim.
 
+## Beta usability and recovery guide corrections
+
+Codex coordinates this work on `fix/beta-usability-recovery-guides` from
+`70458ebe3ae4a5502d7c39ae25d37342dbde971b`. The guide worker owns the recovery text,
+jump links and file table in the static Help and Privacy pages. The Settings worker owns
+draft feedback, timeout editing, validation focus and the primary RPC test label. The receipt
+worker owns local download feedback, QR visibility, archive feedback and issued-time display.
+The invoice worker owns line-item focus and limit feedback. Each owns its focused regressions.
+The coordinator owns shared locale catalogs, integration and verification. PR #768 owns the
+separate skip-link and footer navigation changes.
+
 # Issue 364 static help, privacy and Circuit Drift documentation — 2026-11-25 (isolated)
 
 - Worker: single lead agent in this session (no delegated writers; read-only source-verification agents only). Owner of issue #364 documentation scope per the user's request on 2026-11-25.
@@ -5459,6 +5598,36 @@ respective owners. Use disposable fixtures and record only sanitized results.
 Worker Codex origin, branch `audit/nov27-origin-87060`, base `b890a76603b924829fdbe2b4fb2c5626f0cf4e36`. Own the Pages build origin, lean manifest and wallet gates, smoke origin checks, corresponding workflow arguments, docs and regressions. Preserve the signed manifest, on-chain read-back, shared-testnet decision and explicit local fixture. Acceptance requires zero wallet requests on origin mismatch, working approved-origin payment and manifest-free demo, and an independent post-deployment origin check. Coordinate workflow hunks with the deployment archive worker.
 
 
+# Core completion and consolidation — 2026-12-01
+
+Worker: ChatGPT coordinator /root (678b268c9ac4). Task branch: `integration/core-consolidation-20261201`.
+Base main: `0934ea094cb1db90293b74d2d1e9d9324e09a883`. Scope: isolated composition/review of the existing
+#789 recovery/navigation candidate (`8ce1298ffe1aeec26525e8da42921593b489e6af`),
+#795 permit-expiry regression (`72a5acf7ac7f91721bcc4d45db59ca22112b7914`),
+#796 representable fee boundary (`f9b0fe3f5d2ddb9d985005505ca18d68904d8ff2`)
+and independently qualified #798/#767 browser-readiness composition. Preserve all donor ancestry and original refs.
+Owned paths: additive claim here, a new source-pinned handoff, merge-only source paths from the named donors,
+and narrowly required composition corrections only after test-first reproduction and independent review.
+No ownership of scanner/journal/Sweep writers or their source branches. Shielded source is reviewed separately.
+Acceptance: exact donor ancestry, no source loss, meaningful native package/web tests, applicable lint/types,
+full/lean static builds and actual browser checks; candidate-specific hosted checks and independent review.
+Generation-79 integration lock remains held by claude-cloud-lead-ghostpay-6a; no shared-target update,
+main merge, release, activation, contract/dependency/workflow change, or lock takeover is authorized by this claim.
+All ten excluded products remain stopped; no archived feature branch is a consolidation donor.
+## Pages home feature guide — 2026-11-28
+
+Worker: Codex, branch `pages/current-beta-feature-guide`, base `70458ebe3ae4a5502d7c39ae25d37342dbde971b`. Scope: the Home feature directory, scoped styling using the Circuit Drift Labs palette, the last footer line (including the no-script entry), corresponding locale entries and homepage acceptance coverage. Verify the eight non-home lean routes, demo/testnet wording, responsive layout and theme choices. Keep overlapping help, translations and accessibility edits separate from these additions.
+## Consolidation worker — held post-sign permit expiry regression (2026-11-29)
+
+- Worker: ChatGPT consolidation continuation, `run29` (root); independent source/ownership review by `review_761`.
+- Branch: `test/permit-postsign-expiry-donor-371d235-20261129`.
+- Base: current main `0934ea094cb1db90293b74d2d1e9d9324e09a883`.
+- Owned paths: `apps/web/src/lib/payExec.test.ts`; this additive claim; `docs/handoffs/PERMIT_POSTSIGN_EXPIRY_DONOR_20261129.md`.
+- Source: preserve `codex/ghostpay-recovered-lean-checkpoint-20261028` at `371d235c3e5926014c00e027196b6aa567ea1b82`; recover only its held post-sign permit preflight expiry test and the optional synthetic RPC gate from `apps/web/src/lib/payExec.test.ts` blob `e9463157d9628cba6027f7abb61f284127dfadaf`.
+- Ownership check: all 174 open PR heads inspected at the payment executor test paths; no equivalent gate/test found. #773, #789 and #784 change neither payment executor path. Historical permit-clock #744 is merged and its head is an ancestor of main. Preserve all other owners and current transport-failure tests.
+- Acceptance: one synthetic permit signature before the held static call; advance to invoice expiry while that call is held; prepared permit method/deadline remain inspected; final send rejects expiry with no additional RPC, no wallet submission and no reserved payment attempt. Deterministic fixture cleanup; no production behavior, dependency, workflow, persisted-data or excluded-product change. Run affected complete suites, typed lint/typecheck and independent source/specification review on the resulting tree.
+- Scope: narrowly recovered shared-core payment regression only. This is not a newly demonstrated product defect or authority to alter permit production behavior. No archived feature activation, deployment, live RPC or real-funds test. Normal hosted checks and the cooperative integration lease still gate any main merge.
+
 ## Shielded withdrawal recovery-scope guard — 2026-11-30 UTC
 Worker: shielded engineering continuation coordinator, isolated branch `fix/pool-withdrawal-note-scope-20261130`, base `0934ea094cb1db90293b74d2d1e9d9324e09a883`. Own only `packages/pool-sdk/src/flows.ts`, `packages/pool-sdk/src/flows.test.ts` and this additive claim. Existing six shielded PR file lists and related recovery/consolidation PRs reviewed; no overlap in these two paths. Actual fetched flows.ts blob `091c859dea05f88a18018daeec7f647b8ecee235` function executed with synthetic dependency stubs: 2/5 baseline vs 5/5 candidate. A note with unchanged commitment fields but another chain/pool can enter withdrawal preparation and yield change-note metadata inconsistent with the derivation scope. Acceptance: reject mismatched allowed/unsupported chain and wrong pool before witness/change derivation; retain same-scope behavior and address normalization; no changes to proof generation, contracts, dependencies, activation or stopped scope. Native tests and exact-head CI, genuine independent review and legitimate integration ownership required. Generation 79 held externally; no takeover or donor edits.
 
@@ -5549,6 +5718,29 @@ No integration lock is held; exact-head CI and independent review gate any later
 Worker: ChatGPT `1aae624cdc9a-root`, with independent read-only source and integration reviewers. Continue existing PR #767 and remote branch `automation/20261127/bug/browser-digest-deadline` from `7534b8a656de126bf0f233912ed3b184e3cb1b60`; local isolated branch `qualification/browser-digest-767-20261128`. Reconcile main `0934ea094cb1db90293b74d2d1e9d9324e09a883`, preserving both ownership histories. Own only a bounded synthetic browser acceptance addition in `apps/web/e2e/browser-checks.spec.ts`, this additive entry, and the existing digest-deadline handoff. Preserve the reviewed runtime and unit-test blobs unchanged.
 
 All 176 current open PR file inventories were reviewed; no competing PR changes the runtime, unit test, or browser spec. PR #766 separately owns tooltip changes to `BrowserChecks.tsx`, which remains untouched. Acceptance: native diagnostic/unit and consumer checks, typecheck, scoped lint and static build; browser proof that a pending known-answer digest reaches failure while both storage probes complete and clean up, and a late correct reply cannot relabel that result; independent source review and exact-head hosted checks. Use only synthetic local fixtures. No wallet, live RPC, funds, deployed-site tests, dependency/workflow changes, archived products or release activation. The generation-79 integration lock remains held by its existing owner; qualification is allowed but no takeover or main merge is claimed.
+
+## Isolated core/scanner composition — 2026-12-01
+
+Worker: ChatGPT consolidation audit agent, delegated by the active core-consolidation coordinator. Branch: `integration/core-composed-stage-20261201`; isolated worktree: `gp-core-composed`. Base core: `aaba833df72487199aec9b30b6ce03f57e158152`; current main freshly verified at `0934ea094cb1db90293b74d2d1e9d9324e09a883`.
+
+Scope: merge-only composition of finalized scanner follow-up #792 at `4c8b0b27d5c0b351bce83b4c664aaead3a6064e1`, preserving #784 `3f3e69cb0d21033e149d4a0f56852ca874929408` and its authentic #769, #781 and #248/#775 parents. Original donor refs remain owned and untouched. Manual resolution is limited to the additive union in this ownership registry; all application/test merges must equal their exact source union. A separate documentation-only commit may trim the inherited blank line at EOF in `docs/handoffs/BROWSER_LOCKS_READINESS_20261128.md`.
+
+Acceptance: authentic ancestry for every core/scanner donor; exact single-source blobs and modes; exact overlapping AppShell, Pages-devnet and security-key changes; recursive locale key/value union; every source claim line retained in order; no removed main files, contract, workflow, dependency, chain-configuration or activation changes. The independent source review and read-only preservation checker are recorded outside the repository. Root owns resulting-head tests/builds/hosted qualification after staging; this worker does not claim those gates passed.
+
+The separate LATE-M1 owner and November 30 #792 acceptance boundary remain intact. Do not revive the reverted absent-marker fallback or change reconciliation/checkpoint behavior. No shared-main integration, lease mutation, deployment, stopped-product activation, heavy test/build execution or remote write is part of this task.
+
+## Seller payment finality and scan RPC consent
+
+Codex owns these two payment-client audit fixes on `fix/payment-finality-scan-consent`,
+based on `0934ea094cb1db90293b74d2d1e9d9324e09a883`. Paths cover the shared verifier
+and its tests in `packages/chain-adapters/src/payments*.ts`, the Settings snapshot in
+`apps/web/src/{AppShell,state}.tsx`, the scan client wiring in `views/Scan.tsx` and
+`lib/{settings,services,defaultServices,scanPrivacy}.ts`, and focused web regressions.
+Acceptance requires fresh bounded confirmation depth after reading evidence, zero sends
+to a retired scan provider before the storage event arrives, and a working session-only
+provider after a refused preference write. PR #769 owns token-lane revocation and abort
+propagation. PRs #248 and #775 cover durable discovery. Preserve those changes at integration.
+
 ## Consolidation worker — held post-sign permit expiry regression (2026-11-29)
 
 - Worker: ChatGPT consolidation continuation, `run29` (root); independent source/ownership review by `review_761`.

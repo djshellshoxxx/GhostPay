@@ -19,6 +19,7 @@ import {
 } from '@ghostpay/chain-adapters';
 import { parseMetadata, type ParsedMetadata } from '@ghostpay/core-crypto';
 import { UserFacingError } from './errors';
+import type { CryptoLike } from './jitter';
 import { createMatchCover } from './matchCover';
 import { checkpointSlotNamer, isLegacyCheckpointSlot, legacyCheckpointSlot, sessionViewingKey, type ViewingKeyLender } from './scanCursorSlot';
 import { anonymitySet, estimateSimilarTransfers, splitLanes, type AnonymitySet, type ScanLaneOptions, type TransferEstimate } from './scanSpam';
@@ -69,6 +70,8 @@ export interface ScanProgress {
    * scanned; other announcements there were skipped. Reported with every page, so a later failure cannot hide them.
    */
   readonly routerOnlyBlocks?: readonly bigint[];
+  /** Saved observations are being fetched and verified again; no new durable range is claimed. */
+  readonly revalidating?: boolean;
 }
 
 /** The second RPC reported a head more than `finalityDepth` blocks below the scan RPC's: scans stop at its head. */
@@ -123,6 +126,25 @@ export interface ScanParams {
    * Omitted: the run reads the slot at entry, which suits callers that start right after reading it.
    */
   readonly checkpointSeen?: ScanCursor | null;
+  /** Atomically commits the safe cursor with ALL discovered observations, including replayed history. */
+  /**
+   * `unreplayedBlocks`: saved-history blocks this run could not re-check (replay budget, provider failure or
+   * disagreement). The caller keeps their saved observations unchanged; they are neither dropped nor freshly verified.
+   */
+  readonly onCheckpoint?: (cursor: ScanCursor, matches: readonly ScanMatch[], routerOnlyBlocks: readonly bigint[], unreplayedBlocks: readonly bigint[]) => Promise<void>;
+  /** Previously discovered blocks to re-fetch under the current RPC policy; stored receipt flags are never trusted. */
+  readonly replayBlocks?: readonly bigint[];
+  /**
+   * Saved observations (`id` is `blockHash:logIndex`) that replay must read again. A block whose hash is unchanged
+   * cannot lose a log, so a provider that omits one leaves the block unreplayed (kept unchanged) instead of erasing it
+   * from the journal; a block narrowed to its router lane is accepted only when every saved observation of it was read
+   * again.
+   */
+  readonly replayExpected?: readonly { readonly blockNumber: bigint; readonly id: string }[];
+  /** CSPRNG for the replay order; defaults to `crypto`. */
+  readonly cryptoApi?: CryptoLike;
+  /** Rechecks the captured seller, network and selected-endpoint policy immediately before each RPC dispatch. */
+  readonly assertCurrent?: () => void;
   readonly onProgress?: (p: ScanProgress) => void;
   readonly onMatch?: (m: ScanMatch) => void;
   /** Preserve relevant evidence before a checkpoint can advance past it. */
@@ -183,7 +205,7 @@ function toWire(a: ScannedAnnouncement, skipTag: boolean): WireLog {
  * Network access happens here (via chain-adapters), never in the worker. The worker receives public logs and, once,
  * the viewing key. Cancelling via `signal` stops fetching, tells the worker to stop, and terminates it.
  */
-export async function runScan(p: ScanParams): Promise<{ readonly matches: readonly ScanMatch[]; readonly cursor: ScanCursor; readonly scanned: number; readonly discrepancies: readonly ProviderDiscrepancy[]; readonly limitReached: boolean; readonly backlog?: number; readonly telemetry?: ScanTelemetry; readonly routerOnlyBlocks?: readonly bigint[]; readonly secondaryLag?: SecondaryLag }> {
+export async function runScan(p: ScanParams): Promise<{ readonly matches: readonly ScanMatch[]; readonly cursor: ScanCursor; readonly scanned: number; readonly discrepancies: readonly ProviderDiscrepancy[]; readonly limitReached: boolean; readonly backlog?: number; readonly telemetry?: ScanTelemetry; readonly routerOnlyBlocks?: readonly bigint[]; readonly unreplayedBlocks?: readonly bigint[]; readonly secondaryLag?: SecondaryLag }> {
   let worker: ScanWorkerLike | undefined;
   let stopped = false;
   // Derived before the viewing key is handed to the worker (which zeroizes it); undefined when cover is off. A failure
@@ -208,15 +230,35 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
   let progressed: ((scanned: number) => void) | undefined;
   const timeoutMs = p.replyTimeoutMs ?? 60_000;
   const ABORTED = new Error('scan cancelled');
-  // A fetch reads one block per announcement block, one at a time: a stopped run sends none of the remaining ones.
-  const assertRunning = (): void => { if (p.signal.aborted) throw ABORTED; };
-  const fetchClient: RpcClient = {
-    chainId: p.client.chainId,
-    request: async (method, params) => { assertRunning(); return p.client.request(method, params); },
-    blockNumber: async () => { assertRunning(); return p.client.blockNumber(); },
-    getBlock: async (n) => { assertRunning(); return p.client.getBlock(n); },
-    getLogs: async (f) => { assertRunning(); return p.client.getLogs(f); },
-  };
+  const operationFailure = (error: unknown): Error => p.signal.aborted
+    ? ABORTED
+    : error instanceof Error ? error : new Error('scan operation failed');
+  const active = <T>(operation: () => Promise<T>): Promise<T> => new Promise<T>((resolve, reject) => {
+    const onAbort = (): void => { reject(ABORTED); };
+    if (p.signal.aborted) { reject(ABORTED); return; }
+    p.signal.addEventListener('abort', onAbort, { once: true });
+    const finish = (): void => { p.signal.removeEventListener('abort', onAbort); };
+    try {
+      p.assertCurrent?.();
+      operation().then((value) => {
+        finish();
+        if (p.signal.aborted) reject(ABORTED);
+        else {
+          try { p.assertCurrent?.(); resolve(value); } catch (error) { reject(operationFailure(error)); }
+        }
+      }, (error: unknown) => { finish(); reject(operationFailure(error)); });
+    } catch (error) { finish(); reject(operationFailure(error)); }
+  });
+  const scopedClient = (client: RpcClient): RpcClient => ({
+    chainId: client.chainId,
+    request: (method, params, ...options) => active(() => client.request(method, params, ...options)),
+    blockNumber: () => active(() => client.blockNumber()),
+    getBlock: (number) => active(() => client.getBlock(number)),
+    getLogs: (filter, ...options) => active(() => client.getLogs(filter, ...options)),
+  });
+  // The adapter may issue many requests inside one page. Cancel settles the current await and prevents later dispatches;
+  // transport-specific deadlines and retry policies remain in the selected client. Already dispatched bytes cannot be recalled.
+  p = { ...p, client: scopedClient(p.client), ...(p.secondaryClient === undefined ? {} : { secondaryClient: scopedClient(p.secondaryClient) }) };
   // Settles on a reply, a worker error, the reply timeout, or Cancel: a hung worker can never block the caller.
   const wait = (register: (resolve: (m: FromWorker) => void) => void): Promise<FromWorker> =>
     new Promise<FromWorker>((resolve, reject) => {
@@ -253,19 +295,37 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
   let backlog = 0;
   let trustedSeen = 0;
   let openSeen = 0;
+  let replayScanned = 0;
+  // Matches in `all` that came from replay pages; they are not charged to the incremental match budget.
+  let replayedInAll = 0;
+  // Saved-history blocks not re-checked this run. Replay never blocks new pages: when it cannot finish, the rest of the
+  // replay plan is left for the next run and the incremental pass continues with its own budgets.
+  const unreplayed = new Set<bigint>();
+  let replayStopped = false;
+  let incrementalScanned = 0;
+  let incrementalOpen = 0;
   let suspected = 0;
   const routerBlocks: bigint[] = [];
   const laneOptions: ScanLaneOptions = { ...(p.floodPerBlock === undefined ? {} : { floodPerBlock: p.floodPerBlock }), ...(p.spamScoring === undefined ? {} : { spamScoring: p.spamScoring }) };
   // Blocks too large to fetch whole: only their router-posted announcements were scanned (bounded list).
   const routerOnlyBlocks = new Set<bigint>();
+  const retainCoverage = (blocks: readonly bigint[]): void => {
+    for (const block of blocks) {
+      if (routerOnlyBlocks.has(block)) continue;
+      // Bounded list. One entry beyond the persisted cap is kept so the journal can flag the overflow; a flooded chain
+      // must never stop the scan or block durable progress.
+      if (routerOnlyBlocks.size > 1000) continue;
+      routerOnlyBlocks.add(block);
+    }
+  };
   const narrowed = (): { readonly routerOnlyBlocks?: readonly bigint[] } => (routerOnlyBlocks.size === 0 ? {} : { routerOnlyBlocks: [...routerOnlyBlocks] });
   let secondaryLag: SecondaryLag | undefined;
   // The latest head this run could scan to (the lower of the two heads): the privacy-set window ends here.
   let reachableHead: bigint | undefined;
   // Index in `all` of the first record kept for a one-time address and ephemeral key. That pair recognises a free
   // replay posted at the announcer in another block; it does not identify a payment, because anyone can send a second
-  // router payment to the same pair. Keep this ledger per scan only: checkpoints never persist claimed payment data
-  // or RPC evidence.
+  // router payment to the same pair. Keep this evidence ledger per run: the encrypted journal retains public
+  // discoveries, while every receipt/evidence classification is established again by fresh scanning.
   const claimLedger = new Map<string, number>();
   const evidenceLedger = new Map<string, bigint>();
   // Blocks of cover payments seen as pending in this run: the replay rule treats them like pending matches.
@@ -299,6 +359,17 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
   };
   try {
     if (p.signal.aborted) throw ABORTED;
+    if ((p.replayBlocks?.length ?? 0) > 10_000 || p.replayBlocks?.some((block) => typeof block !== 'bigint' || block < 0n || block > 10_000_000_000n)) {
+      throw new ChainAdapterError('RPC_FAILURE', 'invalid saved scan replay plan');
+    }
+    if ((p.replayExpected?.length ?? 0) > 10_000 || p.replayExpected?.some((e) => typeof e.blockNumber !== 'bigint' || typeof e.id !== 'string' || e.id.length > 200)) {
+      throw new ChainAdapterError('RPC_FAILURE', 'invalid saved scan replay plan');
+    }
+    const expectedByBlock = new Map<bigint, string[]>();
+    for (const e of p.replayExpected ?? []) expectedByBlock.set(e.blockNumber, [...(expectedByBlock.get(e.blockNumber) ?? []), e.id.toLowerCase()]);
+    // The ordinary incremental pass revalidates the saved finality tail. Replaying it first could retain an orphan
+    // if that tail reorganizes between the replay and the ordinary fetch while the older saved anchor stays valid.
+    const replayPlan = planReplay([...new Set(p.replayBlocks ?? [])].filter((block) => block < p.cursor.nextBlock), p.cryptoApi ?? crypto);
     // Created inside the try so a throwing factory still reaches the key wipe below (S3-15).
     const w = p.createWorker();
     worker = w;
@@ -319,12 +390,16 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
       w.postMessage({ type: 'start', viewingKey: p.viewingKey, spendingPublicKey: p.spendingPublicKeyHex });
     });
     if (started.type !== 'ready') throw new UserFacingError({ key: 'error.scanClient.theScannerRejectedTheKeys' });
-    const maxPages = p.maxPages ?? 10_000;
+    const maxPages = Math.max(1, Math.min(10_000, Number.isSafeInteger(p.maxPages) ? p.maxPages! : 10_000));
     const maxAnnouncements = Math.max(1, Math.min(100_000, Number.isSafeInteger(p.maxAnnouncementsPerScan) ? p.maxAnnouncementsPerScan! : 100_000));
     const maxMatches = Math.max(1, Math.min(10_000, Number.isSafeInteger(p.maxMatchesPerScan) ? p.maxMatchesPerScan! : 10_000));
     const openBudget = Math.max(1, Math.min(100_000, Number.isSafeInteger(p.openLaneBudget) ? p.openLaneBudget! : 20_000));
-    for (let page = 0; page < maxPages; page++) {
+    for (let page = 0; page < maxPages + replayPlan.length; page++) {
       if (p.signal.aborted) break;
+      const replayBlock = replayPlan[page];
+      const replaying = replayBlock !== undefined;
+      if (replaying && replayStopped) { unreplayed.add(replayBlock); continue; }
+      const fetchCursor = replaying ? { nextBlock: replayBlock } : cursor;
       // With a second provider, end the page at the lower of the two heads: a second RPC a few blocks behind the
       // primary can then corroborate the page instead of withholding it on every run.
       let secondaryHead: bigint | undefined;
@@ -341,15 +416,18 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
         }
         if (p.signal.aborted) break;
       }
-      const res = await fetchAnnouncements({
-        chain: p.chain, client: fetchClient, announcer: p.manifest.announcer, router: p.manifest.router, cursor,
-        ...(secondaryHead === undefined ? {} : { toBlock: secondaryHead }),
+      const fetched = await fetchAnnouncements({
+        chain: p.chain, client: p.client, announcer: p.manifest.announcer, router: p.manifest.router, cursor: fetchCursor,
+        ...(replaying ? { toBlock: replayBlock } : secondaryHead === undefined ? {} : { toBlock: secondaryHead }),
       }).catch(async (cause: unknown) => {
         // A read refused or dropped because the run was stopped is the cancellation itself, not a provider failure.
         if (p.signal.aborted) throw ABORTED;
+        // A failed re-read of saved history is not evidence about current payments: keep its saved observations and the
+        // reconciliation records as they are, and go on to new pages.
+        if (replaying) return undefined;
         if (p.onUnresolvedEvidence !== undefined) {
-          let from = cursor.nextBlock;
-          if (cursor.last !== undefined) {
+          let from = fetchCursor.nextBlock;
+          if (fetchCursor.last !== undefined) {
             // A missing checkpoint header is inconclusive. A reachable lower tip can still revoke depth.
             if (secondaryHead !== undefined) from = uncertainFrom(from, secondaryHead);
             try { from = uncertainFrom(from, await p.client.blockNumber()); } catch { /* Retain the known boundary. */ }
@@ -359,15 +437,35 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
         throw cause;
       });
       if (p.signal.aborted) break;
+      if (fetched === undefined) { if (replaying) unreplayed.add(replayBlock); continue; }
+      const res = fetched;
       // A page that reached the second RPC's head while the scan RPC is far ahead: say so, the scan stops there.
       secondaryLag = secondaryHead !== undefined && !res.truncated && res.head > secondaryHead + BigInt(p.chain.finalityDepth) ? { secondaryHead, head: res.head } : undefined;
       const pageRouterOnly = res.routerOnlyBlocks ?? [];
       const pageHead = secondaryHead !== undefined && secondaryHead < res.head ? secondaryHead : res.head;
+      // An absent/unreachable historical block is not proof its saved observations vanished. Keep the old journal.
+      if (replaying && (res.reorg !== undefined || pageHead < replayBlock || res.truncated || res.cursor.nextBlock !== replayBlock + 1n)) {
+        unreplayed.add(replayBlock);
+        continue;
+      }
+      if (replaying) {
+        const expected = expectedByBlock.get(replayBlock) ?? [];
+        const returned = new Set(res.announcements.map((a) => a.id.toLowerCase()));
+        const canonical = res.cursor.last?.number === replayBlock ? `${res.cursor.last.hash.toLowerCase()}:` : undefined;
+        // Logs of an unchanged block are immutable: a missing saved observation is a provider omission, never a removal.
+        const omitted = expected.some((id) => (canonical === undefined || id.startsWith(canonical)) && !returned.has(id));
+        // A flooded block is read for its router lane only, as when it was found. That is reproducible, so it must not
+        // block every resume; it is accepted only when the narrowed read still contains every saved observation.
+        // Only observations of the unchanged block count: a replaced block that is now flooded drops them as stale.
+        const live = canonical === undefined ? expected : expected.filter((id) => id.startsWith(canonical));
+        const narrowedLoss = pageRouterOnly.length > 0 && (expected.length === 0 || live.some((id) => !returned.has(id)));
+        if (omitted || narrowedLoss) { unreplayed.add(replayBlock); continue; }
+      }
       reachableHead = pageHead;
       skipped += res.skipped;
       // A reorg can be reported at a block ABOVE this page's start (a later window's end changed hash after the logs
       // below it were read). The page still starts at the cursor; only a rollback below it moves the start back.
-      const pageFrom = res.reorg !== undefined && res.reorg.rolledBackTo < cursor.nextBlock ? res.reorg.rolledBackTo : cursor.nextBlock;
+      const pageFrom = res.reorg !== undefined && res.reorg.rolledBackTo < fetchCursor.nextBlock ? res.reorg.rolledBackTo : fetchCursor.nextBlock;
       if (res.reorg !== undefined) {
         // The floor only ever moves back. Raising it to a rollback point above the page start would save the
         // checkpoint past the finality tail and past pending matches, which the next session would never list.
@@ -420,7 +518,13 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
         }
         if (p.signal.aborted) break;
       }
-      if (scanned + res.announcements.length > maxAnnouncements) {
+      if (replaying && replayScanned + res.announcements.length > maxAnnouncements) {
+        // History budget used up: leave this and the remaining saved blocks for the next run, and scan new pages.
+        replayStopped = true;
+        unreplayed.add(replayBlock);
+        continue;
+      }
+      if (!replaying && incrementalScanned + res.announcements.length > maxAnnouncements) {
         limitReached = true;
         if (res.reorg !== undefined) {
           cursor = { nextBlock: pageFrom };
@@ -435,7 +539,9 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
       suspected += lanes.suspected;
       // The first page of a run is never deferred: with a budget below one page's open lane the cursor would
       // otherwise stay before that page on every run. Per-run work is then at most the budget plus one page.
-      const deferred = openSeen > 0 && openSeen + lanes.open.length > openBudget ? lanes.open.length : 0;
+      // History is bounded by its own announcement cap. It must not consume the new-range open-lane budget on every
+      // resume, or a handful of old matches in dense blocks can prevent the cursor from ever advancing again.
+      const deferred = !replaying && incrementalOpen > 0 && incrementalOpen + lanes.open.length > openBudget ? lanes.open.length : 0;
       const toScan = deferred > 0 ? lanes.trusted : [...lanes.trusted, ...lanes.open];
       const position = new Map(res.announcements.map((a, i) => [a.id, i] as const));
       for (const a of res.announcements) byId.set(a.id, a);
@@ -448,8 +554,13 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
       if (p.signal.aborted) break;
       if (reply.type !== 'matches') throw new UserFacingError({ key: 'error.scanClient.theScannerReturnedAnUnexpectedReply' });
       scanned += toScan.length;
+      if (replaying) replayScanned += toScan.length;
+      else incrementalScanned += toScan.length;
       trustedSeen += lanes.trusted.length;
-      if (deferred === 0) openSeen += lanes.open.length;
+      if (deferred === 0) {
+        openSeen += lanes.open.length;
+        if (!replaying) incrementalOpen += lanes.open.length;
+      }
       for (const a of lanes.trusted) if (routerBlocks.length < 200_000) routerBlocks.push(a.blockNumber);
       const claims: { readonly stealthAddress: Address; readonly announcement: ScannedAnnouncement; readonly metadata: ParsedMetadata | undefined; readonly viaRouter: boolean }[] = [];
       // Back to chain order, so lane ordering never changes which duplicate or match comes first.
@@ -466,10 +577,24 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
         const viaRouter = announcement.caller.toLowerCase() === p.manifest.router.toLowerCase();
         claims.push({ stealthAddress: m.stealthAddress as Address, announcement, metadata, viaRouter });
       }
+      // Replay restores only the saved observations: ones the journal trimmed stay trimmed, so a flood that once
+      // filled the journal cannot refill this run's match budget on every resume.
+      if (replaying && p.replayExpected !== undefined) {
+        const saved = new Set(expectedByBlock.get(replayBlock) ?? []);
+        for (let i = claims.length - 1; i >= 0; i--) if (!saved.has(claims[i]!.announcement.id.toLowerCase())) claims.splice(i, 1);
+      }
       // Drop public replay announcements before any payment verification. The helper keeps every router record of a
       // one-time address/ephemeral-key pair (F1), else the earliest non-router log; each is verified on its own.
       const uniqueClaims = dedupeClaims(claims);
-      if (all.length + uniqueClaims.items.length > maxMatches) {
+      // Replayed history has its own budget (bounded by the saved journal); new pages are not charged for it.
+      const charged = replaying ? replayedInAll : Math.max(0, all.length - replayedInAll);
+      const lengthBeforePage = all.length;
+      if (replaying && charged + uniqueClaims.items.length > maxMatches) {
+        replayStopped = true;
+        unreplayed.add(replayBlock);
+        continue;
+      }
+      if (charged + uniqueClaims.items.length > maxMatches) {
         limitReached = true;
         if (res.reorg !== undefined) {
           cursor = { nextBlock: pageFrom };
@@ -596,9 +721,21 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
           p.onMatch?.(match);
         }
       }
+      if (replaying) replayedInAll += Math.max(0, all.length - lengthBeforePage);
       // A page the providers disagree on must be re-scanned. Do not advance the in-memory cursor
       // or continue into later pages, since a later successful page could otherwise checkpoint
       // past these withheld logs and permanently skip them on resume.
+      if (disagree && replaying) {
+        // Disagreement over a re-read of saved history is not evidence about current payments (see the fetch path):
+        // drop what this page re-added, keep the block's saved observations unchanged and go on to new pages.
+        const added = Math.max(0, all.length - lengthBeforePage);
+        all.length = lengthBeforePage;
+        replayedInAll = Math.max(0, replayedInAll - added);
+        claimLedger.clear();
+        all.forEach((match, index) => { const pair = claimPairKey(match); if (!claimLedger.has(pair)) claimLedger.set(pair, index); });
+        unreplayed.add(replayBlock);
+        continue;
+      }
       if (disagree) {
         await p.onUnresolvedEvidence?.(uncertainFrom(pageFrom, pageHead));
         if (res.reorg !== undefined) {
@@ -631,9 +768,16 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
         p.onProgress?.({ nextBlock: cursor.nextBlock, scanned, matches: all.length, skipped, caughtUp: false, discrepancies: discrepancies.length, backlog });
         break;
       }
+      if (p.signal.aborted) break;
+      if (replaying) {
+        retainCoverage(pageRouterOnly);
+        // Revalidation has no independent checkpoint: cancellation/failure retains the complete previous journal.
+        p.onProgress?.({ nextBlock: cursor.nextBlock, scanned, matches: all.length, skipped, caughtUp: false, revalidating: true, ...narrowed() });
+        continue;
+      }
       cursor = res.cursor;
-      for (const block of pageRouterOnly) if (routerOnlyBlocks.size < 1000) routerOnlyBlocks.add(block);
-      if (canSaveCheckpoint && p.checkpoints !== undefined) {
+      retainCoverage(pageRouterOnly);
+      if (canSaveCheckpoint && (p.checkpoints !== undefined || p.onCheckpoint !== undefined)) {
         // With cover on, a failed claim that sends no request is left out: verifying it again cannot change it, and
         // its replay would read a block that only a payment of this seller leads to.
         const replayed = pageMatches.filter((m) => m.viaRouter && m.receipt === 'claimed' && (cover === undefined ||
@@ -653,7 +797,11 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
           p.onProgress?.({ nextBlock: cursor.nextBlock, scanned, matches: all.length, skipped, caughtUp: false, discrepancies: discrepancies.length });
           break;
         }
-        if (saved !== undefined && !checkpointYielded) {
+        if (saved !== undefined && p.onCheckpoint !== undefined) {
+          await p.onCheckpoint(saved as ScanCursor, all, [...routerOnlyBlocks], [...unreplayed]);
+          if (p.signal.aborted) break;
+        }
+        if (saved !== undefined && p.checkpoints !== undefined && !checkpointYielded) {
           // Re-read, compare and write in one synchronous step. A store that does not round-trip reads undefined both here
           // and after its own writes, so it keeps saving.
           const stored = loadCheckpoint(p.checkpoints, p.chain.chainId, p.keyId);
@@ -694,7 +842,7 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
       : await estimateSimilarTransfers({ client: p.client, chain: p.chain, token: paid.metadata.token, amount: paid.metadata.netAmount, head: windowHead });
   }
   const anonymity = counted ? anonymitySet({ chain: p.chain, routerBlocks, head: windowHead, scannedFrom: p.cursor.nextBlock, scannedTo: scanHead, ...(transfers === undefined ? {} : { transfers }) }) : undefined;
-  return { matches: all, cursor, scanned, discrepancies, limitReached, backlog, routerOnlyBlocks: [...routerOnlyBlocks], ...(secondaryLag === undefined ? {} : { secondaryLag }), telemetry: { trusted: trustedSeen, open: openSeen, suspected, anonymity } };
+  return { matches: all, cursor, scanned, discrepancies, limitReached, backlog, routerOnlyBlocks: [...routerOnlyBlocks], ...(unreplayed.size === 0 ? {} : { unreplayedBlocks: [...unreplayed] }), ...(secondaryLag === undefined ? {} : { secondaryLag }), telemetry: { trusted: trustedSeen, open: openSeen, suspected, anonymity } };
 }
 
 /**
@@ -765,7 +913,8 @@ interface ReplayChecks {
 
 /**
  * The cursor that is safe to persist: `finalityDepth` blocks behind the fetched position. Matches seen in that tail were only
- * `pending` and live in memory alone, so the next session re-scans (and re-verifies) the tail instead of skipping it.
+ * `pending`; the encrypted journal retains only non-authoritative observations, so the next session re-scans and
+ * re-verifies the tail instead of accepting a historical receipt classification.
  * Blocks already `finalityDepth` deep below `head` need no such tail, so when the scan is behind the head the checkpoint
  * moves up to the cursor itself: otherwise a run held by a budget a few pages in, each page narrower than `finalityDepth`,
  * would save the same checkpoint on every resume and never pass the spam (A5). Either way it never passes this run's
@@ -815,6 +964,10 @@ async function persistable(p: ScanParams, cursor: ScanCursor, floor: bigint, hea
     return typeof conflicts === 'string' ? { nextBlock: next, last: { number: height, hash: conflicts as `0x${string}` } } : conflicts;
   }
   const ref = await p.client.getBlock(height);
+  if (p.signal.aborted) return undefined;
+  if (p.onCheckpoint !== undefined && (ref === null || ref.number !== height || !/^0x[0-9a-f]{64}$/i.test(ref.hash))) {
+    throw new ChainAdapterError('RPC_FAILURE', 'checkpoint anchor unavailable');
+  }
   return ref === null ? { nextBlock: next } : { nextBlock: next, last: { number: height, hash: ref.hash } };
 }
 
@@ -985,3 +1138,31 @@ export function localCheckpointStore(storage: StorageLike | undefined, viewingKe
 }
 
 // i18n-use: error.scanClient.theScannerDidNotAnswerInTimeAndWasStopped error.scanClient.theScannerWorkerFailed error.scanClient.theScannerRejectedTheKeys error.scanClient.theScannerReturnedAnUnexpectedReply
+
+/** Uniform bigint in [0, n) from the CSPRNG by rejection sampling (no modulo bias). */
+function randomBelow(n: bigint, cryptoApi: CryptoLike): bigint {
+  if (n <= 0n) throw new RangeError('empty range');
+  const bits = n.toString(2).length;
+  const words = Math.ceil(bits / 32);
+  const mask = (1n << BigInt(bits)) - 1n;
+  for (;;) {
+    const buf = cryptoApi.getRandomValues(new Uint32Array(words));
+    let v = 0n;
+    for (const w of buf) v = (v << 32n) | BigInt(w);
+    v &= mask;
+    if (v < n) return v;
+  }
+}
+
+/**
+ * Saved-history replay order: CSPRNG-shuffled, so it follows neither the chain nor the saved list. It does not hide
+ * which past blocks hold saved payments: re-verifying a saved payment asks for its receipt or transfer logs again.
+ */
+export function planReplay(saved: readonly bigint[], cryptoApi: CryptoLike): bigint[] {
+  const plan = [...saved];
+  for (let i = plan.length - 1; i > 0; i--) {
+    const j = Number(randomBelow(BigInt(i + 1), cryptoApi));
+    [plan[i], plan[j]] = [plan[j]!, plan[i]!];
+  }
+  return plan;
+}

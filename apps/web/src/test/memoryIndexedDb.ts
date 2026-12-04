@@ -13,6 +13,13 @@ interface Request<T> {
   onerror: Handler;
 }
 
+interface Cursor {
+  readonly key: string;
+  readonly value: unknown;
+  update(value: unknown): Request<IDBValidKey>;
+  continue(): void;
+}
+
 interface Transaction {
   oncomplete: Handler;
   onerror: Handler;
@@ -21,6 +28,7 @@ interface Transaction {
     get(key: IDBValidKey): Request<unknown>;
     put(value: unknown, key: IDBValidKey): Request<IDBValidKey>;
     getAllKeys(): Request<IDBValidKey[]>;
+    openCursor(range?: IDBKeyRange): Request<Cursor | null>;
   };
   abort(): void;
 }
@@ -32,10 +40,26 @@ function stringKey(key: IDBValidKey): string {
   return key;
 }
 
+/** The string-key bounds used by the production prefix invalidator. */
+export const memoryKeyRange = {
+  bound(lower: IDBValidKey, upper: IDBValidKey, lowerOpen = false, upperOpen = false): IDBKeyRange {
+    const first = stringKey(lower); const last = stringKey(upper);
+    if (first > last || (first === last && (lowerOpen || upperOpen))) throw new DOMException('Invalid key range.', 'DataError');
+    return {
+      lower: first, upper: last, lowerOpen, upperOpen,
+      includes: (key: IDBValidKey): boolean => {
+        const value = stringKey(key);
+        return (lowerOpen ? value > first : value >= first) && (upperOpen ? value < last : value <= last);
+      },
+    };
+  },
+};
+
 /**
  * In-memory IndexedDB for tests that run a real storage adapter (jsdom and node have none): versioned opens whose upgrade
  * can be aborted (a database created that way is not kept), object stores with out-of-line keys, and transactions whose
- * get, put and getAllKeys requests succeed in order on later tasks and then commit, or roll back on abort. It covers what
+ * get, put, getAllKeys and forward cursor requests run in order on later tasks and then commit, or roll back on abort.
+ * Cursor updates share that transaction, including rollback when a later replacement fails. It covers what
  * IdbReconciliationVaultStore and storedHistoryChains call, plus deleteDatabase and databases() for the browser
  * self-check's temporary probe database, nothing more.
  */
@@ -62,11 +86,20 @@ export function memoryIndexedDb(): IDBFactory {
         tx.oncomplete?.();
       });
     };
-    const request = <T>(run: () => T): Request<T> => {
+    const enqueue = <T>(req: Request<T>, run: () => T): void => {
       if (finished) throw new DOMException('The transaction has finished.', 'TransactionInactiveError');
-      const req: Request<T> = { result: undefined, error: null, onsuccess: null, onerror: null };
-      queue.push(() => { req.result = run(); req.onsuccess?.(); });
+      queue.push(() => {
+        try { req.result = run(); req.onsuccess?.(); }
+        catch (error) {
+          req.error = { name: error instanceof Error ? error.name : 'UnknownError' };
+          try { req.onerror?.(); tx.onerror?.(); } finally { tx.abort(); }
+        }
+      });
       pump();
+    };
+    const request = <T>(run: () => T): Request<T> => {
+      const req: Request<T> = { result: undefined, error: null, onsuccess: null, onerror: null };
+      enqueue(req, run);
       return req;
     };
     const tx: Transaction = {
@@ -82,6 +115,27 @@ export function memoryIndexedDb(): IDBFactory {
           put: (value, key) => { writable(); const id = stringKey(key); return request(() => { records.set(id, value); return id; }); },
           // IndexedDB orders string keys by code unit, as < does.
           getAllKeys: () => request(() => [...records.keys()].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))),
+          openCursor: (range) => {
+            const req: Request<Cursor | null> = { result: undefined, error: null, onsuccess: null, onerror: null };
+            let previous: string | undefined;
+            const next = (): Cursor | null => {
+              const key = [...records.keys()].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
+                .find((candidate) => (previous === undefined || candidate > previous) && (range === undefined || range.includes(candidate)));
+              if (key === undefined) return null;
+              previous = key;
+              let current = true;
+              const check = (): void => {
+                if (!current) throw new DOMException('The cursor is advancing.', 'InvalidStateError');
+              };
+              return {
+                key, value: records.get(key),
+                update: (value) => { check(); writable(); return request(() => { records.set(key, value); return key; }); },
+                continue: () => { check(); current = false; enqueue(req, next); },
+              };
+            };
+            enqueue(req, next);
+            return req;
+          },
         };
       },
       abort: () => {
