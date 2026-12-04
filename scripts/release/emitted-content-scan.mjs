@@ -11,7 +11,7 @@
 //
 // Allowlist: only reviewed text that tells the user a product is NOT available (disclosure copy) or that is not
 // product copy at all. Limitation: a name written with \u escapes or split across concatenated strings is not seen;
-// module provenance (verify-release-exclusions.mjs) stays the primary proof. Every entry names its rule, the file it applies to, a pattern that must match the text around
+// module provenance (verify-release-exclusions.mjs) stays the primary proof. Every entry names its rule, the file it applies to, a pattern that must cover the exact span of
 // the hit, and a reason. Unused entries are reported so the list cannot silently outlive the copy it reviewed.
 import { lstatSync, readFileSync, readdirSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
@@ -114,11 +114,21 @@ export function scanText(text, rules = CONTENT_RULES) {
       const start = Math.max(0, m.index - CONTEXT);
       hits.push({
         rule: rule.id, product: rule.product, kind: rule.kind, match: m[0], index: m.index,
-        context: text.slice(start, m.index + m[0].length + CONTEXT), tail: text.slice(m.index, m.index + m[0].length + CONTEXT),
+        contextIndex: m.index - start, context: text.slice(start, m.index + m[0].length + CONTEXT), tail: text.slice(m.index, m.index + m[0].length + CONTEXT),
       });
     }
   }
   return hits;
+}
+
+/** Accept this hit only when its entire span belongs to an occurrence of the reviewed phrase. */
+function reviewedContextCoversHit(pattern, hit) {
+  const occurrences = new RegExp(pattern.source, pattern.global ? pattern.flags : pattern.flags + 'g');
+  const hitEnd = hit.contextIndex + hit.match.length;
+  for (const occurrence of hit.context.matchAll(occurrences)) {
+    if (occurrence.index <= hit.contextIndex && hitEnd <= occurrence.index + occurrence[0].length) return true;
+  }
+  return false;
 }
 
 /**
@@ -142,12 +152,12 @@ export function scanSiteContent(siteDir, { allowlist = CONTENT_ALLOWLIST, rules 
       hitCount += 1;
       const allowed = allowlist.findIndex((a) => a.rule === hit.rule && a.file.test(rel)
         && (a.context !== undefined || a.tail !== undefined)
-        && (a.context === undefined || a.context.test(hit.context)) && (a.tail === undefined || a.tail.test(hit.tail)));
+        && (a.context === undefined || reviewedContextCoversHit(a.context, hit)) && (a.tail === undefined || a.tail.test(hit.tail)));
       if (allowed >= 0) {
         used.add(allowed);
         continue;
       }
-      const snippet = hit.context.slice(Math.max(0, hit.context.indexOf(hit.match) - 40), hit.context.indexOf(hit.match) + hit.match.length + 40).replace(/\s+/g, ' ');
+      const snippet = hit.context.slice(Math.max(0, hit.contextIndex - 40), hit.contextIndex + hit.match.length + 40).replace(/\s+/g, ' ');
       problems.push(`${rel}: ${hit.product} ${hit.kind} "${hit.match}" emitted into the site: …${snippet}…`);
     }
   }

@@ -5637,3 +5637,8 @@ claim. HOLD and OWNER DECISION rows (including #829 P04, #830 P06, #800/#821/#82
 exact-head hosted CI green on #832 before merge, local affected checks plus web build/bundle scan, independent review of
 each merged change; no stopped-product activation, deployment, live RPC or real-funds test.
 ---
+
+## Exact text matches in the lean emitted-content check
+
+Worker codex-ghostpay-f483cf413900, generation 81. Existing branch audit/core-privacy-retention-20261202, base 78d198d6636e8da3324d56e43cbd5d93a3a143dc.
+Owned paths: scripts/release/emitted-content-scan.mjs and scripts/tests/release-content-scan.test.mjs. Bind each static disclosure exemption to the actual occurrence and keep approved phrases passing. Independent patch review and verified original artifact recorded at https://github.com/djshellshoxxx/GhostPay/pull/820#issuecomment-7402922559. The scheduled verifier and W-K L2/L4 claims retain their existing owners.

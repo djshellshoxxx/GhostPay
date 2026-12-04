@@ -109,6 +109,30 @@ test('reviewed disclosure copy passes only in its reviewed form and file', () =>
   withSite({ 'assets/index-abc.js': `${CLEAN_JS};${hint}` }, (dir) => assert.deepEqual(scanSiteContent(dir).problems, []));
 });
 
+for (const [rule, file, reviewed, label] of [
+  ['F04-name', 'help.html', 'Aggregate merchant dashboard (totals and records)</th><td><span class="status status-unsupported">Unsupported</span> beta and v1.0', 'merchant dashboard'],
+  ['F09-name', 'help.html', 'Point-of-sale terminal and NFC</th><td><span class="status status-unsupported">Unsupported</span> beta and v1.0', 'Point-of-sale'],
+  ['P07-name', 'assets/index-abc.js', 'Downloads, backups and device sync may keep a copy.', 'device sync'],
+  ['F08-name', 'assets/index-abc.js', '["ghostId.review.title",]', 'ghostId'],
+]) {
+  test(`${rule} exempts each reviewed occurrence and reports adjacent unreviewed copy`, () => {
+    const unreviewed = `${label} available`;
+    for (const text of [`${unreviewed} | ${reviewed}`, `${reviewed} | ${unreviewed}`]) {
+      withSite({ [file]: text }, (dir) => {
+        const { problems, hits } = scanSiteContent(dir);
+        assert.equal(hits, 2);
+        assert.equal(problems.length, 1, text);
+        assert.ok(problems[0].includes(unreviewed), problems[0]);
+      });
+    }
+    withSite({ [file]: `${reviewed} | ${reviewed}` }, (dir) => {
+      const { problems, hits } = scanSiteContent(dir);
+      assert.equal(hits, 2);
+      assert.deepEqual(problems, []);
+    });
+  });
+}
+
 test('GhostID key identifiers pass only as a quoted key list, never as catalog copy', () => {
   const ids = 'ghostIdOfflineReview:[`ghostId.review.title`,`ghostId.review.clear`,`ghostId.review.match`]';
   withSite({ 'assets/index-abc.js': `${CLEAN_JS};${ids}` }, (dir) => assert.deepEqual(scanSiteContent(dir).problems, []));
