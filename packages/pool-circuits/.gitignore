@@ -3,3 +3,6 @@ build/
 .tools/
 foundry/out/
 foundry/cache/
+# Playwright output from test:browser-e2e.
+test-results/
+playwright-report/

@@ -125,21 +125,39 @@ export class SyncedPool {
 
   /** Appends events (any order) up to `toBlock` and extends the tree. Events outside `(lastBlock, toBlock]` are refused before mutation. */
   public append(events: readonly PoolEvt[], toBlock: bigint): void {
-    // Retain snapshots of the primitive-valued event records, not caller-owned objects.
-    const sorted = events.map((e) => ({ ...e })).sort(order);
+    if (typeof toBlock !== 'bigint') fail('INVALID_INPUT', 'invalid end block');
+    const batch: unknown = events;
+    if (!Array.isArray(batch)) fail('INVALID_INPUT', 'invalid event batch');
+    // Retain snapshots of the primitive-valued event records, not caller-owned objects. Array.from visits sparse holes
+    // (map would skip them and leave undefined entries for the checks below).
+    const snapshots = Array.from(events, (e: unknown) => {
+      if (typeof e !== 'object' || e === null) fail('INVALID_INPUT', 'invalid event record');
+      return { ...(e as PoolEvt) };
+    });
+    // Validate every position before sorting, so a malformed event is INVALID_INPUT, never a comparator TypeError.
+    // A number blockNumber would also compare unequal to the same bigint and pass the duplicate-position check.
+    for (const e of snapshots) {
+      if (typeof e.blockNumber !== 'bigint') fail('INVALID_INPUT', 'invalid event block number');
+      if (typeof e.logIndex !== 'number' || !Number.isSafeInteger(e.logIndex) || e.logIndex < 0) fail('INVALID_INPUT', 'invalid event log index');
+    }
+    const sorted = snapshots.sort(order);
     // Check the complete batch before modifying the mirror, including the tree's input guards.
     let additions = 0;
     let previous: PoolEvt | undefined;
     for (const e of sorted) {
       if (e.blockNumber <= this.lastBlock) fail('INVALID_INPUT', 'event at or below last synced block');
       if (e.blockNumber > toBlock) fail('INVALID_INPUT', 'event above requested end block');
-      if (!Number.isSafeInteger(e.logIndex) || e.logIndex < 0) fail('INVALID_INPUT', 'invalid event log index');
       // A log index identifies one event within a block, regardless of transaction or event kind.
       if (previous !== undefined && previous.blockNumber === e.blockNumber && previous.logIndex === e.logIndex) fail('INVALID_INPUT', 'duplicate event position');
       previous = e;
       if (e.kind === 'deposit' || e.kind === 'withdraw') {
         assertField(e.kind === 'deposit' ? e.commitment : e.newCommitment, 'leaf');
         additions++;
+      } else if (e.kind === 'ragequit') {
+        // Change-index checks hash every ragequit; one unreduced value would block later withdrawals.
+        assertField(e.commitment, 'ragequit commitment');
+        assertField(e.label, 'ragequit label');
+        assertField(e.value, 'ragequit value');
       }
     }
     if (this.tree.size + additions > 2 ** MAX_TREE_DEPTH) fail('INVALID_INPUT', 'tree full');

@@ -20,3 +20,22 @@
 9. **Seed backup** (scrypt + AES-GCM) and the random pool seed helper are additions for SP-PAY payers without GhostPay keys.
 10. **No `depositWithPermit` helper.** Only `deposit`; the sponsor/permit path (SP-CON-8) has no client builder here.
 11. **Minimum crowd default 50** is enforced in `prepareWithdrawal` (`CROWD_TOO_SMALL`) unless `crowdConfirmed`.
+12. **Export-only bounds; import stays v1-compatible (format unchanged).** Earlier v1 exports had no record-count,
+    envelope-size or seed-length limit, so import must not add one: `openNotes` and `importSeedEncrypted` check only what
+    every v1 export satisfied, which is a 12-byte IV, a 16-byte salt and `logN` 10..20 (the earlier import's own
+    range). The salt and IV lengths are checked before scrypt. Import still refuses seeds under 16 bytes; those never
+    derived note secrets, so nothing recoverable is lost. New exports are bounded: `sealNotes` refuses more than
+    `MAX_NOTE_RECORDS` (65,536) records or any record `openNotes` would reject, and `exportSeedEncrypted` refuses seeds
+    over `MAX_SEED_BYTES` (1024). Regression tests open a 65,537-record legacy store and a legacy 2048-byte seed backup.
+    Consequence: a legacy store or seed backup above these export bounds **opens but cannot be re-saved or re-exported
+    unchanged**. `sealNotes` and `exportSeedEncrypted` refuse it with `INVALID_INPUT` before randomness, and the original
+    file remains valid. No data is lost: note secrets re-derive from the seed (`recoverNotes`), and the original backup
+    file stays importable. Splitting or re-saving such legacy material is a future decision.
+13. **Partial change-index check.** `prepareWithdrawal` refuses a change index whose nullifier is spent, that matches a
+    ragequit or that already holds a deposit (public precommitment). An index used only by a live or zero-value change
+    note is not detectable from public events; the caller must still pass `recoverNotes().nextIndex` from a complete scan.
+14. **Strict event batch shape.** `SyncedPool.append` validates, before sorting or any mutation, that `toBlock` and every
+    `blockNumber` are bigints and every `logIndex` is a safe non-negative integer. Malformed input is therefore
+    `INVALID_INPUT`, never a comparator `TypeError`, and a number block cannot slip past the duplicate-position check. It
+    also refuses ragequits whose commitment, label or value is not a field element; one such ragequit would otherwise make
+    every later change-index check throw.
