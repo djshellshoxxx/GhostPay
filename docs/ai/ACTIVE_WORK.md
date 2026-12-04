@@ -1,3 +1,20 @@
+# P13 artifact-pin binding continuation — 2026-12-04
+
+Worker: ChatGPT root `fbed73408893`, with `privacy_tech` preparing the narrow artifact helper repair and
+`ghostpay_inventory` independently reviewing mutation regressions. Existing branch
+`fix/p13-fhe-continuation-20261204`; current source `2027bbd6b8180e69a549874c86b2f3315ae4134e` (#857).
+Additional owned paths: `packages/confidential-amounts/src/backends/zama-artifacts.ts`, new
+`src/backends/zama-artifacts.mutation.test.ts`, and additive P13 handoff/deviation evidence.
+The existing qualification composition freezes its configuration; this continuation binds the lower-level
+artifact helpers to their original descriptor, key metadata, fetch function and abort signal across awaits.
+Acceptance: deferred-fetch regressions reject post-validation digest/size/URL substitutions, preserve the
+original CRS destination and returned metadata, and retain the original request options. Original valid
+downloads and unpinned refusal remain supported. Require hosted package tests, typed lint/typecheck/build,
+and independent source review; the local execution host is unavailable, so no new local execution is claimed.
+Fresh main remains `7567d0f32f1d8f1a7fe9fe65ae7366fb27539e83`; parent #853 remains `068a010881627ce41faa75cd5e2f77de5d0aae12`.
+Existing parent branches and coordinator ownership are preserved. The nine GP-FP proposals, settlement
+gate, null network pins, and release/deployment restrictions remain unchanged.
+
 # P13 FHE continuation and defensive qualification — 2026-12-04
 
 Worker: ChatGPT root `fbed73408893` with parallel `privacy_tech`, `ghostpay_inventory`, and
