@@ -5641,7 +5641,7 @@ each merged change; no stopped-product activation, deployment, live RPC or real-
 ## Exact text matches in the lean emitted-content check
 
 Worker codex-ghostpay-f483cf413900, generation 81. Existing branch audit/core-privacy-retention-20261202, base 78d198d6636e8da3324d56e43cbd5d93a3a143dc.
-Owned paths: scripts/release/emitted-content-scan.mjs and scripts/tests/release-content-scan.test.mjs. Bind each static disclosure exemption to the actual occurrence and keep approved phrases passing. Independent patch review and verified original artifact recorded at https://github.com/djshellshoxxx/GhostPay/pull/820#issuecomment-7402922559. The scheduled verifier and W-K L2/L4 claims retain their existing owners.
+Owned paths: scripts/release/emitted-content-scan.mjs and scripts/tests/release-content-scan.test.mjs. Bind each static disclosure exemption to the actual occurrence and keep approved phrases passing. Independent patch review and verified original artifact recorded at https://github.com/djshellshoxxx/GhostPay/pull/820#issuecomment-7402922559. The scheduled verifier and W-K L2/L4 claims retain their existing owners. This coordinator also owns the two whitespace-only repairs in docs/privacy/stopped-product-dormancy.md for the full candidate whitespace check.
 
 ## Wallet cancellation during chain-switch verification — 2026-12-04
 

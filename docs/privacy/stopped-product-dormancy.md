@@ -135,7 +135,7 @@ Adjacent: embed SDK (public/ghostpay-embed-v1.js, v2.js; lib/embedHost.ts; lib/e
 0 hits anywhere in apps/web or packages/ux-* src. (merchant-multisig package exists, not imported.)
 
 ### F12 GhostBridge / P2P-Offramp
-0 hits (only BTC worker "bridge" false positives). 
+0 hits (only BTC worker "bridge" false positives).
 
 ### F13 Fiat conversion
 Class A = shared-core-retained ("exact amount parsing, integer bounds, persisted reference-currency compatibility; reference rate is not a fiat trade"; seller-stated fiat total).
@@ -174,4 +174,3 @@ packages/ux-fiat/src (convert, format, rate, types, view, decimal; 6 files), pac
 
 ### F14 Multi-chain routing
 0 routing-product hits. Chain selection in CreateInvoice/Pay/Sweep/Settings = "existing supported-chain selection" (retained). Full-only extra-chain PoC views: App.tsx:3-5,12 BtcView/SolanaView/TronView (+policy, behind VITE_GHOSTPAY_EXPERIMENTAL_POLICY): dormant-and-gated in lean (state ViewId filter AppShell.tsx:104,109,124 + guard `deferredPackage`/features regex). Not "routing" but chain-scope expansion; list for caller judgement. packages/ux-fees/src/cheapest.ts compares fees across chains: not imported by web.
-
