@@ -5607,3 +5607,13 @@ Local qualification worker f483cf. Branch qualify/scanner-cancel-edges-f483cf, o
 ## Custom scanner endpoint opening cancellation — 2026-12-04
 
 Worker: Codex privacy qualification, local branch `qualify/custom-scan-handshake-f483cf`, base `adeff3b90f8355485a0e1f4ca9094cb8e34495c5`. Scope: the custom-endpoint opening call in `apps/web/src/lib/scanPrivacy.ts` and its `scanPrivacy.clients.test.ts` regressions. Bind only the chain-identity handshake to the scanner signal. Verify no submission if already cancelled, prompt termination of a pending handshake, and continued usability of the verified base client after a later cancellation. The integration lead owns the adapter option separately. Cached app and secondary client opens, existing donor owners and deployment remain outside this claim.
+
+## Wallet cancellation during chain-switch verification — 2026-12-04
+
+Worker: Codex payment. Branch: `fix/wallet-cancel-chain-switch-readback-20261204`.
+Base: `1556904e770c8320edf888e0f9027cb7365281c5`.
+Owned paths: post-switch verification in `apps/web/src/lib/wallet.ts`, its regression
+in `apps/web/src/lib/wallet.disclosure.test.ts`, and this claim.
+Acceptance: a cancelled connection dispatches no further provider reads after the
+chain switch or its first verification read. A live connection still verifies the
+switch and selected account. Test with a local mock provider.
