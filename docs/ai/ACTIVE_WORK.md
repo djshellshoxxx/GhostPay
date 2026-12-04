@@ -1,5 +1,16 @@
 # P13 artifact-pin binding continuation — 2026-12-04
 
+Offline qualification follow-up: after the execution host recovered, `ghostpay_inventory` additionally owns
+`packages/confidential-amounts/qualification/browser-artifacts/**` for an isolated build/verification fixture
+addressing Q-ART-3. Root owns any package-script wiring and the P13 evidence/documentation. Acceptance: inspect
+the actual locked SDK build output, verify emitted WASM against the existing size/hash pins, inventory worker
+entries and build provenance, and refuse missing, substituted or truncated required artifacts with local
+regressions. This fixture must not import the SDK into an application, contact providers, install new hosted
+services, supply network key pins, or claim live SDK/transport/settlement qualification. Record any unsupported
+build boundary honestly. No change to the nine future-only proposals or production release gates.
+Root also owns the generated `.claude/skills/ghostpay-package-map/PACKAGE_MAP.md` row update required by the new
+qualification script; regenerate it with the repository tool and retain every other workspace row.
+
 Worker: ChatGPT root `fbed73408893`, with `privacy_tech` preparing the narrow artifact helper repair and
 `ghostpay_inventory` independently reviewing mutation regressions. Existing branch
 `fix/p13-fhe-continuation-20261204`; current source `2027bbd6b8180e69a549874c86b2f3315ae4134e` (#857).
@@ -10,7 +21,8 @@ artifact helpers to their original descriptor, key metadata, fetch function and 
 Acceptance: deferred-fetch regressions reject post-validation digest/size/URL substitutions, preserve the
 original CRS destination and returned metadata, and retain the original request options. Original valid
 downloads and unpinned refusal remain supported. Require hosted package tests, typed lint/typecheck/build,
-and independent source review; the local execution host is unavailable, so no new local execution is claimed.
+and independent source review. The execution host was unavailable at claim time, then recovered before the
+18-case failing baseline, repaired artifact suites, final package checks and offline SDK artifact build ran.
 Fresh main remains `7567d0f32f1d8f1a7fe9fe65ae7366fb27539e83`; parent #853 remains `068a010881627ce41faa75cd5e2f77de5d0aae12`.
 Existing parent branches and coordinator ownership are preserved. The nine GP-FP proposals, settlement
 gate, null network pins, and release/deployment restrictions remain unchanged.

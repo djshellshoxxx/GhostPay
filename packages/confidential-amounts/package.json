@@ -18,10 +18,11 @@
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "node --test qualification/tfhe-result.test.mjs && vitest run --coverage",
+    "test": "node --test qualification/tfhe-result.test.mjs qualification/browser-artifacts/verify.test.mjs && vitest run --coverage",
     "lint": "eslint --config ../../eslint.config.js src browser",
     "test:browser": "node browser/run.mjs",
-    "qualify:tfhe-local": "node qualification/tfhe-local.mjs"
+    "qualify:tfhe-local": "node qualification/tfhe-local.mjs",
+    "qualify:browser-artifacts": "npm run build && node qualification/browser-artifacts/run.mjs"
   },
   "dependencies": {
     "@ghostpay/invoice-schema": "0.1.0",

@@ -166,6 +166,19 @@ describe('single artifact pin binding across pending downloads', () => {
     expect(result).toMatch(/^INVALID_INPUT:/);
     expect(result).not.toContain('private descriptor detail');
   });
+
+  it.each([false, true])('redacts fetch-option accessor failures with original signal aborted=%s', async (isAborted) => {
+    const controller = new AbortController();
+    if (isAborted) controller.abort();
+    const options = {
+      signal: controller.signal,
+      get fetch(): ArtifactFetch { throw new Error('private fetch option detail'); },
+    };
+    const result = await outcome(fetchPinnedBlob(fixturePin().publicKey, options));
+    expect(result).toBe(isAborted
+      ? 'CANCELLED:artifact download cancelled'
+      : 'BACKEND_UNAVAILABLE:artifact download failed');
+  });
 });
 
 describe('two-artifact key pin binding', () => {

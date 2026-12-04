@@ -161,3 +161,20 @@ Spec: `docs/future/modules/P13-confidential-amounts/SPEC.md`; record: `.../IMPLE
   run before the normal Vitest suite. Fresh local Node/Chromium crypto and recovery evidence, parallel AI review,
   compatibility limits, and unchanged live-execution gates are recorded in
   [`P13_FHE_CONTINUATION_20261204.md`](../../docs/handoffs/P13_FHE_CONTINUATION_20261204.md).
+
+- **P13-26 Artifact pin binding follow-up.** Lower-level artifact helpers now capture known descriptor fields,
+  both key artifacts and metadata before validation and before any download awaits. Both downloads retain the
+  original fetch function and live abort signal. Changing a caller's URL, size, digest, CRS, metadata or options
+  cannot rewrite the verified request; capture errors are fixed-message failures. Eighteen new regressions failed
+  before repair; both artifact suites then passed 54/54 with two additional request-accessor controls. The normal
+  qualification composition already freezes its configuration. This repair supplies no network key/CRS pin,
+  does not qualify a real SDK session, and leaves the settlement gate disabled.
+
+- **P13-27 Offline SDK artifact verification (Q-ART-3 partial).** A representative isolated SDK browser graph now
+  has an offline build/verifier under `qualification/browser-artifacts/`. It verifies actual emitted gzip/base64
+  WASM and embedded thread-worker bytes against existing provenance pins, with separate main/offload requirements,
+  build-source inventories, bounded decompression and corruption/removal negatives. Seventeen Node regressions run
+  in the package test command; `qualify:browser-artifacts` runs the real local build and its eight output negatives.
+  Fourteen emitted files and ten embedded payloads verified. This is not the actual app build or live SDK execution;
+  runtime selection, cache isolation, workers, transport and settlement remain unqualified. The report retains
+  alternate bundled versions and the browser-externalization warning rather than suppressing them.

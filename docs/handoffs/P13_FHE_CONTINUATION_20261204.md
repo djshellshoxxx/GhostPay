@@ -6,8 +6,9 @@ The owner requested completion of the future-privacy specifications, followed by
 FHE features using parallel agents. The nine separate GP-FP proposals were completed as documentation and remain
 `FUTURE_ONLY_DO_NOT_IMPLEMENT`. This continuation applies to the existing P13/confidential-amounts implementation.
 
-This candidate repairs eight groups of correctness and qualification defects. Its local package suite and real
-TFHE workload pass. **Full FHE settlement remains unqualified and disabled.** No live relayer/KMS/RPC execution,
+This candidate repairs nine groups of correctness and qualification defects and adds offline SDK artifact
+verification. Its local package suite, real TFHE workload and isolated artifact checks pass.
+**Full FHE settlement remains unqualified and disabled.** No live relayer/KMS/RPC execution,
 testnet transaction, deployment, real funds, new hosted service, or application activation occurred.
 
 Repository: `djshellshoxxx/GhostPay`. Source base: `068a010881627ce41faa75cd5e2f77de5d0aae12`, open draft #853,
@@ -28,9 +29,13 @@ are preserved. This work does not authorize their merge or take over the coordin
 | Backup imports did not participate in the store's session revision watermark; terminal decode could accept missing or mismatched evidence | Accepted imports preserve monotonic session revision observations. Verified/reverted records require matching evidence reasons. Corrupt ciphertext remains preserved and exportable. | Fifteen of nineteen recovery-integrity cases failed before repair. Valid legacy terminal records without hashes remain supported. |
 | Provenance parsing could invoke hostile getters/iterators, throw raw errors, or decode unnecessarily large event payloads | Own data fields are snapshotted, receipt/topic work is bounded, malformed entries are skipped, and existing event shapes are required before decoding. Extra RPC metadata remains accepted. | Eighteen failures in the original thirty-case provenance run; all thirty pass after repair. |
 | The local crypto runner could return a failed browser-verification flag with process exit zero | The final result guard requires completed Node verification, all mandatory checks, and browser verification when requested. Its five tests run in the ordinary package test command. | Subprocess regressions demonstrate nonzero exit for failed browser verification and rejection of missing/skipped outcomes. |
+| Lower-level artifact helpers could reread changed pins, key metadata, fetch functions or signals after a download started | Each descriptor and the full key pin are captured before validation; both downloads retain the original request capabilities and live abort signal. Capture errors remain fixed-message failures. | All 18 new regressions failed at `4e65f06a`; the repaired artifact suites pass 54/54, including two additional request-accessor controls. |
 
 These are defensive changes to dormant/current foundations. They do not implement shielded recipient anonymity,
 private gas sponsorship, a new transport, or the held future enhancement proposals.
+
+The final pin finding affects the lower-level helpers. The existing qualification composition already copies and
+freezes its configuration, so this is not a demonstrated substitution through that normal composition path.
 
 ## Verification
 
@@ -40,9 +45,13 @@ The real crypto output is
 [`continuation-20261204-tfhe-local.json`](../future/modules/P13-confidential-amounts/evidence/continuation-20261204-tfhe-local.json).
 
 - Baseline: **503 Vitest tests passed**, with the original coverage thresholds; TypeScript and lint passed before edits.
-- Combined candidate: **560 Vitest tests in 27 files plus 5 Node acceptance-guard tests passed**, with no skipped tests.
-- Coverage: **99.22% statements, 96.50% branches, 100% functions, 99.87% lines**. Required thresholds remain 95/90/95/95.
+- Combined candidate after the pin follow-up: **580 Vitest tests in 28 files plus 22 Node qualification tests passed**, with no skipped tests. The Node group contains five crypto-verdict tests and seventeen emitted-artifact verifier tests.
+- Coverage: **99.23% statements, 96.53% branches, 100% functions, 99.87% lines**. Required thresholds remain 95/90/95/95.
 - Candidate TypeScript check passed. Final typed ESLint and build outcomes are recorded in the evidence JSON.
+- The isolated SDK build emitted 14 files (12,793,430 bytes), including the actual offload worker. Static inspection
+  recognized ten embedded payloads and passed five required-artifact checks plus eight actual-output negatives.
+  The main and worker graphs each contain the pinned TFHE 1.5.3 WASM and thread-worker bytes; the main graph also
+  contains pinned TKMS 0.13.10. This verifies bytes in this representative build, not runtime selection or execution.
 - Chromium recovery harness passed: real WebCrypto/IndexedDB reload, ciphertext-only storage and backup, wrong-key
   refusal, fresh-database restore, and interruption reconciliation. All 25 two-tab races produced one successful
   CAS and one conflict. The 300-record prepare/export/import/reconcile workload passed. Observed page requests
@@ -59,14 +68,16 @@ From repository root, with the existing lockfile-matching dependencies:
 
 ```bash
 NODE_OPTIONS=--max-old-space-size=512 npm run typecheck --workspace @ghostpay/confidential-amounts
-NODE_OPTIONS=--max-old-space-size=512 npm run test --workspace @ghostpay/confidential-amounts -- --maxWorkers=1 --configLoader=native --coverage.reportsDirectory=/tmp/ghostpay-fhe-continuation-coverage
+NODE_OPTIONS=--max-old-space-size=512 npm run test --workspace @ghostpay/confidential-amounts -- --maxWorkers=1 --configLoader=native --coverage.reportsDirectory=/tmp/ghostpay-fhe-final-artifact-coverage
+NODE_OPTIONS='--max-old-space-size=512 --max-semi-space-size=8' npm run qualify:browser-artifacts --workspace @ghostpay/confidential-amounts
 GHOSTPAY_CHROMIUM=/tmp/chromium npm run test:browser --workspace @ghostpay/confidential-amounts
 node scripts/agent/package-map.mjs --check
 git diff --check
 ```
 
-Typed ESLint uses the unchanged repository configuration over **all 62 TypeScript files under `src` and `browser`**,
-in sequential batches of eight. This changes process size, not lint rules or covered files. Some concurrent/full
+Typed ESLint uses the unchanged repository configuration. The initial **62 TypeScript files under `src` and `browser`**
+were checked in sequential batches of eight; scoped lint then covered the changed artifact helper and new mutation
+file, bringing the covered source set to **63 files**. This changes process size, not lint rules or covered files. Some concurrent/full
 lint attempts were killed with exit 137; those attempts are not passes. Native Vitest config loading and temporary
 coverage output avoided workspace disk pressure. No dependency versions, coverage thresholds or security gates
 were changed. Contract mocks were not run locally: the configured solc 0.8.28 compiler was unavailable.
@@ -93,6 +104,36 @@ the combined verification. No blocking source-review finding remains in this can
 This was AI-assisted engineering and cross-review. It is **not an independent external cryptographic, contract,
 privacy or whole-feature audit**, and does not satisfy P13-07-A05.
 
+The post-publication completion review found the additional artifact-pin boundary gap. Root wrote and executed
+the 18 failing mutation regressions (also reproduced in [hosted CI](https://github.com/djshellshoxxx/GhostPay/actions/runs/47302780408/job/144938501495), where all 560 prior tests still passed); `privacy_tech` repaired the helpers and added two fixed-message controls;
+`ghostpay_inventory` and root reviewed the tests and repair. The resulting artifact test files passed 54/54,
+and the package TypeScript check and scoped typed ESLint passed. The execution host was temporarily unavailable
+during preparation, then recovered before those local regression checks ran.
+
+`ghostpay_inventory` implemented the offline SDK artifact fixture; `future_specs_support` independently reviewed
+it and ran its seventeen regressions. Review found and repaired an initially missing cumulative decode budget:
+the verifier now caps a decoded payload at 16 MiB, decoded bytes per file at 32 MiB, and the complete check at 64 MiB.
+Root reviewed the fixture and independently ran the complete package qualification command and all 22 Node
+qualification tests. The final local 580-test Vitest result and the 22-test Node result come from separate
+executions; hosted CI exercises their combined script. No dependency or workflow changed.
+
+### Offline artifact evidence and limits
+
+[`continuation-20261204-browser-artifacts.json`](../future/modules/P13-confidential-amounts/evidence/continuation-20261204-browser-artifacts.json)
+records all emitted files, SDK/engine/bundler versions, source hashes and positive/negative results. The detailed
+[`module provenance`](../future/modules/P13-confidential-amounts/evidence/continuation-20261204-browser-artifacts-provenance.json)
+binds the emitted offload worker to the published SDK worker and its local build sources. Generated bundles are
+temporary qualification outputs, not application assets or committed binaries.
+
+The actual SDK embeds compressed WASM inside JavaScript; the fixture inspects those bytes rather than copying
+standalone WASM into a new output. Its local file inventory is not an authenticated release manifest. The graph
+also contains TFHE 1.6.2 and TKMS 0.13.20-0: these are separately inventoried and do not substitute for the selected
+pins or prove runtime selection. The existing `node:url` browser-externalization warning is retained in evidence.
+`runtimeExecuted`, `liveSdkQualified` and `settlementEnabled` are all false. Actual application builds, lazy SDK
+initialization, fresh-realm cache isolation, worker execution, network behavior and settlement still need qualification.
+The earlier direct TFHE and recovery-browser runs remain source-pinned to `2027bbd6`; they were not rerun for this
+artifact-only follow-up and do not supply those missing live-SDK results.
+
 ## Recovery and compatibility limits
 
 The record schema and namespace are unchanged. Existing valid terminal records without transaction hashes remain
@@ -112,7 +153,7 @@ namespace. Production vault custody/backup integration and a trusted cross-sessi
 | Protocol, assets and recovery model | Existing P13 decisions D1–D8 remain recorded. The implemented candidate is the existing CT-1/Zama research lane; this patch does not select new assets, wrappers, custody, fees, invoice semantics or commercial licensing. |
 | Trusted deployed configuration | The shipped manifest has no reviewed GhostPay router/token deployments or protocol code hashes. Network public-key/CRS pins are null. Obtain and review the exact authorized configuration; fixture keys must never replace those pins. |
 | Real execution and evidence integration | Bind reviewed intent/fees and durable recovery to the real authorization path, then derive settlement evidence from the approved manifest and stored plan through the approved transport. Current receipt interpretation is a primitive, not the integrated provider. |
-| SDK and browser artifact qualification | Measure real SDK initialization, key-cache isolation, workers, retries, redirects, response limits, revocation and egress against approved services; verify emitted worker/WASM assets. Direct local TFHE does not establish these properties. |
+| SDK and browser artifact qualification | The representative isolated build now has verified static worker/WASM payloads. Actual application-build verification, real SDK initialization, key-cache isolation, worker execution, retries, redirects, response limits, revocation and egress remain open. Direct local TFHE and static artifact checks do not establish those properties. |
 | Testnet journey | After the existing qualification/approval gates, exercise test-asset wrap, transfer, recipient decryption and unwrap, including zero delivery, reorgs, interruption, replacement and outage recovery. None was performed here. |
 | Independent review and platforms | Required external protocol/contract/cryptographic review remains open. Firefox, WebKit, Tor routing and physical constrained devices remain unqualified. |
 

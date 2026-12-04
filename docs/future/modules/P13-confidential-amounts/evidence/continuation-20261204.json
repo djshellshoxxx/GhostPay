@@ -7,24 +7,27 @@
   "validation": {
     "package_tests": {
       "status": "PASS",
-      "vitest_tests": 560,
-      "vitest_files": 27,
+      "vitest_tests": 580,
+      "vitest_files": 28,
       "node_result_guard_tests": 5,
       "coverage_percent": {
-        "statements": 99.22,
-        "branches": 96.5,
+        "statements": 99.23,
+        "branches": 96.53,
         "functions": 100,
         "lines": 99.87
       },
-      "coverage_thresholds_unchanged": true
+      "coverage_thresholds_unchanged": true,
+      "node_artifact_verifier_tests": 17,
+      "node_qualification_tests_total": 22,
+      "local_execution": "580 Vitest tests and 22 Node qualification tests verified in separate successful invocations; hosted CI runs the combined package script"
     },
     "typecheck": {
       "status": "PASS"
     },
     "typed_eslint": {
       "status": "PASS",
-      "files": 62,
-      "method": "Sequential batches of eight; unchanged repository typed ESLint config; final batch rerun after matcher type repair"
+      "files": 63,
+      "method": "Initial 62 files checked in sequential batches with unchanged typed config; the changed artifact source and added regression file passed scoped typed ESLint after follow-up"
     },
     "build": {
       "status": "PASS",
@@ -37,13 +40,17 @@
       "one_success_each": true,
       "stress_records": 300,
       "foreign_page_requests": 0,
-      "settlement_gate": "P13_SETTLEMENT_DISABLED"
+      "settlement_gate": "P13_SETTLEMENT_DISABLED",
+      "evidence_source_commit": "2027bbd6b8180e69a549874c86b2f3315ae4134e",
+      "rerun_for_artifact_followup": false
     },
     "real_tfhe": {
       "status": "PASS",
       "scope": "Local key and local CRS64; not network protocol or settlement qualification",
       "evidence": "continuation-20261204-tfhe-local.json",
-      "sha256": "978025ac2c48cd9cf867a3dda16ab6cdd6df658423a7ba203cc8488368d28a09"
+      "sha256": "978025ac2c48cd9cf867a3dda16ab6cdd6df658423a7ba203cc8488368d28a09",
+      "evidence_source_commit": "2027bbd6b8180e69a549874c86b2f3315ae4134e",
+      "rerun_for_artifact_followup": false
     },
     "independent_review": {
       "status": "AI_ASSISTED_SOURCE_REVIEW_PASSED",
@@ -58,14 +65,53 @@
     },
     "diff_whitespace": {
       "status": "PASS"
+    },
+    "artifact_pin_regressions": {
+      "status": "PASS",
+      "baseline_commit": "4e65f06a7f685d0956cbf7ad1d41957faecf3162",
+      "new_regressions_failed_before": 18,
+      "new_regressions_and_controls_passed_after": 20,
+      "all_artifact_tests_passed_after": 54,
+      "red_baseline_local": true,
+      "red_baseline_ci": "https://github.com/djshellshoxxx/GhostPay/actions/runs/47302780408/job/144938501495",
+      "red_baseline_existing_tests_passed": 560,
+      "scope": "Lower-level helper input binding; normal qualification composition already freezes config"
+    },
+    "browser_sdk_artifacts": {
+      "status": "OFFLINE_REPRESENTATIVE_BUILD_VERIFIED",
+      "command": "NODE_OPTIONS='--max-old-space-size=512 --max-semi-space-size=8' npm run qualify:browser-artifacts --workspace @ghostpay/confidential-amounts",
+      "evidence": "continuation-20261204-browser-artifacts.json",
+      "sha256": "1723cbdce7187436b262f83fb2c41438a7ebd9002fac2aefe8701c06acbc535f",
+      "source_provenance": "continuation-20261204-browser-artifacts-provenance.json",
+      "source_provenance_sha256": "7d87a601af51374eed7a247e3ed6820973623de875cb61e0c59e4250ab86a190",
+      "emitted_files": 14,
+      "emitted_bytes": 12793430,
+      "embedded_payloads": 10,
+      "required_artifact_checks": 5,
+      "negative_output_checks": 8,
+      "verifier_regression_tests": 17,
+      "runtime_executed": false,
+      "live_sdk_qualified": false,
+      "settlement_enabled": false,
+      "limits": "Static inventory proves payload presence/integrity in this build, not runtime module selection, worker execution, transport behavior, or a trusted release signature.",
+      "warnings": [
+        "Module \"node:url\" has been externalized for browser compatibility, imported by \"<repository>/node_modules/@fhevm/sdk/_esm/wasm/wasmBaseUrl.js\". See https://vite.dev/guide/troubleshooting.html#module-externalized-for-browser-compatibility for more details."
+      ]
     }
   },
   "source_sha256": {
-    "packages/confidential-amounts/DEVIATIONS.md": "81b02868cdfc1c92385895b881e9529bb6fd2d89f7fb277687d85835871ffda4",
-    "packages/confidential-amounts/package.json": "e0caec2f666882c25257edc859f4a00eef0e3726c714c140f590b52ece739b3e",
+    "packages/confidential-amounts/DEVIATIONS.md": "ab1f140130734dadd96c7295531738b335db2bc81a74fe2bae7e6d4da8326e1a",
+    "packages/confidential-amounts/package.json": "91c63a6f0f34e5338498df7ea5dd820abf6822558098876a40ce5b8b8624cb33",
+    "packages/confidential-amounts/qualification/browser-artifacts/README.md": "eeb1cbde9b606c87d0ef0dd0235c8252b94c21865a1a6ad4d3e947d23d0767af",
+    "packages/confidential-amounts/qualification/browser-artifacts/entry.mjs": "07761cea646dd7625960f19b536ca585a6b040ed6579598e3e3cbd53ae35273d",
+    "packages/confidential-amounts/qualification/browser-artifacts/run.mjs": "dd784818972cfeda0e61f5a151bc7427df6037c2c08ce77c09c47b3f006a8082",
+    "packages/confidential-amounts/qualification/browser-artifacts/verify.mjs": "a95c31a461bea4db3b18cb27c5fbc4f95ec9f2e3cb90f267f2251f6c57bc8458",
+    "packages/confidential-amounts/qualification/browser-artifacts/verify.test.mjs": "2a9905f9571a30666510d7f816d3e5a887b567ac758d76eeb2fd9a1650ec1ebd",
     "packages/confidential-amounts/qualification/tfhe-local.mjs": "ee1680fb7822bc03f8f01222a877bd688d25fe16f5403419abfb44c036697b26",
     "packages/confidential-amounts/qualification/tfhe-result.mjs": "117aebdacfdd9fdb483f7f317d5fc5cf4eb4bd5c606083fabb5018b40baa4c34",
     "packages/confidential-amounts/qualification/tfhe-result.test.mjs": "7c72e4ae313af4c3dd2a0a6ebf24d9d01e79fc8886611a7721ba6c711bdd2cd3",
+    "packages/confidential-amounts/src/backends/zama-artifacts.mutation.test.ts": "29b692a032d16e441de8930c3f5f5a525bc9d887da47e0f0beedb5c825eb80df",
+    "packages/confidential-amounts/src/backends/zama-artifacts.ts": "6c4384375c723436ae3679fc94c4d5e86651155f38fe992d3b60398b6a37e285",
     "packages/confidential-amounts/src/backends/zama.ts": "a14a4d6a6329136d27e0d20d2a6cbcbad1942eb2d07d87efcb5607e9f4ae1f27",
     "packages/confidential-amounts/src/future/p13/record.ts": "3e8d6c555b2965bbe56a5e6944b47fbe07bd4c7e87965578d66867458d2f586c",
     "packages/confidential-amounts/src/future/p13/store.recovery-integrity.test.ts": "e9104836bb2018a664ae85ce83b5f50b6b6c67ff3c11d1cb34ca09b1a58457e0",
@@ -95,6 +141,7 @@
   "environment": [
     "Some concurrent/full lint and build attempts were killed with exit 137; sequential typed lint and lower-heap direct TypeScript build passed with identical rules and compiler config",
     "Coverage output placed in temporary storage to avoid workspace disk pressure",
-    "No dependency or compiler versions changed"
+    "No dependency or compiler versions changed",
+    "Execution host temporarily disconnected after initial publication, then recovered before local artifact-pin red/green tests and the final package suite; dependency versions unchanged"
   ]
 }
