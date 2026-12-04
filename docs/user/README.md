@@ -33,4 +33,13 @@
 The [product guide](product-guide.md) describes the current full/lean split. Older chain-specific guides may retain
 earlier integration status; consult the current source and completion evidence before assuming a path is available.
 
+## Not in this beta or v1.0
+
+These products are stopped by the owner and are not part of the beta or v1.0 release. Do not treat any guide in this folder as describing them. See the [owner stop-work record](../ai/STOP_WORK_20261125.md).
+
+- Stopped or deferred (a new explicit owner instruction is needed to restart): GhostStore, merchant dashboard and aggregate analytics, GhostTeams, GhostID, GhostBridge (the P2P-Offramp integration), multi-chain routing beyond the approved EVM scope, and encrypted device synchronization.
+- Permanently archived: GhostTips, GhostPOS and fiat conversion (provider and off-ramp handoff).
+
+Core features remain: single-invoice status and reconciliation, encrypted local records and receipts, private invoice links and QR codes, stealth destinations, manual encrypted backup and recovery, and the privacy protections listed in [Privacy limits](privacy-limits.md). The lean build creates fixed-token invoices only. Blockchain transactions and much of their metadata stay public. GhostPay is experimental, testnet-only and not audited.
+
 If you only read one thing: **moving funds from your one-time address to a wallet you already use can reveal that the payer paid you.** See [Sweep funds and gas privacy](sweep-and-gas-privacy.md).
