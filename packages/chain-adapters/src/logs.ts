@@ -51,6 +51,11 @@ export interface FetchOptions {
   /** Smaller range cap than the chain default (never larger). */
   readonly maxRange?: number;
   /**
+   * Cancels the fetch: checked before every request window and passed to the client (when it supports `withSignal`),
+   * so an in-flight request ends too. An abort fails with `ABORTED`.
+   */
+  readonly signal?: AbortSignal;
+  /**
    * Router from the verified deployment manifest. A single block whose announcer logs exceed the response or
    * accepted-log cap (announcer spam) is then scanned for this caller only and reported in `routerOnlyBlocks`; a
    * -32005 refusal, which can also be a rate limit, counts only when the whole block is refused again after that.
@@ -275,9 +280,14 @@ export function validateAnnouncementLog(
  *
  * @param o Options.
  * @returns Announcements, new cursor and flags.
- * @throws {ChainAdapterError} `CHAIN_MISMATCH` (client on another chain), `INVALID_LOG`, `RPC_FAILURE`.
+ * @throws {ChainAdapterError} `CHAIN_MISMATCH` (client on another chain), `INVALID_LOG`, `RPC_FAILURE`, `ABORTED`.
  */
-export async function fetchAnnouncements(o: FetchOptions): Promise<FetchResult> {
+export async function fetchAnnouncements(opts: FetchOptions): Promise<FetchResult> {
+  const o: FetchOptions = opts.signal !== undefined && opts.client.withSignal !== undefined
+    ? { ...opts, client: opts.client.withSignal(opts.signal) }
+    : opts;
+  const aborted = (): boolean => o.signal?.aborted === true;
+  if (aborted()) return fail('ABORTED', 'scan aborted');
   if (o.client.chainId !== o.chain.chainId) return fail('CHAIN_MISMATCH', 'client chain differs from scan chain');
   if (typeof o.cursor.nextBlock !== 'bigint' || o.cursor.nextBlock < 0n ||
       (o.toBlock !== undefined && (typeof o.toBlock !== 'bigint' || o.toBlock < 0n))) {
@@ -339,6 +349,7 @@ export async function fetchAnnouncements(o: FetchOptions): Promise<FetchResult> 
   const routerOnly: bigint[] = [];
 
   while (next <= end) {
+    if (aborted()) return fail('ABORTED', 'scan aborted');
     if (requests >= maxRequests || out.length >= maxLogs) {
       truncated = true;
       break;

@@ -5599,3 +5599,11 @@ claim. HOLD and OWNER DECISION rows (including #829 P04, #830 P06, #800/#821/#82
 exact-head hosted CI green on #832 before merge, local affected checks plus web build/bundle scan, independent review of
 each merged change; no stopped-product activation, deployment, live RPC or real-funds test.
 ---
+
+## Scanner RPC cancellation during reconnect and response delivery
+
+Local qualification worker f483cf. Branch qualify/scanner-cancel-edges-f483cf, on current-main 1556904e plus existing scanner donor 849941ac (combined tree 3048db09). Own only the local follow-up in packages/chain-adapters/src/rpc.ts and a new rpc.cancellationBoundary.test.ts. A canceled read must not send a retry after chain revalidation or return a response that became ready as cancellation occurred. Also verify that the optional opening signal cancels the initial chain handshake without binding the returned client and that cancellation suppresses disagreement backoff. No remote ownership transfer.
+
+## Custom scanner endpoint opening cancellation — 2026-12-04
+
+Worker: Codex privacy qualification, local branch `qualify/custom-scan-handshake-f483cf`, base `adeff3b90f8355485a0e1f4ca9094cb8e34495c5`. Scope: the custom-endpoint opening call in `apps/web/src/lib/scanPrivacy.ts` and its `scanPrivacy.clients.test.ts` regressions. Bind only the chain-identity handshake to the scanner signal. Verify no submission if already cancelled, prompt termination of a pending handshake, and continued usability of the verified base client after a later cancellation. The integration lead owns the adapter option separately. Cached app and secondary client opens, existing donor owners and deployment remain outside this claim.
