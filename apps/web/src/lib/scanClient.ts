@@ -686,8 +686,8 @@ export async function runScan(params: ScanParams): Promise<{ readonly matches: r
       if (!res.truncated) break;
     }
   } catch (e) {
-    // Cancel while a reply was pending: return what was found so far.
-    if (e !== ABORTED) throw e;
+    // Cancel can interrupt a worker reply or a scoped RPC. Return what was found so far.
+    if (e !== ABORTED && !(p.signal.aborted && e instanceof ChainAdapterError && e.code === 'ABORTED')) throw e;
   } finally {
     p.signal.removeEventListener('abort', stopWorker);
     try { stopWorker(); } finally { zeroizeBytes(p.viewingKey); }

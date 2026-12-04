@@ -5617,3 +5617,15 @@ in `apps/web/src/lib/wallet.disclosure.test.ts`, and this claim.
 Acceptance: a cancelled connection dispatches no further provider reads after the
 chain switch or its first verification read. A live connection still verifies the
 switch and selected account. Test with a local mock provider.
+
+## Scanner checkpoint cancellation result — 2026-12-04
+
+Worker: Codex browser qualification. Local branch `fix/scan-stop-browser-854-20261204`,
+base #854 head `db0eab1ac303e3fcfeced3f0e12fbfe30716f317`. Own cancellation
+classification in `apps/web/src/lib/scanClient.ts` and regressions in
+`apps/web/src/lib/scanClient.checkpoint.test.ts`. No overlap with the adapter,
+custom endpoint opening, or payment export owners. The existing browser fixture
+remains the acceptance check. A cancelled scan returns published verified matches,
+leaves the interrupted checkpoint unwritten, and permits reauthenticated export
+through its distinct base client. Verify with local synthetic RPC and browser
+fixtures. Remote branch ownership, hosted gates, and deployment are unchanged.
