@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-integration-lock/1",
-  "status": "held",
+  "status": "released",
   "owner": "claude-keen-babbage-gklp72",
   "token": "256486e0b8bb2ad08fc2ab2c3d805ef3",
   "generation": 80,
@@ -9,5 +9,8 @@
   "heartbeat_at": "2026-12-03T11:28:34.000Z",
   "expires_at": "2026-12-03T14:28:34.000Z",
   "transport": "git-ref-nonforce-cas",
-  "purpose": "owner-authorized consolidation (2026-12-03): repair main CI via #827, batch-integrate qualified open PRs through integration branch nodata/keen-babbage-gklp72"
+  "purpose": "owner-authorized consolidation (2026-12-03): repair main CI via #827, batch-integrate qualified open PRs through integration branch nodata/keen-babbage-gklp72",
+  "released_at": "2026-12-04T06:00:06.000Z",
+  "released_by": "codex-ghostpay-f483cf413900",
+  "release_authority": "Repository owner confirmed that claude-keen-babbage-gklp72 stopped and explicitly authorized releasing generation 80 and acquiring a successor lease for qualified merges. Observed main 1556904e770c8320edf888e0f9027cb7365281c5."
 }
