@@ -5600,6 +5600,16 @@ exact-head hosted CI green on #832 before merge, local affected checks plus web 
 each merged change; no stopped-product activation, deployment, live RPC or real-funds test.
 ---
 
+## Wallet cancellation during chain-switch verification — 2026-12-04
+
+Worker: Codex payment. Branch: `fix/wallet-cancel-chain-switch-readback-20261204`.
+Base: `1556904e770c8320edf888e0f9027cb7365281c5`.
+Owned paths: post-switch verification in `apps/web/src/lib/wallet.ts`, its regression
+in `apps/web/src/lib/wallet.disclosure.test.ts`, and this claim.
+Acceptance: a cancelled connection dispatches no further provider reads after the
+chain switch or its first verification read. A live connection still verifies the
+switch and selected account. Test with a local mock provider.
+
 ## F18 dormant application integration — December 3, 2026 Pacific
 
 - Coordinator: Codex `/root`, branch `feat/f18-dormant-app-integration`, base `1556904e770c8320edf888e0f9027cb7365281c5`. D05 ancestor `db544fa5e2e28129d6e8e53bb293d72dc08b8c02` and full specification `5c0f12c5d3373d81ab3fda9095bc3c64b8bd777a` are preserved.
