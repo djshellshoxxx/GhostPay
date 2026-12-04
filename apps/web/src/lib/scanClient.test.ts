@@ -1032,6 +1032,51 @@ describe('announcement spam and a second RPC (L4-01, L3-F2)', () => {
     expect((onCheckpoint.mock.calls.at(-1) as unknown[] | undefined)?.[3]).toEqual([120n]);
   });
 
+  it.each([
+    { outcome: 'recovers', recovers: true },
+    { outcome: 'stays unavailable', recovers: false },
+  ])('keeps history unchecked when the second RPC head $outcome after a replay failure', async ({ recovers }) => {
+    const s = setup();
+    const payment = makeLog({ announcer: FAKE_ANNOUNCER, metaAddress: encodeMetaAddress(s.keys), block: 2450, index: 0, caller: FAKE_ROUTER });
+    const logs = [...s.logs, payment.log];
+    const primary = chainWith(2600, logs);
+    const secondary = chainWith(2600, logs);
+    const getSecondaryLogs = vi.fn(secondary.getLogs);
+    const failure = new ChainAdapterError('RPC_FAILURE', 'temporary head lookup failure');
+    const blockNumber = vi.fn(() => recovers ? secondary.blockNumber() : Promise.reject(failure)).mockRejectedValueOnce(failure);
+    const onCheckpoint = vi.fn<NonNullable<Parameters<typeof runScan>[0]['onCheckpoint']>>(() => Promise.resolve());
+    const onUnresolvedEvidence = vi.fn(() => Promise.resolve());
+    const replayBlocks = [120n, 2100n];
+    const result = await scan(s, {
+      client: primary, secondaryClient: { ...secondary, blockNumber, getLogs: getSecondaryLogs }, replayBlocks,
+      replayExpected: [{ blockNumber: 120n, id: `${blockHash(120)}:100` }, { blockNumber: 2100n, id: `${blockHash(2100)}:103` }],
+      cursor: { nextBlock: 2400n, last: { number: 2399n, hash: blockHash(2399) as Hex } }, onCheckpoint, onUnresolvedEvidence,
+    });
+
+    expect(new Set(result.unreplayedBlocks)).toEqual(new Set(replayBlocks));
+    expect(onUnresolvedEvidence).not.toHaveBeenCalled();
+    if (recovers) {
+      expect(result.discrepancies).toEqual([]);
+      expect(result.cursor.nextBlock).toBe(2601n);
+      const verifiedPayment = { stealthAddress: payment.stealthAddress, receipt: 'verified' };
+      expect(result.matches).toMatchObject([verifiedPayment]);
+      expect(getSecondaryLogs.mock.calls.some(([filter]) => filter.address?.toLowerCase() === FAKE_ANNOUNCER.toLowerCase() &&
+        filter.fromBlock === 2400n && filter.toBlock === 2600n)).toBe(true);
+      expect(getSecondaryLogs.mock.calls.every(([filter]) => filter.fromBlock >= 2400n)).toBe(true);
+      expect(onCheckpoint.mock.lastCall?.[0]).toEqual({ nextBlock: 2501n, last: { number: 2500n, hash: blockHash(2500) } });
+      expect(new Set(onCheckpoint.mock.lastCall?.[3])).toEqual(new Set(replayBlocks));
+      expect(onCheckpoint.mock.lastCall?.[1]).toMatchObject([verifiedPayment]);
+    } else {
+      expect(blockNumber).toHaveBeenCalledTimes(2);
+      expect(result.discrepancies.map((d) => d.kind)).toEqual(['secondary_error']);
+      expect(result.cursor.nextBlock).toBe(2400n);
+      expect(result.matches).toEqual([]);
+      expect(primary.calls).toEqual([]);
+      expect(getSecondaryLogs).not.toHaveBeenCalled();
+      expect(onCheckpoint).not.toHaveBeenCalled();
+    }
+  });
+
   it('replays only saved observations and does not charge them to the new-page match budget', async () => {
     const s = setup();
     const extra = makeLog({ announcer: FAKE_ANNOUNCER, metaAddress: encodeMetaAddress(s.keys), block: 120, index: 7, caller: OTHER });
