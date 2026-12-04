@@ -1041,7 +1041,7 @@ describe('announcement spam and a second RPC (L4-01, L3-F2)', () => {
     const logs = [...s.logs, payment.log];
     const primary = chainWith(2600, logs);
     const secondary = chainWith(2600, logs);
-    const getSecondaryLogs = vi.fn(secondary.getLogs);
+    const getSecondaryLogs = vi.fn(secondary.getLogs.bind(secondary));
     const failure = new ChainAdapterError('RPC_FAILURE', 'temporary head lookup failure');
     const blockNumber = vi.fn(() => recovers ? secondary.blockNumber() : Promise.reject(failure)).mockRejectedValueOnce(failure);
     const onCheckpoint = vi.fn<NonNullable<Parameters<typeof runScan>[0]['onCheckpoint']>>(() => Promise.resolve());
