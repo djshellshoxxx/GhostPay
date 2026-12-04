@@ -31,6 +31,6 @@ MH-ID-1 (per-invoice keys) and MH-ID-2 (per-chain keys) need deterministic steal
   - the absence of a salt;
   - the seed length of 32 to 64 bytes and the refusal of a seed that repeats one byte;
   - whether to derive the scalars directly rather than through the test hook.
-  
+
   Moving to direct scalar derivation would be a new derivation version with new vectors.
 - Linkability is the same as in the catalogue. `long-lived` signers link every invoice. `per-invoice` signers break buyers' pinned-signer trust. Per-chain keys are shared by every invoice that uses them on that chain.

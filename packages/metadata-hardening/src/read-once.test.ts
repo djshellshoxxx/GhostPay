@@ -79,4 +79,3 @@ describe('publicKeyHex hexes the intrinsic bytes', () => {
     expect(publicKeyHex(k as never)).toBe(hex);
   });
 });
-

@@ -98,4 +98,3 @@ Run in `packages/metadata-hardening` unless noted.
   - No cryptographer review of `derive.ts`.
   - The package is not wired into any app.
 - **Merge:** per `docs/engineering/PR_CONSOLIDATION_LEDGER_20261203.md`, #813 is W-A "finish-then-merge", and the consolidation lead holds the integration lease. The merge needs green hosted CI on the exact head and either the lead or the owner's go; the PR records the outcome.
-

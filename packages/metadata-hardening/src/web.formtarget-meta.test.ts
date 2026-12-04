@@ -56,4 +56,3 @@ describe('findUnsafeAnchors: a character reference in a meta name fails closed',
     expect(findUnsafeAnchors('<meta name="&#114;eferrer" content="">')).toEqual([]);
   });
 });
-
