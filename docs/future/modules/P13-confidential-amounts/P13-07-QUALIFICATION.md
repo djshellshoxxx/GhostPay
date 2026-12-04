@@ -74,6 +74,11 @@ single-threaded WASM). No network route to Zama or Sepolia.
   hash-checked and encrypts with a proof; Node verifies and decrypts the browser's output. Real verification refuses
   a wrong user, wrong contract, wrong chain, wrong public key, a tampered proof and a truncated proof. Egress was
   loopback only. **The network CRS has capacity 2048, so proof cost on Sepolia will differ. This is not A01 evidence.**
+  Recorded run, single-threaded: WASM init 28 ms. Node encrypt+prove of one u64: 10.5 to 11.7 s (3 runs). Local
+  verify+expand+decrypt: 22 to 26 s (the coprocessor role; local server key 5.4 s). Local CRS generation: 52 s.
+  Node RSS peak: 354 MB. Chromium: fetch, hash-check and init of the pinned WASM took 64 ms; encrypt+prove took 7.8 s.
+  The JS heap reading of 3.5 MB excludes WASM linear memory. Sizes: local public key 33,018 B, 64-bit CRS 3.43 MB,
+  proven list 18,794 B.
 
 ## Qualification gaps (explicit)
 
