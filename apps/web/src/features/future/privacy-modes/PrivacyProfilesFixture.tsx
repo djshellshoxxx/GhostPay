@@ -1,4 +1,4 @@
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { Fragment, useState, type FormEvent, type ReactNode } from 'react';
 import { Field, Notice } from '../../../components/Common';
 import { PrivacyProfileEditor } from './PrivacyProfileEditor';
 import {
@@ -41,17 +41,19 @@ export default function PrivacyProfilesFixture(): ReactNode {
         <option value="seller">Seller</option>
       </select>}
     </Field>
-    <PrivacyProfileEditor key={role} state={active} binding={binding} onStateChange={update} />
-    <form key={role} onSubmit={importText}>
-      <Field label="Import fixture preferences" hint="Use a synthetic version 1 or version 2 preference record.">
-        {(id, description) => <textarea id={id} name="privacy-profile" aria-describedby={description} rows={3} required
-          defaultValue={active.rejected?.original} spellCheck={false} autoComplete="off" />}
-      </Field>
-      <button className="btn" type="submit">Review imported preferences</button>
-      {active.rejected !== null && <Notice kind="error">
-        <p>Import rejected. Your entered text remains available and your reviewed preferences are unchanged.</p>
-        <ul>{[...new Set(active.rejected.errors.map(error => error.code))].map(code => <li key={code}>{code}</li>)}</ul>
-      </Notice>}
-    </form>
+    <Fragment key={role}>
+      <PrivacyProfileEditor state={active} binding={binding} onStateChange={update} />
+      <form onSubmit={importText}>
+        <Field label="Import fixture preferences" hint="Use a synthetic version 1 or version 2 preference record.">
+          {(id, description) => <textarea id={id} name="privacy-profile" aria-describedby={description} rows={3} required
+            defaultValue={active.rejected?.original} spellCheck={false} autoComplete="off" />}
+        </Field>
+        <button className="btn" type="submit">Review imported preferences</button>
+        {active.rejected !== null && <Notice kind="error">
+          <p>Import rejected. Your entered text remains available and your reviewed preferences are unchanged.</p>
+          <ul>{[...new Set(active.rejected.errors.map(error => error.code))].map(code => <li key={code}>{code}</li>)}</ul>
+        </Notice>}
+      </form>
+    </Fragment>
   </>;
 }

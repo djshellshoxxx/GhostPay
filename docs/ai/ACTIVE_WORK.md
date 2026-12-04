@@ -5615,3 +5615,9 @@ switch and selected account. Test with a local mock provider.
 - Coordinator: Codex `/root`, branch `feat/f18-dormant-app-integration`, base `1556904e770c8320edf888e0f9027cb7365281c5`. D05 ancestor `db544fa5e2e28129d6e8e53bb293d72dc08b8c02` and full specification `5c0f12c5d3373d81ab3fda9095bc3c64b8bd777a` are preserved.
 - Own `apps/web/src/features/future/privacy-modes/**`, the opt-in Settings fixture wiring, and bounded configuration validation in the standalone package. Shared files and remote operations stay with the coordinator. Package source remains with its existing owners.
 - Acceptance: deterministic local editing and review, strict migration without restored authorization, testnet fixture coverage and no beta activation, external operations, fee policy or payment authority. A hosted merge requires current CI, independent review and legitimate integration ownership.
+
+## F18 qualification and persistence follow-up — December 3, 2026 Pacific
+
+- Coordinator: Codex `/root` on the existing #855 candidate at `d42e50180a39f3d6ad0775d574c104b75b20dcce`. Own the native fixture runner, static exclusion assertion, associated CI step, root lockfile and this claim. Keep the default and static release boundary closed.
+- `/root/parity` owns `packages/privacy-pipeline/src/chainRules.test.ts`, its development manifest, and rule-parity documentation. Check every declared chain refinement against canonical profile policy without changing runtime rule authorities.
+- `/root/storage_review` owns the dormant `profileStorage.ts` port and its test under `apps/web/src/features/future/privacy-modes/`. Exercise authenticated binding, ciphertext-only atomic revision updates and stale-session rejection. Production vault keys and browser storage integration remain distinct acceptance.

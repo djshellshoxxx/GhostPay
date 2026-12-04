@@ -201,3 +201,31 @@ suites on the PR's exact head. Then complete the remaining matrix against review
 provider ports and encrypted role-scoped storage while keeping D01's release
 boundary closed. Legitimate integration ownership, current CI, independent native
 QA, and post-merge verification are pending.
+
+### #855 qualification and persistence follow-up
+
+- A native Chromium 158.0.8127.0 run of
+  `node scripts/test-f18-fixture.mjs` (from `apps/web`) passed the loopback
+  opt-in Settings journey, including role changes, import, keyboard review,
+  cancellation, blocked initial Shielded and Maximum, and zero external HTTP,
+  WebSocket or wallet calls. The runner is part of the full CI browser job.
+  Normal full and lean accessibility tests assert the fixture is absent.
+- Native verification exposed a Node-only PIR export in development, duplicate
+  sibling keys across role changes, and a multiline CSP tag missed by the
+  development HTML transform. The fixes prebundle the scan dependency only in
+  fixture mode, remount one keyed role fragment, and recognize the multiline tag
+  only during serve. Full and lean static fixture-mode builds excluded the fixture
+  strings and retained the CSP tag.
+- PL-7 now checks all 19 mapped refinements against canonical privacy-profiles
+  rules. All 767 pipeline tests passed with coverage of 99.34% statements,
+  97.07% branches, 99.70% functions and 99.50% lines. Typecheck, lint and build
+  passed. Full projection parity remains open: the pipeline still defaults to
+  permit-sponsored exit gas, while the canonical catalogue defaults to buffer.
+  Existing pipeline defaults and Shielded D05 behavior are preserved.
+- The dormant storage port passed seven focused tests using test-only real
+  authenticated encryption. It binds ciphertext to profile, account, role and
+  opaque slot; rejects stale sessions; checks the previously read ciphertext
+  in one compare-and-swap; and restores preferences without consent. Targeted
+  lint passed. The port has no production credential, nonce policy or browser
+  store binding. Authenticated older ciphertext rollback and a revocation after
+  durable commit require separate design and acceptance.

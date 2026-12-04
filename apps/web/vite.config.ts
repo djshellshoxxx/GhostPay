@@ -66,7 +66,11 @@ export default defineConfig({
       name: 'ghostpay-f18-fixture',
       apply: 'serve',
       config: (_config, { mode }) => mode === 'f18-fixture'
-        ? { define: { __GHOSTPAY_F18_FIXTURE__: 'true' } }
+        ? {
+          define: { __GHOSTPAY_F18_FIXTURE__: 'true' },
+          // Prebundle browser scan dependencies so the unused PIR Node server export is tree-shaken.
+          optimizeDeps: { include: ['@ghostpay/scan-source'] },
+        }
         : undefined,
     },
     ...localBuildProfilePlugins(profileOptions),
@@ -93,7 +97,7 @@ export default defineConfig({
       name: 'ghostpay-dev-without-meta-csp',
       apply: 'serve',
       transformIndexHtml: (html: string): string =>
-        html.replace(/<meta http-equiv="Content-Security-Policy"[^>]*>/, ''),
+        html.replace(/<meta\s+http-equiv="Content-Security-Policy"[^>]*>/, ''),
     },
   ],
   base: './',

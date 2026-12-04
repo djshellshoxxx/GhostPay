@@ -1,3 +1,4 @@
+import { CHAIN_RULES as PROFILE_CHAIN_RULES, RULES as PROFILE_RULES } from '@ghostpay/privacy-profiles';
 import { describe, expect, it } from 'vitest';
 import { analyze } from './analyze.js';
 import { CHAIN_RULES, evalPred, matchRule, type RuleEnv, type StepView } from './chainRules.js';
@@ -291,8 +292,28 @@ describe('CHAIN_RULES positive and negative (PL-10)', () => {
 describe('severity of rules and PL-7 (chain rule at least as strict as the profile rule)', () => {
   const chainRank = { none: 0, warn: 1, ack: 2, block: 3 } as const;
   const profRank = { warn: 1, ack: 2, error: 3 } as const;
+
+  it('preserves the canonical chain-to-profile refinements', () => {
+    for (const canonical of PROFILE_CHAIN_RULES) {
+      if (canonical.profileRule === undefined) continue;
+      expect(CHAIN_RULES.find((rule) => rule.id === canonical.id)?.profileRule, canonical.id).toBe(
+        canonical.profileRule,
+      );
+    }
+  });
+
   for (const r of CHAIN_RULES.filter((x) => x.profileRule !== undefined)) {
-    it(`${r.id} vs ${r.profileRule ?? ''}`, () => {
+    it(`${r.id} is at least as strict as canonical ${r.profileRule ?? ''}`, () => {
+      const canonical = PROFILE_RULES.find((rule) => rule.id === r.profileRule);
+      if (canonical === undefined) throw new Error(`Unknown profile rule: ${r.profileRule ?? ''}`);
+      let minimum: keyof typeof profRank = 'error';
+      if (canonical.code === 'E_ACK_MISSING') minimum = 'ack';
+      else if (canonical.code?.startsWith('W_') ?? (canonical.kind === 'warn' || canonical.kind === 'moot'))
+        minimum = 'warn';
+      expect(chainRank[r.effect]).toBeGreaterThanOrEqual(profRank[minimum]);
+    });
+
+    it(`${r.id} is at least as strict as projected ${r.profileRule ?? ''}`, () => {
       const c = CASES.find((x) => x.id === r.id);
       const p = c === undefined ? pipe('payer', [src, s('pool.deposit'), s('pay.from-pool')]) : c.pos;
       const context = fullCtx({ testMode: false });
