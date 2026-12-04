@@ -1,7 +1,10 @@
 import { assertTestnetChain, MetadataHardeningError, requireInput } from './guard.js';
+import { findNonPlainMember, requireBigint, requireRecord } from './validate.js';
 
 /** Default bucket: 10 000 gas (spec MH-WAL-1). */
 export const DEFAULT_GAS_BUCKET = 10_000n;
+/** Largest gas estimate accepted: a block gas limit is far below 2^64. */
+const MAX_GAS = (1n << 64n) - 1n;
 
 /** Options for {@link bucketGasLimit}. */
 export interface GasBucketOptions {
@@ -17,30 +20,72 @@ export interface GasBucketOptions {
  *
  * @remarks Monotone, result >= estimate. Hides wallet/estimator-specific padding only. Does NOT
  * hide tx type, tip pattern, nonce or payer address. Unused gas is refunded.
+ * @throws {MetadataHardeningError} `INVALID_INPUT` for a non-bigint estimate or bucket, or an
+ * estimate above 2^64 - 1.
  */
 export function bucketGasLimit(estimate: bigint, opts: GasBucketOptions): bigint {
+  requireRecord(opts, 'options');
   assertTestnetChain(opts.chainId);
-  requireInput(estimate > 0n, 'gas estimate must be positive');
+  requireBigint(estimate, 'gas estimate');
+  requireInput(estimate > 0n && estimate <= MAX_GAS, 'gas estimate must be positive');
+  if (opts.bucket !== undefined) requireBigint(opts.bucket, 'bucket');
   const bucket = opts.bucket ?? DEFAULT_GAS_BUCKET;
   requireInput(bucket >= 1n && bucket <= 1_000_000n, 'bucket out of range');
   const headroom = opts.headroomBps ?? 0;
   requireInput(Number.isInteger(headroom) && headroom >= 0 && headroom <= 10_000, 'headroom out of range');
   const padded = (estimate * BigInt(10_000 + headroom) + 9_999n) / 10_000n;
-  return ((padded + bucket - 1n) / bucket) * bucket;
+  const result = ((padded + bucket - 1n) / bucket) * bucket;
+  if (result > MAX_GAS) throw new MetadataHardeningError('LIMIT_EXCEEDED', 'gas limit exceeds 2^64 - 1');
+  return result;
 }
 
 const ALLOWED_TX_FIELDS: ReadonlySet<string> = new Set(['from', 'to', 'data', 'value', 'chainId', 'gas']);
+/**
+ * Transaction field names safe to print (JSON-RPC, EIP-1559/2930/4844/7702). Anything else is
+ * withheld: a key can be any caller text, including a secret-shaped identifier or control characters.
+ */
+const KNOWN_TX_FIELDS: ReadonlySet<string> = new Set([
+  'nonce', 'gasPrice', 'gasLimit', 'maxFeePerGas', 'maxPriorityFeePerGas', 'maxFeePerBlobGas', 'type', 'accessList', 'authorizationList',
+  'blobVersionedHashes', 'blobs', 'kzgProofs', 'input', 'chain', 'hash', 'r', 's', 'v', 'yParity', 'blockHash', 'blockNumber', 'transactionIndex',
+]);
+
 
 /**
  * MH-WAL-1 R3: a payer tx request may carry only the existing fields plus `gas`. Exotic fee
  * fields would themselves be a fingerprint.
  *
+ * @remarks Every own key (string or symbol, enumerable or not) must be an allowed field held as a
+ * plain data property, and nothing may be inherited (prototype `null` or a pristine
+ * `Object.prototype`; a polluted realm fails closed): viem reads fields by name (`nonce`,
+ * `gasPrice`, `dataSuffix`, `account`, ...), so an inherited, hidden or getter-backed field would
+ * be used although `Object.keys` never shows it. A `Proxy` can still answer reads it does not
+ * list; send the detached copy from {@link pickAllowedTxFields}, not the caller's object. The
+ * message names the first offending field only when it is a known transaction field name; any
+ * other key is "(name withheld)", so a hostile key cannot inject log lines or smuggle data into logs.
  * @throws {MetadataHardeningError} `POLICY_REJECTED` naming the first offending field.
  */
 export function assertOnlyAllowedTxFields(tx: Readonly<Record<string, unknown>>): void {
-  for (const k of Object.keys(tx)) {
-    if (!ALLOWED_TX_FIELDS.has(k)) {
-      throw new MetadataHardeningError('POLICY_REJECTED', `tx field not allowed: ${k.slice(0, 24)}`);
-    }
+  requireRecord(tx, 'transaction request');
+  const bad = findNonPlainMember(tx, ALLOWED_TX_FIELDS);
+  if (bad !== undefined) {
+    throw new MetadataHardeningError('POLICY_REJECTED', `tx field not allowed: ${typeof bad === 'string' && KNOWN_TX_FIELDS.has(bad) ? bad : '(name withheld)'}`);
   }
+}
+
+/**
+ * MH-WAL-1 R3: {@link assertOnlyAllowedTxFields}, then a frozen plain copy holding only the allowed
+ * fields that are present. Hand this copy to the wallet: each value is read exactly once, so a
+ * getter or `Proxy` cannot add a field or change a value after the check.
+ *
+ * @throws {MetadataHardeningError} `POLICY_REJECTED` as {@link assertOnlyAllowedTxFields}.
+ */
+export function pickAllowedTxFields(tx: Readonly<Record<string, unknown>>): Readonly<Record<string, unknown>> {
+  assertOnlyAllowedTxFields(tx);
+  const out: Record<string, unknown> = {};
+  for (const k of ALLOWED_TX_FIELDS) {
+    if (!Object.hasOwn(tx, k)) continue;
+    const v = tx[k];
+    if (v !== undefined) out[k] = v;
+  }
+  return Object.freeze(out);
 }

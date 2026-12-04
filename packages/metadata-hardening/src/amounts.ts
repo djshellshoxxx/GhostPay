@@ -1,4 +1,5 @@
 import { assertTestnetChain, randomBelow, requireInput, MetadataHardeningError, type RandomSource } from './guard.js';
+import { requireBigint, requireRecord, UINT256_MAX } from './validate.js';
 
 /** Result of an amount adjustment. All values in token base units. */
 export interface AdjustedAmount {
@@ -33,8 +34,12 @@ export interface RoundOptions {
  * @throws {MetadataHardeningError} `INVALID_INPUT`, `UNSUPPORTED_CHAIN`.
  */
 export function roundGross(amount: bigint, opts: RoundOptions): AdjustedAmount {
+  requireRecord(opts, 'options');
   assertTestnetChain(opts.chainId);
-  requireInput(amount > 0n, 'amount must be positive');
+  requireBigint(amount, 'amount');
+  requireInput(amount > 0n && amount <= UINT256_MAX, 'amount must be positive');
+  // A typo such as "fixed-token" must not fall through to rounding a fixed amount.
+  requireInput(opts.amountPolicyMode === 'fiat_quote' || opts.amountPolicyMode === 'fixed_token', 'unknown amount policy mode');
   requireInput(Number.isInteger(opts.maxSlippageBps) && opts.maxSlippageBps >= 0 && opts.maxSlippageBps <= 10_000, 'slippage out of range');
   const sig = opts.sigFigs ?? 3;
   requireInput(Number.isInteger(sig) && sig >= 1 && sig <= 18, 'sigFigs out of range');
@@ -44,6 +49,7 @@ export function roundGross(amount: bigint, opts: RoundOptions): AdjustedAmount {
     if (digits <= s) return { amount, surplus: 0n, sigFigsUsed: s };
     const step = 10n ** BigInt(digits - s);
     const rounded = ((amount + step - 1n) / step) * step;
+    if (rounded > UINT256_MAX) continue; // a coarser grid would overflow the token's value range
     const surplus = rounded - amount;
     if (surplus * 10_000n <= amount * BigInt(opts.maxSlippageBps)) {
       return { amount: rounded, surplus, sigFigsUsed: s };
@@ -66,26 +72,40 @@ export interface NoiseOptions {
  * in/out amount match across a sweep. Cost: direct loss to the payer (shown exactly).
  * Conflicts with MH-AMT-1 (use one).
  *
- * @throws {MetadataHardeningError} `INVALID_INPUT` when `maxBps` is outside 0..100.
+ * @throws {MetadataHardeningError} `INVALID_INPUT` when `maxBps` is outside 0..100; `LIMIT_EXCEEDED`
+ * when `amount` plus the largest possible surplus could exceed 2^256-1 (checked before drawing).
  */
 export function addAmountNoise(amount: bigint, opts: NoiseOptions, rng?: RandomSource): AdjustedAmount {
+  requireRecord(opts, 'options');
   assertTestnetChain(opts.chainId);
-  requireInput(amount > 0n, 'amount must be positive');
-  requireInput(Number.isInteger(opts.maxBps) && opts.maxBps >= 0 && opts.maxBps <= 100, 'noise bound must be 0..100 bps');
-  const max = (amount * BigInt(opts.maxBps)) / 10_000n;
+  requireBigint(amount, 'amount');
+  requireInput(amount > 0n && amount <= UINT256_MAX, 'amount must be positive');
+  const maxBps = opts.maxBps; // read once: a getter must not pass the check and then widen the bound
+  requireInput(Number.isInteger(maxBps) && maxBps >= 0 && maxBps <= 100, 'noise bound must be 0..100 bps');
+  const max = (amount * BigInt(maxBps)) / 10_000n;
+  // Decided before the draw, so the same input always fails the same way (CR-6).
+  if (amount + max > UINT256_MAX) throw new MetadataHardeningError('LIMIT_EXCEEDED', 'amount with noise could exceed uint256');
   const surplus = randomBelow(max + 1n, rng);
   return { amount: amount + surplus, surplus };
 }
 
-/** MH-AMT-2 R2: an invoice is paid when `net >= required` (noise only ever overpays). */
+/** MH-AMT-2 R2: an invoice is paid when `net >= required` (noise only ever overpays). `required` must be positive. */
 export function isPaid(net: bigint, required: bigint): boolean {
-  requireInput(net >= 0n && required >= 0n, 'amounts must be non-negative');
+  requireBigint(net, 'net amount');
+  requireBigint(required, 'required amount');
+  requireInput(net >= 0n, 'amounts must be non-negative');
+  // A zero requirement would count any payment, even none, as paid (CR-5).
+  requireInput(required > 0n, 'required amount must be positive');
   return net >= required;
 }
 
 /** MH-AMT-1 vs MH-AMT-2: pick one. */
 export function assertSingleAmountMode(opts: { rounding: boolean; noise: boolean }): void {
-  if (opts.rounding && opts.noise) {
+  requireRecord(opts, 'options');
+  const rounding: unknown = opts.rounding; // each flag read once, so the check and the decision agree
+  const noise: unknown = opts.noise;
+  requireInput(typeof rounding === 'boolean' && typeof noise === 'boolean', 'flags must be booleans');
+  if (rounding && noise) {
     throw new MetadataHardeningError('CONFLICT', 'amount rounding and amount noise cannot both be on');
   }
 }
