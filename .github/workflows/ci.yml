@@ -269,6 +269,10 @@ jobs:
       - run: npm run test:e2e --workspace @ghostpay/web
         env:
           GHOSTPAY_LOCAL_BUILD_PROFILE: ${{ matrix.profile }}
+      - name: Native dormant F18 Settings fixture
+        if: matrix.profile == 'full'
+        working-directory: apps/web
+        run: node scripts/test-f18-fixture.mjs
       - name: Native reconciliation IndexedDB check
         if: matrix.profile == 'full'
         working-directory: apps/web
