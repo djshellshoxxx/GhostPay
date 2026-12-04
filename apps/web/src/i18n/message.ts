@@ -496,7 +496,7 @@ export function pseudolocalize(src: string, variant: PseudoVariant): string {
       o += m ?? ch;
     }
     o += '·'.repeat(Math.ceil(letters * 0.4));
-    return variant === 'XB' ? `‫${o}‬` : o;
+    return variant === 'XB' ? `\u202b${o}\u202c` : o;
   };
   const map = (list: readonly Node[]): Node[] =>
     list.map((n): Node => {

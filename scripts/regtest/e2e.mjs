@@ -96,7 +96,7 @@ console.log(`payment ${payTxid} to ${spAddr.slice(0, 16)}... mined at height ${S
 // Drive the real feature code through the shim.
 const dest = await rpc('getnewaddress', ['', 'bech32'], W);
 const outFile = join(mkdtempSync(join(tmpdir(), 'ghostpay-regtest-')), 'result.json');
-const run = spawnSync('npx', ['vitest', 'run', 'src/features/btc/regtest.e2e.test.ts'], {
+const run = spawnSync('npx', ['--no', '--', 'vitest', 'run', 'src/features/btc/regtest.e2e.test.ts'], {
   cwd: resolve(ROOT, 'apps/web'),
   stdio: 'inherit',
   env: {
