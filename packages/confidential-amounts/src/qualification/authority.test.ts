@@ -149,6 +149,26 @@ describe('SessionAuthority limits and lifecycle', () => {
     expect(() => l2.checkpoint()).toThrow(expect.objectContaining({ code: 'STALE_RESULT' }));
   });
 
+  it('never grants a queued lease whose deadline passed before its timer ran', async () => {
+    let now = 0;
+    const silent: AuthorityClock = { now: () => now, setTimer: () => 0, clearTimer: () => undefined };
+    const a = new SessionAuthority({ maxQueued: 2, deadlineMs: 100 }, silent);
+    a.unlock();
+    const l1 = await a.acquire('encrypt');
+    const late = a.acquire('encrypt');
+    const fresh = (() => {
+      now = 50;
+      return a.acquire('encrypt');
+    })();
+    now = 120; // first queued request expired (deadline 100), the second (150) has not
+    l1.release();
+    expect(await code(late)).toBe('TIMEOUT');
+    const l3 = await fresh;
+    expect(l3.remainingMs()).toBe(30);
+    l3.release();
+    expect(a.stats()).toMatchObject({ timedOut: 1, active: 0, queued: 0 });
+  });
+
   it('epoch change without abort makes the lease stale', async () => {
     const a = new SessionAuthority({ maxQueued: 0, deadlineMs: 1000 }, manualClock());
     a.unlock();

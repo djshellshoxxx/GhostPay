@@ -162,6 +162,7 @@ describe('FHE key pins', () => {
   const PIN: FheKeyPin = {
     chainId: 11155111,
     relayerUrl: 'https://relayer.testnet.zama.org',
+    origins: ['https://keys.example.test'],
     publicKey: BLOB,
     crs: { ...BLOB, id: 'crs-1', url: 'https://keys.example.test/crs', capacity: 2048 },
     tfhe: '1.5.3',
@@ -175,6 +176,10 @@ describe('FHE key pins', () => {
     expect(() => assertKeyPin({ ...PIN, chainId: 1 }, 11155111)).toThrow(expect.objectContaining({ code: 'ARTIFACT_UNPINNED' }));
     expect(() => assertKeyPin({ ...PIN, crs: { ...PIN.crs!, capacity: 4096 as 2048 } }, 11155111)).toThrow(CtError);
     expect(() => assertKeyPin({ ...PIN, relayerUrl: 'http://x' }, 11155111)).toThrow(CtError);
+    // Origin limits: an empty or non-origin list, or a blob on another host, is refused.
+    for (const origins of [[], ['http://keys.example.test'], ['https://keys.example.test/path'], ['https://other.example.test']]) {
+      expect(() => assertKeyPin({ ...PIN, origins }, 11155111)).toThrow(expect.objectContaining({ code: 'INVALID_INPUT' }));
+    }
   });
 
   it('a reviewed pin yields frozen verified bytes and metadata; fetches are sequential', async () => {
@@ -225,12 +230,11 @@ describe('SDK response checks', () => {
 });
 
 describe('relayer options mapping', () => {
-  it('forces debug off and passes only the pinned fields', () => {
+  it('forces debug off and passes only the pinned fields (no retry setting: the pinned SDK ignores it)', () => {
     expect(relayerOptions(undefined)).toEqual({ debug: false });
     const k = { publicKeyBytes: { id: 'a', bytes: new Uint8Array() } } as never;
-    expect(
-      relayerOptions({ fheEncryptionKey: k, moduleVersions: { tfhe: '1.5.3', kms: '0.13.10', checkCompatibility: 'throw' }, timeout: 5, fetchRetries: 0 }),
-    ).toEqual({ debug: false, fheEncryptionKey: k, moduleVersions: { tfhe: '1.5.3', kms: '0.13.10', checkCompatibility: 'throw' }, timeout: 5, fetchRetries: 0 });
+    const pins = { fheEncryptionKey: k, moduleVersions: { tfhe: '1.5.3', kms: '0.13.10', checkCompatibility: 'throw' }, timeout: 5 } as const;
+    expect(relayerOptions({ ...pins, fetchRetries: 0 } as never)).toEqual({ debug: false, ...pins });
   });
 });
 

@@ -10,9 +10,13 @@ import { SessionAuthority } from './authority.js';
 import {
   createQualificationComposition,
   QUALIFICATION_CAPABILITIES,
+  QUALIFICATION_DISCLOSURE,
   QUALIFICATION_ONLY,
+  qualificationDisclosureDigest,
   type QualificationConfig,
 } from './composition.js';
+
+const DIGEST = await qualificationDisclosureDigest();
 
 const SEPOLIA = 11155111;
 const KEY = new Uint8Array([1, 2, 3, 4]);
@@ -21,6 +25,7 @@ const PINS: Record<number, FheKeyPin> = {
   [SEPOLIA]: {
     chainId: SEPOLIA,
     relayerUrl: 'https://relayer.testnet.zama.org',
+    origins: ['https://keys.example.test'],
     publicKey: { id: 'pk', url: 'https://keys.example.test/pk', size: 4, sha256: SHA },
     crs: { id: 'crs', url: 'https://keys.example.test/crs', size: 4, sha256: SHA, capacity: 2048 },
     tfhe: '1.5.3',
@@ -57,6 +62,7 @@ function cfg(over: Partial<QualificationConfig> = {}): QualificationConfig {
     manifest: MANIFEST,
     keyPins: PINS,
     requestTimeoutMs: 1000,
+    disclosureDigest: DIGEST,
     ...over,
   };
 }
@@ -127,6 +133,15 @@ describe('P13-07 qualification composition: construction', () => {
     expect(await code(createQualificationComposition(cfg({ chainId: 31337 }), deps))).toBe('INVALID_INPUT');
     expect(await code(createQualificationComposition(cfg({ chainId: 84532 }), deps))).toBe('CHAIN_NOT_SUPPORTED');
     expect(await code(createQualificationComposition(cfg({ requestTimeoutMs: 0 }), deps))).toBe('INVALID_INPUT');
+  });
+
+  it('requires consent to the current disclosure, which names the RPC ACL reads and the SDK retries', async () => {
+    const deps = { authority: authority(), fetch: keyFetch, port: port().make };
+    expect(await code(createQualificationComposition(cfg({ disclosureDigest: '00'.repeat(32) }), deps))).toBe('CAPABILITY_REFUSED');
+    const rpc = QUALIFICATION_DISCLOSURE.recipients.find((r) => r.who.includes('JSON-RPC'));
+    expect(rpc?.fields).toMatch(/ACL reads that pair each ciphertext handle with the user/);
+    expect(QUALIFICATION_DISCLOSURE.retries).toMatch(/429/);
+    expect(DIGEST).toMatch(/^[0-9a-f]{64}$/);
   });
 
   it('refuses while no reviewed key pin exists (shipped default) and never opens the SDK', async () => {
@@ -274,12 +289,58 @@ describe('P13-07 qualification composition: operations', () => {
     expect(await code(c.backend('encrypt').encryptAmount(encryptArgs))).toBe('ok');
   });
 
-  it('deadline: a hung SDK request times out and the session is terminated', async () => {
+  it('deadline: a hung SDK request times out; termination settles it and only then is the lease released', async () => {
     const a = authority(1, 60);
-    const { c, ctl } = await make({ encrypt: () => new Promise(() => undefined) }, a);
-    expect(await code(c.backend('encrypt').encryptAmount(encryptArgs))).toBe('TIMEOUT');
-    expect(ctl.live).toBe(0);
+    let rejectOnTerminate: ((e: Error) => void) | undefined;
+    const p = port({ encrypt: () => new Promise((_, rej) => (rejectOnTerminate = rej)) });
+    const c = await createQualificationComposition(cfg(), { authority: a, fetch: keyFetch, port: p.make });
+    const pending = c.backend('encrypt').encryptAmount(encryptArgs);
+    await new Promise((r) => setTimeout(r, 5));
+    expect(a.stats().active).toBe(1);
+    expect(await code(pending)).toBe('TIMEOUT');
+    expect(p.ctl.live).toBe(0); // terminated
+    expect(a.stats().active).toBe(1); // underlying request not settled yet
+    rejectOnTerminate?.(new Error('terminated'));
+    await new Promise((r) => setTimeout(r, 0));
     expect(a.stats().active).toBe(0);
+  });
+
+  it('cancelled during lazy SDK init: the lease stays held until the underlying work settles (no second instance)', async () => {
+    const a = authority(1, 80);
+    let settle: (() => void) | undefined;
+    const started: number[] = [];
+    const p = port({
+      encrypt: () => {
+        started.push(Date.now());
+        return new Promise((res) => (settle = () => res({ handle: HANDLE(), inputProof: '0xbeef' })));
+      },
+    });
+    const c = await createQualificationComposition(cfg(), { authority: a, fetch: keyFetch, port: p.make });
+    const ctl = new AbortController();
+    const first = c.backend('encrypt', ctl.signal).encryptAmount(encryptArgs);
+    await new Promise((r) => setTimeout(r, 5));
+    ctl.abort();
+    expect(await code(first)).toBe('CANCELLED');
+    const second = c.backend('encrypt').encryptAmount(encryptArgs);
+    expect(await code(second)).toBe('TIMEOUT'); // queued behind the unsettled work, never ran beside it
+    expect(started).toHaveLength(1);
+    expect(p.ctl.maxLive).toBe(1);
+    settle?.();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(a.stats().active).toBe(0);
+    expect(await code(c.backend('encrypt').encryptAmount(encryptArgs))).toBe('TIMEOUT'); // hung fake again, lease reusable
+  });
+
+  it('validates decrypt handles before any request is sent', async () => {
+    const { c, ctl } = await make();
+    const signer = makeSigner();
+    expect(await code(c.backend('user-decrypt').userDecrypt({ chainId: SEPOLIA, contract: TOKEN, handle: HANDLE(1n), signer }))).toBe('RESPONSE_INVALID');
+    expect(await code(c.backend('user-decrypt').userDecrypt({ chainId: SEPOLIA, contract: TOKEN, handle: HANDLE(BigInt(SEPOLIA), 0), signer }))).toBe(
+      'RESPONSE_INVALID',
+    );
+    expect(await code(c.backend('public-decrypt').finalizeUnwrap({ chainId: SEPOLIA, token: TOKEN, requestId: HANDLE(1n) }))).toBe('RESPONSE_INVALID');
+    expect(ctl.calls).toHaveLength(0);
+    expect(ctl.live).toBe(0);
   });
 
   it('hung SDK init: caller times out, the lease stays held (no second SDK instance) until init settles', async () => {

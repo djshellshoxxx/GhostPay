@@ -30,10 +30,10 @@ CT-1 (Zama) adapter as the candidate path. **That choice is not a protocol appro
 | File | Responsibility |
 |---|---|
 | `src/backends/zama-artifacts.ts` | SDK provenance (versions, lockfile integrity, TFHE/TKMS WASM size and sha256). FHE key/CRS pins (`null` = unreviewed, so refused). `fetchPinnedBlob` sends a GET with no redirect, no credentials, no referrer and no cache. It reads exactly the pinned size (one byte over or under is refused) and checks sha256. Errors carry fixed messages. `assertSdkHandle` checks the chain, `euint64` type, version and non-computed index. `assertInputProof` has a 64 KiB bound. |
-| `src/backends/zama-sdk.ts` | Passes `fheEncryptionKey` (verified bytes), pinned `moduleVersions` with `checkCompatibility: 'throw'`, `timeout`, `fetchRetries` and `debug: false` to the SDK relayer. Passes `signal`/`timeout` on each request. |
+| `src/backends/zama-sdk.ts` | Passes `fheEncryptionKey` (verified bytes), pinned `moduleVersions` with `checkCompatibility: 'throw'`, `timeout` and `debug: false` to the SDK relayer. Passes `signal`/`timeout` on each request. No retry setting: the pinned SDK does not forward one (Q-REQ-1). |
 | `src/backends/zama.ts` | `ZamaSession` methods accept `ZamaRequestOptions` (`signal`, `timeout`). |
 | `src/qualification/authority.ts` | `SessionAuthority`: one lease per unlocked session (one SDK instance from open to close), a bounded FIFO queue (max 64), deadline at most 10 min, epoch bump on lock/unlock. An aborted lease stays held until released, so a second SDK instance never starts beside it. |
-| `src/qualification/composition.ts` | `createQualificationComposition` requires the `QUALIFICATION_ONLY` marker. It refuses mainnet, the local mock and unpinned keys, and snapshots and freezes the config before the first await. It downloads and verifies the key under a lease and returns a `ZamaBackend` (manifest checks) over a `GuardedZamaPort` (lease, races each SDK call against the lease signal, checks every result, closes the SDK on abort, holds the lease through an uncancellable SDK init). `requestTransportIsolation()` always throws `CAPABILITY_REFUSED`. |
+| `src/qualification/composition.ts` | `createQualificationComposition` requires the `QUALIFICATION_ONLY` marker and a `disclosureDigest` equal to the digest of `QUALIFICATION_DISCLOSURE` (consent to the recipient/field list below; it identifies what was shown, not proof a person read it). Lease release waits until the session is closed **and** every underlying SDK call (open and each request) has settled, because the SDK initialises lazily on the first request. Decrypt handles are checked before any request. It refuses mainnet, the local mock and unpinned keys, and snapshots and freezes the config before the first await. It downloads and verifies the key under a lease and returns a `ZamaBackend` (manifest checks) over a `GuardedZamaPort` (lease, races each SDK call against the lease signal, checks every result, closes the SDK on abort, holds the lease through an uncancellable SDK init). `requestTransportIsolation()` always throws `CAPABILITY_REFUSED`. |
 | `qualification/tfhe-local.mjs` | Local real-crypto workload (below). |
 
 Not exported (`src/qualification/boundary.test.ts`). The Pages bundle exclusion of `confidential-amounts` and
@@ -45,8 +45,8 @@ Not exported (`src/qualification/boundary.test.ts`). The Pages bundle exclusion 
 |---|---|---|
 | Zama relayer `https://relayer.testnet.zama.org` | Client IP and timing, `zama-sdk-name`/`zama-sdk-version` headers (sent even with `telemetry: false`). Input proof: ciphertext, ZK proof, contract and user address, chain. User decrypt: stealth address, handles, contract addresses, EIP-712 permit signature, transport public key. Public decrypt: handle. | Input-proof attestation, user and public decryption |
 | Threshold KMS / gateway (behind the relayer) | Decryption requests: handles, user address, re-encryption public key | Decryption |
-| Configured JSON-RPC (`rpcUrl`) | IP, timing, on-chain reads of the protocol/key version (ACL, KMS verifier, input verifier) | SDK init |
-| Key host (pinned URLs) | IP and timing (no cookies or referrer). Only when pins exist; the SDK's own `v2/keyurl` lookup is replaced by the pinned key. | Encryption key and CRS |
+| Configured JSON-RPC (`rpcUrl`) | IP, timing, on-chain reads of the protocol/key version (ACL, KMS verifier, input verifier) at SDK start. **During user decryption: ACL `persistAllowed` reads that pair each ciphertext handle with the user (stealth) address and with the contract address** (`@fhevm/sdk` `checkPersistAllowed`). | SDK init, user decryption |
+| Key host (pinned URLs, restricted to the pin's explicit `origins`) | IP and timing (no cookies or referrer). Only when pins exist; the SDK's own `v2/keyurl` lookup is replaced by the pinned key. | Encryption key and CRS |
 
 The SDK exposes no fetch/transport hook for relayer requests, so per-job Tor/circuit isolation cannot be applied from
 the page. It is refused. A callback or an ordinary HTTP connection is not isolation evidence, and no hosted proxy was
@@ -88,12 +88,19 @@ single-threaded WASM). No network route to Zama or Sepolia.
   fresh page/process. Whether the SDK still calls `v2/keyurl` when a key is supplied was not observed at runtime.
 - **Q-ART-3** The SDK checks its bundled WASM internally, and the lockfile pins the package. The browser build's
   emitted WASM/worker assets are not yet hash-checked by a GhostPay build step.
-- **Q-INIT-1** SDK init (protocol-version reads, key import, WASM load) takes no signal or timeout and memoizes a
-  rejected init. The composition rejects the caller at the deadline and holds the lease until init settles.
+- **Q-INIT-1** SDK init (protocol-version reads, key import, WASM load) runs lazily on the first request, takes no
+  signal or timeout and memoizes a rejected init. The composition rejects the caller at the deadline, closes
+  (terminates) the SDK and holds the lease until every underlying call has settled. If termination does not settle
+  it, the lease stays held and later requests time out in the queue. Corrected after the 2026-12-04 review: the first
+  version released the lease on close even with a request unsettled.
 - **Q-NET-1** Per-job transport isolation is refused (no SDK hook). Live egress, redirect and caching behaviour against
   the relayer/KMS/RPC is unmeasured.
-- **Q-REQ-1** `fetchRetries: 0` avoids automatic HTTP resubmission. The SDK's async-job polling loop is still bounded
-  only by `timeout`. Relayer-side idempotency of input-proof requests is unknown.
+- **Q-REQ-1** Corrected after the 2026-12-04 review: `@zama-fhe/sdk` 3.7.1 forwards only `timeout` and `debug` to
+  relayer requests, so a `fetchRetries` option is silently ignored (the first version passed `0` and claimed zero
+  retries). `@fhevm/sdk` 0.13.2 defaults apply: up to 3 fetch retries on network errors, and HTTP 429 throttling is
+  retried (honouring `Retry-After`) until the request timeout. Automatic resubmission is therefore possible and is
+  disclosed, not prevented. Actual transport request counts were not measured. Relayer-side idempotency of
+  input-proof requests is unknown.
 - **Q-THREAD-1** `offloadEncrypt` and thread settings use SDK defaults. The authority serializes GhostPay requests, but
   the SDK's internal worker and WASM threads were not measured on a real session.
 

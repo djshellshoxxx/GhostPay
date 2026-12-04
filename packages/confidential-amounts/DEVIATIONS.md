@@ -127,3 +127,10 @@ Spec: `docs/future/modules/P13-confidential-amounts/SPEC.md`; record: `.../IMPLE
   `DecryptScheduler` `isolate` hook is not wired to the Zama port.
 - **P13-19 SDK key cache is process-global (Q-ART-2).** `@fhevm/sdk` 0.13.2 caches the supplied key per runtime and
   relayer URL, and the first write wins. A pinned key is only effective in a fresh page/process.
+- **P13-20 Review fixes on #853 (2026-12-04, independent AI-assisted review on `b98f80c4`).** (1) Lazy SDK init: the
+  guarded port now counts unsettled SDK work (open and each request) and releases the lease only once the session is
+  closed and that work has settled. (2) `fetchRetries` removed: the pinned SDK ignores it, and the record now says
+  that network retries and 429 throttling retries apply (Q-REQ-1). (3) The disclosure names the RPC's ACL reads that
+  pair handles with the user and contract during user decryption. The composition requires `disclosureDigest`
+  consent to that list. Also: a queued request is never granted after its deadline; decrypt handles are checked
+  before any request; key artifacts must come from the pin's explicit `origins`.

@@ -31,6 +31,8 @@ export interface FheKeyPin {
   readonly chainId: number;
   /** Disclosed relayer origin the key belongs to (key metadata; the SDK checks it against its chain config). */
   readonly relayerUrl: string;
+  /** The only HTTPS origins key artifacts may be fetched from (disclosed key hosts). Empty refuses every download. */
+  readonly origins: readonly string[];
   readonly publicKey: PinnedBlob | null;
   readonly crs: (PinnedBlob & { readonly capacity: 2048 }) | null;
   /** TFHE WASM module version the SDK must load (no on-chain auto-resolution). */
@@ -72,6 +74,7 @@ export const CT1_FHE_KEY_PINS: Readonly<Record<number, FheKeyPin>> = Object.free
   11155111: Object.freeze({
     chainId: 11155111,
     relayerUrl: 'https://relayer.testnet.zama.org',
+    origins: [],
     publicKey: null,
     crs: null,
     tfhe: '1.5.3',
@@ -91,6 +94,13 @@ export function assertKeyPin(pin: FheKeyPin | undefined, chainId: number): asser
   }
   for (const b of [pin.publicKey, pin.crs]) assertBlob(b);
   requireInput(pin.crs.capacity === 2048, 'crs capacity must be 2048');
+  requireInput(
+    Array.isArray(pin.origins) && pin.origins.length > 0 && pin.origins.every((o) => typeof o === 'string' && /^https:\/\/[a-z0-9.-]+(?::\d+)?$/.test(o)),
+    'key host origins must be explicit https origins',
+  );
+  for (const b of [pin.publicKey, pin.crs]) {
+    requireInput(pin.origins.includes(new URL(b.url).origin), 'pinned artifact url is outside the disclosed key hosts');
+  }
   requireInput(pin.relayerUrl.startsWith('https://'), 'key relayer origin must be https');
 }
 

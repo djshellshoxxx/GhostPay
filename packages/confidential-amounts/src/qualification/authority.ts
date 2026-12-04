@@ -238,9 +238,17 @@ export class SessionAuthority {
   }
 
   #next(): void {
-    if (this.#active !== undefined) return;
-    const w = this.#queue.shift();
-    if (w !== undefined) this.#grant(w);
+    while (this.#active === undefined) {
+      const w = this.#queue.shift();
+      if (w === undefined) return;
+      // The deadline timer may not have run yet: never grant a lease whose deadline has already passed.
+      if (this.#clock.now() >= w.deadlineAt) {
+        this.#timedOut += 1;
+        this.#fail(w, 'TIMEOUT');
+        continue;
+      }
+      this.#grant(w);
+    }
   }
 
   #onDeadline(w: Waiter): void {

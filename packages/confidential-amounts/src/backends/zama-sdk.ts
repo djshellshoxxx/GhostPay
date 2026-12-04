@@ -12,9 +12,10 @@ export interface ZamaRelayerPins {
   readonly moduleVersions?: { readonly tfhe: '1.5.3' | '1.6.2'; readonly kms: '0.13.10'; readonly checkCompatibility: 'throw' };
   /** Default bound for each relayer request (input proof, decryption), in ms. */
   readonly timeout?: number;
-  /** Low-level HTTP retries. P13-07 uses 0: a retried input-proof POST is an automatic resubmission. */
-  readonly fetchRetries?: number;
 }
+// No retry setting: `@zama-fhe/sdk` 3.7.1 forwards only `timeout` and `debug` from relayer options to requests, so
+// `@fhevm/sdk`'s defaults apply (3 fetch retries on network errors; HTTP 429 throttling retried with Retry-After until
+// the request timeout). P13-07 records this as Q-REQ-1 instead of claiming zero retries.
 
 /**
  * The subset of `@zama-fhe/sdk` 3.7.1 this package uses, loaded lazily (CT-SUP-1). Kept as a
@@ -81,7 +82,6 @@ export function relayerOptions(r: ZamaRelayerPins | undefined): Record<string, u
   if (r?.fheEncryptionKey !== undefined) o['fheEncryptionKey'] = r.fheEncryptionKey;
   if (r?.moduleVersions !== undefined) o['moduleVersions'] = r.moduleVersions;
   if (r?.timeout !== undefined) o['timeout'] = r.timeout;
-  if (r?.fetchRetries !== undefined) o['fetchRetries'] = r.fetchRetries;
   return o;
 }
 
