@@ -1,3 +1,37 @@
+# Shared-core privacy retention and stopped-product dormancy gate — 2026-12-02 UTC
+
+Worker: Claude Code session 01KtKj8mNK3PkvgBEf7qq7mp (lead) with read-only helper agents for row drafting.
+Branch: `audit/core-privacy-retention-20261202`, base main `0934ea094cb1db90293b74d2d1e9d9324e09a883` (#768).
+Status: **done** (code head `a3c2a9077e1aefabeafdd8c4228fee6db0ff0fdc`); evidence in
+`docs/handoffs/CORE_PRIVACY_RETENTION_20261202.md`. Draft PR only; no merge. Claim released.
+
+**Follow-up claim (2026-12-03 UTC, same worker, same branch):** W-K review items L2 and L4 only. Owned paths:
+`apps/web/scripts/localBuildProfile.mjs` (lean report marker when the exclusion-test override is honoured) and its test,
+`scripts/release/verify-release-exclusions.mjs` (refuse a marked report) and `scripts/tests/release-exclusions.test.mjs`,
+`apps/web/src/stoppedProductRoutes.test.tsx` (all ten products' hash routes), handoff note. The coordinator's
+verifier/test seam (`scripts/release/verify-core-privacy-retention.mjs`, `scripts/tests/core-privacy-retention.test.mjs`)
+is untouched. No merge of main until the lead's post-#832 ping.
+
+Owned paths: `docs/privacy/{core-privacy-retention.json,CORE_PRIVACY_RETENTION.md,stopped-product-dormancy.md}`;
+`scripts/release/{verify-core-privacy-retention.mjs,emitted-content-scan.mjs}`; `scripts/release/verify-release-exclusions.mjs`
+(content-scan wiring only); `scripts/tests/{core-privacy-retention.test.mjs,release-content-scan.test.mjs}`;
+`apps/web/scripts/stoppedProducts.mjs` (activation-flag and lean-catalog tables only);
+`apps/web/scripts/localBuildProfile.mjs` (lean activation-flag refusal and lean catalog stripping only) and its test;
+a new `apps/web/src/stoppedProductRoutes.test.tsx`; one static-check step in `.github/workflows/ci.yml`;
+`docs/handoffs/CORE_PRIVACY_RETENTION_20261202.md`; two "Not claimed" lines in `docs/GHOSTPAY_CONSOLIDATION_TRACKER.md`; this entry.
+
+Overlap: open draft #815 (`claude/modest-tesla-wzgtf3`) checks lean module presence of core mechanisms with different
+paths (`scripts/release/verify-core-retention.mjs`, `docs/release/`); left untouched and complementary.
+Not claimed: building any missing shared-core requirement (recorded as scoped follow-ups), the ten stopped products,
+contracts, dependencies, lockfile, coverage thresholds, workflow permissions.
+
+Acceptance: retention manifest covers all 26 required ids with real tests and honest status; the verifier fails closed on
+missing id, dangling path, vanished title and verified-without-evidence; the emitted-site content scan fails on planted
+product string, route and flag and passes on the real lean build; a truthy stopped-product activation flag fails the lean
+build; route test proves no stopped-product view without its flag; real runs recorded in the handoff.
+
+---
+
 # CDL branding link privacy repair — 2026-12-02
 
 Worker: ChatGPT `ef9ad3f56150`; reuse the merged `fix/static-guides-back-to-top` branch.
@@ -5459,6 +5493,10 @@ respective owners. Use disposable fixtures and record only sanitized results.
 Worker Codex origin, branch `audit/nov27-origin-87060`, base `b890a76603b924829fdbe2b4fb2c5626f0cf4e36`. Own the Pages build origin, lean manifest and wallet gates, smoke origin checks, corresponding workflow arguments, docs and regressions. Preserve the signed manifest, on-chain read-back, shared-testnet decision and explicit local fixture. Acceptance requires zero wallet requests on origin mismatch, working approved-origin payment and manifest-free demo, and an independent post-deployment origin check. Coordinate workflow hunks with the deployment archive worker.
 
 
+## GP-RETENTION-RUNNER-20261202 — fail-closed evidence adapter repair
+
+Worker: scheduled integration coordinator, 2026-12-02 12:07 UTC / 04:07 PST; existing draft #820 `audit/core-privacy-retention-20261202`, prior head `18450cd45b528c2ea576d7c106d74dbaf377a5d9`, observed main `b462329e362c6188488ccf550d769e051ee27da2`. Previous #820 owner explicitly released claim above; #815 uses different verifier/test paths. Own only `scripts/release/verify-core-privacy-retention.mjs`, `scripts/tests/core-privacy-retention.test.mjs` and this additive registry entry. Acceptance: flaky, unexpectedly passing expected-fail tests, and nonzero or unavailable runner exit status must not produce accepted evidence; regression exercises report adapter plus judge, positive control retained. No policy relaxation, stopped-product changes, dependency, workflow, deployment, or merge. Native checkout blocked by DNS; exact fetched source with synthetic report shims is only focused evidence; full native and combined qualification and independent review remain required. Conditional non-force ref claim; no integration lease acquisition.
+
 ## Shielded withdrawal recovery-scope guard — 2026-11-30 UTC
 Worker: shielded engineering continuation coordinator, isolated branch `fix/pool-withdrawal-note-scope-20261130`, base `0934ea094cb1db90293b74d2d1e9d9324e09a883`. Own only `packages/pool-sdk/src/flows.ts`, `packages/pool-sdk/src/flows.test.ts` and this additive claim. Existing six shielded PR file lists and related recovery/consolidation PRs reviewed; no overlap in these two paths. Actual fetched flows.ts blob `091c859dea05f88a18018daeec7f647b8ecee235` function executed with synthetic dependency stubs: 2/5 baseline vs 5/5 candidate. A note with unchanged commitment fields but another chain/pool can enter withdrawal preparation and yield change-note metadata inconsistent with the derivation scope. Acceptance: reject mismatched allowed/unsupported chain and wrong pool before witness/change derivation; retain same-scope behavior and address normalization; no changes to proof generation, contracts, dependencies, activation or stopped scope. Native tests and exact-head CI, genuine independent review and legitimate integration ownership required. Generation 79 held externally; no takeover or donor edits.
 
@@ -5599,6 +5637,11 @@ claim. HOLD and OWNER DECISION rows (including #829 P04, #830 P06, #800/#821/#82
 exact-head hosted CI green on #832 before merge, local affected checks plus web build/bundle scan, independent review of
 each merged change; no stopped-product activation, deployment, live RPC or real-funds test.
 ---
+
+## Exact text matches in the lean emitted-content check
+
+Worker codex-ghostpay-f483cf413900, generation 81. Existing branch audit/core-privacy-retention-20261202, base 78d198d6636e8da3324d56e43cbd5d93a3a143dc.
+Owned paths: scripts/release/emitted-content-scan.mjs and scripts/tests/release-content-scan.test.mjs. Bind each static disclosure exemption to the actual occurrence and keep approved phrases passing. Independent patch review and verified original artifact recorded at https://github.com/djshellshoxxx/GhostPay/pull/820#issuecomment-7402922559. The scheduled verifier and W-K L2/L4 claims retain their existing owners. This coordinator also owns the two whitespace-only repairs in docs/privacy/stopped-product-dormancy.md for the full candidate whitespace check.
 
 ## Wallet cancellation during chain-switch verification — 2026-12-04
 

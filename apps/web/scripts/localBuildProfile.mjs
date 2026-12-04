@@ -1,11 +1,13 @@
 // Selection/public-copy basis: GhostPay371d235; current guards add actual build evidence.
-import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, posix, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { stoppedProductForModule } from './stoppedProducts.mjs';
+import { activeStoppedFlags, stoppedProductForModule, stripStoppedCatalogMessages } from './stoppedProducts.mjs';
 
 export const PROFILE_ENV = 'GHOSTPAY_LOCAL_BUILD_PROFILE';
 export const REPORT_ENV = 'GHOSTPAY_LOCAL_MODULE_REPORT';
+/** Test-only: lets the CI lean exclusion scenario build with a stopped-product flag. Never set for a release. */
+export const ALLOW_FLAGS_ENV = 'GHOSTPAY_LEAN_EXCLUSION_TEST_ALLOW_FLAGS';
 /** Public embed SDK assets suppressed by the lean profile (exact top-level file names). */
 export const EMBED_SDK_FILES = Object.freeze(['ghostpay-embed-v1.js', 'ghostpay-embed-v2.js']);
 const HTML_ENTRY_FILES = ['index.html', 'help.html', 'privacy.html'];
@@ -215,13 +217,43 @@ export function localBuildProfilePlugins(opts) {
   }
   if (profile === 'full' && reportPath === undefined) return plugins;
   const workerEvidence = opts.workerEvidence ?? [];
+  /** Stopped-product activation flags the test-only override admitted into this lean build (normally empty). */
+  const overriddenFlags = [];
   if (profile === 'lean' && opts.worker !== true) {
+    const localeRoots = [...new Set([webRoot, existsSync(webRoot) ? realpathSync(webRoot) : webRoot].map((root) => `${root.replaceAll('\\', '/')}/locales/`))];
     plugins.push({
       name: 'ghostpay-local-lean-entry',
       enforce: 'pre',
       apply: 'build',
+      // Owner stop-work containment (AGENTS.md 2026-11-25): a truthy stopped-product activation flag from the process
+      // environment or any Vite env file (config.env) refuses the lean build instead of shipping a gated product.
+      configResolved(config) {
+        const active = activeStoppedFlags(config.env, opts.env);
+        if (active.length === 0) return;
+        const list = active.map((f) => `${f.flag} (${f.product})`).join(', ');
+        // Test-only escape hatch for the CI exclusion scenario that proves a flagged lean build still omits the
+        // product (ci.yml ghostid-native lean-with-flag). Read from the process environment only (Vite env files load
+        // VITE_* keys alone), and stripped by scripts/pages/build-pages.sh (`env -i`), so a Pages build never sees it.
+        if (opts.env[ALLOW_FLAGS_ENV] === '1') {
+          config.logger.warn(`lean exclusion test build with stopped-product activation flag(s) (${ALLOW_FLAGS_ENV}=1): ${list}. Not a release artifact.`);
+          // Recorded in the emitted lean report, so scripts/release/verify-release-exclusions.mjs refuses this output
+          // whoever built it (a manual build with the override exported cannot become release evidence).
+          overriddenFlags.push(...active.map((f) => f.flag));
+          return;
+        }
+        throw new Error(`lean build refuses stopped-product activation flag(s): ${list}`);
+      },
       resolveId(source, importer) {
         return selectAppEntry(profile, source, importer, opts.leanAppPath);
+      },
+      // Stopped-product copy in the shipped locale catalogs (apps/web/locales/*.json) is removed from the lean site.
+      // Vite ids are real paths, so a checkout reached through a symlink is matched by both spellings of the root.
+      transform(code, id) {
+        const [path, query = ''] = id.replace(/^\0/, '').replaceAll('\\', '/').split('?');
+        if (!path.endsWith('.json') || !localeRoots.some((root) => path.startsWith(root))) return undefined;
+        // Any form other than a plain JSON module import would carry the unstripped text (fails closed).
+        if (query !== '' && query !== 'import') throw new Error(`lean build cannot strip stopped-product copy from locale import ?${query}: ${path}`);
+        return { code: stripStoppedCatalogMessages(code).text, map: null };
       },
     });
   }
@@ -269,7 +301,10 @@ export function localBuildProfilePlugins(opts) {
         checkOutputModules(dest, allowed);
         publicCopied = copyPublicFiltered(opts.publicDir, dest, EMBED_SDK_FILES, true);
         checkOutputModules(dest, allowed);
-        const report = { format: 'ghostpay-lean-build/1', profile, chunks, workers: workerEvidence, publicCopied };
+        const report = {
+          format: 'ghostpay-lean-build/1', profile, chunks, workers: workerEvidence, publicCopied,
+          ...(overriddenFlags.length > 0 ? { exclusionTestOverride: [...new Set(overriddenFlags)] } : {}),
+        };
         writeFileSync(join(dest, 'ghostpay-lean-build.json'), `${JSON.stringify(report, null, 2)}\n`, { flag: 'wx', mode: 0o644 });
       }
       if (reportPath !== undefined) writeReportExclusive(reportPath, { profile, chunks, workers: workerEvidence, publicCopied });
