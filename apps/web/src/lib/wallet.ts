@@ -296,7 +296,7 @@ export async function connectWallet(
         if (e instanceof UserFacingError) throw e;
       }
       approval = undefined;
-      chainId = await readChainId(provider);
+      chainId = await readChainId(provider, check);
       check();
       if (chainId !== expectedChainId) {
         throw new UserFacingError({ key: 'error.wallet.invoiceChainMismatch', values: { chain: String(chainId), expected: String(expectedChainId) } });
