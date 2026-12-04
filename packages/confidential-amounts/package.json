@@ -20,7 +20,8 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run --coverage",
     "lint": "eslint --config ../../eslint.config.js src browser",
-    "test:browser": "node browser/run.mjs"
+    "test:browser": "node browser/run.mjs",
+    "qualify:tfhe-local": "node qualification/tfhe-local.mjs"
   },
   "dependencies": {
     "@ghostpay/invoice-schema": "0.1.0",

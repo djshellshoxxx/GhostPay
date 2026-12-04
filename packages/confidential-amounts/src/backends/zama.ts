@@ -39,22 +39,39 @@ export const CT1_INFO: CtBackendInfo = {
   whatItDoesNotHide: [...NOT_PROTECTED_KEYS],
 };
 
+/** Per-request bounds passed to the SDK (`RelayerRequestOptions`): cancellation and a request deadline in ms. */
+export interface ZamaRequestOptions {
+  readonly signal?: AbortSignal;
+  readonly timeout?: number;
+}
+
 /** One short-lived SDK session. A session bound to a stealth key must serve exactly one decrypt request (CT-DEC-1). */
 export interface ZamaSession {
   /** Encrypts a `euint64` input bound to `contractAddress` and `userAddress`. */
-  encrypt(p: { contractAddress: Address; userAddress: Address; value: bigint }): Promise<{ handle: Hex; inputProof: Hex }>;
+  encrypt(
+    p: { contractAddress: Address; userAddress: Address; value: bigint },
+    o?: ZamaRequestOptions,
+  ): Promise<{ handle: Hex; inputProof: Hex }>;
   /** User-decrypts one handle as the session's signer. */
-  decryptValue(p: { handle: Hex; contractAddress: Address }): Promise<bigint>;
+  decryptValue(p: { handle: Hex; contractAddress: Address }, o?: ZamaRequestOptions): Promise<bigint>;
   /** Public-decrypts one handle; returns the cleartext and the KMS proof for `finalizeUnwrap`. */
-  decryptPublic(handle: Hex): Promise<{ cleartext: bigint; decryptionProof: Hex }>;
+  decryptPublic(handle: Hex, o?: ZamaRequestOptions): Promise<{ cleartext: bigint; decryptionProof: Hex }>;
   /** Releases workers and key material. Must be called when done. */
   close(): void;
 }
 
 /** Opens {@link ZamaSession}s. The default implementation wraps `@zama-fhe/sdk`; tests inject fakes. */
 export interface ZamaSdkPort {
-  /** Opens a session. `stealthKey` (if given) is the signer of user-decrypt permits. */
-  open(o: { chainId: number; stealthKey?: Hex }): Promise<ZamaSession>;
+  /**
+   * Opens a session. `stealthKey` (if given) is the signer of user-decrypt permits. `fence` (if given) is called before
+   * every JSON-RPC request and every signature the SDK makes, and throws to stop the step (P13-07 lease checks).
+   */
+  open(o: { chainId: number; stealthKey?: Hex; fence?: () => void }): Promise<ZamaSession>;
+  /**
+   * Optional check of a non-zero ciphertext handle (chain, type, version) before the stealth key is unsealed or a
+   * session is opened. Throws to refuse the handle.
+   */
+  checkHandle?(handle: Hex): void;
 }
 
 /**
@@ -162,6 +179,7 @@ export class ZamaBackend implements ConfidentialBackend {
     const contractAddress = parseAddress(p.contract, 'contract');
     parseAddress(p.signer.address, 'signer');
     if (BigInt(p.handle) === 0n) return 0n;
+    this.#port.checkHandle?.(p.handle);
     return p.signer.withKey((key) =>
       withSession(
         this.#port,
@@ -195,6 +213,7 @@ export class ZamaBackend implements ConfidentialBackend {
     assertHandle(p.requestId, 'requestId');
     const token = parseNonZeroAddress(p.token, 'token');
     assertManifestToken(entry, token);
+    this.#port.checkHandle?.(p.requestId);
     return withSession(
       this.#port,
       { chainId: p.chainId },

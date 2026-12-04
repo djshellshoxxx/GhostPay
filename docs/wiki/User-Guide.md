@@ -1,5 +1,12 @@
 # User Guide — static Pages client (draft)
 
+## Current status (2026-12-03)
+
+- **Scope:** experimental, testnet-only, not audited. Lean static GitHub Pages browser beta, not a production release. No live deployment, audit or real-funds use is claimed.
+- **Not in this beta or v1.0:** GhostStore, merchant dashboard and analytics, GhostTeams, GhostID, GhostBridge P2P-Offramp, multi-chain routing beyond the approved EVM scope and device sync (stopped or deferred); GhostTips, GhostPOS and fiat conversion (permanently archived). See [Not in this beta or v1.0](../user/README.md#not-in-this-beta-or-v10) and the [owner stop-work record](../ai/STOP_WORK_20261125.md).
+- The lean build creates fixed-token invoices only. Blockchain transactions and much of their metadata stay public.
+- The dated sections below are historical snapshots, not current status.
+
 [Home](Home.md) · [Developer Guide](Developer-Guide.md) · [Verification and Release Gates](Verification-and-Release-Gates.md)
 
 **November 16, 2026 — #177 exact-head GREEN after retry:** The newest individually qualified, still **unmerged** Pages-only [draft #177](https://github.com/djshellshoxxx/GhostPay/pull/177) at `17f681915f25441f5c38326ad718b8082495d52a` now has [application CI #43812242766](https://github.com/djshellshoxxx/GhostPay/actions/runs/43812242766) **SUCCESS (24/24 jobs)** after the single failed-job rerun. The original attempt's unrelated passphrase test shard timed out at 60 seconds; no test/KDF limit or production code was changed for the retry and its cause remains unproven. [Pages/local-Anvil #43812242782](https://github.com/djshellshoxxx/GhostPay/actions/runs/43812242782), [beta #43812242757](https://github.com/djshellshoxxx/GhostPay/actions/runs/43812242757), [hosting #43812242740](https://github.com/djshellshoxxx/GhostPay/actions/runs/43812242740) and [CLI #43812242763](https://github.com/djshellshoxxx/GhostPay/actions/runs/43812242763) also passed at the same SHA. The confirmed test-first RED and corrected `IdbTagStore.onclose` recovery are source-pinned in [Verification and Release Gates](Verification-and-Release-Gates.md). This **does not** qualify the owner #157 / staging #174 integration, external wallets, CodeQL/Sonar A, independent audit, signed testnet manifests, deploy/live smoke, real funds, release, main merge or Wiki publication. Older statements below are dated historical checkpoints.
@@ -34,6 +41,12 @@ Use a current browser with JavaScript enabled. On a shared `*.github.io` account
    **Automatic invoice matching is a local suggestion, not payment proof.** For fixed-token invoices, the client compares a verified router observation with the registered invoice’s network, asset, expected net amount and observation time. A unique match can be labelled exact *within the supplied local records*; competing invoices/payments and observations first recorded after expiry are treated as ambiguous. The chain carries no invoice reference, and even an exact suggestion does not replace independent settlement/finality checks. Imported history, invalidated observations and seller-issued receipts are not automatically treated as current payment evidence.
 5. **Receipt and recovery:** retain signed receipts **and** actual chain settlement evidence. A seller signature alone does not prove settlement. Native-coin testnet sweep/recovery is represented in the draft's local-chain acceptance; ERC-20 sweep needs externally provided gas and is **not qualified by that devnet acceptance**.
 6. **QR and imports:** use the documented invoice/payment-request/receipt/backup formats only; import must validate sizes, integrity and network identity. Do not treat QR payloads as implicit transaction authorization.
+
+## Passphrase-protected invoice links (Pages client; pre-release)
+
+When an invoice link uses the `A256GCM-PW` format ([ADR-0020](../adr/ADR-0020-passphrase-invoice-envelope.md)), the buyer is prompted for the **invoice-link passphrase** before the invoice is decrypted and reviewed. The passphrase is **not** the seller's encrypted key-backup password, and unlocking an invoice does not show that the seller is trusted, that a payment was sent or that a receipt is settled. Check the seller key against an independently trusted pin, and review network, amount and wallet transaction before approving.
+
+The passphrase is normalized with Unicode NFKC and must be at least 10 Unicode code points after normalization and at most 1,024 UTF-8 bytes (`MIN_PASSPHRASE_CHARS` / `MAX_PASSPHRASE_BYTES` in [`passphrase.ts`](../../packages/invoice-schema/src/passphrase.ts)). Share it separately from the link where possible: anyone holding both can decrypt, and a compromised browser can still expose the contents. The static client offers no password recovery. This describes source behaviour, not an approved or audited release.
 
 ## Encrypted reconciliation, local invoice links and historical backups
 

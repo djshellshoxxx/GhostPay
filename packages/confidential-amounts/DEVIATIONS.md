@@ -114,3 +114,32 @@ Spec: `docs/future/modules/P13-confidential-amounts/SPEC.md`; record: `.../IMPLE
 - **P13-16 SDK relayer snapshot (#844 review V10 LOW-1).** `createZamaSdkPort().open()` reads `relayerUrl` and `name`
   from the manifest entry once, validates that snapshot and passes only it to the SDK, so an entry changed while the
   SDK loads cannot redirect it.
+- **P13-17 P13-07 qualification adapter (2026-12-04).** Record: `docs/future/modules/P13-confidential-amounts/P13-07-QUALIFICATION.md`.
+  Status IMPLEMENTED_UNQUALIFIED for the adapter controls; BLOCKED for real execution (no approved protocol, no
+  reviewed key pin, no network route, review gate open). Added `src/backends/zama-artifacts.ts` (SDK provenance, FHE key
+  pins that are all `null`, verified pinned download, handle/proof checks) and `src/qualification/` (`SessionAuthority`,
+  `GuardedZamaPort`, `createQualificationComposition`). Neither is exported. New `CtErrorCode`s: `ARTIFACT_UNPINNED`,
+  `ARTIFACT_MISMATCH`, `RESPONSE_INVALID`, `STALE_RESULT`, `TIMEOUT`, `SESSION_LOCKED`, `CAPABILITY_REFUSED`.
+  `ZamaSession` methods take optional `{ signal, timeout }`. `createZamaSdkPort` takes optional `relayer` pins and
+  always passes `debug: false`.
+- **P13-18 Transport isolation refused.** Item 5 above stays true for 3.7.1: no SDK transport hook. The qualification
+  composition reports `perJobTransportIsolation: 'refused'` and throws `CAPABILITY_REFUSED` on request. The
+  `DecryptScheduler` `isolate` hook is not wired to the Zama port.
+- **P13-19 SDK key cache is process-global (Q-ART-2).** `@fhevm/sdk` 0.13.2 caches the supplied key per runtime and
+  relayer URL, and the first write wins. A pinned key is only effective in a fresh page/process.
+- **P13-20 Review fixes on #853 (2026-12-04, independent AI-assisted review on `b98f80c4`).** (1) Lazy SDK init: the
+  guarded port now counts unsettled SDK work (open and each request) and releases the lease only once the session is
+  closed and that work has settled. (2) `fetchRetries` removed: the pinned SDK ignores it, and the record now says
+  that network retries and 429 throttling retries apply (Q-REQ-1). (3) The disclosure names the RPC's ACL reads that
+  pair handles with the user and contract during user decryption. The composition requires `disclosureDigest`
+  consent to that list. Also: a queued request is never granted after its deadline; decrypt handles are checked
+  before any request; key artifacts must come from the pin's explicit `origins`.
+- **P13-21 Re-review fixes on #853 (2026-12-04, independent AI-assisted re-review on `61f65ec2`).** (1) Disclosure v2
+  names the RPC's ACL read during public decryption and states relayer retries as total attempts (3 = 2 further).
+  `qualificationDisclosureDigest` now covers the exact RPC URL, relayer URL and key origins, so a changed endpoint
+  needs new consent. (2) Fencing inside one operation: with `open({ fence })`, the SDK port hands the SDK one fenced
+  EIP-1193 provider (viem `retryCount: 0`; send, sign and wallet methods refused) and a local account whose EIP-712
+  signing checks the fence and whose transaction and message signing is refused. `Lease.checkpoint` also fails on an
+  elapsed deadline before its timer runs. (3) `ZamaSdkPort.checkHandle`: `ZamaBackend` checks a non-zero handle's
+  chain, type and version before unsealing the stealth key or opening a session. (4) The SDK's own relayer redirects
+  and unbounded response parsing are disclosed as Q-NET-2, not enforced.

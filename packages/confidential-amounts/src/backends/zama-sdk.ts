@@ -1,7 +1,21 @@
 import type { Hex } from 'viem';
 import { CtError, requireInput, type CtErrorCode } from '../errors.js';
 import { assertCtChain, CT1_MANIFEST, manifestForChain, type CtManifest } from '../manifest.js';
-import type { ZamaSdkPort, ZamaSession } from './zama.js';
+import type { VerifiedFheKey } from './zama-artifacts.js';
+import type { ZamaRequestOptions, ZamaSdkPort, ZamaSession } from './zama.js';
+
+/** Relayer options P13-07 sets (subset of `@zama-fhe/sdk` 3.7.1 `RelayerOptions`). */
+export interface ZamaRelayerPins {
+  /** Verified key and CRS (`loadVerifiedFheKey`); the SDK then never fetches `v2/keyurl` or the key URLs itself. */
+  readonly fheEncryptionKey?: VerifiedFheKey;
+  /** Pinned WASM module versions; `checkCompatibility: 'throw'` refuses a chain whose protocol needs another. */
+  readonly moduleVersions?: { readonly tfhe: '1.5.3' | '1.6.2'; readonly kms: '0.13.10'; readonly checkCompatibility: 'throw' };
+  /** Default bound for each relayer request (input proof, decryption), in ms. */
+  readonly timeout?: number;
+}
+// No retry setting: `@zama-fhe/sdk` 3.7.1 forwards only `timeout` and `debug` from relayer options to requests, so
+// `@fhevm/sdk`'s defaults apply (3 fetch retries on network errors; HTTP 429 throttling retried with Retry-After until
+// the request timeout). P13-07 records this as Q-REQ-1 instead of claiming zero retries.
 
 /**
  * The subset of `@zama-fhe/sdk` 3.7.1 this package uses, loaded lazily (CT-SUP-1). Kept as a
@@ -15,7 +29,7 @@ export interface ZamaSdkModules {
   /** `@zama-fhe/sdk/chains` presets. */
   readonly chains: typeof import('@zama-fhe/sdk/chains');
   /** Relayer factory for the chosen runtime. */
-  readonly relayer: { readonly make: () => import('@zama-fhe/sdk').RelayerConfig };
+  readonly relayer: { readonly make: (options?: ZamaRelayerPins) => import('@zama-fhe/sdk').RelayerConfig };
   /** viem core. */
   readonly viem: typeof import('viem');
   /** viem accounts. */
@@ -32,6 +46,8 @@ export interface ZamaSdkPortOptions {
   readonly load?: (runtime: 'node' | 'web' | 'cleartext') => Promise<ZamaSdkModules>;
   /** Manifest for the relayer origin and chain name (default {@link CT1_MANIFEST}); use the one given to `ZamaBackend`. */
   readonly manifest?: CtManifest;
+  /** P13-07 relayer pins (verified key, module versions, timeout, retries). Omitted: SDK defaults (unqualified). */
+  readonly relayer?: ZamaRelayerPins;
 }
 
 /**
@@ -48,13 +64,25 @@ export async function loadZamaSdk(runtime: 'node' | 'web' | 'cleartext'): Promis
   ]);
   if (runtime === 'node') {
     const m = await import('@zama-fhe/sdk/node');
-    return { sdk, adapter, chains, viem, accounts, relayer: { make: () => m.node() } };
+    return { sdk, adapter, chains, viem, accounts, relayer: { make: (r) => m.node(relayerOptions(r)) } };
   }
   if (runtime === 'web') {
     const m = await import('@zama-fhe/sdk/web');
-    return { sdk, adapter, chains, viem, accounts, relayer: { make: () => m.web() } };
+    return { sdk, adapter, chains, viem, accounts, relayer: { make: (r) => m.web(relayerOptions(r)) } };
   }
   return { sdk, adapter, chains, viem, accounts, relayer: { make: () => sdk.cleartext() } };
+}
+
+/**
+ * @internal Maps {@link ZamaRelayerPins} to SDK relayer options. `debug` is forced off (it logs every round trip to the
+ * console). The cast covers only the SDK's branded key types; the values are the verified bytes.
+ */
+export function relayerOptions(r: ZamaRelayerPins | undefined): Record<string, unknown> {
+  const o: Record<string, unknown> = { debug: false };
+  if (r?.fheEncryptionKey !== undefined) o['fheEncryptionKey'] = r.fheEncryptionKey;
+  if (r?.moduleVersions !== undefined) o['moduleVersions'] = r.moduleVersions;
+  if (r?.timeout !== undefined) o['timeout'] = r.timeout;
+  return o;
 }
 
 /**
@@ -92,7 +120,7 @@ function asBigint(v: unknown): bigint {
 export function createZamaSdkPort(o: ZamaSdkPortOptions): ZamaSdkPort {
   const load = o.load ?? loadZamaSdk;
   return {
-    async open({ chainId, stealthKey }): Promise<ZamaSession> {
+    async open({ chainId, stealthKey, fence }): Promise<ZamaSession> {
       assertCtChain(chainId, 'ct1-zama');
       const manifest = manifestForChain(chainId, o.manifest ?? CT1_MANIFEST);
       const rpcUrl = o.rpcUrls[chainId];
@@ -104,7 +132,7 @@ export function createZamaSdkPort(o: ZamaSdkPortOptions): ZamaSdkPort {
       const name = manifest.name;
       assertDisclosedRelayer(chainId, relayerUrl);
       return mapped(
-        () => openSession(load, o.runtime, chainId, rpcUrl, { name, relayerUrl }, stealthKey),
+        () => openSession(load, o.runtime, chainId, rpcUrl, { name, relayerUrl }, stealthKey, o.relayer, fence),
         'BACKEND_UNAVAILABLE',
         'could not start a CT-1 SDK session',
       );
@@ -128,6 +156,47 @@ function assertDisclosedRelayer(chainId: number, relayerUrl: string): void {
   requireInput(relayerUrl === DISCLOSED_RELAYER_ORIGIN, 'manifest relayerUrl must be the disclosed HTTPS relayer origin');
 }
 
+/** Minimal EIP-1193 provider handed to the SDK as `chain.network` and used by the viem clients. */
+interface FencedProvider {
+  request(args: { method: string; params?: unknown }): Promise<unknown>;
+}
+
+/** JSON-RPC methods that send, sign or change wallet state: never needed by encrypt or decrypt, always refused. */
+const REFUSED_RPC = /^(eth_send|eth_sign|personal_|wallet_|eth_accounts$|eth_requestAccounts$)/;
+
+/**
+ * @internal P13-07 fencing. Every JSON-RPC request the SDK or viem makes (protocol reads, ACL checks, in the main
+ * thread or proxied from the SDK worker) and every EIP-712 signature first calls `fence`, which throws once the lease
+ * is cancelled, locked, stale or past its deadline, so revocation stops later reads and the permit signature. viem's
+ * own retries are off (`retryCount: 0`). Transactions and message signatures are refused outright.
+ */
+function fencedSigner(
+  m: ZamaSdkModules,
+  rpc: { readonly url: string; readonly chain: import('viem').Chain },
+  key: import('viem').PrivateKeyAccount,
+  fence: () => void,
+): { provider: FencedProvider; account: import('viem').LocalAccount } {
+  const raw = m.viem.http(rpc.url, { retryCount: 0 })({ chain: rpc.chain, retryCount: 0 });
+  const refused = (): CtError => new CtError('CAPABILITY_REFUSED', 'transactions and message signatures are refused');
+  const provider: FencedProvider = {
+    request: async (args) => {
+      fence();
+      if (REFUSED_RPC.test(args.method)) throw refused();
+      return raw.request(args);
+    },
+  };
+  const account = m.accounts.toAccount({
+    address: key.address,
+    signTypedData: async (p) => {
+      fence();
+      return key.signTypedData(p);
+    },
+    signMessage: () => Promise.reject(refused()),
+    signTransaction: () => Promise.reject(refused()),
+  });
+  return { provider, account };
+}
+
 /** @internal Builds one SDK instance and wraps it as a {@link ZamaSession}. Raw errors are mapped by the caller. */
 async function openSession(
   load: (runtime: 'node' | 'web' | 'cleartext') => Promise<ZamaSdkModules>,
@@ -136,50 +205,56 @@ async function openSession(
   rpcUrl: string,
   manifest: { readonly name: string; readonly relayerUrl: string },
   stealthKey: Hex | undefined,
+  pins: ZamaRelayerPins | undefined,
+  fence: (() => void) | undefined,
 ): Promise<ZamaSession> {
   const m = await load(runtime);
   const preset = chainId === 11155111 ? m.chains.sepolia : m.chains.hardhat;
-  const chain = { ...preset, network: rpcUrl, relayerUrl: manifest.relayerUrl };
   const viemChain = m.viem.defineChain({
     id: chainId,
     name: manifest.name,
     nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
     rpcUrls: { default: { http: [rpcUrl] } },
   });
-  const transport = m.viem.http(rpcUrl);
-  const publicClient = m.viem.createPublicClient({ chain: viemChain, transport });
   // The SDK's viem config requires a wallet. Sessions that only encrypt or public-decrypt get a
   // throw-away key that never signs anything bound to a user address.
-  const account = m.accounts.privateKeyToAccount(stealthKey ?? m.accounts.generatePrivateKey());
+  const key = m.accounts.privateKeyToAccount(stealthKey ?? m.accounts.generatePrivateKey());
+  // With a fence (P13-07 qualification) the SDK and viem share one fenced EIP-1193 provider; otherwise plain HTTP.
+  const f = fence === undefined ? undefined : fencedSigner(m, { url: rpcUrl, chain: viemChain }, key, fence);
+  const network: string | FencedProvider = f?.provider ?? rpcUrl;
+  const transport = f === undefined ? m.viem.http(rpcUrl) : m.viem.custom(f.provider, { retryCount: 0 });
+  const account: import('viem').Account = f?.account ?? key;
+  const chain = { ...preset, network, relayerUrl: manifest.relayerUrl };
+  const publicClient = m.viem.createPublicClient({ chain: viemChain, transport });
   const walletClient = m.viem.createWalletClient({ chain: viemChain, transport, account });
   const config = m.adapter.createConfig({
-    chains: [chain],
+    chains: [chain as typeof preset],
     publicClient,
     walletClient,
     // The chain-id key set is a union type (11155111 | 31337); only the active chain is present at runtime.
-    relayers: { [chainId]: m.relayer.make() } as Record<11155111 | 31337, import('@zama-fhe/sdk').RelayerConfig>,
+    relayers: { [chainId]: m.relayer.make(pins) } as Record<11155111 | 31337, import('@zama-fhe/sdk').RelayerConfig>,
     storage: new m.sdk.MemoryStorage(),
     telemetry: false,
   });
   const zama = new m.sdk.ZamaSDK(config);
   return {
-    encrypt({ contractAddress, userAddress, value }) {
+    encrypt({ contractAddress, userAddress, value }, ro?: ZamaRequestOptions) {
       return mapped(async () => {
-        const r = await zama.encrypt({ values: [{ type: 'euint64', value }], contractAddress, userAddress });
+        const r = await zama.encrypt({ values: [{ type: 'euint64', value }], contractAddress, userAddress }, ro);
         const handle = r.encryptedValues[0];
         if (handle === undefined) throw new CtError('DECRYPT_FAILED', 'encryption returned no handle');
         return { handle, inputProof: r.inputProof };
       }, 'BACKEND_UNAVAILABLE', 'client-side encryption failed');
     },
-    decryptValue({ handle, contractAddress }) {
+    decryptValue({ handle, contractAddress }, ro?: ZamaRequestOptions) {
       return mapped(async () => {
-        const out = await zama.decryption.decryptValues([{ encryptedValue: handle, contractAddress }]);
+        const out = await zama.decryption.decryptValues([{ encryptedValue: handle, contractAddress }], ro);
         return asBigint(out[handle]);
       }, 'DECRYPT_FAILED', 'user decryption failed');
     },
-    decryptPublic(handle: Hex) {
+    decryptPublic(handle: Hex, ro?: ZamaRequestOptions) {
       return mapped(async () => {
-        const r = await zama.decryption.decryptPublicValues([handle]);
+        const r = await zama.decryption.decryptPublicValues([handle], ro);
         return { cleartext: asBigint(r.clearValues[handle]), decryptionProof: r.decryptionProof };
       }, 'PROOF_UNAVAILABLE', 'public decryption proof unavailable');
     },

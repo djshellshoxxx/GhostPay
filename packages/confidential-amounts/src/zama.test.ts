@@ -254,6 +254,60 @@ describe('createZamaSdkPort (glue over @zama-fhe/sdk, loader injected)', () => {
     await expect(s.encrypt({ contractAddress: ROUTER, userAddress: PAYER, value: 1n })).rejects.toMatchObject({ code: 'DECRYPT_FAILED' });
   });
 
+  it('fenced sessions: every RPC request and permit signature checks the fence; sends, transactions and messages are refused', async () => {
+    const realViem = await import('viem');
+    const realAccounts = await import('viem/accounts');
+    const { modules, calls } = fakeModules();
+    const rpc: string[] = [];
+    const httpOpts: unknown[] = [];
+    const m = {
+      ...modules,
+      accounts: realAccounts,
+      viem: {
+        ...realViem,
+        http: (url: string, o?: unknown) => {
+          httpOpts.push([url, o]);
+          return () => ({ request: ({ method }: { method: string }) => (rpc.push(method), Promise.resolve('0xaa36a7')) });
+        },
+      },
+    } as unknown as ZamaSdkModules;
+    let allow = true;
+    let fences = 0;
+    const fence = (): void => {
+      fences += 1;
+      if (!allow) throw new CtError('SESSION_LOCKED', 'session is locked');
+    };
+    const port = createZamaSdkPort({ rpcUrls: { 11155111: 'http://rpc.invalid' }, runtime: 'node', load: () => Promise.resolve(m) });
+    await port.open({ chainId: 11155111, stealthKey: STEALTH_KEY, fence });
+    const cfg = calls['config']?.[0] as {
+      chains: { network: { request: (a: { method: string; params?: unknown }) => Promise<unknown> } }[];
+      walletClient: import('viem').WalletClient;
+      publicClient: import('viem').PublicClient;
+    };
+    const provider = cfg.chains[0]!.network;
+    expect(httpOpts).toEqual([['http://rpc.invalid', { retryCount: 0 }]]); // no default (retrying) transport is built
+    expect(await provider.request({ method: 'eth_chainId' })).toBe('0xaa36a7');
+    expect(await cfg.publicClient.getChainId()).toBe(11155111); // viem clients use the same fenced provider
+    for (const method of ['eth_sendRawTransaction', 'eth_sendTransaction', 'eth_sign', 'eth_signTypedData_v4', 'personal_sign', 'wallet_addEthereumChain']) {
+      await expect(provider.request({ method, params: [] })).rejects.toMatchObject({ code: 'CAPABILITY_REFUSED' });
+    }
+    expect(rpc).toEqual(['eth_chainId', 'eth_chainId']);
+    const account = cfg.walletClient.account!;
+    expect(account.address).toBe(realAccounts.privateKeyToAccount(STEALTH_KEY).address);
+    const typed = { domain: { name: 'x', chainId: 11155111 }, types: { T: [{ name: 'a', type: 'uint256' }] }, primaryType: 'T', message: { a: 1n } } as const;
+    expect(await cfg.walletClient.signTypedData({ account, ...typed })).toBe(await realAccounts.privateKeyToAccount(STEALTH_KEY).signTypedData(typed));
+    await expect(cfg.walletClient.signMessage({ account, message: 'x' })).rejects.toMatchObject({ code: 'CAPABILITY_REFUSED' });
+    await expect(account.signTransaction!({ chainId: 11155111, to: TOKEN, value: 0n, gas: 21000n, maxFeePerGas: 1n, maxPriorityFeePerGas: 1n, nonce: 0 })).rejects.toMatchObject({
+      code: 'CAPABILITY_REFUSED',
+    });
+    const before = fences;
+    allow = false; // lease revoked mid-operation
+    await expect(provider.request({ method: 'eth_call', params: [] })).rejects.toMatchObject({ code: 'SESSION_LOCKED' });
+    await expect(cfg.walletClient.signTypedData({ account, ...typed })).rejects.toMatchObject({ code: 'SESSION_LOCKED' });
+    expect(fences).toBe(before + 2);
+    expect(rpc).toEqual(['eth_chainId', 'eth_chainId']); // nothing reached the RPC after revocation
+  });
+
   it('the real loader resolves all pinned SDK entry points (no network)', async () => {
     for (const runtime of ['node', 'web', 'cleartext'] as const) {
       const m = await loadZamaSdk(runtime);
