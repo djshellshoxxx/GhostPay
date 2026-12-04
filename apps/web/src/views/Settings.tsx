@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { CameraImporter } from '../components/CameraImporter';
 import { QrFrame } from '../components/QrFrame';
 import {
@@ -18,6 +18,13 @@ import { useServices } from '../lib/services';
 import { useApp } from '../state';
 import { LanguagePicker } from '../i18n/LanguagePicker';
 import { SOURCE_TRANSLATOR, useI18nOptional } from '../i18n/context';
+
+declare const __GHOSTPAY_F18_FIXTURE__: boolean;
+
+// Only Vite's explicit fixture server can load this editor, even when a static build uses the same mode.
+const PrivacyProfilesFixture = __GHOSTPAY_F18_FIXTURE__
+  ? lazy(() => import('../features/future/privacy-modes/PrivacyProfilesFixture'))
+  : null;
 
 /** `typed`, with each chain whose saved value went from `before` to `after` showing the new one. */
 function followMap(typed: Readonly<Record<string, string>>, before: Readonly<Record<string, string>>, after: Readonly<Record<string, string>>): Record<string, string> {
@@ -217,6 +224,7 @@ export function Settings(): ReactNode {
         <button type="submit" className="btn btn-primary">{t('settings.save')}</button>
       </form>
       <ScanPrivacySection />
+      {PrivacyProfilesFixture !== null && <Suspense fallback={null}><PrivacyProfilesFixture /></Suspense>}
       <SettingsExchangeSection onApplied={(next, applied) => {
         // Only the form fields of applied sections follow the import; other unsaved edits stay as typed.
         followed.current = next;

@@ -5599,3 +5599,9 @@ claim. HOLD and OWNER DECISION rows (including #829 P04, #830 P06, #800/#821/#82
 exact-head hosted CI green on #832 before merge, local affected checks plus web build/bundle scan, independent review of
 each merged change; no stopped-product activation, deployment, live RPC or real-funds test.
 ---
+
+## F18 dormant application integration — December 3, 2026 Pacific
+
+- Coordinator: Codex `/root`, branch `feat/f18-dormant-app-integration`, base `1556904e770c8320edf888e0f9027cb7365281c5`. D05 ancestor `db544fa5e2e28129d6e8e53bb293d72dc08b8c02` and full specification `5c0f12c5d3373d81ab3fda9095bc3c64b8bd777a` are preserved.
+- Own `apps/web/src/features/future/privacy-modes/**`, the opt-in Settings fixture wiring, and bounded configuration validation in the standalone package. Shared files and remote operations stay with the coordinator. Package source remains with its existing owners.
+- Acceptance: deterministic local editing and review, strict migration without restored authorization, testnet fixture coverage and no beta activation, external operations, fee policy or payment authority. A hosted merge requires current CI, independent review and legitimate integration ownership.

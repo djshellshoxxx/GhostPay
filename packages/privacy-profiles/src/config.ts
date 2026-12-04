@@ -181,6 +181,8 @@ function build(
   return deepFreeze({ preset, values, acks, consents });
 }
 
+const CONFIG_FIELDS: readonly string[] = ['preset', 'values', 'acks', 'consents'];
+
 /**
  * Normalised config of any value together with every problem found, using the same strict rules as {@link parseConfig}
  * without the version field. Only own properties count. A value that is not an object gives the empty config and an error.
@@ -188,12 +190,14 @@ function build(
  */
 export function inspectConfig(x: unknown): { readonly config: ProfileConfig; readonly errors: readonly ConfigError[] } {
   if (!isRecord(x)) return deepFreeze({ config: emptyConfig(), errors: [cerr('E_CONFIG_NOT_OBJECT', '')] });
-  const errors: ConfigError[] = [];
+  const keys = Object.keys(x);
+  if (keys.length > MAX_LIST) return deepFreeze({ config: emptyConfig(), errors: [cerr('E_CONFIG_TOO_LARGE', '')] });
+  const errors = keys.filter(k => !CONFIG_FIELDS.includes(k)).map(k => cerr('E_CONFIG_UNKNOWN_FIELD', `/${k}`));
   const config = build(fieldsOf(x), errors);
   return deepFreeze({ config, errors });
 }
 
-/** Reads the five config fields of any object as own properties only (inherited ones are not fields). */
+/** Reads the four config fields of any object as own properties only (inherited ones are not fields). */
 const fieldsOf = (o: Record<string, unknown>): { preset: unknown; values: unknown; acks: unknown; consents: unknown } => ({
   preset: has(o, 'preset') ? o['preset'] : undefined,
   values: has(o, 'values') ? o['values'] : undefined,
@@ -239,7 +243,7 @@ export const MIGRATION_FROM_VERSIONS: readonly number[] = deepFreeze(
 /** Fields each stored version may carry. Anything else is refused before migration, so it cannot be smuggled in. */
 const FIELDS_BY_VERSION: Readonly<Record<number, readonly string[]>> = {
   1: ['v', 'preset', 'values', 'acks'],
-  2: ['v', 'preset', 'values', 'acks', 'consents'],
+  2: ['v', ...CONFIG_FIELDS],
 };
 
 /** Outcome of {@link parseConfig}. */

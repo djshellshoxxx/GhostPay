@@ -133,3 +133,71 @@ The focused additions preserve the exact Maximum gas order, pool exit/source/amo
 ## Selected policy and remaining work
 
 The [configuration decision record](../../docs/handoffs/PR644_CONFIGURATION_DECISIONS_20261124.md) selects Shielded membership, trust-party consent, cycle validation, persistence/import policy and Q1-Q6's technical policy. This completion implements D05's buffer-only automatic Shielded gas preference and preserves the existing Maximum, advanced-edit, consent and migration behavior. The remaining application, capability, fee, qualification and release requirements above are unchanged; the standalone package does not implement them.
+
+## Dormant application work — December 3, 2026 Pacific
+
+Base main `1556904e770c8320edf888e0f9027cb7365281c5`, tree
+`a34247d9c76ed680b4237e8059d23de769ae303a`. The D05 library merge
+[#685](https://github.com/djshellshoxxx/GhostPay/pull/685) preserves #644 and #651.
+At this base the package tree is identical to the D05 merge. The
+[full specification](https://github.com/djshellshoxxx/GhostPay/blob/5c0f12c5d3373d81ab3fda9095bc3c64b8bd777a/docs/future/modules/F18-privacy-modes/SPEC.md)
+and [D01–D16 owner decisions](../../docs/handoffs/PR644_CONFIGURATION_DECISIONS_20261124.md) govern the
+application slice. App paths below are under `apps/web/src/features/future/privacy-modes/`
+unless otherwise specified.
+
+| Requirement | Status | Evidence and remaining acceptance |
+| --- | --- | --- |
+| D05 / R1–R15 | Standalone qualified at base | #685 and fresh base run. Shielded proposes buffer only; Maximum retains advanced proposal order. Advanced legacy values still use the package migration rules without fabricated consent. The app candidate adds an in-memory schema regression. |
+| F18-AC01, AC02 (D01–D04) | Partially implemented | `profileReview.ts` and `PrivacyProfileEditor.tsx` propose deterministic fixture differences, preserve exact current selections and permit independent edits. Native app acceptance is pending. |
+| F18-AC03, AC04 (D03, D06, D09, D14–D16) | Partially implemented | Offline requests show unavailable choices and require separate explicit review of a weaker Custom proposal. Imported required values are preserved. Action enforcement is pending. |
+| F18-AC05, AC06 (D04, D11, D12) | Partially implemented | The fixture asserts zero capabilities and labels results unqualified. Provider descriptor composition, rule parity and exact-context qualification are pending. |
+| F18-AC07 (D10, D13, D15) | Partially implemented | Fixture-local review binds role, session, revision, context and applicable terms. There is no live vault epoch, quote provider or execution authorization wiring. |
+| F18-AC08 (D11, D15, D16) | Partially implemented | No fixture code path calls a provider, wallet or fee operation. Actual-browser and network policy qualification are pending. |
+| F18-AC09 (D13, D14) | Missing | Payment, invoice, scan and Sweep paths still need action-specific integration and final authority checks. The fixture cannot change those flows. |
+| F18-AC10 (D06, D15) | Partially implemented | Component regressions exercised keyboard review, focus, disclosures and unavailable fees. Native screen-reader, language and exact supported fee UI remain unqualified. |
+| F18-AC11, AC12 (D07, D11–D13) | Partially implemented | The fixture has no live observations and assumes no authority. P11, FEE01 and P18 ports and qualified provider contexts remain pending. |
+| Restoration (D08, D10) | Partially implemented | Strict v1/v2 text import strips historic acknowledgements and consents, rejects invalid or newer input, and preserves rejected text in the fixture. Encrypted role storage, concurrency and recovery remain pending. |
+
+### Local verification
+
+- Base package typecheck, lint and build passed. All 556 package tests passed, with
+  97.07% statement, 93.12% branch, 98.52% function and 98.81% line coverage.
+- Source-pinned base package stress passed 200,000 cases and 5,042,328 assertion calls.
+  Seeds and case counts were valid/invalid configuration 1851001–1851002 (100,000),
+  parsing/migration 1852001 (50,000), snapshot 1853001–1853005 (25,000) and
+  capability 1854011 (25,000). The capability run included 2,500 full preset
+  resolutions and 22,500 explicit capability-claim checks.
+- Candidate snapshot and Shielded policy checks passed 42/42. The full coverage
+  invocation passed 529 cases before the remaining preset worker was terminated
+  by SIGKILL. A separate preset retry passed 40/40 without coverage. The
+  interrupted run's coverage remains partial.
+- Independent QA passed all 47 focused Vitest regressions (40 model and 7
+  component tests). Earlier broader jsdom runs were interrupted by SIGKILL.
+  The full Settings exchange suite has no complete result. Vite config assertions
+  passed for default serve, opt-in fixture serve, default build and fixture-mode
+  build. The fixture is enabled only for explicit serve mode.
+- The application model passed 100,000 seeded state transitions and 987,432
+  assertions (seed 1855011, 28.028 seconds, peak RSS 160,860 KiB). The reviewed
+  model SHA-256 is `9ba7f4a912e39911e2cf820aa606309a3d7218a981d8111041a9eeddede7d064`.
+  The campaign included preset replacement, cancellation, revision and context
+  changes, rejection, recovery and expiry with synthetic local inputs.
+- Repo secret scanning and whitespace checks passed. An npm production dependency audit
+  in the workspaces qualification checkout returned zero advisories. Full workspace build was
+  interrupted with exit 137. No native app browser, real Tor, physical device,
+  60-minute soak, performance comparison or new hosted security result is recorded here.
+
+### Independent review and handoff
+
+A separate defensive reviewer checked the package validation, review lifecycle,
+import feedback, and Settings gate. The candidate rejects unknown in-memory
+configuration fields, hides stale drafts, reopens exact current choices, retains
+and reports rejected input, and clears the old error on a successful replacement.
+This was an AI-assisted source review. The standalone evaluator's optional asset
+handling and context materialization still merit review before connecting live
+providers or transaction authorization.
+
+Run the existing package and web typecheck, lint, coverage, builds and browser
+suites on the PR's exact head. Then complete the remaining matrix against reviewed
+provider ports and encrypted role-scoped storage while keeping D01's release
+boundary closed. Legitimate integration ownership, current CI, independent native
+QA, and post-merge verification are pending.
