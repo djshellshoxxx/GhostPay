@@ -5642,3 +5642,13 @@ each merged change; no stopped-product activation, deployment, live RPC or real-
 
 Worker codex-ghostpay-f483cf413900, generation 81. Existing branch audit/core-privacy-retention-20261202, base 78d198d6636e8da3324d56e43cbd5d93a3a143dc.
 Owned paths: scripts/release/emitted-content-scan.mjs and scripts/tests/release-content-scan.test.mjs. Bind each static disclosure exemption to the actual occurrence and keep approved phrases passing. Independent patch review and verified original artifact recorded at https://github.com/djshellshoxxx/GhostPay/pull/820#issuecomment-7402922559. The scheduled verifier and W-K L2/L4 claims retain their existing owners.
+
+## Wallet cancellation during chain-switch verification — 2026-12-04
+
+Worker: Codex payment. Branch: `fix/wallet-cancel-chain-switch-readback-20261204`.
+Base: `1556904e770c8320edf888e0f9027cb7365281c5`.
+Owned paths: post-switch verification in `apps/web/src/lib/wallet.ts`, its regression
+in `apps/web/src/lib/wallet.disclosure.test.ts`, and this claim.
+Acceptance: a cancelled connection dispatches no further provider reads after the
+chain switch or its first verification read. A live connection still verifies the
+switch and selected account. Test with a local mock provider.
