@@ -90,7 +90,8 @@ export function assertKeyPin(pin: FheKeyPin | undefined, chainId: number): asser
   readonly publicKey: PinnedBlob;
   readonly crs: PinnedBlob & { readonly capacity: 2048 };
 } {
-  if (pin === undefined || pin.chainId !== chainId || pin.publicKey === null || pin.crs === null) {
+  const isBlob = (b: unknown): boolean => typeof b === 'object' && b !== null;
+  if (pin === undefined || pin.chainId !== chainId || pin.publicKey === null || pin.crs === null || !isBlob(pin.publicKey) || !isBlob(pin.crs)) {
     throw new CtError('ARTIFACT_UNPINNED', 'no reviewed FHE key pin for this chain');
   }
   for (const b of [pin.publicKey, pin.crs]) assertBlob(b);
@@ -113,8 +114,10 @@ export function assertKeyPin(pin: FheKeyPin | undefined, chainId: number): asser
 /** @internal Validates one {@link PinnedBlob}. */
 function assertBlob(b: PinnedBlob): void {
   requireInput(typeof b.id === 'string' && b.id.length > 0 && b.id.length <= 256, 'pinned artifact id is invalid');
-  requireInput(SHA256_RE.test(b.sha256), 'pinned artifact sha256 is invalid');
+  requireInput(typeof b.sha256 === 'string' && SHA256_RE.test(b.sha256), 'pinned artifact sha256 is invalid');
   requireInput(Number.isSafeInteger(b.size) && b.size > 0 && b.size <= MAX_FHE_ARTIFACT_BYTES, 'pinned artifact size is invalid');
+  // A string only: `new URL` would also accept (and a later fetch re-coerce) an object with a changing toString/href.
+  requireInput(typeof b.url === 'string', 'pinned artifact url is invalid');
   let u: URL;
   try {
     u = new URL(b.url);
@@ -177,12 +180,20 @@ export async function fetchPinnedBlob(blob: PinnedBlob, o: { fetch: ArtifactFetc
     if (aborted(signal)) throw new CtError('CANCELLED', 'artifact download cancelled');
     throw new CtError('BACKEND_UNAVAILABLE', 'artifact download failed');
   }
-  if (!res.ok || res.redirected || (res.url !== '' && res.url !== pin.url) || res.body === null) {
+  let bytes: Uint8Array<ArrayBuffer>;
+  try {
+    if (!res.ok || res.redirected || (res.url !== '' && res.url !== pin.url) || res.body === null) {
+      throw new CtError('ARTIFACT_MISMATCH', 'artifact response refused');
+    }
+    const declared = res.headers.get('content-length');
+    if (declared !== null && declared !== String(pin.size)) throw new CtError('ARTIFACT_MISMATCH', 'artifact size mismatch');
+    bytes = await readExactly(res.body, pin.size, signal);
+  } catch (e) {
+    if (e instanceof CtError) throw e;
+    // A response object that throws from its own accessors or stream is refused, never propagated.
+    if (aborted(signal)) throw new CtError('CANCELLED', 'artifact download cancelled');
     throw new CtError('ARTIFACT_MISMATCH', 'artifact response refused');
   }
-  const declared = res.headers.get('content-length');
-  if (declared !== null && declared !== String(pin.size)) throw new CtError('ARTIFACT_MISMATCH', 'artifact size mismatch');
-  const bytes = await readExactly(res.body, pin.size, signal);
   const digest = await sha256Hex(bytes);
   if (digest !== pin.sha256) throw new CtError('ARTIFACT_MISMATCH', 'artifact digest mismatch');
   return bytes;
@@ -213,6 +224,8 @@ async function readExactly(
         throw new CtError('BACKEND_UNAVAILABLE', 'artifact download failed');
       }
       if (r.done) break;
+      // A chunk that is not bytes (a hostile or foreign stream) would leave the byte count undefined and never end.
+      if (!(r.value instanceof Uint8Array)) throw new CtError('ARTIFACT_MISMATCH', 'artifact size mismatch');
       if (n + r.value.byteLength > size) throw new CtError('ARTIFACT_MISMATCH', 'artifact size mismatch');
       out.set(r.value, n);
       n += r.value.byteLength;

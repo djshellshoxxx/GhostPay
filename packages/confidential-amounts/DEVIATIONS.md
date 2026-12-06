@@ -219,3 +219,11 @@ Spec: `docs/future/modules/P13-confidential-amounts/SPEC.md`; record: `.../IMPLE
   threw `P13_RECORD_ROLLBACK` (storage changed although the call failed). `create` now refuses such an id with
   `P13_RECORD_CONFLICT` before writing; the id can only come back through `importBackup`, whose rules apply. Regression
   in `store.recovery-integrity.test.ts` (failed before). Across sessions P13-7 still applies.
+  The artifact fuzz (`zama-artifacts.fuzz.test.ts`) found four more, each fixed with a regression that failed before
+  (the fuzz properties themselves): (a) a response object whose own accessor or stream threw (a non-conforming `fetch`
+  result) escaped `fetchPinnedBlob` as a raw error; it is now `ARTIFACT_MISMATCH` (or `CANCELLED` when aborted), and a
+  stream chunk that is not a `Uint8Array` is refused instead of leaving the byte count `NaN` and the read loop endless.
+  (b) A non-string pinned `url` (a `URL` object or an object with a changing `toString`) passed validation and was
+  handed to `fetch` as an object, so the request URL could differ from the one validated; `url` and `sha256` must now
+  be strings. (c) `assertKeyPin` with a non-object `publicKey`/`crs` threw a raw `TypeError`; it is now
+  `ARTIFACT_UNPINNED` (the `loadVerifiedFheKey` snapshot path already refused it). No pin was added or relaxed.
