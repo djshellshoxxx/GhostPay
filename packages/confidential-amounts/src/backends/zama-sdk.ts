@@ -86,6 +86,35 @@ export function relayerOptions(r: ZamaRelayerPins | undefined): Record<string, u
 }
 
 /**
+ * @internal Captures the supplied pin tuple before SDK loading. Byte arrays need their own copies: `readonly` and
+ * frozen wrapper objects do not stop a caller or one SDK instance from changing the bytes used by another session.
+ * The caller invokes this inside mapped() so accessor/copy failures cannot expose raw errors or key material.
+ */
+function snapshotRelayerPins(pins: ZamaRelayerPins | undefined): ZamaRelayerPins | undefined {
+  if (pins === undefined) return undefined;
+  const { fheEncryptionKey, moduleVersions, timeout } = pins;
+  let key: VerifiedFheKey | undefined;
+  if (fheEncryptionKey !== undefined) {
+    const { publicKeyBytes, crsBytes, metadata } = fheEncryptionKey;
+    const { id: publicKeyId, bytes: publicKey } = publicKeyBytes;
+    const { id: crsId, capacity, bytes: crs } = crsBytes;
+    const { relayerUrl, chainId } = metadata;
+    key = {
+      publicKeyBytes: { id: publicKeyId, bytes: new Uint8Array(publicKey) },
+      crsBytes: { id: crsId, capacity, bytes: new Uint8Array(crs) },
+      metadata: { relayerUrl, chainId },
+    };
+  }
+  return {
+    ...(key === undefined ? {} : { fheEncryptionKey: key }),
+    ...(moduleVersions === undefined ? {} : {
+      moduleVersions: { tfhe: moduleVersions.tfhe, kms: moduleVersions.kms, checkCompatibility: moduleVersions.checkCompatibility },
+    }),
+    ...(timeout === undefined ? {} : { timeout }),
+  };
+}
+
+/**
  * @internal Runs `fn`; a failure that is not already a {@link CtError} becomes `CtError(code, message)`.
  * Raw SDK and viem errors can carry key material (viem's invalid-key error prints the key scalar) or
  * relayer details, so their messages are never propagated.
@@ -121,18 +150,22 @@ export function createZamaSdkPort(o: ZamaSdkPortOptions): ZamaSdkPort {
   const load = o.load ?? loadZamaSdk;
   return {
     async open({ chainId, stealthKey, fence }): Promise<ZamaSession> {
-      assertCtChain(chainId, 'ct1-zama');
-      const manifest = manifestForChain(chainId, o.manifest ?? CT1_MANIFEST);
-      const rpcUrl = o.rpcUrls[chainId];
-      requireInput(rpcUrl !== undefined && rpcUrl !== '', 'rpcUrl for this chain is required');
-      if (o.runtime === 'cleartext') requireInput(chainId === 31337, 'cleartext runtime is local-only');
-      // Snapshot once: the entry is caller-supplied and could change while the SDK loads, so the SDK gets exactly the
-      // value that was validated (check-then-use).
-      const relayerUrl = manifest.relayerUrl;
-      const name = manifest.name;
-      assertDisclosedRelayer(chainId, relayerUrl);
       return mapped(
-        () => openSession(load, o.runtime, chainId, rpcUrl, { name, relayerUrl }, stealthKey, o.relayer, fence),
+        () => {
+          assertCtChain(chainId, 'ct1-zama');
+          const manifest = manifestForChain(chainId, o.manifest ?? CT1_MANIFEST);
+          const rpcUrl = o.rpcUrls[chainId];
+          requireInput(rpcUrl !== undefined && rpcUrl !== '', 'rpcUrl for this chain is required');
+          const runtime = o.runtime;
+          if (runtime === 'cleartext') requireInput(chainId === 31337, 'cleartext runtime is local-only');
+          // Read validated scalars and copy the public key/CRS before the first await. The SDK receives the same
+          // configuration even if caller-owned objects change while loading; its own writes cannot change them.
+          const relayerUrl = manifest.relayerUrl;
+          const name = manifest.name;
+          assertDisclosedRelayer(chainId, relayerUrl);
+          const pins = snapshotRelayerPins(o.relayer);
+          return openSession(load, runtime, chainId, rpcUrl, { name, relayerUrl }, stealthKey, pins, fence);
+        },
         'BACKEND_UNAVAILABLE',
         'could not start a CT-1 SDK session',
       );
@@ -208,7 +241,11 @@ async function openSession(
   pins: ZamaRelayerPins | undefined,
   fence: (() => void) | undefined,
 ): Promise<ZamaSession> {
+  fence?.();
   const m = await load(runtime);
+  // A pending module load has no cancellation signal. A rejected outer caller must not cause late key conversion,
+  // provider creation or SDK construction when that load eventually resolves.
+  fence?.();
   const preset = chainId === 11155111 ? m.chains.sepolia : m.chains.hardhat;
   const viemChain = m.viem.defineChain({
     id: chainId,

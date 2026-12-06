@@ -223,6 +223,7 @@ export class GuardedZamaPort implements ZamaSdkPort {
         pending.then(
           (x) => {
             if (closed) closeInner(x);
+            else inner = x;
           },
           () => undefined,
         );
