@@ -10,7 +10,7 @@ Source-pinned on 2026-12-03 by the docs-salvage worker. Replaces the unfilled te
 - Test added: `apps/web/src/i18n/claimsWording.test.ts` (37 tests passed on `09af80e3`; eslint clean). No other suite was run; the full CI suite was not run locally.
 - Known gaps and blockers (verified 2026-12-03):
   - `main` has no branch protection (`404 Branch not protected`). Owner action: [BRANCH_PROTECTION.md](../handoffs/consolidation-20261118/BRANCH_PROTECTION.md).
-  - `npm audit --omit=dev --audit-level=high` exits 1 (14 high, root advisory `ws` GHSA-37g9-w4hg-h9qr); this is the CI `ts-check` gate. See [spot check](../audits/post-consolidation-spot-check-20261203.md).
+  - `npm audit --omit=dev --audit-level=high` exits 0 with `found 0 vulnerabilities` (run 2026-12-06 on a fresh `npm ci --ignore-scripts`, registry reachable). The earlier 2026-12-03 result (14 high, root advisory `ws` GHSA-37g9-w4hg-h9qr) no longer reproduces. This is the CI `ts-check` gate. See [spot check](../audits/post-consolidation-spot-check-20261203.md).
   - `REVIEWED_LOCALES` is empty: all non-English catalogs are machine drafts.
   - Release trust roots and pinned policy deployments are empty; no qualified public deployment exists.
   - Sweep attempt journal is still tab-scoped `sessionStorage`; invoice-expired ledger state and refund authority remain open (register REC-P1-03/04/05).
