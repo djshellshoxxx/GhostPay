@@ -17,7 +17,7 @@ the author's reading of those files.
 | D5 | Fee stays in the clear. Fees are not hidden by default. |
 | D6 | Record key derived under the profile key; P13 envelopes included in the vault backup. |
 | D7 | Research and testnet only. No commercial patent licence sought. |
-| D8 | One independent review: CT-1 router and wrapper, record store, disclosure copy. **Still open:** whether to land router fix `cd544529` first. |
+| D8 | One independent review: CT-1 router and wrapper, record store, disclosure copy. Router fix `cd544529` (no-copy ETH forward, audit A-3) is already an ancestor of `origin/main` as of 2026-12-06, so nothing is left to land; `IMPLEMENTATION.md` calling it unmerged is stale. |
 
 Acceptance is not activation. Qualification (P13-07-A01), the manifest pins from a reviewed source, the independent
 review and a separate testnet authorization are still required. Next engineering steps: protocol ADR for D1, then
