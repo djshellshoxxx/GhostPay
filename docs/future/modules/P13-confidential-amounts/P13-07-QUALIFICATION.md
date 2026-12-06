@@ -131,6 +131,28 @@ single-threaded WASM). No network route to Zama or Sepolia.
 - **Q-THREAD-1** `offloadEncrypt` and thread settings use SDK defaults. The authority serializes GhostPay requests, but
   the SDK's internal worker and WASM threads were not measured on a real session.
 
+## QA gaps (2026-12-06 read-only QA, still open)
+
+These items could not be closed from a sandbox with no route to the relayer, RPC, KMS or Sepolia. Nothing below is
+claimed as met.
+
+- **P13-07-A01 (real SDK against the pinned approved configuration).** Missing evidence: a run against the approved
+  network key and CRS. The Sepolia key/CRS pins are `null` (Q-ART-1), so the composition refuses. The local TFHE
+  workload uses a local key and CRS and is not A01 evidence.
+- **SPEC A03 (conservation and range).** Present: plan-level cleartext arithmetic (`units.ts`, fuzz tests), which the
+  code itself labels as not a proof. Missing: any independent range or conservation check over ciphertexts or
+  proofs. No verifier exists (`P13_COMMITMENT_ZK_UNAVAILABLE`).
+- **SPEC A08 (key and witness trace, no plaintext to unauthorized infrastructure).** Present: fake-port and
+  loopback-only egress observations and ciphertext-only local storage. Missing: a real relayer, RPC or KMS egress
+  trace (Q-NET-1, Q-NET-2), which needs an authorized testnet run.
+- **SPEC A07 beyond local recovery.** Added since: outage tests for encrypted backup, restore and reload
+  reconciliation with the network and the storage port failing (`outage.recovery.test.ts`). Still missing: recovery
+  after a real protocol outage or device loss, and any funds-recovery claim (recovery by rescan is untested here).
+- **On-chain evidence not run in the QA sandbox.** The `confidential-contracts` hardhat suite (router, chain guard,
+  fee-split fuzz) and `forge fmt` could not run because the compiler download host was blocked and no native solc
+  0.8.28 was present. Contract-side fee evidence therefore rests on CI, not on that run.
+- **P13-07-A05 (independent re-review).** Not met; reviews so far are self-run or AI-assisted.
+
 ## Runbook for a later authorized testnet qualification (not executed)
 
 Each step needs the authorization named in it. None was given or assumed here.
