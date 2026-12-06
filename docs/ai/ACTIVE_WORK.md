@@ -11,6 +11,64 @@ rows flagged `extended` and refused without `allowExtended`; out-of-table lookup
 not wired into UI, manifest or gate; package coverage thresholds unchanged; affected checks, secret scan and
 package-map check run with recorded outcomes. No dependency, contract, workflow or `apps/web` change. P13 stays off.
 
+# Isolated review branch for privacy acceptance tests — 2026-12-05 Pacific
+
+Worker: ChatGPT root. Review branch `test/privacy-acceptance-fhe-20261205`; exact parent `1d01937738e638bb03a2d14b027179311179ea5c`. This branch preserves the existing candidate and its owner. Owned paths remain the recorded additive test/runner and narrowly reproduced repair scopes below; additionally own docs/handoffs/PRIVACY_SECURITY_TESTS_20261205.md and docs/handoffs/privacy-security-20261205/**. Acceptance: retain actual red/green and bounded local stress evidence, build/typecheck/lint checks, unchanged release/dormancy gates and explicit blocked completion statuses. Review submission is authorized by the user's request to create these tests; no main merge, deployment, integration-lease takeover or modification of the parent branch. The unexecuted fresh-proof expansion draft is preserved outside active test discovery and excluded from passing totals.
+
+---
+
+# Reproduced FHE startup resource cleanup — 2026-12-05 Pacific
+
+Root owns the narrow cleanup in packages/confidential-amounts/src/qualification/composition.ts. Existing bounded local lifecycle regression produced four failing seeds when a lease deadline elapsed while SDK open was pending but its timer callback had not fired. Preserve the resolved session in the cleanup owner before guarded() performs its post-await checkpoint, so rejected startup closes that session before releasing authority. Retain existing cancellation, queue limits, release behavior, pins and disabled capability policy. Run the already-written regression and affected package checks; record outcomes accurately. No further cryptographic stress expansion is assigned by this claim.
+
+---
+
+# Expanded deep privacy stress coverage — 2026-12-05 Pacific
+
+privacy_feature_audit additionally owns new packages/confidential-amounts/src/**/*.security-stress.test.ts files for bounded repeated/overlapping FHE authority, configuration, cancellation and recovery composition; report deterministic seeds and work counts. Any extension of local TFHE qualification only exercises local generated keys/artifacts; no provider or settlement activation.
+
+---
+
+# Repair expectation follow-up
+
+Railgun fee-base repair also owns the single affected expected fee in packages/external-pools-railgun/src/adapter.test.ts. Compute the expected integer result from note minus broadcaster fee; do not loosen the assertion. The environment uses the same lockfile-pinned snarkjs0.7.6 installed in the ZK worktree for an existing Privacy Pools direct-import test; no dependency version or source change.
+
+---
+
+# Reproduced scan quorum and PIR operator-binding repairs — 2026-12-05 Pacific
+
+ci_integration_audit reproduced 2 scanner failures/10 controls and 3 PIR failures/4 controls. Extend narrow repair ownership to packages/scan-source/src/quorum.ts and packages/pir-two-server/src/client.ts. Quorum: reject contradictory hashes at any equal height among successful sources regardless of provider ordering, preserving range/log agreement requirements. PIR: capture both origins and callable getManifest/answer capabilities before the first await; validate and use those same bound callbacks for the client lifetime so later link-object edits cannot silently collapse the two-operator assumption. Preserve method receivers and explicit single-operator test labels. Require exact red-to-green seeded cases, complete affected tests/typecheck/lint/build, and independent review. No provider contact, new endpoints/dependencies, fallback/privacy-claim upgrades or network activation.
+
+---
+
+# Reproduced sponsor race and Railgun accounting repairs — 2026-12-05 Pacific
+
+privacy_feature_audit reproduced sponsor capacity overruns and concurrent reuse of a single PH-3 quote (7 failed cases, 1 positive) plus Railgun quote/execution fee-base divergence (2 failed, 1 positive). Extend ownership narrowly to packages/payer-sponsor/src/sponsor/service.ts and packages/external-pools-railgun/src/adapter.ts. Sponsor acceptance: capacity remains bounded under simultaneous creation and final quote consumption is revalidated synchronously before effects; exactly one successful same-quote execution even when async authorization checks overlap. Railgun acceptance: quoted broadcaster exit conserves note value and matches the existing execute calculation using the amount after broadcaster deduction; self mode retained. Existing protocols, dependency versions, limits, consent, testnet/dormancy gates and externally hosted behavior unchanged. Require retained red logs, seeded stress/positive controls, all affected tests/typecheck/lint/build, and independent review.
+
+---
+
+# Expanded separate privacy tests and stress qualification — 2026-12-05 Pacific
+
+Expanded owner test request: root owns scripts/privacy-completion/**, scripts/privacy-qualification*, scripts/privacy-test-lanes*, scripts/tests/privacy-qualification*, and additive new FHE/ZK stress/combined qualification tests and handoffs. privacy_feature_audit owns new **/*.security-stress.test.ts files in packages/{external-pools,external-pools-privacypools,external-pools-railgun,payer-sponsor,hops,amount-blur,metadata-hardening}. ci_integration_audit owns new **/*.security-stress.test.ts files in packages/{scan-source,pir-two-server}. All stress runs are seeded, bounded, synthetic/local and report iteration counts. Operational indexer/PIR/light-client/external providers are simulated at explicit interfaces; local success is not live-provider or cryptographic certification. No production changes without a separately reproduced and recorded narrow defect scope.
+
+---
+
+# Confirmed FHE SDK boundary repair — 2026-12-05 Pacific
+
+The security acceptance tests reproduced 13 failures and one positive control on source `1d01937738e638bb03a2d14b027179311179ea5c`. Extend `privacy_feature_audit` ownership narrowly to `packages/confidential-amounts/src/backends/zama-sdk.ts`: snapshot runtime and the nested supplied key/CRS, metadata, module-version and timeout configuration before asynchronous loading; defensively copy key byte arrays; check the session fence before loading and after its await, before signer conversion or SDK construction. Preserve fixed-message errors, existing lifecycle/transport policy, manifest/testnet guards, defaults and gate behavior. Require red-to-green evidence, complete affected package tests, typecheck/lint/build and independent review. No payment/contract/fee policy changes, new dependencies, live qualification or activation.
+
+---
+
+# FHE adversarial tests and completion evidence — 2026-12-05 Pacific
+
+Worker: ChatGPT `/root` with `privacy_feature_audit` (FHE implementation tests), `core_feature_audit` (read-only peer review), and independent `ci_integration_audit`. User explicitly requested tests to establish ZK/FHE completion and security. Existing branch: `fix/p13-fhe-continuation-20261204`; exact source base `1d01937738e638bb03a2d14b027179311179ea5c`. This isolated local worktree preserves the current external owner and integration lease; no new remote branch or main merge.
+
+Owned paths: `packages/confidential-amounts/src/**/*.security-acceptance.test.ts`, additive test-only qualification fixtures, `scripts/privacy-qualification*`, `scripts/tests/privacy-qualification*`, and `docs/handoffs/PRIVACY_SECURITY_TESTS_20261205.md`; this additive claim. Root owns qualification tooling and handoff; feature reviewer owns new adversarial test files. Existing production code, proof artifacts, fee policy, dependencies, CI workflows, activation flags and settlement restrictions are outside this test-only scope unless a reproduced defect receives a separately recorded repair scope.
+
+Acceptance: execute existing and new focused tests where the pinned toolchain is available; verify new negative tests detect deliberate invalid inputs or bounded guard mutations; report unavailable tooling and unexecuted tests exactly; distinguish regression pass from missing completion/audit evidence. Completion checks must fail closed for absent, stale or mismatched evidence. Use synthetic local fixtures only. Preserve all excluded products, network gates, recovery read paths and dormant privacy packages. No provider contact, deployed-system attack, real funds, production activation, claim of formal cryptographic security, integration-lock takeover or force push.
+
+---
+
 # P13 artifact-pin binding continuation — 2026-12-04
 
 Offline qualification follow-up: after the execution host recovered, `ghostpay_inventory` additionally owns
