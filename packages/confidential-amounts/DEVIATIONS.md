@@ -205,3 +205,12 @@ Spec: `docs/future/modules/P13-confidential-amounts/SPEC.md`; record: `.../IMPLE
   is a fixed-message `INVALID_INPUT` `CtError`, not a raw `TypeError`; the relayer origin is still checked against the
   chain only by the SDK. Regressions in `store.recovery-integrity.test.ts` (4 failed before the fix) and
   `zama-artifacts.test.ts` (2 failed before the fix). P13 stays dormant; gate and pins unchanged.
+
+- **P13-30 Fuzz and stress tests; he-params hardening (2026-12-06).** New seeded `*.fuzz.test.ts` files (he-params,
+  store model, zama-artifacts, authority, composition) fill gaps left by `fuzz.test.ts`/`stress.test.ts`; they run in
+  the package's normal vitest config. The he-params fuzz found two small defects in the dormant lookups, fixed with
+  regressions that failed before: (1) `allowExtended` was read through the prototype chain, so an inherited or
+  `Object.prototype`-polluted `allowExtended: true` opted in to the `extended` rows; it is now read only as an own data
+  property (accessors are never invoked, a throwing proxy means "not opted in"). (2) `checkParams` let a throwing
+  accessor or proxy on its input escape as a raw error (possibly carrying text from the caller); it now returns
+  `{ ok: false, reason: 'parameters could not be read' }`. Table data and results for plain inputs are unchanged.

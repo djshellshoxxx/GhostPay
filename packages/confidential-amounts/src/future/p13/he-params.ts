@@ -257,11 +257,24 @@ const SERIES: ReadonlyMap<string, readonly HeStdRow[]> = (() => {
   return m;
 })();
 
+/**
+ * True only for an own data property `allowExtended: true`. Inherited values (a polluted `Object.prototype`, a
+ * prototype chain) and accessors are not read, and a hostile proxy that throws means "not opted in".
+ */
+function extendedAllowed(opts: unknown): boolean {
+  if (typeof opts !== 'object' || opts === null) return false;
+  try {
+    return Object.getOwnPropertyDescriptor(opts, 'allowExtended')?.value === true;
+  } catch {
+    return false;
+  }
+}
+
 function series(dist: unknown, level: unknown, opts: HeLookupOptions | undefined): readonly HeStdRow[] | null {
   if (typeof dist !== 'string' || typeof level !== 'string') return null;
   const rows = SERIES.get(`${dist}|${level}`);
   if (rows === undefined) return null;
-  return opts?.allowExtended === true ? rows : rows.filter((r) => !r.extended);
+  return extendedAllowed(opts) ? rows : rows.filter((r) => !r.extended);
 }
 
 function isPositiveInt(n: unknown): n is number {
@@ -299,7 +312,15 @@ export function minRingDim(dist: HeDist, level: HeLevel, log2q: number, opts?: H
  */
 export function checkParams(params: HeParams, opts?: HeLookupOptions): HeCheckResult {
   if (typeof params !== 'object' || params === null) return { ok: false, reason: 'parameters must be an object' };
-  const { dist, level, ringDim, log2q } = params;
+  let dist: unknown;
+  let level: unknown;
+  let ringDim: unknown;
+  let log2q: unknown;
+  try {
+    ({ dist, level, ringDim, log2q } = params); // each field read once; a throwing accessor or proxy fails closed
+  } catch {
+    return { ok: false, reason: 'parameters could not be read' };
+  }
   if (typeof dist !== 'string' || !(HE_DISTS as readonly string[]).includes(dist)) {
     return { ok: false, reason: 'unknown secret distribution' };
   }
@@ -310,7 +331,7 @@ export function checkParams(params: HeParams, opts?: HeLookupOptions): HeCheckRe
   if (!isPositiveInt(log2q)) return { ok: false, reason: 'log2 q must be a positive integer' };
   const row = HE_STD_TABLE.find((r) => r.dist === dist && r.level === level && r.ringDim === ringDim);
   if (row === undefined) return { ok: false, reason: 'ring dimension has no row in the table for this distribution and level' };
-  if (row.extended && opts?.allowExtended !== true) {
+  if (row.extended && !extendedAllowed(opts)) {
     return { ok: false, reason: 'ring dimension is outside the 2018 standard table (extended row; not opted in)' };
   }
   if (log2q > row.maxLog2Q) {
