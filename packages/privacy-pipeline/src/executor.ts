@@ -318,8 +318,25 @@ export function createExecutor(ports: ExecutorPorts): Executor {
     else await step(h, id, { type: 'outputs', outputs: outs });
   }
 
+  /** Fresh capabilities gate new work; existing in-flight reconciliation and emergency inspection stay available. */
+  async function currentCapabilities(h: Handle): Promise<boolean> {
+    let allowed = false;
+    try {
+      const capabilities = await ports.probe.capabilities();
+      const current = validate(h.run.pipeline, {
+        env: ports.env, testMode: ports.testMode, capabilities, selfTests: new Set(),
+      });
+      // Transport self-tests retain their existing start/resume checks. This fence adds no implicit
+      // self-test approval and revalidates every other live capability/context requirement.
+      allowed = current.blocking.every(issue => issue.code === 'E_SELFTEST');
+    } catch { /* A failed capability observation grants no new effect. */ }
+    if (!allowed) await pause(h, 'capability-unavailable');
+    return allowed;
+  }
+
   /** Quote, prepare, confirm, persist intent, submit. Returns false when the run must stop (paused). */
   async function doDue(h: Handle, id: string): Promise<boolean> {
+    if (!(await currentCapabilities(h))) return false;
     const n = node(h, id);
     const def = STEP_CATALOGUE[n.kind];
     const drv = driverOf(n.kind);
@@ -369,6 +386,9 @@ export function createExecutor(ports: ExecutorPorts): Executor {
     }
     const intentKey = sha256Hex(`${id}:${prepared.methodIndex ?? 0}`);
     await step(h, id, { type: 'sign', intentKey }); // EX-1: persisted before the sign port is reachable
+    // Quoting, preparing, confirming and saving can all yield. Recheck after those gaps before a
+    // driver can sign or submit. A persisted unsent intent remains safe to reconcile on recovery.
+    if (!(await currentCapabilities(h))) return false;
     const v2 = view(n, cur(h, id));
     let ref: string;
     try {
