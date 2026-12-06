@@ -224,6 +224,29 @@ export function readProveResult(value: unknown, kind: CircuitKind, expectedSigna
   };
 }
 
+/** Own the complete circuit-data graph, including arrays, before artifact loading can yield. */
+function captureWitness(input: Record<string, unknown>): Record<string, unknown> {
+  try {
+    const owned = structuredClone(input);
+    if (typeof owned !== 'object' || owned === null || Array.isArray(owned)) throw new Error('shape');
+    // Circuit inputs are plain data, arrays and scalar values. In particular, structuredClone preserves
+    // SharedArrayBuffer backing memory, so accepting arbitrary built-ins would not provide ownership.
+    const pending: unknown[] = [owned];
+    const seen = new WeakSet<object>();
+    while (pending.length > 0) {
+      const value = pending.pop();
+      if (typeof value !== 'object' || value === null || seen.has(value)) continue;
+      seen.add(value);
+      const proto: unknown = Object.getPrototypeOf(value);
+      if (!Array.isArray(value) && proto !== Object.prototype && proto !== null) throw new Error('shape');
+      pending.push(...Object.values(value as Record<string, unknown>));
+    }
+    return owned;
+  } catch {
+    throw new ProverError('BAD_REQUEST', 'could not capture witness inputs');
+  }
+}
+
 /**
  * Generates a Groth16 proof locally. Nothing leaves the process: witnesses and secrets stay in memory.
  *
@@ -235,9 +258,10 @@ export async function prove(req: ProveRequest, opts: ProverOptions = {}): Promis
   if (typeof req !== 'object' || req === null) throw new ProverError('BAD_REQUEST', 'invalid proof request');
   // Read every request field and the engine once, before validation and before any await: later mutation of the
   // request or options cannot change the circuit, inputs, artifacts, expected signals or engine used.
-  const { kind, chainId, inputs, artifacts, expectedSignals: expected } = req;
+  const { kind, chainId, inputs: input, artifacts, expectedSignals: expected } = req;
   const engine = opts.engine ?? snarkjsEngine;
-  validateProveRequest({ kind, chainId, inputs, artifacts });
+  validateProveRequest({ kind, chainId, inputs: input, artifacts });
+  const inputs = captureWitness(input);
   const expectedSignals = expected === undefined ? undefined : [...expected];
   const { wasm, zkey } = await loadArtifacts(artifacts, opts);
   let out: { proof: unknown; publicSignals: string[] };
