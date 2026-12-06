@@ -54,6 +54,7 @@ export default defineConfig({
     '@ghostpay/qr-exchange': resolve(webRoot, '../../packages/qr-exchange/src/index.ts'),
   } },
   define: {
+    __GHOSTPAY_F18_FIXTURE__: 'false',
     __GHOSTPAY_RELEASE_KEYS__: JSON.stringify(releaseKeys),
     __GHOSTPAY_MANIFESTS__: JSON.stringify(manifests),
     // Unit tests must not inherit the shell's e2e profile; profile-specific tests pass it explicitly.
@@ -61,6 +62,17 @@ export default defineConfig({
   },
   plugins: [
     react(),
+    {
+      name: 'ghostpay-f18-fixture',
+      apply: 'serve',
+      config: (_config, { mode }) => mode === 'f18-fixture'
+        ? {
+          define: { __GHOSTPAY_F18_FIXTURE__: 'true' },
+          // Prebundle browser scan dependencies so the unused PIR Node server export is tree-shaken.
+          optimizeDeps: { include: ['@ghostpay/scan-source'] },
+        }
+        : undefined,
+    },
     ...localBuildProfilePlugins(profileOptions),
     {
       name: 'ghostpay-verify-bundled-deployments',
@@ -85,7 +97,7 @@ export default defineConfig({
       name: 'ghostpay-dev-without-meta-csp',
       apply: 'serve',
       transformIndexHtml: (html: string): string =>
-        html.replace(/<meta http-equiv="Content-Security-Policy"[^>]*>/, ''),
+        html.replace(/<meta\s+http-equiv="Content-Security-Policy"[^>]*>/, ''),
     },
   ],
   base: './',

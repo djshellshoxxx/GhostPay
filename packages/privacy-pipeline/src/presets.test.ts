@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { defaultLayers } from './build.js';
 import { PipelineError } from './errors.js';
 import { ALL_CAPS, ANVIL, BASE_SEPOLIA, BTC_SIGNET, SEPOLIA, ctx, fullCtx } from './fixtures.testutil.js';
 import { templateFor, type PresetId } from './presets.js';
@@ -210,5 +211,83 @@ describe('presets (PL-11, PP-12)', () => {
     expect(t.pipeline.layers.scanMode).toBe('pir2');
     const d = templateFor('enhanced', 'seller', ctx(), { chain: SEPOLIA, asset: 'erc20' });
     expect(d.downgrades.map((x) => x.option)).toEqual(expect.arrayContaining(['rpcMode', 'scanMode']));
+  });
+});
+
+describe('Shielded pool proposal (D04/D05)', () => {
+  const target = { chain: SEPOLIA, asset: 'erc20-permit' } as const;
+  const poolCaps = [...ALL_CAPS, 'pp-relayer', 'railgun-broadcaster'];
+
+  it('proposes the preferred seller pool with buffer funding and the default network layers', () => {
+    const context = ctx({ env: 'web', caps: poolCaps, self: ALL_PURPOSES });
+    const result = templateFor('shielded', 'seller', context, { ...target, origin: 'pool', id: 'seller' });
+    expect(result).toEqual({
+      status: 'proposal',
+      pipeline: {
+        v: 1,
+        id: 'seller',
+        role: 'seller',
+        ...target,
+        steps: [
+          { kind: 'recv.stealth', params: { origin: 'pool' } },
+          { kind: 'pool.deposit', params: { pool: 'privacy-pools', n: 2, exitGas: 'buffer' } },
+          { kind: 'pool.dwell' },
+          { kind: 'pool.exit' },
+        ],
+        layers: defaultLayers(),
+      },
+      downgrades: [],
+    });
+    if (result.status !== 'proposal') throw new Error('Expected a Shielded proposal');
+    const validation = validate(result.pipeline, context);
+    expect(validation.ok).toBe(true);
+    expect(validation.requiredAcks).toContain('privacy.ack.poolDisclosure');
+    expect(validation.selection).toMatchObject({
+      'sweep.exit': 'privacy-pools',
+      'sweep.exitGas': 'buffer',
+      'sweep.poolAmountPlan': 'denominations',
+      'sweep.poolSubmit': 'relayer',
+    });
+  });
+
+  it.each([
+    ['railgun', ['pp-relayer']],
+    ['shielded-pool', ['pp-relayer', 'railgun-broadcaster']],
+  ] as const)('reports a downgrade when %s is the first usable pool', (pool, missing) => {
+    const context = ctx({ caps: poolCaps.filter((cap) => !missing.some((relayer) => relayer === cap)) });
+    const result = templateFor('shielded', 'seller', context, target);
+    expect(result).toMatchObject({
+      status: 'proposal',
+      downgrades: [{ option: 'sweep.exit', wanted: 'privacy-pools', got: pool }],
+    });
+    if (result.status !== 'proposal') throw new Error('Expected a Shielded proposal');
+    expect(result.pipeline.steps[1]?.params).toMatchObject({ pool, exitGas: 'buffer' });
+  });
+
+  it.each([
+    ['manifest:privacy-pools', 'manifest:railgun', 'manifest:shielded-pool', 'eip7702'],
+    ['pp-relayer', 'railgun-broadcaster', 'pool-relayer'],
+    [],
+  ].map((caps) => ({ caps })))('returns unavailable when manifests and submitters do not pair up ($caps)', ({ caps }) => {
+    expect(templateFor('shielded', 'seller', ctx({ caps }), target)).toEqual({
+      status: 'unavailable',
+      reason: 'pool-unavailable',
+      downgrades: [{ option: 'sweep.exit', wanted: 'privacy-pools', got: 'unavailable' }],
+    });
+  });
+
+  it('returns unavailable for a payer even when all pool capabilities are asserted', () => {
+    expect(templateFor('shielded', 'payer', ctx({ caps: poolCaps }), target)).toEqual({
+      status: 'unavailable',
+      reason: 'payer-note-source-unsupported',
+      downgrades: [{ option: 'pay.source', wanted: 'shielded-pool', got: 'unavailable' }],
+    });
+  });
+
+  it.each(ROLES)('returns unavailable on Bitcoin for the %s', (role) => {
+    expect(templateFor('shielded', role, ctx({ caps: poolCaps }), { chain: BTC_SIGNET, asset: 'btc' })).toMatchObject({
+      status: 'unavailable',
+      reason: 'pool-chain-unsupported',
+    });
   });
 });

@@ -24,6 +24,20 @@ export interface Downgrade {
   readonly got: string;
 }
 
+interface Template {
+  readonly pipeline: Pipeline;
+  readonly downgrades: readonly Downgrade[];
+}
+
+/** A local planning result. A proposal still requires separate provider and action review. */
+export type ShieldedTemplate =
+  | (Template & { readonly status: 'proposal' })
+  | {
+      readonly status: 'unavailable';
+      readonly reason: 'pool-chain-unsupported' | 'payer-note-source-unsupported' | 'pool-unavailable';
+      readonly downgrades: readonly Downgrade[];
+    };
+
 /** Facts needed to build a template that the planning `Context` does not carry. */
 export interface TemplateTarget {
   readonly chain: ChainRef;
@@ -62,9 +76,23 @@ const CT_PREF: readonly CtBackend[] = ['ct1-zama', 'ct3-inco', 'ct2-fhenix'];
 const POOL_PREF = ['privacy-pools', 'railgun', 'shielded-pool'] as const;
 const EXIT_GAS_PREF = ['eip7702', 'permit-sponsored', 'buffer'] as const;
 const SPONSOR_PREF = ['eip7702-sponsored', 'erc4337-paymaster', 'permit-relay'] as const;
+// Profile rules R-42 through R-44 require the corresponding submitter for relayed exits.
+const POOL_RELAYER_CAP: Readonly<Record<(typeof POOL_PREF)[number], string>> = {
+  'privacy-pools': 'pp-relayer',
+  railgun: 'railgun-broadcaster',
+  'shielded-pool': 'pool-relayer',
+};
 
 const st = (kind: Step['kind'], params?: Step['params']): Step =>
   params === undefined ? { kind } : { kind, params };
+
+function sellerPoolSteps(
+  recv: Step,
+  pool: (typeof POOL_PREF)[number],
+  exitGas: (typeof EXIT_GAS_PREF)[number],
+): readonly Step[] {
+  return [recv, st('pool.deposit', { pool, n: 2, exitGas }), st('pool.dwell'), st('pool.exit')];
+}
 
 function payerCandidates(preset: PresetId, t: TemplateTarget): Candidate[] {
   const a = t.asset;
@@ -150,7 +178,7 @@ function sellerCandidates(preset: PresetId, t: TemplateTarget): Candidate[] {
           pools.push({
             label: `${pool}/${exitGas}`,
             asset: a,
-            steps: [recv, st('pool.deposit', { pool, n: 2, exitGas }), st('pool.dwell'), st('pool.exit')],
+            steps: sellerPoolSteps(recv, pool, exitGas),
           });
         }
       }
@@ -212,6 +240,46 @@ function pickLayers(
   return { ...base, transport, rpcMode, scanMode };
 }
 
+function shieldedTemplate(role: Role, ctx: Context, target: TemplateTarget): ShieldedTemplate {
+  if (target.chain.family !== 'evm' || role === 'payer') {
+    return {
+      status: 'unavailable',
+      // A payer needs an existing note, and the pipeline has no step that starts from a note.
+      reason: target.chain.family !== 'evm' ? 'pool-chain-unsupported' : 'payer-note-source-unsupported',
+      downgrades: role === 'payer'
+        ? [{ option: 'pay.source', wanted: 'shielded-pool', got: 'unavailable' }]
+        : [{ option: 'sweep.exit', wanted: POOL_PREF[0], got: 'unavailable' }],
+    };
+  }
+
+  const recv = st('recv.stealth', { origin: target.origin ?? 'router' });
+  for (const pool of POOL_PREF) {
+    if (!ctx.capabilities.has(POOL_RELAYER_CAP[pool])) continue;
+    const pipeline = newPipeline({
+      id: target.id ?? 'tpl-shielded-seller',
+      role,
+      chain: target.chain,
+      asset: target.asset,
+      steps: sellerPoolSteps(recv, pool, 'buffer'),
+    });
+    if (validate(pipeline, ctx).ok) {
+      return {
+        status: 'proposal',
+        pipeline,
+        downgrades: pool === POOL_PREF[0] ? [] : [{ option: 'sweep.exit', wanted: POOL_PREF[0], got: pool }],
+      };
+    }
+  }
+  return {
+    status: 'unavailable',
+    reason: 'pool-unavailable',
+    downgrades: [{ option: 'sweep.exit', wanted: POOL_PREF[0], got: 'unavailable' }],
+  };
+}
+
+/** Dormant D04/D05 proposal for a buffer-funded pool exit. */
+export function templateFor(preset: 'shielded', role: Role, ctx: Context, target: TemplateTarget): ShieldedTemplate;
+
 /**
  * Pipeline template for a preset and role. The first candidate that validates under `ctx` wins; every
  * choice below the first is reported as a downgrade. Templates never contain hops, unwrap, PayJoin or a
@@ -228,9 +296,16 @@ export function templateFor(
   role: Role,
   ctx: Context,
   target: TemplateTarget,
-): { pipeline: Pipeline; downgrades: readonly Downgrade[] } {
+): { pipeline: Pipeline; downgrades: readonly Downgrade[] };
+export function templateFor(
+  preset: PresetId | 'shielded',
+  role: Role,
+  ctx: Context,
+  target: TemplateTarget,
+): Template | ShieldedTemplate {
   assertTestnetChain(target.chain);
   if (target.asset === 'confidential') throw new PipelineError('E_BAD_INPUT', 'asset');
+  if (preset === 'shielded') return shieldedTemplate(role, ctx, target);
   const cands = role === 'payer' ? payerCandidates(preset, target) : sellerCandidates(preset, target);
   let i = 0;
   for (;;) {

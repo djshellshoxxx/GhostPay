@@ -58,6 +58,9 @@ test('supported routes have axe coverage and keyboard route focus', async ({ pag
   for (const route of ROUTES.slice(1)) {
     await visit(page, route);
     await auditAccessibility(page, route);
+    if (route === 'Settings') {
+      await expect(page.getByRole('region', { name: 'Privacy profiles', exact: true })).toHaveCount(0);
+    }
     if (route === 'Seller keys') {
       await generateKeys(page);
       await auditAccessibility(page, 'seller-generated-and-explicit-backup-waiver');

@@ -214,3 +214,13 @@ describe('property: a snapshot only ever exists for a fully reviewed configurati
     );
   });
 });
+
+it('requires the unversioned profile shape for an in-memory review', () => {
+  const config = emptyConfig();
+  expect(reviewConfig(config, ctx()).ready).toBe(true);
+  const versioned = { ...config, v: 2 };
+  expect(reviewConfig(versioned, ctx()).configErrors).toContainEqual(expect.objectContaining({
+    code: 'E_CONFIG_UNKNOWN_FIELD', path: '/v',
+  }));
+  expect(createSnapshot(versioned, ctx()).ok).toBe(false);
+});
