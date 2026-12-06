@@ -205,3 +205,39 @@ Spec: `docs/future/modules/P13-confidential-amounts/SPEC.md`; record: `.../IMPLE
   is a fixed-message `INVALID_INPUT` `CtError`, not a raw `TypeError`; the relayer origin is still checked against the
   chain only by the SDK. Regressions in `store.recovery-integrity.test.ts` (4 failed before the fix) and
   `zama-artifacts.test.ts` (2 failed before the fix). P13 stays dormant; gate and pins unchanged.
+
+- **P13-30 Fuzz and stress tests; he-params hardening (2026-12-06).** New seeded `*.fuzz.test.ts` files (he-params,
+  store model, zama-artifacts, authority, composition) fill gaps left by `fuzz.test.ts`/`stress.test.ts`; they run in
+  the package's normal vitest config. The he-params fuzz found two small defects in the dormant lookups, fixed with
+  regressions that failed before: (1) `allowExtended` was read through the prototype chain, so an inherited or
+  `Object.prototype`-polluted `allowExtended: true` opted in to the `extended` rows; it is now read only as an own data
+  property (accessors are never invoked, a throwing proxy means "not opted in"). (2) `checkParams` let a throwing
+  accessor or proxy on its input escape as a raw error (possibly carrying text from the caller); it now returns
+  `{ ok: false, reason: 'parameters could not be read' }`. Table data and results for plain inputs are unchanged.
+  The store model fuzz found a third: `ConfidentialRecordStore.create` for an id this session had already seen, after
+  its stored entry disappeared, committed a fresh revision-1 `prepared` record over a possible effect and only then
+  threw `P13_RECORD_ROLLBACK` (storage changed although the call failed). `create` now refuses such an id with
+  `P13_RECORD_CONFLICT` before writing; the id can only come back through `importBackup`, whose rules apply. Regression
+  in `store.recovery-integrity.test.ts` (failed before). Across sessions P13-7 still applies.
+  The artifact fuzz (`zama-artifacts.fuzz.test.ts`) found four more, each fixed with a regression that failed before
+  (the fuzz properties themselves): (a) a response object whose own accessor or stream threw (a non-conforming `fetch`
+  result) escaped `fetchPinnedBlob` as a raw error; it is now `ARTIFACT_MISMATCH` (or `CANCELLED` when aborted), and a
+  stream chunk that is not a `Uint8Array` is refused instead of leaving the byte count `NaN` and the read loop endless.
+  (b) A non-string pinned `url` (a `URL` object or an object with a changing `toString`) passed validation and was
+  handed to `fetch` as an object, so the request URL could differ from the one validated; `url` and `sha256` must now
+  be strings. (c) `assertKeyPin` with a non-object `publicKey`/`crs` threw a raw `TypeError`; it is now
+  `ARTIFACT_UNPINNED` (the `loadVerifiedFheKey` snapshot path already refused it). No pin was added or relaxed.
+  The composition fuzz (`src/qualification/composition.fuzz.test.ts`) found a fifth: `createQualificationComposition`
+  let a config that is not plain data, a throwing accessor or proxy, or a field of the wrong type escape as a raw
+  `TypeError`/`DOMException`/caller error (a throwing getter's text, e.g. the RPC URL, reached the caller), and checked
+  `config.marker` on the live object before the snapshot. All validation up to the consent check now runs on the
+  snapshot inside one boundary that turns any non-`CtError` into `INVALID_INPUT` "qualification config is invalid";
+  the marker is checked on the live object and again on the snapshot. A missing `manifest` still falls back to the
+  shipped CT1 manifest (no router pinned, every operation refused); the router/token shape is checked by `ZamaBackend`
+  at use, not when the composition is built (unchanged).
+- **P13-31 Terminal reason dropped on reorg (2026-12-06, QA A09 follow-up).** The new behavioural scenario test
+  (`lifecycle.scenario.test.ts`) showed that `store.update` carried a record's whole `evidence` forward, so a
+  `verified` record re-filed as `submitted` after a reorg kept `reason: 'delivered'` (and `reverted` kept
+  `reverted`): a verdict about the old chain view stayed on a pending record. Leaving `verified` or `reverted` now
+  keeps only the recorded `txHash` unless the patch supplies evidence. Regression failed before the fix. Summaries
+  never carried evidence and `interpretEvidence` was not affected; no pin, rule or threshold was changed.

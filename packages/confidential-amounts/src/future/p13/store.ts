@@ -209,6 +209,9 @@ export class ConfidentialRecordStore {
     // Validate and store one decoded snapshot, never the caller's object (audit A4).
     const r = decodeRecord(encodeRecord(input));
     check(r.revision === 1 && r.state === 'prepared', 'P13_RECORD_INVALID', 'new records start prepared at revision 1');
+    // An id this session has already seen is never created again, even if its stored entry has disappeared: the
+    // write would commit a revision 1 over a possible effect and then fail the watermark check.
+    check(!this.#highWater.has(r.recordId), 'P13_RECORD_CONFLICT', 'record id already exists');
     check((await this.#ownKeys()).length < this.#maxRecords, 'P13_RECORD_LIMIT', 'record cap reached');
     const env = await this.#seal(r);
     guard?.();
@@ -272,12 +275,17 @@ export class ConfidentialRecordStore {
     const evidence = patch.evidence === undefined || knownTx === undefined || patch.evidence.txHash !== undefined
       ? patch.evidence
       : { ...patch.evidence, txHash: knownTx };
+    // A reorg re-files a verified or reverted record as pending: the terminal reason (delivered / reverted) was a
+    // verdict about the old chain view and must not survive as current evidence. Only the recorded hash is kept.
+    const { evidence: curEvidence, ...curRest } = cur;
+    const leavesTerminal = (cur.state === 'verified' || cur.state === 'reverted') && patch.state !== cur.state;
+    const carried = leavesTerminal && evidence === undefined ? (knownTx !== undefined ? { txHash: knownTx } : undefined) : (evidence ?? curEvidence);
     const next: ConfidentialRecordV1 = {
-      ...cur,
+      ...curRest,
       revision: cur.revision + 1,
       state: patch.state,
       updatedAt: patch.updatedAt,
-      ...(evidence !== undefined ? { evidence } : {}),
+      ...(carried !== undefined ? { evidence: carried } : {}),
     };
     const nextEnv = await this.#seal(next);
     guard?.();

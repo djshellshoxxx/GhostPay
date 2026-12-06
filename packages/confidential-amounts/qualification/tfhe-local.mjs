@@ -15,6 +15,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { chromiumLaunchOptions } from './chromium-path.mjs';
 import { assertTfheQualification } from './tfhe-result.mjs';
 
 const PIN = { version: '1.5.3', size: 4_997_890, sha256: 'dd349c2e34834527890a80e1b70bf5ee57a02aabb7f65e32a1bca654db9201ec' };
@@ -184,8 +185,8 @@ async function browserRun() {
   });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const origin = `http://127.0.0.1:${server.address().port}`;
-  // Set P13_CHROMIUM to a Chromium binary when the project's Playwright pin differs from the installed browser.
-  const browser = await chromium.launch(process.env.P13_CHROMIUM ? { executablePath: process.env.P13_CHROMIUM } : {});
+  // Set P13_CHROMIUM or GHOSTPAY_CHROMIUM (same as browser/run.mjs) when the Playwright pin differs from the installed browser.
+  const browser = await chromium.launch(chromiumLaunchOptions(process.env));
   const egress = [];
   try {
     const page = await browser.newPage();
