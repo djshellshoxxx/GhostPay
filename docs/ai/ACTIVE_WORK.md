@@ -1,3 +1,16 @@
+# P13 dormant HE-standard parameter table check — 2026-12-06
+
+Worker: Claude Code subagent (session `session_01Tj2YczVEL7dFDp2upxf3hR`). Branch `claude/epic-pascal-a3b053`;
+base `1d01937738e638bb03a2d14b027179311179ea5c`. Source: read-only OpenFHE/FHE repository evaluation (same session).
+Owned paths: new `packages/confidential-amounts/src/future/p13/he-params.ts` and `he-params.test.ts`; one assertion in
+`src/future/p13/boundary.test.ts`; additive item P13-28 in `packages/confidential-amounts/DEVIATIONS.md`; one row in
+`THIRD_PARTY.md` section 3; new `docs/future/modules/P13-confidential-amounts/OPENFHE-EVALUATION.md`; this entry.
+Acceptance: 132 table rows equal the OpenFHE source (commit `b59e1f2`, generated and diffed by script); 65536/131072
+rows flagged `extended` and refused without `allowExtended`; out-of-table lookups return `null`; result text passes
+`findForbiddenWording` and never calls parameters secure; BSD-2 notice kept; module has no imports, is not exported,
+not wired into UI, manifest or gate; package coverage thresholds unchanged; affected checks, secret scan and
+package-map check run with recorded outcomes. No dependency, contract, workflow or `apps/web` change. P13 stays off.
+
 # P13 artifact-pin binding continuation — 2026-12-04
 
 Offline qualification follow-up: after the execution host recovered, `ghostpay_inventory` additionally owns
