@@ -1,0 +1,160 @@
+# Unmerged branches with patch-unique commits and file changes not in main. Snapshot at main 3d233bc0 (2026-12-06). Re-generate before trusting.
+# "ahead" is inflated by squash merges: verify every row by content, not by commit count.
+branch	pr_state	pr	last_commit	commits	src_files_differ	group
+audit/ghostpay-r39-uncapped-branch-triage-20261122	closed-unmerged	466	2026-11-22	14	1	small
+automation/20261120T0115Z/coordinator/cycle-checkpoint	closed-unmerged	299	2026-11-19	10	1	small
+automation/20261121/bug/cache-control-no-cache-r3	closed-unmerged	409	2026-11-21	4	1	small
+automation/20261121T1033Z/bug/fiat-minor-units	closed-unmerged	384	2026-11-21	8	1	small
+automation/20261121T1238Z/bug/unix-timestamp-runtime-guard	closed-unmerged	405	2026-11-21	12	1	small
+automation/20261121T1636Z/bug/countdown-invalid-runtime	closed-unmerged	416	2026-11-21	19	1	small
+automation/20261121T1835Z/bug/display-surrogate-cut	closed-unmerged	419	2026-11-21	4	1	small
+automation/20261124T1037Z/bug/dashboard-idb-rejection	closed-unmerged	618	2026-11-24	16	14	small
+automation/ghostpay-parallel-four-agents-20261103	closed-unmerged	52	2026-11-03	6	1	small
+automation/ghostpay-recurrent-backlog-20261103	closed-unmerged	51	2026-11-03	3	1	small
+chatgpt/ghostpay-historical-consolidation-20261115	nopr		2026-11-15	5	2	small
+chatgpt/ghostpay-idle-lifecycle-qualified-20261119	nopr		2026-11-18	2	5	small
+chatgpt/ghostpay-recovery-review-20261118	closed-unmerged	229	2026-11-18	7	15	small
+chatgpt/ghostpay-rpc-filter-guard-20261114	nopr		2026-11-14	1	1	small
+chatgpt/zero-codex/pages-negative-fiat-regression-20261114	closed-unmerged	154	2026-11-14	1	1	small
+chatgpt/zero-codex/pages-owner-transfer-filter-20261115	closed-unmerged	163	2026-11-15	1	1	small
+chatgpt/zero-codex/pages-qr-combined-20261115	closed-unmerged	162	2026-11-14	1	3	small
+chatgpt/zero-codex/ux-guide-plain-object-20261111	closed-unmerged	127	2026-11-11	2	1	small
+chore/tooling-updates-20261203	nopr		2026-12-03	1	68	small
+ci/draft-fast-lane-20261203	nopr		2026-12-03	5	8	small
+ci/native-webkit-lane-20261203	nopr		2026-12-03	2	5	small
+ci/setup-python-v7.1.0-20261203	nopr		2026-12-03	1	3	small
+claude/fc-integration-20261125	closed-unmerged	664	2026-11-25	2	8	small
+claude/ghostpay-consolidation-9xhtxg-spec18	closed-unmerged	213	2026-11-18	6	15	small
+claude/gifted-planck-115x2k	closed-unmerged	39	2026-10-29	3	6	small
+claude/happy-maxwell-onl4x5	closed-unmerged	44	2026-10-30	1	1	small
+claude/lucid-meitner-apalzc	closed-unmerged	164	2026-11-18	17	8	small
+codex/287-evm-payment-destination-reuse	closed-unmerged	584	2026-11-23	4	6	small
+codex/ghostpay-recovered-lean-checkpoint-20261028	nopr		2026-10-28	19	79	small
+codex/ghostpay-security-audit-20261030	closed-unmerged	40	2026-10-30	3	7	small
+codex/offline-interrupted-invoice	closed-unmerged	591	2026-11-23	2	9	small
+codex/setup-autonomous-agent-20261104	closed-unmerged	82	2026-11-04	2	1	small
+docs/claims-wording-832-20261203	nopr		2026-12-03	1	2	small
+docs/offline-signer-unknown-effect-20261201	nopr		2026-12-01	9	1	small
+docs/private-path-enforcement-20261203	nopr		2026-12-03	6	6	small
+feat/f04-dashboard-totals-qualification	closed-unmerged	579	2026-11-23	13	14	small
+feat/f04-pages-dashboard-20261123	closed-unmerged	535	2026-11-23	3	13	small
+feature/f02-ghoststore-catalog-cart	closed-unmerged	550	2026-11-23	2	1	small
+feature/f11-ghostteams-invitation-review	closed-unmerged	552	2026-11-23	1	1	small
+feature/f11-ghostteams-membership	closed-unmerged	554	2026-11-23	2	2	small
+feature/f11-ghostteams-membership-commit	closed-unmerged	562	2026-11-23	4	3	small
+feature/f13-offline-quote-terms	closed-unmerged	566	2026-11-23	1	1	small
+finish/offline-completion-20261124	closed-unmerged	604	2026-11-24	3	10	small
+fix/364-responsive-pages	closed-unmerged	583	2026-11-23	1	8	small
+fix/834-coverage-stack-20261203	nopr		2026-12-03	7	10	small
+fix/834-l2i4-followup-20261203	nopr		2026-12-03	7	10	small
+fix/845-fuzz-lows-20261203	nopr		2026-12-03	3	2	small
+fix/anvil-oracle-stubs-truthful-20261203	nopr		2026-12-03	2	2	small
+fix/btc-bughunt-lows-20261203	nopr		2026-12-03	5	5	small
+fix/bughunt-r2-relayer-20261203	nopr		2026-12-03	7	4	small
+fix/bughunt-r2-secretbox-solana-20261203	nopr		2026-12-03	3	3	small
+fix/bughunt-r2-ux-vault-20261203	nopr		2026-12-03	2	3	small
+fix/cli-backup-error-scope-20261203	nopr		2026-12-03	3	1	small
+fix/csp-drop-wss-20261203	nopr		2026-12-03	1	3	small
+fix/device-lab-790-finish-20261203	nopr		2026-12-03	4	1	small
+fix/egress-audit-20261203	nopr		2026-12-03	5	4	small
+fix/evm-scan-head-regression-abort-20261203	nopr		2026-12-03	2	4	small
+fix/f04-dashboard-refresh-focus	closed-unmerged	543	2026-11-23	10	13	small
+fix/ghostpay-backup-completion-20261120	closed-unmerged	319	2026-11-20	4	1	small
+fix/html-anchor-rel-20261203	nopr		2026-12-03	16	18	small
+fix/invoice-fragment-case-20261201	nopr		2026-12-01	3	1	small
+fix/loader-fuzz-20261203	nopr		2026-12-03	2	1	small
+fix/native-lane-small-fixes-20261203	nopr		2026-12-03	1	2	small
+fix/pages-offline-session	closed-unmerged	590	2026-11-23	2	10	small
+fix/parser-fuzz-r2-20261203	nopr		2026-12-03	3	4	small
+fix/passphrase-typed-length-followups-20261203	nopr		2026-12-03	4	2	small
+fix/pay-bughunt-20261203-followup	nopr		2026-12-03	8	11	small
+fix/pay-manifest-disclosure-20261203	nopr		2026-12-03	3	3	small
+fix/pipeline-consent-qualification-20261201	nopr		2026-12-01	8	1	small
+fix/policy-flag-env-20261203	nopr		2026-12-03	1	1	small
+fix/policy-flag-env-r2-20261203	nopr		2026-12-03	2	3	small
+fix/pool-sync-startup-lows-20261203	nopr		2026-12-03	2	3	small
+fix/predeploy-escape-20261203	nopr		2026-12-03	1	1	small
+fix/predeploy-escape-r2-20261203	nopr		2026-12-03	3	1	small
+fix/privacy-import-layers-20261201	nopr		2026-12-01	11	2	small
+fix/privacy-mode-storage-denial-20261201	nopr		2026-12-01	1	1	small
+fix/qr-image-cancel-20261201	nopr		2026-12-01	2	1	small
+fix/recovery-qualification-20261203	nopr		2026-12-03	5	4	small
+fix/rpc-wss-validators-20261203	nopr		2026-12-03	1	1	small
+fix/scan-checkpoint-anchor-strict-20261203	nopr		2026-12-03	3	3	small
+fix/settings-downgrade-confirm-20261203	nopr		2026-12-03	13	14	small
+fix/settings-downgrade-rpc-disclosure-20261203	nopr		2026-12-03	2	3	small
+fix/settings-import-https-only-20261203	nopr		2026-12-03	13	15	small
+fix/solana-token-only-notice-20261203	nopr		2026-12-03	8	9	small
+fix/solana-v1-tx-partial-scan-20261203	nopr		2026-12-03	6	9	small
+fix/sweep-crash-pending-guard-20261203	nopr		2026-12-03	2	2	small
+fix/sweep-private-path-disclosure-20261203	nopr		2026-12-03	2	2	small
+fix/tron-receipt-id-docs-20261203	nopr		2026-12-03	2	2	small
+fix/web-scan-inflight-abort-20261203	nopr		2026-12-03	5	7	small
+ghostpay-cloud-recovery-2026-10-26	nopr		2026-10-28	12	73	small
+ghostpay-local-lean-boundary-20261027	nopr		2026-10-28	18	79	small
+ghostpay-offline-deps-2026-10-27	nopr		2026-10-28	13	73	small
+ghostpay-sbom-repro-2026-10-27	nopr		2026-10-28	14	74	small
+integration/core-completion-20261201	nopr		2026-12-01	15	4	small
+integration/ghostpay-adapter-qualification-20261119	closed-unmerged	271	2026-11-19	1	1	small
+integration/ghostpay-historical-promotion-20261118	closed-unmerged	250	2026-11-18	1	1	small
+integration/ghostpay-idle-session-completion-20261119	closed-unmerged	256	2026-11-19	5	5	small
+integration/privacy-core-donors-20261201	nopr		2026-12-01	3	1	small
+nodata/friendly-hamilton-of2le4	nopr		2026-12-03	12	26	small
+nodata/jolly-rubin-u4zd45	closed-unmerged	224	2026-11-18	5	4	small
+nodata/practical-johnson-e0fbpm	nopr		2026-11-23	4	6	small
+primary/sweep-review-20261128	nopr		2026-11-28	2	3	small
+qa/286-export-notification-verification	nopr		2026-11-23	2	1	small
+qa/private-scan-248-baseline-20261128	nopr		2026-11-18	1	10	small
+qa/recovery-cross-engine-20261201	nopr		2026-12-02	2	1	small
+qualification/f02-merchant-catalog-auth-provider	closed-unmerged	556	2026-11-23	5	1	small
+repair/ghostpay-pr-87-20261119	closed-unmerged	253	2026-11-18	7	68	small
+review/ghostpay-sweep-quote-lifecycle-20261119	closed-unmerged	272	2026-11-19	3	3	small
+salvage/privacy-tm-hardening-20261203-followup	nopr		2026-12-03	11	12	small
+test/scan-inflight-prodpath-20261203	nopr		2026-12-03	3	5	small
+ui/merchant-dashboard-records	closed-unmerged	564	2026-11-23	12	14	small
+future/f04-merchant-dashboard	closed-unmerged	322	2026-11-20	10	4	future-dormant
+audit/ghostpay-r41-semantic-backfill-20261122-1400Z	closed-unmerged	471	2026-11-23	182	3	stacked
+automation/20261120T003500Z/coordinator/qualification-evidence	nopr		2026-11-19	273	204	stacked
+automation/20261120T004531Z/feature/clipboard-guard	closed-unmerged	293	2026-11-19	273	206	stacked
+automation/20261120T0115Z/coordinator/clipboard-qualification	closed-unmerged	297	2026-11-19	276	206	stacked
+automation/20261124T2037Z/qa/disclosure-signer-pin-gate	closed-unmerged	630	2026-11-24	399	222	stacked
+automation/20261125T0437Z/qa/registry-history-live-region	closed-unmerged	645	2026-11-24	407	217	stacked
+automation/20261125T0637Z/qa/account-privacy-signer-pin	closed-unmerged	652	2026-11-24	410	217	stacked
+automation/20261125T0841Z/qa/private-scan-presentation	closed-unmerged	655	2026-11-25	413	217	stacked
+automation/ghostpay-integration-lock	nopr		2026-12-04	224	1815	stacked
+chatgpt/ghostpay-idle-lifecycle-20261119	nopr		2026-11-18	67	143	stacked
+chatgpt/spec18-recovery-completion-20261118	closed-unmerged	240	2026-11-18	72	143	stacked
+codex/287-wallet-request-preview	closed-unmerged	589	2026-11-23	395	222	stacked
+codex/ghostpay-export-authorization-20261119	nopr		2026-11-19	164	194	stacked
+codex/ghostpay-private-scan-lint-20261119	nopr		2026-11-19	164	193	stacked
+codex/gp-pages-02-retain-suspended-signer	closed-unmerged	577	2026-11-23	65	26	stacked
+codex/recover-wallet-disclosure-qualification-20261124	closed-unmerged	606	2026-11-24	396	222	stacked
+evidence/ghostpay-continuation-20261121-539818	nopr		2026-11-20	327	237	stacked
+evidence/ghostpay-continuation-r2-20261120	nopr		2026-11-20	27	17	stacked
+evidence/ghostpay-idle-session-r2-20261120	nopr		2026-11-20	44	23	stacked
+evidence/ghostpay-remediation-20261120	nopr		2026-11-19	303	205	stacked
+evidence/ghostpay-web-qualification-20261120	nopr		2026-11-20	28	17	stacked
+feat/create-invoice-link-clipboard-286	closed-unmerged	549	2026-11-23	279	206	stacked
+feat/f04-deliberate-local-export-20261121	closed-unmerged	397	2026-11-21	50	14	stacked
+feat/f04-evidence-analytics-20261122	closed-unmerged	460	2026-11-22	60	15	stacked
+feature/ghostpay-retention-focus-20261120	closed-unmerged	327	2026-11-20	314	237	stacked
+fix/20261124/encrypted-wallet-revocation-notice	closed-unmerged	612	2026-11-24	404	217	stacked
+fix/286-account-vault-privacy	closed-unmerged	571	2026-11-23	402	217	stacked
+fix/286-global-mask-document	closed-unmerged	569	2026-11-23	402	221	stacked
+fix/ghostpay-browser-acceptance-20261120-r3	nopr		2026-11-20	326	237	stacked
+fix/ghostpay-devnet-wallet-consent-20261120-r2	closed-unmerged	336	2026-11-20	317	237	stacked
+fix/ghostpay-disclosure-focus-recovery-20261120	closed-unmerged	355	2026-11-20	327	237	stacked
+fix/ghostpay-format-validation-20261120	closed-unmerged	303	2026-11-19	325	206	stacked
+integrate/ghostpay-export-recovery-acceptance-20261121-539818	closed-unmerged	361	2026-11-20	328	237	stacked
+integration/ux-recovery-stack-20261203-r2	nopr		2026-12-03	38	32	stacked
+qa/286-integrated-mask-verification	nopr		2026-11-23	404	221	stacked
+repair/ghostpay-analyzer-recovered-20261119	nopr		2026-11-19	222	200	stacked
+repair/ghostpay-final-lint-20261119	nopr		2026-11-19	227	200	stacked
+repair/ghostpay-native-fee-recovered-20261119	nopr		2026-11-19	214	195	stacked
+repair/ghostpay-qr-surrogates-20261119	nopr		2026-11-19	227	200	stacked
+resume/account-privacy-20261124	closed-unmerged	598	2026-11-24	403	217	stacked
+resume/recovery-native-20261124	closed-unmerged	596	2026-11-24	66	26	stacked
+snapshot/ghostpay-privacy-8be15289-20261120	nopr		2026-11-19	290	217	stacked
+test/gp-pages-04-frozen-page-sweep-resume	closed-unmerged	582	2026-11-23	68	26	stacked
+work/ghostpay-required-v1-candidate-20261120	nopr		2026-11-20	292	224	stacked
+work/ghostpay-required-v11-candidate-20261120	nopr		2026-11-20	293	236	stacked
