@@ -485,6 +485,8 @@ export function createWindowedScanClient(inner: RpcClient, o: WindowedOptions): 
   }
 
   return {
+    // A fresh windowed client per scan: its caches and window state belong to that scan, so scoping it is safe.
+    ...(inner.withSignal === undefined ? {} : { withSignal: (sig: AbortSignal) => createWindowedScanClient((inner.withSignal as (x: AbortSignal) => RpcClient)(sig), o) }),
     chainId: inner.chainId,
     request: (m, p) => inner.request(m, p),
     getBlock: (n) => inner.getBlock(n),
@@ -653,6 +655,7 @@ export function createIndexerScanClient(inner: RpcClient, o: IndexerClientOption
     maxCrossChecks: (Math.ceil(o.chain.getLogsMaxRange / w) + 1) * w,
   });
   return {
+    ...(inner.withSignal === undefined ? {} : { withSignal: (sig: AbortSignal) => createIndexerScanClient((inner.withSignal as (x: AbortSignal) => RpcClient)(sig), { ...o, signal: sig }) }),
     chainId: inner.chainId,
     request: (m, p) => inner.request(m, p),
     blockNumber: () => inner.blockNumber(),
@@ -699,7 +702,7 @@ export interface OpenScanOptions {
    * indexer fetches, and again when each answer arrives.
    */
   readonly assertCurrent?: () => void;
-  /** The run these clients are opened for: stopping it ends the indexer's block reads. `base` stays usable. */
+  /** Cancels the custom endpoint handshake and indexer reads. The verified `base` stays usable. */
   readonly signal?: AbortSignal;
 }
 
@@ -732,6 +735,7 @@ async function checkedCall<T>(assertCurrent: () => void, call: () => Promise<T>)
  */
 export function guardScanClient(inner: RpcClient, assertCurrent: () => void): RpcClient {
   return {
+    ...(inner.withSignal === undefined ? {} : { withSignal: (s: AbortSignal) => guardScanClient((inner.withSignal as (x: AbortSignal) => RpcClient)(s), assertCurrent) }),
     chainId: inner.chainId,
     request: (method, params) => checkedCall(assertCurrent, () => inner.request(method, params)),
     blockNumber: () => checkedCall(assertCurrent, () => inner.blockNumber()),
@@ -785,10 +789,13 @@ export async function openScanClients(o: OpenScanOptions): Promise<ScanClients |
     const fetchTransport = createFetchTransport({ fetchImpl: fetchImpl as unknown as FetchLike, allowInsecureLocalhost: plan.allowLoopbackHttp });
     const transport = assertCurrent === undefined ? fetchTransport : guardTransport(fetchTransport, assertCurrent);
     try {
-      const open = (): Promise<RpcClient> => createClient(o.chain, plan.endpoint as string, { allowInsecureLocalhost: plan.allowLoopbackHttp, transport });
+      const open = (): Promise<RpcClient> => createClient(o.chain, plan.endpoint as string, {
+        allowInsecureLocalhost: plan.allowLoopbackHttp, transport, ...(o.signal === undefined ? {} : { openSignal: o.signal }),
+      });
       base = assertCurrent === undefined ? await open() : await checkedCall(assertCurrent, open);
     } catch (e) {
       if (isScanRouteChanged(e)) throw e;
+      if (o.signal?.aborted === true) throw new Error('scan-aborted', { cause: e });
       const blocked = new UserFacingError({ key: 'error.scanPrivacy.scanBlockedThePrivateScanEndpointCouldNotBeUsed' });
       blocked.cause = e;
       throw blocked;

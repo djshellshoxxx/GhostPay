@@ -15,7 +15,7 @@ import type { ChainConfig } from './config/chains.js';
 import { requireEnabledChain } from './config/chains.js';
 import { checkAnnouncementDeep } from './deepscan.js';
 import type { DeploymentManifest } from './deployments.js';
-import { fail } from './errors.js';
+import { ChainAdapterError, fail } from './errors.js';
 import { FEE_SCHEDULE, grossForNet, routerSplit } from './fees.js';
 import { fetchAnnouncements, MAX_PLAUSIBLE_HEAD, type ScanCursor, type ScannedAnnouncement } from './logs.js';
 import { buildPaymentTx, type BuiltPayment, type PaymentTx } from './router.js';
@@ -236,7 +236,14 @@ export function createEvmAdapter(deps: EvmAdapterDeps): ChainAdapter {
       let batches = 0;
       for (;;) {
         if (signal.aborted) return;
-        const res = await fetchAnnouncements({ chain, client, announcer: deployment.announcer, cursor, toBlock: end });
+        let res: Awaited<ReturnType<typeof fetchAnnouncements>>;
+        try {
+          res = await fetchAnnouncements({ chain, client, announcer: deployment.announcer, cursor, toBlock: end, signal });
+        } catch (e) {
+          // A cancelled scan ends quietly, like every other abort check in this generator.
+          if (signal.aborted && e instanceof ChainAdapterError && e.code === 'ABORTED') return;
+          throw e;
+        }
         if (res.reorg !== undefined) fail('RPC_FAILURE', 'chain reorganised during scan; retry from the rollback point');
         batches++;
         if (batches > MAX_BUFFERED_SCAN_BATCHES) fail('RPC_FAILURE', 'scan batch cap reached; split the requested range');
@@ -277,6 +284,10 @@ export function createEvmAdapter(deps: EvmAdapterDeps): ChainAdapter {
           fail('RPC_FAILURE', 'scan made no forward progress');
         }
       }
+      // The node's head can fall back between the adapter's read and the fetch's (a lagging load-balanced backend, or a
+      // hostile one): the fetch then ends at the lower head with `truncated: false`. Never report [from..end] as scanned
+      // then; nothing is yielded and the caller must retry (so no checkpoint can advance past the unscanned blocks).
+      if (cursor.nextBlock <= end) fail('RPC_FAILURE', 'node head fell below the scan range; scan incomplete, retry');
       // A later page can discover a fork deeper than the preceding page checkpoint. Verify all
       // checkpoints once more before releasing any match from this bounded scan.
       for (const checkpoint of checkpoints) {
