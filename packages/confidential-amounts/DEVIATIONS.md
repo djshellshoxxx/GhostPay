@@ -227,3 +227,11 @@ Spec: `docs/future/modules/P13-confidential-amounts/SPEC.md`; record: `.../IMPLE
   handed to `fetch` as an object, so the request URL could differ from the one validated; `url` and `sha256` must now
   be strings. (c) `assertKeyPin` with a non-object `publicKey`/`crs` threw a raw `TypeError`; it is now
   `ARTIFACT_UNPINNED` (the `loadVerifiedFheKey` snapshot path already refused it). No pin was added or relaxed.
+  The composition fuzz (`src/qualification/composition.fuzz.test.ts`) found a fifth: `createQualificationComposition`
+  let a config that is not plain data, a throwing accessor or proxy, or a field of the wrong type escape as a raw
+  `TypeError`/`DOMException`/caller error (a throwing getter's text, e.g. the RPC URL, reached the caller), and checked
+  `config.marker` on the live object before the snapshot. All validation up to the consent check now runs on the
+  snapshot inside one boundary that turns any non-`CtError` into `INVALID_INPUT` "qualification config is invalid";
+  the marker is checked on the live object and again on the snapshot. A missing `manifest` still falls back to the
+  shipped CT1 manifest (no router pinned, every operation refused); the router/token shape is checked by `ZamaBackend`
+  at use, not when the composition is built (unchanged).

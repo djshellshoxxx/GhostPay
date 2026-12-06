@@ -323,21 +323,32 @@ export async function createQualificationComposition(
   config: QualificationConfig,
   deps: QualificationDeps,
 ): Promise<QualificationComposition> {
-  requireInput(config.marker === QUALIFICATION_ONLY, 'qualification marker is required');
-  const cfg = snapshot(config);
-  assertCtChain(cfg.chainId, 'ct1-zama');
-  requireInput(cfg.chainId !== 31337, 'the local mock chain is not a qualification target');
-  manifestForChain(cfg.chainId, cfg.manifest);
-  requireInput(Number.isInteger(cfg.requestTimeoutMs) && cfg.requestTimeoutMs > 0, 'requestTimeoutMs must be positive');
-  const pins = cfg.keyPins ?? CT1_FHE_KEY_PINS;
-  const destinations: QualificationDestinations = {
-    chainId: cfg.chainId,
-    rpcUrl: cfg.rpcUrl,
-    relayerUrl: manifestForChain(cfg.chainId, cfg.manifest).relayerUrl,
-    keyOrigins: pins[cfg.chainId]?.origins ?? [],
-  };
-  if (cfg.disclosureDigest !== (await qualificationDisclosureDigest(destinations))) {
-    throw new CtError('CAPABILITY_REFUSED', 'the current disclosure was not acknowledged for these destinations');
+  // Everything up to the consent check runs on one deep-copied, frozen snapshot, and any failure that is not already a
+  // CtError (a config that is not plain data, a throwing accessor or proxy, a field of the wrong type) becomes a fixed
+  // message: raw errors could echo caller text such as the RPC URL.
+  let cfg: QualificationConfig;
+  let pins: Readonly<Record<number, FheKeyPin>>;
+  try {
+    requireInput(config.marker === QUALIFICATION_ONLY, 'qualification marker is required');
+    cfg = snapshot(config);
+    requireInput(cfg.marker === QUALIFICATION_ONLY, 'qualification marker is required'); // the snapshot, not a second read
+    assertCtChain(cfg.chainId, 'ct1-zama');
+    requireInput(cfg.chainId !== 31337, 'the local mock chain is not a qualification target');
+    manifestForChain(cfg.chainId, cfg.manifest);
+    requireInput(Number.isInteger(cfg.requestTimeoutMs) && cfg.requestTimeoutMs > 0, 'requestTimeoutMs must be positive');
+    pins = cfg.keyPins ?? CT1_FHE_KEY_PINS;
+    const destinations: QualificationDestinations = {
+      chainId: cfg.chainId,
+      rpcUrl: cfg.rpcUrl,
+      relayerUrl: manifestForChain(cfg.chainId, cfg.manifest).relayerUrl,
+      keyOrigins: pins[cfg.chainId]?.origins ?? [],
+    };
+    if (cfg.disclosureDigest !== (await qualificationDisclosureDigest(destinations))) {
+      throw new CtError('CAPABILITY_REFUSED', 'the current disclosure was not acknowledged for these destinations');
+    }
+  } catch (e) {
+    if (e instanceof CtError) throw e;
+    throw new CtError('INVALID_INPUT', 'qualification config is invalid');
   }
   const authority = deps.authority;
   const key = await authority.run('artifact', (lease) =>
