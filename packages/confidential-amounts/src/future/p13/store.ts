@@ -209,6 +209,9 @@ export class ConfidentialRecordStore {
     // Validate and store one decoded snapshot, never the caller's object (audit A4).
     const r = decodeRecord(encodeRecord(input));
     check(r.revision === 1 && r.state === 'prepared', 'P13_RECORD_INVALID', 'new records start prepared at revision 1');
+    // An id this session has already seen is never created again, even if its stored entry has disappeared: the
+    // write would commit a revision 1 over a possible effect and then fail the watermark check.
+    check(!this.#highWater.has(r.recordId), 'P13_RECORD_CONFLICT', 'record id already exists');
     check((await this.#ownKeys()).length < this.#maxRecords, 'P13_RECORD_LIMIT', 'record cap reached');
     const env = await this.#seal(r);
     guard?.();

@@ -118,6 +118,20 @@ describe('backup import participates in same-session rollback protection', () =>
     expect((await store.load(ID))?.revision).toBe(3);
   });
 
+  it('refuses to create again an id this session has seen after its storage entry disappears (model-fuzz finding)', async () => {
+    const h = await history();
+    const kv = createMemoryKv();
+    const store = new ConfidentialRecordStore(kv, h.sealer, NS);
+    await store.importBackup(h.third); // authorized: a possible effect
+    await store.load(ID);
+    kv.raw.delete(KEY);
+    // Before the fix this committed revision 1 `prepared` over the lost effect and only then threw ROLLBACK.
+    await expect(store.create(record())).rejects.toMatchObject({ code: 'P13_RECORD_CONFLICT' });
+    expect(kv.raw.has(KEY)).toBe(false);
+    expect(await store.importBackup(h.third)).toMatchObject({ inserted: 1, conflicts: 0 });
+    expect((await store.load(ID))?.state).toBe('authorized');
+  });
+
   it('reports a rolled-back local record as a conflict without replacing its bytes', async () => {
     const h = await history();
     const kv = createMemoryKv();
