@@ -214,3 +214,8 @@ Spec: `docs/future/modules/P13-confidential-amounts/SPEC.md`; record: `.../IMPLE
   property (accessors are never invoked, a throwing proxy means "not opted in"). (2) `checkParams` let a throwing
   accessor or proxy on its input escape as a raw error (possibly carrying text from the caller); it now returns
   `{ ok: false, reason: 'parameters could not be read' }`. Table data and results for plain inputs are unchanged.
+  The store model fuzz found a third: `ConfidentialRecordStore.create` for an id this session had already seen, after
+  its stored entry disappeared, committed a fresh revision-1 `prepared` record over a possible effect and only then
+  threw `P13_RECORD_ROLLBACK` (storage changed although the call failed). `create` now refuses such an id with
+  `P13_RECORD_CONFLICT` before writing; the id can only come back through `importBackup`, whose rules apply. Regression
+  in `store.recovery-integrity.test.ts` (failed before). Across sessions P13-7 still applies.

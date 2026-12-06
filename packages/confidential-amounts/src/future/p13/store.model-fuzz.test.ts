@@ -26,7 +26,7 @@ import { P13Error } from './errors.js';
 import { CTM_ASSET, NOW, seededBytes } from './fixtures.testutil.js';
 import { P13_STATES, assertTransition, mayHaveEffect, type P13State } from './lifecycle.js';
 import { amountsFromGross, encodeRecord, type ConfidentialRecordV1, type EvidenceReason, type RecordEvidence } from './record.js';
-import { ConfidentialRecordStore, createMemoryKv, type BackupV1, type KvPort } from './store.js';
+import { ConfidentialRecordStore, createMemoryKv, type BackupV1 } from './store.js';
 
 const NS = 'p13:model-fuzz:eip155-31337';
 const SEEDS = [0x13_06_01, 0x13_06_02, 0x13_06_03, 0x13_06_04, 0x13_06_05, 0x13_06_06, 0x13_06_07, 0x13_06_08];
@@ -47,6 +47,9 @@ function prng(seed: number): () => number {
 
 const hex = (b: Uint8Array): string => Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
 const latin1 = (b: Uint8Array): string => Array.from(b, (x) => String.fromCharCode(x)).join('');
+function flip(b: Uint8Array, i: number, mask: number): void {
+  b[i] = (b[i] ?? 0) ^ mask;
+}
 const envId = (envelope: Uint8Array): string => hex(envelope.subarray(5, 21));
 
 function snapshotKv(kv: { raw: Map<string, Uint8Array> }): string {
@@ -344,8 +347,9 @@ class Run {
       for (const target of walk) {
         if (cur === undefined) break;
         try {
-          if (mode === 'effectless') target === cur.state ? undefined : (cur = await this.remote.update(id, cur.revision, { state: target, updatedAt: cur.updatedAt + 1 }));
-          else if (cur.state !== target || target === 'unknown') {
+          if (mode === 'effectless') {
+            if (target !== cur.state) cur = await this.remote.update(id, cur.revision, { state: target, updatedAt: cur.updatedAt + 1 });
+          } else if (cur.state !== target || target === 'unknown') {
             const ev = target === 'submitted' ? { txHash: this.newHash() } : target === 'unknown' ? { reason: 'no-receipt' as const } : undefined;
             cur = await this.remote.update(id, cur.revision, { state: target, updatedAt: cur.updatedAt + 1, ...(ev ? { evidence: ev } : {}) });
           }
@@ -359,7 +363,8 @@ class Run {
     // Local goes on to a possible effect with its own transaction.
     let local = await this.store.load(id).catch(() => undefined);
     // Stopping at `authorized` leaves a possible effect without a transaction hash: only the effect rule protects it.
-    for (const target of (this.chance(0.5) ? ['reviewed', 'authorized'] : ['reviewed', 'authorized', 'submitted']) as ('reviewed' | 'authorized' | 'submitted')[]) {
+    const path: P13State[] = this.chance(0.5) ? ['reviewed', 'authorized'] : ['reviewed', 'authorized', 'submitted'];
+    for (const target of path) {
       if (local === undefined || local.state === target) continue;
       if (mayHaveEffect(local.state) && target !== 'submitted') continue;
       const ev = target === 'submitted' ? { txHash: this.newHash() } : undefined;
@@ -397,8 +402,8 @@ class Run {
     const bytes = Uint8Array.from(decodeBase64Url(records[target] as string));
     const kind = this.pick(['flip', 'flip-header', 'truncate', 'extend', 'garbage', 'dup', 'non-string', 'bad-char'] as const);
     let backup: unknown = { schema: 'ghostpay.confidential-backup/v1', namespace: NS, records };
-    if (kind === 'flip') bytes[Math.floor(this.rnd() * bytes.length)] ^= 1 << Math.floor(this.rnd() * 8);
-    if (kind === 'flip-header') bytes[Math.floor(this.rnd() * 25)] ^= 1 << Math.floor(this.rnd() * 8);
+    if (kind === 'flip') flip(bytes, Math.floor(this.rnd() * bytes.length), 1 << Math.floor(this.rnd() * 8));
+    if (kind === 'flip-header') flip(bytes, Math.floor(this.rnd() * 25), 1 << Math.floor(this.rnd() * 8));
     if (kind === 'truncate') records[target] = encodeBase64Url(bytes.subarray(0, Math.floor(this.rnd() * bytes.length)));
     else if (kind === 'extend') records[target] = encodeBase64Url(Uint8Array.from([...bytes, 0]));
     else if (kind === 'garbage') records[target] = encodeBase64Url(seededBytes(this.seed + this.step)(bytes.length));
@@ -424,7 +429,7 @@ class Run {
       // A storage writer restores an older, perfectly valid envelope. A session that has seen the newer one must refuse it.
       const seen = await this.guard('observe-before-rollback', () => this.store.load(id));
       const [, hexBytes] = this.pick(older);
-      const bytes = Uint8Array.from((hexBytes as string).match(/../g)!.map((h) => parseInt(h, 16)));
+      const bytes = Uint8Array.from((hexBytes).match(/../g)!.map((h) => parseInt(h, 16)));
       this.kv.raw.set(key, bytes);
       this.original.set(key, orig);
       this.tampered.set(key, bytes);
@@ -438,14 +443,14 @@ class Run {
       return;
     }
     const bad = Uint8Array.from(orig);
-    bad[Math.floor(this.rnd() * bad.length)] ^= 0x40;
+    flip(bad, Math.floor(this.rnd() * bad.length), 0x40);
     this.kv.raw.set(key, bad);
     this.original.set(key, orig);
     this.tampered.set(key, bad);
     this.log(`tamper ${id.slice(-1)}`);
   }
 
-  async doUntamper(): Promise<void> {
+  doUntamper(): void {
     const keys = [...this.tampered.keys()];
     if (keys.length === 0) return;
     const key = this.pick(keys);
@@ -455,7 +460,7 @@ class Run {
     this.log(`untamper ${key.slice(-1)}`);
   }
 
-  async doWipe(): Promise<void> {
+  doWipe(): void {
     this.kv.raw.clear();
     this.tampered.clear();
     this.rollbackKeys.clear();
@@ -495,8 +500,8 @@ class Run {
       [0.83, 'import', () => this.doImport()],
       [0.88, 'corrupt-import', () => this.doCorruptImport()],
       [0.91, 'tamper', () => this.doTamper()],
-      [0.93, 'untamper', () => this.doUntamper()],
-      [0.96, 'wipe', () => this.doWipe()],
+      [0.93, 'untamper', () => Promise.resolve(this.doUntamper())],
+      [0.96, 'wipe', () => Promise.resolve(this.doWipe())],
       [0.975, 'reload', () => this.doReload()],
       [1.01, 'reconcile', () => this.doReconcile()],
     ];
@@ -529,7 +534,7 @@ describe('model-based fuzz: ConfidentialRecordStore over random operation sequen
     const rec = r.record(IDS[0] as string, 'aa');
     r.fail = ((m: string) => {
       throw new Violation(m);
-    }) as never;
+    });
     expect(() => r.scan('plaintext record', encodeRecord(rec))).toThrow(/I7 plaintext amount/);
   });
 
