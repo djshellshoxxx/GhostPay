@@ -1,3 +1,13 @@
+# P13 fuzz and stress tests for dormant FHE client code — 2026-12-06
+
+Worker: Claude Code subagent (session `session_01Tj2YczVEL7dFDp2upxf3hR`). Branch `claude/epic-pascal-a3b053`;
+base `bc9aea65518384437d466b8f42a0b0b5e93636f7`. Owned paths: new `packages/confidential-amounts/src/**/*.fuzz.test.ts`
+files (he-params, store model, zama-artifacts, authority/composition); this entry; a DEVIATIONS.md item only if a
+tiny confirmed defect is fixed. Acceptance: seeded and reproducible (failing seed printed), whole new set under 60 s,
+no duplicate of existing fuzz/stress tests, each test shown to fail under a local mutation (reverted), coverage
+thresholds untouched, no existing test weakened or skipped, affected checks and secret scan run with recorded outcomes.
+Test-only unless a real defect is found. No dependency, contract, workflow, app change. P13 stays off.
+
 # P13 review fixes (store import after storage loss, key pin versions, relayerUrl type) — 2026-12-06
 
 Worker: Claude Code subagent (session `session_01Tj2YczVEL7dFDp2upxf3hR`). Branch `claude/epic-pascal-a3b053`;
