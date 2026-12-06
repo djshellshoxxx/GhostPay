@@ -1,11 +1,31 @@
-# P13: owner decision brief (D1-D8)
+# P13: owner decisions (D1-D8)
 
-Status: proposal for the owner, 2026-12-06. Decides nothing. P13 stays default off, experimental, unaudited and
-testnet-only. Nothing here activates P13, adds a dependency or changes a user-facing claim. Sources: `IMPLEMENTATION.md`
-sections 5 and 8, `P13-07-QUALIFICATION.md`, `OPENFHE-EVALUATION.md`, `docs/remote/privacy-specs/confidential-tokens.md`.
-Recommendations are the author's reading of those files, not owner decisions.
+Status: **owner accepted every recommendation below, 2026-12-06** (stated in the working session; no signed record).
+P13 stays default off, experimental, unaudited and testnet-only. Nothing here activates P13, adds a dependency or
+changes a user-facing claim. Sources: `IMPLEMENTATION.md` sections 5 and 8, `P13-07-QUALIFICATION.md`,
+`OPENFHE-EVALUATION.md`, `docs/remote/privacy-specs/confidential-tokens.md`. The options for D2, D4, D5 and D6 were
+the author's reading of those files.
 
-## Why this order
+## Recorded decisions
+
+| ID | Decision |
+|---|---|
+| D1 | CT-1 (Zama fhEVM plus ERC-7984, Sepolia) is the research lane. "None" stays the default state. |
+| D2 | One testnet wrapped asset. Public wrap step with the `CT_WRAP_PUBLIC` warning. No silent wrapping. |
+| D3 | Deferred. No `amountVisibility` field until after D1 work needs it. |
+| D4 | Direct Zama relayer behind explicit consent, disclosed as a third party. Needs a P02-approved transport. |
+| D5 | Fee stays in the clear. Fees are not hidden by default. |
+| D6 | Record key derived under the profile key; P13 envelopes included in the vault backup. |
+| D7 | Research and testnet only. No commercial patent licence sought. |
+| D8 | One independent review: CT-1 router and wrapper, record store, disclosure copy. **Still open:** whether to land router fix `cd544529` first. |
+
+Acceptance is not activation. Qualification (P13-07-A01), the manifest pins from a reviewed source, the independent
+review and a separate testnet authorization are still required. Next engineering steps: protocol ADR for D1, then
+IndexedDB `KvPort` and monotonic counter for D6, both dormant behind the existing gate.
+
+## Original proposal
+
+### Why this order
 
 D1 gates most remaining engineering. D6 gates vault and storage work. The rest can follow in any order.
 
@@ -19,7 +39,7 @@ D1 gates most remaining engineering. D6 gates vault and storage work. The rest c
 | Any use of Zama code or SDK beyond research | D7 |
 | Independent review gate before testnet | D8 |
 
-## Decisions
+### Options and reasoning
 
 | ID | Question | Options | Recommendation | Cost of waiting |
 |---|---|---|---|---|
