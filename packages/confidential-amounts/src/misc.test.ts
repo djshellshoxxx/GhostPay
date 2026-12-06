@@ -55,6 +55,15 @@ describe('copy (T10)', () => {
       expect(findForbiddenWording(ok), ok).toBeNull();
     }
   });
+  it('QA: detects unqualified secure and encrypted amount claims', () => {
+    for (const w of ['secure', 'Secure', 'securely', 'secured', 'encrypted amount', 'Encrypted amounts', 'encrypted  amount']) {
+      expect(findForbiddenWording(`this is ${w} okay`), w).not.toBeNull();
+    }
+    // neighbouring wording that makes no such claim stays allowed
+    for (const ok of ['the amount is stored as a ciphertext', 'a security review has not happened', 'insecure test setup', 'encrypted record backup', 'amount encrypted by the SDK']) {
+      expect(findForbiddenWording(ok), ok).toBeNull();
+    }
+  });
   it('has copy for every NOT-protected key and every key the specs name', () => {
     for (const k of NOT_PROTECTED_KEYS) expect(CT_COPY[k], k).toBeTruthy();
     for (const k of ['CT_HIDES_AMOUNT_ONLY', 'CT_WRAP_PUBLIC', 'CT_TRUST_ZAMA', 'CT_TESTNET_ONLY', 'CT_UNWRAP_PUBLIC', 'CT_OTHER_CHAIN', 'CT_TRUST_FHENIX', 'CT_TRUST_INCO_TEE']) {
