@@ -5772,3 +5772,14 @@ in `apps/web/src/lib/wallet.disclosure.test.ts`, and this claim.
 Acceptance: a cancelled connection dispatches no further provider reads after the
 chain switch or its first verification read. A live connection still verifies the
 switch and selected account. Test with a local mock provider.
+
+---
+
+## AI-assisted code audit write-up — 2026-12-06
+
+Worker: Claude Code. Branch: `claude/peaceful-tesla-qp1cq5`.
+Base: `3d233bc0f0358162229a9fb569d61c447ee5c83f`.
+Owned paths: `docs/audits/ai-assisted-code-audit-20261206.md` and this claim. Docs only; no product code, no
+stopped-product work.
+Acceptance: findings stated with file and line evidence and with the commands actually run; clearly labelled as a
+self-run AI-assisted review, not an independent audit.
