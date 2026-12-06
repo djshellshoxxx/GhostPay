@@ -125,8 +125,11 @@ export class ConfidentialRecordStore {
   readonly #namespace: string;
   readonly #nsBytes: Uint8Array;
   readonly #maxRecords: number;
-  /** Highest revision seen per record in this session (rollback detection within a session). */
-  readonly #highWater = new Map<string, number>();
+  /**
+   * Highest revision seen per record in this session, with its envelope (ciphertext only), for rollback detection and
+   * for applying the import rules after the stored entry disappears (lineage, effect, txHash, equal-revision bytes).
+   */
+  readonly #highWater = new Map<string, { readonly revision: number; readonly env: Uint8Array }>();
 
   /**
    * @param namespace Profile/network scope, e.g. `p13:profile-1:eip155-31337`.
@@ -189,15 +192,16 @@ export class ConfidentialRecordStore {
     return record;
   }
 
-  #remember(r: ConfidentialRecordV1): void {
+  #remember(r: ConfidentialRecordV1, env: Uint8Array): void {
     // A newer concurrent write may already have been observed after our CAS committed. Never lower that watermark.
-    this.#highWater.set(r.recordId, Math.max(this.#highWater.get(r.recordId) ?? 0, r.revision));
+    const seen = this.#highWater.get(r.recordId);
+    if (seen === undefined || r.revision > seen.revision) this.#highWater.set(r.recordId, { revision: r.revision, env });
   }
 
-  #observe(r: ConfidentialRecordV1): void {
-    const seen = this.#highWater.get(r.recordId) ?? 0;
+  #observe(r: ConfidentialRecordV1, env: Uint8Array): void {
+    const seen = this.#highWater.get(r.recordId)?.revision ?? 0;
     check(r.revision >= seen, 'P13_RECORD_ROLLBACK', 'record revision went backwards');
-    this.#remember(r);
+    this.#remember(r, env);
   }
 
   /** Stores a new record (revision 1, state `prepared`). @throws `P13_RECORD_CONFLICT` if the id exists. */
@@ -210,7 +214,7 @@ export class ConfidentialRecordStore {
     guard?.();
     const ok = await this.#kv.compareAndSet(this.#key(r.recordId), undefined, env);
     check(ok, 'P13_RECORD_CONFLICT', 'record id already exists');
-    this.#observe(r);
+    this.#observe(r, env);
     return summarize(r);
   }
 
@@ -220,7 +224,7 @@ export class ConfidentialRecordStore {
     const env = await this.#kv.get(this.#key(recordId));
     if (env === undefined) return undefined;
     const r = await this.#open(env, recordId);
-    this.#observe(r);
+    this.#observe(r, env);
     return r;
   }
 
@@ -250,7 +254,7 @@ export class ConfidentialRecordStore {
     const env = await this.#kv.get(key);
     check(env !== undefined, 'P13_RECORD_INVALID', 'record not found');
     const cur = await this.#open(env, recordId);
-    this.#observe(cur);
+    this.#observe(cur, env);
     if (cur.revision !== expectedRevision) fail('P13_RECORD_CONFLICT', 'record changed concurrently', true);
     assertTransition(cur.state, patch.state);
     if (patch.state === 'verified') check(patch.evidence?.reason === 'delivered', 'P13_TRANSITION', 'verified needs delivery evidence');
@@ -279,7 +283,7 @@ export class ConfidentialRecordStore {
     guard?.();
     const ok = await this.#kv.compareAndSet(key, env, nextEnv);
     if (!ok) fail('P13_RECORD_CONFLICT', 'record changed concurrently', true);
-    this.#observe(next);
+    this.#observe(next, nextEnv);
     return next;
   }
 
@@ -292,7 +296,7 @@ export class ConfidentialRecordStore {
       if (env === undefined) continue;
       try {
         const r = await this.#open(env, key.slice(this.#namespace.length + 1));
-        this.#observe(r);
+        this.#observe(r, env);
         out.push({ status: 'ok', summary: summarize(r) });
       } catch {
         out.push({ status: 'corrupt', key });
@@ -402,13 +406,14 @@ export class ConfidentialRecordStore {
       const key = this.#key(record.recordId);
       const existing = await this.#kv.get(key);
       if (existing === undefined) {
-        // Storage disappearance must not erase what this session already learned about a possible effect.
-        if (record.revision < (this.#highWater.get(record.recordId) ?? 0)) {
+        // Storage disappearance must not erase what this session already learned about a possible effect: apply the
+        // same rules as against a local copy, to the last envelope this session observed for the id.
+        if (!(await this.#acceptsAfterLoss(record, env))) {
           conflicts += 1;
           continue;
         }
         if (await this.#kv.compareAndSet(key, undefined, env)) {
-          this.#remember(record);
+          this.#remember(record, env);
           inserted += 1;
         }
         else conflicts += 1;
@@ -417,20 +422,15 @@ export class ConfidentialRecordStore {
       let current: ConfidentialRecordV1 | undefined;
       try {
         current = await this.#open(existing, record.recordId);
-        this.#observe(current);
+        this.#observe(current, existing);
       } catch {
         current = undefined; // unreadable or rolled-back local copy: keep it, report a conflict, do not overwrite
       }
       if (current === undefined) {
         conflicts += 1;
       } else if (current.revision < record.revision) {
-        const txHash = current.evidence?.txHash;
-        const safe =
-          sameLineage(current, record) &&
-          (!mayHaveEffect(current.state) || mayHaveEffect(record.state)) &&
-          (txHash === undefined || record.evidence?.txHash === txHash);
-        if (safe && (await this.#kv.compareAndSet(key, existing, env))) {
-          this.#remember(record);
+        if (safeSuccessor(current, record) && (await this.#kv.compareAndSet(key, existing, env))) {
+          this.#remember(record, env);
           replacedOlder += 1;
         }
         else conflicts += 1;
@@ -442,6 +442,34 @@ export class ConfidentialRecordStore {
     }
     return { inserted, replacedOlder, keptNewerOrEqual, conflicts };
   }
+
+  /** Import rules for a record whose stored entry is absent, checked against this session's last observation. */
+  async #acceptsAfterLoss(record: ConfidentialRecordV1, env: Uint8Array): Promise<boolean> {
+    const seen = this.#highWater.get(record.recordId);
+    if (seen === undefined) return true;
+    if (record.revision < seen.revision) return false;
+    if (record.revision === seen.revision) return equalBytes(seen.env, env);
+    let prior: ConfidentialRecordV1;
+    try {
+      prior = await this.#open(seen.env, record.recordId);
+    } catch {
+      return false;
+    }
+    return safeSuccessor(prior, record);
+  }
+}
+
+/**
+ * True if `next` may replace `current` (a lower revision): same plan, keeps a possible on-chain effect and keeps a
+ * recorded transaction hash (audit A1).
+ */
+function safeSuccessor(current: ConfidentialRecordV1, next: ConfidentialRecordV1): boolean {
+  const txHash = current.evidence?.txHash;
+  return (
+    sameLineage(current, next) &&
+    (!mayHaveEffect(current.state) || mayHaveEffect(next.state)) &&
+    (txHash === undefined || next.evidence?.txHash === txHash)
+  );
 }
 
 /** In-memory {@link KvPort} (tests and the fixture flow). Values are copied on read and write. */

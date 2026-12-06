@@ -102,7 +102,12 @@ export function assertKeyPin(pin: FheKeyPin | undefined, chainId: number): asser
   for (const b of [pin.publicKey, pin.crs]) {
     requireInput(pin.origins.includes(new URL(b.url).origin), 'pinned artifact url is outside the disclosed key hosts');
   }
-  requireInput(pin.relayerUrl.startsWith('https://'), 'key relayer origin must be https');
+  requireInput(typeof pin.relayerUrl === 'string' && pin.relayerUrl.startsWith('https://'), 'key relayer origin must be https');
+  // Module versions are typed literals, but a JSON or cast config could select another bundled WASM at runtime.
+  requireInput(
+    pin.tfhe === ZAMA_SDK_PROVENANCE.tfheWasm.version && pin.kms === ZAMA_SDK_PROVENANCE.kmsWasm.version,
+    'pinned FHE module versions differ from the bundled SDK provenance',
+  );
 }
 
 /** @internal Validates one {@link PinnedBlob}. */

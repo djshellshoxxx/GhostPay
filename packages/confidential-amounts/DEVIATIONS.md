@@ -194,3 +194,14 @@ Spec: `docs/future/modules/P13-confidential-amounts/SPEC.md`; record: `.../IMPLE
   GhostPay never selects RLWE parameters; the check would matter only for a future backend that declares ring
   dimension and modulus. Not exported from `src/index.ts`, not wired into UI, manifest or gate; no dependency added.
   Record: `docs/future/modules/P13-confidential-amounts/OPENFHE-EVALUATION.md`.
+
+- **P13-29 Review fixes on main `3d233bc0` (2026-12-06, AI-assisted review).** (1) `importBackup` with no local
+  entry now applies the same rules as against a local copy, to the last envelope this session observed for the id
+  (kept as ciphertext only, reopened when needed): an older revision, an equal revision with different bytes, another
+  plan under the same id, a branch that drops a possible on-chain effect, or one that loses or changes a recorded
+  transaction hash is a conflict and nothing is written. Before, storage loss plus a divergent backup could turn an
+  `authorized` record into `cancelled` within one session. Cross-session rollback is still P13-7. (2) `assertKeyPin`
+  requires `tfhe`/`kms` to equal `ZAMA_SDK_PROVENANCE` at runtime, not only by type. (3) A non-string `relayerUrl`
+  is a fixed-message `INVALID_INPUT` `CtError`, not a raw `TypeError`; the relayer origin is still checked against the
+  chain only by the SDK. Regressions in `store.recovery-integrity.test.ts` (4 failed before the fix) and
+  `zama-artifacts.test.ts` (2 failed before the fix). P13 stays dormant; gate and pins unchanged.

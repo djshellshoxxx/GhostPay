@@ -182,6 +182,24 @@ describe('FHE key pins', () => {
     }
   });
 
+  it('refuses module versions other than the bundled provenance with a fixed-message error', async () => {
+    for (const bad of [{ tfhe: '1.6.2' }, { tfhe: '1.6.0-dev' }, { kms: 'anything' }, { tfhe: 153 }, { kms: undefined }]) {
+      const pin = { ...PIN, ...bad } as unknown as FheKeyPin;
+      expect(() => assertKeyPin(pin, 11155111)).toThrow(expect.objectContaining({ code: 'INVALID_INPUT', message: 'pinned FHE module versions differ from the bundled SDK provenance' }));
+      expect(await code(loadVerifiedFheKey(11155111, { fetch: fakeFetch(), pins: { 11155111: pin } }))).toBe(
+        'INVALID_INPUT:pinned FHE module versions differ from the bundled SDK provenance',
+      );
+    }
+  });
+
+  it('refuses a non-string relayer origin with a fixed-message error', async () => {
+    for (const relayerUrl of [42, null, undefined, {}, ['https://relayer.testnet.zama.org']]) {
+      const pin = { ...PIN, relayerUrl } as unknown as FheKeyPin;
+      expect(() => assertKeyPin(pin, 11155111)).toThrow(expect.objectContaining({ code: 'INVALID_INPUT', message: 'key relayer origin must be https' }));
+      expect(await code(loadVerifiedFheKey(11155111, { fetch: fakeFetch(), pins: { 11155111: pin } }))).toBe('INVALID_INPUT:key relayer origin must be https');
+    }
+  });
+
   it('a reviewed pin yields frozen verified bytes and metadata; fetches are sequential', async () => {
     const seen: { url: string; init: RequestInit }[] = [];
     const key = await loadVerifiedFheKey(11155111, { fetch: fakeFetch({ url: '' }, seen), pins: { 11155111: PIN } });
