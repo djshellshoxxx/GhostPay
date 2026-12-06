@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // List, and optionally run, only the checks a change needs: the changed workspaces, every workspace that depends on
 // them, and the Foundry projects that changed. Mirrors the grouping in .github/workflows/ci.yml (ts-test,
-// contracts-test, contracts-extra) so a local pass predicts the CI result for the touched code.
+// contracts-test, contracts-extra) for mapped changes. Unmapped paths make --run exit 2 before any build or check;
+// read-only planning remains available. A mapped local pass does not replace full CI qualification.
 //
 // Usage:
 //   node scripts/agent/affected.mjs                 # list affected targets vs origin/main (plus uncommitted changes)
@@ -113,6 +114,16 @@ function main() {
   }
   if (!opts.run) return;
 
+  if (c.unmapped.length) {
+    console.error(
+      `affected: incomplete validation: no check mapping for ${c.unmapped.join(', ')}.\n` +
+      'No builds or checks were run. Run the applicable CI, deployment, infrastructure or integration checks separately; ' +
+      'omit --run to inspect the plan.',
+    );
+    process.exitCode = 2;
+    return;
+  }
+
   if (!existsSync(join(root, 'node_modules'))) {
     throw new Error('node_modules missing. Run: npm ci --ignore-scripts && npm run build:libs');
   }
@@ -152,7 +163,6 @@ function main() {
       if (tests.length) run('node', ['--test', ...tests]);
     }
   }
-  if (c.unmapped.length) console.log(`\nNot covered by this run (unmapped paths): ${c.unmapped.join(' ')}`);
 }
 
 try {

@@ -83,7 +83,6 @@ jobs:
 
       - name: One API-funded research pass
         id: codex
-        continue-on-error: true
         uses: openai/codex-action@bdf19a4a223ec2549a3e2274a0cf61556bc07675 # v1
         with:
           openai-api-key: ${{ secrets.GHOSTPAY_OPENAI_API_KEY || secrets.OPENAI_API_KEY }}
@@ -142,6 +141,7 @@ jobs:
           test "$(wc -c < research-output.md)" -le 100000
 
       - name: Record transparent cost target
+        id: cost
         if: always()
         env:
           LANE: ${{ matrix.lane }}
@@ -163,7 +163,7 @@ jobs:
                   'verification_status':os.environ['VERIFY_RESULT']
               },output,indent=2)
           PY
-          echo "Research API target: $10; billed amount unknown, not capped." >> "$GITHUB_STEP_SUMMARY"
+          printf '%s\n' 'Research API target: $10; billed amount unknown, not capped.' >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload evidence and cost report
         if: always()
@@ -179,6 +179,7 @@ jobs:
           if-no-files-found: ignore
 
       - name: Upload publishable research only when verified
+        id: publishable
         if: steps.verify.outcome == 'success'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -187,9 +188,40 @@ jobs:
           retention-days: 14
           if-no-files-found: error
 
+      - name: Report and enforce research outcome
+        id: research_outcome
+        if: always()
+        env:
+          LANE: ${{ matrix.lane }}
+          JOB_RESULT: ${{ job.status }}
+          PREFLIGHT_RESULT: ${{ steps.preflight.outcome }}
+          CODEX_RESULT: ${{ steps.codex.outcome }}
+          VERIFY_RESULT: ${{ steps.verify.outcome }}
+          ARTIFACT_RESULT: ${{ steps.publishable.outcome }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          case "$LANE" in
+            security-review|acceptance-tests|release-qualification|documentation-ux) ;;
+            *) echo '::error::Unknown research lane'; exit 1 ;;
+          esac
+          outcome=verified_report
+          if [ "$JOB_RESULT" = cancelled ]; then outcome=cancelled
+          elif [ "$PREFLIGHT_RESULT" != success ]; then outcome=preflight_failed
+          elif [ "$CODEX_RESULT" != success ]; then outcome=agent_failed
+          elif [ "$VERIFY_RESULT" != success ]; then outcome=verification_failed
+          elif [ "$ARTIFACT_RESULT" != success ]; then outcome=artifact_failed
+          elif [ "$JOB_RESULT" != success ]; then outcome=job_failed
+          fi
+          printf '### Research: %s\n\nOutcome: `%s`.\n' "$LANE" "$outcome" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$outcome" != verified_report ]; then
+            echo '::error::Research did not produce a verified publishable report; inspect the retained evidence.'
+            exit 1
+          fi
+
   publish:
     needs: research
-    if: always() && github.event_name != 'pull_request' && github.repository == 'djshellshoxxx/GhostPay'
+    if: ${{ !cancelled() && github.event_name != 'pull_request' && github.repository == 'djshellshoxxx/GhostPay' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -208,7 +240,6 @@ jobs:
 
       - name: Download verified research
         id: download
-        continue-on-error: true
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: ghostpay-research-publish-${{ matrix.lane }}
@@ -225,9 +256,13 @@ jobs:
           set -euo pipefail
           test -s incoming/research-output.md
           # One open research PR per lane prevents accumulating duplicate research.
-          if gh api --paginate "repos/$GITHUB_REPOSITORY/pulls?state=open&per_page=100" \
-            --jq '.[].head.ref' | grep -Eq "^codex/ghostpay-research-$LANE-"; then
+          # A failed lookup is not evidence that the lane is unowned. Forks and
+          # PRs targeting other branches cannot impersonate this main lane.
+          heads="$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls?state=open&per_page=100" \
+            --jq '.[] | select(.head.repo.full_name == .base.repo.full_name and .base.ref == "main") | .head.ref')"
+          if grep -Eq "^codex/ghostpay-research-$LANE-" <<< "$heads"; then
             echo "Existing research PR owns $LANE; preserve it; no new PR."
+            echo 'disposition=held-existing' >> "$GITHUB_OUTPUT"
             exit 0
           fi
           dest="docs/research/parallel-reviews/$LANE-$GITHUB_RUN_ID.md"
@@ -244,9 +279,11 @@ jobs:
             exit 1
           fi
           echo "dest=$dest" >> "$GITHUB_OUTPUT"
+          echo 'disposition=ready' >> "$GITHUB_OUTPUT"
           echo "ready=true" >> "$GITHUB_OUTPUT"
 
       - name: Open independent draft research PR
+        id: create_pr
         if: steps.stage.outputs.ready == 'true'
         uses: peter-evans/create-pull-request@22a9089034f40e5a961c8808d113e2c98fb63676 # v7
         with:
@@ -267,3 +304,41 @@ jobs:
             Do not automatically promote recommendations into code.
           draft: true
           delete-branch: true
+
+      - name: Report and enforce publication outcome
+        id: publication_outcome
+        if: always()
+        env:
+          LANE: ${{ matrix.lane }}
+          JOB_RESULT: ${{ job.status }}
+          DOWNLOAD_RESULT: ${{ steps.download.outcome }}
+          STAGE_RESULT: ${{ steps.stage.outcome }}
+          DISPOSITION: ${{ steps.stage.outputs.disposition }}
+          CREATE_RESULT: ${{ steps.create_pr.outcome }}
+          PR_NUMBER: ${{ steps.create_pr.outputs.pull-request-number }}
+          PR_OPERATION: ${{ steps.create_pr.outputs.pull-request-operation }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          case "$LANE" in
+            security-review|acceptance-tests|release-qualification|documentation-ux) ;;
+            *) echo '::error::Unknown research lane'; exit 1 ;;
+          esac
+          outcome=publication_failed
+          if [ "$JOB_RESULT" = cancelled ]; then outcome=cancelled
+          elif [ "$DOWNLOAD_RESULT" != success ]; then outcome=no_verified_report
+          elif [ "$STAGE_RESULT" != success ]; then outcome=staging_failed
+          elif [ "$JOB_RESULT" != success ]; then outcome=job_failed
+          elif [ "$DISPOSITION" = held-existing ] && [ "$CREATE_RESULT" = skipped ]; then
+            outcome=held_existing
+          elif [ "$DISPOSITION" = ready ] && [ "$CREATE_RESULT" = success ] && [[ "$PR_NUMBER" =~ ^[1-9][0-9]*$ ]]; then
+            case "$PR_OPERATION" in
+              created|updated) outcome=published ;;
+              none) outcome=unchanged ;;
+            esac
+          fi
+          printf '### Publication: %s\n\nOutcome: `%s`.\n' "$LANE" "$outcome" >> "$GITHUB_STEP_SUMMARY"
+          case "$outcome" in
+            published|unchanged|held_existing) ;;
+            *) echo '::error::Research publication was not confirmed; inspect the failed step.'; exit 1 ;;
+          esac
