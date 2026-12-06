@@ -17,6 +17,7 @@ const MAX_BYTES = 100_000;
 export const MAX_REPLACEMENTS = 8;
 /** Longest wait for the cross-tab journal lock before refusing a new wallet request. */
 export const LOCK_WAIT_MS = 20_000;
+const RECORD_ID = /^[0-9a-f-]{36}$/;
 const HASH = /^0x[0-9a-f]{64}$/;
 export interface AttemptStorage {
   getItem(key: string): string | null;
@@ -135,7 +136,7 @@ function validAttempt(v: unknown): v is WalletAttempt {
   if (typeof v !== 'object' || v === null || Array.isArray(v)) return false;
   const a = v as Record<string, unknown>;
   if (Object.keys(a).some((key) => !FIELDS.includes(key))) return false;
-  return typeof a['id'] === 'string' && /^[0-9a-f-]{36}$/.test(a['id']) && typeof a['key'] === 'string' && HASH.test(a['key']) &&
+  return typeof a['id'] === 'string' && RECORD_ID.test(a['id']) && typeof a['key'] === 'string' && HASH.test(a['key']) &&
     Number.isSafeInteger(a['chainId']) && (a['chainId'] as number) > 0 &&
     typeof a['account'] === 'string' && /^0x[0-9a-f]{40}$/.test(a['account']) &&
     typeof a['kind'] === 'string' && ['payment', 'approval', 'registry', 'transaction'].includes(a['kind']) &&
@@ -192,7 +193,9 @@ const sameAction = (a: WalletAttempt, b: WalletAttempt): boolean =>
  * Merges records by id, retaining known call evidence independently of submission status.
  * A returned hash is never dropped; conflicting known digests, hashes or identities refuse.
  */
-function mergeRecords(existing: readonly WalletAttempt[], incoming: readonly WalletAttempt[]): readonly WalletAttempt[] {
+function mergeRecords(
+  existing: readonly WalletAttempt[], incoming: readonly WalletAttempt[], maxAttempts = MAX_ATTEMPTS,
+): readonly WalletAttempt[] {
   const merged = [...existing];
   for (const record of incoming) {
     const index = merged.findIndex((a) => a.id === record.id);
@@ -227,7 +230,7 @@ function mergeRecords(existing: readonly WalletAttempt[], incoming: readonly Wal
     }
     return fail();
   }
-  if (merged.length > MAX_ATTEMPTS) return fail();
+  if (merged.length > maxAttempts) return fail();
   return merged;
 }
 interface ReturnedAttempt {
@@ -422,6 +425,11 @@ async function updateBrowserJournal<T>(
   const local = storedRaw(storage);
   const old = legacy === undefined ? null : storedRaw(legacy);
   parseRaw(local); // Malformed or unreadable browser storage still prevents a send.
+  // A confirmed exact record can free one slot in a validated union, including
+  // after a restart loses the retained map. Individual stores and the final
+  // snapshot keep their existing limits; ordinary reads and admission never use this allowance.
+  const exactClear = confirmedClearKey !== undefined && RECORD_ID.test(confirmedClearKey);
+  const maxCombinedAttempts = exactClear ? MAX_ATTEMPTS + 1 : MAX_ATTEMPTS;
   let updated: Awaited<ReturnType<typeof updateJournalSnapshot<T>>>;
   try {
     updated = await updateJournalSnapshot((saved) => {
@@ -429,20 +437,23 @@ async function updateBrowserJournal<T>(
       // Union, never replacement: a record only this browser's localStorage mirror holds (written by an older build or
       // committed before this snapshot existed) still blocks its action and keeps its hash (QA-4). A record cleared in
       // another process within the mirror's propagation delay can reappear; that only blocks a send until cleared again.
-      const committed = saved === undefined ? parseRaw(local) : mergeRecords(parseRaw(saved), parseRaw(local));
-      const durable = mergeRecords(committed, parseRaw(old));
+      const committed = saved === undefined ? parseRaw(local) : mergeRecords(parseRaw(saved), parseRaw(local), maxCombinedAttempts);
+      const durable = mergeRecords(committed, parseRaw(old), maxCombinedAttempts);
       const retained = readReturnedAttempts(storage);
       // A preflight migration may not defer evidence or commit a stale legacy snapshot.
       if (strictMigration && (legacy === undefined || old === null || storedRaw(legacy) !== old || storedRaw(storage) !== local)) return fail();
       let remaining = durable;
       if (confirmedClearKey !== undefined) {
         // Validate the full union before filtering: a clear must not hide conflicting evidence.
-        mergeRecords(durable, retained);
+        const combined = mergeRecords(durable, retained, maxCombinedAttempts);
         if (retained.some((a) => a.id === confirmedClearKey || a.key === confirmedClearKey)) {
           throw new UserFacingError({ key: 'error.duplicateAttemptJournal.returnedHashStillSaving' });
         }
+        if (combined.length > MAX_ATTEMPTS && !durable.some((a) => a.id === confirmedClearKey)) return fail();
         // Free space for returned evidence before creating the bounded staging snapshot.
-        remaining = durable.filter((a) => a.id !== confirmedClearKey && a.key !== confirmedClearKey);
+        remaining = durable.filter((a) => exactClear
+          ? a.id !== confirmedClearKey
+          : a.id !== confirmedClearKey && a.key !== confirmedClearKey);
       }
       let raw = JSON.stringify(strictMigration ? mergeRecords(remaining, retained) : mergeRetainedRecords(remaining, retained));
       const staged: AttemptStorage = {
@@ -497,9 +508,10 @@ async function mutateAttemptJournal<T>(
     }
     const storage = browserAttemptStorage() ?? fail();
     const legacy = access.legacyStorage === undefined ? legacyAttemptStorage() : access.legacyStorage ?? undefined;
-    if (confirmedClearKey !== undefined && readReturnedAttempts(storage).length > 0) {
+    if (confirmedClearKey !== undefined && (RECORD_ID.test(confirmedClearKey) || readReturnedAttempts(storage).length > 0)) {
       // Separate migration may reject the over-capacity union before a clear can free space.
-      // Commit the validated clear and migration together; retain the outcome until its own retry settles.
+      // Commit exact-ID recovery and migration together even with a cold retained map.
+      // Existing retained-outcome clearing keeps its semantics; ordinary key-wide clearing stays on the strict path.
       const { result, mirror } = await updateBrowserJournal(operation, storage, legacy, confirmedClearKey);
       mirror();
       committed?.(result);

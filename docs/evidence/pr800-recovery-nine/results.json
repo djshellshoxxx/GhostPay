@@ -1,0 +1,208 @@
+{
+  "schema": "ghostpay-pr800-recovery-nine-v1",
+  "date": "2026-12-05 America/Los_Angeles",
+  "branch": "test/journal-qa-i1-rev-i6-boundaries-20261129",
+  "base_commit": "3cd8e1d4265c5904cc366bbe58fbcc889f914a1a",
+  "original_journal_blob": "1950fc7f44c92f35574c8dc288e5924667243649",
+  "sources": [
+    {
+      "path": "apps/web/src/lib/duplicateAttemptJournal.ts",
+      "git_blob": "005872fb3f54708ba1c7eb56a27701aa49665f75",
+      "sha256": "0fdae579e47108a811586c145698190d73826780d2c51f605853441b9e4d4075"
+    },
+    {
+      "path": "apps/web/src/lib/duplicateAttemptJournal.policy.test.ts",
+      "git_blob": "e41d471418c94d8529b3622f4207b6d882647da1",
+      "sha256": "c00344a0def0f594b7a3da30aff9d7cc6e2943f72c95a2714235912d03fce092"
+    }
+  ],
+  "environment": {
+    "node": "24.22.3",
+    "npm": "11.19.1",
+    "vitest": "5.0.5",
+    "typescript": "5.9.3",
+    "jsdom": "30.1.3",
+    "node_note": "Repository engine permits >=22; hosted CI uses Node 22. No hosted CI result is claimed."
+  },
+  "setup": [
+    {
+      "command": "npm ci --ignore-scripts --offline --no-audit --no-fund",
+      "exit_code": 0,
+      "packages_installed": 722
+    },
+    {
+      "command": "npm run build:libs",
+      "exit_code": 0
+    }
+  ],
+  "required_regressions": [
+    {
+      "name": "cold retained-map recovery: 128 control",
+      "original_status": "passed",
+      "repaired_status": "passed"
+    },
+    {
+      "name": "cold retained-map recovery: 129 two stores",
+      "original_status": "failed",
+      "repaired_status": "passed"
+    },
+    {
+      "name": "cold retained-map recovery: 129 three stores",
+      "original_status": "failed",
+      "repaired_status": "passed"
+    },
+    {
+      "name": "cold retained-map recovery: 130 three stores",
+      "original_status": "passed",
+      "repaired_status": "passed"
+    },
+    {
+      "name": "cold retained-map recovery: 129 conflicting digest",
+      "original_status": "passed",
+      "repaired_status": "passed"
+    },
+    {
+      "name": "cold retained-map recovery: 129 action key",
+      "original_status": "passed",
+      "repaired_status": "passed"
+    },
+    {
+      "name": "cold retained-map recovery: 129 absent ID",
+      "original_status": "passed",
+      "repaired_status": "passed"
+    },
+    {
+      "name": "cold retained-map recovery: reconfirms the exact ID after a mirror quota failure and module restart",
+      "original_status": "failed",
+      "repaired_status": "passed"
+    },
+    {
+      "name": "cold retained-map recovery: retries legacy-only cleanup after a no-put commit and module restart",
+      "original_status": "failed",
+      "repaired_status": "passed"
+    }
+  ],
+  "supplemental_byte_guard": {
+    "original": [
+      {
+        "name": "cold byte-bound recovery refuses an action key but reconfirms the exact ID without losing returned evidence",
+        "status": "failed"
+      }
+    ],
+    "repaired": [
+      {
+        "name": "cold byte-bound recovery refuses an action key but reconfirms the exact ID without losing returned evidence",
+        "status": "passed"
+      }
+    ]
+  },
+  "runs": [
+    {
+      "name": "nine original-source regressions",
+      "cwd": "apps/web",
+      "command": "npm exec -- vitest run src/lib/duplicateAttemptJournal.policy.test.ts -t 'cold retained-map recovery' --reporter=verbose --reporter=json --outputFile=../../../recovery-nine-red.json",
+      "exit_code": 1,
+      "selected_passed": 5,
+      "selected_failed": 4,
+      "other_tests_excluded_by_name_filter": 76
+    },
+    {
+      "name": "wallet adversarial original-source baseline",
+      "cwd": "apps/web",
+      "command": "npm exec -- vitest run src/lib/walletJournal.adversarial.test.ts --maxWorkers=2",
+      "exit_code": 0,
+      "passed": 154
+    },
+    {
+      "name": "repaired nine focused regressions",
+      "cwd": "apps/web",
+      "command": "npm exec -- vitest run src/lib/duplicateAttemptJournal.policy.test.ts -t 'cold retained-map recovery' --reporter=verbose --reporter=json --outputFile=../../../recovery-nine-green.json",
+      "exit_code": 0,
+      "selected_passed": 9,
+      "selected_failed": 0
+    },
+    {
+      "name": "related journal and wallet tests",
+      "cwd": "apps/web",
+      "command": "npm exec -- vitest run src/lib/duplicateAttemptJournal src/lib/walletJournal --maxWorkers=2 --reporter=default --reporter=json --outputFile=../../../journal-regressions.json",
+      "exit_code": 0,
+      "files": 14,
+      "passed": 320,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "name": "full web coverage pass",
+      "cwd": "apps/web",
+      "command": "npm exec -- vitest run --coverage --maxWorkers=2 --reporter=default --reporter=json --outputFile=../../../web-coverage.json",
+      "exit_code": 1,
+      "files": 362,
+      "passed": 4862,
+      "failed": 2,
+      "skipped": 49,
+      "failed_tests": [
+        {
+          "file": "src/views/WalletPrivacy.lifecycle.test.tsx",
+          "name": "does not report an unverified approval as a requested payment after a wallet change"
+        },
+        {
+          "file": "src/lib/wallet.finalAccount.test.ts",
+          "name": "rejects a silently changed account before sending or touching the attempt journal"
+        }
+      ],
+      "note": "Final product blob was used. This run loaded the policy tests before the supplemental test was added (policy blob cb46bc24037c69488b46eee1e7977fac4e5eb1d8). Both failures independently reproduced on the original implementation. Existing environment guards skipped 48 Anvil and one Bitcoin regtest case; coverage/whole-PR qualification is not claimed."
+    },
+    {
+      "name": "separate no-coverage web pass",
+      "cwd": "apps/web",
+      "command": "npm exec -- vitest run --config vitest.nocov.config.ts --maxWorkers=1 --reporter=default --reporter=json --outputFile=../../../web-nocov.json",
+      "exit_code": 0,
+      "files": 3,
+      "passed": 3,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "name": "original-source compatibility and supplemental regression baseline",
+      "cwd": "detached original-source checkout/apps/web",
+      "command": "npm exec -- vitest run src/lib/duplicateAttemptJournal.policy.test.ts src/views/WalletPrivacy.lifecycle.test.tsx src/lib/wallet.finalAccount.test.ts -t 'cold byte-bound recovery|does not report an unverified approval as a requested payment after a wallet change|rejects a silently changed account before sending or touching the attempt journal' --maxWorkers=1",
+      "exit_code": 1,
+      "selected_passed": 0,
+      "selected_failed": 3,
+      "original_journal_verified": true
+    },
+    {
+      "name": "final complete policy file including supplemental guard",
+      "cwd": "apps/web",
+      "command": "npm exec -- vitest run src/lib/duplicateAttemptJournal.policy.test.ts --reporter=default --reporter=json --outputFile=../../../recovery-policy-final.json",
+      "exit_code": 0,
+      "files": 1,
+      "passed": 86,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "name": "final web typecheck",
+      "cwd": "repository root",
+      "command": "npm run typecheck --workspace @ghostpay/web",
+      "exit_code": 0
+    },
+    {
+      "name": "final changed-file lint",
+      "cwd": "apps/web",
+      "command": "npm exec -- eslint --config ../../eslint.config.js src/lib/duplicateAttemptJournal.ts src/lib/duplicateAttemptJournal.policy.test.ts",
+      "exit_code": 0
+    }
+  ],
+  "unchanged_persisted_limits": {
+    "records": 128,
+    "bytes": 100000
+  },
+  "transient_recovery_limit": {
+    "records": 129,
+    "authority": "Confirmed exact existing durable record ID only; full union conflicts validated before removal; final stored limits remain strict."
+  },
+  "review": "Independent agent source/test review found no blocking defect and requested the additional byte-bound guard; that guard was reproduced red and passed after repair.",
+  "restart_scope": "Vitest module reset retaining the same synthetic IndexedDB/localStorage/sessionStorage, not a native browser process restart or crash/power-loss test.",
+  "integration": "Existing draft PR only. No main merge, integration-lease takeover, release, deployment or feature activation."
+}

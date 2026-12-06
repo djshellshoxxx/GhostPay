@@ -459,6 +459,42 @@ describe('REV-I6: serialized capacity and late completion boundaries', () => {
     return rows;
   }
 
+  // Observe the real adapter's writes without replacing its transaction behavior.
+  // memoryIndexedDb returns plain object stores, so native prototype spies cannot see them.
+  function observeJournalPuts(): () => number {
+    let puts = 0;
+    const open = indexedDB.open.bind(indexedDB);
+    vi.spyOn(indexedDB, 'open').mockImplementation((...args) => {
+      const request = open(...args);
+      let success: IDBOpenDBRequest['onsuccess'] = null;
+      Object.defineProperty(request, 'onsuccess', {
+        configurable: true,
+        get: () => (event: Event = new Event('success')) => {
+          const database = request.result;
+          const transaction = database.transaction.bind(database);
+          vi.spyOn(database, 'transaction').mockImplementation((...transactionArgs) => {
+            const tx = transaction(...transactionArgs);
+            const objectStore = tx.objectStore.bind(tx);
+            vi.spyOn(tx, 'objectStore').mockImplementation((name) => {
+              const store = objectStore(name);
+              const put = store.put.bind(store);
+              vi.spyOn(store, 'put').mockImplementation((...putArgs) => {
+                puts++;
+                return put(...putArgs);
+              });
+              return store;
+            });
+            return tx;
+          });
+          success?.call(request, event);
+        },
+        set: (handler: IDBOpenDBRequest['onsuccess']) => { success = handler; },
+      });
+      return request;
+    });
+    return () => puts;
+  }
+
   beforeEach(() => {
     window.localStorage.clear();
     window.sessionStorage.clear();
@@ -915,6 +951,270 @@ describe('REV-I6: serialized capacity and late completion boundaries', () => {
       for (const retained of readReturnedAttempts()) {
         await finishReturnedAttempt(retained, retained.hash!, access);
       }
+      await updateJournalSnapshot(() => ({ result: undefined, snapshot: '[]' }));
+      window.localStorage.removeItem(ATTEMPT_JOURNAL_KEY);
+    }
+  });
+
+  // H104: a cold retained map must not prevent an explicitly confirmed, exact-ID
+  // recovery. Only the transient union may reach 129; every persisted store stays bounded.
+  it.each([
+    { name: '128 control', commonCount: 126, extra: false, conflict: false, selector: 'id', allowed: true },
+    { name: '129 two stores', commonCount: 127, extra: false, conflict: false, selector: 'id', allowed: true },
+    { name: '129 three stores', commonCount: 126, extra: true, conflict: false, selector: 'id', allowed: true },
+    { name: '130 three stores', commonCount: 127, extra: true, conflict: false, selector: 'id', allowed: false },
+    { name: '129 conflicting digest', commonCount: 126, extra: true, conflict: true, selector: 'id', allowed: false },
+    { name: '129 action key', commonCount: 127, extra: false, conflict: false, selector: 'key', allowed: false },
+    { name: '129 absent ID', commonCount: 127, extra: false, conflict: false, selector: 'absent', allowed: false },
+  ])('cold retained-map recovery: $name', async ({ commonCount, extra, conflict, selector, allowed }) => {
+    const common = Array.from({ length: commonCount }, (_, n) => completed(unknown(n), keyOf(1000 + n)));
+    const returned = { ...completed(unknown(200), keyOf(9000)), txDigest: keyOf(9002) };
+    const stale = { ...completed(unknown(201), keyOf(9001)), key: returned.key, txDigest: keyOf(9003) };
+    const tail = extra ? [completed(unknown(202), keyOf(9005))] : [];
+    const legacy = [...tail, ...(conflict ? [{ ...stale, txDigest: keyOf(9004) }] : [])];
+    const savedRaw = JSON.stringify([...common, returned]);
+    const mirrorRaw = JSON.stringify([...common, stale]);
+    const legacyRaw = legacy.length === 0 ? null : JSON.stringify(legacy);
+    const expected = [...common, returned, ...tail];
+    const access = { lockManager: createTestLocks() };
+    const selected = selector === 'id' ? stale.id : selector === 'key' ? stale.key : unknown(203).id;
+    const readCommitted = async () => (await updateJournalSnapshot((snapshot) => ({
+      result: snapshot, snapshot: snapshot as string,
+    }))).result;
+    const unchanged = async (): Promise<void> => {
+      expect(await readCommitted()).toBe(savedRaw);
+      expect(window.localStorage.getItem(ATTEMPT_JOURNAL_KEY)).toBe(mirrorRaw);
+      expect(window.sessionStorage.getItem(ATTEMPT_JOURNAL_KEY)).toBe(legacyRaw);
+      expect(readReturnedAttempts()).toEqual([]);
+    };
+    expect(readAttempts(memory(savedRaw))).toHaveLength(commonCount + 1);
+    expect(readAttempts(memory(mirrorRaw))).toHaveLength(commonCount + 1);
+    expect(readAttempts(memory(legacyRaw))).toHaveLength(legacy.length);
+    expect(savedRaw.length).toBeLessThan(cap);
+    expect(mirrorRaw.length).toBeLessThan(cap);
+    expect(readReturnedAttempts()).toEqual([]);
+    await updateJournalSnapshot(() => ({ result: undefined, snapshot: savedRaw }));
+    window.localStorage.setItem(ATTEMPT_JOURNAL_KEY, mirrorRaw);
+    if (legacyRaw !== null) window.sessionStorage.setItem(ATTEMPT_JOURNAL_KEY, legacyRaw);
+    try {
+      await expect(clearAttemptLocked(selected, false, access)).rejects.toThrow();
+      await unchanged();
+      if (!allowed) {
+        await expect(clearAttemptLocked(selected, true, access)).rejects.toThrow();
+        await unchanged();
+        return;
+      }
+      await clearAttemptLocked(selected, true, access);
+      const recovered = window.localStorage.getItem(ATTEMPT_JOURNAL_KEY);
+      expect(await readCommitted()).toBe(recovered);
+      const actual = readAttempts(memory(recovered));
+      expect(actual).toHaveLength(expected.length);
+      expect(actual).toEqual(expect.arrayContaining(expected));
+      expect(actual.find((row) => row.id === returned.id)).toEqual(returned);
+      expect(actual.some((row) => row.id === stale.id)).toBe(false);
+      expect(window.sessionStorage.getItem(ATTEMPT_JOURNAL_KEY)).toBeNull();
+      expect(readReturnedAttempts()).toEqual([]);
+    } finally {
+      // Dispose synthetic fixtures only; this is not a supported recovery reset.
+      await updateJournalSnapshot(() => ({ result: undefined, snapshot: '[]' }));
+      window.localStorage.removeItem(ATTEMPT_JOURNAL_KEY);
+      window.sessionStorage.removeItem(ATTEMPT_JOURNAL_KEY);
+    }
+  });
+
+  it('cold retained-map recovery: reconfirms the exact ID after a mirror quota failure and module restart', async () => {
+    const common = Array.from({ length: 126 }, (_, n) => completed(unknown(n), keyOf(1000 + n)));
+    const returned = { ...completed(unknown(200), keyOf(9000)), txDigest: keyOf(9002) };
+    const stale = { ...completed(unknown(201), keyOf(9001)), key: returned.key, txDigest: keyOf(9003) };
+    const tail = completed(unknown(202), keyOf(9005));
+    const savedRaw = JSON.stringify([...common, returned]);
+    const mirrorRaw = JSON.stringify([...common, stale]);
+    const legacyRaw = JSON.stringify([tail]);
+    const expected = [...common, returned, tail];
+    const expectedRaw = JSON.stringify(expected);
+    const access = { lockManager: createTestLocks() };
+    const readCommitted = async () => (await updateJournalSnapshot((snapshot) => ({
+      result: snapshot, snapshot: snapshot as string,
+    }))).result;
+    const provider = new MockWallet({ account, chainId: 84532 });
+    vi.stubGlobal('ethereum', provider);
+    const allocateAttempt = vi.spyOn(crypto, 'randomUUID');
+    expect(readReturnedAttempts()).toEqual([]);
+    await updateJournalSnapshot(() => ({ result: undefined, snapshot: savedRaw }));
+    window.localStorage.setItem(ATTEMPT_JOURNAL_KEY, mirrorRaw);
+    window.sessionStorage.setItem(ATTEMPT_JOURNAL_KEY, legacyRaw);
+    try {
+      await expect(clearAttemptLocked(stale.id, false, access)).rejects.toThrow();
+      expect(await readCommitted()).toBe(savedRaw);
+      expect(window.localStorage.getItem(ATTEMPT_JOURNAL_KEY)).toBe(mirrorRaw);
+      expect(window.sessionStorage.getItem(ATTEMPT_JOURNAL_KEY)).toBe(legacyRaw);
+      const write = vi.spyOn(Storage.prototype, 'setItem').mockImplementationOnce(() => {
+        throw new DOMException('synthetic mirror interruption', 'QuotaExceededError');
+      });
+      try {
+        await expect(clearAttemptLocked(stale.id, true, access)).rejects.toThrow();
+        expect(write).toHaveBeenCalledTimes(1);
+        expect(write).toHaveBeenCalledWith(ATTEMPT_JOURNAL_KEY, expectedRaw);
+      } finally {
+        write.mockRestore();
+      }
+      expect(await readCommitted()).toBe(expectedRaw);
+      expect(readAttempts(memory(expectedRaw))).toHaveLength(128);
+      expect(window.localStorage.getItem(ATTEMPT_JOURNAL_KEY)).toBe(mirrorRaw);
+      expect(window.sessionStorage.getItem(ATTEMPT_JOURNAL_KEY)).toBe(legacyRaw);
+      expect(readReturnedAttempts()).toEqual([]);
+
+      // This restarts the module, not a native browser: preserve the same three
+      // synthetic stores while discarding module-scoped recovery state.
+      const persistentDatabase = indexedDB;
+      const persistentMirror = window.localStorage;
+      const persistentLegacy = window.sessionStorage;
+      vi.resetModules();
+      const reopened = await import('./duplicateAttemptJournal');
+      expect(indexedDB).toBe(persistentDatabase);
+      expect(window.localStorage).toBe(persistentMirror);
+      expect(window.sessionStorage).toBe(persistentLegacy);
+      expect(reopened.readReturnedAttempts()).toEqual([]);
+      await expect(reopened.clearAttemptLocked(stale.id, false, access)).rejects.toThrow();
+      expect(await readCommitted()).toBe(expectedRaw);
+      expect(window.localStorage.getItem(ATTEMPT_JOURNAL_KEY)).toBe(mirrorRaw);
+      expect(window.sessionStorage.getItem(ATTEMPT_JOURNAL_KEY)).toBe(legacyRaw);
+      await reopened.clearAttemptLocked(stale.id, true, access);
+      expect(await readCommitted()).toBe(expectedRaw);
+      expect(window.localStorage.getItem(ATTEMPT_JOURNAL_KEY)).toBe(expectedRaw);
+      expect(reopened.readAttempts()).toEqual(expected);
+      expect(window.sessionStorage.getItem(ATTEMPT_JOURNAL_KEY)).toBeNull();
+      expect(reopened.readReturnedAttempts()).toEqual([]);
+      expect(allocateAttempt).not.toHaveBeenCalled();
+      expect(provider.calls).toEqual([]);
+      expect(provider.sent).toBeUndefined();
+    } finally {
+      await updateJournalSnapshot(() => ({ result: undefined, snapshot: '[]' }));
+      window.localStorage.removeItem(ATTEMPT_JOURNAL_KEY);
+      window.sessionStorage.removeItem(ATTEMPT_JOURNAL_KEY);
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('cold retained-map recovery: retries legacy-only cleanup after a no-put commit and module restart', async () => {
+    const common = Array.from({ length: 127 }, (_, n) => completed(unknown(n), keyOf(1000 + n)));
+    const returned = { ...completed(unknown(200), keyOf(9000)), txDigest: keyOf(9002) };
+    const stale = { ...completed(unknown(201), keyOf(9001)), key: returned.key, txDigest: keyOf(9003) };
+    const expected = [...common, returned];
+    const savedRaw = JSON.stringify(expected);
+    const legacyRaw = JSON.stringify([stale]);
+    const access = { lockManager: createTestLocks() };
+    const readCommitted = async () => (await updateJournalSnapshot((snapshot) => ({
+      result: snapshot, snapshot: snapshot as string,
+    }))).result;
+    const provider = new MockWallet({ account, chainId: 84532 });
+    vi.stubGlobal('ethereum', provider);
+    const allocateAttempt = vi.spyOn(crypto, 'randomUUID');
+    const putCount = observeJournalPuts();
+    expect(readReturnedAttempts()).toEqual([]);
+    await updateJournalSnapshot(() => ({ result: undefined, snapshot: savedRaw }));
+    // Positive instrumentation control: the seed really writes through the adapter.
+    expect(putCount()).toBe(1);
+    window.localStorage.setItem(ATTEMPT_JOURNAL_KEY, savedRaw);
+    window.sessionStorage.setItem(ATTEMPT_JOURNAL_KEY, legacyRaw);
+    const write = vi.spyOn(Storage.prototype, 'setItem');
+    try {
+      await expect(clearAttemptLocked(stale.id, false, access)).rejects.toThrow();
+      expect(await readCommitted()).toBe(savedRaw);
+      expect(window.localStorage.getItem(ATTEMPT_JOURNAL_KEY)).toBe(savedRaw);
+      expect(window.sessionStorage.getItem(ATTEMPT_JOURNAL_KEY)).toBe(legacyRaw);
+      const remove = vi.spyOn(Storage.prototype, 'removeItem').mockImplementationOnce(() => {
+        throw new DOMException('synthetic legacy cleanup interruption', 'QuotaExceededError');
+      });
+      try {
+        await expect(clearAttemptLocked(stale.id, true, access)).rejects.toThrow();
+        expect(remove).toHaveBeenCalledTimes(1);
+        expect(remove).toHaveBeenCalledWith(ATTEMPT_JOURNAL_KEY);
+      } finally {
+        remove.mockRestore();
+      }
+      expect(putCount()).toBe(1);
+      expect(write).not.toHaveBeenCalled();
+      expect(await readCommitted()).toBe(savedRaw);
+      expect(window.localStorage.getItem(ATTEMPT_JOURNAL_KEY)).toBe(savedRaw);
+      expect(window.sessionStorage.getItem(ATTEMPT_JOURNAL_KEY)).toBe(legacyRaw);
+      expect(readReturnedAttempts()).toEqual([]);
+
+      const persistentDatabase = indexedDB;
+      const persistentMirror = window.localStorage;
+      const persistentLegacy = window.sessionStorage;
+      vi.resetModules();
+      const reopened = await import('./duplicateAttemptJournal');
+      expect(indexedDB).toBe(persistentDatabase);
+      expect(window.localStorage).toBe(persistentMirror);
+      expect(window.sessionStorage).toBe(persistentLegacy);
+      expect(reopened.readReturnedAttempts()).toEqual([]);
+      await expect(reopened.clearAttemptLocked(stale.id, false, access)).rejects.toThrow();
+      expect(await readCommitted()).toBe(savedRaw);
+      expect(window.localStorage.getItem(ATTEMPT_JOURNAL_KEY)).toBe(savedRaw);
+      expect(window.sessionStorage.getItem(ATTEMPT_JOURNAL_KEY)).toBe(legacyRaw);
+      await reopened.clearAttemptLocked(stale.id, true, access);
+      expect(await readCommitted()).toBe(savedRaw);
+      expect(window.localStorage.getItem(ATTEMPT_JOURNAL_KEY)).toBe(savedRaw);
+      expect(reopened.readAttempts()).toEqual(expected);
+      expect(window.sessionStorage.getItem(ATTEMPT_JOURNAL_KEY)).toBeNull();
+      expect(reopened.readReturnedAttempts()).toEqual([]);
+      expect(putCount()).toBe(1);
+      expect(write).not.toHaveBeenCalled();
+      expect(allocateAttempt).not.toHaveBeenCalled();
+      expect(provider.calls).toEqual([]);
+      expect(provider.sent).toBeUndefined();
+    } finally {
+      write.mockRestore();
+      await updateJournalSnapshot(() => ({ result: undefined, snapshot: '[]' }));
+      window.localStorage.removeItem(ATTEMPT_JOURNAL_KEY);
+      window.sessionStorage.removeItem(ATTEMPT_JOURNAL_KEY);
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('cold byte-bound recovery refuses an action key but reconfirms the exact ID without losing returned evidence', async () => {
+    const pending = unknown(200);
+    const returned = completed({ ...pending, txDigest: keyOf(9002) }, keyOf(9000));
+    const rows = sizedRecords(cap - (length([returned]) - 1) + 1);
+    const stale = rows[0]!;
+    const expected = [...rows.filter((row) => row.id !== stale.id), returned];
+    // Model H82 after the clear committed but its mirror write failed: the hash
+    // survives in IndexedDB while the older mirror still holds the cleared row.
+    const savedRaw = JSON.stringify(expected);
+    const mirrorRaw = JSON.stringify([...rows, pending]);
+    const access = { lockManager: createTestLocks(), legacyStorage: null };
+    const readCommitted = async () => (await updateJournalSnapshot((snapshot) => ({
+      result: snapshot, snapshot: snapshot as string,
+    }))).result;
+    const unchanged = async (): Promise<void> => {
+      expect(await readCommitted()).toBe(savedRaw);
+      expect(window.localStorage.getItem(ATTEMPT_JOURNAL_KEY)).toBe(mirrorRaw);
+      expect(window.sessionStorage.getItem(ATTEMPT_JOURNAL_KEY)).toBeNull();
+      expect(readReturnedAttempts()).toEqual([]);
+    };
+    expect(length([...rows, returned])).toBe(cap + 1);
+    expect(savedRaw.length).toBeLessThan(cap);
+    expect(mirrorRaw.length).toBeLessThan(cap);
+    expect(readAttempts(memory(savedRaw))).toEqual(expected);
+    expect(readAttempts(memory(mirrorRaw))).toEqual([...rows, pending]);
+    expect(readReturnedAttempts()).toEqual([]);
+    await updateJournalSnapshot(() => ({ result: undefined, snapshot: savedRaw }));
+    window.localStorage.setItem(ATTEMPT_JOURNAL_KEY, mirrorRaw);
+    try {
+      await expect(clearAttemptLocked(stale.id, false, access)).rejects.toThrow();
+      await unchanged();
+      // The exceptional recovery authority is one exact ID, never an action-key clear.
+      await expect(clearAttemptLocked(stale.key, true, access)).rejects.toThrow();
+      await unchanged();
+      await clearAttemptLocked(stale.id, true, access);
+      expect(await readCommitted()).toBe(savedRaw);
+      expect(window.localStorage.getItem(ATTEMPT_JOURNAL_KEY)).toBe(savedRaw);
+      expect(readAttempts()).toEqual(expected);
+      expect(readAttempts().find((row) => row.id === returned.id)).toEqual(returned);
+      expect(window.sessionStorage.getItem(ATTEMPT_JOURNAL_KEY)).toBeNull();
+      expect(readReturnedAttempts()).toEqual([]);
+    } finally {
       await updateJournalSnapshot(() => ({ result: undefined, snapshot: '[]' }));
       window.localStorage.removeItem(ATTEMPT_JOURNAL_KEY);
     }

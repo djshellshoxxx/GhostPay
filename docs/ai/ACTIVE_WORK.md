@@ -1,3 +1,34 @@
+# PR #800: nine outstanding recovery regressions — 2026-12-05 Pacific
+
+Worker: ChatGPT session `b43166f54dd2`, acting on the owner's direct request to complete
+#800's nine outstanding recovery regression tests. Existing branch:
+`test/journal-qa-i1-rev-i6-boundaries-20261129`; starting head
+`3cd8e1d4265c5904cc366bbe58fbcc889f914a1a`. Isolated checkout; this session is the
+sole committing writer. Parallel assistance is limited to the policy test file and
+read-only review. Owned paths: `apps/web/src/lib/duplicateAttemptJournal.policy.test.ts`,
+the narrowly necessary recovery changes in `apps/web/src/lib/duplicateAttemptJournal.ts`,
+this additive record, and a scoped qualification handoff.
+
+Acceptance: execute H104's seven actual-store count-union cases and H107's two
+interruption/restart cases; demonstrate failing baselines before any repair;
+preserve exact evidence on refusal, validate conflicts before selected-ID removal,
+retain every unselected record/hash/digest, and verify interrupted commits can be
+explicitly reconfirmed after module restart. Any temporary 129-record reconciliation
+is limited to a confirmed exact existing ID and must persist at most 128 records
+within the unchanged 100000-byte limit. No reset, batch-clear exception, increased
+stored limit, ordinary admission relaxation, provider call, compatibility/UI edit,
+integration-lease takeover, main merge, release, or deployment. Refresh the existing
+branch head before publishing; never overwrite another writer. Independent review
+and actual affected repository checks are required.
+
+Completion: the nine requested regressions pass after four reproduced baseline
+failures; the final policy file passes 86 tests including one independent-review
+byte-boundary guard. Product and test review found no blocking defect. Results,
+the two independently reproduced pre-existing compatibility failures, and remaining
+integration gates are recorded in `docs/handoffs/PR800_RECOVERY_NINE_20261205.md`
+and `docs/evidence/pr800-recovery-nine/results.json`. This session's scoped work is
+handed back to the existing #800 lane; no integration lease is held or released.
+
 # Static guide footer keyboard navigation
 
 Codex owns the page heading and footer link in `apps/web/{help,privacy}.html` and the matching
