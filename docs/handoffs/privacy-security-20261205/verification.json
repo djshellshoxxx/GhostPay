@@ -1,0 +1,82 @@
+{
+  "schema": "ghostpay.privacy-acceptance-evidence/v1",
+  "observedDate": "2026-12-05",
+  "timezone": "America/Los_Angeles",
+  "sourceBaseSha": "67fe483cbc8da779bfb0bb5f128d0d70ef6bf0dd",
+  "reviewBranch": "test/privacy-acceptance-core-f18-20261205",
+  "newApplicationLibraryCases": 74,
+  "newRunnerCases": 0,
+  "featureComplete": false,
+  "securityCertified": false,
+  "evidence": [
+    {
+      "evidenceFile": "web-final-vitest.json",
+      "sha256": "4a0d176479c5c4c120f4319046bf00b08235daf6a22019a2f2f2a5abde44efeb",
+      "passed": 5036,
+      "skipped": 1,
+      "note": "One pre-existing live-bitcoind regtest skip"
+    },
+    {
+      "evidenceFile": "web-final-nocov.json",
+      "sha256": "7276f372993447e2065da2f0afb872769f9752e2da351251860f19e14bee3098",
+      "passed": 3,
+      "skipped": 0,
+      "note": "Disjoint required noncoverage pass"
+    },
+    {
+      "evidenceFile": "d05-final-full.json",
+      "sha256": "e2e45969ad8a112cb9803408cd9ac82faa929257dd356d9089e9848bdcc4f2d6",
+      "passed": 571,
+      "skipped": 0,
+      "note": ""
+    },
+    {
+      "evidenceFile": "pipeline-final-full.json",
+      "sha256": "51e8ff84c79cb1198fbe7351fb6f3d103857ad219e87bd119d6897b71be3e146",
+      "passed": 793,
+      "skipped": 0,
+      "note": ""
+    },
+    {
+      "evidenceFile": "audit-ci/core-crypto-vitest.json",
+      "sha256": "dba6025f512157cc9fed05096c18cbc45681b1a1f7fc4459acccd7a6db77f42a",
+      "passed": 80,
+      "skipped": 0,
+      "note": ""
+    },
+    {
+      "evidenceFile": "audit-ci/ux-vault-vitest.json",
+      "sha256": "19e553d2a295d43b87eb70212a13e8bc11d8f3e29206aaf636d0260b26f05cb0",
+      "passed": 417,
+      "skipped": 0,
+      "note": ""
+    },
+    {
+      "evidenceFile": "invoice-qr-final.json",
+      "sha256": "22db58c9f70c02458435f407d9b3513b016ebf5d54f63bacf1e86a035950fb32",
+      "passed": 4,
+      "skipped": 0,
+      "note": "Subset of web suite"
+    },
+    {
+      "evidenceFile": "audit-native/supporting-libraries/summary.json",
+      "sha256": "0e8f39320c1b70c5f99582dbce0db81f992f26d859d9ea28c1d2f7c093b3f41a",
+      "passed": 1593,
+      "skipped": 0,
+      "note": "Six supporting libraries"
+    },
+    {
+      "evidenceFile": "audit-native/core-contracts-summary.json",
+      "sha256": "633e5cd569b08cd73e7a1265450352b0fe7c617a44f634c276400a106854a1d6",
+      "passed": 490,
+      "skipped": 0,
+      "note": "410000 fuzz trials;51200 invariant calls"
+    }
+  ],
+  "limitations": [
+    "Current local execution only; source-bound native integration receipts accompany the downloadable evidence.",
+    "Experimental features remain blocked by application/qualification requirements.",
+    "Native browser download deniedHTTP403; physical-camera qualification not performed.",
+    "Four extra proof-stress draft cases were not executed and are excluded from active/passing totals."
+  ]
+}

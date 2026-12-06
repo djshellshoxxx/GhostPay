@@ -10,6 +10,7 @@
  * unknown fields are errors (no field is ever applied that this build does not understand), and results are deeply frozen.
  * @security A stored consent is only a record. Whether it covers what a selection needs is decided by `reviewConfig`.
  */
+import { parseStrictJson } from '@ghostpay/invoice-schema';
 import { OPTION_CATALOGUE } from './catalogue.js';
 import { deepFreeze } from './freeze.js';
 import { isRecord } from './input.js';
@@ -258,6 +259,9 @@ const fail = (errors: ConfigError[]): ParseResult => {
 
 /**
  * Strict parse of stored text or an already parsed object, migrating older versions.
+ * Text uses the shared bounded parser: duplicate keys (including escaped aliases), prototype keys,
+ * noncanonical numeric tokens and excessive nesting are rejected before schema validation. Canonical
+ * v1/v2 exports remain compatible. Already parsed objects cannot retain evidence of duplicate keys.
  * All-or-nothing: any error gives `ok: false` with every problem found (at most 64), sorted by path.
  */
 export function parseConfig(input: unknown): ParseResult {
@@ -265,7 +269,7 @@ export function parseConfig(input: unknown): ParseResult {
   if (typeof input === 'string') {
     if (input.length > MAX_CONFIG_CHARS) return fail([cerr('E_CONFIG_TOO_LARGE', '')]);
     try {
-      raw = JSON.parse(input) as unknown;
+      raw = parseStrictJson(input);
     } catch {
       return fail([cerr('E_CONFIG_NOT_JSON', '')]);
     }

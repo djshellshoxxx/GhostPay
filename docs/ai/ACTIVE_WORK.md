@@ -1,3 +1,41 @@
+# Isolated review branch for privacy acceptance tests — 2026-12-05 Pacific
+
+Worker: ChatGPT root. Review branch `test/privacy-acceptance-core-f18-20261205`; exact parent `67fe483cbc8da779bfb0bb5f128d0d70ef6bf0dd`. This branch preserves the existing candidate and its owner. Owned paths remain the recorded additive test/runner and narrowly reproduced repair scopes below; additionally own docs/handoffs/PRIVACY_SECURITY_TESTS_20261205.md and docs/handoffs/privacy-security-20261205/**. Acceptance: retain actual red/green and bounded local stress evidence, build/typecheck/lint checks, unchanged release/dormancy gates and explicit blocked completion statuses. Review submission is authorized by the user's request to create these tests; no main merge, deployment, integration-lease takeover or modification of the parent branch. The unexecuted fresh-proof expansion draft is preserved outside active test discovery and excluded from passing totals.
+
+---
+
+# Expanded deep privacy stress coverage — 2026-12-05 Pacific
+
+ci_integration_audit owns new seeded **/*.security-stress.test.ts files in packages/core-crypto and packages/ux-vault for sender/receiver separation, portable encrypted backup/archive and independent recovery interoperability. Reuse real crypto and existing formats, synthetic keys only. No runtime change without red reproduction and recorded repair. Root retains broad delivered-core lane wiring.
+
+---
+
+# Confirmed asynchronous authority repair — 2026-12-05 Pacific
+
+Confirmed pipeline reproduction: removing required capabilities while a valid run pauses at dwell allows resume/advance to create four more synthetic effects (2 failing, 2 passing seeded controls). core_feature_audit additionally owns packages/privacy-pipeline/src/executor.ts and new chaining-authority.security-acceptance.test.ts. Revalidate live required capabilities before continuing effectful steps, preserving inspection/reconciliation/recovery and existing plan/serialized lineage. No plan rewrite, silent downgrade, activation or new provider. Require red/green authority tests, full package checks and independent review.
+
+---
+
+# Confirmed D05/config parsing repair and delivered-core test expansion — 2026-12-05 Pacific
+
+core_feature_audit has reproduced duplicate-key acceptance in exported privacy-profiles parseConfig(string), including version, exit gas and consent replacement. Narrow repair ownership: packages/privacy-profiles/src/config.ts, its package.json and only the corresponding package-lock.json workspace dependency entry, reusing existing @ghostpay/invoice-schema 0.1.0 parseStrictJson; new D05/security tests. Dependency cycle checked absent. Preserve canonical historical v1/v2 configurations and explicitly document rejection of noncanonical/ambiguous input. No third-party dependency upgrade or activation. Require failing baseline then full affected package checks.
+
+User additionally requested delivered-core security/stress lanes: stealth receiving, separated spending/viewing/invoice keys, seller keystore and encrypted browser vault, per-payment key exports, archive/master backups and independent recovery, signed invoices/exact amounts, encrypted private sharing, QR import/camera lifecycle. Root owns new tests only under relevant apps/web/src and packages/{core-crypto,ux-vault,secret-box,invoice-schema,qr-exchange}, plus scripts/privacy-completion/** and scripts/privacy-test-lanes*. Existing source is compared against main 7567d0f3 before claiming main behavior. No provider contact, real funds, browser camera permission, deployment or physical-device acceptance claim. Existing feature owners preserved.
+
+---
+
+# Expanded separate privacy tests and stress qualification — 2026-12-05 Pacific
+
+Expanded owner test request: core_feature_audit also owns new privacy-profile/D05 configuration, privacy-pipeline chaining and rendered-menu security/stress tests. Root owns packages/privacy-pipeline/src/combined-fhe-zk.security-acceptance.test.ts and scripts/privacy-completion/**. Each lane has a distinct invocation; missing production integration and unsupported combined payment stay blocked. Synthetic local fixtures only; deterministic stress seeds and budgets required. No activation or production behavior change merely to pass a completion test.
+
+---
+
+# F18 independent completion and security tests — 2026-12-05 Pacific
+
+User requested separately runnable F18, P13, shielded-pool, combined FHE/ZK, and P12 completion tests. Worker: ChatGPT root, with ci_integration_audit owning P12 tests and other existing reviewers reviewing independent lanes. Existing branch `feat/f18-dormant-app-integration`, source `67fe483cbc8da779bfb0bb5f128d0d70ef6bf0dd`. Owned paths: new privacy profile/pipeline security-acceptance tests and new test files under apps/web/src/features/future/privacy-modes; root owns completion qualification tooling and handoff; this additive claim. Preserve other owners and the integration lease. No new remote branch, main merge, production activation, live provider testing or real funds. Tests must distinguish bounded cryptographic/security evidence from application completion. Missing production wiring, ceremony, audit, artifact or recovery evidence remains BLOCKED or UNVERIFIED; no skipped required test is a pass. Existing source, dependency and activation changes need separate reproduced-defect scope. Run targeted and complete affected package checks plus independent review.
+
+---
+
 # CDL branding link privacy repair — 2026-12-02
 
 Worker: ChatGPT `ef9ad3f56150`; reuse the merged `fix/static-guides-back-to-top` branch.

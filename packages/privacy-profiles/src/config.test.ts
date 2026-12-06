@@ -204,11 +204,13 @@ describe('boundary limits and hostile input', () => {
     expect(codes({ ...V2, acks: new Array(10_000).fill('privacy.ack.hopsWeak') })).toEqual(['E_CONFIG_TOO_LARGE']);
     expect(codes({ ...V2, consents: new Array(10_000).fill('party:rpc') })).toEqual(['E_CONFIG_TOO_LARGE']);
   });
-  it('an own "__proto__" key from JSON.parse is an unknown field, never applied', () => {
+  it('rejects prototype keys in text before parsing and in parsed objects before applying', () => {
     const r = parseConfig('{"v":2,"preset":"custom","values":{"__proto__":"x"},"acks":[],"consents":[],"__proto__":{"polluted":true}}');
     expect(r.ok).toBe(false);
     expect(({} as Record<string, unknown>)['polluted']).toBeUndefined();
-    expect(codes('{"v":2,"preset":"custom","values":{},"acks":[],"consents":[],"__proto__":{"x":1}}')).toEqual(['E_CONFIG_UNKNOWN_FIELD']);
+    const text = '{"v":2,"preset":"custom","values":{},"acks":[],"consents":[],"__proto__":{"x":1}}';
+    expect(codes(text)).toEqual(['E_CONFIG_NOT_JSON']);
+    expect(codes(JSON.parse(text) as unknown)).toEqual(['E_CONFIG_UNKNOWN_FIELD']);
   });
   it('inherited properties are not fields', () => {
     const proto = { values: { 'sweep.hops': '3' } };
