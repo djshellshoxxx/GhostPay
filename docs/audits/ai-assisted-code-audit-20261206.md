@@ -58,6 +58,34 @@ No critical or high defect was found in the code read or run. Severity is the re
 | I-2 | Info | Stealth secret derivation uses `BigInt` arithmetic: not constant-time and not wipeable. `SecretScalar` redaction is a best-effort guardrail by its own docs. Acceptable for a browser client. | `packages/core-crypto/src/stealth.ts:221`; `secret.ts:12-21` | None |
 | I-3 | Info | `REVIEWED_LOCALES` is empty (all non-English catalogs are machine drafts). Release trust roots and pinned deployments are empty. No qualified deployment exists. | handoff; `releaseKeys.ts` | Already tracked |
 
+## Scan client pass (added 2026-12-06, source `3d233bc0`)
+
+Read in full: `apps/web/src/lib/scanClient.ts`, `scanPrivacy.ts` (settings, plan, wiring), `scannerCore.ts`,
+`scanner.worker.ts`, `scanCursorSlot.ts`, `matchCover.ts`; and the limits in `packages/chain-adapters/src/logs.ts`.
+Ran `npx vitest run src/lib/scan src/lib/matchCover src/lib/scanner --coverage=false` in `apps/web`: 24 files, 434 tests passed.
+
+No defect found. Two informational notes:
+
+| ID | Sev | Note | Evidence |
+|---|---|---|---|
+| I-4 | Info | `all.some(...)` on the match list is quadratic: once per claim and again per page match. With the 10 000-match cap that is on the order of 10^8 string compares in the worst case. Announcer-only spam does not trigger RPC lookups, so the cost is local CPU only. | `scanClient.ts:523,572` |
+| I-5 | Info | `tor-browser` is a user declaration the page cannot verify (stated in the file header). With `requireProxy` plus `tor-browser`, `privatePathForbidsDirect` is false, so the second RPC is still contacted directly. Only a real local proxy forbids direct contact. A user who picks it outside Tor Browser leaks their IP to both providers. | `scanPrivacy.ts:253-256,288` |
+
+Found sound:
+
+- Viewing key: copied into the worker once, zeroized by the worker, zeroized again in the caller on every exit path.
+  The worker core has no network API (a test enforces it).
+- Fail-closed settings: any saved scan-privacy value that does not survive sanitising unchanged, or a refused read,
+  gives `unreadable` settings with the private path required and scanning blocked. It never falls back to Direct.
+- Route changes: every request, retry and answer is checked against the saved route (`guardScanClient`, `guardTransport`).
+- Checkpoints: slot names are HKDF of the viewing key, so the public meta-address cannot find them. Legacy v1 to v3
+  slots are purged and never read. Writes are compare-and-swap and yield to another writer. A stored cursor ahead of
+  the chain head is refused by the fetch layer (`logs.ts:307`). One fetch is capped at 10 000 logs, below the 100 000
+  per-scan cap, so a flooded page cannot stall a scan.
+- Reorg and provider checks: a checkpoint anchor is read from both providers plus a second primary read. A
+  disagreement withholds the page and the checkpoint. A rollback is confirmed twice before anything is invalidated.
+- Cover lookups are keyed by the viewing key, deterministic per announcement, and off by default.
+
 ## Checked and found sound
 
 - Contracts: no owner, proxy, pause, `delegatecall` or arbitrary call in any `src/`; `FEE_BPS = 25`; solc 0.8.28; every
@@ -76,6 +104,5 @@ No critical or high defect was found in the code read or run. Severity is the re
 
 ## Not covered
 
-Solana, Tron and Bitcoin wallet UI; the web scan client (`scanClient.ts`, `scanPrivacy.ts`) and its retry and
-cancellation paths; the remaining ~55 workspaces; the 100+ open pull requests; any live or deployed system.
+Solana, Tron and Bitcoin wallet UI; the scan indexer client and `scanSpam.ts` internals; the remaining ~55 workspaces; the 100+ open pull requests; any live or deployed system.
 Re-verify any statement against source before relying on it.
