@@ -275,12 +275,17 @@ export class ConfidentialRecordStore {
     const evidence = patch.evidence === undefined || knownTx === undefined || patch.evidence.txHash !== undefined
       ? patch.evidence
       : { ...patch.evidence, txHash: knownTx };
+    // A reorg re-files a verified or reverted record as pending: the terminal reason (delivered / reverted) was a
+    // verdict about the old chain view and must not survive as current evidence. Only the recorded hash is kept.
+    const { evidence: curEvidence, ...curRest } = cur;
+    const leavesTerminal = (cur.state === 'verified' || cur.state === 'reverted') && patch.state !== cur.state;
+    const carried = leavesTerminal && evidence === undefined ? (knownTx !== undefined ? { txHash: knownTx } : undefined) : (evidence ?? curEvidence);
     const next: ConfidentialRecordV1 = {
-      ...cur,
+      ...curRest,
       revision: cur.revision + 1,
       state: patch.state,
       updatedAt: patch.updatedAt,
-      ...(evidence !== undefined ? { evidence } : {}),
+      ...(carried !== undefined ? { evidence: carried } : {}),
     };
     const nextEnv = await this.#seal(next);
     guard?.();

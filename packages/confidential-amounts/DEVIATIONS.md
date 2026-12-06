@@ -235,3 +235,9 @@ Spec: `docs/future/modules/P13-confidential-amounts/SPEC.md`; record: `.../IMPLE
   the marker is checked on the live object and again on the snapshot. A missing `manifest` still falls back to the
   shipped CT1 manifest (no router pinned, every operation refused); the router/token shape is checked by `ZamaBackend`
   at use, not when the composition is built (unchanged).
+- **P13-31 Terminal reason dropped on reorg (2026-12-06, QA A09 follow-up).** The new behavioural scenario test
+  (`lifecycle.scenario.test.ts`) showed that `store.update` carried a record's whole `evidence` forward, so a
+  `verified` record re-filed as `submitted` after a reorg kept `reason: 'delivered'` (and `reverted` kept
+  `reverted`): a verdict about the old chain view stayed on a pending record. Leaving `verified` or `reverted` now
+  keeps only the recorded `txHash` unless the patch supplies evidence. Regression failed before the fix. Summaries
+  never carried evidence and `interpretEvidence` was not affected; no pin, rule or threshold was changed.
