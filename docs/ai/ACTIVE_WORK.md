@@ -5800,3 +5800,15 @@ in `apps/web/src/lib/wallet.disclosure.test.ts`, and this claim.
 Acceptance: a cancelled connection dispatches no further provider reads after the
 chain switch or its first verification read. A live connection still verifies the
 switch and selected account. Test with a local mock provider.
+
+---
+
+## A2 Pages frame guard (audit M-2) — 2026-12-06
+
+Worker: Claude A2. Branch: `claude/pages-frame-guard-1796545933`.
+Base: `c421830afb2082118ca07a249b7d805ab302dc95`.
+Owned paths: `apps/web/src/main.tsx`, new `apps/web/src/lib/frameGuard.ts` and its test, new `apps/web/src/main.frame.test.tsx`,
+`docs/pages/README.md` wording, this claim. Also owns branch `fix/csp-drop-wss-20261203` (read only here).
+Acceptance: framed outside the explicit embed build the app renders only a plain notice with no payment controls;
+top-level and embed builds unchanged; unit tests for framed vs top-level; scanBundle, privacyInvariants, embedHeaders
+tests pass; web build and postbuild scan pass. connect-src is not narrowed below user-chosen RPC needs.

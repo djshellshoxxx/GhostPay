@@ -217,8 +217,9 @@ Record them in a dated file under `docs/handoffs/`. Local anvil results do not c
 
 ### Limits of a GitHub Pages host
 
-- Only the `<meta>` CSP applies. `frame-ancestors`, `X-Frame-Options`, `X-Content-Type-Options`, `Permissions-Policy`, COOP/CORP and `Cache-Control` cannot be set, so the site can be framed (clickjacking) and the iframe embed mode is unavailable.
-- `connect-src 'self' https: wss:` is broad on purpose, because users choose their own RPCs.
+- Only the `<meta>` CSP applies. `frame-ancestors`, `X-Frame-Options`, `X-Content-Type-Options`, `Permissions-Policy`, COOP/CORP and `Cache-Control` cannot be set, so another site can still load the page in a frame, and the iframe embed mode is unavailable.
+- When the page detects that it is framed, the app does not start. It shows only a notice with a link that opens GhostPay in a new tab, and no key, invoice, payment, scan, sweep or settings controls. If the page cannot read its top window, it treats itself as framed. This is a script check in the page, not a header: it does not apply when scripts are disabled, and it is weaker than `frame-ancestors 'none'`, which header-capable hosts send through `public/_headers`.
+- `connect-src 'self' https: wss:` is broad on purpose, because users choose their own RPCs. Residual risk: if script were ever injected, it could send data to any HTTPS host. Narrowing to listed origins would block RPCs a user adds later in Settings.
 - GitHub (and anyone who controls the repository or its Actions) controls the code you run. Compare served files with `SHA256SUMS` from the workflow run.
 - ADR-0015 (hosting gating) and [ADR-0029](../adr/ADR-0029-github-pages-static-beta.md) record which hosting gates are met and which still need the owner.
 
