@@ -23,7 +23,9 @@ describe('P13 release boundary (default off, outside the lean artifact)', () => 
       /\bfetch\s*\(/, /XMLHttpRequest/, /WebSocket/, /EventSource/, /navigator\.sendBeacon/, /\blocalStorage\b/,
       /\bsessionStorage\b/, /\bindexedDB\b/, /\bconsole\./, /@zama-fhe/, /\bimport\s*\(/, /Math\.random/, /postMessage/,
     ];
-    expect(sources.length).toBeGreaterThanOrEqual(13);
+    expect(sources.length).toBeGreaterThanOrEqual(14);
+    // P13-28: the copied HE-standard table is scanned like every other production source.
+    expect(sources.map((s) => s.f)).toContain('he-params.ts');
     for (const { f, text } of sources) {
       for (const re of banned) expect(re.test(text), `${f} matches ${String(re)}`).toBe(false);
     }

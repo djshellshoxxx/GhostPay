@@ -1,3 +1,86 @@
+# P13 dormant HE-standard parameter table check — 2026-12-06
+
+Worker: Claude Code subagent (session `session_01Tj2YczVEL7dFDp2upxf3hR`). Branch `claude/epic-pascal-a3b053`;
+base `1d01937738e638bb03a2d14b027179311179ea5c`. Source: read-only OpenFHE/FHE repository evaluation (same session).
+Owned paths: new `packages/confidential-amounts/src/future/p13/he-params.ts` and `he-params.test.ts`; one assertion in
+`src/future/p13/boundary.test.ts`; additive item P13-28 in `packages/confidential-amounts/DEVIATIONS.md`; one row in
+`THIRD_PARTY.md` section 3; new `docs/future/modules/P13-confidential-amounts/OPENFHE-EVALUATION.md`; this entry.
+Acceptance: 132 table rows equal the OpenFHE source (commit `b59e1f2`, generated and diffed by script); 65536/131072
+rows flagged `extended` and refused without `allowExtended`; out-of-table lookups return `null`; result text passes
+`findForbiddenWording` and never calls parameters secure; BSD-2 notice kept; module has no imports, is not exported,
+not wired into UI, manifest or gate; package coverage thresholds unchanged; affected checks, secret scan and
+package-map check run with recorded outcomes. No dependency, contract, workflow or `apps/web` change. P13 stays off.
+
+# P13 artifact-pin binding continuation — 2026-12-04
+
+Offline qualification follow-up: after the execution host recovered, `ghostpay_inventory` additionally owns
+`packages/confidential-amounts/qualification/browser-artifacts/**` for an isolated build/verification fixture
+addressing Q-ART-3. Root owns any package-script wiring and the P13 evidence/documentation. Acceptance: inspect
+the actual locked SDK build output, verify emitted WASM against the existing size/hash pins, inventory worker
+entries and build provenance, and refuse missing, substituted or truncated required artifacts with local
+regressions. This fixture must not import the SDK into an application, contact providers, install new hosted
+services, supply network key pins, or claim live SDK/transport/settlement qualification. Record any unsupported
+build boundary honestly. No change to the nine future-only proposals or production release gates.
+Root also owns the generated `.claude/skills/ghostpay-package-map/PACKAGE_MAP.md` row update required by the new
+qualification script; regenerate it with the repository tool and retain every other workspace row.
+
+Worker: ChatGPT root `fbed73408893`, with `privacy_tech` preparing the narrow artifact helper repair and
+`ghostpay_inventory` independently reviewing mutation regressions. Existing branch
+`fix/p13-fhe-continuation-20261204`; current source `2027bbd6b8180e69a549874c86b2f3315ae4134e` (#857).
+Additional owned paths: `packages/confidential-amounts/src/backends/zama-artifacts.ts`, new
+`src/backends/zama-artifacts.mutation.test.ts`, and additive P13 handoff/deviation evidence.
+The existing qualification composition freezes its configuration; this continuation binds the lower-level
+artifact helpers to their original descriptor, key metadata, fetch function and abort signal across awaits.
+Acceptance: deferred-fetch regressions reject post-validation digest/size/URL substitutions, preserve the
+original CRS destination and returned metadata, and retain the original request options. Original valid
+downloads and unpinned refusal remain supported. Require hosted package tests, typed lint/typecheck/build,
+and independent source review. The execution host was unavailable at claim time, then recovered before the
+18-case failing baseline, repaired artifact suites, final package checks and offline SDK artifact build ran.
+Fresh main remains `7567d0f32f1d8f1a7fe9fe65ae7366fb27539e83`; parent #853 remains `068a010881627ce41faa75cd5e2f77de5d0aae12`.
+Existing parent branches and coordinator ownership are preserved. The nine GP-FP proposals, settlement
+gate, null network pins, and release/deployment restrictions remain unchanged.
+
+# P13 FHE continuation and defensive qualification — 2026-12-04
+
+Worker: ChatGPT root `fbed73408893` with parallel `privacy_tech`, `ghostpay_inventory`, and
+`future_specs_support` agents. Branch `fix/p13-fhe-continuation-20261204`; base
+`068a010881627ce41faa75cd5e2f77de5d0aae12` (open #853). The owner explicitly requested continued
+existing FHE implementation and parallel work after the separate future-only privacy specifications.
+Those nine GP-FP proposals remain held and are not activated by this work.
+
+Owned paths for this continuation: defensive fixes and regression tests in
+`packages/confidential-amounts/src/payment.ts`, `src/payment.provenance.test.ts`,
+`src/qualification/{authority,composition}.ts` and their tests; qualification assertion fixes in
+`packages/confidential-amounts/qualification/{tfhe-local,tfhe-result,tfhe-result.test}.mjs`;
+additive P13 documentation/evidence and this claim.
+Root also owns the package `test` script so the new qualification-result regressions run in ordinary package CI.
+Additional confirmed-defect ownership: root owns `src/backends/zama.ts` and `src/zama.test.ts` for immutable
+operation inputs across SDK awaits; `ghostpay_inventory` owns `src/future/p13/{store,record}.ts` and a new
+`src/future/p13/store.recovery-integrity.test.ts` for same-session rollback and terminal-record invariants.
+`ghostpay_inventory` additionally owns payment provenance after completing recovery; `privacy_tech` owns authority/composition; `future_specs_support` owns the
+qualification runner. Further source ownership will be recorded here before edits.
+
+Overlap: #853 and #844 own the earlier package work; their exact source is retained as the base. This
+isolated follow-up does not push their branches, change their claims, take the integration lease, or merge.
+Acceptance: concrete failures reproduced, focused regressions pass, package tests/typecheck/lint/build
+pass without weaker thresholds, local real-crypto/browser outcomes are accurately enforced and recorded,
+no late operation may cross an invalid session boundary, and provenance rejects malformed input safely.
+Existing settlement gates, unpinned-artifact refusal, testnet limits, and stopped-product exclusions remain.
+No deployment, real funds, new hosted service, protocol activation, or external-audit claim is authorized here.
+
+# P13-07 real FHE SDK execution and truthful transport (qualification adapter) — 2026-12-04 UTC
+
+Worker: Claude Code cloud session on `claude/pensive-faraday-3p9ji9`, stacked on `fix/p13-844-followup-20261203`
+(`689cafd1`, itself on open #844 `d5c08682`). Draft PR only; no merge, no integration lock.
+Owned paths: `packages/confidential-amounts/src/backends/{zama-artifacts.ts,zama-artifacts.test.ts}`, the
+`ZamaRequestOptions`/relayer-pin hunks in `src/backends/{zama.ts,zama-sdk.ts}` and new codes in `src/errors.ts`,
+new `src/qualification/**`, new `qualification/tfhe-local.mjs`, the package `README.md`/`DEVIATIONS.md`/`package.json`
+script line, `docs/future/modules/P13-confidential-amounts/{P13-07-QUALIFICATION.md,evidence/**}`, the regenerated
+package map and this entry. Overlap: #844 and its follow-up touch the same package; this branch carries them unchanged.
+Acceptance: dormant (not exported, no app import, gate still refuses settlement); unpinned keys refused; one SDK lease
+per unlocked session under seeded stress; negative cases fail closed with fixed messages; per-job transport isolation
+refused, not advertised; honest IMPLEMENTED_UNQUALIFIED/BLOCKED verdict. No network, deployment or testnet action.
+
 # CDL branding link privacy repair — 2026-12-02
 
 Worker: ChatGPT `ef9ad3f56150`; reuse the merged `fix/static-guides-back-to-top` branch.
@@ -724,6 +807,19 @@ Owned paths: `apps/web/src/lib/destinationReuse*.ts`, `apps/web/src/lib/destinat
 Not owned: Sweep balance consent (FC-02, #664), CreateInvoice clipboard and minimal invoices (W4), the payment-attempt journal, scan code.
 Acceptance: advisory only (never blocks or authorizes a wallet action); no RPC, explorer, wallet or telemetry request; no raw address stored; bounded salted session history; denied or full storage degrades to an "unavailable" notice; web typecheck, lint, unit tests, lean build, Playwright reuse case and full hosted CI pass; independent review; merge through the integration lock queue.
 
+# P13 confidential-amounts — fuzz, stress, QA, security audit, bug search — 2026-11-25
+
+> **Superseded (2026-12-03).** This claim's work was ported to main via PR #844 (`privacy/p13-audit-fixes-20261203`);
+> branch `nodata/eloquent-shannon-gfv6t9` / PR #678 is historical.
+
+
+Worker: Claude Code session `nodata/eloquent-shannon-gfv6t9` (restarted from main `69485773` after #642 merged).
+Owned paths: new test files under `packages/confidential-amounts/src/future/p13/` and `packages/confidential-amounts/src/`
+(fuzz/stress/differential only), `packages/confidential-amounts/browser/**`, focused fixes for confirmed findings inside
+`packages/confidential-amounts/src/**`, new `docs/audits/P13_CONFIDENTIAL_AMOUNTS_QA_20261125.md`, this claim.
+Acceptance: deterministic fuzz/property and stress suites pass; two-tab IndexedDB concurrency and stress run in Chromium;
+every confirmed finding has a failing-then-passing regression test; audit report lists findings with severity and status.
+Out of scope: contracts (`confidential-contracts`, PRs #220/#442), apps/web, activation, deployment, other packages.
 
 # P13 confidential amounts — protocol-neutral client core — 2026-11-25
 
@@ -5457,6 +5553,15 @@ respective owners. Use disposable fixtures and record only sanitized results.
 ## November 27 audit — approved Pages payment origin
 
 Worker Codex origin, branch `audit/nov27-origin-87060`, base `b890a76603b924829fdbe2b4fb2c5626f0cf4e36`. Own the Pages build origin, lean manifest and wallet gates, smoke origin checks, corresponding workflow arguments, docs and regressions. Preserve the signed manifest, on-chain read-back, shared-testnet decision and explicit local fixture. Acceptance requires zero wallet requests on origin mismatch, working approved-origin payment and manifest-free demo, and an independent post-deployment origin check. Coordinate workflow hunks with the deployment archive worker.
+
+# P13 confidential-amounts audit fixes port — 2026-12-03
+
+Worker: Claude Code session `session_01KtKj8jhVu56dPwVXzJmkdj` (W-L). Branch `privacy/p13-audit-fixes-20261203`, PR #844
+(draft), base main `09af80e3`. Lead `session_01KtKj8js7qBC4HdfskFxjiV` merges.
+Owned paths: `packages/confidential-amounts/**` (audit fixes from #678 and lead-review fixes), its DEVIATIONS/README,
+`docs/audits/P13_CONFIDENTIAL_AMOUNTS_QA_20261125.md`, `docs/handoffs/P13_AUDIT_FIXES_PORT_20261203.md`, this claim.
+Acceptance: package stays dormant (no app importer, shipped manifest pins no contract, mainnet refused); every fix has a
+test that fails without it; full package suite with coverage passes three times locally; thresholds unchanged.
 
 
 ## Shielded withdrawal recovery-scope guard — 2026-11-30 UTC
