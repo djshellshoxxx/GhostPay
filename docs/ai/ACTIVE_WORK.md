@@ -5772,3 +5772,30 @@ in `apps/web/src/lib/wallet.disclosure.test.ts`, and this claim.
 Acceptance: a cancelled connection dispatches no further provider reads after the
 chain switch or its first verification read. A live connection still verifies the
 switch and selected account. Test with a local mock provider.
+
+## Development validation outcomes — 2026-12-05 Pacific
+
+Worker: ChatGPT `b29855164498` with separate affected-runner implementation and
+independent review workers. Reuse existing branch
+`automation/ghostpay-parallel-review-wave-20261103` (original merged PR #53);
+implementation base: `3d233bc0f0358162229a9fb569d61c447ee5c83f`.
+The isolated local checkout is separate from every other worker's source.
+
+Owned paths: `.github/workflows/ghostpay-parallel-review.yml`,
+`scripts/tests/ghostpay-parallel-review-workflow.test.mjs`,
+`scripts/agent/affected.mjs`, new `scripts/agent/affected.test.mjs`, this additive
+claim and `docs/handoffs/DEVELOPMENT_VALIDATION_20261205.md`.
+Preserve action pins/version comments owned by #212/#492 and existing automation
+permission, cache, review, deployment and merge controls. The original #53 branch
+head is an ancestor of main with no unique unmerged work; recheck its expected
+head and overlapping PRs before publication. Do not change the integration lock
+or act as the main integration coordinator.
+
+Acceptance: real shipped workflow shell rejects failed/unverified research and
+missing publication evidence while retaining legitimate existing-lane holds;
+cancellation cannot start publication; offline regression tests reproduce the
+previous failure and pass after repair. The affected runner must refuse execution
+for unmapped paths before invoking builds/tests, preserve planning output and
+mapped dependency behavior, and retain all existing full qualification gates.
+No credential rotation, paid API call, workflow dispatch, feature activation or
+deployment is part of this local verification.
