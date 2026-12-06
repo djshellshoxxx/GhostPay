@@ -1,0 +1,61 @@
+{
+  "schema": "ghostpay.privacy-acceptance-evidence/v1",
+  "observedDate": "2026-12-05",
+  "timezone": "America/Los_Angeles",
+  "sourceBaseSha": "406192ba5cbc055a1ab3fabe4141318798d82322",
+  "reviewBranch": "test/privacy-acceptance-zk-20261205",
+  "newApplicationLibraryCases": 83,
+  "newRunnerCases": 0,
+  "featureComplete": false,
+  "securityCertified": false,
+  "evidence": [
+    {
+      "evidenceFile": "zk-prover-final.json",
+      "sha256": "2c982716646a64635ca1b2c8f6403417744fa51c822d4cd813b64980d6828aa9",
+      "passed": 194,
+      "skipped": 0,
+      "note": ""
+    },
+    {
+      "evidenceFile": "zk-circuits-final-full.log",
+      "sha256": "e11989bba233b132ccbb23b4d589f2bf3060bbde775197574304e69d5bec264f",
+      "passed": 161,
+      "skipped": 0,
+      "note": "Vitest; plus32 Node tool cases"
+    },
+    {
+      "evidenceFile": "zk-witness-final.json",
+      "sha256": "f009c35aad548f903d0f9dddceb29582bb595805b856ca0af42e5a68287613f3",
+      "passed": 3,
+      "skipped": 0,
+      "note": "Subset of circuit suite"
+    },
+    {
+      "evidenceFile": "zk-local-chain-final.json",
+      "sha256": "8d89b08b69cbf01ab0a8d1d291cb1cc111face9886a48cc1943523da1c072c76",
+      "passed": 6,
+      "skipped": 0,
+      "note": "Subset of full relayer suite"
+    },
+    {
+      "evidenceFile": "audit-native/zk-supporting/summary.json",
+      "sha256": "e3cba4bfe71a393f2c5ba1c9b40075b56a2da23dceda09d3bea33975bc7b76ff",
+      "passed": 286,
+      "skipped": 0,
+      "note": "SDK234 +relayer52"
+    },
+    {
+      "evidenceFile": "audit-native/pool-contracts-summary.json",
+      "sha256": "af7265e870adfd5b8dba6cebc34b0ddd8777606bc34b853817457d5def74be14",
+      "passed": 86,
+      "skipped": 0,
+      "note": "80000 fuzz trials;12800 invariant calls"
+    }
+  ],
+  "limitations": [
+    "Current local execution only; source-bound native integration receipts accompany the downloadable evidence.",
+    "Experimental features remain blocked by application/qualification requirements.",
+    "Native browser download deniedHTTP403; physical-camera qualification not performed.",
+    "Four extra proof-stress draft cases were not executed and are excluded from active/passing totals."
+  ]
+}

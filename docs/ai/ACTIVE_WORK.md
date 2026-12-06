@@ -1,3 +1,37 @@
+# Isolated review branch for privacy acceptance tests — 2026-12-05 Pacific
+
+Worker: ChatGPT root. Review branch `test/privacy-acceptance-zk-20261205`; exact parent `406192ba5cbc055a1ab3fabe4141318798d82322`. This branch preserves the existing candidate and its owner. Owned paths remain the recorded additive test/runner and narrowly reproduced repair scopes below; additionally own docs/handoffs/PRIVACY_SECURITY_TESTS_20261205.md and docs/handoffs/privacy-security-20261205/**. Acceptance: retain actual red/green and bounded local stress evidence, build/typecheck/lint checks, unchanged release/dormancy gates and explicit blocked completion statuses. Review submission is authorized by the user's request to create these tests; no main merge, deployment, integration-lease takeover or modification of the parent branch. The unexecuted fresh-proof expansion draft is preserved outside active test discovery and excluded from passing totals.
+
+---
+
+# Expanded deep privacy stress coverage — 2026-12-05 Pacific
+
+core_feature_audit additionally owns new real Groth16 seeded stress scenarios in packages/pool-circuits/test/proof-stress.security-acceptance.test.ts, keeping circom/zkey prerequisites mandatory and proving context/amount/nullifier binding under repeated varied witnesses. Root owns cross-lane tooling. No test data is a production proof or audited setup.
+
+---
+
+# Confirmed asynchronous authority repair — 2026-12-05 Pacific
+
+Confirmed real-crypto reproduction: prove() shallow-captures req.inputs; editing inputs.context during deferred artifact loading produces a valid proof for the edited context when expectedSignals is omitted, and BAD_PROOF with the original expectedSignals. core_feature_audit additionally owns packages/pool-prover/src/prover.ts and new prover-witness.security-acceptance.test.ts, with necessary real-proof acceptance in pool-circuits. Capture an owned deep witness before awaits, contain capture errors in fixed-message ProverError, preserve accepted legitimate circuit data and expected-signal checks. Require real proof red/green, nested-input ownership and malformed-input controls, complete prover/circuit tests and independent review. No cryptographic algorithm, circuit, ceremony, deployment or activation changes.
+
+---
+
+# Expanded separate privacy tests and stress qualification — 2026-12-05 Pacific
+
+Expanded owner test request: root also owns new packages/pool-circuits/test/proof-stress.security-acceptance.test.ts, packages/pool-prover/src/prover-witness.security-acceptance.test.ts, and their supporting qualification records. Extend bounded seeded adversarial crypto, witness immutability, cancellation and recovery stress coverage, with real math where available. No production repair without red evidence and separately recorded scope. Do not alter development ceremony/verification artifacts or dormant app gates.
+
+---
+
+# ZK adversarial tests and completion evidence — 2026-12-05 Pacific
+
+Worker: ChatGPT `/root` with `privacy_feature_audit` (read-only peer review), `core_feature_audit` (ZK implementation tests), and independent `ci_integration_audit`. User explicitly requested tests to establish ZK/FHE completion and security. Existing branch: `finish/shielded-source-review-20261201`; exact source base `406192ba5cbc055a1ab3fabe4141318798d82322`. This isolated local worktree preserves the current external owner and integration lease; no new remote branch or main merge.
+
+Owned paths: `packages/pool-{sdk,prover}/src/**/*.security-acceptance.test.ts`, `packages/pool-circuits/test/*.security-acceptance.test.ts`, additive test-only qualification fixtures, and `docs/handoffs/PRIVACY_SECURITY_TESTS_20261205.md`; this additive claim. Root owns qualification tooling and handoff; feature reviewer owns new adversarial test files. Existing production code, proof artifacts, fee policy, dependencies, CI workflows, activation flags and settlement restrictions are outside this test-only scope unless a reproduced defect receives a separately recorded repair scope.
+
+Acceptance: execute existing and new focused tests where the pinned toolchain is available; verify new negative tests detect deliberate invalid inputs or bounded guard mutations; report unavailable tooling and unexecuted tests exactly; distinguish regression pass from missing completion/audit evidence. Completion checks must fail closed for absent, stale or mismatched evidence. Use synthetic local fixtures only. Preserve all excluded products, network gates, recovery read paths and dormant privacy packages. No provider contact, deployed-system attack, real funds, production activation, claim of formal cryptographic security, integration-lock takeover or force push.
+
+---
+
 # Shielded browser qualification workflow and #816 consolidation — 2026-12-03
 
 Worker: Claude Code subagent for the lead (lease holder `session_01KtKj8js7qBC4HdfskFxjiV`). Branch:
