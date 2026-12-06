@@ -1,3 +1,12 @@
+# P13 review fixes (store import after storage loss, key pin versions, relayerUrl type) — 2026-12-06
+
+Worker: Claude Code subagent (session `session_01Tj2YczVEL7dFDp2upxf3hR`). Branch `claude/epic-pascal-a3b053`;
+base `3d233bc0f0358162229a9fb569d61c447ee5c83f`. Owned paths: `packages/confidential-amounts/src/future/p13/store.ts`,
+`src/future/p13/store.recovery-integrity.test.ts`, `src/backends/zama-artifacts.ts`, `src/backends/zama-artifacts.test.ts`,
+additive item P13-29 in `packages/confidential-amounts/DEVIATIONS.md`; this entry. Acceptance: each finding reproduced by
+a failing regression before the fix; no existing rule or test weakened; coverage thresholds unchanged; affected checks,
+secret scan and package-map check run with recorded outcomes. No dependency, contract, workflow or app change. P13 stays off.
+
 # P13 dormant HE-standard parameter table check — 2026-12-06
 
 Worker: Claude Code subagent (session `session_01Tj2YczVEL7dFDp2upxf3hR`). Branch `claude/epic-pascal-a3b053`;

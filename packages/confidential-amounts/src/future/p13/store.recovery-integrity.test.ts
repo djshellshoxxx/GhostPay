@@ -167,6 +167,97 @@ describe('backup import participates in same-session rollback protection', () =>
   });
 });
 
+describe('backup import after local storage loss keeps the session-observed record rules', () => {
+  const TX_A = `0x${'aa'.repeat(32)}` as const;
+  const TX_B = `0x${'bb'.repeat(32)}` as const;
+
+  /** Session store that observed `authorized` at revision 3, then lost its storage entry. */
+  async function lostAfterAuthorized() {
+    const h = await history();
+    const kv = createMemoryKv();
+    const store = new ConfidentialRecordStore(kv, h.sealer, NS);
+    await store.importBackup(h.third);
+    await store.load(ID);
+    kv.raw.delete(KEY);
+    return { h, kv, store };
+  }
+
+  async function branch(sealer: RecordSealer, input: ConfidentialRecordV1, states: readonly ('reviewed' | 'prepared' | 'cancelled')[]): Promise<BackupV1> {
+    const other = new ConfidentialRecordStore(createMemoryKv(), sealer, NS);
+    await other.create(input);
+    let rev = 1;
+    for (const state of states) await other.update(ID, rev++, { state, updatedAt: NOW });
+    return other.exportBackup();
+  }
+
+  it('refuses an equal-revision backup with different bytes', async () => {
+    const { h, kv, store } = await lostAfterAuthorized();
+    const cancelled = await branch(h.sealer, record(), ['reviewed', 'cancelled']);
+    expect(await store.importBackup(cancelled)).toMatchObject({ inserted: 0, conflicts: 1 });
+    expect(kv.raw.has(KEY)).toBe(false);
+  });
+
+  it('refuses a higher revision that drops a possible on-chain effect', async () => {
+    const { h, kv, store } = await lostAfterAuthorized();
+    const noEffect = await branch(h.sealer, record(), ['reviewed', 'prepared', 'reviewed']);
+    expect(await store.importBackup(noEffect)).toMatchObject({ inserted: 0, conflicts: 1 });
+    expect(kv.raw.has(KEY)).toBe(false);
+  });
+
+  it('refuses a higher revision of another plan under the same id', async () => {
+    const h = await history();
+    const kv = createMemoryKv();
+    const store = new ConfidentialRecordStore(kv, h.sealer, NS);
+    await store.importBackup(h.first);
+    kv.raw.delete(KEY);
+    const otherPlan = await branch(h.sealer, { ...record(), planDigest: `sha256:${'ef'.repeat(32)}` }, ['reviewed']);
+    expect(await store.importBackup(otherPlan)).toMatchObject({ inserted: 0, conflicts: 1 });
+    expect(kv.raw.has(KEY)).toBe(false);
+  });
+
+  it('refuses a higher revision that loses or changes the recorded transaction hash', async () => {
+    const h = await history();
+    const kv = createMemoryKv();
+    const store = new ConfidentialRecordStore(kv, h.sealer, NS);
+    await store.importBackup(h.third);
+    await store.update(ID, 3, { state: 'submitted', updatedAt: NOW, evidence: { txHash: TX_A } });
+    kv.raw.delete(KEY);
+    const other = new ConfidentialRecordStore(createMemoryKv(), h.sealer, NS);
+    await other.importBackup(h.third);
+    await other.update(ID, 3, { state: 'submitted', updatedAt: NOW, evidence: { txHash: TX_B } });
+    await other.update(ID, 4, { state: 'unknown', updatedAt: NOW, evidence: { txHash: TX_B, reason: 'reloaded' } });
+    expect(await store.importBackup(await other.exportBackup())).toMatchObject({ inserted: 0, conflicts: 1 });
+    expect(kv.raw.has(KEY)).toBe(false);
+  });
+
+  it('fails closed when the observed envelope can no longer be opened', async () => {
+    const h = await history();
+    const refuse: { bytes: Uint8Array | undefined } = { bytes: undefined };
+    const sealer: RecordSealer = {
+      seal: (aad, plaintext) => h.sealer.seal(aad, plaintext),
+      open: (aad, sealed) =>
+        refuse.bytes !== undefined && Buffer.from(sealed).equals(Buffer.from(refuse.bytes.subarray(25))) ? Promise.reject(new Error('x')) : h.sealer.open(aad, sealed),
+    };
+    const kv = createMemoryKv();
+    const store = new ConfidentialRecordStore(kv, sealer, NS);
+    await store.importBackup(h.second);
+    refuse.bytes = kv.raw.get(KEY);
+    kv.raw.delete(KEY);
+    expect(await store.importBackup(h.third)).toMatchObject({ inserted: 0, conflicts: 1 });
+    expect(kv.raw.has(KEY)).toBe(false);
+  });
+
+  it('still restores a safe higher revision of the observed lineage', async () => {
+    const h = await history();
+    const kv = createMemoryKv();
+    const store = new ConfidentialRecordStore(kv, h.sealer, NS);
+    await store.importBackup(h.second);
+    kv.raw.delete(KEY);
+    expect(await store.importBackup(h.third)).toMatchObject({ inserted: 1, conflicts: 0 });
+    expect((await store.load(ID))?.state).toBe('authorized');
+  });
+});
+
 describe('terminal record decoding preserves evidence requirements across recovery', () => {
   it.each([
     ['verified', undefined],
