@@ -193,11 +193,7 @@ export class SponsorService {
       if (!cfg.tokens.some((t) => isAddressEqual(t, req.token))) throw new PayerSponsorError('BAD_REQUEST', 'token not accepted');
       if (req.gross <= 0n) throw new PayerSponsorError('BAD_REQUEST', 'gross must be > 0');
       this.assertModeConfigured(cfg, req.mode);
-      this.pruneQuotes();
-      if (this.quotes.size >= this.o.maxQuotes) throw new PayerSponsorError('RATE_LIMITED', 'too many open quotes');
-      let mine = 0;
-      for (const q of this.quotes.values()) if (q.bucket === ctx.bucket) mine++;
-      if (mine >= (this.o.maxQuotesPerBucket ?? 5)) throw new PayerSponsorError('RATE_LIMITED', 'too many open quotes for this client');
+      this.assertQuoteCapacity(ctx.bucket);
       const units = this.o.gasUnits?.[req.mode] ?? DEFAULT_GAS_UNITS[req.mode];
       const gasPrice = await cfg.chain.gasPrice();
       const perEth = await this.o.price(req.chainId, req.token);
@@ -206,6 +202,8 @@ export class SponsorService {
       const feeExact = ceilDiv(costWei * perEth, WEI);
       const sponsorFee = roundUpSigFigs(feeExact, this.o.feeSigFigs ?? 2);
       if (sponsorFee >= req.gross) throw new PayerSponsorError('BAD_REQUEST', 'amount too small for the sponsor fee');
+      // Other requests can fill the table while gas/price reads are pending. Recheck immediately before insertion.
+      this.assertQuoteCapacity(ctx.bucket);
       const quoteId = toHex(this.rand(16));
       const expiresAt = this.now() + this.o.quoteTtlMs;
       this.quotes.set(quoteId, {
@@ -395,6 +393,14 @@ export class SponsorService {
     for (const [id, q] of this.quotes) if (q.expiresAt <= t) this.quotes.delete(id);
   }
 
+  private assertQuoteCapacity(bucket: string): void {
+    this.pruneQuotes();
+    if (this.quotes.size >= this.o.maxQuotes) throw new PayerSponsorError('RATE_LIMITED', 'too many open quotes');
+    let mine = 0;
+    for (const q of this.quotes.values()) if (q.bucket === bucket) mine++;
+    if (mine >= (this.o.maxQuotesPerBucket ?? 5)) throw new PayerSponsorError('RATE_LIMITED', 'too many open quotes for this client');
+  }
+
   private openQuote(id: string, mode: SponsoredMode, chainId: number): StoredQuote {
     const q = this.quotes.get(id);
     if (q === undefined || q.mode !== mode || q.chainId !== chainId) throw new PayerSponsorError('QUOTE_UNKNOWN', 'unknown quote');
@@ -510,6 +516,9 @@ export class SponsorService {
     quoteId: string,
     fee: ExpectedFee,
   ): Promise<{ value: SubmitResult; txHash: Hex }> {
+    // Authorization/operation validation may await. A quote consumed or expired during that gap grants no send.
+    // Check before acquiring a permit; no await separates this check from the quote deletion below.
+    this.openQuote(quoteId, mode, cfg.chain.chainId);
     if (!this.o.loss.allows(ctx.bucket)) throw new PayerSponsorError('BUDGET_EXCEEDED', 'loss budget exhausted for this client');
     const permit = this.o.breaker.tryAcquire();
     if (permit === null) throw new PayerSponsorError('BREAKER_OPEN', 'sponsor temporarily unavailable');

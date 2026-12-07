@@ -13,7 +13,14 @@ export type CtErrorCode =
   | 'PROOF_UNAVAILABLE'
   | 'QUEUE_FULL'
   | 'CANCELLED'
-  | 'LEDGER_REVERT';
+  | 'LEDGER_REVERT'
+  | 'ARTIFACT_UNPINNED'
+  | 'ARTIFACT_MISMATCH'
+  | 'RESPONSE_INVALID'
+  | 'STALE_RESULT'
+  | 'TIMEOUT'
+  | 'SESSION_LOCKED'
+  | 'CAPABILITY_REFUSED';
 
 /** Error carrying a stable {@link CtErrorCode}. */
 export class CtError extends Error {

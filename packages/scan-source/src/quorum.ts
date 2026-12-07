@@ -29,10 +29,13 @@ export function createQuorumSource(sources: readonly PublicLogSource[], k: numbe
         if (setHash(v) !== refHash) throw new ScanSourceError('SOURCE_DISAGREE', 'sources disagree on the announcement set');
       }
       const first = ok[0] as FetchResult;
+      const heads = new Map<bigint, string>();
       for (const r of ok) {
-        if (r.head.number === first.head.number && r.head.hash !== first.head.hash) {
+        const previous = heads.get(r.head.number);
+        if (previous !== undefined && r.head.hash !== previous) {
           throw new ScanSourceError('SOURCE_DISAGREE', 'sources disagree on the head hash');
         }
+        heads.set(r.head.number, r.head.hash);
       }
       const best = ok.reduce((m, r) => (r.head.number > m.head.number ? r : m), first);
       return {

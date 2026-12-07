@@ -1,0 +1,52 @@
+# P12 review log
+
+All reviews are **AI-assisted** reviews by workers that did not write the code they reviewed. None of them is an
+independent professional or human cryptographic audit. Base: main `09af80e3`.
+
+## R-A: pre-implementation construction review (design, before code)
+
+Scope: DESIGN.md v1 draft, types.ts, encoding.ts. Verdict: proceed with fixes. Repaired in `c6fe5f71`.
+
+| # | Sev | Finding | Resolution |
+|---|---|---|---|
+| 1 | high | Disclosing S reveals h; an exported q for the same payment reveals p_spend = q − h | Normative no-export rule added to DESIGN S1 (the future export UX is outside P12) |
+| 2 | high | Verifier context not validated (`nowSec = NaN` fails open) | Step 0 context validation, BAD_CONTEXT before parsing |
+| 3 | med | With no pinned payee, a Q owner can fabricate M′; the derivation/DLEQ claims mean nothing | Those claims are emitted only when the payee is pinned; new non-claims `meta-address-genuine` and `announcement-authenticity` |
+| 4 | med | Prover-chosen `issuedAt` does not bound time | `challengeIssuedAtSec` required; ISSUED_BEFORE_CHALLENGE / TOO_OLD |
+| 5 | med | Audience is not bound to the verifier's origin (relay phishing) | Documented; non-claim `verifier-origin-binding`; SIWE format is a future v2 |
+| 6 | med | Issuer must not sign digests supplied by a caller | Normative rule; issuer computes digests, one per path |
+| 7 | low | Path aliasing (`a.0` vs `a[0]`); strings not NFC; controls/bidi allowed | Path grammar tightened; NFC + control/bidi rejection |
+| 8 | low | Replay key framing; front-running | Framing documented as unambiguous; front-running documented |
+| 9 | low | s = 0 makes noble throw; retry loop | s ∈ [1, n−1]; bounded retry with fresh aux |
+| 10 | low | recid, digest length, public-key length, tag terminator checks | Enforced in encoding.ts |
+| 11–12 | note | EIP-191 instead of EIP-712; doc inconsistencies | Documented / fixed |
+
+## R-B: post-implementation security review (code at `c6fe5f71`)
+
+Repro scripts executed against the built `dist`. No input produced a wrongly `valid` result. Repaired in this commit.
+
+| # | Sev | Finding | Resolution + regression |
+|---|---|---|---|
+| 1 | low | Context re-read after validation (getter/Proxy TOCTOU) | Frozen snapshot; any trap throw gives BAD_CONTEXT ("R1 context snapshot") |
+| 2 | low | Reused salts from a broken RNG not detected | RNG_FAILURE on a repeated salt or a colliding decoy ("R2") |
+| 3 | low | S2 attestation with a future issuedAt accepted | `notBeforeSec`, ATTESTATION_NOT_YET_VALID |
+| 4 | low | Invoices whose memo contains a line break cannot be attested | Documented v1 limitation; test asserts BAD_INPUT |
+| 5 | low | A replay store with a millisecond clock silently disables replay protection | Fails closed: `unavailable` gives indeterminate |
+| n1 | note | Per-statement size cap applied after parsing | DESIGN corrected (global cap before parse) |
+| n2 | note | Presenter signed a forged attestation; non-SDK error types | Issuer signature checked first; only SelectiveDisclosureError is thrown |
+| n3 | note | Replay store without a timeout can hang verify | `replayTimeoutMs` (default 5 s) |
+| n4 | note | S2 pin checked before the signature (order differs from DESIGN) | Order fixed (R10) |
+
+## R-C: adversarial property/fuzz suite (`src/adversarial.fuzz.test.ts`)
+
+P1–P8 (JSON mutation, byte corruption, cross-statement, context mismatch, concurrent replay, hostile evidence port,
+arbitrary input, secret egress), fixed seed `0x5d12`, 50–300 runs each. One confirmed defect: whitespace-padded or
+otherwise non-canonical envelope text was accepted (signatures were unaffected). Fixed: text must equal its canonical
+serialization (NON_CANONICAL); the case is now a passing test.
+
+## Not done
+
+- Human or professional cryptographic audit.
+- A formal proof of the DLEQ instantiation: it follows the standard Chaum-Pedersen construction, but the exact RFC
+  section citation is unverified.
+- Browser-level network egress audit, and any mobile device measurement.
