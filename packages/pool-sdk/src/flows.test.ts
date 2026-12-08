@@ -35,6 +35,8 @@ describe('asp', () => {
     expect(bad(JSON.stringify({ version: 1, pool: POOL, chainId: 31337, labels: ['x'], policy: 'a', generatedAtBlock: 1 }))).toBe('ASP_SET_MISMATCH');
     expect(bad(JSON.stringify({ version: 1, pool: POOL, chainId: 31337, labels: [5], policy: 'a', generatedAtBlock: 1 }))).toBe('ASP_SET_MISMATCH');
     expect(bad(JSON.stringify({ version: 1, pool: POOL, chainId: 31337, labels: ['21888242871839275222246405745257275088548364400416034343698204186575808495617'], policy: 'a', generatedAtBlock: 1 }))).toBe('ASP_SET_MISMATCH');
+    expect(bad(JSON.stringify({ version: 1, pool: POOL, chainId: 31337, labels: ['0'], policy: 'a', generatedAtBlock: 1 }))).toBe('ASP_SET_MISMATCH');
+    expect(bad(JSON.stringify({ version: 1, pool: 'not-an-address', chainId: 31337, labels: labels.map(String), policy: 'all', generatedAtBlock: 3 }))).toBe('ASP_SET_MISMATCH');
     expect(bad(JSON.stringify({ version: 1, pool: POOL, chainId: 1, labels: [], policy: 'a', generatedAtBlock: 1 }))).toBe('WRONG_CHAIN');
   });
 });

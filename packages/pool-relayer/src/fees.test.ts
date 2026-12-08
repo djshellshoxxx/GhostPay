@@ -1,5 +1,6 @@
-import { maxFee } from '@ghostpay/pool-sdk';
+import { MAX_VALUE, maxFee } from '@ghostpay/pool-sdk';
 import { TokenBucketLimiter } from '@ghostpay/relayer-guard';
+import { zeroAddress } from 'viem';
 import { describe, expect, it } from 'vitest';
 import { buildConfig } from './config.js';
 import { RelayerError } from './errors.js';
@@ -72,5 +73,15 @@ describe('ZK10 relayer fee rounding and enforcement', () => {
     expect(await relayCode(svc, goodRequest({ w: { feeTo: DEST } }))).toBe('400:wrong_fee_to');
     expect(await relayCode(svc, goodRequest({ w: { relayer: DEST } }))).toBe('400:wrong_relayer');
     expect(await relayCode(svc, goodRequest({ w: { relayer: RELAYER, feeTo: FEE_TO } }))).toBe('ok');
+
+    // F-03: gasPrice == 0n zero-fee relays accept feeTo = zeroAddress (SDK output)
+    chain.state.gasPrice = 0n;
+    expect(quoteFee(cfg, cfg.pools[0]!, 0n)).toBe(0n);
+    expect(await relayCode(svc, goodRequest({ w: { relayerFee: 0n, feeTo: zeroAddress } }))).toBe('ok');
+    expect(await relayCode(svc, goodRequest({ w: { relayerFee: 1n, feeTo: zeroAddress } }))).toBe('400:wrong_fee_to');
+
+    // INFO-5: excessive tree depth or value > MAX_VALUE rejects before verify()
+    expect(await relayCode(svc, goodRequest({ sig: { 2: MAX_VALUE + 1n } }))).toBe('400:bad_field');
+    expect(await relayCode(svc, goodRequest({ sig: { 4: 33n } }))).toBe('400:bad_field');
   });
 });

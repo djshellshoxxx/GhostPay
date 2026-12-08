@@ -1,3 +1,4 @@
+import { fail } from './errors.js';
 import type { SyncedPool } from './sync.js';
 
 /** Crowd estimate label; thresholds are cosmetic and MUST be shown with the raw count. */
@@ -23,6 +24,9 @@ export function estimatePoolCrowd(
   opts: CrowdOptions = {},
 ): { deposits: number; label: CrowdLabel } {
   const bt = opts.blockTimeSec ?? 12;
+  if (!Number.isFinite(windowSec) || !Number.isFinite(bt) || bt <= 0) {
+    fail('INVALID_INPUT', 'invalid crowd window');
+  }
   const windowBlocks = BigInt(Math.max(0, Math.ceil(windowSec / bt)));
   const from = synced.lastBlock - windowBlocks;
   const deposits = synced.deposits.filter((d) => d.value >= value && d.blockNumber > from).length;

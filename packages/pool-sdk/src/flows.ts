@@ -100,7 +100,10 @@ export function prepareWithdrawal(a: PrepareWithdrawArgs): PreparedWithdrawal {
   if (getAddress(note.pool) !== a.synced.pool) fail('INVALID_INPUT', 'note pool differs from recovery mirror');
   if (note.spent === true || a.synced.isSpent(nullifierHash(note.nullifier))) fail('NOTE_SPENT', 'note is already spent');
   const inputCommitment = noteCommitment(note);
-  if (a.synced.ragequits.some((r) => r.commitment === inputCommitment)) fail('NOTE_SPENT', 'note was ragequit');
+  const inputPre = precommitment(note);
+  if (a.synced.ragequits.some((r) => r.commitment === inputCommitment || commitment(r.value, r.label, inputPre) === r.commitment)) {
+    fail('NOTE_SPENT', 'note was ragequit');
+  }
   assertValue(a.withdrawnValue, 'withdrawnValue');
   const recipient = getAddress(a.recipient);
   if (recipient === zeroAddress || recipient === a.synced.pool) fail('BAD_RECIPIENT', 'recipient is not a valid destination');

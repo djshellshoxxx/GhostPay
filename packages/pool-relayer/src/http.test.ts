@@ -84,6 +84,11 @@ describe('http', () => {
     const big = await call(port, 'POST', '/v1/relay', 'x'.repeat(MAX_BODY_BYTES + 10));
     expect(big.status).toBe(413);
     expect((JSON.parse((await call(port, 'POST', '/v1/relay', JSON.stringify({ chainId: 1, pool: POOL, withdrawal: {}, proof: {} }))).body) as { error: { code: string } }).error.code).toBe('wrong_chain');
+    const overBody = JSON.parse(relayBody()) as { withdrawal: Record<string, unknown> };
+    overBody.withdrawal['deadline'] = (1n << 256n).toString();
+    const overRes = await call(port, 'POST', '/v1/relay', JSON.stringify(overBody));
+    expect(overRes.status).toBe(400);
+    expect((JSON.parse(overRes.body) as { error: { code: string } }).error.code).toBe('bad_field');
     const o = await call(port, 'GET', '/v1/info', undefined, { origin: 'https://evil.example' });
     expect(o.status).toBe(403);
     const ok = await call(port, 'GET', '/v1/info', undefined, { origin: 'https://app.example' });

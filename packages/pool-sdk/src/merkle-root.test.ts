@@ -34,6 +34,7 @@ describe('ZK03 Merkle membership, empty-sibling bit canonicalization, and ASP ro
 
     // Tree depth never exceeds MAX_TREE_DEPTH (32) and rejects out-of-range proof indices / non-field leaves
     expect(MAX_TREE_DEPTH).toBe(32);
+    expect(() => t.insert(0n)).toThrow(PoolSdkError);
     expect(() => t.insert(SNARK_SCALAR_FIELD)).toThrow(PoolSdkError);
     expect(() => t.insert(-1n)).toThrow(PoolSdkError);
     expect(() => t.proof(-1)).toThrow(PoolSdkError);

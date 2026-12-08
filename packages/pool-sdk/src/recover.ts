@@ -49,9 +49,10 @@ export function recoverNotes(withSeed: WithSeed, synced: SyncedPool, maxIndex = 
   }
   for (let n = queue.shift(); n !== undefined; n = queue.shift()) {
     const c = noteCommitment(n);
+    const nPre = precommitment(n);
     const leafIndex = synced.leafIndexOf(c);
     const w = spentBy.get(nullifierHash(n.nullifier));
-    const spent = w !== undefined || ragequit.has(c);
+    const spent = w !== undefined || ragequit.has(c) || synced.ragequits.some((r) => commitment(r.value, r.label, nPre) === r.commitment);
     used.add(n.index);
     notes.push({ ...n, ...(leafIndex >= 0 ? { leafIndex } : {}), spent });
     if (w === undefined) continue;

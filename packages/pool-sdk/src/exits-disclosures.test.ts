@@ -3,6 +3,7 @@ import { decodeAbiParameters, decodeFunctionData, zeroAddress } from 'viem';
 import { describe, expect, it } from 'vitest';
 import { poolAbi } from './abi.js';
 import { buildSpPayAnnounce } from './announce.js';
+import { estimatePoolCrowd } from './crowd.js';
 import { PoolSdkError } from './errors.js';
 import { A1, A2, POOL, dep, foreignDeposit, synced, withSeed } from './fixtures.testutil.js';
 import { commitmentOf, encodeRagequitCall, prepareRagequit, prepareWithdrawal, type PrepareWithdrawArgs } from './flows.js';
@@ -113,5 +114,8 @@ describe('ZK12 supported flows and leakage disclosures', () => {
       }
     }
     expect(SP_OPTION_INFO['SP-RQ'].hides).toEqual([]);
+    expect(errCode(() => estimatePoolCrowd(mirror, 100n, Number.POSITIVE_INFINITY))).toBe('INVALID_INPUT');
+    expect(errCode(() => estimatePoolCrowd(mirror, 100n, Number.NaN))).toBe('INVALID_INPUT');
+    expect(errCode(() => estimatePoolCrowd(mirror, 100n, 100, { blockTimeSec: 0 }))).toBe('INVALID_INPUT');
   });
 });

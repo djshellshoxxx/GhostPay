@@ -163,13 +163,48 @@ describe('service', () => {
     expect(await code(r.svc.relay(goodRequest(), ctx))).toBe('502:send_failed');
   });
   it('mined revert charges the loss budget; budget then blocks', async () => {
-    const loss = new LossBudget({ windowMs: 1e9, perKeyLimit: 100n, globalLimit: 1000n, maxKeys: 10 });
+    const loss = new LossBudget({ windowMs: 1e9, perKeyLimit: 120_000_000n, globalLimit: 1_000_000_000n, maxKeys: 10 });
     const r = make({ loss });
     r.chain.state.receipt = 'reverted';
-    r.chain.state.costWei = 100n;
+    r.chain.state.costWei = 120_000_000n;
     expect(await code(r.svc.relay(goodRequest(), ctx))).toBe('502:mined_revert');
     expect(await code(r.svc.relay(goodRequest(), ctx))).toBe('429:loss_budget_exhausted');
     expect(r.chain.sent).toBe(1);
+  });
+  it('F-01: atomic LossBudget reservation blocks concurrent TOCTOU overspend across requests', async () => {
+    const chain31337 = fakeChain(31337);
+    const chain11155111 = fakeChain(11155111);
+    let releaseSend!: () => void;
+    const sendGate = new Promise<void>((resolve) => { releaseSend = resolve; });
+    const origSend = chain31337.sendWithdraw.bind(chain31337);
+    chain31337.sendWithdraw = async (...args) => {
+      await sendGate;
+      return origSend(...args);
+    };
+    const cfg = buildConfig({
+      pools: [
+        { chainId: 31337, pool: POOL, rate: { num: 1n, den: 1n } },
+        { chainId: 11155111, pool: POOL, rate: { num: 1n, den: 1n } },
+      ],
+      feeTo: FEE_TO,
+      gasEstimate: 100_000n,
+    });
+    const loss = new LossBudget({ windowMs: 1e9, perKeyLimit: 150_000_000n, globalLimit: 1_000_000_000n, maxKeys: 10 });
+    const svc = new PoolRelayerService({
+      config: cfg,
+      chains: new Map([[31337, chain31337], [11155111, chain11155111]]),
+      verifyProof: () => Promise.resolve(true),
+      limiter: new TokenBucketLimiter({ ratePerSecond: 1000, burst: 1000, maxKeys: 100 }),
+      lossBudget: loss,
+      receiptTimeoutMs: 10,
+    });
+    const p1 = code(svc.relay(goodRequest(), ctx));
+    const p2 = code(svc.relay({ ...goodRequest(), chainId: 11155111 }, ctx));
+    await new Promise((r) => setTimeout(r, 20));
+    releaseSend();
+    const outcomes = (await Promise.all([p1, p2])).sort();
+    expect(outcomes).toEqual(['429:loss_budget_exhausted', 'ok']);
+    expect(chain31337.sent + chain11155111.sent).toBe(1);
   });
   it('CONTRACTS-POOLS-02: refuses a simulation far above the gas the fee is priced for', async () => {
     const r = make();
@@ -183,12 +218,12 @@ describe('service', () => {
   });
   it('CONTRACTS-POOLS-02: confirmed relay charges the loss budget gasCost - fee', async () => {
     const fee = goodRequest().withdrawal.relayerFee;
-    const loss = new LossBudget({ windowMs: 1e9, perKeyLimit: 100n, globalLimit: 1000n, maxKeys: 10 });
+    const loss = new LossBudget({ windowMs: 1e9, perKeyLimit: 120_000_000n, globalLimit: 1_000_000_000n, maxKeys: 10 });
     const r = make({ loss });
-    r.chain.state.costWei = fee + 100n;
+    r.chain.state.costWei = fee + 120_000_000n;
     expect(await code(r.svc.relay(goodRequest(), ctx))).toBe('ok');
     expect(await code(r.svc.relay(goodRequest(), ctx))).toBe('429:loss_budget_exhausted');
-    const r2 = make({ loss: new LossBudget({ windowMs: 1e9, perKeyLimit: 100n, globalLimit: 1000n, maxKeys: 10 }) });
+    const r2 = make({ loss: new LossBudget({ windowMs: 1e9, perKeyLimit: 150_000_000n, globalLimit: 1_000_000_000n, maxKeys: 10 }) });
     r2.chain.state.costWei = fee - 1n;
     expect(await code(r2.svc.relay(goodRequest(), ctx))).toBe('ok');
     expect(await code(r2.svc.relay(goodRequest(), ctx))).toBe('ok');

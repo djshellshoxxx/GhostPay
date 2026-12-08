@@ -123,4 +123,41 @@ describe('ZK11 recovery, backup, and session isolation', () => {
       restored?.dispose();
     }
   });
+
+  it('F-05: marks duplicate-precommitment sibling deposits spent after one sibling is ragequit', () => {
+    const s0 = deriveNoteSecrets(withOrigSeed, 31337, POOL, 0);
+    const d1 = dep(withOrigSeed, 0, 500n, 71n, 1n, 0, A1);
+    const d2 = dep(withOrigSeed, 0, 500n, 72n, 1n, 1, A1);
+    const mirror = synced(
+      [
+        d1,
+        d2,
+        { kind: 'ragequit', blockNumber: 2n, logIndex: 0, txHash: TX, depositor: A1, commitment: commitment(500n, 71n, precommitment(s0)), label: 71n, value: 500n },
+      ],
+      2n,
+    );
+    const rec = recoverNotes(withOrigSeed, mirror, 10);
+    expect(rec.notes.map((n) => n.spent)).toEqual([true, true]);
+    const sibling: Note = { chainId: 31337, pool: POOL, index: 0, value: 500n, label: 72n, ...s0 };
+    expect(() =>
+      prepareWithdrawal({
+        option: 'SP-EXIT',
+        withSeed: withOrigSeed,
+        synced: mirror,
+        note: sibling,
+        scope: 123n,
+        withdrawnValue: 500n,
+        recipient: '0x00000000000000000000000000000000000000d1',
+        submitter: { kind: 'self', submitter: A1 },
+        asp: { kind: 'none' },
+        deadline: 9999n,
+        newIndex: 1,
+        crowdConfirmed: true,
+      }),
+    ).toThrow(/ragequit/);
+  });
 });
+
+function withOrigSeed<T>(fn: (seed: Uint8Array) => T): T {
+  return fn(new Uint8Array(32).fill(0x5a));
+}

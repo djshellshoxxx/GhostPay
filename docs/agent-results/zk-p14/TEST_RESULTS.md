@@ -156,3 +156,14 @@ Evidence labels distinguish execution contexts strictly:
 | `node scripts/privacy-test-lanes.mjs zk-pool` | `[REAL-CIRCUIT]` | PASS (exit 0) | 618 assertions passed (`pool-sdk` 260 + `pool-prover` 194 + `pool-circuits` 164), 0 skipped |
 | `node scripts/privacy-completion/zk-pool.mjs` | `[LOCAL-CHAIN]` | EXPECTED BLOCKED (exit 1) | `status: "blocked"`, `unverifiedJourneys: 4`, `featureComplete: false` (`non-development-verifier-prerequisite` + `application-shielded-payment-consumer` blocked by policy) |
 | `npm run ci:scan-secrets && npm run ci:check-tx-origin` | `[STATIC-ANALYSIS]` | PASS (exit 0) | No committed env files/keys; no `tx.origin` across 40 Solidity files |
+
+### ZK15 — Full Feature Audit & Finding Remediation (`cb2a5342`)
+- **Changed Files:** `packages/pool-relayer/src/{service.ts,service.test.ts,http.test.ts,fees.test.ts}`, `packages/pool-sdk/src/{wire.ts,tree.ts,asp.ts,recover.ts,flows.ts,crowd.ts,wire.test.ts,merkle-root.test.ts,flows.test.ts,session-isolation.test.ts,exits-disclosures.test.ts}`.
+| Check / Command | Context Tag | Outcome | Details / Coverage |
+|---|---|---|---|
+| Independent `pro` subagent Section-6 audit | `[STATIC-ANALYSIS]` | COMPLETED | 16 areas audited at `cb2a5342`: 0 Critical, 0 High, 1 Medium (`F-01`), 4 Low (`F-02..F-05`), 5 Info (+ 4 policy blockers) |
+| `npm run build -w @ghostpay/pool-sdk -w @ghostpay/pool-prover -w @ghostpay/pool-relayer` | `[UNIT/MOCK]` | PASS (exit 0) | Clean TypeScript builds after `F-01..F-05` fixes |
+| `npm test -w @ghostpay/pool-sdk` | `[UNIT/MOCK]` | PASS (exit 0) | 16 files, 261/261 passed (99.18% Stmts, 97.87% Branch, 99.21% Funcs, 99.83% Lines) |
+| `REQUIRE_CIRCUITS=1 npm test -w @ghostpay/pool-prover` | `[UNIT/MOCK]` | PASS (exit 0) | 7 files, 194/194 passed (99.53% Stmts, 97.64% Branch, 100% Funcs, 100% Lines) |
+| `REQUIRE_POOL_E2E=1 npm test -w @ghostpay/pool-relayer` + `npx -w @ghostpay/pool-relayer vitest run src/service.test.ts` | `[LOCAL-CHAIN]` + `[REAL-CIRCUIT]` | PASS (exit 0) | 9 files, 59/59 passed (0 skips, includes `F-01` concurrent `LossBudget.reserve()` race + `F-02`/`F-03`/`INFO-5` + 10 real Anvil E2E tests); 97.70% Stmts, 95.97% Branch; `service.test.ts` 19/19 re-verified after lint bind fix |
+| `npm run lint -w @ghostpay/pool-sdk -w @ghostpay/pool-relayer && npm run typecheck -w @ghostpay/pool-sdk -w @ghostpay/pool-relayer && sha256sum -c packages/pool-circuits/scripts/browser-proof-pins.sha256` | `[UNIT/MOCK]` | PASS (exit 0) | Zero ESLint or TypeScript errors; 15/15 pins OK |
