@@ -171,7 +171,7 @@
       "positiveControlsPassed": 50,
       "unexpectedAccepts": 0,
       "crashes": 0,
-      "elapsedMs": 13491
+      "elapsedMs": 13920
     },
     "stressM4": {
       "repeatedOps": 1000,
@@ -183,10 +183,32 @@
       "supportedFullHourCliFlag": "--soak-seconds 3600"
     }
   },
+  "independentReviewRemediation": {
+    "auditor": "independent read-only research agent",
+    "auditedCommit": "ed453ad5",
+    "confirmedDefectsFound": 7,
+    "confirmedDefectsFixed": 7,
+    "fixes": [
+      "Extract SSH key SHA256 fingerprint from ssh-keygen -Y verify stdout, parse verify-tag principal and fingerprint, and check all release, manifest, tag, and policy signers against policy.revokedSigners without overwriting downgrade-rejected policyStatus.",
+      "Isolate --revocation-file snapshot into tmpDir and classify SSH revocation deterministically via non-revocation probe without filename string matching.",
+      "Fix assertTrustRootOutsideArtifactDirs ..-prefix bypass using '..' + sep.",
+      "Use fileURLToPath(import.meta.url) and resolve() trust-root paths before spawning verify-tag.sh under repoDir.",
+      "Replace regex HTML checks with attribute tokenizer parseHtmlAttrs/extractHtmlTags across Node, Python fallback, and action verify.sh, and reject invalid UTF-8 in all text bundle assets.",
+      "Bring Python fallback and .github/actions/release-verify/verify.sh to parity on tar EOF zero blocks/trailing data, CONTTYPE rejection, file/path/segment limits, FORBIDDEN_BUNDLE_NAMES, manifest lockfile.path/epoch, SBOM metadata/bom-ref/file URLs, and full static bundle checks.",
+      "Harden repro-check.sh (--help lines, symlink guards on --compare-against, O_EXCL random nonce atomic write) and align docs/operators/release-and-verify.md namespaces and default GitHub Release verification flags."
+    ],
+    "redBaselineBeforeFix": {
+      "command": "node --test scripts/tests/release-integrity-offline.test.mjs scripts/tests/release-integrity-security.test.mjs",
+      "testsTotal": 73,
+      "passed": 65,
+      "failed": 8
+    },
+    "realHtmlTokenizerCheckOk": true
+  },
   "localGatesPostFix": {
     "testCommand": "node --test scripts/tests/release-*.test.mjs scripts/tests/ghostpay-automation-hardening.test.mjs scripts/tests/workflows.test.mjs",
-    "testsTotal": 152,
-    "passed": 152,
+    "testsTotal": 160,
+    "passed": 160,
     "failed": 0,
     "skipped": 0,
     "scanSecretsExitCode": 0,

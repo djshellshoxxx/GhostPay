@@ -24,7 +24,7 @@ while [ "$#" -gt 0 ]; do
     --head|--worktree) mode="$1"; shift ;;
     --compare-against) [ "$#" -ge 2 ] || gp_die "missing dir for --compare-against"; compare_dir="$2"; shift 2 ;;
     --json) [ "$#" -ge 2 ] || gp_die "missing file for --json"; json_out="$2"; shift 2 ;;
-    -h|--help) sed -n '2,12p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,10p' "$0"; exit 0 ;;
     *) gp_die "usage: repro-check.sh [--head|--worktree] [--compare-against DIR] [--json FILE]" ;;
   esac
 done
@@ -79,11 +79,11 @@ console.log(a.lockfile.sha256);
 
 ext_match="unchecked"
 if [ -n "$compare_dir" ]; then
-  [ -d "$compare_dir" ] || gp_die "--compare-against directory not found: $compare_dir"
+  [ -d "$compare_dir" ] && [ ! -L "$compare_dir" ] || gp_die "--compare-against directory not found or is a symlink: $compare_dir"
   ext_tar="$compare_dir/$tar_name"
   ext_sbom="$compare_dir/sbom.cdx.json"
-  if [ ! -f "$ext_tar" ] || [ ! -f "$ext_sbom" ]; then
-    echo "DIFF  missing $tar_name or sbom.cdx.json in comparison dir"
+  if [ ! -f "$ext_tar" ] || [ -L "$ext_tar" ] || [ ! -f "$ext_sbom" ] || [ -L "$ext_sbom" ]; then
+    echo "DIFF  missing or unsafe $tar_name or sbom.cdx.json in comparison dir"
     ext_match="missing"
     rc=1
   else
@@ -112,8 +112,9 @@ if [ -n "$json_out" ]; then
   node -e '
 const fs = require("fs");
 const path = require("path");
+const { randomBytes } = require("crypto");
 const out = path.resolve(process.argv[1]);
-const tmpOut = path.join(path.dirname(out), `.gp-repro-${process.pid}.tmp`);
+const tmpOut = path.join(path.dirname(out), `.gp-repro-${process.pid}-${randomBytes(8).toString("hex")}.tmp`);
 const report = {
   schemaVersion: 1,
   mode: process.argv[2],
@@ -128,7 +129,7 @@ const report = {
   },
   externalCompare: process.argv[13],
 };
-fs.writeFileSync(tmpOut, JSON.stringify(report, null, 2) + "\n", { mode: 0o600 });
+fs.writeFileSync(tmpOut, JSON.stringify(report, null, 2) + "\n", { mode: 0o600, flag: "wx" });
 fs.renameSync(tmpOut, out);
 ' "$json_out" "$mode" "$commit" "$epoch" "$ver" "$m_check" "$rc" "$tar_name" "$tar_h1" "$tar_h2" "$sbom_h1" "$sbom_h2" "$ext_match"
 fi

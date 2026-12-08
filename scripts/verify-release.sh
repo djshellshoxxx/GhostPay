@@ -49,7 +49,8 @@ case "$json_tool" in
       exit 2
     fi
     exec python3 -I - "$1" "$2" "$3" "$4" <<'PY'
-import hashlib, json, os, posixpath, re, stat, sys, tarfile
+from datetime import datetime, timezone
+import gzip, hashlib, io, json, os, posixpath, re, stat, sys, tarfile, unicodedata
 
 tarball, sums_path, want_commit, manifest_path = sys.argv[1:5]
 MAX_MANIFEST_BYTES = 16 * 1024 * 1024
@@ -57,9 +58,14 @@ MAX_SBOM_BYTES = 32 * 1024 * 1024
 MAX_SUMS_BYTES = 4 * 1024 * 1024
 MAX_TARBALL_BYTES = 256 * 1024 * 1024
 MAX_UNCOMPRESSED_BYTES = 256 * 1024 * 1024
+MAX_FILE_BYTES = 64 * 1024 * 1024
 MAX_MEMBERS = 20000
+MAX_PATH_BYTES = 512
+MAX_SEGMENT_BYTES = 255
+MAX_EPOCH = 253402300799
 MAX_RATIO = 500
 RATIO_MIN_BYTES = 16 * 1024 * 1024
+FORBIDDEN_BUNDLE_NAMES = {".ds_store", "thumbs.db", "ghostpay-lean-build.json", ".env", ".env.local"}
 
 RELEASE_RE = re.compile(r"^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z][0-9A-Za-z.-]*)?$")
 PLAIN_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
@@ -252,6 +258,89 @@ def scan_html(html):
         i = lt + 1
     return "".join(live), scripts, problems
 
+def parse_html_attrs(raw):
+    attrs = []
+    i = 0
+    n = len(raw)
+    while i < n:
+        while i < n and (raw[i].isspace() or raw[i] == "/"):
+            i += 1
+        if i >= n:
+            break
+        ns = i
+        while i < n and not (raw[i].isspace() or raw[i] in "=/>"):
+            i += 1
+        name = raw[ns:i].lower()
+        if not name:
+            i += 1
+            continue
+        while i < n and raw[i].isspace():
+            i += 1
+        val = ""
+        if i < n and raw[i] == "=":
+            i += 1
+            while i < n and raw[i].isspace():
+                i += 1
+            if i < n and raw[i] in ('"', "'"):
+                q = raw[i]
+                i += 1
+                vs = i
+                while i < n and raw[i] != q:
+                    i += 1
+                val = raw[vs:i]
+                if i < n and raw[i] == q:
+                    i += 1
+            else:
+                vs = i
+                while i < n and not (raw[i].isspace() or raw[i] == ">"):
+                    i += 1
+                val = raw[vs:i]
+        attrs.append((name, val))
+    return attrs
+
+def extract_html_tags(live):
+    tags = []
+    i = 0
+    n = len(live)
+    while i < n:
+        lt = live.find("<", i)
+        if lt == -1:
+            break
+        tm = re.match(r"^([a-zA-Z][a-zA-Z0-9-]*)(?=[\s/>]|$)", live[lt+1:])
+        if not tm:
+            i = lt + 1
+            continue
+        tag = tm.group(1).lower()
+        k = lt + 1 + len(tm.group(1))
+        quote = ""
+        prev = ""
+        while k < n:
+            ch = live[k]
+            if quote:
+                if ch == quote:
+                    quote = ""
+                k += 1
+                continue
+            if ch in ('"', "'") and prev == "=":
+                quote = ch
+                k += 1
+                continue
+            if ch == ">":
+                break
+            if not ch.isspace():
+                prev = ch
+            k += 1
+        tags.append((tag, parse_html_attrs(live[lt+1+len(tm.group(1)):k])))
+        i = k + 1 if k < n else n
+    return tags
+
+def get_html_attr(attrs, target):
+    t = target.lower()
+    for k, v in attrs:
+        if k == t:
+            return v
+    return None
+
 sumdir = os.path.dirname(os.path.abspath(sums_path))
 tar_name = os.path.basename(tarball)
 sums_name = os.path.basename(sums_path)
@@ -370,6 +459,15 @@ if m_obj is not None:
     lf = m_obj.get("lockfile")
     if not isinstance(lf, dict) or not isinstance(lf.get("sha256"), str) or not HEX64_RE.fullmatch(lf["sha256"]):
         bad("manifest has no lockfile sha256")
+    elif "path" in lf and lf.get("path") != "package-lock.json":
+        bad("manifest lockfile.path must be package-lock.json")
+    sde = m_obj.get("sourceDateEpoch")
+    if "sourceDateEpoch" in m_obj and (type(sde) is not int or sde < 0 or sde > MAX_EPOCH):
+        bad("manifest sourceDateEpoch invalid or out of bounds")
+    elif isinstance(sde, int) and "builtFromCommitTime" in m_obj:
+        exp_iso = datetime.fromtimestamp(sde, tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+        if m_obj.get("builtFromCommitTime") != exp_iso:
+            bad("manifest builtFromCommitTime does not match sourceDateEpoch")
     if ch == "release":
         cr = m_obj.get("channelReasons")
         if cr is not None and (not isinstance(cr, list) or len(cr) > 0):
@@ -451,21 +549,68 @@ for f in order:
 if sbom_bytes is not None and m_obj is not None:
     try:
         sbom = strict_json(sbom_bytes, MAX_SBOM_BYTES)
-        if not isinstance(sbom, dict) or sbom.get("bomFormat") != "CycloneDX" or not isinstance(sbom.get("specVersion"), str) or not isinstance(sbom.get("components"), list):
+        if (
+            not isinstance(sbom, dict)
+            or sbom.get("bomFormat") != "CycloneDX"
+            or not isinstance(sbom.get("specVersion"), str)
+            or not sbom.get("specVersion")
+            or not isinstance(sbom.get("components"), list)
+        ):
             bad("SBOM is not a valid CycloneDX object")
-        lock_sha = (m_obj.get("lockfile") or {}).get("sha256")
-        if isinstance(lock_sha, str) and HEX64_RE.fullmatch(lock_sha) and "serialNumber" in sbom:
-            h = hashlib.sha256(f"ghostpay-sbom:{lock_sha}".encode("utf-8")).hexdigest()
-            exp_uuid = f"urn:uuid:{h[0:8]}-{h[8:12]}-4{h[13:16]}-8{h[17:20]}-{h[20:32]}"
-            if sbom["serialNumber"] != exp_uuid:
-                bad("SBOM serialNumber does not match lockfile digest")
+        else:
+            lock_sha = (m_obj.get("lockfile") or {}).get("sha256")
+            if isinstance(lock_sha, str) and HEX64_RE.fullmatch(lock_sha) and "serialNumber" in sbom:
+                h = hashlib.sha256(f"ghostpay-sbom:{lock_sha}".encode("utf-8")).hexdigest()
+                exp_uuid = f"urn:uuid:{h[0:8]}-{h[8:12]}-4{h[13:16]}-8{h[17:20]}-{h[20:32]}"
+                if sbom["serialNumber"] != exp_uuid:
+                    bad("SBOM serialNumber does not match lockfile digest")
+            sde = m_obj.get("sourceDateEpoch")
+            md = sbom.get("metadata")
+            if type(sde) is int and 0 <= sde <= MAX_EPOCH and isinstance(md, dict) and "timestamp" in md:
+                exp_iso = datetime.fromtimestamp(sde, tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+                if md.get("timestamp") != exp_iso:
+                    bad("SBOM metadata.timestamp does not match manifest sourceDateEpoch")
+            all_comps = []
+            def collect_comps(lst):
+                for c in lst:
+                    if not isinstance(c, dict):
+                        bad("SBOM contains non-object component entry")
+                        continue
+                    all_comps.append(c)
+                    nested = c.get("components")
+                    if nested is not None:
+                        if not isinstance(nested, list):
+                            bad("SBOM nested components must be an array")
+                        else:
+                            collect_comps(nested)
+            collect_comps(sbom["components"])
+            if isinstance(md, dict) and "component" in md and md["component"] is not None:
+                if not isinstance(md["component"], dict):
+                    bad("SBOM metadata.component must be an object")
+                else:
+                    collect_comps([md["component"]])
+            bom_refs = set()
+            for c in all_comps:
+                br = c.get("bom-ref")
+                if isinstance(br, str):
+                    if br in bom_refs:
+                        bad(f"SBOM duplicate bom-ref: {br[:64]}")
+                    bom_refs.add(br)
+                ext_refs = c.get("externalReferences")
+                if isinstance(ext_refs, list):
+                    for ref in ext_refs:
+                        if not isinstance(ref, dict):
+                            bad("SBOM malformed externalReference")
+                            continue
+                        u = ref.get("url")
+                        if isinstance(u, str) and u.lower().startswith("file:"):
+                            if u.startswith("file://") or posixpath.isabs(u[5:]) or ".." in u or not u.startswith("file:vendor/"):
+                                bad("SBOM contains non-canonical local file: distribution URL")
     except Exception as e:
         bad(f"SBOM JSON invalid: {e}")
 
 # Bounded archive inspection in memory without disk extraction.
-import io, unicodedata
 try:
-    import gzip
     with gzip.GzipFile(fileobj=io.BytesIO(tar_bytes)) as gz:
         out_chunks = []
         total_unpacked = 0
@@ -480,28 +625,39 @@ try:
     raw_tar = b"".join(out_chunks)
     if total_unpacked > RATIO_MIN_BYTES and (total_unpacked / max(len(tar_bytes), 1)) > MAX_RATIO:
         raise ValueError("tarball compression ratio exceeds 500:1 limit (decompression bomb)")
+    if len(raw_tar) < 1024 or (len(raw_tar) % 512) != 0:
+        raise ValueError("tarball archive structure invalid: truncated block framing")
     files = {}
     roots = set()
     seen_exact = set()
     seen_lower = set()
     count = 0
+    total_file_bytes = 0
+    max_end = 0
     with tarfile.open(fileobj=io.BytesIO(raw_tar), mode="r:") as tf:
         for mem in tf:
             count += 1
             if count > MAX_MEMBERS:
                 raise ValueError("archive exceeds member limit")
-            if not (mem.isdir() or mem.isfile()) or mem.linkname:
+            if mem.type not in (tarfile.REGTYPE, tarfile.AREGTYPE, tarfile.DIRTYPE) or mem.linkname:
                 raise ValueError("archive contains links or special files")
             if mem.mode & 0o7000:
                 raise ValueError("archive contains setuid/setgid/sticky mode")
+            if mem.size < 0 or mem.size > MAX_FILE_BYTES:
+                raise ValueError("archive entry exceeds size limit")
+            if mem.isdir() and mem.size != 0:
+                raise ValueError("directory tar entry has non-zero size")
+            data_end = mem.offset_data + (((mem.size + 511) // 512) * 512 if mem.type in (tarfile.REGTYPE, tarfile.AREGTYPE) else 0)
+            if data_end > max_end:
+                max_end = data_end
             raw_name = mem.name
-            if not raw_name or raw_name.startswith("/") or "\\" in raw_name or ":" in raw_name or CTL_BIDI_RE.search(raw_name):
+            if not raw_name or len(raw_name.encode("utf-8")) > MAX_PATH_BYTES or raw_name.startswith("/") or "\\" in raw_name or ":" in raw_name or CTL_BIDI_RE.search(raw_name):
                 raise ValueError("archive has absolute or parent paths")
             norm = raw_name[:-1] if (mem.isdir() and raw_name.endswith("/")) else raw_name
             if not mem.isdir() and raw_name.endswith("/"):
                 raise ValueError("non-directory ends with slash")
             parts = norm.split("/")
-            if not norm or any(p in ("", ".", "..") or p.endswith(".") or p.endswith(" ") or WIN_RESERVED_RE.match(p) for p in parts):
+            if not norm or any(p in ("", ".", "..") or len(p.encode("utf-8")) > MAX_SEGMENT_BYTES or p.endswith(".") or p.endswith(" ") or WIN_RESERVED_RE.match(p) for p in parts):
                 raise ValueError("archive has absolute or parent paths")
             roots.add(parts[0])
             clower = unicodedata.normalize("NFC", norm).lower()
@@ -511,11 +667,18 @@ try:
                 raise ValueError(f"case-insensitive collision: {norm}")
             seen_exact.add(norm)
             seen_lower.add(clower)
-            if mem.isfile():
+            if mem.type in (tarfile.REGTYPE, tarfile.AREGTYPE):
+                total_file_bytes += mem.size
+                if total_file_bytes > MAX_UNCOMPRESSED_BYTES:
+                    raise ValueError("archive extracted total exceeds uncompressed limit")
                 if norm.lower().endswith(".map"):
                     raise ValueError("source maps present")
+                if parts[-1].lower() in FORBIDDEN_BUNDLE_NAMES:
+                    raise ValueError(f"forbidden metadata file inside archive: {norm}")
                 data = tf.extractfile(mem).read()
                 files[norm] = data
+    if count > 0 and (len(raw_tar) - max_end < 1024 or raw_tar[max_end:] != b"\x00" * (len(raw_tar) - max_end)):
+        raise ValueError("truncated tar EOF or trailing non-zero data")
     if count == 0:
         bad("tarball is empty")
     else:
@@ -534,8 +697,9 @@ try:
             low = rel.lower()
             if low.endswith((".js", ".mjs", ".css", ".html", ".htm", ".json", ".svg", ".txt")):
                 try:
-                    txt = data.decode("utf-8")
+                    txt = data.decode("utf-8", errors="strict")
                 except UnicodeDecodeError:
+                    bad(f"{rel}: text asset is not valid UTF-8")
                     continue
                 low_txt = txt.lower()
                 for k in ANVIL_KEYS:
@@ -544,37 +708,58 @@ try:
                 for sname, sre in SECRET_RES:
                     if sre.search(txt):
                         bad(f"{rel}: secret-shaped string ({sname})")
-                if low.endswith((".js", ".mjs", ".css")) and ("//# sourceMappingURL=" in txt or "/*# sourceMappingURL=" in txt):
+                if low.endswith((".js", ".mjs")) and re.search(r"(?://#|/\*#)\s*sourceMappingURL=", txt):
+                    bad(f"{rel}: sourceMappingURL comment present")
+                elif low.endswith(".css") and re.search(r"/\*#\s*sourceMappingURL=", txt):
                     bad(f"{rel}: sourceMappingURL comment present")
                 if low.endswith((".html", ".htm")):
                     live, scripts, probs = scan_html(txt)
                     for p in probs:
                         bad(f"{rel}: {p}")
-                    for attrs, body in scripts:
-                        if not re.search(r"\bsrc\s*=", attrs):
+                    tags = extract_html_tags(live)
+                    csp_tag = next((t for t in tags if t[0] == "meta" and (get_html_attr(t[1], "http-equiv") or "").lower() == "content-security-policy"), None)
+                    if csp_tag is not None:
+                        pol = get_html_attr(csp_tag[1], "content") or ""
+                        for d in ("default-src 'self'", "object-src 'none'", "base-uri 'none'"):
+                            if d not in pol:
+                                bad(f"{rel}: CSP lacks {d}")
+                        if not re.search(r"(?:^|;)\s*script-src '(?:self|none)'\s*(?:;|$)", pol):
+                            bad(f"{rel}: CSP script-src must be 'self' or 'none'")
+                    for attrs_raw, body in scripts:
+                        s_attrs = parse_html_attrs(attrs_raw)
+                        if get_html_attr(s_attrs, "src") is None:
                             bad(f"{rel}: inline <script> without src")
                         elif body.strip():
                             bad(f"{rel}: <script src> with inline body")
-                    if re.search(r"\son[a-z]+\s*=", live, re.IGNORECASE):
-                        bad(f"{rel}: inline event handler attribute")
-                    if re.search(r"<base\b", live, re.IGNORECASE):
-                        bad(f"{rel}: <base> element disallowed")
-                    for m in re.finditer(r'<([a-z0-9-]+)\b[^>]*?\s(src|href)\s*=\s*(?:"([^"]*)"|\'([^\']*)\'|([^\s"\'<>]+))', live, re.IGNORECASE):
-                        tag = m.group(1).lower()
-                        ref = m.group(3) if m.group(3) is not None else (m.group(4) if m.group(4) is not None else (m.group(5) or ""))
-                        if not ref or ref.startswith("#"):
-                            continue
-                        if re.match(r"^(?:https?:)?//", ref, re.IGNORECASE) or ref.startswith("/"):
-                            if not (tag == "a" and ref.lower().startswith("https://")):
-                                bad(f"{rel}: non-relative reference")
-                        elif re.match(r"^[a-z][a-z0-9+.-]*:", ref, re.IGNORECASE):
-                            if not (tag == "a" and ref.lower().startswith("mailto:")):
-                                bad(f"{rel}: disallowed scheme in reference")
-                        elif tag in ("script", "link", "img"):
-                            base = posixpath.dirname(rel)
-                            target = posixpath.normpath(posixpath.join(base, ref.split("#")[0].split("?")[0]))
-                            if not target.startswith("ghostpay-web/") or target not in files:
-                                bad(f"{rel}: referenced local asset missing ({ref[:64]})")
+                    saw_on = False
+                    saw_base = False
+                    for tag, t_attrs in tags:
+                        if tag == "base" and not saw_base:
+                            saw_base = True
+                            bad(f"{rel}: <base> element disallowed")
+                        for aname, aval in t_attrs:
+                            if re.fullmatch(r"on[a-z]+", aname) and not saw_on:
+                                saw_on = True
+                                bad(f"{rel}: inline event handler attribute")
+                            if aname in ("src", "href"):
+                                ref = aval
+                                if not ref or ref.startswith("#"):
+                                    continue
+                                if re.match(r"^(?:https?:)?//", ref, re.IGNORECASE) or ref.startswith("/"):
+                                    if not (tag == "a" and ref.lower().startswith("https://")):
+                                        bad(f"{rel}: non-relative {aname} reference")
+                                elif re.match(r"^[a-z][a-z0-9+.-]*:", ref, re.IGNORECASE):
+                                    if not (tag == "a" and ref.lower().startswith("mailto:")):
+                                        bad(f"{rel}: disallowed scheme in {aname} reference")
+                                elif tag in ("script", "link") or (tag == "img" and aname == "src"):
+                                    base = posixpath.dirname(rel)
+                                    target = posixpath.normpath(posixpath.join(base, ref.split("#")[0].split("?")[0]))
+                                    if not target.startswith("ghostpay-web/") or target not in files:
+                                        bad(f"{rel}: referenced local asset missing ({ref[:64]})")
+                        if tag == "a" and (get_html_attr(t_attrs, "target") or "").lower() == "_blank":
+                            rel_toks = (get_html_attr(t_attrs, "rel") or "").lower().split()
+                            if "noopener" not in rel_toks:
+                                bad(f"{rel}: target=_blank link without rel=noopener")
         if "ghostpay-web/build-info.json" in files:
             bi = strict_json(files["ghostpay-web/build-info.json"], 1024 * 1024)
             if not isinstance(bi, dict) or bi.get("app") != "ghostpay-web" or bi.get("commit") != want_commit:

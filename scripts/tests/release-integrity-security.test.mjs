@@ -533,3 +533,133 @@ test('11. .github/actions/release-verify/verify.sh rejects development channel m
     });
   });
 });
+
+test('12. HTML attribute tokenization, UTF-8 decoding, and Python/Action verifier parity', async (t) => {
+  const htmlCases = [
+    ['svg slash onload', '<svg/onload=alert(1)>'],
+    ['script slash src external', '<script/src="https://evil.invalid/x.js"></script>'],
+    ['img shadowed alt src', '<img alt=" src=./assets/app.js" src="https://evil.invalid/t.png">'],
+    ['anchor shadowed title href javascript', '<a title=" href=index.html" href="javascript:alert(1)">go</a>'],
+  ];
+
+  for (const [label, snippet] of htmlCases) {
+    await t.test(`rejects ${label} across Node, Python fallback, and action verify.sh`, () => {
+      const entries = [
+        { name: 'ghostpay-web/', type: '5' },
+        { name: 'ghostpay-web/assets/', type: '5' },
+        { name: 'ghostpay-web/assets/app.js', data: Buffer.from('console.log("ok");\n') },
+        { name: 'ghostpay-web/index.html', data: Buffer.from(`<!doctype html><title>G</title>${snippet}`) },
+      ];
+      withRelease({ entries }, (rel) => {
+        assertRejected(runVerify(rel), `node ${label}`);
+        if (HAS_PYTHON) {
+          assertRejected(runVerify(rel, [], { GP_VERIFY_JSON: 'python3' }), `python ${label}`);
+          const rAct = spawnSync('bash', [ACTION_VERIFY], {
+            encoding: 'utf8',
+            env: { ...process.env, GP_DIR: rel.dir, GP_SUMS: 'SHA256SUMS', GP_MANIFEST: 'release-manifest.json', GP_COMMIT: COMMIT },
+          });
+          assertRejected(rAct, `action ${label}`);
+        }
+      });
+    });
+  }
+
+  await t.test('rejects invalid UTF-8 in JS and HTML assets in Node, Python fallback, and action verify.sh', () => {
+    for (const [badFile, badBuf] of [
+      ['ghostpay-web/assets/app.js', Buffer.from([0x2f, 0x2a, 0xff, 0xfe, 0x2a, 0x2f])],
+      ['ghostpay-web/index.html', Buffer.from([0x3c, 0x68, 0x31, 0x3e, 0xff, 0x3c, 0x2f, 0x68, 0x31, 0x3e])],
+    ]) {
+      const entries = GOOD_ENTRIES.map((e) => (e.name === badFile ? { ...e, data: badBuf } : e));
+      withRelease({ entries }, (rel) => {
+        assertRejected(runVerify(rel), `node invalid utf8 ${badFile}`);
+        if (HAS_PYTHON) {
+          assertRejected(runVerify(rel, [], { GP_VERIFY_JSON: 'python3' }), `python invalid utf8 ${badFile}`);
+          const rAct = spawnSync('bash', [ACTION_VERIFY], {
+            encoding: 'utf8',
+            env: { ...process.env, GP_DIR: rel.dir, GP_SUMS: 'SHA256SUMS', GP_MANIFEST: 'release-manifest.json', GP_COMMIT: COMMIT },
+          });
+          assertRejected(rAct, `action invalid utf8 ${badFile}`);
+        }
+      });
+    }
+  });
+
+  if (HAS_PYTHON) {
+    await t.test('Python fallback and action verify.sh reject CONTTYPE (type 7), trailing tar garbage, forbidden names, no-space sourceMappingURL, leaked anvil key, mismatched build-info, and duplicate SBOM bom-ref', () => {
+      // 1. CONTTYPE '7'
+      withRelease({ entries: [...GOOD_ENTRIES, { name: 'ghostpay-web/contig.bin', type: '7', data: Buffer.from('x') }] }, (rel) => {
+        assertRejected(runVerify(rel, [], { GP_VERIFY_JSON: 'python3' }), 'python CONTTYPE');
+        assertRejected(spawnSync('bash', [ACTION_VERIFY], {
+          encoding: 'utf8',
+          env: { ...process.env, GP_DIR: rel.dir, GP_SUMS: 'SHA256SUMS', GP_MANIFEST: 'release-manifest.json', GP_COMMIT: COMMIT },
+        }), 'action CONTTYPE');
+      });
+
+      // 2. Truncated tar EOF / non-zero garbage after single EOF zero block
+      const rawBlocks = Buffer.concat([
+        ...GOOD_ENTRIES.map(tarEntry),
+        Buffer.alloc(512, 0),
+        tarEntry({ name: 'ghostpay-web/hidden.js', data: Buffer.from('evil') }),
+      ]);
+      withRelease({ rawTarball: gzipSync(rawBlocks) }, (rel) => {
+        assertRejected(runVerify(rel, [], { GP_VERIFY_JSON: 'python3' }), 'python trailing tar garbage');
+        assertRejected(spawnSync('bash', [ACTION_VERIFY], {
+          encoding: 'utf8',
+          env: { ...process.env, GP_DIR: rel.dir, GP_SUMS: 'SHA256SUMS', GP_MANIFEST: 'release-manifest.json', GP_COMMIT: COMMIT },
+        }), 'action trailing tar garbage');
+      });
+
+      // 3. Forbidden bundle file & no-space sourceMappingURL
+      withRelease({
+        entries: [
+          ...GOOD_ENTRIES.slice(0, -2),
+          { name: 'ghostpay-web/assets/app.js', data: Buffer.from('console.log(1);\n//#sourceMappingURL=app.js.map\n') },
+          GOOD_ENTRIES[3],
+          { name: 'ghostpay-web/.ds_store', data: Buffer.from('junk') },
+        ],
+      }, (rel) => {
+        assertRejected(runVerify(rel, [], { GP_VERIFY_JSON: 'python3' }), 'python forbidden/.ds_store + no-space sourceMappingURL');
+        assertRejected(spawnSync('bash', [ACTION_VERIFY], {
+          encoding: 'utf8',
+          env: { ...process.env, GP_DIR: rel.dir, GP_SUMS: 'SHA256SUMS', GP_MANIFEST: 'release-manifest.json', GP_COMMIT: COMMIT },
+        }), 'action forbidden/.ds_store + no-space sourceMappingURL');
+      });
+
+      // 4. Leaked anvil key & mismatched build-info.json commit in action verify.sh
+      const anvilEntries = [
+        ...GOOD_ENTRIES.slice(0, -1),
+        GOOD_ENTRIES[3],
+        { name: 'ghostpay-web/build-info.json', data: Buffer.from(JSON.stringify({ app: 'ghostpay-web', commit: 'b'.repeat(40) })) },
+      ];
+      withRelease({ entries: anvilEntries }, (rel) => {
+        assertRejected(spawnSync('bash', [ACTION_VERIFY], {
+          encoding: 'utf8',
+          env: { ...process.env, GP_DIR: rel.dir, GP_SUMS: 'SHA256SUMS', GP_MANIFEST: 'release-manifest.json', GP_COMMIT: COMMIT },
+        }), 'action build-info commit mismatch');
+      });
+
+      // 5. Duplicate bom-ref & local file URL in SBOM
+      const lockSha = sha256(readFileSync(join(repo, 'package-lock.json')));
+      const sbomHash = sha256(Buffer.from(`ghostpay-sbom:${lockSha}`));
+      const serial = `urn:uuid:${sbomHash.slice(0, 8)}-${sbomHash.slice(8, 12)}-4${sbomHash.slice(13, 16)}-8${sbomHash.slice(17, 20)}-${sbomHash.slice(20, 32)}`;
+      withRelease({
+        sbom: {
+          bomFormat: 'CycloneDX',
+          specVersion: '1.5',
+          serialNumber: serial,
+          metadata: { timestamp: new Date(EPOCH * 1000).toISOString() },
+          components: [
+            { 'bom-ref': 'dup-1', type: 'library', name: 'a', version: '1.0.0' },
+            { 'bom-ref': 'dup-1', type: 'library', name: 'b', version: '1.0.0', externalReferences: [{ type: 'distribution', url: 'file:///home/leak/b.tgz' }] },
+          ],
+        },
+      }, (rel) => {
+        assertRejected(runVerify(rel, [], { GP_VERIFY_JSON: 'python3' }), 'python duplicate bom-ref + local file URL');
+        assertRejected(spawnSync('bash', [ACTION_VERIFY], {
+          encoding: 'utf8',
+          env: { ...process.env, GP_DIR: rel.dir, GP_SUMS: 'SHA256SUMS', GP_MANIFEST: 'release-manifest.json', GP_COMMIT: COMMIT },
+        }), 'action duplicate bom-ref + local file URL');
+      });
+    });
+  }
+});

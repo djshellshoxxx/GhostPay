@@ -8,7 +8,7 @@
 //   - Signing keys and trust roots bundled inside the artifact directory are NEVER trusted.
 //   - Streaming/bounded tar.gz inspection without extracting untrusted files to disk.
 //   - Signed policy support (SSH/PGP) for downgrade/rollback, revocation, and stale-release warnings.
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import {
   chmodSync,
@@ -29,6 +29,7 @@ import {
 } from 'node:fs';
 import { homedir, tmpdir, userInfo } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
 
 export const LIMITS = Object.freeze({
@@ -1051,18 +1052,96 @@ function checkTextContentSafety(rel, text) {
   return problems;
 }
 
+function parseHtmlAttrs(raw) {
+  const attrs = [];
+  let i = 0;
+  const n = raw.length;
+  while (i < n) {
+    while (i < n && /[\s/]/.test(raw[i])) i++;
+    if (i >= n) break;
+    const nameStart = i;
+    while (i < n && !/[\s=/>]/.test(raw[i])) i++;
+    const name = raw.slice(nameStart, i).toLowerCase();
+    if (!name) { i++; continue; }
+    while (i < n && /\s/.test(raw[i])) i++;
+    let value = '';
+    if (i < n && raw[i] === '=') {
+      i++;
+      while (i < n && /\s/.test(raw[i])) i++;
+      if (i < n && (raw[i] === '"' || raw[i] === "'")) {
+        const q = raw[i++];
+        const vStart = i;
+        while (i < n && raw[i] !== q) i++;
+        value = raw.slice(vStart, i);
+        if (i < n && raw[i] === q) i++;
+      } else {
+        const vStart = i;
+        while (i < n && !/[\s>]/.test(raw[i])) i++;
+        value = raw.slice(vStart, i);
+      }
+    }
+    attrs.push({ name, value });
+  }
+  return attrs;
+}
+
+function extractHtmlTags(live) {
+  const tags = [];
+  let i = 0;
+  const n = live.length;
+  while (i < n) {
+    const lt = live.indexOf('<', i);
+    if (lt === -1) break;
+    const after = live.slice(lt + 1);
+    const tm = /^([a-zA-Z][a-zA-Z0-9-]*)(?=[\s/>]|$)/.exec(after);
+    if (!tm) {
+      i = lt + 1;
+      continue;
+    }
+    const tag = tm[1].toLowerCase();
+    let k = lt + 1 + tm[1].length;
+    let quote = '';
+    let prev = '';
+    for (; k < n; k++) {
+      const ch = live[k];
+      if (quote !== '') {
+        if (ch === quote) quote = '';
+        continue;
+      }
+      if ((ch === '"' || ch === "'") && prev === '=') {
+        quote = ch;
+        continue;
+      }
+      if (ch === '>') break;
+      if (!/\s/.test(ch)) prev = ch;
+    }
+    const rawAttrs = live.slice(lt + 1 + tm[1].length, k);
+    tags.push({ tag, attrs: parseHtmlAttrs(rawAttrs) });
+    i = k < n ? k + 1 : n;
+  }
+  return tags;
+}
+
+function getAttr(attrs, name) {
+  const target = name.toLowerCase();
+  const found = attrs.find((a) => a.name === target);
+  return found ? found.value : null;
+}
+
 function checkHtmlContent(rel, html, { strictBundle, archiveFiles }) {
   const problems = [];
   const scan = scanHtmlDocument(html);
   const live = scan.live;
   for (const p of scan.problems) problems.push(`${rel}: ${p}`);
+  const tags = extractHtmlTags(live);
 
-  const csp = /<meta\s+[^>]*http-equiv\s*=\s*["']?Content-Security-Policy["']?[^>]*content\s*=\s*"([^"]*)"/i.exec(live) ||
-              /<meta\s+[^>]*content\s*=\s*"([^"]*)"[^>]*http-equiv\s*=\s*["']?Content-Security-Policy["']?/i.exec(live);
-  if (csp === null) {
+  const cspTag = tags.find(
+    (t) => t.tag === 'meta' && (getAttr(t.attrs, 'http-equiv') ?? '').toLowerCase() === 'content-security-policy',
+  );
+  if (!cspTag) {
     if (strictBundle) problems.push(`${rel}: missing meta Content-Security-Policy`);
   } else {
-    const policy = csp[1] ?? '';
+    const policy = getAttr(cspTag.attrs, 'content') ?? '';
     for (const directive of ["default-src 'self'", "object-src 'none'", "base-uri 'none'"]) {
       if (!policy.includes(directive)) problems.push(`${rel}: CSP lacks ${directive}`);
     }
@@ -1072,41 +1151,54 @@ function checkHtmlContent(rel, html, { strictBundle, archiveFiles }) {
   }
 
   for (const sc of scan.scripts) {
-    if (!/\bsrc\s*=/.test(sc.attrs)) problems.push(`${rel}: inline <script> without src`);
+    const sAttrs = parseHtmlAttrs(sc.attrs);
+    const srcVal = getAttr(sAttrs, 'src');
+    if (srcVal === null) problems.push(`${rel}: inline <script> without src`);
     else if (sc.body.trim() !== '') problems.push(`${rel}: <script src> with an inline body`);
   }
-  if (/\son[a-z]+\s*=/i.test(live)) problems.push(`${rel}: inline event handler attribute`);
-  if (/<base\b/i.test(live)) problems.push(`${rel}: <base> element disallowed`);
 
-  for (const m of live.matchAll(/<([a-z0-9-]+)\b[^>]*?\s(src|href)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'<>]+))/gi)) {
-    const tag = m[1].toLowerCase();
-    const attr = m[2].toLowerCase();
-    const ref = m[3] ?? m[4] ?? m[5] ?? '';
-    if (ref === '' || ref.startsWith('#')) continue;
-    if (/^(?:https?:)?\/\//i.test(ref) || ref.startsWith('/')) {
-      if (!(tag === 'a' && /^https:\/\//i.test(ref))) {
-        problems.push(`${rel}: non-relative ${attr} reference`);
-      }
-      continue;
+  let sawOnHandler = false;
+  let sawBase = false;
+  for (const t of tags) {
+    if (t.tag === 'base' && !sawBase) {
+      sawBase = true;
+      problems.push(`${rel}: <base> element disallowed`);
     }
-    if (/^[a-z][a-z0-9+.-]*:/i.test(ref)) {
-      if (!(tag === 'a' && /^mailto:/i.test(ref))) {
-        problems.push(`${rel}: disallowed scheme in ${attr} reference`);
+    for (const a of t.attrs) {
+      if (/^on[a-z]+$/i.test(a.name)) {
+        if (!sawOnHandler) {
+          sawOnHandler = true;
+          problems.push(`${rel}: inline event handler attribute`);
+        }
       }
-      continue;
-    }
-    // Verify local resource referenced by <script src>, <link href>, or <img src> exists in archive.
-    if (tag === 'script' || tag === 'link' || (tag === 'img' && attr === 'src')) {
-      const target = resolveBundleRef(rel, ref);
-      if (target === null || !target.startsWith('ghostpay-web/') || !archiveFiles.has(target)) {
-        problems.push(`${rel}: referenced local asset missing from archive (${ref.slice(0, 64)})`);
+      if (a.name === 'src' || a.name === 'href') {
+        const ref = a.value;
+        if (ref === '' || ref.startsWith('#')) continue;
+        if (/^(?:https?:)?\/\//i.test(ref) || ref.startsWith('/')) {
+          if (!(t.tag === 'a' && /^https:\/\//i.test(ref))) {
+            problems.push(`${rel}: non-relative ${a.name} reference`);
+          }
+          continue;
+        }
+        if (/^[a-z][a-z0-9+.-]*:/i.test(ref)) {
+          if (!(t.tag === 'a' && /^mailto:/i.test(ref))) {
+            problems.push(`${rel}: disallowed scheme in ${a.name} reference`);
+          }
+          continue;
+        }
+        if (t.tag === 'script' || t.tag === 'link' || (t.tag === 'img' && a.name === 'src')) {
+          const target = resolveBundleRef(rel, ref);
+          if (target === null || !target.startsWith('ghostpay-web/') || !archiveFiles.has(target)) {
+            problems.push(`${rel}: referenced local asset missing from archive (${ref.slice(0, 64)})`);
+          }
+        }
       }
     }
-  }
-
-  for (const m of live.matchAll(/<a\b[^>]*\btarget\s*=\s*(?:"_blank"|'_blank'|_blank)[^>]*>/gi)) {
-    if (!/\brel\s*=\s*(?:"[^"]*\bnoopener\b[^"]*"|'[^']*\bnoopener\b[^']*'|[^\s>]*\bnoopener\b[^\s>]*)/i.test(m[0])) {
-      problems.push(`${rel}: target=_blank link without rel=noopener`);
+    if (t.tag === 'a' && (getAttr(t.attrs, 'target') ?? '').toLowerCase() === '_blank') {
+      const relTokens = (getAttr(t.attrs, 'rel') ?? '').toLowerCase().split(/\s+/).filter(Boolean);
+      if (!relTokens.includes('noopener')) {
+        problems.push(`${rel}: target=_blank link without rel=noopener`);
+      }
     }
   }
 
@@ -1377,14 +1469,24 @@ export function inspectTarGzBuffer(gzBytes, {
     if (lower.endsWith('.js') || lower.endsWith('.mjs')) {
       hasJsAsset = true;
       let text;
-      try { text = new TextDecoder('utf-8', { fatal: true }).decode(buf); } catch { continue; }
+      try {
+        text = new TextDecoder('utf-8', { fatal: true }).decode(buf);
+      } catch {
+        errors.push(`${rel}: JavaScript asset is not valid UTF-8`);
+        continue;
+      }
       if (/\/\/#\s*sourceMappingURL=/.test(text) || /\/\*#\s*sourceMappingURL=/.test(text)) {
         errors.push(`${rel}: sourceMappingURL comment present`);
       }
       errors.push(...checkTextContentSafety(rel, text));
     } else if (lower.endsWith('.css')) {
       let text;
-      try { text = new TextDecoder('utf-8', { fatal: true }).decode(buf); } catch { continue; }
+      try {
+        text = new TextDecoder('utf-8', { fatal: true }).decode(buf);
+      } catch {
+        errors.push(`${rel}: CSS asset is not valid UTF-8`);
+        continue;
+      }
       if (/\/\*#\s*sourceMappingURL=/.test(text)) errors.push(`${rel}: sourceMappingURL comment present`);
       errors.push(...checkTextContentSafety(rel, text));
     } else if (lower.endsWith('.html') || lower.endsWith('.htm')) {
@@ -1399,7 +1501,12 @@ export function inspectTarGzBuffer(gzBytes, {
       errors.push(...checkHtmlContent(rel, html, { strictBundle, archiveFiles: files }));
     } else if (lower.endsWith('.json') || lower.endsWith('.svg') || lower.endsWith('.txt')) {
       let text;
-      try { text = new TextDecoder('utf-8', { fatal: true }).decode(buf); } catch { continue; }
+      try {
+        text = new TextDecoder('utf-8', { fatal: true }).decode(buf);
+      } catch {
+        errors.push(`${rel}: text asset is not valid UTF-8`);
+        continue;
+      }
       errors.push(...checkTextContentSafety(rel, text));
     }
   }
@@ -1411,10 +1518,12 @@ export function inspectTarGzBuffer(gzBytes, {
         errors.push('ghostpay-web/build-info.json is not a JSON object');
       } else {
         if (bi.app !== 'ghostpay-web') errors.push('ghostpay-web/build-info.json has unexpected app field');
-        if (typeof expectedCommit === 'string' && HEX40_RE.test(expectedCommit) && bi.commit !== expectedCommit) {
-          errors.push(`ghostpay-web/build-info.json commit '${String(bi.commit)}' != expected ${expectedCommit}`);
-        } else {
-          passes.push('build-info.json commit matches expected commit');
+        if (typeof expectedCommit === 'string' && HEX40_RE.test(expectedCommit)) {
+          if (bi.commit !== expectedCommit) {
+            errors.push(`ghostpay-web/build-info.json commit '${String(bi.commit)}' != expected ${expectedCommit}`);
+          } else {
+            passes.push('build-info.json commit matches expected commit');
+          }
         }
       }
     } catch (e) {
@@ -1439,7 +1548,7 @@ export function assertTrustRootOutsideArtifactDirs(trustPath, artifactDirs, labe
   for (const dir of artifactDirs) {
     const realDir = realpathSync(dir);
     const rel = relative(realDir, realTrust);
-    if (rel === '' || (!rel.startsWith('..') && !isAbsolute(rel))) {
+    if (rel === '' || (rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel))) {
       throw new Error(`${label} must reside outside the artifact directory (refusing bundled key self-attestation)`);
     }
   }
@@ -1571,11 +1680,11 @@ export function verifyDetachedSignature({
       return { ok: false, format: 'ssh', principal: null, fingerprint: null, error: e.message };
     }
 
-    let revReal = null;
+    let revSnap = null;
     if (revocationFilePath) {
       try {
-        readRegularFileSnapshot(revocationFilePath, { maxBytes: LIMITS.MAX_TRUST_BYTES });
-        revReal = assertTrustRootOutsideArtifactDirs(revocationFilePath, artifactDirs, '--revocation-file');
+        revSnap = readRegularFileSnapshot(revocationFilePath, { maxBytes: LIMITS.MAX_TRUST_BYTES });
+        assertTrustRootOutsideArtifactDirs(revocationFilePath, artifactDirs, '--revocation-file');
       } catch (e) {
         return { ok: false, format: 'ssh', principal: null, fingerprint: null, error: e.message };
       }
@@ -1587,6 +1696,11 @@ export function verifyDetachedSignature({
       const localSig = join(tmpDir, 'payload.sig');
       writeFileSync(localSigners, signersSnap.bytes, { mode: 0o600 });
       writeFileSync(localSig, sigSnap.bytes, { mode: 0o600 });
+      let localRev = null;
+      if (revSnap) {
+        localRev = join(tmpDir, 'revocation_list');
+        writeFileSync(localRev, revSnap.bytes, { mode: 0o600 });
+      }
 
       let principalsOut;
       try {
@@ -1611,29 +1725,40 @@ export function verifyDetachedSignature({
       }
 
       for (const principal of principals) {
-        const verifyArgs = ['-Y', 'verify', '-f', localSigners, '-I', principal, '-n', namespace, '-s', localSig];
-        if (revReal) verifyArgs.push('-r', revReal);
+        const baseVerifyArgs = ['-Y', 'verify', '-f', localSigners, '-I', principal, '-n', namespace, '-s', localSig];
+        const verifyArgs = localRev ? [...baseVerifyArgs, '-r', localRev] : baseVerifyArgs;
         try {
-          execFileSync('ssh-keygen', verifyArgs, {
+          const verifyOut = execFileSync('ssh-keygen', verifyArgs, {
             input: payloadBytes,
             encoding: 'utf8',
             stdio: ['pipe', 'pipe', 'pipe'],
           });
-          // Extract fingerprint for the matched principal line(s) from allowed_signers for reporting.
-          let fpr = null;
-          try {
-            const lf = execFileSync('ssh-keygen', ['-lf', localSigners], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
-            const line = lf.split(/\r?\n/).find((l) => l.includes('SHA256:'));
-            const m = line ? /(SHA256:[A-Za-z0-9+/=]+)/.exec(line) : null;
-            if (m) fpr = m[1];
-          } catch {
-            // fingerprint lookup is best-effort display metadata
-          }
-          return { ok: true, format: 'ssh', principal, fingerprint: fpr, error: null };
+          const fprMatch = /\bkey\s+(SHA256:[A-Za-z0-9+/=]+)/.exec(verifyOut) ?? /(SHA256:[A-Za-z0-9+/=]+)/.exec(verifyOut);
+          return { ok: true, format: 'ssh', principal, fingerprint: fprMatch ? fprMatch[1] : null, error: null };
         } catch (e) {
-          const msg = (e.stderr || e.message).toString().trim();
-          if (/revoked/i.test(msg)) {
+          const errText = `${e.stdout ?? ''}\n${e.stderr ?? ''}`;
+          if (/revoked/i.test(errText)) {
             return { ok: false, format: 'ssh', principal, fingerprint: null, revoked: true, error: `SSH signing key is revoked for ${principal}` };
+          }
+          if (localRev) {
+            try {
+              const probeOut = execFileSync('ssh-keygen', baseVerifyArgs, {
+                input: payloadBytes,
+                encoding: 'utf8',
+                stdio: ['pipe', 'pipe', 'pipe'],
+              });
+              const fprMatch = /\bkey\s+(SHA256:[A-Za-z0-9+/=]+)/.exec(probeOut) ?? /(SHA256:[A-Za-z0-9+/=]+)/.exec(probeOut);
+              return {
+                ok: false,
+                format: 'ssh',
+                principal,
+                fingerprint: fprMatch ? fprMatch[1] : null,
+                revoked: true,
+                error: `SSH signing key is revoked for ${principal}`,
+              };
+            } catch {
+              // Signature itself failed independently of the revocation file.
+            }
           }
         }
       }
@@ -1729,6 +1854,7 @@ export function verifySignedPolicy({
   artifactDirs = [],
   version,
   commit,
+  signers = [],
   signerPrincipal = null,
   signerFingerprint = null,
   nowMs = Date.now(),
@@ -1766,7 +1892,14 @@ export function verifySignedPolicy({
     requireNamespaceInSigners: 'ghostpay-release-policy',
   });
   if (!sigRes.ok) {
-    return { ok: false, status: 'failed', policy: null, passes, warnings, errors: [`policy signature invalid: ${sigRes.error}`] };
+    return {
+      ok: false,
+      status: sigRes.revoked ? 'revoked' : 'failed',
+      policy: null,
+      passes,
+      warnings,
+      errors: [`policy signature invalid: ${sigRes.error}`],
+    };
   }
   passes.push(`policy signed by pinned signer ${sigRes.principal}`);
 
@@ -1819,8 +1952,22 @@ export function verifySignedPolicy({
   }
 
   if (Array.isArray(policy.revokedSigners)) {
+    const candidateSigners = [...signers];
+    if (signerPrincipal || signerFingerprint) {
+      candidateSigners.push({ principal: signerPrincipal, fingerprint: signerFingerprint });
+    }
+    candidateSigners.push({ principal: sigRes.principal, fingerprint: sigRes.fingerprint });
+    const signerMatches = (revEntry, signer) => {
+      if (!signer || typeof revEntry !== 'string' || revEntry === '') return false;
+      if (signer.principal && revEntry === signer.principal) return true;
+      if (signer.fingerprint) {
+        if (revEntry === signer.fingerprint) return true;
+        if (/^[0-9a-f]{16,}$/i.test(revEntry) && revEntry.toUpperCase() === signer.fingerprint.toUpperCase()) return true;
+      }
+      return false;
+    };
     for (const s of policy.revokedSigners) {
-      if (typeof s === 'string' && ((signerPrincipal && s === signerPrincipal) || (signerFingerprint && s === signerFingerprint))) {
+      if (candidateSigners.some((signer) => signerMatches(s, signer))) {
         errors.push('release signing key is REVOKED in authenticated release policy');
         status = 'revoked';
       }
@@ -1923,7 +2070,12 @@ export function verifyRelease(options) {
   const tarDir = dirname(resolve(tarballPath));
   const manDir = dirname(resolve(manifestPath));
   const artifactDirs = [sumDir, tarDir, manDir];
-  const sensitivePaths = [tarballPath, sumsPath, manifestPath, sumDir, tarDir, manDir, repoDir, lockfilePath, policyPath, allowedSignersPath, pgpKeysPath, revocationFilePath, compareReproPath].filter(Boolean);
+  const rawSensitivePaths = [
+    tarballPath, sumsPath, manifestPath, sumDir, tarDir, manDir,
+    repoDir, lockfilePath, policyPath, policySigPath, signaturePath,
+    manifestSignaturePath, allowedSignersPath, pgpKeysPath, revocationFilePath, compareReproPath,
+  ].filter(Boolean);
+  const sensitivePaths = [...new Set(rawSensitivePaths.flatMap((p) => [p, resolve(p)]))];
 
   if (!HEX40_RE.test(expectedCommit ?? '')) {
     throw new UsageError('expected commit must be a full 40-hex SHA');
@@ -2088,6 +2240,7 @@ export function verifyRelease(options) {
   let authChecksSucceeded = 0;
   let authRevoked = false;
   let signerInfo = null;
+  const verifiedSigners = [];
 
   if (signaturePath) {
     const sigRes = verifyDetachedSignature({
@@ -2102,7 +2255,9 @@ export function verifyRelease(options) {
     });
     if (sigRes.ok) {
       authChecksSucceeded++;
-      signerInfo = { format: sigRes.format, principal: sigRes.principal, fingerprint: sigRes.fingerprint };
+      const s = { format: sigRes.format, principal: sigRes.principal, fingerprint: sigRes.fingerprint };
+      if (!signerInfo) signerInfo = s;
+      verifiedSigners.push(s);
       ok(`detached signature on ${sumsName} verified for ${sigRes.principal}`);
     } else {
       if (sigRes.revoked) authRevoked = true;
@@ -2123,7 +2278,9 @@ export function verifyRelease(options) {
     });
     if (mSigRes.ok) {
       authChecksSucceeded++;
-      if (!signerInfo) signerInfo = { format: mSigRes.format, principal: mSigRes.principal, fingerprint: mSigRes.fingerprint };
+      const s = { format: mSigRes.format, principal: mSigRes.principal, fingerprint: mSigRes.fingerprint };
+      if (!signerInfo) signerInfo = s;
+      verifiedSigners.push(s);
       ok(`detached signature on ${manifestName} verified for ${mSigRes.principal}`);
     } else {
       if (mSigRes.revoked) authRevoked = true;
@@ -2141,23 +2298,37 @@ export function verifyRelease(options) {
       const r = verifyTagRunner({ repoDir, tagName: effectiveTag, expectedCommit, allowedSignersPath, pgpKeysPath, revocationFilePath, ancestorOf });
       if (r.ok) {
         authChecksSucceeded++;
-        if (!signerInfo && r.principal) signerInfo = { format: 'git-tag', principal: r.principal, fingerprint: null };
+        if (r.principal || r.fingerprint) {
+          const s = { format: r.format ?? 'git-tag', principal: r.principal ?? null, fingerprint: r.fingerprint ?? null };
+          if (!signerInfo) signerInfo = s;
+          verifiedSigners.push(s);
+        }
         ok(`signed tag ${effectiveTag} verified against trust root`);
       } else {
         badAuth(`signed tag verification failed: ${r.error}`);
       }
     } else {
-      const vtScript = join(dirname(dirname(import.meta.url.startsWith('file://') ? new URL(import.meta.url).pathname : import.meta.url)), 'verify-tag.sh');
+      const selfFile = import.meta.url.startsWith('file://') ? fileURLToPath(import.meta.url) : import.meta.url;
+      const vtScript = join(dirname(dirname(selfFile)), 'verify-tag.sh');
       const vtArgs = [vtScript];
-      if (allowedSignersPath) vtArgs.push('--allowed-signers', allowedSignersPath);
-      if (pgpKeysPath) vtArgs.push('--pgp-keys', pgpKeysPath);
-      if (revocationFilePath) vtArgs.push('--revocation-file', revocationFilePath);
+      if (allowedSignersPath) vtArgs.push('--allowed-signers', resolve(allowedSignersPath));
+      if (pgpKeysPath) vtArgs.push('--pgp-keys', resolve(pgpKeysPath));
+      if (revocationFilePath) vtArgs.push('--revocation-file', resolve(revocationFilePath));
       if (ancestorOf) vtArgs.push('--ancestor-of', ancestorOf);
       vtArgs.push(effectiveTag, expectedCommit);
       try {
-        const out = execFileSync('bash', vtArgs, { cwd: repoDir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+        const out = execFileSync('bash', vtArgs, { cwd: repoDir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
         authChecksSucceeded++;
-        if (!signerInfo) signerInfo = { format: 'git-tag', principal: out.trim(), fingerprint: null };
+        let parsedSigner = { format: 'git-tag', principal: out, fingerprint: null };
+        const sshM = /is signed by pinned signer (.+?) \((SHA256:[A-Za-z0-9+/=]+)\) and points at commit\b/.exec(out);
+        const pgpM = /is signed by pinned signer PGP ([0-9A-Fa-f]{16,}) and points at commit\b/.exec(out);
+        if (sshM) {
+          parsedSigner = { format: 'ssh', principal: sshM[1], fingerprint: sshM[2] };
+        } else if (pgpM) {
+          parsedSigner = { format: 'pgp', principal: pgpM[1], fingerprint: pgpM[1] };
+        }
+        if (!signerInfo) signerInfo = parsedSigner;
+        verifiedSigners.push(parsedSigner);
         ok(`signed tag ${effectiveTag} verified against trust root`);
       } catch (e) {
         badAuth(`signed tag verification failed: ${(e.stderr || e.message).toString().trim().split('\n').pop()}`);
@@ -2176,6 +2347,7 @@ export function verifyRelease(options) {
       artifactDirs,
       version: ver,
       commit: expectedCommit,
+      signers: verifiedSigners,
       signerPrincipal: signerInfo?.principal ?? null,
       signerFingerprint: signerInfo?.fingerprint ?? null,
       nowMs,
@@ -2184,7 +2356,9 @@ export function verifyRelease(options) {
     warnings.push(...polRes.warnings);
     for (const e of polRes.errors) badOther(e);
     if (polRes.status === 'revoked') authRevoked = true;
-    policyStatus = polRes.status;
+    if (polRes.status !== 'ok' || policyStatus === 'not-checked') {
+      policyStatus = polRes.status;
+    }
     if (failOnStale && polRes.warnings.length > 0) {
       badOther('failing closed on stale release/policy warning (--fail-on-stale)');
     }
@@ -2287,10 +2461,10 @@ function finalizeResult({
 export function writeSanitizedReportAtomic(reportPath, reportObj) {
   const target = resolve(reportPath);
   const dir = dirname(target);
-  const tmp = join(dir, `.gp-report-${process.pid}-${Date.now()}.tmp`);
+  const tmp = join(dir, `.gp-report-${process.pid}-${randomBytes(8).toString('hex')}.tmp`);
   const payload = `${JSON.stringify(reportObj, null, 2)}\n`;
   try {
-    writeFileSync(tmp, payload, { encoding: 'utf8', mode: 0o600 });
+    writeFileSync(tmp, payload, { encoding: 'utf8', mode: 0o600, flag: 'wx' });
     renameSync(tmp, target);
   } catch (e) {
     try { rmSync(tmp, { force: true }); } catch { /* ignore */ }

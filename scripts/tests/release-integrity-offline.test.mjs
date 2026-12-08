@@ -17,11 +17,12 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { homedir, tmpdir, userInfo } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import {
   LIMITS,
+  assertTrustRootOutsideArtifactDirs,
   compareReleaseTags,
   parseStrictJson,
   readRegularFileSnapshot,
@@ -647,4 +648,205 @@ test('validateSbom resolves monorepo workspace entries, npm aliases, and suppres
   assert.equal(badRes.ok, false);
   assert.equal(badRes.errors.length, 2);
   assert.ok(!badRes.passes.includes('SBOM components verified against lockfile'));
+});
+
+test('audit #1-#4 regressions: SSH fingerprint & secondary/tag revocation, krl.txt revocation, ..-prefix bypass, and relative trust roots under --repo', (t) => {
+  if (!HAS_SSH) { t.skip('ssh-keygen missing'); return; }
+  const fx = makeFixture();
+  try {
+    const k1 = join(fx.extDir, 'k1_ed25519');
+    const k2 = join(fx.extDir, 'k2_ed25519');
+    assert.equal(spawnSync('ssh-keygen', ['-q', '-t', 'ed25519', '-N', '', '-C', 'k1', '-f', k1]).status, 0);
+    assert.equal(spawnSync('ssh-keygen', ['-q', '-t', 'ed25519', '-N', '', '-C', 'k2', '-f', k2]).status, 0);
+    const pub1 = readFileSync(`${k1}.pub`, 'utf8').trim();
+    const pub2 = readFileSync(`${k2}.pub`, 'utf8').trim();
+    const fpr1Out = spawnSync('ssh-keygen', ['-lf', `${k1}.pub`], { encoding: 'utf8' });
+    const fpr2Out = spawnSync('ssh-keygen', ['-lf', `${k2}.pub`], { encoding: 'utf8' });
+    const fpr1 = /(SHA256:[A-Za-z0-9+/=]+)/.exec(fpr1Out.stdout)?.[1];
+    const fpr2 = /(SHA256:[A-Za-z0-9+/=]+)/.exec(fpr2Out.stdout)?.[1];
+    assert.ok(fpr1 && fpr2);
+
+    const signersPath = join(fx.extDir, 'allowed_signers');
+    writeFileSync(
+      signersPath,
+      [
+        `signer1@ghostpay.invalid namespaces="git,ghostpay-release,ghostpay-release-policy" ${pub1}`,
+        `signer2@ghostpay.invalid namespaces="git,ghostpay-release,ghostpay-release-policy" ${pub2}`,
+      ].join('\n') + '\n',
+    );
+    const sumsSig = join(fx.extDir, 'SHA256SUMS.sig');
+    sshSignFile(k1, 'ghostpay-release', fx.sumsPath, sumsSig);
+    const manSig = join(fx.extDir, 'manifest.sig');
+    sshSignFile(k2, 'ghostpay-release', fx.manifestPath, manSig);
+
+    // #1a: SSH SHA256 fingerprint revocation in signed policy must reject signer1 even when principal is not listed.
+    const polFpr = join(fx.extDir, 'pol-fpr.json');
+    const polFprSig = join(fx.extDir, 'pol-fpr.json.sig');
+    writeFileSync(polFpr, JSON.stringify({
+      schemaVersion: 1,
+      generatedAt: '2026-12-08T00:00:00Z',
+      expiresAt: '2099-01-01T00:00:00Z',
+      revokedSigners: [fpr1],
+    }));
+    sshSignFile(k2, 'ghostpay-release-policy', polFpr, polFprSig);
+    const resFpr = verifyRelease({
+      tarballPath: fx.tarballPath,
+      sumsPath: fx.sumsPath,
+      expectedCommit: COMMIT,
+      manifestPath: fx.manifestPath,
+      allowedSignersPath: signersPath,
+      signaturePath: sumsSig,
+      policyPath: polFpr,
+      policySigPath: polFprSig,
+    });
+    assert.equal(resFpr.ok, false);
+    assert.equal(resFpr.verdicts.authenticity, 'revoked');
+    assert.equal(resFpr.verdicts.policyStatus, 'revoked');
+
+    // Preserving downgrade-rejected policyStatus when --min-version rejects alongside valid policy.
+    const polValid = join(fx.extDir, 'pol-ok.json');
+    const polValidSig = join(fx.extDir, 'pol-ok.json.sig');
+    writeFileSync(polValid, JSON.stringify({
+      schemaVersion: 1,
+      generatedAt: '2026-12-08T00:00:00Z',
+      expiresAt: '2099-01-01T00:00:00Z',
+      minimumVersion: VERSION,
+    }));
+    sshSignFile(k2, 'ghostpay-release-policy', polValid, polValidSig);
+    const resDown = verifyRelease({
+      tarballPath: fx.tarballPath,
+      sumsPath: fx.sumsPath,
+      expectedCommit: COMMIT,
+      manifestPath: fx.manifestPath,
+      allowedSignersPath: signersPath,
+      signaturePath: sumsSig,
+      minVersion: 'v9.9.9',
+      policyPath: polValid,
+      policySigPath: polValidSig,
+    });
+    assert.equal(resDown.ok, false);
+    assert.equal(resDown.verdicts.policyStatus, 'downgrade-rejected');
+
+    // #1b: Secondary signer (--manifest-signature) and --verify-tag signer revocation by SHA256 fingerprint.
+    const polSec = join(fx.extDir, 'pol-sec.json');
+    const polSecSig = join(fx.extDir, 'pol-sec.json.sig');
+    writeFileSync(polSec, JSON.stringify({
+      schemaVersion: 1,
+      generatedAt: '2026-12-08T00:00:00Z',
+      expiresAt: '2099-01-01T00:00:00Z',
+      revokedSigners: [fpr2],
+    }));
+    sshSignFile(k1, 'ghostpay-release-policy', polSec, polSecSig);
+    const resSec = verifyRelease({
+      tarballPath: fx.tarballPath,
+      sumsPath: fx.sumsPath,
+      expectedCommit: COMMIT,
+      manifestPath: fx.manifestPath,
+      allowedSignersPath: signersPath,
+      signaturePath: sumsSig,
+      manifestSignaturePath: manSig,
+      policyPath: polSec,
+      policySigPath: polSecSig,
+    });
+    assert.equal(resSec.ok, false);
+    assert.equal(resSec.verdicts.authenticity, 'revoked');
+
+    // Git repo with SSH-signed tag by k2.
+    const repoDir = join(fx.base, 'repo');
+    mkdirSync(repoDir);
+    assert.equal(spawnSync('git', ['init', '-q', repoDir]).status, 0);
+    assert.equal(spawnSync('git', ['-C', repoDir, 'config', 'user.name', 'Test']).status, 0);
+    assert.equal(spawnSync('git', ['-C', repoDir, 'config', 'user.email', 'test@example.invalid']).status, 0);
+    writeFileSync(join(repoDir, 'README.md'), 'hi\n');
+    assert.equal(spawnSync('git', ['-C', repoDir, 'add', 'README.md']).status, 0);
+    assert.equal(spawnSync('git', ['-C', repoDir, 'commit', '-q', '-m', 'init']).status, 0);
+    const realCommit = spawnSync('git', ['-C', repoDir, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).stdout.trim();
+    assert.equal(spawnSync('git', [
+      '-C', repoDir, '-c', 'gpg.format=ssh', '-c', `user.signingkey=${k2}`,
+      'tag', '-s', VERSION, '-m', 'rel',
+    ]).status, 0);
+    const relTagFx = makeFixture({ commit: realCommit });
+    try {
+      const sumsSigTag = join(fx.extDir, 'sums-tag.sig');
+      sshSignFile(k1, 'ghostpay-release', relTagFx.sumsPath, sumsSigTag);
+      const resTagRev = verifyRelease({
+        tarballPath: relTagFx.tarballPath,
+        sumsPath: relTagFx.sumsPath,
+        expectedCommit: realCommit,
+        manifestPath: relTagFx.manifestPath,
+        lockfilePath: relTagFx.lockPath,
+        allowedSignersPath: signersPath,
+        signaturePath: sumsSigTag,
+        verifyTag: true,
+        repoDir,
+        policyPath: polSec,
+        policySigPath: polSecSig,
+      });
+      assert.equal(resTagRev.ok, false);
+      assert.equal(resTagRev.verdicts.authenticity, 'revoked');
+
+      // #4: Relative --allowed-signers path relative to caller CWD works with --verify-tag --repo <otherDir>.
+      const relSigners = relative(process.cwd(), signersPath);
+      const relKrlNone = relative(process.cwd(), join(fx.extDir, 'empty-krl.txt'));
+      writeFileSync(join(fx.extDir, 'empty-krl.txt'), '');
+      const resRel = verifyRelease({
+        tarballPath: relTagFx.tarballPath,
+        sumsPath: relTagFx.sumsPath,
+        expectedCommit: realCommit,
+        manifestPath: relTagFx.manifestPath,
+        lockfilePath: relTagFx.lockPath,
+        allowedSignersPath: relSigners,
+        revocationFilePath: relKrlNone,
+        verifyTag: true,
+        repoDir,
+      });
+      assert.equal(resRel.ok, true, resRel.errors.join('; '));
+      assert.equal(resRel.verdicts.authenticity, 'verified');
+    } finally {
+      relTagFx.cleanup();
+    }
+
+    // #2: Filename-independent --revocation-file (`krl.txt` without "revoked") and non-revoked failure with `revoked_keys`.
+    const krlTxt = join(fx.extDir, 'krl.txt');
+    writeFileSync(krlTxt, `${pub1}\n`);
+    const resKrl = verifyRelease({
+      tarballPath: fx.tarballPath,
+      sumsPath: fx.sumsPath,
+      expectedCommit: COMMIT,
+      manifestPath: fx.manifestPath,
+      allowedSignersPath: signersPath,
+      revocationFilePath: krlTxt,
+      signaturePath: sumsSig,
+    });
+    assert.equal(resKrl.ok, false);
+    assert.equal(resKrl.verdicts.authenticity, 'revoked');
+
+    const badNsSig = join(fx.extDir, 'wrong-ns.sig');
+    sshSignFile(k1, 'wrong-namespace', fx.sumsPath, badNsSig);
+    const namedRev = join(fx.extDir, 'revoked_keys');
+    writeFileSync(namedRev, `${pub2}\n`); // pub1 is NOT revoked here!
+    const resWrongNs = verifyRelease({
+      tarballPath: fx.tarballPath,
+      sumsPath: fx.sumsPath,
+      expectedCommit: COMMIT,
+      manifestPath: fx.manifestPath,
+      allowedSignersPath: signersPath,
+      revocationFilePath: namedRev,
+      signaturePath: badNsSig,
+    });
+    assert.equal(resWrongNs.ok, false);
+    assert.equal(resWrongNs.verdicts.authenticity, 'failed');
+
+    // #3: ..-prefixed trust root inside artifact directory must still be rejected.
+    const dotDotAllowed = join(fx.artDir, '..allowed_signers');
+    const dotDotDir = join(fx.artDir, '..keys');
+    mkdirSync(dotDotDir);
+    const dotDotNested = join(dotDotDir, 'allowed_signers');
+    writeFileSync(dotDotAllowed, readFileSync(signersPath));
+    writeFileSync(dotDotNested, readFileSync(signersPath));
+    assert.throws(() => assertTrustRootOutsideArtifactDirs(dotDotAllowed, [fx.artDir], '--allowed-signers'), /outside the artifact directory/);
+    assert.throws(() => assertTrustRootOutsideArtifactDirs(dotDotNested, [fx.artDir], '--allowed-signers'), /outside the artifact directory/);
+  } finally {
+    fx.cleanup();
+  }
 });

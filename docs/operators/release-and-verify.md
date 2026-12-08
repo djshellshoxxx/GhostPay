@@ -98,8 +98,10 @@ runner built these exact bytes from that repository and workflow; **SHA256SUMS**
 Use a machine and network other than the one that serves or runs the app.
 
 1. Get the maintainers' public key fingerprint from an independent channel (not the same page as the download), and
-   write your own allowed-signers file from it: `<principal> namespaces="git" ssh-ed25519 AAAA...` (compare
-   `ssh-keygen -lf` of that key with the published fingerprint).
+   write your own allowed-signers file from it:
+   - For signed Git tags (default assets): `<principal> namespaces="git" ssh-ed25519 AAAA...`
+   - If also verifying an optional detached signature (`SHA256SUMS.sig`) or signed policy JSON, include the corresponding namespaces: `<principal> namespaces="git,ghostpay-release,ghostpay-release-policy" ssh-ed25519 AAAA...`
+   (compare `ssh-keygen -lf` of that key with the published fingerprint).
 2. Clone the source and verify the tag:
    ```
    git clone <repo-url> ghostpay && cd ghostpay
@@ -116,17 +118,17 @@ Use a machine and network other than the one that serves or runs the app.
    ```bash
    bash scripts/verify-release.sh ghostpay-web-v1.2.3.tar.gz SHA256SUMS "$commit" release-manifest.json
    ```
-   Or invoke the cross-platform Node.js CLI directly (Linux, macOS, and Windows; requires Node.js >= 22):
+   Or invoke the cross-platform Node.js CLI directly against the signed tag and cloned repository (Linux, macOS, and Windows; requires Node.js >= 22):
    ```bash
    node scripts/release/verify-release.mjs \
      --strict-bundle --strict-dir --require-authenticity \
      --allowed-signers ~/ghostpay_allowed_signers \
-     --signature SHA256SUMS.sig \
      --verify-tag --repo . --ancestor-of refs/remotes/origin/main \
      --lockfile package-lock.json \
      --report release-verification-report.json \
      ghostpay-web-v1.2.3.tar.gz SHA256SUMS "$commit" release-manifest.json
    ```
+   If detached signatures are also published separately (`release.yml` / `release-build.sh` rely on signed Git tags + OIDC attestations and do not emit `SHA256SUMS.sig`), add `--signature SHA256SUMS.sig` (and `ghostpay-release` in `--allowed-signers` `namespaces=`), plus optional `--policy <file> --policy-sig <file.sig>` (`ghostpay-release-policy`).
    - `scripts/verify-release.sh` delegates to `scripts/release/verify-release.mjs` when Node.js is available (compatible with macOS default Bash 3.2 and Linux) and falls back to hardened `python3 -I` (`GP_VERIFY_JSON=python3`) for 4-argument consistency checks.
    - Integrity checks fail on: duplicate JSON keys or type coercion in `release-manifest.json`; missing/tampered/unexpected artifacts; `SHA256SUMS` omissions, duplicates, CR/CRLF, or unsafe filenames; `development` or pre-channel manifests; contradictory `sourceTree`/`channelReasons`; non-CycloneDX or metadata-mismatched `sbom.cdx.json`; symlinks on any input file; and archive attacks (traversal, colons/backslashes, duplicate or case-colliding entries, symlinks/hardlinks/devices, setuid/setgid, decompression bombs, source maps, `sourceMappingURL`, inline HTML scripts/handlers, broken local asset references, leaked anvil/secret strings, or mismatched `build-info.json`).
    - Authenticity & policy checks: signing keys and trust roots (`--allowed-signers`, `--pgp-keys`, `--revocation-file`) must live **outside** the downloaded artifact directory (never trust a key bundled with the download). Unsigned checksums report `authenticity=unverified` and fail under `--require-authenticity`. Pass `--policy` + `--policy-sig` (signed under SSH namespace `ghostpay-release-policy`) to enforce rollback/downgrade (`minimumVersion`), release/signer revocations, and stale-release warnings (`latestVersion`, `expiresAt`, turned into failures by `--fail-on-stale`).
