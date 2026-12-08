@@ -36,4 +36,4 @@
 
 ## Completed Fixes & Draft PRs
 
-None yet — initializing isolated fix loop starting with Fix 1 (`packages/external-pools-railgun`).
+1. **Fix 1 [P1] `packages/external-pools-railgun` (`AUD-P1-01`, `AUD-P1-02`)**: Commit `3ded1d49` on `agent/independent-audit`; independent `pro` review `APPROVED` (`8724c559`); isolated draft PR queued on `fix/audit-railgun-entropy-artifacts`. Next: Fix 2 (`packages/btc-payjoin`).

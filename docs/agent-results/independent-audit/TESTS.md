@@ -8,3 +8,7 @@
 | Solidity `tx.origin` | `bash scripts/check-tx-origin.sh` | PASS | 40 Solidity files clean |
 | Package map | `node scripts/agent/package-map.mjs --check` | PASS | `PACKAGE_MAP.md` current |
 | Foundry / Anvil suites | `forge test` / `REQUIRE_ANVIL=1` | SKIP | `forge` and `anvil` binaries not installed in VM |
+| Fix 1 RED baseline (`railgun`) | `npx vitest run src/audit-regressions.test.ts --coverage=false` | FAIL (expected RED) | 4/4 failed: async `openWallet` saw `0x00...00`, sync `withEntropy` accepted Promise, `prepareEntry` skipped `artifactDigests()` |
+| Fix 1 verify (`railgun`) | `npm run typecheck -w @ghostpay/external-pools-railgun && npm run lint -w @ghostpay/external-pools-railgun && npm run build -w @ghostpay/external-pools-railgun && npm test -w @ghostpay/external-pools-railgun` | PASS | 5 files / 28 passed, 1 skipped (`anvil.integration.test.ts`); seed `0x52474131` (50 fuzz + 32 concurrent); cov 99% stmts / 95.16% branches / 98.07% funcs / 100% lines |
+| Fix 1 secrets scan | `bash scripts/scan-secrets.sh` | PASS | Clean on `3ded1d49` |
+

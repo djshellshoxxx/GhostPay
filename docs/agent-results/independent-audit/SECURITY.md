@@ -12,4 +12,6 @@
 
 ## Confirmed Unowned Findings Queue
 
+- **Resolved P1 (`3ded1d49`)**: `AUD-P1-01` & `AUD-P1-02` in `packages/external-pools-railgun` (async HKDF entropy preservation + fail-closed `artifactSha256` verification), `pro` reviewed and approved (`8724c559`).
+
 See [FINDINGS.md](FINDINGS.md) for full P1–P3 evidence, reproduction cases, and ownership status.

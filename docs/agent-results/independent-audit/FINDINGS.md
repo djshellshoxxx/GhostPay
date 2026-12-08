@@ -9,7 +9,7 @@ Status legend: `OPEN` (confirmed unowned, queued), `FIXED` (fix committed + test
 ## Summary by Severity
 
 - **P0**: 0 confirmed unowned (note: pre-existing open P0/structural items `PINNED_POLICY_DEPLOYMENTS = {}` and policy counterfactual deployability remain documented in `docs/audits/fund-recovery-register-20261203.md`).
-- **P1**: 9 unowned findings (1 owned finding in `packages/payment-uri/src/addresses.ts` tracked under PR #846).
+- **P1**: 9 unowned findings (2 FIXED, 7 OPEN; plus 1 owned finding in `packages/payment-uri/src/addresses.ts` tracked under PR #846).
 - **P2**: 18 unowned findings (2 owned findings in `packages/payment-uri` / `packages/tx-review` tracked under PR #845 / #846).
 - **P3**: 21 unowned findings + 1 owned finding (`packages/i18n/src/format.ts`).
 
@@ -19,8 +19,8 @@ Status legend: `OPEN` (confirmed unowned, queued), `FIXED` (fix committed + test
 
 | ID | Status | Scope | Location | Summary |
 |---|---|---|---|---|
-| AUD-P1-01 | OPEN | UNOWNED | `packages/external-pools-railgun/src/derive.ts:16-23`, `adapter.ts:159,219,278,357,367` | Sync `withEntropy` zeros HKDF entropy before async `openWallet` callback runs across awaits. |
-| AUD-P1-02 | OPEN | UNOWNED | `packages/external-pools-railgun/src/adapter.ts:149-172,268-360` | `RailgunAdapter` never invokes `wallet.artifactDigests()` or `assertArtifactHashes` (EP-RG-3). |
+| AUD-P1-01 | FIXED (`3ded1d49`) | UNOWNED | `packages/external-pools-railgun/src/derive.ts:16-55`, `adapter.ts:167,227,286,374,384` | Sync `withEntropy` now rejects thenables and `withEntropyAsync` awaits async `openWallet` before wiping entropy. |
+| AUD-P1-02 | FIXED (`3ded1d49`) | UNOWNED | `packages/external-pools-railgun/src/adapter.ts:135-140,165,326,344` | `verifyArtifacts` rejects undefined/empty `artifactSha256` and runs `assertArtifactHashes` before signing/openWallet/populate on entry & exit paths. |
 | AUD-P1-03 | OPEN | UNOWNED | `packages/btc-payjoin/src/sender/checks.ts:82-102` | `verifyProposal` never checks `inp.sighashType`; malicious receiver can inject `SIGHASH_NONE\|ANYONECANPAY`. |
 | AUD-P1-04 | OPEN | UNOWNED | `packages/btc-payjoin/src/transport/v1-http.ts:107-131,151` | Timed-out `openReceiverSession` requests remain in `queue` and are served by `poll()`, exposing receiver UTXOs. |
 | AUD-P1-05 | OPEN | UNOWNED | `packages/core-crypto/src/stealth.ts:157-190,212-232`, `secret.ts:119-121` | `checkAnnouncement`/`deriveStealthSecret`/`unsafeRevealSecret` omit `isScalarBytes` / `Uint8Array` validation (throws raw Error or computes with zero/invalid scalar); `parseAnnouncement` throws `TypeError` on nullish. |

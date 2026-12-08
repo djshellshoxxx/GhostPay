@@ -3,7 +3,7 @@
 Worker: Antigravity autonomous auditor (`agent/independent-audit`, worktree `../ghostpay-audit`).
 Base `main`: `c421830afb2082118ca07a249b7d805ab302dc95`. External lease `generation81` (#380) respected; no merges to `main`; each isolated fix queued as a draft PR after independent review.
 Owned checkpoint paths: `docs/agent-results/independent-audit/**` (exclusively on `agent/independent-audit`), plus incremental unowned fix paths verified unclaimed at fix time:
-- `packages/external-pools-railgun/src/{derive,adapter,index,fakes.testutil,audit-regressions.test}.ts`
+- `packages/external-pools-railgun/src/{derive,adapter,index,fakes.testutil,anvil.integration.test,audit-regressions.test}.ts`
 - `packages/btc-payjoin/src/{sender/checks,receiver/contribute,transport/v1-http,uri,audit-regressions.test}.ts`
 - `packages/core-crypto/src/{stealth,metadata,secret,negative.test,audit-regressions.test}.ts`
 - `packages/payer-sponsor/src/sponsor/{service,http,audit-regressions.test}.ts`
