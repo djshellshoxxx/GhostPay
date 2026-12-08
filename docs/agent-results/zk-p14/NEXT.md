@@ -1,9 +1,9 @@
 # GhostPay P14 ZK Shielded Payments — Next Action
 
-- **Next Component:** `ZK09` — Deposit and shielded transfer accounting
+- **Next Component:** `ZK10` — Fee enforcement and rounding
 - **Worktree:** `/home/antigravity/djshellshoxxx/ghostpay-zk`
 - **Branch:** `agent/zk-shielded-payments`
 - **Resume Steps:**
-  1. Add `packages/pool-sdk/src/accounting.test.ts` (TDD RED) testing `validateSpPayAnnounce` and `SP-PAY` announce/value-conservation invariants.
-  2. Implement `validateSpPayAnnounce` in `packages/pool-sdk/src/announce.ts`, export in `index.ts`, enforce in `flows.ts`, update dummy `'0x1234'` fixture in `flows.test.ts`.
-  3. Run `pool-sdk` build/test/lint/typecheck + Foundry `GhostPayShieldedPoolTest|NativeAndReentrancyTest`, update ledger, commit & push ZK09 checkpoint.
+  1. Add `packages/pool-sdk/src/fees.test.ts` (TDD RED) verifying `maxFeeBps` `0..1000`, `fee >= 0n`, non-zero `fee => feeTo !== zeroAddress && feeTo !== pool`, `maxFee` bounds/floor rounding.
+  2. Guard `maxFee` in `withdrawal.ts` and `maxFeeBps`/`fee`/`feeTo` in `flows.ts`; add `packages/pool-relayer/src/fees.test.ts` testing `quoteFee`/`minAcceptableFee`/`feeCap`/relay rejections.
+  3. Verify `pool-sdk`, `pool-relayer`, lint/typecheck, and Foundry `GhostPayShieldedPoolTest|DepositWithPermitTest`; update ledger & `SECURITY.md`, commit & push ZK10 checkpoint.

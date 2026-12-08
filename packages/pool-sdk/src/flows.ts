@@ -1,5 +1,6 @@
 import { encodeFunctionData, getAddress, zeroAddress, type Address, type Hex } from 'viem';
 import { poolAbi } from './abi.js';
+import { validateSpPayAnnounce } from './announce.js';
 import { assertPoolChain } from './chain.js';
 import { estimatePoolCrowd } from './crowd.js';
 import { PoolSdkError, fail } from './errors.js';
@@ -115,6 +116,7 @@ export function prepareWithdrawal(a: PrepareWithdrawArgs): PreparedWithdrawal {
   const maxBps = a.maxFeeBps ?? 1000n;
   const fee = a.submitter.kind === 'relayer' ? a.submitter.fee : 0n;
   if (fee > maxFee(a.withdrawnValue, maxBps) || fee > a.withdrawnValue) fail('FEE_TOO_HIGH', 'relayer fee above the allowed maximum');
+  if (a.option === 'SP-PAY') validateSpPayAnnounce(a.announce as Hex, a.withdrawnValue - fee);
   const crowd = estimatePoolCrowd(a.synced, a.withdrawnValue, a.crowdWindowSec ?? 72 * 3600, a.blockTimeSec === undefined ? {} : { blockTimeSec: a.blockTimeSec });
   if (crowd.deposits < (a.minCrowd ?? 50) && a.crowdConfirmed !== true) fail('CROWD_TOO_SMALL', `only ${String(crowd.deposits)} possible sources; explicit confirmation required`);
 

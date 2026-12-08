@@ -274,8 +274,11 @@ describe('prepareWithdrawal', () => {
   it('SP-PAY needs announce and may pay a depositor-linked S1', () => {
     expect(() => prepareWithdrawal(base({ option: 'SP-PAY' }))).toThrow(/announcement/);
     expect(() => prepareWithdrawal(base({ option: 'SP-PAY', announce: '0x' }))).toThrow(/announcement/);
-    const p = prepareWithdrawal(base({ option: 'SP-PAY', announce: '0x1234', recipient: A1 }));
-    expect(p.withdrawal.announce).toBe('0x1234');
+    expect(() => prepareWithdrawal(base({ option: 'SP-PAY', announce: '0x1234', recipient: A1 }))).toThrow();
+    const meta = encodeMetaAddress(generateKeySet());
+    const { announce } = buildSpPayAnnounce(meta, undefined, '0x00000000000000000000000000000000000000c1', 390n);
+    const p = prepareWithdrawal(base({ option: 'SP-PAY', announce, recipient: A1 }));
+    expect(p.withdrawal.announce).toBe(announce);
   });
   it('assertSignals, ragequit, deposit', () => {
     const p = prepareWithdrawal(base());

@@ -99,3 +99,12 @@ Evidence labels distinguish execution contexts strictly:
 | TDD RED `npx -w @ghostpay/pool-sdk vitest run src/store.test.ts` | `[UNIT/MOCK]` | EXPECTED FAIL (exit 1) | 44 failed / 12 passed prior to `store.ts` hardening (`Buffer` global reliance, unvalidated record/seed lengths & scrypt cost bounds) |
 | `npm run build -w @ghostpay/pool-sdk && npm test -w @ghostpay/pool-sdk` | `[UNIT/MOCK]` | PASS (exit 0) | 11 files, 191/191 passed (`store.test.ts` 56/56 including Buffer-less browser archive roundtrip & 16..64-byte seeds); 98.37% Stmts, 96.60% Branch, 99.19% Funcs, 100% Lines |
 | `npm run lint -w @ghostpay/pool-sdk && npm run typecheck -w @ghostpay/pool-sdk` | `[UNIT/MOCK]` | PASS (exit 0) | Zero ESLint or TypeScript errors |
+
+### ZK09 — Deposit & Shielded Transfer Accounting (`0e9fb5b9`)
+- **Changed Files:** `packages/pool-sdk/src/{announce.ts,flows.ts,index.ts,accounting.test.ts,flows.test.ts}`.
+| Check / Command | Context Tag | Outcome | Details / Coverage |
+|---|---|---|---|
+| TDD RED `npx -w @ghostpay/pool-sdk vitest run src/accounting.test.ts` | `[UNIT/MOCK]` | EXPECTED FAIL (exit 1) | 3 failed / 1 passed prior to `validateSpPayAnnounce` and `flows.ts` SP-PAY announce check |
+| `npm run build -w @ghostpay/pool-sdk && npm test -w @ghostpay/pool-sdk` | `[UNIT/MOCK]` | PASS (exit 0) | 12 files, 195/195 passed (`accounting.test.ts` 4/4, `flows.test.ts` 35/35); 98.31% Stmts, 96.62% Branch, 99.20% Funcs, 99.82% Lines |
+| `npm run lint -w @ghostpay/pool-sdk && npm run typecheck -w @ghostpay/pool-sdk` | `[UNIT/MOCK]` | PASS (exit 0) | Zero ESLint or TypeScript errors |
+| `forge test --root packages/pool-contracts --match-contract "GhostPayShieldedPoolTest\|NativeAndReentrancyTest"` | `[CONTRACT-EVM]` | PASS (exit 0) | 2 suites, 45/45 passed (`GhostPayShieldedPoolTest` 38/38, `NativeAndReentrancyTest` 7/7) |
