@@ -1,3 +1,11 @@
+# fix(core-crypto): enforce canonical scalar and Uint8Array validation across stealth and metadata helpers — 2026-12-08
+
+Worker: Antigravity autonomous auditor (`fix/audit-core-crypto-scalar-validation`, base `c421830afb2082118ca07a249b7d805ab302dc95`).
+Owned paths: `packages/core-crypto/src/{stealth,metadata,secret,negative.test,audit-regressions.test}.ts` and this entry.
+Acceptance: `typecheck`, `lint`, `build`, `vitest` (thresholds preserved), downstream dependents built & tested, `scan-secrets.sh`, independent `pro` review `APPROVED`.
+
+---
+
 # P13 QA follow-ups (chromium override, wording guard, outage and reorg tests) — 2026-12-06
 
 Worker: Claude Code subagent (session `session_01Tj2YczVEL7dFDp2upxf3hR`). Branch `claude/epic-pascal-a3b053`;
