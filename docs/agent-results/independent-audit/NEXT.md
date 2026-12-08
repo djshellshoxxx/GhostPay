@@ -4,9 +4,9 @@
 2. **DONE — Fix 2 [P1/P2/P3]**: `packages/btc-payjoin` (`0010ff69`, `pro` review `APPROVED`, PR #876).
 3. **DONE — Fix 3 [P1/P3]**: `packages/core-crypto` (`153634d6`, `pro` review `APPROVED`, PR #877).
 4. **DONE — Fix 4A [P1/P2]**: `packages/payer-sponsor` (`638b8f1c`, `pro` review `APPROVED`, PR #878).
-5. **DONE — Fix 4B [P1/P2]**: `packages/relayer-guard` (`breaker.ts` only) + `packages/pool-relayer` (`426c7cf7`, `pro` review `APPROVED`).
-6. **NEXT — Fix 5 [P1/P3]**: `packages/net-transport` — `host: bare` in `tls.connect` for IP URLs, strict quorum distinct-host check, probe cancellation.
-7. **Fix 6A [P1/P3]**: `packages/scan-source` — testnet guard + coverage-shrink check + lowercase head hash in `quorum.ts`, non-spread `setHash` in `validate.ts`.
+5. **DONE — Fix 4B [P1/P2]**: `packages/relayer-guard` (`breaker.ts` only) + `packages/pool-relayer` (`426c7cf7`, `pro` review `APPROVED`, PR #879).
+6. **DONE — Fix 5 [P1/P3]**: `packages/net-transport` (`159e54ae`, `pro` review `APPROVED` `37625ffc`).
+7. **NEXT — Fix 6A [P1/P3]**: `packages/scan-source` — testnet guard + coverage-shrink check + lowercase head hash in `quorum.ts`, non-spread `setHash` in `validate.ts`.
 8. **Fix 6B [P2]**: `packages/pir-two-server` — trailing-dot DNS normalization, `createHttpLink` URL checks, `http.ts` crash/abort fixes.
 9. **Fix 7 [P2/P3]**: `apps/web` unowned (`useInvoiceDraft.ts`, `sanitize.ts`, `ghostpay-embed-v2.js`, `walletDisclosure.ts`, `qrClassify.ts`, `features/policy/{withdrawalState,guard}.ts`).
 10. **Fix 8A–8E [P2/P3]**: Remaining unowned workspace fixes (`address-safety`, `invoice-schema/merchantProfile`, `chain-adapters`, `ux-vault`, `plugin-api`/`hops`/`external-pools*`/`sdk`/`tron-adapter`/`amount-blur`/`hygiene`, `apps/relayer`/`ops-monitor`/`i18n`/`cli`/`merchant-billing`/`btc-silent-payments`/`chain-evm-extra`).

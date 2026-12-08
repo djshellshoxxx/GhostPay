@@ -16,7 +16,8 @@
 - **Resolved P1 (`0010ff69`, PR #876)**: `AUD-P1-03` & `AUD-P1-04` in `packages/btc-payjoin` (BIP-174 `sighashType` validation before sender signing + splicing settled/timed-out receiver sessions out of `queue`), `pro` reviewed and approved (`5272028b`).
 - **Resolved P1 (`153634d6`, PR #877)**: `AUD-P1-05` in `packages/core-crypto` (canonical `Uint8Array` & `isScalarBytes` guards in `checkAnnouncement`, `deriveStealthSecret`, `unsafeRevealSecret`, `parseCompressedPoint`, plus nullish `parseAnnouncement` guard), `pro` reviewed and approved (`f5cad21f`).
 - **Resolved P1 (`638b8f1c`, PR #878)**: `AUD-P1-06` in `packages/payer-sponsor` (`{ validated: true }` half-open breaker acquire + atomic `LossBudget.reserve` inside `inLane`), `pro` reviewed and approved (`2de7dbd0`).
-- **Resolved P1 (`426c7cf7`)**: `AUD-P1-07` in `packages/relayer-guard/src/breaker.ts` + `packages/pool-relayer` (`AcquireOptions` forwarded on `breaker.run`, `{ validated: true }`, atomic `LossBudget.reserve`, `receipt_timeout` settlement), `pro` reviewed and approved (`718745db`).
+- **Resolved P1 (`426c7cf7`, PR #879)**: `AUD-P1-07` in `packages/relayer-guard/src/breaker.ts` + `packages/pool-relayer` (`AcquireOptions` forwarded on `breaker.run`, `{ validated: true }`, atomic `LossBudget.reserve`, `receipt_timeout` settlement), `pro` reviewed and approved (`718745db`).
+- **Resolved P1 (`159e54ae`)**: `AUD-P1-08` in `packages/net-transport` (`host: bare` in `tls.connect` for IP-SAN verification + canonical strict distinct-host quorum check), `pro` reviewed and approved (`37625ffc`).
 
 See [FINDINGS.md](FINDINGS.md) for full P1–P3 evidence, reproduction cases, and ownership status.
 

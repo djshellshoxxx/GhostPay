@@ -9,9 +9,9 @@ Status legend: `OPEN` (confirmed unowned, queued), `FIXED` (fix committed + test
 ## Summary by Severity
 
 - **P0**: 0 confirmed unowned (note: pre-existing open P0/structural items `PINNED_POLICY_DEPLOYMENTS = {}` and policy counterfactual deployability remain documented in `docs/audits/fund-recovery-register-20261203.md`).
-- **P1**: 9 unowned findings (7 FIXED, 2 OPEN; plus 1 owned finding in `packages/payment-uri/src/addresses.ts` tracked under PR #846).
+- **P1**: 9 unowned findings (8 FIXED, 1 OPEN; plus 1 owned finding in `packages/payment-uri/src/addresses.ts` tracked under PR #846).
 - **P2**: 18 unowned findings (6 FIXED, 12 OPEN; plus 2 owned findings in `packages/payment-uri` / `packages/tx-review` tracked under PR #845 / #846).
-- **P3**: 21 unowned findings (2 FIXED, 19 OPEN) + 1 owned finding (`packages/i18n/src/format.ts`).
+- **P3**: 21 unowned findings (3 FIXED, 18 OPEN) + 1 owned finding (`packages/i18n/src/format.ts`).
 
 ---
 
@@ -26,7 +26,7 @@ Status legend: `OPEN` (confirmed unowned, queued), `FIXED` (fix committed + test
 | AUD-P1-05 | FIXED (`153634d6`) | UNOWNED | `packages/core-crypto/src/stealth.ts:65-67,165-167,219-222`, `secret.ts:85-89,119-122,150-158` | Added `Uint8Array` & `isScalarBytes` checks in `checkAnnouncement`, `deriveStealthSecret`, `unsafeRevealSecret`, `parseCompressedPoint`, and guarded `parseAnnouncement` against nullish inputs. |
 | AUD-P1-06 | FIXED (`638b8f1c`) | UNOWNED | `packages/payer-sponsor/src/sponsor/service.ts:524-579` | `SponsorService.execute` acquires `{ validated: true }` breaker permit and atomically reserves worst-case gas in `LossBudget` inside `inLane`, settling on timeout/revert and releasing otherwise. |
 | AUD-P1-07 | FIXED (`426c7cf7`) | UNOWNED | `packages/relayer-guard/src/breaker.ts:184-186`, `packages/pool-relayer/src/service.ts:276-343` | Added `AcquireOptions` to `GuardedBreaker.run`; `PoolRelayerService.relayAdmitted` passes `{ validated: true }`, atomically reserves worst-case loss before broadcast, and settles on `receipt_timeout`. |
-| AUD-P1-08 | OPEN | UNOWNED | `packages/net-transport/src/request.ts:79-85`, `settings.ts:167` | `postOverTunnel` omits `host: bare` in `tls.connect` (IP-literal URLs fall back to `'localhost'` identity check); `validateRpcMode` quorum check allows duplicate hosts in >=3 URLs or trailing-dot hostnames. |
+| AUD-P1-08 | FIXED (`159e54ae`) | UNOWNED | `packages/net-transport/src/request.ts:79-86`, `settings.ts:167-170` | `postOverTunnel` now passes `host: bare` to `tls.connect` (enabling IP-SAN verification); `validateRpcMode('quorum', ...)` rejects duplicate hosts across `>=3` URLs and trailing-dot equivalence. |
 | AUD-P1-09 | OPEN | UNOWNED | `packages/scan-source/src/quorum.ts:23-43` | `createQuorumSource` lacks `assertTestnetChainId`, allows single-source coverage shrink to `[]` without error, and uses case-sensitive head hashes (`best` head pinned by existing stress test; documented). |
 | AUD-P1-OWN-01 | BLOCKED-OWNED | OWNED (PR #846) | `packages/payment-uri/src/addresses.ts:89-105` | `parseBtcAddress` splits `hrp` at first `1` without asserting `dec.prefix === hrp`. |
 
@@ -66,7 +66,7 @@ Status legend: `OPEN` (confirmed unowned, queued), `FIXED` (fix committed + test
 | AUD-P3-01 | FIXED (`153634d6`) | UNOWNED | `packages/core-crypto/src/metadata.ts:27-31,95-102` | `parseMetadata` & `tagByte` validate `instanceof Uint8Array` and fail with `GhostPayCryptoError` instead of `TypeError`. |
 | AUD-P3-02 | OPEN | UNOWNED | `packages/scan-source/src/validate.ts:139` | `setHash` uses `concatBytes(...parts)` spread, overflowing stack on ~100k+ announcements. |
 | AUD-P3-03 | FIXED (`0010ff69`) | UNOWNED | `packages/btc-payjoin/src/transport/v1-http.ts:175` | `sendOriginal` now rejects `uri.pj` containing `#` before appending query parameters. |
-| AUD-P3-04 | OPEN | UNOWNED | `packages/net-transport/src/profiles.ts:226-237` | `runProbe` ignores `opts.signal` during `t.send` (15s stall). |
+| AUD-P3-04 | FIXED (`159e54ae`) | UNOWNED | `packages/net-transport/src/profiles.ts:226-263` | `runProbe` now races `t.send` against `opts.signal`, checks synchronous abort, prevents unhandled rejections, and cleans up event listeners in `finally`. |
 | AUD-P3-05 | OPEN | UNOWNED | `packages/chain-adapters/src/registry.ts:185-189` | `verifyRegistry` omits `MAX_CODE_HEX` cap on `eth_getCode`. |
 | AUD-P3-06 | OPEN | UNOWNED | `packages/address-safety/src/text.ts:41-44` | `allowZwjEmoji: true` allows consecutive `\u200D`/`\uFE0F` and standalone `\uFE0F`. |
 | AUD-P3-07 | OPEN | UNOWNED | `apps/web/src/lib/walletDisclosure.ts:139`, `qrClassify.ts:146`, `public/ghostpay-embed-v2.js:175-182` | `JSON.parse` on `typedDataJson`; `qrClassify` omits `\u061C`/`\u180E`/`\u00AD`/tag chars; `holdPage` leaks `onKey`/`onMessage` if overlay removed externally. |
