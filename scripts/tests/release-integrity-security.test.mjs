@@ -250,6 +250,7 @@ test('6. archive attacks are rejected', async (t) => {
     ['duplicate entry', [...GOOD_ENTRIES, { name: 'ghostpay-web/index.html', data: Buffer.from('override\n') }]],
     ['case-insensitive collision', [...GOOD_ENTRIES, { name: 'ghostpay-web/Index.html', data: Buffer.from('collide\n') }]],
     ['backslash traversal', [...GOOD_ENTRIES, { name: 'ghostpay-web/..\\evil.js', data: Buffer.from('x') }]],
+    ['colon or Windows drive/ADS segment (fuzz #398)', [...GOOD_ENTRIES, { name: 'ghostpay-web/C:/file.js', data: Buffer.from('x') }]],
     ['setuid mode', [...GOOD_ENTRIES, { name: 'ghostpay-web/suid.js', data: Buffer.from('x'), mode: 0o4755 }]],
     ['sourceMappingURL in JS', [
       GOOD_ENTRIES[0], GOOD_ENTRIES[1],

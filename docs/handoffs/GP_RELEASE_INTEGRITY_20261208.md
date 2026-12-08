@@ -11,14 +11,13 @@
 | --- | --- | --- | --- | --- |
 | M0 | Refresh main/PRs, claim ownership in `docs/ai/ACTIVE_WORK.md`, open draft PR #889 | PASSED | `9ef64fae` | `docs/ai/ACTIVE_WORK.md` |
 | M1 | Security audit failing reproductions (red baseline: 51/56 subtests reproduce defects) | PASSED | `51649966` | `docs/handoffs/gp-release-integrity-20261208/m1-red-baseline.json` |
-| M2 | Implement `verify-release-core.mjs`, `verify-release.mjs`, harden existing scripts & CI tests (150/150 passing) | PASSED | `pending` | `docs/handoffs/gp-release-integrity-20261208/m2-green-baseline.json` |
-| M3 | 150,000-case deterministic seeded fuzz campaign | IN_PROGRESS | - | `docs/handoffs/gp-release-integrity-20261208/m3-fuzz-evidence.json` |
-| M4 | 1,000-op & multi-concurrency stress, fault-injection & bounded soak | PENDING | - | `docs/handoffs/gp-release-integrity-20261208/m4-stress-evidence.json` |
+| M2 | Implement `verify-release-core.mjs`, `verify-release.mjs`, harden existing scripts & CI tests (150/150 passing) | PASSED | `c9cbe052` | `docs/handoffs/gp-release-integrity-20261208/m2-green-baseline.json` |
+| M3 | 150,000-case deterministic seeded fuzz campaign (seed `20261208`; fixed colon/ADS fuzz #398 finding) | PASSED | `pending` | `docs/handoffs/gp-release-integrity-20261208/m3-fuzz-evidence.json` |
+| M4 | 1,000-op & multi-concurrency stress, fault-injection & bounded soak | IN_PROGRESS | - | `docs/handoffs/gp-release-integrity-20261208/m4-stress-evidence.json` |
 | M5 | Reproducible build verification, docs sync, QA matrix & independent review | PENDING | - | `docs/handoffs/gp-release-integrity-20261208/m5-qa-repro-evidence.json` |
 
 ## Remaining Work
 
-1. Execute 150,000-case deterministic seeded fuzz campaign (`scripts/release/fuzz-release-integrity.mjs`).
-2. Execute 1,000-op & multi-concurrency stress, fault-injection & bounded sustained soak (`scripts/release/stress-release-integrity.mjs`).
-3. Run dual isolated `repro-check.sh --head` builds and end-to-end synthetic release qualification.
-4. Refresh operator/developer docs, obtain independent read-only review, and verify CI checks.
+1. Execute 1,000-op & multi-concurrency stress, fault-injection & bounded sustained soak (`scripts/release/stress-release-integrity.mjs`).
+2. Run dual isolated `repro-check.sh --head` builds and end-to-end synthetic release qualification.
+3. Refresh operator/developer docs, obtain independent read-only review, and verify CI checks.

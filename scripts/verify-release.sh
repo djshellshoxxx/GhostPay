@@ -495,7 +495,7 @@ try:
             if mem.mode & 0o7000:
                 raise ValueError("archive contains setuid/setgid/sticky mode")
             raw_name = mem.name
-            if not raw_name or raw_name.startswith("/") or "\\" in raw_name or CTL_BIDI_RE.search(raw_name):
+            if not raw_name or raw_name.startswith("/") or "\\" in raw_name or ":" in raw_name or CTL_BIDI_RE.search(raw_name):
                 raise ValueError("archive has absolute or parent paths")
             norm = raw_name[:-1] if (mem.isdir() and raw_name.endswith("/")) else raw_name
             if not mem.isdir() and raw_name.endswith("/"):

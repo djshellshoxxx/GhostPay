@@ -280,7 +280,7 @@ for name, (kind, digest, size) in manifest_art.items():
                     if not (mem.isdir() or mem.isfile()) or mem.linkname or (mem.mode & 0o7000):
                         raise ValueError("archive contains unsafe member type or mode")
                     rn = mem.name
-                    if not rn or rn.startswith("/") or "\\" in rn or CTL_BIDI_RE.search(rn):
+                    if not rn or rn.startswith("/") or "\\" in rn or ":" in rn or CTL_BIDI_RE.search(rn):
                         raise ValueError("archive contains unsafe path")
                     norm = rn[:-1] if (mem.isdir() and rn.endswith("/")) else rn
                     parts = norm.split("/")

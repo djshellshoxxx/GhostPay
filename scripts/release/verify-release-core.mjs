@@ -147,11 +147,11 @@ export function validateArchivePath(rawPath, {
   if (BIDI_OR_CTL_RE.test(rawPath)) {
     return { ok: false, reason: 'control or bidi character in archive path' };
   }
-  if (rawPath.includes('\\')) {
-    return { ok: false, reason: 'backslash in archive path' };
+  if (rawPath.includes('\\') || rawPath.includes(':')) {
+    return { ok: false, reason: 'backslash or colon in archive path' };
   }
-  if (rawPath.startsWith('/') || /^[A-Za-z]:/.test(rawPath)) {
-    return { ok: false, reason: 'absolute or drive-qualified archive path' };
+  if (rawPath.startsWith('/')) {
+    return { ok: false, reason: 'absolute archive path' };
   }
   let clean = rawPath;
   if (clean.endsWith('/')) {
