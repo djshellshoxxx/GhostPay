@@ -25,7 +25,7 @@ export interface ParsedMetadata {
 }
 
 function tagByte(viewTag: number | Uint8Array): number {
-  const v = typeof viewTag === 'number' ? viewTag : viewTag.length === 1 ? viewTag[0] : undefined;
+  const v = typeof viewTag === 'number' ? viewTag : viewTag instanceof Uint8Array && viewTag.length === 1 ? viewTag[0] : undefined;
   if (v === undefined || !Number.isInteger(v) || v < 0 || v > 255) return fail('INVALID_VIEW_TAG');
   return v;
 }
@@ -93,7 +93,12 @@ export function buildNativeMetadata(viewTag: number | Uint8Array, netAmount: big
  * @testVector scheme1-001
  */
 export function parseMetadata(metadata: Uint8Array | string): ParsedMetadata {
-  const bytes = typeof metadata === 'string' ? strictHexToBytes(metadata, 'INVALID_METADATA') : metadata;
+  const bytes =
+    typeof metadata === 'string'
+      ? strictHexToBytes(metadata, 'INVALID_METADATA')
+      : metadata instanceof Uint8Array
+        ? metadata
+        : fail('INVALID_METADATA');
   if (bytes.length !== METADATA_LENGTH) return fail('INVALID_METADATA');
   const hex = bytesToHex(bytes);
   const selector = hex.slice(2, 10);
