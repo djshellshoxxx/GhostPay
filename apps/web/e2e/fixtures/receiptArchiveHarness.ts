@@ -40,6 +40,39 @@ const harness = {
   exportEncrypted: async (): Promise<string> => (await vault()).exportEncrypted(),
   importEncrypted: (text: string) => outcome(async () => { const v = await vault(); await v.activateImport(await v.previewImport(text)); }),
   expectedSignature: (payment: number, issuedAt?: number): string => receipt(payment, issuedAt).signature,
+  paymentFields: (payment: number, issuedAt?: number): string[] => {
+    const r = receipt(payment, issuedAt);
+    return [r.signature, r.txHash.slice(2), r.stealthAddress.slice(2), r.invoiceDigest.slice(2)];
+  },
+  archiveWithQuotaFailure: async (payment: number, issuedAt?: number): Promise<string> => {
+    const proto = IDBObjectStore.prototype;
+    const originalPut = Object.getOwnPropertyDescriptor(proto, 'put')?.value as (
+      this: IDBObjectStore,
+      value: unknown,
+      key?: IDBValidKey,
+    ) => IDBRequest<IDBValidKey>;
+    let injected = false;
+    proto.put = function (this: IDBObjectStore, value: unknown, key?: IDBValidKey) {
+      if (!injected) {
+        injected = true;
+        proto.put = originalPut;
+        const req = originalPut.call(this, value, key);
+        const tx = this.transaction;
+        Object.defineProperty(tx, 'error', {
+          value: new DOMException('Quota exceeded', 'QuotaExceededError'),
+          configurable: true,
+        });
+        tx.abort();
+        return req;
+      }
+      return originalPut.call(this, value, key);
+    };
+    try {
+      return await outcome(async () => (await vault()).archiveReceipt(receipt(payment, issuedAt), payment));
+    } finally {
+      proto.put = originalPut;
+    }
+  },
   rawStored: (): Promise<string> => new Promise((resolve, reject) => {
     const open = indexedDB.open('ghostpay-reconciliation-encrypted');
     open.onerror = () => reject(new Error('open failed'));

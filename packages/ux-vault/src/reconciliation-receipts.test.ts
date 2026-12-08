@@ -1,7 +1,7 @@
 import { verifyReceipt } from '@ghostpay/invoice-schema';
 import { describe, expect, it } from 'vitest';
 import {
-  MemoryCasStore, emptyDocument, encryptDocument, malleated, openVault, paymentOf, receiptFor, scope, storeKey,
+  MemoryCasStore, emptyDocument, encryptDocument, foreignSigningKey, malleated, openVault, paymentOf, receiptFor, scope, storeKey,
 } from './reconciliation-receipts.testutil.js';
 
 /**
@@ -292,6 +292,26 @@ describe('receipt archive: backup, import and recovery', () => {
     const before = store.data.get(storeKey);
     await expect(vault.activateImport(await vault.previewImport(backup))).rejects.toThrow(/WouldExceed/);
     expect(store.data.get(storeKey)).toBe(before);
+  });
+
+  it('an imported receipt signed by a foreign key cannot block the seller from archiving that payment', async () => {
+    const store = new MemoryCasStore();
+    const vault = await openVault(store);
+    const foreign = receiptFor(1, 1_700_000_000, { key: foreignSigningKey });
+    const seller = receiptFor(1, 1_700_000_000);
+    expect(foreign.txHash).toBe(seller.txHash);
+    expect(foreign.stealthAddress).toBe(seller.stealthAddress);
+    expect(foreign.asset).toBe(seller.asset);
+    expect(foreign.signerPublicKey).not.toBe(seller.signerPublicKey);
+
+    const backup = encryptDocument(emptyDocument({ receipts: [{ receipt: foreign, archivedAt: 1 }] }));
+    await vault.activateImport(await vault.previewImport(backup));
+    await expect(vault.archiveReceipt(seller, 2)).resolves.toBeUndefined();
+    expect((await vault.readState()).receipts).toEqual([
+      { receipt: foreign, archivedAt: 1 },
+      { receipt: seller, archivedAt: 2 },
+    ]);
+    await expect(vault.archiveReceipt(receiptFor(1, 1_700_000_060), 3)).rejects.toThrow(/duplicateArchivedReceipt/);
   });
 
   it('plaintext export contains exactly the archived, verifying receipts', async () => {

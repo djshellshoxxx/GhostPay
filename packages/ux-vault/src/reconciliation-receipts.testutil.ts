@@ -59,7 +59,11 @@ export function hex64(n: number): string {
 }
 
 /** One synthetic payment: `payment` selects tx/stealth address, `issuedAt` varies the receipt for the same payment. */
-export function receiptFor(payment: number, issuedAt = 1_700_000_000, changes: { readonly invoice?: number; readonly asset?: string; readonly chainId?: number } = {}): SignedReceipt {
+export function receiptFor(
+  payment: number,
+  issuedAt = 1_700_000_000,
+  changes: { readonly invoice?: number; readonly asset?: string; readonly chainId?: number; readonly key?: Uint8Array } = {},
+): SignedReceipt {
   return signReceipt(
     {
       invoiceDigest: hex64(changes.invoice ?? 0xb0000 + payment),
@@ -70,9 +74,12 @@ export function receiptFor(payment: number, issuedAt = 1_700_000_000, changes: {
       amountMinorUnits: String(1_000 + payment),
       issuedAt,
     },
-    signingKey,
+    changes.key ?? signingKey,
   );
 }
+
+/** A second synthetic signer, standing in for a key that is not this seller's. */
+export const foreignSigningKey = new Uint8Array(32).fill(11);
 
 /** secp256k1 group order (SEC 2). */
 const SECP256K1_N = 0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141n;
@@ -110,5 +117,5 @@ export function encryptDocument(body: unknown, options: { readonly vaultScope?: 
 export const storeKey = `${scope.sellerKeyId}:${scope.chainId}`;
 
 export function paymentOf(receipt: SignedReceipt): string {
-  return `${receipt.txHash}:${receipt.stealthAddress}:${receipt.asset}`;
+  return `${receipt.signerPublicKey}:${receipt.txHash}:${receipt.stealthAddress}:${receipt.asset}`;
 }

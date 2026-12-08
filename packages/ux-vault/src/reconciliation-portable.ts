@@ -427,10 +427,12 @@ const READ_ONLY_MESSAGE: MessageDescriptor = { key: 'error.reconciliationVault.t
 const receiptId = (receipt: SignedReceipt): string => receipt.signature;
 
 /**
- * The payment a receipt attests (chain is fixed by the vault scope). Receipts that differ only in issue time, invoice or
- * amount for one transfer would be conflicting authoritative receipts; new archives and imports keep only the first.
+ * The payment a receipt attests, scoped to its signer within this vault's chain. Receipts from one signer that differ
+ * only in issue time, invoice or amount for one transfer would be conflicting authoritative receipts, so new archives
+ * and imports keep only the first; scoping by signer prevents an imported foreign-signer receipt from blocking the seller.
  */
-const receiptPayment = (receipt: SignedReceipt): string => `${receipt.txHash}:${receipt.stealthAddress}:${receipt.asset}`;
+const receiptPayment = (receipt: SignedReceipt): string =>
+  `${receipt.signerPublicKey}:${receipt.txHash}:${receipt.stealthAddress}:${receipt.asset}`;
 
 /**
  * Backups are authenticated only by the viewing key, so their receipts are untrusted input: each must still carry a

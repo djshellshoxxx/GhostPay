@@ -7,7 +7,8 @@ import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 /**
  * Real-browser durability of the encrypted seller receipt archive: the shipped IndexedDB adapter and archive engine run
  * in the browser under test (no mocked storage). Synthetic keys only; the harness is bundled here, not shipped.
- * Not covered: storage quota exhaustion and eviction (no deterministic trigger), Firefox and WebKit (separate lanes).
+ * Covers persistent-profile restart (Chromium), full ciphertext-at-rest field checks, IndexedDB quota error mapping,
+ * concurrent tabs, and ephemeral-context isolation/recovery. Not covered: background storage eviction, Firefox/WebKit.
  */
 const HARNESS_PATH = '/__receipt-archive-harness/';
 let bundle = '';
@@ -45,7 +46,7 @@ async function open(context: BrowserContext, baseURL: string): Promise<Page> {
   return page;
 }
 
-type Method = 'archive' | 'signatures' | 'issuedAt' | 'exportEncrypted' | 'importEncrypted' | 'expectedSignature' | 'rawStored';
+type Method = 'archive' | 'archiveWithQuotaFailure' | 'signatures' | 'issuedAt' | 'exportEncrypted' | 'importEncrypted' | 'expectedSignature' | 'paymentFields' | 'rawStored';
 function h<T>(page: Page, method: Method, ...args: unknown[]): Promise<T> {
   return page.evaluate(
     ([name, values]) => (window as unknown as { receiptHarness: Record<string, (...a: unknown[]) => unknown> }).receiptHarness[name]!(...values),
@@ -67,7 +68,9 @@ test('archived receipts survive reload and full browser restart, and stay cipher
     expect(committed).toHaveLength(20);
     const raw = await h<string>(page, 'rawStored');
     expect(raw).toContain('ghostpay-reconciliation');
-    for (const signature of committed) expect(raw).not.toContain(signature);
+    for (let payment = 1; payment <= 20; payment++) {
+      for (const field of await h<string[]>(page, 'paymentFields', payment)) expect(raw).not.toContain(field);
+    }
 
     await page.reload();
     await expect(page.locator('body')).toHaveAttribute('data-ready', 'true');
@@ -141,4 +144,46 @@ test('encrypted backup restores into a fresh browser profile without duplicates 
   expect(await h(to, 'importEncrypted', tampered)).not.toBe('ok');
   expect(await h(to, 'signatures')).toEqual(committed);
   await fresh.close();
+});
+
+test('IndexedDB QuotaExceededError aborts without losing prior receipts and recovers on retry', async ({ browser, baseURL }) => {
+  const context = await browser.newContext({ serviceWorkers: 'block' });
+  await serveHarness(context);
+  const page = await open(context, baseURL!);
+  for (let payment = 1; payment <= 5; payment++) expect(await h(page, 'archive', payment)).toBe('ok');
+  const before = await h<string[]>(page, 'signatures');
+
+  const error = await h<string>(page, 'archiveWithQuotaFailure', 6);
+  expect(error).toMatch(/storage is full|encryptedReconciliationStorageIsFull/i);
+  expect(await h<string[]>(page, 'signatures')).toEqual(before);
+
+  await page.reload();
+  await expect(page.locator('body')).toHaveAttribute('data-ready', 'true');
+  expect(await h<string[]>(page, 'signatures')).toEqual(before);
+  expect(await h<string>(page, 'archive', 6)).toBe('ok');
+  expect(await h<string[]>(page, 'signatures')).toHaveLength(6);
+  await context.close();
+});
+
+test('ephemeral profile retains receipts across reload until close and recovers via encrypted backup', async ({ browser, baseURL }) => {
+  const ephemeral = await browser.newContext({ serviceWorkers: 'block' });
+  await serveHarness(ephemeral);
+  const tab1 = await open(ephemeral, baseURL!);
+  const tab2 = await open(ephemeral, baseURL!);
+  expect(await h(tab1, 'archive', 1)).toBe('ok');
+  expect(await h(tab2, 'archive', 2)).toBe('ok');
+  await tab1.reload();
+  await expect(tab1.locator('body')).toHaveAttribute('data-ready', 'true');
+  const committed = await h<string[]>(tab1, 'signatures');
+  expect(committed).toHaveLength(2);
+  const backup = await h<string>(tab1, 'exportEncrypted');
+  await ephemeral.close();
+
+  const next = await browser.newContext({ serviceWorkers: 'block' });
+  await serveHarness(next);
+  const restored = await open(next, baseURL!);
+  expect(await h<string[]>(restored, 'signatures')).toEqual([]);
+  expect(await h<string>(restored, 'importEncrypted', backup)).toBe('ok');
+  expect(await h<string[]>(restored, 'signatures')).toEqual(committed);
+  await next.close();
 });

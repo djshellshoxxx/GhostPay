@@ -5808,10 +5808,13 @@ Worker: Antigravity (receipt-history mission, isolated worktree). Branch `p12-du
 the encrypted reconciliation vault, not the dormant P12 selective-disclosure package (#831/#861 untouched).
 Owned paths: receipt-archive hunks of `packages/ux-vault/src/reconciliation-portable.ts` (`archiveReceipt`, receipt
 merge in `mergeImport`, `previewImport`/`activateImport` receipt checks, `exportReceipts`), new
-`packages/ux-vault/src/reconciliation-receipts*.test.ts`, new `docs/handoffs/RECEIPT_ARCHIVE_DURABILITY_20261208.md`,
-new `apps/web/e2e/receipt-archive-durability.spec.ts` and `apps/web/e2e/fixtures/receiptArchiveHarness.ts`, the
+`packages/ux-vault/src/reconciliation-receipts*{.test,.testutil}.ts`, new
+`docs/handoffs/RECEIPT_ARCHIVE_DURABILITY_20261208.md` and `docs/handoffs/RECEIPT_ARCHIVE_CONTINUATION_PROMPT_20261208.md`,
+new `apps/web/src/components/ReceiptPanel.archive.durability.test.tsx`, new
+`apps/web/e2e/receipt-archive-durability.spec.ts` and `apps/web/e2e/fixtures/receiptArchiveHarness.ts`, the
 capacity-filler hunk of `apps/web/src/lib/reconciliationVault.invoices.test.ts` and the preview assertion in
-`apps/web/src/lib/reconciliationVault.test.ts`, and this entry. Not touched: `apps/web/src/components/ReceiptPanel.tsx` and `apps/web/src/lib/reconciliationVault.ts`
+`apps/web/src/lib/reconciliationVault.test.ts`, and this entry. Not touched: `apps/web/src/components/ReceiptPanel.tsx`,
+`apps/web/src/components/ReceiptPanel.archive.regeneration.test.tsx`, and `apps/web/src/lib/reconciliationVault.ts`
 (open #818/#821), `ReconciliationLedger.tsx` (#840/#841), confidential-contract event-log work (#414), stopped products.
 #840 (owner decision, do not merge) edits other hunks of the same portable file; reconcile at integration.
 Acceptance: test-first regressions for idempotent archive without rewrite, single archived receipt per payment,
