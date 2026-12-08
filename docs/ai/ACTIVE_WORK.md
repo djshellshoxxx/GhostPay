@@ -5800,3 +5800,11 @@ in `apps/web/src/lib/wallet.disclosure.test.ts`, and this claim.
 Acceptance: a cancelled connection dispatches no further provider reads after the
 chain switch or its first verification read. A live connection still verifies the
 switch and selected account. Test with a local mock provider.
+
+## scan-source quorum bounds, coverage shrink & setHash stack fix (AUD-P1-09, AUD-P3-02) — 2026-12-08
+
+Worker: Antigravity independent-audit. Branch: `fix/audit-scan-source-quorum-sethash`.
+Base: `c421830afb2082118ca07a249b7d805ab302dc95`.
+Owned paths: `packages/scan-source/src/{quorum,validate}.ts`,
+`packages/scan-source/src/quorum.audit-regressions.test.ts`, and this claim.
+Acceptance: `createQuorumSource` enforces testnet chainId, block range bounds, fails closed with `OUT_OF_RANGE` / `SOURCE_DISAGREE` on lagging or shrunk coverages, compares head hashes case-insensitively, and `setHash` hashes >=140k announcements without call-stack overflow.
