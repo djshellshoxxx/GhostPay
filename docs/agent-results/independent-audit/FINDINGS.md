@@ -10,8 +10,8 @@ Status legend: `OPEN` (confirmed unowned, queued), `FIXED` (fix committed + test
 
 - **P0**: 0 confirmed unowned (note: pre-existing open P0/structural items `PINNED_POLICY_DEPLOYMENTS = {}` and policy counterfactual deployability remain documented in `docs/audits/fund-recovery-register-20261203.md`).
 - **P1**: 9 unowned findings (9 FIXED, 0 OPEN; plus 1 owned finding in `packages/payment-uri/src/addresses.ts` tracked under PR #846).
-- **P2**: 18 unowned findings (7 FIXED, 11 OPEN; plus 2 owned findings in `packages/payment-uri` / `packages/tx-review` tracked under PR #845 / #846).
-- **P3**: 21 unowned findings (4 FIXED, 17 OPEN) + 1 owned finding (`packages/i18n/src/format.ts`).
+- **P2**: 18 unowned findings (10 FIXED, 8 OPEN; plus 2 owned findings in `packages/payment-uri` / `packages/tx-review` tracked under PR #845 / #846).
+- **P3**: 21 unowned findings (7 FIXED, 14 OPEN) + 1 owned finding (`packages/i18n/src/format.ts`).
 
 ---
 
@@ -44,9 +44,9 @@ Status legend: `OPEN` (confirmed unowned, queued), `FIXED` (fix committed + test
 | AUD-P2-06 | FIXED (`426c7cf7`) | UNOWNED | `packages/pool-relayer/src/service.ts:107-108,259-274` | `probeTimeoutMs` defaults to `receiptTimeoutMs + 60_000`; `liveGasPrice`/`liveTs` re-validated inside `this.lane`; throwing `verifyProof` maps to `400 invalid_proof`. |
 | AUD-P2-07 | OPEN | UNOWNED | `apps/relayer/src/metrics.ts:101,108-119` | `Metrics.render` interleaves `integers`/`histograms` series across `Map` insertion order, violating Prometheus exposition rules. |
 | AUD-P2-08 | FIXED (`974fd605`) | UNOWNED | `packages/pir-two-server/src/client.ts:41-102`, `http.ts:23-107` | `parseUrl` walks trailing dots linearly and rejects empty hosts (`https://.`); `createHttpLink` rejects creds/authority `@`/query/hash; `http.ts` returns HTTP 400 on malformed `req.url`, settles `readBody` on abort/incomplete close, and sets server timeouts. |
-| AUD-P2-09 | OPEN | UNOWNED | `apps/web/src/lib/useInvoiceDraft.ts:39-57,87-102` | Async `resume()` race can resurrect deleted/other-seller draft; `slot`/`session` change misses full state reset. |
-| AUD-P2-10 | OPEN | UNOWNED | `apps/web/src/lib/sanitize.ts:7,17-26` | `sanitizeDisplayText` omits `Default_Ignorable_Code_Point`, control chars (`\p{Cc}`), `\p{Cs}`, and NFC normalization. |
-| AUD-P2-11 | OPEN | UNOWNED | `apps/web/public/ghostpay-embed-v2.js:148-157,267` | `say` dereferences `el.parentNode` without null check, dropping `ghostpay:done` when button detaches. |
+| AUD-P2-09 | FIXED (`54046998`) | UNOWNED | `apps/web/src/lib/useInvoiceDraft.ts:39-121` | Added `resumeSeq`/`slotRef`/`prevSlot` stale guards on async `resume()` settlement/rejection and reset form state when `slot` changes. |
+| AUD-P2-10 | FIXED (`54046998`) | UNOWNED | `apps/web/src/lib/sanitize.ts:7-28` | Extended `INVISIBLE` with `Default_Ignorable_Code_Point`, non-tab/LF controls (`\p{Cc}` incl. `\r`), and `\p{Cs}` lone surrogates before `.normalize('NFC')`. |
+| AUD-P2-11 | FIXED (`54046998`) | UNOWNED | `apps/web/public/ghostpay-embed-v2.js:148-158,270` | `say()` returns early when `!el || !el.parentNode`, preventing `TypeError` from dropping `ghostpay:done` events on detached buttons. |
 | AUD-P2-12 | DOC-ONLY | UNOWNED | `apps/web/src/features/policy/withdrawalState.ts:17,93,209` | `MAX_PAGES = 50` hard-bricks policy withdrawal scan >50,000 blocks from `deploymentStartBlock` (experimental default-off feature; architecture change logged in `SECURITY.md`). |
 | AUD-P2-13 | OPEN | UNOWNED | `packages/address-safety/src/address.ts:52` | `parseStrictAddress` rejects valid EIP-55 addresses whose checksum happens to be all-uppercase (e.g., `0x...000A`). |
 | AUD-P2-14 | OPEN | UNOWNED | `packages/address-safety/src/meta.ts:57-61` | `payeeTrust` checks `!inv.signatureValid` (fails open on truthy non-boolean strings) and omits input guards. |
@@ -69,9 +69,9 @@ Status legend: `OPEN` (confirmed unowned, queued), `FIXED` (fix committed + test
 | AUD-P3-04 | FIXED (`159e54ae`) | UNOWNED | `packages/net-transport/src/profiles.ts:226-263` | `runProbe` now races `t.send` against `opts.signal`, checks synchronous abort, prevents unhandled rejections, and cleans up event listeners in `finally`. |
 | AUD-P3-05 | OPEN | UNOWNED | `packages/chain-adapters/src/registry.ts:185-189` | `verifyRegistry` omits `MAX_CODE_HEX` cap on `eth_getCode`. |
 | AUD-P3-06 | OPEN | UNOWNED | `packages/address-safety/src/text.ts:41-44` | `allowZwjEmoji: true` allows consecutive `\u200D`/`\uFE0F` and standalone `\uFE0F`. |
-| AUD-P3-07 | OPEN | UNOWNED | `apps/web/src/lib/walletDisclosure.ts:139`, `qrClassify.ts:146`, `public/ghostpay-embed-v2.js:175-182` | `JSON.parse` on `typedDataJson`; `qrClassify` omits `\u061C`/`\u180E`/`\u00AD`/tag chars; `holdPage` leaks `onKey`/`onMessage` if overlay removed externally. |
-| AUD-P3-08 | OPEN | UNOWNED | `apps/web/src/features/policy/withdrawalState.ts:125-130`, `guard.ts:19-65` | Raw hex string comparison on `blockNumber`/`logIndex`; `fetchAccountEvents` unsorted. |
-| AUD-P3-09 | OPEN | UNOWNED | `apps/web/scripts/embed-sri.mjs:10-25` | `emitEmbedSri` omits `ghostpay-embed-v2.js` (unwired manual script). |
+| AUD-P3-07 | FIXED (`54046998`) | UNOWNED | `apps/web/src/lib/walletDisclosure.ts:132-227`, `qrClassify.ts:146`, `public/ghostpay-embed-v2.js:161-189,227-244,321` | Replaced raw `JSON.parse` with `parseSafeTypedDataJson`; added `\u00AD\u061C\u180E` & tag chars to `FORBIDDEN_CHARS`; made `teardown` idempotent and wired to `holdPage`/`releaseHeld`. |
+| AUD-P3-08 | FIXED (`54046998`) | UNOWNED | `apps/web/src/features/policy/withdrawalState.ts:23-24,127-132`, `guard.ts:23-71` | Replaced raw hex string comparisons with numeric `sameQty`; sorted `fetchAccountEvents` by `(block, logIndex)`. |
+| AUD-P3-09 | FIXED (`54046998`) | UNOWNED | `apps/web/scripts/embed-sri.mjs:10-34`, `embed-sri.d.mts` | `emitEmbedSri` emits content-addressed `v2` SRI artifact + `_headers` rule when `ghostpay-embed-v2.js` exists, preserving `v1`-only schema when absent. |
 | AUD-P3-10 | OPEN | UNOWNED | `apps/relayer/src/{abuse,clientip,metricsServer}.ts` | `destinationMax: 0` inserts empty LRU entries; `normalizeIp` misses hex `::ffff:xxxx:yyyy`; `metricsServer` fails on `?query`. |
 | AUD-P3-11 | OPEN | UNOWNED | `packages/ops-monitor/src/{w2,w6}.ts` | `w6` compares `eth_chainId` hex string case-sensitively; `w2` classifies RPC transport errors as `page`. |
 | AUD-P3-12 | OPEN | UNOWNED | `packages/external-pools/src/vault.ts:191-195,228,237` | `Vault.derive` leaves passphrase bytes unwiped; `create`/`open` miss `v.lock()` on error. |
