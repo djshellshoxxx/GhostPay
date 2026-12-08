@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import axe from 'axe-core';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ShieldedPoolDisclosure } from './ShieldedPoolDisclosure';
@@ -55,5 +56,11 @@ describe('ZK13 dormant ShieldedPoolDisclosure', () => {
     expect(submit.disabled).toBe(false);
     fireEvent.click(submit);
     expect(onAck).toHaveBeenCalledWith('SP-RQ');
+  });
+
+  it('passes axe-core accessibility rules in small-crowd warning state', async () => {
+    const { container } = render(<ShieldedPoolDisclosure method="SP-PAY" crowdDeposits={3} minCrowd={50} />);
+    const results = await axe.run(container, { rules: { 'color-contrast': { enabled: false } } });
+    expect(results.violations).toEqual([]);
   });
 });
