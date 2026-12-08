@@ -279,12 +279,34 @@ export async function prove(req: ProveRequest, opts: ProverOptions = {}): Promis
  * @returns False for an invalid proof or any engine error (fail closed).
  */
 export async function verify(kind: CircuitKind, vkey: unknown, proof: Groth16Proof, publicSignals: readonly string[], opts: ProverOptions = {}): Promise<boolean> {
-  if (publicSignals.length !== PUBLIC_SIGNAL_COUNT[kind]) return false;
+  // Everything runs inside try, so hostile input (throwing getters, proxies) fails closed. The caller's signals and
+  // proof are copied once, then only the copies are checked and passed to the engine: mutating the originals while
+  // the engine loads cannot deliver an unchecked value (no check-then-use across the await).
+  // Public signals use the scalar field; proof coordinates use the base field (see isProof).
   try {
-    return await (opts.engine ?? snarkjsEngine).verify(vkey, publicSignals, proof);
+    const engine = opts.engine ?? snarkjsEngine;
+    if (kind !== 'withdraw' && kind !== 'commitment') return false;
+    const signals: unknown = Array.isArray(publicSignals) ? Array.from(publicSignals as readonly unknown[]) : undefined;
+    const owned = copyProof(proof);
+    if (owned === undefined || !isDecimalVector(signals, PUBLIC_SIGNAL_COUNT[kind], SCALAR_FIELD) || !isProof(owned)) return false;
+    return (await engine.verify(vkey, signals, owned)) === true;
   } catch {
     return false;
   }
+}
+
+/** One read of each proof field, copied into fresh arrays; shape and range are checked afterwards by isProof. */
+function copyProof(p: unknown): Record<string, unknown> | undefined {
+  if (typeof p !== 'object' || p === null) return undefined;
+  const { pi_a, pi_b, pi_c, protocol, curve } = p as Record<string, unknown>;
+  if (!Array.isArray(pi_a) || !Array.isArray(pi_b) || !Array.isArray(pi_c)) return undefined;
+  return {
+    pi_a: Array.from(pi_a as unknown[]),
+    pi_b: Array.from(pi_b as unknown[], (row) => (Array.isArray(row) ? Array.from(row as unknown[]) : row)),
+    pi_c: Array.from(pi_c as unknown[]),
+    ...(protocol === undefined ? {} : { protocol }),
+    ...(curve === undefined ? {} : { curve }),
+  };
 }
 
 /** Message protocol for the Web Worker entry (`worker.ts`). */
