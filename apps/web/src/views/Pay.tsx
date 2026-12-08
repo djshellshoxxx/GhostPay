@@ -34,9 +34,15 @@ import {
   type PayContext,
 } from '../lib/pay';
 import { verifyManifestForFlow } from '../lib/manifest';
+import {
+  approvalGenerationKey,
+  clearAllApprovalGenerations,
+  readApprovalGeneration,
+  recordApprovalGeneration,
+} from '../lib/approvalGeneration';
 import { PaymentProofQr } from '../components/PaymentRequestQr';
 import { PrintBillButton } from '../components/PrintableBill';
-import { PermitRejectedError, PostBroadcastError, buildReceipt, classifyPayerPermit, grantApproval, planApproval, preparePayment, revokeApproval, sendPayment, type ApprovalPlan, type Runtime, type SubmitResult } from '../lib/payExec';
+import { PermitRejectedError, PostBroadcastError, buildReceipt, classifyPayerPermit, grantApproval, planApproval, preparePayment, previousCheckoutApproval, revokeApproval, sendPayment, type ApprovalPlan, type CheckoutApproval, type Runtime, type SubmitResult } from '../lib/payExec';
 import { TransactionOutcomeError, approvedPaymentOutcome, type TransactionOutcome } from '../lib/transactionOutcome';
 import { DUPLICATE_ATTEMPT_MESSAGE, readAttempts, withAttemptJournal, type AttemptStorage } from '../lib/duplicateAttemptJournal';
 import type { MessageKey } from '../i18n/catalog';
@@ -191,6 +197,13 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
   const [unlocking, setUnlocking] = useState(false);
   const [phase, setPhase] = useState<Phase>('input');
   const [useDelay, setUseDelay] = useState(false);
+  // Operation locks & monotonic revisions fence overlapping Prepare / Send / Revoke operations (M01 / 4421aadf86).
+  const revoking = useRef(false);
+  const preparing = useRef(false);
+  const sending = useRef(false);
+  const preparingRevision = useRef(0);
+  const sendingRevision = useRef(0);
+  const revokingRevision = useRef(0);
   const [useBuffer, setUseBuffer] = useState(false);
   const [bufferQuote, setBufferQuote] = useState<BufferQuote | undefined>(undefined);
   // Spec 04: after a signed permit was refused, the next (user-pressed) Prepare uses a one-time approval.
@@ -232,7 +245,7 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
   const receiptImportRevision = useRef(0);
   // Remounts the uncontrolled receipt file input, so a file picked for one wallet is not kept for the next.
   const [receiptFileGeneration, setReceiptFileGeneration] = useState(0);
-  const [approval, setApproval] = useState<ApprovalPlan | undefined>(undefined);
+  const [approval, setApproval] = useState<CheckoutApproval | undefined>(undefined);
   const [approvalHash, setApprovalHash] = useState<string | undefined>(undefined);
   const [paymentMayHaveBeenSent, setPaymentMayHaveBeenSent] = useState(false);
   const [granted, setGranted] = useState<bigint | undefined>(undefined);
@@ -460,6 +473,12 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
       setRequestedInvoice(parsed.invoice);
     }
     flowRevision.current++;
+    preparingRevision.current += 1;
+    sendingRevision.current += 1;
+    revokingRevision.current += 1;
+    preparing.current = false;
+    sending.current = false;
+    revoking.current = false;
     scheduler.current?.cancel();
     setWallet(undefined);
     setWallets(undefined);
@@ -494,6 +513,7 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
     invalidateInvoiceQr(); // Keep the explicitly preserved QR text area; revoke its parsed preview and work.
     setPaste('');
     if (parsed?.encrypted === true || parsed?.passphraseProtected === true) {
+      clearAllApprovalGenerations();
       setParsed(undefined);
       setCtx(undefined);
       setInvoicePassphrase('');
@@ -554,11 +574,13 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
       throw new Error('The invoice changed. Review it again before continuing.');
     }
   };
+  // The saved settings under which the current PayContext (`ctx`) was verified on-chain.
+  const contextSettings = useRef(app.settings);
   // A newer check or a connection loss supersedes an in-flight chain verification.
   const reviewRequest = useRef(0);
   const refreshContext = useCallback(async (): Promise<PayContext | undefined> => {
     const request = ++reviewRequest.current;
-    const { parsed: p, manifest: m } = latest.current;
+    const { parsed: p, manifest: m, settings: settingsAtStart, session: sessionAtStart } = latest.current;
     if (p === undefined || m === undefined || !supportsInvoice(p.invoice, latest.current.supportedOnly)) {
       setCtx(undefined);
       return undefined;
@@ -572,7 +594,17 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
       return undefined;
     }
     const revision = flowRevision.current;
-    const current = (): boolean => mounted.current && reviewRequest.current === request && browserOnline() && flowRevision.current === revision && latest.current.parsed === p && latest.current.manifest === m && supportsInvoice(p.invoice, latest.current.supportedOnly);
+    const current = (): boolean => (
+      mounted.current &&
+      reviewRequest.current === request &&
+      browserOnline() &&
+      flowRevision.current === revision &&
+      latest.current.parsed === p &&
+      latest.current.manifest === m &&
+      latest.current.settings === settingsAtStart &&
+      latest.current.session === sessionAtStart &&
+      supportsInvoice(p.invoice, latest.current.supportedOnly)
+    );
     const now = Math.floor(services.nowMs() / 1000);
     const fresh = reviewInvoice(p, now, m);
     if (fresh.blockers.length > 0) {
@@ -595,6 +627,7 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
       const c = await createPayContext(fresh, rpc, { nowSeconds: now });
       if (!current()) return undefined;
       contextLosses.current = connectionLosses.current;
+      contextSettings.current = settingsAtStart;
       setCtx(c);
       setCtxError(undefined);
       return c;
@@ -663,10 +696,14 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
     const terminal = parsed !== undefined && terminalFor.current === parsed.invoice;
     if (!terminal && (phase === 'waiting' || phase === 'ready' || phase === 'prepared')) {
       if (phase === 'waiting') scheduler.current?.cancel();
+      preparingRevision.current += 1;
+      preparing.current = false;
       setBuilt(undefined);
       setBuiltFor(undefined);
       setBuiltForContext(undefined);
-      setApproval(undefined);
+      // Keep only an approval generation from a verified revoke (bug hunt #5): re-preparing re-reads chain allowance
+      // and retains the generation for the same wallet/invoice/token/spender without treating it as already approved.
+      setApproval((a) => (a?.generation === undefined ? undefined : { ...a, have: 0n, required: true }));
       setPhase('review');
       setError((current) => current ?? { key: 'pay.error.reviewChanged' });
     }
@@ -711,11 +748,23 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
   const isErc20 = parsed !== undefined && parsed.invoice.token !== 'native';
 
   const refreshBuffer = useCallback(async (sweep?: SweepSimulation): Promise<BufferQuote | undefined> => {
-    if (chainId === undefined) return undefined;
+    if (chainId === undefined || !browserOnline()) return undefined;
     const revision = flowRevision.current;
+    const lossesAtStart = connectionLosses.current;
+    const settingsAtStart = latest.current.settings;
+    const sessionAtStart = latest.current.session;
     const invoice = latest.current.parsed?.invoice;
+    const isCurrentBuffer = (): boolean => (
+      mounted.current &&
+      browserOnline() &&
+      connectionLosses.current === lossesAtStart &&
+      flowRevision.current === revision &&
+      latest.current.parsed?.invoice === invoice &&
+      latest.current.settings === settingsAtStart &&
+      latest.current.session === sessionAtStart
+    );
     const rpc = await app.getRpc(chainId);
-    if (flowRevision.current !== revision || latest.current.parsed?.invoice !== invoice) return undefined;
+    if (!isCurrentBuffer()) return undefined;
     if (rpc === undefined) {
       setError({ key: 'error.pay.aGasBufferNeedsAnRPCForThisChainTo' });
       return undefined;
@@ -724,11 +773,11 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
       if (invoice === undefined) return undefined;
       // ADR-0023: a v2 invoice's seller policy bounds (or declines) the buffer before it is shown or built.
       const q = applyBufferPolicy(await quoteBuffer(rpc, Math.floor(services.nowMs() / 1000), sweep), invoice);
-      if (flowRevision.current !== revision || latest.current.parsed?.invoice !== invoice) return undefined;
+      if (!isCurrentBuffer()) return undefined;
       setBufferQuote(q);
       return q;
     } catch (e) {
-      if (flowRevision.current !== revision || latest.current.parsed?.invoice !== invoice) return undefined;
+      if (!isCurrentBuffer()) return undefined;
       setError(captureUserMessage(e));
       return undefined;
     }
@@ -857,9 +906,11 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
   };
 
   const startWaiting = (): void => {
-    if (parsed === undefined) return;
+    if (parsed === undefined || !browserOnline() || revoking.current || preparing.current || sending.current) return;
     const revision = flowRevision.current;
     const invoice = parsed.invoice;
+    const settingsAtStart = latest.current.settings;
+    const sessionAtStart = latest.current.session;
     setError(undefined);
     try {
       const { delayMinSec, delayMaxSec } = app.settings;
@@ -879,15 +930,40 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
       announce({ key: 'pay.announce.scheduled' });
       let handled = false;
       s.subscribe((snap) => {
-        if (flowRevision.current !== revision || latest.current.parsed?.invoice !== invoice) return;
+        if (
+          !mounted.current ||
+          flowRevision.current !== revision ||
+          latest.current.parsed?.invoice !== invoice ||
+          latest.current.settings !== settingsAtStart ||
+          latest.current.session !== sessionAtStart
+        ) {
+          if (snap.status === 'waiting') s.cancel();
+          return;
+        }
         setSchedule(snap);
         if (handled || snap.status === 'waiting') return;
         handled = true;
         if (snap.status === 'ready') {
           void (async () => {
+            if (!browserOnline()) {
+              setPhase('review');
+              setError({ key: 'pay.offlineCheck' });
+              return;
+            }
             // Revalidate expiry, quote, chain support and amounts at the due time before anything else happens.
             const c = await refreshRef.current();
-            if (flowRevision.current !== revision || latest.current.parsed?.invoice !== invoice) return;
+            if (
+              !mounted.current ||
+              flowRevision.current !== revision ||
+              latest.current.parsed?.invoice !== invoice ||
+              latest.current.settings !== settingsAtStart ||
+              latest.current.session !== sessionAtStart
+            ) return;
+            if (!browserOnline()) {
+              setPhase('review');
+              setError({ key: 'pay.offlineCheck' });
+              return;
+            }
             if (c === undefined) {
               setPhase('review');
               setError({ key: 'pay.error.reviewChanged' });
@@ -910,15 +986,25 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
   };
 
   const onContinue = (): void => {
+    if (!browserOnline() || revoking.current || preparing.current || sending.current) return;
     const revision = flowRevision.current;
     const invoice = parsed?.invoice;
+    const settingsAtStart = latest.current.settings;
+    const sessionAtStart = latest.current.session;
     if (invoice !== undefined && terminalFor.current === invoice) return;
     setError(undefined);
     if (useDelay) startWaiting();
     else {
       void (async () => {
         const c = await refreshRef.current();
-        if (flowRevision.current !== revision || latest.current.parsed?.invoice !== invoice) return;
+        if (
+          !mounted.current ||
+          flowRevision.current !== revision ||
+          latest.current.parsed?.invoice !== invoice ||
+          latest.current.settings !== settingsAtStart ||
+          latest.current.session !== sessionAtStart ||
+          !browserOnline()
+        ) return;
         if (c === undefined) {
           setError({ key: 'pay.error.reviewChanged' });
           return;
@@ -930,10 +1016,11 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
 
   const onFindWallets = (): void => {
     const revision = flowRevision.current;
+    const sessionAtStart = latest.current.session;
     void services.discoverWallets().then((found) => {
-      if (flowRevision.current === revision) setWallets(found);
+      if (mounted.current && flowRevision.current === revision && latest.current.session === sessionAtStart) setWallets(found);
     }, () => {
-      if (flowRevision.current === revision) setWallets([]);
+      if (mounted.current && flowRevision.current === revision && latest.current.session === sessionAtStart) setWallets([]);
     });
   };
   useEffect(() => {
@@ -993,28 +1080,39 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
 
   const onPrepare = (): void => {
     if (wallet === undefined || ctx === undefined || parsed === undefined || ctx.review.invoice !== parsed.invoice) return;
+    if (revoking.current || preparing.current || sending.current) return;
     if (requestedInvoice === parsed.invoice) return;
     const revision = flowRevision.current;
+    const opRevision = ++preparingRevision.current;
     let privacyScope;
     try { privacyScope = walletPrivacy.capture(); } catch { return; }
     const sessionGuard = privacyScope.assertCurrent;
     const invoice = parsed.invoice;
-    const isCurrent = (): boolean => viewMatches(privacyScope) && flowRevision.current === revision && latest.current.parsed?.invoice === invoice && latest.current.ctx?.review.invoice === invoice;
+    const isCurrent = (): boolean => preparingRevision.current === opRevision && viewMatches(privacyScope) && flowRevision.current === revision && latest.current.parsed?.invoice === invoice && latest.current.ctx?.review.invoice === invoice;
     const connection = captureConnection();
     const guard = (): void => {
       connection.assert();
       sessionGuard();
       assertCurrentInvoice(revision, invoice);
       assertSameSettings();
-      if (!viewMatches()) throw new Error('The wallet or session changed. Review again before continuing.');
+      if (!viewMatches() || preparingRevision.current !== opRevision) throw new Error('The wallet or session changed. Review again before continuing.');
     };
     const scopedStatus = (message: string, outcome?: TransactionOutcome): void => { if (isCurrent()) setStatus(outcome?.message ?? message); };
+    preparing.current = true;
     setError(undefined);
     setPhase('busy');
     void (async () => {
       try {
         const rt = await runtime();
         guard();
+        if (contextSettings.current !== app.settings || reviewedSettings.current !== app.settings) {
+          const checked = manifest === undefined ? undefined : await verifyManifestForFlow(manifest, rt.rpc);
+          if (checked?.status !== 'loaded') throw new UserFacingError(checked?.status === 'invalid' ? checked.reason : { key: 'pay.error.noManifest' });
+          if (reviewInvoice(parsed, rt.nowSeconds(), checked).blockers.length > 0) {
+            throw new UserFacingError({ key: 'pay.error.reviewChanged' });
+          }
+          guard();
+        }
         let buffer: BufferQuote | undefined;
         // Never carry an opt-in into an invoice whose seller policy declines a buffer (ADR-0023).
         if (useBuffer && isErc20 && bufferOffered(invoice)) {
@@ -1025,6 +1123,7 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
           if (buffer === undefined) throw new Error('buffer');
         }
         const tk = ctx.review.token;
+        const previous = previousCheckoutApproval(approval, wallet, ctx, tk?.address);
         let permit = tk?.config?.permit === true && buffer === undefined && !permitDeclined;
         if (permit) {
           const state = await classifyPayerPermit(ctx, wallet, rt);
@@ -1043,9 +1142,28 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
         }
         const b = await preparePayment(wallet, ctx, { usePermit: permit, ...(buffer === undefined ? {} : { buffer }) }, rt, scopedStatus, guard);
         guard();
-        setApproval(plan);
-        setGranted(undefined);
-        setApprovalHash(undefined);
+        let generation = previous?.generation;
+        if (generation === undefined && plan !== undefined) {
+          const genKey = approvalGenerationKey(
+            ctx.chain.chainId,
+            wallet.account,
+            bytesToHex(invoiceDigest(invoice)),
+            plan.token,
+            plan.spender,
+          );
+          generation = readApprovalGeneration(genKey);
+        }
+        setApproval(plan === undefined ? undefined : {
+          ...plan,
+          wallet,
+          invoice,
+          ...(generation === undefined ? {} : { generation }),
+        });
+        const kept = plan !== undefined && granted !== undefined && previous !== undefined && plan.have >= granted;
+        if (!kept) {
+          setGranted(undefined);
+          setApprovalHash(undefined);
+        }
         if (!mounted.current) return;
         // Advisory only: nothing here may throw into the payment flow.
         let notice: DestinationNotice | undefined;
@@ -1070,28 +1188,44 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
         if (e instanceof PermitRejectedError) setPermitDeclined(true);
         if (!(e instanceof Error && e.message === 'buffer')) setError(captureUserMessage(e));
         setPhase('ready');
+      } finally {
+        if (preparingRevision.current === opRevision) preparing.current = false;
       }
     })();
   };
 
   const onSend = (): void => {
     if (wallet === undefined || ctx === undefined || built === undefined || parsed === undefined || ctx.review.invoice !== parsed.invoice || builtFor !== parsed.invoice || builtForContext !== ctx) return;
+    if (revoking.current || preparing.current || sending.current) return;
+    const tokenAddress = ctx.review.token?.address;
+    if (
+      tokenAddress !== undefined &&
+      tokenAddress !== 'native' &&
+      approval !== undefined &&
+      (previousCheckoutApproval(approval, wallet, ctx, tokenAddress) !== approval ||
+        approval.need !== ctx.request.grossAmount)
+    ) {
+      setError({ key: 'pay.error.reviewChanged' });
+      return;
+    }
     const revision = flowRevision.current;
+    const opRevision = ++sendingRevision.current;
     let privacyScope;
     try { privacyScope = walletPrivacy.capture(); } catch { return; }
     const sessionGuard = privacyScope.assertCurrent;
     const invoice = parsed.invoice;
-    const isCurrent = (): boolean => viewMatches(privacyScope) && flowRevision.current === revision && latest.current.parsed?.invoice === invoice && latest.current.ctx === ctx && latest.current.built === built && latest.current.builtFor === invoice && latest.current.builtForContext === ctx;
+    const isCurrent = (): boolean => sendingRevision.current === opRevision && viewMatches(privacyScope) && flowRevision.current === revision && latest.current.parsed?.invoice === invoice && latest.current.ctx === ctx && latest.current.built === built && latest.current.builtFor === invoice && latest.current.builtForContext === ctx;
     const connection = captureConnection();
     const guard = (): void => {
       connection.assert();
       sessionGuard();
       assertCurrentInvoice(revision, invoice);
       assertSameSettings();
-      if (!viewMatches()) throw new Error('The wallet or session changed. Review again before continuing.');
+      if (!viewMatches() || sendingRevision.current !== opRevision) throw new Error('The wallet or session changed. Review again before continuing.');
       if (latest.current.built !== built || latest.current.builtFor !== invoice || latest.current.builtForContext !== ctx) throw new Error('The prepared payment changed. Review it again before continuing.');
     };
     const scopedStatus = (message: string, outcome?: TransactionOutcome): void => { if (isCurrent()) setStatus(outcome?.message ?? message); };
+    sending.current = true;
     setError(undefined);
     setPhase('busy');
     let actualAllowance = granted;
@@ -1115,10 +1249,13 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
         };
         preSignGuard();
         // A handed-off checkout keeps its context when other settings are saved. Before the wallet is asked again, the
-        // contracts are read back through the RPC saved now; without one, or on a failed check, nothing is asked.
-        if (reviewedSettings.current !== app.settings) {
+        // contracts are read back through the saved RPC saved now; without one, or on a failed check, nothing is asked.
+        if (contextSettings.current !== app.settings || reviewedSettings.current !== app.settings) {
           const checked = manifest === undefined ? undefined : await verifyManifestForFlow(manifest, rt.rpc);
           if (checked?.status !== 'loaded') throw new UserFacingError(checked?.status === 'invalid' ? checked.reason : { key: 'pay.error.noManifest' });
+          if (reviewInvoice(parsed, rt.nowSeconds(), checked).blockers.length > 0) {
+            throw new UserFacingError({ key: 'pay.error.reviewChanged' });
+          }
           preSignGuard();
         }
         if (approval?.required === true && actualAllowance === undefined) {
@@ -1183,45 +1320,69 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
           setError(captureUserMessage(e));
         }
         setPhase('prepared');
+      } finally {
+        if (sendingRevision.current === opRevision) sending.current = false;
       }
     })();
   };
 
   const onRevoke = (): void => {
     if (wallet === undefined || ctx === undefined || approval === undefined || parsed === undefined || ctx.review.invoice !== parsed.invoice) return;
+    if (revoking.current || preparing.current || sending.current || phase === 'waiting') return;
     const revision = flowRevision.current;
+    const opRevision = ++revokingRevision.current;
     let privacyScope;
     try { privacyScope = walletPrivacy.capture(); } catch { return; }
     const sessionGuard = privacyScope.assertCurrent;
     const invoice = parsed.invoice;
-    const isCurrent = (): boolean => viewMatches(privacyScope) && flowRevision.current === revision && latest.current.parsed?.invoice === invoice && latest.current.ctx?.review.invoice === invoice;
+    const isCurrent = (): boolean => revokingRevision.current === opRevision && viewMatches(privacyScope) && flowRevision.current === revision && latest.current.parsed?.invoice === invoice && latest.current.ctx?.review.invoice === invoice;
     const scopedStatus = (message: string, outcome?: TransactionOutcome): void => { if (isCurrent()) setStatus(outcome?.message ?? message); };
     const connection = captureConnection();
+    // With a prepared payment the preview returns; after a dropped stale build, return to the review or Prepare step it came from.
+    const resumePhase: Phase = built !== undefined ? 'prepared' : phase === 'review' ? 'review' : 'ready';
+    revoking.current = true;
     setError(undefined);
     setPhase('busy');
     void (async () => {
       try {
         const rt = await runtime();
         if (!isCurrent()) return;
-        // Runs before the wallet is asked, so a connection loss during the review refuses the revocation.
-        await revokeApproval(wallet, ctx, approval, rt, scopedStatus, () => {
+        const guardRevoke = (): void => {
           connection.assert();
           sessionGuard();
           assertSameSettings();
           if (!isCurrent()) throw new Error('The invoice changed. Review it again before continuing.');
-        });
+        };
+        guardRevoke();
+        if (contextSettings.current !== app.settings || reviewedSettings.current !== app.settings) {
+          const checked = manifest === undefined ? undefined : await verifyManifestForFlow(manifest, rt.rpc);
+          if (checked?.status !== 'loaded') throw new UserFacingError(checked?.status === 'invalid' ? checked.reason : { key: 'pay.error.noManifest' });
+          guardRevoke();
+        }
+        // Runs before the wallet is asked, so a connection loss or settings change during review refuses the revocation.
+        const revoked = await revokeApproval(wallet, ctx, approval, rt, scopedStatus, guardRevoke);
         if (!isCurrent()) return;
+        // A verified revoke starts a new approval generation in both Pay state and bounded session-scoped memory.
+        const genKey = approvalGenerationKey(
+          ctx.chain.chainId,
+          wallet.account,
+          bytesToHex(invoiceDigest(invoice)),
+          approval.token,
+          approval.spender,
+        );
+        const normalizedRevoked = recordApprovalGeneration(genKey, revoked);
         setGranted(undefined);
         setApprovalHash(undefined);
-        setApproval({ ...approval, have: 0n, required: true });
+        setApproval({ ...approval, have: 0n, required: true, generation: normalizedRevoked });
         announce({ key: 'pay.announce.revoked' });
       } catch (e) {
         if (!isCurrent()) return;
         setError(captureUserMessage(e));
       } finally {
+        if (revokingRevision.current === opRevision) revoking.current = false;
         if (isCurrent()) {
           setStatus('');
-          setPhase('prepared');
+          setPhase(resumePhase);
         }
       }
     })();
@@ -1234,6 +1395,13 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
     walletRequestedFor.current = undefined;
     terminalFor.current = undefined;
     flowRevision.current += 1;
+    preparingRevision.current += 1;
+    sendingRevision.current += 1;
+    revokingRevision.current += 1;
+    preparing.current = false;
+    sending.current = false;
+    revoking.current = false;
+    clearAllApprovalGenerations();
     receiptImportRevision.current += 1;
     scheduler.current?.cancel();
     app.setFragment(undefined);
@@ -1250,6 +1418,7 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
     setApproval(undefined);
     setGranted(undefined);
     setApprovalHash(undefined);
+    setPermitDeclined(false);
     setUseBuffer(false);
     setBufferQuote(undefined);
     setPhase('input');

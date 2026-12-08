@@ -10,7 +10,7 @@ import { NOW, USDC_84532, makeParsed } from '../test/invoiceFixtures';
 import { MOCK_ACCOUNT, MockWallet } from '../test/mockWallet';
 import { mockRpc, type MockRpc } from '../test/mockRpc';
 import { DEADLINE_SECONDS, createPayContext, permitPreflightReader, permitStateMessage, reviewInvoice, type BufferQuote, type PayContext } from './pay';
-import { PermitRejectedError, PostBroadcastError, buildReceipt, classifyPayerPermit, grantApproval, planApproval, preparePayment, revokeApproval, sendPayment, submitTx, type ApprovalPlan, type Runtime } from './payExec';
+import { PermitRejectedError, PostBroadcastError, approvalScope, buildReceipt, classifyPayerPermit, grantApproval, planApproval, preparePayment, previousCheckoutApproval, revokeApproval, sendPayment, submitTx, type ApprovalPlan, type Runtime } from './payExec';
 import { clearSession } from './session';
 import { userMessage } from './errors';
 import { SubmissionMismatchError, connectWallet, type WalletInfo, type WalletSession } from './wallet';
@@ -382,6 +382,21 @@ describe('ERC-20 flows', () => {
     expect(msgs.join(' ')).toMatch(/Approve exactly 100 USDC/);
     expect(hashes).toEqual([`0x${'9'.repeat(64)}`]);
   });
+  it('only carries the reviewed approval and its generation for the same checkout scope', async () => {
+    const { ctx, session, wallet } = await setup();
+    const other = await setup();
+    const rpc = chainSeeing(wallet, () => `0x${'00'.repeat(32)}`);
+    const plan = await planApproval(ctx, session, USDC_84532, { rpc, nowSeconds: () => NOW, sleep });
+    const previous = { ...plan, invoice: ctx.review.invoice, wallet: session, generation: `0x${'9'.repeat(64)}` as const };
+    expect(previousCheckoutApproval(previous, session, ctx, plan.token)).toBe(previous);
+    expect(previousCheckoutApproval(previous, other.session, ctx, plan.token)).toBeUndefined();
+    expect(previousCheckoutApproval(previous, session, other.ctx, plan.token)).toBeUndefined();
+    expect(previousCheckoutApproval(previous, session, ctx, FAKE_ROUTER)).toBeUndefined();
+    const changedRouter: PayContext = { ...ctx, manifest: { ...ctx.manifest, router: USDC_84532 } };
+    expect(previousCheckoutApproval(previous, session, changedRouter, plan.token)).toBeUndefined();
+    const wrongChainSession = { ...session, chainId: 1 };
+    expect(previousCheckoutApproval(previous, wrongChainSession, ctx, plan.token)).toBeUndefined();
+  });
   it('skips approval when the allowance already covers the payment', async () => {
     const { ctx, session, wallet } = await setup();
     const rpc = chainSeeing(wallet, () => `0x${(10n ** 12n).toString(16).padStart(64, '0')}`);
@@ -617,6 +632,67 @@ describe('approval and revoke attempts are scoped to their invoice (L2-I3)', () 
     const attempts = JSON.parse(journal.get(ATTEMPT_JOURNAL_KEY) ?? '[]') as { key: string; kind: string; status: string }[];
     expect(attempts.map((a) => [a.kind, a.status])).toEqual(Array.from({ length: 4 }, () => ['approval', 'submitted']));
     expect(new Set(attempts.map((a) => a.key)).size).toBe(4);
+  });
+
+  it('a verified revoke starts a new approval generation; repeats within a generation are still refused (bug hunt #5)', async () => {
+    const journal = stubAttemptJournal();
+    const wallet = new MockWallet();
+    const { ctx, session } = await setup({}, wallet);
+    const rt: Runtime = { rpc: allowanceChain(wallet), nowSeconds: () => NOW, sleep };
+    const plan = await planApproval(ctx, session, USDC_84532, rt);
+    await expect(grantApproval(session, ctx, plan, rt, noStatus)).resolves.toBe(plan.need);
+    const revoked = await revokeApproval(session, ctx, plan, rt, noStatus);
+    expect(revoked).toMatch(/^0x[0-9a-f]{64}$/);
+    const again = { ...plan, have: 0n, required: true };
+    await expect(grantApproval(session, ctx, again, rt, noStatus)).rejects.toThrow(/previous wallet attempt/);
+    expect(sends(wallet)).toBe(2);
+    const next = { ...again, generation: revoked };
+    await expect(grantApproval(session, ctx, next, rt, noStatus)).resolves.toBe(plan.need);
+    expect(sends(wallet)).toBe(3);
+    await expect(grantApproval(session, ctx, next, rt, noStatus)).rejects.toThrow(/previous wallet attempt/);
+    await revokeApproval(session, ctx, next, rt, noStatus);
+    await expect(revokeApproval(session, ctx, next, rt, noStatus)).rejects.toThrow(/previous wallet attempt/);
+    expect(sends(wallet)).toBe(4);
+    const attempts = JSON.parse(journal.get(ATTEMPT_JOURNAL_KEY) ?? '[]') as { key: string }[];
+    expect(new Set(attempts.map((a) => a.key)).size).toBe(4);
+  });
+
+  it('rejects session chain mismatches across all 6 payExec entry points with zero RPC or wallet calls', async () => {
+    const wallet = new MockWallet();
+    const { ctx, session } = await setup({}, wallet);
+    const rpcCalls: string[] = [];
+    const spyingRpc = mockRpc(84532, (m) => {
+      rpcCalls.push(m);
+      return `0x${'0'.repeat(64)}`;
+    });
+    const rt: Runtime = { rpc: spyingRpc, nowSeconds: () => NOW, sleep };
+    const plan = await planApproval(ctx, session, USDC_84532, rt);
+    const built = await preparePayment(session, ctx, { usePermit: false }, rt, noStatus);
+    rpcCalls.length = 0;
+    wallet.calls.length = 0;
+
+    const wrongChain: WalletSession = { ...session, chainId: 1 };
+    await expect(classifyPayerPermit(ctx, wrongChain, rt)).rejects.toThrow(/requires chain 84532/);
+    await expect(planApproval(ctx, wrongChain, USDC_84532, rt)).rejects.toThrow(/requires chain 84532/);
+    await expect(grantApproval(wrongChain, ctx, plan, rt, noStatus)).rejects.toThrow(/requires chain 84532/);
+    await expect(revokeApproval(wrongChain, ctx, plan, rt, noStatus)).rejects.toThrow(/requires chain 84532/);
+    await expect(preparePayment(wrongChain, ctx, { usePermit: false }, rt, noStatus)).rejects.toThrow(/requires chain 84532/);
+    await expect(sendPayment(wrongChain, ctx, built, rt, noStatus)).rejects.toThrow(/requires chain 84532/);
+    expect(rpcCalls).toEqual([]);
+    expect(wallet.calls).toEqual([]);
+  });
+
+  it('rejects malformed generation values in approvalScope and normalizes uppercase 32-byte hashes', async () => {
+    const { ctx, session, wallet } = await setup();
+    const rt: Runtime = { rpc: allowanceChain(wallet), nowSeconds: () => NOW, sleep };
+    const plan = await planApproval(ctx, session, USDC_84532, rt);
+    expect(() => approvalScope(ctx, { generation: '0x1234' })).toThrow(/Invalid approval generation/);
+    expect(() => approvalScope(ctx, { generation: 'not-hex' as `0x${string}` })).toThrow(/Invalid approval generation/);
+    const upper = approvalScope(ctx, { generation: `0x${'AB'.repeat(32)}` });
+    const lower = approvalScope(ctx, { generation: `0x${'ab'.repeat(32)}` });
+    expect(upper).toBe(lower);
+    await expect(grantApproval(session, ctx, { ...plan, generation: '0x1234' }, rt, noStatus)).rejects.toThrow(/Invalid approval generation/);
+    await expect(revokeApproval(session, ctx, { ...plan, generation: '0x1234' }, rt, noStatus)).rejects.toThrow(/Invalid approval generation/);
   });
 
   it('a rejected approval still leaves its attempt unknown and blocks repeating it for that invoice', async () => {
