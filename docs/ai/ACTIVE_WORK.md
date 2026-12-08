@@ -1,3 +1,21 @@
+# PR 796 caller qualification — existing-branch continuation, 2026-12-06 Pacific
+
+Worker: foreground ChatGPT, continuing the owner's accepted recommendation to retain #796 and carry the qualified caller tests into the existing integration process. Existing branch `automation/20261129-fee-boundary/root/gross-for-net`; original head `f9b0fe3f5d2ddb9d985005505ca18d68904d8ff2`, current main `c421830afb2082118ca07a249b7d805ab302dc95`. Owns the six new test files named in the prior qualification claim below, this additive claim, and `docs/handoffs/PR796_CALLER_QUALIFICATION_20261206.md`. Current authorization permits a history-preserving refresh and ordinary update of this existing PR branch after review; it supersedes the prior local-only restriction for this continuation, while preserving that earlier record. Acceptance: retain the exact qualified fee source/test blobs, retain main's lockfile and every existing work claim, independently review the combined diff, rerun affected caller tests and applicable build/lint/secret checks, and record the new head's actual hosted status. Keep the existing integration coordinator and draft status; held integration-lock generation 81 is not acquired or overridden. The pre-existing CLI diagnostic remains a separate documented follow-up. No main merge, new branch, deployment, fee policy, contract or feature-activation change is included.
+
+---
+
+# PR 796 caller qualification — local checkout, 2026-12-06 Pacific
+
+Worker: foreground ChatGPT with payment, recovery and independent review workers. Existing source branch: `automation/20261129-fee-boundary/root/gross-for-net`; isolated detached test checkout at `f9b0fe3f5d2ddb9d985005505ca18d68904d8ff2`. Current main verified `c421830afb2082118ca07a249b7d805ab302dc95`. Owned new test files: `packages/chain-adapters/src/fee-callers.regression.test.ts`, `apps/web/src/lib/pay.feeBoundary.test.ts`, `apps/web/src/lib/receipts.feeBoundary.test.ts`, `packages/ux-vault/src/reconciliation-fees.test.ts`, `packages/cli/src/receipt-fee-boundary.test.ts`, `packages/amount-blur/src/split.feeBoundary.test.ts` (bounded existing split-caller test only, no activation). Acceptance: execute the real payment, calldata, receipt and reconciliation/recovery callers at rounding thresholds and representable maximum; preserve rejection beyond maximum; existing relevant suites pass; prove boundary regression fails with the old fee source. This is bounded synthetic local qualification only; no production changes, remote writes, integration lease, new branch, deployment, feature activation or new fee policy.
+
+---
+
+# Core fee inverse boundary — 2026-11-28 Pacific
+
+Worker: foreground ChatGPT coordinator, cycle 20261129-fee-boundary. Branch `automation/20261129-fee-boundary/root/gross-for-net`, base `0934ea094cb1db90293b74d2d1e9d9324e09a883`. Owned paths: `packages/chain-adapters/src/fees.ts` and `fees.test.ts`, this branch-only claim. Follow-up to #791 comment 7249534180; no fee policy, contract, deployment, relayer, or archived feature changes. Acceptance: maximum feasible net accepted, next net rejected, exact minimal gross at rounding thresholds; existing fee tests and applicable hosted gates, independent review before merge. Integration lock generation 79 held by another coordinator; no shared integration or takeover. Checked 28 relevant PR file inventories, no overlap with fee module/tests; census not exhaustive. Main instructions read.
+
+---
+
 # P13 QA follow-ups (chromium override, wording guard, outage and reorg tests) — 2026-12-06
 
 Worker: Claude Code subagent (session `session_01Tj2YczVEL7dFDp2upxf3hR`). Branch `claude/epic-pascal-a3b053`;
