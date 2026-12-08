@@ -5800,3 +5800,13 @@ in `apps/web/src/lib/wallet.disclosure.test.ts`, and this claim.
 Acceptance: a cancelled connection dispatches no further provider reads after the
 chain switch or its first verification read. A live connection still verifies the
 switch and selected account. Test with a local mock provider.
+
+## apps/web unowned hardening (AUD-P2-09..11, AUD-P3-07..09) — 2026-12-08
+
+Worker: Antigravity independent-audit. Branch: `fix/audit-web-unowned-hardening`.
+Base: `c421830afb2082118ca07a249b7d805ab302dc95`.
+Owned paths: `apps/web/public/ghostpay-embed-v2.js`, `apps/web/scripts/embed-sri.{mjs,d.mts}`,
+`apps/web/src/lib/{useInvoiceDraft,sanitize,walletDisclosure,qrClassify}.ts`,
+`apps/web/src/features/policy/{withdrawalState,guard}.ts`, new isolated test files
+`apps/web/src/{embedSri.audit.test.ts,lib/useInvoiceDraft.audit.test.tsx,lib/webAuditRegressions.test.ts,features/policy/policyAuditRegressions.test.ts}`, and this claim.
+Acceptance: `useInvoiceDraft` guards stale async `resume()` and resets on slot change; `sanitizeDisplayText` handles controls (`\r`), default-ignorables, surrogates, and NFC; `ghostpay-embed-v2.js` guards detached DOM and external overlay removal cleanly; `prepareWalletSignature` rejects duplicate/prototype keys and depth `>=32`; `classifyQrText` rejects `U+00AD`/`U+061C`/`U+180E`/tag block; `withdrawalState`/`guard` compare hex quantities numerically and sort account events; `emitEmbedSri` emits optional `v2` SRI artifact.
