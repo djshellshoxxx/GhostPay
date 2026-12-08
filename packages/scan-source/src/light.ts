@@ -29,15 +29,16 @@ export function createLightSource(o: LightSourceOptions): PublicLogSource {
       assertTestnetChainId(req.chainId);
       if (req.chainId !== o.chainId) throw new ScanSourceError('INVALID_ARGUMENT', 'chain id mismatch');
       const res = await o.inner.fetch(req, signal);
-      const blocks = new Map<bigint, string>([[res.head.number, res.head.hash]]);
+      const blocks = new Map<bigint, string>([[res.head.number, res.head.hash.toLowerCase()]]);
       for (const a of res.announcements) {
+        const hash = a.blockHash.toLowerCase();
         const prev = blocks.get(a.blockNumber);
-        if (prev !== undefined && prev !== a.blockHash) throw new ScanSourceError('HEAD_MISMATCH', 'inconsistent block hashes in result');
-        blocks.set(a.blockNumber, a.blockHash);
+        if (prev !== undefined && prev !== hash) throw new ScanSourceError('HEAD_MISMATCH', 'inconsistent block hashes in result');
+        blocks.set(a.blockNumber, hash);
       }
       for (const [n, h] of blocks) {
         const v = await o.lc.blockHash(n);
-        if (v === undefined || v.toLowerCase() !== h.toLowerCase()) {
+        if (v === undefined || v.toLowerCase() !== h) {
           throw new ScanSourceError('HEAD_MISMATCH', 'light client could not confirm a block hash');
         }
       }

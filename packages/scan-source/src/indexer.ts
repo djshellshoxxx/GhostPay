@@ -1,7 +1,7 @@
 import { ScanSourceError, requireArg } from './errors.js';
 import { assertTestnetChainId } from './guard.js';
-import type { FetchRequest, FetchResult, Head, HeadSource, Hex, HttpTransport, PublicLogSource } from './types.js';
-import { claimedPlace, normalizeSet, parseAnnouncement, postedRecord, setHash } from './validate.js';
+import type { FetchRequest, FetchResult, Head, HeadSource, Hex, HttpTransport, PublicLogSource, ScanAnnouncement } from './types.js';
+import { claimedPlace, normalizeSet, parseAnnouncement, postedRecord, sameAnnouncementContent } from './validate.js';
 import { padWindow } from './window.js';
 
 /** Options for {@link createIndexerSource}. */
@@ -140,7 +140,7 @@ export function createIndexerSource(o: IndexerSourceOptions): PublicLogSource {
       // Records of this scheme that cannot be placed or read and may belong to the requested, observed range.
       let rejected = 0;
       const requested = (n: bigint | undefined): boolean => n === undefined || (n >= req.fromBlock && n <= req.toBlock && n <= expectedTo);
-      const contents = new Map<string, string>();
+      const contents = new Map<string, ScanAnnouncement>();
       for (const raw of doc['announcements'] as unknown[]) {
         const a = parseAnnouncement(raw, scheme);
         const record = a ?? postedRecord(raw, scheme);
@@ -152,10 +152,14 @@ export function createIndexerSource(o: IndexerSourceOptions): PublicLogSource {
           continue;
         }
         // An exact copy is harmless; a different record for the same log means one of the two is wrong.
-        const content = setHash([record]);
         const first = contents.get(record.id);
-        if (first === undefined) contents.set(record.id, content);
-        else if (first !== content && requested(record.blockNumber)) rejected++;
+        if (first === undefined) {
+          contents.set(record.id, record);
+        } else if (!sameAnnouncementContent(first, record)) {
+          skipped++;
+          if (requested(record.blockNumber)) rejected++;
+          continue;
+        }
         if (a !== undefined) {
           parsed.push(a);
         } else {

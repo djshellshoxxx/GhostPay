@@ -7,7 +7,7 @@ import { checkAnnouncementDeep } from './deepscan.js';
 import { ChainAdapterError, fail } from './errors.js';
 import { ANNOUNCEMENT_TOPIC, validateAnnouncementLog, type ScannedAnnouncement } from './logs.js';
 import { decodePaymentCalldata } from './router.js';
-import { parseQuantity, type RpcClient, type RpcLog } from './rpc.js';
+import { parseQuantity, withSignal, type RpcClient, type RpcLog } from './rpc.js';
 import type { Address, Hex } from './types.js';
 
 /** Announcement that matched a viewing key, before any on-chain verification. */
@@ -110,13 +110,21 @@ export function dedupeClaims<T extends ClaimedPayment>(items: readonly T[]): { r
   return { items: out, duplicates: items.length - out.length };
 }
 
-async function readBalanceOf(client: RpcClient, owner: Address, asset: Address | 'native'): Promise<bigint | undefined> {
+async function readBalanceOf(client: RpcClient, owner: Address, asset: Address | 'native', signal?: AbortSignal): Promise<bigint | undefined> {
+  const isAborted = (): boolean => signal?.aborted === true;
+  if (isAborted()) return fail('ABORTED', 'verification aborted');
   try {
-    if (asset === 'native') return parseQuantity(await client.request('eth_getBalance', [owner, 'latest']));
+    if (asset === 'native') {
+      const r = await client.request('eth_getBalance', [owner, 'latest'], signal);
+      if (isAborted()) return fail('ABORTED', 'verification aborted');
+      return parseQuantity(r);
+    }
     const data = encodeFunctionData({ abi: erc20Abi, functionName: 'balanceOf', args: [owner] });
-    const r = await client.request('eth_call', [{ to: asset, data }, 'latest']);
+    const r = await client.request('eth_call', [{ to: asset, data }, 'latest'], signal);
+    if (isAborted()) return fail('ABORTED', 'verification aborted');
     return typeof r === 'string' && /^0x[0-9a-fA-F]{64}$/.test(r) ? BigInt(r) : undefined;
-  } catch {
+  } catch (e) {
+    if (isAborted() || (e instanceof ChainAdapterError && e.code === 'ABORTED')) return fail('ABORTED', 'verification aborted');
     return undefined;
   }
 }
@@ -135,6 +143,8 @@ export interface VerifyClaimInput {
   readonly observeBalance?: boolean;
   /** Per-scan set of already credited transfer IDs. Updated only when verification succeeds. */
   readonly consumedTransfers?: Set<string>;
+  /** Optional cancellation signal for verification RPC reads. */
+  readonly signal?: AbortSignal;
 }
 
 /**
@@ -146,26 +156,50 @@ export interface VerifyClaimInput {
  * `Transfer(payer -> oneTimeAddress, net)` in the successful direct router transaction receipt, bound to its calldata; for the native coin a successful
  * canonical receipt and transaction show the exact announcement and a router call carrying at least that value.
  * A balance alone is never evidence of this payment. A lying RPC can fake all of it; configure a second provider to
- * compare evidence. Reads never throw: RPC
- * failures degrade to `unverified-claim`.
+ * compare evidence. Reads never throw: RPC failures degrade to `unverified-claim`, except caller-requested cancellation (`ABORTED`).
  *
  * @param i Input.
  * @returns Verification result with confirmation depth against `chain.finalityDepth`.
  */
+function throwIfAborted(signal: AbortSignal | undefined): void {
+  if (signal?.aborted === true) fail('ABORTED', 'verification aborted');
+}
+
 export async function verifyClaimedPayment(i: VerifyClaimInput): Promise<PaymentVerification> {
-  const primary = await verifyClaimedPaymentOnClient(i);
+  throwIfAborted(i.signal);
+  const client = i.signal === undefined ? i.client : withSignal(i.client, i.signal);
+  const primary = await verifyClaimedPaymentOnClient({ ...i, client });
+  throwIfAborted(i.signal);
   if (primary.status !== 'received') return primary;
+  let result = primary;
   if (i.secondaryClient !== undefined) {
-    const secondary = await verifyClaimedPaymentOnClient({ chain: i.chain, client: i.secondaryClient, router: i.router, announcer: i.announcer, claim: i.claim });
-    if (secondary.status !== 'received' || secondary.evidenceId !== primary.evidenceId || secondary.evidenceBinding !== primary.evidenceBinding || secondary.final !== primary.final || secondary.evidence.join('|') !== primary.evidence.join('|')) {
+    const secondaryClient = i.signal === undefined ? i.secondaryClient : withSignal(i.secondaryClient, i.signal);
+    const secondary = await verifyClaimedPaymentOnClient({
+      chain: i.chain,
+      client: secondaryClient,
+      router: i.router,
+      announcer: i.announcer,
+      claim: i.claim,
+      ...(i.signal === undefined ? {} : { signal: i.signal }),
+    });
+    throwIfAborted(i.signal);
+    if (
+      secondary.status !== 'received' ||
+      secondary.evidenceId !== primary.evidenceId ||
+      secondary.evidenceBinding !== primary.evidenceBinding ||
+      secondary.evidence.join('|') !== primary.evidence.join('|')
+    ) {
       return withoutEvidenceId(primary, 'The two RPC providers did not agree on the payment evidence.');
     }
+    const confirmations = primary.confirmations < secondary.confirmations ? primary.confirmations : secondary.confirmations;
+    const final = primary.final && secondary.final;
+    result = { ...primary, confirmations, final };
   }
-  if (primary.evidenceId !== undefined && i.consumedTransfers?.has(primary.evidenceId) === true) {
-    return withoutEvidenceId(primary, 'This transfer evidence has already been credited to another announcement in this scan.');
+  if (result.evidenceId !== undefined && i.consumedTransfers?.has(result.evidenceId) === true) {
+    return withoutEvidenceId(result, 'This transfer evidence has already been credited to another announcement in this scan.');
   }
-  if (primary.evidenceId !== undefined) i.consumedTransfers?.add(primary.evidenceId);
-  return primary;
+  if (result.evidenceId !== undefined) i.consumedTransfers?.add(result.evidenceId);
+  return result;
 }
 
 function withoutEvidenceId(result: PaymentVerification, reason: string): PaymentVerification {
@@ -180,7 +214,8 @@ function withoutEvidenceId(result: PaymentVerification, reason: string): Payment
 }
 
 async function verifyClaimedPaymentOnClient(i: VerifyClaimInput): Promise<PaymentVerification> {
-  const { claim, client, chain } = i;
+  const { claim, client, chain, signal } = i;
+  throwIfAborted(signal);
   const a = claim.announcement;
   const evidence: Evidence[] = [];
   let evidenceId: string | undefined;
@@ -201,25 +236,29 @@ async function verifyClaimedPaymentOnClient(i: VerifyClaimInput): Promise<Paymen
   // Only look at assets we know: reading an arbitrary attacker-named contract adds nothing a seller can act on.
   const readable = i.observeBalance === true && (asset === 'native' || (asset !== undefined && findToken(chain.chainId, asset) !== undefined));
   if (!claim.viaRouter) {
-    const observed = client.chainId === chain.chainId && readable && asset !== undefined ? await readBalanceOf(client, claim.stealthAddress, asset) : undefined;
+    const observed = client.chainId === chain.chainId && readable && asset !== undefined ? await readBalanceOf(client, claim.stealthAddress, asset, signal) : undefined;
     return done('unverified-announcement', 'Not posted by the GhostPay router. Anyone can post an announcement with any token and amount.', observed);
   }
   if (client.chainId !== chain.chainId || claim.announcement.caller.toLowerCase() !== i.router.toLowerCase()) {
     return done('unverified-claim', 'The RPC chain or announcing caller does not match the verified deployment.', undefined);
   }
-  const observed = readable && asset !== undefined ? await readBalanceOf(client, claim.stealthAddress, asset) : undefined;
+  const observed = readable && asset !== undefined ? await readBalanceOf(client, claim.stealthAddress, asset, signal) : undefined;
+  throwIfAborted(signal);
   evidence.push('router-caller');
   if (meta === undefined || asset === undefined) return done('unverified-claim', 'The announcement metadata is not in the router layout.', observed);
   if (a.blockNumber < 0n || meta.netAmount <= 0n || (meta.kind === 'erc20' && findToken(chain.chainId, meta.token) === undefined)) return done('unverified-claim', 'The announcement position or metadata is invalid or names an unsupported asset.', observed);
   try {
     const head = await client.blockNumber();
+    throwIfAborted(signal);
     confirmations = head >= a.blockNumber ? head - a.blockNumber + 1n : 0n;
     const block = await client.getBlock(a.blockNumber);
+    throwIfAborted(signal);
     if (block === null || block.hash.toLowerCase() !== a.blockHash.toLowerCase()) {
       return done('unverified-claim', 'The announcement’s block hash is not the canonical hash of that block on your RPC.', observed);
     }
     evidence.push('block-hash');
-    const direct = await directRouterEvidence(client, chain.chainId, i.router, i.announcer, claim);
+    const direct = await directRouterEvidence(client, chain.chainId, i.router, i.announcer, claim, signal);
+    throwIfAborted(signal);
     if (direct === undefined) return done('unverified-claim', 'A successful direct router transaction bound to this exact announcement and calldata was not found. Indirect smart-wallet calls remain unverified.', observed);
     evidence.push('receipt');
     let supportingId: string | undefined;
@@ -236,12 +275,14 @@ async function verifyClaimedPaymentOnClient(i: VerifyClaimInput): Promise<Paymen
     }
     // A reorg may happen while the receipt and transaction were being read. Never release stale evidence.
     const confirmedBlock = await client.getBlock(a.blockNumber);
+    throwIfAborted(signal);
     if (confirmedBlock === null || confirmedBlock.hash.toLowerCase() !== a.blockHash.toLowerCase()) {
       return done('unverified-claim', 'The payment block changed while its evidence was being checked. Rescan before relying on it.', observed);
     }
     evidenceId = supportingId;
     evidenceBinding = direct.binding;
-  } catch {
+  } catch (e) {
+    if (signal?.aborted === true || (e instanceof ChainAdapterError && e.code === 'ABORTED')) return fail('ABORTED', 'verification aborted');
     // Providers are replaceable interfaces; even an unexpected transport exception must not expose URLs or payloads.
     return done('unverified-claim', 'Your RPC could not confirm this payment.', observed);
   }
@@ -281,15 +322,17 @@ function transferEvidenceId(token: Address, block: bigint, l: RpcLog): string | 
 }
 
 /** The bounded canonical receipt of a directly submitted router call; indirect calls need a separate proof. */
-async function directRouterEvidence(client: RpcClient, chainId: number, router: Address, announcer: Address, claim: ClaimedPayment): Promise<{ readonly logs: readonly RpcLog[]; readonly payer: Address; readonly binding: Hex } | undefined> {
+async function directRouterEvidence(client: RpcClient, chainId: number, router: Address, announcer: Address, claim: ClaimedPayment, signal?: AbortSignal): Promise<{ readonly logs: readonly RpcLog[]; readonly payer: Address; readonly binding: Hex } | undefined> {
+  throwIfAborted(signal);
   const a = claim.announcement;
   if (a.transactionHash === undefined || !HASH32.test(a.transactionHash) || !HASH32.test(a.blockHash) ||
       !Number.isSafeInteger(a.logIndex) || a.logIndex < 0 || a.logIndex > 0xffffff ||
       claim.stealthAddress.toLowerCase() !== a.stealthAddress.toLowerCase()) return undefined;
   const [rc, tx] = await Promise.all([
-    client.request('eth_getTransactionReceipt', [a.transactionHash]),
-    client.request('eth_getTransactionByHash', [a.transactionHash]),
+    client.request('eth_getTransactionReceipt', [a.transactionHash], signal),
+    client.request('eth_getTransactionByHash', [a.transactionHash], signal),
   ]);
+  throwIfAborted(signal);
   if (typeof rc !== 'object' || rc === null || typeof tx !== 'object' || tx === null) return undefined;
   const r = rc as Record<string, unknown>;
   const t = tx as Record<string, unknown>;
@@ -342,6 +385,7 @@ export interface VerifyByTxInput {
   readonly txHash: string;
   readonly viewingSecret: SecretScalar;
   readonly spendingPublicKey: CompressedPoint;
+  readonly signal?: AbortSignal;
 }
 
 /**
@@ -351,15 +395,25 @@ export interface VerifyByTxInput {
  *
  * @param i Input; `txHash` is user-supplied text and is validated here.
  * @returns Zero or more verified payments (empty when nothing in that transaction is for this seller).
- * @throws {ChainAdapterError} `INVALID_INPUT` (bad hash), `PAYMENT_UNVERIFIED` (no successful receipt), `RPC_FAILURE`.
+ * @throws {ChainAdapterError} `INVALID_INPUT` (bad hash), `PAYMENT_UNVERIFIED` (no successful receipt), `RPC_FAILURE`, `ABORTED`.
  */
 export async function verifyPaymentByTxHash(i: VerifyByTxInput): Promise<readonly TxPaymentResult[]> {
+  throwIfAborted(i.signal);
   if (!HASH32.test(i.txHash)) return fail('INVALID_INPUT', 'a transaction hash is 0x followed by 64 hex digits');
+  const client = i.signal === undefined ? i.client : withSignal(i.client, i.signal);
   const txHash = i.txHash.toLowerCase() as Hex;
   const rpcRead = async <T>(read: () => Promise<T>): Promise<T> => {
-    try { return await read(); } catch { return fail('RPC_FAILURE', 'your RPC could not verify this transaction'); }
+    throwIfAborted(i.signal);
+    try {
+      const value = await read();
+      throwIfAborted(i.signal);
+      return value;
+    } catch (e) {
+      if (i.signal?.aborted === true || (e instanceof ChainAdapterError && e.code === 'ABORTED')) return fail('ABORTED', 'verification aborted');
+      return fail('RPC_FAILURE', 'your RPC could not verify this transaction');
+    }
   };
-  const rc = await rpcRead(() => i.client.request('eth_getTransactionReceipt', [txHash]));
+  const rc = await rpcRead(() => client.request('eth_getTransactionReceipt', [txHash], i.signal));
   if (rc === null) return fail('PAYMENT_UNVERIFIED', 'your RPC does not know this transaction');
   if (typeof rc !== 'object') return fail('RPC_FAILURE', 'malformed receipt');
   const r = rc as Record<string, unknown>;
@@ -369,7 +423,7 @@ export async function verifyPaymentByTxHash(i: VerifyByTxInput): Promise<readonl
   }
   const blockNumber = parseQuantity(r['blockNumber']);
   if (typeof r['blockHash'] !== 'string' || !HASH32.test(r['blockHash'])) return fail('RPC_FAILURE', 'malformed receipt block hash');
-  const receiptBlock = await rpcRead(() => i.client.getBlock(blockNumber));
+  const receiptBlock = await rpcRead(() => client.getBlock(blockNumber));
   if (receiptBlock === null || receiptBlock.hash.toLowerCase() !== r['blockHash'].toLowerCase()) {
     return fail('PAYMENT_UNVERIFIED', 'receipt block is not canonical');
   }
@@ -378,10 +432,11 @@ export async function verifyPaymentByTxHash(i: VerifyByTxInput): Promise<readonl
   const out: TxPaymentResult[] = [];
   const consumedTransfers = new Set<string>();
   for (const raw of logs as RpcLog[]) {
+    throwIfAborted(i.signal);
     if (typeof raw !== 'object' || raw === null || typeof raw.address !== 'string' || raw.address.toLowerCase() !== i.announcer.toLowerCase()) continue;
     if (typeof raw.transactionHash !== 'string' || raw.transactionHash.toLowerCase() !== txHash ||
         typeof raw.blockHash !== 'string' || raw.blockHash.toLowerCase() !== r['blockHash'].toLowerCase()) continue;
-    if (!Array.isArray(raw.topics) || raw.topics[0] !== ANNOUNCEMENT_TOPIC) continue;
+    if (!Array.isArray(raw.topics) || typeof raw.topics[0] !== 'string' || raw.topics[0].toLowerCase() !== ANNOUNCEMENT_TOPIC.toLowerCase()) continue;
     let a: ScannedAnnouncement | undefined;
     try {
       a = validateAnnouncementLog(raw, i.announcer, 1n, blockNumber, blockNumber);
@@ -399,7 +454,19 @@ export async function verifyPaymentByTxHash(i: VerifyByTxInput): Promise<readonl
       metadata = undefined;
     }
     const claim: ClaimedPayment = { stealthAddress: getAddress(hit.stealthAddress), announcement: a, metadata, viaRouter: true };
-    out.push({ claim, tagMatches: hit.tagMatches, verification: await verifyClaimedPayment({ chain: i.chain, client: i.client, router: i.router, announcer: i.announcer, claim, consumedTransfers }) });
+    out.push({
+      claim,
+      tagMatches: hit.tagMatches,
+      verification: await verifyClaimedPayment({
+        chain: i.chain,
+        client,
+        router: i.router,
+        announcer: i.announcer,
+        claim,
+        consumedTransfers,
+        ...(i.signal === undefined ? {} : { signal: i.signal }),
+      }),
+    });
   }
   return out;
 }

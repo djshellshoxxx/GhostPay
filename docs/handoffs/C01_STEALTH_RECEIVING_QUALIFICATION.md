@@ -45,9 +45,9 @@ Trace: `meta-address` (`core-crypto/keys.ts`) -> `ephemeral derivation` (`core-c
 | ID | Milestone | Status | Commit | Notes |
 |---|---|---|---|---|
 | M00 | Live repository reconciliation | PASSED | `f5d5491a` | Reconciled `#877`, `#860`, `#818`, `#854`, `#881`, `#839`, `#779`; recorded `ACTIVE_WORK.md` & ledger |
-| M01 | Scheme-1 derivation | PASSED | `pending` | Canonical scalar/Uint8Array guards, `deriveStealthSecret`/`checkAnnouncement` hardening, try/finally zeroization, RNG error wrapping, 91/91 `core-crypto` + 175/175 `hygiene` tests pass |
-| M02 | Announcement/scanner integration | ACTIVE | — | `scan-source` M02a ready (196/196); starting `chain-adapters` + web scanner M02b |
-| M03 | Payment and receipt acceptance | PENDING | — | |
+| M01 | Scheme-1 derivation | PASSED | `524b75d0` | Canonical scalar/Uint8Array guards, `deriveStealthSecret`/`checkAnnouncement` hardening, try/finally zeroization, RNG error wrapping, 91/91 `core-crypto` + 175/175 `hygiene` tests pass |
+| M02 | Announcement/scanner integration | PASSED | `pending` | Hardened `scan-source` (196/196), `net-transport` (199/199), `ux-core` (139/139), `chain-adapters` w/ Anvil (622/622), `scannerCore` (19/19); AbortSignal/ABORTED reconciliation (#854), quorum bounds (#881), schemeId pre-filter (#839) |
+| M03 | Payment and receipt acceptance | ACTIVE | — | Reverted UI labels, `blockTimestamp` invoice binding, `pollReceipt` logs/from/blockHash verification, `payExec` permit expiry refresh |
 | M04 | Key isolation and spending | PENDING | — | |
 | M05 | Cancellation/concurrency | PENDING | — | |
 | M06 | Encrypted recovery | PENDING | — | |

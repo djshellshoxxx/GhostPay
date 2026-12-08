@@ -2,7 +2,7 @@ import { parseCompressedPoint, type PublicAnnouncement } from '@ghostpay/core-cr
 import { decodeAbiParameters, encodeAbiParameters, getAddress, hexToBytes, keccak256, toBytes } from 'viem/utils';
 import type { ChainConfig } from './config/chains.js';
 import { fail, ChainAdapterError } from './errors.js';
-import { parseQuantity, type BlockRef, type RpcClient, type RpcLog } from './rpc.js';
+import { parseQuantity, withSignal, type BlockRef, type RpcClient, type RpcLog } from './rpc.js';
 import type { Address, Hex } from './types.js';
 
 /** `keccak256("Announcement(uint256,address,address,bytes,bytes)")`: ERC-5564 topic 0. */
@@ -51,6 +51,11 @@ export interface FetchOptions {
   /** Smaller range cap than the chain default (never larger). */
   readonly maxRange?: number;
   /**
+   * Cancels the fetch: checked before/after every RPC call and passed to the client via {@link withSignal},
+   * so an in-flight request ends too. An abort fails with `ABORTED`.
+   */
+  readonly signal?: AbortSignal;
+  /**
    * Router from the verified deployment manifest. A single block whose announcer logs exceed the response or
    * accepted-log cap (announcer spam) is then scanned for this caller only and reported in `routerOnlyBlocks`; a
    * -32005 refusal, which can also be a rate limit, counts only when the whole block is refused again after that.
@@ -80,6 +85,7 @@ export interface FetchResult {
 }
 
 const HASH = /^0x[0-9a-f]{64}$/;
+const TX_HASH = /^0x[0-9a-fA-F]{64}$/;
 /** Values above this bound are not a plausible EVM head and can drive a hostile, effectively endless scan. */
 export const MAX_PLAUSIBLE_HEAD = 10_000_000_000n;
 const MAX_REQUESTS_PER_FETCH = 50;
@@ -229,7 +235,7 @@ export function validateAnnouncementLog(
     return undefined;
   }
   const index = Number(logIndex);
-  const txHash = typeof log.transactionHash === 'string' && HASH.test(log.transactionHash) ? (log.transactionHash as Hex) : undefined;
+  const txHash = typeof log.transactionHash === 'string' && TX_HASH.test(log.transactionHash) ? (log.transactionHash.toLowerCase() as Hex) : undefined;
   return {
     schemeId,
     stealthAddress: stealth,
@@ -265,7 +271,7 @@ export function validateAnnouncementLog(
  *   any other halving the window keeps its size, so a fixed range limit does not cost a refused request on
  *   every window.
  * - A cursor more than `finalityDepth` blocks beyond the reported head is refused (`RPC_FAILURE`).
- * - Duplicate logs (same `blockHash:logIndex`) within a call are dropped.
+ * - Duplicate logs (same `blockHash:logIndex`) within a call are dropped when identical and rejected (`INVALID_LOG`) when conflicting.
  * - `maxRequests` bounds `eth_getLogs` calls (at most 50); `maxLogs` bounds accepted logs (at most
  *   10,000). Canonical event-block lookups have a separate 1,000-read cap. Window boundary checks
  *   add at most 50 reads before and 50 after completed pages, plus fixed head/checkpoint reads.
@@ -273,11 +279,17 @@ export function validateAnnouncementLog(
  *   later fetch resumes there; a single block over the accepted-log cap keeps only its router lane.
  * - The new cursor stores the hash of the last processed block, re-read after the logs.
  *
- * @param o Options.
+ * @param opts Options.
  * @returns Announcements, new cursor and flags.
- * @throws {ChainAdapterError} `CHAIN_MISMATCH` (client on another chain), `INVALID_LOG`, `RPC_FAILURE`.
+ * @throws {ChainAdapterError} `CHAIN_MISMATCH` (client on another chain), `INVALID_LOG`, `RPC_FAILURE`, `RESPONSE_TOO_LARGE`, `ABORTED`.
  */
-export async function fetchAnnouncements(o: FetchOptions): Promise<FetchResult> {
+export async function fetchAnnouncements(opts: FetchOptions): Promise<FetchResult> {
+  const checkAborted = (): void => {
+    if (opts.signal?.aborted === true) fail('ABORTED', 'scan aborted');
+  };
+  checkAborted();
+  const client = opts.signal === undefined ? opts.client : withSignal(opts.client, opts.signal);
+  const o: FetchOptions = client === opts.client ? opts : { ...opts, client };
   if (o.client.chainId !== o.chain.chainId) return fail('CHAIN_MISMATCH', 'client chain differs from scan chain');
   if (typeof o.cursor.nextBlock !== 'bigint' || o.cursor.nextBlock < 0n ||
       (o.toBlock !== undefined && (typeof o.toBlock !== 'bigint' || o.toBlock < 0n))) {
@@ -293,6 +305,7 @@ export async function fetchAnnouncements(o: FetchOptions): Promise<FetchResult> 
   let next = o.cursor.nextBlock;
   let reorg: FetchResult['reorg'];
   const checkpoint = o.cursor.last === undefined ? undefined : await o.client.getBlock(o.cursor.last.number);
+  checkAborted();
   if (checkpoint != null && checkpoint.hash.toLowerCase() !== o.cursor.last?.hash.toLowerCase()) {
     // With only one persisted checkpoint we cannot locate a deep fork safely. Reset to genesis so a
     // reorg deeper than finalityDepth cannot leave an unscanned gap between the fork and this cursor.
@@ -301,6 +314,7 @@ export async function fetchAnnouncements(o: FetchOptions): Promise<FetchResult> 
   }
 
   const head = await o.client.blockNumber();
+  checkAborted();
   if (head > MAX_PLAUSIBLE_HEAD) return fail('RPC_FAILURE', 'implausible chain head');
   // A cursor more than finalityDepth beyond the reported head is poisoned (earlier lying head) or the provider lies low:
   // fail closed rather than save a cursor that silently skips the real blocks.
@@ -310,11 +324,13 @@ export async function fetchAnnouncements(o: FetchOptions): Promise<FetchResult> 
   if (checkpoint === null) return fail('RPC_FAILURE', 'checkpoint block unavailable');
   const end = o.toBlock !== undefined && o.toBlock < head ? o.toBlock : head;
   const headRef = end === head ? await o.client.getBlock(head) : null;
+  checkAborted();
   if (end === head && headRef === null) return fail('RPC_FAILURE', 'chain head block unavailable');
   const out: ScannedAnnouncement[] = [];
-  const seen = new Set<string>();
+  const seen = new Map<string, ScannedAnnouncement>();
+  const seenSkipped = new Map<string, string>();
   const canonical = new Map<bigint, BlockRef>();
-  const windows: { from: bigint; to: bigint; hash: Hex }[] = [];
+  const windows: { from: bigint; to: bigint; hash: Hex; skipped: number }[] = [];
   let canonicalBlockReads = 0;
   let skipped = 0;
   let requests = 0;
@@ -339,6 +355,7 @@ export async function fetchAnnouncements(o: FetchOptions): Promise<FetchResult> 
   const routerOnly: bigint[] = [];
 
   while (next <= end) {
+    checkAborted();
     if (requests >= maxRequests || out.length >= maxLogs) {
       truncated = true;
       break;
@@ -346,15 +363,18 @@ export async function fetchAnnouncements(o: FetchOptions): Promise<FetchResult> 
     const to = next + window - 1n > end ? end : next + window - 1n;
     requests++;
     const boundary = to === head ? headRef : await o.client.getBlock(to);
+    checkAborted();
     if (boundary === null) return fail('RPC_FAILURE', 'window boundary block unavailable');
-    windows.push({ from: next, to, hash: boundary.hash });
+    windows.push({ from: next, to, hash: boundary.hash, skipped: 0 });
     canonical.set(to, boundary);
     let logs: readonly RpcLog[];
     let routerLane = false;
     try {
       logs = await o.client.getLogs({ address: o.announcer, topics: [ANNOUNCEMENT_TOPIC, schemeTopic(schemeId)], fromBlock: next, toBlock: to });
+      checkAborted();
       if (to - next + 1n > served) served = to - next + 1n;
     } catch (e) {
+      checkAborted();
       // A provider range or result limit, or a response over the client cap (announcer spam), means "ask for less".
       if (!isLogLimitError(e)) throw e;
       const routerFallback = window === 1n && o.router !== undefined && isLogSizeError(e);
@@ -370,8 +390,12 @@ export async function fetchAnnouncements(o: FetchOptions): Promise<FetchResult> 
           regrowAfter = (e instanceof ChainAdapterError && e.code === 'RESPONSE_TOO_LARGE') || to - next + 1n <= served || window === 1n ? to : undefined;
           continue;
         }
-        // One block still fails and its router lane cannot be fetched: keep the completed windows, or fail.
-        if (!processed && !routerFallback) throw e;
+        // One block still fails and its router lane cannot be fetched: keep the completed windows, or fail closed to avoid a zero-progress loop.
+        if (!processed && (!routerFallback || !recheck || requests >= maxRequests)) {
+          if (e instanceof ChainAdapterError && e.code === 'RESPONSE_TOO_LARGE') throw e;
+          if (routerFallback) return fail('RESPONSE_TOO_LARGE', 'single-block log response exceeds cap within request budget');
+          throw e;
+        }
         truncated = true;
         break;
       }
@@ -380,7 +404,9 @@ export async function fetchAnnouncements(o: FetchOptions): Promise<FetchResult> 
       requests++;
       try {
         logs = await o.client.getLogs({ address: o.announcer, topics: routerAnnouncementTopics(schemeId, o.router), fromBlock: next, toBlock: to });
+        checkAborted();
       } catch (routerError) {
+        checkAborted();
         // Even the router lane is too large: keep the completed windows; the scan cannot pass this block.
         if (!processed) throw routerError;
         windows.pop();
@@ -399,8 +425,10 @@ export async function fetchAnnouncements(o: FetchOptions): Promise<FetchResult> 
         requests++;
         try {
           logs = await o.client.getLogs({ address: o.announcer, topics: [ANNOUNCEMENT_TOPIC, schemeTopic(schemeId)], fromBlock: next, toBlock: to });
+          checkAborted();
           routerLane = false;
         } catch (again) {
+          checkAborted();
           if (!isLogSizeError(again)) {
             if (!processed) throw again;
             windows.pop();
@@ -411,7 +439,7 @@ export async function fetchAnnouncements(o: FetchOptions): Promise<FetchResult> 
         }
       }
     }
-    let { page, pageSkipped } = acceptPage(logs, o.announcer, schemeId, next, to, seen);
+    let { page, pageSkipped, skippedEntries } = acceptPage(logs, o.announcer, schemeId, next, to, seen, seenSkipped);
     const remainingLogs = maxLogs - out.length;
     if (page.length > remainingLogs) {
       if (window > 1n) {
@@ -429,7 +457,7 @@ export async function fetchAnnouncements(o: FetchOptions): Promise<FetchResult> 
       }
       if (routerTopic !== undefined && !routerLane) {
         // This block alone exceeds the accepted-log cap: keep its router lane, as for an oversized response.
-        ({ page, pageSkipped } = acceptPage(logs.filter((l) => rawCallerTopic(l) === routerTopic), o.announcer, schemeId, next, to, seen));
+        ({ page, pageSkipped, skippedEntries } = acceptPage(logs.filter((l) => rawCallerTopic(l) === routerTopic), o.announcer, schemeId, next, to, seen, seenSkipped));
         routerLane = true;
         regrow = true;
         regrowAfter = undefined;
@@ -450,16 +478,20 @@ export async function fetchAnnouncements(o: FetchOptions): Promise<FetchResult> 
       continue;
     }
     skipped += pageSkipped;
+    (windows[windows.length - 1] as { skipped: number }).skipped = pageSkipped;
+    for (const [id, sig] of skippedEntries) seenSkipped.set(id, sig);
     for (const a of page) {
       let block = canonical.get(a.blockNumber);
       if (block === undefined) {
+        checkAborted();
         block = await o.client.getBlock(a.blockNumber) ?? undefined;
+        checkAborted();
         if (block === undefined) return fail('RPC_FAILURE', 'log block unavailable');
         canonical.set(a.blockNumber, block);
         canonicalBlockReads++;
       }
       if (block.hash.toLowerCase() !== a.blockHash.toLowerCase()) return fail('RPC_FAILURE', 'log block hash differs from canonical block');
-      seen.add(a.id);
+      seen.set(a.id, a);
       out.push({ ...a, ...(block.timestamp === undefined ? {} : { blockTimestamp: block.timestamp.toString() }) });
     }
     if (routerLane) routerOnly.push(next);
@@ -481,28 +513,36 @@ export async function fetchAnnouncements(o: FetchOptions): Promise<FetchResult> 
 
   let last = reorg === undefined ? o.cursor.last : undefined;
   if (processed) {
+    checkAborted();
     const ref = await o.client.getBlock(doneThrough);
+    checkAborted();
     if (ref === null) return fail('RPC_FAILURE', 'processed block vanished');
     if (doneThrough === head && headRef !== null && ref.hash.toLowerCase() !== headRef.hash.toLowerCase()) {
       return fail('RPC_FAILURE', 'chain reorganised during scan; retry');
     }
     // Recheck every processed window end. Checking only the head misses a fork in a truncated or
     // bounded scan and can persist a fresh cursor hash alongside stale logs from the old fork.
+    let keptSkipped = 0;
     for (let i = 0; i < windows.length; i++) {
-      const w = windows[i] as { from: bigint; to: bigint; hash: Hex };
+      const w = windows[i] as { from: bigint; to: bigint; hash: Hex; skipped: number };
+      checkAborted();
       const current = w.to === doneThrough ? ref : await o.client.getBlock(w.to);
+      checkAborted();
       if (current === null) return fail('RPC_FAILURE', 'window block unavailable');
-      if (current.hash.toLowerCase() === w.hash.toLowerCase()) continue;
+      if (current.hash.toLowerCase() === w.hash.toLowerCase()) {
+        keptSkipped += w.skipped;
+        continue;
+      }
       const previous = windows[i - 1];
       const anchor = previous !== undefined ? { number: previous.to, hash: previous.hash } : (reorg === undefined ? o.cursor.last : undefined);
       const rollback = reorg?.rolledBackTo ?? w.from;
       const cursor: ScanCursor = anchor === undefined ? { nextBlock: w.from } : { nextBlock: w.from, last: anchor };
       const kept = routerOnly.filter((b) => b < w.from);
       return {
-        announcements: out.filter((a) => a.blockNumber < w.from),
+        announcements: out.filter((a) => a.blockNumber < w.from).sort(compareAnnouncements),
         cursor,
         truncated: true,
-        skipped,
+        skipped: keptSkipped,
         head,
         reorg: { rolledBackTo: rollback < w.from ? rollback : w.from },
         ...(kept.length === 0 ? {} : { routerOnlyBlocks: kept }),
@@ -510,25 +550,75 @@ export async function fetchAnnouncements(o: FetchOptions): Promise<FetchResult> 
     }
     last = { number: doneThrough, hash: ref.hash };
   }
+  checkAborted();
   const cursor: ScanCursor = last === undefined ? { nextBlock: next } : { nextBlock: next, last };
+  out.sort(compareAnnouncements);
   return finish({ announcements: out, cursor, truncated, skipped, head, ...(routerOnly.length === 0 ? {} : { routerOnlyBlocks: routerOnly }) }, reorg);
 }
 
+function compareAnnouncements(a: ScannedAnnouncement, b: ScannedAnnouncement): number {
+  if (a.blockNumber !== b.blockNumber) return a.blockNumber < b.blockNumber ? -1 : 1;
+  return a.logIndex - b.logIndex;
+}
+
+function sameAnnouncement(a: ScannedAnnouncement, b: ScannedAnnouncement): boolean {
+  return (
+    a.schemeId === b.schemeId &&
+    a.blockNumber === b.blockNumber &&
+    a.blockHash.toLowerCase() === b.blockHash.toLowerCase() &&
+    a.logIndex === b.logIndex &&
+    a.stealthAddress.toLowerCase() === b.stealthAddress.toLowerCase() &&
+    a.ephemeralPublicKey.toLowerCase() === b.ephemeralPublicKey.toLowerCase() &&
+    a.metadata.toLowerCase() === b.metadata.toLowerCase() &&
+    a.caller.toLowerCase() === b.caller.toLowerCase() &&
+    (a.transactionHash?.toLowerCase() ?? '') === (b.transactionHash?.toLowerCase() ?? '')
+  );
+}
+
+function rawSkippedSignature(log: RpcLog): string {
+  const topics = (log.topics as string[]).map((t) => t.toLowerCase()).join(',');
+  const data = typeof log.data === 'string' ? log.data.toLowerCase() : '';
+  const txHash = typeof log.transactionHash === 'string' ? log.transactionHash.toLowerCase() : '';
+  return `${log.address.toLowerCase()}|${log.blockNumber}|${topics}|${data}|${txHash}`;
+}
+
 /** Validates one page of raw logs: accepted announcements not seen before (deduplicated) and the skipped count. */
-function acceptPage(logs: readonly RpcLog[], announcer: Address, schemeId: bigint, from: bigint, to: bigint, seen: ReadonlySet<string>): { page: ScannedAnnouncement[]; pageSkipped: number } {
+function acceptPage(
+  logs: readonly RpcLog[],
+  announcer: Address,
+  schemeId: bigint,
+  from: bigint,
+  to: bigint,
+  seen: ReadonlyMap<string, ScannedAnnouncement>,
+  seenSkipped: ReadonlyMap<string, string>,
+): { page: ScannedAnnouncement[]; pageSkipped: number; skippedEntries: [string, string][] } {
   const page: ScannedAnnouncement[] = [];
-  const pageIds = new Set<string>();
+  const pageItems = new Map<string, ScannedAnnouncement>();
+  const pageSkippedEntries = new Map<string, string>();
   let pageSkipped = 0;
   for (const log of logs) {
     const a = validateAnnouncementLog(log, announcer, schemeId, from, to);
     if (a === undefined) {
+      const id = `${log.blockHash}:${String(Number(parseQuantity(log.logIndex)))}`;
+      if (seen.has(id) || pageItems.has(id)) return fail('INVALID_LOG', 'conflicting duplicate log');
+      const sig = rawSkippedSignature(log);
+      const prevSig = seenSkipped.get(id) ?? pageSkippedEntries.get(id);
+      if (prevSig !== undefined && prevSig !== sig) return fail('INVALID_LOG', 'conflicting duplicate log');
+      pageSkippedEntries.set(id, sig);
       pageSkipped++;
-    } else if (!seen.has(a.id) && !pageIds.has(a.id)) {
+    } else {
+      const prev = seen.get(a.id) ?? pageItems.get(a.id);
+      if (prev !== undefined) {
+        if (!sameAnnouncement(prev, a)) return fail('INVALID_LOG', 'conflicting duplicate log');
+        continue;
+      }
+      if (seenSkipped.has(a.id) || pageSkippedEntries.has(a.id)) return fail('INVALID_LOG', 'conflicting duplicate log');
+      pageItems.set(a.id, a);
       page.push(a);
-      pageIds.add(a.id);
     }
   }
-  return { page, pageSkipped };
+  page.sort(compareAnnouncements);
+  return { page, pageSkipped, skippedEntries: [...pageSkippedEntries.entries()] };
 }
 
 function finish(r: Omit<FetchResult, 'reorg'>, reorg: FetchResult['reorg']): FetchResult {
