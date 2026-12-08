@@ -7,10 +7,15 @@ import {
   HEX40_RE,
   LIMITS,
   UsageError,
+  cleanupActiveTempDirs,
   sanitizeDiagnosticText,
   verifyRelease,
   writeSanitizedReportAtomic,
 } from './verify-release-core.mjs';
+
+process.on('exit', cleanupActiveTempDirs);
+process.on('SIGINT', () => { cleanupActiveTempDirs(); process.exit(130); });
+process.on('SIGTERM', () => { cleanupActiveTempDirs(); process.exit(143); });
 
 function usageText() {
   return [

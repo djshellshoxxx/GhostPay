@@ -1488,6 +1488,36 @@ export function parseAllowedSigners(bytes, { requireNamespace = 'git' } = {}) {
   return entries;
 }
 
+const activeTempDirs = new Map(); // tmpDir -> gpgHome|null
+
+export function cleanupActiveTempDirs() {
+  for (const [dir, gpgHome] of activeTempDirs) {
+    if (gpgHome) {
+      try { execFileSync('gpgconf', ['--homedir', gpgHome, '--kill', 'gpg-agent'], { stdio: 'ignore' }); } catch { /* ignore */ }
+    }
+    try { rmSync(dir, { recursive: true, force: true }); } catch { /* ignore */ }
+    activeTempDirs.delete(dir);
+  }
+}
+
+function makeScopedTempDir(prefix, withGpgSubdir = false) {
+  const dir = mkdtempSync(join(tmpdir(), prefix));
+  chmodSync(dir, 0o700);
+  const gpgHome = withGpgSubdir ? join(dir, 'gnupg') : null;
+  activeTempDirs.set(dir, gpgHome);
+  if (gpgHome) mkdirSync(gpgHome, { mode: 0o700 });
+  return { dir, gpgHome };
+}
+
+function removeScopedTempDir(dir) {
+  const gpgHome = activeTempDirs.get(dir);
+  if (gpgHome) {
+    try { execFileSync('gpgconf', ['--homedir', gpgHome, '--kill', 'gpg-agent'], { stdio: 'ignore' }); } catch { /* ignore */ }
+  }
+  try { rmSync(dir, { recursive: true, force: true }); } catch { /* ignore */ }
+  activeTempDirs.delete(dir);
+}
+
 /**
  * Verify a detached SSH or PGP signature over payloadBytes against an external trust root.
  */
@@ -1544,9 +1574,8 @@ export function verifyDetachedSignature({
       }
     }
 
-    const tmpDir = mkdtempSync(join(tmpdir(), 'gp-sshsig-'));
+    const { dir: tmpDir } = makeScopedTempDir('gp-sshsig-', false);
     try {
-      chmodSync(tmpDir, 0o700);
       const localSigners = join(tmpDir, 'allowed_signers');
       const localSig = join(tmpDir, 'payload.sig');
       writeFileSync(localSigners, signersSnap.bytes, { mode: 0o600 });
@@ -1603,7 +1632,7 @@ export function verifyDetachedSignature({
       }
       return { ok: false, format: 'ssh', principal: null, fingerprint: null, error: `SSH signature failed verification for namespace "${namespace}"` };
     } finally {
-      rmSync(tmpDir, { recursive: true, force: true });
+      removeScopedTempDir(tmpDir);
     }
   }
 
@@ -1619,11 +1648,8 @@ export function verifyDetachedSignature({
     return { ok: false, format: 'pgp', principal: null, fingerprint: null, error: e.message };
   }
 
-  const tmpDir = mkdtempSync(join(tmpdir(), 'gp-pgpsig-'));
-  const gpgHome = join(tmpDir, 'gnupg');
+  const { dir: tmpDir, gpgHome } = makeScopedTempDir('gp-pgpsig-', true);
   try {
-    chmodSync(tmpDir, 0o700);
-    mkdirSync(gpgHome, { mode: 0o700 });
     writeFileSync(join(gpgHome, 'gpg.conf'), 'no-auto-key-locate\nauto-key-locate clear,local\nkeyserver-options no-auto-key-retrieve\n', { mode: 0o600 });
     const gEnv = { ...process.env, GNUPGHOME: gpgHome };
     const pubFile = join(tmpDir, 'pub.asc');
@@ -1679,8 +1705,7 @@ export function verifyDetachedSignature({
   } catch (e) {
     return { ok: false, format: 'pgp', principal: null, fingerprint: null, error: `PGP verification error: ${e.message}` };
   } finally {
-    try { execFileSync('gpgconf', ['--homedir', gpgHome, '--kill', 'gpg-agent'], { stdio: 'ignore' }); } catch { /* ignore */ }
-    rmSync(tmpDir, { recursive: true, force: true });
+    removeScopedTempDir(tmpDir);
   }
 }
 
