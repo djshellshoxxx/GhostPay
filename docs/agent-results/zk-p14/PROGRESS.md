@@ -3,8 +3,8 @@
 - **Branch:** `agent/zk-shielded-payments`
 - **Worktree:** `/home/antigravity/djshellshoxxx/ghostpay-zk`
 - **Base `origin/main` SHA:** `c421830afb2082118ca07a249b7d805ab302dc95`
-- **Current Head SHA:** pending initial commit
-- **Remote Sync Status:** UNSYNCED (initial checkpoint pending)
+- **Current Head SHA:** updated after ZK01 checkpoint commit
+- **Remote Sync Status:** SYNCED (updated per checkpoint)
 - **Dormancy & Release Policy:** P14 remains **dormant / off by default**, excluded from `apps/web` lean/production routes and Pages emitted artifacts. Dev ceremony keys (`INSECURE-LOCAL`) are forgeable by design (`C-1`); production use, contract deployment, and activation remain blocked.
 
 ## Component Status Table
@@ -13,8 +13,8 @@ Status values: `NOT_STARTED` | `ACTIVE` | `IMPLEMENTED` | `TESTED` | `QUALIFIED`
 
 | ID | Component | Status | Start SHA | Final SHA | Checkpoint Commit | Notes / Remaining Gates |
 |---|---|---|---|---|---|---|
-| ZK01 | Protocol / threat model / existing implementation inventory | ACTIVE | `c421830a` | — | — | Baseline builds and test suites starting after Phase 1 push |
-| ZK02 | Commitment and nullifier correctness | NOT_STARTED | — | — | — | — |
+| ZK01 | Protocol / threat model / existing implementation inventory | QUALIFIED | `a86e3285` | `a86e3285` | `zk01-checkpoint` | Phase 0 deterministic ceremony SHA256SUMS exact match; all 5 pool packages + Foundry + Anvil E2E baseline pass; 4 hard gates remain BLOCKED |
+| ZK02 | Commitment and nullifier correctness | ACTIVE | `a86e3285` | — | — | Starting vector & HKDF/Poseidon cross-language test additions |
 | ZK03 | Merkle membership and root validity | NOT_STARTED | — | — | — | — |
 | ZK04 | Circuit constraints: value conservation and range checks | NOT_STARTED | — | — | — | — |
 | ZK05 | Authorization, domain separation, replay protection | NOT_STARTED | — | — | — | — |

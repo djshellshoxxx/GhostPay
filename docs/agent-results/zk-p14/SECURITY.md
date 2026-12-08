@@ -11,4 +11,10 @@
 
 ## Known Open Findings Carried at Baseline (`c421830a`)
 
-*(Will be reconciled and updated in ZK01–ZK20 as each component is audited and fixed.)*
+All baseline test suites on `origin/main` pass, while source audit of `main` against donor branches (`#816`, `#859`, `fix/pool-sync-startup-lows-20261203`, `future/p14-shielded-payments`) identifies these unintegrated P14 hardening gaps scheduled across `ZK03`–`ZK13`:
+1. **`ZK03` (`pool-sdk/src/sync.ts`, `errors.ts`):** Missing batch preflight validation (non-array, sparse array holes, non-bigint `blockNumber`/`toBlock`, ragequit field range bounds) and `RPC_BEHIND` distinction when provider head lags behind synced checkpoint (`#816`, `fix/pool-sync-startup-lows-20261203`).
+2. **`ZK05` (`pool-sdk/src/flows.ts`):** Missing SP-D2 guards against reusing a ragequit note, deriving a change index whose `nullifierHash` is already spent/ragequit, or reusing a deposit `precommitment` at `newIndex !== note.index` (`#816`/`#817`).
+3. **`ZK06` / `ZK07` (`pool-prover/src/`):** Missing browser Web Worker proving client (`workerClient.ts`), strict same-origin `browserArtifacts.ts`, synchronous `captureWitness` ownership clone (`#859`), canonical proof field-bound output checking (`readProveResult`), `verify()` input cloning + strict `=== true`, and UNC/redirect fetch refusal (`#816`).
+4. **`ZK08` (`pool-sdk/src/store.ts`):** Node `Buffer`-coupled base64 helper, missing integer/decimal/chain bounds in `validateRecord`, and missing `isSeedBackupLogN`/seed-length/finally-wipe protections in `exportSeedEncrypted` (`#816`/`#802`).
+5. **`ZK09` / `ZK10` (`pool-sdk/src/flows.ts`):** Missing client-side `SP-PAY` `announce` pre-validation (33-byte `0x02/0x03` pubkey + 57-byte metadata + net amount) and explicit `maxFeeBps`/`feeTo` bounds before proving.
+6. **`ZK13` (`scripts/pages/verify-pages-site.mjs`, `apps/web/src/features/future/p14-shielded/`):** Missing explicit GPL prover module ban in Pages bundle verifier (`#816`) and dormant unrouted P14 disclosure component.

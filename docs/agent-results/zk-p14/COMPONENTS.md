@@ -11,10 +11,14 @@
 - Cross-cutting references: `test-vectors/shielded-pool.json`, `scripts/privacy-test-lanes.json` (`zk-pool` lane), `scripts/privacy-completion/zk-pool.mjs`, `packages/privacy-profiles`, `packages/privacy-pipeline`, `scripts/pages/verify-pages-site.mjs`.
 
 ### Preserved Donor Refs & Specs (Read-Only Reference, Untouched)
-- `origin/future/p14-shielded-payments` (`59432dbd`): `docs/future/modules/P14-shielded-payments/SPEC.md` (acceptance IDs `P14-A01..A11`, bounds, invariants).
-- `origin/finish/shielded-source-review-20261201` (PR `#816`, head `406192ba`): browser proving worker (`workerClient.ts`, `browserArtifacts.ts`, `createSnarkjsEngine`), `store.ts` browser base64 + validation + seed KDF parity, `flows.ts` spent/deposit change-index guards (`#817`/`#808`/`#802`), `sync.ts` malformed batch preflight (`#807`), `verify-pages-site.mjs` GPL prover exclusion, browser qualification fixtures/oracles (`#799`, `#803`, `#804`, `#805`).
-- `origin/test/privacy-acceptance-zk-20261205` (PR `#859`, head `b305eaa6`): `captureWitness` witness ownership in `pool-prover/src/prover.ts` + 83 real-proof boundary/witness-ownership acceptance tests.
-- `origin/fix/pool-sync-startup-lows-20261203` (`a3662509`): `RPC_BEHIND` startup head-lag classification in `pool-sdk/src/sync.ts` and `errors.ts`.
+- `origin/future/p14-shielded-payments` (`59432dbd`): `docs/future/modules/P14-shielded-payments/SPEC.md` (acceptance IDs `P14-A01..A11`, bounds, 16 KiB note record cap, 1000-record streaming cap).
+- `origin/finish/shielded-source-review-20261201` (PR `#816`, head `406192ba`, +5020/-96 across 57 files): browser proving worker (`workerClient.ts`, `browserArtifacts.ts`, `createSnarkjsEngine`), `store.ts` browser base64 + validation + seed KDF parity, `flows.ts` spent/deposit change-index guards (`#817`/`#808`/`#802`), `sync.ts` malformed batch preflight (`#807`), `verify-pages-site.mjs` GPL prover exclusion, browser qualification fixtures/oracles (`#799`, `#803`, `#804`, `#805`), `recovery.adversarial.test.ts`, `sync.fuzz.test.ts`.
+- `origin/test/privacy-acceptance-zk-20261205` (PR `#859`, head `b305eaa6`, +5526/-96 across 62 files): `captureWitness` witness ownership in `pool-prover/src/prover.ts` + `proof-boundary.security-acceptance.test.ts` + `prover-witness.security-acceptance.test.ts`.
+- `origin/fix/pool-sync-startup-lows-20261203` (`a3662509`, +79/-10 across 6 files): `RPC_BEHIND` startup head-lag classification in `pool-sdk/src/sync.ts` and `errors.ts`.
+
+### Protocol Architecture, Cryptography & Threat Model (`ZK01` Baseline)
+- **Approved Crypto / Field Bounds:** BN254 Groth16 (`Withdraw(32)` = 17,904 non-linear constraints / 9 public signals `[newCommitment, nullifierHash, withdrawnValue, context, stateRoot, stateTreeDepth, ASPRoot, ASPTreeDepth, aspEnabled]`; `CommitmentHasher` = 714 non-linear constraints / 4 public signals `[commitment, nullifierHash, value, label]`). Field modulus `SNARK_SCALAR_FIELD = 21888242871839275222246405745257275088548364400416034343698204186575808495617`, `MAX_VALUE = 2^128 - 1`, `MAX_TREE_DEPTH = 32`, 64-root sliding history, `POOL_CHAIN_IDS = [31337, 11155111, 84532]`.
+- **Threat & Non-Guarantee Envelope (`N1..N9`, `SP-GEN/CIR/CON/ASP/SDK/REL/UI`):** Deposits are public (`Deposited` emits depositor, value, label); relayer observes recipient, value, fee, proof, IP, and timing; ASP publisher is public on `Withdrawn` (`none` or allowlist root within `ASP_GRACE_SECONDS`); no mainnet chains (`WrongChain` / `WRONG_CHAIN`); zero GhostPay protocol fee (`SP-GEN-2`, verified via `check-static.sh` + storage layout pinning); dormant in `apps/web` lean/Pages output (`SP-GEN-4`).
 
 ### Explicit Non-Overlap
 - Gemini FHE event logs (`#414`, `packages/confidential-amounts/**`)

@@ -9,11 +9,27 @@ Evidence labels distinguish execution contexts strictly:
 
 ## Environment & Toolchain Snapshot
 
-- **Node / npm:** pending baseline capture
-- **Circom:** v2.2.3 (SHA-256 verified `85342c7ff332d948df7c0c50ecf201e6129349aef550ce873f3c811b79fe53a3`)
+- **Node / npm:** `v22.23.5` / `12.2.2`
+- **Circom:** `v2.2.3` (SHA-256 verified `85342c7ff332d948df7c0c50ecf201e6129349aef550ce873f3c811b79fe53a3`)
 - **Foundry / solc:** `forge 1.8.5` / `anvil 1.8.5` / `solc 0.8.28+commit.7893614a`
 - **Playwright Preinstalled Engines:** Chromium `159.0.8154.6`, Firefox `159.0`, WebKit `27.2`
 
 ## Component Runs
 
-*(Baseline results from ZK01 will be appended once Phase 0 build completes.)*
+### ZK01 — Baseline Verification & Deterministic Build (`c421830a` / `a86e3285`)
+| Check / Command | Context Tag | Outcome | Details / Coverage |
+|---|---|---|---|
+| `CIRCOM="$PWD/packages/pool-circuits/.tools/circom" npm run build:circuits -w @ghostpay/pool-circuits` + `bash packages/pool-circuits/scripts/ceremony-dev.sh` | `[REAL-CIRCUIT]` | PASS (exit 0) | Built `withdraw32` (17,904 constraints) + `commitment` (714 constraints) + `pot15_final.ptau` (`dbaf795a...70e565`); `git diff --exit-code SHA256SUMS vkeys verifiers` clean |
+| `npm run check:verifiers -w @ghostpay/pool-circuits` | `[REAL-CIRCUIT]` | PASS (exit 0) | All 10 `SHA256SUMS` artifacts OK; `WithdrawVerifier` and `RagequitVerifier` byte-identical to snarkjs exports |
+| `PATH="$HOME/.foundry/bin:$PATH" FOUNDRY_SOLC="$HOME/.svm/0.8.28/solc-0.8.28" forge build --root packages/pool-contracts` | `[CONTRACT-EVM]` | PASS (exit 0) | 100 Solidity files compiled cleanly with Solc 0.8.28 |
+| `REQUIRE_CIRCUITS=1 npm test -w @ghostpay/pool-circuits` | `[REAL-CIRCUIT]` | PASS (exit 0) | 5 files, 82/82 tests passed (incl. `witness.test.ts` 1000 vectors, `proof.test.ts`, `forgery.test.ts`, `fixtures.test.ts`, `helpers.test.ts`); 100% Stmts/Branch/Funcs/Lines |
+| `REQUIRE_CIRCUITS=1 npm test -w @ghostpay/pool-prover` | `[UNIT/MOCK]` | PASS (exit 0) | 1 file, 8/8 tests passed (`prover.test.ts`); 98.61% Stmts, 95.31% Branch, 100% Funcs/Lines |
+| `npm test -w @ghostpay/pool-sdk` | `[UNIT/MOCK]` | PASS (exit 0) | 6 files, 92/92 tests passed; 99.16% Stmts, 96.95% Branch, 99.15% Funcs, 100% Lines |
+| `FOUNDRY_PROFILE=dev forge test --root packages/pool-contracts` | `[CONTRACT-EVM]` | PASS (exit 0) | 12 suites, 86/86 tests passed (256-run fuzzes, 64x50 invariants, `RealProofTest`, `ForgedProofTest`, `SharedVectorsTest`) |
+| `bash packages/pool-contracts/scripts/check-static.sh && bash packages/pool-contracts/scripts/check-natspec.sh` | `[CONTRACT-EVM]` | PASS (exit 0) | Vocabulary, opcodes (no `DELEGATECALL`/`SELFDESTRUCT`/`CALLCODE`), pinned storage layouts, NatSpec (`70`/`59`/`8` ABI entries) all OK |
+| `ANVIL_BIN=$HOME/.foundry/bin/anvil SOLC_BIN=$HOME/.svm/0.8.28/solc-0.8.28 REQUIRE_POOL_E2E=1 npm test -w @ghostpay/pool-relayer` | `[LOCAL-ANVIL]` + `[REAL-CIRCUIT]` | PASS (exit 0) | 7 files, 52/52 tests passed (`e2e.anvil.test.ts` 6/6: SP-EXIT, ASP Exit, SP-PAY, SP-RQ); 97.88% Stmts, 96.14% Branch, 100% Lines |
+| `npm run lint && npm run typecheck` (across 4 `@ghostpay/pool-*` workspaces) | `[UNIT/MOCK]` | PASS (exit 0) | Zero ESLint or TypeScript errors |
+| `npm run ci:scan-secrets && npm run ci:check-tx-origin` | `[UNIT/MOCK]` | PASS (exit 0) | Clean across 40 Solidity files; no committed secrets |
+| `npm test -w @ghostpay/secret-box -w @ghostpay/privacy-profiles -w @ghostpay/privacy-pipeline` | `[UNIT/MOCK]` | PASS (exit 0) | `secret-box` 3 files 47/47 (98.85% stmts); `privacy-profiles` 15 files 556/556 (97.07% stmts); `privacy-pipeline` 12 files 747/747 (99.34% stmts) |
+| `node --test scripts/pages/verify-pages-site.test.mjs && npm run test:dependency-tooling` | `[UNIT/MOCK]` | PASS (exit 0) | 14/14 Pages site verifier tests; 6/6 dependency tooling tests |
+| `node scripts/privacy-completion/zk-pool.mjs` | `[UNIT/MOCK]` | BLOCKED (exit 1) | `status: "blocked"`, `unverifiedJourneys: 4`, `featureComplete: false` (`non-development-verifier-prerequisite`, `application-shielded-payment-consumer`) |
