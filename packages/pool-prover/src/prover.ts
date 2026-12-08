@@ -11,7 +11,7 @@ export const PUBLIC_SIGNAL_COUNT: Readonly<Record<CircuitKind, number>> = Object
 export type CeremonyLabel = 'INSECURE-LOCAL' | 'TESTNET-CEREMONY';
 
 /** Error codes of the prover. */
-export type ProverErrorCode = 'WRONG_CHAIN' | 'ARTIFACT_HASH' | 'ARTIFACT_LABEL' | 'ARTIFACT_LOAD' | 'PROVE_FAILED' | 'BAD_PROOF' | 'BAD_REQUEST';
+export type ProverErrorCode = 'WRONG_CHAIN' | 'ARTIFACT_HASH' | 'ARTIFACT_LABEL' | 'ARTIFACT_LOAD' | 'PROVE_FAILED' | 'BAD_PROOF' | 'BAD_REQUEST' | 'ABORTED' | 'TIMEOUT' | 'WORKER_UNAVAILABLE' | 'WORKER_FAILED';
 
 /** Typed prover error; messages never contain witness data. */
 export class ProverError extends Error {
@@ -62,20 +62,26 @@ export type ArtifactLoader = (url: string) => Promise<Uint8Array>;
 const TESTNETS = [31337, 11155111, 84532];
 
 function assertChain(chainId: number): void {
-  if (!Number.isSafeInteger(chainId) || !TESTNETS.includes(chainId)) throw new ProverError('WRONG_CHAIN', `chain ${String(chainId)} is not a supported testnet`);
+  if (!Number.isSafeInteger(chainId) || !TESTNETS.includes(chainId)) throw new ProverError('WRONG_CHAIN', 'chain is not a supported testnet');
 }
 
-/** Default engine: snarkjs, loaded lazily so importing this package costs nothing until a proof is needed. */
-export const snarkjsEngine: Groth16Engine = {
-  async fullProve(input, wasm, zkey) {
-    const { groth16 } = await import('snarkjs');
-    return groth16.fullProve(input, { type: 'mem', data: wasm }, { type: 'mem', data: zkey });
-  },
-  async verify(vkey, signals, proof) {
-    const { groth16 } = await import('snarkjs');
-    return groth16.verify(vkey, signals, proof);
-  },
-};
+/** Lazily load the pinned engine. A dedicated browser worker must not spawn nested blob workers. */
+export function createSnarkjsEngine(singleThread?: true): Groth16Engine {
+  return {
+    async fullProve(input, wasm, zkey) {
+      const { groth16 } = await import('snarkjs');
+      return groth16.fullProve(input, { type: 'mem', data: wasm }, { type: 'mem', data: zkey },
+        undefined, undefined, singleThread === true ? { singleThread: true } : undefined);
+    },
+    async verify(vkey, signals, proof) {
+      const { groth16 } = await import('snarkjs');
+      return groth16.verify(vkey, signals, proof);
+    },
+  };
+}
+
+/** Default native engine retains the dependency's normal thread selection. */
+export const snarkjsEngine = createSnarkjsEngine();
 
 const LOOPBACK = /^(localhost|127\.0\.0\.1|\[::1\])$/;
 
@@ -86,15 +92,23 @@ const LOOPBACK = /^(localhost|127\.0\.0\.1|\[::1\])$/;
  */
 export const defaultLoader: ArtifactLoader = async (url) => {
   try {
-    if (url.startsWith('/') || url.startsWith('file:')) {
+    const win32 = typeof process !== 'undefined' && process.platform === 'win32';
+    // On Windows, `//host`, `\\host` (and mixed) paths and file: URLs naming a host reach SMB servers: refuse them.
+    if (win32 && (/^[\\/]{2}/.test(url) || (url.startsWith('file:') && (new URL(url).hostname !== '' || new URL(url).pathname.startsWith('//'))))) {
+      throw new Error('unc');
+    }
+    // Windows drive paths (C:\x or C:/x) are filesystem paths, not URLs with a "c:" scheme.
+    const windowsDrivePath = win32 && /^[A-Za-z]:[\\/](?![\\/])/.test(url);
+    if (url.startsWith('/') || url.startsWith('file:') || windowsDrivePath) {
       const { readFile } = await import('node:fs/promises');
       const path = url.startsWith('file:') ? new URL(url) : url;
       return new Uint8Array(await readFile(path));
     }
     const u = new URL(url);
     if (u.protocol !== 'https:' && !(u.protocol === 'http:' && LOOPBACK.test(u.hostname))) throw new Error('scheme');
-    const res = await fetch(u);
-    if (!res.ok) throw new Error('status');
+    // Never follow a redirect: the artifact host is the only origin the caller chose.
+    const res = await fetch(u, { redirect: 'error' });
+    if (!res.ok || res.redirected) throw new Error('status');
     return new Uint8Array(await res.arrayBuffer());
   } catch {
     throw new ProverError('ARTIFACT_LOAD', 'could not load circuit artifact');
@@ -131,12 +145,21 @@ export interface LoadedArtifacts {
  *   means the files are not the ones the on-chain verifier was generated from; refuse to prove with them.
  */
 export async function loadArtifacts(a: ProverArtifacts, opts: ProverOptions = {}): Promise<LoadedArtifacts> {
-  if (a.label !== 'INSECURE-LOCAL' && a.label !== 'TESTNET-CEREMONY') throw new ProverError('ARTIFACT_LABEL', 'artifacts must be labelled INSECURE-LOCAL or TESTNET-CEREMONY');
+  // Snapshot URLs, label and pins before any await, so a caller or loader mutating the request cannot change them.
+  const { label, wasmUrl, zkeyUrl, sha256: hashes } = a;
+  if (label !== 'INSECURE-LOCAL' && label !== 'TESTNET-CEREMONY') throw new ProverError('ARTIFACT_LABEL', 'artifacts must be labelled INSECURE-LOCAL or TESTNET-CEREMONY');
+  const wasmHash = hashes.wasm.toLowerCase();
+  const zkeyHash = hashes.zkey.toLowerCase();
   const load = opts.loader ?? defaultLoader;
-  const [wasm, zkey] = await Promise.all([load(a.wasmUrl), load(a.zkeyUrl)]);
-  if (!sameHex(bytesToHex(sha256(wasm)), a.sha256.wasm.toLowerCase())) throw new ProverError('ARTIFACT_HASH', 'wasm hash mismatch');
-  if (!sameHex(bytesToHex(sha256(zkey)), a.sha256.zkey.toLowerCase())) throw new ProverError('ARTIFACT_HASH', 'zkey hash mismatch');
-  return { wasm, zkey, label: a.label };
+  const [rawWasm, rawZkey] = await Promise.all([load(wasmUrl), load(zkeyUrl)]);
+  // An ArrayBuffer (or anything else) would make the copy below a shared view; refuse it.
+  if (!(rawWasm instanceof Uint8Array) || !(rawZkey instanceof Uint8Array)) throw new ProverError('ARTIFACT_LOAD', 'artifact loader must return a Uint8Array');
+  // Own copies: the bytes that are hashed are the bytes used, even if the loader later mutates its buffers.
+  const wasm = new Uint8Array(rawWasm);
+  const zkey = new Uint8Array(rawZkey);
+  if (!sameHex(bytesToHex(sha256(wasm)), wasmHash)) throw new ProverError('ARTIFACT_HASH', 'wasm hash mismatch');
+  if (!sameHex(bytesToHex(sha256(zkey)), zkeyHash)) throw new ProverError('ARTIFACT_HASH', 'zkey hash mismatch');
+  return { wasm, zkey, label };
 }
 
 /** Parameters of {@link prove}. */
@@ -150,10 +173,78 @@ export interface ProveRequest {
   readonly expectedSignals?: readonly string[];
 }
 
+/** Check the request's routing before starting a worker or loading artifacts. */
+export function validateProveRequest(req: ProveRequest): void {
+  if (typeof req !== 'object' || req === null) throw new ProverError('BAD_REQUEST', 'invalid proof request');
+  assertChain(req.chainId);
+  if (req.kind !== 'withdraw' && req.kind !== 'commitment') throw new ProverError('BAD_REQUEST', 'unknown circuit');
+}
+
+/** BN254 scalar field (public signals) and base field (proof coordinates). Values must be canonical and reduced. */
+const SCALAR_FIELD = 21888242871839275222246405745257275088548364400416034343698204186575808495617n;
+const BASE_FIELD = 21888242871839275222246405745257275088696311157297823662689037894645226208583n;
+
+function isDecimalVector(value: unknown, length: number, modulus: bigint): value is string[] {
+  if (!Array.isArray(value) || value.length !== length) return false;
+  // for..of also visits sparse entries, unlike Array.every.
+  for (const item of value as unknown[]) {
+    if (typeof item !== 'string' || !/^(0|[1-9][0-9]{0,76})$/.test(item) || BigInt(item) >= modulus) return false;
+  }
+  return true;
+}
+
 function isProof(p: unknown): p is Groth16Proof {
   if (typeof p !== 'object' || p === null) return false;
   const o = p as Record<string, unknown>;
-  return Array.isArray(o['pi_a']) && Array.isArray(o['pi_b']) && Array.isArray(o['pi_c']);
+  return isDecimalVector(o['pi_a'], 3, BASE_FIELD) && isDecimalVector(o['pi_c'], 3, BASE_FIELD) &&
+    Array.isArray(o['pi_b']) && o['pi_b'].length === 3 &&
+    [...o['pi_b'] as unknown[]].every((row) => isDecimalVector(row, 2, BASE_FIELD)) &&
+    (o['protocol'] === undefined || o['protocol'] === 'groth16') &&
+    (o['curve'] === undefined || o['curve'] === 'bn128');
+}
+
+/** Validate and copy the transport shape; this is not cryptographic verification. */
+export function readProveResult(value: unknown, kind: CircuitKind, expectedSignals?: readonly string[]): ProveResult {
+  if (typeof value !== 'object' || value === null) throw new ProverError('BAD_PROOF', 'prover output has an unexpected shape');
+  const out = value as Record<string, unknown>;
+  if (!isProof(out['proof']) || !isDecimalVector(out['publicSignals'], PUBLIC_SIGNAL_COUNT[kind], SCALAR_FIELD)) {
+    throw new ProverError('BAD_PROOF', 'prover output has an unexpected shape');
+  }
+  const publicSignals = [...out['publicSignals']];
+  if (expectedSignals !== undefined && (expectedSignals.length !== publicSignals.length || [...expectedSignals].some((s, i) => s !== publicSignals[i]))) {
+    throw new ProverError('BAD_PROOF', 'public signals differ from the request');
+  }
+  const p = out['proof'];
+  // Do not pass through unexpected fields from an engine or worker reply.
+  return {
+    proof: { pi_a: [...p.pi_a], pi_b: p.pi_b.map((row) => [...row]), pi_c: [...p.pi_c],
+      ...(p.protocol === undefined ? {} : { protocol: p.protocol }),
+      ...(p.curve === undefined ? {} : { curve: p.curve }) },
+    publicSignals,
+  };
+}
+
+/** Own the complete circuit-data graph, including arrays, before artifact loading can yield. */
+function captureWitness(input: Record<string, unknown>): Record<string, unknown> {
+  try {
+    const owned = structuredClone(input);
+    if (typeof owned !== 'object' || owned === null || Array.isArray(owned)) throw new Error('shape');
+    // Circuit inputs are plain data, arrays and scalar values. In particular, structuredClone preserves
+    // SharedArrayBuffer backing memory, so accepting arbitrary built-ins would not provide ownership.
+    const pending: unknown[] = [owned];
+    const seen = new WeakSet<object>();
+    while (pending.length > 0) {
+      const value = pending.pop();
+      if (typeof value !== 'object' || value === null || seen.has(value)) continue;
+      seen.add(value);
+      const proto: unknown = Object.getPrototypeOf(value);
+      if (!Array.isArray(value) && proto !== Object.prototype && proto !== null) throw new Error('shape');
+      pending.push(...Object.values(value as Record<string, unknown>));
+    }
+    return owned;
+  } catch {
+    throw new ProverError('BAD_REQUEST', 'could not capture witness inputs');
+  }
 }
 
 /**
@@ -164,21 +255,22 @@ function isProof(p: unknown): p is Groth16Proof {
  * @security Runs in the caller's process (Web Worker or Node). Error messages deliberately omit inputs.
  */
 export async function prove(req: ProveRequest, opts: ProverOptions = {}): Promise<ProveResult> {
-  assertChain(req.chainId);
-  if (req.kind !== 'withdraw' && req.kind !== 'commitment') throw new ProverError('BAD_REQUEST', 'unknown circuit');
-  const { wasm, zkey } = await loadArtifacts(req.artifacts, opts);
+  if (typeof req !== 'object' || req === null) throw new ProverError('BAD_REQUEST', 'invalid proof request');
+  // Read every request field and the engine once, before validation and before any await: later mutation of the
+  // request or options cannot change the circuit, inputs, artifacts, expected signals or engine used.
+  const { kind, chainId, inputs: input, artifacts, expectedSignals: expected } = req;
   const engine = opts.engine ?? snarkjsEngine;
+  validateProveRequest({ kind, chainId, inputs: input, artifacts });
+  const inputs = captureWitness(input);
+  const expectedSignals = expected === undefined ? undefined : [...expected];
+  const { wasm, zkey } = await loadArtifacts(artifacts, opts);
   let out: { proof: unknown; publicSignals: string[] };
   try {
-    out = await engine.fullProve(req.inputs, wasm, zkey);
+    out = await engine.fullProve(inputs, wasm, zkey);
   } catch {
     throw new ProverError('PROVE_FAILED', 'proof generation failed (inputs violate a circuit constraint or artifacts are invalid)');
   }
-  if (!isProof(out.proof) || out.publicSignals.length !== PUBLIC_SIGNAL_COUNT[req.kind]) throw new ProverError('BAD_PROOF', 'prover output has an unexpected shape');
-  if (req.expectedSignals !== undefined && (req.expectedSignals.length !== out.publicSignals.length || req.expectedSignals.some((s, i) => s !== out.publicSignals[i]))) {
-    throw new ProverError('BAD_PROOF', 'public signals differ from the request');
-  }
-  return { proof: out.proof, publicSignals: out.publicSignals };
+  return readProveResult(out, kind, expectedSignals);
 }
 
 /**
@@ -197,7 +289,7 @@ export async function verify(kind: CircuitKind, vkey: unknown, proof: Groth16Pro
 
 /** Message protocol for the Web Worker entry (`worker.ts`). */
 export type WorkerRequest = { readonly id: number; readonly req: ProveRequest };
-/** Worker reply. `error` carries only a code and a message without witness data. */
+/** Worker reply. Failures carry only a fixed code, never arbitrary error text. */
 export type WorkerResponse = { readonly id: number; readonly ok: true; readonly result: ProveResult } | { readonly id: number; readonly ok: false; readonly code: ProverErrorCode | 'UNKNOWN' };
 
 /** Handles one worker message; shared by the worker entry and tests. */
