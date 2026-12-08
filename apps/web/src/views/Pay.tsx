@@ -42,7 +42,7 @@ import {
 } from '../lib/approvalGeneration';
 import { PaymentProofQr } from '../components/PaymentRequestQr';
 import { PrintBillButton } from '../components/PrintableBill';
-import { PermitRejectedError, PostBroadcastError, buildReceipt, classifyPayerPermit, grantApproval, planApproval, preparePayment, previousCheckoutApproval, revokeApproval, sendPayment, type ApprovalPlan, type CheckoutApproval, type Runtime, type SubmitResult } from '../lib/payExec';
+import { PermitRejectedError, PostBroadcastError, buildReceipt, classifyPayerPermit, grantApproval, planApproval, preparePayment, previousCheckoutApproval, revalidateAllowance, revokeApproval, sendPayment, type ApprovalPlan, type CheckoutApproval, type Runtime, type SubmitResult } from '../lib/payExec';
 import { TransactionOutcomeError, approvedPaymentOutcome, type TransactionOutcome } from '../lib/transactionOutcome';
 import { DUPLICATE_ATTEMPT_MESSAGE, readAttempts, withAttemptJournal, type AttemptStorage } from '../lib/duplicateAttemptJournal';
 import type { MessageKey } from '../i18n/catalog';
@@ -1124,7 +1124,9 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
         }
         const tk = ctx.review.token;
         const previous = previousCheckoutApproval(approval, wallet, ctx, tk?.address);
-        let permit = tk?.config?.permit === true && buffer === undefined && !permitDeclined;
+        // Re-read an approval we confirmed before offering another authorization method.
+        const hasConfirmedApproval = previous !== undefined && granted !== undefined;
+        let permit = tk?.config?.permit === true && buffer === undefined && !permitDeclined && !hasConfirmedApproval;
         if (permit) {
           const state = await classifyPayerPermit(ctx, wallet, rt);
           guard();
@@ -1159,9 +1161,10 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
           invoice,
           ...(generation === undefined ? {} : { generation }),
         });
-        const kept = plan !== undefined && granted !== undefined && previous !== undefined && plan.have >= granted;
-        if (!kept) {
-          setGranted(undefined);
+        // The current allowance can be smaller than the original grant; any positive remainder stays revocable.
+        const remaining = hasConfirmedApproval && plan !== undefined && plan.have > 0n ? plan.have : undefined;
+        setGranted(remaining);
+        if (remaining === undefined) {
           setApprovalHash(undefined);
         }
         if (!mounted.current) return;
@@ -1194,7 +1197,13 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
     })();
   };
 
+  const mustRevoke =
+    approval !== undefined &&
+    ((granted !== undefined && granted > 0n && granted < approval.need) ||
+      (granted === undefined && approval.have > 0n && approval.have < approval.need));
+
   const onSend = (): void => {
+    if (mustRevoke) return;
     if (wallet === undefined || ctx === undefined || built === undefined || parsed === undefined || ctx.review.invoice !== parsed.invoice || builtFor !== parsed.invoice || builtForContext !== ctx) return;
     if (revoking.current || preparing.current || sending.current) return;
     const tokenAddress = ctx.review.token?.address;
@@ -1258,9 +1267,24 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
           }
           preSignGuard();
         }
+        const tokenDecimals = ctx.review.token?.decimals ?? 18;
+        const tokenSymbol = ctx.review.token?.symbol ?? '';
         if (approval?.required === true && actualAllowance === undefined) {
           await assertNoPaymentAttempt(invoice);
           preSignGuard();
+          const live = await revalidateAllowance(ctx, wallet, approval, rt);
+          preSignGuard();
+          if (live.state === 'partial') {
+            if (isCurrent()) setApproval({ ...approval, have: live.have, required: true });
+            throw new UserFacingError({
+              key: 'pay.approval.partial',
+              values: { granted: formatUnits(live.have, tokenDecimals), symbol: tokenSymbol },
+            });
+          }
+          if (live.state === 'exact' || live.state === 'excessive') {
+            if (isCurrent()) setApproval({ ...approval, have: live.have, required: false });
+            throw new UserFacingError({ key: 'pay.error.reviewChanged' });
+          }
           actualAllowance = await grantApproval(wallet, ctx, approval, rt, scopedStatus, preSignGuard, (hash) => {
             approvalBroadcastHash = hash;
             if (isCurrent()) setApprovalHash(hash);
@@ -1271,6 +1295,30 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
           // Preserve the confirmed allowance before checking whether this flow is still current.
           if (isCurrent()) setGranted(actualAllowance);
           guard();
+          if (actualAllowance < approval.need) {
+            throw new UserFacingError({ key: 'error.payExec.theApprovalDidNotTakeEffectNothingWasPaid' });
+          }
+        } else if (approval !== undefined) {
+          const live = await revalidateAllowance(ctx, wallet, approval, rt);
+          preSignGuard();
+          if (live.state === 'partial') {
+            if (isCurrent()) {
+              setApproval({ ...approval, have: live.have, required: true });
+              if (actualAllowance !== undefined) setGranted(live.have);
+            }
+            throw new UserFacingError({
+              key: 'pay.approval.partial',
+              values: { granted: formatUnits(live.have, tokenDecimals), symbol: tokenSymbol },
+            });
+          }
+          if (live.state === 'zero') {
+            if (isCurrent()) {
+              setApproval({ ...approval, have: 0n, required: true });
+              setGranted(undefined);
+              setApprovalHash(undefined);
+            }
+            throw new UserFacingError({ key: 'pay.error.reviewChanged' });
+          }
         }
         stage = 'payment';
         const res = await sendPayment(wallet, ctx, built, rt, scopedStatus, guard, () => {
@@ -1757,7 +1805,7 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
       )}
 
       {built !== undefined && builtFor === parsed.invoice && builtForContext === ctx && phase !== 'done' && phase !== 'submitted' && ctx !== undefined && (
-        <FinalPreview notice={walletChanged ? 'wallet-changed' : destinationReview?.session === app.session ? destinationReview?.notice : undefined} built={built} ctx={ctx} onSend={onSend} busy={!online || phase === 'busy'} approval={approval} granted={granted} approvalHash={approvalHash} onRevoke={onRevoke} />
+        <FinalPreview notice={walletChanged ? 'wallet-changed' : destinationReview?.session === app.session ? destinationReview?.notice : undefined} built={built} ctx={ctx} onSend={onSend} busy={!online || phase === 'busy'} approval={approval} granted={granted} mustRevoke={mustRevoke} approvalHash={approvalHash} onRevoke={onRevoke} />
       )}
 
       {status !== '' && <TransactionStatusLine status={status} />}
@@ -1838,6 +1886,7 @@ function FinalPreview(props: {
   readonly approval: ApprovalPlan | undefined;
   readonly approvalHash: string | undefined;
   readonly granted: bigint | undefined;
+  readonly mustRevoke: boolean;
   readonly onRevoke: () => void;
 }): ReactNode {
   const i18n = useI18nOptional();
@@ -1849,6 +1898,7 @@ function FinalPreview(props: {
   const tk = ctx.review.token;
   const dec = tk?.decimals ?? 18;
   const sym = tk?.symbol ?? '';
+  const revokePromptAmount = props.granted ?? (props.mustRevoke && props.approval !== undefined && props.approval.have > 0n ? props.approval.have : undefined);
   return (
     <div className="panel" aria-labelledby="final-h">
       <h3 id="final-h">{t('pay.final.heading')}</h3>
@@ -1896,16 +1946,18 @@ function FinalPreview(props: {
               <p>{renderParts(trParts('pay.approval.excess', { granted: formatUnits(props.granted, dec), symbol: sym, need: formatUnits(props.approval.need, dec) }), { b: (c) => <strong>{c}</strong> })}</p>
             </div>
           )}
-          {props.granted !== undefined && (
-            <p>{t('pay.approval.now', { granted: formatUnits(props.granted, dec), symbol: sym })} <button type="button" className="btn" onClick={props.onRevoke} disabled={props.busy}>{t('pay.approval.revoke')}</button></p>
+          {revokePromptAmount !== undefined && (
+            <p>{t(props.mustRevoke ? 'pay.approval.partial' : 'pay.approval.now', { granted: formatUnits(revokePromptAmount, dec), symbol: sym })} <button type="button" className="btn" onClick={props.onRevoke} disabled={props.busy}>{t('pay.approval.revoke')}</button></p>
           )}
         </div>
       )}
-      <button type="button" className="btn btn-primary" onClick={props.onSend} disabled={props.busy}>
-        {props.approval?.required === true && props.granted === undefined ? t('pay.final.sendApprove') : t('pay.final.send')}
-      </button>
+      {!props.mustRevoke && (
+        <button type="button" className="btn btn-primary" onClick={props.onSend} disabled={props.busy}>
+          {props.approval?.required === true && props.granted === undefined ? t('pay.final.sendApprove') : t('pay.final.send')}
+        </button>
+      )}
     </div>
   );
 }
 
-// i18n-use: error.pay.aGasBufferNeedsAnRPCForThisChainTo help.about help.receiptFile pay.announce.approvalUnverified pay.announce.cancelled pay.announce.connected pay.announce.delayDone pay.announce.paymentUnverified pay.announce.prepared pay.announce.previous pay.announce.revoked pay.announce.scheduled pay.announce.submitted pay.approval.before pay.approval.confirmed pay.approval.confirmedHash pay.approval.confirmedTitle pay.approval.enough pay.approval.exact pay.approval.excess pay.approval.explain pay.approval.needed pay.approval.neededTitle pay.approval.now pay.approval.presentTitle pay.approval.revoke pay.approval.spender pay.buffer.estimate pay.buffer.estimating pay.buffer.label pay.buffer.notAccepted pay.buffer.title pay.cancel pay.cannotProceed pay.chain pay.chain.unknown pay.checkAmount pay.checkoutFee pay.col.description pay.col.qty pay.col.unit pay.connect pay.connected pay.continue pay.copyHash pay.delay.hint pay.delay.label pay.destination pay.destinationNote pay.done.hash pay.done.heading pay.error.expiredWaiting pay.error.invoiceLink pay.error.invoiceQrLink pay.error.invoiceQrOtherFamily pay.error.noManifest pay.error.receiptConsent pay.error.receiptTooLarge pay.error.receiptUpdating pay.error.reviewChanged pay.error.sellerKeysChanged pay.error.supportedInvoice pay.expires pay.feePayer pay.feePayer.payer pay.feePayer.seller pay.feeRecipient pay.fiatNotChecked pay.fiatStated pay.final.bufferNote pay.final.contract pay.final.deadline pay.final.destination pay.final.fee pay.final.feeLine pay.final.gross pay.final.heading pay.final.intro pay.final.method pay.final.native pay.final.net pay.final.netLine pay.final.send pay.final.sendApprove pay.fixed.unknownToken pay.fixedTokenAmount pay.forget pay.gross pay.invoiceTotal pay.lineItems pay.lookingWallets pay.memo.flagged pay.memo.label pay.nativeCoin pay.nativeCoinTitle pay.netReceives pay.noWallet pay.options pay.passphrase.body pay.passphrase.label pay.passphrase.open pay.passphrase.opening pay.passphrase.title pay.paste.hintHistory pay.paste.hintLocal pay.paste.label pay.paste.labelAlt pay.prepare pay.previous.body pay.previous.title pay.pricing pay.pricing.fixed pay.pricing.quote pay.privatePart pay.privatePart.key pay.privatePart.passphrase pay.privatePart.plain pay.public.body pay.public.title pay.read pay.reading pay.receipt.check pay.receipt.checking pay.receipt.consent pay.receipt.download pay.receipt.download.confirm pay.receipt.fileLabel pay.receipt.heading pay.receipt.intro pay.receipt.keyHint pay.receipt.keyLabel pay.receipt.matchInvoiceKey pay.receipt.matchTrustedKey pay.receipt.matches pay.receipt.privacy pay.receipt.rejected pay.receipt.scanLabel pay.rejected.controlsUnavailable pay.rejected.nothingSent pay.rejected.title pay.removeLink pay.router pay.scan.chainInvalid pay.scan.chainValid pay.scan.importLabel pay.scan.intro pay.scan.needsPassphrase pay.scan.open pay.scan.openNote pay.scan.rejected pay.scan.reviewAria pay.scan.reviewHeading pay.sellerFingerprint pay.sellerFingerprintNote pay.sellerMeta pay.sendNow pay.sent.approvalTitle pay.sent.body pay.sent.paymentTitle pay.signature pay.startDelay pay.status.included pay.status.pending pay.status.permitUnsupported pay.status.reverted pay.status.unverified pay.status.walletWaiting pay.tax pay.title.input pay.title.review pay.token pay.token.nativeNote pay.verify.noRpc pay.verify.notVisible pay.verify.unverified pay.verify.verified pay.waiting.left pay.waiting.notice pay.wallet transaction.approved.announceNotSent transaction.approved.announceUnknown
+// i18n-use: error.pay.aGasBufferNeedsAnRPCForThisChainTo help.about help.receiptFile pay.announce.approvalUnverified pay.announce.cancelled pay.announce.connected pay.announce.delayDone pay.announce.paymentUnverified pay.announce.prepared pay.announce.previous pay.announce.revoked pay.announce.scheduled pay.announce.submitted pay.approval.before pay.approval.confirmed pay.approval.confirmedHash pay.approval.confirmedTitle pay.approval.enough pay.approval.exact pay.approval.excess pay.approval.explain pay.approval.needed pay.approval.neededTitle pay.approval.now pay.approval.partial pay.approval.presentTitle pay.approval.revoke pay.approval.spender pay.buffer.estimate pay.buffer.estimating pay.buffer.label pay.buffer.notAccepted pay.buffer.title pay.cancel pay.cannotProceed pay.chain pay.chain.unknown pay.checkAmount pay.checkoutFee pay.col.description pay.col.qty pay.col.unit pay.connect pay.connected pay.continue pay.copyHash pay.delay.hint pay.delay.label pay.destination pay.destinationNote pay.done.hash pay.done.heading pay.error.expiredWaiting pay.error.invoiceLink pay.error.invoiceQrLink pay.error.invoiceQrOtherFamily pay.error.noManifest pay.error.receiptConsent pay.error.receiptTooLarge pay.error.receiptUpdating pay.error.reviewChanged pay.error.sellerKeysChanged pay.error.supportedInvoice pay.expires pay.feePayer pay.feePayer.payer pay.feePayer.seller pay.feeRecipient pay.fiatNotChecked pay.fiatStated pay.final.bufferNote pay.final.contract pay.final.deadline pay.final.destination pay.final.fee pay.final.feeLine pay.final.gross pay.final.heading pay.final.intro pay.final.method pay.final.native pay.final.net pay.final.netLine pay.final.send pay.final.sendApprove pay.fixed.unknownToken pay.fixedTokenAmount pay.forget pay.gross pay.invoiceTotal pay.lineItems pay.lookingWallets pay.memo.flagged pay.memo.label pay.nativeCoin pay.nativeCoinTitle pay.netReceives pay.noWallet pay.options pay.passphrase.body pay.passphrase.label pay.passphrase.open pay.passphrase.opening pay.passphrase.title pay.paste.hintHistory pay.paste.hintLocal pay.paste.label pay.paste.labelAlt pay.prepare pay.previous.body pay.previous.title pay.pricing pay.pricing.fixed pay.pricing.quote pay.privatePart pay.privatePart.key pay.privatePart.passphrase pay.privatePart.plain pay.public.body pay.public.title pay.read pay.reading pay.receipt.check pay.receipt.checking pay.receipt.consent pay.receipt.download pay.receipt.download.confirm pay.receipt.fileLabel pay.receipt.heading pay.receipt.intro pay.receipt.keyHint pay.receipt.keyLabel pay.receipt.matchInvoiceKey pay.receipt.matchTrustedKey pay.receipt.matches pay.receipt.privacy pay.receipt.rejected pay.receipt.scanLabel pay.rejected.controlsUnavailable pay.rejected.nothingSent pay.rejected.title pay.removeLink pay.router pay.scan.chainInvalid pay.scan.chainValid pay.scan.importLabel pay.scan.intro pay.scan.needsPassphrase pay.scan.open pay.scan.openNote pay.scan.rejected pay.scan.reviewAria pay.scan.reviewHeading pay.sellerFingerprint pay.sellerFingerprintNote pay.sellerMeta pay.sendNow pay.sent.approvalTitle pay.sent.body pay.sent.paymentTitle pay.signature pay.startDelay pay.status.included pay.status.pending pay.status.permitUnsupported pay.status.reverted pay.status.unverified pay.status.walletWaiting pay.tax pay.title.input pay.title.review pay.token pay.token.nativeNote pay.verify.noRpc pay.verify.notVisible pay.verify.unverified pay.verify.verified pay.waiting.left pay.waiting.notice pay.wallet transaction.approved.announceNotSent transaction.approved.announceUnknown

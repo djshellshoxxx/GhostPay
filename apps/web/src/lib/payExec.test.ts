@@ -10,7 +10,7 @@ import { NOW, USDC_84532, makeParsed } from '../test/invoiceFixtures';
 import { MOCK_ACCOUNT, MockWallet } from '../test/mockWallet';
 import { mockRpc, type MockRpc } from '../test/mockRpc';
 import { DEADLINE_SECONDS, createPayContext, permitPreflightReader, permitStateMessage, reviewInvoice, type BufferQuote, type PayContext } from './pay';
-import { PermitRejectedError, PostBroadcastError, approvalScope, buildReceipt, classifyPayerPermit, grantApproval, planApproval, preparePayment, previousCheckoutApproval, revokeApproval, sendPayment, submitTx, type ApprovalPlan, type Runtime } from './payExec';
+import { PermitRejectedError, PostBroadcastError, approvalScope, buildReceipt, classifyAllowance, classifyPayerPermit, grantApproval, planApproval, preparePayment, previousCheckoutApproval, revalidateAllowance, revokeApproval, sendPayment, submitTx, type ApprovalPlan, type Runtime } from './payExec';
 import { clearSession } from './session';
 import { userMessage } from './errors';
 import { SubmissionMismatchError, connectWallet, type WalletInfo, type WalletSession } from './wallet';
@@ -1209,5 +1209,51 @@ describe('prepared gas buffer quote freshness at send (P2)', () => {
     await expect(sendPayment(s, ctx, built, rt, noStatus)).rejects.toThrow(/gas buffer quote expired/);
     expect(sends(wallet)).toBe(1);
     allowance = 0n;
+  });
+});
+
+describe('M02 allowance classification and live revalidation', () => {
+  it('classifies zero, partial, exact, excessive, and rejects negative inputs fail-closed', () => {
+    expect(classifyAllowance(0n, 100n)).toBe('zero');
+    expect(classifyAllowance(1n, 100n)).toBe('partial');
+    expect(classifyAllowance(99n, 100n)).toBe('partial');
+    expect(classifyAllowance(100n, 100n)).toBe('exact');
+    expect(classifyAllowance(101n, 100n)).toBe('excessive');
+    expect(classifyAllowance(0n, 0n)).toBe('exact');
+    expect(classifyAllowance(1n, 0n)).toBe('excessive');
+    expect(() => classifyAllowance(-1n, 100n)).toThrow(/unexpected allowance/);
+    expect(() => classifyAllowance(0n, -1n)).toThrow(/unexpected allowance/);
+  });
+
+  it('revalidates live allowance and fails closed on missing RPC, chain mismatch, malformed word, or RPC error', async () => {
+    const { ctx, session, wallet } = await setup();
+    const zeroRpc = chainSeeing(wallet, () => `0x${'0'.repeat(64)}`);
+    const basePlan = await planApproval(ctx, session, USDC_84532, { rpc: zeroRpc, nowSeconds: () => NOW, sleep });
+
+    await expect(revalidateAllowance(ctx, { ...session, chainId: 1 }, basePlan, { rpc: zeroRpc, nowSeconds: () => NOW, sleep })).rejects.toThrow(/requires chain/);
+    await expect(revalidateAllowance(ctx, session, basePlan, { rpc: undefined, nowSeconds: () => NOW, sleep })).rejects.toThrow(/needs an RPC/);
+    await expect(revalidateAllowance(ctx, session, basePlan, { rpc: chainSeeing(wallet, () => '0x01'), nowSeconds: () => NOW, sleep })).rejects.toThrow(/unexpected allowance/);
+    await expect(revalidateAllowance(ctx, session, basePlan, {
+      rpc: chainSeeing(wallet, (m) => {
+        if (m === 'eth_call') throw new Error('rpc down');
+        return undefined;
+      }),
+      nowSeconds: () => NOW,
+      sleep,
+    })).rejects.toThrow(/rpc down/);
+
+    let current = 0n;
+    const rt: Runtime = {
+      rpc: chainSeeing(wallet, (m) => (m === 'eth_call' ? `0x${current.toString(16).padStart(64, '0')}` : undefined)),
+      nowSeconds: () => NOW,
+      sleep,
+    };
+    await expect(revalidateAllowance(ctx, session, basePlan, rt)).resolves.toEqual({ have: 0n, state: 'zero' });
+    current = 1n;
+    await expect(revalidateAllowance(ctx, session, basePlan, rt)).resolves.toEqual({ have: 1n, state: 'partial' });
+    current = basePlan.need;
+    await expect(revalidateAllowance(ctx, session, basePlan, rt)).resolves.toEqual({ have: basePlan.need, state: 'exact' });
+    current = basePlan.need + 5n;
+    await expect(revalidateAllowance(ctx, session, basePlan, rt)).resolves.toEqual({ have: basePlan.need + 5n, state: 'excessive' });
   });
 });

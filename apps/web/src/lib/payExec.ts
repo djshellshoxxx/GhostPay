@@ -240,6 +240,41 @@ export function approvalScope(ctx: PayContext, plan: Pick<ApprovalPlan, 'generat
   return `${digest}:approval:${plan.generation.toLowerCase()}`;
 }
 
+export type AllowanceState = 'zero' | 'partial' | 'exact' | 'excessive';
+
+/**
+ * Classifies an exact base-unit ERC-20 allowance against the required gross amount.
+ * Rejects negative values fail closed.
+ */
+export function classifyAllowance(have: bigint, need: bigint): AllowanceState {
+  if (have < 0n || need < 0n) {
+    throw new UserFacingError({ key: 'error.pay.yourRPCReturnedAnUnexpectedAllowance' });
+  }
+  if (need === 0n) return have === 0n ? 'exact' : 'excessive';
+  if (have === 0n) return 'zero';
+  if (have < need) return 'partial';
+  if (have === need) return 'exact';
+  return 'excessive';
+}
+
+/**
+ * Re-reads live on-chain allowance for the active account/chain/token/spender and classifies it.
+ * Fails closed on chain mismatch, missing RPC, RPC failure, or non-canonical allowance responses.
+ */
+export async function revalidateAllowance(
+  ctx: PayContext,
+  session: WalletSession,
+  plan: Pick<ApprovalPlan, 'token' | 'spender' | 'need'>,
+  rt: Runtime,
+): Promise<{ readonly have: bigint; readonly state: AllowanceState }> {
+  assertWalletChainMatches(session, ctx);
+  if (rt.rpc === undefined) {
+    throw new UserFacingError({ key: 'error.payExec.approvingATokenNeedsAnRPCForThisChainConfigure' });
+  }
+  const have = await readAllowance(rt.rpc, plan.token, session.account, plan.spender);
+  return { have, state: classifyAllowance(have, plan.need) };
+}
+
 /** Spec 04 payer-side subset of `PermitState`; nonce/signature states are caught by the send-time `eth_call` simulation. */
 export type PayerPermitState = 'ok_to_permit' | 'already_allowed' | 'unsupported_token';
 

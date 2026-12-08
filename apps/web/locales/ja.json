@@ -1118,6 +1118,7 @@
     "pay.approval.enough": "ルーターにはすでに十分な許可額があります。この支払いで既存のより大きな許可額が変わることはありません。ウォレットで取り消すことができます。",
     "pay.approval.excessAlert": "ウォレットは要求額を超える額を承認しました。続行する前に許可額を確認してください。",
     "pay.approval.excess": "{#b}ウォレットは {granted} {symbol} を付与しました。要求した {need} を上回っています。{/b}より多く許可するつもりでなければ取り消してください。",
+    "pay.approval.partial": "残りの許可額は {granted} {symbol} です。この支払いを再度承認する前に、残りの許可を取り消してください。",
     "pay.approval.now": "現在の許可額: {granted} {symbol}。支払いの前に中止する場合は、これを削除してください:",
     "pay.approval.revoke": "承認を取り消す",
     "pay.final.sendApprove": "正確に承認してから、ウォレットで支払いを送信",
