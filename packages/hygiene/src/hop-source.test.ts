@@ -38,7 +38,8 @@ describe('createHopAddressSource', () => {
       return Promise.resolve(addressOfSecret(s));
     });
     expect(addr).toBe(h.address);
-    expect(unsafeRevealSecret(held as SecretScalar).every((b) => b === 0)).toBe(true);
+    expect(Array.from(held as SecretScalar).every((b) => b === 0)).toBe(true);
+    expect(() => unsafeRevealSecret(held as SecretScalar)).toThrow();
     let held2: SecretScalar | undefined;
     await expect(
       h.withSecret((s) => {
@@ -46,7 +47,8 @@ describe('createHopAddressSource', () => {
         return Promise.reject(new Error('boom'));
       }),
     ).rejects.toThrow('boom');
-    expect(unsafeRevealSecret(held2 as SecretScalar).every((b) => b === 0)).toBe(true);
+    expect(Array.from(held2 as SecretScalar).every((b) => b === 0)).toBe(true);
+    expect(() => unsafeRevealSecret(held2 as SecretScalar)).toThrow();
   });
   it('withSecret rejects (not throws) when keys do not match', async () => {
     const ledger = new DestLedger();

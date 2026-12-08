@@ -249,7 +249,7 @@ describe('spec negatives (EIP-5564 scheme 1)', () => {
     const R = decompress(ref.R) ?? null;
     const a = { ...good, ephemeralPublicKey: hex0x(uncompress(R)) };
     expect(checkAnnouncement(a, viewingSecret, spendC, { ignoreViewTag: true })).toEqual({ matches: false });
-    expect(code(() => deriveStealthSecret(a, { viewingSecret, spendingSecret }))).toBe('INVALID_POINT');
+    expect(code(() => deriveStealthSecret(a, { viewingSecret, spendingSecret }))).toBe('INVALID_ANNOUNCEMENT');
     const metaU = `st:eth:0x${toHex(uncompress(spendPub))}${toHex(uncompress(viewPub))}`;
     expect(code(() => decodeMetaAddress(metaU))).toBe('INVALID_META_ADDRESS');
     expect(code(() => checkAnnouncement(good, viewingSecret, uncompress(spendPub) as CompressedPoint))).toBe(

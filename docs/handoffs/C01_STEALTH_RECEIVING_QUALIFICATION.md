@@ -44,9 +44,9 @@ Trace: `meta-address` (`core-crypto/keys.ts`) -> `ephemeral derivation` (`core-c
 
 | ID | Milestone | Status | Commit | Notes |
 |---|---|---|---|---|
-| M00 | Live repository reconciliation | ACTIVE | — | Reconciling baseline `c421830a` and creating tracking PR |
-| M01 | Scheme-1 derivation | PENDING | — | |
-| M02 | Announcement/scanner integration | PENDING | — | |
+| M00 | Live repository reconciliation | PASSED | `f5d5491a` | Reconciled `#877`, `#860`, `#818`, `#854`, `#881`, `#839`, `#779`; recorded `ACTIVE_WORK.md` & ledger |
+| M01 | Scheme-1 derivation | PASSED | `pending` | Canonical scalar/Uint8Array guards, `deriveStealthSecret`/`checkAnnouncement` hardening, try/finally zeroization, RNG error wrapping, 91/91 `core-crypto` + 175/175 `hygiene` tests pass |
+| M02 | Announcement/scanner integration | ACTIVE | — | `scan-source` M02a ready (196/196); starting `chain-adapters` + web scanner M02b |
 | M03 | Payment and receipt acceptance | PENDING | — | |
 | M04 | Key isolation and spending | PENDING | — | |
 | M05 | Cancellation/concurrency | PENDING | — | |

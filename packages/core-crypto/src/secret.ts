@@ -83,7 +83,7 @@ export function wrapSecret(bytes: Uint8Array): SecretScalar {
 
 /** @internal True when `bytes` is a canonical scalar encoding in [1, n-1]. */
 export function isScalarBytes(bytes: Uint8Array): boolean {
-  if (bytes.length !== 32) return false;
+  if (!(bytes instanceof Uint8Array) || bytes.length !== 32) return false;
   const v = bytesToNumberBE(bytes);
   return v >= 1n && v < CURVE_ORDER;
 }
@@ -114,9 +114,11 @@ export function secretScalarFromBytes(bytes: Uint8Array): SecretScalar {
  *
  * @param secret Secret to expose.
  * @returns A fresh plain `Uint8Array` copy.
+ * @throws {GhostPayCryptoError} `INVALID_SCALAR` if `secret` is not a valid non-zero scalar.
  * @security The copy is unprotected; callers own its confidentiality.
  */
 export function unsafeRevealSecret(secret: SecretScalar): Uint8Array {
+  if (!isScalarBytes(secret)) fail('INVALID_SCALAR');
   return new Uint8Array(secret);
 }
 
@@ -146,7 +148,9 @@ export function zeroize(...buffers: readonly Uint8Array[]): void {
  * @testVector scheme1-001
  */
 export function parseCompressedPoint(bytes: Uint8Array): CompressedPoint {
-  if (bytes.length !== 33 || (bytes[0] !== 0x02 && bytes[0] !== 0x03)) fail('INVALID_POINT');
+  if (!(bytes instanceof Uint8Array) || bytes.length !== 33 || (bytes[0] !== 0x02 && bytes[0] !== 0x03)) {
+    fail('INVALID_POINT');
+  }
   try {
     secp256k1.Point.fromBytes(bytes);
   } catch {
