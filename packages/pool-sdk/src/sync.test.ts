@@ -396,9 +396,13 @@ describe('syncPool', () => {
 describe('viemPoolRpc', () => {
   it('maps logs', async () => {
     const tx = `0x${'cd'.repeat(32)}` as const;
+    const seenBlockOpts: unknown[] = [];
     const client = {
       getChainId: () => Promise.resolve(31337),
-      getBlockNumber: () => Promise.resolve(5n),
+      getBlockNumber: (opts?: unknown) => {
+        seenBlockOpts.push(opts);
+        return Promise.resolve(5n);
+      },
       getLogs: () =>
         Promise.resolve([
           { eventName: 'Deposited', blockNumber: 1n, logIndex: 0, transactionHash: tx, args: { depositor: A1, commitment: 1n, label: 2n, value: 3n, precommitment: 4n } },
@@ -410,6 +414,7 @@ describe('viemPoolRpc', () => {
     const rpc = viemPoolRpc(client as never);
     expect(await rpc.getChainId()).toBe(31337);
     expect(await rpc.getBlockNumber()).toBe(5n);
+    expect(seenBlockOpts).toEqual([{ cacheTime: 0 }]);
     const ev = await rpc.getPoolEvents({ pool: POOL, fromBlock: 0n, toBlock: 5n });
     expect(ev.map((e) => e.kind)).toEqual(['deposit', 'withdraw', 'ragequit']);
     expect(await rpc.isKnownRoot(POOL, 1n)).toBe(true);

@@ -58,7 +58,8 @@ export interface PoolRpc {
 export function viemPoolRpc(client: Pick<PublicClient, 'getChainId' | 'getBlockNumber' | 'getLogs' | 'readContract'>): PoolRpc {
   return {
     getChainId: () => client.getChainId(),
-    getBlockNumber: () => client.getBlockNumber(),
+    // Bypass viem's default 4s blockNumber cache so post-tx syncPool / assertRootMatches never reads a stale head.
+    getBlockNumber: () => client.getBlockNumber({ cacheTime: 0 }),
     async getPoolEvents({ pool, fromBlock, toBlock }) {
       const logs = await client.getLogs({
         address: pool,
