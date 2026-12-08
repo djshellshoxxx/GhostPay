@@ -1,3 +1,13 @@
+# P14 ZK shielded payments Round-2 QA & Fuzz (`qa2`) — 2026-12-08
+
+Worker: Antigravity agent (`agent/zk-shielded-payments-qa2`), branched from `agent/zk-shielded-payments`
+(`3d782c6ca5091e5feabb168699e5efda661d3520`; base `origin/main` `c421830afb2082118ca07a249b7d805ab302dc95`).
+Owned paths: `docs/agent-results/zk-p14/**`, `packages/pool-sdk/src/zk20.qa2.fuzz.test.ts`,
+`packages/pool-relayer/src/zk20.qa2.fuzz.test.ts`, plus narrow fixes for any newly reproduced defect.
+Constraints: Preserves `agent/zk-shielded-payments`, `main`, Solidity contracts, pinned artifacts, `#414`, P12, `#380`, and all 10 stopped products. P14 remains dormant; no `main` merge, deploy, or activation.
+
+---
+
 # P14 ZK shielded payments (ZK01–ZK20) — 2026-12-07
 
 Worker: Antigravity execution agent with specialized subagents. Branch `agent/zk-shielded-payments` in worktree
