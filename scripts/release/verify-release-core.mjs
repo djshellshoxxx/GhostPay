@@ -837,7 +837,11 @@ export function validateSbom(bytes, {
         const byNameVersion = new Map();
         for (const [pkgPath, entry] of Object.entries(lock.packages)) {
           if (!entry || typeof entry !== 'object') continue;
-          const pkgName = pkgPath === '' ? lock.name : pkgPath.split('node_modules/').pop();
+          const pkgName = pkgPath === ''
+            ? (typeof entry.name === 'string' ? entry.name : lock.name)
+            : pkgPath.includes('node_modules/')
+              ? (typeof entry.name === 'string' ? entry.name : pkgPath.split('node_modules/').pop())
+              : (typeof entry.name === 'string' ? entry.name : null);
           const ver = entry.version;
           if (typeof pkgName === 'string' && typeof ver === 'string') {
             const key = `${pkgName}@${ver}`;
@@ -845,6 +849,7 @@ export function validateSbom(bytes, {
             byNameVersion.get(key).push({ pkgPath, entry });
           }
         }
+        const errsBeforeComponents = errors.length;
         for (const c of Array.isArray(sbom.components) ? sbom.components : []) {
           if (!c || typeof c !== 'object' || c.type !== 'library') continue;
           if (typeof c.name !== 'string' || typeof c.version !== 'string') {
@@ -866,7 +871,9 @@ export function validateSbom(bytes, {
             }
           }
         }
-        passes.push('SBOM components verified against lockfile');
+        if (errors.length === errsBeforeComponents) {
+          passes.push('SBOM components verified against lockfile');
+        }
       } else if (lock !== null) {
         errors.push('lockfile missing packages object');
       }

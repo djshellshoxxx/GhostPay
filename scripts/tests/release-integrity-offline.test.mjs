@@ -27,6 +27,7 @@ import {
   readRegularFileSnapshot,
   sanitizeDiagnosticText,
   validateArchivePath,
+  validateSbom,
   verifyRelease,
 } from '../release/verify-release-core.mjs';
 
@@ -604,4 +605,46 @@ test('cross-platform compatibility (Windows paths, simulated missing O_NOFOLLOW,
   assert.equal(({}).polluted, undefined);
   assert.equal(Object.getOwnPropertyDescriptor(cleanObj, '__proto__').value.polluted, true);
   void LIMITS;
+});
+
+test('validateSbom resolves monorepo workspace entries, npm aliases, and suppresses false-positive pass on failures', () => {
+  const lockBytes = Buffer.from(JSON.stringify({
+    name: 'ghostpay-monorepo',
+    lockfileVersion: 3,
+    packages: {
+      '': { name: 'ghostpay-monorepo', version: '0.1.0' },
+      'apps/web': { name: '@ghostpay/web', version: '0.1.0' },
+      'node_modules/@ghostpay/web': { resolved: 'apps/web', link: true },
+      'node_modules/my-alias': { name: 'real-pkg', version: '2.0.0', integrity: 'sha512-AQID' },
+      'node_modules/dep-a': { version: '1.0.0', integrity: 'sha512-BAUG' },
+      'packages/nameless': { version: '0.1.0' },
+    },
+  }));
+  const lockSha = createHash('sha256').update(lockBytes).digest('hex');
+
+  const validSbom = Buffer.from(JSON.stringify({
+    bomFormat: 'CycloneDX',
+    specVersion: '1.5',
+    components: [
+      { type: 'library', name: '@ghostpay/web', version: '0.1.0' },
+      { type: 'library', name: 'real-pkg', version: '2.0.0', hashes: [{ alg: 'SHA-512', content: '010203' }] },
+      { type: 'library', name: 'dep-a', version: '1.0.0', hashes: [{ alg: 'SHA-512', content: '040506' }] },
+    ],
+  }));
+  const okRes = validateSbom(validSbom, { lockfileSha256: lockSha, lockfileBytes: lockBytes });
+  assert.equal(okRes.ok, true, okRes.errors.join('; '));
+  assert.ok(okRes.passes.includes('SBOM components verified against lockfile'));
+
+  const badSbom = Buffer.from(JSON.stringify({
+    bomFormat: 'CycloneDX',
+    specVersion: '1.5',
+    components: [
+      { type: 'library', name: '@ghostpay/evil', version: '0.1.0' },
+      { type: 'library', name: 'packages/nameless', version: '0.1.0' },
+    ],
+  }));
+  const badRes = validateSbom(badSbom, { lockfileSha256: lockSha, lockfileBytes: lockBytes });
+  assert.equal(badRes.ok, false);
+  assert.equal(badRes.errors.length, 2);
+  assert.ok(!badRes.passes.includes('SBOM components verified against lockfile'));
 });

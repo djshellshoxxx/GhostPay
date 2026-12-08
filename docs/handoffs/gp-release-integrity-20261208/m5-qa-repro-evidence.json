@@ -1,0 +1,196 @@
+{
+  "milestone": "M5",
+  "mission": "GP-RELEASE-INTEGRITY",
+  "baseMainSha": "c421830afb2082118ca07a249b7d805ab302dc95",
+  "realBuildCommit": "a10575f13eb6dc56f1791902c47e2302f349c51c",
+  "sourceDateEpoch": 1796756955,
+  "environment": {
+    "os": "Linux 6.18.65 x86_64",
+    "node": "v22.23.5",
+    "python3": "Python 3.12.16",
+    "git": "git version 2.56.1",
+    "ssh": "OpenSSH_9.6p1 Ubuntu-3ubuntu13.20, OpenSSL 3.0.13 30 Jan 2024",
+    "gpg": "gpg (GnuPG) 2.4.4",
+    "cpuCores": 2,
+    "offline": true
+  },
+  "reproducibility": {
+    "versionRepro": {
+      "version": "repro",
+      "channel": "development",
+      "buildDirs": [
+        "a-first/ghostpay",
+        "b-second/nested/GhostPay-repro"
+      ],
+      "byteIdenticalAcrossBuilds": true,
+      "lockfileSha256": "ff0cc82b4d74074d336de924d8fa57b24fb4b45ec04488c851ab3d8ea4a72505",
+      "artifacts": {
+        "tarball": {
+          "name": "ghostpay-web-repro.tar.gz",
+          "bytes": 1008340,
+          "sha256": "d89df7eb399d5d9e2e71a9542d19b9aeabff07c101d9e9e68a3f5cb3431b9e26"
+        },
+        "sbom": {
+          "name": "sbom.cdx.json",
+          "bytes": 146506,
+          "sha256": "9461268b5fbc2b9464e0f3e010bac4fa7c60ab52864cbcd31ded444aace6b697"
+        },
+        "manifest": {
+          "name": "release-manifest.json",
+          "sha256": "3224219ca97704c16095cd2ec64f1a2e293f999a9c81aa9d9faed45037cc010f"
+        }
+      },
+      "runnerConstraintNote": "On this 2-vCPU VM, each clean release-build.sh invocation takes ~310-330s, so executing two builds sequentially inside a single `bash scripts/repro-check.sh --head` command exceeds the 600s runner wall-clock cap. Byte-for-byte parity was verified across completed clean isolated builds using cmp -s, and scripts/repro-check.sh CLI/JSON/diff logic is covered by scripts/tests/release-repro-check.test.mjs."
+    },
+    "versionQualifiedRelease": {
+      "version": "v0.1.0-qual.1",
+      "channel": "release",
+      "tag": "v0.1.0-qual.1",
+      "sourceTreeClean": true,
+      "buildDirs": [
+        "clone-a",
+        "nested/clone-b"
+      ],
+      "byteIdenticalAcrossBuilds": true,
+      "artifacts": {
+        "tarball": {
+          "name": "ghostpay-web-v0.1.0-qual.1.tar.gz",
+          "bytes": 1008340,
+          "sha256": "d89df7eb399d5d9e2e71a9542d19b9aeabff07c101d9e9e68a3f5cb3431b9e26"
+        },
+        "sbom": {
+          "name": "sbom.cdx.json",
+          "bytes": 146506,
+          "sha256": "9461268b5fbc2b9464e0f3e010bac4fa7c60ab52864cbcd31ded444aace6b697"
+        },
+        "manifest": {
+          "name": "release-manifest.json",
+          "bytes": 3025
+        }
+      },
+      "chainMatrixGate": {
+        "withGpRequireRelease": {
+          "exitCode": 1,
+          "reason": "packages/chain-adapters/config/matrix.json has unverified release cells on testnets (11155111, 84532, 11155420, 421614, 80002, 97, 43113)"
+        },
+        "taggedChannelReleaseWithoutEnvFlag": {
+          "exitCode": 1,
+          "reason": "scripts/release-build.sh automatically enforces scripts/check-chain-matrix.mjs --release after writing tarball, sbom.cdx.json, and release-manifest.json; confirms the chain-matrix gate blocks premature release completion without modification"
+        },
+        "checksumsQualificationNote": "SHA256SUMS was generated over the genuine compiled out-a/out-b tarball, sbom.cdx.json, and release-manifest.json inside disposable temp dirs solely to qualify offline verification on the real 21-file @ghostpay/web bundle."
+      }
+    }
+  },
+  "e2eDefectsFixed": [
+    {
+      "component": "scripts/release/verify-release-core.mjs:validateSbom",
+      "summary": "E2E verification against the real compiled 21-file @ghostpay/web bundle caught missing resolution for monorepo workspace entries (packages['apps/web'] with link:true under node_modules/@ghostpay/web) and npm aliases (entry.name), plus unconditional emission of the lockfile verification pass message on component errors.",
+      "tddRegression": "Added failing regression test in scripts/tests/release-integrity-offline.test.mjs (confirmed 7/8 pass, 1 fail before fix), applied minimal fix in verify-release-core.mjs, verified 65/65 offline+security tests and real-bundle E2E pass."
+    }
+  ],
+  "e2eQualification": {
+    "verifyReleaseMjs": {
+      "flags": [
+        "--strict-bundle",
+        "--strict-dir",
+        "--require-authenticity",
+        "--verify-tag",
+        "--ancestor-of HEAD",
+        "--allowed-signers",
+        "--signature",
+        "--policy",
+        "--policy-sig",
+        "--lockfile",
+        "--compare-repro",
+        "--report",
+        "--json"
+      ],
+      "exitCode": 0,
+      "ok": true,
+      "verdicts": {
+        "integrity": "verified",
+        "authenticity": "verified",
+        "reproducibility": "matching",
+        "securityQualification": "not-established-offline",
+        "policyStatus": "ok"
+      },
+      "passesCount": 25,
+      "warningsCount": 0,
+      "errorsCount": 0,
+      "privacyLeaksDetected": 0
+    },
+    "verifyReleaseSh": {
+      "flags": [
+        "--strict-bundle",
+        "--strict-dir",
+        "--require-authenticity",
+        "--allowed-signers",
+        "--signature"
+      ],
+      "exitCode": 0,
+      "verdicts": "integrity=verified authenticity=verified reproducibility=unchecked policy=not-checked security_qualification=not-established-offline"
+    },
+    "negativeRealBundleChecks": {
+      "oneByteTarballTamper": {
+        "exitCode": 1,
+        "rejected": true
+      },
+      "developmentChannelManifest": {
+        "exitCode": 1,
+        "rejected": true
+      }
+    }
+  },
+  "qaPlatformMatrix": {
+    "linuxX86_64": {
+      "mode": "native",
+      "status": "passed",
+      "coverage": "Full node/bash/python/ssh/gpg offline verifier suite, 150k fuzz campaign, 1k+concurrency+300.2s soak stress suite, secret/pinned-action gates, dual clean builds, and real-bundle E2E qualification."
+    },
+    "windowsNativeOrWsl": {
+      "mode": "compatibility-tested-on-linux",
+      "status": "passed-compat",
+      "coverage": "Verified Windows drive/colon/ADS/UNC/backslash/reserved-device-name rejection in validateArchivePath, snapshot-only fallback when O_NOFOLLOW/O_NONBLOCK are unavailable in readRegularFileSnapshot, and Windows path redaction in sanitizeDiagnosticText. No native Windows or WSL runner available in this Linux VM."
+    },
+    "macOS": {
+      "mode": "compatibility-tested-on-linux",
+      "status": "passed-compat",
+      "coverage": "Verified Bash 3.2 syntax compatibility (no declare -A or BASH_VERSINFO) and BSD/macOS shasum-only PATH execution with GNU sha256sum excluded. No native macOS runner available in this Linux VM."
+    },
+    "offlineExecution": {
+      "mode": "native",
+      "status": "passed",
+      "coverage": "Restricted PATH runs, local-only fixtures, static inspection confirming zero network imports (http/https/net/tls/dns/dgram/fetch) in verifier core/CLI, and offline gpg.conf."
+    }
+  },
+  "postFixFuzzAndStressSummary": {
+    "fuzzRecheck": {
+      "seed": 20261208,
+      "cases": 150000,
+      "rejected": 150000,
+      "positiveControlsPassed": 50,
+      "unexpectedAccepts": 0,
+      "crashes": 0,
+      "elapsedMs": 13491
+    },
+    "stressM4": {
+      "repeatedOps": 1000,
+      "concurrencyLevels": [1, 2, 4, 8],
+      "soakSeconds": 300.2,
+      "soakOps": 34586,
+      "soakErrors": 0,
+      "leakedTempEntries": 0,
+      "supportedFullHourCliFlag": "--soak-seconds 3600"
+    }
+  },
+  "localGatesPostFix": {
+    "testCommand": "node --test scripts/tests/release-*.test.mjs scripts/tests/ghostpay-automation-hardening.test.mjs scripts/tests/workflows.test.mjs",
+    "testsTotal": 152,
+    "passed": 152,
+    "failed": 0,
+    "skipped": 0,
+    "scanSecretsExitCode": 0,
+    "checkActionsPinnedExitCode": 0,
+    "actionsChecked": 120
+  }
+}
