@@ -6,6 +6,7 @@ import {
   as, EPH_KEY, FEE_DIVISOR, FEE_EPOCH, U64_MAX, approveRouter, balanceOfRaw, deployAll, encryptGross, fundedWallet, isAllowed,
   parseLogs, pay, rawDec, userDec, wrapFor, type Deployment,
 } from "./helpers";
+import { assertNoConfidentialLogLeakage } from "./eventLogLeakageCheck";
 
 const STEALTH = "0x00000000000000000000000000000000000000a1";
 
@@ -267,22 +268,34 @@ describe("GhostPayConfidentialRouter: ACL and event leakage", () => {
     const { d, payer } = await setup(9_000_000n);
     const r = await pay(d, payer, STEALTH, gross);
     const fee = gross / FEE_DIVISOR;
-    const secrets = new Set([gross, gross - fee, fee]);
+    const net = gross - fee;
+    const secrets = new Set([gross, net, fee]);
     expect(r.logs.length).to.be.greaterThan(2);
+    // 32-byte word check per topic and per data word (no cross-field concatenation; see #414).
     for (const log of r.logs) {
-      const blob = ethers.getBytes(ethers.concat([...log.topics, log.data]));
-      for (let i = 0; i + 32 <= blob.length; i += 32) {
-        expect(secrets.has(BigInt(ethers.hexlify(blob.slice(i, i + 32)))), `log ${log.address} word ${i / 32}`).to.equal(false);
+      for (const [t, topic] of log.topics.entries()) {
+        expect(secrets.has(BigInt(topic)), `log ${log.address} topic[${t}]`).to.equal(false);
       }
-      // also in packed byte form (metadata is not word aligned)
-      for (const s of secrets) {
-        const needle = ethers.toBeHex(s, 8).slice(2);
-        expect(ethers.hexlify(blob).includes(needle), `log ${log.address} packed ${s}`).to.equal(false);
+      const dataBytes = ethers.getBytes(log.data);
+      for (let i = 0; i + 32 <= dataBytes.length; i += 32) {
+        expect(secrets.has(BigInt(ethers.hexlify(dataBytes.slice(i, i + 32)))), `log ${log.address} data word ${i / 32}`).to.equal(false);
       }
     }
+    // Field-boundary-aware, canonically verified, ABI-whitelisted check (handles, provenance,
+    // packed BE/LE non-handle bytes, TrivialEncrypt/scalar operand guards, exact 57-byte metadata,
+    // ACL allow-list and disclosure guards).
+    assertNoConfidentialLogLeakage(r.logs, {
+      deployment: d,
+      mode: "payConfidential",
+      secrets: [gross, net, fee],
+      feeRecipient: await d.feeRecipient.getAddress(),
+      payer: await payer.getAddress(),
+      stealth: STEALTH,
+      viewTag: "0xab",
+    });
     for (const l of parseLogs(d, r)) {
       for (const [k, v] of Object.entries(l.args)) {
-        if (typeof v === "bigint" && Number.isNaN(Number(k))) expect(secrets.has(v), `${l.name}.${k}`).to.equal(false);
+        if (typeof v === "bigint") expect(secrets.has(v), `${l.name}[${k}]`).to.equal(false);
       }
     }
   });
