@@ -163,10 +163,10 @@ describe('service', () => {
     expect(await code(r.svc.relay(goodRequest(), ctx))).toBe('502:send_failed');
   });
   it('mined revert charges the loss budget; budget then blocks', async () => {
-    const loss = new LossBudget({ windowMs: 1e9, perKeyLimit: 100n, globalLimit: 1000n, maxKeys: 10 });
+    const loss = new LossBudget({ windowMs: 1e9, perKeyLimit: 120_000_000n, globalLimit: 1_000_000_000n, maxKeys: 10 });
     const r = make({ loss });
     r.chain.state.receipt = 'reverted';
-    r.chain.state.costWei = 100n;
+    r.chain.state.costWei = 120_000_000n;
     expect(await code(r.svc.relay(goodRequest(), ctx))).toBe('502:mined_revert');
     expect(await code(r.svc.relay(goodRequest(), ctx))).toBe('429:loss_budget_exhausted');
     expect(r.chain.sent).toBe(1);
@@ -183,12 +183,12 @@ describe('service', () => {
   });
   it('CONTRACTS-POOLS-02: confirmed relay charges the loss budget gasCost - fee', async () => {
     const fee = goodRequest().withdrawal.relayerFee;
-    const loss = new LossBudget({ windowMs: 1e9, perKeyLimit: 100n, globalLimit: 1000n, maxKeys: 10 });
+    const loss = new LossBudget({ windowMs: 1e9, perKeyLimit: 120_000_000n, globalLimit: 1_000_000_000n, maxKeys: 10 });
     const r = make({ loss });
-    r.chain.state.costWei = fee + 100n;
+    r.chain.state.costWei = fee + 120_000_000n;
     expect(await code(r.svc.relay(goodRequest(), ctx))).toBe('ok');
     expect(await code(r.svc.relay(goodRequest(), ctx))).toBe('429:loss_budget_exhausted');
-    const r2 = make({ loss: new LossBudget({ windowMs: 1e9, perKeyLimit: 100n, globalLimit: 1000n, maxKeys: 10 }) });
+    const r2 = make({ loss: new LossBudget({ windowMs: 1e9, perKeyLimit: 120_000_000n, globalLimit: 1_000_000_000n, maxKeys: 10 }) });
     r2.chain.state.costWei = fee - 1n;
     expect(await code(r2.svc.relay(goodRequest(), ctx))).toBe('ok');
     expect(await code(r2.svc.relay(goodRequest(), ctx))).toBe('ok');
