@@ -128,6 +128,11 @@ export interface ReconciliationImportPreview {
   readonly invalidatedCount: number;
   readonly invoiceCount: number;
   readonly receiptCount: number;
+  /**
+   * Backup receipts activation will not add: already archived, or a different receipt for a payment that already has a
+   * local one (the local receipt is kept). Always set by the vault; callers should disclose a nonzero count.
+   */
+  readonly receiptSkippedCount?: number;
 }
 
 export interface Cutoff {
@@ -421,6 +426,21 @@ const READ_ONLY_MESSAGE: MessageDescriptor = { key: 'error.reconciliationVault.t
 
 const receiptId = (receipt: SignedReceipt): string => receipt.signature;
 
+/**
+ * The payment a receipt attests (chain is fixed by the vault scope). Receipts that differ only in issue time, invoice or
+ * amount for one transfer would be conflicting authoritative receipts; new archives and imports keep only the first.
+ */
+const receiptPayment = (receipt: SignedReceipt): string => `${receipt.txHash}:${receipt.stealthAddress}:${receipt.asset}`;
+
+/**
+ * Backups are authenticated only by the viewing key, so their receipts are untrusted input: each must still carry a
+ * valid low-s signature before it can enter the archive (local entries were verified when archived).
+ */
+function assertImportedReceipts(document: Document): void {
+  if (!document.receipts.every((entry) => verifyReceipt(entry.receipt)))
+    fail({ key: 'error.reconciliationVault.invalidArchivedReceipt' });
+}
+
 function fail(message: MessageDescriptor): never {
   throw new UserFacingError(message);
 }
@@ -683,14 +703,18 @@ function mergeImport(document: Document, imported: Document): Document {
         : next,
     );
   }
-  // Registrations and archived receipts merge by identity; a nonce reused by another digest keeps the local one.
+  // Registrations and archived receipts merge by identity; a nonce reused by another digest keeps the local one, and so
+  // does a payment that already has a local receipt. Receipts within one backup are not compared with each other, so a
+  // vault written before one-receipt-per-payment restores whole into a fresh profile.
   const invoices = [...document.invoices];
   for (const invoice of imported.invoices)
     if (!invoices.some((i) => i.invoiceDigest === invoice.invoiceDigest || i.nonce === invoice.nonce))
       invoices.push(invoice);
   const receipts = [...document.receipts];
+  const localPayments = new Set(document.receipts.map((r) => receiptPayment(r.receipt)));
   for (const entry of imported.receipts)
-    if (!receipts.some((r) => receiptId(r.receipt) === receiptId(entry.receipt))) receipts.push(entry);
+    if (!localPayments.has(receiptPayment(entry.receipt)) && !receipts.some((r) => receiptId(r.receipt) === receiptId(entry.receipt)))
+      receipts.push(entry);
   const cutoff = mergeCutoffs(local, remote);
   return {
     version: 3,
@@ -1181,19 +1205,25 @@ class ReconciliationVault {
   public async clearInvoices(): Promise<void> {
     await this.change((document) => ({ ...document, invoices: [] }));
   }
-  /** Archives a receipt this seller issued. The archive is never consulted as payment evidence. */
-  public async archiveReceipt(receipt: SignedReceipt, archivedAt = Date.now()): Promise<void> {
+  /**
+   * Archives a receipt this seller issued. The archive is never consulted as payment evidence. Archiving the same receipt
+   * again is a no-op without a write, so a full or failing store cannot report an already durable receipt as lost. A
+   * different receipt for an already archived payment is refused: the archive keeps one authoritative receipt per payment.
+   */
+  public async archiveReceipt(receipt: SignedReceipt, archivedAt = this.now()): Promise<void> {
     if (!verifyReceipt(receipt)) fail({ key: 'error.reconciliationVault.onlyAValidSignedReceiptCanBeArchived' });
     const entry = validateArchivedReceipt({ receipt: { ...receipt }, archivedAt }, this.scope);
     await this.change((document) => {
-      if (document.saturated) throw new UserFacingError(READ_ONLY_MESSAGE);
       if (document.receipts.some((r) => receiptId(r.receipt) === receiptId(entry.receipt))) return document;
+      if (document.saturated) throw new UserFacingError(READ_ONLY_MESSAGE);
+      if (document.receipts.some((r) => receiptPayment(r.receipt) === receiptPayment(entry.receipt)))
+        fail({ key: 'error.reconciliationVault.duplicateArchivedReceipt' });
       if (document.receipts.length >= MAX_ARCHIVED_RECEIPTS)
         throw new UserFacingError(
           { key: 'error.reconciliationVault.receiptCapacity', values: { count: String(MAX_ARCHIVED_RECEIPTS) } },
         );
       return { ...document, receipts: [...document.receipts, entry] };
-    });
+    }, undefined, true);
   }
   public async removeReceipt(signature: string): Promise<void> {
     await this.change((document) => ({
@@ -1304,6 +1334,7 @@ class ReconciliationVault {
   public async previewImport(text: string): Promise<ReconciliationImportPreview> {
     const revision = this.revision;
     const document = await this.decrypt(text);
+    assertImportedReceipts(document);
     const current = (await this.snapshot()).document;
     this.guard(revision);
     // The same merge as activation: the count is what activation would mark invalid, not only what the backup says.
@@ -1314,6 +1345,7 @@ class ReconciliationVault {
       invalidatedCount: invalidCount(merged) - invalidCount(current),
       invoiceCount: document.invoices.length,
       receiptCount: document.receipts.length,
+      receiptSkippedCount: document.receipts.length - (merged.receipts.length - current.receipts.length),
     });
     // Retain encrypted input only. Activation decrypts and validates again against the current database.
     this.previews.set(preview, { text, revision: this.revision });
@@ -1325,6 +1357,7 @@ class ReconciliationVault {
     if (staged === undefined || staged.revision !== this.revision)
       fail({ key: 'error.reconciliationVault.createACurrentImportPreviewBeforeActivation' });
     const imported = await this.decrypt(staged.text);
+    assertImportedReceipts(imported);
     await this.change((document) => {
       // Imported tombstones apply to existing records too; imports cannot reverse known invalidation.
       const merged = mergeImport(document, imported);
