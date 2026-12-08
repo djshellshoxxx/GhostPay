@@ -50,11 +50,11 @@ Trace: `meta-address` (`core-crypto/keys.ts`) -> `ephemeral derivation` (`core-c
 | M03 | Payment and receipt acceptance | PASSED | `fe270909` | Reverted status labeling, `blockTimestamp` invoice binding, expired seller receipt verification, `pollReceipt` logs/from/blockHash validation, `payExec` permit TTL refresh; 265/265 unit + 34/34 real Anvil ERC-20 tests pass |
 | M04 | Key isolation and spending | PASSED | `43a25dd3` | Strict role-scoped key helpers (`withSigningKey`, `withMasterKeys`, `withViewingAndSigningKey`, `importSessionBytes`, `trackEphemeralSecret`), `manifest.chainId === target.chainId` / RPC chainId validation in `txGuard` & `sweep`, post-RPC sweep key derivation, download blob app-lock revoke; 26 files / 526/526 tests pass |
 | M05 | Cancellation/concurrency | PASSED | `6b27a7f1` | `ux-vault/vault.ts` post-await live/generation fences, `scanPrivacy`/`scanClient` `AbortSignal` & cache/reorg/range guards, `Scan.tsx` mounted/chain/runId/tags guards; `ux-vault` `vault*` 31/31 + `@ghostpay/web` 26 scan files (406/406) pass |
-| M06 | Encrypted recovery | PASSED | `pending` | Spec 18 CR-1/CR-3 (#779), `keyVault` fail-closed IDB & lock race, `paymentKeyExport` `importSessionBytes` & suspend guard, `tags`/`invoiceDraft` plaintext wipe; `ux-vault` 417/417 (20 files in 2 coverage batches), web recovery 18 files (172/172), `scripts/recovery` 49/49, Anvil `erc20Recovery` 7/7 |
-| M07 | Combined end-to-end acceptance | ACTIVE | — | Combined 14-step E2E acceptance test, 5 real Anvil `erc20*.anvil.test.ts`, `scripts/beta/acceptance.sh` & `browser-devnet.sh` |
-| M08 | Fuzz testing | PENDING | — | |
-| M09 | Stress testing | PENDING | — | |
-| M10 | QA testing | PENDING | — | |
+| M06 | Encrypted recovery | PASSED | `3519b4e6` | Spec 18 CR-1/CR-3 (#779), `keyVault` fail-closed IDB & lock race, `paymentKeyExport` `importSessionBytes` & suspend guard, `tags`/`invoiceDraft` plaintext wipe; `ux-vault` 417/417 (20 files in 2 coverage batches), web recovery 18 files (172/172), `scripts/recovery` 49/49, Anvil `erc20Recovery` 7/7 |
+| M07 | Combined end-to-end acceptance | PASSED | `pending` | `c01StealthReceiving.acceptance.test.ts` (3/3), 5 `erc20*.anvil.test.ts` (41/41), `scripts/beta/acceptance.sh --stages lib,browser` (`devnet-journey` 3/3), `BROWSER_DEVNET_MODE=pages browser-devnet.sh` (`pages-devnet` 19/19; 383 modules/18 files dormancy verified); live public testnet not exercised (ADR-0015 unsigned manifest disabled) |
+| M08 | Fuzz testing | ACTIVE | — | Wave 3 authoring & `GHOSTPAY_C01_FUZZ_RUNS=10000` campaign (`>=100k` aggregate) |
+| M09 | Stress testing | ACTIVE | — | Wave 3 stress harness `scripts/tests/c01-stress.mjs` (1k lifecycles, 50k logs, 2/5/10/25 concurrency) |
+| M10 | QA testing | ACTIVE | — | Wave 3 Playwright Chromium QA `apps/web/e2e/c01-stealth-qa.spec.ts` (`full`, `lean`, mobile) |
 | M11 | Independent security audit | PENDING | — | |
 | M12 | Comprehensive bug audit | PENDING | — | |
 | M13 | Remediation and final regression | PENDING | — | |
