@@ -5800,3 +5800,18 @@ in `apps/web/src/lib/wallet.disclosure.test.ts`, and this claim.
 Acceptance: a cancelled connection dispatches no further provider reads after the
 chain switch or its first verification read. A live connection still verifies the
 switch and selected account. Test with a local mock provider.
+
+## Seller receipt archive durability and recovery — 2026-12-08 UTC
+
+Worker: Antigravity (receipt-history mission, isolated worktree). Branch `p12-durable-receipts`; base main
+`c421830afb2082118ca07a249b7d805ab302dc95`. Mission label "P12" refers to the existing seller receipt archive in
+the encrypted reconciliation vault, not the dormant P12 selective-disclosure package (#831/#861 untouched).
+Owned paths: receipt-archive hunks of `packages/ux-vault/src/reconciliation-portable.ts` (`archiveReceipt`, receipt
+merge in `mergeImport`, `previewImport`/`activateImport` receipt checks, `exportReceipts`), new
+`packages/ux-vault/src/reconciliation-receipts*.test.ts`, new `docs/handoffs/RECEIPT_ARCHIVE_DURABILITY_20261208.md`,
+and this entry. Not touched: `apps/web/src/components/ReceiptPanel.tsx` and `apps/web/src/lib/reconciliationVault.ts`
+(open #818/#821), `ReconciliationLedger.tsx` (#840/#841), confidential-contract event-log work (#414), stopped products.
+#840 (owner decision, do not merge) edits other hunks of the same portable file; reconcile at integration.
+Acceptance: test-first regressions for idempotent archive without rewrite, single archived receipt per payment,
+signature re-verification of imported receipts, conflict-safe import merge; deterministic fuzz and stress tests; ux-vault
+and dependent web/CLI reconciliation tests, typecheck and lint on the exact head. Draft PR only; no merge, deploy or lease.
