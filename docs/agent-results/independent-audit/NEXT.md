@@ -2,9 +2,9 @@
 
 1. **DONE — Fix 1 [P1]**: `packages/external-pools-railgun` (`3ded1d49`, `pro` review `APPROVED`, PR #875).
 2. **DONE — Fix 2 [P1/P2/P3]**: `packages/btc-payjoin` (`0010ff69`, `pro` review `APPROVED`, PR #876).
-3. **DONE — Fix 3 [P1/P3]**: `packages/core-crypto` (`153634d6`, `pro` review `APPROVED`).
-4. **NEXT — Fix 4A [P1/P2]**: `packages/payer-sponsor` — `{ validated: true }` breaker acquire, `LossBudget.reserve` in lane, `decodeRouterPay` in `checkUserOp`, streaming body cap & timeouts in `http.ts`.
-5. **Fix 4B [P1/P2]**: `packages/relayer-guard` (`breaker.ts` only) + `packages/pool-relayer` — `validated` option on `breaker.run`, `LossBudget.reserve` + `receipt_timeout` settlement, re-read `gasPrice`/`blockTimestamp` in lane, `probeTimeoutMs`, catch `verifier` errors.
+3. **DONE — Fix 3 [P1/P3]**: `packages/core-crypto` (`153634d6`, `pro` review `APPROVED`, PR #877).
+4. **DONE — Fix 4A [P1/P2]**: `packages/payer-sponsor` (`638b8f1c`, `pro` review `APPROVED`).
+5. **NEXT — Fix 4B [P1/P2]**: `packages/relayer-guard` (`breaker.ts` only) + `packages/pool-relayer` — `validated` option on `breaker.run`, `LossBudget.reserve` + `receipt_timeout` settlement, re-read `gasPrice`/`blockTimestamp` in lane, `probeTimeoutMs`, catch `verifier` errors.
 6. **Fix 5 [P1/P3]**: `packages/net-transport` — `host: bare` in `tls.connect` for IP URLs, strict quorum distinct-host check, probe cancellation.
 7. **Fix 6A [P1/P3]**: `packages/scan-source` — testnet guard + coverage-shrink check + lowercase head hash in `quorum.ts`, non-spread `setHash` in `validate.ts`.
 8. **Fix 6B [P2]**: `packages/pir-two-server` — trailing-dot DNS normalization, `createHttpLink` URL checks, `http.ts` crash/abort fixes.

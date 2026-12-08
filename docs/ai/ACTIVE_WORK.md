@@ -6,7 +6,7 @@ Owned checkpoint paths: `docs/agent-results/independent-audit/**` (exclusively o
 - `packages/external-pools-railgun/src/{derive,adapter,index,fakes.testutil,anvil.integration.test,audit-regressions.test}.ts`
 - `packages/btc-payjoin/src/{sender/checks,receiver/checks,receiver/contribute,transport/v1-http,uri,audit-regressions.test}.ts`
 - `packages/core-crypto/src/{stealth,metadata,secret,negative.test,audit-regressions.test}.ts`
-- `packages/payer-sponsor/src/sponsor/{service,http,audit-regressions.test}.ts`
+- `packages/payer-sponsor/src/sponsor/{service,http,workerB.test,audit-regressions.test}.ts`
 - `packages/relayer-guard/src/{breaker,breaker.run-validated.test}.ts` (excludes `limiter.ts`, `index.ts` owned by #218)
 - `packages/pool-relayer/src/{service,audit-regressions.test}.ts`
 - `packages/net-transport/src/{request,settings,profiles,audit-regressions.test}.ts`
