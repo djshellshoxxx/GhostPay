@@ -17,7 +17,7 @@ import { ManifestBanner } from '../components/ManifestBanner';
 import { clearFragment, extractFragment } from '../lib/fragment';
 import { safeText, payeeFingerprint } from '../lib/displayText';
 import { formatCountdown, formatFiat, formatUnits, formatUnix, shortHex } from '../lib/format';
-import { UserFacingError, displayMessage, captureUserMessage, type DisplayMessage, type MessageDescriptor } from '../lib/errors';
+import { PreparedPaymentStaleError, UserFacingError, displayMessage, captureUserMessage, type DisplayMessage, type MessageDescriptor } from '../lib/errors';
 import { DelayScheduler, randomDelayMs, type ScheduleSnapshot } from '../lib/jitter';
 import {
   createPayContext,
@@ -25,6 +25,7 @@ import {
   bufferOffered,
   decodeForDisplay,
   quoteBuffer,
+  assertBufferStillSufficient,
   assertInvoiceStillPayable,
   assertPreparedBufferFresh,
   reviewInvoice,
@@ -156,6 +157,10 @@ function refusedAfterEarlierRequest(error: unknown): MessageDescriptor {
 /** The checkout's own offline refusal, thrown before a wallet is asked for anything. */
 function isOfflineRefusal(error: unknown): boolean {
   return error instanceof UserFacingError && error.translation?.key === 'pay.offlineCheck';
+}
+
+function isJournalUnavailableError(error: unknown): boolean {
+  return error instanceof UserFacingError && error.translation?.key === 'error.duplicateAttemptJournal.theWalletAttemptJournalIsUnavailableOrInvalidNoNew';
 }
 
 function supportsInvoice(invoice: ParsedInvoice['invoice'], supportedOnly: boolean): boolean {
@@ -1253,8 +1258,11 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
         // Not part of `guard`: after a broadcast approval the allowance is kept and only the payment is refused.
         const preSignGuard = (): void => {
           guard();
-          assertInvoiceStillPayable(ctx.review.invoice, rt.nowSeconds());
-          assertPreparedBufferFresh(built, rt.nowSeconds());
+          const now = rt.nowSeconds();
+          assertInvoiceStillPayable(ctx.review.invoice, now);
+          assertPreparedBufferFresh(built, now);
+          // A passed router deadline refuses before any wallet prompt, the initial approval included (bug hunt #4).
+          if (BigInt(now) >= built.preview.deadline) throw new PreparedPaymentStaleError('deadline', { key: 'error.payExec.thePreparedPaymentHasExpiredReviewAgain' });
         };
         preSignGuard();
         // A handed-off checkout keeps its context when other settings are saved. Before the wallet is asked again, the
@@ -1271,6 +1279,8 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
         const tokenSymbol = ctx.review.token?.symbol ?? '';
         if (approval?.required === true && actualAllowance === undefined) {
           await assertNoPaymentAttempt(invoice);
+          preSignGuard();
+          await assertBufferStillSufficient(built, rt.rpc);
           preSignGuard();
           const live = await revalidateAllowance(ctx, wallet, approval, rt);
           preSignGuard();
@@ -1351,36 +1361,56 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
           return;
         }
         let earlierRequest = paymentWalletRequested;
-        try { earlierRequest ||= paymentAttemptRecorded(invoice); } catch { /* The original storage error is shown below. */ }
-        // Refused, or failed across a connection loss, before this payer's wallet was asked for anything: the chain is
-        // checked again before another try.
-        if ((isOfflineRefusal(e) || connection.lost()) && !approvalRequested && !earlierRequest && actualAllowance === undefined && approvalBroadcastHash === undefined) {
+        // An unreadable journal may hide another tab's payment: never offer preparing again on that basis.
+        let journalUnreadable = false;
+        try { earlierRequest ||= paymentAttemptRecorded(invoice); } catch { journalUnreadable = true; /* The original storage error is shown below. */ }
+        // OFFLINE-JOURNAL-UNKNOWN-20261204: only reset to review when journal readability and absence are positively established.
+        if ((isOfflineRefusal(e) || connection.lost()) && !journalUnreadable && !approvalRequested && !earlierRequest && actualAllowance === undefined && approvalBroadcastHash === undefined) {
           returnToReview();
           return;
         }
+        const priorAttemptUnknown = earlierRequest || (journalUnreadable && !isJournalUnavailableError(e));
+        if (priorAttemptUnknown) {
+          paymentWalletRequested = true;
+          walletAsked.current = true;
+          if (!privateCheckout(parsed)) walletRequestedFor.current = invoice;
+          setPaymentMayHaveBeenSent(true);
+        }
+        // A stale prepared payment (deadline passed, buffer quote expired or outpriced) refused before the payment ever
+        // reached the wallet or the attempt journal: drop the stale build so it can be prepared again. A confirmed
+        // approval is kept and reused; an approval requested in this attempt with an unknown outcome keeps the refusal
+        // below. Bug hunt #4.
+        const stale =
+          e instanceof PreparedPaymentStaleError &&
+          !journalUnreadable &&
+          !earlierRequest &&
+          !requestedThisAttempt &&
+          (actualAllowance !== undefined || (!approvalRequested && approvalBroadcastHash === undefined));
         const permitFailed =
           e instanceof PermitRejectedError &&
+          !journalUnreadable &&
           !earlierRequest &&
           !requestedThisAttempt &&
           !approvalRequested &&
           actualAllowance === undefined &&
           approvalBroadcastHash === undefined;
-        if (permitFailed) {
+        if (stale || permitFailed) {
           setBuilt(undefined);
           setBuiltFor(undefined);
           setBuiltForContext(undefined);
-          setPermitDeclined(true);
+          if (permitFailed) setPermitDeclined(true);
         }
         if (actualAllowance !== undefined) {
-          const outcome = approvedPaymentOutcome(e, earlierRequest, approvalBroadcastHash as Hex | undefined);
+          const outcome = approvedPaymentOutcome(e, earlierRequest || journalUnreadable, approvalBroadcastHash as Hex | undefined);
           setError(outcome.message);
-          announce({ key: earlierRequest ? 'transaction.approved.announceUnknown' : 'transaction.approved.announceNotSent' });
-        } else if (earlierRequest && !requestedThisAttempt && !(e instanceof TransactionOutcomeError)) {
+          announce({ key: earlierRequest || journalUnreadable ? 'transaction.approved.announceUnknown' : 'transaction.approved.announceNotSent' });
+        } else if (priorAttemptUnknown && !requestedThisAttempt && !(e instanceof TransactionOutcomeError)) {
           setError(refusedAfterEarlierRequest(e));
         } else {
           setError(captureUserMessage(e));
         }
-        setPhase(permitFailed ? 'ready' : 'prepared');
+        // Deadline or rejected permit: prepare again. Buffer: back to the review, where the buffer is quoted afresh.
+        setPhase(stale ? (e.kind === 'buffer' ? 'review' : 'ready') : permitFailed ? 'ready' : 'prepared');
       } finally {
         if (sendingRevision.current === opRevision) sending.current = false;
       }
@@ -1814,6 +1844,14 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
               {t('pay.prepare')}
             </button>
           )}
+        </div>
+      )}
+
+      {built === undefined && granted !== undefined && approval !== undefined && ctx !== undefined && wallet !== undefined && phase !== 'done' && phase !== 'submitted' && (
+        // After a stale prepared payment was dropped (bug hunt #4), a confirmed approval stays revocable until the payer
+        // prepares again, also when the invoice then expires.
+        <div className="panel">
+          <p>{t('pay.approval.now', { granted: formatUnits(granted, decimals), symbol })} <button type="button" className="btn" onClick={onRevoke} disabled={!online || phase === 'busy' || phase === 'waiting'}>{t('pay.approval.revoke')}</button></p>
         </div>
       )}
 

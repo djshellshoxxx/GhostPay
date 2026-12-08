@@ -1,7 +1,7 @@
 import { invoiceDigest } from '@ghostpay/invoice-schema';
 import { bytesToHex } from '@noble/hashes/utils.js';
 import { ChainAdapterError, classifyPermit, type Address, type BuiltPayment, type Hex, type PermitState, type PermitTypedData, type RpcClient } from '@ghostpay/chain-adapters';
-import { UserFacingError, type MessageDescriptor } from './errors';
+import { PreparedPaymentStaleError, UserFacingError, type MessageDescriptor } from './errors';
 import { TransactionOutcomeError, reportTransactionStatus, type TransactionStatusFn } from './transactionOutcome';
 import { formatUnits } from './format';
 import { guardApprove, guardPermit, guardRouterPayment, simulateCall } from './txGuard';
@@ -477,7 +477,7 @@ export async function sendPayment(session: WalletSession, ctx: PayContext, built
     assertReadyToSend(built, ctx);
     assertInvoiceStillPayable(ctx.review.invoice, now);
     assertPreparedBufferFresh(built, now);
-    if (BigInt(now) >= built.preview.deadline) throw new UserFacingError({ key: 'error.payExec.thePreparedPaymentHasExpiredReviewAgain' });
+    if (BigInt(now) >= built.preview.deadline) throw new PreparedPaymentStaleError('deadline', { key: 'error.payExec.thePreparedPaymentHasExpiredReviewAgain' });
   };
   const first = rt.nowSeconds();
   guard(first);
@@ -516,7 +516,7 @@ export async function sendPayment(session: WalletSession, ctx: PayContext, built
     );
     guard();
     if (permitState === 'expired') {
-      throw new UserFacingError({ key: 'error.payExec.thePreparedPaymentHasExpiredReviewAgain' });
+      throw new PreparedPaymentStaleError('deadline', { key: 'error.payExec.thePreparedPaymentHasExpiredReviewAgain' });
     }
     if (permitState !== 'ok_to_permit') {
       throw new PermitRejectedError(permitState);
