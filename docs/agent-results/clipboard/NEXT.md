@@ -1,3 +1,3 @@
 # Next
-- PR open; required CI (incl. Mythril gate), review and approval needed. Do not merge without them.
-- Optional: run scannerCore.fuzz on a larger runner to confirm the timeout is environmental.
+- Independent re-review of D2 commit and hosted CI on PR #874 head.
+- User decision on whether to merge PR #874 clipboard-only (once CI is green) or also include the `scannerCore.fuzz.nocov.test.ts` local-timeout fix.

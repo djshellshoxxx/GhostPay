@@ -58,9 +58,12 @@ test('a clear refused while the tab was unfocused is retried once at the next cl
   await saveDelay(page, 30);
   const meta = await generateKeys(page);
   const clipboard = await page.evaluateHandle(() => {
-    const state = { value: '', refuse: true, writes: 0 };
+    const state = { value: '', refuse: true, reads: 0, writes: 0 };
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
-      readText: () => state.refuse ? Promise.reject(new DOMException('Document is not focused', 'NotAllowedError')) : Promise.resolve(state.value),
+      readText: () => {
+        state.reads++;
+        return state.refuse ? Promise.reject(new DOMException('Document is not focused', 'NotAllowedError')) : Promise.resolve(state.value);
+      },
       writeText: (value: string) => { state.writes++; state.value = value; return Promise.resolve(); },
     } });
     return state;
@@ -68,8 +71,28 @@ test('a clear refused while the tab was unfocused is retried once at the next cl
   await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1_000));
   await page.getByRole('button', { name: 'Copy meta-address', exact: true }).click();
   await page.clock.fastForward(30_000);
+  await expect.poll(() => clipboard.evaluate((state) => state.reads)).toBe(1);
   expect(await clipboard.evaluate((state, text) => state.value === text && state.writes === 1, meta)).toBe(true);
   await clipboard.evaluate((state) => { state.refuse = false; });
+  await page.keyboard.press('Escape');
+  await page.keyboard.down('Shift');
+  await page.keyboard.up('Shift');
+  expect(await clipboard.evaluate((state, text) => state.reads === 1 && state.value === text && state.writes === 1, meta)).toBe(true);
   await page.getByRole('heading', { level: 1 }).first().click();
   await expect.poll(() => clipboard.evaluate((state) => state.value)).toBe('');
+
+  await clipboard.evaluate((state) => { state.refuse = true; });
+  await page.getByRole('button', { name: 'Copy config text', exact: true }).click();
+  const writesAfterSecondCopy = await clipboard.evaluate((state) => state.writes);
+  const readsBeforeTimeout = await clipboard.evaluate((state) => state.reads);
+  await page.clock.fastForward(30_000);
+  await expect.poll(() => clipboard.evaluate((state) => state.reads)).toBe(readsBeforeTimeout + 1);
+  const readsAfterRefusal = await clipboard.evaluate((state) => state.reads);
+  await clipboard.evaluate((state) => { state.value = 'copied later elsewhere'; state.refuse = false; });
+  await page.getByRole('heading', { level: 1 }).first().click();
+  await expect.poll(() => clipboard.evaluate((state) => state.reads)).toBeGreaterThan(readsAfterRefusal);
+  expect(await clipboard.evaluate((state) => ({ value: state.value, writes: state.writes }))).toEqual({
+    value: 'copied later elsewhere',
+    writes: writesAfterSecondCopy,
+  });
 });

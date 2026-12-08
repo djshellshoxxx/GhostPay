@@ -318,6 +318,36 @@ describe('confirmed wallet backups', () => {
     expect(c.value()).toBe('unrelated');
     expect(c.write).toHaveBeenCalledExactlyOnceWith('address');
   });
+
+  it('ignores non-activating keydown keys (Escape, Shift) before retrying on Tab', async () => {
+    class BackupWindow extends EventTarget {
+      private readonly active = new Set<string>();
+      get listeners(): number { return this.active.size; }
+      override addEventListener(...a: Parameters<EventTarget['addEventListener']>): void { this.active.add(a[0]); super.addEventListener(...a); }
+      override removeEventListener(...a: Parameters<EventTarget['removeEventListener']>): void { this.active.delete(a[0]); super.removeEventListener(...a); }
+    }
+    const w = new BackupWindow();
+    vi.stubGlobal('window', w);
+    try {
+      const c = fakeClipboard();
+      await copyClipboardText('seed', c.port, 0, undefined, recovery);
+      c.read.mockRejectedValueOnce(new DOMException('Document is not focused', 'NotAllowedError'));
+      await clearCopiedRecovery();
+      expect(copiedRecoveryUnverified()).toBe(true);
+      const readsBefore = c.read.mock.calls.length;
+      w.dispatchEvent(Object.assign(new Event('keydown'), { key: 'Shift' }));
+      w.dispatchEvent(Object.assign(new Event('keydown'), { key: 'Escape' }));
+      await Promise.resolve();
+      expect(c.read).toHaveBeenCalledTimes(readsBefore);
+      expect(w.listeners).toBe(2);
+      w.dispatchEvent(Object.assign(new Event('keydown'), { key: 'Tab', shiftKey: true }));
+      await vi.waitFor(() => { expect(c.value()).toBe(''); });
+      expect(copiedRecoveryUnverified()).toBe(false);
+      expect(w.listeners).toBe(0);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });
 
 describe('timed copy whose check was refused (unfocused tab, denied read)', () => {
@@ -345,6 +375,27 @@ describe('timed copy whose check was refused (unfocused tab, denied read)', () =
     await vi.advanceTimersByTimeAsync(30_000);
     expect(c.value()).toBe('private');
     w.dispatchEvent(new Event('click'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(c.value()).toBe('');
+    expect(w.listeners).toBe(0);
+  });
+
+  it('ignores non-activating keydown keys (Escape, modifiers) and retries on the next activating key', async () => {
+    const w = setup();
+    const c = fakeClipboard();
+    await copyClipboardText('private', c.port, 30_000);
+    c.read.mockRejectedValueOnce(refuse());
+    await vi.advanceTimersByTimeAsync(30_000);
+    const readsBefore = c.read.mock.calls.length;
+    for (const key of ['Escape', 'Shift', 'Control', 'Alt', 'Meta', 'CapsLock']) {
+      w.dispatchEvent(Object.assign(new Event('keydown'), { key }));
+    }
+    await vi.advanceTimersByTimeAsync(0);
+    expect(c.read).toHaveBeenCalledTimes(readsBefore);
+    expect(c.value()).toBe('private');
+    expect(w.listeners).toBe(2);
+
+    w.dispatchEvent(Object.assign(new Event('keydown'), { key: 'Tab', shiftKey: true }));
     await vi.advanceTimersByTimeAsync(0);
     expect(c.value()).toBe('');
     expect(w.listeners).toBe(0);

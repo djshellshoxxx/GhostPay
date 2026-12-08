@@ -56,7 +56,20 @@ export function cancelClipboardCleanup(): void {
   disarmCleanupActivation();
 }
 
-function onCleanupActivation(): void {
+/** Escape and standalone modifier keys do not grant browser user activation (HTML §6.4.3), so wait for the real key. */
+const NON_ACTIVATING_KEYS = new Set([
+  'Escape', 'Shift', 'Control', 'Alt', 'Meta', 'AltGraph', 'CapsLock',
+  'NumLock', 'ScrollLock', 'Fn', 'FnLock', 'Hyper', 'Super', 'Symbol', 'SymbolLock', 'OS',
+]);
+
+function isActivationEvent(event?: Event): boolean {
+  if (event?.type !== 'keydown' || !('key' in event)) return true;
+  const { key } = event as { readonly key?: unknown };
+  return typeof key !== 'string' || key === '' || !NON_ACTIVATING_KEYS.has(key);
+}
+
+function onCleanupActivation(event?: Event): void {
+  if (!isActivationEvent(event)) return;
   const retry = activationCleanup;
   disarmCleanupActivation();
   void retry?.();
@@ -125,7 +138,8 @@ function setRecoveryUnverified(next: boolean): void {
   for (const listener of [...recoveryListeners]) listener();
 }
 
-function onActivation(): void {
+function onActivation(event?: Event): void {
+  if (!isActivationEvent(event)) return;
   armActivationRetry(false);
   const entry = recovery;
   if (entry === undefined) return;
