@@ -1,3 +1,15 @@
+# CT-C-2 (#414) confidential payment event-log privacy investigation, test repair, and security qualification — 2026-12-07
+
+Worker: Antigravity autonomous security/engineering mission. Branch `fix/ct-c-2-event-log-privacy-20261207`;
+base `c421830afb2082118ca07a249b7d805ab302dc95` (`main`).
+Owned paths: `packages/confidential-contracts/test/router.test.ts` (CT-C-2 assertion only),
+new `packages/confidential-contracts/test/eventLogLeakageCheck.ts`,
+new `packages/confidential-contracts/test/eventLogConfidentiality.test.ts`,
+new `docs/handoffs/CT_C_2_EVENT_LOG_PRIVACY_20261207.md`, and this additive claim.
+Not claimed (preserved untouched): PR #442 and PR #834 owned paths (`packages/confidential-contracts/test/fee-log.forensics.test.ts`, `docs/handoffs/CT_C_2_FEE_LOG_FORENSICS_20261121.md`), Solidity contracts (no on-chain leakage defect found), lockfiles, CI workflows, and coordinator integration lease.
+Root cause reproduced and classified as D (false positive in broad cross-field/nibble-unaligned substring scan across `FHEVMExecutor` `bytes1 scalarByte` trailing zero-padding and `bytes32 result` keccak256 handle at `log.data[90..97]`).
+Acceptance: deterministic reproduction of `log 0xe3a9105a3a932253A70F126eb1E3b589C643dD24 packed 19135`; field-boundary-aware + ABI-whitelisted confidentiality verifier strictly stronger than flat substring scan (rejects plaintext words, BE/LE packed bytes, `TrivialEncrypt` secrets, non-constant scalar ops, `AmountDisclosed`, disguised handles, unknown emitters/events, and ACL over-grants); negative-control leak-detection tests; payment-safety, fuzz, and stress suites; package compile/typecheck/tests, secret scan, and independent review; draft PR only, no main merge or contract deployment.
+
 # P13 QA follow-ups (chromium override, wording guard, outage and reorg tests) — 2026-12-06
 
 Worker: Claude Code subagent (session `session_01Tj2YczVEL7dFDp2upxf3hR`). Branch `claude/epic-pascal-a3b053`;
