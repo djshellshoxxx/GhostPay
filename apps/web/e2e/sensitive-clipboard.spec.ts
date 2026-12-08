@@ -51,3 +51,25 @@ test('saving Off after leaving Seller keys cancels its outstanding clipboard che
   await page.clock.fastForward(60_001);
   expect(await clipboard.evaluate((state, text) => state.reads === 0 && state.writes === 1 && state.value === text, meta)).toBe(true);
 });
+
+test('a clear refused while the tab was unfocused is retried once at the next click, and never touches newer content', async ({ page }) => {
+  await page.clock.install();
+  await page.goto('/');
+  await saveDelay(page, 30);
+  const meta = await generateKeys(page);
+  const clipboard = await page.evaluateHandle(() => {
+    const state = { value: '', refuse: true, writes: 0 };
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
+      readText: () => state.refuse ? Promise.reject(new DOMException('Document is not focused', 'NotAllowedError')) : Promise.resolve(state.value),
+      writeText: (value: string) => { state.writes++; state.value = value; return Promise.resolve(); },
+    } });
+    return state;
+  });
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1_000));
+  await page.getByRole('button', { name: 'Copy meta-address', exact: true }).click();
+  await page.clock.fastForward(30_000);
+  expect(await clipboard.evaluate((state, text) => state.value === text && state.writes === 1, meta)).toBe(true);
+  await clipboard.evaluate((state) => { state.refuse = false; });
+  await page.getByRole('heading', { level: 1 }).first().click();
+  await expect.poll(() => clipboard.evaluate((state) => state.value)).toBe('');
+});
