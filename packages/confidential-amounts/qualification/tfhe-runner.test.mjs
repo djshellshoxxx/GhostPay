@@ -136,3 +136,47 @@ if (!out.ok) process.exit(2);
   assert.equal(proc.error, undefined, `parent timed out or errored: ${proc.error?.message}`);
   assert.equal(proc.status, 0, `expected clean exit 0, got status=${proc.status}, stderr=${proc.stderr}`);
 });
+
+test('runWorkerBatch passes SharedArrayBuffer stopFlag and stops synchronous-round worker when budget is exceeded', async (t) => {
+  const { runWorkerBatch } = await import('./tfhe-runner.mjs');
+  const dir = mkdtempSync(join(tmpdir(), 'p13-worker-stopflag-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+
+  const workerFile = join(dir, 'sync-round-worker.mjs');
+  writeFileSync(
+    workerFile,
+    `import { parentPort, workerData } from 'node:worker_threads';
+const stopView = workerData?.stopFlag instanceof SharedArrayBuffer ? new Int32Array(workerData.stopFlag) : null;
+parentPort?.postMessage({ type: 'round', round: { roundIndex: -1, hasStopFlag: stopView !== null }, rssMB: 10 });
+for (let r = 0; r < 12; r += 1) {
+  if (stopView && Atomics.load(stopView, 0) !== 0) {
+    parentPort?.postMessage({ type: 'stopped', workerId: 0 });
+    break;
+  }
+  const waitUntil = performance.now() + 180;
+  while (performance.now() < waitUntil) {
+    // busy work simulating synchronous WASM execution without yielding to event loop
+  }
+  parentPort?.postMessage({ type: 'round', round: { roundIndex: r, hasStopFlag: stopView !== null }, rssMB: 10 });
+  if (r === 11) {
+    parentPort?.postMessage({ type: 'done', workerId: 0 });
+  }
+}
+`,
+  );
+
+  const rounds = [];
+  const activeWorkers = [];
+  const outcome = await runWorkerBatch({
+    workerScript: resolve(workerFile),
+    workerData: {},
+    onRound: (round) => rounds.push(round),
+    checkBudget: () => rounds.length >= 2,
+    activeWorkers,
+  });
+
+  assert.equal(rounds[0]?.hasStopFlag, true, 'expected workerData.stopFlag to be a SharedArrayBuffer');
+  assert.deepEqual(outcome, { ok: false, stopped: true });
+  assert.ok(rounds.length < 13, `expected worker to stop before finishing all rounds, got ${rounds.length}`);
+  assert.equal(activeWorkers.length, 0);
+});

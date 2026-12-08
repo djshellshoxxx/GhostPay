@@ -352,14 +352,35 @@ export async function createRealTfheEngine({ repoRoot = DEFAULT_REPO_ROOT, outDi
 
 export function runWorkerBatch({ workerScript, workerData, onRound, checkBudget, activeWorkers }) {
   return new Promise((resolvePromise) => {
-    const worker = new Worker(workerScript, { workerData });
-    activeWorkers?.push(worker);
+    const stopSab = new SharedArrayBuffer(4);
+    const stopView = new Int32Array(stopSab);
+    const worker = new Worker(workerScript, {
+      workerData: { ...workerData, stopFlag: stopSab },
+    });
+    const signalStop = () => {
+      Atomics.store(stopView, 0, 1);
+      try {
+        worker.postMessage({ type: 'stop' });
+      } catch {
+        // ignore
+      }
+    };
+    const entry = { worker, signalStop };
+    activeWorkers?.push(entry);
     let settled = false;
+    const timer = setInterval(() => {
+      if (checkBudget()) {
+        signalStop();
+      }
+    }, 250);
+    timer.unref?.();
+
     const finish = (outcome) => {
       if (settled) return;
       settled = true;
+      clearInterval(timer);
       if (activeWorkers) {
-        const idx = activeWorkers.indexOf(worker);
+        const idx = activeWorkers.indexOf(entry);
         if (idx >= 0) activeWorkers.splice(idx, 1);
       }
       Promise.resolve(worker.terminate())
@@ -368,33 +389,25 @@ export function runWorkerBatch({ workerScript, workerData, onRound, checkBudget,
           resolvePromise(outcome);
         });
     };
-    const timer = setInterval(() => {
-      if (checkBudget()) {
-        worker.postMessage({ type: 'stop' });
-      }
-    }, 250);
-    timer.unref?.();
 
     worker.on('message', (msg) => {
       if (msg?.type === 'round') {
         onRound(msg.round, msg.rssMB);
+        if (checkBudget()) {
+          signalStop();
+        }
       } else if (msg?.type === 'stopped') {
-        clearInterval(timer);
         finish({ ok: false, stopped: true });
       } else if (msg?.type === 'done') {
-        clearInterval(timer);
         finish({ ok: true, stopped: false });
       } else if (msg?.type === 'fatal') {
-        clearInterval(timer);
         finish({ ok: false, stopped: false, error: msg.error });
       }
     });
     worker.on('error', (err) => {
-      clearInterval(timer);
       finish({ ok: false, stopped: false, error: sanitizeDiagnostic(err) });
     });
     worker.on('exit', (code) => {
-      clearInterval(timer);
       finish({ ok: code === 0, stopped: false, error: code === 0 ? null : `worker exited ${code}` });
     });
   });
@@ -424,23 +437,15 @@ export async function runTfheQualification(
   const onSigInt = () => {
     interruptedSignal = 'SIGINT';
     interruptedExitCode = 130;
-    for (const w of activeWorkers) {
-      try {
-        w.postMessage({ type: 'stop' });
-      } catch {
-        // ignore
-      }
+    for (const entry of activeWorkers) {
+      entry.signalStop();
     }
   };
   const onSigTerm = () => {
     interruptedSignal = 'SIGTERM';
     interruptedExitCode = 143;
-    for (const w of activeWorkers) {
-      try {
-        w.postMessage({ type: 'stop' });
-      } catch {
-        // ignore
-      }
+    for (const entry of activeWorkers) {
+      entry.signalStop();
     }
   };
 

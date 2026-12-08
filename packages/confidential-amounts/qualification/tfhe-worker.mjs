@@ -10,11 +10,15 @@ import { deriveMetadata, deriveTestId, deriveU64 } from './tfhe-prng.mjs';
 
 const LIMIT = 1n << 32n;
 let stopRequested = false;
+const stopView = workerData?.stopFlag instanceof SharedArrayBuffer ? new Int32Array(workerData.stopFlag) : null;
 
 const onParentMessage = (msg) => {
   if (msg && msg.type === 'stop') stopRequested = true;
 };
 parentPort?.on('message', onParentMessage);
+
+const shouldStop = () => stopRequested || (stopView !== null && Atomics.load(stopView, 0) !== 0);
+const yieldTick = () => new Promise((r) => setTimeout(r, 15));
 
 function classifyU64(v) {
   if (v === 0n) return 'boundary-0';
@@ -43,7 +47,8 @@ async function main() {
   const ms = (t) => Number((performance.now() - t).toFixed(1));
 
   for (const roundIndex of roundIndices) {
-    if (stopRequested) {
+    await yieldTick();
+    if (shouldStop()) {
       parentPort?.postMessage({ type: 'stopped', workerId });
       return;
     }
@@ -57,6 +62,12 @@ async function main() {
       const proven = b.build_with_proof_packed(crs, meta, tfhe.ZkComputeLoad.Verify);
       const encryptProveMs = ms(tEncStart);
       const proofBytes = proven.safe_serialize(LIMIT);
+
+      await yieldTick();
+      if (shouldStop()) {
+        parentPort?.postMessage({ type: 'stopped', workerId });
+        return;
+      }
 
       const tVerStart = performance.now();
       const list = deserializeStrictProvenList(tfhe, proofBytes, LIMIT);
