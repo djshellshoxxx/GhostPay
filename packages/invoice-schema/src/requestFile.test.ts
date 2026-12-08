@@ -200,4 +200,18 @@ describe('request-file resource and diagnostic bounds', () => {
     expect(errors[2]?.message).toBe('payment request file exceeds the size limit');
     expect(errors[2]?.code).toBe('FRAGMENT_TOO_LARGE');
   });
+
+  it('accepts pretty-printed multi-line wrappers and enforces >24 KiB size before surrogate scanning', () => {
+    const pretty = JSON.stringify({
+      format: PAYMENT_REQUEST_FILE_FORMAT,
+      version: PAYMENT_REQUEST_FILE_VERSION,
+      fragment,
+    }, null, 2);
+    expect(parsePaymentRequestFile(`${pretty}\n`)).toEqual({
+      format: PAYMENT_REQUEST_FILE_FORMAT,
+      version: PAYMENT_REQUEST_FILE_VERSION,
+      fragment,
+    });
+    expect(failure(() => parsePaymentRequestFile('\ud800'.repeat(MAX_PAYMENT_REQUEST_FILE_BYTES + 1))).reason).toBe('size');
+  });
 });

@@ -335,4 +335,92 @@ describe('local payment request file intake', () => {
     expect(onText).toHaveBeenCalledOnce();
     expect(onText.mock.calls[0]?.[0]).toBe(FRAGMENT);
   });
+
+  it('bounds reads with file.slice(0, MAX + 1) when slice supports arrayBuffer and ignores mutating size getters', async () => {
+    const onText = vi.fn<(fragment: string, signal: AbortSignal) => boolean>(() => true);
+    render(<PaymentRequestFileInput onText={onText} />);
+
+    // 1. Oversized backing data masked by small declared size uses bounded slice instead of unsliced arrayBuffer.
+    const validText = serializePaymentRequestFile(FRAGMENT);
+    const validData = bytes(validText);
+    const unboundedRead = vi.fn(() => Promise.reject(new Error('unbounded read')));
+    const overflowSliceRead = vi.fn(() => Promise.resolve(new ArrayBuffer(MAX_PAYMENT_REQUEST_FILE_BYTES + 1)));
+    const spoofedFile = new File(['x'], 'spoofed.gpr.json', { type: 'application/json' });
+    Object.defineProperty(spoofedFile, 'size', { configurable: true, value: 16 });
+    Object.defineProperty(spoofedFile, 'arrayBuffer', { configurable: true, value: unboundedRead });
+    const sliceSpy = vi.fn(() => {
+      const sliced = new Blob([]);
+      Object.defineProperty(sliced, 'arrayBuffer', { configurable: true, value: overflowSliceRead });
+      return sliced;
+    });
+    Object.defineProperty(spoofedFile, 'slice', { configurable: true, value: sliceSpy });
+
+    select(spoofedFile);
+    expect(await screen.findByText(TOO_LARGE)).toBeTruthy();
+    expect(sliceSpy).toHaveBeenCalledWith(0, MAX_PAYMENT_REQUEST_FILE_BYTES + 1);
+    expect(overflowSliceRead).toHaveBeenCalledOnce();
+    expect(unboundedRead).not.toHaveBeenCalled();
+
+    // 2. Prototype-inherited File slice/arrayBuffer (!Object.hasOwn) uses bounded slice without touching unsliced arrayBuffer.
+    const validSliceRead = vi.fn(() => Promise.resolve(validData));
+    const protoSliceSpy = vi.fn((start?: number, end?: number) => {
+      void start;
+      void end;
+      const sliced = new Blob([]);
+      Object.defineProperty(sliced, 'arrayBuffer', { configurable: true, value: validSliceRead });
+      return sliced;
+    });
+    class InheritedSliceFile extends File {
+      override slice(start?: number, end?: number): Blob {
+        return protoSliceSpy(start, end);
+      }
+      override arrayBuffer(): Promise<ArrayBuffer> {
+        return unboundedRead();
+      }
+    }
+    const inheritedFile = new InheritedSliceFile([validData], 'inherited-sliced.gpr.json', { type: 'application/json' });
+    expect(Object.hasOwn(inheritedFile, 'arrayBuffer')).toBe(false);
+    expect(Object.hasOwn(inheritedFile, 'slice')).toBe(false);
+    select(inheritedFile);
+    expect(await screen.findByText(READY)).toBeTruthy();
+    expect(protoSliceSpy).toHaveBeenCalledWith(0, MAX_PAYMENT_REQUEST_FILE_BYTES + 1);
+    expect(validSliceRead).toHaveBeenCalledOnce();
+    expect(onText).toHaveBeenCalledOnce();
+    expect(unboundedRead).not.toHaveBeenCalled();
+
+    // 3. Mutating file.size getter cannot bypass size consistency check across initial gate and async verification.
+    let sizeReads = 0;
+    const toctouFile = fileFor(validText);
+    Object.defineProperty(toctouFile, 'size', {
+      configurable: true,
+      get: () => {
+        sizeReads += 1;
+        return sizeReads <= 2 ? 16 : validData.byteLength;
+      },
+    });
+    select(toctouFile);
+    expect(await screen.findByText(INVALID)).toBeTruthy();
+    expect(onText).toHaveBeenCalledOnce();
+  });
+
+  it('rejects non-integer file sizes without reading and rejects small declared files that grew within 24 KiB', async () => {
+    const onText = vi.fn<(fragment: string, signal: AbortSignal) => boolean>(() => true);
+    render(<PaymentRequestFileInput onText={onText} />);
+
+    for (const badSize of [-1, 1.5, Number.NaN, Number.POSITIVE_INFINITY]) {
+      const read = vi.fn(() => Promise.resolve(new ArrayBuffer(0)));
+      const file = fileFor('x', read);
+      Object.defineProperty(file, 'size', { configurable: true, value: badSize });
+      select(file);
+      expect(screen.getByText(INVALID)).toBeTruthy();
+      expect(read).not.toHaveBeenCalled();
+    }
+
+    const validData = bytes(serializePaymentRequestFile(FRAGMENT));
+    const grewWithinLimit = fileFor('x', () => Promise.resolve(validData));
+    Object.defineProperty(grewWithinLimit, 'size', { configurable: true, value: 12 });
+    select(grewWithinLimit);
+    expect(await screen.findByText(INVALID)).toBeTruthy();
+    expect(onText).not.toHaveBeenCalled();
+  });
 });

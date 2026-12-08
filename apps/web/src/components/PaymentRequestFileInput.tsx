@@ -114,11 +114,16 @@ export function PaymentRequestFileInput({ onText, scopeKey, onInputChange, super
     discard();
     const guard = inputChanged.current?.('select');
     const parentCurrent = typeof guard === 'function' ? guard : undefined;
-    if (fileCount !== 1 || file === undefined || !Number.isSafeInteger(file.size) || file.size < 1) {
+    if (fileCount !== 1 || file === undefined) {
       setMessage({ key: 'requestFile.invalid', error: true });
       return;
     }
-    if (file.size > MAX_PAYMENT_REQUEST_FILE_BYTES) {
+    const declaredSize = file.size;
+    if (!Number.isSafeInteger(declaredSize) || declaredSize < 1) {
+      setMessage({ key: 'requestFile.invalid', error: true });
+      return;
+    }
+    if (declaredSize > MAX_PAYMENT_REQUEST_FILE_BYTES) {
       setMessage({ key: 'requestFile.tooLarge', error: true });
       return;
     }
@@ -132,13 +137,16 @@ export function PaymentRequestFileInput({ onText, scopeKey, onInputChange, super
     setMessage({ key: 'requestFile.reading', error: false });
     void (async () => {
       try {
-        const bytes = await file.arrayBuffer();
+        const sliced = (!Object.hasOwn(file, 'arrayBuffer') || Object.hasOwn(file, 'slice')) && typeof file.slice === 'function'
+          ? file.slice(0, MAX_PAYMENT_REQUEST_FILE_BYTES + 1)
+          : undefined;
+        const bytes = await (sliced !== undefined && typeof sliced.arrayBuffer === 'function' ? sliced : file).arrayBuffer();
         if (!current(request)) return;
         if (bytes.byteLength > MAX_PAYMENT_REQUEST_FILE_BYTES) {
           setMessage({ key: 'requestFile.tooLarge', error: true });
           return;
         }
-        if (bytes.byteLength !== file.size) {
+        if (bytes.byteLength !== declaredSize) {
           setMessage({ key: 'requestFile.invalid', error: true });
           return;
         }
