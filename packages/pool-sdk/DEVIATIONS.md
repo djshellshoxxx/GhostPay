@@ -29,3 +29,6 @@
     `INVALID_INPUT`, never a comparator `TypeError`, and a number block cannot slip past the duplicate-position check. It
     also refuses ragequits whose commitment, label or value is not a field element; one such ragequit would otherwise make
     every later change-index check throw.
+14. **Partial change-index check.** `prepareWithdrawal` refuses a change index whose nullifier is spent, that matches a
+    ragequit or that already holds a deposit (public precommitment). An index used only by a live or zero-value change
+    note is not detectable from public events; the caller must still pass `recoverNotes().nextIndex` from a complete scan.

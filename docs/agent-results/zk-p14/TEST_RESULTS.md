@@ -62,3 +62,12 @@ Evidence labels distinguish execution contexts strictly:
 | `forge test --root packages/pool-contracts --match-contract RealProofTest` | `[CONTRACT-EVM]` | PASS (exit 0) | 1 suite, 7/7 tests passed (`test_verifierCheckField`, `test_realProof_tamperedSignalOrPointRejected`, `test_offCurvePointBurnsSubmitterGas`, `test_realWithdrawWithAsp`, `test_realRagequit`) |
 | `git diff --exit-code packages/pool-circuits/SHA256SUMS packages/pool-circuits/vkeys packages/pool-circuits/verifiers` | `[REAL-CIRCUIT]` | PASS (exit 0) | Deterministic circuit/key/verifier checksums byte-identical |
 | `npm run lint -w @ghostpay/pool-circuits && npm run typecheck -w @ghostpay/pool-circuits` | `[UNIT/MOCK]` | PASS (exit 0) | Zero ESLint or TypeScript errors |
+
+### ZK05 — Authorization, Domain Separation & Replay Protection (`eb9cff1c`)
+- **Changed Files:** `packages/pool-sdk/src/flows.ts` (SP-D2 guards), `packages/pool-sdk/DEVIATIONS.md`, `packages/pool-sdk/src/flows.test.ts`, `packages/pool-sdk/src/auth-domain.test.ts`.
+| Check / Command | Context Tag | Outcome | Details / Coverage |
+|---|---|---|---|
+| TDD RED `npx vitest run src/flows.test.ts src/auth-domain.test.ts` | `[UNIT/MOCK]` | EXPECTED FAIL (exit 1) | 8/8 SP-D2 change-index collision/ragequit/spent cases failed prior to `flows.ts` guard addition |
+| `npm run build -w @ghostpay/pool-sdk && npm test -w @ghostpay/pool-sdk` | `[UNIT/MOCK]` | PASS (exit 0) | 11 files, 140/140 tests passed (`flows.test.ts` 35/35, `auth-domain.test.ts` 2/2); 99.21% Stmts, 97.56% Branch, 100% Lines |
+| `npm run lint -w @ghostpay/pool-sdk && npm run typecheck -w @ghostpay/pool-sdk` | `[UNIT/MOCK]` | PASS (exit 0) | Zero ESLint or TypeScript errors |
+| `forge test --root packages/pool-contracts --match-contract "GhostPayShieldedPoolTest\|DepositWithPermitTest\|RealProofTest"` | `[CONTRACT-EVM]` | PASS (exit 0) | 3 suites, 54/54 tests passed (ERC-20, EIP-712 `DepositWithPermit`, cross-pool/cross-chain replay, real verifier domain/replay) |
