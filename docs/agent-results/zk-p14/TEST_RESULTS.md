@@ -108,3 +108,13 @@ Evidence labels distinguish execution contexts strictly:
 | `npm run build -w @ghostpay/pool-sdk && npm test -w @ghostpay/pool-sdk` | `[UNIT/MOCK]` | PASS (exit 0) | 12 files, 195/195 passed (`accounting.test.ts` 4/4, `flows.test.ts` 35/35); 98.31% Stmts, 96.62% Branch, 99.20% Funcs, 99.82% Lines |
 | `npm run lint -w @ghostpay/pool-sdk && npm run typecheck -w @ghostpay/pool-sdk` | `[UNIT/MOCK]` | PASS (exit 0) | Zero ESLint or TypeScript errors |
 | `forge test --root packages/pool-contracts --match-contract "GhostPayShieldedPoolTest\|NativeAndReentrancyTest"` | `[CONTRACT-EVM]` | PASS (exit 0) | 2 suites, 45/45 passed (`GhostPayShieldedPoolTest` 38/38, `NativeAndReentrancyTest` 7/7) |
+
+### ZK10 — Fee Enforcement & Rounding (`088f8235`)
+- **Changed Files:** `packages/pool-sdk/src/{withdrawal.ts,flows.ts,fees.test.ts}`, `packages/pool-relayer/src/fees.test.ts`.
+| Check / Command | Context Tag | Outcome | Details / Coverage |
+|---|---|---|---|
+| TDD RED `npx -w @ghostpay/pool-sdk vitest run src/fees.test.ts` | `[UNIT/MOCK]` | EXPECTED FAIL (exit 1) | 3/3 failed prior to `maxFee` range check and `flows.ts` `maxFeeBps`/`fee`/`feeTo` enforcement |
+| `npm run build -w @ghostpay/pool-sdk && npm test -w @ghostpay/pool-sdk` | `[UNIT/MOCK]` | PASS (exit 0) | 13 files, 198/198 passed (`fees.test.ts` 3/3); 98.34% Stmts, 96.73% Branch, 99.20% Funcs, 99.82% Lines |
+| `npm run build -w @ghostpay/pool-relayer && npm test -w @ghostpay/pool-relayer` | `[UNIT/MOCK]` | PASS (exit 0) | 7 unit files, 48/48 passed (`fees.test.ts` 2/2; `e2e.anvil.test.ts` 6 skipped without `REQUIRE_POOL_E2E`); 97.65% Stmts, 95.78% Branch, 96.59% Funcs, 100% Lines |
+| `npm run lint -w @ghostpay/pool-sdk -w @ghostpay/pool-relayer && npm run typecheck -w @ghostpay/pool-sdk -w @ghostpay/pool-relayer` | `[UNIT/MOCK]` | PASS (exit 0) | Zero ESLint or TypeScript errors |
+| `forge test --root packages/pool-contracts --match-contract "GhostPayShieldedPoolTest\|DepositWithPermitTest"` | `[CONTRACT-EVM]` | PASS (exit 0) | 2 suites, 47/47 passed (`DepositWithPermitTest` 9/9, `GhostPayShieldedPoolTest` 38/38) |

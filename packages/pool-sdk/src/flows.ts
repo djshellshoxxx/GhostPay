@@ -114,8 +114,15 @@ export function prepareWithdrawal(a: PrepareWithdrawArgs): PreparedWithdrawal {
     fail('INVALID_INPUT', 'SP-PAY needs an announcement');
   }
   const maxBps = a.maxFeeBps ?? 1000n;
+  if (maxBps < 0n || maxBps > 1000n) fail('INVALID_INPUT', 'maxFeeBps out of range');
   const fee = a.submitter.kind === 'relayer' ? a.submitter.fee : 0n;
+  if (fee < 0n) fail('INVALID_INPUT', 'negative relayer fee');
   if (fee > maxFee(a.withdrawnValue, maxBps) || fee > a.withdrawnValue) fail('FEE_TOO_HIGH', 'relayer fee above the allowed maximum');
+  let feeTo: Address = zeroAddress;
+  if (a.submitter.kind === 'relayer' && fee > 0n) {
+    feeTo = getAddress(a.submitter.feeTo);
+    if (feeTo === zeroAddress || feeTo === a.synced.pool) fail('BAD_RECIPIENT', 'feeTo is not a valid recipient');
+  }
   if (a.option === 'SP-PAY') validateSpPayAnnounce(a.announce as Hex, a.withdrawnValue - fee);
   const crowd = estimatePoolCrowd(a.synced, a.withdrawnValue, a.crowdWindowSec ?? 72 * 3600, a.blockTimeSec === undefined ? {} : { blockTimeSec: a.blockTimeSec });
   if (crowd.deposits < (a.minCrowd ?? 50) && a.crowdConfirmed !== true) fail('CROWD_TOO_SMALL', `only ${String(crowd.deposits)} possible sources; explicit confirmation required`);
@@ -124,7 +131,7 @@ export function prepareWithdrawal(a: PrepareWithdrawArgs): PreparedWithdrawal {
     recipient,
     relayer: a.submitter.kind === 'relayer' ? getAddress(a.submitter.relayer) : getAddress(a.submitter.submitter),
     relayerFee: fee,
-    feeTo: a.submitter.kind === 'relayer' && fee > 0n ? getAddress(a.submitter.feeTo) : zeroAddress,
+    feeTo,
     deadline: a.deadline,
     aspPublisher: a.asp.kind === 'publisher' ? getAddress(a.asp.publisher) : zeroAddress,
     announce: a.option === 'SP-PAY' ? (a.announce as Hex) : '0x',
