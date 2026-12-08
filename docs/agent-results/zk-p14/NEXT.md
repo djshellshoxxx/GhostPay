@@ -1,9 +1,9 @@
 # GhostPay P14 ZK Shielded Payments — Next Action
 
-- **Next Component:** `ZK16` — Feature-wide deterministic fuzz testing
+- **Next Component:** `ZK17` — Feature-wide stress testing (`S1`–`S8`)
 - **Worktree:** `/home/antigravity/djshellshoxxx/ghostpay-zk`
 - **Branch:** `agent/zk-shielded-payments`
 - **Resume Steps:**
-  1. Add deterministic `fast-check` fuzz suites: `packages/pool-sdk/src/zk16.fuzz.test.ts` (`2026120801..06`), `packages/pool-prover/src/zk16.fuzz.test.ts` (`2026120811..13`), `packages/pool-relayer/src/zk16.fuzz.test.ts` (`2026120821..23`), `packages/pool-circuits/test/zk16.fuzz.test.ts` (`2026120831`).
-  2. Commit & push fuzz suites BEFORE running campaigns (Mandatory Checkpoint Rule #1).
-  3. Run SDK, Prover, Relayer, Circuits fuzz suites + Foundry `10,000`-run fuzz & `256x50` invariant campaigns (`--fuzz-seed 0x20261208`), record seeds/outcomes, commit & push ZK16 checkpoint.
+  1. Build `@ghostpay/pool-sdk`, `@ghostpay/pool-prover`, and `@ghostpay/pool-relayer` (`dist/`), then execute `scratch/zk17-stress.mjs` across scenarios `S1`–`S8`.
+  2. Fix and regress-test any localized defect exposed under load, recording CPU ms, peak RSS MB, heap MB, wall ms, throughput, worker parity, and relayer HTTP status distribution.
+  3. Update `PROGRESS.md`/`TEST_RESULTS.md`/`NEXT.md`, commit & push ZK17 checkpoint, then hand back for Wave B (`ZK18`–`ZK20`).
