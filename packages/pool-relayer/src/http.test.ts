@@ -1,7 +1,8 @@
 import { request } from 'node:http';
+import { createConnection } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
 import { TokenBucketLimiter } from '@ghostpay/relayer-guard';
-import { proofToWire, withdrawalToWire } from '@ghostpay/pool-sdk';
+import { MAX_VALUE, proofToWire, withdrawalToWire } from '@ghostpay/pool-sdk';
 import { PoolRelayerHttpServer, MAX_BODY_BYTES } from './server.js';
 import { PoolRelayerService } from './service.js';
 import { config, fakeChain, goodRequest, POOL, TX } from './harness.testutil.js';
@@ -171,6 +172,26 @@ describe('validate', () => {
     const parsed = parseRelayRequest(JSON.parse(relayBody()));
     expect(parsed.withdrawal).toEqual(r.withdrawal);
     expect(bad(() => { throw new TypeError('x'); })).toBe('other');
+    expect(bad(() => parseQuoteRequest({ chainId: 31337, pool: POOL, withdrawnValue: (MAX_VALUE + 1n).toString() }))).toBe('bad_field');
+    expect(parseQuoteRequest({ chainId: 31337, pool: POOL, withdrawnValue: MAX_VALUE.toString() }).withdrawnValue).toBe(MAX_VALUE);
+  });
+  it('BH-09: rejects protocol-relative, absolute-form, and backslash request targets with 400 bad_request', async () => {
+    const port = await start();
+    const rawHttp = (reqLine: string): Promise<string> =>
+      new Promise((resolve, reject) => {
+        const sock = createConnection({ host: '127.0.0.1', port }, () => {
+          sock.write(`${reqLine}\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n`);
+        });
+        const chunks: Buffer[] = [];
+        sock.on('data', (c: Buffer) => chunks.push(c));
+        sock.on('end', () => resolve(Buffer.concat(chunks).toString()));
+        sock.on('error', reject);
+      });
+    for (const target of ['//evil.example/v1/info', 'http://evil.example/v1/info', '/\\evil.example/v1/info']) {
+      const res = await rawHttp(`GET ${target} HTTP/1.1`);
+      expect(res.startsWith('HTTP/1.1 400 ')).toBe(true);
+      expect(res).toContain('"bad_request"');
+    }
   });
 });
 

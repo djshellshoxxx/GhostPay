@@ -151,13 +151,17 @@ export class SyncedPool {
       if (previous !== undefined && previous.blockNumber === e.blockNumber && previous.logIndex === e.logIndex) fail('INVALID_INPUT', 'duplicate event position');
       previous = e;
       if (e.kind === 'deposit' || e.kind === 'withdraw') {
-        assertField(e.kind === 'deposit' ? e.commitment : e.newCommitment, 'leaf');
+        const leaf = e.kind === 'deposit' ? e.commitment : e.newCommitment;
+        assertField(leaf, 'leaf');
+        if (leaf === 0n) fail('INVALID_INPUT', 'zero commitment leaf');
         additions++;
       } else if (e.kind === 'ragequit') {
         // Change-index checks hash every ragequit; one unreduced value would block later withdrawals.
         assertField(e.commitment, 'ragequit commitment');
         assertField(e.label, 'ragequit label');
         assertField(e.value, 'ragequit value');
+      } else {
+        fail('INVALID_INPUT', 'unknown pool event kind');
       }
     }
     if (this.tree.size + additions > 2 ** MAX_TREE_DEPTH) fail('INVALID_INPUT', 'tree full');
@@ -212,34 +216,73 @@ export interface SyncOptions {
  * @throws PoolSdkError `WRONG_CHAIN` if the RPC reports a non-testnet chain, or `RPC_BEHIND` if the RPC head is below checkpoint.
  * @security The RPC sees the pool address and the block ranges queried (N5); it does not see notes or seeds.
  */
+const activeSyncs = new WeakSet<SyncedPool>();
+
 export async function syncPool(rpc: PoolRpc, pool: Address, fromBlock: bigint, opts: SyncOptions = {}): Promise<SyncedPool> {
-  const chainId = await rpc.getChainId();
-  assertPoolChain(chainId);
-  const maxRange = opts.maxRange ?? 1000n;
-  if (maxRange < 1n) fail('INVALID_INPUT', 'maxRange must be >= 1');
-  const st = opts.prior ?? new SyncedPool(chainId, pool, fromBlock);
-  if (st.chainId !== chainId || st.pool !== getAddress(pool)) fail('INVALID_INPUT', 'prior state is for another pool');
   const depth = opts.reorgDepth ?? 0n;
-  const head = await rpc.getBlockNumber();
-  if (opts.prior !== undefined) {
-    const back = st.lastBlock - depth;
-    const checkpoint = depth > 0n ? (back < 0n ? -1n : back) : st.lastBlock;
-    // Do not report a mirror ahead of the observed head as synchronized, or rewind on a failed head lookup. A head below
-    // the checkpoint is a provider that has not seen blocks the mirror already holds: retryable, not a root mismatch.
-    if (head < checkpoint) fail('RPC_BEHIND', 'the RPC reports a head behind the synced mirror (lagging or misreporting provider); retry or use another RPC');
-    if (depth > 0n) st.rollbackTo(checkpoint);
+  if (typeof depth !== 'bigint' || depth < 0n) fail('INVALID_INPUT', 'reorgDepth must be >= 0');
+  const prior = opts.prior;
+  const priorSnap =
+    prior === undefined
+      ? undefined
+      : { lastBlock: prior.lastBlock, tree: prior.tree, eventsLen: prior.events.length };
+  if (prior !== undefined) {
+    if (activeSyncs.has(prior)) fail('ROOT_MISMATCH', 'sync already in progress for this pool mirror');
+    activeSyncs.add(prior);
   }
-  let start = st.lastBlock + 1n;
-  while (start <= head) {
-    const end = start + maxRange - 1n > head ? head : start + maxRange - 1n;
-    const tree = st.tree;
-    const evts = await rpc.getPoolEvents({ pool: st.pool, fromBlock: start, toBlock: end });
-    // A concurrent rewind or advancement invalidates the range we requested.
-    if (st.lastBlock !== start - 1n || st.tree !== tree) fail('ROOT_MISMATCH', 'recovery mirror changed during log request');
-    st.append(evts, end);
-    start = end + 1n;
+  try {
+    const chainId = await rpc.getChainId();
+    assertPoolChain(chainId);
+    const maxRange = opts.maxRange ?? 1000n;
+    if (maxRange < 1n) fail('INVALID_INPUT', 'maxRange must be >= 1');
+    const st = prior ?? new SyncedPool(chainId, pool, fromBlock);
+    if (st.chainId !== chainId || st.pool !== getAddress(pool)) fail('INVALID_INPUT', 'prior state is for another pool');
+    const head = await rpc.getBlockNumber();
+    let checkpoint = st.lastBlock;
+    if (priorSnap !== undefined) {
+      if (st.lastBlock !== priorSnap.lastBlock || st.tree !== priorSnap.tree || st.events.length !== priorSnap.eventsLen) {
+        fail('ROOT_MISMATCH', 'recovery mirror changed during sync initialization');
+      }
+      const back = st.lastBlock - depth;
+      checkpoint = depth > 0n ? (back < 0n ? -1n : back) : st.lastBlock;
+      // Do not report a mirror ahead of the observed head as synchronized, or rewind on a failed head lookup. A head below
+      // the checkpoint is a provider that has not seen blocks the mirror already holds: retryable, not a root mismatch.
+      if (head < checkpoint) fail('RPC_BEHIND', 'the RPC reports a head behind the synced mirror (lagging or misreporting provider); retry or use another RPC');
+    }
+    if (priorSnap !== undefined && depth > 0n) {
+      const staged = new SyncedPool(st.chainId, st.pool, 0n);
+      staged.lastBlock = st.lastBlock;
+      staged.events = [...st.events];
+      staged.rollbackTo(checkpoint);
+      let start = staged.lastBlock + 1n;
+      while (start <= head) {
+        const end = start + maxRange - 1n > head ? head : start + maxRange - 1n;
+        const evts = await rpc.getPoolEvents({ pool: st.pool, fromBlock: start, toBlock: end });
+        if (st.lastBlock !== priorSnap.lastBlock || st.tree !== priorSnap.tree || st.events.length !== priorSnap.eventsLen) {
+          fail('ROOT_MISMATCH', 'recovery mirror changed during log request');
+        }
+        staged.append(evts, end);
+        start = end + 1n;
+      }
+      st.tree = staged.tree;
+      st.events = staged.events;
+      st.lastBlock = staged.lastBlock;
+    } else {
+      let start = st.lastBlock + 1n;
+      while (start <= head) {
+        const end = start + maxRange - 1n > head ? head : start + maxRange - 1n;
+        const tree = st.tree;
+        const evts = await rpc.getPoolEvents({ pool: st.pool, fromBlock: start, toBlock: end });
+        // A concurrent rewind or advancement invalidates the range we requested.
+        if (st.lastBlock !== start - 1n || st.tree !== tree) fail('ROOT_MISMATCH', 'recovery mirror changed during log request');
+        st.append(evts, end);
+        start = end + 1n;
+      }
+    }
+    return st;
+  } finally {
+    if (prior !== undefined) activeSyncs.delete(prior);
   }
-  return st;
 }
 
 /**

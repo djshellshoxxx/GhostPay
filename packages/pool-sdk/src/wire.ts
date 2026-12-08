@@ -58,7 +58,7 @@ export function toCalldataProof(proof: SnarkjsProof, publicSignals: readonly str
       [field(b1[1], 'pi_b10'), field(b1[0], 'pi_b11')],
     ],
     pC: [field(c[0], 'pi_c0'), field(c[1], 'pi_c1')],
-    pubSignals: publicSignals.map((s, i) => field(s, `signal${String(i)}`)),
+    pubSignals: Array.from(publicSignals, (s, i) => field(s, `signal${String(i)}`)),
   };
 }
 
@@ -128,7 +128,7 @@ export function parseProofWire(v: unknown, n: number): WithdrawProofCalldata {
     if (!Array.isArray(r) || r.length !== 2) return fail('INVALID_INPUT', `${name} has wrong shape`);
     return [field(r[0], name), field(r[1], name)];
   };
-  return { pA: row(pA, 'pA'), pB: [row(pB[0], 'pB0'), row(pB[1], 'pB1')], pC: row(pC, 'pC'), pubSignals: ps.map((s, i) => field(s, `signal${String(i)}`)) };
+  return { pA: row(pA, 'pA'), pB: [row(pB[0], 'pB0'), row(pB[1], 'pB1')], pC: row(pC, 'pC'), pubSignals: Array.from(ps, (s, i) => field(s, `signal${String(i)}`)) };
 }
 
 /** Throws unless `chainId` is allowed; re-exported for relayer parsers. */

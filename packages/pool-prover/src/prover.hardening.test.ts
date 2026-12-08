@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { it, vi } from 'vitest';
-import { defaultLoader, loadArtifacts, prove, verify, ProverError, type Groth16Engine, type ProveRequest, type ProverArtifacts } from './prover.js';
+import { defaultLoader, handleWorkerRequest, loadArtifacts, prove, readProveResult, validateProveRequest, verify, ProverError, type Groth16Engine, type ProveRequest, type ProverArtifacts } from './prover.js';
 
 const digest = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex');
 const signals = (n: number): string[] => Array.from({ length: n }, (_, i) => String(i + 1));
@@ -284,4 +284,64 @@ it('covers the defensive shape branches of verify, prove and loadArtifacts', asy
   const onlyZkey = loadArtifacts(f.artifacts, { loader: (url) => (url === 'mem:zkey'
     ? Promise.resolve(new Uint8Array(f.zkey).buffer as unknown as Uint8Array) : f.loader(url)) });
   await assert.rejects(onlyZkey, code('ARTIFACT_LOAD'));
+});
+
+it('BH-07 rejects null/bad worker messages, non-array expectedSignals, and null/bad loadArtifacts cleanly without TOCTOU', async () => {
+  const fx = fixture();
+
+  // handleWorkerRequest(null) & invalid id
+  assert.deepEqual(await handleWorkerRequest(null as unknown as never), { id: -1, ok: false, code: 'BAD_REQUEST' });
+  assert.deepEqual(await handleWorkerRequest({ id: 'bad' as unknown as number, req: fx.request }), { id: -1, ok: false, code: 'BAD_REQUEST' });
+
+  // non-array expectedSignals
+  assert.throws(
+    () => validateProveRequest({ ...fx.request, expectedSignals: '1,2,3' as unknown as string[] }),
+    code('BAD_REQUEST'),
+  );
+  await assert.rejects(
+    () => prove({ ...fx.request, expectedSignals: { 0: '1', length: 9 } as unknown as string[] }, { loader: fx.loader, engine: engine() }),
+    code('BAD_REQUEST'),
+  );
+  await assert.rejects(
+    () => prove(fx.request, null as unknown as Parameters<typeof prove>[1]),
+    code('BAD_REQUEST'),
+  );
+
+  // null/bad loadArtifacts
+  await assert.rejects(() => loadArtifacts(null as unknown as ProverArtifacts), code('BAD_REQUEST'));
+  await assert.rejects(() => loadArtifacts({ ...fx.artifacts, wasmUrl: '' }, { loader: fx.loader }), code('BAD_REQUEST'));
+  await assert.rejects(() => loadArtifacts({ ...fx.artifacts, sha256: null as unknown as ProverArtifacts['sha256'] }, { loader: fx.loader }), code('BAD_REQUEST'));
+  await assert.rejects(() => loadArtifacts(fx.artifacts, null as unknown as Parameters<typeof loadArtifacts>[1]), code('BAD_REQUEST'));
+
+  // Proxy getter TOCTOU on readProveResult (valid on first read, invalid/tampered on second)
+  let proofReads = 0;
+  let signalReads = 0;
+  let elemReads = 0;
+  const sigProxy = new Proxy(signals(9), {
+    get(target, prop, recv) {
+      if (prop === '0') {
+        elemReads += 1;
+        return elemReads === 1 ? '1' : '999';
+      }
+      return Reflect.get(target, prop, recv) as unknown;
+    },
+  });
+  const badProof = { pi_a: ['999', '999', '999'], pi_b: [['1', '2'], ['3', '4'], ['1', '0']], pi_c: ['5', '6', '1'] };
+  const resultProxy = {
+    get proof() {
+      proofReads += 1;
+      return proofReads === 1 ? proof() : badProof;
+    },
+    get publicSignals() {
+      signalReads += 1;
+      return signalReads === 1 ? sigProxy : ['999', ...signals(8)];
+    },
+  };
+  const checked = readProveResult(resultProxy, 'withdraw', signals(9));
+  assert.equal(proofReads, 1);
+  assert.equal(signalReads, 1);
+  assert.equal(elemReads, 1);
+  assert.equal(checked.proof.pi_a[0], '1');
+  assert.equal(checked.publicSignals[0], '1');
+  assert.throws(() => readProveResult({ proof: proof(), publicSignals: signals(9) }, 'withdraw', signals(2)), code('BAD_PROOF'));
 });

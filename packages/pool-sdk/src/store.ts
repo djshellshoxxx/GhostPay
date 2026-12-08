@@ -84,7 +84,7 @@ export async function sealNotes(withSeed: WithSeed, records: readonly NoteRecord
   if (!Array.isArray(records) || records.length > MAX_NOTE_RECORDS) fail('INVALID_INPUT', 'too many note records');
   let valid: NoteRecord[];
   try {
-    valid = records.map(validateRecord);
+    valid = Array.from(records, validateRecord);
   } catch {
     return fail('INVALID_INPUT', 'invalid note record');
   }

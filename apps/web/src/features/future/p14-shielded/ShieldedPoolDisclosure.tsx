@@ -37,9 +37,21 @@ export function ShieldedPoolDisclosure({
   const headingId = useId();
   const limitCheckId = useId();
   const crowdCheckId = useId();
+  const [prevScope, setPrevScope] = useState({ method, crowdDeposits, minCrowd });
   const [ackLimits, setAckLimits] = useState(false);
   const [ackSmallCrowd, setAckSmallCrowd] = useState(false);
-  const crowdTooSmall = crowdDeposits < minCrowd;
+  if (
+    prevScope.method !== method ||
+    !Object.is(prevScope.crowdDeposits, crowdDeposits) ||
+    !Object.is(prevScope.minCrowd, minCrowd)
+  ) {
+    setPrevScope({ method, crowdDeposits, minCrowd });
+    setAckLimits(false);
+    setAckSmallCrowd(false);
+  }
+  const validCrowd = Number.isFinite(crowdDeposits) && crowdDeposits >= 0;
+  const validMin = Number.isFinite(minCrowd) && minCrowd > 0;
+  const crowdTooSmall = !validCrowd || !validMin || crowdDeposits < minCrowd;
   const ready = ackLimits && (!crowdTooSmall || ackSmallCrowd);
 
   return (
@@ -62,8 +74,17 @@ export function ShieldedPoolDisclosure({
 
       {crowdTooSmall && (
         <div role="alert" className="crowd-warning">
-          <strong>Small deposit crowd ({String(crowdDeposits)} &lt; {String(minCrowd)}):</strong>{' '}
-          explicit confirmation is required before continuing.
+          {validCrowd && validMin ? (
+            <>
+              <strong>Small deposit crowd ({String(crowdDeposits)} &lt; {String(minCrowd)}):</strong>{' '}
+              explicit confirmation is required before continuing.
+            </>
+          ) : (
+            <>
+              <strong>Crowd size unavailable or invalid ({String(crowdDeposits)} / min {String(minCrowd)}):</strong>{' '}
+              explicit confirmation is required before continuing.
+            </>
+          )}
         </div>
       )}
 
@@ -96,7 +117,9 @@ export function ShieldedPoolDisclosure({
               checked={ackSmallCrowd}
               onChange={(e) => setAckSmallCrowd(e.currentTarget.checked)}
             />{' '}
-            I confirm proceeding with a deposit crowd of {String(crowdDeposits)} sources (below {String(minCrowd)}).
+            {validCrowd && validMin
+              ? `I confirm proceeding with a deposit crowd of ${String(crowdDeposits)} sources (below ${String(minCrowd)}).`
+              : `I confirm proceeding despite an unverified deposit crowd (${String(crowdDeposits)} sources).`}
           </label>
         </div>
       )}

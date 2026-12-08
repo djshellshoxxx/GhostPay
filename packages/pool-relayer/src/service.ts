@@ -262,11 +262,20 @@ export class PoolRelayerService {
     if (!this.loss.allows(ctx.clientKey)) return fail(429, 'loss_budget_exhausted');
 
     return this.lane(r.chainId, async () => {
-      const st: { klass: RelayResultClass; tooExpensive?: boolean; lossExhausted?: boolean } = { klass: 'confirmed' };
+      const st: { klass: RelayResultClass } = { klass: 'rpc_error' };
       let result: RelayResult | undefined;
       try {
         await this.breaker.run(
           async () => {
+            const liveGasPrice = await chain.getGasPrice();
+            if (liveGasPrice > this.cfg.maxGasPrice) {
+              st.klass = 'gas_price_too_high';
+              return;
+            }
+            if (w.relayerFee < minAcceptableFee(this.cfg, quoteFee(this.cfg, entry, liveGasPrice))) {
+              st.klass = 'quote_invalid';
+              return;
+            }
             let gasLimit: bigint;
             try {
               ({ gasLimit } = await chain.simulateWithdraw(entry.pool, w, r.proof));
@@ -279,27 +288,31 @@ export class PoolRelayerService {
               throw e;
             }
             if (gasLimit > (this.cfg.gasEstimate * BigInt(this.cfg.gasCapBps)) / 10_000n) {
-              st.klass = 'simulation_reverted';
-              st.tooExpensive = true;
+              st.klass = 'gas_limit_too_high';
               return;
             }
-            const reserved = gasLimit * gasPrice;
+            const reserved = gasLimit * liveGasPrice;
             const reservation = this.loss.reserve(ctx.clientKey, reserved);
             if (reservation === null) {
-              st.klass = 'simulation_reverted';
-              st.lossExhausted = true;
+              st.klass = 'loss_budget_exhausted';
               return;
             }
             try {
               let txHash: Hex;
               try {
-                txHash = await chain.sendWithdraw(entry.pool, w, r.proof, { gas: gasLimit, gasPrice });
+                txHash = await chain.sendWithdraw(entry.pool, w, r.proof, { gas: gasLimit, gasPrice: liveGasPrice });
               } catch (e) {
-                reservation.release();
                 st.klass = 'send_failed';
                 throw e;
               }
-              const rc = await chain.waitForReceipt(txHash, this.d.receiptTimeoutMs ?? 60_000);
+              let rc: Awaited<ReturnType<ChainPort['waitForReceipt']>>;
+              try {
+                rc = await chain.waitForReceipt(txHash, this.d.receiptTimeoutMs ?? 60_000);
+              } catch (e) {
+                st.klass = 'rpc_error';
+                reservation.settle(reserved);
+                throw e;
+              }
               if (rc.status === 'reverted') {
                 st.klass = 'mined_revert_state_changed';
                 reservation.settle(rc.costWei);
@@ -309,6 +322,7 @@ export class PoolRelayerService {
                 result = { txHash, status: 'pending' };
                 return;
               } else {
+                st.klass = 'confirmed';
                 const feeWei = (w.relayerFee * entry.rate.den) / entry.rate.num;
                 reservation.settle(rc.costWei > feeWei ? rc.costWei - feeWei : 0n);
               }
@@ -318,6 +332,7 @@ export class PoolRelayerService {
             }
           },
           () => classifyRelayOutcome(st.klass),
+          { validated: true },
         );
       } catch (e) {
         if (e instanceof RelayerError) throw e;
@@ -325,8 +340,10 @@ export class PoolRelayerService {
         log(open ? 'breaker_open' : st.klass);
         throw new RelayerError(open ? 503 : 502, open ? 'breaker_open' : st.klass);
       }
-      if (st.lossExhausted === true) return fail(429, 'loss_budget_exhausted');
-      if (st.tooExpensive === true) return fail(400, 'gas_too_high');
+      if (st.klass === 'gas_price_too_high') return fail(503, 'gas_price_too_high');
+      if (st.klass === 'quote_invalid') return fail(400, 'fee_too_low');
+      if (st.klass === 'loss_budget_exhausted') return fail(429, 'loss_budget_exhausted');
+      if (st.klass === 'gas_limit_too_high') return fail(400, 'gas_too_high');
       if (st.klass === 'simulation_reverted') return fail(400, 'simulation_reverted');
       if (st.klass === 'mined_revert_state_changed') return fail(502, 'mined_revert');
       const res = result as RelayResult;

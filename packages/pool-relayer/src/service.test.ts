@@ -263,4 +263,72 @@ describe('service', () => {
     expect(p.pi_b[0]).toEqual(['4', '3']);
     expect(p.pi_a[2]).toBe('1');
   });
+  it('BH-01: relay passes validated:true so half-open admission succeeds after unvalidated neutral probes', async () => {
+    const clock = { t: 0 };
+    const breaker = new GuardedBreaker({
+      windowSize: 4,
+      minSamples: 1,
+      failureRatio: 0.5,
+      cooldownMs: 1000,
+      probeTimeoutMs: 1000,
+      maxNeutralProbes: 1,
+    }, () => clock.t);
+    const r = make({ breaker });
+    r.chain.state.simulate = 'rpc';
+    expect(await code(r.svc.relay(goodRequest(), ctx))).toBe('502:rpc_error');
+    expect(breaker.state).toBe('open');
+    clock.t = 1000;
+    // Exhaust unvalidated neutral probe quota while half-open
+    await expect(breaker.run(() => Promise.resolve('noop'), () => 'neutral')).resolves.toBe('noop');
+    // A second unvalidated call is refused, but validated svc.relay succeeds and closes the breaker
+    await expect(breaker.run(() => Promise.resolve('blocked'), () => 'neutral')).rejects.toThrow();
+    r.chain.state.simulate = 'ok';
+    expect(await code(r.svc.relay(goodRequest(), ctx))).toBe('ok');
+    expect(breaker.state).toBe('closed');
+  });
+  it('BH-06: re-validates queued live gasPrice inside lane and settles LossBudget if waitForReceipt throws after broadcast', async () => {
+    // (a) Gas price spike while waiting behind an earlier queued request
+    const r = make();
+    let releaseFirst!: () => void;
+    const gate = new Promise<void>((resolve) => { releaseFirst = resolve; });
+    const origSim = r.chain.simulateWithdraw.bind(r.chain);
+    let gatedOnce = false;
+    r.chain.simulateWithdraw = async (...args) => {
+      if (!gatedOnce) {
+        gatedOnce = true;
+        await gate;
+      }
+      return origSim(...args);
+    };
+    const p1 = code(r.svc.relay(goodRequest(), ctx));
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    const p2 = code(r.svc.relay(goodRequest(), { clientKey: 'k2' }));
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    r.chain.state.gasPrice = 10n ** 15n;
+    releaseFirst();
+    expect(await p1).toBe('ok');
+    expect(await p2).toBe('503:gas_price_too_high');
+    expect(r.chain.sent).toBe(1);
+
+    // Subtle gas bump exceeding fee tolerance refuses with 400:fee_too_low
+    const rFee = make();
+    let bumped = false;
+    rFee.chain.getGasPrice = () => {
+      if (!bumped) {
+        bumped = true;
+        return Promise.resolve(1_000n);
+      }
+      return Promise.resolve(1_200n);
+    };
+    expect(await code(rFee.svc.relay(goodRequest(), ctx))).toBe('400:fee_too_low');
+    expect(rFee.chain.sent).toBe(0);
+
+    // (b) waitForReceipt throws after broadcast: charges reserved amount in LossBudget so follow-up is blocked
+    const loss = new LossBudget({ windowMs: 1e9, perKeyLimit: 120_000_000n, globalLimit: 1_000_000_000n, maxKeys: 10 });
+    const rThrow = make({ loss });
+    rThrow.chain.waitForReceipt = () => Promise.reject(new Error('receipt-rpc-down'));
+    expect(await code(rThrow.svc.relay(goodRequest(), ctx))).toBe('502:rpc_error');
+    expect(rThrow.chain.sent).toBe(1);
+    expect(await code(rThrow.svc.relay(goodRequest(), ctx))).toBe('429:loss_budget_exhausted');
+  });
 });

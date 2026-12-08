@@ -67,13 +67,34 @@ function assertChain(chainId: number): void {
 
 let snarkjsMod: Promise<typeof import('snarkjs')> | undefined;
 let bn128Init: Promise<unknown> | undefined;
+let bn128Terminate: Promise<void> | undefined;
+let activeSnarkOps = 0;
+let terminatePending = false;
 
 function loadSnarkjs(): Promise<typeof import('snarkjs')> {
-  snarkjsMod ??= import('snarkjs');
+  if (snarkjsMod === undefined) {
+    snarkjsMod = import('snarkjs').catch((err: unknown) => {
+      snarkjsMod = undefined;
+      throw err;
+    });
+  }
   return snarkjsMod;
 }
 
+async function terminateCurveNow(): Promise<void> {
+  if (bn128Terminate !== undefined) return bn128Terminate;
+  bn128Terminate = (async () => {
+    if (bn128Init !== undefined) await bn128Init.catch(() => undefined);
+    const c = (globalThis as { curve_bn128?: { terminate?: () => Promise<void> } | null }).curve_bn128;
+    if (c?.terminate !== undefined) await c.terminate();
+  })().finally(() => {
+    bn128Terminate = undefined;
+  });
+  return bn128Terminate;
+}
+
 async function ensureBn128Pool(snarkjs: typeof import('snarkjs')): Promise<void> {
+  if (bn128Terminate !== undefined) await bn128Terminate.catch(() => undefined);
   const g = globalThis as { curve_bn128?: unknown };
   if (g.curve_bn128 !== undefined && g.curve_bn128 !== null) return;
   if (snarkjs.curves === undefined) return;
@@ -83,21 +104,32 @@ async function ensureBn128Pool(snarkjs: typeof import('snarkjs')): Promise<void>
   await bn128Init;
 }
 
+async function runTracked<T>(initPool: boolean, fn: (snarkjs: typeof import('snarkjs')) => Promise<T>): Promise<T> {
+  activeSnarkOps++;
+  try {
+    const snarkjs = await loadSnarkjs();
+    if (initPool) await ensureBn128Pool(snarkjs);
+    return await fn(snarkjs);
+  } finally {
+    activeSnarkOps--;
+    if (terminatePending && activeSnarkOps === 0) {
+      terminatePending = false;
+      await terminateCurveNow().catch(() => undefined);
+    }
+  }
+}
+
 /** Lazily load the pinned engine. A dedicated browser worker must not spawn nested blob workers. */
 export function createSnarkjsEngine(singleThread?: true): Groth16Engine {
   return {
-    async fullProve(input, wasm, zkey) {
-      const snarkjs = await loadSnarkjs();
-      const { groth16 } = snarkjs;
-      if (singleThread !== true) await ensureBn128Pool(snarkjs);
-      return groth16.fullProve(input, { type: 'mem', data: wasm }, { type: 'mem', data: zkey },
-        undefined, undefined, singleThread === true ? { singleThread: true } : undefined);
+    fullProve(input, wasm, zkey) {
+      return runTracked(singleThread !== true, ({ groth16 }) => {
+        return groth16.fullProve(input, { type: 'mem', data: wasm }, { type: 'mem', data: zkey },
+          undefined, undefined, singleThread === true ? { singleThread: true } : undefined);
+      });
     },
-    async verify(vkey, signals, proof) {
-      const snarkjs = await loadSnarkjs();
-      const { groth16 } = snarkjs;
-      await ensureBn128Pool(snarkjs);
-      return groth16.verify(vkey, signals, proof);
+    verify(vkey, signals, proof) {
+      return runTracked(true, ({ groth16 }) => groth16.verify(vkey, signals, proof));
     },
   };
 }
@@ -167,9 +199,17 @@ export interface LoadedArtifacts {
  *   means the files are not the ones the on-chain verifier was generated from; refuse to prove with them.
  */
 export async function loadArtifacts(a: ProverArtifacts, opts: ProverOptions = {}): Promise<LoadedArtifacts> {
+  if (typeof a !== 'object' || a === null || Array.isArray(a)) throw new ProverError('BAD_REQUEST', 'artifacts must be an object');
+  if (typeof opts !== 'object' || opts === null || Array.isArray(opts)) throw new ProverError('BAD_REQUEST', 'invalid prover options');
   // Snapshot URLs, label and pins before any await, so a caller or loader mutating the request cannot change them.
   const { label, wasmUrl, zkeyUrl, sha256: hashes } = a;
   if (label !== 'INSECURE-LOCAL' && label !== 'TESTNET-CEREMONY') throw new ProverError('ARTIFACT_LABEL', 'artifacts must be labelled INSECURE-LOCAL or TESTNET-CEREMONY');
+  if (typeof wasmUrl !== 'string' || wasmUrl.length === 0 || typeof zkeyUrl !== 'string' || zkeyUrl.length === 0) {
+    throw new ProverError('BAD_REQUEST', 'artifact URLs must be non-empty strings');
+  }
+  if (typeof hashes !== 'object' || hashes === null || Array.isArray(hashes) || typeof hashes.wasm !== 'string' || typeof hashes.zkey !== 'string') {
+    throw new ProverError('BAD_REQUEST', 'artifact sha256 pins must be strings');
+  }
   const wasmHash = hashes.wasm.toLowerCase();
   const zkeyHash = hashes.zkey.toLowerCase();
   const load = opts.loader ?? defaultLoader;
@@ -197,9 +237,11 @@ export interface ProveRequest {
 
 /** Check the request's routing before starting a worker or loading artifacts. */
 export function validateProveRequest(req: ProveRequest): void {
-  if (typeof req !== 'object' || req === null) throw new ProverError('BAD_REQUEST', 'invalid proof request');
+  if (typeof req !== 'object' || req === null || Array.isArray(req)) throw new ProverError('BAD_REQUEST', 'invalid proof request');
   assertChain(req.chainId);
   if (req.kind !== 'withdraw' && req.kind !== 'commitment') throw new ProverError('BAD_REQUEST', 'unknown circuit');
+  const expected: unknown = req.expectedSignals;
+  if (expected !== undefined && !Array.isArray(expected)) throw new ProverError('BAD_REQUEST', 'expectedSignals must be an array');
 }
 
 /** BN254 scalar field (public signals) and base field (proof coordinates). Values must be canonical and reduced. */
@@ -226,24 +268,68 @@ function isProof(p: unknown): p is Groth16Proof {
 }
 
 /** Validate and copy the transport shape; this is not cryptographic verification. */
+function snapshotArray(raw: unknown, maxLen: number): unknown[] | null {
+  if (!Array.isArray(raw) || raw.length > maxLen) return null;
+  const list = raw as readonly unknown[];
+  const len = list.length;
+  const out: unknown[] = [];
+  for (let i = 0; i < len; i += 1) out.push(list[i]);
+  return out;
+}
+
+function snapshotProof(raw: unknown): unknown {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null;
+  const r = raw as Record<string, unknown>;
+  const piA = snapshotArray(r['pi_a'], 16);
+  const piBRows = snapshotArray(r['pi_b'], 16);
+  const piC = snapshotArray(r['pi_c'], 16);
+  if (piA === null || piBRows === null || piC === null) return null;
+  const piB: unknown[] = [];
+  for (const row of piBRows) {
+    const snapRow = snapshotArray(row, 16);
+    if (snapRow === null) return null;
+    piB.push(snapRow);
+  }
+  const protocol = r['protocol'];
+  const curve = r['curve'];
+  return {
+    pi_a: piA,
+    pi_b: piB,
+    pi_c: piC,
+    ...(protocol === undefined ? {} : { protocol }),
+    ...(curve === undefined ? {} : { curve }),
+  };
+}
+
 export function readProveResult(value: unknown, kind: CircuitKind, expectedSignals?: readonly string[]): ProveResult {
-  if (typeof value !== 'object' || value === null) throw new ProverError('BAD_PROOF', 'prover output has an unexpected shape');
-  const out = value as Record<string, unknown>;
-  if (!isProof(out['proof']) || !isDecimalVector(out['publicSignals'], PUBLIC_SIGNAL_COUNT[kind], SCALAR_FIELD)) {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
     throw new ProverError('BAD_PROOF', 'prover output has an unexpected shape');
   }
-  const publicSignals = [...out['publicSignals']];
-  if (expectedSignals !== undefined && (expectedSignals.length !== publicSignals.length || [...expectedSignals].some((s, i) => s !== publicSignals[i]))) {
-    throw new ProverError('BAD_PROOF', 'public signals differ from the request');
+  const out = value as Record<string, unknown>;
+  const proofSnap = snapshotProof(out['proof']);
+  const signalCount = PUBLIC_SIGNAL_COUNT[kind];
+  const publicSignalsSnap = snapshotArray(out['publicSignals'], signalCount);
+  if (proofSnap === null || publicSignalsSnap === null || !isProof(proofSnap) || !isDecimalVector(publicSignalsSnap, signalCount, SCALAR_FIELD)) {
+    throw new ProverError('BAD_PROOF', 'prover output has an unexpected shape');
   }
-  const p = out['proof'];
+  const expectedUnknown: unknown = expectedSignals;
+  if (expectedUnknown !== undefined) {
+    if (!Array.isArray(expectedUnknown)) {
+      throw new ProverError('BAD_REQUEST', 'expectedSignals must be an array');
+    }
+    const expectedList = expectedUnknown as readonly unknown[];
+    const expectedLen = expectedList.length;
+    if (expectedLen !== publicSignalsSnap.length) {
+      throw new ProverError('BAD_PROOF', 'public signals differ from the request');
+    }
+    for (let i = 0; i < expectedLen; i += 1) {
+      if (expectedList[i] !== publicSignalsSnap[i]) {
+        throw new ProverError('BAD_PROOF', 'public signals differ from the request');
+      }
+    }
+  }
   // Do not pass through unexpected fields from an engine or worker reply.
-  return {
-    proof: { pi_a: [...p.pi_a], pi_b: p.pi_b.map((row) => [...row]), pi_c: [...p.pi_c],
-      ...(p.protocol === undefined ? {} : { protocol: p.protocol }),
-      ...(p.curve === undefined ? {} : { curve: p.curve }) },
-    publicSignals,
-  };
+  return { proof: proofSnap, publicSignals: publicSignalsSnap };
 }
 
 /** Own the complete circuit-data graph, including arrays, before artifact loading can yield. */
@@ -277,14 +363,15 @@ function captureWitness(input: Record<string, unknown>): Record<string, unknown>
  * @security Runs in the caller's process (Web Worker or Node). Error messages deliberately omit inputs.
  */
 export async function prove(req: ProveRequest, opts: ProverOptions = {}): Promise<ProveResult> {
-  if (typeof req !== 'object' || req === null) throw new ProverError('BAD_REQUEST', 'invalid proof request');
+  if (typeof req !== 'object' || req === null || Array.isArray(req)) throw new ProverError('BAD_REQUEST', 'invalid proof request');
+  if (typeof opts !== 'object' || opts === null || Array.isArray(opts)) throw new ProverError('BAD_REQUEST', 'invalid prover options');
   // Read every request field and the engine once, before validation and before any await: later mutation of the
   // request or options cannot change the circuit, inputs, artifacts, expected signals or engine used.
   const { kind, chainId, inputs: input, artifacts, expectedSignals: expected } = req;
   const engine = opts.engine ?? snarkjsEngine;
-  validateProveRequest({ kind, chainId, inputs: input, artifacts });
+  validateProveRequest({ kind, chainId, inputs: input, artifacts, ...(expected === undefined ? {} : { expectedSignals: expected }) });
   const inputs = captureWitness(input);
-  const expectedSignals = expected === undefined ? undefined : [...expected];
+  const expectedSignals = expected === undefined ? undefined : Array.from(expected);
   const { wasm, zkey } = await loadArtifacts(artifacts, opts);
   let out: { proof: unknown; publicSignals: string[] };
   try {
@@ -338,10 +425,18 @@ export type WorkerResponse = { readonly id: number; readonly ok: true; readonly 
 
 /** Handles one worker message; shared by the worker entry and tests. */
 export async function handleWorkerRequest(m: WorkerRequest, opts: ProverOptions = {}): Promise<WorkerResponse> {
+  if (typeof m !== 'object' || m === null || Array.isArray(m)) {
+    return { id: -1, ok: false, code: 'BAD_REQUEST' };
+  }
+  let id = -1;
   try {
-    return { id: m.id, ok: true, result: await prove(m.req, opts) };
+    const rawId: unknown = m.id;
+    if (typeof rawId !== 'number' || !Number.isFinite(rawId)) return { id: -1, ok: false, code: 'BAD_REQUEST' };
+    id = rawId;
+    const req = m.req;
+    return { id, ok: true, result: await prove(req, opts) };
   } catch (e) {
-    return { id: m.id, ok: false, code: e instanceof ProverError ? e.code : 'UNKNOWN' };
+    return { id, ok: false, code: e instanceof ProverError ? e.code : 'UNKNOWN' };
   }
 }
 
@@ -351,7 +446,6 @@ export async function handleWorkerRequest(m: WorkerRequest, opts: ProverOptions 
  * @remarks ffjavascript keeps `curve_bn128` on `globalThis`.
  */
 export async function terminateProver(): Promise<void> {
-  if (bn128Init !== undefined) await bn128Init.catch(() => undefined);
-  const c = (globalThis as { curve_bn128?: { terminate?: () => Promise<void> } }).curve_bn128;
-  if (c?.terminate !== undefined) await c.terminate();
+  if (activeSnarkOps > 0) terminatePending = true;
+  await terminateCurveNow();
 }

@@ -1,9 +1,9 @@
 # GhostPay P14 ZK Shielded Payments — Next Action
 
-- **Next Component:** `ZK19` — Full independent bug hunt (followed by `ZK20` full security audit and release-gate report)
+- **Next Component:** `ZK20` — Full security audit and release-gate report
 - **Worktree:** `/home/antigravity/djshellshoxxx/ghostpay-zk`
 - **Branch:** `agent/zk-shielded-payments`
 - **Resume Steps:**
-  1. Hand back for Wave B planning to launch independent `pro` second-pass bug hunt (`ZK19`: races, stale async, arithmetic, auth, serialization, crash/storage corruption, recovery, broken transitions, missed error paths, cross-feature regressions).
-  2. Fix all confirmed in-scope bugs with regression tests, verify full suite, record in `BUGS.md`/`PROGRESS.md`/`TEST_RESULTS.md`, and checkpoint.
-  3. Launch independent `pro` security audit & release-gate report (`ZK20`), fix confirmed critical/high issues, record final qualification/blocker gates, and push final checkpoint.
+  1. Run independent `pro` full security audit across all Section 11 criteria (ZK soundness/constraints, value inflation, forged proofs, double spending, replay/cross-domain replay, unauthorized settlement, fee bypass, key/witness leakage, ciphertext tampering, recovery failure, metadata/timing/linkability, malicious artifacts, contract access control/reentrancy, CSP/worker boundaries, dependency risks, fail-open behavior).
+  2. Fix any confirmed in-scope critical/high findings with regression tests and re-run final security/regression checks.
+  3. Record final audit findings, `BLOCKED` external-audit / dev-ceremony / GPL-3.0 / deployment / activation gates, update `SECURITY.md`/`PROGRESS.md`/`TEST_RESULTS.md`/`NEXT.md`, commit, and push final checkpoint.

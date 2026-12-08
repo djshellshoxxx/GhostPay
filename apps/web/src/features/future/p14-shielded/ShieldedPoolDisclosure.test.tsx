@@ -63,4 +63,29 @@ describe('ZK13 dormant ShieldedPoolDisclosure', () => {
     const results = await axe.run(container, { rules: { 'color-contrast': { enabled: false } } });
     expect(results.violations).toEqual([]);
   });
+
+  it('BH-08 fails closed on NaN or negative crowdDeposits and resets acknowledgements when props change', () => {
+    const onAck = vi.fn();
+    const { rerender } = render(<ShieldedPoolDisclosure method="SP-PAY" crowdDeposits={Number.NaN} minCrowd={50} onAcknowledge={onAck} />);
+    expect(screen.getByRole('alert').textContent).toContain('unavailable or invalid');
+    const submit = screen.getByRole<HTMLButtonElement>('button', { name: /Acknowledge Limits \(SP-PAY\)/i });
+    expect(submit.disabled).toBe(true);
+
+    fireEvent.click(screen.getByLabelText(/I understand limits N1–N9/i));
+    expect(submit.disabled).toBe(true);
+    fireEvent.click(screen.getByLabelText(/I confirm proceeding despite an unverified deposit crowd/i));
+    expect(submit.disabled).toBe(false);
+
+    // Negative crowd also fails closed
+    rerender(<ShieldedPoolDisclosure method="SP-PAY" crowdDeposits={-5} minCrowd={50} onAcknowledge={onAck} />);
+    expect(screen.getByRole('alert').textContent).toContain('unavailable or invalid');
+    expect(submit.disabled).toBe(true);
+
+    // Switching method/crowdDeposits resets checkboxes cleanly
+    rerender(<ShieldedPoolDisclosure method="SP-EXIT" crowdDeposits={100} minCrowd={50} onAcknowledge={onAck} />);
+    const exitSubmit = screen.getByRole<HTMLButtonElement>('button', { name: /Acknowledge Limits \(SP-EXIT\)/i });
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(exitSubmit.disabled).toBe(true);
+    expect(screen.getByLabelText<HTMLInputElement>(/I understand limits N1–N9/i).checked).toBe(false);
+  });
 });
