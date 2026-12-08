@@ -1118,6 +1118,7 @@
     "pay.approval.enough": "The router already has enough allowance. This payment does not change a larger existing allowance; you can revoke it in your wallet.",
     "pay.approval.excessAlert": "Your wallet approved more than requested. Review the allowance before continuing.",
     "pay.approval.excess": "{#b}Your wallet granted {granted} {symbol}, more than the {need} requested.{/b} Revoke it unless you meant to allow more.",
+    "pay.approval.partial": "The remaining allowance is {granted} {symbol}. Revoke it before approving this payment again.",
     "pay.approval.now": "Allowance now: {granted} {symbol}. If you stop before payment, remove it:",
     "pay.approval.revoke": "Revoke approval",
     "pay.final.sendApprove": "Approve exactly, then send payment in my wallet",
