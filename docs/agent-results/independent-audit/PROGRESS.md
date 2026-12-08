@@ -37,4 +37,6 @@
 ## Completed Fixes & Draft PRs
 
 1. **Fix 1 [P1] `packages/external-pools-railgun` (`AUD-P1-01`, `AUD-P1-02`)**: Commit `3ded1d49` on `agent/independent-audit`; independent `pro` review `APPROVED` (`8724c559`); Draft PR #875 (`https://github.com/djshellshoxxx/GhostPay/pull/875`, branch `fix/audit-railgun-entropy-artifacts` @ `72201f7b`).
-2. **Fix 2 [P1/P2/P3] `packages/btc-payjoin` (`AUD-P1-03`, `AUD-P1-04`, `AUD-P2-01..03`, `AUD-P3-03`)**: Commit `0010ff69` on `agent/independent-audit`; independent `pro` review `APPROVED` (`5272028b`); isolated draft PR queued on `fix/audit-btc-payjoin-sighash-queue`. Next: Fix 3 (`packages/core-crypto`).
+2. **Fix 2 [P1/P2/P3] `packages/btc-payjoin` (`AUD-P1-03`, `AUD-P1-04`, `AUD-P2-01..03`, `AUD-P3-03`)**: Commit `0010ff69` on `agent/independent-audit`; independent `pro` review `APPROVED` (`5272028b`); Draft PR #876 (`https://github.com/djshellshoxxx/GhostPay/pull/876`, branch `fix/audit-btc-payjoin-sighash-queue` @ `fbb68ce7`).
+3. **Fix 3 [P1/P3] `packages/core-crypto` (`AUD-P1-05`, `AUD-P3-01`)**: Commit `153634d6` on `agent/independent-audit`; independent `pro` review `APPROVED` (`f5cad21f`); isolated draft PR queued on `fix/audit-core-crypto-scalar-validation`. Next: Fix 4A (`packages/payer-sponsor`).
+

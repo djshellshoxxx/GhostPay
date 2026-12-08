@@ -9,9 +9,9 @@ Status legend: `OPEN` (confirmed unowned, queued), `FIXED` (fix committed + test
 ## Summary by Severity
 
 - **P0**: 0 confirmed unowned (note: pre-existing open P0/structural items `PINNED_POLICY_DEPLOYMENTS = {}` and policy counterfactual deployability remain documented in `docs/audits/fund-recovery-register-20261203.md`).
-- **P1**: 9 unowned findings (4 FIXED, 5 OPEN; plus 1 owned finding in `packages/payment-uri/src/addresses.ts` tracked under PR #846).
+- **P1**: 9 unowned findings (5 FIXED, 4 OPEN; plus 1 owned finding in `packages/payment-uri/src/addresses.ts` tracked under PR #846).
 - **P2**: 18 unowned findings (3 FIXED, 15 OPEN; plus 2 owned findings in `packages/payment-uri` / `packages/tx-review` tracked under PR #845 / #846).
-- **P3**: 21 unowned findings (1 FIXED, 20 OPEN) + 1 owned finding (`packages/i18n/src/format.ts`).
+- **P3**: 21 unowned findings (2 FIXED, 19 OPEN) + 1 owned finding (`packages/i18n/src/format.ts`).
 
 ---
 
@@ -23,7 +23,7 @@ Status legend: `OPEN` (confirmed unowned, queued), `FIXED` (fix committed + test
 | AUD-P1-02 | FIXED (`3ded1d49`) | UNOWNED | `packages/external-pools-railgun/src/adapter.ts:135-140,165,326,344` | `verifyArtifacts` rejects undefined/empty `artifactSha256` and runs `assertArtifactHashes` before signing/openWallet/populate on entry & exit paths. |
 | AUD-P1-03 | FIXED (`0010ff69`) | UNOWNED | `packages/btc-payjoin/src/sender/checks.ts:70-77,96-99` | `verifyProposal` now enforces sender input `sighashType` matches Original PSBT and is in `undefined\|0\|1` before signing. |
 | AUD-P1-04 | FIXED (`0010ff69`) | UNOWNED | `packages/btc-payjoin/src/transport/v1-http.ts:87,108-138,157-163` | Timed-out `openReceiverSession` entries are spliced out of `queue` and skipped in `poll()`, preventing post-timeout UTXO disclosure. |
-| AUD-P1-05 | OPEN | UNOWNED | `packages/core-crypto/src/stealth.ts:157-190,212-232`, `secret.ts:119-121` | `checkAnnouncement`/`deriveStealthSecret`/`unsafeRevealSecret` omit `isScalarBytes` / `Uint8Array` validation (throws raw Error or computes with zero/invalid scalar); `parseAnnouncement` throws `TypeError` on nullish. |
+| AUD-P1-05 | FIXED (`153634d6`) | UNOWNED | `packages/core-crypto/src/stealth.ts:65-67,165-167,219-222`, `secret.ts:85-89,119-122,150-158` | Added `Uint8Array` & `isScalarBytes` checks in `checkAnnouncement`, `deriveStealthSecret`, `unsafeRevealSecret`, `parseCompressedPoint`, and guarded `parseAnnouncement` against nullish inputs. |
 | AUD-P1-06 | OPEN | UNOWNED | `packages/payer-sponsor/src/sponsor/service.ts:522-560` | `SponsorService.execute` calls `breaker.tryAcquire()` without `{ validated: true }` (5-neutral-probe half-open wedge) and uses check-only `allows()` + post-receipt `charge()` (concurrent `LossBudget` bypass). |
 | AUD-P1-07 | OPEN | UNOWNED | `packages/relayer-guard/src/breaker.ts:183-185`, `packages/pool-relayer/src/service.ts:261,268,297-324` | `PoolRelayerService.relayAdmitted` uses `breaker.run` without `{ validated: true }` (half-open wedge), skips `LossBudget` on `receipt_timeout`, and lacks `reserve()` across concurrent chain lanes. |
 | AUD-P1-08 | OPEN | UNOWNED | `packages/net-transport/src/request.ts:79-85`, `settings.ts:167` | `postOverTunnel` omits `host: bare` in `tls.connect` (IP-literal URLs fall back to `'localhost'` identity check); `validateRpcMode` quorum check allows duplicate hosts in >=3 URLs or trailing-dot hostnames. |
@@ -63,7 +63,7 @@ Status legend: `OPEN` (confirmed unowned, queued), `FIXED` (fix committed + test
 
 | ID | Status | Scope | Location | Summary |
 |---|---|---|---|---|
-| AUD-P3-01 | OPEN | UNOWNED | `packages/core-crypto/src/metadata.ts:27-31,95-98` | `parseMetadata`/`tagByte` throw raw `TypeError` on non-`Uint8Array` input. |
+| AUD-P3-01 | FIXED (`153634d6`) | UNOWNED | `packages/core-crypto/src/metadata.ts:27-31,95-102` | `parseMetadata` & `tagByte` validate `instanceof Uint8Array` and fail with `GhostPayCryptoError` instead of `TypeError`. |
 | AUD-P3-02 | OPEN | UNOWNED | `packages/scan-source/src/validate.ts:139` | `setHash` uses `concatBytes(...parts)` spread, overflowing stack on ~100k+ announcements. |
 | AUD-P3-03 | FIXED (`0010ff69`) | UNOWNED | `packages/btc-payjoin/src/transport/v1-http.ts:175` | `sendOriginal` now rejects `uri.pj` containing `#` before appending query parameters. |
 | AUD-P3-04 | OPEN | UNOWNED | `packages/net-transport/src/profiles.ts:226-237` | `runProbe` ignores `opts.signal` during `t.send` (15s stall). |
