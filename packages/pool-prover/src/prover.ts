@@ -65,16 +65,38 @@ function assertChain(chainId: number): void {
   if (!Number.isSafeInteger(chainId) || !TESTNETS.includes(chainId)) throw new ProverError('WRONG_CHAIN', 'chain is not a supported testnet');
 }
 
+let snarkjsMod: Promise<typeof import('snarkjs')> | undefined;
+let bn128Init: Promise<unknown> | undefined;
+
+function loadSnarkjs(): Promise<typeof import('snarkjs')> {
+  snarkjsMod ??= import('snarkjs');
+  return snarkjsMod;
+}
+
+async function ensureBn128Pool(snarkjs: typeof import('snarkjs')): Promise<void> {
+  const g = globalThis as { curve_bn128?: unknown };
+  if (g.curve_bn128 !== undefined && g.curve_bn128 !== null) return;
+  if (snarkjs.curves === undefined) return;
+  bn128Init ??= snarkjs.curves.getCurveFromName('bn128').finally(() => {
+    bn128Init = undefined;
+  });
+  await bn128Init;
+}
+
 /** Lazily load the pinned engine. A dedicated browser worker must not spawn nested blob workers. */
 export function createSnarkjsEngine(singleThread?: true): Groth16Engine {
   return {
     async fullProve(input, wasm, zkey) {
-      const { groth16 } = await import('snarkjs');
+      const snarkjs = await loadSnarkjs();
+      const { groth16 } = snarkjs;
+      if (singleThread !== true) await ensureBn128Pool(snarkjs);
       return groth16.fullProve(input, { type: 'mem', data: wasm }, { type: 'mem', data: zkey },
         undefined, undefined, singleThread === true ? { singleThread: true } : undefined);
     },
     async verify(vkey, signals, proof) {
-      const { groth16 } = await import('snarkjs');
+      const snarkjs = await loadSnarkjs();
+      const { groth16 } = snarkjs;
+      await ensureBn128Pool(snarkjs);
       return groth16.verify(vkey, signals, proof);
     },
   };
@@ -329,6 +351,7 @@ export async function handleWorkerRequest(m: WorkerRequest, opts: ProverOptions 
  * @remarks ffjavascript keeps `curve_bn128` on `globalThis`.
  */
 export async function terminateProver(): Promise<void> {
+  if (bn128Init !== undefined) await bn128Init.catch(() => undefined);
   const c = (globalThis as { curve_bn128?: { terminate?: () => Promise<void> } }).curve_bn128;
   if (c?.terminate !== undefined) await c.terminate();
 }

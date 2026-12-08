@@ -1,9 +1,9 @@
 # GhostPay P14 ZK Shielded Payments — Next Action
 
-- **Next Component:** `ZK17` — Feature-wide stress testing (`S1`–`S8`)
+- **Next Component:** `ZK18` — Feature-wide QA and actual browser testing
 - **Worktree:** `/home/antigravity/djshellshoxxx/ghostpay-zk`
 - **Branch:** `agent/zk-shielded-payments`
 - **Resume Steps:**
-  1. Build `@ghostpay/pool-sdk`, `@ghostpay/pool-prover`, and `@ghostpay/pool-relayer` (`dist/`), then execute `scratch/zk17-stress.mjs` across scenarios `S1`–`S8`.
-  2. Fix and regress-test any localized defect exposed under load, recording CPU ms, peak RSS MB, heap MB, wall ms, throughput, worker parity, and relayer HTTP status distribution.
-  3. Update `PROGRESS.md`/`TEST_RESULTS.md`/`NEXT.md`, commit & push ZK17 checkpoint, then hand back for Wave B (`ZK18`–`ZK20`).
+  1. Execute `scratch/zk18-multi-browser-qa.mjs` sequentially across Chromium (`159.0.8154.6`), Firefox (`159.0`), and WebKit (`27.2`) with `RUN_CHAIN=1` on Anvil.
+  2. Add `axe-core` WCAG violation check to `ShieldedPoolDisclosure.test.tsx`, run full Anvil ERC-20 + native E2E (`REQUIRE_POOL_E2E=1`, 0 skips), lean GitHub Pages build & static verifier, and Chromium `e2e/accessibility.spec.ts`.
+  3. Record exact engine versions/timings/SHA in `PROGRESS.md`/`TEST_RESULTS.md`/`NEXT.md`, commit & push ZK18 checkpoint, then hand back for `ZK19` (`pro` bug hunt) & `ZK20` (`pro` security audit).

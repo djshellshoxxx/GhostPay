@@ -10,4 +10,9 @@ declare module 'snarkjs' {
     ): Promise<{ proof: unknown; publicSignals: string[] }>;
     verify(vkey: unknown, publicSignals: readonly string[], proof: unknown): Promise<boolean>;
   };
+  export const curves:
+    | {
+        getCurveFromName(name: string): Promise<unknown>;
+      }
+    | undefined;
 }
