@@ -177,11 +177,12 @@ export class GuardedBreaker {
    *
    * @param fn Operation.
    * @param classify Maps the result or thrown error to an {@link Outcome}.
+   * @param opts Optional admission hint passed to {@link tryAcquire}.
    * @returns The value of `fn`.
    * @throws {BreakerOpenError} When no permit is available; otherwise whatever `fn` threw.
    */
-  public async run<T>(fn: () => Promise<T>, classify: (r: RunResult<T>) => Outcome): Promise<T> {
-    const permit = this.tryAcquire();
+  public async run<T>(fn: () => Promise<T>, classify: (r: RunResult<T>) => Outcome, opts: AcquireOptions = {}): Promise<T> {
+    const permit = this.tryAcquire(opts);
     if (permit === null) throw new BreakerOpenError(this.retryAfterMs());
     try {
       let value: T;

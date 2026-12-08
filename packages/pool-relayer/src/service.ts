@@ -104,7 +104,8 @@ export class PoolRelayerService {
       const c = d.chains.get(p.chainId);
       if (c === undefined || c.chainId !== p.chainId) throw new Error(`no chain port for ${String(p.chainId)}`);
     }
-    this.breaker = d.breaker ?? new GuardedBreaker({ windowSize: 20, minSamples: 5, failureRatio: 0.5, cooldownMs: 30_000, probeTimeoutMs: 60_000 });
+    const receiptTimeoutMs = d.receiptTimeoutMs ?? 60_000;
+    this.breaker = d.breaker ?? new GuardedBreaker({ windowSize: 20, minSamples: 5, failureRatio: 0.5, cooldownMs: 30_000, probeTimeoutMs: receiptTimeoutMs + 60_000 });
     this.limiter = d.limiter ?? new TokenBucketLimiter({ ratePerSecond: 1, burst: 20, maxKeys: 10_000 });
     this.loss = d.lossBudget ?? new LossBudget({ windowMs: 3_600_000, perKeyLimit: 10n ** 16n, globalLimit: 10n ** 17n, maxKeys: 10_000 });
   }
@@ -256,14 +257,25 @@ export class PoolRelayerService {
     if (spent) return fail(400, 'nullifier_spent');
 
     const verifier: ProofVerifier = this.d.verifyProof ?? ((p, s) => proverVerify('withdraw', this.d.vkey, p, s));
-    if (!(await verifier(toSnarkjsProof(r.proof), ps.map(String)))) return fail(400, 'invalid_proof');
+    let proofOk: boolean;
+    try {
+      proofOk = await verifier(toSnarkjsProof(r.proof), ps.map(String));
+    } catch {
+      proofOk = false;
+    }
+    if (!proofOk) return fail(400, 'invalid_proof');
 
     if (!this.loss.allows(ctx.clientKey)) return fail(429, 'loss_budget_exhausted');
 
     return this.lane(r.chainId, async () => {
+      const [liveGasPrice, liveTs] = await this.guarded(() => Promise.all([chain.getGasPrice(), chain.blockTimestamp()]));
+      if (liveGasPrice > this.cfg.maxGasPrice) return fail(503, 'gas_price_too_high');
+      if (w.relayerFee < minAcceptableFee(this.cfg, quoteFee(this.cfg, entry, liveGasPrice))) return fail(400, 'fee_too_low');
+      if (w.deadline < liveTs + BigInt(this.cfg.minDeadlineSeconds)) return fail(400, 'deadline_too_soon');
+
       const st: { klass: RelayResultClass; tooExpensive?: boolean } = { klass: 'confirmed' };
       let result: RelayResult | undefined;
-      let cost = 0n;
+      const held: { res: ReturnType<LossBudget['reserve']> } = { res: null };
       try {
         await this.breaker.run(
           async () => {
@@ -283,9 +295,16 @@ export class PoolRelayerService {
               st.tooExpensive = true;
               return;
             }
+            const worst = gasLimit * liveGasPrice;
+            const res = this.loss.reserve(ctx.clientKey, worst);
+            if (res === null) {
+              st.klass = 'loss_budget_exhausted';
+              return;
+            }
+            held.res = res;
             let txHash: Hex;
             try {
-              txHash = await chain.sendWithdraw(entry.pool, w, r.proof, { gas: gasLimit, gasPrice });
+              txHash = await chain.sendWithdraw(entry.pool, w, r.proof, { gas: gasLimit, gasPrice: liveGasPrice });
             } catch (e) {
               st.klass = 'send_failed';
               throw e;
@@ -293,35 +312,35 @@ export class PoolRelayerService {
             const rc = await chain.waitForReceipt(txHash, this.d.receiptTimeoutMs ?? 60_000);
             if (rc.status === 'reverted') {
               st.klass = 'mined_revert_state_changed';
-              cost = rc.costWei;
+              res.settle(rc.costWei);
             } else if (rc.status === 'timeout') {
               st.klass = 'receipt_timeout';
+              res.settle(worst);
               result = { txHash, status: 'pending' };
               return;
             } else {
-              cost = rc.costWei;
+              // CONTRACTS-POOLS-02: settle the unreimbursed part (gas paid minus the fee, in wei) of every confirmed relay.
+              const feeWei = (w.relayerFee * entry.rate.den) / entry.rate.num;
+              if (rc.costWei > feeWei) res.settle(rc.costWei - feeWei);
+              else res.release();
             }
             result = { txHash, status: 'confirmed' };
           },
           () => classifyRelayOutcome(st.klass),
+          { validated: true },
         );
       } catch (e) {
         if (e instanceof RelayerError) throw e;
         const open = e instanceof Error && e.name === 'BreakerOpenError';
         log(open ? 'breaker_open' : st.klass);
         throw new RelayerError(open ? 503 : 502, open ? 'breaker_open' : st.klass);
+      } finally {
+        held.res?.release();
       }
+      if (st.klass === 'loss_budget_exhausted') return fail(429, 'loss_budget_exhausted');
       if (st.tooExpensive === true) return fail(400, 'gas_too_high');
       if (st.klass === 'simulation_reverted') return fail(400, 'simulation_reverted');
-      if (st.klass === 'mined_revert_state_changed') {
-        this.loss.charge(ctx.clientKey, cost);
-        return fail(502, 'mined_revert');
-      }
-      if (result?.status === 'confirmed') {
-        // CONTRACTS-POOLS-02: charge the unreimbursed part (gas paid minus the fee, in wei) of every confirmed relay.
-        const feeWei = (w.relayerFee * entry.rate.den) / entry.rate.num;
-        if (cost > feeWei) this.loss.charge(ctx.clientKey, cost - feeWei);
-      }
+      if (st.klass === 'mined_revert_state_changed') return fail(502, 'mined_revert');
       const res = result as RelayResult;
       log(res.status === 'confirmed' ? 'confirmed' : 'receipt_timeout', { txHash: res.txHash });
       return res;
