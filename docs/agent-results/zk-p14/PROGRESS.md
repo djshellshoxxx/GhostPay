@@ -1,9 +1,10 @@
 # GhostPay P14 ZK Shielded Payments — Progress Ledger
 
-- **Branch:** `agent/zk-shielded-payments`
+- **Original Mission Branch (preserved):** `agent/zk-shielded-payments` @ `3d782c6ca5091e5feabb168699e5efda661d3520`
+- **Round-2 QA2 Branch Tree (active):** `agent/zk-shielded-payments-qa2` (branched from `3d782c6c`; code verified through `e6cb0499e4a626f550c4aef3c1359f401a0424a3`)
 - **Worktree:** `/home/antigravity/djshellshoxxx/ghostpay-zk`
 - **Base `origin/main` SHA:** `c421830afb2082118ca07a249b7d805ab302dc95`
-- **Current Head SHA:** see latest qualified row below (`ZK20` final checkpoint on `agent/zk-shielded-payments`)
+- **Current Head SHA:** see latest qualified row below (Round-2 QA2 ledger commits on `agent/zk-shielded-payments-qa2`)
 - **Remote Sync Status:** SYNCED (verified per checkpoint via `git ls-remote`)
 - **Dormancy & Release Policy:** P14 remains **dormant / off by default**, excluded from `apps/web` lean/production routes and Pages emitted artifacts. Dev ceremony keys (`INSECURE-LOCAL`) are forgeable by design (`C-1`); production use, contract deployment, and activation remain blocked.
 
@@ -33,6 +34,7 @@ Status values: `NOT_STARTED` | `ACTIVE` | `IMPLEMENTED` | `TESTED` | `QUALIFIED`
 | ZK18 | Feature-wide QA and actual browser testing | QUALIFIED | `b6b29a55` | `ea8d2249` | `ea8d2249` | Full 8-part QA + Anvil browser chain passed across Chromium `159.0.8154.6` (commit `987.4ms`, withdraw `9061.1ms`, mobile `939.3ms`), Firefox `159.0` (commit `1215.7ms`, withdraw `10193.3ms`, mobile `1299.5ms`), and WebKit `27.2` (commit `1016.2ms`, withdraw `8452.9ms`, mobile `1051.2ms`); `ShieldedPoolDisclosure` 4/4 incl. `axe-core` + web lint/typecheck; `pool-relayer` (`REQUIRE_POOL_E2E=1`) 10/10 files 62/62 (0 skips); lean Pages build 383 modules / 18 files clean; Chromium `e2e/accessibility.spec.ts` 4/4 passed; 15/15 pins OK |
 | ZK19 | Full independent bug hunt | QUALIFIED | `ea8d2249` | `52ff9918` | `52ff9918` | Independent `pro` bug hunt found 0 Critical, 2 High (`BH-01`, `BH-02`), 9 Medium (`BH-03`–`BH-11`), 5 Low (`BH-12`–`BH-16`); fixed all 16 with regression tests (`relayer-guard` 168/168, `pool-prover` 201/201 + dist pins, `pool-sdk` 275/275, `pool-relayer` 65/65 E2E 0 skips, `pool-circuits` 32+166/166 100% cov, `web` `ShieldedPoolDisclosure` 5/5 + lint/typecheck, `browser-proof-pins` 15/15 OK) |
 | ZK20 | Full security audit and release-gate report | QUALIFIED | `52ff9918` | `zk20-checkpoint` | `zk20-checkpoint` | Independent `pro` 16-area security audit found 0 Critical, 0 High, 1 Medium (`SEC-01`), 3 Low (`SEC-02..04`), 2 Info (`SEC-05..06`); fixed `SEC-01`/`SEC-02`/`SEC-05` with regressions (**0 unfixed Crit/High/Med**); re-verified `pool-sdk` 277/277, `pool-prover` 203/203 + dist pins, `pool-relayer` 65/65 E2E (0 skips), Foundry 12 suites 86/86, lean Pages build 383 modules / 18 files (`verify-pages-site` 14/14), `scan-secrets`/`check-tx-origin`/`check:verifiers`/pins 15/15 OK, `npm audit --omit=dev` 0 vulns; **all 4 policy/external gates remain `BLOCKED`** |
+| QA2 | Round-2 extended fuzz, stress, 3-engine chain QA, 25k Foundry fuzz + cross-workspace sweep | QUALIFIED | `3d782c6c` | `e6cb0499` | `qa2-ledger` | Branched `agent/zk-shielded-payments-qa2` (`f739739c`); added 5 Round-2 fuzz properties (`2026120901..05` @ `a3d974f3`); diagnosed & fixed `BH-17` (`viemPoolRpc` `{ cacheTime: 0 }` @ `e6cb0499`); `zk17-stress.mjs` S1–S8 (`peakRss 632.97 MB`, `0` 500s); `privacy-test-lanes zk-pool` (649 func + 148 stress, `0` skips); Chromium `159.0.8154.6`, Firefox `159.0`, WebKit `27.2` ALL `RUN_CHAIN=1` PASS (`chain.ok: true`, `0` violations/external leaks); Foundry `--fuzz-runs 25000 --fuzz-seed 0x20261209` + `512x50` invariant (12 suites `86/86`, `25,600` calls `0` reverts); post-fix `pool-sdk` `280/280`, `pool-prover` `203/203`, `pool-circuits` `32+166/166` (100% cov), `pool-relayer` (`REQUIRE_POOL_E2E=1`) `67/67` (0 skips); cross-workspace `relayer-guard` `168/168`, `secret-box` `47/47`, `privacy-profiles` `556/556`, `privacy-pipeline` `747/747`; `15/15` pins OK; **all 4 policy/external gates remain `BLOCKED`** |
 
 ## Hard Release-Gate Blockers (Unqualified Until Owner Action)
 
