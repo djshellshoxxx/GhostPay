@@ -1,3 +1,12 @@
+# C06 — Complete, Qualify and Merge Wallet Authorization — 2026-12-08
+
+Worker: Antigravity (`feat/c06-wallet-authorization`). Base: `c421830afb2082118ca07a249b7d805ab302dc95` (`origin/main`).
+Sources reconciled (payment/authorization scope only): PR #847 (`e4f17a1fe1742928b1cf52e00b95a7953ecf89b6`, Bugs #4/#5 only; Bug #3 `wss:` RPC excluded), W-K follow-up `fix/settings-import-https-only-20261203` (`47948e37b5a60185bf9ab49f8d89a005de3502e1`, payment commits `4421aadf86` and `8856c8a51b` + DEVIATIONS #26), #847 comment 3 (`qualify/revoke-partial-allowance-wk-20261204` partial-allowance recovery), #847 comment 4 (`OFFLINE-JOURNAL-UNKNOWN-20261204`), and PR #856 (`375cca9132baae4d023b66606eec53d01db2f936`, canonical ERC-2612 nonce validation). Existing donor branches/PRs and #380/integration lease generation 81 (`2878d92f2278defdabfed3c5f6515305f7cfe322`) remain untouched pending M12 coordination.
+Owned paths: `apps/web/src/lib/{approvalGeneration,errors,pay,payExec,txGuard}.{ts,test.ts}`, `apps/web/src/lib/{pay.permitNonce.test.ts,c06.fuzz.nocov.test.ts,c06.stress.nocov.test.ts}`, `apps/web/src/views/{Pay.tsx,Pay.test.tsx,Pay.revokeReapprove.test.ts,Pay.sendExpiryRecovery.test.ts,Pay.c06Acceptance.test.tsx}`, `apps/web/src/i18n/securityKeys.ts`, `apps/web/locales/{en,es,ja,ar}.json`, `apps/web/e2e/c06-wallet-authorization.spec.ts`, `apps/web/DEVIATIONS.md`, `docs/handoffs/C06_WALLET_AUTHORIZATION_20261208.md`, and this entry.
+Acceptance: M01–M05 implemented with focused regressions; M06 fuzz (>=10k/property, >=100k aggregate), M07 stress (1k lifecycle iterations + concurrency 2/5/10/25), M08 browser QA, M09 security audit, M10 bug audit, M11 remediation/full regression, and M12–M13 merge/post-merge verification when authorized. Preserves non-custodial, client-side, testnet-only, Tor/HTTPS, fail-closed, and 2026-11-25 stop-work boundaries.
+
+---
+
 # P13 QA follow-ups (chromium override, wording guard, outage and reorg tests) — 2026-12-06
 
 Worker: Claude Code subagent (session `session_01Tj2YczVEL7dFDp2upxf3hR`). Branch `claude/epic-pascal-a3b053`;
