@@ -1,9 +1,9 @@
 # GhostPay P14 ZK Shielded Payments — Next Action
 
-- **Next Component:** `ZK13` — UI integration (dormant), privacy warnings, and Tor/CSP compatibility
+- **Next Component:** `ZK14` — End-to-end integration and regression qualification
 - **Worktree:** `/home/antigravity/djshellshoxxx/ghostpay-zk`
 - **Branch:** `agent/zk-shielded-payments`
 - **Resume Steps:**
-  1. Edit `scripts/pages/verify-pages-site.mjs` and `verify-pages-site.test.mjs` directly to add GPL-3.0 prover dependency bans while keeping P13 FHE bans intact.
-  2. Add dormant unrouted `apps/web/src/features/future/p14-shielded/ShieldedPoolDisclosure.{tsx,test.tsx}` with zero `@ghostpay/pool-*` / `snarkjs` imports and accessible N1–N9 + crowd/Tor/dev-ceremony warnings.
-  3. Verify `verify-pages-site.test.mjs`, web unit/lint/typecheck, full lean `build-pages.sh` output exclusion, and Playwright Chromium strict Tor/CSP proof check; update ledger & `SECURITY.md`, commit & push ZK13.
+  1. Add `packages/pool-relayer/src/e2e.extra.anvil.test.ts` testing `GhostPayShieldedPoolNative` (ETH deposit, partial `SP-EXIT`, seed-backup recovery, native `SP-PAY` `checkAnnouncement`, on-chain guard failures, native `SP-RQ`), leaving `e2e.anvil.test.ts` pin untouched.
+  2. Run complete ZK14 matrix: `check:verifiers`, `sha256sum -c browser-proof-pins.sha256`, full `forge test`, `pool-sdk`/`pool-prover`/`pool-circuits`/`pool-relayer` builds + tests + lint + typecheck, `privacy-test-lanes.mjs zk-pool`, `privacy-completion/zk-pool.mjs`, `ci:scan-secrets`, `ci:check-tx-origin`.
+  3. Update ledger, commit & push ZK14 checkpoint, verify remote SHA, and hand back via `enter_plan_mode` for ZK15–ZK20 planning.

@@ -132,3 +132,12 @@ Evidence labels distinguish execution contexts strictly:
 |---|---|---|---|
 | `npm run build -w @ghostpay/pool-sdk && npm test -w @ghostpay/pool-sdk && npm run lint -w @ghostpay/pool-sdk && npm run typecheck -w @ghostpay/pool-sdk` | `[UNIT/MOCK]` | PASS (exit 0) | 16 files, 260/260 passed (`exits-disclosures.test.ts` 4/4: `SP-EXIT`, `SP-PAY` `checkAnnouncement`, `SP-RQ` 4-signal witness & calldata, `LIMIT_IDS` N1–N9, zero `BANNED_COPY`); 99.17% Stmts, 97.82% Branch, 99.20% Funcs, 99.82% Lines |
 | `npm test -w @ghostpay/privacy-profiles && npm test -w @ghostpay/privacy-pipeline` | `[UNIT/MOCK]` | PASS (exit 0) | `@ghostpay/privacy-profiles` 15 files 556/556 passed (97.07% Stmts); `@ghostpay/privacy-pipeline` 12 files 747/747 passed (99.34% Stmts) |
+
+### ZK13 — UI Integration (Dormant), Privacy Warnings & Tor/CSP Compatibility (`a9e07dae`)
+- **Changed Files:** `scripts/pages/verify-pages-site.{mjs,test.mjs}`, `apps/web/src/features/future/p14-shielded/ShieldedPoolDisclosure.{tsx,test.tsx}`.
+| Check / Command | Context Tag | Outcome | Details / Coverage |
+|---|---|---|---|
+| `node --test scripts/pages/verify-pages-site.test.mjs` | `[UNIT/MOCK]` | PASS (exit 0) | 14/14 passed (both P13 `@zama-fhe`/`confidential-amounts` and P14 GPL prover bans + non-match lookalikes) |
+| `npx -w @ghostpay/web vitest run src/features/future/p14-shielded/ShieldedPoolDisclosure.test.tsx && npm run lint -w @ghostpay/web && npm run typecheck -w @ghostpay/web` | `[UNIT/MOCK]` | PASS (exit 0) | 1 file, 3/3 passed (N1–N9 limits, `TEST_POOL_LINE`, small-crowd gate, zero `BANNED_COPY`, ARIA region/alert roles); web lint/typecheck clean |
+| `npm run build:libs && GHOSTPAY_PAGES_DEV=1 bash scripts/pages/build-pages.sh "$out"` | `[BUILD-RELEASE]` | PASS (exit 0) | `Release exclusions verified: 383 rendered modules and 18 site files contain no F01, F02, F04, F08, F09, F11, F12, F13, F14, P07, FUTURE module`; `Pages site verified: 18 files`; zero P14/GPL/disclosure strings in `$out/site` |
+| `node --input-type=module - < scratch/zk13-tor-csp.mjs` (Chromium `159.0.8154.6`) | `[BROWSER-REAL]` + `[REAL-CIRCUIT]` | PASS (exit 0) | Strict CSP (`default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self'; img-src 'none'; style-src 'self'; base-uri 'none'`), `serviceWorkers: 'block'`; redirect (`ARTIFACT_LOAD`), cross-origin (`ARTIFACT_LOAD`), real `commitment` proof verified (`true`, `941 ms`), 3 workers created/closed, 0 external requests, 0 header leaks, 0 CSP/page errors |
