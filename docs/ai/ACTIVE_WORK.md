@@ -1,3 +1,11 @@
+# fix(pool-relayer,relayer-guard): forward validated breaker options, reserve LossBudget atomically, re-validate lane state — 2026-12-08
+
+Worker: Antigravity autonomous auditor (`fix/audit-pool-relayer-budget-breaker`, base `c421830afb2082118ca07a249b7d805ab302dc95`).
+Owned paths: `packages/relayer-guard/src/{breaker,breaker.run-validated.test}.ts` (excluding `limiter.ts`, `index.ts` owned by #218), `packages/pool-relayer/src/{service,service.test,audit-regressions.test}.ts`, and this entry.
+Acceptance: `typecheck`, `lint`, `build`, `vitest` on both packages (thresholds preserved; gated Anvil/circuit suites skipped), downstream `payer-sponsor` + `apps/relayer` verified, `scan-secrets.sh`, independent `pro` review `APPROVED`.
+
+---
+
 # P13 QA follow-ups (chromium override, wording guard, outage and reorg tests) — 2026-12-06
 
 Worker: Claude Code subagent (session `session_01Tj2YczVEL7dFDp2upxf3hR`). Branch `claude/epic-pascal-a3b053`;
