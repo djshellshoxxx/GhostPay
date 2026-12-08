@@ -23,8 +23,65 @@ export interface RelayerQuote {
   readonly deadline: bigint;
 }
 
+const MAX_RESPONSE_BYTES = 64 * 1024;
+
 /** Minimal fetch type. */
-export type FetchLike = (url: string, init: { method: string; headers: Record<string, string>; body?: string; signal?: AbortSignal }) => Promise<{ status: number; text(): Promise<string> }>;
+export type FetchLike = (
+  url: string,
+  init: {
+    method: string;
+    headers: Record<string, string>;
+    body?: string;
+    signal?: AbortSignal;
+    redirect: 'error';
+    credentials: 'omit';
+    referrerPolicy: 'no-referrer';
+    cache: 'no-store';
+  },
+) => Promise<{
+  status: number;
+  redirected?: boolean;
+  body?: ReadableStream<Uint8Array> | null;
+  text(): Promise<string>;
+}>;
+
+async function readBoundedText(
+  res: { body?: ReadableStream<Uint8Array> | null; text(): Promise<string> },
+  maxBytes: number,
+): Promise<string> {
+  const stream = res.body;
+  if (stream !== undefined && stream !== null) {
+    const reader = stream.getReader();
+    const chunks: Uint8Array[] = [];
+    let total = 0;
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        total += value.byteLength;
+        if (total > maxBytes) {
+          try { await reader.cancel(); } catch { /* ignore */ }
+          return fail('RELAYER_ERROR', 'relayer response too large');
+        }
+        chunks.push(value);
+      }
+    } finally {
+      reader.releaseLock();
+    }
+    const merged = new Uint8Array(total);
+    let offset = 0;
+    for (const c of chunks) {
+      merged.set(c, offset);
+      offset += c.byteLength;
+    }
+    return new TextDecoder().decode(merged);
+  }
+  const text = await res.text();
+  if (text.length > maxBytes || new TextEncoder().encode(text).byteLength > maxBytes) {
+    return fail('RELAYER_ERROR', 'relayer response too large');
+  }
+  return text;
+}
 
 function parseUrl(s: string): URL {
   try {
@@ -66,9 +123,19 @@ export class PoolRelayerClient {
     const ctl = new AbortController();
     const t = setTimeout(() => ctl.abort(), this.timeoutMs);
     try {
-      const init = { method, headers: { 'content-type': 'application/json' }, signal: ctl.signal, ...(body === undefined ? {} : { body: JSON.stringify(body) }) };
+      const init = {
+        method,
+        headers: { 'content-type': 'application/json' },
+        signal: ctl.signal,
+        redirect: 'error' as const,
+        credentials: 'omit' as const,
+        referrerPolicy: 'no-referrer' as const,
+        cache: 'no-store' as const,
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      };
       const res = await this.fetchFn(this.base + path, init);
-      const text = await res.text();
+      if (res.redirected === true) return fail('RELAYER_ERROR', 'relayer response was redirected');
+      const text = await readBoundedText(res, MAX_RESPONSE_BYTES);
       let j: unknown;
       try {
         j = JSON.parse(text);

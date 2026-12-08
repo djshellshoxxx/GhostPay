@@ -79,6 +79,7 @@ export function recoverNotes(withSeed: WithSeed, synced: SyncedPool, maxIndex = 
       }
     }
   }
-  const maxUsed = used.size === 0 ? -1 : Math.max(...used);
+  let maxUsed = -1;
+  for (const idx of used) if (idx > maxUsed) maxUsed = idx;
   return { notes, nextIndex: maxUsed + 1 };
 }

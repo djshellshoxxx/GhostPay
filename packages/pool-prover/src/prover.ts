@@ -158,12 +158,48 @@ export const defaultLoader: ArtifactLoader = async (url) => {
       const path = url.startsWith('file:') ? new URL(url) : url;
       return new Uint8Array(await readFile(path));
     }
+    const MAX_ARTIFACT_BYTES = 64 * 1024 * 1024;
     const u = new URL(url);
     if (u.protocol !== 'https:' && !(u.protocol === 'http:' && LOOPBACK.test(u.hostname))) throw new Error('scheme');
-    // Never follow a redirect: the artifact host is the only origin the caller chose.
-    const res = await fetch(u, { redirect: 'error' });
+    // Never follow a redirect or leak credentials/referrer: the artifact host is the only origin the caller chose.
+    const res = await fetch(u, {
+      redirect: 'error',
+      credentials: 'omit',
+      referrerPolicy: 'no-referrer',
+      cache: 'no-store',
+    });
     if (!res.ok || res.redirected) throw new Error('status');
-    return new Uint8Array(await res.arrayBuffer());
+    const cl = res.headers.get('content-length');
+    if (cl !== null && (!/^[0-9]+$/.test(cl.trim()) || Number(cl) > MAX_ARTIFACT_BYTES)) throw new Error('size');
+    if (res.body !== null) {
+      const reader = res.body.getReader();
+      const chunks: Uint8Array[] = [];
+      let total = 0;
+      try {
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          total += value.byteLength;
+          if (total > MAX_ARTIFACT_BYTES) {
+            try { await reader.cancel(); } catch { /* ignore */ }
+            throw new Error('size');
+          }
+          chunks.push(value);
+        }
+      } finally {
+        reader.releaseLock();
+      }
+      const out = new Uint8Array(total);
+      let off = 0;
+      for (const c of chunks) {
+        out.set(c, off);
+        off += c.byteLength;
+      }
+      return out;
+    }
+    const buf = new Uint8Array(await res.arrayBuffer());
+    if (buf.byteLength > MAX_ARTIFACT_BYTES) throw new Error('size');
+    return buf;
   } catch {
     throw new ProverError('ARTIFACT_LOAD', 'could not load circuit artifact');
   }
@@ -269,9 +305,10 @@ function isProof(p: unknown): p is Groth16Proof {
 
 /** Validate and copy the transport shape; this is not cryptographic verification. */
 function snapshotArray(raw: unknown, maxLen: number): unknown[] | null {
-  if (!Array.isArray(raw) || raw.length > maxLen) return null;
+  if (!Array.isArray(raw)) return null;
   const list = raw as readonly unknown[];
   const len = list.length;
+  if (len > maxLen) return null;
   const out: unknown[] = [];
   for (let i = 0; i < len; i += 1) out.push(list[i]);
   return out;

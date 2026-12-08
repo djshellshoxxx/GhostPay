@@ -1,3 +1,4 @@
+import { createServer, type Server } from 'node:http';
 import { describe, expect, it } from 'vitest';
 import { estimatePoolCrowd } from './crowd.js';
 import { PoolSdkError } from './errors.js';
@@ -5,7 +6,7 @@ import { MAX_VALUE } from './field.js';
 import { buildWithdrawInputs } from './inputs.js';
 import { commitment, deriveNoteSecrets, noteCommitment, nullifierHash, precommitment, type WithSeed } from './notes.js';
 import { recoverNotes } from './recover.js';
-import { PoolRelayerClient } from './relayerClient.js';
+import { PoolRelayerClient, type FetchLike } from './relayerClient.js';
 import { sealNotes } from './store.js';
 import { SyncedPool, syncPool, type DepositEvt, type PoolEvt, type PoolRpc, type WithdrawEvt } from './sync.js';
 import { PoolTree } from './tree.js';
@@ -249,5 +250,98 @@ describe('ZK19 pool-sdk bug-hunt regressions', () => {
       pC: ['5', '6'],
       pubSignals: sparse,
     }, 9)).toThrow(PoolSdkError);
+  });
+});
+
+describe('ZK20 security audit regressions', () => {
+  it('SEC-01: PoolRelayerClient enforces strict fetch options, rejects redirects, and caps response size at 64 KiB', async () => {
+    let seenInit: Parameters<FetchLike>[1] | undefined;
+    const okInfo = { chainIds: [CHAIN], pools: [{ chainId: CHAIN, pool: POOL }], relayer: POOL, feeTo: OTHER, maxFeeBps: 500, version: '1.0.0' };
+    const streamClient = new PoolRelayerClient('https://relayer.example', {
+      fetch: (_url, init) => {
+        seenInit = init;
+        return Promise.resolve(new Response(JSON.stringify(okInfo), { status: 200 }));
+      },
+    });
+    await expect(streamClient.info()).resolves.toMatchObject({ version: '1.0.0' });
+    expect(seenInit?.redirect).toBe('error');
+    expect(seenInit?.credentials).toBe('omit');
+    expect(seenInit?.referrerPolicy).toBe('no-referrer');
+    expect(seenInit?.cache).toBe('no-store');
+
+    const redirectedClient = new PoolRelayerClient('https://relayer.example', {
+      fetch: () => Promise.resolve({ status: 200, redirected: true, text: () => Promise.resolve(JSON.stringify(okInfo)) }),
+    });
+    await expect(redirectedClient.info()).rejects.toMatchObject({ code: 'RELAYER_ERROR' });
+
+    const chunk = new TextEncoder().encode('a'.repeat(33 * 1024));
+    let cancelled = false;
+    let pulls = 0;
+    const bigStream = new ReadableStream<Uint8Array>({
+      pull(ctrl) {
+        pulls += 1;
+        if (pulls <= 4) ctrl.enqueue(chunk);
+        else ctrl.close();
+      },
+      cancel() { cancelled = true; },
+    });
+    const bigStreamClient = new PoolRelayerClient('https://relayer.example', {
+      fetch: () => Promise.resolve(new Response(bigStream, { status: 200 })),
+    });
+    await expect(bigStreamClient.info()).rejects.toMatchObject({ code: 'RELAYER_ERROR' });
+    await expect(new PoolRelayerClient('https://relayer.example', {
+      fetch: () => Promise.resolve(new Response('x'.repeat(65 * 1024), { status: 200 })),
+    }).info()).rejects.toThrow(/too large/);
+    expect(cancelled).toBe(true);
+
+    const bigJson = JSON.stringify({ pad: 'a'.repeat(65 * 1024) });
+    const bigTextClient = new PoolRelayerClient('https://relayer.example', {
+      fetch: () => Promise.resolve({ status: 200, body: null, text: () => Promise.resolve(bigJson) }),
+    });
+    await expect(bigTextClient.info()).rejects.toThrow(/too large/);
+
+    // Live loopback HTTP 307 redirect refusal
+    let targetHits = 0;
+    const listen = async (srv: Server): Promise<string> => {
+      await new Promise<void>((resolve, reject) => {
+        srv.once('error', reject);
+        srv.listen(0, '127.0.0.1', () => { srv.off('error', reject); resolve(); });
+      });
+      const addr = srv.address();
+      if (addr === null || typeof addr === 'string') throw new Error('bad addr');
+      return `http://127.0.0.1:${String(addr.port)}`;
+    };
+    const close = async (srv: Server): Promise<void> => {
+      if (!srv.listening) return;
+      await new Promise<void>((resolve, reject) => {
+        srv.close((e) => { if (e !== undefined) reject(e); else resolve(); });
+        srv.closeAllConnections();
+      });
+    };
+    const target = createServer((_rq, rs) => { targetHits += 1; rs.end('{}'); });
+    let dest = '';
+    const source = createServer((_rq, rs) => { rs.writeHead(307, { Location: `${dest}/v1/info` }); rs.end(); });
+    try {
+      dest = await listen(target);
+      const origin = await listen(source);
+      await expect(new PoolRelayerClient(origin).info()).rejects.toMatchObject({ code: 'RELAYER_ERROR' });
+      expect(targetHits).toBe(0);
+    } finally {
+      await Promise.all([close(source), close(target)]);
+    }
+  });
+
+  it('SEC-05: recoverNotes computes nextIndex cleanly on empty and populated histories', () => {
+    const empty = new SyncedPool(CHAIN, POOL, 1n);
+    expect(recoverNotes(withTestSeed, empty, 5)).toEqual({ notes: [], nextIndex: 0 });
+
+    const s0 = deriveNoteSecrets(withTestSeed, CHAIN, POOL, 0);
+    const p0 = precommitment(s0);
+    const c0 = commitment(100n, 11n, p0);
+    const populated = new SyncedPool(CHAIN, POOL, 1n);
+    populated.append([depositEvt(c0, 1n, 0, 11n, 100n, p0)], 1n);
+    const rec = recoverNotes(withTestSeed, populated, 5);
+    expect(rec.nextIndex).toBe(1);
+    expect(rec.notes).toHaveLength(1);
   });
 });

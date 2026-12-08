@@ -345,3 +345,75 @@ it('BH-07 rejects null/bad worker messages, non-array expectedSignals, and null/
   assert.equal(checked.publicSignals[0], '1');
   assert.throws(() => readProveResult({ proof: proof(), publicSignals: signals(9) }, 'withdraw', signals(2)), code('BAD_PROOF'));
 });
+
+it('SEC-02 defaultLoader sends strict fetch policy and enforces 64 MiB download caps', async () => {
+  let seenInit: RequestInit | undefined;
+  vi.stubGlobal('fetch', (_input: RequestInfo | URL, init?: RequestInit) => {
+    seenInit = init;
+    return Promise.resolve(new Response(Uint8Array.of(1, 2, 3), { status: 200 }));
+  });
+  try {
+    assert.deepEqual(await defaultLoader('https://artifacts.example/w.wasm'), Uint8Array.of(1, 2, 3));
+    assert.equal(seenInit?.redirect, 'error');
+    assert.equal(seenInit?.credentials, 'omit');
+    assert.equal(seenInit?.referrerPolicy, 'no-referrer');
+    assert.equal(seenInit?.cache, 'no-store');
+
+    vi.stubGlobal('fetch', () => Promise.resolve(new Response(null, { status: 200, headers: { 'content-length': String(64 * 1024 * 1024 + 1) } })));
+    await assert.rejects(() => defaultLoader('https://artifacts.example/too-big-header.wasm'), code('ARTIFACT_LOAD'));
+
+    const oneMiB = new Uint8Array(1024 * 1024);
+    let cancelled = false;
+    let emitted = 0;
+    const stream = new ReadableStream<Uint8Array>({
+      pull(ctrl) {
+        if (emitted < 70) {
+          emitted += 1;
+          ctrl.enqueue(oneMiB);
+        } else {
+          ctrl.close();
+        }
+      },
+      cancel() { cancelled = true; },
+    });
+    vi.stubGlobal('fetch', () => Promise.resolve(new Response(stream, { status: 200 })));
+    await assert.rejects(() => defaultLoader('https://artifacts.example/too-big-stream.wasm'), code('ARTIFACT_LOAD'));
+    assert.equal(cancelled, true);
+
+    vi.stubGlobal('fetch', () => Promise.resolve({
+      ok: true,
+      redirected: false,
+      headers: new Headers(),
+      body: null,
+      arrayBuffer: () => Promise.resolve(new ArrayBuffer(4)),
+    } as unknown as Response));
+    assert.deepEqual(await defaultLoader('https://artifacts.example/nobody.wasm'), new Uint8Array(4));
+
+    vi.stubGlobal('fetch', () => Promise.resolve({
+      ok: true,
+      redirected: false,
+      headers: new Headers(),
+      body: null,
+      arrayBuffer: () => Promise.resolve(new ArrayBuffer(64 * 1024 * 1024 + 1)),
+    } as unknown as Response));
+    await assert.rejects(() => defaultLoader('https://artifacts.example/nobody-big.wasm'), code('ARTIFACT_LOAD'));
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it('SEC-05 snapshotArray reads length once on untrusted publicSignals Proxy', () => {
+  let lenReads = 0;
+  const sigProxy = new Proxy(signals(9), {
+    get(target, prop, recv) {
+      if (prop === 'length') {
+        lenReads += 1;
+        return lenReads === 1 ? 9 : 20;
+      }
+      return Reflect.get(target, prop, recv) as unknown;
+    },
+  });
+  const checked = readProveResult({ proof: proof(), publicSignals: sigProxy }, 'withdraw', signals(9));
+  assert.equal(lenReads, 1);
+  assert.equal(checked.publicSignals.length, 9);
+});
