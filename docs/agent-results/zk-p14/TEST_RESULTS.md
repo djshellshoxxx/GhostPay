@@ -125,3 +125,10 @@ Evidence labels distinguish execution contexts strictly:
 |---|---|---|---|
 | `npm test -w @ghostpay/pool-sdk && npm run lint -w @ghostpay/pool-sdk && npm run typecheck -w @ghostpay/pool-sdk` | `[UNIT/MOCK]` | PASS (exit 0) | 15 files, 256/256 passed (`recovery.adversarial.test.ts` 55/55 seeded tests with seeds `0x5eed0001..0x7e57f00d`, `session-isolation.test.ts` 3/3); 99.17% Stmts, 97.82% Branch, 99.20% Funcs, 99.82% Lines (`store.ts` 99.15%); lint/typecheck clean |
 | `npm test -w @ghostpay/secret-box && REQUIRE_CIRCUITS=1 npm test -w @ghostpay/pool-prover` | `[UNIT/MOCK]` | PASS (exit 0) | `@ghostpay/secret-box` 3 files 47/47 passed (98.85% Stmts); `@ghostpay/pool-prover` 7 files 194/194 passed (99.53% Stmts) |
+
+### ZK12 — Supported Exit/Withdrawal Flows & Leakage Disclosures (`d347dff0`)
+- **Changed Files:** `packages/pool-sdk/src/exits-disclosures.test.ts`.
+| Check / Command | Context Tag | Outcome | Details / Coverage |
+|---|---|---|---|
+| `npm run build -w @ghostpay/pool-sdk && npm test -w @ghostpay/pool-sdk && npm run lint -w @ghostpay/pool-sdk && npm run typecheck -w @ghostpay/pool-sdk` | `[UNIT/MOCK]` | PASS (exit 0) | 16 files, 260/260 passed (`exits-disclosures.test.ts` 4/4: `SP-EXIT`, `SP-PAY` `checkAnnouncement`, `SP-RQ` 4-signal witness & calldata, `LIMIT_IDS` N1–N9, zero `BANNED_COPY`); 99.17% Stmts, 97.82% Branch, 99.20% Funcs, 99.82% Lines |
+| `npm test -w @ghostpay/privacy-profiles && npm test -w @ghostpay/privacy-pipeline` | `[UNIT/MOCK]` | PASS (exit 0) | `@ghostpay/privacy-profiles` 15 files 556/556 passed (97.07% Stmts); `@ghostpay/privacy-pipeline` 12 files 747/747 passed (99.34% Stmts) |
