@@ -408,19 +408,24 @@ test('8. verify-tag.sh security hardening', async (t) => {
       spawnSync('git', ['-c', 'gpg.format=openpgp', '-c', 'gpg.program=gpg', '-c', `user.signingkey=${fpr}`, 'tag', '-s', 'v2.0.0', '-m', 'pgp', c2], { cwd: rdir, env: gEnv }).status,
       0,
     );
-    const marker = join(rdir, 'injected-marker');
-    const evilTmpParent = join(rdir, `x'$(touch ${marker})'y`);
+    const shortDir = mkdtempSync(join(tmpdir(), 'gp8-'));
+    const marker = join(shortDir, 'm');
+    const evilTmpParent = join(shortDir, `x'$(touch ${marker})'y`);
     mkdirSync(evilTmpParent, { recursive: true });
     const emptySigners = join(rdir, 'empty_signers');
     writeFileSync(emptySigners, '# empty\n');
-    const rPgp = spawnSync(VERIFY_TAG, ['--allowed-signers', emptySigners, '--pgp-keys', pgpAsc, 'v2.0.0', c2], {
-      cwd: rdir,
-      env: { ...gitEnv, TMPDIR: evilTmpParent },
-      encoding: 'utf8',
-    });
-    spawnSync('gpgconf', ['--kill', 'gpg-agent'], { env: gEnv });
-    assert.equal(existsSync(marker), false, 'TMPDIR metacharacters executed shell commands via trap');
-    assert.equal(rPgp.status, 0, `PGP verification should succeed safely with metacharacters in TMPDIR:\n${rPgp.stdout}${rPgp.stderr}`);
+    try {
+      const rPgp = spawnSync(VERIFY_TAG, ['--allowed-signers', emptySigners, '--pgp-keys', pgpAsc, 'v2.0.0', c2], {
+        cwd: rdir,
+        env: { ...gitEnv, TMPDIR: evilTmpParent },
+        encoding: 'utf8',
+      });
+      assert.equal(existsSync(marker), false, 'TMPDIR metacharacters executed shell commands via trap');
+      assert.equal(rPgp.status, 0, `PGP verification should succeed safely with metacharacters in TMPDIR:\n${rPgp.stdout}${rPgp.stderr}`);
+    } finally {
+      spawnSync('gpgconf', ['--kill', 'gpg-agent'], { env: gEnv });
+      rmSync(shortDir, { recursive: true, force: true });
+    }
   });
 });
 
