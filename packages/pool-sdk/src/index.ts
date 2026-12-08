@@ -32,7 +32,18 @@ export {
   parseAddress,
 } from './wire.js';
 export type { SnarkjsProof, WithdrawProofCalldata, WithdrawalWire, ProofWire } from './wire.js';
-export { sealNotes, openNotes, toRecord, restoreNotes, createPoolSeed, exportSeedEncrypted, importSeedEncrypted } from './store.js';
+export {
+  sealNotes,
+  openNotes,
+  toRecord,
+  restoreNotes,
+  createPoolSeed,
+  exportSeedEncrypted,
+  importSeedEncrypted,
+  MAX_NOTE_RECORDS,
+  MAX_NOTE_STORE_CHARS,
+  MAX_SEED_BYTES,
+} from './store.js';
 export type { NoteRecord } from './store.js';
 export { PoolRelayerClient } from './relayerClient.js';
 export type { RelayerInfo, RelayerQuote, FetchLike } from './relayerClient.js';

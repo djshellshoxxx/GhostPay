@@ -91,3 +91,11 @@ Evidence labels distinguish execution contexts strictly:
 | `REQUIRE_CIRCUITS=1 npm test -w @ghostpay/pool-circuits` | `[REAL-CIRCUIT]` | PASS (exit 0) | `node --test` 32/32 (`browser-proof-fixtures.test.mjs` + `browser-proof-acceptance.test.mjs`) + Vitest 9 files, 164/164 passed (`proof-boundary.security-acceptance.test.ts` 76/76 real Groth16 boundary & calldata/wire roundtrip checks); 100% Stmts/Branch/Funcs/Lines |
 | `sha256sum -c packages/pool-circuits/scripts/browser-proof-pins.sha256` | `[REAL-CIRCUIT]` | PASS (exit 0) | 15/15 pinned circuit/vkey/verifier/vector/harness files verified OK |
 | `npm run lint -w @ghostpay/pool-prover -w @ghostpay/pool-circuits && npm run typecheck -w @ghostpay/pool-prover -w @ghostpay/pool-circuits` | `[UNIT/MOCK]` | PASS (exit 0) | Zero ESLint or TypeScript errors |
+
+### ZK08 — Shielded Note Encryption & Lifecycle (`42266862`)
+- **Changed Files:** `packages/pool-sdk/src/{store.ts,index.ts,store.test.ts,fixtures.testutil.ts}`, `packages/pool-sdk/DEVIATIONS.md` (note 15).
+| Check / Command | Context Tag | Outcome | Details / Coverage |
+|---|---|---|---|
+| TDD RED `npx -w @ghostpay/pool-sdk vitest run src/store.test.ts` | `[UNIT/MOCK]` | EXPECTED FAIL (exit 1) | 44 failed / 12 passed prior to `store.ts` hardening (`Buffer` global reliance, unvalidated record/seed lengths & scrypt cost bounds) |
+| `npm run build -w @ghostpay/pool-sdk && npm test -w @ghostpay/pool-sdk` | `[UNIT/MOCK]` | PASS (exit 0) | 11 files, 191/191 passed (`store.test.ts` 56/56 including Buffer-less browser archive roundtrip & 16..64-byte seeds); 98.37% Stmts, 96.60% Branch, 99.19% Funcs, 100% Lines |
+| `npm run lint -w @ghostpay/pool-sdk && npm run typecheck -w @ghostpay/pool-sdk` | `[UNIT/MOCK]` | PASS (exit 0) | Zero ESLint or TypeScript errors |
