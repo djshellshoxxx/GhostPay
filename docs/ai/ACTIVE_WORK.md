@@ -8,7 +8,7 @@ Owned checkpoint paths: `docs/agent-results/independent-audit/**` (exclusively o
 - `packages/core-crypto/src/{stealth,metadata,secret,negative.test,audit-regressions.test}.ts`
 - `packages/payer-sponsor/src/sponsor/{service,http,workerB.test,audit-regressions.test}.ts`
 - `packages/relayer-guard/src/{breaker,breaker.run-validated.test}.ts` (excludes `limiter.ts`, `index.ts` owned by #218)
-- `packages/pool-relayer/src/{service,audit-regressions.test}.ts`
+- `packages/pool-relayer/src/{service,service.test,audit-regressions.test}.ts`
 - `packages/net-transport/src/{request,settings,profiles,audit-regressions.test}.ts`
 - `packages/scan-source/src/{quorum,validate,quorum.audit-regressions.test}.ts`
 - `packages/pir-two-server/src/{client,http,audit-regressions.test}.ts`

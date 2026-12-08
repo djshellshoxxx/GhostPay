@@ -9,8 +9,8 @@ Status legend: `OPEN` (confirmed unowned, queued), `FIXED` (fix committed + test
 ## Summary by Severity
 
 - **P0**: 0 confirmed unowned (note: pre-existing open P0/structural items `PINNED_POLICY_DEPLOYMENTS = {}` and policy counterfactual deployability remain documented in `docs/audits/fund-recovery-register-20261203.md`).
-- **P1**: 9 unowned findings (6 FIXED, 3 OPEN; plus 1 owned finding in `packages/payment-uri/src/addresses.ts` tracked under PR #846).
-- **P2**: 18 unowned findings (5 FIXED, 13 OPEN; plus 2 owned findings in `packages/payment-uri` / `packages/tx-review` tracked under PR #845 / #846).
+- **P1**: 9 unowned findings (7 FIXED, 2 OPEN; plus 1 owned finding in `packages/payment-uri/src/addresses.ts` tracked under PR #846).
+- **P2**: 18 unowned findings (6 FIXED, 12 OPEN; plus 2 owned findings in `packages/payment-uri` / `packages/tx-review` tracked under PR #845 / #846).
 - **P3**: 21 unowned findings (2 FIXED, 19 OPEN) + 1 owned finding (`packages/i18n/src/format.ts`).
 
 ---
@@ -25,7 +25,7 @@ Status legend: `OPEN` (confirmed unowned, queued), `FIXED` (fix committed + test
 | AUD-P1-04 | FIXED (`0010ff69`) | UNOWNED | `packages/btc-payjoin/src/transport/v1-http.ts:87,108-138,157-163` | Timed-out `openReceiverSession` entries are spliced out of `queue` and skipped in `poll()`, preventing post-timeout UTXO disclosure. |
 | AUD-P1-05 | FIXED (`153634d6`) | UNOWNED | `packages/core-crypto/src/stealth.ts:65-67,165-167,219-222`, `secret.ts:85-89,119-122,150-158` | Added `Uint8Array` & `isScalarBytes` checks in `checkAnnouncement`, `deriveStealthSecret`, `unsafeRevealSecret`, `parseCompressedPoint`, and guarded `parseAnnouncement` against nullish inputs. |
 | AUD-P1-06 | FIXED (`638b8f1c`) | UNOWNED | `packages/payer-sponsor/src/sponsor/service.ts:524-579` | `SponsorService.execute` acquires `{ validated: true }` breaker permit and atomically reserves worst-case gas in `LossBudget` inside `inLane`, settling on timeout/revert and releasing otherwise. |
-| AUD-P1-07 | OPEN | UNOWNED | `packages/relayer-guard/src/breaker.ts:183-185`, `packages/pool-relayer/src/service.ts:261,268,297-324` | `PoolRelayerService.relayAdmitted` uses `breaker.run` without `{ validated: true }` (half-open wedge), skips `LossBudget` on `receipt_timeout`, and lacks `reserve()` across concurrent chain lanes. |
+| AUD-P1-07 | FIXED (`426c7cf7`) | UNOWNED | `packages/relayer-guard/src/breaker.ts:184-186`, `packages/pool-relayer/src/service.ts:276-343` | Added `AcquireOptions` to `GuardedBreaker.run`; `PoolRelayerService.relayAdmitted` passes `{ validated: true }`, atomically reserves worst-case loss before broadcast, and settles on `receipt_timeout`. |
 | AUD-P1-08 | OPEN | UNOWNED | `packages/net-transport/src/request.ts:79-85`, `settings.ts:167` | `postOverTunnel` omits `host: bare` in `tls.connect` (IP-literal URLs fall back to `'localhost'` identity check); `validateRpcMode` quorum check allows duplicate hosts in >=3 URLs or trailing-dot hostnames. |
 | AUD-P1-09 | OPEN | UNOWNED | `packages/scan-source/src/quorum.ts:23-43` | `createQuorumSource` lacks `assertTestnetChainId`, allows single-source coverage shrink to `[]` without error, and uses case-sensitive head hashes (`best` head pinned by existing stress test; documented). |
 | AUD-P1-OWN-01 | BLOCKED-OWNED | OWNED (PR #846) | `packages/payment-uri/src/addresses.ts:89-105` | `parseBtcAddress` splits `hrp` at first `1` without asserting `dec.prefix === hrp`. |
@@ -41,7 +41,7 @@ Status legend: `OPEN` (confirmed unowned, queued), `FIXED` (fix committed + test
 | AUD-P2-03 | FIXED (`0010ff69`) | UNOWNED | `packages/btc-payjoin/src/receiver/contribute.ts:68,70,113-114`, `checks.ts:113`, `sender/checks.ts:135-136,201` | Validated `additionalFeeOutputIndex` as non-negative integer and rejected non-finite/negative fee rates with `PayjoinError('uri_invalid')`. |
 | AUD-P2-04 | FIXED (`638b8f1c`) | UNOWNED | `packages/payer-sponsor/src/sponsor/http.ts:117-177` | `startHttpServer` enforces `Content-Length` pre-check and streaming chunk limit with immediate `413 BODY_TOO_LARGE`, socket destroy on flush, and HTTP timeouts. |
 | AUD-P2-05 | FIXED (`638b8f1c`) | UNOWNED | `packages/payer-sponsor/src/sponsor/service.ts:464-465` | `checkUserOp` uses `decodeRouterPay(req.routerCalldata).stealth` instead of raw hex slicing, mapping short calldata to `PAYLOAD_MISMATCH`. |
-| AUD-P2-06 | OPEN | UNOWNED | `packages/pool-relayer/src/service.ts:107,248-259,288,293` | `probeTimeoutMs` equals `receiptTimeoutMs`; `gasPrice`/`deadline` stale across queue wait; throwing `verifier` returns `500`. |
+| AUD-P2-06 | FIXED (`426c7cf7`) | UNOWNED | `packages/pool-relayer/src/service.ts:107-108,259-274` | `probeTimeoutMs` defaults to `receiptTimeoutMs + 60_000`; `liveGasPrice`/`liveTs` re-validated inside `this.lane`; throwing `verifyProof` maps to `400 invalid_proof`. |
 | AUD-P2-07 | OPEN | UNOWNED | `apps/relayer/src/metrics.ts:101,108-119` | `Metrics.render` interleaves `integers`/`histograms` series across `Map` insertion order, violating Prometheus exposition rules. |
 | AUD-P2-08 | OPEN | UNOWNED | `packages/pir-two-server/src/client.ts:53-57,80-117`, `http.ts:23-45,59` | Trailing-dot DNS bypasses `operatorKey`; `createHttpLink` accepts creds/query/hash; `http.ts` crashes on bad `req.url` and hangs `readBody` on aborted socket. |
 | AUD-P2-09 | OPEN | UNOWNED | `apps/web/src/lib/useInvoiceDraft.ts:39-57,87-102` | Async `resume()` race can resurrect deleted/other-seller draft; `slot`/`session` change misses full state reset. |
