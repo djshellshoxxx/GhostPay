@@ -28,11 +28,13 @@ export function satsToBtc(sats: bigint): string {
 
 /** @internal BIP-21 decimal BTC string to sats. */
 export function btcToSats(s: string): bigint {
-  const m = /^(\d{1,8})(?:\.(\d{1,8}))?$/.exec(s);
+  const m = /^(0|[1-9]\d{0,7})(?:\.(\d{1,8}))?$/.exec(s);
   if (m === null) fail('uri_invalid');
   const whole = BigInt(m[1] as string);
   const frac = BigInt((m[2] ?? '').padEnd(8, '0') || '0');
-  return whole * 100_000_000n + frac;
+  const sats = whole * 100_000_000n + frac;
+  if (sats <= 0n || sats > 2_100_000_000_000_000n) fail('uri_invalid');
+  return sats;
 }
 
 function isLoopback(host: string): boolean {
@@ -163,7 +165,7 @@ export function buildPayjoinUri(p: PayjoinUri): string {
  */
 export function parsePayjoinUri(uri: string, network: BtcNetwork, nowSeconds?: number): PayjoinUri {
   assertNetwork(network);
-  if (typeof uri !== 'string' || uri.length === 0 || uri.length > MAX_URI) fail('uri_invalid');
+  if (typeof uri !== 'string' || uri.length === 0 || uri.length > MAX_URI || uri.includes('#')) fail('uri_invalid');
   const m = /^bitcoin:([^?]+)(?:\?(.*))?$/i.exec(uri);
   if (m === null) fail('uri_invalid');
   const address = m[1] as string;
@@ -184,6 +186,7 @@ export function parsePayjoinUri(uri: string, network: BtcNetwork, nowSeconds?: n
     if (seen.has(k)) fail('uri_invalid', 'duplicate parameter');
     seen.set(k, v);
   }
+  if (seen.has('pj') && seen.has('req-pj')) fail('uri_invalid', 'duplicate pj parameter');
   const hasPj = seen.has('pj') || seen.has('req-pj');
   if (seen.has('sp') && hasPj) fail('uri_conflict');
   const pj = seen.get('pj') ?? seen.get('req-pj');
