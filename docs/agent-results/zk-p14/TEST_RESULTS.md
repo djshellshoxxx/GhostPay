@@ -118,3 +118,10 @@ Evidence labels distinguish execution contexts strictly:
 | `npm run build -w @ghostpay/pool-relayer && npm test -w @ghostpay/pool-relayer` | `[UNIT/MOCK]` | PASS (exit 0) | 7 unit files, 48/48 passed (`fees.test.ts` 2/2; `e2e.anvil.test.ts` 6 skipped without `REQUIRE_POOL_E2E`); 97.65% Stmts, 95.78% Branch, 96.59% Funcs, 100% Lines |
 | `npm run lint -w @ghostpay/pool-sdk -w @ghostpay/pool-relayer && npm run typecheck -w @ghostpay/pool-sdk -w @ghostpay/pool-relayer` | `[UNIT/MOCK]` | PASS (exit 0) | Zero ESLint or TypeScript errors |
 | `forge test --root packages/pool-contracts --match-contract "GhostPayShieldedPoolTest\|DepositWithPermitTest"` | `[CONTRACT-EVM]` | PASS (exit 0) | 2 suites, 47/47 passed (`DepositWithPermitTest` 9/9, `GhostPayShieldedPoolTest` 38/38) |
+
+### ZK11 — Recovery, Backup & Session Isolation (`3d3a0e38`)
+- **Changed Files:** `packages/pool-sdk/src/{recovery.adversarial.test.ts,session-isolation.test.ts}`.
+| Check / Command | Context Tag | Outcome | Details / Coverage |
+|---|---|---|---|
+| `npm test -w @ghostpay/pool-sdk && npm run lint -w @ghostpay/pool-sdk && npm run typecheck -w @ghostpay/pool-sdk` | `[UNIT/MOCK]` | PASS (exit 0) | 15 files, 256/256 passed (`recovery.adversarial.test.ts` 55/55 seeded tests with seeds `0x5eed0001..0x7e57f00d`, `session-isolation.test.ts` 3/3); 99.17% Stmts, 97.82% Branch, 99.20% Funcs, 99.82% Lines (`store.ts` 99.15%); lint/typecheck clean |
+| `npm test -w @ghostpay/secret-box && REQUIRE_CIRCUITS=1 npm test -w @ghostpay/pool-prover` | `[UNIT/MOCK]` | PASS (exit 0) | `@ghostpay/secret-box` 3 files 47/47 passed (98.85% Stmts); `@ghostpay/pool-prover` 7 files 194/194 passed (99.53% Stmts) |
