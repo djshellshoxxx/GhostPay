@@ -16,7 +16,7 @@ that the app supplies; none existed. Not claimed by #831, #861 (tests only) or #
 - `src/durableRegistry.ts`: `DurableReceiptIssuanceRegistry(store, namespace)` over `AtomicRecordStore`
   (`get`, `compareAndSwap`). Success needs a won swap plus an exact read-back. Records it did not write (corrupt,
   other type, unknown schema version) are never overwritten and block both kinds. Bounded retries on lost races.
-  Keys: salted hash of (namespace, address). Values: `v1:issued` or `v1:exported`. Nothing logged.
+  Keys: domain-separated, not secret, hash of (namespace, address): the store MUST be encrypted vault storage, else keys allow address-membership tests. Values: `v1:issued` or `v1:exported`. Nothing logged.
 - `src/testutil/faultStore.testutil.ts`: fault-injecting store (lost ack, interrupted write, quota, dropped write,
   garbage read, non-boolean answer, yields for interleaving). Test-only.
 - Tests: `durableRegistry.test.ts` (unit), `durableRegistry.fuzz.test.ts` (seeded model-based fuzz, invariants I1-I6
@@ -35,6 +35,10 @@ GHOSTPAY_P12_FUZZ_REPLAY=<seed>:<case> npx vitest run src/durableRegistry.fuzz.t
 Seeds are `0x5d120001 + i` for `i` in `0..SEEDS-1`. No failing seed has occurred. Mutants removed one at a time (no
 read-back, dropped-write trust, ignored swap result, missing opposite-kind check) were each caught by the fuzz or unit
 tests.
+
+Review (independent, read-only, on fa18c2a3): APPROVE; findings on key secrecy wording, namespace stability, a vacuous
+test, `get` null contract and timeouts addressed in the follow-up commit. Namespace MUST be stable across restore.
+Fuzz evidence: 100000 cases, 20 seeds, 0 failures, on fa18c2a3.
 
 ## Still open (app side, unchanged from DESIGN.md section 7)
 

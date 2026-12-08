@@ -81,18 +81,6 @@ describe('DurableReceiptIssuanceRegistry isolation and privacy', () => {
     expect(key).not.toContain('acct-secret-name');
     expect(value).toBe('v1:issued');
   });
-
-  it('binds the namespace at construction: a later account switch cannot redirect an in-flight call', async () => {
-    const s = new FaultStore();
-    let account = 'acct-1';
-    const r = new DurableReceiptIssuanceRegistry(s, account);
-    s.yields = () => 3;
-    const p = r.markIssued(A);
-    account = 'acct-2';
-    expect(await p).toBe('recorded');
-    expect(await reg(s, account).markExported(A)).toBe('recorded');
-    expect(await reg(s, 'acct-1').markExported(A)).toBe('already-issued');
-  });
 });
 
 describe('DurableReceiptIssuanceRegistry atomicity and recovery', () => {
@@ -206,6 +194,7 @@ describe('DurableReceiptIssuanceRegistry input validation', () => {
       [s, ''],
       [s, 'x'.repeat(257)],
       [s, 5],
+      [s, '\ud800'],
       [s, undefined],
     ];
     for (const [store, ns] of bad) {

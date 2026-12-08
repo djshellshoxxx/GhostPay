@@ -316,10 +316,11 @@ over an app-supplied `AtomicRecordStore` (`get`, `compareAndSwap(key, expected|n
 durable before it resolves, for example the vault's IndexedDB compare-and-swap adapter). A mark resolves `recorded` only
 after the swap succeeds and a read-back returns the exact record, so a lost acknowledgement is retried idempotently and a
 store that drops a write fails closed (`REGISTRY_UNAVAILABLE`). A record it did not write (corrupt, other type, unknown
-schema version) is never overwritten and blocks both kinds for that address. Keys are salted hashes of (namespace,
+schema version) is never overwritten and blocks both kinds for that address. Keys are domain-separated (not secret) hashes of (namespace,
 address) under `ghostpay/sd/receipt-registry/v1/`; values are the fixed labels `v1:issued` and `v1:exported`. `namespace`
-is the account/vault scope and is fixed at construction. The caller must still back the store with encrypted vault
-storage and close the per-device, backfill and encoding residuals below; this class does not.
+is the account/vault scope, fixed at construction, and MUST be stable across restore (derive it from the seed identity):
+a new namespace starts empty and resets the exclusion. Because keys are guessable hashes and values reveal the kind, the caller must keep the store in encrypted vault
+storage; `get` must resolve `null` for absent keys; store timeouts are the app's job. The caller must also close the per-device, backfill and encoding residuals below; this class does not.
 
 **Residuals the app must close before mounting (from review R-D2):**
 

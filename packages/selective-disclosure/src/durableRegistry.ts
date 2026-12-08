@@ -11,9 +11,13 @@
  * - Any record this code did not write (corrupt, wrong type, unknown schema version) is `REGISTRY_UNAVAILABLE`.
  *   It is never replaced, because replacing it could re-allow the opposite disclosure.
  *
- * Storage keys are salted hashes of (namespace, stealth address), so no address is written in the clear, and values
- * hold only a fixed kind label. Nothing is logged. `namespace` is the account/vault scope: it is fixed at construction,
- * so an account switch while a call is in flight cannot redirect that call to another account's marks.
+ * Storage keys are domain-separated SHA-256 hashes of (namespace, stealth address). They are NOT secret: the tag is
+ * public and a guessable namespace lets anyone who can read the key space test candidate addresses for membership, and
+ * the value label reveals issued vs exported. The app MUST keep keys and values in encrypted vault storage. Nothing is
+ * logged. `namespace` is the account/vault scope and is fixed at construction. It MUST be stable across backup, restore
+ * and reload (derive it from the seed identity, not a random per-device id): marks are per namespace, so a new
+ * namespace starts empty and silently resets the issued/exported exclusion. A store call that never settles leaves the
+ * mark pending (fail closed for the caller); the app owns any timeout.
  */
 import { utf8ToBytes } from '@noble/hashes/utils.js';
 import { taggedSha256, toHex } from './encoding.js';
@@ -25,7 +29,10 @@ import {
 } from './exportGuard.js';
 import { SelectiveDisclosureError, type HexString } from './types.js';
 
-/** Minimal atomic, durable record store. `compareAndSwap` MUST be one atomic transaction and durable before it resolves. */
+/**
+ * Minimal atomic, durable record store. `compareAndSwap` MUST be one atomic transaction and durable before it resolves.
+ * `get` MUST resolve `null` (not `undefined`) for an absent key; anything else non-matching fails closed.
+ */
 export interface AtomicRecordStore {
   get(key: string): Promise<string | null>;
   /** Sets `key` to `next` only when its current value equals `expected` (`null` = absent). Resolves true when it wrote. */
@@ -38,6 +45,7 @@ const RECORD_ISSUED = 'v1:issued';
 const RECORD_EXPORTED = 'v1:exported';
 const MAX_NAMESPACE_LENGTH = 256;
 const MAX_ATTEMPTS = 4;
+const LONE_SURROGATE_RE = /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/;
 
 type Kind = 'issued' | 'exported';
 const RECORD: Record<Kind, string> = { issued: RECORD_ISSUED, exported: RECORD_EXPORTED };
@@ -58,7 +66,8 @@ export class DurableReceiptIssuanceRegistry implements ReceiptIssuanceRegistry {
       typeof store.compareAndSwap !== 'function' ||
       typeof namespace !== 'string' ||
       namespace.length === 0 ||
-      namespace.length > MAX_NAMESPACE_LENGTH
+      namespace.length > MAX_NAMESPACE_LENGTH ||
+      LONE_SURROGATE_RE.test(namespace)
     ) {
       throw new SelectiveDisclosureError('BAD_INPUT');
     }
