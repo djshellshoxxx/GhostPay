@@ -9,6 +9,7 @@ import { decodeMetaAddress, publicKeyOf, type StealthKeySet } from './keys.js';
 import { randomScalar, type RandomSource } from './rng.js';
 import {
   CURVE_ORDER,
+  isScalarBytes,
   parseCompressedPoint,
   unsafeRevealSecret,
   wrapSecret,
@@ -62,6 +63,7 @@ interface ParsedAnnouncement {
 
 /** @internal Strict announcement parse; throws INVALID_ANNOUNCEMENT-class errors. */
 function parseAnnouncement(a: PublicAnnouncement): ParsedAnnouncement {
+  if (a === null || typeof a !== 'object') fail('INVALID_ANNOUNCEMENT');
   if (a.schemeId !== undefined && a.schemeId !== 1n) fail('INVALID_ANNOUNCEMENT');
   const address = assertAddress(a.stealthAddress, 'INVALID_ANNOUNCEMENT');
   const ephemeral = parseCompressedPoint(strictHexToBytes(a.ephemeralPublicKey, 'INVALID_ANNOUNCEMENT'));
@@ -161,6 +163,7 @@ export function checkAnnouncement(
   options: CheckAnnouncementOptions = {},
 ): AnnouncementCheck {
   const spend = parseCompressedPoint(spendingPublicKey);
+  if (!isScalarBytes(viewingSecret)) fail('INVALID_SCALAR');
   let parsed: ParsedAnnouncement;
   try {
     parsed = parseAnnouncement(announcement);
@@ -214,6 +217,9 @@ export function deriveStealthSecret(
   keys: Pick<StealthKeySet, 'viewingSecret' | 'spendingSecret'>,
   options: CheckAnnouncementOptions = {},
 ): SecretScalar {
+  if (keys === null || typeof keys !== 'object' || !isScalarBytes(keys.viewingSecret) || !isScalarBytes(keys.spendingSecret)) {
+    fail('INVALID_SCALAR');
+  }
   const parsed = parseAnnouncement(announcement);
   const { tag, h } = sharedHash(keys.viewingSecret, parsed.ephemeral);
   if (options.ignoreViewTag !== true && tag !== parsed.viewTag) fail('VIEW_TAG_MISMATCH');
