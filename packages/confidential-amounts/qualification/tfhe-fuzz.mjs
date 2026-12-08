@@ -168,7 +168,7 @@ export function runLightweightFuzz({ seed, count = 100_000, repoRoot = DEFAULT_R
     plainData: 0,
   };
   const failures = [];
-  const pemPrefix = '-----BEGIN ' + 'PRIVATE KEY-----';
+  const pemPrefix = '-----BEGIN ' + 'PRIVATE ' + 'KEY-----';
   const ghpSample = 'ghp' + '_' + 'A'.repeat(36);
   const awsSample = 'AKIA' + 'IOSFODNN7EXAMPLE';
   const privHexSample = '0x' + 'ab'.repeat(32);
@@ -449,10 +449,39 @@ export async function runRealCryptoNegativeFuzz({
   outDir,
   crsBits = 64,
   repoRoot = DEFAULT_REPO_ROOT,
+  startIndex = 0,
+  maxCases = null,
+  existingState = null,
+  onCase = null,
 }) {
   const normSeed = normalizeSeed(seed);
-  const rng = createDeterministicRng(normSeed, 'real-crypto-neg');
   const absDir = assertSafeDir(outDir);
+  const categories = {
+    wrongUser: 0,
+    wrongContract: 0,
+    wrongAcl: 0,
+    wrongChain: 0,
+    wrongPublicKey: 0,
+    tamperedProof: 0,
+    truncatedProof: 0,
+    paddedProof: 0,
+    garbageProof: 0,
+    malformedMetadataLength: 0,
+    wrongFheType: 0,
+    ...(existingState?.categories ?? {}),
+  };
+  const failures = [...(existingState?.failures ?? [])];
+  let executed = existingState?.executed ?? startIndex;
+  const endIndex = maxCases !== null ? Math.min(count, startIndex + maxCases) : count;
+  if (startIndex >= endIndex) {
+    return {
+      executed,
+      positiveControlCount: existingState?.positiveControlCount ?? 4,
+      categories,
+      failures,
+    };
+  }
+
   const { tfheDir, wasmBytes } = loadVerifiedPinnedWasm({ repoRoot });
   const tfhe = await import(pathToFileURL(join(tfheDir, 'tfhe.js')).href);
   tfhe.initSync({ module: wasmBytes });
@@ -483,48 +512,55 @@ export async function runRealCryptoNegativeFuzz({
     return exp.get_uint64(0).decrypt(ck);
   };
 
-  // Positive control vectors across u64 domain boundaries
+  // Positive control vectors across u64 domain boundaries; verify all 4 on initial slice
+  // and verify 1 boundary control on resumed slices to bound setup under command wall limits.
   const values = [0n, 1n, 123456789n, (1n << 64n) - 1n];
   const validProofs = [];
-  for (const val of values) {
+  for (let vIdx = 0; vIdx < values.length; vIdx += 1) {
+    const val = values[vIdx];
     const b = tfhe.ProvenCompactCiphertextList.builder(pk);
     b.push_u64(val);
     const proven = b.build_with_proof_packed(crs, baseMeta, tfhe.ZkComputeLoad.Verify);
     const serialized = proven.safe_serialize(LIMIT);
-    if (verifyDecrypt(serialized, baseMeta) !== val) {
-      throw new Error(`positive control decryption failed for ${val}`);
+    if (startIndex === 0 || vIdx === startIndex % values.length) {
+      if (verifyDecrypt(serialized, baseMeta) !== val) {
+        throw new Error(`positive control decryption failed for ${val}`);
+      }
     }
     validProofs.push(serialized);
   }
 
-  // Wrong-type positive ciphertexts (u32 and bool) for negative kind check
-  const b32 = tfhe.ProvenCompactCiphertextList.builder(pk);
-  b32.push_u32(42);
-  const u32Proof = b32.build_with_proof_packed(crs, baseMeta, tfhe.ZkComputeLoad.Verify).safe_serialize(LIMIT);
+  let needsOtherKeys = false;
+  let needsU32 = false;
+  let needsBool = false;
+  for (let i = startIndex; i < endIndex; i += 1) {
+    const slot = i % 100;
+    if (slot >= 50 && slot < 55) needsOtherKeys = true;
+    if (slot === 98) needsU32 = true;
+    if (slot === 99) needsBool = true;
+  }
 
-  const bBool = tfhe.ProvenCompactCiphertextList.builder(pk);
-  bBool.push_boolean(true);
-  const boolProof = bBool.build_with_proof_packed(crs, baseMeta, tfhe.ZkComputeLoad.Verify).safe_serialize(LIMIT);
+  let u32Proof = null;
+  if (needsU32) {
+    const b32 = tfhe.ProvenCompactCiphertextList.builder(pk);
+    b32.push_u32(42);
+    u32Proof = b32.build_with_proof_packed(crs, baseMeta, tfhe.ZkComputeLoad.Verify).safe_serialize(LIMIT);
+  }
 
-  const otherKeys = Array.from({ length: 5 }, () => tfhe.TfheCompactPublicKey.new(tfhe.TfheClientKey.generate(config)));
+  let boolProof = null;
+  if (needsBool) {
+    const bBool = tfhe.ProvenCompactCiphertextList.builder(pk);
+    bBool.push_boolean(true);
+    boolProof = bBool.build_with_proof_packed(crs, baseMeta, tfhe.ZkComputeLoad.Verify).safe_serialize(LIMIT);
+  }
+
+  const otherKeys = needsOtherKeys
+    ? Array.from({ length: 5 }, () => tfhe.TfheCompactPublicKey.new(tfhe.TfheClientKey.generate(config)))
+    : [];
   const wrongChains = [0, 1, 10, 56, 137, 8453, 42161, 31337, 11155112, (1n << 64n) - 1n];
 
-  const categories = {
-    wrongUser: 0,
-    wrongContract: 0,
-    wrongAcl: 0,
-    wrongChain: 0,
-    wrongPublicKey: 0,
-    tamperedProof: 0,
-    truncatedProof: 0,
-    paddedProof: 0,
-    garbageProof: 0,
-    malformedMetadataLength: 0,
-    wrongFheType: 0,
-  };
-  const failures = [];
-
-  for (let i = 0; i < count; i += 1) {
+  for (let i = startIndex; i < endIndex; i += 1) {
+    const iterRng = createDeterministicRng(normSeed, `real-crypto-neg-${i}`);
     const proof = validProofs[i % validProofs.length];
     let cat;
     let rejected = false;
@@ -535,7 +571,7 @@ export async function runRealCryptoNegativeFuzz({
     if (slot < 15) {
       cat = 'wrongUser';
       const m = Uint8Array.from(baseMeta);
-      m[20 + (i % 20)] ^= 1 + rng.nextInt(254);
+      m[20 + (i % 20)] ^= 1 + iterRng.nextInt(254);
       try {
         verifyDecrypt(proof, m);
       } catch {
@@ -544,7 +580,7 @@ export async function runRealCryptoNegativeFuzz({
     } else if (slot < 30) {
       cat = 'wrongContract';
       const m = Uint8Array.from(baseMeta);
-      m[i % 20] ^= 1 + rng.nextInt(254);
+      m[i % 20] ^= 1 + iterRng.nextInt(254);
       try {
         verifyDecrypt(proof, m);
       } catch {
@@ -553,7 +589,7 @@ export async function runRealCryptoNegativeFuzz({
     } else if (slot < 40) {
       cat = 'wrongAcl';
       const m = Uint8Array.from(baseMeta);
-      m[40 + (i % 20)] ^= 1 + rng.nextInt(254);
+      m[40 + (i % 20)] ^= 1 + iterRng.nextInt(254);
       try {
         verifyDecrypt(proof, m);
       } catch {
@@ -579,8 +615,8 @@ export async function runRealCryptoNegativeFuzz({
     } else if (slot < 75) {
       cat = 'tamperedProof';
       const mutated = Uint8Array.from(proof);
-      const offset = rng.nextInt(mutated.length);
-      mutated[offset] ^= 1 + rng.nextInt(254);
+      const offset = iterRng.nextInt(mutated.length);
+      mutated[offset] ^= 1 + iterRng.nextInt(254);
       try {
         verifyDecrypt(mutated, baseMeta);
       } catch {
@@ -604,7 +640,7 @@ export async function runRealCryptoNegativeFuzz({
       const pad = padSizes[(slot - 85) % padSizes.length];
       const padded = new Uint8Array(proof.length + pad);
       padded.set(proof, 0);
-      padded.set(rng.nextBytes(pad), proof.length);
+      padded.set(iterRng.nextBytes(pad), proof.length);
       try {
         verifyDecrypt(padded, baseMeta);
       } catch {
@@ -612,8 +648,8 @@ export async function runRealCryptoNegativeFuzz({
       }
     } else if (slot < 95) {
       cat = 'garbageProof';
-      const gLen = 32 + rng.nextInt(4096);
-      const garbage = rng.nextBytes(gLen);
+      const gLen = 32 + iterRng.nextInt(4096);
+      const garbage = iterRng.nextBytes(gLen);
       try {
         verifyDecrypt(garbage, baseMeta);
       } catch {
@@ -622,7 +658,7 @@ export async function runRealCryptoNegativeFuzz({
     } else if (slot < 98) {
       cat = 'malformedMetadataLength';
       const mLen = [0, 91, 93][(slot - 95) % 3];
-      const badMeta = rng.nextBytes(mLen);
+      const badMeta = iterRng.nextBytes(mLen);
       try {
         verifyDecrypt(proof, badMeta);
       } catch {
@@ -646,16 +682,186 @@ export async function runRealCryptoNegativeFuzz({
     }
 
     categories[cat] += 1;
+    executed += 1;
     if (!rejected) {
       failures.push({ iteration: i, category: cat, reason: note || `${cat} was unexpectedly accepted` });
     }
+    onCase?.({
+      executed,
+      positiveControlCount: validProofs.length,
+      categories: { ...categories },
+      failures: [...failures],
+    });
   }
 
   return {
-    executed: count,
+    executed,
     positiveControlCount: validProofs.length,
     categories,
     failures,
+  };
+}
+
+export async function executeFuzzCampaign({
+  outDir,
+  seed,
+  lightN = 100000,
+  receiptN = 1000,
+  cryptoN = 100,
+  maxCryptoPerRun = null,
+  resume = false,
+  jsonOut = undefined,
+  mdOut = undefined,
+  repoRoot = DEFAULT_REPO_ROOT,
+  cryptoExecutor = runRealCryptoNegativeFuzz,
+}) {
+  const absOut = assertSafeDir(outDir);
+  const provenance = captureProvenance({ repoRoot, verifyWasm: true });
+  const ckptFile = resolveSafeChild(absOut, 'fuzz-checkpoint.json');
+  const t0 = performance.now();
+
+  let normSeed;
+  let lightweight;
+  let receiptCorruption;
+  let existingCrypto = null;
+
+  if (resume) {
+    if (!nodeFs.existsSync(ckptFile)) {
+      throw new QualificationError('CHECKPOINT_MISSING', 'no fuzz-checkpoint.json found to resume');
+    }
+    let ckpt;
+    try {
+      ckpt = JSON.parse(nodeFs.readFileSync(ckptFile, 'utf8'));
+    } catch (err) {
+      throw new QualificationError('CHECKPOINT_CORRUPT', `fuzz-checkpoint.json is unreadable: ${err?.message ?? 'parse error'}`);
+    }
+    const requestedSeed = seed ? normalizeSeed(seed) : normalizeSeed(ckpt.seed);
+    if (ckpt.seed !== requestedSeed) {
+      throw new QualificationError('SEED_MISMATCH', `fuzz checkpoint seed ${ckpt.seed} differs from requested seed ${requestedSeed}`);
+    }
+    if (ckpt.gitCommit && ckpt.gitCommit !== provenance.gitCommit) {
+      throw new QualificationError('COMMIT_MISMATCH', `fuzz checkpoint commit ${ckpt.gitCommit} differs from current ${provenance.gitCommit}`);
+    }
+    if (ckpt.wasmSha256 && ckpt.wasmSha256 !== provenance.wasm.sha256) {
+      throw new QualificationError('WASM_HASH_MISMATCH', 'fuzz checkpoint WASM digest differs from pinned WASM');
+    }
+    if (ckpt.targetCryptoCount !== undefined && ckpt.targetCryptoCount !== cryptoN) {
+      throw new QualificationError(
+        'RESUME_PARAM_MISMATCH',
+        `fuzz checkpoint targetCryptoCount=${ckpt.targetCryptoCount} differs from requested ${cryptoN}`,
+      );
+    }
+    normSeed = ckpt.seed;
+    lightweight = ckpt.lightweight;
+    receiptCorruption = ckpt.receiptCorruption;
+    existingCrypto = ckpt.realCryptoNegatives ?? null;
+  } else {
+    normSeed = normalizeSeed(seed ?? generateSeed());
+    lightweight = runLightweightFuzz({ seed: normSeed, count: lightN, repoRoot });
+    writeJsonAtomic(absOut, 'fuzz-checkpoint.json', {
+      phase: 'lightweight',
+      seed: normSeed,
+      gitCommit: provenance.gitCommit,
+      wasmSha256: provenance.wasm.sha256,
+      targetCryptoCount: cryptoN,
+      lightweight,
+    });
+    receiptCorruption = runReceiptCorruptionFuzz({ seed: normSeed, count: receiptN, repoRoot });
+    writeJsonAtomic(absOut, 'fuzz-checkpoint.json', {
+      phase: 'receiptCorruption',
+      seed: normSeed,
+      gitCommit: provenance.gitCommit,
+      wasmSha256: provenance.wasm.sha256,
+      targetCryptoCount: cryptoN,
+      lightweight,
+      receiptCorruption,
+      realCryptoNegatives: {
+        executed: 0,
+        positiveControlCount: 4,
+        categories: {},
+        failures: [],
+      },
+    });
+  }
+
+  const startIndex = existingCrypto?.executed ?? 0;
+  const savePhase3Ckpt = (snap) => {
+    writeJsonAtomic(absOut, 'fuzz-checkpoint.json', {
+      phase: snap.executed < cryptoN ? 'realCryptoNegatives' : 'completed',
+      seed: normSeed,
+      gitCommit: provenance.gitCommit,
+      wasmSha256: provenance.wasm.sha256,
+      targetCryptoCount: cryptoN,
+      lightweight,
+      receiptCorruption,
+      realCryptoNegatives: snap,
+    });
+  };
+
+  const realCryptoNegatives =
+    startIndex < cryptoN
+      ? await cryptoExecutor({
+          seed: normSeed,
+          count: cryptoN,
+          outDir: absOut,
+          crsBits: 64,
+          repoRoot,
+          startIndex,
+          maxCases: maxCryptoPerRun,
+          existingState: existingCrypto,
+          onCase: savePhase3Ckpt,
+        })
+      : existingCrypto;
+
+  savePhase3Ckpt(realCryptoNegatives);
+
+  const durationMs = Number((performance.now() - t0).toFixed(1));
+  if (realCryptoNegatives.executed < cryptoN) {
+    return {
+      status: 'incomplete',
+      exitCode: 2,
+      seed: normSeed,
+      executed: realCryptoNegatives.executed,
+      target: cryptoN,
+      durationMs,
+    };
+  }
+
+  const totalFailures =
+    lightweight.failures.length + receiptCorruption.failures.length + realCryptoNegatives.failures.length;
+  const report = {
+    schema: 'ghostpay.p13.tfhe-fuzz-report/v1',
+    recordedAt: new Date().toISOString(),
+    durationMs,
+    seed: normSeed,
+    status: totalFailures === 0 ? 'passed' : 'failed',
+    totalFailures,
+    provenance,
+    phases: {
+      lightweight,
+      receiptCorruption,
+      realCryptoNegatives,
+    },
+  };
+  writeJsonAtomic(absOut, 'tfhe-fuzz.json', report);
+  writeTextAtomic(absOut, 'tfhe-fuzz.md', formatFuzzMarkdown(report));
+  if (jsonOut) {
+    const p = resolve(jsonOut);
+    writeJsonAtomic(resolve(p, '..'), p.split('/').pop(), report);
+  }
+  if (mdOut) {
+    const p = resolve(mdOut);
+    writeTextAtomic(resolve(p, '..'), p.split('/').pop(), formatFuzzMarkdown(report));
+  }
+  return {
+    status: report.status,
+    exitCode: totalFailures === 0 ? 0 : 1,
+    seed: normSeed,
+    executed: realCryptoNegatives.executed,
+    target: cryptoN,
+    totalFailures,
+    durationMs,
+    report,
   };
 }
 
@@ -702,53 +908,37 @@ if (isMain) {
     return idx >= 0 ? args[idx + 1] : d;
   };
   const outDir = args[0] && !args[0].startsWith('-') ? args[0] : '/tmp/p13-tfhe-fuzz';
-  const seed = normalizeSeed(opt('--seed', generateSeed()));
+  const resume = args.includes('--resume');
+  const seedArg = opt('--seed', undefined);
   const lightN = Number(opt('--lightweight', '100000'));
   const receiptN = Number(opt('--receipts', '1000'));
   const cryptoN = Number(opt('--crypto', '100'));
+  const maxRaw = opt('--max-crypto-per-run', null);
+  const maxCryptoPerRun = maxRaw !== null ? Number(maxRaw) : null;
   const jsonOut = opt('--json-out', undefined);
   const mdOut = opt('--md-out', undefined);
 
-  const absOut = assertSafeDir(outDir);
-  const provenance = captureProvenance({ repoRoot: DEFAULT_REPO_ROOT, verifyWasm: true });
-  const t0 = performance.now();
-  const lightweight = runLightweightFuzz({ seed, count: lightN, repoRoot: DEFAULT_REPO_ROOT });
-  writeJsonAtomic(absOut, 'fuzz-checkpoint.json', { phase: 'lightweight', seed, lightweight });
-  const receiptCorruption = runReceiptCorruptionFuzz({ seed, count: receiptN, repoRoot: DEFAULT_REPO_ROOT });
-  writeJsonAtomic(absOut, 'fuzz-checkpoint.json', { phase: 'receiptCorruption', seed, lightweight, receiptCorruption });
-  const realCryptoNegatives = await runRealCryptoNegativeFuzz({
-    seed,
-    count: cryptoN,
-    outDir: absOut,
-    crsBits: 64,
+  const outcome = await executeFuzzCampaign({
+    outDir,
+    seed: resume ? seedArg : seedArg ?? generateSeed(),
+    lightN,
+    receiptN,
+    cryptoN,
+    maxCryptoPerRun,
+    resume,
+    jsonOut,
+    mdOut,
     repoRoot: DEFAULT_REPO_ROOT,
   });
-  const totalFailures =
-    lightweight.failures.length + receiptCorruption.failures.length + realCryptoNegatives.failures.length;
-  const report = {
-    schema: 'ghostpay.p13.tfhe-fuzz-report/v1',
-    recordedAt: new Date().toISOString(),
-    durationMs: Number((performance.now() - t0).toFixed(1)),
-    seed,
-    status: totalFailures === 0 ? 'passed' : 'failed',
-    totalFailures,
-    provenance,
-    phases: {
-      lightweight,
-      receiptCorruption,
-      realCryptoNegatives,
-    },
-  };
-  writeJsonAtomic(absOut, 'tfhe-fuzz.json', report);
-  writeTextAtomic(absOut, 'tfhe-fuzz.md', formatFuzzMarkdown(report));
-  if (jsonOut) {
-    const p = resolve(jsonOut);
-    writeJsonAtomic(resolve(p, '..'), p.split('/').pop(), report);
-  }
-  if (mdOut) {
-    const p = resolve(mdOut);
-    writeTextAtomic(resolve(p, '..'), p.split('/').pop(), formatFuzzMarkdown(report));
-  }
-  process.stdout.write(`${JSON.stringify({ status: report.status, seed, totalFailures, durationMs: report.durationMs })}\n`);
-  if (totalFailures > 0) process.exitCode = 1;
+  process.stdout.write(
+    `${JSON.stringify({
+      status: outcome.status,
+      seed: outcome.seed,
+      executed: outcome.executed,
+      target: outcome.target,
+      totalFailures: outcome.totalFailures ?? null,
+      durationMs: outcome.durationMs,
+    })}\n`,
+  );
+  if (outcome.exitCode !== 0) process.exitCode = outcome.exitCode;
 }

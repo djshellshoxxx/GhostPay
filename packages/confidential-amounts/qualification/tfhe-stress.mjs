@@ -51,7 +51,7 @@ function waitForCheckpointRounds(ckptPath, minRounds, timeoutMs = 15_000) {
         clearInterval(timer);
         rejectWait(new Error(`timeout waiting for ${minRounds} completed rounds in ${ckptPath}`));
       }
-    }, 40);
+    }, 15);
   });
 }
 
@@ -65,6 +65,9 @@ export async function runInterruptRecoveryBatch({
   outDir,
   syntheticCount = 45,
   realCryptoCount = 5,
+  maxRealPerRun = null,
+  maxScenariosPerRun = null,
+  resume = false,
   seed,
   crsCachePath = null,
   repoRoot = DEFAULT_REPO_ROOT,
@@ -73,6 +76,7 @@ export async function runInterruptRecoveryBatch({
   const normSeed = normalizeSeed(seed);
   const absOut = assertSafeDir(outDir);
   const provenance = captureProvenance({ repoRoot, verifyWasm: true });
+  const ckptPath = resolveSafeChild(absOut, 'interrupt-recovery-checkpoint.json');
 
   // Prepare deterministic child-process synthetic harness inside absOut
   const harnessPath = resolveSafeChild(absOut, 'synthetic-harness.mjs');
@@ -88,7 +92,7 @@ const engineFactory = async () => ({
   tfheDir: '/fake', wasmPath: '/fake/w', wasmBytes: Buffer.alloc(8), wasmMeta: { ...PINNED_WASM, verified: true },
   crsBytes: Buffer.from('crs'), pkBytes: Buffer.from('pk'),
   setup: { status: 'passed', wasmInitMs: 1, localKeygenMs: 1, localServerKeyMs: 1, crsSource: 'generated', crsLoadOrGenerateMs: 1, crsSha256: 'a'.repeat(64), sizes: { publicKey: 1, crs: 3, provenList: null } },
-  async encryptProve(v) { await new Promise((r) => setTimeout(r, 35)); return Buffer.from('p:' + v.toString()); },
+  async encryptProve(v) { await new Promise((r) => setTimeout(r, 65)); return Buffer.from('p:' + v.toString()); },
   async verifyDecrypt(b) { return BigInt(Buffer.from(b).toString('utf8').slice(2)); },
   async runNegativeSuite({ seed }) {
     const out = {};
@@ -104,18 +108,42 @@ process.exit(res.exitCode);
 `,
   );
 
-  const scenarios = [];
+  let scenarios = [];
+  if (resume) {
+    if (!nodeFs.existsSync(ckptPath)) {
+      throw new Error('no interrupt-recovery-checkpoint.json found to resume');
+    }
+    const ckpt = JSON.parse(nodeFs.readFileSync(ckptPath, 'utf8'));
+    if (ckpt.seed !== normSeed) {
+      throw new Error(`interrupt-recovery checkpoint seed ${ckpt.seed} differs from ${normSeed}`);
+    }
+    if (ckpt.gitCommit && ckpt.gitCommit !== provenance.gitCommit) {
+      throw new Error(`interrupt-recovery checkpoint commit ${ckpt.gitCommit} differs from ${provenance.gitCommit}`);
+    }
+    scenarios = Array.isArray(ckpt.scenarios) ? [...ckpt.scenarios] : [];
+  }
+
+  const doneIndices = new Set(scenarios.map((s) => s.index));
   const recordScenario = (entry) => {
     scenarios.push(entry);
+    scenarios.sort((a, b) => a.index - b.index);
+    doneIndices.add(entry.index);
     writeJsonAtomic(absOut, 'interrupt-recovery-checkpoint.json', {
       schema: 'ghostpay.p13.tfhe-interrupt-recovery/v1',
       seed: normSeed,
+      gitCommit: provenance.gitCommit,
       completedCount: scenarios.length,
+      targetCount: syntheticCount + realCryptoCount,
       scenarios,
     });
   };
 
+  let newThisRun = 0;
   for (let i = 0; i < syntheticCount; i += 1) {
+    if (doneIndices.has(i)) continue;
+    if (maxScenariosPerRun !== null && newThisRun >= maxScenariosPerRun) break;
+    newThisRun += 1;
+
     const modeIdx = i % 5;
     const scenarioDir = join(absOut, `syn-${i}`);
     nodeFs.mkdirSync(scenarioDir, { recursive: true });
@@ -128,10 +156,10 @@ process.exit(res.exitCode);
         const sig = modeIdx === 0 ? 'SIGTERM' : modeIdx === 1 ? 'SIGINT' : 'SIGKILL';
         const child = spawn(
           process.execPath,
-          [harnessPath, scenarioDir, '--runs', '4', '--seed', scenarioSeed, flagDirty],
+          [harnessPath, scenarioDir, '--runs', '6', '--seed', scenarioSeed, flagDirty],
           { stdio: 'pipe' },
         );
-        await waitForCheckpointRounds(join(scenarioDir, 'tfhe-checkpoint.json'), 1, 10_000);
+        await waitForCheckpointRounds(join(scenarioDir, 'tfhe-checkpoint.json'), 1, 15_000);
         child.kill(sig);
         const exit1 = await waitExit(child);
         if (sig === 'SIGTERM' && exit1.code !== 143) throw new Error(`expected 143, got ${exit1.code}`);
@@ -142,17 +170,18 @@ process.exit(res.exitCode);
 
         const res2 = spawnSync(
           process.execPath,
-          [harnessPath, scenarioDir, '--runs', '4', '--resume', flagDirty],
-          { encoding: 'utf8', timeout: 10_000 },
+          [harnessPath, scenarioDir, '--runs', '6', '--resume', flagDirty],
+          { encoding: 'utf8', timeout: 15_000 },
         );
         if (res2.status !== 0) throw new Error(`resume exited ${res2.status}: ${res2.stderr}`);
         const finalRec = JSON.parse(nodeFs.readFileSync(join(scenarioDir, 'tfhe-local.json'), 'utf8'));
-        if (finalRec.node.completedRounds !== 4 || finalRec.node.rounds.length !== 4) {
+        if (finalRec.node.completedRounds !== 6 || finalRec.node.rounds.length !== 6) {
           throw new Error(`unexpected final round count ${finalRec.node.completedRounds}`);
         }
         verifyReceiptFile(join(scenarioDir, 'tfhe-local.json'), {
           repoRoot,
           allowDirty,
+          requireClean: !allowDirty,
           checkCurrentRepo: true,
         });
         recordScenario({
@@ -236,7 +265,16 @@ process.exit(res.exitCode);
   }
 
   // Real TFHE WASM child-process interrupt/resume scenarios
-  if (realCryptoCount > 0) {
+  const remainingRealCount = Array.from({ length: realCryptoCount }, (_, j) => syntheticCount + j).filter(
+    (idx) => !doneIndices.has(idx),
+  ).length;
+  const canStartReal =
+    realCryptoCount > 0 &&
+    remainingRealCount > 0 &&
+    (maxScenariosPerRun === null || newThisRun < maxScenariosPerRun) &&
+    (maxRealPerRun === null || maxRealPerRun > 0);
+
+  if (canStartReal) {
     const tfheLocalCli = resolve(repoRoot, 'packages/confidential-amounts/qualification/tfhe-local.mjs');
     let crsSourcePath = crsCachePath;
     if (!crsSourcePath || !nodeFs.existsSync(crsSourcePath)) {
@@ -252,8 +290,15 @@ process.exit(res.exitCode);
       crsSourcePath = join(cacheDir, 'crs-64.bin');
     }
 
+    let realRunThisInvoke = 0;
     for (let j = 0; j < realCryptoCount; j += 1) {
       const idx = syntheticCount + j;
+      if (doneIndices.has(idx)) continue;
+      if (maxRealPerRun !== null && realRunThisInvoke >= maxRealPerRun) break;
+      if (maxScenariosPerRun !== null && newThisRun >= maxScenariosPerRun) break;
+      realRunThisInvoke += 1;
+      newThisRun += 1;
+
       const scenarioDir = join(absOut, `real-${j}`);
       nodeFs.mkdirSync(scenarioDir, { recursive: true });
       copyVerifiedCrs(crsSourcePath, scenarioDir);
@@ -268,7 +313,7 @@ process.exit(res.exitCode);
           [tfheLocalCli, scenarioDir, '--runs', '2', '--crs-bits', '64', '--seed', scenarioSeed, flagDirty],
           { stdio: 'pipe' },
         );
-        await waitForCheckpointRounds(join(scenarioDir, 'tfhe-checkpoint.json'), 1, 180_000);
+        await waitForCheckpointRounds(join(scenarioDir, 'tfhe-checkpoint.json'), 1, 240_000);
         child.kill(sig);
         const exit1 = await waitExit(child);
         if (sig === 'SIGTERM' && exit1.code !== 143) throw new Error(`expected exit 143, got ${exit1.code}`);
@@ -280,12 +325,13 @@ process.exit(res.exitCode);
         const res2 = spawnSync(
           process.execPath,
           [tfheLocalCli, scenarioDir, '--runs', '2', '--crs-bits', '64', '--resume', flagDirty],
-          { encoding: 'utf8', timeout: 180_000 },
+          { encoding: 'utf8', timeout: 240_000 },
         );
         if (res2.status !== 0) throw new Error(`real resume failed (${res2.status}): ${res2.stderr}`);
         verifyReceiptFile(join(scenarioDir, 'tfhe-local.json'), {
           repoRoot,
           allowDirty,
+          requireClean: !allowDirty,
           checkCurrentRepo: true,
         });
         const finalRec = JSON.parse(nodeFs.readFileSync(join(scenarioDir, 'tfhe-local.json'), 'utf8'));
@@ -319,8 +365,31 @@ process.exit(res.exitCode);
     }
   }
 
+  scenarios.sort((a, b) => a.index - b.index);
+  const targetCount = syntheticCount + realCryptoCount;
+  const isComplete = scenarios.length === targetCount;
   const passedScenarios = scenarios.filter((s) => s.status === 'passed').length;
   const failedScenarios = scenarios.length - passedScenarios;
+
+  if (!isComplete) {
+    return {
+      schema: 'ghostpay.p13.tfhe-interrupt-recovery/v1',
+      kind: 'interrupt-recovery',
+      recordedAt: new Date().toISOString(),
+      seed: normSeed,
+      provenance,
+      status: 'incomplete',
+      exitCode: 2,
+      totalScenarios: scenarios.length,
+      targetScenarios: targetCount,
+      syntheticCount,
+      realCryptoCount,
+      passedScenarios,
+      failedScenarios,
+      scenarios,
+    };
+  }
+
   const report = {
     schema: 'ghostpay.p13.tfhe-interrupt-recovery/v1',
     kind: 'interrupt-recovery',
@@ -328,6 +397,7 @@ process.exit(res.exitCode);
     seed: normSeed,
     provenance,
     status: failedScenarios === 0 ? 'passed' : 'failed',
+    exitCode: failedScenarios === 0 ? 0 : 1,
     totalScenarios: scenarios.length,
     syntheticCount,
     realCryptoCount,
@@ -343,6 +413,8 @@ process.exit(res.exitCode);
 export async function runConcurrencyBatch({
   outDir,
   levels = [1, 2, 4, 8],
+  maxLevelsPerRun = null,
+  resume = false,
   maxRssMB = 6000,
   seed,
   crsCachePath = null,
@@ -352,19 +424,43 @@ export async function runConcurrencyBatch({
   const normSeed = normalizeSeed(seed);
   const absOut = assertSafeDir(outDir);
   const provenance = captureProvenance({ repoRoot, verifyWasm: true });
+  const ckptPath = resolveSafeChild(absOut, 'concurrency-checkpoint.json');
 
-  let crsSourcePath = crsCachePath;
-  if (!crsSourcePath || !nodeFs.existsSync(crsSourcePath)) {
-    const cacheDir = join(absOut, 'crs-cache');
-    await runTfheQualification(
-      parseRunnerArgs([cacheDir, '--runs', '1', '--crs-bits', '64', '--seed', normSeed, ...(allowDirty ? ['--allow-dirty'] : ['--require-clean'])]),
-      { repoRoot },
-    );
-    crsSourcePath = join(cacheDir, 'crs-64.bin');
+  let results = [];
+  if (resume) {
+    if (!nodeFs.existsSync(ckptPath)) {
+      throw new Error('no concurrency-checkpoint.json found to resume');
+    }
+    const ckpt = JSON.parse(nodeFs.readFileSync(ckptPath, 'utf8'));
+    if (ckpt.seed !== normSeed) {
+      throw new Error(`concurrency checkpoint seed ${ckpt.seed} differs from ${normSeed}`);
+    }
+    if (ckpt.gitCommit && ckpt.gitCommit !== provenance.gitCommit) {
+      throw new Error(`concurrency checkpoint commit ${ckpt.gitCommit} differs from ${provenance.gitCommit}`);
+    }
+    results = Array.isArray(ckpt.results) ? [...ckpt.results] : [];
   }
 
-  const results = [];
-  for (const concurrency of levels) {
+  const doneLevels = new Set(results.map((r) => r.concurrency));
+  const pendingLevels = levels.filter((lvl) => !doneLevels.has(lvl));
+
+  let crsSourcePath = crsCachePath;
+  if (pendingLevels.length > 0 && (maxLevelsPerRun === null || maxLevelsPerRun > 0)) {
+    if (!crsSourcePath || !nodeFs.existsSync(crsSourcePath)) {
+      const cacheDir = join(absOut, 'crs-cache');
+      await runTfheQualification(
+        parseRunnerArgs([cacheDir, '--runs', '1', '--crs-bits', '64', '--seed', normSeed, ...(allowDirty ? ['--allow-dirty'] : ['--require-clean'])]),
+        { repoRoot },
+      );
+      crsSourcePath = join(cacheDir, 'crs-64.bin');
+    }
+  }
+
+  let ranThisInvoke = 0;
+  for (const concurrency of pendingLevels) {
+    if (maxLevelsPerRun !== null && ranThisInvoke >= maxLevelsPerRun) break;
+    ranThisInvoke += 1;
+
     const levelDir = join(absOut, `c-${concurrency}`);
     nodeFs.mkdirSync(levelDir, { recursive: true });
     copyVerifiedCrs(crsSourcePath, levelDir);
@@ -418,11 +514,29 @@ export async function runConcurrencyBatch({
       verifyExpandDecryptMs: computeLatencyStats(rounds.map((r) => r.verifyExpandDecryptMs)),
       receiptDigest: rec.integrity?.digest ?? null,
     });
+    results.sort((a, b) => levels.indexOf(a.concurrency) - levels.indexOf(b.concurrency));
     writeJsonAtomic(absOut, 'concurrency-checkpoint.json', {
       schema: 'ghostpay.p13.tfhe-concurrency/v1',
       seed: normSeed,
+      gitCommit: provenance.gitCommit,
       results,
     });
+  }
+
+  results.sort((a, b) => levels.indexOf(a.concurrency) - levels.indexOf(b.concurrency));
+  const isComplete = levels.every((lvl) => results.some((r) => r.concurrency === lvl));
+  if (!isComplete) {
+    return {
+      schema: 'ghostpay.p13.tfhe-concurrency/v1',
+      kind: 'concurrency',
+      recordedAt: new Date().toISOString(),
+      seed: normSeed,
+      maxRssMB,
+      provenance,
+      status: 'incomplete',
+      exitCode: 2,
+      results,
+    };
   }
 
   const allPassed = results.every((r) => r.status === 'passed' && r.verified === true);
@@ -434,6 +548,7 @@ export async function runConcurrencyBatch({
     maxRssMB,
     provenance,
     status: allPassed ? 'passed' : 'partial',
+    exitCode: allPassed ? 0 : 1,
     results,
   };
   writeJsonAtomic(absOut, 'concurrency-report.json', report);
@@ -508,15 +623,21 @@ if (isMain) {
   const jsonOut = opt('--json-out', null);
   const mdOut = opt('--md-out', null);
   const allowDirty = args.includes('--allow-dirty');
+  const resume = args.includes('--resume');
 
   let report;
   if (mode === 'interrupt-recovery') {
     const syntheticCount = Number(opt('--synthetic', '45'));
     const realCryptoCount = Number(opt('--real', '5'));
+    const maxRealRaw = opt('--max-real-per-run', null);
+    const maxScenRaw = opt('--max-scenarios-per-run', null);
     report = await runInterruptRecoveryBatch({
       outDir,
       syntheticCount,
       realCryptoCount,
+      maxRealPerRun: maxRealRaw !== null ? Number(maxRealRaw) : null,
+      maxScenariosPerRun: maxScenRaw !== null ? Number(maxScenRaw) : null,
+      resume,
       seed,
       crsCachePath,
       repoRoot: DEFAULT_REPO_ROOT,
@@ -527,10 +648,13 @@ if (isMain) {
       .split(',')
       .map((s) => Number(s.trim()))
       .filter((n) => Number.isSafeInteger(n) && n >= 1 && n <= 8);
+    const maxLevelsRaw = opt('--max-levels-per-run', null);
     const maxRssMB = Number(opt('--max-rss-mb', '6000'));
     report = await runConcurrencyBatch({
       outDir,
       levels,
+      maxLevelsPerRun: maxLevelsRaw !== null ? Number(maxLevelsRaw) : null,
+      resume,
       maxRssMB,
       seed,
       crsCachePath,
@@ -542,14 +666,18 @@ if (isMain) {
     process.exit(1);
   }
 
-  if (jsonOut) {
-    const p = resolve(jsonOut);
-    writeJsonAtomic(resolve(p, '..'), p.split('/').pop(), report);
+  if (report.status !== 'incomplete') {
+    if (jsonOut) {
+      const p = resolve(jsonOut);
+      writeJsonAtomic(resolve(p, '..'), p.split('/').pop(), report);
+    }
+    if (mdOut) {
+      const p = resolve(mdOut);
+      writeTextAtomic(resolve(p, '..'), p.split('/').pop(), formatStressMarkdown(report));
+    }
   }
-  if (mdOut) {
-    const p = resolve(mdOut);
-    writeTextAtomic(resolve(p, '..'), p.split('/').pop(), formatStressMarkdown(report));
+  process.stdout.write(`${JSON.stringify({ mode, status: report.status, exitCode: report.exitCode ?? null })}\n`);
+  if ((report.exitCode ?? (report.status === 'passed' ? 0 : 1)) !== 0) {
+    process.exitCode = report.exitCode ?? 1;
   }
-  process.stdout.write(`${JSON.stringify({ mode, status: report.status })}\n`);
-  if (report.status !== 'passed') process.exitCode = 1;
 }

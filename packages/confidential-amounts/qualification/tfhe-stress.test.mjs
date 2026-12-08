@@ -30,3 +30,37 @@ test('runInterruptRecoveryBatch executes bounded deterministic fault/resume scen
   const md = formatStressMarkdown(res);
   assert.match(md, /passed/);
 });
+
+test('runInterruptRecoveryBatch supports --resume without duplicating completed scenarios and returns incomplete exit status', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'p13-stress-resume-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const seed = '1123456789abcdef0123456789abcdef';
+
+  const partial = await runInterruptRecoveryBatch({
+    outDir: dir,
+    syntheticCount: 2,
+    realCryptoCount: 0,
+    maxScenariosPerRun: 1,
+    seed,
+    repoRoot: REPO_ROOT,
+  });
+  assert.equal(partial.status, 'incomplete');
+  assert.equal(partial.totalScenarios, 1);
+
+  const full = await runInterruptRecoveryBatch({
+    outDir: dir,
+    syntheticCount: 2,
+    realCryptoCount: 0,
+    maxScenariosPerRun: 5,
+    resume: true,
+    seed,
+    repoRoot: REPO_ROOT,
+  });
+  assert.equal(full.status, 'passed');
+  assert.equal(full.totalScenarios, 2);
+  assert.equal(full.passedScenarios, 2);
+  assert.deepEqual(
+    full.scenarios.map((s) => s.index),
+    [0, 1],
+  );
+});

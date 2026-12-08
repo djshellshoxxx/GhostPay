@@ -5,6 +5,7 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import {
+  executeFuzzCampaign,
   minimizeByteMutation,
   runLightweightFuzz,
   runReceiptCorruptionFuzz,
@@ -31,4 +32,87 @@ test('minimizeByteMutation shrinks failing payload to minimal prefix or change',
   const min = minimizeByteMutation(buf, (candidate) => candidate.length >= 4 && candidate[0] === 0xaa);
   assert.equal(min.length, 4);
   assert.equal(min[0], 0xaa);
+});
+
+test('executeFuzzCampaign supports bounded Phase 3 slices, --resume deduplication, and seed mismatch refusal', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'p13-fuzz-resume-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const jsonOut = join(dir, 'final.json');
+  const mdOut = join(dir, 'final.md');
+  const seed = '0123456789abcdef0123456789abcdef';
+
+  const seenIndices = [];
+  const fakeCryptoExecutor = async ({ count, startIndex = 0, maxCases = null, existingState = null, onCase = null }) => {
+    const end = maxCases !== null ? Math.min(count, startIndex + maxCases) : count;
+    const state = {
+      executed: existingState?.executed ?? startIndex,
+      positiveControlCount: 4,
+      categories: { ...(existingState?.categories ?? { wrongUser: 0 }) },
+      failures: [...(existingState?.failures ?? [])],
+    };
+    for (let i = startIndex; i < end; i += 1) {
+      seenIndices.push(i);
+      state.executed += 1;
+      state.categories.wrongUser = (state.categories.wrongUser ?? 0) + 1;
+      onCase?.({ ...state, categories: { ...state.categories }, failures: [...state.failures] });
+    }
+    return state;
+  };
+
+  const part1 = await executeFuzzCampaign({
+    outDir: dir,
+    seed,
+    lightN: 50,
+    receiptN: 10,
+    cryptoN: 5,
+    maxCryptoPerRun: 3,
+    resume: false,
+    jsonOut,
+    mdOut,
+    repoRoot: REPO_ROOT,
+    cryptoExecutor: fakeCryptoExecutor,
+  });
+  assert.equal(part1.exitCode, 2);
+  assert.equal(part1.status, 'incomplete');
+  assert.equal(existsSync(jsonOut), false);
+  const ckpt = JSON.parse(readFileSync(join(dir, 'fuzz-checkpoint.json'), 'utf8'));
+  assert.equal(ckpt.realCryptoNegatives.executed, 3);
+
+  await assert.rejects(
+    () =>
+      executeFuzzCampaign({
+        outDir: dir,
+        seed: 'f'.repeat(32),
+        lightN: 50,
+        receiptN: 10,
+        cryptoN: 5,
+        maxCryptoPerRun: 3,
+        resume: true,
+        repoRoot: REPO_ROOT,
+        cryptoExecutor: fakeCryptoExecutor,
+      }),
+    /seed/i,
+  );
+
+  const part2 = await executeFuzzCampaign({
+    outDir: dir,
+    seed,
+    lightN: 50,
+    receiptN: 10,
+    cryptoN: 5,
+    maxCryptoPerRun: 5,
+    resume: true,
+    jsonOut,
+    mdOut,
+    repoRoot: REPO_ROOT,
+    cryptoExecutor: fakeCryptoExecutor,
+  });
+  assert.equal(part2.exitCode, 0);
+  assert.equal(part2.status, 'passed');
+  assert.deepEqual(seenIndices, [0, 1, 2, 3, 4]);
+  assert.equal(existsSync(jsonOut), true);
+  assert.equal(existsSync(mdOut), true);
+  const finalReport = JSON.parse(readFileSync(jsonOut, 'utf8'));
+  assert.equal(finalReport.phases.realCryptoNegatives.executed, 5);
+  assert.equal(finalReport.phases.realCryptoNegatives.categories.wrongUser, 5);
 });

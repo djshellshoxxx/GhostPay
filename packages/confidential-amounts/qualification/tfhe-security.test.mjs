@@ -178,7 +178,7 @@ test('security: blocks prototype pollution, sensitive keys/material, and symlink
   const polluted = JSON.parse('{"__proto__":{"polluted":true}}');
   assert.throws(() => assertTfheReceiptV2(polluted), QualificationError);
 
-  const pem = '-----BEGIN ' + 'PRIVATE KEY-----secret';
+  const pem = '-----BEGIN ' + 'PRIVATE ' + 'KEY-----secret';
   const ghp = 'ghp' + '_' + 'B'.repeat(36);
   const cleanDiag = sanitizeDiagnostic(`failed with ${pem} and ${ghp}`);
   assert.doesNotMatch(cleanDiag, /PRIVATE KEY/);

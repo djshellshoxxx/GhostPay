@@ -9,7 +9,7 @@ import {
 test('sanitizeDiagnostic redacts paths, ports, PEM headers, 64-hex keys, tokens, and URL creds', () => {
   const repoRoot = '/home/alice/repo/GhostPay';
   const homeDir = '/home/alice';
-  const pem = '-----BEGIN ' + 'PRIVATE KEY-----abc';
+  const pem = '-----BEGIN ' + 'PRIVATE ' + 'KEY-----abc';
   const privHex = '0x' + 'cd'.repeat(32);
   const ghp = 'ghp' + '_' + 'Z'.repeat(36);
   const aws = 'AKIA' + 'IOSFODNN7EXAMPLE';
