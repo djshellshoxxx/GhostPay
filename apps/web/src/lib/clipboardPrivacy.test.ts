@@ -319,3 +319,97 @@ describe('confirmed wallet backups', () => {
     expect(c.write).toHaveBeenCalledExactlyOnceWith('address');
   });
 });
+
+describe('timed copy whose check was refused (unfocused tab, denied read)', () => {
+  // The unit environment is node: give the module a window that records capture listeners.
+  class FakeWindow extends EventTarget {
+    private readonly active = new Set<string>();
+    get listeners(): number { return this.active.size; }
+    override addEventListener(...a: Parameters<EventTarget['addEventListener']>): void { this.active.add(a[0]); super.addEventListener(...a); }
+    override removeEventListener(...a: Parameters<EventTarget['removeEventListener']>): void { this.active.delete(a[0]); super.removeEventListener(...a); }
+  }
+  function setup(): FakeWindow {
+    const w = new FakeWindow();
+    vi.stubGlobal('window', w);
+    vi.useFakeTimers();
+    return w;
+  }
+  afterEach(() => { cancelClipboardCleanup(); vi.unstubAllGlobals(); });
+  const refuse = (): DOMException => new DOMException('Document is not focused', 'NotAllowedError');
+
+  it('clears the unchanged copy once, at the next click, and then stops listening', async () => {
+    const w = setup();
+    const c = fakeClipboard();
+    await copyClipboardText('private', c.port, 30_000);
+    c.read.mockRejectedValueOnce(refuse());
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(c.value()).toBe('private');
+    w.dispatchEvent(new Event('click'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(c.value()).toBe('');
+    expect(w.listeners).toBe(0);
+  });
+
+  it('retries only once when the browser refuses again', async () => {
+    const w = setup();
+    const c = fakeClipboard();
+    await copyClipboardText('private', c.port, 30_000);
+    c.read.mockRejectedValue(refuse());
+    await vi.advanceTimersByTimeAsync(30_000);
+    w.dispatchEvent(new Event('keydown'));
+    await vi.advanceTimersByTimeAsync(0);
+    const reads = c.read.mock.calls.length;
+    w.dispatchEvent(new Event('click'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(c.read.mock.calls.length).toBe(reads);
+    expect(c.value()).toBe('private');
+    expect(w.listeners).toBe(0);
+  });
+
+  it('never clears content that changed while the check was refused', async () => {
+    const w = setup();
+    const c = fakeClipboard();
+    await copyClipboardText('private', c.port, 30_000);
+    c.read.mockRejectedValueOnce(refuse());
+    await vi.advanceTimersByTimeAsync(30_000);
+    c.overwrite('copied elsewhere');
+    w.dispatchEvent(new Event('click'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(c.value()).toBe('copied elsewhere');
+    expect(c.write.mock.calls).toEqual([['private']]);
+    expect(w.listeners).toBe(0);
+  });
+
+  it('a newer copy or a saved preference change revokes the pending retry', async () => {
+    const w = setup();
+    const c = fakeClipboard();
+    await copyClipboardText('first', c.port, 30_000);
+    c.read.mockRejectedValueOnce(refuse());
+    await vi.advanceTimersByTimeAsync(30_000);
+    await copyClipboardText('first', c.port, 0);
+    w.dispatchEvent(new Event('click'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(c.value()).toBe('first');
+
+    await copyClipboardText('second', c.port, 30_000);
+    c.read.mockRejectedValueOnce(refuse());
+    await vi.advanceTimersByTimeAsync(30_000);
+    cancelClipboardCleanup();
+    w.dispatchEvent(new Event('click'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(c.value()).toBe('second');
+    expect(w.listeners).toBe(0);
+  });
+
+  it('also retries a clear the browser refused after the text matched', async () => {
+    const w = setup();
+    const c = fakeClipboard();
+    await copyClipboardText('private', c.port, 30_000);
+    c.write.mockRejectedValueOnce(refuse());
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(c.value()).toBe('private');
+    w.dispatchEvent(new Event('click'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(c.value()).toBe('');
+  });
+});
