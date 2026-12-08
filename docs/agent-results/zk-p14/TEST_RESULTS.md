@@ -53,3 +53,12 @@ Evidence labels distinguish execution contexts strictly:
 | `npx -w @ghostpay/pool-circuits vitest run src/helpers.test.ts` | `[UNIT/MOCK]` | PASS (exit 0) | 1 file, 19/19 passed (LeanIMT vs `@zk-kit/lean-imt` sizes 1..40) |
 | `forge test --root packages/pool-contracts --match-test "test_rootHistoryWindow\|test_asp_"` | `[CONTRACT-EVM]` | PASS (exit 0) | 1 suite, 4/4 passed (`test_asp_graceBoundaries`, `test_asp_latestRootAccepted`, `test_asp_mismatches`, `test_rootHistoryWindow`) |
 | `forge test --root packages/pool-contracts --match-contract "PoseidonAndTreeTest\|GhostPayAssociationSetRegistryTest"` | `[CONTRACT-EVM]` | PASS (exit 0) | 2 suites, 9/9 passed (default profile: **10,000 fuzz runs** on `testFuzz_leanIMT_differential` & `testFuzz_publisherIsolation`) |
+
+### ZK04 — Circuit Constraints: Value Conservation & Range Checks (`529ec761`)
+- **Changed Files:** `packages/pool-circuits/test/circuit-constraints.test.ts`.
+| Check / Command | Context Tag | Outcome | Details / Coverage |
+|---|---|---|---|
+| `REQUIRE_CIRCUITS=1 npm test -w @ghostpay/pool-circuits` | `[REAL-CIRCUIT]` | PASS (exit 0) | 7 files, 85/85 tests passed (`circuit-constraints.test.ts` 2/2: wrap-around `withdrawnValue > existingValue`, `2^128` overflow on both existing & withdrawn, `MAX_VAL = 2^128-1` real Groth16 prove/verify, `>= SNARK_SCALAR_FIELD` rejection on all 9 signals, cross-proof `pi_a`/`pi_b`/`pi_c` splicing); 100% Stmts/Branch/Funcs/Lines |
+| `forge test --root packages/pool-contracts --match-contract RealProofTest` | `[CONTRACT-EVM]` | PASS (exit 0) | 1 suite, 7/7 tests passed (`test_verifierCheckField`, `test_realProof_tamperedSignalOrPointRejected`, `test_offCurvePointBurnsSubmitterGas`, `test_realWithdrawWithAsp`, `test_realRagequit`) |
+| `git diff --exit-code packages/pool-circuits/SHA256SUMS packages/pool-circuits/vkeys packages/pool-circuits/verifiers` | `[REAL-CIRCUIT]` | PASS (exit 0) | Deterministic circuit/key/verifier checksums byte-identical |
+| `npm run lint -w @ghostpay/pool-circuits && npm run typecheck -w @ghostpay/pool-circuits` | `[UNIT/MOCK]` | PASS (exit 0) | Zero ESLint or TypeScript errors |

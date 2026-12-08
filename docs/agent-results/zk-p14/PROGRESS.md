@@ -15,9 +15,9 @@ Status values: `NOT_STARTED` | `ACTIVE` | `IMPLEMENTED` | `TESTED` | `QUALIFIED`
 |---|---|---|---|---|---|---|
 | ZK01 | Protocol / threat model / existing implementation inventory | QUALIFIED | `a86e3285` | `17ec249a` | `17ec249a` | Phase 0 deterministic ceremony SHA256SUMS exact match; all 5 pool packages + Foundry + Anvil E2E baseline pass; 4 hard gates remain BLOCKED |
 | ZK02 | Commitment and nullifier correctness | QUALIFIED | `17ec249a` | `98f888c2` | `98f888c2` | Fixed `BUG-ZK02-01` (`assertField` in `poseidonT2/3/4`); 1,103+ real `CommitmentHasher` witness parity checks + HKDF zero-scalar retry + `SharedVectorsTest` pass |
-| ZK03 | Merkle membership and root validity | QUALIFIED | `98f888c2` | `zk03-checkpoint` | `zk03-checkpoint` | Hardened `SyncedPool.append` preflight (`#816`) + `RPC_BEHIND` (`fix/pool-sync-startup-lows-20261203`); `pool-sdk` 122/122 + 5 fuzz seeds + 10k Foundry differential `testFuzz_leanIMT_differential` pass |
-| ZK04 | Circuit constraints: value conservation and range checks | ACTIVE | `zk03-checkpoint` | — | — | Starting real-circuit constraint, wrap-around, `2^128` overflow, and public-signal canonical boundary tests |
-| ZK05 | Authorization, domain separation, replay protection | NOT_STARTED | — | — | — | — |
+| ZK03 | Merkle membership and root validity | QUALIFIED | `98f888c2` | `529ec761` | `529ec761` | Hardened `SyncedPool.append` preflight (`#816`) + `RPC_BEHIND` (`fix/pool-sync-startup-lows-20261203`); `pool-sdk` 122/122 + 5 fuzz seeds + 10k Foundry differential `testFuzz_leanIMT_differential` pass |
+| ZK04 | Circuit constraints: value conservation and range checks | QUALIFIED | `529ec761` | `zk04-checkpoint` | `zk04-checkpoint` | Real `Withdraw(32)` witness & Groth16 boundary suite (`circuit-constraints.test.ts`), `pool-circuits` 85/85 (100% cov), `RealProofTest` 7/7, `SHA256SUMS` unchanged |
+| ZK05 | Authorization, domain separation, replay protection | ACTIVE | `529ec761` | — | — | Starting SP-D2 ragequit/change-index guards in `pool-sdk/src/flows.ts` (`#816`/`#817`) + authorization/replay tests |
 | ZK06 | Real browser-compatible witness and proof generation | NOT_STARTED | — | — | — | — |
 | ZK07 | Real proof verification and artifact integrity | NOT_STARTED | — | — | — | — |
 | ZK08 | Shielded note encryption and lifecycle | NOT_STARTED | — | — | — | — |
