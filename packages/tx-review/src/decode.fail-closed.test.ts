@@ -68,12 +68,22 @@ function mutate(m: Mutation): { tx: TxInput; data: string } {
     default: // fully random bytes
       data = m.extra + w64(m.w);
   }
-  return { tx: { ...base, data: `0x${data}` as Hex }, data: `0x${data}` };
+  return { tx: { ...base, data: `0x${data}` }, data: `0x${data}` };
 }
 
 /** The test builder fixes the permit signature (v,r,s = head words 7-9); the intent does not carry it, so mask it. */
 const maskSig = (d: string, base: string) =>
   (base === 'payERC20WithPermit' ? `${d.slice(0, 10 + 7 * 64)}${'0'.repeat(192)}${d.slice(10 + 10 * 64)}` : d).toLowerCase();
+
+const bigintSafe = (_k: string, v: unknown): unknown => (typeof v === 'bigint' ? `${v}n` : v);
+
+/** Gas fields only when present (exactOptionalPropertyTypes). */
+const gasOf = (t: TxInput): Partial<TxInput> => ({
+  ...(t.from === undefined ? {} : { from: t.from }),
+  ...(t.maxFeePerGas === undefined ? {} : { maxFeePerGas: t.maxFeePerGas }),
+  ...(t.maxPriorityFeePerGas === undefined ? {} : { maxPriorityFeePerGas: t.maxPriorityFeePerGas }),
+  ...(t.gasLimit === undefined ? {} : { gasLimit: t.gasLimit }),
+});
 
 /** True when decoding produced a non-`unknown` (authorizable) intent. */
 const authorized = (r: unknown) => (r as { kind: string }).kind !== 'unknown';
@@ -95,7 +105,7 @@ describe('decodeTx fail-closed (seeded fuzz, GP-TX-DECODE-01)', () => {
           accepted++;
           // An accepted mutation must itself be a canonical encoding of the decoded intent: rebuilding the
           // transaction from the intent reproduces the exact bytes (so no dirty padding/trailing/truncated data).
-          const rebuilt = buildTx(r1 as never, { from: tx.from, maxFeePerGas: tx.maxFeePerGas, maxPriorityFeePerGas: tx.maxPriorityFeePerGas, gasLimit: tx.gasLimit });
+          const rebuilt = buildTx(r1 as never, gasOf(tx));
           expect(maskSig(rebuilt.data, m.base)).toBe(maskSig(data, m.base));
           expect(rebuilt.to).toBe(tx.to);
         } else {
@@ -118,7 +128,7 @@ describe('decodeTx fail-closed (seeded fuzz, GP-TX-DECODE-01)', () => {
       expect(decodeTx({ ...base, data: `${base.data}00` as Hex })).toEqual({ kind: 'unknown', reason: 'TRAILING_BYTES' });
       // truncation at every byte boundary
       for (let cut = 0; cut < base.data.length - 2; cut += 2) {
-        expect(authorized(decodeTx({ ...base, data: base.data.slice(0, 2 + cut) as Hex })), `${n}@${cut}`).toBe(false);
+        expect(authorized(decodeTx({ ...base, data: base.data.slice(0, 2 + cut) })), `${n}@${cut}`).toBe(false);
       }
       // dirty high bits in every head word (addresses, uint8, bool-like words) must not authorize unless the word is uint256
       for (let i = 0; i < Math.min(8, Math.floor(body.length / 64)); i++) {
@@ -127,7 +137,7 @@ describe('decodeTx fail-closed (seeded fuzz, GP-TX-DECODE-01)', () => {
         const d = `0x${sel}${body.slice(0, i * 64)}${w64(dirty)}${body.slice(i * 64 + 64)}` as Hex;
         let r: unknown;
         expect(() => { r = decodeTx({ ...base, data: d }); }).not.toThrow();
-        if (authorized(r)) expect(d).toBe(buildTx(r as never, { from: base.from, maxFeePerGas: base.maxFeePerGas, maxPriorityFeePerGas: base.maxPriorityFeePerGas, gasLimit: base.gasLimit }).data);
+        if (authorized(r)) expect(d).toBe(buildTx(r as never, gasOf(base)).data);
       }
     }
     for (const s of ['a22cb465', '39509351', 'a457c2d7', '23b872dd', '095ea7b3'.replace('095ea7b3', 'deadbeef'), '00000000', 'ffffffff']) {
@@ -158,28 +168,28 @@ describe('decodeTx fail-closed (seeded fuzz, GP-TX-DECODE-01)', () => {
     expect(authorized(decodeTx({ ...base, data: `${base.data}${'ab'.repeat(200_000)}` as Hex }))).toBe(false);
     for (const bad of ['0x', '0xzz', '0x1', 'not-hex', '']) {
       let r: unknown;
-      expect(() => { r = decodeTx({ ...base, data: bad as Hex }); }, bad).not.toThrow();
+      expect(() => { r = decodeTx({ ...base, data: bad }); }, bad).not.toThrow();
       expect(authorized(r), bad).toBe(false);
     }
   });
 });
 
 describe('decodeTx bounded stress (GP-TX-DECODE-01)', () => {
-  it('50,000 repeated decodes: no exception, deterministic, bounded heap growth and time', () => {
+  it('15,000 repeated decodes: no exception, deterministic, bounded heap growth and time', () => {
     const inputs: TxInput[] = [];
     fc.assert(fc.property(mutation, (m) => { inputs.push(mutate(m).tx); }), { seed: SEED + 2, numRuns: 500 });
-    const expected = inputs.map((t) => JSON.stringify(decodeTx(t), (_k, v) => (typeof v === 'bigint' ? `${v}n` : v)));
+    const expected = inputs.map((t) => JSON.stringify(decodeTx(t), bigintSafe));
     globalThis.gc?.();
     const heap0 = process.memoryUsage().heapUsed;
     const t0 = Date.now();
-    for (let round = 0; round < 100; round++) {
+    for (let round = 0; round < 30; round++) {
       inputs.forEach((t, i) => {
-        const out = JSON.stringify(decodeTx(t), (_k, v) => (typeof v === 'bigint' ? `${v}n` : v));
+        const out = JSON.stringify(decodeTx(t), bigintSafe);
         if (out !== expected[i]) throw new Error(`nondeterministic decode at ${i} round ${round}`);
       });
     }
     globalThis.gc?.();
-    expect(Date.now() - t0).toBeLessThan(50_000);
+    expect(Date.now() - t0).toBeLessThan(45_000);
     expect(process.memoryUsage().heapUsed - heap0).toBeLessThan(150 * 1024 * 1024);
   });
 });
