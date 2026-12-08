@@ -13,9 +13,9 @@ Status values: `NOT_STARTED` | `ACTIVE` | `IMPLEMENTED` | `TESTED` | `QUALIFIED`
 
 | ID | Component | Status | Start SHA | Final SHA | Checkpoint Commit | Notes / Remaining Gates |
 |---|---|---|---|---|---|---|
-| ZK01 | Protocol / threat model / existing implementation inventory | QUALIFIED | `a86e3285` | `a86e3285` | `zk01-checkpoint` | Phase 0 deterministic ceremony SHA256SUMS exact match; all 5 pool packages + Foundry + Anvil E2E baseline pass; 4 hard gates remain BLOCKED |
-| ZK02 | Commitment and nullifier correctness | ACTIVE | `a86e3285` | — | — | Starting vector & HKDF/Poseidon cross-language test additions |
-| ZK03 | Merkle membership and root validity | NOT_STARTED | — | — | — | — |
+| ZK01 | Protocol / threat model / existing implementation inventory | QUALIFIED | `a86e3285` | `17ec249a` | `17ec249a` | Phase 0 deterministic ceremony SHA256SUMS exact match; all 5 pool packages + Foundry + Anvil E2E baseline pass; 4 hard gates remain BLOCKED |
+| ZK02 | Commitment and nullifier correctness | QUALIFIED | `17ec249a` | `zk02-checkpoint` | `zk02-checkpoint` | Fixed `BUG-ZK02-01` (`assertField` in `poseidonT2/3/4`); 1,103+ real `CommitmentHasher` witness parity checks + HKDF zero-scalar retry + `SharedVectorsTest` pass |
+| ZK03 | Merkle membership and root validity | ACTIVE | `zk02-checkpoint` | — | — | Starting donor `#816` batch preflight + `fix/pool-sync-startup-lows-20261203` `RPC_BEHIND` integration |
 | ZK04 | Circuit constraints: value conservation and range checks | NOT_STARTED | — | — | — | — |
 | ZK05 | Authorization, domain separation, replay protection | NOT_STARTED | — | — | — | — |
 | ZK06 | Real browser-compatible witness and proof generation | NOT_STARTED | — | — | — | — |

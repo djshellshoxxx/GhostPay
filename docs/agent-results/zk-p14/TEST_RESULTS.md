@@ -33,3 +33,12 @@ Evidence labels distinguish execution contexts strictly:
 | `npm test -w @ghostpay/secret-box -w @ghostpay/privacy-profiles -w @ghostpay/privacy-pipeline` | `[UNIT/MOCK]` | PASS (exit 0) | `secret-box` 3 files 47/47 (98.85% stmts); `privacy-profiles` 15 files 556/556 (97.07% stmts); `privacy-pipeline` 12 files 747/747 (99.34% stmts) |
 | `node --test scripts/pages/verify-pages-site.test.mjs && npm run test:dependency-tooling` | `[UNIT/MOCK]` | PASS (exit 0) | 14/14 Pages site verifier tests; 6/6 dependency tooling tests |
 | `node scripts/privacy-completion/zk-pool.mjs` | `[UNIT/MOCK]` | BLOCKED (exit 1) | `status: "blocked"`, `unverifiedJourneys: 4`, `featureComplete: false` (`non-development-verifier-prerequisite`, `application-shielded-payment-consumer`) |
+
+### ZK02 — Commitment & Nullifier Correctness (`17ec249a`)
+- **Changed Files:** `packages/pool-sdk/src/poseidon.ts` (`BUG-ZK02-01` fix), `packages/pool-sdk/src/commitment-nullifier.test.ts`, `packages/pool-sdk/src/notes-retry.test.ts`, `packages/pool-circuits/test/commitment-parity.test.ts`.
+| Check / Command | Context Tag | Outcome | Details / Coverage |
+|---|---|---|---|
+| `npm run build -w @ghostpay/pool-sdk && npm test -w @ghostpay/pool-sdk` | `[UNIT/MOCK]` | PASS (exit 0) | 8 files, 97/97 tests passed (`commitment-nullifier.test.ts` 4/4 incl. 500 seeded derivations & out-of-field bounds, `notes-retry.test.ts` 1/1 HKDF zero-scalar retry); 99.17% Stmts, 97.42% Branch, 100% Lines (`poseidon.ts` & `notes.ts` 100%) |
+| `REQUIRE_CIRCUITS=1 npm test -w @ghostpay/pool-circuits` | `[REAL-CIRCUIT]` | PASS (exit 0) | 6 files, 83/83 tests passed (`commitment-parity.test.ts` 103 real `CommitmentHasher` witness vectors + `witness.test.ts` 1,000 random vectors); 100% Stmts/Branch/Funcs/Lines |
+| `PATH="$HOME/.foundry/bin:$PATH" FOUNDRY_SOLC="$HOME/.svm/0.8.28/solc-0.8.28" forge test --root packages/pool-contracts --match-contract SharedVectorsTest` | `[CONTRACT-EVM]` | PASS (exit 0) | 1 suite, 4/4 tests passed (`test_poseidon`, `test_noteHashes`, `test_leanImtRoots`, `test_contractScopeLabelsContext`) |
+| `npm run lint -w @ghostpay/pool-sdk -w @ghostpay/pool-circuits && npm run typecheck -w @ghostpay/pool-sdk -w @ghostpay/pool-circuits` | `[UNIT/MOCK]` | PASS (exit 0) | Zero ESLint or TypeScript errors |
