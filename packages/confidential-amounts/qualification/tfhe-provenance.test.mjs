@@ -1,0 +1,102 @@
+import assert from 'node:assert/strict';
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { test } from 'node:test';
+import {
+  PINNED_WASM,
+  QualificationError,
+  captureProvenance,
+  compareProvenance,
+  verifyPinnedWasmBytes,
+} from './tfhe-provenance.mjs';
+
+const REPO_ROOT = resolve(fileURLToPath(new URL('../../..', import.meta.url)));
+
+test('captureProvenance collects commit, lockfile, SDK deps, runner files, and verified TFHE 1.5.3 WASM', () => {
+  const prov = captureProvenance({ repoRoot: REPO_ROOT });
+  assert.match(prov.gitCommit, /^[0-9a-f]{40}$/);
+  assert.equal(typeof prov.gitDirty, 'boolean');
+  assert.match(prov.lockfileSha256, /^[0-9a-f]{64}$/);
+  assert.equal(prov.dependencies['@zama-fhe/sdk'].version, '3.7.1');
+  assert.equal(prov.dependencies['@fhevm/sdk'].version, '0.13.2');
+  assert.ok(prov.dependencies['@zama-fhe/sdk'].integrity.startsWith('sha512-'));
+  assert.ok(prov.dependencies['@fhevm/sdk'].integrity.startsWith('sha512-'));
+  assert.ok(prov.dependencies['@playwright/test'].version);
+  assert.equal(prov.wasm.size, PINNED_WASM.size);
+  assert.equal(prov.wasm.sha256, PINNED_WASM.sha256);
+  assert.equal(prov.wasm.verified, true);
+  assert.ok(Object.keys(prov.runnerFiles).length >= 2);
+});
+
+test('compareProvenance detects commit, lockfile, dependency, runner, dirty tree, and WASM mismatches', () => {
+  const base = captureProvenance({ repoRoot: REPO_ROOT });
+  const cleanBase = { ...base, gitDirty: false };
+
+  assert.doesNotThrow(() => compareProvenance(cleanBase, cleanBase));
+
+  const badCommit = { ...cleanBase, gitCommit: '0'.repeat(40) };
+  assert.throws(
+    () => compareProvenance(badCommit, cleanBase),
+    (e) => e instanceof QualificationError && e.code === 'COMMIT_MISMATCH',
+  );
+
+  const badLock = { ...cleanBase, lockfileSha256: 'a'.repeat(64) };
+  assert.throws(
+    () => compareProvenance(badLock, cleanBase),
+    (e) => e instanceof QualificationError && e.code === 'LOCKFILE_MISMATCH',
+  );
+
+  const badDepVersion = {
+    ...cleanBase,
+    dependencies: {
+      ...cleanBase.dependencies,
+      '@zama-fhe/sdk': { ...cleanBase.dependencies['@zama-fhe/sdk'], version: '3.7.2' },
+    },
+  };
+  assert.throws(
+    () => compareProvenance(badDepVersion, cleanBase),
+    (e) => e instanceof QualificationError && e.code === 'DEPENDENCY_MISMATCH',
+  );
+
+  const badDepIntegrity = {
+    ...cleanBase,
+    dependencies: {
+      ...cleanBase.dependencies,
+      '@fhevm/sdk': { ...cleanBase.dependencies['@fhevm/sdk'], integrity: 'sha512-tampered' },
+    },
+  };
+  assert.throws(
+    () => compareProvenance(badDepIntegrity, cleanBase),
+    (e) => e instanceof QualificationError && e.code === 'DEPENDENCY_MISMATCH',
+  );
+
+  const badWasm = { ...cleanBase, wasm: { ...cleanBase.wasm, sha256: 'f'.repeat(64) } };
+  assert.throws(
+    () => compareProvenance(badWasm, cleanBase),
+    (e) => e instanceof QualificationError && e.code === 'WASM_HASH_MISMATCH',
+  );
+
+  const firstRunner = Object.keys(cleanBase.runnerFiles)[0];
+  const badRunner = {
+    ...cleanBase,
+    runnerFiles: { ...cleanBase.runnerFiles, [firstRunner]: 'b'.repeat(64) },
+  };
+  assert.throws(
+    () => compareProvenance(badRunner, cleanBase),
+    (e) => e instanceof QualificationError && e.code === 'RUNNER_HASH_MISMATCH',
+  );
+
+  const dirty = { ...cleanBase, gitDirty: true };
+  assert.throws(
+    () => compareProvenance(dirty, cleanBase, { requireClean: true, allowDirty: false }),
+    (e) => e instanceof QualificationError && e.code === 'DIRTY_WORKING_TREE',
+  );
+  assert.doesNotThrow(() => compareProvenance(dirty, cleanBase, { requireClean: true, allowDirty: true }));
+});
+
+test('verifyPinnedWasmBytes rejects tampered or truncated WASM buffers', () => {
+  assert.throws(
+    () => verifyPinnedWasmBytes(Buffer.from([0, 97, 115, 109, 1, 0, 0, 0])),
+    (e) => e instanceof QualificationError && e.code === 'WASM_HASH_MISMATCH',
+  );
+});
