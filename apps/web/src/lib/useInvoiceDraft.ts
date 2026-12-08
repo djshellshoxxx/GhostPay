@@ -37,9 +37,23 @@ export function useInvoiceDraft(
   const shows = useRef(form);
   shows.current = form;
   const mounted = useRef(false);
+  const resumeSeq = useRef(0);
+  const slotRef = useRef(slot);
+  slotRef.current = slot;
+  const prevSlot = useRef(slot);
   useEffect(() => {
     mounted.current = true;
     let active = true;
+    if (prevSlot.current !== slot) {
+      prevSlot.current = slot;
+      resumeSeq.current++;
+      enabled.current = false;
+      const fresh = blankDraft(initialChain);
+      current.current = fresh;
+      setDraft(fresh);
+    } else {
+      resumeSeq.current++;
+    }
     // A legacy v2 record is named from public keys: never read, never offered, deleted.
     if (session !== undefined) purgeLegacyInvoiceDrafts();
     const inspect = (): void => {
@@ -54,7 +68,7 @@ export function useInvoiceDraft(
     if (pending === undefined) inspect();
     else { setStatus('opening'); void pending.then(inspect); }
     return () => { active = false; mounted.current = false; };
-  }, [slot, session]);
+  }, [slot, session, initialChain]);
 
   useEffect(() => {
     if (status !== 'saving' && status !== 'saveFailed') return;
@@ -65,6 +79,7 @@ export function useInvoiceDraft(
 
   const save = (value: InvoiceDraft): void => {
     if (slot === undefined) return;
+    resumeSeq.current++;
     enabled.current = true;
     setStatus('saving');
     const epoch = draftPurgeEpoch();
@@ -86,21 +101,27 @@ export function useInvoiceDraft(
   };
   const resume = (): void => {
     if (slot === undefined) return;
+    const seq = ++resumeSeq.current;
+    const targetSlot = slot;
+    const epoch = draftPurgeEpoch();
+    const stale = (): boolean => !mounted.current || resumeSeq.current !== seq || slotRef.current !== targetSlot || draftPurgeEpoch() !== epoch;
     setStatus('opening');
     void (async () => {
       let raw: string | null;
-      try { raw = sessionStorage.getItem(slot); } catch { raw = null; }
-      const saved = await openDraft(slot, raw ?? '');
+      try { raw = sessionStorage.getItem(targetSlot); } catch { raw = null; }
+      const saved = await openDraft(targetSlot, raw ?? '');
+      if (stale()) return;
       if (!offered(saved, offeredChains) || !formCanShow(saved, shows.current)) throw new Error('Draft terms are not offered');
       const restored = draftForForm(saved, shows.current);
-      if (!mounted.current) return;
+      if (stale()) return;
       current.current = restored;
       setDraft(restored);
       enabled.current = true;
       setStatus('saved');
-    })().catch(() => { if (mounted.current) setStatus('openFailed'); });
+    })().catch(() => { if (!stale()) setStatus('openFailed'); });
   };
   const change = (patch: Partial<InvoiceDraft>): void => {
+    resumeSeq.current++;
     const next = { ...current.current, ...patch };
     current.current = next;
     setDraft(next);
@@ -108,6 +129,7 @@ export function useInvoiceDraft(
   };
   const remove = (): void => {
     if (slot === undefined) return;
+    resumeSeq.current++;
     enabled.current = false;
     latestWrite.delete(slot);
     try { sessionStorage.removeItem(slot); setStatus('off'); }

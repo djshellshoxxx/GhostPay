@@ -129,6 +129,97 @@ function singleField(fields: ReadonlyMap<string, string> | undefined, names: rea
   const hits = names.filter((name) => { const type = fields.get(name); return type !== undefined && fits(type); });
   return hits.length === 1 ? hits[0] : undefined;
 }
+const MAX_TYPED_DATA_DEPTH = 32;
+const FORBIDDEN_JSON_KEYS: ReadonlySet<string> = new Set(['__proto__', 'constructor', 'prototype']);
+const JSON_NUM_RE = /-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?/y;
+
+function parseSafeTypedDataJson(raw: string): unknown {
+  let i = 0;
+  const n = raw.length;
+  const ws = (): void => {
+    while (i < n) {
+      const c = raw.charCodeAt(i);
+      if (c === 0x20 || c === 0x09 || c === 0x0a || c === 0x0d) i++;
+      else break;
+    }
+  };
+  const parseString = (): string => {
+    const start = i++;
+    while (i < n) {
+      const c = raw.charCodeAt(i);
+      if (c === 0x22) {
+        i++;
+        const parsed: unknown = JSON.parse(raw.slice(start, i));
+        if (typeof parsed !== 'string') throw refused();
+        return parsed;
+      }
+      if (c < 0x20) throw refused();
+      if (c === 0x5c) {
+        if (i + 1 >= n) throw refused();
+        i += 2;
+      } else {
+        i++;
+      }
+    }
+    throw refused();
+  };
+  const parseValue = (depth: number): unknown => {
+    ws();
+    if (i >= n) throw refused();
+    const ch = raw[i];
+    if (ch === '{') {
+      if (depth >= MAX_TYPED_DATA_DEPTH) throw refused();
+      i++;
+      const out = Object.create(null) as Record<string, unknown>;
+      ws();
+      if (raw[i] === '}') { i++; return out; }
+      for (;;) {
+        ws();
+        if (raw[i] !== '"') throw refused();
+        const key = parseString();
+        if (FORBIDDEN_JSON_KEYS.has(key) || Object.prototype.hasOwnProperty.call(out, key)) throw refused();
+        ws();
+        if (raw[i] !== ':') throw refused();
+        i++;
+        out[key] = parseValue(depth + 1);
+        ws();
+        if (raw[i] === ',') { i++; continue; }
+        if (raw[i] === '}') { i++; return out; }
+        throw refused();
+      }
+    }
+    if (ch === '[') {
+      if (depth >= MAX_TYPED_DATA_DEPTH) throw refused();
+      i++;
+      const arr: unknown[] = [];
+      ws();
+      if (raw[i] === ']') { i++; return arr; }
+      for (;;) {
+        arr.push(parseValue(depth + 1));
+        ws();
+        if (raw[i] === ',') { i++; continue; }
+        if (raw[i] === ']') { i++; return arr; }
+        throw refused();
+      }
+    }
+    if (ch === '"') return parseString();
+    if (raw.startsWith('true', i)) { i += 4; return true; }
+    if (raw.startsWith('false', i)) { i += 5; return false; }
+    if (raw.startsWith('null', i)) { i += 4; return null; }
+    JSON_NUM_RE.lastIndex = i;
+    const m = JSON_NUM_RE.exec(raw);
+    if (m === null) throw refused();
+    i += m[0].length;
+    const num = Number(m[0]);
+    if (!Number.isFinite(num)) throw refused();
+    return num;
+  };
+  const result = parseValue(0);
+  ws();
+  if (i !== n) throw refused();
+  return result;
+}
+
 /**
  * Labels only what the wallet will actually sign: fields declared in `types[primaryType]` and `types.EIP712Domain` with
  * a fitting type. A present but invalid value, an undeclared field or several candidates are left unknown.
@@ -136,7 +227,7 @@ function singleField(fields: ReadonlyMap<string, string> | undefined, names: rea
 export function prepareWalletSignature(chainId: number, from: string, typedDataJson: string): PreparedWalletRequest {
   if (typeof typedDataJson !== 'string' || typedDataJson.length > WALLET_DISCLOSURE_MAX_BYTES) throw refused();
   let data: Record<string, unknown> | undefined;
-  try { data = record(JSON.parse(typedDataJson) as unknown); } catch { throw refused(); }
+  try { data = record(parseSafeTypedDataJson(typedDataJson)); } catch { throw refused(); }
   if (data === undefined) throw refused();
   const types = record(data['types']);
   const domain = record(data['domain']);
