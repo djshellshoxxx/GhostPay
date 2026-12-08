@@ -210,3 +210,18 @@ export function compareProvenance(
     }
   }
 }
+
+export function deserializeStrictProvenList(tfhe, bytes, limit) {
+  if (!(bytes instanceof Uint8Array) || bytes.length === 0) {
+    throw new QualificationError('NON_CANONICAL_PROOF', 'serialized proof must be a non-empty byte array');
+  }
+  const list = tfhe.ProvenCompactCiphertextList.safe_deserialize(bytes, limit);
+  const canonical = list.safe_serialize(limit);
+  if (canonical.length !== bytes.length || !Buffer.from(canonical).equals(Buffer.from(bytes))) {
+    throw new QualificationError(
+      'NON_CANONICAL_PROOF',
+      `serialized proof rejected: trailing or non-canonical bytes (input=${bytes.length}, canonical=${canonical.length})`,
+    );
+  }
+  return list;
+}

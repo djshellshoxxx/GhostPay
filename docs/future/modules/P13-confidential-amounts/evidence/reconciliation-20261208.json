@@ -1,7 +1,8 @@
 {
   "schema": "ghostpay.p13.tfhe-reconciliation/v1",
   "reconciledAt": "2026-12-08",
-  "repoHeadCommit": "c421830afb2082118ca07a249b7d805ab302dc95",
+  "repoHeadCommit": "93e9a464512c94598ed9d979579270872e8eab20",
+  "gitHistoryComplete": false,
   "currentLockfileSha256": "ff0cc82b4d74074d336de924d8fa57b24fb4b45ec04488c851ab3d8ea4a72505",
   "pinnedWasm": {
     "file": "@fhevm/sdk/wasm/tfhe/v1.5.3/tfhe_bg.wasm",
@@ -20,9 +21,10 @@
       "legacyValidatorError": "TFHE Node verification and decryption did not pass",
       "fileSha256": "4c03a79e4f3fcb7125dee2d41c6ffdb4e4f2c1a7fddd935c49cd51bade5a2956",
       "gitBlobSha1": "5aedc08eb1e489f16ac949a6465221619f5a6789",
+      "historyNote": "shallow git checkout; full commit history unavailable for log-range provenance",
       "provenance": {
-        "evidenceCommit": "69e5d872c5a409e41ebc77a590095f8e68ab52ef",
-        "runnerCommit": "6507ca9b0b0b4ff55da5078c5a6964d41d87ade3",
+        "evidenceCommit": null,
+        "runnerCommit": null,
         "lockfileInferredSdk": "3.7.1",
         "lockfileInferredEngine": "0.13.2",
         "explicitCommitRecordedInReceipt": null,
@@ -69,14 +71,7 @@
       "diagnosticIssues": [
         "browser.servedPaths includes incidental /favicon.ico 404 probe"
       ],
-      "invalidatedByCommits": [
-        "61f65ec2587c2b29b4044a4089da53961d47d119",
-        "2027bbd6b8180e69a549874c86b2f3315ae4134e",
-        "1d01937738e638bb03a2d14b027179311179ea5c",
-        "604ecbb72eaac23906112b8ce86aaa4504c99ce6",
-        "617eac778d6cab3aa59e5eb1aef6d313070c8615",
-        "3714fc989fe65b29bd2d6fbafc00c979dcea824a"
-      ]
+      "invalidatedByCommits": []
     },
     {
       "id": "continuation-20261204-tfhe-local",
@@ -87,9 +82,10 @@
       "legacyValidatorError": null,
       "fileSha256": "978025ac2c48cd9cf867a3dda16ab6cdd6df658423a7ba203cc8488368d28a09",
       "gitBlobSha1": "28d0362469ce8264dd1bee284221124cc0b697ba",
+      "historyNote": "shallow git checkout; full commit history unavailable for log-range provenance",
       "provenance": {
-        "evidenceCommit": "2027bbd6b8180e69a549874c86b2f3315ae4134e",
-        "runnerCommit": "2027bbd6b8180e69a549874c86b2f3315ae4134e",
+        "evidenceCommit": null,
+        "runnerCommit": null,
         "lockfileInferredSdk": "3.7.1",
         "lockfileInferredEngine": "0.13.2",
         "explicitCommitRecordedInReceipt": null,
@@ -137,12 +133,7 @@
       "diagnosticIssues": [
         "browser.egressOrigins leaks raw ephemeral TCP port: http://127.0.0.1:36579"
       ],
-      "invalidatedByCommits": [
-        "1d01937738e638bb03a2d14b027179311179ea5c",
-        "604ecbb72eaac23906112b8ce86aaa4504c99ce6",
-        "617eac778d6cab3aa59e5eb1aef6d313070c8615",
-        "3714fc989fe65b29bd2d6fbafc00c979dcea824a"
-      ]
+      "invalidatedByCommits": []
     }
   ],
   "continuationManifestPin": {
@@ -156,10 +147,7 @@
     "currentPinSourceSha256": "b82db39e85c871fa88572d578827ef737cd60ab2a224b57e65f588e36f341b49",
     "currentPinSourceBlobSha1": "4c6214e9754aa863ead7407c9506840504c52be7",
     "pinSourceDrifted": true,
-    "driftCommits": [
-      "604ecbb72eaac23906112b8ce86aaa4504c99ce6",
-      "617eac778d6cab3aa59e5eb1aef6d313070c8615"
-    ]
+    "driftCommits": []
   },
   "independentVsDuplicate": {
     "independentCoverage": [

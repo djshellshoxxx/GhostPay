@@ -7,6 +7,7 @@ import {
   QualificationError,
   captureProvenance,
   compareProvenance,
+  deserializeStrictProvenList,
   verifyPinnedWasmBytes,
 } from './tfhe-provenance.mjs';
 
@@ -98,5 +99,38 @@ test('verifyPinnedWasmBytes rejects tampered or truncated WASM buffers', () => {
   assert.throws(
     () => verifyPinnedWasmBytes(Buffer.from([0, 97, 115, 109, 1, 0, 0, 0])),
     (e) => e instanceof QualificationError && e.code === 'WASM_HASH_MISMATCH',
+  );
+});
+
+test('deserializeStrictProvenList rejects trailing bytes and non-canonical re-serialization mismatches', () => {
+  const canonicalPayload = Uint8Array.from([10, 20, 30, 40]);
+  const fakeTfhe = {
+    ProvenCompactCiphertextList: {
+      safe_deserialize(buf) {
+        if (buf.length < 4) throw new Error('truncated');
+        return {
+          len: () => 1,
+          safe_serialize: () => Uint8Array.from(canonicalPayload),
+        };
+      },
+    },
+  };
+
+  const okList = deserializeStrictProvenList(fakeTfhe, canonicalPayload, 1024n);
+  assert.equal(okList.len(), 1);
+
+  assert.throws(
+    () => deserializeStrictProvenList(fakeTfhe, Uint8Array.from([10, 20, 30, 40, 0x01]), 1024n),
+    (e) => e instanceof QualificationError && e.code === 'NON_CANONICAL_PROOF',
+  );
+
+  assert.throws(
+    () => deserializeStrictProvenList(fakeTfhe, Uint8Array.from([10, 20, 30, 99]), 1024n),
+    (e) => e instanceof QualificationError && e.code === 'NON_CANONICAL_PROOF',
+  );
+
+  assert.throws(
+    () => deserializeStrictProvenList(fakeTfhe, new Uint8Array(0), 1024n),
+    (e) => e instanceof QualificationError && e.code === 'NON_CANONICAL_PROOF',
   );
 });

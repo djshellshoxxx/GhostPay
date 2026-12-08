@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parentPort, workerData } from 'node:worker_threads';
 import { sanitizeDiagnostic } from './tfhe-diagnostics.mjs';
-import { verifyPinnedWasmBytes } from './tfhe-provenance.mjs';
+import { deserializeStrictProvenList, verifyPinnedWasmBytes } from './tfhe-provenance.mjs';
 import { deriveMetadata, deriveTestId, deriveU64 } from './tfhe-prng.mjs';
 
 const LIMIT = 1n << 32n;
@@ -58,7 +58,7 @@ async function main() {
       const proofBytes = proven.safe_serialize(LIMIT);
 
       const tVerStart = performance.now();
-      const list = tfhe.ProvenCompactCiphertextList.safe_deserialize(proofBytes, LIMIT);
+      const list = deserializeStrictProvenList(tfhe, proofBytes, LIMIT);
       if (list.len() !== 1) throw new Error('unexpected ciphertext list length');
       const exp = list.verify_and_expand(crs, pk, meta);
       const out = exp.get_uint64(0).decrypt(ck);

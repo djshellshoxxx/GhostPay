@@ -1,7 +1,7 @@
 # P13 Historical TFHE Evidence Reconciliation (2026-12-08)
 
 - **Schema:** `ghostpay.p13.tfhe-reconciliation/v1`
-- **Repo HEAD at reconciliation:** `c421830afb2082118ca07a249b7d805ab302dc95`
+- **Repo HEAD at reconciliation:** `93e9a464512c94598ed9d979579270872e8eab20`
 - **Lockfile SHA-256:** `ff0cc82b4d74074d336de924d8fa57b24fb4b45ec04488c851ab3d8ea4a72505`
 - **Pinned TFHE WASM:** `@fhevm/sdk/wasm/tfhe/v1.5.3/tfhe_bg.wasm` (4997890 bytes, SHA-256 `dd349c2e34834527890a80e1b70bf5ee57a02aabb7f65e32a1bca654db9201ec`, local match: `true`)
 
@@ -13,12 +13,12 @@
 - **Classification:** `LEGACY_INCOMPLETE_SCHEMA_V0`
 - **Legacy validator (`assertTfheQualification`):** REJECTED (TFHE Node verification and decryption did not pass)
 - **File SHA-256 / Git blob SHA-1:** `4c03a79e4f3fcb7125dee2d41c6ffdb4e4f2c1a7fddd935c49cd51bade5a2956` / `5aedc08eb1e489f16ac949a6465221619f5a6789`
-- **Evidence commit / Runner commit:** `69e5d872c5a409e41ebc77a590095f8e68ab52ef` / `6507ca9b0b0b4ff55da5078c5a6964d41d87ade3`
+- **Evidence commit / Runner commit:** `null` / `null`
 - **Runtime / Browser:** Node `v22.23.5` (linux-x64), Chromium `158.0.8127.36`, crossOriginIsolated=`false`
 - **Coverage:** 3 Node rounds, 7/7 negative checks passed, browser passed=`true`, Node RSS peak=`354 MB`
 - **Missing metadata:** schema, integrity.digest, nodeVerifiedAndDecrypted, provenance.gitCommit, provenance.lockfileSha256, provenance.dependencies, seed
 - **Diagnostic issues:** browser.servedPaths includes incidental /favicon.ico 404 probe
-- **Invalidated / superseded by commits:** `61f65ec2`, `2027bbd6`, `1d019377`, `604ecbb7`, `617eac77`, `3714fc98`
+- **Invalidated / superseded by commits:** none
 
 ### `continuation-20261204-tfhe-local`
 
@@ -26,19 +26,19 @@
 - **Classification:** `LEGACY_UNVERSIONED_STALE`
 - **Legacy validator (`assertTfheQualification`):** PASS
 - **File SHA-256 / Git blob SHA-1:** `978025ac2c48cd9cf867a3dda16ab6cdd6df658423a7ba203cc8488368d28a09` / `28d0362469ce8264dd1bee284221124cc0b697ba`
-- **Evidence commit / Runner commit:** `2027bbd6b8180e69a549874c86b2f3315ae4134e` / `2027bbd6b8180e69a549874c86b2f3315ae4134e`
+- **Evidence commit / Runner commit:** `null` / `null`
 - **Runtime / Browser:** Node `v24.22.3` (linux-x64), Chromium `158.0.8127.0`, crossOriginIsolated=`false`
 - **Coverage:** 1 Node rounds, 7/7 negative checks passed, browser passed=`true`, Node RSS peak=`366 MB`
 - **Missing metadata:** schema, integrity.digest, recordedOn, environment, provenance.gitCommit, provenance.lockfileSha256, provenance.dependencies, seed
 - **Diagnostic issues:** browser.egressOrigins leaks raw ephemeral TCP port: http://127.0.0.1:36579
-- **Invalidated / superseded by commits:** `1d019377`, `604ecbb7`, `617eac77`, `3714fc98`
+- **Invalidated / superseded by commits:** none
 
 ## Browser Artifacts Pin Drift
 
 - **Evidence file:** `docs/future/modules/P13-confidential-amounts/evidence/continuation-20261204-browser-artifacts.json`
 - **Archived pinSource SHA-256:** `6c4384375c723436ae3679fc94c4d5e86651155f38fe992d3b60398b6a37e285`
 - **Current zama-artifacts.ts SHA-256:** `b82db39e85c871fa88572d578827ef737cd60ab2a224b57e65f588e36f341b49`
-- **Drifted:** `true` (commits: `604ecbb7`, `617eac77`)
+- **Drifted:** `true` (commits: none)
 
 ## Independent vs Duplicate Coverage
 

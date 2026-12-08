@@ -38,31 +38,36 @@ function gitBlobSha1(bytes) {
 
 function tryGit(repoRoot, args) {
   try {
-    return execFileSync('git', args, { cwd: repoRoot, encoding: 'utf8', timeout: 5000 }).trim();
+    return execFileSync('git', args, { cwd: repoRoot, encoding: 'utf8', timeout: 5000, stdio: ['ignore', 'pipe', 'pipe'] }).trim();
   } catch {
     return '';
   }
 }
 
-function commitsAfter(repoRoot, fromCommit, paths) {
-  if (!fromCommit) return [];
+function isShallowRepo(repoRoot) {
+  return tryGit(repoRoot, ['rev-parse', '--is-shallow-repository']) === 'true';
+}
+
+function commitsAfter(repoRoot, fromCommit, paths, shallow = isShallowRepo(repoRoot)) {
+  if (shallow || !fromCommit) return [];
   const raw = tryGit(repoRoot, ['log', '--reverse', '--format=%H', `${fromCommit}..HEAD`, '--', ...paths]);
   if (!raw) return [];
   return raw.split(/\r?\n/).filter(Boolean);
 }
 
-function fileIntroCommit(repoRoot, relPath) {
+function fileIntroCommit(repoRoot, relPath, shallow = isShallowRepo(repoRoot)) {
+  if (shallow) return null;
   const raw = tryGit(repoRoot, ['log', '--diff-filter=A', '--format=%H', '--', relPath]);
   return raw.split(/\r?\n/).filter(Boolean)[0] ?? null;
 }
 
-function runnerCommitBefore(repoRoot, evidenceCommit) {
-  if (!evidenceCommit) return null;
+function runnerCommitBefore(repoRoot, evidenceCommit, shallow = isShallowRepo(repoRoot)) {
+  if (shallow || !evidenceCommit) return null;
   const raw = tryGit(repoRoot, ['log', '-n', '1', '--format=%H', evidenceCommit, '--', 'packages/confidential-amounts/qualification/tfhe-local.mjs']);
   return raw.split(/\r?\n/).filter(Boolean)[0] ?? null;
 }
 
-function analyzeReceipt({ repoRoot, id, relPath, evidenceDocRef }) {
+function analyzeReceipt({ repoRoot, id, relPath, evidenceDocRef, shallow = false }) {
   const absPath = join(repoRoot, relPath);
   const rawBytes = readFileSync(absPath);
   const parsed = JSON.parse(rawBytes.toString('utf8'));
@@ -70,8 +75,11 @@ function analyzeReceipt({ repoRoot, id, relPath, evidenceDocRef }) {
   const fileSha256 = sha256Hex(rawBytes);
   const blobSha1 = gitBlobSha1(rawBytes);
 
-  const evidenceCommit = fileIntroCommit(repoRoot, relPath);
-  const runnerCommit = runnerCommitBefore(repoRoot, evidenceCommit);
+  const evidenceCommit = fileIntroCommit(repoRoot, relPath, shallow);
+  const runnerCommit = runnerCommitBefore(repoRoot, evidenceCommit, shallow);
+  const historyNote = shallow
+    ? 'shallow git checkout; full commit history unavailable for log-range provenance'
+    : null;
 
   let legacyValidatorPassed = false;
   let legacyValidatorError = null;
@@ -116,7 +124,7 @@ function analyzeReceipt({ repoRoot, id, relPath, evidenceDocRef }) {
     'packages/confidential-amounts/qualification/',
     'packages/confidential-amounts/src/backends/zama-artifacts.ts',
   ];
-  const invalidatedByCommits = commitsAfter(repoRoot, runnerCommit ?? evidenceCommit, watchedPaths);
+  const invalidatedByCommits = commitsAfter(repoRoot, runnerCommit ?? evidenceCommit, watchedPaths, shallow);
 
   let classification = 'LEGACY_UNVERSIONED_STALE';
   if (!legacyValidatorPassed) {
@@ -136,6 +144,7 @@ function analyzeReceipt({ repoRoot, id, relPath, evidenceDocRef }) {
     legacyValidatorError,
     fileSha256,
     gitBlobSha1: blobSha1,
+    historyNote,
     provenance: {
       evidenceCommit,
       runnerCommit,
@@ -181,6 +190,7 @@ function analyzeReceipt({ repoRoot, id, relPath, evidenceDocRef }) {
 }
 
 export function reconcileHistoricalEvidence({ repoRoot = DEFAULT_REPO_ROOT } = {}) {
+  const shallow = isShallowRepo(repoRoot);
   const headCommit = tryGit(repoRoot, ['rev-parse', 'HEAD']) || null;
   const lockBytes = readFileSync(join(repoRoot, 'package-lock.json'));
   const lockfileSha256 = sha256Hex(lockBytes);
@@ -193,6 +203,7 @@ export function reconcileHistoricalEvidence({ repoRoot = DEFAULT_REPO_ROOT } = {
     id: 'p13-07-tfhe-local-20261204',
     relPath: 'docs/future/modules/P13-confidential-amounts/evidence/p13-07-tfhe-local-20261204.json',
     evidenceDocRef: 'docs/future/modules/P13-confidential-amounts/P13-07-QUALIFICATION.md',
+    shallow,
   });
 
   const r2 = analyzeReceipt({
@@ -200,6 +211,7 @@ export function reconcileHistoricalEvidence({ repoRoot = DEFAULT_REPO_ROOT } = {
     id: 'continuation-20261204-tfhe-local',
     relPath: 'docs/future/modules/P13-confidential-amounts/evidence/continuation-20261204-tfhe-local.json',
     evidenceDocRef: 'docs/handoffs/P13_FHE_CONTINUATION_20261204.md',
+    shallow,
   });
 
   const browserArtifactsPath = join(
@@ -226,6 +238,7 @@ export function reconcileHistoricalEvidence({ repoRoot = DEFAULT_REPO_ROOT } = {
     schema: 'ghostpay.p13.tfhe-reconciliation/v1',
     reconciledAt: new Date().toISOString().slice(0, 10),
     repoHeadCommit: headCommit,
+    gitHistoryComplete: !shallow,
     currentLockfileSha256: lockfileSha256,
     pinnedWasm: { ...PINNED_WASM, localInstalledWasmMatch },
     receipts: [r1, r2],
@@ -240,9 +253,12 @@ export function reconcileHistoricalEvidence({ repoRoot = DEFAULT_REPO_ROOT } = {
       currentPinSourceSha256,
       currentPinSourceBlobSha1: currentPinSourceBlob,
       pinSourceDrifted: archivedPinSourceSha256 !== currentPinSourceSha256,
-      driftCommits: commitsAfter(repoRoot, '1d01937738e638bb03a2d14b027179311179ea5c', [
-        'packages/confidential-amounts/src/backends/zama-artifacts.ts',
-      ]),
+      driftCommits: commitsAfter(
+        repoRoot,
+        '1d01937738e638bb03a2d14b027179311179ea5c',
+        ['packages/confidential-amounts/src/backends/zama-artifacts.ts'],
+        shallow,
+      ),
     },
     independentVsDuplicate: {
       independentCoverage: [

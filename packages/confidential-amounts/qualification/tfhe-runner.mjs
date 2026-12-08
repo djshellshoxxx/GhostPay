@@ -22,6 +22,7 @@ import { deriveMetadata, deriveTestId, deriveU64, generateSeed, normalizeSeed } 
 import {
   QualificationError,
   captureProvenance,
+  deserializeStrictProvenList,
   loadVerifiedPinnedWasm,
   sha256Hex,
 } from './tfhe-provenance.mjs';
@@ -207,7 +208,7 @@ export async function createRealTfheEngine({ repoRoot = DEFAULT_REPO_ROOT, outDi
   const pkBytes = pk.safe_serialize(LIMIT);
 
   const verifyDecrypt = (provenBytes, meta) => {
-    const list = tfhe.ProvenCompactCiphertextList.safe_deserialize(provenBytes, LIMIT);
+    const list = deserializeStrictProvenList(tfhe, provenBytes, LIMIT);
     if (list.len() !== 1) throw new Error('unexpected list length');
     const exp = list.verify_and_expand(crs, pk, meta);
     return exp.get_uint64(0).decrypt(ck);
@@ -231,6 +232,9 @@ export async function createRealTfheEngine({ repoRoot = DEFAULT_REPO_ROOT, outDi
 
     const tampered = Uint8Array.from(sampleProofBytes);
     tampered[Math.max(0, tampered.length - 40)] ^= 0x01;
+    const padded = new Uint8Array(sampleProofBytes.length + 1);
+    padded.set(sampleProofBytes, 0);
+    padded[sampleProofBytes.length] = 0x01;
 
     const specs = [
       [
@@ -265,11 +269,12 @@ export async function createRealTfheEngine({ repoRoot = DEFAULT_REPO_ROOT, outDi
       ],
       ['tamperedProof', true, () => verifyDecrypt(tampered, sampleMeta)],
       ['truncated', true, () => verifyDecrypt(sampleProofBytes.subarray(0, sampleProofBytes.length - 1), sampleMeta)],
+      ['paddedProof', true, () => verifyDecrypt(padded, sampleMeta)],
       [
         'wrongPublicKey',
         true,
         () => {
-          const l = tfhe.ProvenCompactCiphertextList.safe_deserialize(sampleProofBytes, LIMIT);
+          const l = deserializeStrictProvenList(tfhe, sampleProofBytes, LIMIT);
           l.verify_and_expand(crs, otherPk, sampleMeta);
         },
       ],
@@ -296,8 +301,7 @@ export async function createRealTfheEngine({ repoRoot = DEFAULT_REPO_ROOT, outDi
     let kindDiag = null;
     try {
       isUint64 =
-        tfhe.ProvenCompactCiphertextList.safe_deserialize(sampleProofBytes, LIMIT).get_kind_of(0) ===
-        tfhe.FheTypes.Uint64;
+        deserializeStrictProvenList(tfhe, sampleProofBytes, LIMIT).get_kind_of(0) === tfhe.FheTypes.Uint64;
     } catch (err) {
       kindDiag = sanitizeDiagnostic(err, { repoRoot });
     }

@@ -25,6 +25,7 @@ import {
   PINNED_WASM,
   QualificationError,
   captureProvenance,
+  deserializeStrictProvenList,
   loadVerifiedPinnedWasm,
 } from './tfhe-provenance.mjs';
 import { assertTfheReceiptV2 } from './tfhe-result.mjs';
@@ -506,7 +507,7 @@ export async function runRealCryptoNegativeFuzz({
 
   const baseMeta = deriveMetadata(normSeed, 'crypto-fuzz-base', 11155111);
   const verifyDecrypt = (bytes, meta, keyPk = pk) => {
-    const list = tfhe.ProvenCompactCiphertextList.safe_deserialize(bytes, LIMIT);
+    const list = deserializeStrictProvenList(tfhe, bytes, LIMIT);
     if (list.len() !== 1) throw new Error('unexpected list length');
     const exp = list.verify_and_expand(crs, keyPk, meta);
     return exp.get_uint64(0).decrypt(ck);
@@ -668,7 +669,7 @@ export async function runRealCryptoNegativeFuzz({
       cat = 'wrongFheType';
       const src = slot === 98 ? u32Proof : boolProof;
       try {
-        const list = tfhe.ProvenCompactCiphertextList.safe_deserialize(src, LIMIT);
+        const list = deserializeStrictProvenList(tfhe, src, LIMIT);
         if (list.get_kind_of(0) === tfhe.FheTypes.Uint64) {
           rejected = false;
         } else {
