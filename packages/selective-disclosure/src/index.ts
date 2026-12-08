@@ -16,6 +16,7 @@ export {
   type IssueMark,
   type ReceiptIssuanceRegistry,
 } from './exportGuard.js';
+export { DurableReceiptIssuanceRegistry, type AtomicRecordStore } from './durableRegistry.js';
 export {
   invoiceFieldsStatement,
   invoiceFieldLeaves,
