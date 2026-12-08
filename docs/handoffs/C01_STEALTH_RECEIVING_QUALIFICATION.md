@@ -47,9 +47,9 @@ Trace: `meta-address` (`core-crypto/keys.ts`) -> `ephemeral derivation` (`core-c
 | M00 | Live repository reconciliation | PASSED | `f5d5491a` | Reconciled `#877`, `#860`, `#818`, `#854`, `#881`, `#839`, `#779`; recorded `ACTIVE_WORK.md` & ledger |
 | M01 | Scheme-1 derivation | PASSED | `524b75d0` | Canonical scalar/Uint8Array guards, `deriveStealthSecret`/`checkAnnouncement` hardening, try/finally zeroization, RNG error wrapping, 91/91 `core-crypto` + 175/175 `hygiene` tests pass |
 | M02 | Announcement/scanner integration | PASSED | `2ee6b90e` | Hardened `scan-source` (196/196), `net-transport` (199/199), `ux-core` (139/139), `chain-adapters` w/ Anvil (622/622), `scannerCore` (19/19); AbortSignal/ABORTED reconciliation (#854), quorum bounds (#881), schemeId pre-filter (#839) |
-| M03 | Payment and receipt acceptance | PASSED | `pending` | Reverted status labeling, `blockTimestamp` invoice binding, expired seller receipt verification, `pollReceipt` logs/from/blockHash validation, `payExec` permit TTL refresh; 265/265 unit + 34/34 real Anvil ERC-20 tests pass |
-| M04 | Key isolation and spending | ACTIVE | — | Strict role-scoped key helpers (`withSigningKey`, `withMasterKeys`, `withViewingAndSigningKey`), chainId/manifest binding, post-RPC sweep key derivation, download blob app-lock revoke |
-| M05 | Cancellation/concurrency | PENDING | — | |
+| M03 | Payment and receipt acceptance | PASSED | `fe270909` | Reverted status labeling, `blockTimestamp` invoice binding, expired seller receipt verification, `pollReceipt` logs/from/blockHash validation, `payExec` permit TTL refresh; 265/265 unit + 34/34 real Anvil ERC-20 tests pass |
+| M04 | Key isolation and spending | PASSED | `pending` | Strict role-scoped key helpers (`withSigningKey`, `withMasterKeys`, `withViewingAndSigningKey`, `importSessionBytes`, `trackEphemeralSecret`), `manifest.chainId === target.chainId` / RPC chainId validation in `txGuard` & `sweep`, post-RPC sweep key derivation, download blob app-lock revoke; 26 files / 526/526 tests pass |
+| M05 | Cancellation/concurrency | ACTIVE | — | `ux-vault/vault.ts` post-await live/generation fences, `scanPrivacy`/`scanClient` `AbortSignal` & cache/reorg guards, `Scan.tsx` mounted/chain/runId/tags guards |
 | M06 | Encrypted recovery | PENDING | — | |
 | M07 | Combined end-to-end acceptance | PENDING | — | |
 | M08 | Fuzz testing | PENDING | — | |

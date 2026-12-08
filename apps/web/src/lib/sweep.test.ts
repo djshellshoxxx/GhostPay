@@ -250,8 +250,8 @@ describe('relayedSweep (EIP-712 sweep + ERC-2612 permit, signed in memory)', () 
 });
 
 describe('directSweep (stealth address pays gas, signs a plain transfer)', () => {
-  function rpcFor(balance: bigint, sent: { raw?: `0x${string}` }, estimate = '0xc350' /* 50_000 */) {
-    return mockRpc(84532, (method, params) => {
+  function rpcFor(balance: bigint, sent: { raw?: `0x${string}` }, estimate = '0xc350' /* 50_000 */, chainId = 84532) {
+    return mockRpc(chainId, (method, params) => {
       if (feeOracleCall(method, params)) return NO_FEE;
       switch (method) {
         case 'eth_gasPrice':
@@ -291,7 +291,7 @@ describe('directSweep (stealth address pays gas, signs a plain transfer)', () =>
 
   it('sweeps native balance minus the maximum fee (a chain without an L1 data fee, plain-transfer destination)', async () => {
     const sent: { raw?: `0x${string}` } = {};
-    const base = rpcFor(10n ** 17n, sent, '0x5208');
+    const base = rpcFor(10n ** 17n, sent, '0x5208', 11155111);
     const rpc = { ...base, request: (m: string, p: readonly unknown[]) => { if (m === 'eth_sendRawTransaction') sent.raw = p[0] as `0x${string}`; return base.request(m, p).then((r) => (m === 'eth_sendRawTransaction' ? keccak256(p[0] as `0x${string}`) : r)); } };
     const res = await directSweep({ target: { ...target, chainId: 11155111, token: 'native' }, manifest: fakeManifest(11155111), destination: DEST, amount: 10n ** 17n, rpc });
     const tx = parseTransaction(sent.raw!);
@@ -447,8 +447,8 @@ describe('GP-SWEEP-OUTCOME-01: a direct sweep keeps its expected hash across an 
 });
 
 describe('S3-09 / S3-12 / S3-22 integration (tx-review + address-safety)', () => {
-  const rpcWith = (over: Record<string, unknown>, balance = 10n ** 17n) =>
-    mockRpc(84532, (method, params) => {
+  const rpcWith = (over: Record<string, unknown>, balance = 10n ** 17n, chainId = 84532) =>
+    mockRpc(chainId, (method, params) => {
       if (feeOracleCall(method, params)) return NO_FEE;
       if (method in over) {
         const v = over[method];
@@ -490,7 +490,7 @@ describe('S3-09 / S3-12 / S3-22 integration (tx-review + address-safety)', () =>
   });
 
   it('refuses a native sweep whose fee would eat most of the balance', async () => {
-    const rpc = rpcWith({ eth_estimateGas: '0x5208' }, 10n ** 14n);
+    const rpc = rpcWith({ eth_estimateGas: '0x5208' }, 10n ** 14n, 11155111);
     await expect(directSweep({ target: { ...target, chainId: 11155111, token: 'native' }, manifest: fakeManifest(11155111), destination: DEST, amount: 10n ** 14n, rpc })).rejects.toThrow(/FEE_SHARE_ABOVE_CAP/);
   });
 

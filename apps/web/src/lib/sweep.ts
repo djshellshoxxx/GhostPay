@@ -27,7 +27,7 @@ import { TransactionOutcomeError } from './transactionOutcome';
 import { buildPermit } from './pay';
 import type { MessageKey } from '../i18n/catalog';
 import { RelayerRefusedError, requestQuote, submitSweep, type FetchFn, type RelayerQuote } from './relayerClient';
-import { captureSessionGuard, withSessionSecrets } from './session';
+import { captureSessionGuard, trackEphemeralSecret, untrackEphemeralSecret, withMasterKeys } from './session';
 import { DIRECT_MAX_FEE_SHARE_BPS, guardTx, guardTypedData, reportsRevert, reviewPolicy, simulateCall, type Simulation } from './txGuard';
 
 export interface SweepTarget {
@@ -38,7 +38,16 @@ export interface SweepTarget {
   readonly announcement: PublicAnnouncement;
 }
 
-type Rpc = Pick<RpcClient, 'request'>;
+type Rpc = Pick<RpcClient, 'request'> & { readonly chainId?: number };
+
+function assertSweepChains(chainId: number, manifest: DeploymentManifest, rpc: Rpc): void {
+  if (manifest.chainId !== chainId) {
+    throw new UserFacingError({ key: 'error.txGuard.reviewFailed', values: { code: 'MANIFEST_CHAIN_MISMATCH' } });
+  }
+  if ('chainId' in rpc && rpc.chainId !== undefined && rpc.chainId !== chainId) {
+    throw new UserFacingError({ key: 'error.txGuard.reviewFailed', values: { code: 'RPC_CHAIN_MISMATCH' } });
+  }
+}
 
 /**
  * Derives the stealth key in memory and proves it controls `owner` before it is ever used.
@@ -48,7 +57,7 @@ type Rpc = Pick<RpcClient, 'request'>;
  * `deriveStealthSecret` (against the announced address) and below (against the address being swept).
  */
 export function deriveVerifiedSweepKey(target: SweepTarget): SecretScalar {
-  const secret = withSessionSecrets((s) => deriveStealthSecret(target.announcement, s.keys, { ignoreViewTag: true }));
+  const secret = withMasterKeys((keys) => deriveStealthSecret(target.announcement, keys, { ignoreViewTag: true }));
   if (addressOfSecret(secret) !== target.owner) {
     zeroize(secret);
     throw new UserFacingError({ key: 'error.sweep.blockedTheDerivedKeyDoesNotControlThatAddress' });
@@ -177,103 +186,109 @@ function defaultNonce(): bigint {
 
 /** Signs the EIP-712 Sweep and the ERC-2612 permit with the in-memory stealth key and hands them to the relayer. */
 export async function relayedSweep(i: RelayedSweepInput): Promise<string> {
+  assertSweepChains(i.target.chainId, i.manifest, i.rpc);
   const readNow = (): number => i.nowSeconds();
   const checkQuote = (): void => assertRelayerQuote(i.quote, i.manifest, i.amount, readNow());
-  // Validate before deriving the one-time key or doing any signing work. The quote is rechecked after each await.
+  // Validate before doing any RPC reads, key derivation, or signing work. The quote is rechecked after each await.
   checkQuote();
   const assertSessionUnchanged = captureSessionGuard();
   const assertCurrent = (): void => { assertSessionUnchanged(); i.assertReviewCurrent?.(); };
   // A loaded session does not authorize a review that the user has since changed or cancelled.
   assertCurrent();
-  const secret = deriveVerifiedSweepKey(i.target);
-  try {
-    const deadline = BigInt(readNow() + 20 * 60);
-    const order: SweepOrder = {
-      token: i.target.token,
+  const deadline = BigInt(readNow() + 20 * 60);
+  const order: SweepOrder = {
+    token: i.target.token,
+    owner: i.target.owner,
+    destination: i.destination,
+    feeTo: i.quote.feeTo,
+    amount: i.amount,
+    fee: i.quote.fee,
+    deadline,
+    nonce: (i.randomNonce ?? defaultNonce)(),
+  };
+  const td = buildSweepTypedData(i.target.chainId, i.manifest.sweepRelayer, order);
+  const policy = reviewPolicy(i.manifest, i.target.chainId);
+  // Decode the typed data that will be signed and compare it with the order the user reviewed (S3-09).
+  guardTypedData(
+    td as unknown as TypedDataInput,
+    {
+      kind: 'relayed_sweep_sig',
+      chainId: i.target.chainId,
+      verifyingContract: i.manifest.sweepRelayer,
       owner: i.target.owner,
+      token: i.target.token,
       destination: i.destination,
-      feeTo: i.quote.feeTo,
       amount: i.amount,
       fee: i.quote.fee,
+      feeTo: i.manifest.feeRecipient,
       deadline,
-      nonce: (i.randomNonce ?? defaultNonce)(),
-    };
-    const td = buildSweepTypedData(i.target.chainId, i.manifest.sweepRelayer, order);
-    const policy = reviewPolicy(i.manifest, i.target.chainId);
-    // Decode the typed data that will be signed and compare it with the order the user reviewed (S3-09).
-    guardTypedData(
-      td as unknown as TypedDataInput,
-      {
-        kind: 'relayed_sweep_sig',
-        chainId: i.target.chainId,
-        verifyingContract: i.manifest.sweepRelayer,
-        owner: i.target.owner,
-        token: i.target.token,
-        destination: i.destination,
-        amount: i.amount,
-        fee: i.quote.fee,
-        feeTo: i.manifest.feeRecipient,
-        deadline,
-        nonce: order.nonce,
-      },
-      policy,
-      readNow(),
-    );
-    checkQuote();
-    assertCurrent();
-    const sweepSig = await signSweep(td, secret);
-    checkQuote();
-    assertCurrent();
-    const ptd = await buildPermit(i.rpc, {
+      nonce: order.nonce,
+    },
+    policy,
+    readNow(),
+  );
+  checkQuote();
+  assertCurrent();
+  const ptd = await buildPermit(i.rpc, {
+    chainId: i.target.chainId,
+    token: i.target.token,
+    owner: i.target.owner,
+    spender: i.manifest.sweepRelayer,
+    value: i.amount,
+    deadline,
+  });
+  checkQuote();
+  assertCurrent();
+  guardTypedData(
+    ptd,
+    {
+      kind: 'permit_sig',
       chainId: i.target.chainId,
       token: i.target.token,
       owner: i.target.owner,
       spender: i.manifest.sweepRelayer,
       value: i.amount,
+      nonce: BigInt((ptd.message as { nonce: bigint }).nonce),
       deadline,
-    });
+    },
+    policy,
+    readNow(),
+  );
+  checkQuote();
+  assertCurrent();
+  const secret = deriveVerifiedSweepKey(i.target);
+  trackEphemeralSecret(secret);
+  let sweepSig: Awaited<ReturnType<typeof signSweep>>;
+  let permit: Awaited<ReturnType<typeof signPermit>>;
+  try {
     checkQuote();
     assertCurrent();
-    guardTypedData(
-      ptd,
-      {
-        kind: 'permit_sig',
-        chainId: i.target.chainId,
-        token: i.target.token,
-        owner: i.target.owner,
-        spender: i.manifest.sweepRelayer,
-        value: i.amount,
-        nonce: BigInt((ptd.message as { nonce: bigint }).nonce),
-        deadline,
-      },
-      policy,
-      readNow(),
-    );
+    sweepSig = await signSweep(td, secret);
     checkQuote();
     assertCurrent();
-    const permit = await signPermit(ptd, secret);
+    permit = await signPermit(ptd, secret);
     checkQuote();
     assertCurrent();
-    zeroize(secret);
-    // This is the last pre-broadcast checkpoint. Do not reject after submitSweep resolves: the relayer may
-    // already have accepted the signed order even if the seller session was locked while the request was in flight.
-    assertCurrent();
-    checkQuote();
-    i.onBeforeHandoff?.({ relayer: i.manifest.sweepRelayer, nonce: order.nonce, deadline: Number(deadline) });
-    return await submitSweep(
-      i.relayerUrl,
-      {
-        chainId: i.target.chainId,
-        sweep: order,
-        sweepSig: sweepSig.signature,
-        permit: { value: i.amount, deadline, v: permit.v, r: permit.r, s: permit.s },
-        quoteToken: i.quote.quoteToken,
-      },
-      i.fetchFn,
-    );
   } finally {
     zeroize(secret);
+    untrackEphemeralSecret(secret);
   }
+  // This is the last pre-broadcast checkpoint. Do not reject after submitSweep resolves: the relayer may
+  // already have accepted the signed order even if the seller session was locked while the request was in flight.
+  assertCurrent();
+  checkQuote();
+  i.onBeforeHandoff?.({ relayer: i.manifest.sweepRelayer, nonce: order.nonce, deadline: Number(deadline) });
+  return await submitSweep(
+    i.relayerUrl,
+    {
+      chainId: i.target.chainId,
+      sweep: order,
+      sweepSig: sweepSig.signature,
+      permit: { value: i.amount, deadline, v: permit.v, r: permit.r, s: permit.s },
+      quoteToken: i.quote.quoteToken,
+    },
+    i.fetchFn,
+  );
 }
 
 export interface DirectSweepInput {
@@ -572,137 +587,141 @@ async function sweepNonce(i: DirectSweepInput): Promise<number> {
 
 /** Signs a plain EIP-1559 transfer with the stealth key (the stealth address pays gas) and broadcasts it. */
 export async function directSweep(i: DirectSweepInput): Promise<DirectSweepResult> {
+  assertSweepChains(i.target.chainId, i.manifest, i.rpc);
   const assertSessionUnchanged = captureSessionGuard();
   const assertCurrent = (): void => { assertSessionUnchanged(); i.assertReviewCurrent?.(); };
   // A loaded session does not authorize a review that the user has since changed or cancelled.
   assertCurrent();
+  const { owner, chainId, token } = i.target;
+  const gasPrice = parseQuantity(await i.rpc.request('eth_gasPrice', []));
+  assertCurrent();
+  const { maxFeePerGas, maxPriorityFeePerGas: priority } = sweepFeeFields(gasPrice);
+  const nonce = await sweepNonce(i);
+  assertCurrent();
+  const nativeBalance = parseQuantity(await i.rpc.request('eth_getBalance', [owner, 'latest']));
+  assertCurrent();
+  // The native amount is the balance the user explicitly reviewed. A new deposit or withdrawal must require a
+  // fresh balance read and consent instead of silently changing the amount this signing action will sweep.
+  if (token === 'native' && nativeBalance !== i.amount) {
+    throw new UserFacingError({ key: 'error.sweep.yourRPCReturnedAnUnexpectedBalance' });
+  }
+  let to: Address;
+  let data: Hex = '0x';
+  let value: bigint;
+  let gas: bigint;
+  if (token === 'native') {
+    to = i.destination;
+    if (nativeBalance <= TRANSFER_GAS * maxFeePerGas) throw new UserFacingError({ key: 'error.sweep.theBalanceDoesNotCoverTheNetworkFee' });
+    // A contract or EIP-7702 destination needs more than 21 000 gas, and Arbitrum's estimate includes its L1 cost.
+    // Estimated with the largest value this sweep could send.
+    const est = await estimateGas(i.rpc, { from: owner, to, value: nativeBalance - TRANSFER_GAS * maxFeePerGas });
+    assertCurrent();
+    gas = est <= TRANSFER_GAS ? TRANSFER_GAS : (est * 12n) / 10n;
+    const gasCost = gas * maxFeePerGas;
+    if (nativeBalance <= gasCost) throw new UserFacingError({ key: 'error.sweep.theBalanceDoesNotCoverTheNetworkFee' });
+    // An OP Stack node also charges an L1 data fee (and an operator fee) outside gas * price and refuses a transaction
+    // whose total cost exceeds the balance (L2-F2). They are priced on this transaction's unsigned bytes with the
+    // largest value it can carry: the value only shrinks, so the encoding never grows.
+    const reserve = await sweepFeeReserve(i.rpc, { chainId, nonce, maxFeePerGas, maxPriorityFeePerGas: priority, gas, to, value: nativeBalance - gasCost, data });
+    assertCurrent();
+    if (nativeBalance <= gasCost + reserve) throw new UserFacingError({ key: 'error.sweep.theBalanceDoesNotCoverTheNetworkFeeIncludingThe' });
+    value = nativeBalance - gasCost - reserve;
+    // The review below caps gas * fee at a share of the amount moved; the L1 data fee counts towards that share too.
+    if (reserve > 0n && (gasCost + reserve) * 10_000n > value * BigInt(DIRECT_MAX_FEE_SHARE_BPS)) {
+      throw new UserFacingError({ key: 'error.sweep.excessiveFee', values: { maximum: String(DIRECT_MAX_FEE_SHARE_BPS / 100) } });
+    }
+  } else {
+    to = token;
+    value = 0n;
+    data = encodeFunctionData({ abi: erc20Abi, functionName: 'transfer', args: [i.destination, i.amount] });
+    const est = await estimateGas(i.rpc, { from: owner, to, data });
+    assertCurrent();
+    gas = (est * 12n) / 10n;
+    if (nativeBalance < gas * maxFeePerGas) {
+      throw new UserFacingError({ key: 'error.sweep.theStealthAddressHasNoNativeCoinForGasUse' });
+    }
+    // On OP Stack the native coin must also cover the L1 data fee and operator fee of this transfer, priced on its
+    // exact unsigned bytes; the node refuses a transaction it cannot pay for, and the sweep lock would jam.
+    const reserve = await sweepFeeReserve(i.rpc, { chainId, nonce, maxFeePerGas, maxPriorityFeePerGas: priority, gas, to, value, data });
+    assertCurrent();
+    if (nativeBalance < gas * maxFeePerGas + reserve) {
+      throw new UserFacingError({ key: 'error.sweep.theStealthAddressDoesNotHoldEnoughNativeCoinFor' });
+    }
+  }
+  const unsigned = { type: 'eip1559' as const, chainId, nonce, maxFeePerGas, maxPriorityFeePerGas: priority, gas, to, value, data };
+  // Review the exact serialized bytes that will be hashed (S3-09): allowlisted token only, capped fee fields.
+  const reviewed = parseTransaction(serializeTransaction(unsigned));
+  guardTx(
+    {
+      chainId,
+      to: reviewed.to ?? '',
+      data: reviewed.data ?? '0x',
+      value: reviewed.value ?? 0n,
+      from: owner,
+      maxFeePerGas: reviewed.maxFeePerGas ?? 0n,
+      maxPriorityFeePerGas: reviewed.maxPriorityFeePerGas ?? 0n,
+      gasLimit: reviewed.gas ?? 0n,
+    },
+    {
+      kind: 'direct_sweep',
+      chainId,
+      from: owner,
+      token,
+      to: i.destination,
+      amount: token === 'native' ? value : i.amount,
+      maxFeePerGas,
+      maxPriorityFeePerGas: priority,
+      gasLimit: gas,
+    },
+    reviewPolicy(i.manifest, chainId, { maxFeeShareBps: DIRECT_MAX_FEE_SHARE_BPS }),
+    i.nowSeconds ?? Math.floor(Date.now() / 1000),
+  );
+  // Dry run with the gas limit that is signed, where the node supports it: a transfer that would revert is never signed
+  // (S3-09, S3-19). A node that cannot run it is reported to the caller as a warning, not a refusal (L2-F1).
+  const simulation = await simulateCall(i.rpc, { from: owner, to, data, value, gas }, token !== 'native');
+  assertCurrent();
+  const digest = keccak256(serializeTransaction(unsigned));
   const secret = deriveVerifiedSweepKey(i.target);
+  trackEphemeralSecret(secret);
+  let raw: Hex;
   try {
-    const { owner, chainId, token } = i.target;
-    const gasPrice = parseQuantity(await i.rpc.request('eth_gasPrice', []));
-    assertCurrent();
-    const { maxFeePerGas, maxPriorityFeePerGas: priority } = sweepFeeFields(gasPrice);
-    const nonce = await sweepNonce(i);
-    assertCurrent();
-    const nativeBalance = parseQuantity(await i.rpc.request('eth_getBalance', [owner, 'latest']));
-    assertCurrent();
-    // The native amount is the balance the user explicitly reviewed. A new deposit or withdrawal must require a
-    // fresh balance read and consent instead of silently changing the amount this signing action will sweep.
-    if (token === 'native' && nativeBalance !== i.amount) {
-      throw new UserFacingError({ key: 'error.sweep.yourRPCReturnedAnUnexpectedBalance' });
-    }
-    let to: Address;
-    let data: Hex = '0x';
-    let value: bigint;
-    let gas: bigint;
-    if (token === 'native') {
-      to = i.destination;
-      if (nativeBalance <= TRANSFER_GAS * maxFeePerGas) throw new UserFacingError({ key: 'error.sweep.theBalanceDoesNotCoverTheNetworkFee' });
-      // A contract or EIP-7702 destination needs more than 21 000 gas, and Arbitrum's estimate includes its L1 cost.
-      // Estimated with the largest value this sweep could send.
-      const est = await estimateGas(i.rpc, { from: owner, to, value: nativeBalance - TRANSFER_GAS * maxFeePerGas });
-      assertCurrent();
-      gas = est <= TRANSFER_GAS ? TRANSFER_GAS : (est * 12n) / 10n;
-      const gasCost = gas * maxFeePerGas;
-      if (nativeBalance <= gasCost) throw new UserFacingError({ key: 'error.sweep.theBalanceDoesNotCoverTheNetworkFee' });
-      // An OP Stack node also charges an L1 data fee (and an operator fee) outside gas * price and refuses a transaction
-      // whose total cost exceeds the balance (L2-F2). They are priced on this transaction's unsigned bytes with the
-      // largest value it can carry: the value only shrinks, so the encoding never grows.
-      const reserve = await sweepFeeReserve(i.rpc, { chainId, nonce, maxFeePerGas, maxPriorityFeePerGas: priority, gas, to, value: nativeBalance - gasCost, data });
-      assertCurrent();
-      if (nativeBalance <= gasCost + reserve) throw new UserFacingError({ key: 'error.sweep.theBalanceDoesNotCoverTheNetworkFeeIncludingThe' });
-      value = nativeBalance - gasCost - reserve;
-      // The review below caps gas * fee at a share of the amount moved; the L1 data fee counts towards that share too.
-      if (reserve > 0n && (gasCost + reserve) * 10_000n > value * BigInt(DIRECT_MAX_FEE_SHARE_BPS)) {
-        throw new UserFacingError({ key: 'error.sweep.excessiveFee', values: { maximum: String(DIRECT_MAX_FEE_SHARE_BPS / 100) } });
-      }
-    } else {
-      to = token;
-      value = 0n;
-      data = encodeFunctionData({ abi: erc20Abi, functionName: 'transfer', args: [i.destination, i.amount] });
-      const est = await estimateGas(i.rpc, { from: owner, to, data });
-      assertCurrent();
-      gas = (est * 12n) / 10n;
-      if (nativeBalance < gas * maxFeePerGas) {
-        throw new UserFacingError({ key: 'error.sweep.theStealthAddressHasNoNativeCoinForGasUse' });
-      }
-      // On OP Stack the native coin must also cover the L1 data fee and operator fee of this transfer, priced on its
-      // exact unsigned bytes; the node refuses a transaction it cannot pay for, and the sweep lock would jam.
-      const reserve = await sweepFeeReserve(i.rpc, { chainId, nonce, maxFeePerGas, maxPriorityFeePerGas: priority, gas, to, value, data });
-      assertCurrent();
-      if (nativeBalance < gas * maxFeePerGas + reserve) {
-        throw new UserFacingError({ key: 'error.sweep.theStealthAddressDoesNotHoldEnoughNativeCoinFor' });
-      }
-    }
-    const unsigned = { type: 'eip1559' as const, chainId, nonce, maxFeePerGas, maxPriorityFeePerGas: priority, gas, to, value, data };
-    // Review the exact serialized bytes that will be hashed (S3-09): allowlisted token only, capped fee fields.
-    const reviewed = parseTransaction(serializeTransaction(unsigned));
-    guardTx(
-      {
-        chainId,
-        to: reviewed.to ?? '',
-        data: reviewed.data ?? '0x',
-        value: reviewed.value ?? 0n,
-        from: owner,
-        maxFeePerGas: reviewed.maxFeePerGas ?? 0n,
-        maxPriorityFeePerGas: reviewed.maxPriorityFeePerGas ?? 0n,
-        gasLimit: reviewed.gas ?? 0n,
-      },
-      {
-        kind: 'direct_sweep',
-        chainId,
-        from: owner,
-        token,
-        to: i.destination,
-        amount: token === 'native' ? value : i.amount,
-        maxFeePerGas,
-        maxPriorityFeePerGas: priority,
-        gasLimit: gas,
-      },
-      reviewPolicy(i.manifest, chainId, { maxFeeShareBps: DIRECT_MAX_FEE_SHARE_BPS }),
-      i.nowSeconds ?? Math.floor(Date.now() / 1000),
-    );
-    // Dry run with the gas limit that is signed, where the node supports it: a transfer that would revert is never signed
-    // (S3-09, S3-19). A node that cannot run it is reported to the caller as a warning, not a refusal (L2-F1).
-    const simulation = await simulateCall(i.rpc, { from: owner, to, data, value, gas }, token !== 'native');
-    assertCurrent();
     // Check immediately before using the secret to sign, and again before handing the raw transaction to the RPC.
     assertCurrent();
-    const sig = await signDigest(keccak256(serializeTransaction(unsigned)), secret);
+    const sig = await signDigest(digest, secret);
     assertCurrent();
-    const raw = serializeTransaction(unsigned, { r: sig.r, s: sig.s, yParity: sig.v - 27 });
-    zeroize(secret);
-    const sent = token === 'native' ? value : i.amount;
-    // Known before handoff, so an uncertain broadcast can still be tracked by its exact hash (GP-SWEEP-OUTCOME-01).
-    const expectedHash = keccak256(raw);
-    const attempt: DirectSweepAttempt = { chainId, owner, nonce, destination: i.destination, asset: token, amount: sent, expectedHash, status: 'unknown-after-handoff' };
-    // Last pre-handoff checkpoint: a failure up to here means the signed bytes never left this page.
-    assertCurrent();
-    i.onBeforeHandoff?.(attempt);
-    let hash: unknown;
-    try {
-      hash = await i.rpc.request('eth_sendRawTransaction', [raw]);
-    } catch (error) {
-      // The alert names no hash (#286 item 5); the expected hash is shown with the recorded attempt.
-      throw new DirectSweepOutcomeUnknownError(
-        { key: 'transaction.sweep.unknown' },
-        attempt,
-        simulation,
-        error instanceof ChainAdapterError ? error.code : 'RPC_HANDOFF_UNKNOWN',
-      );
-    }
-    if (typeof hash !== 'string' || hash.toLowerCase() !== expectedHash) {
-      throw new DirectSweepOutcomeUnknownError(
-        { key: 'transaction.sweep.hashMismatch' },
-        attempt,
-        simulation,
-        'RPC_HASH_MISMATCH',
-      );
-    }
-    return { hash: expectedHash, sent, maxGasCost: gas * maxFeePerGas, attempt: { ...attempt, status: 'submitted' }, simulation };
+    raw = serializeTransaction(unsigned, { r: sig.r, s: sig.s, yParity: sig.v - 27 });
   } finally {
     zeroize(secret);
+    untrackEphemeralSecret(secret);
   }
+  const sent = token === 'native' ? value : i.amount;
+  // Known before handoff, so an uncertain broadcast can still be tracked by its exact hash (GP-SWEEP-OUTCOME-01).
+  const expectedHash = keccak256(raw);
+  const attempt: DirectSweepAttempt = { chainId, owner, nonce, destination: i.destination, asset: token, amount: sent, expectedHash, status: 'unknown-after-handoff' };
+  // Last pre-handoff checkpoint: a failure up to here means the signed bytes never left this page.
+  assertCurrent();
+  i.onBeforeHandoff?.(attempt);
+  let hash: unknown;
+  try {
+    hash = await i.rpc.request('eth_sendRawTransaction', [raw]);
+  } catch (error) {
+    // The alert names no hash (#286 item 5); the expected hash is shown with the recorded attempt.
+    throw new DirectSweepOutcomeUnknownError(
+      { key: 'transaction.sweep.unknown' },
+      attempt,
+      simulation,
+      error instanceof ChainAdapterError ? error.code : 'RPC_HANDOFF_UNKNOWN',
+    );
+  }
+  if (typeof hash !== 'string' || hash.toLowerCase() !== expectedHash) {
+    throw new DirectSweepOutcomeUnknownError(
+      { key: 'transaction.sweep.hashMismatch' },
+      attempt,
+      simulation,
+      'RPC_HASH_MISMATCH',
+    );
+  }
+  return { hash: expectedHash, sent, maxGasCost: gas * maxFeePerGas, attempt: { ...attempt, status: 'submitted' }, simulation };
 }
 
 /**

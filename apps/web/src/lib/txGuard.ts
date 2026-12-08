@@ -37,6 +37,9 @@ export interface PolicyOptions {
  * @param o Flow-specific options.
  */
 export function reviewPolicy(manifest: DeploymentManifest, chainId: number, o: PolicyOptions = {}): ReviewPolicy {
+  if (manifest.chainId !== chainId) {
+    throw new UserFacingError({ key: 'error.txGuard.reviewFailed', values: { code: 'CHAIN_MISMATCH' } });
+  }
   return {
     tokens: new Map([[chainId, new Set(tokensForChain(chainId).map((t) => t.address))]]),
     contracts: { router: manifest.router, sweepRelayer: manifest.sweepRelayer, announcer: manifest.announcer },
