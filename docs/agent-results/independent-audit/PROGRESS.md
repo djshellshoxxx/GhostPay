@@ -1,0 +1,39 @@
+# Independent Audit Progress
+
+- **Repository**: `https://github.com/djshellshoxxx/GhostPay`
+- **Branch**: `agent/independent-audit`
+- **Worktree**: `../ghostpay-audit` (`/home/antigravity/djshellshoxxx/ghostpay-audit`)
+- **Base `main` SHA**: `c421830afb2082118ca07a249b7d805ab302dc95`
+- **Sync Status**: INITIALIZED (push verification pending commit)
+- **Merge Authority**: Hold as draft PRs for coordinator (`main` has no branch protection; PR #380 holds `external lease generation81`).
+
+## Exclusion Map (Verified 2026-12-08)
+
+- **180 open PRs** fetched via GraphQL + REST pagination; non-Dependabot modified paths excluded from fixes.
+- **Active agent branches & recent PRs excluded**:
+  - `agent/clipboard-protection` (#286): `apps/web/src/lib/clipboardPrivacy.*`
+  - `agent/zk-shielded-payments` (P14 ZK, #859, #816, #805): `packages/pool-circuits/**`, `packages/pool-prover/**`, `packages/pool-sdk/**`, `packages/pool-contracts/**`
+  - FHE / P13 (#414, #872, #442, #866, #868): `packages/confidential-amounts/**`, `packages/confidential-contracts/**`
+  - P12 durable receipts / selective disclosure (#873, #861, #831): `packages/ux-vault/src/reconciliation-portable.ts`, `packages/ux-vault/src/reconciliation-receipts*`, `packages/selective-disclosure/**`
+  - PR #871 (`apps/web/e2e/accessibility-targeted-states.spec.ts`), PR #869 (`CLAUDE.md`, `THIRD_PARTY.md`, `docs/ai/HANDOFF.md`, `packages/btc-silent-payments/src/scan/proto/indexing_server_pb.ts`), PR #867 (`docs/audits/ai-assisted-code-audit-20261206.md`), PR #856/#855/#854/#852/#847/#846/#845/#800/#796/#380.
+- **Stopped/deferred scope excluded (`docs/ai/STOP_WORK_20261125.md`)**: F01 GhostTips, F02 GhostStore, F04 Merchant dashboard, F08 GhostID, F09 GhostPOS (`examples/pos-terminal/`), F11 GhostTeams, F12 GhostBridge, F13 Fiat conversion, F14 Multi-chain routing, P07 Device sync.
+
+## Whole-Repo Audit Coverage Matrix (11/11 Domains Audited)
+
+| # | Domain / Workspaces | Status | Notes / Limitations |
+|---|---|---|---|
+| 1 | `core-crypto`, `secret-box`, `invoice-schema`, `address-safety`, `tx-review`, `payment-uri` | AUDITED | Unowned files inspected; PR #845/#846 files excluded from edits. |
+| 2 | `apps/web` unowned (`src/lib`, `public/`, `components/`, `AppLean.tsx`, `views/About.tsx`, `i18n/`, `scripts/`) | AUDITED | 107 unowned `src/` files + 7 `public/` + 3 `scripts/` inspected. |
+| 3 | `chain-adapters`, `scan-source`, `pir-two-server`, `net-transport`, `net-harness`, `qr-exchange`, `ux-vault` (unowned) | AUDITED | Excludes `reconciliation-portable.ts` / `reconciliation-receipts*` (PR #873) & PR #847/#854/#796 files. |
+| 4 | `apps/relayer` (unowned), `relayer-guard`, `payer-sponsor`, `ops-monitor`, `pool-relayer` | AUDITED | Excludes `relayer-guard/{index,limiter}.ts` (PR #218) & PR #847 `apps/relayer` files. |
+| 5 | `contracts`, `payer-hiding-contracts`, `policy-scheme`, `apps/web/src/features/policy/` | AUDITED | Static Solidity & TS review only; `forge`/`anvil` unavailable in VM (`SKIP`). Contracts immutable. |
+| 6 | `btc-silent-payments`, `btc-payjoin`, `btc-family`, `solana-stealth`, `chain-solana`, `tron-adapter`, `chain-tron`, `chain-evm-extra`, web `btc`/`solana`/`tron` | AUDITED | Skipped PR #846/`#869`/`#251` owned files. |
+| 7 | `.github/workflows/`, `scripts/`, `deploy/`, `infra/`, repo-wide `TODO/FIXME` | AUDITED | Static checks (`scan-secrets.sh`, `check-actions-pinned.sh`, `check-tx-origin.sh`) PASS. |
+| 8 | `external-pools*`, `hops`, `hygiene`, `amount-blur`, `plugin-api`, `sdk`, `donation` | AUDITED | Excludes owned #796/#840/#864 files. |
+| 9 | `cli`, `merchant-billing`, `merchant-hooks`, `merchant-ledger`, `merchant-multisig`, `sandbox`, `i18n` | AUDITED | Checked strictly for security & stop-work dormancy; no stopped product activation. |
+| 10 | All 16 `packages/ux-*` workspaces | AUDITED | Clean; `ux-fiat` checked for shared exact-amount safety & containment only. |
+| 11 | `tools/portable-hosting-kit`, `deployments`, `examples` (excl. `pos-terminal`), `integrations` | AUDITED | Clean. |
+
+## Completed Fixes & Draft PRs
+
+None yet — initializing isolated fix loop starting with Fix 1 (`packages/external-pools-railgun`).

@@ -1,0 +1,15 @@
+# Independent Audit Security Summary
+
+## Active Security Blockers & Residual Risks
+
+1. **Governance / Merge Gate**: `main` branch has no GitHub branch protection (`404 Branch not protected`); PR #380 holds `external lease generation81`. Fixes must be queued as reviewed draft PRs and never merged without coordinator/owner approval.
+2. **Environment Tooling Limit**: `forge` and `anvil` are absent in this VM, so Solidity contract tests (`packages/contracts`, `packages/pool-contracts`, `packages/payer-hiding-contracts`) and `REQUIRE_ANVIL=1` integration tests are `SKIP`ped locally and must run in hosted CI on each PR.
+3. **Immutable / Architectural Items (`DOC-ONLY`)**:
+   - `packages/scan-source/src/quorum.ts:40`: `best` head selection picks the highest `head.number` without requiring `k`-source confirmation of that height; pinned by existing `composition.security-stress.test.ts:69` (`[1000n, 1001n, 1001n, 1002n]` -> `1002n`). Unverified highest-head adoption remains a single-source metadata risk if `k` agreement on height is desired later.
+   - `apps/web/src/features/policy/withdrawalState.ts:17,93,209`: `MAX_PAGES = 50` caps scan range at 50,000 blocks from `deploymentStartBlock`, bricking policy withdrawals on older testnet deployments (experimental, default-off feature).
+   - `packages/payer-hiding-contracts/src/RouterCall.sol:22-24`: `MIN_POLICY` constant is 260 (`4 + 8*32`) instead of 292 (`4 + 9*32`); non-exploitable because `GhostPayPolicyRouter` ABI decoding reverts on truncated calldata, and contracts are immutable/out of scope.
+   - `apps/web/src/lib/sweepAttemptJournal.ts`: Already tracked under `REC-P1-03` (`docs/audits/fund-recovery-register-20261203.md`).
+
+## Confirmed Unowned Findings Queue
+
+See [FINDINGS.md](FINDINGS.md) for full P1–P3 evidence, reproduction cases, and ownership status.

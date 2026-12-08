@@ -1,0 +1,88 @@
+# Independent Audit Findings
+
+Base `main` SHA: `c421830afb2082118ca07a249b7d805ab302dc95`
+Branch: `agent/independent-audit`
+Last updated: 2026-12-08
+
+Status legend: `OPEN` (confirmed unowned, queued), `FIXED` (fix committed + tested + reviewed), `DOC-ONLY` (architectural / immutable contract / non-code item), `BLOCKED-OWNED` (overlaps active PR or agent branch).
+
+## Summary by Severity
+
+- **P0**: 0 confirmed unowned (note: pre-existing open P0/structural items `PINNED_POLICY_DEPLOYMENTS = {}` and policy counterfactual deployability remain documented in `docs/audits/fund-recovery-register-20261203.md`).
+- **P1**: 9 unowned findings (1 owned finding in `packages/payment-uri/src/addresses.ts` tracked under PR #846).
+- **P2**: 18 unowned findings (2 owned findings in `packages/payment-uri` / `packages/tx-review` tracked under PR #845 / #846).
+- **P3**: 21 unowned findings + 1 owned finding (`packages/i18n/src/format.ts`).
+
+---
+
+## P1 Findings (Security / Payment / Recovery)
+
+| ID | Status | Scope | Location | Summary |
+|---|---|---|---|---|
+| AUD-P1-01 | OPEN | UNOWNED | `packages/external-pools-railgun/src/derive.ts:16-23`, `adapter.ts:159,219,278,357,367` | Sync `withEntropy` zeros HKDF entropy before async `openWallet` callback runs across awaits. |
+| AUD-P1-02 | OPEN | UNOWNED | `packages/external-pools-railgun/src/adapter.ts:149-172,268-360` | `RailgunAdapter` never invokes `wallet.artifactDigests()` or `assertArtifactHashes` (EP-RG-3). |
+| AUD-P1-03 | OPEN | UNOWNED | `packages/btc-payjoin/src/sender/checks.ts:82-102` | `verifyProposal` never checks `inp.sighashType`; malicious receiver can inject `SIGHASH_NONE\|ANYONECANPAY`. |
+| AUD-P1-04 | OPEN | UNOWNED | `packages/btc-payjoin/src/transport/v1-http.ts:107-131,151` | Timed-out `openReceiverSession` requests remain in `queue` and are served by `poll()`, exposing receiver UTXOs. |
+| AUD-P1-05 | OPEN | UNOWNED | `packages/core-crypto/src/stealth.ts:157-190,212-232`, `secret.ts:119-121` | `checkAnnouncement`/`deriveStealthSecret`/`unsafeRevealSecret` omit `isScalarBytes` / `Uint8Array` validation (throws raw Error or computes with zero/invalid scalar); `parseAnnouncement` throws `TypeError` on nullish. |
+| AUD-P1-06 | OPEN | UNOWNED | `packages/payer-sponsor/src/sponsor/service.ts:522-560` | `SponsorService.execute` calls `breaker.tryAcquire()` without `{ validated: true }` (5-neutral-probe half-open wedge) and uses check-only `allows()` + post-receipt `charge()` (concurrent `LossBudget` bypass). |
+| AUD-P1-07 | OPEN | UNOWNED | `packages/relayer-guard/src/breaker.ts:183-185`, `packages/pool-relayer/src/service.ts:261,268,297-324` | `PoolRelayerService.relayAdmitted` uses `breaker.run` without `{ validated: true }` (half-open wedge), skips `LossBudget` on `receipt_timeout`, and lacks `reserve()` across concurrent chain lanes. |
+| AUD-P1-08 | OPEN | UNOWNED | `packages/net-transport/src/request.ts:79-85`, `settings.ts:167` | `postOverTunnel` omits `host: bare` in `tls.connect` (IP-literal URLs fall back to `'localhost'` identity check); `validateRpcMode` quorum check allows duplicate hosts in >=3 URLs or trailing-dot hostnames. |
+| AUD-P1-09 | OPEN | UNOWNED | `packages/scan-source/src/quorum.ts:23-43` | `createQuorumSource` lacks `assertTestnetChainId`, allows single-source coverage shrink to `[]` without error, and uses case-sensitive head hashes (`best` head pinned by existing stress test; documented). |
+| AUD-P1-OWN-01 | BLOCKED-OWNED | OWNED (PR #846) | `packages/payment-uri/src/addresses.ts:89-105` | `parseBtcAddress` splits `hrp` at first `1` without asserting `dec.prefix === hrp`. |
+
+---
+
+## P2 Findings (Functional / Validation / Reliability Bugs)
+
+| ID | Status | Scope | Location | Summary |
+|---|---|---|---|---|
+| AUD-P2-01 | OPEN | UNOWNED | `packages/btc-payjoin/src/transport/v1-http.ts:175-176` | `sendOriginal` calls `res.text()` before checking `MAX_PSBT_BASE64` (unbounded memory OOM). |
+| AUD-P2-02 | OPEN | UNOWNED | `packages/btc-payjoin/src/uri.ts:30-36,167,187-205` | `btcToSats` allows `0`/leading zeros/`>21M BTC`; `parsePayjoinUri` allows `#fragment` and ignores `req-pj` when `pj` present. |
+| AUD-P2-03 | OPEN | UNOWNED | `packages/btc-payjoin/src/receiver/contribute.ts:88,106-122`, `sender/checks.ts:113,126-134,196` | Unvalidated `additionalFeeOutputIndex` (`-1`, float) and non-finite fee rates throw unhandled errors. |
+| AUD-P2-04 | OPEN | UNOWNED | `packages/payer-sponsor/src/sponsor/http.ts:123-140` | `startHttpServer` drains unbounded request body when oversized and sets no socket/header timeouts. |
+| AUD-P2-05 | OPEN | UNOWNED | `packages/payer-sponsor/src/sponsor/service.ts:464,646-649` | `stealthOf` throws `InvalidAddressError` (`503 UNAVAILABLE`) on short `routerCalldata`. |
+| AUD-P2-06 | OPEN | UNOWNED | `packages/pool-relayer/src/service.ts:107,248-259,288,293` | `probeTimeoutMs` equals `receiptTimeoutMs`; `gasPrice`/`deadline` stale across queue wait; throwing `verifier` returns `500`. |
+| AUD-P2-07 | OPEN | UNOWNED | `apps/relayer/src/metrics.ts:101,108-119` | `Metrics.render` interleaves `integers`/`histograms` series across `Map` insertion order, violating Prometheus exposition rules. |
+| AUD-P2-08 | OPEN | UNOWNED | `packages/pir-two-server/src/client.ts:53-57,80-117`, `http.ts:23-45,59` | Trailing-dot DNS bypasses `operatorKey`; `createHttpLink` accepts creds/query/hash; `http.ts` crashes on bad `req.url` and hangs `readBody` on aborted socket. |
+| AUD-P2-09 | OPEN | UNOWNED | `apps/web/src/lib/useInvoiceDraft.ts:39-57,87-102` | Async `resume()` race can resurrect deleted/other-seller draft; `slot`/`session` change misses full state reset. |
+| AUD-P2-10 | OPEN | UNOWNED | `apps/web/src/lib/sanitize.ts:7,17-26` | `sanitizeDisplayText` omits `Default_Ignorable_Code_Point`, control chars (`\p{Cc}`), `\p{Cs}`, and NFC normalization. |
+| AUD-P2-11 | OPEN | UNOWNED | `apps/web/public/ghostpay-embed-v2.js:148-157,267` | `say` dereferences `el.parentNode` without null check, dropping `ghostpay:done` when button detaches. |
+| AUD-P2-12 | DOC-ONLY | UNOWNED | `apps/web/src/features/policy/withdrawalState.ts:17,93,209` | `MAX_PAGES = 50` hard-bricks policy withdrawal scan >50,000 blocks from `deploymentStartBlock` (experimental default-off feature; architecture change logged in `SECURITY.md`). |
+| AUD-P2-13 | OPEN | UNOWNED | `packages/address-safety/src/address.ts:52` | `parseStrictAddress` rejects valid EIP-55 addresses whose checksum happens to be all-uppercase (e.g., `0x...000A`). |
+| AUD-P2-14 | OPEN | UNOWNED | `packages/address-safety/src/meta.ts:57-61` | `payeeTrust` checks `!inv.signatureValid` (fails open on truthy non-boolean strings) and omits input guards. |
+| AUD-P2-15 | OPEN | UNOWNED | `packages/invoice-schema/src/merchantProfile.ts:46,93` | `FORBIDDEN` omits `\p{Cs}` lone surrogates. |
+| AUD-P2-16 | OPEN | UNOWNED | `packages/chain-adapters/src/permit.ts:57-63,84,91`, `verify.ts:204-210` | `splitPermitSignature` omits `0<r<N`/`0<s<=N/2` bounds; `classifyPermit` lacks `domain` bounds; `verifyDeployment` skips `policy.implementation` bytecode hash. |
+| AUD-P2-17 | OPEN | UNOWNED | `packages/ux-vault/src/keystore-portable.ts:190-210,325,405`, `tag-archive-portable.ts:163,215-218` | Unbounded passphrase length and non-string crash; `decodeArchive` checks `signal.aborted` after `scryptAsync`. |
+| AUD-P2-18 | OPEN | UNOWNED | `packages/plugin-api/src/registry.ts:325-326`, `packages/sdk/src/merchant.ts:163-169`, `packages/tron-adapter/src/scan.ts:101-116,150-154`, `packages/hops/src/{execute,plan}.ts`, `packages/external-pools-privacypools/src/relayer.ts:183-192` | Unhandled timeout rejection in `PluginRegistry.invoke`; unvalidated `createMerchantApi` URL/CR-LF `apiKey`; 0-amount TRC-20 spam & NaN `pageSize` throw; unvalidated `hops` quote fields & integer-division fee cap; `allowCustomRelayer` allows non-HTTPS URLs. |
+| AUD-P2-OWN-01 | BLOCKED-OWNED | OWNED (PR #846) | `packages/payment-uri/src/addresses.ts:37` | `parseEvmAddress` checks `all_uppercase` before valid EIP-55 checksum. |
+| AUD-P2-OWN-02 | BLOCKED-OWNED | OWNED (PR #845) | `packages/payment-uri/src/invoice-link.ts:8-9`, `packages/tx-review/src/decode.ts:103,170-206` | Case-insensitive `#GPI=V1.` match and unhandled `TypeError` on malformed `decodeTx`/`decodeTypedData`. |
+
+---
+
+## P3 Findings (Minor Gaps / Hygiene / Edge Cases)
+
+| ID | Status | Scope | Location | Summary |
+|---|---|---|---|---|
+| AUD-P3-01 | OPEN | UNOWNED | `packages/core-crypto/src/metadata.ts:27-31,95-98` | `parseMetadata`/`tagByte` throw raw `TypeError` on non-`Uint8Array` input. |
+| AUD-P3-02 | OPEN | UNOWNED | `packages/scan-source/src/validate.ts:139` | `setHash` uses `concatBytes(...parts)` spread, overflowing stack on ~100k+ announcements. |
+| AUD-P3-03 | OPEN | UNOWNED | `packages/btc-payjoin/src/transport/v1-http.ts:163-164` | `uri.pj` ending in `#` breaks query parameter transmission in `sendOriginal`. |
+| AUD-P3-04 | OPEN | UNOWNED | `packages/net-transport/src/profiles.ts:226-237` | `runProbe` ignores `opts.signal` during `t.send` (15s stall). |
+| AUD-P3-05 | OPEN | UNOWNED | `packages/chain-adapters/src/registry.ts:185-189` | `verifyRegistry` omits `MAX_CODE_HEX` cap on `eth_getCode`. |
+| AUD-P3-06 | OPEN | UNOWNED | `packages/address-safety/src/text.ts:41-44` | `allowZwjEmoji: true` allows consecutive `\u200D`/`\uFE0F` and standalone `\uFE0F`. |
+| AUD-P3-07 | OPEN | UNOWNED | `apps/web/src/lib/walletDisclosure.ts:139`, `qrClassify.ts:146`, `public/ghostpay-embed-v2.js:175-182` | `JSON.parse` on `typedDataJson`; `qrClassify` omits `\u061C`/`\u180E`/`\u00AD`/tag chars; `holdPage` leaks `onKey`/`onMessage` if overlay removed externally. |
+| AUD-P3-08 | OPEN | UNOWNED | `apps/web/src/features/policy/withdrawalState.ts:125-130`, `guard.ts:19-65` | Raw hex string comparison on `blockNumber`/`logIndex`; `fetchAccountEvents` unsorted. |
+| AUD-P3-09 | OPEN | UNOWNED | `apps/web/scripts/embed-sri.mjs:10-25` | `emitEmbedSri` omits `ghostpay-embed-v2.js` (unwired manual script). |
+| AUD-P3-10 | OPEN | UNOWNED | `apps/relayer/src/{abuse,clientip,metricsServer}.ts` | `destinationMax: 0` inserts empty LRU entries; `normalizeIp` misses hex `::ffff:xxxx:yyyy`; `metricsServer` fails on `?query`. |
+| AUD-P3-11 | OPEN | UNOWNED | `packages/ops-monitor/src/{w2,w6}.ts` | `w6` compares `eth_chainId` hex string case-sensitively; `w2` classifies RPC transport errors as `page`. |
+| AUD-P3-12 | OPEN | UNOWNED | `packages/external-pools/src/vault.ts:191-195,228,237` | `Vault.derive` leaves passphrase bytes unwiped; `create`/`open` miss `v.lock()` on error. |
+| AUD-P3-13 | OPEN | UNOWNED | `packages/external-pools-privacypools/src/adapter.ts:430,434-435,502` | `BigInt(s[i] ?? '-1')` throws `SyntaxError` instead of `PROOF_INVALID` on non-numeric signals. |
+| AUD-P3-14 | OPEN | UNOWNED | `packages/amount-blur/src/split.ts:137` | `denomDraft` checks `o.kMax` instead of `k` on 3-way split. |
+| AUD-P3-15 | OPEN | UNOWNED | `packages/hops/src/{plan,store}.ts` | `validatePlan` misses `expectedFee >= 0n`; `parsePlan` omits `assertNoPresign`. |
+| AUD-P3-16 | OPEN | UNOWNED | `packages/hygiene/src/{verify,buffer}.ts` | `uniform` unbounded `for (;;)` loop; `dustWorthSweeping` lacks `bigint` runtime check. |
+| AUD-P3-17 | OPEN | UNOWNED | `packages/i18n/src/ux/catalog.ts:76-80` | Invalid catalog key fallback unescaped under `escape: 'html'`. |
+| AUD-P3-18 | OPEN | UNOWNED | `packages/cli/src/commands/export.ts:31-43` | Unchecked optional string fields (`customer`/`status`/`taxMinor`/`paidMinor`) and negative `taxRateBps`. |
+| AUD-P3-19 | OPEN | UNOWNED | `packages/merchant-billing/src/csv.ts:107-115` | `csvEscapeCell`/`assertNoFormula` misses `\n`/`\uFEFF` leading triggers. |
+| AUD-P3-20 | OPEN | UNOWNED | `packages/btc-silent-payments/src/scan/blindbit.ts:136-151`, `packages/chain-evm-extra/src/cli-lib.ts:32-39` | `BlindBitClient.get` timeout does not abort underlying `fetch`; `createFetchRpc` lacks `redirect: 'error'` and response byte cap. |
+| AUD-P3-21 | DOC-ONLY | UNOWNED | `packages/payer-hiding-contracts/src/RouterCall.sol:22-24` | `MIN_POLICY` is `4 + 8 * 32` instead of `4 + 9 * 32` (9 head words); immutable contract / `forge` absent in VM; reverted cleanly in router ABI decoder anyway. |
+| AUD-P3-22 | DOC-ONLY | UNOWNED | `scripts/beta/acceptance.sh:102`, `scripts/verify-tag.sh:90` | Single-quoted `$ROOT` in `bash -c` (safe under repo paths; minor shell hygiene). |
+| AUD-P3-OWN-01 | BLOCKED-OWNED | OWNED (PR #842/#835) | `packages/i18n/src/format.ts:32-44` | Unbounded `ruleCache` `Map` keyed by unvalidated `locale`. |

@@ -1,3 +1,23 @@
+# Independent repository security audit and unowned bug fixes — 2026-12-08
+
+Worker: Antigravity autonomous auditor (`agent/independent-audit`, worktree `../ghostpay-audit`).
+Base `main`: `c421830afb2082118ca07a249b7d805ab302dc95`. External lease `generation81` (#380) respected; no merges to `main`; each isolated fix queued as a draft PR after independent review.
+Owned checkpoint paths: `docs/agent-results/independent-audit/**` (exclusively on `agent/independent-audit`), plus incremental unowned fix paths verified unclaimed at fix time:
+- `packages/external-pools-railgun/src/{derive,adapter,index,fakes.testutil,audit-regressions.test}.ts`
+- `packages/btc-payjoin/src/{sender/checks,receiver/contribute,transport/v1-http,uri,audit-regressions.test}.ts`
+- `packages/core-crypto/src/{stealth,metadata,secret,negative.test,audit-regressions.test}.ts`
+- `packages/payer-sponsor/src/sponsor/{service,http,audit-regressions.test}.ts`
+- `packages/relayer-guard/src/{breaker,breaker.run-validated.test}.ts` (excludes `limiter.ts`, `index.ts` owned by #218)
+- `packages/pool-relayer/src/{service,audit-regressions.test}.ts`
+- `packages/net-transport/src/{request,settings,profiles,audit-regressions.test}.ts`
+- `packages/scan-source/src/{quorum,validate,quorum.audit-regressions.test}.ts`
+- `packages/pir-two-server/src/{client,http,audit-regressions.test}.ts`
+- Unowned `apps/web` (`useInvoiceDraft.ts`, `sanitize.ts`, `ghostpay-embed-v2.js`, `walletDisclosure.ts`, `qrClassify.ts`, `features/policy/{withdrawalState,guard}.ts`), `packages/address-safety`, `packages/invoice-schema/src/merchantProfile.ts`, unowned `packages/chain-adapters`, `packages/ux-vault` (excluding `reconciliation-*`), `packages/plugin-api`, `packages/hops`, `packages/external-pools*`, `packages/sdk`, `packages/tron-adapter`, `packages/amount-blur`, `packages/hygiene`, unowned `apps/relayer`, `packages/ops-monitor`, `packages/i18n`, `packages/cli`, `packages/merchant-billing`, `packages/btc-silent-payments`, `packages/chain-evm-extra` (each re-verified unclaimed before editing).
+Excluded: FHE/P13 (#414/#872/#442/#866/#868), P12 receipts (#873/#861/#831), P14 ZK (`agent/zk-shielded-payments`, #859/#816/#805), clipboard #286 (`agent/clipboard-protection`), all open PR files, Solidity contract edits, and all ten stopped/deferred products per `docs/ai/STOP_WORK_20261125.md`.
+Acceptance: failing regression reproduced before fix, seeded fuzz/stress tests, workspace typecheck/lint/build/tests pass with untouched coverage thresholds, `scan-secrets.sh` clean, independent subagent review, checkpoint pushed before draft PR creation.
+
+---
+
 # P13 QA follow-ups (chromium override, wording guard, outage and reorg tests) — 2026-12-06
 
 Worker: Claude Code subagent (session `session_01Tj2YczVEL7dFDp2upxf3hR`). Branch `claude/epic-pascal-a3b053`;
