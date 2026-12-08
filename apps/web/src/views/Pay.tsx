@@ -1147,8 +1147,16 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
           await assertNoPaymentAttempt(invoice);
           guard();
         }
-        const b = await preparePayment(wallet, ctx, { usePermit: permit, ...(buffer === undefined ? {} : { buffer }) }, rt, scopedStatus, guard);
+        let alreadyAllowedFallback = false;
+        const b = await preparePayment(wallet, ctx, { usePermit: permit, ...(buffer === undefined ? {} : { buffer }) }, rt, (message, outcome) => {
+          if (outcome?.message.key === 'pay.permit.alreadyAllowed') alreadyAllowedFallback = true;
+          scopedStatus(message, outcome);
+        }, guard);
         guard();
+        if (isErc20 && plan === undefined && b.preview.method === 'payERC20' && tk?.address !== undefined && tk.address !== 'native') {
+          plan = await planApproval(ctx, wallet, tk.address, rt);
+          guard();
+        }
         let generation = previous?.generation;
         if (generation === undefined && plan !== undefined) {
           const genKey = approvalGenerationKey(
@@ -1185,7 +1193,7 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
         setBuilt(b);
         setBuiltFor(invoice);
         setBuiltForContext(ctx);
-        setStatus('');
+        setStatus(alreadyAllowedFallback ? { key: 'pay.permit.alreadyAllowed' } : '');
         setPhase('prepared');
         announce({ key: 'pay.announce.prepared' });
       } catch (e) {
@@ -1322,6 +1330,8 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
             });
           }
           if (live.state === 'zero') {
+            actualAllowance = undefined;
+            approvalBroadcastHash = undefined;
             if (isCurrent()) {
               setApproval({ ...approval, have: 0n, required: true });
               setGranted(undefined);
@@ -1434,6 +1444,7 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
     revoking.current = true;
     setError(undefined);
     setPhase('busy');
+    let enteredSubmitted = false;
     void (async () => {
       try {
         const rt = await runtime();
@@ -1468,12 +1479,21 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
         announce({ key: 'pay.announce.revoked' });
       } catch (e) {
         if (!isCurrent()) return;
+        if (e instanceof PostBroadcastError) {
+          enteredSubmitted = true;
+          setBroadcast(e.hash);
+          setBroadcastKind('approval');
+          setError(captureUserMessage(e));
+          setPhase('submitted');
+          announce({ key: 'pay.announce.approvalUnverified' });
+          return;
+        }
         setError(captureUserMessage(e));
       } finally {
         if (revokingRevision.current === opRevision) revoking.current = false;
         if (isCurrent()) {
           setStatus('');
-          setPhase(resumePhase);
+          if (!enteredSubmitted) setPhase(resumePhase);
         }
       }
     })();
