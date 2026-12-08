@@ -1,4 +1,8 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 import { test } from 'node:test';
 import {
   QualificationError,
@@ -94,4 +98,41 @@ test('refusedWithDiagnostic catches real rejections and never masks ReferenceErr
       }),
     SyntaxError,
   );
+});
+
+test('runWorkerBatch terminates finished worker threads promptly so parent process exits', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'p13-worker-exit-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+
+  const workerFile = join(dir, 'dangling-worker.mjs');
+  writeFileSync(
+    workerFile,
+    `import { parentPort } from 'node:worker_threads';
+parentPort?.on('message', () => {});
+parentPort?.postMessage({ type: 'done', workerId: 0 });
+`,
+  );
+
+  const runnerUrl = new URL('./tfhe-runner.mjs', import.meta.url).href;
+  const parentScript = join(dir, 'parent.mjs');
+  writeFileSync(
+    parentScript,
+    `import { runWorkerBatch } from ${JSON.stringify(runnerUrl)};
+const out = await runWorkerBatch({
+  workerScript: ${JSON.stringify(resolve(workerFile))},
+  workerData: {},
+  onRound: () => {},
+  checkBudget: () => false,
+  activeWorkers: [],
+});
+if (!out.ok) process.exit(2);
+`,
+  );
+
+  const proc = spawnSync(process.execPath, [parentScript], {
+    encoding: 'utf8',
+    timeout: 2500,
+  });
+  assert.equal(proc.error, undefined, `parent timed out or errored: ${proc.error?.message}`);
+  assert.equal(proc.status, 0, `expected clean exit 0, got status=${proc.status}, stderr=${proc.stderr}`);
 });

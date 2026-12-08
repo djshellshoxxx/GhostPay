@@ -11,9 +11,10 @@ import { deriveMetadata, deriveTestId, deriveU64 } from './tfhe-prng.mjs';
 const LIMIT = 1n << 32n;
 let stopRequested = false;
 
-parentPort?.on('message', (msg) => {
+const onParentMessage = (msg) => {
   if (msg && msg.type === 'stop') stopRequested = true;
-});
+};
+parentPort?.on('message', onParentMessage);
 
 function classifyU64(v) {
   if (v === 0n) return 'boundary-0';
@@ -104,11 +105,16 @@ async function main() {
   parentPort?.postMessage({ type: 'done', workerId });
 }
 
-main().catch((err) => {
-  parentPort?.postMessage({
-    type: 'fatal',
-    workerId: workerData?.workerId ?? -1,
-    error: sanitizeDiagnostic(err, { repoRoot: workerData?.repoRoot ?? '' }),
+main()
+  .catch((err) => {
+    parentPort?.postMessage({
+      type: 'fatal',
+      workerId: workerData?.workerId ?? -1,
+      error: sanitizeDiagnostic(err, { repoRoot: workerData?.repoRoot ?? '' }),
+    });
+    process.exitCode = 1;
+  })
+  .finally(() => {
+    parentPort?.off('message', onParentMessage);
+    parentPort?.close();
   });
-  process.exitCode = 1;
-});

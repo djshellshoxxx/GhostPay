@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { request as httpRequest } from 'node:http';
 import { test } from 'node:test';
 import {
   SUPPORTED_BROWSERS,
@@ -103,4 +104,35 @@ test('createLoopbackAssetServer enforces GET-only, strict Host header, CSP heade
 
   const capped = await fetch(`${srv.origin}/`);
   assert.equal(capped.status, 429);
+});
+
+test('createLoopbackAssetServer.close closes keep-alive sockets promptly without hanging 5s timeout', async () => {
+  const srv = await createLoopbackAssetServer({
+    files: { '/': [Buffer.from('ok'), 'text/html'] },
+    maxRequests: 10,
+  });
+  const url = new URL(srv.origin);
+  await new Promise((resolveReq, rejectReq) => {
+    const req = httpRequest(
+      {
+        hostname: url.hostname,
+        port: Number(url.port),
+        path: '/',
+        method: 'GET',
+        headers: { connection: 'keep-alive' },
+      },
+      (res) => {
+        res.resume();
+        res.on('end', resolveReq);
+      },
+    );
+    req.on('error', rejectReq);
+    req.end();
+  });
+
+  const closedPromptly = await Promise.race([
+    srv.close().then(() => true),
+    new Promise((resolveTimeout) => setTimeout(() => resolveTimeout(false), 1000)),
+  ]);
+  assert.equal(closedPromptly, true);
 });

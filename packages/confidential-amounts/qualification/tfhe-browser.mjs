@@ -97,6 +97,8 @@ export async function createLoopbackAssetServer({ files, maxRequests = 128 }) {
     close: () =>
       new Promise((resolveClose) => {
         server.close(() => resolveClose());
+        server.closeIdleConnections?.();
+        server.closeAllConnections?.();
       }),
   };
 }

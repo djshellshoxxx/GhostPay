@@ -345,7 +345,7 @@ export async function createRealTfheEngine({ repoRoot = DEFAULT_REPO_ROOT, outDi
   };
 }
 
-function runWorkerBatch({ workerScript, workerData, onRound, checkBudget, activeWorkers }) {
+export function runWorkerBatch({ workerScript, workerData, onRound, checkBudget, activeWorkers }) {
   return new Promise((resolvePromise) => {
     const worker = new Worker(workerScript, { workerData });
     activeWorkers?.push(worker);
@@ -357,7 +357,11 @@ function runWorkerBatch({ workerScript, workerData, onRound, checkBudget, active
         const idx = activeWorkers.indexOf(worker);
         if (idx >= 0) activeWorkers.splice(idx, 1);
       }
-      resolvePromise(outcome);
+      Promise.resolve(worker.terminate())
+        .catch(() => undefined)
+        .finally(() => {
+          resolvePromise(outcome);
+        });
     };
     const timer = setInterval(() => {
       if (checkBudget()) {
