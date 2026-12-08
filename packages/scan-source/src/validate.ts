@@ -1,5 +1,5 @@
 import { sha256 } from '@noble/hashes/sha2.js';
-import { bytesToHex, concatBytes, utf8ToBytes } from '@noble/hashes/utils.js';
+import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js';
 import type { Hex, ScanAnnouncement } from './types.js';
 
 const MAX_METADATA_BYTES = 4096;
@@ -136,5 +136,9 @@ export function setHash(anns: readonly ScanAnnouncement[]): string {
       ),
     ),
   );
-  return bytesToHex(sha256(concatBytes(...parts)));
+  const joined = new Uint8Array(parts.length * 32);
+  for (let i = 0; i < parts.length; i += 1) {
+    joined.set(parts[i] as Uint8Array, i * 32);
+  }
+  return bytesToHex(sha256(joined));
 }
