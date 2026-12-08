@@ -262,7 +262,7 @@ export async function authorizeKeyExport(vaultPassphrase: string, store: KeyVaul
   const loaded = getSessionPublic();
   let record = sessionVaultRecord();
   if (record === undefined) {
-    const stored = await store.get().catch(() => undefined);
+    const stored = await store.get();
     unchanged();
     if (stored !== undefined && vaultMetaAddress(stored) === loaded?.metaAddress) record = stored;
   }
@@ -330,11 +330,25 @@ export async function saveEncryptedVault(passphrase: string, options: KeystoreOp
   unchanged();
   if (await store.get() !== undefined) throw new UserFacingError({ key: 'error.keyVault.aSavedEncryptedVaultAlreadyExistsDeleteItBeforeSaving' });
   unchanged();
+  const loadedAtStart = getSessionPublic();
   await store.putIfEmpty(ciphertext, unchanged);
   // The write is durable now. Never roll it back; if the keys changed after the commit, say exactly what happened.
-  try { unchanged(); } catch { throw new VaultSavedForPreviousKeysError(); }
+  // If idle lock suspended these same retained keys after the write, re-arm the vault on them instead of failing.
+  let vaultGuard = unchanged;
+  try {
+    unchanged();
+  } catch {
+    try {
+      vaultGuard = captureSessionBackupGuard();
+    } catch {
+      throw new VaultSavedForPreviousKeysError();
+    }
+    if (loadedAtStart === undefined || getSessionPublic() !== loadedAtStart) {
+      throw new VaultSavedForPreviousKeysError();
+    }
+  }
   // These keys now have a copy in this browser, and its passphrase guards them from here on.
-  armSessionVault(ciphertext, unchanged, { replace: true, stored: true });
+  armSessionVault(ciphertext, vaultGuard, { replace: true, stored: true });
 }
 
 /**
