@@ -1,10 +1,10 @@
 import { invoiceDigest } from '@ghostpay/invoice-schema';
 import { bytesToHex } from '@noble/hashes/utils.js';
-import { ChainAdapterError, classifyPermit, type Address, type BuiltPayment, type Hex, type PermitState, type RpcClient } from '@ghostpay/chain-adapters';
+import { ChainAdapterError, classifyPermit, type Address, type BuiltPayment, type Hex, type PermitState, type PermitTypedData, type RpcClient } from '@ghostpay/chain-adapters';
 import { UserFacingError, type MessageDescriptor } from './errors';
 import { TransactionOutcomeError, reportTransactionStatus, type TransactionStatusFn } from './transactionOutcome';
 import { formatUnits } from './format';
-import { guardApprove, guardRouterPayment, simulateCall } from './txGuard';
+import { guardApprove, guardPermit, guardRouterPayment, simulateCall } from './txGuard';
 import {
   assertApproveTx,
   assertInvoiceStillPayable,
@@ -82,9 +82,9 @@ export class PostBroadcastError extends TransactionOutcomeError {
   }
 }
 
-/** A signed permit the post-sign pre-flight (spec 04) refused. Nothing was sent; the UI must not retry it silently. */
+/** A signed permit the pre-flight (spec 04) refused. Nothing was sent; the UI must not downgrade or retry it silently. */
 export class PermitRejectedError extends UserFacingError {
-  public constructor(public readonly state: Exclude<PermitState, 'ok_to_permit' | 'already_allowed'>) {
+  public constructor(public readonly state: Exclude<PermitState, 'ok_to_permit'>) {
     super(permitStateDescriptor(state));
     this.name = 'PermitRejectedError';
   }
@@ -365,6 +365,23 @@ export async function revokeApproval(session: WalletSession, ctx: PayContext, pl
   return res.hash.toLowerCase() as Hex;
 }
 
+interface PreparedPermitMeta {
+  readonly token: Address;
+  readonly permitCapable: boolean;
+  readonly chainId: number;
+  readonly owner: Address;
+  readonly spender: Address;
+  readonly value: bigint;
+  readonly domain: PermitTypedData['domain'];
+  readonly signed: {
+    readonly nonce: bigint;
+    readonly deadline: bigint;
+    readonly signature: Hex;
+  };
+}
+
+const preparedPermits = new WeakMap<BuiltPayment, PreparedPermitMeta>();
+
 export interface PrepareOptions {
   readonly usePermit: boolean;
   readonly buffer?: BufferQuote;
@@ -393,6 +410,20 @@ export async function preparePayment(session: WalletSession, ctx: PayContext, op
     value: ctx.request.grossAmount,
     deadline: BigInt(deadline),
   });
+  guardPermit(
+    td,
+    {
+      chainId: ctx.chain.chainId,
+      token: token.address,
+      owner: session.account,
+      spender: ctx.manifest.router,
+      value: ctx.request.grossAmount,
+      nonce: td.message.nonce,
+      deadline: BigInt(deadline),
+    },
+    ctx.manifest,
+    now,
+  );
   reportTransactionStatus(status, { phase: 'awaiting-authorization', message: { key: 'transaction.status.permit', values: { amount: formatUnits(ctx.request.grossAmount, token.decimals), symbol: token.symbol } } });
   assertCurrent?.();
   const sig = await signTypedDataViaWallet(session, typedDataJson(td), assertCurrent);
@@ -423,22 +454,74 @@ export async function preparePayment(session: WalletSession, ctx: PayContext, op
     return buildFinal(ctx, { nowSeconds: rt.nowSeconds() });
   }
   if (state !== 'ok_to_permit') throw new PermitRejectedError(state);
-  return buildFinal(ctx, { nowSeconds: now, deadlineSeconds: deadline, permitSignature: sig });
+  const built = buildFinal(ctx, { nowSeconds: now, deadlineSeconds: deadline, permitSignature: sig });
+  preparedPermits.set(built, {
+    token: token.address,
+    permitCapable: token.config?.permit === true,
+    chainId: ctx.chain.chainId,
+    owner: session.account,
+    spender: ctx.manifest.router,
+    value: ctx.request.grossAmount,
+    domain: td.domain,
+    signed: { nonce: td.message.nonce, deadline: BigInt(deadline), signature: sig },
+  });
+  return built;
 }
 
 /** Final gate and send. The assertion runs on exactly the object that is passed to the wallet. */
 export async function sendPayment(session: WalletSession, ctx: PayContext, built: BuiltPayment, rt: Runtime, status: StatusFn, assertCurrent?: () => void, onWalletRequest?: () => void): Promise<SubmitResult> {
-  const guard = (): void => {
+  // One clock reading per check, so the validity checks in it cannot disagree with each other.
+  const guard = (now = rt.nowSeconds()): void => {
     assertCurrent?.();
     assertWalletChainMatches(session, ctx);
     assertReadyToSend(built, ctx);
-    assertInvoiceStillPayable(ctx.review.invoice, rt.nowSeconds());
-    assertPreparedBufferFresh(built, rt.nowSeconds());
-    if (BigInt(rt.nowSeconds()) >= built.preview.deadline) throw new UserFacingError({ key: 'error.payExec.thePreparedPaymentHasExpiredReviewAgain' });
+    assertInvoiceStillPayable(ctx.review.invoice, now);
+    assertPreparedBufferFresh(built, now);
+    if (BigInt(now) >= built.preview.deadline) throw new UserFacingError({ key: 'error.payExec.thePreparedPaymentHasExpiredReviewAgain' });
   };
-  guard();
+  const first = rt.nowSeconds();
+  guard(first);
   // Independent decode of the exact calldata + allowlist/fee/deadline policy before the wallet is asked.
-  guardRouterPayment(built.tx, built.preview, ctx.manifest, rt.nowSeconds());
+  guardRouterPayment(built.tx, built.preview, ctx.manifest, first);
+  if (built.preview.method === 'payERC20WithPermit') {
+    const permitMeta = preparedPermits.get(built);
+    const tokenAddr = ctx.review.token?.address;
+    if (
+      permitMeta === undefined ||
+      tokenAddr === undefined ||
+      tokenAddr === 'native' ||
+      permitMeta.chainId !== ctx.chain.chainId ||
+      permitMeta.token.toLowerCase() !== tokenAddr.toLowerCase() ||
+      permitMeta.owner.toLowerCase() !== session.account.toLowerCase() ||
+      permitMeta.spender.toLowerCase() !== ctx.manifest.router.toLowerCase() ||
+      permitMeta.value !== ctx.request.grossAmount
+    ) {
+      throw new UserFacingError({ key: 'error.pay.blockedThePreparedPaymentBelongsToADifferentReviewedInvoice' });
+    }
+    if (rt.rpc === undefined) {
+      throw new UserFacingError({ key: 'error.payExec.aPermitPaymentNeedsAnRPCToReadTheToken' });
+    }
+    const permitState = await classifyPermit(
+      {
+        token: permitMeta.token,
+        permitCapable: permitMeta.permitCapable,
+        owner: permitMeta.owner,
+        spender: permitMeta.spender,
+        value: permitMeta.value,
+        domain: permitMeta.domain,
+        signed: permitMeta.signed,
+        now: BigInt(rt.nowSeconds()),
+      },
+      permitPreflightReader(rt.rpc),
+    );
+    guard();
+    if (permitState === 'expired') {
+      throw new UserFacingError({ key: 'error.payExec.thePreparedPaymentHasExpiredReviewAgain' });
+    }
+    if (permitState !== 'ok_to_permit') {
+      throw new PermitRejectedError(permitState);
+    }
+  }
   await assertBufferStillSufficient(built, rt.rpc);
   guard();
   const dryRun = rt.rpc === undefined ? undefined : await simulateCall(rt.rpc, { from: session.account, to: built.tx.to, data: built.tx.data, value: built.tx.value });

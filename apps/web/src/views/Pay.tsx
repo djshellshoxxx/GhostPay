@@ -1358,6 +1358,19 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
           returnToReview();
           return;
         }
+        const permitFailed =
+          e instanceof PermitRejectedError &&
+          !earlierRequest &&
+          !requestedThisAttempt &&
+          !approvalRequested &&
+          actualAllowance === undefined &&
+          approvalBroadcastHash === undefined;
+        if (permitFailed) {
+          setBuilt(undefined);
+          setBuiltFor(undefined);
+          setBuiltForContext(undefined);
+          setPermitDeclined(true);
+        }
         if (actualAllowance !== undefined) {
           const outcome = approvedPaymentOutcome(e, earlierRequest, approvalBroadcastHash as Hex | undefined);
           setError(outcome.message);
@@ -1367,7 +1380,7 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
         } else {
           setError(captureUserMessage(e));
         }
-        setPhase('prepared');
+        setPhase(permitFailed ? 'ready' : 'prepared');
       } finally {
         if (sendingRevision.current === opRevision) sending.current = false;
       }

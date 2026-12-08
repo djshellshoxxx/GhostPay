@@ -9,7 +9,7 @@ import { FAKE_ROUTER, fakeManifest } from '../test/fakeManifest';
 import { NOW, USDC_84532, makeParsed } from '../test/invoiceFixtures';
 import { MOCK_ACCOUNT, MockWallet } from '../test/mockWallet';
 import { mockRpc, type MockRpc } from '../test/mockRpc';
-import { DEADLINE_SECONDS, createPayContext, permitPreflightReader, permitStateMessage, reviewInvoice, type BufferQuote, type PayContext } from './pay';
+import { DEADLINE_SECONDS, buildFinal, createPayContext, permitPreflightReader, permitStateMessage, reviewInvoice, type BufferQuote, type PayContext } from './pay';
 import { PermitRejectedError, PostBroadcastError, approvalScope, buildReceipt, classifyAllowance, classifyPayerPermit, grantApproval, planApproval, preparePayment, previousCheckoutApproval, revalidateAllowance, revokeApproval, sendPayment, submitTx, type ApprovalPlan, type Runtime } from './payExec';
 import { clearSession } from './session';
 import { userMessage } from './errors';
@@ -1255,5 +1255,111 @@ describe('M02 allowance classification and live revalidation', () => {
     await expect(revalidateAllowance(ctx, session, basePlan, rt)).resolves.toEqual({ have: basePlan.need, state: 'exact' });
     current = basePlan.need + 5n;
     await expect(revalidateAllowance(ctx, session, basePlan, rt)).resolves.toEqual({ have: basePlan.need + 5n, state: 'excessive' });
+  });
+});
+
+describe('send-time canonical permit revalidation (M03)', () => {
+  const account = privateKeyToAccount(`0x${'cd'.repeat(32)}`);
+
+  async function preparedPermitHarness() {
+    let allowance = 0n;
+    let nonce = 0n;
+    let nonceReply: string | undefined;
+    const baseWallet = new MockWallet({ account: account.address });
+    const signing = winfo({
+      request: async (a) => {
+        if (a.method === 'eth_signTypedData_v4') {
+          const td = JSON.parse((a.params as [string, string])[1]) as { domain: never; types: { Permit: never }; message: Record<string, string> };
+          return account.signTypedData({
+            domain: td.domain,
+            types: { Permit: td.types.Permit },
+            primaryType: 'Permit',
+            message: {
+              owner: td.message['owner'],
+              spender: td.message['spender'],
+              value: BigInt(td.message['value'] as string),
+              nonce: BigInt(td.message['nonce'] as string),
+              deadline: BigInt(td.message['deadline'] as string),
+            },
+          });
+        }
+        return baseWallet.request(a);
+      },
+    });
+    const { parsed } = await makeParsed();
+    const ctx = await createPayContext(reviewInvoice(parsed, NOW, { status: 'loaded', manifest: fakeManifest(84532) }), undefined, { nowSeconds: NOW });
+    const session = await connectWallet(signing, 84532);
+    const baseRpc = chainSeeing(baseWallet);
+    const rpc = mockRpc(84532, (method, params) => {
+      if (method !== 'eth_call') return baseRpc.request(method, params);
+      const data = (params[0] as { data?: string }).data ?? '';
+      if (data.startsWith('0x06fdde03')) return encodeFunctionResult({ abi: erc20MetadataAbi, functionName: 'name', result: 'USDC' });
+      if (data.startsWith('0x7ecebe00')) return nonceReply ?? encodeFunctionResult({ abi: erc2612PermitAbi, functionName: 'nonces', result: nonce });
+      if (data.startsWith('0xdd62ed3e')) return `0x${allowance.toString(16).padStart(64, '0')}`;
+      if (data.startsWith('0x3644e515')) return eip712DomainSeparator({ name: 'USDC', version: '2', chainId: 84532, verifyingContract: USDC_84532 });
+      if (data.startsWith('0xd505accf')) return '0x';
+      return '0x';
+    });
+    const rt: Runtime = { rpc, nowSeconds: () => NOW, sleep };
+    const built = await preparePayment(session, ctx, { usePermit: true }, rt, noStatus);
+    return {
+      ctx,
+      session,
+      rt,
+      built,
+      baseWallet,
+      setNonce: (n: bigint) => { nonce = n; },
+      setAllowance: (a: bigint) => { allowance = a; },
+      setNonceReply: (raw: string | undefined) => { nonceReply = raw; },
+    };
+  }
+
+  it('rejects nonce consumption between prepare and send with PermitRejectedError(nonce_consumed)', async () => {
+    const h = await preparedPermitHarness();
+    h.setNonce(1n);
+    const err = await sendPayment(h.session, h.ctx, h.built, h.rt, noStatus).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(PermitRejectedError);
+    expect((err as PermitRejectedError).state).toBe('nonce_consumed');
+    expect(h.baseWallet.calls.some((c) => c.method === 'eth_sendTransaction')).toBe(false);
+  });
+
+  it('never silently downgrades when allowance appears between prepare and send', async () => {
+    const h = await preparedPermitHarness();
+    h.setAllowance(h.ctx.request.grossAmount);
+    const err = await sendPayment(h.session, h.ctx, h.built, h.rt, noStatus).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(PermitRejectedError);
+    expect((err as PermitRejectedError).state).toBe('already_allowed');
+    expect(h.baseWallet.calls.some((c) => c.method === 'eth_sendTransaction')).toBe(false);
+  });
+
+  it('refuses send when the wallet account changed or the live nonce read is malformed', async () => {
+    const h = await preparedPermitHarness();
+    const otherSession: WalletSession = { ...h.session, account: MOCK_ACCOUNT };
+    await expect(sendPayment(otherSession, h.ctx, h.built, h.rt, noStatus)).rejects.toThrow(/different reviewed invoice/i);
+    h.setNonceReply('0x00');
+    await expect(sendPayment(h.session, h.ctx, h.built, h.rt, noStatus)).rejects.toThrow(/unexpected result/i);
+    expect(h.baseWallet.calls.some((c) => c.method === 'eth_sendTransaction')).toBe(false);
+  });
+
+  it('refuses a forged buildFinal permit that bypassed preparePayment', async () => {
+    const { ctx, session, wallet } = await setup();
+    const sig = await account.signTypedData({
+      domain: { name: 'USDC', version: '2', chainId: 84532, verifyingContract: USDC_84532 },
+      types: {
+        Permit: [
+          { name: 'owner', type: 'address' },
+          { name: 'spender', type: 'address' },
+          { name: 'value', type: 'uint256' },
+          { name: 'nonce', type: 'uint256' },
+          { name: 'deadline', type: 'uint256' },
+        ],
+      },
+      primaryType: 'Permit',
+      message: { owner: account.address, spender: FAKE_ROUTER, value: ctx.request.grossAmount, nonce: 0n, deadline: BigInt(NOW + DEADLINE_SECONDS) },
+    });
+    const forged = buildFinal(ctx, { nowSeconds: NOW, permitSignature: sig });
+    const rt: Runtime = { rpc: chainSeeing(wallet), nowSeconds: () => NOW, sleep };
+    await expect(sendPayment(session, ctx, forged, rt, noStatus)).rejects.toThrow(/different reviewed invoice/i);
+    expect(wallet.calls.some((c) => c.method === 'eth_sendTransaction')).toBe(false);
   });
 });
