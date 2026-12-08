@@ -12,7 +12,7 @@ import { mockRpc, type MockRpc } from '../test/mockRpc';
 import { DEADLINE_SECONDS, buildFinal, createPayContext, permitPreflightReader, permitStateMessage, reviewInvoice, type BufferQuote, type PayContext } from './pay';
 import { PermitRejectedError, PostBroadcastError, approvalScope, buildReceipt, classifyAllowance, classifyPayerPermit, grantApproval, planApproval, preparePayment, previousCheckoutApproval, revalidateAllowance, revokeApproval, sendPayment, submitTx, type ApprovalPlan, type Runtime } from './payExec';
 import { clearSession } from './session';
-import { userMessage } from './errors';
+import { PreparedPaymentStaleError, userMessage } from './errors';
 import { SubmissionMismatchError, connectWallet, type WalletInfo, type WalletSession } from './wallet';
 
 afterEach(() => {
@@ -1361,5 +1361,23 @@ describe('send-time canonical permit revalidation (M03)', () => {
     const rt: Runtime = { rpc: chainSeeing(wallet), nowSeconds: () => NOW, sleep };
     await expect(sendPayment(session, ctx, forged, rt, noStatus)).rejects.toThrow(/different reviewed invoice/i);
     expect(wallet.calls.some((c) => c.method === 'eth_sendTransaction')).toBe(false);
+  });
+
+  it('refuses send-time permit when rt.rpc is missing or deadline expires before submission', async () => {
+    const h = await preparedPermitHarness();
+    await expect(sendPayment(h.session, h.ctx, h.built, { rpc: undefined, nowSeconds: () => NOW, sleep }, noStatus)).rejects.toThrow(/needs an RPC/i);
+    let now = NOW;
+    const err = await sendPayment(h.session, h.ctx, h.built, {
+      rpc: h.rt.rpc,
+      nowSeconds: () => {
+        const cur = now;
+        now = NOW + DEADLINE_SECONDS;
+        return cur;
+      },
+      sleep,
+    }, noStatus).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(PreparedPaymentStaleError);
+    expect((err as PreparedPaymentStaleError).kind).toBe('deadline');
+    expect(h.baseWallet.calls.some((c) => c.method === 'eth_sendTransaction')).toBe(false);
   });
 });
