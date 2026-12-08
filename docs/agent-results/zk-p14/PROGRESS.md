@@ -1,0 +1,42 @@
+# GhostPay P14 ZK Shielded Payments — Progress Ledger
+
+- **Branch:** `agent/zk-shielded-payments`
+- **Worktree:** `/home/antigravity/djshellshoxxx/ghostpay-zk`
+- **Base `origin/main` SHA:** `c421830afb2082118ca07a249b7d805ab302dc95`
+- **Current Head SHA:** pending initial commit
+- **Remote Sync Status:** UNSYNCED (initial checkpoint pending)
+- **Dormancy & Release Policy:** P14 remains **dormant / off by default**, excluded from `apps/web` lean/production routes and Pages emitted artifacts. Dev ceremony keys (`INSECURE-LOCAL`) are forgeable by design (`C-1`); production use, contract deployment, and activation remain blocked.
+
+## Component Status Table
+
+Status values: `NOT_STARTED` | `ACTIVE` | `IMPLEMENTED` | `TESTED` | `QUALIFIED` | `BLOCKED`
+
+| ID | Component | Status | Start SHA | Final SHA | Checkpoint Commit | Notes / Remaining Gates |
+|---|---|---|---|---|---|---|
+| ZK01 | Protocol / threat model / existing implementation inventory | ACTIVE | `c421830a` | — | — | Baseline builds and test suites starting after Phase 1 push |
+| ZK02 | Commitment and nullifier correctness | NOT_STARTED | — | — | — | — |
+| ZK03 | Merkle membership and root validity | NOT_STARTED | — | — | — | — |
+| ZK04 | Circuit constraints: value conservation and range checks | NOT_STARTED | — | — | — | — |
+| ZK05 | Authorization, domain separation, replay protection | NOT_STARTED | — | — | — | — |
+| ZK06 | Real browser-compatible witness and proof generation | NOT_STARTED | — | — | — | — |
+| ZK07 | Real proof verification and artifact integrity | NOT_STARTED | — | — | — | — |
+| ZK08 | Shielded note encryption and lifecycle | NOT_STARTED | — | — | — | — |
+| ZK09 | Deposit and shielded transfer accounting | NOT_STARTED | — | — | — | — |
+| ZK10 | Fee enforcement and rounding | NOT_STARTED | — | — | — | — |
+| ZK11 | Recovery, backup, session isolation | NOT_STARTED | — | — | — | — |
+| ZK12 | Supported exit/withdrawal flows and leakage disclosures | NOT_STARTED | — | — | — | — |
+| ZK13 | UI integration, privacy warnings, Tor/CSP compatibility | NOT_STARTED | — | — | — | — |
+| ZK14 | End-to-end integration and regression qualification | NOT_STARTED | — | — | — | — |
+| ZK15 | Full feature audit | NOT_STARTED | — | — | — | — |
+| ZK16 | Feature-wide fuzz testing | NOT_STARTED | — | — | — | — |
+| ZK17 | Feature-wide stress testing | NOT_STARTED | — | — | — | — |
+| ZK18 | Feature-wide QA and actual browser testing | NOT_STARTED | — | — | — | — |
+| ZK19 | Full independent bug hunt | NOT_STARTED | — | — | — | — |
+| ZK20 | Full security audit and release-gate report | NOT_STARTED | — | — | — | — |
+
+## Hard Release-Gate Blockers (Unqualified Until Owner Action)
+
+1. **Trusted setup / ceremony (`C-1`):** `packages/pool-circuits` uses deterministic public-beacon `INSECURE-LOCAL` keys; anyone can recompute phase-2 `delta` and forge proofs.
+2. **GPL-3.0 licensing (`PC-14` / `PS-14`):** `circomlib`/`snarkjs`/generated verifiers are GPL-3.0/LGPL-3.0 in an `UNLICENSED` repository; requires explicit owner decision before bundling or deployment.
+3. **External cryptographic audit:** No independent professional cryptography or contract audit exists; AI reviews do not replace external audit.
+4. **Deployment / activation:** No contract deployment, no mainnet activation, no `apps/web` lean activation without explicit owner approval.
