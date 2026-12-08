@@ -1,4 +1,4 @@
-import { MAX_PAYMENT_REQUEST_FILE_BYTES, parsePaymentRequestFile } from '@ghostpay/invoice-schema';
+import { MAX_PAYMENT_REQUEST_FILE_BYTES, PaymentRequestFileError, parsePaymentRequestFile } from '@ghostpay/invoice-schema';
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type ReactNode } from 'react';
 import type { MessageKey } from '../i18n/catalog';
 import { SOURCE_TRANSLATOR, useI18nOptional } from '../i18n/context';
@@ -99,14 +99,22 @@ export function PaymentRequestFileInput({ onText, scopeKey, onInputChange, super
   useEffect(() => { discard(); }, [scopeKey, supersededEpoch, discard]);
 
   const choose = (event: ChangeEvent<HTMLInputElement>): void => {
-    const file = event.currentTarget.files?.[0];
+    const files = event.currentTarget.files;
+    const fileCount = files?.length ?? 0;
+    const file = files?.[0];
     // Snapshot before resetting: same-file retries work and a late result cannot erase a newer selection.
     event.currentTarget.value = '';
+    if (fileCount === 0) return;
+    if (!visible()) {
+      discard();
+      return;
+    }
+    // Drain stale toggle records from before this selection; post-selection toggles still abort it.
+    observer.current?.takeRecords();
     discard();
     const guard = inputChanged.current?.('select');
     const parentCurrent = typeof guard === 'function' ? guard : undefined;
-    if (file === undefined || !visible()) return;
-    if (!Number.isSafeInteger(file.size) || file.size < 1) {
+    if (fileCount !== 1 || file === undefined || !Number.isSafeInteger(file.size) || file.size < 1) {
       setMessage({ key: 'requestFile.invalid', error: true });
       return;
     }
@@ -141,8 +149,13 @@ export function PaymentRequestFileInput({ onText, scopeKey, onInputChange, super
         const accepted = await callback.current(decoded.fragment, request.controller.signal);
         if (!current(request)) return;
         setMessage({ key: accepted === true ? 'requestFile.ready' : 'requestFile.rejected', error: accepted !== true });
-      } catch {
-        if (current(request)) setMessage({ key: 'requestFile.invalid', error: true });
+      } catch (error) {
+        if (current(request)) {
+          const key: MessageKey = error instanceof PaymentRequestFileError && error.reason === 'size'
+            ? 'error.invoice.fragmentTooLarge'
+            : 'requestFile.invalid';
+          setMessage({ key, error: true });
+        }
       } finally {
         if (pending.current === request) {
           if (!current(request)) discard();
@@ -165,4 +178,4 @@ export function PaymentRequestFileInput({ onText, scopeKey, onInputChange, super
   );
 }
 
-// i18n-use: requestFile.invalid requestFile.tooLarge requestFile.reading requestFile.ready requestFile.rejected
+// i18n-use: error.invoice.fragmentTooLarge requestFile.invalid requestFile.tooLarge requestFile.reading requestFile.ready requestFile.rejected

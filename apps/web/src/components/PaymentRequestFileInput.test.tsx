@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { MAX_PAYMENT_REQUEST_FILE_BYTES, serializePaymentRequestFile } from '@ghostpay/invoice-schema';
+import { FRAGMENT_PREFIX, MAX_DECODED_BYTES, MAX_PAYMENT_REQUEST_FILE_BYTES, encodeBase64Url, serializePaymentRequestFile } from '@ghostpay/invoice-schema';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearSession } from '../lib/session';
@@ -10,6 +10,7 @@ const NEXT_FRAGMENT = '#gpi=v1.W10';
 const INVALID = 'Cannot read this request file. Choose a valid GhostPay request file.';
 const READY = 'Request file is ready for review.';
 const TOO_LARGE = 'Request file exceeds the 24 KiB size limit.';
+const ENVELOPE_TOO_LARGE = 'The invoice link is larger than the 16 KiB limit and was rejected.';
 const bytes = (text: string): ArrayBuffer => new TextEncoder().encode(text).buffer;
 
 function deferred<T>() {
@@ -236,5 +237,102 @@ describe('local payment request file intake', () => {
     select(fileFor(serializePaymentRequestFile(FRAGMENT)));
     expect(await screen.findByText('Request file was not accepted.')).toBeTruthy();
     expect(screen.queryByText(READY)).toBeNull();
+  });
+
+  it('preserves a staged preview and active read when file selection is cancelled with empty files', async () => {
+    const onText = vi.fn<(fragment: string, signal: AbortSignal) => boolean>(() => true);
+    const changed = vi.fn();
+    render(<PaymentRequestFileInput onText={onText} onInputChange={changed} />);
+    select(fileFor(serializePaymentRequestFile(FRAGMENT)));
+    await screen.findByText(READY);
+    select(undefined);
+    expect(screen.getByText(READY)).toBeTruthy();
+    expect(changed).toHaveBeenCalledOnce();
+
+    const read = deferred<ArrayBuffer>();
+    const pendingText = serializePaymentRequestFile(NEXT_FRAGMENT);
+    select(fileFor(pendingText, () => read.promise));
+    expect(changed).toHaveBeenCalledTimes(2);
+    select(undefined);
+    expect(changed).toHaveBeenCalledTimes(2);
+    await act(async () => { read.resolve(bytes(pendingText)); await read.promise; });
+    expect(onText).toHaveBeenCalledTimes(2);
+    expect(onText.mock.calls[1]?.[0]).toBe(NEXT_FRAGMENT);
+  });
+
+  it('does not notify parent or read when invoked in a hidden document or closed disclosure', () => {
+    const reader = vi.fn(() => Promise.resolve(bytes(serializePaymentRequestFile(FRAGMENT))));
+    const onText = vi.fn<(fragment: string, signal: AbortSignal) => boolean>(() => true);
+    const changed = vi.fn();
+    const { container } = render(<details><summary>Import</summary><PaymentRequestFileInput onText={onText} onInputChange={changed} /></details>);
+    select(fileFor(serializePaymentRequestFile(FRAGMENT), reader));
+    expect(changed).not.toHaveBeenCalled();
+    expect(reader).not.toHaveBeenCalled();
+    act(() => { container.querySelector('details')!.open = true; });
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    select(fileFor(serializePaymentRequestFile(FRAGMENT), reader));
+    expect(changed).not.toHaveBeenCalled();
+    expect(reader).not.toHaveBeenCalled();
+  });
+
+  it('fails closed without reading when multiple files are selected at once', async () => {
+    const firstReader = vi.fn(() => Promise.resolve(bytes(serializePaymentRequestFile(FRAGMENT))));
+    const secondReader = vi.fn(() => Promise.resolve(bytes(serializePaymentRequestFile(NEXT_FRAGMENT))));
+    const onText = vi.fn<(fragment: string, signal: AbortSignal) => boolean>(() => true);
+    const changed = vi.fn();
+    render(<PaymentRequestFileInput onText={onText} onInputChange={changed} />);
+    select(fileFor(serializePaymentRequestFile(FRAGMENT)));
+    await screen.findByText(READY);
+    const input = screen.getByLabelText<HTMLInputElement>('Payment request file');
+    fireEvent.change(input, {
+      target: {
+        files: [
+          fileFor(serializePaymentRequestFile(FRAGMENT), firstReader),
+          fileFor(serializePaymentRequestFile(NEXT_FRAGMENT), secondReader),
+        ],
+      },
+    });
+    expect(await screen.findByText(INVALID)).toBeTruthy();
+    expect(screen.queryByText(READY)).toBeNull();
+    expect(changed).toHaveBeenCalledTimes(2);
+    expect(firstReader).not.toHaveBeenCalled();
+    expect(secondReader).not.toHaveBeenCalled();
+    expect(onText).toHaveBeenCalledOnce();
+  });
+
+  it('reports the 16 KiB envelope limit when a <=24 KiB file carries an oversized fragment, while keeping non-fragments invalid', async () => {
+    const onText = vi.fn<(fragment: string, signal: AbortSignal) => boolean>(() => true);
+    render(<PaymentRequestFileInput onText={onText} />);
+    const oversizedFragment = FRAGMENT_PREFIX + encodeBase64Url(new Uint8Array(MAX_DECODED_BYTES + 1));
+    const oversizedWrapper = JSON.stringify({
+      format: 'ghostpay-payment-request',
+      version: 1,
+      fragment: oversizedFragment,
+    });
+    expect(oversizedWrapper.length).toBeLessThanOrEqual(MAX_PAYMENT_REQUEST_FILE_BYTES);
+    select(fileFor(oversizedWrapper));
+    expect(await screen.findByText(ENVELOPE_TOO_LARGE)).toBeTruthy();
+
+    const oversizedNonFragment = JSON.stringify({
+      format: 'ghostpay-payment-request',
+      version: 1,
+      fragment: `https://example.test/${'a'.repeat(22_000)}`,
+    });
+    expect(oversizedNonFragment.length).toBeLessThanOrEqual(MAX_PAYMENT_REQUEST_FILE_BYTES);
+    select(fileFor(oversizedNonFragment));
+    expect(await screen.findByText(INVALID)).toBeTruthy();
+    expect(onText).not.toHaveBeenCalled();
+  });
+
+  it('accepts a valid selection after a pre-selection coalesced close/reopen cycle', async () => {
+    const onText = vi.fn<(fragment: string, signal: AbortSignal) => boolean>(() => true);
+    const { container } = render(<details open><summary>Import</summary><PaymentRequestFileInput onText={onText} /></details>);
+    const details = container.querySelector('details')!;
+    details.open = false;
+    details.open = true;
+    select(fileFor(serializePaymentRequestFile(FRAGMENT)));
+    expect(await screen.findByText(READY)).toBeTruthy();
+    expect(onText).toHaveBeenCalledOnce();
+    expect(onText.mock.calls[0]?.[0]).toBe(FRAGMENT);
   });
 });
