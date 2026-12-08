@@ -1,0 +1,70 @@
+{
+  "milestone": "M08",
+  "status": "PASSED",
+  "branch": "feat/c01-stealth-receiving",
+  "baseCommit": "c421830afb2082118ca07a249b7d805ab302dc95",
+  "recordedAt": "2026-12-08T22:13:00Z",
+  "runsPerProperty": 10000,
+  "propertiesCount": 15,
+  "aggregateCasesExecuted": 150000,
+  "failures": 0,
+  "note": "Fixed false-positive short-hex substring check in stealth.c01.fuzz.test.ts (P2) where 1-byte generated input 0xce matched 'invalid announcement'; re-ran all 15 properties at 10,000 runs post-final-edit.",
+  "suites": [
+    {
+      "file": "packages/core-crypto/src/stealth.c01.fuzz.test.ts",
+      "properties": [
+        { "id": "P1", "seed": "0xc010001", "runs": 10000, "durationMs": 318405, "status": "passed", "command": "GHOSTPAY_C01_FUZZ_RUNS=10000 npx vitest run --no-coverage packages/core-crypto/src/stealth.c01.fuzz.test.ts -t \"\\(P1\\)\"" },
+        { "id": "P2", "seed": "0xc010002", "runs": 10000, "durationMs": 25095, "status": "passed", "command": "GHOSTPAY_C01_FUZZ_RUNS=10000 npx vitest run --no-coverage packages/core-crypto/src/stealth.c01.fuzz.test.ts -t \"\\(P2\\)\"" },
+        { "id": "P3", "seed": "0xc010003", "runs": 10000, "durationMs": 407581, "status": "passed", "command": "GHOSTPAY_C01_FUZZ_RUNS=10000 npx vitest run --no-coverage packages/core-crypto/src/stealth.c01.fuzz.test.ts -t \"\\(P3\\)\"" }
+      ]
+    },
+    {
+      "file": "packages/scan-source/src/quorum.c01.fuzz.test.ts",
+      "properties": [
+        { "id": "P4a", "seed": "0xc010004", "runs": 10000, "durationMs": 7264, "status": "passed" },
+        { "id": "P4b", "seed": "0xc010005", "runs": 10000, "durationMs": 2810, "status": "passed" },
+        { "id": "P5", "seed": "0xc010006", "runs": 10000, "durationMs": 3487, "status": "passed" }
+      ],
+      "command": "GHOSTPAY_C01_FUZZ_RUNS=10000 npx vitest run --no-coverage packages/scan-source/src/quorum.c01.fuzz.test.ts packages/chain-adapters/src/scanner.c01.fuzz.test.ts packages/ux-vault/src/recovery.c01.fuzz.test.ts"
+    },
+    {
+      "file": "packages/chain-adapters/src/scanner.c01.fuzz.test.ts",
+      "properties": [
+        { "id": "P6a", "seed": "0xc010007", "runs": 10000, "durationMs": 14422, "status": "passed" },
+        { "id": "P6b", "seed": "0xc010008", "runs": 10000, "durationMs": 967, "status": "passed" },
+        { "id": "P7", "seed": "0xc010009", "runs": 10000, "durationMs": 4483, "status": "passed" }
+      ],
+      "command": "GHOSTPAY_C01_FUZZ_RUNS=10000 npx vitest run --no-coverage packages/scan-source/src/quorum.c01.fuzz.test.ts packages/chain-adapters/src/scanner.c01.fuzz.test.ts packages/ux-vault/src/recovery.c01.fuzz.test.ts"
+    },
+    {
+      "file": "packages/ux-vault/src/recovery.c01.fuzz.test.ts",
+      "fixedFixtureCheckMs": 322,
+      "properties": [
+        { "id": "P8", "seed": "0xc01000a", "runs": 10000, "durationMs": 72979, "status": "passed" },
+        { "id": "P9", "seed": "0xc01000b", "runs": 10000, "durationMs": 16742, "status": "passed" },
+        { "id": "P10", "seed": "0xc01000c", "runs": 10000, "durationMs": 4348, "status": "passed" }
+      ],
+      "command": "GHOSTPAY_C01_FUZZ_RUNS=10000 npx vitest run --no-coverage packages/scan-source/src/quorum.c01.fuzz.test.ts packages/chain-adapters/src/scanner.c01.fuzz.test.ts packages/ux-vault/src/recovery.c01.fuzz.test.ts"
+    },
+    {
+      "file": "apps/web/src/lib/c01Session.fuzz.test.ts",
+      "properties": [
+        { "id": "P11", "seed": "0xc01000d", "runs": 10000, "durationMs": 62157, "status": "passed" },
+        { "id": "P12a", "seed": "0xc01000e", "runs": 10000, "durationMs": 175367, "status": "passed" },
+        { "id": "P12b", "seed": "0xc01000f", "runs": 10000, "durationMs": 31700, "status": "passed" }
+      ],
+      "command": "GHOSTPAY_C01_FUZZ_RUNS=10000 npx vitest run --no-coverage apps/web/src/lib/c01Session.fuzz.test.ts"
+    }
+  ],
+  "defaultCiSmoke": {
+    "runsPerProperty": 200,
+    "filesPassed": 5,
+    "testsPassed": 16,
+    "durationSeconds": 29.10,
+    "command": "npx vitest run --no-coverage packages/core-crypto/src/stealth.c01.fuzz.test.ts packages/scan-source/src/quorum.c01.fuzz.test.ts packages/chain-adapters/src/scanner.c01.fuzz.test.ts packages/ux-vault/src/recovery.c01.fuzz.test.ts apps/web/src/lib/c01Session.fuzz.test.ts"
+  },
+  "staticChecks": {
+    "lint": "PASSED (packages/core-crypto, packages/scan-source, packages/chain-adapters, packages/ux-vault, @ghostpay/web)",
+    "typecheck": "PASSED (packages/core-crypto, packages/scan-source, packages/chain-adapters, packages/ux-vault, @ghostpay/web)"
+  }
+}
