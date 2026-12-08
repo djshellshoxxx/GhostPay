@@ -1,3 +1,9 @@
+# GP-TX-DECODE-01 transaction decoder fail-closed — 2026-12-08
+
+Worker: Antigravity. Branch `fix/gp-tx-decode-01`; base `c421830afb2082118ca07a249b7d805ab302dc95`. Owned paths: `packages/tx-review/src/decode.ts` (one try/catch), `packages/tx-review/src/decode.{uint8-range,fuzz,fail-closed}.test.ts`, `docs/handoffs/GP_TX_DECODE_01.md`; this entry. Reuses the tx-review part of PR #845 (owner untouched; its payment-uri changes are NOT taken). Acceptance: failing regression on main, `encodeFunctionData` errors return `NON_CANONICAL_CALLDATA`, >=10,000 seeded fuzz cases, stress, tx-review package checks with recorded outcomes. No contract, dependency, signing-policy or app change.
+
+---
+
 # P13 QA follow-ups (chromium override, wording guard, outage and reorg tests) — 2026-12-06
 
 Worker: Claude Code subagent (session `session_01Tj2YczVEL7dFDp2upxf3hR`). Branch `claude/epic-pascal-a3b053`;
