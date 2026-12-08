@@ -42,3 +42,14 @@ Evidence labels distinguish execution contexts strictly:
 | `REQUIRE_CIRCUITS=1 npm test -w @ghostpay/pool-circuits` | `[REAL-CIRCUIT]` | PASS (exit 0) | 6 files, 83/83 tests passed (`commitment-parity.test.ts` 103 real `CommitmentHasher` witness vectors + `witness.test.ts` 1,000 random vectors); 100% Stmts/Branch/Funcs/Lines |
 | `PATH="$HOME/.foundry/bin:$PATH" FOUNDRY_SOLC="$HOME/.svm/0.8.28/solc-0.8.28" forge test --root packages/pool-contracts --match-contract SharedVectorsTest` | `[CONTRACT-EVM]` | PASS (exit 0) | 1 suite, 4/4 tests passed (`test_poseidon`, `test_noteHashes`, `test_leanImtRoots`, `test_contractScopeLabelsContext`) |
 | `npm run lint -w @ghostpay/pool-sdk -w @ghostpay/pool-circuits && npm run typecheck -w @ghostpay/pool-sdk -w @ghostpay/pool-circuits` | `[UNIT/MOCK]` | PASS (exit 0) | Zero ESLint or TypeScript errors |
+
+### ZK03 — Merkle Membership & Root Validity (`98f888c2`)
+- **Changed Files:** `packages/pool-sdk/src/errors.ts` (`RPC_BEHIND`), `packages/pool-sdk/src/sync.ts` (preflight + `RPC_BEHIND`), `packages/pool-sdk/DEVIATIONS.md`, `packages/pool-sdk/src/sync.test.ts`, `packages/pool-sdk/src/sync.fuzz.test.ts`, `packages/pool-sdk/src/merkle-root.test.ts`.
+| Check / Command | Context Tag | Outcome | Details / Coverage |
+|---|---|---|---|
+| TDD RED `npx vitest run src/sync.test.ts src/sync.fuzz.test.ts src/merkle-root.test.ts` | `[UNIT/MOCK]` | EXPECTED FAIL (exit 1) | 22 failures before fix proving unguarded batch preflight (`TypeError`s on non-array/sparse/bigint logIndex) and missing `RPC_BEHIND` classification |
+| `npm run build -w @ghostpay/pool-sdk && npm test -w @ghostpay/pool-sdk` | `[UNIT/MOCK]` | PASS (exit 0) | 10 files, 122/122 tests passed (`sync.test.ts` 62/62, `sync.fuzz.test.ts` 5/5 seeded runs with seeds `0x5f0c0001..0x00816816`, `merkle-root.test.ts` 2/2); 99.20% Stmts, 97.29% Branch, 100% Lines |
+| `npm run lint -w @ghostpay/pool-sdk && npm run typecheck -w @ghostpay/pool-sdk` | `[UNIT/MOCK]` | PASS (exit 0) | Zero ESLint or TypeScript errors |
+| `npx -w @ghostpay/pool-circuits vitest run src/helpers.test.ts` | `[UNIT/MOCK]` | PASS (exit 0) | 1 file, 19/19 passed (LeanIMT vs `@zk-kit/lean-imt` sizes 1..40) |
+| `forge test --root packages/pool-contracts --match-test "test_rootHistoryWindow\|test_asp_"` | `[CONTRACT-EVM]` | PASS (exit 0) | 1 suite, 4/4 passed (`test_asp_graceBoundaries`, `test_asp_latestRootAccepted`, `test_asp_mismatches`, `test_rootHistoryWindow`) |
+| `forge test --root packages/pool-contracts --match-contract "PoseidonAndTreeTest\|GhostPayAssociationSetRegistryTest"` | `[CONTRACT-EVM]` | PASS (exit 0) | 2 suites, 9/9 passed (default profile: **10,000 fuzz runs** on `testFuzz_leanIMT_differential` & `testFuzz_publisherIsolation`) |
