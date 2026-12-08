@@ -1,0 +1,300 @@
+{
+  "suite": "c01-stealth-receiving-stress",
+  "timestamp": "2026-12-08T22:15:11.092Z",
+  "nodeVersion": "v22.23.5",
+  "durationMs": 86974,
+  "scenario1_stealthLifecycles": {
+    "lifecycles": 1000,
+    "matched": 1000,
+    "falsePositives": 0,
+    "uniqueEphemeralKeys": 1000,
+    "uniqueStealthAddresses": 1000,
+    "erc20Count": 500,
+    "nativeCount": 500,
+    "durationMs": 33389,
+    "passed": true
+  },
+  "scenario2_batch50k": {
+    "totalRawLogs": 50000,
+    "breakdown": {
+      "matchRouter": 300,
+      "matchOpen": 100,
+      "replayClaims": 400,
+      "wrongTagRecipient": 100,
+      "wrongTagUnrelated": 5100,
+      "unrelatedValidRouter": 20000,
+      "unrelatedValidOpen": 10000,
+      "malformed": 7000,
+      "nonScheme1": 6000,
+      "identicalDupes": 500,
+      "conflictingDupes": 500
+    },
+    "fetchPages": 12,
+    "acceptedCount": 36000,
+    "skippedCount": 7000,
+    "nonScheme1Rejected": 6000,
+    "identicalDupesCollapsed": 500,
+    "conflictingDupesRejected": 500,
+    "rawMatches": 800,
+    "dedupedMatches": 400,
+    "droppedDuplicates": 400,
+    "wrongTagRejected": 100,
+    "memoStats": {
+      "hits": 34732,
+      "misses": 1268,
+      "size": 0
+    },
+    "deterministicOrderVerified": true,
+    "heapBeforeBytes": 39509408,
+    "heapPeakBytes": 280016320,
+    "heapAfterBytes": 153986784,
+    "heapDeltaMb": 229.37,
+    "durationMs": 44034,
+    "passed": true
+  },
+  "scenario3_concurrencyMatrix": {
+    "concurrencyLevels": [
+      2,
+      5,
+      10,
+      25
+    ],
+    "levels": [
+      {
+        "workers": 2,
+        "cancellationRaces": {
+          "workers": 2,
+          "abortedCount": 2,
+          "quorumAborted": 2,
+          "zeroStaleWrites": true,
+          "zeroizedKeyCopies": 2
+        },
+        "casContention": {
+          "workers": 2,
+          "fulfilledFirstWave": 2,
+          "casExhaustedErrors": 0,
+          "finalPersistedCount": 2,
+          "storeCasStats": {
+            "casAttempts": 3,
+            "casSucceeded": 2,
+            "casConflicts": 1,
+            "quotaFailures": 0
+          },
+          "checkpointCasWinners": 1
+        },
+        "sessionRevocation": {
+          "workers": 2,
+          "suspendedRevoked": 1,
+          "switchedRevoked": 1,
+          "ephemeralWiped": 2,
+          "vaultWritesBlocked": 2
+        },
+        "reorgAndDisagreement": {
+          "workers": 2,
+          "quarantinedCount": 2,
+          "reorgInvalidatedCount": 2,
+          "canonicalPreservedCount": 2
+        },
+        "rpcOutageRetries": {
+          "workers": 2,
+          "transientRecovered": 2,
+          "permanentFailedClosed": 2,
+          "reconciledRejected": 2,
+          "quorumFailedClosed": 2
+        },
+        "quotaPreservation": {
+          "workers": 2,
+          "reconPreserved": 2,
+          "profileVaultPreserved": 2
+        },
+        "backupRestoration": {
+          "workers": 2,
+          "vaultKdfIterations": 1024,
+          "portableScryptN": 16384,
+          "cleanProfilesRestored": 2,
+          "wrongPassRejections": 4,
+          "corruptCipherRejections": 6
+        },
+        "durationMs": 1516,
+        "passed": true
+      },
+      {
+        "workers": 5,
+        "cancellationRaces": {
+          "workers": 5,
+          "abortedCount": 5,
+          "quorumAborted": 5,
+          "zeroStaleWrites": true,
+          "zeroizedKeyCopies": 5
+        },
+        "casContention": {
+          "workers": 5,
+          "fulfilledFirstWave": 4,
+          "casExhaustedErrors": 1,
+          "finalPersistedCount": 5,
+          "storeCasStats": {
+            "casAttempts": 15,
+            "casSucceeded": 5,
+            "casConflicts": 10,
+            "quotaFailures": 0
+          },
+          "checkpointCasWinners": 1
+        },
+        "sessionRevocation": {
+          "workers": 5,
+          "suspendedRevoked": 3,
+          "switchedRevoked": 2,
+          "ephemeralWiped": 5,
+          "vaultWritesBlocked": 5
+        },
+        "reorgAndDisagreement": {
+          "workers": 5,
+          "quarantinedCount": 5,
+          "reorgInvalidatedCount": 5,
+          "canonicalPreservedCount": 5
+        },
+        "rpcOutageRetries": {
+          "workers": 5,
+          "transientRecovered": 5,
+          "permanentFailedClosed": 5,
+          "reconciledRejected": 5,
+          "quorumFailedClosed": 5
+        },
+        "quotaPreservation": {
+          "workers": 5,
+          "reconPreserved": 5,
+          "profileVaultPreserved": 5
+        },
+        "backupRestoration": {
+          "workers": 5,
+          "vaultKdfIterations": 1024,
+          "portableScryptN": 16384,
+          "cleanProfilesRestored": 5,
+          "wrongPassRejections": 7,
+          "corruptCipherRejections": 12
+        },
+        "durationMs": 2134,
+        "passed": true
+      },
+      {
+        "workers": 10,
+        "cancellationRaces": {
+          "workers": 10,
+          "abortedCount": 10,
+          "quorumAborted": 10,
+          "zeroStaleWrites": true,
+          "zeroizedKeyCopies": 10
+        },
+        "casContention": {
+          "workers": 10,
+          "fulfilledFirstWave": 4,
+          "casExhaustedErrors": 6,
+          "finalPersistedCount": 10,
+          "storeCasStats": {
+            "casAttempts": 40,
+            "casSucceeded": 10,
+            "casConflicts": 30,
+            "quotaFailures": 0
+          },
+          "checkpointCasWinners": 1
+        },
+        "sessionRevocation": {
+          "workers": 10,
+          "suspendedRevoked": 5,
+          "switchedRevoked": 5,
+          "ephemeralWiped": 10,
+          "vaultWritesBlocked": 10
+        },
+        "reorgAndDisagreement": {
+          "workers": 10,
+          "quarantinedCount": 10,
+          "reorgInvalidatedCount": 10,
+          "canonicalPreservedCount": 10
+        },
+        "rpcOutageRetries": {
+          "workers": 10,
+          "transientRecovered": 10,
+          "permanentFailedClosed": 10,
+          "reconciledRejected": 10,
+          "quorumFailedClosed": 10
+        },
+        "quotaPreservation": {
+          "workers": 10,
+          "reconPreserved": 10,
+          "profileVaultPreserved": 10
+        },
+        "backupRestoration": {
+          "workers": 10,
+          "vaultKdfIterations": 1024,
+          "portableScryptN": 16384,
+          "cleanProfilesRestored": 10,
+          "wrongPassRejections": 12,
+          "corruptCipherRejections": 22
+        },
+        "durationMs": 2477,
+        "passed": true
+      },
+      {
+        "workers": 25,
+        "cancellationRaces": {
+          "workers": 25,
+          "abortedCount": 25,
+          "quorumAborted": 25,
+          "zeroStaleWrites": true,
+          "zeroizedKeyCopies": 25
+        },
+        "casContention": {
+          "workers": 25,
+          "fulfilledFirstWave": 4,
+          "casExhaustedErrors": 21,
+          "finalPersistedCount": 25,
+          "storeCasStats": {
+            "casAttempts": 115,
+            "casSucceeded": 25,
+            "casConflicts": 90,
+            "quotaFailures": 0
+          },
+          "checkpointCasWinners": 1
+        },
+        "sessionRevocation": {
+          "workers": 25,
+          "suspendedRevoked": 13,
+          "switchedRevoked": 12,
+          "ephemeralWiped": 25,
+          "vaultWritesBlocked": 25
+        },
+        "reorgAndDisagreement": {
+          "workers": 25,
+          "quarantinedCount": 25,
+          "reorgInvalidatedCount": 25,
+          "canonicalPreservedCount": 25
+        },
+        "rpcOutageRetries": {
+          "workers": 25,
+          "transientRecovered": 25,
+          "permanentFailedClosed": 25,
+          "reconciledRejected": 25,
+          "quorumFailedClosed": 25
+        },
+        "quotaPreservation": {
+          "workers": 25,
+          "reconPreserved": 25,
+          "profileVaultPreserved": 25
+        },
+        "backupRestoration": {
+          "workers": 25,
+          "vaultKdfIterations": 1024,
+          "portableScryptN": 16384,
+          "cleanProfilesRestored": 25,
+          "wrongPassRejections": 27,
+          "corruptCipherRejections": 52
+        },
+        "durationMs": 3422,
+        "passed": true
+      }
+    ],
+    "durationMs": 9549,
+    "passed": true
+  },
+  "passed": true
+}
