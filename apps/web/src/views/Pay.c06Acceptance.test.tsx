@@ -370,4 +370,83 @@ describe('Pay: composed #847 + #856 C06 acceptance matrix (M05)', () => {
     expect(screen.queryByRole('button', { name: 'Revoke approval' })).toBeNull();
     expect(wallet.calls.filter((c) => c.method === 'eth_sendTransaction')).toHaveLength(1);
   }, 30_000);
+
+  it('M10 Bug 1: Continue disables while verifying and never clobbers an overlapping Revoke with ready/error state', async () => {
+    const { fragment } = await makeParsed();
+    const wallet = new MockWallet();
+    let allowance = 0n;
+    let gasPrice = '0x3b9aca00';
+    let codeCalls = 0;
+    let releaseContinueCode!: () => void;
+    let pauseNextCode = false;
+    let enteredPause!: () => void;
+    const pausePromise = new Promise<void>((resolve) => { enteredPause = resolve; });
+    const continueGate = new Promise<void>((resolve) => { releaseContinueCode = resolve; });
+
+    const baseRpc = withManifestChain(mockRpc(84532, (method, params) => {
+      const s = wallet.sent;
+      if (method === 'eth_call') return `0x${allowance.toString(16).padStart(64, '0')}`;
+      if (method === 'eth_getTransactionByHash') {
+        if (s === undefined) return null;
+        if (String(s['to']).toLowerCase() === USDC) {
+          allowance = BigInt(`0x${String(s['data']).slice(-64)}`);
+          // Surge gas after approval confirms so sendPayment drops stale buffer back to review phase.
+          if (allowance > 0n) gasPrice = '0x2540be400';
+        }
+        return { hash: params[0], from: s['from'], to: s['to'], input: s['data'], value: s['value'], chainId: '0x14a34' };
+      }
+      if (method === 'eth_getTransactionReceipt') return { transactionHash: params[0], status: '0x1', blockNumber: '0x64', to: s?.['to'] };
+      if (method === 'eth_gasPrice') return gasPrice;
+      if (method === 'eth_estimateGas') return '0xfde8';
+      throw new Error(`unexpected ${method}`);
+    }));
+    const gatedRpc = {
+      ...baseRpc,
+      request: async (method: string, params: readonly unknown[]): Promise<unknown> => {
+        if (method === 'eth_getCode' && pauseNextCode && ++codeCalls === 1) {
+          enteredPause();
+          await continueGate;
+        }
+        return baseRpc.request(method, params);
+      },
+    };
+    setHash(fragment);
+    window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ rpcUrls: { '84532': 'https://rpc.test' } }));
+    renderApp(makeServices({
+      loadManifest: loaded(84532),
+      createRpc: () => Promise.resolve(gatedRpc),
+      discoverWallets: () => Promise.resolve([walletInfo(wallet)]),
+    }));
+    const user = userEvent.setup();
+    await user.click(await screen.findByLabelText(/Add a gas buffer/));
+    await screen.findByText(/Extra 0\.00024 ETH/);
+    await user.click(await screen.findByRole('button', { name: 'Continue' }));
+    await user.click(await screen.findByRole('button', { name: /Connect Mock Wallet/ }));
+    await user.click(await screen.findByRole('button', { name: 'Prepare payment' }));
+    await screen.findByRole('heading', { name: 'Final check before your wallet' }, { timeout: 5000 });
+    await user.click(screen.getByRole('button', { name: APPROVE }));
+    await screen.findByText(/approval was confirmed.*but no payment was sent/i, undefined, { timeout: 5000 });
+
+    // Stale buffer drop moved checkout back to review while keeping confirmed Revoke button enabled.
+    const continueBtn = await screen.findByRole<HTMLButtonElement>('button', { name: 'Continue' });
+    await waitFor(() => expect(continueBtn.disabled).toBe(false), { timeout: 5000 });
+
+    gasPrice = '0x3b9aca00';
+    pauseNextCode = true;
+    codeCalls = 0;
+    await user.click(continueBtn);
+    await pausePromise;
+    expect(continueBtn.disabled).toBe(true);
+    expect(codeCalls).toBe(1);
+
+    // Concurrent Revoke while Continue refresh is pending must win cleanly without late onContinue setting ready.
+    await user.click(screen.getByRole('button', { name: 'Revoke approval' }));
+    await waitFor(() => expect(allowance).toBe(0n), { timeout: 5000 });
+    await act(async () => {
+      releaseContinueCode();
+      await Promise.resolve();
+    });
+    expect(screen.queryByRole('button', { name: /Connect Mock Wallet/ })).toBeNull();
+    expect(screen.queryByText(/can no longer be paid as reviewed/i)).toBeNull();
+  }, 30_000);
 });

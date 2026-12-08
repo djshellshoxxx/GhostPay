@@ -202,7 +202,9 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
   const [unlocking, setUnlocking] = useState(false);
   const [phase, setPhase] = useState<Phase>('input');
   const [useDelay, setUseDelay] = useState(false);
-  // Operation locks & monotonic revisions fence overlapping Prepare / Send / Revoke operations (M01 / 4421aadf86).
+  // Operation locks & monotonic revisions fence overlapping Continue / Prepare / Send / Revoke operations (M01 / 4421aadf86 / M10).
+  const [continuing, setContinuing] = useState(false);
+  const continuingRevision = useRef(0);
   const revoking = useRef(false);
   const preparing = useRef(false);
   const sending = useRef(false);
@@ -366,6 +368,8 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
   useEffect(() => {
     let live = true;
     flowRevision.current += 1;
+    continuingRevision.current += 1;
+    setContinuing(false);
     const revision = flowRevision.current;
     const sessionGuard = captureSessionVersionGuard();
     const current = (): boolean => {
@@ -478,6 +482,8 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
       setRequestedInvoice(parsed.invoice);
     }
     flowRevision.current++;
+    continuingRevision.current += 1;
+    setContinuing(false);
     preparingRevision.current += 1;
     sendingRevision.current += 1;
     revokingRevision.current += 1;
@@ -650,6 +656,8 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
   };
   /** Back to the review, so only an explicit chain check restarts a payment nothing was asked of the wallet for. */
   const returnToReview = (): void => {
+    continuingRevision.current += 1;
+    setContinuing(false);
     setBuilt(undefined);
     setBuiltFor(undefined);
     setBuiltForContext(undefined);
@@ -666,6 +674,8 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
       const open = latest.current.parsed;
       // Neither a handed-off payment nor a terminal invoice is reopened by a connection change.
       if (latest.current.keepContext || (open !== undefined && terminalFor.current === open.invoice)) return;
+      continuingRevision.current += 1;
+      setContinuing(false);
       scheduler.current?.cancel();
       setCtxError({ key: 'pay.offlineCheck' });
       setCtx(undefined);
@@ -698,6 +708,8 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
   useEffect(() => {
     if (reviewedSettings.current === app.settings || keepContext) return;
     reviewedSettings.current = app.settings;
+    continuingRevision.current += 1;
+    setContinuing(false);
     const terminal = parsed !== undefined && terminalFor.current === parsed.invoice;
     if (!terminal && (phase === 'waiting' || phase === 'ready' || phase === 'prepared')) {
       if (phase === 'waiting') scheduler.current?.cancel();
@@ -709,6 +721,7 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
       // Keep only an approval generation from a verified revoke (bug hunt #5): re-preparing re-reads chain allowance
       // and retains the generation for the same wallet/invoice/token/spender without treating it as already approved.
       setApproval((a) => (a?.generation === undefined ? undefined : { ...a, have: 0n, required: true }));
+      setStatus('');
       setPhase('review');
       setError((current) => current ?? { key: 'pay.error.reviewChanged' });
     }
@@ -991,8 +1004,9 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
   };
 
   const onContinue = (): void => {
-    if (!browserOnline() || revoking.current || preparing.current || sending.current) return;
+    if (!browserOnline() || continuing || revoking.current || preparing.current || sending.current) return;
     const revision = flowRevision.current;
+    const opRevision = ++continuingRevision.current;
     const invoice = parsed?.invoice;
     const settingsAtStart = latest.current.settings;
     const sessionAtStart = latest.current.session;
@@ -1000,21 +1014,30 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
     setError(undefined);
     if (useDelay) startWaiting();
     else {
+      setContinuing(true);
       void (async () => {
-        const c = await refreshRef.current();
-        if (
-          !mounted.current ||
-          flowRevision.current !== revision ||
-          latest.current.parsed?.invoice !== invoice ||
-          latest.current.settings !== settingsAtStart ||
-          latest.current.session !== sessionAtStart ||
-          !browserOnline()
-        ) return;
-        if (c === undefined) {
-          setError({ key: 'pay.error.reviewChanged' });
-          return;
+        try {
+          const c = await refreshRef.current();
+          if (
+            !mounted.current ||
+            continuingRevision.current !== opRevision ||
+            flowRevision.current !== revision ||
+            latest.current.parsed?.invoice !== invoice ||
+            latest.current.settings !== settingsAtStart ||
+            latest.current.session !== sessionAtStart ||
+            revoking.current ||
+            preparing.current ||
+            sending.current ||
+            !browserOnline()
+          ) return;
+          if (c === undefined) {
+            setError({ key: 'pay.error.reviewChanged' });
+            return;
+          }
+          setPhase('ready');
+        } finally {
+          if (mounted.current && continuingRevision.current === opRevision) setContinuing(false);
         }
-        setPhase('ready');
       })();
     }
   };
@@ -1441,6 +1464,8 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
     const connection = captureConnection();
     // With a prepared payment the preview returns; after a dropped stale build, return to the review or Prepare step it came from.
     const resumePhase: Phase = built !== undefined ? 'prepared' : phase === 'review' ? 'review' : 'ready';
+    continuingRevision.current += 1;
+    setContinuing(false);
     revoking.current = true;
     setError(undefined);
     setPhase('busy');
@@ -1506,6 +1531,8 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
     walletRequestedFor.current = undefined;
     terminalFor.current = undefined;
     flowRevision.current += 1;
+    continuingRevision.current += 1;
+    setContinuing(false);
     preparingRevision.current += 1;
     sendingRevision.current += 1;
     revokingRevision.current += 1;
@@ -1931,7 +1958,7 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
 
       <div className="actions">
         {phase === 'review' && (
-          <button type="button" className="btn btn-primary" onClick={onContinue} disabled={!online || review.blockers.length > 0 || ctx === undefined}>
+          <button type="button" className="btn btn-primary" onClick={onContinue} disabled={!online || review.blockers.length > 0 || ctx === undefined || continuing}>
             {useDelay ? t('pay.startDelay') : t('pay.continue')}
           </button>
         )}
