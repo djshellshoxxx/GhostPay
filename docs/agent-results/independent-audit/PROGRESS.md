@@ -4,7 +4,7 @@
 - **Branch**: `agent/independent-audit`
 - **Worktree**: `../ghostpay-audit` (`/home/antigravity/djshellshoxxx/ghostpay-audit`)
 - **Base `main` SHA**: `c421830afb2082118ca07a249b7d805ab302dc95`
-- **Sync Status**: INITIALIZED (push verification pending commit)
+- **Sync Status**: SYNCED (continuous checkpoint updates pushed after each fix)
 - **Merge Authority**: Hold as draft PRs for coordinator (`main` has no branch protection; PR #380 holds `external lease generation81`).
 
 ## Exclusion Map (Verified 2026-12-08)
@@ -36,4 +36,5 @@
 
 ## Completed Fixes & Draft PRs
 
-1. **Fix 1 [P1] `packages/external-pools-railgun` (`AUD-P1-01`, `AUD-P1-02`)**: Commit `3ded1d49` on `agent/independent-audit`; independent `pro` review `APPROVED` (`8724c559`); isolated draft PR queued on `fix/audit-railgun-entropy-artifacts`. Next: Fix 2 (`packages/btc-payjoin`).
+1. **Fix 1 [P1] `packages/external-pools-railgun` (`AUD-P1-01`, `AUD-P1-02`)**: Commit `3ded1d49` on `agent/independent-audit`; independent `pro` review `APPROVED` (`8724c559`); Draft PR #875 (`https://github.com/djshellshoxxx/GhostPay/pull/875`, branch `fix/audit-railgun-entropy-artifacts` @ `72201f7b`).
+2. **Fix 2 [P1/P2/P3] `packages/btc-payjoin` (`AUD-P1-03`, `AUD-P1-04`, `AUD-P2-01..03`, `AUD-P3-03`)**: Commit `0010ff69` on `agent/independent-audit`; independent `pro` review `APPROVED` (`5272028b`); isolated draft PR queued on `fix/audit-btc-payjoin-sighash-queue`. Next: Fix 3 (`packages/core-crypto`).

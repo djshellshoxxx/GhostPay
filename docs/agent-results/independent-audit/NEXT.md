@@ -1,8 +1,8 @@
 # Next Unowned Tasks (Ordered Priority Queue)
 
-1. **DONE — Fix 1 [P1]**: `packages/external-pools-railgun` (`3ded1d49`, `pro` review `APPROVED`).
-2. **NEXT — Fix 2 [P1/P2]**: `packages/btc-payjoin` — sighash validation in `verifyProposal`, remove settled timeouts from receiver queue, stream-bounded `sendOriginal`, strict `uri.ts` & fee bounds.
-3. **Fix 3 [P1/P3]**: `packages/core-crypto` — `isScalarBytes`/`Uint8Array` guards in `checkAnnouncement`, `deriveStealthSecret`, `unsafeRevealSecret`, `metadata.ts`.
+1. **DONE — Fix 1 [P1]**: `packages/external-pools-railgun` (`3ded1d49`, `pro` review `APPROVED`, PR #875).
+2. **DONE — Fix 2 [P1/P2/P3]**: `packages/btc-payjoin` (`0010ff69`, `pro` review `APPROVED`).
+3. **NEXT — Fix 3 [P1/P3]**: `packages/core-crypto` — `isScalarBytes`/`Uint8Array` guards in `checkAnnouncement`, `deriveStealthSecret`, `unsafeRevealSecret`, `metadata.ts`.
 4. **Fix 4A [P1/P2]**: `packages/payer-sponsor` — `{ validated: true }` breaker acquire, `LossBudget.reserve` in lane, `decodeRouterPay` in `checkUserOp`, streaming body cap & timeouts in `http.ts`.
 5. **Fix 4B [P1/P2]**: `packages/relayer-guard` (`breaker.ts` only) + `packages/pool-relayer` — `validated` option on `breaker.run`, `LossBudget.reserve` + `receipt_timeout` settlement, re-read `gasPrice`/`blockTimestamp` in lane, `probeTimeoutMs`, catch `verifier` errors.
 6. **Fix 5 [P1/P3]**: `packages/net-transport` — `host: bare` in `tls.connect` for IP URLs, strict quorum distinct-host check, probe cancellation.

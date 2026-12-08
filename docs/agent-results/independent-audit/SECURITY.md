@@ -12,6 +12,8 @@
 
 ## Confirmed Unowned Findings Queue
 
-- **Resolved P1 (`3ded1d49`)**: `AUD-P1-01` & `AUD-P1-02` in `packages/external-pools-railgun` (async HKDF entropy preservation + fail-closed `artifactSha256` verification), `pro` reviewed and approved (`8724c559`).
+- **Resolved P1 (`3ded1d49`, PR #875)**: `AUD-P1-01` & `AUD-P1-02` in `packages/external-pools-railgun` (async HKDF entropy preservation + fail-closed `artifactSha256` verification), `pro` reviewed and approved (`8724c559`).
+- **Resolved P1 (`0010ff69`)**: `AUD-P1-03` & `AUD-P1-04` in `packages/btc-payjoin` (BIP-174 `sighashType` validation before sender signing + splicing settled/timed-out receiver sessions out of `queue`), `pro` reviewed and approved (`5272028b`).
 
 See [FINDINGS.md](FINDINGS.md) for full P1–P3 evidence, reproduction cases, and ownership status.
+
