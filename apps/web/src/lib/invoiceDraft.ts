@@ -195,18 +195,22 @@ async function draftKey(slot: string, salt: Uint8Array): Promise<CryptoKey> {
 export async function sealDraft(slot: string, draft: InvoiceDraft): Promise<string> {
   const guard = captureSessionGuard();
   const plain = encoder.encode(JSON.stringify(draft));
-  if (!validDraft(draft) || plain.length > MAX_PLAIN_BYTES) throw new Error('Invalid draft');
-  const salt = crypto.getRandomValues(new Uint8Array(SALT_BYTES));
-  const iv = crypto.getRandomValues(new Uint8Array(IV_BYTES));
-  const key = await draftKey(slot, salt);
-  const sealed = new Uint8Array(await crypto.subtle.encrypt(
-    { name: 'AES-GCM', iv: iv as BufferSource, additionalData: encoder.encode(slot), tagLength: 128 }, key, plain,
-  ));
-  guard();
-  const body = new Uint8Array(IV_BYTES + sealed.length);
-  body.set(iv, 0);
-  body.set(sealed, IV_BYTES);
-  return bytesToHex(salt) + '.' + base64urlnopad.encode(body);
+  try {
+    if (!validDraft(draft) || plain.length > MAX_PLAIN_BYTES) throw new Error('Invalid draft');
+    const salt = crypto.getRandomValues(new Uint8Array(SALT_BYTES));
+    const iv = crypto.getRandomValues(new Uint8Array(IV_BYTES));
+    const key = await draftKey(slot, salt);
+    const sealed = new Uint8Array(await crypto.subtle.encrypt(
+      { name: 'AES-GCM', iv: iv as BufferSource, additionalData: encoder.encode(slot), tagLength: 128 }, key, plain,
+    ));
+    guard();
+    const body = new Uint8Array(IV_BYTES + sealed.length);
+    body.set(iv, 0);
+    body.set(sealed, IV_BYTES);
+    return bytesToHex(salt) + '.' + base64urlnopad.encode(body);
+  } finally {
+    plain.fill(0);
+  }
 }
 
 /** Opens a record for `slot` with the loaded seller keys. Damaged, foreign or out-of-shape records throw. */
@@ -216,12 +220,17 @@ export async function openDraft(slot: string, raw: string): Promise<InvoiceDraft
   const body = base64urlnopad.decode(raw.slice(2 * SALT_BYTES + 1));
   if (body.length < IV_BYTES + 16) throw new Error('Invalid draft');
   const key = await draftKey(slot, hexToBytes(raw.slice(0, 2 * SALT_BYTES)));
-  const plain = await crypto.subtle.decrypt(
-    { name: 'AES-GCM', iv: body.slice(0, IV_BYTES) as BufferSource, additionalData: encoder.encode(slot), tagLength: 128 },
-    key, body.slice(IV_BYTES),
-  );
-  guard();
-  const draft: unknown = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(plain));
-  if (!validDraft(draft)) throw new Error('Invalid draft');
-  return draft;
+  let plain: Uint8Array | undefined;
+  try {
+    plain = new Uint8Array(await crypto.subtle.decrypt(
+      { name: 'AES-GCM', iv: body.slice(0, IV_BYTES) as BufferSource, additionalData: encoder.encode(slot), tagLength: 128 },
+      key, body.slice(IV_BYTES),
+    ));
+    guard();
+    const draft: unknown = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(plain));
+    if (!validDraft(draft)) throw new Error('Invalid draft');
+    return draft;
+  } finally {
+    plain?.fill(0);
+  }
 }

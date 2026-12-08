@@ -6,6 +6,7 @@ import {
   fetchAnnouncements,
   findToken,
   verifyClaimedPayment,
+  withSignal,
   type Address,
   type ChainConfig,
   type DeploymentManifest,
@@ -20,6 +21,7 @@ import {
 import { parseMetadata, type ParsedMetadata } from '@ghostpay/core-crypto';
 import { UserFacingError } from './errors';
 import { createMatchCover } from './matchCover';
+import { clearScanWindowCache } from './scanPrivacy';
 import { checkpointSlotNamer, isLegacyCheckpointSlot, legacyCheckpointSlot, sessionViewingKey, type ViewingKeyLender } from './scanCursorSlot';
 import { anonymitySet, estimateSimilarTransfers, splitLanes, type AnonymitySet, type ScanLaneOptions, type TransferEstimate } from './scanSpam';
 import type { FromWorker, ToWorker, WireLog } from './scannerCore';
@@ -208,15 +210,10 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
   let progressed: ((scanned: number) => void) | undefined;
   const timeoutMs = p.replyTimeoutMs ?? 60_000;
   const ABORTED = new Error('scan cancelled');
-  // A fetch reads one block per announcement block, one at a time: a stopped run sends none of the remaining ones.
-  const assertRunning = (): void => { if (p.signal.aborted) throw ABORTED; };
-  const fetchClient: RpcClient = {
-    chainId: p.client.chainId,
-    request: async (method, params) => { assertRunning(); return p.client.request(method, params); },
-    blockNumber: async () => { assertRunning(); return p.client.blockNumber(); },
-    getBlock: async (n) => { assertRunning(); return p.client.getBlock(n); },
-    getLogs: async (f) => { assertRunning(); return p.client.getLogs(f); },
-  };
+  const fetchClient = withSignal(p.client, p.signal);
+  const secondaryClient = p.secondaryClient === undefined ? undefined : withSignal(p.secondaryClient, p.signal);
+  const isAbortedError = (err: unknown): boolean =>
+    err === ABORTED || (p.signal.aborted && (err instanceof ChainAdapterError && err.code === 'ABORTED' || err instanceof Error && err.name === 'AbortError'));
   // Settles on a reply, a worker error, the reply timeout, or Cancel: a hung worker can never block the caller.
   const wait = (register: (resolve: (m: FromWorker) => void) => void): Promise<FromWorker> =>
     new Promise<FromWorker>((resolve, reject) => {
@@ -325,12 +322,13 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
     const openBudget = Math.max(1, Math.min(100_000, Number.isSafeInteger(p.openLaneBudget) ? p.openLaneBudget! : 20_000));
     for (let page = 0; page < maxPages; page++) {
       if (p.signal.aborted) break;
+      const pageStartCursor = cursor.nextBlock;
       // With a second provider, end the page at the lower of the two heads: a second RPC a few blocks behind the
       // primary can then corroborate the page instead of withholding it on every run.
       let secondaryHead: bigint | undefined;
-      if (p.secondaryClient !== undefined) {
+      if (secondaryClient !== undefined) {
         try {
-          secondaryHead = await p.secondaryClient.blockNumber();
+          secondaryHead = await secondaryClient.blockNumber();
         } catch {
           if (p.signal.aborted) break;
           const conflicts: readonly ProviderDiscrepancy[] = [{ kind: 'secondary_error', ref: cursor.nextBlock.toString() }];
@@ -343,22 +341,28 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
       }
       const res = await fetchAnnouncements({
         chain: p.chain, client: fetchClient, announcer: p.manifest.announcer, router: p.manifest.router, cursor,
+        signal: p.signal,
         ...(secondaryHead === undefined ? {} : { toBlock: secondaryHead }),
       }).catch(async (cause: unknown) => {
         // A read refused or dropped because the run was stopped is the cancellation itself, not a provider failure.
-        if (p.signal.aborted) throw ABORTED;
+        if (p.signal.aborted || isAbortedError(cause)) throw ABORTED;
         if (p.onUnresolvedEvidence !== undefined) {
           let from = cursor.nextBlock;
           if (cursor.last !== undefined) {
             // A missing checkpoint header is inconclusive. A reachable lower tip can still revoke depth.
             if (secondaryHead !== undefined) from = uncertainFrom(from, secondaryHead);
-            try { from = uncertainFrom(from, await p.client.blockNumber()); } catch { /* Retain the known boundary. */ }
+            try { from = uncertainFrom(from, await fetchClient.blockNumber()); } catch { /* Retain the known boundary. */ }
           }
           if (!p.signal.aborted) await p.onUnresolvedEvidence(from);
         }
         throw cause;
       });
       if (p.signal.aborted) break;
+      if (res.reorg === undefined && res.truncated && res.cursor.nextBlock <= pageStartCursor) {
+        limitReached = true;
+        p.onProgress?.({ nextBlock: cursor.nextBlock, scanned, matches: all.length, skipped, caughtUp: false, discrepancies: discrepancies.length, limitReached });
+        break;
+      }
       // A page that reached the second RPC's head while the scan RPC is far ahead: say so, the scan stops there.
       secondaryLag = secondaryHead !== undefined && !res.truncated && res.head > secondaryHead + BigInt(p.chain.finalityDepth) ? { secondaryHead, head: res.head } : undefined;
       const pageRouterOnly = res.routerOnlyBlocks ?? [];
@@ -369,6 +373,8 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
       // below it were read). The page still starts at the cursor; only a rollback below it moves the start back.
       const pageFrom = res.reorg !== undefined && res.reorg.rolledBackTo < cursor.nextBlock ? res.reorg.rolledBackTo : cursor.nextBlock;
       if (res.reorg !== undefined) {
+        clearScanWindowCache(p.client);
+        if (p.secondaryClient !== undefined) clearScanWindowCache(p.secondaryClient);
         // The floor only ever moves back. Raising it to a rollback point above the page start would save the
         // checkpoint past the finality tail and past pending matches, which the next session would never list.
         if (res.reorg.rolledBackTo < persistenceFloor) persistenceFloor = res.reorg.rolledBackTo;
@@ -388,18 +394,19 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
         routerBlocks.push(...keptRouterBlocks);
         p.onQuarantine?.(res.reorg.rolledBackTo);
         if (p.signal.aborted) break;
-        if (p.secondaryClient !== undefined) {
+        if (secondaryClient !== undefined) {
           // Check the replacement page AND the old checkpoint/rollback anchors. Agreement at
           // the page end alone cannot establish that a previously saved block was orphaned.
-          const pageComparison = res.cursor.last === undefined ? [] : (await compareProviders({
-            chain: p.chain, secondary: p.secondaryClient, announcer: p.manifest.announcer,
+          const pageComparison = res.cursor.last === undefined || res.cursor.last.number < pageFrom ? [] : (await compareProviders({
+            chain: p.chain, secondary: secondaryClient, announcer: p.manifest.announcer,
             fromBlock: pageFrom, toBlock: res.cursor.last.number,
             primaryAnnouncements: res.announcements, primarySkipped: res.skipped,
             primaryBlockHash: res.cursor.last.hash,
             router: p.manifest.router, primaryRouterOnlyBlocks: pageRouterOnly,
+            signal: p.signal,
           })).discrepancies;
           if (p.signal.aborted) break;
-          const conflicts = pageComparison.length > 0 ? pageComparison : await confirmRollback(p, cursor, res.cursor, res.reorg.rolledBackTo);
+          const conflicts = pageComparison.length > 0 ? pageComparison : await confirmRollback(p, fetchClient, secondaryClient, cursor, res.cursor, res.reorg.rolledBackTo);
           if (p.signal.aborted) break;
           if (conflicts.length > 0) {
             discrepancies.push(...conflicts);
@@ -413,8 +420,9 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
           }
         }
         try {
-          await p.onReorg?.(res.reorg.rolledBackTo, (height) => canonicalHashAt(p, height));
+          await p.onReorg?.(res.reorg.rolledBackTo, (height) => canonicalHashAt(fetchClient, secondaryClient, height));
         } catch (cause) {
+          if (isAbortedError(cause)) throw ABORTED;
           if (!p.signal.aborted) await p.onUnresolvedEvidence?.(res.reorg.rolledBackTo);
           throw cause;
         }
@@ -508,12 +516,13 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
           // recorded; only its block and receipt state feed the replay rule, so real and cover checks move it alike.
           const checked = receiptStatus(await verifyClaimedPayment({
             chain: p.chain,
-            client: p.client,
+            client: fetchClient,
             router: p.manifest.router,
             announcer: p.manifest.announcer,
             claim: step.item,
-            ...(p.secondaryClient === undefined ? {} : { secondaryClient: p.secondaryClient }),
+            ...(secondaryClient === undefined ? {} : { secondaryClient }),
             consumedTransfers: coverEvidence,
+            signal: p.signal,
           }).catch(() => undefined));
           if (checked === 'pending') coverPending.push(step.item.announcement.blockNumber);
           if (checked === 'claimed') coverClaimed.push(step.item.announcement.blockNumber);
@@ -525,12 +534,13 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
           ? undefined
           : await verifyClaimedPayment({
               chain: p.chain,
-              client: p.client,
+              client: fetchClient,
               router: p.manifest.router,
               announcer: p.manifest.announcer,
               claim,
-              ...(p.secondaryClient === undefined ? {} : { secondaryClient: p.secondaryClient }),
+              ...(secondaryClient === undefined ? {} : { secondaryClient }),
               consumedTransfers: pageEvidence,
+              signal: p.signal,
             });
         const receipt = receiptStatus(verification);
         const workerMatch = workerMatches.get(claim.announcement.id);
@@ -541,10 +551,10 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
       if (p.signal.aborted) break;
       byId.clear();
       let disagree = false;
-      if (p.secondaryClient !== undefined && res.cursor.last !== undefined) {
+      if (secondaryClient !== undefined && res.cursor.last !== undefined && res.cursor.last.number >= pageFrom) {
         const cmp = await compareProviders({
           chain: p.chain,
-          secondary: p.secondaryClient,
+          secondary: secondaryClient,
           announcer: p.manifest.announcer,
           fromBlock: pageFrom,
           toBlock: res.cursor.last.number,
@@ -553,6 +563,7 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
           primaryBlockHash: res.cursor.last.hash,
           router: p.manifest.router,
           primaryRouterOnlyBlocks: pageRouterOnly,
+          signal: p.signal,
         });
         if (p.signal.aborted) break;
         if (cmp.discrepancies.length > 0) {
@@ -613,7 +624,7 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
       const resumed = p.cursor.last !== undefined;
       if (canSaveCheckpoint && await p.onPageMatches?.(pageMatches, {
         from: pageFrom, through: res.cursor.last?.number ?? pageFrom - 1n, finalizedThrough, resumed, deep: p.deep === true,
-        canonicalHash: (height) => canonicalHashAt(p, height),
+        canonicalHash: (height) => canonicalHashAt(fetchClient, secondaryClient, height),
         retryFrom: (height) => {
           const retry = height > pageHead ? pageHead + 1n : height;
           // A resumed scan may need to revisit a linked observation quarantined during an earlier interruption.
@@ -638,7 +649,7 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
         // its replay would read a block that only a payment of this seller leads to.
         const replayed = pageMatches.filter((m) => m.viaRouter && m.receipt === 'claimed' && (cover === undefined ||
           (m.metadata !== undefined && sendsLookups(p.chain, p.manifest.router, m.announcement, m.metadata))));
-        const saved = await persistable(p, cursor, persistenceFloor, pageHead, {
+        const saved = await persistable(p, fetchClient, secondaryClient, cursor, persistenceFloor, pageHead, {
           pending: [...all.filter((m) => m.receipt === 'pending').map((m) => m.announcement.blockNumber), ...coverPending],
           failed: [...replayed.map((m) => m.announcement.blockNumber), ...coverClaimed],
         }, retryHeight);
@@ -674,7 +685,7 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
     }
   } catch (e) {
     // Cancel while a reply was pending: return what was found so far.
-    if (e !== ABORTED) throw e;
+    if (!isAbortedError(e)) throw e;
   } finally {
     p.signal.removeEventListener('abort', stopWorker);
     try { stopWorker(); } finally { zeroizeBytes(p.viewingKey); }
@@ -691,7 +702,10 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
     const paid = all.filter((m) => m.metadata?.kind === 'erc20').sort((x, y) => (x.announcement.blockNumber < y.announcement.blockNumber ? 1 : x.announcement.blockNumber > y.announcement.blockNumber ? -1 : 0))[0];
     transfers = paid?.metadata === undefined
       ? { status: 'unknown', reason: 'noPayment' }
-      : await estimateSimilarTransfers({ client: p.client, chain: p.chain, token: paid.metadata.token, amount: paid.metadata.netAmount, head: windowHead });
+      : await estimateSimilarTransfers({ client: fetchClient, chain: p.chain, token: paid.metadata.token, amount: paid.metadata.netAmount, head: windowHead }).catch((e: unknown) => {
+          if (isAbortedError(e)) return undefined;
+          throw e;
+        });
   }
   const anonymity = counted ? anonymitySet({ chain: p.chain, routerBlocks, head: windowHead, scannedFrom: p.cursor.nextBlock, scannedTo: scanHead, ...(transfers === undefined ? {} : { transfers }) }) : undefined;
   return { matches: all, cursor, scanned, discrepancies, limitReached, backlog, routerOnlyBlocks: [...routerOnlyBlocks], ...(secondaryLag === undefined ? {} : { secondaryLag }), telemetry: { trusted: trustedSeen, open: openSeen, suspected, anonymity } };
@@ -702,18 +716,17 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
  * confirmed rollback it tells orphaned saved observations from unchanged ones; a missing block or any disagreement
  * throws, so nothing is invalidated and the next scan retries.
  */
-async function canonicalHashAt(p: ScanParams, height: bigint): Promise<Hex> {
-  const [primary, independent] = await Promise.all([p.client.getBlock(height), p.secondaryClient?.getBlock(height)]);
+async function canonicalHashAt(client: RpcClient, secondary: RpcClient | undefined, height: bigint): Promise<Hex> {
+  const [primary, independent] = await Promise.all([client.getBlock(height), secondary?.getBlock(height)]);
   const hash = primary?.hash.toLowerCase();
-  if (hash === undefined || (p.secondaryClient !== undefined && (independent == null || independent.hash.toLowerCase() !== hash))) {
+  if (hash === undefined || (secondary !== undefined && (independent == null || independent.hash.toLowerCase() !== hash))) {
     throw new ChainAdapterError('RPC_FAILURE', 'canonical block hash unavailable');
   }
   return hash as Hex;
 }
 
 /** Bounded, fresh two-provider checks immediately before irreversible historical invalidation. */
-async function confirmRollback(p: ScanParams, previous: ScanCursor, replacement: ScanCursor, rolledBackTo: bigint): Promise<readonly ProviderDiscrepancy[]> {
-  const secondary = p.secondaryClient;
+async function confirmRollback(p: ScanParams, client: RpcClient, secondary: RpcClient | undefined, previous: ScanCursor, replacement: ScanCursor, rolledBackTo: bigint): Promise<readonly ProviderDiscrepancy[]> {
   if (secondary === undefined) return [];
   const heights = new Set([rolledBackTo]);
   if (previous.last !== undefined) heights.add(previous.last.number);
@@ -725,7 +738,7 @@ async function confirmRollback(p: ScanParams, previous: ScanCursor, replacement:
     // must not turn a stale rollback report into permanent tombstones.
     for (let pass = 0; pass < 2; pass++) {
       const anchors = await Promise.all([...heights].map(async (number) => {
-        const [primary, independent] = await Promise.all([p.client.getBlock(number), secondary.getBlock(number)]);
+        const [primary, independent] = await Promise.all([client.getBlock(number), secondary.getBlock(number)]);
         return { number, primary, independent };
       }));
       if (p.signal.aborted) return [];
@@ -741,7 +754,8 @@ async function confirmRollback(p: ScanParams, previous: ScanCursor, replacement:
       }
     }
     return [];
-  } catch {
+  } catch (e) {
+    if (p.signal.aborted || (e instanceof ChainAdapterError && e.code === 'ABORTED')) return [];
     return [{ kind: 'secondary_error', ref: rolledBackTo.toString() }];
   }
 }
@@ -779,7 +793,7 @@ interface ReplayChecks {
  * answers, and all three agree. Any failure is a discrepancy and the checkpoint is withheld: the page-end comparison in
  * compareProviders alone does not cover a primary that switches its answer afterwards.
  */
-async function persistable(p: ScanParams, cursor: ScanCursor, floor: bigint, head: bigint, checks: ReplayChecks, retryHeight?: bigint): Promise<ScanCursor | readonly ProviderDiscrepancy[] | undefined> {
+async function persistable(p: ScanParams, client: RpcClient, secondary: RpcClient | undefined, cursor: ScanCursor, floor: bigint, head: bigint, checks: ReplayChecks, retryHeight?: bigint): Promise<ScanCursor | readonly ProviderDiscrepancy[] | undefined> {
   const depth = BigInt(p.chain.finalityDepth);
   let next = cursor.nextBlock > depth ? cursor.nextBlock - depth : 0n;
   let settled = head + 1n > depth ? head + 1n - depth : 0n;
@@ -797,9 +811,9 @@ async function persistable(p: ScanParams, cursor: ScanCursor, floor: bigint, hea
   if (retryHeight !== undefined && retryHeight < next) next = retryHeight;
   if (next < floor) next = floor;
   if (next >= cursor.nextBlock) {
-    if (p.secondaryClient === undefined || cursor.last === undefined) return cursor;
+    if (secondary === undefined || cursor.last === undefined) return cursor;
     // The page end becomes the canonical record for the next resume: corroborate it afresh, as for the tail anchor.
-    const agreed = await corroborateAnchor(p, p.secondaryClient, cursor.last.number);
+    const agreed = await corroborateAnchor(p, client, secondary, cursor.last.number);
     if (p.signal.aborted) return undefined;
     if (typeof agreed !== 'string') return agreed;
     return agreed === cursor.last.hash.toLowerCase() ? cursor : [{ kind: 'block_hash_differs', ref: cursor.last.number.toString() }];
@@ -807,26 +821,26 @@ async function persistable(p: ScanParams, cursor: ScanCursor, floor: bigint, hea
   if (next === 0n) return { nextBlock: 0n };
   // Keep reorg detection for the stored position: bind it to the hash of the block just before it.
   const height = next - 1n;
-  if (p.secondaryClient !== undefined) {
+  if (secondary !== undefined) {
     // This anchor is a different block from the compared page end. A later resume treats it as the
     // canonical record, so a primary-only hash here could fake a reorg and invalidate real history.
-    const conflicts = await corroborateAnchor(p, p.secondaryClient, height);
+    const conflicts = await corroborateAnchor(p, client, secondary, height);
     if (p.signal.aborted) return undefined;
     return typeof conflicts === 'string' ? { nextBlock: next, last: { number: height, hash: conflicts as `0x${string}` } } : conflicts;
   }
-  const ref = await p.client.getBlock(height);
+  const ref = await client.getBlock(height);
   return ref === null ? { nextBlock: next } : { nextBlock: next, last: { number: height, hash: ref.hash } };
 }
 
 /** Fresh primary, secondary and primary re-read of one block; returns the agreed hash or the discrepancy. */
-async function corroborateAnchor(p: ScanParams, secondary: RpcClient, height: bigint): Promise<string | readonly ProviderDiscrepancy[]> {
+async function corroborateAnchor(p: ScanParams, client: RpcClient, secondary: RpcClient, height: bigint): Promise<string | readonly ProviderDiscrepancy[]> {
   const ref = height.toString();
   try {
-    if (secondary.chainId !== p.chain.chainId || p.client.chainId !== p.chain.chainId) return [{ kind: 'secondary_error', ref }];
-    const [primary, independent] = await Promise.all([p.client.getBlock(height), secondary.getBlock(height)]);
+    if (secondary.chainId !== p.chain.chainId || client.chainId !== p.chain.chainId) return [{ kind: 'secondary_error', ref }];
+    const [primary, independent] = await Promise.all([client.getBlock(height), secondary.getBlock(height)]);
     if (p.signal.aborted) return [];
     // Re-read after the independent await so a primary that switches answers mid-check is caught.
-    const again = await p.client.getBlock(height);
+    const again = await client.getBlock(height);
     if (p.signal.aborted) return [];
     if (independent === null) return [{ kind: 'secondary_error', ref }];
     const hash = primary?.hash.toLowerCase();
@@ -835,7 +849,8 @@ async function corroborateAnchor(p: ScanParams, secondary: RpcClient, height: bi
       return [{ kind: 'block_hash_differs', ref }];
     }
     return hash;
-  } catch {
+  } catch (e) {
+    if (p.signal.aborted || (e instanceof ChainAdapterError && e.code === 'ABORTED')) return [];
     return [{ kind: 'secondary_error', ref }];
   }
 }

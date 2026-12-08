@@ -132,4 +132,28 @@ describe('invoice-bound receipt creation', () => {
     expect(() => bind({ ...match, announcement: { ...match.announcement, ephemeralPublicKey: `0x02${'f'.repeat(64)}` } })).toThrow(/recipient/);
     expect(() => withSessionSecrets((s) => receiptBindingForInvoice(parsed, match, 'different', s.keys, NOW))).toThrow(/signer/);
   });
+
+  it('uses verified payment blockTimestamp for invoice expiry when present and falls back to nowSeconds when absent', async () => {
+    const { parsed, match, bind } = await fixture();
+    const expiresAt = parsed.invoice.expiresAt;
+    const onTimeMatch = {
+      ...match,
+      announcement: { ...match.announcement, blockTimestamp: String(expiresAt - 1) },
+    } as unknown as ScanMatch;
+    // Paid before expiry: valid even when scanning/issuing receipt after wall-clock expiry.
+    expect(() => bind(onTimeMatch, parsed, expiresAt + 86_400)).not.toThrow();
+
+    const lateMatch = {
+      ...match,
+      announcement: { ...match.announcement, blockTimestamp: String(expiresAt) },
+    } as unknown as ScanMatch;
+    // Paid at or after expiry: rejected even if wall-clock nowSeconds is earlier.
+    expect(() => bind(lateMatch, parsed, NOW)).toThrow(/expired/);
+
+    const malformedMatch = {
+      ...match,
+      announcement: { ...match.announcement, blockTimestamp: 'not-a-timestamp' },
+    } as unknown as ScanMatch;
+    expect(() => bind(malformedMatch, parsed, NOW)).toThrow(/verified router/);
+  });
 });

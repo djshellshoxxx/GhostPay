@@ -86,14 +86,33 @@ export function receiptInvoiceFragment(text: string): string {
   return fragment;
 }
 
+function paymentTimestampSeconds(match: ScanMatch, fallbackSeconds: number): number {
+  const raw = match.announcement.blockTimestamp;
+  if (raw === undefined) return fallbackSeconds;
+  if (!/^(0|[1-9][0-9]{0,15})$/.test(raw)) {
+    throw new LocalizedTypeError({ key: 'receipt.validation.completePayment' });
+  }
+  const parsed = Number(raw);
+  if (!Number.isSafeInteger(parsed) || parsed < 0) {
+    throw new LocalizedTypeError({ key: 'receipt.validation.completePayment' });
+  }
+  return parsed;
+}
+
 /** Match an actual signed fixed-token invoice to verified scan facts without storing borrowed secrets. */
-export function receiptBindingForInvoice(parsed: ParsedInvoice, match: ScanMatch, signerPublicKey: string, keys: StealthKeySet, nowSeconds: number): ReceiptInvoiceBinding {
+export function receiptBindingForInvoice(
+  parsed: ParsedInvoice,
+  match: ScanMatch,
+  signerPublicKey: string,
+  keys: Pick<StealthKeySet, 'viewingSecret' | 'spendingPublicKey' | 'viewingPublicKey'>,
+  nowSeconds: number,
+): ReceiptInvoiceBinding {
   const invoice = parsed.invoice;
   if (!parsed.verification.signatureValid || !verifyInvoiceSignature(parsed)) throw new LocalizedTypeError({ key: 'receipt.validation.invoiceSignature' });
   if (invoice.signer !== signerPublicKey) throw new LocalizedTypeError({ key: 'receipt.validation.invoiceSignerMismatch' });
   if (invoice.metaAddress.toLowerCase() !== encodeMetaAddress(keys).toLowerCase()) throw new LocalizedTypeError({ key: 'receipt.validation.invoiceRecipientMismatch' });
-  if (checkExpiry(invoice, nowSeconds).invoiceExpired) throw new LocalizedTypeError({ key: 'receipt.validation.invoiceExpired' });
   if (match.receipt !== 'verified' || !match.viaRouter || match.metadata === undefined || match.announcement.transactionHash === undefined) throw new LocalizedTypeError({ key: 'receipt.validation.completePayment' });
+  if (checkExpiry(invoice, paymentTimestampSeconds(match, nowSeconds)).invoiceExpired) throw new LocalizedTypeError({ key: 'receipt.validation.invoiceExpired' });
   if (invoice.chainId !== match.chainId) throw new LocalizedTypeError({ key: 'receipt.validation.invoiceChainMismatch' });
   const asset = match.metadata.kind === 'native' ? 'native' : match.metadata.token.toLowerCase();
   if (invoice.token.toLowerCase() !== asset) throw new LocalizedTypeError({ key: 'receipt.validation.invoiceAssetMismatch' });

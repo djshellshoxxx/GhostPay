@@ -14,7 +14,9 @@ export type AdapterErrorCode =
   | 'RESPONSE_TOO_LARGE'
   | 'INVALID_LOG'
   | 'QUOTE_FAILED'
-  | 'SIGNING_FAILED';
+  | 'SIGNING_FAILED'
+  /** The caller's AbortSignal fired: the work stopped early and its result is incomplete. */
+  | 'ABORTED';
 
 /**
  * Error thrown by every function in this package. Messages are short, fixed-form

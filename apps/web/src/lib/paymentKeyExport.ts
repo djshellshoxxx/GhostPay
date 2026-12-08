@@ -2,12 +2,11 @@ import { findChain, type RpcClient } from '@ghostpay/chain-adapters';
 import { secretScalarFromBytes, zeroize, type SecretScalar } from '@ghostpay/core-crypto';
 import { canonicalize } from '@ghostpay/invoice-schema';
 import { SecretBox } from '@ghostpay/secret-box';
-import { bytesToHex } from '@noble/hashes/utils.js';
 import { UserFacingError } from './errors';
 import { passphraseProblemMessage } from './keystore';
 import { requireSecretExportAuthorization, type SecretExportCredential } from './keyVault';
 import type { ScanMatch } from './scanClient';
-import { captureSessionGuard, captureSessionVersionGuard, getSessionPublic, importSession, withSessionSecrets, withSessionSecretsAsync, type SessionPublic } from './session';
+import { captureSessionGuard, captureSessionVersionGuard, getSessionPublic, importSessionBytes, isSessionSuspended, withMasterKeys, withMasterKeysAsync, type SessionPublic } from './session';
 import {
   STEALTH_EXPORT_FILENAMES,
   STEALTH_EXPORT_LIMITS,
@@ -18,6 +17,7 @@ import {
   encryptMasterBackup,
   encryptPaymentKeys,
   formatRawPrivateKey,
+  isUnsupportedStealthExportVersion,
   parsePublicRecord,
   serializePublicRecord,
   type StealthExportScope,
@@ -129,7 +129,7 @@ async function assertPlainAccount(rpc: ExportRpc, address: string, check: () => 
 
 /** Derives one payment's key with the loaded keys and verifies it controls the announced address; the caller wipes `secret`. */
 function verifiedPayment(match: ScanMatch, exportedAt: Date): VerifiedStealthPayment {
-  return withSessionSecrets((s) => buildVerifiedPayment({ chainId: match.chainId, announcement: match.announcement, keys: s.keys, exportedAt }));
+  return withMasterKeys((keys) => buildVerifiedPayment({ chainId: match.chainId, announcement: match.announcement, keys, exportedAt }));
 }
 
 function earlierLocator(x: ScanMatch, y: ScanMatch): boolean {
@@ -263,7 +263,7 @@ export async function exportMasterBackup(credential: SecretExportCredential, pas
   requireNewPassphrase(passphrase);
   const still = await authorize(credential, options.signal, check);
   const exportedAt = new Date();
-  const text = await withSessionSecretsAsync((s) => encryptMasterBackup({ spendingSecret: s.keys.spendingSecret, viewingSecret: s.keys.viewingSecret }, { passphrase, exportedAt, ...cost(options.N) }));
+  const text = await withMasterKeysAsync((keys) => encryptMasterBackup(keys, { passphrase, exportedAt, ...cost(options.N) }));
   still();
   return { filename: STEALTH_EXPORT_FILENAMES.master, text, type: 'application/json' };
 }
@@ -364,9 +364,9 @@ export class RecoveredMasterKeys {
     }
   }
 
-  /** True when the loaded keys already are these spending and viewing keys. */
+  /** True when these spending and viewing keys are currently loaded and active (not idle-suspended). */
   public get loaded(): boolean {
-    return getSessionPublic()?.metaAddress === this.header.metaAddress;
+    return getSessionPublic()?.metaAddress === this.header.metaAddress && !isSessionSuspended();
   }
 
   public get disposed(): boolean {
@@ -374,18 +374,20 @@ export class RecoveredMasterKeys {
   }
 
   /**
-   * Loads the keys through the hex-import path with a newly generated invoice-signing key (the master format never holds
-   * one), replacing any loaded keys; the caller has already applied the unsaved-keys confirmation (L1-01). Disposes the
-   * boxes on every path. The hex text exists only for this call (JavaScript strings cannot be wiped).
+   * Loads the keys directly from the secret boxes with a newly generated invoice-signing key (the master format never
+   * holds one), replacing any loaded keys without converting master keys to immutable hex strings; the caller has
+   * already applied the unsaved-keys confirmation (L1-01). Disposes the boxes on every path.
    */
   public install(): SessionPublic {
     try {
       if (this.disposed) return closed();
       this.#unchanged();
-      const spendingKeyHex = useBoxed(this.#spending, (s) => bytesToHex(s));
-      const viewingKeyHex = useBoxed(this.#viewing, (s) => bytesToHex(s));
-      this.#unchanged();
-      return importSession({ spendingKeyHex, viewingKeyHex });
+      return useBoxed(this.#spending, (spendingKey) =>
+        useBoxed(this.#viewing, (viewingKey) => {
+          this.#unchanged();
+          return importSessionBytes({ spendingKey, viewingKey, source: 'import-new-signer' });
+        }),
+      );
     } finally {
       this.dispose();
     }
@@ -455,6 +457,9 @@ export async function openStealthExport(text: string, passphrase: string, option
       keys.dispose();
       throw error;
     }
+  }
+  if (isUnsupportedStealthExportVersion(text)) {
+    throw new UserFacingError({ key: 'error.stealthExport.unsupportedVersion' });
   }
   throw new UserFacingError({ key: 'error.stealthExport.invalidFile' });
 }

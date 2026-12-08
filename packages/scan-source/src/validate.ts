@@ -1,5 +1,6 @@
 import { sha256 } from '@noble/hashes/sha2.js';
-import { bytesToHex, concatBytes, utf8ToBytes } from '@noble/hashes/utils.js';
+import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js';
+import { ScanSourceError } from './errors.js';
 import type { Hex, ScanAnnouncement } from './types.js';
 
 const MAX_METADATA_BYTES = 4096;
@@ -105,21 +106,46 @@ export function postedRecord(raw: unknown, schemeId: bigint): ScanAnnouncement |
   }
 }
 
-/** Sorts by `(blockNumber, logIndex)` and removes duplicate ids and records outside `[from, to]`. Returns the dropped count. */
+/** @internal True when two records sharing `(blockHash, logIndex)` agree on every payload and placement field. */
+export function sameAnnouncementContent(a: ScanAnnouncement, b: ScanAnnouncement): boolean {
+  return (
+    a.schemeId === b.schemeId &&
+    a.stealthAddress === b.stealthAddress &&
+    a.caller === b.caller &&
+    a.ephemeralPublicKey === b.ephemeralPublicKey &&
+    a.metadata === b.metadata &&
+    a.blockNumber === b.blockNumber &&
+    a.transactionHash === b.transactionHash
+  );
+}
+
+/**
+ * Sorts by `(blockNumber, logIndex)`, removes identical duplicate logs and records outside `[from, to]`, and fails
+ * closed with `INVALID_LOG` if two entries share `(blockHash, logIndex)` with differing content. Returns the dropped count.
+ */
 export function normalizeSet(
   anns: readonly ScanAnnouncement[],
   from: bigint,
   to: bigint,
 ): { announcements: ScanAnnouncement[]; dropped: number } {
-  const seen = new Set<string>();
+  const seen = new Map<string, ScanAnnouncement>();
   const out: ScanAnnouncement[] = [];
   let dropped = 0;
   for (const a of anns) {
-    if (a.blockNumber < from || a.blockNumber > to || seen.has(a.id)) {
+    const key = `${a.blockHash.toLowerCase()}:${String(a.logIndex)}`;
+    const prev = seen.get(key);
+    if (prev !== undefined) {
+      if (!sameAnnouncementContent(prev, a)) {
+        throw new ScanSourceError('INVALID_LOG', 'conflicting duplicate announcement');
+      }
       dropped++;
       continue;
     }
-    seen.add(a.id);
+    seen.set(key, a);
+    if (a.blockNumber < from || a.blockNumber > to) {
+      dropped++;
+      continue;
+    }
     out.push(a);
   }
   out.sort((x, y) => (x.blockNumber < y.blockNumber ? -1 : x.blockNumber > y.blockNumber ? 1 : x.logIndex - y.logIndex));
@@ -136,5 +162,9 @@ export function setHash(anns: readonly ScanAnnouncement[]): string {
       ),
     ),
   );
-  return bytesToHex(sha256(concatBytes(...parts)));
+  const joined = new Uint8Array(parts.length * 32);
+  for (let i = 0; i < parts.length; i += 1) {
+    joined.set(parts[i] as Uint8Array, i * 32);
+  }
+  return bytesToHex(sha256(joined));
 }

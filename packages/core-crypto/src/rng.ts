@@ -33,7 +33,11 @@ export function randomScalar(rng?: RandomSource): SecretScalar {
   const buf = new Uint8Array(32);
   try {
     for (let i = 0; i < MAX_ATTEMPTS; i++) {
-      source.getRandomValues(buf);
+      try {
+        source.getRandomValues(buf);
+      } catch {
+        fail('RNG_FAILURE');
+      }
       const v = bytesToNumberBE(buf);
       if (v >= 1n && v < CURVE_ORDER) return wrapSecret(buf);
     }

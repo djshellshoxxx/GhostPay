@@ -277,7 +277,7 @@ describe('announcements', () => {
       code(() => checkAnnouncement(goodAnn, keys.viewingSecret, new Uint8Array(33) as CompressedPoint)),
     ).toBe('INVALID_POINT');
     expect(code(() => checkAnnouncement(goodAnn, new Uint8Array(32) as never, spendPub))).toBe(
-      'NOT_A_CRYPTO_ERROR',
+      'INVALID_SCALAR',
     );
   });
 });
@@ -289,7 +289,7 @@ describe('deriveStealthSecret', () => {
       'INVALID_ANNOUNCEMENT',
     );
     expect(code(() => deriveStealthSecret({ ...goodAnn, ephemeralPublicKey: '0x00' }, keys))).toBe(
-      'INVALID_POINT',
+      'INVALID_ANNOUNCEMENT',
     );
     expect(code(() => deriveStealthSecret({ ...goodAnn, stealthAddress: '0xabc' }, keys))).toBe(
       'INVALID_ANNOUNCEMENT',

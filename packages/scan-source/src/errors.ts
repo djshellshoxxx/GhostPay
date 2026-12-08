@@ -11,7 +11,8 @@ export type ScanErrorCode =
   | 'OUT_OF_RANGE'
   | 'HEAD_MISMATCH'
   | 'PIR_INTEGRITY'
-  | 'PIR_FAILED';
+  | 'PIR_FAILED'
+  | 'INVALID_LOG';
 
 /** Error carrying a stable {@link ScanErrorCode}. */
 export class ScanSourceError extends Error {

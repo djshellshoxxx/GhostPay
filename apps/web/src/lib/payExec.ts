@@ -132,8 +132,22 @@ async function saveObservedNonce(session: WalletSession, tx: TxRequest, hash: He
   } catch { /* The attempt status check reads the nonce from the RPC again. */ }
 }
 
+export interface SubmitReceiptExpectation {
+  readonly expectedAnnouncer?: Address;
+  readonly expectedStealth?: Address;
+}
+
 /** Sends one transaction, cross-checks it on the user's own RPC and waits for a receipt when an RPC exists. */
-export async function submitTx(session: WalletSession, tx: TxRequest, rt: Runtime, status: StatusFn, assertCurrent?: () => void, onBroadcast?: BroadcastFn, attempt?: WalletAttemptOptions): Promise<SubmitResult> {
+export async function submitTx(
+  session: WalletSession,
+  tx: TxRequest,
+  rt: Runtime,
+  status: StatusFn,
+  assertCurrent?: () => void,
+  onBroadcast?: BroadcastFn,
+  attempt?: WalletAttemptOptions,
+  receiptExpectation?: SubmitReceiptExpectation,
+): Promise<SubmitResult> {
   assertCurrent?.();
   reportTransactionStatus(status, { phase: 'awaiting-authorization', message: { key: 'transaction.phase.authorization' } });
   let hash: Hex;
@@ -159,7 +173,10 @@ export async function submitTx(session: WalletSession, tx: TxRequest, rt: Runtim
     const seen = await verifySubmission(rt.rpc, hash, expected, rt.sleep, undefined, keep);
     await saveObservedNonce(session, tx, hash, observed, attempt);
     reportTransactionStatus(status, { phase: 'pending-confirmation', hash, message: { key: 'transaction.phase.pending' } });
-    const receipt = await pollReceipt(rt.rpc, hash, tx.to, rt.sleep);
+    const receipt = await pollReceipt(rt.rpc, hash, tx.to, rt.sleep, undefined, {
+      expectedFrom: session.account,
+      ...(receiptExpectation ?? {}),
+    });
     if (seen === 'verified' || receipt === undefined) return { hash, verification: seen, receipt };
     // L2-F3: the wallet decides when to broadcast and can outwait the first check. A mined transaction is fetched and
     // compared again (a mismatch still throws), so a receipt is never reported without that comparison.
@@ -318,7 +335,7 @@ export async function preparePayment(session: WalletSession, ctx: PayContext, op
     return buildFinal(ctx, { nowSeconds: rt.nowSeconds() });
   }
   if (state !== 'ok_to_permit') throw new PermitRejectedError(state);
-  return buildFinal(ctx, { nowSeconds: now, deadlineSeconds: deadline, permitSignature: sig });
+  return buildFinal(ctx, { nowSeconds: rt.nowSeconds(), deadlineSeconds: deadline, permitSignature: sig });
 }
 
 /** Final gate and send. The assertion runs on exactly the object that is passed to the wallet. */
@@ -348,6 +365,9 @@ export async function sendPayment(session: WalletSession, ctx: PayContext, built
     kind: 'payment',
     scope: bytesToHex(invoiceDigest(ctx.review.invoice)),
     ...(onWalletRequest === undefined ? {} : { onWalletRequest }),
+  }, {
+    expectedAnnouncer: ctx.manifest.announcer,
+    expectedStealth: built.preview.stealth,
   });
 }
 

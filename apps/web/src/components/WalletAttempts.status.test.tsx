@@ -119,3 +119,28 @@ it.each(['resolve', 'reject'] as const)('settles a delayed migration %s after th
   expect(captureError).not.toHaveBeenCalled();
   expect(getRpc).not.toHaveBeenCalled();
 });
+
+it('reports a reverted transaction as reverted even when confirmations are below finalityDepth', async () => {
+  const text = await statusFor({
+    state: 'reverted', blockNumber: 1n, blockHash, confirmations: 1n, nonce: 0,
+  });
+  expect(text).toBe('The RPC confirmed that this transaction reverted.');
+  expect(text).not.toMatch(/Waiting for the chain’s configured confirmation depth/);
+});
+
+it.each(['same-call', 'different-call'] as const)('reports a reverted %s replacement as reverted even below finalityDepth', async (kind) => {
+  const text = await statusFor({
+    state: 'replaced', hash: other, kind,
+    outcome: { state: 'reverted', blockNumber: 1n, blockHash, confirmations: 1n },
+  });
+  expect(text).toContain('The RPC confirmed that this transaction reverted.');
+  expect(text).not.toMatch(/Waiting for the chain’s configured confirmation depth/);
+});
+
+it('keeps confirmed transactions below finalityDepth in the included-waiting state', async () => {
+  const text = await statusFor({
+    state: 'confirmed', blockNumber: 1n, blockHash, confirmations: 1n, nonce: 0,
+  });
+  expect(text).toBe('Included in a canonical block. Waiting for the chain’s configured confirmation depth.');
+});
+

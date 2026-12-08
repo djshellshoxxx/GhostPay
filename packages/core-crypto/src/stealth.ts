@@ -9,6 +9,7 @@ import { decodeMetaAddress, publicKeyOf, type StealthKeySet } from './keys.js';
 import { randomScalar, type RandomSource } from './rng.js';
 import {
   CURVE_ORDER,
+  isScalarBytes,
   parseCompressedPoint,
   unsafeRevealSecret,
   wrapSecret,
@@ -62,8 +63,12 @@ interface ParsedAnnouncement {
 
 /** @internal Strict announcement parse; throws INVALID_ANNOUNCEMENT-class errors. */
 function parseAnnouncement(a: PublicAnnouncement): ParsedAnnouncement {
+  if (!a || typeof a !== 'object') fail('INVALID_ANNOUNCEMENT');
   if (a.schemeId !== undefined && a.schemeId !== 1n) fail('INVALID_ANNOUNCEMENT');
   const address = assertAddress(a.stealthAddress, 'INVALID_ANNOUNCEMENT');
+  if (typeof a.ephemeralPublicKey !== 'string' || a.ephemeralPublicKey.length !== 68) {
+    fail('INVALID_ANNOUNCEMENT');
+  }
   const ephemeral = parseCompressedPoint(strictHexToBytes(a.ephemeralPublicKey, 'INVALID_ANNOUNCEMENT'));
   const metadata = strictHexToBytes(a.metadata, 'INVALID_ANNOUNCEMENT');
   const tag = metadata[0];
@@ -77,12 +82,17 @@ function parseAnnouncement(a: PublicAnnouncement): ParsedAnnouncement {
  */
 function sharedHash(secret: Uint8Array, point: Uint8Array): { tag: number; h: bigint } {
   const shared = secp256k1.getSharedSecret(secret, point, true);
-  const digest = keccak_256(shared);
-  const tag = digest[0] as number;
-  const h = bytesToNumberBE(digest) % CURVE_ORDER;
-  zeroize(shared, digest);
-  if (h === 0n) fail('ZERO_HASH');
-  return { tag, h };
+  let digest: Uint8Array | undefined;
+  try {
+    digest = keccak_256(shared);
+    const tag = digest[0] as number;
+    const h = bytesToNumberBE(digest) % CURVE_ORDER;
+    if (h === 0n) fail('ZERO_HASH');
+    return { tag, h };
+  } finally {
+    zeroize(shared);
+    if (digest !== undefined) zeroize(digest);
+  }
 }
 
 /** @internal EIP-55 address of a (non-infinity) point. */
@@ -161,6 +171,7 @@ export function checkAnnouncement(
   options: CheckAnnouncementOptions = {},
 ): AnnouncementCheck {
   const spend = parseCompressedPoint(spendingPublicKey);
+  if (!isScalarBytes(viewingSecret)) fail('INVALID_SCALAR');
   let parsed: ParsedAnnouncement;
   try {
     parsed = parseAnnouncement(announcement);
@@ -214,12 +225,24 @@ export function deriveStealthSecret(
   keys: Pick<StealthKeySet, 'viewingSecret' | 'spendingSecret'>,
   options: CheckAnnouncementOptions = {},
 ): SecretScalar {
+  if (
+    keys === null ||
+    typeof keys !== 'object' ||
+    !isScalarBytes(keys.viewingSecret) ||
+    !isScalarBytes(keys.spendingSecret)
+  ) {
+    fail('INVALID_SCALAR');
+  }
   const parsed = parseAnnouncement(announcement);
   const { tag, h } = sharedHash(keys.viewingSecret, parsed.ephemeral);
   if (options.ignoreViewTag !== true && tag !== parsed.viewTag) fail('VIEW_TAG_MISMATCH');
   const spendBytes = unsafeRevealSecret(keys.spendingSecret);
-  const sum = (bytesToNumberBE(spendBytes) + h) % CURVE_ORDER;
-  zeroize(spendBytes);
+  let sum: bigint;
+  try {
+    sum = (bytesToNumberBE(spendBytes) + h) % CURVE_ORDER;
+  } finally {
+    zeroize(spendBytes);
+  }
   if (sum === 0n) fail('ZERO_STEALTH_KEY');
   const keyBytes = numberToBytesBE(sum, 32);
   try {

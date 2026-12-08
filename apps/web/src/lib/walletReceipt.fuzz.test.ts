@@ -12,15 +12,19 @@ const hex = (bytes: number): fc.Arbitrary<string> =>
 /** Mostly plausible receipt fields mixed with hostile values, so both acceptance and rejection paths are reached. */
 const field = (good: fc.Arbitrary<unknown>): fc.Arbitrary<unknown> =>
   fc.oneof({ weight: 4, arbitrary: good }, { weight: 1, arbitrary: fc.anything() });
-const receipt = fc.record({
+const receiptFields = {
   transactionHash: field(fc.oneof(fc.constant(hash), fc.constant(hash.toUpperCase().replace('0X', '0x')), hex(32))),
   status: field(fc.constantFrom('0x0', '0x1', '0x2', '0x01', '1', '0x')),
   to: field(fc.constantFrom(router, router.toUpperCase().replace('0X', '0x'), null, '0x2222222222222222222222222222222222222222')),
   blockNumber: field(fc.oneof(fc.constant('0x10'), hex(4))),
-}, { requiredKeys: [] });
+};
+const receipt = fc.oneof(
+  fc.record(receiptFields),
+  fc.record(receiptFields, { requiredKeys: [] }),
+);
 
 describe('wallet RPC answers under generated hostile input', () => {
-  it('accepts a receipt only for the submitted hash with a binary status, and fails with a typed error otherwise', async () => {
+  it('accepts a receipt only for the submitted hash and destination with a binary status, and fails with a typed error otherwise', async () => {
     let accepted = 0;
     let rejected = 0;
     await fc.assert(fc.asyncProperty(fc.oneof({ weight: 6, arbitrary: receipt }, { weight: 1, arbitrary: fc.anything() }), async (answer) => {
@@ -44,7 +48,7 @@ describe('wallet RPC answers under generated hostile input', () => {
       expect(text('transactionHash')).toBe(hash);
       expect(['0x0', '0x1', '0x00', '0x01']).toContain(text('status'));
       expect(result?.status).toBe(BigInt(text('status')) === 1n ? 'success' : 'reverted');
-      if (o['to'] !== null && o['to'] !== undefined) expect(text('to')).toBe(router);
+      expect(text('to')).toBe(router);
     }), { numRuns: 1500, seed: 20261124 });
     // The corpus must reach both outcomes, or the property above is vacuous.
     expect(accepted).toBeGreaterThan(20);

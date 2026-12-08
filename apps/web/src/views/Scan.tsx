@@ -106,6 +106,10 @@ export function Scan(): ReactNode {
   const autoTick = useRef<() => void>(() => undefined);
   const abort = useRef<AbortController | undefined>(undefined);
   const startingScope = useRef<{ readonly chainId: number; readonly keyId: string; readonly signerPublicKey: string } | undefined>(undefined);
+  const mounted = useRef(true);
+  const currentChainRef = useRef(chainId);
+  currentChainRef.current = chainId;
+  const activeRun = useRef(0);
   const manifest = useManifest(chainId);
   const scanPrivacy = loadScanPrivacy(browserStorage());
   const scanLanes = loadScanLanes(browserStorage());
@@ -130,34 +134,69 @@ export function Scan(): ReactNode {
 
   useEffect(
     () => () => {
+      mounted.current = false;
+      activeRun.current += 1;
       abort.current?.abort();
+      abort.current = undefined;
+      startingScope.current = undefined;
     },
     [],
   );
 
   useEffect(() => subscribeSession(() => {
     // A revision change invalidates even a clear-and-restore of identical public keys.
+    activeRun.current += 1;
     abort.current?.abort();
+    abort.current = undefined;
+    startingScope.current = undefined;
+    setRunning(false);
     app.setMatches([]);
     setScanOwner(undefined);
     setLateReview(undefined);
     setProgress(undefined);
     setDone(undefined);
+    setError(undefined);
+    setPrivacyNote(undefined);
+    setRouterOnlyBlocks(undefined);
+    setLagNote(undefined);
+    setAutoRescan(false);
   }), [app.setMatches]);
 
   useEffect(() => {
     const scope = startingScope.current;
     if (scope !== undefined && (scope.chainId !== chainId || scope.keyId !== keyId || scope.signerPublicKey !== app.session?.signerPublicKey)) {
+      activeRun.current += 1;
       abort.current?.abort();
+      abort.current = undefined;
+      startingScope.current = undefined;
+      setRunning(false);
+      setProgress(undefined);
+      setDone(undefined);
+      setError(undefined);
+      setPrivacyNote(undefined);
+      setRouterOnlyBlocks(undefined);
+      setLagNote(undefined);
+      setAutoRescan(false);
     }
   }, [app.session?.signerPublicKey, chainId, keyId]);
 
   useEffect(() => {
     if (scanOwner !== undefined && (scanOwner.chainId !== chainId || scanOwner.keyId !== keyId || scanOwner.signerPublicKey !== app.session?.signerPublicKey)) {
+      activeRun.current += 1;
       abort.current?.abort();
+      abort.current = undefined;
+      startingScope.current = undefined;
+      setRunning(false);
       app.setMatches([]);
       setScanOwner(undefined);
       setLateReview(undefined);
+      setProgress(undefined);
+      setDone(undefined);
+      setError(undefined);
+      setPrivacyNote(undefined);
+      setRouterOnlyBlocks(undefined);
+      setLagNote(undefined);
+      setAutoRescan(false);
     }
   }, [app.session?.signerPublicKey, app.setMatches, chainId, keyId, scanOwner]);
 
@@ -186,6 +225,7 @@ export function Scan(): ReactNode {
     const guardSession = captureSessionGuard();
     const scope = { chainId, keyId, signerPublicKey: sessionAtStart.signerPublicKey };
     const ctl = new AbortController();
+    const runId = ++activeRun.current;
     abort.current = ctl;
     startingScope.current = scope;
     setRunning(true);
@@ -200,6 +240,7 @@ export function Scan(): ReactNode {
       app.setMatches([]);
     }
     const scopeKeysAreCurrent = (): boolean => {
+      if (!mounted.current || activeRun.current !== runId || currentChainRef.current !== scope.chainId) return false;
       try { guardSession(); return true; } catch { return false; }
     };
     const scopeIsCurrent = (): boolean => !ctl.signal.aborted && scopeKeysAreCurrent();
@@ -271,7 +312,7 @@ export function Scan(): ReactNode {
           return;
         }
         // The second RPC gets the same aligned announcement windows as the scan RPC, never the exact checkpoint range.
-        const secondary = rpc2 === undefined ? undefined : createWindowedScanClient(rpc2, { chain, announcer: manifest.manifest.announcer, router: manifest.manifest.router, policy: plan.window, sleep: services.sleep });
+        const secondary = rpc2 === undefined ? undefined : createWindowedScanClient(rpc2, { chain, announcer: manifest.manifest.announcer, router: manifest.manifest.router, policy: plan.window, sleep: services.sleep, signal: ctl.signal });
         assertScopeCurrent();
         // A stopped scan can still export its matches. Reuse only its verified client.
         // Check the saved route again before sending an address or returning an export.
@@ -284,7 +325,7 @@ export function Scan(): ReactNode {
         };
         const exportRpc: ExportRpc = {
           chainId: rpc.chainId,
-          request: (method, params) => rpc.request(method, params),
+          request: (method, params, opts) => rpc.request(method, params, opts),
           assertCurrent: assertScanRoute,
         };
         setScanOwner({ ...scope, exportRpc });
@@ -390,6 +431,7 @@ export function Scan(): ReactNode {
             app.setMatches([...found]);
           },
         });
+        if (!scopeKeysAreCurrent()) return;
         if (!ctl.signal.aborted) {
           assertScopeCurrent();
           if (caughtUp && !persistenceIssue && res.discrepancies.length === 0 &&
@@ -444,7 +486,7 @@ export function Scan(): ReactNode {
       } finally {
         if (abort.current === ctl) abort.current = undefined;
         if (startingScope.current === scope) startingScope.current = undefined;
-        setRunning(false);
+        if (activeRun.current === runId) setRunning(false);
       }
     })();
   };
@@ -493,7 +535,7 @@ export function Scan(): ReactNode {
           </div>
         )}
         <div className="check">
-          <input id="deep-scan" type="checkbox" checked={deepScan} onChange={(e) => { setDeepScan(e.target.checked); }} disabled={running} />
+          <input id="deep-scan" type="checkbox" checked={deepScan} onChange={(e) => { const next = e.target.checked; setDeepScan(next); if (next) setResume(false); }} disabled={running} />
           <label htmlFor="deep-scan">{t('scan.deepScan')}</label>
         </div>
         {deepScan && <Notice kind="warn">{t('scan.deepScan.warn')}</Notice>}
@@ -789,14 +831,29 @@ function Tags(props: { readonly chainId: number; readonly sellerKeyId: string | 
           type="button"
           className="btn btn-danger"
           onClick={() => {
+            let guard: () => void;
+            try {
+              guard = captureSessionGuard();
+            } catch (e) {
+              setErr({ error: captureUserMessage(e) });
+              return;
+            }
             if (window.confirm(t('scan.tags.deleteConfirm'))) {
+              try {
+                guard();
+              } catch (e) {
+                setErr({ error: captureUserMessage(e) });
+                return;
+              }
               services.vault.wipe().then(
                 () => {
+                  try { guard(); } catch { return; }
                   setList(undefined);
                   force((n) => n + 1);
                   app.announce(latestT.current('scan.tags.deleted'));
                 },
                 (e: unknown) => {
+                  try { guard(); } catch { return; }
                   setErr({ error: captureUserMessage(e) });
                 },
               );

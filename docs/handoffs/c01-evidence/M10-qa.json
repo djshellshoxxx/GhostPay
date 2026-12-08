@@ -1,0 +1,51 @@
+{
+  "milestone": "M10",
+  "status": "PASSED",
+  "branch": "feat/c01-stealth-receiving",
+  "recordedAt": "2026-12-08T22:27:00Z",
+  "spec": "apps/web/e2e/c01-stealth-qa.spec.ts",
+  "localBrowsers": {
+    "chromium": "/usr/bin/google-chrome",
+    "managedPlaywrightCache": "absent (~/.cache/ms-playwright and /opt/pw-browsers not present)",
+    "firefox": "not installed locally",
+    "webkit": "not installed locally (covered in hosted CI workflow 'Phone and tablet engines')"
+  },
+  "runs": [
+    {
+      "profile": "full",
+      "project": "desktop",
+      "command": "GHOSTPAY_CHROMIUM=/usr/bin/google-chrome GHOSTPAY_LOCAL_BUILD_PROFILE=full npx -w @ghostpay/web playwright test --project=desktop e2e/c01-stealth-qa.spec.ts",
+      "passed": 4,
+      "failed": 0,
+      "skipped": 0,
+      "duration": "1.3m",
+      "tests": [
+        { "title": "stealth keygen, encrypted backup download, vault lock/unlock, reload and clean-storage recovery without secret leaks", "durationSeconds": 11.9, "status": "passed" },
+        { "title": "scan, cancel mid-flight, deep-scan toggle and RPC/Tor privacy disclosures", "durationSeconds": 2.9, "status": "passed" },
+        { "title": "appearance, keyboard navigation, reduced motion and mobile viewport (390x844) QA", "durationSeconds": 3.1, "status": "passed" },
+        { "title": "November 25 stopped features expose no navigation items, routes, or enabled controls in live UI DOM", "durationSeconds": 3.3, "status": "passed" }
+      ]
+    },
+    {
+      "profile": "lean",
+      "project": "desktop",
+      "command": "GHOSTPAY_CHROMIUM=/usr/bin/google-chrome GHOSTPAY_LOCAL_BUILD_PROFILE=lean npx -w @ghostpay/web playwright test --project=desktop e2e/c01-stealth-qa.spec.ts",
+      "passed": 4,
+      "failed": 0,
+      "skipped": 0,
+      "duration": "1.3m",
+      "tests": [
+        { "title": "stealth keygen, encrypted backup download, vault lock/unlock, reload and clean-storage recovery without secret leaks", "durationSeconds": 11.6, "status": "passed" },
+        { "title": "scan, cancel mid-flight, deep-scan toggle and RPC/Tor privacy disclosures", "durationSeconds": 3.1, "status": "passed" },
+        { "title": "appearance, keyboard navigation, reduced motion and mobile viewport (390x844) QA", "durationSeconds": 3.0, "status": "passed" },
+        { "title": "November 25 stopped features expose no navigation items, routes, or enabled controls in live UI DOM", "durationSeconds": 3.1, "status": "passed" }
+      ]
+    }
+  ],
+  "coverageSummary": [
+    "Stealth keygen, encrypted keystore download & backup verification, optional Scrypt/AES-256-GCM browser vault lock/unlock, page reload, and clean-context keystore restoration without plaintext secret leakage",
+    "Mid-flight receipt-hold worker cancellation preserving prior checkpoint and yielding zero stale matches/alerts",
+    "Deep-scan toggle unchecking checkpoint resumption with explicit CPU warning, plus RPC/Tor disclosure details and off-origin guard",
+    "Dark/light theme switching, prefers-reduced-motion, keyboard Tab navigation, mobile 390x844 zero horizontal overflow, and Nov-25 stopped-feature dormancy in live DOM"
+  ]
+}

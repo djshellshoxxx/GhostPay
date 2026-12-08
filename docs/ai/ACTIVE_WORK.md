@@ -1,3 +1,22 @@
+# C01 Stealth Receiving completion, audit, qualification and merge — 2026-12-08
+
+Worker: Antigravity C01 coordinator + parallel subagents. Branch `feat/c01-stealth-receiving`;
+base `c421830afb2082118ca07a249b7d805ab302dc95` (`origin/main`). Prior stale integration lock generation 81
+expired 2026-12-04T08:40:54Z.
+Owned paths: `packages/core-crypto/src/**`, `packages/hygiene/src/hop-source.test.ts`,
+`packages/scan-source/src/**`, `packages/net-transport/src/**`, `packages/chain-adapters/src/**`,
+`packages/ux-core/src/errors*`, `packages/ux-vault/src/**`,
+`apps/web/src/lib/{session,invoiceCreate,receipts,wallet,payExec,sweep,txGuard,keyVault,paymentKeyExport,stealthExport,tags,invoiceDraft,scannerCore,scanPrivacy,scanClient}.ts`,
+`apps/web/src/lib/*.c01*.test.ts`, `apps/web/src/components/{WalletAttempts,ReceiptPanel,Common}.tsx`,
+`apps/web/src/views/{Pay,Scan,Sweep}.tsx`, `apps/web/e2e/c01-stealth-qa.spec.ts`,
+`scripts/tests/c01-stress.mjs`, `docs/handoffs/C01_STEALTH_RECEIVING_QUALIFICATION.md`,
+`docs/handoffs/c01-evidence/**`, this entry.
+Acceptance: complete M00–M15 sequentially across scheme-1 derivation, scanner integration, payment/receipt
+verification, key-role isolation, cancellation/concurrency fencing, encrypted recovery, combined acceptance,
+>=100k aggregate fuzz cases, bounded concurrency stress (2/5/10/25), Chromium/multi-browser QA, independent
+security & bug audits, defect remediation, full hosted CI and authorized merge to main.
+Scope rule: preserve non-custodial client-side GitHub Pages beta and Tor/HTTPS compatibility; keep F01/F02/F04/F08/F09/F11/F12/F13/F14/P07, PolicyAccount (`0x47500002`), F18, and P13 dormant/excluded; no contract, backend, or new runtime dependency changes.
+
 # P13 QA follow-ups (chromium override, wording guard, outage and reorg tests) — 2026-12-06
 
 Worker: Claude Code subagent (session `session_01Tj2YczVEL7dFDp2upxf3hR`). Branch `claude/epic-pascal-a3b053`;

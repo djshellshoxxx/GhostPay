@@ -18,7 +18,7 @@ import {
 } from './envelope.js';
 import { AUTH_FAILURE_MESSAGE, fail } from './errors.js';
 import { type ImportOptions, type MergeReport, mergeBooks } from './merge.js';
-import { parsePayload, serializePayload } from './schema.js';
+import { parsePayload, serializePayload, validateBook } from './schema.js';
 
 /**
  * Injected byte storage. Only ciphertext and the public profile index ever reach it. An empty
@@ -186,25 +186,52 @@ export function createVault(opts: VaultOptions): Vault {
     }
   }
 
-  function makeSession(profileId: string, initialCtx: KeyContext, initialBook: AddressBook): ProfileSession {
+  // Monotonic per-profile session generation. Invalidated on deleteProfile(id) and changePassword so
+  // stale concurrent unlock() sessions cannot overwrite newer credentials/books or resurrect deleted profiles.
+  const generations = new Map<string, number>();
+  const getGeneration = (profileId: string): number => generations.get(profileId) ?? 0;
+  const bumpGeneration = (profileId: string): number => {
+    const next = getGeneration(profileId) + 1;
+    generations.set(profileId, next);
+    return next;
+  };
+
+  function makeSession(
+    profileId: string,
+    initialCtx: KeyContext,
+    initialBook: AddressBook,
+    initialGen: number,
+  ): ProfileSession {
     let ctx: KeyContext | undefined = initialCtx;
     let book: AddressBook | undefined = initialBook;
+    let sessionGen = initialGen;
+    const isStale = (): boolean => {
+      if (ctx === undefined || book === undefined) return true;
+      if (sessionGen !== getGeneration(profileId)) {
+        ctx = undefined;
+        book = undefined;
+        return true;
+      }
+      return false;
+    };
     const live = (): { c: KeyContext; b: AddressBook } => {
-      if (!ctx || !book) return fail('LOCKED', 'profile is locked');
-      return { c: ctx, b: book };
+      if (isStale()) return fail('LOCKED', 'profile is locked');
+      return { c: ctx!, b: book! };
     };
     return {
       profileId,
       get isLocked(): boolean {
-        return ctx === undefined;
+        return isStale();
       },
       getBook: () => live().b,
       mutate: <T>(fn: (b: AddressBook, e: ContactEnv) => { book: AddressBook; result: T }) =>
         serial(async () => {
           const { c, b } = live();
           const out = fn(b, env);
-          await persist(c, out.book);
-          if (ctx === c) book = out.book; // not locked / re-keyed meanwhile
+          const nextBook = validateBook((out as { book?: unknown } | undefined)?.book);
+          live();
+          await persist(c, nextBook);
+          if (ctx === c) book = nextBook; // not locked / re-keyed meanwhile
           return out.result;
         }),
       changePassword: (current, next) =>
@@ -212,21 +239,42 @@ export function createVault(opts: VaultOptions): Vault {
           const { c, b } = live();
           const stored = await storageGet(profileKey(profileId));
           if (!stored) return fail('DECRYPT_FAILED', AUTH_FAILURE_MESSAGE);
-          await open(deps, stored, normalizePasswordForUnlock(current), 'profile'); // proves knowledge of current password
+          live();
+          const opened = await open(deps, stored, normalizePasswordForUnlock(current), 'profile'); // proves knowledge of current password
+          try {
+            if (opened.ctx.profileId !== profileId) return fail('DECRYPT_FAILED', AUTH_FAILURE_MESSAGE);
+          } finally {
+            opened.plaintext.fill(0);
+          }
+          live();
           const fresh = await newKeyContext(deps, normalizeNewPassword(next), profileId, 'profile');
+          live();
           await persist(fresh, b);
+          const nextGen = bumpGeneration(profileId);
           // A lock during asynchronous rekey must not restore the old session's key context.
-          if (ctx === c) ctx = fresh;
+          if (ctx === c) {
+            ctx = fresh;
+            sessionGen = nextGen;
+          }
         }),
-      exportBackup: async (pw) => {
-        const { b } = live();
-        return createBackup(deps, b, profileId, pw, env.now());
-      },
+      exportBackup: (pw) =>
+        serial(async () => {
+          const { b } = live();
+          const blob = await createBackup(deps, b, profileId, pw, env.now());
+          try {
+            live();
+            return blob;
+          } catch (error) {
+            blob.fill(0);
+            throw error;
+          }
+        }),
       importBackup: (blob, pw, o) =>
         serial(async () => {
           const { c, b } = live();
           const dec = await decodeBackup(deps, blob, pw);
           const { book: merged, report } = mergeBooks(b, dec.book, o);
+          live();
           await persist(c, merged);
           if (ctx === c) book = merged;
           return { ...report, migratedFrom: dec.migratedFrom };
@@ -253,7 +301,8 @@ export function createVault(opts: VaultOptions): Vault {
         const ctx = await newKeyContext(deps, pw, id, 'profile');
         await persist(ctx, EMPTY_BOOK);
         await writeIndex([...list, { id, publicLabel: hint }]);
-        return makeSession(id, ctx, EMPTY_BOOK);
+        const gen = bumpGeneration(id);
+        return makeSession(id, ctx, EMPTY_BOOK, gen);
       }),
 
     unlock: (profileId, password) =>
@@ -274,11 +323,11 @@ export function createVault(opts: VaultOptions): Vault {
             return fail('UNLOCK_FAILED', AUTH_FAILURE_MESSAGE);
           throw e;
         }
-        // Header profile id is authenticated; it must match the slot it was loaded from.
-        if (opened.ctx.profileId !== profileId) return fail('UNLOCK_FAILED', AUTH_FAILURE_MESSAGE);
         try {
+          // Header profile id is authenticated; it must match the slot it was loaded from.
+          if (opened.ctx.profileId !== profileId) return fail('UNLOCK_FAILED', AUTH_FAILURE_MESSAGE);
           const { payload } = parsePayload(utf8Decode(opened.plaintext));
-          return makeSession(profileId, opened.ctx, payload.book);
+          return makeSession(profileId, opened.ctx, payload.book, getGeneration(profileId));
         } finally {
           opened.plaintext.fill(0);
         }
@@ -290,6 +339,7 @@ export function createVault(opts: VaultOptions): Vault {
         const list = await readIndex();
         if (!list.some((p) => p.id === profileId)) return fail('NOT_FOUND', 'profile not found');
         await writeIndex(list.filter((p) => p.id !== profileId));
+        bumpGeneration(profileId);
         await storagePut(profileKey(profileId), new Uint8Array(0));
       }),
   };

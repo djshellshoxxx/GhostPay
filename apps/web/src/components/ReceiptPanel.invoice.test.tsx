@@ -25,7 +25,7 @@ beforeEach(async () => {
 });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
-async function fixture() {
+async function fixture(blockTimestamp?: string) {
   const { parsed, link } = await makeParsed({ feePolicy: 'payer_pays' });
   const seller = getSessionPublic()!;
   const payment = deriveStealthPayment(parsed.invoice.metaAddress);
@@ -34,7 +34,11 @@ async function fixture() {
   const match = {
     chainId: parsed.invoice.chainId, stealthAddress: payment.stealthAddress, metadata: parseMetadata(metadata),
     receipt: 'verified', viaRouter: true, tagMatches: true,
-    announcement: { id: 'fixture', schemeId: 1n, stealthAddress: payment.stealthAddress, ephemeralPublicKey: `0x${bytesToHex(payment.ephemeralPublicKey)}`, metadata, transactionHash: `0x${'c'.repeat(64)}` },
+    announcement: {
+      id: 'fixture', schemeId: 1n, stealthAddress: payment.stealthAddress,
+      ephemeralPublicKey: `0x${bytesToHex(payment.ephemeralPublicKey)}`, metadata, transactionHash: `0x${'c'.repeat(64)}`,
+      ...(blockTimestamp === undefined ? {} : { blockTimestamp }),
+    },
   } as unknown as ScanMatch;
   const view = render(<ReceiptPanel match={match} sellerSignerPublicKey={seller.signerPublicKey} />);
   const user = userEvent.setup();
@@ -92,6 +96,24 @@ describe('ReceiptPanel invoice binding', () => {
     await user.click(screen.getByRole('button', { name: 'Sign receipt' }));
     expect((await screen.findByRole('alert')).textContent).toContain('expired');
     expect(screen.queryByLabelText('Signed receipt JSON')).toBeNull();
+  });
+
+  it('allows validating and signing after wall-clock expiry when verified blockTimestamp is before expiresAt', async () => {
+    const { user, validate, parsed } = await fixture(String(NOW + 60));
+    vi.mocked(Date.now).mockReturnValue((parsed.invoice.expiresAt + 3600) * 1000);
+    await validate();
+    await user.click(screen.getByLabelText('I consent to signing these invoice and payment facts.'));
+    await user.click(screen.getByRole('button', { name: 'Sign receipt' }));
+    const text = screen.getByLabelText<HTMLTextAreaElement>('Signed receipt JSON').value;
+    expect(verifyReceipt(JSON.parse(text))).toBe(true);
+  });
+
+  it('refuses validating when verified blockTimestamp is at or after expiresAt', async () => {
+    const { user, fill } = await fixture(String(NOW + 24 * 3600));
+    await fill();
+    await user.click(screen.getByRole('button', { name: 'Validate invoice for receipt' }));
+    expect((await screen.findByRole('alert')).textContent).toContain('expired');
+    expect(screen.queryByText(/Validated invoice matches this scan/)).toBeNull();
   });
 
   it('refuses signing after the same keys were cleared and reinstalled', async () => {

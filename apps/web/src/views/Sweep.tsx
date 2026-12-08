@@ -65,6 +65,7 @@ function SweepPanel(): ReactNode {
     if (!routeCurrent() || loadSettings().relayerUrl !== relayerAtOpen) throw new UserFacingError({ key: 'sweep.routeChanged' });
   };
   const balanceOperation = useRef(0);
+  const checkOperation = useRef(0);
   // `asked`: this review context has had a read request (so an empty balance means "unknown", not "not read yet");
   // `noRpc`: the last request found no RPC for the chain and sent nothing.
   const [balanceAsked, setBalanceAsked] = useState(false);
@@ -120,6 +121,8 @@ function SweepPanel(): ReactNode {
   useEffect(() => subscribeAppLock(() => {
     setVaultPass('');
     balanceOperation.current += 1;
+    checkOperation.current += 1;
+    setChecking(false);
     setBalance(undefined);
     setBalanceAsked(false);
     setBalanceNoRpc(false);
@@ -147,7 +150,7 @@ function SweepPanel(): ReactNode {
     setBalanceAsked(false);
     setBalanceNoRpc(false);
     setQuote(undefined);
-    return () => { balanceOperation.current += 1; };
+    return () => { balanceOperation.current += 1; checkOperation.current += 1; };
   }, [balanceScope]);
 
   useEffect(() => {
@@ -419,23 +422,44 @@ function SweepPanel(): ReactNode {
 
   const onCheckStatus = (): void => {
     if (attempt === undefined) return;
+    if (!routeCurrent() || privatePathForbidsDirect(loadScanPrivacy(browserStorage())) !== privatePathRequired) {
+      setCheckNote({ key: 'sweep.routeChanged' });
+      return;
+    }
+    const checkId = ++checkOperation.current;
+    const targetAttempt = attempt;
+    const unchangedSession = captureSessionVersionGuard();
+    const currentCheck = (): boolean => {
+      if (checkOperation.current !== checkId) return false;
+      try { unchangedSession(); return true; } catch { return false; }
+    };
     setChecking(true);
     setCheckNote(undefined);
     void (async () => {
       try {
-        const rpc = await app.getRpc(attempt.chainId);
+        const rpc = await app.getRpc(targetAttempt.chainId);
+        if (!currentCheck()) return;
+        if (!routeCurrent() || privatePathForbidsDirect(loadScanPrivacy(browserStorage())) !== privatePathRequired) {
+          setCheckNote({ key: 'sweep.routeChanged' });
+          return;
+        }
         if (rpc === undefined) {
           setCheckNote({ key: 'sweep.note.noRpc' });
           return;
         }
-        const next = await reconcileSweepLock(rpc, attempt);
-        if (next.status === attempt.status) setCheckNote(pendingNote);
-        else if (!resolveSweepAttempt(attempt, next)) setCheckNote({ key: 'sweep.note.lockChanged' });
-        else if (attempt.status === 'submitted' && next.status === 'unknown-after-handoff') setCheckNote({ key: 'sweep.note.rpcForgot' });
+        const next = await reconcileSweepLock(rpc, targetAttempt);
+        if (!currentCheck()) return;
+        if (!routeCurrent() || privatePathForbidsDirect(loadScanPrivacy(browserStorage())) !== privatePathRequired) {
+          setCheckNote({ key: 'sweep.routeChanged' });
+          return;
+        }
+        if (next.status === targetAttempt.status) setCheckNote(pendingNote);
+        else if (!resolveSweepAttempt(targetAttempt, next)) setCheckNote({ key: 'sweep.note.lockChanged' });
+        else if (targetAttempt.status === 'submitted' && next.status === 'unknown-after-handoff') setCheckNote({ key: 'sweep.note.rpcForgot' });
       } catch (e) {
-        setCheckNote(e instanceof UserFacingError ? captureUserMessage(e) : { key: 'sweep.note.checkFailed' });
+        if (currentCheck()) setCheckNote(e instanceof UserFacingError ? captureUserMessage(e) : { key: 'sweep.note.checkFailed' });
       } finally {
-        setChecking(false);
+        if (checkOperation.current === checkId) setChecking(false);
       }
     })();
   };

@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useClipboardDelayMs } from '../state';
+import { subscribeAppLock } from '../lib/appLock';
 import { copyClipboardText } from '../lib/clipboardPrivacy';
 import { sanitizeDisplayText } from '../lib/sanitize';
 import { neutralDownloadName } from '../lib/downloadNames';
@@ -114,11 +115,24 @@ export function downloadBlob(filename: string, blob: Blob): void {
   } finally {
     a.remove();
   }
-  // Allow the browser to consume a successfully initiated download before revocation.
+  // Allow the browser to consume a successfully initiated download before revocation, or revoke immediately on app lock.
   const downloadUrl = url;
-  setTimeout(() => {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let stopLockWatch: (() => void) | undefined;
+  const revoke = (): void => {
+    if (timer !== undefined) {
+      clearTimeout(timer);
+      timer = undefined;
+    }
+    if (stopLockWatch !== undefined) {
+      const unsubscribe = stopLockWatch;
+      stopLockWatch = undefined;
+      unsubscribe();
+    }
     URL.revokeObjectURL(downloadUrl);
-  }, 1000);
+  };
+  stopLockWatch = subscribeAppLock(revoke);
+  timer = setTimeout(revoke, 1000);
 }
 
 /**

@@ -1,4 +1,4 @@
-import { parseQuantity, type Address, type Hex } from '@ghostpay/chain-adapters';
+import { ANNOUNCEMENT_TOPIC, parseQuantity, type Address, type Hex } from '@ghostpay/chain-adapters';
 import type { Abi } from 'viem';
 import { getAddress, isAddress, keccak256, toBytes } from 'viem/utils';
 import { attemptTxDigest, beginAttempt, readAttempts, removeUnsentAttempt, browserAttemptStorage, finishReturnedAttempt, withAttemptJournal, type AttemptInput, type AttemptLockManager, type AttemptStorage, type JournalAccess, type WalletAttempt } from './duplicateAttemptJournal';
@@ -778,37 +778,140 @@ export interface ReceiptInfo {
   readonly blockNumber: bigint;
 }
 
+export interface PollReceiptOptions {
+  readonly expectedFrom?: Address;
+  readonly expectedAnnouncer?: Address;
+  readonly expectedStealth?: Address;
+}
+
+function isUnsupportedBlockLookupError(error: unknown): boolean {
+  if (typeof error === 'object' && error !== null && (error as { code?: unknown }).code === -32601) {
+    return true;
+  }
+  return error instanceof Error && /unsupported|method not found|not implemented|unexpected eth_getBlockByNumber|-32601/i.test(error.message);
+}
+
 /** Polls the user's RPC for a receipt; returns undefined if none appears within the attempts. */
 export async function pollReceipt(
   rpc: RpcRequester,
   hash: Hex,
-  expectedTo: Address,
+  expectedTo: Address | undefined,
   sleep: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms)),
   attempts = 20,
+  options?: PollReceiptOptions,
 ): Promise<ReceiptInfo | undefined> {
   for (let i = 0; i < attempts; i++) {
     const r = await rpc.request('eth_getTransactionReceipt', [hash]);
     if (r !== null) {
-      if (typeof r !== 'object') throw new UserFacingError({ key: 'error.wallet.yourRPCReturnedAnUnexpectedReceiptShape' });
+      if (typeof r !== 'object' || Array.isArray(r)) throw new UserFacingError({ key: 'error.wallet.yourRPCReturnedAnUnexpectedReceiptShape' });
       const o = r as Record<string, unknown>;
-      let to: Address | undefined;
+      let blockNumber: bigint;
+      let status: bigint;
+      let blockHash: Hex | undefined;
       try {
         const receiptHash = o['transactionHash'];
         if (typeof receiptHash !== 'string' || !HASH_RE.test(receiptHash)) {
           throw new UserFacingError({ key: 'error.wallet.yourRPCReturnedAnUnexpectedReceiptShape' });
         }
         if (receiptHash.toLowerCase() !== hash.toLowerCase()) throw new SubmissionMismatchError('hash');
-        to = o['to'] === null || o['to'] === undefined ? undefined : toAccount(o['to']);
-        const status = parseQuantity(o['status']);
+        if (expectedTo !== undefined) {
+          if (o['to'] === null) throw new SubmissionMismatchError('receipt destination');
+          if (typeof o['to'] !== 'string' || !isAddress(o['to'], { strict: false })) {
+            throw new UserFacingError({ key: 'error.wallet.yourRPCReturnedAnUnexpectedReceiptShape' });
+          }
+          if (getAddress(o['to']) !== getAddress(expectedTo)) throw new SubmissionMismatchError('receipt destination');
+        } else if (o['to'] !== null && o['to'] !== undefined) {
+          if (typeof o['to'] !== 'string' || !isAddress(o['to'], { strict: false })) {
+            throw new UserFacingError({ key: 'error.wallet.yourRPCReturnedAnUnexpectedReceiptShape' });
+          }
+        }
+        if (o['from'] !== undefined) {
+          if (typeof o['from'] !== 'string' || !isAddress(o['from'], { strict: false })) {
+            throw new UserFacingError({ key: 'error.wallet.yourRPCReturnedAnUnexpectedReceiptShape' });
+          }
+          if (options?.expectedFrom !== undefined && getAddress(o['from']) !== getAddress(options.expectedFrom)) {
+            throw new SubmissionMismatchError('sender');
+          }
+        }
+        status = parseQuantity(o['status']);
         if (status !== 0n && status !== 1n) {
           throw new UserFacingError({ key: 'error.wallet.yourRPCReturnedAnUnexpectedReceiptShape' });
         }
-        if (to !== undefined && to !== getAddress(expectedTo)) throw new SubmissionMismatchError('receipt destination');
-        return { status: status === 1n ? 'success' : 'reverted', blockNumber: parseQuantity(o['blockNumber']) };
+        blockNumber = parseQuantity(o['blockNumber']);
+        if (o['blockHash'] !== undefined) {
+          if (typeof o['blockHash'] !== 'string' || !HASH_RE.test(o['blockHash'])) {
+            throw new UserFacingError({ key: 'error.wallet.yourRPCReturnedAnUnexpectedReceiptShape' });
+          }
+          blockHash = o['blockHash'].toLowerCase() as Hex;
+        }
       } catch (e) {
         if (e instanceof UserFacingError) throw e;
         throw new UserFacingError({ key: 'error.wallet.yourRPCReturnedAnUnexpectedReceiptShape' });
       }
+      if (blockHash !== undefined) {
+        let block: unknown;
+        let blockReadSupported = true;
+        try {
+          block = await rpc.request('eth_getBlockByNumber', [`0x${blockNumber.toString(16)}`, false]);
+        } catch (e) {
+          if (e instanceof UserFacingError) throw e;
+          if (isUnsupportedBlockLookupError(e)) blockReadSupported = false;
+          else throw e;
+        }
+        if (blockReadSupported && block !== null && block !== undefined) {
+          try {
+            if (typeof block !== 'object' || Array.isArray(block)) {
+              throw new UserFacingError({ key: 'error.wallet.yourRPCReturnedAnUnexpectedReceiptShape' });
+            }
+            const blockObj = block as Record<string, unknown>;
+            if (typeof blockObj['hash'] !== 'string' || !HASH_RE.test(blockObj['hash'])) {
+              throw new UserFacingError({ key: 'error.wallet.yourRPCReturnedAnUnexpectedReceiptShape' });
+            }
+            if (blockObj['number'] !== undefined && parseQuantity(blockObj['number']) !== blockNumber) {
+              throw new UserFacingError({ key: 'error.wallet.yourRPCReturnedAnUnexpectedReceiptShape' });
+            }
+            if (blockObj['hash'].toLowerCase() !== blockHash) {
+              throw new UserFacingError({ key: 'error.wallet.yourRPCReturnedAnUnexpectedReceiptShape' });
+            }
+          } catch (e) {
+            if (e instanceof UserFacingError) throw e;
+            throw new UserFacingError({ key: 'error.wallet.yourRPCReturnedAnUnexpectedReceiptShape' });
+          }
+        }
+      }
+      if (
+        status === 1n &&
+        options?.expectedAnnouncer !== undefined &&
+        options?.expectedStealth !== undefined &&
+        o['logs'] !== undefined
+      ) {
+        if (!Array.isArray(o['logs'])) {
+          throw new UserFacingError({ key: 'error.wallet.yourRPCReturnedAnUnexpectedReceiptShape' });
+        }
+        const wantAnnouncer = getAddress(options.expectedAnnouncer);
+        const wantStealthTopic = `0x${'0'.repeat(24)}${getAddress(options.expectedStealth).slice(2).toLowerCase()}`;
+        const wantSchemeTopic = `0x${'0'.repeat(63)}1`;
+        const wantCallerTopic = expectedTo === undefined ? undefined : `0x${'0'.repeat(24)}${getAddress(expectedTo).slice(2).toLowerCase()}`;
+        const hasAnnouncement = o['logs'].some((entry) => {
+          if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) return false;
+          const log = entry as Record<string, unknown>;
+          if (log['removed'] === true) return false;
+          if (typeof log['address'] !== 'string' || !isAddress(log['address'], { strict: false })) return false;
+          if (getAddress(log['address']) !== wantAnnouncer) return false;
+          if (!Array.isArray(log['topics']) || log['topics'].length !== 4) return false;
+          if (!log['topics'].every((t): t is string => typeof t === 'string')) return false;
+          const topics = log['topics'].map((t) => t.toLowerCase());
+          if (topics[0] !== ANNOUNCEMENT_TOPIC || topics[1] !== wantSchemeTopic || topics[2] !== wantStealthTopic) return false;
+          if (wantCallerTopic !== undefined && topics[3] !== wantCallerTopic) return false;
+          if (log['transactionHash'] !== undefined && (typeof log['transactionHash'] !== 'string' || log['transactionHash'].toLowerCase() !== hash.toLowerCase())) return false;
+          if (blockHash !== undefined && log['blockHash'] !== undefined && (typeof log['blockHash'] !== 'string' || log['blockHash'].toLowerCase() !== blockHash)) return false;
+          return true;
+        });
+        if (!hasAnnouncement) {
+          throw new UserFacingError({ key: 'error.wallet.yourRPCReturnedAnUnexpectedReceiptShape' });
+        }
+      }
+      return { status: status === 1n ? 'success' : 'reverted', blockNumber };
     }
     await sleep(2000);
   }

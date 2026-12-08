@@ -13,7 +13,7 @@ import { LocalizedTypeError, UserFacingError, captureUserMessage, displayMessage
 import type { Translator } from '../i18n/translator';
 import { checkpointKeyId, type ScanMatch } from '../lib/scanClient';
 import { createCurrentReconciliationVault } from '../lib/reconciliationVault';
-import { captureSessionGuard, getSessionPublic, withSessionSecrets } from '../lib/session';
+import { captureSessionGuard, getSessionPublic, withViewingAndSigningKey } from '../lib/session';
 import { bindReceiptToInvoice, MAX_RECEIPT_INVOICE_BYTES, receiptBindingForInvoice, receiptInvoiceFragment, receiptJson, signReceipt, type ReceiptInvoiceBinding, type SignedReceipt } from '../lib/receipts';
 
 export interface ReceiptPanelProps {
@@ -78,6 +78,7 @@ export function ReceiptPanel(props: ReceiptPanelProps): ReactNode {
     match.viaRouter,
     match.announcement.ephemeralPublicKey,
     match.announcement.metadata,
+    match.announcement.blockTimestamp ?? null,
   ]);
   const currentIdentity = useRef('');
   currentIdentity.current = `${matchIdentity}|${props.sellerSignerPublicKey}`;
@@ -158,7 +159,7 @@ export function ReceiptPanel(props: ReceiptPanelProps): ReactNode {
       if (opened.status !== 'ok') throw new UserFacingError({ key: 'receipt.error.passphrase' });
       const session = getSessionPublic();
       if (session === undefined) throw new UserFacingError({ key: 'receipt.error.keysUnavailable' });
-      const binding = withSessionSecrets((secrets) => receiptBindingForInvoice(opened.parsed, match, session.signerPublicKey, secrets.keys, Math.floor(Date.now() / 1000)));
+      const binding = withViewingAndSigningKey(({ keys }) => receiptBindingForInvoice(opened.parsed, match, session.signerPublicKey, keys, Math.floor(Date.now() / 1000)));
       guard();
       if (!current()) return;
       setBoundInvoice({ parsed: opened.parsed, binding, guard, identity });
@@ -186,10 +187,10 @@ export function ReceiptPanel(props: ReceiptPanelProps): ReactNode {
       }
       const metadata = match.metadata;
       const digest = invoiceDigest.trim().toLowerCase();
-      const created = withSessionSecrets((secrets) => {
+      const created = withViewingAndSigningKey(({ keys, signingKey }) => {
         const session = getSessionPublic();
         if (session?.signerPublicKey !== props.sellerSignerPublicKey) throw new UserFacingError({ key: 'receipt.error.keysChanged' });
-        const binding = boundInvoice === undefined ? undefined : receiptBindingForInvoice(boundInvoice.parsed, match, session.signerPublicKey, secrets.keys, Math.floor(Date.now() / 1000));
+        const binding = boundInvoice === undefined ? undefined : receiptBindingForInvoice(boundInvoice.parsed, match, session.signerPublicKey, keys, Math.floor(Date.now() / 1000));
         const signed = signReceipt({
           invoiceDigest: binding?.invoiceDigest ?? digest,
           chainId: match.chainId,
@@ -198,7 +199,7 @@ export function ReceiptPanel(props: ReceiptPanelProps): ReactNode {
           asset: metadata.kind === 'native' ? 'native' : metadata.token.toLowerCase(),
           amountMinorUnits: metadata.netAmount.toString(),
           issuedAt: Math.floor(Date.now() / 1000),
-        }, secrets.signingKey);
+        }, signingKey);
         if (binding !== undefined) bindReceiptToInvoice(signed, binding);
         return signed;
       });

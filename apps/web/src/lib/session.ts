@@ -96,6 +96,7 @@ let backupSummary: SessionBackup | undefined;
 let sessionRevision = 0;
 let suspended = false;
 const asyncSecretCopies = new Set<readonly Uint8Array[]>();
+const trackedEphemeral = new Map<Uint8Array, readonly Uint8Array[]>();
 const expiryChecks = new Set<() => void>();
 let checkingExpiry = false;
 const listeners = new Set<() => void>();
@@ -144,6 +145,23 @@ function checkSessionExpiry(): void {
 function wipeAsyncCopies(): void {
   for (const copies of asyncSecretCopies) wipe(...copies);
   asyncSecretCopies.clear();
+  trackedEphemeral.clear();
+}
+
+/** Registers an ephemeral caller-held secret copy so suspendSession() and clearSession() wipe it immediately. */
+export function trackEphemeralSecret(buf: Uint8Array): void {
+  if (trackedEphemeral.has(buf)) return;
+  const entry: readonly Uint8Array[] = [buf];
+  trackedEphemeral.set(buf, entry);
+  asyncSecretCopies.add(entry);
+}
+
+/** Unregisters an ephemeral caller-held secret copy after the caller wipes and finishes with it. */
+export function untrackEphemeralSecret(buf: Uint8Array): void {
+  const entry = trackedEphemeral.get(buf);
+  if (entry === undefined) return;
+  trackedEphemeral.delete(buf);
+  asyncSecretCopies.delete(entry);
 }
 
 /** True while a retained copy is available only for encrypted backup and normal restoration. */
@@ -345,6 +363,56 @@ function keySetFromScalars(spending: SecretScalar, viewing: SecretScalar): Steal
   return { spendingSecret: spending, viewingSecret: viewing, spendingPublicKey: pub(spending), viewingPublicKey: pub(viewing) };
 }
 
+export type SessionSource =
+  | 'generated'
+  | 'import'
+  | 'import-new-signer'
+  | { readonly from: 'generated' | 'import' | 'import-new-signer' }
+  | { readonly from: 'vault'; readonly record: string };
+
+function scalarFromBytes(bytes: Uint8Array, label: keyof typeof KEY_ERRORS): SecretScalar {
+  if (!(bytes instanceof Uint8Array) || bytes.length !== 32) throw new UserFacingError({ key: KEY_ERRORS[label].format });
+  try {
+    return secretScalarFromBytes(bytes);
+  } catch {
+    throw new UserFacingError({ key: KEY_ERRORS[label].invalid });
+  }
+}
+
+function resolveByteImportOrigin(hasSigningKey: boolean, source?: SessionSource): Origin {
+  const normalized: Origin | undefined = typeof source === 'string' ? { from: source } : source;
+  if (!hasSigningKey) {
+    return normalized?.from === 'generated' ? { from: 'generated' } : { from: 'import-new-signer' };
+  }
+  return normalized ?? { from: 'import' };
+}
+
+/** Imports raw key bytes without converting master keys into immutable JavaScript hex strings. */
+export function importSessionBytes(input: {
+  readonly spendingKey: Uint8Array;
+  readonly viewingKey: Uint8Array;
+  readonly signingKey?: Uint8Array;
+  readonly source?: SessionSource;
+}): SessionPublic {
+  let spending: SecretScalar | undefined;
+  let viewing: SecretScalar | undefined;
+  let signing: SecretScalar | undefined;
+  try {
+    spending = scalarFromBytes(input.spendingKey, 'Spending key');
+    viewing = scalarFromBytes(input.viewingKey, 'Viewing key');
+    const hasSigningKey = input.signingKey !== undefined;
+    signing = input.signingKey !== undefined ? scalarFromBytes(input.signingKey, 'Signing key') : randomScalar();
+    return install(
+      { keys: keySetFromScalars(spending, viewing), signingKey: signing },
+      resolveByteImportOrigin(hasSigningKey, input.source),
+    );
+  } finally {
+    if (spending !== undefined) zeroize(spending);
+    if (viewing !== undefined) zeroize(viewing);
+    if (signing !== undefined) zeroize(signing);
+  }
+}
+
 /** Imports keys typed or pasted by the user. Keys stay in memory only. */
 export function importSession(input: ImportedHex): SessionPublic {
   let spending: SecretScalar | undefined;
@@ -400,6 +468,88 @@ export async function withSessionSecretsAsync<T>(fn: (s: SessionSecrets) => Prom
   } finally {
     asyncSecretCopies.delete(copies);
     wipeOpened(opened);
+  }
+}
+
+/** Unboxes only the invoice-signing key for synchronous use and wipes it before returning. */
+export function withSigningKey<T>(fn: (signingKey: Uint8Array) => T): T {
+  const holder = activeSession();
+  const signingKey = scalarOf(holder.signing);
+  try {
+    return fn(signingKey);
+  } finally {
+    zeroize(signingKey);
+  }
+}
+
+/** Async variant of {@link withSigningKey}: wiped when settled or immediately on suspend/clear. */
+export async function withSigningKeyAsync<T>(fn: (signingKey: Uint8Array) => Promise<T>): Promise<T> {
+  const holder = activeSession();
+  const guard = keyHolderGuard(holder, sessionRevision);
+  const signingKey = scalarOf(holder.signing);
+  const copies = [signingKey];
+  asyncSecretCopies.add(copies);
+  try {
+    const result = await fn(signingKey);
+    guard();
+    return result;
+  } finally {
+    asyncSecretCopies.delete(copies);
+    zeroize(signingKey);
+  }
+}
+
+/** Unboxes only spending and viewing secrets for synchronous use without opening the signing key. */
+export function withMasterKeys<T>(fn: (keys: { spendingSecret: SecretScalar; viewingSecret: SecretScalar }) => T): T {
+  const holder = activeSession();
+  const spendingSecret = scalarOf(holder.spending);
+  let viewingSecret: SecretScalar | undefined;
+  try {
+    viewingSecret = scalarOf(holder.viewing);
+    return fn({ spendingSecret, viewingSecret });
+  } finally {
+    if (viewingSecret !== undefined) zeroize(viewingSecret);
+    zeroize(spendingSecret);
+  }
+}
+
+/** Async variant of {@link withMasterKeys}: wiped when settled or immediately on suspend/clear. */
+export async function withMasterKeysAsync<T>(fn: (keys: { spendingSecret: SecretScalar; viewingSecret: SecretScalar }) => Promise<T>): Promise<T> {
+  const holder = activeSession();
+  const guard = keyHolderGuard(holder, sessionRevision);
+  const spendingSecret = scalarOf(holder.spending);
+  let viewingSecret: SecretScalar | undefined;
+  let copies: readonly Uint8Array[] | undefined;
+  try {
+    viewingSecret = scalarOf(holder.viewing);
+    copies = [spendingSecret, viewingSecret];
+    asyncSecretCopies.add(copies);
+    const result = await fn({ spendingSecret, viewingSecret });
+    guard();
+    return result;
+  } finally {
+    if (copies !== undefined) asyncSecretCopies.delete(copies);
+    if (viewingSecret !== undefined) zeroize(viewingSecret);
+    zeroize(spendingSecret);
+  }
+}
+
+/** Unboxes only viewing and signing secrets without unboxing the spending secret. */
+export function withViewingAndSigningKey<T>(
+  fn: (arg: { keys: Pick<StealthKeySet, 'viewingSecret' | 'spendingPublicKey' | 'viewingPublicKey'>; signingKey: Uint8Array }) => T,
+): T {
+  const holder = activeSession();
+  const viewingSecret = scalarOf(holder.viewing);
+  let signingKey: SecretScalar | undefined;
+  try {
+    signingKey = scalarOf(holder.signing);
+    return fn({
+      keys: { viewingSecret, spendingPublicKey: holder.spendingPublicKey, viewingPublicKey: holder.viewingPublicKey },
+      signingKey,
+    });
+  } finally {
+    if (signingKey !== undefined) zeroize(signingKey);
+    zeroize(viewingSecret);
   }
 }
 
