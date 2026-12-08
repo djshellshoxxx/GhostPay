@@ -141,3 +141,18 @@ Evidence labels distinguish execution contexts strictly:
 | `npx -w @ghostpay/web vitest run src/features/future/p14-shielded/ShieldedPoolDisclosure.test.tsx && npm run lint -w @ghostpay/web && npm run typecheck -w @ghostpay/web` | `[UNIT/MOCK]` | PASS (exit 0) | 1 file, 3/3 passed (N1–N9 limits, `TEST_POOL_LINE`, small-crowd gate, zero `BANNED_COPY`, ARIA region/alert roles); web lint/typecheck clean |
 | `npm run build:libs && GHOSTPAY_PAGES_DEV=1 bash scripts/pages/build-pages.sh "$out"` | `[BUILD-RELEASE]` | PASS (exit 0) | `Release exclusions verified: 383 rendered modules and 18 site files contain no F01, F02, F04, F08, F09, F11, F12, F13, F14, P07, FUTURE module`; `Pages site verified: 18 files`; zero P14/GPL/disclosure strings in `$out/site` |
 | `node --input-type=module - < scratch/zk13-tor-csp.mjs` (Chromium `159.0.8154.6`) | `[BROWSER-REAL]` + `[REAL-CIRCUIT]` | PASS (exit 0) | Strict CSP (`default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self'; img-src 'none'; style-src 'self'; base-uri 'none'`), `serviceWorkers: 'block'`; redirect (`ARTIFACT_LOAD`), cross-origin (`ARTIFACT_LOAD`), real `commitment` proof verified (`true`, `941 ms`), 3 workers created/closed, 0 external requests, 0 header leaks, 0 CSP/page errors |
+
+### ZK14 — End-to-End Integration & Regression Qualification (`e6f98875`)
+- **Changed Files:** `packages/pool-relayer/src/e2e.extra.anvil.test.ts`.
+| Check / Command | Context Tag | Outcome | Details / Coverage |
+|---|---|---|---|
+| `npm run build -w @ghostpay/pool-circuits -w @ghostpay/pool-sdk -w @ghostpay/pool-prover -w @ghostpay/pool-relayer` | `[UNIT/MOCK]` | PASS (exit 0) | All 4 P14 TypeScript packages built cleanly |
+| `npm run check:verifiers -w @ghostpay/pool-circuits && sha256sum -c packages/pool-circuits/scripts/browser-proof-pins.sha256` | `[REAL-CIRCUIT]` | PASS (exit 0) | Verifiers byte-equal + 10/10 `SHA256SUMS` OK + 15/15 `browser-proof-pins.sha256` OK |
+| `forge test --root packages/pool-contracts` | `[CONTRACT-EVM]` | PASS (exit 0) | 12 suites, 86/86 tests passed, 0 failed, 0 skipped (includes 10k Foundry fuzz runs) |
+| `REQUIRE_POOL_E2E=1 npm test -w @ghostpay/pool-relayer` | `[LOCAL-CHAIN]` + `[REAL-CIRCUIT]` | PASS (exit 0) | 9 files, 58/58 tests passed, 0 skipped (`e2e.anvil.test.ts` 6/6 ERC-20 + `e2e.extra.anvil.test.ts` 4/4 Native ETH pool + backup recovery + on-chain guards + ragequit); 97.88% Stmts, 96.14% Branch, 97.72% Funcs, 100% Lines |
+| `REQUIRE_CIRCUITS=1 npm test -w @ghostpay/pool-sdk -w @ghostpay/pool-prover` | `[UNIT/MOCK]` | PASS (exit 0) | `pool-sdk`: 16 files 260/260 (99.17% Stmts, 97.82% Branch); `pool-prover`: 7 files 194/194 (99.53% Stmts, 97.64% Branch) |
+| `REQUIRE_CIRCUITS=1 npm test -w @ghostpay/pool-circuits` | `[REAL-CIRCUIT]` | PASS (exit 0) | `node --test` 32/32 + Vitest 9 files 164/164 passed (100% Stmts/Branch/Funcs/Lines) |
+| `npm run lint` + `npm run typecheck` (`pool-circuits`, `pool-sdk`, `pool-prover`, `pool-relayer`, `web`) | `[UNIT/MOCK]` | PASS (exit 0) | Zero ESLint or TypeScript errors across all 5 workspaces |
+| `node scripts/privacy-test-lanes.mjs zk-pool` | `[REAL-CIRCUIT]` | PASS (exit 0) | 618 assertions passed (`pool-sdk` 260 + `pool-prover` 194 + `pool-circuits` 164), 0 skipped |
+| `node scripts/privacy-completion/zk-pool.mjs` | `[LOCAL-CHAIN]` | EXPECTED BLOCKED (exit 1) | `status: "blocked"`, `unverifiedJourneys: 4`, `featureComplete: false` (`non-development-verifier-prerequisite` + `application-shielded-payment-consumer` blocked by policy) |
+| `npm run ci:scan-secrets && npm run ci:check-tx-origin` | `[STATIC-ANALYSIS]` | PASS (exit 0) | No committed env files/keys; no `tx.origin` across 40 Solidity files |
