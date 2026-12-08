@@ -10,7 +10,7 @@ Status legend: `OPEN` (confirmed unowned, queued), `FIXED` (fix committed + test
 
 - **P0**: 0 confirmed unowned (note: pre-existing open P0/structural items `PINNED_POLICY_DEPLOYMENTS = {}` and policy counterfactual deployability remain documented in `docs/audits/fund-recovery-register-20261203.md`).
 - **P1**: 9 unowned findings (9 FIXED, 0 OPEN; plus 1 owned finding in `packages/payment-uri/src/addresses.ts` tracked under PR #846).
-- **P2**: 18 unowned findings (6 FIXED, 12 OPEN; plus 2 owned findings in `packages/payment-uri` / `packages/tx-review` tracked under PR #845 / #846).
+- **P2**: 18 unowned findings (7 FIXED, 11 OPEN; plus 2 owned findings in `packages/payment-uri` / `packages/tx-review` tracked under PR #845 / #846).
 - **P3**: 21 unowned findings (4 FIXED, 17 OPEN) + 1 owned finding (`packages/i18n/src/format.ts`).
 
 ---
@@ -43,7 +43,7 @@ Status legend: `OPEN` (confirmed unowned, queued), `FIXED` (fix committed + test
 | AUD-P2-05 | FIXED (`638b8f1c`) | UNOWNED | `packages/payer-sponsor/src/sponsor/service.ts:464-465` | `checkUserOp` uses `decodeRouterPay(req.routerCalldata).stealth` instead of raw hex slicing, mapping short calldata to `PAYLOAD_MISMATCH`. |
 | AUD-P2-06 | FIXED (`426c7cf7`) | UNOWNED | `packages/pool-relayer/src/service.ts:107-108,259-274` | `probeTimeoutMs` defaults to `receiptTimeoutMs + 60_000`; `liveGasPrice`/`liveTs` re-validated inside `this.lane`; throwing `verifyProof` maps to `400 invalid_proof`. |
 | AUD-P2-07 | OPEN | UNOWNED | `apps/relayer/src/metrics.ts:101,108-119` | `Metrics.render` interleaves `integers`/`histograms` series across `Map` insertion order, violating Prometheus exposition rules. |
-| AUD-P2-08 | OPEN | UNOWNED | `packages/pir-two-server/src/client.ts:53-57,80-117`, `http.ts:23-45,59` | Trailing-dot DNS bypasses `operatorKey`; `createHttpLink` accepts creds/query/hash; `http.ts` crashes on bad `req.url` and hangs `readBody` on aborted socket. |
+| AUD-P2-08 | FIXED (`974fd605`) | UNOWNED | `packages/pir-two-server/src/client.ts:41-102`, `http.ts:23-107` | `parseUrl` walks trailing dots linearly and rejects empty hosts (`https://.`); `createHttpLink` rejects creds/authority `@`/query/hash; `http.ts` returns HTTP 400 on malformed `req.url`, settles `readBody` on abort/incomplete close, and sets server timeouts. |
 | AUD-P2-09 | OPEN | UNOWNED | `apps/web/src/lib/useInvoiceDraft.ts:39-57,87-102` | Async `resume()` race can resurrect deleted/other-seller draft; `slot`/`session` change misses full state reset. |
 | AUD-P2-10 | OPEN | UNOWNED | `apps/web/src/lib/sanitize.ts:7,17-26` | `sanitizeDisplayText` omits `Default_Ignorable_Code_Point`, control chars (`\p{Cc}`), `\p{Cs}`, and NFC normalization. |
 | AUD-P2-11 | OPEN | UNOWNED | `apps/web/public/ghostpay-embed-v2.js:148-157,267` | `say` dereferences `el.parentNode` without null check, dropping `ghostpay:done` when button detaches. |
