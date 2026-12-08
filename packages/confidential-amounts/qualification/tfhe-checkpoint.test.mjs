@@ -220,3 +220,40 @@ test('CheckpointManager and loadForResume deduplicate rounds and reject corrupti
     (e) => e instanceof QualificationError && e.code === 'PRIOR_FAILURE_RECORDED',
   );
 });
+
+test('acquireRunLock refuses stale unlink if lockfile changed owner mid-recovery and loadForResume rejects oversized files', (t) => {
+  const dir = makeTempDir(t);
+  const lockPath = join(dir, 'tfhe-local.lock');
+  writeFileSync(lockPath, JSON.stringify({ pid: 999_999, runId: 'dead-holder', startedAt: new Date().toISOString() }));
+
+  // Simulate another writer swapping the dead lock for an active lock before unlink executes.
+  let swapped = false;
+  assert.throws(
+    () =>
+      acquireRunLock(dir, {
+        runId: 'loser',
+        recoverStale: true,
+        fsOps: {
+          readFileSync: (...args) => {
+            const out = readFileSync(...args);
+            if (!swapped) {
+              swapped = true;
+              writeFileSync(lockPath, JSON.stringify({ pid: process.pid, runId: 'concurrent-winner', startedAt: new Date().toISOString() }));
+            }
+            return out;
+          },
+        },
+      }),
+    (e) => e instanceof QualificationError && e.code === 'CONCURRENT_WRITER_ACTIVE',
+  );
+  const surviving = JSON.parse(readFileSync(lockPath, 'utf8'));
+  assert.equal(surviving.runId, 'concurrent-winner');
+
+  const prov = captureProvenance({ repoRoot: REPO_ROOT, verifyWasm: true });
+  const bigDir = makeTempDir(t);
+  writeFileSync(join(bigDir, 'tfhe-checkpoint.json'), '{');
+  assert.throws(
+    () => loadForResume(bigDir, prov, { crsBits: 64, allowDirty: true, maxBytes: 0 }),
+    (e) => e instanceof QualificationError && e.code === 'CHECKPOINT_CORRUPT',
+  );
+});

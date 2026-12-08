@@ -7,6 +7,7 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
   assertSafeDir,
+  readRegularJsonFile,
   resolveSafeChild,
   writeBytesAtomic,
   writeJsonAtomic,
@@ -113,7 +114,7 @@ function makeValidReceiptTemplate({ repoRoot, provenance }) {
     ],
   };
   r.negative.status = 'passed';
-  for (const k of ['wrongUser', 'wrongContract', 'wrongChain', 'tamperedProof', 'truncated', 'wrongPublicKey']) {
+  for (const k of ['wrongUser', 'wrongContract', 'wrongChain', 'tamperedProof', 'truncated', 'paddedProof', 'wrongPublicKey']) {
     r.negative.checks[k] = {
       testId: `fuzz-neg-${k}`,
       status: 'passed',
@@ -386,7 +387,7 @@ export function runReceiptCorruptionFuzz({ seed, count = 1_000, repoRoot = DEFAU
       } else if (strategy === 5) {
         // Missing or failed or skipped negative check
         const c = structuredClone(base);
-        const negKey = rng.pick(['wrongUser', 'wrongContract', 'wrongChain', 'tamperedProof', 'truncated', 'wrongPublicKey', 'kindIsUint64']);
+        const negKey = rng.pick(['wrongUser', 'wrongContract', 'wrongChain', 'tamperedProof', 'truncated', 'paddedProof', 'wrongPublicKey', 'kindIsUint64']);
         const mode = rng.nextInt(3);
         if (mode === 0) delete c.negative.checks[negKey];
         else if (mode === 1) c.negative.checks[negKey].status = rng.pick(['failed', 'skipped', 'interrupted']);
@@ -716,6 +717,19 @@ export async function executeFuzzCampaign({
   repoRoot = DEFAULT_REPO_ROOT,
   cryptoExecutor = runRealCryptoNegativeFuzz,
 }) {
+  if (
+    !Number.isSafeInteger(lightN) ||
+    lightN < 1 ||
+    !Number.isSafeInteger(receiptN) ||
+    receiptN < 1 ||
+    !Number.isSafeInteger(cryptoN) ||
+    cryptoN < 1
+  ) {
+    throw new QualificationError('INVALID_ARGS', '--lightweight, --receipts, and --crypto must be safe integers >= 1');
+  }
+  if (maxCryptoPerRun !== null && (!Number.isSafeInteger(maxCryptoPerRun) || maxCryptoPerRun < 1)) {
+    throw new QualificationError('INVALID_ARGS', '--max-crypto-per-run must be a safe integer >= 1');
+  }
   const absOut = assertSafeDir(outDir);
   const provenance = captureProvenance({ repoRoot, verifyWasm: true });
   const ckptFile = resolveSafeChild(absOut, 'fuzz-checkpoint.json');
@@ -730,12 +744,7 @@ export async function executeFuzzCampaign({
     if (!nodeFs.existsSync(ckptFile)) {
       throw new QualificationError('CHECKPOINT_MISSING', 'no fuzz-checkpoint.json found to resume');
     }
-    let ckpt;
-    try {
-      ckpt = JSON.parse(nodeFs.readFileSync(ckptFile, 'utf8'));
-    } catch (err) {
-      throw new QualificationError('CHECKPOINT_CORRUPT', `fuzz-checkpoint.json is unreadable: ${err?.message ?? 'parse error'}`);
-    }
+    const ckpt = readRegularJsonFile(ckptFile, { code: 'CHECKPOINT_CORRUPT' });
     const requestedSeed = seed ? normalizeSeed(seed) : normalizeSeed(ckpt.seed);
     if (ckpt.seed !== requestedSeed) {
       throw new QualificationError('SEED_MISMATCH', `fuzz checkpoint seed ${ckpt.seed} differs from requested seed ${requestedSeed}`);
@@ -903,43 +912,59 @@ export function formatFuzzMarkdown(report) {
 
 const isMain = process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url));
 if (isMain) {
-  const args = process.argv.slice(2);
-  const opt = (flag, d) => {
-    const idx = args.indexOf(flag);
-    return idx >= 0 ? args[idx + 1] : d;
+  const parseStrictInt = (flag, raw, min, max) => {
+    if (typeof raw !== 'string' || !/^-?\d+$/.test(raw.trim())) {
+      throw new QualificationError('INVALID_ARGS', `${flag} requires an integer in [${min}, ${max}]`);
+    }
+    const n = Number(raw.trim());
+    if (!Number.isSafeInteger(n) || n < min || n > max) {
+      throw new QualificationError('INVALID_ARGS', `${flag} out of range [${min}, ${max}]: ${raw}`);
+    }
+    return n;
   };
-  const outDir = args[0] && !args[0].startsWith('-') ? args[0] : '/tmp/p13-tfhe-fuzz';
-  const resume = args.includes('--resume');
-  const seedArg = opt('--seed', undefined);
-  const lightN = Number(opt('--lightweight', '100000'));
-  const receiptN = Number(opt('--receipts', '1000'));
-  const cryptoN = Number(opt('--crypto', '100'));
-  const maxRaw = opt('--max-crypto-per-run', null);
-  const maxCryptoPerRun = maxRaw !== null ? Number(maxRaw) : null;
-  const jsonOut = opt('--json-out', undefined);
-  const mdOut = opt('--md-out', undefined);
+  try {
+    const args = process.argv.slice(2);
+    const opt = (flag, d) => {
+      const idx = args.indexOf(flag);
+      return idx >= 0 ? args[idx + 1] : d;
+    };
+    const outDir = args[0] && !args[0].startsWith('-') ? args[0] : '/tmp/p13-tfhe-fuzz';
+    const resume = args.includes('--resume');
+    const seedArg = opt('--seed', undefined);
+    const lightN = parseStrictInt('--lightweight', opt('--lightweight', '100000'), 1, 10_000_000);
+    const receiptN = parseStrictInt('--receipts', opt('--receipts', '1000'), 1, 1_000_000);
+    const cryptoN = parseStrictInt('--crypto', opt('--crypto', '100'), 1, 10_000);
+    const maxRaw = opt('--max-crypto-per-run', null);
+    const maxCryptoPerRun = maxRaw !== null ? parseStrictInt('--max-crypto-per-run', maxRaw, 1, 10_000) : null;
+    const jsonOut = opt('--json-out', undefined);
+    const mdOut = opt('--md-out', undefined);
 
-  const outcome = await executeFuzzCampaign({
-    outDir,
-    seed: resume ? seedArg : seedArg ?? generateSeed(),
-    lightN,
-    receiptN,
-    cryptoN,
-    maxCryptoPerRun,
-    resume,
-    jsonOut,
-    mdOut,
-    repoRoot: DEFAULT_REPO_ROOT,
-  });
-  process.stdout.write(
-    `${JSON.stringify({
-      status: outcome.status,
-      seed: outcome.seed,
-      executed: outcome.executed,
-      target: outcome.target,
-      totalFailures: outcome.totalFailures ?? null,
-      durationMs: outcome.durationMs,
-    })}\n`,
-  );
-  if (outcome.exitCode !== 0) process.exitCode = outcome.exitCode;
+    const outcome = await executeFuzzCampaign({
+      outDir,
+      seed: resume ? seedArg : seedArg ?? generateSeed(),
+      lightN,
+      receiptN,
+      cryptoN,
+      maxCryptoPerRun,
+      resume,
+      jsonOut,
+      mdOut,
+      repoRoot: DEFAULT_REPO_ROOT,
+    });
+    process.stdout.write(
+      `${JSON.stringify({
+        status: outcome.status,
+        seed: outcome.seed,
+        executed: outcome.executed,
+        target: outcome.target,
+        totalFailures: outcome.totalFailures ?? null,
+        durationMs: outcome.durationMs,
+      })}\n`,
+    );
+    if (outcome.exitCode !== 0) process.exitCode = outcome.exitCode;
+  } catch (err) {
+    const code = err instanceof QualificationError ? err.code : 'FUZZ_FAILED';
+    process.stderr.write(`${code}: ${sanitizeDiagnostic(err?.message ?? String(err))}\n`);
+    process.exitCode = 1;
+  }
 }

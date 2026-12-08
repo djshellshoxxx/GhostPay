@@ -64,3 +64,15 @@ test('runInterruptRecoveryBatch supports --resume without duplicating completed 
     [0, 1],
   );
 });
+
+test('tfhe-stress rejects vacuous zero-count and invalid-levels CLI arguments with nonzero exit', async () => {
+  const { spawnSync } = await import('node:child_process');
+  const { fileURLToPath } = await import('node:url');
+  const script = fileURLToPath(new URL('./tfhe-stress.mjs', import.meta.url));
+
+  const badLevels = spawnSync(process.execPath, [script, '--mode', 'concurrency', '--levels', '99'], { encoding: 'utf8' });
+  assert.notEqual(badLevels.status, 0, `expected invalid --levels to fail nonzero, got 0 (${badLevels.stdout})`);
+
+  const zeroInterrupt = spawnSync(process.execPath, [script, '--mode', 'interrupt-recovery', '--synthetic', '0', '--real', '0'], { encoding: 'utf8' });
+  assert.notEqual(zeroInterrupt.status, 0, `expected zero scenarios to fail nonzero, got 0 (${zeroInterrupt.stdout})`);
+});

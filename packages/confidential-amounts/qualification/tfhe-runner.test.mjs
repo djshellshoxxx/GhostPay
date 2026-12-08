@@ -180,3 +180,20 @@ for (let r = 0; r < 12; r += 1) {
   assert.ok(rounds.length < 13, `expected worker to stop before finishing all rounds, got ${rounds.length}`);
   assert.equal(activeWorkers.length, 0);
 });
+
+test('parseRunnerArgs rejects conflicting --require-clean and --allow-dirty and refusedWithDiagnostic rethrows TypeError', async () => {
+  const { parseRunnerArgs, refusedWithDiagnostic } = await import('./tfhe-runner.mjs');
+  const { QualificationError } = await import('./tfhe-provenance.mjs');
+  assert.throws(
+    () => parseRunnerArgs(['/tmp/out', '--require-clean', '--allow-dirty']),
+    (e) => e instanceof QualificationError && e.code === 'INVALID_ARGS',
+  );
+  assert.throws(
+    () =>
+      refusedWithDiagnostic(() => {
+        const obj = {};
+        return obj.missing.prop;
+      }),
+    TypeError,
+  );
+});

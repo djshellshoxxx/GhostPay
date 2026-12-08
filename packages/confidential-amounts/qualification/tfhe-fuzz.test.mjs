@@ -116,3 +116,21 @@ test('executeFuzzCampaign supports bounded Phase 3 slices, --resume deduplicatio
   assert.equal(finalReport.phases.realCryptoNegatives.executed, 5);
   assert.equal(finalReport.phases.realCryptoNegatives.categories.wrongUser, 5);
 });
+
+test('tfhe-fuzz rejects zero or NaN case counts instead of passing vacuously', async (t) => {
+  const { spawnSync } = await import('node:child_process');
+  const { fileURLToPath } = await import('node:url');
+  const script = fileURLToPath(new URL('./tfhe-fuzz.mjs', import.meta.url));
+  const dir = mkdtempSync(join(tmpdir(), 'p13-fuzz-cli-red-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+
+  for (const args of [
+    [dir, '--lightweight', '1', '--receipts', '1', '--crypto', '0'],
+    [dir, '--lightweight', '1', '--receipts', '1', '--crypto', 'abc'],
+    [dir, '--lightweight', '0', '--receipts', '1', '--crypto', '0'],
+  ]) {
+    const proc = spawnSync(process.execPath, [script, ...args], { encoding: 'utf8', timeout: 2500 });
+    assert.equal(proc.error, undefined, `unexpected timeout/error for ${args.join(' ')}: ${proc.error?.message}`);
+    assert.notEqual(proc.status, 0, `expected ${args.join(' ')} to fail nonzero, got 0 (${proc.stdout})`);
+  }
+});

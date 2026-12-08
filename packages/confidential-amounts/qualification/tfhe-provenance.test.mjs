@@ -92,7 +92,15 @@ test('compareProvenance detects commit, lockfile, dependency, runner, dirty tree
     () => compareProvenance(dirty, cleanBase, { requireClean: true, allowDirty: false }),
     (e) => e instanceof QualificationError && e.code === 'DIRTY_WORKING_TREE',
   );
-  assert.doesNotThrow(() => compareProvenance(dirty, cleanBase, { requireClean: true, allowDirty: true }));
+  assert.throws(
+    () => compareProvenance(dirty, cleanBase, { requireClean: true, allowDirty: true }),
+    (e) => e instanceof QualificationError && e.code === 'INVALID_ARGS',
+  );
+  assert.doesNotThrow(() => compareProvenance(dirty, cleanBase, { requireClean: false, allowDirty: true }));
+  assert.throws(
+    () => compareProvenance(badDepIntegrity, undefined, { requireClean: false, allowDirty: true }),
+    (e) => e instanceof QualificationError && e.code === 'DEPENDENCY_MISMATCH',
+  );
 });
 
 test('verifyPinnedWasmBytes rejects tampered or truncated WASM buffers', () => {

@@ -261,5 +261,10 @@ Spec: `docs/future/modules/P13-confidential-amounts/SPEC.md`; record: `.../IMPLE
   injection); fixed with macrotask signal yields before/between round stages and in negative checks.
   (5) Budget stops (`--duration-seconds`) via `postMessage({ type: 'stop' })` alone did not interrupt synchronous multi-round
   worker loops; fixed by propagating an atomic `SharedArrayBuffer` `stopFlag` into `tfhe-worker.mjs` alongside 15 ms inter-stage
-  event-loop yields. All 2026-12-08 runs used disposable keys and 64-bit local CRS only; Tor Browser remains unqualified, 2-hour
-  uninterrupted soak remains `partial`, and P13 settlement stays disabled (`P13_SETTLEMENT_DISABLED`).
+  event-loop yields. An independent AI-assisted source audit on commit `1ed9a726` identified seven further hardening items
+  (requiring `paddedProof` in `REQUIRED_NEGATIVE_CHECKS_V2`, adding an exclusive `.recover` guard to close stale-lock TOCTOU
+  races, rejecting vacuous zero/empty counts in fuzz/stress CLIs, pinning `@fhevm/sdk` integrity and rejecting conflicting
+  `--require-clean`/`--allow-dirty`, latching `maxRssMB` stops, rethrowing `TypeError` in `refusedWithDiagnostic` + logging
+  validation failures, and rejecting proxies/non-enumerable keys/oversized checkpoints/non-executable browser binaries), all
+  resolved with Red-Green tests (`81/81` Node qualification tests). All 2026-12-08 runs used disposable keys and 64-bit local
+  CRS only; Tor Browser remains unqualified, 2-hour uninterrupted soak remains `partial`, and P13 settlement stays disabled (`P13_SETTLEMENT_DISABLED`).

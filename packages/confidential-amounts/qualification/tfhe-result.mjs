@@ -7,6 +7,7 @@ import {
   OVERALL_STATUSES,
   RECEIPT_SCHEMA_V2,
   REQUIRED_NEGATIVE_CHECKS,
+  REQUIRED_NEGATIVE_CHECKS_V2,
   assertPlainData,
   verifyReceiptIntegrity,
 } from './tfhe-schema.mjs';
@@ -133,7 +134,7 @@ export function assertTfheReceiptV2(
   if (!neg || neg.status !== 'passed' || !neg.checks || typeof neg.checks !== 'object' || Array.isArray(neg.checks)) {
     throw new QualificationError('QUALIFICATION_FAILED', 'TFHE negative checks section did not pass');
   }
-  for (const name of REQUIRED_NEGATIVE_CHECKS) {
+  for (const name of REQUIRED_NEGATIVE_CHECKS_V2) {
     if (!hasOwn(neg.checks, name)) {
       throw new QualificationError('MISSING_REQUIRED_CHECK', `TFHE required check missing: ${name}`);
     }

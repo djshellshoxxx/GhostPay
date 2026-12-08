@@ -128,6 +128,9 @@ export function parseRunnerArgs(argv) {
       throw new QualificationError('INVALID_ARGS', `unknown or unexpected argument: ${a}`);
     }
   }
+  if (requireClean && allowDirty) {
+    throw new QualificationError('INVALID_ARGS', 'cannot combine --require-clean and --allow-dirty');
+  }
 
   return {
     outDir,
@@ -152,7 +155,7 @@ export function refusedWithDiagnostic(fn, { repoRoot = DEFAULT_REPO_ROOT } = {})
     fn();
     return { refused: false, diagnostic: 'unexpectedly accepted' };
   } catch (err) {
-    if (err instanceof ReferenceError || err instanceof SyntaxError) {
+    if (err instanceof ReferenceError || err instanceof SyntaxError || err instanceof TypeError) {
       throw err;
     }
     return { refused: true, diagnostic: sanitizeDiagnostic(err, { repoRoot }) || 'rejected' };
@@ -455,15 +458,23 @@ export async function runTfheQualification(
   }
 
   const startMs = performance.now();
+  let latchedBudgetReason = null;
   const budgetExceeded = () => {
     if (interruptedSignal) return 'interrupted';
+    if (latchedBudgetReason) return latchedBudgetReason;
     if (opts.durationLimitSeconds !== null) {
       const elapsedSec = (performance.now() - startMs) / 1000;
-      if (elapsedSec >= opts.durationLimitSeconds) return 'duration';
+      if (elapsedSec >= opts.durationLimitSeconds) {
+        latchedBudgetReason = 'duration';
+        return latchedBudgetReason;
+      }
     }
     if (opts.maxRssMB !== null) {
-      const rssMB = process.memoryUsage().rss / 1e6;
-      if (rssMB > opts.maxRssMB) return 'memory';
+      const rssMB = Math.max(rssPeakMB, process.memoryUsage().rss / 1e6);
+      if (rssMB > opts.maxRssMB) {
+        latchedBudgetReason = 'memory';
+        return latchedBudgetReason;
+      }
     }
     return null;
   };
@@ -729,9 +740,13 @@ export async function runTfheQualification(
           allowDirty: opts.allowDirty,
           requireClean: opts.requireClean,
         });
-      } catch {
+      } catch (valErr) {
         receipt.status = 'failed';
         receipt.exitCode = 1;
+        receipt.limits = [
+          ...(Array.isArray(receipt.limits) ? receipt.limits : []),
+          `Final receipt validation failed: ${sanitizeDiagnostic(valErr, { repoRoot }) || 'validation error'}`,
+        ];
       }
     }
 

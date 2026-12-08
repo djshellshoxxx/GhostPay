@@ -105,6 +105,9 @@ function parseVerifyArgs(argv) {
       throw new QualificationError('INVALID_ARGS', `unknown argument: ${a}`);
     }
   }
+  if (requireClean && allowDirty) {
+    throw new QualificationError('INVALID_ARGS', 'cannot combine --require-clean and --allow-dirty');
+  }
   return {
     receiptPath,
     expectedCommit,
@@ -124,7 +127,8 @@ if (isMain) {
     process.stdout.write(`${JSON.stringify({ verified: true, runId: res.summary.runId, status: res.summary.status, digest: res.summary.receiptDigest })}\n`);
   } catch (err) {
     const code = err instanceof QualificationError ? err.code : 'VERIFY_FAILED';
-    process.stderr.write(`${code}: ${err?.message ?? String(err)}\n`);
+    const { sanitizeDiagnostic } = await import('./tfhe-diagnostics.mjs');
+    process.stderr.write(`${code}: ${sanitizeDiagnostic(err?.message ?? String(err))}\n`);
     process.exit(1);
   }
 }

@@ -9,13 +9,14 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   assertSafeDir,
+  readRegularJsonFile,
   resolveSafeChild,
   writeJsonAtomic,
   writeTextAtomic,
 } from './tfhe-checkpoint.mjs';
 import { sanitizeDiagnostic } from './tfhe-diagnostics.mjs';
 import { normalizeSeed, generateSeed } from './tfhe-prng.mjs';
-import { PINNED_WASM, captureProvenance, sha256Hex } from './tfhe-provenance.mjs';
+import { PINNED_WASM, QualificationError, captureProvenance, sha256Hex } from './tfhe-provenance.mjs';
 import { parseRunnerArgs, runTfheQualification } from './tfhe-runner.mjs';
 import { buildEmptyReceiptV2, sealReceipt } from './tfhe-schema.mjs';
 import { computeLatencyStats } from './tfhe-summary.mjs';
@@ -73,6 +74,18 @@ export async function runInterruptRecoveryBatch({
   repoRoot = DEFAULT_REPO_ROOT,
   allowDirty = true,
 }) {
+  if (!Number.isSafeInteger(syntheticCount) || syntheticCount < 0 || !Number.isSafeInteger(realCryptoCount) || realCryptoCount < 0) {
+    throw new QualificationError('INVALID_ARGS', '--synthetic and --real must be non-negative safe integers');
+  }
+  if (syntheticCount + realCryptoCount < 1) {
+    throw new QualificationError('INVALID_ARGS', 'interrupt-recovery requires syntheticCount + realCryptoCount >= 1');
+  }
+  if (maxRealPerRun !== null && (!Number.isSafeInteger(maxRealPerRun) || maxRealPerRun < 0)) {
+    throw new QualificationError('INVALID_ARGS', '--max-real-per-run must be a non-negative integer');
+  }
+  if (maxScenariosPerRun !== null && (!Number.isSafeInteger(maxScenariosPerRun) || maxScenariosPerRun < 0)) {
+    throw new QualificationError('INVALID_ARGS', '--max-scenarios-per-run must be a non-negative integer');
+  }
   const normSeed = normalizeSeed(seed);
   const absOut = assertSafeDir(outDir);
   const provenance = captureProvenance({ repoRoot, verifyWasm: true });
@@ -96,7 +109,7 @@ const engineFactory = async () => ({
   async verifyDecrypt(b) { return BigInt(Buffer.from(b).toString('utf8').slice(2)); },
   async runNegativeSuite({ seed }) {
     const out = {};
-    for (const k of ['wrongUser', 'wrongContract', 'wrongChain', 'tamperedProof', 'truncated', 'wrongPublicKey']) {
+    for (const k of ['wrongUser', 'wrongContract', 'wrongChain', 'tamperedProof', 'truncated', 'paddedProof', 'wrongPublicKey']) {
       out[k] = { testId: 'neg-' + seed.slice(0, 8) + '-' + k, status: 'passed', expectedRefusal: true, refused: true, durationMs: 1, diagnostic: 'ok' };
     }
     out.kindIsUint64 = { testId: 'neg-' + seed.slice(0, 8) + '-kindIsUint64', status: 'passed', expectedRefusal: false, refused: false, durationMs: 1, diagnostic: null };
@@ -111,9 +124,9 @@ process.exit(res.exitCode);
   let scenarios = [];
   if (resume) {
     if (!nodeFs.existsSync(ckptPath)) {
-      throw new Error('no interrupt-recovery-checkpoint.json found to resume');
+      throw new QualificationError('CHECKPOINT_MISSING', 'no interrupt-recovery-checkpoint.json found to resume');
     }
-    const ckpt = JSON.parse(nodeFs.readFileSync(ckptPath, 'utf8'));
+    const ckpt = readRegularJsonFile(ckptPath, { code: 'CHECKPOINT_CORRUPT' });
     if (ckpt.seed !== normSeed) {
       throw new Error(`interrupt-recovery checkpoint seed ${ckpt.seed} differs from ${normSeed}`);
     }
@@ -421,6 +434,15 @@ export async function runConcurrencyBatch({
   repoRoot = DEFAULT_REPO_ROOT,
   allowDirty = false,
 }) {
+  if (!Array.isArray(levels) || levels.length === 0 || !levels.every((n) => Number.isSafeInteger(n) && n >= 1 && n <= 8)) {
+    throw new QualificationError('INVALID_ARGS', 'concurrency levels must be a non-empty list of integers in [1, 8]');
+  }
+  if (maxLevelsPerRun !== null && (!Number.isSafeInteger(maxLevelsPerRun) || maxLevelsPerRun < 1)) {
+    throw new QualificationError('INVALID_ARGS', '--max-levels-per-run must be a safe integer >= 1');
+  }
+  if (!Number.isSafeInteger(maxRssMB) || maxRssMB < 256 || maxRssMB > 65_536) {
+    throw new QualificationError('INVALID_ARGS', '--max-rss-mb must be a safe integer in [256, 65536]');
+  }
   const normSeed = normalizeSeed(seed);
   const absOut = assertSafeDir(outDir);
   const provenance = captureProvenance({ repoRoot, verifyWasm: true });
@@ -429,9 +451,9 @@ export async function runConcurrencyBatch({
   let results = [];
   if (resume) {
     if (!nodeFs.existsSync(ckptPath)) {
-      throw new Error('no concurrency-checkpoint.json found to resume');
+      throw new QualificationError('CHECKPOINT_MISSING', 'no concurrency-checkpoint.json found to resume');
     }
-    const ckpt = JSON.parse(nodeFs.readFileSync(ckptPath, 'utf8'));
+    const ckpt = readRegularJsonFile(ckptPath, { code: 'CHECKPOINT_CORRUPT' });
     if (ckpt.seed !== normSeed) {
       throw new Error(`concurrency checkpoint seed ${ckpt.seed} differs from ${normSeed}`);
     }
@@ -611,73 +633,103 @@ export function formatStressMarkdown(report) {
 
 const isMain = process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url));
 if (isMain) {
-  const args = process.argv.slice(2);
-  const opt = (flag, d) => {
-    const idx = args.indexOf(flag);
-    return idx >= 0 ? args[idx + 1] : d;
+  const parseStrictInt = (flag, raw, min, max) => {
+    if (typeof raw !== 'string' || !/^-?\d+$/.test(raw.trim())) {
+      throw new QualificationError('INVALID_ARGS', `${flag} requires an integer in [${min}, ${max}]`);
+    }
+    const n = Number(raw.trim());
+    if (!Number.isSafeInteger(n) || n < min || n > max) {
+      throw new QualificationError('INVALID_ARGS', `${flag} out of range [${min}, ${max}]: ${raw}`);
+    }
+    return n;
   };
-  const mode = opt('--mode', '');
-  const outDir = opt('--out', '/tmp/p13-tfhe-stress');
-  const seed = normalizeSeed(opt('--seed', generateSeed()));
-  const crsCachePath = opt('--crs-cache', null);
-  const jsonOut = opt('--json-out', null);
-  const mdOut = opt('--md-out', null);
-  const allowDirty = args.includes('--allow-dirty');
-  const resume = args.includes('--resume');
+  try {
+    const args = process.argv.slice(2);
+    const opt = (flag, d) => {
+      const idx = args.indexOf(flag);
+      return idx >= 0 ? args[idx + 1] : d;
+    };
+    const mode = opt('--mode', '');
+    const outDir = opt('--out', '/tmp/p13-tfhe-stress');
+    const seed = normalizeSeed(opt('--seed', generateSeed()));
+    const crsCachePath = opt('--crs-cache', null);
+    const jsonOut = opt('--json-out', null);
+    const mdOut = opt('--md-out', null);
+    const allowDirty = args.includes('--allow-dirty');
+    const resume = args.includes('--resume');
 
-  let report;
-  if (mode === 'interrupt-recovery') {
-    const syntheticCount = Number(opt('--synthetic', '45'));
-    const realCryptoCount = Number(opt('--real', '5'));
-    const maxRealRaw = opt('--max-real-per-run', null);
-    const maxScenRaw = opt('--max-scenarios-per-run', null);
-    report = await runInterruptRecoveryBatch({
-      outDir,
-      syntheticCount,
-      realCryptoCount,
-      maxRealPerRun: maxRealRaw !== null ? Number(maxRealRaw) : null,
-      maxScenariosPerRun: maxScenRaw !== null ? Number(maxScenRaw) : null,
-      resume,
-      seed,
-      crsCachePath,
-      repoRoot: DEFAULT_REPO_ROOT,
-      allowDirty,
-    });
-  } else if (mode === 'concurrency') {
-    const levels = opt('--levels', '1,2,4,8')
-      .split(',')
-      .map((s) => Number(s.trim()))
-      .filter((n) => Number.isSafeInteger(n) && n >= 1 && n <= 8);
-    const maxLevelsRaw = opt('--max-levels-per-run', null);
-    const maxRssMB = Number(opt('--max-rss-mb', '6000'));
-    report = await runConcurrencyBatch({
-      outDir,
-      levels,
-      maxLevelsPerRun: maxLevelsRaw !== null ? Number(maxLevelsRaw) : null,
-      resume,
-      maxRssMB,
-      seed,
-      crsCachePath,
-      repoRoot: DEFAULT_REPO_ROOT,
-      allowDirty,
-    });
-  } else {
-    process.stderr.write('usage: tfhe-stress.mjs --mode <interrupt-recovery|concurrency> --out <dir> [--seed <hex>] ...\n');
-    process.exit(1);
-  }
+    let report;
+    if (mode === 'interrupt-recovery') {
+      const syntheticCount = parseStrictInt('--synthetic', opt('--synthetic', '45'), 0, 1000);
+      const realCryptoCount = parseStrictInt('--real', opt('--real', '5'), 0, 100);
+      if (syntheticCount + realCryptoCount < 1) {
+        throw new QualificationError('INVALID_ARGS', 'interrupt-recovery requires synthetic + real >= 1');
+      }
+      const maxRealRaw = opt('--max-real-per-run', null);
+      const maxScenRaw = opt('--max-scenarios-per-run', null);
+      report = await runInterruptRecoveryBatch({
+        outDir,
+        syntheticCount,
+        realCryptoCount,
+        maxRealPerRun: maxRealRaw !== null ? parseStrictInt('--max-real-per-run', maxRealRaw, 0, 100) : null,
+        maxScenariosPerRun: maxScenRaw !== null ? parseStrictInt('--max-scenarios-per-run', maxScenRaw, 0, 1000) : null,
+        resume,
+        seed,
+        crsCachePath,
+        repoRoot: DEFAULT_REPO_ROOT,
+        allowDirty,
+      });
+    } else if (mode === 'concurrency') {
+      const levelsRaw = opt('--levels', '1,2,4,8');
+      if (typeof levelsRaw !== 'string' || levelsRaw.trim() === '') {
+        throw new QualificationError('INVALID_ARGS', '--levels requires a non-empty comma-separated list');
+      }
+      const levels = [];
+      for (const tok of levelsRaw.split(',')) {
+        const trimmed = tok.trim();
+        if (!trimmed) {
+          throw new QualificationError('INVALID_ARGS', `empty token in --levels: ${levelsRaw}`);
+        }
+        const n = parseStrictInt('--levels', trimmed, 1, 8);
+        if (!levels.includes(n)) levels.push(n);
+      }
+      if (levels.length === 0) {
+        throw new QualificationError('INVALID_ARGS', '--levels must include at least one valid level in [1, 8]');
+      }
+      const maxLevelsRaw = opt('--max-levels-per-run', null);
+      const maxRssMB = parseStrictInt('--max-rss-mb', opt('--max-rss-mb', '6000'), 256, 65_536);
+      report = await runConcurrencyBatch({
+        outDir,
+        levels,
+        maxLevelsPerRun: maxLevelsRaw !== null ? parseStrictInt('--max-levels-per-run', maxLevelsRaw, 1, 8) : null,
+        resume,
+        maxRssMB,
+        seed,
+        crsCachePath,
+        repoRoot: DEFAULT_REPO_ROOT,
+        allowDirty,
+      });
+    } else {
+      throw new QualificationError('INVALID_ARGS', 'usage: tfhe-stress.mjs --mode <interrupt-recovery|concurrency> --out <dir> [--seed <hex>] ...');
+    }
 
-  if (report.status !== 'incomplete') {
-    if (jsonOut) {
-      const p = resolve(jsonOut);
-      writeJsonAtomic(resolve(p, '..'), p.split('/').pop(), report);
+    if (report.status !== 'incomplete') {
+      if (jsonOut) {
+        const p = resolve(jsonOut);
+        writeJsonAtomic(resolve(p, '..'), p.split('/').pop(), report);
+      }
+      if (mdOut) {
+        const p = resolve(mdOut);
+        writeTextAtomic(resolve(p, '..'), p.split('/').pop(), formatStressMarkdown(report));
+      }
     }
-    if (mdOut) {
-      const p = resolve(mdOut);
-      writeTextAtomic(resolve(p, '..'), p.split('/').pop(), formatStressMarkdown(report));
+    process.stdout.write(`${JSON.stringify({ mode, status: report.status, exitCode: report.exitCode ?? null })}\n`);
+    if ((report.exitCode ?? (report.status === 'passed' ? 0 : 1)) !== 0) {
+      process.exitCode = report.exitCode ?? 1;
     }
-  }
-  process.stdout.write(`${JSON.stringify({ mode, status: report.status, exitCode: report.exitCode ?? null })}\n`);
-  if ((report.exitCode ?? (report.status === 'passed' ? 0 : 1)) !== 0) {
-    process.exitCode = report.exitCode ?? 1;
+  } catch (err) {
+    const code = err instanceof QualificationError ? err.code : 'STRESS_FAILED';
+    process.stderr.write(`${code}: ${sanitizeDiagnostic(err?.message ?? String(err))}\n`);
+    process.exitCode = 1;
   }
 }

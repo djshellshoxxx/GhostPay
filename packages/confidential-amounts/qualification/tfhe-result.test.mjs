@@ -131,7 +131,7 @@ function makeValidV2({ runs = 2, browsers = {} } = {}) {
     });
   }
   r.negative.status = 'passed';
-  for (const name of ['wrongUser', 'wrongContract', 'wrongChain', 'tamperedProof', 'truncated', 'wrongPublicKey']) {
+  for (const name of ['wrongUser', 'wrongContract', 'wrongChain', 'tamperedProof', 'truncated', 'paddedProof', 'wrongPublicKey']) {
     r.negative.checks[name] = {
       testId: `neg-${name}-${'0'.repeat(8)}`,
       status: 'passed',
@@ -250,4 +250,33 @@ test('v2 validator rejects getter proxies and prototype-polluted inputs', () => 
     },
   });
   assert.throws(() => assertTfheQualification(getterObj, { requireV2: true, allowDirty: true }), /accessor|plain/i);
+});
+
+test('v2 validator requires paddedProof, rejects Proxy and non-enumerable smuggling, and enforces SDK dependency pins', () => {
+  const missingPadded = makeValidV2();
+  // Base helper has 7 legacy checks until updated or when paddedProof is removed
+  delete missingPadded.negative.checks.paddedProof;
+  assert.throws(
+    () => assertTfheQualification(sealReceipt(missingPadded), { requireV2: true, allowDirty: true }),
+    /paddedProof|MISSING_REQUIRED_CHECK/,
+  );
+
+  const base = makeValidV2();
+  const proxied = new Proxy(base, {
+    get(target, prop, recv) {
+      return Reflect.get(target, prop, recv);
+    },
+  });
+  assert.throws(() => assertTfheQualification(proxied, { requireV2: true, allowDirty: true }), /proxy|plain/i);
+
+  const nonEnum = { ...base };
+  Object.defineProperty(nonEnum, 'hiddenTrap', { enumerable: false, value: 'bad' });
+  assert.throws(() => assertTfheQualification(nonEnum, { requireV2: true, allowDirty: true }), /non-enumerable|plain/i);
+
+  const swappedDep = makeValidV2();
+  swappedDep.provenance.dependencies['@fhevm/sdk'] = { version: '0.13.2', integrity: 'sha512-tampered' };
+  assert.throws(
+    () => assertTfheQualification(sealReceipt(swappedDep), { requireV2: true, allowDirty: true }),
+    /dependency|DEPENDENCY_MISMATCH/i,
+  );
 });

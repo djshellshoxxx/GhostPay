@@ -59,7 +59,7 @@ function makeCleanSealedReceipt() {
     ],
   };
   r.negative.status = 'passed';
-  for (const name of ['wrongUser', 'wrongContract', 'wrongChain', 'tamperedProof', 'truncated', 'wrongPublicKey']) {
+  for (const name of ['wrongUser', 'wrongContract', 'wrongChain', 'tamperedProof', 'truncated', 'paddedProof', 'wrongPublicKey']) {
     r.negative.checks[name] = {
       testId: `neg-${name}`,
       status: 'passed',

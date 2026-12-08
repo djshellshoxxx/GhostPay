@@ -151,12 +151,36 @@ function isPidAlive(pid) {
   }
 }
 
-export function acquireRunLock(outDir, { runId, recoverStale = true } = {}) {
+export const MAX_CHECKPOINT_BYTES = 16 * 1024 * 1024;
+
+export function readRegularJsonFile(filePath, { maxBytes = MAX_CHECKPOINT_BYTES, code = 'CHECKPOINT_CORRUPT' } = {}) {
+  let st;
+  try {
+    st = nodeFs.lstatSync(filePath);
+  } catch (err) {
+    throw new QualificationError(code, `cannot stat file: ${err?.message ?? 'stat failed'}`);
+  }
+  if (st.isSymbolicLink() || !st.isFile()) {
+    throw new QualificationError(code, 'target is a symlink or non-regular file');
+  }
+  if (!Number.isSafeInteger(maxBytes) || maxBytes < 0 || st.size > maxBytes) {
+    throw new QualificationError(code, `file exceeds maximum allowed bytes (${st.size} > ${maxBytes})`);
+  }
+  try {
+    return JSON.parse(nodeFs.readFileSync(filePath, 'utf8'));
+  } catch (err) {
+    throw new QualificationError(code, `JSON is unreadable: ${err?.message ?? 'parse error'}`);
+  }
+}
+
+export function acquireRunLock(outDir, { runId, recoverStale = true, fsOps = {} } = {}) {
   if (typeof runId !== 'string' || runId.length === 0) {
     throw new QualificationError('INVALID_INPUT', 'runId is required to acquire lock');
   }
+  const readFile = fsOps.readFileSync ?? nodeFs.readFileSync;
   const absDir = assertSafeDir(outDir);
   const lockPath = resolveSafeChild(absDir, 'tfhe-local.lock');
+  const recoverPath = join(absDir, 'tfhe-local.lock.recover');
   const payload = JSON.stringify({ pid: process.pid, runId, startedAt: new Date().toISOString() });
 
   for (let attempt = 0; attempt < 4; attempt += 1) {
@@ -196,7 +220,7 @@ export function acquireRunLock(outDir, { runId, recoverStale = true } = {}) {
       }
       let holder = null;
       try {
-        holder = JSON.parse(nodeFs.readFileSync(lockPath, 'utf8'));
+        holder = JSON.parse(readFile(lockPath, 'utf8'));
       } catch {
         holder = null;
       }
@@ -207,11 +231,52 @@ export function acquireRunLock(outDir, { runId, recoverStale = true } = {}) {
           `another TFHE qualification writer holds lock (pid=${holder?.pid ?? 'unknown'}, runId=${holder?.runId ?? 'unknown'})`,
         );
       }
+
+      let recoverFd = null;
       try {
-        nodeFs.unlinkSync(lockPath);
-      } catch (unlinkErr) {
-        if (unlinkErr?.code !== 'ENOENT') {
-          throw mapFsError(unlinkErr, 'failed to clear stale writer lock');
+        recoverFd = nodeFs.openSync(recoverPath, 'wx', 0o600);
+      } catch (guardErr) {
+        if (guardErr?.code === 'EEXIST') {
+          throw new QualificationError('CONCURRENT_WRITER_ACTIVE', 'stale lock recovery already in progress');
+        }
+        throw mapFsError(guardErr, 'failed to acquire stale lock recovery guard');
+      }
+      try {
+        if (nodeFs.existsSync(lockPath)) {
+          const st = nodeFs.lstatSync(lockPath);
+          if (st.isSymbolicLink() || !st.isFile()) {
+            throw new QualificationError('INVALID_PATH', 'writer lock is a symlink or non-regular file');
+          }
+          let current = null;
+          try {
+            current = JSON.parse(nodeFs.readFileSync(lockPath, 'utf8'));
+          } catch {
+            current = null;
+          }
+          if (!current || current.pid !== holder.pid || current.runId !== holder.runId || isPidAlive(current.pid)) {
+            throw new QualificationError(
+              'CONCURRENT_WRITER_ACTIVE',
+              `writer lock changed owner during recovery (pid=${current?.pid ?? 'unknown'}, runId=${current?.runId ?? 'unknown'})`,
+            );
+          }
+          try {
+            nodeFs.unlinkSync(lockPath);
+          } catch (unlinkErr) {
+            if (unlinkErr?.code !== 'ENOENT') {
+              throw mapFsError(unlinkErr, 'failed to clear stale writer lock');
+            }
+          }
+        }
+      } finally {
+        try {
+          nodeFs.closeSync(recoverFd);
+        } catch {
+          // ignore
+        }
+        try {
+          nodeFs.unlinkSync(recoverPath);
+        } catch {
+          // ignore
         }
       }
     }
@@ -228,7 +293,7 @@ export function createCheckpointManager({ outDir, fsOps = {} } = {}) {
       const curPath = resolveSafeChild(absDir, 'tfhe-checkpoint.json');
       if (nodeFs.existsSync(curPath)) {
         try {
-          const prev = JSON.parse(nodeFs.readFileSync(curPath, 'utf8'));
+          const prev = readRegularJsonFile(curPath, { code: 'CHECKPOINT_CORRUPT' });
           verifyReceiptIntegrity(prev);
           writeJsonAtomic(absDir, 'tfhe-checkpoint.prev.json', prev, { fsOps });
         } catch {
@@ -249,19 +314,14 @@ export function createCheckpointManager({ outDir, fsOps = {} } = {}) {
 export function loadForResume(
   outDir,
   expectedProvenance,
-  { crsBits, seed = undefined, allowDirty = false, requireClean = false } = {},
+  { crsBits, seed = undefined, allowDirty = false, requireClean = false, maxBytes = MAX_CHECKPOINT_BYTES } = {},
 ) {
   const absDir = assertSafeDir(outDir);
   const ckptPath = resolveSafeChild(absDir, 'tfhe-checkpoint.json');
   if (!nodeFs.existsSync(ckptPath)) {
     throw new QualificationError('CHECKPOINT_MISSING', 'no tfhe-checkpoint.json found to resume');
   }
-  let parsed;
-  try {
-    parsed = JSON.parse(nodeFs.readFileSync(ckptPath, 'utf8'));
-  } catch (err) {
-    throw new QualificationError('CHECKPOINT_CORRUPT', `checkpoint JSON is unreadable: ${err?.message ?? 'parse error'}`);
-  }
+  const parsed = readRegularJsonFile(ckptPath, { maxBytes, code: 'CHECKPOINT_CORRUPT' });
   if (!parsed || parsed.schema !== RECEIPT_SCHEMA_V2) {
     throw new QualificationError('CHECKPOINT_CORRUPT', 'checkpoint schema is missing or unsupported');
   }

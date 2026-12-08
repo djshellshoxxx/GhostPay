@@ -24,6 +24,7 @@ export const PINNED_SDK_EXPECTATIONS = Object.freeze({
   }),
   '@fhevm/sdk': Object.freeze({
     version: '0.13.2',
+    integrity: 'sha512-M1ZUKdRJedxRa57bVeQ7jrzVP6hKAXjS8WabvMNJKBui7C2ZXDsvoyb7qpLqYib85obA+OQTwcPZV/oxWfciWA==',
   }),
 });
 
@@ -156,6 +157,9 @@ export function compareProvenance(
   expected,
   { allowDirty = false, requireClean = false, checkRunnerFiles = true } = {},
 ) {
+  if (requireClean && allowDirty) {
+    throw new QualificationError('INVALID_ARGS', 'cannot combine requireClean and allowDirty');
+  }
   if (!recorded || typeof recorded !== 'object') {
     throw new QualificationError('PROVENANCE_INVALID', 'missing recorded provenance');
   }
@@ -167,11 +171,24 @@ export function compareProvenance(
   ) {
     throw new QualificationError('WASM_HASH_MISMATCH', 'recorded TFHE WASM provenance does not match pinned v1.5.3 digest');
   }
-  if (requireClean && recorded.gitDirty === true && !allowDirty) {
+  const recDeps = recorded.dependencies ?? {};
+  for (const [name, pinned] of Object.entries(PINNED_SDK_EXPECTATIONS)) {
+    const rec = recDeps[name];
+    if (!rec || rec.version !== pinned.version || rec.integrity !== pinned.integrity) {
+      throw new QualificationError(
+        'DEPENDENCY_MISMATCH',
+        `pinned dependency ${name} mismatch: recorded=${rec?.version ?? 'missing'} expected=${pinned.version}`,
+      );
+    }
+  }
+  if (requireClean && recorded.gitDirty === true) {
     throw new QualificationError('DIRTY_WORKING_TREE', 'receipt recorded from dirty working tree without allowDirty');
   }
   if (!expected) return;
 
+  if (requireClean && expected.gitDirty === true) {
+    throw new QualificationError('DIRTY_WORKING_TREE', 'current repository working tree is dirty');
+  }
   if (recorded.gitCommit !== expected.gitCommit) {
     throw new QualificationError(
       'COMMIT_MISMATCH',
@@ -185,7 +202,6 @@ export function compareProvenance(
     );
   }
   const expDeps = expected.dependencies ?? {};
-  const recDeps = recorded.dependencies ?? {};
   for (const name of Object.keys(expDeps)) {
     const exp = expDeps[name];
     const rec = recDeps[name];

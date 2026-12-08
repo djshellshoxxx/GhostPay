@@ -1,6 +1,7 @@
 // Versioned schema (v2), deterministic canonicalization, integrity sealing, and plain-data validation
 // for P13 local TFHE qualification receipts.
 import { createHash, timingSafeEqual } from 'node:crypto';
+import { types as utilTypes } from 'node:util';
 import { assertSanitizedReceipt } from './tfhe-diagnostics.mjs';
 import { QualificationError } from './tfhe-provenance.mjs';
 
@@ -27,6 +28,8 @@ export const REQUIRED_NEGATIVE_CHECKS = Object.freeze([
   'kindIsUint64',
 ]);
 
+export const REQUIRED_NEGATIVE_CHECKS_V2 = Object.freeze([...REQUIRED_NEGATIVE_CHECKS, 'paddedProof']);
+
 export const DEFAULT_LOCAL_LIMITS = Object.freeze([
   'Uses a local disposable keypair and local compact PKE CRS (default 64-bit capacity), not Sepolia capacity 2048.',
   'Does not contact the Zama relayer, threshold KMS, or any JSON-RPC endpoint.',
@@ -50,11 +53,24 @@ export function assertPlainData(value, path = '$', depth = 0, seen = new Set()) 
   if (t !== 'object') {
     throw new QualificationError('MALFORMED_RECEIPT', `unsupported value type ${t} at ${path}`);
   }
+  if (utilTypes.isProxy(value)) {
+    throw new QualificationError('MALFORMED_RECEIPT', `proxy disallowed at ${path}`);
+  }
   if (seen.has(value)) {
     throw new QualificationError('MALFORMED_RECEIPT', `cyclic reference at ${path}`);
   }
   seen.add(value);
   if (Array.isArray(value)) {
+    for (const key of Reflect.ownKeys(value)) {
+      if (typeof key === 'symbol') {
+        throw new QualificationError('MALFORMED_RECEIPT', `symbol property disallowed at ${path}`);
+      }
+      if (key === 'length') continue;
+      const desc = Object.getOwnPropertyDescriptor(value, key);
+      if (!desc || !desc.enumerable || !('value' in desc)) {
+        throw new QualificationError('MALFORMED_RECEIPT', `non-enumerable or accessor array property disallowed at ${path}.${key}`);
+      }
+    }
     for (let i = 0; i < value.length; i += 1) {
       const desc = Object.getOwnPropertyDescriptor(value, i);
       if (!desc || !('value' in desc)) {
@@ -69,15 +85,19 @@ export function assertPlainData(value, path = '$', depth = 0, seen = new Set()) 
   if (proto !== Object.prototype && proto !== null) {
     throw new QualificationError('MALFORMED_RECEIPT', `non-plain object prototype at ${path}`);
   }
-  for (const key of Object.keys(value)) {
+  for (const key of Reflect.ownKeys(value)) {
+    if (typeof key === 'symbol') {
+      throw new QualificationError('MALFORMED_RECEIPT', `symbol key disallowed at ${path}`);
+    }
     if (key === '__proto__' || key === 'constructor' || key === 'prototype') {
-      if (Object.prototype.hasOwnProperty.call(value, key)) {
-        throw new QualificationError('MALFORMED_RECEIPT', `disallowed own key ${key} at ${path}`);
-      }
+      throw new QualificationError('MALFORMED_RECEIPT', `disallowed own key ${key} at ${path}`);
     }
     const desc = Object.getOwnPropertyDescriptor(value, key);
     if (!desc || !('value' in desc)) {
       throw new QualificationError('MALFORMED_RECEIPT', `accessor property disallowed at ${path}.${key}`);
+    }
+    if (!desc.enumerable) {
+      throw new QualificationError('MALFORMED_RECEIPT', `non-enumerable property disallowed at ${path}.${key}`);
     }
     if (desc.value === undefined) continue;
     assertPlainData(desc.value, `${path}.${key}`, depth + 1, seen);

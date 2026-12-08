@@ -3,9 +3,10 @@
 // Reads archived receipts and git provenance read-only; never mutates historical evidence or fabricates missing fields.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { existsSync, readFileSync } from 'node:fs';
+import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { writeJsonAtomic, writeTextAtomic } from './tfhe-checkpoint.mjs';
 import { assertTfheQualification } from './tfhe-result.mjs';
 
 const DEFAULT_REPO_ROOT = resolve(fileURLToPath(new URL('../../..', import.meta.url)));
@@ -348,12 +349,12 @@ if (isMain) {
   const mdOut = opt('--md-out');
   const report = reconcileHistoricalEvidence({ repoRoot: DEFAULT_REPO_ROOT });
   if (jsonOut) {
-    mkdirSync(dirname(resolve(jsonOut)), { recursive: true });
-    writeFileSync(resolve(jsonOut), `${JSON.stringify(report, null, 2)}\n`);
+    const abs = resolve(jsonOut);
+    writeJsonAtomic(dirname(abs), basename(abs), report);
   }
   if (mdOut) {
-    mkdirSync(dirname(resolve(mdOut)), { recursive: true });
-    writeFileSync(resolve(mdOut), formatReconciliationMarkdown(report));
+    const abs = resolve(mdOut);
+    writeTextAtomic(dirname(abs), basename(abs), formatReconciliationMarkdown(report));
   }
   if (!jsonOut && !mdOut) {
     process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);

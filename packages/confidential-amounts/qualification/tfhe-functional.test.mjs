@@ -43,7 +43,7 @@ function makeFakeEngine({ onRoundDelayMs = 0, failOnRound = -1, failNeg = null }
     },
     async runNegativeSuite({ seed }) {
       const checks = {};
-      for (const name of ['wrongUser', 'wrongContract', 'wrongChain', 'tamperedProof', 'truncated', 'wrongPublicKey']) {
+      for (const name of ['wrongUser', 'wrongContract', 'wrongChain', 'tamperedProof', 'truncated', 'paddedProof', 'wrongPublicKey']) {
         const passed = name !== failNeg;
         checks[name] = {
           testId: `neg-${seed.slice(0, 8)}-${name}`,
@@ -150,7 +150,7 @@ const engineFactory = async () => ({
   async verifyDecrypt(b) { return BigInt(Buffer.from(b).toString('utf8').slice(6)); },
   async runNegativeSuite({ seed }) {
     const out = {};
-    for (const k of ['wrongUser', 'wrongContract', 'wrongChain', 'tamperedProof', 'truncated', 'wrongPublicKey']) {
+    for (const k of ['wrongUser', 'wrongContract', 'wrongChain', 'tamperedProof', 'truncated', 'paddedProof', 'wrongPublicKey']) {
       out[k] = { testId: 'neg-' + seed.slice(0, 8) + '-' + k, status: 'passed', expectedRefusal: true, refused: true, durationMs: 1, diagnostic: 'ok' };
     }
     out.kindIsUint64 = { testId: 'neg-' + seed.slice(0, 8) + '-kindIsUint64', status: 'passed', expectedRefusal: false, refused: false, durationMs: 1, diagnostic: null };
@@ -367,7 +367,7 @@ const engineFactory = async () => ({
   verifyDecrypt(b) { busyWait(90); return BigInt(Buffer.from(b).toString('utf8').slice(6)); },
   runNegativeSuite({ seed }) {
     const out = {};
-    for (const k of ['wrongUser', 'wrongContract', 'wrongChain', 'tamperedProof', 'truncated', 'wrongPublicKey']) {
+    for (const k of ['wrongUser', 'wrongContract', 'wrongChain', 'tamperedProof', 'truncated', 'paddedProof', 'wrongPublicKey']) {
       out[k] = { testId: 'neg-' + seed.slice(0, 8) + '-' + k, status: 'passed', expectedRefusal: true, refused: true, durationMs: 1, diagnostic: 'ok' };
     }
     out.kindIsUint64 = { testId: 'neg-' + seed.slice(0, 8) + '-kindIsUint64', status: 'passed', expectedRefusal: false, refused: false, durationMs: 1, diagnostic: null };

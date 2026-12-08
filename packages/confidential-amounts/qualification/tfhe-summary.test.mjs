@@ -49,7 +49,7 @@ function makeReceipt() {
     { roundIndex: 2, testId: 'r-2', status: 'passed', valueBitsClass: 'boundary-0', encryptProveMs: 300, verifyExpandDecryptMs: 500, provenListBytes: 18794, workerId: 0, error: null },
   ];
   r.negative.status = 'passed';
-  for (const k of ['wrongUser', 'wrongContract', 'wrongChain', 'tamperedProof', 'truncated', 'wrongPublicKey', 'kindIsUint64']) {
+  for (const k of ['wrongUser', 'wrongContract', 'wrongChain', 'tamperedProof', 'truncated', 'paddedProof', 'wrongPublicKey', 'kindIsUint64']) {
     r.negative.checks[k] = {
       testId: `neg-${k}`,
       status: 'passed',
@@ -95,7 +95,7 @@ test('computeLatencyStats and generateSummary compute exact percentiles and mark
   const sum = generateSummary(rec);
   assert.equal(sum.status, 'passed');
   assert.equal(sum.node.completedRounds, 3);
-  assert.equal(sum.negative.passed, 7);
+  assert.equal(sum.negative.passed, 8);
   assert.equal(sum.provenance.wasmSha256, PINNED_WASM.sha256);
 
   const md = formatSummaryMarkdown(sum);

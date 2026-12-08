@@ -1,9 +1,22 @@
 // Multi-browser executable resolution for P13 TFHE qualification.
 // Strictly preserves engine boundaries: never substitutes Chromium when Firefox, WebKit, or Tor Browser is requested.
-import { existsSync, readdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { accessSync, constants, existsSync, readdirSync, statSync } from 'node:fs';
+import { basename, join } from 'node:path';
 
 export const SUPPORTED_BROWSERS = Object.freeze(['chromium', 'firefox', 'webkit', 'tor-browser']);
+
+function defaultIsExecutableFile(p) {
+  try {
+    const st = statSync(p);
+    if (!st.isFile()) return false;
+    accessSync(p, constants.X_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+const DISALLOWED_TOR_SUBSTITUTE_RE = /(?:^|[-_.])(chrom(?:e|ium)|msedge|brave)(?:$|[-_.])/i;
 
 function defaultListDirs(base) {
   try {
@@ -35,12 +48,18 @@ export function resolveBrowserLaunch(kind, env = process.env, fsHelpers = {}) {
   if (!SUPPORTED_BROWSERS.includes(kind)) {
     throw new Error(`unsupported browser kind: ${String(kind)}`);
   }
-  const exists = fsHelpers.exists ?? existsSync;
+  const hasCustomExists = typeof fsHelpers.exists === 'function';
+  const exists = fsHelpers.isExecutableFile ?? (hasCustomExists ? fsHelpers.exists : defaultIsExecutableFile);
   const listDirs = fsHelpers.listDirs ?? defaultListDirs;
 
   if (kind === 'tor-browser') {
     const torBin = env.P13_TOR_BROWSER;
-    if (typeof torBin === 'string' && torBin.trim() !== '' && exists(torBin)) {
+    if (
+      typeof torBin === 'string' &&
+      torBin.trim() !== '' &&
+      !DISALLOWED_TOR_SUBSTITUTE_RE.test(basename(torBin)) &&
+      exists(torBin)
+    ) {
       return {
         kind: 'tor-browser',
         playwrightEngine: 'firefox',
