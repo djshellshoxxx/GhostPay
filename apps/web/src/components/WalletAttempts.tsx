@@ -21,8 +21,9 @@ function statusText(outcome: AttemptResolution, attempt: WalletAttempt, t: Trans
       const observed = outcome.state === 'replaced' ? outcome.outcome : outcome;
       const depth = CHAINS.find((chain) => chain.chainId === attempt.chainId)?.finalityDepth;
       const result = observed.state === 'pending' ? t('walletAttempts.pending')
+        : observed.state === 'reverted' ? t('walletAttempts.reverted')
         : depth === undefined || observed.confirmations < BigInt(depth) ? t('walletAttempts.included')
-        : observed.state === 'reverted' ? t('walletAttempts.reverted') : t('walletAttempts.confirmed');
+        : t('walletAttempts.confirmed');
       if (outcome.state !== 'replaced') return result;
       // A cancel (different call) confirming is not the original action confirming: never word it as such.
       // The hash is shown next to the status, outside the live region (#286 item 5).

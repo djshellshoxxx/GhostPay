@@ -1,6 +1,6 @@
 import { FRAGMENT_PREFIX, MAX_DECODED_BYTES, invoiceDigest, openFragment, type OpenFragmentResult, type ParsedInvoice } from '@ghostpay/invoice-schema';
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { BuiltPayment, Hex } from '@ghostpay/chain-adapters';
+import { grossForNet, routerSplit, type BuiltPayment, type Hex } from '@ghostpay/chain-adapters';
 import { bytesToHex } from '@noble/hashes/utils.js';
 import { TransactionStatusLine } from '../components/TransactionStatusLine';
 import { CopyButton, Field, Mono, Notice, downloadText } from '../components/Common';
@@ -439,11 +439,22 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
     [parsed, manifest, tick],
   );
   const chainId = parsed?.invoice.chainId;
+  // Seller receipt verification stays available on an opened, signature-valid fixed-token invoice even when expired,
+  // while ctx (and therefore Continue / Prepare / Pay / Approve) remains strictly blocked.
+  const receiptNetAmount = useMemo((): bigint | undefined => {
+    if (ctx !== undefined && ctx.review.invoice === parsed?.invoice) return ctx.request.netAmount;
+    if (parsed === undefined || review === undefined) return undefined;
+    if (!parsed.verification.signatureValid) return undefined;
+    if (review.blockerMessages.some((b) => b.key !== 'pay.review.invoiceExpired')) return undefined;
+    if (parsed.invoice.amountPolicy.mode !== 'fixed_token') return undefined;
+    const wanted = BigInt(parsed.invoice.amountPolicy.tokenAmount);
+    return routerSplit(parsed.invoice.feePolicy === 'payer_pays' ? grossForNet(wanted) : wanted).net;
+  }, [ctx, parsed, review]);
 
   // Build the payment request (amounts) as soon as the review has no blockers. The review is recomputed from the
   // latest invoice/manifest/clock every time (also when a delay ends), never from a stale closure.
-  const latest = useRef({ parsed, manifest, receiptTrustedKey, ctx, built, builtFor, builtForContext, result, resultForContext, fragment, wallet, settings: app.settings, session: app.session, receiptConsent, supportedOnly, keepContext, handedOff });
-  latest.current = { parsed, manifest, receiptTrustedKey, ctx, built, builtFor, builtForContext, result, resultForContext, fragment, wallet, settings: app.settings, session: app.session, receiptConsent, supportedOnly, keepContext, handedOff };
+  const latest = useRef({ parsed, manifest, receiptTrustedKey, ctx, receiptNetAmount, built, builtFor, builtForContext, result, resultForContext, fragment, wallet, settings: app.settings, session: app.session, receiptConsent, supportedOnly, keepContext, handedOff });
+  latest.current = { parsed, manifest, receiptTrustedKey, ctx, receiptNetAmount, built, builtFor, builtForContext, result, resultForContext, fragment, wallet, settings: app.settings, session: app.session, receiptConsent, supportedOnly, keepContext, handedOff };
   // A disconnected route cannot observe the wallet. Drop the private reopening capability when leaving checkout.
   useEffect(() => () => {
     const checkout = latest.current;
@@ -521,7 +532,7 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
   // One proof per completed result: rebuilding it on the periodic re-render changed its bytes, which closed the enlarged QR.
   const proofReceipt = useMemo(() => result === undefined || ctx === undefined || built === undefined
     ? undefined : buildReceipt(ctx, built, result, new Date(services.nowMs())), [ctx, built, result]);
-  const receiptScope = useMemo(() => ({ ctx, session: app.session }), [ctx, app.session]);
+  const receiptScope = useMemo(() => ({ parsed, receiptNetAmount, built, result, session: app.session }), [parsed, receiptNetAmount, built, result, app.session]);
   // #287 item 4: buildReceipt creates fresh display timestamps; proof-preview retention follows the original completed
   // payment and scope instead, so an ordinary rerender cannot restart its age.
   const proofSource = useMemo(() => ({ result, resultForContext, ctx, built, session: app.session, fragment }), [result, resultForContext, ctx, built, app.session, fragment]);
@@ -692,7 +703,7 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
 
   useEffect(() => {
     setBoundReceipt(undefined);
-  }, [ctx, built, result]);
+  }, [parsed, receiptNetAmount, built, result]);
 
   useEffect(() => {
     const onVis = (): void => {
@@ -792,12 +803,13 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
       return Promise.resolve(false);
     }
     const invoiceAtStart = parsed;
+    const netAmountAtStart = receiptNetAmount;
     const contextAtStart = ctx;
     const fragmentAtStart = fragment;
     const flowAtStart = flowRevision.current;
     if (latest.current.fragment !== fragmentAtStart || flowRevision.current !== flowAtStart) return Promise.resolve(false);
-    if (invoiceAtStart === undefined || contextAtStart === undefined) return Promise.resolve(false);
-    if (contextAtStart.review.invoice !== invoiceAtStart.invoice) {
+    if (invoiceAtStart === undefined || netAmountAtStart === undefined) return Promise.resolve(false);
+    if (contextAtStart !== undefined && contextAtStart.review.invoice !== invoiceAtStart.invoice) {
       setReceiptError({ key: 'pay.error.receiptUpdating' });
       return Promise.resolve(false);
     }
@@ -818,17 +830,19 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
         const receipt = parseVerifiedReceipt(text);
         const current = latest.current;
         if (receiptImportRevision.current !== importRevision || flowRevision.current !== flowAtStart || current.fragment !== fragmentAtStart || current.parsed !== invoiceAtStart) return false;
-        if (current.ctx?.review.invoice !== invoiceAtStart.invoice) throw new UserFacingError({ key: 'pay.error.receiptUpdating' });
+        if (current.receiptNetAmount !== netAmountAtStart || (current.ctx !== undefined && current.ctx.review.invoice !== invoiceAtStart.invoice)) {
+          throw new UserFacingError({ key: 'pay.error.receiptUpdating' });
+        }
         const binding = bindReceiptToInvoice(receipt, {
           invoiceDigest: `0x${bytesToHex(invoiceDigest(invoiceAtStart.invoice))}`,
           chainId: invoiceAtStart.invoice.chainId,
           asset: invoiceAtStart.invoice.token,
-          amountMinorUnits: current.ctx.request.netAmount.toString(),
+          amountMinorUnits: netAmountAtStart.toString(),
           invoiceSignerPublicKey: invoiceAtStart.invoice.signer,
           invoiceSignatureValid: invoiceAtStart.verification.signatureValid,
           ...(trustedKeyAtStart.trim() === '' ? {} : { trustedSignerPublicKey: trustedKeyAtStart }),
-          ...(current.result === undefined || current.resultForContext !== current.ctx ? {} : { txHash: current.result.hash }),
-          ...(current.built === undefined || current.builtFor !== invoiceAtStart.invoice || current.builtForContext !== current.ctx ? {} : { stealthAddress: current.built.preview.stealth }),
+          ...(current.result === undefined || current.ctx === undefined || current.resultForContext !== current.ctx ? {} : { txHash: current.result.hash }),
+          ...(current.built === undefined || current.ctx === undefined || current.builtFor !== invoiceAtStart.invoice || current.builtForContext !== current.ctx ? {} : { stealthAddress: current.built.preview.stealth }),
         });
         if (receiptImportRevision.current !== importRevision || flowRevision.current !== flowAtStart || latest.current.fragment !== fragmentAtStart || latest.current.parsed !== invoiceAtStart || latest.current.receiptTrustedKey !== trustedKeyAtStart) return false;
         if (!latest.current.receiptConsent) return false;
@@ -1448,7 +1462,7 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
           <dd>{t('pay.destinationNote')}</dd>
         </dl>
       )}
-      {ctx !== undefined && (
+      {receiptNetAmount !== undefined && (
         <section className="panel" aria-labelledby="seller-receipt-h">
           <h3 id="seller-receipt-h">{t('pay.receipt.heading')}</h3>
           <p className="hint">
@@ -1470,12 +1484,12 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
             <Field label={t('pay.receipt.keyLabel')} hint={t('pay.receipt.keyHint')}>
               {(id, describedBy) => <input aria-describedby={describedBy} id={id} className="mono" type="text" autoComplete="off" spellCheck={false} value={receiptTrustedKey} onChange={(event) => { setReceiptTrustedKey(event.target.value); setBoundReceipt(undefined); setReceiptError(undefined); }} placeholder="02… or 03…" />}
             </Field>
-            <button type="submit" className="btn" disabled={receiptBusy || ctx === undefined}>{receiptBusy ? t('pay.receipt.checking') : t('pay.receipt.check')}</button>
+            <button type="submit" className="btn" disabled={receiptBusy || receiptNetAmount === undefined}>{receiptBusy ? t('pay.receipt.checking') : t('pay.receipt.check')}</button>
           </form>
           <CameraImporter
             key={fragment ?? ''}
             label={t('pay.receipt.scanLabel')}
-            active={receiptConsent && ctx !== undefined}
+            active={receiptConsent && receiptNetAmount !== undefined}
             scopeKey={receiptScope}
             onInputChange={() => {
               receiptImportRevision.current += 1;

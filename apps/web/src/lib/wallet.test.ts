@@ -1,3 +1,4 @@
+import { ANNOUNCEMENT_TOPIC } from '@ghostpay/chain-adapters';
 import { describe, expect, it, vi } from 'vitest';
 import { MOCK_ACCOUNT, MockWallet } from '../test/mockWallet';
 import { UserFacingError } from './errors';
@@ -323,13 +324,19 @@ describe('pollReceipt', () => {
   it('returns success and reverted states', async () => {
     expect(await pollReceipt(rpc(() => receipt()), HASH as `0x${string}`, ROUTER, noSleep)).toEqual({ status: 'success', blockNumber: 16n });
     expect((await pollReceipt(rpc(() => receipt({ status: '0x0' })), HASH as `0x${string}`, ROUTER, noSleep))?.status).toBe('reverted');
-    expect((await pollReceipt(rpc(() => receipt({ to: null })), HASH as `0x${string}`, ROUTER, noSleep))?.status).toBe('success');
+    expect((await pollReceipt(rpc(() => receipt({ to: null })), HASH as `0x${string}`, undefined, noSleep))?.status).toBe('success');
   });
-  it('returns undefined if no receipt appears and errors on bad shapes', async () => {
+  it('returns undefined if no receipt appears and errors on bad shapes or destination mismatches', async () => {
     expect(await pollReceipt(rpc(() => null), HASH as `0x${string}`, ROUTER, noSleep, 2)).toBeUndefined();
     await expect(pollReceipt(rpc(() => 5), HASH as `0x${string}`, ROUTER, noSleep)).rejects.toThrow(/receipt shape/);
     await expect(pollReceipt(rpc(() => receipt({ status: 'x' })), HASH as `0x${string}`, ROUTER, noSleep)).rejects.toThrow(/receipt shape/);
     await expect(pollReceipt(rpc(() => receipt({ to: '0x2222222222222222222222222222222222222222' })), HASH as `0x${string}`, ROUTER, noSleep)).rejects.toThrow(SubmissionMismatchError);
+    await expect(pollReceipt(rpc(() => receipt({ to: null })), HASH as `0x${string}`, ROUTER, noSleep)).rejects.toMatchObject({ field: 'receipt destination' });
+    const withoutTo = receipt();
+    delete withoutTo['to'];
+    await expect(pollReceipt(rpc(() => withoutTo), HASH as `0x${string}`, ROUTER, noSleep)).rejects.toMatchObject({
+      translation: { key: 'error.wallet.yourRPCReturnedAnUnexpectedReceiptShape' },
+    });
   });
   it.each(['0x2', '0x3', '0xf', '0x10', '0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff'])(
     'rejects unsupported EIP-658 status %s without claiming a revert', async (status) => {
@@ -392,5 +399,84 @@ describe('pollReceipt', () => {
     expect(request).toHaveBeenCalledWith('eth_getTransactionReceipt', [HASH]);
     expect(sleep).toHaveBeenCalledTimes(2);
     expect(sleep).toHaveBeenCalledWith(2000);
+  });
+  it('checks receipt.from against expectedFrom and rejects malformed sender', async () => {
+    const FROM = '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' as const;
+    const OTHER = '0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb' as const;
+    expect(await pollReceipt(rpc(() => receipt({ from: FROM.toUpperCase().replace('0X', '0x') })), HASH as `0x${string}`, ROUTER, noSleep, 1, { expectedFrom: FROM })).toEqual({ status: 'success', blockNumber: 16n });
+    await expect(pollReceipt(rpc(() => receipt({ from: OTHER })), HASH as `0x${string}`, ROUTER, noSleep, 1, { expectedFrom: FROM })).rejects.toMatchObject({ field: 'sender' });
+    await expect(pollReceipt(rpc(() => receipt({ from: 'not-an-address' })), HASH as `0x${string}`, ROUTER, noSleep, 1)).rejects.toMatchObject({
+      translation: { key: 'error.wallet.yourRPCReturnedAnUnexpectedReceiptShape' },
+    });
+  });
+  it('verifies receipt.blockHash against eth_getBlockByNumber when supported and rejects mismatches', async () => {
+    const BLOCK_HASH = `0x${'12'.repeat(32)}`;
+    const OTHER_HASH = `0x${'34'.repeat(32)}`;
+    const withBlock = (blockAnswer: () => unknown) => ({
+      request: vi.fn((method: string) => {
+        if (method === 'eth_getTransactionReceipt') return Promise.resolve(receipt({ blockHash: BLOCK_HASH }));
+        if (method === 'eth_getBlockByNumber') return Promise.resolve(blockAnswer());
+        throw new Error(`unexpected ${method}`);
+      }),
+    });
+
+    const okRpc = withBlock(() => ({ number: '0x10', hash: BLOCK_HASH.toUpperCase().replace('0X', '0x') }));
+    expect(await pollReceipt(okRpc, HASH as `0x${string}`, ROUTER, noSleep, 1)).toEqual({ status: 'success', blockNumber: 16n });
+    expect(okRpc.request).toHaveBeenCalledWith('eth_getBlockByNumber', ['0x10', false]);
+
+    await expect(pollReceipt(withBlock(() => ({ number: '0x10', hash: OTHER_HASH })), HASH as `0x${string}`, ROUTER, noSleep, 1)).rejects.toMatchObject({
+      translation: { key: 'error.wallet.yourRPCReturnedAnUnexpectedReceiptShape' },
+    });
+    await expect(pollReceipt(withBlock(() => ({ number: '0x11', hash: BLOCK_HASH })), HASH as `0x${string}`, ROUTER, noSleep, 1)).rejects.toMatchObject({
+      translation: { key: 'error.wallet.yourRPCReturnedAnUnexpectedReceiptShape' },
+    });
+    await expect(pollReceipt(withBlock(() => Promise.reject(Object.assign(new Error('Method not found'), { code: -32601 }))), HASH as `0x${string}`, ROUTER, noSleep, 1)).resolves.toEqual({ status: 'success', blockNumber: 16n });
+    await expect(pollReceipt(withBlock(() => null), HASH as `0x${string}`, ROUTER, noSleep, 1)).resolves.toEqual({ status: 'success', blockNumber: 16n });
+    await expect(pollReceipt(withBlock(() => Promise.reject(new Error('rpc connection dropped'))), HASH as `0x${string}`, ROUTER, noSleep, 1)).rejects.toThrow('rpc connection dropped');
+    await expect(pollReceipt(rpc(() => receipt({ blockHash: 'bad' })), HASH as `0x${string}`, ROUTER, noSleep, 1)).rejects.toMatchObject({
+      translation: { key: 'error.wallet.yourRPCReturnedAnUnexpectedReceiptShape' },
+    });
+  });
+  it('verifies ERC-5564 Announcement logs on successful payment receipts when logs are included', async () => {
+    const ANNOUNCER = '0xcccccccccccccccccccccccccccccccccccccccc' as const;
+    const STEALTH = '0xdddddddddddddddddddddddddddddddddddddddd' as const;
+    const OTHER = '0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee' as const;
+    const BLOCK_HASH = `0x${'12'.repeat(32)}`;
+    const topicAddr = (a: string): string => `0x${'0'.repeat(24)}${a.slice(2).toLowerCase()}`;
+    const validLog = (patch: Record<string, unknown> = {}): Record<string, unknown> => ({
+      address: ANNOUNCER,
+      topics: [ANNOUNCEMENT_TOPIC, `0x${'0'.repeat(63)}1`, topicAddr(STEALTH), topicAddr(ROUTER)],
+      transactionHash: HASH,
+      blockHash: BLOCK_HASH,
+      removed: false,
+      ...patch,
+    });
+    const opts = { expectedAnnouncer: ANNOUNCER, expectedStealth: STEALTH };
+    const rpcWith = (patch: Record<string, unknown>) => ({
+      request: (method: string) => {
+        if (method === 'eth_getTransactionReceipt') return Promise.resolve(receipt({ blockHash: BLOCK_HASH, ...patch }));
+        if (method === 'eth_getBlockByNumber') return Promise.resolve({ number: '0x10', hash: BLOCK_HASH });
+        throw new Error(`unexpected ${method}`);
+      },
+    });
+
+    await expect(pollReceipt(rpcWith({ logs: [validLog()] }), HASH as `0x${string}`, ROUTER, noSleep, 1, opts)).resolves.toEqual({ status: 'success', blockNumber: 16n });
+    await expect(pollReceipt(rpcWith({}), HASH as `0x${string}`, ROUTER, noSleep, 1, opts)).resolves.toEqual({ status: 'success', blockNumber: 16n });
+    await expect(pollReceipt(rpcWith({ status: '0x0', logs: [] }), HASH as `0x${string}`, ROUTER, noSleep, 1, opts)).resolves.toEqual({ status: 'reverted', blockNumber: 16n });
+
+    for (const badLogs of [
+      [],
+      'not-an-array',
+      [validLog({ removed: true })],
+      [validLog({ address: OTHER })],
+      [validLog({ topics: [ANNOUNCEMENT_TOPIC, `0x${'0'.repeat(63)}1`, topicAddr(OTHER), topicAddr(ROUTER)] })],
+      [validLog({ topics: [ANNOUNCEMENT_TOPIC, `0x${'0'.repeat(63)}1`, topicAddr(STEALTH), topicAddr(OTHER)] })],
+      [validLog({ transactionHash: `0x${'1'.repeat(64)}` })],
+      [validLog({ blockHash: `0x${'2'.repeat(64)}` })],
+    ]) {
+      await expect(pollReceipt(rpcWith({ logs: badLogs }), HASH as `0x${string}`, ROUTER, noSleep, 1, opts)).rejects.toMatchObject({
+        translation: { key: 'error.wallet.yourRPCReturnedAnUnexpectedReceiptShape' },
+      });
+    }
   });
 });

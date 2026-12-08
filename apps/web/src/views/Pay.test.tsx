@@ -461,6 +461,49 @@ describe('Pay: invoice reading and review', () => {
     expect(await screen.findByText('This invoice has expired.')).toBeTruthy();
   });
 
+  it('allows verifying a matching seller receipt on an expired signature-valid invoice while keeping payment blocked', async () => {
+    const { parsed, fragment } = await makeParsed();
+    const fields = {
+      invoiceDigest: `0x${bytesToHex(invoiceDigest(parsed.invoice))}`,
+      chainId: parsed.invoice.chainId,
+      txHash: `0x${'a'.repeat(64)}`,
+      stealthAddress: `0x${'b'.repeat(40)}`,
+      asset: parsed.invoice.token,
+      amountMinorUnits: '99750000',
+      issuedAt: NOW,
+    };
+    const matching = withSessionSecrets((secrets) => signReceipt(fields, secrets.signingKey));
+    const wrongDigest = withSessionSecrets((secrets) => signReceipt({ ...fields, invoiceDigest: `0x${'e'.repeat(64)}` }, secrets.signingKey));
+    const user = openWith(fragment, makeServices({ loadManifest: loaded(84532), createRpc: readBackRpc(), nowMs: () => (NOW + 48 * 3600) * 1000 }));
+    expect(await screen.findByText('This invoice has expired.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Prepare|Approve|Send payment/i })).toBeNull();
+    const continueBtn = screen.queryByRole('button', { name: 'Continue' });
+    if (continueBtn !== null) expect((continueBtn as HTMLButtonElement).disabled).toBe(true);
+
+    await user.click(screen.getByLabelText('I consent to opening private receipt details on this screen.'));
+    const upload = screen.getByLabelText('Signed seller receipt JSON');
+    await user.upload(upload, new File([receiptJson(wrongDigest)], 'wrong.json', { type: 'application/json' }));
+    await user.click(screen.getByRole('button', { name: 'Check receipt against this invoice' }));
+    expect(await screen.findByText('Receipt not accepted')).toBeTruthy();
+
+    await user.upload(upload, new File([receiptJson(matching)], 'matching.json', { type: 'application/json' }));
+    await user.click(screen.getByRole('button', { name: 'Check receipt against this invoice' }));
+    expect(await screen.findByText('Receipt matches this invoice')).toBeTruthy();
+    expect(screen.getByText(/The signature matches the valid invoice-signing key/)).toBeTruthy();
+  });
+
+  it('does not allow seller receipt verification on an expired invoice with an invalid signature', async () => {
+    const { fragment } = await makeParsed();
+    const dot = fragment.indexOf('.');
+    const env = JSON.parse(new TextDecoder().decode(decodeBase64Url(fragment.slice(dot + 1)))) as { sig: string; [k: string]: unknown };
+    env.sig = `${env.sig.slice(0, -1)}${env.sig.endsWith('a') ? 'b' : 'a'}`;
+    const tampered = `${fragment.slice(0, dot + 1)}${encodeBase64Url(utf8ToBytes(canonicalize(env)))}`;
+    openWith(tampered, makeServices({ loadManifest: loaded(84532), createRpc: readBackRpc(), nowMs: () => (NOW + 48 * 3600) * 1000 }));
+    expect(await screen.findByText('This invoice has expired.')).toBeTruthy();
+    expect(screen.queryByLabelText('Signed seller receipt JSON')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Check receipt against this invoice' })).toBeNull();
+  });
+
   it('shows the no-feed message for fiat-priced invoices', async () => {
     // OP Sepolia has no registered feed (Base Sepolia gained ETH/USD and USDC/USD from the saved Chainlink evidence).
     const { fragment } = await makeParsed({ amountMode: 'fiat_quote', chainId: 11155420, token: '0x5fd84259d66cd46123540766be93dfe6d43130d7' });
