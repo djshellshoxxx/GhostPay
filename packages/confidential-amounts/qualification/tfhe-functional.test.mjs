@@ -344,3 +344,75 @@ test('functional: duration-seconds budget cutoff produces incomplete status and 
   assert.ok(res.receipt.node.completedRounds < 5);
   assert.throws(() => verifyReceiptFile(join(dir, 'tfhe-local.json'), { allowDirty: true }), QualificationError);
 });
+
+test('functional: SIGTERM interrupts synchronous microtask-only engines instead of starving signal delivery', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'p13-func-syncsig-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+
+  const helper = join(dir, 'sync-sig-helper.mjs');
+  const runnerUrl = new URL('./tfhe-runner.mjs', import.meta.url).href;
+  const provUrl = new URL('./tfhe-provenance.mjs', import.meta.url).href;
+  writeFileSync(
+    helper,
+    `
+import { parseRunnerArgs, runTfheQualification } from ${JSON.stringify(runnerUrl)};
+import { PINNED_WASM } from ${JSON.stringify(provUrl)};
+const busyWait = (ms) => { const end = Date.now() + ms; while (Date.now() < end) {} };
+const opts = parseRunnerArgs(process.argv.slice(2));
+const engineFactory = async () => ({
+  tfheDir: '/fake', wasmPath: '/fake/w', wasmBytes: Buffer.alloc(8), wasmMeta: { ...PINNED_WASM, verified: true },
+  crsBytes: Buffer.from('crs'), pkBytes: Buffer.from('pk'),
+  setup: { status: 'passed', wasmInitMs: 1, localKeygenMs: 1, localServerKeyMs: 1, crsSource: 'generated', crsLoadOrGenerateMs: 1, crsSha256: 'd'.repeat(64), sizes: { publicKey: 1, crs: 3, provenList: null } },
+  encryptProve(v) { busyWait(90); return Buffer.from('proof:' + v.toString()); },
+  verifyDecrypt(b) { busyWait(90); return BigInt(Buffer.from(b).toString('utf8').slice(6)); },
+  runNegativeSuite({ seed }) {
+    const out = {};
+    for (const k of ['wrongUser', 'wrongContract', 'wrongChain', 'tamperedProof', 'truncated', 'wrongPublicKey']) {
+      out[k] = { testId: 'neg-' + seed.slice(0, 8) + '-' + k, status: 'passed', expectedRefusal: true, refused: true, durationMs: 1, diagnostic: 'ok' };
+    }
+    out.kindIsUint64 = { testId: 'neg-' + seed.slice(0, 8) + '-kindIsUint64', status: 'passed', expectedRefusal: false, refused: false, durationMs: 1, diagnostic: null };
+    return out;
+  },
+});
+const res = await runTfheQualification(opts, { repoRoot: ${JSON.stringify(REPO_ROOT)}, engineFactory });
+process.exit(res.exitCode);
+`,
+  );
+
+  const outSub = join(dir, 'run-out');
+  const child = spawn(
+    process.execPath,
+    [helper, outSub, '--runs', '4', '--seed', '11223344556677889900aabbccddeeff', '--allow-dirty'],
+    { stdio: 'pipe' },
+  );
+
+  await new Promise((resolveWait, rejectWait) => {
+    const deadline = Date.now() + 8000;
+    const poll = setInterval(() => {
+      try {
+        const ckptFile = join(outSub, 'tfhe-checkpoint.json');
+        if (existsSync(ckptFile)) {
+          const parsed = JSON.parse(readFileSync(ckptFile, 'utf8'));
+          if ((parsed.node?.completedRounds ?? 0) >= 1) {
+            clearInterval(poll);
+            child.kill('SIGTERM');
+            resolveWait();
+          }
+        }
+      } catch {
+        // Retry across rename window
+      }
+      if (Date.now() > deadline) {
+        clearInterval(poll);
+        child.kill('SIGKILL');
+        rejectWait(new Error('timed out waiting for round 1 checkpoint'));
+      }
+    }, 15);
+  });
+
+  const code = await new Promise((resolveExit) => child.on('exit', (c) => resolveExit(c)));
+  assert.equal(code, 143);
+  const rec = JSON.parse(readFileSync(join(outSub, 'tfhe-local.json'), 'utf8'));
+  assert.equal(rec.status, 'interrupted');
+  assert.ok(rec.node.completedRounds >= 1 && rec.node.completedRounds < 4, `unexpected rounds=${rec.node.completedRounds}`);
+});

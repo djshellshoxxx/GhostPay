@@ -33,6 +33,7 @@ import { formatSummaryMarkdown, generateSummary } from './tfhe-summary.mjs';
 const DEFAULT_REPO_ROOT = resolve(fileURLToPath(new URL('../../..', import.meta.url)));
 const LIMIT = 1n << 32n;
 const ALLOWED_CRS_BITS = new Set([64, 128, 256, 512, 1024, 2048]);
+const yieldForSignals = () => new Promise((resolveYield) => setTimeout(resolveYield, 25));
 
 export function classifyU64Value(v) {
   if (v === 0n) return 'boundary-0';
@@ -221,7 +222,7 @@ export async function createRealTfheEngine({ repoRoot = DEFAULT_REPO_ROOT, outDi
     return proven.safe_serialize(LIMIT);
   };
 
-  const runNegativeSuite = ({ sampleProofBytes, sampleMeta, seed, onCheck }) => {
+  const runNegativeSuite = async ({ sampleProofBytes, sampleMeta, seed, onCheck, signalCheck = null }) => {
     const contract = sampleMeta.subarray(0, 20);
     const user = sampleMeta.subarray(20, 40);
     const acl = sampleMeta.subarray(40, 60);
@@ -282,6 +283,8 @@ export async function createRealTfheEngine({ repoRoot = DEFAULT_REPO_ROOT, outDi
 
     const checks = {};
     for (const [name, expectedRefusal, fn] of specs) {
+      await yieldForSignals();
+      if (signalCheck?.()) return checks;
       const t0 = performance.now();
       const res = refusedWithDiagnostic(fn, { repoRoot });
       const check = {
@@ -296,6 +299,8 @@ export async function createRealTfheEngine({ repoRoot = DEFAULT_REPO_ROOT, outDi
       onCheck?.(name, check);
     }
 
+    await yieldForSignals();
+    if (signalCheck?.()) return checks;
     const tKind = performance.now();
     let isUint64 = false;
     let kindDiag = null;
@@ -563,6 +568,7 @@ export async function runTfheQualification(
         );
       } else {
         for (const roundIndex of missingIndices) {
+          await yieldForSignals();
           if (budgetExceeded()) break;
           const value = deriveU64(seed, roundIndex);
           const meta = deriveMetadata(seed, `node-round-${roundIndex}`, 11155111);
@@ -574,6 +580,11 @@ export async function runTfheQualification(
               signalCheck: () => interruptedSignal !== null,
             });
             const encryptProveMs = ms(tEnc);
+            await yieldForSignals();
+            if (budgetExceeded()) {
+              if (interruptedSignal) break;
+              break;
+            }
             const tVer = performance.now();
             const decrypted = await engine.verifyDecrypt(proofBytes, meta, { roundIndex });
             const verifyExpandDecryptMs = ms(tVer);
@@ -591,6 +602,7 @@ export async function runTfheQualification(
               workerId: 0,
               error: null,
             });
+            await yieldForSignals();
           } catch (err) {
             recordRound({
               roundIndex,
@@ -609,6 +621,7 @@ export async function runTfheQualification(
       }
     }
 
+    await yieldForSignals();
     receipt.node.rssPeakMB = Math.max(rssPeakMB, Math.round(process.memoryUsage().rss / 1e6));
     const budgetStop = budgetExceeded();
     if (interruptedSignal || budgetStop === 'interrupted') {
@@ -656,19 +669,25 @@ export async function runTfheQualification(
         receipt.setup.sizes.provenList = sampleProofBytes.length;
       }
 
-      const checks = await engine.runNegativeSuite({
-        sampleProofBytes,
-        sampleMeta,
-        seed,
-        onCheck: (name, check) => {
-          receipt.negative.checks[name] = check;
+      await yieldForSignals();
+      if (!interruptedSignal) {
+        const checks = await engine.runNegativeSuite({
+          sampleProofBytes,
+          sampleMeta,
+          seed,
+          signalCheck: () => interruptedSignal !== null,
+          onCheck: (name, check) => {
+            receipt.negative.checks[name] = check;
+            ckptMgr.save(receipt);
+          },
+        });
+        if (!interruptedSignal) {
+          receipt.negative.checks = checks;
+          const negAllPass = Object.values(checks).every((c) => c.status === 'passed' && c.refused === c.expectedRefusal);
+          receipt.negative.status = negAllPass ? 'passed' : 'failed';
           ckptMgr.save(receipt);
-        },
-      });
-      receipt.negative.checks = checks;
-      const negAllPass = Object.values(checks).every((c) => c.status === 'passed' && c.refused === c.expectedRefusal);
-      receipt.negative.status = negAllPass ? 'passed' : 'failed';
-      ckptMgr.save(receipt);
+        }
+      }
 
       for (const browserName of opts.browsers) {
         if (interruptedSignal) break;
