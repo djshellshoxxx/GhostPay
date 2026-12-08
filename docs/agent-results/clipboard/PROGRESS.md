@@ -14,4 +14,5 @@ Already merged (#553, #668, #687): opt-in Off/30/60 s auto-clear, match-only cle
 - [x] D1 failing tests then fix (`39345768`)
 - [x] typecheck, lint, full web unit suite (`fa4a7233`; hosted CI 42/42 pass)
 - [x] independent review -> D2 fix, unit red->green, 3-browser e2e, typecheck/lint (current commit)
-- [ ] independent re-approval, hosted CI on D2 head, merge decision
+- [x] independent re-approval of `c5f5a126`, hosted CI green (41 pass, 4 skipping), owner authorized merge
+- [x] merged via PR #874, merge commit `3e4c0f77ed5d38ca5cb0a9a8969b6fc008ed2529` (2026-12-08 22:18 UTC)
