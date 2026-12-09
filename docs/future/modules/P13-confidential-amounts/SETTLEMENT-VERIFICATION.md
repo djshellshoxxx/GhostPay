@@ -428,8 +428,10 @@ vs `cancelled`, `released` holding a tx vs `cancelled` or `reviewed`, or a `rele
 record that names a broadcast: since P13-45 the store refuses an update to `reverted` without a tx hash, and a record
 imported from an older backup that lacks one also compares as `manual-review`). The function first decodes the entry
 like a stored one and checks the record state, so a malformed entry or a value that is not a P13 state throws
-`P13_RECORD_INVALID`. No single registry write from a consistent pair is classified `manual-review`. Two registry
-writes with no record catch-up can be, deliberately: `(bound, authorized)` (`markSubmitted` then `bindEvidence` before
+`P13_RECORD_INVALID`. A registry write that detects a conflict (another tx hash, a hash on a `locked` entry or a
+tx-less `released` one, a re-included tx whose invoice another record holds) moves the entry to the `manual-review`
+phase on purpose. Apart from those, no single registry write from a consistent pair is classified `manual-review`: the
+record is at most one write behind. Two registry writes with no record catch-up can be, deliberately: `(bound, authorized)` (`markSubmitted` then `bindEvidence` before
 the record writes `submitted`) and `(submitted, reverted)` (`released -> bound -> release(reorged)`); longer lags such
 as `(submitted, reviewed)` are `manual-review` too. Nothing is repaired automatically:
 

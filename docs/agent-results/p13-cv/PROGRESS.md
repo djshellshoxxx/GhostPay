@@ -214,8 +214,15 @@ scan-secrets and package-map logs were older than round 5; both reran clean at `
 main merge.
 
 Main merge `dbd8e709a` (origin/main `608fad6f8`, #888): `ACTIVE_WORK.md` keeps both entries, `DEVIATIONS.md` holds
-P13-32 and P13-53 once each. At `dbd8e709a`: typecheck 0, lint 0, `npm test` 78 vitest files / 2178 tests pass, 0
-skipped, coverage 99.6/97.62/100/99.96; package map current; scan-secrets OK; action pins OK.
+P13-32 and P13-53 once each (the P13 number re-check that DEVIATIONS asks for after #888 is clean). At `dbd8e709a`:
+typecheck 0, lint 0, `npm test` 83 node tests (main's #888 added the TFHE qualification tests) + 78 vitest files /
+2178 tests pass, 0 skipped, coverage 99.6/97.62/100/99.96; package map current; scan-secrets OK; action pins OK.
+
+Coordinator delta review (`wf_08573163-307`; merge, test/spec and claims lenses, `fable` alias reviewers, refuting
+verifiers): the merge changes only the two resolved docs relative to both parents; TS-1 (minor): the new spec sentence
+said no single registry write is `manual-review`, but a write that detects a conflict moves the entry to the
+`manual-review` phase on purpose; spec and test comment qualified. Package with the new lag test: 83 node tests + 78
+vitest files / 2180 tests pass, 0 skipped, coverage 99.6/97.62/100/99.96.
 
 Integration lock: `automation/ghostpay-integration-lock` generation 81 (`codex-ghostpay-f483cf413900`, heartbeat
 2026-12-04T07:10:54Z, expired 2026-12-04T08:40:54Z) was not touched or taken over. Main merges today (#895, #905,

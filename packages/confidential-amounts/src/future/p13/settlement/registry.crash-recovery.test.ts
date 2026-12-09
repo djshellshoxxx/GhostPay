@@ -458,7 +458,8 @@ describe('classification coverage', () => {
 });
 
 describe('two registry writes with no record catch-up are deliberate manual-review lags', () => {
-  // One registry write from a consistent pair is never manual-review (see "classification coverage"); two can be.
+  // Apart from writes that detect a conflict and move the entry to the manual-review phase, one registry write from a
+  // consistent pair is never manual-review (see "classification coverage"); two can be.
   it('markSubmitted then bindEvidence while the record still says authorized: (bound, authorized) is manual-review', async () => {
     const env = await newEnv();
     await runUntil(env, FLOWS[0]?.steps ?? [], 2);
