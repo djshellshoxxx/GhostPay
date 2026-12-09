@@ -45,3 +45,10 @@ Mission: financial correctness, safety and qualification of `@ghostpay/amount-bl
 Running: workflow `wf_6da93fd0-61f` (differential, fuzz, partial-stress, requirements). Next: integrate worker files, repair any confirmed defect (failing regression first), independent review, final QA.
 
 To resume in a new session: `git fetch origin nodata/modest-goodall-pci2ph && git checkout nodata/modest-goodall-pci2ph`, `npm ci --ignore-scripts && npm run build:libs`, install Foundry v1.8.5 (SHA-256 above), `cd packages/contracts && forge build`, then `cd packages/amount-blur && ANVIL_BIN=$(command -v anvil) REQUIRE_ANVIL=1 npx vitest run`.
+
+## Coordination with PR #912 (GP-ANTIGRAVITY-PARALLEL)
+
+- Prior claim: GP-ANTIGRAVITY-PARALLEL claimed AMTSHAPE in a comment on #907 at 05:43Z and opened draft #912 (`feat/amount-blur-qualification-and-hardening`, head `db43a099`, base `b40f2eca`) at 06:10Z. This mission's 06:00Z preflight read the #907 body and the open-PR file lists, not #907 comments, so it missed the claim. #912 predates this claim.
+- On #913 (06:37Z) the other orchestrator paused #912 and offered reuse. To avoid two competing implementations, this branch will merge #912's head and keep only work #912 does not cover. No push to #912's branch.
+- Overlap at `db43a099`: #912 already fixes the D1 (options snapshot), D2c (typed field checks) and D3 (`remainingAfter` checks) classes, with `readProp`/`guardRead`. Not in #912: D2a (ids repeating ignoring case), D2b (unbounded id length), D4 (address/key format, so `0x` variants cannot evade AB-S7). Those three are re-applied on #912's structure.
+- The integration coordinator chooses the merge order. If #912 lands first, #913 reduces to its own delta. If #913 lands, it carries #912's commits unchanged.
