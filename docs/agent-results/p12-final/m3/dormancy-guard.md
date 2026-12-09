@@ -35,3 +35,22 @@ app; the dist test 5 still guards shipped output). Self-test gains a cross-check
 - The dist test (5) did NOT run: `apps/web/dist` does not exist in either tree. Skip is not a pass; run after `npm run build -w @ghostpay/web`.
 - Static regex scan: does not catch computed or template-literal specifiers (`import(x + '...')`, so `scripts/p12-final/fuzz/c5-sd-envelope.mjs` is covered only by the exemption), triple-slash references or tsconfig `paths` aliases; only vite config is checked for aliasing.
 - Lint: `npx eslint --config eslint.config.js` exits 0 but reports the file as ignored (scripts/tests is in the repo ignore list); `--no-ignore` gives a TS project-service parse error, not a rule violation.
+
+### M5 R4-03 hardening (2026-12-09)
+Review R4-03 (low, confirmed) showed further gaps: only `apps|packages|scripts` were scanned (`examples/` already imports
+`@ghostpay/*`), literal forms used in apps/web were missed (backtick `import()`, `new Worker(new URL(.., import.meta.url))`,
+`import.meta.glob`), and the `scripts/p12-final/` prefix exemption was too wide. Changes in `scripts/tests/p12-dormancy.test.mjs`:
+- scans every tracked source (`.js/.mjs/.cjs/.ts/.tsx/.jsx/.vue/.svelte/.html`) outside `packages/selective-disclosure`, with sanity
+  asserts that `apps/`, `packages/`, `scripts/` and `examples/` are all seen;
+- adds literal template `import()`/`require()`, `new URL(..., import.meta.url)`, `import.meta.glob` (single or array, `!` negation),
+  HTML `<script src>`, triple-slash `path`/`types` references, root-absolute `/packages/selective-disclosure/...` paths, and
+  `bundleDependencies`/`bundledDependencies`;
+- exemptions are now file-level (`QA_EXEMPT_FILES`: `scripts/p12-final/browser/sd-harness-entry.mjs`,
+  `scripts/p12-final/fuzz/c5-sd-envelope.mjs`) and must be tracked (stale-exemption assert on the own tree);
+- the self-test asserts exactly one offender per synthetic case (18 offenders, including `scripts/p12-final/other.mjs` to prove the
+  exemption is narrow) and that real-world benign Worker/glob/HTML forms stay clean.
+
+Results: branch 5 pass / 0 fail / 0 skip (0.37 s); `.p12f-wt/831` (dff0ddc7) and `.p12f-wt/873` (080d22b3) 4 pass / 1 skip (no web dist).
+Red path in a scratch `git clone --shared` with a staged `examples/zz/a.mjs` using `new Worker(new URL('../../packages/selective-disclosure/...', import.meta.url))`:
+test 1 fails naming that file. Remaining limits: runtime-computed specifiers, tsconfig `paths`; the dist test still skips in the rest-0 CI
+job (no web build), see the e2e bundle check below once added.
