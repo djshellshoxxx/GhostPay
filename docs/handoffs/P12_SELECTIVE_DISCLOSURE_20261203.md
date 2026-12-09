@@ -88,3 +88,39 @@ open when the replay store clock runs ahead of `nowSec`, and let a prover pin st
 the follow-up commit removes `expiresAt` from the bound so such cases fail closed (`indeterminate`). Still open, and blockers before any mounting: L1 (secrets as raw `Uint8Array`
 instead of SecretBox/SecretScalar), L2 (an export guard for stealth receipts), and I4 (do not expose the injectable
 RNG to app callers).
+
+## Pre-mount hardening (L1, L2, I4)
+
+Done in the package, still dormant (no app imports it): L1 secrets are `SecretBox` (`@ghostpay/secret-box` 0.1.0
+dependency, tsconfig path and vitest alias added); L2 `src/exportGuard.ts` plus required
+`acknowledgeSpendKeyExposureRisk: true` and `registry` on `createStealthReceipt`, which is now async and records
+before returning; I4 `rng`/`aux` removed from the public API, `proveDleq` no longer exported, internal seams
+unexported. Details: `docs/DESIGN.md` section 7, `docs/REVIEW_LOG.md` R-D. Remaining before any mount: the app must
+call `reserveStealthKeyExport` in F05/export with a durable, atomic registry (not done, out of scope here), and
+`bigint` secret temporaries cannot be wiped.
+
+R-D2 (independent review of `6d44d268`) found the first L2 guard keyed by chain (cross-chain bypass, medium), racy
+(check-then-record) and one-directional. Repaired: address-only key with case normalization, atomic two-way marks
+(`markIssued`/`markExported`), `RECEIPT_BLOCKED` when the key was exported first. Tests cover both orders and a race. Re-review of the repair: resolved; open
+app-side residuals before mounting are per-device marks (restore/eviction), backfilling existing `apps/web`
+per-payment exports, and permanent reservations (DESIGN section 7).
+
+## Verified at `787fab7b3f1a9d7f114e33b5bdeaff1062322c3f` (2026-12-03, this container, Node 22.23.5)
+
+This block supersedes the lead note's "Still open ... L1, L2, I4": all three are resolved in the package (lead review
+of `1a9eb877..ddc405c1`: no blocking findings); only the app-side residuals in DESIGN section 7 remain, plus the
+known L1 residual that `bigint` secret temporaries cannot be wiped.
+
+In `packages/selective-disclosure`:
+- `npx tsc -p tsconfig.json --noEmit`: clean.
+- `npx eslint --config ../../eslint.config.js src`: clean.
+- `npx vitest run --coverage`: 12 files, 331/331 passed. Coverage 96.97 stmt / 96.58 branch / 99.23 func / 98.82
+  line; thresholds 95/90/95/95 unchanged.
+- Race test mutation check: forcing receipt-first order makes it fail (1 failed / 14 passed), as intended.
+
+Repository level:
+- `node scripts/agent/package-map.mjs --check`: current.
+- `bash scripts/scan-secrets.sh`: OK.
+- Dormancy grep: no file outside the package imports `@ghostpay/selective-disclosure`.
+
+Not run: the full monorepo suite (hosted CI is the gate) and any human audit.
