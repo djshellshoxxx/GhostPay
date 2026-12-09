@@ -399,8 +399,8 @@ Spec: `docs/future/modules/P13-confidential-amounts/SPEC.md`; record: `.../IMPLE
   the key-pin `origins` are deep-frozen (SA-03); pinned digests are unchanged. (3) `createZamaSdkPort` refuses
   `moduleVersions` other than the `ZAMA_SDK_PROVENANCE` WASM pins with `INVALID_INPUT` before loading the SDK (SA-05).
   (4) New NOT-protected copy key `CT_NP_FEE_RECIPIENT` (spec R-4); `CT_NP_DECRYPTORS` and `CT_HIDES_AMOUNT_ONLY` name
-  the fee recipient (SA-06). The router NatSpec still states the epoch sum without the single-payment residual: it is a
-  contract file and needs separate approval. (5) `findForbiddenWording` normalises (NFKC, format characters removed),
+  the fee recipient (SA-06). The router NatSpec now states the single-payment residual too (comment only, approved by the
+  owner 2026-12-09; no logic change). (5) `findForbiddenWording` normalises (NFKC, format characters removed),
   bans derived forms (`anonym*`, `untraceab*`, `unlinkab*`, `private*`, `mix*`, `encrypted-amount`) and reports any
   non-ASCII character other than typographic punctuation (SB-02, QA-01). `hosted` is still not banned: the relayer
   disclosure uses it; owner decision.
@@ -416,7 +416,9 @@ Spec: `docs/future/modules/P13-confidential-amounts/SPEC.md`; record: `.../IMPLE
   the claim is left in place (FZ-01). This narrows but does not close the race. If the salt key is deleted from outside
   the app while two fresh tabs claim, the second tab's check of existing claims can be out of date, and both records
   can commit one hash (`salt-removal-race`, case 866 of 100,000). The "lost salt fails closed" rule of P13-46 holds only
-  for a store that already holds the salt. A deleted claim key is still the documented P13-45 storage-loss residual
+  for a store that already holds the salt. Owner decision 2026-12-09: accepted as a residual for now and tracked as a
+  blocker before settlement activation. It must be closed together with the settlement verification work (#901) and the
+  external monotonic store (P13-7 / D6), not by a claim-format change made here. A deleted claim key is still the documented P13-45 storage-loss residual
   (`residual.audit-FZ-01.test.ts`). (4) Only states with a possible effect may record a transaction hash: `update`
   refuses with `P13_TRANSITION`, and `importBackup` counts such an entry as a conflict and never claims it (SB-01).
   Stored records of the old shape still load.
