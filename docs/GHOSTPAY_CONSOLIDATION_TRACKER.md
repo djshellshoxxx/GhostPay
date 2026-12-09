@@ -241,8 +241,17 @@ Pages artifact.
 5. Refresh `OPEN_PR_CLASSIFICATION.tsv`. It is pinned at `32ae3977`, and many class J/C rows have merged since.
 
 **Not claimed by this worker:**
-- Source-level dormancy of product code embedded in core modules.
-- Shared-core retention review.
+- Source-level dormancy of product code embedded in core modules. *Update 2026-12-02 (draft PR, branch
+  `audit/core-privacy-retention-20261202`, base `0934ea09`):* inventoried and gated in
+  [stopped-product-dormancy.md](privacy/stopped-product-dormancy.md). No stopped-product route is reachable in lean.
+  Two Low containment findings are fixed there: GhostID copy shipped in lean catalogs, and `.env` activation flags
+  were accepted by the lean build. An emitted-site content scan now guards the Pages build. Evidence:
+  [handoff](handoffs/CORE_PRIVACY_RETENTION_20261202.md).
+- Shared-core retention review. *Update 2026-12-02 (same PR):* 26 mechanisms recorded in
+  [CORE_PRIVACY_RETENTION.md](privacy/CORE_PRIVACY_RETENTION.md) and its JSON manifest, with 24 verified and 2 partial
+  (Tor Browser acceptance, lean tag-vault backup). The address-reuse notice render gap was closed in the same PR with
+  render tests. Each row is checked by
+  `scripts/release/verify-core-privacy-retention.mjs`. AI-assisted, not an audit.
 - Physical-device and real-Tor testing.
 
 ## 8b. Owner decisions applied (2026-11-26, main `194e225c`)
