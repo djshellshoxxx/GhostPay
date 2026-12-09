@@ -19,6 +19,7 @@ import { CT1_MANIFEST, type CtManifest } from '../manifest.js';
 import type { ZamaRequestOptions, ZamaSdkPort, ZamaSession } from '../backends/zama.js';
 import type { ArtifactFetch, FheKeyPin } from '../backends/zama-artifacts.js';
 import { PAYER, ROUTER, STEALTH_KEY, TOKEN } from '../fixtures.testutil.js';
+import { evidence, publicDecryption } from '../backends/zama.testutil.js';
 import { SessionAuthority, type AuthorityClock, type LeaseKind } from './authority.js';
 import { GuardedZamaPort, QUALIFICATION_ONLY, createQualificationComposition, qualificationDisclosureDigest, type QualificationConfig } from './composition.js';
 
@@ -44,6 +45,9 @@ const MANIFEST: CtManifest = {
   chains: Object.fromEntries(Object.entries(CT1_MANIFEST.chains).map(([k, c]) => [k, { ...c, ghostpay: { router: ROUTER, tokens: [TOKEN] } }])),
 };
 const HANDLE: Hex = `0x${'cd'.repeat(21)}00${BigInt(SEPOLIA).toString(16).padStart(16, '0')}0500`;
+/** Known-answer encrypt evidence and KMS decryption proof (the guarded port checks their structure, P13-15). */
+const EV = evidence(SEPOLIA);
+const DPROOF = publicDecryption(SEPOLIA).decryptionProof;
 const DIGEST = await qualificationDisclosureDigest({ chainId: SEPOLIA, rpcUrl: RPC, relayerUrl: RELAYER, keyOrigins: [ORIGIN] });
 
 function validConfig(): QualificationConfig {
@@ -117,9 +121,9 @@ function inertPort(): (p: unknown) => ZamaSdkPort {
   return () => ({
     open: () =>
       Promise.resolve({
-        encrypt: () => Promise.resolve({ handle: HANDLE, inputProof: '0xbeef' }),
+        encrypt: () => Promise.resolve(EV),
         decryptValue: () => Promise.resolve(1n),
-        decryptPublic: () => Promise.resolve({ cleartext: 1n, decryptionProof: '0xab' }),
+        decryptPublic: () => Promise.resolve({ cleartext: 1n, decryptionProof: DPROOF }),
         close: () => undefined,
       } as ZamaSession),
   });
@@ -354,7 +358,7 @@ class Sim {
       return {
         encrypt: (_p, opts?: ZamaRequestOptions) => {
           this.checkOptions(opts);
-          return call('encrypt', () => ({ handle: HANDLE, inputProof: '0xbeef' }), () => ({ handle: '0x12', inputProof: '0xzz' }));
+          return call('encrypt', () => (EV), () => ({ handle: '0x12', inputProof: '0xzz' }));
         },
         decryptValue: (_p, opts?: ZamaRequestOptions) => {
           this.checkOptions(opts);
@@ -362,7 +366,7 @@ class Sim {
         },
         decryptPublic: (_h, opts?: ZamaRequestOptions) => {
           this.checkOptions(opts);
-          return call('decryptPublic', () => ({ cleartext: 9n, decryptionProof: '0xab' }), () => ({ cleartext: -1n, decryptionProof: '0x' }));
+          return call('decryptPublic', () => ({ cleartext: 9n, decryptionProof: DPROOF }), () => ({ cleartext: -1n, decryptionProof: '0x' }));
         },
         close: () => {
           if (session.closed) return;
@@ -425,12 +429,12 @@ class Sim {
         for (let i = 0; i < job.steps; i++) {
           if (kind === 'encrypt') {
             const r = await session.encrypt({ contractAddress: ROUTER, userAddress: PAYER, value: 5n });
-            if (r.handle !== HANDLE || r.inputProof !== '0xbeef') this.fail('a malformed encrypt response was returned to the caller');
+            if (r.handle !== EV.handle || r.inputProof !== EV.inputProof) this.fail('a malformed encrypt response was returned to the caller');
           } else if (kind === 'user-decrypt') {
             if ((await session.decryptValue({ handle: HANDLE, contractAddress: ROUTER })) !== 42n) this.fail('an out-of-range decrypted value was returned to the caller');
           } else {
             const r = await session.decryptPublic(HANDLE);
-            if (r.cleartext !== 9n || r.decryptionProof !== '0xab') this.fail('a malformed public decryption was returned to the caller');
+            if (r.cleartext !== 9n || r.decryptionProof !== DPROOF) this.fail('a malformed public decryption was returned to the caller');
           }
           valid('request');
         }

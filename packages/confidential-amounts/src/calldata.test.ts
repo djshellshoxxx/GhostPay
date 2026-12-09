@@ -8,11 +8,13 @@ import {
   assertAmount,
   assertEphemeralKey,
   assertOperatorWindow,
+  assertProofBytes,
   encodeConfidentialTransfer,
   encodeFinalizeUnwrap,
   encodePayConfidential,
   encodeSetOperator,
   encodeUnwrap,
+  MAX_PROOF_BYTES,
   validatePayParams,
 } from './calldata.js';
 import { CtError } from './errors.js';
@@ -168,5 +170,32 @@ describe('transfer, unwrap and finalize calldata', () => {
     expect(decodeFunctionData({ abi: TOKEN_ABI, data: tx.data }).args).toEqual([H, 42n, '0xaabb']);
     expectCode(() => encodeFinalizeUnwrap({ token: TOKEN, requestId: H, cleartext: -1n, decryptionProof: '0x' }), 'INVALID_INPUT');
     expectCode(() => encodeFinalizeUnwrap({ token: TOKEN, requestId: '0x1', cleartext: 1n, decryptionProof: '0x' }), 'INVALID_INPUT');
+  });
+});
+
+describe('backend-neutral proof-bytes guard (empty proofs never reach calldata)', () => {
+  const enc = { handle: H, inputProof: '0x1234' as Hex };
+  const BAD: unknown[] = ['0x', '0x1', '0xzz', 'abcd', '0X12', `0x${'00'.repeat(MAX_PROOF_BYTES + 1)}`, undefined, null, 7, 7n, {}];
+
+  it('refuses empty, odd, non-hex, oversize and non-string proofs with INVALID_INPUT, not a raw viem error', () => {
+    for (const bad of BAD) {
+      expectCode(() => encodePayConfidential(payParams(), { ...enc, inputProof: bad as Hex }), 'INVALID_INPUT');
+      expectCode(() => encodeFinalizeUnwrap({ token: TOKEN, requestId: H, cleartext: 1n, decryptionProof: bad as Hex }), 'INVALID_INPUT');
+      expectCode(() => assertProofBytes(bad, 'proof'), 'INVALID_INPUT');
+    }
+  });
+
+  it('accepts the largest allowed proof, CT-M 32-byte proofs and short proofs; messages carry no proof bytes', () => {
+    const max: Hex = `0x${'ab'.repeat(MAX_PROOF_BYTES)}`;
+    expect(MAX_PROOF_BYTES).toBe(65_536);
+    expect(decodeFunctionData({ abi: TOKEN_ABI, data: encodeFinalizeUnwrap({ token: TOKEN, requestId: H, cleartext: 1n, decryptionProof: max }).data }).args?.[2]).toBe(max);
+    const k: Hex = `0x${'5a'.repeat(32)}`;
+    expect(decodeFunctionData({ abi: ROUTER_ABI, data: encodePayConfidential(payParams(), { ...enc, inputProof: k }).data }).args?.[3]).toBe(k);
+    expect(() => assertProofBytes('0x00', 'proof')).not.toThrow();
+    try {
+      assertProofBytes(`0x${'ab'.repeat(MAX_PROOF_BYTES)}ab`, 'decryptionProof');
+    } catch (e) {
+      expect((e as Error).message).not.toMatch(/abab/);
+    }
   });
 });

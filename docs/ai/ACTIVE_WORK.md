@@ -1,16 +1,53 @@
 # C05 — Signed invoices, exact amounts and ordinary fees — 2026-12-08
 
 Worker: Antigravity autonomous completion. Branch `feat/c05-signed-invoices-fees`;
-base `71c839a071dd6d10291ed3cbeb7c11f7413599c1` (`origin/main`). Owned paths:
+base `71c839a071dd6d10291ed3cbeb7c11f7413599c1` (`origin/main`), merged `79389d42ad60d58017e002f5ce031f0ebdddaf4c`. Owned paths:
 - `packages/chain-adapters/src/fees.ts`, `packages/chain-adapters/src/fees.test.ts`, new `packages/chain-adapters/src/fee-callers.regression.test.ts` (recovered from #796 `ce2b3418`);
 - `packages/payment-uri/src/invoice-link.ts`, `packages/payment-uri/DEVIATIONS.md`, new `packages/payment-uri/src/invoice-link.fragment-case.test.ts` (recovered from #845 invoice-link half only; `packages/tx-review/src/decode.ts` untouched, owned by #891);
 - `packages/invoice-schema/src/{schema,sign}.ts`, new `packages/invoice-schema/src/c05.validation.test.ts` (`requestFile.ts` untouched, owned by #887);
 - `packages/ux-fees/src/{amount,preview}.ts`, new `packages/ux-fees/src/preview.c05.test.ts`;
 - `apps/web/src/views/CreateInvoice.tsx` (stale signed-invoice invalidation on edit only, `G03-D1`), new `apps/web/src/views/CreateInvoice.stale.test.tsx` (`invoiceCreate.ts`, `useInvoiceDraft.ts`, `pay.ts`, `Pay.tsx`, `locales/*.json` untouched, owned by #886/#885/#894);
 - new caller boundary tests recovered from #796: `apps/web/src/lib/{pay,receipts}.feeBoundary.test.ts`, `packages/ux-vault/src/reconciliation-fees.test.ts`, `packages/cli/src/receipt-fee-boundary.test.ts`, `packages/amount-blur/src/split.feeBoundary.test.ts`;
-- new qualification/QA/handoff artifacts: `apps/web/src/lib/c05.signedInvoicesFees.fuzz.nocov.test.ts`, `apps/web/e2e/c05-signed-invoices.spec.ts`, `scripts/qualification/c05-evidence.mjs`, `docs/handoffs/C05_SIGNED_INVOICES_FEES_20261208.md`, `docs/handoffs/c05-evidence/**`, and this entry.
+- new qualification/QA/handoff artifacts: `apps/web/src/lib/c05.signedInvoicesFees.fuzz.nocov.test.ts`, `apps/web/e2e/c05-signed-invoices.spec.ts`, `docs/handoffs/C05_SIGNED_INVOICES_FEES_20261208.md`, `docs/handoffs/c05-evidence/**`, and this entry.
 Context7 limitation: Context7 MCP is unavailable in this VM; dependency APIs (`viem@2.57.13`, `vitest@5.0.5`, `@playwright/test@1.64.1`, `fast-check@4.10.2`, `@noble/curves@2.4.0`, `@noble/hashes@2.4.0`) verified against lockfile-pinned `node_modules` and workspace sources.
 Acceptance: red-to-green reproduction for R1–R5, exact fee/amount arithmetic and representable bounds, canonical encoding and zero-address/Symbol/tamper refusal, stale CreateInvoice invalidation, >=95% package coverage thresholds preserved, 100k+ seeded fuzz/stress (`nocov`), real Chrome E2E QA (full & lean), independent read-only audit, hosted CI green; stopped products stay dormant; do not merge to `main` (integration lock held by `codex-ghostpay-f483cf413900`).
+
+# P13 FHE + ZK security fixes ported onto main — 2026-12-09
+
+Worker: Claude Code session `session_01KtKj8k38biDYuHDwoEPjQu` (lead and subagents). Branch `nodata/friendly-hamilton-of2le4`;
+base `origin/main` (`ed1f19d13`, #887); replaces the earlier stacked claim on #844 (old content kept at ref
+`backup/p13-phaseF-20261203`). Owned paths: `packages/confidential-amounts/{package.json,DEVIATIONS.md,manifest/confidential.testnet.json}`,
+`packages/confidential-amounts/src/{calldata,copy,zama,zama.manifest,misc,manifest}*.ts`, `src/backends/**`, `src/qualification/**`,
+`src/future/p13/{modes,terms,store,errors,copy,asset,boundary,settlement-claims,outage.recovery,store.model-fuzz}*.ts`, tooling and
+test scripts the lead lists in the PR, `THIRD_PARTY.md` (two `@noble/*` rows), `package-lock.json` (workspace entry),
+`docs/adr/ADR-0030-p13-confidential-amount-modes.md`, `docs/adr/ADR-LOG.md` (ADR-0030 pointer),
+`docs/future/modules/P13-confidential-amounts/{HYBRID_FHE_ZK_RESEARCH_20261203,PRIVACY_MODES,QUALIFICATION_20261209,IMPLEMENTATION}.md`,
+`docs/handoffs/P13_FHE_ZK_PORT_20261209.md` and this entry. Acceptance: each ported property has a test that failed on main
+first; package suite and coverage thresholds unchanged and passing; typecheck, lint, build, secret scan and package-map check
+run with recorded outcomes; no contract, circuit, workflow or `apps/web` change; P13 stays dormant (not exported, settlement
+refused, testnet only); ADR-0030 stays Proposed; DEVIATIONS items numbered after the highest on main (P13-33 onward; P13-32 is
+open PR #888). Re-check the numbers and the ADR number against main before merge.
+
+# Durable cross-tab sweep attempt journal (REC-P1-03) — 2026-12-09
+
+Worker: Claude Code (session `session_01Tj2YczVXC1n2huDojjfkNa`). Branch `claude/gifted-goldberg-2mqwh5`; base `71c839a0`.
+Owned paths: `apps/web/src/lib/sweepAttemptJournal*.ts`, `apps/web/src/state.tsx` (sweep section) and `state.sweep.test.ts`,
+`apps/web/src/views/Sweep.tsx` and its tests, sweep locale keys, sweep e2e helpers, register row REC-P1-03, handoff line.
+Acceptance: journal in `localStorage`; legacy `sessionStorage` journal merged once, fail closed; lock re-read before every decision
+and on `storage` events; no durable tombstone; explicit two-step discard for an unreadable record; tests for each; affected checks
+run with recorded outcomes. No contract, dependency, workflow or relayer change. Limit recorded: no Web Locks on the sync path.
+
+# Payment-request file import boundary hardening — 2026-12-08
+
+Worker: Antigravity. Branch `fix/payment-request-file-import-hardening`;
+base `c421830afb2082118ca07a249b7d805ab302dc95`. Owned paths:
+`packages/invoice-schema/src/{requestFile.ts,requestFile.test.ts,requestFile.fuzz.test.ts}`,
+`apps/web/src/components/PaymentRequestFileInput.tsx` (imports, `choose` handler, and `i18n-use` comment only; JSX lines 155–166 untouched to stay disjoint from PR #841),
+`apps/web/src/components/PaymentRequestFileInput.{test,stress.test}.tsx`,
+`apps/web/src/views/Pay.requestFile.test.tsx`, `apps/web/e2e/payment-request-file.spec.ts`, and this entry.
+Overlap check: open PRs #871–#884 are disjoint; PR #841/#766 touches only JSX `<ControlTip>` wrappers in `PaymentRequestFileInput.tsx`; PR #850 touches `packages/invoice-schema/package.json`; PR #835 touches `text-hygiene.test.ts`. Integration lock `automation/ghostpay-integration-lock` (generation 81, `codex-ghostpay-f483cf413900`) is respected and never bypassed.
+Out of scope: C01, C06, FHE, ZK, scanner, vault, recovery, wallet authorization, settlement, `Pay.tsx`, `json.ts`, `envelope.ts`, `schema.ts`, locale JSON catalogs, `securityKeys.ts`, `DEVIATIONS.md`.
+Acceptance: failing regressions before fixes for confirmed boundary defects; 25,000-case seeded fuzz suite; 1,000-attempt bounded local stress suite; unit, integration, Chromium E2E QA (desktop full/lean, 375px mobile viewport, keyboard accessibility), independent security and correctness audits, unchanged coverage thresholds, typecheck, lint, i18n check, secret scan, and hosted CI.
 
 # P13 QA follow-ups (chromium override, wording guard, outage and reorg tests) — 2026-12-06
 
