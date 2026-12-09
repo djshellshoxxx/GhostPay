@@ -86,7 +86,9 @@
     `acknowledgeRelink: true` (`RELINK_UNACKNOWLEDGED`). The guard needs `synced`; calls without it keep the old
     behaviour for compatibility (making `synced` mandatory is an API decision for the owner).
 26. **Explicit SP-PAY fee liability (GPZK-14).** The pool pays `net = withdrawnValue - relayerFee`, so a payer who set
-    `withdrawnValue` to the invoice amount silently made the seller bear the fee. `planPaymentAmounts(amount, fee,
+    `withdrawnValue` to the invoice amount made the seller bear the fee, unless they grossed up by hand. It was never
+    silent: the SP-PAY announcement must state the net, or `prepareWithdrawal` fails with `INVALID_INPUT`. But no API
+    stated the liability. `planPaymentAmounts(amount, fee,
     'sender' | 'recipient', maxFeeBps)` returns `withdrawnValue`, `net` and `fee` with the liability explicit and the
     contract's fee cap applied to the withdrawn value. The fee is locked at authorization because `context` binds it
     into the proof. The P13 randomized 900..3199 ppm service fee is not implemented in the ZK pool: the contracts have

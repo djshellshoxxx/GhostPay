@@ -70,7 +70,8 @@ export interface PaymentAmounts {
 
 /**
  * Splits an SP-PAY payment of `amount` between the payer's note, the recipient and the relayer, with the fee borne
- * explicitly by one side (GPZK-14: before, the pool's `net = withdrawnValue - fee` silently charged the recipient).
+ * explicitly by one side (GPZK-14: the pool pays `net = withdrawnValue - fee`, which charges the recipient unless the
+ * payer grosses up; the announcement must state the net either way).
  * `sender`: the recipient receives exactly `amount`; the note pays `amount + fee`. `recipient`: the note pays `amount`;
  * the recipient receives `amount - fee`. `fee` is the already quoted relayer fee (0 for self-submission); it is checked
  * against the pool cap on the withdrawn value, as the contract checks it, and is bound into the proof by `context`,

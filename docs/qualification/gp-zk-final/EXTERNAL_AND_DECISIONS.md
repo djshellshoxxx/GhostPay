@@ -21,7 +21,7 @@
 | D-4 | Make `synced` mandatory in `prepareRagequit` (GPZK-13) | With `synced`, ragequitting a change note needs `acknowledgeRelink`. Without it the SDK cannot tell a change note from a deposit. Making it mandatory breaks the API. | Make it mandatory in the next breaking SDK version. |
 | D-5 | Cross-device note-index reservation (GPZK-15 remainder) | Two devices that plan the same index before either deposit is mined produce notes sharing one nullifier. `planDeposit(…, synced)` catches stale indexes, but not a race. | Per-device index ranges derived from the seed, or a manual "this device only" mode. Needs a spec change. |
 | D-6 | Activation | Implementation and qualification do not authorise activation. X-1 to X-4 must be resolved first. | Keep dormant. |
-| D-7 | Relayer-fee disclosure in P13 copy (finance-2) | `P13_MODE_ZK_FEES_1` (FHE-owned `packages/confidential-amounts`) does not say who bears the relayer fee. This branch does not modify FHE-owned code. | The P13 owner adds the sender/recipient liability sentence. |
+| D-7 | Relayer-fee wording in P13 copy (finance-2, verifiers refuted the "silent" claim) | The SDK already makes the payer state the net amount: an SP-PAY whose announced amount is not `withdrawnValue − fee` fails `INVALID_INPUT`, and `planPaymentAmounts` grosses up for a sender-pays split. Only the wording is missing: `P13_MODE_ZK_FEES_1` (in FHE-owned `packages/confidential-amounts`) does not say who bears the relayer fee. This branch does not modify FHE-owned code. | Optional: the P13 owner adds one sentence on liability. |
 
 ## 17. Integration and activation status
 
