@@ -12,6 +12,7 @@ merges nothing and pushes only to its own lane branches. Not an audit; every rev
 | B | #928 | `nodata/peaceful-newton-7qq1bn-lane-b` | fund-recovery register REC-P1-04/05/07 re-traced; 2 regression tests; no product change | draft, matrix run recorded |
 | C | #919 | `nodata/peaceful-newton-7qq1bn-lane-c` | recovers #779 (stealth export key check before dedupe, later-version refusal) | draft, patch-equivalent to donor |
 | C2 | #929 | `nodata/peaceful-newton-7qq1bn-lane-c2` | recovers #820 (shared-core privacy retention and stopped-product dormancy gate) plus review fixes | draft, gate run on a real lean build |
+| E | #932 | `nodata/peaceful-newton-7qq1bn-lane-e` | `@ghostpay/hops` (dormant, Weak): anvil e2e against the real `GhostPaySweepRelayer`, CI wiring, total-fee budget and spec 4.4 reconcile fixes found by the e2e | draft, 30 e2e + 99 package tests, 100% coverage |
 | D | none (read-only) | none | independent reviews of #873 and #889 | findings below, not posted on those PRs |
 
 Donor dispositions: #779 recovered (C). #820 recovered (C2); #815 is a smaller duplicate of the same gate and is
@@ -22,7 +23,7 @@ conflicts); only their dormant-library parts are recoverable later without activ
 ## Pages / docs milestone synchronization
 
 Every lane determined its Pages impact: A none (test-only), B none (internal register), C none (codec correctness, no
-public text), C2 none for public text; behaviour change is containment only (the Pages build now fails closed on
+public text), C2 none for public text; E none (dormant package, tests, CI wiring; hops stays Weak and unadvertised); behaviour change is containment only (the Pages build now fails closed on
 stopped-product names, routes and flags in emitted files). No lane touches a public page, `help.html`, `privacy.html` or
 the app. Pages deployment is a manual `workflow_dispatch` on main with `deploy=true` and is not performed by this worker.
 No dormant or stopped feature is advertised or activated.
