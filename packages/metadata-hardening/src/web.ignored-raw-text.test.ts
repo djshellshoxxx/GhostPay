@@ -37,6 +37,57 @@ describe('WEB-7: a raw-text start tag inside an open <select> is not trusted as 
     expect(findUnsafeAnchors(`<select><textarea>${anchor}</textarea></select>`)).toEqual([]);
     expect(findUnsafeAnchors(`<select><noscript></select>${anchor}<noscript></noscript>`).map((f) => f.reason)).toContain('MISSING_REL');
   });
+  // Review finding 2026-12-09: inside a <template> opened in a <select> the tree builder ignores `</select>` ("in
+  // template" mode), so the select is still open after `</template>`. A `</select>` read while such a template is open
+  // must not end the select.
+  for (const tag of ['style', 'title', 'xmp', 'iframe', 'noembed', 'noframes']) {
+    it(`<select><template></select></template><${tag}>: a </select> inside the template does not close the select`, () => {
+      const reasons = findUnsafeAnchors(`<select><template></select></template><${tag}></select>${anchor}</${tag}>`).map((f) => f.reason);
+      expect(reasons).toContain('UNMODELLED_CONTENT');
+      expect(reasons).toContain('MISSING_REL');
+    });
+  }
+  it('a select inside the template does not end the outer select', () => {
+    // Inner select opened and closed inside the template: the outer one is still open after </template>.
+    expect(findUnsafeAnchors(`<select><template><select></select></template><style></select>${anchor}</style>`).map((f) => f.reason)).toEqual(['UNMODELLED_CONTENT', 'MISSING_REL']);
+    // Two templates deep, each with a stray </select>.
+    expect(findUnsafeAnchors(`<select><template></select><template></select></template></select></template><title></select>${anchor}</title>`).map((f) => f.reason)).toEqual(['UNMODELLED_CONTENT', 'MISSING_REL']);
+    // A template left open inside the select: raw text there is real in every reading, so the report is only noise.
+    expect(findUnsafeAnchors(`<select><template></select><style></select>${anchor}</style>`).map((f) => f.reason)).toContain('UNMODELLED_CONTENT');
+  });
+  it('a </select> at the template depth of its <select> still closes it (no extra noise)', () => {
+    expect(findUnsafeAnchors(`<select><template></template></select><style>${anchor}</style>`)).toEqual([]);
+    expect(findUnsafeAnchors(`<select><template><select></select></template></select><title>${anchor}</title>`)).toEqual([]);
+    expect(findUnsafeAnchors(`<template><select></select><style>${anchor}</style></template>`)).toEqual([]);
+    expect(findUnsafeAnchors(`<template></select></template><style>${anchor}</style>`)).toEqual([]);
+  });
+  // Review finding 2026-12-09: under the reading where <style> is raw text, `</select>` inside it is text, so the select
+  // is still open and the following <title> is ignored too. The lint reports UNMODELLED_CONTENT either way; ending the
+  // select at a `</select>` read inside the ignored element hid the anchor from the specific findings.
+  it('a </select> inside an ignored raw-text start tag does not end the select for the next raw-text tag', () => {
+    const reasons = findUnsafeAnchors('<select><style></select><title></style><a target=_blank></title>').map((f) => f.reason);
+    expect(reasons).toContain('UNMODELLED_CONTENT');
+    expect(reasons).toContain('MISSING_REL');
+    // Once the ignored element's own end tag is read the select can end again.
+    expect(findUnsafeAnchors(`<select><style></style></select><title>${anchor}</title>`)).toEqual([{ index: 0, reason: 'UNMODELLED_CONTENT' }]);
+    expect(findUnsafeAnchors(`<select><style></style></select><title></style>${anchor}</title>`)).toEqual([{ index: 0, reason: 'UNMODELLED_CONTENT' }]);
+  });
+  it('the outermost ignored raw-text element decides: a nested one ending first does not end the select', () => {
+    const reasons = findUnsafeAnchors('<select><style><title></title></select><xmp></style><a target=_blank></xmp>').map((f) => f.reason);
+    expect(reasons).toContain('UNMODELLED_CONTENT');
+    expect(reasons).toContain('MISSING_REL');
+  });
+  it('the ignored raw-text region is only for the select reading, not for a <col> in a template', () => {
+    // Every engine ignores the <style> after <col> in a template, and its select and </select> too: nothing is live.
+    // The <style> is not a second reading, so a </select> read after it still ends the select (the </template> then
+    // ends the flag and the <title> is raw text).
+    expect(findUnsafeAnchors(`<template><col><style><select></select></template><title>${anchor}</title>`)).toEqual([{ index: 0, reason: 'UNMODELLED_CONTENT' }]);
+  });
+  it('a second <select> start tag in a select does not open another level: one </select> ends it', () => {
+    // The tree builder treats the second start tag as an end tag, so the raw-text reading below is the only one.
+    expect(findUnsafeAnchors(`<select><select></select><style>${anchor}</style>`)).toEqual([]);
+    expect(findUnsafeAnchors(`${'<select>'.repeat(100_000)}</select><style>${anchor}</style>`)).toEqual([]);
+  });
   it('one report per link ordinal, and a hostile 1 MiB run of them stays fast', () => {
     const hostile = `<select>${'<xmp></xmp><style></style><title></title>'.repeat(25_000)}`;
     const t0 = Date.now();

@@ -193,7 +193,7 @@ function findEndTag(s: string, from: number, name: string): number {
 export function findUnsafeAnchors(markup: string): UnsafeAnchor[] {
   if (typeof markup !== 'string') fail('markup must be a string');
   if (markup.length > MAX_MARKUP_LENGTH) throw new MetadataHardeningError('LIMIT_EXCEEDED', 'markup is too large');
-  const state: ScanState = { index: 0, out: [], foreign: false, noscriptFrom: -1, noscriptAt: -1, unmodelledAt: -1, inSelect: false, templateDepth: 0, colInTemplate: false };
+  const state: ScanState = { index: 0, out: [], foreign: false, noscriptFrom: -1, noscriptAt: -1, unmodelledAt: -1, selectDepth: -1, ignoredRaw: '', templateDepth: 0, colInTemplate: false };
   scanMarkup(markup, state, true);
   return state.out;
 }
@@ -212,8 +212,19 @@ interface ScanState {
   noscriptAt: number;
   /** Link ordinal of the last UNMODELLED_CONTENT pushed: at most one per ordinal (ordinals never decrease). */
   unmodelledAt: number;
-  /** True from a `<select>` start tag to the next `</select>`: raw-text start tags in it are read two ways (see {@link SELECT_IGNORES_RAW_TEXT}). */
-  inSelect: boolean;
+  /**
+   * The {@link ScanState.templateDepth} at the start tag of the open `<select>`, or -1 when none is open (a second
+   * `<select>` start tag does not change it). From a `<select>` start tag raw-text start tags are read two ways (see
+   * {@link SELECT_IGNORES_RAW_TEXT}). A `</select>` ends the select only at that template depth or shallower: inside a
+   * `<template>` opened in the select the tree builder ignores it, so a select or `</select>` in there changes nothing.
+   */
+  selectDepth: number;
+  /**
+   * Name of the raw-text start tag that was reported as ignored inside a select and whose end tag has not been read.
+   * In the reading where it is raw text, a `</select>` before that end tag is text and the select stays open, so such
+   * an end tag does not end the select here. Empty when there is none.
+   */
+  ignoredRaw: string;
   /** Start tags of `<template>` minus end tags (never below zero): `<col>` in a template makes the next raw-text start tags markup. */
   templateDepth: number;
   /** True from a `<col>` start tag inside an open template until the open-template count returns to zero. */
@@ -300,12 +311,18 @@ function scanMarkup(markup: string, state: ScanState, splitNoscript: boolean): b
     const end = readAnchorAttrs(markup, nameEnd, attrs);
     if (end === -1) return false; // end of input inside a tag: an HTML parser drops the tag, nothing follows
     from = end;
-    if (name === 'select') state.inSelect = !isEnd;
-    else if (name === 'template') {
+    if (name === 'select') {
+      if (!isEnd) {
+        if (state.selectDepth < 0) state.selectDepth = state.templateDepth;
+      } else if (state.ignoredRaw === '' && state.selectDepth >= state.templateDepth) state.selectDepth = -1;
+    } else if (name === 'template') {
       state.templateDepth = isEnd ? Math.max(0, state.templateDepth - 1) : state.templateDepth + 1;
       if (state.templateDepth === 0) state.colInTemplate = false;
     } else if (name === 'col' && !isEnd && state.templateDepth > 0) state.colInTemplate = true;
-    if (isEnd) continue;
+    if (isEnd) {
+      if (name === state.ignoredRaw) state.ignoredRaw = '';
+      continue;
+    }
     if (attrs.srcdoc === true) unmodelled(); // a nested document, entity-encoded
     if (attrs.referrerpolicy !== undefined && asciiLower(attrs.referrerpolicy) !== 'no-referrer') out.push({ index: state.index, reason: 'REFERRER_POLICY' });
     if (name === 'meta' && attrs.name !== undefined && attrs.content !== undefined && attrs.content !== '') {
@@ -345,11 +362,14 @@ function scanMarkup(markup: string, state: ScanState, splitNoscript: boolean): b
       }
     }
     if (RAW_TEXT_ELEMENTS.has(name)) {
-      if ((state.inSelect && SELECT_IGNORES_RAW_TEXT.has(name)) || state.colInTemplate) {
+      const inSelect = state.selectDepth >= 0 && SELECT_IGNORES_RAW_TEXT.has(name);
+      if (inSelect || state.colInTemplate) {
         // Two readings (see SELECT_IGNORES_RAW_TEXT), or ignored by every engine (template and col): report it and scan
-        // the content as markup, so the reading in which it is markup is covered too. The reading in which it is text can
-        // only make this noisier, never miss a link.
+        // the content as markup, which is the reading of the engines that ignore the start tag. The reading in which it
+        // is text is only approximated (a `</select>` in it does not end the select, see ignoredRaw): UNMODELLED_CONTENT
+        // means the markup needs a manual review, and a specific finding after it is not guaranteed under either reading.
         unmodelled();
+        if (inSelect && state.ignoredRaw === '') state.ignoredRaw = name;
         continue;
       }
       // Script data with "<!--" can enter the double-escaped state, where "</script>" does not end
