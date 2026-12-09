@@ -70,7 +70,7 @@ Limits that remain for `REC-P1-04`: the seller-side reorg and late-payment journ
 |---|---|
 | `cd packages/contracts && forge build` | succeeded (33 s); `out/` has the router, announcer and mock tokens |
 | `cd packages/ux-vault && npx vitest run --coverage=false` | 18 files, 404 tests passed, 41.8 s; no anvil tests in this package |
-| `cd apps/web && ANVIL_BIN=<anvil> REQUIRE_ANVIL=1 npx vitest run <40 files> --coverage=false`: `lib/reconciliation*`, `lib/paymentKeyExport*`, `lib/sweep*`, `lib/duplicateAttemptJournal*`, `lib/walletJournal*`, `lib/erc20*.anvil`, `lib/scanClient.reorgClear`, `lib/session.backupFuzz`, `components/ReconciliationLedger*` | 40 files, 663 tests passed, 48.3 s. Anvil tests ran, none skipped: `erc20Guards` 13, `erc20Interrupted` 6, `erc20Payment` 3, `erc20Reconcile` 12, `erc20Recovery` 7 (41 tests) |
+| `cd apps/web && ANVIL_BIN=<anvil> REQUIRE_ANVIL=1 npx vitest run <40 files> --coverage=false`: `lib/reconciliation*`, `lib/paymentKeyExport*`, `lib/sweep*`, `lib/duplicateAttemptJournal*`, `lib/walletJournal*`, `lib/erc20*.anvil`, `lib/scanClient.reorgClear`, `lib/session.backupFuzz`, `components/ReconciliationLedger*` | 40 files, **665 tests passed** on HEAD `7749ff19c` (corrected from 663, which was the count on `79389d42a`; the 2 extra tests are added by commit `315b06b19`, `ReconciliationLedger.invoices.test.tsx` and `reconciliationVault.invoices.test.ts`, after the 663 run). Anvil tests ran, none skipped: `erc20Guards` 13, `erc20Interrupted` 6, `erc20Payment` 3, `erc20Reconcile` 12, `erc20Recovery` 7 (41 tests). Wall time of the 663 run was 48.3 s. |
 | same, 10 more files: `state.sweep`, `views/Sweep*` (4), `views/Scan`, `views/Scan.caughtUp`, `views/SellerKeys.recovery`, `components/StealthExportRecovery`, `lib/scanClient` | 10 files, 342 tests passed, 41.3 s |
 | `REQUIRE_ANVIL=1 ANVIL_BIN=<anvil> node --test scripts/recovery/*.test.mjs` | 49 tests passed, 0 failed, 0 skipped, 22.9 s; the two anvil-backed ones (`erc20-backup-recovery`, `raw-key-anvil`) ran |
 | after the two added tests: `ReconciliationLedger.invoices.test.tsx`, `reconciliationVault.invoices.test.ts` | 21 and 39 tests passed |
@@ -91,3 +91,13 @@ Not run for this update: any Playwright spec (`e2e/*.spec.ts`, `scripts/beta/bro
 | Automatic refund of an expired completed payment | **Not applicable** to the direct-transfer router. |
 
 Other #459 rows (asset coverage guards, withdrawal journal, deployment evidence) were **not** re-verified here and should be treated as unknown until re-read.
+
+### D. Open LOW observation: sweep journal discard scope (REC-P1-07, owner decision)
+
+Status: **OPEN, LOW, not fixed here.** Candidate product fix: narrow the discard to the one unreadable address, or make the wording match the whole-journal behaviour. Owner decides; no locale file was edited. Read on `7749ff19c` by source inspection only; no test was written or run for this observation.
+
+- `apps/web/src/state.tsx:255-269` `discardSweepJournalAfterReview()` removes `SWEEP_JOURNAL_KEY` from the durable storage and from the legacy tab storage, then clears all in-memory `sweepAttempts` and re-arms signing. The journal is one JSON array of records for many `chainId`+`owner` pairs (`lib/sweepAttemptJournal.ts:179`, `:215`), so the explicit discard drops every address's record, including valid unresolved locks of other addresses.
+- Consequence: a re-sweep guard for those other addresses (a lock that refuses a second sweep while its outcome is unknown) is lost. The user is told to review only one address.
+- `apps/web/src/views/Sweep.tsx:536-553` shows the discard control. `apps/web/locales/en.json:240-244` (`sweep.journalBroken.body`, `sweep.journalBroken.confirm`) says "The saved sweep attempt record is unavailable or invalid" (singular) and "Check the address on a block explorer, then discard the record to sign again". The confirmation therefore describes one record and one address, while the action removes all of them.
+- Existing tests cover the discard only for a whole journal that is unreadable (`views/Sweep.test.tsx:504-519`, `{not json` seeded; `state.sweep.test.ts:204-223`). None seeds a valid unresolved lock for a second address and asserts that it survives a discard, so the loss is not caught. Confirm or refute with a red test before any fix (test-first).
+- Scope: web sweep path only, no funds moved by the discard itself; affects recovery guidance, not payment or key material. Severity LOW.
