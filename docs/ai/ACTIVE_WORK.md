@@ -1,3 +1,9 @@
+# GP-MICRO-226 audit helper port — 2026-12-09
+
+Worker: ChatGPT, one isolated worker; branch `fix/gp-micro-226-static-server-20261209`; base `1366f40c47fc4d61b10b6eb48916d1d34b628e5f`. Owned paths: `docs/audits/poc/static-server.mjs`, `docs/audits/poc/static-server.test.mjs`, this additive claim. Recovered source from #226 (exact source blob `c52764ea925032721f934758dad6b68920f5436b`), not the unrelated #224 stacked changes. Acceptance: safely reject malformed requests, out-of-bundle symlinks, and filesystem faults; preserve valid serving; deterministic 5,000 malformed and 1,000 bounded operations; remain loopback-only with synthetic fixtures. No integration-lock takeover, main merge, backend, deployment, or unrelated files. Original #226 preserved. Local Node 22 source-equivalent targeted qualification: 9/9; hosted tests of the published 10-group suite remain pending.
+
+---
+
 # P13-TFHE-QA qualification infrastructure, evidence reconciliation, and QA hardening — 2026-12-08
 
 Worker: Antigravity execution worker (mission `P13-TFHE-QA`). Branch `qual/p13-tfhe-qa-hardening-20261208`
