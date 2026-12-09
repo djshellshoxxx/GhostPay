@@ -284,8 +284,8 @@
     "oneWinner": 25,
     "bothWon": 0,
     "noWinner": 0,
-    "winsA": 19,
-    "winsB": 6,
+    "winsA": 21,
+    "winsB": 4,
     "loserCodes": [
       "P13_RECORD_CONFLICT"
     ],
@@ -295,10 +295,10 @@
     "sequences": 200,
     "listed": 200,
     "bound": 200,
-    "totalMs": 5755,
-    "meanMs": 28.77,
-    "p95Ms": 52.3,
-    "maxMs": 85.4,
+    "totalMs": 6080,
+    "meanMs": 30.4,
+    "p95Ms": 61.3,
+    "maxMs": 80.9,
     "sealedBytes": 90505,
     "budgetMs": 120000
   },

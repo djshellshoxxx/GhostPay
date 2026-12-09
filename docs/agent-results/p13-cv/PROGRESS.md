@@ -122,7 +122,7 @@ digest: 948,342 sealed bytes < 1 MiB, round 4), oversize inputs at every bound +
 | Run | Result |
 |---|---|
 | W-Q1 mutation matrix + stress (`b5aee5038`) | every bound field of statement, expectation, pins, calldata, proof, receipt and logs mutated end to end: each refused or downgraded; CI green at `b5aee5038` |
-| W-Q2 Chromium 158.0.8127.88 QA (`87683fd0b`; reruns `b30510f2b`, `2da707d64`, `a7faf99dd` on source `c4eb6b27a`, and `c641191a2` on the round-4 tree) | 7 fixtures classified as expected (verified 12, zero-delivery 2, tampered payer and seller never verified); sealed registry reload with zero plaintext leak hits (37 needles, positive control detected); two-tab CAS race 25/25 one winner, loser `P13_RECORD_CONFLICT`; latest run: 200 sequences mean 28.77 ms, p95 52.3 ms; 6 requests, 0 foreign ([result](browser-qa-result.json)) |
+| W-Q2 Chromium 158.0.8127.88 QA (`87683fd0b`; reruns `b30510f2b`, `2da707d64`, `a7faf99dd` on source `c4eb6b27a`, `c641191a2` on the round-4 tree, and the round-5 tree `d3b6fb4b6`) | 7 fixtures classified as expected (verified 12, zero-delivery 2, tampered payer and seller never verified); sealed registry reload with zero plaintext leak hits (37 needles, positive control detected); two-tab CAS race 25/25 one winner, loser `P13_RECORD_CONFLICT`; latest run (round-5 tree): 200 sequences mean 30.4 ms, p95 61.3 ms; 6 requests, 0 foreign ([result](browser-qa-result.json)) |
 | R1 security review (fable) | 15 findings SEC-01..15 (ranked; verifier-confirmed); SEC-09, SEC-14 doc-only |
 | R2 conformance/test-quality review (opus) | TQ-1..7 non-decisive tests, SC-1..3 spec drift, CV-GAP, CV-13 |
 | Fix round 1 (`617500029`, `ae4ea3454`, `1413d44c3`, `7ec5f6e8b`, `125e64cd8`, `7f4ad3eab`, `f37a705f3`, `f44001915`, `9edbd7069`) | intrinsic brand-checked `SecretAmount` reads; amounts snapshot once; judge reason whitelist; calldata before `reverted`; fee gate at lock/decode; pin distinctness and mock-only-on-31337; lock-time proof parse; pairwise-distinct draws; registry `signing` phase with attempt nonce, tx-bound release, evidence-key check, 2048 cap, prune, rollback descent; intrinsic byte length/copy helper |
@@ -178,6 +178,24 @@ only with `reverted`, manifest lookup as a P13 error, `@throws` text, model and 
 `keccak256:` invoice digests. Every new rule except the manifest lookup was checked by putting the old code back (at
 least one test fails); the manifest-lookup branch was unreachable then (both CT-1 chains have entries) and gets a
 mocked-manifest test in round 5.
+
+Closure review of round 4 (`wf_1ddc8d2f-f50`; closure, fresh-eyes code and claims lenses, each blocking or minor
+finding checked by a refuting verifier): all 31 final-review findings closed at `9496f26c6`; no blocking finding; 7
+confirmed minor items (a registry-first window `released` with a tx vs `verified` sent to manual review; missing tests
+for manifest-role mix-ups and the attestation gate boundaries; ownership-claim and ledger/PR wording), 2 refuted, 12
+notes. It was the first separate review of the coordinator follow-ups in `c641191a2`. Docs fixed by the coordinator in
+`98e75712d`.
+
+Fix round 5 (`wf_63975b80-aa8`): worker `f7520cfa6` (the `released`-with-tx row is behind `verified` and no longer
+behind `reviewed`, with a crash-recovery flow for `bound -> release(reverted)`; `compareWithRecord` decodes its entry
+and checks the record state, `P13_RECORD_INVALID` otherwise; pins must also match a manifest GhostPay router or token
+list once set, tested with a mocked manifest that also reaches the missing-chain branch; role-confusion tests and exact
+`v`/`r`/`s` boundaries for the attestation gate through `canonicalSignatureForTest`; strict `opts` decoding in
+`verifyInputAttestation`; P13 errors instead of foreign TypeErrors in the fee helpers and the registry factory).
+Review: pass, 1 minor (spec table, fixed) and 3 notes; the reviewer ran 30 mutants, all killed. Fixer `cc5d43d4c`
+(spec and JSDoc only; its trailer names its own model instead of the session trailer). Merged in `d3b6fb4b6` (spec
+conflict resolved by hand). Package at `d3b6fb4b6`: typecheck 0, lint 0, `npm test` 26 node tests + 78 vitest files /
+2178 tests pass, 0 skipped, coverage 99.6/97.62/100/99.96; scan-secrets OK; package map current; browser QA PASS.
 Spec revision 3 and DEVIATIONS P13-53 in `b20dc6762`. Measured worst case: `bound` entry 462 bytes (463 with comma),
 tombstone 362, 2048 entries at generation 2^53 - 1 seal to 948,342 bytes, 100,234 bytes under the cap.
 Package at `c641191a2` (unchanged by the doc-only `2634746a5`): typecheck 0, lint 0, `npm test` 26 node tests + 77
