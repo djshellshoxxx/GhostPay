@@ -13,11 +13,11 @@ function directory(t) {
   return join(parent, 'run');
 }
 
-function childRun(resultsDir, { finish, fileSystem, signals = new EventEmitter() } = {}) {
+function childRun(resultsDir, { finish, fileSystem, signals = new EventEmitter(), ...extra } = {}) {
   const stderr = [];
   let spawned = 0;
   const result = captureBrowserRun({
-    resultsDir, fileSystem, signals,
+    resultsDir, fileSystem, signals, ...extra,
     stderr: { write: (text) => stderr.push(text) }, stdout: { write() {} },
     browserMetadata: () => [{ type: 'browser', name: 'synthetic' }],
     sampleProcesses: () => ({ supported: true, processes: [], totalRssKb: 0 }),
@@ -222,4 +222,92 @@ test('oversized unterminated lines are discarded as whole lines without leaking 
   capture.write(Buffer.from('secret suffix\nnext\n' + 'c'.repeat(20_000)));
   capture.end();
   assert.equal(output.join(''), '[diagnostic line omitted: exceeds capture limit]\nnext\n[diagnostic line omitted: exceeds capture limit]');
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+// D1 regressions (written red first against the recovered donor code).
+// ---------------------------------------------------------------------------------------------------------------------
+
+test('every line of the .jsonl diagnostic files is plain JSON; only the stderr echo carries the STRESS prefix', async (t) => {
+  const resultsDir = directory(t);
+  const run = childRun(resultsDir, { finish: (child) => { child.stderr.emit('data', Buffer.from('x\n')); child.emit('close', 0, null); } });
+  assert.equal(await run.result, 0);
+  for (const name of ['browser-metadata.jsonl', 'process-resources.jsonl']) {
+    const lines = fs.readFileSync(join(resultsDir, name), 'utf8').trim().split('\n');
+    assert.ok(lines.length >= 1, name);
+    for (const line of lines) assert.equal(typeof JSON.parse(line), 'object', `${name}: ${line}`);
+  }
+  assert.ok(run.stderr.some((text) => text.startsWith('STRESS {"type":"browser"')));
+});
+
+test('stderr capture scrubs secret-named environment values and home or repository paths', () => {
+  const output = [];
+  const context = { home: '/home/alice', root: '/home/alice/GhostPay', env: { RPC_AUTH_TOKEN: 'tok-9f8e7d6c5b-xyz' } };
+  const capture = createStderrCapture((text) => output.push(text), context);
+  capture.write(Buffer.from('connect failed with tok-9f8e7d6c5b-xyz at /home/alice/GhostPay/apps/web/e2e/a.spec.ts\n'));
+  capture.write(Buffer.from('executable /home/alice/.cache/ms-playwright/chromium-1/chrome'));
+  capture.end();
+  assert.equal(output.join(''), 'connect failed with [redacted] at <repo>/apps/web/e2e/a.spec.ts\nexecutable ~/.cache/ms-playwright/chromium-1/chrome');
+});
+
+test('a child that ignores the forwarded signal is escalated to SIGKILL instead of hanging the runner', async (t) => {
+  const signals = new EventEmitter();
+  const killed = [];
+  let child;
+  const run = childRun(directory(t), { signals, killGraceMs: 25, finish: (spawned) => {
+    child = spawned;
+    spawned.kill = (signal) => {
+      killed.push(signal);
+      if (signal === 'SIGKILL') spawned.emit('close', null, 'SIGKILL');
+    };
+    signals.emit('SIGTERM');
+  } });
+  const outcome = await Promise.race([run.result, new Promise((resolve) => setTimeout(() => resolve('hung'), 1_500))]);
+  if (outcome === 'hung') child.emit('close', null, 'SIGKILL'); // release the red-phase runner so the test process can exit
+  assert.equal(outcome, 1);
+  assert.deepEqual(killed, ['SIGTERM', 'SIGKILL']);
+  assert.equal(signals.listenerCount('SIGTERM'), 0);
+});
+
+test('a child that exits promptly is not killed and leaves no escalation timer behind', async (t) => {
+  const signals = new EventEmitter();
+  const killed = [];
+  const run = childRun(directory(t), { signals, killGraceMs: 25, finish: (spawned) => {
+    spawned.kill = (signal) => { killed.push(signal); spawned.emit('close', null, signal); };
+    signals.emit('SIGINT');
+  } });
+  assert.equal(await run.result, 1);
+  await new Promise((resolve) => setTimeout(resolve, 80));
+  assert.deepEqual(killed, ['SIGINT']);
+});
+
+test('a spawn failure is reported as a plain nonzero status, not a negative errno', async (t) => {
+  const status = await captureBrowserRun({
+    resultsDir: directory(t), stderr: { write() {} }, stdout: { write() {} }, signals: new EventEmitter(),
+    browserMetadata: () => [], sampleProcesses: () => ({ supported: false, processes: [] }),
+    spawnChild: () => spawn('/nonexistent/ghostpay-stress-browser', [], { stdio: ['ignore', 'pipe', 'pipe'] }),
+  });
+  assert.equal(status, 1);
+});
+
+test('a symlink or file at the results path is refused without being followed or modified', async (t) => {
+  const parent = fs.mkdtempSync(join(tmpdir(), 'ghostpay-stress-link-'));
+  t.after(() => fs.rmSync(parent, { recursive: true, force: true }));
+  const target = join(parent, 'target');
+  fs.mkdirSync(target);
+  fs.symlinkSync(target, join(parent, 'linked'));
+  fs.symlinkSync(join(parent, 'nowhere'), join(parent, 'dangling'));
+  fs.writeFileSync(join(parent, 'plain'), 'keep');
+  for (const name of ['linked', 'dangling', 'plain']) {
+    let spawned = 0;
+    const status = await captureBrowserRun({
+      resultsDir: join(parent, name), stderr: { write() {} },
+      browserMetadata: () => [], spawnChild: () => { spawned += 1; },
+    });
+    assert.equal(status, 1, name);
+    assert.equal(spawned, 0, name);
+  }
+  assert.deepEqual(fs.readdirSync(target), []);
+  assert.equal(fs.existsSync(join(parent, 'nowhere')), false);
+  assert.equal(fs.readFileSync(join(parent, 'plain'), 'utf8'), 'keep');
 });

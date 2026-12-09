@@ -11,3 +11,9 @@ export function disableRetries(args) {
   }
   return [...output, '--retries=0'];
 }
+
+// RED-PHASE STUBS (D1): replaced by the implementations in the next commit.
+export class ReplayArgsError extends Error {}
+export function parseWorkerCount() { throw new Error('not implemented'); }
+export function validateReplayArgs() { throw new Error('not implemented'); }
+export function parseJournalTabsArgs() { throw new Error('not implemented'); }
