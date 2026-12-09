@@ -241,6 +241,35 @@ Spec: `docs/future/modules/P13-confidential-amounts/SPEC.md`; record: `.../IMPLE
   `reverted`): a verdict about the old chain view stayed on a pending record. Leaving `verified` or `reverted` now
   keeps only the recorded `txHash` unless the patch supplies evidence. Regression failed before the fix. Summaries
   never carried evidence and `interpretEvidence` was not affected; no pin, rule or threshold was changed.
+- **P13-32 P13-TFHE-QA qualification infrastructure, evidence reconciliation, and runner hardening (2026-12-08).**
+  Without modifying `src/**`, contracts, or apps, the TFHE local qualification runner under `qualification/tfhe-*.mjs` was
+  hardened to schema `ghostpay.p13.tfhe-local-qualification/v2` with SHA-256 receipt integrity, commit/lockfile/WASM
+  provenance binding, atomic round checkpointing, lock-guarded resumability, sanitized diagnostics, deterministic PRNG IDs,
+  Chromium/Firefox/WebKit real-WASM execution, Tor Browser explicit unqualified status, and an offline CI workflow
+  (`.github/workflows/p13-tfhe-qualification.yml`). Five confirmed in-scope defects were reproduced and fixed by TDD:
+  (1) `tfhe-reconcile.mjs` failed in shallow CI git checkouts (`git log` ambiguity); fixed by checking
+  `git rev-parse --is-shallow-repository` and degrading commit-log provenance cleanly to `null` instead of fabricating SHAs.
+  (2) Fuzzing (`tfhe-fuzz-padded-proof-finding-20261208.json`, seed `20261208a1b2c3d4e5f60718293a4b5c`, iterations 85–89)
+  exposed upstream `@fhevm/sdk`/`tfhe` v1.5.3 `ProvenCompactCiphertextList.safe_deserialize` silently ignoring trailing bytes
+  (`proof || pad`, 1–4,096 B). Fixed in qualification verification via canonical `deserializeStrictProvenList` (requiring
+  round-trip `safe_serialize` length/byte equality) and added `paddedProof` as an eighth mandatory negative check; upstream
+  non-canonical acceptance is reported to P13 production owners in `docs/handoffs/P13_TFHE_QA_20261208.md`.
+  (3) Concurrent worker threads and HTTP server keep-alive sockets prevented natural Node process exit in `tfhe-runner.mjs` /
+  `tfhe-browser.mjs`; fixed via explicit `parentPort.close()`, `worker.terminate()` on batch settle, and
+  `server.closeIdleConnections()`/`closeAllConnections()`.
+  (4) Sequential synchronous WASM execution starved `SIGTERM`/`SIGINT` delivery (`exit 0` instead of `143`/`130` under fault
+  injection); fixed with macrotask signal yields before/between round stages and in negative checks.
+  (5) Budget stops (`--duration-seconds`) via `postMessage({ type: 'stop' })` alone did not interrupt synchronous multi-round
+  worker loops; fixed by propagating an atomic `SharedArrayBuffer` `stopFlag` into `tfhe-worker.mjs` alongside 15 ms inter-stage
+  event-loop yields. An independent AI-assisted source audit on commit `1ed9a726` identified seven further hardening items
+  (requiring `paddedProof` in `REQUIRED_NEGATIVE_CHECKS_V2`, adding an exclusive `.recover` guard to close stale-lock TOCTOU
+  races, rejecting vacuous zero/empty counts in fuzz/stress CLIs, pinning `@fhevm/sdk` integrity and rejecting conflicting
+  `--require-clean`/`--allow-dirty`, latching `maxRssMB` stops, rethrowing `TypeError` in `refusedWithDiagnostic` + logging
+  validation failures, and rejecting proxies/non-enumerable keys/oversized checkpoints/non-executable browser binaries), and PR `#888`
+  Graphify P2 review fixes closed the remaining interrupt-recovery resume kind/count validation, concurrent fuzz/stress writer locking,
+  and incomplete-run stale report cleanup gaps, all resolved with Red-Green tests (`83/83` Node qualification tests). All 2026-12-08 runs
+  used disposable keys and 64-bit local CRS only; Tor Browser remains unqualified, 2-hour uninterrupted soak remains `partial`, and P13
+  settlement stays disabled (`P13_SETTLEMENT_DISABLED`).
 - **Port onto main, 2026-12-09.** Items P13-33 to P13-49 re-apply the fixes of the earlier phase C-F branch (ref
   `backup/p13-phaseF-20261203`, last commit `5cba3062`; that branch's numbers P13-15 to P13-33 are different items from
   main's P13-15 to P13-31 and are not used here) on top of main's verified-key, fence and relayer-pin design. P13-32 is
