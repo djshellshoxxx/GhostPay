@@ -185,6 +185,23 @@ const UNTERMINATED_CORPUS = [
   '<a href="/">1</a><!-- <a target=_blank>',
   '<form target="_blank"></form><!-- <a target=_blank>',
 ];
+/**
+ * A raw-text start tag inside an open `<select>`: parsers disagree. Older tree builders (parse5 8.0.1, browsers before
+ * the 2025 customizable-select change) ignore the tag, so its content is markup and a link after `</select>` is live;
+ * current engines read it as raw text. The lint reports `UNMODELLED_CONTENT` and scans the content as markup, so for
+ * these the check is not equality with the engine's parser but: every finding the engine's own parser has is also in the
+ * lint's result (never fail open), and the lint says `UNMODELLED_CONTENT`.
+ */
+const SELECT_CORPUS = [
+  '<select><style></select><a href="https://x.example/" target="_blank">go</a><style></style>',
+  '<select><title></select><a target=_blank>x</a><title></title>',
+  '<select><xmp></select><a target=_blank>x</a></xmp>',
+  '<select><iframe></select><a target=_blank>x</a></iframe>',
+  '<select><noembed></select><input formtarget=_blank></noembed>',
+  '<select><noframes></select><base target=_blank><a href="/">x</a></noframes>',
+  '<select><option>a<style></select><img referrerpolicy=unsafe-url><style></style>',
+  '<select><style></style></select><a target=_blank>x</a>',
+];
 const SRI_SCRIPT = 'window.__sri = (window.__sri || 0) + 1;';
 /** Served for the tamper check: its hash appears in no integrity value below. */
 const SRI_TAMPERED = 'window.__sri = -1;';
@@ -237,7 +254,7 @@ try {
   ok(routed.length === baseline, `E: library calls caused ${routed.length - baseline} network request(s): ${routed.slice(baseline).join(', ')}`);
 
   // ---- B. anchor lint vs the browser's HTML parser
-  const rows = await page.evaluate(`((corpus, unterminated) => [...corpus.map((h) => [h, false]), ...unterminated.map((h) => [h, true])].map(([html, cut]) => {
+  const rows = await page.evaluate(`((corpus, unterminated, selects) => [...corpus.map((h) => [h, false]), ...unterminated.map((h) => [h, true]), ...selects.map((h) => [h, 'select'])].map(([html, cut]) => {
     const ascii = (s) => s.replace(/[A-Z]/g, (c) => c.toLowerCase());
     const newContext = (t) => t !== null && !['', '_self', '_top', '_parent'].includes(ascii(t)); // any other value can open a new context
     const doc = new DOMParser().parseFromString(html, 'text/html');
@@ -264,12 +281,17 @@ try {
       if (!tokens.includes('noreferrer')) oracle.push({ index: i, reason: 'MISSING_NOREFERRER' });
       else if (!tokens.includes('noopener')) oracle.push({ index: i, reason: 'MISSING_NOOPENER' });
     }
-    if (cut) oracle.push({ index, reason: 'UNMODELLED_CONTENT' });
-    return { html, oracle, ours: window.__MH.findUnsafeAnchors(html) };
-  }))(${json(ANCHOR_CORPUS)}, ${json(UNTERMINATED_CORPUS)})`);
+    if (cut === true) oracle.push({ index, reason: 'UNMODELLED_CONTENT' });
+    return { html, select: cut === 'select', oracle, ours: window.__MH.findUnsafeAnchors(html) };
+  }))(${json(ANCHOR_CORPUS)}, ${json(UNTERMINATED_CORPUS)}, ${json(SELECT_CORPUS)})`);
   for (const r of rows) {
     const nodeResult = mh.findUnsafeAnchors(r.html);
-    ok(json(r.oracle) === json(r.ours), `B: anchor lint disagrees with the HTML parser for ${JSON.stringify(r.html)}: parser ${json(r.oracle)} vs lint ${json(r.ours)}`);
+    if (r.select) {
+      const ours = r.ours.map(json);
+      ok(r.oracle.every((f) => ours.includes(json(f))), `B: lint misses a finding of the HTML parser inside <select> for ${JSON.stringify(r.html)}: parser ${json(r.oracle)} vs lint ${json(r.ours)}`);
+      ok(r.ours.some((f) => f.reason === 'UNMODELLED_CONTENT'), `B: lint does not report UNMODELLED_CONTENT for a raw-text start tag inside <select>: ${JSON.stringify(r.html)}`);
+      if (r.oracle.length !== r.ours.length) notes.push(`B: <select> case ${JSON.stringify(r.html)}: ${engine} parser ${r.oracle.length} finding(s), lint ${r.ours.length} (lint reads both ways)`);
+    } else ok(json(r.oracle) === json(r.ours), `B: anchor lint disagrees with the HTML parser for ${JSON.stringify(r.html)}: parser ${json(r.oracle)} vs lint ${json(r.ours)}`);
     ok(json(nodeResult) === json(r.ours), `B: Node and browser anchor results differ for ${JSON.stringify(r.html)}`);
   }
 

@@ -9,8 +9,12 @@ export interface UnsafeAnchor {
    * `UNMODELLED_CONTENT`: after an `<svg>`/`<math>` the markup holds a comment, CDATA section,
    * `noscript` or raw-text element, where the HTML and foreign-content readings differ and an
    * anchor could be hidden from this lint; or the input ends inside a comment, declaration,
-   * raw-text or RCDATA element, or after `<plaintext>`, so the rest was not read as markup. Treat
-   * it as a failure to review by hand (fail closed).
+   * raw-text or RCDATA element, or after `<plaintext>`, so the rest was not read as markup; or a
+   * `style`, `title`, `xmp`, `iframe`, `noembed` or `noframes` start tag stands between `<select>` and
+   * `</select>`, where older tree builders ignore it and read its content as markup but current browsers
+   * read it as text; or a raw-text or `script` start tag follows a `<col>` inside an open `<template>`, where
+   * every engine ignores it and reads its content as markup (inert until the template is cloned). Treat it
+   * as a failure to review by hand (fail closed).
    *
    * `BASE_TARGET`: a `<base>` with a `target` other than empty, `_self`, `_top` or `_parent`: it
    * makes every link without its own `target` open a new browsing context, without `rel`.
@@ -173,7 +177,10 @@ function findEndTag(s: string, from: number, name: string): number {
  * `<noscript>`), every later comment, CDATA section, `noscript` or raw-text element is reported as
  * `UNMODELLED_CONTENT` instead of being trusted (fail closed): foreign content, breakout and HTML
  * integration points are not modelled, so a page with an inline SVG and a later `<script>` or
- * comment needs a manual check. Also `UNMODELLED_CONTENT`: any `srcdoc` attribute (a nested
+ * comment needs a manual check. Also `UNMODELLED_CONTENT`: a `style`, `title`, `xmp`, `iframe`, `noembed` or `noframes`
+ * start tag between `<select>` and `</select>` (older tree builders ignore it there and read its content as markup,
+ * current browsers as text; the content is scanned as markup), a raw-text or `script` start tag after a `<col>` inside
+ * an open `<template>` (every engine ignores it there), any `srcdoc` attribute (a nested
  * document), a `<script>` whose content holds `<!--` (script double-escape is not modelled), and a
  * `<noscript>` whose content stops the scan early (the scripting-off continuation is not followed). Every `target`
  * except exactly empty, `_self`, `_top` or `_parent` (ASCII case-insensitive, not
@@ -186,7 +193,7 @@ function findEndTag(s: string, from: number, name: string): number {
 export function findUnsafeAnchors(markup: string): UnsafeAnchor[] {
   if (typeof markup !== 'string') fail('markup must be a string');
   if (markup.length > MAX_MARKUP_LENGTH) throw new MetadataHardeningError('LIMIT_EXCEEDED', 'markup is too large');
-  const state: ScanState = { index: 0, out: [], foreign: false, noscriptFrom: -1, noscriptAt: -1, unmodelledAt: -1 };
+  const state: ScanState = { index: 0, out: [], foreign: false, noscriptFrom: -1, noscriptAt: -1, unmodelledAt: -1, inSelect: false, templateDepth: 0, colInTemplate: false };
   scanMarkup(markup, state, true);
   return state.out;
 }
@@ -205,9 +212,33 @@ interface ScanState {
   noscriptAt: number;
   /** Link ordinal of the last UNMODELLED_CONTENT pushed: at most one per ordinal (ordinals never decrease). */
   unmodelledAt: number;
+  /** True from a `<select>` start tag to the next `</select>`: raw-text start tags in it are read two ways (see {@link SELECT_IGNORES_RAW_TEXT}). */
+  inSelect: boolean;
+  /** Start tags of `<template>` minus end tags (never below zero): `<col>` in a template makes the next raw-text start tags markup. */
+  templateDepth: number;
+  /** True from a `<col>` start tag inside an open template until the open-template count returns to zero. */
+  colInTemplate: boolean;
 }
 
 const FOREIGN_ROOTS: ReadonlySet<string> = new Set(['svg', 'math']);
+
+/**
+ * Raw-text start tags that the HTML tree builder ignores inside `<select>` before the 2025 "customizable select"
+ * change (reference parser: parse5 8.0.1; browsers older than that change): the tokenizer then stays in the data
+ * state, so their content is markup and a link after `</select>` is live. Current Chromium, Firefox and WebKit
+ * read the same text as raw text. `script` and `template` are processed inside `<select>` by both readings, and
+ * `textarea` closes it, so they do not differ.
+ */
+const SELECT_IGNORES_RAW_TEXT: ReadonlySet<string> = new Set(['style', 'title', 'xmp', 'iframe', 'noembed', 'noframes']);
+
+/*
+ * The other known case is "in column group" with a `<template>` as the current node, entered by a `<col>` that is a
+ * direct child of a template: every start tag but `<col>` and `<template>` is ignored there, in every engine (Chromium
+ * 158, Firefox 157, WebKit 27.2 and parse5 8.0.1, 2026-12-09), so a `style`, `script` and the other raw-text start tags
+ * are not raw text and the markup after them is read. The scan keeps a conservative flag: set by a `<col>` start tag
+ * while any template is open, cleared when the open-template count returns to zero. Over-reporting (a `<col>` that sits
+ * in a `<colgroup>` of a template) is accepted; under-reporting is not.
+ */
 
 /** Targets that stay in an existing browsing context (HTML "valid navigable target name or keyword"). */
 const SAME_CONTEXT_TARGETS: ReadonlySet<string> = new Set(['', '_self', '_top', '_parent']);
@@ -269,6 +300,11 @@ function scanMarkup(markup: string, state: ScanState, splitNoscript: boolean): b
     const end = readAnchorAttrs(markup, nameEnd, attrs);
     if (end === -1) return false; // end of input inside a tag: an HTML parser drops the tag, nothing follows
     from = end;
+    if (name === 'select') state.inSelect = !isEnd;
+    else if (name === 'template') {
+      state.templateDepth = isEnd ? Math.max(0, state.templateDepth - 1) : state.templateDepth + 1;
+      if (state.templateDepth === 0) state.colInTemplate = false;
+    } else if (name === 'col' && !isEnd && state.templateDepth > 0) state.colInTemplate = true;
     if (isEnd) continue;
     if (attrs.srcdoc === true) unmodelled(); // a nested document, entity-encoded
     if (attrs.referrerpolicy !== undefined && asciiLower(attrs.referrerpolicy) !== 'no-referrer') out.push({ index: state.index, reason: 'REFERRER_POLICY' });
@@ -309,6 +345,13 @@ function scanMarkup(markup: string, state: ScanState, splitNoscript: boolean): b
       }
     }
     if (RAW_TEXT_ELEMENTS.has(name)) {
+      if ((state.inSelect && SELECT_IGNORES_RAW_TEXT.has(name)) || state.colInTemplate) {
+        // Two readings (see SELECT_IGNORES_RAW_TEXT), or ignored by every engine (template and col): report it and scan
+        // the content as markup, so the reading in which it is markup is covered too. The reading in which it is text can
+        // only make this noisier, never miss a link.
+        unmodelled();
+        continue;
+      }
       // Script data with "<!--" can enter the double-escaped state, where "</script>" does not end
       // the element: not modelled, so reported.
       if (name === 'script') {
