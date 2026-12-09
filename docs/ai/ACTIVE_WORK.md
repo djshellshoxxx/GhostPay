@@ -1,3 +1,17 @@
+# C05 — Signed invoices, exact amounts and ordinary fees — 2026-12-08
+
+Worker: Antigravity autonomous completion. Branch `feat/c05-signed-invoices-fees`;
+base `71c839a071dd6d10291ed3cbeb7c11f7413599c1` (`origin/main`). Owned paths:
+- `packages/chain-adapters/src/fees.ts`, `packages/chain-adapters/src/fees.test.ts`, new `packages/chain-adapters/src/fee-callers.regression.test.ts` (recovered from #796 `ce2b3418`);
+- `packages/payment-uri/src/invoice-link.ts`, `packages/payment-uri/DEVIATIONS.md`, new `packages/payment-uri/src/invoice-link.fragment-case.test.ts` (recovered from #845 invoice-link half only; `packages/tx-review/src/decode.ts` untouched, owned by #891);
+- `packages/invoice-schema/src/{schema,sign}.ts`, new `packages/invoice-schema/src/c05.validation.test.ts` (`requestFile.ts` untouched, owned by #887);
+- `packages/ux-fees/src/{amount,preview}.ts`, new `packages/ux-fees/src/preview.c05.test.ts`;
+- `apps/web/src/views/CreateInvoice.tsx` (stale signed-invoice invalidation on edit only, `G03-D1`), new `apps/web/src/views/CreateInvoice.stale.test.tsx` (`invoiceCreate.ts`, `useInvoiceDraft.ts`, `pay.ts`, `Pay.tsx`, `locales/*.json` untouched, owned by #886/#885/#894);
+- new caller boundary tests recovered from #796: `apps/web/src/lib/{pay,receipts}.feeBoundary.test.ts`, `packages/ux-vault/src/reconciliation-fees.test.ts`, `packages/cli/src/receipt-fee-boundary.test.ts`, `packages/amount-blur/src/split.feeBoundary.test.ts`;
+- new qualification/QA/handoff artifacts: `apps/web/src/lib/c05.signedInvoicesFees.fuzz.nocov.test.ts`, `apps/web/e2e/c05-signed-invoices.spec.ts`, `scripts/qualification/c05-evidence.mjs`, `docs/handoffs/C05_SIGNED_INVOICES_FEES_20261208.md`, `docs/handoffs/c05-evidence/**`, and this entry.
+Context7 limitation: Context7 MCP is unavailable in this VM; dependency APIs (`viem@2.57.13`, `vitest@5.0.5`, `@playwright/test@1.64.1`, `fast-check@4.10.2`, `@noble/curves@2.4.0`, `@noble/hashes@2.4.0`) verified against lockfile-pinned `node_modules` and workspace sources.
+Acceptance: red-to-green reproduction for R1–R5, exact fee/amount arithmetic and representable bounds, canonical encoding and zero-address/Symbol/tamper refusal, stale CreateInvoice invalidation, >=95% package coverage thresholds preserved, 100k+ seeded fuzz/stress (`nocov`), real Chrome E2E QA (full & lean), independent read-only audit, hosted CI green; stopped products stay dormant; do not merge to `main` (integration lock held by `codex-ghostpay-f483cf413900`).
+
 # P13 QA follow-ups (chromium override, wording guard, outage and reorg tests) — 2026-12-06
 
 Worker: Claude Code subagent (session `session_01Tj2YczVEL7dFDp2upxf3hR`). Branch `claude/epic-pascal-a3b053`;
