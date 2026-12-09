@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync,
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { LEAN_EXCLUDED_MODULES } from '../../../scripts/pages/lean-exclusions.mjs';
 import {
   EMBED_SDK_FILES,
   collectChunkModules,
@@ -229,6 +230,27 @@ test('lean rejects rendered optional features even when no external report was r
     '/fixture/src/lib/tagArchive.ts', '/fixture/src/lib/embedProtocol.ts', '/fixture/packages/policy-scheme/src/index.ts']) {
     assert.throws(() => leanOutput().generateBundle({}, chunk(id)), /lean|deferred|excluded/i, id);
   }
+});
+
+test('lean build applies the shared exclusion list (scripts/pages/lean-exclusions.mjs), not only its own patterns', () => {
+  // Every sample the Pages verifier and scan-bundle reject must also stop the build. Samples are ids relative to apps/web,
+  // so the fixture web root sits at the real depth (/r/apps/web) and each absolute path maps back to exactly its sample.
+  const nested = () => leanOutput({ leanAppPath: '/r/apps/web/src/AppLean.tsx', publicDir: '/r/apps/web/public' });
+  for (const { sample, reason } of LEAN_EXCLUDED_MODULES) {
+    const escaped = reason.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const id = sample.startsWith('node:') ? `\0${sample}` : join('/r/apps/web', sample);
+    assert.throws(() => nested().generateBundle({}, chunk(id)), new RegExp(`lean|${escaped}`, 'i'), sample);
+  }
+  // The workspace relayer resolves through its symlink to the real path, ../relayer/ from apps/web.
+  assert.throws(() => nested().generateBundle({}, chunk('/r/apps/relayer/src/server.ts')), /relayer service runtime|excluded/);
+  assert.doesNotThrow(() => nested().generateBundle({}, chunk('/r/packages/relayer-guard/dist/index.js')));
+  // Packages added to the shared list after this plugin's own pattern was written. Some also match an earlier rule (pool-*,
+  // stopped products); the build must reject each, whichever rule fires first.
+  for (const pkg of ['payer-sponsor', 'pool-relayer', 'merchant-billing', 'merchant-hooks', 'confidential-amounts', 'selective-disclosure']) {
+    assert.throws(() => leanOutput().generateBundle({}, chunk(`/packages/${pkg}/dist/index.js`)), /excluded/, pkg);
+  }
+  assert.throws(() => leanOutput().generateBundle({}, chunk('/node_modules/@zama-fhe/sdk/dist/esm/index.js')), /dormant FHE SDK/);
+  assert.doesNotThrow(() => leanOutput().generateBundle({}, chunk('/packages/selective-disclosure/dist/index.js', 0)));
 });
 
 test('lean rejects rendered stopped-product modules (owner stop-work containment)', () => {

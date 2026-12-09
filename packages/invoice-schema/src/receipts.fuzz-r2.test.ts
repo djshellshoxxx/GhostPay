@@ -19,6 +19,7 @@ import {
   assertNoPollution,
   editTree,
   rawJson,
+  replaceFirst,
   textMutation,
   treeEdit,
   within,
@@ -137,7 +138,7 @@ describe('receipts fuzz round 2', () => {
       { seed: 0x5ec4, numRuns: 300 },
     );
     // 65 536 bytes of multibyte padding inside a valid document exceeds the byte limit before parsing.
-    const big = JSON_TEXT.replace('{', `{${' '.repeat(65_536)}`);
+    const big = replaceFirst(JSON_TEXT, '{', `{${' '.repeat(65_536)}`);
     const r = within(() => parseVerifiedReceipt(big), [SignedReceiptError]);
     expect(r.ok).toBe(false);
     expect(within(() => parseVerifiedReceipt('é'.repeat(32_769)), [SignedReceiptError]).ok).toBe(false);

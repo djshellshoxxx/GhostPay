@@ -14,7 +14,8 @@ const PACKAGES = [
 
 /** @type {readonly { readonly re: RegExp; readonly reason: string; readonly sample: string }[]} */
 export const LEAN_EXCLUDED_MODULES = Object.freeze([
-  { re: /(?:^|\/)apps\/relayer\//, reason: 'relayer service runtime', sample: '../../apps/relayer/src/main.ts' },
+  // Vite resolves the @ghostpay/relayer workspace link to its real path, which is `../relayer/...` from apps/web.
+  { re: /(?:^|\/)(?:apps\/|\.\.\/)relayer\/|(?:^|\/)node_modules\/@ghostpay\/relayer\//, reason: 'relayer service runtime', sample: '../relayer/src/main.ts' },
   { re: /(?:^|\/)src\/features\/(?:btc|solana|tron|policy)\//, reason: 'deferred BTC/Solana/TRON/policy view', sample: 'src/features/btc/BtcView.tsx' },
   { re: /(?:^|\/)src\/App\.tsx$/, reason: 'full-profile application entry', sample: 'src/App.tsx' },
   { re: /(?:^|\/)src\/(?:components\/(?:TagArchive|BackupPanel)\.tsx|lib\/tagArchive\.ts)$/, reason: 'full-profile tag archive', sample: 'src/components/TagArchive.tsx' },

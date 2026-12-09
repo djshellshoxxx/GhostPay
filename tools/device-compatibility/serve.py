@@ -105,7 +105,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("X-Content-Type-Options", "nosniff")
-        self.send_header("Content-Security-Policy", "connect-src 'self'; frame-ancestors 'self'; form-action 'none'")
+        self.send_header("Content-Security-Policy", "connect-src 'self'; frame-ancestors 'none'; form-action 'none'")
         self.end_headers()
         try:
             self.wfile.write(data)

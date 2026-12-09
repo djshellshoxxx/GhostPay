@@ -46,7 +46,7 @@ describe('parsePaymentRequestFile fuzz round 2', () => {
   it('text mutations, fragment-string mutations and formatting whitespace', () => {
     const fragMuts: readonly ((f: string) => string)[] = [
       (f) => f.replace('#gpi=v1.', '#gpi=v2.'), (f) => f.replace('#', ''), (f) => `${f}=`, (f) => `${f} `,
-      (f) => f.replace('#gpi=v1.', '#gpi=v1.'), (f) => `${f}.x`, (f) => f.slice(0, -1), (f) => f.replace(/-/g, '+'),
+      (f) => f, (f) => `${f}.x`, (f) => f.slice(0, -1), (f) => f.replace(/-/g, '+'),
       (f) => encodeURIComponent(f), (f) => `https://pay.example/#${f.slice(1)}`, (f) => f.replace(/A/, 'Α'),
       (f) => f + 'A'.repeat(21_846), () => '#gpi=v1.',
     ];

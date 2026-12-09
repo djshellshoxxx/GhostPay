@@ -80,7 +80,7 @@ class SnapshotServerTests(Fixture, unittest.TestCase):
                     self.assertEqual(headers["Cache-Control"], "no-store")
                     self.assertEqual(headers["Referrer-Policy"], "no-referrer")
                     self.assertEqual(headers["Content-Security-Policy"],
-                                     "connect-src 'self'; frame-ancestors 'self'; form-action 'none'")
+                                     "connect-src 'self'; frame-ancestors 'none'; form-action 'none'")
                     self.assertEqual(data, self.files["help.html" if route == "/help.html" else "index.html"])
             for route in ["/qa/", "/qa/index.html"]:
                 status, headers, data = self.get(server, route)

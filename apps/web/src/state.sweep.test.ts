@@ -9,6 +9,8 @@ const order = { relayer: '0x2222222222222222222222222222222222222222' as const, 
 
 beforeEach(() => {
   window.localStorage.clear();
+  // A legacy tab-scoped journal is migrated from sessionStorage once; clear it so no test inherits another's copy.
+  window.sessionStorage.clear();
   resetSweepAttemptsForTests();
 });
 

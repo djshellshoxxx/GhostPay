@@ -1,7 +1,7 @@
 ID,Applies to,Exercise,Pass evidence
 S1,All,Open the pinned application in a fresh profile,Home heading appears and build digest is recorded
 S2,Core and Mobile,Read the four GhostPay footer diagnostics,"Secure context, known-answer SHA-256, local storage and IndexedDB each pass in normal mode"
-S3,Core and Mobile,Navigate all nine views,Each expected heading and selected tab appears without horizontal overflow or clipped primary controls in the QA frame
+S3,Core and Mobile,Navigate all nine views,Each expected heading and selected tab appears without horizontal overflow or clipped primary controls in the QA test window
 C1,Core and Mobile,Create a disposable seller identity and export an encrypted backup,The OS saves a file and the app verifies it against the same identity
 C2,Core and Mobile,Restore the synthetic backup into a fresh profile then close reopen and unlock,"Expected identity survives; wrong passphrase and damaged fixture fail without replacing prior state"
 C3,Core and Mobile,Create a synthetic signed invoice then open it from a new tab,"Expected amount and chain render; cancellation preserves unpaid status"

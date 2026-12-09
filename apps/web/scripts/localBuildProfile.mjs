@@ -2,6 +2,7 @@
 import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, posix, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { leanModuleProblem } from '../../../scripts/pages/lean-exclusions.mjs';
 import { stoppedProductForModule } from './stoppedProducts.mjs';
 
 export const PROFILE_ENV = 'GHOSTPAY_LOCAL_BUILD_PROFILE';
@@ -134,6 +135,10 @@ function collectLeanChunks(bundle, webRoot) {
       if (isAbsolute(sourceId)) throw new Error('lean module metadata cannot be made source-relative');
       module.id = `${module.id.startsWith('\0') ? 'virtual:' : ''}${sourceId}`;
       module.renderedExports = exports ?? [];
+      // The shared list (scripts/pages/lean-exclusions.mjs) also gates scan-bundle and the Pages verifier; checking it here
+      // fails the build at the first excluded module instead of after the bundle is written.
+      const problem = leanModuleProblem({ id: module.id, renderedLength: module.renderedLength, renderedExports: module.renderedExports });
+      if (problem !== undefined) throw new Error(problem);
     }
   }
   return chunks;

@@ -106,13 +106,23 @@ export const treeEdit: fc.Arbitrary<TreeEdit> = fc.oneof(
   },
 );
 
+/**
+ * Replaces only the first occurrence of `find`. The fuzz mutations below deliberately edit one spot (the opening brace, one
+ * quote) of an otherwise valid document; an explicit helper states that intent where a bare `String#replace` reads as an
+ * incomplete escape (CodeQL js/incomplete-sanitization).
+ */
+export function replaceFirst(s: string, find: string, by: string): string {
+  const at = s.indexOf(find);
+  return at < 0 ? s : s.slice(0, at) + by + s.slice(at + find.length);
+}
+
 /** Text-level JSON mutations that keep most of the document intact. */
 export const textMutation: fc.Arbitrary<(s: string) => string> = fc.oneof(
   fc.nat().map((n) => (s: string) => s.slice(0, n % (s.length + 1))),
   fc.constantFrom(
-    (s: string) => s.replace('{', '{"__proto__":{"polluted":true},'),
-    (s: string) => s.replace('{', '{"constructor":{"prototype":{"polluted":true}},'),
-    (s: string) => s.replace('{', '{"\\u005f_proto__":{"polluted":true},'),
+    (s: string) => replaceFirst(s, '{', '{"__proto__":{"polluted":true},'),
+    (s: string) => replaceFirst(s, '{', '{"constructor":{"prototype":{"polluted":true}},'),
+    (s: string) => replaceFirst(s, '{', '{"\\u005f_proto__":{"polluted":true},'),
     (s: string) => s.replace(/^\{"([^"]+)":([^,]+),/, '{"$1":$2,"$1":$2,'),
     (s: string) => s.replace(/,"/, ' ,"'),
     (s: string) => `${s}\n`,
@@ -122,7 +132,7 @@ export const textMutation: fc.Arbitrary<(s: string) => string> = fc.oneof(
     (s: string) => s.replace(/:(\d+)/, ':-$1'),
     (s: string) => s.replace(/:(\d+)/, ':0$1'),
     (s: string) => s.replace(/:(\d+)/, ':$1e0'),
-    (s: string) => s.replace(/"/, '“'),
+    (s: string) => replaceFirst(s, '"', '“'),
     (s: string) => '['.repeat(9) + s + ']'.repeat(9),
     (s: string) => `${s}${s}`,
     (s: string) => s.replace(/}$/, ',}'),

@@ -22,7 +22,7 @@ Run the node for the chain you scan (Sepolia, Base Sepolia today). Do not point 
 
 ## Using your own RPC in the app
 
-1. Settings > RPC endpoints: add `https://` or `wss://` URLs (plain `http://` and credentials in the URL are rejected). A local node needs a TLS front (for example Caddy with a local certificate) because the app only accepts https/wss and the page's CSP allows only `https:`/`wss:` connections.
+1. Settings > RPC endpoints: add `https://` URLs (plain `http://`, `wss://` and credentials in the URL are rejected; see `packages/chain-adapters/DEVIATIONS.md` item 19). A local node needs a TLS front (for example Caddy with a local certificate) because the app only accepts https and the page's CSP allows only `https:`/`wss:` connections.
 2. The app calls `eth_chainId` on connect and rejects a wrong chain. Make sure CORS on your node/proxy allows the app origin (and only that origin).
 3. Settings are stored in `localStorage` as plain text, including any API key inside the URL. Use a URL without secrets, or a key restricted to your IP.
 4. Start block: block of your meta-address's first use. Resume from the checkpoint after the first scan.
