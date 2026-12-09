@@ -347,9 +347,10 @@ export function dedupeLogs<T extends { readonly blockNumber: number | bigint }>(
   const out: T[] = [];
   for (const { log, key, block } of keyed) {
     if (block < BigInt(discardBefore)) continue;
-    if (seen.has(key)) continue;
-    if (kind === 'map') (seen as Map<string, bigint>).set(key, block);
-    else (seen as Set<string>).add(key);
+    // The intrinsic methods, as pruneSeen: an own or subclass `has`/`add`/`set` on the caller's Set or Map is not called.
+    if (kind === 'map' ? Reflect.apply(MAP_HAS, seen, [key]) : Reflect.apply(SET_HAS, seen, [key])) continue;
+    if (kind === 'map') Reflect.apply(MAP_SET, seen, [key, block]);
+    else Reflect.apply(SET_ADD, seen, [key]);
     out.push(log);
   }
   return out;
@@ -390,33 +391,44 @@ export function pruneSeen(seen: Map<string, bigint>, fromBlock: number | bigint)
   const from = BigInt(fromBlock);
   const drop: string[] = [];
   // The intrinsic `entries`, not `seen[Symbol.iterator]`: an own iterator on the Map cannot change what is read.
-  // eslint-disable-next-line @typescript-eslint/unbound-method -- applied to the checked Map with Reflect.apply
-  for (const [key, block] of Reflect.apply(Map.prototype.entries, seen, []) as IterableIterator<[string, unknown]>) {
+  for (const [key, block] of Reflect.apply(MAP_ENTRIES, seen, []) as IterableIterator<[string, unknown]>) {
     requireInput(typeof block === 'bigint' && block >= 0n, 'seen holds a bad block number');
     if (block >= from) drop.push(key);
   }
-  for (const key of drop) seen.delete(key);
+  for (const key of drop) Reflect.apply(MAP_DELETE, seen, [key]);
   return drop.length;
 }
 
 const MAX_LOGS = 1_000_000;
 
+/*
+ * The intrinsic `Set`/`Map` methods, captured at module load and applied with `Reflect.apply`: they read the internal
+ * slot, so a `Set`/`Map` from another realm works, and an own or subclass override of `has`/`add`/`set`/`delete`/
+ * `entries`, or a later patch of the prototype, is never called. `seen` belongs to the caller, so this only keeps what
+ * is checked and what is stored the same thing.
+ */
+/* eslint-disable @typescript-eslint/unbound-method -- each one is applied to the checked Set or Map with Reflect.apply */
+const SET_HAS = Set.prototype.has;
+const SET_ADD = Set.prototype.add;
+const MAP_HAS = Map.prototype.has;
+const MAP_SET = Map.prototype.set;
+const MAP_DELETE = Map.prototype.delete;
+const MAP_ENTRIES = Map.prototype.entries;
+/* eslint-enable @typescript-eslint/unbound-method */
+
 /**
- * Brand of a `seen` argument through the intrinsic `Set`/`Map` methods, which read the internal slot: a forged
- * `Symbol.toStringTag` or a `Proxy` of a `Set`/`Map` is neither (a Proxy fails the brand check), and a `Set`/`Map`
- * from another realm is.
+ * Brand of a `seen` argument through the intrinsic `Set`/`Map` methods: a forged `Symbol.toStringTag` or a `Proxy` of a
+ * `Set`/`Map` is neither (a Proxy fails the brand check), and a `Set`/`Map` from another realm is.
  */
 function seenBrand(v: unknown): 'set' | 'map' | undefined {
   try {
-    // eslint-disable-next-line @typescript-eslint/unbound-method -- applied to the candidate with Reflect.apply
-    Reflect.apply(Set.prototype.has, v, ['']);
+    Reflect.apply(SET_HAS, v, ['']);
     return 'set';
   } catch {
     /* not a Set */
   }
   try {
-    // eslint-disable-next-line @typescript-eslint/unbound-method -- applied to the candidate with Reflect.apply
-    Reflect.apply(Map.prototype.has, v, ['']);
+    Reflect.apply(MAP_HAS, v, ['']);
     return 'map';
   } catch {
     return undefined;
