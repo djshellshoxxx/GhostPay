@@ -3,6 +3,10 @@
 Worker: Claude Code cloud session `session_01KtKj8jqyPMezcR8zLSFRWj` (lead; subagent workflows). Branch `nodata/charming-heisenberg-piguje`;
 base main `ed1f19d13cb45c31cc42dff7f79a1c326bfa1cb3`. Initial owned paths: new `docs/agent-results/p12-final/**` and this entry.
 Code paths are claimed only after this entry is amended with exact files confirmed unowned.
+Amended 2026-12-09 (M5 R4-06): confirmed-unowned new files claimed, each created by this branch and touched by no other open PR:
+`scripts/tests/p12-dormancy.test.mjs`; `scripts/p12-final/**` (README, `lib/`, `fuzz/`, `stress/`, `browser/`);
+`packages/ux-vault/src/reconciliation-import.p12f.test.ts` and `packages/ux-vault/src/reconciliation.p12f.testutil.ts` (new test files only;
+no ux-vault source, config or threshold is edited); `apps/web/e2e/p12f-receipt-lifecycle.spec.ts` and `apps/web/e2e/fixtures/p12f-lifecycle.ts`.
 Not owned, not edited: `packages/selective-disclosure/**` and branch `future/p12-selective-disclosure-isolated` (#831, live owner session
 `01KtKj8m4YDLpeRfSeajCVGV`); #873 receipt-archive hunks of `packages/ux-vault/src/reconciliation-portable.ts` and its new tests;
 C10 #898/#900 `packages/invoice-schema/src/receipts.ts`, `packages/ux-receipts/src/verify.ts`; `apps/web/src/lib/reconciliationVault.ts`
