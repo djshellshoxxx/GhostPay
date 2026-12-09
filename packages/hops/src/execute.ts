@@ -10,6 +10,7 @@ import {
   DEADLINE_SKEW_S,
   DEADLINE_WINDOW_S,
   HopError,
+  MAX_ATTEMPTS,
   MAX_LEG_FEE_BPS,
   type Address,
   type HopDeps,
@@ -151,6 +152,8 @@ function dueLeg(plan: HopPlan, legIndex: number): HopLeg {
   if (leg.state === 'waiting' || leg.state === 'planned') throw new HopError('NOT_DUE', 'leg is not due');
   if (leg.state !== 'due') throw new HopError('ILLEGAL_TRANSITION', 'leg is not due');
   if (leg.relayerId === DIRECT_RELAYER_ID) throw new HopError('DIRECT_UNSUPPORTED', 'direct submission is not implemented');
+  // Refuse before any balance read or quote reveals the address to the RPC or a relayer (HOPS-RV-3).
+  if ((leg.attempts ?? []).length >= MAX_ATTEMPTS) throw new HopError('ATTEMPT_LIMIT', 'too many orders for one leg; cancel it');
   return leg;
 }
 
@@ -292,7 +295,7 @@ async function resumeLegUnlocked(plan: HopPlan, legIndex: number, deps: HopDeps)
  * still inside that window: unchanged (the signed order may still land). Starts from the stored plan
  * when one exists.
  *
- * @param plan Plan (used only until the plan has been stored once).
+ * @param plan Plan (used only until the plan has been stored once; its unsaved cancels are applied).
  * @param legIndex Leg.
  * @param deps Ports.
  * @returns Updated plan.
@@ -300,10 +303,8 @@ async function resumeLegUnlocked(plan: HopPlan, legIndex: number, deps: HopDeps)
 export async function resumeLeg(plan: HopPlan, legIndex: number, deps: HopDeps): Promise<HopPlan> {
   assertTestnet(plan.chainId);
   return withPlanLock(plan.id, async () => {
-    const stored = await deps.store.load(plan.id);
-    if (stored === null) return resumeLegUnlocked(plan, legIndex, deps);
-    validatePlan(stored);
-    return resumeLegUnlocked(stored, legIndex, deps);
+    // Same base as runHopLeg: stored plan, with the caller's unsaved cancels applied first (HOPS-RV-1).
+    return resumeLegUnlocked(await authoritative(plan, deps), legIndex, deps);
   });
 }
 

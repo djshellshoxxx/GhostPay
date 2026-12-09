@@ -278,3 +278,36 @@ describe('landed order record (HOPS-E-3)', () => {
     expect(leg(d, 0).attempts).toEqual([{ nonce: 11n, deadlineS: 10n, amount: 1_000n, fee: 30n }]);
   });
 });
+
+describe('final review follow-ups (HOPS-RV-1, HOPS-RV-3)', () => {
+  it('resumeLeg also applies a cancel the caller made to its unsaved plan (RV-1)', async () => {
+    const { env, plan } = await makePlan({ hops: 2 });
+    env.nowMs = leg(plan, 0).dueAtMs;
+    const p = await runHopLeg(plan, 0, env.deps());
+    const q = reduce(p, { type: 'cancel', leg: 1 });
+    const out = await resumeLeg(q, 0, env.deps());
+    expect(leg(out, 0).state).toBe('confirmed');
+    expect(leg(out, 1).state).toBe('cancelled');
+    expect(leg(await env.store.load(plan.id), 1).state).toBe('cancelled');
+    env.nowMs += 10 * 86_400_000;
+    expect(await codeOf(runHopLeg(out, 1, env.deps()))).toBe('ILLEGAL_TRANSITION');
+    expect(env.submissions).toHaveLength(1);
+  });
+
+  it('a leg at ATTEMPT_LIMIT is refused before any balance read or relayer quote (RV-3)', async () => {
+    const { env, plan } = await makePlan({ hops: 1 });
+    let p = reduce(plan, { type: 'tick', nowMs: leg(plan, 0).dueAtMs });
+    for (let n = 0; n < MAX_ATTEMPTS; n++) {
+      p = reduce(p, { type: 'beginSigning', leg: 0, nonce: BigInt(n + 1), deadlineS: 10n });
+      p = reduce(p, { type: 'revertToDue', leg: 0 });
+    }
+    await env.store.save(p);
+    env.nowMs = leg(p, 0).dueAtMs;
+    let reads = 0;
+    const chain = { ...env.chain, tokenBalance: (): Promise<bigint> => { reads++; return Promise.resolve(1n); } };
+    let quotes = 0;
+    const relayer: RelayerClient = { quote: async (id, req) => { quotes++; return env.relayer.quote(id, req); }, submit: (id, b) => env.relayer.submit(id, b) };
+    expect(await codeOf(runHopLeg(p, 0, env.deps({ chain, relayer })))).toBe('ATTEMPT_LIMIT');
+    expect([reads, quotes]).toEqual([0, 0]);
+  });
+});

@@ -1186,6 +1186,20 @@
    },
    "seed": "hops-stress-1",
    "wall_s": 18.5
+  },
+  {
+   "id": "R-4",
+   "head": "final-review follow-up commit",
+   "command": "ANVIL_BIN=$(command -v anvil) REQUIRE_ANVIL=1 npx vitest run --coverage.enabled",
+   "passed": 143,
+   "failed": 0,
+   "skipped": 0,
+   "coverage": {
+    "statements": 99.13,
+    "branches": 98.08,
+    "functions": 98.95,
+    "lines": 100
+   }
   }
  ],
  "mutation": {
@@ -1391,6 +1405,19 @@
     "status": "KILLED",
     "tests": "Tests  1 failed | 130 passed (131)"
    }
+  ]
+ },
+ "final_review": {
+  "diff": "f96cb744..6499377c",
+  "agents": 7,
+  "surviving_defects": 0,
+  "fixed_nits": [
+   "HOPS-RV-1",
+   "HOPS-RV-3",
+   "SERIAL-2"
+  ],
+  "documented": [
+   "FIN-1/RV-2/SERIAL-1 legacy fee-record fallback (DEVIATIONS 16)"
   ]
  }
 }

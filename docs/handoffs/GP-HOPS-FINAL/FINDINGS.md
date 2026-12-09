@@ -69,5 +69,16 @@ for coverage of the new code.
 | HOPS-E-9 | low | Plan lock held across the session gate: a SignPort that calls `resumePlan` deadlocked | gate runs outside the lock; afterwards the leg must still be `due` with the same relayer and order history, else `ILLEGAL_TRANSITION` | fixed |
 | HOPS-EXT-2 | low | (cross-orchestrator report on #917) `validatePlan` compared addresses as strings, so a lower-case copy of the source as `leg.to` bypassed the reuse check | `validatePlan` requires EIP-55 canonical addresses | fixed; regression in `regressions.test.ts` |
 
+## Final independent review (fix diff f96cb744..6499377c)
+
+There were three reviewer lenses (finance, recovery, persistence/security), and each finding was checked by one adversarial verifier that ran a probe. The workflow used 7 agents and found 0 defects that survived verification.
+
+| ID | Claim | Verdict | Action |
+|---|---|---|---|
+| FIN-1, RV-2, SERIAL-1 | A confirmed leg without a fee record (only plans written at `f96cb744`, never released) counts as 300 bps, so a tight limit can refuse a later leg | refuted as a defect (intended, documented, tested fail-closed); 3 lenses converged on it | DEVIATIONS 16 now states the stranding case and the recovery (cancel, then ordinary sweep) |
+| HOPS-RV-1 | `resumeLeg` ignored a cancel in the caller's unsaved plan (runHopLeg merged it) | refuted as documented, nit | fixed anyway: `resumeLeg` uses the same merge; regression red, then green |
+| HOPS-RV-3 (nit, unverified) | `ATTEMPT_LIMIT` hit only after the balance read and the quote, which revealed the address to the RPC and the relayer for nothing | accepted | refused before any read; regression red, then green |
+| SERIAL-2 (nit, unverified) | `serializePlan` `@throws` incomplete after the round-trip | accepted | doc fixed |
+
 ## Disposition of the AI review
 All findings are from an AI-assisted review (Opus reviewers, Sonnet verifiers). This is not a professional security or financial audit.

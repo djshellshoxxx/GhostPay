@@ -124,3 +124,10 @@ Same method as M01-M20 (one mutant at a time in the isolated scratch worktree, `
 | M34 canonical address check removed (EXT-2) | KILLED |
 
 All 14 are killed, and the 20 earlier mutants were killed too, so 34 of 34 in total.
+
+## Final review follow-ups
+
+| Run | Head | Command | Result |
+|---|---|---|---|
+| R-4a | `2fd85b82` + 2 new regressions | `npx vitest run src/review-e.adversarial.test.ts -t "follow-ups"` | 2 failed (RV-1, RV-3 red before fix) |
+| R-4 | follow-up fix commit | `ANVIL_BIN=$(command -v anvil) REQUIRE_ANVIL=1 npx vitest run --coverage.enabled` | 14 files, 143 passed, 0 failed, 0 skipped; coverage 99.13 / 98.08 / 98.95 / 100 %; lint, typecheck clean |

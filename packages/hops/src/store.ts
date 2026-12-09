@@ -21,7 +21,8 @@ function bad(what: string): never {
  *
  * @param plan Plan.
  * @returns JSON text.
- * @throws {HopError} `PRESIGN_FORBIDDEN`.
+ * @throws {HopError} `PRESIGN_FORBIDDEN`, and every code {@link parsePlan} throws for a plan it could not read back
+ * (`INVALID_INPUT`, `MAINNET_FORBIDDEN`, `NOT_ACKED` and the structural codes of `validatePlan`).
  */
 export function serializePlan(plan: HopPlan): string {
   assertTestnet(plan.chainId);
