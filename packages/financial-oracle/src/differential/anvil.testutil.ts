@@ -248,6 +248,21 @@ export class Anvil {
     return { ok: false, data: r.error.data };
   }
 
+  /**
+   * `eth_simulateV1` with `traceTransfers` and `validation:false`: executes `tx` against the latest state without mining,
+   * so values above anvil's 2^128 mining limit can still be run. Native value moves are returned as synthetic ERC-7528
+   * `Transfer` logs from {@link NATIVE}, alongside the contract's own logs.
+   */
+  async simulate(tx: TxRequest): Promise<SimResult> {
+    const r = await this.raw('eth_simulateV1', [{ blockStateCalls: [{ calls: [txParams(tx)] }], traceTransfers: true, validation: false }, 'latest']);
+    if (r.error !== undefined) throw new Error(`eth_simulateV1: ${r.error.message}`);
+    const call = (r.result as { calls: { status: Hex; returnData?: Hex; logs?: RawLog[]; error?: { data?: Hex } }[] }[])[0]?.calls[0];
+    if (call === undefined) throw new Error('eth_simulateV1: no call result');
+    const status = call.status === '0x1' ? 'success' : 'reverted';
+    const logs = call.logs ?? [];
+    return { status, revertData: status === 'success' ? undefined : (call.error?.data ?? call.returnData), logs, transfers: nativeTransfers(logs) };
+  }
+
   async read<T>(address: Address, abi: Abi, functionName: string, args: readonly unknown[] = []): Promise<T> {
     const data = encodeFunctionData({ abi, functionName, args });
     const r = await this.call({ from: this.accounts[0] as Address, to: address, data });
@@ -311,6 +326,32 @@ export class Anvil {
     const own = address === undefined ? logs : logs.filter((l) => l.address.toLowerCase() === address.toLowerCase());
     return parseEventLogs({ abi, logs: own as never, strict: false }) as unknown as { eventName: string; args: Record<string, unknown> }[];
   }
+}
+
+export interface NativeTransfer {
+  readonly from: Address;
+  readonly to: Address;
+  readonly value: bigint;
+}
+
+export interface SimResult {
+  readonly status: 'success' | 'reverted';
+  readonly revertData: Hex | undefined;
+  readonly logs: readonly RawLog[];
+  /** Native value moves, decoded from the synthetic ERC-7528 Transfer logs (emitter 0xeeee..ee), in execution order. */
+  readonly transfers: readonly NativeTransfer[];
+}
+
+const TRANSFER_TOPIC: Hex = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef';
+
+function nativeTransfers(logs: readonly RawLog[]): NativeTransfer[] {
+  return logs
+    .filter((l) => l.address.toLowerCase() === NATIVE.toLowerCase() && l.topics[0] === TRANSFER_TOPIC && l.topics.length === 3)
+    .map((l) => ({
+      from: getAddress(`0x${(l.topics[1] as Hex).slice(26)}`),
+      to: getAddress(`0x${(l.topics[2] as Hex).slice(26)}`),
+      value: BigInt(l.data),
+    }));
 }
 
 function txParams(tx: TxRequest): Record<string, string> {

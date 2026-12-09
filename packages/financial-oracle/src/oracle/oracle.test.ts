@@ -153,7 +153,9 @@ describe('decimal oracle', () => {
     expect(oracleParseDecimal('0.0000001', 6).kind).toBe('unrepresentable');
     expect(oracleParseDecimal(UINT256_MAX.toString(), 0)).toEqual({ kind: 'ok', baseUnits: UINT256_MAX });
     expect(oracleParseDecimal((UINT256_MAX + 1n).toString(), 0).kind).toBe('unrepresentable');
-    for (const bad of ['', '01', '-1', '+1', '1.', '.5', '1e3', ' 1', '1,5', '0x10', 'NaN', '1'.repeat(201)]) expect(oracleParseDecimal(bad, 6).kind).toBe('invalid');
+    for (const bad of ['', '01', '-1', '+1', '1.', '.5', '1e3', ' 1', '1,5', '0x10', 'NaN']) expect(oracleParseDecimal(bad, 6).kind).toBe('invalid');
+    // texts over the 200-character domain cap are 'unsupported', not 'invalid' (audit C02; decimal.cap.test.ts)
+    expect(oracleParseDecimal('1'.repeat(201), 6).kind).toBe('unsupported');
     expect(oracleParseDecimal('0.0', 6).kind).toBe('invalid');
     expect(oracleParseDecimal('1', MAX_DECIMALS + 1).kind).toBe('unsupported');
     expect(oracleParseDecimal('1', 1.5).kind).toBe('unsupported');
@@ -198,5 +200,16 @@ describe('settlement and conservation ledger', () => {
     expect(() => l.assertInvariants()).toThrow(/conservation/);
     (l as unknown as { balances: Map<string, bigint> }).balances.set('dest', -1n);
     expect(() => l.assertInvariants()).toThrow(/negative/);
+  });
+  it('credits one on-chain payment key at most once across ALL invoices (L-2), not once per invoice', () => {
+    const l = new ConservationLedger({});
+    expect([l.openInvoice('inv1', 1_000n, 'payer_pays'), l.openInvoice('inv2', 1_000n, 'payer_pays')]).toEqual([true, true]);
+    expect(l.credit('inv1', '0xabc:0', 1_000n)).toBe(true);
+    // the same transaction hash + log position offered to a second invoice must be refused
+    expect(l.credit('inv2', '0xabc:0', 1_000n)).toBe(false);
+    expect([l.status('inv1'), l.received('inv1'), l.status('inv2'), l.received('inv2')]).toEqual(['paid', 1_000n, 'unpaid', 0n]);
+    // a refused offer (unknown invoice or non-positive amount) does not consume the key
+    expect([l.credit('nope', '0xdef:0', 1n), l.credit('inv2', '0xdef:0', 0n), l.credit('inv2', '0xdef:0', 999n)]).toEqual([false, false, true]);
+    expect([l.credit('inv1', '0xdef:0', 1n), l.status('inv2'), l.received('inv2')]).toEqual([false, 'partial', 999n]);
   });
 });

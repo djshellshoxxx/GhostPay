@@ -1,9 +1,9 @@
 // Decimal text <-> base units (D-1, D-2, D-3): oracle vs every production amount parser/formatter, on boundary vectors.
 // The oracle is the reference. Production returning a different value is a defect (test fails). A difference without a value
 // change is accepted only when it is listed in the adapter's ParsePolicy (documented cap or policy, with its source line);
-// every other refusal of an oracle-accepted value is `over-strict` and fails red. Known gaps are pinned by an explicit test.
+// every other refusal of an oracle-accepted value is `over-strict` and fails red. Texts over the oracle's 200-character domain limit
+// are `policy:outside-oracle-domain` (counted, never a value comparison). ux-fiat (stopped F13) is verified only in src/dormant/uxFiatDecimal.test.ts.
 import { formatAtomic, parseDecimal as uriParseDecimal, toAtomic } from '@ghostpay/payment-uri';
-import { formatUnits as fiatFormat, parseUnits as fiatParse } from '@ghostpay/ux-fiat';
 import { formatDecimal as billingFormat, parseDecimal as billingParse } from '@ghostpay/merchant-billing';
 import { formatUnits as connectFormat } from '@ghostpay/ux-connect';
 import { formatUnits as exportFormat, parseUnits as exportParse } from '@ghostpay/ux-export';
@@ -15,7 +15,6 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { formatUnits as webFormat, parseUnits as webParse } from '../../../../apps/web/src/lib/format.js';
 import { oracleFormatBaseUnits, oracleParseDecimal, type DecimalParse } from '../oracle/decimal.js';
-import { floor, isInteger, mul, rat, type Rational } from '../oracle/rational.js';
 import { UINT256_MAX } from '../oracle/spec.js';
 
 /** Trailing fractional zeros removed (the form the oracle prints). */
@@ -43,8 +42,6 @@ interface ParsePolicy {
   /** Most whole / fractional digits the parser accepts. */
   readonly wholeCap?: number;
   readonly fracCap?: number;
-  /** Parser accepts a value above uint256 (finding FIN-F06; only ux-fiat). */
-  readonly aboveUint256: boolean;
   /** `Error.name` values the parser may throw; empty = never throws. */
   readonly errors: readonly string[];
 }
@@ -68,37 +65,19 @@ interface FormatAdapter {
 
 const PARSERS: readonly ParseAdapter[] = [
   // apps/web/src/lib/format.ts:3 (30 whole / 36 fractional digits), :18 (decimals 0..36), :19 (trims), :23 (no excess digits)
-  { name: 'web.parseUnits', run: (t, d) => webParse(t, d), policy: { maxDecimals: 36, trims: true, zeroOk: true, excessZeroRejected: true, canonicalOnly: false, wholeCap: 30, fracCap: 36, aboveUint256: false, errors: [] } },
-  {
-    // packages/ux-fiat/src/decimal.ts: MAX_AMOUNT_DIGITS 78 (whole digits), MAX_ASSET_DECIMALS 36, excess-precision refuses extra digits
-    name: 'ux-fiat.parseUnits',
-    run: (t, d) => {
-      const r = fiatParse(t, d);
-      return r.ok ? r.value : undefined;
-    },
-    policy: { maxDecimals: 36, trims: false, zeroOk: true, excessZeroRejected: true, canonicalOnly: false, wholeCap: 78, aboveUint256: true, errors: [] },
-  },
+  { name: 'web.parseUnits', run: (t, d) => webParse(t, d), policy: { maxDecimals: 36, trims: true, zeroOk: true, excessZeroRejected: true, canonicalOnly: false, wholeCap: 30, fracCap: 36, errors: [] } },
   // packages/payment-uri/src/decimal.ts: maxScale 0..77, text <= 100 chars, strips trailing zeros first, refuses zero
-  { name: 'payment-uri.parseDecimal+toAtomic', run: (t, d) => toAtomic(uriParseDecimal(t, d, UINT256_MAX), d), policy: { maxDecimals: 77, trims: false, zeroOk: false, excessZeroRejected: false, canonicalOnly: false, textCap: 100, aboveUint256: false, errors: ['PaymentUriError'] } },
+  { name: 'payment-uri.parseDecimal+toAtomic', run: (t, d) => toAtomic(uriParseDecimal(t, d, UINT256_MAX), d), policy: { maxDecimals: 77, trims: false, zeroOk: false, excessZeroRejected: false, canonicalOnly: false, textCap: 100, errors: ['PaymentUriError'] } },
   // packages/ux-links/src/amount.ts: decimals 0..18, 39 whole / 18 fractional digits, value <= 2^128-1, fraction must not end in 0
-  { name: 'ux-links.parseAmount', run: (t, d) => linksParse(t, d, { allowZero: true }), policy: { maxDecimals: 18, trims: false, zeroOk: true, excessZeroRejected: true, canonicalOnly: true, maxValue: (1n << 128n) - 1n, wholeCap: 39, fracCap: 18, aboveUint256: false, errors: ['LinkError'] } },
+  { name: 'ux-links.parseAmount', run: (t, d) => linksParse(t, d, { allowZero: true }), policy: { maxDecimals: 18, trims: false, zeroOk: true, excessZeroRejected: true, canonicalOnly: true, maxValue: (1n << 128n) - 1n, wholeCap: 39, fracCap: 18, errors: ['LinkError'] } },
   // packages/ux-export/src/amount.ts: MAX_DECIMALS 38, text <= 120 chars, excess fractional digits refused
-  { name: 'ux-export.parseUnits', run: (t, d) => exportParse(t, d), policy: { maxDecimals: 38, trims: false, zeroOk: true, excessZeroRejected: true, canonicalOnly: false, textCap: 120, aboveUint256: false, errors: ['ExportError'] } },
+  { name: 'ux-export.parseUnits', run: (t, d) => exportParse(t, d), policy: { maxDecimals: 38, trims: false, zeroOk: true, excessZeroRejected: true, canonicalOnly: false, textCap: 120, errors: ['ExportError'] } },
   // packages/merchant-billing/src/money.ts: decimals 0..36, 78 whole / 36 fractional digits, excess digits refused
-  { name: 'merchant-billing.parseDecimal', run: (t, d) => billingParse(t, d), policy: { maxDecimals: 36, trims: false, zeroOk: true, excessZeroRejected: true, canonicalOnly: false, wholeCap: 78, fracCap: 36, aboveUint256: false, errors: ['BillingError'] } },
+  { name: 'merchant-billing.parseDecimal', run: (t, d) => billingParse(t, d), policy: { maxDecimals: 36, trims: false, zeroOk: true, excessZeroRejected: true, canonicalOnly: false, wholeCap: 78, fracCap: 36, errors: ['BillingError'] } },
 ];
 
 const FORMATTERS: readonly FormatAdapter[] = [
   { name: 'web.formatUnits', run: (x, d) => webFormat(x, d), policy: { maxDecimals: 36, minValue: 0n, errors: ['RangeError'] } },
-  {
-    // ux-fiat checkAmount: |x| < 10^78, decimals 0..36
-    name: 'ux-fiat.formatUnits',
-    run: (x, d) => {
-      const r = fiatFormat(x, d);
-      return r.ok ? r.value : undefined;
-    },
-    policy: { maxDecimals: 36, minValue: 0n, maxValue: 10n ** 78n - 1n, errors: [] },
-  },
   // payment-uri formatAtomic: units > 0, decimals 0..77
   { name: 'payment-uri.formatAtomic', run: (x, d) => formatAtomic(x, d), policy: { maxDecimals: 77, minValue: 1n, errors: ['PaymentUriError'] } },
   // ux-links formatAmount: decimals 0..18, value <= 2^128-1
@@ -135,12 +114,6 @@ const inFormatCaps = (f: FormatAdapter, x: bigint, d: number): boolean => d <= f
 /** Own error type only: the adapter's documented error class, never TypeError/ReferenceError/SyntaxError or a bare Error. */
 const ownError = (allowed: readonly string[], thrown: string | undefined): boolean => thrown === undefined || allowed.includes(thrown);
 
-/** Exact value of `text * 10^decimals` from the digits (oracle rational helpers; grammar: plain unsigned decimal). */
-function scaledValue(text: string, decimals: number): Rational {
-  const [w = '0', f = ''] = text.split('.');
-  return mul(rat(BigInt(w + f), 10n ** BigInt(f.length)), rat(10n ** BigInt(decimals)));
-}
-
 /** The documented reason an adapter may refuse a text the oracle accepts, or undefined when no documented rule applies. */
 function rejectReason(pol: ParsePolicy, text: string, d: number, o: DecimalParse): string | undefined {
   if (o.kind !== 'ok') return undefined;
@@ -155,20 +128,30 @@ function rejectReason(pol: ParsePolicy, text: string, d: number, o: DecimalParse
   return undefined;
 }
 
-export type Tag = 'match' | 'match-reject' | 'wrong-value' | 'over-strict' | `policy:${string}` | `discrepancy:${string}`;
+/** Exact `text * 10^d` as an integer from plain bigint digits, or undefined when the text is not a plain decimal or the value is fractional. */
+function exactScaled(text: string, d: number): bigint | undefined {
+  const m = /^(0|[1-9][0-9]*)(?:\.([0-9]+))?$/.exec(text);
+  if (m === null) return undefined;
+  const frac = m[2] ?? '';
+  const num = BigInt(`${m[1] ?? '0'}${frac}`) * 10n ** BigInt(d);
+  const den = 10n ** BigInt(frac.length);
+  return num % den === 0n ? num / den : undefined;
+}
+
+export type Tag = 'match' | 'match-reject' | 'wrong-value' | 'over-strict' | `policy:${string}`;
 
 /** Classifies one production parse result against the oracle. `wrong-value` and `over-strict` are the failing classes. */
 function classifyParse(a: ParseAdapter, text: string, d: number, p: Parsed): Tag {
   const o = oracleParseDecimal(text, d);
+  // Outside the oracle's 200-character domain (not in D-1): counted separately, never a value comparison, never a pass or wrong-value.
+  if (o.kind === 'unsupported' && o.reason.includes('200-character')) {
+    // no oracle value exists; an accepted value is still checked against an independent exact computation so it can never pass unchecked
+    if (p.ok && exactScaled(a.policy.trims ? text.trim() : text, d) !== p.v) return 'wrong-value';
+    return 'policy:outside-oracle-domain';
+  }
   if (p.ok) {
     if (o.kind === 'ok') return p.v === o.baseUnits ? 'match' : 'wrong-value';
     if (o.kind === 'invalid' && o.reason === 'zero amount' && p.v === 0n) return a.policy.zeroOk ? 'policy:accepts-zero' : 'wrong-value';
-    if (o.kind === 'unrepresentable' && o.reason === 'above uint256') {
-      // Known gap FIN-F06: ux-fiat returns the EXACT value of text above 2^256-1. The value is recomputed from the text; any other value is wrong.
-      const exact = scaledValue(text, d);
-      if (a.policy.aboveUint256 && p.v > UINT256_MAX && isInteger(exact) && p.v === floor(exact)) return 'discrepancy:FIN-F06-accepts-above-uint256';
-      return 'wrong-value';
-    }
     const t = text.trim();
     if (a.policy.trims && t !== text) {
       const ot = oracleParseDecimal(t, d);
@@ -247,6 +230,11 @@ describe('D-1 parse: boundary vectors, oracle vs every production parser', () =>
     }
     expect(wrong).toEqual([]);
     expect(tags.size).toBeGreaterThan(6);
+    // the oracle-domain counter is reported (and non-zero: the vectors include 201-, 5000- and 301-character texts)
+    const outside = [...tags.entries()].filter(([k]) => k.endsWith(' policy:outside-oracle-domain')).reduce((n, [, v]) => n + v, 0);
+    console.log(`decimal differential: ${cases} vector cases, ${outside} outside the oracle 200-character domain (counted, not compared)`);
+    expect(outside).toBeGreaterThan(0);
+    expect([...tags.keys()].filter((k) => k.endsWith(' wrong-value') || k.endsWith(' over-strict'))).toEqual([]);
     expectMinimumMatches(stats, cases, 'vectors', 0.03);
   });
 
@@ -280,11 +268,9 @@ describe('D-1 parse: boundary vectors, oracle vs every production parser', () =>
     }
   });
 
-  // FIN-F06 (owner-routed, known gap, pinned at its CURRENT behaviour so this test flips when it is fixed): ux-fiat.parseUnits accepts
-  // text whose exact value is above 2^256-1 (a range violation, not a wrong value). Scope note: ux-fiat is shared-core exact parsing
-  // per the STOP_WORK "Fiat conversion" row. Every other adapter refuses these texts.
-  it('FIN-F06: ux-fiat.parseUnits returns the exact value for text above 2^256-1; every other parser refuses it', () => {
-    const fiat = PARSERS.find((a) => a.name === 'ux-fiat.parseUnits') as ParseAdapter;
+  // Above uint256 (D-1 range): every beta parser refuses text whose exact value exceeds 2^256-1. @ghostpay/ux-fiat, which does not (FIN-F06),
+  // is stopped F13 code and is pinned in src/dormant/uxFiatDecimal.test.ts, outside beta acceptance.
+  it('every beta parser refuses text above 2^256-1 and classifies any acceptance as a wrong value', () => {
     const cases: readonly { readonly text: string; readonly d: number }[] = [
       { text: '9'.repeat(78), d: 0 },
       { text: (UINT256_MAX + 1n).toString(), d: 0 },
@@ -292,34 +278,36 @@ describe('D-1 parse: boundary vectors, oracle vs every production parser', () =>
     ];
     for (const { text, d } of cases) {
       expect(oracleParseDecimal(text, d), text).toEqual({ kind: 'unrepresentable', reason: 'above uint256' });
-      const exact = scaledValue(text, d);
-      expect(isInteger(exact)).toBe(true);
-      const r = call(fiat, text, d);
-      // current behaviour: ACCEPTED with the exact digits (a range gap); flips to a refusal when FIN-F06 is fixed
-      expect(r, `FIN-F06 ${text} d=${d}`).toEqual({ ok: true, v: floor(exact) });
-      expect(floor(exact) > UINT256_MAX).toBe(true);
-      expect(classifyParse(fiat, text, d, r)).toBe('discrepancy:FIN-F06-accepts-above-uint256');
-      for (const a of PARSERS.filter((x) => x !== fiat)) {
-        const other = call(a, text, d);
-        expect(other.ok, `${a.name} must refuse ${text} d=${d}`).toBe(false);
-        expect(ownError(a.policy.errors, other.ok ? undefined : other.thrown)).toBe(true);
+      for (const a of PARSERS) {
+        const r = call(a, text, d);
+        expect(r.ok, `${a.name} must refuse ${text} d=${d}`).toBe(false);
+        expect(ownError(a.policy.errors, r.ok ? undefined : r.thrown)).toBe(true);
       }
     }
-    // a different value from the exact one is a wrong value, never the F06 discrepancy
-    expect(classifyParse(fiat, '9'.repeat(78), 0, { ok: true, v: BigInt('9'.repeat(78)) + 1n })).toBe('wrong-value');
-    // another parser accepting above uint256 would be a wrong value too (F06 is ux-fiat only)
+    // a parser accepting above uint256 would be a wrong value
     expect(classifyParse(PARSERS[0] as ParseAdapter, '9'.repeat(78), 0, { ok: true, v: BigInt('9'.repeat(78)) })).toBe('wrong-value');
+  });
+
+  it('texts over the oracle 200-character domain are outside it: counted, never a pass of a value comparison, never wrong-value when exact', () => {
+    const text = `1.${'0'.repeat(199)}`; // 201 characters, exact value 1
+    expect(oracleParseDecimal(text, 0).kind).toBe('unsupported');
+    const web = PARSERS[0] as ParseAdapter;
+    expect(classifyParse(web, text, 0, { ok: false })).toBe('policy:outside-oracle-domain');
+    expect(classifyParse(web, text, 0, { ok: true, v: 1n })).toBe('policy:outside-oracle-domain');
+    // an accepted value that is not the exact value is still caught
+    expect(classifyParse(web, text, 0, { ok: true, v: 2n })).toBe('wrong-value');
+    expect(classifyParse(web, `1.${'0'.repeat(199)}1`, 0, { ok: true, v: 1n })).toBe('wrong-value');
   });
 
   // Recorded policy (zero acceptance): the oracle calls a zero payment amount invalid. Exactly these parsers return 0n for '0'; the lean
   // caller refuses it, so a zero token amount cannot reach an invoice.
-  it('zero acceptance is pinned: exactly web, ux-fiat, ux-links (allowZero opt-in), ux-export and merchant-billing return 0n; the invoice caller refuses it', () => {
+  it('zero acceptance is pinned: exactly web, ux-links (allowZero opt-in), ux-export and merchant-billing return 0n; the invoice caller refuses it', () => {
     expect(oracleParseDecimal('0', 6)).toEqual({ kind: 'invalid', reason: 'zero amount' });
     const returningZero = PARSERS.filter((a) => {
       const r = call(a, '0', 6);
       return r.ok && r.v === 0n;
     }).map((a) => a.name);
-    expect(returningZero).toEqual(['web.parseUnits', 'ux-fiat.parseUnits', 'ux-links.parseAmount', 'ux-export.parseUnits', 'merchant-billing.parseDecimal']);
+    expect(returningZero).toEqual(['web.parseUnits', 'ux-links.parseAmount', 'ux-export.parseUnits', 'merchant-billing.parseDecimal']);
     expect(PARSERS.filter((a) => a.policy.zeroOk).map((a) => a.name)).toEqual(returningZero);
     // payment-uri refuses zero; ux-links refuses it unless the caller opts in with allowZero
     const uri = PARSERS.find((a) => a.name.startsWith('payment-uri')) as ParseAdapter;

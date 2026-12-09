@@ -4,7 +4,8 @@
 // because every lane appends checkpoints as it goes.
 //   node packages/financial-oracle/scripts/stress.mjs [--ops 100000] [--lanes 4] [--out <dir>]
 import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { deepStrictEqual } from 'node:assert';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
@@ -13,8 +14,14 @@ const argv = process.argv.slice(2);
 const opt = (k, d) => (argv.includes(k) ? argv[argv.indexOf(k) + 1] : d);
 const OPS = Number.parseInt(opt('--ops', '100000'), 10);
 const LANES = Number.parseInt(opt('--lanes', '4'), 10);
-// Raw lane checkpoints go to a temporary directory; only the summary is written into the repository.
-const OUT = resolve(opt('--raw', mkdtempSync(join(tmpdir(), 'gp-fin-stress-'))));
+// Raw lane checkpoints go to a temporary directory (mkdtemp, always fresh); only the summary is written into the repository.
+// An explicit --raw directory must not already hold files: stale checkpoints or resume.json would corrupt the evidence.
+const rawArg = opt('--raw', undefined);
+const OUT = resolve(rawArg ?? mkdtempSync(join(tmpdir(), 'gp-fin-stress-')));
+if (rawArg !== undefined && existsSync(OUT) && readdirSync(OUT).length > 0) {
+  console.error(`refusing non-empty --raw directory: ${OUT}`);
+  process.exit(2);
+}
 const SUMMARY = resolve(opt('--out', join(pkg, '../../docs/handoffs/GP-FINANCIAL-ORACLE/stress-results.json')));
 
 function lane(chunk, ops, out, { killAfterCheckpoints } = {}) {
@@ -57,13 +64,22 @@ const cps = readFileSync(join(OUT, 'interrupted', 'lane9.checkpoints.jsonl'), 'u
 const last = cps[cps.length - 1];
 writeFileSync(join(OUT, 'interrupted', 'lane9.resume.json'), JSON.stringify(last));
 const resumed = await lane(9, IOPS, join(OUT, 'interrupted'));
-const resumedChain = read('interrupted', 9).state.chain;
+const resumedResult = read('interrupted', 9);
+const refResult = read('reference', 9);
+const resumedChain = resumedResult.state.chain;
+// 'identical' only counts when the kill really landed mid-run: SIGKILL delivered, checkpoint short of the end,
+// the second run started from that checkpoint, and both the digest and the counters match the uninterrupted reference.
+let countsEqual = false;
+try { deepStrictEqual(resumedResult.state.counts, refResult.state.counts); countsEqual = true; } catch { countsEqual = false; }
+const killedMidRun = killed.signal === 'SIGKILL' && last.op < IOPS;
+const identical = killedMidRun && resumedResult.resumed === true && countsEqual && resumedChain === refResult.state.chain;
 const summary = {
   ranAt: new Date().toISOString(), node: process.version, rawDir: OUT, opsPerLane: OPS, lanes: LANES,
   concurrent: concurrent.map((r) => ({ ...r, result: read('concurrent', r.chunk) })),
   solo: { ...solo, result: read('solo', 0) },
   deterministicUnderConcurrency: deterministic,
-  interrupt: { opsPerLane: IOPS, killedSignal: killed.signal, killedPassed: killed.passed, checkpointsBeforeKill: cps.length, resumedFromOp: last.op, resumedPassed: resumed.passed, reference: read('reference', 9).state.chain, resumedChain, identical: resumedChain === read('reference', 9).state.chain },
+  interrupt: { opsPerLane: IOPS, killedSignal: killed.signal, killedPassed: killed.passed, checkpointsBeforeKill: cps.length, resumedFromOp: last.op, resumedPassed: resumed.passed, reference: refResult.state.chain, resumedChain, killedMidRun, resumedFlag: resumedResult.resumed === true, countsEqual, identical },
 };
 writeFileSync(SUMMARY, `${JSON.stringify(summary, null, 1)}\n`);
 console.log(JSON.stringify({ deterministic, interruptIdentical: summary.interrupt.identical, allPassed: concurrent.every((r) => r.passed) && solo.passed && resumed.passed }));
+if (!identical || !deterministic || !concurrent.every((r) => r.passed) || !solo.passed || !resumed.passed) process.exit(1);

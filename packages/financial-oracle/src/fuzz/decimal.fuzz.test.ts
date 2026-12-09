@@ -2,9 +2,9 @@
 // Invariants D-1 (exact value, precision, range) and D-2 (round trip). Oracle = src/oracle/decimal.ts + rational.ts.
 // Classification is closed: a production parser may only differ from the oracle in a way listed in its ParsePolicy (with the
 // source line that documents it); every other refusal of an oracle-accepted value is `over-strict` and fails red, and any
-// accepted value that differs from the exact oracle value is `wrong-value` and fails red.
+// accepted value that differs from the exact oracle value is `wrong-value` and fails red. Texts over the oracle's 200-character domain
+// limit are `policy:outside-oracle-domain` (counted, never a value comparison). ux-fiat (stopped F13) is verified in src/dormant/uxFiatDecimal.test.ts only.
 import { formatAtomic, parseDecimal as uriParseDecimal, toAtomic } from '@ghostpay/payment-uri';
-import { formatUnits as fiatFormat, parseUnits as fiatParse, type RoundingMode } from '@ghostpay/ux-fiat';
 import { formatDecimal as billingFormat, parseDecimal as billingParse } from '@ghostpay/merchant-billing';
 import { formatUnits as connectFormat } from '@ghostpay/ux-connect';
 import { formatUnits as exportFormat, parseUnits as exportParse } from '@ghostpay/ux-export';
@@ -18,7 +18,6 @@ import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { formatUnits as webFormat, parseUnits as webParse } from '../../../../apps/web/src/lib/format.js';
 import { oracleFormatBaseUnits, oracleParseDecimal, type DecimalParse } from '../oracle/decimal.js';
-import { cmp, floor, int, isInteger, mul, rat, sub, type Rational } from '../oracle/rational.js';
 import { UINT256_MAX } from '../oracle/spec.js';
 import { campaign } from './campaign.testutil.js';
 
@@ -48,8 +47,6 @@ interface ParsePolicy {
   /** Most whole / fractional digits the parser accepts. */
   readonly wholeCap?: number;
   readonly fracCap?: number;
-  /** Parser accepts a value above uint256 (finding FIN-F06; only ux-fiat). */
-  readonly aboveUint256: boolean;
   /** `Error.name` values the parser may throw; empty = never throws. */
   readonly errors: readonly string[];
 }
@@ -73,37 +70,19 @@ interface FormatAdapter {
 
 const PARSERS: readonly ParseAdapter[] = [
   // apps/web/src/lib/format.ts:3 (30 whole / 36 fractional digits), :18 (decimals 0..36), :19 (trims), :23 (no excess digits)
-  { name: 'web.parseUnits', run: (t, d) => webParse(t, d), policy: { maxDecimals: 36, trims: true, zeroOk: true, excessZeroRejected: true, canonicalOnly: false, wholeCap: 30, fracCap: 36, aboveUint256: false, errors: [] } },
-  {
-    // packages/ux-fiat/src/decimal.ts: MAX_AMOUNT_DIGITS 78 (whole digits), MAX_ASSET_DECIMALS 36, excess-precision refuses extra digits
-    name: 'ux-fiat.parseUnits',
-    run: (t, d) => {
-      const r = fiatParse(t, d);
-      return r.ok ? r.value : undefined;
-    },
-    policy: { maxDecimals: 36, trims: false, zeroOk: true, excessZeroRejected: true, canonicalOnly: false, wholeCap: 78, aboveUint256: true, errors: [] },
-  },
+  { name: 'web.parseUnits', run: (t, d) => webParse(t, d), policy: { maxDecimals: 36, trims: true, zeroOk: true, excessZeroRejected: true, canonicalOnly: false, wholeCap: 30, fracCap: 36, errors: [] } },
   // packages/payment-uri/src/decimal.ts: maxScale 0..77, text <= 100 chars, strips trailing zeros first, refuses zero
-  { name: 'payment-uri.parseDecimal+toAtomic', run: (t, d) => toAtomic(uriParseDecimal(t, d, UINT256_MAX), d), policy: { maxDecimals: 77, trims: false, zeroOk: false, excessZeroRejected: false, canonicalOnly: false, textCap: 100, aboveUint256: false, errors: ['PaymentUriError'] } },
+  { name: 'payment-uri.parseDecimal+toAtomic', run: (t, d) => toAtomic(uriParseDecimal(t, d, UINT256_MAX), d), policy: { maxDecimals: 77, trims: false, zeroOk: false, excessZeroRejected: false, canonicalOnly: false, textCap: 100, errors: ['PaymentUriError'] } },
   // packages/ux-links/src/amount.ts: decimals 0..18, 39 whole / 18 fractional digits, value <= 2^128-1, fraction must not end in 0
-  { name: 'ux-links.parseAmount', run: (t, d) => linksParse(t, d, { allowZero: true }), policy: { maxDecimals: 18, trims: false, zeroOk: true, excessZeroRejected: true, canonicalOnly: true, maxValue: (1n << 128n) - 1n, wholeCap: 39, fracCap: 18, aboveUint256: false, errors: ['LinkError'] } },
+  { name: 'ux-links.parseAmount', run: (t, d) => linksParse(t, d, { allowZero: true }), policy: { maxDecimals: 18, trims: false, zeroOk: true, excessZeroRejected: true, canonicalOnly: true, maxValue: (1n << 128n) - 1n, wholeCap: 39, fracCap: 18, errors: ['LinkError'] } },
   // packages/ux-export/src/amount.ts: MAX_DECIMALS 38, text <= 120 chars, excess fractional digits refused
-  { name: 'ux-export.parseUnits', run: (t, d) => exportParse(t, d), policy: { maxDecimals: 38, trims: false, zeroOk: true, excessZeroRejected: true, canonicalOnly: false, textCap: 120, aboveUint256: false, errors: ['ExportError'] } },
+  { name: 'ux-export.parseUnits', run: (t, d) => exportParse(t, d), policy: { maxDecimals: 38, trims: false, zeroOk: true, excessZeroRejected: true, canonicalOnly: false, textCap: 120, errors: ['ExportError'] } },
   // packages/merchant-billing/src/money.ts: decimals 0..36, 78 whole / 36 fractional digits, excess digits refused
-  { name: 'merchant-billing.parseDecimal', run: (t, d) => billingParse(t, d), policy: { maxDecimals: 36, trims: false, zeroOk: true, excessZeroRejected: true, canonicalOnly: false, wholeCap: 78, fracCap: 36, aboveUint256: false, errors: ['BillingError'] } },
+  { name: 'merchant-billing.parseDecimal', run: (t, d) => billingParse(t, d), policy: { maxDecimals: 36, trims: false, zeroOk: true, excessZeroRejected: true, canonicalOnly: false, wholeCap: 78, fracCap: 36, errors: ['BillingError'] } },
 ];
 
 const FORMATTERS: readonly FormatAdapter[] = [
   { name: 'web.formatUnits', run: (x, d) => webFormat(x, d), policy: { maxDecimals: 36, minValue: 0n, errors: ['RangeError'] } },
-  {
-    // ux-fiat checkAmount: |x| < 10^78, decimals 0..36
-    name: 'ux-fiat.formatUnits',
-    run: (x, d) => {
-      const r = fiatFormat(x, d);
-      return r.ok ? r.value : undefined;
-    },
-    policy: { maxDecimals: 36, minValue: 0n, maxValue: 10n ** 78n - 1n, errors: [] },
-  },
   // payment-uri formatAtomic: units > 0, decimals 0..77
   { name: 'payment-uri.formatAtomic', run: (x, d) => formatAtomic(x, d), policy: { maxDecimals: 77, minValue: 1n, errors: ['PaymentUriError'] } },
   // ux-links formatAmount: decimals 0..18, value <= 2^128-1
@@ -140,12 +119,6 @@ const inFormatCaps = (f: FormatAdapter, x: bigint, d: number): boolean => d <= f
 /** Own error type only: the adapter's documented error class, never TypeError/ReferenceError/SyntaxError or a bare Error. */
 const ownError = (allowed: readonly string[], thrown: string | undefined): boolean => thrown === undefined || allowed.includes(thrown);
 
-/** Exact value of `text * 10^decimals` from the digits (oracle rational helpers; grammar: plain unsigned decimal). */
-function scaledValue(text: string, decimals: number): Rational {
-  const [w = '0', f = ''] = text.split('.');
-  return mul(rat(BigInt(w + f), 10n ** BigInt(f.length)), rat(10n ** BigInt(decimals)));
-}
-
 /** The documented reason an adapter may refuse a text the oracle accepts, or undefined when no documented rule applies. */
 function rejectReason(pol: ParsePolicy, text: string, d: number, o: DecimalParse): string | undefined {
   if (o.kind !== 'ok') return undefined;
@@ -160,20 +133,30 @@ function rejectReason(pol: ParsePolicy, text: string, d: number, o: DecimalParse
   return undefined;
 }
 
-export type Tag = 'match' | 'match-reject' | 'wrong-value' | 'over-strict' | `policy:${string}` | `discrepancy:${string}`;
+/** Exact `text * 10^d` as an integer from plain bigint digits, or undefined when the text is not a plain decimal or the value is fractional. */
+function exactScaled(text: string, d: number): bigint | undefined {
+  const m = /^(0|[1-9][0-9]*)(?:\.([0-9]+))?$/.exec(text);
+  if (m === null) return undefined;
+  const frac = m[2] ?? '';
+  const num = BigInt(`${m[1] ?? '0'}${frac}`) * 10n ** BigInt(d);
+  const den = 10n ** BigInt(frac.length);
+  return num % den === 0n ? num / den : undefined;
+}
+
+export type Tag = 'match' | 'match-reject' | 'wrong-value' | 'over-strict' | `policy:${string}`;
 
 /** Classifies one production parse result against the oracle. `wrong-value` and `over-strict` are the failing classes. */
 function classifyParse(a: ParseAdapter, text: string, d: number, p: Parsed): Tag {
   const o = oracleParseDecimal(text, d);
+  // Outside the oracle's 200-character domain (not in D-1): counted separately, never a value comparison, never a pass or wrong-value.
+  if (o.kind === 'unsupported' && o.reason.includes('200-character')) {
+    // no oracle value exists; an accepted value is still checked against an independent exact computation so it can never pass unchecked
+    if (p.ok && exactScaled(a.policy.trims ? text.trim() : text, d) !== p.v) return 'wrong-value';
+    return 'policy:outside-oracle-domain';
+  }
   if (p.ok) {
     if (o.kind === 'ok') return p.v === o.baseUnits ? 'match' : 'wrong-value';
     if (o.kind === 'invalid' && o.reason === 'zero amount' && p.v === 0n) return a.policy.zeroOk ? 'policy:accepts-zero' : 'wrong-value';
-    if (o.kind === 'unrepresentable' && o.reason === 'above uint256') {
-      // Known gap FIN-F06: ux-fiat returns the EXACT value of text above 2^256-1. The value is recomputed from the text; any other value is wrong.
-      const exact = scaledValue(text, d);
-      if (a.policy.aboveUint256 && p.v > UINT256_MAX && isInteger(exact) && p.v === floor(exact)) return 'discrepancy:FIN-F06-accepts-above-uint256';
-      return 'wrong-value';
-    }
     const t = text.trim();
     if (a.policy.trims && t !== text) {
       const ot = oracleParseDecimal(t, d);
@@ -308,7 +291,7 @@ afterAll(() => {
 });
 
 // Exact allow-list: a new or misspelt policy tag fails instead of passing under a blanket 'policy:' prefix.
-const OK_TAG = /^(match|match-reject|policy:(accepts-zero|decimals-unsupported|digit-cap|fixed-width-fraction|non-canonical-trailing-zero|out-of-cap-refusal|rejects-trailing-zero|trims-whitespace|value-cap)|discrepancy:FIN-F06-accepts-above-uint256)$/;
+const OK_TAG = /^(match|match-reject|policy:(accepts-zero|decimals-unsupported|digit-cap|fixed-width-fraction|non-canonical-trailing-zero|out-of-cap-refusal|outside-oracle-domain|rejects-trailing-zero|trims-whitespace|value-cap))$/;
 
 function checkParse(text: string, d: number, stats?: ReadonlyMap<string, Stat>): void {
   const o = oracleParseDecimal(text, d);
@@ -380,9 +363,12 @@ describe('D-1 decimal conversion (50,000 full budget)', () => {
 
 describe('D-1 invalid and malformed amount text (50,000 full budget)', () => {
   it('production never accepts malformed text with a value the oracle would not produce', () => {
-    campaign('D1-malformed-input', 123, 50_000, decimalsArb.chain((d) => fc.tuple(fc.constant(d), malformedArb(d))), ([d, text]) => {
+    const rec = campaign('D1-malformed-input', 123, 50_000, decimalsArb.chain((d) => fc.tuple(fc.constant(d), malformedArb(d))), ([d, text]) => {
       checkParse(text, d);
     });
+    // texts over the oracle's 200-character domain limit are counted (reported in the tally and evidence), not silently passed
+    const outside = [...tally.entries()].filter(([k]) => k.endsWith(' policy:outside-oracle-domain')).reduce((n, [, v]) => n + v, 0);
+    expect(outside, `no over-200-character text reached the oracle domain counter in ${rec.numRuns} runs`).toBeGreaterThan(0);
   });
 
   // Fail-closed agreement: every text the oracle grammar refuses (sign, exponent, hex, separators, empty, '.5', '1.', leading zero,
@@ -429,104 +415,5 @@ describe('D-1 invalid and malformed amount text (50,000 full budget)', () => {
     );
     expect(checked, 'too few grammar-invalid texts were generated').toBeGreaterThan(rec.numRuns * 0.5);
     for (const c of CATEGORIES) expect(seen.get(c) ?? 0, `category ${c} was never exercised`).toBeGreaterThan(0);
-  });
-});
-
-// ---- explicit rounding modes (ux-fiat) ---------------------------------------------------------------------------
-const MODES: readonly RoundingMode[] = ['trunc', 'away', 'floor', 'ceil', 'half-away', 'half-trunc', 'half-even'];
-
-/** Expected rounding of a NON-NEGATIVE rational to an integer under `mode`, from floor/ceil and an exact half comparison. */
-function expectedRounded(r: Rational, mode: RoundingMode): bigint {
-  const f = floor(r);
-  if (isInteger(r)) return f;
-  switch (mode) {
-    case 'trunc':
-    case 'floor':
-      return f;
-    case 'away':
-    case 'ceil':
-      return f + 1n;
-    default: {
-      const c = cmp(sub(r, int(f)), rat(1n, 2n));
-      if (c < 0) return f;
-      if (c > 0) return f + 1n;
-      return mode === 'half-away' ? f + 1n : mode === 'half-trunc' ? f : f % 2n === 0n ? f : f + 1n;
-    }
-  }
-}
-
-describe('D-1 explicit rounding modes of ux-fiat.parseUnits (30,000 full budget)', () => {
-  const ordinaryArb = fc.tuple(digitStr(0, 40), digitStr(0, 60), fc.integer({ min: 0, max: 36 })).chain(([w, f, d]) => {
-    const whole = w === '' ? '0' : `${w.replace(/^0+(?=.)/, '')}`;
-    return fc.constantFrom('', 'half', 'tie', 'tiny').map((kind) => {
-      let frac = f;
-      if (kind === 'half') frac = `${f.slice(0, d)}5`.padEnd(d + 1, '0');
-      if (kind === 'tie') frac = `${f.slice(0, d).padEnd(d, '0')}5${'0'.repeat(f.length % 4)}`;
-      if (kind === 'tiny') frac = `${'0'.repeat(d)}${f.slice(0, 3) || '1'}`;
-      return { text: frac === '' ? whole : `${whole}.${frac}`, d };
-    });
-  });
-  // 77..80 total digits (whole + decimals) so that the scaled value straddles 10^78: the overflow clause (>= 10^78) and the
-  // 78-whole-digit clause are both reachable, as is the accepted top range just below 10^78.
-  const topArb = fc.tuple(fc.integer({ min: 77, max: 80 }), fc.integer({ min: 0, max: 36 }), fc.constantFrom('nines', 'one-zeros', 'leading-one', 'tie-nines'), fc.integer({ min: 0, max: 3 }), digitStr(0, 6)).map(([total, d, kind, extra, rnd]) => {
-    const w = Math.max(1, total - d);
-    let whole: string;
-    let frac: string;
-    switch (kind) {
-      case 'nines':
-        whole = '9'.repeat(w);
-        frac = '9'.repeat(d + extra);
-        break;
-      case 'one-zeros':
-        whole = `1${'0'.repeat(w - 1)}`;
-        frac = '0'.repeat(d);
-        break;
-      case 'leading-one':
-        whole = `1${'9'.repeat(w - 1)}`;
-        frac = `${rnd}${'0'.repeat(d)}`.slice(0, d + extra);
-        break;
-      default:
-        whole = '9'.repeat(w);
-        frac = `${'9'.repeat(Math.max(0, d - 1))}${'9'}${'5'.repeat(extra > 0 ? 1 : 0)}`.slice(0, d + 1).padEnd(d, '9');
-        break;
-    }
-    return { text: frac === '' ? whole : `${whole}.${frac}`, d };
-  });
-  const textArb = fc.oneof({ arbitrary: ordinaryArb, weight: 3 }, { arbitrary: topArb, weight: 3 });
-
-  it('matches the oracle exact rational rounded in the same direction; overflow and precision fail closed; the 10^78 boundary is reached', () => {
-    const clause = { accepts: 0, 'overflow-1e78': 0, 'whole-digits>78': 0, 'fraction>312': 0, topAccepts: 0, topRejects: 0 };
-    const rec = campaign('D1-rounding-modes', 125, 30_000, fc.tuple(textArb, fc.constantFrom(...MODES)), ([{ text, d }, mode]) => {
-      const r = scaledValue(text, d);
-      const want = expectedRounded(r, mode);
-      const wholeLen = text.split('.')[0]?.length ?? 0;
-      const fracLen = text.split('.')[1]?.length ?? 0;
-      const got = fiatParse(text, d, mode);
-      const top = wholeLen + d >= 77;
-      bump(`rounding ${got.ok ? 'accepts' : 'rejects'}`);
-      if (got.ok) {
-        expect(got.value, `${mode} ${text} d=${d}`).toBe(want);
-        expect(want < 10n ** 78n && wholeLen <= 78 && fracLen <= 312, `ux-fiat accepted ${mode} ${text} d=${d} outside its documented range`).toBe(true);
-        clause.accepts += 1;
-        if (top) clause.topAccepts += 1;
-      } else {
-        // each refusal must be explained by exactly one documented clause (decimal.ts MAX_AMOUNT_DIGITS 78; 4*78 fractional digits; checkAmount < 10^78)
-        const why = wholeLen > 78 ? 'whole-digits>78' : fracLen > 312 ? 'fraction>312' : want >= 10n ** 78n ? 'overflow-1e78' : undefined;
-        expect(why, `ux-fiat rejected ${mode} ${text} d=${d} (want ${want}): ${got.error.message}`).toBeDefined();
-        if (why !== undefined) clause[why] += 1;
-        if (top) clause.topRejects += 1;
-      }
-      // without a mode: exact only; never rounds
-      const strict = fiatParse(text, d);
-      if (strict.ok) expect(isInteger(r) && strict.value === floor(r), `strict parse of ${text} d=${d}`).toBe(true);
-      else if (isInteger(r) && floor(r) < 10n ** 78n && wholeLen <= 78) expect(fracLen).toBeGreaterThan(d); // only trailing-zero excess digits are refused
-    });
-    bump(`rounding-clauses ${JSON.stringify(clause)}`);
-    expect(clause.accepts, 'no rounding case was accepted').toBeGreaterThan(0);
-    expect(clause.topAccepts, 'no accepted case with 77+ total digits').toBeGreaterThan(0);
-    expect(clause.topRejects, 'no refused case with 77+ total digits').toBeGreaterThan(0);
-    expect(clause['overflow-1e78'], 'the >= 10^78 fail-closed clause was never hit').toBeGreaterThan(0);
-    expect(clause['whole-digits>78'], 'the 78 whole-digit clause was never hit').toBeGreaterThan(0);
-    expect(rec.numRuns).toBeGreaterThan(0);
   });
 });

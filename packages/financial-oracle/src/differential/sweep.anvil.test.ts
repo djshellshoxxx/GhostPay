@@ -1,8 +1,8 @@
 // Differential: independent financial oracle vs the COMPILED GhostPaySweepRelayer on a local anvil.
 // Skips when anvil or the forge artifacts are missing, unless REQUIRE_ANVIL=1 (CI), which turns that into a failure.
-import { buildSweepTypedData, sweepDigest } from '@ghostpay/chain-adapters';
-import { encodeFunctionData, hashTypedData, parseAbi, parseSignature, type Abi, type Address, type Hex } from 'viem';
-import { privateKeyToAccount } from 'viem/accounts';
+import { buildSweepTypedData, eip712DomainSeparator, sweepDigest } from '@ghostpay/chain-adapters';
+import { encodeFunctionData, hashDomain, hashTypedData, parseAbi, parseSignature, serializeSignature, type Abi, type Address, type Hex } from 'viem';
+import { privateKeyToAccount, sign } from 'viem/accounts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { expectSweep } from '../oracle/sweep.js';
 import {
@@ -37,6 +37,12 @@ const sweepTypes = {
     { name: 'nonce', type: 'uint256' },
   ],
 } as const;
+const domainTypes = [
+  { name: 'name', type: 'string' },
+  { name: 'version', type: 'string' },
+  { name: 'chainId', type: 'uint256' },
+  { name: 'verifyingContract', type: 'address' },
+] as const;
 const permitTypes = {
   Permit: [
     { name: 'owner', type: 'address' },
@@ -69,7 +75,8 @@ describe('sweep: oracle vs compiled GhostPaySweepRelayer (anvil)', () => {
     let relayer: Address;
     let relayerAbi: Abi;
     let submitter: Address;
-    const ownerKey = privateKeyToAccount(`0x${'5c'.repeat(32)}`);
+    const OWNER_PK: Hex = `0x${'5c'.repeat(32)}`;
+    const ownerKey = privateKeyToAccount(OWNER_PK);
     const owner = ownerKey.address;
     const destination = syntheticAddress(0x10);
     const feeTo = syntheticAddress(0x11);
@@ -211,13 +218,46 @@ describe('sweep: oracle vs compiled GhostPaySweepRelayer (anvil)', () => {
       });
     }
 
-    it('domain separator and typed-data digest agree with chain-adapters', async () => {
-      const o = order(plain.get(6) as Address, 1_000_000n, 3_000n);
+    it('production buildSweepTypedData domain hashes to the deployed DOMAIN_SEPARATOR()/eip712Domain(), and a signature over the production sweepDigest is accepted on-chain', async () => {
+      const token = plain.get(6) as Address;
+      const o = order(token, 1_000_000n, 3_000n);
       const td = buildSweepTypedData(CHAIN_ID, relayer, o);
       const own = hashTypedData({ domain: td.domain, types: sweepTypes, primaryType: 'Sweep', message: o });
       expect(sweepDigest(td)).toBe(own);
+
+      // Domain separator: production domain (viem hashDomain and the manual chain-adapters hash) == deployed contract.
+      const prodSeparator = hashDomain({ domain: { ...td.domain, chainId: BigInt(td.domain.chainId) }, types: { EIP712Domain: domainTypes } });
+      expect(eip712DomainSeparator(td.domain), 'manual separator == viem hashDomain').toBe(prodSeparator);
       const sep = await anvil.read<Hex>(relayer, relayerAbi, 'DOMAIN_SEPARATOR');
-      expect(sep).toMatch(/^0x[0-9a-f]{64}$/);
+      expect(sep, 'on-chain DOMAIN_SEPARATOR == production domain separator').toBe(prodSeparator);
+      const dom = await anvil.read<readonly [Hex, string, string, bigint, Address, Hex, readonly bigint[]]>(relayer, relayerAbi, 'eip712Domain');
+      expect(dom[1], 'eip712Domain().name').toBe(td.domain.name);
+      expect(dom[2], 'eip712Domain().version').toBe(td.domain.version);
+      expect(dom[3], 'eip712Domain().chainId').toBe(BigInt(td.domain.chainId));
+      expect(dom[4].toLowerCase(), 'eip712Domain().verifyingContract').toBe(td.domain.verifyingContract.toLowerCase());
+
+      // Digest: sign the raw production digest (no signer-side typed-data code); one mined sweep must accept it.
+      const runSweep = async (digestTd: typeof td): Promise<Awaited<ReturnType<Anvil['send']>>> => {
+        const signature = serializeSignature(await sign({ hash: sweepDigest(digestTd), privateKey: OWNER_PK }));
+        await anvil.mint(token, owner, o.amount);
+        await anvil.setBalance(owner, 10n ** 20n);
+        await anvil.approve(token, owner, relayer, o.amount);
+        await anvil.setBalance(owner, 0n);
+        return anvil.send({ from: submitter, to: relayer, data: encodeFunctionData({ abi: relayerAbi, functionName: 'sweep', args: [tuple(o), signature] }) });
+      };
+      await anvil.isolated(async () => {
+        const tx = await runSweep(td);
+        expect(tx.status, `sweep over production digest: ${revertLabel(tx.revertData)}`).toBe('success');
+        expect(await anvil.read<boolean>(relayer, relayerAbi, 'nonceUsed', [owner, o.nonce]), 'nonce consumed').toBe(true);
+        expect(await anvil.tokenBalance(token, destination), 'destination credited').toBe(o.amount - o.fee);
+        expect(await anvil.tokenBalance(token, feeTo), 'feeTo credited').toBe(o.fee);
+      });
+      // Negative control: a production digest over a different domain is rejected, so acceptance above is not vacuous.
+      await anvil.isolated(async () => {
+        const tx = await runSweep(buildSweepTypedData(CHAIN_ID + 1, relayer, o));
+        expect(tx.status).toBe('reverted');
+        expect(revertLabel(tx.revertData)).toBe('InvalidSignature');
+      });
     });
 
     for (const d of [6, 18]) {

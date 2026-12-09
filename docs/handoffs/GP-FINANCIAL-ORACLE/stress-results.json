@@ -1,7 +1,7 @@
 {
- "ranAt": "2026-12-09T06:40:26.183Z",
+ "ranAt": "2026-12-09T08:11:19.933Z",
  "node": "v22.23.5",
- "rawDir": "/tmp/gp-fin-stress-X4OHJh",
+ "rawDir": "/tmp/gp-fin-stress-LSDMw2",
  "opsPerLane": 100000,
  "lanes": 4,
  "concurrent": [
@@ -9,7 +9,7 @@
    "chunk": 0,
    "code": 0,
    "signal": null,
-   "ms": 1943,
+   "ms": 1657,
    "passed": true,
    "result": {
     "lane": 0,
@@ -17,25 +17,27 @@
     "resumed": false,
     "state": {
      "op": 100000,
-     "chain": "65fa90da1cca0b381c4b5b1aeef387767e4ccb9f5f06b172fb0ef6df8ba73529",
+     "chain": "934fd871fb6ad673d2f060f4848be99f2c46c02473ef2b0678abcfe02264b49f",
      "counts": {
       "success": 39232,
       "revert": 52381,
       "invalid": 8387,
-      "gfnOk": 99994,
-      "gfnRefused": 6,
-      "mismatch": 0
+      "gfnOk": 82898,
+      "gfnRefused": 17102,
+      "mismatch": 0,
+      "gfnAboveMax": 17097,
+      "gfnAtMax": 3122
      }
     },
-    "ms": 627,
-    "heapDeltaMb": 4
+    "ms": 652,
+    "heapDeltaMb": 9
    }
   },
   {
    "chunk": 1,
    "code": 0,
    "signal": null,
-   "ms": 2085,
+   "ms": 1708,
    "passed": true,
    "result": {
     "lane": 1,
@@ -43,25 +45,27 @@
     "resumed": false,
     "state": {
      "op": 100000,
-     "chain": "1b35cb043611b606272c8f7470c6c1fcf9d9673c4ff55518bd66038712b7ab1d",
+     "chain": "a2000a4f8c4b0ddca5edb9d6a34bb5b65e5b98df73273ccd01f8e909ea0ecca6",
      "counts": {
       "success": 39416,
       "revert": 52142,
       "invalid": 8442,
-      "gfnOk": 99985,
-      "gfnRefused": 15,
-      "mismatch": 0
+      "gfnOk": 82874,
+      "gfnRefused": 17126,
+      "mismatch": 0,
+      "gfnAboveMax": 17115,
+      "gfnAtMax": 3120
      }
     },
-    "ms": 632,
-    "heapDeltaMb": 3
+    "ms": 633,
+    "heapDeltaMb": 9
    }
   },
   {
    "chunk": 2,
    "code": 0,
    "signal": null,
-   "ms": 2342,
+   "ms": 1561,
    "passed": true,
    "result": {
     "lane": 2,
@@ -69,25 +73,27 @@
     "resumed": false,
     "state": {
      "op": 100000,
-     "chain": "86f90f4b09cd1cf5026746e132c3356bd38815398030afd684724f5dd98e79f2",
+     "chain": "6836269263a0667cff2df36abd928b15e13246ab87f9714bfef7ebe1dfd78660",
      "counts": {
       "success": 39243,
       "revert": 52259,
       "invalid": 8498,
-      "gfnOk": 99991,
-      "gfnRefused": 9,
-      "mismatch": 0
+      "gfnOk": 82854,
+      "gfnRefused": 17146,
+      "mismatch": 0,
+      "gfnAboveMax": 17140,
+      "gfnAtMax": 3141
      }
     },
-    "ms": 640,
-    "heapDeltaMb": 5
+    "ms": 606,
+    "heapDeltaMb": 8
    }
   },
   {
    "chunk": 3,
    "code": 0,
    "signal": null,
-   "ms": 2185,
+   "ms": 1566,
    "passed": true,
    "result": {
     "lane": 3,
@@ -95,18 +101,20 @@
     "resumed": false,
     "state": {
      "op": 100000,
-     "chain": "31c5b82a9b056bba3374810735767657fb1c9751f8bae91f2e44886d81c322df",
+     "chain": "6b7381b05ca91644d7fa29414ca44d5934a91f95c707c99cec95f44018eb396e",
      "counts": {
       "success": 39095,
       "revert": 52506,
       "invalid": 8399,
-      "gfnOk": 99995,
-      "gfnRefused": 5,
-      "mismatch": 0
+      "gfnOk": 82883,
+      "gfnRefused": 17117,
+      "mismatch": 0,
+      "gfnAboveMax": 17114,
+      "gfnAtMax": 3183
      }
     },
-    "ms": 606,
-    "heapDeltaMb": 19
+    "ms": 613,
+    "heapDeltaMb": 8
    }
   }
  ],
@@ -114,7 +122,7 @@
   "chunk": 0,
   "code": 0,
   "signal": null,
-  "ms": 1398,
+  "ms": 1347,
   "passed": true,
   "result": {
    "lane": 0,
@@ -122,18 +130,20 @@
    "resumed": false,
    "state": {
     "op": 100000,
-    "chain": "65fa90da1cca0b381c4b5b1aeef387767e4ccb9f5f06b172fb0ef6df8ba73529",
+    "chain": "934fd871fb6ad673d2f060f4848be99f2c46c02473ef2b0678abcfe02264b49f",
     "counts": {
      "success": 39232,
      "revert": 52381,
      "invalid": 8387,
-     "gfnOk": 99994,
-     "gfnRefused": 6,
-     "mismatch": 0
+     "gfnOk": 82898,
+     "gfnRefused": 17102,
+     "mismatch": 0,
+     "gfnAboveMax": 17097,
+     "gfnAtMax": 3122
     }
    },
-   "ms": 448,
-   "heapDeltaMb": 5
+   "ms": 536,
+   "heapDeltaMb": 18
   }
  },
  "deterministicUnderConcurrency": true,
@@ -144,8 +154,11 @@
   "checkpointsBeforeKill": 3,
   "resumedFromOp": 15000,
   "resumedPassed": true,
-  "reference": "3a3c1d778c2a8ed44d25a7fae1769bd966607090cefc67940c625b180a2240cc",
-  "resumedChain": "3a3c1d778c2a8ed44d25a7fae1769bd966607090cefc67940c625b180a2240cc",
+  "reference": "06a84e6bbf0633a00c99216aa13a3925fc1ccc1174e92056a854825c5479d569",
+  "resumedChain": "06a84e6bbf0633a00c99216aa13a3925fc1ccc1174e92056a854825c5479d569",
+  "killedMidRun": true,
+  "resumedFlag": true,
+  "countsEqual": true,
   "identical": true
  }
 }

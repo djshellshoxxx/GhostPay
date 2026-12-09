@@ -67,7 +67,14 @@ function runLane(lane: number, total: number, resumeFrom?: State, stopAt?: numbe
     const p = tryCall(() => routerSplit(g));
     if (o.kind === 'success' && !(p.ok && p.value.fee === o.fee && p.value.net === o.net)) counts['mismatch'] = (counts['mismatch'] ?? 0) + 1;
     if (o.kind === 'invalid' && p.ok) counts['mismatch'] = (counts['mismatch'] ?? 0) + 1;
-    const n = g % (ORACLE_MAX_NET + 2n);
+    // Dedicated edge draw: 1/8 of ops put n near ORACLE_MAX_NET (a quarter of those exactly at it, so the FIN-F01 tolerance
+    // line is reached hundreds of times even at the 20k default for any seed; the rest within +-500), 1/8 put n strictly above
+    // it (unrepresentable), the rest keep the broad g-derived spread. Only n === ORACLE_MAX_NET may be refused by production (FIN-F01).
+    const edgeSel = next() % 8n;
+    const nearMax = (): bigint => (next() % 4n === 0n ? ORACLE_MAX_NET : ORACLE_MAX_NET - 500n + (next() % 1_000n));
+    const n = edgeSel === 0n ? nearMax() : edgeSel === 1n ? ORACLE_MAX_NET + 1n + (next() % 1_000_000n) : g % (ORACLE_MAX_NET + 2n);
+    if (n === ORACLE_MAX_NET) counts['gfnAtMax'] = (counts['gfnAtMax'] ?? 0) + 1;
+    if (n > ORACLE_MAX_NET) counts['gfnAboveMax'] = (counts['gfnAboveMax'] ?? 0) + 1;
     const og = oracleGrossForNet(n);
     const pg = tryCall(() => grossForNet(n));
     if (og.kind === 'ok') {
@@ -78,8 +85,11 @@ function runLane(lane: number, total: number, resumeFrom?: State, stopAt?: numbe
       if (pg.ok) counts['mismatch'] = (counts['mismatch'] ?? 0) + 1;
     }
     if (i % 16 === 0) {
-      // Large settlement history: 512 invoices receiving repeated partial payments and duplicate discoveries.
-      const id = `inv${String(i % 512)}`;
+      // Large settlement history: 512 invoices receiving repeated partial payments and duplicate discoveries. i is a multiple
+      // of 16 here, so i / 16 steps through all 512 ids (i % 512 would only ever hit 32 of them).
+      // This leg is ORACLE SELF-CONSISTENCY only (ConservationLedger is oracle code, no production comparison). It is rebuilt
+      // from scratch on resume (fresh ledger, not checkpointed) and is not part of the digest.
+      const id = `inv${String(Math.floor(i / 16) % 512)}`;
       ledger.openInvoice(id, (next() % 10n ** 9n) + 1n, next() % 2n === 0n ? 'payer_pays' : 'seller_pays');
       const part = (next() % 10n ** 6n) + 1n;
       if (ledger.routerPay({ payer: 'payer', stealth: 'stealth', feeRecipient: 'fee', gross: part, minNet: 0n })) ledger.credit(id, `tx${String(i)}`, part - oracleRouterFee(part));
@@ -109,6 +119,11 @@ describe('G model-level stress', () => {
     expect(a.state.counts['mismatch']).toBe(0);
     expect(a.state.counts['success']).toBeGreaterThan(0);
     expect(a.state.counts['revert']).toBeGreaterThan(0);
+    if (OPS >= 20_000) {
+      // The grossForNet leg must actually reach the representability edge, not only interior nets.
+      expect(a.state.counts['gfnAtMax'] ?? 0).toBeGreaterThanOrEqual(Math.floor(OPS / 100)); // ~OPS/32 expected; 1% floor is seed-robust
+      expect(a.state.counts['gfnAboveMax'] ?? 0).toBeGreaterThan(0);
+    }
     expect(a.heapDeltaMb).toBeLessThan(256);
     if (OUT !== undefined) {
       mkdirSync(OUT, { recursive: true });

@@ -31,6 +31,11 @@ type Op =
   | { readonly t: 'pay'; readonly payer: string; readonly stealth: string; readonly feeRecipient: string; readonly gross: bigint; readonly minNet: bigint; readonly allowance: bigint | undefined }
   | { readonly t: 'sweep'; readonly owner: string; readonly destination: string; readonly feeTo: string; readonly amount: bigint; readonly fee: bigint }
   | { readonly t: 'credit'; readonly id: string; readonly key: string; readonly net: bigint; readonly rel: 'arb' | 'exact' | 'half' | 'over' }
+  /**
+   * Replays an already-credited key (the `pick`-th, in credit order) to ANOTHER open invoice (the `pick`-th other one) when one exists,
+   * else to `id`. Without it short sequences almost never offer one payment to a second invoice (L-2 is ledger-wide).
+   */
+  | { readonly t: 'recredit'; readonly id: string; readonly pick: number; readonly net: bigint; readonly rel: 'arb' | 'exact' | 'half' | 'over' }
   /** Router payment whose metadata net differs from the computed net: must revert with InvalidMetadata and change nothing. */
   | { readonly t: 'badmeta'; readonly payer: string; readonly stealth: string; readonly feeRecipient: string; readonly gross: bigint; readonly kind: 'plus1' | 'minus1' | 'zero' | 'max' };
 
@@ -45,6 +50,7 @@ const opArb: fc.Arbitrary<Op> = fc.oneof(
   },
   { arbitrary: fc.record({ t: fc.constant('sweep' as const), owner: acct, destination: acct, feeTo: acct, amount: amountArb, fee: amountArb }), weight: 3 },
   { arbitrary: fc.record({ t: fc.constant('credit' as const), id: fc.constantFrom(...INVOICES), key: fc.constantFrom(...KEYS), net: amountArb, rel: fc.constantFrom('arb' as const, 'exact' as const, 'half' as const, 'over' as const) }), weight: 6 },
+  { arbitrary: fc.record({ t: fc.constant('recredit' as const), id: fc.constantFrom(...INVOICES), pick: fc.nat(6), net: amountArb, rel: fc.constantFrom('arb' as const, 'exact' as const, 'half' as const, 'over' as const) }), weight: 3 },
   { arbitrary: fc.record({ t: fc.constant('badmeta' as const), payer: acct, stealth: acct, feeRecipient: acct, gross: amountArb, kind: fc.constantFrom('plus1' as const, 'minus1' as const, 'zero' as const, 'max' as const) }), weight: 2 },
 );
 
@@ -52,7 +58,9 @@ const initialArb = fc.tuple(...ACCOUNTS.map(() => fc.oneof(fc.constant(0n), fc.b
 
 interface Shadow {
   readonly balances: Map<string, bigint>;
-  readonly invoices: Map<string, { expected: bigint; received: bigint; keys: Set<string> }>;
+  readonly invoices: Map<string, { expected: bigint; received: bigint }>;
+  /** L-2 is ledger-wide: payment key -> the one invoice it was credited to (never per invoice). */
+  readonly creditedTo: Map<string, string>;
 }
 
 const snapshot = (l: ConservationLedger): Map<string, bigint> => new Map(ACCOUNTS.map((a) => [a, l.balance(a)] as const));
@@ -72,16 +80,19 @@ interface SeqStats {
   routerSuccess: number;
   sweepSuccess: number;
   reverts: number;
+  /** Same key replayed to the invoice it was already credited to (refused only because of the key). */
   dups: number;
+  /** Key already credited to invoice X offered to a different open invoice Y with a positive amount (refused only because of the key). */
+  crossInvoiceDups: number;
   credits: number;
   badMetadata: number;
   status: Record<'unpaid' | 'partial' | 'paid' | 'overpaid', number>;
 }
-const newSeqStats = (): SeqStats => ({ routerSuccess: 0, sweepSuccess: 0, reverts: 0, dups: 0, credits: 0, badMetadata: 0, status: { unpaid: 0, partial: 0, paid: 0, overpaid: 0 } });
+const newSeqStats = (): SeqStats => ({ routerSuccess: 0, sweepSuccess: 0, reverts: 0, dups: 0, crossInvoiceDups: 0, credits: 0, badMetadata: 0, status: { unpaid: 0, partial: 0, paid: 0, overpaid: 0 } });
 
 function runSequence(initial: Readonly<Record<string, bigint>>, ops: readonly Op[], acc: SeqStats): void {
   const ledger = new ConservationLedger(initial);
-  const shadow: Shadow = { balances: new Map(ACCOUNTS.map((a) => [a, initial[a] ?? 0n] as const)), invoices: new Map() };
+  const shadow: Shadow = { balances: new Map(ACCOUNTS.map((a) => [a, initial[a] ?? 0n] as const)), invoices: new Map(), creditedTo: new Map() };
   const supply = sum(shadow.balances);
   let reverts = 0;
   const move = (from: string, to: string, amount: bigint): void => {
@@ -97,7 +108,7 @@ function runSequence(initial: Readonly<Record<string, bigint>>, ops: readonly Op
         const expected = expectedInvoiceNet(op.amount, op.policy);
         const wantOk = expected !== null && !shadow.invoices.has(op.id);
         expect(ledger.openInvoice(op.id, op.amount, op.policy)).toBe(wantOk);
-        if (wantOk && expected !== null) shadow.invoices.set(op.id, { expected, received: 0n, keys: new Set() });
+        if (wantOk && expected !== null) shadow.invoices.set(op.id, { expected, received: 0n });
         // opening never touches balances (L-4)
         expect(sameBalances(snapshot(ledger), before)).toBe(true);
         break;
@@ -133,17 +144,28 @@ function runSequence(initial: Readonly<Record<string, bigint>>, ops: readonly Op
         }
         break;
       }
-      case 'credit': {
-        const inv = shadow.invoices.get(op.id);
+      case 'credit':
+      case 'recredit': {
+        // a recredit with nothing credited yet falls back to an ordinary key; with no other open invoice it targets `id`
+        const credited = [...shadow.creditedTo.keys()];
+        const key = op.t === 'credit' ? op.key : credited[op.pick % Math.max(1, credited.length)] ?? KEYS[op.pick % KEYS.length] ?? 'k1';
+        const others = [...shadow.invoices.keys()].filter((x) => x !== shadow.creditedTo.get(key));
+        const id = op.t === 'credit' ? op.id : others[op.pick % Math.max(1, others.length)] ?? op.id;
+        const inv = shadow.invoices.get(id);
         // `rel` makes the exact / partial / over-payment statuses reachable: the amount is stated relative to the expected net
         const net = inv === undefined || op.rel === 'arb' ? op.net : op.rel === 'exact' ? inv.expected : op.rel === 'half' ? inv.expected / 2n : inv.expected + 1n;
-        const wantOk = inv !== undefined && net > 0n && !inv.keys.has(op.key);
-        expect(ledger.credit(op.id, op.key, net)).toBe(wantOk);
+        const owner = shadow.creditedTo.get(key);
+        const wantOk = inv !== undefined && net > 0n && owner === undefined;
+        expect(ledger.credit(id, key, net), `${op.t}(${id}, ${key}) with key owned by ${owner ?? 'none'}`).toBe(wantOk);
         if (wantOk && inv !== undefined) {
-          inv.keys.add(op.key);
+          shadow.creditedTo.set(key, id);
           inv.received += net;
           acc.credits += 1;
-        } else if (inv?.keys.has(op.key) === true) acc.dups += 1;
+        } else if (inv !== undefined && net > 0n && owner !== undefined) {
+          // the offer was refused only because the key is already credited; count which kind of duplicate it was
+          if (owner === id) acc.dups += 1;
+          else acc.crossInvoiceDups += 1;
+        }
         expect(sameBalances(snapshot(ledger), before), 'credit moved a balance').toBe(true);
         break;
       }
@@ -178,7 +200,7 @@ function runSequence(initial: Readonly<Record<string, bigint>>, ops: readonly Op
     expect(sameBalances(now, shadow.balances), 'ledger balances diverged from the shadow model').toBe(true);
     expect(sum(now)).toBe(supply);
     for (const v of now.values()) expect(v >= 0n).toBe(true);
-    // L-2 / L-3: per-invoice received equals the sum of first credits per key; status follows the explicit rule
+    // L-2 / L-3: per-invoice received equals the sum of the credits whose key was first credited to it (ledger-wide); status follows the rule
     for (const [id, inv] of shadow.invoices) {
       expect(ledger.received(id), `received(${id})`).toBe(inv.received);
       expect(ledger.status(id), `status(${id})`).toBe(statusOf(inv.received, inv.expected));
@@ -192,7 +214,7 @@ function runSequence(initial: Readonly<Record<string, bigint>>, ops: readonly Op
 }
 
 describe('L-2/L-3/L-4 oracle self-consistency: ConservationLedger (oracle code) vs an independent shadow model (25,000 sequences full budget)', () => {
-  it('after every step balances are conserved and non-negative, reverts (including mismatched metadata) change nothing, duplicate payment keys credit once, status follows the rule; every branch is exercised', () => {
+  it('after every step balances are conserved and non-negative, reverts (including mismatched metadata) change nothing, a payment key credits at most one invoice once (ledger-wide, not per invoice), status follows the rule; every branch is exercised', () => {
     const acc = newSeqStats();
     campaign('L-oracle-self-consistency-sequences', 140, 25_000, fc.tuple(initialArb, fc.array(opArb, { minLength: 1, maxLength: 40 })), ([initial, ops]) => {
       runSequence(initial, ops, acc);
@@ -202,6 +224,7 @@ describe('L-2/L-3/L-4 oracle self-consistency: ConservationLedger (oracle code) 
     expect(acc.reverts, 'no router payment or sweep ever reverted').toBeGreaterThan(0);
     expect(acc.credits, 'no payment was ever credited').toBeGreaterThan(0);
     expect(acc.dups, 'no duplicate payment key was ever replayed').toBeGreaterThan(0);
+    expect(acc.crossInvoiceDups, 'no payment key credited to one invoice was ever offered to another').toBeGreaterThan(0);
     expect(acc.badMetadata, 'no mismatched-metadata router step was checked').toBeGreaterThan(0);
     for (const s of ['unpaid', 'partial', 'paid', 'overpaid'] as const) expect(acc.status[s], `status ${s} never occurred`).toBeGreaterThan(0);
   });

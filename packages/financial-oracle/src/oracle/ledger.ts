@@ -5,8 +5,9 @@
  *
  * Settlement semantics (independent statement of the requirement): an invoice of amount `A` with
  * `payer_pays` expects the recipient to receive `A` net; with `seller_pays` it expects `A - fee(A)`.
- * Each on-chain payment is credited at most once (keyed by transaction hash and log position), so a
- * duplicate discovery cannot double-count. Status: nothing received -> `unpaid`; less than expected
+ * Each on-chain payment is credited at most once across the whole ledger (keyed by transaction hash and
+ * log position): a duplicate discovery cannot double-count, and one payment cannot settle two invoices.
+ * Status: nothing received -> `unpaid`; less than expected
  * -> `partial`; exactly expected -> `paid`; more -> `overpaid`.
  *
  * Original work for GhostPay (GP-FINANCIAL-ORACLE, 2026-12-09). UNLICENSED, test-only.
@@ -42,12 +43,13 @@ export function settlementStatus(received: bigint, expected: bigint): Settlement
 interface InvoiceState {
   readonly expectedNet: bigint;
   received: bigint;
-  readonly credited: Set<string>;
 }
 
 export class ConservationLedger {
   private readonly balances = new Map<string, bigint>();
   private readonly invoices = new Map<string, InvoiceState>();
+  /** Ledger-wide L-2 key set: payment key -> the one invoice it was credited to. */
+  private readonly creditedTo = new Map<string, string>();
   private readonly supply: bigint;
   /** Count of steps that reverted with no state change (kept for evidence). */
   reverted = 0;
@@ -74,7 +76,7 @@ export class ConservationLedger {
   openInvoice(id: string, amount: bigint, feePolicy: FeePolicy): boolean {
     const expectedNet = expectedInvoiceNet(amount, feePolicy);
     if (expectedNet === null || this.invoices.has(id)) return false;
-    this.invoices.set(id, { expectedNet, received: 0n, credited: new Set() });
+    this.invoices.set(id, { expectedNet, received: 0n });
     return true;
   }
 
@@ -108,11 +110,14 @@ export class ConservationLedger {
     return true;
   }
 
-  /** Records a discovered payment for an invoice; a repeated `paymentKey` is ignored. */
+  /**
+   * Records a discovered payment for an invoice. A `paymentKey` already credited to ANY invoice (this one or
+   * another) is refused, so one on-chain payment never settles two invoices. A refused offer consumes no key.
+   */
   credit(invoiceId: string, paymentKey: string, net: bigint): boolean {
     const inv = this.invoices.get(invoiceId);
-    if (inv === undefined || net <= 0n || inv.credited.has(paymentKey)) return false;
-    inv.credited.add(paymentKey);
+    if (inv === undefined || net <= 0n || this.creditedTo.has(paymentKey)) return false;
+    this.creditedTo.set(paymentKey, invoiceId);
     inv.received += net;
     return true;
   }

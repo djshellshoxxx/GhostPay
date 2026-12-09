@@ -2,7 +2,7 @@
 
 Reference model: `packages/financial-oracle/src/oracle/`. All values are integers or exact rationals
 (`bigint` numerator/denominator, always reduced, positive denominator). Rounding is a separate, named
-step (`floor` toward negative infinity, `ceil` toward positive infinity). No floating point.
+step (`floor` toward negative infinity, `ceil` toward positive infinity). No floating point (checked by `src/isolation.test.ts`, which also limits the oracle to static imports of sibling oracle modules).
 
 Sources: `docs/CONTRACTS_SPEC.md` (CS), `docs/FEE_SCHEDULE.md` (FS), `docs/adr/ADR-LOG.md` (ADR),
 `packages/invoice-schema/src/schema.ts` (normative for invoice shapes per ADR-0010 text).
@@ -60,6 +60,6 @@ and flat only across `400q - 1 -> 400q`.
 | Id | Invariant |
 |---|---|
 | L-1 | Expected net of an invoice of amount `A`: `payer_pays` -> `A` (N-2); `seller_pays` -> `net(A)`. Expected gross: `g(A)` or `A`. Unrepresentable amounts have no expectation and must fail closed. |
-| L-2 | Each discovered payment (transaction hash + log position) is credited at most once. |
+| L-2 | Each discovered payment (transaction hash + log position) is credited at most once across the whole ledger, not once per invoice. A key already credited to any invoice is refused for every invoice, so one payment can neither count twice for one invoice nor settle two invoices. A refused offer (unknown invoice, non-positive amount) does not use up the key. Production counterparts: SET-04-DEDUPE-CLAIMS (REQUIREMENTS.md) and `packages/ux-vault/src/reconciliation-amounts.ts`, which keys by transaction hash alone and fails closed when copies of one transaction name different invoices. Enforced in `ConservationLedger.credit` (`src/oracle/ledger.ts`, one ledger-wide `creditedTo` map). Tested by `src/oracle/oracle.test.ts` (one key offered to two invoices: the second is refused and stays `unpaid`) and by the `L-oracle-self-consistency-sequences` campaign in `src/fuzz/ledger.fuzz.test.ts`. That campaign uses a ledger-wide shadow map and a `recredit` step that offers an already-credited key to another open invoice, and it asserts that such cross-invoice offers occur and are refused. The `L-dedupeClaims-differential` campaign uses a single invoice, so it compares production duplicate discovery within one invoice only. |
 | L-3 | Status from received `R` and expected `E`: `R = 0` unpaid, `0 < R < E` partial, `R = E` paid, `R > E` overpaid. |
 | L-4 | Across any sequence of payments and sweeps the sum of all synthetic balances is constant and no balance is negative; reverted steps change nothing. |

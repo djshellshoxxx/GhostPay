@@ -7,7 +7,7 @@ import {
   routerSplit,
   validateManifest,
 } from '@ghostpay/chain-adapters';
-import { encodeFunctionData, getAddress, hexToBytes, parseSignature, type Abi, type Address, type Hex } from 'viem';
+import { encodeFunctionData, getAddress, hexToBytes, parseAbi, parseSignature, type Abi, type Address, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ORACLE_MAX_GROSS, expectRouterPayment, oracleRouterFee, type RouterPaymentInput } from '../oracle/router.js';
@@ -21,7 +21,9 @@ import {
   assertMatchesOracle,
   erc20Abi,
   loadArtifact,
+  NATIVE,
   makeRng,
+  metadataNet,
   revertLabel,
   routerMetadata,
   routerRuleOf,
@@ -30,8 +32,13 @@ import {
   syntheticAddress,
   type Anvil,
   type Parties,
+  type TxRequest,
 } from './anvil.testutil.js';
 
+const eventsAbi = parseAbi([
+  'event FeeCollected(address indexed token, uint256 amount)',
+  'event Announcement(uint256 indexed schemeId, address indexed stealthAddress, address indexed caller, bytes ephemeralPubKey, bytes metadata)',
+]);
 const status = anvilStatus(['GhostPayRouter', 'ERC5564Announcer', 'MockERC20', 'PermitToken']);
 const DECIMALS = [0, 2, 6, 18] as const;
 const RANDOM_PER_DECIMALS = 160;
@@ -112,7 +119,7 @@ describe('router: oracle vs compiled GhostPayRouter (anvil)', () => {
 
     afterAll(() => {
       anvil.stop();
-      console.log(`[router.anvil] on-chain cases=${String(tally.onChain)} simulated(eth_call only)=${String(tally.simulated)} outcomes=${JSON.stringify(Object.fromEntries(tally.rules))}`);
+      console.log(`[router.anvil] on-chain cases=${String(tally.onChain)} simulated with transfer traces (eth_simulateV1, not on-chain)=${String(tally.simulated)} outcomes=${JSON.stringify(Object.fromEntries(tally.rules))}`);
     });
 
     const token = (d: number): Address => tokens.get(d) as Address;
@@ -246,9 +253,11 @@ describe('router: oracle vs compiled GhostPayRouter (anvil)', () => {
         return rule;
       }
 
-      // anvil rejects eth_sendTransaction when value exceeds 2^128 (balance pre-check), so those grosses are simulated with eth_call only.
+      // anvil rejects eth_sendTransaction when value exceeds 2^128 (balance pre-check), so those grosses cannot be mined.
+      // They run through eth_simulateV1 (traceTransfers, validation:false): status, every native value move, events and the
+      // revert rule are asserted from the simulation; the eth_call result is kept as a cross-check.
       const SENDABLE_MAX = 2n ** 127n;
-      async function nativeSimCase(label: string, gross: bigint): Promise<string> {
+      async function nativeSimCase(label: string, gross: bigint, expectedFeeDelta = 0n): Promise<string> {
         const net = netOf(gross);
         const data = encodeFunctionData({
           abi: routerAbi,
@@ -256,14 +265,38 @@ describe('router: oracle vs compiled GhostPayRouter (anvil)', () => {
           args: [stealth, net, FAR_DEADLINE, EPHEMERAL_KEY, routerMetadata('native', getAddress('0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE'), net)],
         });
         const outcome = expectRouterPayment({ gross, minNet: net, metadataNet: net });
-        const r = await anvil.call({ from: payer, to: router, data, value: gross });
-        if (outcome.kind === 'success') expect(r.ok, `${label}: simulated call should succeed`).toBe(true);
-        else if (outcome.kind === 'revert') {
-          expect(r.ok, `${label}: simulated call should revert`).toBe(false);
-          expect(outcome.violations as readonly string[], `${label}: ${revertLabel(r.data)}`).toContain(routerRuleOf(revertLabel(r.data)));
-        }
+        if (outcome.kind === 'invalid') throw new Error(`${label}: oracle rejected the input as invalid: ${outcome.reason}`);
+        const tx: TxRequest = { from: payer, to: router, data, value: gross };
+        const sim = await anvil.simulate(tx);
+        const r = await anvil.call(tx);
+        expect(sim.status === 'success', `${label}: simulation status vs eth_call`).toBe(r.ok);
         tally.simulated += 1;
-        return outcome.kind === 'success' ? 'success' : routerRuleOf(revertLabel(r.data));
+        if (outcome.kind === 'success') {
+          expect(sim.status, `${label}: oracle predicts success, simulation ${revertLabel(sim.revertData)}`).toBe('success');
+          const fee = outcome.feeRecipientCredit + expectedFeeDelta;
+          const expected = [{ from: payer, to: router, value: outcome.payerDebit }];
+          if (fee > 0n) expected.push({ from: router, to: feeRecipient, value: fee });
+          expected.push({ from: router, to: stealth, value: outcome.stealthCredit });
+          expect(sim.transfers, `${label}: native transfers`).toEqual(expected);
+          const fees = anvil.events(eventsAbi, sim.logs, router).filter((e) => e.eventName === 'FeeCollected');
+          if (outcome.feeEvent === null) expect(fees, `${label}: FeeCollected absent`).toHaveLength(0);
+          else {
+            expect(fees, `${label}: FeeCollected count`).toHaveLength(1);
+            expect(fees[0]?.args['amount'], `${label}: FeeCollected amount`).toBe(outcome.feeEvent);
+            expect((fees[0]?.args['token'] as string).toLowerCase(), `${label}: FeeCollected token`).toBe(NATIVE.toLowerCase());
+          }
+          const ann = anvil.events(eventsAbi, sim.logs, announcer).filter((e) => e.eventName === 'Announcement');
+          expect(ann, `${label}: exactly one announcement`).toHaveLength(1);
+          expect(metadataNet((ann[0]?.args['metadata']) as Hex), `${label}: announced net`).toBe(outcome.net);
+          expect(r.ok, `${label}: eth_call cross-check`).toBe(true);
+          return 'success';
+        }
+        expect(sim.status, `${label}: oracle predicts revert ${outcome.violations.join('|')}`).toBe('reverted');
+        const rule = routerRuleOf(revertLabel(sim.revertData));
+        expect(outcome.violations as readonly string[], `${label}: simulated revert ${revertLabel(sim.revertData)}`).toContain(rule);
+        expect(routerRuleOf(revertLabel(r.data)), `${label}: eth_call cross-check`).toBe(rule);
+        expect(sim.transfers.filter((t) => t.to === stealth || t.to === feeRecipient), `${label}: no payout on revert`).toHaveLength(0);
+        return rule;
       }
 
       it('boundary grosses and failures match the oracle; payer debit is gross plus gas exactly', async () => {
