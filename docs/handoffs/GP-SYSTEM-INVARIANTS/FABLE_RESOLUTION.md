@@ -28,7 +28,7 @@ Decision vocabulary: `FIX_BEFORE_BETA` (repair required before the testnet beta 
 | FABLE-P1 (`INV-C08`) sweep journal | Medium | `FIX_BEFORE_BETA` | follow-up PR stacked on #920 (C12) | `INV-C08`: tab B's production `beginSweepAttempt` rejects `error.sweepState.pending`; lagging tab keeps other owners' locks |
 | FABLE-P2-A (`INV-C02`) post-disclosure re-check | Low | `ACCEPT_DOCUMENTED_LIMIT` (60 s TTL already enforced at send) | #885 (C06) docs | `INV-C02` equalities relabelled accepted limit; +60 s characterization sibling (passes on main) refuses, zero sends |
 | FABLE-P2-B (`INV-C02`) buffer calldata guard skip | Medium-Low (defence in depth) | `FIX_BEFORE_BETA` | #885 (C06) + `pay.ts` (head recheck) | `txGuard.test.ts:180` flips to refusal; new buffer-review and value-binding tests |
-| FABLE-P3 (`INV-C07`) vault unlock | Low | `FIX_BEFORE_BETA` (ordering); deletion after confirming read `ACCEPT_DOCUMENTED_LIMIT` | standalone PR (not #914: it does not touch `keyVault.ts`/`session.ts`) | `INV-C07`: `verified` is `false` and `vaultStepUp` `true` when `unlockEncryptedVault` resolves |
+| FABLE-P3 (`INV-C07`) vault unlock | Low | `FIX_BEFORE_BETA` (ordering); deletion after confirming read `ACCEPT_DOCUMENTED_LIMIT` | standalone PR (not #914: per FABLE_HANDOFF.md:22 it does not touch `keyVault.ts`/`session.ts` at `a364e421`; not re-verified, rebase if it does) | `INV-C07`: `verified` is `false` and `vaultStepUp` `true` when `unlockEncryptedVault` resolves |
 | FABLE-P4 (`INV-C01`) receipt timing | Medium | `FIX_BEFORE_BETA` (ADR-0026 block-time window); late-accepted receipts `POLICY_CLARIFICATION_NEEDED` (refuse meanwhile) | C10 owner #898/#900 or standalone | `INV-C01`: on-time match binds after expiry; late and missing block time refuse |
 | FABLE-P4-B (new) one payment, many bound receipts | Medium | `FIX_BEFORE_BETA` (consult vault link and archive); new durable index `POLICY_CLARIFICATION_NEEDED` | C10 owner #898/#900 | new test: second invoice refused for one payment |
 | FABLE-P5 (`INV-C03`) replacement masking | Low | `FIX_BEFORE_BETA` (mined replacement only); both-pending stays `pending`; fallback `ACCEPT_DOCUMENTED_LIMIT` | #908 (C07) or small follow-up | `INV-C03`: new step — replacement with canonical receipt while original still served ⇒ `replaced` + `confirmed` |
@@ -315,10 +315,10 @@ if (quote !== undefined) {
 ### FABLE-P3 — Vault copy is marked stored from a pre-scrypt read (`FABLE-INV-04` / `INV-C07`)
 | Field | Value |
 |---|---|
-| Severity | Low — testnet beta; needs the user's own second tab to delete/replace the vault inside the 1-2 s scrypt window. Effect: `verified:true` with no copy in the browser, so "Done" shows and `BackupGate` opens invoicing. No silent wipe: all 5 destructive paths re-read, and `beforeunload` still warns for vault-only keys (`AppShell.tsx:352-355`). |
+| Severity | Low — testnet beta; needs the user's own second tab to delete/replace the vault inside the 1-2 s scrypt window. Effect: `verified:true` with no copy in the browser, so "Done" shows and `BackupGate` opens invoicing. No silent wipe: all 5 wipe/replace call sites re-read through `loadedKeysRecoverable`, and `beforeunload` still warns for vault-only keys (`AppShell.tsx:352-355`). |
 | Decision | FIX_BEFORE_BETA for the ordering defect (about 10 lines). ACCEPT_DOCUMENTED_LIMIT for a deletion after the confirming read. |
-| Owner / boundary | Antigravity, as a standalone PR; not #914 (per handoff it does not touch these files). Changes: `apps/web/src/lib/session.ts` (`importKeystore`, `install`, `Origin`), `apps/web/src/lib/keyVault.ts` (`unlockEncryptedVault`), `apps/web/src/views/SellerKeys.tsx` (success message only). Out of scope: INV-C06 (`session.ts:192`), Web Locks, cross-tab broadcast, `loadedKeysRecoverable`. |
-| Affected source | `keyVault.ts:351,361`; `session.ts:303,578-595`; consumers of the summary: `SellerKeys.tsx:39`, `BackupPanel.tsx:41`, `AppShell.tsx:82,219` |
+| Owner / boundary | Antigravity, as a standalone PR; not #914 (per handoff it does not touch these files). Changes: `apps/web/src/lib/session.ts` (`importKeystore`, `install`, `Origin`), `apps/web/src/lib/keyVault.ts` (`unlockEncryptedVault`, `authorizeEncryptedVault`), `apps/web/src/views/SellerKeys.tsx` (unlock result message and message kind), `apps/web/locales/{en,es,ja,ar}.json` and `apps/web/src/i18n/securityKeys.ts` (one new key `sellerKeys.vaultUnlockedUnconfirmed`, classified next to `sellerKeys.vaultUnlocked` at `securityKeys.ts:1327`; `securityKeys.test.ts:17-23` fails otherwise). Out of scope: INV-C06 (`session.ts:192`), Web Locks, cross-tab broadcast, `loadedKeysRecoverable`. |
+| Affected source | `keyVault.ts:351,361`; second site `keyVault.ts:368-376` (`authorizeEncryptedVault`); `session.ts:303,578-595`; consumers of the summary: `SellerKeys.tsx:39`, `BackupPanel.tsx:41`, `AppShell.tsx:82,219` |
 
 **Coordinator verification (all confirmed at current head):** unconditional `vaultStored: vault !== undefined` in `install` (`session.ts:301-304`); single pre-scrypt `store.get()` and no re-read (`keyVault.ts:351,361`); decrypt then revision check, no storage confirmation (`session.ts:578-595`); value-equality recoverability predicate (`keyVault.ts:392-399`); `BackupGate` passes children when `backup.verified` (`SellerKeys.tsx:39`) and gates invoice creation (`AppShell.tsx:80-82`); `beforeunload` still warns when no external copy exists (`AppShell.tsx:350-356`). The handoff's "status badges only" framing is too narrow: the stale flag also opens `BackupGate`.
 
@@ -328,7 +328,7 @@ if (quote !== undefined) {
 - GP-PAGES-02 (`session.ts:76-78`): `verified` means the copy is "proven".
 - The counterexample is real: see Root cause.
 - The handoff understates the reach. `verified` is not only a badge: `BackupGate` returns its children when `backup.verified` (`SellerKeys.tsx:39`), and it gates CreateInvoice (`AppShell.tsx:82`), the meta-address (`SellerKeys.tsx:604`), Registry and Policy. Those paths never re-read IndexedDB, so the stale value lasts until a destructive action or the idle lock.
-- The five destructive sites do re-read first: `SellerKeys.tsx:394-401` and `:434-439`, `AppShell.tsx:229`, `StealthExportRecovery.tsx:158,177`, `merchantTemplate.ts:71,84`.
+- The five wipe/replace call sites re-read first through `loadedKeysRecoverable`: `SellerKeys.tsx:395` (unlock-replace) and `:436` (wipe), `AppShell.tsx:229` (idle lock), `StealthExportRecovery.tsx:158,179` (replace by recovered keys). `merchantTemplate.ts:71,84` also re-reads, to gate invoice-link issuance (non-destructive).
 
 #### Root cause
 `install` sets `vaultStored: vault !== undefined` unconditionally (`session.ts:303`), from a ciphertext read before scrypt (`keyVault.ts:351`), the longest await in the flow, and never confirms it. Storage changes do not bump `sessionRevision`.
@@ -340,7 +340,7 @@ if (quote !== undefined) {
 4. Tab 1: BackupPanel shows Done; `BackupGate` opens.
 
 #### Required invariant
-- **SI-P3-a**: `vaultStored` becomes true only from (i) a committed write by this session (`keyVault.ts:338`), (ii) a passphrase-proven match (`keyVault.ts:375`), or (iii) a `store.get()` that resolved after decryption and equals the installed record by exact string value.
+- **SI-P3-a**: `vaultStored` becomes true only from (i) a committed write by this session (`keyVault.ts:337`), (ii) a passphrase proof followed by a `store.get()` that resolved after that proof's scrypt and equals the tied record by exact string value (`authorizeKeyExport`, `keyVault.ts:275-276`; `authorizeEncryptedVault` after this repair. Today `keyVault.ts:375` sets `stored: true` from a pre-scrypt read, the same defect), or (iii) a `store.get()` that resolved after decryption and equals the installed record by exact string value.
 - **SI-P3-b**: no observer sees `verified:true` for vault-origin keys before (iii). The transient must fail closed.
 - **SI-P3-c**: if the record is absent, different or unreadable at (iii), the keys are still installed. Result: `backedUp:false`, `verified:false`, `vaultStepUp:true`, `sessionVaultRecord() === C`.
 - **SI-P3-d**: abort, expiry and revision checks stay after the last await before `install`.
@@ -364,6 +364,7 @@ export async function importKeystore(text, passphrase, signal?, from = 'file',
   const secrets = await decryptKeystore(text, passphrase);
   try {
     // First statement in the existing try, so `finally` still zeroizes.
+    // Wrap this await in asyncSecretCopies.add/delete for secrets.* (see Ordering).
     const stored = from === 'vault' && vaultStillStored !== undefined
       ? await vaultStillStored().catch(() => false) : false;
     assertOpen(); checkSessionExpiry();          // existing, unchanged
@@ -382,42 +383,72 @@ return importKeystore(ciphertext, passphrase, signal, 'vault',
 - `===` on strings is value equality, the predicate `loadedKeysRecoverable` uses (`keyVault.ts:397`); `get` returns the stored string unchanged (`keyVault.ts:104-123`).
 - Replaced vault (Q1): C' is not C, so `stored:false`. The keys from C have no copy in this browser, so `verified:false` is correct. The step-up stays bound to C, whose passphrase the user just typed.
 - Q2: resolve with `SessionPublic`; never reject after a successful decrypt.
-- `SellerKeys.tsx:417-420`: after `ownCompletion`, if `getSessionBackup()?.verified !== true`, call `refreshVault()` and show a warning in place of `sellerKeys.vaultUnlocked`. Wording: keys loaded; the saved vault is no longer in this browser; save again or download and verify a keystore before closing. Needs a new catalog key; the catalog was not opened. Without it the global banner still appears (`AppShell.tsx:463-468`).
-- Recovery: with an empty store `saveEncryptedVault` asks for the step-up passphrase the user knows (`keyVault.ts:325-328`).
+- Second site, same root cause, same PR: `authorizeEncryptedVault` (`keyVault.ts:368-376`, Sweep step-up). With `armed === undefined` it reads the store, awaits `verifyVaultForCurrentSession` (scrypt), then arms with `stored: true` and no re-read (`keyVault.ts:375`). Reachable when the loaded keys have no armed record and no verified external copy while the store holds a vault for the same keys. Replace line 375 with the `authorizeKeyExport` pattern (`keyVault.ts:275-276`):
+```ts
+if (armed === undefined) {
+  // undefined when storage cannot be read: not proof of a copy, so stored stays false.
+  const saved = await store.get().then((value) => ({ value }), () => undefined);
+  armSessionVault(ciphertext, guard, { stored: saved?.value === ciphertext });
+}
+```
+  The step-up is armed either way and the guard is still returned; `armSessionVault` runs `guard` first, so a session change during the new read rejects.
+- `SellerKeys.tsx:417-420`: after `ownCompletion`, if `getSessionBackup()?.verified !== true`, call `refreshVault()` and show a warning in place of `sellerKeys.vaultUnlocked`. Widen the message state (`SellerKeys.tsx:64`) to `'ok' | 'warn' | 'error'` (`Notice` already takes `'warn'`, `Common.tsx:10`) and set `{ kind: 'warn', text: { key: 'sellerKeys.vaultUnlockedUnconfirmed' } }` with `app.announce`, not through `done()`/`fail()`. One neutral message for all three causes (deleted, replaced, read error); draft, subject to the wording review: "Seller keys are back in memory, but this browser could not confirm that the vault they came from is still saved here. Download and verify a keystore before closing this tab." Do not say the vault is gone and do not say "save again": with a replaced record the store holds another key set's vault and `saveEncryptedVault` refuses until it is deleted (`keyVault.ts:323,331`); with a read error the vault may be intact. New key in all four locales and `securityKeys.ts` (see Owner / boundary). Without it the global banner still appears (`AppShell.tsx:463-468`).
+- Recovery. Empty store: `saveEncryptedVault` asks for the step-up passphrase the user knows (`keyVault.ts:325-328`). Replaced store: download and verify a keystore; never prompt deletion of C', which may be the only copy of another key set. Read error with the vault intact: a keystore export with the vault passphrase re-confirms the copy through `authorizeKeyExport` (`keyVault.ts:275-276`).
 
 #### Ordering and atomicity guarantees
-- Order: read C, decrypt, confirm read, then synchronous checks and `install` with no await between.
+- Order: read C, decrypt, confirm read, then synchronous checks and `install` with no await between. "Confirm read after decrypt" is pinned by test 8 (wrong passphrase: exactly one `get()`); the checks after the last await by tests 5-5d.
 - Residual: a deletion committed after the confirming read. The code already documents this tab-local staleness (`session.ts:65-66`, `AppShell.tsx:345-347`); the destructive paths re-read.
-- Decrypted secrets live one IDB read longer, outside `asyncSecretCopies` as today (`session.ts:563-569`); a suspension then fails the revision check and `finally` zeroizes.
+- The confirming read is the first await in `importKeystore` that holds decrypted bytes; today nothing is awaited after `decryptKeystore` (`session.ts:583-590`) and `importKeystore` registers nothing in `asyncSecretCopies`. Register them for that await only, as `exportKeystore` does (`session.ts:562-570`): `const copies = [secrets.spendingKey, secrets.viewingKey, secrets.signingKey]; asyncSecretCopies.add(copies); try { stored = await ... } finally { asyncSecretCopies.delete(copies); }`. `suspendSession` and `clearSession` bump `sessionRevision` before `wipeAsyncCopies()` (`session.ts:155-158`, `:535-537`), so the bytes are zeroed at once and the existing revision check throws before they are parsed; `finally` zeroizes again. No timeout is added: a read that never settles leaves the unlock pending, as the first read does today (`keyVault.ts:351`), but holds no plaintext after a suspend or clear.
 - Q3: a Web Lock held across scrypt only delays Tab 2; deletion after release, site-data clearing and eviction bypass it, so the re-read is needed regardless. `IndexedDbKeyVaultStore` is self-contained in `keyVault.ts:48-140`, so #914's `appLock.ts`/`idbStore.ts` do not move the fix (#914 content unverified here).
 
 #### Regression tests
-`apps/web/src/lib/keyVault.test.ts`, with a deferred store:
+`apps/web/src/lib/keyVault.test.ts`, with a small store defined in that file (wrap `MemoryKeyVaultStore`; do not import `test/system-invariants/harness`, which is not in `origin/main`). It counts `get()` calls (`getCalls`) and takes per-call hooks by call number: `afterGet(n, change)` applies a Tab 2 change right after call n has read its value, `holdGet(n)` gates call n, `failGet(n, err)` rejects call n. Get #1 is the unlock read (`keyVault.ts:351`) and get #2 the confirming read. Tests 1, 2 and 7 use `afterGet(1, ...)`; tests 3 and 5-5d use `failGet(2)` / `holdGet(2)`.
 1. "unlock: vault deleted during scrypt installs keys as unsaved with step-up armed". After `await unlockP`: `verified === false`, `backedUp === false`, `vaultStepUp === true`, `sessionVaultRecord() === saved`, `getSessionPublic()` defined.
 2. "unlock: vault replaced during scrypt". The store holds C' for other keys; same assertions.
 3. "unlock: confirming read rejects". Resolves; `verified === false`.
-4. "unlock: record unchanged". `verified === true`, and a backup listener never observes `verified === false` for the new keys.
-5. "unlock: session cleared during confirming read". Rejects with `sellerKeysChangedWhileTheKeystoreWasUnlockingTryAgain`; nothing is installed.
+   Tests 1-3 start with no keys loaded and register `subscribeSessionBackup(() => seen.push(getSessionBackup()?.verified))` before the unlock; `seen` never contains `true` (SI-P3-b).
+4. "unlock: record unchanged". Start with no keys loaded (`clearSession()`), subscribe a backup listener, unlock. Every recorded `getSessionBackup()` is `undefined` or has `verified === true`; final `verified === true`, `backedUp === true`, `getCalls === 2`.
+5. "unlock: session cleared during confirming read". Hold get #2, `clearSession()`, release. Rejects with `sellerKeysChangedWhileTheKeystoreWasUnlockingTryAgain`; nothing is installed.
+   - 5b. "unlock: aborted during confirming read". Hold get #2, `controller.abort()`, release. Rejects with `error.session.theKeystoreImportWasClosed`; `getSessionPublic()` undefined.
+   - 5c. "unlock: suspended during confirming read". Capture the object `decryptKeystore` resolved to (`vi.spyOn` on `./keystore`, calling through). Hold get #2, `suspendSession()`; before releasing, all three captured arrays are zero. Release: rejects with `sellerKeysChangedWhileTheKeystoreWasUnlockingTryAgain`.
+   - 5d. "unlock: keys replaced during confirming read (sole copy)". Unsaved keys K0 loaded, unlock with `replaceUnsavedKeys: true`; hold get #2, `generateSession()` gives K1, release. Rejects; `getSessionPublic()` is K1.
+   - 5-5d assert `getCalls === 2` so they cannot pass without a confirming read.
 6. `session.test.ts`: `importKeystore(text, pass, undefined, 'vault')` without a callback gives `verified === false`, `vaultStepUp === true`.
+7. "step-up: vault deleted during `authorizeEncryptedVault` scrypt". Keys generated; their `exportKeystore` text is put into the store directly (`putIfEmpty`), so no record is armed. The store drops the record after get #1. Resolves to a guard; `verified === false`, `vaultStepUp === true`. Positive control: record unchanged gives `verified === true`.
+8. "unlock: wrong passphrase reads storage once". `unlockEncryptedVault` with a wrong passphrase rejects and `getCalls === 1`; a correct unlock ends with `getCalls === 2`. Pins the confirming read after a successful decrypt.
 
-Probe flip in `interleavings.test.ts`, INV-C07: change `expect(getSessionBackup()?.verified).toBe(true)` after `await unlockP` to `.toBe(false)`, and add `expect(getSessionBackup()?.vaultStepUp).toBe(true)` on the next line. The later three assertions stay. Rename the test to `[FIXED]`.
+Probe flip in `interleavings.test.ts`, INV-C07 (`:360`): after `await unlockP` assert `verified === false`, `backedUp === false`, `vaultStepUp === true`. Register `subscribeSessionBackup` before the unlock and assert it never observed `verified === true` (SI-P3-b). Delete the two stale comments ("Actual origin/main behavior ...", "Next explicit recoverability check ... corrects"). The later three assertions stay; `loadedKeysRecoverable` now returns false at its `!backup.backedUp` guard (`keyVault.ts:387`). Retitle: `INV-C07 [FIXED / FABLE-INV-04]: cross-tab vault deletion during unlockEncryptedVault installs keys as unsaved`.
+
+New probe `INV-C07b [ACCEPTED LIMIT]: vault deleted after unlock resolves stays verified until the next recoverability read`: unlock with the record intact (`verified === true`), set `store.ciphertext = undefined`, assert `verified` is still `true`, then `await loadedKeysRecoverable(store)` is `false`, `verified === false`, `vaultStepUp === true`.
+
+Residual comment (A2), on the callback at `keyVault.ts:361`: "Confirms the copy once, after decryption. A deletion committed after this read is a documented limit: wipe and replace paths re-read through loadedKeysRecoverable."
+
+`test/system-invariants/**` is not in `origin/main`. If the WP-3 PR base lacks it, the probe edits land with WP-7 on the mission branch.
 
 #### Mutation controls
 - `stored` hard-coded `true` (current main) → 1, 2, 3, 6, probe.
 - `.catch(() => false)` → `true` → 3.
 - Callback tests `!== undefined` → 2.
-- Confirm read moved after the revision check → 5.
+- Confirming read moved after all three checks (`assertOpen`, `checkSessionExpiry`, revision) → 5, 5b, 5c, 5d.
+- Only `assertOpen()` left before the confirming read → 5b.
+- Only the revision check left before the confirming read → 5, 5c, 5d.
 - `vaultRecord` dropped when not stored → 1.
 - Reject on mismatch → 1.
+- Option A (install with `stored:true`, then post-install `store.get()` + `forgetSessionVaultCopy`) → 1, 2, 3, probe, via the listener assertion.
+- Option B (install `stored:false`, then `armSessionVault(..., { stored: true })`) → 4.
+- Confirming read issued before `decryptKeystore` (in `importKeystore` or in `unlockEncryptedVault`) → 8.
+- `asyncSecretCopies.add` removed → 5c.
+- `stored: true` restored in `authorizeEncryptedVault` → 7.
 
-Negative controls on current main: 1, 2, 3 and 6 fail.
+Negative controls on current main: 1, 2, 3 and 6 fail (6 after adapting to main's four-parameter signature), and 7 fails. 5-5d and 8's `getCalls === 2` half need the confirming read: on main they fail on `getCalls`, so they are fix-head and mutant controls only. 8's wrong-passphrase half passes on main.
 
 #### Integration tests
-`SellerKeys.test.tsx`: unlock with a store whose record disappears after the first `get`. Assert the warning, the backup banner, and that `BackupGate` children are not rendered. No e2e: the race is not deterministic in Playwright.
+`SellerKeys.test.tsx`: no keys loaded, vault saved with `{ N: 1 << 14 }` (pattern at `:44-60`), store set through `setKeyVaultStoreForTests` to a wrapper that can drop its record after the next `get()`. The page reads the store on mount (`SellerKeys.tsx:116-120`), so wait for the unlock form, then arm the drop, type the passphrase and click Unlock. With no keys loaded, `onUnlockVault` issues no `loadedKeysRecoverable` read (`SellerKeys.tsx:393`), so the next `get()` is the unlock read. Assert: `getSessionPublic()` is defined; the `sellerKeys.vaultUnlockedUnconfirmed` text is shown and the `sellerKeys.vaultUnlocked` text is not; the global backup banner (`AppShell.tsx:463-468`) is present; `BackupGate` children (meta-address share block) are not rendered. Positive control: the existing test at `:44-60` additionally asserts the `sellerKeys.vaultUnlocked` text. No e2e: the race is not deterministic in Playwright.
 
 #### Remaining risks and assumptions
 - Deletion after the confirming read stays a documented limit.
-- Assumes the probe harness serves the second `get()` ungated.
+- A confirming read that fails transiently leaves the keys `verified:false` although the vault is intact (fail closed). It heals only through `authorizeKeyExport` (`keyVault.ts:275-276`) or a second unlock with the replace confirmation; `loadedKeysRecoverable` does not re-read when `backedUp` is false (`keyVault.ts:386-387`), and `readEncryptedVault` arms without `stored` (`keyVault.ts:248`).
+- The probe harness gates are single-use (`harness/faults.ts:113-123`), so the INV-C07 probe's confirming `get()` is served ungated.
 - The new string is a user-facing claim; it needs the wording review.
 
 
@@ -773,7 +804,7 @@ Rules for every package:
 | WP-4 | FABLE-P4 + P4-B | `lib/receipts.ts`, `components/ReceiptPanel.tsx`, receipt tests, locale keys, `docs/user/reconciliation-and-receipts.md:17` (stale "observation time" line); optional ux-vault export of the window predicate | C10 owner (#898/#900) or standalone | none |
 | WP-6 | FABLE-P6 R1, R2 + limit | `lib/scanClient.ts` (`ScanParams.resumed`, result `pinnedAt`), `views/Scan.tsx` (pass `resumed`, notice, no auto-rescan re-arm), ux-vault read-only outstanding-retry query, scanner tests, `docs/engineering/SECURITY_FINDINGS.md` row `SCAN-PIN-1` | core scanner + ux-vault owners | none |
 | WP-2 | FABLE-P2-B (+P2-A wording) | `lib/txGuard.ts`, `txGuard.test.ts`, `lib/pay.ts` (`assertReadyToSend`), `pay.test.ts`, `apps/web/DEVIATIONS.md` | #885 (C06) owner; re-check `pay.ts` heads | #885 |
-| WP-3 | FABLE-P3 | `lib/session.ts` (`importKeystore`, `install`, `Origin`), `lib/keyVault.ts:361`, `views/SellerKeys.tsx` (unlock result message), `keyVault.test.ts`, `session.test.ts`, `SellerKeys.test.tsx` | standalone PR; coordinate with #914 for `INV-C06` in the same file | none |
+| WP-3 | FABLE-P3 | `lib/session.ts` (`importKeystore`, `install`, `Origin`), `lib/keyVault.ts:361` and `:375` (`authorizeEncryptedVault`), `views/SellerKeys.tsx` (unlock result message, `'warn'` kind), `locales/{en,es,ja,ar}.json` + `i18n/securityKeys.ts` (new key `sellerKeys.vaultUnlockedUnconfirmed`), `keyVault.test.ts`, `session.test.ts`, `SellerKeys.test.tsx`, `test/system-invariants/interleavings.test.ts` (INV-C07 flip, INV-C07b; with WP-7 if the PR base lacks that tree) | standalone PR; #914 does not touch `session.ts`/`keyVault.ts` per FABLE_HANDOFF.md:22 (not re-verified); rebase if #914 or an `INV-C06` fix lands in `session.ts` first | none |
 | WP-5 | FABLE-P5 | `lib/attemptStatus.ts:166`, `attemptStatus.test.ts`, `WalletAttempts.status.test.tsx` | #908 (C07) owner or small follow-up | none |
 | WP-7 | Model + probes | `apps/web/src/test/system-invariants/**` (MR-01..MR-14, mutants `disableSweepAdmissionCheck` and `disableApprovalRevisionBinding`, probe relabels, 61 s sibling), `SYSTEM_MODEL.md`, `INVARIANTS.md` (mark `FABLE-INV-01..06` resolved with links here) | Antigravity (owned paths) | none; start now |
 
@@ -782,7 +813,7 @@ Suggested order by severity: WP-1, WP-4, WP-6, WP-2, WP-3, WP-5; WP-7 in paralle
 ## 5. Acceptance criteria
 
 - **A1 (fixes):** for every `FIX_BEFORE_BETA` item, the section's regression tests pass on the fix head; its negative controls fail on pre-fix `origin/main` (SHA and failing assertion recorded; WP-1 exception: recorded on the seam-only commit, whose behaviour is identical to `origin/main`, because the per-tab API does not exist on `origin/main`; a control that fails with any error other than the named assertion does not count); every listed mutant is killed (command and result recorded); the probe is flipped or relabelled as specified.
-- **A2 (limits):** for every `ACCEPT_DOCUMENTED_LIMIT`, the exact wording lands in the named document (P2-A: `apps/web/DEVIATIONS.md`; P6 Q1: `SECURITY_FINDINGS.md` `SCAN-PIN-1`; P3 residual: comment at the confirming read) and the probe is relabelled `[ACCEPTED LIMIT]`.
+- **A2 (limits):** for every `ACCEPT_DOCUMENTED_LIMIT`, the exact wording lands in the named document (P2-A: `apps/web/DEVIATIONS.md`; P6 Q1: `SECURITY_FINDINGS.md` `SCAN-PIN-1`; P3 residual: code comment on the confirming read in `unlockEncryptedVault`'s callback, `keyVault.ts:361`) and the probe is relabelled `[ACCEPTED LIMIT]` (P3: `INV-C07` itself becomes `[FIXED]` under A1; the residual is carried by the new probe `INV-C07b`).
 - **A3 (owner decisions):** each fail-closed default in §6 is implemented and tested before the owner answers.
 - **A4 (ordering):** each numbered ordering guarantee and each `SI-*` invariant in the sections maps to at least one named test.
 - **A5 (model):** MR-01..MR-14 implemented; the new mutants are killed; `model.test.ts`, `mutation.test.ts` and `mutation.mjs` updated; fuzz and stress suites re-run once at their recorded seeds.
