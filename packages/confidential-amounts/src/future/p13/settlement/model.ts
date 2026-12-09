@@ -1,6 +1,6 @@
 /**
  * GP-P13-CV shared settlement-verification model: the types every settlement component exchanges.
- * Normative description: docs/future/modules/P13-confidential-amounts/SETTLEMENT-VERIFICATION.md.
+ * Normative description: docs/future/modules/P13-confidential-amounts/SETTLEMENT-VERIFICATION.md (revision 2).
  * Dormant library code. Nothing here signs, submits, decrypts or contacts a network; settlement stays disabled by
  * `gate.ts`. Values that come from wallets, RPCs, SDKs or storage are untrusted until a checker returns.
  */
@@ -11,6 +11,8 @@ import type { SecretAmount } from '../secret.js';
 export type LowerAddress = string;
 /** Lowercase `0x` + 64 hex word (hash or handle). */
 export type Word = string;
+/** Canonical unsigned decimal string `^(0|[1-9][0-9]*)$`. */
+export type DecimalString = string;
 
 /** D5 rate bounds in parts per million (0.0900% .. 0.3199%). */
 export const FEE_RATE_MIN_PPM = 900;
@@ -20,94 +22,167 @@ export const FEE_RATE_MAX_PPM = 3199;
 export const FEE_RATE_SCALE = 1_000_000n;
 /** The only rate the CT-1 router enforces (`floor(t / 400)`). */
 export const CT1_ROUTER_RATE_PPM = 2500;
+/** Interim OD-3 rule: sampled terms refuse amounts whose fee is zero at the minimum rate (`floor((D-1)/900)`). */
+export const SAMPLED_MIN_AMOUNT_EXCLUSIVE = 1111n;
 
-/** Canonical confidential fee terms (spec section 2). Every field is required. */
+/** Spec section 7 resource bounds. */
+export const LIMITS = Object.freeze({
+  inputProofBytes: 4096,
+  calldataBytes: 8192,
+  receiptLogs: 1024,
+  logTopics: 4,
+  logDataBytes: 4096,
+  statementJsonBytes: 64 * 1024,
+  signers: 16,
+  decryptions: 2,
+  registryEntries: 4096,
+  registrySealedBytes: 1024 * 1024,
+  minConfirmationsMax: 1024,
+  samplerDraws: 64,
+  registryCasRetries: 8,
+});
+
+/** Canonical confidential fee terms (spec section 2.3). Every field is required. */
 export interface FeeTermsV1 {
   readonly schema: 'ghostpay.p13.fee-terms/v1';
   /** Integer parts per million. */
   readonly ratePpm: number;
-  /** `sampled` = D5 randomized rate; `protocol-fixed` = the CT-1 router constant (not a D5 fee). */
+  /** `sampled` = D5 randomized rate (model only on CT-1); `protocol-fixed` = the CT-1 router constant. */
   readonly rateSource: 'sampled' | 'protocol-fixed';
+  /** Only the CT-1 value until owner decision OD-1. */
   readonly basis: 'transferred';
+  /** Only the CT-1 value until owner decision OD-2. */
   readonly rounding: 'floor';
-  /** `sender` = invoice `payer_pays`; `recipient` = invoice `seller_pays`. */
+  /** Derived from the invoice `feePolicy`: `payer_pays` -> `sender`, `seller_pays` -> `recipient`. */
   readonly responsibility: 'sender' | 'recipient';
   readonly collection: 'confidential';
 }
 
-/** Exact plaintext split of one payment under fixed terms. `gross == net + fee`. */
+/** Exact split of one transfer; `gross == net + fee`. */
 export interface FeeSplit {
   readonly gross: bigint;
   readonly fee: bigint;
   readonly net: bigint;
 }
 
-/** Hiding commitments to the authorized amounts (`sha256:` digests). */
+/** Hiding commitments to the authorized amounts (`sha256:` digests over a fresh 32-byte blinding each). */
 export interface AmountCommitments {
   readonly gross: Digest;
   readonly net: Digest;
   readonly fee: Digest;
 }
 
-/** Secret openings of {@link AmountCommitments}; kept only inside the encrypted record. */
+/** Commitment blindings; kept sealed on the payer device only. */
 export interface CommitmentOpenings {
   readonly gross: Uint8Array;
   readonly net: Uint8Array;
   readonly fee: Uint8Array;
 }
 
-/** Immutable record of what the payer authorized (spec section 3). Contains no plaintext amount. */
-export interface SettlementStatementV1 {
-  readonly schema: 'ghostpay.p13.settlement-statement/v1';
-  readonly protocolId: P13ProtocolId;
-  readonly protocolVersion: 1;
+/** Authorized amounts handed to the payer verifier together with their openings. */
+export interface AuthorizedAmounts {
+  readonly gross: SecretAmount;
+  readonly net: SecretAmount;
+  readonly fee: SecretAmount;
+  readonly openings: CommitmentOpenings;
+}
+
+/** Coprocessor input-attestation pins (spec section 3.3). */
+export interface InputVerificationPins {
+  readonly domain: {
+    readonly name: 'InputVerification';
+    readonly version: '1';
+    readonly chainId: number;
+    readonly verifyingContract: LowerAddress;
+  };
+  /** Distinct lowercase signer addresses, at most `LIMITS.signers`. */
+  readonly signers: readonly LowerAddress[];
+  /** `1 <= threshold <= signers.length`. */
+  readonly threshold: number;
+  readonly source: { readonly kind: 'fhevm-mock-fixture' | 'reviewed-chain-read'; readonly blockNumber: number };
+}
+
+/** Reviewed pin set; the manifest is read-only and lacks router/announcer/feeRecipient (spec section 3.3). */
+export interface SettlementPinsV1 {
+  readonly schema: 'ghostpay.p13.settlement-pins/v1';
   readonly chainId: number;
-  readonly assetDigest: Digest;
-  readonly manifestDigest: Digest;
   readonly router: LowerAddress;
   readonly token: LowerAddress;
   readonly announcer: LowerAddress;
-  /** FHEVM executor (host `CoprocessorAddress`), or `null` when unpinned. */
-  readonly executor: LowerAddress | null;
-  /** Host `InputVerifier`, or `null` when unpinned. */
-  readonly inputVerifier: LowerAddress | null;
-  readonly payer: LowerAddress;
-  readonly stealth: LowerAddress;
   readonly feeRecipient: LowerAddress;
+  /** `FHEVMExecutor`; `null` = unpinned (V-SYM reports `unpinned`, verdict capped at `unknown`). */
+  readonly executor: LowerAddress | null;
+  readonly acl: LowerAddress | null;
+  readonly inputVerification: InputVerificationPins | null;
+  readonly provenance: 'fhevm-mock-fixture' | 'reviewed';
+}
+
+/** What the payer authorized (spec section 3.1). Frozen once locked; stored sealed. */
+export interface PayerSettlementStatementV1 {
+  readonly schema: 'ghostpay.p13.settlement-statement/v1';
+  readonly protocolId: Extract<P13ProtocolId, 'ct1-zama'>;
+  readonly protocolVersion: 1;
+  readonly chainId: number;
+  readonly assetDigest: Digest;
+  readonly planDigest: Digest;
+  readonly disclosureDigest: Digest;
   readonly invoiceDigest: Digest;
   readonly recordId: string;
+  readonly pinsDigest: Digest;
+  readonly router: LowerAddress;
+  readonly token: LowerAddress;
+  readonly announcer: LowerAddress;
+  readonly feeRecipient: LowerAddress;
+  readonly payer: LowerAddress;
+  readonly stealth: LowerAddress;
   readonly amountHandle: Word;
+  /** sha256 of the exact proof bytes; sealed (a linkage tag if it leaked). */
   readonly inputProofDigest: Digest;
   readonly commitments: AmountCommitments;
   readonly feeTerms: FeeTermsV1;
-  /** Router `deadline` (decimal `uint256`). */
-  readonly deadline: string;
-  /** Router `maxBufferWei` (decimal `uint256`). */
-  readonly maxBufferWei: string;
-  /** 33-byte compressed key, lowercase hex. */
+  readonly deadline: DecimalString;
+  readonly maxBufferWei: DecimalString;
+  /** Exact `msg.value`; equals `maxBufferWei`. */
+  readonly value: DecimalString;
+  /** `0x02`/`0x03` + 64 hex. */
   readonly ephemeralPubKey: string;
-  /** One byte, lowercase hex (`0x..`). */
+  /** `0x` + 2 hex. */
   readonly viewTag: string;
-  /** 32 random bytes, lowercase hex. Local reservation key only; never protocol replay protection. */
   readonly intentNonce: Word;
-  /** Unix seconds. */
-  readonly expiresAt: number;
+  /** Lock-time provenance only; never compared with the current epoch after submission. */
   readonly sessionEpoch: number;
-  readonly recordRevision: number;
+  readonly lockedAt: number;
 }
 
-/** A transaction as reported by a wallet or RPC (untrusted). */
+/** What the seller expects (spec section 3.2). `expectedNet` is passed separately and never serialized. */
+export interface SellerExpectationV1 {
+  readonly schema: 'ghostpay.p13.seller-expectation/v1';
+  readonly protocolId: Extract<P13ProtocolId, 'ct1-zama'>;
+  readonly chainId: number;
+  readonly pinsDigest: Digest;
+  readonly router: LowerAddress;
+  readonly token: LowerAddress;
+  readonly announcer: LowerAddress;
+  readonly invoiceDigest: Digest;
+  readonly stealth: LowerAddress;
+  readonly ephemeralPubKey: string;
+  readonly viewTag: string;
+  readonly feeTerms: FeeTermsV1;
+}
+
+/** Untrusted transaction snapshot (RPC object; RPC-trusted, not recomputed from a signed envelope). */
 export interface TxView {
   readonly hash: string;
   readonly from: string;
   readonly to: string | null;
   readonly input: string;
-  /** Decimal wei. */
   readonly value: string;
   readonly chainId: number;
+  /** EIP-2718 type; only 0, 1, 2 are accepted. */
+  readonly type: number;
 }
 
-/** One receipt log (untrusted). */
+/** Untrusted receipt log snapshot. */
 export interface ReceiptLogView {
   readonly address: string;
   readonly topics: readonly string[];
@@ -116,9 +191,10 @@ export interface ReceiptLogView {
   readonly transactionHash: string;
   readonly blockHash: string;
   readonly blockNumber: number;
+  readonly removed?: boolean;
 }
 
-/** A transaction receipt (untrusted). `status` 1 = success, 0 = reverted. */
+/** Untrusted receipt snapshot. */
 export interface ReceiptView {
   readonly transactionHash: string;
   readonly blockHash: string;
@@ -129,61 +205,78 @@ export interface ReceiptView {
   readonly logs: readonly ReceiptLogView[];
 }
 
-/** Pinned EIP-712 domain of the gateway `InputVerification` contract. */
-export interface InputVerificationDomain {
-  readonly name: 'InputVerification';
-  readonly version: '1';
-  readonly chainId: number;
-  readonly verifyingContract: LowerAddress;
-}
-
-/** Pinned coprocessor attestation trust root. */
-export interface CoprocessorPins {
-  readonly domain: InputVerificationDomain;
-  readonly signers: readonly LowerAddress[];
-  readonly threshold: number;
-}
-
-/**
- * Decryptions supplied by the caller from the SDK (KMS-verified inside its wasm; still untrusted here).
- * `payer` view: the payer decrypts the transferred handle and the delivered handle. `seller` view: delivered only.
- * Zero is a legal decrypted value (silent zero transfer), so amounts use the domain `0..2^64-1`.
- */
-export type DecryptionView =
-  | { readonly role: 'payer'; readonly transferred: SecretAmount; readonly delivered: SecretAmount }
-  | { readonly role: 'seller'; readonly delivered: SecretAmount };
-
-/** Chain view used for finality (untrusted). */
-export interface FinalityView {
+/** Chain view taken in the same RPC snapshot as the receipt. */
+export interface ChainView {
   readonly headNumber: number;
+  /** Canonical block hash at `receipt.blockNumber`, or `null` when the node has none. */
+  readonly canonicalHashAtReceiptHeight: string | null;
+  /** `1 <= minConfirmations <= LIMITS.minConfirmationsMax`. */
   readonly minConfirmations: number;
-  /** Canonical block hash at the receipt's height, as the caller's RPC reports it now. */
-  readonly canonicalHashAtHeight: string;
 }
 
-/** Outcome of one sub-check. `unpinned` means the check could not run because its trust root is not pinned. */
-export type CheckResult = 'ok' | 'failed' | 'unpinned' | 'not-run';
+/** One user-decrypt result, bound to the handle and contract it came from. KMS check ran inside the SDK wasm. */
+export interface DecryptionEvidence {
+  readonly handle: Word;
+  readonly contractAddress: LowerAddress;
+  readonly value: SecretAmount;
+  readonly source: 'user-decrypt';
+}
 
-/** Verdict of {@link SettlementStatementV1} against evidence (spec section 5). */
+/** Everything one evidence check reads; one RPC snapshot. `receipt: null` = not mined / not found. */
+export interface SettlementEvidence {
+  readonly tx: TxView | null;
+  readonly receipt: ReceiptView | null;
+  readonly chain: ChainView;
+  readonly decryptions: readonly DecryptionEvidence[];
+  /** Payer only: the exact `inputProof` bytes of the authorized call. */
+  readonly proofBytes?: Uint8Array;
+}
+
+/** Handles extracted from one receipt (spec 5.2, 5.3); private, never serialized. */
+export interface ExtractedHandles {
+  /** VerifyInput input handle; `null` when the executor is unpinned. */
+  readonly amount: Word | null;
+  readonly transferred: Word;
+  readonly fee: Word | null;
+  readonly net: Word | null;
+  readonly delivered: Word;
+}
+
+/** Per-check outcome. */
+export type CheckResult =
+  | 'ok'
+  | 'failed'
+  | 'unpinned'
+  | 'pin-stale'
+  | 'caller-attested'
+  | 'not-run'
+  | 'not-applicable';
+
+/** Verdict reasons; each maps to one state (spec 5.5). */
+export type SettlementReason =
+  | 'delivered'
+  | 'no-receipt'
+  | 'confirmations'
+  | 'not-decrypted'
+  | 'reorged'
+  | 'reverted'
+  | 'binding-mismatch'
+  | 'ambiguous-logs'
+  | 'unverified-source'
+  | 'zero-delivery'
+  | 'underpaid'
+  | 'conservation-mismatch';
+
+/** Private verdict; contains no amount and no raw handle. */
 export interface SettlementVerdict {
   readonly state: 'verified' | 'unknown' | 'reverted';
-  readonly reason:
-    | 'delivered'
-    | 'no-receipt'
-    | 'reverted'
-    | 'confirmations'
-    | 'reorged'
-    | 'binding-mismatch'
-    | 'unverified-source'
-    | 'ambiguous-logs'
-    | 'not-decrypted'
-    | 'zero-delivery'
-    | 'underpaid'
-    | 'conservation-mismatch';
-  readonly statementDigest: Digest;
-  /** `chainId:txHash:deliveredHandle`, present once the receipt identity checked out. */
-  readonly evidenceKey?: string;
-  /** Always `trust-based` on CT-1: no client-verifiable proof exists (spec section 1). */
+  readonly reason: SettlementReason;
+  readonly view: 'payer' | 'seller';
+  /** Digest of the statement (payer) or expectation (seller) judged. */
+  readonly subjectDigest: Digest;
+  /** `digestOf({chainId, txHash})`, or null when no receipt was judged. */
+  readonly evidenceKeyDigest: Digest | null;
+  readonly retryable: boolean;
   readonly trust: 'trust-based';
   readonly checks: {
     readonly receipt: CheckResult;
@@ -194,4 +287,18 @@ export interface SettlementVerdict {
     readonly decryption: CheckResult;
     readonly finality: CheckResult;
   };
+}
+
+/** Registry phases (spec section 6). */
+export type RegistryPhase = 'locked' | 'submitted' | 'bound' | 'released' | 'manual-review';
+
+/** One sealed registry entry. */
+export interface RegistryEntryV1 {
+  readonly recordId: string;
+  readonly invoiceDigest: Digest;
+  readonly statementDigest: Digest;
+  readonly phase: RegistryPhase;
+  readonly chainId: number;
+  readonly txHash: Word | null;
+  readonly evidenceKeyDigest: Digest | null;
 }
