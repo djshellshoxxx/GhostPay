@@ -7,7 +7,7 @@ import { UINT64_MAX } from '../../../abi.js';
 import { check, fail } from '../errors.js';
 import type { P13ProtocolId } from '../asset.js';
 import type { SecretAmount } from '../secret.js';
-import { exactRecord } from '../strict.js';
+import { ownRecord } from './own-record.js';
 import { assertInDomain } from '../units.js';
 import {
   CT1_ROUTER_RATE_PPM,
@@ -114,7 +114,7 @@ export function sampleFeeTerms(
  * @throws {P13Error} `P13_RECORD_INVALID` for a malformed shape, `P13_FEE_UNSUPPORTED` for unsupported terms.
  */
 export function decodeFeeTerms(value: unknown): FeeTermsV1 {
-  const r = exactRecord(
+  const r = ownRecord(
     value,
     ['schema', 'ratePpm', 'rateSource', 'basis', 'rounding', 'responsibility', 'collection'],
     [],

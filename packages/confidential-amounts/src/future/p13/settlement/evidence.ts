@@ -21,7 +21,8 @@ import { verifyPaymentProvenance, type PaymentLog } from '../../../payment.js';
 import { digestOf, type Digest } from '../asset.js';
 import { check } from '../errors.js';
 import { SecretAmount } from '../secret.js';
-import { dataArray, exactRecord, intIn, matchString } from '../strict.js';
+import { dataArray, intIn, matchString } from '../strict.js';
+import { ownRecord } from './own-record.js';
 import { splitTransferred } from './fee-terms.js';
 import {
   LIMITS,
@@ -143,14 +144,9 @@ interface DecryptionSnap {
   readonly value: SecretAmount;
 }
 
-/**
- * `exactRecord` plus an own-key test on its result: `exactRecord` checks `key in out`, which an inherited
- * `Object.prototype` value would satisfy, so required keys are re-checked as own and optional ones read as own only.
- */
+/** Strict own-key record read (own-record.ts: inherited keys never satisfy or supply a field). */
 function rec(value: unknown, required: readonly string[], optional: readonly string[]): Readonly<Record<string, unknown>> {
-  const r = exactRecord(value, required, optional, BAD);
-  check(required.every((k) => Object.hasOwn(r, k)), BAD, 'missing key');
-  return r;
+  return ownRecord(value, required, optional, BAD);
 }
 const ownOptional = (r: Readonly<Record<string, unknown>>, key: string): unknown => (Object.hasOwn(r, key) ? r[key] : undefined);
 

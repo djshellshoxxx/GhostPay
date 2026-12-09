@@ -6,7 +6,8 @@
 import { BACKEND_CHAINS } from '../../../manifest.js';
 import { digestOf, type Digest } from '../asset.js';
 import { check } from '../errors.js';
-import { dataArray, exactRecord, intIn, matchString } from '../strict.js';
+import { dataArray, intIn, matchString } from '../strict.js';
+import { ownRecord } from './own-record.js';
 import { LIMITS, type InputVerificationPins, type LowerAddress, type SettlementPinsV1 } from './model.js';
 
 const ADDRESS_RE = /^0x[0-9a-f]{40}$/;
@@ -33,8 +34,8 @@ function oneOf<T extends string>(value: unknown, allowed: readonly T[]): T {
 
 function decodeInputVerification(value: unknown): InputVerificationPins | null {
   if (value === null) return null;
-  const r = exactRecord(value, ['domain', 'signers', 'threshold', 'source'], [], BAD);
-  const d = exactRecord(r['domain'], ['name', 'version', 'chainId', 'verifyingContract'], [], BAD);
+  const r = ownRecord(value, ['domain', 'signers', 'threshold', 'source'], [], BAD);
+  const d = ownRecord(r['domain'], ['name', 'version', 'chainId', 'verifyingContract'], [], BAD);
   check(d['name'] === 'InputVerification' && d['version'] === '1', BAD, 'unexpected input verification domain');
   const domain = Object.freeze({
     name: 'InputVerification' as const,
@@ -45,7 +46,7 @@ function decodeInputVerification(value: unknown): InputVerificationPins | null {
   const signers = dataArray(r['signers'], LIMITS.signers, BAD).map(nonzeroAddress);
   check(signers.length >= 1 && new Set(signers).size === signers.length, BAD, 'signers must be 1..16 distinct addresses');
   const threshold = intIn(r['threshold'], 1, signers.length, BAD);
-  const s = exactRecord(r['source'], ['kind', 'blockNumber'], [], BAD);
+  const s = ownRecord(r['source'], ['kind', 'blockNumber'], [], BAD);
   const source = Object.freeze({
     kind: oneOf(s['kind'], SOURCE_KINDS),
     blockNumber: intIn(s['blockNumber'], 0, Number.MAX_SAFE_INTEGER, BAD),
@@ -59,7 +60,7 @@ function decodeInputVerification(value: unknown): InputVerificationPins | null {
  * anything malformed (unknown or missing keys, bad or zero addresses, duplicate addresses, bad threshold).
  */
 export function decodeSettlementPins(value: unknown): SettlementPinsV1 {
-  const r = exactRecord(
+  const r = ownRecord(
     value,
     ['schema', 'chainId', 'router', 'token', 'announcer', 'feeRecipient', 'executor', 'acl', 'inputVerification', 'provenance'],
     [],

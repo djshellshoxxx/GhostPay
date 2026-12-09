@@ -7,7 +7,8 @@
  */
 import { hashTypedData, recoverAddress } from 'viem';
 import { check } from '../errors.js';
-import { dataArray, exactRecord, intIn, matchString } from '../strict.js';
+import { dataArray, intIn, matchString } from '../strict.js';
+import { ownRecord } from './own-record.js';
 import { LIMITS } from './model.js';
 import type { SettlementPinsV1, Word } from './model.js';
 
@@ -52,7 +53,7 @@ function bigFrom(bytes: Uint8Array, from: number, to: number): bigint {
  * caller mutating its buffer later cannot change the result. All failures are `P13_RECORD_INVALID` with fixed text.
  */
 export function parseInputProof(bytes: unknown, expect: { chainId: number; amountHandle: Word }): ParsedInputProof {
-  const e = exactRecord(expect, ['chainId', 'amountHandle'], [], CODE);
+  const e = ownRecord(expect, ['chainId', 'amountHandle'], [], CODE);
   const chainId = intIn(e['chainId'], 1, Number.MAX_SAFE_INTEGER, CODE);
   const amountHandle = matchString(e['amountHandle'], WORD_RE, CODE);
   check(bytes instanceof Uint8Array, CODE, 'input proof must be bytes');
@@ -129,7 +130,7 @@ export async function verifyInputAttestation(
   opts?: { minPinBlock?: number },
 ): Promise<'ok' | 'failed' | 'unpinned' | 'pin-stale'> {
   // Snapshot every untrusted input once, before the first await.
-  const c = exactRecord(ctx, ['payer', 'router', 'chainId'], [], CODE);
+  const c = ownRecord(ctx, ['payer', 'router', 'chainId'], [], CODE);
   const payer = matchString(c['payer'], ADDRESS_RE, CODE);
   const router = matchString(c['router'], ADDRESS_RE, CODE);
   const chainId = intIn(c['chainId'], 1, Number.MAX_SAFE_INTEGER, CODE);
@@ -138,16 +139,16 @@ export async function verifyInputAttestation(
   check(optDescriptor === undefined || 'value' in optDescriptor, CODE, 'invalid options');
   const minPinBlock: number | undefined =
     optDescriptor?.value === undefined ? undefined : intIn(optDescriptor.value, 0, Number.MAX_SAFE_INTEGER, CODE);
-  const p = exactRecord(parsed, ['handles', 'signatures', 'extraData'], [], CODE);
+  const p = ownRecord(parsed, ['handles', 'signatures', 'extraData'], [], CODE);
   const handles = dataArray(p['handles'], CT1_HANDLE_COUNT, CODE).map((x) => matchString(x, WORD_RE, CODE));
   const signatures = dataArray(p['signatures'], LIMITS.signers, CODE).map((x) => matchString(x, SIGNATURE_RE, CODE));
   check(handles.length === CT1_HANDLE_COUNT && p['extraData'] === '0x00', CODE, 'malformed parsed proof');
 
   const ivRaw = ownData(pins, 'inputVerification');
   if (ivRaw === null) return 'unpinned';
-  const iv = exactRecord(ivRaw, ['domain', 'signers', 'threshold', 'source'], [], CODE);
-  const domain = exactRecord(iv['domain'], ['name', 'version', 'chainId', 'verifyingContract'], [], CODE);
-  const source = exactRecord(iv['source'], ['kind', 'blockNumber'], [], CODE);
+  const iv = ownRecord(ivRaw, ['domain', 'signers', 'threshold', 'source'], [], CODE);
+  const domain = ownRecord(iv['domain'], ['name', 'version', 'chainId', 'verifyingContract'], [], CODE);
+  const source = ownRecord(iv['source'], ['kind', 'blockNumber'], [], CODE);
   const blockNumber = intIn(source['blockNumber'], 0, Number.MAX_SAFE_INTEGER, CODE);
   if (minPinBlock !== undefined && blockNumber < minPinBlock) return 'pin-stale';
   check(domain['name'] === 'InputVerification' && domain['version'] === '1', CODE, 'invalid pin domain');

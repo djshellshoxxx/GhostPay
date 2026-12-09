@@ -11,7 +11,8 @@ import { assertDigest, type Digest } from '../asset.js';
 import type { RecordSealer } from '../cipher.js';
 import { check, fail } from '../errors.js';
 import type { P13State } from '../lifecycle.js';
-import { dataArray, exactRecord, intIn, matchString } from '../strict.js';
+import { dataArray, intIn, matchString } from '../strict.js';
+import { ownRecord } from './own-record.js';
 import type { KvPort } from '../store.js';
 import { LIMITS, type RegistryEntryV1, type RegistryPhase } from './model.js';
 
@@ -96,7 +97,7 @@ function toJson(e: RegistryEntryV1): Record<string, unknown> {
 }
 
 function decodeEntry(v: unknown): RegistryEntryV1 {
-  const r = exactRecord(v, ENTRY_KEYS, [], BAD);
+  const r = ownRecord(v, ENTRY_KEYS, [], BAD);
   const phase = r['phase'];
   check(typeof phase === 'string' && (PHASES as readonly string[]).includes(phase), BAD, 'invalid phase');
   const txHash = r['txHash'] === null ? null : matchString(r['txHash'], TX_HASH_RE, BAD);
@@ -147,7 +148,7 @@ function decodeDoc(bytes: Uint8Array): Doc {
   } catch {
     return fail(BAD, 'registry is not strict JSON');
   }
-  const r = exactRecord(raw, ['schema', 'generation', 'entries'], [], BAD);
+  const r = ownRecord(raw, ['schema', 'generation', 'entries'], [], BAD);
   check(r['schema'] === SCHEMA, BAD, 'unknown registry schema');
   const generation = intIn(r['generation'], 1, Number.MAX_SAFE_INTEGER, BAD);
   check(Array.isArray(r['entries']), BAD, 'expected an array');

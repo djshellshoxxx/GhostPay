@@ -11,7 +11,8 @@ import { BACKEND_CHAINS } from '../../../manifest.js';
 import { digestOf, type Digest } from '../asset.js';
 import { check } from '../errors.js';
 import { SecretAmount } from '../secret.js';
-import { exactRecord, intIn, matchString } from '../strict.js';
+import { intIn, matchString } from '../strict.js';
+import { ownRecord } from './own-record.js';
 import { MAX_UINT256 } from '../units.js';
 import { decodeFeeTerms, grossForAmount, responsibilityFor, splitTransferred } from './fee-terms.js';
 import { decodeSettlementPins, settlementPinsDigest } from './pins.js';
@@ -136,7 +137,7 @@ export interface LockPayerStatementInput {
 }
 
 function decodeCommitments(value: unknown): AmountCommitments {
-  const r = exactRecord(value, ['gross', 'net', 'fee'], [], BAD);
+  const r = ownRecord(value, ['gross', 'net', 'fee'], [], BAD);
   return Object.freeze({ gross: digestField(r['gross']), net: digestField(r['net']), fee: digestField(r['fee']) });
 }
 
@@ -155,7 +156,7 @@ function assertHandleStructure(handle: string, chainId: number): void {
  * @throws {P13Error} `P13_RECORD_INVALID` for anything malformed; fee-terms errors keep their own codes.
  */
 export function decodePayerStatement(value: unknown): PayerSettlementStatementV1 {
-  const r = exactRecord(
+  const r = ownRecord(
     value,
     [
       'schema', 'protocolId', 'protocolVersion', 'chainId', 'assetDigest', 'planDigest', 'disclosureDigest', 'invoiceDigest',
@@ -341,7 +342,7 @@ export function lockPayerStatement(input: LockPayerStatementInput): {
  */
 export function checkCalldataBinding(s: PayerSettlementStatementV1, tx: unknown, proofBytes: Uint8Array): void {
   const st = decodePayerStatement(s);
-  const t = exactRecord(tx, ['hash', 'from', 'to', 'input', 'value', 'chainId', 'type'], [], BAD);
+  const t = ownRecord(tx, ['hash', 'from', 'to', 'input', 'value', 'chainId', 'type'], [], BAD);
   matchString(t['hash'], WORD_RE, BAD);
   const from = matchString(t['from'], ANY_CASE_ADDRESS_RE, BAD).toLowerCase();
   const to = t['to'] === null ? null : matchString(t['to'], ANY_CASE_ADDRESS_RE, BAD).toLowerCase();
@@ -420,7 +421,7 @@ function sellerRecord(r: Readonly<Record<string, unknown>>): SellerExpectationV1
  * @throws {P13Error} `P13_RECORD_INVALID` for anything malformed; fee-terms errors keep their own codes.
  */
 export function decodeSellerExpectation(value: unknown): SellerExpectationV1 {
-  const r = exactRecord(
+  const r = ownRecord(
     value,
     [
       'schema', 'protocolId', 'chainId', 'pinsDigest', 'router', 'token', 'announcer', 'invoiceDigest', 'stealth',
