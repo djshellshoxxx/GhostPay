@@ -139,8 +139,9 @@ export async function runHopLeg(plan: HopPlan, legIndex: number, deps: HopDeps):
  * Crash recovery for a leg left in `signing` or `submitted`.
  *
  * @remarks Reads `nonceUsed(owner, nonce)` (reveals the address to the RPC; the UI flags this).
- * Used nonce: `confirmed`. Unused and past the order deadline: back to `due`. Unused and still
- * inside the deadline: unchanged (the signed order may still land).
+ * Used nonce: `confirmed`. Unused and still inside the deadline: unchanged (the signed order may still land).
+ * Unused and past the order deadline: reads the source and destination token balances (spec 4.4); source empty and
+ * destination funded means an earlier order for this leg landed, so `confirmed`; otherwise back to `due`.
  *
  * @param plan Plan.
  * @param legIndex Leg.
@@ -158,7 +159,10 @@ export async function resumeLeg(plan: HopPlan, legIndex: number, deps: HopDeps):
     return commit(reduce(plan, { type: 'confirmed', leg: legIndex, nowMs: now }), deps);
   }
   if (BigInt(Math.floor(now / 1000)) > leg.deadlineS) {
-    return commit(reduce(plan, { type: 'revertToDue', leg: legIndex }), deps);
+    // Spec 4.4: also read the destination balance. An earlier order for this leg may have landed under another nonce
+    // (two signed orders, the first judged dead too early): the source is empty and the one-use destination holds funds.
+    const landed = (await deps.chain.tokenBalance(plan.token, leg.from)) === 0n && (await deps.chain.tokenBalance(plan.token, leg.to)) > 0n;
+    return commit(reduce(plan, landed ? { type: 'confirmed', leg: legIndex, nowMs: now } : { type: 'revertToDue', leg: legIndex }), deps);
   }
   return plan;
 }

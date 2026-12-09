@@ -246,6 +246,35 @@ describe('crash injection and resume (HOP-REQ-8)', () => {
     expect(env.balances.get(plan.legs[0]?.to ?? '')).toBe(995_000_000n);
   });
 
+  it('spec 4.4: past the deadline with the stored nonce unused, resume reads source and destination balances before choosing confirmed or due', async () => {
+    const mk = async (seed: string) => {
+      const { env, plan } = await makePlan({ hops: 2 }, 1_000_000_000n, seed);
+      env.nowMs = plan.legs[0]?.dueAtMs ?? 0;
+      env.failSubmit = true;
+      await expect(runHopLeg(plan, 0, env.deps())).rejects.toThrow('relayer down');
+      env.failSubmit = false;
+      const stored = (await env.store.load(plan.id)) as HopPlan;
+      env.nowMs += 901_000;
+      return { env, stored, l0: stored.legs[0] as HopLeg };
+    };
+    // An earlier order for this leg landed: source empty, destination funded -> confirmed, next leg scheduled.
+    const a = await mk('rec-a');
+    a.env.balances.set(a.l0.from, 0n);
+    a.env.balances.set(a.l0.to, 995_000_000n);
+    const ra = await resumeLeg(a.stored, 0, a.env.deps());
+    expect(ra.legs[0]?.state).toBe('confirmed');
+    expect(ra.legs[1]?.state).toBe('waiting');
+    expect((await a.env.store.load(a.stored.id))?.legs[0]?.state).toBe('confirmed');
+    // Destination funded (e.g. dust) but the source still holds the funds -> due, so the re-run sweeps them.
+    const b = await mk('rec-b');
+    b.env.balances.set(b.l0.to, 1n);
+    expect((await resumeLeg(b.stored, 0, b.env.deps())).legs[0]?.state).toBe('due');
+    // Both empty -> due (nothing landed here).
+    const c = await mk('rec-c');
+    c.env.balances.set(c.l0.from, 0n);
+    expect((await resumeLeg(c.stored, 0, c.env.deps())).legs[0]?.state).toBe('due');
+  });
+
   it('resume edge cases: untouched legs, unknown id, missing nonce, bad index', async () => {
     const { env, plan } = await makePlan({ hops: 2 });
     expect(await resumeLeg(plan, 0, env.deps())).toBe(plan);

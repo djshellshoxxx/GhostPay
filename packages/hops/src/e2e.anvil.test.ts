@@ -804,21 +804,22 @@ describe.skipIf(!available)('hops e2e on anvil: real GhostPaySweepRelayer, mock 
 
   /**
    * Two signed orders for one leg, wall clock ahead of chain time: the package believes the first order is dead (its wall-clock
-   * deadline passed) and signs a second one, but the first still lands on chain. Returns the persisted leg after restart + resume.
+   * deadline passed) and signs a second one, but the first still lands on chain. Returns the plan after restart + resume.
+   * No assertions inside: callers assert what they pin.
    */
-  async function twoOrdersWedge(seed: string): Promise<{ sc: Scenario; resumed: HopPlan; secondSubmitError: unknown }> {
+  async function twoOrdersWedge(seed: string): Promise<{ sc: Scenario; afterFirstResume: HopPlan; resumed: HopPlan; secondSubmitError: unknown }> {
     const sc = await scenario(seed, { hops: 2 });
     const target = leg(sc.plan, 0);
     await rig.advanceTo(target.dueAtMs);
     let first: { id: string; body: SweepSubmission } | undefined;
     rig.hooks.beforeSend = (id, body) => { first = { id, body }; throw new CrashError('capture'); };
-    expect(await errOf(runHopLeg(sc.plan, 0, sc.deps()))).toBeInstanceOf(CrashError);
+    await errOf(runHopLeg(sc.plan, 0, sc.deps()));
     const order1 = first as { id: string; body: SweepSubmission };
-    // Wall clock 1 s past the deadline while the chain has not moved: skew, so the first order is still valid on chain.
+    // Wall clock 1 s past the deadline while the chain has not moved: skew (or inclusion latency), so the first order is still valid on chain.
     rig.nowMs = Number(order1.body.order.deadline) * 1000 + 1_000;
     sc.restart();
-    sc.plan = (await resumePlan(sc.plan.id, sc.deps())) as HopPlan;
-    expect(leg(sc.plan, 0).state).toBe('due');
+    const afterFirstResume = (await resumePlan(sc.plan.id, sc.deps())) as HopPlan;
+    sc.plan = afterFirstResume;
     // The relayer that held order 1 lands it just before order 2 is sent; order 2 then reverts (balance already moved).
     rig.hooks.beforeSend = async () => { rig.hooks = {}; await rig.send(order1.id, order1.body); };
     const secondSubmitError = await errOf(runHopLeg(sc.plan, 0, sc.deps()));
@@ -827,26 +828,64 @@ describe.skipIf(!available)('hops e2e on anvil: real GhostPaySweepRelayer, mock 
     await rig.advanceTo(rig.nowMs + 1_000_000);
     sc.restart();
     const resumed = (await resumePlan(sc.plan.id, sc.deps())) as HopPlan;
-    return { sc, resumed, secondSubmitError };
+    return { sc, afterFirstResume, resumed, secondSubmitError };
   }
 
-  it('limitation (spec 4.4): when funds moved under an older order, resume reads only the stored nonce, so the leg returns to `due` and is then refused', async () => {
-    const { sc, resumed, secondSubmitError } = await twoOrdersWedge('wedge-observed');
+  it('spec 4.4: when funds moved under an older order, resume reads the destination balance and reconciles the leg to `confirmed`; the plan then completes', async () => {
+    const { sc, afterFirstResume, resumed, secondSubmitError } = await twoOrdersWedge('wedge-observed');
     const target = leg(sc.plan, 0);
+    // Preconditions of the wedge: the first order was judged dead by wall clock, a second order was signed and reverted on chain.
+    expect(leg(afterFirstResume, 0).state).toBe('due');
     expect(secondSubmitError).toBeDefined();
     // The sweep S1 -> S2 happened (once), under the first order.
     expect(await rig.balanceOf(target.from)).toBe(0n);
     expect(await rig.balanceOf(target.to)).toBeGreaterThan(0n);
     expect((await swept(sc.plan)).length).toBe(1);
-    // The plan never learned: the leg is `due` again and a run is refused. No funds are at risk, the plan is stuck.
-    expect(leg(resumed, 0).state).toBe('due');
-    expect(await codeOf(runHopLeg(resumed, 0, sc.deps()))).toBe('AMOUNT_TOO_SMALL');
-    expect(leg(resumed, 1).state).toBe('planned');
+    // Recovery reads nonceUsed and the destination balance: the leg is confirmed and the next leg is scheduled.
+    expect(leg(resumed, 0).state).toBe('confirmed');
+    expect(leg(resumed, 1).state).toBe('waiting');
+    sc.plan = resumed;
+    await runDue(sc, 1);
+    await confirm(sc, 1);
+    expect(isComplete(sc.plan)).toBe(true);
+    expect((await swept(sc.plan)).length).toBe(2);
+    expect(await rig.balanceOf(leg(sc.plan, 0).to)).toBe(0n);
   });
 
-  it.fails('DEFECT (spec 4.4 recovery reads nonceUsed AND the destination balance): the leg whose funds already moved must reconcile to `confirmed`', async () => {
+  it('spec 4.4 recovery reads nonceUsed AND the destination balance: the leg whose funds already moved reconciles to `confirmed` (final state)', async () => {
     const { resumed } = await twoOrdersWedge('wedge-expected');
     expect(leg(resumed, 0).state).toBe('confirmed');
+  });
+
+  it('limitation (DEVIATIONS 14, residual): an order that lands after resume already reverted the leg to `due` leaves the leg `due` with nothing to sweep', async () => {
+    const sc = await scenario('wedge-residual', { hops: 2 });
+    const target = leg(sc.plan, 0);
+    await rig.advanceTo(target.dueAtMs);
+    let first: { id: string; body: SweepSubmission } | undefined;
+    rig.hooks.beforeSend = (id, body) => { first = { id, body }; throw new CrashError('capture'); };
+    await errOf(runHopLeg(sc.plan, 0, sc.deps()));
+    rig.hooks = {};
+    const order1 = first as { id: string; body: SweepSubmission };
+    // Revert margin is 1 s past the contract-inclusive deadline, measured on the wall clock: ordinary inclusion latency is enough.
+    rig.nowMs = Number(order1.body.order.deadline) * 1000 + 1_000;
+    sc.restart();
+    const reverted = (await resumePlan(sc.plan.id, sc.deps())) as HopPlan;
+    // The order lands in a block at the deadline second, after the revert and before the re-run reads the balance.
+    rig.nowMs = Number(order1.body.order.deadline) * 1000;
+    await rig.advanceTo(Number(order1.body.order.deadline) * 1000, { mine: false });
+    await rig.send(order1.id, order1.body, { forceMine: true });
+    rig.nowMs = Number(order1.body.order.deadline) * 1000 + 1_000;
+    const refused = await codeOf(runHopLeg(reverted, 0, sc.deps()));
+    sc.restart();
+    const after = (await resumePlan(sc.plan.id, sc.deps())) as HopPlan;
+    expect(leg(reverted, 0).state).toBe('due');
+    expect(refused).toBe('AMOUNT_TOO_SMALL');
+    expect(leg(after, 0).state).toBe('due');
+    expect(leg(after, 1).state).toBe('planned');
+    // Funds are at S2 (one sweep, no double spend); the plan does not learn it.
+    expect(await rig.balanceOf(target.from)).toBe(0n);
+    expect(await rig.balanceOf(target.to)).toBeGreaterThan(0n);
+    expect((await swept(sc.plan)).length).toBe(1);
   });
 
   it('store restart between legs (sealed store): the plan resumes from persisted bytes only and completes', async () => {
