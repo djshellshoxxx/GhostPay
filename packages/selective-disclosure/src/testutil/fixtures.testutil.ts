@@ -1,11 +1,13 @@
 import { hexToBytes } from '@noble/hashes/utils.js';
 import { secp256k1 } from '@noble/curves/secp256k1.js';
 import { addressOf } from '../encoding.js';
+import { SecretBox } from '@ghostpay/secret-box';
 import { MemoryReplayStore } from '../replay.js';
 import type { HexString, ReplayPolicy, StatementContext, VerificationContext } from '../types.js';
 
 export const PK = '0x4c0883a69102937d6231471b5dbb6204fe5129617082792ae468d01a3f362318' as const;
 export const SECRET = hexToBytes(PK.slice(2));
+export const SECRET_BOX: SecretBox = SecretBox.copyOf(SECRET, { label: 'test-key', wipeSource: false });
 export const ADDRESS: HexString = addressOf(secp256k1.Point.fromBytes(secp256k1.getPublicKey(SECRET, true)));
 export const CHALLENGE: HexString = `0x${'ab'.repeat(32)}`;
 export const AUDIENCE = 'verifier.example';

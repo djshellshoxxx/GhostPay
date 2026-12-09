@@ -682,8 +682,8 @@ test.describe.serial('GitHub Pages artifact on a real devnet', () => {
     await sp.getByLabel('Chain', { exact: true }).selectOption({ label: 'Base Sepolia' });
     await expect(sp.getByText(/^A checkpoint exists at block \d+\.$/)).toBeVisible();
     await expect(scanMatches(sp)).toHaveCount(0);
-    // The sweep attempt journal is per tab (sessionStorage, by design): a new tab starts without it.
-    expect(await sweepJournal(sp)).toEqual([]);
+    // The sweep attempt journal is durable (localStorage; REC-P1-03): the restarted profile still holds the sweep lock.
+    expect(await sweepJournal(sp)).toMatchObject([{ chainId: 84532, owner: stealth, nonce: 0, expectedHash: sweepHash }]);
 
     // Invoice history and reconciliation: registered invoice, linked verified observation and archived receipt persist.
     const l = ledger(sp);

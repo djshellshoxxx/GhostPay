@@ -1,6 +1,7 @@
 import { secp256k1 } from '@noble/curves/secp256k1.js';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js';
+import { SecretBox } from '@ghostpay/secret-box';
 import { createInvoice, type Invoice, type NewInvoice, type RandomSource } from '@ghostpay/invoice-schema';
 
 /** Deterministic test-only RNG (sha256 counter mode). */
@@ -27,6 +28,8 @@ export const secretKey = (n: number): Uint8Array => {
   k[31] = n;
   return k;
 };
+/** A fresh SecretBox over `secretKey(n)` (the raw bytes are a throwaway copy). */
+export const secretBox = (n: number): SecretBox => SecretBox.copyOf(secretKey(n), { label: `test${n}` });
 export const pubHex = (n: number): `0x${string}` => `0x${bytesToHex(secp256k1.getPublicKey(secretKey(n), true))}`;
 const pub = (n: number): string => bytesToHex(secp256k1.getPublicKey(secretKey(n), true));
 

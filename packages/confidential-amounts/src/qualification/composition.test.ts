@@ -6,6 +6,7 @@ import { CT1_MANIFEST, type CtManifest } from '../manifest.js';
 import type { ZamaSdkPort, ZamaSession, ZamaRequestOptions } from '../backends/zama.js';
 import type { ArtifactFetch, FheKeyPin } from '../backends/zama-artifacts.js';
 import { OTHER, PAYER, ROUTER, STEALTH_KEY, TOKEN, makeSigner, payParams } from '../fixtures.testutil.js';
+import { evidence, publicDecryption } from '../backends/zama.testutil.js';
 import { SessionAuthority } from './authority.js';
 import {
   createQualificationComposition,
@@ -43,6 +44,11 @@ const MANIFEST: CtManifest = {
   ...CT1_MANIFEST,
   chains: Object.fromEntries(Object.entries(CT1_MANIFEST.chains).map(([k, c]) => [k, { ...c, ghostpay: { router: ROUTER, tokens: [TOKEN] } }])),
 };
+/** Known-answer Sepolia evidence: the backend checks the handle and proof structure (P13-15). */
+const EV = evidence(SEPOLIA);
+/** A computed Sepolia euint64 handle (unwrap request id) and its KMS proof. */
+const REQ = publicDecryption(SEPOLIA);
+/** A structurally valid input-kind handle; `chain` and `type` make it invalid on purpose. */
 const HANDLE = (chain = BigInt(SEPOLIA), type = 5): Hex =>
   `0x${'cd'.repeat(21)}00${chain.toString(16).padStart(16, '0')}${type.toString(16).padStart(2, '0')}00`;
 
@@ -98,9 +104,9 @@ function port(behave: Partial<ZamaSession> = {}, openGate?: Promise<void>): { ct
         if (openGate) await openGate;
         let closed = false;
         return {
-          encrypt: (_p, o) => (ctl.calls.push(o ?? {}), Promise.resolve({ handle: HANDLE(), inputProof: '0xbeef' })),
+          encrypt: (_p, o) => (ctl.calls.push(o ?? {}), Promise.resolve(EV)),
           decryptValue: (_p, o) => (ctl.calls.push(o ?? {}), Promise.resolve(42n)),
-          decryptPublic: (_h, o) => (ctl.calls.push(o ?? {}), Promise.resolve({ cleartext: 9n, decryptionProof: '0xab' })),
+          decryptPublic: (_h, o) => (ctl.calls.push(o ?? {}), Promise.resolve({ cleartext: 9n, decryptionProof: REQ.decryptionProof })),
           ...behave,
           close: () => {
             if (closed) return;
@@ -204,7 +210,18 @@ describe('P13-07 qualification composition: construction', () => {
     const { make } = port();
     const c = await createQualificationComposition(cfg({ manifest: m }), { authority: authority(), fetch: keyFetch, port: make });
     chains[String(SEPOLIA)]!.ghostpay.router = OTHER;
-    await expect(c.backend('encrypt').encryptAmount(encryptArgs)).resolves.toMatchObject({ handle: HANDLE() });
+    await expect(c.backend('encrypt').encryptAmount(encryptArgs)).resolves.toMatchObject({ handle: EV.handle });
+  });
+
+  it('P13-18: refuses a key pin for another relayer before anything is downloaded', async () => {
+    let fetched = 0;
+    const counting: ArtifactFetch = (url, init) => ((fetched += 1), keyFetch(url, init));
+    const pin = PINS[SEPOLIA] as FheKeyPin;
+    const keyPins = { [SEPOLIA]: { ...pin, relayerUrl: 'https://relayer.other.test' } };
+    const { ctl, make } = port();
+    expect(await code(createQualificationComposition(cfg({ keyPins }), { authority: authority(), fetch: counting, port: make }))).toBe('ARTIFACT_MISMATCH');
+    expect(fetched).toBe(0);
+    expect(ctl.pins).toHaveLength(0);
   });
 
   it('passes the verified key and timeout to the port and states its capabilities honestly', async () => {
@@ -278,11 +295,29 @@ describe('P13-07 qualification composition: operations', () => {
   it('encrypts under one lease with signal and bounded timeout, then closes the session', async () => {
     const { c, ctl, a } = await make();
     const enc = await c.backend('encrypt').encryptAmount(encryptArgs);
-    expect(enc).toEqual({ handle: HANDLE(), inputProof: '0xbeef' });
+    expect(enc).toEqual(EV);
     expect(ctl.calls[0]?.signal).toBeInstanceOf(AbortSignal);
     expect(ctl.calls[0]?.timeout).toBeLessThanOrEqual(1000);
     expect(ctl).toMatchObject({ opens: 1, closes: 1, live: 0 });
     expect(a.stats().active).toBe(0);
+  });
+
+  it('P13-25b: forwards only the decrypt purpose to the SDK port', async () => {
+    const seen: unknown[] = [];
+    const base = port();
+    const make = (pins: unknown): ZamaSdkPort => {
+      const inner = base.make(pins);
+      return { open: (o) => (seen.push(o.purpose), inner.open(o)) };
+    };
+    const c = await createQualificationComposition(cfg(), { authority: authority(), fetch: keyFetch, port: make });
+    await c.backend('encrypt').encryptAmount(encryptArgs);
+    await c.backend('user-decrypt').userDecrypt({ chainId: SEPOLIA, contract: TOKEN, handle: EV.handle, signer: makeSigner() });
+    await c.backend('public-decrypt').finalizeUnwrap({ chainId: SEPOLIA, token: TOKEN, requestId: REQ.handle });
+    expect(seen).toEqual([undefined, 'decrypt', 'decrypt']);
+    // A caller-supplied purpose other than 'decrypt' is dropped, never forwarded.
+    const guarded = new GuardedZamaPort({ inner: make({}), authority: authority(), chainId: SEPOLIA, requestTimeoutMs: 1000, kind: 'encrypt' });
+    (await guarded.open({ chainId: SEPOLIA, purpose: 'encrypt' })).close();
+    expect(seen.at(-1)).toBeUndefined();
   });
 
   it('enforces the manifest before any SDK session (unpinned router)', async () => {
@@ -329,10 +364,10 @@ describe('P13-07 qualification composition: operations', () => {
     const { c, ctl, a } = await make({
       encrypt: (_p, options) => {
         calls += 1;
-        if (calls > 1) return Promise.resolve({ handle: HANDLE(), inputProof: '0xbeef' });
+        if (calls > 1) return Promise.resolve(EV);
         signal = options?.signal;
         entered?.();
-        return new Promise((r) => (finish = () => r({ handle: HANDLE(), inputProof: '0xbeef' })));
+        return new Promise((r) => (finish = () => r(EV)));
       },
     });
     const pending = c.backend('encrypt').encryptAmount(encryptArgs);
@@ -352,8 +387,8 @@ describe('P13-07 qualification composition: operations', () => {
   });
 
   it.each<[string, Partial<ZamaSession>]>([
-    ['handle for another chain', { encrypt: () => Promise.resolve({ handle: HANDLE(1n), inputProof: '0xbeef' }) }],
-    ['wrong ciphertext type', { encrypt: () => Promise.resolve({ handle: HANDLE(BigInt(SEPOLIA), 0), inputProof: '0xbeef' }) }],
+    ['handle for another chain', { encrypt: () => Promise.resolve({ handle: HANDLE(1n), inputProof: EV.inputProof }) }],
+    ['wrong ciphertext type', { encrypt: () => Promise.resolve({ handle: HANDLE(BigInt(SEPOLIA), 0), inputProof: EV.inputProof }) }],
     ['malformed proof', { encrypt: () => Promise.resolve({ handle: HANDLE(), inputProof: '0x' }) }],
   ])('refuses a malformed encrypt response: %s', async (_n, behave) => {
     const { c, ctl } = await make(behave);
@@ -368,7 +403,7 @@ describe('P13-07 qualification composition: operations', () => {
       expect(await code(c.backend('user-decrypt').userDecrypt({ chainId: SEPOLIA, contract: TOKEN, handle: HANDLE(), signer }))).toBe('RESPONSE_INVALID');
     }
     const { c } = await make({ decryptPublic: () => Promise.resolve({ cleartext: 1n, decryptionProof: 'nope' as Hex }) });
-    expect(await code(c.backend('public-decrypt').finalizeUnwrap({ chainId: SEPOLIA, token: TOKEN, requestId: HANDLE() }))).toBe('RESPONSE_INVALID');
+    expect(await code(c.backend('public-decrypt').finalizeUnwrap({ chainId: SEPOLIA, token: TOKEN, requestId: REQ.handle }))).toBe('RESPONSE_INVALID');
     const ok = await make();
     expect(await ok.c.backend('user-decrypt').userDecrypt({ chainId: SEPOLIA, contract: TOKEN, handle: HANDLE(), signer })).toBe(42n);
   });
@@ -401,7 +436,7 @@ describe('P13-07 qualification composition: operations', () => {
     ctl2.abort();
     expect(await code(p)).toBe('CANCELLED');
     expect(ctl.live).toBe(0);
-    finish?.({ handle: HANDLE(), inputProof: '0xbeef' });
+    finish?.(EV);
     await new Promise((r) => setTimeout(r, 5));
     expect(a.stats().active).toBe(0);
   });
@@ -445,7 +480,7 @@ describe('P13-07 qualification composition: operations', () => {
     const p = port({
       encrypt: () => {
         started.push(Date.now());
-        return new Promise((res) => (settle = () => res({ handle: HANDLE(), inputProof: '0xbeef' })));
+        return new Promise((res) => (settle = () => res(EV)));
       },
     });
     const c = await createQualificationComposition(cfg(), { authority: a, fetch: keyFetch, port: p.make });
@@ -470,11 +505,14 @@ describe('P13-07 qualification composition: operations', () => {
     let unsealed = 0;
     const inner = makeSigner();
     const signer = { address: inner.address, withKey: <T>(fn: (k: Hex) => Promise<T>) => ((unsealed += 1), inner.withKey(fn)) };
-    expect(await code(c.backend('user-decrypt').userDecrypt({ chainId: SEPOLIA, contract: TOKEN, handle: HANDLE(1n), signer }))).toBe('RESPONSE_INVALID');
+    // Caller-supplied handles are refused as INVALID_INPUT by the backend, before the guarded port is reached.
+    expect(await code(c.backend('user-decrypt').userDecrypt({ chainId: SEPOLIA, contract: TOKEN, handle: HANDLE(1n), signer }))).toBe('INVALID_INPUT');
     expect(await code(c.backend('user-decrypt').userDecrypt({ chainId: SEPOLIA, contract: TOKEN, handle: HANDLE(BigInt(SEPOLIA), 0), signer }))).toBe(
-      'RESPONSE_INVALID',
+      'INVALID_INPUT',
     );
-    expect(await code(c.backend('public-decrypt').finalizeUnwrap({ chainId: SEPOLIA, token: TOKEN, requestId: HANDLE(1n) }))).toBe('RESPONSE_INVALID');
+    expect(await code(c.backend('public-decrypt').finalizeUnwrap({ chainId: SEPOLIA, token: TOKEN, requestId: HANDLE(1n) }))).toBe('INVALID_INPUT');
+    // An unwrap request id must be a computed handle; an input-kind handle of the right chain is refused too.
+    expect(await code(c.backend('public-decrypt').finalizeUnwrap({ chainId: SEPOLIA, token: TOKEN, requestId: EV.handle }))).toBe('INVALID_INPUT');
     expect(unsealed).toBe(0);
     expect(a.stats().granted).toBe(granted);
     expect(ctl).toMatchObject({ opens: 0, live: 0 });
@@ -538,7 +576,7 @@ describe('P13-07 qualification composition: operations', () => {
     const a = authority(3, 5000);
     const { c, ctl } = await make(
       {
-        encrypt: () => new Promise((r) => setTimeout(() => r({ handle: HANDLE(), inputProof: '0xbeef' }), 2)),
+        encrypt: () => new Promise((r) => setTimeout(() => r(EV), 2)),
         decryptValue: () => new Promise((r) => setTimeout(() => r(5n), 2)),
       },
       a,
