@@ -51,7 +51,7 @@
 | `sandbox` | GhostPay sandbox / test mode: deterministic in-memory mock chain, faucet, clock and fault injection. | - | cli, ux-sandbox | - |
 | `scan-source` | Scan source abstraction: range, indexer, pir2, light-client (testnet PoC). | pir-two-server | apps/web | pretypecheck, pretest |
 | `sdk` | GhostPay typed SDK: client, invoice builder and verification, typed events, React hook factories. | invoice-schema | - | emit:schema |
-| `secret-box` | Closure-held secret bytes with scoped, best-effort zeroization and move semantics for GhostPay key handling. | - | apps/web, external-pools, payer-sponsor, pool-sdk, selective-disclosure | - |
+| `secret-box` | Closure-held secret bytes with scoped, best-effort zeroization and move semantics for GhostPay key handling. | - | apps/web, external-pools, payer-sponsor, pool-sdk, selective-disclosure | test:browser |
 | `selective-disclosure` | GhostPay P12 (experimental, dormant): typed selective-disclosure statements and a local verifier. Not mounted in any app. | core-crypto, invoice-schema, secret-box | - | - |
 | `solana-stealth` | Proof of concept: dual-key ed25519 stealth payments (SOL + SPL) and Solana ChainAdapter for GhostPay (ADR-0017). Not audited. | - | apps/web | vectors |
 | `tron-adapter` | Proof of concept: TRON (TRX + TRC-20) stealth payments and ChainAdapter for GhostPay, reusing ERC-5564 scheme-1 secp256k1 derivation (ADR-0019). Not audited. Nile testnet only. | core-crypto | apps/web | vectors |

@@ -1,0 +1,86 @@
+{
+  "browser": "webkit",
+  "mutants": 5,
+  "killed": 5,
+  "survived": [],
+  "infraErrors": [],
+  "note": "Mutation controls demonstrate that specific safeguards are tested; they are not a mutation-coverage score.",
+  "results": [
+    {
+      "id": "baseline (unmutated control)",
+      "expected": "pass",
+      "nodeExit": 0,
+      "nodeSignal": null,
+      "nodeUnhandledErrors": false,
+      "nodeFailedTests": "0",
+      "browserExit": 0,
+      "browserFailedTests": "0",
+      "verdict": "PASS (control valid)"
+    },
+    {
+      "id": "M01-clone-leaks-bytes",
+      "expected": "killed",
+      "nodeExit": 1,
+      "nodeSignal": null,
+      "nodeUnhandledErrors": false,
+      "nodeFailedTests": "3",
+      "browserExit": 1,
+      "browserFailedTests": "7",
+      "killedByNode": true,
+      "killedByBrowser": true,
+      "verdict": "KILLED"
+    },
+    {
+      "id": "M04-use-does-not-wipe-copy",
+      "expected": "killed",
+      "nodeExit": 1,
+      "nodeSignal": null,
+      "nodeUnhandledErrors": true,
+      "nodeFailedTests": "5",
+      "browserExit": 1,
+      "browserFailedTests": "4",
+      "killedByNode": true,
+      "killedByBrowser": true,
+      "verdict": "KILLED"
+    },
+    {
+      "id": "M07-take-leaves-box-live",
+      "expected": "killed",
+      "nodeExit": 1,
+      "nodeSignal": null,
+      "nodeUnhandledErrors": false,
+      "nodeFailedTests": "3",
+      "browserExit": 1,
+      "browserFailedTests": "4",
+      "killedByNode": true,
+      "killedByBrowser": true,
+      "verdict": "KILLED"
+    },
+    {
+      "id": "M09-guard-skips-nested-values",
+      "expected": "killed",
+      "nodeExit": 1,
+      "nodeSignal": null,
+      "nodeUnhandledErrors": false,
+      "nodeFailedTests": "8",
+      "browserExit": 1,
+      "browserFailedTests": "6",
+      "killedByNode": true,
+      "killedByBrowser": true,
+      "verdict": "KILLED"
+    },
+    {
+      "id": "M12-use-leaves-async-rejection-unhandled",
+      "expected": "killed",
+      "nodeExit": null,
+      "nodeSignal": "SIGTERM",
+      "nodeUnhandledErrors": true,
+      "nodeFailedTests": "not-reported",
+      "browserExit": 1,
+      "browserFailedTests": "3",
+      "killedByNode": true,
+      "killedByBrowser": true,
+      "verdict": "KILLED"
+    }
+  ]
+}
