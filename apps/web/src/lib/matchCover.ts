@@ -58,6 +58,29 @@ export interface MatchCover {
 const DOMAIN = utf8ToBytes('ghostpay/match-cover/v3');
 const THRESHOLD = Math.floor(MATCH_COVER_SHARE * 0x1_0000_0000);
 
+function isArrayValue(value: unknown): boolean {
+  return Array.isArray(value);
+}
+
+function assertCoverItem(item: unknown): asserts item is CoverItem {
+  if (typeof item !== 'object' || item === null || Array.isArray(item)) throw new Error('invalid cover item');
+  const a = (item as Record<string, unknown>)['announcement'];
+  if (typeof a !== 'object' || a === null || Array.isArray(a)) throw new Error('invalid cover announcement');
+  const rec = a as Record<string, unknown>;
+  if (
+    typeof rec['id'] !== 'string' ||
+    typeof rec['blockNumber'] !== 'bigint' ||
+    typeof rec['logIndex'] !== 'number' ||
+    !Number.isSafeInteger(rec['logIndex']) ||
+    typeof rec['ephemeralPublicKey'] !== 'string' ||
+    typeof rec['stealthAddress'] !== 'string' ||
+    typeof rec['metadata'] !== 'string' ||
+    (rec['transactionHash'] !== undefined && typeof rec['transactionHash'] !== 'string')
+  ) {
+    throw new Error('malformed cover announcement');
+  }
+}
+
 /** Reorg-stable content: block number, block hash and log index change on re-inclusion; these fields do not. */
 function stableId({ announcement: a }: CoverItem): string {
   return [a.transactionHash ?? '', a.ephemeralPublicKey, a.stealthAddress, a.metadata].join('|').toLowerCase();
@@ -67,7 +90,10 @@ function chainOrder(a: CoverItem, b: CoverItem): number {
   const x = a.announcement;
   const y = b.announcement;
   if (x.blockNumber !== y.blockNumber) return x.blockNumber < y.blockNumber ? -1 : 1;
-  return x.logIndex - y.logIndex;
+  if (x.logIndex !== y.logIndex) return x.logIndex - y.logIndex;
+  const ix = x.id.toLowerCase();
+  const iy = y.id.toLowerCase();
+  return ix < iy ? -1 : ix > iy ? 1 : 0;
 }
 
 /**
@@ -76,25 +102,40 @@ function chainOrder(a: CoverItem, b: CoverItem): number {
  */
 export function createMatchCover(enabled: boolean | undefined, viewingKey: Uint8Array): MatchCover | undefined {
   if (enabled !== true) return undefined;
-  if (!(viewingKey instanceof Uint8Array) || viewingKey.length === 0) throw new Error('match cover needs the viewing key');
+  if (!(viewingKey instanceof Uint8Array) || viewingKey.length !== 32) throw new Error('match cover needs a 32-byte viewing key');
   // One-way and domain-separated: knowing this key does not reveal the viewing key, and nothing public derives it.
   const coverKey = hmac(sha256, viewingKey, DOMAIN);
   let disposed = false;
   const assertLive = (): void => { if (disposed) throw new Error('match cover disposed'); };
   const selects = (item: CoverItem): boolean => {
     assertLive();
+    assertCoverItem(item);
     const mac = hmac(sha256, coverKey, utf8ToBytes(stableId(item)));
-    return (((mac[0]! << 24) | (mac[1]! << 16) | (mac[2]! << 8) | mac[3]!) >>> 0) < THRESHOLD;
+    try {
+      return (((mac[0]! << 24) | (mac[1]! << 16) | (mac[2]! << 8) | mac[3]!) >>> 0) < THRESHOLD;
+    } finally {
+      mac.fill(0);
+    }
   };
   return Object.freeze({
     selects,
     plan<T extends CoverItem>(real: readonly T[], candidates: readonly T[]): readonly CoverStep<T>[] {
       assertLive();
-      const taken = new Set(real.map((r) => r.announcement.id));
-      const steps: CoverStep<T>[] = real.map((item) => Object.freeze({ item, decoy: false }));
+      if (!isArrayValue(real) || !isArrayValue(candidates)) throw new Error('invalid cover plan input');
+      const taken = new Set<string>();
+      const steps: CoverStep<T>[] = [];
+      for (const item of real) {
+        assertCoverItem(item);
+        const id = item.announcement.id.toLowerCase();
+        if (taken.has(id)) continue;
+        taken.add(id);
+        steps.push(Object.freeze({ item, decoy: false }));
+      }
       for (const item of candidates) {
-        if (taken.has(item.announcement.id) || !selects(item)) continue;
-        taken.add(item.announcement.id);
+        assertCoverItem(item);
+        const id = item.announcement.id.toLowerCase();
+        if (taken.has(id) || !selects(item)) continue;
+        taken.add(id);
         steps.push(Object.freeze({ item, decoy: true }));
       }
       // One chain order for real and cover lookups: the order says nothing beyond the set itself.
