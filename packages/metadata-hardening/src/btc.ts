@@ -103,6 +103,7 @@ export function planChange(opts: {
  * MH-BTC-2: rounds a fee rate (sat/vB) UP to a grid, never below `minRate`, never above `cap`.
  *
  * @remarks Hides wallet estimator fingerprint (magnitude unverified). Cost: overpay up to one step.
+ * A step finer than the float grid at the rate (about 1e-16 of it) returns the rate itself: the result is never below `rate` or `minRate`.
  * @throws {MetadataHardeningError} `POLICY_REJECTED` when the normalised rate would exceed `cap`.
  */
 export function normalizeFeeRate(
@@ -122,7 +123,11 @@ export function normalizeFeeRate(
   }
   let r = Math.ceil(rate / step) * step;
   if (r < rate) r += step;
-  if (r < minRate) r = Math.ceil(minRate / step) * step;
+  if (r < rate) r = rate; // a step finer than the float grid at `rate` cannot round up: `rate` is already on that grid
+  if (r < minRate) {
+    r = Math.ceil(minRate / step) * step;
+    if (r < minRate) r = minRate;
+  }
   requireInput(Number.isFinite(r) && r > 0, 'normalised rate out of range');
   if (cap !== undefined && r > cap) {
     if (rate > cap) throw new MetadataHardeningError('POLICY_REJECTED', 'fee rate exceeds the cap');

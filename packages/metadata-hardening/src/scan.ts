@@ -128,8 +128,9 @@ function readFilter(filter: unknown): ParsedFilter {
 
 /**
  * True when any address of the parsed filter is one of `mine`, or any topic carries one at any
- * byte-aligned offset (ABI-encoded, packed or hashed-preimage layouts put an address at different
- * places in a 32-byte word). 13 candidate windows per topic, each a set lookup.
+ * hex-digit offset (ABI-encoded, packed or hashed-preimage layouts put an address at different
+ * places in a 32-byte word; a shifted or unaligned encoding puts it at an odd digit). 25 candidate windows per topic,
+ * each a set lookup.
  */
 function namesOwned(f: ParsedFilter, mine: ReadonlySet<string>): boolean {
   if (f.addresses.some((a) => mine.has(a.slice(2).toLowerCase()))) return true;
@@ -138,7 +139,7 @@ function namesOwned(f: ParsedFilter, mine: ReadonlySet<string>): boolean {
       slot !== null &&
       slot.some((v) => {
         const word = topicKey(v);
-        for (let off = 0; off + 40 <= 64; off += 2) if (mine.has(word.slice(off, off + 40))) return true;
+        for (let off = 0; off + 40 <= 64; off++) if (mine.has(word.slice(off, off + 40))) return true;
         return false;
       }),
   );
@@ -148,7 +149,7 @@ function namesOwned(f: ParsedFilter, mine: ReadonlySet<string>): boolean {
  * MH-SCAN-1 R1: no part of the `getLogs` filter may reference a user address.
  *
  * @remarks Spec R1 names `topic2`/`topic3`; this checks every place an address can appear (the
- * contract `address`, and every topic slot with the address at any byte-aligned offset, any case, `0x`/`0X`, in or-lists), a
+ * contract `address`, and every topic slot with the address at any hex-digit offset, any case, `0x`/`0X`, in or-lists), a
  * strict superset: the announcer is never a user address, so there is no false positive. A value
  * that is not hex of the right size is rejected (`INVALID_INPUT`), never skipped.
  *
@@ -332,8 +333,8 @@ export function dedupeLogs<T extends { readonly blockNumber: number | bigint }>(
 ): T[] {
   requireArray(logs, 'logs', MAX_LOGS);
   requireInput(Number.isSafeInteger(discardBefore) && discardBefore >= 0, 'discardBefore out of range');
-  const kind = Object.prototype.toString.call(seen);
-  if (kind !== '[object Set]' && kind !== '[object Map]') fail('seen must be a Set or a Map');
+  const kind = seenBrand(seen);
+  if (kind === undefined) fail('seen must be a Set or a Map');
   if (keyOf !== undefined) requireFunction(keyOf, 'keyOf');
   // Validate and key every log first so a bad entry leaves `seen` untouched.
   const keyed: { log: T; key: string; block: bigint }[] = [];
@@ -347,7 +348,7 @@ export function dedupeLogs<T extends { readonly blockNumber: number | bigint }>(
   for (const { log, key, block } of keyed) {
     if (block < BigInt(discardBefore)) continue;
     if (seen.has(key)) continue;
-    if (kind === '[object Map]') (seen as Map<string, bigint>).set(key, block);
+    if (kind === 'map') (seen as Map<string, bigint>).set(key, block);
     else (seen as Set<string>).add(key);
     out.push(log);
   }
@@ -384,11 +385,13 @@ function callerKey<T>(keyOf: (l: T) => string, l: T): string {
  * `fromBlock`, or an entry whose block is not a non-negative bigint; nothing is removed then.
  */
 export function pruneSeen(seen: Map<string, bigint>, fromBlock: number | bigint): number {
-  if (Object.prototype.toString.call(seen) !== '[object Map]') fail('seen must be a Map');
+  if (seenBrand(seen) !== 'map') fail('seen must be a Map');
   requireInput(isBlockNumber(fromBlock), 'fromBlock out of range');
   const from = BigInt(fromBlock);
   const drop: string[] = [];
-  for (const [key, block] of seen as Map<string, unknown>) {
+  // The intrinsic `entries`, not `seen[Symbol.iterator]`: an own iterator on the Map cannot change what is read.
+  // eslint-disable-next-line @typescript-eslint/unbound-method -- applied to the checked Map with Reflect.apply
+  for (const [key, block] of Reflect.apply(Map.prototype.entries, seen, []) as IterableIterator<[string, unknown]>) {
     requireInput(typeof block === 'bigint' && block >= 0n, 'seen holds a bad block number');
     if (block >= from) drop.push(key);
   }
@@ -397,6 +400,28 @@ export function pruneSeen(seen: Map<string, bigint>, fromBlock: number | bigint)
 }
 
 const MAX_LOGS = 1_000_000;
+
+/**
+ * Brand of a `seen` argument through the intrinsic `Set`/`Map` methods, which read the internal slot: a forged
+ * `Symbol.toStringTag` or a `Proxy` of a `Set`/`Map` is neither (a Proxy fails the brand check), and a `Set`/`Map`
+ * from another realm is.
+ */
+function seenBrand(v: unknown): 'set' | 'map' | undefined {
+  try {
+    // eslint-disable-next-line @typescript-eslint/unbound-method -- applied to the candidate with Reflect.apply
+    Reflect.apply(Set.prototype.has, v, ['']);
+    return 'set';
+  } catch {
+    /* not a Set */
+  }
+  try {
+    // eslint-disable-next-line @typescript-eslint/unbound-method -- applied to the candidate with Reflect.apply
+    Reflect.apply(Map.prototype.has, v, ['']);
+    return 'map';
+  } catch {
+    return undefined;
+  }
+}
 
 /** A block number as `number` (safe integer) or `bigint` (what `chain-adapters` logs carry), never negative. */
 function isBlockNumber(v: unknown): v is number | bigint {

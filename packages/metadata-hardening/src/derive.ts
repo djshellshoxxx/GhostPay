@@ -289,7 +289,7 @@ export function deriveInvoiceKeyRange(
   try {
     const { chainId, signerMode } = checkOptions(options);
     requireInput(Number.isInteger(count) && count >= 0 && count <= MAX_RANGE, 'count out of range');
-    requireInput(Number.isInteger(from) && from >= 0 && from + count - 1 <= U32_MAX, 'range out of bounds');
+    requireInput(Number.isInteger(from) && from >= 0 && from <= U32_MAX && from + count - 1 <= U32_MAX, 'range out of bounds');
     const prk = rootKey(copy);
     try {
       const out: InvoiceKeys[] = [];

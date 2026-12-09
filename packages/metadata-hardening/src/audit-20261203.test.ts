@@ -380,14 +380,13 @@ describe('lead review of a3f44296 (session 01KtKj8js7qBC4HdfskFxjiV)', () => {
     expect(reasons('<noscript><title></noscript><x title="</title><a target=_blank>">')).toContain('UNMODELLED_CONTENT');
     expect(findUnsafeAnchors('<script>var a = 1 < 2;</script><noscript><p>x</p></noscript>')).toEqual([]);
   });
-  it('L3: a topic that carries an owned address at any byte-aligned offset is caught', () => {
+  it('L3: a topic that carries an owned address at any hex-digit offset is caught (was byte-aligned only; see fuzz-findings-20261209 SCAN-1)', () => {
     const hex = 'ab'.repeat(20);
-    for (const off of [0, 2, 10, 24]) {
+    for (const off of [0, 1, 2, 3, 10, 23, 24]) {
       const topic = '0x' + ('0'.repeat(off) + hex).padEnd(64, '0');
       expect(codeOf(() => assertNoUserAddressFilter({ topics: [null, topic] }, [ME])), String(off)).toBe('POLICY_REJECTED');
       expect(roleForRequest('eth_getLogs', { topics: [null, topic] }, [ME]), String(off)).toBe('query');
     }
-    expect(codeOf(() => assertNoUserAddressFilter({ topics: [null, '0x' + '0'.repeat(23) + hex + '0'] }, [ME]))).toBe('NO_THROW');
   });
   it('L4: dedupeLogs reads blockNumber once', async () => {
     const { dedupeLogs } = await import('./scan.js');
