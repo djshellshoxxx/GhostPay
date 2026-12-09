@@ -1,0 +1,1096 @@
+{
+  "config": {
+    "argv": [
+      "/opt/node22/bin/node",
+      "/home/user/GhostPay/node_modules/.bin/playwright",
+      "test",
+      "--project=desktop",
+      "p12f-",
+      "--trace",
+      "off",
+      "--repeat-each=2",
+      "--reporter=list,json"
+    ],
+    "configFile": "/home/user/GhostPay/apps/web/playwright.config.ts",
+    "rootDir": "/home/user/GhostPay/apps/web/e2e",
+    "failOnFlakyTests": false,
+    "forbidOnly": false,
+    "fullyParallel": false,
+    "globalSetup": null,
+    "globalTeardown": null,
+    "globalTimeout": 0,
+    "grep": {},
+    "grepInvert": {},
+    "maxFailures": 0,
+    "metadata": {
+      "actualWorkers": 1
+    },
+    "preserveOutput": "always",
+    "projects": [
+      {
+        "outputDir": "/home/user/GhostPay/apps/web/test-results",
+        "repeatEach": 2,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "id": "desktop",
+        "name": "desktop",
+        "testDir": "/home/user/GhostPay/apps/web/e2e",
+        "testIgnore": [
+          "/devices[^/]*\\.spec\\.ts$/",
+          "/devnet-journey\\.spec\\.ts$/",
+          "/pages-devnet\\.spec\\.ts$/"
+        ],
+        "testMatch": [
+          "**/*.@(spec|test).?(c|m)[jt]s?(x)"
+        ],
+        "timeout": 60000
+      },
+      {
+        "outputDir": "/home/user/GhostPay/apps/web/test-results",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "id": "pixel-7-chromium",
+        "name": "pixel-7-chromium",
+        "testDir": "/home/user/GhostPay/apps/web/e2e",
+        "testIgnore": [],
+        "testMatch": [
+          "/accessibility\\.spec\\.ts$/",
+          "/devices[^/]*\\.spec\\.ts$/"
+        ],
+        "timeout": 60000
+      },
+      {
+        "outputDir": "/home/user/GhostPay/apps/web/test-results",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "id": "iphone-se-chromium",
+        "name": "iphone-se-chromium",
+        "testDir": "/home/user/GhostPay/apps/web/e2e",
+        "testIgnore": [],
+        "testMatch": [
+          "/accessibility\\.spec\\.ts$/",
+          "/devices[^/]*\\.spec\\.ts$/"
+        ],
+        "timeout": 60000
+      },
+      {
+        "outputDir": "/home/user/GhostPay/apps/web/test-results",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "id": "ipad-mini-chromium",
+        "name": "ipad-mini-chromium",
+        "testDir": "/home/user/GhostPay/apps/web/e2e",
+        "testIgnore": [],
+        "testMatch": [
+          "/accessibility\\.spec\\.ts$/",
+          "/devices[^/]*\\.spec\\.ts$/"
+        ],
+        "timeout": 60000
+      }
+    ],
+    "filteredProjects": [
+      {
+        "grep": {},
+        "grepInvert": {},
+        "outputDir": "/home/user/GhostPay/apps/web/test-results",
+        "repeatEach": 2,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "name": "desktop",
+        "testDir": "/home/user/GhostPay/apps/web/e2e",
+        "snapshotDir": "/home/user/GhostPay/apps/web/e2e",
+        "testIgnore": [
+          {},
+          {},
+          {}
+        ],
+        "testMatch": "**/*.@(spec|test).?(c|m)[jt]s?(x)",
+        "timeout": 60000,
+        "use": {
+          "baseURL": "http://localhost:4173",
+          "launchOptions": {
+            "executablePath": "/opt/pw-browsers/chromium",
+            "args": [
+              "--no-sandbox"
+            ]
+          },
+          "serviceWorkers": "block",
+          "trace": "off"
+        },
+        "dependencies": [],
+        "ignoreSnapshots": false,
+        "__projectId": "desktop"
+      }
+    ],
+    "quiet": false,
+    "reporter": [
+      [
+        "list"
+      ],
+      [
+        "json"
+      ]
+    ],
+    "reportSlowTests": {
+      "max": 5,
+      "threshold": 300000
+    },
+    "shard": null,
+    "tags": [],
+    "updateSnapshots": "default",
+    "updateSourceMethod": "patch",
+    "version": "1.64.1",
+    "workers": 1,
+    "webServer": {
+      "command": "npm run build && npm run preview -- --port 4173 --strictPort --host localhost",
+      "url": "http://localhost:4173/",
+      "reuseExistingServer": false,
+      "timeout": 180000,
+      "env": {
+        "GHOSTPAY_RELEASE_PUBKEYS": "02989c0b76cb563971fdc9bef31ec06c3560f3249d6ee9e5d83c57625596e05f6f",
+        "GHOSTPAY_DEPLOYMENTS_DIR": "/tmp/ghostpay-e2e-deployments-qNrunu",
+        "GHOSTPAY_LOCAL_BUILD_PROFILE": "lean"
+      }
+    }
+  },
+  "suites": [
+    {
+      "title": "p12f-dormancy-bundle.spec.ts",
+      "file": "p12f-dormancy-bundle.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [],
+      "suites": [
+        {
+          "title": "selective-disclosure dormancy (built web bundle)",
+          "file": "p12f-dormancy-bundle.spec.ts",
+          "line": 27,
+          "column": 6,
+          "specs": [
+            {
+              "title": "no file in apps/web/dist contains a ghostpay.sd. statement id",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 60000,
+                  "annotations": [
+                    {
+                      "type": "dist-scan",
+                      "description": "19 files, 6 .js"
+                    }
+                  ],
+                  "expectedStatus": "passed",
+                  "projectId": "desktop",
+                  "projectName": "desktop",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 9,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-09T03:14:03.315Z",
+                      "annotations": [
+                        {
+                          "type": "dist-scan",
+                          "description": "19 files, 6 .js"
+                        }
+                      ],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "50a2caf0b8ee49b1da3e-43bf211dc4b64a07d95f",
+              "file": "p12f-dormancy-bundle.spec.ts",
+              "line": 30,
+              "column": 3
+            },
+            {
+              "title": "no file in apps/web/dist contains a ghostpay.sd. statement id",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 60000,
+                  "annotations": [
+                    {
+                      "type": "dist-scan",
+                      "description": "19 files, 6 .js"
+                    }
+                  ],
+                  "expectedStatus": "passed",
+                  "projectId": "desktop",
+                  "projectName": "desktop",
+                  "results": [
+                    {
+                      "workerIndex": 1,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 9,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-09T03:15:07.525Z",
+                      "annotations": [
+                        {
+                          "type": "dist-scan",
+                          "description": "19 files, 6 .js"
+                        }
+                      ],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "50a2caf0b8ee49b1da3e-e71910d530ae5c1bab3a",
+              "file": "p12f-dormancy-bundle.spec.ts",
+              "line": 30,
+              "column": 3
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "p12f-receipt-lifecycle.spec.ts",
+      "file": "p12f-receipt-lifecycle.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [],
+      "suites": [
+        {
+          "title": "M8 receipt/vault lifecycle (real IndexedDB)",
+          "file": "p12f-receipt-lifecycle.spec.ts",
+          "line": 21,
+          "column": 6,
+          "specs": [
+            {
+              "title": "encrypted backup exports, then restores into a fresh browser context; storage stays opaque",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "desktop",
+                  "projectName": "desktop",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 2603,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-09T03:14:03.382Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "77b481dfb1aafe2ed5a9-007b7a0c574468f3a991",
+              "file": "p12f-receipt-lifecycle.spec.ts",
+              "line": 24,
+              "column": 3
+            },
+            {
+              "title": "browser restart (relaunched persistent profile) and reload keep the encrypted registrations",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "desktop",
+                  "projectName": "desktop",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 3197,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-09T03:14:06.098Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "77b481dfb1aafe2ed5a9-eb49f0f64ac275900873",
+              "file": "p12f-receipt-lifecycle.spec.ts",
+              "line": 74,
+              "column": 3
+            },
+            {
+              "title": "two tabs importing concurrently never duplicate or lose a record and never corrupt the stored vault",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [
+                    {
+                      "type": "concurrent-same-backup",
+                      "description": "stored=1 alerts=[]"
+                    },
+                    {
+                      "type": "concurrent-different-backups",
+                      "description": "stored=2 alerts=[]"
+                    }
+                  ],
+                  "expectedStatus": "passed",
+                  "projectId": "desktop",
+                  "projectName": "desktop",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 32791,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-09T03:14:09.305Z",
+                      "annotations": [
+                        {
+                          "type": "concurrent-same-backup",
+                          "description": "stored=1 alerts=[]"
+                        },
+                        {
+                          "type": "concurrent-different-backups",
+                          "description": "stored=2 alerts=[]"
+                        }
+                      ],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "77b481dfb1aafe2ed5a9-d58ee86619a6606b94b5",
+              "file": "p12f-receipt-lifecycle.spec.ts",
+              "line": 110,
+              "column": 3
+            },
+            {
+              "title": "reloading during an import leaves either the old or the fully imported vault, and a retry succeeds",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [
+                    {
+                      "type": "reload-during-import-branches",
+                      "description": "[{\"delay\":0,\"storedBeforeReload\":\"old\",\"afterReload\":\"old\",\"retry\":\"old state: re-preview and activate succeeded\"},{\"delay\":5,\"storedBeforeReload\":\"old\",\"afterReload\":\"old\",\"retry\":\"old state: re-preview and activate succeeded\"},{\"delay\":25,\"storedBeforeReload\":\"old\",\"afterReload\":\"old\",\"retry\":\"old state: re-preview and activate succeeded\"}]"
+                    }
+                  ],
+                  "expectedStatus": "passed",
+                  "projectId": "desktop",
+                  "projectName": "desktop",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 4842,
+                      "errors": [],
+                      "stdout": [
+                        {
+                          "text": "reload-during-import branches: [{\"delay\":0,\"storedBeforeReload\":\"old\",\"afterReload\":\"old\",\"retry\":\"old state: re-preview and activate succeeded\"},{\"delay\":5,\"storedBeforeReload\":\"old\",\"afterReload\":\"old\",\"retry\":\"old state: re-preview and activate succeeded\"},{\"delay\":25,\"storedBeforeReload\":\"old\",\"afterReload\":\"old\",\"retry\":\"old state: re-preview and activate succeeded\"}]\n"
+                        }
+                      ],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-09T03:14:42.103Z",
+                      "annotations": [
+                        {
+                          "type": "reload-during-import-branches",
+                          "description": "[{\"delay\":0,\"storedBeforeReload\":\"old\",\"afterReload\":\"old\",\"retry\":\"old state: re-preview and activate succeeded\"},{\"delay\":5,\"storedBeforeReload\":\"old\",\"afterReload\":\"old\",\"retry\":\"old state: re-preview and activate succeeded\"},{\"delay\":25,\"storedBeforeReload\":\"old\",\"afterReload\":\"old\",\"retry\":\"old state: re-preview and activate succeeded\"}]"
+                        }
+                      ],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "77b481dfb1aafe2ed5a9-fa841408dc4c7635cd18",
+              "file": "p12f-receipt-lifecycle.spec.ts",
+              "line": 178,
+              "column": 3
+            },
+            {
+              "title": "idle lock between preview and activate refuses activation and imports nothing",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "desktop",
+                  "projectName": "desktop",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 2099,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-09T03:14:46.955Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "77b481dfb1aafe2ed5a9-98b3b97494bb0b560f3e",
+              "file": "p12f-receipt-lifecycle.spec.ts",
+              "line": 231,
+              "column": 3
+            },
+            {
+              "title": "corrupted, foreign or malformed backups are refused and the existing records survive byte-for-byte",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "desktop",
+                  "projectName": "desktop",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 11381,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-09T03:14:49.061Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "77b481dfb1aafe2ed5a9-a37f8908ba8ceb3fecd4",
+              "file": "p12f-receipt-lifecycle.spec.ts",
+              "line": 265,
+              "column": 3
+            },
+            {
+              "title": "a verified payment observation is stored encrypted: no tx hash, address or invoice id in raw IndexedDB",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "desktop",
+                  "projectName": "desktop",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 1203,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-09T03:15:00.450Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "77b481dfb1aafe2ed5a9-acfb2d0e5cea48926717",
+              "file": "p12f-receipt-lifecycle.spec.ts",
+              "line": 365,
+              "column": 3
+            },
+            {
+              "title": "local vault flows (register, export, preview, activate) work offline, and the offline-made registration survives a reload",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [
+                    {
+                      "type": "offline-reload",
+                      "description": "reload refused offline: Error: page.reload: net::ERR_INTERNET_DISCONNECTED"
+                    }
+                  ],
+                  "expectedStatus": "passed",
+                  "projectId": "desktop",
+                  "projectName": "desktop",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 1911,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-09T03:15:01.661Z",
+                      "annotations": [
+                        {
+                          "type": "offline-reload",
+                          "description": "reload refused offline: Error: page.reload: net::ERR_INTERNET_DISCONNECTED"
+                        }
+                      ],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "77b481dfb1aafe2ed5a9-468a8969d2ecec238239",
+              "file": "p12f-receipt-lifecycle.spec.ts",
+              "line": 400,
+              "column": 3
+            },
+            {
+              "title": "import and export controls are keyboard operable with visible focus, ordered tab stops and no focus trap",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "desktop",
+                  "projectName": "desktop",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 1259,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-09T03:15:03.582Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "77b481dfb1aafe2ed5a9-0e6f07c2108c2aa1178b",
+              "file": "p12f-receipt-lifecycle.spec.ts",
+              "line": 431,
+              "column": 3
+            },
+            {
+              "title": "375px mobile viewport: restore flow works and nothing overflows horizontally",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "desktop",
+                  "projectName": "desktop",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 1928,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-09T03:15:04.849Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "77b481dfb1aafe2ed5a9-cbba1f9c44466d658567",
+              "file": "p12f-receipt-lifecycle.spec.ts",
+              "line": 485,
+              "column": 3
+            },
+            {
+              "title": "encrypted backup exports, then restores into a fresh browser context; storage stays opaque",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "desktop",
+                  "projectName": "desktop",
+                  "results": [
+                    {
+                      "workerIndex": 1,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 2558,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-09T03:15:07.594Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "77b481dfb1aafe2ed5a9-35cfe3694f13b42e9743",
+              "file": "p12f-receipt-lifecycle.spec.ts",
+              "line": 24,
+              "column": 3
+            },
+            {
+              "title": "browser restart (relaunched persistent profile) and reload keep the encrypted registrations",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "desktop",
+                  "projectName": "desktop",
+                  "results": [
+                    {
+                      "workerIndex": 1,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 3263,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-09T03:15:10.262Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "77b481dfb1aafe2ed5a9-e44be894a3436126dd07",
+              "file": "p12f-receipt-lifecycle.spec.ts",
+              "line": 74,
+              "column": 3
+            },
+            {
+              "title": "two tabs importing concurrently never duplicate or lose a record and never corrupt the stored vault",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [
+                    {
+                      "type": "concurrent-same-backup",
+                      "description": "stored=1 alerts=[]"
+                    },
+                    {
+                      "type": "concurrent-different-backups",
+                      "description": "stored=2 alerts=[]"
+                    }
+                  ],
+                  "expectedStatus": "passed",
+                  "projectId": "desktop",
+                  "projectName": "desktop",
+                  "results": [
+                    {
+                      "workerIndex": 1,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 30597,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-09T03:15:13.532Z",
+                      "annotations": [
+                        {
+                          "type": "concurrent-same-backup",
+                          "description": "stored=1 alerts=[]"
+                        },
+                        {
+                          "type": "concurrent-different-backups",
+                          "description": "stored=2 alerts=[]"
+                        }
+                      ],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "77b481dfb1aafe2ed5a9-1fcf02c1d35e59243803",
+              "file": "p12f-receipt-lifecycle.spec.ts",
+              "line": 110,
+              "column": 3
+            },
+            {
+              "title": "reloading during an import leaves either the old or the fully imported vault, and a retry succeeds",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [
+                    {
+                      "type": "reload-during-import-branches",
+                      "description": "[{\"delay\":0,\"storedBeforeReload\":\"old\",\"afterReload\":\"old\",\"retry\":\"old state: re-preview and activate succeeded\"},{\"delay\":5,\"storedBeforeReload\":\"old\",\"afterReload\":\"old\",\"retry\":\"old state: re-preview and activate succeeded\"},{\"delay\":25,\"storedBeforeReload\":\"old\",\"afterReload\":\"imported\",\"retry\":\"re-import of already imported backup accepted\"}]"
+                    }
+                  ],
+                  "expectedStatus": "passed",
+                  "projectId": "desktop",
+                  "projectName": "desktop",
+                  "results": [
+                    {
+                      "workerIndex": 1,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 5288,
+                      "errors": [],
+                      "stdout": [
+                        {
+                          "text": "reload-during-import branches: [{\"delay\":0,\"storedBeforeReload\":\"old\",\"afterReload\":\"old\",\"retry\":\"old state: re-preview and activate succeeded\"},{\"delay\":5,\"storedBeforeReload\":\"old\",\"afterReload\":\"old\",\"retry\":\"old state: re-preview and activate succeeded\"},{\"delay\":25,\"storedBeforeReload\":\"old\",\"afterReload\":\"imported\",\"retry\":\"re-import of already imported backup accepted\"}]\n"
+                        }
+                      ],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-09T03:15:44.135Z",
+                      "annotations": [
+                        {
+                          "type": "reload-during-import-branches",
+                          "description": "[{\"delay\":0,\"storedBeforeReload\":\"old\",\"afterReload\":\"old\",\"retry\":\"old state: re-preview and activate succeeded\"},{\"delay\":5,\"storedBeforeReload\":\"old\",\"afterReload\":\"old\",\"retry\":\"old state: re-preview and activate succeeded\"},{\"delay\":25,\"storedBeforeReload\":\"old\",\"afterReload\":\"imported\",\"retry\":\"re-import of already imported backup accepted\"}]"
+                        }
+                      ],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "77b481dfb1aafe2ed5a9-bf924177470eb55df990",
+              "file": "p12f-receipt-lifecycle.spec.ts",
+              "line": 178,
+              "column": 3
+            },
+            {
+              "title": "idle lock between preview and activate refuses activation and imports nothing",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "desktop",
+                  "projectName": "desktop",
+                  "results": [
+                    {
+                      "workerIndex": 1,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 2527,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-09T03:15:49.429Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "77b481dfb1aafe2ed5a9-2a529cc5fe672188e610",
+              "file": "p12f-receipt-lifecycle.spec.ts",
+              "line": 231,
+              "column": 3
+            },
+            {
+              "title": "corrupted, foreign or malformed backups are refused and the existing records survive byte-for-byte",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "desktop",
+                  "projectName": "desktop",
+                  "results": [
+                    {
+                      "workerIndex": 1,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 11218,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-09T03:15:51.963Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "77b481dfb1aafe2ed5a9-838195e97a0ccc9a6d03",
+              "file": "p12f-receipt-lifecycle.spec.ts",
+              "line": 265,
+              "column": 3
+            },
+            {
+              "title": "a verified payment observation is stored encrypted: no tx hash, address or invoice id in raw IndexedDB",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "desktop",
+                  "projectName": "desktop",
+                  "results": [
+                    {
+                      "workerIndex": 1,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 1532,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-09T03:16:03.197Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "77b481dfb1aafe2ed5a9-2a029672db73467cadda",
+              "file": "p12f-receipt-lifecycle.spec.ts",
+              "line": 365,
+              "column": 3
+            },
+            {
+              "title": "local vault flows (register, export, preview, activate) work offline, and the offline-made registration survives a reload",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [
+                    {
+                      "type": "offline-reload",
+                      "description": "reload refused offline: Error: page.reload: net::ERR_INTERNET_DISCONNECTED"
+                    }
+                  ],
+                  "expectedStatus": "passed",
+                  "projectId": "desktop",
+                  "projectName": "desktop",
+                  "results": [
+                    {
+                      "workerIndex": 1,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 2224,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-09T03:16:04.748Z",
+                      "annotations": [
+                        {
+                          "type": "offline-reload",
+                          "description": "reload refused offline: Error: page.reload: net::ERR_INTERNET_DISCONNECTED"
+                        }
+                      ],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "77b481dfb1aafe2ed5a9-5d30ca2aab8a4225b9e8",
+              "file": "p12f-receipt-lifecycle.spec.ts",
+              "line": 400,
+              "column": 3
+            },
+            {
+              "title": "import and export controls are keyboard operable with visible focus, ordered tab stops and no focus trap",
+              "ok": false,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "desktop",
+                  "projectName": "desktop",
+                  "results": [
+                    {
+                      "workerIndex": 1,
+                      "parallelIndex": 0,
+                      "status": "failed",
+                      "duration": 11524,
+                      "error": {
+                        "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoBeFocused\u001b[2m(\u001b[22m\u001b[2m)\u001b[22m failed\n\nLocator:  locator('.reconciliation-ledger').getByRole('button', { name: 'Activate previewed historical records', exact: true })\nExpected: focused\nReceived: inactive\nTimeout:  10000ms\n\nCall log:\n\u001b[2m  - Expect \"toBeFocused\" locator('.reconciliation-ledger').getByRole('button', { name: 'Activate previewed historical records', exact: true }) with timeout 10000ms\u001b[22m\n\u001b[2m  - waiting for locator('.reconciliation-ledger').getByRole('button', { name: 'Activate previewed historical records', exact: true })\u001b[22m\n\u001b[2m    24 × locator resolved to <button class=\"btn\" type=\"button\">Activate previewed historical records</button>\u001b[22m\n\u001b[2m       - unexpected value \"inactive\"\u001b[22m\n",
+                        "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoBeFocused\u001b[2m(\u001b[22m\u001b[2m)\u001b[22m failed\n\nLocator:  locator('.reconciliation-ledger').getByRole('button', { name: 'Activate previewed historical records', exact: true })\nExpected: focused\nReceived: inactive\nTimeout:  10000ms\n\nCall log:\n\u001b[2m  - Expect \"toBeFocused\" locator('.reconciliation-ledger').getByRole('button', { name: 'Activate previewed historical records', exact: true }) with timeout 10000ms\u001b[22m\n\u001b[2m  - waiting for locator('.reconciliation-ledger').getByRole('button', { name: 'Activate previewed historical records', exact: true })\u001b[22m\n\u001b[2m    24 × locator resolved to <button class=\"btn\" type=\"button\">Activate previewed historical records</button>\u001b[22m\n\u001b[2m       - unexpected value \"inactive\"\u001b[22m\n\n    at /home/user/GhostPay/apps/web/e2e/p12f-receipt-lifecycle.spec.ts:467:40",
+                        "location": {
+                          "file": "/home/user/GhostPay/apps/web/e2e/p12f-receipt-lifecycle.spec.ts",
+                          "column": 40,
+                          "line": 467
+                        },
+                        "snippet": "  465 |     await expect(activateButton(page)).toBeVisible();\n  466 |     await activateButton(page).focus();\n> 467 |     await expect(activateButton(page)).toBeFocused();\n      |                                        ^\n  468 |     await page.keyboard.press('Space');\n  469 |     await expect(activateButton(page)).toHaveCount(0);\n  470 |     // No keyboard trap: Tab from the last focusable control inside the ledger leaves the ledger region, and Shift+Tab"
+                      },
+                      "errors": [
+                        {
+                          "location": {
+                            "file": "/home/user/GhostPay/apps/web/e2e/p12f-receipt-lifecycle.spec.ts",
+                            "column": 40,
+                            "line": 467
+                          },
+                          "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoBeFocused\u001b[2m(\u001b[22m\u001b[2m)\u001b[22m failed\n\nLocator:  locator('.reconciliation-ledger').getByRole('button', { name: 'Activate previewed historical records', exact: true })\nExpected: focused\nReceived: inactive\nTimeout:  10000ms\n\nCall log:\n\u001b[2m  - Expect \"toBeFocused\" locator('.reconciliation-ledger').getByRole('button', { name: 'Activate previewed historical records', exact: true }) with timeout 10000ms\u001b[22m\n\u001b[2m  - waiting for locator('.reconciliation-ledger').getByRole('button', { name: 'Activate previewed historical records', exact: true })\u001b[22m\n\u001b[2m    24 × locator resolved to <button class=\"btn\" type=\"button\">Activate previewed historical records</button>\u001b[22m\n\u001b[2m       - unexpected value \"inactive\"\u001b[22m\n\n\n  465 |     await expect(activateButton(page)).toBeVisible();\n  466 |     await activateButton(page).focus();\n> 467 |     await expect(activateButton(page)).toBeFocused();\n      |                                        ^\n  468 |     await page.keyboard.press('Space');\n  469 |     await expect(activateButton(page)).toHaveCount(0);\n  470 |     // No keyboard trap: Tab from the last focusable control inside the ledger leaves the ledger region, and Shift+Tab\n    at /home/user/GhostPay/apps/web/e2e/p12f-receipt-lifecycle.spec.ts:467:40"
+                        }
+                      ],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-09T03:16:06.983Z",
+                      "annotations": [],
+                      "attachments": [
+                        {
+                          "name": "error-context",
+                          "contentType": "text/markdown",
+                          "path": "/home/user/GhostPay/apps/web/test-results/p12f-receipt-lifecycle-M8--62316-tab-stops-and-no-focus-trap-desktop-repeat1/error-context.md"
+                        }
+                      ],
+                      "errorLocation": {
+                        "file": "/home/user/GhostPay/apps/web/e2e/p12f-receipt-lifecycle.spec.ts",
+                        "column": 40,
+                        "line": 467
+                      }
+                    }
+                  ],
+                  "status": "unexpected"
+                }
+              ],
+              "id": "77b481dfb1aafe2ed5a9-b70fc38012da708eb965",
+              "file": "p12f-receipt-lifecycle.spec.ts",
+              "line": 431,
+              "column": 3
+            },
+            {
+              "title": "375px mobile viewport: restore flow works and nothing overflows horizontally",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "desktop",
+                  "projectName": "desktop",
+                  "results": [
+                    {
+                      "workerIndex": 2,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 2343,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-09T03:16:19.281Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "77b481dfb1aafe2ed5a9-b55d8c31c6061b2d5d32",
+              "file": "p12f-receipt-lifecycle.spec.ts",
+              "line": 485,
+              "column": 3
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "errors": [],
+  "stats": {
+    "startTime": "2026-12-09T03:13:37.660Z",
+    "duration": 164203.234,
+    "expected": 21,
+    "skipped": 0,
+    "unexpected": 1,
+    "flaky": 0
+  }
+}
