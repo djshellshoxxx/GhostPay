@@ -17,7 +17,12 @@ This document is a specification. It changes no production code, test, harness o
 Counterexample reproduction in this container (2026-12-09, Node `v22.23.5`): `npm ci --ignore-scripts && npm run build:libs` exit 0, then
 `cd apps/web && npx vitest run src/test/system-invariants/interleavings.test.ts --coverage=false` → 11/11 tests pass (9 `INV-C0x` probes, the multi-tab payment admission barrier test at `:82` and a deferred-helper cancellation test at `:448`). Each `[CONFIRMED ...]` probe (`INV-C01` … `INV-C08`) asserts the current defective or limited behaviour, so "pass" means "counterexample reproduced"; `INV-C09` is `[REFUTED]` and asserts correct behaviour.
 
-Method: one read-only specialist reasoning pass per finding (delegated sub-agents) (bounded reads of the cited ranges, no repository-wide scan), then coordinator verification of every load-bearing code claim at `file:line` before inclusion, then integration and the model review in §3. Not done here: production edits, full suite, fuzz or stress campaigns, Foundry/Anvil runs, peer-PR inspection (pre-audited in the handoff).
+Method: one read-only specialist reasoning pass per finding (delegated sub-agents) (bounded reads of the cited ranges, no repository-wide scan), then coordinator verification of every load-bearing code claim at `file:line` before inclusion, then integration and the model review in §3. The spec was then reviewed adversarially (AI-assisted, read-only):
+- Round 1: 30 agents raised 189 objections, of which 179 were kept.
+- Round 2: 14 agents ran an integration pass.
+- Round 3: coordinator fixes, then four verifier rounds re-reading the changed claims against the code until the last round found only consistency issues between related passages.
+
+Not done here: production edits, full suite, fuzz or stress campaigns, Foundry/Anvil runs, peer-PR inspection (pre-audited in the handoff).
 
 Decision vocabulary: `FIX_BEFORE_BETA` (repair required before the testnet beta gate), `ACCEPT_DOCUMENTED_LIMIT` (ship with the exact wording given), `POLICY_CLARIFICATION_NEEDED` (owner decides; the default stated in its §6 OD row ships meanwhile: fail-closed, or explicitly labelled not fail-closed in that row).
 
