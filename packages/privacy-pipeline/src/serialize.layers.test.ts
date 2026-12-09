@@ -82,9 +82,7 @@ describe('privacy-layer import refusal', () => {
   it.each(['__proto__', 'constructor', 'toString', 'hasOwnProperty'])(
     'refuses a parsed %s transport key without touching any prototype',
     (key) => {
-      const raw: unknown = JSON.parse(
-        `{"layers":{"transport":{${JSON.stringify(key)}:"tor-socks"}}}`,
-      );
+      const raw: unknown = JSON.parse(`{"layers":{"transport":{${JSON.stringify(key)}:"tor-socks"}}}`);
       const layers = (raw as { layers: unknown }).layers;
       expect(sanitizePipeline({ ...pipeline(), layers })).toBeNull();
       expect(Object.prototype).not.toHaveProperty('tor-socks');
@@ -187,5 +185,44 @@ describe('stored-run privacy-layer integrity', () => {
     expect(restored).not.toBeNull();
     expect(restored?.pipeline.layers).toEqual(plan.layers);
     expect(serializeRun(restored!)).toBe(original);
+  });
+});
+
+describe('privacy layers must be plain own data', () => {
+  const withLayers = (layers: unknown) => ({ ...pipeline(), layers });
+
+  it.each([
+    ['Map transport', { transport: new Map([['rpc', 'tor-socks']]) }],
+    ['Set transport', { transport: new Set(['rpc']) }],
+    ['Date transport', { transport: new Date(0) }],
+    ['inherited transport route', { transport: Object.create({ rpc: 'tor-socks' }) as object }],
+  ])('refuses a %s', (_name, layers) => {
+    expect(sanitizePipeline(withLayers(layers))).toBeNull();
+  });
+
+  it.each([
+    ['Map', new Map()],
+    ['Date', new Date(0)],
+    ['RegExp', /re/],
+    ['object with an inherited transport', Object.create({ transport: { rpc: 'tor-socks' } }) as object],
+  ])('refuses %s layers', (_name, layers) => {
+    expect(sanitizePipeline(withLayers(layers))).toBeNull();
+  });
+
+  it('accepts null-prototype layers parsed field by field', () => {
+    const layers = Object.assign(Object.create(null) as object, { verification: 'direct' });
+    expect(sanitizePipeline(withLayers(layers))?.layers).toEqual({ ...defaults, verification: 'direct' });
+  });
+
+  it('ignores inherited mode values and keeps the documented defaults', () => {
+    const proto = Object.prototype as Record<string, unknown>;
+    try {
+      proto['verification'] = 'direct';
+      proto['rpcMode'] = 'quorum';
+      expect(sanitizePipeline(withLayers({}))?.layers).toEqual(defaults);
+    } finally {
+      delete proto['verification'];
+      delete proto['rpcMode'];
+    }
   });
 });

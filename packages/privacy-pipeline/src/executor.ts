@@ -296,22 +296,28 @@ export function createExecutor(ports: ExecutorPorts): Executor {
   /** Every reconciliation goes through this gate, including ambiguous submit and abort paths. */
   async function reconcile(h: Handle, n: PlanNode, i: StepInstance): Promise<ReconcileResult | null> {
     const hash = h.run.planHash;
-    const assertPlan = (): void => {
-      let valid = false;
+    /**
+     * Hashes one plain snapshot of the pipeline and returns it, so the consent and route decisions
+     * below read exactly the values that were hashed (an accessor cannot answer twice).
+     */
+    const assertPlan = (): PipelineRun['pipeline'] => {
+      let snapshot: PipelineRun['pipeline'] | null = null;
       try {
-        valid = h.run.planHash === hash && planHash(h.run.pipeline, h.run.quotes) === hash;
+        const copy = structuredClone(h.run.pipeline);
+        if (h.run.planHash === hash && planHash(copy, h.run.quotes) === hash) snapshot = copy;
       } catch {
         /* A malformed aliased plan must never replace valid persisted recovery evidence. */
       }
-      if (!valid) throw new PipelineError('E_PLAN_HASH');
+      if (snapshot === null) throw new PipelineError('E_PLAN_HASH');
+      return snapshot;
     };
     const blocked = async (reason: string): Promise<null> => {
       assertPlan();
       if (h.run.status === 'running') await pause(h, reason);
       return null;
     };
-    assertPlan();
-    if (h.run.pipeline.layers.verification === 'direct' && h.acceptedCP5Hash !== hash) {
+    const { layers } = assertPlan();
+    if (layers.verification === 'direct' && h.acceptedCP5Hash !== hash) {
       let accepted: boolean;
       try {
         accepted = await confirm(h, 'CP-5', ['privacy.warn.directReadsRevealAddress'], undefined, hash);
@@ -323,7 +329,9 @@ export function createExecutor(ports: ExecutorPorts): Executor {
       h.acceptedCP5Hash = hash;
     }
     // Route checks follow any awaited dialog and are repeated for each read, even address-free ones.
-    const profile = h.run.pipeline.layers.transport['read-address'] ?? 'direct';
+    const profile = Object.hasOwn(layers.transport, 'read-address')
+      ? (layers.transport['read-address'] ?? 'direct')
+      : 'direct';
     if (profile !== 'direct') {
       let available: boolean;
       try {
@@ -405,9 +413,22 @@ export function createExecutor(ports: ExecutorPorts): Executor {
       q.feeBps > planned + tolerance ||
       (q.parties !== undefined && q.parties.some((p) => !trust.includes(p)));
     if (drift) {
+      // Only a plan that still matches its approved hash may be re-approved with new quotes; an
+      // aliased change made while earlier dialogs or probes awaited must not be re-blessed here.
+      const prior = h.run.planHash;
+      const unchanged = (quotes: QuoteMap, expected: Hex): boolean => {
+        try {
+          return h.run.planHash === prior && planHash(h.run.pipeline, quotes) === expected;
+        } catch {
+          return false;
+        }
+      };
+      if (!unchanged(h.run.quotes, prior)) throw new PipelineError('E_PLAN_HASH');
       const quotes: QuoteMap = { ...h.run.quotes, [id]: { feeBps: q.feeBps, gasWeiMax: q.gasWeiMax ?? 0n } };
       const hash = planHash(h.run.pipeline, quotes);
-      if (await confirm(h, 'CP-4', ['privacy.warn.chain.quoteDrift'], id, hash)) {
+      const accepted = await confirm(h, 'CP-4', ['privacy.warn.chain.quoteDrift'], id, hash);
+      if (!unchanged(quotes, hash)) throw new PipelineError('E_PLAN_HASH');
+      if (accepted) {
         h.run = { ...h.run, quotes, planHash: hash };
       } else {
         await step(h, id, { type: 'retryable', reason: 'drift-declined' });

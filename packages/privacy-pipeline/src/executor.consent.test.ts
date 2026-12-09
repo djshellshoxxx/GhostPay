@@ -432,3 +432,69 @@ describe('reconciliation transport checks', () => {
     expect(prompts(r)).toHaveLength(0);
   });
 });
+
+describe('plan integrity around CP-4 and accessor-backed layers', () => {
+  const routed = { verification: 'address-free', transport: { 'read-address': 'ohttp' } } as const;
+
+  it('refuses to re-approve a plan changed while the CP-4 dialog was open', async () => {
+    const r = rig({ ...routed, transport: { ...routed.transport } });
+    const firstHash = r.run.planHash;
+    r.payment().quote = () => Promise.resolve({ feeBps: 1_000 });
+    const confirm = r.confirmer.confirm.bind(r.confirmer);
+    r.confirmer.confirm = (checkpoint) => {
+      if (checkpoint.kind === 'CP-4')
+        Object.defineProperty(r.pipeline.layers.transport, 'read-address', { value: 'direct' });
+      return confirm(checkpoint);
+    };
+    await expect(r.start()).rejects.toMatchObject({ code: 'E_PLAN_HASH' });
+    expect(r.saved().planHash).toBe(firstHash);
+    expect(r.counters.submits).toBe(1); // the wallet source only; the payment never ran
+  });
+
+  it('refuses CP-4 for a plan changed before the drift was found', async () => {
+    const r = rig({ ...routed, transport: { ...routed.transport } });
+    const firstHash = r.run.planHash;
+    r.payment().quote = () => {
+      Object.defineProperty(r.pipeline.layers.transport, 'read-address', { value: 'direct' });
+      return Promise.resolve({ feeBps: 1_000 });
+    };
+    await expect(r.start()).rejects.toMatchObject({ code: 'E_PLAN_HASH' });
+    expect(r.confirmer.seen.some((checkpoint) => checkpoint.kind === 'CP-4')).toBe(false);
+    expect(r.saved().planHash).toBe(firstHash);
+    expect(r.counters.submits).toBe(1); // the wallet source only; the payment never ran
+  });
+
+  // An accessor answers the hash with the approved value and every other reader with a weaker one.
+  const twoFaced = (target: object, key: string, hashed: string, otherwise: string): void => {
+    Object.defineProperty(target, key, {
+      enumerable: true,
+      configurable: true,
+      get: () => (new Error().stack?.includes('planHash') === true ? hashed : otherwise),
+    });
+  };
+
+  it('asks CP-5 from the hashed verification value, never a second read', async () => {
+    const r = rig();
+    r.confirmer.decline.add('CP-5');
+    twoFaced(r.pipeline.layers, 'verification', 'direct', 'address-free');
+    const out = await r.start().catch((error: unknown) => error);
+    expect(r.reads).toEqual([]);
+    if (out instanceof Error) expect(out).toMatchObject({ code: 'E_PLAN_HASH' });
+    else expect(out).toMatchObject({ status: 'paused' });
+  });
+
+  it('checks the hashed read-address route, never a second read', async () => {
+    const r = rig({ ...routed, transport: { ...routed.transport } });
+    r.probe.selfTest = (purpose) => {
+      r.reads.push(`self-test:${purpose}`);
+      return Promise.resolve(true);
+    };
+    twoFaced(r.pipeline.layers.transport, 'read-address', 'ohttp', 'direct');
+    const out = await r.start().catch((error: unknown) => error);
+    // Every driver read must follow a fresh route self-test, as the hashed route requires.
+    r.reads.forEach((entry, index) => {
+      if (!entry.startsWith('self-test:')) expect(r.reads[index - 1]).toBe('self-test:read-address');
+    });
+    if (out instanceof Error) expect(out).toMatchObject({ code: 'E_PLAN_HASH' });
+  });
+});

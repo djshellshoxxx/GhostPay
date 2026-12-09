@@ -64,7 +64,8 @@ See `DEVIATIONS.md`.
 
 `sanitizePipeline` and `sanitizeRun` refuse explicitly malformed privacy-layer containers, unsupported
 mode/profile values and unknown transport purposes. They return `null` instead of replacing requested
-controls with default or direct routes. Missing or `undefined` layer fields retain the existing v1
+controls with default or direct routes. Layer containers must be plain objects, and only their own
+fields count. Missing or `undefined` layer fields retain the existing v1
 defaults, and recognized settings are copied unchanged. Capability, environment and self-test checks
 still belong to validation; recognizing a profile does not qualify its availability.
 

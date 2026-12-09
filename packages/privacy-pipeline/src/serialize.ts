@@ -32,6 +32,14 @@ const MAX_INSTANCES = 1024;
 
 const isRec = (x: unknown): x is Record<string, unknown> =>
   typeof x === 'object' && x !== null && !Array.isArray(x);
+/** Plain JSON-shaped object only: rejects Map, Set, Date, class instances and inherited fields. */
+const isPlainRec = (x: unknown): x is Record<string, unknown> => {
+  if (!isRec(x)) return false;
+  const proto: unknown = Object.getPrototypeOf(x);
+  return proto === Object.prototype || proto === null;
+};
+const own = (o: Record<string, unknown>, key: string): unknown =>
+  Object.hasOwn(o, key) ? o[key] : undefined;
 const oneOf = (x: unknown, set: readonly string[]): string | null =>
   typeof x === 'string' && set.includes(x) ? x : null;
 const nat = (x: unknown): number | null =>
@@ -91,11 +99,11 @@ export function sanitizeHolding(raw: unknown): Holding | null {
 function sanitizeLayers(raw: unknown): PipelineLayers | null {
   const d = defaultLayers();
   if (raw === undefined) return d;
-  if (!isRec(raw)) return null;
+  if (!isPlainRec(raw)) return null;
   const transport: Partial<Record<Purpose, NetProfileId>> = {};
-  const routes = raw['transport'];
+  const routes = own(raw, 'transport');
   if (routes !== undefined) {
-    if (!isRec(routes)) return null;
+    if (!isPlainRec(routes)) return null;
     for (const [purpose, value] of Object.entries(routes)) {
       if (!(PURPOSES as readonly string[]).includes(purpose)) return null;
       if (value === undefined) continue;
@@ -105,7 +113,7 @@ function sanitizeLayers(raw: unknown): PipelineLayers | null {
     }
   }
   const mode = (name: Exclude<keyof PipelineLayers, 'transport'>, allowed: readonly string[]) => {
-    const value = raw[name];
+    const value = own(raw, name);
     return oneOf(value === undefined ? d[name] : value, allowed);
   };
   const rpcMode = mode('rpcMode', ['single', 'quorum', 'own-node', 'light-client']);
