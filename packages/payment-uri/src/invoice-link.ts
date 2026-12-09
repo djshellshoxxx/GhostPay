@@ -5,8 +5,10 @@ export const INVOICE_FRAGMENT_PREFIX = '#gpi=v1.';
 /** Upper bound for a whole link: 16384 payload bytes in base64url is 21848 chars, plus origin and path. */
 export const MAX_INVOICE_LINK_LENGTH = 22_200;
 
+// Case is folded only for the scheme and host (as a browser does); the `#gpi=v1.` marker must match exactly, because
+// `location.hash` keeps its case and `@ghostpay/invoice-schema` compares the prefix exactly (reject, never repair).
 const LINK =
-  /^(https|http):\/\/((?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)*[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(?::([1-9][0-9]{0,4}))?((?:\/[A-Za-z0-9._~-]+)*\/?)#gpi=v1\.([A-Za-z0-9_-]+)$/i;
+  /^([Hh][Tt][Tt][Pp][Ss]?):\/\/((?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)*[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)(?::([1-9][0-9]{0,4}))?((?:\/[A-Za-z0-9._~-]+)*\/?)#gpi=v1\.([A-Za-z0-9_-]+)$/;
 /**
  * WHATWG URL "ends in a number": a host whose last label is decimal digits or `0x` plus hex digits is parsed as IPv4
  * (`0x7f000001`, `0x7f.1`, `1.2.3.0x4` are all IP addresses to a browser), never as a domain name.
