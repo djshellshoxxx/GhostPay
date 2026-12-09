@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { CopyButton, Field, Notice, downloadText, Mono } from './Common';
 import { QrFrame } from './QrFrame';
 import { ContextHelp } from './ContextHelp';
-import { formatUnits } from '../lib/format';
+import { formatIsoMillis, formatUnits } from '../lib/format';
 import { useEffectiveProfile, type BuildProfile } from '../lib/buildProfile';
 import { SOURCE_TRANSLATOR, useI18nOptional } from '../i18n/context';
 import { makeQr } from '../lib/qr';
@@ -322,7 +322,7 @@ export function ReceiptPanel(props: ReceiptPanelProps): ReactNode {
                 <dt>{t('receipt.recipient')}</dt><dd><Mono>{receipt.stealthAddress}</Mono></dd>
                 <dt>{t('receipt.assetAmount')}</dt><dd>{t('receipt.amount.summary', { amount: amountLabel(match, t), units: receipt.amountMinorUnits })}</dd>
                 <dt>{t('receipt.digest')}</dt><dd><Mono>{receipt.invoiceDigest}</Mono> {receiptBound ? t('receipt.matched') : t('receipt.unmatched')}</dd>
-                <dt>{t('receipt.issued')}</dt><dd>{new Date(receipt.issuedAt * 1000).toISOString()}</dd>
+                <dt>{t('receipt.issued')}</dt><dd>{formatIsoMillis(receipt.issuedAt * 1000)}</dd>
                 <dt>{t('receipt.signerKey')}</dt><dd><Mono>{receipt.signerPublicKey}</Mono></dd>
               </dl>
               <Field label={t('receipt.json')}>{(id) => <ControlTip message="receipt.attestation"><textarea id={id} dir="ltr" className="mono receipt-json" readOnly rows={8} value={receiptText ?? ''} onFocus={(e) => { e.currentTarget.select(); }} /></ControlTip>}</Field>
