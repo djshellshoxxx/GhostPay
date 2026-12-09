@@ -4,8 +4,18 @@ import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { performance } from 'node:perf_hooks';
+import { diagnosticContext, redactDiagnostics } from './redact.mjs';
+import { ReplayArgsError, parseJournalTabsArgs } from './replay-args.mjs';
 
-const root = resolve(process.argv[2] ?? '.');
+let options;
+try {
+  options = parseJournalTabsArgs(process.argv.slice(2));
+} catch (error) {
+  if (!(error instanceof ReplayArgsError)) throw error;
+  process.stderr.write(`STRESS journal-args-invalid ${JSON.stringify({ flag: error.flag, reason: error.reason })}\n`);
+  process.exit(2);
+}
+const root = resolve(options.root);
 const project = createRequire(resolve(root, 'package.json'));
 const { build } = await import(pathToFileURL(project.resolve('vite')));
 const browsers = project('playwright');
@@ -90,19 +100,27 @@ async function trial(context) {
   return { tabs: 6, sameKeyAccepted: 1, duplicatesRefused: 5, atCapacityRefused: 6, recovered: rows.length, durationMs: Math.round(performance.now() - start) };
 }
 
+let passedRounds = 0;
 try {
-  for (const name of ['chromium', 'firefox', 'webkit']) {
+  for (const name of options.engines) {
     const executablePath = process.env['GHOSTPAY_' + name.toUpperCase()];
     const launchOptions = { ...(executablePath ? { executablePath } : {}), ...(name === 'chromium' ? { args: ['--disable-gpu'] } : {}) };
     const browser = await browsers[name].launch(launchOptions);
     try {
-      for (let round = 1; round <= 3; round++) {
+      for (let round = 1; round <= options.rounds; round++) {
         const context = await browser.newContext({ serviceWorkers: 'block' });
         try {
           const result = await trial(context);
+          passedRounds += 1;
           console.log(JSON.stringify({ browser: name, version: browser.version(), round, ...result }));
         } finally { await context.close(); }
       }
     } finally { await browser.close(); }
   }
+  // Only reached when every requested engine ran every round: an unavailable engine throws above, it is never skipped.
+  console.log(JSON.stringify({ summary: { status: 'passed', engines: options.engines, rounds: options.rounds, passedRounds } }));
+} catch (error) {
+  // Earlier rounds are already printed; record the failure and exit nonzero rather than losing the stack to a crash dump.
+  console.error(JSON.stringify({ summary: { status: 'failed', engines: options.engines, rounds: options.rounds, passedRounds, error: redactDiagnostics(error?.message ?? error, 400, diagnosticContext()) } }));
+  process.exitCode = 1;
 } finally { await new Promise(resolve => server.close(resolve)); }

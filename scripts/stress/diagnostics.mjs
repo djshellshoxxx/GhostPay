@@ -1,11 +1,13 @@
 import { StringDecoder } from 'node:string_decoder';
 import * as nativeFs from 'node:fs';
 import { dirname, resolve } from 'node:path';
-import { redactDiagnostics } from './redact.mjs';
+import { diagnosticContext, redactDiagnostics } from './redact.mjs';
 
 const MAX_LINE_LENGTH = 10_000;
 const OMITTED_LINE = '[diagnostic line omitted: exceeds capture limit]';
 const REQUIRED_LOGS = ['browser-metadata.jsonl', 'browser-stderr.log', 'process-resources.jsonl'];
+/** Grace between a forwarded interrupt and SIGKILL, so a child that ignores the signal cannot hang the runner forever. */
+const DEFAULT_KILL_GRACE_MS = 10_000;
 
 function errorCode(error) {
   return typeof error?.code === 'string' && /^[A-Z][A-Z0-9_]{0,30}$/.test(error.code) ? error.code : 'UNKNOWN';
@@ -52,7 +54,8 @@ export function createRunDiagnostics(resultsDir, { fileSystem = nativeFs, stderr
   }
   if (failed) close();
 
-  function write(name, text) {
+  /** `text` is the file content; `echo` (default the same) is what the runner's own stderr receives. */
+  function write(name, text, echo = text) {
     if (!failed) {
       try {
         const bytes = Buffer.from(text);
@@ -63,27 +66,31 @@ export function createRunDiagnostics(resultsDir, { fileSystem = nativeFs, stderr
         fileSystem.fsyncSync(fd);
       } catch (error) { fail('diagnostic-write-failed', error, name); }
     }
-    emit(text);
+    emit(echo);
   }
 
   return {
     get failed() { return failed; },
     write,
-    record(name, value) { write(name, `STRESS ${JSON.stringify(value)}\n`); },
+    // The .jsonl files hold plain JSON lines; only the stderr echo carries the STRESS prefix that marks runner output.
+    record(name, value) {
+      const line = `${JSON.stringify(value)}\n`;
+      write(name, line, `STRESS ${line}`);
+    },
     fail,
     close,
   };
 }
 
 /** Redact complete lines so split secrets and UTF-8 sequences cannot escape the filter. */
-export function createStderrCapture(emit) {
+export function createStderrCapture(emit, context = diagnosticContext()) {
   const decoder = new StringDecoder('utf8');
   let pending = '';
   let omitted = false;
   let ended = false;
 
   function flush(newline) {
-    const safe = omitted ? OMITTED_LINE : redactDiagnostics(pending.replace(/\r$/, ''), MAX_LINE_LENGTH);
+    const safe = omitted ? OMITTED_LINE : redactDiagnostics(pending.replace(/\r$/, ''), MAX_LINE_LENGTH, context);
     if (safe || newline) emit(`${safe}${newline ? '\n' : ''}`);
     pending = '';
     omitted = false;
@@ -125,6 +132,7 @@ export function createStderrCapture(emit) {
 export async function captureBrowserRun({
   resultsDir, browserMetadata, spawnChild, sampleProcesses,
   fileSystem = nativeFs, stderr = process.stderr, stdout = process.stdout, signals = process,
+  killGraceMs = DEFAULT_KILL_GRACE_MS, redactionContext = diagnosticContext(),
 }) {
   const diagnostics = createRunDiagnostics(resultsDir, { fileSystem, stderr });
   if (diagnostics.failed) return 1;
@@ -147,7 +155,7 @@ export async function captureBrowserRun({
   }
   return new Promise((done) => {
     let interrupted = false;
-    const capture = createStderrCapture((text) => diagnostics.write('browser-stderr.log', text));
+    const capture = createStderrCapture((text) => diagnostics.write('browser-stderr.log', text), redactionContext);
     const sample = () => {
       try {
         diagnostics.record('process-resources.jsonl', {
@@ -156,10 +164,19 @@ export async function captureBrowserRun({
       } catch (error) { diagnostics.fail('resource-sample-failed', error); }
     };
     const forwards = new Map();
+    let killTimer;
+    let closed = false;
     for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
       const forward = () => {
         interrupted = true;
         try { child.kill(signal); } catch (error) { diagnostics.fail('child-signal-failed', error); }
+        if (!closed && killTimer === undefined) {
+          killTimer = setTimeout(() => {
+            if (closed) return;
+            try { child.kill('SIGKILL'); } catch (error) { diagnostics.fail('child-signal-failed', error); }
+          }, killGraceMs);
+          killTimer.unref?.();
+        }
       };
       forwards.set(signal, forward);
       signals.on(signal, forward);
@@ -173,13 +190,16 @@ export async function captureBrowserRun({
     const sampleTimer = setInterval(sample, 2_000);
     sample();
     child.once('close', (code, signal) => {
+      closed = true;
       clearInterval(sampleTimer);
+      clearTimeout(killTimer);
       for (const [name, forward] of forwards) signals.removeListener(name, forward);
       sample();
       capture.end();
       diagnostics.close();
-      done(typeof code === 'number' && code !== 0 ? code :
-        code === 0 && !signal && !interrupted && !diagnostics.failed ? 0 : 1);
+      const clean = code === 0 && !signal && !interrupted && !diagnostics.failed;
+      // A child status is 1-255; a spawn failure reports a negative errno, which must not become the process status.
+      done(clean ? 0 : Number.isInteger(code) && code > 0 && code <= 255 ? code : 1);
     });
   });
 }

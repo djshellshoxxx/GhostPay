@@ -258,8 +258,6 @@ test('fails on close errors without mislabeling the already fsynced prefix', (t)
 // D1 regressions (written red first against the recovered donor code; see docs/handoffs/.../D1-stress-replay-runner.md).
 // ---------------------------------------------------------------------------------------------------------------------
 
-const eventsOf = (chunks) => chunks.map((line) => JSON.parse(line.replace(/^STRESS /, '')));
-
 test('redacts JSON-quoted, bearer and wallet-secret fields, not just key=value pairs', () => {
   for (const [input, expected] of [
     ['{"password":"hunter2","x":1}', '{"password":[redacted],"x":1}'],
