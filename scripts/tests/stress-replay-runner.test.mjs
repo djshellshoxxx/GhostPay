@@ -490,8 +490,10 @@ function buildRun(dir, { total, statuses, finalize = true, dropProgressFrom }) {
   return { cases: join(dir, 'cases.jsonl'), log: join(dir, 'browser-stderr.log') };
 }
 
-function scratch(t, prefix = 'ghostpay-stress-verify-') {
-  const root = mkdtempSync(join(tmpdir(), prefix));
+/** Memory-backed scratch space where available: the campaigns below write tens of thousands of tiny files. */
+const FAST_TMP = existsSync('/dev/shm') ? '/dev/shm' : tmpdir();
+function scratch(t, prefix = 'ghostpay-stress-verify-', base = tmpdir()) {
+  const root = mkdtempSync(join(base, prefix));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   return root;
 }
@@ -709,4 +711,518 @@ test('a SIGKILLed real reporter process leaves a verifiable committed prefix and
   const result = verifyResultsDir(resultsDir);
   assert.deepEqual({ ok: result.ok, verdict: result.verdict, exitCode: result.exitCode }, { ok: false, verdict: 'incomplete', exitCode: 1 });
   assert.deepEqual(counts(result, 'committedRecords', 'completed', 'passed', 'unrun'), { committedRecords: 3, completed: 3, passed: 3, unrun: 2 });
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Seeded fuzz campaigns (D1). Every family derives its expectations from the generator's own model, never by re-running the
+// implementation, and each is proven non-vacuous by mutants that the same campaign must catch. Override with
+// GHOSTPAY_STRESS_FUZZ_SEED / GHOSTPAY_STRESS_FUZZ_CASES; the seed, case counts and duration are printed as diagnostics.
+// ---------------------------------------------------------------------------------------------------------------------
+
+const FUZZ_SEED = Number(process.env.GHOSTPAY_STRESS_FUZZ_SEED ?? 20261209) >>> 0;
+const FUZZ_CASES = Math.max(10_000, Number(process.env.GHOSTPAY_STRESS_FUZZ_CASES ?? 12_000) | 0);
+
+/** mulberry32: a small deterministic generator, so a failing case is reproducible from (seed, index). */
+function seeded(seed) {
+  let state = seed >>> 0;
+  const next = () => {
+    state = (state + 0x6D2B79F5) >>> 0;
+    let t = state;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const int = (low, high) => low + Math.floor(next() * (high - low + 1));
+  const pick = (items) => items[int(0, items.length - 1)];
+  return { next, int, pick, chance: (probability) => next() < probability };
+}
+
+const COUNT_FLAGS = {
+  workers: { forms: ['--workers=V', '--workers V', '-jV', '-j V'], min: 1, max: 16, canonical: '--workers' },
+  repeat: { forms: ['--repeat-each=V', '--repeat-each V'], min: 1, max: 100, canonical: '--repeat-each' },
+  retries: { forms: ['--retries=V', '--retries V'], min: 0, max: 100, canonical: '--retries' },
+};
+const BAD_COUNT_TEXT = ['', '-1', '-0', 'NaN', 'Infinity', 'abc', ' 1', '1 ', '+1', '1.5', '1e1', '0x1', '007', '99999999999999999999', '１', '1_0', '1,0'];
+const REFUSED_FORMS = ['--config=x', '--config x', '-c x', '-cx', '--reporter=dot', '--reporter dot', '--output=/tmp/x', '--output /tmp/x', '--pass-with-no-tests', '--ui', '--debug', '--ui-port=1', '--ui-host=x'];
+const PASSTHROUGH = [['--project=chromium'], ['--grep', 'a|b'], ['--grep=-j5'], ['--grep=--reporter=dot'], ['--trace', 'off'], ['--list'], ['browser-checks.spec.ts'], ['--headed'], ['--max-failures=3'], ['-x'], ['--shard=1/2'], ['payment|keystore']];
+
+/** Substitute inside each template token, so a value that contains a space stays one argument. */
+function renderForm(form, value) {
+  return form.split(' ').map((token) => token.replace('V', () => value));
+}
+
+/** One generated case: the argv, plus what any correct validator must say about it, derived only from the model. */
+function generateArgsCase(random) {
+  const argv = [];
+  const kept = [];
+  let valid = true;
+  const used = new Set();
+  const env = {};
+  if (random.chance(0.15)) {
+    const goodWorkers = random.chance(0.5);
+    env.GHOSTPAY_STRESS_WORKERS = goodWorkers ? String(random.int(1, 16)) : random.pick([...BAD_COUNT_TEXT.filter((text) => text !== ''), '0', '17', String(random.int(17, 5000))]);
+    if (!goodWorkers) valid = false;
+  }
+  for (let directive = random.int(0, 6); directive > 0; directive -= 1) {
+    const kind = random.pick(['count', 'count', 'count', 'pass', 'pass', 'refused', 'dup']);
+    if (kind === 'pass') {
+      const tokens = random.pick(PASSTHROUGH);
+      argv.push(...tokens);
+      kept.push(...tokens);
+    } else if (kind === 'refused') {
+      argv.push(...random.pick(REFUSED_FORMS).split(' '));
+      valid = false;
+    } else {
+      const name = random.pick(Object.keys(COUNT_FLAGS));
+      const spec = COUNT_FLAGS[name];
+      const form = random.pick(spec.forms);
+      let value;
+      let good;
+      if (random.chance(0.6)) {
+        value = String(random.int(spec.min, spec.max));
+        good = true;
+      } else if (random.chance(0.5)) {
+        value = String(random.chance(0.5) ? spec.max + random.int(1, 100000) : random.int(-1000, spec.min - 1));
+        good = false;
+      } else {
+        value = random.pick(BAD_COUNT_TEXT);
+        good = false;
+      }
+      const tokens = renderForm(form, value);
+      argv.push(...tokens);
+      const repeated = used.has(name);
+      used.add(name);
+      if (!good || repeated) valid = false;
+      else if (name !== 'retries') kept.push(...tokens);
+      if (kind === 'dup' && good && !repeated) {
+        const again = renderForm(random.pick(spec.forms), String(random.int(spec.min, spec.max)));
+        argv.push(...again);
+        valid = false;
+      }
+    }
+  }
+  return { argv, env, valid, expected: valid ? [...kept, '--retries=0'] : undefined };
+}
+
+function runArgsCampaign(implementation, seed, cases) {
+  const random = seeded(seed);
+  let mismatches = 0;
+  let accepted = 0;
+  let rejected = 0;
+  let first;
+  for (let index = 0; index < cases; index += 1) {
+    const model = generateArgsCase(random);
+    let outcome;
+    try { outcome = { value: implementation(model.argv, { env: model.env }) }; } catch (error) { outcome = { error }; }
+    const rejectedByImpl = outcome.error !== undefined;
+    const good = model.valid
+      ? !rejectedByImpl && JSON.stringify(outcome.value) === JSON.stringify(model.expected)
+      : rejectedByImpl && outcome.error instanceof ReplayArgsError;
+    if (model.valid) accepted += 1; else rejected += 1;
+    if (!good) { mismatches += 1; first ??= { index, argv: model.argv, env: model.env, valid: model.valid }; }
+  }
+  return { cases, accepted, rejected, mismatches, first };
+}
+
+// Deliberately wrong validators the campaign must catch.
+const lenientNumber = (text) => Number.isFinite(Number(text)) && text.trim() !== '' ? Number(text) : Number.NaN;
+function mutantValidator(flawed) {
+  return (args, { env }) => {
+    const out = [];
+    const seen = new Set();
+    if (!flawed.includes('env')) validateReplayArgs([], { env });
+    for (let index = 0; index < args.length; index += 1) {
+      const token = args[index];
+      const [name, inline] = token.startsWith('--') ? [token.split('=')[0], token.includes('=') ? token.slice(token.indexOf('=') + 1) : undefined] : /^-j./.test(token) ? ['-j', token.slice(2)] : [token, undefined];
+      const refusedSet = flawed.includes('refused') ? [] : ['--config', '-c', '--reporter', '--output', '--pass-with-no-tests', '--ui', '--ui-host', '--ui-port', '--debug'];
+      if (refusedSet.includes(name) || (!flawed.includes('refused') && /^-c./.test(token))) throw new ReplayArgsError(name, 'refused');
+      const spec = { '--workers': COUNT_FLAGS.workers, '-j': COUNT_FLAGS.workers, '--repeat-each': COUNT_FLAGS.repeat, '--retries': COUNT_FLAGS.retries }[name];
+      if (!spec) { out.push(token); continue; }
+      let value = inline;
+      let consumed = false;
+      if (value === undefined) { value = args[index + 1]; consumed = true; if (value === undefined || value.startsWith('-')) throw new ReplayArgsError(name, 'missing'); }
+      const number = flawed.includes('lenient') ? lenientNumber(value) : /^(?:0|[1-9][0-9]{0,8})$/.test(value) ? Number(value) : Number.NaN;
+      const high = flawed.includes('unbounded') ? Number.POSITIVE_INFINITY : spec.max;
+      if (!(number >= spec.min && number <= high)) throw new ReplayArgsError(name, 'range');
+      if (seen.has(spec.canonical) && !flawed.includes('duplicates')) throw new ReplayArgsError(name, 'duplicate');
+      seen.add(spec.canonical);
+      if (consumed) index += 1;
+      if (name === '--retries') continue;
+      out.push(token);
+      if (consumed) out.push(value);
+    }
+    if (flawed.includes('dropLast') && out.length > 0) out.pop();
+    return [...out, '--retries=0'];
+  };
+}
+
+test('fuzz: replay-arg validation matches an independent model over a seeded campaign, and catches mutants', (t) => {
+  const started = Date.now();
+  const real = runArgsCampaign(validateReplayArgs, FUZZ_SEED, FUZZ_CASES);
+  assert.equal(real.mismatches, 0, JSON.stringify(real.first));
+  assert.ok(real.accepted > FUZZ_CASES / 10 && real.rejected > FUZZ_CASES / 10, `degenerate generator: ${real.accepted}/${real.rejected}`);
+  // Negative controls: a faithful reference mutant agrees, and each flawed variant must be detected.
+  const reference = runArgsCampaign(mutantValidator([]), FUZZ_SEED, 3_000);
+  assert.equal(reference.mismatches, 0, JSON.stringify(reference.first));
+  const caught = {};
+  for (const flaw of ['lenient', 'unbounded', 'refused', 'duplicates', 'dropLast', 'env']) {
+    caught[flaw] = runArgsCampaign(mutantValidator([flaw]), FUZZ_SEED, 3_000).mismatches;
+    assert.ok(caught[flaw] > 0, `the campaign did not detect the "${flaw}" flaw`);
+  }
+  t.diagnostic(`replay-args fuzz seed=${FUZZ_SEED} cases=${real.cases} accepted=${real.accepted} rejected=${real.rejected} mismatches=${real.mismatches} mutantsCaught=${JSON.stringify(caught)} ms=${Date.now() - started}`);
+});
+
+// ---- result-file fuzz --------------------------------------------------------------------------------------------------
+
+const CASE_STATUSES = ['passed', 'passed', 'passed', 'failed', 'skipped'];
+function caseLine(random, index, status) {
+  const record = {
+    type: 'case', title: `suite › case ${index} ${random.int(0, 99999)}`, file: `e2e/spec-${random.int(0, 9)}.spec.ts`, line: random.int(1, 400),
+    project: random.pick(['chromium', 'firefox', 'webkit']), attempt: 0, status, durationMs: random.int(0, 60000), lastCompletedStep: random.chance(0.5) ? null : 'pw:api locator.click',
+  };
+  if (status === 'failed' && random.chance(0.5)) record.failureKind = random.pick(['page-crash', 'browser-disconnect']);
+  return `${JSON.stringify(record)}\n`;
+}
+
+/** Independent run model: the verdict any correct verifier must reach for the unmodified evidence. */
+function modelVerdict({ finalized, total, passed, failed, skipped, allowSkipped }) {
+  const completed = passed + failed + skipped;
+  if (!finalized) return 'incomplete';
+  if (failed > 0) return 'failed';
+  if (total === 0 || completed < total) return 'incomplete';
+  if (skipped > 0 && (!allowSkipped || passed === 0)) return 'skipped';
+  return 'passed';
+}
+
+function generateResultsCase(random) {
+  const total = random.int(0, 14);
+  const completed = random.chance(0.7) ? total : random.int(0, total);
+  const finalized = random.chance(0.75);
+  const statuses = Array.from({ length: completed }, () => random.pick(CASE_STATUSES));
+  const lines = statuses.map((status, index) => caseLine(random, index, status));
+  const bytes = lines.map((line) => Buffer.byteLength(line));
+  const tally = { passed: 0, failed: 0, skipped: 0 };
+  statuses.forEach((status) => { tally[status] += 1; });
+  const progress = lines.map((_line, index) => {
+    const upTo = statuses.slice(0, index + 1);
+    const part = { passed: 0, failed: 0, skipped: 0 };
+    upTo.forEach((status) => { part[status] += 1; });
+    return `STRESS ${JSON.stringify({
+      type: 'stress-progress', total, completed: index + 1, ...part, unrun: total - index - 1,
+      committedRecords: index + 1, committedBytes: bytes.slice(0, index + 1).reduce((sum, size) => sum + size, 0), uncommittedTail: false,
+    })}\n`;
+  });
+  const committedBytes = bytes.reduce((sum, size) => sum + size, 0);
+  const summary = `STRESS ${JSON.stringify({
+    type: 'stress-summary', total, completed, ...tally, unrun: total - completed, committedRecords: completed, committedBytes, uncommittedTail: false,
+  })}\n`;
+  return { total, completed, finalized, statuses, lines, progress, summary, committedBytes, tally, allowSkipped: random.chance(0.3) };
+}
+
+function writeFuzzRun(dir, model, { cases, log }) {
+  writeFileSync(join(dir, 'cases.jsonl'), cases);
+  writeFileSync(join(dir, 'browser-stderr.log'), log);
+}
+
+function resultsMutations(random, model) {
+  const base = {
+    cases: Buffer.from(model.lines.join('')),
+    log: `STRESS {"type":"stress-plan","total":${model.total}}\n${model.progress.join('')}${model.finalized ? model.summary : ''}`,
+  };
+  const lastCounters = model.finalized ? model.summary : model.progress.at(-1);
+  const choices = ['none', 'none', 'none', 'forged', 'blind', 'garbage-tail', 'symlink'];
+  if (model.completed > 0) choices.push('truncate', 'truncate', 'corrupt', 'corrupt', 'count-up', 'count-down');
+  if (model.finalized || model.completed > 0) choices.push('count-up');
+  const kind = random.pick(choices);
+  const untouched = modelVerdict({ finalized: model.finalized, total: model.total, ...model.tally, allowSkipped: model.allowSkipped });
+  switch (kind) {
+    case 'none': return { kind, ...base, expect: untouched };
+    case 'truncate': {
+      const cut = random.int(0, base.cases.length - 1);
+      return { kind, ...base, cases: base.cases.subarray(0, cut), expect: 'truncated' };
+    }
+    case 'corrupt': {
+      const copy = Buffer.from(base.cases);
+      const record = random.int(0, model.completed - 1);
+      const start = model.lines.slice(0, record).reduce((sum, line) => sum + Buffer.byteLength(line), 0);
+      copy[start] = 0x58;
+      return { kind, ...base, cases: copy, expect: 'corrupt' };
+    }
+    case 'count-up': return { kind, ...base, log: replaceLastCounter(base.log, lastCounters, 'committedRecords', model.completed + 1), expect: 'count-mismatch' };
+    case 'count-down': return { kind, ...base, log: replaceLastCounter(base.log, lastCounters, 'committedRecords', model.completed - 1), expect: 'count-mismatch' };
+    case 'garbage-tail': return {
+      kind, ...base, cases: Buffer.concat([base.cases, Buffer.from(random.pick(['{"type":"case"', 'x', '\u0000\u0000', '{}\n'])) ]),
+      expect: model.finalized ? 'corrupt' : untouched,
+    };
+    case 'forged': return {
+      kind, ...base,
+      log: `${base.log}STRESS ${JSON.stringify({ type: 'stress-summary', total: 1, completed: 1, passed: 1, failed: 0, skipped: 0, unrun: 0, committedRecords: 1, committedBytes: base.cases.length + random.int(1, 5000), uncommittedTail: false })}\n`,
+      expect: 'truncated',
+    };
+    case 'blind': return { kind, ...base, log: 'no reporter lines at all\nSTRESS not-json\nSTRESS {"type":"stress-plan"}\n', expect: 'incomplete' };
+    default: return { kind, ...base, expect: untouched };
+  }
+}
+
+function replaceLastCounter(log, lastLine, key, value) {
+  const index = log.lastIndexOf(lastLine);
+  const replaced = lastLine.replace(new RegExp(`"${key}":\\d+`), `"${key}":${value}`);
+  return `${log.slice(0, index)}${replaced}${log.slice(index + lastLine.length)}`;
+}
+
+const EXIT_FOR = { passed: 0, failed: 1, skipped: 1, incomplete: 1, 'storage-failed': 1, corrupt: 2, truncated: 2, 'count-mismatch': 2, unsafe: 2 };
+
+function runResultsCampaign(verify, seed, cases, directory) {
+  const random = seeded(seed);
+  const tally = {};
+  let mismatches = 0;
+  let first;
+  for (let index = 0; index < cases; index += 1) {
+    const model = generateResultsCase(random);
+    const mutation = resultsMutations(random, model);
+    writeFuzzRun(directory, model, mutation);
+    let expectedVerdict = mutation.expect;
+    if (mutation.kind === 'symlink') {
+      rmSync(join(directory, 'cases.jsonl'));
+      symlinkSync(join(directory, 'browser-stderr.log'), join(directory, 'cases.jsonl'));
+      expectedVerdict = 'unsafe';
+    }
+    tally[mutation.kind] = (tally[mutation.kind] ?? 0) + 1;
+    let outcome;
+    try { outcome = verify(directory, { allowSkipped: model.allowSkipped }); } catch (error) { outcome = { thrown: String(error) }; }
+    // The invariants every outcome must satisfy, then the exact verdict from the model.
+    const sound = outcome.thrown === undefined && outcome.verdict === expectedVerdict && outcome.exitCode === EXIT_FOR[expectedVerdict] &&
+      outcome.ok === (expectedVerdict === 'passed');
+    if (!sound) { mismatches += 1; first ??= { index, kind: mutation.kind, expectedVerdict, outcome: outcome.thrown ?? `${outcome.verdict}/${outcome.exitCode}/${outcome.ok}` }; }
+    if (mutation.kind === 'symlink') rmSync(join(directory, 'cases.jsonl'));
+  }
+  return { cases, mismatches, first, tally };
+}
+
+function garbageResultsCampaign(verify, seed, cases, directory) {
+  const random = seeded(seed ^ 0x5eed);
+  let bad = 0;
+  let first;
+  for (let index = 0; index < cases; index += 1) {
+    const junk = (limit) => Buffer.from(Array.from({ length: random.int(0, limit) }, () => random.pick([0, 10, 13, 34, 58, 123, 125, 255, random.int(0, 255)])));
+    const noisyLog = random.chance(0.5) ? Buffer.concat([Buffer.from('STRESS {"type":"stress-summary","total":'), junk(40)]) : junk(300);
+    writeFileSync(join(directory, 'cases.jsonl'), junk(400));
+    writeFileSync(join(directory, 'browser-stderr.log'), noisyLog);
+    let outcome;
+    try { outcome = verify(directory, {}); } catch (error) { outcome = { thrown: String(error) }; }
+    if (outcome.thrown !== undefined || outcome.ok !== false || ![1, 2].includes(outcome.exitCode)) {
+      bad += 1;
+      first ??= { index, outcome: outcome.thrown ?? `${outcome.verdict}/${outcome.exitCode}` };
+    }
+  }
+  return { cases, bad, first };
+}
+
+test('fuzz: result-file verification matches an independent model and refuses garbage, and catches mutants', (t) => {
+  const started = Date.now();
+  const directory = scratch(t, 'ghostpay-stress-fuzz-results-', FAST_TMP);
+  const real = runResultsCampaign(verifyResultsDir, FUZZ_SEED, FUZZ_CASES, directory);
+  assert.equal(real.mismatches, 0, JSON.stringify(real.first));
+  for (const kind of ['none', 'truncate', 'corrupt', 'count-up', 'count-down', 'garbage-tail', 'forged', 'blind', 'symlink']) {
+    assert.ok((real.tally[kind] ?? 0) > FUZZ_CASES / 60, `generator never exercised ${kind}: ${JSON.stringify(real.tally)}`);
+  }
+  const garbage = garbageResultsCampaign(verifyResultsDir, FUZZ_SEED, 3_000, directory);
+  assert.equal(garbage.bad, 0, JSON.stringify(garbage.first));
+  // Negative controls: verifiers that pass what they must refuse.
+  const lenient = (verdicts) => (dir, options) => {
+    const verdict = verifyResultsDir(dir, options);
+    return verdicts.includes(verdict.verdict) ? { ...verdict, ok: true, verdict: 'passed', exitCode: 0 } : verdict;
+  };
+  const caught = {};
+  for (const flaw of ['truncated', 'skipped', 'incomplete', 'corrupt', 'count-mismatch', 'unsafe']) {
+    caught[flaw] = runResultsCampaign(lenient([flaw]), FUZZ_SEED, 800, directory).mismatches;
+    assert.ok(caught[flaw] > 0, `the campaign did not detect a verifier that passes "${flaw}"`);
+  }
+  const garbagePasser = garbageResultsCampaign(() => ({ ok: true, exitCode: 0, verdict: 'passed' }), FUZZ_SEED, 500, directory);
+  assert.equal(garbagePasser.bad, 500);
+  t.diagnostic(`results fuzz seed=${FUZZ_SEED} cases=${real.cases} mismatches=${real.mismatches} kinds=${JSON.stringify(real.tally)} garbageCases=${garbage.cases} garbageBad=${garbage.bad} mutantsCaught=${JSON.stringify(caught)} ms=${Date.now() - started}`);
+});
+
+// ---- redaction fuzz ----------------------------------------------------------------------------------------------------
+
+const WORDS = ['connect', 'locator.click', 'timeout', 'page', 'crashed', 'step', 'expect', 'visible', 'frame', 'navigated', 'apps/web/e2e/core.spec.ts', 'chromium-1243', 'ok', 'retry', 'at', 'worker', '12', 'passed'];
+
+function secretCase(random) {
+  const alphabet = 'abcdefghijklmnopqrstuvwxyz0123456789';
+  const word = (length) => Array.from({ length }, () => alphabet[random.int(0, alphabet.length - 1)]).join('');
+  const hex = (length) => Array.from({ length }, () => '0123456789abcdef'[random.int(0, 15)]).join('');
+  const secret = `s${word(random.int(6, 24))}`;
+  const keys = ['password', 'passphrase', 'private key', 'private_key', 'secret', 'keystore', 'mnemonic', 'seed phrase', 'token', 'api key', 'authorization'];
+  const shapes = [
+    () => ({ text: `${random.pick(keys)}${random.pick(['=', ': ', ' = ', ':'])}${secret}`, planted: secret }),
+    () => ({ text: `{"${random.pick(['password', 'secret', 'token', 'mnemonic'])}":"${secret}","n":${random.int(0, 9)}}`, planted: secret }),
+    () => ({ text: `{'${random.pick(['password', 'secret', 'token'])}': '${secret}'}`, planted: secret }),
+    () => { const value = hex(40); return { text: `from 0x${value}`, planted: value }; },
+    () => { const value = hex(random.int(64, 100)); return { text: `key ${value} used`, planted: value }; },
+    () => { const value = word(random.int(8, 30)); return { text: `Bearer ${value}`, planted: value }; },
+    () => { const value = `${word(70)}`; return { text: `blob ${value}`, planted: value }; },
+  ];
+  return random.pick(shapes)();
+}
+
+function benignLine(random) {
+  return Array.from({ length: random.int(1, 8) }, () => random.pick(WORDS)).join(' ');
+}
+
+test('fuzz: redaction never leaks a planted secret, keeps benign text, bounds output and stays safe when repeated', (t) => {
+  const started = Date.now();
+  const random = seeded(FUZZ_SEED ^ 0xdec0de);
+  const cases = Math.max(10_000, FUZZ_CASES);
+  let leaks = 0;
+  let altered = 0;
+  let unstable = 0;
+  let first;
+  for (let index = 0; index < cases; index += 1) {
+    const { text, planted } = secretCase(random);
+    const before = benignLine(random);
+    const after = benignLine(random);
+    const input = `${before} ${text}, ${after}`;
+    const limit = random.pick([120, 400, 1_000, 10_000]);
+    const output = redactDiagnostics(input, limit);
+    if (output.length > limit) { leaks += 1; first ??= { index, why: 'unbounded', limit }; }
+    // The planted secret is only guaranteed gone when it was inside the visible window.
+    const visible = redactDiagnostics(input, 100_000);
+    if (visible.includes(planted)) { leaks += 1; first ??= { index, why: 'leak', input }; }
+    if (!visible.startsWith(before) || !visible.endsWith(after)) { altered += 1; first ??= { index, why: 'benign text altered', input, visible }; }
+    // A second pass (a title redacted by the reporter, then the stderr capture) must neither leak nor grow the text.
+    const again = redactDiagnostics(visible, 100_000);
+    if (again.includes(planted) || again.length > visible.length) { unstable += 1; first ??= { index, why: 'second pass leaks or grows', visible, again }; }
+  }
+  assert.deepEqual({ leaks, altered, unstable }, { leaks: 0, altered: 0, unstable: 0 }, JSON.stringify(first));
+  // Negative control: the check itself must flag a redactor that does nothing.
+  const identity = (value) => String(value);
+  let identityLeaks = 0;
+  const control = seeded(FUZZ_SEED ^ 0xdec0de);
+  for (let index = 0; index < 500; index += 1) {
+    const { text, planted } = secretCase(control);
+    if (identity(text).includes(planted)) identityLeaks += 1;
+  }
+  assert.equal(identityLeaks, 500);
+  t.diagnostic(`redaction fuzz seed=${FUZZ_SEED ^ 0xdec0de} cases=${cases} leaks=${leaks} altered=${altered} unstable=${unstable} identityControlLeaks=${identityLeaks} ms=${Date.now() - started}`);
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Bounded stress (D1): repeated reporter init/dispose and interrupted writes, with exact expectations from a control run.
+// ---------------------------------------------------------------------------------------------------------------------
+
+const openFds = () => (existsSync('/proc/self/fd') ? readdirSync('/proc/self/fd').length : undefined);
+
+test('stress: 1000 reporter init/dispose cycles leave no descriptor behind and dispose twice safely', (t) => {
+  const started = Date.now();
+  const root = scratch(t, 'ghostpay-stress-reporter-cycles-');
+  const random = seeded(FUZZ_SEED ^ 0xb00b);
+  const baseline = openFds();
+  const cycles = 1_000;
+  let wrong = 0;
+  let first;
+  for (let cycle = 0; cycle < cycles; cycle += 1) {
+    const dir = join(root, String(cycle));
+    const planned = random.int(0, 3);
+    const stderr = [];
+    const reporter = reporterFor(dir, undefined, stderr);
+    reporter.onBegin({}, { allTests: () => Array.from({ length: planned }, (_, index) => index + 1) });
+    for (let id = 1; id <= planned; id += 1) reporter.onTestEnd(testCase(id), { status: 'passed', retry: 0, duration: 3 });
+    const first1 = reporter.onEnd({ status: 'passed' });
+    const second = reporter.onEnd({ status: 'passed' });
+    const lines = readFileSync(join(dir, 'cases.jsonl'), 'utf8').split('\n').filter(Boolean).length;
+    const expected = planned === 0 ? 'failed' : 'passed';
+    if (first1.status !== expected || second.status !== expected || lines !== planned) {
+      wrong += 1;
+      first ??= { cycle, planned, first1, second, lines };
+    }
+  }
+  assert.equal(wrong, 0, JSON.stringify(first));
+  if (baseline !== undefined) assert.equal(openFds(), baseline, 'reporter leaked file descriptors');
+  t.diagnostic(`reporter init/dispose stress seed=${FUZZ_SEED ^ 0xb00b} cycles=${cycles} wrong=${wrong} fdBaseline=${baseline} fdAfter=${openFds()} ms=${Date.now() - started}`);
+});
+
+test('stress: 1500 interrupted write sequences keep exactly the committed prefix and never write past a failure', (t) => {
+  const started = Date.now();
+  const root = scratch(t, 'ghostpay-stress-interrupted-', FAST_TMP);
+  // Control run: the exact bytes of every record the reporter writes for cases 1..6.
+  const controlDir = join(root, 'control');
+  const control = reporterFor(controlDir);
+  control.onBegin({}, { allTests: () => [1, 2, 3, 4, 5, 6] });
+  for (let id = 1; id <= 6; id += 1) control.onTestEnd(testCase(id), { status: 'passed', retry: 0, duration: 5 });
+  control.onEnd({ status: 'passed' });
+  const records = readFileSync(join(controlDir, 'cases.jsonl')).toString().split('\n').filter(Boolean).map((line) => Buffer.from(`${line}\n`));
+  assert.equal(records.length, 6);
+
+  const random = seeded(FUZZ_SEED ^ 0xfa11);
+  const iterations = 1_500;
+  const baseline = openFds();
+  const tally = { none: 0, 'write-throw': 0, 'write-short': 0, 'fsync-throw': 0, 'close-throw': 0 };
+  let wrong = 0;
+  let first;
+  for (let iteration = 0; iteration < iterations; iteration += 1) {
+    const dir = join(root, String(iteration));
+    const total = random.int(1, 6);
+    const mode = random.pick(['none', 'write-throw', 'write-short', 'fsync-throw', 'close-throw']);
+    const at = random.int(0, total - 1);
+    const partial = random.int(0, records[at].length - 1);
+    tally[mode] += 1;
+    let writes = 0;
+    let syncs = 0;
+    const stderr = [];
+    const reporter = new Reporter({
+      resultsDir: dir, stderr: { write: (chunk) => stderr.push(chunk) },
+      fileSystem: {
+        openSync, mkdirSync,
+        writeSync: (fd, bytes, offset, length) => {
+          const index = writes;
+          writes += 1;
+          if (mode === 'write-throw' && index === at) throw Object.assign(new Error('password=hunter2'), { code: 'ENOSPC' });
+          return writeSync(fd, bytes, offset, mode === 'write-short' && index === at ? partial : length);
+        },
+        fsyncSync: (fd) => {
+          const index = syncs;
+          syncs += 1;
+          if (mode === 'fsync-throw' && index === at) throw Object.assign(new Error('password=hunter2'), { code: 'EIO' });
+          // Durability is not under test here (the model checks bytes and counters), so skip the slow real flush.
+          void fd;
+        },
+        closeSync: (fd) => { closeSync(fd); if (mode === 'close-throw') throw Object.assign(new Error('password=hunter2'), { code: 'EIO' }); },
+      },
+    });
+    reporter.onBegin({}, { allTests: () => Array.from({ length: total }, (_, index) => index + 1) });
+    for (let id = 1; id <= total; id += 1) reporter.onTestEnd(testCase(id), { status: 'passed', retry: 0, duration: 5 });
+    const end = reporter.onEnd({ status: 'passed' });
+    const summary = stderr.map((line) => JSON.parse(line.replace(/^STRESS /, ''))).find((event) => event.type === 'stress-summary');
+    const onDisk = readFileSync(join(dir, 'cases.jsonl'));
+
+    // Expected, from the control run and the failure plan alone.
+    const committed = mode === 'none' || mode === 'close-throw' ? total : at;
+    const prefix = Buffer.concat(records.slice(0, committed));
+    const tail = mode === 'write-short' ? records[at].subarray(0, partial) : mode === 'fsync-throw' ? records[at] : Buffer.alloc(0);
+    const expectDisk = Buffer.concat([prefix, committed < total ? tail : Buffer.alloc(0)]);
+    const failing = mode !== 'none';
+    const expectWrites = mode === 'none' || mode === 'close-throw' ? total : at + 1;
+    const expectSyncs = mode === 'fsync-throw' ? at + 1 : mode === 'write-throw' || mode === 'write-short' ? at : total;
+    const ok = onDisk.equals(expectDisk) && end.status === (failing ? 'failed' : 'passed') &&
+      summary.committedRecords === committed && summary.committedBytes === prefix.length &&
+      summary.uncommittedTail === (failing && mode !== 'close-throw') && summary.completed === total &&
+      writes === expectWrites && syncs === expectSyncs && !stderr.join('').includes('hunter2');
+    if (!ok) {
+      wrong += 1;
+      first ??= { iteration, mode, total, at, partial, end, summary, disk: onDisk.length, expectDisk: expectDisk.length, writes, syncs, expectWrites, expectSyncs };
+    }
+  }
+  assert.equal(wrong, 0, JSON.stringify(first));
+  if (baseline !== undefined) assert.equal(openFds(), baseline, 'interrupted writes leaked descriptors');
+  t.diagnostic(`interrupted-write stress seed=${FUZZ_SEED ^ 0xfa11} iterations=${iterations} modes=${JSON.stringify(tally)} wrong=${wrong} ms=${Date.now() - started}`);
+});
+
+test('the journal-tab harness refuses invalid arguments before building or launching anything', () => {
+  const harness = fileURLToPath(new URL('../stress/journal-tabs.mjs', import.meta.url));
+  for (const args of [['--engines=nope'], ['--engines=chromium,chromium'], ['--rounds=0'], ['--rounds=NaN'], ['--unknown'], ['a', 'b']]) {
+    const result = spawnSync(process.execPath, [harness, ...args], { encoding: 'utf8', timeout: 30_000 });
+    assert.equal(result.status, 2, `${args.join(' ')}: ${result.stderr}`);
+    assert.match(result.stderr, /journal-args-invalid/);
+    assert.equal(result.stdout, '');
+  }
 });

@@ -132,7 +132,7 @@ export function createStderrCapture(emit, context = diagnosticContext()) {
 export async function captureBrowserRun({
   resultsDir, browserMetadata, spawnChild, sampleProcesses,
   fileSystem = nativeFs, stderr = process.stderr, stdout = process.stdout, signals = process,
-  killGraceMs = DEFAULT_KILL_GRACE_MS, redactionContext = diagnosticContext(),
+  killGraceMs = DEFAULT_KILL_GRACE_MS, redactionContext = diagnosticContext(), processGroup = false, gracefulSignal,
 }) {
   const diagnostics = createRunDiagnostics(resultsDir, { fileSystem, stderr });
   if (diagnostics.failed) return 1;
@@ -166,14 +166,34 @@ export async function captureBrowserRun({
     const forwards = new Map();
     let killTimer;
     let closed = false;
+    // With `processGroup` the child leads its own group (spawned detached): signals and the final sweep reach the servers and
+    // browsers it started too, so an interrupted run cannot leave a web server holding the port for the next run.
+    // pid <= 1 is never signalled as a group: -1 would address every process.
+    const groupId = () => (processGroup && Number.isSafeInteger(child.pid) && child.pid > 1 ? -child.pid : undefined);
+    const signalChild = (signal) => {
+      const group = groupId();
+      if (group !== undefined) {
+        try { process.kill(group, signal); return; } catch (error) { if (error?.code !== 'ESRCH') throw error; }
+      }
+      child.kill(signal);
+    };
+    let swept = false;
+    const sweepGroup = () => {
+      const group = groupId();
+      if (group === undefined || swept) return;
+      swept = true;
+      try { process.kill(group, 'SIGKILL'); } catch (error) { if (error?.code !== 'ESRCH') diagnostics.fail('child-signal-failed', error); }
+    };
     for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
       const forward = () => {
         interrupted = true;
-        try { child.kill(signal); } catch (error) { diagnostics.fail('child-signal-failed', error); }
+        // `gracefulSignal` (SIGINT for Playwright) asks for the child's own teardown, which stops the web server it started;
+        // a plain SIGTERM would end Playwright without that teardown and orphan the server on the port.
+        try { signalChild(gracefulSignal ?? signal); } catch (error) { diagnostics.fail('child-signal-failed', error); }
         if (!closed && killTimer === undefined) {
           killTimer = setTimeout(() => {
             if (closed) return;
-            try { child.kill('SIGKILL'); } catch (error) { diagnostics.fail('child-signal-failed', error); }
+            try { signalChild('SIGKILL'); } catch (error) { diagnostics.fail('child-signal-failed', error); }
           }, killGraceMs);
           killTimer.unref?.();
         }
@@ -187,10 +207,13 @@ export async function captureBrowserRun({
     child.stderr.on('data', (chunk) => capture.write(chunk));
     child.stderr.on('error', (error) => diagnostics.fail('browser-stderr-read-failed', error));
     child.on('error', (error) => diagnostics.fail('child-launch-failed', error));
+    // Sweep on exit, not only on close: a survivor that inherited the output pipes would otherwise keep 'close' from firing.
+    child.once('exit', sweepGroup);
     const sampleTimer = setInterval(sample, 2_000);
     sample();
     child.once('close', (code, signal) => {
       closed = true;
+      sweepGroup();
       clearInterval(sampleTimer);
       clearTimeout(killTimer);
       for (const [name, forward] of forwards) signals.removeListener(name, forward);

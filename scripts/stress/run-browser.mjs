@@ -88,6 +88,10 @@ async function main() {
   const childStatus = await captureBrowserRun({
     resultsDir,
     redactionContext: context,
+    // The child leads its own process group so an interrupt also stops the web server and browsers it started.
+    processGroup: process.platform !== 'win32',
+    // Playwright tears down its web server on SIGINT but not on SIGTERM/SIGHUP.
+    gracefulSignal: 'SIGINT',
     browserMetadata: function* () {
       for (const name of ['chromium', 'firefox', 'webkit']) {
         yield {
@@ -111,6 +115,7 @@ async function main() {
         cwd: root,
         env: { ...process.env, DEBUG: debug, GHOSTPAY_RESULTS_DIR: resultsDir },
         stdio: ['inherit', 'pipe', 'pipe'],
+        detached: process.platform !== 'win32',
       });
     },
   });
