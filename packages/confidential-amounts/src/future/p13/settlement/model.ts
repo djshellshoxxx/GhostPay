@@ -40,7 +40,8 @@ export const LIMITS = Object.freeze({
    * at the largest generation) seals under `registrySealedBytes`, so no transition can hit the byte cap; the byte cap
    * stays as a backstop. Asserted with the real sealer in registry.review-fixes.test.ts ("the worst-case document");
    * that test also pins the measured sizes (a bound entry is 459 canonical bytes, 460 with its comma; 2048 of them at
-   * generation 2^53 - 1 seal to 942,198 bytes) and that room for 100 more such entries remains.
+   * generation 2^53 - 1 seal to 942,198 bytes) and that room for 100 more such entries remains. A cancelled signing
+   * attempt (released, attempt kept, no tx) is 359 bytes, so the bound entry stays the largest of every phase.
    */
   registryEntries: 2048,
   registrySealedBytes: 1024 * 1024,
@@ -308,6 +309,9 @@ export interface RegistryEntryV1 {
   readonly chainId: number;
   readonly txHash: Word | null;
   readonly evidenceKeyDigest: Digest | null;
-  /** 32-char lowercase hex signing-attempt nonce; non-null exactly while `phase` is `signing`. */
+  /**
+   * 32-char lowercase hex signing-attempt nonce. Non-null only while `phase` is `signing`, or on a `released` entry
+   * without a tx (a cancelled attempt, kept so it is never pruned and a late hash lands in its review entry).
+   */
   readonly attempt: string | null;
 }

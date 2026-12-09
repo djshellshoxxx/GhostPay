@@ -23,6 +23,7 @@ const STM2 = `sha256:${'b2'.repeat(32)}`;
 const TX1 = `0x${'11'.repeat(32)}`;
 const TX2 = `0x${'22'.repeat(32)}`;
 const CHAIN = 11155111;
+const AT1 = 'a1'.repeat(16);
 /** The evidence keys the registry accepts: `digestOf({chainId, txHash})` of the recorded tx (R1-SEC-04). */
 const EV1 = ek(CHAIN, TX1);
 const EV2 = ek(CHAIN, TX2);
@@ -63,8 +64,14 @@ type Setup = Awaited<ReturnType<typeof setup>>;
 
 const reserve = (reg: SettlementRegistry, id = R1, inv = INV1, stm = STM1, chain = CHAIN) => reg.reserve(id, inv, stm, chain);
 
+/** The caller rule (spec section 6): reserve, then markSigning before the wallet is asked, then markSubmitted. */
+async function toSigning(reg: SettlementRegistry, id = R1, inv = INV1, stm = STM1, chain = CHAIN, attempt = AT1) {
+  await reserve(reg, id, inv, stm, chain);
+  return reg.markSigning(id, attempt);
+}
+
 async function toSubmitted({ reg }: Setup, id = R1, inv = INV1, tx = TX1) {
-  await reserve(reg, id, inv);
+  await toSigning(reg, id, inv);
   return reg.markSubmitted(id, tx);
 }
 
@@ -113,7 +120,7 @@ describe('namespace and key', () => {
   it('writes exactly one key and no plaintext id, tx hash or digest', async () => {
     const s = await setup();
     await toBound(s);
-    await reserve(s.reg, R2, INV2, STM2, 1);
+    await toSigning(s.reg, R2, INV2, STM2, 1);
     await s.reg.markSubmitted(R2, TX2);
     expect([...s.kv.raw.keys()]).toEqual([KEY]);
     expect(KEY).not.toContain(R1);
@@ -226,11 +233,11 @@ describe('abandon', () => {
 });
 
 describe('markSubmitted', () => {
-  it('moves locked to submitted with the hash, idempotently', async () => {
+  it('moves signing to submitted with the hash, clearing the attempt, idempotently', async () => {
     const s = await setup();
-    await reserve(s.reg);
+    await toSigning(s.reg);
     const e = await s.reg.markSubmitted(R1, TX1);
-    expect(e).toMatchObject({ phase: 'submitted', txHash: TX1, evidenceKeyDigest: null });
+    expect(e).toMatchObject({ phase: 'submitted', txHash: TX1, evidenceKeyDigest: null, attempt: null });
     const calls = s.kv.casCalls;
     expect(await s.reg.markSubmitted(R1, TX1)).toEqual(e);
     expect(s.kv.casCalls).toBe(calls);
@@ -276,28 +283,32 @@ describe('markSubmitted', () => {
   it('refuses a hash another entry already uses without writing', async () => {
     const s = await setup();
     await toSubmitted(s);
-    await reserve(s.reg, R2, INV2);
+    await toSigning(s.reg, R2, INV2);
     const calls = s.kv.casCalls;
     expect(await code(() => s.reg.markSubmitted(R2, TX1))).toBe('P13_RECORD_CONFLICT');
     expect(s.kv.casCalls).toBe(calls);
-    expect((await s.reg.get(R2))?.phase).toBe('locked');
+    expect((await s.reg.get(R2))?.phase).toBe('signing');
   });
 
   it('allows the same hash on different chains', async () => {
     const s = await setup();
     await toSubmitted(s);
-    await reserve(s.reg, R2, INV2, STM1, 1);
+    await toSigning(s.reg, R2, INV2, STM1, 1);
     expect((await s.reg.markSubmitted(R2, TX1)).phase).toBe('submitted');
   });
 
-  it('refuses a released entry resubmitted with its own hash, manual-review entries and unknown records', async () => {
+  it('refuses a released entry resubmitted with its own hash and unknown records; a review entry always conflicts', async () => {
     const s = await setup();
     await toSubmitted(s);
     await s.reg.release(R1, 'reverted', CHAIN, TX1);
     expect(await code(() => s.reg.markSubmitted(R1, TX1))).toBe('P13_TRANSITION');
     await toSubmitted(s, R2, INV2, TX2);
     await s.reg.markSubmitted(R2, TX1).catch(() => undefined);
-    expect(await code(() => s.reg.markSubmitted(R2, TX2))).toBe('P13_TRANSITION');
+    // the review entry holds TX2: its own hash again and another hash both conflict, whatever was stored first
+    const calls = s.kv.casCalls;
+    expect(await code(() => s.reg.markSubmitted(R2, TX2))).toBe('P13_RECORD_CONFLICT');
+    expect(await code(() => s.reg.markSubmitted(R2, TX1))).toBe('P13_RECORD_CONFLICT');
+    expect(s.kv.casCalls).toBe(calls);
     expect(await code(() => s.reg.markSubmitted(R3, TX2))).toBe('P13_TRANSITION');
   });
 
@@ -440,7 +451,7 @@ describe('flows', () => {
     const s = await setup();
     await toBound(s);
     await s.reg.release(R1, 'reverted', CHAIN, TX1);
-    await reserve(s.reg, R2, INV1, STM2);
+    await toSigning(s.reg, R2, INV1, STM2);
     await s.reg.markSubmitted(R2, TX2);
     await expect(s.reg.bindEvidence(R1, CHAIN, TX1, EV1)).rejects.toMatchObject({ code: 'P13_RECORD_CONFLICT' });
     expect((await s.reg.get(R1))?.phase).toBe('manual-review');
@@ -529,6 +540,14 @@ describe('storage integrity on read', () => {
     expect(await code(() => s.reg.list())).toBe('P13_RECORD_ROLLBACK');
     s.kv.raw.set(KEY, stored);
     expect((await s.reg.list()).length).toBe(1);
+  });
+
+  it('a same-generation replacement of another length is a rollback too', async () => {
+    const s = await setup();
+    await reserve(s.reg);
+    const longer = doc([entry(), entry({ recordId: R2, invoiceDigest: INV2 })], 1);
+    s.kv.raw.set(KEY, await sealDoc(s.sealer, longer));
+    expect(await code(() => s.reg.list())).toBe('P13_RECORD_ROLLBACK');
   });
 
   it('rollback is also seen on the CAS retry re-read', async () => {
@@ -770,11 +789,13 @@ describe('compare-and-set contention and lost acknowledgments', () => {
     const e = await reserve(reg);
     expect(e.phase).toBe('locked');
     expect(s.kv.casCalls).toBe(1);
+    await reg.markSigning(R1, AT1);
+    expect(s.kv.casCalls).toBe(2);
     // A transition survives the same fault.
     lose = true;
     await expect(reg.markSubmitted(R1, TX1)).rejects.toThrow('connection lost');
     expect((await reg.markSubmitted(R1, TX1)).phase).toBe('submitted');
-    expect(s.kv.casCalls).toBe(2);
+    expect(s.kv.casCalls).toBe(3);
   });
 
   it('a lost acknowledgment on the manual-review write still leaves the entry in review', async () => {
@@ -834,6 +855,14 @@ describe('compareWithRecord', () => {
       const want = table[phase].consistent.includes(state) ? 'consistent' : table[phase].behind.includes(state) ? 'record-behind' : 'manual-review';
       expect(compareWithRecord(e(phase), state), `${phase} vs ${state}`).toBe(want);
     }
+  });
+
+  it('a cancelled signing attempt (released, no tx, attempt kept) against an authorized record is record-behind (OD-5)', () => {
+    // P13 core has no authorized -> cancelled edge, so the record stays authorized after cancelSigning.
+    const tomb: RegistryEntryV1 = { ...e('released'), txHash: null, attempt: 'a1'.repeat(16) };
+    expect(compareWithRecord(tomb, 'authorized')).toBe('record-behind');
+    expect(compareWithRecord(tomb, 'cancelled')).toBe('consistent');
+    expect(compareWithRecord(tomb, 'verified')).toBe('manual-review');
   });
 
   it('spot checks the decisive rows', () => {

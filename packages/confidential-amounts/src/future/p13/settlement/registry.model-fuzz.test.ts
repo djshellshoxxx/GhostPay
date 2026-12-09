@@ -5,13 +5,22 @@
  *  lockstep: two registry objects on one kv, both read after every step, so each sees every generation;
  *  stale: three registry objects on one kv, each reads only when it acts (stale views between steps) with the rollback
  *         check active. Nothing is refreshed before a prune and pruned ids are reserved again, so an object that last saw
- *         an entry `locked` or `signing` regularly reads after another object abandoned (or cancelled), pruned and
- *         re-reserved it: that must never read as a rollback. The run counts those stale vanishes and reappearances.
+ *         an entry `locked` or abandoned (`released`, no tx, no attempt) regularly reads after another object pruned and
+ *         re-reserved it: that must never read as a rollback. Signing entries and cancelled tombstones (released, attempt
+ *         kept) are never pruned, so they are held strictly.
+ *         Honest counters: before every operation each object's last view of every entry is compared with the stored
+ *         document; a view that differs is counted as lenient (last seen `locked` or abandoned, no tx, no attempt) or
+ *         strict (anything else), and the run asserts both kinds were exercised and that no strict entry ever vanished.
+ *         The periodic REFRESH reads (every object lists) update the views and are counted the same way.
+ * Model rules (spec section 6, round 3): cancelSigning keeps the attempt on the released entry; markSubmitted writes
+ * `submitted` only from `signing`, moves `locked` and tx-less released entries to review (storing the hash when free),
+ * and always conflicts on a review entry; prune removes only released entries with neither tx nor attempt.
  * After every step, against a plain in-memory model written from the spec table (not from the implementation):
  *  I1 the result (value or error code) equals the model's, so no spurious P13_RECORD_ROLLBACK ever appears;
  *  I2 lockstep: both registries list exactly the model's entries (stale: checked every REFRESH steps);
  *  I3 the stored document (opened directly) satisfies the decode invariants: sorted unique ids, unique (chain, tx),
- *     no two locked/signing/submitted/bound entries share an invoice, phase/tx/evidence/attempt consistency;
+ *     no two locked/signing/submitted/bound entries share an invoice, phase/tx/evidence/attempt consistency (an attempt
+ *     only on signing, or on released without a tx);
  *  I4 the stored generation increases by exactly 1 on a write and is unchanged otherwise (including on any throw
  *     that the model says writes nothing);
  *  I5 no tx is bound twice and no plaintext id/tx/digest/attempt appears in the stored bytes.
@@ -77,7 +86,7 @@ class Model {
   #taken = (e: M, tx: string): boolean => [...this.map.values()].some((x) => x.recordId !== e.recordId && x.chainId === e.chainId && x.txHash === tx);
 
   #review(e: M, lateTx?: string): Verdict {
-    this.#set(e, { phase: 'manual-review', evidenceKeyDigest: null, ...(lateTx !== undefined ? { txHash: lateTx } : {}) });
+    this.#set(e, { phase: 'manual-review', evidenceKeyDigest: null, attempt: null, ...(lateTx !== undefined ? { txHash: lateTx } : {}) });
     return this.#finish(wrote('P13_RECORD_CONFLICT'));
   }
 
@@ -109,10 +118,11 @@ class Model {
 
   cancelSigning(id: string, attempt: string): Verdict {
     const e = this.map.get(id);
-    if (e && e.phase === 'released' && e.txHash === null) return OK;
+    // A cancelled attempt (released, attempt kept) repeats idempotently; an abandoned entry has no attempt to repeat.
+    if (e && e.phase === 'released' && e.attempt !== null) return e.attempt === attempt ? OK : refuse('P13_RECORD_CONFLICT');
     if (!e || e.phase !== 'signing') return refuse('P13_TRANSITION');
     if (e.attempt !== attempt) return refuse('P13_RECORD_CONFLICT');
-    this.#set(e, { phase: 'released', attempt: null });
+    this.#set(e, { phase: 'released' });
     return this.#finish(wrote());
   }
 
@@ -120,17 +130,17 @@ class Model {
     const e = this.map.get(id);
     if (!e) return refuse('P13_TRANSITION');
     if (e.phase === 'manual-review') {
-      if (e.txHash === tx) return refuse('P13_TRANSITION');
-      // Another tx stays; a tx the entry never held is stored unless another entry has it.
+      // Always a conflict; the hash is stored only when the entry holds none and nobody else has it (a repeat writes nothing).
       if (e.txHash !== null || this.#taken(e, tx)) return refuse('P13_RECORD_CONFLICT');
       return this.#review(e, tx);
     }
-    if (e.phase === 'locked' || e.phase === 'signing') {
+    if (e.phase === 'signing') {
       if (this.#taken(e, tx)) return refuse('P13_RECORD_CONFLICT');
       this.#set(e, { phase: 'submitted', txHash: tx, attempt: null });
       return this.#finish(wrote());
     }
     if (e.txHash === tx) return e.phase === 'released' ? refuse('P13_TRANSITION') : OK;
+    // locked (no signing attempt recorded) and tx-less released entries keep a free hash in review; others keep their own tx.
     return this.#review(e, e.txHash === null && !this.#taken(e, tx) ? tx : undefined);
   }
 
@@ -163,12 +173,12 @@ class Model {
   }
 
   prune(ids: readonly string[]): Verdict {
-    // Unknown ids are ignored (already pruned); every known one must be released without a tx.
+    // Unknown ids are ignored (already pruned); every known one must be released with neither a tx nor an attempt.
     const known = ids.flatMap((id) => {
       const e = this.map.get(id);
       return e === undefined ? [] : [e];
     });
-    if (known.some((e) => e.phase !== 'released' || e.txHash !== null)) return refuse('P13_TRANSITION');
+    if (known.some((e) => e.phase !== 'released' || e.txHash !== null || e.attempt !== null)) return refuse('P13_TRANSITION');
     if (known.length === 0) return OK;
     for (const e of known) this.map.delete(e.recordId);
     return this.#finish(wrote());
@@ -205,7 +215,8 @@ function assertInvariants(entries: readonly RegistryEntryV1[], where: string): v
     if (e.phase === 'submitted' || e.phase === 'bound') expect(e.txHash, where).not.toBeNull();
     if (e.phase === 'bound') expect(e.evidenceKeyDigest, where).toBe(ek(e.chainId, e.txHash as string));
     if (e.phase !== 'bound') expect(e.evidenceKeyDigest, where).toBeNull();
-    expect(e.attempt === null, where).toBe(e.phase !== 'signing');
+    if (e.phase === 'signing') expect(e.attempt, where).not.toBeNull();
+    if (e.attempt !== null) expect((e.phase === 'signing' || e.phase === 'released') && e.txHash === null, `${where}: attempt on ${e.phase}`).toBe(true);
   }
   const bound = entries.filter((e) => e.phase === 'bound').map((e) => `${String(e.chainId)}:${String(e.txHash)}`);
   expect(new Set(bound).size, `${where}: tx bound twice`).toBe(bound.length);
@@ -223,15 +234,15 @@ async function runFuzz(seed: number, mode: Mode): Promise<void> {
   let regs: SettlementRegistry[] = [];
   let model = new Model();
   let pruned = new Set<string>();
-  // What each object last saw (the ids of the document it read or wrote last), to count stale vanishes and reappearances.
-  let views: Set<string>[] = [];
+  // What each object last saw (the entries of the document it read or wrote last), to classify stale reads honestly.
+  let views: Map<string, M>[] = [];
   let lastGen = 0;
   const fresh = (): void => {
     kv = createMemoryKv();
     regs = Array.from({ length: objects }, () => createSettlementRegistry({ kv, sealer, namespace: NS }));
     model = new Model();
     pruned = new Set();
-    views = regs.map(() => new Set<string>());
+    views = regs.map(() => new Map<string, M>());
     lastGen = 0;
   };
   const trace: string[] = [];
@@ -240,9 +251,25 @@ async function runFuzz(seed: number, mode: Mode): Promise<void> {
   let writes = 0;
   let refusals = 0;
   let prunes = 0;
-  let staleVanishes = 0;
-  let staleReappearances = 0;
+  let lenientVanishes = 0;
+  let strictVanishes = 0;
+  let lenientReappearances = 0;
+  let lenientStaleReads = 0;
+  let strictStaleReads = 0;
   fresh();
+
+  const snapshot = (): Map<string, M> => new Map(model.sorted().map((e) => [e.recordId, e]));
+  // Spec: only an entry last seen locked or released with neither a tx nor an attempt is held leniently.
+  const lenient = (e: M): boolean => e.txHash === null && e.attempt === null && (e.phase === 'locked' || e.phase === 'released');
+  const sameEntry = (a: M, b: M | undefined): boolean => b !== undefined && JSON.stringify(a) === JSON.stringify(b);
+  /** Counts how each object's stale view of each entry differs from the stored document it is about to read. */
+  const classifyStale = (obj: number): void => {
+    for (const [vid, seenEntry] of views[obj] ?? []) {
+      if (sameEntry(seenEntry, model.map.get(vid))) continue;
+      if (lenient(seenEntry)) lenientStaleReads++;
+      else strictStaleReads++;
+    }
+  };
 
   const compareAll = async (where: string): Promise<void> => {
     const want = model.sorted();
@@ -253,7 +280,8 @@ async function runFuzz(seed: number, mode: Mode): Promise<void> {
     if (step % EPOCH === 0 && step > 0) fresh();
     const who = Math.floor(rnd() * regs.length);
     const reg = regs[who] as SettlementRegistry;
-    const stale = (pid: string): boolean => views.some((v, o) => o !== who && v.has(pid));
+    const staleLenient = (pid: string): boolean => views.some((v, o) => o !== who && v.has(pid) && lenient(v.get(pid) as M));
+    const staleStrict = (pid: string): boolean => views.some((v, o) => o !== who && v.has(pid) && !lenient(v.get(pid) as M));
     const id = pick(IDS);
     const r = rnd();
     const tag = (s: string): string => `#${String(step)} ${s}`;
@@ -268,7 +296,7 @@ async function runFuzz(seed: number, mode: Mode): Promise<void> {
       name = 'reserve';
       trace.push(tag(`reserve ${rid.slice(-1)} inv${INVS.indexOf(inv)} stm${STMS.indexOf(stm)} c${chain}`));
       expected = model.reserve(rid, inv, stm, chain);
-      if (expected.wrote && pruned.has(rid) && stale(rid)) staleReappearances++;
+      if (expected.wrote && pruned.has(rid) && staleLenient(rid)) lenientReappearances++;
       run = () => reg.reserve(rid, inv, stm, chain);
     } else if (r < 0.26) {
       name = 'abandon';
@@ -311,7 +339,7 @@ async function runFuzz(seed: number, mode: Mode): Promise<void> {
       run = () => reg.release(id, reason, chain, tx);
     } else if (r < 0.93) {
       // Prune what the model says is prunable, with an occasional unprunable or unknown id mixed in.
-      const prunable = [...model.map.values()].filter((e) => e.phase === 'released' && e.txHash === null).map((e) => e.recordId);
+      const prunable = [...model.map.values()].filter((e) => e.phase === 'released' && e.txHash === null && e.attempt === null).map((e) => e.recordId);
       const ids = new Set<string>();
       if (prunable.length > 0) for (let k = 0; k < 1 + Math.floor(rnd() * 3); k++) ids.add(pick(prunable));
       if (rnd() < 0.25) ids.add(id);
@@ -324,7 +352,8 @@ async function runFuzz(seed: number, mode: Mode): Promise<void> {
       if (expected.wrote) {
         for (const x of removing) {
           pruned.add(x);
-          if (stale(x)) staleVanishes++;
+          if (staleLenient(x)) lenientVanishes++;
+          if (staleStrict(x)) strictVanishes++;
         }
         prunes++;
       }
@@ -342,6 +371,7 @@ async function runFuzz(seed: number, mode: Mode): Promise<void> {
 
     let actual = 'ok';
     let thrown: unknown;
+    if (mode === 'stale') classifyStale(who);
     try {
       await run();
     } catch (e) {
@@ -355,7 +385,7 @@ async function runFuzz(seed: number, mode: Mode): Promise<void> {
       for (const secret of [id, ...TXS, ...INVS, ...STMS, ...JUNK, ...ATTEMPTS]) expect((thrown as P13Error).message, where).not.toContain(secret);
     }
 
-    views[who] = new Set(model.map.keys());
+    views[who] = snapshot();
     const stored = await readStored(sealer, kv);
     const generation = stored?.generation ?? 0;
     expect(generation, where).toBe(model.generation);
@@ -374,7 +404,11 @@ async function runFuzz(seed: number, mode: Mode): Promise<void> {
     for (const e of want) seen.add(e.phase);
     // Lockstep: every registry object sees every generation. Stale: objects only see what they read when they act, and are
     // compared with the model every REFRESH steps (a read that is stale but legitimate must never be refused).
-    if (mode === 'lockstep' || step % REFRESH === REFRESH - 1) await compareAll(where);
+    if (mode === 'lockstep' || step % REFRESH === REFRESH - 1) {
+      if (mode === 'stale') for (const o of regs.keys()) classifyStale(o);
+      await compareAll(where);
+      views = regs.map(() => snapshot());
+    }
   }
 
   for (const phase of ['locked', 'signing', 'submitted', 'bound', 'released', 'manual-review'] as const) expect(seen.has(phase), `phase ${phase} never reached`).toBe(true);
@@ -383,8 +417,11 @@ async function runFuzz(seed: number, mode: Mode): Promise<void> {
   }
   expect(prunes).toBeGreaterThan(5);
   if (mode === 'stale') {
-    expect(staleVanishes, 'stale objects never saw a pruned entry vanish').toBeGreaterThan(5);
-    expect(staleReappearances, 'stale objects never saw a pruned id reserved again').toBeGreaterThan(0);
+    expect(lenientVanishes, 'stale objects never saw an abandoned entry vanish').toBeGreaterThan(5);
+    expect(strictVanishes, 'an entry held strictly (signing, tombstone, tx) vanished').toBe(0);
+    expect(lenientReappearances, 'stale objects never saw an abandoned id reserved again').toBeGreaterThan(0);
+    expect(lenientStaleReads, 'no stale read of a lenient entry was exercised').toBeGreaterThan(20);
+    expect(strictStaleReads, 'no stale read of a strict entry (signing, tombstone, tx, review) was exercised').toBeGreaterThan(20);
   }
   expect(writes).toBeGreaterThan(100);
   expect(refusals).toBeGreaterThan(100);

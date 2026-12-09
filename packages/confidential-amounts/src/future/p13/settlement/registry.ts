@@ -5,6 +5,19 @@
  * makes multi-entry updates atomic. This is local integrity only, not protocol replay protection. Dormant library code:
  * nothing here signs, submits or contacts a network. A document that fails to open, decode or validate is refused and
  * never repaired silently.
+ *
+ * What the registry does and does not promise about a broadcast hash:
+ *  - the first hash reported for an entry is kept: an entry holds one tx, and a hash another entry already holds on the
+ *    same chain is not stored twice;
+ *  - `markSubmitted` writes `submitted` only for an entry in `signing` (or idempotently for one that holds the same hash).
+ *    Every other entry it reaches is moved to `manual-review` (storing the hash when the entry holds none and no other
+ *    entry holds it) and the call ends in `P13_RECORD_CONFLICT`; an entry already in review gets no write and the same
+ *    conflict;
+ *  - a cancelled signing attempt stays in the document as a released entry that keeps its `attempt` and holds no tx (a
+ *    tombstone), so it is never pruned and a late hash for it lands in its own review entry.
+ * Caller rule: call `markSigning` before the wallet is asked to sign. Record ids are random 128-bit values and are never
+ * reused for another invoice; a record id reused after the prune of an abandoned entry is caught by `markSubmitted`
+ * (that entry is `locked`, so it goes to `manual-review`), but a reused id that is already `signing` is not.
  */
 import { canonicalize, parseStrictJson } from '@ghostpay/invoice-schema';
 import { assertDigest, type Digest } from '../asset.js';
@@ -31,11 +44,14 @@ const ROLLBACK = 'P13_RECORD_ROLLBACK' as const;
 /**
  * Single-write phase changes the operations perform. For an entry the reader holds strictly (see {@link checkDescends})
  * a newer document must be reachable from its last seen phase through these (transitively); anything else is a rollback
- * replayed past the old head (spec section 6). The `locked` and `signing` rows document the writes; no reader checks
- * them, because an entry last seen without a tx in those phases is not held strictly.
+ * replayed past the old head (spec section 6). Which rows a reader checks: every row except `locked` (an entry last
+ * seen `locked` without a tx or attempt is lenient) and, for `released`, only when the entry last seen there held a tx or
+ * an attempt (a cancelled tombstone); an abandoned `released` entry (no tx, no attempt) is lenient too. `signing ->
+ * released` is `cancelSigning` (the attempt is kept). `locked -> manual-review` is a `markSubmitted` that found no
+ * recorded signing attempt.
  */
 const STEPS: Readonly<Record<RegistryPhase, readonly RegistryPhase[]>> = {
-  locked: ['signing', 'submitted', 'released'],
+  locked: ['signing', 'released', 'manual-review'],
   signing: ['submitted', 'released'],
   submitted: ['bound', 'released', 'manual-review'],
   bound: ['submitted', 'released', 'manual-review'],
@@ -70,50 +86,66 @@ export interface SettlementRegistryDeps {
 
 /** Local settlement registry. Every operation is async and returns frozen entries. */
 export interface SettlementRegistry {
-  /** New `locked` entry; idempotent for identical data; another live entry for the invoice or a different record -> conflict. */
+  /**
+   * New `locked` entry (writes). Idempotent for identical data, with no write and without resetting the entry's phase;
+   * another live entry for the invoice, or the same record id with other data -> `P13_RECORD_CONFLICT`; a full document
+   * -> `P13_RECORD_LIMIT`. Record ids must be random 128-bit values and never reused for another invoice.
+   */
   reserve(recordId: string, invoiceDigest: Digest, statementDigest: Digest, chainId: number): Promise<RegistryEntryV1>;
-  /** `locked -> released` (nothing was signed). A `signing` entry cannot be abandoned (`P13_TRANSITION`). */
+  /** `locked -> released` (writes; nothing was signed). Idempotent without a write once released without a tx; a `signing` entry -> `P13_TRANSITION`. */
   abandon(recordId: string): Promise<RegistryEntryV1>;
   /**
-   * `locked -> signing`, called before the wallet is asked to sign. `attempt` is a caller-chosen 32-char lowercase hex
-   * nonce stored in the entry; idempotent for the same attempt, another attempt -> `P13_RECORD_CONFLICT`.
+   * `locked -> signing` (writes), called before the wallet is asked to sign. `attempt` is a caller-chosen 32-char lowercase
+   * hex nonce stored in the entry; idempotent without a write for the same attempt, another attempt ->
+   * `P13_RECORD_CONFLICT`; any other phase -> `P13_TRANSITION`.
    */
   markSigning(recordId: string, attempt: string): Promise<RegistryEntryV1>;
   /**
-   * `signing -> released` with the matching attempt, for a wallet that refused definitively; idempotent once the entry
-   * is released without a tx. Any other phase -> `P13_TRANSITION`; another attempt -> `P13_RECORD_CONFLICT`.
+   * `signing -> released` with the matching attempt (writes), for a wallet that refused definitively. The attempt is kept
+   * on the released entry (a tombstone: released, no tx, attempt non-null), which `prune` never removes. Repeating it with
+   * the same attempt on that entry returns it without a write; another attempt on a signing or cancelled entry ->
+   * `P13_RECORD_CONFLICT`; any other entry (abandoned, holding a tx, any other phase) -> `P13_TRANSITION`.
    */
   cancelSigning(recordId: string, attempt: string): Promise<RegistryEntryV1>;
   /**
-   * `locked|signing -> submitted`. Any other phase cannot move to `submitted` and the call ends in `P13_RECORD_CONFLICT`
-   * after moving the entry to `manual-review`, so a broadcast hash is never lost:
-   *  - a released entry that never held a tx (abandoned or cancelled, then the hash arrived) stores the late `txHash`
-   *    (and keeps its `chainId`) in its review entry, unless another entry already holds that hash on the chain;
-   *  - a `manual-review` entry without a tx stores the late hash the same way (and conflicts);
-   *  - an entry that holds a different tx (`submitted`, `bound`, `released`, `manual-review`) keeps its own tx, the
-   *    new hash is not stored (an entry holds one), and the call conflicts;
-   *  - the same hash again: idempotent for `submitted`/`bound`, `P13_TRANSITION` for `released` or `manual-review`.
-   * The signing attempt is readable, so it guards against mistakes, not against another tab: a late hash after another tab
-   * cancelled the attempt and reserved the invoice again lands in the old entry's review, never in the new reservation.
+   * Records the broadcast hash. Writes happen as follows:
+   *  - `signing` -> `submitted` with the hash (clears the attempt), unless another entry holds `(chainId, txHash)`:
+   *    `P13_RECORD_CONFLICT`, no write;
+   *  - `locked` (`markSigning` was never called, or the entry is another reservation that reuses a pruned record id) and
+   *    `released` without a tx (abandoned, or a cancelled attempt): the entry moves to `manual-review` storing the hash
+   *    (and keeping its `chainId`) unless another entry already holds that hash, then `P13_RECORD_CONFLICT`;
+   *  - `submitted`, `bound` or `released` holding another tx: the entry moves to `manual-review` and keeps its own tx (an
+   *    entry holds one; the new hash is not stored), then `P13_RECORD_CONFLICT`;
+   *  - `manual-review`: always `P13_RECORD_CONFLICT`. It stores the hash only when the entry holds none and no other
+   *    entry holds it; the same hash again (a lost-acknowledgment retry) or another hash writes nothing.
+   * No write: the same hash on `submitted` or `bound` is idempotent; on `released` it is `P13_TRANSITION` (the tx was
+   * reverted); an unknown record id is `P13_TRANSITION`.
+   * The signing attempt is readable, so it guards against mistakes, not against another tab. The registry keeps the first
+   * hash reported for an entry, it cannot prove a hash is the one the wallet broadcast.
    */
   markSubmitted(recordId: string, txHash: string): Promise<RegistryEntryV1>;
   /**
    * `submitted -> bound` for the recorded `(chainId, txHash)` only, with `evidenceKeyDigest` equal to
-   * `evidenceKeyDigest(chainId, txHash)` (else `P13_RECORD_CONFLICT`).
+   * `evidenceKeyDigest(chainId, txHash)` (else `P13_RECORD_CONFLICT`). Writes for `submitted -> bound`, for `released ->
+   * bound` (a reverted tx re-included), and `released -> manual-review` when the invoice is held elsewhere (then
+   * `P13_RECORD_CONFLICT`); idempotent without a write for `bound`; `locked`, `signing`, `manual-review` -> `P13_TRANSITION`.
    */
   bindEvidence(recordId: string, chainId: number, txHash: string, evidenceKeyDigest: Digest): Promise<RegistryEntryV1>;
   /**
-   * `reorged`: `bound -> submitted`; `reverted`: `submitted|bound -> released`. For an entry that holds a tx,
-   * `chainId` and `txHash` must equal the recorded ones (`P13_RECORD_CONFLICT`, entry unchanged). RPC-trusted: the
-   * caller's RPC chain view drives this, and the registry cannot check it against the chain.
+   * `reorged`: `bound -> submitted`; `reverted`: `submitted|bound -> released` (both write). For an entry that holds a tx,
+   * `chainId` and `txHash` must equal the recorded ones (`P13_RECORD_CONFLICT`, entry unchanged). Repeats are idempotent
+   * without a write. RPC-trusted: the caller's RPC chain view drives this, and the registry cannot check it against the
+   * chain.
    */
   release(recordId: string, reason: ReleaseReason, chainId: number, txHash: string): Promise<RegistryEntryV1>;
   /**
-   * Removes released entries that never held a tx (never broadcast) and returns the ones it removed. Unknown record ids
-   * are ignored (already pruned), so a repeat after a lost acknowledgment succeeds and returns nothing. Any known entry
-   * that is not such a released entry -> `P13_TRANSITION` and nothing is removed. Entries that held a tx are never
-   * pruned (their hash stays on record), so the entry cap is a lifetime bound for those. A record id may be reserved
-   * again after its prune; readers that last saw it without a tx accept that (see the descent rule).
+   * Removes released entries that never held a tx and never held a signing attempt (abandoned before signing) and returns
+   * the ones it removed (one write). Unknown record ids are ignored (already pruned), so a repeat after a lost
+   * acknowledgment succeeds, writes nothing and returns nothing. Any known entry that is not such a released entry,
+   * including a cancelled signing attempt (a late hash may still arrive for it), -> `P13_TRANSITION` and nothing is
+   * removed. Entries that held a tx or a signing attempt are never pruned, so the entry cap is a lifetime bound for both.
+   * A record id may be reserved again after its prune; readers that last saw it abandoned accept that (see the descent
+   * rule).
    */
   prune(recordIds: readonly string[]): Promise<readonly RegistryEntryV1[]>;
   get(recordId: string): Promise<RegistryEntryV1 | undefined>;
@@ -180,7 +212,10 @@ function decodeEntry(v: unknown): RegistryEntryV1 {
   // `released` and `manual-review` may lack a tx (abandoned, cancelled, or abandoned then reported with a late hash).
   check((entry.phase !== 'locked' && entry.phase !== 'signing') || entry.txHash === null, BAD, 'unsent entry has a tx');
   check((entry.phase !== 'submitted' && entry.phase !== 'bound') || entry.txHash !== null, BAD, 'submitted entry lacks a tx');
-  check(entry.phase === 'signing' ? attempt !== null : attempt === null, BAD, 'attempt does not match the phase');
+  // An attempt is held only while signing, or by a released entry without a tx (a cancelled attempt, the tombstone);
+  // every write that leaves those states clears it.
+  check(entry.phase !== 'signing' || attempt !== null, BAD, 'signing entry lacks its attempt');
+  check(attempt === null || ((entry.phase === 'signing' || entry.phase === 'released') && entry.txHash === null), BAD, 'attempt does not match the entry');
   check(entry.phase === 'bound' || entry.evidenceKeyDigest === null, BAD, 'evidence on an unbound entry');
   check(
     entry.phase !== 'bound' || (entry.txHash !== null && entry.evidenceKeyDigest === evidenceKeyDigest(entry.chainId, entry.txHash)),
@@ -213,22 +248,25 @@ function checkInvariants(entries: readonly RegistryEntryV1[]): void {
 }
 
 /**
- * An entry last seen `locked`, `signing` or `released` with no tx is released-or-releasable by any other writer
- * (abandon, cancelSigning), may then be pruned, and its record id may be reserved again (by chance of the id, or by the
- * same caller), so a reader that only saw it in such a state requires nothing of it: it may vanish, come back with other
- * digests, another chain or any phase. Every other entry is held strictly.
+ * An entry last seen `locked` or `released` with neither a tx nor a signing attempt was never signed: another writer may
+ * have abandoned it, pruned it and reserved its record id again (by chance of the id, or by the same caller), so a reader
+ * that only saw it in such a state requires nothing of it: it may vanish, come back with other digests, another chain or
+ * any phase. Every other entry is held strictly: a `signing` entry and a cancelled tombstone (released, attempt kept) can
+ * never be pruned, because a late hash may still arrive for them.
  */
 function mayHaveBeenReleased(p: RegistryEntryV1): boolean {
-  return p.txHash === null && (p.phase === 'locked' || p.phase === 'signing' || p.phase === 'released');
+  return p.txHash === null && p.attempt === null && (p.phase === 'locked' || p.phase === 'released');
 }
 
 /**
- * A newer document must follow from the last one this object saw by legitimate writes. Entries last seen without a tx
- * in `locked`, `signing` or `released` ({@link mayHaveBeenReleased}) are not checked. Every other entry (it held a tx,
- * is `submitted` or `bound`, or is in `manual-review`) must not vanish, nothing it binds to changes (chain, invoice,
- * statement), a recorded tx never changes or disappears, and phases only move along the allowed steps. A `manual-review`
- * entry without a tx may gain the late tx a broadcaster reported. A fresh object has seen nothing and cannot check (spec
- * section 6). Records that held a tx are never pruned, so the strict part cannot be hit by a legitimate prune.
+ * A newer document must follow from the last one this object saw by legitimate writes. Entries last seen without a tx or
+ * attempt in `locked` or `released` ({@link mayHaveBeenReleased}) are not checked. Every other entry (it held a tx or a
+ * signing attempt, is `signing`, `submitted` or `bound`, or is in `manual-review`) must not vanish, nothing it binds to
+ * changes (chain, invoice, statement), a recorded tx never changes or disappears, phases only move along the allowed
+ * steps, and a signing attempt only stays the same (`signing` or the released tombstone) or is cleared by a phase that
+ * leaves signing (`submitted`, `manual-review`, ...). A `manual-review` entry without a tx may gain the late tx a
+ * broadcaster reported. A fresh object has seen nothing and cannot check (spec section 6). Records that held a tx or an
+ * attempt are never pruned, so the strict part cannot be hit by a legitimate prune.
  */
 function checkDescends(seen: readonly RegistryEntryV1[], next: readonly RegistryEntryV1[]): void {
   const byId = new Map(next.map((e) => [e.recordId, e]));
@@ -243,6 +281,9 @@ function checkDescends(seen: readonly RegistryEntryV1[], next: readonly Registry
     );
     check(REACH[p.phase].has(n.phase), ROLLBACK, 'registry entry moved backwards');
     check(p.txHash === null || n.txHash === p.txHash, ROLLBACK, 'registry entry tx changed');
+    // Only `signing` and `released` can carry an attempt (decode invariant), and then it is the one last seen.
+    check(p.attempt === null || n.attempt === null || n.attempt === p.attempt, ROLLBACK, 'registry entry attempt changed');
+    check(p.attempt === null || n.attempt !== null || (n.phase !== 'signing' && n.phase !== 'released'), ROLLBACK, 'registry entry attempt cleared');
   }
 }
 
@@ -385,7 +426,7 @@ export function createSettlementRegistry(deps: SettlementRegistryDeps): Settleme
 
   /** Writes `manual-review` (and the late `txHash`, when given), then fails with a conflict. */
   const toReview = (entries: readonly RegistryEntryV1[], e: RegistryEntryV1, txHash?: string): Outcome => ({
-    ...change(entries, e, { phase: 'manual-review', evidenceKeyDigest: null, ...(txHash !== undefined ? { txHash } : {}) }),
+    ...change(entries, e, { phase: 'manual-review', evidenceKeyDigest: null, attempt: null, ...(txHash !== undefined ? { txHash } : {}) }),
     conflict: true,
   });
 
@@ -452,11 +493,14 @@ export function createSettlementRegistry(deps: SettlementRegistryDeps): Settleme
       const attempt = validAttempt(attemptNonce);
       return mutate((entries) => {
         const e = required(entries, id);
-        // A repeat after the release landed (crash or lost acknowledgment) converges, like a repeated abandon.
-        if (e.phase === 'released' && e.txHash === null) return { result: e };
+        // A repeat after the release landed (crash or lost acknowledgment) converges. The cancelled attempt is kept on the
+        // released entry; a released entry without an attempt was abandoned, so there is nothing to repeat.
+        if (e.phase === 'released' && e.attempt !== null) {
+          return e.attempt === attempt ? { result: e } : conflict('entry was cancelled under another attempt');
+        }
         check(e.phase === 'signing', 'P13_TRANSITION', 'entry is not signing');
         check(e.attempt === attempt, 'P13_RECORD_CONFLICT', 'entry is signing under another attempt');
-        return change(entries, e, { phase: 'released', attempt: null });
+        return change(entries, e, { phase: 'released' });
       });
     },
 
@@ -466,12 +510,12 @@ export function createSettlementRegistry(deps: SettlementRegistryDeps): Settleme
       return mutate((entries) => {
         const e = required(entries, id);
         if (e.phase === 'manual-review') {
-          if (e.txHash === tx) return transition('entry needs manual review');
-          // Another tx stays on record (the entry holds only one); a hash it never held is stored when nobody else holds it.
+          // Never a write that reports success: the same hash again (a lost-acknowledgment retry) or another hash conflicts
+          // exactly as the first call did. The hash is stored only when the entry holds none and nobody else holds it.
           if (e.txHash !== null || txTaken(entries, id, e.chainId, tx)) return conflict('entry needs manual review');
           return toReview(entries, e, tx);
         }
-        if (e.phase === 'locked' || e.phase === 'signing') {
+        if (e.phase === 'signing') {
           check(!txTaken(entries, id, e.chainId, tx), 'P13_RECORD_CONFLICT', 'transaction already recorded');
           return change(entries, e, { phase: 'submitted', txHash: tx, attempt: null });
         }
@@ -479,7 +523,9 @@ export function createSettlementRegistry(deps: SettlementRegistryDeps): Settleme
           check(e.phase !== 'released', 'P13_TRANSITION', 'transaction was released');
           return { result: e };
         }
-        // A released entry without a tx (abandoned or cancelled, then the broadcast hash arrived) keeps that hash in review.
+        // A `locked` entry (no signing attempt was recorded, or another reservation reuses a pruned record id) and a released
+        // entry without a tx (abandoned or cancelled, then the broadcast hash arrived) keep the hash in review; an entry that
+        // holds another tx keeps its own.
         return toReview(entries, e, e.txHash === null && !txTaken(entries, id, e.chainId, tx) ? tx : undefined);
       });
     },
@@ -528,9 +574,9 @@ export function createSettlementRegistry(deps: SettlementRegistryDeps): Settleme
         const wanted = new Set(ids);
         const removed = entries.filter((e) => wanted.has(e.recordId));
         check(
-          removed.every((e) => e.phase === 'released' && e.txHash === null),
+          removed.every((e) => e.phase === 'released' && e.txHash === null && e.attempt === null),
           'P13_TRANSITION',
-          'only a released entry that was never submitted can be pruned',
+          'only an entry abandoned before signing can be pruned',
         );
         if (removed.length === 0) return { result: Object.freeze([]) };
         const drop = new Set(removed.map((e) => e.recordId));

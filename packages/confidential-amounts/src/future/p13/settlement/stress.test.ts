@@ -388,6 +388,25 @@ const minEntry = (i: number): RegistryEntryV1 => ({
   evidenceKeyDigest: null,
   attempt: null,
 });
+/**
+ * The largest canonical entry of every phase (longest chain id, every field that phase can hold at full length), so the
+ * worst-case document is derived from what any phase may hold, not assumed to be the bound entry. A cancelled signing
+ * attempt is a released entry with an attempt and no tx.
+ */
+const phaseMaxEntries = (i: number): Readonly<Record<string, RegistryEntryV1>> => {
+  const bound = maxEntry(i);
+  const base = { ...bound, txHash: null, evidenceKeyDigest: null, attempt: null };
+  const attempt = 'f'.repeat(32);
+  return {
+    locked: { ...base, phase: 'locked' },
+    signing: { ...base, phase: 'signing', attempt },
+    submitted: { ...bound, phase: 'submitted', evidenceKeyDigest: null },
+    bound,
+    released: { ...bound, phase: 'released', evidenceKeyDigest: null },
+    cancelled: { ...base, phase: 'released', attempt },
+    'manual-review': { ...bound, phase: 'manual-review', evidenceKeyDigest: null },
+  };
+};
 const docJson = (entries: readonly RegistryEntryV1[], generation: number): string => canonicalize({ schema: SCHEMA, generation, entries });
 /** AES-GCM sealed length: nonce(12) + plaintext + tag(16). */
 const sealedLength = (entries: readonly RegistryEntryV1[], generation: number): number => 12 + new TextEncoder().encode(docJson(entries, generation)).length + 16;
@@ -427,6 +446,12 @@ describe('registry capacity (entry cap binds before the 1 MiB sealed bound, wors
     const perMin = sealedLength([minEntry(1), minEntry(2)], 1) - sealedLength([minEntry(1)], 1);
     log(`bytes per sealed entry: full(all fields bound, chain ${String(CHAIN)})=${String(perFull)}, largest(bound, 16-digit chain)=${String(perMax)}, minimal(locked, chain 1)=${String(perMin)}; base document=${String(sealedLength([], 1))} bytes`);
     log(`MEASURED CAPACITY under ${String(LIMITS.registrySealedBytes)} sealed bytes: full entries=${String(capFull)}, largest entries (generation ${String(worstGeneration)})=${String(capMax)}, minimal entries=${String(capMin)}; LIMITS.registryEntries=${String(LIMITS.registryEntries)}`);
+    // the worst-case entry is the largest canonical entry any phase can hold (a cancelled attempt carries no tx, so it is smaller)
+    const sizes = Object.fromEntries(Object.entries(phaseMaxEntries(1)).map(([phase, e]) => [phase, canonicalize(e).length]));
+    log(`largest canonical entry per phase (16-digit chain id): ${JSON.stringify(sizes)}`);
+    expect(Math.max(...Object.values(sizes))).toBe(sizes['bound']);
+    expect(sizes['cancelled']).toBeLessThan(sizes['bound'] as number);
+    expect(sealedLength(Array.from({ length: LIMITS.registryEntries }, (_v, i) => maxEntry(i)), worstGeneration)).toBe(942_198);
     expect(capFull).toBeGreaterThan(1000);
     expect(capMin).toBeGreaterThanOrEqual(capFull);
     expect(capFull).toBeGreaterThanOrEqual(capMax);
@@ -559,10 +584,11 @@ function contended(inner: KvPort, rng: () => number, pFail: number, pLost: numbe
   return { kv, stats };
 }
 
-type Phase = 'none' | 'locked' | 'submitted' | 'bound' | 'released-tx' | 'released-notx';
+type Phase = 'none' | 'locked' | 'signing' | 'submitted' | 'bound' | 'released-tx' | 'released-notx';
 const PHASE_OF: Readonly<Record<Phase, string>> = {
   none: 'none',
   locked: 'locked',
+  signing: 'signing',
   submitted: 'submitted',
   bound: 'bound',
   'released-tx': 'released',
@@ -578,6 +604,7 @@ describe('300 interleaved registry operations from 3 registry objects under CAS 
   const stm = (i: number): string => `sha256:${hex(0xb00 + i, 64)}`;
   const evd = (i: number): string => evidenceKeyDigest(CHAIN, tx(i));
   const tx = (i: number): string => `0x${hex(0xd00 + i, 64)}`;
+  const AT = 'a1'.repeat(16);
 
   for (const seed of [0x13c0de01, 0x13c0de02, 0x13c0de03]) {
     it(`ends consistent (seed 0x${seed.toString(16)})`, async () => {
@@ -603,10 +630,17 @@ describe('300 interleaved registry operations from 3 registry objects under CAS 
             return [reserve];
           case 'locked':
             return [
-              { name: 'markSubmitted', run: (r) => r.markSubmitted(id, tx(i)), post: 'submitted' },
-              { name: 'markSubmitted', run: (r) => r.markSubmitted(id, tx(i)), post: 'submitted' },
+              { name: 'markSigning', run: (r) => r.markSigning(id, AT), post: 'signing' },
+              { name: 'markSigning', run: (r) => r.markSigning(id, AT), post: 'signing' },
               { name: 'abandon', run: (r) => r.abandon(id), post: 'released-notx' },
               { name: 'reserve(repeat)', run: reserve.run, post: 'locked' },
+            ];
+          case 'signing':
+            return [
+              { name: 'markSubmitted', run: (r) => r.markSubmitted(id, tx(i)), post: 'submitted' },
+              { name: 'markSubmitted', run: (r) => r.markSubmitted(id, tx(i)), post: 'submitted' },
+              { name: 'cancelSigning', run: (r) => r.cancelSigning(id, AT), post: 'released-notx' },
+              { name: 'markSigning(repeat)', run: (r) => r.markSigning(id, AT), post: 'signing' },
             ];
           case 'submitted':
             return [
@@ -681,7 +715,8 @@ describe('300 interleaved registry operations from 3 registry objects under CAS 
         const e = byId.get(ids[i] as string);
         expect(e?.phase ?? 'none', `record ${String(i)}`).toBe(PHASE_OF[phase]);
         if (e !== undefined) {
-          expect(e.txHash === null).toBe(phase === 'locked' || phase === 'released-notx');
+          expect(e.txHash === null).toBe(phase === 'locked' || phase === 'signing' || phase === 'released-notx');
+          expect(e.attempt === null || phase === 'signing' || phase === 'released-notx').toBe(true);
           expect(e.evidenceKeyDigest === null).toBe(phase !== 'bound');
         }
       }

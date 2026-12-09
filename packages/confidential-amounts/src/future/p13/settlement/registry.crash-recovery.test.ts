@@ -337,6 +337,36 @@ describe('a different hash after a crash never leaves two claims', () => {
   });
 });
 
+describe('a late hash after a cancelled attempt, or without a recorded attempt, is kept in review and a retry gets the same answer', () => {
+  it('cancelSigning, then the hash arrives: the tombstone becomes a review entry holding it, and a crash-retry conflicts again without writing', async () => {
+    const env = await newEnv();
+    const flow = FLOWS[3] as (typeof FLOWS)[number];
+    await runUntil(env, flow.steps, flow.steps.length);
+    expect(await open(env).reg.get(R1)).toMatchObject({ phase: 'released', txHash: null, attempt: ATTEMPT });
+    // the cancelled attempt cannot be pruned, so the late hash always finds its own entry
+    expect((await toResultAsync(() => open(env).reg.prune([R1]))).ok).toBe(false);
+    const first = await toResultAsync(() => open(env).reg.markSubmitted(R1, TX));
+    expect(first.ok ? 'ok' : first.code).toBe('P13_RECORD_CONFLICT');
+    const stored = Buffer.from(env.kv.raw.get(REG_KEY) ?? []).toString('hex');
+    const retry = await toResultAsync(() => open(env).reg.markSubmitted(R1, TX));
+    expect(retry.ok ? 'ok' : retry.code).toBe('P13_RECORD_CONFLICT');
+    expect(Buffer.from(env.kv.raw.get(REG_KEY) ?? []).toString('hex')).toBe(stored);
+    expect(await open(env).reg.get(R1)).toMatchObject({ phase: 'manual-review', txHash: TX, attempt: null });
+    expect((await pairOf(env)).cmp).toBe('manual-review');
+    await assertExclusive(env, 'late hash after cancel');
+  });
+
+  it('markSubmitted on a locked entry (markSigning skipped) goes to review with the hash, never to submitted', async () => {
+    const env = await newEnv();
+    await runUntil(env, FLOWS[0]?.steps ?? [], 1);
+    const out = await toResultAsync(() => open(env).reg.markSubmitted(R1, TX));
+    expect(out.ok ? 'ok' : out.code).toBe('P13_RECORD_CONFLICT');
+    expect(await open(env).reg.get(R1)).toMatchObject({ phase: 'manual-review', txHash: TX });
+    expect((await pairOf(env)).cmp).toBe('manual-review');
+    await assertExclusive(env, 'locked then hash');
+  });
+});
+
 describe('classification coverage', () => {
   /** Each flow is walked once from scratch; the pair is read after the registry write and again after the record write. */
   async function observe(): Promise<Map<string, Cmp>> {

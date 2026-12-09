@@ -66,6 +66,7 @@ const unhex = (h: string): Uint8Array => {
 const randDigest = (): string => `sha256:${hex(rng(32))}`;
 const randId = (): string => hex(rng(16));
 const randTx = (): string => `0x${hex(rng(32))}`;
+const randAttempt = (): string => hex(rng(16));
 const secret = (v: bigint): SecretAmount => SecretAmount.from(v, UINT64_OK);
 const codeOf = (e: unknown): string => (e as { code?: string }).code ?? 'other';
 
@@ -373,6 +374,7 @@ async function phase2(carry: Carry, stage: 'write' | 'reopen'): Promise<Record<s
     const phases: Record<string, number> = { locked: 0, submitted: 0, bound: 0 };
     for (const e of carry.entries) {
       const a = await reg.reserve(e.recordId, e.invoiceDigest, e.statementDigest, CHAIN);
+      await reg.markSigning(e.recordId, randAttempt());
       const b = await reg.markSubmitted(e.recordId, e.txHash);
       const c = await reg.bindEvidence(e.recordId, CHAIN, e.txHash, e.evidenceKeyDigest);
       if (a.phase === 'locked') phases['locked'] = (phases['locked'] ?? 0) + 1;
@@ -499,6 +501,7 @@ async function stress(n: number): Promise<Record<string, number>> {
     const id = randId();
     const tx = randTx();
     await reg.reserve(id, randDigest(), randDigest(), CHAIN);
+    await reg.markSigning(id, randAttempt());
     await reg.markSubmitted(id, tx);
     await reg.bindEvidence(id, CHAIN, tx, evidenceKeyDigest(CHAIN, tx));
     per.push(performance.now() - s);
