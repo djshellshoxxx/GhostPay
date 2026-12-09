@@ -132,6 +132,25 @@ describe('invoice commitment (P12F-004)', () => {
     expect(checkInvoiceCommitment(com, { salt: o.salt, invoiceDigest: `0x${'44'.repeat(32)}` })).toBe(false);
     expect(checkInvoiceCommitment(com, { salt: `0x${'55'.repeat(32)}`, invoiceDigest: o.invoiceDigest })).toBe(false);
   });
+  it('returns false, never throws, when reading the opening throws (R1-03)', () => {
+    const com = make('a').attestation.payload.invoiceCommitment;
+    const getter = Object.defineProperty({ invoiceDigest: `0x${'44'.repeat(32)}` }, 'salt', {
+      enumerable: true,
+      get() {
+        throw new Error('boom');
+      },
+    });
+    const proxy = new Proxy(
+      {},
+      {
+        ownKeys() {
+          throw new Error('boom');
+        },
+      },
+    );
+    expect(checkInvoiceCommitment(com, getter)).toBe(false);
+    expect(checkInvoiceCommitment(com, proxy)).toBe(false);
+  });
 });
 
 describe('end to end', () => {
@@ -175,6 +194,7 @@ describe('end to end', () => {
     expect(stmt.notEstablished).toEqual([
       'invoice-paid',
       'invoice-valid-or-unexpired',
+      'invoice-correspondence',
       'real-world-identity',
       'undisclosed-field-values',
       'absence-of-other-fields',

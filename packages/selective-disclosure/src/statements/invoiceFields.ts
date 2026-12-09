@@ -160,15 +160,20 @@ export function invoiceCommitment(salt: Uint8Array, digest: Uint8Array): Uint8Ar
 
 /**
  * Holder-side check of an invoice opening (kept by the holder, disclosed only out of band and only by choice)
- * against an attestation's `invoiceCommitment`. Returns false for any malformed input.
+ * against an attestation's `invoiceCommitment`. Returns false for any malformed input, including an object whose
+ * property reads throw (getter or Proxy); it never throws.
  */
 export function checkInvoiceCommitment(commitment: unknown, opening: unknown): boolean {
-  const c = parseHex(commitment, 32);
-  if (c === undefined || !hasExactKeys(opening, ['salt', 'invoiceDigest'])) return false;
-  const salt = parseHex(opening['salt'], 32);
-  const digest = parseHex(opening['invoiceDigest'], 32);
-  if (salt === undefined || digest === undefined) return false;
-  return toHex(invoiceCommitment(salt, digest)) === commitment;
+  try {
+    const c = parseHex(commitment, 32);
+    if (c === undefined || !hasExactKeys(opening, ['salt', 'invoiceDigest'])) return false;
+    const salt = parseHex(opening['salt'], 32);
+    const digest = parseHex(opening['invoiceDigest'], 32);
+    if (salt === undefined || digest === undefined) return false;
+    return toHex(invoiceCommitment(salt, digest)) === commitment;
+  } catch {
+    return false;
+  }
 }
 
 /** sha256(tag || salt32 || canonical([path, value])). */
@@ -536,6 +541,7 @@ export const invoiceFieldsStatement: StatementModule<typeof STATEMENT> = {
   notEstablished: [
     'invoice-paid',
     'invoice-valid-or-unexpired',
+    'invoice-correspondence',
     'real-world-identity',
     'undisclosed-field-values',
     'absence-of-other-fields',

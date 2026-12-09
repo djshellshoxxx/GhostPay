@@ -99,7 +99,12 @@ export interface StatementContext {
   readonly expiresAt: number;
 }
 
-/** Verifier-owned replay registry. `consume` must be atomic for a given key. */
+/**
+ * Verifier-owned replay registry. `consume` must be atomic for a given key, must keep a consumed key durably (across
+ * restarts) until at least `expiresAtSec` (the verifier-derived retention, `retainUntilSec` in DESIGN step 7), and
+ * must refuse with `unavailable` when `expiresAtSec` is not after its own clock. `MemoryReplayStore` is in-memory
+ * only; a durable store is a pre-mount requirement (DESIGN section 7).
+ */
 export interface ReplayStore {
   consume(key: HexString, expiresAtSec: number): Promise<'consumed' | 'already-consumed' | 'unavailable'>;
 }

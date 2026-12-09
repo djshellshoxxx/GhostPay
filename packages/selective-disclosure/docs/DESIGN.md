@@ -92,7 +92,9 @@ Order of checks (any failure stops; later steps never run):
    challenge; if the store clock has already passed the retention bound the store refuses and the result is
    `indeterminate` (fail closed). Already consumed -> `invalid` REPLAYED;
    store unavailable, throwing, returning anything else, a retention that is not a safe integer, or not answering
-   within `replayTimeoutMs` -> `indeterminate` REPLAY_STORE_UNAVAILABLE. `MemoryReplayStore` clocks return unix
+   within `replayTimeoutMs` -> `indeterminate` REPLAY_STORE_UNAVAILABLE. A store that answers after the timeout may
+   still have consumed the key (P12F-020): after any `indeterminate` the prover must obtain a **new challenge**, and a
+   REPLAYED result for a retry after `indeterminate` is not evidence of an attack. `MemoryReplayStore` clocks return unix
    **seconds**; it fails closed (`unavailable`) on a non-integer clock or when `retainUntilSec <= clock()` (e.g. a
    millisecond clock). **Front-running:** the key is not bound to the prover, so anyone holding a
    valid proof for the same challenge/audience can consume it first and the honest presenter then sees REPLAYED.
@@ -150,6 +152,13 @@ where P_view = p_view·G."
   equals keccak256(S)[0] (view tag), `final` true. Port exceptions or a timeout map to `indeterminate`. Timeout default
   10 s, max 60 s (`timeoutMs`). `logIndex` is the log's index as returned by JSON-RPC receipts / `eth_getLogs`
   (position within the block, not within the transaction).
+- **DLEQ scope (R1-01).** The DLEQ challenge hashes G, P_view, R, S, the commitments and the
+  `StealthReceiptFacts` digest, not the audience or challenge. Freshness and audience binding come only from the stealth-key signature over the context. A DLEQ
+  proof can therefore be copied into another envelope for the same facts; that proves nothing new (S is already
+  disclosed for that payment), but a v2 may add a context digest to the transcript.
+- **Re-announcement residual (R1-09, suspected).** Anyone can emit an Announcement that reuses another payer's R for
+  the same stealth address Q, so one Q can carry more than one announcement. The verifier checks the announcement
+  named in the envelope only. A mounting app must warn or refuse when the address has more than one announcement.
 - **Fabrication boundary.** Without a pinned payee, a Q-owner can fabricate M' = (Q − H(S')·G, x'·G) for any chosen
   S' = x'·R, and every check passes: derivation and DLEQ then prove nothing about any real meta-address. So:
   - Established (valid, always): `stealth-key-control-at-issuance`, `audience-challenge-binding`.
@@ -189,7 +198,14 @@ disclosed (path, value) pairs open commitments in that set; holder key H present
   `invoiceDigest` is the `@ghostpay/invoice-schema` signing digest and `invoiceSalt` is a fresh CSPRNG value per
   attestation. The issuer returns `invoiceOpening = { salt, invoiceDigest }` to the holder with the field openings;
   it is never part of a presentation. `checkInvoiceCommitment(commitment, opening)` lets a holder who chooses to
-  reveal the opening out of band prove which invoice the attestation covers. The raw digest is not signed into the
+  reveal the opening out of band prove which invoice the attestation covers. **Holder warning (R1-05):** whoever
+  receives the opening learns the raw digest, which restores the P12F-004 enumeration of hidden low-entropy fields
+  and links every presentation of that attestation to the invoice. The opening plus the attestation is also
+  transferable (R1-08): anyone holding both can show the correspondence without the holder key, so treat the
+  opening as a secret.
+- **Pre-release format change (R1-06).** The v1 payload originally carried `invoiceDigest`; it was replaced by
+  `invoiceCommitment` before any release, without a version bump, because v1 never shipped. Anything produced with
+  the old field fails BODY_SCHEMA. The old shape must never ship. The raw digest is not signed into the
   payload (P12F-004): it is an unsalted hash of the whole invoice, so a verifier who learns every other field could
   enumerate a hidden low-entropy field (e.g. `tax.rateBps`, ≤ 10,001 candidates) against it, and anyone holding the
   invoice could link every presentation to it.
@@ -207,8 +223,9 @@ disclosed (path, value) pairs open commitments in that set; holder key H present
 - `presentInvoiceFields` verifies the issuer signature over the attestation before signing (SIGNATURE_INVALID) and
   only ever throws `SelectiveDisclosureError`.
 - Established: `issuer-attested-fields`, `holder-presentation-binding`, `audience-challenge-binding`.
-- Not established: invoice paid, invoice unexpired or valid under `invoice-schema` rules, issuer real-world identity
-  (only possession of the pinned key), values of undisclosed fields, absence of other fields.
+- Not established: invoice paid, invoice unexpired or valid under `invoice-schema` rules, invoice correspondence (the
+  verifier cannot open `invoiceCommitment`; R1-04), issuer real-world identity (only possession of the pinned key),
+  values of undisclosed fields, absence of other fields.
 - Disclosed: disclosed paths/values, total commitment count (rounded to 8), `invoiceCommitment`, issuer and holder keys.
   The issuer signature, `invoiceCommitment` and holder key make all presentations of one attestation linkable. Separate
   attestations of the same invoice carry different commitments, so they are not linkable by the invoice alone.
@@ -264,6 +281,9 @@ S1 verify: 2 double-scalar multiplications, 1 single multiplication, 1 recovery,
 | Shielded payment receipts | P14-owned note/nullifier semantics; P12 must not touch P14 circuits or SDKs. |
 
 ## 7. Pre-mount hardening (L1, L2, I4; normative)
+
+Pre-mount requirements outside L1/L2/I4: a durable verifier `ReplayStore` meeting the `types.ts` contract
+(R1-07), a durable atomic issuance-registry adapter, and the S1 re-announcement check (R1-09).
 
 ### L1 Secrets are `SecretBox`
 

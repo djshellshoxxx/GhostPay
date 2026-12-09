@@ -87,6 +87,21 @@ residuals in DESIGN section 7 (open, block mounting).
 
 Reported by another review session as a reproducible finding; the fix is this package's. Not an audit.
 
+### R-D4: GP-P12-FINAL independent review R1 (head `ee6db9dd`)
+
+Verdict from that session: dormancy pass, not qualified for mounting, no critical/high/medium; P12F-004 fix confirmed.
+
+| # | Sev | Finding | Resolution |
+|---|---|---|---|
+| P12F-020 | info | A replay store answering after `replayTimeoutMs` may have consumed the key, so a retry sees REPLAYED | DESIGN step 7: new challenge after `indeterminate`; REPLAYED after it is not attack evidence |
+| R1-01 | info | DLEQ transcript binds facts, not context | Documented in S1; context digest deferred to v2 |
+| R1-03 | info | `checkInvoiceCommitment` threw on a throwing getter or Proxy | try/catch returns false; regression test |
+| R1-04 | info | S2 did not list invoice correspondence as not established | Added `invoice-correspondence` to S2 `notEstablished` and DESIGN |
+| R1-05, R1-08 | info | Revealing `invoiceOpening` restores enumeration; opening plus attestation is transferable | Holder warning in DESIGN S2 |
+| R1-06 | info | S2 v1 payload changed without a version bump | Recorded as a pre-release format change in DESIGN S2 |
+| R1-07 | nit | `ReplayStore` contract omitted durability and refusal at the retention bound | Contract comment in `types.ts`; durable store listed as a pre-mount requirement |
+| R1-09 | info (suspected) | Re-announcement of another payer's R to the same Q | Residual documented in S1; app must warn or refuse on more than one announcement |
+
 ## Not done
 
 - Human or professional cryptographic audit.
