@@ -10,7 +10,7 @@ production workspace may depend on it (`src/isolation.test.ts` enforces this).
 |---|---|
 | `src/oracle/` | Reference model: exact bigint/rational arithmetic, explicit rounding, values transcribed from `docs/CONTRACTS_SPEC.md` and `docs/FEE_SCHEDULE.md`. Imports nothing outside itself. |
 | `src/differential/` | Oracle vs `@ghostpay/chain-adapters` vs the compiled contracts on a local anvil (synthetic funds). |
-| `src/differential/crossfeature*.ts` | Boundary vectors for every production place that derives a displayed, authorized, submitted, settled or recorded amount (web, CLI static guard), decimal parsers and fee math. |
+| `src/differential/crossfeature*.ts` | Boundary vectors, checked against the oracle fee split, for the amount paths in adapter request/build/decode/preview, router calldata, ux-vault reconciliation and web receipt binding. The CLI is checked by a static source guard only. Not covered (see REQUIREMENTS.md): web invoice entry, sweep fee display and gas, and on-chain log matching. Decimal parsers are tested in `decimal.differential.test.ts`. |
 | `src/fuzz/` | Seeded fast-check campaigns (fees, decimal, ledger, cross-feature). Budgets scale with `FIN_ORACLE_SCALE` (1 = full mission budgets, default 2 %); seed via `FIN_ORACLE_SEED`; evidence appended under `FIN_ORACLE_EVIDENCE_DIR`. |
 | `src/stress/` | Bounded stress, not scaled by `FIN_ORACLE_SCALE` (see Stress budgets). |
 | `src/dormant/` | Read-only checks of stopped or dormant libraries (`@ghostpay/payer-sponsor`, `@ghostpay/ux-fiat`). Not part of beta acceptance. |
@@ -48,6 +48,6 @@ After any change to those files, run this package's tests (`npm test -w packages
 npm test -w packages/financial-oracle
 ```
 
-Anvil differential tests need `ANVIL_BIN` and `packages/contracts/out` (`forge build`). They skip
-without them unless `REQUIRE_ANVIL=1`. A skip is not a pass. Evidence and results live in
+Anvil differential and contract-stress tests need an anvil binary (`ANVIL_BIN`, otherwise `/root/.foundry/bin/anvil` or
+`anvil` on `PATH`) and `packages/contracts/out` (`forge build`). They skip without them unless `REQUIRE_ANVIL=1`. A skip is not a pass. Evidence and results live in
 `docs/handoffs/GP-FINANCIAL-ORACLE/`.

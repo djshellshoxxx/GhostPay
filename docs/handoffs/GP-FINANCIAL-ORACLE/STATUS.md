@@ -18,7 +18,7 @@ NOT APPLICABLE. A skipped required test is never a pass.
 | F mutation | PASS | MUTATION_RESULTS.md: 16 of 16 injected defects detected (12 TypeScript, 4 Solidity), clean baseline, clean tree before and after |
 | G stress | PASS locally | STRESS_RESULTS.md: 400,000 model ops with SIGKILL and strict resume identity; 10,000 mined payments with dump/load resume |
 | H independent audit | PASS (AI-assisted) | FINDINGS.md: 23 confirmed (0 high, 2 medium, 14 low, 7 info after refutation; none a production defect), 5 refuted; 22 fixed in code or docs, 1 routed (C03, hosted CI wiring) |
-| I QA | PASS locally / hosted CI see verification.json | verification.json: typecheck, lint, test with coverage and anvil (17 files, 135 tests, 0 skipped), package-map, secret scan, action pins all PASS on `7149e59a`; hosted CI result is recorded on PR #918 |
+| I QA | PASS locally / hosted CI see verification.json | verification.json: typecheck, lint, test with coverage and anvil (17 files, 135 tests, 0 skipped), package-map, secret scan, action pins all PASS on `7149e59a`; hosted CI on the final head is pending (verification.json `hosted-ci-final-head` NOT RUN); its result is to be recorded in the PR #918 body (NEXT_STEPS item 1) |
 
 Implementation: 100% of the in-scope deliverables (A-I). Qualification: 12 of 14 applicable checks PASS
 (verification.json); the other two are hosted CI on the final head (pending when this was written) and the hosted
@@ -27,7 +27,8 @@ anvil legs (BLOCKED, CI owner). Not merged: draft PR, merge only by the integrat
 ## Production findings (routed, not fixed here)
 
 FIN-F01 (low, core-beta, fails closed) and FIN-F02 (info): both already addressed in open #796/#897 except
-`chain-adapters/DEVIATIONS.md:16`. FIN-F05 (low, dormant) and FIN-F06 (info, stopped F13 library): no live owner,
+`chain-adapters/DEVIATIONS.md:16` and the dormant copy at `ux-fees/src/preview.ts:187` (#897 edits that file's `grossFor`
+but leaves the sentence). FIN-F05 (low, dormant) and FIN-F06 (info, stopped F13 library): no live owner,
 integration coordinator decision. Owner decisions FIN-D01..D04. See FINDINGS.md.
 
 ## Ownership reconciliation (2026-12-09)
@@ -35,8 +36,8 @@ integration coordinator decision. Owner decisions FIN-D01..D04. See FINDINGS.md.
 - Read: `AGENTS.md` (stop-work + shared-core privacy clarification), `docs/ai/STOP_WORK_20261125.md`, `docs/ai/HANDOFF.md`,
   `docs/ai/WORKFLOW.md`, `docs/ai/ACTIVE_WORK.md`, PR #380 (ledger, lease held, no takeover), PR #907 (parallel-completion lanes).
 - Live financial owners (open PRs, read-only for this mission): C05 #897 and #796 (ordinary fees, gross-for-net boundary),
-  C10 #898/#900 (signed receipts), sweep #772/#774, deploy fee-freeze #834, fee read-outage #763, P12 #873/#903,
-  AMTSHAPE #912/#913 (dormant), P13 #888/#901/#902 (dormant).
+  C10 #898/#900 (signed receipts), sweep #772/#774, deploy fee-freeze #834, fee read-outage #763, P12 #903 (#873 merged 2026-12-09),
+  AMTSHAPE #912/#913 (dormant), P13 #901/#902 (dormant; #888 merged into main as `608fad6f8`).
 - Existing differential: `packages/chain-adapters/src/router.anvil.test.ts` compares chain-adapters fee math with the compiled
   router. It is not independent of production arithmetic (it imports `routerFee`/`routerSplit`); this mission adds the third,
   independent leg and reuses its anvil start pattern.

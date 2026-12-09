@@ -19,15 +19,17 @@ Campaign seed = `FIN_ORACLE_SEED + offset`; a failing record prints its seed and
 ## Full-scale run 2 (2026-12-09, after the audit fixes in `cce70243`, Node v22.23.5, 4 shared cores)
 
 One invocation over `src/fuzz` and `src/dormant`: 6 files, 25 tests, all passed, no timeout. This run replaces run 1
-(17 campaigns, 750,000 cases, all passed), because the audit fixes changed three campaigns: the ledger sequences gained
-a cross-invoice re-credit operation (L-2 is now ledger-wide), the beta decimal campaigns no longer include the stopped
-ux-fiat library, and ux-fiat moved to two dormant campaigns.
+(17 campaigns, 750,000 cases, all passed), because the audit fixes changed eight campaigns: the ledger sequences gained
+a cross-invoice re-credit operation (L-2 is now ledger-wide), the five beta decimal campaigns (D1 conversion boundary,
+D2 round trip, D1 format extremes, D1 malformed input, D1 grammar fail-closed) no longer include the stopped ux-fiat
+library, and ux-fiat moved to two dormant campaigns (D1-rounding-modes became DORMANT-uxfiat-rounding with the same
+seed; DORMANT-uxfiat-decimal is new).
 
 ### Beta campaigns (acceptance evidence)
 
 | Mission budget | Campaign | Cases | Time (ms) | Result |
 |---|---|---|---|---|
-| 250,000 arithmetic | E1a rational rounding (floor/ceil/round vs integer identities, n up to 2^260) | 125,000 | 1,509 | pass |
+| 250,000 arithmetic | E1a rational rounding (floor/ceil vs integer identities, |n| up to 2^260) | 125,000 | 1,509 | pass |
 | | E1b router fee differential (oracle vs `routerFee`/`routerNet`/`routerSplit`, boundary-biased grosses) | 125,000 | 1,903 | pass |
 | 100,000 gross/net | E2 gross-for-net differential (oracle closed form vs `grossForNet`) | 100,000 | 893 | pass |
 | | E2b conversion stability (gross to net to gross is minimal and exact) | 20,000 | 152 | pass |

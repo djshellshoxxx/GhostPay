@@ -9,7 +9,7 @@ The last column, "Oracle coverage", names the oracle-package test file and test 
 Only rows with a coverage entry are qualified by this oracle; a `core-beta` row marked `not covered` is inventory only and is not
 qualified here. `dormant`, `stopped` and `unclear` rows are never beta acceptance: where they list tests, those run read-only. Rows are
 not mutation- or fault-injection-tested one by one; the coverage column records which tests exercise the row, not a proof of sufficiency.
-TAX-TOTALS-01 is an owner decision (FIN-D04, tax half-up rounding has no ADR) and is not covered by the oracle.
+TAX-TOTALS-01-LINE-TAX is an owner decision (FIN-D04, tax half-up rounding has no ADR) and is not covered by the oracle.
 
 ### Coverage summary (68 rows)
 

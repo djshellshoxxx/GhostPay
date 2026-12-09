@@ -8,8 +8,8 @@ funds. AI-assisted engineering evidence, not a professional audit.
 
 | Item | Value |
 |---|---|
-| Command | `cd packages/financial-oracle && ANVIL_BIN=/usr/local/bin/anvil REQUIRE_ANVIL=1 npx vitest run src/differential --coverage=false` |
-| Result | 6 files, **77 passed, 0 failed, 0 skipped** (2026-12-09, branch head `6205ec3f` plus doc changes) |
+| Command | `cd packages/financial-oracle && ANVIL_BIN=/usr/local/bin/anvil REQUIRE_ANVIL=1 npx vitest run --coverage` (the six `src/differential` files within the full package run) |
+| Result | 6 files, **78 passed, 0 failed, 0 skipped** (2026-12-09, full package run with anvil at `7149e59a`; test code unchanged since `cce70243`) |
 | Toolchain | anvil 1.8.5, forge 1.8.5 (artifacts from `packages/contracts` `forge build`), Node v22.23.5 |
 | Chain | local anvil, chain id 31337, synthetic accounts and mock tokens only; nothing touches a public network |
 
@@ -28,8 +28,9 @@ fee-recipient credit and router balance (always 0) equal the oracle exactly, inc
 (`gasUsed * effectiveGasPrice`); `FeeCollected` is emitted only when the fee is non-zero; exactly one announcement per
 success; a revert moves nothing.
 
-Coverage of the mission's list: balances, events and reverts (all three contracts); 399/400 and every 400k±1 fee
-transition; decimals 0, 2, 6 and 18 for the router, 6 and 18 for the sweep relayer; the representable maximum
+Coverage of the mission's list: balances, events and reverts (all three contracts); 399/400 and 400k±1 fee transitions at
+selected k (1, 2, 3, 7, 10, 25, 1,000, 123,457, 10^decimals and 2,500·10^decimals) plus seeded random 400k±1 grosses
+(k < 2^30); decimals 0, 2, 6 and 18 for the router, 6 and 18 for the sweep relayer; the representable maximum
 `ORACLE_MAX_GROSS` and `+1` (overflow); partial allowance and short balance (all-or-nothing); slippage and metadata
 mismatch; buffer required, too large and valid; permit equal, above and below the amount; and a three-way check
 (oracle = chain-adapters preview = on-chain).
@@ -64,7 +65,7 @@ Cross-feature fuzz (`src/fuzz/crossfeature.fuzz.test.ts`) and decimal fuzz are r
   depends on shard placement: a workspace added or removed upstream can move this package into `rest-1`, where the
   suites would run, but still without `REQUIRE_ANVIL=1`. A skip is not a pass: the on-chain evidence above is local.
   Adding this workspace to the anvil condition is a shared CI change for the CI owner (exact patch in NEXT_STEPS.md;
-  the whole default suite with anvil takes about 50 s).
+  the whole default suite with anvil and coverage takes about 40 s).
 
 ## Discrepancies
 

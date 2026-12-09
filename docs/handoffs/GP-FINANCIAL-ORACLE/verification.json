@@ -115,7 +115,7 @@
       "id": "hosted-ci-final-head",
       "command": "GitHub Actions on PR #918",
       "state": "NOT RUN",
-      "note": "queued when this file was written; the result is recorded in the PR #918 body. The full 70-workspace suite runs only here (the lockfile entry widens local affected checks to the full suite)."
+      "note": "queued when this file was written; the result is to be recorded in the PR #918 body (NEXT_STEPS.md item 1). The full 70-workspace suite runs only here (the lockfile entry widens local affected checks to the full suite)."
     },
     {
       "id": "hosted-ci-anvil-legs",

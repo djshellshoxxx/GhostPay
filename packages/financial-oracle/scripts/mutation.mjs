@@ -100,6 +100,24 @@ const MUTANTS = [
     find: '        fee = gross * FEE_BPS / BPS;', replace: '        fee = (gross * FEE_BPS + BPS - 1) / BPS;', build: FORGE, tests: ['src/differential/policyRouter.anvil.test.ts'] },
   { id: 'M12', what: 'receipt binding accepts an overpaid seller amount (web)', file: 'apps/web/src/lib/receipts.ts',
     find: '  if (match.metadata.netAmount !== expected) throw', replace: '  if (match.metadata.netAmount < expected) throw', build: null, tests: CROSS },
+  // Added after the final doc-consistency review: one mutant per oracle rule that had none (R-6, R-7, R-8, S-2, S-4, D-2,
+  // D-3). L-4 (conservation across a sequence) has no production implementation to mutate: it is oracle self-consistency.
+  { id: 'S05', what: 'router slippage guard off by one: net = minNet - 1 accepted (Solidity, R-6)', file: 'packages/contracts/src/GhostPayRouter.sol',
+    find: '        if (net < minNet) revert SlippageExceeded();', replace: '        if (net + 1 < minNet) revert SlippageExceeded();', build: FORGE, tests: ['src/differential/router.anvil.test.ts'] },
+  { id: 'S06', what: 'ERC-20 FeeCollected reports fee + 1 (Solidity, R-7 event)', file: 'packages/contracts/src/GhostPayRouter.sol',
+    find: '            emit FeeCollected(address(token), fee);', replace: '            emit FeeCollected(address(token), fee + 1);', build: FORGE, tests: ['src/differential/router.anvil.test.ts'] },
+  { id: 'S07', what: 'native payment keeps 1 wei in the router for net > 1000 (Solidity, R-7 value movement)', file: 'packages/contracts/src/GhostPayRouter.sol',
+    find: '        _sendNative(stealth, net);', replace: '        _sendNative(stealth, net > 1000 ? net - 1 : net);', build: FORGE, tests: ['src/differential/router.anvil.test.ts'] },
+  { id: 'S08', what: 'gas buffer charged a 1/400 fee kept by the router (Solidity, R-8)', file: 'packages/contracts/src/GhostPayRouter.sol',
+    find: '        _sendNative(stealth, msg.value);', replace: '        _sendNative(stealth, msg.value - msg.value / 400);', build: FORGE, tests: ['src/differential/router.anvil.test.ts'] },
+  { id: 'S09', what: 'sweep permit value one below the amount accepted (Solidity, S-2)', file: 'packages/contracts/src/GhostPaySweepRelayer.sol',
+    find: '        if (permit.value < s.amount) revert PermitValueTooLow();', replace: '        if (permit.value + 1 < s.amount) revert PermitValueTooLow();', build: FORGE, tests: ['src/differential/sweep.anvil.test.ts'] },
+  { id: 'M13', what: 'sponsor quote acceptance cap rounds up (TS, S-4)', file: 'packages/chain-adapters/src/fees.ts',
+    find: '  if (quotedFee > (amount * FEE_SCHEDULE.SPONSOR_CAP_BPS) / FEE_SCHEDULE.BPS)', replace: '  if (quotedFee > (amount * FEE_SCHEDULE.SPONSOR_CAP_BPS + FEE_SCHEDULE.BPS - 1n) / FEE_SCHEDULE.BPS)', build: TS('@ghostpay/chain-adapters'), tests: DIFF_TS },
+  { id: 'M14', what: 'web formatUnits drops the last fractional digit above 6 decimals (D-2)', file: 'apps/web/src/lib/format.ts',
+    find: ".toString().padStart(decimals, '0').replace(/0+$/, '');", replace: ".toString().padStart(decimals, '0').slice(0, decimals > 6 ? decimals - 1 : decimals).replace(/0+$/, '');", build: null, tests: ['src/differential/decimal.differential.test.ts', 'src/fuzz/decimal.fuzz.test.ts'] },
+  { id: 'M15', what: 'invoice tokenAmount above 2^256-1 accepted (invoice-schema, D-3)', file: 'packages/invoice-schema/src/schema.ts',
+    find: "    if (BigInt(amt) > MAX_UINT256) fail('amountPolicy.tokenAmount');\n", replace: '', build: TS('@ghostpay/invoice-schema'), tests: ['src/differential/invoiceAmount.differential.test.ts'] },
 ];
 
 const MUTANT_BY_ID = new Map();

@@ -19,10 +19,10 @@ not kept.
 | Operations | 4 concurrent lanes x 100,000 = **400,000**, plus a 100,000-op solo rerun of lane 0 and a 100,000-op reference lane for the interrupt test |
 | Per operation | router outcome from the oracle vs `routerSplit` (fee and net), oracle gross-for-net vs `grossForNet`, and every 16th op a settlement step on a 512-invoice ledger (ids `floor(i/16) mod 512`, so all 512 occur; partial payments, duplicate discovery, conservation asserted after each step) |
 | Mismatches | **0** in every lane. Only `n = ORACLE_MAX_NET` may be refused by production (FIN-F01 tolerance); every other refusal of a representable net is a mismatch |
-| Outcome mix per lane | about 39.2% success, 52.3% revert, 8.4% invalid input. Gross-for-net edge draw: 1/8 of ops near `ORACLE_MAX_NET` (a quarter of those exactly at it: 3,120-3,183 per lane), 1/8 strictly above it (17,097-17,140 per lane, all refused by both); 82.9% representable overall |
+| Outcome mix per lane | about 39.2% success, 52.3% revert, 8.4% invalid input. Gross-for-net edge draw: 1/8 of ops near `ORACLE_MAX_NET` (a quarter of those exactly at it: 3,120-3,183 per lane), 1/8 strictly above it; together with the near-max draws that land above it, 17,097-17,140 ops per lane have n > `ORACLE_MAX_NET`, all refused by both; 82.9% representable overall |
 | Determinism | lane 0 run concurrently and solo produced the same digest (`934fd871...`) |
 | Interrupt and resume | a reference lane was killed with SIGKILL mid-run after 3 checkpoints (op 15,000; `killedMidRun` true); the rerun resumed from the last on-disk checkpoint (`resumedFlag` true) and finished with the reference digest `06a84e6b...` and equal per-outcome counts (`identical` requires all of these; `stress.mjs` exits 1 otherwise) |
-| Cost | 1.3-1.7 s per 100,000 ops per lane (4 lanes concurrent); heap growth at most 9 MB |
+| Cost | 1.6-1.7 s wall time per 100,000-op lane with 4 lanes concurrent (1.3 s solo), including vitest startup; in-lane compute 0.54-0.65 s; heap growth 8-9 MB per concurrent lane, 18 MB in the solo run |
 
 Limit: the resumed digest covers router outcomes and gross-for-net results in 5,000-op blocks. The settlement leg is
 oracle self-consistency (oracle ledger against its own invariants, not against production); its ledger is rebuilt from
