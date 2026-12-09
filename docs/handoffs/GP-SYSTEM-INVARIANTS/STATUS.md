@@ -2,23 +2,25 @@
 
 - **Base (`origin/main`):** `b40f2eca49318539a3c118d5a5bc797d7bd08f25`
 - **Branch:** `test/gp-system-invariants-a`
+- **Verified Code/Test Checkpoint SHA:** `cda525f713b22c4f71a7617716e2f7640ab2d9bc`
 - **Draft PR:** [#925](https://github.com/djshellshoxxx/GhostPay/pull/925)
 - **Worktree:** `/home/antigravity/worktrees/gp-system-invariants`
-- **Scope:** Test-only and evidence-only preparation, independent system model, deterministic harness, regression/fuzz/stress/mutation suites, native browser setup, and compact Fable handoff. No production files, contracts, shared dependencies, or CI workflows modified.
+- **Scope:** Test-only and evidence-only preparation, independent system model, deterministic harness, regression/fuzz/stress/mutation suites, native browser qualification, and compact Fable handoff. Zero production files, contracts, shared dependencies, or CI workflows modified.
 
 States: `PASS`, `FAIL`, `BLOCKED`, `IN PROGRESS`, `NOT RUN`. A skipped required check is never a `PASS`.
 
 | Milestone | State | Evidence |
 |---|---|---|
-| 1. Ownership reconciliation | PASS | `docs/ai/ACTIVE_WORK.md` claim (`31f1c9e`); PRs `#380,#885,#897,#898,#900,#907,#908,#914,#916,#918,#919,#920` reconciled read-only. |
-| 2. Environment preparation | PASS (with recorded `BLOCKED_ENV_NO_FOUNDRY` and `#918` unmerged) | Node `v22.23.5`, npm `12.2.2`, TS `5.9.3`, Vitest `5.0.5`, fast-check `4.10.2`, Playwright `1.64.1`, ESLint `10.15.0`, Chromium `159.0.8154.6`, Firefox `159.0`, WebKit `27.2`; `npm ci`, `build:libs`, `npm ls --all --omit=dev`, web typecheck, Vitest smoke (14/14), ESLint smoke green. `anvil`/`forge`/`solc` and `packages/contracts/out` unavailable in VM; `#918` `packages/financial-oracle` unmerged on `origin/main`. |
-| 3. Requirement inventory | PASS | `REQUIREMENTS.md` maps all 12 lifecycle stages (`SYS-01`..`SYS-12`) to specs, source lines, existing tests, peer owners, and missing coverage. |
-| 4. Preliminary independent system model | NOT RUN | Planned next (`SYSTEM_MODEL.md`, `INVARIANTS.md`, `apps/web/src/test/system-invariants/model/**`). |
-| 5. Deterministic test infrastructure | NOT RUN | Planned next (`apps/web/src/test/system-invariants/harness/**`). |
-| 6. Initial regression suite | NOT RUN | Planned next (`apps/web/src/test/system-invariants/*.test.ts`). |
-| 7. Fuzz & stress infrastructure + mutation | NOT RUN | Planned next (`*.nocov.test.ts`, `mutation.test.ts`, `scripts/qa/system-invariants/mutation.mjs`). |
-| 8. Native browser & local contract setup | NOT RUN | Planned next (`apps/web/e2e/system-invariants.spec.ts`, `scripts/qa/system-invariants/{browser-matrix,anvil-probe}.mjs`). |
-| 9. Fable handoff preparation | NOT RUN | Planned final (`FABLE_HANDOFF.md` + compact per-problem evidence bundles if escalation criteria met). |
+| 1. Ownership reconciliation | PASS | `docs/ai/ACTIVE_WORK.md` claim (`31f1c9e`); PRs `#380,#885,#897,#898,#900,#907,#908,#914,#916,#918,#919,#920` and `GP27–GP45`/`GP80` reconciled read-only. |
+| 2. Environment preparation | PASS (with recorded `BLOCKED_ENV_NO_FOUNDRY` and `#918` unmerged) | Node `v22.23.5`, npm `12.2.2`, TS `5.9.3`, Vitest `5.0.5`, fast-check `4.10.2`, Playwright `1.64.1`, ESLint `10.15.0`, Chromium `159.0.8154.6`, Firefox `159.0`, WebKit `27.2`; `npm ci`, `build:libs`, `npm ls --all --omit=dev`, `validate:deployments`, full web `lint`, `typecheck`, `build` + `scan-bundle.mjs` green. |
+| 3. Requirement inventory | PASS | `REQUIREMENTS.md` (`b0fe855`) maps all 12 lifecycle stages (`SYS-01`..`SYS-12`) to specs, source lines, existing tests, peer owners, and missing coverage. |
+| 4. Preliminary independent system model | PASS | `SYSTEM_MODEL.md`, `INVARIANTS.md`, `apps/web/src/test/system-invariants/model/**` (`1d3e875`, `cda525f`); zero production imports (`isolation.test.ts` 3/3), 20 straightforward invariants (`INV-01`..`INV-20`), 6 `FABLE_REVIEW_REQUIRED` entries (`FABLE-INV-01`..`FABLE-INV-06`), 12 mutation toggles (`model.test.ts` 4/4). |
+| 5. Deterministic test infrastructure | PASS | `apps/web/src/test/system-invariants/harness/{scheduler,clock,faults,multiTab,fixtures,oracleBridge,index}.ts` (`ca4109a`, `cda525f`); `harness.test.ts` 7/7 PASS; verified excluded from `apps/web/dist/`. |
+| 6. Initial regression & interleaving suite | PASS | `lifecycle.regressions.test.ts` 13/13 (all 12 categories + QA-5 rollback) + `interleavings.test.ts` 11/11 (multi-tab barrier + `INV-C01`..`INV-C09` empirical probes) (`26fcf55`, `cda525f`). |
+| 7. Fuzz, stress & mutation testing | PASS | `GP_FUZZ_SCALE=10`: `lifecycle.fuzz.nocov.test.ts` 6/6 (`18,500` seeded cases, 0 failures, `4.18s`), `lifecycle.stress.nocov.test.ts` 4/4 (`12,500` deterministic ops, 0 failures, `2.85s`), `mutation.test.ts` 13/13 & `mutation.mjs` `12/12` critical guard mutants killed (`100%`, `893ms`) (`2e37ca4`, `cda525f`). |
+| 8. Native browser qualification | PASS | `browser-matrix.mjs` 3/3 engines PASS (Chromium `159.0.8154.6`, Firefox `159.0`, WebKit `27.2`: real IDB, Web Locks, `StorageEvent`, Web Crypto AES-256-GCM, 0 off-origin requests); Playwright `e2e/system-invariants.spec.ts` `--project=desktop` 4/4 PASS (`B1` `5.1s`, `B2` `4.6s`, `B3` `21.0s`, `B4` `2.8s`) (`cda525f`). |
+| 9. Local contract (Anvil) execution | BLOCKED (`BLOCKED_ENV_NO_FOUNDRY`) | `scripts/qa/system-invariants/anvil-probe.mjs` verified `anvil`, `forge`, `solc`, and `packages/contracts/out` are absent in this VM; existing `scripts/beta/browser-devnet.sh` and `REQUIRE_ANVIL=1` commands recorded for Foundry-equipped runner (`foundry v1.8.5`, `solc 0.8.28`). |
+| 10. Fable handoff preparation | PASS | Compact [`FABLE_HANDOFF.md`](FABLE_HANDOFF.md) + 5 per-problem evidence bundles (`evidence/FABLE-P1.md`..`FABLE-P5.md`) prioritizing 5 confirmed escalated problems + 1 formal liveness note (`FABLE-INV-06`). |
 
 ## Verified Environment Inventory
 
@@ -27,13 +29,13 @@ States: `PASS`, `FAIL`, `BLOCKED`, `IN PROGRESS`, `NOT RUN`. A skipped required 
 | Node.js / npm | PASS | `v22.23.5` / `12.2.2` |
 | Lockfile / prod tree | PASS | `npm ci --no-audit --no-fund && npm run build:libs` exit 0; `npm ls --all --omit=dev` exit 0 |
 | TypeScript | PASS | `5.9.3` (`npm run typecheck -w apps/web` exit 0) |
-| Vitest | PASS | `5.0.5` (`14/14` baseline smoke in `3.20s`) |
-| fast-check | PASS | `4.10.2` (pinned in `node_modules`) |
-| ESLint | PASS | `10.15.0` (smoke check exit 0) |
-| Playwright | PASS | `1.64.1` (default cache revisions `1248/1555/2370` absent; preinstalled `/opt/ms-playwright` binaries launch cleanly via `executablePath`) |
-| Chromium | PASS | `159.0.8154.6` (`/opt/ms-playwright/chromium-1255/chrome-linux64/chrome`, supported via `GHOSTPAY_CHROMIUM`) |
-| Firefox | PASS | `159.0` (`/opt/ms-playwright/firefox-1572/firefox/firefox`) |
-| WebKit | PASS | `27.2` (`/opt/ms-playwright/webkit-2388/pw_run.sh`) |
-| Foundry (`anvil`/`forge`/`cast`/`solc`) | BLOCKED (`BLOCKED_ENV_NO_FOUNDRY`) | Not installed on VM (`which` and filesystem search empty); `packages/contracts/out` absent. Real local-contract execution requires a Foundry-equipped runner (`foundry v1.8.5`, `solc 0.8.28`, per `.github/workflows/ci.yml`). |
-| Financial Oracle (`#918`) | UNMERGED_PEER | `packages/financial-oracle` exists on open draft PR `#918` (`b1eb45bf`), not on `origin/main` `b40f2eca`. Interface contract (`router`, `sweep`, `decimal`, `ledger`) inspected read-only; arithmetic not duplicated. |
-| VM Resources | RECORDED | Linux x86_64 (`6.18.65`), `2` vCPUs, `7.8 GiB` RAM (`7.2 GiB` available), `8.0 GiB` swap, `85 GiB` disk available. |
+| Web production build + bundle scan | PASS | `npm run build -w apps/web` exit 0 (`4.09s`, 21 files); `scan-bundle.mjs` PASS; `rg` confirmed 0 harness/model leaks in `apps/web/dist/` |
+| ESLint | PASS | `10.15.0` (`npm run lint -w apps/web` across all `src` & `e2e` exit 0) |
+| Deployments validation | PASS | `npm run validate:deployments -w apps/web` exit 0 (`deployments/: ok`) |
+| Secret scan | PASS | `bash scripts/scan-secrets.sh` exit 0 (`OK: no committed env files or key material found.`) |
+| Vitest / fast-check | PASS | `5.0.5` / `4.10.2` (61/61 new tests + 402/402 targeted reused lifecycle tests PASS) |
+| Playwright | PASS | `1.64.1` (default cache revisions `1248/1555/2370` absent; preinstalled `/opt/ms-playwright` binaries verified across all 3 engines) |
+| Chromium / Firefox / WebKit | PASS | Chromium `159.0.8154.6` (`/opt/ms-playwright/chromium-1255/chrome-linux64/chrome`), Firefox `159.0` (`/opt/ms-playwright/firefox-1572/firefox/firefox`), WebKit `27.2` (`/opt/ms-playwright/webkit-2388/pw_run.sh`) |
+| Foundry (`anvil`/`forge`/`cast`/`solc`) | BLOCKED (`BLOCKED_ENV_NO_FOUNDRY`) | Absent in VM; `packages/contracts/out` absent. |
+| Financial Oracle (`#918`) | UNMERGED_PEER | Open draft PR `#918` (`b1eb45bf`), unmerged on `origin/main` `b40f2eca`; arithmetic not duplicated; interface-compatible bridge in `harness/oracleBridge.ts`. |
+| VM Resources | RECORDED | Linux x86_64 (`6.18.65`), `2` vCPUs, `7.8 GiB` RAM, `8.0 GiB` swap, `85 GiB` disk available. |
