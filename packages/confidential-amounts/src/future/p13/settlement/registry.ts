@@ -633,7 +633,9 @@ export function createSettlementRegistry(deps: SettlementRegistryDeps): Settleme
 
 /**
  * Compares a registry entry with the P13 record state after a reload (registry is written first, record second, so a
- * record may lag but must never run ahead). Pure; nothing is repaired automatically.
+ * record may lag but must never run ahead). Pure; nothing is repaired automatically. A `released` entry holding a tx is
+ * consistent only with `reverted`; one without a tx (abandoned or tombstone) only with `cancelled`, is behind
+ * `authorized` and `reviewed`, and is `manual-review` against every state that names a broadcast.
  */
 export function compareWithRecord(entry: RegistryEntryV1, recordState: P13State): RegistryComparison {
   const table: Readonly<Record<RegistryPhase, { consistent: readonly P13State[]; behind: readonly P13State[] }>> = {
@@ -643,7 +645,8 @@ export function compareWithRecord(entry: RegistryEntryV1, recordState: P13State)
     submitted: { consistent: ['submitted', 'unknown'], behind: ['authorized', 'verified'] },
     // released -> bound (a reverted tx re-included) leaves the record at reverted until it writes submitted, then verified.
     bound: { consistent: ['verified'], behind: ['reverted', 'submitted', 'unknown'] },
-    released: { consistent: ['reverted', 'cancelled'], behind: ['submitted', 'unknown', 'authorized', 'reviewed'] },
+    // Released holding a tx: a broadcast happened, so the record cannot be cancelled (the lifecycle has no edge to it).
+    released: { consistent: ['reverted'], behind: ['submitted', 'unknown', 'authorized', 'reviewed'] },
     'manual-review': { consistent: [], behind: [] },
   };
   if (entry.phase === 'manual-review') return 'manual-review';

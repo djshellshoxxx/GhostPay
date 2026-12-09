@@ -203,7 +203,7 @@ describe('parseInputProof: decisive negatives (positive first, then one mutation
     malleated[SIG0 + 64] = bytes[SIG0 + 64] === 27 ? 28 : 27;
     expect(N - s).toBeGreaterThan(HALF_N); // a genuine twin: the original is low-s, so the twin is high-s
     expectInvalid(malleated);
-    // control: the original passes. Parse is the low-s gate; verifyInputAttestation recovers signers only.
+    // control: the original passes. verifyInputAttestation applies the same rules to a hand-built parsed value (below).
     expect(parseInputProof(bytes, ex).signatures).toEqual(parsed.signatures);
   });
   it('duplicated signature (S = 2, same signature twice)', () => {
@@ -287,6 +287,19 @@ describe('verifyInputAttestation', () => {
 
   it('control: ok', async () => {
     expect(await verifyInputAttestation(parsedBase(), ctx(), ct1Pins(0))).toBe('ok');
+  });
+  it('a hand-built parsed value with the high-s twin, a 0/1 v or r = n fails, though the twin recovers the pinned signer', async () => {
+    const p = parsedBase();
+    const sig = p.signatures[0] as string;
+    const v = Number.parseInt(sig.slice(130), 16);
+    const s = BigInt(`0x${sig.slice(66, 130)}`);
+    const twin = `0x${sig.slice(2, 66)}${(N - s).toString(16).padStart(64, '0')}${(v === 27 ? 28 : 27).toString(16)}`;
+    const vLow = `0x${sig.slice(2, 130)}${(v - 27).toString(16).padStart(2, '0')}`;
+    const rN = `0x${N.toString(16)}${sig.slice(66)}`;
+    const withFirst = (x: string): ParsedInputProof => ({ ...p, signatures: [x, ...p.signatures.slice(1)] });
+    for (const bad of [twin, vLow, rN]) expect(await verifyInputAttestation(withFirst(bad), ctx(), ct1Pins(0))).toBe('failed');
+    // control: the original signatures attest
+    expect(await verifyInputAttestation(withFirst(sig), ctx(), ct1Pins(0))).toBe('ok');
   });
   it('wrong payer', async () => {
     expect(await verifyInputAttestation(parsedBase(), { ...ctx(), payer: other }, ct1Pins(0))).toBe('failed');

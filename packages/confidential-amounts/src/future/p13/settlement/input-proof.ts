@@ -33,6 +33,14 @@ const SIGNATURE_RE = /^0x[0-9a-f]{130}$/;
 /** secp256k1 group order. */
 const SECP256K1_N = 0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141n;
 const SECP256K1_HALF_N = SECP256K1_N >> 1n;
+
+/** `v` in {27, 28}, `0 < r < n`, `0 < s <= n/2` for a signature already matched by `SIGNATURE_RE`. */
+function canonicalSignature(signature: string): boolean {
+  const r = BigInt(`0x${signature.slice(2, 66)}`);
+  const s = BigInt(`0x${signature.slice(66, 130)}`);
+  const v = Number.parseInt(signature.slice(130, 132), 16);
+  return (v === 27 || v === 28) && r > 0n && r < SECP256K1_N && s > 0n && s <= SECP256K1_HALF_N;
+}
 const HANDLE_BYTES = 32;
 const SIGNATURE_BYTES = 65;
 /** CT-1 encrypts exactly one value. */
@@ -179,6 +187,8 @@ export async function verifyInputAttestation(
   const pinned = new Set(signers);
   const seen = new Set<string>();
   for (const signature of signatures) {
+    // The same v/r/s rules as parseInputProof: a hand-built parsed value cannot bring a high-s twin or a v of 0/1.
+    if (!canonicalSignature(signature)) return 'failed';
     let who: string;
     try {
       who = (await recoverAddress({ hash, signature: signature as `0x${string}` })).toLowerCase();

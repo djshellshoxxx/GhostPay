@@ -1,11 +1,12 @@
 /**
- * GP-P13-CV reviewed pin set (spec section 3.3). The CT-1 manifest is read-only and lacks the router, token, announcer,
- * fee recipient and signer sets, so pins are a separate reviewed input: decoded strictly here and bound into every
+ * GP-P13-CV reviewed pin set (spec section 3.3). The CT-1 manifest is read-only, pins no GhostPay router or token yet
+ * (`ghostpay.router: null`, `tokens: []`) and has no announcer, fee recipient or signer sets, so pins are a separate
+ * reviewed input: decoded strictly here and bound into every
  * statement by digest. Where the manifest holds a value (gateway chain id and input-verification contract, coprocessor
  * as executor, ACL) the pin must equal it, case-insensitively.
  * Dormant library code; nothing here reads a chain.
  */
-import { BACKEND_CHAINS, manifestForChain } from '../../../manifest.js';
+import { BACKEND_CHAINS, CT1_MANIFEST, type CtChainManifest } from '../../../manifest.js';
 import { digestOf, type Digest } from '../asset.js';
 import { check } from '../errors.js';
 import { dataArray, intIn, matchString } from '../strict.js';
@@ -91,7 +92,11 @@ export function decodeSettlementPins(value: unknown): SettlementPinsV1 {
   if (inputVerification !== null) pinned.push(inputVerification.domain.verifyingContract, ...inputVerification.signers);
   check(new Set(pinned).size === pinned.length, BAD, 'pinned addresses must be distinct');
   // The manifest is the enforced source for the values it holds: pins must agree with the entry of the same chain.
-  const manifest = manifestForChain(chainId);
+  // Read the entry directly so a chain allowed by BACKEND_CHAINS but missing from the manifest is a P13Error too.
+  const manifest: CtChainManifest | undefined = Object.hasOwn(CT1_MANIFEST.chains, String(chainId))
+    ? CT1_MANIFEST.chains[String(chainId)]
+    : undefined;
+  check(manifest !== undefined, BAD, 'chain missing from the manifest');
   const same = (a: string, b: string): boolean => a === b.toLowerCase();
   check(
     inputVerification === null ||

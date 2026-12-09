@@ -64,6 +64,8 @@ const unhex = (h: string): Uint8Array => {
   return Uint8Array.from({ length: s.length / 2 }, (_, i) => Number.parseInt(s.slice(i * 2, i * 2 + 2), 16));
 };
 const randDigest = (): string => `sha256:${hex(rng(32))}`;
+/** The P13 core invoice digest form (`keccak256:`), the only one the statement and the registry accept. */
+const randInvoiceDigest = (): string => `keccak256:${hex(rng(32))}`;
 const randId = (): string => hex(rng(16));
 const randTx = (): string => `0x${hex(rng(32))}`;
 const randAttempt = (): string => hex(rng(16));
@@ -200,7 +202,7 @@ function buildCase(p: FixturePayment): Case {
   const deadline = BigInt(p.deadline);
   const proof = unhex(p.inputProof);
   const recordId = randId();
-  const invoiceDigest = randDigest();
+  const invoiceDigest = randInvoiceDigest();
   const { statement, amounts } = lockPayerStatement({
     invoiceDigest,
     invoiceExpiresAt: Number(deadline) + 1,
@@ -338,9 +340,9 @@ function includesBytes(hay: Uint8Array, needle: Uint8Array): boolean {
   return false;
 }
 
-/** ASCII (lower/upper hex, with and without `0x`/`sha256:` prefix is covered by the bare hex) and raw-byte forms of a hex needle. */
+/** ASCII (lower/upper hex, with and without `0x`/`sha256:`/`keccak256:` prefix is covered by the bare hex) and raw-byte forms of a hex needle. */
 function forms(hexNeedle: string): Uint8Array[] {
-  const bare = hexNeedle.replace(/^0x/, '').replace(/^sha256:/, '').toLowerCase();
+  const bare = hexNeedle.replace(/^0x/, '').replace(/^(?:sha256|keccak256):/, '').toLowerCase();
   const te = new TextEncoder();
   return [te.encode(bare), te.encode(bare.toUpperCase()), unhex(bare)];
 }
@@ -361,8 +363,8 @@ async function scanStore(db: IDBDatabase, carry: Carry): Promise<{ values: numbe
   }
   // Positive control: the scanner must find a needle in a plaintext buffer, in both ASCII and raw form.
   const probe = unique[0] ?? '00';
-  const ascii = new TextEncoder().encode(`xx${probe.replace(/^0x/, '').replace(/^sha256:/, '')}yy`);
-  const raw = Uint8Array.from([1, 2, ...unhex(probe.replace(/^0x/, '').replace(/^sha256:/, '')), 3]);
+  const ascii = new TextEncoder().encode(`xx${probe.replace(/^0x/, '').replace(/^(?:sha256|keccak256):/, '')}yy`);
+  const raw = Uint8Array.from([1, 2, ...unhex(probe.replace(/^0x/, '').replace(/^(?:sha256|keccak256):/, '')), 3]);
   const [fa, , fr] = forms(probe) as [Uint8Array, Uint8Array, Uint8Array];
   return { values: values.length, keys: keyNames.length, needles: unique.length, hits, controlDetected: includesBytes(ascii, fa) && includesBytes(raw, fr) };
 }
@@ -455,7 +457,7 @@ interface RaceRound {
 async function raceSetup(rounds: number): Promise<RaceRound[]> {
   const { db } = await freshDb(RACE_DB);
   db.close();
-  return Array.from({ length: rounds }, () => ({ invoiceDigest: randDigest(), statementDigest: randDigest(), recordIdA: randId(), recordIdB: randId() }));
+  return Array.from({ length: rounds }, () => ({ invoiceDigest: randInvoiceDigest(), statementDigest: randDigest(), recordIdA: randId(), recordIdB: randId() }));
 }
 
 async function raceReserve(round: RaceRound, who: 'A' | 'B'): Promise<string> {
@@ -500,7 +502,7 @@ async function stress(n: number): Promise<Record<string, number>> {
     const s = performance.now();
     const id = randId();
     const tx = randTx();
-    await reg.reserve(id, randDigest(), randDigest(), CHAIN);
+    await reg.reserve(id, randInvoiceDigest(), randDigest(), CHAIN);
     await reg.markSigning(id, randAttempt());
     await reg.markSubmitted(id, tx);
     await reg.bindEvidence(id, CHAIN, tx, evidenceKeyDigest(CHAIN, tx));

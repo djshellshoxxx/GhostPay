@@ -449,8 +449,10 @@ decision.
 
 `inputProof <= 4096` bytes; calldata `<= 8192`; logs `<= 1024`; log data `<= 4096`; statement JSON `<= 64 KiB`;
 signers `<= 32`; registry entries `<= 2048`, a lifetime bound per namespace for entries that held a tx or a signing
-attempt (worst-case sealed document: 2048 `bound` entries of 459 canonical bytes at generation 2^53 - 1 seal to
-942,198 bytes, under the 1 MiB cap; a tombstone is 359 bytes).
+attempt (worst-case sealed document, with the `keccak256:` invoice digest and `sha256:` statement and evidence
+digests the registry requires: 2048 `bound` entries of 462 canonical bytes at generation 2^53 - 1 seal to 948,342
+bytes, 100,234 under the 1 MiB cap; `bound` is the largest phase, a tombstone is 362 bytes; measured with the real
+AES-GCM sealer in the stress and registry tests).
 Byte inputs are measured by the intrinsic `%TypedArray%` length (a subclass `length` getter, a re-prototyped
 non-`Uint8Array` view or a Proxy cannot pass) before any copy. Fail-closed: missing, extra, malformed or ambiguous evidence is never
 upgraded. Callers check cancellation and session epoch before and after every await (`guarded`). No message

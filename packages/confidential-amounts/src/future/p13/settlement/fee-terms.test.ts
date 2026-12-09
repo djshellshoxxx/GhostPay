@@ -382,7 +382,6 @@ describe('sampleFeeTerms: typed-argument misuse is a P13Error, not a foreign Typ
     let calls = 0;
     const liar = SecretAmount.from(5000n);
     Object.setPrototypeOf(liar, (Object.create(SecretAmount.prototype, { reveal: { value: (fn: (v: bigint) => unknown) => (calls++, fn(1n)) } }) as object));
-    
     // the override would report dust (1 <= 1111); the intrinsic reads the real 5000, so sampling proceeds
     expect(sampleFeeTerms(liar, 'payer_pays', () => Uint8Array.of(0, 0)).rateSource).toBe('sampled');
     expect(calls).toBe(0);

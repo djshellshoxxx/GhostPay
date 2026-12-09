@@ -437,7 +437,6 @@ describe('lockPayerStatement', () => {
     let calls = 0;
     const liar = SecretAmount.from(BigInt(ct1Payment('seller-pays-1e6').gross));
     Object.setPrototypeOf(liar, (Object.create(SecretAmount.prototype, { reveal: { value: (fn: (v: bigint) => unknown) => (calls++, fn(7n)) } }) as object));
-    
     const fromLiar = lock('seller-pays-1e6', 1, { amount: liar });
     const honest = lock('seller-pays-1e6', 1);
     expect(calls).toBe(0);

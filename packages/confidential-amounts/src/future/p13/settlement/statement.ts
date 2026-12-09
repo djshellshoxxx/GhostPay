@@ -309,8 +309,9 @@ function freshWord(rng: (n: number) => Uint8Array): Uint8Array {
  * `P13_STALE` (deadline), `P13_MANIFEST_MISMATCH` or `P13_NETWORK_REFUSED` (pins), `P13_AMOUNT_RANGE`,
  * `P13_RECORD_INVALID` for every other malformed field including an input proof that is not a genuine Uint8Array, is
  * oversize, or fails the lock-time `parseInputProof` (layout, handle, signatures), `P13_INTERNAL` for a bad rng (missing,
- * wrong-size or non-Uint8Array draw, a zero draw, or a repeated draw). An exception thrown by `rng` itself propagates
- * unchanged: the CSPRNG is caller-owned, and nothing is retained when it throws.
+ * wrong-size or non-Uint8Array draw, a zero draw, or a repeated draw), `P13_SECRET_DISPOSED` for a disposed amount. An
+ * exception thrown by `rng` itself propagates unchanged: the CSPRNG is caller-owned, and nothing is retained when it
+ * throws.
  */
 export function lockPayerStatement(input: LockPayerStatementInput): {
   readonly statement: PayerSettlementStatementV1;

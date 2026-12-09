@@ -89,7 +89,7 @@ export function sampleFeeRatePpm(rng: (n: number) => Uint8Array): number {
  * Samples D5 terms for one intent. Amounts at or below `SAMPLED_MIN_AMOUNT_EXCLUSIVE` are refused before any rng call
  * so a rate is never resampled and no intent can be stuck (interim OD-3 rule).
  * @throws {P13Error} `P13_FEE_UNSUPPORTED` for a dust amount or an unknown fee policy, `P13_RECORD_INVALID` for an amount
- * that is not a genuine secret amount, `P13_INTERNAL` for a missing rng.
+ * that is not a genuine secret amount, `P13_SECRET_DISPOSED` for a disposed amount, `P13_INTERNAL` for a missing rng.
  */
 export function sampleFeeTerms(
   amount: SecretAmount,

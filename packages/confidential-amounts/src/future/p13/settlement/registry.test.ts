@@ -864,7 +864,8 @@ describe('compareWithRecord', () => {
     signing: { consistent: ['authorized'], behind: ['reviewed'] },
     submitted: { consistent: ['submitted', 'unknown'], behind: ['authorized', 'verified'] },
     bound: { consistent: ['verified'], behind: ['reverted', 'submitted', 'unknown'] },
-    released: { consistent: ['reverted', 'cancelled'], behind: ['submitted', 'unknown', 'authorized', 'reviewed'] },
+    // released holding a tx: a broadcast happened, so a cancelled record is a contradiction (manual-review)
+    released: { consistent: ['reverted'], behind: ['submitted', 'unknown', 'authorized', 'reviewed'] },
     'manual-review': { consistent: [], behind: [] },
   };
 
