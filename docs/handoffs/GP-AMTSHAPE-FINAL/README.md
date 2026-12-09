@@ -28,10 +28,12 @@ Mission: financial correctness, safety and qualification of `@ghostpay/amount-bl
 | 0 | Ownership claim and ledger, draft PR #913 | `d7ea781c` | recorded |
 | 1 | Defects D1-D4: failing regressions, then repairs (`FINDINGS.md`) | `7337922f` | red 24/26 on base, green 26/26; package 11 files / 128 tests PASS; typecheck, lint PASS; coverage 98.37 / 96.35 / 100 / 99.73 |
 | 2 | Independent financial oracle (`src/financial.oracle.testutil.ts`) | `f4a6193d` | smoke: 3,000 seeded plans, 0 violations; fee and minimal gross equal chain-adapters on boundary vectors |
-| 3 | Contract differential on anvil, partial-payment qualification, stress (`DIFFERENTIAL.md`, `PARTIAL_AND_STRESS.md`) | `d724d488` | differential 7/7 (434 txs default, 1,554 full), partial 23/23, stress 9/9; skip without anvil, fail under `REQUIRE_ANVIL=1` without anvil |
+| 3 | Contract differential on anvil, partial-payment qualification, stress (`DIFFERENTIAL.md`, `PARTIAL_AND_STRESS.md`) | `d724d488` | differential 7/7 (434 txs default, 1,554 full; pre-merge, superseded by milestone 7), partial 23/23, stress 9/9; skip without anvil, fail under `REQUIRE_ANVIL=1` without anvil |
 | 4 | Requirement reconciliation (`REQUIREMENTS.md`) | `7eadaad6` | recorded |
 | 5 | Fuzz campaigns (`FUZZ.md`) | `50874727` | full budgets pass; package 17 files / 191 tests, coverage 99.79 / 99.69 / 100 / 100 |
 | 6 | Merge #912 head `db43a099`, re-apply D2a/D2b/D3/D4 on its structure, align fuzz oracles | `d984ea6d`, `85e6a2f0`, `8be841d2` | 21 files / 222 tests PASS with anvil and `REQUIRE_ANVIL=1` (includes #912's tests); coverage 98.65 / 98.02 / 100 / 99.61; full-budget fuzz replay PASS (financial 38 s, matching 58 s, payment state 12 s); `KNOWN_UNTYPED` empty |
+| 7 | Review round 1 repairs R1-R4 and test/evidence refresh (`FINDINGS.md`, `REVIEW.md`) | `727339ed`, `656dc19e`, `921e30e5`, `2f405fee`, next commit | red-first for R1-R3; clamp mutant fails the campaign (R4); differential default 7/7 (431 router txs, 439 total) and full 7/7 (1,541 / 1,549) with `REQUIRE_ANVIL=1` |
+| 8 | Review round 2 repairs R5a-R5d, final QA (`evidence/QA-final-r5.txt`) | `656dc19e`, `921e30e5`, next commit | 21 files / 252 tests PASS with `REQUIRE_ANVIL=1`; coverage 98.24 / 97.37 / 100 / 99.65; full-budget fuzz 26/26; typecheck, lint, build, secret scan PASS |
 
 ## Worker ownership
 
@@ -46,7 +48,7 @@ Mission: financial correctness, safety and qualification of `@ghostpay/amount-bl
 
 ## Continuation
 
-Workers finished (workflow `wf_6da93fd0-61f`, 4/4). Next: independent review, final QA, PR update.
+Workers finished (workflow `wf_6da93fd0-61f`, 4/4). Independent review round 1 (`wf_cfffd16c-fdd`) and round 2 (`wf_95b02dca-b9c`) done and repaired; final QA in `evidence/QA-final-r5.txt`. Remaining: verification review of round 2 repairs, PR update, coordinator merge.
 
 To resume in a new session: `git fetch origin nodata/modest-goodall-pci2ph && git checkout nodata/modest-goodall-pci2ph`, `npm ci --ignore-scripts && npm run build:libs`, install Foundry v1.8.5 (SHA-256 above), `cd packages/contracts && forge build`, then `cd packages/amount-blur && ANVIL_BIN=$(command -v anvil) REQUIRE_ANVIL=1 npx vitest run`.
 
