@@ -25,6 +25,8 @@ on:
       - "apps/web/**"
       - "packages/**"
       - "scripts/pages/**"
+      - "scripts/release/**"
+      - "docs/privacy/**"
       - "scripts/beta/browser-devnet.sh"
       - "scripts/build-workspaces.mjs"
       - "package.json"
