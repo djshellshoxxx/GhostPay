@@ -11,7 +11,8 @@ describe('WEB-7: a raw-text start tag inside an open <select> is not trusted as 
   // The HTML tree builder before the 2025 "customizable select" change ignores these start tags inside <select>
   // (reference parser: parse5 8.0.1), so the tokenizer stays in the data state and `</select><a ...>` is a live
   // anchor. Chromium 158, Firefox 157 and WebKit 27.2 now read the same text as raw text. The lint cannot know which
-  // reading applies, so it reports it and scans the content as markup (both readings covered).
+  // reading applies, so it reports it and scans the content as markup (the reading in which it is markup is covered; a specific
+  // finding after UNMODELLED_CONTENT is not guaranteed under the text reading).
   const anchor = '<a href="https://x.example/" target="_blank">go</a>';
   for (const tag of ['style', 'title', 'xmp', 'iframe', 'noembed', 'noframes']) {
     it(`<select><${tag}> ... </select><a target=_blank>: UNMODELLED_CONTENT and the anchor itself`, () => {
