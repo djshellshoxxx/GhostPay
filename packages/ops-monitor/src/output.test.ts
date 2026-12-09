@@ -57,6 +57,31 @@ describe('toWebhook', () => {
     expect(toWebhook([w], 1000, s, 1010)?.findings).toEqual([w]);
     expect(toWebhook([w], 0, s, 1010)?.findings).toEqual([w]);
   });
+
+  it('rejects invalid now and prevents backward clock skew or poisoned state from suppressing alerts', () => {
+    const s = createDedupeState();
+    expect(() => toWebhook([], 1000, s, Number.NaN)).toThrow(MonitorError);
+    expect(() => toWebhook([], 1000, s, -1)).toThrow(MonitorError);
+
+    const w = F({ severity: 'page', chainId: 1, subject: A.router });
+    // dedupeWindowMs === 0 must NEVER suppress even if clock steps backwards
+    s.set(JSON.stringify(['W1', 1, A.router, 'page']), 5_000);
+    s.set(`W1|1|${A.router}|page`, 5_000);
+    expect(toWebhook([w], 0, s, 1_000)?.findings).toEqual([w]);
+
+    // Far-future poisoned timestamp in state must be pruned so alerts are not silenced forever
+    const s2 = createDedupeState();
+    s2.set(`W1|1|${A.router}|page`, 9_999_999_999_999);
+    s2.set(JSON.stringify(['W1', 1, A.router, 'page']), 9_999_999_999_999);
+    expect(toWebhook([w], 60_000, s2, 2_000_000_000)?.findings).toEqual([w]);
+  });
+
+  it('guards toPrometheus against prototype-property severities, NaN chainId, and CR injection', () => {
+    const bad = [{ id: 'W1', severity: 'toString', chainId: Number.NaN, subject: 'x\ry', detail: 'd' }] as unknown as Finding[];
+    const prom = toPrometheus(bad);
+    expect(prom).not.toContain('NaN');
+    expect(prom).not.toContain('\r');
+  });
 });
 
 describe('runOnce', () => {
@@ -123,4 +148,27 @@ describe('privacy: subjects are configured addresses or URLs only', () => {
       expect(f.detail.toLowerCase()).not.toContain(user);
     }
   });
+
+  it('wordToBigint returns null for non-hex 66-character strings instead of throwing SyntaxError', async () => {
+    const { wordToBigint } = await import('./util.js');
+    expect(wordToBigint(`0x${'g'.repeat(64)}`)).toBeNull();
+    expect(wordToBigint(`0x${'0'.repeat(63)}1`)).toBe(1n);
+  });
+
+  it('bounds DedupeState to MAX_DEDUPE_ENTRIES by evicting oldest keys and validates malformed URLs', async () => {
+    const { MAX_DEDUPE_ENTRIES } = await import('./output.js');
+    const { hasUnsafeCredentialsOrInvalidUrl, validateFetchUrl } = await import('./url.js');
+    const st = createDedupeState();
+    for (let i = 0; i < MAX_DEDUPE_ENTRIES; i += 1) {
+      st.set(`old-${String(i)}`, 1_000);
+    }
+    const payload = toWebhook([F({ id: 'W1', severity: 'page', subject: '0x1' })], 60_000, st, 2_000);
+    expect(payload?.findings).toHaveLength(1);
+    expect(st.size).toBe(MAX_DEDUPE_ENTRIES);
+    expect(st.has('old-0')).toBe(false);
+
+    expect(() => validateFetchUrl('http://[::1', 'testUrl')).toThrow();
+    expect(hasUnsafeCredentialsOrInvalidUrl('http://[::1')).toBe(true);
+  });
 });
+

@@ -1,4 +1,4 @@
-import type { BlockRef, DeploymentManifest, LogFilter, RpcClient, RpcLog } from '@ghostpay/chain-adapters';
+import { ChainAdapterError, type BlockRef, type DeploymentManifest, type LogFilter, type RpcClient, type RpcLog } from '@ghostpay/chain-adapters';
 import { keccak256 } from 'viem';
 import { selector } from './util.js';
 
@@ -123,7 +123,7 @@ export function healthy(over: Chain = {}, policy = false): Handler {
       const v = calls[key];
       if (v === undefined) {
         if (p?.data === undefined) return '0x';
-        throw new Error('revert');
+        throw new ChainAdapterError('RPC_FAILURE', 'json-rpc error -32000', { reverted: true, executionReverted: true });
       }
       return v;
     }

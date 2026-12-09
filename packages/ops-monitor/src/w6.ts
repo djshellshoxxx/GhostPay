@@ -9,6 +9,9 @@ export interface W6Options {
   readonly confirmations?: number;
 }
 
+const HEX_QTY = /^0x(?:0|[1-9a-fA-F][0-9a-fA-F]{0,63})$/;
+const HASH32 = /^0x[0-9a-fA-F]{64}$/;
+
 async function settle<T>(p: Promise<T>): Promise<{ ok: true; v: T } | { ok: false; tag: string }> {
   try {
     return { ok: true, v: await p };
@@ -22,11 +25,12 @@ async function settle<T>(p: Promise<T>): Promise<{ ok: true; v: T } | { ok: fals
  *
  * @remarks A single provider cannot be cross-checked and yields `warn`; a lying provider yields `page`.
  * @security Subject is the configured announcer of the chain (clients carry no printable identity, so
- * endpoint URLs, which may contain API keys, are never echoed).
+ * endpoint URLs, which may contain API keys, are never echoed; raw untrusted chain-id payloads are never echoed).
  */
 export function createW6Probe(opts: W6Options = {}): Probe {
-  const depth = BigInt(opts.confirmations ?? 6);
-  requireConfig(depth >= 0n && depth <= 1000n, 'confirmations');
+  const conf = opts.confirmations ?? 6;
+  requireConfig(Number.isSafeInteger(conf) && conf >= 0 && conf <= 1000, 'confirmations');
+  const depth = BigInt(conf);
   return {
     id: 'W6',
     async run(ctx) {
@@ -51,11 +55,20 @@ export function createW6Probe(opts: W6Options = {}): Probe {
           if (!x.id.ok || !x.h.ok) {
             bad = true;
             out.push(mk('W6', 'warn', who, `provider unreachable (${x.id.ok ? (x.h.ok ? 'ERROR' : x.h.tag) : x.id.tag})`, m.chainId));
-          } else if (x.id.v !== `0x${m.chainId.toString(16)}`) {
+          } else if (x.h.v < 0n) {
             bad = true;
-            out.push(mk('W6', 'page', who, `provider reports chain id ${String(x.id.v)}, expected ${String(m.chainId)}`, m.chainId));
+            out.push(mk('W6', 'warn', who, 'provider returned negative block number', m.chainId));
+          } else if (typeof x.id.v !== 'string' || !HEX_QTY.test(x.id.v)) {
+            bad = true;
+            out.push(mk('W6', 'warn', who, 'provider returned malformed chain id', m.chainId));
           } else {
-            live.push({ c: x.c, head: x.h.v });
+            const reported = BigInt(x.id.v);
+            if (reported !== BigInt(m.chainId)) {
+              bad = true;
+              out.push(mk('W6', 'page', who, `provider reports chain id ${reported.toString()}, expected ${String(m.chainId)}`, m.chainId));
+            } else {
+              live.push({ c: x.c, head: x.h.v });
+            }
           }
         }
         if (live.length < 2) {
@@ -70,8 +83,11 @@ export function createW6Probe(opts: W6Options = {}): Probe {
           if (!b.ok || b.v === null) {
             bad = true;
             out.push(mk('W6', 'warn', who, `provider could not return block ${n.toString()}`, m.chainId));
+          } else if (typeof b.v.hash !== 'string' || !HASH32.test(b.v.hash) || b.v.number !== n) {
+            bad = true;
+            out.push(mk('W6', 'warn', who, `provider returned malformed block ${n.toString()}`, m.chainId));
           } else {
-            hashes.add(b.v.hash);
+            hashes.add(b.v.hash.toLowerCase());
           }
         }
         if (hashes.size > 1) {

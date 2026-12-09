@@ -130,5 +130,20 @@ describe('W1', () => {
       const f = await w1Probe.run(ctx([fake()], { release: { mirrors: ['https://m'], sha256sums: '', files: [] } }));
       expect(f).toHaveLength(1);
     });
+
+    it('refuses credentialed mirror URLs without leaking secrets in subject', async () => {
+      const f = await run({ ...rel(() => copy), mirrors: ['https://user:topsecret@m1.example'] });
+      const bad = f.filter((x) => x.severity === 'warn');
+      expect(bad.length).toBeGreaterThan(0);
+      expect(JSON.stringify(f)).not.toContain('topsecret');
+    });
+  });
+
+  it('checks all configured providers so a lying first provider cannot hide drift', async () => {
+    const liar = fake();
+    const honest = fake({ codes: { [A.router]: '0x6000' } });
+    const f = await w1Probe.run(ctx([liar, honest]));
+    expect(f).toEqual([expect.objectContaining({ severity: 'page', subject: A.router })]);
   });
 });
+

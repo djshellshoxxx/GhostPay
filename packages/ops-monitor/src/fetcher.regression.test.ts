@@ -142,4 +142,55 @@ describe('default release fetch streaming byte cap', () => {
       mock.mockRestore();
     }
   });
+
+  it('rejects NaN, Infinity, negative, or fractional maxBytes instead of disabling the byte cap', async () => {
+    for (const badMax of [Number.NaN, Number.POSITIVE_INFINITY, -1, 1.5]) {
+      await expect(defaultFetch('https://mirror.example/asset', badMax)).rejects.toMatchObject({ code: 'INVALID_CONFIG' });
+      await expect(
+        fetchBytes({ mirrors: [], sha256sums: '', files: [], maxBytes: badMax }, 'https://mirror.example', 'a.js'),
+      ).rejects.toMatchObject({ code: 'INVALID_CONFIG' });
+    }
+  });
+
+  it('rejects credentialed or non-https remote URLs in defaultFetch', async () => {
+    for (const badUrl of ['https://user:secret@mirror.example/a', 'file:///etc/passwd', 'http://remote.example/a']) {
+      await expect(defaultFetch(badUrl)).rejects.toMatchObject({ code: 'INVALID_CONFIG' });
+    }
+  });
+
+  it('handles null body and ignores undefined stream chunks cleanly', async () => {
+    const nullMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(null, { status: 200 }));
+    try {
+      const r = await defaultFetch('https://mirror.example/empty', 1024);
+      expect((await r.arrayBuffer()).byteLength).toBe(0);
+    } finally {
+      nullMock.mockRestore();
+    }
+
+    let step = 0;
+    const reader = {
+      read: () => {
+        step += 1;
+        if (step === 1) return Promise.resolve({ done: false, value: undefined });
+        if (step === 2) return Promise.resolve({ done: false, value: new Uint8Array([1, 2]) });
+        return Promise.resolve({ done: true, value: undefined });
+      },
+      cancel: () => Promise.resolve(),
+      releaseLock: () => undefined,
+    };
+    const fakeRes = {
+      ok: true,
+      status: 200,
+      headers: new Headers(),
+      body: { getReader: () => reader },
+    } as unknown as Response;
+    const streamMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(fakeRes);
+    try {
+      const r = await defaultFetch('https://mirror.example/chunks', 1024);
+      expect(new Uint8Array(await r.arrayBuffer())).toEqual(new Uint8Array([1, 2]));
+    } finally {
+      streamMock.mockRestore();
+    }
+  });
 });
+

@@ -121,6 +121,22 @@ describe('W3', () => {
   it('missing release config warns', async () => {
     expect((await run(undefined))[0]).toMatchObject({ severity: 'warn', subject: 'monitor' });
   });
+
+  it('rejects conflicting duplicate entries in SHA256SUMS', () => {
+    const badSums = `${sha256Hex('a')}  index.html\n${sha256Hex('b')}  ./index.html\n`;
+    expect(() => parseSha256Sums(badSums)).toThrow();
+  });
+
+  it('warns without leaking credentials on credentialed mirror URLs and rejects traversal files', async () => {
+    const f = await run({
+      mirrors: ['https://user:secret-token@mirror.example'],
+      sha256sums: sums,
+      files: ['index.html', '../secret.js'],
+      fetch: () => Promise.resolve({ ok: true, status: 200, arrayBuffer: () => Promise.resolve(new TextEncoder().encode(INDEX).buffer) }),
+    });
+    expect(f.every((x) => x.severity === 'warn')).toBe(true);
+    expect(JSON.stringify(f)).not.toContain('secret-token');
+  });
 });
 
 describe('fetchBytes URL joining', () => {
