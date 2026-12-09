@@ -1,13 +1,13 @@
-# P13-TFHE-QA 2-hour sustained soak & rssPeakMB runner fix — 2026-12-09
+# P13-TFHE-QA 2-hour sustained soak & adversarial audit hardening — 2026-12-09
 
-Worker: Antigravity execution worker (mission `P13-TFHE-QA` continuation). Branch `qual/p13-tfhe-soak-2h-20261209`
-(worktree `/home/antigravity/worktrees/p13-tfhe-soak-2h-20261209`); base `608fad6f8914bbc1e13f2f8c1298a6b66ddd6575` (post-`#888` merge).
-Owned paths: `packages/confidential-amounts/qualification/tfhe-runner.mjs` (`rssPeakMB` scope fix), `packages/confidential-amounts/qualification/tfhe-functional.test.mjs` (`maxRssMB` Red-Green regression),
+Worker: Antigravity execution worker (mission `P13-TFHE-QA` continuation, PR `#936`). Branch `qual/p13-tfhe-soak-2h-20261209`
+(worktree `/home/antigravity/worktrees/p13-tfhe-soak-2h-20261209`); base `608fad6f8914bbc1e13f2f8c1298a6b66ddd6575` (merged forward with `origin/main` `1366f40c`).
+Owned paths: `packages/confidential-amounts/qualification/{browser-path,tfhe-*}.{mjs,test.mjs}`, `.github/workflows/p13-tfhe-qualification.yml`,
 additive `docs/future/modules/P13-confidential-amounts/evidence/{tfhe-soak-2h,tfhe-sustained-assessment}-20261209.{json,md}`,
 2026-12-09 addendum in owned item `P13-32` of `packages/confidential-amounts/DEVIATIONS.md` (disjoint from PR `#922` `P13-53..P13-55`), `docs/future/modules/P13-confidential-amounts/P13-07-QUALIFICATION.md` (2026-12-09 soak bullet),
-`docs/handoffs/P13_TFHE_QA_20261208.md` (Section 4/5/6/7 follow-up), this entry.
-Disjoint from PR `#902` (`qual/p13-sdk-boundaries-20261208`, kept intact on `qual/p13-tfhe-qa-hardening-20261208`) and all active open PRs (`packages/confidential-amounts/src/**`, contracts, and apps untouched).
-Acceptance: Red-Green fix for `ReferenceError: rssPeakMB is not defined` under `--max-rss-mb`; execute `245`-round (`8,037 s` / `2.23 h` active across 15 slices incl. 4 host `SIGKILL` recoveries) real TFHE soak with Chromium verification pinned to clean `b49ac28c`; `tfhe-verify.mjs --require-clean`, `84/84` Node qualification tests + `1,062` Vitest tests, `qualify:browser-artifacts`, and repo guards passing; `P13_SETTLEMENT_DISABLED` unchanged.
+`docs/handoffs/P13_TFHE_QA_20261208.md`, this entry.
+Disjoint from PR `#902` (`qual/p13-sdk-boundaries-20261208`, kept intact on `qual/p13-tfhe-qa-hardening-20261208`) and all active open PRs (`packages/confidential-amounts/src/**`, `packages/confidential-amounts/package.json`, contracts, and apps untouched).
+Acceptance: Red-Green fix for `ReferenceError: rssPeakMB is not defined` under `--max-rss-mb`; execute `245`-round (`8,037 s` / `2.23 h` active across 15 slices incl. 4 host `SIGKILL` recoveries) real TFHE soak (`76a5d913…`); resolve all adversarial audit findings across Waves A–C with Red-Green TDD (`91/91` Node qualification tests + Vitest suite + `6/6` receipts `--require-clean` + live Chromium/Firefox/WebKit smoke + `qualify:browser-artifacts` + repo guards + second independent security audit); `P13_SETTLEMENT_DISABLED` unchanged.
 
 ---
 

@@ -272,6 +272,10 @@ Spec: `docs/future/modules/P13-confidential-amounts/SPEC.md`; record: `.../IMPLE
   in `tfhe-runner.mjs`; fixed by hoisting `let rssPeakMB` before `budgetExceeded()` with Red-Green test (`b49ac28c`, `84/84` Node tests),
   followed by a verified `245`-round resumable real TFHE soak (`tfhe-soak-2h-20261209.json`, digest `76a5d913…`, `8,037 s` / `2.23 h`
   active across `15` slices incl. `4` host `SIGKILL` recoveries at `589.4–590.0 s`, `881–904 MB` RSS, `8/8` neg, Chromium `159.0.8154.6`).
+  Subsequent 2026-12-09 adversarial security/QA audit remediation (Waves A–C on PR `#936`, AI-assisted review only; does not satisfy
+  `P13-07-A05`) hardened fail-closed provenance/dirty-tree checks, pinned TFHE JS asset hashing, deterministic test IDs, negative
+  polarities, lock recovery, context egress/Host/Tor-symlink checks, and strict fuzz/stress/reconcile CLI parsers (`91/91` Node
+  qualification tests and `6/6` committed v2 receipts verified `--require-clean`).
   All runs used disposable keys and 64-bit local CRS only; Tor Browser remains unqualified, uninterrupted single-process 2h soak stays
   `partial` (`590 s` container ceiling), and P13 settlement stays disabled (`P13_SETTLEMENT_DISABLED`).
 - **Port onto main, 2026-12-09.** Items P13-33 to P13-49 re-apply the fixes of the earlier phase C-F branch (ref

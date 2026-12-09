@@ -222,3 +222,47 @@ test('executeFuzzCampaign rejects concurrent runs on the same outDir and clears 
   assert.equal(existsSync(join(staleDir, 'tfhe-fuzz.json')), false, 'stale tfhe-fuzz.json must be removed on incomplete run');
   assert.equal(existsSync(join(staleDir, 'tfhe-fuzz.md')), false, 'stale tfhe-fuzz.md must be removed on incomplete run');
 });
+
+test('Wave C: tfhe-fuzz rejects unknown CLI flags and executeFuzzCampaign refuses checkpoints missing commit/wasm/lockfile pins on resume', async (t) => {
+  const { spawnSync } = await import('node:child_process');
+  const { writeFileSync } = await import('node:fs');
+  const { fileURLToPath } = await import('node:url');
+  const { QualificationError } = await import('./tfhe-provenance.mjs');
+  const script = fileURLToPath(new URL('./tfhe-fuzz.mjs', import.meta.url));
+  const dir = mkdtempSync(join(tmpdir(), 'p13-fuzz-wavec-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+
+  const unknownCli = spawnSync(process.execPath, [script, dir, '--lightweight', '1', '--receipts', '1', '--crypto', '1', '--bogus'], { encoding: 'utf8', timeout: 2500 });
+  assert.notEqual(unknownCli.status, 0);
+  assert.match(unknownCli.stderr, /INVALID_ARGS|unknown/i);
+
+  const missingFlagVal = spawnSync(process.execPath, [script, dir, '--seed'], { encoding: 'utf8', timeout: 2500 });
+  assert.notEqual(missingFlagVal.status, 0);
+  assert.match(missingFlagVal.stderr, /INVALID_ARGS|requires/i);
+
+  const seed = '0123456789abcdef0123456789abcdef';
+  const fakeExec = async () => ({ executed: 1, positiveControlCount: 4, categories: { wrongUser: 1 }, failures: [] });
+  await executeFuzzCampaign({
+    outDir: dir,
+    seed,
+    lightN: 10,
+    receiptN: 5,
+    cryptoN: 2,
+    maxCryptoPerRun: 1,
+    repoRoot: REPO_ROOT,
+    cryptoExecutor: fakeExec,
+  });
+
+  const ckptPath = join(dir, 'fuzz-checkpoint.json');
+  const orig = JSON.parse(readFileSync(ckptPath, 'utf8'));
+
+  for (const [field, code] of [['gitCommit', 'COMMIT_MISMATCH'], ['wasmSha256', 'WASM_HASH_MISMATCH'], ['lockfileSha256', 'LOCKFILE_MISMATCH']]) {
+    const broken = structuredClone(orig);
+    delete broken[field];
+    writeFileSync(ckptPath, JSON.stringify(broken));
+    await assert.rejects(
+      () => executeFuzzCampaign({ outDir: dir, seed, lightN: 10, receiptN: 5, cryptoN: 2, maxCryptoPerRun: 1, resume: true, repoRoot: REPO_ROOT, cryptoExecutor: fakeExec }),
+      (e) => e instanceof QualificationError && e.code === code,
+    );
+  }
+});

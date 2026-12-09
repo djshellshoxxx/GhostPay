@@ -6,6 +6,7 @@ on:
     paths:
       - '.github/workflows/p13-tfhe-qualification.yml'
       - 'packages/confidential-amounts/qualification/**'
+      - 'packages/confidential-amounts/src/backends/zama-artifacts.ts'
       - 'packages/confidential-amounts/package.json'
       - 'package-lock.json'
 
@@ -28,12 +29,25 @@ jobs:
       - uses: ./.github/actions/setup-node-libs
       - name: Run qualification unit, functional, fuzz, stress, and security tests
         run: node --test packages/confidential-amounts/qualification/*.test.mjs packages/confidential-amounts/qualification/browser-artifacts/verify.test.mjs
+      - name: Verify all committed v2 qualification receipts
+        run: |
+          for f in \
+            tfhe-local-20261208.json \
+            tfhe-local-firefox-20261208.json \
+            tfhe-local-webkit-20261208.json \
+            tfhe-local-node24-20261208.json \
+            tfhe-stress-100rounds-20261208.json \
+            tfhe-soak-2h-20261209.json; do
+            node packages/confidential-amounts/qualification/tfhe-verify.mjs \
+              "docs/future/modules/P13-confidential-amounts/evidence/${f}" \
+              --require-clean || exit 1
+          done
       - name: Run offline browser-artifacts provenance verification
         run: npm run qualify:browser-artifacts -w @ghostpay/confidential-amounts
       - name: Install Playwright Chromium browser for real WASM verification
         run: ./node_modules/.bin/playwright install --with-deps chromium
-      - name: Run bounded offline real TFHE qualification (Node + Chromium)
-        run: node packages/confidential-amounts/qualification/tfhe-local.mjs "${{ runner.temp }}/p13-tfhe-ci" --runs 1 --crs-bits 64 --browsers chromium --require-clean
+      - name: Run bounded offline real TFHE qualification (3 boundary rounds, concurrency 2, Node + Chromium)
+        run: node packages/confidential-amounts/qualification/tfhe-local.mjs "${{ runner.temp }}/p13-tfhe-ci" --runs 3 --crs-bits 64 --concurrency 2 --browsers chromium --require-clean
       - name: Verify qualification receipt schema, integrity digest, and provenance
         run: node packages/confidential-amounts/qualification/tfhe-verify.mjs "${{ runner.temp }}/p13-tfhe-ci/tfhe-local.json" --require-clean --check-repo --require-browsers chromium
       - name: Upload sanitized qualification receipts

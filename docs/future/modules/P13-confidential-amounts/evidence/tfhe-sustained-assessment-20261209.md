@@ -36,5 +36,5 @@ Slices 1-4 ran cleanly with `--duration-seconds 8400` until the cloud sandbox te
 
 ```bash
 # Uninterrupted 7,200 s single-process continuation on an un-timeout-limited host:
-node packages/confidential-amounts/qualification/tfhe-local.mjs /tmp/p13-tfhe-soak-2h --runs 245 --crs-bits 64 --concurrency 2 --browsers chromium --max-rss-mb 6000 --duration-seconds 7200 --require-clean --seed 20261209720072002026120972007200
+node packages/confidential-amounts/qualification/tfhe-local.mjs /tmp/p13-tfhe-soak-2h --runs 245 --crs-bits 64 --concurrency 2 --browsers chromium --max-rss-mb 6000 --duration-seconds 9000 --require-clean --seed 20261209720072002026120972007200
 ```
