@@ -4,9 +4,9 @@
 import { expect, test, type Page } from '@playwright/test';
 import { configureRpc, mockNetwork, stageVerifiedErc20Payment, type MockNetworkState } from './flowMocks';
 import {
-  IDB_NAME, SELLER_A, SELLER_B, activateButton, dumpAllIdbText, exportBackup, expectNoPlaintext, importSeller, launchProfile,
-  ledgerOf, navigateTo, previewBackup, previewButton, profileDir, rawVaultEntries, registerInvoice,
-  registeredDigests, unlockLedger, watchRequests,
+  IDB_NAME, SELLER_A, SELLER_B, activateButton, attemptPreview, dumpAllIdbText, exportBackup, expectNoPlaintext, importSeller,
+  launchProfile, ledgerOf, navigateTo, previewBackup, previewButton, profileDir, rawVaultEntries, registerInvoice,
+  registeredDigests, setBackupFileRaw, unlockLedger, watchRequests,
 } from './fixtures/p12f-lifecycle';
 
 const INITIAL_TIME = new Date('2026-11-19T00:00:00Z');
@@ -137,12 +137,19 @@ test.describe('M8 receipt/vault lifecycle (real IndexedDB)', () => {
       expect(await previewBackup(t2, second)).toBe(true);
       // Both activations are issued without awaiting either result.
       await Promise.all([activateButton(t1).click(), activateButton(t2).click()]);
-      await expect.poll(async () => (await activateButton(t1).count()) + (await activateButton(t2).count()), { timeout: 15_000 }).toBeLessThanOrEqual(2);
-      await t1.waitForTimeout(1500);
+      // Real settle condition: in each tab the Activate control is gone (import landed) OR a ledger alert is visible
+      // (that import lost the compare-and-swap race). No fixed sleep.
+      const CONFLICT = /Reconciliation data changed in another tab\. Reload and try again\./;
+      for (const tab of [t1, t2]) {
+        await expect.poll(async () => (await activateButton(tab).count()) === 0 || (await ledgerOf(tab).getByRole('alert').count()) > 0,
+          { timeout: 15_000, message: 'each tab either finished its import or shows a conflict alert' }).toBe(true);
+      }
       const alerts = [
         ...(await ledgerOf(t1).getByRole('alert').allInnerTexts()),
         ...(await ledgerOf(t2).getByRole('alert').allInnerTexts()),
       ];
+      // Any alert that did appear must be the specific cross-tab conflict message, not some other failure.
+      for (const text of alerts) expect(text, 'alert text must be the cross-tab conflict message').toMatch(CONFLICT);
       // Stored state, read fresh, must be exactly one valid vault whose invoice set is a union without duplicates.
       const check = await dest.newPage();
       await openUnlocked(check);
@@ -157,7 +164,7 @@ test.describe('M8 receipt/vault lifecycle (real IndexedDB)', () => {
           // One import lost the compare-and-swap race: exactly one known invoice remains and the user was told.
           expect(stored.length).toBe(1);
           expect(union).toContain(stored[0]);
-          expect(alerts.join(' ').length, 'a lost concurrent import must be reported to the user').toBeGreaterThan(0);
+          expect(alerts.length, 'a lost concurrent import must be reported to the user').toBeGreaterThan(0);
         }
       }
       const raw = await rawVaultEntries(check);
@@ -178,34 +185,47 @@ test.describe('M8 receipt/vault lifecycle (real IndexedDB)', () => {
     const backup = await exportBackup(sp);
     await src.close();
 
+    const outcomes: Array<{ delay: number; storedBeforeReload: 'old' | 'imported'; afterReload: 'old' | 'imported'; retry: string }> = [];
     for (const delay of [0, 5, 25]) {
       const ctx = await browser.newContext();
       const page = await ctx.newPage();
       await openUnlocked(page);
       expect(await previewBackup(page, backup)).toBe(true);
+      const storedBefore = JSON.stringify(await rawVaultEntries(page));
       void activateButton(page).click({ noWaitAfter: true, timeout: 5000 }).catch(() => undefined);
       if (delay > 0) await page.waitForTimeout(delay);
+      // Which branch did this delay exercise: had the encrypted write already landed when the reload started?
+      const landed = JSON.stringify(await rawVaultEntries(page)) !== storedBefore;
       await page.reload();
       await importSeller(page);
       await unlockLedger(page);
       const after = await registeredDigests(page);
       expect([[], digests], `delay ${delay}`).toContainEqual(after);
+      // Monotonic: a write observed before the reload cannot disappear.
+      if (landed) expect(after, `delay ${delay}: import landed before reload so it must persist`).toEqual(digests);
       const raw = await rawVaultEntries(page);
       expect(raw.length).toBeLessThanOrEqual(1);
       if (raw.length === 1) expect(typeof raw[0]!.value).toBe('string');
+      let retry: string;
       // Retry from the interrupted state works and is idempotent.
       if (after.length === 0) {
         expect(await previewBackup(page, backup)).toBe(true);
         await activateButton(page).click();
         await expect(activateButton(page)).toHaveCount(0);
+        retry = 'old state: re-preview and activate succeeded';
       } else {
         // Already imported: importing the same backup again must not duplicate.
         const ok = await previewBackup(page, backup);
         if (ok) { await activateButton(page).click(); await expect(activateButton(page)).toHaveCount(0); }
+        retry = ok ? 're-import of already imported backup accepted' : 're-import of already imported backup refused';
       }
       expect(await registeredDigests(page)).toEqual(digests);
+      outcomes.push({ delay, storedBeforeReload: landed ? 'imported' : 'old', afterReload: after.length === 0 ? 'old' : 'imported', retry });
       await ctx.close();
     }
+    // Evidence of which branch each delay exercised (visible in the JSON report annotations and the list output).
+    test.info().annotations.push({ type: 'reload-during-import-branches', description: JSON.stringify(outcomes) });
+    console.log(`reload-during-import branches: ${JSON.stringify(outcomes)}`);
   });
 
   test('idle lock between preview and activate refuses activation and imports nothing', async ({ browser }) => {
@@ -261,32 +281,70 @@ test.describe('M8 receipt/vault lifecycle (real IndexedDB)', () => {
     const foreign = await exportBackup(op);
     await other.close();
 
-    const flip = (s: string, at: number): string => s.slice(0, at) + (s[at] === 'A' ? 'B' : 'A') + s.slice(at + 1);
     const doc = JSON.parse(good) as Record<string, unknown>;
-    const bodyKey = Object.keys(doc).find((k) => typeof doc[k] === 'string' && doc[k].length > 40);
-    const mutants: Array<[string, string]> = [
-      ['empty-object', '{}'],
-      ['not json', 'not json at all'],
-      ['truncated', good.slice(0, Math.floor(good.length / 2))],
-      ['foreign seller scope', foreign],
-      ['trailing garbage', `${good}x`],
-      ['plaintext legacy array', '[{"transactionHash":"0x00"}]'],
-      ['oversized', 'x'.repeat(5_000_000)],
+    for (const key of ['format', 'version', 'sellerKeyId', 'chainId', 'salt', 'iv', 'ciphertext']) expect(doc, `backup field ${key}`).toHaveProperty(key);
+    const cipher = doc['ciphertext'] as string;
+    const iv = doc['iv'] as string;
+    expect(cipher).toMatch(/^[a-f0-9]{32,}$/);
+    // Flip ONE lowercase hex nibble to a different lowercase hex nibble: the strict format check still passes, so only
+    // AES-GCM authentication (or the AAD binding) can refuse it.
+    const flipNibble = (value: string, at: number): string => {
+      const next = ((parseInt(value[at]!, 16) + 1) % 16).toString(16);
+      expect(next).not.toBe(value[at]);
+      return value.slice(0, at) + next + value.slice(at + 1);
+    };
+    const flippedCipher = flipNibble(cipher, Math.floor(cipher.length / 2));
+    expect(flippedCipher).not.toBe(cipher);
+    expect(flippedCipher).toMatch(/^[a-f0-9]+$/);
+    expect(flippedCipher).toHaveLength(cipher.length);
+    const FORMAT = /Invalid encrypted reconciliation format\./;
+    const FIELDS = /Invalid encrypted reconciliation fields\./;
+    const SCOPE = /Encrypted reconciliation data belongs to another seller or chain scope\./;
+    const DECRYPT = /Could not decrypt or validate the reconciliation data\./;
+    interface Mutant { name: string; text: string; refusal: RegExp }
+    const mutants: Mutant[] = [
+      { name: 'empty-object', text: '{}', refusal: /Invalid reconciliation scope\./ },
+      { name: 'not json', text: 'not json at all', refusal: FORMAT },
+      { name: 'truncated', text: good.slice(0, Math.floor(good.length / 2)), refusal: FORMAT },
+      { name: 'foreign seller scope (valid backup of another seller)', text: foreign, refusal: SCOPE },
+      { name: 'sellerKeyId rewritten to another valid key id', text: JSON.stringify({ ...doc, sellerKeyId: 'ab'.repeat(32) }), refusal: SCOPE },
+      { name: 'trailing garbage', text: `${good}x`, refusal: FORMAT },
+      { name: 'plaintext legacy array', text: '[{"transactionHash":"0x00"}]', refusal: /Invalid reconciliation scope\./ },
+      { name: 'ciphertext: one lowercase hex nibble changed (format valid, GCM must reject)', text: JSON.stringify({ ...doc, ciphertext: flippedCipher }), refusal: DECRYPT },
+      { name: 'iv: one lowercase hex nibble changed (GCM must reject)', text: JSON.stringify({ ...doc, iv: flipNibble(iv, 3) }), refusal: DECRYPT },
+      { name: 'ciphertext emptied', text: JSON.stringify({ ...doc, ciphertext: '' }), refusal: FIELDS },
+      { name: 'ciphertext uppercase (format check)', text: JSON.stringify({ ...doc, ciphertext: cipher.toUpperCase() }), refusal: FIELDS },
     ];
-    if (bodyKey !== undefined) {
-      const value = doc[bodyKey] as string;
-      const pos = Math.floor(value.length / 2);
-      mutants.push(['ciphertext char flipped', JSON.stringify({ ...doc, [bodyKey]: flip(value, pos) })]);
-      mutants.push(['ciphertext emptied', JSON.stringify({ ...doc, [bodyKey]: '' })]);
-    }
-    for (const [name, text] of mutants) {
-      const applied = await previewBackup(page, text).catch(() => false);
-      expect(applied, `mutant "${name}" must not reach the activation step`).toBe(false);
+    const OVER = 8_000_000; // MAX_VAULT_BYTES in packages/ux-vault/src/reconciliation-portable.ts
+    const overJson = JSON.stringify({ pad: 'x'.repeat(OVER) }); // valid JSON, strictly above the cap
+    expect(overJson.length).toBeGreaterThan(OVER);
+    const verifyUnchanged = async (name: string, text: string): Promise<void> => {
       await expect(activateButton(page)).toHaveCount(0);
-      await expect(ledgerOf(page).getByRole('alert').first()).not.toContainText(text.slice(0, 20).trim() === '' ? 'zzz-never' : text.slice(0, 20));
+      if (text.trim().length >= 4 && text.length < 1000) await expect(ledgerOf(page).getByRole('alert').first()).not.toContainText(text.slice(0, 20));
       expect(await registeredDigests(page), `records after "${name}"`).toEqual(digests);
       expect(await rawVaultEntries(page), `stored vault after "${name}"`).toEqual(stored);
+    };
+    for (const m of mutants) {
+      const outcome = await attemptPreview(page, m.text);
+      expect(outcome.activated, `mutant "${m.name}" must not reach the activation step`).toBe(false);
+      expect(outcome.alert, `mutant "${m.name}" must show its specific refusal`).toMatch(m.refusal);
+      await verifyUnchanged(m.name, m.text);
     }
+    // Oversize, valid JSON above the 8,000,000 cap. Two UI paths with their own limit messages.
+    // (a) File input: the component checks file.size > MAX_VAULT_BYTES itself and refuses before reading; the textarea keeps
+    //     whatever it held, so clear it first and assert it is still empty (nothing staged, Preview disabled).
+    await ledgerOf(page).getByLabel('Encrypted reconciliation backup', { exact: true }).fill('');
+    await setBackupFileRaw(page, overJson);
+    await expect(ledgerOf(page).getByRole('alert').first()).toContainText('Encrypted reconciliation backup exceeds its safety limit.');
+    await expect(ledgerOf(page).getByLabel('Encrypted reconciliation backup', { exact: true })).toHaveValue('');
+    await expect(previewButton(page)).toBeDisabled();
+    await verifyUnchanged('oversize file', overJson);
+    // (b) Textarea: set programmatically (a typing user is capped by maxLength, a script is not), so the vault's own
+    //     parseEnvelope size check is what refuses.
+    const outcomeOver = await attemptPreview(page, overJson, 'textarea');
+    expect(outcomeOver.activated).toBe(false);
+    expect(outcomeOver.alert, 'oversize textarea text refused by the vault size check').toMatch(/Encrypted reconciliation data exceeds its safety limit\./);
+    await verifyUnchanged('oversize textarea', overJson);
     // The genuine backup still previews after all the refusals (no sticky error state).
     expect(await previewBackup(page, good)).toBe(true);
     expect(seen.external()).toEqual([]);
@@ -312,15 +370,22 @@ test.describe('M8 receipt/vault lifecycle (real IndexedDB)', () => {
     await ledgerOf(page).getByRole('button', { name: 'Add verified payment to ledger', exact: true }).first().click();
     const recipient = ledgerOf(page).locator('li.card', { hasText: staged.txHash }).first();
     await expect(recipient).toBeVisible();
-    const stealth = (await recipient.innerText()).match(/0x[0-9a-fA-F]{40}/)?.[0];
-    expect(stealth, 'the saved observation shows its recipient address').toBeTruthy();
+    // The needle is the staged fixture's real stealth address, not a regex guess (a /0x[0-9a-f]{40}/ scrape matches the
+    // 32-byte tx hash prefix first). Positive controls: it is a 20-byte address, differs from the tx hash prefix, and the
+    // saved observation renders exactly this address.
+    const stealth = staged.mine.stealthAddress as string;
+    expect(stealth).toMatch(/^0x[0-9a-fA-F]{40}$/);
+    expect(staged.txHash.toLowerCase().startsWith(stealth.toLowerCase())).toBe(false);
+    expect((await recipient.innerText()).toLowerCase(), 'the saved observation shows its recipient (stealth) address').toContain(stealth.toLowerCase());
     const everything = await dumpAllIdbText(page);
     expect(everything).toContain(IDB_NAME);
-    expectNoPlaintext(everything, [staged.txHash, stealth!, invoiceDigest!]);
+    // expectNoPlaintext checks each needle case-insensitively, with and without 0x.
+    expectNoPlaintext(everything, [staged.txHash, stealth, stealth.toLowerCase(), stealth.toUpperCase().replace(/^0X/, '0x'), invoiceDigest!]);
+    expect(everything.toLowerCase()).not.toContain(stealth.toLowerCase().slice(2));
     expect(seen.external()).toEqual([]);
   });
 
-  test('local vault flows work offline and keep working after reload while offline', async ({ context }) => {
+  test('local vault flows (register, export, preview, activate) work offline, and the offline-made registration survives a reload', async ({ context }) => {
     const seen = watchRequests(context);
     const page = await context.newPage();
     await openUnlocked(page);
@@ -337,11 +402,21 @@ test.describe('M8 receipt/vault lifecycle (real IndexedDB)', () => {
     await activateButton(page).click();
     await expect(activateButton(page)).toHaveCount(0);
     expect(await registeredDigests(page)).toEqual(digests);
+    // Reload while offline. The preview server cannot be reached with the network off and service workers are blocked,
+    // so a navigation is expected to fail; record exactly what happens rather than assume. Storage is origin data, so after
+    // coming back online and reloading, the offline-created registration must still be there.
+    let offlineReload: string;
+    try { await page.reload({ timeout: 10_000 }); offlineReload = 'reload succeeded offline'; } catch (e) { offlineReload = `reload refused offline: ${String(e).split('\n')[0]}`; }
+    test.info().annotations.push({ type: 'offline-reload', description: offlineReload });
     await context.setOffline(false);
+    await page.reload();
+    await importSeller(page);
+    await unlockLedger(page);
+    expect(await registeredDigests(page), 'registration made offline survives the reload').toEqual(digests);
     expect(seen.external()).toEqual([]);
   });
 
-  test('import and export controls are keyboard operable with visible focus and ordered tab stops', async ({ context, page }) => {
+  test('import and export controls are keyboard operable with visible focus, ordered tab stops and no focus trap', async ({ page }) => {
     await openUnlocked(page);
     await registerInvoice(page, 'P12F keyboard fixture');
     await unlockLedger(page);
@@ -380,10 +455,19 @@ test.describe('M8 receipt/vault lifecycle (real IndexedDB)', () => {
     await expect(activateButton(page)).toBeFocused();
     await page.keyboard.press('Space');
     await expect(activateButton(page)).toHaveCount(0);
-    // Escape never discards stored records and Tab off the last control does not trap.
-    await page.keyboard.press('Escape');
+    // No keyboard trap: Tab from the last focusable control inside the ledger leaves the ledger region, and Shift+Tab
+    // returns to that same control.
+    const focusables = await ledger.locator('button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])').all();
+    expect(focusables.length).toBeGreaterThan(3);
+    const last = focusables[focusables.length - 1]!;
+    await last.focus();
+    await expect(last).toBeFocused();
+    await page.keyboard.press('Tab');
+    const insideAfterTab = await page.evaluate(() => document.activeElement?.closest('.reconciliation-ledger') !== null && document.activeElement !== document.body);
+    expect(insideAfterTab, 'Tab from the last ledger control must move focus out of the ledger region').toBe(false);
+    await page.keyboard.press('Shift+Tab');
+    await expect(last).toBeFocused();
     expect((await registeredDigests(page)).length).toBe(1);
-    expect(context.pages().length).toBeGreaterThan(0);
   });
 
   test('375px mobile viewport: restore flow works and nothing overflows horizontally', async ({ browser }) => {
