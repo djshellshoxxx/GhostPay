@@ -1226,3 +1226,16 @@ test('the journal-tab harness refuses invalid arguments before building or launc
     assert.equal(result.stdout, '');
   }
 });
+
+test('a reporter line glued to unterminated worker output is still found; foreign look-alikes are not evidence', (t) => {
+  const root = scratch(t);
+  const dir = join(root, 'run');
+  const { log } = buildRun(dir, { total: 2, statuses: ['passed', 'passed'] });
+  const original = readFileSync(log, 'utf8');
+  // Worker output without a trailing newline directly before the reporter's final line.
+  writeFileSync(log, original.replace(/STRESS \{"type":"stress-summary"/, 'half a line of test outputSTRESS {"type":"stress-summary"'));
+  assert.equal(verifyResultsDir(dir).verdict, 'passed');
+  // Text that only resembles a record never replaces the real last record.
+  writeFileSync(log, `${original}STRESS {"type":"stress-summary" this is not json\nSTRESS [1,2,3]\nSTRESS {"type":"other"}\n`);
+  assert.equal(verifyResultsDir(dir).verdict, 'passed');
+});

@@ -63,9 +63,11 @@ function lastStressRecord(fd, size) {
   const take = () => {
     if (!overflow && pendingBytes > 0) {
       const line = Buffer.concat(pending, pendingBytes).toString('utf8');
-      if (line.startsWith('STRESS {')) {
+      // The marker may follow unterminated worker output on the same line, so take the last one rather than a line start.
+      const at = line.lastIndexOf('STRESS {"type":"stress-');
+      if (at >= 0) {
         try {
-          const record = JSON.parse(line.slice('STRESS '.length));
+          const record = JSON.parse(line.slice(at + 'STRESS '.length));
           if (record !== null && typeof record === 'object' && (record.type === 'stress-summary' || record.type === 'stress-progress')) last = record;
         } catch { /* A partial or foreign line is not evidence. */ }
       }
