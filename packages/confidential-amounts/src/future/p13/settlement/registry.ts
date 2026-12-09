@@ -19,9 +19,10 @@
  *  - a cancelled signing attempt stays in the document as a released entry that keeps its `attempt` and holds no tx (a
  *    tombstone), so it is never pruned and a late hash for it lands in its own review entry.
  * Caller rule: call `markSigning` before the wallet is asked to sign. Record ids are random 128-bit values and are never
- * reused for another invoice. This is a rule for callers, not something the registry enforces: a reused id after the prune
- * of an abandoned entry is caught by `markSubmitted` only while the new reservation is still `locked` (it goes to
- * `manual-review`). `markSigning` does not check which reservation it reaches, so a caller that signed and called
+ * reused for another invoice. This is a rule for callers, not something the registry enforces: a late hash for a reused id
+ * after the prune of an abandoned entry ends in `P13_RECORD_CONFLICT` in every state of the new reservation except
+ * `signing` (a `locked` or tx-less entry goes to `manual-review` with it, an entry holding another tx goes to review
+ * keeping its own). `markSigning` does not check which reservation it reaches, so a caller that signed and called
  * `markSigning` on a reused id (another tab abandoned and pruned its entry and reserved the id again in between) has its
  * hash recorded as `submitted` under the other invoice.
  */
@@ -137,7 +138,8 @@ export interface SettlementRegistry {
    * bound` (a reverted tx re-included), and `released -> manual-review` when the invoice is held elsewhere (then
    * `P13_RECORD_CONFLICT`); idempotent without a write for `bound`; `locked` and `signing` -> `P13_TRANSITION`;
    * then another tx or chain, or an entry without a tx (abandoned, or a cancelled attempt), -> `P13_RECORD_CONFLICT`;
-   * then a `manual-review` entry holding that tx -> `P13_TRANSITION`.
+   * then a `manual-review` entry holding that tx -> `P13_RECORD_CONFLICT` without a write (the code the call that moved
+   * it to review returned, so a repeat after a lost acknowledgment gets the same answer).
    */
   bindEvidence(recordId: string, chainId: number, txHash: string, evidenceKeyDigest: Digest): Promise<RegistryEntryV1>;
   /**
@@ -218,7 +220,8 @@ function decodeEntry(v: unknown): RegistryEntryV1 {
     evidenceKeyDigest: evidence,
     attempt,
   };
-  // `released` and `manual-review` may lack a tx (abandoned, cancelled, or abandoned then reported with a late hash).
+  // `released` may lack a tx (abandoned or cancelled); `manual-review` lacks one when the late hash it was given was
+  // already held by another entry.
   check((entry.phase !== 'locked' && entry.phase !== 'signing') || entry.txHash === null, BAD, 'unsent entry has a tx');
   check((entry.phase !== 'submitted' && entry.phase !== 'bound') || entry.txHash !== null, BAD, 'submitted entry lacks a tx');
   // An attempt is held only while signing, or by a released entry without a tx (a cancelled attempt, the tombstone);
@@ -564,7 +567,8 @@ export function createSettlementRegistry(deps: SettlementRegistryDeps): Settleme
         check(e.phase !== 'locked' && e.phase !== 'signing', 'P13_TRANSITION', 'nothing was submitted');
         check(e.txHash === tx && e.chainId === chain, 'P13_RECORD_CONFLICT', 'evidence is for another transaction');
         check(evidence === evidenceKeyDigest(chain, tx), 'P13_RECORD_CONFLICT', 'evidence key does not name the transaction');
-        check(e.phase !== 'manual-review', 'P13_TRANSITION', 'entry needs manual review');
+        // P13_RECORD_CONFLICT, as the call that moved it to review returned: a lost-ack repeat gets the same code.
+        check(e.phase !== 'manual-review', 'P13_RECORD_CONFLICT', 'entry needs manual review');
         if (e.phase === 'bound') return { result: e };
         if (e.phase === 'released' && invoiceLiveElsewhere(entries, e)) return toReview(entries, e);
         return change(entries, e, { phase: 'bound', evidenceKeyDigest: evidence });

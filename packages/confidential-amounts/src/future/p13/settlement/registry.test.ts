@@ -351,13 +351,13 @@ describe('bindEvidence', () => {
     expect((await s.reg.get(R1))?.phase).toBe('submitted');
   });
 
-  it('refuses locked, manual-review and unknown entries', async () => {
+  it('refuses locked and unknown entries (transition) and a review entry (conflict, as the call that moved it there)', async () => {
     const s = await setup();
     await reserve(s.reg);
     expect(await code(() => s.reg.bindEvidence(R1, CHAIN, TX1, EV1))).toBe('P13_TRANSITION');
     await toSubmitted(s, R2, INV2, TX2);
     await s.reg.markSubmitted(R2, TX1).catch(() => undefined);
-    expect(await code(() => s.reg.bindEvidence(R2, CHAIN, TX2, EV2))).toBe('P13_TRANSITION');
+    expect(await code(() => s.reg.bindEvidence(R2, CHAIN, TX2, EV2))).toBe('P13_RECORD_CONFLICT');
     expect(await code(() => s.reg.bindEvidence(R3, CHAIN, TX2, EV1))).toBe('P13_TRANSITION');
   });
 

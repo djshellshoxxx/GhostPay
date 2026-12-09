@@ -158,7 +158,7 @@ class Model {
     if (!e || e.phase === 'locked' || e.phase === 'signing') return refuse('P13_TRANSITION');
     if (e.txHash !== tx || e.chainId !== chain) return refuse('P13_RECORD_CONFLICT');
     if (ev !== ek(chain, tx)) return refuse('P13_RECORD_CONFLICT');
-    if (e.phase === 'manual-review') return refuse('P13_TRANSITION');
+    if (e.phase === 'manual-review') return refuse('P13_RECORD_CONFLICT');
     if (e.phase === 'bound') return OK;
     if (e.phase === 'released' && this.#live(e.invoiceDigest, id)) return this.#review(e);
     this.#set(e, { phase: 'bound', evidenceKeyDigest: ev });

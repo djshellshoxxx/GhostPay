@@ -637,7 +637,6 @@ describe('R1-SEC-07: a read newer than any seen must descend from the last seen 
     ['signing to manual-review with a late tx (cleared)', [entry({ phase: 'signing', attempt: AT1 })], [submitted({ phase: 'manual-review' })]],
     ['signing to released holding the tx (submitted by another writer, then reverted; attempt cleared)', [entry({ phase: 'signing', attempt: AT1 })], [submitted({ phase: 'released' })]],
     ['signing to bound (submitted and bound by other writers)', [entry({ phase: 'signing', attempt: AT1 })], [bound()]],
-    ['signing to submitted then manual-review holding the tx', [entry({ phase: 'signing', attempt: AT1 })], [submitted({ phase: 'manual-review' })]],
     ['a cancelled tombstone unchanged', [entry({ phase: 'released', attempt: AT1 })], [entry({ phase: 'released', attempt: AT1 })]],
     ['a cancelled tombstone to manual-review (late hash, cleared)', [entry({ phase: 'released', attempt: AT1 })], [submitted({ phase: 'manual-review' })]],
     ['a cancelled tombstone to manual-review without a tx (hash taken elsewhere)', [entry({ phase: 'released', attempt: AT1 })], [entry({ phase: 'manual-review' })]],
@@ -991,6 +990,33 @@ describe('R2: a late markSubmitted keeps the first hash reported for the entry',
     expect(await reg.get(R1)).toMatchObject({ phase: 'manual-review', txHash: TX1 });
   });
 
+  it('bindEvidence: a lost acknowledgment of the review write (re-included tx, invoice live elsewhere) gets the same conflict, without a write', async () => {
+    const s = await setup();
+    await toBound(s);
+    await s.reg.release(R1, 'reverted', CHAIN, TX1);
+    await s.reg.reserve(R2, INV1, STM2, CHAIN);
+    let lose = true;
+    const kv: KvPort = {
+      get: (k) => s.kv.get(k),
+      keys: (p) => s.kv.keys(p),
+      compareAndSet: async (k, e, n) => {
+        const ok = await s.kv.compareAndSet(k, e, n);
+        if (lose) {
+          lose = false;
+          throw new Error('connection lost');
+        }
+        return ok;
+      },
+    };
+    const reg = createSettlementRegistry({ kv, sealer: s.sealer, namespace: NS });
+    await expect(reg.bindEvidence(R1, CHAIN, TX1, ek(CHAIN, TX1))).rejects.toThrow('connection lost');
+    expect(await reg.get(R1)).toMatchObject({ phase: 'manual-review', txHash: TX1 });
+    const calls = s.kv.casCalls;
+    expect(await code(() => reg.bindEvidence(R1, CHAIN, TX1, ek(CHAIN, TX1)))).toBe('P13_RECORD_CONFLICT');
+    expect(await code(() => s.reg.bindEvidence(R1, CHAIN, TX1, ek(CHAIN, TX1)))).toBe('P13_RECORD_CONFLICT');
+    expect(s.kv.casCalls).toBe(calls);
+  });
+
   it('a stale object that saw the entry released reads the review entry with the hash', async () => {
     const s = await setup();
     const a = s.reg;
@@ -1042,6 +1068,22 @@ describe('R3: a cancelled signing attempt is a tombstone and a broadcast hash is
       await s.reg.reserve(id(8), dig(8), STM1, CHAIN);
       await expect(s.reg.markSubmitted(id(8), TX1)).rejects.toMatchObject({ code: 'P13_RECORD_CONFLICT' });
       expect(await code(() => s.reg.cancelSigning(id(8), AT1))).toBe('P13_TRANSITION');
+    });
+
+    it('other calls on a tombstone: abandon and an identical reserve return it without a write; markSigning is a transition error', async () => {
+      const s = await setup();
+      await s.reg.reserve(R1, INV1, STM1, CHAIN);
+      await s.reg.markSigning(R1, AT1);
+      const tomb = await s.reg.cancelSigning(R1, AT1);
+      const snap = snapshot(s);
+      const calls = writes(s);
+      expect(await s.reg.abandon(R1)).toEqual(tomb);
+      // An identical reserve answers with the released entry: callers read its phase, it is not a new reservation.
+      expect(await s.reg.reserve(R1, INV1, STM1, CHAIN)).toEqual(tomb);
+      expect(await code(() => s.reg.markSigning(R1, AT1))).toBe('P13_TRANSITION');
+      expect(await code(() => s.reg.markSigning(R1, AT2))).toBe('P13_TRANSITION');
+      expect(snapshot(s)).toBe(snap);
+      expect(writes(s)).toBe(calls);
     });
   });
 

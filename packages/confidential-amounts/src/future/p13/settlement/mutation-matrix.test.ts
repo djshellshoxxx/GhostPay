@@ -648,7 +648,9 @@ function printSummary(): void {
   );
 }
 
-describe('bound-field mutation matrix: every mutated verdict is not verified (mock trust only)', () => {
+// The last test aggregates what the per-fixture tests recorded, so this suite keeps its declared order even under
+// --sequence.shuffle (an aggregate that ran first saw nothing and failed).
+describe('bound-field mutation matrix: every mutated verdict is not verified (mock trust only)', { shuffle: false }, () => {
   for (const label of LABELS) {
     for (const view of ['payer', 'seller'] as const) {
       it(`${label} / ${view}: control verified, all mutations refused`, async () => {
