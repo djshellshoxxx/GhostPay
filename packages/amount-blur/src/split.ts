@@ -426,6 +426,8 @@ export function remainingAfter(plan: SplitPlan, paid: ReadonlySet<number>): Plan
       if (!Object.hasOwn(raw, i)) fail('INVALID_INPUT', 'plan part missing');
       const pObj = requireObject(raw[i], 'part');
       const idx = requireInt(readProp(pObj, 'index'), 0, raw.length - 1, 'part index');
+      // GP-AMTSHAPE D3: planSplit numbers parts by position; anything else is a rebuilt or tampered plan.
+      if (idx !== i) fail('INVALID_INPUT', 'plan part index does not match its position');
       if (seenIdx.has(idx)) fail('INVALID_INPUT', 'duplicate part index');
       seenIdx.add(idx);
       const gross = readProp(pObj, 'gross');
@@ -434,9 +436,8 @@ export function remainingAfter(plan: SplitPlan, paid: ReadonlySet<number>): Plan
     }
     return out;
   });
-  if (paid === null || typeof paid !== 'object' || typeof paid.has !== 'function' || typeof paid[Symbol.iterator] !== 'function') {
-    fail('INVALID_INPUT', 'paid must be a Set');
-  }
+  // A Map or a Set-like object is refused rather than read as "nothing paid".
+  if (!(paid instanceof Set)) fail('INVALID_INPUT', 'paid must be a Set');
   const paidSet = new Set<number>();
   for (const i of paid) {
     const idx = requireInt(i, 0, parts.length - 1, 'paid index');

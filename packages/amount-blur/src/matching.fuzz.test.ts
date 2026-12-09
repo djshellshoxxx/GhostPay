@@ -13,6 +13,12 @@ import {
   type GroupQuery,
 } from './group.js';
 
+/** Mutants killed by a deterministic hand-built case rather than by the random corpus. */
+const KILLED_BY_HAND_BUILT: ReadonlySet<Mutation> = new Set<Mutation>(['includeZeroNet']);
+
+/** Locale-independent order (UTF-16 code units), the ordering matchSplitGroup uses since #912. */
+const codeUnitCompare = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+
 // GP-AMTSHAPE-FINAL seeded fuzz campaign: matchSplitGroup against an independent recursive oracle.
 // Default budgets are 1/25 of the full campaign (AMTSHAPE_FUZZ=full). Synthetic data only, fixed seeds.
 // Evidence and rationale: docs/handoffs/GP-AMTSHAPE-FINAL/FUZZ.md.
@@ -150,7 +156,7 @@ function oracleMatch(found: readonly FoundPayment[], q: GroupQuery, mut: Mutatio
   extend(0, [], 0n, 0n, Infinity, -Infinity);
 
   const keyed = sets.map((ids) => ({ ids, key: ids.join('\u0000') }));
-  keyed.sort((a, b) => (mut === 'sizeOnlyOrder' ? a.key.localeCompare(b.key) : a.ids.length - b.ids.length || a.key.localeCompare(b.key)));
+  keyed.sort((a, b) => (mut === 'sizeOnlyOrder' ? codeUnitCompare(a.key, b.key) : a.ids.length - b.ids.length || codeUnitCompare(a.key, b.key)));
   const capped = keyed.length > cap;
   const out = (capped ? keyed.slice(0, cap) : keyed).map((x) => x.ids);
   return { candidates: out, truncated: mut === 'noTruncatedFlag' ? false : truncatedReal, capped };
@@ -175,7 +181,9 @@ const entryArb = fc.record({
   netBig: fc.bigInt({ min: 0n, max: 10n ** 12n }),
   netLog: fc.integer({ min: 0, max: 40 }),
   t: fc.integer({ min: 0, max: 20 }),
-  tFrac: fc.double({ min: -1000, max: 1000, noNaN: true, noDefaultInfinity: true }),
+  // Non-negative: matchSplitGroup refuses negative block times since #912 (chain timestamps are unsigned);
+  // the negative case is covered by the explicit refusal test below.
+  tFrac: fc.double({ min: 0, max: 1000, noNaN: true, noDefaultInfinity: true }),
   tok: fc.integer({ min: 0, max: 9 }),
   mask: fc.integer({ min: 0, max: 0xfffff }),
 });
@@ -249,7 +257,7 @@ function contractViolations(c: Case, m: GroupMatch): string[] {
     seenSets.add(key);
     if (ids.length < Math.max(1, c.q.minParts ?? 2) || ids.length > MAX_GROUP_PARTS) v.push(`size ${ids.length} out of range`);
     if ([...ids].sort().join('\u0000') !== key) v.push('candidate ids not sorted');
-    if (ids.length < prevSize || (ids.length === prevSize && key.localeCompare(prevKey) < 0)) v.push('candidates not ordered by size then key');
+    if (ids.length < prevSize || (ids.length === prevSize && codeUnitCompare(key, prevKey) < 0)) v.push('candidates not ordered by size then key');
     prevSize = ids.length;
     prevKey = key;
     const sum = parts.reduce((a, p) => a + p.net, 0n);
@@ -302,7 +310,11 @@ describe('matching fuzz: differential against an independent recursive oracle', 
       expect(nonEmpty).toBeGreaterThan(N_DIFF / 10);
       expect(truncatedCases).toBeGreaterThan(0);
       expect(cappedCases).toBeGreaterThan(0);
-      for (const m of MUTATIONS) expect(kills.get(m) ?? 0, `mutant ${m} survived the corpus`).toBeGreaterThan(0);
+      // includeZeroNet only differs when zero-net payments crowd valid ones out of the 16 searched, which the
+      // random corpus hits rarely (about 1 in 300 cases); it is killed deterministically in the hand-built test.
+      for (const m of MUTATIONS) {
+        if (!KILLED_BY_HAND_BUILT.has(m)) expect(kills.get(m) ?? 0, `mutant ${m} survived the corpus`).toBeGreaterThan(0);
+      }
     },
     LONG,
   );
@@ -332,6 +344,14 @@ describe('matching fuzz: differential against an independent recursive oracle', 
     expect(real.candidates).toEqual([['a', 'b'], ['a', 'c']]); // {a,b,c} = 12 is in range but not minimal
     expect(canon(oracleMatch(nm, qn))).toBe(canon(real));
     expect(canon(oracleMatch(nm, qn, 'nonMinimal'))).not.toBe(canon(real));
+    // positive control for includeZeroNet: 16 newer zero-net payments must not push the two real parts out.
+    const crowd = [...Array.from({ length: 16 }, (_, i) => mk(`z${i.toString(16)}`, 0n, 90)), mk('x', 1n, 10), mk('y', 1n, 11)];
+    const qz: GroupQuery = { ...q, expectedNet: 2n };
+    const rz = matchSplitGroup(crowd, qz);
+    expect(rz.candidates).toEqual([['x', 'y']]);
+    expect(rz.truncated).toBe(false);
+    expect(canon(oracleMatch(crowd, qz))).toBe(canon(rz));
+    for (const m of KILLED_BY_HAND_BUILT) expect(canon(oracleMatch(crowd, qz, m)), `mutant ${m} survived`).not.toBe(canon(rz));
   });
 });
 
@@ -453,5 +473,19 @@ describe('matching fuzz: resource bounds and input validation', () => {
     expect(performance.now() - t0).toBeLessThan(5000);
     expect(m.capped).toBe(true);
     expect(contractViolations({ found, q }, m)).toEqual([]);
+  });
+});
+
+describe('matching: block time domain', () => {
+  it('refuses negative or non-finite block times and accepts zero and fractional ones', () => {
+    const q: GroupQuery = { chainId: 31337, token: '0xTok', expectedNet: 2n, toleranceBps: 0, windowSec: 10 };
+    const pay = (blockTime: number): FoundPayment[] => [
+      { id: 'a', token: '0xTok', net: 1n, blockTime },
+      { id: 'b', token: '0xTok', net: 1n, blockTime: 1 },
+    ];
+    for (const t of [-1, -5e-324, -Infinity, Infinity, Number.NaN]) {
+      expect(() => matchSplitGroup(pay(t), q)).toThrow(expect.objectContaining({ code: 'INVALID_INPUT' }));
+    }
+    for (const t of [0, -0, 0.5, 9.75]) expect(matchSplitGroup(pay(t), q).candidates).toEqual([['a', 'b']]);
   });
 });

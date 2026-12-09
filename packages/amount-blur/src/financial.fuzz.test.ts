@@ -594,32 +594,14 @@ describe('financial fuzz: mutation checks (positive controls)', () => {
  * `AmountBlurError` and then deleting its entry here; `KNOWN_UNTYPED_REPROS` fails when an entry is stale.
  * Only `TypeError` is tolerated for a listed function: `RangeError` or anything else is never allowed.
  */
-const KNOWN_UNTYPED: ReadonlySet<string> = new Set([
-  'reviewPlan',
-  'planSchedule',
-  'totalsOf',
-  'assertPlanInvariants',
-  'pickBufferPart',
-  'honestyMeter',
-  'findForbiddenWords',
-  'shuffle',
-  'snapUp',
-  'remainingAfter',
-]);
+// Every entry point that leaked a raw TypeError at 50874727 (reviewPlan, planSchedule, totalsOf,
+// assertPlanInvariants, pickBufferPart, honestyMeter, findForbiddenWords, shuffle, snapUp, remainingAfter)
+// is repaired by #912's readProp/guardRead hardening (merged in this branch). Keep the list empty: any raw
+// error is now a failure.
+const KNOWN_UNTYPED: ReadonlySet<string> = new Set<string>();
 
-/** One minimal deterministic input per KNOWN_UNTYPED entry (also the suspected-defect repro list). */
-const KNOWN_UNTYPED_REPROS: Record<string, () => unknown> = {
-  reviewPlan: () => reviewPlan(null as never),
-  planSchedule: () => ab.planSchedule(null as never),
-  totalsOf: () => totalsOf(null as never),
-  assertPlanInvariants: () => ab.assertPlanInvariants(null as never, 1n, 0n, 400n),
-  pickBufferPart: () => ab.pickBufferPart(null as never),
-  honestyMeter: () => ab.honestyMeter(null as never),
-  findForbiddenWords: () => ab.findForbiddenWords(Symbol('s') as never),
-  shuffle: () => ab.shuffle(seeded(1), null as never),
-  snapUp: () => snapUp(1n, null as never, 0, 84532),
-  remainingAfter: () => ab.remainingAfter(null as never, new Set()),
-};
+/** Minimal deterministic input per KNOWN_UNTYPED entry (empty while the list is empty). */
+const KNOWN_UNTYPED_REPROS: Record<string, () => unknown> = {};
 
 const junkConstants: readonly unknown[] = [
   undefined,
@@ -779,13 +761,15 @@ const scheduleOptsArb: fc.Arbitrary<unknown> = fc.oneof(
     weight: 8,
     arbitrary: fc.record(
       {
-        chainId: chainArb,
-        k: mixed(fc.integer({ min: 1, max: 8 })),
-        gapMinSec: mixed(fc.integer({ min: 0, max: 50 })),
-        gapMaxSec: mixed(fc.integer({ min: 1, max: 100 })),
-        horizonSec: mixed(fc.integer({ min: 0, max: 5000 })),
-        firstOffsetSec: mixed(fc.integer({ min: 0, max: 20 })),
-        random: randomArb,
+        // optField (8:1 valid) keeps enough valid schedules in the junk campaign: planSchedule now refuses
+        // a junk random source up front even for k = 1, so mixed() fields left almost no valid draw.
+        chainId: optField(fc.constantFrom(...CHAINS)),
+        k: optField(fc.integer({ min: 1, max: 8 })),
+        gapMinSec: optField(fc.integer({ min: 0, max: 50 })),
+        gapMaxSec: optField(fc.integer({ min: 1, max: 100 })),
+        horizonSec: optField(fc.integer({ min: 0, max: 5000 })),
+        firstOffsetSec: optField(fc.integer({ min: 0, max: 20 })),
+        random: optField(fc.constantFrom<unknown>(seeded(3), seeded(4))),
       },
     ),
   },
