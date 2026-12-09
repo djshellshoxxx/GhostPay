@@ -1,8 +1,22 @@
 # `@ghostpay/ux-notify` redaction hardening and 10k fuzzing — 2026-12-09
 
-Worker: `GP-ANTIGRAVITY-PARALLEL Lane B5`. Branch `fix/ux-notify-redaction-hardening-and-fuzz`; base `origin/main` `b40f2eca49318539a3c118d5a5bc797d7bd08f25`.
+Worker: `GP-ANTIGRAVITY-PARALLEL Lane B5`. Branch `fix/ux-notify-redaction-hardening-and-fuzz`; base `origin/main` `b40f2eca49318539a3c118d5a5bc797d7bd08f25` (merged `origin/main` `608fad6f8914bbc1e13f2f8c1298a6b66ddd6575`).
 Owned paths: `packages/ux-notify/**` excluding `packages/ux-notify/src/redact.test.ts` (reserved for PR `#906`), plus this additive `docs/ai/ACTIVE_WORK.md` claim.
 Acceptance: deep security & bug audit of `packages/ux-notify/src/{cache-policy,common,index,manifest,notification,redact,reminder-bridge,urlsafety}.ts`; TDD failing regressions in `packages/ux-notify/src/hardening.regressions.test.ts` before minimal fixes; deterministic seeded 10,000-case fuzz suite in `packages/ux-notify/src/ux-notify.fuzz.test.ts`; zero `node:*` imports in `src/`; `packages/ux-notify/src/redact.test.ts` untouched; build, test (with coverage thresholds), typecheck, lint, and `scripts/scan-secrets.sh` passing; local commit only (no push).
+
+---
+
+# P13-TFHE-QA qualification infrastructure, evidence reconciliation, and QA hardening — 2026-12-08
+
+Worker: Antigravity execution worker (mission `P13-TFHE-QA`). Branch `qual/p13-tfhe-qa-hardening-20261208`
+(worktree `/home/antigravity/worktrees/p13-tfhe-qa-hardening-20261208`); base `c421830afb2082118ca07a249b7d805ab302dc95`.
+Owned paths: `packages/confidential-amounts/qualification/tfhe-*.mjs`, `packages/confidential-amounts/qualification/browser-path.mjs`,
+`packages/confidential-amounts/package.json` (scripts only), `.claude/skills/ghostpay-package-map/PACKAGE_MAP.md` (regenerated),
+`.github/workflows/p13-tfhe-qualification.yml` (new), additive `docs/future/modules/P13-confidential-amounts/evidence/{reconciliation,browser-artifacts,tfhe*}-20261208*`
+(historical 2026-12-04 evidence preserved untouched), additive section in `docs/future/modules/P13-confidential-amounts/P13-07-QUALIFICATION.md`,
+additive item `P13-32` in `packages/confidential-amounts/DEVIATIONS.md`, new `docs/handoffs/P13_TFHE_QA_20261208.md`, this entry.
+Non-overlapping with open PRs `#882` (`IMPLEMENTATION.md`), `#866` (`ADR-P13-01-protocol.md`, `OWNER-DECISIONS.md`), `#869` (`HANDOFF.md`, `THIRD_PARTY.md`, `CLAUDE.md`), `#820` (`ci.yml`), `#843`/`#835`/`#864`, and PR `#380` external integration lease (gen 81). No edits to `packages/confidential-amounts/src/**`, contracts, or app code.
+Acceptance: recover and reconcile historical 2026-12-04 TFHE receipts without fabricating missing data; implement TDD-verified v2 schema, SHA-256 integrity, exact commit/lockfile/dep/WASM provenance binding, atomic checkpointing, lock-guarded resumability without duplicate round counting, bounded sanitized diagnostics, deterministic PRNG/seeds, multi-browser + offline CI runner, and machine/human summaries; execute functional, security, fuzz (100k malformed, 1k receipt corruption, 100 real crypto negatives), browser/runtime QA, and bounded resumable stress tests (50 interrupt/recovery, concurrency 1/2/4/8, 100 real rounds, sustained workload check); pass independent source review and package/CI gates; keep P13 dormant and settlement disabled; hand off verified PR without taking over integration lease or advancing GP sequence.
 
 ---
 
