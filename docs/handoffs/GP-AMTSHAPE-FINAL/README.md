@@ -28,6 +28,10 @@ Mission: financial correctness, safety and qualification of `@ghostpay/amount-bl
 | 0 | Ownership claim and ledger, draft PR #913 | `d7ea781c` | recorded |
 | 1 | Defects D1-D4: failing regressions, then repairs (`FINDINGS.md`) | `7337922f` | red 24/26 on base, green 26/26; package 11 files / 128 tests PASS; typecheck, lint PASS; coverage 98.37 / 96.35 / 100 / 99.73 |
 | 2 | Independent financial oracle (`src/financial.oracle.testutil.ts`) | `f4a6193d` | smoke: 3,000 seeded plans, 0 violations; fee and minimal gross equal chain-adapters on boundary vectors |
+| 3 | Contract differential on anvil, partial-payment qualification, stress (`DIFFERENTIAL.md`, `PARTIAL_AND_STRESS.md`) | `d724d488` | differential 7/7 (434 txs default, 1,554 full), partial 23/23, stress 9/9; skip without anvil, fail under `REQUIRE_ANVIL=1` without anvil |
+| 4 | Requirement reconciliation (`REQUIREMENTS.md`) | `7eadaad6` | recorded |
+| 5 | Fuzz campaigns (`FUZZ.md`) | `50874727` | full budgets pass; package 17 files / 191 tests, coverage 99.79 / 99.69 / 100 / 100 |
+| 6 | Merge #912 head `db43a099`, re-apply D2a/D2b/D3/D4 on its structure, align fuzz oracles | `d984ea6d`, `85e6a2f0`, `8be841d2` | 21 files / 222 tests PASS with anvil and `REQUIRE_ANVIL=1` (includes #912's tests); coverage 98.65 / 98.02 / 100 / 99.61; full-budget fuzz replay PASS (financial 38 s, matching 58 s, payment state 12 s); `KNOWN_UNTYPED` empty |
 
 ## Worker ownership
 
@@ -42,7 +46,7 @@ Mission: financial correctness, safety and qualification of `@ghostpay/amount-bl
 
 ## Continuation
 
-Running: workflow `wf_6da93fd0-61f` (differential, fuzz, partial-stress, requirements). Next: integrate worker files, repair any confirmed defect (failing regression first), independent review, final QA.
+Workers finished (workflow `wf_6da93fd0-61f`, 4/4). Next: independent review, final QA, PR update.
 
 To resume in a new session: `git fetch origin nodata/modest-goodall-pci2ph && git checkout nodata/modest-goodall-pci2ph`, `npm ci --ignore-scripts && npm run build:libs`, install Foundry v1.8.5 (SHA-256 above), `cd packages/contracts && forge build`, then `cd packages/amount-blur && ANVIL_BIN=$(command -v anvil) REQUIRE_ANVIL=1 npx vitest run`.
 
