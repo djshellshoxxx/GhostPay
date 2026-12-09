@@ -290,8 +290,28 @@ function rawAllowed(c: CaseSpec): boolean {
 
 let rawEscapes = 0;
 
+/**
+ * Options outside the documented range (maxBytes/maxDim not a positive safe integer, or above MAX_IMAGE_BYTES/MAX_IMAGE_DIM).
+ * main tolerates them; PR #890 refuses them up front with BAD_INPUT before touching the file (findings F-D-03, DEF-A-2).
+ * Both are fail-closed, so the oracle accepts either, but BAD_INPUT must then reach no platform decoder or canvas.
+ */
+function strictBadOptions(c: CaseSpec): boolean {
+  const bad = (v: number | undefined, max: number): boolean => v !== undefined && (!Number.isSafeInteger(v) || v <= 0 || v > max);
+  return bad(c.maxBytes, MAX_IMAGE_BYTES) || bad(c.maxDim, MAX_IMAGE_DIM);
+}
+
+function isEarlyBadOptions(c: CaseSpec, o: Outcome): boolean {
+  return strictBadOptions(c) && o.k === 'qr' && o.code === 'BAD_INPUT';
+}
+
 function checkInvariants(c: CaseSpec, r: { outcome: Outcome; probe: Probe; headerReads: number }, label: string): void {
   const { outcome, probe } = r;
+  if (isEarlyBadOptions(c, outcome)) {
+    expect(probe.bitmapCalls, `${label}: BAD_INPUT options reached the platform decoder`).toBe(0);
+    expect(probe.canvases.length, label).toBe(0);
+    expect(probe.bitmapsClosed, label).toBe(probe.bitmapsCreated);
+    return;
+  }
   // 1. outcome class
   if (outcome.k === 'qr') expect(CODES.has(outcome.code), `${label}: undocumented code ${outcome.code}`).toBe(true);
   if (outcome.k === 'raw') {
@@ -328,7 +348,11 @@ function checkInvariants(c: CaseSpec, r: { outcome: Outcome; probe: Probe; heade
   if (probe.bitmapsCreated > 0 && !(c.env.bitmapW * c.env.bitmapH <= MAX_IMAGE_PIXELS)) {
     expect(probe.canvases.length, `${label}: oversized bitmap reached a canvas`).toBe(0);
     expect(probe.decodeCalls, label).toBe(0);
-    if (c.env.bitmapW > 0 && c.env.bitmapH > 0 && !probe.abortFired) expect(outcome, label).toEqual({ k: 'qr', code: 'TOO_LARGE' });
+    if (c.env.bitmapW > 0 && c.env.bitmapH > 0 && !probe.abortFired) {
+      const finite = Number.isFinite(c.env.bitmapW) && Number.isFinite(c.env.bitmapH);
+      if (finite) expect(outcome, label).toEqual({ k: 'qr', code: 'TOO_LARGE' });
+      else expect(['TOO_LARGE', 'SCAN_FAILED'], label).toContain((outcome as { code: string }).code);
+    }
   }
   // 7. abort honoured at every await point (a decoder that aborts mid-call already finished; its result is returned)
   if (probe.abortFired && c.env.abortAt !== 'decode') {
@@ -427,7 +451,7 @@ describe('decodeQrImage boundary: decoded bitmap dimensions', () => {
     [40_000_000, 1, OK], [1, 40_000_000, OK], [40_000_001, 1, 'TOO_LARGE'], [8000, 5000, OK], [8001, 5000, 'TOO_LARGE'],
     [0, 10, 'SCAN_FAILED'], [10, 0, 'SCAN_FAILED'], [0, 0, 'SCAN_FAILED'], [-1, 10, 'SCAN_FAILED'], [10, -1, 'SCAN_FAILED'],
     [-5, -5, 'SCAN_FAILED'], [Number.NaN, 10, 'SCAN_FAILED'], [10, Number.NaN, 'SCAN_FAILED'], [Number.NaN, Number.NaN, 'SCAN_FAILED'],
-    [Infinity, 10, 'TOO_LARGE'], [10, Infinity, 'TOO_LARGE'], [Infinity, Infinity, 'TOO_LARGE'], [-Infinity, 10, 'SCAN_FAILED'],
+    [Infinity, 10, 'REFUSED'], [10, Infinity, 'REFUSED'], [Infinity, Infinity, 'REFUSED'], [-Infinity, 10, 'SCAN_FAILED'],
     [Infinity, 0, 'SCAN_FAILED'], [2 ** 31, 2, 'TOO_LARGE'], [2 ** 32, 2 ** 32, 'TOO_LARGE'], [Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER, 'TOO_LARGE'],
     [1e300, 1e300, 'TOO_LARGE'], [0.5, 0.5, OK], [1e-9, 1e-9, OK], [1599.5, 3.3, OK],
   ];
@@ -439,7 +463,10 @@ describe('decodeQrImage boundary: decoded bitmap dimensions', () => {
       expect(r.outcome).toEqual({ k: 'text', text: DECODER_TEXT });
       expect(r.probe.canvases.length).toBe(1);
     } else {
-      expect(r.outcome).toEqual({ k: 'qr', code: expected });
+      // REFUSED: non-finite dimensions are TOO_LARGE on main and SCAN_FAILED under PR #890; both fail closed.
+      if (expected === 'REFUSED') expect(['TOO_LARGE', 'SCAN_FAILED']).toContain((r.outcome as { code: string }).code);
+      else expect(r.outcome).toEqual({ k: 'qr', code: expected });
+      expect(r.outcome.k).toBe('qr');
       expect(r.probe.canvases.length).toBe(0);
       expect(r.probe.decodeCalls).toBe(0);
     }
@@ -459,6 +486,7 @@ describe('decodeQrImage boundary: decoded bitmap dimensions', () => {
         const c = baseCase({ maxDim }, { bitmapW: w, bitmapH: h });
         const r = await run(c);
         checkInvariants(c, r, `${String(w)}x${String(h)} maxDim ${String(maxDim)}`);
+        if (isEarlyBadOptions(c, r.outcome)) continue; // maxDim above MAX_IMAGE_DIM: refused up front under #890
         expect(r.outcome.k).toBe('text');
       }
     }
@@ -881,6 +909,7 @@ describe(`decodeQrImage seeded end-to-end fuzz (${FULL ? '25,000' : '500'} cases
         stats.maxCanvasSide = Math.max(stats.maxCanvasSide, w, h);
       }
       const o = r.outcome;
+      if (isEarlyBadOptions(c, o)) { stats.byCode['BAD_INPUT'] = (stats.byCode['BAD_INPUT'] ?? 0) + 1; continue; }
       if (o.k === 'text') stats.text++;
       else if (o.k === 'null') stats.null++;
       else if (o.k === 'raw') stats.raw++;
@@ -898,7 +927,9 @@ describe(`decodeQrImage seeded end-to-end fuzz (${FULL ? '25,000' : '500'} cases
       }
       if (verdict === null && !c.env.preAbort && c.env.abortAt === null && c.header.kind === 'valid' && c.header.w * c.header.h > MAX_IMAGE_PIXELS && c.env.bitmap !== 'absent' && sizeOk(c.size) && c.size >= (headerBytes(c.header)?.length ?? Infinity)) {
         stats.headerBombRefusals++;
-        expect(o, `${label}: bomb header`).toEqual({ k: 'qr', code: 'TOO_LARGE' });
+        // TOO_LARGE on main; PR #890 may report BAD_INPUT for some hostile headers. Either way refused, never decoded.
+        expect(['TOO_LARGE', 'BAD_INPUT'], `${label}: bomb header`).toContain((o as { code: string }).code);
+        expect(o.k, `${label}: bomb header`).toBe('qr');
       }
       // a clean accepted case yields exactly what the decoder/detector produced
       if (verdict === null && c.env.abortAt === null && !c.env.preAbort && c.header.kind === 'none' && c.env.bitmap === 'ok' && c.env.document && c.env.context === 'ok'

@@ -1,0 +1,246 @@
+{
+  "generatedAt": "2026-12-09T13:48:08.196Z",
+  "runner": "packages/qr-exchange/qualification/native-browser.mjs --dist <mutated copy>",
+  "engine": "chromium",
+  "total": 15,
+  "detectedOrVerified": 15,
+  "results": [
+    {
+      "id": "M1",
+      "title": "skip track.stop() in stream cleanup",
+      "kind": "mutation",
+      "targetChecks": [
+        "f1-track-cleanup",
+        "d1-startup-failures",
+        "l1-resource-cleanup",
+        "i1-cancel-scan-latency"
+      ],
+      "verdict": "DETECTED",
+      "observed": {
+        "f1-track-cleanup": "fail: finish: live tracks: expected 0, got 1 / abort: live tracks: expected 0, got 2 / error: live tracks: expected 0, got 3",
+        "d1-startup-failures": "fail: late stream stopped after abort: expected 0, got 1 / play() rejection: tracks stopped: expected 0, got 2 / srcObject failure: tracks stopped: expected 0, got 3",
+        "l1-resource-cleanup": "fail: abort: live tracks: expected 0, got 1 / finish: live tracks: expected 0, got 2 / error: live tracks: expected 0, got 3",
+        "i1-cancel-scan-latency": "fail: run 0: live tracks after abort: expected 0, got 1 / run 1: live tracks after abort: expected 0, got 2 / run 2: live tracks after abort: expected 0, got 3"
+      },
+      "notes": "runner reported fail for every targeted check",
+      "runnerExit": 1,
+      "seconds": 14
+    },
+    {
+      "id": "M1b",
+      "title": "skip track.stop() (lifecycle loop leaks live tracks)",
+      "kind": "mutation",
+      "targetChecks": [
+        "j1-lifecycle-loop"
+      ],
+      "verdict": "DETECTED",
+      "observed": {
+        "j1-lifecycle-loop": "fail: 12 iteration failure(s), first: iter 0: leak live=1 srcObject=null / 12 live track(s) after loop"
+      },
+      "notes": "runner reported fail for every targeted check",
+      "runnerExit": 1,
+      "seconds": 5
+    },
+    {
+      "id": "M2",
+      "title": "stopVideo no longer detaches srcObject",
+      "kind": "mutation",
+      "targetChecks": [
+        "f1-track-cleanup"
+      ],
+      "verdict": "DETECTED",
+      "observed": {
+        "f1-track-cleanup": "fail: finish: video.srcObject: expected null, got [object MediaStream] / abort: video.srcObject: expected null, got [object MediaStream] / error: video.srcObject: expected null, got [object MediaStream]"
+      },
+      "notes": "runner reported fail for every targeted check",
+      "runnerExit": 1,
+      "seconds": 5
+    },
+    {
+      "id": "M3",
+      "title": "no jsQR fallback after the native detector throws",
+      "kind": "mutation",
+      "targetChecks": [
+        "b3-detector-throw-fallback"
+      ],
+      "verdict": "DETECTED",
+      "observed": {
+        "b3-detector-throw-fallback": "fail: runner error: b3-detector-throw-fallback timed out after 90000 ms"
+      },
+      "notes": "runner reported fail for every targeted check",
+      "runnerExit": 1,
+      "seconds": 94
+    },
+    {
+      "id": "M4",
+      "title": "canvas grabber downscale cap removed",
+      "kind": "mutation",
+      "targetChecks": [
+        "g1-canvas-grabber-video"
+      ],
+      "verdict": "DETECTED",
+      "observed": {
+        "g1-canvas-grabber-video": "fail: canvas-1280x720: width capped (video 1280x720): expected 800, got 1280 / canvas-1280x720: height capped: expected 450, got 720 / canvas-1280x720: longest side <= 800"
+      },
+      "notes": "runner reported fail for every targeted check",
+      "runnerExit": 1,
+      "seconds": 4
+    },
+    {
+      "id": "M5",
+      "title": "image byte-size gate removed",
+      "kind": "mutation",
+      "targetChecks": [
+        "h2b-oversize-bytes"
+      ],
+      "verdict": "DETECTED",
+      "observed": {
+        "h2b-oversize-bytes": "fail: 10 MiB + 1 byte refused: expected \"TOO_LARGE\", got \"SCAN_FAILED\" / size gate runs before the platform decoder: expected 0, got 1"
+      },
+      "notes": "runner reported fail for every targeted check",
+      "runnerExit": 1,
+      "seconds": 3
+    },
+    {
+      "id": "M6",
+      "title": "NotAllowedError no longer maps to CAMERA_DENIED",
+      "kind": "mutation",
+      "targetChecks": [
+        "c1-permission-denied",
+        "c4-error-mapping-stub"
+      ],
+      "verdict": "DETECTED",
+      "observed": {
+        "c1-permission-denied": "fail: denied permission maps to CAMERA_DENIED: expected \"CAMERA_DENIED\", got \"CAMERA_UNAVAILABLE\"",
+        "c4-error-mapping-stub": "fail: NotAllowedError -> CAMERA_DENIED: expected \"CAMERA_DENIED\", got \"CAMERA_UNAVAILABLE\""
+      },
+      "notes": "runner reported fail for every targeted check",
+      "runnerExit": 1,
+      "seconds": 3
+    },
+    {
+      "id": "M7",
+      "title": "scan wait timer never cleared on abort",
+      "kind": "mutation",
+      "targetChecks": [
+        "l1-resource-cleanup"
+      ],
+      "verdict": "DETECTED",
+      "observed": {
+        "l1-resource-cleanup": "fail: abort: no pending library timers right after the scan settled: expected 0, got 1"
+      },
+      "notes": "runner reported fail for every targeted check",
+      "runnerExit": 1,
+      "seconds": 7
+    },
+    {
+      "id": "M8",
+      "title": "decodeQrImage leaks the ImageBitmap (close() removed)",
+      "kind": "mutation",
+      "targetChecks": [
+        "i2-cancel-decode-image"
+      ],
+      "verdict": "DETECTED",
+      "observed": {
+        "i2-cancel-decode-image": "fail: abort in createImageBitmap: every bitmap closed: expected 1, got 0 / abort in detect(): bitmap closed: expected 1, got 0 / decoder throws: bitmap closed: expected 1, got 0"
+      },
+      "notes": "runner reported fail for every targeted check",
+      "runnerExit": 1,
+      "seconds": 3
+    },
+    {
+      "id": "M9",
+      "title": "jsQR decoder always returns null",
+      "kind": "mutation",
+      "targetChecks": [
+        "b1-jsqr-decode",
+        "b2-default-reader-fallback"
+      ],
+      "verdict": "DETECTED",
+      "observed": {
+        "b1-jsqr-decode": "fail: jsQR decodes short-M (v1): expected \"hello\", got null / jsQR decodes url-L (v5): expected \"https://example.test/pay#gpi=v1.AAAAAAAAAAAAAAAAAAAAAAAAA...\", got null / jsQR decodes gpq1-16KiB-chunk-L (v14): expected \"GPQ1/7f84c483715c952c/0/55/2e068406/B4oNkBOWGZwfoiWoK64xt...\", got null",
+        "b2-default-reader-fallback": "fail: createDefaultReader without BarcodeDetector decodes a real <video> frame via jsQR: expected \"GPQ1/7f84c483715c952c/0/55/2e068406/B4oNkBOWGZwfoiWoK64xt...\", got null / createDefaultReader with BarcodeDetector key absent also falls back to jsQR: expected \"GPQ1/7f84c483715c952c/0/55/2e068406/B4oNkBOWGZwfoiWoK64xt...\", got null / createDefaultReader() on globalThis decodes (whichever path this engine selects): expected \"GPQ1/7f84c483715c952c/0/55/2e068406/B4oNkBOWGZwfoiWoK64xt...\", got null"
+      },
+      "notes": "runner reported fail for every targeted check",
+      "runnerExit": 1,
+      "seconds": 34
+    },
+    {
+      "id": "M10",
+      "title": "scan loop ignores abort (never checks signal)",
+      "kind": "mutation",
+      "targetChecks": [
+        "i1-cancel-scan-latency"
+      ],
+      "verdict": "DETECTED",
+      "observed": {
+        "i1-cancel-scan-latency": "fail: runner error: i1-cancel-scan-latency timed out after 90000 ms"
+      },
+      "notes": "runner reported fail for every targeted check",
+      "runnerExit": 1,
+      "seconds": 93
+    },
+    {
+      "id": "M12",
+      "title": "canvas grabber keeps every frame (ImageData) alive: native-memory leak with flat DOM",
+      "kind": "mutation",
+      "targetChecks": [
+        "j1-lifecycle-loop"
+      ],
+      "verdict": "DETECTED",
+      "observed": {
+        "j1-lifecycle-loop": "fail: browser process-tree PSS still growing at the end of the run: 1.18 MiB/iteration over iterations 450-700 (> 0.25); leak or warm-up not finished, run more cycles and compare --lifecycle-variant raw"
+      },
+      "notes": "runner reported fail for every targeted check (including /PSS still growing/)",
+      "runnerExit": 1,
+      "seconds": 105
+    },
+    {
+      "id": "M13",
+      "title": "canvas grabber keeps every canvas element alive (DOM-node leak)",
+      "kind": "mutation",
+      "targetChecks": [
+        "j1-lifecycle-loop"
+      ],
+      "verdict": "DETECTED",
+      "observed": {
+        "j1-lifecycle-loop": "fail: DOM nodes grew by 150 (> 20) / browser process-tree PSS still growing at the end of the run: 2.38 MiB/iteration over iterations 100-200 (> 0.25); leak or warm-up not finished, run more cycles and compare --lifecycle-variant raw"
+      },
+      "notes": "runner reported fail for every targeted check (including /DOM nodes grew/)",
+      "runnerExit": 1,
+      "seconds": 32
+    },
+    {
+      "id": "M11",
+      "title": "vendored jsQR missing from dist (precondition)",
+      "kind": "mutation",
+      "targetChecks": [],
+      "verdict": "DETECTED",
+      "observed": {},
+      "notes": "runner exit 2: error: dist/ is missing camera.js or vendor/jsqr-1.4.0.mjs; build first",
+      "runnerExit": 2,
+      "seconds": 1
+    },
+    {
+      "id": "FIX1",
+      "title": "DEF-C-1 proposed fix: scanFromVideo ends when every camera track has ended",
+      "kind": "fix",
+      "targetChecks": [
+        "e1-camera-interruption",
+        "f1-track-cleanup",
+        "i1-cancel-scan-latency",
+        "l1-resource-cleanup"
+      ],
+      "verdict": "FIX-VERIFIED",
+      "observed": {
+        "e1-camera-interruption": "pass",
+        "f1-track-cleanup": "pass",
+        "i1-cancel-scan-latency": "pass",
+        "l1-resource-cleanup": "pass"
+      },
+      "notes": "all target checks pass with the fix applied",
+      "runnerExit": 0,
+      "seconds": 16
+    }
+  ]
+}

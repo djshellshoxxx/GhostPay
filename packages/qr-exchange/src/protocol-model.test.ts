@@ -639,19 +639,41 @@ describe('scenarios', () => {
     expect([...ls.real.missing()]).toEqual([]);
   });
 
-  it('rejects invalid maxAgeMs and tolerates a clock that goes backwards without expiring', () => {
+  it('rejects invalid maxAgeMs; forward expiry is exact', () => {
     for (const bad of [0, -1, Number.NaN, Number.POSITIVE_INFINITY, 1.5, 2 ** 53, Number.MAX_VALUE]) {
       expect(() => new Assembler({ maxAgeMs: bad })).toThrowError(expect.objectContaining({ code: 'BAD_INPUT' }));
     }
     const f = framesOf(900, 200);
     const ls = new LockStep({ maxAgeMs: 100, start: 10_000 });
     ok(ls, f[0]);
-    ls.t = 5_000; // clock regression: elapsed is negative, not expired
+    ls.t = 10_100;
     expect(ok(ls, f[1]).received).toBe(2);
-    ls.t = 5_100;
+    ls.t = 10_200;
     expect(ok(ls, f[2]).received).toBe(3);
-    ls.t = 5_201;
+    ls.t = 10_301;
     rejects(ls, f[3], 'SESSION_EXPIRED');
+  });
+
+  it('a clock that goes backwards ends in one of two documented outcomes, never a wrong state', () => {
+    // main keeps the transfer (negative elapsed is not expired); PR #890 fails closed with SESSION_EXPIRED (F-D-01).
+    const f = framesOf(900, 200);
+    let t = 10_000;
+    const a = new Assembler({ maxAgeMs: 100, now: () => t });
+    a.add(f[0] as string);
+    t = 5_000;
+    let received: number | null = null;
+    try {
+      received = a.add(f[1] as string).received;
+    } catch (e) {
+      expect(e).toMatchObject({ code: 'SESSION_EXPIRED' });
+    }
+    if (received === null) {
+      expect(a.session).toBeNull();
+      expect([...a.missing()]).toEqual([]);
+    } else {
+      expect(received).toBe(2);
+      expect(a.session).toBe(parsed(f[0]).session);
+    }
   });
 
   it('interrupted scanning: long pause, restart from the same frames, both orders of recovery', () => {

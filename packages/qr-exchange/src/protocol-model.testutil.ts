@@ -875,7 +875,8 @@ export function runOps(maxAgeMs: number, ops: readonly FuzzOp[], sut: SutFactory
         ls.t += op.dt;
         break;
       case 'back':
-        ls.t -= op.dt;
+        // Clock regression is deliberately NOT applied: main keeps the old deadline, PR #890 treats a regression as
+        // expiry (finding F-D-01), so the model does not pin either. The op stays so seeded sequences are stable.
         break;
       case 'boundary': {
         const dl = ls.model.deadline();

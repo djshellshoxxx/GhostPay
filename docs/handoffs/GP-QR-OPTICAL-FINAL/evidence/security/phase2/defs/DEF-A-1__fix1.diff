@@ -1,0 +1,34 @@
+--- a/packages/qr-exchange/src/readers.ts
++++ b/packages/qr-exchange/src/readers.ts
+@@ -301,11 +301,27 @@
+     canvas.height = h;
+     const ctx = canvas.getContext('2d', { willReadFrequently: true });
+     if (ctx === null) throw new QrExchangeError('SCAN_FAILED');
+-    ctx.drawImage(bitmap as never, 0, 0, w, h);
+-    const frame = ctx.getImageData(0, 0, w, h);
+-    const decoder = options.decoder ?? (await loadJsQrDecoder());
++    let frame: Frame;
++    try {
++      ctx.drawImage(bitmap as never, 0, 0, w, h);
++      frame = ctx.getImageData(0, 0, w, h);
++    } catch {
++      throw new QrExchangeError('SCAN_FAILED');
++    }
++    let decoder: QrFrameDecoder;
++    try {
++      decoder = options.decoder ?? (await loadJsQrDecoder());
++    } catch {
++      throw new QrExchangeError('SCAN_FAILED');
++    }
+     throwIfAborted(signal);
+-    return boundedText(decoder.decode(frame));
++    let decoded: string | null;
++    try {
++      decoded = decoder.decode(frame);
++    } catch {
++      throw new QrExchangeError('SCAN_FAILED');
++    }
++    return boundedText(decoded);
+   } finally {
+     if (canvas !== null) {
+       canvas.width = 0;

@@ -1,0 +1,18 @@
+--- a/packages/qr-exchange/src/assembler.ts
++++ b/packages/qr-exchange/src/assembler.ts
+@@ -74,13 +74,12 @@
+     } else if (c.session !== this.#session || c.total !== this.#total) {
+       throw new QrExchangeError('SESSION_MISMATCH');
+     }
+-    if (this.#done !== null) return this.#result();
+     const held = this.#parts[c.index];
++    if (held !== undefined && held !== c.data) throw new QrExchangeError('CHUNK_CONFLICT');
++    if (this.#done !== null) return this.#result();
+     if (held === undefined) {
+       this.#parts[c.index] = c.data;
+       this.#received++;
+-    } else if (held !== c.data) {
+-      throw new QrExchangeError('CHUNK_CONFLICT');
+     }
+     // Rejected chunks leave the idle deadline unchanged.
+     this.#lastActivity = now;
