@@ -75,8 +75,11 @@ export async function runControls({ install, kind = 'tor-browser', level = 'Stan
   try {
     const host = 'dns-control.torqa-synthetic.example';
     const r = await withBrowser({ install, kind, level, plan, runDir, label: 'control-MUTATION-dns', mutations: { 'network.proxy.no_proxies_on': host, 'network.dns.disabled': false } }, async ({ tb }) => { await nav(tb.wd, `https://${host}/`); await new Promise((x) => setTimeout(x, 1500)); return {}; });
-    const dns = r.strace.findings.filter((f) => f.kind === 'dns');
-    controls.push(base('CTRL-MUTATION-DNS', 'mutation', { label: 'MUTATION (proxy exemption for one host + network.dns.disabled=false), CONTROL-ONLY, never a qualification result', expected: 'a port-53 destination is flagged as a DNS finding', observed: { findings: r.strace.findings.map((f) => `${f.kind} ${f.ip}:${f.port}`) }, result: dns.length ? 'DETECTED (detector works)' : 'NOT DETECTED' }));
+    const dns = r.strace.findings.filter((f) => f.kind === 'dns'); const dnsFresh = fresh(dns);
+    // strace sees no payload (-s 0): when the idle browser already sends DNS to the same resolver (plain Firefox), a port-53
+    // finding cannot be attributed to the mutation, so it proves nothing about the detector.
+    const result = dnsFresh.length ? 'DETECTED (detector works)' : dns.length ? 'NOT DISCRIMINATING: the same DNS destination is in the idle-browser baseline (the browser resolves names itself); strace cannot attribute a lookup to the page' : 'NOT DETECTED';
+    controls.push(base('CTRL-MUTATION-DNS', 'mutation', { label: 'MUTATION (proxy exemption for one host + network.dns.disabled=false), CONTROL-ONLY, never a qualification result', expected: 'a port-53 destination not present in the idle-browser baseline is flagged as a DNS finding', observed: { findings: r.strace.findings.map((f) => `${f.kind} ${f.ip}:${f.port}`), dnsFindingsNotInIdleBaseline: dnsFresh.length }, result }));
   } catch (e) { controls.push(base('CTRL-MUTATION-DNS', 'mutation', { result: 'BLOCKED', error: String(e.message).slice(0, 300) })); }
   log(`control CTRL-MUTATION-DNS: ${controls.at(-1).result}`);
   for (const c of controls) { c.browser = kind; c.level = kind === 'tor-browser' ? level : 'n/a (Firefox has no security levels)'; }

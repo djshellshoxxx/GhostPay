@@ -22,5 +22,6 @@ export function writeReports(runDir, report, caseIds) {
   if (l0?.prefDiff) { L.push('', `### Remaining differences at start (${l0.level}), non-equal only`); for (const r of l0.prefDiff.table) L.push(`- [${r.class}] ${r.name} = ${JSON.stringify(r.value)} (default ${JSON.stringify(r.default)})`); }
   L.push('', '## Controls (never counted as a qualification pass)');
   for (const c of report.controls) L.push(`- ${c.id} [${c.kind}] ${c.level ?? ''}: ${c.result}`);
+  if (!report.controls.length) L.push('- NOT RUN in this run (--no-controls): detector power is not shown by this report');
   fs.writeFileSync(path.join(runDir, 'summary.md'), L.join('\n') + '\n');
 }

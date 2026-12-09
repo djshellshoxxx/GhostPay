@@ -70,7 +70,9 @@ export async function runOne({ name, artifact, bg, lean, runDir, pw, log = conso
   });
   await kase('CH-IDLE', async () => {
     const m = mark(); await sleep(10000); const d = since(m);
-    return R('PASS', { appRequestsIn10s: d.staticReqs.length, pageOffOrigin: d.pageOff, observerNonOriginIn10s: nonOrigin(d.socks).map(brief) }, 'idle 10 s: no app requests (observer non-origin entries here are Chromium-internal, classified in network.chromiumInternalBackground)');
+    const ev = { appRequestsIn10s: d.staticReqs.length, pageOffOrigin: d.pageOff, observerNonOriginIn10s: nonOrigin(d.socks).map(brief) };
+    if (d.staticReqs.length || d.pageOff.length) return R('FAIL', ev, 'the idle app made requests');
+    return R('PASS', ev, 'idle 10 s: no app requests (observer non-origin entries here are Chromium-internal, classified in network.chromiumInternalBackground)');
   });
   await kase('CH-NAV', async () => {
     const m = mark(); await C.openApp(P, origin);
@@ -198,10 +200,15 @@ export async function runOne({ name, artifact, bg, lean, runDir, pw, log = conso
   try {
     const so2 = await startSocksObserver({ allow: {} });
     const c2 = await C.launchChromium({ pw, observerPort: so2.port, runDir: dir, label: 'control-noproxy', strace: true, bg, noProxy: true });
-    const cx = await c2.browser.newContext(); const pg = await cx.newPage(); await pg.goto(`http://127.0.0.1:${st.port}/`, { waitUntil: 'load', timeout: 20000 }).catch(() => {}); await sleep(4000);
+    const cx = await c2.browser.newContext(); const pg = await cx.newPage(); const cspSeen = [];
+    pg.on('console', (m) => { if (/Content Security Policy|Refused to/i.test(m.text())) cspSeen.push(trunc(m.text(), 200)); });
+    await pg.goto(`http://127.0.0.1:${st.port}/`, { waitUntil: 'load', timeout: 20000 }).catch(() => {});
+    // CSP console positive control (same reader and regex as CH-CSP-CONSOLE): an injected image that the app's own img-src forbids.
+    await pg.evaluate(() => { const i = document.createElement('img'); i.src = 'https://csp-control.invalid/torqa.png'; document.body.appendChild(i); }).catch(() => {});
+    await sleep(4000);
     await cx.close(); await c2.close(); await sleep(500);
     const res = classifyDestinations(parseStrace(fs.readFileSync(c2.stracePath, 'utf8')), new Set([so2.port]));
-    control = { detectorFlagsProxyBypass: res.findings.length > 0, kinds: [...new Set(res.findings.map((f) => f.kind))], sample: res.findings.slice(0, 3).map((f) => `${f.kind} ${f.ip}:${f.port}`) };
+    control = { detectorFlagsProxyBypass: res.findings.length > 0, kinds: [...new Set(res.findings.map((f) => f.kind))], sample: res.findings.slice(0, 3).map((f) => `${f.kind} ${f.ip}:${f.port}`), cspConsoleReaderSeesInjectedViolation: cspSeen.length > 0, cspSample: cspSeen.slice(0, 1) };
     await so2.close();
   } catch (e) { control = { error: trunc(e.message) }; }
 
@@ -240,7 +247,7 @@ function summaryMd(runs) {
   for (const r of runs) {
     L.push(`## ${r.name} (artifact ${r.artifact}, bg networking ${r.bg ? 'default' : 'Playwright-disabled'}, Chromium ${r.chromium.version})`, '', '| case | status | note |', '|---|---|---|');
     for (const [k, v] of Object.entries(r.cases)) L.push(`| ${k} | ${v.status} | ${trunc(v.reason || '', 140).replace(/\|/g, '/')} |`);
-    L.push('', `background (Chromium-internal): ${r.network.chromiumInternalBackground.map((b) => `${b.hostPort}x${b.count}`).join(', ') || 'none'}; unexplained observer records: ${r.network.unexplainedObserverRecords.length}; strace findings: ${r.network.strace.findings?.length ?? 'n/a'}; control flags bypass: ${r.control.straceBypassMutation.detectorFlagsProxyBypass}`, '');
+    L.push('', `background (Chromium-internal): ${r.network.chromiumInternalBackground.map((b) => `${b.hostPort}x${b.count}`).join(', ') || 'none'}; unexplained observer records: ${r.network.unexplainedObserverRecords.length}; strace findings: ${r.network.strace.findings?.length ?? 'n/a'}; control flags bypass: ${r.control.straceBypassMutation.detectorFlagsProxyBypass}; CSP console positive control seen: ${r.control.straceBypassMutation.cspConsoleReaderSeesInjectedViolation}`, '');
   }
   return L.join('\n');
 }

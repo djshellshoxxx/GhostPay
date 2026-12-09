@@ -20,6 +20,8 @@ import { createWebDriver } from './lib/webdriver.mjs';
 import { startStaticServer } from './lib/static-server.mjs';
 import { parseStrace, classifyDestinations } from './lib/strace-parser.mjs';
 import { startHttpProxyObserver } from './lib/http-proxy-observer.mjs';
+import { readUserValuedPrefs } from './lib/tor-browser.mjs';
+import { classifyPrefDiff, summarisePrefDiff } from './lib/pref-diff.mjs';
 
 const B32 = 'abcdefghijklmnopqrstuvwxyz234567';
 const base32 = (buf) => { let bits = 0; let v = 0; let out = ''; for (const b of buf) { v = (v << 8) | b; bits += 8; while (bits >= 5) { out += B32[(v >>> (bits - 5)) & 31]; bits -= 5; } } if (bits > 0) out += B32[(v << (5 - bits)) & 31]; return out; };
@@ -137,12 +139,16 @@ async function launch({ install, proxyPort, runDir, label, mutations = {} }) {
     'browser.download.always_ask_before_handling_new_types': false, 'browser.helperApps.neverAsk.saveToDisk': 'application/json,application/octet-stream,text/plain', ...mutations };
   const stracePath = path.join(work, 'strace.txt'); const gdLog = path.join(work, 'geckodriver.log');
   const proc = spawn('strace', ['-f', '-qq', '-v', '-s', '512', '-e', 'trace=connect,sendto,sendmsg,sendmmsg', '-o', stracePath, install.geckodriver,
-    '--port', String(gdPort), '--marionette-port', String(mPort), '--websocket-port', String(wsPort), '--binary', install.bin], { stdio: ['ignore', 'pipe', 'pipe'] });
+    '--port', String(gdPort), '--marionette-port', String(mPort), '--websocket-port', String(wsPort), '--binary', install.bin], { stdio: ['ignore', 'pipe', 'pipe'], detached: true });
+  // strace detaches from its tracees on SIGTERM, so signalling strace alone left geckodriver running as an orphan (ppid 1):
+  // strace and geckodriver share this new process group, which close() signals as a whole.
+  const killGroup = (sig) => { try { process.kill(-proc.pid, sig); } catch { try { proc.kill(sig); } catch { /* gone */ } } };
   const logFd = fs.openSync(gdLog, 'a'); proc.stdout.on('data', (d) => fs.writeSync(logFd, d)); proc.stderr.on('data', (d) => fs.writeSync(logFd, d));
   const gdBase = `http://127.0.0.1:${gdPort}`; const wd = createWebDriver(gdBase); let closed = false; let dnsQueries = [];
   const close = async () => {
     if (closed) return; closed = true; await wd.deleteSession();
-    proc.kill('SIGTERM'); await new Promise((r) => { const t = setTimeout(() => { proc.kill('SIGKILL'); r(); }, 5000); proc.once('exit', () => { clearTimeout(t); r(); }); });
+    const exited = proc.exitCode !== null || proc.signalCode !== null;
+    killGroup('SIGTERM'); if (!exited) await new Promise((r) => { const t = setTimeout(() => { killGroup('SIGKILL'); r(); }, 5000); proc.once('exit', () => { clearTimeout(t); r(); }); });
     fs.closeSync(logFd); try { fs.rmSync(profile, { recursive: true, force: true }); } catch { /* best effort */ }
     if (fs.existsSync(stracePath)) { const raw = fs.readFileSync(stracePath, 'utf8'); dnsQueries = extractDnsQueries(raw); fs.writeFileSync(stracePath, redactStracePayloads(raw)); }
   };
@@ -154,7 +160,8 @@ async function launch({ install, proxyPort, runDir, label, mutations = {} }) {
       const g=(b,n)=>{try{const t=b.getPrefType(n);return t==b.PREF_INT?b.getIntPref(n):t==b.PREF_BOOL?b.getBoolPref(n):t==b.PREF_STRING?b.getStringPref(n):null}catch(e){return 'ERR'}};
       return {version:{name:Services.appinfo.name,version:Services.appinfo.version,buildID:Services.appinfo.appBuildID}, prefs:arguments[0].map(n=>({name:n,value:g(P,n),default:g(D,n),userSet:P.prefHasUserValue(n)}))}`, [WATCH_PREFS]);
     await wd.setContext('content');
-    return { wd, gdBase, work, downloadDir, stracePath, version: info.version, prefs: info.prefs, allowedPorts: new Set([gdPort, mPort, wsPort, proxyPort]), get dnsQueries() { return dnsQueries; }, close };
+    const prefDiff = summarisePrefDiff(classifyPrefDiff(await readUserValuedPrefs(wd), { kind: 'firefox-esr', automationNames: new Set(Object.keys(prefs).filter((k) => !(k in mutations))) }));
+    return { wd, gdBase, work, downloadDir, stracePath, version: info.version, prefs: info.prefs, prefDiff, allowedPorts: new Set([gdPort, mPort, wsPort, proxyPort]), get dnsQueries() { return dnsQueries; }, dnsQueriesNow: () => (fs.existsSync(stracePath) ? extractDnsQueries(fs.readFileSync(stracePath, 'utf8')) : dnsQueries), close };
   } catch (e) { await close(); throw e; }
 }
 
@@ -240,8 +247,12 @@ export async function readDnsCache(wd) {
 async function caseCopyFeedback(ctx) {
   const { P, wd } = ctx;
   const facts = await wd.execute(`return {clipboard: typeof navigator.clipboard, writeText: typeof (navigator.clipboard&&navigator.clipboard.writeText)}`);
-  const hasLink = await P.run(`return !!ctl('Link',true) && !!btn('Copy link',true)`);
-  if (!hasLink) return { status: 'BLOCKED', evidence: { facts, view: await P.run(`return norm(document.querySelector('nav button[aria-current="page"]')?.textContent)`) }, reason: 'invoice link box / Copy link button not present (create-invoice state was not kept)' };
+  // the earlier export steps leave the form; create a fresh synthetic invoice (same fields as the invoice case) so the link box and Copy button exist
+  await P.nav('Create invoice');
+  if (!(await P.run(`return !!ctl('Link',true) && !!btn('Copy link',true)`))) {
+    await P.select('Chain', 'Base Sepolia'); await P.fill('Token amount', '0.5'); await P.fill('Item 1 description', 'I2P synthetic service'); await P.fill('Item 1 unit price', '50.00');
+    await P.click('Create invoice link'); await P.waitFor(`ctl('Link',true) && btn('Copy link',true)`, { what: 'invoice link box and Copy link button' });
+  }
   await P.click('Copy link'); await P.sleep(1200);
   const lines = await wd.execute(`return (document.querySelector('main')||document.body).innerText.split('\\n').map(l=>l.trim()).filter(l=>/cop|clipboard|secure|select/i.test(l)).slice(0,10)`);
   const copied = lines.some((l) => /^copied/i.test(l)); const refusal = lines.filter((l) => /clipboard|secure|could not|cannot|select/i.test(l));
@@ -312,18 +323,19 @@ async function runFlow({ install, artifact, host, runDir, log, mutations = {}, t
     add('TRANSPORT-UI', await guarded(ctx, () => caseTransportUi(ctx)));
     add('IDLE', { status: 'NOT RUN', evidence: {}, reason: 'the 60 s idle-lock case is not I2P-specific (no origin or secure-context dependence) and was not repeated here; see the Tor Browser runs' });
     dnsCaches.main = await readDnsCache(tb.wd);
-    const versionInfo = tb.version; const prefsMain = tb.prefs;
+    const versionInfo = tb.version; const prefsMain = tb.prefs; const prefDiffs = sessions.map((s) => ({ session: s.label, ...s.tb.prefDiff }));
     await tb.close();
     const strace = sessions.map((s) => straceSummary(s.tb, s.label));
     const proxyRecords = px.records.map((r) => ({ ...r, class: classifyProxyRecord(r, host, [RPC_PROBE_HOST]) }));
-    // a FAIL whose only violations are the browser's own refused CONNECT <host>:443 probes is annotated (status is NOT changed)
+    // a FAIL whose only violations are refused CONNECT <host>:443 (Firefox loading same-origin images/favicon over https once the allowlist
+    // pref marks the http origin secure; reproduced with a script-free page) is annotated (status is NOT changed)
     for (const c of cases) {
-      const v = [c.evidence?.appSocksViolations, c.evidence?.appSocksNonOrigin, c.evidence?.appSocksViolationsAfterPaste].flat().filter(Boolean);
-      if (c.status === 'FAIL' && v.length && v.every((x) => x === `${host}:443[refused]`)) { c.evidence.onlyViolationsAreRefusedHttpsProbesToTheSameHost = true; c.reason += ' [every violation is a refused CONNECT to the app host on port 443: a browser-initiated HTTPS probe, not an app request to another host]'; }
+      const v = [c.evidence?.appSocksViolations, c.evidence?.appSocksNonOrigin, c.evidence?.appSocksViolationsAfterPaste, c.evidence?.otherAppViolations].flat().filter(Boolean);
+      if (c.status === 'FAIL' && v.length && v.every((x) => x === `${host}:443[refused]`)) { c.evidence.onlyViolationsAreRefusedHttpsProbesToTheSameHost = true; c.reason += ' [every violation is a refused CONNECT to the app host itself on port 443, not a request to another host: with the allowlist pref Firefox loads the page\'s same-origin image/favicon requests over https (also seen with a script-free page)]'; }
     }
     const dnsHostsWithB32 = Object.entries(dnsCaches).flatMap(([k, d]) => (d.entries ?? []).filter((e) => /\.i2p$/i.test(e.hostname)).map((e) => `${k}:${e.hostname}`));
     const redacted = JSON.parse(redact(JSON.stringify(cases), [C.PASSPHRASE]));
-    return { tag, mutations, version: versionInfo, prefs: prefsMain, cases: IDS.map((i) => redacted.find((c) => c.id === `I2P-${i}`)).filter(Boolean), proxyRecords, proxySummary: summariseProxy(px.records, host, [RPC_PROBE_HOST]), dnsCaches, dnsCacheContainsI2pName: dnsHostsWithB32, backupForExternalRestore: ctx.state.backupPath ? { path: ctx.state.backupPath, meta: ctx.state.backupMeta } : null,
+    return { tag, mutations, version: versionInfo, prefs: prefsMain, prefDiffs, cases: IDS.map((i) => redacted.find((c) => c.id === `I2P-${i}`)).filter(Boolean), proxyRecords, proxySummary: summariseProxy(px.records, host, [RPC_PROBE_HOST]), dnsCaches, dnsCacheContainsI2pName: dnsHostsWithB32, backupForExternalRestore: ctx.state.backupPath ? { path: ctx.state.backupPath, meta: ctx.state.backupMeta } : null,
       staticRequests: st.requests.map((r) => ({ ...r })), strace, runtimeMs: Date.now() - t0, downloads: sessions.map((s) => ({ session: s.label, files: fs.readdirSync(s.tb.downloadDir) })) };
   } finally { for (const s of sessions) await s.tb.close().catch(() => {}); await px.close(); await st.close(); }
 }
@@ -333,7 +345,7 @@ async function idleBaseline({ install, runDir, host, log }) {
   try {
     tb = await launch({ install, proxyPort: px.port, runDir, label: 'idle' }); log('idle baseline: browser started, no page loaded, 10 s'); await sleep(10000);
     const dns = await readDnsCache(tb.wd); const version = tb.version; const prefs = tb.prefs; await tb.close();
-    return { version, prefs, dnsCache: dns, proxyRecords: px.records.map((r) => ({ ...r, class: classifyProxyRecord(r, host, [RPC_PROBE_HOST]) })), strace: straceSummary(tb, 'idle') };
+    return { version, prefs, prefDiff: tb.prefDiff, dnsCache: dns, proxyRecords: px.records.map((r) => ({ ...r, class: classifyProxyRecord(r, host, [RPC_PROBE_HOST]) })), strace: straceSummary(tb, 'idle') };
   } finally { await tb?.close().catch(() => {}); await px.close(); }
 }
 
@@ -374,8 +386,60 @@ export function writeReports(runDir, report) {
     `Strace findings (qualification): ${q.strace.reduce((n, s) => n + s.findings.length, 0)} (not in idle-browser baseline: ${q.strace.flatMap((s) => s.findings).filter((f) => !f.alsoInIdleBrowserBaseline).length}); idle baseline findings: ${report.idleBaseline.strace.findings.length}`];
   if (ctl) L.push('', `## ${ctl.label}`, `Totals (informational only): ${JSON.stringify(tally(ctl.cases))}; proxy: ${JSON.stringify(ctl.proxySummary.counts)}; other destinations: ${JSON.stringify(ctl.proxySummary.otherDestinations)}; strace findings not in idle baseline: ${ctl.strace.flatMap((s) => s.findings).filter((f) => !f.alsoInIdleBrowserBaseline).length}`);
   for (const [k, run] of [['qualification', q], ['control (not counted)', ctl]]) if (run) L.push('', `DNS queries seen in strace payloads (${k}):`, ...run.strace.flatMap((x) => x.dnsQueries.map((d) => `- ${x.session}: ${d.name} ${d.qtype} x${d.count}`)), `DNS cache (nsIDashboard) contains an .i2p name: ${JSON.stringify(run.dnsCacheContainsI2pName)}`);
+  for (const [k, run] of [['qualification', q], ['control (not counted)', ctl]]) if (run?.prefDiffs) L.push('', `Pref diff vs Firefox default branch (${k}; geckodriver writes its own default prefs, NOT restored by this script): ${run.prefDiffs.map((d) => `${d.session}: ${JSON.stringify(d.counts)}; security-class: ${d.securityResidual.map((r) => `${r.name}=${JSON.stringify(r.value)} (default ${JSON.stringify(r.default)})`).join(', ') || 'none'}`).join(' | ')}`);
   L.push('', '## Watched prefs (qualification main session)', ...q.prefs.map((p) => `- ${p.name} = ${JSON.stringify(p.value)} (default ${JSON.stringify(p.default)}, user-set ${p.userSet})`));
   fs.writeFileSync(path.join(runDir, 'summary.md'), `${L.join('\n')}\n`);
+}
+
+
+// ------------------------------------------------------------------------ labelled DNS-hardening experiment (never counted)
+/** Pref sets for the experiment: all are PRIVACY-HARDENING (they reduce speculative/optional lookups); none loosens a security setting. */
+export const DNS_EXPERIMENT_VARIANTS = Object.freeze([
+  { id: 'stock', label: 'stock plumbing prefs only (as the qualification run)', prefs: {} },
+  { id: 'no-prefetch', label: 'DNS prefetch / predictor / speculative connections off', prefs: { 'network.dns.disablePrefetch': true, 'network.dns.disablePrefetchFromHTTPS': true, 'network.predictor.enabled': false, 'network.prefetch-next': false, 'network.http.speculative-parallel-limit': 0 } },
+  { id: 'no-prefetch-no-httprr', label: 'no-prefetch plus HTTPS/SVCB resource-record lookups off', prefs: { 'network.dns.disablePrefetch': true, 'network.dns.disablePrefetchFromHTTPS': true, 'network.predictor.enabled': false, 'network.prefetch-next': false, 'network.http.speculative-parallel-limit': 0, 'network.dns.native_https_query': false, 'network.dns.upgrade_with_https_rr': false, 'network.dns.use_https_rr_as_altsvc': false, 'network.dns.http3_echconfig.enabled': false } },
+  { id: 'no-prefetch-no-httprr-no-httpsfirst', label: 'previous plus HTTPS-First/Upgrades off (this changes a browser security feature: EXPERIMENT ONLY, shows which setting triggers the lookups)', prefs: { 'network.dns.disablePrefetch': true, 'network.dns.disablePrefetchFromHTTPS': true, 'network.predictor.enabled': false, 'network.prefetch-next': false, 'network.http.speculative-parallel-limit': 0, 'network.dns.native_https_query': false, 'network.dns.upgrade_with_https_rr': false, 'network.dns.use_https_rr_as_altsvc': false, 'dom.security.https_first': false, 'dom.security.https_first_pbm': false, 'dom.security.https_first_schemeless': false } },
+]);
+/** Counts DNS queries for the eepsite host per record type in one short session: load the app, three navigations, 6 s idle. */
+export async function runDnsExperiment({ install, artifact, host, runDir, log }) {
+  const out = [];
+  for (const v of DNS_EXPERIMENT_VARIANTS) {
+    const st = await startStaticServer({ root: artifact }); const px = await startHttpProxyObserver({ allow: { [`${host}:80`]: { host: '127.0.0.1', port: st.port } } }); let tb;
+    try {
+      tb = await launch({ install, proxyPort: px.port, runDir, label: `dnsexp-${v.id}`, mutations: v.prefs });
+      for (const pth of ['/', '/help.html', '/privacy.html', '/']) { await tb.wd.url(`http://${host}${pth}`); await sleep(1500); }
+      await sleep(6000); const dns = await readDnsCache(tb.wd); await tb.close();
+      const q = tb.dnsQueries.filter((d) => d.name === host); const cache = (dns.entries ?? []).filter((e) => e.hostname === host);
+      const row = { variant: v.id, label: v.label, prefs: v.prefs, queriesForEepsiteHost: q.map((d) => ({ type: d.qtype, count: d.count })), dnsCacheEntriesForEepsiteHost: cache.length,
+        otherQueries: tb.dnsQueries.filter((d) => d.name !== host).map((d) => `${d.name} ${d.qtype} x${d.count}`), proxyRecords: summariseProxy(px.records, host).counts, staticRequests: st.requests.length };
+      out.push(row); log(`  dns-experiment ${v.id}: eepsite-host DNS queries ${JSON.stringify(row.queriesForEepsiteHost)}; cache entries ${row.dnsCacheEntriesForEepsiteHost}; page requests ${row.staticRequests}`);
+    } finally { await tb?.close().catch(() => {}); await px.close(); await st.close(); }
+  }
+  return out;
+}
+
+/** Which user step makes Firefox ask the system resolver for the eepsite host? Counts the queries (from the live strace file) after each step of one stock-prefs session. */
+export async function runDnsBisect({ install, artifact, host, runDir, log }) {
+  const st = await startStaticServer({ root: artifact }); const px = await startHttpProxyObserver({ allow: { [`${host}:80`]: { host: '127.0.0.1', port: st.port } } }); let tb; const steps = [];
+  try {
+    tb = await launch({ install, proxyPort: px.port, runDir, label: 'dnsbisect' });
+    const wd = tb.wd; const P = createPageDriver(wd);
+    const count = () => tb.dnsQueriesNow().filter((d) => d.name === host).map((d) => `${d.qtype}x${d.count}`).join(',') || 'none';
+    const step = async (name, fn) => { let err = null; try { await fn(); await sleep(2500); } catch (e) { err = String(e.message).slice(0, 120); } steps.push({ step: name, eepsiteHostQueriesSoFar: count(), error: err }); log(`  dns-bisect after "${name}": ${steps.at(-1).eepsiteHostQueriesSoFar}${err ? ` (error: ${err})` : ''}`); };
+    await step('start (blank page)', async () => { await sleep(3000); });
+    await step('load app /', async () => { await wd.url(`http://${host}/`); await P.waitFor(`document.querySelector('nav button')`, { timeoutMs: 30000 }); });
+    await step('navigate all 9 views', async () => { for (const l of C.LEAN_NAV) await P.nav(l); });
+    await step('generate synthetic keys', async () => { await C.generateKeys({ P, wd }); });
+    await step('create invoice link', async () => { await P.nav('Create invoice'); await P.select('Chain', 'Base Sepolia'); await P.fill('Token amount', '0.5'); await P.fill('Item 1 description', 'I2P synthetic service'); await P.fill('Item 1 unit price', '50.00'); await P.click('Create invoice link'); await P.waitFor(`ctl('Link',true)`); });
+    await step('click Copy link', async () => { await P.click('Copy link'); });
+    await step('download invoice .txt', async () => { await P.click('Download invoice link (.txt)'); });
+    await step('Settings: type https RPC URL (no Test)', async () => { await P.nav('Settings'); await P.fill('Base Sepolia RPC URL', 'https://rpc.torqa-synthetic.example'); });
+    await step('Settings: click Test (explicit consent)', async () => { await P.click('Test Base Sepolia'); await sleep(3000); });
+    await step('Pay: Scan with camera', async () => { await P.nav('Pay'); await P.run(`const s=[...document.querySelectorAll('summary')].find(x=>norm(x.textContent).startsWith('Scan an invoice QR')); if(s&&!s.closest('details').open) s.click(); return true`); await P.click('Scan with camera'); });
+    await step('idle 75 s', async () => { await sleep(75000); });
+    await tb.close();
+    return { steps, finalQueriesForEepsiteHost: tb.dnsQueries.filter((d) => d.name === host).map((d) => ({ type: d.qtype, count: d.count })), proxyRecords: summariseProxy(px.records, host, ['rpc.torqa-synthetic.example']).counts };
+  } finally { await tb?.close().catch(() => {}); await px.close(); await st.close(); }
 }
 
 // ---------------------------------------------------------------------------------------------------------------- main
@@ -397,7 +461,18 @@ if (isMain) {
   const runDir = path.join(outRoot, runId); fs.mkdirSync(runDir, { recursive: true });
   const log = (m) => { console.log(m); fs.appendFileSync(path.join(runDir, 'run.log'), `${m}\n`); };
   const host = syntheticB32I2pHost(); if (!isValidB32I2pHost(host)) die('generated host is not a valid b32.i2p name');
-  if (args.includes('--idle-only')) { const b = await idleBaseline({ install: { bin: firefoxBin, geckodriver }, runDir, host, log }); console.log(JSON.stringify({ dns: b.dnsCache, strace: b.strace.findings, proxy: b.proxyRecords.length }, null, 1)); process.exit(0); }
+  if (args.includes('--dns-bisect-only')) {
+    const dir = path.join(outRoot, `${runId}-dns-bisect`); fs.mkdirSync(dir, { recursive: true }); const lg = (m) => { console.log(m); fs.appendFileSync(path.join(dir, 'run.log'), `${m}\n`); };
+    const bisect = await runDnsBisect({ install: { bin: firefoxBin, geckodriver }, artifact, host, runDir: dir, log: lg }); fs.writeFileSync(path.join(dir, 'report.json'), JSON.stringify({ label: 'DNS BISECT (labelled, never counted)', syntheticHost: host, bisect }, null, 2)); process.exit(0);
+  }
+  if (args.includes('--dns-experiment')) {
+    const dir = path.join(outRoot, `${runId}-dns-experiment`); fs.mkdirSync(dir, { recursive: true }); const lg = (m) => { console.log(m); fs.appendFileSync(path.join(dir, 'run.log'), `${m}\n`); };
+    const inst = { bin: firefoxBin, geckodriver };
+    const bisect = await runDnsBisect({ install: inst, artifact, host, runDir: dir, log: lg });
+    const rows = await runDnsExperiment({ install: inst, artifact, host, runDir: dir, log: lg });
+    fs.writeFileSync(path.join(dir, 'report.json'), JSON.stringify({ label: 'DNS-HARDENING EXPERIMENT (labelled, never counted in any total). Plain Firefox ESR, NOT Tor Browser.', syntheticHost: host, bisect, variants: rows }, null, 2)); lg(`report: ${path.join(dir, 'report.json')}`); process.exit(0);
+  }
+  if (args.includes('--idle-only')) { const b = await idleBaseline({ install: { bin: firefoxBin, geckodriver }, runDir, host, log }); console.log(JSON.stringify({ dns: b.dnsCache, strace: b.strace.findings, proxy: b.proxyRecords.length, prefDiff: { counts: b.prefDiff.counts, securityResidual: b.prefDiff.securityResidual } }, null, 1)); process.exit(0); }
   const report = await runAssessment({ install: { bin: firefoxBin, geckodriver }, artifact, host, runDir, log, withControl: args.includes('--control'), runId });
   writeReports(runDir, report);
   log(`report: ${path.join(runDir, 'report.json')}`);

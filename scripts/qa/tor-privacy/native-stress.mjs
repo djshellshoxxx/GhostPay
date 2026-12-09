@@ -243,7 +243,8 @@ async function step4(rig, pw, runDir) {
     await ctx.close().catch(() => {}); await cr.close(); finalizeUnauth(u, cr.netlogPath, rig);
     Object.assign(ev, { heapBytes: snap.heapBytes, pendingAtEnd: snap.pendingPageRequests, unauthorized: u });
     if (u.count) reasons.push('unauthorized network effect');
-    return R(reasons.length ? 'FAIL' : 'PASS', ev, reasons.length ? reasons.join('; ') : 'storage full: errors visible, existing settings and vault records intact, invoice and backup export still work, no unauthorized traffic');
+    const idbNote = ev.indexedDbQuota?.status === 'NOT RUN' ? '; sub-check IndexedDB quota exhaustion: NOT RUN (could not be induced, see evidence.indexedDbQuota)' : '';
+    return R(reasons.length ? 'FAIL' : 'PASS', ev, reasons.length ? reasons.join('; ') + idbNote : `storage full: errors visible, existing settings and vault records intact, invoice and backup export still work, no unauthorized traffic${idbNote}`);
   } finally { await ctx.close().catch(() => {}); await cr.close(); }
 }
 
@@ -324,13 +325,16 @@ async function step7(runDir, artifact, cycles) {
   const TB = await import('./lib/tor-browser.mjs'); const U = await import('./lib/util.mjs');
   const launch = TB.launchBrowser ?? TB.launchTorBrowser; if (!launch) return R('BLOCKED', {}, 'lib/tor-browser.mjs exports neither launchBrowser nor launchTorBrowser');
   const install = TB.resolveInstall({ tbDir, geckodriver: gd }); const onion = U.syntheticOnion(0x41);
+  const { summarisePrefDiff } = await import('./lib/pref-diff.mjs');
+  const probe = await TB.probePrefPlan({ kind: 'tor-browser', install, runDir }); // default-branch restore plan, as tor-browser-qualify.mjs
   const st = await startStaticServer({ root: artifact }); const so = await startSocksObserver({ allow: { [`${onion}:80`]: { port: st.port } } });
   const rows = []; const kind = (p) => (/geckodriver/.test(p.args.split(' ')[0] ?? '') || /geckodriver --port/.test(p.args) ? 'geckodriver' : /(^|\/)strace /.test(p.args) ? 'strace' : /-contentproc/.test(p.args) ? 'firefox-content' : 'firefox-main');
   try {
     for (let i = 0; i < cycles; i++) {
       const t0 = Date.now(); const m = so.records.length; let b; let row = { i }; const markers = [path.join(runDir, `tbc${i}-`)];
       try {
-        b = await launch({ kind: 'tor-browser', install, level: null, socksPort: so.port, runDir, label: `tbc${i}` }); row.launchMs = Date.now() - t0; markers.push(`--port ${b.ports.geckodriver} `);
+        b = await launch({ kind: 'tor-browser', install, level: null, socksPort: so.port, runDir, label: `tbc${i}`, plan: probe.plan }); row.launchMs = Date.now() - t0; markers.push(`--port ${b.ports.geckodriver} `);
+        { const pd = summarisePrefDiff(b.prefDiff); row.prefs = { verdict: pd.verdict, counts: pd.counts, securityResidual: pd.securityResidual }; }
         const t1 = Date.now(); await b.wd.url(`http://${onion}/`);
         for (let k = 0; k < 120; k++) { if (await b.wd.execute(`return !!document.querySelector('nav button')`).catch(() => false)) break; await sleep(250); }
         row.loadMs = Date.now() - t1; row.navRendered = await b.wd.execute(`return document.querySelectorAll('nav button').length`);
@@ -344,12 +348,12 @@ async function step7(runDir, artifact, cycles) {
       row.wallMs = Date.now() - t0; rows.push(row); console.error(`    tor cycle ${i + 1}/${cycles} nav=${row.navRendered} err=${row.error ?? '-'}`);
     }
   } finally { await so.close(); await st.close(); }
-  const ev = { cycles: rows.length, launchMs: C.summarize(rows.map((r) => r.launchMs)), loadMs: C.summarize(rows.map((r) => r.loadMs)), quitMs: C.summarize(rows.map((r) => r.quitMs)), errors: rows.filter((r) => r.error).map((r) => r.error), leftoverProcessesTotal: rows.reduce((a, r) => a + (r.leftoverAfterQuit ?? 0), 0), leftoverKindsTotal: rows.reduce((a, r) => { for (const [k, v] of Object.entries(r.leftoverKinds ?? {})) a[k] = (a[k] ?? 0) + v; return a; }, {}), appViolationsTotal: rows.reduce((a, r) => a + (r.appViolations ?? 0), 0), browserInternalHosts: [...new Set(rows.flatMap((r) => r.browserInternal))], perCycle: rows,
+  const ev = { cycles: rows.length, launchMs: C.summarize(rows.map((r) => r.launchMs)), loadMs: C.summarize(rows.map((r) => r.loadMs)), quitMs: C.summarize(rows.map((r) => r.quitMs)), errors: rows.filter((r) => r.error).map((r) => r.error), leftoverProcessesTotal: rows.reduce((a, r) => a + (r.leftoverAfterQuit ?? 0), 0), leftoverKindsTotal: rows.reduce((a, r) => { for (const [k, v] of Object.entries(r.leftoverKinds ?? {})) a[k] = (a[k] ?? 0) + v; return a; }, {}), appViolationsTotal: rows.reduce((a, r) => a + (r.appViolations ?? 0), 0), prefPlan: { securityBeforeRestore: probe.before.securityResidual, restoredToDefault: probe.plan.setToDefault, clearedAfterStart: probe.plan.clearAfterStart }, prefVerdicts: rows.map((r) => r.prefs?.verdict ?? 'n/a'), browserInternalHosts: [...new Set(rows.flatMap((r) => r.browserInternal))], perCycle: rows,
     note: 'Tor Browser default security level, observer stands in for the Tor network; a Tor-network result is not claimed' };
   const k = ev.leftoverKindsTotal; const browserLeft = (k['firefox-main'] ?? 0) + (k['firefox-content'] ?? 0); ev.browserProcessesLeftover = browserLeft; ev.orphanedGeckodriverProcesses = k.geckodriver ?? 0;
   ev.harnessFinding = ev.orphanedGeckodriverProcesses ? 'lib/tor-browser.mjs close() sends SIGTERM to the strace wrapper only; geckodriver (its traced child) survives as an orphan (ppid 1) after every cycle. This is test plumbing, not Tor Browser or the app; the orphans were reaped by this step after being counted.' : null;
-  const bad = ev.errors.length || browserLeft || ev.appViolationsTotal || rows.some((r) => r.navRendered !== 9);
-  return R(bad ? 'FAIL' : 'PASS', ev, bad ? 'launch error, wrong render, leftover browser process or app violation' : `${rows.length} Tor Browser launch/quit cycles: app rendered every time, 0 leftover browser processes, 0 app-origin violations${ev.orphanedGeckodriverProcesses ? `; HARNESS FINDING: ${ev.orphanedGeckodriverProcesses} orphaned geckodriver processes (lib/tor-browser.mjs close)` : ''}`);
+  const bad = ev.errors.length || browserLeft || ev.appViolationsTotal || rows.some((r) => r.navRendered !== 9 || r.prefs?.verdict !== 'PASS');
+  return R(bad ? 'FAIL' : 'PASS', ev, bad ? 'launch error, wrong render, security-class pref left non-default, leftover browser process or app violation' : `${rows.length} Tor Browser launch/quit cycles: app rendered every time, pref-diff PASS (no security-class pref left non-default) every cycle, 0 leftover browser processes, 0 app-origin violations${ev.orphanedGeckodriverProcesses ? `; HARNESS FINDING: ${ev.orphanedGeckodriverProcesses} orphaned geckodriver processes (lib/tor-browser.mjs close)` : ''}`);
 }
 
 // ------------------------------------------------------------------------------------------------ main

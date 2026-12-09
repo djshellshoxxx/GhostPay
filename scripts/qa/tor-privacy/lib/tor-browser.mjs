@@ -3,10 +3,10 @@
 //   * network.proxy.socks_port -> the test SOCKS observer (stands in for the Tor network),
 //   * browser.security_level.security_slider (4 Standard / 2 Safer / 1 Safest): the documented security-level setting,
 //   * download automation prefs (environment automation only, listed in the report).
-// The harness sets no other pref, but geckodriver writes its own default prefs into user.js and Marionette applies its
-// "recommended" automation prefs at start (remote.prefs.recommended); some of those are security-relevant (for example
-// dom.disable_open_during_load, security.fileuri.strict_origin_policy, dom.input_events.security.*). Every pref that differs
-// from the Tor Browser default at start is recorded (prefDelta) so the report discloses it. Run under xvfb-run.
+// geckodriver writes its own default prefs into user.js and Marionette would apply its "recommended" automation prefs at start;
+// the harness sets remote.prefs.recommended=false (keeping only dom.file.createInChild for file uploads) and restores or clears
+// the remaining security-class differences (lib/pref-diff.mjs). Every pref that differs from the browser default at start is
+// recorded and classified (prefDiff) so the report discloses it. Run under xvfb-run.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -28,7 +28,7 @@ export const AUTOMATION_PREFS = (downloadDir) => ({
   'browser.download.always_ask_before_handling_new_types': false, 'browser.helperApps.neverAsk.saveToDisk': 'application/json,application/octet-stream,text/plain',
   'network.proxy.socks_port': '<observer port>', 'TOR_* env': 'TOR_PROVIDER=none TOR_SKIP_LAUNCH=1 TOR_SOCKS_HOST=127.0.0.1 TOR_SOCKS_PORT=<observer port>',
   'geckodriver': '--allow-system-access / -remote-allow-system-access (read prefs in chrome context only)', 'display': 'xvfb-run (virtual display)',
-  'geckodriver/Marionette automation prefs': 'geckodriver default prefs in user.js and Marionette recommended prefs at start (remote.prefs.recommended=true), e.g. dom.disable_open_during_load=false, security.fileuri.strict_origin_policy=false, dom.input_events.security.minNumTicks=0, extensions.autoDisableScopes=0; full list per level in prefsDifferingFromTorBrowserDefaults',
+  'geckodriver/Marionette automation prefs': 'Marionette recommended prefs disabled (remote.prefs.recommended=false) except dom.file.createInChild=true (kept: WebDriver file uploads fail without it); geckodriver default prefs remain, their security-class ones are restored to the default-branch value or cleared (prefPlan); full classified list per session in levels[].prefDiff.table and levels[].prefDiffRestoreSession.table',
 });
 
 export async function freePort() {
@@ -156,7 +156,7 @@ export async function importTestCa(wd, derB64, { leaves = {} } = {}) {
   try {
     return await wd.execute(`const db=Cc["@mozilla.org/security/x509certdb;1"].getService(Ci.nsIX509CertDB); const out={nocertdb:Services.prefs.getBoolPref('security.nocertdb',false)};
       try { const c=db.addCertFromBase64(arguments[0],"C,,"); return {...out, method:'ca-import', subject:c.subjectName, sha256:c.sha256Fingerprint, trust:'C,,'}; }
-      catch(e){ out.caImportError=String(e.message||e).replace(/\s+/g,' ').slice(0,160); }
+      catch(e){ out.caImportError=String(e.message||e).replace(/\\s+/g,' ').slice(0,160); }
       if(!out.nocertdb) throw new Error('CA import failed although security.nocertdb is false: '+out.caImportError);
       out.method='temporary-per-host-certificate-override (CA import impossible: security.nocertdb=true)'; out.overrides=[];
       for (const [host,b64] of Object.entries(arguments[1])) { const cert=db.constructX509FromBase64(b64); Cc["@mozilla.org/security/certoverride;1"].getService(Ci.nsICertOverrideService).rememberValidityOverride(host,443,{},cert,true); out.overrides.push({host,sha256:cert.sha256Fingerprint}); }

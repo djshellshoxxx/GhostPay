@@ -333,6 +333,8 @@ export async function caseRpcConsent(ctx) {
   const consentRecs = afterConsent.map((r) => ({ host: r.host, port: r.port, decision: r.decision, firstParty: classifySocks(r, ctx.appKeys, ctx.cls) }));
   const ev = { mode: live ? 'authorized positive control: observer routes the synthetic RPC host to a local TLS JSON-RPC server (Base Sepolia, chainId 84532)' : 'observer refuses the synthetic RPC host (no server behind it)', attemptsBeforeAnyConsent: pre, rpcServerRequestsBeforeConsent: preSrv, attemptsAfterTypingUrl: typed, rpcServerRequestsAfterTyping: typedSrv, httpOnionRejectedWithoutRequest: httpRejected && afterHttp === 0, attemptsAfterExplicitTest: consentRecs, testOutcomeShownToUser: result, rpcServerAnswered: answered, corsPreflights: preflights, attemptsInTenSecondsAfterRevoke: afterRevoke.length, rpcServerRequestsAfterRevoke: srvAfterRevoke, otherAppViolations: d.appViolations.filter((r) => r.host !== HOST).map(brief) };
   if (pre || typed || preSrv || typedSrv) return fail(ev, 'RPC contacted before explicit test');
+  // lean-build safeguard (README): only https: RPC endpoints are accepted; an http .onion URL must be refused with no request
+  if (ctx.artifactProfile !== 'full' && !ev.httpOnionRejectedWithoutRequest) return fail(ev, 'http .onion RPC URL was not refused in-app, or it caused a request');
   if (!consentRecs.length) return fail(ev, 'explicit test produced no request (consent flow not exercised)');
   if (live) {
     if (consentRecs.some((r) => r.decision !== 'routed')) return fail(ev, 'observer expected to route the synthetic RPC host');

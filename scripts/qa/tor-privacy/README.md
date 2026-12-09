@@ -39,8 +39,15 @@ The harness therefore:
    difference that remains is reported as case `TB-PREFS` / `FF-PREFS` = **FAIL** (harness FAIL). The full non-equal table is
    in `report.json` (`levels[].prefDiff.table`) and the counts in `summary.md`.
 
-Tor Browser's own security-level machinery (`browser.security_level.*`, `javascript.*`, `svg.disabled`, media, NoScript) is
-classified `tb-security-level` and checked through `security_slider`/`security_custom`, never rewritten.
+Only the prefs Tor Browser's security-level machinery itself sets and watches (`browser.security_level.*` and the
+`kSecuritySettings` table of `SecurityLevel.sys.mjs`: `javascript.options.{ion,baselinejit,native_regexp,asmjs,wasm}`,
+`svg.disabled`, `mathml.disabled`, `gfx.font_rendering.{graphite,opentype_svg}.enabled`) are classified `tb-security-level` and
+checked through `security_slider`/`security_custom`, never rewritten; NoScript keeps its per-level policy in extension storage,
+not prefs. Any other `javascript.*`, media or NoScript pref stays `security`. Generic bookkeeping name segments (`version`,
+`state`, `last*`, ...) never excuse `security.*` or `network.{proxy,dns,trr,http}.*` prefs (for example `security.tls.version.min`).
+One Marionette automation pref is kept on purpose and listed as `automation`: `dom.file.createInChild=true` (WebDriver file uploads,
+used by the import/backup/restore/QR-image cases, fail with "File not found" without it; it gates the chrome-only
+`File.createFromFileName`/`createFromNsIFile` in content processes, not a web API).
 
 ## Origin variants
 
@@ -119,7 +126,9 @@ findings, controls) and `summary.md`. Temporary profiles are deleted; processes 
   a *DNS* finding. AF_UNIX is ignored, so name resolution through nscd or systemd-resolved over a UNIX socket is not seen
   (the raw `strace.txt` shows glibc's nscd socket attempt and whether it failed); `io_uring` sends are not traced.
 - Controls (never counted as a qualification pass): a proxied navigation is not flagged; a **mutation** run with
-  `network.proxy.type=0` (and one with DNS enabled) in a separate control-only profile must be flagged; a synthetic page with a
+  `network.proxy.type=0` (and one with DNS enabled) in a separate control-only profile must be flagged (findings already present
+  in the idle-browser baseline do not count: plain Firefox resolves names itself, so its DNS mutation is reported
+  `NOT DISCRIMINATING` rather than detected); a synthetic page with a
   restrictive CSP proves the CSP console reader sees violations.
 - RPC consent: the lean build only accepts `https:` RPC endpoints. Onion origin: an attempt to a synthetic `https` host appears
   only after the in-app **Test** click and is refused by the observer. `pages-https` origin: the observer routes that host to the

@@ -62,3 +62,28 @@ test('Safer/Safest level-managed and restart-written prefs are not security resi
   assert.equal(classifyPref(e('privacy.clearOnShutdown_v2.formdata', true, false), { kind: 'tor-browser' }), 'bookkeeping');
   assert.equal(classifyPref(e('privacy.resistFingerprinting', false, true), { kind: 'tor-browser' }), 'security'); // never excused
 });
+test('only prefs Tor Browser itself manages for the level are tb-security-level (SecurityLevel.sys.mjs kSecuritySettings)', () => {
+  const tb = { kind: 'tor-browser' };
+  for (const n of ['javascript.options.ion', 'javascript.options.baselinejit', 'javascript.options.native_regexp', 'javascript.options.asmjs', 'mathml.disabled', 'svg.disabled', 'gfx.font_rendering.graphite.enabled']) {
+    assert.equal(classifyPref(e(n, false, true), tb), 'tb-security-level', n);
+  }
+  // not watched by Tor Browser's level machinery: a change would never set security_custom, so it must stay judged
+  for (const n of ['javascript.enabled', 'javascript.options.spectre.index_masking', 'media.webaudio.enabled', 'media.mp3.enabled', 'noscript.anything']) {
+    assert.equal(classifyPref(e(n, false, true), tb), 'security', n);
+  }
+});
+test('bookkeeping-looking name segments never excuse TLS, proxy, DNS or HTTP settings', () => {
+  for (const k of ['tor-browser', 'firefox-esr']) {
+    assert.equal(classifyPref(e('security.tls.version.min', 1, 3), { kind: k }), 'security');
+    assert.equal(classifyPref(e('security.tls.version.max', 3, 4), { kind: k }), 'security');
+    assert.equal(classifyPref(e('network.dns.lastResolver', 'x', undefined), { kind: k }), 'security');
+  }
+  assert.equal(classifyPref(e('network.cookie.CHIPS.enabled', false, true)), 'security');
+  assert.equal(classifyPref(e('network.cookie.CHIPS.lastMigrateDatabase', 2, 0)), 'bookkeeping');
+  assert.equal(classifyPref(e('network.cookie.validation.lastEpoch', 1, 0)), 'bookkeeping');
+  assert.equal(classifyPref(e('privacy.resistFingerprinting.letterboxing.didForceSize', true, undefined)), 'bookkeeping');
+});
+test('privacy.clearOnShutdown_v2 is bookkeeping only in the clear-more direction', () => {
+  assert.equal(classifyPref(e('privacy.clearOnShutdown_v2.formdata', true, false)), 'bookkeeping');
+  assert.equal(classifyPref(e('privacy.clearOnShutdown_v2.cookiesAndStorage', false, true)), 'security');
+});

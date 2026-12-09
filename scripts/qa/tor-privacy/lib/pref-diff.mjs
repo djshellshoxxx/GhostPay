@@ -22,16 +22,25 @@ const AUTOMATION = [
   /^dom\.file\.createInChild$/, // Marionette needs it to hand a file path to <input type=file> (without it uploads fail with "File not found")
   /^extensions\.pictureinpicture\./, /^termsofuse\.|^browser\.termsofuse\./, /^idle\.lastDailyNotification$/, /^captchadetection\./,
 ];
-// Tor Browser security-level managed prefs (SecurityLevel.sys.mjs): the level itself, JS/WASM/JIT, SVG/MathML, media, fonts, NoScript.
-const TB_LEVEL = [/^browser\.security_level\./, /^javascript\.(enabled|options\.)/, /^(svg|mathml)\.disabled$/, /^media\.(webaudio\.enabled|mp3\.enabled)$/, /^gfx\.font_rendering\.(graphite|opentype_svg)\.enabled$/, /^noscript\./];
+// Tor Browser security-level managed prefs: exactly the kSecuritySettings table of SecurityLevel.sys.mjs (Tor Browser 16.0.x) plus
+// browser.security_level.*. Only these are watched by Tor Browser (a mismatch sets security_custom=true). javascript.enabled,
+// other javascript.options.* (e.g. Spectre mitigations), media prefs and anything else are NOT level-managed and stay judged.
+const TB_LEVEL = [/^browser\.security_level\./, /^javascript\.options\.(ion|baselinejit|native_regexp|asmjs|wasm)$/, /^(svg|mathml)\.disabled$/, /^gfx\.font_rendering\.(graphite|opentype_svg)\.enabled$/];
+// Generic "looks like a counter/timestamp/migration flag" name segments. Not applied inside the namespaces below, where such a
+// segment can be a real setting (security.tls.version.min is a TLS floor, not a migration version).
+const BOOKKEEPING_GENERIC = /(^|\.)(last[A-Za-z]*|migrat[A-Za-z]*|first[Rr]un[A-Za-z]*|didForceSize|was_ever_enabled|ever_enabled(_pbm)?|pending|[Vv]ersion|storeID|profileId|databaseSchema|signatureCheckpoint|cachedClientID|cachedProfileGroupID|cachedUsageProfile\w*|lastEpoch|state|uuids|activeThemeID|persistedActions|couldRestoreSession\.count|handlerService\.defaultHandlersVersion)(\.|$)/;
+const NO_GENERIC_BOOKKEEPING = [/^security\./, /^network\.(proxy|dns|trr|http)\./];
 const BOOKKEEPING = [
-  /(^|\.)(last[A-Za-z]*|migrat[A-Za-z]*|first[Rr]un[A-Za-z]*|didForceSize|was_ever_enabled|ever_enabled(_pbm)?|pending|[Vv]ersion|storeID|profileId|databaseSchema|signatureCheckpoint|cachedClientID|cachedProfileGroupID|cachedUsageProfile\w*|lastEpoch|state|uuids|activeThemeID|persistedActions|couldRestoreSession\.count|handlerService\.defaultHandlersVersion)(\.|$)/,
   /^extensions\.(webextensions\.(ExtensionStorageIDB|uuids)|pendingOperations|installDistroAddons|colorway|blocklist\.pingCountVersion|getAddons)/,
   /^(distribution|doh-rollout|pdfjs|basebrowser|torbrowser|gecko\.handlerService)\./, /^browser\.(uiCustomization|proton|pagethumbnails|webapps|download\.viewableInternally)/,
-  /\bhas(Migrated|UserInteracted)\w*/, /^privacy\.clearOnShutdown_v2\./, // written by Tor Browser's own graceful restart (appears only after the security-level restart), direction = clear more
-   /^privacy\.sanitize\.pending$/, /^app\.update\.lastUpdateTime\./, /^browser\.urlbar\.(quicksuggest|placeholderName)/,
-  /^intl\.language_notification\.shown$/, /^sidebar\./, /^toolkit\.profiles\./, /^idle\./, /^media\.gmp\.storage/, /^network\.cookie\.(CHIPS|validation)/, /^dom\.security\.https_only_mode_ever_enabled/,
+  /\bhas(Migrated|UserInteracted)\w*/,
+  /^privacy\.sanitize\.pending$/, /^app\.update\.lastUpdateTime\./, /^browser\.urlbar\.(quicksuggest|placeholderName)/,
+  /^intl\.language_notification\.shown$/, /^sidebar\./, /^toolkit\.profiles\./, /^idle\./, /^media\.gmp\.storage/, /^network\.cookie\.(CHIPS\.lastMigrateDatabase|validation\.lastEpoch)$/, /^dom\.security\.https_only_mode_ever_enabled/,
 ];
+// privacy.clearOnShutdown_v2.*: written by Tor Browser's own graceful restart (appears only after the security-level restart).
+// Bookkeeping only in the clear-MORE direction (value true); a false value (clear less than the default) stays security-class.
+const isBookkeeping = (e) => matches(BOOKKEEPING, e.name) || (/^privacy\.clearOnShutdown_v2\./.test(e.name) && e.value === true)
+  || (BOOKKEEPING_GENERIC.test(e.name) && !matches(NO_GENERIC_BOOKKEEPING, e.name));
 // Security / permission / privacy / fingerprinting / JavaScript / NoScript relevant (checked after the automation and level lists).
 const SECURITY = [
   /^security\./, /^dom\./, /^permissions\./, /^privacy\./, /^geo\./, /^webgl\./, /^canvas\./, /^javascript\./, /^noscript\./, /^beacon\./, /^svg\./, /^mathml\./,
@@ -55,7 +64,7 @@ export function classifyPref(e, { kind = 'tor-browser', automationNames = new Se
   if (automationNames.has(name) || matches(AUTOMATION, name)) return 'automation';
   if (kind === 'firefox-esr' && /^network\.proxy\.(type|socks|socks_port|socks_version|socks_remote_dns|no_proxies_on|allow_hijacking_localhost)$/.test(name)) return 'automation';
   if (kind === 'tor-browser' && name === 'network.proxy.socks_port') return 'automation';
-  if (matches(BOOKKEEPING, name)) return 'bookkeeping';
+  if (isBookkeeping(e)) return 'bookkeeping';
   if (matches(SECURITY, name)) return 'security';
   return 'other';
 }

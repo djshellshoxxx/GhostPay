@@ -131,7 +131,7 @@ export async function startRpcServer({ key, cert, delayMs = 0 }) {
     const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'content-type', 'access-control-allow-methods': 'POST, OPTIONS', 'access-control-max-age': '0' };
     if (req.method === 'OPTIONS') { res.writeHead(204, cors); res.end(); return; }
     const chunks = []; req.on('data', (d) => { if (chunks.length < 64) chunks.push(d); });
-    req.on('close', () => { if (!res.writableEnded) state.aborted++; });
+    res.on('close', () => { if (!res.writableEnded) state.aborted++; }); // response closed before it was sent (req 'close' fires on every completed body)
     req.on('end', () => {
       state.received++;
       let body; try { body = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { body = null; }
