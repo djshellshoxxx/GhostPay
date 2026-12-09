@@ -1,8 +1,8 @@
-import { parseUnits } from './amount.js';
+import { assertDecimals, parseUnits } from './amount.js';
 import { ExportError } from './errors.js';
 import { assertRectangular, parseCsv, PARSE_DEFAULTS, type ParseLimits } from './parser.js';
 import { unneutralizeFormula } from './text.js';
-import { parseTimestamp, type DateFormat } from './time.js';
+import { assertDateFormat, parseTimestamp, type DateFormat } from './time.js';
 import {
   DEFAULT_COLUMNS,
   isDirection,
@@ -28,6 +28,32 @@ export interface ImportOptions extends ParseLimits {
   readonly rejectDuplicateIds?: boolean;
 }
 
+function snapshotAssetDecimals(raw: unknown): Map<string, number> | undefined {
+  if (raw === undefined) return undefined;
+  if (
+    typeof raw !== 'object' ||
+    raw === null ||
+    typeof (raw as ReadonlyMap<string, number>).get !== 'function' ||
+    typeof (raw as ReadonlyMap<string, number>).forEach !== 'function'
+  ) {
+    throw new ExportError('INVALID_OPTION', 'assetDecimals must be a Map');
+  }
+  const copy = new Map<string, number>();
+  try {
+    (raw as ReadonlyMap<string, number>).forEach((dec, assetKey) => {
+      if (typeof assetKey !== 'string') {
+        throw new ExportError('INVALID_OPTION', 'assetDecimals keys must be strings');
+      }
+      assertDecimals(dec);
+      copy.set(assetKey, dec);
+    });
+  } catch (e) {
+    if (e instanceof ExportError && e.code === 'INVALID_OPTION') throw e;
+    throw new ExportError('INVALID_OPTION', 'invalid assetDecimals entry');
+  }
+  return copy;
+}
+
 /**
  * Strictly parses CSV produced by this package back into ledger rows.
  *
@@ -41,7 +67,52 @@ export interface ImportOptions extends ParseLimits {
  * `validateRow` as export. Errors carry positions, never cell contents.
  */
 export function parseLedgerCsv(text: string, options: ImportOptions = {}): LedgerRow[] {
-  const cols = resolveColumns(options.columns ?? DEFAULT_COLUMNS);
+  if (typeof options !== 'object' || options === null || Array.isArray(options)) {
+    throw new ExportError('INVALID_OPTION', 'options must be an object');
+  }
+  let columnsRaw: unknown;
+  let dateFormatRaw: unknown;
+  let assetDecimalsRaw: unknown;
+  let unneutralizeRaw: unknown;
+  let rejectDuplicateIdsRaw: unknown;
+  let maxBytesRaw: unknown;
+  let maxRowsRaw: unknown;
+  let maxFieldsRaw: unknown;
+  let maxFieldCharsRaw: unknown;
+  try {
+    columnsRaw = options.columns;
+    dateFormatRaw = options.dateFormat;
+    assetDecimalsRaw = options.assetDecimals;
+    unneutralizeRaw = options.unneutralize;
+    rejectDuplicateIdsRaw = options.rejectDuplicateIds;
+    maxBytesRaw = options.maxBytes;
+    maxRowsRaw = options.maxRows;
+    maxFieldsRaw = options.maxFields;
+    maxFieldCharsRaw = options.maxFieldChars;
+  } catch {
+    throw new ExportError('INVALID_OPTION', 'invalid import options');
+  }
+
+  const cols = resolveColumns((columnsRaw as readonly ColumnSpec[] | undefined) ?? DEFAULT_COLUMNS);
+  const dateFormat = dateFormatRaw === undefined ? 'iso' : dateFormatRaw;
+  assertDateFormat(dateFormat);
+  if (unneutralizeRaw !== undefined && typeof unneutralizeRaw !== 'boolean') {
+    throw new ExportError('INVALID_OPTION', 'unneutralize must be a boolean');
+  }
+  if (rejectDuplicateIdsRaw !== undefined && typeof rejectDuplicateIdsRaw !== 'boolean') {
+    throw new ExportError('INVALID_OPTION', 'rejectDuplicateIds must be a boolean');
+  }
+  const un = unneutralizeRaw !== false;
+  const rejectDuplicateIds = rejectDuplicateIdsRaw !== false;
+
+  const maxDataRows = maxRowsRaw === undefined ? PARSE_DEFAULTS.maxRows - 1 : maxRowsRaw;
+  if (typeof maxDataRows !== 'number' || !Number.isSafeInteger(maxDataRows) || maxDataRows < 1) {
+    throw new ExportError('INVALID_OPTION', 'maxRows must be a positive integer');
+  }
+  const parseMaxRows = maxDataRows === Number.MAX_SAFE_INTEGER ? Number.MAX_SAFE_INTEGER : maxDataRows + 1;
+
+  const assetDecimals = snapshotAssetDecimals(assetDecimalsRaw);
+
   const keys = new Set<ColumnKey>(cols.map((c) => c.key));
   const need = (k: ColumnKey): void => {
     if (!keys.has(k)) throw new ExportError('INVALID_OPTION', `columns must include ${k}`);
@@ -53,17 +124,19 @@ export function parseLedgerCsv(text: string, options: ImportOptions = {}): Ledge
     need('amount');
     need('direction');
   }
-  if (!keys.has('decimals') && options.assetDecimals === undefined) {
+  if (!keys.has('decimals') && assetDecimals === undefined) {
     throw new ExportError('INVALID_OPTION', 'need a decimals column or assetDecimals');
   }
 
-  const records = parseCsv(text, {
-    ...options,
-    maxRows: (options.maxRows ?? PARSE_DEFAULTS.maxRows - 1) + 1,
-  });
+  const limits: ParseLimits = {
+    ...(maxBytesRaw !== undefined ? { maxBytes: maxBytesRaw as number } : {}),
+    maxRows: parseMaxRows,
+    ...(maxFieldsRaw !== undefined ? { maxFields: maxFieldsRaw as number } : {}),
+    ...(maxFieldCharsRaw !== undefined ? { maxFieldChars: maxFieldCharsRaw as number } : {}),
+  };
+  const records = parseCsv(text, limits);
   if (records.length === 0) throw new ExportError('PARSE_HEADER', 'empty input; header row required');
   assertRectangular(records);
-  const un = options.unneutralize !== false;
   const txt = (s: string): string => (un ? unneutralizeFormula(s) : s);
 
   const header = records[0] ?? [];
@@ -74,15 +147,17 @@ export function parseLedgerCsv(text: string, options: ImportOptions = {}): Ledge
   if (header.length !== cols.length)
     throw new ExportError('PARSE_HEADER', 'header has wrong number of columns', 1);
 
-  const dateFormat = options.dateFormat ?? 'iso';
+  const colIndex = new Map<ColumnKey, number>();
+  cols.forEach((c, i) => colIndex.set(c.key, i));
+
   const seen = new Set<string>();
   const out: LedgerRow[] = [];
   for (let r = 1; r < records.length; r++) {
     const rec = records[r] ?? [];
     const rowNo = r + 1;
     const get = (k: ColumnKey): { v: string; col: number } | undefined => {
-      const idx = cols.findIndex((c) => c.key === k);
-      return idx === -1 ? undefined : { v: rec[idx] ?? '', col: idx + 1 };
+      const idx = colIndex.get(k);
+      return idx === undefined ? undefined : { v: rec[idx] ?? '', col: idx + 1 };
     };
     const wrap = <T>(k: ColumnKey, f: (v: string) => T): T => {
       const cell = get(k);
@@ -108,7 +183,7 @@ export function parseLedgerCsv(text: string, options: ImportOptions = {}): Ledge
     if (asset === '') fail('asset', 'asset must be non-empty');
     const id = wrap('id', (v) => txt(v));
     if (id === '') fail('id', 'id must be non-empty');
-    if (options.rejectDuplicateIds !== false) {
+    if (rejectDuplicateIds) {
       if (seen.has(id)) throw new ExportError('PARSE_DUPLICATE', 'duplicate id', rowNo, get('id')?.col);
       seen.add(id);
     }
@@ -120,11 +195,11 @@ export function parseLedgerCsv(text: string, options: ImportOptions = {}): Ledge
           throw new ExportError('INVALID_AMOUNT', 'decimals not a plain integer');
         return Number(v);
       });
-      const expected = options.assetDecimals?.get(asset);
+      const expected = assetDecimals?.get(asset);
       if (expected !== undefined && expected !== decimals)
         fail('decimals', 'decimals disagree with assetDecimals');
     } else {
-      const d = options.assetDecimals?.get(asset);
+      const d = assetDecimals?.get(asset);
       if (d === undefined) fail('asset', 'no decimals known for asset');
       decimals = d as number;
     }

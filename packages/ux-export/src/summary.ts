@@ -1,9 +1,14 @@
-import { formatUnits } from './amount.js';
-import { ChunkWriter, type ExportOptions } from './encoder.js';
+import { assertDecimals, formatUnits } from './amount.js';
+import {
+  ChunkWriter,
+  validateInvalidTextPolicy,
+  validateOptionalBoolean,
+  type ExportOptions,
+} from './encoder.js';
 import { ExportError } from './errors.js';
 import { cleanText, neutralizeFormula } from './text.js';
 import { assertTimestamp } from './time.js';
-import { isStatus, validateRow, type LedgerRow, type LedgerStatus } from './types.js';
+import { isStatus, snapshotRow, type LedgerRow, type LedgerStatus } from './types.js';
 
 /** Aggregation bucket size (all UTC). `all` yields one bucket per asset. */
 export type SummaryPeriod = 'day' | 'month' | 'quarter' | 'year' | 'all';
@@ -81,21 +86,57 @@ interface Acc {
  * (`SUMMARY_MISMATCH`) rather than silently mis-scaled and summed.
  */
 export function summarize(rows: Iterable<LedgerRow>, options: SummaryOptions): SummaryLine[] {
-  assertPeriod(options.period);
-  const statuses = options.statuses ?? ['confirmed'];
-  for (const s of statuses) {
-    if (!isStatus(s)) throw new ExportError('INVALID_OPTION', 'unknown status filter');
+  if (
+    rows === null ||
+    (typeof rows !== 'object' && typeof rows !== 'string') ||
+    typeof rows[Symbol.iterator] !== 'function'
+  ) {
+    throw new ExportError('INVALID_OPTION', 'rows must be iterable');
   }
-  const { fromMs, toMs } = options;
+  if (typeof options !== 'object' || options === null || Array.isArray(options)) {
+    throw new ExportError('INVALID_OPTION', 'options must be an object');
+  }
+  let periodRaw: unknown;
+  let statusesRaw: unknown;
+  let fromMsRaw: unknown;
+  let toMsRaw: unknown;
+  try {
+    periodRaw = options.period;
+    statusesRaw = options.statuses;
+    fromMsRaw = options.fromMs;
+    toMsRaw = options.toMs;
+  } catch {
+    throw new ExportError('INVALID_OPTION', 'invalid summary options');
+  }
+  assertPeriod(periodRaw);
+  const statusList = statusesRaw === undefined ? ['confirmed'] : statusesRaw;
+  if (!Array.isArray(statusList)) {
+    throw new ExportError('INVALID_OPTION', 'statuses must be an array');
+  }
+  const statusSet = new Set<LedgerStatus>();
+  for (let idx = 0; idx < statusList.length; idx++) {
+    let s: unknown;
+    try {
+      s = statusList[idx];
+    } catch {
+      throw new ExportError('INVALID_OPTION', 'unknown status filter');
+    }
+    if (typeof s !== 'string' || !isStatus(s)) {
+      throw new ExportError('INVALID_OPTION', 'unknown status filter');
+    }
+    statusSet.add(s);
+  }
+  const fromMs = fromMsRaw as number | undefined;
+  const toMs = toMsRaw as number | undefined;
   if (fromMs !== undefined) assertTimestamp(fromMs);
   if (toMs !== undefined) assertTimestamp(toMs);
   const buckets = new Map<string, Acc>();
   const assetDecimals = new Map<string, number>();
   let i = 0;
-  for (const r of rows) {
+  for (const rawRow of rows) {
     i++;
-    validateRow(r, i);
-    if (!statuses.includes(r.status)) continue;
+    const r = snapshotRow(rawRow, i);
+    if (!statusSet.has(r.status)) continue;
     if (fromMs !== undefined && r.timestampMs < fromMs) continue;
     if (toMs !== undefined && r.timestampMs >= toMs) continue;
     const known = assetDecimals.get(r.asset);
@@ -103,7 +144,7 @@ export function summarize(rows: Iterable<LedgerRow>, options: SummaryOptions): S
       throw new ExportError('SUMMARY_MISMATCH', 'same asset appears with different decimals', i);
     }
     assetDecimals.set(r.asset, r.decimals);
-    const period = periodKey(r.timestampMs, options.period);
+    const period = periodKey(r.timestampMs, periodRaw);
     const key = `${period}\u0000${r.asset}`;
     let a = buckets.get(key);
     if (a === undefined) {
@@ -120,22 +161,111 @@ export function summarize(rows: Iterable<LedgerRow>, options: SummaryOptions): S
     .map((a) => ({ ...a, net: a.received - a.sent - a.fees }));
 }
 
+function snapshotSummaryLine(l: SummaryLine, index: number): SummaryLine {
+  const bad = (m: string): never => {
+    throw new ExportError('INVALID_ROW', m, index);
+  };
+  if (typeof l !== 'object' || l === null || Array.isArray(l)) {
+    bad('summary line must be an object');
+  }
+  let period: unknown;
+  let asset: unknown;
+  let decimals: unknown;
+  let count: unknown;
+  let received: unknown;
+  let sent: unknown;
+  let fees: unknown;
+  let net: unknown;
+  try {
+    period = l.period;
+    asset = l.asset;
+    decimals = l.decimals;
+    count = l.count;
+    received = l.received;
+    sent = l.sent;
+    fees = l.fees;
+    net = l.net;
+  } catch {
+    bad('summary line property access failed');
+  }
+  if (typeof period !== 'string' || period === '') bad('period must be a non-empty string');
+  if (typeof asset !== 'string' || asset === '') bad('asset must be a non-empty string');
+  try {
+    assertDecimals(decimals as number);
+  } catch {
+    bad('invalid decimals');
+  }
+  if (typeof count !== 'number' || !Number.isSafeInteger(count) || count < 0) {
+    bad('count must be a non-negative integer');
+  }
+  if (typeof received !== 'bigint' || received < 0n) bad('received must be a non-negative bigint');
+  if (typeof sent !== 'bigint' || sent < 0n) bad('sent must be a non-negative bigint');
+  if (typeof fees !== 'bigint' || fees < 0n) bad('fees must be a non-negative bigint');
+  if (typeof net !== 'bigint') bad('net must be a bigint');
+  const rec = received as bigint;
+  const snt = sent as bigint;
+  const fee = fees as bigint;
+  const nt = net as bigint;
+  if (nt !== rec - snt - fee) {
+    throw new ExportError('SUMMARY_MISMATCH', 'summary line net does not match received - sent - fees', index);
+  }
+  const cnt = count as number;
+  return {
+    period: period as string,
+    asset: asset as string,
+    decimals: decimals as number,
+    count: cnt === 0 ? 0 : cnt,
+    received: rec,
+    sent: snt,
+    fees: fee,
+    net: nt,
+  };
+}
+
 /** Collapses period lines into one grand-total line per asset. */
 export function totalsPerAsset(lines: readonly SummaryLine[]): SummaryLine[] {
+  if (!Array.isArray(lines)) {
+    throw new ExportError('INVALID_ROW', 'lines must be an array');
+  }
   const m = new Map<string, SummaryLine>();
-  for (const l of lines) {
+  for (let i = 0; i < lines.length; i++) {
+    let raw: SummaryLine;
+    try {
+      raw = lines[i] as SummaryLine;
+    } catch {
+      throw new ExportError('INVALID_ROW', 'summary line access failed', i + 1);
+    }
+    const l = snapshotSummaryLine(raw, i + 1);
     const p = m.get(l.asset);
     if (p === undefined) {
-      m.set(l.asset, { ...l, period: 'TOTAL' });
+      m.set(l.asset, {
+        period: 'TOTAL',
+        asset: l.asset,
+        decimals: l.decimals,
+        count: l.count,
+        received: l.received,
+        sent: l.sent,
+        fees: l.fees,
+        net: l.net,
+      });
       continue;
     }
     if (p.decimals !== l.decimals) {
-      throw new ExportError('SUMMARY_MISMATCH', 'same asset appears with different decimals');
+      throw new ExportError('SUMMARY_MISMATCH', 'same asset appears with different decimals', i + 1);
     }
     const received = p.received + l.received;
     const sent = p.sent + l.sent;
     const fees = p.fees + l.fees;
-    m.set(l.asset, { ...p, count: p.count + l.count, received, sent, fees, net: received - sent - fees });
+    m.set(l.asset, {
+      period: 'TOTAL',
+      asset: p.asset,
+      decimals: p.decimals,
+      count: p.count + l.count,
+      received,
+      sent,
+      fees,
+      net: received - sent - fees,
+    });
   }
   return [...m.values()].sort((a, b) => cmp(a.asset, b.asset));
 }
@@ -147,13 +277,31 @@ const SUMMARY_HEADERS = ['period', 'asset', 'decimals', 'count', 'received', 'se
  * ledger export. Only `bom`, `eol`, `trimZeros`, limits and `invalidText` apply.
  */
 export function summaryToCsv(lines: readonly SummaryLine[], options: ExportOptions = {}): string {
+  if (!Array.isArray(lines)) {
+    throw new ExportError('INVALID_ROW', 'lines must be an array');
+  }
   const w = new ChunkWriter(options);
-  const policy = options.invalidText ?? 'throw';
-  const trim = options.trimZeros === true;
+  let policyRaw: unknown;
+  let trimRaw: unknown;
+  try {
+    policyRaw = options.invalidText;
+    trimRaw = options.trimZeros;
+  } catch {
+    throw new ExportError('INVALID_OPTION', 'invalid export options');
+  }
+  const policy = validateInvalidTextPolicy(policyRaw);
+  const trim = validateOptionalBoolean(trimRaw, 'trimZeros');
   let out = w.header([...SUMMARY_HEADERS]) ?? '';
   let n = 1;
-  for (const l of lines) {
+  for (let i = 0; i < lines.length; i++) {
     n++;
+    let raw: SummaryLine;
+    try {
+      raw = lines[i] as SummaryLine;
+    } catch {
+      throw new ExportError('INVALID_ROW', 'summary line access failed', i + 1);
+    }
+    const l = snapshotSummaryLine(raw, i + 1);
     const f = [
       neutralizeFormula(cleanText(l.period, policy, n, 1)),
       neutralizeFormula(cleanText(l.asset, policy, n, 2)),

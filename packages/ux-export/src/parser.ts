@@ -42,17 +42,37 @@ function lim(v: number | undefined, def: number, name: string): number {
  * evaluation or un-neutralising happens here.
  */
 export function parseCsv(text: string, limits: ParseLimits = {}): string[][] {
-  const maxBytes = lim(limits.maxBytes, PARSE_DEFAULTS.maxBytes, 'maxBytes');
-  const maxRows = lim(limits.maxRows, PARSE_DEFAULTS.maxRows, 'maxRows');
-  const maxFields = lim(limits.maxFields, PARSE_DEFAULTS.maxFields, 'maxFields');
-  const maxChars = lim(limits.maxFieldChars, PARSE_DEFAULTS.maxFieldChars, 'maxFieldChars');
+  if (typeof limits !== 'object' || limits === null || Array.isArray(limits)) {
+    throw new ExportError('INVALID_OPTION', 'limits must be an object');
+  }
+  let maxBytesRaw: unknown;
+  let maxRowsRaw: unknown;
+  let maxFieldsRaw: unknown;
+  let maxFieldCharsRaw: unknown;
+  try {
+    maxBytesRaw = limits.maxBytes;
+    maxRowsRaw = limits.maxRows;
+    maxFieldsRaw = limits.maxFields;
+    maxFieldCharsRaw = limits.maxFieldChars;
+  } catch {
+    throw new ExportError('INVALID_OPTION', 'invalid parse limits');
+  }
+  const maxBytes = lim(maxBytesRaw as number | undefined, PARSE_DEFAULTS.maxBytes, 'maxBytes');
+  const maxRows = lim(maxRowsRaw as number | undefined, PARSE_DEFAULTS.maxRows, 'maxRows');
+  const maxFields = lim(maxFieldsRaw as number | undefined, PARSE_DEFAULTS.maxFields, 'maxFields');
+  const maxChars = lim(maxFieldCharsRaw as number | undefined, PARSE_DEFAULTS.maxFieldChars, 'maxFieldChars');
 
-  // Cheap pre-check (length*3 >= bytes) avoids scanning absurdly large strings.
+  if (typeof text !== 'string') {
+    throw new ExportError('PARSE_SYNTAX', 'CSV input must be a string');
+  }
+
+  // Cheap pre-check (length <= utf8Length) avoids scanning absurdly large strings.
   if (text.length > maxBytes || utf8Length(text) > maxBytes) {
     throw new ExportError('LIMIT_BYTES', 'input exceeds maxBytes');
   }
   let i = text.charCodeAt(0) === 0xfeff ? 1 : 0;
-  const bad = indexOfInvalidText(text.slice(i));
+  // U+FEFF is not matched by invalid-text patterns, so scanning `text` avoids copying up to 16 MiB.
+  const bad = indexOfInvalidText(text);
   if (bad !== -1) throw new ExportError('PARSE_SYNTAX', 'control character or unpaired surrogate in input');
 
   const rows: string[][] = [];
@@ -75,10 +95,13 @@ export function parseCsv(text: string, limits: ParseLimits = {}): string[][] {
       for (;;) {
         const q = text.indexOf('"', i);
         if (q === -1) syntax('unterminated quoted field');
-        value += text.slice(i, q);
-        if (value.length > maxChars)
+        if (value.length + (q - i) > maxChars)
           throw new ExportError('LIMIT_FIELD_LENGTH', 'field too long', rowNo(), row.length + 1);
+        value += text.slice(i, q);
         if (text[q + 1] === '"') {
+          if (value.length + 1 > maxChars && text.indexOf('"', q + 2) !== -1) {
+            throw new ExportError('LIMIT_FIELD_LENGTH', 'field too long', rowNo(), row.length + 1);
+          }
           value += '"';
           i = q + 2;
         } else {
@@ -122,11 +145,22 @@ export function parseCsv(text: string, limits: ParseLimits = {}): string[][] {
   }
 }
 
-/** Throws PARSE_RAGGED unless every record has the same field count. */
+/** Throws PARSE_RAGGED unless every record is an array with the same field count. */
 export function assertRectangular(rows: readonly (readonly string[])[]): void {
-  const w = rows[0]?.length ?? 0;
-  rows.forEach((r, idx) => {
-    if (r.length !== w)
+  if (!Array.isArray(rows)) {
+    throw new ExportError('PARSE_RAGGED', 'rows must be an array');
+  }
+  const list: readonly unknown[] = rows;
+  if (list.length === 0) return;
+  const first = list[0];
+  if (!Array.isArray(first)) {
+    throw new ExportError('PARSE_RAGGED', 'record must be an array', 1);
+  }
+  const w = first.length;
+  for (let idx = 0; idx < list.length; idx++) {
+    const r = list[idx];
+    if (!Array.isArray(r) || r.length !== w) {
       throw new ExportError('PARSE_RAGGED', 'record has a different field count than the header', idx + 1);
-  });
+    }
+  }
 }
