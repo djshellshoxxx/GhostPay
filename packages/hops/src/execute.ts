@@ -1,3 +1,4 @@
+import { getAddress, isAddress } from 'viem/utils';
 import { buildPermitTypedData, buildSweepTypedData, signPermit, signSweep } from '@ghostpay/chain-adapters';
 import { assertTestnet } from './guard.js';
 import { reduce } from './machine.js';
@@ -5,7 +6,7 @@ import { totalFeeBps } from './plan.js';
 import { randomUint256 } from './rand.js';
 import { DIRECT_RELAYER_ID } from './relayerSelect.js';
 import { assertNoPresign } from './store.js';
-import { DEADLINE_WINDOW_S, HopError, MAX_LEG_FEE_BPS, type HopDeps, type HopLeg, type HopPlan, type SweepSubmission } from './types.js';
+import { DEADLINE_WINDOW_S, HopError, MAX_LEG_FEE_BPS, type Address, type HopDeps, type HopLeg, type HopPlan, type HopQuote, type SweepSubmission } from './types.js';
 
 /**
  * Total fee ceiling of a plan in bps. Plans stored before `maxTotalFeeBps` existed fall back to their modelled total,
@@ -32,6 +33,18 @@ function assertFeeBudget(plan: HopPlan, legIndex: number, balance: bigint, fee: 
   let paid = fee;
   for (const l of plan.legs.slice(0, legIndex)) paid += l.orderFee ?? l.expectedFee;
   if (totalFeeBps(paid, source) > feeBudgetBps(plan)) throw new HopError('FEE_CAP', 'total fee above limit');
+}
+
+/**
+ * Due-time quote shape check, same rules as plan time (`fee` a bigint >= 0) and as the sweep builder
+ * (`feeTo` distinct from owner, destination and the relayer contract). Runs before anything is persisted.
+ */
+function checkedQuote(q: HopQuote, from: Address, to: Address, sweepRelayer: Address): HopQuote {
+  if (typeof q.fee !== 'bigint' || q.fee < 0n) throw new HopError('INVALID_INPUT', 'quote');
+  if (typeof q.feeTo !== 'string' || !isAddress(q.feeTo, { strict: false })) throw new HopError('INVALID_INPUT', 'quote');
+  const feeTo = getAddress(q.feeTo);
+  if ([from, to, sweepRelayer].some((a) => a.toLowerCase() === feeTo.toLowerCase())) throw new HopError('INVALID_INPUT', 'quote');
+  return { ...q, feeTo };
 }
 
 async function commit(plan: HopPlan, deps: HopDeps): Promise<HopPlan> {
@@ -69,7 +82,10 @@ export async function runHopLeg(plan: HopPlan, legIndex: number, deps: HopDeps):
 
   const balance = await deps.chain.tokenBalance(plan.token, leg.from);
   if (balance <= 0n) throw new HopError('AMOUNT_TOO_SMALL', 'nothing to sweep');
-  const quote = await deps.relayer.quote(leg.relayerId, { chainId: plan.chainId, token: plan.token, amount: balance.toString() });
+  const quote = checkedQuote(
+    await deps.relayer.quote(leg.relayerId, { chainId: plan.chainId, token: plan.token, amount: balance.toString() }),
+    leg.from, leg.to, deps.sweepRelayer,
+  );
   const now1 = deps.wallClockMs();
   if (quote.expiresAtMs <= now1) throw new HopError('QUOTE_STALE', 'quote expired');
   if (balance <= quote.fee) throw new HopError('AMOUNT_TOO_SMALL', 'balance does not exceed fee');

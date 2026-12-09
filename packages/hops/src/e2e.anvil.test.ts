@@ -420,6 +420,35 @@ describe.skipIf(!available)('hops e2e on anvil: real GhostPaySweepRelayer, mock 
     expect((paid * 10_000n) / 1_000_000_000n).toBe(500n);
   });
 
+  it('malformed due-time quote (negative fee, bad or colliding feeTo) is refused with INVALID_INPUT before anything is persisted, so the leg stays `due` and then runs', async () => {
+    const sc = await scenario('bad-quote', { hops: 2 });
+    await rig.advanceTo(leg(sc.plan, 0).dueAtMs);
+    const target = leg(sc.plan, 0);
+    const bad = (q: Record<string, unknown>): HopDeps['relayer'] => ({
+      ...rig.relayer,
+      quote: async (id, req) => ({ ...(await rig.relayer.quote(id, req)), ...q }),
+    });
+    const savedBefore = sc.saved.length;
+    const zBefore = sc.env.zeroized.length;
+    for (const q of [
+      { fee: -1n }, { fee: 1 }, { feeTo: '0x1234' }, { feeTo: target.from }, { feeTo: target.to },
+      { feeTo: rig.sweepRelayer.toLowerCase() },
+    ]) {
+      expect(await codeOf(runHopLeg(sc.plan, 0, sc.deps({ relayer: bad(q) })))).toBe('INVALID_INPUT');
+    }
+    expect(sc.saved).toHaveLength(savedBefore);
+    expect(sc.env.zeroized).toHaveLength(zBefore);
+    expect(rig.submitCalls).toBe(0);
+    sc.restart();
+    const stored = (await resumePlan(sc.plan.id, sc.deps())) as HopPlan;
+    expect(leg(stored, 0).state).not.toBe('signing');
+    expect(leg(stored, 0).nonce).toBeUndefined();
+    // A well-formed quote then runs the leg normally.
+    await runDue(sc, 0);
+    await confirm(sc, 0);
+    expect(leg(sc.plan, 0).state).toBe('confirmed');
+  });
+
   it('AMOUNT_TOO_SMALL: amount <= fee is refused by hops at plan and due time, with the same boundary as the contract (InvalidAmount)', async () => {
     // Plan time: fee floor above the balance, and fee == balance (the contract needs amount > fee).
     expect(await codeOf(scenario('small-plan-1', { hops: 2, balance: 100n, minFee: 150n }))).toBe('AMOUNT_TOO_SMALL');

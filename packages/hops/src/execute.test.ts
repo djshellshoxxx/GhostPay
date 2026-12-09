@@ -77,6 +77,30 @@ describe('runHopLeg', () => {
     expect(isComplete(p)).toBe(true);
   });
 
+  it('malformed due-time quote is refused with INVALID_INPUT before beginSigning: nothing persisted, leg stays due', async () => {
+    const { env, plan } = await makePlan({ hops: 1 });
+    env.nowMs = plan.legs[0]?.dueAtMs ?? 0;
+    await env.store.save(plan);
+    const raw = (env.store as ReturnType<typeof createMemoryPlanStore>).raw;
+    const saved = raw.get(plan.id);
+    const l0 = plan.legs[0] as HopLeg;
+    for (const q of [
+      { fee: -1n }, { fee: 5 }, { feeTo: 5 }, { feeTo: 'nope' }, { feeTo: l0.from.toLowerCase() }, { feeTo: l0.to },
+      { feeTo: env.sweepRelayer },
+    ]) {
+      const relayer = { ...env.relayer, quote: async (id: string, req: Parameters<typeof env.relayer.quote>[1]) => ({ ...(await env.relayer.quote(id, req)), ...q }) as never };
+      expect(await codeOf(runHopLeg(plan, 0, env.deps({ relayer })))).toBe('INVALID_INPUT');
+    }
+    expect(raw.get(plan.id)).toBe(saved);
+    expect(env.submissions).toHaveLength(0);
+    expect(env.zeroized).toHaveLength(0);
+    const ok = await runHopLeg(plan, 0, env.deps({
+      relayer: { ...env.relayer, quote: async (id, req) => ({ ...(await env.relayer.quote(id, req)), feeTo: env.feeTo.toLowerCase() as HopLeg['to'] }) },
+    }));
+    expect(ok.legs[0]?.state).toBe('submitted');
+    expect(env.submissions[0]?.body.order.feeTo).toBe(env.feeTo);
+  });
+
   it('order fields: deadline <= now + 900 s, fee <= quote and <= 300 bps, amount = balance read at signing (HOP-REQ-6)', async () => {
     const { env, plan } = await makePlan({ hops: 1 });
     env.balances.set(plan.source, 1_000_000_123n); // balance moved since planning
