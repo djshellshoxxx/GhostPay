@@ -36,12 +36,25 @@ const MAX_RANDOM = 65_536;
 const TYPED_FILL = (Reflect.getPrototypeOf(Uint8Array.prototype) as { fill: (this: Uint8Array, v: number) => Uint8Array }).fill;
 const noop = (): void => undefined;
 
-function isThenable(v: unknown): v is PromiseLike<unknown> {
-  return (
-    (typeof v === 'object' || typeof v === 'function') &&
-    v !== null &&
-    typeof (v as { then?: unknown }).then === 'function'
-  );
+/** Fails closed if a synchronous callback returned a thenable (object or function) or hostile `.then` getter. */
+export function rejectIfThenable(v: unknown, message: string): void {
+  if ((typeof v !== 'object' && typeof v !== 'function') || v === null) return;
+  let thenProp: unknown;
+  try {
+    thenProp = (v as { then?: unknown }).then;
+  } catch {
+    throw new SecretBoxError('INVALID_INPUT', 'callback result could not be inspected');
+  }
+  if (typeof thenProp === 'function') {
+    // The async body already started and may still reject; swallow that rejection so only
+    // ASYNC_IN_SYNC_USE is observed (audit L-4).
+    try {
+      (v as PromiseLike<unknown>).then(undefined, noop);
+    } catch {
+      /* a throwing `then` is ignored; we are about to throw anyway */
+    }
+    throw new SecretBoxError('ASYNC_IN_SYNC_USE', message);
+  }
 }
 
 /**
@@ -165,19 +178,11 @@ export class SecretBox {
    * @security Do not keep a reference to the lent view; it is zero after return.
    */
   public use<T>(fn: (bytes: Uint8Array) => T): T {
+    if (typeof fn !== 'function') throw new SecretBoxError('INVALID_INPUT', 'use() needs a callback function');
     const copy = live(this).slice();
     try {
       const r = fn(copy);
-      if (isThenable(r)) {
-        // The async body already started and may still reject; swallow that rejection so the
-        // only observable failure is the ASYNC_IN_SYNC_USE error below (audit L-4).
-        try {
-          r.then(undefined, noop);
-        } catch {
-          /* a throwing `then` is ignored; we are about to throw anyway */
-        }
-        throw new SecretBoxError('ASYNC_IN_SYNC_USE', 'use() callback returned a promise; use useAsync()');
-      }
+      rejectIfThenable(r, 'use() callback returned a promise; use useAsync()');
       return r;
     } finally {
       wipe(copy);
@@ -191,6 +196,7 @@ export class SecretBox {
    * @returns The awaited value of `fn`.
    */
   public async useAsync<T>(fn: (bytes: Uint8Array) => Promise<T>): Promise<T> {
+    if (typeof fn !== 'function') throw new SecretBoxError('INVALID_INPUT', 'useAsync() needs a callback function');
     const copy = live(this).slice();
     try {
       return await fn(copy);
