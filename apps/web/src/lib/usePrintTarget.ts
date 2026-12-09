@@ -1,4 +1,5 @@
 import { useCallback, useRef, type RefCallback } from 'react';
+import { subscribeAppLock } from './appLock';
 import '../styles/print.css';
 
 type FinishPrint = (notify?: boolean) => void;
@@ -13,37 +14,57 @@ export function usePrintTarget(): {
   const finishCurrent = useRef<FinishPrint | undefined>(undefined);
   const printRef = useCallback((element: HTMLElement | null): void => {
     // Ref cleanup also revokes a selection when its document is removed or replaced during a print dialog.
-    finishCurrent.current?.(false);
+    try { finishCurrent.current?.(false); } catch { /* Previous finish failure must not block ref updates. */ }
     target.current = element;
   }, []);
 
   const print = useCallback((onFinished?: () => void): void => {
+    if (onFinished !== undefined && typeof onFinished !== 'function') {
+      throw new TypeError('Invalid print completion callback.');
+    }
     const element = target.current;
     if (element === null || !element.isConnected || finishCurrent.current !== undefined) return;
-    finishActivePrint?.();
+    try { finishActivePrint?.(); } catch { /* Previous print callback failure must not wedge new print requests. */ }
     if (target.current !== element || !element.isConnected) return;
 
     let finished = false;
     const afterPrint = (): void => { finish(); };
+    const pageHide = (): void => { finish(); };
     const finish: FinishPrint = (notify = true): void => {
       if (finished) return;
       finished = true;
-      element.removeAttribute('data-print-target');
-      window.removeEventListener('afterprint', afterPrint);
+      try { element.removeAttribute('data-print-target'); } catch { /* DOM teardown race should not break state reset. */ }
+      if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
+        window.removeEventListener('afterprint', afterPrint);
+        window.removeEventListener('pagehide', pageHide);
+      }
+      try { stopLock(); } catch { /* Lock unsubscribe failure should not prevent print reset. */ }
       finishCurrent.current = undefined;
       if (finishActivePrint === finish) finishActivePrint = undefined;
-      if (notify) onFinished?.();
+      if (notify && typeof onFinished === 'function') {
+        try { onFinished(); } catch { /* Completion callback errors must not leak or block revocation. */ }
+      }
     };
 
     finishCurrent.current = finish;
     finishActivePrint = finish;
     element.setAttribute('data-print-target', '');
-    window.addEventListener('afterprint', afterPrint);
+    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+      window.addEventListener('afterprint', afterPrint);
+      window.addEventListener('pagehide', pageHide);
+    }
+    const stopLock = subscribeAppLock(() => { finish(); });
+
+    if (typeof window === 'undefined' || typeof window.print !== 'function') {
+      finish(true);
+      return;
+    }
+
     try {
-      // Some browsers return before the dialog closes: retain the selection until afterprint or ref cleanup.
+      // Some browsers return before the dialog closes: retain the selection until afterprint, pagehide, app lock, or ref cleanup.
       window.print();
     } catch (error) {
-      finish();
+      try { finish(true); } catch { /* Ensure cleanup completes even if callback throws. */ }
       throw error;
     }
   }, []);

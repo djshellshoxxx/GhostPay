@@ -1,7 +1,10 @@
+import { parseStrictJson } from '@ghostpay/invoice-schema';
 import { bytesToHex, isAddress, keccak256, toBytes } from 'viem/utils';
 
 const STORAGE_KEY = 'ghostpay.destination-review.v1';
 const LIMIT = 128;
+const MAX_HISTORY_BYTES = 18_000;
+const ENCODER = new TextEncoder();
 /** Every record is `<scoped destination>.<invoice or seller profile>`, both salted keccak-256. */
 const ENTRY = /^[0-9a-f]{64}\.[0-9a-f]{64}$/;
 
@@ -18,11 +21,24 @@ interface History {
 function read(storage: Storage): History | undefined {
   const raw = storage.getItem(STORAGE_KEY);
   if (raw === null) return undefined;
-  if (raw.length > 18_000) throw new Error('Invalid destination history');
-  const data = JSON.parse(raw) as Partial<History> | null;
-  if (typeof data?.salt !== 'string' || !/^[0-9a-f]{32}$/.test(data.salt) ||
-      !Array.isArray(data.entries) || data.entries.length > LIMIT ||
-      !data.entries.every((entry) => typeof entry === 'string' && ENTRY.test(entry))) throw new Error('Invalid destination history');
+  if (raw.length > MAX_HISTORY_BYTES || ENCODER.encode(raw).byteLength > MAX_HISTORY_BYTES) {
+    throw new Error('Invalid destination history');
+  }
+  const data = parseStrictJson(raw) as Partial<History> | null;
+  if (
+    typeof data !== 'object' ||
+    data === null ||
+    Array.isArray(data) ||
+    Object.keys(data).length !== 2 ||
+    typeof data.salt !== 'string' ||
+    !/^[0-9a-f]{32}$/.test(data.salt) ||
+    !Array.isArray(data.entries) ||
+    data.entries.length > LIMIT ||
+    !data.entries.every((entry) => typeof entry === 'string' && ENTRY.test(entry)) ||
+    new Set(data.entries).size !== data.entries.length
+  ) {
+    throw new Error('Invalid destination history');
+  }
   return { salt: data.salt, entries: data.entries };
 }
 
@@ -57,8 +73,15 @@ export function checkDestinationReuse(
     else notice = elsewhere ? 'other-profile-sweep' : again ? 'repeat-sweep' : undefined;
     if (remember) {
       const entries = [...history.entries.filter((e) => e !== entry), entry].slice(-LIMIT);
-      try { storage.setItem(STORAGE_KEY, JSON.stringify({ salt: history.salt, entries })); }
-      catch { return notice ?? 'unavailable'; }
+      const serialized = JSON.stringify({ salt: history.salt, entries });
+      try {
+        storage.setItem(STORAGE_KEY, serialized);
+        if (storage.getItem(STORAGE_KEY) !== serialized) {
+          return notice ?? 'unavailable';
+        }
+      } catch {
+        return notice ?? 'unavailable';
+      }
     }
     return notice;
   } catch {
@@ -73,6 +96,7 @@ export function checkDestinationReuse(
  * Local comparison only; malformed input is never a match.
  */
 export function isOwnOneTimeAddress(destination: string, ownAddresses: readonly string[]): boolean {
+  if (!Array.isArray(ownAddresses)) return false;
   const address = typeof destination === 'string' ? destination.trim() : '';
   if (address.length !== 42 || !isAddress(address)) return false;
   const wanted = address.toLowerCase();
