@@ -198,7 +198,8 @@ trailing-byte finding concerns the `ProvenCompactCiphertextList` sent to the rel
 tolerated, verification stops at the threshold, `H`/`S` go to 255, `extraData` is any bytes, and chain/type are
 checked only for the input handle).
 
-`parseInputProof(bytes, expect)` accepts only a genuine `Uint8Array` (intrinsic `%TypedArray%` tag), reads its
+`parseInputProof(bytes, expect)` accepts only a genuine `Uint8Array` (intrinsic `%TypedArray%` tag, so any realm and
+any prototype, including a subclass or a `Buffer`, but never a Proxy or another typed-array kind), reads its
 length from the internal slot, bounds it, and copies it before inspecting any byte (the same rule applies to every
 caller byte array: commitment openings, blindings and `rng` draws). It then requires: `length <= 4096`; `H == 1` (CT-1 encrypts
 one value); `1 <= S <= 16` (16 = pin bound; current sets are far smaller); length exactly `2 + 32H + 65S + 1`;

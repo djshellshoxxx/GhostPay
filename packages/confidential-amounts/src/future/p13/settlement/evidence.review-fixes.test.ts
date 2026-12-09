@@ -392,7 +392,8 @@ describe('R2-1: the seller expectation is bound to the pins through pinsDigest a
 
 describe('R2-2: proofBytes is accepted only as a genuine Uint8Array (intrinsic length and copy)', () => {
   const asUint8 = <T extends object>(v: T): Uint8Array => Object.setPrototypeOf(v, Uint8Array.prototype) as Uint8Array;
-  // Each carrier holds values that, copied element by element into a Uint8Array, would reproduce the authorized proof.
+  // None of these is a genuine Uint8Array. The Float64Array, Uint16Array and Proxy carriers hold the proof's byte values,
+  // so an element-wise copy would reproduce the authorized proof; the BigInt64Array (zeros) and the fake do not.
   const carriers: Array<[string, (proof: Uint8Array) => unknown]> = [
     ['re-prototyped BigInt64Array', (p) => asUint8(new BigInt64Array(p.length))],
     ['re-prototyped Float64Array', (p) => asUint8(Float64Array.from(p))],
@@ -414,6 +415,24 @@ describe('R2-2: proofBytes is accepted only as a genuine Uint8Array (intrinsic l
       expect(await codeOf(c.seller(sev))).toBe('ok');
     });
   }
+
+  // Not decisive for read-versus-ignore: intrinsic tag and length reads run no Proxy trap. It pins the security
+  // property instead: the seller view runs no caller code on proofBytes (no ordinary property access, no iteration).
+  it('the seller view runs no caller code on proofBytes (every Proxy trap counted)', async () => {
+    const c = buildCase(BASE);
+    let traps = 0;
+    const counting = new Proxy(c.evidence('payer').proofBytes!, {
+      get: (t, k): unknown => (traps++, Reflect.get(t, k) as unknown),
+      has: (t, k) => (traps++, Reflect.has(t, k)),
+      ownKeys: (t) => (traps++, Reflect.ownKeys(t)),
+      getOwnPropertyDescriptor: (t, k) => (traps++, Reflect.getOwnPropertyDescriptor(t, k)),
+      getPrototypeOf: (t) => (traps++, Reflect.getPrototypeOf(t)),
+    });
+    const sev = c.evidence('seller');
+    (sev as { proofBytes?: unknown }).proofBytes = counting;
+    expect(await codeOf(c.seller(sev))).toBe('ok');
+    expect(traps).toBe(0);
+  });
 
   it('a genuine Uint8Array subclass with a lying length is copied by its intrinsic length', async () => {
     const c = buildCase(BASE);

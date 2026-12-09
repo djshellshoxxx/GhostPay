@@ -479,7 +479,7 @@ describe('lockPayerStatement', () => {
     expect(codeOf(() => lock('seller-pays-1e6', 1, { pins, amountHandle: p.amountHandle }))).toBe('P13_RECORD_INVALID');
   });
 
-  it('refuses a bad rng: wrong size, all-zero nonce, non-bytes', () => {
+  it('refuses a bad rng: wrong size, zero draw, non-bytes', () => {
     expect(codeOf(() => lock('seller-pays-1e6', 1, { rng: () => new Uint8Array(31) }))).toBe('P13_INTERNAL');
     expect(codeOf(() => lock('seller-pays-1e6', 1, { rng: () => new Uint8Array(32) }))).toBe('P13_INTERNAL');
     expect(codeOf(() => lock('seller-pays-1e6', 1, { rng: () => 'x' as unknown as Uint8Array }))).toBe('P13_INTERNAL');
