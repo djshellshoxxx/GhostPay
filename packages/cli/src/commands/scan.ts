@@ -1,4 +1,5 @@
-import { checkAnnouncementDeep, compareProviders, dedupeClaims, fetchAnnouncements, MAX_PLAUSIBLE_HEAD, type ClaimedPayment, type ScanCursor } from '@ghostpay/chain-adapters';
+import { resolve } from 'node:path';
+import { checkAnnouncementDeep, compareProviders, dedupeClaims, fetchAnnouncements, MAX_PLAUSIBLE_HEAD, type ClaimedPayment, type Hex, type ScanCursor } from '@ghostpay/chain-adapters';
 import { checkAnnouncement, parseCompressedPoint, parseMetadata, secretScalarFromBytes } from '@ghostpay/core-crypto';
 import { noPositionals, parseIntOption, requireValue, type Parsed } from '../args.js';
 import { chainBoundary, configuredChain, MANIFEST_OPTS, manifestTrust, ONLINE_OPTS, readManifest, verifiedContext } from '../payment-context.js';
@@ -38,7 +39,15 @@ export const scanCommands: readonly Command[] = [{
   opts: { ...RANGE_OPTS, ...MANIFEST_OPTS, ...ONLINE_OPTS, ...secretOpts('view-key'), 'spend-public-file': 'value', out: 'value', resume: 'value', deep: 'flag' },
   handler: async (ctx, a) => chainBoundary(async () => {
     noPositionals(a);
-    requireValue(a, 'out');
+    const outPath = requireValue(a, 'out');
+    if (outPath === '-') throw usageError('INVALID_OUTPUT_PATH', 'scan output path cannot be "-"; choose a new private file path.');
+    const resolvedOut = resolve(outPath);
+    for (const inputOpt of ['resume', 'manifest', 'rpc-file', 'secondary-rpc-file', 'view-key-file', 'spend-public-file'] as const) {
+      const p = a.values.get(inputOpt);
+      if (p !== undefined && p !== '-' && resolve(p) === resolvedOut) {
+        throw usageError('OVERWRITE_REFUSED', 'scan output path must not collide with an input or resume file.');
+      }
+    }
     const chain = configuredChain(a, true);
     const r = range(a);
     const rawKey = (await readSecret(ctx, a, 'view-key', { label: 'viewing key', minBytes: 32, maxBytes: 32 }, true))!;
@@ -67,9 +76,13 @@ export const scanCommands: readonly Command[] = [{
       if (cursor.last !== undefined) {
         const last = await session.client.getBlock(cursor.last.number);
         if (last === null) throw new CliError('network', 'RPC_FAILURE', 'resume checkpoint is unavailable; cursor was not advanced.');
-        if (last.hash !== cursor.last.hash) throw failError('REORG_DETECTED', 'resume checkpoint is no longer canonical; discard affected observations and start a fresh explicit range.');
-        if (session.secondary !== undefined && (await session.secondary.getBlock(cursor.last.number))?.hash !== cursor.last.hash)
-          throw failError('PROVIDER_DISAGREEMENT', 'secondary provider cannot corroborate the resume checkpoint.');
+        if (last.number !== cursor.last.number || last.hash.toLowerCase() !== cursor.last.hash.toLowerCase())
+          throw failError('REORG_DETECTED', 'resume checkpoint is no longer canonical; discard affected observations and start a fresh explicit range.');
+        if (session.secondary !== undefined) {
+          const secLast = await session.secondary.getBlock(cursor.last.number);
+          if (secLast === null || secLast.number !== cursor.last.number || secLast.hash.toLowerCase() !== cursor.last.hash.toLowerCase())
+            throw failError('PROVIDER_DISAGREEMENT', 'secondary provider cannot corroborate the resume checkpoint.');
+        }
       }
       const fetched = await fetchAnnouncements({ chain, client: session.client, announcer: manifest.announcer, router: manifest.router,
         cursor, toBlock: r.to, maxRequests: 50, maxLogs: r.maxLogs });
@@ -95,21 +108,31 @@ export const scanCommands: readonly Command[] = [{
       const unique = dedupeClaims(matches);
       if (fetched.cursor.last !== undefined) {
         const checkpoint = fetched.cursor.last;
-        if ((await session.client.getBlock(checkpoint.number))?.hash !== checkpoint.hash ||
-            (session.secondary !== undefined && (await session.secondary.getBlock(checkpoint.number))?.hash !== checkpoint.hash))
+        const primaryCheckpoint = await session.client.getBlock(checkpoint.number);
+        if (primaryCheckpoint === null || primaryCheckpoint.number !== checkpoint.number ||
+            primaryCheckpoint.hash.toLowerCase() !== checkpoint.hash.toLowerCase())
           throw failError('REORG_DETECTED', 'scan checkpoint changed before publication; cursor was not saved.');
+        if (session.secondary !== undefined) {
+          const secondaryCheckpoint = await session.secondary.getBlock(checkpoint.number);
+          if (secondaryCheckpoint === null || secondaryCheckpoint.number !== checkpoint.number ||
+              secondaryCheckpoint.hash.toLowerCase() !== checkpoint.hash.toLowerCase())
+            throw failError('REORG_DETECTED', 'scan checkpoint changed before publication; cursor was not saved.');
+        }
       }
       const report: ScanReport = { format: 'ghostpay-cli-scan', version: 1, chainId: chain.chainId, manifestDigest: trust.digest, scopeDigest, deep,
         fromBlock: r.from.toString(), toBlock: r.to.toString(), cursor: { nextBlock: fetched.cursor.nextBlock.toString(),
-          ...(fetched.cursor.last === undefined ? {} : { last: { number: fetched.cursor.last.number.toString(), hash: fetched.cursor.last.hash } }) },
+          ...(fetched.cursor.last === undefined ? {} : {
+            last: { number: fetched.cursor.last.number.toString(), hash: fetched.cursor.last.hash.toLowerCase() as Hex },
+          }) },
         complete: fetched.cursor.nextBlock > r.to, skipped: fetched.skipped, duplicates: unique.duplicates,
         routerOnlyBlocks: (fetched.routerOnlyBlocks ?? []).map((block) => block.toString()),
         observations: unique.items.map((claim) => publicObservation(chain.chainId, manifest.announcer, claim.announcement)), createdAt: ctx.io.nowSeconds() };
       const serialized = serializeScanReport(report, rawKey);
-      if (serialized.length > MAX_INPUT_CHARS) throw failError('SCAN_OUTPUT_TOO_LARGE', 'scan report exceeds the portable size limit; retry with a smaller page.');
+      if (serialized.length > MAX_INPUT_CHARS || Buffer.byteLength(serialized, 'utf8') > MAX_INPUT_CHARS)
+        throw failError('SCAN_OUTPUT_TOO_LARGE', 'scan report exceeds the portable size limit; retry with a smaller page.');
       await ctx.writeOut(a, serialized);
       ctx.out({ ok: true, schemaVersion: 1, complete: report.complete, matches: unique.items.length, skipped: report.skipped,
-        duplicates: report.duplicates, routerOnlyBlocks: report.routerOnlyBlocks.length, paymentVerified: false, out: a.values.get('out') },
+        duplicates: report.duplicates, routerOnlyBlocks: report.routerOnlyBlocks.length, paymentVerified: false, out: outPath },
       `Scan page saved privately: ${unique.items.length} matching announcements; ${report.complete ? 'range complete' : 'resume required'}. Payment remains unverified.`);
       return 0;
     } finally { rawKey.fill(0); viewing?.fill(0); }
