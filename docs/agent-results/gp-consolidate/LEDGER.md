@@ -61,7 +61,7 @@ testnet-only and not audited. Nothing here is a release or security claim.
 |---|---|---|---|---|---|---|---|
 | 1 | `fix/privacy-mode-storage-denial-20261201` @ `b661c47c` | [#904](https://github.com/djshellshoxxx/GhostPay/pull/904) | `ed1f19d1` → `3679da70` | `readPrivacyMode` reads `window.localStorage` inside the fail-closed `try` | Review approved; CI running | See below | Not merged |
 | 2 | Dependabot | [#849](https://github.com/djshellshoxxx/GhostPay/pull/849) | `1556904e` → `95f91995` (update-branch to main) | cross-spawn 7.0.6 → 7.1.2 (GHSA-w3gc-668g-rf8f, Windows only); dev-only via eslint; lockfile only | Verified; CI running | Integrity hash matches the registry | Not merged |
-| 3 | `fix/pipeline-consent-qualification-20261201` @ `dc93fcc9` | [#904](https://github.com/djshellshoxxx/GhostPay/pull/904) (same PR) | `ed1f19d1` → see PR | `privacy-pipeline` executor: CP-5 consent and route self-test on every reconciliation read | Review running | See below | Not merged |
+| 3 | `fix/pipeline-consent-qualification-20261201` @ `dc93fcc9` | [#904](https://github.com/djshellshoxxx/GhostPay/pull/904) (same PR) | `ed1f19d1` → see PR | `privacy-pipeline` executor: CP-5 consent and route self-test on every reconciliation read | Review approved; CI pending | See below | Not merged |
 | — | Dependabot | [#870](https://github.com/djshellshoxxx/GhostPay/pull/870) | — | Actions bump | Left to the lead | Overlaps `ci/setup-python-v7.1.0-20261203` (batch 3); `typescript`, `ts-test (rest-0)` and `mythril` red | — |
 
 ### Candidate 1 evidence
@@ -79,3 +79,4 @@ testnet-only and not audited. Nothing here is a release or security claim.
 - GREEN: `npm test` in `packages/privacy-pipeline` (coverage on, thresholds unchanged) → 13 files, 782 tests passed.
 - `npm run typecheck -w packages/privacy-pipeline` exit 0; `npx eslint packages/privacy-pipeline/src` clean; package build OK; `node scripts/agent/package-map.mjs --check` current.
 - Trial merge with #860 (`test/privacy-acceptance-core-f18-20261205`): conflicts only in docs, none in code.
+- Independent security review (separate read-only agent, stronger model): approve, no findings at confidence 80 or above. Verified: no `reconcile()` call bypasses the gate; no fail-open path; every refusal stops or pauses the run; EX-1/EX-3 hold; the CP-5 grant cannot cross a plan rehash. Notes below the bar, now addressed in docs: README EX-4 row cites the new test; DEVIATIONS item 15 records that CP-5 is asked once per operation, so each `advance()` poll asks again. Not addressed (out of scope, pre-existing or low): a refused resume on an already paused run keeps the old pause reason; `outputs`/`quote`/`health` are not reconcile reads and are not gated.

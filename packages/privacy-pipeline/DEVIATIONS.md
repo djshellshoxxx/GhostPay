@@ -42,6 +42,7 @@ Everything the spec flags `[new]` is implemented as specified and listed first. 
 12. Hashing uses `@noble/hashes` (already pinned), not an injected port (PL-1 left this open).
 13. Chain matrix text differs from the spec table in three cells, all documented in `matrix.test.ts` (typing blocks `ct.wrap -> pool.deposit` and `ct.wrap -> pay.from-pool` before any rule; default wrap dwell equals the minimum so C-15 needs a shorter dwell; a confidential receipt may be delayed before `ct.sweep`).
 14. `src/testutil/fakeDrivers.ts` is `src/fakeDrivers.testutil.ts` so the existing coverage exclude applies.
+15. CP-5 consent is held per executor operation (one `resume`, `advance` or `abort` call), not per run. A front end that polls a pending payment with `advance()` is asked again on every poll. This is deliberate: no direct read reuses an approval from an earlier operation or another plan hash.
 
 ## D. Mutation check (spec 10.6)
 
