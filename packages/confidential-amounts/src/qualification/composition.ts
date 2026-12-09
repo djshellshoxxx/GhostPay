@@ -1,7 +1,15 @@
 import type { Hex } from 'viem';
 import { CtError, requireInput, type CtErrorCode } from '../errors.js';
 import { assertCtChain, manifestForChain, type CtManifest } from '../manifest.js';
-import { ZamaBackend, type ZamaRequestOptions, type ZamaSdkPort, type ZamaSession, type ZamaSessionPurpose } from '../backends/zama.js';
+import {
+  ZamaBackend,
+  type ZamaOpenOptions,
+  type ZamaRequestOptions,
+  type ZamaSdkPort,
+  type ZamaSession,
+  type ZamaSessionPurpose,
+} from '../backends/zama.js';
+import type { StealthSigner } from '../types.js';
 import { createZamaSdkPort } from '../backends/zama-sdk.js';
 import {
   assertDecryptionProof,
@@ -136,8 +144,13 @@ function snapshot<T>(v: T): T {
  * structural evidence checks `ZamaBackend` applies on every port).
  * When the lease is aborted (cancel, deadline, lock) the inner session is closed at once, which terminates its worker;
  * the pending call then rejects and a late result is discarded.
+ * Given a `signer` (SA-04), `open` unseals the stealth key only after the lease is granted and checked, re-checks the
+ * lease once unsealing resolves, and keeps the key inside `signer.withKey` until the session is closed and its SDK work
+ * has settled. A locked, refused or queued request never unseals the key.
  */
 export class GuardedZamaPort implements ZamaSdkPort {
+  /** `ZamaBackend` passes the signer, not an unsealed key: see the class comment. */
+  public readonly opensWithSigner = true;
   readonly #inner: ZamaSdkPort;
   readonly #authority: SessionAuthority;
   readonly #chainId: number;
@@ -166,14 +179,17 @@ export class GuardedZamaPort implements ZamaSdkPort {
     assertSdkHandle(handle, { chainId: this.#chainId, kind: 'any' });
   }
 
-  public async open(o: { chainId: number; stealthKey?: Hex; purpose?: ZamaSessionPurpose }): Promise<ZamaSession> {
+  public async open(o: ZamaOpenOptions): Promise<ZamaSession> {
     // Callers can mutate their options while acquisition is queued. Read only known scalars once, so validation
     // and SDK startup use the same chain, signer and purpose. Keep raw accessor errors inside the fixed-message boundary.
     let input: { chainId: number; stealthKey?: Hex; purpose?: ZamaSessionPurpose };
+    let signer: StealthSigner | undefined;
     try {
       const chainId = o.chainId;
       requireInput(chainId === this.#chainId, 'session chain differs from the composition chain');
       const stealthKey = o.stealthKey;
+      signer = o.signer;
+      requireInput(stealthKey === undefined || signer === undefined, 'give either a stealth key or a signer, not both');
       // Only an explicit `decrypt` is forwarded; anything else stays an encrypting session (fail closed).
       const purpose = o.purpose === 'decrypt' ? 'decrypt' : undefined;
       input = { chainId, ...(stealthKey === undefined ? {} : { stealthKey }), ...(purpose === undefined ? {} : { purpose }) };
@@ -184,6 +200,12 @@ export class GuardedZamaPort implements ZamaSdkPort {
     const lease = await this.#authority.acquire(this.#kind, this.#signal);
     let inner: ZamaSession | undefined;
     let closed = false;
+    // Resolved once the session is closed and its SDK work has settled: ends the `signer.withKey` callback, so the
+    // signer can wipe the key no earlier than the lease is released.
+    let endKeyUse: () => void = () => undefined;
+    const keyUseEnded = new Promise<void>((r) => {
+      endKeyUse = r;
+    });
     // Underlying SDK work not yet settled: `open`, plus every request. `@zama-fhe/sdk` 3.7.1 initialises lazily on
     // the first request (key import, WASM load, protocol reads) and that work takes no signal, so cancelling the
     // caller does not stop it. The lease is released only once the session is closed AND all of it has settled, so a
@@ -198,7 +220,10 @@ export class GuardedZamaPort implements ZamaSdkPort {
       }
     };
     const maybeRelease = (): void => {
-      if (closed && inFlight === 0) lease.release();
+      if (closed && inFlight === 0) {
+        lease.release();
+        endKeyUse();
+      }
     };
     const track = <T>(work: Promise<T>): Promise<T> => {
       inFlight += 1;
@@ -219,19 +244,48 @@ export class GuardedZamaPort implements ZamaSdkPort {
     // Fence: every RPC read and signature the SDK makes checks the lease first, so revocation, cancellation or an
     // elapsed deadline stops later ACL reads and the permit signature, not only the next session.
     const fence = (): void => lease.checkpoint();
+    // Unseals the key only when called, i.e. under a granted, checked lease. Not tracked as SDK work: a passphrase
+    // prompt that never answers must not keep the lease once it is aborted (guarded() stops waiting on abort).
+    const unseal = (s: StealthSigner): Promise<Hex> =>
+      new Promise<Hex>((resolve, reject) => {
+        let entered = false;
+        const refuse = (): void => reject(new CtError('DECRYPT_FAILED', 'stealth key unavailable'));
+        let held: Promise<void>;
+        try {
+          held = s.withKey(async (k) => {
+            entered = true;
+            resolve(k);
+            await keyUseEnded;
+          });
+        } catch {
+          refuse();
+          return;
+        }
+        Promise.resolve(held).then(() => {
+          if (!entered) refuse();
+        }, refuse);
+      });
+    const openInner = (): Promise<ZamaSession> => {
+      const pending = track((async () => this.#inner.open({ ...input, fence }))());
+      pending.then(
+        (x) => {
+          if (closed) closeInner(x);
+          else inner = x;
+        },
+        () => undefined,
+      );
+      return pending;
+    };
     try {
-      inner = await guarded(lease, () => {
-        // Acquisition resumes on a microtask: lock, cancellation, re-unlock or the deadline can revoke the lease
-        // before this continuation. Start SDK work only inside guarded(), after its initial checkpoint.
-        const pending = track((async () => this.#inner.open({ ...input, fence }))());
-        pending.then(
-          (x) => {
-            if (closed) closeInner(x);
-            else inner = x;
-          },
-          () => undefined,
-        );
-        return pending;
+      // Acquisition resumes on a microtask: lock, cancellation, re-unlock or the deadline can revoke the lease
+      // before this continuation. Start SDK work (and unsealing) only inside guarded(), after its initial checkpoint.
+      inner = await guarded<ZamaSession>(lease, () => {
+        if (signer === undefined) return openInner();
+        return unseal(signer).then((stealthKey) => {
+          lease.checkpoint(); // unsealing may have waited for a passphrase: the lease must still be valid
+          input = { ...input, stealthKey };
+          return openInner();
+        });
       });
     } catch (e) {
       close();
