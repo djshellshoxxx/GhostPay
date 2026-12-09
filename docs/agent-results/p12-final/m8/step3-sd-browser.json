@@ -2,7 +2,7 @@
  "chromium": "158.0.8127.88",
  "seedA": "p12-m8-sd-seed-1",
  "seedB": "p12-m8-sd-seed-1-b",
- "durationMs": 869,
+ "durationMs": 627,
  "externalRequests": [],
  "contexts": [
   {
