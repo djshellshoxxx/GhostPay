@@ -6,6 +6,7 @@ import {
   type ExportOptions,
 } from './encoder.js';
 import { ExportError } from './errors.js';
+import { assertPlainObject, readOwn, readOwnSlot } from './guards.js';
 import { cleanText, neutralizeFormula } from './text.js';
 import { assertTimestamp } from './time.js';
 import { isStatus, snapshotRow, type LedgerRow, type LedgerStatus } from './types.js';
@@ -86,77 +87,76 @@ interface Acc {
  * (`SUMMARY_MISMATCH`) rather than silently mis-scaled and summed.
  */
 export function summarize(rows: Iterable<LedgerRow>, options: SummaryOptions): SummaryLine[] {
-  if (
-    rows === null ||
-    (typeof rows !== 'object' && typeof rows !== 'string') ||
-    typeof rows[Symbol.iterator] !== 'function'
-  ) {
+  if (rows === null || (typeof rows !== 'object' && typeof rows !== 'string')) {
     throw new ExportError('INVALID_OPTION', 'rows must be iterable');
   }
-  if (typeof options !== 'object' || options === null || Array.isArray(options)) {
-    throw new ExportError('INVALID_OPTION', 'options must be an object');
-  }
-  let periodRaw: unknown;
-  let statusesRaw: unknown;
-  let fromMsRaw: unknown;
-  let toMsRaw: unknown;
+  let iterFn: unknown;
   try {
-    periodRaw = options.period;
-    statusesRaw = options.statuses;
-    fromMsRaw = options.fromMs;
-    toMsRaw = options.toMs;
+    iterFn = rows[Symbol.iterator];
   } catch {
-    throw new ExportError('INVALID_OPTION', 'invalid summary options');
+    throw new ExportError('INVALID_OPTION', 'rows must be iterable');
   }
+  if (typeof iterFn !== 'function') {
+    throw new ExportError('INVALID_OPTION', 'rows must be iterable');
+  }
+  assertPlainObject(options, 'INVALID_OPTION', 'options must be an object');
+  const periodRaw = readOwn(options, 'period', 'INVALID_OPTION', 'invalid summary options');
+  const statusesRaw = readOwn(options, 'statuses', 'INVALID_OPTION', 'invalid summary options');
+  const fromMsRaw = readOwn(options, 'fromMs', 'INVALID_OPTION', 'invalid summary options');
+  const toMsRaw = readOwn(options, 'toMs', 'INVALID_OPTION', 'invalid summary options');
   assertPeriod(periodRaw);
+
   const statusList = statusesRaw === undefined ? ['confirmed'] : statusesRaw;
   if (!Array.isArray(statusList)) {
     throw new ExportError('INVALID_OPTION', 'statuses must be an array');
   }
-  const statusSet = new Set<LedgerStatus>();
-  for (let idx = 0; idx < statusList.length; idx++) {
-    let s: unknown;
-    try {
-      s = statusList[idx];
-    } catch {
-      throw new ExportError('INVALID_OPTION', 'unknown status filter');
-    }
+  let statusLen: number;
+  try {
+    statusLen = statusList.length;
+  } catch {
+    throw new ExportError('INVALID_OPTION', 'statuses must be an array');
+  }
+  const statusSet = Object.create(null) as Record<string, true>;
+  for (let idx = 0; idx < statusLen; idx++) {
+    const s = readOwnSlot(statusList, idx, 'INVALID_OPTION', 'unknown status filter');
     if (typeof s !== 'string' || !isStatus(s)) {
       throw new ExportError('INVALID_OPTION', 'unknown status filter');
     }
-    statusSet.add(s);
+    statusSet[s] = true;
   }
   const fromMs = fromMsRaw as number | undefined;
   const toMs = toMsRaw as number | undefined;
   if (fromMs !== undefined) assertTimestamp(fromMs);
   if (toMs !== undefined) assertTimestamp(toMs);
-  const buckets = new Map<string, Acc>();
-  const assetDecimals = new Map<string, number>();
+  const buckets = Object.create(null) as Record<string, Acc>;
+  const assetDecimals = Object.create(null) as Record<string, number>;
   let i = 0;
   for (const rawRow of rows) {
     i++;
     const r = snapshotRow(rawRow, i);
-    if (!statusSet.has(r.status)) continue;
+    if (!Object.hasOwn(statusSet, r.status)) continue;
     if (fromMs !== undefined && r.timestampMs < fromMs) continue;
     if (toMs !== undefined && r.timestampMs >= toMs) continue;
-    const known = assetDecimals.get(r.asset);
-    if (known !== undefined && known !== r.decimals) {
-      throw new ExportError('SUMMARY_MISMATCH', 'same asset appears with different decimals', i);
+    if (Object.hasOwn(assetDecimals, r.asset)) {
+      if (assetDecimals[r.asset] !== r.decimals) {
+        throw new ExportError('SUMMARY_MISMATCH', 'same asset appears with different decimals', i);
+      }
+    } else {
+      assetDecimals[r.asset] = r.decimals;
     }
-    assetDecimals.set(r.asset, r.decimals);
     const period = periodKey(r.timestampMs, periodRaw);
     const key = `${period}\u0000${r.asset}`;
-    let a = buckets.get(key);
+    let a = Object.hasOwn(buckets, key) ? buckets[key] : undefined;
     if (a === undefined) {
       a = { period, asset: r.asset, decimals: r.decimals, count: 0, received: 0n, sent: 0n, fees: 0n };
-      buckets.set(key, a);
+      buckets[key] = a;
     }
     a.count++;
     if (r.direction === 'in') a.received += r.amount;
     else a.sent += r.amount;
     a.fees += r.fee;
   }
-  return [...buckets.values()]
+  return Object.values(buckets)
     .sort((x, y) => cmp(x.period, y.period) || cmp(x.asset, y.asset))
     .map((a) => ({ ...a, net: a.received - a.sent - a.fees }));
 }
@@ -165,29 +165,16 @@ function snapshotSummaryLine(l: SummaryLine, index: number): SummaryLine {
   const bad = (m: string): never => {
     throw new ExportError('INVALID_ROW', m, index);
   };
-  if (typeof l !== 'object' || l === null || Array.isArray(l)) {
-    bad('summary line must be an object');
-  }
-  let period: unknown;
-  let asset: unknown;
-  let decimals: unknown;
-  let count: unknown;
-  let received: unknown;
-  let sent: unknown;
-  let fees: unknown;
-  let net: unknown;
-  try {
-    period = l.period;
-    asset = l.asset;
-    decimals = l.decimals;
-    count = l.count;
-    received = l.received;
-    sent = l.sent;
-    fees = l.fees;
-    net = l.net;
-  } catch {
-    bad('summary line property access failed');
-  }
+  assertPlainObject(l, 'INVALID_ROW', 'summary line must be an object', index);
+  const period = readOwn(l, 'period', 'INVALID_ROW', 'summary line property access failed', index);
+  const asset = readOwn(l, 'asset', 'INVALID_ROW', 'summary line property access failed', index);
+  const decimals = readOwn(l, 'decimals', 'INVALID_ROW', 'summary line property access failed', index);
+  const count = readOwn(l, 'count', 'INVALID_ROW', 'summary line property access failed', index);
+  const received = readOwn(l, 'received', 'INVALID_ROW', 'summary line property access failed', index);
+  const sent = readOwn(l, 'sent', 'INVALID_ROW', 'summary line property access failed', index);
+  const fees = readOwn(l, 'fees', 'INVALID_ROW', 'summary line property access failed', index);
+  const net = readOwn(l, 'net', 'INVALID_ROW', 'summary line property access failed', index);
+
   if (typeof period !== 'string' || period === '') bad('period must be a non-empty string');
   if (typeof asset !== 'string' || asset === '') bad('asset must be a non-empty string');
   try {
@@ -210,10 +197,11 @@ function snapshotSummaryLine(l: SummaryLine, index: number): SummaryLine {
     throw new ExportError('SUMMARY_MISMATCH', 'summary line net does not match received - sent - fees', index);
   }
   const cnt = count as number;
+  const dec = decimals as number;
   return {
     period: period as string,
     asset: asset as string,
-    decimals: decimals as number,
+    decimals: dec === 0 ? 0 : dec,
     count: cnt === 0 ? 0 : cnt,
     received: rec,
     sent: snt,
@@ -227,18 +215,18 @@ export function totalsPerAsset(lines: readonly SummaryLine[]): SummaryLine[] {
   if (!Array.isArray(lines)) {
     throw new ExportError('INVALID_ROW', 'lines must be an array');
   }
-  const m = new Map<string, SummaryLine>();
-  for (let i = 0; i < lines.length; i++) {
-    let raw: SummaryLine;
-    try {
-      raw = lines[i] as SummaryLine;
-    } catch {
-      throw new ExportError('INVALID_ROW', 'summary line access failed', i + 1);
-    }
-    const l = snapshotSummaryLine(raw, i + 1);
-    const p = m.get(l.asset);
-    if (p === undefined) {
-      m.set(l.asset, {
+  let len: number;
+  try {
+    len = lines.length;
+  } catch {
+    throw new ExportError('INVALID_ROW', 'lines must be an array');
+  }
+  const m = Object.create(null) as Record<string, SummaryLine>;
+  for (let i = 0; i < len; i++) {
+    const raw = readOwnSlot(lines, i, 'INVALID_ROW', 'summary line access failed', i + 1);
+    const l = snapshotSummaryLine(raw as SummaryLine, i + 1);
+    if (!Object.hasOwn(m, l.asset)) {
+      m[l.asset] = {
         period: 'TOTAL',
         asset: l.asset,
         decimals: l.decimals,
@@ -247,27 +235,32 @@ export function totalsPerAsset(lines: readonly SummaryLine[]): SummaryLine[] {
         sent: l.sent,
         fees: l.fees,
         net: l.net,
-      });
+      };
       continue;
     }
+    const p = m[l.asset]!;
     if (p.decimals !== l.decimals) {
       throw new ExportError('SUMMARY_MISMATCH', 'same asset appears with different decimals', i + 1);
+    }
+    const count = p.count + l.count;
+    if (!Number.isSafeInteger(count)) {
+      throw new ExportError('INVALID_ROW', 'count exceeds safe integer range', i + 1);
     }
     const received = p.received + l.received;
     const sent = p.sent + l.sent;
     const fees = p.fees + l.fees;
-    m.set(l.asset, {
+    m[l.asset] = {
       period: 'TOTAL',
       asset: p.asset,
       decimals: p.decimals,
-      count: p.count + l.count,
+      count,
       received,
       sent,
       fees,
       net: received - sent - fees,
-    });
+    };
   }
-  return [...m.values()].sort((a, b) => cmp(a.asset, b.asset));
+  return Object.values(m).sort((a, b) => cmp(a.asset, b.asset));
 }
 
 const SUMMARY_HEADERS = ['period', 'asset', 'decimals', 'count', 'received', 'sent', 'fees', 'net'] as const;
@@ -280,28 +273,36 @@ export function summaryToCsv(lines: readonly SummaryLine[], options: ExportOptio
   if (!Array.isArray(lines)) {
     throw new ExportError('INVALID_ROW', 'lines must be an array');
   }
-  const w = new ChunkWriter(options);
-  let policyRaw: unknown;
-  let trimRaw: unknown;
+  let len: number;
   try {
-    policyRaw = options.invalidText;
-    trimRaw = options.trimZeros;
+    len = lines.length;
   } catch {
-    throw new ExportError('INVALID_OPTION', 'invalid export options');
+    throw new ExportError('INVALID_ROW', 'lines must be an array');
   }
+  assertPlainObject(options, 'INVALID_OPTION', 'options must be an object');
+  const policyRaw = readOwn(options, 'invalidText', 'INVALID_OPTION', 'invalid export options');
+  const trimRaw = readOwn(options, 'trimZeros', 'INVALID_OPTION', 'invalid export options');
+  const maxRowsRaw = readOwn(options, 'maxRows', 'INVALID_OPTION', 'invalid export options');
+  const maxBytesRaw = readOwn(options, 'maxBytes', 'INVALID_OPTION', 'invalid export options');
+  const chunkCharsRaw = readOwn(options, 'chunkChars', 'INVALID_OPTION', 'invalid export options');
+  const bomRaw = readOwn(options, 'bom', 'INVALID_OPTION', 'invalid export options');
+  const eolRaw = readOwn(options, 'eol', 'INVALID_OPTION', 'invalid export options');
+
+  const w = new ChunkWriter({
+    ...(maxRowsRaw !== undefined ? { maxRows: maxRowsRaw as number } : {}),
+    ...(maxBytesRaw !== undefined ? { maxBytes: maxBytesRaw as number } : {}),
+    ...(chunkCharsRaw !== undefined ? { chunkChars: chunkCharsRaw as number } : {}),
+    ...(bomRaw !== undefined ? { bom: bomRaw as boolean } : {}),
+    ...(eolRaw !== undefined ? { eol: eolRaw as 'crlf' | 'lf' } : {}),
+  });
   const policy = validateInvalidTextPolicy(policyRaw);
   const trim = validateOptionalBoolean(trimRaw, 'trimZeros');
   let out = w.header([...SUMMARY_HEADERS]) ?? '';
   let n = 1;
-  for (let i = 0; i < lines.length; i++) {
+  for (let i = 0; i < len; i++) {
     n++;
-    let raw: SummaryLine;
-    try {
-      raw = lines[i] as SummaryLine;
-    } catch {
-      throw new ExportError('INVALID_ROW', 'summary line access failed', i + 1);
-    }
-    const l = snapshotSummaryLine(raw, i + 1);
+    const raw = readOwnSlot(lines, i, 'INVALID_ROW', 'summary line access failed', i + 1);
+    const l = snapshotSummaryLine(raw as SummaryLine, i + 1);
     const f = [
       neutralizeFormula(cleanText(l.period, policy, n, 1)),
       neutralizeFormula(cleanText(l.asset, policy, n, 2)),

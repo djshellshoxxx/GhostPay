@@ -434,3 +434,256 @@ describe('summary hardening', () => {
   });
 });
 
+describe('review follow-ups: plain objects, prototype immunity, Map intrinsics, TOCTOU, overflow & -0', () => {
+  it('rejects non-plain objects (Date, Map, Set, RegExp, boxed primitives, class instances)', () => {
+    class CustomObj {
+      id = '1';
+      period = 'all' as const;
+      maxBytes = 100;
+    }
+    const nonPlain: readonly unknown[] = [
+      new Date(),
+      new Map(),
+      new Set(),
+      /re/,
+      new String('a'),
+      new Number(1),
+      new Boolean(true),
+      new CustomObj(),
+    ];
+    for (const bad of nonPlain) {
+      expect(errorCode(() => validateRow(bad as never, 1))).toBe('INVALID_ROW');
+      expect(errorCode(() => resolveColumns([bad as never]))).toBe('INVALID_OPTION');
+      expect(errorCode(() => new ChunkWriter(bad as never))).toBe('INVALID_OPTION');
+      expect(errorCode(() => exportCsv([], bad as never))).toBe('INVALID_OPTION');
+      expect(errorCode(() => parseCsv('a', bad as never))).toBe('INVALID_OPTION');
+      expect(errorCode(() => parseLedgerCsv('id\r\n', bad as never))).toBe('INVALID_OPTION');
+      expect(errorCode(() => summarize([], bad as never))).toBe('INVALID_OPTION');
+      expect(errorCode(() => totalsPerAsset([bad as never]))).toBe('INVALID_ROW');
+      expect(errorCode(() => summaryToCsv([bad as never]))).toBe('INVALID_ROW');
+      expect(errorCode(() => summaryToCsv([], bad as never))).toBe('INVALID_OPTION');
+    }
+  });
+
+  it('ignores Object.prototype and Array.prototype pollution across options, rows, columns, and sparse checks', () => {
+    const protoBackup: Array<[object, string, PropertyDescriptor | undefined]> = [];
+    const setProto = (target: object, key: string, value: unknown): void => {
+      protoBackup.push([target, key, Object.getOwnPropertyDescriptor(target, key)]);
+      Object.defineProperty(target, key, { value, configurable: true, writable: true });
+    };
+    try {
+      setProto(Object.prototype, 'invalidText', 'replace');
+      setProto(Object.prototype, 'bom', true);
+      setProto(Object.prototype, 'unneutralize', false);
+      setProto(Object.prototype, 'rejectDuplicateIds', false);
+      setProto(Object.prototype, 'header', 'evil_header');
+      setProto(Object.prototype, 'status', 'confirmed');
+      setProto(Array.prototype, '1', 'memo');
+
+      // invalidText from Object.prototype must NOT override default 'throw'
+      expect(errorCode(() => exportCsv([row({ memo: 'a\u0000b' })]))).toBe('INVALID_TEXT');
+      expect(errorCode(() => summaryToCsv([
+        { period: '2024', asset: 'A\u0000', decimals: 0, count: 1, received: 0n, sent: 0n, fees: 0n, net: 0n },
+      ]))).toBe('INVALID_TEXT');
+
+      // bom from Object.prototype must NOT leak BOM
+      expect(exportCsv([], { columns: ['id'] })).toBe('id\r\n');
+
+      // unneutralize and rejectDuplicateIds from Object.prototype must NOT alter defaults
+      const dupCsv = exportCsv([row({ id: '=dup' }), row({ id: '=dup' })]);
+      expect(errorCode(() => parseLedgerCsv(dupCsv))).toBe('PARSE_DUPLICATE');
+      const oneCsv = exportCsv([row({ id: '=x', memo: '=y' })]);
+      expect(parseLedgerCsv(oneCsv)[0]?.memo).toBe('=y');
+
+      // header from Object.prototype must NOT satisfy missing header
+      expect(errorCode(() => resolveColumns([{ key: 'id' } as unknown as ColumnSpec]))).toBe('INVALID_OPTION');
+
+      // status from Object.prototype must NOT satisfy missing status
+      const noStatus = { ...row() } as Record<string, unknown>;
+      delete noStatus['status'];
+      expect(errorCode(() => validateRow(noStatus as unknown as LedgerRow, 1))).toBe('INVALID_ROW');
+
+      // Array.prototype[1] must NOT fill sparse holes
+      const sparseCols = new Array<ColumnSpec>(2);
+      sparseCols[0] = 'id';
+      expect(errorCode(() => resolveColumns(sparseCols))).toBe('INVALID_OPTION');
+
+      const sparseRows = new Array<string[]>(2);
+      sparseRows[0] = ['a'];
+      expect(errorCode(() => assertRectangular(sparseRows))).toBe('PARSE_RAGGED');
+
+      const sparseLines = new Array<SummaryLine>(2);
+      sparseLines[0] = { period: '2024', asset: 'USDC', decimals: 6, count: 1, received: 0n, sent: 0n, fees: 0n, net: 0n };
+      expect(errorCode(() => totalsPerAsset(sparseLines))).toBe('INVALID_ROW');
+      expect(errorCode(() => summaryToCsv(sparseLines))).toBe('INVALID_ROW');
+
+      const w = new ChunkWriter({});
+      w.header(['a', 'b']);
+      const sparseFields = new Array<string>(2);
+      sparseFields[0] = 'x';
+      expect(errorCode(() => w.row(sparseFields))).toBe('INVALID_TEXT');
+    } finally {
+      for (const [target, key, desc] of protoBackup.reverse()) {
+        if (desc === undefined) {
+          delete (target as Record<string, unknown>)[key];
+        } else {
+          Object.defineProperty(target, key, desc);
+        }
+      }
+    }
+  });
+
+  it('rejects fake assetDecimals objects and resists Map/Set prototype tampering', () => {
+    const columns = ['id', 'timestamp', 'asset', 'amount', 'direction'] as const;
+    const csv = exportCsv([row({ id: '__proto__', asset: 'toString' })], { columns });
+
+    const fakeMap = {
+      get: () => 6,
+      forEach: (cb: (v: number, k: string) => void) => cb(6, 'toString'),
+    };
+    expect(errorCode(() => parseLedgerCsv(csv, { columns, assetDecimals: fakeMap as never }))).toBe('INVALID_OPTION');
+
+    const realMap = new Map<string, number>([['toString', 6]]);
+    // Tamper Map.prototype & Set.prototype temporarily to verify import uses intrinsics / null-proto tables
+    const mapEntriesDesc = Object.getOwnPropertyDescriptor(Map.prototype, 'entries');
+    const mapGetDesc = Object.getOwnPropertyDescriptor(Map.prototype, 'get');
+    const setHasDesc = Object.getOwnPropertyDescriptor(Set.prototype, 'has');
+    try {
+      Object.defineProperty(Map.prototype, 'entries', {
+        value: () => {
+          throw new Error('tampered entries');
+        },
+        configurable: true,
+      });
+      Object.defineProperty(Map.prototype, 'get', {
+        value: () => {
+          throw new Error('tampered get');
+        },
+        configurable: true,
+      });
+      Object.defineProperty(Set.prototype, 'has', {
+        value: () => {
+          throw new Error('tampered has');
+        },
+        configurable: true,
+      });
+      const back = parseLedgerCsv(csv, { columns, assetDecimals: realMap });
+      expect(back).toHaveLength(1);
+      expect(back[0]?.id).toBe('__proto__');
+      expect(back[0]?.asset).toBe('toString');
+    } finally {
+      if (mapEntriesDesc) Object.defineProperty(Map.prototype, 'entries', mapEntriesDesc);
+      if (mapGetDesc) Object.defineProperty(Map.prototype, 'get', mapGetDesc);
+      if (setHasDesc) Object.defineProperty(Set.prototype, 'has', setHasDesc);
+    }
+  });
+
+  it('ChunkWriter snapshots fields once, LedgerEncoder reads options once, and iterators/assertRectangular trap throwing getters', () => {
+    // 1. ChunkWriter fields[0] TOCTOU
+    const w = new ChunkWriter({ eol: 'lf' });
+    w.header(['h']);
+    let reads = 0;
+    const fields = [''] as string[];
+    Object.defineProperty(fields, 0, {
+      get() {
+        reads++;
+        return reads === 1 ? '' : '=EVIL';
+      },
+    });
+    w.row(fields);
+    expect(reads).toBe(1);
+    expect(w.flush()).toBe('h\n""\n');
+
+    // 2. LedgerEncoder double-read of options
+    let maxRowsReads = 0;
+    const opts = {
+      get maxRows() {
+        maxRowsReads++;
+        if (maxRowsReads > 1) throw new Error('second read');
+        return 10;
+      },
+    };
+    expect(exportCsv([], opts)).toBe('id,timestamp,direction,chain,asset,decimals,amount,fee,counterparty,tx_hash,memo,status\r\n');
+    expect(maxRowsReads).toBe(1);
+
+    // 3. Throwing [Symbol.iterator] / [Symbol.asyncIterator]
+    const badSync = {
+      get [Symbol.iterator]() {
+        throw new Error('boom');
+      },
+    };
+    const badAsync = {
+      get [Symbol.asyncIterator]() {
+        throw new Error('boom');
+      },
+    };
+    expect(errorCode(() => exportCsv(badSync as never))).toBe('INVALID_OPTION');
+    expect(errorCode(() => csvChunks(badSync as never))).toBe('INVALID_OPTION');
+    expect(errorCode(() => csvChunksAsync(badAsync as never))).toBe('INVALID_OPTION');
+    expect(errorCode(() => summarize(badSync as never, { period: 'all' }))).toBe('INVALID_OPTION');
+
+    // 4. assertRectangular throwing Proxy length / slot getters + Proxy getPrototypeOf trap
+    const badRowsLen = new Proxy([] as string[][], {
+      get(_target, prop) {
+        if (prop === 'length') throw new Error('boom');
+        return undefined;
+      },
+    });
+    expect(errorCode(() => assertRectangular(badRowsLen))).toBe('PARSE_RAGGED');
+    const badInner = new Proxy([] as string[], {
+      get(_target, prop) {
+        if (prop === 'length') throw new Error('boom');
+        return undefined;
+      },
+    });
+    expect(errorCode(() => assertRectangular([badInner]))).toBe('PARSE_RAGGED');
+    const badSlotProxy = new Proxy([['a']] as string[][], {
+      getOwnPropertyDescriptor(_target, prop) {
+        if (prop === '0') throw new Error('slot trap');
+        return undefined;
+      },
+    });
+    expect(errorCode(() => assertRectangular(badSlotProxy))).toBe('PARSE_RAGGED');
+    const badProtoProxy = new Proxy({}, {
+      getPrototypeOf() {
+        throw new Error('proto trap');
+      },
+    });
+    expect(errorCode(() => validateRow(badProtoProxy as never, 1))).toBe('INVALID_ROW');
+    expect(errorCode(() => exportCsv([], badProtoProxy as never))).toBe('INVALID_OPTION');
+  });
+
+  it('rejects safe-integer count overflow in totalsPerAsset and normalizes -0 decimals', () => {
+    const l1: SummaryLine = {
+      period: '2024-01',
+      asset: 'USDC',
+      decimals: 6,
+      count: Number.MAX_SAFE_INTEGER,
+      received: 0n,
+      sent: 0n,
+      fees: 0n,
+      net: 0n,
+    };
+    const l2: SummaryLine = {
+      period: '2024-02',
+      asset: 'USDC',
+      decimals: 6,
+      count: 1,
+      received: 0n,
+      sent: 0n,
+      fees: 0n,
+      net: 0n,
+    };
+    expect(errorCode(() => totalsPerAsset([l1, l2]))).toBe('INVALID_ROW');
+
+    const negZeroRow = row({ decimals: -0 });
+    const summaryLines = summarize([negZeroRow], { period: 'all' });
+    expect(Object.is(summaryLines[0]?.decimals, 0)).toBe(true);
+    const totals = totalsPerAsset([
+      { period: '2024', asset: 'USDC', decimals: -0, count: 1, received: 0n, sent: 0n, fees: 0n, net: 0n },
+    ]);
+    expect(Object.is(totals[0]?.decimals, 0)).toBe(true);
+  });
+});
+
+

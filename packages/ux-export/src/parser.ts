@@ -1,4 +1,5 @@
 import { ExportError } from './errors.js';
+import { assertPlainObject, readOwn, readOwnSlot } from './guards.js';
 import { indexOfInvalidText, utf8Length } from './text.js';
 
 /** Hard limits for untrusted CSV input. */
@@ -42,21 +43,11 @@ function lim(v: number | undefined, def: number, name: string): number {
  * evaluation or un-neutralising happens here.
  */
 export function parseCsv(text: string, limits: ParseLimits = {}): string[][] {
-  if (typeof limits !== 'object' || limits === null || Array.isArray(limits)) {
-    throw new ExportError('INVALID_OPTION', 'limits must be an object');
-  }
-  let maxBytesRaw: unknown;
-  let maxRowsRaw: unknown;
-  let maxFieldsRaw: unknown;
-  let maxFieldCharsRaw: unknown;
-  try {
-    maxBytesRaw = limits.maxBytes;
-    maxRowsRaw = limits.maxRows;
-    maxFieldsRaw = limits.maxFields;
-    maxFieldCharsRaw = limits.maxFieldChars;
-  } catch {
-    throw new ExportError('INVALID_OPTION', 'invalid parse limits');
-  }
+  assertPlainObject(limits, 'INVALID_OPTION', 'limits must be an object');
+  const maxBytesRaw = readOwn(limits, 'maxBytes', 'INVALID_OPTION', 'invalid parse limits');
+  const maxRowsRaw = readOwn(limits, 'maxRows', 'INVALID_OPTION', 'invalid parse limits');
+  const maxFieldsRaw = readOwn(limits, 'maxFields', 'INVALID_OPTION', 'invalid parse limits');
+  const maxFieldCharsRaw = readOwn(limits, 'maxFieldChars', 'INVALID_OPTION', 'invalid parse limits');
   const maxBytes = lim(maxBytesRaw as number | undefined, PARSE_DEFAULTS.maxBytes, 'maxBytes');
   const maxRows = lim(maxRowsRaw as number | undefined, PARSE_DEFAULTS.maxRows, 'maxRows');
   const maxFields = lim(maxFieldsRaw as number | undefined, PARSE_DEFAULTS.maxFields, 'maxFields');
@@ -151,15 +142,35 @@ export function assertRectangular(rows: readonly (readonly string[])[]): void {
     throw new ExportError('PARSE_RAGGED', 'rows must be an array');
   }
   const list: readonly unknown[] = rows;
-  if (list.length === 0) return;
-  const first = list[0];
+  let len: number;
+  try {
+    len = list.length;
+  } catch {
+    throw new ExportError('PARSE_RAGGED', 'rows must be an array');
+  }
+  if (len === 0) return;
+  const first = readOwnSlot(list, 0, 'PARSE_RAGGED', 'record must be an array', 1);
   if (!Array.isArray(first)) {
     throw new ExportError('PARSE_RAGGED', 'record must be an array', 1);
   }
-  const w = first.length;
-  for (let idx = 0; idx < list.length; idx++) {
-    const r = list[idx];
-    if (!Array.isArray(r) || r.length !== w) {
+  let w: number;
+  try {
+    w = first.length;
+  } catch {
+    throw new ExportError('PARSE_RAGGED', 'record must be an array', 1);
+  }
+  for (let idx = 0; idx < len; idx++) {
+    const r = readOwnSlot(list, idx, 'PARSE_RAGGED', 'record has a different field count than the header', idx + 1);
+    if (!Array.isArray(r)) {
+      throw new ExportError('PARSE_RAGGED', 'record has a different field count than the header', idx + 1);
+    }
+    let rLen: number;
+    try {
+      rLen = r.length;
+    } catch {
+      throw new ExportError('PARSE_RAGGED', 'record has a different field count than the header', idx + 1);
+    }
+    if (rLen !== w) {
       throw new ExportError('PARSE_RAGGED', 'record has a different field count than the header', idx + 1);
     }
   }

@@ -1,5 +1,6 @@
 import { ExportError } from './errors.js';
 import { MAX_AMOUNT, assertDecimals } from './amount.js';
+import { assertPlainObject, readOwn, readOwnSlot } from './guards.js';
 import { assertTimestamp } from './time.js';
 
 /** Settlement status of a ledger row. */
@@ -94,37 +95,41 @@ export interface ResolvedColumn {
 
 /** Validates a column list: known keys, no duplicate keys or headers, non-empty. */
 export function resolveColumns(specs: readonly ColumnSpec[]): ResolvedColumn[] {
-  if (!Array.isArray(specs) || specs.length === 0 || specs.length > ALL_COLUMNS.length) {
+  if (!Array.isArray(specs)) {
     throw new ExportError('INVALID_OPTION', 'columns must contain 1..13 entries');
   }
-  const keys = new Set<string>();
-  const headers = new Set<string>();
+  let len: number;
+  try {
+    len = specs.length;
+  } catch {
+    throw new ExportError('INVALID_OPTION', 'columns must contain 1..13 entries');
+  }
+  if (len === 0 || len > ALL_COLUMNS.length) {
+    throw new ExportError('INVALID_OPTION', 'columns must contain 1..13 entries');
+  }
+  const keys = Object.create(null) as Record<string, true>;
+  const headers = Object.create(null) as Record<string, true>;
   const out: ResolvedColumn[] = [];
-  for (let i = 0; i < specs.length; i++) {
-    let s: unknown;
-    try {
-      s = specs[i];
-    } catch {
-      throw new ExportError('INVALID_OPTION', 'invalid column descriptor');
-    }
-    if (typeof s !== 'string' && (typeof s !== 'object' || s === null || Array.isArray(s)))
-      throw new ExportError('INVALID_OPTION', 'invalid column descriptor');
+  for (let i = 0; i < len; i++) {
+    const s = readOwnSlot(specs, i, 'INVALID_OPTION', 'invalid column descriptor');
     let key: unknown;
     let header: unknown;
-    try {
-      const d = s as string | { readonly key?: unknown; readonly header?: unknown };
-      key = typeof d === 'string' ? d : d.key;
-      header = typeof d === 'string' ? d : d.header;
-    } catch {
-      throw new ExportError('INVALID_OPTION', 'invalid column descriptor');
+    if (typeof s === 'string') {
+      key = s;
+      header = s;
+    } else {
+      assertPlainObject(s, 'INVALID_OPTION', 'invalid column descriptor');
+      key = readOwn(s, 'key', 'INVALID_OPTION', 'invalid column descriptor');
+      header = readOwn(s, 'header', 'INVALID_OPTION', 'invalid column descriptor');
     }
     if (typeof key !== 'string' || !(ALL_COLUMNS as readonly string[]).includes(key))
       throw new ExportError('INVALID_OPTION', 'unknown column key');
     if (typeof header !== 'string' || header.length === 0 || header.length > 64)
       throw new ExportError('INVALID_OPTION', 'header must be 1..64 chars');
-    if (keys.has(key) || headers.has(header)) throw new ExportError('INVALID_OPTION', 'duplicate column');
-    keys.add(key);
-    headers.add(header);
+    if (Object.hasOwn(keys, key) || Object.hasOwn(headers, header))
+      throw new ExportError('INVALID_OPTION', 'duplicate column');
+    keys[key] = true;
+    headers[header] = true;
     out.push({ key: key as ColumnKey, header });
   }
   return out;
@@ -145,37 +150,20 @@ export function snapshotRow(r: LedgerRow, index: number): LedgerRow {
   const bad = (m: string): never => {
     throw new ExportError('INVALID_ROW', m, index);
   };
-  if (typeof r !== 'object' || r === null || Array.isArray(r)) {
-    bad('row must be an object');
-  }
-  let id: unknown;
-  let timestampMs: unknown;
-  let direction: unknown;
-  let chain: unknown;
-  let asset: unknown;
-  let decimals: unknown;
-  let amount: unknown;
-  let fee: unknown;
-  let counterparty: unknown;
-  let txHash: unknown;
-  let memo: unknown;
-  let status: unknown;
-  try {
-    id = r.id;
-    timestampMs = r.timestampMs;
-    direction = r.direction;
-    chain = r.chain;
-    asset = r.asset;
-    decimals = r.decimals;
-    amount = r.amount;
-    fee = r.fee;
-    counterparty = r.counterparty;
-    txHash = r.txHash;
-    memo = r.memo;
-    status = r.status;
-  } catch {
-    bad('row property access failed');
-  }
+  assertPlainObject(r, 'INVALID_ROW', 'row must be an object', index);
+  const id = readOwn(r, 'id', 'INVALID_ROW', 'row property access failed', index);
+  const timestampMs = readOwn(r, 'timestampMs', 'INVALID_ROW', 'row property access failed', index);
+  const direction = readOwn(r, 'direction', 'INVALID_ROW', 'row property access failed', index);
+  const chain = readOwn(r, 'chain', 'INVALID_ROW', 'row property access failed', index);
+  const asset = readOwn(r, 'asset', 'INVALID_ROW', 'row property access failed', index);
+  const decimals = readOwn(r, 'decimals', 'INVALID_ROW', 'row property access failed', index);
+  const amount = readOwn(r, 'amount', 'INVALID_ROW', 'row property access failed', index);
+  const fee = readOwn(r, 'fee', 'INVALID_ROW', 'row property access failed', index);
+  const counterparty = readOwn(r, 'counterparty', 'INVALID_ROW', 'row property access failed', index);
+  const txHash = readOwn(r, 'txHash', 'INVALID_ROW', 'row property access failed', index);
+  const memo = readOwn(r, 'memo', 'INVALID_ROW', 'row property access failed', index);
+  const status = readOwn(r, 'status', 'INVALID_ROW', 'row property access failed', index);
+
   if (typeof id !== 'string') bad('field id must be a string');
   if (typeof chain !== 'string') bad('field chain must be a string');
   if (typeof asset !== 'string') bad('field asset must be a string');
@@ -197,13 +185,14 @@ export function snapshotRow(r: LedgerRow, index: number): LedgerRow {
     bad('invalid decimals or timestamp');
   }
   const ts = timestampMs as number;
+  const dec = decimals as number;
   return {
     id: idStr,
     timestampMs: ts === 0 ? 0 : ts,
     direction: direction as LedgerDirection,
     chain: chain as string,
     asset: assetStr,
-    decimals: decimals as number,
+    decimals: dec === 0 ? 0 : dec,
     amount: amount as bigint,
     fee: fee as bigint,
     counterparty: counterparty as string,

@@ -1,5 +1,6 @@
 import { formatUnits } from './amount.js';
 import { ExportError } from './errors.js';
+import { assertPlainObject, readOwn, readOwnSlot } from './guards.js';
 import { cleanText, neutralizeFormula, quoteField, utf8Length, type InvalidTextPolicy } from './text.js';
 import { assertDateFormat, formatTimestamp, type DateFormat } from './time.js';
 import {
@@ -46,12 +47,6 @@ function posInt(v: unknown, def: number, name: string): number {
   return n;
 }
 
-function assertOptionsObject(o: unknown): asserts o is Record<string, unknown> {
-  if (typeof o !== 'object' || o === null || Array.isArray(o)) {
-    throw new ExportError('INVALID_OPTION', 'options must be an object');
-  }
-}
-
 export function validateInvalidTextPolicy(v: unknown): InvalidTextPolicy {
   const p = v === undefined ? 'throw' : v;
   if (p !== 'throw' && p !== 'replace') {
@@ -66,6 +61,53 @@ export function validateOptionalBoolean(v: unknown, name: string): boolean {
     throw new ExportError('INVALID_OPTION', `${name} must be a boolean`);
   }
   return v;
+}
+
+function snapshotFields(
+  fields: unknown,
+  expectedCount: number | undefined,
+  lengthErrorCode: 'INVALID_OPTION' | 'INVALID_ROW',
+  rowNo?: number,
+): string[] {
+  if (!Array.isArray(fields)) {
+    throw new ExportError(
+      lengthErrorCode,
+      expectedCount === undefined
+        ? 'header must contain at least one field'
+        : 'record has a different field count than the header',
+      rowNo,
+    );
+  }
+  let len: number;
+  try {
+    len = fields.length;
+  } catch {
+    throw new ExportError(
+      lengthErrorCode,
+      expectedCount === undefined
+        ? 'header must contain at least one field'
+        : 'record has a different field count than the header',
+      rowNo,
+    );
+  }
+  if (expectedCount === undefined ? len === 0 : len !== expectedCount) {
+    throw new ExportError(
+      lengthErrorCode,
+      expectedCount === undefined
+        ? 'header must contain at least one field'
+        : 'record has a different field count than the header',
+      rowNo,
+    );
+  }
+  const snap: string[] = [];
+  for (let i = 0; i < len; i++) {
+    const v = readOwnSlot(fields, i, 'INVALID_TEXT', 'expected string text', rowNo);
+    if (typeof v !== 'string') {
+      throw new ExportError('INVALID_TEXT', 'expected string text', rowNo, i + 1);
+    }
+    snap.push(v);
+  }
+  return snap;
 }
 
 /**
@@ -89,21 +131,13 @@ export class ChunkWriter {
   private readonly bom: boolean;
 
   constructor(o: Pick<ExportOptions, 'maxRows' | 'maxBytes' | 'chunkChars' | 'bom' | 'eol'>) {
-    assertOptionsObject(o);
-    let maxRowsRaw: unknown;
-    let maxBytesRaw: unknown;
-    let chunkCharsRaw: unknown;
-    let bomRaw: unknown;
-    let eolRaw: unknown;
-    try {
-      maxRowsRaw = o.maxRows;
-      maxBytesRaw = o.maxBytes;
-      chunkCharsRaw = o.chunkChars;
-      bomRaw = o.bom;
-      eolRaw = o.eol;
-    } catch {
-      throw new ExportError('INVALID_OPTION', 'invalid export options');
-    }
+    assertPlainObject(o, 'INVALID_OPTION', 'options must be an object');
+    const maxRowsRaw = readOwn(o, 'maxRows', 'INVALID_OPTION', 'invalid export options');
+    const maxBytesRaw = readOwn(o, 'maxBytes', 'INVALID_OPTION', 'invalid export options');
+    const chunkCharsRaw = readOwn(o, 'chunkChars', 'INVALID_OPTION', 'invalid export options');
+    const bomRaw = readOwn(o, 'bom', 'INVALID_OPTION', 'invalid export options');
+    const eolRaw = readOwn(o, 'eol', 'INVALID_OPTION', 'invalid export options');
+
     this.maxRows = posInt(maxRowsRaw, DEFAULT_MAX_ROWS, 'maxRows');
     this.maxBytes = posInt(maxBytesRaw, DEFAULT_MAX_BYTES, 'maxBytes');
     this.chunkChars = posInt(chunkCharsRaw, DEFAULT_CHUNK_CHARS, 'chunkChars');
@@ -128,14 +162,12 @@ export class ChunkWriter {
   /** Writes the header record (first call only). */
   header(fields: readonly string[]): string | undefined {
     if (this.started) throw new ExportError('INVALID_OPTION', 'header already written');
-    if (!Array.isArray(fields) || fields.length === 0) {
-      throw new ExportError('INVALID_OPTION', 'header must contain at least one field');
-    }
-    const lineText = (this.bom ? '\uFEFF' : '') + this.line(fields);
+    const snap = snapshotFields(fields, undefined, 'INVALID_OPTION');
+    const lineText = (this.bom ? '\uFEFF' : '') + this.line(snap);
     const addBytes = utf8Length(lineText);
     if (this.bytes + addBytes > this.maxBytes) throw new ExportError('LIMIT_BYTES', 'export exceeds maxBytes');
     this.started = true;
-    this.fieldCount = fields.length;
+    this.fieldCount = snap.length;
     this.addChecked(lineText, addBytes);
     return this.take();
   }
@@ -143,11 +175,9 @@ export class ChunkWriter {
   /** Writes one data record; returns a chunk when the buffer is full. */
   row(fields: readonly string[]): string | undefined {
     if (!this.started) throw new ExportError('INVALID_OPTION', 'header must be written first');
-    if (!Array.isArray(fields) || fields.length !== this.fieldCount) {
-      throw new ExportError('INVALID_ROW', 'record has a different field count than the header', this.rows + 2);
-    }
+    const snap = snapshotFields(fields, this.fieldCount, 'INVALID_ROW', this.rows + 2);
     if (this.rows + 1 > this.maxRows) throw new ExportError('LIMIT_ROWS', 'export exceeds maxRows');
-    const lineText = this.line(fields);
+    const lineText = this.line(snap);
     const addBytes = utf8Length(lineText);
     if (this.bytes + addBytes > this.maxBytes) throw new ExportError('LIMIT_BYTES', 'export exceeds maxBytes');
     this.rows++;
@@ -184,21 +214,25 @@ export class LedgerEncoder {
   private n = 0;
 
   constructor(o: ExportOptions = {}) {
-    assertOptionsObject(o);
-    let columnsRaw: unknown;
-    let dateFormatRaw: unknown;
-    let trimRaw: unknown;
-    let policyRaw: unknown;
-    try {
-      columnsRaw = o.columns;
-      dateFormatRaw = o.dateFormat;
-      trimRaw = o.trimZeros;
-      policyRaw = o.invalidText;
-    } catch {
-      throw new ExportError('INVALID_OPTION', 'invalid export options');
-    }
+    assertPlainObject(o, 'INVALID_OPTION', 'options must be an object');
+    const columnsRaw = readOwn(o, 'columns', 'INVALID_OPTION', 'invalid export options');
+    const dateFormatRaw = readOwn(o, 'dateFormat', 'INVALID_OPTION', 'invalid export options');
+    const trimRaw = readOwn(o, 'trimZeros', 'INVALID_OPTION', 'invalid export options');
+    const policyRaw = readOwn(o, 'invalidText', 'INVALID_OPTION', 'invalid export options');
+    const maxRowsRaw = readOwn(o, 'maxRows', 'INVALID_OPTION', 'invalid export options');
+    const maxBytesRaw = readOwn(o, 'maxBytes', 'INVALID_OPTION', 'invalid export options');
+    const chunkCharsRaw = readOwn(o, 'chunkChars', 'INVALID_OPTION', 'invalid export options');
+    const bomRaw = readOwn(o, 'bom', 'INVALID_OPTION', 'invalid export options');
+    const eolRaw = readOwn(o, 'eol', 'INVALID_OPTION', 'invalid export options');
+
     this.columns = resolveColumns((columnsRaw as readonly ColumnSpec[] | undefined) ?? DEFAULT_COLUMNS);
-    this.writer = new ChunkWriter(o);
+    this.writer = new ChunkWriter({
+      ...(maxRowsRaw !== undefined ? { maxRows: maxRowsRaw as number } : {}),
+      ...(maxBytesRaw !== undefined ? { maxBytes: maxBytesRaw as number } : {}),
+      ...(chunkCharsRaw !== undefined ? { chunkChars: chunkCharsRaw as number } : {}),
+      ...(bomRaw !== undefined ? { bom: bomRaw as boolean } : {}),
+      ...(eolRaw !== undefined ? { eol: eolRaw as 'crlf' | 'lf' } : {}),
+    });
     const df = dateFormatRaw === undefined ? 'iso' : dateFormatRaw;
     assertDateFormat(df);
     this.dateFormat = df;
@@ -211,9 +245,15 @@ export class LedgerEncoder {
   }
 
   headerFields(): string[] {
-    const headers = this.columns.map((c, i) => this.text(c.header, 1, i + 1));
-    if (new Set(headers).size !== headers.length) {
-      throw new ExportError('INVALID_OPTION', 'duplicate column');
+    const seen = Object.create(null) as Record<string, true>;
+    const headers: string[] = [];
+    for (let i = 0; i < this.columns.length; i++) {
+      const h = this.text(this.columns[i]!.header, 1, i + 1);
+      if (Object.hasOwn(seen, h)) {
+        throw new ExportError('INVALID_OPTION', 'duplicate column');
+      }
+      seen[h] = true;
+      headers.push(h);
     }
     return headers;
   }
@@ -257,11 +297,16 @@ export class LedgerEncoder {
 }
 
 function assertSyncIterable(rows: unknown): asserts rows is Iterable<LedgerRow> {
-  if (
-    rows === null ||
-    (typeof rows !== 'object' && typeof rows !== 'string') ||
-    typeof (rows as Iterable<LedgerRow>)[Symbol.iterator] !== 'function'
-  ) {
+  if (rows === null || (typeof rows !== 'object' && typeof rows !== 'string')) {
+    throw new ExportError('INVALID_OPTION', 'rows must be iterable');
+  }
+  let iter: unknown;
+  try {
+    iter = (rows as Iterable<LedgerRow>)[Symbol.iterator];
+  } catch {
+    throw new ExportError('INVALID_OPTION', 'rows must be iterable');
+  }
+  if (typeof iter !== 'function') {
     throw new ExportError('INVALID_OPTION', 'rows must be iterable');
   }
 }
@@ -271,7 +316,15 @@ function assertAsyncOrSyncIterable(rows: unknown): asserts rows is AsyncIterable
     throw new ExportError('INVALID_OPTION', 'rows must be iterable');
   }
   const obj = rows as { [Symbol.asyncIterator]?: unknown; [Symbol.iterator]?: unknown };
-  if (typeof obj[Symbol.asyncIterator] !== 'function' && typeof obj[Symbol.iterator] !== 'function') {
+  let asyncIter: unknown;
+  let syncIter: unknown;
+  try {
+    asyncIter = obj[Symbol.asyncIterator];
+    syncIter = obj[Symbol.iterator];
+  } catch {
+    throw new ExportError('INVALID_OPTION', 'rows must be iterable');
+  }
+  if (typeof asyncIter !== 'function' && typeof syncIter !== 'function') {
     throw new ExportError('INVALID_OPTION', 'rows must be iterable');
   }
 }
