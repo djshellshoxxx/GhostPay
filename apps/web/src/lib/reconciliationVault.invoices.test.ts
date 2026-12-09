@@ -448,7 +448,8 @@ describe('encrypted seller receipt archive', () => {
     await expect(vault.archiveReceipt({ ...receipt, amountMinorUnits: '1' })).rejects.toThrow(/valid signed receipt/);
     await expect(vault.archiveReceipt(receiptFor(rec(1), `0x${'1'.repeat(64)}`, 1))).rejects.toThrow(/scope/);
     const template = await vault.exportEncrypted();
-    const filler = Array.from({ length: MAX_ARCHIVED_RECEIPTS }, (_, i) => ({ receipt: { ...receipt, signature: i.toString(16).padStart(128, '0') }, archivedAt: 1 }));
+    // Distinct payments: the archive keeps one receipt per payment, and this checks only the capacity bound.
+    const filler = Array.from({ length: MAX_ARCHIVED_RECEIPTS }, (_, i) => ({ receipt: { ...receipt, txHash: `0x${(i + 0x1000).toString(16).padStart(64, '0')}`, signature: i.toString(16).padStart(128, '0') }, archivedAt: 1 }));
     store.data.set(`${scope.sellerKeyId}:${scope.chainId}`, encryptBody(template, doc({ receipts: filler })));
     await expect(vault.archiveReceipt(receipt)).rejects.toThrow(/At most 500 receipts/);
   });

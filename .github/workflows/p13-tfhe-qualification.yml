@@ -1,0 +1,49 @@
+name: P13 TFHE local qualification (offline)
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/p13-tfhe-qualification.yml'
+      - 'packages/confidential-amounts/qualification/**'
+      - 'packages/confidential-amounts/package.json'
+      - 'package-lock.json'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: p13-tfhe-qual-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tfhe-offline-qualification:
+    name: Offline TFHE qualification (Node + Chromium)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-node-libs
+      - name: Run qualification unit, functional, fuzz, stress, and security tests
+        run: node --test packages/confidential-amounts/qualification/*.test.mjs packages/confidential-amounts/qualification/browser-artifacts/verify.test.mjs
+      - name: Run offline browser-artifacts provenance verification
+        run: npm run qualify:browser-artifacts -w @ghostpay/confidential-amounts
+      - name: Install Playwright Chromium browser for real WASM verification
+        run: ./node_modules/.bin/playwright install --with-deps chromium
+      - name: Run bounded offline real TFHE qualification (Node + Chromium)
+        run: node packages/confidential-amounts/qualification/tfhe-local.mjs "${{ runner.temp }}/p13-tfhe-ci" --runs 1 --crs-bits 64 --browsers chromium --require-clean
+      - name: Verify qualification receipt schema, integrity digest, and provenance
+        run: node packages/confidential-amounts/qualification/tfhe-verify.mjs "${{ runner.temp }}/p13-tfhe-ci/tfhe-local.json" --require-clean --check-repo --require-browsers chromium
+      - name: Upload sanitized qualification receipts
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: p13-tfhe-qualification-evidence
+          retention-days: 14
+          if-no-files-found: warn
+          path: |
+            ${{ runner.temp }}/p13-tfhe-ci/tfhe-local.json
+            ${{ runner.temp }}/p13-tfhe-ci/tfhe-summary.json
+            ${{ runner.temp }}/p13-tfhe-ci/tfhe-summary.md
