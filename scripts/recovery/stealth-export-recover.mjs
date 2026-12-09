@@ -608,6 +608,8 @@ export async function decryptSellerKeystore(text, passphrase) {
  * Returns `privateKey` (caller wipes) only when the announcement belongs to this pair.
  */
 export function deriveFromAnnouncement({ spendingKey, viewingKey }, announcement) {
+  if (!(spendingKey instanceof Uint8Array) || spendingKey.byteLength !== 32 || !inRange(spendingKey)) fail('invalidFile');
+  if (!(viewingKey instanceof Uint8Array) || viewingKey.byteLength !== 32 || !inRange(viewingKey)) fail('invalidFile');
   if (typeof announcement !== 'object' || announcement === null || Array.isArray(announcement)) fail('invalidAnnouncement');
   const scheme = announcement.schemeId;
   if (scheme !== undefined && String(scheme) !== '1') fail('unsupportedScheme');
@@ -786,27 +788,46 @@ function readBounded(path, max) {
 function announcementsFrom(values) {
   const out = [];
   for (const v of values) {
+    if (typeof v !== 'string') fail('invalidAnnouncement');
+    let raw;
+    if (v.startsWith('@')) {
+      raw = readBounded(v.slice(1), LIMITS.keypairFileBytes);
+    } else {
+      if (v.length > LIMITS.keypairFileBytes) fail('tooLarge');
+      raw = v;
+    }
     let parsed;
     try {
-      parsed = JSON.parse(v.startsWith('@') ? readBounded(v.slice(1), LIMITS.publicRecordBytes) : v);
-    } catch (error) {
-      if (error instanceof RecoveryError) throw error;
+      if (!ASCII.test(raw)) throw new UsageError('--scan-announcement is not valid JSON');
+      parsed = parseStrictJson(raw);
+    } catch {
       throw new UsageError('--scan-announcement is not valid JSON');
     }
     // Accepts a bare announcement, a public record, or an object wrapping an announcement (as in the vectors).
-    for (const item of Array.isArray(parsed) ? parsed : [parsed]) out.push(item?.ephemeralPublicKey === undefined && item?.announcement?.ephemeralPublicKey !== undefined ? item.announcement : item);
+    for (const item of Array.isArray(parsed) ? parsed : [parsed]) {
+      if (out.length >= LIMITS.maxPayments) fail('tooLarge');
+      out.push(item?.ephemeralPublicKey === undefined && item?.announcement?.ephemeralPublicKey !== undefined ? item.announcement : item);
+    }
   }
   return out;
 }
+
+export const MAX_PASSPHRASE_BYTES = 4096;
 
 /** Passphrase from stdin (one trailing newline removed) or a raw-mode terminal prompt that echoes nothing. */
 async function readPassphrase(stdin, stderr) {
   if (!stdin.isTTY) {
     const chunks = [];
     let all;
+    let totalBytes = 0;
     try {
-      for await (const c of stdin) chunks.push(c);
-      all = Buffer.concat(chunks);
+      for await (const c of stdin) {
+        const buf = Buffer.isBuffer(c) ? c : Buffer.from(String(c), 'utf8');
+        chunks.push(buf);
+        totalBytes += buf.byteLength;
+        if (totalBytes > MAX_PASSPHRASE_BYTES) throw new UsageError('passphrase too long');
+      }
+      all = Buffer.concat(chunks, totalBytes);
       const text = all.toString('utf8').replace(/\r?\n$/, '');
       if (text === '') throw new UsageError('no passphrase on standard input');
       return text;
@@ -838,7 +859,15 @@ async function readPassphrase(stdin, stderr) {
           // Erase a whole code point: slicing one UTF-16 unit would leave half of an emoji in the passphrase. No
           // RegExp here: its legacy static properties would keep the unerased passphrase reachable.
           if (ch === '\u007f' || ch === '\b') pass = pass.slice(0, (pass.codePointAt(pass.length - 2) ?? 0) > 0xffff ? -2 : -1);
-          else pass += ch;
+          else {
+            const nextPass = pass + ch;
+            if (Buffer.byteLength(nextPass, 'utf8') > MAX_PASSPHRASE_BYTES) {
+              stdin.off('data', onData);
+              reject(new UsageError('passphrase too long'));
+              return;
+            }
+            pass = nextPass;
+          }
         }
       };
       stdin.on('data', onData);

@@ -28,15 +28,25 @@ export async function exportArchive(
 ): Promise<ExportedArchive> {
   try {
     if (!vault.unlocked) throw new UserFacingError({ key: 'error.tagArchive.tagsAreLockedUnlockThemFirst' });
+    if (!(viewingKey instanceof Uint8Array) || viewingKey.byteLength !== 32) {
+      throw new UserFacingError({ key: 'error.tagArchive.reAuthenticationFailedThatIsNotTheViewingKeyOf' });
+    }
     const problem = passphraseProblemMessage(passphrase);
     if (problem !== undefined) throw new UserFacingError(problem);
-    if (!(await vault.verifyKey(viewingKey.slice()))) throw new UserFacingError({ key: 'error.tagArchive.reAuthenticationFailedThatIsNotTheViewingKeyOf' });
+    const verifyCopy = viewingKey.slice();
+    let verified: boolean;
+    try {
+      verified = await vault.verifyKey(verifyCopy);
+    } finally {
+      verifyCopy.fill(0);
+    }
+    if (!verified) throw new UserFacingError({ key: 'error.tagArchive.reAuthenticationFailedThatIsNotTheViewingKeyOf' });
     const records = await vault.snapshot();
     const createdAt = (options.now ?? Date.now)();
     const bytes = await encodeArchive({ createdAt, keyVersion: await vault.keyVersion(), records, history: options.history ?? {} }, passphrase, options);
     return { bytes, filename: 'ghostpay-tags.gpa', recordCount: records.length, sha256: bytesToHex(sha256(bytes)) };
   } finally {
-    viewingKey.fill(0);
+    if (viewingKey instanceof Uint8Array) viewingKey.fill(0);
   }
 }
 
@@ -56,6 +66,8 @@ export interface ArchiveImportPreview {
  */
 export async function previewArchiveImport(vault: TagVault, bytes: Uint8Array, passphrase: string, mode: 'merge' | 'replace', signal?: AbortSignal): Promise<ArchiveImportPreview> {
   if (!vault.unlocked) throw new UserFacingError({ key: 'error.tagArchive.tagsAreLockedUnlockThemFirst' });
+  if (mode !== 'merge' && mode !== 'replace') throw new UserFacingError({ key: 'error.tagArchive.invalidFile' });
+  if (signal?.aborted === true) throw new UserFacingError({ key: 'error.tagArchive.importCancelled' });
   const contents = await decodeArchive(bytes, passphrase, signal);
   const tags = await vault.previewImport(contents.records, mode);
   return { tags, keyVersion: contents.keyVersion, createdAt: contents.createdAt, historyChains: Object.keys(contents.history), contents };

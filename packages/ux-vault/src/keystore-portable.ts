@@ -188,6 +188,7 @@ function cheapCharacters(chars: readonly string[]): (number | undefined)[] {
  * repeats) only earn the bits `cheapCharacters` gives them. It rejects the obvious and is shown as an estimate.
  */
 function passphraseStrength(pass: string): PassphraseStrength {
+  if (typeof pass !== 'string') return { score: 0, label: 'too short', bits: 0 };
   // Rate the same characters that derive() uses; compatibility spellings must not
   // disguise common words or inflate the effective length of a backup password.
   pass = pass.normalize('NFKC');
@@ -212,6 +213,7 @@ function passphraseStrength(pass: string): PassphraseStrength {
 
 /** Public diagnostics only: never retain the candidate passphrase in the descriptor. */
 function passphraseProblemMessage(pass: string): MessageDescriptor | undefined {
+  if (typeof pass !== 'string') return { key: 'error.keystore.passphraseShort', values: { minimum: String(MIN_PASSPHRASE) } };
   pass = pass.normalize('NFKC');
   if (Array.from(pass).length < MIN_PASSPHRASE) return { key: 'error.keystore.passphraseShort', values: { minimum: String(MIN_PASSPHRASE) } };
   if (passphraseStrength(pass).score < 2) return { key: 'error.keystore.passphraseWeak' };
@@ -322,6 +324,15 @@ async function encryptKeystore(
   passphrase: string,
   options: KeystoreOptions = {},
 ): Promise<string> {
+  if (
+    typeof secrets !== 'object' ||
+    secrets === null ||
+    !(secrets.spendingKey instanceof Uint8Array) ||
+    !(secrets.viewingKey instanceof Uint8Array) ||
+    !(secrets.signingKey instanceof Uint8Array)
+  ) {
+    throw new UserFacingError({ key: 'error.keystore.invalidKeys' });
+  }
   const problem = passphraseProblemMessage(passphrase);
   if (problem !== undefined) throw new UserFacingError(problem);
   const { r, p } = DEFAULT_SCRYPT;
@@ -394,7 +405,8 @@ function validateKeystoreEnvelope(text: string): KeystoreFile {
   const m = rec(f['meta'], ['metaAddress', 'signer']);
   if (typeof m['metaAddress'] !== 'string' || m['metaAddress'].length !== 141 || typeof m['signer'] !== 'string' || !/^(02|03)[0-9a-f]{64}$/.test(m['signer'])) throw new UserFacingError(BAD);
   try {
-    if (encodeMetaAddress(decodeMetaAddress(m['metaAddress'])) !== m['metaAddress']) throw new Error();
+    const decoded = decodeMetaAddress(m['metaAddress']);
+    if (encodeMetaAddress(decoded) !== m['metaAddress'] || bytesToHex(decoded.spendingPublicKey) === bytesToHex(decoded.viewingPublicKey)) throw new Error();
     parseCompressedPoint(hexToBytes(m['signer']));
   } catch { throw new UserFacingError(BAD); }
   return f as unknown as KeystoreFile;
@@ -403,6 +415,7 @@ function validateKeystoreEnvelope(text: string): KeystoreFile {
 
 /** Strictly parses and decrypts a keystore. Wrong passphrase and tampering are indistinguishable by design. */
 async function decryptKeystore(text: string, passphrase: string): Promise<KeystoreSecrets> {
+  if (typeof passphrase !== 'string') throw new UserFacingError({ key: 'error.keystore.wrongPassphraseOrTheKeystoreWasModified' });
   const f = validateKeystoreEnvelope(text);
   const { N, r, p } = f.kdfParams;
   const salt = hexToBytes(f.kdfParams.salt); const iv = hexToBytes(f.iv); const ct = hexToBytes(f.ciphertext);
