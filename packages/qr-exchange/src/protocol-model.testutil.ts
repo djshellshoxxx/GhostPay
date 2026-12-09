@@ -703,6 +703,65 @@ export function forgedCountText(rng: Rng, t: Template): string {
   }
 }
 
+const isAscii = (s: string): boolean => {
+  for (let i = 0; i < s.length; i++) if (s.charCodeAt(i) > 127) return false;
+  return true;
+};
+
+/**
+ * One deviation from the README grammar in an otherwise valid frame, with a crc that is self-consistent (computed over
+ * the literal text, or over the canonical numbers) so that only the grammar itself can reject it.
+ */
+export function grammarForgedText(rng: Rng, t: Template): string {
+  const p = modelParse(t.frames[rng.int(t.frames.length)]) as ModelFrame;
+  let session = p.session;
+  let idx = String(p.index);
+  let tot = String(p.total);
+  let data = p.data;
+  switch (rng.int(12)) {
+    case 0:
+      session = session.toUpperCase().replace(/[0-9]/g, 'A');
+      break;
+    case 1:
+      session = session.slice(1);
+      break;
+    case 2:
+      session = `${session}0`;
+      break;
+    case 3:
+      session = `g${session.slice(1)}`;
+      break;
+    case 4:
+      idx = rng.pick([`0${idx}`, `00${idx}`, `${idx}.0`, `+${idx}`, ` ${idx}`, `-${idx}`]);
+      break;
+    case 5:
+      tot = rng.pick([`0${tot}`, `+${tot}`, `${tot}.0`, `${tot}e0`, ` ${tot}`, `0x${tot}`]);
+      break;
+    case 6:
+      data = `${data.slice(0, Math.max(0, data.length - 1))}=`;
+      break;
+    case 7:
+      data = `${data.slice(0, Math.max(0, data.length - 1))}+`;
+      break;
+    case 8:
+      data = `${data.slice(0, Math.max(0, data.length - 1))}${rng.pick([' ', '\n', '/', '.', '\u00e9', '\u0000'])}`;
+      break;
+    case 9:
+      data = '';
+      break;
+    case 10:
+      data = 'A'.repeat(rng.range(701, 760));
+      break;
+    default:
+      idx = String(p.total);
+      break;
+  }
+  const canonical = rng.chance(0.5);
+  const src = canonical ? `${session}/${String(p.index)}/${String(p.total)}/${data}` : `${session}/${idx}/${tot}/${data}`;
+  const crc = isAscii(src) ? modelCrc32(src).toString(16).padStart(8, '0') : '00000000';
+  return `GPQ1/${session}/${idx}/${tot}/${crc}/${data}`;
+}
+
 export interface FuzzCaseOptions {
   readonly maxAgeMs: number;
   readonly ops: readonly FuzzOp[];
@@ -738,7 +797,8 @@ export function genCase(rng: Rng, pool: readonly Template[]): FuzzCaseOptions {
     else if (r < 0.7) ops.push({ k: 'add', label: 'corrupt', text: corruptText(rng, main.frames[rng.int(main.frames.length)] as string) });
     else if (r < 0.73) ops.push({ k: 'add', label: 'garbage', text: garbageText(rng) });
     else if (r < 0.75) ops.push({ k: 'add', label: 'nonstring', text: rng.pick<unknown>([null, undefined, 42, {}, [], true, 7n, Symbol('x')]) });
-    else if (r < 0.78) ops.push({ k: 'add', label: 'forgedCount', text: forgedCountText(rng, main) });
+    else if (r < 0.76) ops.push({ k: 'add', label: 'forgedCount', text: forgedCountText(rng, main) });
+    else if (r < 0.79) ops.push({ k: 'add', label: 'grammar', text: grammarForgedText(rng, main) });
     else if (r < 0.83) ops.push({ k: 'reset' });
     else if (r < 0.91) ops.push({ k: 'tick', dt: rng.int(Math.max(1, Math.floor(maxAgeMs / 2)) + 1) });
     else if (r < 0.96) ops.push({ k: 'boundary', delta: rng.pick([-1, 0, 0, 1, 1]) });

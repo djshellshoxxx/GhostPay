@@ -8,41 +8,48 @@ Command per mutant (run in `packages/_mut-B`, fast tier, about 9 s each):
 /home/user/GhostPay/node_modules/.bin/vitest run src/protocol-model.test.ts src/protocol-model.fuzz.test.ts --coverage=false --reporter=verbose
 ```
 
-Baseline on the unmutated copy: `Tests 104 passed (104)` (96 scenario tests + 8 fuzz-file tests).
+Baseline on the unmutated copy: `Tests 107 passed (107)` (99 scenario tests + 8 fuzz-file tests).
 
-Result: 29 mutants, 25 killed, 4 survived. All survivors are equivalent or defense-in-depth (explained per row).
+Result: 34 mutants, 30 killed, 4 survived. All survivors are equivalent or defense-in-depth (explained per row).
+
+Mutant ids are not contiguous (M26, M29, M30, M34, M38 were dropped before running).
 
 | id | mutation | result | failing tests |
 |---|---|---|---|
-| M01 | refresh idle deadline before the conflict check (the #294 defect class) (`assembler.ts`) | KILLED | 5 of 104 |
-| M02 | drop the CRC check in parseChunk (`multipart.ts`) | KILLED | 12 of 104 |
-| M03 | skip the session/total mismatch check entirely (`assembler.ts`) | KILLED | 17 of 104 |
-| M04 | ignore a differing total (only compare session) (`assembler.ts`) | KILLED | 7 of 104 |
-| M05 | skip the SHA-256 session integrity check (`assembler.ts`) | KILLED | 3 of 104 |
-| M06 | expiry boundary off by one (exactly maxAgeMs expires) (`assembler.ts`) | KILLED | 65 of 104 |
-| M07 | expiry boundary off by one (maxAgeMs + 1 still live) (`assembler.ts`) | KILLED | 71 of 104 |
-| M08 | accepted duplicates do not refresh the idle deadline (`assembler.ts`) | KILLED | 2 of 104 |
-| M09 | expired transfer is not discarded (`assembler.ts`) | KILLED | 71 of 104 |
-| M10 | accept non-canonical index decimals (leading zeros) (`multipart.ts`) | KILLED | 1 of 104 |
-| M11 | accept index >= total (`multipart.ts`) | KILLED | 9 of 104 |
-| M12 | reset() does not clear the completed state (`assembler.ts`) | KILLED | 9 of 104 |
-| M13 | skip the canonical base64url check at completion (`assembler.ts`) | survived | 0 of 104 |
-| M14 | skip equal-length / last-not-longer chunk check (`assembler.ts`) | KILLED | 1 of 104 |
-| M15 | silently accept a conflicting body (no CHUNK_CONFLICT) (`assembler.ts`) | KILLED | 9 of 104 |
-| M16 | accept more than 64 chunks (`multipart.ts`) | KILLED | 3 of 104 |
-| M17 | accept decoded payloads larger than 32768 bytes (`assembler.ts`) | KILLED | 1 of 104 |
-| M18 | returned payload aliases internal state (no copy) (`assembler.ts`) | KILLED | 1 of 104 |
-| M19 | a foreign chunk discards the transfer in progress (`assembler.ts`) | KILLED | 17 of 104 |
-| M20 | encoder payload cap off by one (32769 accepted) (`multipart.ts`) | KILLED | 1 of 104 |
-| M21 | missing() non-empty after completion (`assembler.ts`) | survived | 0 of 104 |
-| M22 | CRC no longer covers the total (`multipart.ts`) | KILLED | 90 of 104 |
-| M23 | harmless redundant refresh (EQUIVALENT mutant, must survive) (`assembler.ts`) | survived | 0 of 104 |
-| M24 | decoder ignores spare bits after 2 leftover chars (assembler re-encode check still guards: defense in depth) (`base64url.ts`) | survived | 0 of 104 |
-| M25 | BOTH canonical-base64url guards removed (decoder spare bits + assembler re-encode) (`assembler.ts + base64url.ts`) | KILLED | 2 of 104 |
-| M27 | encoder grows chunk size with floor (65 chunks for 32 KiB) (`multipart.ts`) | KILLED | 3 of 104 |
-| M28 | default chunk size 399 instead of 400 (`multipart.ts`) | KILLED | 3 of 104 |
-| M31 | reject 700-char bodies (off by one) (`multipart.ts`) | KILLED | 6 of 104 |
-| M32 | text length cap one short (737 -> 736) (`multipart.ts`) | KILLED | 4 of 104 |
+| M01 | refresh idle deadline before the conflict check (the #294 defect class) (`assembler.ts`) | KILLED | 5 of 107 |
+| M02 | drop the CRC check in parseChunk (`multipart.ts`) | KILLED | 12 of 107 |
+| M03 | skip the session/total mismatch check entirely (`assembler.ts`) | KILLED | 17 of 107 |
+| M04 | ignore a differing total (only compare session) (`assembler.ts`) | KILLED | 7 of 107 |
+| M05 | skip the SHA-256 session integrity check (`assembler.ts`) | KILLED | 3 of 107 |
+| M06 | expiry boundary off by one (exactly maxAgeMs expires) (`assembler.ts`) | KILLED | 68 of 107 |
+| M07 | expiry boundary off by one (maxAgeMs + 1 still live) (`assembler.ts`) | KILLED | 74 of 107 |
+| M08 | accepted duplicates do not refresh the idle deadline (`assembler.ts`) | KILLED | 2 of 107 |
+| M09 | expired transfer is not discarded (`assembler.ts`) | KILLED | 74 of 107 |
+| M10 | accept non-canonical index decimals (leading zeros) (`multipart.ts`) | KILLED | 3 of 107 |
+| M11 | accept index >= total (`multipart.ts`) | KILLED | 9 of 107 |
+| M12 | reset() does not clear the completed state (`assembler.ts`) | KILLED | 9 of 107 |
+| M13 | skip the canonical base64url check at completion (`assembler.ts`) | survived | 0 of 107 |
+| M14 | skip equal-length / last-not-longer chunk check (`assembler.ts`) | KILLED | 1 of 107 |
+| M15 | silently accept a conflicting body (no CHUNK_CONFLICT) (`assembler.ts`) | KILLED | 9 of 107 |
+| M16 | accept more than 64 chunks (`multipart.ts`) | KILLED | 3 of 107 |
+| M17 | accept decoded payloads larger than 32768 bytes (`assembler.ts`) | KILLED | 1 of 107 |
+| M18 | returned payload aliases internal state (no copy) (`assembler.ts`) | KILLED | 1 of 107 |
+| M19 | a foreign chunk discards the transfer in progress (`assembler.ts`) | KILLED | 17 of 107 |
+| M20 | encoder payload cap off by one (32769 accepted) (`multipart.ts`) | KILLED | 1 of 107 |
+| M21 | missing() non-empty after completion (`assembler.ts`) | survived | 0 of 107 |
+| M22 | CRC no longer covers the total (`multipart.ts`) | KILLED | 93 of 107 |
+| M23 | harmless redundant refresh (EQUIVALENT mutant, must survive) (`assembler.ts`) | survived | 0 of 107 |
+| M24 | decoder ignores spare bits after 2 leftover chars (assembler re-encode check still guards: defense in depth) (`base64url.ts`) | survived | 0 of 107 |
+| M25 | BOTH canonical-base64url guards removed (decoder spare bits + assembler re-encode) (`assembler.ts + base64url.ts`) | KILLED | 2 of 107 |
+| M27 | encoder grows chunk size with floor (65 chunks for 32 KiB) (`multipart.ts`) | KILLED | 3 of 107 |
+| M28 | default chunk size 399 instead of 400 (`multipart.ts`) | KILLED | 3 of 107 |
+| M31 | reject 700-char bodies (off by one) (`multipart.ts`) | KILLED | 6 of 107 |
+| M32 | text length cap one short (737 -> 736) (`multipart.ts`) | KILLED | 4 of 107 |
+| M33 | accept uppercase hex in the session id (`multipart.ts`) | KILLED | 2 of 107 |
+| M35 | accept "=" padding characters in the body (`multipart.ts`) | KILLED | 7 of 107 |
+| M36 | accept "+" (standard base64 alphabet) in the body (`multipart.ts`) | KILLED | 7 of 107 |
+| M37 | reject n = 64 (off by one on the chunk cap) (`multipart.ts`) | KILLED | 7 of 107 |
+| M39 | expiry evaluated before the parse (garbage after the deadline discards the transfer) (`assembler.ts`) | KILLED | 2 of 107 |
 
 ## Failing excerpts
 
@@ -50,7 +57,7 @@ Result: 29 mutants, 25 killed, 4 survived. All survivors are equivalent or defen
 
 Edit: `"    const held = this.#parts[c.index];\n" => "    this.#lastActivity = now;\n    const held = this.#parts[c.index];\n"`
 
-Outcome: `Tests  5 failed | 99 passed (104)`, Test Files  2 failed (2)
+Outcome: `Tests  5 failed | 102 passed (107)`, Test Files  2 failed (2)
 
 - failing: `protocol-model.fuzz.test.ts > state-transition fuzz: real Assembler vs reference model (fast tier) > 2000 seeded random operation sequences, compared after every operation`
 - failing: `protocol-model.test.ts > rejected input never changes state and never extends the idle deadline > held index 0 with another body`
@@ -71,7 +78,7 @@ op #4: add: real error SESSION_EXPIRED / model ok received=2/13 progress=0.15384
 
 Edit: `"  if (crcHex(session, index, total, data) !== crc) throw new QrExchangeError('BAD_CHUNK');\n" => ""`
 
-Outcome: `Tests  12 failed | 92 passed (104)`, Test Files  2 failed (2)
+Outcome: `Tests  12 failed | 95 passed (107)`, Test Files  2 failed (2)
 
 - failing: `protocol-model.fuzz.test.ts > fuzz harness self-check (negative controls at the API boundary) > detects and minimizes the injected fault swallowConflict`
 - failing: `protocol-model.fuzz.test.ts > fuzz harness self-check (negative controls at the API boundary) > detects and minimizes the injected fault missingDropsFirst`
@@ -88,7 +95,7 @@ op #0: add: real ok received=1/1 progress=1 complete=true payload=2B / model err
 
 Edit: `"} else if (c.session !== this.#session || c.total !== this.#total) {" => "} else if (false) {"`
 
-Outcome: `Tests  17 failed | 87 passed (104)`, Test Files  2 failed (2)
+Outcome: `Tests  17 failed | 90 passed (107)`, Test Files  2 failed (2)
 
 - failing: `protocol-model.fuzz.test.ts > fuzz harness self-check (negative controls at the API boundary) > detects and minimizes the injected fault swallowConflict`
 - failing: `protocol-model.fuzz.test.ts > fuzz harness self-check (negative controls at the API boundary) > detects and minimizes the injected fault missingDropsFirst`
@@ -106,25 +113,25 @@ op #1: add: real ok received=2/13 progress=0.15384615384615385 complete=false / 
 
 Edit: `"} else if (c.session !== this.#session || c.total !== this.#total) {" => "} else if (c.session !== this.#session) {"`
 
-Outcome: `Tests  7 failed | 97 passed (104)`, Test Files  2 failed (2)
+Outcome: `Tests  7 failed | 100 passed (107)`, Test Files  2 failed (2)
 
 - failing: `protocol-model.fuzz.test.ts > state-transition fuzz: real Assembler vs reference model (fast tier) > 2000 seeded random operation sequences, compared after every operation`
 - failing: `protocol-model.test.ts > rejected input never changes state and never extends the idle deadline > same session, other total (re-chunked)`
 - failing: `protocol-model.test.ts > rejected input never changes state and never extends the idle deadline > same session, forged total 5 (valid crc)`
 
 ```
-MISMATCH seed=2636928640 case=10 (replay: QR_PROTO_SEED=2636928640 QR_PROTO_CASE=10)
-maxAgeMs=2 originalOps=70 minimizedOps=2
-op #1: add: real ok received=2/20 progress=0.1 complete=false / model error SESSION_MISMATCH
-  0: add[sibling]("GPQ1/874de16c2bec69f0/12/20/80d09b74/Qvwf478vD1U4Yr3l-03t4Fs...(237 chars)")
-  1: add[dup]("GPQ1/874de16c2bec69f0/15/40/2b50c92a/bVtZsFS8xqWiksGBmx9X_RM...(137 chars)")
+MISMATCH seed=2636928640 case=4 (replay: QR_PROTO_SEED=2636928640 QR_PROTO_CASE=4)
+maxAgeMs=1 originalOps=22 minimizedOps=2
+op #1: add: real ok received=2/4 progress=0.5 complete=false / model error SESSION_MISMATCH
+  0: add[valid]("GPQ1/f853d4a887a8dd5f/2/4/fb8ff3b9/IoD8fWUqsW_LHbrrGxXX7a2AJ...(435 chars)")
+  1: add[sibling]("GPQ1/f853d4a887a8dd5f/7/14/6311da53/XPF14JdluHvzqgmHPk3o2PLk...(136 chars)")
 ```
 
 ### M05: skip the SHA-256 session integrity check
 
 Edit: `"    if (sessionIdOf(bytes) !== this.#session) return this.#fail();\n" => ""`
 
-Outcome: `Tests  3 failed | 101 passed (104)`, Test Files  2 failed (2)
+Outcome: `Tests  3 failed | 104 passed (107)`, Test Files  2 failed (2)
 
 - failing: `protocol-model.fuzz.test.ts > state-transition fuzz: real Assembler vs reference model (fast tier) > 2000 seeded random operation sequences, compared after every operation`
 - failing: `protocol-model.test.ts > scenarios > conflicting frame for a NOT yet held index is accepted, then integrity fails at the end and everything is discarded`
@@ -137,36 +144,36 @@ op #6: add: real ok received=7/7 progress=1 complete=true payload=2048B / model 
   0: add[conflict]("GPQ1/69b961090859a5a5/4/7/6ae9fc1a/55zyhstHbHMv0PIYz7Hxzhyml...(435 chars)")
   1: add[valid]("GPQ1/69b961090859a5a5/5/7/92c76b1f/gtcEUgvJ3xLUAQUHkpWSMWwX4...(435 chars)")
   2: add[valid]("GPQ1/69b961090859a5a5/3/7/9ed02d03/C1_iYs7OnKgXEFClewyNZxVfT...(435 chars)")
-  3: add[valid]("GPQ1/69b961090859a5a5/6/7/513e9892/cIbNxdtdBW4zfvIu-_lxCezAO...(366 chars)")
-  4: add[valid]("GPQ1/69b961090859a5a5/1/7/a13ae518/9Ayto0TjohQWUgi5V18GXDl6A...(435 chars)")
-  5: add[valid]("GPQ1/69b961090859a5a5/2/7/fd9ccc0a/lCZemzVWqd2fh8MqCSr5Cgdkg...(435 chars)")
-  6: add[valid]("GPQ1/69b961090859a5a5/0/7/f18372ae/R5uMQdiS7uy0LyjBy7KazRGdR...(435 chars)")
+  3: add[valid]("GPQ1/69b961090859a5a5/1/7/a13ae518/9Ayto0TjohQWUgi5V18GXDl6A...(435 chars)")
+  4: add[valid]("GPQ1/69b961090859a5a5/2/7/fd9ccc0a/lCZemzVWqd2fh8MqCSr5Cgdkg...(435 chars)")
+  5: add[valid]("GPQ1/69b961090859a5a5/0/7/f18372ae/R5uMQdiS7uy0LyjBy7KazRGdR...(435 chars)")
+  6: add[conflict]("GPQ1/69b961090859a5a5/6/7/ed685ffa/cIbNxdtdBW4zfvIu-_lxCezAO...(366 chars)")
 ```
 
 ### M06: expiry boundary off by one (exactly maxAgeMs expires)
 
 Edit: `"now - this.#lastActivity > this.#maxAgeMs" => "now - this.#lastActivity >= this.#maxAgeMs"`
 
-Outcome: `Tests  65 failed | 39 passed (104)`, Test Files  2 failed (2)
+Outcome: `Tests  68 failed | 39 passed (107)`, Test Files  2 failed (2)
 
 - failing: `protocol-model.fuzz.test.ts > fuzz harness self-check (negative controls at the API boundary) > detects and minimizes the injected fault boundaryPlusOne`
 - failing: `protocol-model.fuzz.test.ts > state-transition fuzz: real Assembler vs reference model (fast tier) > 2000 seeded random operation sequences, compared after every operation`
 - failing: `protocol-model.test.ts > rejected input never changes state and never extends the idle deadline > null`
 
 ```
-MISMATCH seed=2636928640 case=8 (replay: QR_PROTO_SEED=2636928640 QR_PROTO_CASE=8)
-maxAgeMs=1 originalOps=29 minimizedOps=3
-op #2: add: real error SESSION_EXPIRED / model ok received=2/10 progress=0.2 complete=false
-  0: add[valid]("GPQ1/2bf0d833806c7c2b/8/10/f94edef6/EE7etTB-lwJWl5A68njtbATo...(436 chars)")
-  1: boundary(maxAge+0)
-  2: add[valid]("GPQ1/2bf0d833806c7c2b/3/10/a05722d4/embzY05Te-54KkwNF2zWYa5B...(436 chars)")
+MISMATCH seed=2636928640 case=4 (replay: QR_PROTO_SEED=2636928640 QR_PROTO_CASE=4)
+maxAgeMs=1 originalOps=22 minimizedOps=3
+op #2: add: real error SESSION_EXPIRED / model error SESSION_MISMATCH
+  0: add[dup]("GPQ1/f853d4a887a8dd5f/0/4/d82e0f4b/tVXolMbK5F_J4G4CtnAnVORtj...(435 chars)")
+  1: tick(+1)
+  2: add[sibling]("GPQ1/f853d4a887a8dd5f/7/14/6311da53/XPF14JdluHvzqgmHPk3o2PLk...(136 chars)")
 ```
 
 ### M07: expiry boundary off by one (maxAgeMs + 1 still live)
 
 Edit: `"now - this.#lastActivity > this.#maxAgeMs" => "now - this.#lastActivity > this.#maxAgeMs + 1"`
 
-Outcome: `Tests  71 failed | 33 passed (104)`, Test Files  2 failed (2)
+Outcome: `Tests  74 failed | 33 passed (107)`, Test Files  2 failed (2)
 
 - failing: `protocol-model.fuzz.test.ts > fuzz harness self-check (negative controls at the API boundary) > detects and minimizes the injected fault swallowConflict`
 - failing: `protocol-model.fuzz.test.ts > fuzz harness self-check (negative controls at the API boundary) > detects and minimizes the injected fault boundaryPlusOne`
@@ -185,7 +192,7 @@ op #2: add: real error SESSION_MISMATCH / model error SESSION_EXPIRED
 
 Edit: `"    this.#lastActivity = now;\n    if (this.#received === this.#total) this.#finish();" => "    if (held === undefined) this.#lastActivity = now;\n    if (this.#received === this.#total) this.#finish();"`
 
-Outcome: `Tests  2 failed | 102 passed (104)`, Test Files  2 failed (2)
+Outcome: `Tests  2 failed | 105 passed (107)`, Test Files  2 failed (2)
 
 - failing: `protocol-model.fuzz.test.ts > state-transition fuzz: real Assembler vs reference model (fast tier) > 2000 seeded random operation sequences, compared after every operation`
 - failing: `protocol-model.test.ts > scenarios > expiry boundary: exactly maxAgeMs idle is live, maxAgeMs + 1 expires; accepted frames (new or duplicate) refresh`
@@ -198,14 +205,14 @@ op #4: add: real error SESSION_EXPIRED / model ok received=2/7 progress=0.285714
   1: boundary(maxAge+0)
   2: add[dup]("GPQ1/b9839bc4321fa9cd/5/7/b120e5dc/TGBHA13ZmvtBiW4btvIYreSrY...(435 chars)")
   3: tick(+1)
-  4: add[valid]("GPQ1/b9839bc4321fa9cd/4/7/423e6fbd/tM-F250LvebS2naq40h3iEZ-p...(435 chars)")
+  4: add[valid]("GPQ1/b9839bc4321fa9cd/1/7/087c7a31/C7zKx91Li9kWHhOlEslEiOFYI...(435 chars)")
 ```
 
 ### M09: expired transfer is not discarded
 
 Edit: `"      this.reset();\n      throw new QrExchangeError('SESSION_EXPIRED');" => "      throw new QrExchangeError('SESSION_EXPIRED');"`
 
-Outcome: `Tests  71 failed | 33 passed (104)`, Test Files  2 failed (2)
+Outcome: `Tests  74 failed | 33 passed (107)`, Test Files  2 failed (2)
 
 - failing: `protocol-model.fuzz.test.ts > fuzz harness self-check (negative controls at the API boundary) > detects and minimizes the injected fault swallowConflict`
 - failing: `protocol-model.fuzz.test.ts > fuzz harness self-check (negative controls at the API boundary) > detects and minimizes the injected fault boundaryPlusOne`
@@ -224,9 +231,11 @@ op #2: session: real 99d716bbae77dcf2 / model null
 
 Edit: `"(0|[1-9][0-9]?)\\/([1-9][0-9]?)" => "([0-9]{1,2})\\/([1-9][0-9]?)"`
 
-Outcome: `Tests  1 failed | 103 passed (104)`, Test Files  1 failed | 1 passed (2)
+Outcome: `Tests  3 failed | 104 passed (107)`, Test Files  2 failed (2)
 
 - failing: `protocol-model.fuzz.test.ts > state-transition fuzz: real Assembler vs reference model (fast tier) > 2000 seeded random operation sequences, compared after every operation`
+- failing: `protocol-model.test.ts > rejected input never changes state and never extends the idle deadline > index with leading zero (crc over canonical numbers)`
+- failing: `protocol-model.test.ts > rejected input never changes state and never extends the idle deadline > index 00 for 0 (crc over canonical numbers)`
 
 ```
 MISMATCH seed=2636928640 case=36 (replay: QR_PROTO_SEED=2636928640 QR_PROTO_CASE=36)
@@ -239,7 +248,7 @@ op #0: add: real ok received=1/1 progress=1 complete=true payload=2B / model err
 
 Edit: `"total > MAX_CHUNKS || index >= total || " => "total > MAX_CHUNKS || "`
 
-Outcome: `Tests  9 failed | 95 passed (104)`, Test Files  2 failed (2)
+Outcome: `Tests  9 failed | 98 passed (107)`, Test Files  2 failed (2)
 
 - failing: `protocol-model.fuzz.test.ts > fuzz harness self-check (negative controls at the API boundary) > detects and minimizes the injected fault swallowConflict`
 - failing: `protocol-model.fuzz.test.ts > fuzz harness self-check (negative controls at the API boundary) > detects and minimizes the injected fault missingDropsFirst`
@@ -256,7 +265,7 @@ op #0: add: real error OTHER:TypeError / model error BAD_CHUNK
 
 Edit: `"    this.#received = 0;\n    this.#done = null;\n  }" => "    this.#received = 0;\n  }"`
 
-Outcome: `Tests  9 failed | 95 passed (104)`, Test Files  2 failed (2)
+Outcome: `Tests  9 failed | 98 passed (107)`, Test Files  2 failed (2)
 
 - failing: `protocol-model.fuzz.test.ts > fuzz harness self-check (negative controls at the API boundary) > detects and minimizes the injected fault swallowConflict`
 - failing: `protocol-model.fuzz.test.ts > fuzz harness self-check (negative controls at the API boundary) > detects and minimizes the injected fault missingDropsFirst`
@@ -275,7 +284,7 @@ op #2: add: real ok received=0/1 progress=0 complete=true payload=2B / model ok 
 
 Edit: `" || b64urlEncode(bytes) !== body" => ""`
 
-Outcome: `Tests  104 passed (104)`, Test Files  2 passed (2)
+Outcome: `Tests  107 passed (107)`, Test Files  2 passed (2)
 
 EQUIVALENT given base64url.ts: b64urlDecode already rejects non-canonical input, so the assembler re-encode comparison is a redundant second guard (see M24/M25).
 
@@ -283,7 +292,7 @@ EQUIVALENT given base64url.ts: b64urlDecode already rejects non-canonical input,
 
 Edit: `"      if (last ? len > size : len !== size) return this.#fail();\n" => ""`
 
-Outcome: `Tests  1 failed | 103 passed (104)`, Test Files  1 failed | 1 passed (2)
+Outcome: `Tests  1 failed | 106 passed (107)`, Test Files  1 failed | 1 passed (2)
 
 - failing: `protocol-model.test.ts > scenarios > integrity failures with valid CRCs: wrong hash, spare bits, bad length shape; none ever completes with a payload`
 
@@ -297,14 +306,14 @@ AssertionError: expected true to be false // Object.is equality
 - false
 + true
 
- ❯ src/protocol-model.test.ts:538:23
+ ❯ src/protocol-model.test.ts:545:23
 ```
 
 ### M15: silently accept a conflicting body (no CHUNK_CONFLICT)
 
 Edit: `"    } else if (held !== c.data) {\n      throw new QrExchangeError('CHUNK_CONFLICT');\n    }" => "    }"`
 
-Outcome: `Tests  9 failed | 95 passed (104)`, Test Files  2 failed (2)
+Outcome: `Tests  9 failed | 98 passed (107)`, Test Files  2 failed (2)
 
 - failing: `protocol-model.fuzz.test.ts > fuzz harness self-check (negative controls at the API boundary) > detects and minimizes the injected fault swallowConflict`
 - failing: `protocol-model.fuzz.test.ts > fuzz harness self-check (negative controls at the API boundary) > detects and minimizes the injected fault sessionNeverMismatches`
@@ -322,24 +331,24 @@ op #1: add: real ok received=1/7 progress=0.14285714285714285 complete=false / m
 
 Edit: `"total > MAX_CHUNKS || " => ""`
 
-Outcome: `Tests  3 failed | 101 passed (104)`, Test Files  2 failed (2)
+Outcome: `Tests  3 failed | 104 passed (107)`, Test Files  2 failed (2)
 
 - failing: `protocol-model.fuzz.test.ts > state-transition fuzz: real Assembler vs reference model (fast tier) > 2000 seeded random operation sequences, compared after every operation`
 - failing: `protocol-model.test.ts > rejected input never changes state and never extends the idle deadline > total 65`
 - failing: `protocol-model.test.ts > resource exhaustion and hostile strings > 64-chunk limit: 64 accepted, 65 rejected even with a valid crc; the 700-char body limit holds`
 
 ```
-MISMATCH seed=2636928640 case=7 (replay: QR_PROTO_SEED=2636928640 QR_PROTO_CASE=7)
-maxAgeMs=1000 originalOps=27 minimizedOps=1
-op #0: add: real ok received=1/65 progress=0.015384615384615385 complete=false / model error BAD_CHUNK
-  0: add[forgedCount]("GPQ1/32ab186a77b8e098/0/65/8317fbce/JPo10hoGuw6wLg2_y_WSGlSIUnPo1P7QuQ")
+MISMATCH seed=2636928640 case=9 (replay: QR_PROTO_SEED=2636928640 QR_PROTO_CASE=9)
+maxAgeMs=3 originalOps=65 minimizedOps=1
+op #0: add: real ok received=1/75 progress=0.013333333333333334 complete=false / model error BAD_CHUNK
+  0: add[forgedCount]("GPQ1/5feceb66ffc86f38/0/75/e690b95f/MA")
 ```
 
 ### M17: accept decoded payloads larger than 32768 bytes
 
 Edit: `"bytes.length > MAX_PAYLOAD_BYTES || " => ""`
 
-Outcome: `Tests  1 failed | 103 passed (104)`, Test Files  1 failed | 1 passed (2)
+Outcome: `Tests  1 failed | 106 passed (107)`, Test Files  1 failed | 1 passed (2)
 
 - failing: `protocol-model.test.ts > scenarios > payload larger than 32768 bytes cannot be assembled: INTEGRITY_FAILED after 64 x 700 chars`
 
@@ -360,7 +369,7 @@ Error: add: real ok received=64/64 progress=1 complete=true payload=33600B / mod
 
 Edit: `"complete: true, payload: this.#done.slice()" => "complete: true, payload: this.#done"`
 
-Outcome: `Tests  1 failed | 103 passed (104)`, Test Files  1 failed | 1 passed (2)
+Outcome: `Tests  1 failed | 106 passed (107)`, Test Files  1 failed | 1 passed (2)
 
 - failing: `protocol-model.test.ts > scenarios > completed state: repeated frames return the completed result (fresh payload copy), foreign frames mismatch, never expires`
 
@@ -381,7 +390,7 @@ Error: add: real ok received=6/6 progress=1 complete=true payload=900B / model o
 
 Edit: `"      throw new QrExchangeError('SESSION_MISMATCH');" => "      this.reset();\n      throw new QrExchangeError('SESSION_MISMATCH');"`
 
-Outcome: `Tests  17 failed | 87 passed (104)`, Test Files  2 failed (2)
+Outcome: `Tests  17 failed | 90 passed (107)`, Test Files  2 failed (2)
 
 - failing: `protocol-model.fuzz.test.ts > fuzz harness self-check (negative controls at the API boundary) > detects and minimizes the injected fault swallowConflict`
 - failing: `protocol-model.fuzz.test.ts > fuzz harness self-check (negative controls at the API boundary) > detects and minimizes the injected fault missingDropsFirst`
@@ -399,27 +408,27 @@ op #1: session: real null / model b75b85f0adac51e3
 
 Edit: `"export const MAX_PAYLOAD_BYTES = 32 * 1024;" => "export const MAX_PAYLOAD_BYTES = 32 * 1024 + 1;"`
 
-Outcome: `Tests  1 failed | 103 passed (104)`, Test Files  1 failed | 1 passed (2)
+Outcome: `Tests  1 failed | 106 passed (107)`, Test Files  1 failed | 1 passed (2)
 
 - failing: `protocol-model.test.ts > encoder equals the model for the full size x chunkChars matrix > boundaries: 1 byte -> 1 chunk, 32768 bytes -> exactly 64 chunks of 683 chars, 32769 TOO_LARGE, empty BAD_INPUT`
 
 ```
 FAIL  src/protocol-model.test.ts > encoder equals the model for the full size x chunkChars matrix > boundaries: 1 byte -> 1 chunk, 32768 bytes -> exactly 64 chunks of 683 chars, 32769 TOO_LARGE, empty BAD_INPUT
 AssertionError: expected function to throw an error, but it didn't
- ❯ src/protocol-model.test.ts:174:58
-    172|     expect(parsed(max[0]).data).toHaveLength(683);
-    173|     expect(Math.max(...max.map((f) => f.length))).toBe(720); // README…
-    174|     expect(() => encodeMultipart(new Uint8Array(32769))).toThrowError(…
+ ❯ src/protocol-model.test.ts:178:58
+    176|     expect(parsed(max[0]).data).toHaveLength(683);
+    177|     expect(Math.max(...max.map((f) => f.length))).toBe(720); // README…
+    178|     expect(() => encodeMultipart(new Uint8Array(32769))).toThrowError(…
        |                                                          ^
-    175|     expect(modelEncode(new Uint8Array(32769))).toEqual({ ok: false, co…
-    176|     expect(() => encodeMultipart(new Uint8Array(0))).toThrowError(expe…
+    179|     expect(modelEncode(new Uint8Array(32769))).toEqual({ ok: false, co…
+    180|     expect(() => encodeMultipart(new Uint8Array(0))).toThrowError(expe…
 ```
 
 ### M21: missing() non-empty after completion
 
 Edit: `"if (this.#session === null || this.#done !== null) return [];" => "if (this.#session === null) return [];"`
 
-Outcome: `Tests  104 passed (104)`, Test Files  2 passed (2)
+Outcome: `Tests  107 passed (107)`, Test Files  2 passed (2)
 
 EQUIVALENT: after completion every part is held, so the loop already returns an empty list.
 
@@ -427,7 +436,7 @@ EQUIVALENT: after completion every part is held, so the loop already returns an 
 
 Edit: `"return crc32Ascii('${session}/${String(index)}/${String(total)}/${data}')" => "return crc32Ascii('${session}/${String(index)}/${data}')"`
 
-Outcome: `Tests  90 failed | 14 passed (104)`, Test Files  2 failed (2)
+Outcome: `Tests  93 failed | 14 passed (107)`, Test Files  2 failed (2)
 
 - failing: `protocol-model.fuzz.test.ts > fuzz harness self-check (negative controls at the API boundary) > detects and minimizes the injected fault swallowConflict`
 - failing: `protocol-model.fuzz.test.ts > fuzz harness self-check (negative controls at the API boundary) > detects and minimizes the injected fault missingDropsFirst`
@@ -449,7 +458,7 @@ null
 
 Edit: `"      this.#parts[c.index] = c.data;\n      this.#received++;" => "      this.#parts[c.index] = c.data;\n      this.#received++;\n      this.#lastActivity = now;"`
 
-Outcome: `Tests  104 passed (104)`, Test Files  2 passed (2)
+Outcome: `Tests  107 passed (107)`, Test Files  2 passed (2)
 
 EQUIVALENT by construction (a redundant refresh on an accepted new part; the code refreshes again two lines later). Included to prove the suite is not trivially red.
 
@@ -457,7 +466,7 @@ EQUIVALENT by construction (a redundant refresh on an accepted new part; the cod
 
 Edit: `"    if ((vals[i + 1]! & 15) !== 0) throw new QrExchangeError('BAD_CHUNK');\n" => ""`
 
-Outcome: `Tests  104 passed (104)`, Test Files  2 passed (2)
+Outcome: `Tests  107 passed (107)`, Test Files  2 passed (2)
 
 SURVIVES BY DESIGN: defense in depth, the assembler re-encode check still rejects non-canonical text. M25 removes both guards and is killed.
 
@@ -465,7 +474,7 @@ SURVIVES BY DESIGN: defense in depth, the assembler re-encode check still reject
 
 Edit: `base64url.ts: "    if ((vals[i + 1]! & 15) !== 0) throw new QrExchangeError('BAD_CHUNK');\n" => "" ; assembler.ts: " || b64urlEncode(bytes) !== body" => ""`
 
-Outcome: `Tests  2 failed | 102 passed (104)`, Test Files  2 failed (2)
+Outcome: `Tests  2 failed | 105 passed (107)`, Test Files  2 failed (2)
 
 - failing: `protocol-model.fuzz.test.ts > state-transition fuzz: real Assembler vs reference model (fast tier) > 2000 seeded random operation sequences, compared after every operation`
 - failing: `protocol-model.test.ts > scenarios > integrity failures with valid CRCs: wrong hash, spare bits, bad length shape; none ever completes with a payload`
@@ -482,7 +491,7 @@ op #1: add: real ok received=2/2 progress=1 complete=true payload=25B / model er
 
 Edit: `"size = Math.ceil(body.length / MAX_CHUNKS);" => "size = Math.floor(body.length / MAX_CHUNKS);"`
 
-Outcome: `Tests  3 failed | 101 passed (104)`, Test Files  2 failed (2)
+Outcome: `Tests  3 failed | 104 passed (107)`, Test Files  2 failed (2)
 
 - failing: `protocol-model.fuzz.test.ts > state-transition fuzz: real Assembler vs reference model (fast tier) > 2000 seeded random operation sequences, compared after every operation`
 - failing: `protocol-model.test.ts > model primitives agree with external (Python) vectors > model and implementation encoders reproduce every external frame list (hash, count, sizes, samples)`
@@ -504,7 +513,7 @@ AssertionError: expected [ …(65) ] to deeply equal [ …(64) ]
 
 Edit: `"export const DEFAULT_CHUNK_CHARS = 400;" => "export const DEFAULT_CHUNK_CHARS = 399;"`
 
-Outcome: `Tests  3 failed | 101 passed (104)`, Test Files  2 failed (2)
+Outcome: `Tests  3 failed | 104 passed (107)`, Test Files  2 failed (2)
 
 - failing: `protocol-model.fuzz.test.ts > state-transition fuzz: real Assembler vs reference model (fast tier) > 2000 seeded random operation sequences, compared after every operation`
 - failing: `protocol-model.test.ts > model primitives agree with external (Python) vectors > model and implementation encoders reproduce every external frame list (hash, count, sizes, samples)`
@@ -527,7 +536,7 @@ AssertionError: expected [ …(17) ] to deeply equal [ …(16) ]
 
 Edit: `"data.length > MAX_CHUNK_CHARS)" => "data.length >= MAX_CHUNK_CHARS)"`
 
-Outcome: `Tests  6 failed | 98 passed (104)`, Test Files  2 failed (2)
+Outcome: `Tests  6 failed | 101 passed (107)`, Test Files  2 failed (2)
 
 - failing: `protocol-model.fuzz.test.ts > fuzz harness self-check (negative controls at the API boundary) > detects and minimizes the injected fault sessionNeverMismatches`
 - failing: `protocol-model.fuzz.test.ts > state-transition fuzz: real Assembler vs reference model (fast tier) > 2000 seeded random operation sequences, compared after every operation`
@@ -544,7 +553,7 @@ op #0: add: real error BAD_CHUNK / model ok received=1/39 progress=0.02564102564
 
 Edit: `"+ 1 + MAX_CHUNK_CHARS;" => "+ 1 + MAX_CHUNK_CHARS - 1;"`
 
-Outcome: `Tests  4 failed | 100 passed (104)`, Test Files  2 failed (2)
+Outcome: `Tests  4 failed | 103 passed (107)`, Test Files  2 failed (2)
 
 - failing: `protocol-model.fuzz.test.ts > state-transition fuzz: real Assembler vs reference model (fast tier) > 2000 seeded random operation sequences, compared after every operation`
 - failing: `protocol-model.test.ts > correct reconstruction (sizes x chunk sizes x orders) > payload bytes, progress, received, total and exact missing() after every frame`
@@ -555,6 +564,91 @@ MISMATCH seed=2636928640 case=34 (replay: QR_PROTO_SEED=2636928640 QR_PROTO_CASE
 maxAgeMs=600000 originalOps=34 minimizedOps=1
 op #0: add: real error BAD_CHUNK / model ok received=1/39 progress=0.02564102564102564 complete=false
   0: add[foreign]("GPQ1/3599432d7f86ccc9/31/39/2797cc1e/dketuzgt63lNF2Ii6YqJZei...(737 chars)")
+```
+
+### M33: accept uppercase hex in the session id
+
+Edit: `"([0-9a-f]{16})" => "([0-9a-fA-F]{16})"`
+
+Outcome: `Tests  2 failed | 105 passed (107)`, Test Files  2 failed (2)
+
+- failing: `protocol-model.fuzz.test.ts > state-transition fuzz: real Assembler vs reference model (fast tier) > 2000 seeded random operation sequences, compared after every operation`
+- failing: `protocol-model.test.ts > rejected input never changes state and never extends the idle deadline > uppercase session with self-consistent crc`
+
+```
+MISMATCH seed=2636928640 case=19 (replay: QR_PROTO_SEED=2636928640 QR_PROTO_CASE=19)
+maxAgeMs=1 originalOps=33 minimizedOps=1
+op #0: add: real ok received=1/20 progress=0.05 complete=false / model error BAD_CHUNK
+  0: add[grammar]("GPQ1/AAAAACABAAAAABAA/15/20/8d71cf87/t9lPTYYJKltGfNlqpszlXIb...(137 chars)")
+```
+
+### M35: accept "=" padding characters in the body
+
+Edit: `"([A-Za-z0-9_-]+)$/" => "([A-Za-z0-9_=-]+)$/"`
+
+Outcome: `Tests  7 failed | 100 passed (107)`, Test Files  2 failed (2)
+
+- failing: `protocol-model.fuzz.test.ts > fuzz harness self-check (negative controls at the API boundary) > detects and minimizes the injected fault swallowConflict`
+- failing: `protocol-model.fuzz.test.ts > fuzz harness self-check (negative controls at the API boundary) > detects and minimizes the injected fault missingDropsFirst`
+- failing: `protocol-model.fuzz.test.ts > fuzz harness self-check (negative controls at the API boundary) > detects and minimizes the injected fault boundaryPlusOne`
+
+```
+MISMATCH seed=2636928640 case=1 (replay: QR_PROTO_SEED=2636928640 QR_PROTO_CASE=1)
+maxAgeMs=100 originalOps=47 minimizedOps=1
+op #0: add: real error INTEGRITY_FAILED / model error BAD_CHUNK
+  0: add[grammar]("GPQ1/c3a08178aef92c17/0/1/213b8688/h4EJsUZt5afujjmkb-ynMYqmm...(569 chars)")
+```
+
+### M36: accept "+" (standard base64 alphabet) in the body
+
+Edit: `"([A-Za-z0-9_-]+)$/" => "([A-Za-z0-9_+-]+)$/"`
+
+Outcome: `Tests  7 failed | 100 passed (107)`, Test Files  2 failed (2)
+
+- failing: `protocol-model.fuzz.test.ts > fuzz harness self-check (negative controls at the API boundary) > detects and minimizes the injected fault swallowConflict`
+- failing: `protocol-model.fuzz.test.ts > fuzz harness self-check (negative controls at the API boundary) > detects and minimizes the injected fault missingDropsFirst`
+- failing: `protocol-model.fuzz.test.ts > fuzz harness self-check (negative controls at the API boundary) > detects and minimizes the injected fault boundaryPlusOne`
+
+```
+MISMATCH seed=2636928640 case=4 (replay: QR_PROTO_SEED=2636928640 QR_PROTO_CASE=4)
+maxAgeMs=1 originalOps=22 minimizedOps=1
+op #0: add: real ok received=1/4 progress=0.25 complete=false / model error BAD_CHUNK
+  0: add[grammar]("GPQ1/f853d4a887a8dd5f/1/4/84851984/BP973Ut2NVi2lAZr1EB2IwHG8...(435 chars)")
+```
+
+### M37: reject n = 64 (off by one on the chunk cap)
+
+Edit: `"total > MAX_CHUNKS ||" => "total >= MAX_CHUNKS ||"`
+
+Outcome: `Tests  7 failed | 100 passed (107)`, Test Files  2 failed (2)
+
+- failing: `protocol-model.fuzz.test.ts > state-transition fuzz: real Assembler vs reference model (fast tier) > 2000 seeded random operation sequences, compared after every operation`
+- failing: `protocol-model.test.ts > correct reconstruction (sizes x chunk sizes x orders) > payload bytes, progress, received, total and exact missing() after every frame`
+- failing: `protocol-model.test.ts > correct reconstruction (sizes x chunk sizes x orders) > n = 1 and n = 64 transfers complete on their last frame`
+
+```
+MISMATCH seed=2636928640 case=47 (replay: QR_PROTO_SEED=2636928640 QR_PROTO_CASE=47)
+maxAgeMs=50 originalOps=55 minimizedOps=1
+op #0: add: real error BAD_CHUNK / model ok received=1/64 progress=0.015625 complete=false
+  0: add[foreign]("GPQ1/a70b03e9620ddb0f/40/64/e1d9452a/9uRaXMz4fcaehH4yfvxn2Ao...(137 chars)")
+```
+
+### M39: expiry evaluated before the parse (garbage after the deadline discards the transfer)
+
+Edit: `"    const c = parseChunk(chunkText);\n" => "    const now0 = this.#now();\n    if (this.#session !== null && this.#done === null && now0 - this.#lastActivity > this.#maxAgeMs) {\n      this.reset();\n      throw new QrExchangeError('SESSION_EXPIRED');\n    }\n    const c = parseChunk(chunkText);\n"`
+
+Outcome: `Tests  2 failed | 105 passed (107)`, Test Files  2 failed (2)
+
+- failing: `protocol-model.fuzz.test.ts > state-transition fuzz: real Assembler vs reference model (fast tier) > 2000 seeded random operation sequences, compared after every operation`
+- failing: `protocol-model.test.ts > rejected input never changes state and never extends the idle deadline > rejected input arriving AFTER the deadline does not discard lazily-held state and does not revive it`
+
+```
+MISMATCH seed=2636928640 case=2 (replay: QR_PROTO_SEED=2636928640 QR_PROTO_CASE=2)
+maxAgeMs=100 originalOps=39 minimizedOps=3
+op #2: add: real error SESSION_EXPIRED / model error BAD_CHUNK
+  0: add[foreign]("GPQ1/7af4ccd09e172da0/0/2/dce4ddce/9p2EwqZK1yonWVapWiXeQfi8d...(435 chars)")
+  1: tick(+405)
+  2: add[grammar]("GPQ1/5cbba93cd3336791/0/1/9da82161/nrDhk0\u0000")
 ```
 
 ## Harness-level negative controls (no source mutation)

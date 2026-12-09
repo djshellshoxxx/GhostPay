@@ -1,7 +1,7 @@
 /**
  * GP-QR-OPTICAL-FINAL lane B: lifecycle stress of the multipart protocol.
  *
- * Fast tier (default): ~400 lifecycle operations. Full tier: QR_PROTO_FULL=1 runs >= 10,000 lifecycle operations
+ * Fast tier (default): ~300 lifecycle operations. Full tier: QR_PROTO_FULL=1 runs >= 10,000 lifecycle operations
  * (full encode -> shuffle -> assemble -> verify -> reset cycles incl. 64-frame / 32 KiB transfers, interleaved
  * attempts, invalid-frame bursts, repeated reset/restart, 1..50 concurrent independent Assembler instances with
  * interleaved adds, and a long-running session with periodic expiry) and writes

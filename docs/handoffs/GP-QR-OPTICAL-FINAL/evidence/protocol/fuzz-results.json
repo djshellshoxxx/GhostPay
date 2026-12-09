@@ -3,34 +3,35 @@
   "baseSeed": 2636928640,
   "seedHex": "0x9d2c5680",
   "cases": 50000,
-  "operationsExecuted": 2001095,
-  "addOperations": 1651996,
-  "acceptedAdds": 1075466,
-  "completedTransfers": 76227,
-  "resultsReportingComplete": 536407,
-  "expiredExactlyOneTickPastDeadline": 7011,
-  "acceptedExactlyOnDeadline": 6092,
+  "operationsExecuted": 2001457,
+  "addOperations": 1668084,
+  "acceptedAdds": 1073180,
+  "completedTransfers": 69152,
+  "resultsReportingComplete": 542658,
+  "expiredExactlyOneTickPastDeadline": 7097,
+  "acceptedExactlyOnDeadline": 6126,
   "rejectedByCode": {
-    "INTEGRITY_FAILED": 21635,
-    "BAD_CHUNK": 298195,
-    "SESSION_MISMATCH": 218071,
-    "SESSION_EXPIRED": 16432,
-    "CHUNK_CONFLICT": 22197
+    "INTEGRITY_FAILED": 20312,
+    "BAD_CHUNK": 314158,
+    "SESSION_MISMATCH": 221215,
+    "SESSION_EXPIRED": 16596,
+    "CHUNK_CONFLICT": 22623
   },
-  "sessionExpiries": 16432,
-  "integrityFailures": 21635,
-  "completedStateConflictReturnedCompleteResult": 81099,
+  "sessionExpiries": 16596,
+  "integrityFailures": 20312,
+  "completedStateConflictReturnedCompleteResult": 83496,
   "addOperationsByLabel": {
-    "forgedShort": 63462,
-    "corrupt": 171471,
-    "dup": 126436,
-    "valid": 953862,
-    "foreign": 95224,
-    "conflict": 95060,
-    "garbage": 47857,
-    "nonstring": 31555,
-    "forgedCount": 47495,
-    "sibling": 19574
+    "forgedShort": 63527,
+    "corrupt": 171597,
+    "dup": 126490,
+    "valid": 953917,
+    "foreign": 95147,
+    "conflict": 95081,
+    "garbage": 47803,
+    "nonstring": 31614,
+    "grammar": 47489,
+    "forgedCount": 15839,
+    "sibling": 19580
   },
   "templatePool": {
     "size": 160,
@@ -39,69 +40,69 @@
     "maxFrames": 64
   },
   "mismatches": 0,
-  "durationMs": 26214,
-  "opsPerSecond": 76337,
+  "durationMs": 30629,
+  "opsPerSecond": 65346,
   "memory": {
     "gcSource": "v8.setFlagsFromString + vm.runInNewContext",
     "gcForcedBeforeSampling": true,
-    "heapUsedBefore": 14235656,
-    "heapUsedAfter": 14119912,
-    "rssBefore": 78905344,
-    "rssAfter": 100888576,
+    "heapUsedBefore": 14273944,
+    "heapUsedAfter": 14153200,
+    "rssBefore": 89530368,
+    "rssAfter": 101003264,
     "heapSamples": [
       {
         "atCase": 5000,
-        "heapUsed": 14199440,
-        "rss": 100036608
+        "heapUsed": 14262552,
+        "rss": 100057088
       },
       {
         "atCase": 10000,
-        "heapUsed": 14140360,
-        "rss": 100311040
+        "heapUsed": 14204888,
+        "rss": 100507648
       },
       {
         "atCase": 15000,
-        "heapUsed": 14140608,
-        "rss": 100208640
+        "heapUsed": 14203616,
+        "rss": 100569088
       },
       {
         "atCase": 20000,
-        "heapUsed": 14111816,
-        "rss": 100597760
+        "heapUsed": 14170152,
+        "rss": 100200448
       },
       {
         "atCase": 25000,
-        "heapUsed": 14110936,
-        "rss": 100642816
+        "heapUsed": 14192640,
+        "rss": 100581376
       },
       {
         "atCase": 30000,
-        "heapUsed": 14096912,
-        "rss": 100851712
+        "heapUsed": 14179888,
+        "rss": 100642816
       },
       {
         "atCase": 35000,
-        "heapUsed": 14122192,
-        "rss": 100925440
+        "heapUsed": 14202424,
+        "rss": 100622336
       },
       {
         "atCase": 40000,
-        "heapUsed": 14080240,
-        "rss": 100843520
+        "heapUsed": 14150744,
+        "rss": 100679680
       },
       {
         "atCase": 45000,
-        "heapUsed": 14105216,
-        "rss": 100433920
+        "heapUsed": 14182800,
+        "rss": 100511744
       },
       {
         "atCase": 50000,
-        "heapUsed": 14119024,
-        "rss": 100888576
+        "heapUsed": 14152312,
+        "rss": 101003264
       }
     ],
     "note": "trend only; no claim about memory erasure"
   },
   "node": "v22.23.5",
-  "generatedAt": "2026-12-09T12:14:08.746Z"
+  "generatedAt": "2026-12-09T12:42:21.506Z"
 }

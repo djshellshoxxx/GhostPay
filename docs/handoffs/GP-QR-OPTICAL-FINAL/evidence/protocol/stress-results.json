@@ -7,32 +7,32 @@
     "A_fullCycles": {
       "ops": 4200,
       "frames": 203507,
-      "ms": 102441
+      "ms": 99733
     },
     "B_interleaved": {
       "ops": 1500,
       "frames": 40422,
-      "ms": 8835
+      "ms": 8517
     },
     "C_invalidBursts": {
       "ops": 1500,
       "frames": 476943,
-      "ms": 19149
+      "ms": 19313
     },
     "D_resetRestart": {
       "ops": 2000,
       "frames": 83376,
-      "ms": 6464
+      "ms": 5768
     },
     "E_concurrentInstances": {
       "ops": 10530,
       "frames": 97641,
-      "ms": 37536
+      "ms": 33907
     },
     "F_longRunningSession": {
       "ops": 2400,
       "frames": 111907,
-      "ms": 3933
+      "ms": 3400
     }
   },
   "concurrentAssemblers": {
@@ -42,168 +42,168 @@
   "maxFramesInOneTransfer": 64,
   "maxPayloadBytes": 32768,
   "virtualClockMsSimulatedInLongSession": 12247983321,
-  "durationMs": 178358,
-  "opsPerSecond": 124,
+  "durationMs": 170638,
+  "opsPerSecond": 130,
   "addLatency": {
     "count": 115040,
     "p50Ms": 0.004,
     "p95Ms": 0.015,
-    "p99Ms": 0.566,
-    "maxMs": 5.363
+    "p99Ms": 0.582,
+    "maxMs": 6.13
   },
   "completingAddLatencyAllPhaseASizes": {
     "count": 4200,
     "p50Ms": 0.046,
-    "p95Ms": 1.746,
-    "p99Ms": 2.42,
-    "maxMs": 21.81
+    "p95Ms": 1.76,
+    "p99Ms": 2.715,
+    "maxMs": 5.968
   },
   "memory": {
     "gcSource": "v8.setFlagsFromString + vm.runInNewContext",
     "forcedGcBeforeEverySample": true,
-    "heapUsedStart": 10679872,
-    "heapUsedEnd": 12122784,
-    "heapUsedMinBlock": 10355712,
-    "heapUsedMaxBlock": 12599008,
-    "heapSlopeBytesPer1000Ops": 72303,
-    "rssStart": 61509632,
-    "rssEnd": 191782912,
+    "heapUsedStart": 10661632,
+    "heapUsedEnd": 12074976,
+    "heapUsedMinBlock": 10310520,
+    "heapUsedMaxBlock": 12536848,
+    "heapSlopeBytesPer1000Ops": 71739,
+    "rssStart": 61616128,
+    "rssEnd": 189644800,
     "blockSamples": [
       {
         "afterOps": 1000,
-        "heapUsed": 10355712,
-        "rss": 184635392,
+        "heapUsed": 10310520,
+        "rss": 181719040,
         "gc": true
       },
       {
         "afterOps": 2000,
-        "heapUsed": 10730264,
-        "rss": 188514304,
+        "heapUsed": 10684888,
+        "rss": 185524224,
         "gc": true
       },
       {
         "afterOps": 3000,
-        "heapUsed": 11047664,
-        "rss": 189308928,
+        "heapUsed": 11000992,
+        "rss": 187715584,
         "gc": true
       },
       {
         "afterOps": 4000,
-        "heapUsed": 11079104,
-        "rss": 189464576,
+        "heapUsed": 11034040,
+        "rss": 187879424,
         "gc": true
       },
       {
         "afterOps": 5000,
-        "heapUsed": 11653984,
-        "rss": 189886464,
+        "heapUsed": 11608056,
+        "rss": 187469824,
         "gc": true
       },
       {
         "afterOps": 6000,
-        "heapUsed": 11891304,
-        "rss": 189128704,
+        "heapUsed": 11842448,
+        "rss": 187924480,
         "gc": true
       },
       {
         "afterOps": 7000,
-        "heapUsed": 11913344,
-        "rss": 189419520,
+        "heapUsed": 11901520,
+        "rss": 187564032,
         "gc": true
       },
       {
         "afterOps": 8000,
-        "heapUsed": 11974864,
-        "rss": 189243392,
+        "heapUsed": 11910352,
+        "rss": 188370944,
         "gc": true
       },
       {
         "afterOps": 9000,
-        "heapUsed": 11976472,
-        "rss": 189870080,
+        "heapUsed": 11904816,
+        "rss": 188403712,
         "gc": true
       },
       {
         "afterOps": 10012,
-        "heapUsed": 12199688,
-        "rss": 190685184,
+        "heapUsed": 12136408,
+        "rss": 188813312,
         "gc": true
       },
       {
         "afterOps": 11016,
-        "heapUsed": 12331960,
-        "rss": 191352832,
+        "heapUsed": 12262352,
+        "rss": 189054976,
         "gc": true
       },
       {
         "afterOps": 12037,
-        "heapUsed": 12569672,
-        "rss": 191090688,
+        "heapUsed": 12509368,
+        "rss": 189300736,
         "gc": true
       },
       {
         "afterOps": 13002,
-        "heapUsed": 12390224,
-        "rss": 191373312,
+        "heapUsed": 12326056,
+        "rss": 189718528,
         "gc": true
       },
       {
         "afterOps": 14009,
-        "heapUsed": 12385152,
-        "rss": 191602688,
+        "heapUsed": 12320832,
+        "rss": 189288448,
         "gc": true
       },
       {
         "afterOps": 15000,
-        "heapUsed": 12525320,
-        "rss": 191213568,
+        "heapUsed": 12458224,
+        "rss": 189288448,
         "gc": true
       },
       {
         "afterOps": 16035,
-        "heapUsed": 12599008,
-        "rss": 191782912,
+        "heapUsed": 12536848,
+        "rss": 189501440,
         "gc": true
       },
       {
         "afterOps": 17030,
-        "heapUsed": 12155800,
-        "rss": 191684608,
+        "heapUsed": 12091536,
+        "rss": 189943808,
         "gc": true
       },
       {
         "afterOps": 18029,
-        "heapUsed": 12429792,
-        "rss": 191696896,
+        "heapUsed": 12369520,
+        "rss": 189906944,
         "gc": true
       },
       {
         "afterOps": 19019,
-        "heapUsed": 12248144,
-        "rss": 191782912,
+        "heapUsed": 12190584,
+        "rss": 189575168,
         "gc": true
       },
       {
         "afterOps": 20000,
-        "heapUsed": 12143280,
-        "rss": 191557632,
+        "heapUsed": 12107072,
+        "rss": 189689856,
         "gc": true
       },
       {
         "afterOps": 21000,
-        "heapUsed": 12170216,
-        "rss": 191873024,
+        "heapUsed": 12124904,
+        "rss": 190033920,
         "gc": true
       },
       {
         "afterOps": 22000,
-        "heapUsed": 12197712,
-        "rss": 192000000,
+        "heapUsed": 12142736,
+        "rss": 189861888,
         "gc": true
       }
     ],
     "note": "trend only; no claim about memory erasure"
   },
   "node": "v22.23.5",
-  "generatedAt": "2026-12-09T12:25:36.872Z"
+  "generatedAt": "2026-12-09T12:45:12.432Z"
 }
