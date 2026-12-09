@@ -401,10 +401,15 @@ export function confirm(
   } else {
     if (!isPlainRecord(proof)) return { ok: false, error: 'BAD_PROOF' };
     try {
-      assertNonce(proof.nonce);
-      assertChainId(proof.chainId);
-      assertCanonicalHash(proof.txHash);
-      p = proof;
+      const keys = Object.keys(proof);
+      if (keys.length !== 3 || !keys.every((k) => k === 'nonce' || k === 'chainId' || k === 'txHash')) {
+        return { ok: false, error: 'BAD_PROOF' };
+      }
+      const { nonce, chainId, txHash } = proof;
+      assertNonce(nonce);
+      assertChainId(chainId);
+      assertCanonicalHash(txHash);
+      p = { nonce, chainId, txHash };
     } catch (e) {
       if (e instanceof FlowError) return { ok: false, error: 'BAD_PROOF' };
       throw e;

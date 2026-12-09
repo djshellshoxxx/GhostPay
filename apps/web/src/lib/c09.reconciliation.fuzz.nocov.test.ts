@@ -164,7 +164,16 @@ describe('C09 110,000-case reconciliation & history fuzz campaign', () => {
           const targetScope = flipScope ? SCOPE : OTHER_SCOPE;
           const rec = makeVaultRecord(a, String(b));
           const summary = summarizeInvoicePayments(VALID_INVOICE, [rec], targetScope);
-          expect(['exact', 'partial', 'over', 'unlinked', 'unavailable']).toContain(summary.kind);
+          expect(summary.kind).toBe(flipScope ? 'unlinked' : 'unavailable');
+
+          const linked = makeVaultRecord(a + 1, String(b), { invoiceDigest: VALID_INVOICE.invoiceDigest });
+          const linkedSummary = summarizeInvoicePayments(VALID_INVOICE, [linked], targetScope);
+          expect(['unlinked', 'below', 'equal', 'above', 'unavailable']).toContain(linkedSummary.kind);
+          if (flipScope) {
+            expect(linkedSummary.kind).toBe(b < 100 ? 'below' : b === 100 ? 'equal' : 'above');
+          } else {
+            expect(linkedSummary).toEqual({ kind: 'unavailable' });
+          }
 
           const badSummary = summarizeInvoicePayments(
             VALID_INVOICE,
@@ -182,7 +191,6 @@ describe('C09 110,000-case reconciliation & history fuzz campaign', () => {
             expect(['unlinked', 'unavailable']).toContain(idxSummary.kind);
           }
 
-          const linked = makeVaultRecord(a + 1, '100', { invoiceDigest: VALID_INVOICE.invoiceDigest });
           const proposal = api.proposeInvoiceMatch(linked, [VALID_INVOICE], [linked, rec]);
           expect(['none', 'exact', 'ambiguous', 'unavailable']).toContain(proposal.kind);
         },

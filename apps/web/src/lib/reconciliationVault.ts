@@ -77,9 +77,22 @@ export class IdbReconciliationVaultStore implements ReconciliationVaultStore {
     }
     let settled = false;
     const pending = new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open('ghostpay-reconciliation-encrypted', 1);
+      const fail = (message: MessageDescriptor): void => {
+        if (settled) return;
+        settled = true;
+        reject(new UserFacingError(message));
+      };
+      let request: IDBOpenDBRequest;
+      try {
+        request = indexedDB.open('ghostpay-reconciliation-encrypted', 1);
+      } catch {
+        fail({ key: 'error.reconciliationVault.encryptedReconciliationStorageIsUnavailable' });
+        return;
+      }
       request.onupgradeneeded = () => {
-        request.result.createObjectStore('vaults');
+        if (!request.result.objectStoreNames.contains('vaults')) {
+          request.result.createObjectStore('vaults');
+        }
       };
       request.onsuccess = () => {
         const db = request.result;
@@ -98,11 +111,6 @@ export class IdbReconciliationVaultStore implements ReconciliationVaultStore {
           if (this.dbPromise === pending) this.dbPromise = undefined;
         };
         resolve(db);
-      };
-      const fail = (message: MessageDescriptor): void => {
-        if (settled) return;
-        settled = true;
-        reject(new UserFacingError(message));
       };
       request.onerror = () => fail({ key: 'error.reconciliationVault.encryptedReconciliationStorageIsUnavailable' });
       request.onblocked = () =>
@@ -160,7 +168,13 @@ export class IdbReconciliationVaultStore implements ReconciliationVaultStore {
     next: string,
     guard: () => void,
   ): Promise<boolean> {
-    if (typeof key !== 'string' || key.length === 0 || typeof next !== 'string' || typeof guard !== 'function') {
+    if (
+      typeof key !== 'string' ||
+      key.length === 0 ||
+      (expected !== null && typeof expected !== 'string') ||
+      typeof next !== 'string' ||
+      typeof guard !== 'function'
+    ) {
       return Promise.reject(new UserFacingError({ key: 'error.reconciliationVault.encryptedReconciliationWriteDidNotCommit' }));
     }
     if (next.length > MAX_VAULT_BYTES || new TextEncoder().encode(next).byteLength > MAX_VAULT_BYTES) {

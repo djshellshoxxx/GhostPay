@@ -17,10 +17,21 @@ export async function historyState(ctx: Ctx, a: Parsed) {
 }
 async function list(ctx: Ctx, a: Parsed): Promise<number> {
   noPositionals(a);
-  const inPath = a.values.get('in');
+  if (a.flags.has('force')) {
+    throw usageError('OVERWRITE_REFUSED', 'history writes require a new output path and cannot use --force.');
+  }
   const outPath = a.values.get('out');
-  if (outPath !== undefined && outPath !== '-' && inPath !== undefined && inPath !== '-' && resolve(inPath) === resolve(outPath)) {
-    throw usageError('OVERWRITE_REFUSED', 'history output requires a distinct path so the encrypted reconciliation file is preserved.');
+  if (outPath === '-') {
+    throw usageError('OVERWRITE_REFUSED', 'history output requires a distinct file path.');
+  }
+  if (outPath !== undefined) {
+    const outResolved = resolve(outPath);
+    for (const flag of ['in', 'viewing-key-file'] as const) {
+      const target = a.values.get(flag);
+      if (target !== undefined && target !== '-' && resolve(target) === outResolved) {
+        throw usageError('OVERWRITE_REFUSED', 'history output requires a distinct path so encrypted inputs are preserved.');
+      }
+    }
   }
   const limit = parseIntOption(a.values.get('limit') ?? '50', 'limit', 1, 2000);
   const offset = parseIntOption(a.values.get('offset') ?? '0', 'offset', 0, 2000);

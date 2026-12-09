@@ -210,8 +210,9 @@ function isArrayValue(value: unknown): boolean {
 }
 
 
-function validateReconciliationRecord(value: unknown): ReconciliationRecord {
-  if (!isObject(value)) return fail({ key: 'error.reconciliationLedger.aLocalLedgerEntryIsNotAnObject' });
+function validateReconciliationRecord(rawValue: unknown): ReconciliationRecord {
+  if (!isObject(rawValue)) return fail({ key: 'error.reconciliationLedger.aLocalLedgerEntryIsNotAnObject' });
+  const value: Record<string, unknown> = { ...rawValue };
   const allowed = new Set([
     'version', 'id', 'sellerKeyId', 'chainId', 'transactionHash', 'blockNumber', 'blockHash', 'logIndex',
     'stealthAddress', 'asset', 'amountMinorUnits', 'viewTagMatched', 'invoiceDigest', 'blockTimestamp', 'recordedAt', 'evidenceStatus', 'evidenceSource', 'lateAcceptedAt',
@@ -844,7 +845,19 @@ class ReconciliationVault {
       return validateDocument(parseStrictJson(decoder.decode(plaintext)), this.scope);
     } catch (error) {
       this.guard(revision);
-      if (error instanceof UserFacingError || error instanceof PortableVaultError)
+      const translation = error instanceof UserFacingError
+        ? (error as unknown as { translation?: { key?: unknown } }).translation
+        : undefined;
+      const errorKey =
+        error instanceof PortableVaultError
+          ? error.code
+          : typeof translation?.key === 'string'
+            ? translation.key
+            : undefined;
+      if (
+        errorKey !== undefined &&
+        (errorKey.startsWith('error.reconciliationVault.') || errorKey.startsWith('error.reconciliationMatch.'))
+      )
         throw error;
       throw new UserFacingError({ key: 'error.reconciliationVault.couldNotDecryptOrValidateTheReconciliationData' });
     } finally {
@@ -950,7 +963,7 @@ class ReconciliationVault {
   public async observeInvoicePayments(
     values: readonly ReconciliationRecord[], actionGuard?: () => void, page?: ScannedPaymentPage,
   ): Promise<void> {
-    if (!Array.isArray(values) || values.length > MAX_RECONCILIATION_RECORDS)
+    if (!isArrayValue(values) || values.length > MAX_RECONCILIATION_RECORDS)
       fail({ key: 'error.reconciliationVault.currentReconciliationObservationsExceedTheirSafetyLimit' });
     if (
       page !== undefined &&
@@ -958,11 +971,20 @@ class ReconciliationVault {
         typeof page.from !== 'bigint' ||
         typeof page.through !== 'bigint' ||
         page.from < 0n ||
-        page.through < page.from ||
+        page.through < page.from - 1n ||
         page.through > 9_999_999_999_999_999n ||
+        (page.finalizedThrough !== undefined && typeof page.finalizedThrough !== 'bigint') ||
         typeof page.canonicalHash !== 'function')
     )
       fail({ key: 'error.reconciliationVault.invalidReorgBlock' });
+    if (actionGuard !== undefined && typeof actionGuard !== 'function')
+      fail({ key: 'error.reconciliationVault.reconciliationVaultActionBecameStale' });
+    const outerRevision = this.revision;
+    const fencedGuard = (): void => {
+      this.guard(outerRevision);
+      actionGuard?.();
+    };
+    fencedGuard();
     const observations = new Map<string, ReconciliationRecord>();
     const disputed = new Set<string>();
     for (const value of values) {
@@ -988,13 +1010,14 @@ class ReconciliationVault {
           return { ...record, evidenceStatus: 'unverified-at-scan' };
         });
         return changed ? { ...document, records } : document;
-      }, actionGuard, true);
+      }, fencedGuard, true);
       fail({ key: 'error.reconciliationVault.onlyACurrentVerifiedScanObservationCanBeSaved' });
     }
     const missing = new Map<string, VaultRecord>();
     const checkedHashes = new Map<string, string | undefined>();
     if (page !== undefined) {
       const { document } = await this.snapshot();
+      fencedGuard();
       for (const record of document.records) {
         const block = BigInt(record.blockNumber);
         if (block >= page.from && block <= page.through && record.evidenceStatus !== 'invalidated-after-reorg' &&
@@ -1006,10 +1029,11 @@ class ReconciliationVault {
       const queue = [...new Set([...missing.values()].map((record) => record.blockNumber))];
       const check = async (): Promise<void> => {
         for (let height = queue.shift(); height !== undefined; height = queue.shift()) {
-          actionGuard?.();
+          fencedGuard();
           let hash: string | undefined;
           try {
             const canonical = await page.canonicalHash(BigInt(height));
+            fencedGuard();
             if (/^0x[0-9a-fA-F]{64}$/.test(canonical)) hash = canonical.toLowerCase();
           } catch { /* A missing or disputed block leaves the old evidence unresolved. */ }
           checkedHashes.set(height, hash);
@@ -1051,17 +1075,38 @@ class ReconciliationVault {
       for (const record of records.values()) {
         if (record.provenance === 'live-scan' && record.evidenceStatus !== 'invalidated-after-reorg') index(record);
       }
+      const isRelated = (rec: ReconciliationRecord): boolean =>
+        document.invoices.some((invoice) => candidate(invoice, rec) &&
+          (rec.evidenceStatus !== 'verified-at-scan' || rec.blockTimestamp === undefined ||
+           BigInt(rec.blockTimestamp) >= BigInt(invoice.expiresAt)));
+      const obsByTx = new Map<string, ReconciliationRecord[]>();
+      const txActive = new Set<string>();
+      for (const rec of observations.values()) {
+        const priorRec = records.get(rec.id);
+        if (
+          tombstones.has(rec.id) ||
+          priorRec?.evidenceStatus === 'invalidated-after-reorg' ||
+          (priorRec?.provenance === 'imported-history' && priorRec.invoiceDigest !== undefined)
+        )
+          continue;
+        const list = obsByTx.get(rec.transactionHash) ?? [];
+        list.push(rec);
+        obsByTx.set(rec.transactionHash, list);
+        if (records.has(rec.id) || byTransaction.has(rec.transactionHash) || isRelated(rec)) {
+          txActive.add(rec.transactionHash);
+        }
+      }
       for (const record of observations.values()) {
         const prior = records.get(record.id);
-        const related = document.invoices.some((invoice) => candidate(invoice, record) &&
-          (record.evidenceStatus !== 'verified-at-scan' || record.blockTimestamp === undefined ||
-           BigInt(record.blockTimestamp) >= BigInt(invoice.expiresAt)));
+        const related = isRelated(record);
         const conflicting = [...(byTransaction.get(record.transactionHash) ?? [])]
           .filter((id) => id !== record.id).map((id) => records.get(id)!);
+        const multiActiveObs = txActive.has(record.transactionHash) &&
+          (obsByTx.get(record.transactionHash)?.some((other) => other.id !== record.id) ?? false);
         if (tombstones.has(record.id) || prior?.evidenceStatus === 'invalidated-after-reorg' ||
             (prior?.provenance === 'imported-history' && prior.invoiceDigest !== undefined) ||
-            (prior === undefined && !related && conflicting.length === 0)) continue;
-        if (conflicting.length > 0) {
+            (prior === undefined && !related && conflicting.length === 0 && !multiActiveObs)) continue;
+        if (conflicting.length > 0 || multiActiveObs) {
           for (const other of conflicting) {
             if (other.evidenceStatus === 'unverified-at-scan') continue;
             records.set(other.id, { ...other, evidenceStatus: 'unverified-at-scan' });
@@ -1125,7 +1170,7 @@ class ReconciliationVault {
         tombstones: [...tombstones].slice(0, MAX_RECONCILIATION_RECORDS),
         saturated: document.saturated || tombstones.size > MAX_RECONCILIATION_RECORDS,
       } : document;
-    }, actionGuard, true);
+    }, fencedGuard, true);
     if (retryHeight !== undefined) page?.retryFrom?.(retryHeight);
   }
   /** An unconfirmed rollback withholds current verification without creating permanent tombstones. */

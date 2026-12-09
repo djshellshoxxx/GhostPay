@@ -51,7 +51,9 @@ export function createInvoicePaymentSummarizer(
     ) return unavailable;
     chainId = scope.chainId;
     const seen = new Map<string, string>();
-    for (const value of records) {
+    for (const raw of records) {
+      if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return unavailable;
+      const value = { ...raw };
       if (
         value.sellerKeyId !== scope.sellerKeyId || value.chainId !== chainId ||
         value.provenance !== 'live-scan' || value.evidenceStatus !== 'verified-at-scan'

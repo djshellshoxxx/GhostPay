@@ -81,6 +81,7 @@ export function clearReconciliationRecords(storage: LedgerStorage = defaultStora
 export function exportUntrustedLegacyReconciliation(storage: LedgerStorage = defaultStorage()): string {
   const raw = storage.getItem(RECONCILIATION_LEDGER_DATA_KEY);
   if (raw === null) return fail({ key: 'error.reconciliationLedger.noLegacyPlaintextReconciliationDataIsStored' });
+  if (typeof raw !== 'string') return fail({ key: 'error.reconciliationLedger.theLocalReconciliationLedgerIsCorruptAndWasNotChanged' });
   if (raw.length > MAX_LEDGER_BYTES || new TextEncoder().encode(raw).byteLength > MAX_LEDGER_BYTES) return fail({ key: 'error.reconciliationLedger.theLegacyReconciliationDataExceedsItsSafetyLimit' });
   return raw;
 }

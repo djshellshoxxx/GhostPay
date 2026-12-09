@@ -9,8 +9,10 @@ export function checkpointKeyId(spendingPublicKeyHex: string, viewingPublicKeyHe
   if (
     typeof spendingPublicKeyHex !== 'string' ||
     spendingPublicKeyHex.length === 0 ||
+    spendingPublicKeyHex.includes('|') ||
     typeof viewingPublicKeyHex !== 'string' ||
-    viewingPublicKeyHex.length === 0
+    viewingPublicKeyHex.length === 0 ||
+    viewingPublicKeyHex.includes('|')
   ) {
     throw new TypeError('invalid seller public key');
   }

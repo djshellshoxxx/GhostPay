@@ -26,10 +26,15 @@ export async function loadSeller(ctx: Ctx, a: Parsed, expectedText?: string): Pr
   if (backup.format !== 'seller-keystore') throw usageError('SELLER_KEYSTORE_REQUIRED', '--keystore must name an encrypted seller-key backup.');
   if (expectedText !== undefined && backup.text !== expectedText) throw failError('STALE_CONTEXT', 'the encrypted seller keystore changed after its review snapshot.');
   const secrets = await keystoreApi.decryptKeystore(backup.text, await readPassphrase(ctx, a));
-  const publicKeys = decodeMetaAddress(backup.envelope.meta.metaAddress);
-  const sellerKeyId = checkpointKeyId(Buffer.from(publicKeys.spendingPublicKey).toString('hex'), Buffer.from(publicKeys.viewingPublicKey).toString('hex'));
-  return { secrets, publicKeys, sellerKeyId, metaAddress: backup.envelope.meta.metaAddress, signer: backup.envelope.meta.signer,
-    close: () => zeroize(secrets.spendingKey, secrets.viewingKey, secrets.signingKey) };
+  try {
+    const publicKeys = decodeMetaAddress(backup.envelope.meta.metaAddress);
+    const sellerKeyId = checkpointKeyId(Buffer.from(publicKeys.spendingPublicKey).toString('hex'), Buffer.from(publicKeys.viewingPublicKey).toString('hex'));
+    return { secrets, publicKeys, sellerKeyId, metaAddress: backup.envelope.meta.metaAddress, signer: backup.envelope.meta.signer,
+      close: () => zeroize(secrets.spendingKey, secrets.viewingKey, secrets.signingKey) };
+  } catch (error) {
+    zeroize(secrets.spendingKey, secrets.viewingKey, secrets.signingKey);
+    throw error;
+  }
 }
 export interface OperatorVault {
   readonly input: Extract<BackupInput, { format: 'reconciliation' }>;
@@ -67,13 +72,25 @@ export function immutableOutput(a: Parsed): void {
   noPositionals(a);
   const out = requireValue(a, 'out');
   if (a.flags.has('force')) throw usageError('OVERWRITE_REFUSED', 'reconciliation writes require a new output path.');
-  if (out !== '-') {
-    const outResolved = resolve(out);
-    for (const flag of ['in', 'keystore', 'observations'] as const) {
-      const target = a.values.get(flag);
-      if (target !== undefined && target !== '-' && resolve(target) === outResolved) {
-        throw usageError('OVERWRITE_REFUSED', 'reconciliation output requires a new path.');
-      }
+  if (out === '-') throw usageError('OVERWRITE_REFUSED', 'reconciliation output requires a new file path.');
+  const outResolved = resolve(out);
+  for (const flag of [
+    'in',
+    'keystore',
+    'observations',
+    'backup',
+    'proposal',
+    'invoice',
+    'receipt',
+    'viewing-key-file',
+    'passphrase-file',
+    'rpc-file',
+    'secondary-rpc-file',
+    'manifest',
+  ] as const) {
+    const target = a.values.get(flag);
+    if (target !== undefined && target !== '-' && resolve(target) === outResolved) {
+      throw usageError('OVERWRITE_REFUSED', 'reconciliation output requires a new path.');
     }
   }
 }

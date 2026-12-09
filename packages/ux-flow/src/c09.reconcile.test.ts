@@ -77,5 +77,12 @@ describe('C09 ux-flow reconcile fail-closed validation', () => {
       ok: false,
       error: 'BAD_PROOF',
     });
+    expect(
+      confirm(
+        [inv(1)],
+        { nonce: nonce(1), chainId: 8453, txHash: h(1), extra: 'tampered' } as unknown as Parameters<typeof confirm>[1],
+        [tr(1)],
+      ),
+    ).toEqual({ ok: false, error: 'BAD_PROOF' });
   });
 });
