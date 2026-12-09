@@ -126,7 +126,7 @@ test('heavy non-ci workflows are off pull requests, or draft-gated where they ar
     assert.match(on, /^ {2}push:\n {4}branches: \[main\]\n/m, `${file} runs after merge`);
     assert.match(on, /^ {2}workflow_dispatch:/m, `${file} stays dispatchable`);
   }
-  for (const file of ['integration.yml', 'mobile-browser-qualification.yml', 'contract-analysis.yml', 'hosting-kit.yml']) {
+  for (const file of ['integration.yml', 'mobile-browser-qualification.yml', 'contract-analysis.yml', 'hosting-kit.yml', 'tor-static.yml', 'device-compatibility.yml']) {
     const wf = read(`.github/workflows/${file}`);
     assert.match(wf, /^ {2}pull_request:\n {4}paths:\n(?: {6}.*\n)+ {4}types: \[opened, synchronize, reopened, ready_for_review\]\n/m, file);
     for (const [id, block] of Object.entries(jobsOf(wf))) {
@@ -139,7 +139,7 @@ test('heavy non-ci workflows are off pull requests, or draft-gated where they ar
 });
 
 test('no workflow cancels a run on main', () => {
-  for (const file of ['ci.yml', 'beta-acceptance.yml', 'cli-operator.yml', 'pages.yml', 'hosting-kit.yml', 'integration.yml', 'mobile-browser-qualification.yml', 'contract-analysis.yml']) {
+  for (const file of ['ci.yml', 'beta-acceptance.yml', 'cli-operator.yml', 'pages.yml', 'hosting-kit.yml', 'integration.yml', 'mobile-browser-qualification.yml', 'contract-analysis.yml', 'tor-static.yml']) {
     const wf = read(`.github/workflows/${file}`);
     if (!/^ {2}push:\n {4}branches: \[main\]/m.test(wf)) continue;
     const cancel = /^ {2}cancel-in-progress: (.*)$/m.exec(wf)?.[1];

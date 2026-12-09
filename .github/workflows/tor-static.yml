@@ -12,6 +12,7 @@ on:
       - 'apps/web/src/views/SellerKeys.tsx'
       - 'apps/web/src/views/Settings.tsx'
       - '.github/workflows/tor-static.yml'
+    types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [main]
     paths:
@@ -33,11 +34,14 @@ on:
 # Validation only. No deploy/signing credentials and no Tor network bootstrap.
 permissions:
   contents: read
+# Per-commit group on main: every merged commit gets its own Tor qualification (no pending run is replaced).
 concurrency:
-  group: tor-static-${{ github.ref }}
+  group: tor-static-${{ github.event_name == 'push' && github.sha || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   qualify:
+    # D-CI2 (d2): a draft PR skips this heavy lane; it runs when the PR is marked ready and on main.
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     env:
@@ -49,7 +53,9 @@ jobs:
       - uses: ./.github/actions/setup-node-libs
       # Kit lint/typecheck/unit tests run in the portable-hosting-kit job of the main CI; only Tor-specific checks here.
       - name: Validate Tor hosting boundaries
-        run: node --test scripts/tor/hosting-config.test.mjs scripts/tor/identity.test.mjs scripts/tor/identity-diagnostics.test.mjs
+        # source-verification: the signature/SHA-256 refusal paths of deploy/tor-static/verify-source.sh (the Docker build
+        # below only exercises the genuine release). CI=true makes a missing gpg fail instead of skipping.
+        run: node --test scripts/tor/hosting-config.test.mjs scripts/tor/identity.test.mjs scripts/tor/identity-diagnostics.test.mjs scripts/tor/source-verification.test.mjs
       - name: Build the actual static application
         env:
           GHOSTPAY_LOCAL_BUILD_PROFILE: lean

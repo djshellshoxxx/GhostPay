@@ -121,6 +121,44 @@ describe('Settings direct downgrade confirmation (main form)', () => {
     expect(isRpcSessionOnly('primary', '84532', url)).toBe(false);
   });
 
+  it('a re-shown confirmation moves focus back to Cancel: a repeated Enter on the confirm button never saves the new list', async () => {
+    const user = await open();
+    const before = storedText(SETTINGS_KEY);
+    await raiseLock(user, '60');
+    await user.click(screen.getByLabelText('Remove the invoice from the address bar after reading it'));
+    within(dialog()).getByRole('button', { name: 'Save the weaker settings' }).focus();
+    await user.keyboard('{Enter}');
+    expect(within(dialog()).getAllByRole('listitem')).toHaveLength(2);
+    expect(document.activeElement).toBe(within(dialog()).getByRole('button', { name: 'Cancel and keep the current settings' }));
+    await user.keyboard('{Enter}');
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(storedText(SETTINGS_KEY)).toBe(before);
+  });
+
+  it('names copied-link clipboard clearing turned off or made slower; Cancel restores it, Confirm saves', async () => {
+    const user = await open();
+    const clipboard = (): HTMLSelectElement => screen.getByLabelText<HTMLSelectElement>('Clear copied invoice links and other sensitive data');
+    await user.selectOptions(clipboard(), '30');
+    await user.click(screen.getByRole('button', { name: 'Save settings' }));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(await screen.findByText('Settings saved.')).toBeTruthy();
+    const before = storedText(SETTINGS_KEY);
+
+    await user.selectOptions(clipboard(), '0');
+    await user.click(screen.getByRole('button', { name: 'Save settings' }));
+    expect(within(dialog()).getByText('Clipboard clearing: from 30 seconds to off. Copied invoice links and other sensitive copies would stay in the clipboard.')).toBeTruthy();
+    expect(storedText(SETTINGS_KEY)).toBe(before);
+    await user.click(within(dialog()).getByRole('button', { name: 'Cancel and keep the current settings' }));
+    expect(clipboard().value).toBe('30');
+    expect(storedText(SETTINGS_KEY)).toBe(before);
+
+    await user.selectOptions(clipboard(), '60');
+    await user.click(screen.getByRole('button', { name: 'Save settings' }));
+    expect(within(dialog()).getByText('Clipboard clearing: from 30 to 60 seconds. Copied invoice links and other sensitive copies stay in the clipboard longer.')).toBeTruthy();
+    await user.click(within(dialog()).getByRole('button', { name: 'Save the weaker settings' }));
+    expect((JSON.parse(storedText(SETTINGS_KEY) ?? '{}') as { invoiceLinkClipboardDelaySec?: number }).invoiceLinkClipboardDelaySec).toBe(60);
+  });
+
   it('saves a stronger or cosmetic change at once, without asking', async () => {
     const user = await open();
     await user.selectOptions(screen.getByLabelText('Theme'), 'light');

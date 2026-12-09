@@ -414,6 +414,8 @@ export const SECURITY_KEY_GROUPS = {
     'settings.downgrade.lock',
     'settings.downgrade.autoClear',
     'settings.downgrade.delays',
+    'settings.downgrade.clipboard',
+    'settings.downgrade.clipboardOff',
     'settings.scanPrivacy.downgrade.transport',
     'settings.scanPrivacy.downgrade.requireProxy',
     'settings.scanPrivacy.downgrade.windows',

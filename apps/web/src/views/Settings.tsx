@@ -12,7 +12,7 @@ import type { MessageKey } from '../i18n/sourceCatalog';
 import { Field, Notice } from '../components/Common';
 import { MetadataRetentionControls } from '../components/MetadataRetentionControls';
 import { DowngradeConfirm } from '../components/DowngradeConfirm';
-import { downgradeIdentity, preferenceDowngrades, scanPrivacyDowngrades, sessionOnlyDowngrades, type Downgrade } from '../lib/privacyDowngrade';
+import { clipboardDowngrades, downgradeIdentity, preferenceDowngrades, scanPrivacyDowngrades, sessionOnlyDowngrades, type Downgrade } from '../lib/privacyDowngrade';
 import { displayMessage, captureUserMessage, type DisplayMessage, UserFacingError } from '../lib/errors';
 import { checkDelayRange, checkRelayerUrl, checkRpcUrl, INVOICE_LINK_CLIPBOARD_DELAYS_SEC, invoiceLinkClipboardDelay, isRpcSessionOnly, rpcUrlLooksSecret, setRpcSessionOnly, type RpcSlot, type Settings as SettingsData } from '../lib/settings';
 import { SCAN_PRIVACY_KEY, applyParanoidPreset, browserStorage, checkIndexerUrl, checkScanEndpoint, describeScanDisclosureMessages, loadScanPrivacy, saveScanPrivacy, type ScanPrivacySettings, type ScanTransportKind } from '../lib/scanPrivacy';
@@ -171,6 +171,7 @@ export function Settings(): ReactNode {
           (chainId) => services.chains.find((c) => String(c.chainId) === chainId)?.name ?? chainId,
         ),
         ...preferenceDowngrades(s, next),
+        ...clipboardDowngrades(s, next),
       ];
       if (weaker.length > 0 && confirmed !== downgradeIdentity(weaker)) {
         setMessage(undefined);
@@ -207,6 +208,7 @@ export function Settings(): ReactNode {
       if (d.kind === 'lock') setLock(s.lockTimeoutMin);
       else if (d.kind === 'autoClear') setAutoClear(s.autoClearFragment);
       else if (d.kind === 'delays') { setMinSec(s.delayMinSec); setMaxSec(s.delayMaxSec); }
+      else if (d.kind === 'clipboard') setClipboardDelaySec(s.invoiceLinkClipboardDelaySec);
       else if (d.kind === 'sessionOnly') { const key = `${d.slot}:${d.chainId}`; setSessionOnly((ticked) => ({ ...ticked, [key]: true })); }
     }
     setDowngrade(undefined);

@@ -1,6 +1,6 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { downgradeIdentity, preferenceDowngrades, scanPrivacyDowngrades, sessionOnlyDowngrades } from './privacyDowngrade';
+import { clipboardDowngrades, downgradeIdentity, preferenceDowngrades, scanPrivacyDowngrades, sessionOnlyDowngrades } from './privacyDowngrade';
 import { DEFAULT_SCAN_PRIVACY, UNREADABLE_SCAN_PRIVACY, type ScanPrivacySettings } from './scanPrivacy';
 import { DEFAULT_SETTINGS } from './settings';
 import { weakensPreferences } from './settingsExchange';
@@ -31,6 +31,21 @@ describe('preferenceDowngrades (shared core: no silent downgrades)', () => {
       const changed = JSON.stringify(a) !== JSON.stringify(b);
       expect(preferenceDowngrades(current, incoming).length > 0).toBe(weakensPreferences({ current, incoming, changed }));
     }), { seed: 820, numRuns: 500 });
+  });
+});
+
+describe('clipboardDowngrades (copied invoice links cleared from the clipboard)', () => {
+  const at = (invoiceLinkClipboardDelaySec: 0 | 30 | 60) => ({ invoiceLinkClipboardDelaySec });
+  it('lists clearing turned off, and a longer wait before clearing, saying what changes', () => {
+    expect(clipboardDowngrades(at(30), at(0))).toEqual([{ kind: 'clipboard', message: { key: 'settings.downgrade.clipboardOff', values: { from: '30' } } }]);
+    expect(clipboardDowngrades(at(60), at(0))).toEqual([{ kind: 'clipboard', message: { key: 'settings.downgrade.clipboardOff', values: { from: '60' } } }]);
+    expect(clipboardDowngrades(at(30), at(60))).toEqual([{ kind: 'clipboard', message: { key: 'settings.downgrade.clipboard', values: { from: '30', to: '60' } } }]);
+  });
+
+  it('lists nothing when clearing was off, stays the same or gets sooner', () => {
+    for (const [from, to] of [[0, 0], [0, 30], [0, 60], [30, 30], [60, 60], [60, 30]] as const) {
+      expect(clipboardDowngrades(at(from), at(to)), `${String(from)} -> ${String(to)}`).toEqual([]);
+    }
   });
 });
 

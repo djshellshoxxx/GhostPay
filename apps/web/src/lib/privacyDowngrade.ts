@@ -13,7 +13,7 @@ import type { RpcSlot, Settings } from './settings';
  */
 export type Downgrade =
   | { readonly kind: 'sessionOnly'; readonly slot: RpcSlot; readonly chainId: string; readonly message: MessageDescriptor }
-  | { readonly kind: 'lock' | 'autoClear' | 'delays'; readonly message: MessageDescriptor }
+  | { readonly kind: 'lock' | 'autoClear' | 'delays' | 'clipboard'; readonly message: MessageDescriptor }
   | { readonly kind: 'transport' | 'requireProxy' | 'windows' | 'jitter' | 'matchCover'; readonly message: MessageDescriptor };
 
 type Prefs = Pick<Settings, 'lockTimeoutMin' | 'autoClearFragment' | 'delayMinSec' | 'delayMaxSec'>;
@@ -32,6 +32,25 @@ export function preferenceDowngrades(before: Prefs, after: Prefs): Downgrade[] {
     });
   }
   return out;
+}
+
+/**
+ * Clearing of copied invoice links and other sensitive copies: turning it off, or waiting longer before clearing, leaves
+ * the copy in the system clipboard longer. Direct edits only: the settings exchange never carries this preference.
+ */
+export function clipboardDowngrades(
+  before: Pick<Settings, 'invoiceLinkClipboardDelaySec'>,
+  after: Pick<Settings, 'invoiceLinkClipboardDelaySec'>,
+): Downgrade[] {
+  const from = before.invoiceLinkClipboardDelaySec;
+  const to = after.invoiceLinkClipboardDelaySec;
+  if (from === 0 || (to !== 0 && to <= from)) return [];
+  return [{
+    kind: 'clipboard',
+    message: to === 0
+      ? { key: 'settings.downgrade.clipboardOff', values: { from: String(from) } }
+      : { key: 'settings.downgrade.clipboard', values: { from: String(from), to: String(to) } },
+  }];
 }
 
 /**

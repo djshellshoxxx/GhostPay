@@ -121,6 +121,7 @@ locally: it exits 0 on the fixed tree and exits 1 (ELSPROBLEMS, invalid `zod@4.6
 | `cli-operator.yml` | not run (macOS and Windows legs) | push to `main` on its paths, manual |
 | `pages.yml` | not run | push to `main` on its paths (validation only), manual (publish) |
 | `integration.yml`, `mobile-browser-qualification.yml`, `contract-analysis.yml`, `hosting-kit.yml` | non-draft only; each is the only PR gate for its own paths | unchanged (nightly, `main`, manual or `workflow_call`) |
+| `tor-static.yml`, `device-compatibility.yml` | non-draft only, on their own paths (Tor build and source-signature checks; native Windows/macOS browser lab) | `tor-static.yml`: push to `main` (one run per merged commit), manual; `device-compatibility.yml`: manual |
 
 Runs on `main` are never cancelled. Path-filtered workflows cannot be required checks, so these are **advisory**: a
 ready PR can merge while one is red or still running.

@@ -1,12 +1,14 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { displayMessage } from '../lib/errors';
-import type { Downgrade } from '../lib/privacyDowngrade';
+import { downgradeIdentity, type Downgrade } from '../lib/privacyDowngrade';
 import type { Translator } from '../i18n/translator';
 
 /**
  * Explicit confirmation for a Settings save that lowers privacy protection (shared-core: no silent downgrades). Lists
  * what changes. Focus starts on Cancel, so Enter or Space on the default focus keeps the current settings; only an
  * explicit press of the confirm button saves. Both buttons are type="button": submitting the form again never confirms.
+ * Focus returns to Cancel whenever the listed changes differ (a re-shown confirmation), so a repeated press or a held
+ * Enter on the confirm button never saves a list the user has not seen.
  */
 export function DowngradeConfirm(props: {
   readonly list: readonly Downgrade[];
@@ -17,7 +19,8 @@ export function DowngradeConfirm(props: {
   const { list, t } = props;
   const uid = useId();
   const cancel = useRef<HTMLButtonElement>(null);
-  useEffect(() => { cancel.current?.focus(); }, []);
+  const identity = downgradeIdentity(list);
+  useEffect(() => { cancel.current?.focus(); }, [identity]);
   return (
     <div role="alertdialog" aria-labelledby={`${uid}-h`} aria-describedby={`${uid}-d`} className="panel" data-downgrade-confirm=""
       onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); props.onCancel(); } }}>

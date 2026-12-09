@@ -5,14 +5,17 @@ on:
     paths:
       - 'tools/device-compatibility/**'
       - '.github/workflows/device-compatibility.yml'
+    types: [opened, synchronize, reopened, ready_for_review]
 permissions:
   contents: read
-# D-CI2: heavy native lanes run only on manual dispatch or when this lab's own files change; no push trigger.
+# D-CI2: heavy native lanes run only on manual dispatch or when this lab's own files change; no push trigger. A draft PR
+# skips them (d2); they run when the PR is marked ready.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   server-tests:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -24,6 +27,7 @@ jobs:
         working-directory: tools/device-compatibility
         run: python3 -m unittest -v test_serve
   build:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -43,6 +47,7 @@ jobs:
           if-no-files-found: error
           retention-days: 5
   native:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     needs: [build, server-tests]
     timeout-minutes: 15
     strategy:
