@@ -81,7 +81,7 @@ Status per engine as chromium / firefox / webkit. Fidelity labels as above.
 | Firefox | real `getUserMedia` on the fake device; every cycle ends by abort after 2 reads | 400 | 47 s | 114 / 131 / 182 | 0 | 0 | PSS 941 -> 1046 MiB, tail slope -0.113 MiB/cycle |
 | WebKit | real `getUserMedia` on the mock device; every cycle ends by abort after 2 reads | 400 | 132 s | 326 / 362 / 472 | 0 | 0 | PSS 516 -> 565 MiB, tail slope +0.101 MiB/cycle |
 
-Every cycle checks `getUserMedia` calls equal cycles, no `<video>` left in the DOM, and no live track. Memory criteria: JS heap growth <= 8 MiB after GC, DOM nodes <= +20, listeners <= +50 (Chromium), and process-tree PSS slope over the last 40 % of cycles <= 0.25 MiB/cycle (all engines). Thresholds are coarse leak detectors, not a memory budget.
+Every cycle checks `getUserMedia` calls equal cycles, no `<video>` left in the DOM, and no live track. Memory criteria: JS heap growth <= 8 MiB after GC, DOM nodes <= +20, listeners <= +50 (Chromium), and process-tree PSS slope over the last 40 % of cycles <= 0.25 MiB/cycle (all engines). Thresholds are coarse leak detectors, not a memory budget. Adopted wording (independent review section 4): "no unbounded memory growth attributable to the library was observed"; it does not prove release of memory and does not exclude slow or bounded leaks below about 0.25 MiB/cycle after warm-up.
 
 **The first full run FAILED this check and the criterion was changed afterwards.** Under the originally written criterion (PSS growth from the first sample to the end <= 400 MiB) Chromium grew 434 MiB and WebKit 604 MiB in 200 cycles. I investigated before touching the criterion (`evidence/browser/lifecycle-memory-diagnosis.md`, all numbers there):
 
