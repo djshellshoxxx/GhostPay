@@ -8,6 +8,10 @@ no PR) merged with ancestry preserved; donor ref untouched. Registered with the 
 this entry. Not touched: QR readers (#890 owns), invoice link (#845/#897), lead batch 3, C01/C05/C06/C10/P12/P13/P14.
 Acceptance: regression fails on main and passes with the fix; existing privacyMode, masking and shell suites pass;
 web typecheck, lint and coverage thresholds unchanged; independent review; exact-head hosted CI green. Owner merges.
+Addendum (same branch and PR #904): runtime commit `dc93fcc9` from Codex donor `fix/pipeline-consent-qualification-20261201`
+(no PR), cherry-picked with `-x`; donor ref untouched. Additional owned paths: `packages/privacy-pipeline/src/executor.ts`
+(reconciliation gate only), `executor.test.ts` (one expectation), new `executor.consent.test.ts`. Dormant PoC; no app
+importer; nothing activated. #860 also edits `executor.ts` (`doDue`); a trial merge has no code conflict.
 
 # Payment-request file import boundary hardening — 2026-12-08
 
