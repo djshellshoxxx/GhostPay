@@ -1,3 +1,22 @@
+# C03 — Encrypted vaults, local state and session locking — 2026-12-08
+
+Worker: Antigravity autonomous completion. Branch `feat/c03-vault-state-session-locking`; base `b40f2eca49318539a3c118d5a5bc797d7bd08f25` (`origin/main`).
+Owned paths:
+- `packages/secret-box/src/{secretBox,scope}.ts`
+- `packages/secret-box/src/c03.secretBox.test.ts`
+- `packages/ux-vault/src/{envelope,backup}.ts`
+- `packages/ux-vault/src/c03.envelopeBackup.test.ts`
+- `apps/web/src/lib/{idbStore,appLock}.ts`
+- `apps/web/src/lib/c03.vaultLockState.test.ts`
+- `apps/web/src/lib/c03.vaultLockState.fuzz.nocov.test.ts`
+- `apps/web/e2e/c03-vault-lock-state.spec.ts`
+- `docs/handoffs/C03_ENCRYPTED_VAULTS_SESSION_LOCKING_20261208.md`, `docs/handoffs/c03-evidence/summary.json`, and this entry.
+Explicitly untouched (active worker & stop-work boundaries): `apps/web/src/lib/{session,keyVault,tags,paymentKeyExport,stealthExport,reconciliationVault,privacyMode,settings,settingsExchange}.ts(x)`, `apps/web/src/views/{SellerKeys,Settings,Pay,Scan,Sweep}.tsx`, `packages/ux-vault/src/{vault,stealth-export-portable,reconciliation-portable,schema}.ts`, `packages/ux-vault/src/{backup.fuzz,contacts,schema,vault}.test.ts`, `packages/cli/src/backup-data.ts`, `packages/core-crypto/*`, `apps/web/locales/*.json`, `apps/web/src/i18n/securityKeys.ts`, stopped/archived features (`F01/F02/F04/F08/F09/F11/F12/F13/F14/P07`), integration lock (`automation/ghostpay-integration-lock` gen 81).
+Context7 limitation: Context7 MCP is unavailable in this VM; APIs (`vitest@5.0.5`, `fast-check@4.10.2`, `@playwright/test@1.64.1`, Web Crypto / IndexedDB) verified against lockfile-pinned `node_modules` and workspace sources.
+Acceptance: red-to-green regressions in `@ghostpay/secret-box`, `@ghostpay/ux-vault`, and `@ghostpay/web` (`idbStore`/`appLock`), package test/coverage/typecheck/lint/build checks passing, `@ghostpay/cli` backup compatibility passing, 105k-case seeded `nocov` fuzz campaign, real Chrome Playwright QA (`full` & `lean` + `passphrase-vault.spec.ts`), independent read-only AI audit, secret scan, and handoff without merging to `main`.
+
+---
+
 # Isolated review branch for privacy acceptance tests — 2026-12-05 Pacific
 
 Worker: ChatGPT root. Review branch `test/privacy-acceptance-p12-20261205`; exact parent `9cf9b3d2eecb54f983c22a8d7dd533f03d9daaa3`. This branch preserves the existing candidate and its owner. Owned paths remain the recorded additive test/runner and narrowly reproduced repair scopes below; additionally own docs/handoffs/P12_PRIVACY_ACCEPTANCE_20261205.md and docs/handoffs/privacy-security-20261205/p12-verification.json (renamed from PRIVACY_SECURITY_TESTS_20261205.md and verification.json when #831 merged main, whose FHE handoff keeps those names). Acceptance: retain actual red/green and bounded local stress evidence, build/typecheck/lint checks, unchanged release/dormancy gates and explicit blocked completion statuses. Review submission is authorized by the user's request to create these tests; no main merge, deployment, integration-lease takeover or modification of the parent branch. The unexecuted fresh-proof expansion draft is preserved outside active test discovery and excluded from passing totals.
