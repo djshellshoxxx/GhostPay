@@ -63,3 +63,11 @@ Rejected after skeptic votes, with the reason in brief:
 - PRIV-UI-04: the wallet row is accurate and the build discloses it elsewhere.
 - QA-EVID-04: the controls are labelled.
 - QA-EVID-09: the fuzz report records its seeds and scale.
+
+Routing, posted 2026-12-09:
+- STOR-TOR-VAULT-01, NET-01, NET-02, NET-03 and BSB-03 to #886: https://github.com/djshellshoxxx/GhostPay/pull/886#issuecomment-7547541183
+- STOR-TOR-VAULT-01 (idle-lock side) to #914: https://github.com/djshellshoxxx/GhostPay/pull/914#issuecomment-7547541558
+- TORQA-1 to #894: https://github.com/djshellshoxxx/GhostPay/pull/894#issuecomment-7547541903
+- TB-QR-IMAGE and BSB-05 to #890: https://github.com/djshellshoxxx/GhostPay/pull/890#issuecomment-7547542250
+
+PRIV-DOC-01, PRIV-UI-03, BSB-01 and BSB-04 have no open owner PR. They go to the coordinators with the lane submission.
