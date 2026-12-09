@@ -19,8 +19,10 @@ import {
 import { validateBrowserEvaluateOutput } from './tfhe-browser.mjs';
 import { assertSanitizedReceipt, sanitizeDiagnostic } from './tfhe-diagnostics.mjs';
 import {
+  classifyU64Value,
   createDeterministicRng,
   deriveMetadata,
+  deriveTestId,
   deriveU64,
   generateSeed,
   normalizeSeed,
@@ -94,9 +96,9 @@ function makeValidReceiptTemplate({ repoRoot, provenance }) {
     rounds: [
       {
         roundIndex: 0,
-        testId: 'fuzz-round-00000000',
+        testId: deriveTestId('node-round', '0123456789abcdef0123456789abcdef', 0),
         status: 'passed',
-        valueBitsClass: 'boundary-1',
+        valueBitsClass: classifyU64Value(deriveU64('0123456789abcdef0123456789abcdef', 0)),
         encryptProveMs: 100,
         verifyExpandDecryptMs: 200,
         provenListBytes: 18794,
@@ -105,9 +107,9 @@ function makeValidReceiptTemplate({ repoRoot, provenance }) {
       },
       {
         roundIndex: 1,
-        testId: 'fuzz-round-00000001',
+        testId: deriveTestId('node-round', '0123456789abcdef0123456789abcdef', 1),
         status: 'passed',
-        valueBitsClass: 'boundary-u64max',
+        valueBitsClass: classifyU64Value(deriveU64('0123456789abcdef0123456789abcdef', 1)),
         encryptProveMs: 105,
         verifyExpandDecryptMs: 210,
         provenListBytes: 18794,

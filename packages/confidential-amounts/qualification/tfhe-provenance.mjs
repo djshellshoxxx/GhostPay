@@ -3,7 +3,7 @@
 // qualification script hashes, and pinned TFHE 1.5.3 WASM bytes.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, lstatSync, readdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -15,6 +15,21 @@ export const PINNED_WASM = Object.freeze({
   version: '1.5.3',
   size: 4_997_890,
   sha256: 'dd349c2e34834527890a80e1b70bf5ee57a02aabb7f65e32a1bca654db9201ec',
+});
+
+export const PINNED_TFHE_JS_ASSETS = Object.freeze({
+  'tfhe.js': Object.freeze({
+    size: 876_046,
+    sha256: 'cb8e0dee807d9680172cc231afc1ddcd7464874668372fa9ae302712e907e79e',
+  }),
+  'startWorkers.js': Object.freeze({
+    size: 60_946,
+    sha256: '84c81e3d31eb73d20eb7729efb75d72c79a4dbedf10e0bd48c23c6b2960c8772',
+  }),
+  'tfhe-worker.mjs': Object.freeze({
+    size: 26_294,
+    sha256: '3f93fe86a8dfa6e25ae5fcfe28d19833219cba8f45f81c6dd05c2f3cc5323c52',
+  }),
 });
 
 export const PINNED_SDK_EXPECTATIONS = Object.freeze({
@@ -64,14 +79,53 @@ export function verifyPinnedWasmBytes(wasmBytes) {
   };
 }
 
+export function verifyPinnedTfheJsAssets(tfheDir) {
+  if (typeof tfheDir !== 'string' || tfheDir.trim() === '' || tfheDir.includes('\0')) {
+    throw new QualificationError('WASM_HASH_MISMATCH', 'TFHE asset directory path is invalid');
+  }
+  const verified = {};
+  for (const [fileName, expected] of Object.entries(PINNED_TFHE_JS_ASSETS)) {
+    const absPath = join(tfheDir, fileName);
+    let st;
+    try {
+      st = lstatSync(absPath);
+    } catch {
+      throw new QualificationError('WASM_HASH_MISMATCH', `missing pinned TFHE JS asset: ${fileName}`);
+    }
+    if (st.isSymbolicLink() || !st.isFile()) {
+      throw new QualificationError('WASM_HASH_MISMATCH', `pinned TFHE JS asset must be a regular non-symlink file: ${fileName}`);
+    }
+    const buf = readFileSync(absPath);
+    const digest = sha256Hex(buf);
+    if (buf.length !== expected.size || digest !== expected.sha256) {
+      throw new QualificationError(
+        'WASM_HASH_MISMATCH',
+        `pinned TFHE JS asset ${fileName} mismatch: size=${buf.length} (expected ${expected.size}), sha256=${digest}`,
+      );
+    }
+    verified[fileName] = { size: buf.length, sha256: digest };
+  }
+  return verified;
+}
+
 export function loadVerifiedPinnedWasm({ repoRoot = DEFAULT_REPO_ROOT } = {}) {
   const pkgAnchor = join(repoRoot, 'packages/confidential-amounts/package.json');
   const req = createRequire(existsSync(pkgAnchor) ? pkgAnchor : import.meta.url);
   const enginePkgPath = req.resolve('@fhevm/sdk/package.json');
   const tfheDir = join(dirname(enginePkgPath), 'wasm', 'tfhe', `v${PINNED_WASM.version}`);
   const wasmPath = join(tfheDir, 'tfhe_bg.wasm');
+  let st;
+  try {
+    st = lstatSync(wasmPath);
+  } catch {
+    throw new QualificationError('WASM_HASH_MISMATCH', 'missing pinned TFHE WASM file');
+  }
+  if (st.isSymbolicLink() || !st.isFile()) {
+    throw new QualificationError('WASM_HASH_MISMATCH', 'pinned TFHE WASM must be a regular non-symlink file');
+  }
   const wasmBytes = readFileSync(wasmPath);
   const wasmMeta = verifyPinnedWasmBytes(wasmBytes);
+  verifyPinnedTfheJsAssets(tfheDir);
   return { tfheDir, wasmPath, wasmBytes, wasmMeta };
 }
 
@@ -160,8 +214,17 @@ export function compareProvenance(
   if (requireClean && allowDirty) {
     throw new QualificationError('INVALID_ARGS', 'cannot combine requireClean and allowDirty');
   }
-  if (!recorded || typeof recorded !== 'object') {
+  if (!recorded || typeof recorded !== 'object' || Array.isArray(recorded)) {
     throw new QualificationError('PROVENANCE_INVALID', 'missing recorded provenance');
+  }
+  if (typeof recorded.gitCommit !== 'string' || !/^[0-9a-f]{40}$/.test(recorded.gitCommit)) {
+    throw new QualificationError('COMMIT_MISMATCH', 'recorded provenance missing valid 40-hex gitCommit');
+  }
+  if (typeof recorded.gitDirty !== 'boolean') {
+    throw new QualificationError('PROVENANCE_INVALID', 'recorded provenance missing boolean gitDirty flag');
+  }
+  if (typeof recorded.lockfileSha256 !== 'string' || !/^[0-9a-f]{64}$/.test(recorded.lockfileSha256)) {
+    throw new QualificationError('LOCKFILE_MISMATCH', 'recorded provenance missing valid 64-hex lockfileSha256');
   }
   if (
     !recorded.wasm ||
@@ -171,22 +234,55 @@ export function compareProvenance(
   ) {
     throw new QualificationError('WASM_HASH_MISMATCH', 'recorded TFHE WASM provenance does not match pinned v1.5.3 digest');
   }
-  const recDeps = recorded.dependencies ?? {};
+  const recDeps = recorded.dependencies;
+  if (!recDeps || typeof recDeps !== 'object' || Array.isArray(recDeps)) {
+    throw new QualificationError('DEPENDENCY_MISMATCH', 'recorded provenance missing dependencies map');
+  }
   for (const [name, pinned] of Object.entries(PINNED_SDK_EXPECTATIONS)) {
     const rec = recDeps[name];
-    if (!rec || rec.version !== pinned.version || rec.integrity !== pinned.integrity) {
+    if (
+      !rec ||
+      rec.version !== pinned.version ||
+      rec.integrity !== pinned.integrity ||
+      typeof rec.packageJsonSha256 !== 'string' ||
+      !/^[0-9a-f]{64}$/.test(rec.packageJsonSha256)
+    ) {
       throw new QualificationError(
         'DEPENDENCY_MISMATCH',
         `pinned dependency ${name} mismatch: recorded=${rec?.version ?? 'missing'} expected=${pinned.version}`,
       );
     }
   }
-  if (requireClean && recorded.gitDirty === true) {
+  const pw = recDeps['@playwright/test'];
+  if (
+    !pw ||
+    typeof pw.version !== 'string' ||
+    pw.version.length === 0 ||
+    typeof pw.integrity !== 'string' ||
+    pw.integrity.length === 0 ||
+    typeof pw.packageJsonSha256 !== 'string' ||
+    !/^[0-9a-f]{64}$/.test(pw.packageJsonSha256)
+  ) {
+    throw new QualificationError('DEPENDENCY_MISMATCH', 'recorded provenance missing valid @playwright/test metadata');
+  }
+  const recRunners = recorded.runnerFiles;
+  if (!recRunners || typeof recRunners !== 'object' || Array.isArray(recRunners) || Object.keys(recRunners).length === 0) {
+    throw new QualificationError('PROVENANCE_INVALID', 'recorded provenance missing runnerFiles hashes');
+  }
+  for (const [k, h] of Object.entries(recRunners)) {
+    if (typeof h !== 'string' || !/^[0-9a-f]{64}$/.test(h)) {
+      throw new QualificationError('RUNNER_HASH_MISMATCH', `invalid recorded runner hash for ${k}`);
+    }
+  }
+  if ((requireClean || !allowDirty) && recorded.gitDirty !== false) {
     throw new QualificationError('DIRTY_WORKING_TREE', 'receipt recorded from dirty working tree without allowDirty');
   }
   if (!expected) return;
 
-  if (requireClean && expected.gitDirty === true) {
+  if (typeof expected.gitDirty !== 'boolean') {
+    throw new QualificationError('PROVENANCE_INVALID', 'expected provenance missing boolean gitDirty flag');
+  }
+  if ((requireClean || !allowDirty) && expected.gitDirty !== false) {
     throw new QualificationError('DIRTY_WORKING_TREE', 'current repository working tree is dirty');
   }
   if (recorded.gitCommit !== expected.gitCommit) {
@@ -205,7 +301,12 @@ export function compareProvenance(
   for (const name of Object.keys(expDeps)) {
     const exp = expDeps[name];
     const rec = recDeps[name];
-    if (!rec || rec.version !== exp.version || rec.integrity !== exp.integrity) {
+    if (
+      !rec ||
+      rec.version !== exp.version ||
+      rec.integrity !== exp.integrity ||
+      rec.packageJsonSha256 !== exp.packageJsonSha256
+    ) {
       throw new QualificationError(
         'DEPENDENCY_MISMATCH',
         `dependency ${name} mismatch: recorded=${rec?.version ?? 'missing'} expected=${exp.version}`,
@@ -213,7 +314,6 @@ export function compareProvenance(
     }
   }
   if (checkRunnerFiles && expected.runnerFiles) {
-    const recRunners = recorded.runnerFiles ?? {};
     const expKeys = Object.keys(expected.runnerFiles).sort();
     const recKeys = Object.keys(recRunners).sort();
     if (expKeys.length !== recKeys.length || expKeys.some((k, i) => k !== recKeys[i])) {

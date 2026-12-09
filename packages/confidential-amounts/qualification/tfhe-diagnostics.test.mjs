@@ -75,4 +75,12 @@ test('assertSanitizedReceipt allows clean receipts and rejects sensitive keys, r
   assert.throws(() => assertSanitizedReceipt({ ...clean, note: 'A'.repeat(200) }), /oversized/i);
   assert.throws(() => assertSanitizedReceipt({ ...clean, note: '0x' + 'ab'.repeat(32) }), /secret material/i);
   assert.throws(() => assertSanitizedReceipt({ ...clean, browser: { egressOrigins: ['http://127.0.0.1:44444'] } }), /ephemeral/i);
+
+  // M-5: generic strings across any field must not leak home/Users paths or raw loopback ports
+  assert.throws(() => assertSanitizedReceipt({ ...clean, reason: '/home/alice/secret' }), /local home|path/i);
+  assert.throws(() => assertSanitizedReceipt({ ...clean, reason: '/Users/bob/wallet' }), /local home|path/i);
+  assert.throws(() => assertSanitizedReceipt({ ...clean, reason: 'C:\\Users\\alice\\key' }), /local home|path/i);
+  assert.throws(() => assertSanitizedReceipt({ ...clean, reason: 'connect http://127.0.0.1:41234' }), /ephemeral|loopback/i);
+  const winRedacted = sanitizeDiagnostic('Error in C:\\Users\\alice\\repo\\foo');
+  assert.doesNotMatch(winRedacted, /alice/i);
 });

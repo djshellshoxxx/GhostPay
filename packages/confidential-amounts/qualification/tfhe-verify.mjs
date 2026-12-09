@@ -4,6 +4,7 @@
 import { lstatSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { SUPPORTED_BROWSERS } from './browser-path.mjs';
 import { QualificationError, captureProvenance } from './tfhe-provenance.mjs';
 import { assertTfheReceiptV2 } from './tfhe-result.mjs';
 import { generateSummary } from './tfhe-summary.mjs';
@@ -99,8 +100,18 @@ function parseVerifyArgs(argv) {
       }
     } else if (a === '--require-browsers') {
       const list = argv[++i];
-      if (!list) throw new QualificationError('INVALID_ARGS', '--require-browsers requires comma-separated names');
+      if (!list || list.startsWith('--')) {
+        throw new QualificationError('INVALID_ARGS', '--require-browsers requires comma-separated names');
+      }
       requiredBrowsers = list.split(',').map((s) => s.trim()).filter(Boolean);
+      if (requiredBrowsers.length === 0) {
+        throw new QualificationError('INVALID_ARGS', '--require-browsers requires at least one browser name');
+      }
+      for (const b of requiredBrowsers) {
+        if (!SUPPORTED_BROWSERS.includes(b)) {
+          throw new QualificationError('INVALID_ARGS', `unknown browser in --require-browsers: ${b}`);
+        }
+      }
     } else {
       throw new QualificationError('INVALID_ARGS', `unknown argument: ${a}`);
     }
