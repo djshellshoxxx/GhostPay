@@ -6,10 +6,21 @@ import { CTM_ASSET, NOW } from './fixtures.testutil.js';
 import { amountsFromGross, type ConfidentialRecordV1 } from './record.js';
 import { ConfidentialRecordStore, createMemoryKv, type KvPort } from './store.js';
 
-/** In-memory KV with random per-operation latency, as an IndexedDB-like backend would have. No targeted hook. */
-function jitterKv(): KvPort {
+/**
+ * In-memory KV with per-operation latency of 0-2 ms, as an IndexedDB-like backend would have. No targeted hook. The
+ * latency comes from a seeded xorshift32 sequence (not a security use), so each iteration's schedule is reproducible.
+ */
+function jitterKv(seed: number): KvPort {
   const b = createMemoryKv();
-  const d = <T>(f: () => Promise<T>) => new Promise<T>((res, rej) => setTimeout(() => void f().then(res, rej), (globalThis.crypto.getRandomValues(new Uint8Array(1))[0] ?? 0) % 3));
+  let x = seed >>> 0 || 1;
+  const next = (): number => {
+    x ^= x << 13;
+    x ^= x >>> 17;
+    x ^= x << 5;
+    x >>>= 0;
+    return x;
+  };
+  const d = <T>(f: () => Promise<T>) => new Promise<T>((res, rej) => setTimeout(() => void f().then(res, rej), next() % 3));
   return { get: (k) => d(() => b.get(k)), keys: (p) => d(() => b.keys(p)), compareAndSet: (k, e, n) => d(() => b.compareAndSet(k, e, n)) };
 }
 
@@ -27,7 +38,7 @@ describe('FZ-03: concurrent list, load and update on one store never report roll
   it('concurrent list + update on one store', async () => {
     const results: string[] = [];
     for (let i = 0; i < 60; i++) {
-      const store = new ConfidentialRecordStore(jitterKv(), createAesGcmSealer(await generateRecordKey()), NS);
+      const store = new ConfidentialRecordStore(jitterKv(0x9e3779b9 + i), createAesGcmSealer(await generateRecordKey()), NS);
       await store.create(rec());
       const u = code(store.update(ID, 1, { state: 'reviewed', updatedAt: NOW }));
       
