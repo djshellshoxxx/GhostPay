@@ -12,7 +12,7 @@ TRON carries the largest share of USDT. It uses secp256k1 and keccak256 for acco
 
 - Reuse `@ghostpay/core-crypto` (`deriveStealthPayment`, `checkAnnouncement`, `deriveStealthSecret`) for the stealth key; convert the 20-byte result to a TRON address. No new curve code.
 - Meta-address `st:trx:0x<spend33><view33>`, decoded by translating to `st:eth:0x...` so point validation is shared.
-- Announcement in the payment transaction's own `raw_data.data` memo: `"GPT1" || R(33) || viewTag(1)`. No contract deployment. Scanner confirms TRC-20 credit from the receipt's `Transfer` log (a successful call to a fake token does not prove value moved) and recomputes txID from `raw_data_hex` (a hostile node cannot attribute a tx to bytes it did not contain).
+- Announcement in the payment transaction's own `raw_data.data` memo: `"GPT1" || R(33) || viewTag(1)`. No contract deployment. Scanner confirms TRC-20 credit from the receipt's `Transfer` log (a successful call to a fake token does not prove value moved) and recomputes txID from `raw_data_hex` (a hostile node cannot attribute a tx to bytes it did not contain). Limit: this binds the id to the bytes only. Signatures, `ret`, the block and inclusion are not verified and native TRX is not receipt-confirmed, so a lying node can still fabricate a transaction, its result, its block and its payer.
 - Transactions are built locally and re-decodable (`decodeRawTx`) so the wallet preview is derived from the bytes being signed, never from a node-built transaction.
 - `ChainAdapter` shape copied (member names pinned by `adapter-types.test.ts` against `packages/chain-adapters/src/adapter.ts`), same pattern as ADR-0017 and btc-silent-payments, to avoid a circular dependency. Family literal `'tron'`.
 

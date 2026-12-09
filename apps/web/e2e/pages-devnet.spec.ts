@@ -1037,7 +1037,7 @@ test.describe('GitHub Pages artifact: refusals', () => {
         await field.fill(bad);
         await expect(page.getByText(/RPC URL rejected/)).toHaveCount(0);
         await page.getByRole('button', { name: 'Save settings' }).click();
-        await expect(page.getByRole('alert').filter({ hasText: 'RPC URL rejected: use https:// or wss://, with no username, password or fragment.' })).toBeVisible();
+        await expect(page.getByRole('alert').filter({ hasText: 'RPC URL rejected: use https://, with no username, password or fragment.' })).toBeVisible();
         await expect(page.getByText('Settings saved.', { exact: true })).toHaveCount(0);
         expect(await storedSettings(page)).toEqual(before);
         await page.getByRole('button', { name: 'Test Base Sepolia' }).click();
@@ -1175,6 +1175,10 @@ test.describe('GitHub Pages artifact: refusals', () => {
       // This context shares its clock: keep both seller and payer inside the idle window while the invoice expires.
       await s.getByLabel('Idle lock after minutes without activity', { exact: true }).fill('240');
       await s.getByRole('button', { name: 'Save settings' }).click();
+      // 240 minutes is longer than the default 15-minute lock, a downgrade: it is saved only after the explicit confirmation.
+      const weaker = s.getByRole('alertdialog', { name: 'Confirm weaker privacy settings' });
+      await expect(weaker).toBeVisible();
+      await weaker.getByRole('button', { name: 'Save the weaker settings' }).click();
       await expect(s.getByText('Settings saved.', { exact: true })).toBeVisible();
       const invoice = await createPagesInvoice(s, baseURL ?? '', { description: 'Pages expiry check', expiryHours: 1 });
       const parsed = await parseFragment(new URL(invoice).hash);

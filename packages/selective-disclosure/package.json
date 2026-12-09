@@ -4,7 +4,7 @@
   "private": true,
   "license": "UNLICENSED",
   "type": "module",
-  "description": "GhostPay P12 (experimental, dormant): typed selective-disclosure statements and a local verifier. Not mounted in any app.",
+  "description": "GhostPay P12 (experimental, dormant, unaudited, testnet-only): typed selective-disclosure statements and a local verifier. Not mounted in any app.",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {

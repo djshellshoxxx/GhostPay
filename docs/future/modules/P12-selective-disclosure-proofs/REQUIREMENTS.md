@@ -1,20 +1,20 @@
 # P12 requirement matrix (source-pinned)
 
 Branch `future/p12-selective-disclosure-isolated`, base main `09af80e3412f94eda138c331cc270cfe7b6de1aa`.
-Implementation: [`packages/selective-disclosure`](../../../../packages/selective-disclosure) (dormant, unmounted).
+Implementation: [`packages/selective-disclosure`](../../../../packages/selective-disclosure) (dormant, unmounted, unaudited, testnet-only).
 Normative design: [DESIGN.md](../../../../packages/selective-disclosure/docs/DESIGN.md). Spec: [SPEC.md](SPEC.md)
 (imported verbatim from `future/p12-selective-disclosure-proofs` `6131e3c2`).
 
-Legend: **Implemented** = code + passing local tests. **Qualified** = additionally reviewed by an independent worker
+Legend: **Implemented** = code + passing local tests. **Reviewed (AI-assisted)** = additionally reviewed by an independent worker
 with findings repaired and re-tested. Neither means audited, released or production-grade. **Blocked** = documented
 technical blocker. **Future** = proposal only.
 
 | Source | Requirement | Status | Evidence |
 |---|---|---|---|
 | #284 P12 | Benchmark simpler signatures/commitments before ZK | Implemented | DESIGN §1 option table; `bench/RESULTS.md` |
-| #284 P12 | Invoice validity (selective) | Qualified (S2) as signed salted commitments, not ZK | `src/statements/invoiceFields.ts` |
-| #284 P12 | Payment receipt | Qualified (S1) DLEQ NIZK + control signature | `src/dleq.ts`, `src/statements/stealthReceipt.ts` |
-| #284 P12 | Ownership | Qualified (S3) key possession signature; identity not claimed | `src/statements/keyPossession.ts` |
+| #284 P12 | Invoice validity (selective) | Reviewed (AI-assisted) (S2) as signed salted commitments, not ZK | `src/statements/invoiceFields.ts` |
+| #284 P12 | Payment receipt | Reviewed (AI-assisted) (S1) DLEQ NIZK + control signature | `src/dleq.ts`, `src/statements/stealthReceipt.ts` |
+| #284 P12 | Ownership | Reviewed (AI-assisted) (S3) key possession signature; identity not claimed | `src/statements/keyPossession.ts` |
 | #284 P12 | Minimum balance proof | Blocked | DESIGN §6 (no reviewed SNARK/state-proof stack; non-hiding form is meaningless) |
 | #283 B | Minimum amount without exposing tx data | Blocked | DESIGN §6 (transparent amounts are public; needs P13/P14) |
 | #283 B | Proof soundness tests | Implemented | negative/property tests per statement |

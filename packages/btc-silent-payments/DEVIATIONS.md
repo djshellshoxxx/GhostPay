@@ -137,7 +137,9 @@ Frigate (Sparrow) / Electrum Silent Payments protocol:
 - **Hardware signers: interface and software reference only (2026-10-25, spec 11).** `SilentPaymentSigner` +
   `buildSpendTransactionWithSigner` keep `b_spend` out of the host; `SoftwareSilentPaymentSigner` enforces the checks a
   device must (input key = `b_spend + tweak` for the claimed key and amount, SIGHASH_DEFAULT only, no foreign inputs,
-  silent-payment outputs re-derived from its own keys, outputs it cannot display refused, confirmation required).
+  silent-payment outputs re-derived from its own keys, outputs it cannot display refused, any undeclared output whose script
+  type is not pkh, sh, wpkh, wsh or tr (e.g. anyone-can-spend P2A) refused with `SIGNER_REFUSED` before the prompt and any
+  signature, confirmation required).
   **Not implemented:** any real device driver or vendor protocol; no device has been tested. The host cannot verify an
   ECDH share by itself (no BIP-374 DLEQ proof): a faulty signer that returns a wrong share AND skips its own
   re-derivation at signing would pay unfindable outputs. An output whose silent-payment nature is not declared is shown
@@ -231,3 +233,11 @@ Frigate (Sparrow) / Electrum Silent Payments protocol:
 ### gRPC-Web implementation boundary — 2026-11-16
 
 The new optional `BlindBitGrpcClient` reuses pinned MIT upstream schemas and `@bufbuild/protobuf` 2.17.0. It supports full-data unary calls through an explicitly provided HTTPS gRPC-Web proxy. It does not deploy a proxy, enable a UI mode, claim header/SPV authenticity from same-oracle agreement, or implement `getSpends` from the eligible-transaction subset. Binary frame/protobuf/status/identity validation, resource limits and abort/deadline behavior have local tests. Real proxy/CORS/oracle/regtest, restart/reorg and external wallet acceptance remain separate gates. License notices and reproducible generation instructions are retained under `proto/blindbit/`.
+
+### Sweep and spend destinations are allow-listed — 2026-12-03
+
+Regular destinations (and change) must decode to `pkh`, `sh`, `wpkh`, `wsh` or `tr`. Any other output type fails closed with
+`INVALID_ADDRESS`. Pay-to-Anchor (`tb1pfees9rn5nz`, `bc1pfeessrawgf`) is anyone-can-spend, so paying it would give the whole
+balance to the first miner or bot that sees the transaction. This also covers output types added to the signing library later.
+`SoftwareSilentPaymentSigner.signSpend` applies the same `SPENDABLE_DESTINATION_TYPES` allow-list to every non-silent-payment
+output and refuses with `SIGNER_REFUSED` before the confirm prompt and before any signature.

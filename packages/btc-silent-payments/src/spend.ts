@@ -133,9 +133,17 @@ function btcNetwork(n: SilentPaymentNetwork, regtest = false): typeof NETWORK {
   return regtest ? REGTEST_NETWORK : TEST_NETWORK;
 }
 
+/**
+ * Destination output types a sweep or spend may pay. Anything else fails closed. In particular Pay-to-Anchor (`p2a`) is
+ * anyone-can-spend, so paying it would hand the whole balance to the first miner or bot that sees the transaction.
+ */
+const SPENDABLE_DESTINATION_TYPES: ReadonlySet<string> = new Set(['pkh', 'sh', 'wpkh', 'wsh', 'tr']);
+
 function scriptOf(address: string, network: SilentPaymentNetwork, regtest: boolean): Uint8Array {
   try {
-    return OutScript.encode(Address(btcNetwork(network, regtest)).decode(address));
+    const decoded = Address(btcNetwork(network, regtest)).decode(address);
+    if (!SPENDABLE_DESTINATION_TYPES.has(decoded.type)) return fail('INVALID_ADDRESS');
+    return OutScript.encode(decoded);
   } catch {
     return fail('INVALID_ADDRESS');
   }
@@ -459,7 +467,9 @@ export interface SignSpendRequest {
  * `b_spend + tweak` (parity-normalized) for the claimed output key and amount, refuse any sighash other than
  * SIGHASH_DEFAULT (so ANYONECANPAY / collaborative transactions are impossible) and any foreign input,
  * re-derive every silent-payment output itself from its own keys and the transaction's outpoints, and show
- * the user what is being paid before signing.
+ * the user what is being paid before signing. It must also refuse (`SIGNER_REFUSED`) any output not declared as a
+ * silent-payment output whose script type is not pkh, sh, wpkh, wsh or tr (for example anyone-can-spend Pay-to-Anchor),
+ * before asking the user or signing.
  */
 export interface SilentPaymentSigner {
   readonly kind: 'software' | 'hardware';
@@ -698,7 +708,10 @@ export class SoftwareSilentPaymentSigner implements SilentPaymentSigner {
         if (spEntry !== undefined) address = spEntry.address;
         else {
           try {
-            address = Address(net).encode(OutScript.decode(o.script));
+            const decoded = OutScript.decode(o.script);
+            // Same allow-list as `scriptOf`: a hostile host must not slip an anyone-can-spend output past the signer.
+            if (!SPENDABLE_DESTINATION_TYPES.has(decoded.type)) return fail('SIGNER_REFUSED');
+            address = Address(net).encode(decoded);
           } catch {
             return fail('SIGNER_REFUSED'); // never sign an output the user cannot be shown
           }

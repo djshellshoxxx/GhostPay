@@ -2,7 +2,11 @@
 version: 2
 updates:
   - package-ecosystem: github-actions
-    directory: /
+    # "/" alone scans only .github/workflows and a root action.yml; the composite actions under .github/actions/*
+    # pin actions too and would otherwise be left behind when the workflows are bumped.
+    directories:
+      - /
+      - /.github/actions/*
     schedule:
       interval: weekly
       day: monday

@@ -15,3 +15,21 @@ Source-pinned on 2026-12-03 by the docs-salvage worker. Replaces the unfilled te
   - Release trust roots and pinned policy deployments are empty; no qualified public deployment exists.
   - Sweep attempt journal is now durable `localStorage` with cross-tab re-read (REC-P1-03, 2026-12-09; no Web Locks, see register); invoice-expired ledger state and refund authority remain open (REC-P1-04/05).
 - Next action: lead decides on the `ws` advisory and branch protection; then pick an unclaimed scoped core task from the register. Re-verify any statement here against source before relying on it.
+
+## Lead integration status (2026-12-03, 13:00 UTC)
+
+- `main` is `1556904e` (merge of #832 at `c7621908`, consolidation batches 1 and 2 including the #827 CI repair, then
+  the owner-approved R1 revert of the Circuit Drift Labs bundle-scan allowance). Its tree equals the CI-tested
+  `c7621908` tree. #832 and #827 are merged. `main` still has no branch protection; D11a applies it after the draft
+  fast lane (D-CI2) lands.
+- Owner decisions of 2026-12-03 (all recommendations approved, on condition that every feature stays, custody stays
+  with the user and the app stays client-side): [OWNER_DECISIONS_20261203.md](../engineering/OWNER_DECISIONS_20261203.md).
+- Batch 3 (verified bug-fix and privacy branches, each independently re-verified red-on-base/green-on-head with
+  mutation checks) is integrated on branch `nodata/keen-babbage-gklp72`; its draft PR carries the head. Per-branch
+  verdicts and pending follow-ups: [consolidation ledger](../engineering/PR_CONSOLIDATION_LEDGER_20261203.md).
+- Not yet in batch 3 (verification or follow-up rounds in progress): #847 follow-up `39fc1c08` and the settings
+  https-only round 2, the settings downgrade confirmation (`64213ddd`), the Pay manifest disclosure, beta tracker rows
+  9 and 10, Solana v1 partial scan, sweep guard, in-flight request abort, secret-box round 3, predeploy escaping
+  round 3, the draft CI fast lane, and the BTC lows round 2.
+- Re-verify any statement here against source before relying on it.
+

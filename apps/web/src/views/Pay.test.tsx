@@ -9,6 +9,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildInvoiceLink } from '../lib/invoiceCreate';
 import { clearSession, generateSession } from '../lib/session';
 import { SETTINGS_KEY } from '../lib/settings';
+import { SCAN_PRIVACY_KEY } from '../lib/scanPrivacy';
 import type { WalletInfo } from '../lib/wallet';
 import { FAKE_FEE_RECIPIENT, FAKE_ROUTER } from '../test/fakeManifest';
 import { BASE_FORM, NOW, makeParsed } from '../test/invoiceFixtures';
@@ -25,7 +26,7 @@ import { PERMIT_TYPES, eip712DomainSeparator, erc20MetadataAbi } from '@ghostpay
 import { privateKeyToAccount } from 'viem/accounts';
 import { encodeFunctionResult } from 'viem/utils';
 import { useAutoApprovedWalletDisclosures } from '../test/walletDisclosure';
-import { readAttempts } from '../lib/duplicateAttemptJournal';
+import { ATTEMPT_JOURNAL_KEY, readAttempts } from '../lib/duplicateAttemptJournal';
 
 beforeEach(() => {
   clearSession();
@@ -530,6 +531,39 @@ describe('Pay: sending', () => {
     }
   });
 
+  // Salvaged-from: feature/ghostpay-retention-completion-20261120 (PR #326)
+  it('closes the included proof preview without changing the completed payment, receipt exports or attempt journal', async () => {
+    const wallet = new MockWallet();
+    const rpc = chainSeeing(wallet);
+    const user = await toPrepared(wallet, makeServices({ loadManifest: loaded(84532), createRpc: () => Promise.resolve(withManifestChain(rpc)) }));
+    await user.click(screen.getByRole('button', { name: 'Send payment in my wallet' }));
+    await screen.findByText(/Independently verified on your RPC/);
+    const journal = window.localStorage.getItem(ATTEMPT_JOURNAL_KEY);
+    expect(journal).not.toBeNull();
+    const requests = wallet.calls.slice();
+    const sent = wallet.sent;
+    await user.click(screen.getByRole('button', { name: 'Show proof QR' }));
+    expect(document.querySelector('[data-qr-kind="proof"]')).not.toBeNull();
+    const originalProof = screen.getByLabelText<HTMLTextAreaElement>('Proof of payment text').value;
+    await user.click(screen.getByRole('button', { name: 'Preview proof cleanup' }));
+    expect(screen.getByText('Payment proof previews to close: 1')).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Close previewed proofs' }));
+    expect(screen.queryByLabelText('Proof of payment text')).toBeNull();
+    expect(document.querySelector('[data-qr-kind="proof"]')).toBeNull();
+    expect(screen.getByText(/Independently verified on your RPC/)).toBeTruthy();
+    expect(screen.getByText(/included in block 100/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Download local receipt' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Copy proof JSON' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Download proof JSON' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Send payment in my wallet' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Prepare payment' })).toBeNull();
+    expect(window.localStorage.getItem(ATTEMPT_JOURNAL_KEY)).toBe(journal);
+    expect(wallet.sent).toBe(sent);
+    expect(wallet.calls).toEqual(requests);
+    await user.click(screen.getByRole('button', { name: 'Show proof QR' }));
+    expect(screen.getByLabelText<HTMLTextAreaElement>('Proof of payment text').value).toBe(originalProof);
+  });
+
   it('shows decoded calldata, sends only after the explicit click, and reports an unverified result honestly (the RPC cannot see the transaction yet)', async () => {
     const wallet = new MockWallet();
     const user = await toPrepared(wallet, makeServices({ loadManifest: loaded(84532), createRpc: readBackRpc() }));
@@ -943,10 +977,27 @@ describe('Pay: validity is rechecked before the initial approval', () => {
     expect(document.body.textContent).toContain(`0x${'9'.repeat(64)}`);
     expect(document.body.textContent).not.toMatch(/Nothing was sent/i);
     expect(screen.queryByText('Token approval needed first')).toBeNull();
+    if (expiry === 'invoice') {
+      // An expired invoice cannot be prepared again: the confirmed approval stays revocable in place.
+      expect(screen.getByRole('button', { name: 'Revoke approval' })).toBeTruthy();
+      await t.user.click(screen.getByRole('button', { name: 'Send payment in my wallet' }));
+      await screen.findByText(/approval was confirmed.*but no payment was sent/i);
+      expect(screen.getByText('Token approval confirmed')).toBeTruthy();
+      expect(wallet.calls.filter((c) => c.method === 'eth_sendTransaction')).toHaveLength(1);
+      return;
+    }
+    // Bug hunt #4: a stale buffer drops the stale build (no Send of it remains) and offers preparing again. The
+    // confirmed approval stays revocable meanwhile.
+    expect(screen.queryByRole('button', { name: 'Send payment in my wallet' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Revoke approval' })).toBeTruthy();
-    await t.user.click(screen.getByRole('button', { name: 'Send payment in my wallet' }));
-    await screen.findByText(/approval was confirmed.*but no payment was sent/i);
-    expect(screen.getByText('Token approval confirmed')).toBeTruthy();
+    const again = screen.queryByRole('button', { name: 'Prepare payment' }) ?? screen.getByRole('button', { name: 'Continue' });
+    if (again.textContent === 'Continue') await t.user.click(again);
+    await t.user.click(await screen.findByRole('button', { name: 'Prepare payment' }));
+    await screen.findByRole('heading', { name: 'Final check before your wallet' }, { timeout: 5000 });
+    // The confirmed approval is reused and still revocable; it is never requested again.
+    expect(screen.getByRole('button', { name: 'Revoke approval' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Send payment in my wallet' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Approve exactly/ })).toBeNull();
     expect(wallet.calls.filter((c) => c.method === 'eth_sendTransaction')).toHaveLength(1);
   });
 
@@ -1041,6 +1092,46 @@ describe('Pay: manifest read-back and post-broadcast safety (WEB-APP-01, WEB-APP
     openWith(fragment, makeServices({ loadManifest: loaded(84532) }), { noRpcSetting: true });
     expect(await screen.findByText(/RPC for this chain is needed to verify/)).toBeTruthy();
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Continue' }).disabled).toBe(true);
+  });
+
+  it('L2-I4: refuses to build a payment when the second RPC disagrees with the primary about the manifest', async () => {
+    const { fragment } = await makeParsed({ token: 'native', tokenAmount: '0.5' });
+    window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ rpcUrls: { '84532': 'https://rpc.test' }, rpcUrlsSecondary: { '84532': 'https://rpc2.test' } }));
+    const good = withManifestChain(mockRpc(84532, () => '0x'));
+    const bad = withManifestChain(mockRpc(84532, () => '0x'), { feeRecipient: '0x00000000000000000000000000000000deadbeef' });
+    openWith(fragment, makeServices({ loadManifest: loaded(84532), createRpc: (_c, url) => Promise.resolve(new URL(url).host === 'rpc2.test' ? bad : good) }));
+    expect(await screen.findByText(/two RPC providers disagree about the contracts/)).toBeTruthy();
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Continue' }).disabled).toBe(true);
+  });
+
+  it.each([
+    ['a required local proxy', JSON.stringify({ transport: 'local-proxy', requireProxy: true, endpoints: { '84532': 'http://127.0.0.1:8545' } })],
+    ['unreadable scan-privacy storage', '{ not json'],
+  ])('L2-I4: behind %s the second RPC is never opened and the read-back runs on the primary', async (_name, privacy) => {
+    const { fragment } = await makeParsed({ token: 'native', tokenAmount: '0.5' });
+    window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ rpcUrls: { '84532': 'https://rpc.test' }, rpcUrlsSecondary: { '84532': 'https://rpc2.test' } }));
+    window.localStorage.setItem(SCAN_PRIVACY_KEY, privacy);
+    const hosts: string[] = [];
+    const primaryReads: string[] = [];
+    const good = withManifestChain(mockRpc(84532, () => '0x'));
+    const counted = { ...good, request: (method: string, params: readonly unknown[]) => { primaryReads.push(method); return good.request(method, params); } };
+    // A second provider that would refuse the flow if it were asked: it disagrees about every contract.
+    const bad = withManifestChain(mockRpc(84532, () => '0x'), { feeRecipient: '0x00000000000000000000000000000000deadbeef' });
+    openWith(fragment, makeServices({ loadManifest: loaded(84532), createRpc: (_c, url) => { hosts.push(new URL(url).host); return Promise.resolve(new URL(url).host === 'rpc2.test' ? bad : counted); } }));
+    await waitFor(() => { expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Continue' }).disabled).toBe(false); });
+    expect(hosts).not.toContain('rpc2.test');
+    expect(primaryReads).toContain('eth_getCode');
+    expect(document.body.textContent).not.toMatch(/two RPC providers disagree/);
+  });
+
+  it('L2-I4: does not open the second RPC when no primary RPC is configured', async () => {
+    const { fragment } = await makeParsed({ token: 'native', tokenAmount: '0.5' });
+    window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ rpcUrlsSecondary: { '84532': 'https://rpc2.test' } }));
+    const created: string[] = [];
+    openWith(fragment, makeServices({ loadManifest: loaded(84532), createRpc: (_c, url) => { created.push(url); return Promise.resolve(withManifestChain(mockRpc(84532, () => '0x'))); } }), { noRpcSetting: true });
+    expect(await screen.findByText(/RPC for this chain is needed to verify/)).toBeTruthy();
+    expect((JSON.parse(window.localStorage.getItem(SETTINGS_KEY) ?? '{}') as { rpcUrlsSecondary?: Record<string, string> }).rpcUrlsSecondary?.['84532']).toBe('https://rpc2.test');
+    expect(created).toEqual([]);
   });
 
   it('WEB-APP-01: shows the unsigned-dev banner', async () => {

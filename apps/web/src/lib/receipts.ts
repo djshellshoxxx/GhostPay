@@ -3,7 +3,7 @@ import type { MessageKey } from '../i18n/catalog';
 import { bytesToHex } from '@noble/hashes/utils.js';
 import {
   FRAGMENT_PREFIX, MAX_DECODED_BYTES, checkExpiry, invoiceDigest, verifyInvoiceSignature,
-  SignedReceiptError, type SignedReceiptErrorCode, type ParsedInvoice, type ReceiptInvoiceBinding,
+  JsonParseError, SignedReceiptError, type SignedReceiptErrorCode, type ParsedInvoice, type ReceiptInvoiceBinding,
   validateReceiptPayload as sharedValidateReceiptPayload,
   canonicalReceiptPayload as sharedCanonicalReceiptPayload,
   receiptDigest as sharedReceiptDigest,
@@ -59,6 +59,8 @@ function localized<T>(operation: () => T): T {
   catch (error) {
     if (error instanceof SignedReceiptError)
       throw new LocalizedTypeError({ key: RECEIPT_MESSAGES[error.code], ...(error.values === undefined ? {} : { values: error.values }) });
+    // A receipt file that is not strict JSON is a malformed receipt, not an untranslated invoice-schema error.
+    if (error instanceof JsonParseError) throw new LocalizedTypeError({ key: 'receipt.validation.malformed' });
     throw error;
   }
 }

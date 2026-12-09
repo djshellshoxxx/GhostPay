@@ -111,16 +111,22 @@ wallet, a real chain or a real RPC provider; all of that is mocked.
     A mismatch blocks payment. Tax is rounded half-up from the percentage.
 18. Settings (incl. RPC URLs that may contain provider keys) are stored in `localStorage` as plain text and the Settings page says so. No key
     material is ever stored; an e2e test inspects localStorage, sessionStorage, IndexedDB and cookies.
+    TM4: an RPC endpoint the user marks "this session only" is held in page memory and omitted from `localStorage`; URLs that look like
+    they carry a provider key are flagged (heuristic, false negatives possible) and, like session-only endpoints, are never included in a
+    settings export. A stored key-like URL is flagged but never dropped silently.
 
 ## Hardening notes
 19. `public/_headers` is the real header policy. Neither `vite preview` nor the unit tests apply it, so e2e exercises the **meta** CSP (same
     directives minus `frame-ancestors`, which browsers ignore in a meta tag). `scripts/scan-bundle.mjs` asserts the `_headers` file still
     contains the key directives and that the built `index.html` has no inline script/style/handler.
-20. `connect-src` is `'self' https: wss:` because RPC and relayer origins are user data (spec section 1); the RPC adapter allows only https/wss.
+20. `connect-src` is `'self' https: wss:` because RPC and relayer origins are user data (spec section 1); the RPC adapter allows only https (`wss:` is refused; chain-adapters DEVIATIONS item 19), so `wss:` in the CSP is unused headroom.
     **Still open: audit S3-10 and S3-11.** `scripts/embed-sri.mjs` (content-addressed SDK copy, `embed-sri.json` with the SHA-384 SRI
     value, immutable `_headers` rule) and `scripts/csp.mjs` (`GHOSTPAY_CONNECT_ORIGINS` narrows `connect-src`) are unit-tested
     (`src/buildScripts.test.ts`) but **not wired into `npm run build`**: `dist/` has no content-addressed SDK file and no SRI value, and
     `connect-src` stays broad whatever `GHOSTPAY_CONNECT_ORIGINS` is set to.
+    The PR #836 tightening of `csp.mjs` (strict origin syntax, no input echo, `checkConnectSrc`) is unit-tested only and changes
+    no build output; the `apply-csp.mjs` postbuild wiring was deliberately not ported because its bundle-scan exemption relaxes
+    the host scan.
 21. **Bundle scan allowlist.** The scan fails on `eval`, `new Function`, `Function()`, string timers, `document.write`, `insertAdjacentHTML`,
     `outerHTML=`, `importScripts`, stray `Math.random`, any `innerHTML=` outside two React DOM fingerprints, any
     `dangerouslySetInnerHTML:`/`=` use, source maps, `@font-face`, remote CSS, inline HTML, shipped manifests and any URL host not in
@@ -261,10 +267,38 @@ wallet, a real chain or a real RPC provider; all of that is mocked.
     locally; broadcasting can fail if an output was spent there. Provider answers may include mempool state but
     remain untrusted reports. These are scan-time evidence labels, not guarantees of spendability or full consensus.
 
-    Security disclosures use reviewed English fallback in all catalogs until native review. Existing full/lean
+    Security disclosures show English text in every catalog (no machine translation is shipped for these keys)
+    until native review. Existing full/lean
     profile boundaries remain: the full profile includes Bitcoin, the lean Pages profile intentionally excludes it.
     Exact tests, independent AI-assisted review and remaining qualification limits are recorded in
     `docs/handoffs/btc-spent-20261118/README.md`.
+
+26. **L2-I4 two-provider manifest read-back (2026-11-26).** `verifyManifestState`/`verifyManifestForFlow`
+    (`src/lib/manifest.ts`) take the user's second RPC and run the existing `verifyManifestOnChain` checks through
+    `createReconciledClient`, so every `eth_getCode` and `eth_call` must agree on both providers before Pay, Sweep or
+    Scan proceeds. A disagreement, a second RPC that cannot be opened (unreachable, wrong chain) or one that fails
+    mid-read refuses the flow with a fixed-form reason and a `cause` (`readback` for a chain/manifest mismatch,
+    `rpc-unreadable` for a primary read failure, `second-rpc-unavailable`, `providers-disagree`); there is no silent
+    fallback to one provider (remove the second RPC in Settings to opt out), matching the Scan rule in
+    `docs/pages/README.md`. The second RPC is not opened without a primary (nothing to cross-check) and not behind a
+    required private path (`privatePathForbidsDirect`, including unreadable saved scan-privacy settings), the rule Scan
+    already applied, so the "skip the direct second RPC behind a local proxy" promise and the unreadable-settings
+    disclosure stay true for Pay and Sweep. Views render the cause through catalog keys (`manifest.readback.*`,
+    `scan.error.manifestDisagree`, `scan.error.manifestUnreadable`; English text in every catalog, with no machine
+    translation shipped for these keys, until native review); `ManifestState.reason` keeps the English fallback. The audit-recommended `verifyDeployment` path was not
+    adopted because it refuses every chain without a canonical announcer entry (local chains and devnets). Instead,
+    `verifyManifestState` requires the canonical announcer only where `canonicalAnnouncer(chainId)` has an entry (fail
+    closed with `readback`) and skips just that comparison elsewhere. Answers both providers agree on (missing code, a
+    malformed or reverted call) count as `readback`, a call only one of them reports as reverted as `providers-disagree`; transport failures count as `rpc-unreadable` for the primary (also
+    when both fail, after both have settled) and `second-rpc-unavailable` for the second. The re-check before the wallet
+    is asked again after settings change (Pay) follows the same two-provider and private-path rule. The unused
+    `src/lib/deployment.ts` (`checkDeployment`) and its tests were removed (2026-12-03, salvage of #720).
+
+27. **Scan checkpoint with a damaged reorg anchor (2026-12-03, lead decision).** A stored scan cursor whose `last` anchor is
+    present but malformed is untrusted as a whole (`parseCursor` in `src/lib/scanClient.ts` returns nothing), failing closed
+    like other damaged local state; it never resumes without its reorg check. The user sees no special message: Scan simply
+    offers no checkpoint to resume, asks for a start block as on a first scan, and the next scan overwrites the slot. A cursor
+    without an anchor (`{ nextBlock }`) still restores. (Numbered 27 because #834 adds item 26.)
 
 ## Coverage exclusions (thresholds 90/85/90/90 are NOT lowered)
 Test files named `*.nocov.test.*` run in a second pass without coverage (`vitest.nocov.config.ts`, chained in `npm test`). Only the
@@ -288,3 +322,8 @@ Everything else under `src/` (all views, components and `lib/` logic) is measure
   construction (labels, roles, live regions, focus management, 44 px targets, contrast ratio check in e2e) plus a few Playwright checks.
 - The embed SDK was verified against a second local origin only; it was not tested inside real merchant pages.
 - No external audit. `README`-level claims of privacy are bounded by `docs/threat-model/THREAT_MODEL.md`.
+- BTC receive requests (2026-12-03): the optional amount is parsed strictly (plain decimal, at most 8 places, 1 sat to 21M BTC).
+  Anything else shows an error and no payment link; zero is now invalid. It is never rounded and never read as hex, binary,
+  exponent or comma-decimal text.
+  The BTC amount and fee-rate inputs use `inputMode="text"` (and `dir="ltr"`): their parsers accept only a dot decimal, and
+  `inputmode="decimal"` can show a comma keypad on some devices.

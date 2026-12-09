@@ -12,7 +12,7 @@ const PIN_C = `03${'ab'.repeat(32)}`;
 const PREFS = { delayMinSec: 120, delayMaxSec: 900, lockTimeoutMin: 15, theme: 'dark', autoClearFragment: true };
 const source: Settings = {
   ...DEFAULT_SETTINGS, theme: 'dark', delayMinSec: 0,
-  rpcUrls: { '84532': 'https://base.example/v3/KEY', '11155111': 'wss://sep.example/', '1': 'https://unlisted.example/' },
+  rpcUrls: { '84532': 'https://base.example/v3/KEY', '11155111': 'https://sep.example/', '1': 'https://unlisted.example/' },
   rpcUrlsSecondary: { '84532': 'https://second.example/' },
   relayerUrl: 'https://relay.example',
   pinnedSigners: [PIN_A, PIN_B],
@@ -33,7 +33,7 @@ describe('settings exchange: export', () => {
 
   it('builds exactly the selected sections, limited to chains this app knows', () => {
     expect(buildSettingsExport(source, ['rpcUrls', 'pinnedSigners'], CHAINS)).toEqual({
-      rpcUrls: { '84532': 'https://base.example/v3/KEY', '11155111': 'wss://sep.example/' }, pinnedSigners: [PIN_A, PIN_B],
+      rpcUrls: { '84532': 'https://base.example/v3/KEY', '11155111': 'https://sep.example/' }, pinnedSigners: [PIN_A, PIN_B],
     });
     expect(buildSettingsExport(source, [], CHAINS)).toEqual({});
     expect(() => exportSettingsExchange(source, [], CHAINS)).toThrow(/cannot be exported/);
@@ -92,7 +92,7 @@ describe('settings exchange: preview and apply', () => {
     expect(preview.preferences).toMatchObject({ changed: true, incoming: { theme: 'dark', delayMinSec: 0 }, current: { theme: 'system' } });
     expect(preview.rpcUrls?.entries).toEqual([
       { chainId: '84532', current: 'https://old.example/', incoming: 'https://base.example/v3/KEY', changed: true },
-      { chainId: '11155111', current: undefined, incoming: 'wss://sep.example/', changed: true },
+      { chainId: '11155111', current: undefined, incoming: 'https://sep.example/', changed: true },
     ]);
     expect(preview.relayerUrl).toEqual({ current: '', incoming: 'https://relay.example', changed: true });
     expect(preview.pinnedSigners).toEqual({ added: [PIN_A], removed: [PIN_C], unchanged: 1, changed: true });
@@ -114,7 +114,7 @@ describe('settings exchange: preview and apply', () => {
   it('applies only the selected sections, merging RPC chains and adding only ticked signers', () => {
     const preview = all(source).preview(target);
     const next = applySettingsExchange(target, preview, { rpcUrls: true, addSigners: [PIN_A] });
-    expect(next).toEqual({ ...target, rpcUrls: { '84532': 'https://base.example/v3/KEY', '1': 'https://keep.example/', '11155111': 'wss://sep.example/' }, pinnedSigners: [PIN_B, PIN_C, PIN_A] });
+    expect(next).toEqual({ ...target, rpcUrls: { '84532': 'https://base.example/v3/KEY', '1': 'https://keep.example/', '11155111': 'https://sep.example/' }, pinnedSigners: [PIN_B, PIN_C, PIN_A] });
     expect(applySettingsExchange(target, preview, { rpcUrlsSecondary: true, relayerUrl: true, removeSigners: true })).toEqual({
       ...target, rpcUrlsSecondary: { '84532': 'https://second.example/' }, relayerUrl: 'https://relay.example', pinnedSigners: [PIN_B],
     });

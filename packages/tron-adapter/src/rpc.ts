@@ -213,7 +213,8 @@ export interface TronTxInfo {
 /** `/wallet/gettransactioninfobyid`. */
 export async function getTransactionInfo(rpc: TronRpc, txID: string, signal?: AbortSignal): Promise<TronTxInfo> {
   const r = asRecord(await rpc.post('/wallet/gettransactioninfobyid', { value: txID }, signal));
-  if (r['id'] !== txID) return fail('INVALID_RESPONSE');
+  // Hex ids are case-insensitive; anything that is not the requested id is a malformed answer, never a skipped payment.
+  if (typeof r['id'] !== 'string' || r['id'].toLowerCase() !== txID.toLowerCase()) return fail('INVALID_RESPONSE');
   const receipt = r['receipt'] === undefined ? {} : asRecord(r['receipt']);
   const result = receipt['result'];
   const rawLogs = r['log'] === undefined ? [] : r['log'];

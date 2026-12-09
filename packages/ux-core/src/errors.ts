@@ -452,7 +452,7 @@ const CATALOG: Readonly<Record<string, Entry>> = Object.freeze({
   ),
   RPC_URL_REJECTED: E(
     'That RPC address was rejected.',
-    'RPC addresses must use https or wss, with no username, password or fragment.',
+    'RPC addresses must use https, with no username, password or fragment.',
     ['checkRpc', 'docs'],
     'error',
     'pre',

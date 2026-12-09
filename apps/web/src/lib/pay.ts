@@ -32,7 +32,7 @@ import {
 } from '@ghostpay/chain-adapters';
 import { checkExpiry, type ExpiryStatus, type Invoice, type ParsedInvoice } from '@ghostpay/invoice-schema';
 import { decodeFunctionData, decodeFunctionResult, encodeFunctionData, getAddress, recoverAddress } from 'viem/utils';
-import { UserFacingError, displayMessage, type MessageDescriptor } from './errors';
+import { PreparedPaymentStaleError, UserFacingError, displayMessage, type MessageDescriptor } from './errors';
 import type { MessageKey } from '../i18n/catalog';
 import type { Translator } from '../i18n/translator';
 import { fiatDecimals, formatFiat, formatUnits } from './format';
@@ -349,10 +349,10 @@ export async function assertBufferStillSufficient(built: BuiltPayment, rpc: Pick
   // includes the L1 data and operator fee reserve, re-read now for the transfer the quote priced.
   const l2 = calculateBuffer({ estimatedSweepGas: quote.gasLimit, maxFeePerGas: sweepFeeFields(gasPrice).maxFeePerGas, safetyBps: 0n });
   // L2 gas alone already too high: refused without reading the fee oracle.
-  if (l2 > built.tx.value) throw new UserFacingError({ key: 'error.pay.gasPricesRoseSinceTheBufferWasQuotedSoThe' });
+  if (l2 > built.tx.value) throw new PreparedPaymentStaleError('buffer', { key: 'error.pay.gasPricesRoseSinceTheBufferWasQuotedSoThe' });
   const reserve = findChain(rpc.chainId)?.opStack === true ? await bufferFeeReserve(rpc, quote.gasLimit, gasPrice, quote.opStackReserve?.sweep) : 0n;
   if (l2 + reserve > built.tx.value) {
-    throw new UserFacingError({ key: 'error.pay.gasPricesRoseSinceTheBufferWasQuotedSoThe' });
+    throw new PreparedPaymentStaleError('buffer', { key: 'error.pay.gasPricesRoseSinceTheBufferWasQuotedSoThe' });
   }
 }
 
@@ -363,7 +363,7 @@ export async function assertBufferStillSufficient(built: BuiltPayment, rpc: Pick
 export function assertPreparedBufferFresh(built: BuiltPayment, nowSeconds: number): void {
   const quote = builtBufferQuotes.get(built);
   if (quote !== undefined && nowSeconds >= quote.expiresAt) {
-    throw new UserFacingError({ key: 'error.pay.theGasBufferQuoteExpiredBeforeSendingNothingWasSent' });
+    throw new PreparedPaymentStaleError('buffer', { key: 'error.pay.theGasBufferQuoteExpiredBeforeSendingNothingWasSent' });
   }
 }
 
@@ -496,7 +496,10 @@ export function permitReader(rpc: Pick<RpcClient, 'request'>, version: string): 
     },
     async nonce(token, owner) {
       const data = encodeFunctionData({ abi: erc2612PermitAbi, functionName: 'nonces', args: [owner] });
-      return BigInt(await call(token, data));
+      // `nonces` returns one uint256: exactly one ABI word. A short or empty reply is not a nonce to sign over.
+      const result = await call(token, data);
+      if (!/^0x[0-9a-fA-F]{64}$/.test(result)) throw new UserFacingError({ key: 'error.pay.yourRPCReturnedAnUnexpectedResult' });
+      return BigInt(result);
     },
     async domainSeparator(token) {
       const data = encodeFunctionData({ abi: erc2612PermitAbi, functionName: 'DOMAIN_SEPARATOR' });

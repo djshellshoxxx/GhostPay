@@ -36,6 +36,7 @@ cd "$ROOT"  # the inline node modules below import ./scripts/pages/verify-pages-
 out="${1:-}"
 [ "$#" -eq 1 ] && [[ "$out" = /* ]] || die "usage: build-pages.sh /absolute/new/output/dir"
 [ ! -e "$out" ] && [ ! -L "$out" ] || die "output path already exists: $out"
+case "/$out/" in */../*|*/./*) die "output path must be normalized (no . or .. components): $out" ;; esac
 case "$out/" in "$ROOT/apps/web/"*) die "output must not be inside apps/web" ;; esac
 command -v node >/dev/null || die "node not found"
 # NO_COLOR/FORCE_COLOR: Playwright's webServer exports FORCE_COLOR=1, which makes `node -p` print ANSI escapes.
@@ -122,7 +123,7 @@ if ! (
     GHOSTPAY_PAGES_DEV="$dev" \
     GHOSTPAY_DEPLOYMENTS_DIR="$deployments" \
     GP_COMMIT="$commit" SOURCE_DATE_EPOCH="$epoch" \
-    bash -c 'npx tsc -p tsconfig.json --noEmit && npx vite build --outDir "$0" --emptyOutDir && node e2e/devnet/scan-dist.mjs "$0"' "$work/dist"
+    bash -c 'npx --no -- tsc -p tsconfig.json --noEmit && npx --no -- vite build --outDir "$0" --emptyOutDir && node e2e/devnet/scan-dist.mjs "$0"' "$work/dist"
 ) >"$log" 2>&1; then
   tail -n 60 "$log" >&2
   die "web build failed"

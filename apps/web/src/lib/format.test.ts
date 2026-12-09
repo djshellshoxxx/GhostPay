@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fiatDecimals, formatCountdown, formatFiat, formatUnits, formatUnix, parseUnits, shortHex, taxFor } from './format';
+import { fiatDecimals, formatCountdown, formatFiat, formatIsoMillis, formatUnits, formatUnix, parseUnits, shortHex, taxFor } from './format';
 
 describe('formatUnits / parseUnits', () => {
   it('formats and trims', () => {
@@ -124,5 +124,17 @@ describe('formatUnix untrusted runtime timestamp boundaries', () => {
     expect(formatUnix(1.5)).toBe('1970-01-01 00:00:01 UTC');
     expect(formatUnix(-1)).toBe('1969-12-31 23:59:59 UTC');
     expect(formatUnix(8.64e12 + 1)).toBe('invalid time');
+  });
+});
+
+describe('formatIsoMillis (P12F-019)', () => {
+  it('formats in-range millisecond times as ISO-8601', () => {
+    expect(formatIsoMillis(0)).toBe('1970-01-01T00:00:00.000Z');
+    expect(formatIsoMillis(8.64e15)).toBe('+275760-09-13T00:00:00.000Z');
+  });
+  it('never throws on out-of-range or non-number input', () => {
+    for (const v of [8.64e15 + 1, -8.64e15 - 1, 9e15, Number.NaN, Number.POSITIVE_INFINITY, '1' as unknown as number, undefined as unknown as number]) {
+      expect(formatIsoMillis(v)).toBe('invalid time');
+    }
   });
 });

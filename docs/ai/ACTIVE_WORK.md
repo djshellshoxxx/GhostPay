@@ -1,3 +1,43 @@
+# Device lab #790 finishing round — 2026-12-03 UTC
+
+Worker: W-I (Claude Code), assigned by the lead (D7a option A). Branch `fix/device-lab-790-finish-20261203`, base
+`c76219082`, #790's own commits cherry-picked, no main merges, one push, no PR (the lead integrates). Owns only
+`tools/device-compatibility/{serve,native,run,test_serve}.py`, its README, `.github/workflows/device-compatibility.yml`,
+`docs/handoffs/DEVICE_LAB_790_FINISH_20261203.md` and this entry. Acceptance: snapshot-server security review with
+findings; traversal and bind tests; affected checks exit 0; action pins OK. Record:
+`docs/handoffs/DEVICE_LAB_790_FINISH_20261203.md`.
+
+# Sweep private-path disclosure (PP-3, PP-4) — 2026-12-03 UTC
+
+Worker: W-I (Claude Code), assigned by the lead. Branch `fix/sweep-private-path-disclosure-20261203`, base `c76219082`,
+one push, no PR. Truthfulness only, no behaviour change. Owns one notice in `apps/web/src/views/Sweep.tsx`, the key
+`sweep.relayer.privatePathWarning` in the four locale catalogs and `securityKeys.ts`, the new
+`apps/web/src/views/Sweep.privatePathDisclosure.test.tsx`, one Sweep bullet in `docs/user/privacy-limits.md` (after
+W-E's Pay bullet) and this entry. Does not touch `Pay.tsx` or `scanPrivacy.ts` (W-E).
+
+# Private-path enforcement gap analysis — 2026-12-03 UTC
+
+Worker: W-I (Claude Code), assigned by the lead. Branch `docs/private-path-enforcement-20261203`, base `c76219082` plus
+#838's four commits cherry-picked unchanged. Docs and tests only, one push, no PR. Owns only
+`docs/handoffs/PRIVATE_PATH_ENFORCEMENT_20261203.md`, the new `apps/web/src/test/repro/privatePath.repro.tsx`, the new
+`apps/web/vitest.repro.config.ts` (with its `apps/web/tsconfig.json` include entry) and this entry. The reproductions
+fail by design and are outside `npm test`; fixes follow on the batch-3 base.
+
+# CI draft fast lane (D-CI2 option d2) — 2026-12-03 UTC
+
+Worker: W-I (Claude Code), assigned by the lead; owner-approved D-CI2 (d2). Branch `ci/draft-fast-lane-20261203`, base
+`c76219082`, branch push only, no PR. Owns `.github/workflows/{ci,beta-acceptance,cli-operator,pages,integration,
+mobile-browser-qualification,contract-analysis,hosting-kit}.yml` triggers and gates, `docs/developer/ci.md`, the new
+`scripts/tests/ci-draft-fast-lane.test.mjs` and this entry. No test removed or weakened; no action added or re-pinned.
+
+# Passphrase typed-length follow-ups — 2026-12-03 UTC
+
+Worker: W-I (Claude Code), assigned by the lead. Branch `fix/passphrase-typed-length-followups-20261203`, base
+`f8a8f436` (W-G's CLI backup error scope), one push, no PR. Owns `packages/invoice-schema/src/envelope.ts` (encode-path
+check), its `passphrase.test.ts` cases and `DEVIATIONS.md` item 9; `packages/cli/src/backup-data.ts` (`WEAK_PASSWORD`
+mapping) and one `backup-command.test.ts` case; one section of `docs/engineering/BUG_HUNT_20261203.md`; this entry.
+Does not touch `packages/ux-vault` (W-L), invoice-schema `receipts.ts` (W-E) or the dormant `packages/external-pools`.
+
 # GP-P13-CV confidential settlement verification (P13) — 2026-12-09
 
 Worker: Claude Code feature lead, run `GP-P13-CV`, session `nodata/ecstatic-edison-63nu1t` (coordinator model `claude-opus-5-5`; subagent models are recorded per run in the mission ledger). Branch `nodata/ecstatic-edison-63nu1t` (one branch, one draft tracking PR; no extra branches). Base main `ed1f19d13cb45c31cc42dff7f79a1c326bfa1cb3`.
@@ -266,6 +306,75 @@ findings, forced-colours audits over every route on all four projects, saved lig
 safety unchanged, Pages-subpath and self-hosted-directory navigation without pre-click CDL contact, and a passing
 `npm audit --omit=dev --audit-level=high`.
 
+# Network-authorization salvage from PR #251 — 2026-12-03 UTC
+
+Worker: Claude cloud session W-netauth on `salvage/network-authorization-20261203` from main `09af80e3`. Draft PR only:
+no merge, no integration lock (lead session holds lease gen 80).
+
+Owned paths: new `apps/web/src/lib/boundedRequest{,.test,.browser.test}.ts`,
+`apps/web/src/lib/networkDeadline.salvage.test.ts`, `apps/web/src/features/btc/esplora.isolation.test.ts`; the request
+helpers only in `apps/web/src/lib/relayerClient.ts` (`post`), `apps/web/src/lib/scanPrivacy.ts` (`fetchHttpTransport`)
+and `apps/web/src/features/btc/esplora.ts` (`EsploraClient.request`/constructor);
+`docs/handoffs/NETWORK_AUTHORIZATION_SALVAGE_20261203.md` and this entry. Shared files also edited (narrow hunks):
+`apps/web/src/privacyInvariants.test.ts` (relayer hygiene case), `docs/privacy/network-egress-inventory.json` and
+`docs/privacy/browser-network-isolation.md` (residual notes for the bounded surfaces), and
+`apps/web/src/lib/transportNative.test.ts` (new, from #386). Overlap: #222/#249 relayer padding must layer on
+`relayerClient.post` by passing a pre-encoded wire body, not add a dispatcher. `defaultServices.ts` is not edited here
+(sibling W-E owns #228/#249 there).
+Acceptance: each ported guarantee has a regression test that fails on main and passes here; no egress inventory ID
+removed; web build and bundle privacy scan pass.
+
+# Shared-core privacy salvage (TM4, SEC-18 frame guard, CSP origins, scan cancel) — 2026-12-03 UTC
+
+Worker: W-E, Claude cloud session, on `salvage/privacy-tm-hardening-20261203` from main `09af80e3`. Draft PR #836 only:
+no merge, no integration lock. Sources: #209 `595da5e5`, #222 `72c4b533`, #249 `221cfa0d` (ported, credited per commit).
+
+Owned paths: `apps/web/src/lib/{frameGuard,settings,settingsExchange,scanPrivacy}.ts`, `AppShell.tsx` (frame refusal,
+framed prelude, settings adoption), `state.tsx` (`updateSettings` commit hook), `views/Settings.tsx`, `views/Scan.tsx`
+(effective-settings route checks, secondary windowed-client signal), `views/Sweep.tsx` (lines 19/27 `savedRoute` only),
+`scripts/csp.{mjs,d.mts}`, six `settings.*` keys in `locales/*.json` and `i18n/securityKeys.ts`, `DEVIATIONS.md` items 18
+and 20, their tests and this entry. Overlaps: `Sweep.tsx` with W-C #772/#774 (separate hunks); `scanPrivacy.ts` with
+W-netauth (`fetchHttpTransport` only, merge-tree clean); `relayerClient.ts` with #838 is not touched here.
+Acceptance: each port has a regression test that fails on main and passes here; no guard loosened, no `ALLOWED_URLS`
+change, no dependency, contract, workflow or activation change; not ported items are recorded in PR #836.
+
+# Deploy-preflight safety and L2-I4 salvage (W-G) — 2026-12-03 UTC
+
+Worker: Claude cloud worker W-G on `salvage/deploy-safety-20261203` (PR #834, draft), base main `09af80e3`.
+Lead session alone merges; no integration lock. Sources: #217 and #255 (deploy parts only), #763 (test only), #442 (test
+only) and the web L2-I4 part of #720. Not taken: the #255 Mythril disposition parts (owner decision, #819) and the #720 router
+entry point `payERC20WithPermitAndBuffer` (ADR-0030, owner decision).
+
+Owned paths: `packages/contracts/script/DeployPolicy.s.sol`, `packages/contracts/scripts/pre-deploy-check.sh`, the forge
+tests `DeployPolicy`, `DeployChecksum`, `DeployPolicyFreezeConfig`, `PolicyAccountFactoryFreezeRisk` and
+`MythrilFactoryPostFeeRead`, `.gas-snapshot`, the contracts README and DEVIATIONS (A4), the deployment runbook, and
+`scripts/tests/{deploy-policy-preflight,pre-deploy-fee-ack,pre-deploy-static-parity}.test.mjs`. On the web side:
+`apps/web/src/lib/manifest.ts` and its tests, the L2-I4 hunks of `views/{Pay,Sweep,Scan}.tsx` and their tests,
+`state.tsx` (one comment), the L2-I4 locale keys and `i18n/securityKeys.ts`, `apps/web/{DEVIATIONS.md,deployments/README.md}`,
+and the L2-I4 rows in `docs/engineering/SECURITY_FINDINGS.md`, `docs/user/privacy-limits.md`, `docs/pages/README.md` and
+`docs/developer/architecture.md`. Also `packages/confidential-contracts/test/fee-log.forensics.test.ts` and
+`docs/handoffs/SALVAGE_DEPLOY_SAFETY_20261203.md`.
+
+Removed as superseded: `apps/web/src/lib/deployment.ts` and `deployment.test.ts`, plus the `hardening.test.ts` cases that
+imported them. Those tests were the only importers; this supersedes the 2026-11-24 deployment-diagnostic recovery claim
+below.
+
+Acceptance: no contract source or bytecode change; forge build, test, fmt, natspec and the gas-snapshot check pass; the
+node script tests pass; the web suite passes with coverage thresholds unchanged; each new gate has a test that fails when
+the gate is removed.
+
+# Library contract bug-hunt fixes #2 and #6 — 2026-12-03 UTC
+
+Worker: Claude cloud session W-netauth (W-I) on `fix/lib-contract-bughunt-20261203` from main `09af80e3`, assigned by the
+lead from `docs/engineering/BUG_HUNT_20261203.md` (on `nodata/keen-babbage-gklp72` `c7621908`). Draft PR only: no merge,
+no integration lock.
+
+Owned paths: `packages/payment-uri/src/invoice-link.ts` (LINK pattern only), `packages/payment-uri/DEVIATIONS.md`
+(item 10), new `packages/payment-uri/src/invoice-link.fragment-case.test.ts`; `packages/tx-review/src/decode.ts`
+(`decodeStrict` re-encode), new `packages/tx-review/src/decode.{uint8-range,fuzz}.test.ts`; this entry.
+Acceptance: the bug-hunt regression tests fail on main and pass here; seeded decodeTx fuzz never throws; package
+typecheck, lint and tests with coverage pass.
+
 # Pages beta qualification and defect repair on main fd5e5911 (landed on 0934ea0) — 2026-11-27 UTC
 
 Worker: Claude (cloud session, read-only clone; no push, no integration lock) on `claude/pages-beta-qual-20261127`
@@ -277,6 +386,78 @@ Owned paths: `docs/handoffs/PAGES_INTERRUPTED_PAYMENT_VERIFICATION.md` (journal 
 file changed.
 Acceptance: documentation matches `duplicateAttemptJournal.ts`; the qualification record states commands and real
 outcomes; no source, stopped-product, dependency, contract or workflow change.
+# Owner priority 3: device-lab hosted evidence checkpoint — 2026-11-28 23:42 UTC
+
+Worker: ChatGPT `/root/fee_analysis`, delegated by the lead coordinator.
+This continuation owns only this additive evidence record. Local branch:
+`fix/owner-device-lab-evidence-20261128`; publication branch:
+`fix/owner-device-lab-20261128`; expected publication parent:
+`8fbff1588dee488a96a9a20c33e7293c26b8c670`. Acceptance is exact-tree publication
+under that expected head and an observed CodeQL result, without changing runtime,
+workflow configuration, alert dispositions, original donor refs or the lease.
+
+Evidence is for published source `8fbff1588dee488a96a9a20c33e7293c26b8c670`,
+tree `79cfda538039aa4961b59b1feb0396a5a0087414`:
+
+- [Native browser run 46202017918](https://github.com/djshellshoxxx/GhostPay/actions/runs/46202017918)
+  completed **five of five** installed-browser smoke jobs: Windows Server 2025
+  Firefox 160.0.1, Edge 158.0.4370.33 and Chrome 158.0.8127.89; macOS 15 Safari 27.2
+  and Chrome 158.0.8127.36. The logs identify tested merge `e63f2d63`, whose tree
+  equals the source tree above. These hosted desktop VM results cover the existing
+  capability/navigation/layout smoke; they are not physical-device acceptance.
+- [Secrets and action-pin job 141156148083](https://github.com/djshellshoxxx/GhostPay/actions/runs/46202017958/job/141156148083)
+  passed and reports all **126** action references pinned with version comments.
+  This is current candidate evidence for the repaired pin-policy failure.
+- The lead independently reviewed local candidate `e7f206b6` (the same source tree)
+  and reran all ten local server tests: passed. Broader independent review of the
+  full QA-tooling composition against main remains pending at this checkpoint.
+- The lead retargeted draft [#790](https://github.com/djshellshoxxx/GhostPay/pull/790)
+  to main `0934ea094cb1db90293b74d2d1e9d9324e09a883` at 23:39:23 UTC. It now
+  presents #783 plus the four-path repair. The new main-target merge `eb4fb348`
+  has the same tree as the tested merge; original #783 remains unchanged.
+- After retargeting, raw Actions runs and head checks still showed **no CodeQL run**
+  for `8fbff158`. GitHub-managed default setup uses `on: dynamic`; no repository
+  CodeQL workflow was found. The five earlier donor alerts are **not cleared by
+  the native or pin passes**. This documentation checkpoint records the actual
+  evidence and leaves fresh CodeQL analysis and applicable resulting-head gates
+  required. Observe the synchronized main-target PR; if analysis does not start,
+  report the gap rather than changing gates or dismissing findings.
+
+The source remains a draft QA-lab proposal. No physical camera, OS picker,
+external-wallet or live-Tor pass is claimed. The earlier local-only checkpoint
+below is superseded only by the specifically identified hosted results above.
+
+# Owner priority 3: bounded device-lab follow-up — 2026-11-28 UTC
+
+Worker: ChatGPT `/root/fee_analysis`, delegated by the lead coordinator.
+Branch: `fix/owner-device-lab-20261128`; base PR #783 at
+`5dacc4feb993f2460b0d64e96850c159eb65c866`; current main instructions checked at
+`0934ea094cb1db90293b74d2d1e9d9324e09a883`.
+Owned paths: `tools/device-compatibility/serve.py`, a narrow standard-library
+functional test in that directory, the five existing action version comments in
+`.github/workflows/device-compatibility.yml`, and this additive claim/evidence.
+Acceptance: precomputed exact routes serve only the selected snapshot and QA files;
+MIME headers use closed values; optional HTTPS requires TLS 1.2 or later; existing
+root/QA/asset/build-identity behavior and loopback-default/LAN-TLS requirement are
+preserved; ordinary local page/asset/404/content-type/TLS tests and repository
+secret/action-pin scans pass. No deployment-target or vulnerability-reproduction
+testing. Original #783 refs remain untouched; no #782 edits or inclusion in #778's
+one-release scope; no app activation, physical-device claims or remote publication.
+The lead independently reviews this local follow-up and controls any publication.
+
+Local evidence (Python 3.12.14 / OpenSSL 3.5.8):
+- `python3 -m unittest discover -s tools/device-compatibility -p test_serve.py -v`:
+  unchanged donor server 7 passed / 3 failed (new files entering a running snapshot,
+  changed bytes diverging from its digest, absent explicit TLS minimum); candidate
+  10 passed. These are ordinary synthetic local fixture/configuration checks.
+- `bash scripts/scan-secrets.sh`, `bash scripts/check-actions-pinned.sh` (126 pinned
+  references), and `git diff --check`: passed.
+- Existing action SHAs verified against upstream tag refs: checkout v7.0.1,
+  upload-artifact v7.0.2, download-artifact v8.0.2. Only comments changed.
+- Application bytes, native runners, case catalog and prior evidence are unchanged.
+  Hosted CodeQL and full PR qualification have not run for this follow-up; the
+  five donor alerts are not claimed cleared. Physical hardware, external wallets
+  and live Tor were not exercised. Snapshot bytes now stay fixed until restart.
 
 # Static guide footer keyboard navigation
 
@@ -5864,6 +6045,94 @@ claim. HOLD and OWNER DECISION rows (including #829 P04, #830 P06, #800/#821/#82
 exact-head hosted CI green on #832 before merge, local affected checks plus web build/bundle scan, independent review of
 each merged change; no stopped-product activation, deployment, live RPC or real-funds test.
 ---
+## 2026-12-03 — misc security salvage (#837)
+
+Worker W-J, branch `salvage/misc-security-20261203`, base `09af80e3412f94eda138c331cc270cfe7b6de1aa`. Own only
+`scripts/automation/integration-lock.mjs`, `scripts/tests/integration-lock.test.mjs` and one Pay.test.tsx case. Draft PR
+#837; lead alone merges and never touches the real lock ref from this work.
+
+# Stacked-PR residue salvage — 2026-12-03 UTC
+
+Worker: Claude cloud salvage session on `salvage/stacked-residue-20261203` from main `09af80e3412f94eda138c331cc270cfe7b6de1aa`.
+Draft PR only: no merge, no PR closure, no integration lock.
+Owned paths: `apps/web/src/lib/scannerCore{,.test}.ts` (unsupported-scheme skip only), `apps/web/src/lib/pay.ts` (permit
+`nonce` word check only), the new `apps/web/src/lib/pay.permitNonce.test.ts`, the fuzz block in
+`apps/web/src/AppShell.idleClock.test.tsx`, `docs/handoffs/STACKED_RESIDUE_MAP_20261203.md` and this entry.
+Acceptance: each source fix has a regression test that fails on main and passes here. Every other residue item is routed
+to its owner or recorded as out of scope in the map. No stopped-product, dependency, contract or workflow change.
+## 2026-12-03 — BTC bug hunt fixes (bugs 1, 7, 8)
+
+Worker W-J, branch `fix/btc-bughunt-20261203`, base `09af80e3412f94eda138c331cc270cfe7b6de1aa`. Own
+`packages/payment-uri/src/addresses.ts`, `packages/btc-silent-payments/src/spend.ts`, `apps/web/src/features/btc/BtcView.tsx`
+and `requestAmount.ts`, the `btc.request.amountInvalid` locale key, and their tests. Lead merges.
+
+Worker: Claude Code W-M (session `session_01KtKj8haf5CZp6fEiM3C8ZT`), branch `ux/control-tooltips-20261203`, draft PR #841.
+Base: `origin/main` `09af80e3`, premerged with the lead branch `nodata/keen-babbage-gklp72` (#832). Supersedes PR #766
+(`codex/beta-control-tooltips`, donor only; the lead closes it at integration, branch kept).
+Owns: `apps/web/src/components/ControlTips{,.test}.tsx`; `tips.*` keys in `apps/web/locales/*.json` and their
+classification in `apps/web/src/i18n/securityKeys.ts`; `ControlTip` wrappers (no logic change) in shared components and
+views; tip titles in `apps/web/{index,help,privacy}.html` and `public/help.css`; `e2e/control-tips.spec.ts`. Does not edit
+`ContextHelp.tsx` (W-F #835) or recovery views owned by W-C beyond wrapper-only edits.
+Acceptance: no tip claims anonymity, audit, mainnet or guarantees (PR #833 `claimsWording.test.ts` passes); no tips for
+owner-stopped products (merchant-profile/GhostID reviewer excluded); keyboard, screen-reader and touch reachable with no
+hover-only information; static, no remote fonts; i18n keys in every locale; web build and bundle scan pass with the
+unmodified scanner; targeted Playwright (lean and full profiles, mobile viewport) pass.
+---
+
+# Pay and RPC bug fixes from the 2026-12-03 bug hunt (#3, #4, #5) — 2026-12-03 UTC
+
+Worker: Claude cloud session W-K on `fix/pay-bughunt-20261203` from main `09af80e3412f94eda138c331cc270cfe7b6de1aa`.
+The task was assigned by the lead from `docs/engineering/BUG_HUNT_20261203.md` on `nodata/keen-babbage-gklp72` (`c7621908`).
+Draft PR only: no merge, no integration lock.
+
+Owned paths:
+- `packages/chain-adapters/src/rpc.ts` (`validateRpcUrl` scheme check only), its README line and `DEVIATIONS.md` item 19,
+  `rpc.test.ts`, and the new `rpcUrlTransportAgreement.test.ts`.
+- `apps/web/locales/*.json` (two RPC-URL strings), the `settings.ts` JSDoc, `settings.test.ts`, `settingsExchange.test.ts`
+  (wss fixtures changed to https), and the `net-transport` `fetchTransport.ts` JSDoc.
+- `apps/web/src/lib/errors.ts` (`PreparedPaymentStaleError`) and its three throw sites in `pay.ts` and `payExec.ts`.
+- `payExec.ts`: `ApprovalPlan.generation`, `approvalScope`, and `revokeApproval` returning the verified revoke's hash.
+- `views/Pay.tsx`: the stale branch in `onSend`'s catch, keeping the approval and its generation in `onPrepare`, and the
+  generation in `onRevoke`.
+- New tests `Pay.sendExpiryRecovery.test.ts` and `Pay.revokeReapprove.test.ts`, one `payExec.test.ts` case, and the
+  updated buffer-expiry case in `Pay.test.tsx`.
+
+Overlap: #834 (W-G) edits `Pay.tsx` around lines 592 and 1130. The hunks here are separate and minimal.
+
+Acceptance:
+- Each bug has a regression test that fails on main and passes here.
+- Stale prepared payments are never sent, and stale state never prompts the wallet.
+- Re-preparing is offered only when no wallet request for the payment was ever made or recorded.
+- Duplicate-attempt protection (L2-I3) still refuses a repeat within one approval generation.
+
+## Device and browser compatibility testing
+
+Codex owns tools/device-compatibility and .github/workflows/device-compatibility.yml on
+qa/device-browser-matrix-20261128, based on 0934ea094cb1db90293b74d2d1e9d9324e09a883.
+Acceptance covers a ranked hardware, OS and browser inventory, a build-identifying smoke
+runner and distinct device, desktop VM and viewport evidence.
+
+
+# W5 independent payment-state verifier, trimmed for merge — 2026-12-03 UTC
+
+Worker: Claude cloud session W-K on `fix/w5-verifier-trim-20261203` from `c7621908`. Assigned by the lead (D7b option A).
+Source: #665 (`nodata/elegant-tesla-kpeojx` @ `429dc6e4`); that branch is preserved.
+No PR; one push.
+
+Owned paths: `verification/independent-beta/` (the code, tests and docs from #665, unchanged except as listed below)
+and this entry.
+
+The trim:
+- The raw `results/<run>/run.json` records (17,134,685 bytes) are dropped. The docs link them at #665 commit `429dc6e4`.
+- A new `results/.gitignore` keeps future `run.json` records out of commits.
+- A wording note says that "audit" here means a review of the harness itself, not a security audit of GhostPay.
+
+The harness stays as #665 left it: Base Sepolia (84532) only, synthetic RPC, and no off-origin requests (they are aborted).
+
+Acceptance:
+- The self-test passes, the affected checks exit 0, and the secret scan reports no key material.
+- No production path changes.
+
 
 ---
 

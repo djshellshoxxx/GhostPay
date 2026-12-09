@@ -185,6 +185,19 @@ describe('buildSpendTransactionWithSigner + SoftwareSilentPaymentSigner', () => 
     expect(await code(buildSpendTransactionWithSigner(base, wrap({ mapReq: presigned })))).toBe('SIGNER_REFUSED');
   });
 
+  it('signer refuses an output type a sweep may not pay (Pay-to-Anchor is anyone-can-spend) before asking the user or signing', async () => {
+    const p2a = Uint8Array.of(0x51, 0x02, 0x4e, 0x73);
+    let calls = 0;
+    const real = new SoftwareSilentPaymentSigner(wallet.spendSecret, { confirm: () => { calls++; return true; } });
+    let signatures: unknown;
+    // Output 1 is the regular destination: swap its script in place, so amounts and fee are unchanged and only the allow-list can refuse.
+    const swapP2a = (r: SignSpendRequest) => editPsbt(r, (tx) => { tx.updateOutput(1, { script: p2a }); });
+    const s = wrap({ signSpend: async (r, sig) => { const out = await real.signSpend(swapP2a(r), sig); signatures = out; return out; } });
+    expect(await code(buildSpendTransactionWithSigner(base, s))).toBe('SIGNER_REFUSED');
+    expect(calls).toBe(0);
+    expect(signatures).toBeUndefined();
+  });
+
   it('host refuses a hostile or broken signer', async () => {
     const real = new SoftwareSilentPaymentSigner(wallet.spendSecret);
     // Wrong spend key: claimed outputs do not belong to it.

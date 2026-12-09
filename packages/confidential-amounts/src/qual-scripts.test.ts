@@ -33,8 +33,8 @@ beforeAll(() => {
   // can never start a real (hours-long) vitest run or touch a source file while these tests run.
   stubBin = join(tmp, 'bin');
   mkdirSync(stubBin);
-  writeFileSync(join(stubBin, 'npx'), '#!/bin/sh\nexit 0\n');
-  chmodSync(join(stubBin, 'npx'), 0o755);
+  writeFileSync(join(stubBin, 'npx'), '#!/bin/sh\nexit 0\n'); // npx-guard-ok: creates the stub, runs nothing
+  chmodSync(join(stubBin, 'npx'), 0o755); // npx-guard-ok: creates the stub, runs nothing
 });
 afterAll(() => {
   rmSync(tmp, { recursive: true, force: true });

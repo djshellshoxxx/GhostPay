@@ -254,7 +254,7 @@ describe('text safety', () => {
     for (const s of ['=cmd|\' /C calc\'!A0', '+1', '-1', '@SUM(1)', '\tx', '\rx', ' =1+1'])
       expect(sanitizeText(s).startsWith("'")).toBe(true);
     expect(sanitizeText('safe')).toBe('safe');
-    expect(sanitizeText('a\u0000b‮c')).toBe('a b‮c');
+    expect(sanitizeText('a\u0000b\u202ec')).toBe('a b\u202ec');
     expect(sanitizeText('a b')).toBe('a b');
     expect(quoteCell('a"b')).toBe('"a""b"');
     expect(quoteCell('a,b')).toBe('"a,b"');

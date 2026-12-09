@@ -1,8 +1,9 @@
+import { ControlTip } from '../components/ControlTips';
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { CameraImporter } from '../components/CameraImporter';
 import { QrFrame } from '../components/QrFrame';
 import {
-  applySettingsExchange, buildSettingsExport, DEFAULT_EXPORT_SECTIONS, defaultExchangeSelection, EXCHANGE_SECTIONS, exportSectionAvailable,
+  applySettingsExchange, buildSettingsExport, DEFAULT_EXPORT_SECTIONS, defaultExchangeSelection, EXCHANGE_SECTIONS, exportSectionAvailable, withheldFromExport,
   exportSettingsExchange, needsTrustConfirmation, parseSettingsExchange, previewSettingsExchange, selectionChangesSomething, weakensPreferences,
   type ExchangeSection, type SettingsExchangePreview, type SettingsExchangeSelection, type SharedSettings,
 } from '../lib/settingsExchange';
@@ -10,8 +11,10 @@ import { shortHex } from '../lib/format';
 import type { MessageKey } from '../i18n/sourceCatalog';
 import { Field, Notice } from '../components/Common';
 import { MetadataRetentionControls } from '../components/MetadataRetentionControls';
+import { DowngradeConfirm } from '../components/DowngradeConfirm';
+import { clipboardDowngrades, downgradeIdentity, preferenceDowngrades, scanPrivacyDowngrades, sessionOnlyDowngrades, type Downgrade } from '../lib/privacyDowngrade';
 import { displayMessage, captureUserMessage, type DisplayMessage, UserFacingError } from '../lib/errors';
-import { checkDelayRange, checkRelayerUrl, checkRpcUrl, INVOICE_LINK_CLIPBOARD_DELAYS_SEC, invoiceLinkClipboardDelay, type Settings as SettingsData } from '../lib/settings';
+import { checkDelayRange, checkRelayerUrl, checkRpcUrl, INVOICE_LINK_CLIPBOARD_DELAYS_SEC, invoiceLinkClipboardDelay, isRpcSessionOnly, rpcUrlLooksSecret, setRpcSessionOnly, type RpcSlot, type Settings as SettingsData } from '../lib/settings';
 import { SCAN_PRIVACY_KEY, applyParanoidPreset, browserStorage, checkIndexerUrl, checkScanEndpoint, describeScanDisclosureMessages, loadScanPrivacy, saveScanPrivacy, type ScanPrivacySettings, type ScanTransportKind } from '../lib/scanPrivacy';
 import { MAX_FLOOD_PER_BLOCK, PRIVACY_TRANSFER_WINDOW_BLOCKS, SCAN_LANES_KEY, loadScanLanes, saveScanLanes, type ScanLaneSettings } from '../lib/scanSpam';
 import { useServices } from '../lib/services';
@@ -26,6 +29,34 @@ function followMap(typed: Readonly<Record<string, string>>, before: Readonly<Rec
   return out;
 }
 
+/**
+ * TM4 ticks after the saved endpoints changed from `before` to `after`: for every chain whose endpoint changed (union of
+ * both maps) the tick shows whether the endpoint now in use is session-only; every other tick is the user's unsaved
+ * choice and stays.
+ */
+function reconcileTicks(ticked: Readonly<Record<string, boolean>>, before: SettingsData, after: SettingsData): Record<string, boolean> {
+  const next: Record<string, boolean> = { ...ticked };
+  for (const slot of ['primary', 'secondary'] as const) {
+    const was = slot === 'primary' ? before.rpcUrls : before.rpcUrlsSecondary;
+    const now = slot === 'primary' ? after.rpcUrls : after.rpcUrlsSecondary;
+    for (const chainId of new Set([...Object.keys(was), ...Object.keys(now)])) {
+      if (was[chainId] === now[chainId]) continue;
+      const key = `${slot}:${chainId}`;
+      const url = now[chainId];
+      if (url !== undefined && url !== '' && isRpcSessionOnly(slot, chainId, url)) next[key] = true;
+      else delete next[key];
+    }
+  }
+  return next;
+}
+
+/** Chains whose saved endpoint in `slot` is kept for this tab session only (TM4). */
+function sessionOnlyMarks(slot: RpcSlot, map: Readonly<Record<string, string>>): Record<string, boolean> {
+  const out: Record<string, boolean> = {};
+  for (const [chainId, url] of Object.entries(map)) if (url !== '' && isRpcSessionOnly(slot, chainId, url)) out[chainId] = true;
+  return out;
+}
+
 export function Settings(): ReactNode {
   const app = useApp();
   const services = useServices();
@@ -35,6 +66,15 @@ export function Settings(): ReactNode {
   const s = app.settings;
   const [rpc, setRpc] = useState<Record<string, string>>({ ...s.rpcUrls });
   const [rpc2, setRpc2] = useState<Record<string, string>>({ ...s.rpcUrlsSecondary });
+  // TM4: chains whose endpoint the user keeps for this page session only (never written to localStorage or exported).
+  const [sessionOnly, setSessionOnly] = useState<Record<string, boolean>>(() => {
+    const out: Record<string, boolean> = {};
+    for (const [slot, map] of [['primary', s.rpcUrls], ['secondary', s.rpcUrlsSecondary]] as const) {
+      for (const [k, v] of Object.entries(map)) if (isRpcSessionOnly(slot, k, v)) out[`${slot}:${k}`] = true;
+    }
+    return out;
+  });
+  const uid = useId();
   const [relayer, setRelayer] = useState(s.relayerUrl);
   const [minSec, setMinSec] = useState(s.delayMinSec);
   const [maxSec, setMaxSec] = useState(s.delayMaxSec);
@@ -45,6 +85,8 @@ export function Settings(): ReactNode {
   const [pins, setPins] = useState(s.pinnedSigners.join('\n'));
   const [message, setMessage] = useState<{ kind: 'ok' | 'error' | 'warn'; text: DisplayMessage } | undefined>(undefined);
   const [checks, setChecks] = useState<Record<string, DisplayMessage>>({});
+  // A save that would lower a protection waits here for an explicit confirmation (no silent downgrades).
+  const [downgrade, setDowngrade] = useState<readonly Downgrade[] | undefined>(undefined);
   const testRevision = useRef(new Map<number, number>());
   const mounted = useRef(true);
 
@@ -65,6 +107,12 @@ export function Settings(): ReactNode {
     };
     follow('rpcUrls', (to) => { setRpc((typed) => followMap(typed, before.rpcUrls, to)); });
     follow('rpcUrlsSecondary', (to) => { setRpc2((typed) => followMap(typed, before.rpcUrlsSecondary, to)); });
+    // TM4: where a saved endpoint changed, the tick shows whether the endpoint now in use is session-only, never a stale
+    // choice; elsewhere the user's unsaved tick stays. Never dropping a tick blindly keeps a resurfacing session-only
+    // endpoint from being written to storage by the next ordinary save.
+    if (JSON.stringify(before.rpcUrls) !== JSON.stringify(s.rpcUrls) || JSON.stringify(before.rpcUrlsSecondary) !== JSON.stringify(s.rpcUrlsSecondary)) {
+      setSessionOnly((ticked) => reconcileTicks(ticked, before, s));
+    }
     follow('relayerUrl', setRelayer);
     follow('delayMinSec', setMinSec);
     follow('delayMaxSec', setMaxSec);
@@ -89,6 +137,13 @@ export function Settings(): ReactNode {
 
   const onSave = (e: FormEvent): void => {
     e.preventDefault();
+    // While a downgrade waits for its confirmation, submitting the form again (Enter in a field) never saves.
+    if (downgrade !== undefined) return;
+    save(undefined);
+  };
+
+  /** Validates and saves; a save that lowers a protection is saved only with `confirmed` matching exactly that list. */
+  const save = (confirmed: string | undefined): void => {
     try {
       const rpcUrls: Record<string, string> = {};
       for (const [k, v] of Object.entries(rpc)) if (v.trim() !== '') rpcUrls[k] = checkRpcUrl(v);
@@ -108,13 +163,56 @@ export function Settings(): ReactNode {
         rpcUrls, rpcUrlsSecondary, relayerUrl: checkRelayerUrl(relayer), delayMinSec: minSec, delayMaxSec: maxSec,
         lockTimeoutMin: lock, theme, autoClearFragment: autoClear, invoiceLinkClipboardDelaySec: clipboardDelaySec, pinnedSigners,
       };
-      const saved = app.updateSettings(next);
+      const weaker = [
+        ...sessionOnlyDowngrades(
+          { primary: sessionOnlyMarks('primary', s.rpcUrls), secondary: sessionOnlyMarks('secondary', s.rpcUrlsSecondary) },
+          next,
+          (slot, chainId) => sessionOnly[`${slot}:${chainId}`] === true,
+          (chainId) => services.chains.find((c) => String(c.chainId) === chainId)?.name ?? chainId,
+        ),
+        ...preferenceDowngrades(s, next),
+        ...clipboardDowngrades(s, next),
+      ];
+      if (weaker.length > 0 && confirmed !== downgradeIdentity(weaker)) {
+        setMessage(undefined);
+        setDowngrade(weaker);
+        return;
+      }
+      // Retention choices are committed only after the whole form validated AND updateSettings found no newer save from
+      // another tab (it runs `commit` after that check): a rejected or refused form never changes a session-only
+      // decision, and the refused form's endpoint never reaches the adopted settings.
+      const saved = app.updateSettings(next, () => {
+        for (const [slot, map] of [['primary', rpcUrls], ['secondary', rpcUrlsSecondary]] as const) {
+          const known = slot === 'primary' ? rpc : rpc2;
+          for (const k of Object.keys(known)) setRpcSessionOnly(slot, k, sessionOnly[`${slot}:${k}`] === true ? map[k] : undefined);
+        }
+      });
       followed.current = next;
       setMessage(saved ? { kind: 'ok', text: { key: 'settings.saved' } } : { kind: 'warn', text: { key: 'settings.storageUnavailable' } });
       app.announce(t('settings.announce'));
     } catch (err) {
       setMessage({ kind: 'error', text: err instanceof Error && err.message === 'lock' ? { key: 'settings.error.lock' } : captureUserMessage(err) });
     }
+  };
+
+  const confirmDowngrade = (): void => {
+    const shown = downgrade;
+    setDowngrade(undefined);
+    // Re-validated against the form as it is now: a different set of downgrades is shown again, never saved.
+    if (shown !== undefined) save(downgradeIdentity(shown));
+  };
+
+  /** Cancel: nothing is saved and every lowered field shows its saved value again; other unsaved edits stay. */
+  const cancelDowngrade = (): void => {
+    for (const d of downgrade ?? []) {
+      if (d.kind === 'lock') setLock(s.lockTimeoutMin);
+      else if (d.kind === 'autoClear') setAutoClear(s.autoClearFragment);
+      else if (d.kind === 'delays') { setMinSec(s.delayMinSec); setMaxSec(s.delayMaxSec); }
+      else if (d.kind === 'clipboard') setClipboardDelaySec(s.invoiceLinkClipboardDelaySec);
+      else if (d.kind === 'sessionOnly') { const key = `${d.slot}:${d.chainId}`; setSessionOnly((ticked) => ({ ...ticked, [key]: true })); }
+    }
+    setDowngrade(undefined);
+    setMessage({ kind: 'warn', text: { key: 'settings.downgrade.cancelled' } });
   };
 
   const onTest = (chainId: number): void => {
@@ -133,6 +231,21 @@ export function Settings(): ReactNode {
         if (current()) setChecks((c) => ({ ...c, [chainId]: err instanceof Error && err.name === 'ChainAdapterError' ? { key: 'settings.rpc.failed' } : captureUserMessage(err) }));
       }
     })();
+  };
+
+  const sessionToggle = (slot: RpcSlot, chainId: string, chain: string, value: string, saved: string | undefined): ReactNode => {
+    if (value.trim() === '') return null;
+    const key = `${slot}:${chainId}`;
+    const stored = saved !== undefined && saved === value && !isRpcSessionOnly(slot, chainId, value);
+    return (
+      <div className="stack">
+        {rpcUrlLooksSecret(value) && <Notice kind="warn">{t(stored ? 'settings.rpc.secretStored' : 'settings.rpc.secretWarning')}</Notice>}
+        <div className="check">
+          <input id={`${uid}-so-${slot}-${chainId}`} type="checkbox" checked={sessionOnly[key] === true} onChange={(e) => { setSessionOnly({ ...sessionOnly, [key]: e.target.checked }); }} />
+          <label htmlFor={`${uid}-so-${slot}-${chainId}`}>{t(slot === 'primary' ? 'settings.rpc.sessionOnly' : 'settings.rpc.sessionOnlySecondary', { chain })}</label>
+        </div>
+      </div>
+    );
   };
 
   return (
@@ -155,14 +268,16 @@ export function Settings(): ReactNode {
           {services.chains.map((c) => (
             <div key={c.chainId} className="rpc-row">
               <Field label={t('settings.rpc.url', { chain: c.name })} help={{ label: t('help.about', { control: t('settings.rpc.url', { chain: c.name }) }), text: t('help.rpc') }}>
-                {(id, describedBy) => <input id={id} aria-describedby={describedBy} type="url" dir="ltr" spellCheck={false} value={rpc[String(c.chainId)] ?? ''} onChange={(e) => { invalidateTest(c.chainId); setRpc({ ...rpc, [String(c.chainId)]: e.target.value }); }} />}
+                {(id, describedBy) => <ControlTip message="help.rpc"><input id={id} aria-describedby={describedBy} type="url" autoComplete="off" dir="ltr" spellCheck={false} value={rpc[String(c.chainId)] ?? ''} onChange={(e) => { invalidateTest(c.chainId); setRpc({ ...rpc, [String(c.chainId)]: e.target.value }); }} /></ControlTip>}
               </Field>
+              {sessionToggle('primary', String(c.chainId), c.name, rpc[String(c.chainId)] ?? '', s.rpcUrls[String(c.chainId)])}
               <Field label={t('settings.rpc.secondary.label', { chain: c.name })} hint={t('settings.rpc.secondary.hint')}>
-                {(id, d) => <input id={id} aria-describedby={d} type="url" spellCheck={false} value={rpc2[String(c.chainId)] ?? ''} onChange={(e) => { setRpc2({ ...rpc2, [String(c.chainId)]: e.target.value }); }} />}
+                {(id, d) => <ControlTip message="settings.rpc.secondary.hint"><input id={id} aria-describedby={d} type="url" autoComplete="off" spellCheck={false} value={rpc2[String(c.chainId)] ?? ''} onChange={(e) => { setRpc2({ ...rpc2, [String(c.chainId)]: e.target.value }); }} /></ControlTip>}
               </Field>
+              {sessionToggle('secondary', String(c.chainId), c.name, rpc2[String(c.chainId)] ?? '', s.rpcUrlsSecondary[String(c.chainId)])}
               <div className="rpc-test-row">
-                <button type="button" className="btn" onClick={() => { onTest(c.chainId); }}>{t('settings.rpc.test', { chain: c.name })}</button>
-                <p role="status" className="hint">{displayMessage(checks[c.chainId] ?? '', t)}</p>
+                <ControlTip message="tips.testRpc"><button type="button" className="btn" onClick={() => { onTest(c.chainId); }}>{t('settings.rpc.test', { chain: c.name })}</button></ControlTip>
+                <ControlTip message="tips.rpcStatus"><p role="status" className="hint">{displayMessage(checks[c.chainId] ?? '', t)}</p></ControlTip>
               </div>
             </div>
           ))}
@@ -170,51 +285,52 @@ export function Settings(): ReactNode {
         <fieldset>
           <legend>{t('settings.relayer.legend')}</legend>
           <Field label={t('settings.relayer.label')} hint={t('settings.relayer.hint')}>
-            {(id, d) => <input id={id} aria-describedby={d} type="url" spellCheck={false} value={relayer} onChange={(e) => { setRelayer(e.target.value); }} />}
+            {(id, d) => <ControlTip message="settings.relayer.hint"><input id={id} aria-describedby={d} type="url" autoComplete="off" spellCheck={false} value={relayer} onChange={(e) => { setRelayer(e.target.value); }} /></ControlTip>}
           </Field>
         </fieldset>
         <fieldset>
           <legend>{t('settings.delay.legend')}</legend>
-          <Field label={t('settings.delay.min')}>{(id) => <input id={id} type="number" min={0} value={minSec} onChange={(e) => { setMinSec(Number(e.target.value)); }} />}</Field>
-          <Field label={t('settings.delay.max')}>{(id) => <input id={id} type="number" min={0} value={maxSec} onChange={(e) => { setMaxSec(Number(e.target.value)); }} />}</Field>
+          <Field label={t('settings.delay.min')}>{(id) => <ControlTip message="tips.minDelay"><input id={id} type="number" min={0} value={minSec} onChange={(e) => { setMinSec(Number(e.target.value)); }} /></ControlTip>}</Field>
+          <Field label={t('settings.delay.max')}>{(id) => <ControlTip message="tips.maxDelay"><input id={id} type="number" min={0} value={maxSec} onChange={(e) => { setMaxSec(Number(e.target.value)); }} /></ControlTip>}</Field>
           <p className="hint">{t('settings.delay.range', { min: minSec, max: maxSec })}</p>
         </fieldset>
         <fieldset>
           <legend>{t('settings.safety.legend')}</legend>
           <Field label={t('settings.lock.idleLabel')} hint={t('settings.lock.keysHint')}>
-            {(id, d) => <input id={id} aria-describedby={d} type="number" min={1} max={240} value={lock} onChange={(e) => { setLock(Number(e.target.value)); }} />}
+            {(id, d) => <ControlTip message="settings.lock.keysHint"><input id={id} aria-describedby={d} type="number" min={1} max={240} value={lock} onChange={(e) => { setLock(Number(e.target.value)); }} /></ControlTip>}
           </Field>
           <p className="hint">{t('settings.lock.summary', { minutes: lock })}</p>
           <Field label={t('settings.theme.label')}>
             {(id) => (
-              <select id={id} value={theme} onChange={(e) => { setTheme(e.target.value as SettingsData['theme']); }}>
+              <ControlTip message="tips.theme"><select id={id} value={theme} onChange={(e) => { setTheme(e.target.value as SettingsData['theme']); }}>
                 <option value="system">{t('settings.theme.system')}</option>
                 <option value="light">{t('settings.theme.light')}</option>
                 <option value="dark">{t('settings.theme.dark')}</option>
-              </select>
+              </select></ControlTip>
             )}
           </Field>
           <div className="check">
-            <input id="autoclear" type="checkbox" checked={autoClear} onChange={(e) => { setAutoClear(e.target.checked); }} />
+            <ControlTip message="tips.clearFragment"><input id="autoclear" type="checkbox" checked={autoClear} onChange={(e) => { setAutoClear(e.target.checked); }} /></ControlTip>
             <label htmlFor="autoclear">{t('settings.autoclear.label')}</label>
           </div>
           <Field label={t('settings.invoiceClipboard.label')} hint={t('settings.invoiceClipboard.hint')}>
             {(id, describedBy) => (
-              <select id={id} aria-describedby={describedBy} value={clipboardDelaySec}
+              <ControlTip message="settings.invoiceClipboard.hint"><select id={id} aria-describedby={describedBy} value={clipboardDelaySec}
                 onChange={(e) => { setClipboardDelaySec(invoiceLinkClipboardDelay(Number(e.target.value))); }}>
                 <option value={0}>{t('settings.invoiceClipboard.off')}</option>
                 {INVOICE_LINK_CLIPBOARD_DELAYS_SEC.map((seconds) => (
                   <option key={seconds} value={seconds}>{t('settings.invoiceClipboard.seconds', { seconds })}</option>
                 ))}
-              </select>
+              </select></ControlTip>
             )}
           </Field>
           <Field label={t('settings.pins.label')} hint={t('settings.pins.hint')}>
-            {(id, d) => <textarea id={id} aria-describedby={d} rows={3} spellCheck={false} value={pins} onChange={(e) => { setPins(e.target.value); }} />}
+            {(id, d) => <ControlTip message="settings.pins.hint"><textarea id={id} aria-describedby={d} rows={3} spellCheck={false} value={pins} onChange={(e) => { setPins(e.target.value); }} /></ControlTip>}
           </Field>
           <p className="hint">{t('settings.pins.count', { count: pins.split('\n').filter((line) => line.trim() !== '').length })}</p>
         </fieldset>
-        <button type="submit" className="btn btn-primary">{t('settings.save')}</button>
+        {downgrade !== undefined && <DowngradeConfirm list={downgrade} t={t} onConfirm={confirmDowngrade} onCancel={cancelDowngrade} />}
+        <ControlTip message="tips.saveSettings"><button type="submit" className="btn btn-primary">{t('settings.save')}</button></ControlTip>
       </form>
       <ScanPrivacySection />
       <SettingsExchangeSection onApplied={(next, applied) => {
@@ -223,6 +339,8 @@ export function Settings(): ReactNode {
         if (applied.preferences === true) { setMinSec(next.delayMinSec); setMaxSec(next.delayMaxSec); setLock(next.lockTimeoutMin); setTheme(next.theme); setAutoClear(next.autoClearFragment); }
         if (applied.rpcUrls === true) setRpc({ ...next.rpcUrls });
         if (applied.rpcUrlsSecondary === true) setRpc2({ ...next.rpcUrlsSecondary });
+        // Imported endpoints replace session-only ones: updateSettings dropped their marks, the ticks follow.
+        setSessionOnly((ticked) => reconcileTicks(ticked, app.settings, next));
         if (applied.relayerUrl === true) setRelayer(next.relayerUrl);
         if ((applied.addSigners ?? []).length > 0 || applied.removeSigners === true) setPins(next.pinnedSigners.join('\n'));
         setMessage(undefined);
@@ -304,7 +422,8 @@ function SettingsExchangeSection({ onApplied }: { readonly onApplied: (next: Set
     // Validate everything first, then one save call; any failure leaves settings and form fields untouched.
     try {
       next = applySettingsExchange(app.settings, preview, selection);
-      saved = app.updateSettings(next);
+      // An imported code carries no session-only choice; updateSettings drops marks for endpoints it replaces.
+      saved = app.updateSettings(next, () => undefined);
     } catch (err) {
       setConfirming(false);
       setMessage({ kind: 'error', text: err instanceof UserFacingError ? captureUserMessage(err) : { key: 'settings.exchange.applyFailed' } });
@@ -321,7 +440,7 @@ function SettingsExchangeSection({ onApplied }: { readonly onApplied: (next: Set
 
   const sectionToggle = (section: 'preferences' | 'rpcUrls' | 'rpcUrlsSecondary' | 'relayerUrl'): ReactNode => (
     <div className="check">
-      <input id={`${uid}-apply-${section}`} type="checkbox" checked={selection[section] === true} onChange={(e) => { select({ [section]: e.target.checked }); }} />
+      <ControlTip message="settings.exchange.reviewHint"><input id={`${uid}-apply-${section}`} type="checkbox" checked={selection[section] === true} onChange={(e) => { select({ [section]: e.target.checked }); }} /></ControlTip>
       <label htmlFor={`${uid}-apply-${section}`}>{t('settings.exchange.applySection', { section: t(SECTION_LABEL[section]) })}</label>
     </div>
   );
@@ -360,22 +479,28 @@ function SettingsExchangeSection({ onApplied }: { readonly onApplied: (next: Set
         <p className="hint">{t('settings.exchange.exportHint')}</p>
         {EXCHANGE_SECTIONS.map((section) => {
           const available = exportSectionAvailable(s, section, chainIds);
+          const withheld = withheldFromExport(s, section, chainIds);
           const id = `${uid}-export-${section}`;
           return (
             <div className="check" key={section}>
-              <input id={id} type="checkbox" disabled={!available} checked={available && sections.includes(section)} aria-describedby={available ? undefined : `${id}-empty`} onChange={(e) => { toggleSection(section, e.target.checked); }} />
+              <ControlTip message="settings.exchange.exportHint"><input id={id} type="checkbox" disabled={!available} checked={available && sections.includes(section)} aria-describedby={available ? undefined : `${id}-empty`} onChange={(e) => { toggleSection(section, e.target.checked); }} /></ControlTip>
               <label htmlFor={id}>{t(SECTION_LABEL[section])}</label>
-              {!available && <span id={`${id}-empty`} className="hint"> {t('settings.exchange.nothingSaved')}</span>}
+              {!available && withheld.length === 0 && <span id={`${id}-empty`} className="hint"> {t('settings.exchange.nothingSaved')}</span>}
+              {withheld.length > 0 && (
+                <span id={available ? undefined : `${id}-empty`} className="hint">
+                  {' '}{section === 'relayerUrl' ? t('settings.exchange.withheldRelayer') : t('settings.exchange.withheldSecret', { chains: withheld.map((c) => chainLabel(c)).join(', ') })}
+                </span>
+              )}
             </div>
           );
         })}
         <h4>{t('settings.exchange.includedHeading')}</h4>
         {listing.length === 0 ? <p>{t('settings.exchange.includedNothing')}</p> : <ul aria-label={t('settings.exchange.includedHeading')}>{listing.map((line, i) => <li key={i} dir="auto">{line}</li>)}</ul>}
         {endpointsIncluded && <Notice kind="warn">{t('settings.exchange.privacyWarning')}</Notice>}
-        <button type="button" className="btn" disabled={listing.length === 0} onClick={onExport}>{t('settings.exchange.export')}</button>
+        <ControlTip message="tips.exportSettings"><button type="button" className="btn" disabled={listing.length === 0} onClick={onExport}>{t('settings.exchange.export')}</button></ControlTip>
         {exportError !== undefined && <Notice kind="error">{displayMessage(exportError, t)}</Notice>}
       </fieldset>
-      {transfer !== undefined && <><QrFrame kind="device" text={transfer} caption={t('settings.exchange.title')} allowExport={!sections.some((x) => x === 'rpcUrls' || x === 'rpcUrlsSecondary' || x === 'relayerUrl')} /><button type="button" className="btn" onClick={() => { setTransfer(undefined); }}>{t('settings.exchange.hide')}</button></>}
+      {transfer !== undefined && <><QrFrame kind="device" text={transfer} caption={t('settings.exchange.title')} allowExport={!sections.some((x) => x === 'rpcUrls' || x === 'rpcUrlsSecondary' || x === 'relayerUrl')} /><ControlTip message="tips.hideQr"><button type="button" className="btn" onClick={() => { setTransfer(undefined); }}>{t('settings.exchange.hide')}</button></ControlTip></>}
       <CameraImporter label={t('settings.exchange.import')} scopeKey={s} onInputChange={discard} onText={(text, signal) => {
         const incoming = parseSettingsExchange(text, chainIds);
         if (signal.aborted) return false;
@@ -385,7 +510,7 @@ function SettingsExchangeSection({ onApplied }: { readonly onApplied: (next: Set
       {preview !== undefined && <div>
         <h4>{t('settings.exchange.review')}</h4>
         <p className="hint">{t('settings.exchange.reviewHint')}</p>
-        {!preview.changed && <p role="status">{t('settings.exchange.noChanges')}</p>}
+        {!preview.changed && <ControlTip message="tips.importStatus"><p role="status">{t('settings.exchange.noChanges')}</p></ControlTip>}
         {preview.preferences !== undefined && <fieldset>
           <legend>{t(SECTION_LABEL.preferences)}</legend>
           {table([{ key: 'preferences', label: t(SECTION_LABEL.preferences), current: prefsValue(preview.preferences.current), incoming: prefsValue(preview.preferences.incoming), changed: preview.preferences.changed }])}
@@ -405,20 +530,20 @@ function SettingsExchangeSection({ onApplied }: { readonly onApplied: (next: Set
           <p>{t('settings.exchange.signersUnchanged', { count: signers.unchanged })}</p>
           {signers.added.map((key) => (
             <div className="check" key={key}>
-              <input id={`${uid}-pin-${key}`} type="checkbox" checked={adds.includes(key)} onChange={(e) => { select({ addSigners: e.target.checked ? [...adds, key] : adds.filter((k) => k !== key) }); }} />
+              <ControlTip message="settings.exchange.signersTrustHint"><input id={`${uid}-pin-${key}`} type="checkbox" checked={adds.includes(key)} onChange={(e) => { select({ addSigners: e.target.checked ? [...adds, key] : adds.filter((k) => k !== key) }); }} /></ControlTip>
               <label htmlFor={`${uid}-pin-${key}`} title={key}>{t('settings.exchange.signerAdd', { fingerprint: fingerprint(key) })}</label>
             </div>
           ))}
           {signers.removed.length > 0 && <>
             <ul>{signers.removed.map((key) => <li key={key} title={key}>{t('settings.exchange.signerRemoved', { fingerprint: fingerprint(key) })}</li>)}</ul>
             <div className="check">
-              <input id={`${uid}-unpin`} type="checkbox" checked={selection.removeSigners === true} onChange={(e) => { select({ removeSigners: e.target.checked }); }} />
+              <ControlTip message="tips.unpin"><input id={`${uid}-unpin`} type="checkbox" checked={selection.removeSigners === true} onChange={(e) => { select({ removeSigners: e.target.checked }); }} /></ControlTip>
               <label htmlFor={`${uid}-unpin`}>{t('settings.exchange.signersRemove', { count: signers.removed.length })}</label>
             </div>
           </>}
           {!signers.changed && unchanged}
         </fieldset>}
-        {confirming && <div role="alertdialog" aria-labelledby={`${uid}-confirm-h`} aria-describedby={`${uid}-confirm-d`} className="panel">
+        {confirming && <ControlTip message="settings.exchange.confirmBody"><div role="alertdialog" aria-labelledby={`${uid}-confirm-h`} aria-describedby={`${uid}-confirm-d`} className="panel">
           <h4 id={`${uid}-confirm-h`}>{t('settings.exchange.confirmTitle')}</h4>
           <p id={`${uid}-confirm-d`}>{t('settings.exchange.confirmBody')}</p>
           <ul>
@@ -430,14 +555,14 @@ function SettingsExchangeSection({ onApplied }: { readonly onApplied: (next: Set
             {adds.map((key) => <li key={`add-${key}`} title={key}>{t('settings.exchange.confirmPin', { fingerprint: fingerprint(key) })}</li>)}
             {selection.removeSigners === true && (signers?.removed ?? []).map((key) => <li key={`rm-${key}`} title={key}>{t('settings.exchange.confirmUnpin', { fingerprint: fingerprint(key) })}</li>)}
           </ul>
-          <button type="button" className="btn btn-primary" onClick={doApply}>{t('settings.exchange.confirm')}</button>
-          <button type="button" className="btn" onClick={() => { setConfirming(false); }}>{t('settings.exchange.back')}</button>
-        </div>}
+          <ControlTip message="settings.exchange.confirmBody"><button type="button" className="btn btn-primary" onClick={doApply}>{t('settings.exchange.confirm')}</button></ControlTip>
+          <ControlTip message="tips.backReview"><button type="button" className="btn" onClick={() => { setConfirming(false); }}>{t('settings.exchange.back')}</button></ControlTip>
+        </div></ControlTip>}
         {preview.changed && !confirming && <>
-          <button type="button" className="btn" disabled={!canApply} aria-describedby={canApply ? undefined : `${uid}-apply-hint`} onClick={onApply}>{t('settings.exchange.apply')}</button>
+          <ControlTip message="settings.exchange.reviewHint"><button type="button" className="btn" disabled={!canApply} aria-describedby={canApply ? undefined : `${uid}-apply-hint`} onClick={onApply}>{t('settings.exchange.apply')}</button></ControlTip>
           {!canApply && <p id={`${uid}-apply-hint`} className="hint">{t('settings.exchange.selectSomething')}</p>}
         </>}
-        <button type="button" className="btn" onClick={discard}>{t('settings.exchange.discard')}</button>
+        <ControlTip message="tips.discardPreview"><button type="button" className="btn" onClick={discard}>{t('settings.exchange.discard')}</button></ControlTip>
       </div>}
       {message !== undefined && <Notice kind={message.kind}>{displayMessage(message.text, t)}</Notice>}
     </section>
@@ -466,12 +591,20 @@ function ScanPrivacySection(): ReactNode {
   // Spec 05 lane and privacy-set options: own key, saved by the same button.
   const [lanes, setLanes] = useState<ScanLaneSettings>(() => loadScanLanes(browserStorage()));
   const [message, setMessage] = useState<{ kind: 'ok' | 'error' | 'warn'; text: DisplayMessage } | undefined>(undefined);
+  // A save that lowers scan privacy or cover waits for an explicit confirmation, with the saved values Cancel restores.
+  const [downgrade, setDowngrade] = useState<{ readonly list: readonly Downgrade[]; readonly before: ScanPrivacySettings } | undefined>(undefined);
   const set = (patch: Partial<ScanPrivacySettings>): void => { setCfg((c) => ({ ...c, ...patch })); setMessage(undefined); };
   const setLane = (patch: Partial<ScanLaneSettings>): void => { setLanes((c) => ({ ...c, ...patch })); setMessage(undefined); };
   const num = (v: string): number => (v.trim() === '' ? Number.NaN : Number(v));
 
   const onSave = (e: FormEvent): void => {
     e.preventDefault();
+    // While a downgrade waits for its confirmation, submitting the form again (Enter in a field) never saves.
+    if (downgrade !== undefined) return;
+    save(undefined);
+  };
+
+  const save = (confirmed: string | undefined): void => {
     if (scanOptionsText() !== filledFrom.current) {
       filledFrom.current = scanOptionsText();
       setCfg(loadScanPrivacy(browserStorage()));
@@ -490,6 +623,14 @@ function ScanPrivacySection(): ReactNode {
       if (!ok(cfg.openLaneBudget, 1, 100_000)) throw new UserFacingError({ key: 'settings.scanPrivacy.errBudget' });
       if (!ok(lanes.floodPerBlock, 1, MAX_FLOOD_PER_BLOCK)) throw new UserFacingError({ key: 'settings.scanLanes.errFlood' });
       const next = { ...cfg, endpoints, indexerUrls };
+      // The stored values match what this form was filled from (checked above): compare against them.
+      const before = loadScanPrivacy(browserStorage());
+      const weaker = scanPrivacyDowngrades(before, next, loadScanLanes(browserStorage()), lanes);
+      if (weaker.length > 0 && confirmed !== downgradeIdentity(weaker)) {
+        setMessage(undefined);
+        setDowngrade({ list: weaker, before });
+        return;
+      }
       const savedPrivacy = saveScanPrivacy(browserStorage(), next);
       // A successful save replaces settings that could not be read: show what is saved now, without the lock.
       setCfg(savedPrivacy ? loadScanPrivacy(browserStorage()) : next);
@@ -502,6 +643,29 @@ function ScanPrivacySection(): ReactNode {
     }
   };
 
+  const confirmDowngrade = (): void => {
+    const shown = downgrade;
+    setDowngrade(undefined);
+    // Re-validated against the form as it is now: a different set of downgrades is shown again, never saved.
+    if (shown !== undefined) save(downgradeIdentity(shown.list));
+  };
+
+  /** Cancel: nothing is saved and every lowered option shows its saved value again; other unsaved edits stay. */
+  const cancelDowngrade = (): void => {
+    const shown = downgrade;
+    setDowngrade(undefined);
+    if (shown === undefined) return;
+    const { before } = shown;
+    for (const d of shown.list) {
+      if (d.kind === 'transport') set({ transport: before.transport });
+      else if (d.kind === 'requireProxy') set({ requireProxy: true });
+      else if (d.kind === 'windows') set({ windowBlocks: before.windowBlocks });
+      else if (d.kind === 'jitter') set({ jitterMinMs: before.jitterMinMs, jitterMaxMs: before.jitterMaxMs });
+      else if (d.kind === 'matchCover') setLane({ matchCover: true });
+    }
+    setMessage({ kind: 'warn', text: { key: 'settings.downgrade.cancelled' } });
+  };
+
   return (
     <form onSubmit={onSave} className="stack" noValidate>
       <fieldset>
@@ -511,58 +675,58 @@ function ScanPrivacySection(): ReactNode {
         </p>
         <Field label={t('settings.scanPrivacy.transport')}>
           {(id) => (
-            <select id={id} value={cfg.transport} onChange={(e) => { set({ transport: e.target.value as ScanTransportKind }); }}>
+            <ControlTip message="settings.scanPrivacy.hint"><select id={id} value={cfg.transport} onChange={(e) => { set({ transport: e.target.value as ScanTransportKind }); }}>
               <option value="direct">{t('settings.scanPrivacy.transportDirect')}</option>
               <option value="tor-browser">{t('settings.scanPrivacy.transportTor')}</option>
               <option value="local-proxy">{t('settings.scanPrivacy.transportProxy')}</option>
-            </select>
+            </select></ControlTip>
           )}
         </Field>
         <div className="check">
-          <input id="scan-require-proxy" type="checkbox" checked={cfg.requireProxy} onChange={(e) => { set({ requireProxy: e.target.checked }); }} />
+          <ControlTip message="tips.requireProxy"><input id="scan-require-proxy" type="checkbox" checked={cfg.requireProxy} onChange={(e) => { set({ requireProxy: e.target.checked }); }} /></ControlTip>
           <label htmlFor="scan-require-proxy">{t('settings.scanPrivacy.requireProxy')}</label>
         </div>
         {services.chains.map((c) => (
           <Field key={c.chainId} label={t('settings.scanPrivacy.endpoint', { chain: c.name })} hint={cfg.transport === 'local-proxy' ? t('settings.scanPrivacy.endpointRequired') : t('settings.scanPrivacy.endpointOptional')}>
-            {(id, d) => <input id={id} aria-describedby={d} type="url" spellCheck={false} value={cfg.endpoints[String(c.chainId)] ?? ''} onChange={(e) => { set({ endpoints: { ...cfg.endpoints, [String(c.chainId)]: e.target.value } }); }} />}
+            {(id, d) => <ControlTip message={cfg.transport === 'local-proxy' ? 'settings.scanPrivacy.endpointRequired' : 'settings.scanPrivacy.endpointOptional'}><input id={id} aria-describedby={d} type="url" autoComplete="off" spellCheck={false} value={cfg.endpoints[String(c.chainId)] ?? ''} onChange={(e) => { set({ endpoints: { ...cfg.endpoints, [String(c.chainId)]: e.target.value } }); }} /></ControlTip>}
           </Field>
         ))}
         <Field label={t('settings.scanPrivacy.source')}>
           {(id) => (
-            <select id={id} value={cfg.source} onChange={(e) => { set({ source: e.target.value === 'indexer' ? 'indexer' : 'rpc' }); }}>
+            <ControlTip message="tips.source"><select id={id} value={cfg.source} onChange={(e) => { set({ source: e.target.value === 'indexer' ? 'indexer' : 'rpc' }); }}>
               <option value="rpc">{t('settings.scanPrivacy.sourceRpc')}</option>
               <option value="indexer">{t('settings.scanPrivacy.sourceIndexer')}</option>
-            </select>
+            </select></ControlTip>
           )}
         </Field>
         {cfg.source === 'indexer' && services.chains.map((c) => (
           <Field key={c.chainId} label={t('settings.scanPrivacy.indexerUrl', { chain: c.name })}>
-            {(id) => <input id={id} type="url" spellCheck={false} value={cfg.indexerUrls[String(c.chainId)] ?? ''} onChange={(e) => { set({ indexerUrls: { ...cfg.indexerUrls, [String(c.chainId)]: e.target.value } }); }} />}
+            {(id) => <ControlTip message="tips.indexer"><input id={id} type="url" autoComplete="off" spellCheck={false} value={cfg.indexerUrls[String(c.chainId)] ?? ''} onChange={(e) => { set({ indexerUrls: { ...cfg.indexerUrls, [String(c.chainId)]: e.target.value } }); }} /></ControlTip>}
           </Field>
         ))}
         <Field label={t('settings.scanPrivacy.window')} hint={t('settings.scanPrivacy.windowHint')}>
-          {(id, d) => <input id={id} aria-describedby={d} type="number" min={0} value={Number.isNaN(cfg.windowBlocks) ? '' : cfg.windowBlocks} onChange={(e) => { set({ windowBlocks: num(e.target.value) }); }} />}
+          {(id, d) => <ControlTip message="settings.scanPrivacy.windowHint"><input id={id} aria-describedby={d} type="number" min={0} value={Number.isNaN(cfg.windowBlocks) ? '' : cfg.windowBlocks} onChange={(e) => { set({ windowBlocks: num(e.target.value) }); }} /></ControlTip>}
         </Field>
-        <Field label={t('settings.scanPrivacy.jitterMin')}>{(id) => <input id={id} type="number" min={0} value={Number.isNaN(cfg.jitterMinMs) ? '' : cfg.jitterMinMs} onChange={(e) => { set({ jitterMinMs: num(e.target.value) }); }} />}</Field>
-        <Field label={t('settings.scanPrivacy.jitterMax')}>{(id) => <input id={id} type="number" min={0} value={Number.isNaN(cfg.jitterMaxMs) ? '' : cfg.jitterMaxMs} onChange={(e) => { set({ jitterMaxMs: num(e.target.value) }); }} />}</Field>
+        <Field label={t('settings.scanPrivacy.jitterMin')}>{(id) => <ControlTip message="tips.minJitter"><input id={id} type="number" min={0} value={Number.isNaN(cfg.jitterMinMs) ? '' : cfg.jitterMinMs} onChange={(e) => { set({ jitterMinMs: num(e.target.value) }); }} /></ControlTip>}</Field>
+        <Field label={t('settings.scanPrivacy.jitterMax')}>{(id) => <ControlTip message="tips.maxJitter"><input id={id} type="number" min={0} value={Number.isNaN(cfg.jitterMaxMs) ? '' : cfg.jitterMaxMs} onChange={(e) => { set({ jitterMaxMs: num(e.target.value) }); }} /></ControlTip>}</Field>
         <Field label={t('settings.scanPrivacy.budget')} hint={t('settings.scanPrivacy.budgetHint')}>
-          {(id, d) => <input id={id} aria-describedby={d} type="number" min={1} value={Number.isNaN(cfg.openLaneBudget) ? '' : cfg.openLaneBudget} onChange={(e) => { set({ openLaneBudget: num(e.target.value) }); }} />}
+          {(id, d) => <ControlTip message="settings.scanPrivacy.budgetHint"><input id={id} aria-describedby={d} type="number" min={1} value={Number.isNaN(cfg.openLaneBudget) ? '' : cfg.openLaneBudget} onChange={(e) => { set({ openLaneBudget: num(e.target.value) }); }} /></ControlTip>}
         </Field>
         <Field label={t('settings.scanLanes.flood')} hint={t('settings.scanLanes.floodHint')}>
-          {(id, d) => <input id={id} aria-describedby={d} type="number" min={1} max={MAX_FLOOD_PER_BLOCK} value={Number.isNaN(lanes.floodPerBlock) ? '' : lanes.floodPerBlock} onChange={(e) => { setLane({ floodPerBlock: num(e.target.value) }); }} />}
+          {(id, d) => <ControlTip message="settings.scanLanes.floodHint"><input id={id} aria-describedby={d} type="number" min={1} max={MAX_FLOOD_PER_BLOCK} value={Number.isNaN(lanes.floodPerBlock) ? '' : lanes.floodPerBlock} onChange={(e) => { setLane({ floodPerBlock: num(e.target.value) }); }} /></ControlTip>}
         </Field>
         <div className="check">
-          <input id="scan-spam-score" type="checkbox" checked={lanes.spamScoring} onChange={(e) => { setLane({ spamScoring: e.target.checked }); }} />
+          <ControlTip message="tips.spam"><input id="scan-spam-score" type="checkbox" checked={lanes.spamScoring} onChange={(e) => { setLane({ spamScoring: e.target.checked }); }} /></ControlTip>
           <label htmlFor="scan-spam-score">{t('settings.scanLanes.score')}</label>
         </div>
         <div className="check">
-          <input id="scan-privacy-transfers" type="checkbox" checked={lanes.privacySetTransfers} onChange={(e) => { setLane({ privacySetTransfers: e.target.checked }); }} />
+          <ControlTip message="tips.transfers"><input id="scan-privacy-transfers" type="checkbox" checked={lanes.privacySetTransfers} onChange={(e) => { setLane({ privacySetTransfers: e.target.checked }); }} /></ControlTip>
           <label htmlFor="scan-privacy-transfers">{t('settings.scanLanes.transfers')}</label>
         </div>
         <p className="hint">{t('settings.scanLanes.transfersHint', { blocks: String(PRIVACY_TRANSFER_WINDOW_BLOCKS) })}</p>
         {lanes.unreadable === true && <Notice kind="warn">{t('scanPrivacy.blocked.settingsUnreadable')}</Notice>}
         <div className="check">
-          <input id="scan-match-cover" type="checkbox" checked={lanes.matchCover} onChange={(e) => { setLane({ matchCover: e.target.checked }); }} />
+          <ControlTip message="tips.cover"><input id="scan-match-cover" type="checkbox" checked={lanes.matchCover} onChange={(e) => { setLane({ matchCover: e.target.checked }); }} /></ControlTip>
           <label htmlFor="scan-match-cover">{t('settings.scanLanes.matchCover')}</label>
         </div>
         <p className="hint">{t('settings.scanLanes.matchCoverHint')}</p>
@@ -575,9 +739,10 @@ function ScanPrivacySection(): ReactNode {
           {lanes.matchCover && <li><strong>{t('scanPrivacy.disclosure.rpcParty')}:</strong> {t('scanLanes.disclosure.matchCover')}</li>}
         </ul>
         <div className="actions">
-          <button type="button" className="btn" onClick={() => { set(applyParanoidPreset(cfg)); }}>{t('settings.scanPrivacy.paranoid')}</button>
-          <button type="submit" className="btn btn-primary">{t('settings.scanPrivacy.save')}</button>
+          <ControlTip message="tips.preset"><button type="button" className="btn" onClick={() => { set(applyParanoidPreset(cfg)); }}>{t('settings.scanPrivacy.paranoid')}</button></ControlTip>
+          <ControlTip message="tips.saveScan"><button type="submit" className="btn btn-primary">{t('settings.scanPrivacy.save')}</button></ControlTip>
         </div>
+        {downgrade !== undefined && <DowngradeConfirm list={downgrade.list} t={t} onConfirm={confirmDowngrade} onCancel={cancelDowngrade} />}
         {message !== undefined && <Notice kind={message.kind}>{displayMessage(message.text, t)}</Notice>}
       </fieldset>
     </form>

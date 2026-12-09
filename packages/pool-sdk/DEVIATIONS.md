@@ -20,3 +20,7 @@
 9. **Seed backup** (scrypt + AES-GCM) and the random pool seed helper are additions for SP-PAY payers without GhostPay keys.
 10. **No `depositWithPermit` helper.** Only `deposit`; the sponsor/permit path (SP-CON-8) has no client builder here.
 11. **Minimum crowd default 50** is enforced in `prepareWithdrawal` (`CROWD_TOO_SMALL`) unless `crowdConfirmed`.
+12. **`RPC_BEHIND` error code.** Not in the spec's error union. `syncPool` reports a head below the resume checkpoint, and
+    `assertRootMatches` reports an unknown root while the RPC head is below the mirror's last block, as `RPC_BEHIND`
+    (a lagging provider; retry or switch RPC) instead of `ROOT_MISMATCH`. The root is never accepted in either case;
+    `ROOT_MISMATCH` stays for an unknown root at or above the mirror head, or when the head cannot be read.

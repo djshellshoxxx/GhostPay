@@ -40,6 +40,21 @@ export class UserFacingError extends Error {
   }
 }
 
+/**
+ * A prepared payment that is refused before any wallet request because it went stale: its router deadline passed
+ * (`deadline`), or its gas-buffer quote expired or no longer covers current gas prices (`buffer`). Nothing was sent and
+ * the prepared calldata is never rewritten; the payer must prepare again. The view may offer that only when no wallet
+ * request for the payment was ever made or recorded (bug hunt 2026-12-03 #4).
+ */
+export class PreparedPaymentStaleError extends UserFacingError {
+  public readonly kind: 'deadline' | 'buffer';
+  public constructor(kind: 'deadline' | 'buffer', message: MessageDescriptor) {
+    super(message);
+    this.kind = kind;
+    this.name = 'PreparedPaymentStaleError';
+  }
+}
+
 const INVOICE_TEXT: Readonly<Record<string, MessageKey>> = {
   FRAGMENT_FORMAT: 'error.invoice.fragmentFormat',
   FRAGMENT_TOO_LARGE: 'error.invoice.fragmentTooLarge',

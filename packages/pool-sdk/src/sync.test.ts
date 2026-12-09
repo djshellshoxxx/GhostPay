@@ -55,6 +55,35 @@ describe('syncPool', () => {
     await expect(assertRootMatches(rpc, s)).resolves.toBeUndefined();
     expect(known).toHaveBeenLastCalledWith(s.pool, s.tree.root());
   });
+  it('reports an honest RPC lagging behind the mirror as RPC_BEHIND, never accepting the unverified root', async () => {
+    const s = synced([foreignDeposit(1, 3n), foreignDeposit(2, 10n)], 10n);
+    for (const head of [9n, 8n, 3n]) {
+      const rpc = fakeRpc([], head, 31337, () => false);
+      await expect(assertRootMatches(rpc, s)).rejects.toMatchObject({ code: 'RPC_BEHIND' });
+      await expect(assertRootMatches(rpc, s)).rejects.toThrow(/lagging or misreporting provider/);
+    }
+  });
+  it('keeps ROOT_MISMATCH for an unknown root at or above the mirror head, or when the head cannot be read', async () => {
+    const s = synced([foreignDeposit(1, 3n), foreignDeposit(2, 10n)], 10n);
+    for (const head of [10n, 11n, 500n]) await expect(assertRootMatches(fakeRpc([], head, 31337, () => false), s)).rejects.toMatchObject({ code: 'ROOT_MISMATCH' });
+    const offline = fakeRpc([], 8n, 31337, () => false);
+    vi.spyOn(offline, 'getBlockNumber').mockRejectedValue(new Error('offline'));
+    await expect(assertRootMatches(offline, s)).rejects.toMatchObject({ code: 'ROOT_MISMATCH' });
+    // A non-conforming PoolRpc that throws synchronously (or returns a non-promise) ends as the same refusal.
+    const throwing = fakeRpc([], 8n, 31337, () => false);
+    vi.spyOn(throwing, 'getBlockNumber').mockImplementation(() => { throw new Error('sync failure'); });
+    await expect(assertRootMatches(throwing, s)).rejects.toMatchObject({ code: 'ROOT_MISMATCH' });
+    const plain = fakeRpc([], 8n, 31337, () => false);
+    vi.spyOn(plain, 'getBlockNumber').mockImplementation(() => 8n as unknown as Promise<bigint>);
+    await expect(assertRootMatches(plain, s)).rejects.toMatchObject({ code: 'RPC_BEHIND' });
+  });
+  it('accepts a root the pool knows without reading the head, even from a lagging RPC', async () => {
+    const s = synced([foreignDeposit(1, 3n)], 10n);
+    const rpc = fakeRpc([], 5n);
+    const head = vi.spyOn(rpc, 'getBlockNumber');
+    await expect(assertRootMatches(rpc, s)).resolves.toBeUndefined();
+    expect(head).not.toHaveBeenCalled();
+  });
   it('does not check a root when the RPC chain lookup fails', async () => {
     const s = synced([foreignDeposit(1, 3n)], 3n);
     const rpc = fakeRpc([], 3n);
@@ -80,12 +109,13 @@ describe('syncPool', () => {
     const s4 = await syncPool(fakeRpc([e1, e2b], 9n), POOL, 1n, { prior: s3 });
     expect(s4.tree.size).toBe(1);
   });
-  it.each([[9n, 0n], [7n, 2n]] as const)('rejects head %s behind the retained checkpoint (rewind %s)', async (head, reorgDepth) => {
+  it.each([[9n, 0n], [7n, 2n]] as const)('reports head %s behind the retained checkpoint (rewind %s) as a lagging RPC, not a root mismatch', async (head, reorgDepth) => {
     const events = [foreignDeposit(1, 3n), foreignDeposit(2, 9n), foreignDeposit(3, 10n)];
     const s = synced(events, 10n);
     const root = s.tree.root();
     const rpc = fakeRpc([], head);
-    await expect(syncPool(rpc, POOL, 1n, { prior: s, reorgDepth })).rejects.toMatchObject({ code: 'ROOT_MISMATCH' });
+    await expect(syncPool(rpc, POOL, 1n, { prior: s, reorgDepth })).rejects.toMatchObject({ code: 'RPC_BEHIND' });
+    await expect(syncPool(rpc, POOL, 1n, { prior: s, reorgDepth })).rejects.toThrow(/lagging or misreporting provider/);
     expect(s.events).toEqual(events);
     expect(s.tree.size).toBe(3);
     expect(s.tree.root()).toBe(root);

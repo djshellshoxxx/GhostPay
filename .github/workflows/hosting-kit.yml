@@ -13,6 +13,7 @@ on:
       - 'packages/**/src/**'
       - 'package-lock.json'
       - '.github/workflows/hosting-kit.yml'
+    types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [main]
     paths:
@@ -34,12 +35,16 @@ on:
 permissions:
   contents: read
 
+# A push to main gets its own group (the commit SHA): each merged commit gets its own run and a burst runs concurrently.
+# A per-ref group keeps one running plus one pending run and would skip intermediate commits (D-CI2 r3).
 concurrency:
-  group: hosting-kit-${{ github.ref }}
+  group: hosting-kit-${{ github.event_name == 'push' && github.sha || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   kit:
+    # D-CI2 (d2): heavy lane; skipped on a draft pull request, runs once it is marked ready.
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -78,6 +83,8 @@ jobs:
 
   # Qualify the real GhostPay web build: build it, then validate, package and verify it with the kit.
   qualify-ghostpay-web:
+    # D-CI2 (d2): heavy lane; skipped on a draft pull request, runs once it is marked ready.
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:

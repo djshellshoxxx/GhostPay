@@ -5,7 +5,9 @@ import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import { backedManifest, withManifestChain } from '../test/manifestChain';
 import { mockRpc } from '../test/mockRpc';
-import { loadBundledManifest, verifyManifestForFlow, verifyManifestState } from './manifest';
+import { keccak256, toBytes } from 'viem/utils';
+import type { RpcClient } from '@ghostpay/chain-adapters';
+import { loadBundledManifest, MANIFEST_READBACK_KEYS, NO_SECONDARY, openSecondaryReadback, READBACK_REASONS, verifyManifestForFlow, verifyManifestState, type SecondaryReadback } from './manifest';
 
 /** Source text without comments, produced by the TypeScript printer so comment-like text in strings is kept. */
 const stripComments = (text: string): string =>
@@ -17,7 +19,7 @@ const stripComments = (text: string): string =>
 describe('manifest trust (strict bundled path only)', () => {
   it('exports no runtime-fetch or unsigned-dev manifest loader', async () => {
     const mod = (await import('./manifest')) as Record<string, unknown>;
-    expect(Object.keys(mod).sort()).toEqual(['loadBundledManifest', 'verifyManifestForFlow', 'verifyManifestState']);
+    expect(Object.keys(mod).sort()).toEqual(['MANIFEST_READBACK_KEYS', 'NO_SECONDARY', 'READBACK_REASONS', 'loadBundledManifest', 'openSecondaryReadback', 'verifyManifestForFlow', 'verifyManifestState']);
     const source = stripComments(readFileSync(fileURLToPath(new URL('./manifest.ts', import.meta.url)), 'utf8'));
     for (const forbidden of [/\bfetch\b/, /deployments\//, /verifyTextManifestSignature/, /console\./, /\btestnet\b/]) {
       expect(source, String(forbidden)).not.toMatch(forbidden);
@@ -92,5 +94,126 @@ describe('static Pages deployment-manifest gates', () => {
     const offline = mockRpc(84532, () => { throw new Error('offline'); });
     expect((await verifyManifestForFlow(state, offline)).status).toBe('invalid');
     expect((await verifyManifestForFlow(state, withManifestChain(offline))).status).toBe('loaded');
+  });
+});
+
+describe('two-provider manifest read-back (L2-I4)', () => {
+  const noSleep = { sleep: (): Promise<void> => Promise.resolve() };
+  const state = { status: 'loaded', manifest: backedManifest(84532) } as const;
+  const WRONG_FEE = { feeRecipient: '0x00000000000000000000000000000000deadbeef' };
+  const LEAK = 'https://secret@rpc.example/leak';
+  const broken = (chainId = 84532): RpcClient => mockRpc(chainId, () => { throw new Error(LEAK); });
+  const good = (chainId = 84532): RpcClient => withManifestChain(broken(chainId));
+  const second = (client: RpcClient): SecondaryReadback => ({ kind: 'client', client });
+  const counting = (client: RpcClient, log: string[]): RpcClient => ({ ...client, request: (m, p) => { log.push(m); return client.request(m, p); } });
+  const causeOf = (s: Awaited<ReturnType<typeof verifyManifestState>>): string | undefined => (s.status === 'invalid' ? s.cause : s.status);
+
+  it('opens the second RPC: none when unconfigured, client when it opens, unavailable when it cannot be used', async () => {
+    expect(await openSecondaryReadback(() => Promise.resolve(undefined))).toEqual({ kind: 'none' });
+    const c = good();
+    expect(await openSecondaryReadback(() => Promise.resolve(c))).toEqual({ kind: 'client', client: c });
+    expect(await openSecondaryReadback(() => Promise.reject(new Error(LEAK)))).toEqual({ kind: 'unavailable' });
+  });
+  it('keeps a manifest that both providers confirm, asking both for every read', async () => {
+    const la: string[] = [];
+    const lb: string[] = [];
+    const s = await verifyManifestState(state, counting(good(), la), second(counting(good(), lb)), noSleep);
+    expect(s.status).toBe('loaded');
+    expect(la.length).toBeGreaterThan(0);
+    expect(lb).toEqual(la);
+    expect(la).toContain('eth_getCode');
+    expect(la).toContain('eth_call');
+  });
+  it('refuses when the providers disagree, with the fixed-form reason and the cause', async () => {
+    const s = await verifyManifestState(state, good(), second(withManifestChain(broken(), WRONG_FEE)), noSleep);
+    expect(s).toEqual({ status: 'invalid', reason: READBACK_REASONS['providers-disagree'], cause: 'providers-disagree' });
+  });
+  it('refuses when the second RPC could not be opened, fails mid-read or is on another chain: no fallback to one provider', async () => {
+    const expected = { status: 'invalid', reason: READBACK_REASONS['second-rpc-unavailable'], cause: 'second-rpc-unavailable' };
+    expect(await verifyManifestState(state, good(), { kind: 'unavailable' }, noSleep)).toEqual(expected);
+    expect(await verifyManifestState(state, good(), second(broken()), noSleep)).toEqual(expected);
+    expect(await verifyManifestState(state, good(), second(good(1)), noSleep)).toEqual(expected);
+  });
+  it('attributes a primary read failure to the RPC and an agreed mismatch to the chain, never to the second provider', async () => {
+    expect(causeOf(await verifyManifestState(state, broken(), second(good()), noSleep))).toBe('rpc-unreadable');
+    expect(causeOf(await verifyManifestState(state, broken(), second(broken()), noSleep))).toBe('rpc-unreadable');
+    expect(causeOf(await verifyManifestState(state, withManifestChain(broken(), WRONG_FEE), second(withManifestChain(broken(), WRONG_FEE)), noSleep))).toBe('readback');
+  });
+  it('keeps the single-provider behaviour with no second RPC and passes non-loaded states through', async () => {
+    expect((await verifyManifestState(state, good(), NO_SECONDARY)).status).toBe('loaded');
+    expect(await verifyManifestState(state, withManifestChain(broken(), WRONG_FEE), NO_SECONDARY)).toEqual({ status: 'invalid', reason: READBACK_REASONS.readback, cause: 'readback' });
+    expect(await verifyManifestState(state, broken(), NO_SECONDARY)).toEqual({ status: 'invalid', reason: READBACK_REASONS['rpc-unreadable'], cause: 'rpc-unreadable' });
+    expect(await verifyManifestState({ status: 'absent' }, good(), { kind: 'unavailable' })).toEqual({ status: 'absent' });
+  });
+  it('has a catalog key for every cause', () => {
+    expect(Object.keys(MANIFEST_READBACK_KEYS).sort()).toEqual(Object.keys(READBACK_REASONS).sort());
+    for (const key of Object.values(MANIFEST_READBACK_KEYS)) expect(key).toMatch(/^manifest\.readback\./);
+  });
+  it('verifyManifestForFlow forwards the second provider and still fails closed without a primary', async () => {
+    expect(causeOf(await verifyManifestForFlow(state, good(), second(withManifestChain(broken(), WRONG_FEE)), noSleep))).toBe('providers-disagree');
+    expect((await verifyManifestForFlow(state, good(), second(good()), noSleep)).status).toBe('loaded');
+    const noRpc = await verifyManifestForFlow(state, undefined, { kind: 'unavailable' });
+    expect(noRpc.status === 'invalid' && noRpc.reason).toMatch(/RPC.*needed/);
+  });
+  it('never puts provider text or URLs into a reason, whichever provider failed', async () => {
+    for (const r of Object.values(READBACK_REASONS)) expect(r).not.toMatch(/https?:|@/);
+    for (const s of [
+      await verifyManifestState(state, good(), second(broken()), noSleep),
+      await verifyManifestState(state, broken(), second(good()), noSleep),
+      await verifyManifestState(state, broken(), NO_SECONDARY),
+    ]) {
+      expect(s.status).toBe('invalid');
+      expect(JSON.stringify(s)).not.toContain(LEAK);
+    }
+  });
+
+  it('refuses a manifest that names another announcer than the canonical one, before asking any RPC', async () => {
+    const calls: string[] = [];
+    const counted = good();
+    const spy: RpcClient = { ...counted, request: (m, p) => { calls.push(m); return counted.request(m, p); } };
+    const other = { status: 'loaded', manifest: { ...state.manifest, announcer: '0x00000000000000000000000000000000000a11ce' } } as const;
+    expect(causeOf(await verifyManifestState(other, spy, NO_SECONDARY))).toBe('readback');
+    expect(causeOf(await verifyManifestState(other, spy, second(good()), noSleep))).toBe('readback');
+    expect(calls).toEqual([]);
+  });
+  it('skips only the announcer comparison for a chain without a canonical entry', async () => {
+    const chainId = 999_999;
+    const custom = '0x00000000000000000000000000000000000a11ce';
+    const base = backedManifest(chainId);
+    const local = { status: 'loaded', manifest: { ...base, announcer: custom } } as const;
+    const chain = withManifestChain(mockRpc(chainId, (m, p) => {
+      if (m === 'eth_getCode') return (p[0] as string).toLowerCase() === custom ? '0x6004600455' : '0x';
+      throw new Error(LEAK);
+    }));
+    const answers: RpcClient = {
+      ...chain,
+      request: (m, p) => {
+        const data = (p[0] as { data?: string }).data;
+        // The router reports the custom announcer; everything else is the fake deployment.
+        if (m === 'eth_call' && data === keccak256(toBytes('ANNOUNCER()')).slice(0, 10)) return Promise.resolve(`0x${custom.slice(2).padStart(64, '0')}`);
+        if (m === 'eth_getCode' && (p[0] as string).toLowerCase() === custom) return Promise.resolve('0x6004600455');
+        return chain.request(m, p);
+      },
+    };
+    expect((await verifyManifestState(local, answers, NO_SECONDARY)).status).toBe('loaded');
+  });
+  it('reports contracts the providers agree are missing or reverting as a mismatch, not as an unreadable RPC', async () => {
+    // No contract at the router: every provider answers eth_call with empty data.
+    const empty = (): RpcClient => mockRpc(84532, () => '0x');
+    expect(causeOf(await verifyManifestState(state, empty(), NO_SECONDARY))).toBe('readback');
+    expect(causeOf(await verifyManifestState(state, empty(), second(empty()), noSleep))).toBe('readback');
+    const reverting = (): RpcClient => mockRpc(84532, () => { throw Object.assign(new Error('RPC_FAILURE: json-rpc error 3'), { reverted: true }); });
+    expect(causeOf(await verifyManifestState(state, reverting(), NO_SECONDARY))).toBe('readback');
+    expect(causeOf(await verifyManifestState(state, reverting(), second(reverting()), noSleep))).toBe('readback');
+  });
+  it('reports a call that only one provider says reverted as a disagreement between the providers', async () => {
+    const reverting = (): RpcClient => mockRpc(84532, () => { throw Object.assign(new Error('RPC_FAILURE: json-rpc error 3'), { reverted: true }); });
+    expect(causeOf(await verifyManifestState(state, reverting(), second(good()), noSleep))).toBe('providers-disagree');
+    expect(causeOf(await verifyManifestState(state, good(), second(reverting()), noSleep))).toBe('providers-disagree');
+  });
+  it('attributes a failure of both providers to the primary even when the second one fails first', async () => {
+    const slow = broken();
+    const slowPrimary: RpcClient = { ...slow, request: (m, p) => new Promise((resolve, reject) => { setTimeout(() => { slow.request(m, p).then(resolve, reject); }, 20); }) };
+    expect(causeOf(await verifyManifestState(state, slowPrimary, second(broken()), noSleep))).toBe('rpc-unreadable');
   });
 });

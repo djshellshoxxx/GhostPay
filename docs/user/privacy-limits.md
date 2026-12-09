@@ -27,7 +27,7 @@ GhostPay needs an RPC provider (a server that reads the blockchain for you). You
 
 | Who | What they learn |
 |---|---|
-| **Your RPC provider** (and your second RPC, if you set one) | Your internet address, when you scan and how far back, **which payments matched your keys** (the app asks for the receipt of each payment that belongs to you), the one-time address (and, for a token balance, the token contract) when you press "Read balance from the Settings RPC" in Sweep (opening Sweep alone does not read it), the destination and amount of a direct sweep, and every transaction you send through it. A second RPC sees the same matches, so it adds a cross-check, not privacy. The opt-in cover lookups below add other payments' receipt lookups; they do not cover the balance read, a sweep or any transaction you send. |
+| **Your RPC provider** (and your second RPC, if you set one) | Your internet address, when you scan and how far back, **which payments matched your keys** (the app asks for the receipt of each payment that belongs to you), the one-time address (and, for a token balance, the token contract) when you press "Read balance from the Settings RPC" in Sweep (opening Sweep alone does not read it), the destination and amount of a direct sweep, and every transaction you send through it. A second RPC sees the same matches, so it adds a cross-check, not privacy. The opt-in cover lookups below add other payments' receipt lookups; they do not cover the balance read, a sweep or any transaction you send. If you set a second RPC, that provider is also asked to confirm the contracts (the public router, relayer and announcer addresses) when you open an invoice for payment (and again at each re-check before your wallet is asked), before a sweep quote or send, and before a scan, except behind a required private path. |
 | **A Bitcoin (Esplora) server** | Every block you scan, each output that matched you (it is asked whether it was spent), and what you broadcast. |
 | **A Solana or TRON node** (experimental) | The balance check for each address that matched you. |
 | **The relayer operator**, if you use one | The one-time address, your destination, token, amount, fee, your internet address (stored only as a short-lived hash for rate limiting) and the timing. It can refuse or delay your request. It cannot change the destination or amount you signed. |
@@ -60,7 +60,7 @@ Do these in roughly this order; each helps with one named risk and none gives an
 
 1. **Sweep to a fresh destination every time** (a new address you do not use for anything else). Sweep in batches, not immediately after each payment, knowing this only blurs timing.
 2. **Do not fund a one-time address with gas from a wallet you use elsewhere.** Use the relayer path or the payer's buffer, knowing the relayer sees the sweep.
-3. **Use your own RPC node** if you can run one (the app accepts `https://` or `wss://` addresses only, so a local node needs TLS in front). Otherwise use a provider you trust, and a different one for sweeping than for scanning if you can.
+3. **Use your own RPC node** if you can run one (the app accepts `https://` addresses only, so a local node needs TLS in front). Otherwise use a provider you trust, and a different one for sweeping than for scanning if you can.
 4. **Do not put an API key in an RPC address** you are not willing to leave unencrypted in your browser.
 5. **Use Tor Browser or a trusted VPN** if you want to hide your internet address from the RPC provider and the website host. The page cannot make you use it, and it does not hide what you send. The optional onion service in `deploy/TOR.md` covers only the app files, not your RPC calls, and has not been tested.
 6. **Self-host** the app if you do not want the host to see you open it.
@@ -68,6 +68,12 @@ Do these in roughly this order; each helps with one named risk and none gives an
 8. **Use a private window** or clear site data on a shared computer.
 9. **Run a relayer yourself** if you sweep through one often.
 10. Only use test funds. Report problems privately ([SECURITY.md](../../SECURITY.md)).
+
+When a direct change in Settings would lower one of these protections, the app lists what changes and saves only after you
+confirm: a longer idle lock, invoices left in the address bar, shorter payment or scan request delays, a session-only RPC
+endpoint saved to this browser, a private scan transport switched to Direct, the private-path requirement turned off, a
+finer or no fixed scan window, or match blurring turned off. Cancel, the default button, keeps the saved values. Imported
+settings ask in the same way. The confirmation only describes the change; it does not make either choice private.
 
 ## Opt-in privacy features and what is still library-only
 
@@ -92,6 +98,13 @@ and [seller privacy](seller-privacy.md).
   second RPC is not contacted and Sweep reads a balance only when you ask, until you review and save the settings.
 - Sweep, paying an invoice and checking a receipt use the RPC in Settings directly, not the scan path (see the table
   above).
+- **A relayer sweep does not use the private path either.** When "Require the private path" is on with a local proxy
+  (or the saved scan settings cannot be read), Sweep says so before the relayer is contacted. **Get relayer quote**
+  first reads the GhostPay deployment back from the RPC in Settings directly (`eth_getCode` and `eth_call` reads of
+  public contracts), and signing the relayed sweep reads the token's permit details from that RPC again, which sends
+  it the one-time address and the token. The quote request and the signed sweep then go directly to the relayer in
+  Settings, not through the proxy. The relayer learns your internet address, the one-time address, the token, your
+  destination and the amount (`apps/web/src/views/Sweep.tsx` `onQuote`/`onRelay`).
 - **Your wallet's own traffic is outside them.** A browser wallet or wallet app that you connect to pay, sign or
   publish talks to its own RPC provider and services, with its own network settings. GhostPay's transport, local proxy,
   Tor Browser setting, second RPC and request checks do not apply to that traffic, and GhostPay can neither see nor

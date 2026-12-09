@@ -85,7 +85,7 @@ bidi and BOM characters are refused.
 | Envelope | `{"format":"ghostpay-settings","v":1,"settings":{5 prefs}}` | `{"format":"ghostpay-settings","v":2,"settings":{sections}}` |
 | Sections | preferences only | optional `preferences` (all 5 or none), `rpcUrls`, `rpcUrlsSecondary`, `relayerUrl` (`''` = none), `pinnedSigners`. At least one present. |
 | Limits | 4096 bytes | 2900 bytes (always one QR); ≤ 32 entries per RPC map; ≤ 50 pinned signers; URLs ≤ 1024 chars |
-| Validation | strict JSON, exact keys | plus: chain-id keys canonical decimal from the caller's allowlist; URLs through the injected validator **and** the package minimum (https/wss, https only for the relayer, no credentials, `#`, whitespace or controls, no relayer query); signers lowercase compressed secp256k1 points, unique |
+| Validation | strict JSON, exact keys | plus: chain-id keys canonical decimal from the caller's allowlist; URLs through the injected validator **and** the package minimum (https only for RPC URLs, matching the web app's injected validator, DEVIATIONS #19; https only for the relayer, no credentials, `#`, whitespace or controls, no relayer query); signers lowercase compressed secp256k1 points, unique |
 | API | `exportSettingsExchange` / `parseSettingsExchange` (unchanged; the CLI uses them) | `exportDeviceSettingsExchange(selection, opts)`, `parseDeviceSettingsExchange(text, opts)`, `validateDeviceSettings` |
 
 A preferences-only export still emits exact v1 text. Web `applySettingsExchange(current, preview, selection)` is pure:

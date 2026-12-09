@@ -15,3 +15,7 @@ apps/web/public/deployments/31337.json
 
 # Disposable upstream integration fixtures (never shipped)
 .integration-fixtures/
+
+# Python bytecode (device lab, scripts): generated per machine, never tracked
+__pycache__/
+*.py[co]

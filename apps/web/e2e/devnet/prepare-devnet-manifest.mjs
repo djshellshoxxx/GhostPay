@@ -18,7 +18,7 @@ import { fileURLToPath } from 'node:url';
 import { secp256k1 } from '@noble/curves/secp256k1.js';
 import { getAddress, keccak256 } from 'viem';
 import {
-  canonicalManifestJson, loadDeployment, manifestDigest, verifyManifestOnChain, verifyObjectManifestSignature,
+  CANONICAL_ANNOUNCER, canonicalManifestJson, loadDeployment, manifestDigest, verifyManifestOnChain, verifyObjectManifestSignature,
 } from '@ghostpay/chain-adapters';
 import { validateAll } from '../../../../scripts/testnet/make-manifest.mjs';
 
@@ -86,7 +86,6 @@ export async function prepareDevnetManifest({ rpcUrl, broadcastPath, outDir, sta
   await assertLocalAnvil(rpc);
   const broadcast = JSON.parse(readFileSync(broadcastPath, 'utf8'));
   if (Number(broadcast.chain) !== DEPLOY_CHAIN_ID) fail('broadcast is not a DeployDevnet (31337) broadcast');
-  const announcerTx = pickCreate(broadcast, 'ERC5564Announcer');
   const routerTx = pickCreate(broadcast, 'GhostPayRouter');
   const relayerTx = pickCreate(broadcast, 'GhostPaySweepRelayer');
   const router = getAddress(routerTx.contractAddress);
@@ -103,7 +102,10 @@ export async function prepareDevnetManifest({ rpcUrl, broadcastPath, outDir, sta
   const feeRecipient = getAddress(`0x${(await call('FEE_RECIPIENT()')).slice(26)}`);
   const announcer = getAddress(`0x${(await call('ANNOUNCER()')).slice(26)}`);
   const feeBps = Number(BigInt(await call('FEE_BPS()')));
-  if (announcer !== getAddress(announcerTx.contractAddress)) fail('router ANNOUNCER is not the deployed announcer');
+  // The app refuses a manifest that names another announcer on a known chain (84532 included), so the runner places the
+  // reference announcer code at the canonical address before DeployDevnet builds the router on it.
+  if (announcer !== getAddress(CANONICAL_ANNOUNCER)) fail('router ANNOUNCER is not the canonical announcer');
+  await codeHash(announcer);
   const receipt = await rpc('eth_getTransactionReceipt', [routerTx.hash]);
   if (receipt === null || receipt.status !== '0x1') fail('router deployment receipt missing');
   const block = await rpc('eth_getBlockByNumber', [receipt.blockNumber, false]);

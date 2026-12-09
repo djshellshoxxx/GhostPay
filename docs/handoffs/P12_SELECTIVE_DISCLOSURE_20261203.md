@@ -3,7 +3,7 @@
 - Branch: `future/p12-selective-disclosure-isolated`
 - Base main: `09af80e3412f94eda138c331cc270cfe7b6de1aa`
 - Code head: `fefc9cff70817f5ed738180939d3cca168b01896`. This handoff is the next commit on top of it.
-- Scope: experimental only. No app import, route, deployment, fee or main merge. Nothing here is audited.
+- Scope: experimental, dormant, unaudited and testnet-only. No app import, route, deployment or fee. Merged to main only as a dormant workspace (see the lead integration note below). Nothing here is audited.
 
 ## Allowed paths (exclusive claim, ACTIVE_WORK entry 2026-12-03)
 
@@ -26,10 +26,10 @@ Never touch:
 
 | Capability | State |
 |---|---|
-| S1 `ghostpay.sd.stealth-receipt` v1: DLEQ NIZK (the only ZK component) + EIP-191 control signature + read-only evidence port | Qualified (2 AI reviews + fuzz, findings repaired) |
-| S2 `ghostpay.sd.invoice-fields` v1: salted SHA-256 commitments + issuer/holder signatures, invoice adapter | Qualified |
-| S3 `ghostpay.sd.key-possession` v1: EIP-191 possession signature | Qualified |
-| Strict canonical envelope, context snapshot, freshness bounded by the challenge, single-use replay store, fixed reason codes, claims and non-claims | Qualified |
+| S1 `ghostpay.sd.stealth-receipt` v1: DLEQ NIZK (the only ZK component) + EIP-191 control signature + read-only evidence port | Reviewed (AI-assisted; 2 reviews + fuzz, findings repaired) |
+| S2 `ghostpay.sd.invoice-fields` v1: salted SHA-256 commitments + issuer/holder signatures, invoice adapter | Reviewed (AI-assisted) |
+| S3 `ghostpay.sd.key-possession` v1: EIP-191 possession signature | Reviewed (AI-assisted) |
+| Strict canonical envelope, context snapshot, freshness bounded by the challenge, single-use replay store, fixed reason codes, claims and non-claims | Reviewed (AI-assisted) |
 | Benchmarks: Node 22 + headless Chromium 158, synthetic data | Measured: medians in ms; see `bench/RESULTS.md` |
 | Minimum balance, minimum amount, view-grade receipts, payer receipts, shielded receipts | Blocked (DESIGN §6) |
 
@@ -78,8 +78,9 @@ Not run:
 
 ## Lead integration note (2026-12-03, integration lease generation 80)
 
-The owner's 2026-12-03 consolidation directive authorizes merging mature privacy work that stays dormant. This
-package is merged to `main` as a dormant workspace: no app imports it, nothing activates it, and it ships in no
+The lead proposes merging this package to `main` as a dormant workspace (lease generation 80 entry in
+[`docs/ai/ACTIVE_WORK.md`](../ai/ACTIVE_WORK.md)); the merge is pending the owner's dormant-merge decision D2a, and
+this note does not claim the owner has authorized it. In that integration the package is a dormant workspace: no app imports it, nothing activates it, and it ships in no
 build. An independent AI review (not a professional audit) found no blocking crypto flaw and one medium issue, M1:
 single-use replay keys were retained only until the prover-chosen `expiresAt`. M1 is fixed with regression tests
 in the lead's integration commits: retention is now `challengeIssuedAtSec + maxAgeSec + skew + 1`, independent

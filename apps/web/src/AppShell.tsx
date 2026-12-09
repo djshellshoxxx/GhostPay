@@ -1,3 +1,4 @@
+import { ControlTip, ControlTipsProvider, ControlTipsSwitch } from './components/ControlTips';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { WalletDisclosureProvider } from './components/WalletDisclosure';
 import { SessionPresentationBoundary } from './components/SessionPresentationBoundary';
@@ -11,7 +12,7 @@ import type { ScanMatch } from './lib/scanClient';
 import { useServices } from './lib/services';
 import { captureSessionVersionGuard, clearSession, getSessionBackup, getSessionPublic, hasSession, isSessionSuspended, sessionHasExternalCopy, subscribeSession, subscribeSessionBackup, subscribeSessionExpiryCheck, suspendSession } from './lib/session';
 import { cancelClipboardCleanup } from './lib/clipboardPrivacy';
-import { loadSettings, mergeSettings, saveSettings, storedSettingsText, SETTINGS_KEY, type Settings as SettingsData } from './lib/settings';
+import { loadSettings, mergeSettings, pruneSessionOnlyAgainst, retainSessionOnlyFor, withSessionOnlyRpc, saveSettings, storedSettingsText, SETTINGS_KEY, type Settings as SettingsData } from './lib/settings';
 import { UserFacingError } from './lib/errors';
 import { AppContext, VIEW_LABELS, type AppState, type ViewId } from './state';
 import { RegistryView } from './features/registry/RegistryView';
@@ -29,6 +30,7 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { BrowserChecks } from './components/BrowserChecks';
 import { CopiedBackupNotice } from './components/SecretBackup';
 import { notifyAppLock } from './lib/appLock';
+import { FRAME_REFUSAL, embedModeEnabled, frameRefusesView, isFramed } from './lib/frameGuard';
 import { useBrowserOnline } from './lib/browserOnline';
 
 /** How often the idle lock compares the wall clock with the last activity, for devices whose timers paused in sleep (GP-PAGES-04). */
@@ -67,10 +69,27 @@ export interface AppShellProps {
   readonly profile?: 'full' | 'lean';
 }
 
+const NAV_HELP: Partial<Record<ViewId, MessageKey>> = {
+  home: 'tips.home', seller: 'home.seller.body', create: 'tips.navCreate', pay: 'home.pay.body',
+  scan: 'tips.navScan', sweep: 'home.sweep.body', registry: 'tips.registry', settings: 'tips.settings', about: 'tips.about',
+};
+
 export const CORE_ORDER: readonly ViewId[] = Object.freeze<ViewId[]>(['home', 'seller', 'create', 'pay', 'scan', 'sweep', 'registry', 'settings', 'about']);
 
-function ViewSwitch(props: { readonly view: ViewId; readonly extraViews: ExtraViews; readonly profile: 'full' | 'lean'; readonly sellerArchive?: ReactNode }): ReactNode {
+/** Shown instead of a key, sweep or settings view while the page is framed by another site (SEC-18). */
+function FrameRefusal(): ReactNode {
+  return (
+    <Notice kind="warn" title={FRAME_REFUSAL.title}>
+      {FRAME_REFUSAL.body}{' '}
+      {/* The app root without the current fragment: an invoice link is never handed to the new tab. */}
+      <a href="./" target="_blank" rel="noopener noreferrer">{FRAME_REFUSAL.action}</a>
+    </Notice>
+  );
+}
+
+function ViewSwitch(props: { readonly view: ViewId; readonly extraViews: ExtraViews; readonly profile: 'full' | 'lean'; readonly sellerArchive?: ReactNode; readonly framedRefusal: boolean }): ReactNode {
   const t = useI18nOptional()?.t ?? SOURCE_TRANSLATOR.t;
+  if (props.framedRefusal) return <FrameRefusal />;
   switch (props.view) {
     case 'home':
       return <Home />;
@@ -112,7 +131,10 @@ export function AppShell(props: AppShellProps): ReactNode {
   const settingsText = useRef<string | null | undefined>(undefined);
   const [settings, setSettings] = useState<SettingsData>(() => {
     settingsText.current = storedSettingsText();
-    return loadSettings();
+    // Session-only endpoints (TM4) survive a remount within this page; a fresh page load has none.
+    const raw = loadSettings();
+    pruneSessionOnlyAgainst(raw);
+    return withSessionOnlyRpc(raw);
   });
   const [matches, setMatches] = useState<readonly ScanMatch[]>([]);
   const [sweepTarget, selectForSweep] = useState<AppState['sweepTarget']>(undefined);
@@ -127,6 +149,11 @@ export function AppShell(props: AppShellProps): ReactNode {
   const t = i18n?.t ?? SOURCE_TRANSLATOR.t;
   const main = useRef<HTMLElement>(null);
   const first = useRef(true);
+  // Framed by another site outside the explicit embed mode: key, sweep and settings views are refused (SEC-18).
+  const [framed] = useState(() => isFramed(window));
+  // Read the one flag by name: passing the whole Vite env object makes Vite inline every VITE_* value into the bundle,
+  // including a second copy of the Pages origin that the bundle egress scan (rightly) rejects.
+  const embedMode = embedModeEnabled({ VITE_EMBED_IFRAME: import.meta.env.VITE_EMBED_IFRAME }, profile);
   const rpcCache = useRef(new Map<string, Promise<RpcClient>>());
   // Configuration/service rerenders do not count as activity. Only actual key installation starts a new session lease.
   const idleLease = useRef<IdleLease | undefined>(undefined);
@@ -136,7 +163,10 @@ export function AppShell(props: AppShellProps): ReactNode {
   const adoptStoredSettings = useCallback((): void => {
     settingsText.current = storedSettingsText();
     rpcCache.current.clear();
-    const stored = loadSettings();
+    // This tab's session-only endpoints are never stored; keep them when adopting another tab's save.
+    const raw = loadSettings();
+    pruneSessionOnlyAgainst(raw);
+    const stored = withSessionOnlyRpc(raw);
     setSettings((current) => mergeSettings(current, stored));
   }, []);
   useEffect(() => {
@@ -393,12 +423,17 @@ export function AppShell(props: AppShellProps): ReactNode {
       view,
       setView,
       settings,
-      updateSettings: (s) => {
+      updateSettings: (s, commit) => {
         // Values chosen before another tab saved must not replace that tab's choice, even before its notice arrives.
         if (storedSettingsText() !== settingsText.current) {
           adoptStoredSettings();
           throw new UserFacingError({ key: 'settings.changedElsewhere' });
         }
+        // Only now may the caller apply choices the save reads (TM4 session-only endpoints): a refused save above leaves
+        // them untouched, so adopting the other tab's save never picks up a refused form's endpoint.
+        commit();
+        // This tab's own save is authoritative: no session-only mark may outlive the endpoint it was given for.
+        retainSessionOnlyFor(s);
         if (s.invoiceLinkClipboardDelaySec !== settings.invoiceLinkClipboardDelaySec) cancelClipboardCleanup();
         setSettings(s);
         const saved = saveSettings(s);
@@ -429,10 +464,11 @@ export function AppShell(props: AppShellProps): ReactNode {
 
   return (
     <AppContext.Provider value={state}>
+      <ControlTipsProvider>
       <SessionPresentationBoundary>
       <PrivacyProvider enabled={privacyEnabled} scope={privacyScope}>
       <WalletDisclosureProvider scope={walletDisclosureScope} revokeOn={walletDisclosureRevision}>
-      <a className="skip" href="#main" onClick={() => { main.current?.focus(); }}>{t('app.shell.skip')}</a>
+      <ControlTip message="tips.skip"><a className="skip" href="#main" onClick={() => { main.current?.focus(); }}>{t('app.shell.skip')}</a></ControlTip>
       <header className="site-header">
         <h1>GhostPay</h1>
         <p className="tagline">{t('app.shell.tagline')}</p>
@@ -440,37 +476,39 @@ export function AppShell(props: AppShellProps): ReactNode {
           <ul className="nav">
             {order.map((v) => (
               <li key={v}>
-                <button type="button" className="nav-btn" data-view={v} disabled={suspended && v !== 'seller'} aria-current={view === v ? 'page' : undefined} onClick={() => { setView(v); }}>
+                <ControlTip message={NAV_HELP[v] ?? 'tips.otherPage'}><button type="button" className="nav-btn" data-view={v} disabled={suspended && v !== 'seller'} aria-current={view === v ? 'page' : undefined} onClick={() => { setView(v); }}>
                   {t(VIEW_LABELS[v])}
-                </button>
+                </button></ControlTip>
               </li>
             ))}
           </ul>
         </nav>
+        <ControlTipsSwitch />
         <PrivacyControls />
       </header>
       <main id="main" tabIndex={-1} ref={main}>
-        <SensitiveContent>{!suspended && props.mainPrelude}</SensitiveContent>
+        {/* The prelude (full profile: merchant profile and signer-pin controls) is refused while framed, like the views. */}
+        <SensitiveContent>{!suspended && !(framed && !embedMode) && props.mainPrelude}</SensitiveContent>
         {!pagesOriginAllowsPayments() && <Notice kind="warn">{t('app.pagesOriginMismatch')}</Notice>}
         {!online && <Notice kind="warn">{t('app.offline')}</Notice>}
         {suspended && <Notice kind="warn" title={t('app.idle.suspended.title')}>{t('app.idle.suspended.body')}</Notice>}
         {session !== undefined && backup?.backedUp === true && backup.verified === false && (
           <Notice kind="warn" title={t('app.backup.unverified.title')}>
             {t('app.backup.unverified.body')}
-            {view !== 'seller' && <> <button type="button" className="btn" onClick={() => { setViewState('seller'); }}>{t('app.backup.unverified.action')}</button></>}
+            {view !== 'seller' && <> <ControlTip message="sellerKeys.verify.explain"><button type="button" className="btn" onClick={() => { setViewState('seller'); }}>{t('app.backup.unverified.action')}</button></ControlTip></>}
           </Notice>
         )}
         {session !== undefined && backup?.backedUp === false && (
           // Payments stay sweepable from typed hex when only the signing key generated for it is unsaved (C-R10).
           <Notice kind="warn" title={backup.signerOnly ? t('app.backup.signerOnly.title') : t('app.backup.title')}>
             {backup.signerOnly ? t('app.backup.signerOnly.body') : t('app.backup.body')}
-            {view !== 'seller' && <> <button type="button" className="btn" onClick={() => { setViewState('seller'); }}>{t('app.backup.action')}</button></>}
+            {view !== 'seller' && <> <ControlTip message="tips.backupNow"><button type="button" className="btn" onClick={() => { setViewState('seller'); }}>{t('app.backup.action')}</button></ControlTip></>}
           </Notice>
         )}
         {session === undefined && idleWipedAfterMinutes !== undefined && (
           <Notice kind="info">
             {t('app.idle.wipedNotice', { minutes: idleWipedAfterMinutes })}{' '}
-            <button type="button" className="btn" onClick={() => { setIdleWipedAfterMinutes(undefined); }}>{t('app.idle.dismiss')}</button>
+            <ControlTip message="tips.dismissNotice"><button type="button" className="btn" onClick={() => { setIdleWipedAfterMinutes(undefined); }}>{t('app.idle.dismiss')}</button></ControlTip>
           </Notice>
         )}
         <CopiedBackupNotice />
@@ -479,7 +517,7 @@ export function AppShell(props: AppShellProps): ReactNode {
           <ShellProfileContext.Provider value={profile}>
             {/* Home and About show only the public deployment: fee schedule, contracts and project text. */}
             <SensitiveContent active={view !== 'home' && view !== 'about'}>
-              <ViewSwitch view={view} extraViews={extraViews} profile={profile} sellerArchive={suspended ? undefined : props.sellerArchive} />
+              <ViewSwitch view={view} extraViews={extraViews} profile={profile} sellerArchive={suspended ? undefined : props.sellerArchive} framedRefusal={frameRefusesView(view, framed, embedMode)} />
             </SensitiveContent>
           </ShellProfileContext.Provider>
         </ErrorBoundary>
@@ -489,18 +527,21 @@ export function AppShell(props: AppShellProps): ReactNode {
         <BrowserChecks />
         <p>{t('app.shell.footer')}</p>
         <ul className="footer-links">
-          <li><a href="./help.html" target="_blank" rel="noopener noreferrer">{t('app.shell.help')} <span className="sr-only">{t('app.shell.newTab')}</span></a></li>
-          <li><a href="./privacy.html" target="_blank" rel="noopener noreferrer">{t('app.shell.privacy')} <span className="sr-only">{t('app.shell.newTab')}</span></a></li>
-          <li><a href="./help.html#technology" target="_blank" rel="noopener noreferrer">{t('footer.sources')} <span className="sr-only">{t('app.shell.newTab')}</span></a></li>
+          <li><ControlTip message="tips.helpPage"><a href="./help.html" target="_blank" rel="noopener noreferrer">{t('app.shell.help')} <span className="sr-only">{t('app.shell.newTab')}</span></a></ControlTip></li>
+          <li><ControlTip message="tips.privacyPage"><a href="./privacy.html" target="_blank" rel="noopener noreferrer">{t('app.shell.privacy')} <span className="sr-only">{t('app.shell.newTab')}</span></a></ControlTip></li>
+          <li><ControlTip message="tips.sources"><a href="./help.html#technology" target="_blank" rel="noopener noreferrer">{t('footer.sources')} <span className="sr-only">{t('app.shell.newTab')}</span></a></ControlTip></li>
         </ul>
         {/* Local guide section only: the guide, not this executable page, offers the outbound CDL link. */}
-        <p><a className="cdl-home" href="./help.html#circuit-drift-labs" target="_blank" rel="noopener noreferrer"><img src="./cdl-mark.svg" alt="" width={32} height={32} /><span>Circuit Drift Labs <span className="sr-only">{t('app.shell.newTab')}</span></span></a></p>
+        <p><ControlTip message="tips.cdlGuide"><a className="cdl-home" href="./help.html#circuit-drift-labs" target="_blank" rel="noopener noreferrer"><img src="./cdl-mark.svg" alt="" width={32} height={32} /><span>Circuit Drift Labs <span className="sr-only">{t('app.shell.newTab')}</span></span></a></ControlTip></p>
       </footer>
       </WalletDisclosureProvider>
       </PrivacyProvider>
       </SessionPresentationBoundary>
+      </ControlTipsProvider>
     </AppContext.Provider>
   );
 }
 
 // i18n-use: app.idle.tagsLocked app.idle.kept app.idle.wiped settings.changedElsewhere
+
+// i18n-use: tips.home tips.navCreate tips.navScan tips.otherPage tips.registry tips.settings tips.languageStatus

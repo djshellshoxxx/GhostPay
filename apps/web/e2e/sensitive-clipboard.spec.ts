@@ -1,10 +1,14 @@
 import { expect, test, type Page } from '@playwright/test';
 import { generateKeys } from './helpers';
 
-async function saveDelay(page: Page, seconds: 0 | 30 | 60) {
+async function saveDelay(page: Page, seconds: 0 | 30 | 60, options: { readonly weaker?: boolean } = {}) {
   await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Settings', exact: true }).click();
   await page.getByLabel('Clear copied invoice links and other sensitive data').selectOption(String(seconds));
   await page.getByRole('button', { name: 'Save settings', exact: true }).click();
+  if (options.weaker === true) {
+    // Turning clipboard clearing off (or slower) is a privacy downgrade: it saves only after an explicit confirmation.
+    await page.getByRole('alertdialog', { name: 'Confirm weaker privacy settings' }).getByRole('button', { name: 'Save the weaker settings', exact: true }).click();
+  }
   await expect(page.getByText('Settings saved.', { exact: true })).toBeVisible();
 }
 
@@ -47,7 +51,7 @@ test('saving Off after leaving Seller keys cancels its outstanding clipboard che
   const clipboard = await mockClipboard(page);
   await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1_000));
   await page.getByRole('button', { name: 'Copy meta-address', exact: true }).click();
-  await saveDelay(page, 0);
+  await saveDelay(page, 0, { weaker: true });
   await page.clock.fastForward(60_001);
   expect(await clipboard.evaluate((state, text) => state.reads === 0 && state.writes === 1 && state.value === text, meta)).toBe(true);
 });

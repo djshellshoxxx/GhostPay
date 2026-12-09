@@ -12,6 +12,21 @@ Contract code wins over docs. Items for the lead to confirm or reject.
    the cap is the published policy and what the client refuses (`assertSponsorFeeAcceptable`).
 4. **Quote refused when even the capped fee cannot cover raw gas cost** (`amount_too_small`); not in the spec, avoids
    guaranteed-loss sweeps.
+   On OP Stack chains (`opStack: true` in `chain-adapters`: Base Sepolia, OP Sepolia) "gas cost" includes the L1 data fee and
+   operator fee, priced from the GasPriceOracle predeploy (`getL1FeeUpperBound` for a quote, `getL1Fee` of the exact
+   unsigned transaction before sending, `getOperatorFee`, which is absent and read as zero before Isthmus) and kept back at
+   twice today's answer. If the oracle cannot be read, the quote and the sweep are refused (503 `rpc_unavailable`), never
+   priced at zero. The daily budget and loss reservation include the same amount. Settlement charges `gasUsed * gasPrice`
+   plus the receipt's `l1Fee` and operator fee (`gasUsed * operatorFeeScalar * 100 + operatorFeeConstant`, the OP Stack
+   Jovian formula, live on Base Sepolia and OP Sepolia since 2025-11-19 16:00:01 UTC, Unix 1763568001, per the OP Stack
+   network-upgrades page and Upgrade 17 notice on docs.optimism.io, checked 2026-12-03; absent receipt fields are zero, and the value is
+   never below the Isthmus one, so a pre-Jovian chain fails closed); a receipt on such a chain without `l1Fee` is treated as
+   fully spent (the whole reservation is kept). Spend above the reservation is charged to the daily budget at actual cost
+   (`DailyBudget.charge`), to the day the receipt settles in and saturating at 2^256 - 1 (78 decimal digits, within the 78-digit wei field the state journal accepts), so it stays a cap on real spend and one absurd receipt cannot make the state unreadable. `getOperatorFee` reads as zero only when the node itself answers with a
+   revert (before Isthmus): JSON-RPC code 3, or code -32000 with a message starting "execution reverted". Any -32603
+   (internal error, upstream timeout), "gas required exceeds allowance", an empty or undecodable answer and any transport
+   error are unreadable and refuse. The quote's oracle reads are cached for
+   `quoteCacheSeconds` and shared by concurrent quotes, like the gas price; a failure is never cached. Other chains are unchanged.
 5. **Quote token format** `v2.<keyId>.<expiresAt>.<fee>.<mac>` (fee readable inside the token so the server stays stateless;
    a verify-only previous key can be configured for one quote-TTL rotation window).
    Expired quote is HTTP 410; tampered/malformed is 400; the spec lists no codes for these.
@@ -23,6 +38,12 @@ Contract code wins over docs. Items for the lead to confirm or reject.
    transaction is broadcast. After a timeout or send failure the nonce is re-read from the pending count. A receipt
    timeout is recorded as a breaker failure and alerted; the transaction's reservations are kept until a later job's
    receipt lookup finds it (L5-06). Fee bumping or cancelling a stuck transaction is not implemented.
+   While such a transaction is unmined its `(owner, sweep nonce)` is refused with 409 `nonce_used` (an in-memory set, independent of the
+   capped receipt lookups; an entry clears only when the receipt of the send that set it settles, or at the order's deadline
+   plus a 120 s grace; a late receipt of an earlier, dropped send of the same order does not clear it), because the node
+   reads order state at `latest` and would otherwise accept the same signed order again, broadcast a second transaction and
+   pay for its revert. Orders re-adopted from the journal after a restart carry no owner or nonce (the journal does not keep
+   them), so this guard does not cover them: a replay of the same order after a restart can still be sent once.
 8. **Legacy (`gasPrice`) transactions** so the configured cap bounds the price on every chain type. EIP-1559 is not used.
 9. **Per-owner rate limit is applied after signature verification** so nobody can exhaust a victim's quota with forged
    requests; `/v1/quote` is limited per client network only (per IP, per /24 or /48 group, and process-wide).

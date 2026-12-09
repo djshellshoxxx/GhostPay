@@ -30,7 +30,8 @@ export function parseObject(v: unknown, field: string, required: readonly string
 }
 
 /**
- * Parses a non-zero EVM address (hex, EIP-55 checksum enforced when mixed case).
+ * Parses a non-zero EVM address. All-lowercase hex is accepted unchecksummed; any address with an uppercase letter
+ * (mixed case or all uppercase) must match its EIP-55 checksum exactly.
  *
  * @param v Untrusted value.
  * @param field Field label.

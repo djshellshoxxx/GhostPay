@@ -334,3 +334,22 @@ describe('spec 04: a failed permit is classified from the token state (failure p
     expect(await attempt(h, undefined, 1)).toBe('invalid_signature');
   });
 });
+
+describe('an absurd receipt cannot write state the journal cannot read (verification #2)', () => {
+  it('saturates spentWei at 78 digits, decodes, restarts and still refuses further sweeps', async () => {
+    const backend = new MemoryStateBackend();
+    const a = await start({ backend });
+    a.fake.receipt = { status: 'success', gasUsed: 2n ** 256n - 1n };
+    expect((await call(a, 'POST', '/v1/sweep', (await prepare(a, { nonce: 91n })).body)).status).toBe(200);
+    await settle();
+    expect(backend.text).not.toBeNull();
+    const spent = stored(backend).budget.spentWei;
+    expect(spent.toString().length).toBeLessThanOrEqual(78);
+    expect(() => decodeState(backend.text as string)).not.toThrow();
+    await a.stop();
+    const b = await start({ backend: crashCopy(backend) });
+    const refused = await call(b, 'POST', '/v1/sweep', (await prepare(b, { nonce: 92n })).body);
+    expect(refused.status).toBe(503);
+    expect(errCode(refused)).toBe('budget_exhausted');
+  });
+});

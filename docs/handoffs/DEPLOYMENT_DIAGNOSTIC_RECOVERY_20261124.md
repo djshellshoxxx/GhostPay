@@ -42,3 +42,11 @@ No new cases, stress checks, reproduction work, full application suite, bundle b
 The adjacent [QUALIFICATION.json](deployment-diagnostic-recovery-20261124/QUALIFICATION.json) records exact source/donor blobs, commands, times, exit codes, dependency limits and evidence hashes. [run-logs.tar.gz](deployment-diagnostic-recovery-20261124/run-logs.tar.gz) contains the eight source-pinned raw logs, environment/preservation records and runner/patch records; SHA-256 `8263be6b725860d69fd6beafaee74d0452d013f5f050bc60971b04ebb07eb29c`.
 
 The independent source review approved `e65214c2f13bd7724aec42032e6cfcb40e87aba5` / `088fa581964a891a793bdeaef879a42bf1c20725` with no source blocker and confirmed the current caller boundary. Its final documentation/qualification addendum and the eventual combined merge review are separate coordinator records. Product/test source remains frozen at the qualified commit; subsequent changes on this task branch are only this handoff, its evidence and an additive completion entry.
+
+## Superseded (2026-12-03)
+
+`apps/web/src/lib/deployment.ts` (`checkDeployment`, `deploymentProblem`) and `deployment.test.ts` are removed on
+`salvage/deploy-safety-20261203` (PR #834), and the `hardening.test.ts` cases that imported them are dropped. The module had
+no runtime importer, only those tests. The two-provider manifest read-back it diagnosed now runs in `lib/manifest.ts`
+(`verifyManifestState` / `verifyManifestForFlow`, audit 24 L2-I4) before Pay, Sweep and Scan. The recovery record above
+and its evidence stay as history. See [the salvage handoff](SALVAGE_DEPLOY_SAFETY_20261203.md).

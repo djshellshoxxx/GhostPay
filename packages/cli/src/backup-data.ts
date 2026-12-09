@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { parseStrictJson } from '@ghostpay/invoice-schema';
+import { JsonParseError, parseStrictJson } from '@ghostpay/invoice-schema';
 import { backupFromText, decodeBackup, defaultCryptoDeps, parseHeader, VaultError, type DecodedBackup } from '@ghostpay/ux-vault';
 import { createKeystoreApi, createReconciliationApi, createTagArchiveApi, PortableVaultError, type KeystoreFile, type ReconciliationScope, type ReconciliationVaultHandle, type ReconciliationVaultStore, type ArchiveContents } from '@ghostpay/ux-vault/portable';
 import type { Parsed } from './args.js';
@@ -41,7 +41,14 @@ export function inspectBackup(bytes: Uint8Array): BackupInput {
     return { format: 'address-book', bytes, blob };
   }
   if (text.length > reconciliationApi.MAX_VAULT_BYTES) throw failError('BACKUP_TOO_LARGE', 'encrypted backup exceeds the format limit.');
-  const raw: unknown = parseStrictJson(text);
+  // Only this fallback maps a strict-JSON failure to BACKUP_INVALID: the file is no supported binary format and not
+  // strict JSON. Other JSON inputs read under withBackupErrors (invoices, observations, proposals) keep their own code.
+  let raw: unknown;
+  try { raw = parseStrictJson(text); }
+  catch (error) {
+    if (error instanceof JsonParseError) throw failError('BACKUP_INVALID', 'the backup is not a supported encrypted backup format.');
+    throw error;
+  }
   if (typeof raw === 'object' && raw !== null && !Array.isArray(raw)) {
     const object = raw as Record<string, unknown>;
     if ((object['kdf'] === 'scrypt' && object['v'] !== 1) || (object['format'] === 'ghostpay-reconciliation' && object['version'] !== 1))
@@ -80,6 +87,8 @@ export function withBackupErrors<T>(task: () => Promise<T>): Promise<T> {
     if (error instanceof VaultError) {
       if (error.code === 'DECRYPT_FAILED') throw failError('BACKUP_AUTHENTICATION_FAILED', 'backup authentication failed: wrong credentials or modified data.');
       if (error.code === 'UNSUPPORTED_VERSION') throw new CliError('unsupported', 'BACKUP_UNSUPPORTED_VERSION', 'this backup requires an unsupported version.');
+      // The address-book vault's new-password length policy, like passphraseShort/passphraseWeak above.
+      if (error.code === 'WEAK_PASSWORD') throw usageError('BAD_PASSPHRASE', 'the new passphrase does not satisfy the existing backup strength policy.');
       throw failError('BACKUP_INVALID', 'the address-book backup failed validation.');
     }
     throw error;

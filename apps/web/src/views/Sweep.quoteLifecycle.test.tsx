@@ -8,7 +8,7 @@ import { MemoryKeyVaultStore, setKeyVaultStoreForTests } from '../lib/keyVault';
 import type { ScanMatch } from '../lib/scanClient';
 import { clearSession, generateSession, suspendSession } from '../lib/session';
 import { ServicesContext, type Services } from '../lib/services';
-import { DEFAULT_SETTINGS, SETTINGS_KEY } from '../lib/settings';
+import { DEFAULT_SETTINGS, SETTINGS_KEY, clearRpcSessionOnly, setRpcSessionOnly } from '../lib/settings';
 import * as sweepLib from '../lib/sweep';
 import { SWEEP_JOURNAL_KEY } from '../lib/sweepAttemptJournal';
 import { AppContext, beginSweepAttempt, getSweepAttempt, resetSweepAttemptsForTests, type AppState } from '../state';
@@ -44,7 +44,7 @@ function deferred<T>() {
 beforeEach(() => {
   clearSession();
   window.localStorage.clear();
-  window.localStorage.clear();
+  window.sessionStorage.clear();
   resetSweepAttemptsForTests();
   setKeyVaultStoreForTests(new MemoryKeyVaultStore());
 });
@@ -585,5 +585,31 @@ describe.each(REPLACED)('Sweep after another tab replaced %s', (_name, patch) =>
     fireEvent.click(screen.getByRole('button', { name: DIRECT }));
     expect((await screen.findByRole('alert')).textContent).toMatch(REFUSED);
     expect(getSweepAttempt(CHAIN, OWNER)).toBeUndefined();
+  });
+});
+
+// Salvage PR #836 review M2: a session-only Settings RPC is never stored; Sweep's route check must still see it.
+describe('Sweep with a session-only Settings RPC (TM4)', () => {
+  beforeEach(() => {
+    // Storage holds no RPC: the endpoint in use is session-only in this tab.
+    window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ ...DEFAULT_SETTINGS, relayerUrl: 'https://relay.test' }));
+    setRpcSessionOnly('primary', String(CHAIN), 'https://rpc.test/');
+  });
+  afterEach(clearRpcSessionOnly);
+
+  it('quotes without a false route-changed refusal', async () => {
+    const m = mount();
+    await ready(m);
+    await requestQuote(m);
+    expect(screen.queryByText(REFUSED)).toBeNull();
+  });
+
+  it('refuses once the endpoint is no longer kept for this session', async () => {
+    const m = mount();
+    await ready(m);
+    setRpcSessionOnly('primary', String(CHAIN), undefined);
+    fireEvent.click(screen.getByRole('button', { name: QUOTE }));
+    expect((await screen.findByRole('alert')).textContent).toMatch(REFUSED);
+    expect(m.requests).toEqual([]);
   });
 });

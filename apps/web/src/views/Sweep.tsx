@@ -1,3 +1,4 @@
+import { ControlTip } from '../components/ControlTips';
 import { subscribeAppLock } from '../lib/appLock';
 import { usePresentationGeneration } from '../components/SessionPresentationBoundary';
 import { findChain, findToken, type Address } from '@ghostpay/chain-adapters';
@@ -8,23 +9,24 @@ import { checkDestinationReuse, isOwnOneTimeAddress } from '../lib/destinationRe
 import { CameraImporter } from '../components/CameraImporter';
 import { useManifest } from '../components/Disclosure';
 import { ManifestBanner } from '../components/ManifestBanner';
-import { verifyManifestForFlow } from '../lib/manifest';
+import { MANIFEST_READBACK_KEYS, NO_SECONDARY, openSecondaryReadback, verifyManifestForFlow } from '../lib/manifest';
+// i18n-use: manifest.readback.mismatch manifest.readback.rpcUnreadable manifest.readback.secondRpc manifest.readback.disagree
 import { UserFacingError, displayMessage, captureUserMessage, type DisplayMessage } from '../lib/errors';
-import { formatUnits } from '../lib/format';
+import { formatIsoMillis, formatUnits } from '../lib/format';
 import { checkDestination, directSweep, DirectSweepOutcomeUnknownError, getSweepQuote, isUnresolvedAttempt, readBalance, reconcileSweepLock, relayedSweep, sweepPermitRefusalKey, sweepPermitSuggestsDirect, RELAYED_EXPIRY_MARGIN_SECONDS, type DirectSweepResult, type RelayedOrderRef, type SweepLock, type SweepQuoteView, type SweepTarget } from '../lib/sweep';
 import { RelayerRefusedError } from '../lib/relayerClient';
 import { authorizeEncryptedVault, readEncryptedVault } from '../lib/keyVault';
 import { captureSessionGuard, captureSessionVersionGuard, getSessionBackup, subscribeSessionBackup } from '../lib/session';
 import { browserStorage, loadScanPrivacy, privatePathForbidsDirect } from '../lib/scanPrivacy';
-import { loadSettings } from '../lib/settings';
+import { loadEffectiveSettings, loadSettings } from '../lib/settings';
 import { useServices } from '../lib/services';
 import { beginSweepAttempt, discardSweepJournalAfterReview, getSweepAttempt, isSweepJournalBroken, resolveSweepAttempt, useApp, useSweepAttempt, useSweepJournalBroken } from '../state';
 import { MAX_OTHER_HASHES, SweepJournalUnavailableError } from '../lib/sweepAttemptJournal';
 import { SOURCE_TRANSLATOR, useI18nOptional } from '../i18n/context';
 import type { MessageKey } from '../i18n/catalog';
 
-/** The saved RPCs and scan privacy settings, as stored. Another tab can change them while this page is open. */
-const savedRoute = (): string => JSON.stringify([loadSettings().rpcUrls, loadScanPrivacy(browserStorage())]);
+/** The saved RPCs (plus this tab's session-only ones) and scan privacy settings. Another tab can change them meanwhile. */
+const savedRoute = (): string => JSON.stringify([loadEffectiveSettings().rpcUrls, loadScanPrivacy(browserStorage())]);
 
 const ATTEMPT_TITLES: Partial<Record<string, MessageKey>> = {
   'unknown-after-handoff': 'sweep.attempt.unknown',
@@ -54,6 +56,7 @@ function SweepPanel(): ReactNode {
   const [mode, setMode] = useState<'relayer' | 'direct'>('relayer');
   const [balance, setBalance] = useState<bigint | undefined>(undefined);
   // Every balance lookup names this one-time address to the Settings RPC and needs its own click.
+  // Captured at mount: a change saved in another tab shows only after Sweep reopens (savedRoute still guards requests).
   const [privatePathRequired] = useState(() => privatePathForbidsDirect(loadScanPrivacy(browserStorage())));
   // A balance read names this one-time address to the Settings RPC. It is consented to for the settings this page was
   // opened with: when another tab has changed them, nothing is sent until Sweep is reopened with the current ones.
@@ -161,7 +164,7 @@ function SweepPanel(): ReactNode {
       <section aria-labelledby="sw-h">
         <h2 id="sw-h">{t('sweep.title')}</h2>
         <Notice kind="info">{t('sweep.choosePayment')}</Notice>
-        <button type="button" className="btn btn-primary" onClick={() => { app.setView('scan'); }}>{t('sweep.goToScan')}</button>
+        <ControlTip message="tips.selectScan"><button type="button" className="btn btn-primary" onClick={() => { app.setView('scan'); }}>{t('sweep.goToScan')}</button></ControlTip>
       </section>
     );
   }
@@ -249,11 +252,22 @@ function SweepPanel(): ReactNode {
     }
   };
 
-  /** WEB-APP-01: read the manifest back from the chain before anything is signed or requested from it. */
+  /**
+   * WEB-APP-01: read the manifest back from the chain before anything is signed or requested from it. A configured
+   * second RPC must agree (L2-I4); an unusable one blocks instead of falling back to one provider. It is not opened
+   * without a primary (nothing to cross-check) nor behind a required private path (never contacted directly, as in Scan).
+   */
   const verified = async (rpc: Awaited<ReturnType<typeof app.getRpc>>): Promise<void> => {
     if (manifest === undefined) throw new Error('state');
-    const checked = await verifyManifestForFlow(manifest, rpc);
-    if (checked.status !== 'loaded') throw new UserFacingError(checked.status === 'invalid' ? checked.reason : { key: 'sweep.paymentsDisabledChain' });
+    const secondary = rpc === undefined || privatePathForbidsDirect(loadScanPrivacy(browserStorage()))
+      ? NO_SECONDARY
+      : await openSecondaryReadback(() => app.getSecondaryRpc(chainId));
+    const checked = await verifyManifestForFlow(manifest, rpc, secondary, { sleep: services.sleep });
+    if (checked.status !== 'loaded') {
+      throw new UserFacingError(checked.status === 'invalid'
+        ? (checked.cause === undefined ? checked.reason : { key: MANIFEST_READBACK_KEYS[checked.cause] })
+        : { key: 'sweep.paymentsDisabledChain' });
+    }
   };
 
   const onQuote = (): void => {
@@ -450,7 +464,7 @@ function SweepPanel(): ReactNode {
   return (
     <section aria-labelledby="sw-h">
       <h2 id="sw-h">{t('sweep.title')}</h2>
-      <dl className="details">
+      <ControlTip message="tips.summary"><dl className="details">
         <dt>{t('sweep.chain')}</dt>
         <dd>{findChain(chainId)?.name ?? String(chainId)}</dd>
         <dt>{t('sweep.oneTimeAddress')}</dt>
@@ -459,11 +473,11 @@ function SweepPanel(): ReactNode {
         <dd>{symbol} {tokenAddr === 'native' ? '' : <Mono>{tokenAddr}</Mono>}</dd>
         <dt>{t('sweep.balanceOnChain')}</dt>
         <dd>{balance === undefined ? t(balanceAsked ? 'sweep.balanceUnknown' : 'sweep.balanceNotRead') : `${formatUnits(balance, decimals)} ${symbol}`}</dd>
-      </dl>
+      </dl></ControlTip>
       <Notice kind="warn">
         {t(privatePathRequired ? 'sweep.balanceRead.warning' : 'sweep.balanceRead.note')}
         <br />
-        <button type="button" className="btn" disabled={busy} onClick={onReadBalance}>{t('sweep.balanceRead.button')}</button>
+        <ControlTip message="sweep.balanceRead.note"><button type="button" className="btn" disabled={busy} onClick={onReadBalance}>{t('sweep.balanceRead.button')}</button></ControlTip>
       </Notice>
       {balanceNoRpc && <Notice kind="warn">{t('sweep.balanceRead.noRpc')}</Notice>}
       <ManifestBanner manifest={manifest} />
@@ -474,14 +488,14 @@ function SweepPanel(): ReactNode {
       </Notice>
 
       <div className="stack">
-        <Field label={t('sweep.destination.label')}>{(id) => <input id={id} spellCheck={false} value={destination} onChange={(e) => { setDestination(e.target.value); setQuote(undefined); }} placeholder="0x…" />}</Field>
+        <Field label={t('sweep.destination.label')}>{(id) => <ControlTip message="tips.destination"><input id={id} spellCheck={false} value={destination} onChange={(e) => { setDestination(e.target.value); setQuote(undefined); }} placeholder="0x…" /></ControlTip>}</Field>
         <DestinationReuseNotice notice={reuseNotice} />
         {(vaultState === 'saved' || vaultStepUp) && (
           <Field label={t('sweep.vaultPass.label')} hint={t('sweep.vaultPass.hint')}>
-            {(id, d) => <input id={id} aria-describedby={d} type="password" autoComplete="off" name="ghostpay-step-up-sweep" ref={bindVaultInput} value={vaultPass} onChange={(e) => { setVaultPass(e.target.value); }} />}
+            {(id, d) => <ControlTip message="sweep.vaultPass.hint"><input id={id} aria-describedby={d} type="password" autoComplete="off" name="ghostpay-step-up-sweep" ref={bindVaultInput} value={vaultPass} onChange={(e) => { setVaultPass(e.target.value); }} /></ControlTip>}
           </Field>
         )}
-        {vaultState === 'checking' && !vaultStepUp && <p role="status">{t('sweep.vaultChecking')}</p>}
+        {vaultState === 'checking' && !vaultStepUp && <ControlTip message="tips.vaultStatus"><p role="status">{t('sweep.vaultChecking')}</p></ControlTip>}
         {vaultState === 'error' && !vaultStepUp && <Notice kind="error">{t('sweep.vaultError')}</Notice>}
         {loaded !== undefined && (
           <CameraImporter
@@ -503,11 +517,11 @@ function SweepPanel(): ReactNode {
         <fieldset>
           <legend>{t('sweep.feeLegend')}</legend>
           <div className="check">
-            <input id="m-relay" type="radio" name="mode" checked={mode === 'relayer'} onChange={() => { setMode('relayer'); }} />
+            <ControlTip message="tips.relay"><input id="m-relay" type="radio" name="mode" checked={mode === 'relayer'} onChange={() => { setMode('relayer'); }} /></ControlTip>
             <label htmlFor="m-relay">{t('sweep.modeRelayer')}</label>
           </div>
           <div className="check">
-            <input id="m-direct" type="radio" name="mode" checked={mode === 'direct'} onChange={() => { setMode('direct'); }} />
+            <ControlTip message="tips.direct"><input id="m-direct" type="radio" name="mode" checked={mode === 'direct'} onChange={() => { setMode('direct'); }} /></ControlTip>
             <label htmlFor="m-direct">{t('sweep.modeDirect')}</label>
           </div>
         </fieldset>
@@ -515,22 +529,24 @@ function SweepPanel(): ReactNode {
         {mode === 'relayer' ? (
           <>
             {!relayerOk && <Notice kind="info">{t('sweep.relayerNeeds')}</Notice>}
-            <button type="button" className="btn" onClick={onQuote} disabled={busy || !relayerOk || balance === undefined || balance === 0n}>{t('sweep.getQuote')}</button>
+            {/* PP-3/PP-4: the relayer path does not use the required private path; say so before anything is sent. */}
+            {privatePathRequired && <Notice kind="warn">{t('sweep.relayer.privatePathWarning')}</Notice>}
+            <ControlTip message="tips.quote"><button type="button" className="btn" onClick={onQuote} disabled={busy || !relayerOk || balance === undefined || balance === 0n}>{t('sweep.getQuote')}</button></ControlTip>
             {quote !== undefined && (
               <div className="panel">
                 <p>{t('sweep.relayerFee', { amount: `${formatUnits(quote.quote.fee, decimals)} ${symbol}` })} <Mono>{quote.quote.feeTo}</Mono></p>
                 <p>{t('sweep.youReceive', { amount: `${formatUnits(quote.net, decimals)} ${symbol}` })}</p>
-                <button type="button" className="btn btn-primary" onClick={onRelay} disabled={busy || signingLocked}>{t('sweep.signRelayer')}</button>
+                <ControlTip message="tips.signRelay"><button type="button" className="btn btn-primary" onClick={onRelay} disabled={busy || signingLocked}>{t('sweep.signRelayer')}</button></ControlTip>
               </div>
             )}
           </>
         ) : (
-          <button type="button" className="btn btn-primary" onClick={onDirect} disabled={busy || signingLocked || balance === undefined || balance === 0n}>{t('sweep.signDirect')}</button>
+          <ControlTip message="tips.signDirect"><button type="button" className="btn btn-primary" onClick={onDirect} disabled={busy || signingLocked || balance === undefined || balance === 0n}>{t('sweep.signDirect')}</button></ControlTip>
         )}
       </div>
 
-      {busy && <p role="status">{t('sweep.working')}</p>}
-      {busy && vaultPhase === 'authorizing' && <button type="button" className="btn" onClick={cancelVaultCheck}>{t('sweep.cancelVault')}</button>}
+      {busy && <ControlTip message="tips.work"><p role="status">{t('sweep.working')}</p></ControlTip>}
+      {busy && vaultPhase === 'authorizing' && <ControlTip message="tips.cancel"><button type="button" className="btn" onClick={cancelVaultCheck}>{t('sweep.cancelVault')}</button></ControlTip>}
       {error !== undefined && <Notice kind="error">{displayMessage(error, t)}</Notice>}
       {dryRunSkipped && <Notice kind="warn">{t('sweep.dryRunUnavailable')}</Notice>}
       {journalBroken && (
@@ -558,10 +574,10 @@ function SweepPanel(): ReactNode {
         >
           {attempt.status === 'unknown-after-handoff' && <>{attempt.order === undefined
             ? t('sweep.attempt.unknownDirect')
-            : t('sweep.attempt.unknownRelayed', { deadline: new Date(attempt.order.deadline * 1000).toISOString(), minutes: String(RELAYED_EXPIRY_MARGIN_SECONDS / 60) })}<br /></>}
+            : t('sweep.attempt.unknownRelayed', { deadline: formatIsoMillis(attempt.order.deadline * 1000), minutes: String(RELAYED_EXPIRY_MARGIN_SECONDS / 60) })}<br /></>}
           {attempt.status === 'expired' && <>{t('sweep.attempt.expiredBody')}<br /></>}
           {attempt.status === 'replaced' && <>{t('sweep.attempt.replacedBody')}<br /></>}
-          {attempt.status === 'refused' && attempt.order !== undefined && <>{t('sweep.attempt.refusedBody', { deadline: new Date(attempt.order.deadline * 1000).toISOString() })}<br /></>}
+          {attempt.status === 'refused' && attempt.order !== undefined && <>{t('sweep.attempt.refusedBody', { deadline: formatIsoMillis(attempt.order.deadline * 1000) })}<br /></>}
           {attempt.expectedHash !== undefined && (
             <>
               {t('sweep.txHash')} <Mono>{attempt.expectedHash}</Mono> <CopyButton text={attempt.expectedHash} label={t('sweep.copyHash')} />
@@ -573,7 +589,7 @@ function SweepPanel(): ReactNode {
           {isUnresolvedAttempt(attempt) && (
             <>
               <br />
-              <button type="button" className="btn" onClick={onCheckStatus} disabled={checking}>{t('sweep.checkStatus')}</button>
+              <ControlTip message="tips.txCheck"><button type="button" className="btn" onClick={onCheckStatus} disabled={checking}>{t('sweep.checkStatus')}</button></ControlTip>
             </>
           )}
           {replacementLimitReached && signingLocked && attempt.order === undefined && <><br />{t('sweep.resign.limit')}</>}
@@ -582,7 +598,7 @@ function SweepPanel(): ReactNode {
               <br />
               {t('sweep.resign.hint', { nonce: String(resignNonce) })}
               <br />
-              <button type="button" className="btn" onClick={onResign} disabled={busy || balance === undefined || balance === 0n}>{t('sweep.resign.button')}</button>
+              <ControlTip message="tips.resign"><button type="button" className="btn" onClick={onResign} disabled={busy || balance === undefined || balance === 0n}>{t('sweep.resign.button')}</button></ControlTip>
             </>
           )}
           {checkNote !== undefined && <><br />{displayMessage(checkNote, t)}</>}
@@ -599,4 +615,4 @@ function SweepPanel(): ReactNode {
   );
 }
 
-// i18n-use: sweep.announceBroadcast sweep.announceRelayer sweep.asset sweep.attempt.executed sweep.attempt.expired sweep.attempt.expiredBody sweep.attempt.included sweep.attempt.refused sweep.attempt.refusedBody sweep.attempt.relayerHashUnverified sweep.attempt.replaced sweep.attempt.replacedBody sweep.attempt.reverted sweep.attempt.unknown sweep.attempt.unknownDirect sweep.attempt.unknownRelayed sweep.balanceOnChain sweep.balanceRead.button sweep.balanceNotRead sweep.balanceRead.noRpc sweep.balanceRead.note sweep.balanceRead.warning sweep.balanceUnknown sweep.cancelVault sweep.chain sweep.checkExplorer sweep.checkStatus sweep.choosePayment sweep.copyHash sweep.destination.label sweep.dryRunUnavailable sweep.feeLegend sweep.getQuote sweep.goToScan sweep.importQr sweep.journalBroken.body sweep.journalBroken.confirm sweep.journalBroken.discard sweep.journalBroken.discardFailed sweep.journalBroken.title sweep.keysGone sweep.modeDirect sweep.modeRelayer sweep.noManifest sweep.note.checkFailed sweep.note.lockChanged sweep.note.noRpc sweep.note.pendingDirect sweep.note.pendingRelayed sweep.note.rpcForgot sweep.oneTimeAddress sweep.payerFollow.body sweep.payerFollow.title sweep.paymentsDisabledChain sweep.pendingBlocksSigning sweep.permit.directFallback sweep.permit.withFallback sweep.relayerFee sweep.relayerNeeds sweep.reviewChanged sweep.routeChanged sweep.resign.button sweep.resign.hint sweep.resign.limit sweep.resign.nothingPending sweep.signDirect sweep.signRelayer sweep.submitted sweep.title sweep.tokenFallback sweep.tokenNotAllowed sweep.txHash sweep.vaultCancelled sweep.vaultCancelledKeys sweep.vaultChecking sweep.vaultError sweep.vaultPass.hint sweep.vaultPass.label sweep.working sweep.youReceive
+// i18n-use: sweep.relayer.privatePathWarning sweep.announceBroadcast sweep.announceRelayer sweep.asset sweep.attempt.executed sweep.attempt.expired sweep.attempt.expiredBody sweep.attempt.included sweep.attempt.refused sweep.attempt.refusedBody sweep.attempt.relayerHashUnverified sweep.attempt.replaced sweep.attempt.replacedBody sweep.attempt.reverted sweep.attempt.unknown sweep.attempt.unknownDirect sweep.attempt.unknownRelayed sweep.balanceOnChain sweep.balanceRead.button sweep.balanceNotRead sweep.balanceRead.noRpc sweep.balanceRead.note sweep.balanceRead.warning sweep.balanceUnknown sweep.cancelVault sweep.chain sweep.checkExplorer sweep.checkStatus sweep.choosePayment sweep.copyHash sweep.destination.label sweep.dryRunUnavailable sweep.feeLegend sweep.getQuote sweep.goToScan sweep.importQr sweep.journalBroken.body sweep.journalBroken.title sweep.keysGone sweep.modeDirect sweep.modeRelayer sweep.noManifest sweep.note.checkFailed sweep.note.lockChanged sweep.note.noRpc sweep.note.pendingDirect sweep.note.pendingRelayed sweep.note.rpcForgot sweep.oneTimeAddress sweep.payerFollow.body sweep.payerFollow.title sweep.paymentsDisabledChain sweep.pendingBlocksSigning sweep.permit.directFallback sweep.permit.withFallback sweep.relayerFee sweep.relayerNeeds sweep.reviewChanged sweep.routeChanged sweep.resign.button sweep.resign.hint sweep.resign.limit sweep.resign.nothingPending sweep.signDirect sweep.signRelayer sweep.submitted sweep.title sweep.tokenFallback sweep.tokenNotAllowed sweep.txHash sweep.vaultCancelled sweep.vaultCancelledKeys sweep.vaultChecking sweep.vaultError sweep.vaultPass.hint sweep.vaultPass.label sweep.working sweep.youReceive sweep.journalBroken.confirm sweep.journalBroken.discard sweep.journalBroken.discardFailed

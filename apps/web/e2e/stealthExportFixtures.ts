@@ -36,6 +36,7 @@ export const A1_KEY = A1.expected.privateKey.toLowerCase();
 /** TEST-ONLY passphrases; never use them for real keys. */
 export const VAULT_PASS = 'violet comet maple lantern harbor';
 export const EXPORT_PASS = VECTORS.passphrase;
+export const KEYSTORE_PASS = 'orbit cedar plume tundra ginger';
 const SIGNING_KEY = '05'.repeat(32);
 
 /** Announcement of vector a1 (its ephemeral key, address and view tag) as the fake announcer logs it on Base Sepolia. */
@@ -72,6 +73,16 @@ export async function saveVault(page: Page): Promise<void> {
   await keysView(page).getByLabel('Repeat vault passphrase').fill(VAULT_PASS);
   await keysView(page).getByRole('button', { name: 'Save encrypted vault in this browser' }).click();
   await expect(keysView(page).getByText('Encrypted seller vault saved in this browser. The passphrase was cleared.', { exact: true })).toBeVisible({ timeout: 60_000 });
+}
+
+/** Downloads the keystore backup of the loaded keys from Seller keys and returns its text. */
+export async function downloadKeystore(page: Page): Promise<string> {
+  await keysView(page).getByLabel('Passphrase (at least 14 characters)', { exact: true }).fill(KEYSTORE_PASS);
+  await keysView(page).getByLabel('Repeat passphrase', { exact: true }).fill(KEYSTORE_PASS);
+  const file = await download(page, () => keysView(page).getByRole('button', { name: 'Download encrypted keystore' }).click());
+  expect(file.name).toBe('ghostpay-keystore.json');
+  await expect(keysView(page).getByText(/^Encrypted keystore downloaded\./)).toBeVisible({ timeout: 60_000 });
+  return file.text;
 }
 
 /** Scans Base Sepolia from block 0 and returns the list item of the single payment found. */
@@ -114,6 +125,12 @@ export async function useVault(scope: Locator): Promise<void> {
   await scope.getByLabel('Passphrase of your encrypted vault').fill(VAULT_PASS);
 }
 
+export async function useKeystore(scope: Locator, keystore: string, pass = KEYSTORE_PASS): Promise<void> {
+  await scope.getByRole('radio', { name: 'Use my keystore backup file' }).check();
+  await scope.getByLabel('Keystore backup file of the loaded keys').setInputFiles({ name: 'backup.json', mimeType: 'application/json', buffer: Buffer.from(keystore, 'utf8') });
+  await scope.getByLabel('Passphrase of the keystore backup file').fill(pass);
+}
+
 export interface Downloaded {
   readonly name: string;
   readonly text: string;
@@ -133,6 +150,129 @@ export function countDownloads(page: Page): { readonly names: string[] } {
   const names: string[] = [];
   page.on('download', (d) => names.push(d.suggestedFilename()));
   return { names };
+}
+
+interface CryptoProbe {
+  yields: number;
+  encrypts: number;
+  decrypts: number;
+  readonly yieldsAtClick: number[];
+  hold: 'encrypt' | 'decrypt' | undefined;
+  release: (() => void) | undefined;
+  announceYield: boolean;
+}
+
+export interface ProbeReading {
+  readonly yields: number;
+  readonly encrypts: number;
+  readonly decrypts: number;
+  readonly yieldsAtClick: readonly number[];
+}
+
+/**
+ * Test-only instrumentation of the page, changing no result: counts host-task yields (scheduler.yield, or the existing
+ * zero-delay timer fallback on engines without that API), records the count at every click, counts finished AES-GCM
+ * encryptions and decryptions, and can hold the next one's result until {@link releaseHold}. Console markers
+ * ("gp-probe:*") tell the test about these moments even while the page's main thread is busy.
+ * A yield count is scheduling evidence, not by itself proof of KDF completion; tests also check the real AES operation.
+ */
+export async function installCryptoProbe(context: BrowserContext): Promise<void> {
+  await context.addInitScript(() => {
+    const probe: CryptoProbe = { yields: 0, encrypts: 0, decrypts: 0, yieldsAtClick: [], hold: undefined, release: undefined, announceYield: false };
+    Object.defineProperty(window, '__gpProbe', { value: probe });
+    const sched = (globalThis as { scheduler?: { yield?: () => Promise<void> } }).scheduler;
+    const original = sched?.yield?.bind(sched);
+    const observedYield = (): void => {
+      probe.yields++;
+      if (probe.announceYield) { probe.announceYield = false; console.debug('gp-probe:kdf-yield'); }
+    };
+    if (sched !== undefined && original !== undefined) {
+      sched.yield = () => {
+        observedYield();
+        return original();
+      };
+    } else {
+      // Pinned noble uses new Promise(resolve => setTimeout(resolve, 0)) when scheduler.yield is unavailable.
+      // Observe that existing path rather than adding a scheduler polyfill or changing its timing/results.
+      globalThis.setTimeout = new Proxy(globalThis.setTimeout, {
+        apply(target, receiver: unknown, args: unknown[]): unknown {
+          if (args[1] === 0) observedYield();
+          const handle: unknown = Reflect.apply(target, receiver, args);
+          return handle;
+        },
+      });
+    }
+    window.addEventListener('click', () => { probe.yieldsAtClick.push(probe.yields); }, true);
+    const subtle = crypto.subtle;
+    for (const name of ['encrypt', 'decrypt'] as const) {
+      const run = subtle[name].bind(subtle);
+      Object.defineProperty(subtle, name, {
+        configurable: true,
+        value: async (...args: Parameters<SubtleCrypto['encrypt']>): Promise<ArrayBuffer> => {
+          const out = await run(...args);
+          if (name === 'encrypt') probe.encrypts++; else probe.decrypts++;
+          if (probe.hold === name) {
+            probe.hold = undefined;
+            await new Promise<void>((resolve) => { probe.release = resolve; console.debug(`gp-probe:${name}-held`); });
+          }
+          return out;
+        },
+      });
+    }
+  });
+}
+
+export async function readProbe(page: Page): Promise<ProbeReading> {
+  return page.evaluate(() => {
+    const p = (window as unknown as { __gpProbe: CryptoProbe }).__gpProbe;
+    return { yields: p.yields, encrypts: p.encrypts, decrypts: p.decrypts, yieldsAtClick: [...p.yieldsAtClick] };
+  });
+}
+
+/** Holds the result of the next AES-GCM `kind` operation; the page logs "gp-probe:<kind>-held" when it is held. */
+export async function holdNext(page: Page, kind: 'encrypt' | 'decrypt'): Promise<void> {
+  await page.evaluate((k) => { (window as unknown as { __gpProbe: CryptoProbe }).__gpProbe.hold = k; }, kind);
+}
+
+export async function releaseHold(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const p = (window as unknown as { __gpProbe: CryptoProbe }).__gpProbe;
+    const release = p.release;
+    p.release = undefined;
+    if (release === undefined) throw new Error('nothing held');
+    release();
+  });
+}
+
+/** The page logs "gp-probe:kdf-yield" at the next observed host yield during the authored operation. */
+export async function announceNextYield(page: Page): Promise<void> {
+  await page.evaluate(() => { (window as unknown as { __gpProbe: CryptoProbe }).__gpProbe.announceYield = true; });
+}
+
+/**
+ * Slows the page's CPU (Chromium DevTools emulation) so that a production-cost scrypt run lasts long enough for a lock
+ * or wipe to land while it is still running, as on a slow device.
+ */
+export async function throttleCpu(context: BrowserContext, page: Page, rate = 20): Promise<{ readonly restore: () => Promise<void> }> {
+  const cdp = await context.newCDPSession(page);
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate });
+  return {
+    restore: async () => {
+      await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
+      await cdp.detach();
+    },
+  };
+}
+
+/** Opens a file in Seller keys > "Open a stealth key export". */
+export async function openExportFile(page: Page, name: string, text: string, passphrase: string): Promise<Locator> {
+  await nav(page).getByRole('button', { name: 'Seller keys', exact: true }).click();
+  const open = page.getByTestId('stealth-export-open');
+  await expect(open.getByRole('heading', { name: 'Open a stealth key export' })).toBeVisible();
+  await open.getByLabel('Stealth key export file').setInputFiles({ name, mimeType: 'application/json', buffer: Buffer.from(text, 'utf8') });
+  await open.getByLabel('Export file passphrase').fill(passphrase);
+  await open.getByTestId('stealth-export-open-submit').click();
+  return open;
 }
 
 /**

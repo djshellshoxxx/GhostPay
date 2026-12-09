@@ -290,7 +290,7 @@ function parseChain(raw: unknown, i: number, top: { allowDevChain: boolean; inse
   try {
     rpcUrl = validateRpcUrl(rpcRaw, { allowInsecureLocalhost: top.insecureRpc });
   } catch {
-    return bad(`${path}.rpcUrl`, 'rejected (https/wss only; credentials in URL not allowed)');
+    return bad(`${path}.rpcUrl`, 'rejected (https only; credentials in URL not allowed)');
   }
 
   let secondaryRpcUrl: string | undefined;

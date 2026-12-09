@@ -1,11 +1,14 @@
 // node --test scripts/pages/verify-pages-site.test.mjs
 // Negative and positive cases for the GitHub Pages site verifier. Fixtures are synthetic; no build is needed.
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { checkHtml, checkLeanReport, checkManifestDir, checkText, sha256sums, verifySite } from './verify-pages-site.mjs';
+import { LEAN_EXCLUDED_MODULES } from './lean-exclusions.mjs';
 
 const CSP = `<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self' https: wss:; object-src 'none'; base-uri 'none'; form-action 'none'" />`;
 const INDEX = `<!doctype html><html><head>${CSP}<link rel="icon" href="./favicon.svg"><script type="module" crossorigin src="./assets/index-abc.js"></script></head><body><p class="gp-pages-mirror" role="note" id="gp-pages-mirror"><strong>GitHub Pages mirror.</strong></p><div id="root"></div></body></html>`;
@@ -137,12 +140,13 @@ test('secret-shaped strings and public anvil keys are refused; curve constants a
 test('lean report: wrong profile, missing workers and excluded modules fail', () => {
   assert.ok(checkLeanReport({ ...REPORT, profile: 'full' }).some((p) => p.includes('lean profile')));
   assert.ok(checkLeanReport({ ...REPORT, workers: [] }).some((p) => p.includes('worker evidence')));
-  for (const id of ['../../apps/relayer/src/server.ts', 'src/features/btc/BtcView.tsx', 'src/features/solana/x.ts', 'src/features/tron/x.ts', 'src/features/policy/PolicyView.tsx', '../../packages/policy-scheme/dist/index.js', '../../node_modules/@ghostpay/chain-solana/dist/index.js', 'node:fs']) {
+  for (const id of ['../../apps/relayer/src/server.ts', '../relayer/src/main.ts', '../../node_modules/@ghostpay/relayer/dist/index.js', 'src/features/btc/BtcView.tsx', 'src/features/solana/x.ts', 'src/features/tron/x.ts', 'src/features/policy/PolicyView.tsx', '../../packages/policy-scheme/dist/index.js', '../../node_modules/@ghostpay/chain-solana/dist/index.js', 'node:fs']) {
     const bad = { ...REPORT, chunks: [{ fileName: 'a.js', modules: [{ id, renderedLength: 1 }] }] };
     assert.ok(checkLeanReport(bad).some((p) => p.includes('excluded module')), id);
   }
-  // Dormant confidential amounts (P13) and its FHE SDK must never be bundled into the Pages site (#844 review V10 INFO-4).
-  for (const id of ['../../packages/confidential-amounts/dist/index.js', '../../node_modules/@ghostpay/confidential-amounts/dist/payment.js', '../../node_modules/@zama-fhe/sdk/dist/esm/index.js']) {
+  // Dormant confidential amounts (P13), its FHE SDK and dormant selective disclosure (P12, GP-P12-FINAL P0 containment)
+  // must never be bundled into the Pages site (#844 review V10 INFO-4).
+  for (const id of ['../../packages/confidential-amounts/dist/index.js', '../../node_modules/@ghostpay/confidential-amounts/dist/payment.js', '../../node_modules/@zama-fhe/sdk/dist/esm/index.js', '../../packages/selective-disclosure/dist/index.js', '../../node_modules/@ghostpay/selective-disclosure/dist/verify.js']) {
     const bad = { ...REPORT, chunks: [{ fileName: 'a.js', modules: [{ id, renderedLength: 1 }] }] };
     assert.ok(checkLeanReport(bad).some((p) => p.includes('excluded module')), id);
   }
@@ -188,4 +192,38 @@ test('HTML: comment and script scanning is spec-shaped and fails closed (no sing
   // Still-accepted shapes.
   assert.deepEqual(checkHtml('x.html', `${INDEX}<!-- a --><!---->< !-- not a comment --><!-- <script>x</script> -->`.replace('< !-- not a comment -->', '')), []);
   assert.deepEqual(checkHtml('x.html', INDEX.replace('</script>', '</SCRIPT >')), []);
+});
+
+// SEC-24 / E-13: the verifier and apps/web/scripts/scan-bundle.mjs share scripts/pages/lean-exclusions.mjs; every entry
+// (including those that only the build guard used to know: src/App.tsx, embedProtocol, chain-evm-extra) fails here too.
+test('the lean report is checked against the shared exclusion list', () => {
+  for (const { sample } of LEAN_EXCLUDED_MODULES) {
+    const bad = { ...REPORT, chunks: [{ fileName: 'a.js', modules: [{ id: sample, renderedLength: 3, renderedExports: [] }] }] };
+    assert.ok(checkLeanReport(bad).some((p) => p.includes('excluded module')), sample);
+  }
+  for (const id of ['src/App.tsx', 'src/lib/embedProtocol.ts', '../../packages/chain-evm-extra/src/index.ts', 'src/components/BackupPanel.tsx']) {
+    const bad = { ...REPORT, chunks: [{ fileName: 'a.js', modules: [{ id, renderedLength: 3, renderedExports: [] }] }] };
+    assert.ok(checkLeanReport(bad).some((p) => p.includes('excluded module')), id);
+  }
+  for (const id of ['src/features/future/tips/TipView.tsx', 'src/ghostStore/index.ts']) {
+    const bad = { ...REPORT, chunks: [{ fileName: 'a.js', modules: [{ id, renderedLength: 3, renderedExports: [] }] }] };
+    assert.ok(checkLeanReport(bad).some((p) => p.includes('excluded')), id);
+  }
+  const embed = { ...REPORT, chunks: [{ fileName: 'a.js', modules: [{ id: 'src/lib/embedHost.ts', renderedLength: 3, renderedExports: ['notifyEmbedDone', 'startEmbedHost'] }] }] };
+  assert.ok(checkLeanReport(embed).some((p) => p.includes('embedding startup/profile exports')));
+  const ok = { ...REPORT, chunks: [{ fileName: 'a.js', modules: [{ id: 'src/lib/embedHost.ts', renderedLength: 3, renderedExports: ['notifyEmbedDone'] }] }] };
+  assert.deepEqual(checkLeanReport(ok), []);
+});
+
+test('the CLI refuses --expect-commit without a value instead of ignoring it', () => {
+  const r = spawnSync(process.execPath, [fileURLToPath(new URL('./verify-pages-site.mjs', import.meta.url)), '/nonexistent-site', '/nonexistent-report.json', '--expect-commit'], { encoding: 'utf8' });
+  assert.equal(r.status, 2);
+  assert.match(r.stderr, /--expect-commit requires a commit sha/);
+});
+
+test('build-pages.sh refuses non-normalized output paths that could bypass the apps/web guard', () => {
+  const script = fileURLToPath(new URL('./build-pages.sh', import.meta.url));
+  const r = spawnSync('bash', [script, '/tmp/gp-never-created/../../home/user/GhostPay/apps/web/dist-x'], { encoding: 'utf8' });
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /normalized/);
 });

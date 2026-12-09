@@ -14,15 +14,22 @@ import {DevPermitStablecoin, DevPlainStablecoin} from "./DevTokens.sol";
 /// @notice Local anvil devnet (chain id 31337) full stack: reference ERC-5564 announcer, router, sweep
 /// relayer and three stablecoin stand-ins (permit USDC/DAI-like, plain USDT-like). Refuses any other chain.
 /// @dev `FEE_RECIPIENT` env (required). The announcer is the CC0 reference implementation because the
-/// canonical one does not exist on a fresh devnet. The broadcast file (`broadcast/DeployDevnet.s.sol/31337`)
-/// is consumed by `scripts/testnet/make-manifest.mjs`.
+/// canonical one does not exist on a fresh devnet. Optional `DEVNET_ANNOUNCER` env: an address that already
+/// holds announcer code (the browser devnet places the reference code at the canonical ERC-5564 address with
+/// `anvil_setCode`, because the web app refuses a manifest that names another announcer on a known chain); the
+/// router is then built on it and no announcer is deployed. The broadcast file
+/// (`broadcast/DeployDevnet.s.sol/31337`) is consumed by `scripts/testnet/make-manifest.mjs`.
 contract DeployDevnet is DeployBase {
     /// @notice Script was started on a chain other than 31337.
     /// @param chainId The offending chain id.
     error NotDevnet(uint256 chainId);
 
+    /// @notice `DEVNET_ANNOUNCER` names an address without code.
+    /// @param announcer The configured address.
+    error DevnetAnnouncerHasNoCode(address announcer);
+
     /// @notice Deploy the stack.
-    /// @return announcer Reference announcer.
+    /// @return announcer Reference announcer (deployed, or the `DEVNET_ANNOUNCER` preset).
     /// @return router Router.
     /// @return relayer Sweep relayer.
     function run()
@@ -35,7 +42,13 @@ contract DeployDevnet is DeployBase {
         vm.startBroadcast();
         (, address signer,) = vm.readCallers();
         if (signer == feeRecipient) revert FeeRecipientIsBroadcaster(feeRecipient);
-        announcer = new ERC5564Announcer();
+        address preset = vm.envOr("DEVNET_ANNOUNCER", address(0));
+        if (preset == address(0)) {
+            announcer = new ERC5564Announcer();
+        } else {
+            if (preset.code.length == 0) revert DevnetAnnouncerHasNoCode(preset);
+            announcer = ERC5564Announcer(preset);
+        }
         router = new GhostPayRouter(IERC5564Announcer(address(announcer)), feeRecipient);
         relayer = new GhostPaySweepRelayer();
         DevPermitStablecoin usdc = new DevPermitStablecoin("Devnet USD Coin", "USDC", 6);
