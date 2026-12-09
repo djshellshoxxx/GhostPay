@@ -10,6 +10,12 @@ const codeOf = (fn: () => unknown): string => {
 };
 const raw = (): Record<string, unknown> => JSON.parse(JSON.stringify(ct1Pins())) as Record<string, unknown>;
 const iv = (r: Record<string, unknown>): Record<string, unknown> => r['inputVerification'] as Record<string, unknown>;
+/** Pins as a reviewed public-chain read: reviewed provenance and a reviewed-chain-read input verification source. */
+const reviewed = (r: Record<string, unknown>): Record<string, unknown> => {
+  r['provenance'] = 'reviewed';
+  (iv(r)['source'] as Record<string, unknown>)['kind'] = 'reviewed-chain-read';
+  return r;
+};
 const addr = (n: number): string => `0x${n.toString(16).padStart(40, '0')}`;
 
 describe('decodeSettlementPins', () => {
@@ -44,7 +50,7 @@ describe('decodeSettlementPins', () => {
     for (const chainId of [1, 8453, 10, 137, 42161, 56, 31338]) {
       expect(codeOf(() => decodeSettlementPins({ ...raw(), chainId }))).toBe('P13_NETWORK_REFUSED');
     }
-    expect(codeOf(() => decodeSettlementPins({ ...raw(), chainId: 11155111, provenance: 'reviewed' }))).toBe('ok');
+    expect(codeOf(() => decodeSettlementPins(reviewed({ ...raw(), chainId: 11155111 })))).toBe('ok');
     for (const chainId of [0, -1, 31337.5, '31337', null, 2 ** 53, Number.NaN]) {
       expect(codeOf(() => decodeSettlementPins({ ...raw(), chainId }))).toBe('P13_MANIFEST_MISMATCH');
     }
@@ -206,9 +212,28 @@ describe('decodeSettlementPins: R1-SEC-11 distinct pinned addresses and mock pro
 
   it('mock-fixture provenance is only valid on the local test chain 31337', () => {
     expect(codeOf(() => decodeSettlementPins({ ...raw(), chainId: 11155111 }))).toBe('P13_MANIFEST_MISMATCH');
-    expect(codeOf(() => decodeSettlementPins({ ...raw(), chainId: 11155111, provenance: 'reviewed' }))).toBe('ok');
+    expect(codeOf(() => decodeSettlementPins(reviewed({ ...raw(), chainId: 11155111 })))).toBe('ok');
     expect(codeOf(() => decodeSettlementPins({ ...raw(), provenance: 'reviewed' }))).toBe('ok');
     expect(codeOf(() => decodeSettlementPins(raw()))).toBe('ok');
+  });
+});
+
+describe('inputVerification.source.kind follows the same chain rule as provenance', () => {
+  const withSource = (chainId: number, kind: string, provenance: string): Record<string, unknown> => {
+    const r = raw();
+    r['chainId'] = chainId;
+    r['provenance'] = provenance;
+    (iv(r)['source'] as Record<string, unknown>)['kind'] = kind;
+    return r;
+  };
+  it('accepts fhevm-mock-fixture only on chain 31337', () => {
+    expect(codeOf(() => decodeSettlementPins(withSource(31337, 'fhevm-mock-fixture', 'fhevm-mock-fixture')))).toBe('ok');
+    expect(codeOf(() => decodeSettlementPins(withSource(31337, 'fhevm-mock-fixture', 'reviewed')))).toBe('ok');
+    expect(codeOf(() => decodeSettlementPins(withSource(11155111, 'fhevm-mock-fixture', 'reviewed')))).toBe('P13_MANIFEST_MISMATCH');
+  });
+  it('accepts reviewed-chain-read on both chains', () => {
+    expect(codeOf(() => decodeSettlementPins(withSource(31337, 'reviewed-chain-read', 'reviewed')))).toBe('ok');
+    expect(codeOf(() => decodeSettlementPins(withSource(11155111, 'reviewed-chain-read', 'reviewed')))).toBe('ok');
   });
 });
 
@@ -221,7 +246,7 @@ describe('settlementPinsDigest', () => {
     expect(settlementPinsDigest(decodeSettlementPins(ct1Pins(0, { executor: false })))).not.toBe(base);
     expect(settlementPinsDigest(decodeSettlementPins(ct1Pins(0, { inputVerification: false })))).not.toBe(base);
     const variants: ((r: Record<string, unknown>) => void)[] = [
-      (r) => ((r['chainId'] = 11155111), (r['provenance'] = 'reviewed')),
+      (r) => ((r['chainId'] = 11155111), reviewed(r)),
       (r) => (r['router'] = addr(7)),
       (r) => (r['token'] = addr(7)),
       (r) => (r['announcer'] = addr(7)),

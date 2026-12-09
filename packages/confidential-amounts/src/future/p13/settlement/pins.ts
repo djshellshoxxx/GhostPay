@@ -34,7 +34,7 @@ function oneOf<T extends string>(value: unknown, allowed: readonly T[]): T {
   return hit;
 }
 
-function decodeInputVerification(value: unknown): InputVerificationPins | null {
+function decodeInputVerification(value: unknown, chainId: number): InputVerificationPins | null {
   if (value === null) return null;
   const r = ownRecord(value, ['domain', 'signers', 'threshold', 'source'], [], BAD);
   const d = ownRecord(r['domain'], ['name', 'version', 'chainId', 'verifyingContract'], [], BAD);
@@ -49,8 +49,11 @@ function decodeInputVerification(value: unknown): InputVerificationPins | null {
   check(signers.length >= 1 && new Set(signers).size === signers.length, BAD, 'signers must be 1..16 distinct addresses');
   const threshold = intIn(r['threshold'], 1, signers.length, BAD);
   const s = ownRecord(r['source'], ['kind', 'blockNumber'], [], BAD);
+  const kind = oneOf(s['kind'], SOURCE_KINDS);
+  // Like provenance, a mock-fixture source describes the local fhEVM mock and never a reviewed read of a public chain.
+  check(kind !== 'fhevm-mock-fixture' || chainId === MOCK_CHAIN_ID, BAD, 'mock fixture pins are only valid on the local test chain');
   const source = Object.freeze({
-    kind: oneOf(s['kind'], SOURCE_KINDS),
+    kind,
     blockNumber: intIn(s['blockNumber'], 0, Number.MAX_SAFE_INTEGER, BAD),
   });
   return Object.freeze({ domain, signers: Object.freeze(signers), threshold, source });
@@ -60,7 +63,7 @@ function decodeInputVerification(value: unknown): InputVerificationPins | null {
  * Strict decoder for the reviewed pin set. Returns a frozen deep copy.
  * @throws {P13Error} `P13_NETWORK_REFUSED` for a chain the CT-1 backend does not allow; `P13_MANIFEST_MISMATCH` for
  * anything malformed (unknown or missing keys, bad or zero addresses, any two pinned addresses equal, bad threshold,
- * mock-fixture provenance outside chain 31337).
+ * mock-fixture provenance or input-verification source outside chain 31337).
  */
 export function decodeSettlementPins(value: unknown): SettlementPinsV1 {
   const r = ownRecord(
@@ -78,7 +81,7 @@ export function decodeSettlementPins(value: unknown): SettlementPinsV1 {
   const feeRecipient = nonzeroAddress(r['feeRecipient']);
   const executor = optionalAddress(r['executor']);
   const acl = optionalAddress(r['acl']);
-  const inputVerification = decodeInputVerification(r['inputVerification']);
+  const inputVerification = decodeInputVerification(r['inputVerification'], chainId);
   // Every pinned identity is a different contract or key: a coincidence would let one address play two pinned roles.
   const pinned = [router, token, announcer, feeRecipient];
   for (const optional of [executor, acl]) if (optional !== null) pinned.push(optional);

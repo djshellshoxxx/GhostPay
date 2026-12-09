@@ -473,7 +473,10 @@ describe('lockPayerStatement', () => {
 
   it('refuses a handle minted for another chain than the pins', () => {
     const p = ct1Payment('seller-pays-1e6');
-    expect(codeOf(() => lock('seller-pays-1e6', 1, { pins: { ...ct1Pins(0), chainId: 11155111, provenance: 'reviewed' }, amountHandle: p.amountHandle }))).toBe('P13_RECORD_INVALID');
+    const base = ct1Pins(0);
+    const iv = base.inputVerification as NonNullable<typeof base.inputVerification>;
+    const pins = { ...base, chainId: 11155111, provenance: 'reviewed' as const, inputVerification: { ...iv, source: { ...iv.source, kind: 'reviewed-chain-read' as const } } };
+    expect(codeOf(() => lock('seller-pays-1e6', 1, { pins, amountHandle: p.amountHandle }))).toBe('P13_RECORD_INVALID');
   });
 
   it('refuses a bad rng: wrong size, all-zero nonce, non-bytes', () => {

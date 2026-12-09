@@ -71,6 +71,8 @@ describe('lockPayerStatement validates before drawing randomness', () => {
     ['input proof that does not parse (R1-SEC-13)', { inputProof: new Uint8Array([9, 9, 9]) }],
     ['input proof for another handle (R1-SEC-13)', { inputProof: hexBytes(ct1Payment('second-payer').inputProof) }],
     ['input proof over the size bound', { inputProof: new Uint8Array(5000) }],
+    ['re-prototyped BigInt64Array input proof', { inputProof: Object.setPrototypeOf(new BigInt64Array(40), Uint8Array.prototype) as Uint8Array }],
+    ['re-prototyped Float64Array input proof carrying the real bytes', { inputProof: Object.setPrototypeOf(Float64Array.from(hexBytes(p.inputProof)), Uint8Array.prototype) as Uint8Array }],
   ];
   it('refuses fee terms the protocol cannot enforce with no rng call (R1-SEC-08)', () => {
     const calls: number[] = [];

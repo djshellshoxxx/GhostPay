@@ -12,11 +12,12 @@ import { digestOf, type Digest } from '../asset.js';
 import { check } from '../errors.js';
 import { SecretAmount } from '../secret.js';
 import { intIn, matchString } from '../strict.js';
+import { copyUint8 } from './bytes.js';
 import { ownRecord } from './own-record.js';
 import { isSecretInstance, revealSecret } from './secret-read.js';
 import { MAX_UINT256 } from '../units.js';
 import { assertFeeEnforceable, decodeFeeTerms, grossForAmount, responsibilityFor, splitTransferred } from './fee-terms.js';
-import { intrinsicByteLength, parseInputProof } from './input-proof.js';
+import { parseInputProof } from './input-proof.js';
 import { decodeSettlementPins, settlementPinsDigest } from './pins.js';
 import {
   LIMITS,
@@ -103,8 +104,7 @@ function uint64be(v: bigint): Uint8Array {
  */
 export function amountCommitment(label: 'gross' | 'net' | 'fee', value: SecretAmount, blinding: Uint8Array): Digest {
   check(COMMITMENT_LABELS.includes(label), 'P13_INTERNAL', 'unknown commitment label');
-  check(blinding instanceof Uint8Array && blinding.length === BLINDING_BYTES, 'P13_INTERNAL', 'blinding must be 32 bytes');
-  const b = new Uint8Array(blinding);
+  const b = copyUint8(blinding, BLINDING_BYTES, BLINDING_BYTES, 'P13_INTERNAL');
   return revealSecret(value, (v) => {
     check(v >= 0n && v <= UINT64_MAX, 'P13_AMOUNT_RANGE', 'amount outside the supported range');
     const prefix = stringToBytes(COMMITMENT_DOMAIN);
@@ -261,12 +261,8 @@ export function decodeAuthorizedAmounts(value: unknown): AuthorizedAmounts {
     check(isSecretInstance(v), BAD, 'expected a secret amount');
     return v;
   };
-  const opening = (v: unknown): Uint8Array => {
-    check(v instanceof Uint8Array, BAD, 'expected opening bytes');
-    // The intrinsic getter reads the internal length slot, so a hostile subclass cannot vary it.
-    check(intrinsicByteLength(v) === BLINDING_BYTES, BAD, 'opening must be 32 bytes');
-    return new Uint8Array(v);
-  };
+  // Intrinsic read: only a genuine 32-byte Uint8Array is copied, whatever its prototype or `length` claims.
+  const opening = (v: unknown): Uint8Array => copyUint8(v, BLINDING_BYTES, BLINDING_BYTES, BAD);
   return Object.freeze({
     gross: amount(r['gross']),
     net: amount(r['net']),
@@ -296,17 +292,17 @@ export function verifyCommitments(s: PayerSettlementStatementV1, amounts: Author
 }
 
 function freshWord(rng: (n: number) => Uint8Array): Uint8Array {
-  const out: unknown = rng(BLINDING_BYTES);
-  check(out instanceof Uint8Array && out.length === BLINDING_BYTES, 'P13_INTERNAL', 'rng returned an invalid draw');
-  return new Uint8Array(out);
+  return copyUint8(rng(BLINDING_BYTES), BLINDING_BYTES, BLINDING_BYTES, 'P13_INTERNAL');
 }
 
 /**
  * Builds, validates and freezes the payer statement; the only place gross, net and fee are derived. Returns the
  * statement, its digest and the authorized amounts with their commitment openings (sealed payer-device data).
- * @throws {P13Error} `P13_FEE_UNSUPPORTED` (terms or policy), `P13_STALE` (deadline), `P13_MANIFEST_MISMATCH` or
- * `P13_NETWORK_REFUSED` (pins), `P13_AMOUNT_RANGE`, `P13_RECORD_INVALID` for every other malformed field, `P13_INTERNAL`
- * for a bad rng.
+ * @throws {P13Error} `P13_FEE_UNSUPPORTED` (terms enforceability or fee responsibility against the policy),
+ * `P13_STALE` (deadline), `P13_MANIFEST_MISMATCH` or `P13_NETWORK_REFUSED` (pins), `P13_AMOUNT_RANGE`,
+ * `P13_RECORD_INVALID` for every other malformed field including an input proof that is not a genuine Uint8Array, is
+ * oversize, or fails the lock-time `parseInputProof` (layout, handle, signatures), `P13_INTERNAL` for a bad rng (missing,
+ * wrong-size or non-Uint8Array draw, a zero draw, or a repeated draw).
  */
 export function lockPayerStatement(input: LockPayerStatementInput): {
   readonly statement: PayerSettlementStatementV1;
@@ -318,11 +314,8 @@ export function lockPayerStatement(input: LockPayerStatementInput): {
   const feeTerms = enforceableFeeTerms(i.feeTerms);
   check(feeTerms.responsibility === responsibilityFor(i.feePolicy), 'P13_FEE_UNSUPPORTED', 'fee responsibility does not match the fee policy');
   check(i.amount instanceof SecretAmount, BAD, 'amount must be a SecretAmount');
-  check(i.inputProof instanceof Uint8Array, BAD, 'input proof must be bytes');
-  // The intrinsic length is read before copying, so an oversize or length-lying subclass is never duplicated.
-  const proofLength = intrinsicByteLength(i.inputProof);
-  check(proofLength >= 1 && proofLength <= LIMITS.inputProofBytes, BAD, 'input proof size out of range');
-  const proof = new Uint8Array(i.inputProof);
+  // The intrinsic length is bounded before copying, so an oversize, length-lying or re-prototyped array is never duplicated.
+  const proof = copyUint8(i.inputProof, 1, LIMITS.inputProofBytes, BAD);
   // The proof must parse and carry exactly the authorized handle, so a statement that can never bind is not locked.
   parseInputProof(proof, { chainId: pins.chainId, amountHandle: i.amountHandle });
   const expiresAt = intIn(i.invoiceExpiresAt, 1, Number.MAX_SAFE_INTEGER, BAD);
@@ -370,10 +363,12 @@ export function lockPayerStatement(input: LockPayerStatementInput): {
   const placeholder = `sha256:${'00'.repeat(32)}`;
   build(`0x${'01'.repeat(32)}`, { gross: placeholder, net: placeholder, fee: placeholder });
   const nonce = freshWord(i.rng);
-  check(nonce.some((b) => b !== 0), 'P13_INTERNAL', 'rng returned an all-zero nonce');
   const openings = Object.freeze({ gross: freshWord(i.rng), net: freshWord(i.rng), fee: freshWord(i.rng) });
-  // A repeated draw would make a blinding equal to the nonce or to another blinding, revealing an opening.
-  const draws = [nonce, openings.gross, openings.net, openings.fee].map((d) => bytesToHex(d));
+  // An all-zero draw is a broken or stubbed CSPRNG; a repeated one would make a blinding equal the nonce or another
+  // blinding, revealing an opening. Either way nothing is built from it.
+  const drawn = [nonce, openings.gross, openings.net, openings.fee];
+  check(drawn.every((d) => d.some((b) => b !== 0)), 'P13_INTERNAL', 'rng returned a zero draw');
+  const draws = drawn.map((d) => bytesToHex(d));
   check(new Set(draws).size === draws.length, 'P13_INTERNAL', 'rng repeated a draw');
   const statement = build(bytesToHex(nonce), {
     gross: amountCommitment('gross', amounts.gross, openings.gross),
@@ -406,10 +401,7 @@ export function checkCalldataBinding(s: PayerSettlementStatementV1, tx: unknown,
   check(to === st.router && chainId === st.chainId, 'P13_MANIFEST_MISMATCH', 'transaction does not target the pinned router and chain');
   check(from === st.payer, BAD, 'transaction sender is not the payer');
   check(value === st.value, BAD, 'transaction value differs from the statement');
-  check(proofBytes instanceof Uint8Array, BAD, 'input proof must be bytes');
-  const proofLength = intrinsicByteLength(proofBytes);
-  check(proofLength >= 1 && proofLength <= LIMITS.inputProofBytes, BAD, 'input proof size out of range');
-  const proof = new Uint8Array(proofBytes);
+  const proof = copyUint8(proofBytes, 1, LIMITS.inputProofBytes, BAD);
   check(sha256Digest(proof) === st.inputProofDigest, BAD, 'input proof differs from the statement');
   check(input.length <= 2 + 2 * LIMITS.calldataBytes, BAD, 'calldata too large');
   const expected = encodeFunctionData({

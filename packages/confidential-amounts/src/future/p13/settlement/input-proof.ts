@@ -8,6 +8,7 @@
 import { hashTypedData, recoverAddress } from 'viem';
 import { check } from '../errors.js';
 import { dataArray, intIn, matchString } from '../strict.js';
+import { copyUint8, intrinsicUint8Length } from './bytes.js';
 import { ownRecord } from './own-record.js';
 import { LIMITS } from './model.js';
 import type { SettlementPinsV1, Word } from './model.js';
@@ -38,22 +39,6 @@ const EUINT64_TYPE_BYTE = 5;
 /** Handle version byte. */
 const HANDLE_VERSION = 0;
 
-const TYPED_ARRAY_PROTO: object = Object.getPrototypeOf(Uint8Array.prototype) as object;
-
-/**
- * Length of a `Uint8Array` read from its internal slot (the intrinsic `%TypedArray%.prototype.length` getter), so a
- * subclass or own-property `length` cannot report a different size than the bytes a copy would duplicate. Returns `-1`
- * for a value that is not a genuine typed array (for example `Object.create(Uint8Array.prototype)`), which no caller
- * accepts. Callers bound the length before copying.
- */
-export function intrinsicByteLength(value: Uint8Array): number {
-  try {
-    return Reflect.get(TYPED_ARRAY_PROTO, 'length', value) as number;
-  } catch {
-    return -1;
-  }
-}
-
 function toHex(bytes: Uint8Array, from: number, to: number): string {
   let out = '0x';
   for (let i = from; i < to; i++) out += (bytes[i] as number).toString(16).padStart(2, '0');
@@ -65,19 +50,18 @@ function bigFrom(bytes: Uint8Array, from: number, to: number): bigint {
 }
 
 /**
- * Parses and validates `inputProof` bytes. The input is copied into an owned buffer before anything is read, so a
- * caller mutating its buffer later cannot change the result. All failures are `P13_RECORD_INVALID` with fixed text.
+ * Parses and validates `inputProof` bytes. Only a genuine Uint8Array is accepted: its intrinsic length is read and
+ * bounded first (an oversize array is never duplicated), then the bytes are copied into an owned buffer before any byte
+ * is inspected, so a caller mutating its buffer later cannot change the result. All failures are `P13_RECORD_INVALID`
+ * with fixed text.
  */
 export function parseInputProof(bytes: unknown, expect: { chainId: number; amountHandle: Word }): ParsedInputProof {
   const e = ownRecord(expect, ['chainId', 'amountHandle'], [], CODE);
   const chainId = intIn(e['chainId'], 1, Number.MAX_SAFE_INTEGER, CODE);
   const amountHandle = matchString(e['amountHandle'], WORD_RE, CODE);
-  check(bytes instanceof Uint8Array, CODE, 'input proof must be bytes');
-  // Bound the intrinsic length before copying: an oversize array is never duplicated, and a typed-array copy reads
-  // internal slots only (no getters), so a hostile subclass cannot vary between reads.
-  const length = intrinsicByteLength(bytes);
+  const length = intrinsicUint8Length(bytes);
   check(length >= 1 && length <= LIMITS.inputProofBytes, CODE, 'input proof length out of range');
-  const buf = new Uint8Array(bytes);
+  const buf = copyUint8(bytes, 1, LIMITS.inputProofBytes, CODE);
   const h = buf[0] as number;
   check(h === CT1_HANDLE_COUNT, CODE, 'unsupported handle count');
   check(buf.length >= 2, CODE, 'input proof truncated');
