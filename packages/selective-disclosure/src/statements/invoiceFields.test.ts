@@ -7,9 +7,11 @@ import { invoiceDigest, parseStrictJson, type Invoice } from '@ghostpay/invoice-
 import { CURVE_ORDER, canonicalBytes, parseHex, toHex } from '../encoding.js';
 import { createVerifier } from '../verify.js';
 import { SelectiveDisclosureError, ENVELOPE_SCHEMA, type HexString, type StatementContext } from '../types.js';
-import { NOW, pubHex, sampleInvoice, secretKey, seededRng } from '../testutil/invoice.testutil.js';
+import { SecretBox } from '@ghostpay/secret-box';
+import { NOW, pubHex, sampleInvoice, secretBox, secretKey, seededRng } from '../testutil/invoice.testutil.js';
 import {
-  createInvoiceFieldAttestation,
+  checkInvoiceCommitment,
+  createInvoiceFieldAttestationWithRng as createInvoiceFieldAttestation,
   fieldDigest,
   invoiceFieldLeaves,
   invoiceFieldsStatement as stmt,
@@ -18,9 +20,9 @@ import {
   type CreatedAttestation,
 } from './invoiceFields.js';
 
-const ISSUER = secretKey(21);
-const HOLDER = secretKey(22);
-const OTHER = secretKey(23);
+const ISSUER = secretBox(21);
+const HOLDER = secretBox(22);
+const OTHER = secretBox(23);
 const ISSUER_PUB = pubHex(21);
 const HOLDER_PUB = pubHex(22);
 const OTHER_PUB = pubHex(23);
@@ -96,11 +98,67 @@ describe('invoiceFieldLeaves', () => {
   });
 });
 
+describe('invoice commitment (P12F-004)', () => {
+  it('never puts the unsalted invoice digest in a presentation, even with all but one field disclosed', () => {
+    const inv = sampleInvoice();
+    const c = make('a', inv);
+    const digestHex = toHex(invoiceDigest(inv)).slice(2);
+    const paths = c.openings.map((o) => o.path);
+    // Every leaf but one is disclosed: with the raw digest signed in, the verifier could enumerate the hidden
+    // leaf's value against it. Only the salted commitment may appear.
+    const text = present(c, paths.slice(0, Math.min(paths.length - 1, 64)));
+    expect(text.toLowerCase()).not.toContain(digestHex);
+    expect(JSON.stringify(c.attestation).toLowerCase()).not.toContain(digestHex);
+    expect(c.attestation.payload.invoiceCommitment).not.toBe(toHex(invoiceDigest(inv)));
+  });
+  it('gives two issuances of the same invoice unlinkable commitments', () => {
+    const inv = sampleInvoice();
+    const a = make('a', inv);
+    const b = make('b', inv);
+    expect(a.invoiceOpening.invoiceDigest).toBe(b.invoiceOpening.invoiceDigest);
+    expect(a.attestation.payload.invoiceCommitment).not.toBe(b.attestation.payload.invoiceCommitment);
+    expect(checkInvoiceCommitment(a.attestation.payload.invoiceCommitment, b.invoiceOpening)).toBe(false);
+  });
+  it('rejects malformed or mismatching openings', () => {
+    const c = make('a');
+    const com = c.attestation.payload.invoiceCommitment;
+    const o = c.invoiceOpening;
+    expect(checkInvoiceCommitment(com, o)).toBe(true);
+    expect(checkInvoiceCommitment(com.toUpperCase(), o)).toBe(false);
+    expect(checkInvoiceCommitment('0x00', o)).toBe(false);
+    expect(checkInvoiceCommitment(com, null)).toBe(false);
+    expect(checkInvoiceCommitment(com, { ...o, extra: 1 })).toBe(false);
+    expect(checkInvoiceCommitment(com, { salt: '0x00', invoiceDigest: o.invoiceDigest })).toBe(false);
+    expect(checkInvoiceCommitment(com, { salt: o.salt, invoiceDigest: `0x${'44'.repeat(32)}` })).toBe(false);
+    expect(checkInvoiceCommitment(com, { salt: `0x${'55'.repeat(32)}`, invoiceDigest: o.invoiceDigest })).toBe(false);
+  });
+  it('returns false, never throws, when reading the opening throws (R1-03)', () => {
+    const com = make('a').attestation.payload.invoiceCommitment;
+    const getter = Object.defineProperty({ invoiceDigest: `0x${'44'.repeat(32)}` }, 'salt', {
+      enumerable: true,
+      get() {
+        throw new Error('boom');
+      },
+    });
+    const proxy = new Proxy(
+      {},
+      {
+        ownKeys() {
+          throw new Error('boom');
+        },
+      },
+    );
+    expect(checkInvoiceCommitment(com, getter)).toBe(false);
+    expect(checkInvoiceCommitment(com, proxy)).toBe(false);
+  });
+});
+
 describe('end to end', () => {
   it('create -> present -> check is valid and matches invoice-schema digest', () => {
     const inv = sampleInvoice();
     const c = make('a', inv);
-    expect(c.attestation.payload.invoiceDigest).toBe(toHex(invoiceDigest(inv)));
+    expect(c.invoiceOpening.invoiceDigest).toBe(toHex(invoiceDigest(inv)));
+    expect(checkInvoiceCommitment(c.attestation.payload.invoiceCommitment, c.invoiceOpening)).toBe(true);
     expect(c.attestation.payload.issuerPublicKey).toBe(ISSUER_PUB);
     const text = present(c, SELECT);
     const env = parseStrictJson(text) as Body;
@@ -119,7 +177,7 @@ describe('end to end', () => {
       statement: 'ghostpay.sd.invoice-fields',
       issuerPublicKey: ISSUER_PUB,
       holderPublicKey: HOLDER_PUB,
-      invoiceDigest: toHex(invoiceDigest(inv)),
+      invoiceCommitment: c.attestation.payload.invoiceCommitment,
       fields: [
         { path: 'chainId', value: 8453 },
         { path: 'fiat.currency', value: 'USD' },
@@ -136,6 +194,7 @@ describe('end to end', () => {
     expect(stmt.notEstablished).toEqual([
       'invoice-paid',
       'invoice-valid-or-unexpired',
+      'invoice-correspondence',
       'real-world-identity',
       'undisclosed-field-values',
       'absence-of-other-fields',
@@ -249,7 +308,7 @@ describe('check: failure reasons', () => {
       mutated((b) => (b['attestation'].payload.statement = 'ghostpay.sd.key-possession')),
       mutated((b) => (b['attestation'].payload.version = 2)),
       mutated((b) => (b['attestation'].payload.issuerPublicKey = b['attestation'].payload.issuerPublicKey.toUpperCase())),
-      mutated((b) => (b['attestation'].payload.invoiceDigest = '0x00')),
+      mutated((b) => (b['attestation'].payload.invoiceCommitment = '0x00')),
       mutated((b) => (b['attestation'].signature = '0x00')),
       mutated((b) => (b['holderSignature'] = '0x00')),
       mutated((b) => (b['attestation'].payload.issuedAt = b['attestation'].payload.expiresAt)),
@@ -324,7 +383,7 @@ describe('check: failure reasons', () => {
 
   it('SIGNATURE_INVALID: payload edits break issuer signature', () => {
     expect(reason(mutated((b) => (b['attestation'].payload.expiresAt += 1)))).toBe('SIGNATURE_INVALID');
-    expect(reason(mutated((b) => (b['attestation'].payload.invoiceDigest = `0x${'33'.repeat(32)}`)))).toBe('SIGNATURE_INVALID');
+    expect(reason(mutated((b) => (b['attestation'].payload.invoiceCommitment = `0x${'33'.repeat(32)}`)))).toBe('SIGNATURE_INVALID');
     expect(reason(mutated((b) => (b['attestation'].payload.holderPublicKey = OTHER_PUB)))).toBe('SIGNATURE_INVALID');
     expect(reason(mutated((b) => (b['attestation'].payload.fieldDigests[0] = `0x${'00'.repeat(32)}`)))).toBe('SIGNATURE_INVALID');
   });
@@ -449,7 +508,7 @@ describe('present: input errors', () => {
   };
   it('wrong holder secret -> BAD_SECRET; invalid secret -> BAD_SECRET', () => {
     expect(code(() => present(c, ['chainId'], CTX, OTHER))).toBe('BAD_SECRET');
-    expect(code(() => present(c, ['chainId'], CTX, new Uint8Array(32)))).toBe('BAD_SECRET');
+    expect(code(() => present(c, ['chainId'], CTX, SecretBox.copyOf(new Uint8Array(32))))).toBe('BAD_SECRET');
   });
   it('unknown path, empty, duplicate, >64 select -> BAD_INPUT', () => {
     expect(code(() => present(c, ['nope']))).toBe('BAD_INPUT');
@@ -462,7 +521,7 @@ describe('present: input errors', () => {
     expect(
       code(() =>
         createInvoiceFieldAttestation({
-          issuerSecret: new Uint8Array(32),
+          issuerSecret: SecretBox.copyOf(new Uint8Array(32)),
           holderPublicKey: HOLDER_PUB,
           invoice: sampleInvoice(),
           issuedAt: NOW,
@@ -503,8 +562,8 @@ describe('leakage', () => {
     expect(text).not.toContain('Consulting');
     expect(text).not.toContain('Thanks! Ref #42');
     expect(text).not.toContain('Café');
-    expect(text).not.toContain(bytesHex(ISSUER));
-    expect(text).not.toContain(bytesHex(HOLDER));
+    expect(text).not.toContain(bytesHex(secretKey(21)));
+    expect(text).not.toContain(bytesHex(secretKey(22)));
   });
 });
 
