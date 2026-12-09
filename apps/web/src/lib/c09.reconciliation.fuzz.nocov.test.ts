@@ -314,13 +314,18 @@ describe('C09 110,000-case reconciliation & history fuzz campaign', () => {
         fc.anything({ maxDepth: 1 }),
         fc.string({ maxLength: 40 }),
         (spendHex, viewHex, matchObj, query) => {
-          if (spendHex.length === 0 || viewHex.length === 0) {
+          if (
+            spendHex.length === 0 ||
+            spendHex.includes('|') ||
+            viewHex.length === 0 ||
+            viewHex.includes('|')
+          ) {
             expect(() => checkpointKeyId(spendHex, viewHex)).toThrow(TypeError);
           } else {
             const keyId = checkpointKeyId(spendHex, viewHex);
             expect(keyId).toMatch(/^[0-9a-f]{64}$/);
           }
-          if (typeof matchObj !== 'string' || matchObj.length === 0) {
+          if (typeof matchObj !== 'string' || matchObj.length === 0 || matchObj.includes('|')) {
             expect(() => checkpointKeyId(matchObj as string, '03bb')).toThrow(TypeError);
           }
 
