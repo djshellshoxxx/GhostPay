@@ -61,7 +61,7 @@ published, and no funds were used. GhostPay makes no anonymity or unlinkability 
 |---|---|---|---|
 | DORM-1 | Low | GhostID offline-reviewer copy (14 `ghostId.review.*` messages × 4 locales, `apps/web/locales/*.json:2385-2398`) shipped in the lean Pages bundle, unrendered | Fixed by lean-only catalog strip; scan regression |
 | DORM-2 | Low | Lean Pages build accepted stopped-product activation flags from `apps/web/.env*` files (`build-pages.sh` clears only the process env) | Fixed by lean build refusal; unit and real-build regression |
-| RET-1 | Gap (partial), **closed** | `address-reuse-warnings`: no render assertion for `DestinationReuseNotice`, and Sweep mounts it at `apps/web/src/views/Sweep.tsx:477` untested | Closed in this PR with test code only (see below). The row is now verified. |
+| RET-1 | Gap (partial), **closed** | `address-reuse-warnings`: no render assertion for `DestinationReuseNotice`, and Sweep mounts it at `apps/web/src/views/Sweep.tsx:478` untested | Closed in this PR with test code only (see below). The row is now verified. |
 | RET-2 | Gap (partial) | `tor-compatibility-truthful-network-disclosure`: Tor Browser acceptance never run; copy and no-silent-downgrade are tested only | Scoped follow-up |
 | RET-3 | Gap (partial) | `encrypted-backups`: lean has no encrypted tag-vault (labels) export; `BackupPanel`/`TagArchive` are full-only (`apps/web/src/App.tsx:26`, rejected by `localBuildProfile.mjs`), while lean Scan writes tags | Scoped follow-up; owner decision (also reported in draft #815 as G1) |
 
@@ -84,7 +84,7 @@ only Node 20 APIs.
 - `apps/web/src/components/DestinationReuseNotice.test.tsx` (3 tests) asserts that every advisory renders its own
   warning text in a polite live region. It goes red when the repeat-sweep text is swapped.
 - `apps/web/src/views/Sweep.test.tsx` adds "renders the address-reuse warning for a destination this tab already swept
-  to, for this or another seller profile". It goes red when the notice is unmounted at `Sweep.tsx:477`.
+  to, for this or another seller profile". It goes red when the notice is unmounted at `Sweep.tsx:478`.
 - The Pay-side render stays covered by the component test and `flows.spec.ts`. No source change.
 - `address-reuse-warnings` is now **verified**: 24 verified and 2 partial in total.
 

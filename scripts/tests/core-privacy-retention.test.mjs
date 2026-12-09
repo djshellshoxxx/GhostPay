@@ -3,13 +3,13 @@
 // the schema rules each fail; the real manifest passes the static check.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import {
-  REQUIRED_IDS, checkManifest, hasTitleLiteral, judgeTitles, playwrightTestPassed, playwrightReportResults, vitestReportResults, runnerFor, safeRepoPath, titleMatcher, verifyCorePrivacyRetention,
+  REQUIRED_IDS, checkManifest, findOverclaims, hasTitleLiteral, judgeTitles, playwrightTestPassed, playwrightReportResults, vitestReportResults, runnerFor, safeRepoPath, titleMatcher, verifyCorePrivacyRetention,
 } from '../release/verify-core-privacy-retention.mjs';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
@@ -151,6 +151,9 @@ test('schema: format, status, phrase quoted from AGENTS.md, unknown fields, runn
     assert.match(check({ ...manifest(), extra: 1 }, root).problems.join(), /unknown field extra/);
     assert.match(check(swap({ status: 'done' }), root).problems.join(), /status must be one of/);
     assert.match(check(swap({ agentsPhrase: 'anonymous payments' }), root).problems.join(), /not quoted from AGENTS\.md/);
+    // A fragment that is a substring of any AGENTS.md text names no mechanism.
+    assert.match(check(swap({ agentsPhrase: 'a' }), root).problems.join(), /agentsPhrase is too short/);
+    assert.match(check(swap({ agentsPhrase: '  s  ' }), root).problems.join(), /agentsPhrase is too short/);
     assert.match(check(swap({ owner: 'x' }), root).problems.join(), /unknown field owner/);
     assert.match(check(swap({ id: 'Masking_Row' }), root).problems.join(), /kebab-case/);
     assert.match(check(swap({ browserSpecs: [{ file: 'apps/web/src/lib/core.test.ts', title: 'keeps the core mechanism' }] }), root).problems.join(), /browser spec must be apps\/web\/e2e/);
@@ -162,6 +165,94 @@ test('schema: format, status, phrase quoted from AGENTS.md, unknown fields, runn
     assert.match(checkManifest([], root, AGENTS).problems.join(), /not an object/);
     assert.match(checkManifest({ ...manifest(), mechanisms: {} }, root, AGENTS).problems.join(), /not a list/);
   });
+});
+
+test('NEGATIVE over-claim wording: anonymity, unlinkability, untraceable and audit claims fail; each negated limit passes', () => {
+  const positive = [
+    'Provides anonymity for all payments.', 'Payments are untraceable.', 'Sends are unlinkable. Not audited.', 'Payments are untraceable and unlinkability is achieved.',
+    'Offers full anonymity and fully private payments.', 'This design is audited.', 'No anonymity claim, but payments are fully private.', 'It is not audited, but payments are unlinkable.',
+    'Anonymity is guaranteed.', 'Not anonymous in general; however payments are untraceable.', 'Payments are not traceable and unlinkability is achieved.',
+    'Payments are not only unlinkable but anonymous.', 'GhostPay guarantees privacy.', 'Sender and receiver stay undetectable.', 'Completely private transfers.',
+    'No anonymity claim.\nPayments are unlinkable.', 'Unlinkable. No anonymity claim.',
+  ];
+  const negated = [
+    'No anonymity claim.', 'It makes no anonymity or unlinkability claim.', 'Not an anonymity guarantee.', 'Does not provide anonymity or unlinkability.', 'GhostPay is not audited.',
+    'Has not been audited.', 'Not anonymous.', 'There is no anonymity, unlinkability or audit claim.', 'Does not prove the payer stays anonymous.',
+    'No anonymity or unlinkability claim (see docs/user/privacy-limits.md).', 'Neither anonymity nor unlinkability is claimed.', 'It never offers unlinkability.',
+    'Reduces address reuse only. No anonymity claim. Not audited.', 'It has not yet been audited.', 'Not yet independently audited.',
+  ];
+  for (const text of positive) assert.ok(findOverclaims(text).length >= 1, `must flag: ${text}`);
+  for (const text of negated) assert.deepEqual(findOverclaims(text), [], `must pass: ${text}`);
+  assert.deepEqual(findOverclaims(undefined), []);
+  withRepo((root) => {
+    const swap = (extra) => manifest(REQUIRED_IDS.map((id) => (id === 'masking' ? row(id, extra) : row(id))));
+    for (const text of positive) {
+      assert.match(check(swap({ limits: text }), root).problems.join('\n'), /masking: limits uses an anonymity or audit claim/, text);
+      assert.match(check(swap({ status: 'partial', gap: text, followUp: 'separate core work' }), root).problems.join('\n'), /masking: gap uses an anonymity or audit claim/, text);
+      assert.match(check(swap({ status: 'partial', gap: 'g', followUp: text }), root).problems.join('\n'), /masking: followUp uses an anonymity or audit claim/, text);
+      assert.match(check({ ...manifest(), review: text }, root).problems.join('\n'), /manifest review uses an anonymity or audit claim/, text);
+    }
+    for (const text of negated) {
+      assert.deepEqual(check(swap({ limits: text }), root).problems, [], text);
+      assert.deepEqual(check({ ...manifest(), review: text }, root).problems, [], text);
+    }
+    // A negation in one field never exempts a claim in another.
+    assert.match(check(swap({ limits: 'No anonymity claim.', status: 'partial', gap: 'Payments are unlinkable.', followUp: 'separate core work' }), root).problems.join('\n'), /masking: gap uses/);
+  });
+});
+
+test('the real manifest review, limits, gaps and the prose of CORE_PRIVACY_RETENTION.md carry no un-negated anonymity or audit claim', () => {
+  const m = JSON.parse(readFileSync(MANIFEST, 'utf8'));
+  assert.deepEqual(findOverclaims(m.review), []);
+  for (const r of m.mechanisms) for (const field of ['limits', 'gap', 'followUp']) assert.deepEqual(findOverclaims(r[field]), [], `${r.id} ${field}`);
+  // The matrix rows quote cited test titles and file names verbatim ("two audited call sites"); the prose around them is the claim surface.
+  const md = readFileSync(join(ROOT, 'docs', 'privacy', 'CORE_PRIVACY_RETENTION.md'), 'utf8');
+  assert.deepEqual(findOverclaims(md.split('\n').filter((l) => !l.startsWith('|')).join('\n')), []);
+  for (const f of readdirSync(join(ROOT, 'docs', 'privacy')).filter((n) => n.endsWith('.md'))) {
+    const prose = readFileSync(join(ROOT, 'docs', 'privacy', f), 'utf8').split('\n').filter((l) => !l.startsWith('|')).join('\n');
+    assert.deepEqual(findOverclaims(prose), [], f);
+  }
+});
+
+test('NEGATIVE stopped-product citation: a cited test, browser spec or user doc of a stopped product fails like a source does', () => {
+  withRepo((root) => {
+    const files = {
+      'packages/ux-links/src/tip.test.ts': "it('computes model with exact goal math', () => {});\n",
+      'packages/ux-links/src/tip.sparse.test.ts': "it('keeps sparse presets', () => {});\n",
+      'packages/ux-links/src/amount.test.ts': "it('parses exact amounts', () => {});\n",
+      'apps/web/src/features/future/ghostid/OfflineProfileReview.test.tsx': "it('reviews a profile offline', () => {});\n",
+      'apps/web/e2e/pos-terminal.spec.ts': "test('terminal opens', async () => {});\n",
+      'examples/pos-terminal/README.md': '# terminal\n',
+      'docs/user/ghost-store/guide.md': '# store\n',
+    };
+    for (const [rel, text] of Object.entries(files)) {
+      mkdirSync(join(root, ...rel.split('/').slice(0, -1)), { recursive: true });
+      writeFileSync(join(root, ...rel.split('/')), text);
+    }
+    const swap = (extra) => manifest(REQUIRED_IDS.map((id) => (id === 'masking' ? row(id, extra) : row(id))));
+    const cases = [
+      [{ tests: [{ file: 'packages/ux-links/src/tip.test.ts', title: 'computes model with exact goal math' }] }, /masking tests\[0\]: .*stopped-product module \(F01 GhostTips\).*tip\.test\.ts/],
+      [{ tests: [{ file: 'packages/ux-links/src/tip.sparse.test.ts', title: 'keeps sparse presets' }] }, /masking tests\[0\]: .*stopped-product module \(F01 GhostTips\)/],
+      [{ tests: [{ file: 'apps/web/src/features/future/ghostid/OfflineProfileReview.test.tsx', title: 'reviews a profile offline' }] }, /masking tests\[0\]: .*stopped-product module \(F08 GhostID\)/],
+      [{ browserSpecs: [{ file: 'apps/web/e2e/pos-terminal.spec.ts', title: 'terminal opens' }] }, /masking browserSpecs\[0\]: .*stopped-product module \(F09 GhostPOS\)/],
+      [{ userDocs: ['examples/pos-terminal/README.md'] }, /masking userDocs\[0\]: .*stopped-product module \(F09 GhostPOS\)/],
+      [{ userDocs: ['docs/user/ghost-store/guide.md'] }, /masking userDocs\[0\]: .*stopped-product module \(F02 GhostStore\)/],
+    ];
+    for (const [extra, expected] of cases) assert.match(check(swap(extra), root).problems.join('\n'), expected, JSON.stringify(extra));
+    // A core test next to the stopped module is not flagged.
+    assert.deepEqual(check(swap({ tests: [{ file: 'packages/ux-links/src/amount.test.ts', title: 'parses exact amounts' }] }), root).problems, []);
+  });
+});
+
+test('the real manifest cites every protected mechanism the owner clause names, including minimal metadata, secure invoice exchange and ordinary private QR', () => {
+  const agents = readFileSync(join(ROOT, 'AGENTS.md'), 'utf8');
+  const m = JSON.parse(readFileSync(MANIFEST, 'utf8'));
+  for (const phrase of ['minimal metadata', 'secure invoice exchange', 'ordinary private QR']) {
+    assert.ok(agents.includes(phrase), `AGENTS.md no longer says ${phrase}`);
+    const rows = m.mechanisms.filter((r) => r.agentsPhrase === phrase);
+    assert.equal(rows.length, 1, phrase);
+    assert.ok(REQUIRED_IDS.includes(rows[0].id), `${phrase}: ${rows[0].id} is not a required id`);
+  }
 });
 
 test('title helpers: exact literals, it.each templates, runners and safe paths', () => {
@@ -205,7 +296,7 @@ test('the real manifest passes the static gate and covers every required id', ()
 test('CLI: exit 0 on the real manifest, 1 on a broken one, 2 on bad usage', () => {
   const ok = spawnSync(process.execPath, [CLI], { encoding: 'utf8' });
   assert.equal(ok.status, 0, ok.stderr);
-  assert.match(ok.stdout, /Core privacy retention verified \(static\): 26 mechanisms/);
+  assert.match(ok.stdout, /Core privacy retention verified \(static\): 29 mechanisms \(27 verified, 2 partial, 0 gap\)/);
   withRepo((root) => {
     const path = join(root, 'm.json');
     writeFileSync(path, JSON.stringify(manifest(REQUIRED_IDS.slice(1).map((id) => row(id)))));

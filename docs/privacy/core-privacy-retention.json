@@ -1,8 +1,8 @@
 {
   "format": "ghostpay-core-privacy-retention/1",
   "clause": "AGENTS.md: Owner clarification — mandatory shared-core privacy preservation (2026-11-25)",
-  "baseSha": "0934ea094cb1db90293b74d2d1e9d9324e09a883",
-  "reviewed": "2026-12-02",
+  "baseSha": "79389d42ad60d58017e002f5ce031f0ebdddaf4c",
+  "reviewed": "2026-12-09",
   "review": "AI-assisted source review and test runs. Not an audit. No anonymity or unlinkability claim.",
   "profile": "lean (apps/web/src/AppLean.tsx, GitHub Pages build); browser specs run with GHOSTPAY_LOCAL_BUILD_PROFILE=lean",
   "mechanisms": [
@@ -49,7 +49,7 @@
         "docs/user/privacy-limits.md"
       ],
       "evidence": "(cd packages/core-crypto && npx vitest run src/properties.test.ts src/negative.test.ts --coverage=false) && (cd apps/web && npx vitest run src/lib/scannerCore.test.ts src/lib/scanClient.test.ts --coverage=false)",
-      "limits": "Run results: core-crypto properties 4 passed, negative 26 passed; web scannerCore 18 passed, scanClient 94 passed. Proves one-time address derivation, local view-tag/address matching in the scanner Worker and that only the viewing key and public spending key go to the Worker. Does not prove the payer, amount, token, timing or announcement stay private on chain; GhostPay reduces address reuse only. RPC providers still see log queries (disclosed separately). Browser spec was not run by this worker."
+      "limits": "Run results: core-crypto properties 4 passed, negative 26 passed; web scannerCore 18 passed, scanClient 94 passed. Proves one-time address derivation, local view-tag/address matching in the scanner Worker and that only the viewing key and public spending key go to the Worker. Does not prove the payer, amount, token, timing or announcement stay private on chain; GhostPay reduces address reuse only. RPC providers still see log queries (disclosed separately). Browser spec passed in the lean Playwright run on the recovered tree (--run=e2e, 2026-12-09)."
     },
     {
       "id": "spend-view-key-separation",
@@ -91,7 +91,7 @@
         "docs/user/session-security.md"
       ],
       "evidence": "(cd packages/core-crypto && npx vitest run src/negative.test.ts src/viewing-key-boundary.test.ts --coverage=false) && (cd apps/web && npx vitest run src/lib/session.test.ts --coverage=false)",
-      "limits": "Run results: web session.test 28 passed; core-crypto negative 26 passed, viewing-key-boundary 1 passed. Proves spending, viewing and signing scalars are distinct, secrets sit in boxes with public-only exposure, and scanning uses the viewing key plus public spending key only. The boundary test pins a documented caveat: the viewing key plus ONE exported one-time key recovers the spending key, so exporting a single payment key to anyone who also holds the viewing key is not safe. Spending key is still held in browser memory while a session is loaded. Browser spec was not run by this worker."
+      "limits": "Run results: web session.test 28 passed; core-crypto negative 26 passed, viewing-key-boundary 1 passed. Proves spending, viewing and signing scalars are distinct, secrets sit in boxes with public-only exposure, and scanning uses the viewing key plus public spending key only. The boundary test pins a documented caveat: the viewing key plus ONE exported one-time key recovers the spending key, so exporting a single payment key to anyone who also holds the viewing key is not safe. Spending key is still held in browser memory while a session is loaded. Browser spec passed in the lean Playwright run on the recovered tree (--run=e2e, 2026-12-09)."
     },
     {
       "id": "address-reuse-warnings",
@@ -133,7 +133,7 @@
         "docs/user/review-and-pay-an-invoice.md"
       ],
       "evidence": "(cd apps/web && npx vitest run src/lib/destinationReuse.test.ts src/components/DestinationReuseNotice.test.tsx src/views/Sweep.test.tsx --coverage=false)",
-      "limits": "Run result: destinationReuse.test 6 passed. Warnings are advisory and compare only local, tab-scoped fingerprints; they cannot see reuse by other devices or browsers or on-chain history. Component DestinationReuseNotice has no unit render test (apps/web/src/components/DestinationReuseNotice.tsx); the Pay-side render is asserted only by the browser spec, and the Sweep-side render (Sweep.tsx:477) has no render assertion, only the lib logic for repeat-sweep. Browser spec was not run by this worker. Update 2026-12-02: render tests added for every advisory (DestinationReuseNotice.test.tsx) and for the lean Sweep form (Sweep.test.tsx; red when the notice is unmounted at Sweep.tsx:477). History is tab-scoped sessionStorage: a new tab or browser does not remember earlier destinations, and nothing detects reuse on-chain."
+      "limits": "Run result: destinationReuse.test 6 passed. Warnings are advisory and compare only local, tab-scoped fingerprints; they cannot see reuse by other devices or browsers or on-chain history. Component DestinationReuseNotice has no unit render test (apps/web/src/components/DestinationReuseNotice.tsx); the Pay-side render is asserted only by the browser spec, and the Sweep-side render (Sweep.tsx:478) has no render assertion, only the lib logic for repeat-sweep. Browser spec passed in the lean Playwright run on the recovered tree (--run=e2e, 2026-12-09). Update 2026-12-02: render tests added for every advisory (DestinationReuseNotice.test.tsx) and for the lean Sweep form (Sweep.test.tsx; red when the notice is unmounted at Sweep.tsx:478). History is tab-scoped sessionStorage: a new tab or browser does not remember earlier destinations, and nothing detects reuse on-chain."
     },
     {
       "id": "encrypted-invoices",
@@ -176,7 +176,7 @@
         "docs/user/review-and-pay-an-invoice.md"
       ],
       "evidence": "(cd packages/invoice-schema && npx vitest run src/envelope.test.ts src/passphrase.test.ts --coverage=false) && (cd apps/web && npx vitest run src/lib/invoiceCreate.test.ts --coverage=false)",
-      "limits": "Run results: envelope.test 33 passed, passphrase.test 26 passed, invoiceCreate.test 12 passed. Proves private line items and memo are not readable in the link fragment, the passphrase mode opens only with the passphrase, and errors do not distinguish tampering from a wrong passphrase. The key-in-link mode protects only from someone who lacks the full link: anyone holding the link can read it. Signer, chain, amount policy and payment destination stay in the clear by design. Browser spec was not run by this worker."
+      "limits": "Run results: envelope.test 33 passed, passphrase.test 26 passed, invoiceCreate.test 12 passed. Proves private line items and memo are not readable in the link fragment, the passphrase mode opens only with the passphrase, and errors do not distinguish tampering from a wrong passphrase. The key-in-link mode protects only from someone who lacks the full link: anyone holding the link can read it. Signer, chain, amount policy and payment destination stay in the clear by design. Browser spec passed in the lean Playwright run on the recovered tree (--run=e2e, 2026-12-09)."
     },
     {
       "id": "encrypted-storage-history",
@@ -224,7 +224,7 @@
         "docs/user/privacy-limits.md"
       ],
       "evidence": "(cd apps/web && npx vitest run src/lib/keyVault.test.ts src/lib/tags.test.ts src/lib/reconciliationVault.test.ts --coverage=false)",
-      "limits": "Run results: keyVault.test 24 passed, tags.test 16 passed, reconciliationVault.test 28 passed. Proves the seller key vault, payment labels (tags) and the reconciliation ledger reach IndexedDB only as ciphertext and fail closed on tampering or wrong scope. Does not prove protection against malware, a compromised browser profile or a weak passphrase, and plaintext is in memory while unlocked. The encrypted tag-vault archive/export UI is omitted in lean (AppLean.test.tsx \"omits tag archive in lean Seller keys while retaining its key backup flow\"); backup coverage belongs to the separate backups/recovery mechanism, not this row. Browser specs were not run by this worker."
+      "limits": "Run results: keyVault.test 24 passed, tags.test 16 passed, reconciliationVault.test 28 passed. Proves the seller key vault, payment labels (tags) and the reconciliation ledger reach IndexedDB only as ciphertext and fail closed on tampering or wrong scope. Does not prove protection against malware, a compromised browser profile or a weak passphrase, and plaintext is in memory while unlocked. The encrypted tag-vault archive/export UI is omitted in lean (AppLean.test.tsx \"omits tag archive in lean Seller keys while retaining its key backup flow\"); backup coverage belongs to the separate backups/recovery mechanism, not this row. Browser specs passed in the lean Playwright run on the recovered tree (--run=e2e, 2026-12-09)."
     },
     {
       "id": "private-links-qr",
@@ -277,7 +277,146 @@
         "docs/user/privacy-limits.md"
       ],
       "evidence": "(cd apps/web && npx vitest run src/lib/fragment.test.ts src/lib/qr.test.ts src/AppLean.test.tsx --coverage=false)",
-      "limits": "Run results: fragment.test 7 passed, qr.test 12 passed, AppLean.test 15 passed. Proves invoice data lives in the URL fragment (not sent to the host), the fragment is cleared after reading, malformed links are refused, and QR/SVG is rendered locally with no external service. A link or QR is a bearer secret: anyone who sees it sees what it contains, and the link is not hidden from browser history if the fragment-clear setting is off. InvoiceSharing.tsx has no unit test that names it; it is exercised only by the browser specs. Browser specs were not run by this worker."
+      "limits": "Run results: fragment.test 7 passed, qr.test 12 passed, AppLean.test 15 passed. Proves invoice data lives in the URL fragment (not sent to the host), the fragment is cleared after reading, malformed links are refused, and QR/SVG is rendered locally with no external service. A link or QR is a bearer secret: anyone who sees it sees what it contains, and the link is not hidden from browser history if the fragment-clear setting is off. InvoiceSharing.tsx has no unit test that names it; it is exercised only by the browser specs. Browser specs passed in the lean Playwright run on the recovered tree (--run=e2e, 2026-12-09)."
+    },
+    {
+      "id": "minimal-metadata",
+      "agentsPhrase": "minimal metadata",
+      "status": "verified",
+      "sources": [
+        "apps/web/src/lib/invoiceCreate.ts",
+        "apps/web/src/lib/invoiceDraft.ts",
+        "apps/web/src/views/CreateInvoice.tsx"
+      ],
+      "tests": [
+        {
+          "file": "apps/web/src/lib/invoiceCreate.minimal.test.ts",
+          "title": "preserves every required v2 fiat-quote field when omitting identifying text"
+        },
+        {
+          "file": "apps/web/src/lib/invoiceCreate.minimal.test.ts",
+          "title": "allows the fixed token amount on its own and still validates entered prices and quantities"
+        },
+        {
+          "file": "apps/web/src/lib/invoiceDraft.test.ts",
+          "title": "drops the memo and line descriptions of a minimal-metadata draft"
+        },
+        {
+          "file": "apps/web/src/views/CreateInvoice.minimalRevocation.test.tsx",
+          "title": "drops a minimal link and resets the mode on %s"
+        }
+      ],
+      "browserSpecs": [
+        {
+          "file": "apps/web/e2e/invoice-minimization.spec.ts",
+          "title": "export and reopen both formats with their signed metadata choice"
+        }
+      ],
+      "userDocs": [
+        "docs/user/seller-privacy.md",
+        "docs/user/privacy-limits.md"
+      ],
+      "evidence": "(cd apps/web && npx vitest run src/lib/invoiceCreate.minimal.test.ts src/lib/invoiceDraft.test.ts src/views/CreateInvoice.minimalRevocation.test.tsx --coverage=false)",
+      "limits": "Run results: invoiceCreate.minimal.test 10 passed, invoiceDraft.test 30 passed, CreateInvoice.minimalRevocation.test 3 passed. Proves the optional Privacy-minimal invoice choice signs an invoice without line-item descriptions or memo (including a template's merchant name or order number typed there) while every required payment term is kept and still verifies, and that a minimal link is dropped on lock or session change. It is opt-in and off by default. The signer key, seller stealth meta-address, chain, token, amount policy, fiat total, expiry and gas-buffer terms stay in the clear for anyone holding the link, and reusing the same keys can link invoices. Announcement metadata on chain (router, view tag, timing, amount) is not minimized by it and is covered by stealth-destinations-local-discovery. The GhostTips tip page is stopped and not part of lean. Browser spec passed in the lean Playwright run on the recovered tree (--run=e2e, 2026-12-09)."
+    },
+    {
+      "id": "secure-invoice-exchange",
+      "agentsPhrase": "secure invoice exchange",
+      "status": "verified",
+      "sources": [
+        "packages/invoice-schema/src/sign.ts",
+        "packages/invoice-schema/src/requestFile.ts",
+        "apps/web/src/lib/invoiceCreate.ts",
+        "apps/web/src/components/PaymentRequestFileInput.tsx",
+        "apps/web/src/views/Pay.tsx"
+      ],
+      "tests": [
+        {
+          "file": "packages/invoice-schema/src/sign.test.ts",
+          "title": "refuses a signing key that does not match invoice.signer"
+        },
+        {
+          "file": "packages/invoice-schema/src/sign.test.ts",
+          "title": "flipping any single signature bit invalidates it"
+        },
+        {
+          "file": "packages/invoice-schema/src/pinnedSigner.test.ts",
+          "title": "an impostor cannot claim the pinned signer while retaining its own signature"
+        },
+        {
+          "file": "packages/invoice-schema/src/requestFile.test.ts",
+          "title": "keeps transport parsing separate from invoice authentication"
+        },
+        {
+          "file": "apps/web/src/lib/invoiceCreate.test.ts",
+          "title": "builds a signed link that parses back with a valid, unpinned signature"
+        },
+        {
+          "file": "apps/web/src/views/Pay.requestFile.test.tsx",
+          "title": "uses the existing passphrase flow without previewing private fields"
+        }
+      ],
+      "browserSpecs": [
+        {
+          "file": "apps/web/e2e/payment-request-file.spec.ts",
+          "title": "a corrupted signed amount remains untrusted and cannot enable payment"
+        },
+        {
+          "file": "apps/web/e2e/payment-request-file.spec.ts",
+          "title": "passphrase request stays closed until the existing unlock flow succeeds"
+        }
+      ],
+      "userDocs": [
+        "docs/user/payment-request-files.md",
+        "docs/user/review-and-pay-an-invoice.md"
+      ],
+      "evidence": "(cd packages/invoice-schema && npx vitest run src/sign.test.ts src/pinnedSigner.test.ts src/requestFile.test.ts --coverage=false) && (cd apps/web && npx vitest run src/lib/invoiceCreate.test.ts src/views/Pay.requestFile.test.tsx --coverage=false)",
+      "limits": "Run results: sign.test 42 passed, pinnedSigner.test 13 passed, requestFile.test 77 passed; web invoiceCreate.test 12 passed, Pay.requestFile.test 23 passed. Proves an invoice is exchanged as a link, QR or request file whose signature is verified before Pay trusts any term, a tampered amount stays untrusted, an optional pinned signer rejects an impostor, and a passphrase-protected request stays closed until the passphrase flow succeeds. A valid signature shows the holder of the signer key committed to those terms; it does not identify a person unless the payer pins the signer out of band, and pinning is optional. The link and the request file carry the same bearer data: anyone who has either can read what is not passphrase-protected and can copy and replay a valid invoice. GhostPay does not upload the invoice: the seller hands the link, QR or file to the payer over a channel of their choosing, and that channel sees whatever is not passphrase-protected. Browser specs passed in the lean Playwright run on the recovered tree (--run=e2e, 2026-12-09)."
+    },
+    {
+      "id": "ordinary-private-qr",
+      "agentsPhrase": "ordinary private QR",
+      "status": "verified",
+      "sources": [
+        "apps/web/src/lib/qr.ts",
+        "apps/web/src/lib/qrKinds.ts",
+        "apps/web/src/components/QrFrame.tsx",
+        "apps/web/src/views/CreateInvoice.tsx"
+      ],
+      "tests": [
+        {
+          "file": "apps/web/src/lib/qr.test.ts",
+          "title": "produces standalone SVG text with only numbers and a fixed path"
+        },
+        {
+          "file": "apps/web/src/lib/qr.test.ts",
+          "title": "is deterministic"
+        },
+        {
+          "file": "apps/web/src/lib/qrKinds.test.ts",
+          "title": "warns about bearer links unless passphrase protected, and picks the frame kind"
+        },
+        {
+          "file": "apps/web/src/components/QrFrame.test.tsx",
+          "title": "keeps the QR quiet zone inside the frame and never colours modules"
+        },
+        {
+          "file": "apps/web/src/privacyInvariants.test.ts",
+          "title": "embeds no fixed third-party origin (RPC, relayer and Esplora URLs are user-supplied at runtime)"
+        }
+      ],
+      "browserSpecs": [
+        {
+          "file": "apps/web/e2e/qr-invoice-image.spec.ts",
+          "title": "reads the QR rendered by Create invoice and rejects damaged images and unsupported QR payloads"
+        }
+      ],
+      "userDocs": [
+        "docs/user/seller-privacy.md",
+        "docs/user/review-and-pay-an-invoice.md"
+      ],
+      "evidence": "(cd apps/web && npx vitest run src/lib/qr.test.ts src/lib/qrKinds.test.ts src/components/QrFrame.test.tsx src/privacyInvariants.test.ts --coverage=false)",
+      "limits": "Run results: qr.test 12 passed, qrKinds.test 25 passed, QrFrame.test 19 passed, privacyInvariants.test 34 passed. Proves the invoice QR is generated in the browser as a standalone SVG path of numbers, from the same signed link and with no external QR service or fixed third-party origin, and that a link carrying its key is framed as a bearer secret. Covers only the ordinary invoice QR of Create invoice and Pay; the GhostPOS terminal and NFC flows are stopped and absent from lean. A QR is a bearer secret like the link: anyone who sees or photographs it sees what it contains, and printing it leaves a paper copy. No dedicated user doc covers QR handling, only the invoice-sharing sections. Browser spec passed in the lean Playwright run on the recovered tree (--run=e2e, 2026-12-09)."
     },
     {
       "id": "masking",
@@ -318,7 +457,7 @@
         "docs/user/privacy-limits.md"
       ],
       "evidence": "(cd apps/web && npx vitest run src/lib/privacyMode.test.tsx src/AppShell.masking.test.tsx src/components/SensitiveContent.test.tsx --coverage=false)",
-      "limits": "Run results: privacyMode.test 20 passed, AppShell.masking.test 7 passed, SensitiveContent.test 2 passed. Proves masked content is removed from the live document, a reveal expires after 30 seconds and on navigation or lock, and an unreadable preference fails closed to masked. It is shoulder-surfing and screen-share protection only; it does not protect against malware, screen recording by the OS, or anything the user reveals. Home and About stay public. PrivacyControls.tsx has no dedicated unit test; it is covered through AppShell.masking.test. Only one AppShell.masking case renders profile=\"lean\"; the shell code path is shared. Browser spec was not run by this worker."
+      "limits": "Run results: privacyMode.test 20 passed, AppShell.masking.test 7 passed, SensitiveContent.test 2 passed. Proves masked content is removed from the live document, a reveal expires after 30 seconds and on navigation or lock, and an unreadable preference fails closed to masked. It is shoulder-surfing and screen-share protection only; it does not protect against malware, screen recording by the OS, or anything the user reveals. Home and About stay public. PrivacyControls.tsx has no dedicated unit test; it is covered through AppShell.masking.test. Only one AppShell.masking case renders profile=\"lean\"; the shell code path is shared. Browser spec passed in the lean Playwright run on the recovered tree (--run=e2e, 2026-12-09)."
     },
     {
       "id": "clipboard-cleanup",
@@ -363,7 +502,7 @@
         "docs/user/privacy-limits.md"
       ],
       "evidence": "(cd apps/web && npx vitest run src/lib/clipboardPrivacy.test.ts src/components/SecretBackup.test.tsx src/components/SensitiveClipboard.test.tsx --coverage=false)",
-      "limits": "Run results: clipboardPrivacy.test 28 passed, SecretBackup.test 18 passed, SensitiveClipboard.test 17 passed. Proves GhostPay clears only what it copied and still matches, never newer content, on delay, Hide or app lock, and tells the user when the browser refuses. Invoice-link cleanup is opt-in (off by default per invoice-link-clipboard spec). It cannot stop clipboard managers, other apps or the OS from reading or keeping a copy before cleanup, and a browser that denies clipboard read leaves the text in place (the warning is shown). Browser specs were not run by this worker."
+      "limits": "Run results: clipboardPrivacy.test 28 passed, SecretBackup.test 18 passed, SensitiveClipboard.test 17 passed. Proves GhostPay clears only what it copied and still matches, never newer content, on delay, Hide or app lock, and tells the user when the browser refuses. Invoice-link cleanup is opt-in (off by default per invoice-link-clipboard spec). It cannot stop clipboard managers, other apps or the OS from reading or keeping a copy before cleanup, and a browser that denies clipboard read leaves the text in place (the warning is shown). Browser specs passed in the lean Playwright run on the recovered tree (--run=e2e, 2026-12-09)."
     },
     {
       "id": "vault-session-isolation",
@@ -414,7 +553,7 @@
         "docs/user/privacy-limits.md"
       ],
       "evidence": "(cd apps/web && npx vitest run src/lib/session.idleLock.test.ts src/lib/keyVault.test.ts src/AppShell.idleClock.test.tsx src/AppLean.test.tsx --coverage=false)",
-      "limits": "Run results: session.idleLock.test 21 passed, keyVault.test 24 passed, AppShell.idleClock.test 70 passed, AppLean.test 15 passed. Proves idle, sleep and clock-rollback locking, wiping of borrowed key copies, step-up for sensitive actions, and that a sole unsaved copy is retained for backup only instead of being wiped. Isolation is within one origin and one browser profile; it does not defend against a compromised page, extensions, malware or someone using an unlocked device. Keys are in JS memory while a session is active. Browser specs were not run by this worker."
+      "limits": "Run results: session.idleLock.test 21 passed, keyVault.test 24 passed, AppShell.idleClock.test 70 passed, AppLean.test 15 passed. Proves idle, sleep and clock-rollback locking, wiping of borrowed key copies, step-up for sensitive actions, and that a sole unsaved copy is retained for backup only instead of being wiped. Isolation is within one origin and one browser profile; it does not defend against a compromised page, extensions, malware or someone using an unlocked device. Keys are in JS memory while a session is active. Browser specs passed in the lean Playwright run on the recovered tree (--run=e2e, 2026-12-09)."
     },
     {
       "id": "retention-controls",
@@ -793,7 +932,7 @@
       ],
       "evidence": "(cd apps/web && npx vitest run src/lib/keystore.test.ts src/lib/session.test.ts src/components/StealthExportArchive.test.tsx --coverage=false)",
       "limits": "Lean offers an encrypted seller-keystore download with verify-the-exact-file, an encrypted payment-key archive and master export. Encrypted at rest with a user passphrase (scrypt + authenticated cipher); a weak passphrase or lost file is not recoverable. The backup-panel lean spec asserts the tag archive is absent, it does not prove an alternative exists.",
-      "gap": "Lean has no encrypted export/import of the local tag vault (client labels and optional scan-history texts): BackupPanel/TagArchive/tagArchive.ts are mounted only by full App.tsx (apps/web/src/App.tsx:26 sellerArchive={<BackupPanel />}; SellerKeys renders props.archive at apps/web/src/views/SellerKeys.tsx:710) and rejected from the lean bundle by apps/web/scripts/localBuildProfile.mjs:121. Lean Scan still writes tags to the vault (apps/web/src/views/Scan.tsx:591-632), so labels are lost if the browser profile is wiped.",
+      "gap": "Lean has no encrypted export/import of the local tag vault (client labels and optional scan-history texts): BackupPanel/TagArchive/tagArchive.ts are mounted only by full App.tsx (apps/web/src/App.tsx:26 sellerArchive={<BackupPanel />}; SellerKeys renders props.archive at apps/web/src/views/SellerKeys.tsx:710) and rejected from the lean bundle by apps/web/scripts/localBuildProfile.mjs:123. Lean Scan still writes tags to the vault (apps/web/src/views/Scan.tsx:591-632), so labels are lost if the browser profile is wiped.",
       "followUp": "Separately scoped core work: add a lean-safe encrypted tag/label backup (or explicitly document that lean tags are non-portable) without importing full-only BackupPanel."
     },
     {

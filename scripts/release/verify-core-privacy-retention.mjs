@@ -5,8 +5,10 @@
 // Checks docs/privacy/core-privacy-retention.json, one row per protected mechanism, against the repository:
 //   static (default, CI): schema; every required mechanism id present once; each row's phrase is quoted from AGENTS.md;
 //     every referenced source, test, browser spec and user doc exists inside the repository; every referenced test or
-//     spec title is a string literal in its file; no source is a stopped-product module; a verified row cites at least
-//     one test or spec and no open gap; a partial or gap row states the gap and a separately scoped follow-up.
+//     spec title is a string literal in its file; no source, test, browser spec or user doc is a stopped-product module;
+//     a verified row cites at least one test or spec and no open gap; a partial or gap row states the gap and a
+//     separately scoped follow-up; no limit, gap, follow-up or review text makes an un-negated anonymity, unlinkability
+//     or audit claim. Static mode is string-level: it proves a cited title literal exists, not that the test runs.
 //   --run (local and release, not CI): also executes every referenced unit test file (vitest per workspace, node:test
 //     for scripts) and every browser spec (Playwright, lean profile, desktop project) and requires each cited title to
 //     have PASSED. Skipped, missing or failed titles are problems: a skip is not a pass.
@@ -34,11 +36,14 @@ export const REQUIRED_IDS = Object.freeze([
   'no-accounts-telemetry-remote-custody', 'pseudonymous-identity-separation-crypto-verification',
   'exact-amount-parsing-integer-bounds', 'chain-validation-network-isolation-evm-scope',
   'local-encryption-session-isolation', 'external-service-disclosure-consent-minimization',
+  'minimal-metadata', 'secure-invoice-exchange', 'ordinary-private-qr',
 ]);
 
 const ROW_KEYS = new Set(['id', 'agentsPhrase', 'status', 'sources', 'tests', 'browserSpecs', 'userDocs', 'evidence', 'limits', 'gap', 'followUp']);
 const TOP_KEYS = new Set(['format', 'clause', 'baseSha', 'reviewed', 'review', 'profile', 'mechanisms']);
 const ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+/** A one-letter phrase is a substring of any AGENTS.md; a phrase must be long enough to name a mechanism. */
+const MIN_PHRASE = 6;
 const UNIT_TEST = /\.test\.(?:[cm]?[jt]sx?)$/;
 const SPEC = /^apps\/web\/e2e\/[A-Za-z0-9._-]+\.spec\.ts$/;
 const NODE_TEST = /^scripts\/.+\.test\.mjs$/;
@@ -176,6 +181,61 @@ export function hasTitleLiteral(text, title) {
   return false;
 }
 
+// Over-claim wording. A term is a claim unless a negation cue (no, not, never, without, ...) governs it in the same
+// clause: walking back from the term, at most MAX_GAP other words may be crossed, and a conjunction or comma is crossed
+// only between two claim terms ("no anonymity or unlinkability claim"). A sentence end, `;`, a newline or a
+// contrast word (but, however, although, ...) starts a new clause, so "No anonymity claim, but payments are fully
+// private" and "Sends are unlinkable. Not audited." still fail.
+const CLAIM_TERMS = String.raw`anonym\w*|unlink\w*|untrac\w*|undetect\w*|unobserv\w*|(?:fully|completely|totally|100%) private|audited|guarantee[sd]? (?:privacy|security|safety)|(?:privacy|security|safety) (?:is |are )?guaranteed`;
+const CLAIM_RE = new RegExp(String.raw`(?<![A-Za-z0-9_])(?:${CLAIM_TERMS})(?![A-Za-z0-9_])`, 'gi');
+const NEGATION_CUES = new Set(['no', 'not', 'never', 'without', 'cannot', "can't", "isn't", "aren't", "doesn't", "don't", "won't", "hasn't", "haven't", 'neither', 'nor', 'nothing', 'none']);
+const CONJUNCTIONS = new Set(['and', 'or', 'nor', ',', '/']);
+const CLAUSE_BREAK = /[.!?](?=\s|$)|[;\n]|\b(?:but|however|although|though|whereas|while|except|unless|instead)\b/gi;
+const MAX_GAP = 6;
+const isClaimWord = (word) => new RegExp(String.raw`^(?:${CLAIM_TERMS}|claims?|guarantees?)$`, 'i').test(word);
+
+/** Returns every anonymity, unlinkability, untraceability or audit claim in `text` that no negation cue governs. */
+export function findOverclaims(text) {
+  const found = [];
+  if (typeof text !== 'string') return found;
+  for (const clause of text.split(CLAUSE_BREAK)) {
+    for (const m of clause.matchAll(CLAIM_RE)) {
+      const before = clause.slice(0, m.index).match(/[A-Za-z0-9%']+|[,/]/g) ?? [];
+      let free = 0;
+      let negated = false;
+      for (let k = before.length - 1; k >= 0 && !negated; k -= 1) {
+        const word = before[k].toLowerCase();
+        if (NEGATION_CUES.has(word)) negated = true;
+        else if (CONJUNCTIONS.has(word)) {
+          if (k > 0 && isClaimWord(before[k - 1])) continue;
+          break;
+        } else if (!isClaimWord(before[k])) {
+          free += 1;
+          if (free > MAX_GAP) break;
+        }
+      }
+      if (!negated) found.push(m[0]);
+    }
+  }
+  return found;
+}
+
+/**
+ * The stopped product a cited repository path belongs to, or undefined. A cited test or spec is attributed to the module
+ * it exercises too (`packages/ux-links/src/tip.sparse.test.ts` -> `tip.ts`), because module patterns name sources.
+ */
+export function stoppedProductForRepoPath(rel) {
+  if (typeof rel !== 'string') return undefined;
+  const webRel = rel.startsWith('apps/web/') ? rel.slice('apps/web/'.length) : `../../${rel}`;
+  const subject = webRel.replace(/^(.*\/[^/.]+)(?:\.[A-Za-z0-9_-]+)*\.(?:test|spec)(\.[cm]?[jt]sx?)$/, '$1$2');
+  return stoppedProductForModule(webRel) ?? (subject === webRel ? undefined : stoppedProductForModule(subject));
+}
+
+function checkNotStopped(rel, at, problems) {
+  const product = stoppedProductForRepoPath(rel);
+  if (product !== undefined) problems.push(`${at}: cited path is a stopped-product module (${product.id} ${product.name}), not shared core: ${rel}`);
+}
+
 /**
  * Returns the vitest workspace (repo-relative dir with a package.json under apps/ or packages/) that owns a test file,
  * 'node' for a node:test script, or undefined when the file has no runner the gate knows.
@@ -229,6 +289,7 @@ function checkTitled(root, list, kind, where, problems, cache) {
     if (Object.keys(entry).some((k) => k !== 'file' && k !== 'title')) problems.push(`${at}: unknown field`);
     if (kind === 'browserSpecs' && !SPEC.test(entry.file)) problems.push(`${at}: browser spec must be apps/web/e2e/<name>.spec.ts: ${entry.file}`);
     if (kind === 'tests' && runnerFor(entry.file) === undefined) problems.push(`${at}: no known test runner for ${entry.file}`);
+    checkNotStopped(entry.file, at, problems);
     const text = checkFile(root, entry.file, at, problems, cache);
     if (text === undefined) return;
     if (!hasTitleLiteral(text, entry.title)) problems.push(`${at}: test title not found in ${entry.file}: ${JSON.stringify(entry.title)}`);
@@ -249,6 +310,8 @@ export function checkManifest(manifest, root, agents) {
   if (manifest.format !== FORMAT) problems.push(`manifest format must be ${FORMAT}`);
   for (const k of Object.keys(manifest)) if (!TOP_KEYS.has(k)) problems.push(`manifest has unknown field ${k}`);
   if (!/^[0-9a-f]{40}$/.test(String(manifest.baseSha))) problems.push('manifest baseSha must be a full commit id');
+  const reviewClaims = findOverclaims(manifest.review);
+  if (reviewClaims.length > 0) problems.push(`manifest review uses an anonymity or audit claim: ${reviewClaims.map((c) => JSON.stringify(c)).join(', ')}`);
   if (!Array.isArray(manifest.mechanisms)) return { problems: [...problems, 'manifest mechanisms is not a list'], rows: 0, counts };
   let agentsText = agents;
   if (agentsText === undefined) {
@@ -272,27 +335,33 @@ export function checkManifest(manifest, root, agents) {
     seen.set(id, row);
     for (const k of Object.keys(row)) if (!ROW_KEYS.has(k)) problems.push(`${where}: unknown field ${k}`);
     if (!nonEmptyString(row.agentsPhrase)) problems.push(`${where}: agentsPhrase is missing`);
+    else if (row.agentsPhrase.trim().length < MIN_PHRASE) problems.push(`${where}: agentsPhrase is too short to identify an AGENTS.md mechanism: ${JSON.stringify(row.agentsPhrase)}`);
     else if (!agentsText.includes(row.agentsPhrase)) problems.push(`${where}: agentsPhrase is not quoted from AGENTS.md: ${JSON.stringify(row.agentsPhrase)}`);
     if (!STATUSES.includes(row.status)) problems.push(`${where}: status must be one of ${STATUSES.join(', ')}`);
     else counts[row.status] += 1;
     if (!Array.isArray(row.sources) || row.sources.length === 0) problems.push(`${where}: sources must be a nonempty list`);
     else {
       row.sources.forEach((src, j) => {
-        checkFile(root, src, `${where} sources[${String(j)}]`, problems, cache);
-        const webRel = typeof src === 'string' && src.startsWith('apps/web/') ? src.slice('apps/web/'.length) : `../../${String(src)}`;
-        const product = stoppedProductForModule(webRel);
-        if (product !== undefined) problems.push(`${where}: source is a stopped-product module (${product.id} ${product.name}), not shared core: ${src}`);
+        const at = `${where} sources[${String(j)}]`;
+        checkFile(root, src, at, problems, cache);
+        checkNotStopped(src, at, problems);
       });
     }
     const tests = checkTitled(root, row.tests, 'tests', where, problems, cache);
     const specs = checkTitled(root, row.browserSpecs, 'browserSpecs', where, problems, cache);
     if (!Array.isArray(row.userDocs)) problems.push(`${where}: userDocs is not a list`);
-    else row.userDocs.forEach((doc, j) => checkFile(root, doc, `${where} userDocs[${String(j)}]`, problems, cache));
+    else {
+      row.userDocs.forEach((doc, j) => {
+        const at = `${where} userDocs[${String(j)}]`;
+        checkFile(root, doc, at, problems, cache);
+        checkNotStopped(doc, at, problems);
+      });
+    }
     if (!nonEmptyString(row.evidence)) problems.push(`${where}: evidence command is missing`);
     if (!nonEmptyString(row.limits)) problems.push(`${where}: honest limits are missing`);
-    if (/\b(?:anonymous|anonymity is guaranteed|unlinkable|fully private|audited)\b/i.test(`${String(row.limits)} ${String(row.gap ?? '')}`)
-        && !/\bno (?:anonymity|unlinkability)\b|\bnot (?:an? )?audit|\bnot audited|\bnot anonymous/i.test(String(row.limits))) {
-      problems.push(`${where}: limits or gap uses an anonymity or audit claim`);
+    for (const field of ['limits', 'gap', 'followUp']) {
+      const claims = findOverclaims(row[field]);
+      if (claims.length > 0) problems.push(`${where}: ${field} uses an anonymity or audit claim: ${claims.map((c) => JSON.stringify(c)).join(', ')}`);
     }
     if (row.status === 'verified') {
       const cited = (Array.isArray(row.tests) ? row.tests.length : 0) + (Array.isArray(row.browserSpecs) ? row.browserSpecs.length : 0);
