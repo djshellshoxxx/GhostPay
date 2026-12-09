@@ -33,7 +33,7 @@ const tree = (html: string): { off: string[]; on: string[] } => ({
 });
 const anchor = '<a target=_blank href=x>';
 
-describe('WEB-7c: a select registered inside a template that has closed does not decide the next select', () => {
+describe('WEB-7d: a select registered inside a template that has closed does not decide the next select', () => {
   // `<template><select></template>` leaves the select registered at template depth 1 (the select died with its template).
   // A second `<select>` at depth 0 must lower that depth: otherwise a `</select>` read inside a template opened in the
   // second select (the tree builder ignores it there) ended the select in the lint, and the `<style>` after it was skipped as
@@ -137,7 +137,7 @@ describe('WEB-9: <noscript> content changes the state the continuation runs with
     expect(tree(html)).toEqual({ off: [], on: ['MISSING_REL'] });
     expect(reasons(html)).toContain('UNMODELLED_CONTENT');
   });
-  it('a <noscript> start tag inside noscript content is reported: each one can be raw text or not on its own', () => {
+  it('WEB-9b: a <noscript> start tag inside noscript content is reported: each one can be raw text or not on its own', () => {
     // The first noscript is ignored inside the select (markup in both readings); the second one, in the template, is raw text
     // when scripting is on, so its `</template>` is text. The two states before and after the first noscript's content agree.
     const html = `<select><noscript><template><noscript></template></noscript></select></template><style></select>${anchor}</style>`;

@@ -34,8 +34,8 @@
  * give the same inputs (mulberry32); nothing is written and nothing is read but the build and parse5. The campaign
  * that found the lane G defects (64 targets, 455 600 cases per seed, 808 lines) is NOT in the repository.
  *
- * Needs `npm run build` first, and parse5 for `anchors` and `states` (hoisted by the workspace install; this package does not
- * declare it, so a missing parse5 is exit 2 and a skip is never a pass). No dependency is added to this package.
+ * Needs `npm run build` first, and parse5 for `anchors` and `states` (an exact-pinned devDependency of this package, 8.0.1,
+ * already in the lockfile through jsdom; a missing parse5 is exit 2 and a skip is never a pass).
  * Exit code: 0 no hit, 1 at least one hit (the first ones are printed), 2 prerequisites missing.
  */
 import { existsSync } from 'node:fs';

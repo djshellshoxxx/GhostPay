@@ -243,7 +243,7 @@ describe('SCAN-2: dedupeLogs and pruneSeen call the intrinsic Set and Map method
     expect(thrown).toBeUndefined();
     expect(results).toEqual([['a', 'b'], ['a', 'b'], 1]);
   });
-  it('pruneSeen drives the Map iterator captured at module load: a later patch of its next (or of the array iterator) changes nothing', () => {
+  it('SCAN-2c: pruneSeen drives the Map iterator captured at module load: a later patch of its next (or of the array iterator) changes nothing', () => {
     // Second review 2026-12-09: `for (const [k, b] of entries)` called the shared %MapIteratorPrototype%.next and, for the
     // destructuring and the drop loop, %ArrayIteratorPrototype%.next; a patch of either made pruneSeen return 0 and keep a stale key.
     const mapIterator = Object.getPrototypeOf(new Map<string, bigint>().entries()) as { next: unknown };
