@@ -3,6 +3,8 @@
  * (DESIGN.md section 3). Not zero knowledge: disclosed values are revealed. Experimental and dormant.
  */
 import { secp256k1 } from '@noble/curves/secp256k1.js';
+import { withScope, type SecretBox } from '@ghostpay/secret-box';
+import { assertNoSecrets, useSecret } from '../secrets.js';
 import { canonicalize, invoiceDigest, validateInvoice, type Invoice, type RandomSource } from '@ghostpay/invoice-schema';
 import {
   canonicalBytes,
@@ -37,6 +39,7 @@ const METHOD = 'salted-commitment+signature' as const;
 const FIELD_TAG = 'GhostPay/sd/invoice-fields/field/v1\0';
 const ATTESTATION_TAG = 'GhostPay/sd/invoice-fields/attestation/v1\0';
 const PRESENTATION_TAG = 'GhostPay/sd/invoice-fields/presentation/v1\0';
+const INVOICE_TAG = 'GhostPay/sd/invoice-fields/invoice/v1\0';
 
 const PATH_RE = /^[a-z][a-zA-Z0-9]{0,31}(?:\.[a-zA-Z][a-zA-Z0-9]{0,31}|\[(?:0|[1-9][0-9]{0,2})\]){0,7}$/;
 const MAX_PATH_CHARS = 128;
@@ -60,7 +63,8 @@ export interface InvoiceFieldAttestationPayload {
   readonly version: 1;
   readonly issuerPublicKey: HexString;
   readonly holderPublicKey: HexString;
-  readonly invoiceDigest: HexString;
+  /** Salted commitment to the invoice signing digest; see {@link invoiceCommitment}. */
+  readonly invoiceCommitment: HexString;
   readonly fieldDigests: readonly HexString[];
   readonly issuedAt: number;
   readonly expiresAt: number;
@@ -145,6 +149,33 @@ export function invoiceFieldLeaves(invoice: Invoice): { path: string; value: Fie
   return out;
 }
 
+/**
+ * sha256(tag || salt32 || invoiceDigest32). The raw invoice digest is never signed into the payload: it is an
+ * unsalted hash of the whole invoice, so a verifier who knows every other field could enumerate a hidden
+ * low-entropy field against it, and anyone holding the invoice could link every presentation to it.
+ */
+export function invoiceCommitment(salt: Uint8Array, digest: Uint8Array): Uint8Array {
+  return taggedSha256(INVOICE_TAG, salt, digest);
+}
+
+/**
+ * Holder-side check of an invoice opening (kept by the holder, disclosed only out of band and only by choice)
+ * against an attestation's `invoiceCommitment`. Returns false for any malformed input, including an object whose
+ * property reads throw (getter or Proxy); it never throws.
+ */
+export function checkInvoiceCommitment(commitment: unknown, opening: unknown): boolean {
+  try {
+    const c = parseHex(commitment, 32);
+    if (c === undefined || !hasExactKeys(opening, ['salt', 'invoiceDigest'])) return false;
+    const salt = parseHex(opening['salt'], 32);
+    const digest = parseHex(opening['invoiceDigest'], 32);
+    if (salt === undefined || digest === undefined) return false;
+    return toHex(invoiceCommitment(salt, digest)) === commitment;
+  } catch {
+    return false;
+  }
+}
+
 /** sha256(tag || salt32 || canonical([path, value])). */
 export function fieldDigest(salt: Uint8Array, path: string, value: FieldValue): Uint8Array {
   return taggedSha256(FIELD_TAG, salt, canonicalBytes([path, value]));
@@ -180,11 +211,11 @@ function randomBytes(rng: RandomSource, n: number): Uint8Array {
 }
 
 export type CreateAttestationParams = {
-  readonly issuerSecret: Uint8Array;
+  /** Issuer key (32 bytes) in a `SecretBox`; read only inside `use()`, not consumed. */
+  readonly issuerSecret: SecretBox;
   readonly holderPublicKey: HexString;
   readonly issuedAt: number;
   readonly expiresAt: number;
-  readonly rng?: RandomSource;
 } & (
   | { readonly invoice: Invoice; readonly invoiceDigest?: undefined; readonly leaves?: undefined }
   | {
@@ -194,13 +225,37 @@ export type CreateAttestationParams = {
     }
 );
 
+/** Opening of `invoiceCommitment`: blinding secret, kept by the holder like the field openings. */
+export interface InvoiceOpening {
+  readonly salt: HexString;
+  readonly invoiceDigest: HexString;
+}
+
 export interface CreatedAttestation {
   readonly attestation: InvoiceFieldAttestation;
   readonly openings: FieldOpening[];
+  readonly invoiceOpening: InvoiceOpening;
 }
 
+/**
+ * INTERNAL test seam, not exported from index.ts: like {@link createInvoiceFieldAttestation} but with a caller
+ * supplied `rng` (salts and decoys). Caller-chosen randomness would let a caller predict or replay salts.
+ */
+export function createInvoiceFieldAttestationWithRng(
+  params: CreateAttestationParams & { readonly rng?: RandomSource },
+): CreatedAttestation {
+  const { rng, ...rest } = params;
+  return issueAttestation(rest, rng ?? globalThis.crypto);
+}
+
+/** Issues an attestation. Randomness is always the platform CSPRNG; an `rng` or `aux` key is `BAD_INPUT`. */
 export function createInvoiceFieldAttestation(params: CreateAttestationParams): CreatedAttestation {
-  const rng: RandomSource = params.rng ?? globalThis.crypto;
+  const raw: unknown = params;
+  if (typeof raw !== 'object' || raw === null || 'rng' in raw || 'aux' in raw) return bad();
+  return issueAttestation(params, globalThis.crypto);
+}
+
+function issueAttestation(params: CreateAttestationParams, rng: RandomSource): CreatedAttestation {
   let leaves: FieldLeaf[];
   let digestBytes: Uint8Array;
   if (params.invoice !== undefined) {
@@ -228,35 +283,47 @@ export function createInvoiceFieldAttestation(params: CreateAttestationParams): 
   if (!(params.issuedAt < params.expiresAt) || params.expiresAt - params.issuedAt > MAX_VALIDITY_SEC) bad();
   if (parsePoint(params.holderPublicKey) === undefined) bad();
 
-  let issuerPub: Uint8Array;
-  try {
-    issuerPub = secp256k1.getPublicKey(params.issuerSecret, true);
-  } catch {
-    return bad('BAD_SECRET');
-  }
+  const issuerPub = useSecret(params.issuerSecret, (k) => {
+    try {
+      return secp256k1.getPublicKey(k, true);
+    } catch {
+      return bad('BAD_SECRET');
+    }
+  });
 
   const openings: FieldOpening[] = [];
   const digests = new Set<string>();
   const salts = new Set<string>();
-  for (const leaf of leaves) {
-    const salt = randomBytes(rng, 32);
-    const saltHex = toHex(salt);
-    if (salts.has(saltHex)) bad('RNG_FAILURE');
-    salts.add(saltHex);
-    const d = toHex(fieldDigest(salt, leaf.path, leaf.value));
-    if (digests.has(d)) bad('RNG_FAILURE');
-    digests.add(d);
-    openings.push({ salt: toHex(salt), path: leaf.path, value: leaf.value });
-  }
-  const total = Math.ceil(leaves.length / 8) * 8;
-  let guard = 0;
-  while (digests.size < total) {
-    if (++guard > 1000) bad('RNG_FAILURE');
-    const decoy = toHex(randomBytes(rng, 32));
-    // A repeated decoy, or one equal to a salt or a field digest, means the RNG is broken: never mask it.
-    if (digests.has(decoy) || salts.has(decoy)) bad('RNG_FAILURE');
-    digests.add(decoy);
-  }
+  let invoiceOpening: InvoiceOpening | undefined;
+  let commitmentHex: HexString | undefined;
+  // Salt/decoy buffers are blinding secrets until disclosed: tracked and wiped on every path.
+  withScope((scope) => {
+    for (const leaf of leaves) {
+      const salt = scope.track(randomBytes(rng, 32));
+      const saltHex = toHex(salt);
+      if (salts.has(saltHex)) bad('RNG_FAILURE');
+      salts.add(saltHex);
+      const d = toHex(fieldDigest(salt, leaf.path, leaf.value));
+      if (digests.has(d)) bad('RNG_FAILURE');
+      digests.add(d);
+      openings.push({ salt: saltHex, path: leaf.path, value: leaf.value });
+    }
+    const total = Math.ceil(leaves.length / 8) * 8;
+    let guard = 0;
+    while (digests.size < total) {
+      if (++guard > 1000) bad('RNG_FAILURE');
+      const decoy = toHex(scope.track(randomBytes(rng, 32)));
+      // A repeated decoy, or one equal to a salt or a field digest, means the RNG is broken: never mask it.
+      if (digests.has(decoy) || salts.has(decoy)) bad('RNG_FAILURE');
+      digests.add(decoy);
+    }
+    const invoiceSalt = scope.track(randomBytes(rng, 32));
+    const invoiceSaltHex = toHex(invoiceSalt);
+    if (salts.has(invoiceSaltHex) || digests.has(invoiceSaltHex)) bad('RNG_FAILURE');
+    commitmentHex = toHex(invoiceCommitment(invoiceSalt, digestBytes));
+    invoiceOpening = { salt: invoiceSaltHex, invoiceDigest: toHex(digestBytes) };
+  });
+  if (invoiceOpening === undefined || commitmentHex === undefined) return bad('RNG_FAILURE');
   const fieldDigests = [...digests].sort(cmp) as HexString[];
 
   const payload: InvoiceFieldAttestationPayload = {
@@ -264,20 +331,23 @@ export function createInvoiceFieldAttestation(params: CreateAttestationParams): 
     version: VERSION,
     issuerPublicKey: toHex(issuerPub),
     holderPublicKey: params.holderPublicKey,
-    invoiceDigest: toHex(digestBytes),
+    invoiceCommitment: commitmentHex,
     fieldDigests,
     issuedAt: params.issuedAt,
     expiresAt: params.expiresAt,
   };
-  const signature = toHex(signCompact(attestationDigest(payload), params.issuerSecret));
-  return { attestation: { payload, signature }, openings };
+  const signature = toHex(useSecret(params.issuerSecret, (k) => signCompact(attestationDigest(payload), k)));
+  const out = { attestation: { payload, signature }, openings, invoiceOpening };
+  assertNoSecrets(out);
+  return out;
 }
 
 export interface PresentParams {
   readonly attestation: InvoiceFieldAttestation;
   readonly openings: readonly FieldOpening[];
   readonly select: readonly string[];
-  readonly holderSecret: Uint8Array;
+  /** Holder key (32 bytes) in a `SecretBox`; read only inside `use()`, not consumed. */
+  readonly holderSecret: SecretBox;
   readonly context: StatementContext;
 }
 
@@ -303,12 +373,13 @@ function presentInner(params: PresentParams): string {
   const issuerPub = parseHex(payload.issuerPublicKey, 33);
   const issuerSig = parseHex(attestation.signature, 64);
   if (issuerPub === undefined || issuerSig === undefined) bad();
-  let derived: Uint8Array;
-  try {
-    derived = secp256k1.getPublicKey(holderSecret, true);
-  } catch {
-    return bad('BAD_SECRET');
-  }
+  const derived = useSecret(holderSecret, (k) => {
+    try {
+      return secp256k1.getPublicKey(k, true);
+    } catch {
+      return bad('BAD_SECRET');
+    }
+  });
   if (holderPub === undefined || toHex(derived) !== payload.holderPublicKey) bad('BAD_SECRET');
 
   // The holder never signs over an attestation whose issuer signature does not verify.
@@ -333,14 +404,16 @@ function presentInner(params: PresentParams): string {
     return h;
   });
   const digest = presentationDigest(attDigest, digests, ctx);
-  const holderSignature = toHex(signCompact(digest, holderSecret));
-  return canonicalize({
+  const holderSignature = toHex(useSecret(holderSecret, (k) => signCompact(digest, k)));
+  const out = {
     schema: ENVELOPE_SCHEMA,
     statement: STATEMENT,
     version: VERSION,
     method: METHOD,
     body: { attestation, disclosures, context: ctx, holderSignature },
-  });
+  };
+  assertNoSecrets(out);
+  return canonicalize(out);
 }
 
 const invalid = (reason: ReasonCode): StatementCheck => ({ ok: false, status: 'invalid', reason });
@@ -380,7 +453,7 @@ function checkInner(body: unknown, expectations: InvoiceFieldsExpectations): Sta
       'version',
       'issuerPublicKey',
       'holderPublicKey',
-      'invoiceDigest',
+      'invoiceCommitment',
       'fieldDigests',
       'issuedAt',
       'expiresAt',
@@ -390,10 +463,10 @@ function checkInner(body: unknown, expectations: InvoiceFieldsExpectations): Sta
   if (p['statement'] !== STATEMENT || p['version'] !== VERSION) return invalid('BODY_SCHEMA');
   const issuerKey = parseHex(p['issuerPublicKey'], 33);
   const holderKey = parseHex(p['holderPublicKey'], 33);
-  const invDigest = parseHex(p['invoiceDigest'], 32);
+  const invCommitment = parseHex(p['invoiceCommitment'], 32);
   const issuerSig = parseHex(att['signature'], 64);
   const holderSig = parseHex(body['holderSignature'], 64);
-  if (!issuerKey || !holderKey || !invDigest || !issuerSig || !holderSig) return invalid('BODY_SCHEMA');
+  if (!issuerKey || !holderKey || !invCommitment || !issuerSig || !holderSig) return invalid('BODY_SCHEMA');
   const issuedAt = p['issuedAt'];
   const expiresAt = p['expiresAt'];
   if (!isSafeUint(issuedAt) || !isSafeUint(expiresAt)) return invalid('BODY_SCHEMA');
@@ -454,7 +527,7 @@ function checkInner(body: unknown, expectations: InvoiceFieldsExpectations): Sta
       statement: STATEMENT,
       issuerPublicKey: p['issuerPublicKey'],
       holderPublicKey: p['holderPublicKey'] as HexString,
-      invoiceDigest: p['invoiceDigest'] as HexString,
+      invoiceCommitment: p['invoiceCommitment'] as HexString,
       fields: disclosures.map((d) => ({ path: d.path, value: d.value })),
     },
   };
@@ -468,6 +541,7 @@ export const invoiceFieldsStatement: StatementModule<typeof STATEMENT> = {
   notEstablished: [
     'invoice-paid',
     'invoice-valid-or-unexpired',
+    'invoice-correspondence',
     'real-world-identity',
     'undisclosed-field-values',
     'absence-of-other-fields',

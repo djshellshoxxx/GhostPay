@@ -69,7 +69,7 @@ function manifestFor(protocolId: P13ProtocolId): unknown {
  * asset bound to the old one is refused. Update only together with a reviewed manifest change.
  */
 export const PINNED_MANIFEST_DIGESTS: Readonly<Record<P13ProtocolId, Digest>> = Object.freeze({
-  'ct1-zama': 'sha256:be131b2fcdfd0b0ad3edd5dea760ba9ca9326f7ae18e21b13f25af0eebd32c9e',
+  'ct1-zama': 'sha256:570c59a0f5ddf7f1911ba603bb826620e860abd992cae5782fcbec7a66da2251',
   'ctm-cleartext': 'sha256:26a91931dfc4c30e5057e9a8f827ecad471e6b5abc02046384e75a6f1c4efef3',
 });
 
