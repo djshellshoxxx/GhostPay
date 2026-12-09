@@ -127,6 +127,11 @@ export interface HopLeg {
    * those transitions and counted by the due-time fee ceiling. Absent when no order was dropped, and on plans stored before it existed.
    */
   readonly maxOrderFee?: bigint;
+  /**
+   * Token balance of `to` read just before the order being signed (a public chain read). Spec 4.4 recovery confirms the leg from
+   * balances only when `to` grew from it by at least `orderAmount` minus the highest fee signed. Absent on plans stored before it existed.
+   */
+  readonly destBalanceBefore?: bigint;
   readonly txHash?: Hex;
 }
 
@@ -163,6 +168,8 @@ export type HopEvent =
     readonly deadlineS: bigint;
     readonly amount: bigint;
     readonly fee: bigint;
+    /** Destination token balance read before the source balance (see `HopLeg.destBalanceBefore`). */
+    readonly destBalance: bigint;
   }
   | { readonly type: 'submitted'; readonly leg: number; readonly txHash: Hex }
   | { readonly type: 'confirmed'; readonly leg: number; readonly nowMs: number }

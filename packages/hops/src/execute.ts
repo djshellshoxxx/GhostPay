@@ -88,6 +88,9 @@ export async function runHopLeg(plan: HopPlan, legIndex: number, deps: HopDeps):
   if (leg.relayerId === DIRECT_RELAYER_ID) throw new HopError('DIRECT_UNSUPPORTED', 'direct submission is not implemented');
   if (!(await deps.signWithSession.authorize(leg))) return cur;
 
+  // Destination first: an older order landing between the two reads then shows as an empty source (refused below),
+  // never as destination growth on top of this snapshot.
+  const destBalance = await deps.chain.tokenBalance(plan.token, leg.to);
   const balance = await deps.chain.tokenBalance(plan.token, leg.from);
   if (balance <= 0n) throw new HopError('AMOUNT_TOO_SMALL', 'nothing to sweep');
   const quote = checkedQuote(
@@ -103,7 +106,7 @@ export async function runHopLeg(plan: HopPlan, legIndex: number, deps: HopDeps):
   const nonce = randomUint256(deps.rng);
   const deadlineS = BigInt(Math.floor(now1 / 1000) + DEADLINE_WINDOW_S);
   // Persist before sign.
-  cur = await commit(reduce(cur, { type: 'beginSigning', leg: legIndex, nonce, deadlineS, amount: balance, fee: quote.fee }), deps);
+  cur = await commit(reduce(cur, { type: 'beginSigning', leg: legIndex, nonce, deadlineS, amount: balance, fee: quote.fee, destBalance }), deps);
 
   const order = {
     token: plan.token,
@@ -144,12 +147,26 @@ export async function runHopLeg(plan: HopPlan, legIndex: number, deps: HopDeps):
 }
 
 /**
+ * Spec 4.4 balance evidence that an earlier order for this leg landed under another nonce (two signed orders, the first
+ * judged dead too early): the source is empty and the destination grew, since the snapshot taken before the last order was
+ * signed, by at least what any order signed for this leg delivers (`orderAmount` minus {@link highestFee}). A destination that
+ * already held funds (external address) or a source emptied elsewhere is therefore not taken for a landed sweep. Legs stored
+ * without `orderAmount` or `destBalanceBefore` carry no evidence: false.
+ */
+async function landedElsewhere(token: Address, leg: HopLeg, deps: HopDeps): Promise<boolean> {
+  const { orderAmount, destBalanceBefore } = leg;
+  if (orderAmount === undefined || destBalanceBefore === undefined) return false;
+  if ((await deps.chain.tokenBalance(token, leg.from)) !== 0n) return false;
+  return (await deps.chain.tokenBalance(token, leg.to)) - destBalanceBefore >= orderAmount - highestFee(leg);
+}
+
+/**
  * Crash recovery for a leg left in `signing` or `submitted`.
  *
  * @remarks Reads `nonceUsed(owner, nonce)` (reveals the address to the RPC; the UI flags this).
  * Used nonce: `confirmed`. Unused and still inside the deadline: unchanged (the signed order may still land).
- * Unused and past the order deadline: reads the source and destination token balances (spec 4.4); source empty and
- * destination funded means an earlier order for this leg landed, so `confirmed`; otherwise back to `due`.
+ * Unused and past the order deadline: reads the source and destination token balances (spec 4.4); `confirmed` only on
+ * the evidence of {@link landedElsewhere}, otherwise back to `due` (no evidence: the leg is left for the user to check).
  *
  * @param plan Plan.
  * @param legIndex Leg.
@@ -167,9 +184,7 @@ export async function resumeLeg(plan: HopPlan, legIndex: number, deps: HopDeps):
     return commit(reduce(plan, { type: 'confirmed', leg: legIndex, nowMs: now }), deps);
   }
   if (BigInt(Math.floor(now / 1000)) > leg.deadlineS) {
-    // Spec 4.4: also read the destination balance. An earlier order for this leg may have landed under another nonce
-    // (two signed orders, the first judged dead too early): the source is empty and the one-use destination holds funds.
-    const landed = (await deps.chain.tokenBalance(plan.token, leg.from)) === 0n && (await deps.chain.tokenBalance(plan.token, leg.to)) > 0n;
+    const landed = await landedElsewhere(plan.token, leg, deps);
     return commit(reduce(plan, landed ? { type: 'confirmed', leg: legIndex, nowMs: now } : { type: 'revertToDue', leg: legIndex }), deps);
   }
   return plan;

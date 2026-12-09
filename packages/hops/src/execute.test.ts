@@ -1,3 +1,4 @@
+import { getAddress } from 'viem/utils';
 import { describe, expect, it } from 'vitest';
 import { resumeLeg, resumePlan, runHopLeg } from './execute.js';
 import { isComplete } from './machine.js';
@@ -157,7 +158,12 @@ describe('runHopLeg', () => {
     const { env, plan } = await makePlan({ hops: 1 });
     env.balances.set(plan.source, 1_000_000_123n); // balance moved since planning
     env.nowMs = plan.legs[0]?.dueAtMs ?? 0;
-    await runHopLeg(plan, 0, env.deps());
+    const reads: string[] = [];
+    const chain = { ...env.chain, tokenBalance: (t: HopLeg['to'], owner: HopLeg['to']) => { reads.push(owner); return env.chain.tokenBalance(t, owner); } };
+    const out = await runHopLeg(plan, 0, env.deps({ chain }));
+    // Destination snapshot is read before the source balance (an order landing in between cannot count as destination growth).
+    expect(reads).toEqual([plan.legs[0]?.to, plan.source]);
+    expect(out.legs[0]?.destBalanceBefore).toBe(0n);
     const o = env.submissions[0]?.body.order;
     expect(o?.amount).toBe('1000000123');
     expect(BigInt(o?.deadline ?? 0)).toBe(BigInt(Math.floor(env.nowMs / 1000) + 900));
@@ -321,10 +327,60 @@ describe('crash injection and resume (HOP-REQ-8)', () => {
     const b = await mk('rec-b');
     b.env.balances.set(b.l0.to, 1n);
     expect((await resumeLeg(b.stored, 0, b.env.deps())).legs[0]?.state).toBe('due');
+    // Destination grew by a full order but the source still holds funds -> due.
+    const f = await mk('rec-f');
+    f.env.balances.set(f.l0.to, 995_000_000n);
+    expect((await resumeLeg(f.stored, 0, f.env.deps())).legs[0]?.state).toBe('due');
     // Both empty -> due (nothing landed here).
     const c = await mk('rec-c');
     c.env.balances.set(c.l0.from, 0n);
     expect((await resumeLeg(c.stored, 0, c.env.deps())).legs[0]?.state).toBe('due');
+    // Source emptied elsewhere, destination grew by less than orderAmount - highest fee signed -> due.
+    const d = await mk('rec-d');
+    expect(d.l0).toMatchObject({ orderAmount: 1_000_000_000n, orderFee: 5_000_000n, destBalanceBefore: 0n });
+    d.env.balances.set(d.l0.from, 0n);
+    d.env.balances.set(d.l0.to, 994_999_999n);
+    expect((await resumeLeg(d.stored, 0, d.env.deps())).legs[0]?.state).toBe('due');
+    // Stored before the destination snapshot or order amount existed: no evidence, never confirmed by balances -> due.
+    const e = await mk('rec-e');
+    e.env.balances.set(e.l0.from, 0n);
+    e.env.balances.set(e.l0.to, 995_000_000n);
+    for (const k of ['destBalanceBefore', 'orderAmount'] as const) {
+      const legacy: HopPlan = { ...e.stored, legs: e.stored.legs.map((l, i) => (i === 0 ? Object.fromEntries(Object.entries(l).filter(([x]) => x !== k)) as unknown as HopLeg : l)) };
+      expect((await resumeLeg(legacy, 0, e.env.deps())).legs[0]?.state).toBe('due');
+    }
+  });
+
+  it('spec 4.4 reconcile needs destination balance evidence: an external destination that already held funds is not taken for a landed sweep', async () => {
+    const ext = getAddress('0x00000000000000000000000000000000000e0e01');
+    const mk = async (seed: string) => {
+      const { env, plan } = await makePlan({ hops: 1, finalDestination: { kind: 'external', address: ext } }, 1_000_000_000n, seed);
+      env.fund(TOKEN, ext, 2_000_000_000n);
+      env.nowMs = plan.legs[0]?.dueAtMs ?? 0;
+      env.failSubmit = true;
+      await expect(runHopLeg(plan, 0, env.deps())).rejects.toThrow('relayer down');
+      env.failSubmit = false;
+      const stored = (await env.store.load(plan.id)) as HopPlan;
+      env.nowMs += 901_000;
+      return { env, stored, order: env.submissions[0]?.body as SweepSubmission };
+    };
+    // Source swept elsewhere, destination unchanged (but funded): no confirm, the plan is not complete.
+    const a = await mk('ext-a');
+    expect(a.stored.legs[0]).toMatchObject({ to: ext, destBalanceBefore: 2_000_000_000n });
+    a.env.balances.set(a.stored.legs[0]?.from ?? '', 0n);
+    const ra = await resumeLeg(a.stored, 0, a.env.deps());
+    expect(ra.legs[0]?.state).toBe('due');
+    expect(isComplete(ra)).toBe(false);
+    // The order does land on top of the existing funds: confirmed.
+    const b = await mk('ext-b');
+    const wall = b.env.nowMs;
+    b.env.nowMs -= 901_000;
+    await b.env.relayer.submit('a', b.order);
+    b.env.nowMs = wall;
+    b.env.usedNonces.clear(); // as if landed under another nonce: only the balances tell
+    const rb = await resumeLeg(b.stored, 0, b.env.deps());
+    expect(rb.legs[0]?.state).toBe('confirmed');
+    expect(isComplete(rb)).toBe(true);
   });
 
   it('resume edge cases: untouched legs, unknown id, missing nonce, bad index', async () => {

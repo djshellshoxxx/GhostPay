@@ -648,7 +648,7 @@ describe.skipIf(!available)('hops e2e on anvil: real GhostPaySweepRelayer, mock 
     const submitCalls = rig.submitCalls;
     const zeroized = sc.env.zeroized.length;
     expect(await codeOf(runHopLeg(sc.plan, 0, sc.deps()))).toBe('ILLEGAL_TRANSITION');
-    expect(() => reduce(sc.plan, { type: 'beginSigning', leg: 0, nonce: 5n, deadlineS: 5n, amount: 100n, fee: 1n })).toThrow(/illegal/);
+    expect(() => reduce(sc.plan, { type: 'beginSigning', leg: 0, nonce: 5n, deadlineS: 5n, amount: 100n, fee: 1n, destBalance: 0n })).toThrow(/illegal/);
     expect(await resumeLeg(sc.plan, 0, sc.deps())).toBe(sc.plan);
     expect(rig.submitCalls).toBe(submitCalls);
     expect(sc.env.zeroized).toHaveLength(zeroized);
