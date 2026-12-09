@@ -8,6 +8,7 @@ export default defineConfig({
     alias: {
       '@ghostpay/core-crypto': here('../core-crypto/src/index.ts'),
       '@ghostpay/invoice-schema': here('../invoice-schema/src/index.ts'),
+      '@ghostpay/secret-box': here('../secret-box/src/index.ts'),
     },
   },
   test: {
