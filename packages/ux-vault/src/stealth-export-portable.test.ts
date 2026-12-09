@@ -27,10 +27,10 @@ vi.mock('@ghostpay/chain-adapters', async (importOriginal) => {
 });
 vi.mock('@ghostpay/core-crypto', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@ghostpay/core-crypto')>();
-  return { ...actual, secretScalarFromBytes: vi.fn(actual.secretScalarFromBytes) };
+  return { ...actual, secretScalarFromBytes: vi.fn(actual.secretScalarFromBytes), unsafeRevealSecret: vi.fn(actual.unsafeRevealSecret) };
 });
 
-const { secretScalarFromBytes: realScalar } = await vi.importActual<typeof import('@ghostpay/core-crypto')>('@ghostpay/core-crypto');
+const { secretScalarFromBytes: realScalar, unsafeRevealSecret: unsafeRevealSecretReal } = await vi.importActual<typeof import('@ghostpay/core-crypto')>('@ghostpay/core-crypto');
 
 interface VectorAnnouncement {
   readonly id: string;
@@ -171,6 +171,7 @@ function syntheticPayment(over: Partial<{ chainId: number; blockNumber: string; 
 const scrypt = vi.mocked(scryptAsync);
 const independentAddress = vi.mocked(addressOfSecret);
 const scalarFromBytes = vi.mocked(secretScalarFromBytes);
+const revealCopy = vi.mocked(unsafeRevealSecret);
 beforeEach(() => { scrypt.mockClear(); });
 afterEach(() => { vi.unstubAllGlobals(); });
 
@@ -925,5 +926,251 @@ describe('format separation, routing and diagnostics', () => {
       master: 'ghostpay-stealth-master.json', privateKey: 'ghostpay-stealth-private-key.txt',
     });
     expect([local.STEALTH_KEYPAIR_DOMAIN, local.STEALTH_MASTER_DOMAIN]).toEqual([KEYPAIR_DOMAIN, MASTER_DOMAIN]);
+  });
+});
+
+describe('hostile JS inputs that violate the type contract end in a public diagnostic (PR #919 review)', () => {
+  const LEAK = 'LEAK-7f3a91';
+  const boom = (): never => { throw new Error(LEAK); };
+  const opts = { scope: 'selected' as const, passphrase: PASS, N };
+  const revoked = (target: object): object => { const r = Proxy.revocable(target, {}); r.revoke(); return r.proxy; };
+  const trapped = (target: object): object => new Proxy(target, { get: boom, has: boom, ownKeys: boom, getOwnPropertyDescriptor: boom, getPrototypeOf: boom });
+  const withHole = (items: readonly unknown[], at: number): unknown[] => { const a = [...items]; Reflect.deleteProperty(a, at); return a; };
+  /** Same bytes, but `length` claims otherwise: what a Uint8Array subclass with `get length()` presents to a reader. */
+  const lying = (bytes: Uint8Array, claimed: number): SecretScalar => Object.defineProperty(Uint8Array.from(bytes), 'length', { get: () => claimed }) as unknown as SecretScalar;
+  const keyBytes = (p: VerifiedStealthPayment): Uint8Array => unsafeRevealSecret(p.secret);
+
+  /** The refusal's code; its message is exactly the stable public key, so no engine text or secret can ride along. */
+  async function refusedWith(run: () => unknown): Promise<string> {
+    try {
+      await run();
+    } catch (error) {
+      expect(error).toBeInstanceOf(PortableVaultError);
+      const e = error as PortableVaultError;
+      expect(e.message).toBe(e.code);
+      expect(e.cause).toBeUndefined();
+      expect(`${String(error)} ${JSON.stringify(error)} ${e.stack ?? ''}`).not.toContain(LEAK);
+      return e.code;
+    }
+    throw new Error('expected a refusal');
+  }
+
+  /** Runs `body` with prototypes polluted the way a hostile dependency could: a later format and version, and an item at index 1. */
+  function polluted<T>(body: () => T, inheritedItem: unknown = null): T {
+    const members: [object, string, unknown][] = [
+      [Object.prototype, 'format', 'ghostpay-stealth-public-v2'], [Object.prototype, 'version', 2], [Array.prototype, '1', inheritedItem],
+    ];
+    for (const [target, key, value] of members) Object.defineProperty(target, key, { value, configurable: true, writable: true, enumerable: false });
+    try {
+      return body();
+    } finally {
+      for (const [target, key] of members) Reflect.deleteProperty(target, key);
+    }
+  }
+
+  it('refuses nullish, primitive, sparse and extended payment lists with invalidRecord before any KDF work', async () => {
+    const good = verified('a1');
+    const other = verified('a2');
+    const extended = [good]; extended.length = 3;
+    const huge = [good]; huge.length = 2 ** 32 - 1;
+    const lists: unknown[][] = [
+      [undefined], [null], [7], ['x'], [true], [good, null], [null, good], [good, undefined, other], [[]],
+      withHole([good, other], 0), withHole([good, other], 1), withHole([good, other, syntheticPayment()], 1), extended, huge,
+    ];
+    for (const list of lists) expect(await codeOf(() => api.encryptPaymentKeys(list as never, opts)), String(list.length)).toBe('error.stealthExport.invalidRecord');
+    // A polluted Array.prototype must not fill a hole with a payment that was never in the list.
+    const third = syntheticPayment();
+    const holed = withHole([good, other], 1);
+    polluted(() => { expect(1 in holed).toBe(true); }, third);
+    expect(await codeOf(() => polluted(() => api.encryptPaymentKeys(holed as never, opts), third))).toBe('error.stealthExport.invalidRecord');
+    expect(scrypt).not.toHaveBeenCalled();
+    // Valid dense lists are unaffected.
+    expect(api.inspectPaymentKeys(await api.encryptPaymentKeys([good, other], opts)).count).toBe(2);
+  });
+
+  it('keeps scopeMismatch for a list that is not a non-empty array', async () => {
+    for (const list of [undefined, null, 'x', 7, {}, { length: 1, 0: verified('a1') }, new Set([verified('a1')]), []]) {
+      expect(await codeOf(() => api.encryptPaymentKeys(list as never, opts))).toBe('error.stealthExport.scopeMismatch');
+    }
+    expect(await codeOf(() => api.encryptPaymentKeys([verified('a1')], { ...opts, scope: 'bogus' as never }))).toBe('error.stealthExport.scopeMismatch');
+    expect(scrypt).not.toHaveBeenCalled();
+  });
+
+  it('maps throwing getters, Proxy traps and revoked proxies in the list, items, records and secrets to invalidRecord', async () => {
+    const good = verified('a1');
+    const trap = (key: string, base: object = good.record): object => Object.defineProperty({ ...base }, key, { get: boom, enumerable: true, configurable: true });
+    const recordKeys = ['format', 'version', 'schemeId', 'chainId', 'stealthAddress', 'publicKey', 'ephemeralPublicKey', 'viewTag', 'announcement', 'exportedAt'];
+    const records: object[] = [
+      ...recordKeys.map((key) => trap(key)),
+      trapped({ ...good.record }), revoked({ ...good.record }),
+      { ...good.record, publicKey: trap('value', good.record.publicKey) },
+      { ...good.record, announcement: trap('blockHash', good.record.announcement) },
+      { ...good.record, announcement: revoked({ ...good.record.announcement }) },
+    ];
+    const items: unknown[] = [
+      { get record(): never { return boom(); }, secret: good.secret },
+      { record: good.record, get secret(): never { return boom(); } },
+      trapped({ record: good.record, secret: good.secret }), revoked({ record: good.record, secret: good.secret }),
+      ...records.map((record) => ({ record, secret: good.secret })),
+    ];
+    for (const [i, item] of items.entries()) expect(await refusedWith(() => api.encryptPaymentKeys([item] as never, { ...opts, scope: 'single' })), `item ${String(i)}`).toBe('error.stealthExport.invalidRecord');
+    for (const list of [trapped([good]), revoked([good]), new Proxy([good], { get: boom })]) {
+      expect(await refusedWith(() => api.encryptPaymentKeys(list as never, opts))).toBe('error.stealthExport.invalidRecord');
+    }
+    for (const record of records) {
+      expect(await refusedWith(() => api.serializePublicRecord(record as never))).toBe('error.stealthExport.invalidRecord');
+      expect(await refusedWith(() => api.formatRawPrivateKey(record as never, good.secret))).toBe('error.stealthExport.invalidRecord');
+    }
+    expect(scrypt).not.toHaveBeenCalled();
+  });
+
+  it('maps unreadable options to the diagnostic of the member they hide, never a raw exception', async () => {
+    const good = verified('a1');
+    const getter = (key: string, over: object = {}): object => Object.defineProperty({ ...opts, ...over }, key, { get: boom, enumerable: true });
+    for (const bad of [undefined, null, revoked({}), trapped({})]) {
+      expect(await refusedWith(() => api.encryptPaymentKeys([good], bad as never))).toBe('error.keystore.passphraseShort');
+    }
+    expect(await refusedWith(() => api.encryptPaymentKeys([good], getter('passphrase') as never))).toBe('error.keystore.passphraseShort');
+    expect(await refusedWith(() => api.encryptPaymentKeys([good], getter('N') as never))).toBe('error.stealthExport.invalidScryptCost');
+    expect(await refusedWith(() => api.encryptPaymentKeys([good], getter('scope') as never))).toBe('error.stealthExport.scopeMismatch');
+    expect(scrypt).not.toHaveBeenCalled();
+    // Each member is read once: a getter that changes its answer cannot pass a check and then supply another value.
+    let reads = 0;
+    const once = { scope: 'single' as const, N, get passphrase(): string { reads += 1; return PASS; } };
+    expect(api.inspectPaymentKeys(await api.encryptPaymentKeys([good], once)).count).toBe(1);
+    expect(reads).toBe(1);
+  });
+
+  it('never reads an inherited format, version or key to classify a record', async () => {
+    const good = verified('a1');
+    const { format: _format, version: _version, ...rest } = good.record;
+    void _format; void _version;
+    const heirs = [
+      { format: 'ghostpay-stealth-public-v1', version: 1 }, { format: 'ghostpay-stealth-public-v2', version: 1 },
+      { format: 'ghostpay-stealth-public-v1', version: 2 }, { format: 'ghostpay-stealth-public-v3', version: 3 },
+    ].map((proto) => Object.assign(Object.create(proto) as object, rest));
+    const allInherited = Object.create(good.record) as object;
+    const nestedKey = { ...good.record, publicKey: Object.assign(Object.create({ encoding: 'secp256k1-compressed' }) as object, { value: good.record.publicKey.value }) };
+    const nestedLocator = { ...good.record, announcement: Object.assign(Object.create({ blockHash: good.record.announcement.blockHash }) as object, { blockNumber: '100', logIndex: 0 }) };
+    for (const record of [...heirs, allInherited, nestedKey, nestedLocator, rest]) {
+      for (const run of [
+        () => api.serializePublicRecord(record as never),
+        () => api.formatRawPrivateKey(record as never, good.secret),
+        () => api.encryptPaymentKeys([{ record, secret: good.secret }] as never, { ...opts, scope: 'single' }),
+      ]) expect(await refusedWith(run)).toBe('error.stealthExport.invalidRecord');
+    }
+    // A polluted Object.prototype changes nothing for a record that owns its members, and cannot supply a missing one.
+    const baseline = api.serializePublicRecord(good.record);
+    polluted(() => { expect(api.serializePublicRecord(good.record)).toBe(baseline); });
+    const runs: (() => unknown)[] = [() => api.serializePublicRecord(rest as never), () => api.formatRawPrivateKey(rest as never, good.secret), () => api.encryptPaymentKeys([{ record: rest, secret: good.secret }] as never, opts)];
+    for (const run of runs) {
+      expect(await refusedWith(() => polluted(run))).toBe('error.stealthExport.invalidRecord');
+    }
+    // Parsed text is untouched by prototype pollution too, and a genuine later version is still reported as such.
+    polluted(() => {
+      expect(api.parsePublicRecord(V.files.public.text)).toEqual(api.parsePublicRecord(V.files.public.text));
+      expect(api.detectStealthExportFormat('{}')).toBeUndefined();
+      expect(api.isUnsupportedStealthExportVersion('{}')).toBe(false);
+      expect(api.detectStealthExportFormat(V.files.single.text)).toBe('keypair');
+    });
+    expect(await refusedWith(() => polluted(() => api.parsePublicRecord('{}')))).toBe('error.stealthExport.invalidFile');
+    expect(code(() => api.serializePublicRecord({ ...good.record, version: 2 } as never))).toBe('error.stealthExport.unsupportedVersion');
+    expect(code(() => api.serializePublicRecord({ ...good.record, format: 'ghostpay-stealth-public-v2' } as never))).toBe('error.stealthExport.unsupportedVersion');
+    expect(scrypt).not.toHaveBeenCalled();
+  });
+
+  it('refuses a secret whose reported length differs from its bytes with keyDoesNotMatch, never a RangeError or a wrong key', async () => {
+    const good = verified('a1');
+    const key = keyBytes(good);
+    const longer = new Uint8Array(33); longer.set(key);
+    const shorter = key.slice(0, 31);
+    const fakes: unknown[] = [
+      lying(longer, 32), lying(shorter, 32), lying(new Uint8Array(64).fill(1), 32), lying(new Uint8Array(0), 32), lying(key, 33), lying(key, 31),
+      Object.create(Uint8Array.prototype) as object, new Proxy(Uint8Array.from(key), {}), trapped(Uint8Array.from(key)), revoked(Uint8Array.from(key)),
+    ];
+    for (const [i, secret] of fakes.entries()) {
+      const label = `fake ${String(i)}`;
+      expect(await refusedWith(() => api.encryptPaymentKeys([{ record: good.record, secret }] as never, { ...opts, scope: 'single' })), label).toBe('error.stealthExport.keyDoesNotMatch');
+      expect(await refusedWith(() => api.encryptPaymentKeys([good, { record: good.record, secret }] as never, opts)), label).toBe('error.stealthExport.keyDoesNotMatch');
+      expect(await refusedWith(() => api.formatRawPrivateKey(good.record, secret as never)), label).toBe('error.stealthExport.keyDoesNotMatch');
+      expect(await refusedWith(() => api.encryptMasterBackup({ spendingSecret: secret, viewingSecret: good.secret } as never, { passphrase: PASS, exportedAt: new Date(V.exportedAt), N })), label).toBe('error.stealthExport.masterKeysDoNotMatch');
+      expect(await refusedWith(() => api.encryptMasterBackup({ spendingSecret: good.secret, viewingSecret: secret } as never, { passphrase: PASS, exportedAt: new Date(V.exportedAt), N })), label).toBe('error.stealthExport.masterKeysDoNotMatch');
+    }
+    // A length that reads 32 for the check and 33 for the seal is refused at the seal (a second reveal), never a RangeError.
+    let reads = 0;
+    const flipping = Object.defineProperty(Uint8Array.from(key), 'length', { get: () => (reads++ === 0 ? 32 : 33) }) as unknown as SecretScalar;
+    expect(await refusedWith(() => api.encryptPaymentKeys([{ record: good.record, secret: flipping }], { ...opts, scope: 'single' }))).toBe('error.stealthExport.keyDoesNotMatch');
+    expect(reads).toBe(2);
+    expect(scrypt).not.toHaveBeenCalled();
+    // The genuine key still exports and formats, and the caller's secret is left intact.
+    const text = api.formatRawPrivateKey(good.record, good.secret);
+    expect(text).toContain(`Private key: 0x${bytesToHex(key)}\n`);
+    expect(keyBytes(good)).toEqual(key);
+  });
+
+  it('wipes every revealed secret copy on success and on every refusal', async () => {
+    const good = verified('a1');
+    const other = verified('a2');
+    const key = keyBytes(good);
+    const longer = new Uint8Array(33); longer.set(key);
+    const copies: Uint8Array[] = [];
+    revealCopy.mockImplementation((secret) => { const copy = new Uint8Array(secret); copies.push(copy); return copy; });
+    try {
+      await api.encryptPaymentKeys([good, other], opts);
+      api.formatRawPrivateKey(good.record, good.secret);
+      await api.encryptMasterBackup(SELLER, { passphrase: PASS, exportedAt: new Date(V.exportedAt), N });
+      for (const run of [
+        () => api.encryptPaymentKeys([{ record: good.record, secret: other.secret }], { ...opts, scope: 'single' }),
+        () => api.encryptPaymentKeys([{ record: good.record, secret: lying(longer, 32) }], { ...opts, scope: 'single' }),
+        () => api.formatRawPrivateKey(good.record, other.secret),
+        () => api.formatRawPrivateKey(good.record, lying(longer, 32)),
+      ]) await refusedWith(run);
+      await api.decryptPaymentKeys(V.files.archive.text, PASS);
+    } finally {
+      revealCopy.mockImplementation(unsafeRevealSecretReal);
+    }
+    expect(copies.length).toBeGreaterThan(10);
+    for (const copy of copies) expect(copy.every((b) => b === 0)).toBe(true);
+    expect(key.some((b) => b !== 0)).toBe(true);
+  });
+
+  it('maps unreadable master keys and options to the diagnostic of the member they hide', async () => {
+    const good = verified('a1');
+    const master = { passphrase: PASS, exportedAt: new Date(V.exportedAt), N };
+    const getter = (key: string): object => Object.defineProperty({ ...master }, key, { get: boom, enumerable: true });
+    for (const keys of [undefined, null, 7, trapped({}), revoked({}), Object.defineProperty({ viewingSecret: good.secret }, 'spendingSecret', { get: boom, enumerable: true }), Object.defineProperty({ spendingSecret: good.secret }, 'viewingSecret', { get: boom, enumerable: true })]) {
+      expect(await refusedWith(() => api.encryptMasterBackup(keys as never, master))).toBe('error.stealthExport.masterKeysDoNotMatch');
+    }
+    for (const bad of [undefined, null, trapped({}), revoked({})]) expect(await refusedWith(() => api.encryptMasterBackup(SELLER, bad as never))).toBe('error.keystore.passphraseShort');
+    expect(await refusedWith(() => api.encryptMasterBackup(SELLER, getter('passphrase') as never))).toBe('error.keystore.passphraseShort');
+    expect(await refusedWith(() => api.encryptMasterBackup(SELLER, getter('N') as never))).toBe('error.stealthExport.invalidScryptCost');
+    expect(await refusedWith(() => api.encryptMasterBackup(SELLER, getter('exportedAt') as never))).toBe('error.stealthExport.invalidTime');
+    expect(scrypt).not.toHaveBeenCalled();
+    // Each key is read once: the key that was checked is the key that is sealed.
+    let reads = 0;
+    const once = { get spendingSecret(): SecretScalar { reads += 1; return SELLER.spendingSecret; }, viewingSecret: SELLER.viewingSecret };
+    expect(api.inspectMasterBackup(await api.encryptMasterBackup(once, master)).format).toBe('ghostpay-stealth-master-v1');
+    expect(reads).toBe(1);
+  });
+
+  it('opens with hostile options, text and passphrases only through public diagnostics', async () => {
+    const hostileOptions = [null, trapped({}), revoked({}), Object.defineProperty({}, 'expectedChainId', { get: boom }), { expectedChainId: Number.NaN }, { expectedChainId: '84532' }];
+    for (const bad of hostileOptions) expect(await refusedWith(() => api.decryptPaymentKeys(V.files.single.text, PASS, bad as never))).toBe('error.stealthExport.invalidChain');
+    expect(await refusedWith(() => api.decryptPaymentKeys(V.files.single.text, PASS, { expectedChainId: V.chainId + 1 }))).toBe('error.stealthExport.wrongChain');
+    for (const text of [undefined, null, 7, {}, [], trapped({}), revoked({}), Symbol('x'), 10n]) {
+      expect(await refusedWith(() => api.decryptPaymentKeys(text as never, PASS)), String(typeof text)).toBe('error.stealthExport.invalidFile');
+      expect(await refusedWith(() => api.decryptMasterBackup(text as never, PASS))).toBe('error.stealthExport.invalidFile');
+      expect(await refusedWith(() => api.inspectPaymentKeys(text as never))).toBe('error.stealthExport.invalidFile');
+      expect(await refusedWith(() => api.inspectMasterBackup(text as never))).toBe('error.stealthExport.invalidFile');
+      expect(await refusedWith(() => api.parsePublicRecord(text as never))).toBe('error.stealthExport.invalidFile');
+      expect(api.detectStealthExportFormat(text)).toBeUndefined();
+      expect(api.isUnsupportedStealthExportVersion(text)).toBe(false);
+    }
+    for (const pass of [undefined, null, 7, {}, trapped({}), revoked({}), Symbol('x')]) {
+      expect(await refusedWith(() => api.decryptPaymentKeys(V.files.single.text, pass as never))).toBe('error.stealthExport.wrongPassphraseOrModified');
+      expect(await refusedWith(() => api.decryptMasterBackup(V.files.master.text, pass as never))).toBe('error.stealthExport.wrongPassphraseOrModified');
+    }
+    expect(scrypt).not.toHaveBeenCalled();
+    expect((await api.decryptPaymentKeys(V.files.single.text, PASS, { expectedChainId: V.chainId })).payments).toHaveLength(1);
   });
 });

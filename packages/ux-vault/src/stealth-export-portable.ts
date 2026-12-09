@@ -284,9 +284,9 @@ function aad(domain: string, header: object): Uint8Array<ArrayBuffer> {
   return utf8ToBytes(`${domain}\n${canonicalize(header)}`);
 }
 
-function exportCost(N: number | undefined): number {
+function exportCost(N: unknown): number {
   const cost = N ?? DEFAULT_SCRYPT.N;
-  if (!Number.isInteger(cost) || cost < MIN_N || cost > MAX_N || (cost & (cost - 1)) !== 0) return refuse('error.stealthExport.invalidScryptCost');
+  if (typeof cost !== 'number' || !Number.isInteger(cost) || cost < MIN_N || cost > MAX_N || (cost & (cost - 1)) !== 0) return refuse('error.stealthExport.invalidScryptCost');
   return cost;
 }
 
@@ -299,12 +299,41 @@ function checkPassphrase(passphrase: unknown): string {
 
 // --- strict field validators: every one either returns the exact accepted value or throws `bad` ---------------------
 
-function object(v: unknown, keys: readonly string[], bad: MessageDescriptor): Record<string, unknown> {
-  if (typeof v !== 'object' || v === null || Array.isArray(v)) return invalid(bad);
-  const actual = Object.keys(v).sort();
+/**
+ * One guarded read of every own enumerable member of a non-array object into a null-prototype record. Getters and Proxy
+ * traps run here and only here, an inherited member never appears, and any exception becomes the fixed diagnostic `bad`.
+ */
+function snapshot(v: unknown, bad: MessageDescriptor): Record<string, unknown> {
+  return guarded(bad, () => {
+    if (typeof v !== 'object' || v === null || Array.isArray(v)) return invalid(bad);
+    const out = Object.create(null) as Record<string, unknown>;
+    for (const key of Object.keys(v)) out[key] = (v as Record<string, unknown>)[key];
+    return out;
+  });
+}
+
+/** `snap` when its own members are exactly `keys`. */
+function exactly(snap: Record<string, unknown>, keys: readonly string[], bad: MessageDescriptor): Record<string, unknown> {
+  const actual = Object.keys(snap).sort();
   const expected = [...keys].sort();
   if (actual.length !== expected.length || actual.some((k, i) => k !== expected[i])) return invalid(bad);
-  return v as Record<string, unknown>;
+  return snap;
+}
+
+function object(v: unknown, keys: readonly string[], bad: MessageDescriptor): Record<string, unknown> {
+  return exactly(snapshot(v, bad), keys, bad);
+}
+
+/**
+ * `source[name]`, or `invalidValue` when the read throws (a nullish source, a throwing getter, a revoked proxy), so the
+ * caller's own validation refuses it with its fixed diagnostic. For caller-supplied options and key bundles only.
+ */
+function member(source: unknown, name: string, invalidValue: unknown): unknown {
+  try {
+    return (source as Record<string, unknown>)[name];
+  } catch {
+    return invalidValue;
+  }
 }
 
 function integer(v: unknown, min: number, max: number, bad: MessageDescriptor): number {
@@ -367,8 +396,9 @@ function blockNumber(v: unknown, bad: MessageDescriptor): string {
 }
 
 function locator(v: unknown, bad: MessageDescriptor): StealthAnnouncementLocator {
-  const withTx = typeof v === 'object' && v !== null && Object.keys(v).includes('transactionHash');
-  const a = object(v, withTx ? [...LOCATOR_KEYS, 'transactionHash'] : LOCATOR_KEYS, bad);
+  const snap = snapshot(v, bad);
+  const withTx = 'transactionHash' in snap;
+  const a = exactly(snap, withTx ? [...LOCATOR_KEYS, 'transactionHash'] : LOCATOR_KEYS, bad);
   const base = {
     blockHash: lowerHex(a['blockHash'], 32, 32, bad),
     blockNumber: blockNumber(a['blockNumber'], bad),
@@ -378,12 +408,12 @@ function locator(v: unknown, bad: MessageDescriptor): StealthAnnouncementLocator
 }
 
 /**
- * An object of `format` version 1 with exactly `keys`. A later version of the same format family is reported as such
- * (before the key set, which a later version may change); readers never reinterpret another identifier.
+ * An object of `format` version 1 with exactly `keys`, judged on its own members only (an inherited `format` or
+ * `version` is never read). A later version of the same format family is reported as such (before the key set, which a
+ * later version may change); readers never reinterpret another identifier.
  */
 function shaped(v: unknown, format: string, keys: readonly string[], bad: MessageDescriptor): Record<string, unknown> {
-  if (typeof v !== 'object' || v === null || Array.isArray(v)) return invalid(bad);
-  const f = v as Record<string, unknown>;
+  const f = snapshot(v, bad);
   const family = format.slice(0, format.lastIndexOf('-v') + 2);
   const claimed = f['format'];
   if (typeof claimed === 'string' && claimed !== format && claimed.startsWith(family) && /^[0-9]+$/.test(claimed.slice(family.length))) refuse('error.stealthExport.unsupportedVersion');
@@ -391,7 +421,7 @@ function shaped(v: unknown, format: string, keys: readonly string[], bad: Messag
   const version = f['version'];
   if (typeof version === 'number' && Number.isSafeInteger(version) && version !== 1) refuse('error.stealthExport.unsupportedVersion');
   if (version !== 1) invalid(bad);
-  return object(f, keys, bad);
+  return exactly(f, keys, bad);
 }
 
 function schemeOne(v: unknown, bad: MessageDescriptor): 1 {
@@ -448,13 +478,42 @@ function parseText(text: unknown, maxBytes: number): unknown {
   return guarded(INVALID_FILE, () => parseStrictJson(text));
 }
 
-/** True only when `secret` is a key whose compressed public key and address are exactly the record's. */
-function sameKey(secret: unknown, record: StealthPublicRecord): boolean {
-  if (!(secret instanceof Uint8Array)) return false;
+/**
+ * A plain copy of `secret`'s bytes, or undefined unless `secret` is a typed array of exactly 32 bytes by its intrinsic
+ * length (what the copy holds) and by its reported `length` (what a reader of the object itself would see): a subclass
+ * can override `length` and show a reader fewer bytes than the copy holds. Never throws; the caller wipes the copy.
+ */
+function revealOf(secret: unknown): Uint8Array | undefined {
+  let copy: Uint8Array | undefined;
   try {
-    return `0x${signerPublicKeyHex(secret)}` === record.publicKey.value && addressOfSecret(secret as SecretScalar) === record.stealthAddress;
+    if (secret instanceof Uint8Array) {
+      copy = unsafeRevealSecret(secret as SecretScalar);
+      if (copy.length === 32 && secret.length === 32) return copy;
+    }
+  } catch {
+    // An unreadable secret is not a key.
+  }
+  if (copy !== undefined) zeroize(copy);
+  return undefined;
+}
+
+/** True only when the 32-byte `copy` is a key whose compressed public key and address are exactly the record's. */
+function controls(copy: Uint8Array, record: StealthPublicRecord): boolean {
+  try {
+    return `0x${signerPublicKeyHex(copy)}` === record.publicKey.value && addressOfSecret(copy as SecretScalar) === record.stealthAddress;
   } catch {
     return false;
+  }
+}
+
+/** True only when `secret` is a key whose compressed public key and address are exactly the record's. */
+function sameKey(secret: unknown, record: StealthPublicRecord): boolean {
+  const copy = revealOf(secret);
+  if (copy === undefined) return false;
+  try {
+    return controls(copy, record);
+  } finally {
+    zeroize(copy);
   }
 }
 
@@ -518,12 +577,14 @@ const MASTER_LITERALS = ['{"spendingKey":"0x', '","viewingKey":"0x', '"}'];
 const sealedLength = (literals: readonly string[]): number => literals.reduce((sum, l) => sum + l.length, 0) + 64 * (literals.length - 1) + TAG_BYTES;
 
 /** Reveals each secret only into the body buffer; the revealed copies are wiped before returning. */
-function bodyOf(literals: readonly string[], secrets: readonly SecretScalar[]): Uint8Array<ArrayBuffer> {
-  const revealed = secrets.map((s) => unsafeRevealSecret(s));
+function bodyOf(literals: readonly string[], secrets: readonly unknown[]): Uint8Array<ArrayBuffer> {
+  const revealed = secrets.map((s) => revealOf(s));
+  const copies = revealed.filter((k): k is Uint8Array => k !== undefined);
   try {
-    return encodeBody(literals, revealed);
+    if (copies.length !== revealed.length) return refuse('error.stealthExport.keyDoesNotMatch');
+    return encodeBody(literals, copies);
   } finally {
-    zeroize(...revealed);
+    zeroize(...copies);
   }
 }
 
@@ -653,6 +714,20 @@ function parseKeypairFile(text: unknown): { header: StealthKeypairHeader; cipher
   return { header: { format: KEYPAIR_FORMAT, version: 1, scope: scope as StealthExportScope, chainId, count, payments, kdf, cipher }, ciphertext };
 }
 
+/** Every slot of a genuine array must be an own, non-null object; `record` and `secret` are each read once. Undefined for a non-array. */
+function rowsOf(items: unknown): { record: unknown; secret: unknown }[] | undefined {
+  if (!Array.isArray(items)) return undefined;
+  const size = (items as unknown[]).length;
+  const rows: { record: unknown; secret: unknown }[] = [];
+  for (let i = 0; i < size; i++) {
+    const item: unknown = Object.hasOwn(items, i) ? (items as unknown[])[i] : undefined;
+    if (typeof item !== 'object' || item === null) return invalid(INVALID_RECORD);
+    const { record, secret } = item as { record: unknown; secret: unknown };
+    rows.push({ record, secret });
+  }
+  return rows;
+}
+
 /**
  * Encrypts verified payment keys as one `ghostpay-stealth-keypair-v1` file (pretty JSON text). Every input key is
  * checked against its own record first, so a mismatched pair refuses the export even where deduplication would drop
@@ -661,12 +736,13 @@ function parseKeypairFile(text: unknown): { header: StealthKeypairHeader; cipher
  */
 async function encryptPaymentKeys(items: readonly VerifiedStealthPayment[], options: PaymentKeysOptions): Promise<string> {
   requireWebCrypto();
-  const passphrase = checkPassphrase(options.passphrase);
-  const N = exportCost(options.N);
-  const scope = options.scope;
-  const list: unknown = items;
-  if (!SCOPES.includes(scope) || !Array.isArray(list) || items.length === 0) return refuse('error.stealthExport.scopeMismatch');
-  const entries = items.map((item) => ({ record: validateRecord(item.record, INVALID_RECORD), secret: item.secret }));
+  const passphrase = checkPassphrase(member(options, 'passphrase', undefined));
+  const N = exportCost(member(options, 'N', Number.NaN));
+  const scope = member(options, 'scope', undefined) as StealthExportScope;
+  if (!SCOPES.includes(scope)) return refuse('error.stealthExport.scopeMismatch');
+  const rows = guarded(INVALID_RECORD, () => rowsOf(items));
+  if (rows === undefined || rows.length === 0) return refuse('error.stealthExport.scopeMismatch');
+  const entries = rows.map((row) => ({ record: validateRecord(row.record, INVALID_RECORD), secret: row.secret }));
   const chainId = (entries[0] as (typeof entries)[number]).record.chainId;
   if (entries.some((e) => e.record.chainId !== chainId)) return refuse('error.stealthExport.mixedChains');
   // Before deduplication, which keeps one entry per address and would never look at a dropped duplicate's key.
@@ -697,7 +773,7 @@ function inspectPaymentKeys(text: string): StealthKeypairHeader {
 /** Atomic import: every key is checked against its record, or nothing is returned and every decrypted secret is wiped. */
 async function decryptPaymentKeys(text: string, passphrase: string, options: PaymentKeysDecryptOptions = {}): Promise<DecryptedPaymentKeys> {
   const { header, ciphertext } = parseKeypairFile(text);
-  const expected = options.expectedChainId;
+  const expected = member(options, 'expectedChainId', Number.NaN);
   if (expected !== undefined) {
     if (typeof expected !== 'number' || !Number.isSafeInteger(expected) || expected < 1) return refuse('error.stealthExport.invalidChain');
     if (expected !== header.chainId) return refuse('error.stealthExport.wrongChain');
@@ -744,8 +820,8 @@ function parseMasterFile(text: unknown): { header: StealthMasterHeader; cipherte
 
 function masterPublicKey(secret: unknown): string {
   return guarded({ key: 'error.stealthExport.masterKeysDoNotMatch' }, () => {
-    if (!(secret instanceof Uint8Array)) throw new Error();
-    const copy = unsafeRevealSecret(secret as SecretScalar);
+    const copy = revealOf(secret);
+    if (copy === undefined) throw new Error();
     try {
       zeroize(secretScalarFromBytes(copy));
       return `0x${signerPublicKeyHex(copy)}`;
@@ -758,15 +834,17 @@ function masterPublicKey(secret: unknown): string {
 /** Encrypts the master spending and viewing secrets as `ghostpay-stealth-master-v1`. Only these two keys are ever read. */
 async function encryptMasterBackup(keys: MasterSecrets, options: MasterBackupOptions): Promise<string> {
   requireWebCrypto();
-  const passphrase = checkPassphrase(options.passphrase);
-  const N = exportCost(options.N);
-  const exportedAt = formatTime(options.exportedAt);
-  const spendingPublicKey = masterPublicKey(keys.spendingSecret);
-  const viewingPublicKey = masterPublicKey(keys.viewingSecret);
+  const passphrase = checkPassphrase(member(options, 'passphrase', undefined));
+  const N = exportCost(member(options, 'N', Number.NaN));
+  const exportedAt = formatTime(member(options, 'exportedAt', undefined));
+  const spendingSecret = member(keys, 'spendingSecret', undefined);
+  const viewingSecret = member(keys, 'viewingSecret', undefined);
+  const spendingPublicKey = masterPublicKey(spendingSecret);
+  const viewingPublicKey = masterPublicKey(viewingSecret);
   const metaAddress = guarded({ key: 'error.stealthExport.masterKeysDoNotMatch' }, () => encodeMetaAddress({ spendingPublicKey: parseCompressedPoint(hexToBytes(spendingPublicKey.slice(2))), viewingPublicKey: parseCompressedPoint(hexToBytes(viewingPublicKey.slice(2))) }));
   const { kdf, cipher } = freshEnvelope(N);
   const header: StealthMasterHeader = { format: MASTER_FORMAT, version: 1, schemeId: 1, derivation: DERIVATION, metaAddress, spendingPublicKey, viewingPublicKey, exportedAt, kdf, cipher };
-  const ciphertext = await seal(MASTER_DOMAIN, header, kdf, cipher, passphrase, bodyOf(MASTER_LITERALS, [keys.spendingSecret, keys.viewingSecret]));
+  const ciphertext = await seal(MASTER_DOMAIN, header, kdf, cipher, passphrase, bodyOf(MASTER_LITERALS, [spendingSecret, viewingSecret]));
   return JSON.stringify({ ...header, ciphertext }, null, 2);
 }
 
@@ -803,9 +881,9 @@ async function decryptMasterBackup(text: string, passphrase: string): Promise<De
 /** Exact text of `ghostpay-stealth-private-key.txt` (format section 6) after checking the key controls the record. */
 function formatRawPrivateKey(record: StealthPublicRecord, secret: SecretScalar): string {
   const r = validateRecord(record, INVALID_RECORD);
-  if (!sameKey(secret, r)) return refuse('error.stealthExport.keyDoesNotMatch');
-  const copy = unsafeRevealSecret(secret);
+  const copy = revealOf(secret);
   try {
+    if (copy === undefined || !controls(copy, r)) return refuse('error.stealthExport.keyDoesNotMatch');
     return [
       'GhostPay one-time payment private key',
       'This is a single EVM private key, not a seed phrase or recovery phrase.',
@@ -818,7 +896,7 @@ function formatRawPrivateKey(record: StealthPublicRecord, secret: SecretScalar):
       '',
     ].join('\n');
   } finally {
-    zeroize(copy);
+    if (copy !== undefined) zeroize(copy);
   }
 }
 
