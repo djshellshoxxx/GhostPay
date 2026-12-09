@@ -290,42 +290,47 @@ export function lockPayerStatement(input: LockPayerStatementInput): {
     const split = splitTransferred(grossForAmount(a, feeTerms), feeTerms);
     return { gross: SecretAmount.from(split.gross), net: SecretAmount.from(split.net), fee: SecretAmount.from(split.fee, ZERO_OK) };
   });
-  const intentNonce = freshWord(i.rng);
-  check(intentNonce.some((b) => b !== 0), 'P13_INTERNAL', 'rng returned an all-zero nonce');
+  // Validate every caller field on a placeholder draft first, so a malformed request consumes no randomness.
+  const build = (intentNonce: string, commitments: AmountCommitments): PayerSettlementStatementV1 =>
+    decodePayerStatement({
+      schema: STATEMENT_SCHEMA,
+      protocolId: 'ct1-zama',
+      protocolVersion: 1,
+      chainId: pins.chainId,
+      assetDigest: i.assetDigest,
+      planDigest: i.planDigest,
+      disclosureDigest: i.disclosureDigest,
+      invoiceDigest: i.invoiceDigest,
+      recordId: i.recordId,
+      pinsDigest: settlementPinsDigest(pins),
+      router: pins.router,
+      token: pins.token,
+      announcer: pins.announcer,
+      feeRecipient: pins.feeRecipient,
+      payer: i.payer,
+      stealth: i.stealth,
+      amountHandle: i.amountHandle,
+      inputProofDigest: sha256Digest(proof),
+      commitments,
+      feeTerms,
+      deadline: i.deadline.toString(10),
+      maxBufferWei: i.maxBufferWei.toString(10),
+      value: i.maxBufferWei.toString(10),
+      ephemeralPubKey: i.ephemeralPubKey,
+      viewTag: i.viewTag,
+      intentNonce,
+      sessionEpoch: i.sessionEpoch,
+      lockedAt: nowSec,
+    });
+  const placeholder = `sha256:${'00'.repeat(32)}`;
+  build(`0x${'01'.repeat(32)}`, { gross: placeholder, net: placeholder, fee: placeholder });
+  const nonce = freshWord(i.rng);
+  check(nonce.some((b) => b !== 0), 'P13_INTERNAL', 'rng returned an all-zero nonce');
   const openings = Object.freeze({ gross: freshWord(i.rng), net: freshWord(i.rng), fee: freshWord(i.rng) });
-  const statement = decodePayerStatement({
-    schema: STATEMENT_SCHEMA,
-    protocolId: 'ct1-zama',
-    protocolVersion: 1,
-    chainId: pins.chainId,
-    assetDigest: i.assetDigest,
-    planDigest: i.planDigest,
-    disclosureDigest: i.disclosureDigest,
-    invoiceDigest: i.invoiceDigest,
-    recordId: i.recordId,
-    pinsDigest: settlementPinsDigest(pins),
-    router: pins.router,
-    token: pins.token,
-    announcer: pins.announcer,
-    feeRecipient: pins.feeRecipient,
-    payer: i.payer,
-    stealth: i.stealth,
-    amountHandle: i.amountHandle,
-    inputProofDigest: sha256Digest(proof),
-    commitments: {
-      gross: amountCommitment('gross', amounts.gross, openings.gross),
-      net: amountCommitment('net', amounts.net, openings.net),
-      fee: amountCommitment('fee', amounts.fee, openings.fee),
-    },
-    feeTerms,
-    deadline: i.deadline.toString(10),
-    maxBufferWei: i.maxBufferWei.toString(10),
-    value: i.maxBufferWei.toString(10),
-    ephemeralPubKey: i.ephemeralPubKey,
-    viewTag: i.viewTag,
-    intentNonce: bytesToHex(intentNonce),
-    sessionEpoch: i.sessionEpoch,
-    lockedAt: nowSec,
+  const statement = build(bytesToHex(nonce), {
+    gross: amountCommitment('gross', amounts.gross, openings.gross),
+    net: amountCommitment('net', amounts.net, openings.net),
+    fee: amountCommitment('fee', amounts.fee, openings.fee),
   });
   return Object.freeze({
     statement,
