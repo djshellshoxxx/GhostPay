@@ -18,12 +18,32 @@ natively with `tfhe` =1.5.3, the same library version, on real ciphertexts:
 | uninitialized operands | `@fhevm/solidity` 0.11.1 `FHE.sol`: an uninitialized handle is replaced by `asEuint64(0)` |
 
 Each payment input enters the same way an fhEVM user input does: compact public-key encryption with a ZK proof of
-encryption bound to fhEVM-style metadata (contract, user, ACL, chain id), then size-limited deserialization and
-`verify_and_expand`. Every decrypted intermediate is compared with `oracle.rs`, an independent u128 model written from
-the specification text. For example, the oracle uses `floor(t * 25 / 10000)` while the model uses `t / 400`. Conservation is
-checked on the decrypted values. The campaign also runs `FHESafeMath` boundary pairs, multi-payment sequences followed by a fee
-flush, encrypt/decrypt cycles, negative and tamper checks on the input path, and mutation controls that must
-disagree with the real-TFHE observations.
+encryption built with `ZkComputeLoad::Verify` (as `@fhevm/sdk` 0.13.2 does) against a local CRS of 2048 bits (the
+capacity GhostPay pins for Sepolia; `--crs-bits` changes it), bound to fhEVM-style metadata (contract, user, ACL, chain
+id). The input then passes the strict path GhostPay requires (`deserializeStrictProvenList`): conformance-checked
+`safe_deserialize_conformant`, byte-for-byte canonical re-serialization, exactly one element, `verify_and_expand`.
+
+Every decrypted intermediate is compared with `oracle.rs`, an independent u128 model written from the specification
+text. For example, the oracle uses `floor(t * 25 / 10000)` while the model uses `t / 400`. Conservation is checked on
+decrypted values, including the final balances of every multi-payment sequence. The campaign also covers:
+
+- payments whose stealth address is the payer (allowed by the router's `_validate`; the push credits the balance the
+  pull just wrote);
+- `FHESafeMath` on every operation, including uninitialized left, right and both operands;
+- sequences whose fee flush goes to a separate recipient or to a live payer balance;
+- encrypt/decrypt cycles on the strict proven path and with client-key ciphertexts;
+- negatives: metadata substitution (contract, user, chain, ACL, truncated, extended), wrong public key, wrong CRS,
+  size limit, replay (recorded: the same bytes are accepted again), type-tag API checks (recorded as API checks only:
+  the type tags sit in list information the proof does not cover), foreign-key decryption and ciphertext malleability
+  (recorded observations);
+- tamper probes: random bit flips, a trailing zero byte, 8 trailing random bytes, truncation, and flips aimed at the
+  LWE size and count fields. Each blob runs in a child process (`probe`) on both the lenient path (plain
+  `safe_deserialize`) and the strict path, so a verifier abort is recorded as `crashed` instead of ending the
+  campaign. The strict path must reject every blob. On the lenient path only a different decrypted value fails the
+  campaign; panics, crashes and acceptance of altered bytes that decrypt to the same value are counted as upstream
+  findings (`upstream_lenient_path_findings`);
+- mutation controls over every payment row, resumed rows included: six plaintext mutants must each disagree with at
+  least one real-TFHE observation, and the unmutated rule must agree with all of them.
 
 ## What it does not check
 
@@ -40,13 +60,19 @@ disagree with the real-TFHE observations.
 bash run.sh <out_dir> --seed 20261209 --payments-seeded 60 --safe-seeded 80 --sequences 20 --io-proven 1000 --io-plain 1000 --neg-lists 40
 ```
 
-`run.sh` builds with `--locked`, writes `provenance.json` (commit, dirty count, source, lock and binary SHA-256,
-toolchain, host), then the JSONL checkpoints, `summary.jsonl` and `finished.json`. Add `--resume` to continue after
-an interruption: recorded case ids are skipped, and a torn final line is ignored and rerun. `measure <out> --reps N` records per-operation
-latency and object sizes. `cargo test --release` runs the oracle, generator, PRNG and recorder unit tests.
+`run.sh` builds with `--locked`, writes `provenance-<UTC>.json` for each invocation (commit, dirty count, source, lock
+and binary SHA-256, toolchain, host, argv), then appends to the JSONL checkpoints and writes `summary.jsonl` and
+`finished-<UTC>.json`. Add `--resume` to continue after an interruption: recorded case ids are skipped, and a torn final
+line is terminated and rerun. Every record carries a run key binding the source hash, seed and campaign flags, and
+`--resume` refuses a checkpoint written under a different key. Negatives and tamper probes are rerun on every
+invocation. `--limit N` caps every section at N cases for smoke runs and is recorded in the run key and summary.
+`measure <out> --reps N [--crs-bits B]` records per-operation latency and object sizes. `cargo test --release` runs the
+oracle, generator, PRNG, fee-policy and recorder unit tests.
 
-The full campaign needs about 3 hours on 4 cores. The measured cost of a scalar division by 400 is about 10.5 s, and one
-payment costs about 23 s.
+Measured on 4 cores (`measure`, 2048-bit CRS, Verify load): a scalar division by 400 takes 7 to 10.5 s, an add, sub
+or select about 0.7 to 1.1 s, encrypt-and-prove about 0.6 s and strict verify-and-expand about 0.37 s. One payment
+costs about 12 FHE operations and 20 to 26 s; the full campaign takes several hours and is run in slices with
+`--resume`.
 
 ## Dependencies and licence
 

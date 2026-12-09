@@ -104,7 +104,8 @@ pub fn run_case(ck: &tfhe::ClientKey, c: &FeeCase) -> FeeObservation {
     let fee = fee_split_scalar(&t, c.r);
     let naive = fee_naive_scalar(&t, c.r);
     let credit = &t - &fee;
-    let (ok, total) = fhe_model::try_add(&t, &fee);
+    let (ok, total) = fhe_model::try_add(&Some(t.clone()), &Some(fee.clone()));
+    let total = total.expect("try_add over initialized operands returns a value");
     FeeObservation {
         split_fee: fee.decrypt(ck),
         naive_fee: naive.decrypt(ck),

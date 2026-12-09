@@ -71,7 +71,7 @@ pub struct FlushExpectation {
 }
 
 pub fn flush(router: Option<u128>, recipient: Option<u128>) -> FlushExpectation {
-    let r = router.unwrap_or(0);
+    let r = router.expect("flush needs a written router balance");
     FlushExpectation { router_after: 0, sent: r, recipient_after: recipient.unwrap_or(0) + r }
 }
 
@@ -110,6 +110,20 @@ impl SafeOp {
             SafeOp::SaturatingSub => "saturatingSub",
         }
     }
+}
+
+/// Oracle for a payment whose stealth address is the payer: the net comes back to the payer.
+pub fn payment_to_self(payer: Option<u128>, router: Option<u128>, gross: u128) -> PaymentExpectation {
+    let mut e = payment(payer, router, None, gross);
+    e.stealth_after = e.payer_after + e.delivered;
+    e
+}
+
+/// FHESafeMath with possibly uninitialized operands. The specification treats an uninitialized handle as the value
+/// zero (FHE.sol replaces it by `asEuint64(0)`); the library's shortcut branches return the same values, so the oracle
+/// applies zero semantics uniformly instead of mirroring the branch structure.
+pub fn safe_math_opt(op: SafeOp, a: Option<u128>, b: Option<u128>) -> SafeMathExpectation {
+    safe_math(op, a.unwrap_or(0), b.unwrap_or(0))
 }
 
 pub fn safe_math(op: SafeOp, a: u128, b: u128) -> SafeMathExpectation {

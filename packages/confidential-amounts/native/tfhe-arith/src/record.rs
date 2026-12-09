@@ -104,6 +104,7 @@ impl Json {
 
 pub struct Done {
     pub pass: bool,
+    pub raw: String,
 }
 
 /// Appends one JSON object per line to `<dir>/<name>.jsonl`, flushing and syncing after every line so an interrupted
@@ -111,9 +112,10 @@ pub struct Done {
 pub struct Recorder {
     file: File,
     pub done: BTreeMap<String, Done>,
+    run_key: String,
 }
 
-fn field_str<'a>(line: &'a str, key: &str) -> Option<&'a str> {
+pub fn field_str<'a>(line: &'a str, key: &str) -> Option<&'a str> {
     let pat = format!("\"{key}\":\"");
     let start = line.find(&pat)? + pat.len();
     let end = line[start..].find('"')? + start;
@@ -121,7 +123,9 @@ fn field_str<'a>(line: &'a str, key: &str) -> Option<&'a str> {
 }
 
 impl Recorder {
-    pub fn open(dir: &str, name: &str, resume: bool) -> Recorder {
+    /// `run_key` binds every line to the source hash and campaign inputs. On resume, a recorded line with a different
+    /// key aborts the run instead of being counted (records from another binary or other inputs are never mixed in).
+    pub fn open(dir: &str, name: &str, resume: bool, run_key: &str) -> Recorder {
         fs::create_dir_all(dir).expect("create out dir");
         let path: PathBuf = [dir, &format!("{name}.jsonl")].iter().collect();
         let mut done = BTreeMap::new();
@@ -134,7 +138,11 @@ impl Recorder {
                     continue;
                 }
                 if let Some(id) = field_str(&line, "id") {
-                    done.insert(id.to_string(), Done { pass: line.contains("\"pass\":true") });
+                    let key = field_str(&line, "run_key").unwrap_or("");
+                    if key != run_key {
+                        panic!("resume refused: {name} record {id} has run_key {key:?}, this run is {run_key:?}");
+                    }
+                    done.insert(id.to_string(), Done { pass: line.contains("\"pass\":true"), raw: line.clone() });
                 }
             }
         }
@@ -149,7 +157,19 @@ impl Recorder {
         } else {
             File::create(&path).expect("create")
         };
-        Recorder { file, done }
+        Recorder { file, done, run_key: run_key.to_string() }
+    }
+
+    /// Writes a case record, adding the run key.
+    pub fn case(&mut self, j: Json) {
+        let j = match j {
+            Json::Obj(mut fields) => {
+                fields.push(("run_key".to_string(), Json::Str(self.run_key.clone())));
+                Json::Obj(fields)
+            }
+            other => other,
+        };
+        self.line(j);
     }
 
     pub fn line(&mut self, j: Json) {
@@ -208,16 +228,26 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("tfhe-arith-rec-{}", std::process::id()));
         let d = dir.to_str().unwrap();
         {
-            let mut r = Recorder::open(d, "t", false);
-            r.line(Json::obj(vec![("id", Json::s("x1")), ("pass", Json::b(true))]));
-            r.line(Json::obj(vec![("id", Json::s("x2")), ("pass", Json::b(false))]));
+            let mut r = Recorder::open(d, "t", false, "k1");
+            r.case(Json::obj(vec![("id", Json::s("x1")), ("pass", Json::b(true))]));
+            r.case(Json::obj(vec![("id", Json::s("x2")), ("pass", Json::b(false))]));
         }
         let mut f = OpenOptions::new().append(true).open(dir.join("t.jsonl")).unwrap();
         f.write_all(b"{\"id\":\"x3\",\"pa").unwrap();
-        let r = Recorder::open(d, "t", true);
-        assert!(r.done["x1"].pass);
-        assert!(!r.done["x2"].pass);
-        assert!(!r.done.contains_key("x3"));
+        drop(f);
+        {
+            let mut r = Recorder::open(d, "t", true, "k1");
+            assert!(r.done["x1"].pass);
+            assert!(!r.done["x2"].pass);
+            assert!(!r.done.contains_key("x3"));
+            r.case(Json::obj(vec![("id", Json::s("x4")), ("pass", Json::b(true))]));
+        }
+        // The torn line was terminated, so x4 is readable on its own line.
+        let r = Recorder::open(d, "t", true, "k1");
+        assert!(r.done["x4"].pass);
+        // A different run key is refused.
+        let refused = std::panic::catch_unwind(|| Recorder::open(d, "t", true, "k2"));
+        assert!(refused.is_err());
         fs::remove_dir_all(dir).unwrap();
     }
 }
