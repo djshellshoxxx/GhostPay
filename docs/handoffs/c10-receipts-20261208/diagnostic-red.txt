@@ -1,0 +1,67 @@
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+ RUN  v5.0.5 /workspace/scratch/0d3243ee1417/GhostPay-c10/packages/invoice-schema
+
+······················xx···
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/receipts.c10-boundary.test.ts > C10 signed receipt data boundaries > replaces a caller-supplied receipt error from reflection with a local diagnostic
+AssertionError: expected error to match asymmetric matcher
+
+- Expected
++ Received
+
+- ObjectContaining {
++ SignedReceiptError {
++   "message": "synthetic-private-marker",
+    "code": "SCHEMA",
+-   "message": "Receipt validation failed (SCHEMA).",
+    "values": {
+-     "name": "Receipt payload",
++     "name": "synthetic-private-marker",
+    },
++   "name": "SignedReceiptError",
+  }
+
+ ❯ src/receipts.c10-boundary.test.ts:101:49
+     99|       ownKeys: () => { throw external; },
+    100|     });
+    101|     expect(() => validateReceiptPayload(input)).toThrow(expect.objectC…
+       |                                                 ^
+    102|       code: 'SCHEMA',
+    103|       values: { name: 'Receipt payload' },
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  src/receipts.c10-boundary.test.ts > C10 signed receipt data boundaries > does not inspect an arbitrary thrown object while containing reflection errors
+AssertionError: expected error to match asymmetric matcher
+
+- Expected
++ Received
+
+- ObjectContaining {
+-   "code": "SCHEMA",
+-   "message": "Receipt validation failed (SCHEMA).",
+-   "values": {
+-     "name": "Receipt payload",
+-   },
++ Error {
++   "message": "synthetic-private-marker",
+  }
+
+ ❯ src/receipts.c10-boundary.test.ts:115:49
+    113|       ownKeys: () => { throw external; },
+    114|     });
+    115|     expect(() => validateReceiptPayload(input)).toThrow(expect.objectC…
+       |                                                 ^
+    116|       code: 'SCHEMA',
+    117|       values: { name: 'Receipt payload' },
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  2 failed | 25 passed (27)
+   Start at  17:28:02
+   Duration  495ms (tests 50%, transform 28%, import 20%, worker 2%)

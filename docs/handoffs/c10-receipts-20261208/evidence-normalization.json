@@ -1,0 +1,95 @@
+{
+  "method": "Remove line-ending spaces/tabs and terminal blank lines from retained text logs; retain every substantive output line. Raw *.log hashes elsewhere continue to identify original execution output. Earlier raw files also remain in prior Git checkpoints.",
+  "files": [
+    {
+      "path": "boundary-green.txt",
+      "original_sha256": "96f3768814b3cf474ac9205e65ff8014ddfa8d110585f07da9d47fd8a84d1036",
+      "retained_sha256": "da6d6936813628260943854d0558beb2f63f44a9c45ab4378a33ecc462939a6f"
+    },
+    {
+      "path": "boundary-red.txt",
+      "original_sha256": "4d9946ddf57f9464b064cf8b975f907107aa1d59f4b36f888559ed0590995d5e",
+      "retained_sha256": "a2ea61a7fe8284f861a8e140525ac4297d57f9ebbab93d9d95f1b9fea7730b86"
+    },
+    {
+      "path": "browser-quality.txt",
+      "original_sha256": "7070d556d1cc32a52f433b3b85fe5812c59b582a332c6361f2de163ed875c6f8",
+      "retained_sha256": "f1fff43d0045acf6c771187661344bdd2d169f4e68e8400daf77151c228beda5"
+    },
+    {
+      "path": "diagnostic-green.txt",
+      "original_sha256": "8b03a59feed5da084fe6795b76ebaef6aa23b597fe306c7337ad154028ca3076",
+      "retained_sha256": "8b6b7024ba6c14c79fe0ae1f3cc53ddf903d349c8cff42c14e94587d820c049a"
+    },
+    {
+      "path": "diagnostic-red.txt",
+      "original_sha256": "c63a48d3977739f55741736951cf531ac1e95556a404084cf84e3dab0ecfa3c1",
+      "retained_sha256": "779da12004b03b076aa209bc16db7cdfcc288801a44c0699304cc276b897465f"
+    },
+    {
+      "path": "independent-review-green.txt",
+      "original_sha256": "e03b609a8c39416ab63a33882792dd563585649889cc923cdf3e5bcbc40cb69f",
+      "retained_sha256": "7025a1c2b32ca3c0aee3d0770098834716460a668ff7c635b3c67b3dfa033ed4"
+    },
+    {
+      "path": "pay-consumer.txt",
+      "original_sha256": "7c90668d029ce3bb3afc7fd0a157fc2f12d3b54116dd37bd3648b6449f0dda71",
+      "retained_sha256": "3d03ec636b8820117bc629b1679cd4430777477c18b3b6428e2a7638c3e49408"
+    },
+    {
+      "path": "schema-final-full.txt",
+      "original_sha256": "8f7b9c3d15277a2dc7ebb3227fbf3aae2b406f07ca8458bf09c4fdc1bf8521b9",
+      "retained_sha256": "6f4686b82fa49df5432c4ef2faed0d269a1afe6d7587b35eebf4b523e0d81b29"
+    },
+    {
+      "path": "schema-full.txt",
+      "original_sha256": "3eca66dea8fbebfd81b6ef02499c28bed679a214f6be4693b73db51c32c937d4",
+      "retained_sha256": "b5132b0478d1ec3c71e353c31160da3ade0268f9ff23363423fd7d9583231e8a"
+    },
+    {
+      "path": "signed-fuzz.txt",
+      "original_sha256": "257ac6a3f3d7e18c692f2435ce34f41407f34e2b9588c801a3f55c530ed6fa49",
+      "retained_sha256": "177174ca36886362b550ed7f103577251a0adfdd4da7b9476b42fdcce39ad9b7"
+    },
+    {
+      "path": "signed-stress.txt",
+      "original_sha256": "c3c5a65c4d87ddbff630ffc16c46f38da924816096c75fea3a035c674d70d0d2",
+      "retained_sha256": "b14a716a0efae378ea9f8c85deb411bff10fb81e57cbcd36e45a416e6c5ece24"
+    },
+    {
+      "path": "signing-compatibility-green.txt",
+      "original_sha256": "b2d26ee575512b1e6ea1464dabd50f35930d091cd12ce989f2255482a26765b4",
+      "retained_sha256": "0d3bb5c282ca6d5a03f7627d105fe09897d417982ab57ce5edf442d0391572e1"
+    },
+    {
+      "path": "signing-compatibility-red.txt",
+      "original_sha256": "ee70f83a4edd953e324562be3e51eb5408a8a01fa52deb4eff06b863c7909906",
+      "retained_sha256": "c06281621209aa5b7eb665a0775ee516bb85b7e378bdea2c87680a87fd5b9cde"
+    },
+    {
+      "path": "unsigned-full.txt",
+      "original_sha256": "201c2fe5e7048c8e3f1e3b3857ff8e476cd3f59eb63780a759c15285ce6bef2b",
+      "retained_sha256": "e73a0466b62b9e23edeb86b6c4c206cb80ac4978085a188ba5bc26807259cd2c"
+    },
+    {
+      "path": "unsigned-options-red.txt",
+      "original_sha256": "41a194ff419f8b125dbcc8cf180a5f4611132a007fbd75722703985c9d01f43c",
+      "retained_sha256": "b8567347bf9a9a40ffaece20781e1ec453e79290667a74e0a292740b5af3f2cd"
+    },
+    {
+      "path": "web-consumers.txt",
+      "original_sha256": "e37bf3f50014d8dc0260a19ea0db0d2e7002121d09822206ea490d93afff1bcf",
+      "retained_sha256": "98829452ccbe19c08351cec16e440efb68e1a7bb03a7165d8f58f32b29e68c1a"
+    },
+    {
+      "path": "web-final-panel.txt",
+      "original_sha256": "68c52ad8ebaee01af80ee458f74ed49036f025d07f80e9cea5f1cbdcc9b70dc4",
+      "retained_sha256": "30f595c89e6dfe14929c0c79276eb456c0dba4942c1fbd807bf81219c6f1066f"
+    },
+    {
+      "path": "web-final.txt",
+      "original_sha256": "96c1fe19c3a2963fa74c4360a96660bf62cc910922662e2496e526b72f106a34",
+      "retained_sha256": "b36fbab7fee1dd9c22d3baa0f4afd4b0dfdce160b1d38682872bd561e968a05f"
+    }
+  ]
+}

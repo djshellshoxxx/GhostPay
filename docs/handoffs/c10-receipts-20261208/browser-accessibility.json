@@ -1,0 +1,358 @@
+[
+  {
+    "engine": "firefox",
+    "profile": "full",
+    "source_sha": "a8189721170458d380d23c9b78b9904d1d574c90",
+    "report": {
+      "format": "ghostpay-accessibility-audit/1",
+      "states": [
+        {
+          "version": "4.14.0",
+          "profile": "full",
+          "route": "Create invoice",
+          "state": "flow-signed-invoice-created-and-registered",
+          "rules": "all default enabled axe rules; no exclusions",
+          "passes": 47,
+          "violations": [],
+          "incomplete": [
+            "label-content-name-mismatch"
+          ]
+        },
+        {
+          "version": "4.14.0",
+          "profile": "full",
+          "route": "Scan and receive",
+          "state": "flow-worker-scan-verified-payment",
+          "rules": "all default enabled axe rules; no exclusions",
+          "passes": 49,
+          "violations": [],
+          "incomplete": [
+            "label-content-name-mismatch"
+          ]
+        },
+        {
+          "version": "4.14.0",
+          "profile": "full",
+          "route": "Scan and receive",
+          "state": "flow-reconciliation-match-proposed",
+          "rules": "all default enabled axe rules; no exclusions",
+          "passes": 49,
+          "violations": [],
+          "incomplete": [
+            "label-content-name-mismatch"
+          ]
+        },
+        {
+          "version": "4.14.0",
+          "profile": "full",
+          "route": "Scan and receive",
+          "state": "flow-reconciliation-match-confirmed",
+          "rules": "all default enabled axe rules; no exclusions",
+          "passes": 49,
+          "violations": [],
+          "incomplete": [
+            "label-content-name-mismatch"
+          ]
+        },
+        {
+          "version": "4.14.0",
+          "profile": "full",
+          "route": "Scan and receive",
+          "state": "flow-bound-receipt-awaiting-signing-consent",
+          "rules": "all default enabled axe rules; no exclusions",
+          "passes": 49,
+          "violations": [],
+          "incomplete": [
+            "label-content-name-mismatch"
+          ]
+        },
+        {
+          "version": "4.14.0",
+          "profile": "full",
+          "route": "Scan and receive",
+          "state": "flow-bound-receipt-signed-and-exported",
+          "rules": "all default enabled axe rules; no exclusions",
+          "passes": 49,
+          "violations": [],
+          "incomplete": [
+            "label-content-name-mismatch"
+          ]
+        },
+        {
+          "version": "4.14.0",
+          "profile": "full",
+          "route": "Pay",
+          "state": "flow-receipt-import-consent-required",
+          "rules": "all default enabled axe rules; no exclusions",
+          "passes": 53,
+          "violations": [],
+          "incomplete": [
+            "label-content-name-mismatch"
+          ]
+        },
+        {
+          "version": "4.14.0",
+          "profile": "full",
+          "route": "Pay",
+          "state": "flow-tampered-receipt-refused",
+          "rules": "all default enabled axe rules; no exclusions",
+          "passes": 53,
+          "violations": [],
+          "incomplete": [
+            "label-content-name-mismatch"
+          ]
+        },
+        {
+          "version": "4.14.0",
+          "profile": "full",
+          "route": "Pay",
+          "state": "flow-bound-receipt-import-accepted",
+          "rules": "all default enabled axe rules; no exclusions",
+          "passes": 53,
+          "violations": [],
+          "incomplete": [
+            "label-content-name-mismatch"
+          ]
+        }
+      ],
+      "limits": "Automated route/state checks only. Incomplete rules and native assistive-technology review remain unresolved."
+    }
+  },
+  {
+    "engine": "webkit",
+    "profile": "full",
+    "source_sha": "a8189721170458d380d23c9b78b9904d1d574c90",
+    "report": {
+      "format": "ghostpay-accessibility-audit/1",
+      "states": [
+        {
+          "version": "4.14.0",
+          "profile": "full",
+          "route": "Create invoice",
+          "state": "flow-signed-invoice-created-and-registered",
+          "rules": "all default enabled axe rules; no exclusions",
+          "passes": 47,
+          "violations": [],
+          "incomplete": [
+            "label-content-name-mismatch"
+          ]
+        },
+        {
+          "version": "4.14.0",
+          "profile": "full",
+          "route": "Scan and receive",
+          "state": "flow-worker-scan-verified-payment",
+          "rules": "all default enabled axe rules; no exclusions",
+          "passes": 49,
+          "violations": [],
+          "incomplete": [
+            "label-content-name-mismatch"
+          ]
+        },
+        {
+          "version": "4.14.0",
+          "profile": "full",
+          "route": "Scan and receive",
+          "state": "flow-reconciliation-match-proposed",
+          "rules": "all default enabled axe rules; no exclusions",
+          "passes": 49,
+          "violations": [],
+          "incomplete": [
+            "label-content-name-mismatch"
+          ]
+        },
+        {
+          "version": "4.14.0",
+          "profile": "full",
+          "route": "Scan and receive",
+          "state": "flow-reconciliation-match-confirmed",
+          "rules": "all default enabled axe rules; no exclusions",
+          "passes": 49,
+          "violations": [],
+          "incomplete": [
+            "label-content-name-mismatch"
+          ]
+        }
+      ],
+      "limits": "Automated route/state checks only. Incomplete rules and native assistive-technology review remain unresolved."
+    }
+  },
+  {
+    "engine": "firefox",
+    "profile": "lean",
+    "source_sha": "97e9bf6b9ffcb04b9d33307aa46729ba840dec2e",
+    "report": {
+      "format": "ghostpay-accessibility-audit/1",
+      "states": [
+        {
+          "version": "4.14.0",
+          "profile": "lean",
+          "route": "Create invoice",
+          "state": "flow-signed-invoice-created-and-registered",
+          "rules": "all default enabled axe rules; no exclusions",
+          "passes": 47,
+          "violations": [],
+          "incomplete": [
+            "label-content-name-mismatch"
+          ]
+        },
+        {
+          "version": "4.14.0",
+          "profile": "lean",
+          "route": "Scan and receive",
+          "state": "flow-worker-scan-verified-payment",
+          "rules": "all default enabled axe rules; no exclusions",
+          "passes": 49,
+          "violations": [],
+          "incomplete": [
+            "label-content-name-mismatch"
+          ]
+        },
+        {
+          "version": "4.14.0",
+          "profile": "lean",
+          "route": "Scan and receive",
+          "state": "flow-reconciliation-match-proposed",
+          "rules": "all default enabled axe rules; no exclusions",
+          "passes": 49,
+          "violations": [],
+          "incomplete": [
+            "label-content-name-mismatch"
+          ]
+        },
+        {
+          "version": "4.14.0",
+          "profile": "lean",
+          "route": "Scan and receive",
+          "state": "flow-reconciliation-match-confirmed",
+          "rules": "all default enabled axe rules; no exclusions",
+          "passes": 49,
+          "violations": [],
+          "incomplete": [
+            "label-content-name-mismatch"
+          ]
+        },
+        {
+          "version": "4.14.0",
+          "profile": "lean",
+          "route": "Scan and receive",
+          "state": "flow-bound-receipt-awaiting-signing-consent",
+          "rules": "all default enabled axe rules; no exclusions",
+          "passes": 49,
+          "violations": [],
+          "incomplete": [
+            "label-content-name-mismatch"
+          ]
+        },
+        {
+          "version": "4.14.0",
+          "profile": "lean",
+          "route": "Scan and receive",
+          "state": "flow-bound-receipt-signed-and-exported",
+          "rules": "all default enabled axe rules; no exclusions",
+          "passes": 49,
+          "violations": [],
+          "incomplete": [
+            "label-content-name-mismatch"
+          ]
+        },
+        {
+          "version": "4.14.0",
+          "profile": "lean",
+          "route": "Pay",
+          "state": "flow-receipt-import-consent-required",
+          "rules": "all default enabled axe rules; no exclusions",
+          "passes": 53,
+          "violations": [],
+          "incomplete": [
+            "label-content-name-mismatch"
+          ]
+        },
+        {
+          "version": "4.14.0",
+          "profile": "lean",
+          "route": "Pay",
+          "state": "flow-tampered-receipt-refused",
+          "rules": "all default enabled axe rules; no exclusions",
+          "passes": 53,
+          "violations": [],
+          "incomplete": [
+            "label-content-name-mismatch"
+          ]
+        },
+        {
+          "version": "4.14.0",
+          "profile": "lean",
+          "route": "Pay",
+          "state": "flow-bound-receipt-import-accepted",
+          "rules": "all default enabled axe rules; no exclusions",
+          "passes": 53,
+          "violations": [],
+          "incomplete": [
+            "label-content-name-mismatch"
+          ]
+        }
+      ],
+      "limits": "Automated route/state checks only. Incomplete rules and native assistive-technology review remain unresolved."
+    }
+  },
+  {
+    "engine": "webkit",
+    "profile": "lean",
+    "source_sha": "97e9bf6b9ffcb04b9d33307aa46729ba840dec2e",
+    "report": {
+      "format": "ghostpay-accessibility-audit/1",
+      "states": [
+        {
+          "version": "4.14.0",
+          "profile": "lean",
+          "route": "Create invoice",
+          "state": "flow-signed-invoice-created-and-registered",
+          "rules": "all default enabled axe rules; no exclusions",
+          "passes": 47,
+          "violations": [],
+          "incomplete": [
+            "label-content-name-mismatch"
+          ]
+        },
+        {
+          "version": "4.14.0",
+          "profile": "lean",
+          "route": "Scan and receive",
+          "state": "flow-worker-scan-verified-payment",
+          "rules": "all default enabled axe rules; no exclusions",
+          "passes": 49,
+          "violations": [],
+          "incomplete": [
+            "label-content-name-mismatch"
+          ]
+        },
+        {
+          "version": "4.14.0",
+          "profile": "lean",
+          "route": "Scan and receive",
+          "state": "flow-reconciliation-match-proposed",
+          "rules": "all default enabled axe rules; no exclusions",
+          "passes": 49,
+          "violations": [],
+          "incomplete": [
+            "label-content-name-mismatch"
+          ]
+        },
+        {
+          "version": "4.14.0",
+          "profile": "lean",
+          "route": "Scan and receive",
+          "state": "flow-reconciliation-match-confirmed",
+          "rules": "all default enabled axe rules; no exclusions",
+          "passes": 49,
+          "violations": [],
+          "incomplete": [
+            "label-content-name-mismatch"
+          ]
+        }
+      ],
+      "limits": "Automated route/state checks only. Incomplete rules and native assistive-technology review remain unresolved."
+    }
+  }
+]

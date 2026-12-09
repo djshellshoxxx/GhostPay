@@ -1,3 +1,15 @@
+# GP-C10 ordinary signed receipt qualification — 2026-12-08 Pacific
+
+Scope addition after four failing regressions: `packages/ux-receipts/src/verify.ts`, limited to snapshotting the caller's initial verification time/skew and injected lookup capability before asynchronous digest work. Historical owners are ancestral to main; no inspected current PR owns this path. Keep the unsigned receipt protocol, statuses, privacy caveats and network query shape unchanged. Require red/green evidence and independent review. This does not integrate the unmounted utility into the app or authorize settlement from a digest.
+
+Worker: ChatGPT GP-C10. Branch `feat/c10-signed-receipt-qualification-20261208`; base `71c839a071dd6d10291ed3cbeb7c11f7413599c1`. Isolated worktree `GhostPay-c10`.
+Status: scoped implementation, final-source engineering campaigns, independent review and available-engine QA are complete; draft PR #898 is handed to the existing coordinator. Production commit `97e9bf6b9ffcb04b9d33307aa46729ba840dec2e` includes main `ed1f19d13cb45c31cc42dff7f79a1c326bfa1cb3`. Full C10 remains held on mandatory dependency composition, #873 exact-snapshot archive admission, Chromium availability, the existing WebKit CSP failure, exact-head CI and the externally held integration lease. Final evidence and next executable actions: `docs/handoffs/c10-receipts-20261208/final-validation.md`. This handoff does not transfer another worker's scope or integration authority.
+Owned paths: `packages/invoice-schema/src/receipts.ts`; new `packages/invoice-schema/src/receipts.c10*.test.ts` and associated C10 test fixture; new C10-only tests in `packages/ux-receipts/src/`; new `apps/web/e2e/receipt-c10*.spec.ts`, `apps/web/playwright.c10.config.ts` and C10-only test helpers if needed; `docs/handoffs/C10_RECEIPTS_20261208.md`, `docs/handoffs/c10-receipts-20261208/` and this additive claim. Any additional production repair needs a reproduced defect and refreshed ownership first.
+Acceptance: preserve the canonical signed format and fixed vector; reject ambiguous/accessor objects without signing or leaking supplied values; one verified snapshot feeds invoice binding and export; synthetic bounded fuzz/stress and actual full/lean browser checks with exact counts; independent review; no false settlement/authenticity claims. Preserve existing tests and coverage gates.
+Dependencies, not owned: #796 fee arithmetic/callers; #873 archive/recovery; #831/#861/#884 P12; #885 authorization; #894 hardening; #886 C01 receiving, web receipts library/tests, ReceiptPanel, Pay/wallet/session/scanner, chain adapters and vault sources. Do not modify their owned files. Existing integration coordinator and held lease remain untouched; no authority takeover, release, deployment, contract, new network service or stopped-product activation. Full C10 remains unqualified until mandatory dependencies and combined acceptance pass.
+
+---
+
 # Payment-request file import boundary hardening — 2026-12-08
 
 Worker: Antigravity. Branch `fix/payment-request-file-import-hardening`;

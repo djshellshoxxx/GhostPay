@@ -62,6 +62,18 @@ export interface VerifyOptions {
 
 const DEFAULT_SKEW_MS = 5 * 60 * 1000;
 
+function snapshotVerifier(options: VerifyOptions): ChainVerifier | undefined {
+  try {
+    const verifier = options.verifier;
+    if (verifier === undefined) return undefined;
+    const lookup: unknown = Reflect.get(verifier, 'lookup');
+    if (typeof lookup === 'function') return { lookup: (lookup as ChainVerifier['lookup']).bind(verifier) };
+  } catch {
+    // A throwing provider or method accessor is unavailable evidence, not an absent verifier.
+  }
+  return { lookup: () => Promise.resolve({ status: 'unavailable' }) };
+}
+
 /**
  * Verify a received receipt.
  * Self-consistency (strict shape, digest recomputation, sane date) proves only that the
@@ -92,13 +104,17 @@ export async function verifyReceipt(input: unknown, opts: VerifyOptions = {}): P
     digest: { ...originalDigest },
   };
   const issues: ReceiptIssue[] = [];
+  // Hashing yields before time and provider checks. Retain this operation's initial policy and capability.
+  const nowMs = opts.nowMs;
+  const maxSkewMs = opts.maxSkewMs;
+  const verifier = snapshotVerifier(opts);
   const { digest, ...body } = r;
   if ((await digestBody(body)) !== digest.hex) {
     issues.push({ code: 'INVALID_FIELD', path: 'digest', message: 'digest does not match content' });
   }
-  if (opts.nowMs !== undefined && r.createdAt !== undefined) {
+  if (nowMs !== undefined && r.createdAt !== undefined) {
     const t = Date.parse(r.createdAt.length === 10 ? r.createdAt + 'T00:00:00.000Z' : r.createdAt);
-    if (t > opts.nowMs + (opts.maxSkewMs ?? DEFAULT_SKEW_MS)) {
+    if (t > nowMs + (maxSkewMs ?? DEFAULT_SKEW_MS)) {
       issues.push({ code: 'INVALID_FIELD', path: 'createdAt', message: 'receipt is dated in the future' });
     }
   }
@@ -112,7 +128,7 @@ export async function verifyReceipt(input: unknown, opts: VerifyOptions = {}): P
     };
   }
 
-  const chain = await checkChain(r, opts.verifier);
+  const chain = await checkChain(r, verifier);
   let verdict: Verdict = 'self_consistent_unverified';
   if (chain.status === 'confirmed') verdict = 'chain_confirmed';
   else if (['mismatch', 'not_found', 'unconfirmed'].includes(chain.status)) verdict = 'chain_problem';

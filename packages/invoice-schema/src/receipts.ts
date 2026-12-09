@@ -63,17 +63,41 @@ const MAX_AMOUNT = (1n << 256n) - 1n;
 export const MAX_RECEIPT_JSON_BYTES = 65_536;
 const PAYLOAD_KEYS = ['amountMinorUnits', 'asset', 'chainId', 'invoiceDigest', 'issuedAt', 'signerPublicKey', 'stealthAddress', 'txHash', 'version'] as const;
 const RECEIPT_KEYS = [...PAYLOAD_KEYS, 'signature'] as const;
+const SIGNING_KEYS = PAYLOAD_KEYS.filter((key) => key !== 'signerPublicKey' && key !== 'version');
+const BINDING_KEYS = ['invoiceDigest', 'chainId', 'asset', 'amountMinorUnits', 'invoiceSignerPublicKey', 'invoiceSignatureValid'] as const;
+const OPTIONAL_BINDING_KEYS = ['trustedSignerPublicKey', 'txHash', 'stealthAddress'] as const;
 
-function record(value: unknown, keys: readonly string[], name: string): Record<string, unknown> {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) throw new SignedReceiptError('OBJECT', { name });
-  const prototype = Object.getPrototypeOf(value) as unknown;
+/** Capture own data properties once. No caller accessor or later property read enters signed evidence. */
+function record(value: unknown, keys: readonly string[], name: string, optional: readonly string[] = []): Record<string, unknown> {
+  if (typeof value !== 'object' || value === null) throw new SignedReceiptError('OBJECT', { name });
+  let array: boolean;
+  let prototype: unknown;
+  let descriptors: PropertyDescriptorMap = {};
+  try {
+    array = Array.isArray(value);
+    if (!array) {
+      prototype = Object.getPrototypeOf(value) as unknown;
+      if (prototype === Object.prototype || prototype === null) descriptors = Object.getOwnPropertyDescriptors(value);
+    }
+  } catch {
+    // Never inspect or propagate an exception supplied by caller-controlled reflection.
+    throw new SignedReceiptError('SCHEMA', { name });
+  }
+  if (array) throw new SignedReceiptError('OBJECT', { name });
   if (prototype !== Object.prototype && prototype !== null) throw new SignedReceiptError('PLAIN_OBJECT', { name });
-  const ownKeys = Reflect.ownKeys(value);
-  if (ownKeys.some((key) => typeof key !== 'string')) throw new SignedReceiptError('SCHEMA', { name });
-  const actual = (ownKeys as string[]).sort();
-  const expected = [...keys].sort();
-  if (actual.length !== expected.length || actual.some((key, i) => key !== expected[i])) throw new SignedReceiptError('SCHEMA', { name });
-  return value as Record<string, unknown>;
+  const actual = Reflect.ownKeys(descriptors);
+  if (keys.some((key) => !Object.hasOwn(descriptors, key)) ||
+      actual.some((key) => typeof key !== 'string' || (!keys.includes(key) && !optional.includes(key)))) {
+    throw new SignedReceiptError('SCHEMA', { name });
+  }
+  const snapshot: Record<string, unknown> = Object.create(null) as Record<string, unknown>;
+  for (const key of actual as string[]) {
+    const descriptor = descriptors[key];
+    if (descriptor === undefined || !Object.hasOwn(descriptor, 'value')) throw new SignedReceiptError('SCHEMA', { name });
+    const field: unknown = descriptor.value;
+    snapshot[key] = field;
+  }
+  return snapshot;
 }
 
 /** Strictly validates and canonicalizes the signed receipt payload. */
@@ -89,12 +113,13 @@ export function validateReceiptPayload(value: unknown): ReceiptPayload {
   if (BigInt(o.amountMinorUnits) > MAX_AMOUNT) throw new SignedReceiptError('AMOUNT_RANGE');
   if (!Number.isSafeInteger(o.issuedAt) || (o.issuedAt as number) <= 0) throw new SignedReceiptError('ISSUE_TIME');
   if (typeof o.signerPublicKey !== 'string' || !PUBKEY.test(o.signerPublicKey)) throw new SignedReceiptError('SIGNER_KEY');
-  secp256k1.Point.fromHex(o.signerPublicKey);
+  try { secp256k1.Point.fromHex(o.signerPublicKey); }
+  catch { throw new SignedReceiptError('SIGNER_KEY'); }
   // All public values use one representation, avoiding semantically equivalent signed variants.
   if (o.invoiceDigest !== o.invoiceDigest.toLowerCase() || o.txHash !== o.txHash.toLowerCase() ||
       o.stealthAddress !== o.stealthAddress.toLowerCase() || o.asset !== o.asset.toLowerCase() ||
       o.signerPublicKey !== o.signerPublicKey.toLowerCase()) throw new SignedReceiptError('LOWERCASE');
-  return {
+  return Object.freeze({
     version: 1,
     invoiceDigest: o.invoiceDigest,
     chainId: o.chainId as number,
@@ -104,7 +129,7 @@ export function validateReceiptPayload(value: unknown): ReceiptPayload {
     amountMinorUnits: o.amountMinorUnits,
     issuedAt: o.issuedAt as number,
     signerPublicKey: o.signerPublicKey,
-  };
+  });
 }
 
 /** Canonical signed bytes for one receipt payload (sorted keys, no whitespace). */
@@ -119,22 +144,31 @@ export function receiptDigest(payload: ReceiptPayload): Uint8Array {
 
 /** Creates a seller-key attestation. This proves control of the included key, not seller identity or payment independently. */
 export function signReceipt(payload: Omit<ReceiptPayload, 'signerPublicKey' | 'version'>, signingKey: Uint8Array): SignedReceipt {
+  // Preserve full plain payload inputs: signer and version are always derived here, never trusted from input.
+  const fields = record(payload, SIGNING_KEYS, 'Receipt payload', ['signerPublicKey', 'version']);
   const signerPublicKey = signerPublicKeyHex(signingKey);
-  const clean = validateReceiptPayload({ ...payload, signerPublicKey, version: 1 });
+  const clean = validateReceiptPayload({ ...fields, signerPublicKey, version: 1 });
   const signature = bytesToHex(secp256k1.sign(receiptDigest(clean), signingKey, { prehash: false, lowS: true }));
-  return { ...clean, signature };
+  return Object.freeze({ ...clean, signature });
 }
 
-/** Returns false for malformed or tampered receipts; accepts no unknown fields. */
-export function verifyReceipt(value: unknown): value is SignedReceipt {
+/** All consumers use the same verified snapshot, never the caller's original object. */
+function verifiedReceipt(value: unknown): SignedReceipt | undefined {
   try {
     const o = record(value, RECEIPT_KEYS, 'Receipt');
     const payload = validateReceiptPayload(Object.fromEntries(PAYLOAD_KEYS.map((key) => [key, o[key]])));
-    if (typeof o.signature !== 'string' || !SIGNATURE.test(o.signature)) return false;
-    return secp256k1.verify(hexToBytes(o.signature), receiptDigest(payload), hexToBytes(payload.signerPublicKey), { prehash: false, lowS: true });
+    const signature = o.signature;
+    if (typeof signature !== 'string' || !SIGNATURE.test(signature)) return undefined;
+    if (!secp256k1.verify(hexToBytes(signature), receiptDigest(payload), hexToBytes(payload.signerPublicKey), { prehash: false, lowS: true })) return undefined;
+    return Object.freeze({ ...payload, signature });
   } catch {
-    return false;
+    return undefined;
   }
+}
+
+/** Returns false for malformed or tampered receipts; accepts no accessors or unknown fields. */
+export function verifyReceipt(value: unknown): value is SignedReceipt {
+  return verifiedReceipt(value) !== undefined;
 }
 
 /**
@@ -142,16 +176,18 @@ export function verifyReceipt(value: unknown): value is SignedReceipt {
  * This establishes key control and field consistency only; it does not independently prove an on-chain payment.
  */
 export function bindReceiptToInvoice(value: unknown, binding: ReceiptInvoiceBinding): BoundReceipt {
-  if (!verifyReceipt(value)) throw new SignedReceiptError('SIGNATURE');
-  const receipt = value;
-  if (receipt.invoiceDigest !== binding.invoiceDigest.toLowerCase()) throw new SignedReceiptError('OTHER_INVOICE');
-  if (receipt.chainId !== binding.chainId) throw new SignedReceiptError('RECEIPT_CHAIN_MISMATCH');
-  if (receipt.asset !== binding.asset.toLowerCase()) throw new SignedReceiptError('RECEIPT_ASSET_MISMATCH');
-  if (receipt.amountMinorUnits !== binding.amountMinorUnits) throw new SignedReceiptError('RECEIPT_AMOUNT_MISMATCH');
-  if (binding.txHash !== undefined && receipt.txHash !== binding.txHash.toLowerCase()) throw new SignedReceiptError('RECEIPT_TX_MISMATCH');
-  if (binding.stealthAddress !== undefined && receipt.stealthAddress !== binding.stealthAddress.toLowerCase()) throw new SignedReceiptError('RECEIPT_RECIPIENT_MISMATCH');
+  const receipt = verifiedReceipt(value);
+  if (receipt === undefined) throw new SignedReceiptError('SIGNATURE');
+  const expected = record(binding, BINDING_KEYS, 'Receipt invoice binding', OPTIONAL_BINDING_KEYS);
+  if (typeof expected.invoiceDigest !== 'string' || receipt.invoiceDigest !== expected.invoiceDigest.toLowerCase()) throw new SignedReceiptError('OTHER_INVOICE');
+  if (receipt.chainId !== expected.chainId) throw new SignedReceiptError('RECEIPT_CHAIN_MISMATCH');
+  if (typeof expected.asset !== 'string' || receipt.asset !== expected.asset.toLowerCase()) throw new SignedReceiptError('RECEIPT_ASSET_MISMATCH');
+  if (receipt.amountMinorUnits !== expected.amountMinorUnits) throw new SignedReceiptError('RECEIPT_AMOUNT_MISMATCH');
+  if (expected.txHash !== undefined && (typeof expected.txHash !== 'string' || receipt.txHash !== expected.txHash.toLowerCase())) throw new SignedReceiptError('RECEIPT_TX_MISMATCH');
+  if (expected.stealthAddress !== undefined && (typeof expected.stealthAddress !== 'string' || receipt.stealthAddress !== expected.stealthAddress.toLowerCase())) throw new SignedReceiptError('RECEIPT_RECIPIENT_MISMATCH');
 
-  const trustedKey = binding.trustedSignerPublicKey?.trim().toLowerCase();
+  if (expected.trustedSignerPublicKey !== undefined && typeof expected.trustedSignerPublicKey !== 'string') throw new SignedReceiptError('TRUSTED_KEY');
+  const trustedKey = expected.trustedSignerPublicKey?.trim().toLowerCase();
   if (trustedKey !== undefined) {
     if (!PUBKEY.test(trustedKey)) throw new SignedReceiptError('TRUSTED_KEY');
     // A key the caller supplied is a requirement, not an alternative. Falling back to the invoice key here would
@@ -159,24 +195,28 @@ export function bindReceiptToInvoice(value: unknown, binding: ReceiptInvoiceBind
     if (receipt.signerPublicKey !== trustedKey) throw new SignedReceiptError('SIGNER_MISMATCH');
     return { receipt, signerMatch: 'explicitly-trusted-key' };
   }
-  const matchesInvoiceKey = binding.invoiceSignatureValid && receipt.signerPublicKey === binding.invoiceSignerPublicKey.toLowerCase();
+  const matchesInvoiceKey = expected.invoiceSignatureValid === true && typeof expected.invoiceSignerPublicKey === 'string' &&
+    receipt.signerPublicKey === expected.invoiceSignerPublicKey.toLowerCase();
   if (!matchesInvoiceKey) throw new SignedReceiptError('SIGNER_MISMATCH');
   return { receipt, signerMatch: 'invoice-signing-key' };
 }
 
 /** Parses a receipt export and requires a valid signature. */
 export function parseVerifiedReceipt(text: string): SignedReceipt {
-  if (new TextEncoder().encode(text).byteLength > MAX_RECEIPT_JSON_BYTES) {
+  if (typeof text !== 'string') throw new SignedReceiptError('MALFORMED');
+  if (text.length > MAX_RECEIPT_JSON_BYTES || new TextEncoder().encode(text).byteLength > MAX_RECEIPT_JSON_BYTES) {
     throw new SignedReceiptError('FILE_LARGE');
   }
   const parsed = parseStrictJson(text);
-  if (!verifyReceipt(parsed)) throw new SignedReceiptError('MALFORMED');
-  return parsed;
+  const receipt = verifiedReceipt(parsed);
+  if (receipt === undefined) throw new SignedReceiptError('MALFORMED');
+  return receipt;
 }
 
 /** Deterministic JSON export. */
 export function receiptJson(receipt: SignedReceipt): string {
-  if (!verifyReceipt(receipt)) throw new SignedReceiptError('EXPORT_INVALID');
-  return canonicalize(receipt);
+  const snapshot = verifiedReceipt(receipt);
+  if (snapshot === undefined) throw new SignedReceiptError('EXPORT_INVALID');
+  return canonicalize(snapshot);
 }
 

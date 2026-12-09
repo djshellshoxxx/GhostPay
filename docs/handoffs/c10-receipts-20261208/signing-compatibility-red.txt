@@ -1,0 +1,27 @@
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+ RUN  v5.0.5 /workspace/scratch/0d3243ee1417/GhostPay-c10/packages/invoice-schema
+
+------------------------x
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/receipts.c10-boundary.test.ts > C10 signed receipt data boundaries > preserves the existing plain full-payload signing input while deriving its own signer and version
+SignedReceiptError: Receipt validation failed (SCHEMA).
+ ❯ record src/receipts.ts:80:13
+     78|     if (keys.some((key) => !Object.hasOwn(descriptors, key)) ||
+     79|         actual.some((key) => typeof key !== 'string' || (!keys.include…
+     80|       throw new SignedReceiptError('SCHEMA', { name });
+       |             ^
+     81|     }
+     82|     const snapshot: Record<string, unknown> = Object.create(null) as R…
+ ❯ signReceipt src/receipts.ts:141:18
+ ❯ src/receipts.c10-boundary.test.ts:107:12
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 24 skipped (25)
+   Start at  17:21:33
+   Duration  743ms (import 64%, transform 30%, worker 3%, tests 2%)

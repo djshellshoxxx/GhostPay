@@ -1,0 +1,13 @@
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+ RUN  v5.0.5 /workspace/scratch/0d3243ee1417/GhostPay-c10/packages/invoice-schema
+
+·········································································
+
+ Test Files  2 passed (2)
+      Tests  73 passed (73)
+   Start at  17:22:21
+   Duration  1.22s (tests 60%, import 25%, transform 13%, worker 2%)
+
+    Isolate  2 workers spawned · ~295ms startup each (spawn + environment, per file)
+             at least ~295ms faster with isolate: false — reuses workers across files instead of one per file
