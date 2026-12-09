@@ -1,0 +1,1026 @@
+{
+ "mission": "GP-HOPS-FINAL",
+ "base": "b40f2eca49318539a3c118d5a5bc797d7bd08f25",
+ "requirements": [
+  {
+   "id": "HOP-REQ-1",
+   "level": "MUST",
+   "summary": "planHops throws NOT_ACKED unless ackWeak===true; testnet-only (MAINNET_FORBIDDEN) enforced in planHops, validatePlan, previewCost, fingerprintReport, runHopLeg, resumeLeg, handoff",
+   "impl_paths": [
+    "packages/hops/src/plan.ts:planHops",
+    "packages/hops/src/guard.ts:assertTestnet",
+    "packages/hops/src/execute.ts",
+    "packages/hops/src/handoff.ts"
+   ],
+   "test_evidence": [
+    "packages/hops/src/plan.test.ts: rejects unacked, mainnet, no-permit, bad hops, bad inputs",
+    "packages/hops/src/plan.test.ts: guards chain (previewCost, fingerprintReport)",
+    "packages/hops/src/plan.test.ts: validatePlan detects unacked, mainnet",
+    "packages/hops/src/handoff.test.ts: rejects ... mainnet"
+   ],
+   "state": "tested",
+   "remaining": "No explicit mainnet-rejection assertion for runHopLeg/resumeLeg (guard present at execute.ts:31,105). App must pass literal true; no app wiring.",
+   "acceptance_test": "n/a",
+   "blocker": "none",
+   "owner": "GP-HOPS-FINAL (this branch)"
+  },
+  {
+   "id": "HOP-REQ-2",
+   "level": "MUST",
+   "summary": "hops 1..4; S_j distinct, from HopAddressSource.next(), never equal to source, ledger-checked, never announced",
+   "impl_paths": [
+    "packages/hops/src/plan.ts:planHops (ADDRESS_REUSE checks)"
+   ],
+   "test_evidence": [
+    "packages/hops/src/plan.test.ts: external final destination; reuse of source or duplicate rejected",
+    "packages/hops/src/plan.test.ts: ledger reuse and a colliding address source are rejected"
+   ],
+   "state": "implemented",
+   "remaining": "Distinctness, source-reuse and ledger checks are tested, but 'never announced' has no assertion; hygiene ledger sharing is app-side.",
+   "acceptance_test": "n/a",
+   "blocker": "no test asserts hop addresses are never announced",
+   "owner": "GP-HOPS-FINAL (this branch)"
+  },
+  {
+   "id": "HOP-REQ-3",
+   "level": "MUST",
+   "summary": "Each leg sweeps full balance; residue, consolidation or reuse is invalid (CONSOLIDATION / validatePlan)",
+   "impl_paths": [
+    "packages/hops/src/plan.ts:validatePlan",
+    "packages/hops/src/plan.ts:planHops"
+   ],
+   "test_evidence": [
+    "packages/hops/src/plan.test.ts: detects residue, consolidation, bad index, bad fee, unacked, mainnet",
+    "packages/hops/src/plan.test.ts: builds k legs with exact fee ladder, distinct fresh addresses, full-balance chaining",
+    "packages/hops/test/e2e.anvil.test.ts: 3-leg run, source balance 0 after each leg (needs anvil)"
+   ],
+   "state": "tested",
+   "remaining": "none",
+   "acceptance_test": "n/a",
+   "blocker": "none",
+   "owner": "GP-HOPS-FINAL (this branch)"
+  },
+  {
+   "id": "HOP-REQ-4",
+   "level": "MUST",
+   "summary": "Per-leg delay via CSPRNG rejection sampling, no modulo bias or Math.random; sum <= maxTotalMs; chi-square uniformity",
+   "impl_paths": [
+    "packages/hops/src/rand.ts:randomDelayMs",
+    "packages/hops/src/rand.ts:drawDelays"
+   ],
+   "test_evidence": [
+    "packages/hops/src/rand.test.ts: chi-square uniformity at fixed seed (HOP-REQ-4)",
+    "packages/hops/src/rand.test.ts: no modulo bias on a span that does not divide 2^32",
+    "packages/hops/src/rand.test.ts: respects total cap by shrinking later draws",
+    "packages/hops/src/plan.test.ts: delays: per leg within bounds, sum under cap, independent"
+   ],
+   "state": "tested",
+   "remaining": "none",
+   "acceptance_test": "n/a",
+   "blocker": "none",
+   "owner": "GP-HOPS-FINAL (this branch)"
+  },
+  {
+   "id": "HOP-REQ-5",
+   "level": "MUST",
+   "summary": "FEE_CAP when modelled total fee > maxTotalFeeBps; AMOUNT_TOO_SMALL when any amount_j <= fee_j",
+   "impl_paths": [
+    "packages/hops/src/plan.ts:planHops"
+   ],
+   "test_evidence": [
+    "packages/hops/src/plan.test.ts: FEE_CAP on total and per-leg, AMOUNT_TOO_SMALL when fee >= amount"
+   ],
+   "state": "tested",
+   "remaining": "none",
+   "acceptance_test": "n/a",
+   "blocker": "none",
+   "owner": "GP-HOPS-FINAL (this branch)"
+  },
+  {
+   "id": "HOP-REQ-6",
+   "level": "MUST",
+   "summary": "Order at signing: owner/destination set, amount = balance read at signing, fee <= quote and <=300 bps, deadline <= now+900s, fresh nonce",
+   "impl_paths": [
+    "packages/hops/src/execute.ts:runHopLeg"
+   ],
+   "test_evidence": [
+    "packages/hops/src/execute.test.ts: order fields: deadline <= now + 900 s, fee <= quote and <= 300 bps, amount = balance read at signing (HOP-REQ-6)",
+    "packages/hops/test/e2e.anvil.test.ts: 3-leg run asserts mined order fields, fee*10000 <= 300*amount, unique nonces (needs anvil)"
+   ],
+   "state": "tested",
+   "remaining": "Unit test uses SimEnv; on-chain e2e exists but is untracked and anvil-gated, not run in this review. buildSweepTypedData imported unmodified from chain-adapters.",
+   "acceptance_test": "TP-3",
+   "blocker": "none",
+   "owner": "GP-HOPS-FINAL (this branch)"
+  },
+  {
+   "id": "HOP-REQ-7",
+   "level": "MUST",
+   "summary": "No presigning: no sig/rawTx/secret fields persisted; waiting legs hold no signed payload (PRESIGN_FORBIDDEN)",
+   "impl_paths": [
+    "packages/hops/src/store.ts:assertNoPresign",
+    "packages/hops/src/store.ts:serializePlan"
+   ],
+   "test_evidence": [
+    "packages/hops/src/store.test.ts: round-trips bigints and has no key/signature-shaped fields (HOP-REQ-7)",
+    "packages/hops/src/store.test.ts: refuses forbidden keys anywhere, including nested",
+    "packages/hops/src/store.test.ts: assertNoPresign: unknown leg field or signing state on waiting leg",
+    "packages/hops/src/execute.test.ts: persist-before-sign ... stored JSON has no signature"
+   ],
+   "state": "tested",
+   "remaining": "none",
+   "acceptance_test": "n/a",
+   "blocker": "none",
+   "owner": "GP-HOPS-FINAL (this branch)"
+  },
+  {
+   "id": "HOP-REQ-8",
+   "level": "MUST",
+   "summary": "Persist-before-sign; reduce rejects signing->submitted without nonce; crash at each transition resumes with one sweep per leg",
+   "impl_paths": [
+    "packages/hops/src/machine.ts:reduce",
+    "packages/hops/src/execute.ts:runHopLeg",
+    "packages/hops/src/execute.ts:resumeLeg"
+   ],
+   "test_evidence": [
+    "packages/hops/src/machine.test.ts: signing -> submitted/confirmed refused without stored nonce (HOP-REQ-8)",
+    "packages/hops/src/execute.test.ts: crash injection and resume (HOP-REQ-8) (4 tests)",
+    "packages/hops/src/recovery.security-stress.test.ts: multi-leg interruption stress",
+    "packages/hops/test/e2e.anvil.test.ts: recovers on the real chain (needs anvil)"
+   ],
+   "state": "tested",
+   "remaining": "Unit/stress tests use in-memory SimEnv; real-contract recovery test exists untracked and anvil-gated, not run here.",
+   "acceptance_test": "TP-2",
+   "blocker": "none",
+   "owner": "GP-HOPS-FINAL (this branch)"
+  },
+  {
+   "id": "HOP-REQ-9",
+   "level": "MUST",
+   "summary": "Keys only inside withSecret scope, zeroised on exit including on throw",
+   "impl_paths": [
+    "packages/hops/src/execute.ts:runHopLeg (withSecretAt scope)"
+   ],
+   "test_evidence": [
+    "packages/hops/src/execute.test.ts: key is zeroised even when signing path throws (HOP-REQ-9)"
+   ],
+   "state": "tested",
+   "remaining": "Zeroisation is the HopAddressSource implementer's job (DEVIATIONS 7); hygiene hop-source.ts is a candidate implementer but is not tested here.",
+   "acceptance_test": "n/a",
+   "blocker": "none",
+   "owner": "GP-HOPS-FINAL (this branch)"
+  },
+  {
+   "id": "HOP-REQ-10",
+   "level": "MUST",
+   "summary": "Token without ERC-2612 permit rejected with NO_PERMIT; capability injected by caller",
+   "impl_paths": [
+    "packages/hops/src/plan.ts:planHops (tokenSupportsPermit check)"
+   ],
+   "test_evidence": [
+    "packages/hops/src/plan.test.ts: rejects unacked, mainnet, no-permit, bad hops, bad inputs"
+   ],
+   "state": "tested",
+   "remaining": "Caller-side capability probe is not built (app).",
+   "acceptance_test": "n/a",
+   "blocker": "none",
+   "owner": "GP-HOPS-FINAL (this branch)"
+  },
+  {
+   "id": "HOP-REQ-11",
+   "level": "SHOULD",
+   "summary": "rotate with >=2 relayers never repeats relayer on consecutive legs; single relayer triggers warning in previewCost text",
+   "impl_paths": [
+    "packages/hops/src/relayerSelect.ts:assignRelayers",
+    "packages/hops/src/labels.ts:SINGLE_RELAYER_WARNING",
+    "packages/hops/src/plan.ts:previewCost"
+   ],
+   "test_evidence": [
+    "packages/hops/src/plan.test.ts: direct only with one hop; rotate never repeats; single relayer warns",
+    "packages/hops/src/rand.test.ts: assignRelayers edge cases"
+   ],
+   "state": "tested",
+   "remaining": "none",
+   "acceptance_test": "n/a",
+   "blocker": "none",
+   "owner": "GP-HOPS-FINAL (this branch)"
+  },
+  {
+   "id": "HOP-REQ-12",
+   "level": "MUST",
+   "summary": "relayerSelection 'direct' only with hops===1, else validation error (ILLEGAL_TRANSITION)",
+   "impl_paths": [
+    "packages/hops/src/relayerSelect.ts:assignRelayers",
+    "packages/hops/src/plan.ts:validatePlan"
+   ],
+   "test_evidence": [
+    "packages/hops/src/plan.test.ts: direct only with one hop; rotate never repeats; single relayer warns"
+   ],
+   "state": "tested",
+   "remaining": "Direct execution is unsupported (DIRECT_UNSUPPORTED in execute.ts; DEVIATIONS 9). Error code is ILLEGAL_TRANSITION, not a dedicated code.",
+   "acceptance_test": "n/a",
+   "blocker": "none",
+   "owner": "GP-HOPS-FINAL (this branch)"
+  },
+  {
+   "id": "HOP-REQ-13",
+   "level": "MUST",
+   "summary": "fingerprintReport returns exact amount ladder and candidate-range figure; UI must show it (N3)",
+   "impl_paths": [
+    "packages/hops/src/plan.ts:fingerprintReport"
+   ],
+   "test_evidence": [
+    "packages/hops/src/plan.test.ts: exact ladder and conservative candidate range",
+    "packages/hops/src/plan.test.ts: property: ladder invariants (fast-check)"
+   ],
+   "state": "tested",
+   "remaining": "Display in Sweep UI not built (app).",
+   "acceptance_test": "n/a",
+   "blocker": "none",
+   "owner": "GP-HOPS-FINAL (this branch)"
+  },
+  {
+   "id": "HOP-REQ-14",
+   "level": "SHOULD",
+   "summary": "Only final destination may be external; UI repeats fresh never-used address warning",
+   "impl_paths": [
+    "packages/hops/src/plan.ts:planHops (externalDestination)",
+    "packages/hops/src/labels.ts:EXTERNAL_DEST_WARNING"
+   ],
+   "test_evidence": [
+    "packages/hops/src/plan.test.ts: external final destination; reuse of source or duplicate rejected"
+   ],
+   "state": "implemented",
+   "remaining": "No cited test asserts EXTERNAL_DEST_WARNING is emitted (previewCost or elsewhere); UI must render it.",
+   "acceptance_test": "n/a",
+   "blocker": "warning emission untested",
+   "owner": "GP-HOPS-FINAL (this branch)"
+  },
+  {
+   "id": "HOP-UX-1",
+   "level": "MUST",
+   "summary": "Option off by default; enabling requires dialog with all five section-3 points and ackWeak",
+   "impl_paths": [
+    "packages/hops/src/labels.ts:TITLE",
+    "packages/hops/src/labels.ts:BODY_POINTS"
+   ],
+   "test_evidence": [
+    "packages/hops/src/labels.test.ts: title and all five body points present (HOP-UX-1)"
+   ],
+   "state": "deferred-out-of-package",
+   "remaining": "Dialog, checkbox, default-off setting are apps/web concerns; apps/web does not import @ghostpay/hops.",
+   "acceptance_test": "ACC-6",
+   "blocker": "apps/web Sweep/Settings not built",
+   "owner": "unassigned (app/relayer successor)"
+  },
+  {
+   "id": "HOP-UX-2",
+   "level": "MUST",
+   "summary": "Cost preview always shows singleSweepFeeBps next to totalFeeBps",
+   "impl_paths": [
+    "packages/hops/src/plan.ts:previewCost"
+   ],
+   "test_evidence": [
+    "packages/hops/src/plan.test.ts: previewCost shows single sweep next to total"
+   ],
+   "state": "deferred-out-of-package",
+   "remaining": "Data field is tested; rendering in Sweep UI is app-side.",
+   "acceptance_test": "n/a",
+   "blocker": "apps/web not wired",
+   "owner": "unassigned (app/relayer successor)"
+  },
+  {
+   "id": "HOP-UX-3",
+   "level": "MUST",
+   "summary": "Shipped strings and generated previews contain no banned words (anonymous, mix, private, etc.)",
+   "impl_paths": [
+    "packages/hops/src/labels.ts:BANNED_PATTERN",
+    "packages/hops/src/labels.ts:findBanned",
+    "packages/hops/src/labels.ts:allShippedStrings"
+   ],
+   "test_evidence": [
+    "packages/hops/src/labels.test.ts: banned-word grep over every shipped string and generated previews (HOP-UX-3)",
+    "packages/hops/src/labels.test.ts: the grep itself works"
+   ],
+   "state": "tested",
+   "remaining": "Grep covers package strings only; app-authored UI strings are not scanned.",
+   "acceptance_test": "ACC-4",
+   "blocker": "none",
+   "owner": "GP-HOPS-FINAL (this branch)"
+  },
+  {
+   "id": "HOP-UX-4",
+   "level": "MUST",
+   "summary": "Status view shows weak badge on every plan and overdue notice for due legs past dueAt+1h",
+   "impl_paths": [
+    "packages/hops/src/machine.ts:overdueLegs",
+    "packages/hops/src/labels.ts:WEAK_BADGE",
+    "packages/hops/src/labels.ts:OVERDUE_NOTICE"
+   ],
+   "test_evidence": [
+    "packages/hops/src/machine.test.ts: flags legs more than 1 h past due"
+   ],
+   "state": "deferred-out-of-package",
+   "remaining": "Status view rendering is app-side; overdue logic tested only.",
+   "acceptance_test": "n/a",
+   "blocker": "apps/web status view not built",
+   "owner": "unassigned (app/relayer successor)"
+  },
+  {
+   "id": "HOP-RLY-1",
+   "level": "MUST",
+   "summary": "Fresh quote requested per leg at due time; quote past expiresAt never used",
+   "impl_paths": [
+    "packages/hops/src/execute.ts:runHopLeg (relayer.quote, QUOTE_STALE)"
+   ],
+   "test_evidence": [
+    "packages/hops/src/execute.test.ts: request shape ... quote per leg at due time (HOP-RLY-1)",
+    "packages/hops/src/execute.test.ts: refuses before due, stale quote, fee cap, ..."
+   ],
+   "state": "tested",
+   "remaining": "none",
+   "acceptance_test": "n/a",
+   "blocker": "none",
+   "owner": "GP-HOPS-FINAL (this branch)"
+  },
+  {
+   "id": "HOP-RLY-2",
+   "level": "MUST",
+   "summary": "Submissions carry no plan id, previous-leg reference or cookies",
+   "impl_paths": [
+    "packages/hops/src/execute.ts:runHopLeg (SweepSubmission body)",
+    "packages/hops/src/types.ts:SweepSubmission"
+   ],
+   "test_evidence": [
+    "packages/hops/src/execute.test.ts: request shape: no plan id, no previous-leg reference, only allowed keys (HOP-RLY-2)",
+    "packages/hops/test/e2e.anvil.test.ts: no plan id in any quote or tx body (needs anvil)"
+   ],
+   "state": "tested",
+   "remaining": "Only the in-package body is inspected; HTTP headers/cookies belong to the app RelayerClient adapter, not built.",
+   "acceptance_test": "TP-6",
+   "blocker": "none",
+   "owner": "GP-HOPS-FINAL (this branch)"
+  },
+  {
+   "id": "HOP-RLY-3",
+   "level": "SHOULD",
+   "summary": "Optional per-relayer proxy URL; hops use the proxy for all legs when set",
+   "impl_paths": [
+    "packages/hops/src/types.ts:RelayerClient (relayerId selects url/proxy)"
+   ],
+   "test_evidence": [],
+   "state": "deferred-out-of-package",
+   "remaining": "No proxy code in src; HTTP adapter lives in app/relayer (DEVIATIONS 12).",
+   "acceptance_test": "n/a",
+   "blocker": "HTTP RelayerClient adapter not in package",
+   "owner": "unassigned (app/relayer successor)"
+  },
+  {
+   "id": "AT-HOP-RLY-1",
+   "level": "MUST",
+   "summary": "Relayer logs/metrics for a 3-leg plan contain no owner, destination or plan correlate",
+   "impl_paths": [],
+   "test_evidence": [],
+   "state": "deferred-out-of-package",
+   "remaining": "Relayer tests not added; relayer source unchanged (DEVIATIONS 12).",
+   "acceptance_test": "TP-6",
+   "blocker": "relayer test not written",
+   "owner": "unassigned (app/relayer successor)"
+  },
+  {
+   "id": "HOP-POOL-1",
+   "level": "MUST",
+   "summary": "pool-exit default hops 0; UI states 'hops before a pool add no privacy'; override up to 2",
+   "impl_paths": [
+    "packages/hops/src/plan.ts:defaultHops",
+    "packages/hops/src/plan.ts:planHops (hops>2 HANDOFF_REJECTED)",
+    "packages/hops/src/labels.ts:POOL_NOTE"
+   ],
+   "test_evidence": [
+    "packages/hops/src/plan.test.ts: defaults",
+    "packages/hops/src/plan.test.ts: zero hops allowed with pool-exit, >2 and post-exit rejected"
+   ],
+   "state": "tested",
+   "remaining": "UI display of POOL_NOTE is app-side.",
+   "acceptance_test": "n/a",
+   "blocker": "none",
+   "owner": "GP-HOPS-FINAL (this branch)"
+  },
+  {
+   "id": "HOP-POOL-2",
+   "level": "MUST",
+   "summary": "handoff outputs {terminal, withSecret} for pool stage; creditedDelayMs === 0",
+   "impl_paths": [
+    "packages/hops/src/handoff.ts:handoffInfo"
+   ],
+   "test_evidence": [
+    "packages/hops/src/handoff.test.ts: terminal is the last hop address with working scoped key; delay credited 0"
+   ],
+   "state": "tested",
+   "remaining": "Pool adapter (SP-EXIT / external) is not in package.",
+   "acceptance_test": "TP-5",
+   "blocker": "none",
+   "owner": "GP-HOPS-FINAL (this branch)"
+  },
+  {
+   "id": "HOP-POOL-3",
+   "level": "MUST",
+   "summary": "Hops after pool withdrawal rejected with HANDOFF_REJECTED",
+   "impl_paths": [
+    "packages/hops/src/handoff.ts:assertHopsAllowed",
+    "packages/hops/src/plan.ts:planHops (stage post-exit)"
+   ],
+   "test_evidence": [
+    "packages/hops/src/handoff.test.ts: rejects non-pool plan, external terminal, mainnet, post-exit",
+    "packages/hops/src/plan.test.ts: zero hops allowed with pool-exit, >2 and post-exit rejected"
+   ],
+   "state": "tested",
+   "remaining": "Caller must supply stage; withdrawal wiring is app-side.",
+   "acceptance_test": "n/a",
+   "blocker": "none",
+   "owner": "GP-HOPS-FINAL (this branch)"
+  },
+  {
+   "id": "HOP-POOL-4",
+   "level": "MUST",
+   "summary": "Pool deposit amounts follow pool denomination rules; hops never produce round amounts or claim blurring",
+   "impl_paths": [],
+   "test_evidence": [],
+   "state": "deferred-out-of-package",
+   "remaining": "No denomination logic or round-amount test in package; deposit belongs to pool spec and app.",
+   "acceptance_test": "n/a",
+   "blocker": "pool deposit path not in package",
+   "owner": "unassigned (app/relayer successor)"
+  },
+  {
+   "id": "HOP-ADDR-1",
+   "level": "MUST",
+   "summary": "HopAddressSource adapter over hygiene derivation and ledger so hop and destination indices never collide (spec 4.2); interface defined locally in both packages",
+   "impl_paths": [
+    "packages/hygiene/src/hop-source.ts",
+    "packages/hops/src/types.ts:HopAddressSource"
+   ],
+   "test_evidence": [],
+   "state": "implemented",
+   "remaining": "Adapter lives in packages/hygiene (no @ghostpay/hops import by design). No test in the hops package exercises it; hygiene tests were not reviewed. Cross-package contract is structural only.",
+   "acceptance_test": "n/a",
+   "blocker": "no cross-package test confirmed",
+   "owner": "GP-HOPS-FINAL (this branch)"
+  },
+  {
+   "id": "HOP-CHAIN-1",
+   "level": "MUST",
+   "summary": "Real GhostPaySweepRelayer rejects tampered, misbound, unauthorized, expired and replayed orders built from a leg signed by hops",
+   "impl_paths": [
+    "packages/hops/test/e2e.anvil.test.ts"
+   ],
+   "test_evidence": [
+    "packages/hops/test/e2e.anvil.test.ts: the contract rejects tampered, misbound, unauthorized, expired and replayed orders built from a real signed leg",
+    "packages/hops/test/e2e.anvil.test.ts: refuses before signing: fee above cap, stale quote, declined session, wrong verifying contract never lands"
+   ],
+   "state": "implemented",
+   "remaining": "Test file is untracked in the working tree (git status '?? test/') and anvil-gated (describe.skipIf; REQUIRE_ANVIL=1 makes absence a failure). Not run in this review.",
+   "acceptance_test": "ACC-2",
+   "blocker": "untracked, unrun",
+   "owner": "GP-HOPS-FINAL (this branch)"
+  },
+  {
+   "id": "TP-1",
+   "level": "test-plan item 1",
+   "summary": "Unit/property: planHops invariants, reduce closure, previewCost floors, delay uniformity, fee caps, serialisation, labels grep",
+   "impl_paths": [
+    "packages/hops/src/plan.ts",
+    "packages/hops/src/machine.ts",
+    "packages/hops/src/rand.ts",
+    "packages/hops/src/store.ts",
+    "packages/hops/src/labels.ts"
+   ],
+   "test_evidence": [
+    "packages/hops/src/plan.test.ts: property: ladder invariants (fast-check); fee floors 0.50/0.99/1.49/1.98 %",
+    "packages/hops/src/machine.test.ts: rejects every illegal transition (exhaustive matrix)",
+    "packages/hops/src/rand.test.ts: chi-square uniformity"
+   ],
+   "state": "tested",
+   "remaining": "Reduce closure is an exhaustive matrix, not a generated property; no mutation pass.",
+   "acceptance_test": "ACC-1",
+   "blocker": "none",
+   "owner": "GP-HOPS-FINAL (this branch)"
+  },
+  {
+   "id": "TP-2",
+   "level": "test-plan item 2",
+   "summary": "Crash/resume: crash after signing and submitted; resume yields exactly one confirmed sweep per leg",
+   "impl_paths": [
+    "packages/hops/src/execute.ts:resumeLeg",
+    "packages/hops/src/execute.ts:resumePlan"
+   ],
+   "test_evidence": [
+    "packages/hops/src/execute.test.ts: crash injection and resume (HOP-REQ-8)",
+    "packages/hops/src/recovery.security-stress.test.ts: multi-leg interruption stress (it.each seeds)",
+    "packages/hops/test/e2e.anvil.test.ts: recovers on the real chain (needs anvil)"
+   ],
+   "state": "tested",
+   "remaining": "Default-run tests use SimEnv; anvil variant untracked and not run.",
+   "acceptance_test": "ACC-1",
+   "blocker": "none",
+   "owner": "GP-HOPS-FINAL (this branch)"
+  },
+  {
+   "id": "TP-3",
+   "level": "test-plan item 3",
+   "summary": "Anvil e2e with real GhostPaySweepRelayer and PermitToken; 3 legs, two relayer keys, balances, Swept events",
+   "impl_paths": [
+    "packages/hops/test/e2e.anvil.test.ts",
+    "packages/hops/test/anvil.testutil.ts"
+   ],
+   "test_evidence": [
+    "packages/hops/test/e2e.anvil.test.ts (run B-1, 05a77299: 6/6 pass, REQUIRE_ANVIL=1)"
+   ],
+   "state": "tested",
+   "remaining": "Not yet run by hosted CI with anvil (CI shard runs hops without anvil; see NEXT_STEPS).",
+   "acceptance_test": "ACC-2",
+   "blocker": "CI wiring needs coordinator approval (ci.yml outside owned paths)",
+   "owner": "GP-HOPS-FINAL (this branch)"
+  },
+  {
+   "id": "TP-4",
+   "level": "test-plan item 4",
+   "summary": "Negative PoC: forward tracer recovers D in 100 % of 200 single-user plans, k=1..4; crowd c informational",
+   "impl_paths": [
+    "packages/hops/src/follower.testutil.ts"
+   ],
+   "test_evidence": [
+    "packages/hops/src/follower.test.ts: recovers D for 100 % of 200 randomized single-user plans in <= k steps",
+    "packages/hops/src/follower.test.ts: crowd: a tracer that knows S1 is unaffected by c concurrent plans"
+   ],
+   "state": "tested",
+   "remaining": "Tracer file is follower.testutil.ts, not testutil/follower.ts (DEVIATIONS 10).",
+   "acceptance_test": "ACC-3",
+   "blocker": "none",
+   "owner": "GP-HOPS-FINAL (this branch)"
+  },
+  {
+   "id": "TP-5",
+   "level": "test-plan item 5",
+   "summary": "Pool handoff contract tests with mock pool (EP-M): zero-hop default, credit 0, post-exit rejection",
+   "impl_paths": [
+    "packages/hops/src/handoff.ts:handoffInfo",
+    "packages/hops/src/handoff.ts:assertHopsAllowed"
+   ],
+   "test_evidence": [
+    "packages/hops/src/handoff.test.ts: terminal is the last hop address ...; delay credited 0",
+    "packages/hops/src/handoff.test.ts: zero hops: terminal is the source; credit still 0"
+   ],
+   "state": "implemented",
+   "remaining": "Item requires the EP-M mock pool; tests use only the local interface (DEVIATIONS 12), so the item is not met as specified.",
+   "acceptance_test": "ACC-7",
+   "blocker": "EP-M mock not used",
+   "owner": "GP-HOPS-FINAL (this branch)"
+  },
+  {
+   "id": "TP-6",
+   "level": "test-plan item 6",
+   "summary": "Relayer tests: AT-HOP-RLY-1 log content and HOP-RLY-2 request shape",
+   "impl_paths": [
+    "packages/hops/src/execute.ts:runHopLeg"
+   ],
+   "test_evidence": [
+    "packages/hops/src/execute.test.ts: request shape: no plan id, no previous-leg reference, only allowed keys (HOP-RLY-2)"
+   ],
+   "state": "deferred-out-of-package",
+   "remaining": "Only in-package body shape tested; relayer log test (AT-HOP-RLY-1) not written.",
+   "acceptance_test": "n/a",
+   "blocker": "relayer test suite not changed",
+   "owner": "unassigned (app/relayer successor)"
+  },
+  {
+   "id": "TP-7",
+   "level": "test-plan item 7",
+   "summary": "Mutation: remove ackWeak check, persist-before-sign, presign guard; each must fail a test",
+   "impl_paths": [],
+   "test_evidence": [],
+   "state": "not-implemented",
+   "remaining": "No mutation tooling or recorded mutation run found.",
+   "acceptance_test": "n/a",
+   "blocker": "no mutation run",
+   "owner": "GP-HOPS-FINAL (this branch)"
+  },
+  {
+   "id": "ACC-1",
+   "level": "acceptance item 1",
+   "summary": "npm test green; coverage thresholds for plan.ts, machine.ts, execute.ts >= 90 % lines",
+   "impl_paths": [
+    "packages/hops/vitest.config.ts"
+   ],
+   "test_evidence": [
+    "packages/hops/vitest.config.ts: thresholds statements 95, branches 90, functions 95, lines 95 (global, src/**)"
+   ],
+   "state": "implemented",
+   "remaining": "Cited evidence is a config, not a test result; tests and coverage were not re-run. vitest.config.ts also has an uncommitted modification, and the anvil e2e is in the include glob.",
+   "acceptance_test": "n/a",
+   "blocker": "no green run recorded in this review",
+   "owner": "GP-HOPS-FINAL (this branch)"
+  },
+  {
+   "id": "ACC-2",
+   "level": "acceptance item 2",
+   "summary": "Anvil e2e (REQUIRE_ANVIL=1) passes 3-hop run end to end",
+   "impl_paths": [
+    "packages/hops/test/e2e.anvil.test.ts",
+    "packages/hops/test/anvil.testutil.ts"
+   ],
+   "test_evidence": [
+    "packages/hops/test/e2e.anvil.test.ts (run B-1, 05a77299: 6/6 pass, REQUIRE_ANVIL=1)"
+   ],
+   "state": "tested",
+   "remaining": "Not yet run by hosted CI with anvil (CI shard runs hops without anvil; see NEXT_STEPS).",
+   "acceptance_test": "TP-3",
+   "blocker": "CI wiring needs coordinator approval (ci.yml outside owned paths)",
+   "owner": "GP-HOPS-FINAL (this branch)"
+  },
+  {
+   "id": "ACC-3",
+   "level": "acceptance item 3",
+   "summary": "AT-HOP-NEG-1 passes: follower recovers D in every single-user plan",
+   "impl_paths": [
+    "packages/hops/src/follower.testutil.ts"
+   ],
+   "test_evidence": [
+    "packages/hops/src/follower.test.ts: recovers D for 100 % of 200 randomized single-user plans in <= k steps"
+   ],
+   "state": "tested",
+   "remaining": "none",
+   "acceptance_test": "n/a",
+   "blocker": "none",
+   "owner": "GP-HOPS-FINAL (this branch)"
+  },
+  {
+   "id": "ACC-4",
+   "level": "acceptance item 4",
+   "summary": "Every N1..N9 appears in user-facing copy checked by test; banned-word grep passes",
+   "impl_paths": [
+    "packages/hops/src/labels.ts:LIMITATIONS",
+    "packages/hops/src/labels.ts:BANNED_PATTERN"
+   ],
+   "test_evidence": [
+    "packages/hops/src/labels.test.ts: N1..N9 all present",
+    "packages/hops/src/labels.test.ts: banned-word grep over every shipped string"
+   ],
+   "state": "tested",
+   "remaining": "Checks package string array only; not rendered in apps/web docs/privacy-limits.md.",
+   "acceptance_test": "n/a",
+   "blocker": "none",
+   "owner": "GP-HOPS-FINAL (this branch)"
+  },
+  {
+   "id": "ACC-5",
+   "level": "acceptance item 5",
+   "summary": "Cost preview matches measured on-chain fees in e2e within 1 base unit",
+   "impl_paths": [
+    "packages/hops/src/plan.ts:previewCost"
+   ],
+   "test_evidence": [
+    "packages/hops/test/e2e.anvil.test.ts (run B-1, 05a77299: 6/6 pass, REQUIRE_ANVIL=1)"
+   ],
+   "state": "tested",
+   "remaining": "Not yet run by hosted CI with anvil (CI shard runs hops without anvil; see NEXT_STEPS).",
+   "acceptance_test": "TP-3",
+   "blocker": "CI wiring needs coordinator approval (ci.yml outside owned paths)",
+   "owner": "GP-HOPS-FINAL (this branch)"
+  },
+  {
+   "id": "ACC-6",
+   "level": "acceptance item 6",
+   "summary": "hopMode off by default and absent from any flow unless ackWeak",
+   "impl_paths": [
+    "packages/hops/src/plan.ts:planHops (ackWeak check)"
+   ],
+   "test_evidence": [
+    "packages/hops/src/plan.test.ts: rejects unacked, mainnet, no-permit, bad hops, bad inputs"
+   ],
+   "state": "deferred-out-of-package",
+   "remaining": "Package refuses unacked plans; apps/web has no hopMode setting and no @ghostpay/hops import.",
+   "acceptance_test": "n/a",
+   "blocker": "apps/web integration not built",
+   "owner": "unassigned (app/relayer successor)"
+  },
+  {
+   "id": "ACC-7",
+   "level": "acceptance item 7",
+   "summary": "Recorded as not run: real wallet, public testnet relayer, Firefox/Safari",
+   "impl_paths": [],
+   "test_evidence": [],
+   "state": "deferred-out-of-package",
+   "remaining": "Not run by design; recorded only. EP-M mock also not run (DEVIATIONS 12).",
+   "acceptance_test": "n/a",
+   "blocker": "no wallet, relayer or browser runs",
+   "owner": "unassigned (app/relayer successor)"
+  }
+ ],
+ "findings": [
+  {
+   "id": "HOPS-REC-1",
+   "lens": "recovery",
+   "severity": "high",
+   "title": "runHopLeg works from the caller's in-memory plan and never reloads or compares with the store, so a stale 'due' snapshot signs a second order and overwrites the stored nonce",
+   "file_line": "packages/hops/src/execute.ts:30-52, 88-89 (also resumeLeg execute.ts:104-112)",
+   "scenario": "Leg 0 is due. runHopLeg(plan,0) commits beginSigning (nonce A), signs, and the relayer accepts the order. Then the final save of the 'submitted' state rejects (quota or I/O error). The function throws, and the caller's only plan object is still the original one with leg 0 'due'. The natural retry, runHopLeg(plan,0), passes the 'due' check because it runs tick on the stale object. It reads the still-full balance (order A is pending), signs order B with a new nonce and submits it. It then saves nonce B over nonce A. Order A lands. resumePlan checks only nonce B, finds it unused, reverts the leg to 'due' after B's deadline, and every later runHopLeg throws AMOUNT_TOO_SMALL because the balance is now 0. resumeLeg has the same flaw: given a stale 'signing' plan, it commits 'confirmed' from that snapshot. That save rolls back a later leg that is already in flight to 'waiting' and erases that leg's nonce. Classification: the irreversible signing and submission is repeated, evidence is lost (nonce A is gone), and the state is stuck. Funds sit at S2, but leg 1 can never start. Funds are not duplicated because amount is the full balance.",
+   "proposed_fix": "Inside runHopLeg and resumeLeg, load the authoritative plan from deps.store by id and act only on that copy. Ignore the argument, or fail if it differs. Add a monotonic plan.version to the plan and a compare-and-swap save to PlanStore (save(plan, expectedVersion)). Reject a beginSigning that would replace an existing nonce.",
+   "verdict": {
+    "reason": "Confirmed from source. runHopLeg (execute.ts:33) ticks the caller's `plan` argument and never calls deps.store.load. commit() saves unconditionally, and PlanStore has no version or compare-and-swap. If the final 'submitted' save throws after relayer.submit succeeds, the caller's object is still 'due'. A retry with it passes the due check and reads the unchanged balance, since order A is pending. It signs and submits order B, then overwrites nonce A with nonce B in the store. resumeLeg has the same flaw, because it commits from the passed snapshot. No existing guard stops this: the contract nonce is random per order, so two orders are both valid, and no relayer dedupe or test covers the case. Impact is limited. The amount is the full balance, so funds are not duplicated: once A lands, B reverts. The result is lost evidence (nonce A), a leg stuck in 'due' that fails with AMOUNT_TOO_SMALL, and a repeated irreversible signing. Reaching it needs a store failure plus a caller that retries with a stale object rather than reloading. The only in-repo caller is a test helper. The wiring spec says the UI runs resumePlan on startup, which reloads. I rate it medium, not high. It is a real robustness and API-contract gap, not a funds-loss bug.",
+    "refuted": false,
+    "severity": "medium"
+   },
+   "status": "open"
+  },
+  {
+   "id": "HOPS-REC-2",
+   "lens": "recovery",
+   "severity": "high",
+   "title": "Two concurrent runHopLeg calls on the same leg both sign and submit, and the last write decides which nonce is kept",
+   "file_line": "packages/hops/src/execute.ts:39-52, 64-89; packages/hops/src/types.ts:154-157",
+   "scenario": "Two tabs, or a timer firing at the same moment as a 'Run now' click, call runHopLeg(plan,0) at the same time. Both see 'due', both pass authorize, both draw nonces (A, B), both commit beginSigning (B overwrites A), and both sign and submit. One order lands, say A. The stored nonce is B, so resumePlan later reverts the leg to 'due' and it fails with AMOUNT_TOO_SMALL from then on. Classification: the irreversible operation is duplicated (two signed orders and two relayer submissions for one leg, which also links the two requests), evidence is lost, and the state is stuck. The same race lets runHopLeg's stale `cur` overwrite a 'cancel' saved by another task between the tick and beginSigning, so a leg the user cancelled is still swept.",
+   "proposed_fix": "Make the persisted transition from due to signing an atomic claim: compare-and-swap on plan.version, or a per-plan lease or Web Lock held for the whole run. After the claim succeeds, re-read the state. If the leg is no longer 'due', abort before touching the key. Document that PlanStore must provide compare-and-swap, or provide this in createMemoryPlanStore and createSealedPlanStore.",
+   "verdict": {
+    "refuted": false,
+    "severity": "medium",
+    "reason": "Confirmed from source. runHopLeg (execute.ts:30-89) works on the caller's in-memory plan and calls reduce(), which is pure and never reads the store. It has no lock, and PlanStore (types.ts:154-157) is save/load only, with no CAS or version. Two concurrent calls can both pass the 'due' check (line 37) and authorize (line 39). Both then draw nonces and commit beginSigning (line 52, last write wins). Both sign and submit. The stale `cur` also overwrites a concurrently saved 'cancel', since the cancel is never re-read before signing. The stuck state follows: the stored nonce B was never used on-chain while A landed, so resumeLeg reverts the leg to due after the deadline. The retry then finds a zero balance and throws AMOUNT_TOO_SMALL. I did not run the repro. I found no existing concurrency test or DEVIATIONS note on this. Severity is medium, not high, for three reasons. First, the trigger is two concurrent callers on the same plan, such as two tabs or timer plus click, which one task-scoped scheduler can avoid. Second, the contract limits the damage: both orders pay the same fixed destination, and the second order reverts because the balance is gone or the permit nonce is used, so funds are not lost or redirected. Third, the harm is a duplicate submission that links the two requests, a stuck leg that needs manual recovery, and a cancel that does not stop the sweep. The cancel race is the most user-visible part, but it still needs a narrow window. A store-level atomic claim is a reasonable fix to keep."
+   },
+   "status": "open"
+  },
+  {
+   "id": "HOPS-REC-3",
+   "lens": "recovery",
+   "severity": "high",
+   "title": "'confirmed' unconditionally sets the next leg to 'waiting', which brings back a cancelled (or failed) leg, and its funds then move",
+   "file_line": "packages/hops/src/machine.ts:64-69 (line 69)",
+   "scenario": "Leg 0 is submitted and leg 1 is 'planned'. The user cancels leg 1 (cancel accepts 'planned'). The cancel is saved. resumeLeg then sees nonce A used and applies 'confirmed' to leg 0, and line 69 sets leg 1 to {state:'waiting', dueAtMs:\u2026}, overwriting 'cancelled'. At the due time, runHopLeg signs and submits leg 1. Classification: an irreversible operation runs after the user explicitly refused it, which goes against the user's intent and exposes the next hop. A 'failed' leg 1 is also brought back. Cancel also does not cascade: cancelling leg i leaves legs i+1 onward 'planned' forever, there is no terminal plan state, and isComplete is never true.",
+   "proposed_fix": "In 'confirmed', move the next leg to 'waiting' only when n.state === 'planned'. Make cancel of leg i also cancel every later non-terminal leg, or add a plan-level cancelled flag that runHopLeg checks after reloading.",
+   "verdict": {
+    "refuted": false,
+    "severity": "medium",
+    "reason": "Confirmed from source. machine.ts line 69 sets the next leg to 'waiting' in the 'confirmed' case without checking its current state. 'cancel' accepts 'planned' (line 82), so after cancel(leg 1) and confirmed(leg 0), leg 1 goes from 'cancelled' to 'waiting'. A 'failed' leg 1 is revived the same way. A later 'tick' makes it 'due', and runHopLeg (execute.ts 30-37) accepts any 'due' leg and signs it. resumeLeg and resumePlan reach this path through the exported API once the cancelled plan is reloaded from the store. No existing test covers cancel followed by confirm (machine.test.ts only cancels leg 0). The contract and relayer cannot help, because the revived leg is a freshly signed, valid order. The cancel-does-not-cascade point is also true: isComplete requires every leg to be 'confirmed', so a plan with a cancelled leg is never complete. I rate it medium, not high. The funds go to the user's own planned hop destination and are not lost or sent to an attacker. The harm is that a user-cancelled action runs anyway, which breaks their intent and the privacy timing. Triggering it also needs a cancel to land while the previous leg is in flight. The one-line fix (move to 'waiting' only if n.state === 'planned') is right, but the cancel cascade needs a design decision."
+   },
+   "status": "open"
+  },
+  {
+   "id": "HOPS-REC-4",
+   "lens": "recovery",
+   "severity": "high",
+   "title": "resumeLeg reverts to 'due' and erases the nonce as soon as the wall clock passes deadlineS, with no margin for block.timestamp or RPC lag; an order that lands later is never detected",
+   "file_line": "packages/hops/src/execute.ts:111-115; packages/hops/src/machine.ts:13-21, 72-74; contract GhostPaySweepRelayer.sol:83",
+   "scenario": "The contract accepts an order while block.timestamp <= deadline (sol:83, `>` reverts). resumeLeg reverts when floor(wall/1000) > deadlineS. Any of the following lets the order land after the revert: the local clock runs a few seconds ahead of chain time; the order is included at block.timestamp == deadline in a block the RPC has not yet served; or nonceUsed is answered by a lagging node or load balancer at a block before inclusion. backToDue then deletes nonce, deadlineS and txHash. The next resumeLeg sees 'due' and has no nonce to check, and runHopLeg throws AMOUNT_TOO_SMALL from then on. Classification: evidence is lost and the state is stuck permanently, with funds at the next hop and the chain blocked. If S1 later receives a top-up (a re-paid invoice), the new order also runs, so fees are paid twice.",
+   "proposed_fix": "Revert only when the latest block's timestamp read from the chain (not the wall clock) is greater than deadlineS + margin (for example 2 to 5 minutes, or N confirmations). Read nonceUsed at that same block. Never delete earlier nonces: keep an append-only attempts[] of {nonce, deadlineS, txHash}, have resumeLeg check every attempt, and add the destination-balance check required by spec section 4 (line 88).",
+   "verdict": {
+    "refuted": false,
+    "severity": "medium",
+    "reason": "Confirmed from source, but narrower than \"high\".\n\nConfirmed:\n- The contract (GhostPaySweepRelayer.sol:83) reverts only when `block.timestamp > deadline`. An order is therefore valid at chain time == deadline.\n- resumeLeg (execute.ts:110-115) reads `nonceUsed` once. If it is false and wall-clock seconds are greater than deadlineS, it reduces `revertToDue`. backToDue (machine.ts:13-21) deletes nonce, deadlineS and txHash.\n- There is no margin and no chain-time source. The only time source is `deps.wallClockMs`.\n- Once the nonce is gone, the leg is `due` with nothing to check. If the order lands later, the source balance is already moved. runHopLeg then throws AMOUNT_TOO_SMALL at execute.ts:42 forever, leg j+1 cannot begin (machine.ts:56), and the plan stalls. A later top-up would sign a second order, so the fee is paid twice.\n- The spec (hops.md:88) requires a destination-balance check in recovery. It is not implemented. DEVIATIONS.md has no entry for it.\n\nWhy it is not high:\n- The harmful window is narrow. Loss needs the order to be mined at chain time <= deadline while the wall clock already reads > deadline (clock skew or a lagging RPC), or nonceUsed to be read from a stale block. Both need the resume call to happen within seconds of the deadline. The normal crash-recovery case is minutes or hours later, when the chain has settled.\n- An order mined after the deadline reverts on-chain, so there is no loss in that case.\n- No funds are lost. They sit at the next-hop stealth address, and this is a liveness and evidence-loss failure.\n- It is recoverable by hand: a manual `confirmed` or a balance check clears it. The double fee also needs an extra top-up to the stuck address.\n\nThe proposed fix is sound: use chain block time plus a margin, read nonceUsed at that block, keep attempts[], and add the destination-balance check. The stub rejecting at deadline == now (stub.testutil.ts:102) is stricter than the contract, which is why the tests miss the boundary. I did not run the claimed repro."
+   },
+   "status": "open"
+  },
+  {
+   "id": "HOPS-REC-5",
+   "lens": "recovery",
+   "severity": "medium",
+   "title": "The state machine allows fail/retry from 'signing'/'submitted', which erases the nonce while the signed order can still land",
+   "file_line": "packages/hops/src/machine.ts:75-80",
+   "scenario": "After a submit error, an app (or a duplicate error callback) dispatches 'fail' on a leg in 'submitted' and the user presses Retry. reduce allows 'fail' from signing/submitted with no on-chain check and no deadline check, and 'retry' calls backToDue, which deletes the nonce, deadlineS and txHash. The original order, valid for up to 900 s, lands. The leg is now 'due' with balance 0, or 'failed' with funds already moved. resumeLeg ignores both states (execute.ts:108), so nothing ever detects the landing. Classification: evidence is lost and the state is stuck, and 'failed' is shown to the user while funds have moved, which is a false failure.",
+   "proposed_fix": "Disallow 'fail' from signing/submitted. Signing-phase failures resolve only through resumeLeg (nonce used gives confirmed; unused past deadline plus margin gives due). If 'fail' is kept, it must keep the nonce, and 'retry' from failed must require that proof.",
+   "verdict": {
+    "refuted": false,
+    "severity": "low",
+    "reason": "Confirmed mechanically but overstated. reduce (machine.ts:78) does allow 'fail' from signing/submitted, and 'retry' goes through backToDue (machine.ts:13-21), which deletes nonce, deadlineS and txHash. resumeLeg (execute.ts:108) returns early for any state other than signing/submitted, so a leg in failed or due is never checked against nonceUsed. However:\n- runHopLeg never dispatches 'fail'. A submit error just throws, leaving the leg in 'signing' with its nonce persisted. resumeLeg then handles it correctly: it confirms if the nonce is used, reverts to due only after the deadline, and otherwise leaves the leg unchanged. Only an external caller of the pure reduce can reach the scenario, and I found no such caller in src or apps.\n- The transition is deliberate and tested. machine.test.ts:57-58 asserts fail is legal from signing and submitted.\n- Funds are not at risk. After a retry, a new sweep finds balance 0 and throws AMOUNT_TOO_SMALL (execute.ts:42). If the old order lands, the contract nonce and deadline checks still apply.\n- What is real is a UX and evidence problem: a false 'failed' or stale 'due' state after the order lands, with the nonce lost. This is a hardening gap on an API misuse path, not a defect on a reachable path. Low severity, and the suggested fix (forbid fail from signing/submitted, or require nonce proof before retry) is reasonable."
+   },
+   "status": "open"
+  },
+  {
+   "id": "HOPS-REC-6",
+   "lens": "recovery",
+   "severity": "medium",
+   "title": "No recovery path when a leg's funds have already moved but the leg is 'due' or 'failed': runHopLeg throws AMOUNT_TOO_SMALL forever, and the spec's destination-balance check is missing without a DEVIATIONS entry",
+   "file_line": "packages/hops/src/execute.ts:42, 104-117",
+   "scenario": "After any of HOPS-REC-1, -2, -4 or -5, the funds are at leg.to while the leg is 'due' or 'failed' without the nonce that landed. Spec hops.md:88 requires crash recovery to read nonceUsed and the destination token balance before choosing confirmed or due. resumeLeg reads only nonceUsed for the current nonce, and runHopLeg treats a zero source balance as a hard error rather than evidence of a landing. The plan can never progress: leg i+1 needs leg i confirmed (machine.ts beginSigning). It can only be repaired by hand. Classification: stuck state, with funds stranded at an intermediate hop address. The key is re-derivable, but the plan stays stuck.",
+   "proposed_fix": "Keep every attempt's nonce (see HOPS-REC-4) and check all of them. Add the spec's destination-balance plus Swept-event reconciliation to resumeLeg. Map a zero source balance with a non-zero destination balance to a reviewable 'confirmed-by-evidence' transition instead of an error. Otherwise, record this as a deviation.",
+   "verdict": {
+    "reason": "Confirmed from source, but narrower than claimed. execute.ts:42 does throw AMOUNT_TOO_SMALL on a zero source balance. resumeLeg (lines 104-118) reads only nonceUsed for the stored nonce, and only for signing/submitted legs. It never reads the destination balance, which spec hops.md:88 requires. DEVIATIONS.md has no entry for this. The stuck state is reachable through the exported reduce(). A leg goes submitted -> fail -> retry (machine.ts:75-77). backToDue strips nonce, deadlineS and txHash (machine.ts:16). If the signed order lands before its deadline, the leg is due with zero balance and no nonce, and runHopLeg throws forever. Nothing in the package calls 'fail' (only machine.test.ts does), so a caller would have to trigger it. The normal revertToDue path only fires after the on-chain deadline, so the order can no longer land and cannot cause this. Funds are not stranded: they sit at leg.to, which is leg i+1's own source address. The plan is stuck on bookkeeping only, and the key is re-derivable. Leg i+1 stays blocked because beginSigning needs leg i confirmed. Fix is a bookkeeping reconcile or a DEVIATIONS entry. The 'permanent' wording is correct only without manual repair. The claim that HOPS-REC-1, -2 and -5 also cause this is unverified here.",
+    "refuted": false,
+    "severity": "low"
+   },
+   "status": "open"
+  },
+  {
+   "id": "HOPS-REC-7",
+   "lens": "recovery",
+   "severity": "low",
+   "title": "'confirmed' is terminal and based on nonceUsed at an unspecified (latest) block tag, so a reorg or a briefly inconsistent RPC can report completion falsely and start the next leg early",
+   "file_line": "packages/hops/src/execute.ts:111-112; packages/hops/src/types.ts:185-186; packages/hops/src/machine.ts:64-70",
+   "scenario": "nonceUsed returns true from an RPC at the head block. The leg becomes 'confirmed' (no transition leaves it), the next leg is scheduled, and isComplete may report true for the last leg. A reorg drops the transaction and the order is not re-included before its deadline. The funds stay at leg.from while the plan says the leg is confirmed. The next leg runs on a zero balance and throws AMOUNT_TOO_SMALL, and for the last leg the UI shows the plan as complete. Classification: false completion and stuck state. This is an edge case on testnets, but the ChainReader contract does not require finality.",
+   "proposed_fix": "Specify in ChainReader that nonceUsed is read at a finalized or safe block (or with N confirmations). Add an intermediate 'landed' state, or delay scheduling the next leg until finality.",
+   "verdict": {
+    "refuted": false,
+    "severity": "low",
+    "reason": "The code facts check out. resumeLeg (execute.ts:111-112) is the only producer of 'confirmed', and it fires on a single nonceUsed read. reduce (machine.ts:64-70) gives 'confirmed' no outgoing transition. isComplete depends only on that state. The ChainReader port (types.ts:185-186) sets no block-tag or finality requirement. A reorg that drops the sweep after the read would leave the plan stuck or falsely complete, and the next leg would hit AMOUNT_TOO_SMALL on a zero balance. No existing test covers it: execute.test.ts:143 and the stub's nonceUsed (stub.testutil.ts:82) are monotonic. Several things limit the impact. No funds are lost, because the next leg reads the real balance and throws, and the contract's nonce check and deadline stop any double-spend. Only testnets are supported (assertTestnet). The finding is a missing port-level finality requirement that the app adapter can satisfy by reading at a safe or finalized block, not an exploitable bug in the package. The next leg is also normally delayed by the drawn delay (default minimum 10 min), which covers short reorgs, though user-bounded delays can be near zero. Overall this is a low-severity robustness and documentation gap, closer to a nit than an important defect. A doc-only fix would be to require finality in the ChainReader.nonceUsed contract."
+   },
+   "status": "open"
+  },
+  {
+   "id": "HOPS-FIN-1",
+   "lens": "finance",
+   "severity": "high",
+   "title": "maxTotalFeeBps is only checked at plan time; fresh quotes at signing can push the total fee far above the user's limit",
+   "file_line": "packages/hops/src/execute.ts:43-47 (plan check only at packages/hops/src/plan.ts:340-343; HopPlan in types.ts:125-140 does not store the limit)",
+   "scenario": "The user plans 4 hops with maxTotalFeeBps=500 while preview quotes are 50 bps. At due time each relayer quotes 300 bps, which passes the per-leg cap in execute.ts:47. Nothing compares quote.fee with leg.expectedFee or with the cumulative limit, and the plan does not even keep maxTotalFeeBps. Reproduced with SimEnv (feeBps=300 after planning): the plan completes with a total fee of 1147 bps (11.47 %), more than twice the limit the user accepted.",
+   "proposed_fix": "Persist maxTotalFeeBps (and the original source amount) in HopPlan. In runHopLeg, before beginSigning, refuse with FEE_CAP when (plan.legs[0].expectedAmountIn - (balance - quote.fee)) * BPS > maxTotalFeeBps * plan.legs[0].expectedAmountIn. Optionally also refuse a quote.fee above leg.expectedFee by more than a set tolerance, so the user consents again.",
+   "verdict": {
+    "refuted": false,
+    "severity": "medium",
+    "reason": "Confirmed from source. runHopLeg (execute.ts:41-47) checks only `balance <= quote.fee` and the fixed per-leg 300 bps cap. It never reads expectedFee or expectedAmountIn. HopPlan (types.ts:125-140) has no maxTotalFeeBps or original-amount field, because that limit exists only on the plan input (types.ts:93). It is checked once in plan.ts:127 against modelled fees. No test covers execution-time drift: execute.test.ts:70 only tests a single leg above 300 bps. The contract only requires amount > fee, so nothing on-chain bounds the cumulative fee. The scenario is reachable through exported planHops and runHopLeg when a relayer raises its quote after planning. I did not re-run the 1147 bps reproduction, but the arithmetic is plausible: four legs at 300 bps cost about 1 - 0.97^4, or roughly 11.5%. I rate it medium rather than high for four reasons. First, the spec (hops.md:52 and HOP-REQ-5, line 175) defines the total cap as a plan-time check on the modelled fee. Second, the spec's execution-time MUST (HOP-REQ-6, line 176) is only the per-leg 300 bps cap, which is enforced. Third, the loss is bounded to about 11.5% for 4 hops and requires the relayer to raise its fee between planning and signing. Fourth, the package is testnet-only and in weak mode. It is a real gap between the user's stated limit and what runs, and it is a missing safeguard rather than a spec violation. The proposed fix (persist the limit and source amount, then re-check cumulatively before beginSigning) is sound. Note it changes the HopPlan schema, so the persisted-plan schema in store.ts around line 107 and the spec would need updating."
+   },
+   "status": "open"
+  },
+  {
+   "id": "HOPS-FIN-2",
+   "lens": "finance",
+   "severity": "medium",
+   "title": "Relayer quote is validated after the persist-before-sign commit; a bad feeTo or fee leaves the leg stuck in 'signing' with a nonce that was never signed",
+   "file_line": "packages/hops/src/execute.ts:43-65 (commit at :52, buildSweepTypedData at :65)",
+   "scenario": "A malicious or buggy relayer returns feeTo=0x0 (or equal to leg.from, leg.to or sweepRelayer, or a negative or non-bigint fee). runHopLeg commits state 'signing' with a nonce, then buildSweepTypedData throws ChainAdapterError INVALID_INPUT (not a HopError). The stored plan stays 'signing'. Calling runHopLeg again gives ILLEGAL_TRANSITION, and resumeLeg leaves the leg unchanged until the 900 s deadline passes, even though nothing was signed. The relayer can repeat this on every attempt, which blocks the plan indefinitely. The contract would have reverted anyway (ZeroAddress, SelfAddress, UnexpectedBalanceDelta), so the leg can never succeed while the relayer keeps returning that quote.",
+   "proposed_fix": "Validate the quote before commit: fee must be a bigint and at least 0n, feeTo must be a non-zero address that differs from leg.from, leg.to, plan.token and deps.sweepRelayer, and expiresAtMs must be a finite number. Better still, call buildSweepTypedData and buildPermitTypedData (the pure checks) before beginSigning, and sign only after the commit.",
+   "verdict": {
+    "refuted": false,
+    "severity": "low",
+    "reason": "The mechanism is confirmed from source. runHopLeg only checks quote.expiresAtMs, fee <= balance and the fee cap (execute.ts:45-47). It then commits 'signing' with a nonce (:52). buildSweepTypedData runs only afterwards (:65), inside withSecretAt. With feeTo = zero address, or a feeTo equal to leg.from or leg.to, it throws ChainAdapterError INVALID_INPUT (sweep.ts:57, 95-98), not a HopError. The leg stays 'signing'. A second runHopLeg hits 'leg is not due' and throws ILLEGAL_TRANSITION (:37). resumeLeg returns the plan unchanged until now > deadlineS (:114-117), then reverts the leg to 'due'. No test covers a bad feeTo: plan.test.ts:63 only checks fee -1n at planning time, and no hops code validates feeTo. Two parts of the claim are overstated. First, 'blocks the plan indefinitely' is wrong. Recovery is built in: after 900 s resumeLeg returns the leg to 'due'. A relayer that keeps returning bad quotes only delays the leg by about 15 minutes per attempt. The user can also pick another relayer, and a malicious relayer can equally withhold service by failing or dropping submit. Second, a non-bigint or negative fee fails earlier. `quote.fee * 10_000n` throws a TypeError for a non-bigint, and a negative fee passes the cap check but is rejected later at sweep.ts:62, so the same stuck-signing path applies. There is no fund risk: nothing is signed, and the contract would revert anyway. The same stuck-until-deadline behaviour already applies to any post-commit failure, such as a submit error or a permit RPC failure, and is by design. It is a liveness and robustness defect, not a safety defect. A pre-commit pure validation of the quote, as proposed, would be a sensible low-severity hardening. The proposed regression test is reasonable."
+   },
+   "status": "open"
+  },
+  {
+   "id": "HOPS-FIN-3",
+   "lens": "finance",
+   "severity": "medium",
+   "title": "A leg confirmed on chain can be reverted to 'due' and then never confirms, so the plan is stuck permanently (no destination-balance check, old nonce discarded, no clock or RPC-lag margin)",
+   "file_line": "packages/hops/src/execute.ts:111-116; packages/hops/src/machine.ts:13-21 (backToDue deletes nonce); execute.ts:41-42",
+   "scenario": "Leg 0 is submitted and mined. After the deadline, resumeLeg reads nonceUsed from a lagging RPC node, or runs with a local clock ahead of the chain, and gets false, so it applies revertToDue, which deletes the nonce. On retry, runHopLeg reads balance 0 and throws AMOUNT_TOO_SMALL every time. resumeLeg now returns early because the state is 'due'. The funds are at leg.to (995000000 in the repro), but leg 0 never becomes 'confirmed', leg 1 never becomes waiting, and isComplete stays false forever. Two tabs racing runHopLeg cause the same result: the second save overwrites the first nonce. Spec line 88 requires recovery to read 'the destination token balance' as well as nonceUsed, and the code does not.",
+   "proposed_fix": "Before revertToDue, also read tokenBalance(leg.to) and tokenBalance(leg.from). Keep prior nonces (for example a list of attempted nonces) instead of deleting them, and check every one in resumeLeg. Add a grace margin (for example deadline + 120 s plus a fresh RPC block) before reverting. In runHopLeg, when the balance is 0 and the leg had earlier attempts, run a confirmation check instead of throwing. Use an optimistic version check on store.save.",
+   "verdict": {
+    "refuted": false,
+    "severity": "low",
+    "reason": "The code matches the claim, but the trigger is narrow and no funds are at risk, so I rate it low rather than medium. I read the source and did not run the repro.\n\nConfirmed from source:\n- execute.ts:111-116 reads only nonceUsed. Spec section 4.4 (line 88) also requires reading the destination token balance, and the code omits it. DEVIATIONS.md does not record this omission.\n- backToDue (machine.ts:13-21) deletes nonce, deadlineS and txHash.\n- After that, runHopLeg reads balance 0 at execute.ts:42 and throws AMOUNT_TOO_SMALL on every retry.\n- resumeLeg returns early on a `due` leg (execute.ts:108), so leg 0 never reaches `confirmed`, leg 1 never becomes `waiting`, and isComplete stays false.\n- The deadline check at line 114 has no grace margin.\n\nWhy the severity is low:\n- The contract rejects any tx with block.timestamp > deadline (GhostPaySweepRelayer.sol:83). Reverting a leg whose deadline has passed is therefore correct unless the tx was mined at or before the deadline and the RPC node has not yet seen it.\n- Triggering this needs an RPC node lagging at the moment the deadline passes, or a local clock ahead of the chain. The leg is then marked past its deadline even though it may have landed within it.\n- The funds sit at leg.to, an address the user controls. The plan stalls but nothing is lost, and the user can cancel or fail the leg by hand. I did not find a test that covers this path.\n- The two-tab race claim is plausible, because a second save overwrites the first nonce, but it needs concurrent use of the same plan.\n- Recovery after the fact is a liveness and UX defect, not a safety or privacy defect.\n\nThe proposed fix is sound: add the destination-balance check required by the spec, keep the earlier nonces, and add a grace margin before reverting."
+   },
+   "status": "open"
+  },
+  {
+   "id": "HOPS-FIN-4",
+   "lens": "finance",
+   "severity": "medium",
+   "title": "External final destination is not checked against the token contract, the zero address or the relayer: tokens can be sent to the token contract and lost",
+   "file_line": "packages/hops/src/plan.ts:293-299",
+   "scenario": "The user (or a pasted or clipboard-swapped value) sets finalDestination.external to the token address. planHops accepts it, and buildSweepTypedData only rejects destination == relayer, zero, owner or feeTo. The contract only checks destination != address(this) and != 0. The sweep therefore transfers amount minus fee to the ERC-20 contract itself, where standard OZ tokens lock it permanently. External 0x0 or sweepRelayer is also accepted at plan time and fails only after the commit to 'signing' (see HOPS-FIN-2).",
+   "proposed_fix": "In planHops, reject an external destination that is the zero address or equals the token (getAddress-normalised). Accept the sweepRelayer address as an input to planHops and reject it too. Run the address-safety checks used for other user-entered destinations.",
+   "verdict": {
+    "reason": "Confirmed from source. planHops (plan.ts:76-83) only checks isAddress and reuse against the source and earlier hop addresses for an external final destination. It has no check against the token, the zero address or the relayer. The line numbers cited (293-299) are stale, but the code is at 76-83. Downstream guards do not catch the token case. buildSweepTypedData (sweep.ts:94-98) rejects zero, owner and feeTo collisions only. The contract (GhostPaySweepRelayer.sol:86-90) rejects zero and address(this) only. The exact balance-delta check also passes when the destination is the token contract, so the transfer succeeds and the tokens are stuck in the ERC-20 contract. The zero address and relayer cases are rejected at sign or submit time, which fails late (the commit to 'signing' has already happened, per HOPS-FIN-2) but does not lose funds. The proposed ADDRESS_REUSE case for the source in another letter case is already covered, because both values go through getAddress and the `seen` set starts with the normalized source. Severity is reduced because exploitation needs user error or a swapped value. An attacker who swaps the clipboard would pick their own address, not the token address. The harm is a user-input foot-gun with permanent loss limited to the swept amount, on testnets only. The fix is cheap and worth making.",
+    "refuted": false,
+    "severity": "low"
+   },
+   "status": "open"
+  },
+  {
+   "id": "HOPS-FIN-5",
+   "lens": "finance",
+   "severity": "medium",
+   "title": "Stored plans are never re-validated before signing: parsePlan, resumePlan and runHopLeg skip validatePlan",
+   "file_line": "packages/hops/src/store.ts:386-401; packages/hops/src/execute.ts:30-38, 127-133",
+   "scenario": "A plan loaded from storage (the memory or plain store, a modified keystore export, or a corrupted record) has leg.to of an intermediate leg changed to another address, or a leg.from/fromIndex pair that does not match. parsePlan only checks shape and forbidden keys. runHopLeg signs sweeps to whatever leg.to holds, so the chain linkage, address reuse and fee invariants enforced at plan time are not enforced at signing. resumePlan with a store that does not call parsePlan, and a pool-exit plan with 0 legs, never calls assertTestnet, so a mainnet chainId passes through.",
+   "proposed_fix": "Call validatePlan in parsePlan and at the start of runHopLeg and resumePlan. Add assertTestnet in resumePlan after load. Optionally bind the plan with a MAC from the sealer so that leg.to tampering is detectable.",
+   "verdict": {
+    "refuted": false,
+    "severity": "low",
+    "reason": "Partly confirmed, but the severity is overstated. What holds: parsePlan (store.ts:38-52) checks only shape, the forbidden-key scan and assertTestnet, and never calls validatePlan. runHopLeg (execute.ts:30) calls assertTestnet and reduce, so it signs to whatever leg.to holds. A stored intermediate leg.to or leg.from can therefore change without the chain-linkage, address-reuse or fee checks firing.\n\nWhat fails:\n1. The mainnet bypass claim is wrong. Both shipped stores (memory at store.ts:66 and sealed at store.ts:99) go through parsePlan, which calls serializePlan, which calls assertTestnet. runHopLeg and resumeLeg (execute.ts:105) each assert too.\n2. The resumePlan 0-leg case signs nothing. The loop body does not run and the plan is returned unchanged. A custom PlanStore returning arbitrary plans is a caller-trust issue, because the store is a port.\n3. The sealed store opens the blob through sealer.open (store.ts:99). That is authenticated encryption, which should detect modified exports. This is inferred from the sealer's role. I did not read the sealer implementation. Only the plain or memory store is unauthenticated, and an attacker with write access to wallet storage is outside the hops threat model.\n4. The proposed fix is incomplete. validatePlan does not bind the last leg's `to` to finalDestination, so tampering with the last leg's `to` would still pass. The suggested MAC is the only real fix for that.\n5. For a leg.from and fromIndex mismatch, the key from withSecretAt(fromIndex) would not match order.owner. The contract's signature check should reject that order, and no funds move.\n\nWhat remains is a defense-in-depth gap: calling validatePlan in parsePlan and runHopLeg would be cheap and sensible. I found no test covering it, and I did not run anything."
+   },
+   "status": "open"
+  },
+  {
+   "id": "HOPS-FIN-6",
+   "lens": "finance",
+   "severity": "low",
+   "title": "Quote expiry check accepts a missing or NaN expiresAtMs and is not repeated before signing",
+   "file_line": "packages/hops/src/execute.ts:44-45",
+   "scenario": "A relayer returns expiresAtMs undefined or NaN. `NaN <= now1` is false, so the quote counts as fresh and is signed and submitted, which breaks HOP-RLY-1 ('a quote older than its expiresAt is never used'). Separately, expiry is checked only at now1, before store.save, withSecretAt, the permit reader's network calls and signing. A quote that expires 1 ms after now1 is still signed, and an honest relayer then rejects it, leaving the leg in 'signing' for 900 s.",
+   "proposed_fix": "Require Number.isFinite(quote.expiresAtMs) and a minimum remaining validity (for example 30 s). Check expiry again inside withSecretAt immediately before signSweep.",
+   "verdict": {
+    "refuted": false,
+    "severity": "low",
+    "reason": "Confirmed from source. execute.ts:45 uses `quote.expiresAtMs <= now1`, which is false for NaN and for undefined, so a malformed quote passes. The only test (execute.test.ts:67) covers a plain expired number. No isFinite check or other quote validation exists in packages/hops/src. The relayer port (types.ts:178) is a plain interface, so a real HTTP adapter that doesn't validate its JSON can return such a value. The expiry check also runs only once, at now1, before store.save, withSecretAt, the permit reader's calls and signing, so the second part of the claim holds too. Neither part loses funds. The signed order is bound to the owner, destination, fee and a deadline of 900 s, and the contract and chain-adapters (as I did not read them) enforce nothing about quote expiry, which is off-chain. The outcome is a HOP-RLY-1 spec violation plus a liveness cost: the leg sits in 'signing' until resumeLeg reverts it to due after the deadline. Only the first part, the missing or NaN expiresAtMs, is a real validation gap; the 1 ms race is a minor robustness issue. Severity low is right. Treat it as a hardening fix, not a security bug."
+   },
+   "status": "open"
+  },
+  {
+   "id": "HOPS-FIN-7",
+   "lens": "finance",
+   "severity": "low",
+   "title": "Total-fee cap uses floor division, so a modelled total fee above maxTotalFeeBps is accepted",
+   "file_line": "packages/hops/src/plan.ts:341-342",
+   "scenario": "sourceBalance=1_000_000, maxTotalFeeBps=50, and the total fee is 5_099 (50.99 bps). (4_901? no) The check computes (5_099*10000)/1_000_000 = 50, floored, which is not > 50, so the plan is accepted even though the fee exceeds the cap. The per-leg check at :319 uses exact cross-multiplication, so the two caps are inconsistent. The error approaches 1 bps of the source amount.",
+   "proposed_fix": "Use exact comparison: if ((input.sourceBalance - amount) * BPS > BigInt(input.maxTotalFeeBps) * input.sourceBalance) throw FEE_CAP. Apply the same form in the signing-time check proposed in HOPS-FIN-1.",
+   "verdict": {
+    "refuted": false,
+    "severity": "low",
+    "reason": "Confirmed from source. The cited lines are wrong: plan.ts is 258 lines here, and the check is at plan.ts:126-127. It reads `total = ((sourceBalance - amount) * BPS) / sourceBalance` and then `if (total > BigInt(maxTotalFeeBps)) throw FEE_CAP`. That is a floor division. With balance 1_000_000, one hop and fee 5_099, total = 50, which is not > 50, so the plan is accepted at 50.99 bps against a cap of 50. The per-leg check at plan.ts:104 uses exact cross-multiplication, so the two checks are inconsistent. planHops is exported and takes caller-supplied quotes, so the case is reachable. The existing tests (plan.test.ts:71 and the `maxTotalFeeBps` range check) only cover a grossly exceeded cap and invalid input. I found no other guard: the 300 bps per-leg cap does not bound the total, and I found no contract-side fee-cap check on this path. Impact is small. The overshoot is under 1 bps of the source amount, a modelled fee is already an estimate, and no funds are at risk. Treat it as a low-severity or nit consistency fix, and use the exact comparison `(sourceBalance - amount) * BPS > BigInt(maxTotalFeeBps) * sourceBalance`."
+   },
+   "status": "open"
+  },
+  {
+   "id": "HOPS-SER-1",
+   "lens": "serial",
+   "severity": "medium",
+   "title": "parsePlan accepts structurally invalid plans: no validatePlan, no field type checks, lenient __big__ coercion",
+   "file_line": "packages/hops/src/store.ts:296-311 (reviver 300, shape check 306); consumers execute.ts:127-132, plan.ts:197-257",
+   "scenario": "The only checks on a loaded plan are 'legs is an array', 'chainId is a number', a testnet chainId and the forbidden-key regex. These inputs all come back as valid HopPlans: '{\"chainId\":31337,\"legs\":[{}]}'; legs:[{\"__big__\":\"1\"}], where the reviver turns a whole leg into 1n; a plan with no weak/ackWeakAtMs/handoff, which validatePlan rejects with NOT_ACKED; and handoff-less zero-leg plans, for which isComplete() returns true. The reviver also turns any object with a __big__ key into a bigint, so \"0x10\" becomes 16n, true becomes 1n and \"\" becomes 0n, and sibling keys are dropped without any check. When expectedAmountIn or expectedFee are stored as JSON numbers, previewCost and fingerprintReport throw a raw TypeError ('Cannot mix BigInt and other types') instead of a HopError. resumePlan passes the loaded plan to resumeLeg/runHopLeg unchecked, and runHopLeg signs a sweep to leg.to with the key at leg.fromIndex without checking that the chain is consistent.",
+   "proposed_fix": "Convert __big__ only when the object has exactly that one key and the value matches /^(0|[1-9][0-9]{0,77})$/. After parsing, check the type of every HopPlan and HopLeg field (states from the HopState set, non-negative integer indices, bigint amounts, checksummed addresses), then call validatePlan(plan) and assertNoPresign(plan). Map any other exception to INVALID_INPUT.",
+   "verdict": {
+    "refuted": false,
+    "severity": "low",
+    "reason": "The code behaves as the finding describes, but I rate it low, not medium. I confirmed it by reading only and did not run the scratch tests. parsePlan (store.ts:38-52) checks only that legs is an array, that chainId is a number, the JSON syntax, and the forbidden-key regex via serializePlan, which also asserts testnet. The reviver (store.ts:41-44) turns any object containing a `__big__` key into BigInt(...). That coercion accepts \"0x10\", true and \"\", and it ignores sibling keys. So `{\"chainId\":31337,\"legs\":[{}]}` parses, and the JSDoc promise of INVALID_INPUT on malformed data is not met. A raw BigInt SyntaxError inside the reviver is mapped to INVALID_INPUT only because it sits inside the try. Nothing in parsePlan, resumePlan or runHopLeg (execute.ts:127-132, 31-80) calls validatePlan. The only caller of validatePlan is plan.ts:145, inside planning, so it never runs on loaded plans. I did not check the TypeError claim for numeric expectedFee or the isComplete() claim; I read neither previewCost/fingerprintReport nor isComplete(). I downgrade the severity for these reasons. (1) The only inputs to parsePlan are the memory store, which holds text written by serializePlan, and the sealed store, which is opened through an authenticated Sealer. Producing a malformed plan therefore needs either a bug in the writer or tampering with the sealed blob, which requires the sealing key. A caller who calls the exported parsePlan on arbitrary text, or who supplies their own PlanStore, could still hit it. (2) The claimed fund-loss path is not shown. Even with a crafted plan, runHopLeg reads the on-chain balance, enforces the fee cap, and signs a sweep to leg.to with the key at leg.fromIndex. An attacker who can rewrite leg.to in the plaintext already controls the wallet's local state. A malformed shape mostly fails with raw TypeErrors rather than moving funds. (3) I found no existing store.test.ts case for structural validation: store.test.ts:28-31 covers only non-JSON, a missing legs array, null and a forbidden key. So the gap is real but the impact is robustness and defense-in-depth. The finding is valid as hardening (strict `__big__` handling, field type checks, and a validatePlan call at load), and the proposed fix is sound. I did not check the spec, the contract or chain-adapters, because they do not change this verdict."
+   },
+   "status": "open"
+  },
+  {
+   "id": "HOPS-SER-2",
+   "lens": "serial",
+   "severity": "medium",
+   "title": "HOP-REQ-7 no-presign check is incomplete on the store path: permit signature (v,r,s) persists, and the leg whitelist runs neither on save nor on load",
+   "file_line": "packages/hops/src/store.ts:262 (FORBIDDEN_KEY), 275-287 (serializePlan), 318-319/352-353 (store.save), 309 (parsePlan); assertNoPresign is called only in execute.ts:10",
+   "scenario": "Two gaps. First, FORBIDDEN_KEY catches 'signature' but not the permit's signature components: SweepSubmission.permit is {value, deadline, v, r, s} (types.ts:173), and none of those keys match the regex. A caller that saves a plan with a cached permit, on the plan or on a 'waiting' leg (e.g. leg.permit = {v,r,s}), gets it written by createMemoryPlanStore().save or createSealedPlanStore().save. Second, the LEG_KEYS whitelist and the 'no nonce/txHash on waiting/planned/due legs' rule are enforced only inside execute.commit. PlanStore.save skips them, and parsePlan accepts a 'waiting' leg that carries nonce and txHash.",
+   "proposed_fix": "Call assertNoPresign inside serializePlan and parsePlan. Whitelist top-level plan keys as well as leg keys, rather than relying on the deny regex, which misses r/s/v/permit/order.",
+   "verdict": {
+    "refuted": false,
+    "severity": "low",
+    "reason": "The code gap exists, but it is defense-in-depth only and not reachable through typed use. I read store.ts and execute.ts and did not run the probes.\n\nConfirmed from source:\n- FORBIDDEN_KEY (store.ts:4) is /sig|signature|rawTx|privateKey|secret/i. It does not match v, r, s, permit or order.\n- serializePlan (store.ts:17-29) applies only this deny regex. It does not call the LEG_KEYS whitelist or the unsigned-leg nonce/txHash rule.\n- parsePlan does not run assertNoPresign either.\n- assertNoPresign (store.ts:116) runs only in execute.ts commit, which is the sole in-package caller of deps.store.save.\n\nWhy severity is low rather than medium:\n- HopPlan and HopLeg have no permit field. The permit {v,r,s} lives in SweepSubmission (types.ts:173), which is a transient request payload and is never part of a plan.\n- Every internal save goes through commit, so assertNoPresign whitelists leg keys and rejects nonce/txHash on planned, waiting and due legs before store.save. The scenario needs an external caller to bypass the TypeScript types and call store.save directly with an ad-hoc permit field.\n- The plan top level has no key whitelist, so a stray top-level field is also unchecked. That also needs an untyped caller.\n- The waiting leg with nonce and txHash is parsed without complaint. That is a load-time hardening gap, not a leak. The data is already persisted and execute's commit would reject it on the next save.\n\nNet: a valid hardening and consistency finding. The documented HOP-REQ-7 guarantee holds on the package's own execution path and fails only for out-of-type misuse of the exported store API. Calling assertNoPresign inside serializePlan and parsePlan is a cheap fix."
+   },
+   "status": "open"
+  },
+  {
+   "id": "HOPS-SEC-3",
+   "lens": "serial",
+   "severity": "medium",
+   "title": "withSecretAt / index-allocation contract does not match the only real HopAddressSource (hygiene): indices can repeat across restarts and the S2 address is reused",
+   "file_line": "packages/hops/src/types.ts:59-66 and plan.ts:86-92 vs packages/hygiene/src/hop-source.ts:10-17,23-27,38-41",
+   "scenario": "hops requires next() to return a 'never-used index' plus withSecretAt(index, fn) and an optional isUsed. The hygiene implementation has no withSecretAt (it exposes withSecret per next() result) and no isUsed. It also says the caller (hops) MUST call ledger.record(...) for each hop address before the next next() across restarts, because its 'last' counter resets to -1. hops never records anything and expects the source to do it. planHops also calls next() before quoting, so FEE_CAP or AMOUNT_TOO_SMALL can burn indices. Once an app adapter bridges the two, a plan created after a restart gets the same next index from ledger.nextIndex() as an earlier unrecorded hop plan. With no isUsed, planHops does not detect the repeat, so two plans share S2, which links them on-chain. Leg recovery also needs withSecretAt(leg.fromIndex) after a restart, which the hygiene API cannot provide.",
+   "proposed_fix": "Pick one owner of the 'never reused' guarantee. Either make isUsed (ledger-backed) mandatory in hops' HopAddressSource and record each allocated address through a required commit hook before the plan is returned, or change hygiene's source to record on next(). Add withSecretAt(index) to hygiene's source, and record the obligation in both DEVIATIONS files.",
+   "verdict": {
+    "reason": "The interface mismatch is real, but no code bridges hops and hygiene, so nothing in the exported API reaches the reuse scenario today. Evidence: types.ts:59-66 requires withSecretAt, and hygiene/src/hop-source.ts has only per-result withSecret and no isUsed. It also says the caller must call ledger.record, and hops never does. The only importers of createHopAddressSource are hygiene itself and its test. hops' package.json lists @ghostpay/hops, but nothing outside hops' own tests wires the two, and hops never imports hygiene by design. plan.ts:88 does use isUsed when it is provided, so the reuse guard exists once an adapter supplies it. The harm needs a hypothetical future adapter that sits on a ledger it never records into, so it is an integration-contract gap and a documentation gap (the deviation note omits the record obligation), not a defect in packages/hops. Hygiene's `last` counter does reset on restart, so the concern is valid for whoever writes the adapter. I did not check whether hops/test/e2e.anvil.test.ts or docs describe an adapter.",
+    "refuted": false,
+    "severity": "low"
+   },
+   "status": "open"
+  },
+  {
+   "id": "HOPS-SER-4",
+   "lens": "serial",
+   "severity": "low",
+   "title": "serializePlan walk has no cycle guard: an object graph cycle throws a raw RangeError, not a HopError",
+   "file_line": "packages/hops/src/store.ts:277-285",
+   "scenario": "A plan object with a cycle (e.g. a caller caching a back-reference such as leg.plan = plan) makes walk() recurse until 'Maximum call stack size exceeded'. The RangeError escapes store.save and execute.commit after beginSigning, breaking the documented 'Stable error codes' contract (@throws PRESIGN_FORBIDDEN only).",
+   "proposed_fix": "Track visited objects in a WeakSet inside walk and throw HopError('INVALID_INPUT','plan shape') when one repeats. Whitelisting plan and leg keys (HOPS-SER-2) also makes this unreachable.",
+   "verdict": {
+    "refuted": false,
+    "severity": "nit",
+    "reason": "The mechanism is real. walk() in store.ts:17-30 has no visited set, so a cyclic object graph overflows the stack and throws RangeError instead of HopError. I did not run the probe. I confirmed it by reading the code. The impact is nil, so this is a nit and not a low-severity bug. (1) Plans are plain data built by planning code and reduce(), which uses spreads. The plan type has no back-references, and nothing in the package creates a cycle. A cycle would need a caller to inject one by hand. (2) It fails closed. serializePlan and assertNoPresign (execute.ts:9-12) run before store.save, so nothing is persisted. JSON.stringify would also throw TypeError on a cycle. (3) The 'after beginSigning' wording is misleading. commit() calls assertNoPresign before save, and the plan is only an in-memory reduce result at that point. Nothing is signed or leaked, and no funds are at risk. The only harm is an error type outside the documented stable-code contract, for a malformed input that is not reachable in normal use. A WeakSet guard or key whitelisting would be fine hardening but is not needed."
+   },
+   "status": "open"
+  },
+  {
+   "id": "HOPS-INFO-5",
+   "lens": "serial",
+   "severity": "info",
+   "title": "Checked, no defect: prototype pollution, bad __big__ strings, deep nesting, dormancy, network code",
+   "file_line": "packages/hops/src/store.ts:299-305; packages/hops/src/*.ts",
+   "scenario": "JSON.parse with a '__proto__' key creates an ordinary own property, object spread in reduce copies it as data, and Object.prototype is never polluted (probe: own keys [chainId, legs, __proto__]). {\"__big__\":\"abc\"} throws SyntaxError inside JSON.parse and is mapped to INVALID_INPUT. Nesting 5k or 100k deep is mapped to INVALID_INPUT. A 2M-digit __big__ parses in about 0.7 s. No apps/web import of @ghostpay/hops exists (the only reference is a comment in packages/hygiene/src/hop-source.ts). No fetch, http or WebSocket code is in hops/src. The labels match the spec's mandated text.",
+   "proposed_fix": "None needed.",
+   "verdict": {
+    "refuted": true,
+    "severity": "info",
+    "reason": "The claim is a no-defect note, so there is nothing to refute as a bug. The checks I ran support it. The only @ghostpay/hops reference outside the package is packages/hygiene/src/hop-source.ts, which was already known to be a comment. A grep of hops/src for fetch(, WebSocket and node:http found nothing. I did not re-run the prototype-pollution, __big__ or deep-nesting probes. I also did not weigh the 2M-digit parse (about 0.7 s) as a DoS. The listing for store.ts lines 270-330 printed nothing, so the cited parse code was not displayed. Treat the claim as an info-level observation with no defect. The optional regression test it proposes is harmless."
+   },
+   "status": "refuted"
+  }
+ ],
+ "runs": [
+  {
+   "id": "B-1",
+   "head": "05a77299",
+   "command": "cd packages/hops && REQUIRE_ANVIL=1 npx vitest run test/e2e.anvil.test.ts --coverage=false",
+   "passed": 6,
+   "failed": 0,
+   "skipped": 0
+  },
+  {
+   "id": "R-0",
+   "head": "05a77299 + src/regressions.test.ts (pre-fix)",
+   "command": "cd packages/hops && npx vitest run src/regressions.test.ts --coverage=false",
+   "passed": 0,
+   "failed": 40,
+   "skipped": 0,
+   "note": "expected: regressions written before fixes"
+  }
+ ]
+}
