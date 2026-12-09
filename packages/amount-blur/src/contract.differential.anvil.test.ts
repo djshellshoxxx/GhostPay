@@ -17,6 +17,7 @@ import {
   erc20Balance,
   latestTimestamp,
   minedRevertReason,
+  minedTxCount,
   nativeBalance,
   payErc20Data,
   payNativeData,
@@ -54,7 +55,8 @@ const N_INTERRUPT = 12 * SCALE;
 const FAR_DEADLINE = 1n << 40n;
 const CHAIN_ID = 31337;
 
-const counts = { boundary: 0, random: 0, rejection: 0, plans: 0, planParts: 0, planAttemptsSkipped: 0, native: 0, nativePlanParts: 0, interrupted: 0, expiredParts: 0, txs: 0 };
+const counts = { boundary: 0, random: 0, rejection: 0, boundaryAccepted: 0, plans: 0, planParts: 0, planAttemptsSkipped: 0, native: 0, nativePlanParts: 0, interrupted: 0, expiredParts: 0, txs: 0, allTxs: 0 };
+// counts.txs = router payment and rejection transactions only; counts.allTxs (set at the end) also includes deploy, mint, approve and T2 txs.
 const table: string[] = [];
 const out = (s: string): void => {
   if (REPORT) process.stderr.write(`${s}\n`);
@@ -95,6 +97,7 @@ describe('amount-blur plans vs compiled router (anvil differential)', () => {
 
     afterAll(() => {
       proc?.kill('SIGKILL');
+      counts.allTxs = minedTxCount();
       out(`counts ${JSON.stringify(counts)} elapsedMs=${Date.now() - started} mode=${FULL ? 'full' : 'default'}`);
     });
 
@@ -259,7 +262,7 @@ describe('amount-blur plans vs compiled router (anvil differential)', () => {
       const T = ts + 100n;
       const ok = await payErc20({ dec, gross, label: label('deadline-eq'), deadline: T, nextTimestamp: T });
       expect(ok.res.blockTimestamp).toBe(T);
-      counts.rejection += 1;
+      counts.boundaryAccepted += 1; // an acceptance (counted by payErc20 in txs), not a rejection
       const T2 = T + 100n;
       const before = await snap();
       const data = payErc20Data(env, { ...base, deadline: T2 - 1n });
@@ -267,8 +270,14 @@ describe('amount-blur plans vs compiled router (anvil differential)', () => {
       expect(res.blockTimestamp).toBe(T2);
       expect(res.status).toBe('reverted');
       expect(await minedRevertReason(env, res.hash)).toBe('Expired');
+      expect(res.feeCollected).toEqual([]);
+      expect(res.announcements).toEqual([]);
       expect(await snap()).toEqual(before);
+      // eth_call pre-flight after the pinned block: latest timestamp is now >= T2 > deadline, so it reverts Expired too.
+      expect(await latestTimestamp(env)).toBeGreaterThanOrEqual(T2);
+      expect(await revertReason(env, { to: env.router, data }), 'pinned T2 eth_call').toBe('Expired');
       counts.rejection += 1;
+      counts.txs += 1;
 
       // Native: zero value, slippage, stale metadata, bad key.
       const nstealth = deriveStealth('rej-native');
@@ -278,10 +287,16 @@ describe('amount-blur plans vs compiled router (anvil differential)', () => {
         const data = payNativeData(env, { stealth: nstealth, minNet: a.minNet, deadline: FAR_DEADLINE, eph: a.eph ?? eph, metadata: a.metadata });
         const bal = async (): Promise<bigint[]> => Promise.all([nstealth, FEE_RECIPIENT, env.router].map((w) => nativeBalance(env, w)));
         const b0 = await bal();
-        expect(await revertReason(env, { to: env.router, data, value: a.value }), name).toBe(expected);
+        const p0 = await nativeBalance(env, PAYER);
+        expect(await revertReason(env, { to: env.router, data, value: a.value }), `${name} eth_call`).toBe(expected);
         const r = await send(env, { to: env.router, data, value: a.value, forceGas: true });
-        expect(r.status).toBe('reverted');
+        expect(r.status, `${name} mined`).toBe('reverted');
+        expect(await minedRevertReason(env, r.hash), `${name} mined reason`).toBe(expected);
+        expect(r.feeCollected, `${name} FeeCollected`).toEqual([]);
+        expect(r.announcements, `${name} Announcement`).toEqual([]);
         expect(await bal(), `${name} balances`).toEqual(b0);
+        // payer pays only gas actually used; no value moved
+        expect(p0 - (await nativeBalance(env, PAYER)), `${name} payer debit is gas only`).toBe(r.gasUsed * r.effectiveGasPrice);
         counts.rejection += 1;
         counts.txs += 1;
       };
@@ -289,7 +304,8 @@ describe('amount-blur plans vs compiled router (anvil differential)', () => {
       await nreject('native slippage', 'SlippageExceeded', { value: gross, minNet: nnet + 1n, metadata: nmd });
       await nreject('native stale metadata', 'InvalidMetadata', { value: gross, minNet: nnet, metadata: encodeMetadata('5a', NATIVE_MARKER, NATIVE_ASSET, nnet - 1n) });
       await nreject('native bad key', 'InvalidEphemeralKey', { value: gross, minNet: nnet, metadata: nmd, eph: `0x05${'22'.repeat(32)}` });
-      expect(counts.rejection).toBeGreaterThanOrEqual(22);
+      expect(counts.rejection).toBe(21);
+      expect(counts.boundaryAccepted).toBe(1);
     }, 120_000);
 
     // Plan generation: seeded planSplit plans over the requested parameter grid.

@@ -91,7 +91,14 @@ export async function rpc(url: string, method: string, params: unknown[] = []): 
   return j.result;
 }
 
+let minedTxs = 0;
+/** Number of transactions sent through this module (deploy, mint, approve and every `send`), for the report only. */
+export function minedTxCount(): number {
+  return minedTxs;
+}
+
 async function mine(url: string, tx: Record<string, unknown>): Promise<Hex> {
+  minedTxs += 1;
   const hash = (await rpc(url, 'eth_sendTransaction', [tx])) as Hex;
   for (let i = 0; i < 400; i += 1) {
     const r = (await rpc(url, 'eth_getTransactionReceipt', [hash])) as { status: Hex } | null;
