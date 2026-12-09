@@ -602,6 +602,11 @@ describe('R1-SEC-07: a read newer than any seen must descend from the last seen 
     ['a signing entry is released under another attempt', [entry({ phase: 'signing', attempt: AT1 })], [entry({ phase: 'released', attempt: AT2 })]],
     ['a signing entry changes its chain id', [entry({ phase: 'signing', attempt: AT1 })], [entry({ phase: 'signing', attempt: AT1, chainId: CHAIN + 1 })]],
     ['a signing entry changes its invoice digest', [entry({ phase: 'signing', attempt: AT1 })], [entry({ phase: 'released', attempt: AT1, invoiceDigest: INV2 })]],
+    ['a signing entry changes its statement digest', [entry({ phase: 'signing', attempt: AT1 })], [entry({ phase: 'signing', attempt: AT1, statementDigest: STM2 })]],
+    ['a tombstone changes its statement digest', [entry({ phase: 'released', attempt: AT1 })], [entry({ phase: 'released', attempt: AT1, statementDigest: STM2 })]],
+    ['a tombstone becomes submitted with a tx (only manual-review follows it)', [entry({ phase: 'released', attempt: AT1 })], [submitted()]],
+    ['a tombstone becomes bound with a tx', [entry({ phase: 'released', attempt: AT1 })], [bound()]],
+    ['a tombstone becomes released holding a tx', [entry({ phase: 'released', attempt: AT1 })], [submitted({ phase: 'released' })]],
     ['a tombstone changes its attempt', [entry({ phase: 'released', attempt: AT1 })], [entry({ phase: 'released', attempt: AT2 })]],
     ['a tombstone loses its attempt', [entry({ phase: 'released', attempt: AT1 })], [entry({ phase: 'released' })]],
     ['a tombstone returns to locked', [entry({ phase: 'released', attempt: AT1 })], [entry()]],
@@ -630,6 +635,9 @@ describe('R1-SEC-07: a read newer than any seen must descend from the last seen 
     ['signing to submitted (the attempt is cleared)', [entry({ phase: 'signing', attempt: AT1 })], [submitted()]],
     ['signing to manual-review (cleared)', [entry({ phase: 'signing', attempt: AT1 })], [entry({ phase: 'manual-review' })]],
     ['signing to manual-review with a late tx (cleared)', [entry({ phase: 'signing', attempt: AT1 })], [submitted({ phase: 'manual-review' })]],
+    ['signing to released holding the tx (submitted by another writer, then reverted; attempt cleared)', [entry({ phase: 'signing', attempt: AT1 })], [submitted({ phase: 'released' })]],
+    ['signing to bound (submitted and bound by other writers)', [entry({ phase: 'signing', attempt: AT1 })], [bound()]],
+    ['signing to submitted then manual-review holding the tx', [entry({ phase: 'signing', attempt: AT1 })], [submitted({ phase: 'manual-review' })]],
     ['a cancelled tombstone unchanged', [entry({ phase: 'released', attempt: AT1 })], [entry({ phase: 'released', attempt: AT1 })]],
     ['a cancelled tombstone to manual-review (late hash, cleared)', [entry({ phase: 'released', attempt: AT1 })], [submitted({ phase: 'manual-review' })]],
     ['a cancelled tombstone to manual-review without a tx (hash taken elsewhere)', [entry({ phase: 'released', attempt: AT1 })], [entry({ phase: 'manual-review' })]],
@@ -1029,6 +1037,11 @@ describe('R3: a cancelled signing attempt is a tombstone and a broadcast hash is
       await s.reg.release(R3, 'reverted', CHAIN, TX2);
       expect(await code(() => s.reg.cancelSigning(R3, AT1))).toBe('P13_TRANSITION');
       expect(await code(() => s.reg.cancelSigning(id(9), AT1))).toBe('P13_TRANSITION');
+      await s.reg.reserve(id(7), dig(7), STM1, CHAIN);
+      expect(await code(() => s.reg.cancelSigning(id(7), AT1))).toBe('P13_TRANSITION');
+      await s.reg.reserve(id(8), dig(8), STM1, CHAIN);
+      await expect(s.reg.markSubmitted(id(8), TX1)).rejects.toMatchObject({ code: 'P13_RECORD_CONFLICT' });
+      expect(await code(() => s.reg.cancelSigning(id(8), AT1))).toBe('P13_TRANSITION');
     });
   });
 
@@ -1106,6 +1119,20 @@ describe('R3: a cancelled signing attempt is a tombstone and a broadcast hash is
       await b.reserve(R1, INV2, STM2, CHAIN);
       await b.markSigning(R1, AT2);
       expect((await a.markSubmitted(R1, TX1)).phase).toBe('submitted');
+    });
+  });
+
+  describe('known limit: a reused record id is a caller error the registry does not catch once markSigning has run', () => {
+    it('a caller that followed the rule still lands its hash on the other reservation of a reused id (documented in the module header)', async () => {
+      const s = await setup();
+      const a = s.reg;
+      const b = other(s);
+      await a.reserve(R1, INV1, STM1, CHAIN);
+      await b.abandon(R1);
+      await b.prune([R1]);
+      await b.reserve(R1, INV2, STM2, CHAIN + 1);
+      await a.markSigning(R1, AT1);
+      expect(await a.markSubmitted(R1, TX1)).toMatchObject({ phase: 'submitted', invoiceDigest: INV2, chainId: CHAIN + 1 });
     });
   });
 
@@ -1227,6 +1254,37 @@ describe('R3: a cancelled signing attempt is a tombstone and a broadcast hash is
 
     it('a stale object that last saw a locked entry: vanishing is fine', async () => {
       expect(await seenThenReplaced([entry()], [])).toBe('ok');
+    });
+
+    it('end to end: an object that last saw signing(AT1) reads submitted then reverted by another object (released with the tx, attempt cleared)', async () => {
+      const s = await setup();
+      const a = s.reg;
+      const b = other(s);
+      await a.reserve(R1, INV1, STM1, CHAIN);
+      await a.markSigning(R1, AT1);
+      expect((await a.get(R1))?.phase).toBe('signing');
+      await b.markSubmitted(R1, TX1);
+      await b.release(R1, 'reverted', CHAIN, TX1);
+      expect(await a.get(R1)).toMatchObject({ phase: 'released', txHash: TX1, attempt: null });
+      expect(await a.list()).toHaveLength(1);
+    });
+
+    it('end to end: the same for submitted, bound and reverted, and a stale object may still record the hash of another entry', async () => {
+      const s = await setup();
+      const a = s.reg;
+      const b = other(s);
+      await a.reserve(R1, INV1, STM1, CHAIN);
+      await a.markSigning(R1, AT1);
+      await b.reserve(R2, INV2, STM2, CHAIN);
+      await b.markSigning(R2, AT2);
+      // b last saw both entries signing; a moves R1 through submitted, bound and reverted
+      await a.markSubmitted(R1, TX1);
+      await a.bindEvidence(R1, CHAIN, TX1, ek(CHAIN, TX1));
+      await a.release(R1, 'reverted', CHAIN, TX1);
+      const calls = s.kv.casCalls;
+      expect(await b.markSubmitted(R2, TX2)).toMatchObject({ phase: 'submitted', txHash: TX2, attempt: null });
+      expect(s.kv.casCalls).toBe(calls + 1);
+      expect(await a.get(R2)).toMatchObject({ phase: 'submitted', txHash: TX2 });
     });
 
     it('end to end: a signing entry cancelled by another object is read as the tombstone and cannot be pruned', async () => {

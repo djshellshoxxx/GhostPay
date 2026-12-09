@@ -10,14 +10,20 @@
  *  - the first hash reported for an entry is kept: an entry holds one tx, and a hash another entry already holds on the
  *    same chain is not stored twice;
  *  - `markSubmitted` writes `submitted` only for an entry in `signing` (or idempotently for one that holds the same hash).
- *    Every other entry it reaches is moved to `manual-review` (storing the hash when the entry holds none and no other
- *    entry holds it) and the call ends in `P13_RECORD_CONFLICT`; an entry already in review gets no write and the same
- *    conflict;
+ *    An entry in `locked`, or `released` without a tx, is moved to `manual-review` (storing the hash when no other entry
+ *    holds it) and the call ends in `P13_RECORD_CONFLICT`. An entry already in review stores the hash only when it holds
+ *    none and nobody else holds it, otherwise it gets no write; the call always ends in `P13_RECORD_CONFLICT`. Exceptions:
+ *    `released` holding the same hash is `P13_TRANSITION` with no write; `signing` with a hash another entry holds is
+ *    `P13_RECORD_CONFLICT` with no write and no move; an entry holding another tx is moved to review keeping its own tx;
+ *    an unknown record id is `P13_TRANSITION` and the hash is not stored anywhere;
  *  - a cancelled signing attempt stays in the document as a released entry that keeps its `attempt` and holds no tx (a
  *    tombstone), so it is never pruned and a late hash for it lands in its own review entry.
  * Caller rule: call `markSigning` before the wallet is asked to sign. Record ids are random 128-bit values and are never
- * reused for another invoice; a record id reused after the prune of an abandoned entry is caught by `markSubmitted`
- * (that entry is `locked`, so it goes to `manual-review`), but a reused id that is already `signing` is not.
+ * reused for another invoice. This is a rule for callers, not something the registry enforces: a reused id after the prune
+ * of an abandoned entry is caught by `markSubmitted` only while the new reservation is still `locked` (it goes to
+ * `manual-review`). `markSigning` does not check which reservation it reaches, so a caller that signed and called
+ * `markSigning` on a reused id (another tab abandoned and pruned its entry and reserved the id again in between) has its
+ * hash recorded as `submitted` under the other invoice.
  */
 import { canonicalize, parseStrictJson } from '@ghostpay/invoice-schema';
 import { assertDigest, type Digest } from '../asset.js';
@@ -47,7 +53,8 @@ const ROLLBACK = 'P13_RECORD_ROLLBACK' as const;
  * replayed past the old head (spec section 6). Which rows a reader checks: every row except `locked` (an entry last
  * seen `locked` without a tx or attempt is lenient) and, for `released`, only when the entry last seen there held a tx or
  * an attempt (a cancelled tombstone); an abandoned `released` entry (no tx, no attempt) is lenient too. `signing ->
- * released` is `cancelSigning` (the attempt is kept). `locked -> manual-review` is a `markSubmitted` that found no
+ * released` is `cancelSigning` (the attempt is kept). The closure is coarse: `signing` reaches every phase but `locked` through
+ * `submitted` either way, so the attempt and tx rules in {@link checkDescends} do the fine work. `locked -> manual-review` is a `markSubmitted` that found no
  * recorded signing attempt.
  */
 const STEPS: Readonly<Record<RegistryPhase, readonly RegistryPhase[]>> = {
@@ -128,7 +135,9 @@ export interface SettlementRegistry {
    * `submitted -> bound` for the recorded `(chainId, txHash)` only, with `evidenceKeyDigest` equal to
    * `evidenceKeyDigest(chainId, txHash)` (else `P13_RECORD_CONFLICT`). Writes for `submitted -> bound`, for `released ->
    * bound` (a reverted tx re-included), and `released -> manual-review` when the invoice is held elsewhere (then
-   * `P13_RECORD_CONFLICT`); idempotent without a write for `bound`; `locked`, `signing`, `manual-review` -> `P13_TRANSITION`.
+   * `P13_RECORD_CONFLICT`); idempotent without a write for `bound`; `locked` and `signing` -> `P13_TRANSITION`;
+   * then another tx or chain, or an entry without a tx (abandoned, or a cancelled attempt), -> `P13_RECORD_CONFLICT`;
+   * then a `manual-review` entry holding that tx -> `P13_TRANSITION`.
    */
   bindEvidence(recordId: string, chainId: number, txHash: string, evidenceKeyDigest: Digest): Promise<RegistryEntryV1>;
   /**
@@ -263,8 +272,10 @@ function mayHaveBeenReleased(p: RegistryEntryV1): boolean {
  * attempt in `locked` or `released` ({@link mayHaveBeenReleased}) are not checked. Every other entry (it held a tx or a
  * signing attempt, is `signing`, `submitted` or `bound`, or is in `manual-review`) must not vanish, nothing it binds to
  * changes (chain, invoice, statement), a recorded tx never changes or disappears, phases only move along the allowed
- * steps, and a signing attempt only stays the same (`signing` or the released tombstone) or is cleared by a phase that
- * leaves signing (`submitted`, `manual-review`, ...). A `manual-review` entry without a tx may gain the late tx a
+ * steps, and a signing attempt only stays the same (`signing` or the released tombstone) or is cleared by a write that
+ * records a tx or moves the entry to review (`signing -> submitted`, which may then be bound or released with that tx
+ * by other writers, or `manual-review`); a `signing` or `released` entry that lost its attempt and holds no tx is the
+ * old cancel and is refused. A cancelled tombstone is followed only by itself or by `manual-review`. A `manual-review` entry without a tx may gain the late tx a
  * broadcaster reported. A fresh object has seen nothing and cannot check (spec section 6). Records that held a tx or an
  * attempt are never pruned, so the strict part cannot be hit by a legitimate prune.
  */
@@ -283,7 +294,20 @@ function checkDescends(seen: readonly RegistryEntryV1[], next: readonly Registry
     check(p.txHash === null || n.txHash === p.txHash, ROLLBACK, 'registry entry tx changed');
     // Only `signing` and `released` can carry an attempt (decode invariant), and then it is the one last seen.
     check(p.attempt === null || n.attempt === null || n.attempt === p.attempt, ROLLBACK, 'registry entry attempt changed');
-    check(p.attempt === null || n.attempt !== null || (n.phase !== 'signing' && n.phase !== 'released'), ROLLBACK, 'registry entry attempt cleared');
+    // The attempt is cleared by every write that records a tx (`signing -> submitted`, then possibly `released` with that tx
+    // or `bound`) or moves the entry to review. A `signing` or `released` entry without a tx that lost it is the old cancel.
+    check(
+      p.attempt === null || n.attempt !== null || n.txHash !== null || (n.phase !== 'signing' && n.phase !== 'released'),
+      ROLLBACK,
+      'registry entry attempt cleared',
+    );
+    // A cancelled tombstone (released, no tx) is followed only by itself or by `manual-review` (the late hash); a hash
+    // reported for it never makes it `submitted`, `bound` or `released` with a tx.
+    check(
+      p.phase !== 'released' || p.txHash !== null || n.phase === 'manual-review' || (n.phase === 'released' && n.txHash === null),
+      ROLLBACK,
+      'registry entry moved backwards',
+    );
   }
 }
 

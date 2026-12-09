@@ -10,13 +10,16 @@
  *         kept) are never pruned, so they are held strictly.
  *         Honest counters: before every operation each object's last view of every entry is compared with the stored
  *         document; a view that differs is counted as lenient (last seen `locked` or abandoned, no tx, no attempt) or
- *         strict (anything else), and the run asserts both kinds were exercised and that no strict entry ever vanished.
+ *         strict (anything else), and the run asserts both kinds were exercised. `strictVanishes === 0` only checks that the
+ *         model never prunes a strict entry (it cannot); the implementation is checked by I1, which would show a spurious
+ *         rollback or a missed one. Seeds 0x130c01..03 carry the coverage counters; the extra stale seeds do not.
  *         The periodic REFRESH reads (every object lists) update the views and are counted the same way.
  * Model rules (spec section 6, round 3): cancelSigning keeps the attempt on the released entry; markSubmitted writes
  * `submitted` only from `signing`, moves `locked` and tx-less released entries to review (storing the hash when free),
  * and always conflicts on a review entry; prune removes only released entries with neither tx nor attempt.
  * After every step, against a plain in-memory model written from the spec table (not from the implementation):
- *  I1 the result (value or error code) equals the model's, so no spurious P13_RECORD_ROLLBACK ever appears;
+ *  I1 the result (value or error code) equals the model's, so no spurious P13_RECORD_ROLLBACK appears in these seeds (a stale view of `signing` read after another object
+ *     submitted and reverted is exercised by the extra stale seeds and by registry.review-fixes.test.ts);
  *  I2 lockstep: both registries list exactly the model's entries (stale: checked every REFRESH steps);
  *  I3 the stored document (opened directly) satisfies the decode invariants: sorted unique ids, unique (chain, tx),
  *     no two locked/signing/submitted/bound entries share an invoice, phase/tx/evidence/attempt consistency (an attempt
@@ -38,6 +41,12 @@ import { createSettlementRegistry, type SettlementRegistry } from './registry.js
 const NS = 'p13:registry-fuzz:eip155-31337';
 const KEY = `p13-settle:${NS}/registry`;
 const SEEDS = [0x13_0c_01, 0x13_0c_02, 0x13_0c_03];
+/**
+ * Extra stale-mode seeds that reach `signing -> submitted -> released` (reverted) under a view that last saw `signing`,
+ * which the first three seeds do not. They run with the full invariants and results but without the coverage counters
+ * (several never reach `bound`), which are tuned to the first three seeds.
+ */
+const EXTRA_STALE_SEEDS = [0x77_00_05, 0x77_00_16, 0x77_00_1d, 0x77_00_28, 0x77_00_2b, 0x77_00_2e, 0x77_00_31, 0x77_00_36];
 const STEPS = 2000;
 const EPOCH = 60;
 const REFRESH = 25;
@@ -224,7 +233,7 @@ function assertInvariants(entries: readonly RegistryEntryV1[], where: string): v
 
 type Mode = 'lockstep' | 'stale';
 
-async function runFuzz(seed: number, mode: Mode): Promise<void> {
+async function runFuzz(seed: number, mode: Mode, tuned = true): Promise<void> {
   const rnd = prng(seed);
   const pick = <T,>(xs: readonly T[]): T => xs[Math.floor(rnd() * xs.length)] as T;
   const sealer = createAesGcmSealer(await generateRecordKey(), { subtle: globalThis.crypto.subtle, rng: seededBytes(seed) });
@@ -411,6 +420,7 @@ async function runFuzz(seed: number, mode: Mode): Promise<void> {
     }
   }
 
+  if (!tuned) return;
   for (const phase of ['locked', 'signing', 'submitted', 'bound', 'released', 'manual-review'] as const) expect(seen.has(phase), `phase ${phase} never reached`).toBe(true);
   for (const op of ['reserve', 'abandon', 'markSigning', 'cancelSigning', 'markSubmitted', 'bindEvidence', 'release(reorged)', 'release(reverted)', 'prune', 'get']) {
     expect(ops.has(op), `operation ${op} never issued`).toBe(true);
@@ -428,6 +438,11 @@ async function runFuzz(seed: number, mode: Mode): Promise<void> {
 }
 
 describe('settlement registry model fuzz', () => {
+  for (const seed of EXTRA_STALE_SEEDS) {
+    it(`stale views, extra seed 0x${seed.toString(16)}: results match the model, no spurious rollback`, async () => {
+      await runFuzz(seed, 'stale', false);
+    }, 120_000);
+  }
   for (const seed of SEEDS) {
     it(`lockstep: two objects match the model over ${String(STEPS)} operations (seed 0x${seed.toString(16)})`, async () => {
       await runFuzz(seed, 'lockstep');
