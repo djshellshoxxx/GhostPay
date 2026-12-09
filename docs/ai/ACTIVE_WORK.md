@@ -1,3 +1,24 @@
+# P13 SDK proof boundary qualification — 2026-12-08 Pacific
+
+Worker: ChatGPT root `54b3fc6c8d12`, with independent SDK contract/source review.
+Isolated branch `qual/p13-sdk-boundaries-20261208`, parent PR #888 head
+`be4eecd2b69f2761e1022413b6110f7fde125d4a`; refreshed main
+`71c839a071dd6d10291ed3cbeb7c11f7413599c1` has identical confidential-amounts runtime and lockfile.
+Own new `packages/confidential-amounts/qualification/sdk-boundaries/**`, narrow rejection cleanup in
+`qualification/tfhe-provenance.mjs` with additive regression tests, and
+`docs/handoffs/P13_SDK_BOUNDARIES_20261208.md` plus its evidence directory; this additive claim.
+Root may add a package-script entry for the new standalone qualification after inspection.
+Acceptance: distinguish raw serialized TFHE proofs from relayer-attested inputProof bytes; reproduce
+padded raw-proof acceptance with pinned local WASM and the actual SDK parser; check exact result
+shape/handle binding at GhostPay's SDK boundary using explicit synthetic SDK responses; retain
+positive controls, bounded mutation cases and fixed-message errors; release rejected WASM objects
+exactly once; record source, dependency/WASM hashes, actual results and unqualified boundaries.
+Only qualification tooling and tests are owned. Production src, contracts, apps, dependency versions,
+existing stress/fuzz runners, historical receipts and other active claims remain untouched. SDK
+characterization may return a failing qualification verdict: passing harness tests do not certify
+permissive upstream or application boundaries. P13 stays dormant and settlement disabled. No live
+RPC/relayer/KMS, funds, deployment, external audit claim, integration-lease takeover or main merge.
+
 # P13-TFHE-QA qualification infrastructure, evidence reconciliation, and QA hardening — 2026-12-08
 
 Worker: Antigravity execution worker (mission `P13-TFHE-QA`). Branch `qual/p13-tfhe-qa-hardening-20261208`
