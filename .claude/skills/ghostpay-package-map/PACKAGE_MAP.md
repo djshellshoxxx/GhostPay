@@ -44,8 +44,8 @@
 | `pool-prover` | Local Groth16 prover wrapper (snarkjs) for the GhostPay testnet shielded pool. GPL-3.0 isolated package (OWNER DECISION on repo licence). | - | pool-relayer | - |
 | `pool-relayer` | Withdrawal relayer for the GhostPay testnet shielded pool: HTTP-agnostic core plus a node:http entry (testnet only). | pool-prover, pool-sdk, relayer-guard | - | start |
 | `pool-sdk` | Client SDK for the GhostPay testnet shielded pool: notes, Poseidon commitments, local Merkle tree, event sync, withdraw inputs, encrypted note storage (testnet only). | core-crypto, secret-box | pool-relayer | - |
-| `privacy-pipeline` | Privacy pipeline planner, validator and executor chaining privacy steps (testnet PoC). | - | - | - |
-| `privacy-profiles` | Privacy option catalogue, presets, compatibility rules and honest labels (testnet PoC). | - | - | - |
+| `privacy-pipeline` | Privacy pipeline planner, validator and executor chaining privacy steps (testnet PoC). | privacy-profiles | - | - |
+| `privacy-profiles` | Privacy option catalogue, presets, compatibility rules and honest labels (testnet PoC). | - | privacy-pipeline | - |
 | `qr-exchange` | Multipart QR transfer (chunk, reassemble, verify) and camera scanning behind small interfaces for moving data between computer and phone. | core-crypto, invoice-schema | apps/web, cli | - |
 | `relayer-guard` | Abuse controls for the GhostPay sweep relayer: non-wedging circuit breaker, trusted-proxy client address, IPv6 /64 buckets, flood-proof token bucket, unreimbursed-gas budget. | - | apps/relayer, payer-sponsor, pool-relayer | - |
 | `sandbox` | GhostPay sandbox / test mode: deterministic in-memory mock chain, faucet, clock and fault injection. | - | cli, ux-sandbox | - |

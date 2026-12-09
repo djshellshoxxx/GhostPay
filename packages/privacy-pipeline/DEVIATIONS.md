@@ -28,7 +28,7 @@ Everything the spec flags `[new]` is implemented as specified and listed first. 
 
 ## C. Structural deviations
 
-1. **No `privacy-profiles` import** (brief). Rule data (`STEP_CATALOGUE`, `CHAIN_RULES`) and a local restatement of R-01..R-40 live in this package. `projectToSelection` returns a plain option map. `selectionToPipeline`/`applyPreset` are replaced by local template data (`presets.ts`). The spec puts rule data in `privacy-profiles`; moving it is a copy of `steps.ts` and `chainRules.ts`.
+1. **No `privacy-profiles` runtime import** (brief). `@ghostpay/privacy-profiles` is a pinned devDependency used only by `src/profileParity.test.ts` (PL-7 parity of declared refinements); nothing in `src/` outside tests imports it and `dependencies` stays `@noble/hashes` only. Rule data (`STEP_CATALOGUE`, `CHAIN_RULES`) and a local restatement of R-01..R-40 live in this package. `projectToSelection` returns a plain option map. `selectionToPipeline`/`applyPreset` are replaced by local template data (`presets.ts`). The spec puts rule data in `privacy-profiles`; moving it is a copy of `steps.ts` and `chainRules.ts`.
 2. `templateFor(preset, role, ctx, target)` takes a fourth argument (`chain`, token family, origin) because a pipeline carries its chain and the planning context does not.
 3. `pool.deposit` also accepts `payment-plan` (the spec's own 3.5 chain and C-11 feed `amount.shape` into it); the number of notes is then the plan's parts.
 4. `amount.shape{denom}` accepts one part (a single standard denomination); `split` needs two or more.

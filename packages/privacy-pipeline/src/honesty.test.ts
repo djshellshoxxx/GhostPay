@@ -72,7 +72,7 @@ describe('PP-9 / CL-4: banned words appear nowhere in src, keys or ids', () => {
 });
 
 describe('package.json', () => {
-  it('has the single pinned runtime dependency and no workspace dependency on another privacy package', () => {
+  it('has the single pinned runtime dependency and no runtime workspace dependency (the profile package is a devDependency for profileParity.test.ts only)', () => {
     const pkg = JSON.parse(readFileSync(join(here, '..', 'package.json'), 'utf8')) as {
       dependencies: Record<string, string>;
     };
