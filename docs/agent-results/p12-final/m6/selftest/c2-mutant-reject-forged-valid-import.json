@@ -1,0 +1,191 @@
+{
+  "campaign": "c2-vault-import",
+  "seed": 20261209,
+  "runs_executed": 3300,
+  "failures": 116,
+  "duration_ms": 11490,
+  "invariant_list": [
+    "I1 a rejected preview/activate leaves the CAS store byte-identical (no write, no partial state)",
+    "I2 an accepted import only adds records/invoices/receipts that came from the imported document and pass the module validators; every previously held record id survives",
+    "I3 every thrown error is a PortableVaultError (never TypeError/RangeError/SyntaxError/SignedReceiptError)",
+    "I4 an unauthenticated mutation (text/envelope/header/ciphertext/wrong key/scope) is never accepted unless the parsed envelope is semantically identical to the original",
+    "I5 accepted import keeps merged state valid: unique ids, scope, <= caps, provenance of new records = imported-history, preview counts match imported document",
+    "I6 every archived receipt in a post-import vault passes verifyReceipt (signature intact); exportReceipts never throws a non-portable error",
+    "I2-liveness a valid-by-construction authenticated document (forged-valid: valid records, invoices, signed receipts, tombstones, within caps) must import (preview and activate succeed); a rejection is a failure, not a no-op"
+  ],
+  "node_version": "v22.23.5",
+  "main_tree_head_sha": "2f4712837f18a984fa4e6c39647efe927fdf30b2",
+  "runs_requested": 3000,
+  "time_budget_ms": 480000,
+  "stopped_by_time_budget": false,
+  "counters": {
+    "baseline-import-ok": 1,
+    "forged-doc": 1126,
+    "doc:bump": 57,
+    "mutation-effective:forged-doc": 1106,
+    "reject:error.reconciliationVault.couldNotDecryptOrValidateTheReconciliationData": 1235,
+    "envelope": 523,
+    "env:wrapper": 32,
+    "mutation-effective:envelope": 454,
+    "reject:error.reconciliationVault.invalidEncryptedReconciliationFormat": 837,
+    "text": 674,
+    "mutation-effective:text": 673,
+    "doc:hexext": 52,
+    "doc:dup": 69,
+    "env:rename": 40,
+    "env:swap": 33,
+    "mutation-unchanged:envelope": 69,
+    "env-unchanged:swap": 33,
+    "accepted": 266,
+    "env:hexcase": 38,
+    "reject:error.reconciliationVault.encryptedReconciliationDataBelongsToAnotherSellerOrChainScope": 187,
+    "env:hextrunc": 49,
+    "reject:error.reconciliationVault.invalidEncryptedReconciliationFields": 353,
+    "wrong-scope": 123,
+    "doc:bigstr": 67,
+    "doc:text": 165,
+    "env:bigstr": 33,
+    "size": 122,
+    "reject:error.reconciliationVault.encryptedReconciliationDataExceedsItsSafetyLimit": 122,
+    "env:type": 27,
+    "doc:delete": 69,
+    "plain": 110,
+    "doc:replace": 125,
+    "doc:hextrunc": 70,
+    "doc:hexcase": 57,
+    "wrong-key": 138,
+    "doc:hexnoprefix": 78,
+    "doc:rename": 69,
+    "mutation-unchanged:forged-doc": 20,
+    "forged-valid": 184,
+    "doc:type": 62,
+    "doc:swap": 62,
+    "doc:add": 55,
+    "forged-valid-imported": 78,
+    "doc:wrapper": 69,
+    "env:delete": 36,
+    "env:add": 38,
+    "env:hexnoprefix": 35,
+    "env-unchanged:hexnoprefix": 35,
+    "env:replace": 65,
+    "env:bump": 31,
+    "env:hexext": 25,
+    "env:dup": 41,
+    "mutation-unchanged:text": 1,
+    "env-unchanged:add": 1,
+    "inspect": 300,
+    "mutation-effective:inspect": 283,
+    "mutation-unchanged:inspect": 17
+  },
+  "failure_counts": {
+    "I2-liveness": 106,
+    "I6": 5,
+    "I3": 5
+  },
+  "failure_samples": [
+    {
+      "invariant": "I2-liveness",
+      "case": 49,
+      "detail": "valid-by-construction document was rejected (error.reconciliationVault.invalidEncryptedReconciliationFormat: error.reconciliationVault.invalidEncryptedReconciliationFormat)",
+      "input": "forged-valid records=7 invoices=4 receipts=1"
+    },
+    {
+      "invariant": "I2-liveness",
+      "case": 66,
+      "detail": "valid-by-construction document was rejected (error.reconciliationVault.invalidEncryptedReconciliationFormat: error.reconciliationVault.invalidEncryptedReconciliationFormat)",
+      "input": "forged-valid records=12 invoices=4 receipts=1"
+    },
+    {
+      "invariant": "I2-liveness",
+      "case": 123,
+      "detail": "valid-by-construction document was rejected (error.reconciliationVault.invalidEncryptedReconciliationFormat: error.reconciliationVault.invalidEncryptedReconciliationFormat)",
+      "input": "forged-valid records=10 invoices=8 receipts=3"
+    },
+    {
+      "invariant": "I2-liveness",
+      "case": 132,
+      "detail": "valid-by-construction document was rejected (error.reconciliationVault.invalidEncryptedReconciliationFormat: error.reconciliationVault.invalidEncryptedReconciliationFormat)",
+      "input": "forged-valid records=10 invoices=7 receipts=1"
+    },
+    {
+      "invariant": "I2-liveness",
+      "case": 155,
+      "detail": "valid-by-construction document was rejected (error.reconciliationVault.invalidEncryptedReconciliationFormat: error.reconciliationVault.invalidEncryptedReconciliationFormat)",
+      "input": "forged-valid records=11 invoices=4 receipts=0"
+    },
+    {
+      "invariant": "I6",
+      "case": 177,
+      "detail": "imported archived receipt with invalid signature accepted",
+      "input": "{\"version\":1,\"invoiceDigest\":\"0x7851fe00df20fcc062883ea2ccf593dcab3f287232abff2e70074948f2ea5941\",\"chainId\":8453,\"txHash\":\"0x43364684e3abab63a37710ed752857d214eab3e48048094c29bbefc3a37c75f1\",\"stealthAddress\":\"0x4072c1568077254c5ebd6c07031e1d6aa890ebe8\",\"asset\":\"0x4f3197d312398b77721a345aaa3c558ebc67e516\",\"amountMinorUnits\":\"706888329\",\"issuedAt\":1762609971,\"signerPublicKey\":\"020101c8eb526c20f9c551187e0118f6678a718bf46554880a43a7be83da329457\",\"signature\":\"06fca64d5b00bf059f320aea970393099f8fd4bfc62e887780aaed3a3c8d2db614b210a060e455e6048e096574aae1bf00fa511ef04374f7971da99a2ff95c92\"}"
+    },
+    {
+      "invariant": "I3",
+      "case": 177,
+      "detail": "post-import use threw SignedReceiptError/EXPORT_INVALID: Receipt validation failed (EXPORT_INVALID).",
+      "input": "forged-doc:text"
+    },
+    {
+      "invariant": "I6",
+      "case": 619,
+      "detail": "imported archived receipt with invalid signature accepted",
+      "input": "{\"version\":1,\"invoiceDigest\":\"0xa0f6577853844ba2344266b27323141aca00391791dc2241b671ebfadfdee787\",\"chainId\":8453,\"txHash\":\"0xa482d33afc90792f9c8ab81e92e1ef089d1743ff20992c6e4c98ccec52c2d794\",\"stealthAddress\":\"0x1a7f5b5aab12018457426f4e1e24930bf6604ca0\",\"asset\":\"0xbf94556f30201d12931224f4605aadee36dd602b\",\"amountMinorUnits\":\"104461495\",\"issuedAt\":1760619268,\"signerPublicKey\":\"020101c8eb526c20f9c551187e0118f6678a718bf46554880a43a7be83da329457\",\"signature\":\"6c2272d211f995ad27fa1ab154d4063f3b42ed07dbed8400d21e1aa32390a7bc120092b64c30213e5dccfc51fcc284c8b377f51e65fafd1d6f1d0b71985514bb\"}"
+    },
+    {
+      "invariant": "I3",
+      "case": 619,
+      "detail": "post-import use threw SignedReceiptError/EXPORT_INVALID: Receipt validation failed (EXPORT_INVALID).",
+      "input": "forged-doc:bump"
+    },
+    {
+      "invariant": "I6",
+      "case": 992,
+      "detail": "imported archived receipt with invalid signature accepted",
+      "input": "{\"version\":1,\"invoiceDigest\":\"0xb67a68a9e4dd25bf5bdc5242fa06fcf20c5686c9b5bcbc37be4f5d7129ff6ddc\",\"chainId\":8453,\"txHash\":\"0xff32185a627352bbb3c1bb2fad35eb9324366b419fce690deac3ac6a22ab0afa\",\"stealthAddress\":\"0xd31f8a70912f9370275d0773448b97d57459ea4d\",\"asset\":\"native\",\"amountMinorUnits\":\"712474554\",\"issuedAt\":1737560279,\"signerPublicKey\":\"020101c8eb526c20f9c551187e0118f6678a718bf46554880a43a7be83da329457\",\"signature\":\"fc6b8e3018572195ac33493bc12f8841d4ecd4fb8ba0e8a3b5e7c6c1ddd198ec213952a78bbf9f4ade419b058db7af8f3d50d081f9b245639cafd3fbd9f3d7fc\"}"
+    },
+    {
+      "invariant": "I3",
+      "case": 992,
+      "detail": "post-import use threw SignedReceiptError/EXPORT_INVALID: Receipt validation failed (EXPORT_INVALID).",
+      "input": "forged-doc:text"
+    },
+    {
+      "invariant": "I6",
+      "case": 1199,
+      "detail": "imported archived receipt with invalid signature accepted",
+      "input": "{\"version\":1,\"invoiceDigest\":\"0xa007f0ab043ad561f5f113ee4bf8a4f303c4d37dbb2e36405dace24e28728507\",\"chainId\":8453,\"txHash\":\"0x5bc2c9899df9eac51b0a0e2b555493150576f2a27291443fc0b061b46c3ed811\",\"stealthAddress\":\"0xaad2b39573fb6c915e65420cf53e68642f259e3f\",\"asset\":\"0x1a71b23abbd354530a2f9d50283b1ba8058a6bcc\",\"amountMinorUnits\":\"664601740\",\"issuedAt\":1750749246,\"signerPublicKey\":\"020101c8eb526c20f9c551187e0118f6678a718bf46554880a43a7be83da329457\",\"signature\":\"abe4baf7b12182d3db6540a6d69256fbb90219b33888a3708570c89cb7fdb53021d4927553b9599487874de53491fd1fcbe5a1e899ab92fafdeddc50b9743be0\"}"
+    },
+    {
+      "invariant": "I3",
+      "case": 1199,
+      "detail": "post-import use threw SignedReceiptError/EXPORT_INVALID: Receipt validation failed (EXPORT_INVALID).",
+      "input": "forged-doc:bump"
+    },
+    {
+      "invariant": "I6",
+      "case": 1742,
+      "detail": "imported archived receipt with invalid signature accepted",
+      "input": "{\"version\":1,\"invoiceDigest\":\"0xb67a68a9e4dd25bf5bdc5242fa06fcf20c5686c9b5bcbc37be4f5d7129ff6ddc\",\"chainId\":8453,\"txHash\":\"0xff32185a627352bbb3c1bb2fad35eb9324366b419fce690deac3ac6a22ab0afa\",\"stealthAddress\":\"0xd31f8a70912f9370275d0773448b97d57459ea4d\",\"asset\":\"native\",\"amountMinorUnits\":\"712474554\",\"issuedAt\":3885044377,\"signerPublicKey\":\"020101c8eb526c20f9c551187e0118f6678a718bf46554880a43a7be83da329457\",\"signature\":\"fc6b8e3018572195ac33493bc12f8841d4ecd4fb8ba0e8a3b5e7c6c1ddd198ec213952a78bbf9f4ade419b058db7af8f3d50d081f9b245639cafd3fbd9f3d7fc\"}"
+    },
+    {
+      "invariant": "I3",
+      "case": 1742,
+      "detail": "post-import use threw SignedReceiptError/EXPORT_INVALID: Receipt validation failed (EXPORT_INVALID).",
+      "input": "forged-doc:bump"
+    }
+  ],
+  "vault_dist": {
+    "path": "/tmp/claude-0/s/751228320348/scratchpad/m6fix/reject-valid-import/dist/portable.js",
+    "mtime": "2026-12-09T03:06:43.189Z",
+    "bytes": 404
+  },
+  "vault_dist_repo_head_sha": "unavailable:Command failed: git -C /tmp/claude-0/s/751228320348/scratchpad/m6fix/reject-valid-import/dist/portable.js rev-parse HEAD",
+  "runs_executed_breakdown": {
+    "import_cases": 3000,
+    "inspect_cases": 300
+  },
+  "local_fixture_records": 4,
+  "imported_fixture_records": 4,
+  "inspect_cases": 300,
+  "importedIds": 4
+}

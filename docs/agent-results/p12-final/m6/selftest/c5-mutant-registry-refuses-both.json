@@ -1,0 +1,155 @@
+{
+  "campaign": "c5-sd-envelope",
+  "seed": 20261209,
+  "runs_executed": 5908,
+  "failures": 5049,
+  "duration_ms": 2224,
+  "invariant_list": [
+    "I1 parseEnvelope/verify never throw: every outcome is a typed result {status,reason}; issuer-side APIs throw only SelectiveDisclosureError",
+    "I2 verify never returns valid for a mutated artifact: valid only if the text is byte-identical to the original canonical envelope",
+    "I3 unsupported versions / unknown statements / method mismatch are rejected (never ok, never valid)",
+    "I4 parseEnvelope accepts only canonical text (accepted => canonicalize(parse(text)) === text) and fixed statement/version/method triple",
+    "I5 high-s / flipped-v signature twins in S1/S2/S3 artifacts are never valid",
+    "I6 registry: for one (namespace,address) a key is never both issued and export-reserved (never `recorded` for both kinds), across two instances, reloads, faults, lost acks and lying stores",
+    "I7 registry: a granted mark is persisted exactly as that kind; refusals only when the opposite kind is persisted; stored values are only the two v1 labels",
+    "I8 createStealthReceipt vs reserveStealthKeyExport racing on a durable registry: at most one of them succeeds per address",
+    "I1-liveness issuer-side calls given inputs this harness knows to be valid (FIX.kp + FIX.context; FIX.created + FIX.holder + select [memo]; acknowledged receipt with a fresh ephemeral registry and unmodified input) must succeed",
+    "I7-liveness registry, fault-free sequences (no injected store faults): every markIssued/markExported resolves (never throws), and resolves `recorded` exactly when the persisted value is of the requested kind, otherwise the opposite-kind refusal",
+    "I8-liveness receipt-vs-export race, fault-free: exactly one of them wins and the other is refused with RECEIPT_BLOCKED / EXPORT_BLOCKED (never neither, never another error)"
+  ],
+  "node_version": "v22.23.5",
+  "main_tree_head_sha": "2f4712837f18a984fa4e6c39647efe927fdf30b2",
+  "runs_requested": 4000,
+  "time_budget_ms": 540000,
+  "stopped_by_time_budget": false,
+  "counters": {
+    "baseline-valid": 4,
+    "parse": 4000,
+    "parse-effective": 3752,
+    "parse-accept": 2794,
+    "parse-reject:MALFORMED": 384,
+    "parse-reject:UNSUPPORTED_VERSION": 91,
+    "parse-reject:NON_CANONICAL": 117,
+    "parse-reject:ENVELOPE_SCHEMA": 414,
+    "parse-reject:UNKNOWN_STATEMENT": 43,
+    "parse-unchanged:tree:dup+canon": 58,
+    "parse-unchanged:swap-body+canon": 97,
+    "parse-unchanged:tree:swap+canon": 22,
+    "parse-reject:METHOD_MISMATCH": 108,
+    "parse-unchanged:envelope-field:method+canon": 5,
+    "parse-unchanged:envelope-field:method": 3,
+    "parse-unchanged:swap-body": 40,
+    "parse-unchanged:envelope-field:statement": 4,
+    "parse-unchanged:tree:swap": 13,
+    "parse-reject:TOO_LARGE": 49,
+    "parse-unchanged:text:swapadj": 2,
+    "parse-unchanged:envelope-field:statement+canon": 3,
+    "parse-unchanged:tree:add+canon": 1,
+    "verify": 200,
+    "verify-effective": 187,
+    "verify-status:invalid": 170,
+    "verify-status:unsupported": 15,
+    "verify-unchanged:tree:dup+canon": 4,
+    "verify-status:valid": 15,
+    "verify-unchanged:swap-body+canon": 5,
+    "verify-unchanged:tree:swap+canon": 1,
+    "verify-unchanged:envelope-field:statement+canon": 1,
+    "verify-unchanged:swap-body": 1,
+    "verify-unchanged:envelope-field:method+canon": 1,
+    "verify-cross-statement": 8,
+    "issuer-bad-input": 600,
+    "keypossession-ok-valid-inputs": 29,
+    "receipt-ok-valid-inputs": 4,
+    "present-ok-valid-inputs": 1,
+    "registry-sequence": 1000,
+    "registry-faultfree-calls": 4991,
+    "registry-ops": 7664,
+    "receipt-vs-export-race": 100,
+    "race-faultfree": 58,
+    "race:neither": 100,
+    "race-faulted": 42
+  },
+  "failure_counts": {
+    "I7-liveness": 4991,
+    "I8-liveness": 58
+  },
+  "failure_samples": [
+    {
+      "invariant": "I7-liveness",
+      "case": 0,
+      "detail": "fault-free issued mark threw threw:REGISTRY_UNAVAILABLE",
+      "input": "{\"seq\":0,\"addr\":\"0x1111111111111111111111111111111111111111\"}"
+    },
+    {
+      "invariant": "I7-liveness",
+      "case": 0,
+      "detail": "fault-free issued mark threw threw:REGISTRY_UNAVAILABLE",
+      "input": "{\"seq\":0,\"addr\":\"0x00000000000000000000000000000000000000ff\"}"
+    },
+    {
+      "invariant": "I7-liveness",
+      "case": 0,
+      "detail": "fault-free issued mark threw threw:REGISTRY_UNAVAILABLE",
+      "input": "{\"seq\":0,\"addr\":\"0xabcdefabcdefabcdefabcdefabcdefabcdefabcd\"}"
+    },
+    {
+      "invariant": "I7-liveness",
+      "case": 0,
+      "detail": "fault-free issued mark threw threw:REGISTRY_UNAVAILABLE",
+      "input": "{\"seq\":0,\"addr\":\"0x00000000000000000000000000000000000000ff\"}"
+    },
+    {
+      "invariant": "I7-liveness",
+      "case": 0,
+      "detail": "fault-free exported mark threw threw:REGISTRY_UNAVAILABLE",
+      "input": "{\"seq\":0,\"addr\":\"0x00000000000000000000000000000000000000ff\"}"
+    },
+    {
+      "invariant": "I8-liveness",
+      "case": 0,
+      "detail": "fault-free race did not produce exactly one winner with a *_BLOCKED loser: rfail:REGISTRY_UNAVAILABLE | efail:REGISTRY_UNAVAILABLE",
+      "input": "{\"out\":[\"rfail:REGISTRY_UNAVAILABLE\",\"efail:REGISTRY_UNAVAILABLE\"]}"
+    },
+    {
+      "invariant": "I8-liveness",
+      "case": 1,
+      "detail": "fault-free race did not produce exactly one winner with a *_BLOCKED loser: rfail:REGISTRY_UNAVAILABLE | efail:REGISTRY_UNAVAILABLE",
+      "input": "{\"out\":[\"rfail:REGISTRY_UNAVAILABLE\",\"efail:REGISTRY_UNAVAILABLE\"]}"
+    },
+    {
+      "invariant": "I8-liveness",
+      "case": 3,
+      "detail": "fault-free race did not produce exactly one winner with a *_BLOCKED loser: efail:REGISTRY_UNAVAILABLE | rfail:REGISTRY_UNAVAILABLE",
+      "input": "{\"out\":[\"efail:REGISTRY_UNAVAILABLE\",\"rfail:REGISTRY_UNAVAILABLE\"]}"
+    },
+    {
+      "invariant": "I8-liveness",
+      "case": 5,
+      "detail": "fault-free race did not produce exactly one winner with a *_BLOCKED loser: efail:REGISTRY_UNAVAILABLE | rfail:REGISTRY_UNAVAILABLE",
+      "input": "{\"out\":[\"efail:REGISTRY_UNAVAILABLE\",\"rfail:REGISTRY_UNAVAILABLE\"]}"
+    },
+    {
+      "invariant": "I8-liveness",
+      "case": 6,
+      "detail": "fault-free race did not produce exactly one winner with a *_BLOCKED loser: efail:REGISTRY_UNAVAILABLE | rfail:REGISTRY_UNAVAILABLE",
+      "input": "{\"out\":[\"efail:REGISTRY_UNAVAILABLE\",\"rfail:REGISTRY_UNAVAILABLE\"]}"
+    }
+  ],
+  "sd_dist": "/tmp/claude-0/s/751228320348/scratchpad/m6fix/registry-refuses-both/dist",
+  "sd_dist_repo_head_sha": "unavailable:Command failed: git -C /tmp/claude-0/s/751228320348/scratchpad rev-parse HEAD",
+  "sd_dist_build_mtime": "2026-12-09T03:06:43.203Z",
+  "sd_dist_index": {
+    "path": "/tmp/claude-0/s/751228320348/scratchpad/m6fix/registry-refuses-both/dist/index.js",
+    "mtime": "2026-12-09T03:06:43.203Z",
+    "bytes": 1034
+  },
+  "verify_cases": 200,
+  "registry_sequences_requested": 1000,
+  "registry_ops": 7664,
+  "fixtures": [
+    "ghostpay.sd.stealth-receipt",
+    "ghostpay.sd.invoice-fields",
+    "ghostpay.sd.key-possession",
+    "s2-memo"
+  ]
+}

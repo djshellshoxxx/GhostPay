@@ -1,0 +1,168 @@
+{
+  "generated": "2026-12-09",
+  "note": "Mutant dists live only in the scratchpad (never in the repo). Each run is a harness-sensitivity check for a liveness check added in the M5 oracle hardening.",
+  "mutants": [
+    {
+      "name": "refuse-all archive",
+      "campaign": "C3",
+      "mutation": "packages/ux-vault/dist/reconciliation-portable.js copy: first statement of ReconciliationVault.archiveReceipt is `fail({ key: 'error.reconciliationVault.onlyAValidSignedReceiptCanBeArchived' })` (always throws its refusal error)",
+      "command": "P12F_VAULT_DIST=/tmp/claude-0/s/751228320348/scratchpad/m6fix/refuse-archive/dist/portable.js node scripts/p12-final/fuzz/c3-vault-state-machine.mjs --seed 20261209 --runs 500 --out-dir docs/agent-results/p12-final/m6/selftest --out c3-mutant-refuse-all-archive.json",
+      "result_file": "c3-mutant-refuse-all-archive.json",
+      "sequences_executed_before_stop": 9,
+      "failures": 6,
+      "failure_counts": {
+        "FC_COUNTEREXAMPLE": 6
+      },
+      "counterexamples": [
+        {
+          "fast_check_seed": 20261209,
+          "path": "0:3:3:3:1:1:1:1:1:1",
+          "shrinks": 9,
+          "minimal_sequence": "archive(h0, r0, none),remove(h0, r0, none) /*replayPath=\"DBCBAAAABAe:VV\"*/",
+          "invariant_classes": [
+            "I2-liveness"
+          ]
+        },
+        {
+          "fast_check_seed": 20261210,
+          "path": "1:2:3:4:0:0",
+          "shrinks": 5,
+          "minimal_sequence": "archive(h0, r0, none) /*replayPath=\"AqAB:K\"*/",
+          "invariant_classes": [
+            "I2-liveness"
+          ]
+        },
+        {
+          "fast_check_seed": 20261211,
+          "path": "0:2:3:1:1:1:1",
+          "shrinks": 6,
+          "minimal_sequence": "archive(h0, r0, none),archiveInvalid(h0, 0) /*replayPath=\"ACAHBP:q\"*/",
+          "invariant_classes": [
+            "I2-liveness"
+          ]
+        },
+        {
+          "fast_check_seed": 20261212,
+          "path": "2:1:0:0:0",
+          "shrinks": 4,
+          "minimal_sequence": "archive(h0, r0, none) /*replayPath=\"BAAAACDAM:VF\"*/",
+          "invariant_classes": [
+            "I2-liveness"
+          ]
+        },
+        {
+          "fast_check_seed": 20261213,
+          "path": "0:2:1:1:1:1:1",
+          "shrinks": 6,
+          "minimal_sequence": "archive(h0, r0, none),exportBackup(h0) /*replayPath=\"ACACAJAR:qC\"*/",
+          "invariant_classes": [
+            "I2-liveness"
+          ]
+        },
+        {
+          "fast_check_seed": 20261214,
+          "path": "0:2:1:1:1:1:1:1",
+          "shrinks": 7,
+          "minimal_sequence": "archive(h0, r0, none),remove(h0, r0, none) /*replayPath=\"iABBAAJ:VB\"*/",
+          "invariant_classes": [
+            "I2-liveness"
+          ]
+        }
+      ],
+      "first_failure_detail": "archive was refused (error.reconciliationVault.onlyAValidSignedReceiptCanBeArchived) but the model expects success (fault=lost-ack-then-conflict, interfered=false, before=[])",
+      "control": "same command without P12F_VAULT_DIST: 0 failures (main run)"
+    },
+    {
+      "name": "reject forged-valid import",
+      "campaign": "C2",
+      "mutation": "packages/ux-vault/dist/reconciliation-portable.js copy: previewImport throws invalidEncryptedReconciliationFormat when the decrypted document has more than 5 records (baseline fixture has 4, so the harness sanity import still passes)",
+      "command": "P12F_VAULT_DIST=/tmp/claude-0/s/751228320348/scratchpad/m6fix/reject-valid-import/dist/portable.js node scripts/p12-final/fuzz/c2-vault-import.mjs --seed 20261209 --runs 3000 --out-dir docs/agent-results/p12-final/m6/selftest --out c2-mutant-reject-forged-valid-import.json",
+      "result_file": "c2-mutant-reject-forged-valid-import.json",
+      "runs_executed": 3300,
+      "failures": 116,
+      "failure_counts": {
+        "I2-liveness": 106,
+        "I6": 5,
+        "I3": 5
+      },
+      "note": "I6/I3 counts are the unrelated real finding F-M6-01 (same cases as on main); I2-liveness counts are the mutant",
+      "counterexample": {
+        "invariant": "I2-liveness",
+        "case": 49,
+        "detail": "valid-by-construction document was rejected (error.reconciliationVault.invalidEncryptedReconciliationFormat: error.reconciliationVault.invalidEncryptedReconciliationFormat)",
+        "input": "forged-valid records=7 invoices=4 receipts=1"
+      }
+    },
+    {
+      "name": "registry refuses both",
+      "campaign": "C5",
+      "mutation": "selective-disclosure dist copy (.p12f-wt/831 dff0ddc7): DurableReceiptIssuanceRegistry.mark throws REGISTRY_UNAVAILABLE first thing (fail closed: no receipt and no key export is ever granted, safety invariants I6/I7 still hold)",
+      "command": "P12F_SD_DIST=/tmp/claude-0/s/751228320348/scratchpad/m6fix/registry-refuses-both/dist node scripts/p12-final/fuzz/c5-sd-envelope.mjs --seed 20261209 --runs 4000 --verify-runs 200 --registry-runs 1000 --race-runs 100 --out-dir docs/agent-results/p12-final/m6/selftest --out c5-mutant-registry-refuses-both.json",
+      "result_file": "c5-mutant-registry-refuses-both.json",
+      "runs_executed": 5908,
+      "failures": 5049,
+      "failure_counts": {
+        "I7-liveness": 4991,
+        "I8-liveness": 58
+      },
+      "counterexamples": [
+        {
+          "invariant": "I7-liveness",
+          "case": 0,
+          "detail": "fault-free issued mark threw threw:REGISTRY_UNAVAILABLE",
+          "input": "{\"seq\":0,\"addr\":\"0x1111111111111111111111111111111111111111\"}"
+        },
+        {
+          "invariant": "I8-liveness",
+          "case": 0,
+          "detail": "fault-free race did not produce exactly one winner with a *_BLOCKED loser: rfail:REGISTRY_UNAVAILABLE | efail:REGISTRY_UNAVAILABLE",
+          "input": "{\"out\":[\"rfail:REGISTRY_UNAVAILABLE\",\"efail:REGISTRY_UNAVAILABLE\"]}"
+        }
+      ]
+    }
+  ],
+  "existing_detectors_rerun_with_hardened_harness": [
+    {
+      "file": "c1-mutant-lowS-disabled.json",
+      "failures": 282,
+      "failure_counts": {
+        "I2": 94,
+        "I1": 188
+      }
+    },
+    {
+      "file": "c3-mutant-lying-cas-store.json",
+      "failures": 6,
+      "failure_counts": {
+        "FC_COUNTEREXAMPLE": 6
+      },
+      "invariant_classes": [
+        [
+          "I1"
+        ],
+        [
+          "I1"
+        ],
+        [
+          "I1"
+        ],
+        [
+          "I1"
+        ],
+        [
+          "I1"
+        ],
+        [
+          "I1"
+        ]
+      ]
+    },
+    {
+      "file": "c5-mutant-lowS-disabled.json",
+      "failures": 29,
+      "failure_counts": {
+        "I5": 29
+      }
+    }
+  ]
+}

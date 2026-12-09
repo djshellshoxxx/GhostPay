@@ -1,0 +1,126 @@
+{
+  "campaign": "c5-sd-envelope",
+  "seed": 20261209,
+  "runs_executed": 1923,
+  "failures": 29,
+  "duration_ms": 1330,
+  "invariant_list": [
+    "I1 parseEnvelope/verify never throw: every outcome is a typed result {status,reason}; issuer-side APIs throw only SelectiveDisclosureError",
+    "I2 verify never returns valid for a mutated artifact: valid only if the text is byte-identical to the original canonical envelope",
+    "I3 unsupported versions / unknown statements / method mismatch are rejected (never ok, never valid)",
+    "I4 parseEnvelope accepts only canonical text (accepted => canonicalize(parse(text)) === text) and fixed statement/version/method triple",
+    "I5 high-s / flipped-v signature twins in S1/S2/S3 artifacts are never valid",
+    "I6 registry: for one (namespace,address) a key is never both issued and export-reserved (never `recorded` for both kinds), across two instances, reloads, faults, lost acks and lying stores",
+    "I7 registry: a granted mark is persisted exactly as that kind; refusals only when the opposite kind is persisted; stored values are only the two v1 labels",
+    "I8 createStealthReceipt vs reserveStealthKeyExport racing on a durable registry: at most one of them succeeds per address",
+    "I1-liveness issuer-side calls given inputs this harness knows to be valid (FIX.kp + FIX.context; FIX.created + FIX.holder + select [memo]; acknowledged receipt with a fresh ephemeral registry and unmodified input) must succeed",
+    "I7-liveness registry, fault-free sequences (no injected store faults): every markIssued/markExported resolves (never throws), and resolves `recorded` exactly when the persisted value is of the requested kind, otherwise the opposite-kind refusal",
+    "I8-liveness receipt-vs-export race, fault-free: exactly one of them wins and the other is refused with RECEIPT_BLOCKED / EXPORT_BLOCKED (never neither, never another error)"
+  ],
+  "node_version": "v22.23.5",
+  "main_tree_head_sha": "2f4712837f18a984fa4e6c39647efe927fdf30b2",
+  "runs_requested": 500,
+  "time_budget_ms": 540000,
+  "stopped_by_time_budget": false,
+  "counters": {
+    "baseline-valid": 4,
+    "parse": 500,
+    "parse-effective": 457,
+    "parse-accept": 349,
+    "parse-reject:MALFORMED": 55,
+    "parse-reject:UNSUPPORTED_VERSION": 12,
+    "parse-reject:NON_CANONICAL": 12,
+    "parse-reject:ENVELOPE_SCHEMA": 44,
+    "parse-reject:UNKNOWN_STATEMENT": 6,
+    "parse-unchanged:tree:dup+canon": 9,
+    "parse-unchanged:swap-body+canon": 18,
+    "parse-unchanged:tree:swap+canon": 4,
+    "parse-reject:METHOD_MISMATCH": 15,
+    "parse-unchanged:envelope-field:method+canon": 1,
+    "parse-unchanged:envelope-field:method": 1,
+    "parse-unchanged:swap-body": 5,
+    "parse-unchanged:envelope-field:statement": 1,
+    "parse-unchanged:tree:swap": 3,
+    "parse-reject:TOO_LARGE": 7,
+    "parse-unchanged:text:swapadj": 1,
+    "verify": 800,
+    "verify-effective": 739,
+    "verify-status:invalid": 647,
+    "verify-status:unsupported": 54,
+    "verify-unchanged:tree:dup+canon": 12,
+    "verify-status:valid": 99,
+    "verify-unchanged:swap-body+canon": 32,
+    "verify-unchanged:tree:swap+canon": 3,
+    "verify-unchanged:envelope-field:statement+canon": 1,
+    "verify-unchanged:swap-body": 8,
+    "verify-unchanged:envelope-field:method+canon": 3,
+    "verify-unchanged:text:swapadj": 1,
+    "verify-unchanged:envelope-field:statement": 1,
+    "verify-cross-statement": 8,
+    "issuer-bad-input": 600,
+    "keypossession-ok-valid-inputs": 29,
+    "receipt-ok-valid-inputs": 4,
+    "present-ok-valid-inputs": 1,
+    "registry-sequence": 10,
+    "registry-faultfree-calls": 49,
+    "registry-ops": 77,
+    "receipt-vs-export-race": 5,
+    "race-faultfree": 3,
+    "race:receipt": 2,
+    "race-faulted": 2,
+    "race:neither": 1,
+    "race:export": 2
+  },
+  "failure_counts": {
+    "I5": 29
+  },
+  "failure_samples": [
+    {
+      "invariant": "I5",
+      "case": 57,
+      "detail": "mutated artifact verified valid (twin+canon)",
+      "input": "{\"body\":{\"address\":\"0x2c7536e3605d9c16a7a3d7b1898e529396a65c23\",\"context\":{\"audience\":\"verifier.example\",\"challenge\":\"0xabababababababababababababababababababababababababababababababab\",\"expiresAt\":1800000600,\"issuedAt\":1799999990},\"signature\":\"0xa6d299a8907d08bf1032f3e59cd53c5682df689152f5e7d4e8554efef4101ccfdb0e9737b058326c6172e784f5e369ad123fd879da2a75adcfb7c0176b745bbc1c\"},\"method\":\"signature\""
+    },
+    {
+      "invariant": "I5",
+      "case": 111,
+      "detail": "mutated artifact verified valid (twin+canon)",
+      "input": "{\"body\":{\"address\":\"0x2c7536e3605d9c16a7a3d7b1898e529396a65c23\",\"context\":{\"audience\":\"verifier.example\",\"challenge\":\"0xabababababababababababababababababababababababababababababababab\",\"expiresAt\":1800000600,\"issuedAt\":1799999990},\"signature\":\"0xa6d299a8907d08bf1032f3e59cd53c5682df689152f5e7d4e8554efef4101ccfdb0e9737b058326c6172e784f5e369ad123fd879da2a75adcfb7c0176b745bbc1c\"},\"method\":\"signature\""
+    },
+    {
+      "invariant": "I5",
+      "case": 148,
+      "detail": "mutated artifact verified valid (twin+canon)",
+      "input": "{\"body\":{\"context\":{\"audience\":\"verifier.example\",\"challenge\":\"0xabababababababababababababababababababababababababababababababab\",\"expiresAt\":1800000600,\"issuedAt\":1799999990},\"dleq\":{\"c\":\"0x259a14baace7e6b4dcfd073ce23b7f7cae765813d2bafe459424a3d207faa9a1\",\"s\":\"0xd2a2e12e4fdc9fc775786d2ddcaaff64f710918276f78af3dce580179852f57d\"},\"facts\":{\"chainId\":11155111,\"ephemeralPublicKey\":\"0x03859a9c5ac9be8e"
+    },
+    {
+      "invariant": "I5",
+      "case": 236,
+      "detail": "mutated artifact verified valid (twin+canon)",
+      "input": "{\"body\":{\"context\":{\"audience\":\"verifier.example\",\"challenge\":\"0xabababababababababababababababababababababababababababababababab\",\"expiresAt\":1800000600,\"issuedAt\":1799999990},\"dleq\":{\"c\":\"0x259a14baace7e6b4dcfd073ce23b7f7cae765813d2bafe459424a3d207faa9a1\",\"s\":\"0xd2a2e12e4fdc9fc775786d2ddcaaff64f710918276f78af3dce580179852f57d\"},\"facts\":{\"chainId\":11155111,\"ephemeralPublicKey\":\"0x03859a9c5ac9be8e"
+    },
+    {
+      "invariant": "I5",
+      "case": 246,
+      "detail": "mutated artifact verified valid (twin)",
+      "input": "{\"body\":{\"context\":{\"audience\":\"verifier.example\",\"challenge\":\"0xabababababababababababababababababababababababababababababababab\",\"expiresAt\":1800000600,\"issuedAt\":1799999990},\"dleq\":{\"c\":\"0x259a14baace7e6b4dcfd073ce23b7f7cae765813d2bafe459424a3d207faa9a1\",\"s\":\"0xd2a2e12e4fdc9fc775786d2ddcaaff64f710918276f78af3dce580179852f57d\"},\"facts\":{\"chainId\":11155111,\"ephemeralPublicKey\":\"0x03859a9c5ac9be8e"
+    }
+  ],
+  "sd_dist": "/tmp/claude-0/s/751228320348/scratchpad/mutants/sd/dist",
+  "sd_dist_repo_head_sha": "unavailable:Command failed: git -C /tmp/claude-0/s/751228320348/scratchpad rev-parse HEAD",
+  "sd_dist_build_mtime": "2026-12-09T02:22:30.401Z",
+  "sd_dist_index": {
+    "path": "/tmp/claude-0/s/751228320348/scratchpad/mutants/sd/dist/index.js",
+    "mtime": "2026-12-09T02:22:30.401Z",
+    "bytes": 1034
+  },
+  "verify_cases": 800,
+  "registry_sequences_requested": 10,
+  "registry_ops": 77,
+  "fixtures": [
+    "ghostpay.sd.stealth-receipt",
+    "ghostpay.sd.invoice-fields",
+    "ghostpay.sd.key-possession",
+    "s2-memo"
+  ]
+}

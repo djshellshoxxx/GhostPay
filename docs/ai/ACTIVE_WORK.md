@@ -1,3 +1,23 @@
+# GP-P12-FINAL — receipt history, selective disclosure and export integrity (coordination + unowned gaps) — 2026-12-09
+
+Worker: Claude Code cloud session `session_01KtKj8jqyPMezcR8zLSFRWj` (lead; subagent workflows). Branch `nodata/charming-heisenberg-piguje`;
+base main `ed1f19d13cb45c31cc42dff7f79a1c326bfa1cb3`. Initial owned paths: new `docs/agent-results/p12-final/**` and this entry.
+Code paths are claimed only after this entry is amended with exact files confirmed unowned.
+Amended 2026-12-09 (M5 R4-06): confirmed-unowned new files claimed, each created by this branch and touched by no other open PR:
+`scripts/tests/p12-dormancy.test.mjs`; `scripts/p12-final/**` (README, `lib/`, `fuzz/`, `stress/`, `browser/`);
+`packages/ux-vault/src/reconciliation-import.p12f.test.ts` and `packages/ux-vault/src/reconciliation.p12f.testutil.ts` (new test files only;
+no ux-vault source, config or threshold is edited); `apps/web/e2e/p12f-receipt-lifecycle.spec.ts` and `apps/web/e2e/fixtures/p12f-lifecycle.ts`.
+Not owned, not edited: `packages/selective-disclosure/**` and branch `future/p12-selective-disclosure-isolated` (#831, live owner session
+`01KtKj8m4YDLpeRfSeajCVGV`); #873 receipt-archive hunks of `packages/ux-vault/src/reconciliation-portable.ts` and its new tests;
+C10 #898/#900 `packages/invoice-schema/src/receipts.ts`, `packages/ux-receipts/src/verify.ts`; `apps/web/src/lib/reconciliationVault.ts`
+(#818/#821), `ReconciliationLedger.tsx` (#840/#841), P13/P14/FHE/ZK, wallet authorization, vault internals, stopped products.
+Integration lock generation 81 (expired, external owner) is respected; no lease taken. Defects in owned paths are routed to their owners as findings.
+Acceptance: source-pinned M0 completion matrix and shared findings ledger; test-first fixes only on confirmed-unowned paths; seeded fuzz and
+stress evidence with seeds and counts; Chromium/Firefox/WebKit QA where available, unavailable engines recorded as unqualified; independent
+review; exact-head checks. No dependency, contract, workflow, deployment, activation or privacy-promise change.
+
+---
+
 # P13-TFHE-QA qualification infrastructure, evidence reconciliation, and QA hardening — 2026-12-08
 
 Worker: Antigravity execution worker (mission `P13-TFHE-QA`). Branch `qual/p13-tfhe-qa-hardening-20261208`
@@ -9,6 +29,17 @@ Owned paths: `packages/confidential-amounts/qualification/tfhe-*.mjs`, `packages
 additive item `P13-32` in `packages/confidential-amounts/DEVIATIONS.md`, new `docs/handoffs/P13_TFHE_QA_20261208.md`, this entry.
 Non-overlapping with open PRs `#882` (`IMPLEMENTATION.md`), `#866` (`ADR-P13-01-protocol.md`, `OWNER-DECISIONS.md`), `#869` (`HANDOFF.md`, `THIRD_PARTY.md`, `CLAUDE.md`), `#820` (`ci.yml`), `#843`/`#835`/`#864`, and PR `#380` external integration lease (gen 81). No edits to `packages/confidential-amounts/src/**`, contracts, or app code.
 Acceptance: recover and reconcile historical 2026-12-04 TFHE receipts without fabricating missing data; implement TDD-verified v2 schema, SHA-256 integrity, exact commit/lockfile/dep/WASM provenance binding, atomic checkpointing, lock-guarded resumability without duplicate round counting, bounded sanitized diagnostics, deterministic PRNG/seeds, multi-browser + offline CI runner, and machine/human summaries; execute functional, security, fuzz (100k malformed, 1k receipt corruption, 100 real crypto negatives), browser/runtime QA, and bounded resumable stress tests (50 interrupt/recovery, concurrency 1/2/4/8, 100 real rounds, sustained workload check); pass independent source review and package/CI gates; keep P13 dormant and settlement disabled; hand off verified PR without taking over integration lease or advancing GP sequence.
+
+---
+
+# GP-P12-FINAL integration reconciliation (#903 + #873 + #888) — 2026-12-09
+
+Worker: Antigravity (integration execution). Branch `nodata/charming-heisenberg-piguje`; main reconciled at `e0ddf7598fdadd266a674d96f9126107174cbea1`
+(includes `#873` seller receipt archive durability at `e0ddf759` and `#888` at `608fad6f`).
+Owned reconciliation path: this additive merge resolution in `docs/ai/ACTIVE_WORK.md` (preserving all entries from `main`
+and `#903` verbatim, including `#903`'s `apps/web/e2e/p12f-dormancy-bundle.spec.ts` dormancy check).
+Acceptance: non-squash `--no-ff` merge preserving every commit; `@ghostpay/ux-vault` (with `#873` + `#903`), `p12-dormancy.test.mjs`,
+package-map, secret scan, and full hosted CI green on exact head before non-squash merge of `#903` into `main`.
 
 ---
 

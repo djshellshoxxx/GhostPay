@@ -1,0 +1,127 @@
+{
+  "campaign": "c1-receipt-parse",
+  "seed": 20261209,
+  "runs_executed": 1510,
+  "failures": 282,
+  "duration_ms": 5887,
+  "invariant_list": [
+    "I1 every mutation of a signed field (value substitution, key swap, type confusion) is rejected by verifyReceipt and parseVerifiedReceipt",
+    "I2 high-s twin (s -> n - s) of a valid signature is never accepted",
+    "I3 parseVerifiedReceipt/receiptJson/signReceipt/bindReceiptToInvoice throw only SignedReceiptError or InvoiceError; verifyReceipt never throws",
+    "I4 canonical round trip: parseVerifiedReceipt(receiptJson(r)) deep-equals r and receiptJson is idempotent",
+    "I5 any accepted mutated text/object deep-equals the original signed receipt (no forged or semantically different accept)",
+    "I6 unknown, duplicate, missing, renamed or __proto__ keys are rejected",
+    "I7 text over MAX_RECEIPT_JSON_BYTES is rejected with FILE_LARGE before parsing",
+    "I8 random JSON documents (fast-check jsonValue) are never accepted and only raise typed errors"
+  ],
+  "node_version": "v22.23.5",
+  "main_tree_head_sha": "2f4712837f18a984fa4e6c39647efe927fdf30b2",
+  "runs_requested": 1500,
+  "time_budget_ms": 480000,
+  "stopped_by_time_budget": false,
+  "counters": {
+    "roundtrip": 124,
+    "typeconf": 150,
+    "reject:MALFORMED": 756,
+    "field-sub": 258,
+    "randjson": 128,
+    "text": 239,
+    "oversize": 60,
+    "tree": 167,
+    "tree:type": 4,
+    "tree-mutation-effective": 162,
+    "trunc": 77,
+    "reject:JSON": 274,
+    "highs": 94,
+    "highs-twin-valid-under-lowS-false": 94,
+    "text-accepted": 103,
+    "sig-mut": 125,
+    "tree:replace": 16,
+    "tree:bump": 16,
+    "tree:hexcase": 11,
+    "tree:wrapper": 8,
+    "objkeys": 36,
+    "tree:bigstr": 16,
+    "tree:rename": 13,
+    "tree:add": 15,
+    "proto": 42,
+    "tree:hextrunc": 18,
+    "tree:hexext": 14,
+    "text-accepted-equal-to-original": 9,
+    "tree:dup": 7,
+    "tree:delete": 11,
+    "reject:FILE_LARGE": 6,
+    "tree:hexnoprefix": 13,
+    "tree:swap": 5,
+    "tree-mutation-unchanged": 5,
+    "dupkey-sweep": 10
+  },
+  "failure_counts": {
+    "I2": 94,
+    "I1": 188
+  },
+  "failure_samples": [
+    {
+      "invariant": "I2",
+      "case": 13,
+      "detail": "verifyReceipt accepted a high-s twin",
+      "input": "{\"version\":1,\"invoiceDigest\":\"0xa9bbeb95d8a817244e4fd0e2c152e8a839f226b43419c3cd81fcdafcaa9d8055\",\"chainId\":84532,\"txHash\":\"0x9e8986bb64e0d1961ce5a494c19a881d3178ccd450720a89255ac6dc3d728d4f\",\"stealthAddress\":\"0xcfdc96d0f857500a34fd023c591d8509e95c9377\",\"asset\":\"0xc12f6a264be9e5ce539e39e52c99171c23c57000\",\"amountMinorUnits\":\"4505739857681485917865622575556274581218608107906341060356\",\"issuedAt\":1913872269,\"signerPublicKey\":\"021adb21de33c6fd4dd879062bad87f9ce1a1626ab69b3821807928353cff5e52f\",\"signature\":\"669981fbb8d7d27c501e45d7c6575b360d0977c9ae60214a9722c5ffedfe0801e8a8469e2ea9a5be8fe2e176ea3805a06147b745da4d97eefbe15b988259457d\"}"
+    },
+    {
+      "invariant": "I1",
+      "case": 13,
+      "detail": "verifyReceipt accepted mutated object (high-s twin)",
+      "input": "{\"version\":1,\"invoiceDigest\":\"0xa9bbeb95d8a817244e4fd0e2c152e8a839f226b43419c3cd81fcdafcaa9d8055\",\"chainId\":84532,\"txHash\":\"0x9e8986bb64e0d1961ce5a494c19a881d3178ccd450720a89255ac6dc3d728d4f\",\"stealthAddress\":\"0xcfdc96d0f857500a34fd023c591d8509e95c9377\",\"asset\":\"0xc12f6a264be9e5ce539e39e52c99171c23c57000\",\"amountMinorUnits\":\"4505739857681485917865622575556274581218608107906341060356\",\"issuedAt\":1913872269,\"signerPublicKey\":\"021adb21de33c6fd4dd879062bad87f9ce1a1626ab69b3821807928353cff5e52f\",\"signature\":\"669981fbb8d7d27c501e45d7c6575b360d0977c9ae60214a9722c5ffedfe0801e8a8469e2ea9a5be8fe2e176ea3805a06147b745da4d97eefbe15b988259457d\"}"
+    },
+    {
+      "invariant": "I1",
+      "case": 13,
+      "detail": "parseVerifiedReceipt accepted semantically different text (high-s twin)",
+      "input": "{\"version\":1,\"invoiceDigest\":\"0xa9bbeb95d8a817244e4fd0e2c152e8a839f226b43419c3cd81fcdafcaa9d8055\",\"chainId\":84532,\"txHash\":\"0x9e8986bb64e0d1961ce5a494c19a881d3178ccd450720a89255ac6dc3d728d4f\",\"stealthAddress\":\"0xcfdc96d0f857500a34fd023c591d8509e95c9377\",\"asset\":\"0xc12f6a264be9e5ce539e39e52c99171c23c57000\",\"amountMinorUnits\":\"4505739857681485917865622575556274581218608107906341060356\",\"issuedAt\":1913872269,\"signerPublicKey\":\"021adb21de33c6fd4dd879062bad87f9ce1a1626ab69b3821807928353cff5e52f\",\"signature\":\"669981fbb8d7d27c501e45d7c6575b360d0977c9ae60214a9722c5ffedfe0801e8a8469e2ea9a5be8fe2e176ea3805a06147b745da4d97eefbe15b988259457d\"}"
+    },
+    {
+      "invariant": "I2",
+      "case": 39,
+      "detail": "verifyReceipt accepted a high-s twin",
+      "input": "{\"version\":1,\"invoiceDigest\":\"0xee177d711e064ba2cc934efc3f82da7a70fa273158046b70de260f9155a12659\",\"chainId\":10,\"txHash\":\"0xf1954efdaf2d96b07649dc9dfb4149e8688d2a3f4e6d73dc8df9807e18f9a202\",\"stealthAddress\":\"0x829767030b0b4d9fef225c5ae074d5fec318fea6\",\"asset\":\"0xd67741e9466185be23be44364159f805226e326b\",\"amountMinorUnits\":\"976966761083932881091397032605757751\",\"issuedAt\":3222125391,\"signerPublicKey\":\"022556ed094ce56826155c0d3d7cbecc103693c58f886c82e18fdc610fc6d1a678\",\"signature\":\"0853899e26bf42b9069ae88faf192ba4b11a69f2277df02d8684607bbb353816ee5de207a2e387a3a2feac71d9e17b4e6d2024dcbe596c4700fd8eabbf9283f6\"}"
+    },
+    {
+      "invariant": "I1",
+      "case": 39,
+      "detail": "verifyReceipt accepted mutated object (high-s twin)",
+      "input": "{\"version\":1,\"invoiceDigest\":\"0xee177d711e064ba2cc934efc3f82da7a70fa273158046b70de260f9155a12659\",\"chainId\":10,\"txHash\":\"0xf1954efdaf2d96b07649dc9dfb4149e8688d2a3f4e6d73dc8df9807e18f9a202\",\"stealthAddress\":\"0x829767030b0b4d9fef225c5ae074d5fec318fea6\",\"asset\":\"0xd67741e9466185be23be44364159f805226e326b\",\"amountMinorUnits\":\"976966761083932881091397032605757751\",\"issuedAt\":3222125391,\"signerPublicKey\":\"022556ed094ce56826155c0d3d7cbecc103693c58f886c82e18fdc610fc6d1a678\",\"signature\":\"0853899e26bf42b9069ae88faf192ba4b11a69f2277df02d8684607bbb353816ee5de207a2e387a3a2feac71d9e17b4e6d2024dcbe596c4700fd8eabbf9283f6\"}"
+    },
+    {
+      "invariant": "I1",
+      "case": 39,
+      "detail": "parseVerifiedReceipt accepted semantically different text (high-s twin)",
+      "input": "{\"version\":1,\"invoiceDigest\":\"0xee177d711e064ba2cc934efc3f82da7a70fa273158046b70de260f9155a12659\",\"chainId\":10,\"txHash\":\"0xf1954efdaf2d96b07649dc9dfb4149e8688d2a3f4e6d73dc8df9807e18f9a202\",\"stealthAddress\":\"0x829767030b0b4d9fef225c5ae074d5fec318fea6\",\"asset\":\"0xd67741e9466185be23be44364159f805226e326b\",\"amountMinorUnits\":\"976966761083932881091397032605757751\",\"issuedAt\":3222125391,\"signerPublicKey\":\"022556ed094ce56826155c0d3d7cbecc103693c58f886c82e18fdc610fc6d1a678\",\"signature\":\"0853899e26bf42b9069ae88faf192ba4b11a69f2277df02d8684607bbb353816ee5de207a2e387a3a2feac71d9e17b4e6d2024dcbe596c4700fd8eabbf9283f6\"}"
+    },
+    {
+      "invariant": "I2",
+      "case": 60,
+      "detail": "verifyReceipt accepted a high-s twin",
+      "input": "{\"version\":1,\"invoiceDigest\":\"0x4744ffcfa234ae115974fabf45b2150a276b6b6baf4b5806751b4b065dbf4348\",\"chainId\":10,\"txHash\":\"0x406837d3eb53676396023caaefa5f41bdd7202898f4e00939926c89ae0927fe4\",\"stealthAddress\":\"0x386351f6b0797ad98bf4a98e2c8da26cd3462f3d\",\"asset\":\"native\",\"amountMinorUnits\":\"66307357261942263774287009927628027937117883508854852\",\"issuedAt\":2875678571,\"signerPublicKey\":\"022556ed094ce56826155c0d3d7cbecc103693c58f886c82e18fdc610fc6d1a678\",\"signature\":\"f8b9d51640e1a93945d02e5ed08913686468852446f06ff3e6b0e7d6322d4b13defccdc4fde9a63101a43a888a7ffb32c1109670050a9881359ef66c3e60e392\"}"
+    },
+    {
+      "invariant": "I1",
+      "case": 60,
+      "detail": "verifyReceipt accepted mutated object (high-s twin)",
+      "input": "{\"version\":1,\"invoiceDigest\":\"0x4744ffcfa234ae115974fabf45b2150a276b6b6baf4b5806751b4b065dbf4348\",\"chainId\":10,\"txHash\":\"0x406837d3eb53676396023caaefa5f41bdd7202898f4e00939926c89ae0927fe4\",\"stealthAddress\":\"0x386351f6b0797ad98bf4a98e2c8da26cd3462f3d\",\"asset\":\"native\",\"amountMinorUnits\":\"66307357261942263774287009927628027937117883508854852\",\"issuedAt\":2875678571,\"signerPublicKey\":\"022556ed094ce56826155c0d3d7cbecc103693c58f886c82e18fdc610fc6d1a678\",\"signature\":\"f8b9d51640e1a93945d02e5ed08913686468852446f06ff3e6b0e7d6322d4b13defccdc4fde9a63101a43a888a7ffb32c1109670050a9881359ef66c3e60e392\"}"
+    },
+    {
+      "invariant": "I2",
+      "case": 62,
+      "detail": "verifyReceipt accepted a high-s twin",
+      "input": "{\"version\":1,\"invoiceDigest\":\"0xa9bbeb95d8a817244e4fd0e2c152e8a839f226b43419c3cd81fcdafcaa9d8055\",\"chainId\":84532,\"txHash\":\"0x9e8986bb64e0d1961ce5a494c19a881d3178ccd450720a89255ac6dc3d728d4f\",\"stealthAddress\":\"0xcfdc96d0f857500a34fd023c591d8509e95c9377\",\"asset\":\"0xc12f6a264be9e5ce539e39e52c99171c23c57000\",\"amountMinorUnits\":\"4505739857681485917865622575556274581218608107906341060356\",\"issuedAt\":1913872269,\"signerPublicKey\":\"021adb21de33c6fd4dd879062bad87f9ce1a1626ab69b3821807928353cff5e52f\",\"signature\":\"669981fbb8d7d27c501e45d7c6575b360d0977c9ae60214a9722c5ffedfe0801e8a8469e2ea9a5be8fe2e176ea3805a06147b745da4d97eefbe15b988259457d\"}"
+    },
+    {
+      "invariant": "I2",
+      "case": 65,
+      "detail": "verifyReceipt accepted a high-s twin",
+      "input": "{\"version\":1,\"invoiceDigest\":\"0x56a52b6978bf686cfea738d81e4c38185dc1207ba87aec0bd8999f32b3f9c658\",\"chainId\":8453,\"txHash\":\"0xd3c6a0adfefee2bffd72f1ed6788c590258c1e775b7dd3a327a53e382dfddd51\",\"stealthAddress\":\"0xf9ca2cac020750d0b1e11b92c478790d2237f8e8\",\"asset\":\"native\",\"amountMinorUnits\":\"5017224377469681254336927378598902\",\"issuedAt\":2585283557,\"signerPublicKey\":\"02dec0af8f0aca0326d700e608385696d23e477d65967aefd7f5e81378fa64da5e\",\"signature\":\"bd0ebe53417d5afd9b1e3448f8f174551d695e882e93cf4bf117de5eb9fc53a9bd993f0797b381974a7def8115a301beb47f9bcce555a0e461433cf2387b986b\"}"
+    }
+  ],
+  "receipts_in_pool": 64,
+  "signer_keys": 8
+}

@@ -1,0 +1,1770 @@
+{
+  "config": {
+    "argv": [
+      "/opt/node22/bin/node",
+      "/home/user/GhostPay/node_modules/.bin/playwright",
+      "test",
+      "--project=desktop",
+      "receipt-lean",
+      "reconciliation",
+      "backup-panel",
+      "backup-ownership",
+      "product-backup-retry",
+      "recovery",
+      "stealth-archive-recovery",
+      "individual-stealth-export",
+      "independent-keystore-recovery",
+      "idle-session",
+      "privacy-mask-history",
+      "network-isolation",
+      "sensitive-clipboard",
+      "stopped-scan-payment-export",
+      "accessibility",
+      "--trace",
+      "off",
+      "--reporter=list,json"
+    ],
+    "configFile": "/home/user/GhostPay/apps/web/playwright.config.ts",
+    "rootDir": "/home/user/GhostPay/apps/web/e2e",
+    "failOnFlakyTests": false,
+    "forbidOnly": false,
+    "fullyParallel": false,
+    "globalSetup": null,
+    "globalTeardown": null,
+    "globalTimeout": 0,
+    "grep": {},
+    "grepInvert": {},
+    "maxFailures": 0,
+    "metadata": {
+      "actualWorkers": 1
+    },
+    "preserveOutput": "always",
+    "projects": [
+      {
+        "outputDir": "/home/user/GhostPay/apps/web/test-results",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "id": "desktop",
+        "name": "desktop",
+        "testDir": "/home/user/GhostPay/apps/web/e2e",
+        "testIgnore": [
+          "/devices[^/]*\\.spec\\.ts$/",
+          "/devnet-journey\\.spec\\.ts$/",
+          "/pages-devnet\\.spec\\.ts$/"
+        ],
+        "testMatch": [
+          "**/*.@(spec|test).?(c|m)[jt]s?(x)"
+        ],
+        "timeout": 60000
+      },
+      {
+        "outputDir": "/home/user/GhostPay/apps/web/test-results",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "id": "pixel-7-chromium",
+        "name": "pixel-7-chromium",
+        "testDir": "/home/user/GhostPay/apps/web/e2e",
+        "testIgnore": [],
+        "testMatch": [
+          "/accessibility\\.spec\\.ts$/",
+          "/devices[^/]*\\.spec\\.ts$/"
+        ],
+        "timeout": 60000
+      },
+      {
+        "outputDir": "/home/user/GhostPay/apps/web/test-results",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "id": "iphone-se-chromium",
+        "name": "iphone-se-chromium",
+        "testDir": "/home/user/GhostPay/apps/web/e2e",
+        "testIgnore": [],
+        "testMatch": [
+          "/accessibility\\.spec\\.ts$/",
+          "/devices[^/]*\\.spec\\.ts$/"
+        ],
+        "timeout": 60000
+      },
+      {
+        "outputDir": "/home/user/GhostPay/apps/web/test-results",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "id": "ipad-mini-chromium",
+        "name": "ipad-mini-chromium",
+        "testDir": "/home/user/GhostPay/apps/web/e2e",
+        "testIgnore": [],
+        "testMatch": [
+          "/accessibility\\.spec\\.ts$/",
+          "/devices[^/]*\\.spec\\.ts$/"
+        ],
+        "timeout": 60000
+      }
+    ],
+    "filteredProjects": [
+      {
+        "grep": {},
+        "grepInvert": {},
+        "outputDir": "/home/user/GhostPay/apps/web/test-results",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "name": "desktop",
+        "testDir": "/home/user/GhostPay/apps/web/e2e",
+        "snapshotDir": "/home/user/GhostPay/apps/web/e2e",
+        "testIgnore": [
+          {},
+          {},
+          {}
+        ],
+        "testMatch": "**/*.@(spec|test).?(c|m)[jt]s?(x)",
+        "timeout": 60000,
+        "use": {
+          "baseURL": "http://localhost:4173",
+          "launchOptions": {
+            "executablePath": "/opt/pw-browsers/chromium",
+            "args": [
+              "--no-sandbox"
+            ]
+          },
+          "serviceWorkers": "block",
+          "trace": "off"
+        },
+        "dependencies": [],
+        "ignoreSnapshots": false,
+        "__projectId": "desktop"
+      }
+    ],
+    "quiet": false,
+    "reporter": [
+      [
+        "list"
+      ],
+      [
+        "json"
+      ]
+    ],
+    "reportSlowTests": {
+      "max": 5,
+      "threshold": 300000
+    },
+    "shard": null,
+    "tags": [],
+    "updateSnapshots": "default",
+    "updateSourceMethod": "patch",
+    "version": "1.64.1",
+    "workers": 1,
+    "webServer": {
+      "command": "npm run build && npm run preview -- --port 4173 --strictPort --host localhost",
+      "url": "http://localhost:4173/",
+      "reuseExistingServer": false,
+      "timeout": 180000,
+      "env": {
+        "GHOSTPAY_RELEASE_PUBKEYS": "02989c0b76cb563971fdc9bef31ec06c3560f3249d6ee9e5d83c57625596e05f6f",
+        "GHOSTPAY_DEPLOYMENTS_DIR": "/tmp/ghostpay-e2e-deployments-MXiGWl",
+        "GHOSTPAY_LOCAL_BUILD_PROFILE": "lean"
+      }
+    }
+  },
+  "suites": [
+    {
+      "title": "accessibility.spec.ts",
+      "file": "accessibility.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "supported routes have axe coverage and keyboard route focus",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 180000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "desktop",
+              "projectName": "desktop",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 3952,
+                  "errors": [],
+                  "stdout": [
+                    {
+                      "text": "GHOSTPAY_A11Y_RECORD={\"format\":\"ghostpay-accessibility-audit/1\",\"states\":[{\"version\":\"4.14.0\",\"profile\":\"lean\",\"route\":\"Home\",\"state\":\"home\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":44,\"violations\":[],\"incomplete\":[]},{\"version\":\"4.14.0\",\"profile\":\"lean\",\"route\":\"Seller keys\",\"state\":\"Seller keys\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":46,\"violations\":[],\"incomplete\":[\"label-content-name-mismatch\"]},{\"version\":\"4.14.0\",\"profile\":\"lean\",\"route\":\"Seller keys\",\"state\":\"seller-generated-and-explicit-backup-waiver\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":47,\"violations\":[],\"incomplete\":[\"label-content-name-mismatch\"]},{\"version\":\"4.14.0\",\"profile\":\"lean\",\"route\":\"Create invoice\",\"state\":\"Create invoice\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":46,\"violations\":[],\"incomplete\":[\"label-content-name-mismatch\"]},{\"version\":\"4.14.0\",\"profile\":\"lean\",\"route\":\"Pay\",\"state\":\"Pay\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":45,\"violations\":[],\"incomplete\":[]},{\"version\":\"4.14.0\",\"profile\":\"lean\",\"route\":\"Scan and receive\",\"state\":\"Scan and receive\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":46,\"violations\":[],\"incomplete\":[]},{\"version\":\"4.14.0\",\"profile\":\"lean\",\"route\":\"Sweep\",\"state\":\"Sweep\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":45,\"violations\":[],\"incomplete\":[]},{\"version\":\"4.14.0\",\"profile\":\"lean\",\"route\":\"Public registry\",\"state\":\"Public registry\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":48,\"violations\":[],\"incomplete\":[]},{\"version\":\"4.14.0\",\"profile\":\"lean\",\"route\":\"Settings\",\"state\":\"Settings\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":48,\"violations\":[],\"incomplete\":[\"label-content-name-mismatch\"]},{\"version\":\"4.14.0\",\"profile\":\"lean\",\"route\":\"About and privacy\",\"state\":\"About and privacy\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":50,\"violations\":[],\"incomplete\":[]}],\"limits\":\"Automated route/state checks only. Incomplete rules and native assistive-technology review remain unresolved.\"}\n"
+                    }
+                  ],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-09T02:26:35.215Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "accessibility-audit",
+                      "contentType": "application/json",
+                      "path": "/home/user/GhostPay/apps/web/test-results/accessibility-supported-ro-3e0b0-ge-and-keyboard-route-focus-desktop/attachments/accessibility-audit-ec8e3cca6a143d6e46cb14a620849e8156d5b979.json"
+                    }
+                  ]
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "ddd864604af8a6a0198f-1a504e4fdb0f4a3e4a38",
+          "file": "accessibility.spec.ts",
+          "line": 50,
+          "column": 1
+        },
+        {
+          "title": "creation, scan and invoice errors remain accessible and signing stays unavailable",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 180000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "desktop",
+              "projectName": "desktop",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 2924,
+                  "errors": [],
+                  "stdout": [
+                    {
+                      "text": "GHOSTPAY_A11Y_RECORD={\"format\":\"ghostpay-accessibility-audit/1\",\"states\":[{\"version\":\"4.14.0\",\"profile\":\"lean\",\"route\":\"Create invoice\",\"state\":\"create-validation-error\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":46,\"violations\":[],\"incomplete\":[\"label-content-name-mismatch\"]},{\"version\":\"4.14.0\",\"profile\":\"lean\",\"route\":\"Scan and receive\",\"state\":\"scan-validation-error\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":46,\"violations\":[],\"incomplete\":[]},{\"version\":\"4.14.0\",\"profile\":\"lean\",\"route\":\"Create invoice\",\"state\":\"signed-invoice-created\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":47,\"violations\":[],\"incomplete\":[\"label-content-name-mismatch\"]},{\"version\":\"4.14.0\",\"profile\":\"lean\",\"route\":\"Pay\",\"state\":\"signed-invoice-review\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":53,\"violations\":[],\"incomplete\":[\"label-content-name-mismatch\"]},{\"version\":\"4.14.0\",\"profile\":\"lean\",\"route\":\"Pay\",\"state\":\"malformed-invoice-rejected\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":45,\"violations\":[],\"incomplete\":[]}],\"limits\":\"Automated route/state checks only. Incomplete rules and native assistive-technology review remain unresolved.\"}\n"
+                    }
+                  ],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-09T02:26:39.607Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "accessibility-audit",
+                      "contentType": "application/json",
+                      "path": "/home/user/GhostPay/apps/web/test-results/accessibility-creation-sca-a979c-d-signing-stays-unavailable-desktop/attachments/accessibility-audit-08b2a7869367684b27a9a5f74a64aa2ba1037faf.json"
+                    }
+                  ]
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "ddd864604af8a6a0198f-949867f913a7cc93ee4f",
+          "file": "accessibility.spec.ts",
+          "line": 68,
+          "column": 1
+        },
+        {
+          "title": "supported routes reflow at 320 CSS pixels with normal and 200 percent text",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 180000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "desktop",
+              "projectName": "desktop",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 5849,
+                  "errors": [],
+                  "stdout": [
+                    {
+                      "text": "GHOSTPAY_A11Y_RECORD={\"format\":\"ghostpay-accessibility-audit/1\",\"states\":[{\"version\":\"4.14.0\",\"profile\":\"lean\",\"route\":\"Home\",\"state\":\"Home-100percent-320px\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":46,\"violations\":[],\"incomplete\":[]},{\"version\":\"4.14.0\",\"profile\":\"lean\",\"route\":\"Seller keys\",\"state\":\"Seller keys-100percent-320px\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":48,\"violations\":[],\"incomplete\":[\"label-content-name-mismatch\"]},{\"version\":\"4.14.0\",\"profile\":\"lean\",\"route\":\"Create invoice\",\"state\":\"Create invoice-100percent-320px\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":47,\"violations\":[],\"incomplete\":[\"label-content-name-mismatch\"]},{\"version\":\"4.14.0\",\"profile\":\"lean\",\"route\":\"Pay\",\"state\":\"Pay-100percent-320px\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":46,\"violations\":[],\"incomplete\":[]},{\"version\":\"4.14.0\",\"profile\":\"lean\",\"route\":\"Scan and receive\",\"state\":\"Scan and receive-100percent-320px\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":47,\"violations\":[],\"incomplete\":[]},{\"version\":\"4.14.0\",\"profile\":\"lean\",\"route\":\"Sweep\",\"state\":\"Sweep-100percent-320px\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":46,\"violations\":[],\"incomplete\":[]},{\"version\":\"4.14.0\",\"profile\":\"lean\",\"route\":\"Public registry\",\"state\":\"Public registry-100percent-320px\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":49,\"violations\":[],\"incomplete\":[]},{\"version\":\"4.14.0\",\"profile\":\"lean\",\"route\":\"Settings\",\"state\":\"Settings-100percent-320px\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":49,\"violations\":[],\"incomplete\":[\"label-content-name-mismatch\"]},{\"version\":\"4.14.0\",\"profile\":\"lean\",\"route\":\"About and privacy\",\"state\":\"About and privacy-100percent-320px\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":51,\"violations\":[],\"incomplete\":[]},{\"version\":\"4.14.0\",\"profile\":\"lean\",\"route\":\"Home\",\"state\":\"Home-200percent-320px\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":46,\"violations\":[],\"incomplete\":[]},{\"version\":\"4.14.0\",\"profile\":\"lean\",\"route\":\"Seller keys\",\"state\":\"Seller keys-200percent-320px\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":48,\"violations\":[],\"incomplete\":[\"label-content-name-mismatch\"]},{\"version\":\"4.14.0\",\"profile\":\"lean\",\"route\":\"Create invoice\",\"state\":\"Create invoice-200percent-320px\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":47,\"violations\":[],\"incomplete\":[\"label-content-name-mismatch\"]},{\"version\":\"4.14.0\",\"profile\":\"lean\",\"route\":\"Pay\",\"state\":\"Pay-200percent-320px\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":46,\"violations\":[],\"incomplete\":[]},{\"version\":\"4.14.0\",\"profile\":\"lean\",\"route\":\"Scan and receive\",\"state\":\"Scan and receive-200percent-320px\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":47,\"violations\":[],\"incomplete\":[]},{\"version\":\"4.14.0\",\"profile\":\"lean\",\"route\":\"Sweep\",\"state\":\"Sweep-200percent-320px\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":46,\"violations\":[],\"incomplete\":[]},{\"version\":\"4.14.0\",\"profile\":\"lean\",\"route\":\"Public registry\",\"state\":\"Public registry-200percent-320px\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":49,\"violations\":[],\"incomplete\":[]},{\"version\":\"4.14.0\",\"profile\":\"lean\",\"route\":\"Settings\",\"state\":\"Settings-200percent-320px\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":49,\"violations\":[],\"incomplete\":[\"label-content-name-mismatch\"]},{\"version\":\"4.14.0\",\"profile\":\"lean\",\"route\":\"About and privacy\",\"state\":\"About and privacy-200percent-320px\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":51,\"violations\":[],\"incomplete\":[]}],\"limits\":\"Automated route/state checks only. Incomplete rules and native assistive-technology review remain unresolved.\"}\n"
+                    }
+                  ],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-09T02:26:42.547Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "accessibility-audit",
+                      "contentType": "application/json",
+                      "path": "/home/user/GhostPay/apps/web/test-results/accessibility-supported-ro-6bd7b-normal-and-200-percent-text-desktop/attachments/accessibility-audit-ce3fc3d13a07e6bcec0c3c0a832eb58e679c8943.json"
+                    }
+                  ]
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "ddd864604af8a6a0198f-3111b32af46cca3d71a3",
+          "file": "accessibility.spec.ts",
+          "line": 104,
+          "column": 1
+        },
+        {
+          "title": "supported routes remain accessible with forced colors and reduced motion",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 180000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "desktop",
+              "projectName": "desktop",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 3750,
+                  "errors": [],
+                  "stdout": [
+                    {
+                      "text": "GHOSTPAY_A11Y_RECORD={\"format\":\"ghostpay-accessibility-audit/1\",\"states\":[{\"version\":\"4.14.0\",\"profile\":\"lean\",\"route\":\"Home\",\"state\":\"Home-forced-colors-and-reduced-motion\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":45,\"violations\":[],\"incomplete\":[\"color-contrast\"]},{\"version\":\"4.14.0\",\"profile\":\"lean\",\"route\":\"Seller keys\",\"state\":\"Seller keys-forced-colors-and-reduced-motion\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":47,\"violations\":[],\"incomplete\":[\"label-content-name-mismatch\"]},{\"version\":\"4.14.0\",\"profile\":\"lean\",\"route\":\"Create invoice\",\"state\":\"Create invoice-forced-colors-and-reduced-motion\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":46,\"violations\":[],\"incomplete\":[\"color-contrast\",\"label-content-name-mismatch\"]},{\"version\":\"4.14.0\",\"profile\":\"lean\",\"route\":\"Pay\",\"state\":\"Pay-forced-colors-and-reduced-motion\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":45,\"violations\":[],\"incomplete\":[\"color-contrast\"]},{\"version\":\"4.14.0\",\"profile\":\"lean\",\"route\":\"Scan and receive\",\"state\":\"Scan and receive-forced-colors-and-reduced-motion\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":46,\"violations\":[],\"incomplete\":[\"color-contrast\"]},{\"version\":\"4.14.0\",\"profile\":\"lean\",\"route\":\"Sweep\",\"state\":\"Sweep-forced-colors-and-reduced-motion\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":45,\"violations\":[],\"incomplete\":[\"color-contrast\"]},{\"version\":\"4.14.0\",\"profile\":\"lean\",\"route\":\"Public registry\",\"state\":\"Public registry-forced-colors-and-reduced-motion\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":48,\"violations\":[],\"incomplete\":[]},{\"version\":\"4.14.0\",\"profile\":\"lean\",\"route\":\"Settings\",\"state\":\"Settings-forced-colors-and-reduced-motion\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":48,\"violations\":[],\"incomplete\":[\"color-contrast\",\"label-content-name-mismatch\"]},{\"version\":\"4.14.0\",\"profile\":\"lean\",\"route\":\"About and privacy\",\"state\":\"About and privacy-forced-colors-and-reduced-motion\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":50,\"violations\":[],\"incomplete\":[]}],\"limits\":\"Automated route/state checks only. Incomplete rules and native assistive-technology review remain unresolved.\"}\n"
+                    }
+                  ],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-09T02:26:48.412Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "accessibility-audit",
+                      "contentType": "application/json",
+                      "path": "/home/user/GhostPay/apps/web/test-results/accessibility-supported-ro-bac64-d-colors-and-reduced-motion-desktop/attachments/accessibility-audit-058cefc005065997b86eb202c23a993bf1c1cf4b.json"
+                    }
+                  ]
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "ddd864604af8a6a0198f-be37fb0cd5211b0734a7",
+          "file": "accessibility.spec.ts",
+          "line": 122,
+          "column": 1
+        }
+      ]
+    },
+    {
+      "title": "backup-ownership.spec.ts",
+      "file": "backup-ownership.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "backup verification owns the controls after superseding a pending export",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 120000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "desktop",
+              "projectName": "desktop",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 2746,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-09T02:26:52.177Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "a7a184b2be97812fe84e-0f59c4604a0afca30daf",
+          "file": "backup-ownership.spec.ts",
+          "line": 121,
+          "column": 1
+        },
+        {
+          "title": "export owns the controls after superseding verification, and verification can cancel and retry",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 120000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "desktop",
+              "projectName": "desktop",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 2963,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-09T02:26:54.936Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "a7a184b2be97812fe84e-47bc1e5afcb2d77a54a4",
+          "file": "backup-ownership.spec.ts",
+          "line": 158,
+          "column": 1
+        }
+      ]
+    },
+    {
+      "title": "backup-panel.spec.ts",
+      "file": "backup-panel.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [],
+      "suites": [
+        {
+          "title": "combined backup panel",
+          "file": "backup-panel.spec.ts",
+          "line": 7,
+          "column": 6,
+          "specs": [
+            {
+              "title": "shows honest per-item status and marks each item done only after its export",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 60000,
+                  "annotations": [
+                    {
+                      "type": "skip",
+                      "description": "full profile only; the lean case below asserts the exclusion",
+                      "location": {
+                        "file": "/home/user/GhostPay/apps/web/e2e/backup-panel.spec.ts",
+                        "line": 8,
+                        "column": 8
+                      }
+                    }
+                  ],
+                  "expectedStatus": "skipped",
+                  "projectId": "desktop",
+                  "projectName": "desktop",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "skipped",
+                      "duration": 0,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-09T02:26:57.925Z",
+                      "annotations": [
+                        {
+                          "type": "skip",
+                          "description": "full profile only; the lean case below asserts the exclusion",
+                          "location": {
+                            "file": "/home/user/GhostPay/apps/web/e2e/backup-panel.spec.ts",
+                            "line": 8,
+                            "column": 8
+                          }
+                        }
+                      ],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "skipped"
+                }
+              ],
+              "id": "47cf09e15effbd4199ba-eeecd120a43cc270fa39",
+              "file": "backup-panel.spec.ts",
+              "line": 10,
+              "column": 3
+            }
+          ]
+        },
+        {
+          "title": "lean profile",
+          "file": "backup-panel.spec.ts",
+          "line": 61,
+          "column": 6,
+          "specs": [
+            {
+              "title": "keeps the key backup and has no tag archive item or combined panel",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 60000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "desktop",
+                  "projectName": "desktop",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 450,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-09T02:26:57.926Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "47cf09e15effbd4199ba-3665efbdbe9f3861bc44",
+              "file": "backup-panel.spec.ts",
+              "line": 64,
+              "column": 3
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "idle-session.spec.ts",
+      "file": "idle-session.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "expired wall clock locks on simulated pageshow restoration with timers suspended",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "desktop",
+              "projectName": "desktop",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 634,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-09T02:26:58.404Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "097fc1c19ef4b055e3c8-38caab825e8e45a6ccd0",
+          "file": "idle-session.spec.ts",
+          "line": 53,
+          "column": 3
+        },
+        {
+          "title": "expired wall clock locks on simulated focus restoration with timers suspended",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "desktop",
+              "projectName": "desktop",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 644,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-09T02:26:59.053Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "097fc1c19ef4b055e3c8-25fc785fbc26308d1eb1",
+          "file": "idle-session.spec.ts",
+          "line": 53,
+          "column": 3
+        },
+        {
+          "title": "expired wall clock locks on simulated visibilitychange restoration with timers suspended",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "desktop",
+              "projectName": "desktop",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 603,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-09T02:26:59.713Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "097fc1c19ef4b055e3c8-99cfa155808d4045e19c",
+          "file": "idle-session.spec.ts",
+          "line": 53,
+          "column": 3
+        },
+        {
+          "title": "expired wall clock locks on simulated resume restoration with timers suspended",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "desktop",
+              "projectName": "desktop",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 728,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-09T02:27:00.325Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "097fc1c19ef4b055e3c8-af9059d8366a3797fe77",
+          "file": "idle-session.spec.ts",
+          "line": 53,
+          "column": 3
+        },
+        {
+          "title": "first pointer activity after a long suspension cannot renew the expired session",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "desktop",
+              "projectName": "desktop",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 775,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-09T02:27:01.063Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "097fc1c19ef4b055e3c8-69faec3e87da83722383",
+          "file": "idle-session.spec.ts",
+          "line": 62,
+          "column": 1
+        },
+        {
+          "title": "a backwards wall clock locks before the first keyboard activity",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "desktop",
+              "projectName": "desktop",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 759,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-09T02:27:01.857Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "097fc1c19ef4b055e3c8-6835af7d8ad1c9d48aad",
+          "file": "idle-session.spec.ts",
+          "line": 73,
+          "column": 1
+        },
+        {
+          "title": "returning through real browser history does not expose the expired keys",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "desktop",
+              "projectName": "desktop",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 821,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-09T02:27:02.632Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "097fc1c19ef4b055e3c8-98b6d92e55f43a005fa7",
+          "file": "idle-session.spec.ts",
+          "line": 81,
+          "column": 1
+        },
+        {
+          "title": "valid activity renews the timeout and ordinary inactivity subsequently locks",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "desktop",
+              "projectName": "desktop",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 590,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-09T02:27:03.473Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "097fc1c19ef4b055e3c8-6caa92ad36b033a658ef",
+          "file": "idle-session.spec.ts",
+          "line": 95,
+          "column": 1
+        },
+        {
+          "title": "activity in one tab does not renew a different tab session",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "desktop",
+              "projectName": "desktop",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 1217,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-09T02:27:04.078Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "097fc1c19ef4b055e3c8-35c51abd539891093f99",
+          "file": "idle-session.spec.ts",
+          "line": 106,
+          "column": 1
+        },
+        {
+          "title": "authorized encrypted-vault unlock receives a new inactivity deadline",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 120000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "desktop",
+              "projectName": "desktop",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 2097,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-09T02:27:05.308Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "097fc1c19ef4b055e3c8-74fea25f4342bb78187c",
+          "file": "idle-session.spec.ts",
+          "line": 127,
+          "column": 1
+        },
+        {
+          "title": "a sole copy remains available only for encrypted backup until normal vault unlock",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 120000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "desktop",
+              "projectName": "desktop",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 2127,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-09T02:27:07.416Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "097fc1c19ef4b055e3c8-21aa86cdc341e6447299",
+          "file": "idle-session.spec.ts",
+          "line": 149,
+          "column": 1
+        },
+        {
+          "title": "first invoice signature after sleep at 59999 ms",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 120000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "desktop",
+              "projectName": "desktop",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 2055,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-09T02:27:09.559Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "097fc1c19ef4b055e3c8-64afaa4e1e69af827e99",
+          "file": "idle-session.spec.ts",
+          "line": 183,
+          "column": 3
+        },
+        {
+          "title": "first invoice signature after sleep at 60000 ms",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 120000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "desktop",
+              "projectName": "desktop",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 3078,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-09T02:27:11.623Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "097fc1c19ef4b055e3c8-ba750b5e4abb8d34e39e",
+          "file": "idle-session.spec.ts",
+          "line": 183,
+          "column": 3
+        },
+        {
+          "title": "first invoice signature after sleep at 60001 ms",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 120000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "desktop",
+              "projectName": "desktop",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 2020,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-09T02:27:14.710Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "097fc1c19ef4b055e3c8-22dd28da435c5aa95e06",
+          "file": "idle-session.spec.ts",
+          "line": 183,
+          "column": 3
+        }
+      ]
+    },
+    {
+      "title": "independent-keystore-recovery.spec.ts",
+      "file": "independent-keystore-recovery.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "a keystore from a closed browser profile is recovered without GhostPay code, then restored in a fresh profile",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 180000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "desktop",
+              "projectName": "desktop",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 4681,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-09T02:27:16.757Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "fc8a61f5ea34958467f6-a4d14fbcc58186eb45e7",
+          "file": "independent-keystore-recovery.spec.ts",
+          "line": 103,
+          "column": 1
+        }
+      ]
+    },
+    {
+      "title": "individual-stealth-export.spec.ts",
+      "file": "individual-stealth-export.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "payment details: public record holds no key; encrypted keypair after vault re-auth; raw key only after the second confirmation",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 240000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "desktop",
+              "projectName": "desktop",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 4573,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-09T02:27:21.470Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "ce42a04e843a1cc3b271-46e62ef74a0bd0835f80",
+          "file": "individual-stealth-export.spec.ts",
+          "line": 12,
+          "column": 1
+        }
+      ]
+    },
+    {
+      "title": "network-isolation.spec.ts",
+      "file": "network-isolation.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "startup hash rejects a redirect without contacting its destination, including after reload",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "desktop",
+              "projectName": "desktop",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 1707,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-09T02:27:26.057Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "01f6243d5a8ceeb90938-d2c716e2c348dcfde044",
+          "file": "network-isolation.spec.ts",
+          "line": 13,
+          "column": 1
+        },
+        {
+          "title": "startup hash never follows a same-origin redirect either",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "desktop",
+              "projectName": "desktop",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 781,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-09T02:27:27.776Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "01f6243d5a8ceeb90938-41c56d3dde151d8ea4f7",
+          "file": "network-isolation.spec.ts",
+          "line": 46,
+          "column": 1
+        },
+        {
+          "title": "startup hash omits cookies, referrers and fragment identifiers in real browser requests",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "desktop",
+              "projectName": "desktop",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 411,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-09T02:27:28.575Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "01f6243d5a8ceeb90938-cbf63939c0632ea1c6af",
+          "file": "network-isolation.spec.ts",
+          "line": 63,
+          "column": 1
+        },
+        {
+          "title": "startup hash failure remains unavailable without retry or endpoint fallback",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "desktop",
+              "projectName": "desktop",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 788,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-09T02:27:28.995Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "01f6243d5a8ceeb90938-fc21cd2787629acbd809",
+          "file": "network-isolation.spec.ts",
+          "line": 90,
+          "column": 1
+        }
+      ]
+    },
+    {
+      "title": "privacy-mask-history.spec.ts",
+      "file": "privacy-mask-history.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "an invoice opened or reloaded in privacy mode needs fresh reveal",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "desktop",
+              "projectName": "desktop",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 1490,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-09T02:27:29.811Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "a79325b02f43e74691b6-6c89a07a06623b52ac89",
+          "file": "privacy-mask-history.spec.ts",
+          "line": 12,
+          "column": 1
+        }
+      ]
+    },
+    {
+      "title": "product-backup-retry.spec.ts",
+      "file": "product-backup-retry.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "reimports the same original tag archive after a successful import without reloading",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [
+                {
+                  "type": "skip",
+                  "description": "tag archives are intentionally available only in the full profile",
+                  "location": {
+                    "file": "/home/user/GhostPay/apps/web/e2e/product-backup-retry.spec.ts",
+                    "line": 8,
+                    "column": 8
+                  }
+                }
+              ],
+              "expectedStatus": "skipped",
+              "projectId": "desktop",
+              "projectName": "desktop",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "skipped",
+                  "duration": 66,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-09T02:27:31.322Z",
+                  "annotations": [
+                    {
+                      "type": "skip",
+                      "description": "tag archives are intentionally available only in the full profile",
+                      "location": {
+                        "file": "/home/user/GhostPay/apps/web/e2e/product-backup-retry.spec.ts",
+                        "line": 8,
+                        "column": 8
+                      }
+                    }
+                  ],
+                  "attachments": []
+                }
+              ],
+              "status": "skipped"
+            }
+          ],
+          "id": "c212e647226125ea396e-53d7bdfa9da792768e6a",
+          "file": "product-backup-retry.spec.ts",
+          "line": 7,
+          "column": 1
+        }
+      ]
+    },
+    {
+      "title": "receipt-lean.spec.ts",
+      "file": "receipt-lean.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "receipt creation requires a validated invoice (lean)",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 120000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "desktop",
+              "projectName": "desktop",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 916,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-09T02:27:31.403Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "f7b6933b662c463e8063-43d5fb557e9ffd92726a",
+          "file": "receipt-lean.spec.ts",
+          "line": 8,
+          "column": 1
+        }
+      ]
+    },
+    {
+      "title": "reconciliation.spec.ts",
+      "file": "reconciliation.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "encrypted reconciliation keeps invoice identity through language changes and cancels import previews on lock",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "desktop",
+              "projectName": "desktop",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 2288,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-09T02:27:32.333Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "6565ecb37ba2a832b80c-be0ddb0ef09da5420220",
+          "file": "reconciliation.spec.ts",
+          "line": 12,
+          "column": 1
+        }
+      ]
+    },
+    {
+      "title": "recovery.spec.ts",
+      "file": "recovery.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "switching to another seller’s backup clears verification and preserves the unlocked seller and vault",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 180000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "desktop",
+              "projectName": "desktop",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 5657,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-09T02:27:34.640Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "ef78f3da5c9c24fceacf-698586059a0d4f17b5ab",
+          "file": "recovery.spec.ts",
+          "line": 180,
+          "column": 1
+        },
+        {
+          "title": "cross-browser recovery: A backup -> independent B, B re-encrypts under a new passphrase",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 180000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "desktop",
+              "projectName": "desktop",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 7513,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-09T02:27:40.306Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "ef78f3da5c9c24fceacf-0e4467433b6c6b54534e",
+          "file": "recovery.spec.ts",
+          "line": 232,
+          "column": 1
+        },
+        {
+          "title": "damaged backup is refused and an occupied destination vault is never overwritten",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 180000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "desktop",
+              "projectName": "desktop",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 5174,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-09T02:27:47.827Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "ef78f3da5c9c24fceacf-94937e25414f488a7d40",
+          "file": "recovery.spec.ts",
+          "line": 308,
+          "column": 1
+        }
+      ]
+    },
+    {
+      "title": "sensitive-clipboard.spec.ts",
+      "file": "sensitive-clipboard.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "seller address and pairing config share the saved delay across navigation",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "desktop",
+              "projectName": "desktop",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 991,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-09T02:27:53.017Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "266ec5409f3893019c41-6af6b9b7d38c5f092ad7",
+          "file": "sensitive-clipboard.spec.ts",
+          "line": 22,
+          "column": 1
+        },
+        {
+          "title": "saving Off after leaving Seller keys cancels its outstanding clipboard check",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "desktop",
+              "projectName": "desktop",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 831,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-09T02:27:54.016Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "266ec5409f3893019c41-58e1c29f3e52f48213b4",
+          "file": "sensitive-clipboard.spec.ts",
+          "line": 42,
+          "column": 1
+        },
+        {
+          "title": "a clear refused while the tab was unfocused is retried once at the next click, and never touches newer content",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "desktop",
+              "projectName": "desktop",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 940,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-09T02:27:54.863Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "266ec5409f3893019c41-89a9da93f6eef454bae8",
+          "file": "sensitive-clipboard.spec.ts",
+          "line": 55,
+          "column": 1
+        }
+      ]
+    },
+    {
+      "title": "stealth-archive-recovery.spec.ts",
+      "file": "stealth-archive-recovery.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "archive and master backup export behind re-authentication; a fresh browser recovers the payment key and the master keys",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 300000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "desktop",
+              "projectName": "desktop",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 8637,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-09T02:27:55.825Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "88a77769f341d585a398-2edd476e0e08b5808382",
+          "file": "stealth-archive-recovery.spec.ts",
+          "line": 29,
+          "column": 1
+        }
+      ]
+    },
+    {
+      "title": "stopped-scan-payment-export.spec.ts",
+      "file": "stopped-scan-payment-export.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "a cancelled scan can export the selected payment keypair after vault reauthentication",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 120000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "desktop",
+              "projectName": "desktop",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 3452,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-09T02:28:04.482Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "50100255971202761962-b37ddf7468af2b41e75b",
+          "file": "stopped-scan-payment-export.spec.ts",
+          "line": 19,
+          "column": 1
+        }
+      ]
+    }
+  ],
+  "errors": [],
+  "stats": {
+    "startTime": "2026-12-09T02:26:03.558Z",
+    "duration": 124505.806,
+    "expected": 38,
+    "skipped": 2,
+    "unexpected": 0,
+    "flaky": 0
+  }
+}

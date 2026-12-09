@@ -1,0 +1,333 @@
+{
+  "campaign": "c3-vault-state-machine",
+  "seed": 20261209,
+  "runs_executed": 77,
+  "failures": 6,
+  "duration_ms": 39256,
+  "invariant_list": [
+    "I1 committed receipts are never lost or duplicated: observed store state equals the model after every command",
+    "I2 failed operations never report success; a rejected operation (locked, stale/foreign preview, invalid receipt, fault) leaves the store unchanged except for acknowledged-uncertain faults (throw-after) where state is exactly before or after",
+    "I3 every thrown error is a PortableVaultError, an injected fault error or the injected session-ended error",
+    "I4 an exported backup decrypts (independent opener) to exactly the receipts committed at export time",
+    "I5 activateImport merges exactly the backup receipts (union, first-seen archivedAt preserved); a preview is single-use, per-handle and invalidated by lock/unlock",
+    "I6 every archived receipt in the store verifies (verifyReceipt) and signatures are unique",
+    "I2-liveness an archive/remove/activate the model expects to succeed (unlocked, valid preview, fault none | one conflict | lost-ack-false | lost-ack-then-conflict | external concurrent writer; each is absorbed by the 4-attempt CAS retry) must not throw; only conflict4 (retries exhausted), throw-before, session-lock (all three modelled as must-fail) and throw-after (acknowledged-uncertain: the write may be applied while the call rejects) may fail"
+  ],
+  "node_version": "v22.23.5",
+  "main_tree_head_sha": "2f4712837f18a984fa4e6c39647efe927fdf30b2",
+  "runs_requested": 300,
+  "time_budget_ms": 480000,
+  "selftest": "drop-write",
+  "stopped_by_time_budget": false,
+  "counters": {
+    "steps": 10672,
+    "fail:archive-invalid:error.reconciliationVault.archivedReceiptHasAnotherScope": 157,
+    "expected-failure:archive-invalid": 575,
+    "ok:archive": 4004,
+    "fail:archive:SessionEnded": 11,
+    "expected-failure:archive": 331,
+    "fail:archive:error.reconciliationVault.reconciliationDataChangedInAnotherTabReloadAndTryAgain": 53,
+    "ok:export": 1458,
+    "fail:remove:Error": 284,
+    "uncertain-fault-failure:remove": 281,
+    "sequences": 77,
+    "fail:remove:SessionEnded": 13,
+    "expected-failure:remove": 137,
+    "fail:archive-invalid:error.reconciliationVault.onlyAValidSignedReceiptCanBeArchived": 418,
+    "ok:remove": 2015,
+    "fail:archive:Error": 374,
+    "uncertain-fault-failure:archive": 144,
+    "ok:preview": 793,
+    "fail:archive:error.reconciliationVault.theReconciliationVaultIsLocked": 37,
+    "fail:export": 13,
+    "fail:remove:error.reconciliationVault.theReconciliationVaultIsLocked": 16,
+    "fail:remove:error.reconciliationVault.reconciliationDataChangedInAnotherTabReloadAndTryAgain": 105,
+    "ok:activate": 159,
+    "fail:activate:error.reconciliationVault.createACurrentImportPreviewBeforeActivation": 65,
+    "expected-failure:activate": 87,
+    "fail:activate:error.reconciliationVault.reconciliationDataChangedInAnotherTabReloadAndTryAgain": 2,
+    "fail:activate:error.reconciliationVault.theReconciliationVaultIsLocked": 10,
+    "fail:activate:Error": 10,
+    "fail:preview": 4
+  },
+  "failure_counts": {
+    "FC_COUNTEREXAMPLE": 6
+  },
+  "failure_samples": [
+    {
+      "invariant": "I1",
+      "case": 0,
+      "detail": "archive success but store=[03513a@1700000000005,923232@1700000000008,5786ec@1700000000010,37080d@1700000000012] expected=[03513a@1700000000005,923232@1700000000008,5786ec@1700000000010,37080d@1700000000012,f8afae@1700000000013] (fault=none, interfered=false)",
+      "input": "undefined"
+    },
+    {
+      "invariant": "I1",
+      "case": 0,
+      "detail": "archive success but store=[03513a@1700000000002,923232@1700000000005,5786ec@1700000000007,37080d@1700000000009] expected=[03513a@1700000000002,923232@1700000000005,5786ec@1700000000007,37080d@1700000000009,f8afae@1700000000010] (fault=none, interfered=false)",
+      "input": "undefined"
+    },
+    {
+      "invariant": "I1",
+      "case": 0,
+      "detail": "archive success but store=[03513a@1700000000002,5786ec@1700000000006,f8afae@1700000000008,37080d@1700000000008] expected=[03513a@1700000000002,5786ec@1700000000006,f8afae@1700000000008,37080d@1700000000008,923232@1700000000010] (fault=lost-ack-then-conflict, interfered=false)",
+      "input": "undefined"
+    },
+    {
+      "invariant": "I1",
+      "case": 0,
+      "detail": "archive success but store=[03513a@1700000000001,5786ec@1700000000005,37080d@1700000000007,f8afae@1700000000008] expected=[03513a@1700000000001,5786ec@1700000000005,37080d@1700000000007,f8afae@1700000000008,923232@1700000000009] (fault=lost-ack-then-conflict, interfered=false)",
+      "input": "undefined"
+    },
+    {
+      "invariant": "I1",
+      "case": 0,
+      "detail": "archive success but store=[03513a@1700000000001,5786ec@1700000000005,37080d@1700000000007,f8afae@1700000000008] expected=[03513a@1700000000001,5786ec@1700000000005,37080d@1700000000007,f8afae@1700000000008,923232@1700000000009] (fault=lost-ack-then-conflict, interfered=false)",
+      "input": "undefined"
+    },
+    {
+      "invariant": "FC_COUNTEREXAMPLE",
+      "case": 0,
+      "detail": "fast-check counterexample after 5 runs (20 shrinks); classes=I1",
+      "input": "{\"invariant_classes\":[\"I1\"],\"seed\":20261209,\"path\":\"4:3:17:3:21:21:21:21:21:21:21:21:21:21:21:22:23:9:18:8:16\",\"shrinks\":20,\"counterexample\":\"archive(h0, r0, none),remove(h0, r0, none),archive(h0, r0, none),exportBackup(h0),archive(h0, r0, external),archive(h0, r0, none),archive(h0, r1, none) /*replayPath=\\\"ABCB//6:1B\\\"*/\"}"
+    },
+    {
+      "invariant": "I1",
+      "case": 0,
+      "detail": "archive success but store=[9f480d@1700000000009] expected=[9f480d@1700000000009,923232@1700000000012] (fault=conflict, interfered=false)",
+      "input": "undefined"
+    },
+    {
+      "invariant": "I1",
+      "case": 0,
+      "detail": "archive success but store=[37080d@1700000000004,9f480d@1700000000008] expected=[37080d@1700000000004,9f480d@1700000000008,923232@1700000000011] (fault=conflict, interfered=false)",
+      "input": "undefined"
+    },
+    {
+      "invariant": "I1",
+      "case": 0,
+      "detail": "archive success but store=[9f480d@1700000000007] expected=[9f480d@1700000000007,923232@1700000000010] (fault=conflict, interfered=false)",
+      "input": "undefined"
+    },
+    {
+      "invariant": "I1",
+      "case": 0,
+      "detail": "archive success but store=[9f480d@1700000000006] expected=[9f480d@1700000000006,923232@1700000000009] (fault=conflict, interfered=false)",
+      "input": "undefined"
+    },
+    {
+      "invariant": "I1",
+      "case": 0,
+      "detail": "archive success but store=[9f480d@1700000000006] expected=[9f480d@1700000000006,923232@1700000000008] (fault=conflict, interfered=false)",
+      "input": "undefined"
+    },
+    {
+      "invariant": "FC_COUNTEREXAMPLE",
+      "case": 0,
+      "detail": "fast-check counterexample after 2 runs (18 shrinks); classes=I1",
+      "input": "{\"invariant_classes\":[\"I1\"],\"seed\":20261210,\"path\":\"1:10:14:18:29:33:23:23:23:24:24:26:26:26:26:26:26:26:26\",\"shrinks\":18,\"counterexample\":\"exportBackup(h0),preview(h2, backup0),remove(h0, r0, external),remove(h0, r0, none),activate(h2, preview0, none),archive(h0, r0, none),remove(h0, r0, none),archive(h0, r0, none),preview(h0, backup0) /*replayPath=\\\"A///c:e\\\"*/\"}"
+    },
+    {
+      "invariant": "I1",
+      "case": 0,
+      "detail": "archive success but store=[5786ec@1700000000001,9f480d@1700000000007,f8afae@1700000000016] expected=[5786ec@1700000000001,9f480d@1700000000007,f8afae@1700000000016,37080d@1700000000017] (fault=conflict, interfered=false)",
+      "input": "undefined"
+    },
+    {
+      "invariant": "I1",
+      "case": 0,
+      "detail": "archive success but store=[5786ec@1700000000001,9f480d@1700000000003,f8afae@1700000000010] expected=[5786ec@1700000000001,9f480d@1700000000003,f8afae@1700000000010,37080d@1700000000011] (fault=conflict, interfered=false)",
+      "input": "undefined"
+    },
+    {
+      "invariant": "I1",
+      "case": 0,
+      "detail": "archive success but store=[5786ec@1700000000001,9f480d@1700000000003,f8afae@1700000000005] expected=[5786ec@1700000000001,9f480d@1700000000003,f8afae@1700000000005,37080d@1700000000006] (fault=conflict, interfered=false)",
+      "input": "undefined"
+    },
+    {
+      "invariant": "I1",
+      "case": 0,
+      "detail": "archive success but store=[5786ec@1700000000001,9f480d@1700000000003,f8afae@1700000000005] expected=[5786ec@1700000000001,9f480d@1700000000003,f8afae@1700000000005,37080d@1700000000006] (fault=lost-ack-then-conflict, interfered=false)",
+      "input": "undefined"
+    },
+    {
+      "invariant": "I1",
+      "case": 0,
+      "detail": "archive success but store=[5786ec@1700000000001,9f480d@1700000000003,f8afae@1700000000005] expected=[5786ec@1700000000001,9f480d@1700000000003,f8afae@1700000000005,37080d@1700000000006] (fault=lost-ack-then-conflict, interfered=false)",
+      "input": "undefined"
+    },
+    {
+      "invariant": "FC_COUNTEREXAMPLE",
+      "case": 0,
+      "detail": "fast-check counterexample after 8 runs (17 shrinks); classes=I1",
+      "input": "{\"invariant_classes\":[\"I1\"],\"seed\":20261211,\"path\":\"7:13:13:14:11:11:11:11:11:11:11:11:12:12:12:12:12:13\",\"shrinks\":17,\"counterexample\":\"archive(h0, r0, none),remove(h0, r0, none),archive(h0, r0, lost-ack-false),archive(h0, r0, none),archive(h0, r0, none),archive(h0, r1, none) /*replayPath=\\\"XABAOA/a:VD\\\"*/\"}"
+    },
+    {
+      "invariant": "I1",
+      "case": 0,
+      "detail": "archive success but store=[9f480d@1700000000002] expected=[9f480d@1700000000002,923232@1700000000014] (fault=none, interfered=false)",
+      "input": "undefined"
+    },
+    {
+      "invariant": "I1",
+      "case": 0,
+      "detail": "archive success but store=[9f480d@1700000000002] expected=[9f480d@1700000000002,923232@1700000000013] (fault=none, interfered=false)",
+      "input": "undefined"
+    },
+    {
+      "invariant": "I1",
+      "case": 0,
+      "detail": "archive success but store=[9f480d@1700000000002] expected=[9f480d@1700000000002,923232@1700000000012] (fault=none, interfered=false)",
+      "input": "undefined"
+    },
+    {
+      "invariant": "I1",
+      "case": 0,
+      "detail": "archive success but store=[9f480d@1700000000002] expected=[9f480d@1700000000002,923232@1700000000008] (fault=none, interfered=false)",
+      "input": "undefined"
+    },
+    {
+      "invariant": "I1",
+      "case": 0,
+      "detail": "archive success but store=[9f480d@1700000000002] expected=[9f480d@1700000000002,923232@1700000000006] (fault=none, interfered=false)",
+      "input": "undefined"
+    },
+    {
+      "invariant": "FC_COUNTEREXAMPLE",
+      "case": 0,
+      "detail": "fast-check counterexample after 14 runs (17 shrinks); classes=I1",
+      "input": "{\"invariant_classes\":[\"I1\"],\"seed\":20261212,\"path\":\"13:12:11:13:14:12:11:11:12:12:13:13:13:13:13:13:13:13\",\"shrinks\":17,\"counterexample\":\"archive(h0, r0, external),archive(h0, r0, lost-ack-then-conflict),remove(h0, r0, none),remove(h0, r0, none),archive(h0, r0, none),exportBackup(h0) /*replayPath=\\\"FAGA/6:1\\\"*/\"}"
+    },
+    {
+      "invariant": "I1",
+      "case": 0,
+      "detail": "remove success but store=[37080d@1700000000003,5786ec@1700000000010] expected=[37080d@1700000000003] (fault=lost-ack-false, interfered=false)",
+      "input": "undefined"
+    },
+    {
+      "invariant": "I1",
+      "case": 0,
+      "detail": "archive success but store=[] expected=[9f480d@1700000000012] (fault=none, interfered=false)",
+      "input": "undefined"
+    },
+    {
+      "invariant": "I1",
+      "case": 0,
+      "detail": "archive success but store=[] expected=[9f480d@1700000000010] (fault=none, interfered=false)",
+      "input": "undefined"
+    },
+    {
+      "invariant": "I1",
+      "case": 0,
+      "detail": "archive success but store=[] expected=[9f480d@1700000000008] (fault=none, interfered=false)",
+      "input": "undefined"
+    },
+    {
+      "invariant": "I1",
+      "case": 0,
+      "detail": "archive success but store=[] expected=[9f480d@1700000000006] (fault=none, interfered=false)",
+      "input": "undefined"
+    },
+    {
+      "invariant": "FC_COUNTEREXAMPLE",
+      "case": 0,
+      "detail": "fast-check counterexample after 44 runs (18 shrinks); classes=I1",
+      "input": "{\"invariant_classes\":[\"I1\"],\"seed\":20261213,\"path\":\"43:3:10:10:14:12:11:11:12:12:12:12:12:13:13:13:13:13:10\",\"shrinks\":18,\"counterexample\":\"remove(h0, r0, lost-ack-false),remove(h0, r0, none),archive(h0, r0, none),remove(h0, r0, lost-ack-false),archive(h0, r0, none) /*replayPath=\\\"ABAFABBAAEB/6:qqB\\\"*/\"}"
+    },
+    {
+      "invariant": "I1",
+      "case": 0,
+      "detail": "archive success but store=[03513a@1700000000002,37080d@1700000000003] expected=[03513a@1700000000002,37080d@1700000000003,5786ec@1700000000010] (fault=none, interfered=false)",
+      "input": "undefined"
+    },
+    {
+      "invariant": "I1",
+      "case": 0,
+      "detail": "archive success but store=[03513a@1700000000001,37080d@1700000000002] expected=[03513a@1700000000001,37080d@1700000000002,5786ec@1700000000009] (fault=none, interfered=false)",
+      "input": "undefined"
+    },
+    {
+      "invariant": "I1",
+      "case": 0,
+      "detail": "archive success but store=[03513a@1700000000001,37080d@1700000000002] expected=[03513a@1700000000001,37080d@1700000000002,5786ec@1700000000006] (fault=none, interfered=false)",
+      "input": "undefined"
+    },
+    {
+      "invariant": "I1",
+      "case": 0,
+      "detail": "archive success but store=[03513a@1700000000001,37080d@1700000000002] expected=[03513a@1700000000001,37080d@1700000000002,5786ec@1700000000005] (fault=none, interfered=false)",
+      "input": "undefined"
+    },
+    {
+      "invariant": "I1",
+      "case": 0,
+      "detail": "archive success but store=[03513a@1700000000001,37080d@1700000000002] expected=[03513a@1700000000001,37080d@1700000000002,5786ec@1700000000005] (fault=none, interfered=false)",
+      "input": "undefined"
+    }
+  ],
+  "vault_dist": {
+    "path": "<repo>/packages/ux-vault/dist/portable.js",
+    "mtime": "2026-12-09T01:26:28.606Z",
+    "bytes": 404
+  },
+  "vault_dist_repo_head_sha": "2f4712837f18a984fa4e6c39647efe927fdf30b2",
+  "fast_check_version": "4.10.2",
+  "counterexamples": [
+    {
+      "invariant_classes": [
+        "I1"
+      ],
+      "seed": 20261209,
+      "path": "4:3:17:3:21:21:21:21:21:21:21:21:21:21:21:22:23:9:18:8:16",
+      "shrinks": 20,
+      "counterexample": "archive(h0, r0, none),remove(h0, r0, none),archive(h0, r0, none),exportBackup(h0),archive(h0, r0, external),archive(h0, r0, none),archive(h0, r1, none) /*replayPath=\"ABCB//6:1B\"*/"
+    },
+    {
+      "invariant_classes": [
+        "I1"
+      ],
+      "seed": 20261210,
+      "path": "1:10:14:18:29:33:23:23:23:24:24:26:26:26:26:26:26:26:26",
+      "shrinks": 18,
+      "counterexample": "exportBackup(h0),preview(h2, backup0),remove(h0, r0, external),remove(h0, r0, none),activate(h2, preview0, none),archive(h0, r0, none),remove(h0, r0, none),archive(h0, r0, none),preview(h0, backup0) /*replayPath=\"A///c:e\"*/"
+    },
+    {
+      "invariant_classes": [
+        "I1"
+      ],
+      "seed": 20261211,
+      "path": "7:13:13:14:11:11:11:11:11:11:11:11:12:12:12:12:12:13",
+      "shrinks": 17,
+      "counterexample": "archive(h0, r0, none),remove(h0, r0, none),archive(h0, r0, lost-ack-false),archive(h0, r0, none),archive(h0, r0, none),archive(h0, r1, none) /*replayPath=\"XABAOA/a:VD\"*/"
+    },
+    {
+      "invariant_classes": [
+        "I1"
+      ],
+      "seed": 20261212,
+      "path": "13:12:11:13:14:12:11:11:12:12:13:13:13:13:13:13:13:13",
+      "shrinks": 17,
+      "counterexample": "archive(h0, r0, external),archive(h0, r0, lost-ack-then-conflict),remove(h0, r0, none),remove(h0, r0, none),archive(h0, r0, none),exportBackup(h0) /*replayPath=\"FAGA/6:1\"*/"
+    },
+    {
+      "invariant_classes": [
+        "I1"
+      ],
+      "seed": 20261213,
+      "path": "43:3:10:10:14:12:11:11:12:12:12:12:12:13:13:13:13:13:10",
+      "shrinks": 18,
+      "counterexample": "remove(h0, r0, lost-ack-false),remove(h0, r0, none),archive(h0, r0, none),remove(h0, r0, lost-ack-false),archive(h0, r0, none) /*replayPath=\"ABAFABBAAEB/6:qqB\"*/"
+    },
+    {
+      "invariant_classes": [
+        "I1"
+      ],
+      "seed": 20261214,
+      "path": "3:4:8:7:8:9:9:9:9:9:9:10",
+      "shrinks": 11,
+      "counterexample": "archive(h0, r0, lost-ack-then-conflict),archive(h0, r0, none),archive(h0, r0, none),remove(h0, r0, lost-ack-false),archive(h0, r0, none) /*replayPath=\"BDA/B:a\"*/"
+    }
+  ],
+  "sequences_executed": 77,
+  "steps_executed": 10672
+}

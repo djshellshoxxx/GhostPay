@@ -1,0 +1,283 @@
+{
+ "determinism": {
+  "sameSeedOutcomesIdentical": true,
+  "sameSeedEnvelopeDigestsEqual": {
+   "ghostpay.sd.stealth-receipt: issue+verify": false,
+   "ghostpay.sd.invoice-fields: issue+verify": false,
+   "ghostpay.sd.key-possession: issue+verify": true
+  },
+  "differentSeedPassPatternSame": true
+ },
+ "chromium": "158.0.8127.88",
+ "seedA": "p12-m8-sd-seed-1",
+ "seedB": "p12-m8-sd-seed-1-b",
+ "seedA2": "p12-m8-sd-seed-1",
+ "durationMs": 590,
+ "externalRequests": [],
+ "contexts": [
+  {
+   "label": "ctxA",
+   "counts": {
+    "total": 33,
+    "pass": 33
+   },
+   "pass": true,
+   "pageErrors": [],
+   "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36"
+  },
+  {
+   "label": "ctxB",
+   "counts": {
+    "total": 33,
+    "pass": 33
+   },
+   "pass": true,
+   "pageErrors": [],
+   "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36"
+  },
+  {
+   "label": "ctxA2",
+   "counts": {
+    "total": 33,
+    "pass": 33
+   },
+   "pass": true,
+   "pageErrors": [],
+   "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36"
+  }
+ ],
+ "failures": [],
+ "cases": [
+  {
+   "name": "ghostpay.sd.stealth-receipt: issue+verify",
+   "expect": "valid",
+   "actual": "valid",
+   "reason": null,
+   "pass": true
+  },
+  {
+   "name": "ghostpay.sd.stealth-receipt: wrong audience",
+   "expect": "not-valid",
+   "actual": "not-valid",
+   "reason": "AUDIENCE_MISMATCH",
+   "pass": true
+  },
+  {
+   "name": "ghostpay.sd.stealth-receipt: wrong challenge",
+   "expect": "not-valid",
+   "actual": "not-valid",
+   "reason": "CHALLENGE_MISMATCH",
+   "pass": true
+  },
+  {
+   "name": "ghostpay.sd.stealth-receipt: expired/stale",
+   "expect": "not-valid",
+   "actual": "not-valid",
+   "reason": "EXPIRED",
+   "pass": true
+  },
+  {
+   "name": "ghostpay.sd.stealth-receipt: mutated body field",
+   "expect": "not-valid",
+   "actual": "not-valid",
+   "reason": "SIGNATURE_INVALID",
+   "pass": true
+  },
+  {
+   "name": "ghostpay.sd.stealth-receipt: non-canonical text",
+   "expect": "not-valid",
+   "actual": "not-valid",
+   "reason": "NON_CANONICAL",
+   "pass": true
+  },
+  {
+   "name": "ghostpay.sd.stealth-receipt: unsupported version",
+   "expect": "unsupported",
+   "actual": "unsupported",
+   "reason": "UNSUPPORTED_VERSION",
+   "pass": true
+  },
+  {
+   "name": "ghostpay.sd.stealth-receipt: unknown statement",
+   "expect": "unsupported",
+   "actual": "unsupported",
+   "reason": "UNKNOWN_STATEMENT",
+   "pass": true
+  },
+  {
+   "name": "ghostpay.sd.stealth-receipt: verified as ghostpay.sd.invoice-fields",
+   "expect": "not-valid",
+   "actual": "not-valid",
+   "reason": "STATEMENT_MISMATCH",
+   "pass": true
+  },
+  {
+   "name": "ghostpay.sd.stealth-receipt: single-use first accepted",
+   "expect": "valid",
+   "actual": "valid",
+   "reason": null,
+   "pass": true
+  },
+  {
+   "name": "ghostpay.sd.stealth-receipt: replay refused",
+   "expect": "invalid",
+   "actual": "invalid",
+   "reason": "REPLAYED",
+   "pass": true
+  },
+  {
+   "name": "ghostpay.sd.invoice-fields: issue+verify",
+   "expect": "valid",
+   "actual": "valid",
+   "reason": null,
+   "pass": true
+  },
+  {
+   "name": "ghostpay.sd.invoice-fields: wrong audience",
+   "expect": "not-valid",
+   "actual": "not-valid",
+   "reason": "AUDIENCE_MISMATCH",
+   "pass": true
+  },
+  {
+   "name": "ghostpay.sd.invoice-fields: wrong challenge",
+   "expect": "not-valid",
+   "actual": "not-valid",
+   "reason": "CHALLENGE_MISMATCH",
+   "pass": true
+  },
+  {
+   "name": "ghostpay.sd.invoice-fields: expired/stale",
+   "expect": "not-valid",
+   "actual": "not-valid",
+   "reason": "EXPIRED",
+   "pass": true
+  },
+  {
+   "name": "ghostpay.sd.invoice-fields: mutated body field",
+   "expect": "not-valid",
+   "actual": "not-valid",
+   "reason": "SIGNATURE_INVALID",
+   "pass": true
+  },
+  {
+   "name": "ghostpay.sd.invoice-fields: non-canonical text",
+   "expect": "not-valid",
+   "actual": "not-valid",
+   "reason": "NON_CANONICAL",
+   "pass": true
+  },
+  {
+   "name": "ghostpay.sd.invoice-fields: unsupported version",
+   "expect": "unsupported",
+   "actual": "unsupported",
+   "reason": "UNSUPPORTED_VERSION",
+   "pass": true
+  },
+  {
+   "name": "ghostpay.sd.invoice-fields: unknown statement",
+   "expect": "unsupported",
+   "actual": "unsupported",
+   "reason": "UNKNOWN_STATEMENT",
+   "pass": true
+  },
+  {
+   "name": "ghostpay.sd.invoice-fields: verified as ghostpay.sd.stealth-receipt",
+   "expect": "not-valid",
+   "actual": "not-valid",
+   "reason": "STATEMENT_MISMATCH",
+   "pass": true
+  },
+  {
+   "name": "ghostpay.sd.invoice-fields: single-use first accepted",
+   "expect": "valid",
+   "actual": "valid",
+   "reason": null,
+   "pass": true
+  },
+  {
+   "name": "ghostpay.sd.invoice-fields: replay refused",
+   "expect": "invalid",
+   "actual": "invalid",
+   "reason": "REPLAYED",
+   "pass": true
+  },
+  {
+   "name": "ghostpay.sd.key-possession: issue+verify",
+   "expect": "valid",
+   "actual": "valid",
+   "reason": null,
+   "pass": true
+  },
+  {
+   "name": "ghostpay.sd.key-possession: wrong audience",
+   "expect": "not-valid",
+   "actual": "not-valid",
+   "reason": "AUDIENCE_MISMATCH",
+   "pass": true
+  },
+  {
+   "name": "ghostpay.sd.key-possession: wrong challenge",
+   "expect": "not-valid",
+   "actual": "not-valid",
+   "reason": "CHALLENGE_MISMATCH",
+   "pass": true
+  },
+  {
+   "name": "ghostpay.sd.key-possession: expired/stale",
+   "expect": "not-valid",
+   "actual": "not-valid",
+   "reason": "EXPIRED",
+   "pass": true
+  },
+  {
+   "name": "ghostpay.sd.key-possession: mutated body field",
+   "expect": "not-valid",
+   "actual": "not-valid",
+   "reason": "SIGNATURE_INVALID",
+   "pass": true
+  },
+  {
+   "name": "ghostpay.sd.key-possession: non-canonical text",
+   "expect": "not-valid",
+   "actual": "not-valid",
+   "reason": "NON_CANONICAL",
+   "pass": true
+  },
+  {
+   "name": "ghostpay.sd.key-possession: unsupported version",
+   "expect": "unsupported",
+   "actual": "unsupported",
+   "reason": "UNSUPPORTED_VERSION",
+   "pass": true
+  },
+  {
+   "name": "ghostpay.sd.key-possession: unknown statement",
+   "expect": "unsupported",
+   "actual": "unsupported",
+   "reason": "UNKNOWN_STATEMENT",
+   "pass": true
+  },
+  {
+   "name": "ghostpay.sd.key-possession: verified as ghostpay.sd.stealth-receipt",
+   "expect": "not-valid",
+   "actual": "not-valid",
+   "reason": "STATEMENT_MISMATCH",
+   "pass": true
+  },
+  {
+   "name": "ghostpay.sd.key-possession: single-use first accepted",
+   "expect": "valid",
+   "actual": "valid",
+   "reason": null,
+   "pass": true
+  },
+  {
+   "name": "ghostpay.sd.key-possession: replay refused",
+   "expect": "invalid",
+   "actual": "invalid",
+   "reason": "REPLAYED",
+   "pass": true
+  }
+ ]
+}

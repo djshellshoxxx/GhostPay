@@ -1,0 +1,324 @@
+{
+  "campaign": "c3-vault-state-machine",
+  "seed": 20261209,
+  "runs_executed": 9,
+  "failures": 6,
+  "duration_ms": 230,
+  "invariant_list": [
+    "I1 committed receipts are never lost or duplicated: observed store state equals the model after every command",
+    "I2 failed operations never report success; a rejected operation (locked, stale/foreign preview, invalid receipt, fault) leaves the store unchanged except for acknowledged-uncertain faults (throw-after) where state is exactly before or after",
+    "I3 every thrown error is a PortableVaultError, an injected fault error or the injected session-ended error",
+    "I4 an exported backup decrypts (independent opener) to exactly the receipts committed at export time",
+    "I5 activateImport merges exactly the backup receipts (union, first-seen archivedAt preserved); a preview is single-use, per-handle and invalidated by lock/unlock",
+    "I6 every archived receipt in the store verifies (verifyReceipt) and signatures are unique",
+    "I2-liveness an archive/remove/activate the model expects to succeed (unlocked, valid preview, fault none | one conflict | lost-ack-false | lost-ack-then-conflict | external concurrent writer; each is absorbed by the 4-attempt CAS retry) must not throw; only conflict4 (retries exhausted), throw-before, session-lock (all three modelled as must-fail) and throw-after (acknowledged-uncertain: the write may be applied while the call rejects) may fail"
+  ],
+  "node_version": "v22.23.5",
+  "main_tree_head_sha": "2f4712837f18a984fa4e6c39647efe927fdf30b2",
+  "runs_requested": 500,
+  "time_budget_ms": 480000,
+  "stopped_by_time_budget": false,
+  "counters": {
+    "steps": 340,
+    "fail:archive-invalid:error.reconciliationVault.onlyAValidSignedReceiptCanBeArchived": 43,
+    "expected-failure:archive-invalid": 43,
+    "fail:archive:error.reconciliationVault.onlyAValidSignedReceiptCanBeArchived": 80,
+    "expected-failure:archive": 26,
+    "ok:export": 54,
+    "fail:remove:Error": 25,
+    "uncertain-fault-failure:remove": 24,
+    "sequences": 9,
+    "ok:remove": 41,
+    "fail:export": 3,
+    "fail:remove:error.reconciliationVault.theReconciliationVaultIsLocked": 3,
+    "expected-failure:remove": 10,
+    "ok:preview": 14,
+    "fail:remove:error.reconciliationVault.reconciliationDataChangedInAnotherTabReloadAndTryAgain": 2,
+    "ok:activate": 1,
+    "fail:remove:SessionEnded": 4,
+    "uncertain-fault-failure:archive": 1,
+    "fail:activate:error.reconciliationVault.reconciliationDataChangedInAnotherTabReloadAndTryAgain": 2,
+    "expected-failure:activate": 4,
+    "fail:activate:error.reconciliationVault.createACurrentImportPreviewBeforeActivation": 2
+  },
+  "failure_counts": {
+    "FC_COUNTEREXAMPLE": 6
+  },
+  "failure_samples": [
+    {
+      "invariant": "I2-liveness",
+      "case": 0,
+      "detail": "archive was refused (error.reconciliationVault.onlyAValidSignedReceiptCanBeArchived) but the model expects success (fault=lost-ack-then-conflict, interfered=false, before=[])",
+      "input": "undefined"
+    },
+    {
+      "invariant": "I2-liveness",
+      "case": 0,
+      "detail": "archive was refused (error.reconciliationVault.onlyAValidSignedReceiptCanBeArchived) but the model expects success (fault=lost-ack-then-conflict, interfered=false, before=[])",
+      "input": "undefined"
+    },
+    {
+      "invariant": "I2-liveness",
+      "case": 0,
+      "detail": "archive was refused (error.reconciliationVault.onlyAValidSignedReceiptCanBeArchived) but the model expects success (fault=lost-ack-then-conflict, interfered=false, before=[])",
+      "input": "undefined"
+    },
+    {
+      "invariant": "I2-liveness",
+      "case": 0,
+      "detail": "archive was refused (error.reconciliationVault.onlyAValidSignedReceiptCanBeArchived) but the model expects success (fault=lost-ack-then-conflict, interfered=false, before=[])",
+      "input": "undefined"
+    },
+    {
+      "invariant": "I2-liveness",
+      "case": 0,
+      "detail": "archive was refused (error.reconciliationVault.onlyAValidSignedReceiptCanBeArchived) but the model expects success (fault=lost-ack-then-conflict, interfered=false, before=[])",
+      "input": "undefined"
+    },
+    {
+      "invariant": "FC_COUNTEREXAMPLE",
+      "case": 0,
+      "detail": "fast-check counterexample after 1 runs (9 shrinks); classes=I2-liveness",
+      "input": "{\"invariant_classes\":[\"I2-liveness\"],\"seed\":20261209,\"path\":\"0:3:3:3:1:1:1:1:1:1\",\"shrinks\":9,\"counterexample\":\"archive(h0, r0, none),remove(h0, r0, none) /*replayPath=\\\"DBCBAAAABAe:VV\\\"*/\"}"
+    },
+    {
+      "invariant": "I2-liveness",
+      "case": 0,
+      "detail": "archive was refused (error.reconciliationVault.onlyAValidSignedReceiptCanBeArchived) but the model expects success (fault=none, interfered=false, before=[])",
+      "input": "undefined"
+    },
+    {
+      "invariant": "I2-liveness",
+      "case": 0,
+      "detail": "archive was refused (error.reconciliationVault.onlyAValidSignedReceiptCanBeArchived) but the model expects success (fault=conflict, interfered=false, before=[])",
+      "input": "undefined"
+    },
+    {
+      "invariant": "I2-liveness",
+      "case": 0,
+      "detail": "archive was refused (error.reconciliationVault.onlyAValidSignedReceiptCanBeArchived) but the model expects success (fault=conflict, interfered=false, before=[])",
+      "input": "undefined"
+    },
+    {
+      "invariant": "I2-liveness",
+      "case": 0,
+      "detail": "archive was refused (error.reconciliationVault.onlyAValidSignedReceiptCanBeArchived) but the model expects success (fault=conflict, interfered=false, before=[])",
+      "input": "undefined"
+    },
+    {
+      "invariant": "I2-liveness",
+      "case": 0,
+      "detail": "archive was refused (error.reconciliationVault.onlyAValidSignedReceiptCanBeArchived) but the model expects success (fault=conflict, interfered=false, before=[])",
+      "input": "undefined"
+    },
+    {
+      "invariant": "FC_COUNTEREXAMPLE",
+      "case": 0,
+      "detail": "fast-check counterexample after 2 runs (5 shrinks); classes=I2-liveness",
+      "input": "{\"invariant_classes\":[\"I2-liveness\"],\"seed\":20261210,\"path\":\"1:2:3:4:0:0\",\"shrinks\":5,\"counterexample\":\"archive(h0, r0, none) /*replayPath=\\\"AqAB:K\\\"*/\"}"
+    },
+    {
+      "invariant": "I2-liveness",
+      "case": 0,
+      "detail": "archive was refused (error.reconciliationVault.onlyAValidSignedReceiptCanBeArchived) but the model expects success (fault=lost-ack-then-conflict, interfered=false, before=[])",
+      "input": "undefined"
+    },
+    {
+      "invariant": "I2-liveness",
+      "case": 0,
+      "detail": "archive was refused (error.reconciliationVault.onlyAValidSignedReceiptCanBeArchived) but the model expects success (fault=lost-ack-then-conflict, interfered=false, before=[])",
+      "input": "undefined"
+    },
+    {
+      "invariant": "I2-liveness",
+      "case": 0,
+      "detail": "archive was refused (error.reconciliationVault.onlyAValidSignedReceiptCanBeArchived) but the model expects success (fault=lost-ack-then-conflict, interfered=false, before=[])",
+      "input": "undefined"
+    },
+    {
+      "invariant": "I2-liveness",
+      "case": 0,
+      "detail": "archive was refused (error.reconciliationVault.onlyAValidSignedReceiptCanBeArchived) but the model expects success (fault=lost-ack-then-conflict, interfered=false, before=[])",
+      "input": "undefined"
+    },
+    {
+      "invariant": "I2-liveness",
+      "case": 0,
+      "detail": "archive was refused (error.reconciliationVault.onlyAValidSignedReceiptCanBeArchived) but the model expects success (fault=lost-ack-then-conflict, interfered=false, before=[])",
+      "input": "undefined"
+    },
+    {
+      "invariant": "FC_COUNTEREXAMPLE",
+      "case": 0,
+      "detail": "fast-check counterexample after 1 runs (6 shrinks); classes=I2-liveness",
+      "input": "{\"invariant_classes\":[\"I2-liveness\"],\"seed\":20261211,\"path\":\"0:2:3:1:1:1:1\",\"shrinks\":6,\"counterexample\":\"archive(h0, r0, none),archiveInvalid(h0, 0) /*replayPath=\\\"ACAHBP:q\\\"*/\"}"
+    },
+    {
+      "invariant": "I2-liveness",
+      "case": 0,
+      "detail": "archive was refused (error.reconciliationVault.onlyAValidSignedReceiptCanBeArchived) but the model expects success (fault=none, interfered=false, before=[])",
+      "input": "undefined"
+    },
+    {
+      "invariant": "I2-liveness",
+      "case": 0,
+      "detail": "archive was refused (error.reconciliationVault.onlyAValidSignedReceiptCanBeArchived) but the model expects success (fault=conflict, interfered=false, before=[])",
+      "input": "undefined"
+    },
+    {
+      "invariant": "I2-liveness",
+      "case": 0,
+      "detail": "archive was refused (error.reconciliationVault.onlyAValidSignedReceiptCanBeArchived) but the model expects success (fault=lost-ack-then-conflict, interfered=false, before=[])",
+      "input": "undefined"
+    },
+    {
+      "invariant": "I2-liveness",
+      "case": 0,
+      "detail": "archive was refused (error.reconciliationVault.onlyAValidSignedReceiptCanBeArchived) but the model expects success (fault=lost-ack-then-conflict, interfered=false, before=[])",
+      "input": "undefined"
+    },
+    {
+      "invariant": "I2-liveness",
+      "case": 0,
+      "detail": "archive was refused (error.reconciliationVault.onlyAValidSignedReceiptCanBeArchived) but the model expects success (fault=lost-ack-then-conflict, interfered=false, before=[])",
+      "input": "undefined"
+    },
+    {
+      "invariant": "FC_COUNTEREXAMPLE",
+      "case": 0,
+      "detail": "fast-check counterexample after 3 runs (4 shrinks); classes=I2-liveness",
+      "input": "{\"invariant_classes\":[\"I2-liveness\"],\"seed\":20261212,\"path\":\"2:1:0:0:0\",\"shrinks\":4,\"counterexample\":\"archive(h0, r0, none) /*replayPath=\\\"BAAAACDAM:VF\\\"*/\"}"
+    },
+    {
+      "invariant": "I2-liveness",
+      "case": 0,
+      "detail": "archive was refused (error.reconciliationVault.onlyAValidSignedReceiptCanBeArchived) but the model expects success (fault=conflict, interfered=false, before=[])",
+      "input": "undefined"
+    },
+    {
+      "invariant": "I2-liveness",
+      "case": 0,
+      "detail": "archive was refused (error.reconciliationVault.onlyAValidSignedReceiptCanBeArchived) but the model expects success (fault=none, interfered=false, before=[])",
+      "input": "undefined"
+    },
+    {
+      "invariant": "I2-liveness",
+      "case": 0,
+      "detail": "archive was refused (error.reconciliationVault.onlyAValidSignedReceiptCanBeArchived) but the model expects success (fault=none, interfered=false, before=[])",
+      "input": "undefined"
+    },
+    {
+      "invariant": "I2-liveness",
+      "case": 0,
+      "detail": "archive was refused (error.reconciliationVault.onlyAValidSignedReceiptCanBeArchived) but the model expects success (fault=conflict, interfered=false, before=[])",
+      "input": "undefined"
+    },
+    {
+      "invariant": "I2-liveness",
+      "case": 0,
+      "detail": "archive was refused (error.reconciliationVault.onlyAValidSignedReceiptCanBeArchived) but the model expects success (fault=none, interfered=false, before=[])",
+      "input": "undefined"
+    },
+    {
+      "invariant": "FC_COUNTEREXAMPLE",
+      "case": 0,
+      "detail": "fast-check counterexample after 1 runs (6 shrinks); classes=I2-liveness",
+      "input": "{\"invariant_classes\":[\"I2-liveness\"],\"seed\":20261213,\"path\":\"0:2:1:1:1:1:1\",\"shrinks\":6,\"counterexample\":\"archive(h0, r0, none),exportBackup(h0) /*replayPath=\\\"ACACAJAR:qC\\\"*/\"}"
+    },
+    {
+      "invariant": "I2-liveness",
+      "case": 0,
+      "detail": "archive was refused (error.reconciliationVault.onlyAValidSignedReceiptCanBeArchived) but the model expects success (fault=none, interfered=false, before=[])",
+      "input": "undefined"
+    },
+    {
+      "invariant": "I2-liveness",
+      "case": 0,
+      "detail": "archive was refused (error.reconciliationVault.onlyAValidSignedReceiptCanBeArchived) but the model expects success (fault=none, interfered=false, before=[])",
+      "input": "undefined"
+    },
+    {
+      "invariant": "I2-liveness",
+      "case": 0,
+      "detail": "archive was refused (error.reconciliationVault.onlyAValidSignedReceiptCanBeArchived) but the model expects success (fault=conflict, interfered=false, before=[])",
+      "input": "undefined"
+    },
+    {
+      "invariant": "I2-liveness",
+      "case": 0,
+      "detail": "archive was refused (error.reconciliationVault.onlyAValidSignedReceiptCanBeArchived) but the model expects success (fault=none, interfered=false, before=[])",
+      "input": "undefined"
+    },
+    {
+      "invariant": "I2-liveness",
+      "case": 0,
+      "detail": "archive was refused (error.reconciliationVault.onlyAValidSignedReceiptCanBeArchived) but the model expects success (fault=conflict, interfered=false, before=[])",
+      "input": "undefined"
+    }
+  ],
+  "vault_dist": {
+    "path": "/tmp/claude-0/s/751228320348/scratchpad/m6fix/refuse-archive/dist/portable.js",
+    "mtime": "2026-12-09T03:06:43.185Z",
+    "bytes": 404
+  },
+  "vault_dist_repo_head_sha": "unavailable:Command failed: git -C /tmp/claude-0/s/751228320348/scratchpad/m6fix/refuse-archive/dist/portable.js rev-parse HEAD",
+  "fast_check_version": "4.10.2",
+  "counterexamples": [
+    {
+      "invariant_classes": [
+        "I2-liveness"
+      ],
+      "seed": 20261209,
+      "path": "0:3:3:3:1:1:1:1:1:1",
+      "shrinks": 9,
+      "counterexample": "archive(h0, r0, none),remove(h0, r0, none) /*replayPath=\"DBCBAAAABAe:VV\"*/"
+    },
+    {
+      "invariant_classes": [
+        "I2-liveness"
+      ],
+      "seed": 20261210,
+      "path": "1:2:3:4:0:0",
+      "shrinks": 5,
+      "counterexample": "archive(h0, r0, none) /*replayPath=\"AqAB:K\"*/"
+    },
+    {
+      "invariant_classes": [
+        "I2-liveness"
+      ],
+      "seed": 20261211,
+      "path": "0:2:3:1:1:1:1",
+      "shrinks": 6,
+      "counterexample": "archive(h0, r0, none),archiveInvalid(h0, 0) /*replayPath=\"ACAHBP:q\"*/"
+    },
+    {
+      "invariant_classes": [
+        "I2-liveness"
+      ],
+      "seed": 20261212,
+      "path": "2:1:0:0:0",
+      "shrinks": 4,
+      "counterexample": "archive(h0, r0, none) /*replayPath=\"BAAAACDAM:VF\"*/"
+    },
+    {
+      "invariant_classes": [
+        "I2-liveness"
+      ],
+      "seed": 20261213,
+      "path": "0:2:1:1:1:1:1",
+      "shrinks": 6,
+      "counterexample": "archive(h0, r0, none),exportBackup(h0) /*replayPath=\"ACACAJAR:qC\"*/"
+    },
+    {
+      "invariant_classes": [
+        "I2-liveness"
+      ],
+      "seed": 20261214,
+      "path": "0:2:1:1:1:1:1:1",
+      "shrinks": 7,
+      "counterexample": "archive(h0, r0, none),remove(h0, r0, none) /*replayPath=\"iABBAAJ:VB\"*/"
+    }
+  ],
+  "sequences_executed": 9,
+  "steps_executed": 340
+}
