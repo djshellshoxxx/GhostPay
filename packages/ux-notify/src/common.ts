@@ -9,17 +9,61 @@ export const ok = <T>(value: T): Result<T> => ({ ok: true, value });
 /** @internal */
 export const fail = (error: string): { readonly ok: false; readonly error: string } => ({ ok: false, error });
 
-/** True for plain non-array, non-null objects. */
+/** True for plain non-array, non-null objects (`Object.prototype` or `null` prototype). */
 export function isRecord(v: unknown): v is Record<string, unknown> {
-  return typeof v === 'object' && v !== null && !Array.isArray(v);
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return false;
+  try {
+    const proto: unknown = Object.getPrototypeOf(v);
+    return proto === Object.prototype || proto === null;
+  } catch {
+    return false;
+  }
 }
 
-/** True when every own key of `o` is in `allowed` (rejects smuggled members). */
+/** True when every own string key of `o` is in `allowed` (rejects smuggled members). */
 export function onlyKeys(o: Record<string, unknown>, allowed: readonly string[]): boolean {
-  return Object.keys(o).every((k) => allowed.includes(k));
+  try {
+    return Object.getOwnPropertyNames(o).every((k) => allowed.includes(k));
+  } catch {
+    return false;
+  }
 }
 
 /** True for a safe integer within [min,max]. */
 export function intIn(v: unknown, min: number, max: number): v is number {
   return typeof v === 'number' && Number.isSafeInteger(v) && v >= min && v <= max;
+}
+
+/**
+ * Read an own property once without consulting prototypes.
+ * @internal
+ */
+export function readOwn(o: Record<string, unknown>, key: string): unknown {
+  return Object.hasOwn(o, key) ? o[key] : undefined;
+}
+
+/**
+ * Copy a dense array of strings, rejecting sparse holes, non-arrays, non-strings,
+ * or throwing accessors.
+ * @internal
+ */
+export function readStringArray(v: unknown): string[] | null {
+  if (!Array.isArray(v)) return null;
+  try {
+    const out: string[] = [];
+    for (let i = 0; i < v.length; i++) {
+      if (!Object.hasOwn(v, i)) return null;
+      const item: unknown = v[i];
+      if (typeof item !== 'string') return null;
+      out.push(item);
+    }
+    return out;
+  } catch {
+    return null;
+  }
+}
+
+/** Normalize `-0` to `+0`. @internal */
+export function normZero(n: number): number {
+  return n === 0 ? 0 : n;
 }
