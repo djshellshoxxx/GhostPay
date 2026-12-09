@@ -1,0 +1,17 @@
+{"campaign": "D1-conversion-boundary", "seed": 20261329, "numRuns": 50000, "ms": 5330, "rssMb": 99, "ok": true, "run": "full-scale run 1 (src/fuzz, FIN_ORACLE_SCALE=1)"}
+{"campaign": "L-oracle-self-consistency-sequences", "seed": 20261349, "numRuns": 25000, "ms": 8882, "rssMb": 127, "ok": true, "run": "full-scale run 1 (src/fuzz, FIN_ORACLE_SCALE=1)"}
+{"campaign": "L-oracle-self-consistency-settlement-walk", "seed": 20261350, "numRuns": 5000, "ms": 228, "rssMb": 127, "ok": true, "run": "full-scale run 1 (src/fuzz, FIN_ORACLE_SCALE=1)"}
+{"campaign": "L-dedupeClaims-differential", "seed": 20261351, "numRuns": 20000, "ms": 1444, "rssMb": 127, "ok": true, "run": "full-scale run 1 (src/fuzz, FIN_ORACLE_SCALE=1)"}
+{"campaign": "E1a-rational-rounding", "seed": 20261210, "numRuns": 125000, "ms": 1557, "rssMb": 113, "ok": true, "run": "full-scale run 1 (src/fuzz, FIN_ORACLE_SCALE=1)"}
+{"campaign": "E1b-router-fee-differential", "seed": 20261211, "numRuns": 125000, "ms": 2247, "rssMb": 114, "ok": true, "run": "full-scale run 1 (src/fuzz, FIN_ORACLE_SCALE=1)"}
+{"campaign": "E2-gross-for-net-differential", "seed": 20261212, "numRuns": 100000, "ms": 1002, "rssMb": 114, "ok": true, "run": "full-scale run 1 (src/fuzz, FIN_ORACLE_SCALE=1)"}
+{"campaign": "E2b-conversion-stability", "seed": 20261213, "numRuns": 20000, "ms": 169, "rssMb": 114, "ok": true, "run": "full-scale run 1 (src/fuzz, FIN_ORACLE_SCALE=1)"}
+{"campaign": "E3a-sponsor-fee-differential", "seed": 20261214, "numRuns": 60000, "ms": 745, "rssMb": 114, "ok": true, "run": "full-scale run 1 (src/fuzz, FIN_ORACLE_SCALE=1)"}
+{"campaign": "E3b-sponsor-acceptance", "seed": 20261215, "numRuns": 40000, "ms": 293, "rssMb": 114, "ok": true, "run": "full-scale run 1 (src/fuzz, FIN_ORACLE_SCALE=1)"}
+{"campaign": "D2-round-trip", "seed": 20261330, "numRuns": 50000, "ms": 19745, "rssMb": 101, "ok": true, "run": "full-scale run 1 (src/fuzz, FIN_ORACLE_SCALE=1)"}
+{"campaign": "D1-format-extremes", "seed": 20261331, "numRuns": 10000, "ms": 759, "rssMb": 102, "ok": true, "run": "full-scale run 1 (src/fuzz, FIN_ORACLE_SCALE=1)"}
+{"campaign": "D1-malformed-input", "seed": 20261332, "numRuns": 50000, "ms": 5342, "rssMb": 209, "ok": true, "run": "full-scale run 1 (src/fuzz, FIN_ORACLE_SCALE=1)"}
+{"campaign": "D1-grammar-fail-closed", "seed": 20261333, "numRuns": 10000, "ms": 851, "rssMb": 210, "ok": true, "run": "full-scale run 1 (src/fuzz, FIN_ORACLE_SCALE=1)"}
+{"campaign": "D1-rounding-modes", "seed": 20261334, "numRuns": 30000, "ms": 364, "rssMb": 211, "ok": true, "run": "full-scale run 1 (src/fuzz, FIN_ORACLE_SCALE=1)"}
+{"campaign": "X1-crossfeature-main", "seed": 20261329, "numRuns": 25000, "ms": 137846, "rssMb": 159, "ok": true, "run": "full-scale rerun of crossfeature.fuzz.test.ts (run 1 hit the 120 s vitest timeout after the property passed)"}
+{"campaign": "X2-web-receipt-binding", "seed": 20261330, "numRuns": 5000, "ms": 36563, "rssMb": 163, "ok": true, "run": "full-scale rerun of crossfeature.fuzz.test.ts (run 1 hit the 120 s vitest timeout after the property passed)"}

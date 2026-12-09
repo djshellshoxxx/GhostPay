@@ -1,0 +1,2 @@
+{"source":"fuzz:X1-crossfeature-main","finding":"FIN-F01","observed":{"adapter":"refused-net-too-large","registration":"refused-net-too-large"},"finInputs":140,"adapterRefusals":140,"registrationRefusals":140}
+{"source":"fuzz:X2-web-receipt-binding","finding":"FIN-F01","observed":{"adapter":"refused-net-too-large","registration":"refused-net-too-large","web":"refused-net-too-large"},"finInputs":24,"webRefusals":24}
