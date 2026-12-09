@@ -1,4 +1,6 @@
-# C07 — Durable payment attempts and duplicate prevention — 2026-12-08
+# [MERGE_READY] C07 — Durable payment attempts and duplicate prevention — 2026-12-08
+
+Status (`7e8eba8c` + docs): Red `#800` baseline (`51` fails) -> `23/23` suites (`510/510`), scoped V8 `94.11/91.18/97.95/99.12%`, `120,100` `nocov` fuzz cases (`2026120820`–`25`), Chrome `full`/`lean` `4/4`, AI audit repaired (`3debf2c5`, not professional audit), `typecheck`/`lint`/`build`/`ci:scan-secrets`/`ci:check-tx-origin` passed. External blockers & `#886` caller hook deferral recorded in `docs/handoffs/C07_DURABLE_PAYMENT_ATTEMPTS_20261208.md`.
 
 Worker: Antigravity autonomous completion. Branch `feat/c07-durable-payment-attempts`; base `b40f2eca49318539a3c118d5a5bc797d7bd08f25` (`origin/main`).
 Owned paths:
