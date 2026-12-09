@@ -1,12 +1,13 @@
 import type { Hex } from 'viem';
-import { UINT64_MAX } from '../abi.js';
 import { CtError, requireInput, type CtErrorCode } from '../errors.js';
 import { assertCtChain, manifestForChain, type CtManifest } from '../manifest.js';
-import { ZamaBackend, type ZamaRequestOptions, type ZamaSdkPort, type ZamaSession } from '../backends/zama.js';
+import { ZamaBackend, type ZamaRequestOptions, type ZamaSdkPort, type ZamaSession, type ZamaSessionPurpose } from '../backends/zama.js';
 import { createZamaSdkPort } from '../backends/zama-sdk.js';
 import {
-  assertInputProof,
+  assertDecryptionProof,
+  assertInputEvidence,
   assertSdkHandle,
+  assertUint64,
   CT1_FHE_KEY_PINS,
   loadVerifiedFheKey,
   sha256Hex,
@@ -131,7 +132,8 @@ function snapshot<T>(v: T): T {
 /**
  * A {@link ZamaSdkPort} whose sessions run under one {@link Lease}: `open` acquires it, `close` releases it, every SDK
  * request gets the lease signal and the smaller of the lease's remaining time and the request timeout, and every
- * result is checked after the await (lease still valid, handle/proof/value well-formed for this chain).
+ * result is checked after the await (lease still valid, handle/proof/value well-formed for this chain: the same
+ * structural evidence checks `ZamaBackend` applies on every port).
  * When the lease is aborted (cancel, deadline, lock) the inner session is closed at once, which terminates its worker;
  * the pending call then rejects and a late result is discarded.
  */
@@ -161,18 +163,20 @@ export class GuardedZamaPort implements ZamaSdkPort {
 
   /** Handle layout check (chain, euint64, version) run by `ZamaBackend` before the key is unsealed or a lease taken. */
   public checkHandle(handle: Hex): void {
-    assertSdkHandle(handle, { chainId: this.#chainId, input: false });
+    assertSdkHandle(handle, { chainId: this.#chainId, kind: 'any' });
   }
 
-  public async open(o: { chainId: number; stealthKey?: Hex }): Promise<ZamaSession> {
+  public async open(o: { chainId: number; stealthKey?: Hex; purpose?: ZamaSessionPurpose }): Promise<ZamaSession> {
     // Callers can mutate their options while acquisition is queued. Read only known scalars once, so validation
-    // and SDK startup use the same chain and signer. Keep raw accessor errors inside the fixed-message boundary.
-    let input: { chainId: number; stealthKey?: Hex };
+    // and SDK startup use the same chain, signer and purpose. Keep raw accessor errors inside the fixed-message boundary.
+    let input: { chainId: number; stealthKey?: Hex; purpose?: ZamaSessionPurpose };
     try {
       const chainId = o.chainId;
       requireInput(chainId === this.#chainId, 'session chain differs from the composition chain');
       const stealthKey = o.stealthKey;
-      input = { chainId, ...(stealthKey === undefined ? {} : { stealthKey }) };
+      // Only an explicit `decrypt` is forwarded; anything else stays an encrypting session (fail closed).
+      const purpose = o.purpose === 'decrypt' ? 'decrypt' : undefined;
+      input = { chainId, ...(stealthKey === undefined ? {} : { stealthKey }), ...(purpose === undefined ? {} : { purpose }) };
     } catch (e) {
       if (e instanceof CtError) throw e;
       throw new CtError('BACKEND_UNAVAILABLE', 'SDK request failed');
@@ -239,34 +243,26 @@ export class GuardedZamaPort implements ZamaSdkPort {
     return {
       encrypt: async (p) => {
         const r = await guarded(lease, call(() => s.encrypt(p, ro())));
-        assertSdkHandle(r.handle, { chainId: this.#chainId, input: true });
-        assertInputProof(r.inputProof);
-        return { handle: r.handle, inputProof: r.inputProof };
+        return assertInputEvidence(r, this.#chainId);
       },
       decryptValue: async (p) => {
         // Checked before any request: a handle for another chain or type is never sent to the relayer or RPC.
-        assertSdkHandle(p.handle, { chainId: this.#chainId, input: false });
+        assertSdkHandle(p.handle, { chainId: this.#chainId, kind: 'any' });
         const v = await guarded(lease, call(() => s.decryptValue(p, ro())), { code: 'DECRYPT_FAILED', message: 'user decryption failed' });
         return assertUint64(v);
       },
       decryptPublic: async (h) => {
-        assertSdkHandle(h, { chainId: this.#chainId, input: false });
+        assertSdkHandle(h, { chainId: this.#chainId, kind: 'any' });
         const r = await guarded(lease, call(() => s.decryptPublic(h, ro())), {
           code: 'PROOF_UNAVAILABLE',
           message: 'public decryption proof unavailable',
         });
-        assertInputProof(r.decryptionProof);
+        assertDecryptionProof(r.decryptionProof);
         return { cleartext: assertUint64(r.cleartext), decryptionProof: r.decryptionProof };
       },
       close,
     };
   }
-}
-
-/** @internal Rejects a decrypted value outside euint64 (a malformed or malicious response). */
-function assertUint64(v: unknown): bigint {
-  if (typeof v !== 'bigint' || v < 0n || v > UINT64_MAX) throw new CtError('RESPONSE_INVALID', 'SDK returned an out-of-range value');
-  return v;
 }
 
 /**
@@ -337,10 +333,16 @@ export async function createQualificationComposition(
     manifestForChain(cfg.chainId, cfg.manifest);
     requireInput(Number.isInteger(cfg.requestTimeoutMs) && cfg.requestTimeoutMs > 0, 'requestTimeoutMs must be positive');
     pins = cfg.keyPins ?? CT1_FHE_KEY_PINS;
+    const relayerUrl = manifestForChain(cfg.chainId, cfg.manifest).relayerUrl;
+    // The key belongs to one relayer: a pin for another is refused before anything is downloaded.
+    const supplied = pins[cfg.chainId];
+    if (supplied !== undefined && supplied.relayerUrl !== relayerUrl) {
+      throw new CtError('ARTIFACT_MISMATCH', 'the FHE key pin belongs to another relayer');
+    }
     const destinations: QualificationDestinations = {
       chainId: cfg.chainId,
       rpcUrl: cfg.rpcUrl,
-      relayerUrl: manifestForChain(cfg.chainId, cfg.manifest).relayerUrl,
+      relayerUrl,
       keyOrigins: pins[cfg.chainId]?.origins ?? [],
     };
     if (cfg.disclosureDigest !== (await qualificationDisclosureDigest(destinations))) {

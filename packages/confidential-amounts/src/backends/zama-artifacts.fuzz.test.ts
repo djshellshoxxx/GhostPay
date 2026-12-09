@@ -534,7 +534,7 @@ describe('fuzz: FHE key pins', () => {
 // SDK response checks
 // ---------------------------------------------------------------------------------------------------------------
 
-function oracleHandle(h: unknown, chainId: number, input: boolean): boolean {
+function oracleHandle(h: unknown, chainId: number, kind: 'input' | 'computed' | 'any'): boolean {
   if (typeof h !== 'string' || h.length !== 66 || !h.startsWith('0x')) return false;
   const digits = h.slice(2);
   for (const ch of digits) if (!'0123456789abcdefABCDEF'.includes(ch)) return false;
@@ -542,7 +542,8 @@ function oracleHandle(h: unknown, chainId: number, input: boolean): boolean {
   const chain = BigInt(`0x${digits.slice(22 * 2, 30 * 2)}`);
   if (chain !== BigInt(chainId)) return false;
   if (byte(30) !== 5 || byte(31) !== 0) return false;
-  if (input && byte(21) === 255) return false;
+  if (kind === 'input' && byte(21) === 255) return false;
+  if (kind === 'computed' && byte(21) !== 255) return false;
   return true;
 }
 
@@ -569,17 +570,17 @@ describe('fuzz: SDK handle and proof checks', () => {
 
   it('assertSdkHandle accepts exactly the 32-byte euint64 handles of the chain', () => {
     fc.assert(
-      fc.property(handleArb, fc.boolean(), (h, input) => {
+      fc.property(handleArb, fc.constantFrom('input', 'computed', 'any' as const), (h, kind) => {
         let accepted = true;
         try {
-          assertSdkHandle(h, { chainId: CHAIN, input });
+          assertSdkHandle(h, { chainId: CHAIN, kind });
         } catch (e) {
           accepted = false;
           expect(e).toBeInstanceOf(CtError);
           expect((e as CtError).code).toBe('RESPONSE_INVALID');
           if (typeof h === 'string' && h.length > 8) expect((e as CtError).message).not.toContain(h.slice(0, 8));
         }
-        expect(accepted).toBe(oracleHandle(h, CHAIN, input));
+        expect(accepted).toBe(oracleHandle(h, CHAIN, kind));
       }),
       cfg(6000),
     );
