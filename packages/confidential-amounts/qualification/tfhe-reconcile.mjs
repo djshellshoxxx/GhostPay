@@ -7,16 +7,11 @@ import { existsSync, readFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { writeJsonAtomic, writeTextAtomic } from './tfhe-checkpoint.mjs';
+import { sanitizeDiagnostic } from './tfhe-diagnostics.mjs';
+import { PINNED_WASM, QualificationError, sha256Hex } from './tfhe-provenance.mjs';
 import { assertTfheQualification } from './tfhe-result.mjs';
 
 const DEFAULT_REPO_ROOT = resolve(fileURLToPath(new URL('../../..', import.meta.url)));
-
-const PINNED_WASM = Object.freeze({
-  file: '@fhevm/sdk/wasm/tfhe/v1.5.3/tfhe_bg.wasm',
-  version: '1.5.3',
-  size: 4_997_890,
-  sha256: 'dd349c2e34834527890a80e1b70bf5ee57a02aabb7f65e32a1bca654db9201ec',
-});
 
 const REQUIRED_NEGATIVE_KEYS = Object.freeze([
   'wrongUser',
@@ -27,10 +22,6 @@ const REQUIRED_NEGATIVE_KEYS = Object.freeze([
   'wrongPublicKey',
   'kindIsUint64',
 ]);
-
-function sha256Hex(bytesOrText) {
-  return createHash('sha256').update(bytesOrText).digest('hex');
-}
 
 function gitBlobSha1(bytes) {
   const header = Buffer.from(`blob ${bytes.length}\0`, 'utf8');
@@ -287,7 +278,7 @@ export function reconcileHistoricalEvidence({ repoRoot = DEFAULT_REPO_ROOT } = {
 
 export function formatReconciliationMarkdown(report) {
   const lines = [
-    '# P13 Historical TFHE Evidence Reconciliation (2026-12-08)',
+    `# P13 Historical TFHE Evidence Reconciliation (${report.reconciledAt})`,
     '',
     `- **Schema:** \`${report.schema}\``,
     `- **Repo HEAD at reconciliation:** \`${report.repoHeadCommit ?? 'unknown'}\``,
@@ -340,23 +331,43 @@ export function formatReconciliationMarkdown(report) {
 
 const isMain = process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url));
 if (isMain) {
-  const args = process.argv.slice(2);
-  const opt = (flag) => {
-    const idx = args.indexOf(flag);
-    return idx >= 0 ? args[idx + 1] : undefined;
-  };
-  const jsonOut = opt('--json-out');
-  const mdOut = opt('--md-out');
-  const report = reconcileHistoricalEvidence({ repoRoot: DEFAULT_REPO_ROOT });
-  if (jsonOut) {
-    const abs = resolve(jsonOut);
-    writeJsonAtomic(dirname(abs), basename(abs), report);
-  }
-  if (mdOut) {
-    const abs = resolve(mdOut);
-    writeTextAtomic(dirname(abs), basename(abs), formatReconciliationMarkdown(report));
-  }
-  if (!jsonOut && !mdOut) {
-    process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
+  try {
+    const args = process.argv.slice(2);
+    let jsonOut;
+    let mdOut;
+    for (let i = 0; i < args.length; i += 1) {
+      const a = args[i];
+      if (a === '--json-out') {
+        const val = args[++i];
+        if (!val || val.startsWith('-')) {
+          throw new QualificationError('INVALID_ARGS', '--json-out requires a valid output file path');
+        }
+        jsonOut = val;
+      } else if (a === '--md-out') {
+        const val = args[++i];
+        if (!val || val.startsWith('-')) {
+          throw new QualificationError('INVALID_ARGS', '--md-out requires a valid output file path');
+        }
+        mdOut = val;
+      } else {
+        throw new QualificationError('INVALID_ARGS', `unknown or unexpected argument: ${a}`);
+      }
+    }
+    const report = reconcileHistoricalEvidence({ repoRoot: DEFAULT_REPO_ROOT });
+    if (jsonOut) {
+      const abs = resolve(jsonOut);
+      writeJsonAtomic(dirname(abs), basename(abs), report);
+    }
+    if (mdOut) {
+      const abs = resolve(mdOut);
+      writeTextAtomic(dirname(abs), basename(abs), formatReconciliationMarkdown(report));
+    }
+    if (!jsonOut && !mdOut) {
+      process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
+    }
+  } catch (err) {
+    const code = err instanceof QualificationError ? err.code : 'RECONCILE_FAILED';
+    process.stderr.write(`${code}: ${sanitizeDiagnostic(err?.message ?? String(err))}\n`);
+    process.exitCode = 1;
   }
 }
