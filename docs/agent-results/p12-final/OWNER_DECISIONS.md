@@ -31,13 +31,18 @@ At package level, #831 resolves three issues:
    An app mounting S1 should also warn or refuse when a stealth address has more than one announcement (R1-09, suspected).
 4. A namespace derived from the seed identity, as DESIGN requires. The namespace is currently an unchecked caller
    string (refuted nit L3-F3).
+5. A rule never to give the same verifier an S2 (`invoice-fields`) presentation together with a signed receipt or a ledger export
+   for the same invoice (P12F-030). Signed receipts (`packages/invoice-schema/src/receipts.ts`, `invoiceDigest`) and the
+   ADR-0026 ledger annotation carry the raw, unsalted invoice digest. With it, a verifier can enumerate hidden low-entropy S2
+   fields offline and link presentations, which undoes the P12F-004 salting. Keep the one shared digest
+   (`invoiceOpening.invoiceDigest` already matches ledger and receipt matching; do not add a second one).
 
 **Today's disclosure evidence on main** is the Spec 18 per-payment key export, which hands over spend authority, plus
 full-disclosure signed receipts. Neither one is minimal disclosure.
 
 **Recommendation.**
 - Merge #831 as dormant hardening only, once CI passes and review is done.
-- Treat activation as its own milestone, with items 1–4 as its acceptance criteria and with browser qualification on
+- Treat activation as its own milestone, with items 1–5 as its acceptance criteria and with browser qualification on
   Firefox and WebKit, which this mission could not run (see M8).
 
 ## D2. Receipt issuance: opt-in archive or sign-and-commit (P12F-007)
