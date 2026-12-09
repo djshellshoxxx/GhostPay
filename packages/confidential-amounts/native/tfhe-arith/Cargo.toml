@@ -1,0 +1,16 @@
+[package]
+name = "ghostpay-tfhe-arith-qual"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "GhostPay P13 qualification only: real TFHE (tfhe-rs) differential test of CT-1 router and ERC-7984 settlement arithmetic against an independent plaintext oracle. Not shipped."
+
+# Standalone: never part of a parent Cargo workspace.
+[workspace]
+
+[dependencies]
+serde = "=1.0.230"
+tfhe = { version = "=1.5.3", features = ["integer", "zk-pok"] }
+
+[profile.release]
+opt-level = 3
