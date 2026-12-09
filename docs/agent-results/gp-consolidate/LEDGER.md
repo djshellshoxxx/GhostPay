@@ -27,8 +27,11 @@ testnet-only and not audited. Nothing here is a release or security claim.
   dependency bump.
 - [`branches-without-open-pr-20261209.tsv`](branches-without-open-pr-20261209.tsv): 616 non-archive remote branches
   ahead of main with no open PR; 609 carry commits whose patch IDs are not in main. Patch-ID uniqueness does not prove
-  the behaviour is missing from main. 541 are dated October or November and sit under the Dec-3 ledger's donor sets;
-  they are not re-triaged here.
+  the behaviour is missing from main. By PR history: 251 had a PR closed unmerged (dispositioned at closure), 175 had a
+  PR merged and carry later commits, 190 never had a PR. Of the never-PR set, 51 are the lead's `*-20261203`
+  branches, 37 are `future/*` spec stubs (many for stopped products), and the October and early-November ones
+  are snapshots, backups or evidence ledgers with unrelated or very old bases. The never-PR branches with code are
+  triaged below. The 175 merged-PR branches have no commits dated after their merge; most were merged into stacked, non-main bases (for example #884 into the P12 stack), so they are not candidates.
 - December branches with no PR, triaged:
 
 | Branch | Disposition | Evidence |
@@ -44,13 +47,26 @@ testnet-only and not audited. Nothing here is a release or security claim.
 | `agent/independent-audit`, `agent/zk-shielded-payments`, `p12/durable-issuance-registry-20261208`, `test/privacy-acceptance-p12-20261205`, `nodata/friendly-hamilton-of2le4`, `future/p13-confidential-amounts` | Owned | Active Antigravity, P12, P13 and P14 sessions |
 | `codex/ghostpay-research-*-46839348748` | Obsolete | Their PRs #809–#812, #823, #824 were closed as superseded on 2026-12-03 |
 | `automation/ghostpay-integration-lock` | Not a candidate | Lock ref |
+| `primary/sweep-review-20261128` | **Unique payment-safety work; blocked by owners** | Review-then-sign for direct sweeps (G07-D2) and a gas-funding linkage warning (G07-D1); not on main. `Sweep.tsx`/`sweep.ts` are edited by #895, #886 (C01) and lead batch 3. Reported to the lead |
+| `codex/invoice-expiry-recovery-devnet` | Unique but contested; maybe partly superseded | Late payment after expiry (register REC-P1-04). `Scan.tsx`/`scanClient.ts` are owned by #818/#852/#854/#886, and `reconciliation-portable.ts` by #873. Main already has some late-payment review (`1308f185`). Reported to the lead |
+| `automation/20261124T1637Z/bug/hostile-text-fresh-payer` | Likely superseded (not fully verified) | Main has the sole-copy delete guard (`sellerKeys.deleteSoleCopy`); `keystore-portable.ts` is claimed by audit fix 8C (#899) |
+| `recover/ghostpay-canonical-json-descriptors-20261121-r10` | Integrated | Only remaining difference is `delete value[1]` vs `Reflect.deleteProperty` in tests |
+| `evidence/ghostpay-vault-rekey-qualification-20261120` | Integrated | No remaining code difference from main |
+| `nodata/practical-johnson-e0fbpm` | Owner decision | `merchant-billing` refund lifecycle (REC-P1-05 area); merchant billing is adjacent to the stopped F04 scope |
 
 ## Candidates
 
 | # | Source | Branch / PR | Base → head | Unique change | Status | Tests | Merge |
 |---|---|---|---|---|---|---|---|
-| 1 | `fix/privacy-mode-storage-denial-20261201` @ `b661c47c` | `nodata/funny-ramanujan-gw0z08` | `ed1f19d1` → (see PR) | `readPrivacyMode` reads `window.localStorage` inside the fail-closed `try` | In progress | See below | Not merged |
+| 1 | `fix/privacy-mode-storage-denial-20261201` @ `b661c47c` | [#904](https://github.com/djshellshoxxx/GhostPay/pull/904) | `ed1f19d1` → `3679da70` | `readPrivacyMode` reads `window.localStorage` inside the fail-closed `try` | Review approved; CI running | See below | Not merged |
+| 2 | Dependabot | [#849](https://github.com/djshellshoxxx/GhostPay/pull/849) | `1556904e` → `95f91995` (update-branch to main) | cross-spawn 7.0.6 → 7.1.2 (GHSA-w3gc-668g-rf8f, Windows only); dev-only via eslint; lockfile only | Verified; CI running | Integrity hash matches the registry | Not merged |
+| — | Dependabot | [#870](https://github.com/djshellshoxxx/GhostPay/pull/870) | — | Actions bump | Left to the lead | Overlaps `ci/setup-python-v7.1.0-20261203` (batch 3); `typescript`, `ts-test (rest-0)` and `mythril` red | — |
 
 ### Candidate 1 evidence
 
-Filled in as checks run.
+- RED on main `ed1f19d1`: `npx vitest run src/lib/privacyMode.storage-denial.test.tsx --coverage=false` → 4 failed, 2 passed (`expected false to be true`).
+- GREEN: storage-denial, privacyMode, SensitiveContent, AppShell.masking and PrivacyControls suites → 5 files, 49/49.
+- `npm run typecheck -w apps/web` exit 0; `npm run lint -w apps/web` exit 0; `bash scripts/scan-secrets.sh` OK.
+- `npm test -w apps/web` (coverage on, thresholds unchanged): 363 files passed, 2 skipped; 4875 tests passed, 49 skipped; exit 0. Run on `3679da70`.
+- Independent review (separate agent, read-only): approve. Verified fail-closed for a throwing getter, null `localStorage` and throwing `getItem`; the user can still unmask (an unsaved `savePrivacyMode(false)` sets the override); no caller depends on the old behaviour; no mock leakage.
+- Security: no new storage, network or logging. The change only turns a fail-open into fail-closed.
