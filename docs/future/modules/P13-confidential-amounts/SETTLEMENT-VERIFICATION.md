@@ -245,7 +245,8 @@ fresh copies.
 `verifyInputAttestation(parsed, ctx, pins)`: with `pins.inputVerification` present, recompute the EIP-712 digest of
 `CiphertextVerification(bytes32[] ctHandles,address userAddress,address contractAddress,uint256 contractChainId,bytes extraData)`
 under the pinned domain with `userAddress = payer`, `contractAddress = router`, `contractChainId = chainId`,
-`extraData = 0x00`; every signature must recover to a pinned signer, recovered signers must be distinct, and their
+`extraData = 0x00`; every signature must meet the parse rules again (`v`, `r`, low `s`: a hand-built parsed value is
+not trusted) and recover to a pinned signer, recovered signers must be distinct, and their
 count must reach the threshold. Result `ok`; no pins: `unpinned`; pin source older than the caller's
 `minPinBlock`: `pin-stale`. Mock positives (mock signer keys) qualify the code path only.
 
