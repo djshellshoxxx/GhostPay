@@ -5917,7 +5917,8 @@ script, no `dist`, imported by no production workspace), `docs/handoffs/GP-FINAN
 `package-lock.json`, the regenerated row in `.claude/skills/ghostpay-package-map/PACKAGE_MAP.md`, and this entry.
 Read-only (never edited here): every production fee, amount, receipt, sweep, refund and recovery source; `packages/contracts/**`;
 `.github/workflows/**`; C05 #897/#796 (fees, gross-for-net), C10 #898/#900 (receipts), sweep #772/#774, REC-P1-03..05, P12 #873,
-AMTSHAPE #912/#913, P13 #888/#901/#902, hops, PIR, P14. Integration lock and #380 lease are respected, never acquired or bypassed.
+AMTSHAPE #912/#913, P13 #888/#901/#902, hops, PIR, P14. The integration lock and #380 lease are never acquired or edited;
+the owner authorized merging #918 once every exact-head check is green (2026-12-09).
 Acceptance: the oracle derives expectations from `docs/CONTRACTS_SPEC.md` and recorded decisions with exact bigint/rational
 arithmetic and imports no production fee/amount function; differential tests compare oracle vs chain-adapters vs the compiled
 contracts on a local anvil (synthetic funds) including 399/400, cap, decimals and revert cases; seeded fast-check campaigns with

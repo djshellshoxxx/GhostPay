@@ -1,6 +1,6 @@
 # GP-FINANCIAL-ORACLE status
 
-Base: `origin/main` `b40f2eca`. Branch: `nodata/bold-goodall-3c93rp`. Draft PR:
+Base: `origin/main` `b40f2eca`; main `1366f40c` merged in at `d02991aee`. Branch: `nodata/bold-goodall-3c93rp`. Draft PR:
 [djshellshoxxx/GhostPay#918](https://github.com/djshellshoxxx/GhostPay/pull/918). Final checkpoint 2026-12-09.
 AI-assisted engineering work, not a professional audit or certification.
 
@@ -22,7 +22,10 @@ NOT APPLICABLE. A skipped required test is never a pass.
 
 Implementation: 100% of the in-scope deliverables (A-I). Qualification: 12 of 14 applicable checks PASS
 (verification.json); the other two are hosted CI on the final head (pending when this was written) and the hosted
-anvil legs (BLOCKED, CI owner). Not merged: draft PR, merge only by the integration coordinator (#380 lease respected).
+anvil legs (BLOCKED, CI owner). Merge: the owner authorized merging #918 once every check on the exact head is green
+(2026-12-09). The integration lock (generation 81, held by another coordinator, lease expired 2026-12-04) is not adopted
+or edited. Hosted results and the merge outcome are recorded in the PR #918 description, so recording them creates no new
+unqualified head.
 
 ## Production findings (routed, not fixed here)
 

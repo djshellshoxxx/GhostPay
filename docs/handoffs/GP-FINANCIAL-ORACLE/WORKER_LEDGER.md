@@ -18,6 +18,7 @@ was used. All workers wrote only their listed files and never committed; the lea
 | lead | full-scale fuzz run 2, mutation campaigns, QA | lead | evidence and result docs | 720,000 beta fuzz cases pass; 16/16 mutants detected (`36471565`) |
 | `wf_d9886a1a-6bb` final doc review | 4 claim checkers + 1 refuter per discrepancy (38 agents) | inherit (Opus) | none (read-only) | 34 reported, 32 confirmed, 2 refuted; all 32 corrected (`b0f3320a`) |
 | lead | gaps found by that review | lead | `src/differential/invoiceAmount.differential.test.ts`, `scripts/mutation.mjs` | D-3 differential (AMT-01 now covered); mutants S05-S09, M13-M15 for rules without one; S09 rewritten to avoid an overflow-only detection; 24/24 detected (`ca144581`); QA PASS on `ca144581` |
+| lead | merge with main (PR was unmergeable, so no hosted runs were created) | lead | `docs/ai/ACTIVE_WORK.md`, handoff docs | merged `origin/main` `1366f40c` at `d02991aee` keeping both ACTIVE_WORK claims; oracle suite rerun after rebuilding ux-vault (18 files, 137 tests, 0 skipped); stale queued CI run on `97772cc9` force-cancelled (it held the concurrency group); #932 same-line `ci.yml` overlap recorded; owner merge authorization recorded |
 
 Worker summaries (three sentences or fewer each) are in the workflow journals under
 `~/.claude/projects/-home-user-GhostPay/<session>/subagents/workflows/<run>/journal.jsonl` on the lead's machine; the
