@@ -352,7 +352,10 @@ describe('R1-SEC-06: capacity and prune', () => {
     expect(sealed.length).toBe(12 + plain.length + 16);
     expect(sealed.length).toBeLessThanOrEqual(LIMITS.registrySealedBytes);
     // and the cap is not wastefully low: one more worst-case entry per 100 would still fit
-    expect(sealed.length + 100 * 468).toBeLessThanOrEqual(LIMITS.registrySealedBytes);
+    const perEntry = canonicalize(maximal('bound', 1)).length + 1; // plus its separating comma
+    expect(sealed.length + 100 * perEntry).toBeLessThanOrEqual(LIMITS.registrySealedBytes);
+    // measured values the LIMITS note refers to
+    expect([perEntry, sealed.length]).toEqual([460, 942_198]);
   });
 
   it('every transition succeeds on the last entry of a registry filled to the entry cap with largest entries', async () => {
@@ -430,7 +433,7 @@ describe('R1-SEC-06: capacity and prune', () => {
       await s.reg.reserve(R3, INV1, STM1, CHAIN);
       const snap = snapshot(s);
       const calls = s.kv.casCalls;
-      for (const ids of [[R1, R2], [R1, R3], [R1, id(9)], [R3]]) {
+      for (const ids of [[R1, R2], [R1, R3], [R3], [id(9), R3], [R2, id(9), R1]]) {
         expect(await code(() => s.reg.prune(ids)), ids.join()).toBe('P13_TRANSITION');
       }
       await s.reg.markSigning(R3, AT1);
@@ -440,6 +443,46 @@ describe('R1-SEC-06: capacity and prune', () => {
       expect(snap).not.toBe(snap2);
       expect(s.kv.casCalls).toBe(calls + 1);
       expect((await s.reg.list()).length).toBe(3);
+    });
+
+    it('is retry-idempotent: unknown ids are ignored, so a repeat after a lost acknowledgment succeeds with nothing removed', async () => {
+      const s = await setup();
+      await s.reg.reserve(R1, INV1, STM1, CHAIN);
+      await s.reg.abandon(R1);
+      await s.reg.reserve(R2, INV2, STM2, CHAIN);
+      await s.reg.abandon(R2);
+      await s.reg.reserve(R3, INV1, STM1, CHAIN);
+      let lose = true;
+      const kv: KvPort = {
+        get: (k) => s.kv.get(k),
+        keys: (p) => s.kv.keys(p),
+        compareAndSet: async (k, e, n) => {
+          const ok = await s.kv.compareAndSet(k, e, n);
+          if (lose) {
+            lose = false;
+            throw new Error('connection lost');
+          }
+          return ok;
+        },
+      };
+      const reg = createSettlementRegistry({ kv, sealer: s.sealer, namespace: NS });
+      await expect(reg.prune([R1, R2])).rejects.toThrow('connection lost');
+      const calls = s.kv.casCalls;
+      const snap = snapshot(s);
+      expect(await reg.prune([R1, R2])).toEqual([]); // already pruned
+      expect(s.kv.casCalls).toBe(calls);
+      expect(snapshot(s)).toBe(snap);
+      expect((await reg.list()).map((e) => e.recordId)).toEqual([R3]);
+    });
+
+    it('known ids are pruned and unknown ones ignored in one call; only the removed entries are returned', async () => {
+      const s = await setup();
+      await s.reg.reserve(R1, INV1, STM1, CHAIN);
+      await s.reg.abandon(R1);
+      await s.reg.reserve(R3, INV1, STM1, CHAIN);
+      expect((await s.reg.prune([id(9), R1])).map((e) => e.recordId)).toEqual([R1]);
+      expect((await s.reg.list()).map((e) => e.recordId)).toEqual([R3]);
+      expect(await s.reg.prune([id(9), R1])).toEqual([]);
     });
 
     it('refuses submitted, bound and manual-review entries', async () => {
@@ -503,8 +546,6 @@ describe('R1-SEC-07: a read newer than any seen must descend from the last seen 
   it.each<[string, unknown[], unknown[]]>([
     ['a bound entry disappears', seenBound, []],
     ['a submitted entry disappears', seenSubmitted, []],
-    ['a locked entry disappears', [entry()], []],
-    ['a signing entry disappears', [entry({ phase: 'signing', attempt: AT1 })], []],
     ['a released entry that held a tx disappears', [submitted({ phase: 'released' })], []],
     ['a manual-review entry disappears', [submitted({ phase: 'manual-review' })], []],
     ['a seen tx hash is replaced', seenSubmitted, [submitted({ txHash: TX2 })]],
@@ -512,11 +553,12 @@ describe('R1-SEC-07: a read newer than any seen must descend from the last seen 
     ['a bound entry returns to locked', seenBound, [entry()]],
     ['a submitted entry returns to locked', seenSubmitted, [entry()]],
     ['a submitted entry returns to signing', seenSubmitted, [entry({ phase: 'signing', attempt: AT1 })]],
-    ['a signing entry returns to locked', [entry({ phase: 'signing', attempt: AT1 })], [entry()]],
-    ['a signing attempt is replaced', [entry({ phase: 'signing', attempt: AT1 })], [entry({ phase: 'signing', attempt: AT2 })]],
     ['a manual-review entry leaves review', [submitted({ phase: 'manual-review' })], [submitted()]],
-    ['a released entry without a tx returns to locked', [entry({ phase: 'released' })], [entry()]],
-    ['a released entry without a tx gains a tx', [entry({ phase: 'released' })], [submitted()]],
+    ['a manual-review entry without a tx disappears', [entry({ phase: 'manual-review' })], []],
+    ['a manual-review entry without a tx leaves review', [entry({ phase: 'manual-review' })], [entry({ phase: 'released' })]],
+    ['a manual-review entry without a tx changes its chain id', [entry({ phase: 'manual-review' })], [entry({ phase: 'manual-review', chainId: CHAIN + 1 })]],
+    ['a manual-review entry replaces its tx', [submitted({ phase: 'manual-review' })], [submitted({ phase: 'manual-review', txHash: TX2 })]],
+    ['a released entry that held a tx loses it', [submitted({ phase: 'released' })], [entry({ phase: 'released' })]],
     ['the chain id changes', seenSubmitted, [submitted({ chainId: CHAIN + 1 })]],
     ['the invoice digest changes', seenSubmitted, [submitted({ invoiceDigest: INV2 })]],
     ['the statement digest changes', seenSubmitted, [submitted({ statementDigest: STM2 })]],
@@ -543,6 +585,14 @@ describe('R1-SEC-07: a read newer than any seen must descend from the last seen 
     ['submitted to manual-review', seenSubmitted, [submitted({ phase: 'manual-review' })]],
     ['released without a tx to manual-review', [entry({ phase: 'released' })], [entry({ phase: 'manual-review' })]],
     ['released without a tx pruned', [entry({ phase: 'released' })], []],
+    ['manual-review without a tx gains the late tx', [entry({ phase: 'manual-review' })], [submitted({ phase: 'manual-review' })]],
+    ['released without a tx to manual-review with the late tx', [entry({ phase: 'released' })], [submitted({ phase: 'manual-review' })]],
+    ['locked entry pruned after abandon (vanishes)', [entry()], []],
+    ['signing entry pruned after cancel (vanishes)', [entry({ phase: 'signing', attempt: AT1 })], []],
+    ['a tx-less signing entry returns to locked (abandoned, pruned, reserved again)', [entry({ phase: 'signing', attempt: AT1 })], [entry()]],
+    ['a tx-less signing entry is signed again under another attempt', [entry({ phase: 'signing', attempt: AT1 })], [entry({ phase: 'signing', attempt: AT2 })]],
+    ['a tx-less released entry is reserved again with other digests and chain', [entry({ phase: 'released' })], [entry({ invoiceDigest: INV2, statementDigest: STM2, chainId: CHAIN + 1 })]],
+    ['a tx-less released entry is reserved again and broadcast', [entry({ phase: 'released' })], [submitted()]],
     ['new entries appear', [], [entry(), entry({ recordId: R2, invoiceDigest: INV2 })]],
   ])('accepts a legitimate newer document: %s', async (_n, before, after) => {
     const s = await setup();
@@ -577,14 +627,83 @@ describe('R1-SEC-07: a read newer than any seen must descend from the last seen 
     expect((await b.get(R1))?.phase).toBe('released');
   });
 
-  it('a stale view of a pruned, once-live entry is flagged as a rollback (fail closed, documented)', async () => {
-    const s = await setup();
-    const a = s.reg;
-    const b = other(s);
-    await a.reserve(R1, INV1, STM1, CHAIN); // A last saw R1 `locked`
-    await b.abandon(R1);
-    await b.prune([R1]);
-    expect(await code(() => a.list())).toBe('P13_RECORD_ROLLBACK');
+  describe('R2: an entry last seen without a tx may legitimately vanish or come back (abandon, cancel, prune, reserve again)', () => {
+    it('abandon + prune by another object leaves the stale object reading fine', async () => {
+      const s = await setup();
+      const a = s.reg;
+      const b = other(s);
+      await a.reserve(R1, INV1, STM1, CHAIN); // A last saw R1 `locked`
+      await b.abandon(R1);
+      await b.prune([R1]);
+      expect(await a.list()).toEqual([]);
+      expect(await a.get(R1)).toBeUndefined();
+      // and it keeps working after further writes by the other object
+      await b.reserve(R2, INV1, STM2, CHAIN);
+      expect((await a.list()).map((e) => e.recordId)).toEqual([R2]);
+      expect((await a.reserve(R3, INV2, STM1, CHAIN)).phase).toBe('locked');
+    });
+
+    it('abandon + prune + reserve again (other digests, other chain) by another object', async () => {
+      const s = await setup();
+      const a = s.reg;
+      const b = other(s);
+      await a.reserve(R1, INV1, STM1, CHAIN);
+      await b.abandon(R1);
+      await b.prune([R1]);
+      await b.reserve(R1, INV2, STM2, CHAIN + 1);
+      await b.markSigning(R1, AT1);
+      expect(await a.get(R1)).toMatchObject({ invoiceDigest: INV2, statementDigest: STM2, chainId: CHAIN + 1, phase: 'signing', attempt: AT1 });
+      await b.markSubmitted(R1, TX1);
+      expect(await a.get(R1)).toMatchObject({ phase: 'submitted', txHash: TX1 });
+    });
+
+    it('repro 2: A reserves R1 and R2; B signs, cancels and prunes R1; A then writes R2', async () => {
+      const s = await setup();
+      const a = s.reg;
+      const b = other(s);
+      await a.reserve(R1, INV1, STM1, CHAIN);
+      await a.reserve(R2, INV2, STM2, CHAIN);
+      await b.markSigning(R1, AT1);
+      await b.cancelSigning(R1, AT1);
+      await b.prune([R1]);
+      expect((await a.markSigning(R2, AT1)).phase).toBe('signing');
+      expect((await b.list()).map((e) => e.recordId)).toEqual([R2]);
+    });
+
+    it('a stale object that saw the entry signing reads a cancel, prune and re-reserve', async () => {
+      const s = await setup();
+      const a = s.reg;
+      const b = other(s);
+      await a.reserve(R1, INV1, STM1, CHAIN);
+      await a.markSigning(R1, AT1); // A last saw R1 `signing`
+      await b.cancelSigning(R1, AT1);
+      await b.prune([R1]);
+      await b.reserve(R1, INV1, STM1, CHAIN);
+      expect(await a.get(R1)).toMatchObject({ phase: 'locked', attempt: null });
+    });
+
+    it('the object that pruned reads its own world, and a fresh object agrees', async () => {
+      const s = await setup();
+      const a = s.reg;
+      const b = other(s);
+      await a.reserve(R1, INV1, STM1, CHAIN);
+      await b.abandon(R1);
+      await b.prune([R1]);
+      await b.reserve(R1, INV2, STM2, CHAIN);
+      expect((await a.list()).map((e) => `${e.recordId}:${e.invoiceDigest}`)).toEqual((await other(s).list()).map((e) => `${e.recordId}:${e.invoiceDigest}`));
+    });
+
+    it('an entry that held a tx is still strict: it cannot vanish, and its tx cannot change', async () => {
+      const s = await setup();
+      const a = s.reg;
+      const b = other(s);
+      await toSubmitted(s); // A last saw R1 `submitted` with TX1
+      await b.release(R1, 'reverted', CHAIN, TX1);
+      expect((await a.get(R1))?.phase).toBe('released');
+      // the entry is not prunable; planting a document without it is a rollback
+      await plant(s, doc([], 10));
+      expect(await code(() => a.list())).toBe('P13_RECORD_ROLLBACK');
+    });
   });
 });
 
@@ -680,6 +799,137 @@ describe('R1-SEC-15 (registry part): submitted and bound entries must hold a tx'
     await s.reg.reserve(R1, INV1, STM1, CHAIN);
     await s.reg.abandon(R1);
     await expect(s.reg.markSubmitted(R1, TX1)).rejects.toMatchObject({ code: 'P13_RECORD_CONFLICT' });
-    expect(await other(s).get(R1)).toMatchObject({ phase: 'manual-review', txHash: null });
+    expect(await other(s).get(R1)).toMatchObject({ phase: 'manual-review', txHash: TX1 });
+  });
+
+  it('a manual-review entry without a tx decodes (documents written before the late hash was stored)', async () => {
+    const s = await setup();
+    await plant(s, doc([entry({ phase: 'manual-review' })]));
+    expect(await s.reg.get(R1)).toMatchObject({ phase: 'manual-review', txHash: null });
+  });
+});
+
+describe('R2: a late markSubmitted never loses the broadcast hash', () => {
+  it('after abandon: the hash and chain are stored in the manual-review entry, and survive a fresh object', async () => {
+    const s = await setup();
+    await s.reg.reserve(R1, INV1, STM1, CHAIN);
+    await s.reg.abandon(R1);
+    await expect(s.reg.markSubmitted(R1, TX1)).rejects.toMatchObject({ code: 'P13_RECORD_CONFLICT', retryable: false });
+    const want = { phase: 'manual-review', txHash: TX1, chainId: CHAIN, evidenceKeyDigest: null, attempt: null };
+    expect(await s.reg.get(R1)).toMatchObject(want);
+    expect(await other(s).get(R1)).toMatchObject(want);
+  });
+
+  it('after cancelSigning (the wallet refused, then the hash arrived anyway)', async () => {
+    const s = await setup();
+    await s.reg.reserve(R1, INV1, STM1, CHAIN);
+    await s.reg.markSigning(R1, AT1);
+    await s.reg.cancelSigning(R1, AT1);
+    await expect(s.reg.markSubmitted(R1, TX1)).rejects.toMatchObject({ code: 'P13_RECORD_CONFLICT' });
+    expect(await s.reg.get(R1)).toMatchObject({ phase: 'manual-review', txHash: TX1, attempt: null });
+  });
+
+  it('the cancelSigning race: B cancels with the readable attempt and reserves R2; A late hash stays in the R1 review entry', async () => {
+    const s = await setup();
+    const a = s.reg;
+    const b = other(s);
+    await a.reserve(R1, INV1, STM1, CHAIN);
+    await a.markSigning(R1, AT1);
+    const seen = await b.get(R1);
+    await b.cancelSigning(R1, seen?.attempt as string);
+    await b.reserve(R2, INV1, STM2, CHAIN);
+    await expect(a.markSubmitted(R1, TX1)).rejects.toMatchObject({ code: 'P13_RECORD_CONFLICT' });
+    expect(await b.get(R1)).toMatchObject({ phase: 'manual-review', txHash: TX1 });
+    expect(await b.get(R2)).toMatchObject({ phase: 'locked', txHash: null });
+    // the hash is on record for R1: R2 cannot claim it, and the invoice is still held
+    expect(await code(() => b.markSubmitted(R2, TX1))).toBe('P13_RECORD_CONFLICT');
+    expect(await code(() => b.reserve(R3, INV1, STM1, CHAIN))).toBe('P13_RECORD_CONFLICT');
+    // nothing can prune the review entry
+    expect(await code(() => b.prune([R1]))).toBe('P13_TRANSITION');
+  });
+
+  it('a manual-review entry without a tx takes the late hash and still reports the conflict', async () => {
+    const s = await setup();
+    await plant(s, doc([entry({ phase: 'manual-review' })]));
+    await expect(s.reg.markSubmitted(R1, TX1)).rejects.toMatchObject({ code: 'P13_RECORD_CONFLICT' });
+    expect(await other(s).get(R1)).toMatchObject({ phase: 'manual-review', txHash: TX1 });
+  });
+
+  it('a manual-review entry that holds another tx keeps it: conflict, nothing written', async () => {
+    const s = await setup();
+    await toSubmitted(s);
+    await s.reg.markSubmitted(R1, TX2).catch(() => undefined); // review, keeps TX1
+    const snap = snapshot(s);
+    const calls = s.kv.casCalls;
+    await expect(s.reg.markSubmitted(R1, TX2)).rejects.toMatchObject({ code: 'P13_RECORD_CONFLICT' });
+    expect(snapshot(s)).toBe(snap);
+    expect(s.kv.casCalls).toBe(calls);
+    expect(await s.reg.get(R1)).toMatchObject({ phase: 'manual-review', txHash: TX1 });
+  });
+
+  it('a repeat with the stored hash on a review entry is a transition error and writes nothing', async () => {
+    const s = await setup();
+    await s.reg.reserve(R1, INV1, STM1, CHAIN);
+    await s.reg.abandon(R1);
+    await s.reg.markSubmitted(R1, TX1).catch(() => undefined);
+    const calls = s.kv.casCalls;
+    expect(await code(() => s.reg.markSubmitted(R1, TX1))).toBe('P13_TRANSITION');
+    expect(s.kv.casCalls).toBe(calls);
+  });
+
+  it('a hash another entry already holds is not stored twice: the entry goes to review without it', async () => {
+    const s = await setup();
+    await toSubmitted(s, R2, INV2, TX1);
+    await s.reg.reserve(R1, INV1, STM1, CHAIN);
+    await s.reg.abandon(R1);
+    await expect(s.reg.markSubmitted(R1, TX1)).rejects.toMatchObject({ code: 'P13_RECORD_CONFLICT' });
+    expect(await s.reg.get(R1)).toMatchObject({ phase: 'manual-review', txHash: null });
+    expect(await s.reg.get(R2)).toMatchObject({ phase: 'submitted', txHash: TX1 });
+    // a review entry without a tx and a hash held elsewhere: conflict, nothing written
+    const calls = s.kv.casCalls;
+    await expect(s.reg.markSubmitted(R1, TX1)).rejects.toMatchObject({ code: 'P13_RECORD_CONFLICT' });
+    expect(s.kv.casCalls).toBe(calls);
+  });
+
+  it('the late hash is on the same chain as the entry; the same hash on another chain is a different transaction', async () => {
+    const s = await setup();
+    await toSubmitted(s, R2, INV2, TX1);
+    await s.reg.reserve(R1, INV1, STM1, CHAIN + 1);
+    await s.reg.abandon(R1);
+    await s.reg.markSubmitted(R1, TX1).catch(() => undefined);
+    expect(await s.reg.get(R1)).toMatchObject({ phase: 'manual-review', txHash: TX1, chainId: CHAIN + 1 });
+  });
+
+  it('a lost acknowledgment of the review write: the hash is already stored and the retry is a transition error', async () => {
+    const s = await setup();
+    await s.reg.reserve(R1, INV1, STM1, CHAIN);
+    await s.reg.abandon(R1);
+    let lose = true;
+    const kv: KvPort = {
+      get: (k) => s.kv.get(k),
+      keys: (p) => s.kv.keys(p),
+      compareAndSet: async (k, e, n) => {
+        const ok = await s.kv.compareAndSet(k, e, n);
+        if (lose) {
+          lose = false;
+          throw new Error('connection lost');
+        }
+        return ok;
+      },
+    };
+    const reg = createSettlementRegistry({ kv, sealer: s.sealer, namespace: NS });
+    await expect(reg.markSubmitted(R1, TX1)).rejects.toThrow('connection lost');
+    expect(await code(() => reg.markSubmitted(R1, TX1))).toBe('P13_TRANSITION');
+    expect(await reg.get(R1)).toMatchObject({ phase: 'manual-review', txHash: TX1 });
+  });
+
+  it('a stale object that saw the entry released reads the review entry with the hash', async () => {
+    const s = await setup();
+    const a = s.reg;
+    const b = other(s);
+    await a.reserve(R1, INV1, STM1, CHAIN);
+    await a.abandon(R1); // A last saw R1 released, no tx
+    await b.markSubmitted(R1, TX1).catch(() => undefined);
+    expect(await a.get(R1)).toMatchObject({ phase: 'manual-review', txHash: TX1 });
   });
 });

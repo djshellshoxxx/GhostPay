@@ -36,9 +36,11 @@ export const LIMITS = Object.freeze({
   signers: 16,
   decryptions: 2,
   /**
-   * Chosen so the worst-case document (every entry at its largest legal size: 468 canonical bytes with a 16-digit
-   * chain id, plus the 16-digit generation) seals under `registrySealedBytes` (2048 * 468 + 80 + 28 = 958 868 bytes),
-   * so no transition can hit the byte cap. The byte cap stays as a backstop.
+   * Chosen so the worst-case document (every entry a `bound` entry, the largest legal entry, with a 16-digit chain id,
+   * at the largest generation) seals under `registrySealedBytes`, so no transition can hit the byte cap; the byte cap
+   * stays as a backstop. Asserted with the real sealer in registry.review-fixes.test.ts ("the worst-case document");
+   * that test also pins the measured sizes (a bound entry is 459 canonical bytes, 460 with its comma; 2048 of them at
+   * generation 2^53 - 1 seal to 942,198 bytes) and that room for 100 more such entries remains.
    */
   registryEntries: 2048,
   registrySealedBytes: 1024 * 1024,

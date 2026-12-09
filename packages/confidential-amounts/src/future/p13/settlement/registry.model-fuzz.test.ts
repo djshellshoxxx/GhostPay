@@ -4,8 +4,9 @@
  * bindEvidence (valid and junk evidence keys), tx-bound release, prune, get. Two modes, 3 seeds each:
  *  lockstep: two registry objects on one kv, both read after every step, so each sees every generation;
  *  stale: three registry objects on one kv, each reads only when it acts (stale views between steps) with the rollback
- *         check active; pruned ids are retired, and a prune is preceded by a refresh of every object, because a stale
- *         view of an entry that was live when it was pruned is a documented false rollback.
+ *         check active. Nothing is refreshed before a prune and pruned ids are reserved again, so an object that last saw
+ *         an entry `locked` or `signing` regularly reads after another object abandoned (or cancelled), pruned and
+ *         re-reserved it: that must never read as a rollback. The run counts those stale vanishes and reappearances.
  * After every step, against a plain in-memory model written from the spec table (not from the implementation):
  *  I1 the result (value or error code) equals the model's, so no spurious P13_RECORD_ROLLBACK ever appears;
  *  I2 lockstep: both registries list exactly the model's entries (stale: checked every REFRESH steps);
@@ -73,8 +74,10 @@ class Model {
     return v;
   }
 
-  #review(e: M): Verdict {
-    this.#set(e, { phase: 'manual-review', evidenceKeyDigest: null });
+  #taken = (e: M, tx: string): boolean => [...this.map.values()].some((x) => x.recordId !== e.recordId && x.chainId === e.chainId && x.txHash === tx);
+
+  #review(e: M, lateTx?: string): Verdict {
+    this.#set(e, { phase: 'manual-review', evidenceKeyDigest: null, ...(lateTx !== undefined ? { txHash: lateTx } : {}) });
     return this.#finish(wrote('P13_RECORD_CONFLICT'));
   }
 
@@ -115,14 +118,20 @@ class Model {
 
   markSubmitted(id: string, tx: string): Verdict {
     const e = this.map.get(id);
-    if (!e || e.phase === 'manual-review') return refuse('P13_TRANSITION');
+    if (!e) return refuse('P13_TRANSITION');
+    if (e.phase === 'manual-review') {
+      if (e.txHash === tx) return refuse('P13_TRANSITION');
+      // Another tx stays; a tx the entry never held is stored unless another entry has it.
+      if (e.txHash !== null || this.#taken(e, tx)) return refuse('P13_RECORD_CONFLICT');
+      return this.#review(e, tx);
+    }
     if (e.phase === 'locked' || e.phase === 'signing') {
-      if ([...this.map.values()].some((x) => x.recordId !== id && x.chainId === e.chainId && x.txHash === tx)) return refuse('P13_RECORD_CONFLICT');
+      if (this.#taken(e, tx)) return refuse('P13_RECORD_CONFLICT');
       this.#set(e, { phase: 'submitted', txHash: tx, attempt: null });
       return this.#finish(wrote());
     }
     if (e.txHash === tx) return e.phase === 'released' ? refuse('P13_TRANSITION') : OK;
-    return this.#review(e);
+    return this.#review(e, e.txHash === null && !this.#taken(e, tx) ? tx : undefined);
   }
 
   bind(id: string, chain: number, tx: string, ev: string): Verdict {
@@ -154,10 +163,14 @@ class Model {
   }
 
   prune(ids: readonly string[]): Verdict {
-    const entries = ids.map((id) => this.map.get(id));
-    if (entries.some((e) => e === undefined || e.phase !== 'released' || e.txHash !== null)) return refuse('P13_TRANSITION');
-    if (entries.length === 0) return OK;
-    for (const id of ids) this.map.delete(id);
+    // Unknown ids are ignored (already pruned); every known one must be released without a tx.
+    const known = ids.flatMap((id) => {
+      const e = this.map.get(id);
+      return e === undefined ? [] : [e];
+    });
+    if (known.some((e) => e.phase !== 'released' || e.txHash !== null)) return refuse('P13_TRANSITION');
+    if (known.length === 0) return OK;
+    for (const e of known) this.map.delete(e.recordId);
     return this.#finish(wrote());
   }
 
@@ -209,13 +222,16 @@ async function runFuzz(seed: number, mode: Mode): Promise<void> {
   let kv = createMemoryKv();
   let regs: SettlementRegistry[] = [];
   let model = new Model();
-  let retired = new Set<string>();
+  let pruned = new Set<string>();
+  // What each object last saw (the ids of the document it read or wrote last), to count stale vanishes and reappearances.
+  let views: Set<string>[] = [];
   let lastGen = 0;
   const fresh = (): void => {
     kv = createMemoryKv();
     regs = Array.from({ length: objects }, () => createSettlementRegistry({ kv, sealer, namespace: NS }));
     model = new Model();
-    retired = new Set();
+    pruned = new Set();
+    views = regs.map(() => new Set<string>());
     lastGen = 0;
   };
   const trace: string[] = [];
@@ -224,6 +240,8 @@ async function runFuzz(seed: number, mode: Mode): Promise<void> {
   let writes = 0;
   let refusals = 0;
   let prunes = 0;
+  let staleVanishes = 0;
+  let staleReappearances = 0;
   fresh();
 
   const compareAll = async (where: string): Promise<void> => {
@@ -233,7 +251,9 @@ async function runFuzz(seed: number, mode: Mode): Promise<void> {
 
   for (let step = 0; step < STEPS; step++) {
     if (step % EPOCH === 0 && step > 0) fresh();
-    const reg = pick(regs);
+    const who = Math.floor(rnd() * regs.length);
+    const reg = regs[who] as SettlementRegistry;
+    const stale = (pid: string): boolean => views.some((v, o) => o !== who && v.has(pid));
     const id = pick(IDS);
     const r = rnd();
     const tag = (s: string): string => `#${String(step)} ${s}`;
@@ -242,31 +262,32 @@ async function runFuzz(seed: number, mode: Mode): Promise<void> {
     let run: () => Promise<unknown>;
     let name: string;
     if (r < 0.17) {
-      const live = IDS.filter((x) => !retired.has(x));
-      const rid = retired.has(id) ? pick(live) : id;
+      // Often the id of an entry that was pruned, so stale objects see it reserved again (other digests, other chain).
+      const rid = pruned.size > 0 && rnd() < 0.15 ? pick([...pruned]) : id;
       const [inv, stm, chain] = [pick(INVS), pick(STMS), pick(CHAINS)] as const;
       name = 'reserve';
       trace.push(tag(`reserve ${rid.slice(-1)} inv${INVS.indexOf(inv)} stm${STMS.indexOf(stm)} c${chain}`));
       expected = model.reserve(rid, inv, stm, chain);
+      if (expected.wrote && pruned.has(rid) && stale(rid)) staleReappearances++;
       run = () => reg.reserve(rid, inv, stm, chain);
-    } else if (r < 0.21) {
+    } else if (r < 0.26) {
       name = 'abandon';
       trace.push(tag(`abandon ${id.slice(-1)}`));
       expected = model.abandon(id);
       run = () => reg.abandon(id);
-    } else if (r < 0.3) {
+    } else if (r < 0.33) {
       const at = pick(ATTEMPTS);
       name = 'markSigning';
       trace.push(tag(`signing ${id.slice(-1)} at${ATTEMPTS.indexOf(at)}`));
       expected = model.markSigning(id, at);
       run = () => reg.markSigning(id, at);
-    } else if (r < 0.35) {
+    } else if (r < 0.4) {
       const at = known?.attempt != null && rnd() < 0.8 ? known.attempt : pick(ATTEMPTS);
       name = 'cancelSigning';
       trace.push(tag(`cancelSigning ${id.slice(-1)} at${ATTEMPTS.indexOf(at)}`));
       expected = model.cancelSigning(id, at);
       run = () => reg.cancelSigning(id, at);
-    } else if (r < 0.52) {
+    } else if (r < 0.54) {
       const tx = pick(TXS);
       name = 'markSubmitted';
       trace.push(tag(`submit ${id.slice(-1)} tx${TXS.indexOf(tx)}`));
@@ -280,7 +301,7 @@ async function runFuzz(seed: number, mode: Mode): Promise<void> {
       trace.push(tag(`bind ${id.slice(-1)} c${chain} tx${TXS.indexOf(tx)} ${ev === ek(chain, tx) ? 'ev-ok' : 'ev-junk'}`));
       expected = model.bind(id, chain, tx, ev);
       run = () => reg.bindEvidence(id, chain, tx, ev);
-    } else if (r < 0.8) {
+    } else if (r < 0.78) {
       const reason = rnd() < 0.5 ? 'reorged' : 'reverted';
       const tx = known?.txHash != null && rnd() < 0.85 ? known.txHash : pick(TXS);
       const chain = known !== undefined && rnd() < 0.9 ? known.chainId : pick(CHAINS);
@@ -288,26 +309,26 @@ async function runFuzz(seed: number, mode: Mode): Promise<void> {
       trace.push(tag(`release ${id.slice(-1)} ${reason} c${chain} tx${TXS.indexOf(tx)}`));
       expected = model.release(id, reason, chain, tx);
       run = () => reg.release(id, reason, chain, tx);
-    } else if (r < 0.92) {
+    } else if (r < 0.93) {
       // Prune what the model says is prunable, with an occasional unprunable or unknown id mixed in.
       const prunable = [...model.map.values()].filter((e) => e.phase === 'released' && e.txHash === null).map((e) => e.recordId);
       const ids = new Set<string>();
       if (prunable.length > 0) for (let k = 0; k < 1 + Math.floor(rnd() * 3); k++) ids.add(pick(prunable));
       if (rnd() < 0.25) ids.add(id);
+      if (rnd() < 0.2 && pruned.size > 0) ids.add(pick([...pruned]));
       const list = [...ids];
       name = 'prune';
       trace.push(tag(`prune ${list.map((x) => x.slice(-1)).join(',') || '-'}`));
+      const removing = list.filter((x) => model.map.has(x));
       expected = model.prune([...new Set(list)].sort());
-      // Stale views of a once-live pruned entry read as rollbacks (documented): refresh every object first and retire the ids.
-      const readers = mode === 'stale' ? [...regs] : [];
-      const toRetire = expected.code === 'ok' ? list : [];
-      run = async () => {
-        await Promise.all(readers.map((x) => x.list()));
-        const out = await reg.prune(list);
-        for (const x of toRetire) retired.add(x);
-        return out;
-      };
-      if (expected.code === 'ok' && list.length > 0) prunes++;
+      if (expected.wrote) {
+        for (const x of removing) {
+          pruned.add(x);
+          if (stale(x)) staleVanishes++;
+        }
+        prunes++;
+      }
+      run = () => reg.prune(list);
     } else {
       name = 'get';
       trace.push(tag(`read ${id.slice(-1)}`));
@@ -334,6 +355,7 @@ async function runFuzz(seed: number, mode: Mode): Promise<void> {
       for (const secret of [id, ...TXS, ...INVS, ...STMS, ...JUNK, ...ATTEMPTS]) expect((thrown as P13Error).message, where).not.toContain(secret);
     }
 
+    views[who] = new Set(model.map.keys());
     const stored = await readStored(sealer, kv);
     const generation = stored?.generation ?? 0;
     expect(generation, where).toBe(model.generation);
@@ -360,6 +382,10 @@ async function runFuzz(seed: number, mode: Mode): Promise<void> {
     expect(ops.has(op), `operation ${op} never issued`).toBe(true);
   }
   expect(prunes).toBeGreaterThan(5);
+  if (mode === 'stale') {
+    expect(staleVanishes, 'stale objects never saw a pruned entry vanish').toBeGreaterThan(5);
+    expect(staleReappearances, 'stale objects never saw a pruned id reserved again').toBeGreaterThan(0);
+  }
   expect(writes).toBeGreaterThan(100);
   expect(refusals).toBeGreaterThan(100);
 }

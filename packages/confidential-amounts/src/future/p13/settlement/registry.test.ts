@@ -268,7 +268,8 @@ describe('markSubmitted', () => {
     await expect(s.reg.markSubmitted(R1, TX2)).rejects.toMatchObject({ code: 'P13_RECORD_CONFLICT', retryable: false });
     const after = await s.reg.get(R1);
     expect(after?.phase).toBe('manual-review');
-    expect(after?.txHash).toBe(prior?.txHash);
+    // An entry that held a tx keeps it; one that never did (abandoned) stores the late hash.
+    expect(after?.txHash).toBe(prior?.txHash ?? TX2);
     expect(after?.evidenceKeyDigest).toBeNull();
   });
 
@@ -794,7 +795,8 @@ describe('compare-and-set contention and lost acknowledgments', () => {
     };
     const reg = createSettlementRegistry({ kv, sealer: s.sealer, namespace: NS });
     await expect(reg.markSubmitted(R1, TX2)).rejects.toThrow('connection lost');
-    expect(await code(() => reg.markSubmitted(R1, TX2))).toBe('P13_TRANSITION');
+    // The entry keeps TX1; the repeat is the same different-hash call on a review entry.
+    expect(await code(() => reg.markSubmitted(R1, TX2))).toBe('P13_RECORD_CONFLICT');
     expect((await reg.get(R1))?.phase).toBe('manual-review');
   });
 
@@ -821,7 +823,7 @@ describe('compareWithRecord', () => {
   const table: Record<RegistryPhase, { consistent: P13State[]; behind: P13State[] }> = {
     locked: { consistent: ['authorized'], behind: ['reviewed'] },
     signing: { consistent: ['authorized'], behind: ['reviewed'] },
-    submitted: { consistent: ['submitted', 'unknown'], behind: ['authorized'] },
+    submitted: { consistent: ['submitted', 'unknown'], behind: ['authorized', 'verified'] },
     bound: { consistent: ['verified'], behind: ['submitted', 'unknown'] },
     released: { consistent: ['reverted', 'cancelled'], behind: ['submitted', 'unknown', 'authorized', 'reviewed'] },
     'manual-review': { consistent: [], behind: [] },
@@ -836,6 +838,8 @@ describe('compareWithRecord', () => {
 
   it('spot checks the decisive rows', () => {
     expect(compareWithRecord(e('bound'), 'verified')).toBe('consistent');
+    // verified -> submitted is a lifecycle edge (reorg): the record may still say verified while the entry is back to submitted.
+    expect(compareWithRecord(e('submitted'), 'verified')).toBe('record-behind');
     expect(compareWithRecord(e('bound'), 'reverted')).toBe('manual-review');
     expect(compareWithRecord(e('released'), 'verified')).toBe('manual-review');
     expect(compareWithRecord(e('locked'), 'prepared')).toBe('manual-review');

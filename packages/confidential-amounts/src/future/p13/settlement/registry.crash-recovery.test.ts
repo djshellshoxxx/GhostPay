@@ -87,8 +87,9 @@ const FLOWS: readonly { readonly name: string; readonly steps: readonly Step[] }
       markSigning,
       markSubmitted,
       { name: 'bindEvidence + verified', reg: bind, rec: delivered, afterReg: 'record-behind', done: 'consistent', phase: 'bound' },
-      // Registry first goes back to submitted while the record still says verified: flagged for review, not repaired.
-      { name: 'release(reorged) + submitted', reg: (r) => r.release(R1, 'reorged', CHAIN, TX), rec: submitted, afterReg: 'manual-review', done: 'consistent', phase: 'submitted' },
+      // Registry first goes back to submitted while the record still says verified: the lifecycle allows verified -> submitted
+      // (reorg), so the record is behind, not contradicting.
+      { name: 'release(reorged) + submitted', reg: (r) => r.release(R1, 'reorged', CHAIN, TX), rec: submitted, afterReg: 'record-behind', done: 'consistent', phase: 'submitted' },
       { name: 'bindEvidence again + verified', reg: bind, rec: delivered, afterReg: 'record-behind', done: 'consistent', phase: 'bound' },
     ],
   },
@@ -144,8 +145,6 @@ interface Env {
   readonly sealer: RecordSealer;
 }
 
-const observed = new Map<string, Cmp>();
-
 async function newEnv(): Promise<Env> {
   const sealer = createAesGcmSealer(await generateRecordKey(), { subtle: globalThis.crypto.subtle, rng: seededBytes(0xc13) });
   const kv = createMemoryKv();
@@ -177,13 +176,13 @@ async function regWrite(reg: SettlementRegistry, step: Step): Promise<void> {
   expect(step.throws ?? [], `${step.name}: unexpected ${r.code}`).toContain(r.code);
 }
 
-const pairOf = async (env: Env): Promise<{ phase: string; state: P13State; cmp: Cmp }> => {
+const pairOf = async (env: Env, sink?: Map<string, Cmp>): Promise<{ phase: string; state: P13State; cmp: Cmp }> => {
   const { reg, store } = open(env);
   const entry = await reg.get(R1);
   const rec = await store.load(R1);
   if (entry === undefined || rec === undefined) throw new Error('pair missing');
   const cmp = compareWithRecord(entry, rec.state);
-  observed.set(`${entry.phase}/${rec.state}`, cmp);
+  sink?.set(`${entry.phase}/${rec.state}`, cmp);
   return { phase: entry.phase, state: rec.state, cmp };
 };
 
@@ -339,7 +338,28 @@ describe('a different hash after a crash never leaves two claims', () => {
 });
 
 describe('classification coverage', () => {
-  it('every reachable (registry phase, record state) pair seen above is classified as the table says', () => {
+  /** Each flow is walked once from scratch; the pair is read after the registry write and again after the record write. */
+  async function observe(): Promise<Map<string, Cmp>> {
+    const sink = new Map<string, Cmp>();
+    for (const flow of FLOWS) {
+      const env = await newEnv();
+      for (const [i, step] of flow.steps.entries()) {
+        const { reg, store } = open(env);
+        await regWrite(reg, step);
+        await pairOf(env, sink);
+        if (step.rec !== undefined) await advance(store, step.rec, i);
+        await pairOf(env, sink);
+      }
+    }
+    // A different hash on a submitted entry: review, while the record says submitted.
+    const env = await newEnv();
+    await runUntil(env, FLOWS[0]?.steps ?? [], 3);
+    await toResultAsync(() => open(env).reg.markSubmitted(R1, TX_OTHER));
+    await pairOf(env, sink);
+    return sink;
+  }
+
+  it('every reachable (registry phase, record state) pair is classified as the table says (self-contained)', async () => {
     const expected: Record<string, Cmp> = {
       'locked/reviewed': 'record-behind',
       'locked/authorized': 'consistent',
@@ -347,9 +367,10 @@ describe('classification coverage', () => {
       'signing/reviewed': 'record-behind',
       'submitted/authorized': 'record-behind',
       'submitted/submitted': 'consistent',
+      // verified -> submitted is a lifecycle edge (reorg), so the release('reorged') crash window is record-behind.
+      'submitted/verified': 'record-behind',
       'bound/submitted': 'record-behind',
       'bound/verified': 'consistent',
-      'submitted/verified': 'manual-review',
       'released/submitted': 'record-behind',
       'released/reverted': 'consistent',
       'released/reviewed': 'record-behind',
@@ -358,7 +379,8 @@ describe('classification coverage', () => {
       'manual-review/reverted': 'manual-review',
       'manual-review/submitted': 'manual-review',
     };
+    const observed = await observe();
     for (const [pair, cmp] of Object.entries(expected)) expect(observed.get(pair), pair).toBe(cmp);
     for (const [pair, cmp] of observed) expect(expected[pair], `unexpected pair ${pair}`).toBe(cmp);
-  });
+  }, 30_000);
 });
