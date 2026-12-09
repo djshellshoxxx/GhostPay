@@ -3,8 +3,11 @@
 # real transactions through Playwright (apps/web/playwright.devnet.config.ts -> apps/web/e2e/devnet-journey.spec.ts).
 #
 #   1. anvil on 127.0.0.1:${BROWSER_DEVNET_PORT:-8546} (never 8545, which belongs to scripts/devnet/up.sh), chain 31337;
-#   2. the unmodified script/devnet/DeployDevnet.s.sol (it only deploys on 31337), with forge out/cache/broadcast in a
-#      temp dir: nothing is written to deployments/, scripts/devnet/.state or packages/contracts/{out,cache,broadcast};
+#   2. the reference ERC-5564 announcer's runtime code placed at the canonical announcer address (anvil_setCode; the
+#      web app refuses a manifest that names another announcer on a known chain such as 84532), then
+#      script/devnet/DeployDevnet.s.sol (it only deploys on 31337) with DEVNET_ANNOUNCER set to that address, with forge
+#      out/cache/broadcast in a temp dir: nothing is written to deployments/, scripts/devnet/.state or
+#      packages/contracts/{out,cache,broadcast};
 #   3. anvil_setChainId 84532: from here on every app transaction is signed and executed as Base Sepolia (the web app
 #      bundles no 31337 deployment by design); a stub GasPriceOracle predeploy answers 0 (anvil charges no L1 data fee);
 #   4. apps/web/e2e/devnet/prepare-devnet-manifest.mjs builds the 84532 manifest from the broadcast, reads it back on
@@ -82,10 +85,22 @@ done
 case "$(rpc web3_clientVersion)" in *'"anvil/'*) ;; *) die "$RPC_URL is not anvil" ;; esac
 
 echo "== deploy (script/devnet/DeployDevnet.s.sol, isolated forge out/cache/broadcast)"
+echo "== place the reference announcer code at the canonical announcer address"
+CANONICAL_ANNOUNCER="$(cd "$ROOT/apps/web" && node --input-type=module -e \
+  "import { CANONICAL_ANNOUNCER } from '@ghostpay/chain-adapters'; process.stdout.write(CANONICAL_ANNOUNCER);")" \
+  || die "cannot read CANONICAL_ANNOUNCER (run npm run build:libs)"
+case "$CANONICAL_ANNOUNCER" in 0x[0-9a-fA-F]*) [ "${#CANONICAL_ANNOUNCER}" -eq 42 ] || die "bad canonical announcer" ;; *) die "bad canonical announcer" ;; esac
+ANNOUNCER_CODE="$(cd "$ROOT/packages/contracts" && FOUNDRY_OUT="$WORK/forge-out" FOUNDRY_CACHE_PATH="$WORK/forge-cache" \
+  forge inspect --offline test/utils/ERC5564Announcer.sol:ERC5564Announcer deployedBytecode 2>"$WORK/inspect.log")" \
+  || { tail -n 20 "$WORK/inspect.log" >&2; die "forge inspect of the reference announcer failed"; }
+case "$ANNOUNCER_CODE" in 0x[0-9a-fA-F]?*) ;; *) die "empty reference announcer bytecode" ;; esac
+rpc anvil_setCode "[\"$CANONICAL_ANNOUNCER\",\"$ANNOUNCER_CODE\"]" >/dev/null
+case "$(rpc eth_getCode "[\"$CANONICAL_ANNOUNCER\",\"latest\"]")" in *'"0x"'*) die "anvil_setCode did not take effect" ;; esac
+
 (
   cd "$ROOT/packages/contracts"
   FOUNDRY_OUT="$WORK/forge-out" FOUNDRY_CACHE_PATH="$WORK/forge-cache" FOUNDRY_BROADCAST="$WORK/broadcast" \
-    FEE_RECIPIENT="$DEV_FEE_RECIPIENT" forge script script/devnet/DeployDevnet.s.sol:DeployDevnet --offline \
+    FEE_RECIPIENT="$DEV_FEE_RECIPIENT" DEVNET_ANNOUNCER="$CANONICAL_ANNOUNCER" forge script script/devnet/DeployDevnet.s.sol:DeployDevnet --offline \
     --rpc-url "$RPC_URL" --broadcast --private-key "$DEV_DEPLOYER_KEY" --slow >"$WORK/forge.log" 2>&1
 ) || { tail -n 30 "$WORK/forge.log" >&2; die "forge deploy failed"; }
 BROADCAST="$WORK/broadcast/DeployDevnet.s.sol/31337/run-latest.json"
