@@ -33,6 +33,15 @@ test.describe('M8 receipt/vault lifecycle (real IndexedDB)', () => {
     expect(new Set(digests).size).toBe(2);
     const backup = await exportBackup(page);
     expectNoPlaintext(backup, digests);
+    // Positive control: the sweep helper does see plaintext when plaintext exists in the origin's IndexedDB.
+    await page.evaluate(() => new Promise<void>((resolve, reject) => {
+      const open = indexedDB.open('p12f-control', 1);
+      open.onupgradeneeded = () => { open.result.createObjectStore('c').put('P12F-PLAINTEXT-SENTINEL', 'k'); };
+      open.onsuccess = () => { open.result.close(); resolve(); };
+      open.onerror = () => reject(new Error('control db failed'));
+    }));
+    expect(await dumpAllIdbText(page)).toContain('P12F-PLAINTEXT-SENTINEL');
+    await page.evaluate(() => new Promise<void>((resolve) => { const d = indexedDB.deleteDatabase('p12f-control'); d.onsuccess = () => resolve(); d.onerror = () => resolve(); }));
     expectNoPlaintext(await dumpAllIdbText(page), digests);
     const before = await rawVaultEntries(page);
     expect(before.length).toBe(1);
