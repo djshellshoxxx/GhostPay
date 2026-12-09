@@ -4,9 +4,9 @@ const MAX_TEXT = 4096;
 
 const BIDI = /\p{Bidi_Control}/u;
 const TAG = /[\u{E0000}-\u{E007F}]/u;
-const IGNORABLE = /\p{Default_Ignorable_Code_Point}/u;
+const IGNORABLE = /[\p{Default_Ignorable_Code_Point}\p{Cf}]/u;
 const PRIVATE = /\p{Co}/u;
-const CONTROL = /\p{Cc}/u;
+const CONTROL = /[\p{Cc}\u2028\u2029]/u;
 const SURROGATE = /\p{Cs}/u;
 const LATIN = /\p{Script=Latin}/u;
 const LOOKALIKE_SCRIPT = /[\p{Script=Cyrillic}\p{Script=Greek}]/u;
@@ -14,7 +14,7 @@ const TOKEN = /\S+/gu;
 
 /** Policy for {@link sanitizeDisplayText}. */
 export interface SanitizePolicy {
-  /** Permit U+200D (between visible characters) and U+FE0F for emoji sequences. */
+  /** Permit U+200D (between visible characters) and U+FE0F (following a visible character) for emoji sequences. */
   readonly allowZwjEmoji?: boolean;
 }
 
@@ -39,8 +39,16 @@ function badChar(ch: string, prev: string, next: string, allowZwj: boolean): Rea
   if (PRIVATE.test(ch)) return reject('private_use');
   if (CONTROL.test(ch)) return reject('control_character');
   if (IGNORABLE.test(ch)) {
-    const joiner = ch === '‍' && prev !== '' && !/\s/u.test(prev) && next !== '' && !/\s/u.test(next);
-    if (allowZwj && (joiner || ch === '️')) return null;
+    const joiner =
+      ch === '\u200D' &&
+      prev !== '' &&
+      prev !== '\u200D' &&
+      !/\s/u.test(prev) &&
+      next !== '' &&
+      next !== '\u200D' &&
+      !/\s/u.test(next);
+    const vs16 = ch === '\uFE0F' && prev !== '' && prev !== '\u200D' && prev !== '\uFE0F' && !/\s/u.test(prev);
+    if (allowZwj && (joiner || vs16)) return null;
     return reject('default_ignorable');
   }
   return null;
@@ -51,8 +59,8 @@ function badChar(ch: string, prev: string, next: string, allowZwj: boolean): Rea
  * @param s Text to check.
  * @param policy Optional {@link SanitizePolicy}.
  * @returns NFC text with visible markers on mixed-script tokens, or a {@link Reason} for bidi
- * controls, default-ignorable, private-use, tag, control characters, unpaired surrogates or text
- * over 4096 UTF-16 units.
+ * controls, default-ignorable or format characters (`Cf`), private-use, tag, control or line/paragraph
+ * separator characters, unpaired surrogates, or text over 4096 UTF-16 units.
  * @security Property classes come from the JS engine (`\p{..}`), all patterns are linear-time.
  * Same-script homoglyphs (for example within Cyrillic only) are NOT detected; render with
  * `unicode-bidi: isolate` as well.
@@ -60,14 +68,16 @@ function badChar(ch: string, prev: string, next: string, allowZwj: boolean): Rea
 export function sanitizeDisplayText(s: string, policy: SanitizePolicy = {}): SanitizedText | Reason {
   if (typeof s !== 'string') return reject('not_a_string');
   if (s.length > MAX_TEXT) return reject('too_long');
-  const allowZwj = policy.allowZwjEmoji === true;
+  const allowZwj = policy?.allowZwjEmoji === true;
   const chars = Array.from(s);
   for (let i = 0; i < chars.length; i++) {
     const bad = badChar(chars[i] ?? '', chars[i - 1] ?? '', chars[i + 1] ?? '', allowZwj);
     if (bad !== null) return bad;
   }
+  const normalized = s.normalize('NFC');
+  if (normalized.length > MAX_TEXT) return reject('too_long');
   let replaced = 0;
-  const text = s.normalize('NFC').replace(TOKEN, (tok) => {
+  const text = normalized.replace(TOKEN, (tok) => {
     if (LATIN.test(tok) && LOOKALIKE_SCRIPT.test(tok)) {
       replaced++;
       return MIXED_SCRIPT_MARKER + tok;

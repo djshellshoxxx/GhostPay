@@ -1,3 +1,16 @@
+# Address-safety browser parity, hardening and fuzzing (Lane B) — 2026-12-09
+
+Worker: `GP-ANTIGRAVITY-PARALLEL Lane B`. Branch `feat/address-safety-browser-parity`;
+base `origin/main` (`79389d42ad60d58017e002f5ce031f0ebdddaf4c`).
+Owned paths: `packages/address-safety/**` except `packages/address-safety/src/text.test.ts` (reserved for PR #906),
+plus this entry in `docs/ai/ACTIVE_WORK.md`. No changes in `apps/web` or outside the package.
+Acceptance: zero `node:*` imports in `packages/address-safety/src/` and `"types": []` in `tsconfig.build.json`;
+`metaAddressFingerprint` byte-identical to `node:crypto` SHA-256 via `@noble/hashes/sha2.js`; confirmed input-validation,
+`classifyDestination` (`ownStealth`/`feeRecipients`/`recentCounterparties` lookalikes), `payeeTrust` (strict boolean/ASCII signer),
+and `sanitizeDisplayText` (`U+2028`/`U+2029`, `\p{Cf}`, ZWJ/VS16, NFC bounds) gaps covered by failing-first regression tests;
+10,000+ seeded deterministic fuzz suite (`address-safety.fuzz.test.ts`); updated `DEVIATIONS.md` and `README.md`;
+package build/test/typecheck/lint plus `apps/web` `sweep`/`displayText` tests and static browser build green.
+
 # P13 FHE + ZK security fixes ported onto main — 2026-12-09
 
 Worker: Claude Code session `session_01KtKj8k38biDYuHDwoEPjQu` (lead and subagents). Branch `nodata/friendly-hamilton-of2le4`;
