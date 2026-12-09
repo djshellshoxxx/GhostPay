@@ -246,7 +246,8 @@ function cell(r) {
   return `${LABEL[r.status]}${fid}`;
 }
 
-const esc = (s) => String(s).replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
+// Backslashes first, so an input backslash cannot cancel the pipe escape that follows (CodeQL js/incomplete-sanitization).
+const esc = (s) => String(s).replace(/\\/g, '\\\\').replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
 
 /** Markdown for the matrix: environment table, check x engine table, notes, lifecycle and network sections. */
 export function renderMatrixMarkdown(report) {
