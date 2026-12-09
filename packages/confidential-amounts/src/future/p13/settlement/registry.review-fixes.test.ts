@@ -617,6 +617,43 @@ describe('R1-SEC-12: the stored value is length-checked before it is copied', ()
     expect(await code(() => reg.list())).toBe('P13_RECORD_LIMIT');
   });
 
+  it('an over-long own iterator is never consulted: the copy is exactly the intrinsic bytes', async () => {
+    const s = await setup();
+    await s.reg.reserve(R1, INV1, STM1, CHAIN);
+    const real = s.kv.raw.get(KEY) as Uint8Array;
+    let yielded = 0;
+    class Evil extends Uint8Array {
+      override *[Symbol.iterator](): ReturnType<Uint8Array[typeof Symbol.iterator]> {
+        for (let i = 0; i < LIMITS.registrySealedBytes + 5000; i++) {
+          yielded++;
+          yield 0;
+        }
+      }
+    }
+    const opened: number[] = [];
+    const sealer: RecordSealer = {
+      ...s.sealer,
+      open: (a, b) => {
+        opened.push(b.length);
+        return s.sealer.open(a, b);
+      },
+    };
+    const kv: KvPort = { get: () => Promise.resolve(new Evil(real)), keys: () => Promise.resolve([]), compareAndSet: () => Promise.resolve(false) };
+    const list = await createSettlementRegistry({ kv, sealer, namespace: NS }).list();
+    expect(list.length).toBe(1);
+    expect(yielded).toBe(0);
+    expect(opened).toEqual([real.length]);
+  });
+
+  it('a detached buffer is a coded failure, not a raw TypeError', async () => {
+    const s = await setup();
+    await s.reg.reserve(R1, INV1, STM1, CHAIN);
+    const copy = Uint8Array.from(s.kv.raw.get(KEY) as Uint8Array);
+    structuredClone(copy.buffer, { transfer: [copy.buffer] });
+    const kv: KvPort = { get: () => Promise.resolve(copy), keys: () => Promise.resolve([]), compareAndSet: () => Promise.resolve(false) };
+    expect(await code(() => createSettlementRegistry({ kv, sealer: s.sealer, namespace: NS }).list())).toBe('P13_RECORD_AUTH');
+  });
+
   it('a value that is not a typed array is invalid, and a valid cross-subclass value still reads', async () => {
     const s = await setup();
     await s.reg.reserve(R1, INV1, STM1, CHAIN);

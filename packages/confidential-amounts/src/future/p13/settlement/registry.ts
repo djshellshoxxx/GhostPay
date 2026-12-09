@@ -315,8 +315,16 @@ export function createSettlementRegistry(deps: SettlementRegistryDeps): Settleme
       return { doc: { generation: 0, entries: [] }, bytes: undefined };
     }
     // Refuse by the intrinsic length before any copy, so an oversize value costs nothing.
-    check(storedLength(stored) <= LIMITS.registrySealedBytes, 'P13_RECORD_LIMIT', 'registry too large');
-    const bytes = Uint8Array.from(stored);
+    const length = storedLength(stored);
+    check(length <= LIMITS.registrySealedBytes, 'P13_RECORD_LIMIT', 'registry too large');
+    // Copy through the intrinsic path (never the value's own iterator), so the copy is exactly `length` bytes.
+    const bytes = new Uint8Array(length);
+    try {
+      bytes.set(stored);
+    } catch {
+      // A buffer detached after the length read cannot be copied: it is an unreadable record, not an internal error.
+      return fail('P13_RECORD_AUTH', 'record could not be opened');
+    }
     const doc = decodeDoc(await sealer.open(aad, bytes));
     check(doc.generation >= highest, ROLLBACK, 'registry rolled back');
     check(doc.generation > highest || highestBytes === undefined || equalBytes(highestBytes, bytes), ROLLBACK, 'registry replaced');
