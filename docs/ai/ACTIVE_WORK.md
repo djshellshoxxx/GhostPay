@@ -1,11 +1,13 @@
 # Feature C13 active work claim — 2026-12-08 Pacific
 
 - Feature: C13 (Masking, retention, print-target lifecycle, download-name neutralization, and address-reuse controls — disjoint core)
-- Status: `[IN_PROGRESS]`
+- Status: `[MERGE_READY]`
 - Worker: Antigravity (Wave 5)
 - Branch: `feat/c13-masking-retention-print-reuse`
+- PR: `#924` (`https://github.com/djshellshoxxx/GhostPay/pull/924`)
 - Worktree: `/home/antigravity/djshellshoxxx/GhostPay-c13`
 - Base SHA: `b40f2eca49318539a3c118d5a5bc797d7bd08f25`
+- Engineering HEAD: `8a208b1f98c2e619ae1608bcaf5985f79bb0868d`
 - Owned production paths:
   - `apps/web/src/lib/destinationReuse.ts`
   - `apps/web/src/lib/metadataRetention.ts`
