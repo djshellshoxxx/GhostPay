@@ -27,8 +27,9 @@ Decision vocabulary: `FIX_BEFORE_BETA` (repair required before the testnet beta 
 |---|---|---|---|---|
 | FABLE-P1 (`INV-C08`) sweep journal | Medium | `FIX_BEFORE_BETA` | follow-up PR stacked on #920 (C12) | `INV-C08`: tab B's production `beginSweepAttempt` rejects `error.sweepState.pending`; lagging tab keeps other owners' locks |
 | FABLE-P2 (`INV-C02`) | _pending_ | | #885 (C06) | |
-| FABLE-P3 (`INV-C07`) | _pending_ | | #914 (C03) | |
-| FABLE-P4 (`INV-C01`) | _pending_ | | #898/#900, #907 lane B | |
+| FABLE-P3 (`INV-C07`) vault unlock | Low | `FIX_BEFORE_BETA` (ordering); deletion after confirming read `ACCEPT_DOCUMENTED_LIMIT` | standalone PR (not #914: it does not touch `keyVault.ts`/`session.ts`) | `INV-C07`: `verified` is `false` and `vaultStepUp` `true` when `unlockEncryptedVault` resolves |
+| FABLE-P4 (`INV-C01`) receipt timing | Medium | `FIX_BEFORE_BETA` (ADR-0026 block-time window); late-accepted receipts `POLICY_CLARIFICATION_NEEDED` (refuse meanwhile) | C10 owner #898/#900 or standalone | `INV-C01`: on-time match binds after expiry; late and missing block time refuse |
+| FABLE-P4-B (new) one payment, many bound receipts | Medium | `FIX_BEFORE_BETA` (consult vault link and archive); new durable index `POLICY_CLARIFICATION_NEEDED` | C10 owner #898/#900 | new test: second invoice refused for one payment |
 | FABLE-P5 (`INV-C03`) | _pending_ | | #908 (C07) | |
 | FABLE-P6 (`FABLE-INV-06`) scanner pin | Q1 Low; Q2 Medium (availability) | Q1 `ACCEPT_DOCUMENTED_LIMIT` (+R1 hardening); Q2 `FIX_BEFORE_BETA` visibility only (R2); dismissal `POLICY_CLARIFICATION_NEEDED` | core scanner + ux-vault owners | characterisation `reconciliationVault.replay.fuzz.test.ts:369-396` unchanged; new R1/R2 tests |
 
@@ -159,9 +160,228 @@ Playwright, one context, two pages, real IndexedDB and Web Locks, mocked RPC and
 
 <!-- P2 -->
 
-<!-- P3 -->
+## FABLE-P3 — Vault copy is marked stored from a pre-scrypt read (`FABLE-INV-04` / `INV-C07`)
+| Field | Value |
+|---|---|
+| Severity | Low — testnet beta; needs the user's own second tab to delete/replace the vault inside the 1-2 s scrypt window. Effect: `verified:true` with no copy in the browser, so "Done" shows and `BackupGate` opens invoicing. No silent wipe: all 5 destructive paths re-read, and `beforeunload` still warns for vault-only keys (`AppShell.tsx:352-355`). |
+| Decision | FIX_BEFORE_BETA for the ordering defect (about 10 lines). ACCEPT_DOCUMENTED_LIMIT for a deletion after the confirming read. |
+| Owner / boundary | Antigravity, as a standalone PR; not #914 (per handoff it does not touch these files). Changes: `apps/web/src/lib/session.ts` (`importKeystore`, `install`, `Origin`), `apps/web/src/lib/keyVault.ts` (`unlockEncryptedVault`), `apps/web/src/views/SellerKeys.tsx` (success message only). Out of scope: INV-C06 (`session.ts:192`), Web Locks, cross-tab broadcast, `loadedKeysRecoverable`. |
+| Affected source | `keyVault.ts:351,361`; `session.ts:303,578-595`; consumers of the summary: `SellerKeys.tsx:39`, `BackupPanel.tsx:41`, `AppShell.tsx:82,219` |
 
-<!-- P4 -->
+**Coordinator verification (all confirmed at current head):** unconditional `vaultStored: vault !== undefined` in `install` (`session.ts:301-304`); single pre-scrypt `store.get()` and no re-read (`keyVault.ts:351,361`); decrypt then revision check, no storage confirmation (`session.ts:578-595`); value-equality recoverability predicate (`keyVault.ts:392-399`); `BackupGate` passes children when `backup.verified` (`SellerKeys.tsx:39`) and gates invoice creation (`AppShell.tsx:80-82`); `beforeunload` still warns when no external copy exists (`AppShell.tsx:350-356`). The handoff's "status badges only" framing is too narrow: the stale flag also opens `BackupGate`.
+
+### Requirement and counterexample check
+- Audit 24, L1-01 (`docs/audits/24-ai-assisted-security-audit-2026-10-28.md:65`): "The idle lock wipes keys only when a copy survives, otherwise it keeps them under a visible no-backup banner, and creating an invoice or publishing the meta-address waits for a backup."
+- L1-02 (same file, `:68`): "The vault record is now bound to the session, and keystore export, a new vault save and deleting the loaded identity's vault all need its passphrase."
+- GP-PAGES-02 (`session.ts:76-78`): `verified` means the copy is "proven".
+- The counterexample is real: see Root cause.
+- The handoff understates the reach. `verified` is not only a badge: `BackupGate` returns its children when `backup.verified` (`SellerKeys.tsx:39`), and it gates CreateInvoice (`AppShell.tsx:82`), the meta-address (`SellerKeys.tsx:604`), Registry and Policy. Those paths never re-read IndexedDB, so the stale value lasts until a destructive action or the idle lock.
+- The five destructive sites do re-read first: `SellerKeys.tsx:394-401` and `:434-439`, `AppShell.tsx:229`, `StealthExportRecovery.tsx:158,177`, `merchantTemplate.ts:71,84`.
+
+### Root cause
+`install` sets `vaultStored: vault !== undefined` unconditionally (`session.ts:303`), from a ciphertext read before scrypt (`keyVault.ts:351`), the longest await in the flow, and never confirms it. Storage changes do not bump `sessionRevision`.
+
+### Minimized failing trace
+1. Tab 1: `unlockEncryptedVault` reads ciphertext C, then awaits `decryptKeystore` (`session.ts:583`).
+2. Tab 2: `store.delete(C)`, or delete then `putIfEmpty(C')` for another key set.
+3. Tab 1: revision unchanged (`session.ts:590`), so `install({from:'vault', record:C})` sets `vaultStored:true` and `verified:true`.
+4. Tab 1: BackupPanel shows Done; `BackupGate` opens.
+
+### Required invariant
+- **SI-P3-a**: `vaultStored` becomes true only from (i) a committed write by this session (`keyVault.ts:338`), (ii) a passphrase-proven match (`keyVault.ts:375`), or (iii) a `store.get()` that resolved after decryption and equals the installed record by exact string value.
+- **SI-P3-b**: no observer sees `verified:true` for vault-origin keys before (iii). The transient must fail closed.
+- **SI-P3-c**: if the record is absent, different or unreadable at (iii), the keys are still installed. Result: `backedUp:false`, `verified:false`, `vaultStepUp:true`, `sessionVaultRecord() === C`.
+- **SI-P3-d**: abort, expiry and revision checks stay after the last await before `install`.
+
+### Alternatives considered
+| Option | Safety | Liveness/UX | Privacy/metadata | Complexity | Verdict |
+|---|---|---|---|---|---|
+| A. Handoff: after `importKeystore`, `store.get()`, then `forgetSessionVaultCopy` on mismatch | Stale `true` is published by `emit()` (`session.ts:304`) for the length of the read; must also forget on a read error | Done can flicker; gate opens for milliseconds | None | 4 lines, `keyVault.ts` only | Acceptable minimum; violates SI-P3-b |
+| B. Install with `vaultStored:false`, then `armSessionVault(..., {stored:true})` after the re-read | Fail closed | An idle suspension in the window bumps the revision (`session.ts:156`); the guard throws and the keys stay unsaved though the vault exists, with no self-heal | None | Medium | Reject |
+| **C. Confirm inside `importKeystore`, after decrypt and before the existing checks and `install`** | One atomic install with the right flag; no transient either way | No flicker; one extra IDB read | None | About 10 lines in 2 files | **Chosen** |
+| D. Reject when the vault vanished | Discards what may be the only remaining copy of the keys | Destroys funds access | None | Low | Reject (Q2) |
+
+### Repair specification
+`session.ts`:
+```ts
+type Origin = ... | { from: 'vault'; record: string; stored: boolean };
+// install(), line 303: vaultStored: origin.from === 'vault' && origin.stored
+export async function importKeystore(text, passphrase, signal?, from = 'file',
+    vaultStillStored?: () => Promise<boolean>) {
+  ...
+  const secrets = await decryptKeystore(text, passphrase);
+  try {
+    // First statement in the existing try, so `finally` still zeroizes.
+    const stored = from === 'vault' && vaultStillStored !== undefined
+      ? await vaultStillStored().catch(() => false) : false;
+    assertOpen(); checkSessionExpiry();          // existing, unchanged
+    if (sessionRevision !== revision) throw ...; // existing, unchanged
+    ...
+    return install(..., from === 'vault'
+      ? { from: 'vault', record: text, stored } : { from: 'import' });
+```
+- Omitted callback means `stored:false`; `keyVault.ts:361` is the only `'vault'` caller in `apps/web/src`, tests included.
+
+`keyVault.ts:361`:
+```ts
+return importKeystore(ciphertext, passphrase, signal, 'vault',
+  async () => (await store.get()) === ciphertext);
+```
+- `===` on strings is value equality, the predicate `loadedKeysRecoverable` uses (`keyVault.ts:397`); `get` returns the stored string unchanged (`keyVault.ts:104-123`).
+- Replaced vault (Q1): C' is not C, so `stored:false`. The keys from C have no copy in this browser, so `verified:false` is correct. The step-up stays bound to C, whose passphrase the user just typed.
+- Q2: resolve with `SessionPublic`; never reject after a successful decrypt.
+- `SellerKeys.tsx:417-420`: after `ownCompletion`, if `getSessionBackup()?.verified !== true`, call `refreshVault()` and show a warning in place of `sellerKeys.vaultUnlocked`. Wording: keys loaded; the saved vault is no longer in this browser; save again or download and verify a keystore before closing. Needs a new catalog key; the catalog was not opened. Without it the global banner still appears (`AppShell.tsx:463-468`).
+- Recovery: with an empty store `saveEncryptedVault` asks for the step-up passphrase the user knows (`keyVault.ts:325-328`).
+
+### Ordering and atomicity guarantees
+- Order: read C, decrypt, confirm read, then synchronous checks and `install` with no await between.
+- Residual: a deletion committed after the confirming read. The code already documents this tab-local staleness (`session.ts:65-66`, `AppShell.tsx:345-347`); the destructive paths re-read.
+- Decrypted secrets live one IDB read longer, outside `asyncSecretCopies` as today (`session.ts:563-569`); a suspension then fails the revision check and `finally` zeroizes.
+- Q3: a Web Lock held across scrypt only delays Tab 2; deletion after release, site-data clearing and eviction bypass it, so the re-read is needed regardless. `IndexedDbKeyVaultStore` is self-contained in `keyVault.ts:48-140`, so #914's `appLock.ts`/`idbStore.ts` do not move the fix (#914 content unverified here).
+
+### Regression tests
+`apps/web/src/lib/keyVault.test.ts`, with a deferred store:
+1. "unlock: vault deleted during scrypt installs keys as unsaved with step-up armed". After `await unlockP`: `verified === false`, `backedUp === false`, `vaultStepUp === true`, `sessionVaultRecord() === saved`, `getSessionPublic()` defined.
+2. "unlock: vault replaced during scrypt". The store holds C' for other keys; same assertions.
+3. "unlock: confirming read rejects". Resolves; `verified === false`.
+4. "unlock: record unchanged". `verified === true`, and a backup listener never observes `verified === false` for the new keys.
+5. "unlock: session cleared during confirming read". Rejects with `sellerKeysChangedWhileTheKeystoreWasUnlockingTryAgain`; nothing is installed.
+6. `session.test.ts`: `importKeystore(text, pass, undefined, 'vault')` without a callback gives `verified === false`, `vaultStepUp === true`.
+
+Probe flip in `interleavings.test.ts`, INV-C07: change `expect(getSessionBackup()?.verified).toBe(true)` after `await unlockP` to `.toBe(false)`, and add `expect(getSessionBackup()?.vaultStepUp).toBe(true)` on the next line. The later three assertions stay. Rename the test to `[FIXED]`.
+
+### Mutation controls
+- `stored` hard-coded `true` (current main) → 1, 2, 3, 6, probe.
+- `.catch(() => false)` → `true` → 3.
+- Callback tests `!== undefined` → 2.
+- Confirm read moved after the revision check → 5.
+- `vaultRecord` dropped when not stored → 1.
+- Reject on mismatch → 1.
+
+Negative controls on current main: 1, 2, 3 and 6 fail.
+
+### Integration tests
+`SellerKeys.test.tsx`: unlock with a store whose record disappears after the first `get`. Assert the warning, the backup banner, and that `BackupGate` children are not rendered. No e2e: the race is not deterministic in Playwright.
+
+### Remaining risks and assumptions
+- Deletion after the confirming read stays a documented limit.
+- Assumes the probe harness serves the second `get()` ungated.
+- The new string is a user-facing claim; it needs the wording review.
+
+
+## FABLE-P4 — Bound receipt uses seller wall clock, not payment block time (`FABLE-INV-03` / `INV-C01`)
+| Field | Value |
+|---|---|
+| Severity | Medium — no funds at risk. An on-time payment scanned after `expiresAt` can never get a bound receipt; in the lean profile no receipt at all (`ReceiptPanel.tsx:181`). The same check does nothing to stop a payment older than the invoice from being bound to it. |
+| Decision | FIX_BEFORE_BETA for the block-time window. POLICY_CLARIFICATION_NEEDED for late-accepted payments; ship the refusal meanwhile. |
+| Owner / boundary | C10 receipt owner (#898/#900) or Antigravity as a standalone PR. Changes: `apps/web/src/lib/receipts.ts`, `apps/web/src/components/ReceiptPanel.tsx` (2 call sites), receipt tests, catalog keys. Out of scope: receipt schema v1, `reconciliation-portable.ts`, `Scan.tsx`. |
+| Affected source | `receipts.ts:90,95`; `ReceiptPanel.tsx:161,192`; `packages/invoice-schema/src/expiry.ts:32` |
+
+**Coordinator verification (all confirmed at current head):** wall-clock expiry inside the binding (`receipts.ts:90,95`); ADR-0026 window `[createdAt - 5 min, expiresAt)` by canonical block time, late acceptance is "a local association" (`ADR-0026-…:58-59,226-233`); receipt v1 payload has no time or late field (`packages/invoice-schema/src/receipts.ts:64`); router metadata has no invoice reference (`core-crypto/src/metadata.ts:18-25`); `createdAt` is `invoice.quote.timestamp` in seconds and the vault lower bound is `blockTimestamp*1000 >= createdAt*1000 - MATCH_CLOCK_SKEW_MS` (`reconciliation-portable.ts:279,302,323,352`); header re-check exists only inside `lateReview.verify` (`Scan.tsx:398-418`), not for matches handed to `ReceiptPanel` (`Scan.tsx:675-676`).
+
+### Requirement and counterexample check
+- ADR-0026 (`docs/adr/ADR-0026-local-reconciliation-and-receipt-archive.md:58-59`): "The exact window is `[createdAt - 5 min, expiresAt)`, measured by canonical block timestamp. Late scans can still match when their verified payment block is before expiry."
+- `:226`: "A transfer is late when the canonical block timestamp is at or after `expiresAt`."
+- `:230-233`: a late transfer "can be accepted explicitly ... The decision establishes a local association." Receipts for late transfers are not mentioned.
+- `receiptBindingForInvoice` contradicts this: `invoiceExpired` is `nowSeconds >= invoice.expiresAt` (`expiry.ts:32`) with `nowSeconds` from `Date.now()` (`ReceiptPanel.tsx:161,192`).
+- Doc drift: `docs/user/reconciliation-and-receipts.md:17` still says "Matching uses observation time, not block time"; code uses block time (`reconciliation-portable.ts:392-395`).
+
+### Root cause
+The binding asks whether the invoice is payable now; the approved question is whether the payment landed inside the invoice window. It also runs at validation and at signing, so an invoice validated just before expiry fails at signing.
+
+### Minimized failing trace
+1. Fixed-token invoice with `expiresAt = E`.
+2. Router payment is final at block time `E - 60`.
+3. Seller scans at `E + 120`; `proposeInvoiceMatch` returns `exact`.
+4. `receiptBindingForInvoice(..., E + 120)` throws `receipt.validation.invoiceExpired`.
+
+Inverse, accepted today: a payment 7 days before `createdAt` with the same seller, chain, asset and net binds to a new invoice while `now < E`.
+
+### Required invariant
+- **SI-P4-a**: a bound receipt requires `createdAt - 300 <= blockTimestamp < expiresAt`. `blockTimestamp` is `match.announcement.blockTimestamp`; `createdAt` is `invoice.quote.timestamp`, the mapping at `reconciliation-portable.ts:323`. The skew is the 5 minutes of `MATCH_CLOCK_SKEW_MS` (`:279`).
+- **SI-P4-b**: an absent or malformed `blockTimestamp` refuses. It never falls back to wall clock.
+- **SI-P4-c**: `blockTimestamp >= expiresAt` refuses, regardless of `lateAcceptedAt`, until the owner decides.
+- **SI-P4-d**: the result is the same at validation and at signing; no wall-clock input.
+- **SI-P4-e**: all other checks at `receipts.ts:92-103` unchanged.
+
+### Alternatives considered
+| Option | Safety | Liveness/UX | Privacy/metadata | Complexity | Verdict |
+|---|---|---|---|---|---|
+| Upper bound only (`blockTimestamp < expiresAt`) | Admits payments older than the invoice once the wall-clock side effect is gone | Good | None | Low | Reject as incomplete |
+| **Full ADR-0026 window, fail closed on missing time** | Matches the approved model | On-time payments bind at any later scan | No new RPC call, no new signed field | Low | **Chosen** |
+| Re-verify headers in the receipt path (`Scan.tsx:411-417`) | Stronger against a lying primary | Async, new RPC calls | Extra provider metadata | Medium | Defer (Q1) |
+| `lateAccepted` opt-in parameter | The receipt cannot express lateness; the vault link is not an input to binding | — | — | Medium | POLICY_CLARIFICATION_NEEDED |
+
+### Repair specification
+`receipts.ts:90`: drop `nowSeconds` from the signature and replace line 95 with a check placed after the `completePayment` check at line 96.
+```ts
+const ts = match.announcement.blockTimestamp;
+if (ts === undefined || !/^(0|[1-9][0-9]{0,15})$/.test(ts))
+  throw new LocalizedTypeError({ key: 'receipt.validation.paymentTimeUnavailable' });
+const paidAt = BigInt(ts);
+if (paidAt >= BigInt(invoice.expiresAt))
+  throw new LocalizedTypeError({ key: 'receipt.validation.paidAfterExpiry' });
+if (paidAt < BigInt(invoice.quote.timestamp) - 300n)
+  throw new LocalizedTypeError({ key: 'receipt.validation.paidBeforeInvoice' });
+```
+- Update `ReceiptPanel.tsx:161,192` to the new arity; drop the unused `checkExpiry` import.
+- Three new catalog keys (plus `securityKeys.ts`, `i18n-use`); or reuse `invoiceExpired` for late and `completePayment` for the other two. Catalog text not opened.
+- **Q1, trust in `blockTimestamp`.** The scan fills it from the primary provider's `getBlock`, after checking that block's hash equals the log's `blockHash` (`logs.ts:455-463`). It is cross-checked against a secondary header only when a secondary is configured (`scanVerify.ts:155-161`). The header re-read at `Scan.tsx:404-417` is inside `lateReview.verify` only; it does not run for matches given to `ReceiptPanel` (`Scan.tsx:675-676`). The handoff overstates this.
+- A lying single provider could back-date a late payment into a bound receipt, or forward-date one to deny it. That provider already decides whether the payment is `verified`, so no new trust class. The receipt carries no payment time, so it asserts nothing false about time. Acceptable for beta as a stated assumption.
+- **Q2.** Receipt v1 has exactly `amountMinorUnits, asset, chainId, invoiceDigest, issuedAt, signerPublicKey, stealthAddress, txHash, version` (`packages/invoice-schema/src/receipts.ts:64`). It has no late marker, and ADR-0026 scopes late acceptance to "a local association". POLICY_CLARIFICATION_NEEDED.
+  - Default: SI-P4-c. Non-lean sellers keep the unbound typed-digest receipt (`ReceiptPanel.tsx:300`).
+  - Owner question: "May a seller issue an invoice-bound signed receipt for a payment at or after invoice expiry once it is late-accepted in the reconciliation vault? If yes, must the receipt carry a signed late marker (schema v2), or is an unmarked v1 receipt acceptable?"
+- **Q3.** The wall-clock check does refuse every late payment (`now >= blockTimestamp >= expiresAt` on a sane clock). SI-P4-c preserves that. It protects nothing else.
+
+### One-payment-many-receipts check
+Possible today, and after this fix for invoices with overlapping windows.
+- The binding compares the payment only to invoice terms and the seller's meta-address (`receipts.ts:92-103`); it takes no vault input (`:90`), so the reconciliation link is not consulted.
+- Router metadata is `viewTag, kind, token, netAmount` (`packages/core-crypto/src/metadata.ts:18-25`). ADR-0026 `:224`: "The invoice reference is absent from the chain."
+- `ReceiptPanel` blocks a second signature only by component state (`:311`), which loading another invoice clears (`:146`).
+- The only dedupe is in the opt-in archive, keyed by signer, tx, stealth address and asset (`reconciliation-portable.ts:431-435`).
+- SI-P4-a narrows it (an invoice created over 5 minutes after the payment cannot bind). Full prevention needs a durable issuance record or the vault link as input: a separate finding for the C10 owner.
+
+Reorg: not surfaced. `ReceiptPanel.tsx` has no reorg or invalidation handling, and the vault's invalidation code never references `receipts`; `docs/user/reconciliation-and-receipts.md:73` says receipts are kept. Mitigation: `verified` requires finality depth (`scanClient.ts:44`).
+
+### Ordering and atomicity guarantees
+Pure and synchronous over `(parsed, match, keys)`. Validation and signing agree unless `match` changes, which `boundInvoice.identity` guards (`ReceiptPanel.tsx:184`).
+
+### Regression tests
+`apps/web/src/lib/receipts.test.ts`, with `m(ts)` = the fixture match with `announcement.blockTimestamp` replaced:
+1. "binds on-time payment regardless of wall clock": `m(String(E - 60))` returns a binding, with `vi.setSystemTime((E + 86_400) * 1000)`.
+2. "refuses block time at expiry": `m(String(E))` throws `paidAfterExpiry`. `m(String(E - 1))` binds.
+3. "refuses missing or malformed block time": `undefined`, `''`, `'0x10'`, `'-1'` and `'1e9'` throw `paymentTimeUnavailable`.
+4. "refuses payment older than the invoice": `m(String(createdAt - 301))` throws `paidBeforeInvoice`. `m(String(createdAt - 300))` binds.
+5. `ReceiptPanel.test.tsx`: validate, advance the fake clock past `E`, sign; the receipt is created.
+
+Probe flip, INV-C01. The fixture match carries no `blockTimestamp` (`harness/fixtures.ts` sets none), so build `const onTime = { ...fixture.match, announcement: { ...fixture.match.announcement, blockTimestamp: String(inv.expiresAt - 60) } }`.
+- Replace the `.toThrow(/expired/i)` block with `expect(receiptBindingForInvoice(fixture.parsed, onTime, pub.signerPublicKey, s.keys).amountMinorUnits).toBe(fixture.expectedNet.toString())`.
+- Replace the final success call with a late match (`String(inv.expiresAt)`) in `expect(...).toThrow()`.
+- Add the same `toThrow()` for unmodified `fixture.match` (missing time).
+
+### Mutation controls
+- Restore wall-clock check → 1, 5, probe.
+- `>=` → `>` at expiry → 2.
+- Missing time passes → 3, probe.
+- Lower bound removed, or skew 0/3600 → 4.
+- No regex before `BigInt` → 3.
+
+Negative controls on current main: 1, 3, 4 and 5 fail.
+
+### Integration tests
+In `interleavings.test.ts`: for one observation, `exact` from `proposeInvoiceMatch` implies the binding succeeds; `late-observation` or `missing-block-time` implies it throws. Whether `erc20Reconcile.anvil.test.ts` calls this function is unverified.
+
+### Remaining risks and assumptions
+- With a single provider, block time is only as trustworthy as the payment evidence.
+- Late-accepted payments get no bound receipt until the owner answers.
+- `invoice.quote.timestamp` is assumed present on fixed-token invoices (inferred from `reconciliation-portable.ts:323`; schema not opened).
+- Correct the stale user doc line in the same PR.
+
+**Coordinator additions.**
+- Single source of truth for the window: compute the lower bound with the exported `MATCH_CLOCK_SKEW_MS` using the same expression as `reconciliation-portable.ts:352` (or export one `paymentInsideInvoiceWindow(invoice, blockTimestamp)` from ux-vault and call it from both). Add an agreement test: for `blockTimestamp` ∈ {`createdAt-301`, `createdAt-300`, `expiresAt-1`, `expiresAt`, absent}, `proposeInvoiceMatch` returns `exact` exactly when `receiptBindingForInvoice` succeeds.
+- **P4-B, one payment bound to several invoices (new, routed to C10 owner #898/#900; Medium; `FIX_BEFORE_BETA` for the available-evidence check, `POLICY_CLARIFICATION_NEEDED` for a new durable index).** The archive already defines one authoritative receipt per transfer (`reconciliation-portable.ts:429-435`: receipts that differ only in invoice for one transfer "would be conflicting authoritative receipts"), but signing never consults it, and `ReceiptPanel` only blocks a second signature through component state that loading another invoice clears (`ReceiptPanel.tsx:144-147,309-312`). Required invariant SI-P4-f: a signer issues at most one invoice-bound receipt per `(txHash, stealthAddress, asset)`. Repair: before `createReceipt` signs, refuse when (i) the unlocked reconciliation vault links this observation to a different invoice digest, or (ii) the receipt archive (when enabled) holds a receipt with the same `receiptPayment` key and a different invoice digest. When neither store is available the panel must say that a second receipt for the same payment cannot be detected; whether to add a new durable issuance index for that case is an owner decision (it persists payment-to-invoice metadata locally, a retention question). Tests: two same-term invoices, one payment, vault link to invoice A ⇒ binding for B refused; archive holds A's receipt ⇒ B refused; mutation: drop either check ⇒ the matching test fails.
+- Reorg after issuance: no surface today (agent finding, consistent with MR-10). Not a beta blocker because `verified` already requires finality depth; record as a remaining risk for C10.
+
 
 <!-- P5 -->
 
