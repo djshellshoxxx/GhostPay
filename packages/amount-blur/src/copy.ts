@@ -1,3 +1,5 @@
+import { fail } from './errors.js';
+
 /** Fixed UI copy keys (AB-H1, AB-H2). Strings are normative; do not paraphrase into stronger claims. */
 export const ABCopy = Object.freeze({
   AB_NOT_ANONYMOUS: 'This does not make you anonymous. See what it does not hide.',
@@ -25,7 +27,7 @@ export const AB_NOT_PROTECTED: readonly string[] = Object.freeze([
 ]);
 
 const FORBIDDEN = ['anonymous', 'untraceable', 'hidden', 'private'] as const;
-const NEGATION = /\b(?:not|no|never|nothing|cannot|without)\b[^.]{0,24}$/i;
+const NEGATION = /\b(?:not|no|never|nothing|cannot|without)\b[^.!?\n]{0,24}$/i;
 
 /**
  * Lint for AB-H2: returns each forbidden word used as a property of blurred payments.
@@ -36,6 +38,7 @@ const NEGATION = /\b(?:not|no|never|nothing|cannot|without)\b[^.]{0,24}$/i;
  * @returns Offending words (empty when clean).
  */
 export function findForbiddenWords(text: string): string[] {
+  if (typeof text !== 'string') fail('INVALID_INPUT', 'text must be a string');
   const bad: string[] = [];
   for (const w of FORBIDDEN) {
     const re = new RegExp(`\\b${w}\\b`, 'gi');

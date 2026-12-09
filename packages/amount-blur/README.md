@@ -40,7 +40,7 @@ The same text is exported as `AB_NOT_PROTECTED`.
 
 - Research figures (Umbra heuristics 48.5 % etc., Wang et al. 52 %/109 %) are carried from `docs/remote/anonymization-research.md`, not re-read; the package uses none of them in output.
 - The crowd formula (research 10.2) is a derived estimate, not validated on any testnet. Event rates are never defaulted.
-- No contract-level (anvil) or live-testnet run was done; fee maths comes from `@ghostpay/chain-adapters` and is checked against its 399/400 vectors only.
+- Deterministic local differential tests (`src/router.differential.test.ts`, verifying `@ghostpay/chain-adapters` exact fee functions, calldata round-trips, and `GhostPayRouter.sol` constants) and a 12,000-case seeded fuzz suite (`src/amount-blur.fuzz.test.ts`, seed `0x51a7b209`) ran and passed locally. Contract-level Anvil differential and multi-part execution tests (`src/router.anvil.integration.test.ts`) require `anvil` + `packages/contracts/out` (`REQUIRE_ANVIL=1`); they were NOT executed locally (skipped cleanly due to absent `anvil`/artifacts) and no live-testnet run was performed.
 - Scan.tsx behaviour (spec Q3) not checked here.
 
 See `DEVIATIONS.md` for differences from the spec.

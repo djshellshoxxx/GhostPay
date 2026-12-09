@@ -1,5 +1,5 @@
 import { routerFee, routerSplit, type RouterSplit } from '@ghostpay/chain-adapters';
-import { fail } from './errors.js';
+import { fail, guardRead, readProp, requireObject } from './errors.js';
 import type { PlannedPart } from './types.js';
 
 /** Hard maximum number of parts. */
@@ -42,6 +42,25 @@ export interface Totals {
   readonly netTotal: bigint;
 }
 
+function snapshotSplits(parts: readonly RouterSplit[]): RouterSplit[] {
+  if (!Array.isArray(parts)) fail('INVALID_INPUT', 'parts must be an array');
+  return guardRead(() => {
+    const out: RouterSplit[] = [];
+    for (let i = 0; i < parts.length; i += 1) {
+      if (!Object.hasOwn(parts, i)) fail('INVALID_INPUT', 'part missing');
+      const obj = requireObject(parts[i], 'part');
+      const gross = readProp(obj, 'gross');
+      const fee = readProp(obj, 'fee');
+      const net = readProp(obj, 'net');
+      if (typeof gross !== 'bigint' || gross < 0n || typeof fee !== 'bigint' || fee < 0n || typeof net !== 'bigint' || net < 0n) {
+        fail('INVALID_INPUT', 'part amounts invalid');
+      }
+      out.push({ gross, fee, net });
+    }
+    return out;
+  });
+}
+
 /**
  * Sums parts.
  *
@@ -49,10 +68,11 @@ export interface Totals {
  * @returns Totals.
  */
 export function totalsOf(parts: readonly RouterSplit[]): Totals {
+  const snap = snapshotSplits(parts);
   let grossTotal = 0n;
   let feeTotal = 0n;
   let netTotal = 0n;
-  for (const p of parts) {
+  for (const p of snap) {
     grossTotal += p.gross;
     feeTotal += p.fee;
     netTotal += p.net;
@@ -68,6 +88,7 @@ export function totalsOf(parts: readonly RouterSplit[]): Totals {
  * @returns Fee delta in base units.
  */
 export function feeDelta(grossTotal: bigint, feeTotal: bigint): bigint {
+  if (typeof feeTotal !== 'bigint' || feeTotal < 0n) fail('INVALID_INPUT', 'fee total invalid');
   try {
     return routerFee(grossTotal) - feeTotal;
   } catch {
@@ -90,16 +111,20 @@ export function assertPlanInvariants(
   snapSlackGross: bigint,
   minPartBase: bigint,
 ): void {
-  const k = BigInt(parts.length);
-  if (parts.length < 2 || parts.length > HARD_MAX_PARTS) fail('INVALID_INPUT', 'part count out of range');
+  const snap = snapshotSplits(parts);
+  const k = BigInt(snap.length);
+  if (snap.length < 2 || snap.length > HARD_MAX_PARTS) fail('INVALID_INPUT', 'part count out of range');
+  if (typeof invoiceNet !== 'bigint' || invoiceNet < 1n) fail('INVALID_INPUT', 'invoiceNet must be positive');
+  if (typeof snapSlackGross !== 'bigint' || snapSlackGross < 0n) fail('INVALID_INPUT', 'snapSlackGross invalid');
+  if (typeof minPartBase !== 'bigint') fail('INVALID_INPUT', 'minPartBase invalid');
   if (minPartBase < ABS_MIN_PART_BASE) fail('PART_BELOW_FLOOR', 'minPartBase below 400');
-  for (const p of parts) {
+  for (const p of snap) {
     const s = splitPart(p.gross);
     if (p.gross < minPartBase || p.fee !== s.fee || p.net !== s.net || p.fee + p.net !== p.gross) {
       fail('INVALID_INPUT', 'part violates fee or floor invariant');
     }
   }
-  const t = totalsOf(parts);
+  const t = totalsOf(snap);
   if (t.netTotal < invoiceNet) fail('INVALID_INPUT', 'seller would receive less than the invoice net');
   if (t.netTotal - invoiceNet > k + snapSlackGross) fail('INVALID_INPUT', 'overpay above bound');
   const d = feeDelta(t.grossTotal, t.feeTotal);
@@ -113,10 +138,26 @@ export function assertPlanInvariants(
  * @returns Index into `parts`.
  */
 export function pickBufferPart(parts: readonly PlannedPart[]): number {
-  if (parts.length === 0) fail('INVALID_INPUT', 'no parts');
+  if (!Array.isArray(parts) || parts.length === 0) fail('INVALID_INPUT', 'no parts');
+  const grosses = guardRead(() => {
+    const out: bigint[] = [];
+    for (let i = 0; i < parts.length; i += 1) {
+      if (!Object.hasOwn(parts, i)) fail('INVALID_INPUT', 'part missing');
+      const obj = requireObject(parts[i], 'part');
+      const gross = readProp(obj, 'gross');
+      if (typeof gross !== 'bigint' || gross < 0n) fail('INVALID_INPUT', 'part gross invalid');
+      out.push(gross);
+    }
+    return out;
+  });
   let best = 0;
-  for (let i = 1; i < parts.length; i += 1) {
-    if ((parts[i] as PlannedPart).gross > (parts[best] as PlannedPart).gross) best = i;
+  let bestGross = grosses[0] as bigint;
+  for (let i = 1; i < grosses.length; i += 1) {
+    const g = grosses[i] as bigint;
+    if (g > bestGross) {
+      best = i;
+      bestGross = g;
+    }
   }
   return best;
 }

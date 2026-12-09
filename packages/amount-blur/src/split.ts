@@ -1,5 +1,5 @@
-import { grossForNet } from '@ghostpay/chain-adapters';
-import { assertTestnetChain, fail, requireInt } from './errors.js';
+import { MAX_ROUTER_GROSS, grossForNet } from '@ghostpay/chain-adapters';
+import { assertTestnetChain, fail, guardRead, readProp, requireInt, requireObject } from './errors.js';
 import {
   ABS_MIN_PART_BASE,
   HARD_MAX_PARTS,
@@ -8,7 +8,7 @@ import {
   splitPart,
   totalsOf,
 } from './fees.js';
-import { denominationSet, gridFor, snapUp } from './grid.js';
+import { denominationSet, gridFor, type Grid } from './grid.js';
 import { randomBelow, shuffle, type RandomSource } from './random.js';
 import { planSchedule } from './schedule.js';
 import type { PlannedPart, SplitPlan } from './types.js';
@@ -40,6 +40,24 @@ export interface PlanOptions {
   readonly random: RandomSource;
 }
 
+interface ValidatedPlanOptions {
+  readonly mode: 'split' | 'denom';
+  readonly chainId: number;
+  readonly decimals: number;
+  readonly invoiceNet: bigint;
+  readonly kMin: number;
+  readonly kMax: number;
+  readonly minPartBase: bigint;
+  readonly gapMinSec: number;
+  readonly gapMaxSec: number;
+  readonly horizonSec: number;
+  readonly expiresInSec: number;
+  readonly deadlineMarginSec: number;
+  readonly firstOffsetSec: number;
+  readonly roundMaxBps: number;
+  readonly random: RandomSource;
+}
+
 const MAX_WORK = 64;
 const ADDRESS_RE = /^0x[0-9a-fA-F]{40}$/;
 const COMPRESSED_KEY_RE = /^0x0[23][0-9a-fA-F]{64}$/;
@@ -48,6 +66,16 @@ const MAX_SEC = 30 * 24 * 3600;
 interface Draft {
   readonly parts: readonly { readonly gross: bigint; readonly isRemainder: boolean }[];
   readonly slack: bigint;
+}
+
+function snapWithinBudget(x: bigint, grid: Grid, maxIncrease: bigint): bigint {
+  if (maxIncrease <= 0n) return x;
+  for (let i = grid.stepsBase.length - 1; i >= 0; i -= 1) {
+    const s = grid.stepsBase[i] as bigint;
+    const v = ((x + s - 1n) / s) * s;
+    if (v - x <= maxIncrease && v <= MAX_ROUTER_GROSS) return v;
+  }
+  return x;
 }
 
 function randomComposition(random: RandomSource, total: bigint, k: number, min: bigint): bigint[] {
@@ -64,13 +92,17 @@ function randomComposition(random: RandomSource, total: bigint, k: number, min: 
   return out;
 }
 
-function freeDraft(o: PlanOptions, G: bigint, k: number): Draft {
+function freeDraft(o: ValidatedPlanOptions, G: bigint, k: number): Draft {
   const grid = gridFor(o.decimals);
+  const maxTotalSlack = MAX_ROUTER_GROSS - G;
   let slack = 0n;
   const parts = randomComposition(o.random, G, k, o.minPartBase).map((g) => {
-    const s = snapUp(g, grid, o.roundMaxBps, o.chainId);
-    slack += s.value - g;
-    return { gross: s.value, isRemainder: false };
+    const partCap = (g * BigInt(o.roundMaxBps)) / 10_000n;
+    const remBudget = maxTotalSlack - slack;
+    const budget = partCap < remBudget ? partCap : remBudget;
+    const val = snapWithinBudget(g, grid, budget);
+    slack += val - g;
+    return { gross: val, isRemainder: false };
   });
   return { parts, slack };
 }
@@ -83,13 +115,15 @@ function splitOptions(s: bigint, allowed: ReadonlySet<bigint>): bigint[] | undef
   return undefined;
 }
 
-function denomDraft(o: PlanOptions, G: bigint, k: number): Draft | undefined {
+function denomDraft(o: ValidatedPlanOptions, G: bigint, k: number): Draft | undefined {
   const grid = gridFor(o.decimals);
   const allowed = denominationSet(o.decimals).stepsBase.filter((s) => s >= o.minPartBase);
   if (allowed.length === 0) return undefined;
   const allowedSet = new Set(allowed);
   const roundUp = (x: bigint): bigint | undefined => allowed.find((s) => s >= x);
-  const cap = (G * BigInt(o.roundMaxBps)) / 10_000n;
+  const rawCap = (G * BigInt(o.roundMaxBps)) / 10_000n;
+  const headroom = MAX_ROUTER_GROSS - G;
+  const cap = rawCap < headroom ? rawCap : headroom;
 
   let rem = G;
   let parts: bigint[] = [];
@@ -130,7 +164,9 @@ function denomDraft(o: PlanOptions, G: bigint, k: number): Draft | undefined {
   }
 
   while (parts.length < k) {
-    const order = parts.map((p, i) => i).sort((a, b) => ((parts[b] as bigint) > (parts[a] as bigint) ? 1 : -1));
+    const order = parts
+      .map((_p, i) => i)
+      .sort((a, b) => ((parts[b] as bigint) > (parts[a] as bigint) ? 1 : (parts[b] as bigint) < (parts[a] as bigint) ? -1 : 0));
     let done = false;
     for (const wantTwo of [true, false]) {
       for (const i of order) {
@@ -146,61 +182,85 @@ function denomDraft(o: PlanOptions, G: bigint, k: number): Draft | undefined {
     if (!done) return undefined;
   }
 
+  if (slack > cap) return undefined;
   const out = parts.map((gross) => ({ gross, isRemainder: false }));
   if (rem > 0n) {
     let li = 0;
     for (let i = 1; i < out.length; i += 1) if ((out[i] as { gross: bigint }).gross > (out[li] as { gross: bigint }).gross) li = i;
     const x = (out[li] as { gross: bigint }).gross + rem;
-    const s = snapUp(x, grid, o.roundMaxBps, o.chainId);
-    slack += s.value - x;
-    out[li] = { gross: s.value, isRemainder: true };
+    const partCap = (x * BigInt(o.roundMaxBps)) / 10_000n;
+    const remainingSlack = cap - slack;
+    const budget = remainingSlack < partCap ? remainingSlack : partCap;
+    const snapped = snapWithinBudget(x, grid, budget);
+    slack += snapped - x;
+    out[li] = { gross: snapped, isRemainder: true };
   }
   if (slack > cap) return undefined;
   return { parts: out, slack };
 }
 
-/** Reads each option once (GP-AMTSHAPE D1: stale or mutated caller input). */
-function snapshotOptions(i: PlanOptions): PlanOptions {
-  if (typeof i !== 'object' || i === null) fail('INVALID_INPUT', 'options');
-  const deadlineMarginSec = i.deadlineMarginSec;
-  const firstOffsetSec = i.firstOffsetSec;
-  return Object.freeze({
-    mode: i.mode,
-    chainId: i.chainId,
-    decimals: i.decimals,
-    invoiceNet: i.invoiceNet,
-    kMin: i.kMin,
-    kMax: i.kMax,
-    minPartBase: i.minPartBase,
-    gapMinSec: i.gapMinSec,
-    gapMaxSec: i.gapMaxSec,
-    horizonSec: i.horizonSec,
-    expiresInSec: i.expiresInSec,
-    roundMaxBps: i.roundMaxBps,
-    random: i.random,
-    ...(deadlineMarginSec === undefined ? {} : { deadlineMarginSec }),
-    ...(firstOffsetSec === undefined ? {} : { firstOffsetSec }),
+function snapshotAndValidate(o: PlanOptions): ValidatedPlanOptions {
+  const raw = guardRead(() => {
+    const obj = requireObject(o, 'plan options');
+    return {
+      mode: readProp(obj, 'mode'),
+      chainId: readProp(obj, 'chainId') as number,
+      decimals: readProp(obj, 'decimals'),
+      invoiceNet: readProp(obj, 'invoiceNet'),
+      kMin: readProp(obj, 'kMin'),
+      kMax: readProp(obj, 'kMax'),
+      minPartBase: readProp(obj, 'minPartBase'),
+      gapMinSec: readProp(obj, 'gapMinSec'),
+      gapMaxSec: readProp(obj, 'gapMaxSec'),
+      horizonSec: readProp(obj, 'horizonSec'),
+      expiresInSec: readProp(obj, 'expiresInSec'),
+      deadlineMarginSec: readProp(obj, 'deadlineMarginSec'),
+      firstOffsetSec: readProp(obj, 'firstOffsetSec'),
+      roundMaxBps: readProp(obj, 'roundMaxBps'),
+      random: readProp(obj, 'random') as RandomSource,
+    };
   });
-}
-
-function validate(o: PlanOptions): void {
-  if (o.mode !== 'split' && o.mode !== 'denom') fail('INVALID_INPUT', 'mode');
-  requireInt(o.decimals, 0, 36, 'decimals');
-  if (typeof o.invoiceNet !== 'bigint' || o.invoiceNet < 1n) fail('INVALID_INPUT', 'invoiceNet must be positive');
-  requireInt(o.kMin, 2, HARD_MAX_PARTS, 'kMin');
-  requireInt(o.kMax, 2, HARD_MAX_PARTS, 'kMax');
-  if (o.kMax < o.kMin) fail('INVALID_INPUT', 'kMax below kMin');
-  if (typeof o.minPartBase !== 'bigint') fail('INVALID_INPUT', 'minPartBase');
-  if (o.minPartBase < ABS_MIN_PART_BASE) fail('PART_BELOW_FLOOR', 'minPartBase must be at least 400');
-  requireInt(o.gapMinSec, 0, MAX_SEC, 'gapMinSec');
-  requireInt(o.gapMaxSec, 0, MAX_SEC, 'gapMaxSec');
-  if (o.gapMaxSec < o.gapMinSec) fail('INVALID_INPUT', 'gapMaxSec below gapMinSec');
-  if (o.gapMaxSec < 1) fail('INVALID_INPUT', 'gapMaxSec must be positive');
-  requireInt(o.horizonSec, 0, MAX_SEC, 'horizonSec');
-  requireInt(o.expiresInSec, 0, 10 * MAX_SEC, 'expiresInSec');
-  requireInt(o.roundMaxBps, 0, 500, 'roundMaxBps');
-  requireInt(o.firstOffsetSec ?? 0, 0, MAX_SEC, 'firstOffsetSec');
-  requireInt(o.deadlineMarginSec ?? 600, 0, MAX_SEC, 'deadlineMarginSec');
+  assertTestnetChain(raw.chainId);
+  if (raw.mode !== 'split' && raw.mode !== 'denom') fail('INVALID_INPUT', 'mode');
+  const decimals = requireInt(raw.decimals, 0, 36, 'decimals');
+  if (typeof raw.invoiceNet !== 'bigint' || raw.invoiceNet < 1n) fail('INVALID_INPUT', 'invoiceNet must be positive');
+  const kMin = requireInt(raw.kMin, 2, HARD_MAX_PARTS, 'kMin');
+  const kMax = requireInt(raw.kMax, 2, HARD_MAX_PARTS, 'kMax');
+  if (kMax < kMin) fail('INVALID_INPUT', 'kMax below kMin');
+  if (typeof raw.minPartBase !== 'bigint') fail('INVALID_INPUT', 'minPartBase');
+  if (raw.minPartBase < ABS_MIN_PART_BASE) fail('PART_BELOW_FLOOR', 'minPartBase must be at least 400');
+  const gapMinSec = requireInt(raw.gapMinSec, 0, MAX_SEC, 'gapMinSec');
+  const gapMaxSec = requireInt(raw.gapMaxSec, 0, MAX_SEC, 'gapMaxSec');
+  if (gapMaxSec < gapMinSec) fail('INVALID_INPUT', 'gapMaxSec below gapMinSec');
+  if (gapMaxSec < 1) fail('INVALID_INPUT', 'gapMaxSec must be positive');
+  const horizonSec = requireInt(raw.horizonSec, 0, MAX_SEC, 'horizonSec');
+  const expiresInSec = requireInt(raw.expiresInSec, 0, 10 * MAX_SEC, 'expiresInSec');
+  const roundMaxBps = requireInt(raw.roundMaxBps, 0, 500, 'roundMaxBps');
+  const firstOffsetSec = requireInt(raw.firstOffsetSec ?? 0, 0, MAX_SEC, 'firstOffsetSec');
+  if (firstOffsetSec > gapMaxSec) fail('INVALID_INPUT', 'firstOffsetSec above gapMaxSec');
+  const deadlineMarginSec = requireInt(raw.deadlineMarginSec ?? 600, 0, MAX_SEC, 'deadlineMarginSec');
+  guardRead(() => {
+    if (raw.random === null || typeof raw.random !== 'object' || typeof raw.random.getRandomValues !== 'function') {
+      fail('RANDOM_FAILED', 'random source failed');
+    }
+  }, 'RANDOM_FAILED', 'random source failed');
+  return {
+    mode: raw.mode,
+    chainId: raw.chainId,
+    decimals,
+    invoiceNet: raw.invoiceNet,
+    kMin,
+    kMax,
+    minPartBase: raw.minPartBase,
+    gapMinSec,
+    gapMaxSec,
+    horizonSec,
+    expiresInSec,
+    deadlineMarginSec,
+    firstOffsetSec,
+    roundMaxBps,
+    random: raw.random,
+  };
 }
 
 /**
@@ -212,31 +272,27 @@ function validate(o: PlanOptions): void {
  * Order and delays come only from the injected CSPRNG. Plans are not persisted and nothing is signed.
  * @security Splitting does NOT make the payer anonymous: payer, token, every part and time stay public and
  * k payments from one wallet are a recognisable fan-out (see `ABCopy`).
- * Every option is read exactly once into a frozen snapshot, so an accessor or a random source that
- * mutates the caller's object cannot change the inputs between validation and the reported figures.
- * @param input Options.
+ * @param o Options.
  * @returns Immutable plan with per-part fee, net, due and deadline offsets.
  * @throws {AmountBlurError} `INVALID_INPUT`, `PART_BELOW_FLOOR`, `HORIZON_TOO_SHORT`, `CAP_EXCEEDED`, `RANDOM_FAILED`, `CHAIN_NOT_ALLOWED`.
  */
-export function planSplit(input: PlanOptions): SplitPlan {
-  const o = snapshotOptions(input);
-  assertTestnetChain(o.chainId);
-  validate(o);
-  const marginSec = o.deadlineMarginSec ?? 600;
-  const horizonSec = Math.min(o.horizonSec, o.expiresInSec - marginSec);
+export function planSplit(o: PlanOptions): SplitPlan {
+  const cfg = snapshotAndValidate(o);
+  const marginSec = cfg.deadlineMarginSec;
+  const horizonSec = Math.min(cfg.horizonSec, cfg.expiresInSec - marginSec);
   if (horizonSec < 0) fail('HORIZON_TOO_SHORT', 'invoice expires before the first deadline');
   let G: bigint;
   try {
-    G = grossForNet(o.invoiceNet);
+    G = grossForNet(cfg.invoiceNet);
   } catch {
     return fail('INVALID_INPUT', 'invoiceNet out of router range');
   }
-  const firstMs = (o.firstOffsetSec ?? 0) * 1000;
-  const meanGap = (Math.max(1, o.gapMinSec * 1000) + o.gapMaxSec * 1000) / 2;
+  const firstMs = cfg.firstOffsetSec * 1000;
+  const meanGap = (Math.max(1, cfg.gapMinSec * 1000) + cfg.gapMaxSec * 1000) / 2;
   const sizeOk: number[] = [];
   const feasible: number[] = [];
-  for (let k = o.kMin; k <= o.kMax; k += 1) {
-    if (BigInt(k) * o.minPartBase > G) continue;
+  for (let k = cfg.kMin; k <= cfg.kMax; k += 1) {
+    if (BigInt(k) * cfg.minPartBase > G) continue;
     sizeOk.push(k);
     if (firstMs + (k - 1) * meanGap <= horizonSec * 1000) feasible.push(k);
   }
@@ -244,21 +300,21 @@ export function planSplit(input: PlanOptions): SplitPlan {
   if (feasible.length === 0) fail('HORIZON_TOO_SHORT', 'schedule does not fit before the invoice deadline');
 
   let draft: Draft | undefined;
-  for (const k of shuffle(o.random, feasible)) {
-    draft = o.mode === 'split' ? freeDraft(o, G, k) : denomDraft(o, G, k);
+  for (const k of shuffle(cfg.random, feasible)) {
+    draft = cfg.mode === 'split' ? freeDraft(cfg, G, k) : denomDraft(cfg, G, k);
     if (draft !== undefined) break;
   }
   if (draft === undefined) return fail('CAP_EXCEEDED', 'no denomination plan within the rounding cap');
 
-  const shuffled = shuffle(o.random, draft.parts);
+  const shuffled = shuffle(cfg.random, draft.parts);
   const due = planSchedule({
-    chainId: o.chainId,
+    chainId: cfg.chainId,
     k: shuffled.length,
-    gapMinSec: o.gapMinSec,
-    gapMaxSec: o.gapMaxSec,
+    gapMinSec: cfg.gapMinSec,
+    gapMaxSec: cfg.gapMaxSec,
     horizonSec,
-    ...(o.firstOffsetSec === undefined ? {} : { firstOffsetSec: o.firstOffsetSec }),
-    random: o.random,
+    firstOffsetSec: cfg.firstOffsetSec,
+    random: cfg.random,
   });
   const parts: PlannedPart[] = shuffled.map((p, index) => {
     const s = splitPart(p.gross);
@@ -273,12 +329,12 @@ export function planSplit(input: PlanOptions): SplitPlan {
       isRemainder: p.isRemainder,
     });
   });
-  assertPlanInvariants(parts, o.invoiceNet, draft.slack, o.minPartBase);
+  assertPlanInvariants(parts, cfg.invoiceNet, draft.slack, cfg.minPartBase);
   const t = totalsOf(parts);
   return Object.freeze({
     parts: Object.freeze(parts),
     ...t,
-    overpayNet: t.netTotal - o.invoiceNet,
+    overpayNet: t.netTotal - cfg.invoiceNet,
     extraGasParts: parts.length - 1,
     snapSlackGross: draft.slack,
   });
@@ -303,14 +359,43 @@ export interface PlanReview {
  * @returns Review numbers.
  */
 export function reviewPlan(plan: SplitPlan): PlanReview {
+  const snap = guardRead(() => {
+    const obj = requireObject(plan, 'plan');
+    const parts = readProp(obj, 'parts');
+    if (!Array.isArray(parts)) fail('INVALID_INPUT', 'plan parts must be an array');
+    return {
+      len: parts.length,
+      extraGasParts: readProp(obj, 'extraGasParts'),
+      grossTotal: readProp(obj, 'grossTotal'),
+      feeTotal: readProp(obj, 'feeTotal'),
+      netTotal: readProp(obj, 'netTotal'),
+      overpayNet: readProp(obj, 'overpayNet'),
+    };
+  });
+  if (snap.len < 2 || snap.len > HARD_MAX_PARTS) fail('INVALID_INPUT', 'plan part count out of range');
+  const extraGasParts = requireInt(snap.extraGasParts, 1, HARD_MAX_PARTS - 1, 'extraGasParts');
+  if (extraGasParts !== snap.len - 1) fail('INVALID_INPUT', 'extraGasParts mismatch');
+  if (
+    typeof snap.grossTotal !== 'bigint' ||
+    snap.grossTotal < 1n ||
+    typeof snap.feeTotal !== 'bigint' ||
+    snap.feeTotal < 0n ||
+    typeof snap.netTotal !== 'bigint' ||
+    snap.netTotal < 1n ||
+    snap.feeTotal + snap.netTotal !== snap.grossTotal ||
+    typeof snap.overpayNet !== 'bigint' ||
+    snap.overpayNet < 0n
+  ) {
+    fail('INVALID_INPUT', 'plan totals invalid');
+  }
   return {
-    walletPrompts: plan.parts.length,
-    extraGasParts: plan.extraGasParts,
-    grossTotal: plan.grossTotal,
-    feeTotal: plan.feeTotal,
-    netTotal: plan.netTotal,
-    feeDeltaBase: feeDelta(plan.grossTotal, plan.feeTotal),
-    overpayNet: plan.overpayNet,
+    walletPrompts: snap.len,
+    extraGasParts,
+    grossTotal: snap.grossTotal,
+    feeTotal: snap.feeTotal,
+    netTotal: snap.netTotal,
+    feeDeltaBase: feeDelta(snap.grossTotal, snap.feeTotal),
+    overpayNet: snap.overpayNet,
   };
 }
 
@@ -328,20 +413,40 @@ export interface PlanProgress {
  * @param plan Plan.
  * @param paid Indexes already sent.
  * @returns Paid/unpaid totals.
- * @throws {AmountBlurError} `INVALID_INPUT` for a `paid` that is not a Set, an index outside the plan, or a
- * plan whose part indexes do not match their positions (tampered or rebuilt plan).
+ * @throws {AmountBlurError} `INVALID_INPUT` for an index outside the plan.
  */
 export function remainingAfter(plan: SplitPlan, paid: ReadonlySet<number>): PlanProgress {
-  if (!(paid instanceof Set)) fail('INVALID_INPUT', 'paid must be a Set of part indexes');
-  plan.parts.forEach((p, i) => {
-    if (p.index !== i) fail('INVALID_INPUT', 'plan part index does not match its position');
+  const parts = guardRead(() => {
+    const obj = requireObject(plan, 'plan');
+    const raw = readProp(obj, 'parts');
+    if (!Array.isArray(raw)) fail('INVALID_INPUT', 'plan parts must be an array');
+    const out: { index: number; gross: bigint }[] = [];
+    const seenIdx = new Set<number>();
+    for (let i = 0; i < raw.length; i += 1) {
+      if (!Object.hasOwn(raw, i)) fail('INVALID_INPUT', 'plan part missing');
+      const pObj = requireObject(raw[i], 'part');
+      const idx = requireInt(readProp(pObj, 'index'), 0, raw.length - 1, 'part index');
+      if (seenIdx.has(idx)) fail('INVALID_INPUT', 'duplicate part index');
+      seenIdx.add(idx);
+      const gross = readProp(pObj, 'gross');
+      if (typeof gross !== 'bigint' || gross < 1n) fail('INVALID_INPUT', 'part gross invalid');
+      out.push({ index: idx, gross });
+    }
+    return out;
   });
-  for (const i of paid) if (!Number.isInteger(i) || i < 0 || i >= plan.parts.length) fail('INVALID_INPUT', 'paid index outside plan');
+  if (paid === null || typeof paid !== 'object' || typeof paid.has !== 'function' || typeof paid[Symbol.iterator] !== 'function') {
+    fail('INVALID_INPUT', 'paid must be a Set');
+  }
+  const paidSet = new Set<number>();
+  for (const i of paid) {
+    const idx = requireInt(i, 0, parts.length - 1, 'paid index');
+    paidSet.add(idx);
+  }
   let paidGross = 0n;
   let unpaidGross = 0n;
   const unpaidIndexes: number[] = [];
-  for (const p of plan.parts) {
-    if (paid.has(p.index)) paidGross += p.gross;
+  for (const p of parts) {
+    if (paidSet.has(p.index)) paidGross += p.gross;
     else {
       unpaidGross += p.gross;
       unpaidIndexes.push(p.index);
@@ -355,19 +460,35 @@ export function remainingAfter(plan: SplitPlan, paid: ReadonlySet<number>): Plan
  *
  * @param parts Per-part derived values: `0x` + 40 hex address and `0x02`/`0x03` + 64 hex compressed key
  * (the router's 33-byte rule), compared case-insensitively.
- * @throws {AmountBlurError} `INVALID_INPUT` for a malformed value (so reuse cannot hide behind a prefix or
- * format variant) or when any address or key repeats.
+ * @throws {AmountBlurError} `INVALID_INPUT` for a malformed value or when any address or key repeats.
  */
 export function assertDistinctPartKeys(parts: readonly { readonly stealthAddress: string; readonly ephemeralPubKey: string }[]): void {
-  const listed: unknown = parts;
-  if (!Array.isArray(listed)) fail('INVALID_INPUT', 'parts must be an array');
+  if (!Array.isArray(parts)) fail('INVALID_INPUT', 'parts must be an array');
+  const snap = guardRead(() => {
+    const out: { stealthAddress: string; ephemeralPubKey: string }[] = [];
+    for (let i = 0; i < parts.length; i += 1) {
+      if (!Object.hasOwn(parts, i)) fail('INVALID_INPUT', 'part missing');
+      const obj = requireObject(parts[i], 'part');
+      const stealthAddress = readProp(obj, 'stealthAddress');
+      const ephemeralPubKey = readProp(obj, 'ephemeralPubKey');
+      // GP-AMTSHAPE D4: exact formats, so reuse cannot hide behind a missing `0x` or another encoding.
+      if (
+        typeof stealthAddress !== 'string' ||
+        !ADDRESS_RE.test(stealthAddress) ||
+        typeof ephemeralPubKey !== 'string' ||
+        !COMPRESSED_KEY_RE.test(ephemeralPubKey)
+      ) {
+        fail('INVALID_INPUT', 'stealth address or ephemeral key invalid');
+      }
+      out.push({ stealthAddress, ephemeralPubKey });
+    }
+    return out;
+  });
   const a = new Set<string>();
   const e = new Set<string>();
-  for (const p of parts) {
-    if (typeof p?.stealthAddress !== 'string' || !ADDRESS_RE.test(p.stealthAddress)) fail('INVALID_INPUT', 'stealth address format');
-    if (typeof p.ephemeralPubKey !== 'string' || !COMPRESSED_KEY_RE.test(p.ephemeralPubKey)) fail('INVALID_INPUT', 'ephemeral key format');
+  for (const p of snap) {
     a.add(p.stealthAddress.toLowerCase());
     e.add(p.ephemeralPubKey.toLowerCase());
   }
-  if (a.size !== parts.length || e.size !== parts.length) fail('INVALID_INPUT', 'stealth address or ephemeral key reused across parts');
+  if (a.size !== snap.length || e.size !== snap.length) fail('INVALID_INPUT', 'stealth address or ephemeral key reused across parts');
 }
