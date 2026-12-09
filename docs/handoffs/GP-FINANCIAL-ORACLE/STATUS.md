@@ -5,8 +5,8 @@ Base: `origin/main` `b40f2eca`. Branch: `nodata/bold-goodall-3c93rp`. Updated pe
 | Milestone | State |
 |---|---|
 | Ownership reconciliation | DONE (claim in `docs/ai/ACTIVE_WORK.md`) |
-| A requirement inventory | IN PROGRESS |
-| B independent oracle | NOT RUN |
+| A requirement inventory | DONE: 68 rows (42 core-beta, 14 dormant, 10 unclear, 2 stopped), REQUIREMENTS.md |
+| B independent oracle | IN PROGRESS |
 | C contract differential | NOT RUN |
 | D cross-feature consistency | NOT RUN |
 | E fuzz | NOT RUN |
