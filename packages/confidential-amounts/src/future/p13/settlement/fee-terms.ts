@@ -7,6 +7,7 @@ import { UINT64_MAX } from '../../../abi.js';
 import { check, fail } from '../errors.js';
 import type { P13ProtocolId } from '../asset.js';
 import type { SecretAmount } from '../secret.js';
+import { copyUint8 } from './bytes.js';
 import { ownRecord } from './own-record.js';
 import { assertInDomain } from '../units.js';
 import {
@@ -76,8 +77,7 @@ export function protocolFixedTerms(feePolicy: 'payer_pays' | 'seller_pays'): Fee
  */
 export function sampleFeeRatePpm(rng: (n: number) => Uint8Array): number {
   for (let i = 0; i < LIMITS.samplerDraws; i++) {
-    const bytes: unknown = rng(2);
-    check(bytes instanceof Uint8Array && bytes.length === 2, 'P13_INTERNAL', 'rng returned an invalid draw');
+    const bytes = copyUint8(rng(2), 2, 2, 'P13_INTERNAL');
     const w = (bytes[0] as number) * 256 + (bytes[1] as number);
     if (w < SAMPLE_ACCEPT_BELOW) return FEE_RATE_MIN_PPM + (w % RATE_COUNT);
   }

@@ -315,6 +315,22 @@ describe('sampleFeeRatePpm', () => {
     for (const b of bad) expect(codeOf(() => sampleFeeRatePpm(() => b as Uint8Array))).toBe('P13_INTERNAL');
   });
 
+  it('refuses re-prototyped and proxied rng draws with P13_INTERNAL, never a raw error or an out-of-range rate', () => {
+    const re = (a: object): Uint8Array => Object.setPrototypeOf(a, Uint8Array.prototype) as Uint8Array;
+    const bad: Array<() => Uint8Array> = [
+      () => re(new BigInt64Array(2)),
+      () => re(Float64Array.from([-1e9, 0])),
+      () => re(Float64Array.from([0.001, 0])),
+      () => re(Int8Array.from([-128, -128])),
+      () => new Proxy(new Uint8Array([1, 2]), {}),
+    ];
+    for (const draw of bad) {
+      expect(codeOf(() => sampleFeeRatePpm(draw))).toBe('P13_INTERNAL');
+      expect(codeOf(() => sampleFeeTerms(SecretAmount.from(10_000_000n), 'seller_pays', draw))).toBe('P13_INTERNAL');
+    }
+    expect(sampleFeeRatePpm(() => new Uint8Array([1, 2]))).toBe(1158);
+  });
+
   it('is deterministic for a seeded rng and stays in range', () => {
     const a = seededBytes(77);
     const b = seededBytes(77);
