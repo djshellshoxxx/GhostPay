@@ -2,16 +2,18 @@
 
 Updated at each checkpoint. The exact next action comes first.
 
-1. Land the audit-fix workflow (`wf_ff7c2aad-0a1`): ledger cross-invoice dedupe, isolation guard, decimal 200-character
-   domain limit, ux-fiat checks moved to `src/dormant`, mutation-runner hardening, stress counters, anvil
-   `eth_simulateV1` transfer traces, sweep domain separator, requirement coverage column. Review, run, commit.
-2. Mutation campaign, alone on the machine (no other test run touching the tree):
-   `node packages/financial-oracle/scripts/mutation.mjs` (needs built libs, `forge`, `ANVIL_BIN`). It writes
-   `mutation-results.json`; write MUTATION_RESULTS.md and strengthen tests for every SURVIVED mutant.
-3. QA on the final head (milestone I): `npm run typecheck -w packages/financial-oracle`, `lint`, `test` (with coverage),
-   `ANVIL_BIN=$(command -v anvil) REQUIRE_ANVIL=1` differential and stress, `node scripts/agent/package-map.mjs --check`,
-   `bash scripts/scan-secrets.sh`, `bash scripts/check-actions-pinned.sh`, then exact-head hosted CI on #918.
-4. Update STATUS.md, WORKER_LEDGER.md, verification.json and the #918 body with final numbers.
+Mission scope is complete. Remaining actions are outside this worker's authority, except the first.
+
+1. Watch hosted CI on the final head of #918 and record the result in the PR body. A failure in this package is fixed
+   here; a failure elsewhere is reported to its owner with the run link.
+2. After the CI owner applies the change below, confirm that hosted CI runs the three anvil suites and the contract
+   stress with `REQUIRE_ANVIL=1` (look for the `[router.anvil] on-chain cases=` lines in the `rest-*` shard log), then
+   change milestone C and G to PASS in STATUS.md and verification.json.
+3. When #796/#897 merge (FIN-F01 fixed), tighten the tolerance. The FIN-F01 tests accept either outcome at the single
+   net `ORACLE_MAX_NET` (oracle gross, or an `INVALID_INPUT "net too large"` refusal) and record which one occurred
+   (`FIN-F01 observed ...` log line, `fuzz-fin-f01.jsonl`); they do not fail when the fix lands. After it lands,
+   require the oracle gross there: `fees.differential.test.ts` (FIN-F01 test), `crossfeature.test.ts` /
+   `crossfeature.testutil.ts` (FIN-F01 tag paths), `fees.fuzz.test.ts` (E2) and `model.stress.test.ts` (mismatch rule).
 
 ## Owner and coordinator actions (not this worker's to take)
 

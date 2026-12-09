@@ -1,7 +1,7 @@
 # GP-FINANCIAL-ORACLE status
 
 Base: `origin/main` `b40f2eca`. Branch: `nodata/bold-goodall-3c93rp`. Draft PR:
-[djshellshoxxx/GhostPay#918](https://github.com/djshellshoxxx/GhostPay/pull/918). Updated per checkpoint (2026-12-09).
+[djshellshoxxx/GhostPay#918](https://github.com/djshellshoxxx/GhostPay/pull/918). Final checkpoint 2026-12-09.
 AI-assisted engineering work, not a professional audit or certification.
 
 States: PASS (ran, all required checks green), FAIL, BLOCKED (cannot run here; owner action named), NOT RUN,
@@ -10,15 +10,19 @@ NOT APPLICABLE. A skipped required test is never a pass.
 | Milestone | State | Evidence |
 |---|---|---|
 | Ownership reconciliation | PASS | claim in `docs/ai/ACTIVE_WORK.md`; owners listed below |
-| A requirement inventory | PASS | REQUIREMENTS.md, requirements.json: 68 rows (42 core-beta, 14 dormant, 10 unclear, 2 stopped) |
-| B independent oracle | PASS | `src/oracle/**` (exact integers and rationals, no production imports, no floats); 100% line and function coverage |
-| C contract differential | PASS locally / BLOCKED in hosted CI | DIFFERENTIAL_RESULTS.md: 1,600 mined cases on 3 compiled contracts, 0 disagreements. Hosted CI skips the anvil suites for this workspace (CI owner action) |
+| A requirement inventory | PASS | REQUIREMENTS.md, requirements.json: 68 rows (42 core-beta, 14 dormant, 10 unclear, 2 stopped); per-row oracle coverage: core-beta 21 covered, 9 partial, 12 not covered (each with a reason) |
+| B independent oracle | PASS | `src/oracle/**` (exact integers and rationals, no production imports, no floats; isolation guard with 53 negative controls); 100% statement, line and function coverage |
+| C contract differential | PASS locally / BLOCKED in hosted CI | DIFFERENTIAL_RESULTS.md: 1,600 mined cases on 3 compiled contracts plus 12 native grosses above 2^127 simulated with transfer traces, 0 disagreements. Hosted CI skips the anvil suites for this workspace (CI owner action, NEXT_STEPS.md) |
 | D cross-feature consistency | PASS | DIFFERENTIAL_RESULTS.md, FUZZ_RESULTS.md (X1, X2); stale terms refused per field |
-| E fuzz | PASS | FUZZ_RESULTS.md: 17 campaigns, 750,000 cases at full budget, 0 failures |
-| F mutation | IN PROGRESS | runner hardened after the audit; campaign runs alone after the audit fixes land |
-| G stress | PASS locally | STRESS_RESULTS.md: 400,000 model ops with SIGKILL and resume; 10,000 mined payments with dump/load resume |
-| H independent audit | DONE, fixes IN PROGRESS | FINDINGS.md "Independent audit": 23 confirmed (none a production defect), 5 refuted |
-| I QA | NOT RUN (final) | runs on the final head: typecheck, lint, test with coverage, package-map check, secret scan, hosted CI |
+| E fuzz | PASS | FUZZ_RESULTS.md: 16 beta campaigns, 720,000 cases at full budget, 0 failures; 2 dormant ux-fiat campaigns (50,000) reported separately |
+| F mutation | PASS | MUTATION_RESULTS.md: 16 of 16 injected defects detected (12 TypeScript, 4 Solidity), clean baseline, clean tree before and after |
+| G stress | PASS locally | STRESS_RESULTS.md: 400,000 model ops with SIGKILL and strict resume identity; 10,000 mined payments with dump/load resume |
+| H independent audit | PASS (AI-assisted) | FINDINGS.md: 23 confirmed (0 high, 2 medium, 14 low, 7 info after refutation; none a production defect), 5 refuted; 22 fixed in code or docs, 1 routed (C03, hosted CI wiring) |
+| I QA | PASS locally / hosted CI see verification.json | verification.json: typecheck, lint, test with coverage and anvil (17 files, 135 tests, 0 skipped), package-map, secret scan, action pins all PASS on `7149e59a`; hosted CI result is recorded on PR #918 |
+
+Implementation: 100% of the in-scope deliverables (A-I). Qualification: 12 of 14 applicable checks PASS
+(verification.json); the other two are hosted CI on the final head (pending when this was written) and the hosted
+anvil legs (BLOCKED, CI owner). Not merged: draft PR, merge only by the integration coordinator (#380 lease respected).
 
 ## Production findings (routed, not fixed here)
 

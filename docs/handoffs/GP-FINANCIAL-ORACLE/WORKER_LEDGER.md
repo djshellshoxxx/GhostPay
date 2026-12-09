@@ -14,7 +14,8 @@ was used. All workers wrote only their listed files and never committed; the lea
 | `wf_c923e19a-f58` cross-feature/decimal/stateful | worker 2 + skeptic | sonnet | `src/differential/crossfeature{.test,.testutil}.ts`, `src/fuzz/crossfeature.fuzz.test.ts` | committed `b9be5692`; skeptic found 5 false-pass risks |
 | `wf_afaad73c-600` review fixes | 2 fixers + 2 skeptics | sonnet | worker 1 and worker 2 files | all risks closed or documented; 39 tests; committed `6205ec3f` |
 | `wf_eda70a94-abd` independent audit (H) | 5 lens auditors + 2 refuters per finding (61 agents) | inherit (Opus) | none (read-only) | 23 confirmed, 5 refuted; FINDINGS.md |
-| `wf_ff7c2aad-0a1` audit fixes | 6 fixers + 6 skeptics | inherit / sonnet | disjoint: ledger+isolation; decimal+dormant ux-fiat; mutation runner; stress+README; anvil tests; requirements | in progress |
+| `wf_ff7c2aad-0a1` audit fixes | 6 fixers + 6 skeptics | fixers: ledger+isolation and mutation runner inherit (Opus); decimal+dormant, stress, anvil tests, requirements sonnet; skeptics sonnet | disjoint: ledger+isolation; decimal+dormant ux-fiat; mutation runner; stress+README; anvil tests; requirements | every item closed by its skeptic; lead reconciled `oracle.test.ts:156` with the 200-character cap, made the dormant classifier value-check out-of-domain accepts (negative control red), forced an `ORACLE_MAX_NET` share in model stress; committed `cce70243` |
+| lead | full-scale fuzz run 2, mutation campaign, QA | lead | evidence and result docs | 720,000 beta fuzz cases pass; 16/16 mutants detected; QA PASS locally (`364715657`, `7149e59a`) |
 
 Worker summaries (three sentences or fewer each) are in the workflow journals under
 `~/.claude/projects/-home-user-GhostPay/<session>/subagents/workflows/<run>/journal.jsonl` on the lead's machine; the

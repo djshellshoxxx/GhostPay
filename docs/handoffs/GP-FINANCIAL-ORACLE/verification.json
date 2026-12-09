@@ -1,0 +1,150 @@
+{
+  "mission": "GP-FINANCIAL-ORACLE",
+  "disclaimer": "AI-assisted engineering evidence, not a professional audit or certification.",
+  "branch": "nodata/bold-goodall-3c93rp",
+  "pullRequest": "https://github.com/djshellshoxxx/GhostPay/pull/918",
+  "mergeBase": "b40f2eca49",
+  "lastCodeCommit": "cce702439",
+  "qaHead": "7149e59a9",
+  "qaHeadNote": "Commits after 7149e59a9 change only docs/handoffs/GP-FINANCIAL-ORACLE/**; check with: git diff --stat 7149e59a9 HEAD",
+  "generatedAt": "2026-12-09T08:24:27Z",
+  "environment": {
+    "node": "v22.23.5",
+    "anvil": "1.8.5",
+    "forge": "1.8.5",
+    "cores": 4
+  },
+  "states": {
+    "PASS": "ran; every required assertion green; no required test skipped",
+    "FAIL": "ran; at least one required assertion red",
+    "BLOCKED": "cannot run here; the named owner action unblocks it",
+    "NOT RUN": "could run, has not run yet",
+    "NOT APPLICABLE": "does not apply to this change"
+  },
+  "checks": [
+    {
+      "id": "typecheck",
+      "command": "npm run typecheck -w packages/financial-oracle",
+      "state": "PASS",
+      "head": "7149e59a9"
+    },
+    {
+      "id": "lint",
+      "command": "npm run lint -w packages/financial-oracle",
+      "state": "PASS",
+      "head": "7149e59a9"
+    },
+    {
+      "id": "build",
+      "command": "(none)",
+      "state": "NOT APPLICABLE",
+      "note": "test-only workspace with no build script and no emitted output; root build runs in hosted CI"
+    },
+    {
+      "id": "test-coverage-anvil",
+      "command": "cd packages/financial-oracle && ANVIL_BIN=$(command -v anvil) REQUIRE_ANVIL=1 npx vitest run --coverage",
+      "state": "PASS",
+      "head": "7149e59a9",
+      "result": "17 files, 135 tests passed, 0 skipped; coverage statements 100, branches 98.05, functions 100, lines 100 (thresholds unchanged)"
+    },
+    {
+      "id": "contract-differential",
+      "command": "included in test-coverage-anvil",
+      "state": "PASS",
+      "result": "1,600 mined cases on GhostPayRouter, GhostPaySweepRelayer, GhostPayPolicyRouter; 12 native grosses above 2^127 simulated with transfer traces; 0 disagreements",
+      "evidence": "DIFFERENTIAL_RESULTS.md"
+    },
+    {
+      "id": "fuzz-full-budget",
+      "command": "FIN_ORACLE_SCALE=1 FIN_ORACLE_SEED=20261209 npx vitest run src/fuzz src/dormant --coverage=false",
+      "state": "PASS",
+      "head": "cce702439 (code identical to 7149e59a9)",
+      "result": "16 beta campaigns, 720,000 cases, 0 failures; every mission budget met; 2 dormant campaigns, 50,000 cases",
+      "evidence": "FUZZ_RESULTS.md, fuzz-campaigns.jsonl"
+    },
+    {
+      "id": "mutation",
+      "command": "ANVIL_BIN=$(command -v anvil) node packages/financial-oracle/scripts/mutation.mjs",
+      "state": "PASS",
+      "head": "364715657 (code identical to 7149e59a9)",
+      "result": "16 DETECTED, 0 SURVIVED, 0 ERROR, 0 NOT RUN; clean baseline; clean tree and same HEAD at the end",
+      "evidence": "MUTATION_RESULTS.md, mutation-results.json"
+    },
+    {
+      "id": "stress-model",
+      "command": "node packages/financial-oracle/scripts/stress.mjs --ops 100000 --lanes 4",
+      "state": "PASS",
+      "result": "400,000 ops, 0 mismatches, deterministic, SIGKILL mid-run then resume identical",
+      "evidence": "STRESS_RESULTS.md, stress-results.json"
+    },
+    {
+      "id": "stress-contract",
+      "command": "FIN_CONTRACT_STRESS_OPS=10000 ANVIL_BIN=$(command -v anvil) REQUIRE_ANVIL=1 npx vitest run src/stress/contract.stress.test.ts --coverage=false",
+      "state": "PASS",
+      "head": "512384b06 for the 10,000-payment run; the default 300-payment size re-ran green at 7149e59a9",
+      "result": "10,000 mined payments, balances equal oracle totals at every checkpoint, dump/load resume",
+      "evidence": "STRESS_RESULTS.md, contract-stress-results.json",
+      "note": "since 512384b06 only anvil.testutil.ts changed (cce702439 added the eth_simulateV1 helper; contract.stress.test.ts unchanged)"
+    },
+    {
+      "id": "package-map",
+      "command": "node scripts/agent/package-map.mjs --check",
+      "state": "PASS",
+      "head": "7149e59a9"
+    },
+    {
+      "id": "secret-scan",
+      "command": "bash scripts/scan-secrets.sh",
+      "state": "PASS",
+      "head": "7149e59a9"
+    },
+    {
+      "id": "actions-pinned",
+      "command": "bash scripts/check-actions-pinned.sh",
+      "state": "PASS",
+      "head": "7149e59a9"
+    },
+    {
+      "id": "independent-audit",
+      "command": "Workflow wf_eda70a94-abd (5 lenses, 2 refuters per finding)",
+      "state": "PASS",
+      "result": "23 confirmed (0 high, 2 medium, 14 low, 7 info after refutation), 5 refuted; 22 fixed in code or docs, 1 routed (C03 hosted CI wiring)",
+      "evidence": "FINDINGS.md"
+    },
+    {
+      "id": "hosted-ci-final-head",
+      "command": "GitHub Actions on PR #918",
+      "state": "NOT RUN",
+      "note": "queued when this file was written; the result is recorded in the PR #918 body. The full 70-workspace suite runs only here (the lockfile entry widens local affected checks to the full suite)."
+    },
+    {
+      "id": "hosted-ci-anvil-legs",
+      "command": "GitHub Actions ts-test shard with REQUIRE_ANVIL=1",
+      "state": "BLOCKED",
+      "owner": "CI owner",
+      "note": "ci.yml builds contracts and sets REQUIRE_ANVIL=1 only for the chain-adapters/policy-scheme shard; this workspace lands in another shard, so its anvil suites skip there. One-line patch in NEXT_STEPS.md."
+    }
+  ],
+  "summary": {
+    "implementationPercent": 100,
+    "implementationScope": "milestones A-I as specified, within this mission's authority (no production, contract, shared-CI or other-owner edits)",
+    "qualification": {
+      "pass": 12,
+      "applicable": 14,
+      "percent": 86,
+      "notPass": [
+        "hosted-ci-final-head (NOT RUN, queued)",
+        "hosted-ci-anvil-legs (BLOCKED, CI owner)"
+      ]
+    },
+    "merged": false,
+    "mergeNote": "draft PR; merge is the integration coordinator's decision (#380 lease respected)"
+  },
+  "routedFindings": {
+    "FIN-F01": "low, core-beta, fails closed; fixed in open #796/#897",
+    "FIN-F02": "info; fees.ts part in #796/#897; chain-adapters/DEVIATIONS.md:16 and ux-fees preview.ts:187 remain",
+    "FIN-F05": "low, dormant payer-sponsor; no live owner (integration coordinator)",
+    "FIN-F06": "info, stopped F13 ux-fiat; no live owner (integration coordinator)",
+    "FIN-D01..D04": "fee policy owner decisions"
+  }
+}
