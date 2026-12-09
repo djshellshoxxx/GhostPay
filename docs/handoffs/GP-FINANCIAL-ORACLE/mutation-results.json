@@ -1,0 +1,809 @@
+{
+  "schema": 2,
+  "head": "3647156577821196d56268adbe58571d83cf2315",
+  "cleanTree": true,
+  "gitStatusAtStart": [],
+  "ranAt": "2026-12-09T08:17:18.498Z",
+  "node": "v22.23.5",
+  "env": {
+    "ANVIL_BIN": "/usr/local/bin/anvil",
+    "FIN_ORACLE_SCALE": null,
+    "REQUIRE_ANVIL": "1"
+  },
+  "only": null,
+  "classification": "DETECTED: vitest exit 1 with >= 1 failed test that passed in the clean baseline (per-test timeouts and anvil availability failures excluded); SURVIVED: exit 0; ERROR: signal, spawn error, wall-clock timeout, availability failure, other exit code, missing report, or exit 1 without a qualifying failure; NOT RUN: find text not unique or mutant does not build",
+  "mode": "full",
+  "finishedAt": "2026-12-09T08:21:39.512Z",
+  "headAtEnd": "3647156577821196d56268adbe58571d83cf2315",
+  "baseline": {
+    "ok": true,
+    "builds": [
+      {
+        "build": "npm run build -w @ghostpay/chain-adapters",
+        "exit": 0,
+        "ms": 3257
+      },
+      {
+        "build": "npm run build -w @ghostpay/ux-vault",
+        "exit": 0,
+        "ms": 1097
+      },
+      {
+        "build": "forge build (in packages/contracts)",
+        "exit": 0,
+        "ms": 272
+      }
+    ],
+    "sets": [
+      {
+        "tests": [
+          "src/differential/fees.differential.test.ts",
+          "src/fuzz/fees.fuzz.test.ts"
+        ],
+        "ms": 908,
+        "exit": 0,
+        "signal": null,
+        "passed": 13,
+        "failed": 0,
+        "notRun": [],
+        "problems": [],
+        "passedTests": [
+          "src/differential/fees.differential.test.ts > router fee: oracle vs chain-adapters > agrees on the representable bound",
+          "src/differential/fees.differential.test.ts > router fee: oracle vs chain-adapters > agrees on fee, net and split at every boundary gross",
+          "src/differential/fees.differential.test.ts > gross-for-net: oracle vs chain-adapters > agrees at every boundary net, including the representable maximum",
+          "src/differential/fees.differential.test.ts > gross-for-net: oracle vs chain-adapters > FIN-F01: at the maximum representable net production fails closed or agrees, never returns a wrong gross",
+          "src/differential/fees.differential.test.ts > sponsor fee and buffer: oracle vs chain-adapters > production sponsor fee lies in the oracle interval, below the amount and within the cap",
+          "src/differential/fees.differential.test.ts > sponsor fee and buffer: oracle vs chain-adapters > production quote acceptance equals the oracle rule",
+          "src/differential/fees.differential.test.ts > sponsor fee and buffer: oracle vs chain-adapters > production gas buffer equals the oracle ceiling and fails closed where the oracle does",
+          "src/fuzz/fees.fuzz.test.ts > E1 arithmetic and rounding (250,000 full budget) > rational floor/ceil identities hold for random fractions",
+          "src/fuzz/fees.fuzz.test.ts > E1 arithmetic and rounding (250,000 full budget) > router fee: oracle == production for every representable gross; production fails closed elsewhere",
+          "src/fuzz/fees.fuzz.test.ts > E2 gross/net conversion (100,000 full budget) > production grossForNet equals the oracle minimal gross or fails closed only at FIN-F01",
+          "src/fuzz/fees.fuzz.test.ts > E2 gross/net conversion (100,000 full budget) > repeated gross->net->gross conversion is stable",
+          "src/fuzz/fees.fuzz.test.ts > E3 fee boundaries (100,000 full budget) > sponsor fee lies in the oracle interval; the cap is never exceeded; fee < amount",
+          "src/fuzz/fees.fuzz.test.ts > E3 fee boundaries (100,000 full budget) > quote acceptance equals the oracle rule"
+        ]
+      },
+      {
+        "tests": [
+          "src/differential/fees.differential.test.ts",
+          "src/fuzz/fees.fuzz.test.ts",
+          "src/differential/crossfeature.test.ts",
+          "src/fuzz/crossfeature.fuzz.test.ts"
+        ],
+        "ms": 10406,
+        "exit": 0,
+        "signal": null,
+        "passed": 32,
+        "failed": 0,
+        "notRun": [],
+        "problems": [],
+        "passedTests": [
+          "src/differential/crossfeature.test.ts > cross-feature amount agreement at boundary vectors (L-1, N-2) > oracle self-check: payer_pays delivers exactly the amount; seller_pays grosses exactly the amount (N-2, L-1)",
+          "src/differential/crossfeature.test.ts > cross-feature amount agreement at boundary vectors (L-1, N-2) > adapter request, built transaction, calldata and preview equal the oracle for every policy and token",
+          "src/differential/crossfeature.test.ts > cross-feature amount agreement at boundary vectors (L-1, N-2) > router builder, decoder and preview agree with the oracle gross/net/minNet/value",
+          "src/differential/crossfeature.test.ts > cross-feature amount agreement at boundary vectors (L-1, N-2) > every path fails closed for unrepresentable amounts (oracle null) with the specific range refusal",
+          "src/differential/crossfeature.test.ts > cross-feature amount agreement at boundary vectors (L-1, N-2) > forged calldata: gross ORACLE_MAX_GROSS+1 is refused as PREVIEW_MISMATCH \"gross out of range\"; the in-bounds fixture decodes (control)",
+          "src/differential/crossfeature.test.ts > cross-feature amount agreement at boundary vectors (L-1, N-2) > FIN-F01: at payer_pays ORACLE_MAX_NET production either returns the oracle gross or refuses with INVALID_INPUT \"net too large\"; which one is recorded",
+          "src/differential/crossfeature.test.ts > cross-feature amount agreement at boundary vectors (L-1, N-2) > reconciliation registers the oracle net; only an exact amount is reported as a match",
+          "src/differential/crossfeature.test.ts > cross-feature amount agreement at boundary vectors (L-1, N-2) > stale amount, fee policy, token, minNet, stealth or deadline cannot reuse an obsolete authorization",
+          "src/differential/crossfeature.test.ts > cross-feature amount agreement at boundary vectors (L-1, N-2) > a calldata whose target or deadline was edited after the preview is rejected naming the field",
+          "src/differential/crossfeature.test.ts > ERC-20 boundary vectors (decimals 6 and 18, both fee policies) > reconciliation: exact oracle net matches; net+-1 does not; partial/over-payment statuses follow the oracle settlementStatus",
+          "src/differential/crossfeature.test.ts > ERC-20 boundary vectors (decimals 6 and 18, both fee policies) > adapter, router and calldata agree with the oracle for the ERC-20 vectors under both policies",
+          "src/differential/crossfeature.test.ts > ERC-20 boundary vectors (decimals 6 and 18, both fee policies) > stale terms: changing amount, feePolicy, token, minNet, stealth or deadline after the preview throws PREVIEW_MISMATCH naming the field",
+          "src/differential/crossfeature.test.ts > ERC-20 boundary vectors (decimals 6 and 18, both fee policies) > stale terms, exact field per change, with an unchanged-preview control (ERC-20, amount 1000, payer_pays vs seller_pays)",
+          "src/differential/crossfeature.test.ts > web receiptBindingForInvoice expected seller net (apps/web/src/lib/receipts.ts) > binds exactly the oracle net; net+-1 is refused with receipt.validation.sellerAmountMismatch; unrepresentable amounts hit the grossForNet/routerSplit INVALID_INPUT refusal",
+          "src/differential/crossfeature.test.ts > web receiptBindingForInvoice expected seller net (apps/web/src/lib/receipts.ts) > positive control and exact net+-1 refusal at a concrete vector (400, payer_pays and seller_pays)",
+          "src/differential/crossfeature.test.ts > CLI receipt expected net: static source guard (packages/cli/src/commands/receipt.ts fixedNetAmount) > CLI fixedNetAmount and the web receipt binding derive the expected net with the same grossForNet/routerSplit payer_pays call",
+          "src/differential/crossfeature.test.ts > CLI receipt expected net: static source guard (packages/cli/src/commands/receipt.ts fixedNetAmount) > the guard detects drift: a payer_pays branch dropped or flipped, or a bare grossForNet, no longer matches (negative control)",
+          "src/differential/fees.differential.test.ts > router fee: oracle vs chain-adapters > agrees on the representable bound",
+          "src/differential/fees.differential.test.ts > router fee: oracle vs chain-adapters > agrees on fee, net and split at every boundary gross",
+          "src/differential/fees.differential.test.ts > gross-for-net: oracle vs chain-adapters > agrees at every boundary net, including the representable maximum",
+          "src/differential/fees.differential.test.ts > gross-for-net: oracle vs chain-adapters > FIN-F01: at the maximum representable net production fails closed or agrees, never returns a wrong gross",
+          "src/differential/fees.differential.test.ts > sponsor fee and buffer: oracle vs chain-adapters > production sponsor fee lies in the oracle interval, below the amount and within the cap",
+          "src/differential/fees.differential.test.ts > sponsor fee and buffer: oracle vs chain-adapters > production quote acceptance equals the oracle rule",
+          "src/differential/fees.differential.test.ts > sponsor fee and buffer: oracle vs chain-adapters > production gas buffer equals the oracle ceiling and fails closed where the oracle does",
+          "src/fuzz/crossfeature.fuzz.test.ts > F-CROSS cross-feature amount agreement (25,000 full budget) > adapter, router, calldata, reconciliation and stale-terms guards equal the oracle for every amount/policy/token",
+          "src/fuzz/crossfeature.fuzz.test.ts > F-CROSS cross-feature amount agreement (25,000 full budget) > web receiptBindingForInvoice expected net equals the oracle net, net+-1 is refused with sellerAmountMismatch (full 5,000 case budget; signed invoices, synthetic keys)",
+          "src/fuzz/fees.fuzz.test.ts > E1 arithmetic and rounding (250,000 full budget) > rational floor/ceil identities hold for random fractions",
+          "src/fuzz/fees.fuzz.test.ts > E1 arithmetic and rounding (250,000 full budget) > router fee: oracle == production for every representable gross; production fails closed elsewhere",
+          "src/fuzz/fees.fuzz.test.ts > E2 gross/net conversion (100,000 full budget) > production grossForNet equals the oracle minimal gross or fails closed only at FIN-F01",
+          "src/fuzz/fees.fuzz.test.ts > E2 gross/net conversion (100,000 full budget) > repeated gross->net->gross conversion is stable",
+          "src/fuzz/fees.fuzz.test.ts > E3 fee boundaries (100,000 full budget) > sponsor fee lies in the oracle interval; the cap is never exceeded; fee < amount",
+          "src/fuzz/fees.fuzz.test.ts > E3 fee boundaries (100,000 full budget) > quote acceptance equals the oracle rule"
+        ]
+      },
+      {
+        "tests": [
+          "src/differential/decimal.differential.test.ts",
+          "src/fuzz/decimal.fuzz.test.ts"
+        ],
+        "ms": 1695,
+        "exit": 0,
+        "signal": null,
+        "passed": 17,
+        "failed": 0,
+        "notRun": [],
+        "problems": [],
+        "passedTests": [
+          "src/differential/decimal.differential.test.ts > D-1 parse: boundary vectors, oracle vs every production parser > no production parser returns a different value from the oracle (D-1)",
+          "src/differential/decimal.differential.test.ts > D-1 parse: boundary vectors, oracle vs every production parser > oracle value table for named boundary strings (anchors the vectors above)",
+          "src/differential/decimal.differential.test.ts > D-1 parse: boundary vectors, oracle vs every production parser > strict parsers reject whitespace, signs, exponents, separators, unicode digits and empty text",
+          "src/differential/decimal.differential.test.ts > D-1 parse: boundary vectors, oracle vs every production parser > recorded policy: only the lean web parser trims surrounding whitespace (value unchanged)",
+          "src/differential/decimal.differential.test.ts > D-1 parse: boundary vectors, oracle vs every production parser > every beta parser refuses text above 2^256-1 and classifies any acceptance as a wrong value",
+          "src/differential/decimal.differential.test.ts > D-1 parse: boundary vectors, oracle vs every production parser > texts over the oracle 200-character domain are outside it: counted, never a pass of a value comparison, never wrong-value when exact",
+          "src/differential/decimal.differential.test.ts > D-1 parse: boundary vectors, oracle vs every production parser > zero acceptance is pinned: exactly web, ux-links (allowZero opt-in), ux-export and merchant-billing return 0n; the invoice caller refuses it",
+          "src/differential/decimal.differential.test.ts > D-1 parse: boundary vectors, oracle vs every production parser > decimals outside the oracle range are rejected or exact",
+          "src/differential/decimal.differential.test.ts > D-1/D-2 format: boundary vectors, oracle vs every production formatter > every formatter equals the oracle text or differs only by fixed-width fraction zeros or fails closed",
+          "src/differential/decimal.differential.test.ts > D-1/D-2 format: boundary vectors, oracle vs every production formatter > D-2 round trip: parse(format(x, d), d) = x for the oracle and for every production parser (or it fails closed)",
+          "src/differential/decimal.differential.test.ts > D-1/D-2 format: boundary vectors, oracle vs every production formatter > negative amounts: a production formatter either rejects or prints the sign plus the oracle text",
+          "src/differential/decimal.differential.test.ts > D-1/D-2 format: boundary vectors, oracle vs every production formatter > formatting zero: oracle prints 0; production prints 0 or refuses zero",
+          "src/fuzz/decimal.fuzz.test.ts > D-1 decimal conversion (50,000 full budget) > every production parser equals the oracle on boundary-biased amount text, or is a recorded policy difference; each parser matches on its eligible cases",
+          "src/fuzz/decimal.fuzz.test.ts > D-1 decimal conversion (50,000 full budget) > D-2 round trip: oracle parse(format(x)) = x; production parsers and formatters agree with the oracle on the round trip and each matches on its eligible cases",
+          "src/fuzz/decimal.fuzz.test.ts > D-1 decimal conversion (50,000 full budget) > formatting values outside uint256 and zero never yields a wrong string",
+          "src/fuzz/decimal.fuzz.test.ts > D-1 invalid and malformed amount text (50,000 full budget) > production never accepts malformed text with a value the oracle would not produce",
+          "src/fuzz/decimal.fuzz.test.ts > D-1 invalid and malformed amount text (50,000 full budget) > production parsers refuse every text the oracle grammar refuses (fail-closed agreement)"
+        ]
+      },
+      {
+        "tests": [
+          "src/fuzz/ledger.fuzz.test.ts"
+        ],
+        "ms": 958,
+        "exit": 0,
+        "signal": null,
+        "passed": 3,
+        "failed": 0,
+        "notRun": [],
+        "problems": [],
+        "passedTests": [
+          "src/fuzz/ledger.fuzz.test.ts > L-2/L-3/L-4 oracle self-consistency: ConservationLedger (oracle code) vs an independent shadow model (25,000 sequences full budget) > after every step balances are conserved and non-negative, reverts (including mismatched metadata) change nothing, a payment key credits at most one invoice once (ledger-wide, not per invoice), status follows the rule; every branch is exercised",
+          "src/fuzz/ledger.fuzz.test.ts > L-2/L-3/L-4 oracle self-consistency: ConservationLedger (oracle code) vs an independent shadow model (25,000 sequences full budget) > settlement walk: partial, exact, over-payment and duplicate discovery of the same payment (L-2, L-3)",
+          "src/fuzz/ledger.fuzz.test.ts > L-2 dedupeClaims differential: production duplicate discovery vs the oracle ledger credited set (20,000 full budget) > one credit per distinct router log whatever the repetition, casing or order; non-router replays never credit"
+        ]
+      },
+      {
+        "tests": [
+          "src/differential/crossfeature.test.ts",
+          "src/fuzz/crossfeature.fuzz.test.ts"
+        ],
+        "ms": 10434,
+        "exit": 0,
+        "signal": null,
+        "passed": 19,
+        "failed": 0,
+        "notRun": [],
+        "problems": [],
+        "passedTests": [
+          "src/differential/crossfeature.test.ts > cross-feature amount agreement at boundary vectors (L-1, N-2) > oracle self-check: payer_pays delivers exactly the amount; seller_pays grosses exactly the amount (N-2, L-1)",
+          "src/differential/crossfeature.test.ts > cross-feature amount agreement at boundary vectors (L-1, N-2) > adapter request, built transaction, calldata and preview equal the oracle for every policy and token",
+          "src/differential/crossfeature.test.ts > cross-feature amount agreement at boundary vectors (L-1, N-2) > router builder, decoder and preview agree with the oracle gross/net/minNet/value",
+          "src/differential/crossfeature.test.ts > cross-feature amount agreement at boundary vectors (L-1, N-2) > every path fails closed for unrepresentable amounts (oracle null) with the specific range refusal",
+          "src/differential/crossfeature.test.ts > cross-feature amount agreement at boundary vectors (L-1, N-2) > forged calldata: gross ORACLE_MAX_GROSS+1 is refused as PREVIEW_MISMATCH \"gross out of range\"; the in-bounds fixture decodes (control)",
+          "src/differential/crossfeature.test.ts > cross-feature amount agreement at boundary vectors (L-1, N-2) > FIN-F01: at payer_pays ORACLE_MAX_NET production either returns the oracle gross or refuses with INVALID_INPUT \"net too large\"; which one is recorded",
+          "src/differential/crossfeature.test.ts > cross-feature amount agreement at boundary vectors (L-1, N-2) > reconciliation registers the oracle net; only an exact amount is reported as a match",
+          "src/differential/crossfeature.test.ts > cross-feature amount agreement at boundary vectors (L-1, N-2) > stale amount, fee policy, token, minNet, stealth or deadline cannot reuse an obsolete authorization",
+          "src/differential/crossfeature.test.ts > cross-feature amount agreement at boundary vectors (L-1, N-2) > a calldata whose target or deadline was edited after the preview is rejected naming the field",
+          "src/differential/crossfeature.test.ts > ERC-20 boundary vectors (decimals 6 and 18, both fee policies) > reconciliation: exact oracle net matches; net+-1 does not; partial/over-payment statuses follow the oracle settlementStatus",
+          "src/differential/crossfeature.test.ts > ERC-20 boundary vectors (decimals 6 and 18, both fee policies) > adapter, router and calldata agree with the oracle for the ERC-20 vectors under both policies",
+          "src/differential/crossfeature.test.ts > ERC-20 boundary vectors (decimals 6 and 18, both fee policies) > stale terms: changing amount, feePolicy, token, minNet, stealth or deadline after the preview throws PREVIEW_MISMATCH naming the field",
+          "src/differential/crossfeature.test.ts > ERC-20 boundary vectors (decimals 6 and 18, both fee policies) > stale terms, exact field per change, with an unchanged-preview control (ERC-20, amount 1000, payer_pays vs seller_pays)",
+          "src/differential/crossfeature.test.ts > web receiptBindingForInvoice expected seller net (apps/web/src/lib/receipts.ts) > binds exactly the oracle net; net+-1 is refused with receipt.validation.sellerAmountMismatch; unrepresentable amounts hit the grossForNet/routerSplit INVALID_INPUT refusal",
+          "src/differential/crossfeature.test.ts > web receiptBindingForInvoice expected seller net (apps/web/src/lib/receipts.ts) > positive control and exact net+-1 refusal at a concrete vector (400, payer_pays and seller_pays)",
+          "src/differential/crossfeature.test.ts > CLI receipt expected net: static source guard (packages/cli/src/commands/receipt.ts fixedNetAmount) > CLI fixedNetAmount and the web receipt binding derive the expected net with the same grossForNet/routerSplit payer_pays call",
+          "src/differential/crossfeature.test.ts > CLI receipt expected net: static source guard (packages/cli/src/commands/receipt.ts fixedNetAmount) > the guard detects drift: a payer_pays branch dropped or flipped, or a bare grossForNet, no longer matches (negative control)",
+          "src/fuzz/crossfeature.fuzz.test.ts > F-CROSS cross-feature amount agreement (25,000 full budget) > adapter, router, calldata, reconciliation and stale-terms guards equal the oracle for every amount/policy/token",
+          "src/fuzz/crossfeature.fuzz.test.ts > F-CROSS cross-feature amount agreement (25,000 full budget) > web receiptBindingForInvoice expected net equals the oracle net, net+-1 is refused with sellerAmountMismatch (full 5,000 case budget; signed invoices, synthetic keys)"
+        ]
+      },
+      {
+        "tests": [
+          "src/differential/router.anvil.test.ts",
+          "src/differential/sweep.anvil.test.ts",
+          "src/differential/policyRouter.anvil.test.ts"
+        ],
+        "ms": 27439,
+        "exit": 0,
+        "signal": null,
+        "passed": 42,
+        "failed": 0,
+        "notRun": [],
+        "problems": [],
+        "passedTests": [
+          "src/differential/policyRouter.anvil.test.ts > policy router: oracle vs compiled GhostPayPolicyRouter (anvil) > has anvil and artifacts when REQUIRE_ANVIL=1",
+          "src/differential/policyRouter.anvil.test.ts > policy router: oracle vs compiled GhostPayPolicyRouter (anvil) > on anvil > constants: FEE_BPS and BPS equal the spec; scheme id is the policy scheme",
+          "src/differential/policyRouter.anvil.test.ts > policy router: oracle vs compiled GhostPayPolicyRouter (anvil) > on anvil > independently derived policy account equals the factory prediction",
+          "src/differential/policyRouter.anvil.test.ts > policy router: oracle vs compiled GhostPayPolicyRouter (anvil) > on anvil > ERC-20 boundary grosses match the oracle",
+          "src/differential/policyRouter.anvil.test.ts > policy router: oracle vs compiled GhostPayPolicyRouter (anvil) > on anvil > ERC-20: 50 seeded random grosses match the oracle",
+          "src/differential/policyRouter.anvil.test.ts > policy router: oracle vs compiled GhostPayPolicyRouter (anvil) > on anvil > ERC-20: payer balance and allowance at gross-1 / gross / gross+1 match the oracle (all-or-nothing)",
+          "src/differential/policyRouter.anvil.test.ts > policy router: oracle vs compiled GhostPayPolicyRouter (anvil) > on anvil > ERC-20: minNet = net ok, net+1 slippage, wrong metadata net rejected",
+          "src/differential/policyRouter.anvil.test.ts > policy router: oracle vs compiled GhostPayPolicyRouter (anvil) > on anvil > native: boundary and 25 seeded random grosses match the oracle; payer debit is gross plus gas",
+          "src/differential/policyRouter.anvil.test.ts > policy router: oracle vs compiled GhostPayPolicyRouter (anvil) > on anvil > non-oracle guard: a stealth address that is not the predicted policy account reverts with NotPolicyAccount and moves nothing",
+          "src/differential/router.anvil.test.ts > router: oracle vs compiled GhostPayRouter (anvil) > has anvil and artifacts when REQUIRE_ANVIL=1",
+          "src/differential/router.anvil.test.ts > router: oracle vs compiled GhostPayRouter (anvil) > on anvil > reads FEE_BPS and BPS from the deployed router and they equal the spec constants",
+          "src/differential/router.anvil.test.ts > router: oracle vs compiled GhostPayRouter (anvil) > on anvil > payERC20 decimals=0: boundary grosses match the oracle exactly",
+          "src/differential/router.anvil.test.ts > router: oracle vs compiled GhostPayRouter (anvil) > on anvil > payERC20 decimals=0: 160 seeded random grosses match the oracle",
+          "src/differential/router.anvil.test.ts > router: oracle vs compiled GhostPayRouter (anvil) > on anvil > payERC20 decimals=2: boundary grosses match the oracle exactly",
+          "src/differential/router.anvil.test.ts > router: oracle vs compiled GhostPayRouter (anvil) > on anvil > payERC20 decimals=2: 160 seeded random grosses match the oracle",
+          "src/differential/router.anvil.test.ts > router: oracle vs compiled GhostPayRouter (anvil) > on anvil > payERC20 decimals=6: boundary grosses match the oracle exactly",
+          "src/differential/router.anvil.test.ts > router: oracle vs compiled GhostPayRouter (anvil) > on anvil > payERC20 decimals=6: 160 seeded random grosses match the oracle",
+          "src/differential/router.anvil.test.ts > router: oracle vs compiled GhostPayRouter (anvil) > on anvil > payERC20 decimals=18: boundary grosses match the oracle exactly",
+          "src/differential/router.anvil.test.ts > router: oracle vs compiled GhostPayRouter (anvil) > on anvil > payERC20 decimals=18: 160 seeded random grosses match the oracle",
+          "src/differential/router.anvil.test.ts > router: oracle vs compiled GhostPayRouter (anvil) > on anvil > minNet boundaries, wrong metadata net and zero gross",
+          "src/differential/router.anvil.test.ts > router: oracle vs compiled GhostPayRouter (anvil) > on anvil > partial allowance and short balance are all-or-nothing",
+          "src/differential/router.anvil.test.ts > router: oracle vs compiled GhostPayRouter (anvil) > on anvil > native > boundary grosses and failures match the oracle; payer debit is gross plus gas exactly",
+          "src/differential/router.anvil.test.ts > router: oracle vs compiled GhostPayRouter (anvil) > on anvil > native > seeded random grosses match the oracle",
+          "src/differential/router.anvil.test.ts > router: oracle vs compiled GhostPayRouter (anvil) > on anvil > native > minNet and metadata mismatches",
+          "src/differential/router.anvil.test.ts > router: oracle vs compiled GhostPayRouter (anvil) > on anvil > payERC20WithBuffer: BufferRequired, BufferTooLarge and a valid buffer forwarded without fee",
+          "src/differential/router.anvil.test.ts > router: oracle vs compiled GhostPayRouter (anvil) > on anvil > payERC20WithPermit > permit for gross succeeds; a permit over a different value is all-or-nothing",
+          "src/differential/router.anvil.test.ts > router: oracle vs compiled GhostPayRouter (anvil) > on anvil > three-way: oracle == chain-adapters preview == on-chain > ERC-20: oracle, TypeScript preview and on-chain deltas agree",
+          "src/differential/router.anvil.test.ts > router: oracle vs compiled GhostPayRouter (anvil) > on anvil > three-way: oracle == chain-adapters preview == on-chain > native: oracle, TypeScript preview and on-chain deltas agree",
+          "src/differential/router.anvil.test.ts > router: oracle vs compiled GhostPayRouter (anvil) > on anvil > revert labels decode: sanity check of the error mapping on a real zero-amount revert",
+          "src/differential/sweep.anvil.test.ts > sweep: oracle vs compiled GhostPaySweepRelayer (anvil) > has anvil and artifacts when REQUIRE_ANVIL=1",
+          "src/differential/sweep.anvil.test.ts > sweep: oracle vs compiled GhostPaySweepRelayer (anvil) > on anvil > production buildSweepTypedData domain hashes to the deployed DOMAIN_SEPARATOR()/eip712Domain(), and a signature over the production sweepDigest is accepted on-chain",
+          "src/differential/sweep.anvil.test.ts > sweep: oracle vs compiled GhostPaySweepRelayer (anvil) > on anvil > decimals=6: amount/fee boundaries (fee = amount-1 ok, fee = amount reverts, fee 0 ok), plain allowance path",
+          "src/differential/sweep.anvil.test.ts > sweep: oracle vs compiled GhostPaySweepRelayer (anvil) > on anvil > decimals=6: 60 seeded random amount/fee pairs",
+          "src/differential/sweep.anvil.test.ts > sweep: oracle vs compiled GhostPaySweepRelayer (anvil) > on anvil > decimals=6: insufficient balance and insufficient allowance revert with all-or-nothing",
+          "src/differential/sweep.anvil.test.ts > sweep: oracle vs compiled GhostPaySweepRelayer (anvil) > on anvil > decimals=6: permit path (permit value >= amount ok, < amount reverts, bad permit falls back to allowance)",
+          "src/differential/sweep.anvil.test.ts > sweep: oracle vs compiled GhostPaySweepRelayer (anvil) > on anvil > decimals=18: amount/fee boundaries (fee = amount-1 ok, fee = amount reverts, fee 0 ok), plain allowance path",
+          "src/differential/sweep.anvil.test.ts > sweep: oracle vs compiled GhostPaySweepRelayer (anvil) > on anvil > decimals=18: 60 seeded random amount/fee pairs",
+          "src/differential/sweep.anvil.test.ts > sweep: oracle vs compiled GhostPaySweepRelayer (anvil) > on anvil > decimals=18: insufficient balance and insufficient allowance revert with all-or-nothing",
+          "src/differential/sweep.anvil.test.ts > sweep: oracle vs compiled GhostPaySweepRelayer (anvil) > on anvil > decimals=18: permit path (permit value >= amount ok, < amount reverts, bad permit falls back to allowance)",
+          "src/differential/sweep.anvil.test.ts > sweep: oracle vs compiled GhostPaySweepRelayer (anvil) > on anvil > relayer cannot alter amount, fee, destination, feeTo, token, deadline or nonce (signature rejects)",
+          "src/differential/sweep.anvil.test.ts > sweep: oracle vs compiled GhostPaySweepRelayer (anvil) > on anvil > non-oracle guards: replayed nonce and expired order revert and move nothing",
+          "src/differential/sweep.anvil.test.ts > sweep: oracle vs compiled GhostPaySweepRelayer (anvil) > on anvil > non-oracle guards: zero/self addresses and inexact token deltas revert and move nothing"
+        ]
+      },
+      {
+        "tests": [
+          "src/differential/sweep.anvil.test.ts"
+        ],
+        "ms": 13316,
+        "exit": 0,
+        "signal": null,
+        "passed": 13,
+        "failed": 0,
+        "notRun": [],
+        "problems": [],
+        "passedTests": [
+          "src/differential/sweep.anvil.test.ts > sweep: oracle vs compiled GhostPaySweepRelayer (anvil) > has anvil and artifacts when REQUIRE_ANVIL=1",
+          "src/differential/sweep.anvil.test.ts > sweep: oracle vs compiled GhostPaySweepRelayer (anvil) > on anvil > production buildSweepTypedData domain hashes to the deployed DOMAIN_SEPARATOR()/eip712Domain(), and a signature over the production sweepDigest is accepted on-chain",
+          "src/differential/sweep.anvil.test.ts > sweep: oracle vs compiled GhostPaySweepRelayer (anvil) > on anvil > decimals=6: amount/fee boundaries (fee = amount-1 ok, fee = amount reverts, fee 0 ok), plain allowance path",
+          "src/differential/sweep.anvil.test.ts > sweep: oracle vs compiled GhostPaySweepRelayer (anvil) > on anvil > decimals=6: 60 seeded random amount/fee pairs",
+          "src/differential/sweep.anvil.test.ts > sweep: oracle vs compiled GhostPaySweepRelayer (anvil) > on anvil > decimals=6: insufficient balance and insufficient allowance revert with all-or-nothing",
+          "src/differential/sweep.anvil.test.ts > sweep: oracle vs compiled GhostPaySweepRelayer (anvil) > on anvil > decimals=6: permit path (permit value >= amount ok, < amount reverts, bad permit falls back to allowance)",
+          "src/differential/sweep.anvil.test.ts > sweep: oracle vs compiled GhostPaySweepRelayer (anvil) > on anvil > decimals=18: amount/fee boundaries (fee = amount-1 ok, fee = amount reverts, fee 0 ok), plain allowance path",
+          "src/differential/sweep.anvil.test.ts > sweep: oracle vs compiled GhostPaySweepRelayer (anvil) > on anvil > decimals=18: 60 seeded random amount/fee pairs",
+          "src/differential/sweep.anvil.test.ts > sweep: oracle vs compiled GhostPaySweepRelayer (anvil) > on anvil > decimals=18: insufficient balance and insufficient allowance revert with all-or-nothing",
+          "src/differential/sweep.anvil.test.ts > sweep: oracle vs compiled GhostPaySweepRelayer (anvil) > on anvil > decimals=18: permit path (permit value >= amount ok, < amount reverts, bad permit falls back to allowance)",
+          "src/differential/sweep.anvil.test.ts > sweep: oracle vs compiled GhostPaySweepRelayer (anvil) > on anvil > relayer cannot alter amount, fee, destination, feeTo, token, deadline or nonce (signature rejects)",
+          "src/differential/sweep.anvil.test.ts > sweep: oracle vs compiled GhostPaySweepRelayer (anvil) > on anvil > non-oracle guards: replayed nonce and expired order revert and move nothing",
+          "src/differential/sweep.anvil.test.ts > sweep: oracle vs compiled GhostPaySweepRelayer (anvil) > on anvil > non-oracle guards: zero/self addresses and inexact token deltas revert and move nothing"
+        ]
+      },
+      {
+        "tests": [
+          "src/differential/policyRouter.anvil.test.ts"
+        ],
+        "ms": 3941,
+        "exit": 0,
+        "signal": null,
+        "passed": 9,
+        "failed": 0,
+        "notRun": [],
+        "problems": [],
+        "passedTests": [
+          "src/differential/policyRouter.anvil.test.ts > policy router: oracle vs compiled GhostPayPolicyRouter (anvil) > has anvil and artifacts when REQUIRE_ANVIL=1",
+          "src/differential/policyRouter.anvil.test.ts > policy router: oracle vs compiled GhostPayPolicyRouter (anvil) > on anvil > constants: FEE_BPS and BPS equal the spec; scheme id is the policy scheme",
+          "src/differential/policyRouter.anvil.test.ts > policy router: oracle vs compiled GhostPayPolicyRouter (anvil) > on anvil > independently derived policy account equals the factory prediction",
+          "src/differential/policyRouter.anvil.test.ts > policy router: oracle vs compiled GhostPayPolicyRouter (anvil) > on anvil > ERC-20 boundary grosses match the oracle",
+          "src/differential/policyRouter.anvil.test.ts > policy router: oracle vs compiled GhostPayPolicyRouter (anvil) > on anvil > ERC-20: 50 seeded random grosses match the oracle",
+          "src/differential/policyRouter.anvil.test.ts > policy router: oracle vs compiled GhostPayPolicyRouter (anvil) > on anvil > ERC-20: payer balance and allowance at gross-1 / gross / gross+1 match the oracle (all-or-nothing)",
+          "src/differential/policyRouter.anvil.test.ts > policy router: oracle vs compiled GhostPayPolicyRouter (anvil) > on anvil > ERC-20: minNet = net ok, net+1 slippage, wrong metadata net rejected",
+          "src/differential/policyRouter.anvil.test.ts > policy router: oracle vs compiled GhostPayPolicyRouter (anvil) > on anvil > native: boundary and 25 seeded random grosses match the oracle; payer debit is gross plus gas",
+          "src/differential/policyRouter.anvil.test.ts > policy router: oracle vs compiled GhostPayPolicyRouter (anvil) > on anvil > non-oracle guard: a stealth address that is not the predicted policy account reverts with NotPolicyAccount and moves nothing"
+        ]
+      }
+    ]
+  },
+  "summary": {
+    "DETECTED": 16,
+    "SURVIVED": 0,
+    "ERROR": 0,
+    "NOT RUN": 0
+  },
+  "results": [
+    {
+      "id": "M01",
+      "what": "router fee rounds up instead of down (TS)",
+      "file": "packages/chain-adapters/src/fees.ts",
+      "tests": [
+        "src/differential/fees.differential.test.ts",
+        "src/fuzz/fees.fuzz.test.ts"
+      ],
+      "status": "DETECTED",
+      "exit": 1,
+      "signal": null,
+      "ms": 930,
+      "timeoutMs": 900000,
+      "failedCount": 3,
+      "failedTests": [
+        "src/differential/fees.differential.test.ts > router fee: oracle vs chain-adapters > agrees on fee, net and split at every boundary gross",
+        "src/fuzz/fees.fuzz.test.ts > E1 arithmetic and rounding (250,000 full budget) > router fee: oracle == production for every representable gross; production fails closed elsewhere",
+        "src/fuzz/fees.fuzz.test.ts > E2 gross/net conversion (100,000 full budget) > repeated gross->net->gross conversion is stable"
+      ],
+      "firstFailure": "AssertionError: fee(1): expected { ok: true, value: 1n } to deeply equal { ok: true, value: 0n }",
+      "detectingCount": 3,
+      "detectingTests": [
+        "src/differential/fees.differential.test.ts > router fee: oracle vs chain-adapters > agrees on fee, net and split at every boundary gross",
+        "src/fuzz/fees.fuzz.test.ts > E1 arithmetic and rounding (250,000 full budget) > router fee: oracle == production for every representable gross; production fails closed elsewhere",
+        "src/fuzz/fees.fuzz.test.ts > E2 gross/net conversion (100,000 full budget) > repeated gross->net->gross conversion is stable"
+      ],
+      "timedOutTests": [],
+      "suiteErrors": []
+    },
+    {
+      "id": "M02",
+      "what": "off-by-one fee for non-dust gross (TS)",
+      "file": "packages/chain-adapters/src/fees.ts",
+      "tests": [
+        "src/differential/fees.differential.test.ts",
+        "src/fuzz/fees.fuzz.test.ts"
+      ],
+      "status": "DETECTED",
+      "exit": 1,
+      "signal": null,
+      "ms": 968,
+      "timeoutMs": 900000,
+      "failedCount": 3,
+      "failedTests": [
+        "src/differential/fees.differential.test.ts > router fee: oracle vs chain-adapters > agrees on fee, net and split at every boundary gross",
+        "src/fuzz/fees.fuzz.test.ts > E1 arithmetic and rounding (250,000 full budget) > router fee: oracle == production for every representable gross; production fails closed elsewhere",
+        "src/fuzz/fees.fuzz.test.ts > E2 gross/net conversion (100,000 full budget) > repeated gross->net->gross conversion is stable"
+      ],
+      "firstFailure": "AssertionError: fee(400): expected { ok: true, value: 2n } to deeply equal { ok: true, value: 1n }",
+      "detectingCount": 3,
+      "detectingTests": [
+        "src/differential/fees.differential.test.ts > router fee: oracle vs chain-adapters > agrees on fee, net and split at every boundary gross",
+        "src/fuzz/fees.fuzz.test.ts > E1 arithmetic and rounding (250,000 full budget) > router fee: oracle == production for every representable gross; production fails closed elsewhere",
+        "src/fuzz/fees.fuzz.test.ts > E2 gross/net conversion (100,000 full budget) > repeated gross->net->gross conversion is stable"
+      ],
+      "timedOutTests": [],
+      "suiteErrors": []
+    },
+    {
+      "id": "M03",
+      "what": "recipient credited one unit too much (TS net)",
+      "file": "packages/chain-adapters/src/fees.ts",
+      "tests": [
+        "src/differential/fees.differential.test.ts",
+        "src/fuzz/fees.fuzz.test.ts",
+        "src/differential/crossfeature.test.ts",
+        "src/fuzz/crossfeature.fuzz.test.ts"
+      ],
+      "status": "DETECTED",
+      "exit": 1,
+      "signal": null,
+      "ms": 8733,
+      "timeoutMs": 900000,
+      "failedCount": 10,
+      "failedTests": [
+        "src/differential/crossfeature.test.ts > cross-feature amount agreement at boundary vectors (L-1, N-2) > adapter request, built transaction, calldata and preview equal the oracle for every policy and token",
+        "src/differential/crossfeature.test.ts > cross-feature amount agreement at boundary vectors (L-1, N-2) > reconciliation registers the oracle net; only an exact amount is reported as a match",
+        "src/differential/crossfeature.test.ts > ERC-20 boundary vectors (decimals 6 and 18, both fee policies) > reconciliation: exact oracle net matches; net+-1 does not; partial/over-payment statuses follow the oracle settlementStatus",
+        "src/differential/crossfeature.test.ts > ERC-20 boundary vectors (decimals 6 and 18, both fee policies) > adapter, router and calldata agree with the oracle for the ERC-20 vectors under both policies",
+        "src/differential/crossfeature.test.ts > web receiptBindingForInvoice expected seller net (apps/web/src/lib/receipts.ts) > binds exactly the oracle net; net+-1 is refused with receipt.validation.sellerAmountMismatch; unrepresentable amounts hit the grossForNet/routerSplit INVALID_INPUT refusal"
+      ],
+      "firstFailure": "AssertionError: buildPaymentRequest payer_pays 1196: expected { gross: 1198n, net: 1197n, fee: 1n } to deeply equal { gross: 1198n, net: 1196n, fee: 2n }",
+      "detectingCount": 10,
+      "detectingTests": [
+        "src/differential/crossfeature.test.ts > cross-feature amount agreement at boundary vectors (L-1, N-2) > adapter request, built transaction, calldata and preview equal the oracle for every policy and token",
+        "src/differential/crossfeature.test.ts > cross-feature amount agreement at boundary vectors (L-1, N-2) > reconciliation registers the oracle net; only an exact amount is reported as a match",
+        "src/differential/crossfeature.test.ts > ERC-20 boundary vectors (decimals 6 and 18, both fee policies) > reconciliation: exact oracle net matches; net+-1 does not; partial/over-payment statuses follow the oracle settlementStatus",
+        "src/differential/crossfeature.test.ts > ERC-20 boundary vectors (decimals 6 and 18, both fee policies) > adapter, router and calldata agree with the oracle for the ERC-20 vectors under both policies",
+        "src/differential/crossfeature.test.ts > web receiptBindingForInvoice expected seller net (apps/web/src/lib/receipts.ts) > binds exactly the oracle net; net+-1 is refused with receipt.validation.sellerAmountMismatch; unrepresentable amounts hit the grossForNet/routerSplit INVALID_INPUT refusal"
+      ],
+      "timedOutTests": [],
+      "suiteErrors": []
+    },
+    {
+      "id": "M04",
+      "what": "missing 300 bps sponsor cap (TS)",
+      "file": "packages/chain-adapters/src/fees.ts",
+      "tests": [
+        "src/differential/fees.differential.test.ts",
+        "src/fuzz/fees.fuzz.test.ts"
+      ],
+      "status": "DETECTED",
+      "exit": 1,
+      "signal": null,
+      "ms": 1001,
+      "timeoutMs": 900000,
+      "failedCount": 2,
+      "failedTests": [
+        "src/differential/fees.differential.test.ts > sponsor fee and buffer: oracle vs chain-adapters > production sponsor fee lies in the oracle interval, below the amount and within the cap",
+        "src/fuzz/fees.fuzz.test.ts > E3 fee boundaries (100,000 full budget) > sponsor fee lies in the oracle interval; the cap is never exceeded; fee < amount"
+      ],
+      "firstFailure": "AssertionError: fee 1 not in [0,0]: expected false to be true // Object.is equality",
+      "detectingCount": 2,
+      "detectingTests": [
+        "src/differential/fees.differential.test.ts > sponsor fee and buffer: oracle vs chain-adapters > production sponsor fee lies in the oracle interval, below the amount and within the cap",
+        "src/fuzz/fees.fuzz.test.ts > E3 fee boundaries (100,000 full budget) > sponsor fee lies in the oracle interval; the cap is never exceeded; fee < amount"
+      ],
+      "timedOutTests": [],
+      "suiteErrors": []
+    },
+    {
+      "id": "M05",
+      "what": "gross-for-net truncates (no upward adjustment) (TS)",
+      "file": "packages/chain-adapters/src/fees.ts",
+      "tests": [
+        "src/differential/fees.differential.test.ts",
+        "src/fuzz/fees.fuzz.test.ts",
+        "src/differential/crossfeature.test.ts",
+        "src/fuzz/crossfeature.fuzz.test.ts"
+      ],
+      "status": "DETECTED",
+      "exit": 1,
+      "signal": null,
+      "ms": 8355,
+      "timeoutMs": 900000,
+      "failedCount": 10,
+      "failedTests": [
+        "src/differential/crossfeature.test.ts > cross-feature amount agreement at boundary vectors (L-1, N-2) > adapter request, built transaction, calldata and preview equal the oracle for every policy and token",
+        "src/differential/crossfeature.test.ts > cross-feature amount agreement at boundary vectors (L-1, N-2) > reconciliation registers the oracle net; only an exact amount is reported as a match",
+        "src/differential/crossfeature.test.ts > ERC-20 boundary vectors (decimals 6 and 18, both fee policies) > reconciliation: exact oracle net matches; net+-1 does not; partial/over-payment statuses follow the oracle settlementStatus",
+        "src/differential/crossfeature.test.ts > ERC-20 boundary vectors (decimals 6 and 18, both fee policies) > adapter, router and calldata agree with the oracle for the ERC-20 vectors under both policies",
+        "src/differential/crossfeature.test.ts > web receiptBindingForInvoice expected seller net (apps/web/src/lib/receipts.ts) > binds exactly the oracle net; net+-1 is refused with receipt.validation.sellerAmountMismatch; unrepresentable amounts hit the grossForNet/routerSplit INVALID_INPUT refusal"
+      ],
+      "firstFailure": "AssertionError: buildPaymentRequest payer_pays 399: expected { gross: 398n, net: 398n, fee: 0n } to deeply equal { gross: 399n, net: 399n, fee: 0n }",
+      "detectingCount": 10,
+      "detectingTests": [
+        "src/differential/crossfeature.test.ts > cross-feature amount agreement at boundary vectors (L-1, N-2) > adapter request, built transaction, calldata and preview equal the oracle for every policy and token",
+        "src/differential/crossfeature.test.ts > cross-feature amount agreement at boundary vectors (L-1, N-2) > reconciliation registers the oracle net; only an exact amount is reported as a match",
+        "src/differential/crossfeature.test.ts > ERC-20 boundary vectors (decimals 6 and 18, both fee policies) > reconciliation: exact oracle net matches; net+-1 does not; partial/over-payment statuses follow the oracle settlementStatus",
+        "src/differential/crossfeature.test.ts > ERC-20 boundary vectors (decimals 6 and 18, both fee policies) > adapter, router and calldata agree with the oracle for the ERC-20 vectors under both policies",
+        "src/differential/crossfeature.test.ts > web receiptBindingForInvoice expected seller net (apps/web/src/lib/receipts.ts) > binds exactly the oracle net; net+-1 is refused with receipt.validation.sellerAmountMismatch; unrepresentable amounts hit the grossForNet/routerSplit INVALID_INPUT refusal"
+      ],
+      "timedOutTests": [],
+      "suiteErrors": []
+    },
+    {
+      "id": "M06",
+      "what": "wrong maximum gross bound (TS)",
+      "file": "packages/chain-adapters/src/fees.ts",
+      "tests": [
+        "src/differential/fees.differential.test.ts",
+        "src/fuzz/fees.fuzz.test.ts"
+      ],
+      "status": "DETECTED",
+      "exit": 1,
+      "signal": null,
+      "ms": 1105,
+      "timeoutMs": 900000,
+      "failedCount": 5,
+      "failedTests": [
+        "src/differential/fees.differential.test.ts > router fee: oracle vs chain-adapters > agrees on the representable bound",
+        "src/differential/fees.differential.test.ts > router fee: oracle vs chain-adapters > agrees on fee, net and split at every boundary gross",
+        "src/differential/fees.differential.test.ts > gross-for-net: oracle vs chain-adapters > agrees at every boundary net, including the representable maximum",
+        "src/fuzz/fees.fuzz.test.ts > E1 arithmetic and rounding (250,000 full budget) > router fee: oracle == production for every representable gross; production fails closed elsewhere",
+        "src/fuzz/fees.fuzz.test.ts > E2 gross/net conversion (100,000 full budget) > production grossForNet equals the oracle minimal gross or fails closed only at FIN-F01"
+      ],
+      "firstFailure": "AssertionError: expected 48246703848881748093154577086953294938…n to be 46316835694926478169428394003475163141…n // Object.is equality",
+      "detectingCount": 5,
+      "detectingTests": [
+        "src/differential/fees.differential.test.ts > router fee: oracle vs chain-adapters > agrees on the representable bound",
+        "src/differential/fees.differential.test.ts > router fee: oracle vs chain-adapters > agrees on fee, net and split at every boundary gross",
+        "src/differential/fees.differential.test.ts > gross-for-net: oracle vs chain-adapters > agrees at every boundary net, including the representable maximum",
+        "src/fuzz/fees.fuzz.test.ts > E1 arithmetic and rounding (250,000 full budget) > router fee: oracle == production for every representable gross; production fails closed elsewhere",
+        "src/fuzz/fees.fuzz.test.ts > E2 gross/net conversion (100,000 full budget) > production grossForNet equals the oracle minimal gross or fails closed only at FIN-F01"
+      ],
+      "timedOutTests": [],
+      "suiteErrors": []
+    },
+    {
+      "id": "M07",
+      "what": "gas buffer rounds down (TS)",
+      "file": "packages/chain-adapters/src/fees.ts",
+      "tests": [
+        "src/differential/fees.differential.test.ts",
+        "src/fuzz/fees.fuzz.test.ts"
+      ],
+      "status": "DETECTED",
+      "exit": 1,
+      "signal": null,
+      "ms": 1034,
+      "timeoutMs": 900000,
+      "failedCount": 1,
+      "failedTests": [
+        "src/differential/fees.differential.test.ts > sponsor fee and buffer: oracle vs chain-adapters > production gas buffer equals the oracle ceiling and fails closed where the oracle does"
+      ],
+      "firstFailure": "AssertionError: buffer(1,1,1): expected { ok: true, value: 1n } to deeply equal { ok: true, value: 2n }",
+      "detectingCount": 1,
+      "detectingTests": [
+        "src/differential/fees.differential.test.ts > sponsor fee and buffer: oracle vs chain-adapters > production gas buffer equals the oracle ceiling and fails closed where the oracle does"
+      ],
+      "timedOutTests": [],
+      "suiteErrors": []
+    },
+    {
+      "id": "M08",
+      "what": "decimal scaling off by one digit (web parseUnits)",
+      "file": "apps/web/src/lib/format.ts",
+      "tests": [
+        "src/differential/decimal.differential.test.ts",
+        "src/fuzz/decimal.fuzz.test.ts"
+      ],
+      "status": "DETECTED",
+      "exit": 1,
+      "signal": null,
+      "ms": 1389,
+      "timeoutMs": 900000,
+      "failedCount": 6,
+      "failedTests": [
+        "src/differential/decimal.differential.test.ts > D-1 parse: boundary vectors, oracle vs every production parser > no production parser returns a different value from the oracle (D-1)",
+        "src/differential/decimal.differential.test.ts > D-1 parse: boundary vectors, oracle vs every production parser > recorded policy: only the lean web parser trims surrounding whitespace (value unchanged)",
+        "src/differential/decimal.differential.test.ts > D-1/D-2 format: boundary vectors, oracle vs every production formatter > D-2 round trip: parse(format(x, d), d) = x for the oracle and for every production parser (or it fails closed)",
+        "src/fuzz/decimal.fuzz.test.ts > D-1 decimal conversion (50,000 full budget) > every production parser equals the oracle on boundary-biased amount text, or is a recorded policy difference; each parser matches on its eligible cases",
+        "src/fuzz/decimal.fuzz.test.ts > D-1 decimal conversion (50,000 full budget) > D-2 round trip: oracle parse(format(x)) = x; production parsers and formatters agree with the oracle on the round trip and each matches on its eligible cases"
+      ],
+      "firstFailure": "AssertionError: expected [ …(28) ] to deeply equal []",
+      "detectingCount": 6,
+      "detectingTests": [
+        "src/differential/decimal.differential.test.ts > D-1 parse: boundary vectors, oracle vs every production parser > no production parser returns a different value from the oracle (D-1)",
+        "src/differential/decimal.differential.test.ts > D-1 parse: boundary vectors, oracle vs every production parser > recorded policy: only the lean web parser trims surrounding whitespace (value unchanged)",
+        "src/differential/decimal.differential.test.ts > D-1/D-2 format: boundary vectors, oracle vs every production formatter > D-2 round trip: parse(format(x, d), d) = x for the oracle and for every production parser (or it fails closed)",
+        "src/fuzz/decimal.fuzz.test.ts > D-1 decimal conversion (50,000 full budget) > every production parser equals the oracle on boundary-biased amount text, or is a recorded policy difference; each parser matches on its eligible cases",
+        "src/fuzz/decimal.fuzz.test.ts > D-1 decimal conversion (50,000 full budget) > D-2 round trip: oracle parse(format(x)) = x; production parsers and formatters agree with the oracle on the round trip and each matches on its eligible cases"
+      ],
+      "timedOutTests": [],
+      "suiteErrors": []
+    },
+    {
+      "id": "M09",
+      "what": "duplicate settlement credit: router duplicates kept (TS)",
+      "file": "packages/chain-adapters/src/payments.ts",
+      "tests": [
+        "src/fuzz/ledger.fuzz.test.ts"
+      ],
+      "status": "DETECTED",
+      "exit": 1,
+      "signal": null,
+      "ms": 1068,
+      "timeoutMs": 900000,
+      "failedCount": 1,
+      "failedTests": [
+        "src/fuzz/ledger.fuzz.test.ts > L-2 dedupeClaims differential: production duplicate discovery vs the oracle ledger credited set (20,000 full budget) > one credit per distinct router log whatever the repetition, casing or order; non-router replays never credit"
+      ],
+      "firstFailure": "Error: L-dedupeClaims-differential failed (seed 20261351, path 0:1:0:1:2:2:2:2:2:2:2:2:2:2:3): [[[{\"pair\":0,\"blockHash\":\"0000000000000000000000000000000000000000000000000000000000001eef\",\"logIndex\":0,\"viaRouter\":true}],[false,false,false,false,false,false,false,false,false,false,false,false],1]]",
+      "detectingCount": 1,
+      "detectingTests": [
+        "src/fuzz/ledger.fuzz.test.ts > L-2 dedupeClaims differential: production duplicate discovery vs the oracle ledger credited set (20,000 full budget) > one credit per distinct router log whatever the repetition, casing or order; non-router replays never credit"
+      ],
+      "timedOutTests": [],
+      "suiteErrors": []
+    },
+    {
+      "id": "M10",
+      "what": "authorization binding ignores calldata fields (TS preview check)",
+      "file": "packages/chain-adapters/src/router.ts",
+      "tests": [
+        "src/differential/crossfeature.test.ts",
+        "src/fuzz/crossfeature.fuzz.test.ts"
+      ],
+      "status": "DETECTED",
+      "exit": 1,
+      "signal": null,
+      "ms": 3662,
+      "timeoutMs": 900000,
+      "failedCount": 5,
+      "failedTests": [
+        "src/differential/crossfeature.test.ts > cross-feature amount agreement at boundary vectors (L-1, N-2) > stale amount, fee policy, token, minNet, stealth or deadline cannot reuse an obsolete authorization",
+        "src/differential/crossfeature.test.ts > cross-feature amount agreement at boundary vectors (L-1, N-2) > a calldata whose target or deadline was edited after the preview is rejected naming the field",
+        "src/differential/crossfeature.test.ts > ERC-20 boundary vectors (decimals 6 and 18, both fee policies) > stale terms: changing amount, feePolicy, token, minNet, stealth or deadline after the preview throws PREVIEW_MISMATCH naming the field",
+        "src/differential/crossfeature.test.ts > ERC-20 boundary vectors (decimals 6 and 18, both fee policies) > stale terms, exact field per change, with an unchanged-preview control (ERC-20, amount 1000, payer_pays vs seller_pays)",
+        "src/fuzz/crossfeature.fuzz.test.ts > F-CROSS cross-feature amount agreement (25,000 full budget) > adapter, router, calldata, reconciliation and stale-terms guards equal the oracle for every amount/policy/token"
+      ],
+      "firstFailure": "AssertionError: stale amount: preview for T2 accepted calldata of T1 (identical terms: false): expected true to be false // Object.is equality",
+      "detectingCount": 5,
+      "detectingTests": [
+        "src/differential/crossfeature.test.ts > cross-feature amount agreement at boundary vectors (L-1, N-2) > stale amount, fee policy, token, minNet, stealth or deadline cannot reuse an obsolete authorization",
+        "src/differential/crossfeature.test.ts > cross-feature amount agreement at boundary vectors (L-1, N-2) > a calldata whose target or deadline was edited after the preview is rejected naming the field",
+        "src/differential/crossfeature.test.ts > ERC-20 boundary vectors (decimals 6 and 18, both fee policies) > stale terms: changing amount, feePolicy, token, minNet, stealth or deadline after the preview throws PREVIEW_MISMATCH naming the field",
+        "src/differential/crossfeature.test.ts > ERC-20 boundary vectors (decimals 6 and 18, both fee policies) > stale terms, exact field per change, with an unchanged-preview control (ERC-20, amount 1000, payer_pays vs seller_pays)",
+        "src/fuzz/crossfeature.fuzz.test.ts > F-CROSS cross-feature amount agreement (25,000 full budget) > adapter, router, calldata, reconciliation and stale-terms guards equal the oracle for every amount/policy/token"
+      ],
+      "timedOutTests": [],
+      "suiteErrors": []
+    },
+    {
+      "id": "M11",
+      "what": "partial payment accepted as a match (reconciliation)",
+      "file": "packages/ux-vault/src/reconciliation-portable.ts",
+      "tests": [
+        "src/differential/crossfeature.test.ts",
+        "src/fuzz/crossfeature.fuzz.test.ts"
+      ],
+      "status": "DETECTED",
+      "exit": 1,
+      "signal": null,
+      "ms": 10698,
+      "timeoutMs": 900000,
+      "failedCount": 3,
+      "failedTests": [
+        "src/differential/crossfeature.test.ts > cross-feature amount agreement at boundary vectors (L-1, N-2) > reconciliation registers the oracle net; only an exact amount is reported as a match",
+        "src/differential/crossfeature.test.ts > ERC-20 boundary vectors (decimals 6 and 18, both fee policies) > reconciliation: exact oracle net matches; net+-1 does not; partial/over-payment statuses follow the oracle settlementStatus",
+        "src/fuzz/crossfeature.fuzz.test.ts > F-CROSS cross-feature amount agreement (25,000 full budget) > adapter, router, calldata, reconciliation and stale-terms guards equal the oracle for every amount/policy/token"
+      ],
+      "firstFailure": "AssertionError: match proposal for received 1 vs expected 2 (partial): expected 'exact' to be 'none' // Object.is equality",
+      "detectingCount": 3,
+      "detectingTests": [
+        "src/differential/crossfeature.test.ts > cross-feature amount agreement at boundary vectors (L-1, N-2) > reconciliation registers the oracle net; only an exact amount is reported as a match",
+        "src/differential/crossfeature.test.ts > ERC-20 boundary vectors (decimals 6 and 18, both fee policies) > reconciliation: exact oracle net matches; net+-1 does not; partial/over-payment statuses follow the oracle settlementStatus",
+        "src/fuzz/crossfeature.fuzz.test.ts > F-CROSS cross-feature amount agreement (25,000 full budget) > adapter, router, calldata, reconciliation and stale-terms guards equal the oracle for every amount/policy/token"
+      ],
+      "timedOutTests": [],
+      "suiteErrors": []
+    },
+    {
+      "id": "S01",
+      "what": "contract fee rounds up (Solidity)",
+      "file": "packages/contracts/src/GhostPayRouter.sol",
+      "tests": [
+        "src/differential/router.anvil.test.ts",
+        "src/differential/sweep.anvil.test.ts",
+        "src/differential/policyRouter.anvil.test.ts"
+      ],
+      "status": "DETECTED",
+      "exit": 1,
+      "signal": null,
+      "ms": 14577,
+      "timeoutMs": 900000,
+      "failedCount": 17,
+      "failedTests": [
+        "src/differential/router.anvil.test.ts > router: oracle vs compiled GhostPayRouter (anvil) > on anvil > payERC20 decimals=0: boundary grosses match the oracle exactly",
+        "src/differential/router.anvil.test.ts > router: oracle vs compiled GhostPayRouter (anvil) > on anvil > payERC20 decimals=0: 160 seeded random grosses match the oracle",
+        "src/differential/router.anvil.test.ts > router: oracle vs compiled GhostPayRouter (anvil) > on anvil > payERC20 decimals=2: boundary grosses match the oracle exactly",
+        "src/differential/router.anvil.test.ts > router: oracle vs compiled GhostPayRouter (anvil) > on anvil > payERC20 decimals=2: 160 seeded random grosses match the oracle",
+        "src/differential/router.anvil.test.ts > router: oracle vs compiled GhostPayRouter (anvil) > on anvil > payERC20 decimals=6: boundary grosses match the oracle exactly"
+      ],
+      "firstFailure": "AssertionError: d0 boundary gross=1: oracle predicts success but tx reverted with SlippageExceeded: expected 'reverted' to be 'success' // Object.is equality",
+      "detectingCount": 17,
+      "detectingTests": [
+        "src/differential/router.anvil.test.ts > router: oracle vs compiled GhostPayRouter (anvil) > on anvil > payERC20 decimals=0: boundary grosses match the oracle exactly",
+        "src/differential/router.anvil.test.ts > router: oracle vs compiled GhostPayRouter (anvil) > on anvil > payERC20 decimals=0: 160 seeded random grosses match the oracle",
+        "src/differential/router.anvil.test.ts > router: oracle vs compiled GhostPayRouter (anvil) > on anvil > payERC20 decimals=2: boundary grosses match the oracle exactly",
+        "src/differential/router.anvil.test.ts > router: oracle vs compiled GhostPayRouter (anvil) > on anvil > payERC20 decimals=2: 160 seeded random grosses match the oracle",
+        "src/differential/router.anvil.test.ts > router: oracle vs compiled GhostPayRouter (anvil) > on anvil > payERC20 decimals=6: boundary grosses match the oracle exactly"
+      ],
+      "timedOutTests": [],
+      "suiteErrors": []
+    },
+    {
+      "id": "S02",
+      "what": "contract FEE_BPS 26 (Solidity)",
+      "file": "packages/contracts/src/GhostPayRouter.sol",
+      "tests": [
+        "src/differential/router.anvil.test.ts",
+        "src/differential/sweep.anvil.test.ts",
+        "src/differential/policyRouter.anvil.test.ts"
+      ],
+      "status": "DETECTED",
+      "exit": 1,
+      "signal": null,
+      "ms": 14419,
+      "timeoutMs": 900000,
+      "failedCount": 18,
+      "failedTests": [
+        "src/differential/router.anvil.test.ts > router: oracle vs compiled GhostPayRouter (anvil) > on anvil > reads FEE_BPS and BPS from the deployed router and they equal the spec constants",
+        "src/differential/router.anvil.test.ts > router: oracle vs compiled GhostPayRouter (anvil) > on anvil > payERC20 decimals=0: boundary grosses match the oracle exactly",
+        "src/differential/router.anvil.test.ts > router: oracle vs compiled GhostPayRouter (anvil) > on anvil > payERC20 decimals=0: 160 seeded random grosses match the oracle",
+        "src/differential/router.anvil.test.ts > router: oracle vs compiled GhostPayRouter (anvil) > on anvil > payERC20 decimals=2: boundary grosses match the oracle exactly",
+        "src/differential/router.anvil.test.ts > router: oracle vs compiled GhostPayRouter (anvil) > on anvil > payERC20 decimals=2: 160 seeded random grosses match the oracle"
+      ],
+      "firstFailure": "AssertionError: expected 26n to be 25n // Object.is equality",
+      "detectingCount": 18,
+      "detectingTests": [
+        "src/differential/router.anvil.test.ts > router: oracle vs compiled GhostPayRouter (anvil) > on anvil > reads FEE_BPS and BPS from the deployed router and they equal the spec constants",
+        "src/differential/router.anvil.test.ts > router: oracle vs compiled GhostPayRouter (anvil) > on anvil > payERC20 decimals=0: boundary grosses match the oracle exactly",
+        "src/differential/router.anvil.test.ts > router: oracle vs compiled GhostPayRouter (anvil) > on anvil > payERC20 decimals=0: 160 seeded random grosses match the oracle",
+        "src/differential/router.anvil.test.ts > router: oracle vs compiled GhostPayRouter (anvil) > on anvil > payERC20 decimals=2: boundary grosses match the oracle exactly",
+        "src/differential/router.anvil.test.ts > router: oracle vs compiled GhostPayRouter (anvil) > on anvil > payERC20 decimals=2: 160 seeded random grosses match the oracle"
+      ],
+      "timedOutTests": [],
+      "suiteErrors": []
+    },
+    {
+      "id": "S03",
+      "what": "sweep relayer accepts fee == amount (Solidity)",
+      "file": "packages/contracts/src/GhostPaySweepRelayer.sol",
+      "tests": [
+        "src/differential/sweep.anvil.test.ts"
+      ],
+      "status": "DETECTED",
+      "exit": 1,
+      "signal": null,
+      "ms": 4684,
+      "timeoutMs": 900000,
+      "failedCount": 6,
+      "failedTests": [
+        "src/differential/sweep.anvil.test.ts > sweep: oracle vs compiled GhostPaySweepRelayer (anvil) > on anvil > decimals=6: amount/fee boundaries (fee = amount-1 ok, fee = amount reverts, fee 0 ok), plain allowance path",
+        "src/differential/sweep.anvil.test.ts > sweep: oracle vs compiled GhostPaySweepRelayer (anvil) > on anvil > decimals=6: 60 seeded random amount/fee pairs",
+        "src/differential/sweep.anvil.test.ts > sweep: oracle vs compiled GhostPaySweepRelayer (anvil) > on anvil > decimals=6: permit path (permit value >= amount ok, < amount reverts, bad permit falls back to allowance)",
+        "src/differential/sweep.anvil.test.ts > sweep: oracle vs compiled GhostPaySweepRelayer (anvil) > on anvil > decimals=18: amount/fee boundaries (fee = amount-1 ok, fee = amount reverts, fee 0 ok), plain allowance path",
+        "src/differential/sweep.anvil.test.ts > sweep: oracle vs compiled GhostPaySweepRelayer (anvil) > on anvil > decimals=18: 60 seeded random amount/fee pairs"
+      ],
+      "firstFailure": "AssertionError: d6 plain amount=1 fee=1: oracle predicts FeeNotBelowAmount but tx succeeded: expected 'success' to be 'reverted' // Object.is equality",
+      "detectingCount": 6,
+      "detectingTests": [
+        "src/differential/sweep.anvil.test.ts > sweep: oracle vs compiled GhostPaySweepRelayer (anvil) > on anvil > decimals=6: amount/fee boundaries (fee = amount-1 ok, fee = amount reverts, fee 0 ok), plain allowance path",
+        "src/differential/sweep.anvil.test.ts > sweep: oracle vs compiled GhostPaySweepRelayer (anvil) > on anvil > decimals=6: 60 seeded random amount/fee pairs",
+        "src/differential/sweep.anvil.test.ts > sweep: oracle vs compiled GhostPaySweepRelayer (anvil) > on anvil > decimals=6: permit path (permit value >= amount ok, < amount reverts, bad permit falls back to allowance)",
+        "src/differential/sweep.anvil.test.ts > sweep: oracle vs compiled GhostPaySweepRelayer (anvil) > on anvil > decimals=18: amount/fee boundaries (fee = amount-1 ok, fee = amount reverts, fee 0 ok), plain allowance path",
+        "src/differential/sweep.anvil.test.ts > sweep: oracle vs compiled GhostPaySweepRelayer (anvil) > on anvil > decimals=18: 60 seeded random amount/fee pairs"
+      ],
+      "timedOutTests": [],
+      "suiteErrors": []
+    },
+    {
+      "id": "S04",
+      "what": "policy router fee rounds up (Solidity)",
+      "file": "packages/contracts/src/GhostPayPolicyRouter.sol",
+      "tests": [
+        "src/differential/policyRouter.anvil.test.ts"
+      ],
+      "status": "DETECTED",
+      "exit": 1,
+      "signal": null,
+      "ms": 1011,
+      "timeoutMs": 900000,
+      "failedCount": 5,
+      "failedTests": [
+        "src/differential/policyRouter.anvil.test.ts > policy router: oracle vs compiled GhostPayPolicyRouter (anvil) > on anvil > ERC-20 boundary grosses match the oracle",
+        "src/differential/policyRouter.anvil.test.ts > policy router: oracle vs compiled GhostPayPolicyRouter (anvil) > on anvil > ERC-20: 50 seeded random grosses match the oracle",
+        "src/differential/policyRouter.anvil.test.ts > policy router: oracle vs compiled GhostPayPolicyRouter (anvil) > on anvil > ERC-20: payer balance and allowance at gross-1 / gross / gross+1 match the oracle (all-or-nothing)",
+        "src/differential/policyRouter.anvil.test.ts > policy router: oracle vs compiled GhostPayPolicyRouter (anvil) > on anvil > ERC-20: minNet = net ok, net+1 slippage, wrong metadata net rejected",
+        "src/differential/policyRouter.anvil.test.ts > policy router: oracle vs compiled GhostPayPolicyRouter (anvil) > on anvil > native: boundary and 25 seeded random grosses match the oracle; payer debit is gross plus gas"
+      ],
+      "firstFailure": "AssertionError: policy erc20 gross=1: oracle predicts success but tx reverted with SlippageExceeded: expected 'reverted' to be 'success' // Object.is equality",
+      "detectingCount": 5,
+      "detectingTests": [
+        "src/differential/policyRouter.anvil.test.ts > policy router: oracle vs compiled GhostPayPolicyRouter (anvil) > on anvil > ERC-20 boundary grosses match the oracle",
+        "src/differential/policyRouter.anvil.test.ts > policy router: oracle vs compiled GhostPayPolicyRouter (anvil) > on anvil > ERC-20: 50 seeded random grosses match the oracle",
+        "src/differential/policyRouter.anvil.test.ts > policy router: oracle vs compiled GhostPayPolicyRouter (anvil) > on anvil > ERC-20: payer balance and allowance at gross-1 / gross / gross+1 match the oracle (all-or-nothing)",
+        "src/differential/policyRouter.anvil.test.ts > policy router: oracle vs compiled GhostPayPolicyRouter (anvil) > on anvil > ERC-20: minNet = net ok, net+1 slippage, wrong metadata net rejected",
+        "src/differential/policyRouter.anvil.test.ts > policy router: oracle vs compiled GhostPayPolicyRouter (anvil) > on anvil > native: boundary and 25 seeded random grosses match the oracle; payer debit is gross plus gas"
+      ],
+      "timedOutTests": [],
+      "suiteErrors": []
+    },
+    {
+      "id": "M12",
+      "what": "receipt binding accepts an overpaid seller amount (web)",
+      "file": "apps/web/src/lib/receipts.ts",
+      "tests": [
+        "src/differential/crossfeature.test.ts",
+        "src/fuzz/crossfeature.fuzz.test.ts"
+      ],
+      "status": "DETECTED",
+      "exit": 1,
+      "signal": null,
+      "ms": 9965,
+      "timeoutMs": 900000,
+      "failedCount": 3,
+      "failedTests": [
+        "src/differential/crossfeature.test.ts > web receiptBindingForInvoice expected seller net (apps/web/src/lib/receipts.ts) > binds exactly the oracle net; net+-1 is refused with receipt.validation.sellerAmountMismatch; unrepresentable amounts hit the grossForNet/routerSplit INVALID_INPUT refusal",
+        "src/differential/crossfeature.test.ts > web receiptBindingForInvoice expected seller net (apps/web/src/lib/receipts.ts) > positive control and exact net+-1 refusal at a concrete vector (400, payer_pays and seller_pays)",
+        "src/fuzz/crossfeature.fuzz.test.ts > F-CROSS cross-feature amount agreement (25,000 full budget) > web receiptBindingForInvoice expected net equals the oracle net, net+-1 is refused with sellerAmountMismatch (full 5,000 case budget; signed invoices, synthetic keys)"
+      ],
+      "firstFailure": "AssertionError: web payer_pays 1 accepted metadata net 2 (oracle net 1): expected true to be false // Object.is equality",
+      "detectingCount": 3,
+      "detectingTests": [
+        "src/differential/crossfeature.test.ts > web receiptBindingForInvoice expected seller net (apps/web/src/lib/receipts.ts) > binds exactly the oracle net; net+-1 is refused with receipt.validation.sellerAmountMismatch; unrepresentable amounts hit the grossForNet/routerSplit INVALID_INPUT refusal",
+        "src/differential/crossfeature.test.ts > web receiptBindingForInvoice expected seller net (apps/web/src/lib/receipts.ts) > positive control and exact net+-1 refusal at a concrete vector (400, payer_pays and seller_pays)",
+        "src/fuzz/crossfeature.fuzz.test.ts > F-CROSS cross-feature amount agreement (25,000 full budget) > web receiptBindingForInvoice expected net equals the oracle net, net+-1 is refused with sellerAmountMismatch (full 5,000 case budget; signed invoices, synthetic keys)"
+      ],
+      "timedOutTests": [],
+      "suiteErrors": []
+    }
+  ]
+}

@@ -49,26 +49,26 @@ professional audit. 28 raw findings: **23 confirmed**, **5 refuted**. Severity a
 
 | Id | Filed / corrected | Finding (short) | Disposition | Status |
 |---|---|---|---|---|
-| C00 | medium / low | Ledger dedupes payment keys per invoice, not ledger-wide (L-2) | ledger-isolation fix, regression first | AUDIT_FIX |
-| C01 | info / info | Independence guard misses side-effect and dynamic imports | ledger-isolation: guard widened | AUDIT_FIX |
-| C02 | info / info | Decimal oracle calls >200-char exact texts 'invalid' | decimal-dormant: 'unsupported' + cap test | AUDIT_FIX |
+| C00 | medium / low | Ledger dedupes payment keys per invoice, not ledger-wide (L-2) | ledger-isolation fix, regression first | FIXED (`cce70243`) |
+| C01 | info / info | Independence guard misses side-effect and dynamic imports | ledger-isolation: guard widened | FIXED (`cce70243`) |
+| C02 | info / info | Decimal oracle calls >200-char exact texts 'invalid' | decimal-dormant: 'unsupported' + cap test | FIXED (`cce70243`) |
 | C03 | high / medium | Anvil differential suites skip in hosted PR CI while CI passes | Shared CI workflow is not this mission's to edit; exact `ci.yml` patch in NEXT_STEPS.md | ROUTED (CI owner) |
-| C04 | medium / low | Mutation runner leaves sources mutated if interrupted | mutation-runner: journal, signal handlers, startup recovery | AUDIT_FIX |
-| C05 | medium / medium | 'DETECTED' = any non-zero exit, no clean baseline | mutation-runner: baseline + DETECTED/ERROR/SURVIVED | AUDIT_FIX |
-| C06 | low / low | Dirty check misses staged changes | mutation-runner: clean-tree requirement | AUDIT_FIX |
-| C07 | low / info | Partial run overwrites committed full results | mutation-runner: `--only` needs `--out`, id validation | AUDIT_FIX |
-| C08 | low / info | Model-stress settlement history missing from digest/checkpoints | stress | AUDIT_FIX |
-| C09 | low / info | Model-stress grossForNet never reaches ORACLE_MAX_NET | stress: ORACLE_MAX_NET draw + counters | AUDIT_FIX |
-| C10 | low / low | `interruptIdentical` not checked against a mid-run kill | stress.mjs strict check | AUDIT_FIX |
-| C11 | low / low | Docs: stress budgets scale with FIN_ORACLE_SCALE (they do not) | stress README | AUDIT_FIX |
-| C12 | medium / low | Duplicate of C04 (other lens) | as C04 | AUDIT_FIX |
-| C13 | medium / low | Duplicate of C05 (other lens) | as C05 | AUDIT_FIX |
-| C14 | medium / low | FIN-F06 routed to archived F13 PR #566; stopped ux-fiat in default suite | FIN-F06 reclassified; pin moved to `src/dormant/` | DOC_FIXED + AUDIT_FIX |
+| C04 | medium / low | Mutation runner leaves sources mutated if interrupted | mutation-runner: journal, signal handlers, startup recovery | FIXED (`cce70243`) |
+| C05 | medium / medium | 'DETECTED' = any non-zero exit, no clean baseline | mutation-runner: baseline + DETECTED/ERROR/SURVIVED | FIXED (`cce70243`) |
+| C06 | low / low | Dirty check misses staged changes | mutation-runner: clean-tree requirement | FIXED (`cce70243`) |
+| C07 | low / info | Partial run overwrites committed full results | mutation-runner: `--only` needs `--out`, id validation | FIXED (`cce70243`) |
+| C08 | low / info | Model-stress settlement history missing from digest/checkpoints | stress | FIXED (`cce70243`) |
+| C09 | low / info | Model-stress grossForNet never reaches ORACLE_MAX_NET | stress: ORACLE_MAX_NET draw + counters | FIXED (`cce70243`) |
+| C10 | low / low | `interruptIdentical` not checked against a mid-run kill | stress.mjs strict check | FIXED (`cce70243`) |
+| C11 | low / low | Docs: stress budgets scale with FIN_ORACLE_SCALE (they do not) | stress README | FIXED (`cce70243`) |
+| C12 | medium / low | Duplicate of C04 (other lens) | as C04 | FIXED (`cce70243`) |
+| C13 | medium / low | Duplicate of C05 (other lens) | as C05 | FIXED (`cce70243`) |
+| C14 | medium / low | FIN-F06 routed to archived F13 PR #566; stopped ux-fiat in default suite | FIN-F06 reclassified; pin moved to `src/dormant/` | DOC_FIXED + FIXED (`cce70243`) |
 | C15 | medium / low | Handoff status docs stale; PR body pointer | STATUS/WORKER_LEDGER/NEXT_STEPS rewritten (90d8ca1d) | DOC_FIXED |
 | C16 | low / low | CI skip mechanism misdescribed | DIFFERENTIAL_RESULTS: shard placement (90d8ca1d) | DOC_FIXED |
-| C17 | low / low | Undeclared source reads from apps/web | stress README: cross-workspace source reads section | AUDIT_FIX |
+| C17 | low / low | Undeclared source reads from apps/web | stress README: cross-workspace source reads section | FIXED (`cce70243`) |
 | C18 | medium / low | FIN-F06 labelled shared-core | reclassified as stopped F13 library, coordinator decision | DOC_FIXED |
-| C19 | medium / low | REQUIREMENTS rows not traced to tests | requirements: per-row coverage column + summary | AUDIT_FIX |
+| C19 | medium / low | REQUIREMENTS rows not traced to tests | requirements: per-row coverage column + summary | FIXED (`cce70243`) |
 | C20 | low / low | STATUS/WORKER_LEDGER underclaim | rewritten (90d8ca1d) | DOC_FIXED |
 | C21 | low / info | FIN-F02 reach underclaimed | widened to fees.ts, DEVIATIONS.md, ux-fees preview (90d8ca1d) | DOC_FIXED |
 | C22 | low / info | FIN-F05 owner #878 wrong | no live owner; coordinator decision (90d8ca1d) | DOC_FIXED |
@@ -77,9 +77,10 @@ Refuted (kept for the record, no change made on their account): ledger aliasing;
 domain separator unchecked; native >2^127 eth_call only; dormant test in the default suite. The last three were
 still strengthened (sweep domain check, `eth_simulateV1` transfer traces, `src/dormant/` move) because the cost was low.
 
-Status key: AUDIT_FIX = code change in the audit-fix workflow (`wf_ff7c2aad-0a1`), verified by an independent skeptic
-before commit; DOC_FIXED = corrected in the handoff docs; ROUTED = needs an owner outside this mission.
+Status key: FIXED = code change from the audit-fix workflow (`wf_ff7c2aad-0a1`), each verified by an independent
+skeptic, integrated and run in full with anvil before commit `cce70243`; DOC_FIXED = corrected in the handoff docs; ROUTED = needs an owner outside this mission.
 
-## Pending
+## Mutation (milestone F)
 
-Mutation results are recorded here when they finish.
+16 of 16 injected financial defects (12 TypeScript, 4 Solidity) were detected by oracle comparisons; 0 survived,
+0 errors. No new finding. Details in MUTATION_RESULTS.md.
