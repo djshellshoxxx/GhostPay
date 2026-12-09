@@ -1,0 +1,61 @@
+{
+  "mission": "GP-SYSTEM-INVARIANTS-A",
+  "updatedAt": "2026-12-09T08:12:00Z",
+  "baseMainSha": "b40f2eca49318539a3c118d5a5bc797d7bd08f25",
+  "branch": "test/gp-system-invariants-a",
+  "pr": 925,
+  "environment": {
+    "node": "v22.23.5",
+    "npm": "12.2.2",
+    "typescript": "5.9.3",
+    "vitest": "5.0.5",
+    "fastCheck": "4.10.2",
+    "playwright": "1.64.1",
+    "eslint": "10.15.0",
+    "browsers": {
+      "chromium": { "available": true, "version": "159.0.8154.6", "executablePath": "/opt/ms-playwright/chromium-1255/chrome-linux64/chrome" },
+      "firefox": { "available": true, "version": "159.0", "executablePath": "/opt/ms-playwright/firefox-1572/firefox/firefox" },
+      "webkit": { "available": true, "version": "27.2", "executablePath": "/opt/ms-playwright/webkit-2388/pw_run.sh" }
+    },
+    "foundry": {
+      "anvil": false,
+      "forge": false,
+      "solc": false,
+      "contractArtifactsPresent": false,
+      "status": "BLOCKED_ENV_NO_FOUNDRY"
+    },
+    "financialOraclePr918": {
+      "mergedOnMain": false,
+      "peerPr": 918,
+      "peerHead": "b1eb45bf35962793611145fb715408742db13ed2",
+      "status": "UNMERGED_PEER"
+    },
+    "resources": {
+      "vcpus": 2,
+      "ramGiB": 7.8,
+      "diskAvailableGiB": 85
+    }
+  },
+  "milestones": {
+    "ownershipReconciliation": "PASS",
+    "environmentPreparation": "PASS",
+    "requirementInventory": "PASS",
+    "preliminarySystemModel": "NOT_RUN",
+    "deterministicTestInfrastructure": "NOT_RUN",
+    "initialRegressionSuite": "NOT_RUN",
+    "fuzzInfrastructure": "NOT_RUN",
+    "stressInfrastructure": "NOT_RUN",
+    "mutationTesting": "NOT_RUN",
+    "nativeBrowserSetup": "NOT_RUN",
+    "fableHandoff": "NOT_RUN"
+  },
+  "evidenceLevels": {
+    "modelOnly": { "ran": false, "passed": 0, "failed": 0 },
+    "mockedIntegration": { "ran": false, "passed": 0, "failed": 0 },
+    "fuzz": { "ran": false, "campaigns": 0, "cases": 0, "failures": 0 },
+    "stress": { "ran": false, "campaigns": 0, "ops": 0, "failures": 0 },
+    "mutation": { "ran": false, "killed": 0, "survived": 0, "total": 0 },
+    "nativeBrowser": { "ran": false, "engines": [], "passed": 0, "failed": 0 },
+    "localContractAnvil": { "ran": false, "status": "BLOCKED_ENV_NO_FOUNDRY" }
+  }
+}
