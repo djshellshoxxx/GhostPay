@@ -276,7 +276,10 @@ Verdict (private, never serialized to public output):
 keeps record ids, tx hashes and digests out of plaintext storage). Document:
 `{ schema: 'ghostpay.p13.settlement-registry/v1', generation, entries: [{recordId, invoiceDigest, statementDigest,
 phase, chainId, txHash|null, evidenceKeyDigest|null}] }`, `entries <= 4096`, sealed size `<= 1 MiB`, `generation`
-strictly increasing per write (every write also has a fresh nonce, so no ABA on CAS bytes).
+strictly increasing per write (every write also has a fresh nonce, so no ABA on CAS bytes). Document invariants:
+unique `recordId`; unique non-null `(chainId, txHash)`; at most one `locked|submitted|bound` entry per `invoiceDigest`
+(`manual-review` entries are exempt from that decode check but still block new reservations); canonical JSON.
+Unknown `recordId` in an operation -> `P13_TRANSITION`; malformed arguments -> `P13_RECORD_INVALID`.
 
 | Operation | Rule |
 |---|---|
