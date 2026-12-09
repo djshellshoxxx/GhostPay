@@ -138,6 +138,19 @@ describe('reserveStealthKeyExport', () => {
     }
     expect(seen).toHaveLength(1);
   });
+  it('returns a fixed error for an unreadable export target without consulting the registry', async () => {
+    let calls = 0;
+    const registry = mkReg({ markExported: () => { calls += 1; return Promise.resolve('recorded'); } });
+    const target = {
+      get stealthAddress(): HexString { throw new Error('private target diagnostic'); },
+    };
+    await expect(reserveStealthKeyExport(registry, target)).rejects.toMatchObject({
+      name: 'SelectiveDisclosureError',
+      code: 'BAD_INPUT',
+      message: 'Selective disclosure operation failed (BAD_INPUT).',
+    });
+    expect(calls).toBe(0);
+  });
 });
 
 describe('createStealthReceipt L2 gating and ordering', () => {
@@ -156,6 +169,17 @@ describe('createStealthReceipt L2 gating and ordering', () => {
     for (const r of [undefined, null, {}, { markIssued: 1 }, { recordIssued: () => Promise.resolve() }, 'x']) {
       expect(await codeOf(() => createStealthReceipt(withReg(r)))).toBe('BAD_INPUT');
     }
+  });
+  it('returns a fixed error when looking up the issuance callback throws', async () => {
+    const registry: ReceiptIssuanceRegistry = {
+      get markIssued(): ReceiptIssuanceRegistry['markIssued'] { throw new Error('private registry diagnostic'); },
+      markExported: () => Promise.resolve('recorded'),
+    };
+    await expect(createStealthReceipt(withReg(registry))).rejects.toMatchObject({
+      name: 'SelectiveDisclosureError',
+      code: 'REGISTRY_UNAVAILABLE',
+      message: 'Selective disclosure operation failed (REGISTRY_UNAVAILABLE).',
+    });
   });
   it('marks the lowercase stealth address (no chain) and returns the envelope', async () => {
     const calls: unknown[][] = [];

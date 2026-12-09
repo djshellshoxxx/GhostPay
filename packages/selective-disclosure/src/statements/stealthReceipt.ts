@@ -456,12 +456,19 @@ export async function createStealthReceipt(input: CreateStealthReceiptInput): Pr
     throw new SelectiveDisclosureError('BAD_INPUT');
   }
   if (input.acknowledgeSpendKeyExposureRisk !== true) throw new SelectiveDisclosureError('BAD_INPUT');
-  const reg: Partial<ReceiptIssuanceRegistry> | undefined = input.registry;
-  if (typeof reg?.markIssued !== 'function') throw new SelectiveDisclosureError('BAD_INPUT');
+  let registry: Partial<ReceiptIssuanceRegistry> | undefined;
+  let markIssued: ReceiptIssuanceRegistry['markIssued'] | undefined;
+  try {
+    registry = input.registry;
+    markIssued = registry?.markIssued;
+  } catch {
+    throw new SelectiveDisclosureError('REGISTRY_UNAVAILABLE');
+  }
+  if (typeof markIssued !== 'function') throw new SelectiveDisclosureError('BAD_INPUT');
   const built = buildStealthReceiptWithAux(input);
   let mark: unknown;
   try {
-    mark = await reg.markIssued(normalizeStealthAddress(built.stealthAddress));
+    mark = await Reflect.apply(markIssued, registry, [normalizeStealthAddress(built.stealthAddress)]);
   } catch {
     throw new SelectiveDisclosureError('REGISTRY_UNAVAILABLE');
   }

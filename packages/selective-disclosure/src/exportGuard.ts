@@ -92,7 +92,12 @@ export async function reserveStealthKeyExport(
   registry: ReceiptIssuanceRegistry,
   target: { readonly stealthAddress: HexString },
 ): Promise<void> {
-  const address = normalizeStealthAddress((target as { stealthAddress?: unknown } | null | undefined)?.stealthAddress);
+  let address: HexString;
+  try {
+    address = normalizeStealthAddress((target as { stealthAddress?: unknown } | null | undefined)?.stealthAddress);
+  } catch {
+    throw new SelectiveDisclosureError('BAD_INPUT');
+  }
   let mark: unknown;
   try {
     mark = await registry.markExported(address);
