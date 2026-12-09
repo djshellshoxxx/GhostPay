@@ -3,6 +3,7 @@
  */
 import { secp256k1 } from '@noble/curves/secp256k1.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
+import { withScope, type SecretBox } from '@ghostpay/secret-box';
 import {
   addressOf,
   eip191Digest,
@@ -13,9 +14,9 @@ import {
   personalMessage,
   recoverEip191Address,
   signEip191,
-  wipe,
 } from '../encoding.js';
 import { serializeEnvelope } from '../envelope.js';
+import { assertNoSecrets, useSecret } from '../secrets.js';
 import { SelectiveDisclosureError } from '../types.js';
 import type {
   HexString,
@@ -75,18 +76,23 @@ export const keyPossessionStatement: StatementModule<typeof ID> = {
   },
 };
 
-/** Issuer side: signs audience/challenge with `secret` (32-byte secp256k1 key). Returns envelope text. */
-export function createKeyPossession(secret: Uint8Array, context: StatementContext): string {
-  if (!(secret instanceof Uint8Array) || secret.length !== 32 || !secp256k1.utils.isValidSecretKey(secret)) {
-    throw new SelectiveDisclosureError('BAD_SECRET');
-  }
-  const ctx = parseContext(context);
-  if (ctx === undefined) throw new SelectiveDisclosureError('BAD_INPUT');
-  const address = addressOf(secp256k1.Point.fromBytes(secp256k1.getPublicKey(secret, true)));
-  const sig = signEip191(payloadDigest(address, ctx), secret);
-  try {
-    return serializeEnvelope(ID, VERSION, METHOD, { address, context: ctx, signature: `0x${bytesToHex(sig)}` });
-  } finally {
-    wipe(sig);
-  }
+/**
+ * Issuer side: signs audience/challenge with `secret` (a `SecretBox` holding a 32-byte secp256k1 key).
+ * The box is only read inside `use()` and is not consumed. Returns envelope text.
+ */
+export function createKeyPossession(secret: SecretBox, context: StatementContext): string {
+  return useSecret(secret, (bytes) => {
+    if (bytes.length !== 32 || !secp256k1.utils.isValidSecretKey(bytes)) {
+      throw new SelectiveDisclosureError('BAD_SECRET');
+    }
+    const ctx = parseContext(context);
+    if (ctx === undefined) throw new SelectiveDisclosureError('BAD_INPUT');
+    const address = addressOf(secp256k1.Point.fromBytes(secp256k1.getPublicKey(bytes, true)));
+    return withScope((scope) => {
+      const sig = scope.track(signEip191(payloadDigest(address, ctx), bytes));
+      const body = { address, context: ctx, signature: `0x${bytesToHex(sig)}` };
+      assertNoSecrets(body);
+      return serializeEnvelope(ID, VERSION, METHOD, body);
+    });
+  });
 }
