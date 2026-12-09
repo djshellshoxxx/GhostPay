@@ -572,6 +572,19 @@ describe('lockPayerStatement', () => {
     expect(reads).toBe(1);
   });
 
+  it('a throwing getter on an input field propagates its own exception unchanged, as for rng (FE-7)', () => {
+    const boom = new RangeError('getter boom');
+    const hostile = { ...lockInput('seller-pays-1e6') };
+    Object.defineProperty(hostile, 'amountHandle', { get: () => { throw boom; }, enumerable: true });
+    let caught: unknown;
+    try {
+      lockPayerStatement(hostile);
+    } catch (e) {
+      caught = e;
+    }
+    expect(caught).toBe(boom);
+  });
+
   it('copies the proof before use (mutation after lock cannot change the locked digest)', () => {
     const input = lockInput('seller-pays-1e6');
     const original = Uint8Array.from(input.inputProof);

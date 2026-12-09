@@ -439,3 +439,28 @@ describe('assertFeeEnforceable', () => {
     expect(codeOf(() => assertFeeEnforceable(good, 'ct2-fhenix' as 'ct1-zama'))).toBe('P13_FEE_UNSUPPORTED');
   });
 });
+
+describe('foreign TypeErrors become P13Errors [FE-7]', () => {
+  const messageOf = (fn: () => unknown): unknown => {
+    try {
+      fn();
+    } catch (e) {
+      return (e as { message?: unknown }).message;
+    }
+    return undefined;
+  };
+  it('sampleFeeRatePpm with a non-function rng is P13_INTERNAL with a fixed message', () => {
+    for (const rng of [undefined, null, 5, 'rng', {}]) {
+      expect(codeOf(() => sampleFeeRatePpm(rng as never))).toBe('P13_INTERNAL');
+      expect(messageOf(() => sampleFeeRatePpm(rng as never))).toBe('rng missing');
+    }
+  });
+  it('splitTransferred, grossForAmount and expectedNetFor with non-object terms are P13_FEE_UNSUPPORTED', () => {
+    for (const terms of [null, undefined, 5, 'terms', true]) {
+      expect(codeOf(() => splitTransferred(5n, terms as never))).toBe('P13_FEE_UNSUPPORTED');
+      expect(codeOf(() => grossForAmount(5n, terms as never))).toBe('P13_FEE_UNSUPPORTED');
+      expect(codeOf(() => expectedNetFor(5n, terms as never))).toBe('P13_FEE_UNSUPPORTED');
+      expect(messageOf(() => splitTransferred(5n, terms as never))).toBe('unsupported fee terms');
+    }
+  });
+});

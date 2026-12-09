@@ -3,7 +3,7 @@ import { secp256k1 } from '@noble/curves/secp256k1.js';
 import { hashTypedData } from 'viem';
 import { MAX_INPUT_PROOF_SIGNERS } from '../../../backends/zama-artifacts.js';
 import { privateKeyToAccount, setSignEntropy, sign } from 'viem/accounts';
-import { parseInputProof, verifyInputAttestation } from './input-proof.js';
+import { canonicalSignatureForTest, parseInputProof, verifyInputAttestation } from './input-proof.js';
 import type { ParsedInputProof } from './input-proof.js';
 import { ct1Fixture, ct1Payment, ct1Pins, deploymentIndexOf, hexBytes } from './ct1-fixture.testutil.js';
 import type { Ct1FixturePayment } from './ct1-fixture.testutil.js';
@@ -478,5 +478,71 @@ describe('verifyInputAttestation', () => {
     mutableCopy.handles[0] = '0x' + '11'.repeat(32);
     mutableCopy.signatures.length = 0;
     expect(await run).toBe('ok');
+  });
+});
+
+describe('canonicalSignature gate boundaries [FE-5]', () => {
+  const hex64 = (x: bigint): string => x.toString(16).padStart(64, '0');
+  const sig = (r: bigint, s: bigint, v: number): string => `0x${hex64(r)}${hex64(s)}${v.toString(16).padStart(2, '0')}`;
+  it('v is accepted only at 27 and 28', () => {
+    for (const [v, want] of [[26, false], [27, true], [28, true], [29, false], [0, false], [1, false], [255, false]] as const) {
+      expect(canonicalSignatureForTest(sig(1n, 1n, v)), `v=${String(v)}`).toBe(want);
+    }
+  });
+  it('r is accepted only in 1..n-1', () => {
+    for (const [r, want] of [[0n, false], [1n, true], [N - 1n, true], [N, false], [N + 1n, false]] as const) {
+      expect(canonicalSignatureForTest(sig(r, 1n, 27)), `r=${r.toString(16).slice(-4)}`).toBe(want);
+    }
+  });
+  it('s is accepted only in 1..floor(n/2)', () => {
+    for (const [s, want] of [[0n, false], [1n, true], [HALF_N, true], [HALF_N + 1n, false], [N - 1n, false]] as const) {
+      expect(canonicalSignatureForTest(sig(1n, s, 27)), `s=${s.toString(16).slice(-4)}`).toBe(want);
+    }
+  });
+});
+
+describe('verifyInputAttestation opts are decoded strictly [FE-6]', () => {
+  const parsed = (): ParsedInputProof => {
+    const { bytes, expect: ex } = base('seller-pays-1e6');
+    return parseInputProof(bytes, ex);
+  };
+  const run = (opts: unknown): Promise<unknown> => verifyInputAttestation(parsed(), ctxOf('seller-pays-1e6'), ct1Pins(0), opts as never);
+  const refused = async (opts: unknown): Promise<void> => {
+    await expect(run(opts)).rejects.toMatchObject({ code: 'P13_RECORD_INVALID' });
+  };
+  it('control: strict opts still work', async () => {
+    expect(await run(undefined)).toBe('ok');
+    expect(await run({})).toBe('ok');
+    expect(await run({ minPinBlock: 0 })).toBe('ok');
+    expect(await run({ minPinBlock: undefined })).toBe('ok');
+    expect(await run({ minPinBlock: 1 })).toBe('pin-stale');
+  });
+  it('extra or misspelt keys are refused', async () => {
+    await refused({ minPinBlock: 0, zzz: 1 });
+    await refused({ minPinBLock: 5 });
+    await refused({ zzz: 1 });
+  });
+  it('arrays, non-objects and non-plain objects are refused', async () => {
+    await refused([]);
+    await refused([1]);
+    await refused(null);
+    await refused(5);
+    await refused('minPinBlock');
+  });
+  it('an inherited minPinBlock is not read', async () => {
+    await refused(Object.create({ minPinBlock: 1 }) as unknown);
+  });
+  it('an accessor minPinBlock, a symbol key and a bad value are refused', async () => {
+    await refused(Object.defineProperty({}, 'minPinBlock', { get: () => 0, enumerable: true }));
+    await refused({ [Symbol('x')]: 1 });
+    await refused({ minPinBlock: -1 });
+    await refused({ minPinBlock: 1.5 });
+    await refused({ minPinBlock: '1' });
+    await refused({ minPinBlock: null });
+  });
+  it('an exception thrown by a Proxy trap propagates unchanged (caller-owned object, as in evidence decoding)', async () => {
+    const boom = new RangeError('trap boom');
+    const proxy = new Proxy({}, { ownKeys: () => { throw boom; } });
+    await expect(run(proxy)).rejects.toBe(boom);
   });
 });

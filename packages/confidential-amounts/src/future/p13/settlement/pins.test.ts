@@ -310,6 +310,27 @@ describe('decodeSettlementPins: agreement with the CT-1 manifest entry of the sa
     expect(mismatchOf({ ...raw(), acl: addr(0xac1) })).toBe(MSG[2]);
     expect(mismatchOf({ ...raw(), acl: null })).toBe('ok');
   });
+  it('role confusion: another manifest address of the same chain never passes for the value the manifest holds (FE-5)', () => {
+    const m = manifestForChain(31337);
+    const lower = (a: string): string => a.toLowerCase();
+    // The other optional pins are null so the distinctness check cannot be what refuses.
+    const bare = (): Record<string, unknown> => ({ ...raw(), executor: null, acl: null });
+    for (const [name, wrong] of [
+      ['gateway decryption', m.gateway.decryption],
+      ['protocol inputVerifier', m.protocol.inputVerifier],
+      ['protocol acl', m.protocol.acl],
+      ['protocol coprocessor', m.protocol.coprocessor],
+      ['protocol kmsVerifier', m.protocol.kmsVerifier],
+    ] as const) {
+      const r = bare();
+      dom(r)['verifyingContract'] = lower(wrong);
+      expect(mismatchOf(r), `verifyingContract = ${name}`).toBe(MSG[0]);
+    }
+    expect(mismatchOf({ ...bare(), executor: lower(m.protocol.acl) })).toBe(MSG[1]);
+    expect(mismatchOf({ ...bare(), executor: lower(m.protocol.inputVerifier) })).toBe(MSG[1]);
+    expect(mismatchOf({ ...bare(), acl: lower(m.protocol.coprocessor) })).toBe(MSG[2]);
+    expect(mismatchOf({ ...bare(), acl: lower(m.protocol.inputVerifier) })).toBe(MSG[2]);
+  });
   it('null input verification skips the domain comparison', () => {
     expect(mismatchOf({ ...raw(), inputVerification: null })).toBe('ok');
   });

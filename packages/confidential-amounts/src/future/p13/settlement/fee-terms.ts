@@ -74,9 +74,10 @@ export function protocolFixedTerms(feePolicy: 'payer_pays' | 'seller_pays'): Fee
 /**
  * Uniform D5 rate in `900..3199`: 2-byte big-endian draws, accept `w < 64400` (`28 * 2300`), return `900 + w % 2300`.
  * At most `LIMITS.samplerDraws` draws, one `rng(2)` call each.
- * @throws {P13Error} `P13_INTERNAL` for a malformed rng result or when every draw was rejected.
+ * @throws {P13Error} `P13_INTERNAL` for a non-function rng, a malformed rng result or when every draw was rejected.
  */
 export function sampleFeeRatePpm(rng: (n: number) => Uint8Array): number {
+  check(typeof rng === 'function', 'P13_INTERNAL', 'rng missing');
   for (let i = 0; i < LIMITS.samplerDraws; i++) {
     const bytes = copyUint8(rng(2), 2, 2, 'P13_INTERNAL');
     const w = (bytes[0] as number) * 256 + (bytes[1] as number);
@@ -150,11 +151,17 @@ export function feeOf(t: bigint, ratePpm: number): bigint {
   return (t * BigInt(assertRatePpm(ratePpm))) / D;
 }
 
+/** Terms that are not an object are unsupported terms, not a foreign TypeError. */
+function checkTermsObject(terms: unknown): void {
+  check(typeof terms === 'object' && terms !== null, 'P13_FEE_UNSUPPORTED', 'unsupported fee terms');
+}
+
 /**
  * Exact split of one transferred amount.
- * @throws {P13Error} `P13_AMOUNT_RANGE` outside `0..2^64-1`.
+ * @throws {P13Error} `P13_AMOUNT_RANGE` outside `0..2^64-1`; `P13_FEE_UNSUPPORTED` for terms that are not an object.
  */
 export function splitTransferred(t: bigint, terms: FeeTermsV1): FeeSplit {
+  checkTermsObject(terms);
   const ratePpm = assertRatePpm(terms.ratePpm);
   const fee = feeOf(t, ratePpm);
   const net = t - fee;
@@ -164,6 +171,7 @@ export function splitTransferred(t: bigint, terms: FeeTermsV1): FeeSplit {
 
 /** Shared amount and dust check of the gross/net computations. Returns the rate. */
 function checkedAmountAndRate(amount: bigint, terms: FeeTermsV1): number {
+  checkTermsObject(terms);
   assertInDomain(amount, { min: 1n, max: UINT64_MAX });
   const ratePpm = assertRatePpm(terms.ratePpm);
   check(
@@ -177,7 +185,8 @@ function checkedAmountAndRate(amount: bigint, terms: FeeTermsV1): number {
 /**
  * Gross to transfer for an invoice amount: the amount itself when the recipient pays, else the smallest gross whose net
  * is at least the amount (`floor((amount-1) * D / (D-r)) + 1`).
- * @throws {P13Error} `P13_AMOUNT_RANGE` when the gross exceeds 2^64-1; `P13_FEE_UNSUPPORTED` for sampled dust.
+ * @throws {P13Error} `P13_AMOUNT_RANGE` when the gross exceeds 2^64-1; `P13_FEE_UNSUPPORTED` for sampled dust or terms that
+ * are not an object.
  */
 export function grossForAmount(amount: bigint, terms: FeeTermsV1): bigint {
   const ratePpm = checkedAmountAndRate(amount, terms);
@@ -188,7 +197,10 @@ export function grossForAmount(amount: bigint, terms: FeeTermsV1): bigint {
   return gross;
 }
 
-/** Net the recipient must receive: `net(amount)` when the recipient pays, else exactly `amount`. */
+/**
+ * Net the recipient must receive: `net(amount)` when the recipient pays, else exactly `amount`.
+ * @throws {P13Error} as {@link grossForAmount}.
+ */
 export function expectedNetFor(amount: bigint, terms: FeeTermsV1): bigint {
   const ratePpm = checkedAmountAndRate(amount, terms);
   if (terms.responsibility === 'recipient') return amount - feeOf(amount, ratePpm);
