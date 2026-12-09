@@ -9,7 +9,7 @@ import { stoppedProductForModule } from '../../apps/web/scripts/stoppedProducts.
 const PACKAGES = [
   'btc-silent-payments', 'btc-family', 'btc-payjoin', 'chain-solana', 'chain-tron', 'chain-evm-extra', 'solana-stealth',
   'tron-adapter', 'policy-scheme', 'pool-[^/]+', 'external-pools(?:-[^/]+)?', 'pir-[^/]+', 'payer-sponsor', 'pool-relayer',
-  'merchant-billing', 'merchant-hooks',
+  'merchant-billing', 'merchant-hooks', 'confidential-amounts',
 ];
 
 /** @type {readonly { readonly re: RegExp; readonly reason: string; readonly sample: string }[]} */
@@ -20,6 +20,8 @@ export const LEAN_EXCLUDED_MODULES = Object.freeze([
   { re: /(?:^|\/)src\/(?:components\/(?:TagArchive|BackupPanel)\.tsx|lib\/tagArchive\.ts)$/, reason: 'full-profile tag archive', sample: 'src/components/TagArchive.tsx' },
   { re: /(?:^|\/)src\/lib\/embedProtocol\.ts$/, reason: 'iframe embed protocol (unavailable on header-less hosts)', sample: 'src/lib/embedProtocol.ts' },
   { re: new RegExp(`(?:^|/)(?:packages|node_modules/@ghostpay)/(?:${PACKAGES.join('|')})(?:/|$)`), reason: 'preserved or deferred package', sample: '../../packages/payer-sponsor/src/index.ts' },
+  // Dormant confidential amounts (P13) and its FHE SDK never ship in the Pages site (#844 review V10 INFO-4).
+  { re: /(?:^|\/)node_modules\/@zama-fhe\//, reason: 'dormant FHE SDK', sample: '../../node_modules/@zama-fhe/sdk/dist/esm/index.js' },
   { re: /^(?:virtual:)?node:/, reason: 'Node built-in', sample: 'node:fs' },
 ]);
 

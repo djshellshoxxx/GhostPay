@@ -1,0 +1,54 @@
+{
+  "schema": "ghostpay.privacy-acceptance-evidence/v1",
+  "observedDate": "2026-12-05",
+  "timezone": "America/Los_Angeles",
+  "sourceBaseSha": "1d01937738e638bb03a2d14b027179311179ea5c",
+  "reviewBranch": "test/privacy-acceptance-fhe-20261205",
+  "newApplicationLibraryCases": 78,
+  "newRunnerCases": 19,
+  "featureComplete": false,
+  "securityCertified": false,
+  "evidence": [
+    {
+      "evidenceFile": "fhe-final-full.log",
+      "sha256": "c974f7979d7cf587a38adb083889433f1b9f6c7ddc3214be0e122d36c8bd5c3e",
+      "passed": 612,
+      "skipped": 0,
+      "note": "Vitest; plus22 Node tool cases"
+    },
+    {
+      "evidenceFile": "audit-ci/scan-vitest.json",
+      "sha256": "c2fd6e9a71ad0adf8946f866fbae1ba037bf4b97be945d7274c3b0c6f0747bec",
+      "passed": 169,
+      "skipped": 0,
+      "note": ""
+    },
+    {
+      "evidenceFile": "audit-ci/pir-vitest.json",
+      "sha256": "48536451ef21915bef43634e3c280b495d4b967cce0fdf6c4583a1b06c53423a",
+      "passed": 68,
+      "skipped": 0,
+      "note": ""
+    },
+    {
+      "evidenceFile": "runner-final.log",
+      "sha256": "c87ed9b15ad458478420074dd5494b1bd990dcec0f9cb698dbceb279775f83d4",
+      "passed": 19,
+      "skipped": 0,
+      "note": "Runner self-tests"
+    },
+    {
+      "evidenceFile": "audit-native/summary.json",
+      "sha256": "0b93094d0faea5c01388b8bd175539c6417b22db7831d48850261fa32a0a0432",
+      "passed": 18,
+      "skipped": 0,
+      "note": "Selected integrations; includes10 previously skipped prerequisites"
+    }
+  ],
+  "limitations": [
+    "Current local execution only; source-bound native integration receipts accompany the downloadable evidence.",
+    "Experimental features remain blocked by application/qualification requirements.",
+    "Native browser download deniedHTTP403; physical-camera qualification not performed.",
+    "Four extra proof-stress draft cases were not executed and are excluded from active/passing totals."
+  ]
+}

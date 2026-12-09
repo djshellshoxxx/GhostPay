@@ -1,0 +1,319 @@
+import type { Hex } from 'viem';
+import { CtError, requireInput } from '../errors.js';
+
+/**
+ * P13-07 artifact and response pinning for the CT-1 (Zama) SDK path.
+ *
+ * Two kinds of artifact reach the SDK:
+ * 1. Bundled code (`@zama-fhe/sdk`, `@fhevm/sdk`, the TFHE/TKMS WASM). It arrives through the npm lockfile
+ *    (sha512 integrity) and is pinned again here by version and WASM sha256 so a qualification run can record it.
+ * 2. The FHE public key and PKE CRS (~50 MB). By default the SDK asks the relayer's `v2/keyurl` for URLs and downloads
+ *    them with no integrity check of its own. P13-07 replaces that: the key is fetched here from a reviewed pin
+ *    (URL, id, size, sha256), verified, and handed to the SDK as `fheEncryptionKey`. Live key-fetch behaviour and
+ *    the SDK's process-global cache still require qualification (Q-ART-2).
+ *    No reviewed pin exists yet (no network to Zama from the build sandbox), so every pin is `null` and the
+ *    qualification composition refuses to start: unsupported verification is an explicit gap, never a silent fetch.
+ */
+
+/** A downloadable artifact pinned by a reviewer. `sha256` is 64 lowercase hex characters without `0x`. */
+export interface PinnedBlob {
+  /** Identifier the relayer/KMS publishes for this key or CRS (`dataId`). */
+  readonly id: string;
+  /** Exact HTTPS URL. Redirects are refused, so this must be the final location. */
+  readonly url: string;
+  /** Exact byte length. One byte more or less is refused. */
+  readonly size: number;
+  /** SHA-256 of the bytes, lowercase hex, no prefix. */
+  readonly sha256: string;
+}
+
+/** Reviewed key material and module versions for one chain. `null` blobs mean "not reviewed": refuse. */
+export interface FheKeyPin {
+  readonly chainId: number;
+  /** Disclosed relayer origin the key belongs to (key metadata; the SDK checks it against its chain config). */
+  readonly relayerUrl: string;
+  /** The only HTTPS origins key artifacts may be fetched from (disclosed key hosts). Empty refuses every download. */
+  readonly origins: readonly string[];
+  readonly publicKey: PinnedBlob | null;
+  readonly crs: (PinnedBlob & { readonly capacity: 2048 }) | null;
+  /** TFHE WASM module version the SDK must load (no on-chain auto-resolution). */
+  readonly tfhe: '1.5.3';
+  /** TKMS WASM module version for user/public decryption. */
+  readonly kms: '0.13.10';
+}
+
+/** Bundled SDK provenance recorded for a qualification run. Values were read from `node_modules` and the lockfile. */
+export const ZAMA_SDK_PROVENANCE = Object.freeze({
+  sdk: '@zama-fhe/sdk',
+  sdkVersion: '3.7.1',
+  sdkLockIntegrity: 'sha512-TDW76u6Tqu+/6tpwqJ3/fw2ZdUC/KAZ1WctuzDkncABbg0mOkM3xFyPyfsI7hfS6f4FnwdZKNlu0F4VdTVvJpg==',
+  engine: '@fhevm/sdk',
+  engineVersion: '0.13.2',
+  /** `@fhevm/sdk/wasm/tfhe/v1.5.3/tfhe_bg.wasm`, the module P13-07 pins (`FheKeyPin.tfhe`). */
+  tfheWasm: Object.freeze({
+    version: '1.5.3',
+    size: 4_997_890,
+    sha256: 'dd349c2e34834527890a80e1b70bf5ee57a02aabb7f65e32a1bca654db9201ec',
+  }),
+  /** `@fhevm/sdk/wasm/tkms/v0.13.10/kms_lib_bg.wasm` (`FheKeyPin.kms`). */
+  kmsWasm: Object.freeze({
+    version: '0.13.10',
+    size: 639_056,
+    sha256: '31cfb31392445ae2630f560b961edd21c72e40d58cb20c455f9fc4d4750bb9a0',
+  }),
+});
+
+/** Hard ceiling on one fetched key artifact, before the exact pinned size applies. */
+export const MAX_FHE_ARTIFACT_BYTES = 96 * 1024 * 1024;
+
+/**
+ * Reviewed key pins for CT-1. Sepolia is unpinned: nobody has reviewed the live key and CRS (P13-07 qualification gap
+ * Q-ART-1). The module versions are the non-prerelease ones bundled with `@fhevm/sdk` 0.13.2; which ones the live
+ * Sepolia protocol requires was not read (no RPC) and must be confirmed in the same review.
+ */
+export const CT1_FHE_KEY_PINS: Readonly<Record<number, FheKeyPin>> = Object.freeze({
+  11155111: Object.freeze({
+    chainId: 11155111,
+    relayerUrl: 'https://relayer.testnet.zama.org',
+    origins: [],
+    publicKey: null,
+    crs: null,
+    tfhe: '1.5.3',
+    kms: '0.13.10',
+  }),
+});
+
+const SHA256_RE = /^[0-9a-f]{64}$/;
+
+/** @internal Throws `ARTIFACT_UNPINNED` unless the pin is complete and well-formed. */
+export function assertKeyPin(pin: FheKeyPin | undefined, chainId: number): asserts pin is FheKeyPin & {
+  readonly publicKey: PinnedBlob;
+  readonly crs: PinnedBlob & { readonly capacity: 2048 };
+} {
+  const isBlob = (b: unknown): boolean => typeof b === 'object' && b !== null;
+  if (pin === undefined || pin.chainId !== chainId || pin.publicKey === null || pin.crs === null || !isBlob(pin.publicKey) || !isBlob(pin.crs)) {
+    throw new CtError('ARTIFACT_UNPINNED', 'no reviewed FHE key pin for this chain');
+  }
+  for (const b of [pin.publicKey, pin.crs]) assertBlob(b);
+  requireInput(pin.crs.capacity === 2048, 'crs capacity must be 2048');
+  requireInput(
+    Array.isArray(pin.origins) && pin.origins.length > 0 && pin.origins.every((o) => typeof o === 'string' && /^https:\/\/[a-z0-9.-]+(?::\d+)?$/.test(o)),
+    'key host origins must be explicit https origins',
+  );
+  for (const b of [pin.publicKey, pin.crs]) {
+    requireInput(pin.origins.includes(new URL(b.url).origin), 'pinned artifact url is outside the disclosed key hosts');
+  }
+  requireInput(typeof pin.relayerUrl === 'string' && pin.relayerUrl.startsWith('https://'), 'key relayer origin must be https');
+  // Module versions are typed literals, but a JSON or cast config could select another bundled WASM at runtime.
+  requireInput(
+    pin.tfhe === ZAMA_SDK_PROVENANCE.tfheWasm.version && pin.kms === ZAMA_SDK_PROVENANCE.kmsWasm.version,
+    'pinned FHE module versions differ from the bundled SDK provenance',
+  );
+}
+
+/** @internal Validates one {@link PinnedBlob}. */
+function assertBlob(b: PinnedBlob): void {
+  requireInput(typeof b.id === 'string' && b.id.length > 0 && b.id.length <= 256, 'pinned artifact id is invalid');
+  requireInput(typeof b.sha256 === 'string' && SHA256_RE.test(b.sha256), 'pinned artifact sha256 is invalid');
+  requireInput(Number.isSafeInteger(b.size) && b.size > 0 && b.size <= MAX_FHE_ARTIFACT_BYTES, 'pinned artifact size is invalid');
+  // A string only: `new URL` would also accept (and a later fetch re-coerce) an object with a changing toString/href.
+  requireInput(typeof b.url === 'string', 'pinned artifact url is invalid');
+  let u: URL;
+  try {
+    u = new URL(b.url);
+  } catch {
+    throw new CtError('INVALID_INPUT', 'pinned artifact url is invalid');
+  }
+  requireInput(u.protocol === 'https:' && u.username === '' && u.password === '' && u.hash === '', 'pinned artifact url must be plain https');
+}
+
+/** Minimal `fetch` shape used here (WHATWG fetch). Injected so tests and the qualification run control egress. */
+export type ArtifactFetch = (url: string, init: RequestInit) => Promise<Response>;
+
+/** Request settings for every artifact fetch: no cookies, no referrer, no cache, no redirects. */
+export const ARTIFACT_REQUEST_INIT: Readonly<RequestInit> = Object.freeze({
+  method: 'GET',
+  redirect: 'error',
+  credentials: 'omit',
+  cache: 'no-store',
+  referrerPolicy: 'no-referrer',
+  mode: 'cors',
+});
+
+/** @internal Reads each known artifact field once; the caller contains capture errors and validates the copy. */
+function capturePinnedBlob(blob: PinnedBlob): PinnedBlob {
+  return { id: blob.id, url: blob.url, size: blob.size, sha256: blob.sha256 };
+}
+
+/** @internal Captures both request capabilities before work starts; accessor failures stay redacted. */
+function snapshotArtifactRequest(o: { fetch: ArtifactFetch; signal?: AbortSignal }): { fetch: ArtifactFetch; signal?: AbortSignal } {
+  let signal: AbortSignal | undefined;
+  try {
+    signal = o.signal;
+    const fetch = o.fetch;
+    return { fetch, ...(signal === undefined ? {} : { signal }) };
+  } catch {
+    if (aborted(signal)) throw new CtError('CANCELLED', 'artifact download cancelled');
+    throw new CtError('BACKEND_UNAVAILABLE', 'artifact download failed');
+  }
+}
+
+/**
+ * Downloads one pinned artifact and verifies size and sha256 before returning it.
+ * Refuses redirects, a different final URL, a declared or streamed length other than the pin (one over is refused
+ * without reading further), and any digest mismatch. Errors carry fixed messages only (no URL, status or body).
+ */
+export async function fetchPinnedBlob(blob: PinnedBlob, o: { fetch: ArtifactFetch; signal?: AbortSignal }): Promise<Uint8Array> {
+  let pin: PinnedBlob;
+  try {
+    pin = capturePinnedBlob(blob);
+  } catch {
+    throw new CtError('INVALID_INPUT', 'pinned artifact descriptor could not be read');
+  }
+  // Validate and use only the captured values, including when the caller supplied changing accessors.
+  assertBlob(pin);
+  const { fetch: fetchArtifact, signal } = snapshotArtifactRequest(o);
+  let res: Response;
+  try {
+    res = await fetchArtifact(pin.url, { ...ARTIFACT_REQUEST_INIT, ...(signal ? { signal } : {}) });
+  } catch {
+    if (aborted(signal)) throw new CtError('CANCELLED', 'artifact download cancelled');
+    throw new CtError('BACKEND_UNAVAILABLE', 'artifact download failed');
+  }
+  let bytes: Uint8Array<ArrayBuffer>;
+  try {
+    if (!res.ok || res.redirected || (res.url !== '' && res.url !== pin.url) || res.body === null) {
+      throw new CtError('ARTIFACT_MISMATCH', 'artifact response refused');
+    }
+    const declared = res.headers.get('content-length');
+    if (declared !== null && declared !== String(pin.size)) throw new CtError('ARTIFACT_MISMATCH', 'artifact size mismatch');
+    bytes = await readExactly(res.body, pin.size, signal);
+  } catch (e) {
+    if (e instanceof CtError) throw e;
+    // A response object that throws from its own accessors or stream is refused, never propagated.
+    if (aborted(signal)) throw new CtError('CANCELLED', 'artifact download cancelled');
+    throw new CtError('ARTIFACT_MISMATCH', 'artifact response refused');
+  }
+  const digest = await sha256Hex(bytes);
+  if (digest !== pin.sha256) throw new CtError('ARTIFACT_MISMATCH', 'artifact digest mismatch');
+  return bytes;
+}
+
+/** @internal Re-reads the abort flag (a plain property read would be narrowed away by the compiler across awaits). */
+function aborted(signal: AbortSignal | undefined): boolean {
+  return signal?.aborted === true;
+}
+
+/** @internal Reads a stream into a buffer of exactly `size` bytes; one byte over or under is refused. */
+async function readExactly(
+  body: ReadableStream<Uint8Array>,
+  size: number,
+  signal: AbortSignal | undefined,
+): Promise<Uint8Array<ArrayBuffer>> {
+  const out = new Uint8Array(new ArrayBuffer(size));
+  const reader = body.getReader();
+  let n = 0;
+  try {
+    for (;;) {
+      if (aborted(signal)) throw new CtError('CANCELLED', 'artifact download cancelled');
+      let r: ReadableStreamReadResult<Uint8Array>;
+      try {
+        r = await reader.read();
+      } catch {
+        if (aborted(signal)) throw new CtError('CANCELLED', 'artifact download cancelled');
+        throw new CtError('BACKEND_UNAVAILABLE', 'artifact download failed');
+      }
+      if (r.done) break;
+      // A chunk that is not bytes (a hostile or foreign stream) would leave the byte count undefined and never end.
+      if (!(r.value instanceof Uint8Array)) throw new CtError('ARTIFACT_MISMATCH', 'artifact size mismatch');
+      if (n + r.value.byteLength > size) throw new CtError('ARTIFACT_MISMATCH', 'artifact size mismatch');
+      out.set(r.value, n);
+      n += r.value.byteLength;
+    }
+  } finally {
+    reader.cancel().catch(() => undefined);
+  }
+  if (n !== size) throw new CtError('ARTIFACT_MISMATCH', 'artifact size mismatch');
+  return out;
+}
+
+/** SHA-256 of `bytes` as lowercase hex (WebCrypto; available in browsers and Node >= 20). */
+export async function sha256Hex(bytes: Uint8Array<ArrayBuffer>): Promise<string> {
+  const d = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+  let s = '';
+  for (const b of d) s += b.toString(16).padStart(2, '0');
+  return s;
+}
+
+/** The `fheEncryptionKey` value `@fhevm/sdk` 0.13.2 accepts (`FheEncryptionKeyBytes`), built only from verified bytes. */
+export interface VerifiedFheKey {
+  readonly publicKeyBytes: { readonly id: string; readonly bytes: Uint8Array };
+  readonly crsBytes: { readonly id: string; readonly capacity: 2048; readonly bytes: Uint8Array };
+  readonly metadata: { readonly relayerUrl: string; readonly chainId: number };
+}
+
+/** Downloads and verifies the pinned public key and CRS of `chainId`. Refuses when the chain has no reviewed pin. */
+export async function loadVerifiedFheKey(
+  chainId: number,
+  o: { fetch: ArtifactFetch; signal?: AbortSignal; pins?: Readonly<Record<number, FheKeyPin>> },
+): Promise<VerifiedFheKey> {
+  let pin: FheKeyPin | undefined;
+  try {
+    const supplied = (o.pins ?? CT1_FHE_KEY_PINS)[chainId];
+    if (supplied !== undefined) {
+      const { chainId: pinnedChainId, relayerUrl, origins, publicKey, crs, tfhe, kms } = supplied;
+      pin = {
+        chainId: pinnedChainId,
+        relayerUrl,
+        origins: [...origins],
+        publicKey: publicKey === null ? null : capturePinnedBlob(publicKey),
+        crs: crs === null ? null : { ...capturePinnedBlob(crs), capacity: crs.capacity },
+        tfhe,
+        kms,
+      };
+    }
+  } catch {
+    throw new CtError('INVALID_INPUT', 'FHE key pin could not be read');
+  }
+  // Preserve missing/null-pin refusal while validating only our private snapshot.
+  assertKeyPin(pin, chainId);
+  const request = snapshotArtifactRequest(o);
+  // Sequential on purpose: halves peak memory and keeps one artifact request in flight.
+  const pk = await fetchPinnedBlob(pin.publicKey, request);
+  const crs = await fetchPinnedBlob(pin.crs, request);
+  return Object.freeze({
+    publicKeyBytes: Object.freeze({ id: pin.publicKey.id, bytes: pk }),
+    crsBytes: Object.freeze({ id: pin.crs.id, capacity: 2048 as const, bytes: crs }),
+    metadata: Object.freeze({ relayerUrl: pin.relayerUrl, chainId: pin.chainId }),
+  });
+}
+
+/** fhEVM handle layout (`@fhevm/sdk` 0.13.2 `FhevmHandle`): hash21 | index | chainId (uint64 BE) | fheType | version. */
+export const FHE_TYPE_EUINT64 = 5;
+/** Ciphertext handle version the pinned SDK produces. */
+export const FHE_HANDLE_VERSION = 0;
+/** Upper bound on an input proof returned by the SDK for one euint64 (bytes). Real proofs are a few hundred bytes. */
+export const MAX_INPUT_PROOF_BYTES = 64 * 1024;
+
+/**
+ * Checks an SDK-produced handle before it is used: 32 bytes, euint64, the expected chain, the pinned version and,
+ * for fresh inputs, a non-computed index. A wrong type, chain or version is `RESPONSE_INVALID`.
+ */
+export function assertSdkHandle(handle: unknown, o: { chainId: number; input: boolean }): asserts handle is Hex {
+  if (typeof handle !== 'string' || !/^0x[0-9a-fA-F]{64}$/.test(handle)) {
+    throw new CtError('RESPONSE_INVALID', 'SDK returned a malformed handle');
+  }
+  const b = (i: number): number => parseInt(handle.slice(2 + i * 2, 4 + i * 2), 16);
+  const chain = BigInt(`0x${handle.slice(2 + 22 * 2, 2 + 30 * 2)}`);
+  if (chain !== BigInt(o.chainId)) throw new CtError('RESPONSE_INVALID', 'SDK handle is bound to another chain');
+  if (b(30) !== FHE_TYPE_EUINT64) throw new CtError('RESPONSE_INVALID', 'SDK handle has the wrong ciphertext type');
+  if (b(31) !== FHE_HANDLE_VERSION) throw new CtError('RESPONSE_INVALID', 'SDK handle has an unsupported version');
+  if (o.input && b(21) === 255) throw new CtError('RESPONSE_INVALID', 'SDK input handle is a computed handle');
+}
+
+/** Checks an SDK input proof: non-empty, even-length hex, at most {@link MAX_INPUT_PROOF_BYTES}. */
+export function assertInputProof(proof: unknown): asserts proof is Hex {
+  if (typeof proof !== 'string' || !/^0x(?:[0-9a-fA-F]{2})+$/.test(proof) || (proof.length - 2) / 2 > MAX_INPUT_PROOF_BYTES) {
+    throw new CtError('RESPONSE_INVALID', 'SDK returned a malformed input proof');
+  }
+}
