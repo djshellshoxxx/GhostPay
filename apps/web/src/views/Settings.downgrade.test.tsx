@@ -146,7 +146,7 @@ describe('Settings direct downgrade confirmation (main form)', () => {
 
     await user.selectOptions(clipboard(), '0');
     await user.click(screen.getByRole('button', { name: 'Save settings' }));
-    expect(within(dialog()).getByText('Clipboard clearing: from 30 seconds to off. Copied invoice links and other sensitive copies would stay in the clipboard.')).toBeTruthy();
+    expect(within(dialog()).getByText('Clipboard clearing: from 30 seconds to off. GhostPay would no longer try to clear copied invoice links and other sensitive copies.')).toBeTruthy();
     expect(storedText(SETTINGS_KEY)).toBe(before);
     await user.click(within(dialog()).getByRole('button', { name: 'Cancel and keep the current settings' }));
     expect(clipboard().value).toBe('30');
@@ -154,7 +154,7 @@ describe('Settings direct downgrade confirmation (main form)', () => {
 
     await user.selectOptions(clipboard(), '60');
     await user.click(screen.getByRole('button', { name: 'Save settings' }));
-    expect(within(dialog()).getByText('Clipboard clearing: from 30 to 60 seconds. Copied invoice links and other sensitive copies stay in the clipboard longer.')).toBeTruthy();
+    expect(within(dialog()).getByText('Clipboard clearing: from 30 to 60 seconds. Copied invoice links and other sensitive copies can stay in the clipboard longer.')).toBeTruthy();
     await user.click(within(dialog()).getByRole('button', { name: 'Save the weaker settings' }));
     expect((JSON.parse(storedText(SETTINGS_KEY) ?? '{}') as { invoiceLinkClipboardDelaySec?: number }).invoiceLinkClipboardDelaySec).toBe(60);
   });

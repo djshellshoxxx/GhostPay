@@ -12,7 +12,7 @@ permissions:
 # skips them (d2); they run when the PR is marked ready.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   server-tests:
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
