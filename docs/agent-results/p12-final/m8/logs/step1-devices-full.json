@@ -1,0 +1,1025 @@
+{
+  "config": {
+    "argv": [
+      "/opt/node22/bin/node",
+      "/home/user/GhostPay/node_modules/.bin/playwright",
+      "test",
+      "--project=pixel-7-chromium",
+      "--project=iphone-se-chromium",
+      "--trace",
+      "off",
+      "--reporter=list,json"
+    ],
+    "configFile": "/home/user/GhostPay/apps/web/playwright.config.ts",
+    "rootDir": "/home/user/GhostPay/apps/web/e2e",
+    "failOnFlakyTests": false,
+    "forbidOnly": false,
+    "fullyParallel": false,
+    "globalSetup": null,
+    "globalTeardown": null,
+    "globalTimeout": 0,
+    "grep": {},
+    "grepInvert": null,
+    "maxFailures": 0,
+    "metadata": {
+      "actualWorkers": 1
+    },
+    "preserveOutput": "always",
+    "projects": [
+      {
+        "outputDir": "/home/user/GhostPay/apps/web/test-results",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "id": "desktop",
+        "name": "desktop",
+        "testDir": "/home/user/GhostPay/apps/web/e2e",
+        "testIgnore": [
+          "/devices[^/]*\\.spec\\.ts$/",
+          "/devnet-journey\\.spec\\.ts$/",
+          "/pages-devnet\\.spec\\.ts$/"
+        ],
+        "testMatch": [
+          "**/*.@(spec|test).?(c|m)[jt]s?(x)"
+        ],
+        "timeout": 60000
+      },
+      {
+        "outputDir": "/home/user/GhostPay/apps/web/test-results",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "id": "pixel-7-chromium",
+        "name": "pixel-7-chromium",
+        "testDir": "/home/user/GhostPay/apps/web/e2e",
+        "testIgnore": [],
+        "testMatch": [
+          "/accessibility\\.spec\\.ts$/",
+          "/devices[^/]*\\.spec\\.ts$/"
+        ],
+        "timeout": 60000
+      },
+      {
+        "outputDir": "/home/user/GhostPay/apps/web/test-results",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "id": "iphone-se-chromium",
+        "name": "iphone-se-chromium",
+        "testDir": "/home/user/GhostPay/apps/web/e2e",
+        "testIgnore": [],
+        "testMatch": [
+          "/accessibility\\.spec\\.ts$/",
+          "/devices[^/]*\\.spec\\.ts$/"
+        ],
+        "timeout": 60000
+      },
+      {
+        "outputDir": "/home/user/GhostPay/apps/web/test-results",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "id": "ipad-mini-chromium",
+        "name": "ipad-mini-chromium",
+        "testDir": "/home/user/GhostPay/apps/web/e2e",
+        "testIgnore": [],
+        "testMatch": [
+          "/accessibility\\.spec\\.ts$/",
+          "/devices[^/]*\\.spec\\.ts$/"
+        ],
+        "timeout": 60000
+      }
+    ],
+    "filteredProjects": [
+      {
+        "grep": {},
+        "grepInvert": null,
+        "outputDir": "/home/user/GhostPay/apps/web/test-results",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "name": "pixel-7-chromium",
+        "testDir": "/home/user/GhostPay/apps/web/e2e",
+        "snapshotDir": "/home/user/GhostPay/apps/web/e2e",
+        "testIgnore": [],
+        "testMatch": [
+          {},
+          {}
+        ],
+        "timeout": 60000,
+        "use": {
+          "baseURL": "http://localhost:4173",
+          "launchOptions": {
+            "executablePath": "/opt/pw-browsers/chromium",
+            "args": [
+              "--no-sandbox"
+            ]
+          },
+          "serviceWorkers": "block",
+          "userAgent": "Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.8078.4 Mobile Safari/537.36",
+          "viewport": {
+            "width": 412,
+            "height": 839
+          },
+          "screen": {
+            "width": 412,
+            "height": 915
+          },
+          "deviceScaleFactor": 2.625,
+          "isMobile": true,
+          "hasTouch": true,
+          "defaultBrowserType": "chromium",
+          "trace": "off"
+        },
+        "dependencies": [],
+        "ignoreSnapshots": false,
+        "__projectId": "pixel-7-chromium"
+      },
+      {
+        "grep": {},
+        "grepInvert": null,
+        "outputDir": "/home/user/GhostPay/apps/web/test-results",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "name": "iphone-se-chromium",
+        "testDir": "/home/user/GhostPay/apps/web/e2e",
+        "snapshotDir": "/home/user/GhostPay/apps/web/e2e",
+        "testIgnore": [],
+        "testMatch": [
+          {},
+          {}
+        ],
+        "timeout": 60000,
+        "use": {
+          "baseURL": "http://localhost:4173",
+          "launchOptions": {
+            "executablePath": "/opt/pw-browsers/chromium",
+            "args": [
+              "--no-sandbox"
+            ]
+          },
+          "serviceWorkers": "block",
+          "userAgent": "Mozilla/5.0 (iPhone; CPU iPhone OS 10_3_1 like Mac OS X) AppleWebKit/603.1.30 (KHTML, like Gecko) Version/27.2 Mobile/14E304 Safari/602.1",
+          "viewport": {
+            "width": 320,
+            "height": 568
+          },
+          "deviceScaleFactor": 2,
+          "isMobile": true,
+          "hasTouch": true,
+          "defaultBrowserType": "chromium",
+          "trace": "off"
+        },
+        "dependencies": [],
+        "ignoreSnapshots": false,
+        "__projectId": "iphone-se-chromium"
+      }
+    ],
+    "quiet": false,
+    "reporter": [
+      [
+        "list"
+      ],
+      [
+        "json"
+      ]
+    ],
+    "reportSlowTests": {
+      "max": 5,
+      "threshold": 300000
+    },
+    "shard": null,
+    "tags": [],
+    "updateSnapshots": "default",
+    "updateSourceMethod": "patch",
+    "version": "1.64.1",
+    "workers": 1,
+    "webServer": {
+      "command": "npm run build && npm run preview -- --port 4173 --strictPort --host localhost",
+      "url": "http://localhost:4173/",
+      "reuseExistingServer": false,
+      "timeout": 180000,
+      "env": {
+        "GHOSTPAY_RELEASE_PUBKEYS": "02989c0b76cb563971fdc9bef31ec06c3560f3249d6ee9e5d83c57625596e05f6f",
+        "GHOSTPAY_DEPLOYMENTS_DIR": "/tmp/ghostpay-e2e-deployments-Uyf7eS",
+        "GHOSTPAY_LOCAL_BUILD_PROFILE": "full"
+      }
+    }
+  },
+  "suites": [
+    {
+      "title": "accessibility.spec.ts",
+      "file": "accessibility.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "supported routes have axe coverage and keyboard route focus",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 180000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "pixel-7-chromium",
+              "projectName": "pixel-7-chromium",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 4255,
+                  "errors": [],
+                  "stdout": [
+                    {
+                      "text": "GHOSTPAY_A11Y_RECORD={\"format\":\"ghostpay-accessibility-audit/1\",\"states\":[{\"version\":\"4.14.0\",\"profile\":\"full\",\"route\":\"Home\",\"state\":\"home\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":44,\"violations\":[],\"incomplete\":[]},{\"version\":\"4.14.0\",\"profile\":\"full\",\"route\":\"Seller keys\",\"state\":\"Seller keys\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":46,\"violations\":[],\"incomplete\":[\"label-content-name-mismatch\"]},{\"version\":\"4.14.0\",\"profile\":\"full\",\"route\":\"Seller keys\",\"state\":\"seller-generated-and-explicit-backup-waiver\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":47,\"violations\":[],\"incomplete\":[\"label-content-name-mismatch\"]},{\"version\":\"4.14.0\",\"profile\":\"full\",\"route\":\"Create invoice\",\"state\":\"Create invoice\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":46,\"violations\":[],\"incomplete\":[\"label-content-name-mismatch\"]},{\"version\":\"4.14.0\",\"profile\":\"full\",\"route\":\"Pay\",\"state\":\"Pay\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":45,\"violations\":[],\"incomplete\":[]},{\"version\":\"4.14.0\",\"profile\":\"full\",\"route\":\"Scan and receive\",\"state\":\"Scan and receive\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":46,\"violations\":[],\"incomplete\":[]},{\"version\":\"4.14.0\",\"profile\":\"full\",\"route\":\"Sweep\",\"state\":\"Sweep\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":45,\"violations\":[],\"incomplete\":[]},{\"version\":\"4.14.0\",\"profile\":\"full\",\"route\":\"Public registry\",\"state\":\"Public registry\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":48,\"violations\":[],\"incomplete\":[]},{\"version\":\"4.14.0\",\"profile\":\"full\",\"route\":\"Settings\",\"state\":\"Settings\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":48,\"violations\":[],\"incomplete\":[\"label-content-name-mismatch\"]},{\"version\":\"4.14.0\",\"profile\":\"full\",\"route\":\"About and privacy\",\"state\":\"About and privacy\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":50,\"violations\":[],\"incomplete\":[]}],\"limits\":\"Automated route/state checks only. Incomplete rules and native assistive-technology review remain unresolved.\"}\n"
+                    }
+                  ],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-09T02:33:37.087Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "accessibility-audit",
+                      "contentType": "application/json",
+                      "path": "/home/user/GhostPay/apps/web/test-results/accessibility-supported-ro-3e0b0-ge-and-keyboard-route-focus-pixel-7-chromium/attachments/accessibility-audit-16d874f3b85eaf510af5f0e40b83ee78c07a1d0d.json"
+                    }
+                  ]
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "ddd864604af8a6a0198f-de6c0a243e00bc01e327",
+          "file": "accessibility.spec.ts",
+          "line": 50,
+          "column": 1
+        },
+        {
+          "title": "creation, scan and invoice errors remain accessible and signing stays unavailable",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 180000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "pixel-7-chromium",
+              "projectName": "pixel-7-chromium",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 3472,
+                  "errors": [],
+                  "stdout": [
+                    {
+                      "text": "GHOSTPAY_A11Y_RECORD={\"format\":\"ghostpay-accessibility-audit/1\",\"states\":[{\"version\":\"4.14.0\",\"profile\":\"full\",\"route\":\"Create invoice\",\"state\":\"create-validation-error\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":46,\"violations\":[],\"incomplete\":[\"label-content-name-mismatch\"]},{\"version\":\"4.14.0\",\"profile\":\"full\",\"route\":\"Scan and receive\",\"state\":\"scan-validation-error\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":46,\"violations\":[],\"incomplete\":[]},{\"version\":\"4.14.0\",\"profile\":\"full\",\"route\":\"Create invoice\",\"state\":\"signed-invoice-created\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":47,\"violations\":[],\"incomplete\":[\"label-content-name-mismatch\"]},{\"version\":\"4.14.0\",\"profile\":\"full\",\"route\":\"Pay\",\"state\":\"signed-invoice-review\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":53,\"violations\":[],\"incomplete\":[\"label-content-name-mismatch\"]},{\"version\":\"4.14.0\",\"profile\":\"full\",\"route\":\"Pay\",\"state\":\"malformed-invoice-rejected\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":45,\"violations\":[],\"incomplete\":[]}],\"limits\":\"Automated route/state checks only. Incomplete rules and native assistive-technology review remain unresolved.\"}\n"
+                    }
+                  ],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-09T02:33:41.522Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "accessibility-audit",
+                      "contentType": "application/json",
+                      "path": "/home/user/GhostPay/apps/web/test-results/accessibility-creation-sca-a979c-d-signing-stays-unavailable-pixel-7-chromium/attachments/accessibility-audit-3c511d877467551f22f1c8c645f3f93315f59965.json"
+                    }
+                  ]
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "ddd864604af8a6a0198f-e233e62ca5fe91f449e7",
+          "file": "accessibility.spec.ts",
+          "line": 68,
+          "column": 1
+        },
+        {
+          "title": "supported routes reflow at 320 CSS pixels with normal and 200 percent text",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 180000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "pixel-7-chromium",
+              "projectName": "pixel-7-chromium",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 6585,
+                  "errors": [],
+                  "stdout": [
+                    {
+                      "text": "GHOSTPAY_A11Y_RECORD={\"format\":\"ghostpay-accessibility-audit/1\",\"states\":[{\"version\":\"4.14.0\",\"profile\":\"full\",\"route\":\"Home\",\"state\":\"Home-100percent-320px\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":46,\"violations\":[],\"incomplete\":[]},{\"version\":\"4.14.0\",\"profile\":\"full\",\"route\":\"Seller keys\",\"state\":\"Seller keys-100percent-320px\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":48,\"violations\":[],\"incomplete\":[\"label-content-name-mismatch\"]},{\"version\":\"4.14.0\",\"profile\":\"full\",\"route\":\"Create invoice\",\"state\":\"Create invoice-100percent-320px\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":47,\"violations\":[],\"incomplete\":[\"label-content-name-mismatch\"]},{\"version\":\"4.14.0\",\"profile\":\"full\",\"route\":\"Pay\",\"state\":\"Pay-100percent-320px\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":46,\"violations\":[],\"incomplete\":[]},{\"version\":\"4.14.0\",\"profile\":\"full\",\"route\":\"Scan and receive\",\"state\":\"Scan and receive-100percent-320px\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":47,\"violations\":[],\"incomplete\":[]},{\"version\":\"4.14.0\",\"profile\":\"full\",\"route\":\"Sweep\",\"state\":\"Sweep-100percent-320px\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":46,\"violations\":[],\"incomplete\":[]},{\"version\":\"4.14.0\",\"profile\":\"full\",\"route\":\"Public registry\",\"state\":\"Public registry-100percent-320px\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":49,\"violations\":[],\"incomplete\":[]},{\"version\":\"4.14.0\",\"profile\":\"full\",\"route\":\"Settings\",\"state\":\"Settings-100percent-320px\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":49,\"violations\":[],\"incomplete\":[\"label-content-name-mismatch\"]},{\"version\":\"4.14.0\",\"profile\":\"full\",\"route\":\"About and privacy\",\"state\":\"About and privacy-100percent-320px\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":51,\"violations\":[],\"incomplete\":[]},{\"version\":\"4.14.0\",\"profile\":\"full\",\"route\":\"Home\",\"state\":\"Home-200percent-320px\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":46,\"violations\":[],\"incomplete\":[]},{\"version\":\"4.14.0\",\"profile\":\"full\",\"route\":\"Seller keys\",\"state\":\"Seller keys-200percent-320px\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":48,\"violations\":[],\"incomplete\":[\"label-content-name-mismatch\"]},{\"version\":\"4.14.0\",\"profile\":\"full\",\"route\":\"Create invoice\",\"state\":\"Create invoice-200percent-320px\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":47,\"violations\":[],\"incomplete\":[\"label-content-name-mismatch\"]},{\"version\":\"4.14.0\",\"profile\":\"full\",\"route\":\"Pay\",\"state\":\"Pay-200percent-320px\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":46,\"violations\":[],\"incomplete\":[]},{\"version\":\"4.14.0\",\"profile\":\"full\",\"route\":\"Scan and receive\",\"state\":\"Scan and receive-200percent-320px\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":47,\"violations\":[],\"incomplete\":[]},{\"version\":\"4.14.0\",\"profile\":\"full\",\"route\":\"Sweep\",\"state\":\"Sweep-200percent-320px\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":46,\"violations\":[],\"incomplete\":[]},{\"version\":\"4.14.0\",\"profile\":\"full\",\"route\":\"Public registry\",\"state\":\"Public registry-200percent-320px\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":49,\"violations\":[],\"incomplete\":[]},{\"version\":\"4.14.0\",\"profile\":\"full\",\"route\":\"Settings\",\"state\":\"Settings-200percent-320px\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":49,\"violations\":[],\"incomplete\":[\"label-content-name-mismatch\"]},{\"version\":\"4.14.0\",\"profile\":\"full\",\"route\":\"About and privacy\",\"state\":\"About and privacy-200percent-320px\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":51,\"violations\":[],\"incomplete\":[]}],\"limits\":\"Automated route/state checks only. Incomplete rules and native assistive-technology review remain unresolved.\"}\n"
+                    }
+                  ],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-09T02:33:45.020Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "accessibility-audit",
+                      "contentType": "application/json",
+                      "path": "/home/user/GhostPay/apps/web/test-results/accessibility-supported-ro-6bd7b-normal-and-200-percent-text-pixel-7-chromium/attachments/accessibility-audit-aaf86b55055c52e4c46c907d8cd2829941f43f61.json"
+                    }
+                  ]
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "ddd864604af8a6a0198f-206ccd8774cb116c6fb3",
+          "file": "accessibility.spec.ts",
+          "line": 104,
+          "column": 1
+        },
+        {
+          "title": "supported routes remain accessible with forced colors and reduced motion",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 180000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "pixel-7-chromium",
+              "projectName": "pixel-7-chromium",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 3580,
+                  "errors": [],
+                  "stdout": [
+                    {
+                      "text": "GHOSTPAY_A11Y_RECORD={\"format\":\"ghostpay-accessibility-audit/1\",\"states\":[{\"version\":\"4.14.0\",\"profile\":\"full\",\"route\":\"Home\",\"state\":\"Home-forced-colors-and-reduced-motion\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":45,\"violations\":[],\"incomplete\":[\"color-contrast\"]},{\"version\":\"4.14.0\",\"profile\":\"full\",\"route\":\"Seller keys\",\"state\":\"Seller keys-forced-colors-and-reduced-motion\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":47,\"violations\":[],\"incomplete\":[\"label-content-name-mismatch\"]},{\"version\":\"4.14.0\",\"profile\":\"full\",\"route\":\"Create invoice\",\"state\":\"Create invoice-forced-colors-and-reduced-motion\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":46,\"violations\":[],\"incomplete\":[\"color-contrast\",\"label-content-name-mismatch\"]},{\"version\":\"4.14.0\",\"profile\":\"full\",\"route\":\"Pay\",\"state\":\"Pay-forced-colors-and-reduced-motion\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":45,\"violations\":[],\"incomplete\":[\"color-contrast\"]},{\"version\":\"4.14.0\",\"profile\":\"full\",\"route\":\"Scan and receive\",\"state\":\"Scan and receive-forced-colors-and-reduced-motion\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":46,\"violations\":[],\"incomplete\":[\"color-contrast\"]},{\"version\":\"4.14.0\",\"profile\":\"full\",\"route\":\"Sweep\",\"state\":\"Sweep-forced-colors-and-reduced-motion\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":45,\"violations\":[],\"incomplete\":[\"color-contrast\"]},{\"version\":\"4.14.0\",\"profile\":\"full\",\"route\":\"Public registry\",\"state\":\"Public registry-forced-colors-and-reduced-motion\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":48,\"violations\":[],\"incomplete\":[]},{\"version\":\"4.14.0\",\"profile\":\"full\",\"route\":\"Settings\",\"state\":\"Settings-forced-colors-and-reduced-motion\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":48,\"violations\":[],\"incomplete\":[\"color-contrast\",\"label-content-name-mismatch\"]},{\"version\":\"4.14.0\",\"profile\":\"full\",\"route\":\"About and privacy\",\"state\":\"About and privacy-forced-colors-and-reduced-motion\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":50,\"violations\":[],\"incomplete\":[]}],\"limits\":\"Automated route/state checks only. Incomplete rules and native assistive-technology review remain unresolved.\"}\n"
+                    }
+                  ],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-09T02:33:51.615Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "accessibility-audit",
+                      "contentType": "application/json",
+                      "path": "/home/user/GhostPay/apps/web/test-results/accessibility-supported-ro-bac64-d-colors-and-reduced-motion-pixel-7-chromium/attachments/accessibility-audit-0104c94aeaf5e3716f682f60146f0e75171f6059.json"
+                    }
+                  ]
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "ddd864604af8a6a0198f-c110984cc3be0c5e2d36",
+          "file": "accessibility.spec.ts",
+          "line": 122,
+          "column": 1
+        },
+        {
+          "title": "supported routes have axe coverage and keyboard route focus",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 180000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "iphone-se-chromium",
+              "projectName": "iphone-se-chromium",
+              "results": [
+                {
+                  "workerIndex": 1,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 3537,
+                  "errors": [],
+                  "stdout": [
+                    {
+                      "text": "GHOSTPAY_A11Y_RECORD={\"format\":\"ghostpay-accessibility-audit/1\",\"states\":[{\"version\":\"4.14.0\",\"profile\":\"full\",\"route\":\"Home\",\"state\":\"home\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":44,\"violations\":[],\"incomplete\":[]},{\"version\":\"4.14.0\",\"profile\":\"full\",\"route\":\"Seller keys\",\"state\":\"Seller keys\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":46,\"violations\":[],\"incomplete\":[\"label-content-name-mismatch\"]},{\"version\":\"4.14.0\",\"profile\":\"full\",\"route\":\"Seller keys\",\"state\":\"seller-generated-and-explicit-backup-waiver\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":47,\"violations\":[],\"incomplete\":[\"label-content-name-mismatch\"]},{\"version\":\"4.14.0\",\"profile\":\"full\",\"route\":\"Create invoice\",\"state\":\"Create invoice\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":46,\"violations\":[],\"incomplete\":[\"label-content-name-mismatch\"]},{\"version\":\"4.14.0\",\"profile\":\"full\",\"route\":\"Pay\",\"state\":\"Pay\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":45,\"violations\":[],\"incomplete\":[]},{\"version\":\"4.14.0\",\"profile\":\"full\",\"route\":\"Scan and receive\",\"state\":\"Scan and receive\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":46,\"violations\":[],\"incomplete\":[]},{\"version\":\"4.14.0\",\"profile\":\"full\",\"route\":\"Sweep\",\"state\":\"Sweep\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":45,\"violations\":[],\"incomplete\":[]},{\"version\":\"4.14.0\",\"profile\":\"full\",\"route\":\"Public registry\",\"state\":\"Public registry\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":48,\"violations\":[],\"incomplete\":[]},{\"version\":\"4.14.0\",\"profile\":\"full\",\"route\":\"Settings\",\"state\":\"Settings\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":48,\"violations\":[],\"incomplete\":[\"label-content-name-mismatch\"]},{\"version\":\"4.14.0\",\"profile\":\"full\",\"route\":\"About and privacy\",\"state\":\"About and privacy\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":50,\"violations\":[],\"incomplete\":[]}],\"limits\":\"Automated route/state checks only. Incomplete rules and native assistive-technology review remain unresolved.\"}\n"
+                    }
+                  ],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-09T02:34:11.346Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "accessibility-audit",
+                      "contentType": "application/json",
+                      "path": "/home/user/GhostPay/apps/web/test-results/accessibility-supported-ro-3e0b0-ge-and-keyboard-route-focus-iphone-se-chromium/attachments/accessibility-audit-6218a7b42677c50e337d4495e6fa52a3b27052be.json"
+                    }
+                  ]
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "ddd864604af8a6a0198f-49514ce83c100b633b7d",
+          "file": "accessibility.spec.ts",
+          "line": 50,
+          "column": 1
+        },
+        {
+          "title": "creation, scan and invoice errors remain accessible and signing stays unavailable",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 180000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "iphone-se-chromium",
+              "projectName": "iphone-se-chromium",
+              "results": [
+                {
+                  "workerIndex": 1,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 2965,
+                  "errors": [],
+                  "stdout": [
+                    {
+                      "text": "GHOSTPAY_A11Y_RECORD={\"format\":\"ghostpay-accessibility-audit/1\",\"states\":[{\"version\":\"4.14.0\",\"profile\":\"full\",\"route\":\"Create invoice\",\"state\":\"create-validation-error\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":46,\"violations\":[],\"incomplete\":[\"label-content-name-mismatch\"]},{\"version\":\"4.14.0\",\"profile\":\"full\",\"route\":\"Scan and receive\",\"state\":\"scan-validation-error\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":46,\"violations\":[],\"incomplete\":[]},{\"version\":\"4.14.0\",\"profile\":\"full\",\"route\":\"Create invoice\",\"state\":\"signed-invoice-created\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":47,\"violations\":[],\"incomplete\":[\"label-content-name-mismatch\"]},{\"version\":\"4.14.0\",\"profile\":\"full\",\"route\":\"Pay\",\"state\":\"signed-invoice-review\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":53,\"violations\":[],\"incomplete\":[\"label-content-name-mismatch\"]},{\"version\":\"4.14.0\",\"profile\":\"full\",\"route\":\"Pay\",\"state\":\"malformed-invoice-rejected\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":45,\"violations\":[],\"incomplete\":[]}],\"limits\":\"Automated route/state checks only. Incomplete rules and native assistive-technology review remain unresolved.\"}\n"
+                    }
+                  ],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-09T02:34:15.043Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "accessibility-audit",
+                      "contentType": "application/json",
+                      "path": "/home/user/GhostPay/apps/web/test-results/accessibility-creation-sca-a979c-d-signing-stays-unavailable-iphone-se-chromium/attachments/accessibility-audit-9dc19d31a6c114df5b2b4fbd11dff366786c47d0.json"
+                    }
+                  ]
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "ddd864604af8a6a0198f-b8c127c8ae70385303cb",
+          "file": "accessibility.spec.ts",
+          "line": 68,
+          "column": 1
+        },
+        {
+          "title": "supported routes reflow at 320 CSS pixels with normal and 200 percent text",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 180000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "iphone-se-chromium",
+              "projectName": "iphone-se-chromium",
+              "results": [
+                {
+                  "workerIndex": 1,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 6254,
+                  "errors": [],
+                  "stdout": [
+                    {
+                      "text": "GHOSTPAY_A11Y_RECORD={\"format\":\"ghostpay-accessibility-audit/1\",\"states\":[{\"version\":\"4.14.0\",\"profile\":\"full\",\"route\":\"Home\",\"state\":\"Home-100percent-320px\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":46,\"violations\":[],\"incomplete\":[]},{\"version\":\"4.14.0\",\"profile\":\"full\",\"route\":\"Seller keys\",\"state\":\"Seller keys-100percent-320px\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":48,\"violations\":[],\"incomplete\":[\"label-content-name-mismatch\"]},{\"version\":\"4.14.0\",\"profile\":\"full\",\"route\":\"Create invoice\",\"state\":\"Create invoice-100percent-320px\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":47,\"violations\":[],\"incomplete\":[\"label-content-name-mismatch\"]},{\"version\":\"4.14.0\",\"profile\":\"full\",\"route\":\"Pay\",\"state\":\"Pay-100percent-320px\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":46,\"violations\":[],\"incomplete\":[]},{\"version\":\"4.14.0\",\"profile\":\"full\",\"route\":\"Scan and receive\",\"state\":\"Scan and receive-100percent-320px\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":47,\"violations\":[],\"incomplete\":[]},{\"version\":\"4.14.0\",\"profile\":\"full\",\"route\":\"Sweep\",\"state\":\"Sweep-100percent-320px\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":46,\"violations\":[],\"incomplete\":[]},{\"version\":\"4.14.0\",\"profile\":\"full\",\"route\":\"Public registry\",\"state\":\"Public registry-100percent-320px\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":49,\"violations\":[],\"incomplete\":[]},{\"version\":\"4.14.0\",\"profile\":\"full\",\"route\":\"Settings\",\"state\":\"Settings-100percent-320px\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":49,\"violations\":[],\"incomplete\":[\"label-content-name-mismatch\"]},{\"version\":\"4.14.0\",\"profile\":\"full\",\"route\":\"About and privacy\",\"state\":\"About and privacy-100percent-320px\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":51,\"violations\":[],\"incomplete\":[]},{\"version\":\"4.14.0\",\"profile\":\"full\",\"route\":\"Home\",\"state\":\"Home-200percent-320px\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":46,\"violations\":[],\"incomplete\":[]},{\"version\":\"4.14.0\",\"profile\":\"full\",\"route\":\"Seller keys\",\"state\":\"Seller keys-200percent-320px\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":48,\"violations\":[],\"incomplete\":[\"label-content-name-mismatch\"]},{\"version\":\"4.14.0\",\"profile\":\"full\",\"route\":\"Create invoice\",\"state\":\"Create invoice-200percent-320px\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":47,\"violations\":[],\"incomplete\":[\"label-content-name-mismatch\"]},{\"version\":\"4.14.0\",\"profile\":\"full\",\"route\":\"Pay\",\"state\":\"Pay-200percent-320px\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":46,\"violations\":[],\"incomplete\":[]},{\"version\":\"4.14.0\",\"profile\":\"full\",\"route\":\"Scan and receive\",\"state\":\"Scan and receive-200percent-320px\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":47,\"violations\":[],\"incomplete\":[]},{\"version\":\"4.14.0\",\"profile\":\"full\",\"route\":\"Sweep\",\"state\":\"Sweep-200percent-320px\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":46,\"violations\":[],\"incomplete\":[]},{\"version\":\"4.14.0\",\"profile\":\"full\",\"route\":\"Public registry\",\"state\":\"Public registry-200percent-320px\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":49,\"violations\":[],\"incomplete\":[]},{\"version\":\"4.14.0\",\"profile\":\"full\",\"route\":\"Settings\",\"state\":\"Settings-200percent-320px\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":49,\"violations\":[],\"incomplete\":[\"label-content-name-mismatch\"]},{\"version\":\"4.14.0\",\"profile\":\"full\",\"route\":\"About and privacy\",\"state\":\"About and privacy-200percent-320px\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":51,\"violations\":[],\"incomplete\":[]}],\"limits\":\"Automated route/state checks only. Incomplete rules and native assistive-technology review remain unresolved.\"}\n"
+                    }
+                  ],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-09T02:34:18.019Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "accessibility-audit",
+                      "contentType": "application/json",
+                      "path": "/home/user/GhostPay/apps/web/test-results/accessibility-supported-ro-6bd7b-normal-and-200-percent-text-iphone-se-chromium/attachments/accessibility-audit-bf9593845533a615a30b694f1d2350c8834afc1c.json"
+                    }
+                  ]
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "ddd864604af8a6a0198f-e06d50fe17872a11a781",
+          "file": "accessibility.spec.ts",
+          "line": 104,
+          "column": 1
+        },
+        {
+          "title": "supported routes remain accessible with forced colors and reduced motion",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 180000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "iphone-se-chromium",
+              "projectName": "iphone-se-chromium",
+              "results": [
+                {
+                  "workerIndex": 1,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 3614,
+                  "errors": [],
+                  "stdout": [
+                    {
+                      "text": "GHOSTPAY_A11Y_RECORD={\"format\":\"ghostpay-accessibility-audit/1\",\"states\":[{\"version\":\"4.14.0\",\"profile\":\"full\",\"route\":\"Home\",\"state\":\"Home-forced-colors-and-reduced-motion\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":45,\"violations\":[],\"incomplete\":[\"color-contrast\"]},{\"version\":\"4.14.0\",\"profile\":\"full\",\"route\":\"Seller keys\",\"state\":\"Seller keys-forced-colors-and-reduced-motion\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":47,\"violations\":[],\"incomplete\":[\"label-content-name-mismatch\"]},{\"version\":\"4.14.0\",\"profile\":\"full\",\"route\":\"Create invoice\",\"state\":\"Create invoice-forced-colors-and-reduced-motion\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":46,\"violations\":[],\"incomplete\":[\"color-contrast\",\"label-content-name-mismatch\"]},{\"version\":\"4.14.0\",\"profile\":\"full\",\"route\":\"Pay\",\"state\":\"Pay-forced-colors-and-reduced-motion\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":45,\"violations\":[],\"incomplete\":[\"color-contrast\"]},{\"version\":\"4.14.0\",\"profile\":\"full\",\"route\":\"Scan and receive\",\"state\":\"Scan and receive-forced-colors-and-reduced-motion\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":46,\"violations\":[],\"incomplete\":[\"color-contrast\"]},{\"version\":\"4.14.0\",\"profile\":\"full\",\"route\":\"Sweep\",\"state\":\"Sweep-forced-colors-and-reduced-motion\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":45,\"violations\":[],\"incomplete\":[\"color-contrast\"]},{\"version\":\"4.14.0\",\"profile\":\"full\",\"route\":\"Public registry\",\"state\":\"Public registry-forced-colors-and-reduced-motion\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":48,\"violations\":[],\"incomplete\":[]},{\"version\":\"4.14.0\",\"profile\":\"full\",\"route\":\"Settings\",\"state\":\"Settings-forced-colors-and-reduced-motion\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":48,\"violations\":[],\"incomplete\":[\"color-contrast\",\"label-content-name-mismatch\"]},{\"version\":\"4.14.0\",\"profile\":\"full\",\"route\":\"About and privacy\",\"state\":\"About and privacy-forced-colors-and-reduced-motion\",\"rules\":\"all default enabled axe rules; no exclusions\",\"passes\":50,\"violations\":[],\"incomplete\":[]}],\"limits\":\"Automated route/state checks only. Incomplete rules and native assistive-technology review remain unresolved.\"}\n"
+                    }
+                  ],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-09T02:34:24.286Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "accessibility-audit",
+                      "contentType": "application/json",
+                      "path": "/home/user/GhostPay/apps/web/test-results/accessibility-supported-ro-bac64-d-colors-and-reduced-motion-iphone-se-chromium/attachments/accessibility-audit-3bb2e303a20fd56985f97851e120ff0fa0b1241d.json"
+                    }
+                  ]
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "ddd864604af8a6a0198f-18f962f46066fdc3949e",
+          "file": "accessibility.spec.ts",
+          "line": 122,
+          "column": 1
+        }
+      ]
+    },
+    {
+      "title": "devices-mobile-restore.spec.ts",
+      "file": "devices-mobile-restore.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "a keystore written by the independent codec restores on this device, refuses damage and survives a vault reload",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 180000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "pixel-7-chromium",
+              "projectName": "pixel-7-chromium",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 3098,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-09T02:33:55.222Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "311901cca6c916affe6c-8700158efc0e01a50f7c",
+          "file": "devices-mobile-restore.spec.ts",
+          "line": 64,
+          "column": 1
+        },
+        {
+          "title": "the encrypted backup QR shown on another device restores here from an image after a camera denial",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 240000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "pixel-7-chromium",
+              "projectName": "pixel-7-chromium",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 3248,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-09T02:33:58.327Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "311901cca6c916affe6c-f9fb07f985e84a82e94b",
+          "file": "devices-mobile-restore.spec.ts",
+          "line": 111,
+          "column": 1
+        },
+        {
+          "title": "the smaller multi-part backup codes shown on another device restore here one image at a time",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 300000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "pixel-7-chromium",
+              "projectName": "pixel-7-chromium",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 3875,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-09T02:34:01.582Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "311901cca6c916affe6c-431b23995e930d51f4d5",
+          "file": "devices-mobile-restore.spec.ts",
+          "line": 141,
+          "column": 1
+        },
+        {
+          "title": "a keystore written by the independent codec restores on this device, refuses damage and survives a vault reload",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 180000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "iphone-se-chromium",
+              "projectName": "iphone-se-chromium",
+              "results": [
+                {
+                  "workerIndex": 1,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 3113,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-09T02:34:27.916Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "311901cca6c916affe6c-86f19419d9f21bd26796",
+          "file": "devices-mobile-restore.spec.ts",
+          "line": 64,
+          "column": 1
+        },
+        {
+          "title": "the encrypted backup QR shown on another device restores here from an image after a camera denial",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 240000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "iphone-se-chromium",
+              "projectName": "iphone-se-chromium",
+              "results": [
+                {
+                  "workerIndex": 1,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 3039,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-09T02:34:31.039Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "311901cca6c916affe6c-7f51c9a2b53ce5c98d8f",
+          "file": "devices-mobile-restore.spec.ts",
+          "line": 111,
+          "column": 1
+        },
+        {
+          "title": "the smaller multi-part backup codes shown on another device restore here one image at a time",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 300000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "iphone-se-chromium",
+              "projectName": "iphone-se-chromium",
+              "results": [
+                {
+                  "workerIndex": 1,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 3917,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-09T02:34:34.087Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "311901cca6c916affe6c-9bce1a979af5072cd1c2",
+          "file": "devices-mobile-restore.spec.ts",
+          "line": 141,
+          "column": 1
+        }
+      ]
+    },
+    {
+      "title": "devices-mobile-workflows.spec.ts",
+      "file": "devices-mobile-workflows.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "after a camera denial a touch user can import an invoice QR image and review it before opening payment",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "pixel-7-chromium",
+              "projectName": "pixel-7-chromium",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 1478,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-09T02:34:05.478Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "3a1759f5288e95112c54-b2f99c8aa0699b871399",
+          "file": "devices-mobile-workflows.spec.ts",
+          "line": 5,
+          "column": 1
+        },
+        {
+          "title": "an encrypted backup downloaded by touch can be selected again and verified",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 120000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "pixel-7-chromium",
+              "projectName": "pixel-7-chromium",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 2037,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-09T02:34:06.977Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "3a1759f5288e95112c54-048a9c588261944248b5",
+          "file": "devices-mobile-workflows.spec.ts",
+          "line": 41,
+          "column": 1
+        },
+        {
+          "title": "after a camera denial a touch user can import an invoice QR image and review it before opening payment",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "iphone-se-chromium",
+              "projectName": "iphone-se-chromium",
+              "results": [
+                {
+                  "workerIndex": 1,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 1556,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-09T02:34:38.024Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "3a1759f5288e95112c54-55443e7a4962f81980c4",
+          "file": "devices-mobile-workflows.spec.ts",
+          "line": 5,
+          "column": 1
+        },
+        {
+          "title": "an encrypted backup downloaded by touch can be selected again and verified",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 120000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "iphone-se-chromium",
+              "projectName": "iphone-se-chromium",
+              "results": [
+                {
+                  "workerIndex": 1,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 2150,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-09T02:34:39.589Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "3a1759f5288e95112c54-a7fcfe2f45902de7cf9b",
+          "file": "devices-mobile-workflows.spec.ts",
+          "line": 41,
+          "column": 1
+        }
+      ]
+    },
+    {
+      "title": "devices.spec.ts",
+      "file": "devices.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "core routes fit the device viewport without horizontal overflow or clipped controls",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "pixel-7-chromium",
+              "projectName": "pixel-7-chromium",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 1530,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-09T02:34:09.030Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "441c969b5ac029ba9e26-b0282898d3b693997fbd",
+          "file": "devices.spec.ts",
+          "line": 33,
+          "column": 1
+        },
+        {
+          "title": "core routes fit the device viewport without horizontal overflow or clipped controls",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "iphone-se-chromium",
+              "projectName": "iphone-se-chromium",
+              "results": [
+                {
+                  "workerIndex": 1,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 1670,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-09T02:34:41.757Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "441c969b5ac029ba9e26-facfa73acbcfbf5ea0da",
+          "file": "devices.spec.ts",
+          "line": 33,
+          "column": 1
+        }
+      ]
+    }
+  ],
+  "errors": [],
+  "stats": {
+    "startTime": "2026-12-09T02:33:02.146Z",
+    "duration": 101389.276,
+    "expected": 20,
+    "skipped": 0,
+    "unexpected": 0,
+    "flaky": 0
+  }
+}

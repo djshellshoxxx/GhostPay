@@ -1,0 +1,177 @@
+{
+  "config": {
+    "argv": [
+      "/opt/node22/bin/node",
+      "/home/user/GhostPay/node_modules/.bin/playwright",
+      "test",
+      "--project=desktop",
+      "p12f-receipt-lifecycle",
+      "--trace",
+      "off",
+      "--repeat-each=1",
+      "--reporter=list,json"
+    ],
+    "configFile": "/home/user/GhostPay/apps/web/playwright.config.ts",
+    "rootDir": "/home/user/GhostPay/apps/web/e2e",
+    "failOnFlakyTests": false,
+    "forbidOnly": false,
+    "fullyParallel": false,
+    "globalSetup": null,
+    "globalTeardown": null,
+    "globalTimeout": 0,
+    "grep": {},
+    "grepInvert": {},
+    "maxFailures": 0,
+    "metadata": {},
+    "preserveOutput": "always",
+    "projects": [
+      {
+        "outputDir": "/home/user/GhostPay/apps/web/test-results",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {},
+        "id": "desktop",
+        "name": "desktop",
+        "testDir": "/home/user/GhostPay/apps/web/e2e",
+        "testIgnore": [
+          "/devices[^/]*\\.spec\\.ts$/",
+          "/devnet-journey\\.spec\\.ts$/",
+          "/pages-devnet\\.spec\\.ts$/"
+        ],
+        "testMatch": [
+          "**/*.@(spec|test).?(c|m)[jt]s?(x)"
+        ],
+        "timeout": 60000
+      },
+      {
+        "outputDir": "/home/user/GhostPay/apps/web/test-results",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {},
+        "id": "pixel-7-chromium",
+        "name": "pixel-7-chromium",
+        "testDir": "/home/user/GhostPay/apps/web/e2e",
+        "testIgnore": [],
+        "testMatch": [
+          "/accessibility\\.spec\\.ts$/",
+          "/devices[^/]*\\.spec\\.ts$/"
+        ],
+        "timeout": 60000
+      },
+      {
+        "outputDir": "/home/user/GhostPay/apps/web/test-results",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {},
+        "id": "iphone-se-chromium",
+        "name": "iphone-se-chromium",
+        "testDir": "/home/user/GhostPay/apps/web/e2e",
+        "testIgnore": [],
+        "testMatch": [
+          "/accessibility\\.spec\\.ts$/",
+          "/devices[^/]*\\.spec\\.ts$/"
+        ],
+        "timeout": 60000
+      },
+      {
+        "outputDir": "/home/user/GhostPay/apps/web/test-results",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {},
+        "id": "ipad-mini-chromium",
+        "name": "ipad-mini-chromium",
+        "testDir": "/home/user/GhostPay/apps/web/e2e",
+        "testIgnore": [],
+        "testMatch": [
+          "/accessibility\\.spec\\.ts$/",
+          "/devices[^/]*\\.spec\\.ts$/"
+        ],
+        "timeout": 60000
+      }
+    ],
+    "filteredProjects": [
+      {
+        "grep": {},
+        "grepInvert": {},
+        "outputDir": "/home/user/GhostPay/apps/web/test-results",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {},
+        "name": "desktop",
+        "testDir": "/home/user/GhostPay/apps/web/e2e",
+        "snapshotDir": "/home/user/GhostPay/apps/web/e2e",
+        "testIgnore": [
+          {},
+          {},
+          {}
+        ],
+        "testMatch": "**/*.@(spec|test).?(c|m)[jt]s?(x)",
+        "timeout": 60000,
+        "use": {
+          "baseURL": "http://localhost:4173",
+          "launchOptions": {
+            "executablePath": "/opt/pw-browsers/chromium",
+            "args": [
+              "--no-sandbox"
+            ]
+          },
+          "serviceWorkers": "block",
+          "trace": "off"
+        },
+        "dependencies": [],
+        "ignoreSnapshots": false,
+        "__projectId": "desktop"
+      }
+    ],
+    "quiet": false,
+    "reporter": [
+      [
+        "list"
+      ],
+      [
+        "json"
+      ]
+    ],
+    "reportSlowTests": {
+      "max": 5,
+      "threshold": 300000
+    },
+    "shard": null,
+    "tags": [],
+    "updateSnapshots": "default",
+    "updateSourceMethod": "patch",
+    "version": "1.64.1",
+    "workers": 1,
+    "webServer": {
+      "command": "npm run build && npm run preview -- --port 4173 --strictPort --host localhost",
+      "url": "http://localhost:4173/",
+      "reuseExistingServer": false,
+      "timeout": 180000,
+      "env": {
+        "GHOSTPAY_RELEASE_PUBKEYS": "02989c0b76cb563971fdc9bef31ec06c3560f3249d6ee9e5d83c57625596e05f6f",
+        "GHOSTPAY_DEPLOYMENTS_DIR": "/tmp/ghostpay-e2e-deployments-KwS5Yf",
+        "GHOSTPAY_LOCAL_BUILD_PROFILE": "lean"
+      }
+    }
+  },
+  "suites": [],
+  "errors": [
+    {
+      "message": "First argument must use the object destructuring pattern: _fixtures",
+      "location": {
+        "file": "/home/user/GhostPay/apps/web/e2e/p12f-receipt-lifecycle.spec.ts",
+        "line": 63,
+        "column": 3
+      },
+      "snippet": "\u001b[90m   at \u001b[39mp12f-receipt-lifecycle.spec.ts:63\n\n  61 |   });\n  62 |\n> 63 |   test('browser restart (relaunched persistent profile) and reload keep the encrypted registrations', async (_fixtures, testInfo) => {\n     |   ^\n  64 |     const dir = profileDir(testInfo, 'restart');\n  65 |     let ctx = await launchProfile(dir);\n  66 |     const seen = watchRequests(ctx);"
+    }
+  ],
+  "stats": {
+    "startTime": "2026-12-09T02:34:49.634Z",
+    "duration": 30302.157000000003,
+    "expected": 0,
+    "skipped": 0,
+    "unexpected": 0,
+    "flaky": 0
+  }
+}
