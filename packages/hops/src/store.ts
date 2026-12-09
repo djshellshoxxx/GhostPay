@@ -142,7 +142,7 @@ export function parsePlan(text: string): HopPlan {
   let raw: unknown;
   try {
     raw = JSON.parse(text, (_k, v: unknown) => {
-      if (isObj(v) && BIG in v) {
+      if (isObj(v) && Object.hasOwn(v, BIG)) {
         const s = v[BIG];
         if (Object.keys(v).length !== 1 || typeof s !== 'string' || !/^[0-9]{1,78}$/.test(s)) throw new Error('bigint marker');
         return BigInt(s);
@@ -192,6 +192,16 @@ export function parsePlan(text: string): HopPlan {
   return plan;
 }
 
+/**
+ * A loaded plan must be the plan asked for (HOPS-EXT-3): a record swapped under another key (for
+ * example a sealed blob of another plan in an untrusted blob store) is refused, not executed. The id
+ * is inside the sealed content, so with an authenticating sealer this binds the blob to its key.
+ */
+function boundTo(id: string, plan: HopPlan): HopPlan {
+  if (plan.id !== id) bad('plan id does not match its storage key');
+  return plan;
+}
+
 /** In-memory store (tests, previews). */
 export function createMemoryPlanStore(): PlanStore & { readonly raw: Map<string, string> } {
   const raw = new Map<string, string>();
@@ -204,7 +214,7 @@ export function createMemoryPlanStore(): PlanStore & { readonly raw: Map<string,
     },
     load: async (id) => {
       const t = raw.get(id);
-      return Promise.resolve(t === undefined ? null : parsePlan(t));
+      return Promise.resolve(t === undefined ? null : boundTo(id, parsePlan(t)));
     },
   };
 }
@@ -224,20 +234,34 @@ export interface BlobStore {
 /**
  * Plan store that seals the serialised plan through an injected {@link Sealer} before it reaches `blobs`.
  *
+ * @remarks `load(id)` refuses a record whose plan id is not `id` and refuses invalid UTF-8. An
+ * untrusted blob store can still replay an older sealed version of the same plan (rollback). A
+ * rolled-back leg can then be signed again; only one of its orders can land, because each sweeps the
+ * owner's full balance, but the duplicate signature is not prevented here. Rollback resistance needs
+ * a monotonic counter outside the blob store (an implementer obligation, see {@link PlanStore}).
+ *
  * @param blobs Blob storage.
  * @param sealer Encryption port.
  * @returns Store.
  */
 export function createSealedPlanStore(blobs: BlobStore, sealer: Sealer): PlanStore {
   const enc = new TextEncoder();
-  const dec = new TextDecoder();
+  // Invalid UTF-8 is refused, never replaced with U+FFFD (HOPS-EXT-3).
+  const dec = new TextDecoder('utf-8', { fatal: true });
+  const text = (b: Uint8Array): string => {
+    try {
+      return dec.decode(b);
+    } catch {
+      return bad('plan text is not UTF-8');
+    }
+  };
   return {
     save: async (plan) => {
       await blobs.put(`hops/${plan.id}`, await sealer.seal(enc.encode(serializePlan(plan))));
     },
     load: async (id) => {
       const b = await blobs.get(`hops/${id}`);
-      return b === null ? null : parsePlan(dec.decode(await sealer.open(b)));
+      return b === null ? null : boundTo(id, parsePlan(text(await sealer.open(b))));
     },
   };
 }
@@ -257,7 +281,7 @@ const LEG_KEYS: ReadonlySet<string> = new Set<keyof HopLeg>([
 export function assertNoPresign(plan: HopPlan): void {
   for (const l of plan.legs) {
     for (const k of Object.keys(l)) if (!LEG_KEYS.has(k)) throw new HopError('PRESIGN_FORBIDDEN', 'unexpected leg field');
-    if ((l.state === 'planned' || l.state === 'waiting' || l.state === 'due') && (l.nonce !== undefined || l.txHash !== undefined || l.amount !== undefined || l.fee !== undefined)) {
+    if ((l.state === 'planned' || l.state === 'waiting' || l.state === 'due') && (l.nonce !== undefined || l.deadlineS !== undefined || l.txHash !== undefined || l.amount !== undefined || l.fee !== undefined)) {
       throw new HopError('PRESIGN_FORBIDDEN', 'signing state on an unsigned leg');
     }
     if ((l.state === 'planned' || l.state === 'waiting') && (l.attempts ?? []).length > 0) {

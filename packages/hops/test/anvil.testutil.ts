@@ -67,6 +67,29 @@ export function artifact(path: string): Artifact {
 }
 
 /**
+ * Artifacts read on first use, not at module or suite collection. Vitest runs a skipped suite's
+ * factory while collecting, so an eager read fails with ENOENT on a checkout without
+ * `packages/contracts/out` (CI shards that do not run forge build).
+ */
+export function lazyArtifacts<K extends string>(paths: Readonly<Record<K, string>>): Readonly<Record<K, Artifact>> {
+  const cache = new Map<K, Artifact>();
+  const out = {} as Record<K, Artifact>;
+  for (const k of Object.keys(paths) as K[]) {
+    Object.defineProperty(out, k, {
+      enumerable: true,
+      get: (): Artifact => {
+        const hit = cache.get(k);
+        if (hit !== undefined) return hit;
+        const a = artifact(paths[k]);
+        cache.set(k, a);
+        return a;
+      },
+    });
+  }
+  return out;
+}
+
+/**
  * True when on-chain runtime code equals the artifact's runtime code with immutable slots masked
  * (constructor-set immutables such as the EIP-712 domain cache differ per deployment).
  */

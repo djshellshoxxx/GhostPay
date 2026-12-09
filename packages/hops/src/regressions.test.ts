@@ -7,8 +7,8 @@ import { describe, expect, it } from 'vitest';
 import { resumeLeg, resumePlan, runHopLeg } from './execute.js';
 import { makePlan, setup, TOKEN } from './helpers.testutil.js';
 import { isComplete, reduce } from './machine.js';
-import { planHops } from './plan.js';
-import { createMemoryPlanStore, parsePlan, serializePlan } from './store.js';
+import { planHops, validatePlan } from './plan.js';
+import { assertNoPresign, createMemoryPlanStore, createSealedPlanStore, parsePlan, serializePlan, type BlobStore, type Sealer } from './store.js';
 import { DEADLINE_SKEW_S, type HopPlan, type HopQuote, type PlanStore } from './types.js';
 
 const codeOf = async (p: Promise<unknown>): Promise<string> => {
@@ -353,5 +353,84 @@ describe('completion stays truthful after the fixes', () => {
     expect(isComplete(p)).toBe(true);
     const fin = leg(p, 2);
     expect((env.balances.get(fin.to) ?? 0n) + (env.balances.get(env.feeTo) ?? 0n)).toBe(1_000_000_000n);
+  });
+});
+
+describe('HOPS-EXT-3 (#917 independent review): store binding and boundary checks', () => {
+  const ZERO = '0x0000000000000000000000000000000000000000';
+  // Test-only sealer: XOR with a fixed byte (stands in for an AEAD; the binding under test is the id check).
+  const sealer: Sealer = {
+    seal: (b) => Promise.resolve(b.map((x) => x ^ 0x5a)),
+    open: (b) => Promise.resolve(b.map((x) => x ^ 0x5a)),
+  };
+  const blobStore = (): BlobStore & { m: Map<string, Uint8Array> } => {
+    const m = new Map<string, Uint8Array>();
+    return { m, put: (k, v) => Promise.resolve(void m.set(k, v)), get: (k) => Promise.resolve(m.get(k) ?? null) };
+  };
+
+  it('a sealed blob of another plan swapped under this id is refused, not loaded', async () => {
+    const a = (await makePlan({ hops: 1 }, 1_000_000_000n, 'ext3-a')).plan;
+    const b = (await makePlan({ hops: 2 }, 1_000_000_000n, 'ext3-b')).plan;
+    expect(a.id).not.toBe(b.id);
+    const blobs = blobStore();
+    const store = createSealedPlanStore(blobs, sealer);
+    await store.save(a);
+    await store.save(b);
+    blobs.m.set(`hops/${a.id}`, blobs.m.get(`hops/${b.id}`) as Uint8Array);
+    expect(await codeOf(store.load(a.id))).toBe('INVALID_INPUT');
+    expect((await store.load(b.id))?.id).toBe(b.id);
+  });
+
+  it('the memory store refuses a record whose plan id differs from the key', async () => {
+    const a = (await makePlan({ hops: 1 }, 1_000_000_000n, 'ext3-c')).plan;
+    const b = (await makePlan({ hops: 1 }, 1_000_000_000n, 'ext3-d')).plan;
+    const store = createMemoryPlanStore();
+    store.raw.set(a.id, serializePlan(b));
+    expect(await codeOf(store.load(a.id))).toBe('INVALID_INPUT');
+  });
+
+  it('the sealed store refuses invalid UTF-8 instead of replacing it', async () => {
+    const a = (await makePlan({ hops: 1 }, 1_000_000_000n, 'ext3-e')).plan;
+    const blobs = blobStore();
+    const store = createSealedPlanStore(blobs, sealer);
+    const text = serializePlan(a);
+    const id = `"relayerId":"${leg(a, 0).relayerId}"`;
+    expect(text.includes(id)).toBe(true);
+    const enc = new TextEncoder();
+    const [head, tail] = [text.slice(0, text.indexOf(id) + id.length - 1), text.slice(text.indexOf(id) + id.length - 1)];
+    const bytes = new Uint8Array([...enc.encode(head), 0xff, ...enc.encode(tail)]);
+    blobs.m.set(`hops/${a.id}`, await sealer.seal(bytes));
+    expect(await codeOf(store.load(a.id))).toBe('INVALID_INPUT');
+  });
+
+  it('validatePlan refuses a leg sending to the token or the zero address, and a zero source', async () => {
+    const { plan } = await makePlan({ hops: 2 });
+    const last = leg(plan, 1);
+    for (const to of [TOKEN, ZERO]) {
+      const bad: HopPlan = { ...plan, legs: [leg(plan, 0), { ...last, to: getAddress(to) }] };
+      expect(syncCode(() => validatePlan(bad))).toBe('INVALID_INPUT');
+    }
+    const zeroSrc: HopPlan = { ...plan, source: getAddress(ZERO), legs: [{ ...leg(plan, 0), from: getAddress(ZERO) }, last] };
+    expect(syncCode(() => validatePlan(zeroSrc))).toBe('INVALID_INPUT');
+  });
+
+  it('assertNoPresign refuses a deadline on a leg that has not been signed', async () => {
+    const { plan } = await makePlan({ hops: 1 });
+    for (const state of ['planned', 'waiting', 'due'] as const) {
+      const bad: HopPlan = { ...plan, legs: [{ ...leg(plan, 0), state, deadlineS: 10n }] };
+      expect(syncCode(() => assertNoPresign(bad))).toBe('PRESIGN_FORBIDDEN');
+    }
+  });
+
+  it('a polluted Object.prototype.__big__ does not change how plans parse', async () => {
+    const { plan } = await makePlan({ hops: 1 });
+    const text = serializePlan(plan);
+    const proto = Object.prototype as Record<string, unknown>;
+    proto['__big__'] = '1';
+    try {
+      expect(syncCode(() => parsePlan(text))).toBe('none');
+    } finally {
+      delete proto['__big__'];
+    }
   });
 });

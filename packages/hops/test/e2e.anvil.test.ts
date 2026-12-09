@@ -31,7 +31,7 @@ import { createMemoryPlanStore } from '../src/store.js';
 import { SimEnv } from '../src/stub.testutil.js';
 import { DEADLINE_SKEW_S, HopError, type HopDeps, type HopPlan, type HopPlanInput, type PlanStore, type RelayerClient, type SweepSubmission } from '../src/types.js';
 import {
-  ANVIL_VERSION, ARTIFACTS, CHAIN_ID, ERC20, anvilChainReader, anvilRelayerClient, artifact, available, codeMatchesArtifact,
+  ANVIL_VERSION, ARTIFACTS, CHAIN_ID, ERC20, anvilChainReader, anvilRelayerClient, available, codeMatchesArtifact, lazyArtifacts,
   keyHex, mustRun, publicClient, rpc, sendSweep, simulateSweepError, startAnvil, sweptEvents,
   type Artifact, type SubmittedTx, type TestRelayer,
 } from './anvil.testutil.js';
@@ -96,12 +96,7 @@ describe.skipIf(!available)('hops end to end on anvil (real GhostPaySweepRelayer
   let sweepRelayer: Address;
   let router: Address;
   let clockMs = 0;
-  const arts: Record<keyof typeof ARTIFACTS, Artifact> = {
-    sweepRelayer: artifact(ARTIFACTS.sweepRelayer),
-    token: artifact(ARTIFACTS.token),
-    router: artifact(ARTIFACTS.router),
-    announcer: artifact(ARTIFACTS.announcer),
-  };
+  const arts: Readonly<Record<keyof typeof ARTIFACTS, Artifact>> = lazyArtifacts(ARTIFACTS);
   const relayers: TestRelayer[] = [
     { id: 'relayer-a', hotKey: `0x${'b1'.repeat(32)}`, feeTo: getAddress('0x00000000000000000000000000000000000fa001'), feeBps: 50n, quoteTtlMs: 60_000, loseResponse: false, down: false },
     { id: 'relayer-b', hotKey: `0x${'b2'.repeat(32)}`, feeTo: getAddress('0x00000000000000000000000000000000000fb001'), feeBps: 50n, quoteTtlMs: 60_000, loseResponse: false, down: false },

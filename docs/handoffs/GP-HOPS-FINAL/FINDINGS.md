@@ -80,5 +80,15 @@ There were three reviewer lenses (finance, recovery, persistence/security), and 
 | HOPS-RV-3 (nit, unverified) | `ATTEMPT_LIMIT` hit only after the balance read and the quote, which revealed the address to the RPC and the relayer for nothing | accepted | refused before any read; regression red, then green |
 | SERIAL-2 (nit, unverified) | `serializePlan` `@throws` incomplete after the round-trip | accepted | doc fixed |
 
+## Independent read-only review on #917 (GP-ANTIGRAVITY-PARALLEL, head 15405f56)
+
+| ID | Claim | Lead verification | Fix | Status |
+|---|---|---|---|---|
+| HOPS-EXT-3.1 | high (CI): eager `artifact()` reads in skipped anvil suites fail collection with ENOENT where `packages/contracts/out` is absent (CI `rest-*` shard) | reproduced in a scratch checkout without `out`: 2 test files failed at collection | lazy artifact loading (`lazyArtifacts`); without artifacts the suites skip, and with REQUIRE_ANVIL=1 the prerequisite tests fail | fixed |
+| HOPS-EXT-3.2 | medium: `load(id)` did not check the plan id (swapped sealed blob executed); non-fatal UTF-8 decoding | reproduced (regressions red) | id binding in both stores; fatal decoder | fixed; rollback of the same plan documented as a PlanStore obligation |
+| HOPS-EXT-3.3 | low: `validatePlan` accepted zero/token legs from parsed JSON; `assertNoPresign` ignored `deadlineS`; `BIG in v` | reproduced (regressions red) | checks added; `Object.hasOwn` | fixed |
+
+6 regressions (`regressions.test.ts`, HOPS-EXT-3) were red before the fix and are green after it; mutants M35-M39 were all killed.
+
 ## Disposition of the AI review
 All findings are from an AI-assisted review (Opus reviewers, Sonnet verifiers). This is not a professional security or financial audit.

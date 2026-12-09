@@ -28,7 +28,7 @@ import {
   DEADLINE_SKEW_S, HopError, type HopDeps, type HopPlan, type HopPlanInput, type PlanStore, type RelayerClient, type SweepSubmission,
 } from '../src/types.js';
 import {
-  ARTIFACTS, CHAIN_ID, ERC20, anvilChainReader, anvilRelayerClient, artifact, available, codeMatchesArtifact, mustRun, publicClient,
+  ARTIFACTS, CHAIN_ID, ERC20, anvilChainReader, anvilRelayerClient, available, codeMatchesArtifact, lazyArtifacts, mustRun, publicClient,
   rpc, sendSweep, startAnvil, sweptEvents, type Artifact, type SubmittedTx, type TestRelayer,
 } from './anvil.testutil.js';
 
@@ -433,7 +433,7 @@ describe.skipIf(!available)('hops stress campaign: real-contract workload on anv
   let token: Address;
   let sweepRelayer: Address;
   let clockMs = 0;
-  const arts = { sweepRelayer: artifact(ARTIFACTS.sweepRelayer), token: artifact(ARTIFACTS.token) } as const satisfies Record<string, Artifact>;
+  const arts = lazyArtifacts({ sweepRelayer: ARTIFACTS.sweepRelayer, token: ARTIFACTS.token });
   const relayers: TestRelayer[] = [
     { id: 'rly-a', hotKey: `0x${'c1'.repeat(32)}`, feeTo: getAddress('0x00000000000000000000000000000000000ca001'), feeBps: 25n, quoteTtlMs: 60_000, loseResponse: false, down: false },
     { id: 'rly-b', hotKey: `0x${'c2'.repeat(32)}`, feeTo: getAddress('0x00000000000000000000000000000000000cb001'), feeBps: 50n, quoteTtlMs: 60_000, loseResponse: false, down: false },

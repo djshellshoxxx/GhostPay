@@ -14,6 +14,7 @@
 | Merge PR #917 | no integration lease held; this worker merges nothing | integration coordinator / owner | S |
 | hygiene `HopAddressSource` adapter (HOPS-SEC-3): hygiene exposes `next().withSecret`, hops needs `withSecretAt(index)` + optional `isUsed`, and index persistence across restarts | `packages/hygiene` and app wiring are other owners' code | hygiene owner + app lead | M |
 | Cross-tab exclusion for the hops `PlanStore` (Web Locks or single-realm execution) | app-side store implementation | app lead | M |
+| Rollback resistance for a sealed hops `PlanStore` (monotonic counter outside the blob store; HOPS-EXT-3 residual) | app-side store implementation | app lead | S |
 | `ChainReader.nonceUsed` at a final block tag on public testnets (HOPS-REC-7) | app-side RPC adapter | app lead | S |
 | Real relayer HTTP adapter, HOP-RLY-3 proxy, AT-HOP-RLY-1 relayer log tests | `apps/relayer` and app transport | relayer owner | M |
 | Sweep UI wiring (HOP-UX-1..4 rendering, fingerprint display N3, weak badge, overdue notice) and any activation | dormant-feature rule; needs explicit owner approval for a release | owner | L |

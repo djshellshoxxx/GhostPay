@@ -1098,6 +1098,30 @@
    "status": "fixed",
    "fix_commit": "a476e8e2",
    "regression": "packages/hops/src/regressions.test.ts"
+  },
+  {
+   "id": "HOPS-EXT-3.1",
+   "lens": "external-review",
+   "severity": "high (CI)",
+   "title": "eager artifact reads crash collection without contracts/out",
+   "status": "fixed",
+   "regression": "packages/hops/src/regressions.test.ts (HOPS-EXT-3)"
+  },
+  {
+   "id": "HOPS-EXT-3.2",
+   "lens": "external-review",
+   "severity": "medium",
+   "title": "store load(id) not bound to plan id; non-fatal UTF-8",
+   "status": "fixed",
+   "regression": "packages/hops/src/regressions.test.ts (HOPS-EXT-3)"
+  },
+  {
+   "id": "HOPS-EXT-3.3",
+   "lens": "external-review",
+   "severity": "low",
+   "title": "zero/token legs, deadlineS presign, hasOwn marker",
+   "status": "fixed",
+   "regression": "packages/hops/src/regressions.test.ts (HOPS-EXT-3)"
   }
  ],
  "runs": [
@@ -1198,6 +1222,35 @@
     "statements": 99.13,
     "branches": 98.08,
     "functions": 98.95,
+    "lines": 100
+   }
+  },
+  {
+   "id": "F-final",
+   "head": "15405f56",
+   "passed": 8,
+   "failed": 0,
+   "skipped": 0,
+   "cases": 130000
+  },
+  {
+   "id": "G-final",
+   "head": "15405f56",
+   "passed": 3,
+   "failed": 0,
+   "skipped": 0
+  },
+  {
+   "id": "R-5",
+   "head": "EXT-3 fix commit",
+   "command": "ANVIL_BIN=$(command -v anvil) REQUIRE_ANVIL=1 npx vitest run --coverage.enabled",
+   "passed": 149,
+   "failed": 0,
+   "skipped": 0,
+   "coverage": {
+    "statements": 99.14,
+    "branches": 98.11,
+    "functions": 98.98,
     "lines": 100
    }
   }
@@ -1419,5 +1472,17 @@
   "documented": [
    "FIN-1/RV-2/SERIAL-1 legacy fee-record fallback (DEVIATIONS 16)"
   ]
+ },
+ "mutation3": {
+  "killed": 5,
+  "total": 5,
+  "mutants": [
+   "M35 store id binding",
+   "M36 fatal UTF-8",
+   "M37 token/zero leg check",
+   "M38 deadline presign check",
+   "M39 hasOwn marker"
+  ],
+  "overall": "39/39"
  }
 }

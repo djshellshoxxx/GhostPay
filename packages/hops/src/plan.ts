@@ -175,6 +175,11 @@ export function validatePlan(plan: HopPlan): void {
   if (![plan.source, plan.token, ...plan.legs.flatMap((l) => [l.from, l.to])].every(canonical)) {
     throw new HopError('INVALID_INPUT', 'address not canonical');
   }
+  // No leg may start from or send to the zero address or the token contract (HOPS-FIN-4 on every
+  // validated plan, including parsed ones; the sweep contract does not refuse destination == token).
+  if (plan.source === ZERO_ADDRESS || plan.legs.some((l) => l.from === ZERO_ADDRESS || l.to === ZERO_ADDRESS || l.to === plan.token)) {
+    throw new HopError('INVALID_INPUT', 'zero or token address in a leg');
+  }
   const cap = plan.maxTotalFeeBps;
   if (cap !== undefined && (!Number.isInteger(cap) || cap < 0 || cap > 10_000)) throw new HopError('INVALID_INPUT', 'maxTotalFeeBps');
   const seen = new Set<string>([plan.source]);

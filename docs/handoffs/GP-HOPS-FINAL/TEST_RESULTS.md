@@ -131,3 +131,35 @@ All 14 are killed, and the 20 earlier mutants were killed too, so 34 of 34 in to
 |---|---|---|---|
 | R-4a | `2fd85b82` + 2 new regressions | `npx vitest run src/review-e.adversarial.test.ts -t "follow-ups"` | 2 failed (RV-1, RV-3 red before fix) |
 | R-4 | follow-up fix commit | `ANVIL_BIN=$(command -v anvil) REQUIRE_ANVIL=1 npx vitest run --coverage.enabled` | 14 files, 143 passed, 0 failed, 0 skipped; coverage 99.13 / 98.08 / 98.95 / 100 %; lint, typecheck clean |
+
+## Final head runs
+
+| Run | Head | Command | Result |
+|---|---|---|---|
+| F-final | `15405f56` | `HOPS_FUZZ=full npx vitest run src/fuzz.campaign.test.ts --coverage=false` | 8 passed, 3 min 52 s; same seeds and outcome counts as F-full (130,000 cases) |
+| G-final | `15405f56` | `HOPS_STRESS=full ... test/stress.campaign.test.ts` | 3 passed, 19.1 s; 10,721 model ops, 30 anvil plans / 134 txs |
+| R-5a | `15405f56` + EXT-3 regressions | `npx vitest run src/regressions.test.ts -t HOPS-EXT-3` | 6 failed (red before fix) |
+| R-5b | scratch checkout without `packages/contracts/out` | `npx vitest run test` / `REQUIRE_ANVIL=1 npx vitest run test` | before the fix: 2 files failed at collection (ENOENT); after it: 8 tests skipped without the flag, and with REQUIRE_ANVIL=1 the 2 prerequisite tests fail |
+| R-5 | EXT-3 fix commit | `ANVIL_BIN=$(command -v anvil) REQUIRE_ANVIL=1 npx vitest run --coverage.enabled` | 14 files, 149 passed, 0 failed, 0 skipped; coverage 99.14 / 98.11 / 98.98 / 100 %; lint, typecheck, build clean |
+| M35-M39 | EXT-3 fix | per-mutant `npx vitest run src` | 5/5 killed (store id binding, fatal UTF-8, token/zero leg check, deadline presign check, hasOwn marker); 39/39 overall |
+
+## M-H QA matrix (final)
+
+| Check | Status | Evidence |
+|---|---|---|
+| hops unit + regression + campaign smoke tests | PASS | R-5: 149/149, 0 skipped |
+| hops anvil e2e against real contracts (local, REQUIRE_ANVIL=1) | PASS | R-5, B-1, G-final |
+| coverage thresholds (95/90/95/95, unchanged) | PASS | 99.14/98.11/98.98/100 |
+| lint, typecheck, build (`packages/hops`) | PASS | R-5 |
+| full fuzz campaigns (130k cases) | PASS | F-final |
+| stress (>= 10k model ops + bounded real-contract workload) | PASS | G-final |
+| mutation controls | PASS | 39/39 killed |
+| independent AI reviews (two internal, one external read-only) | PASS (all findings fixed or dispositioned) | FINDINGS.md |
+| `bash scripts/scan-secrets.sh`; `node scripts/agent/package-map.mjs --check` | PASS | run at 15405f56 and at this commit |
+| dormancy (no app/relayer/contract import or change) | PASS | grep shows only the known comment in `packages/hygiene/src/hop-source.ts`; diff limited to owned paths |
+| `forge test` / contract checks | NOT APPLICABLE | no contract source changed; artifacts only built and hashed |
+| `bash scripts/check-actions-pinned.sh` | NOT APPLICABLE | no workflow changed |
+| hosted CI on the PR head | BLOCKED (pending) | runs on earlier heads were cancelled when newer commits were pushed; the final head is queued |
+| hops anvil suites in hosted CI | BLOCKED | needs a `ci.yml` change outside this lane (coordinator) |
+| app / relayer / browser acceptance (ACC-6, ACC-7, AT-HOP-RLY-1) | NOT RUN | deferred out of package by design |
+| professional security audit | NOT RUN | all reviews here are AI-assisted |
