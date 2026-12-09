@@ -327,38 +327,51 @@ phase, chainId, txHash|null, evidenceKeyDigest|null, attempt|null}] }`, `entries
 `locked`, `signing`, `submitted`, `bound`, `released`, `manual-review`. Document invariants: entries sorted by unique
 `recordId`; unique non-null `(chainId, txHash)`; at most one entry per `invoiceDigest` outside `released` and
 `manual-review` (`manual-review` entries are exempt from that decode check because a re-included released entry may
-legitimately sit beside a new reservation, but they still block new reservations); canonical JSON. Stored bytes are
-measured by the intrinsic `Uint8Array` length before any copy (non-bytes `P13_RECORD_INVALID`, oversize
-`P13_RECORD_LIMIT`). Unknown `recordId` in an operation -> `P13_TRANSITION`; malformed arguments ->
-`P13_RECORD_INVALID`.
+legitimately sit beside a new reservation, but they still block new reservations); `attempt` is non-null exactly for a
+`signing` entry and for a `released` entry without a tx that was cancelled while signing (a tombstone), and every write
+that leaves those states clears it; canonical JSON. Stored bytes are measured by the intrinsic `Uint8Array` length
+before any copy (non-bytes `P13_RECORD_INVALID`, oversize `P13_RECORD_LIMIT`). Unknown `recordId` in an operation ->
+`P13_TRANSITION`; malformed arguments -> `P13_RECORD_INVALID`.
+
+What the registry promises about a broadcast hash: the first hash reported for an entry is kept (an entry holds one
+tx, and a hash another entry already holds on the same chain is not stored twice), and a hash is recorded as
+`submitted` only for an entry that recorded the signing attempt. It cannot prove that a reported hash is the one the
+wallet broadcast. A hash is stored nowhere when the record id is unknown (`P13_TRANSITION`), when another entry
+already holds it, or when the entry already holds another tx (both `P13_RECORD_CONFLICT`).
 
 | Operation | Rule |
 |---|---|
-| `reserve(recordId, invoiceDigest, statementDigest, chainId)` | new entry `locked`; idempotent for the same data; same `recordId` with other data, or `invoiceDigest` held by any non-`released` entry -> `P13_RECORD_CONFLICT`; a full document -> `P13_RECORD_LIMIT` |
-| `abandon(recordId)` | `locked -> released` (nothing was signed); `signing` -> `P13_TRANSITION` |
-| `markSigning(recordId, attempt)` | `locked -> signing` before the wallet is asked to sign; `attempt` is a caller-chosen 32-char lowercase hex nonce stored in the entry; idempotent for the same attempt; another attempt -> `P13_RECORD_CONFLICT` |
-| `cancelSigning(recordId, attempt)` | `signing -> released` with the matching attempt, for a wallet that refused definitively; idempotent once released without a tx; another attempt -> `P13_RECORD_CONFLICT`; any other phase -> `P13_TRANSITION` |
-| `markSubmitted(recordId, txHash)` | `locked|signing -> submitted`; the same hash again is idempotent for `submitted`/`bound`. Any other case ends in `P13_RECORD_CONFLICT` after the entry is moved to `manual-review`, and a broadcast hash is never lost: an entry that never held a tx (released by `abandon`/`cancelSigning`, or `manual-review` without a tx) stores the late hash and keeps its `chainId`, unless another entry already holds that `(chainId, txHash)`; an entry holding another tx keeps it and the new hash is not stored; a `manual-review` entry holding another tx conflicts with no write; the same hash on a `released` or `manual-review` entry -> `P13_TRANSITION`. A hash held by another entry -> `P13_RECORD_CONFLICT` |
-| `bindEvidence(recordId, chainId, txHash, evidenceKeyDigest)` | only for the recorded `(chainId, txHash)` and only when `evidenceKeyDigest == evidenceKeyDigest(chainId, txHash)` (else `P13_RECORD_CONFLICT`); `submitted -> bound`, idempotent for `bound`; `released -> bound` when a reverted tx is re-included and the invoice is not held elsewhere (else `manual-review`); `locked`, `signing`, `manual-review` -> `P13_TRANSITION` |
-| `release(recordId, 'reorged'|'reverted', chainId, txHash)` | for an entry that holds a tx, `(chainId, txHash)` must equal the recorded ones (else `P13_RECORD_CONFLICT`, entry unchanged). reorged: `bound -> submitted` (clears `evidenceKeyDigest`; idempotent for `submitted`); reverted: `submitted|bound -> released` (idempotent once released with its tx). **RPC-trusted**: driven by the caller's chain view |
-| `prune(recordIds)` | removes `released` entries that never held a tx and returns the removed ones; unknown ids are ignored (already pruned), so a repeat after a lost acknowledgment succeeds and returns nothing; any known entry that is not released without a tx -> `P13_TRANSITION` and nothing is removed. Entries that held a tx are never pruned, so the entry cap is a lifetime bound for broadcast entries |
+| `reserve(recordId, invoiceDigest, statementDigest, chainId)` | new entry `locked`; identical data again returns the entry as it is (no write, phase not reset: callers read its phase); same `recordId` with other data, or `invoiceDigest` held by any non-`released` entry -> `P13_RECORD_CONFLICT`; a full document -> `P13_RECORD_LIMIT` |
+| `abandon(recordId)` | `locked -> released` (nothing was signed); idempotent without a write once released without a tx; `signing` -> `P13_TRANSITION` |
+| `markSigning(recordId, attempt)` | `locked -> signing` before the wallet is asked to sign; `attempt` is a caller-chosen 32-char lowercase hex nonce stored in the entry; idempotent for the same attempt; another attempt -> `P13_RECORD_CONFLICT`; any other phase (including a tombstone) -> `P13_TRANSITION` |
+| `cancelSigning(recordId, attempt)` | `signing -> released` with the matching attempt, for a wallet that refused definitively; the attempt is kept (tombstone), so `prune` never removes it and a late hash lands in its own review entry; the same attempt again on the tombstone returns it without a write; another attempt on a signing entry or a tombstone -> `P13_RECORD_CONFLICT`; any other entry (abandoned, holding a tx, any other phase) -> `P13_TRANSITION` |
+| `markSubmitted(recordId, txHash)` | `signing -> submitted` (clears the attempt), unless another entry holds `(chainId, txHash)`: `P13_RECORD_CONFLICT`, no write, no move. `locked` (`markSigning` never called, or another reservation reusing a pruned record id) and `released` without a tx (abandoned or tombstone): moved to `manual-review` storing the hash (keeping `chainId`) unless another entry holds it, then `P13_RECORD_CONFLICT`. `submitted`, `bound` or `released` holding another tx: moved to `manual-review` keeping its own tx, then `P13_RECORD_CONFLICT`. `manual-review`: always `P13_RECORD_CONFLICT`; it stores the hash only when it holds none and no other entry holds it, otherwise no write (so a retry after a lost acknowledgment gets the same code). The same hash on `submitted`/`bound` is idempotent; on `released` (reverted) `P13_TRANSITION`; unknown record id `P13_TRANSITION` |
+| `bindEvidence(recordId, chainId, txHash, evidenceKeyDigest)` | `locked`, `signing` -> `P13_TRANSITION`; then another tx or chain, an entry without a tx, or `evidenceKeyDigest != evidenceKeyDigest(chainId, txHash)` -> `P13_RECORD_CONFLICT`; then `manual-review` holding that tx -> `P13_RECORD_CONFLICT` without a write (the code of the call that moved it to review). `submitted -> bound`; idempotent for `bound`; `released -> bound` when a reverted tx is re-included and the invoice is not held elsewhere, else `released -> manual-review` then `P13_RECORD_CONFLICT` |
+| `release(recordId, 'reorged'|'reverted', chainId, txHash)` | for an entry that holds a tx, `(chainId, txHash)` must equal the recorded ones (else `P13_RECORD_CONFLICT`, entry unchanged). reorged: `bound -> submitted` (clears `evidenceKeyDigest`); reverted: `submitted|bound -> released`; repeats idempotent without a write. **RPC-trusted**: driven by the caller's chain view |
+| `prune(recordIds)` | removes `released` entries that never held a tx or a signing attempt (abandoned before signing) and returns them (one write); unknown ids are ignored (already pruned), so a repeat after a lost acknowledgment writes nothing and returns nothing; any known entry that is not abandoned, including a tombstone -> `P13_TRANSITION` and nothing is removed |
 | `get(recordId)`, `list()` | read and open; a document that fails to open (`P13_RECORD_AUTH`), decode or validate (`P13_RECORD_INVALID`), exceeds a bound (`P13_RECORD_LIMIT`) or does not descend from the last one this object saw (`P13_RECORD_ROLLBACK`) is refused, never repaired silently |
 
 Descent (rollback) rule, per registry object: the generation must not go backwards, and a newer document must follow
-from the last one seen. An entry last seen without a tx in `locked`, `signing` or `released` may have been released,
-pruned and its record id reserved again by another writer, so nothing is required of it. Every other entry (it held
-a tx, or is `submitted`, `bound` or `manual-review`) must not vanish; its `chainId`, `invoiceDigest` and
-`statementDigest` never change; a recorded tx never changes or disappears; phases only move along the write steps
-(`locked -> signing|submitted|released`, `signing -> submitted|released`, `submitted -> bound|released|manual-review`,
-`bound -> submitted|released|manual-review`, `released -> bound|manual-review`, transitively); a `manual-review` entry
-without a tx may gain one. A fresh object has seen nothing and cannot check. Storage rollback by someone with device
-access is therefore detected only within one registry object's lifetime; across restarts it is out of scope, as for
-the record store.
+from the last one seen. An entry last seen `locked` or `released` with neither a tx nor an attempt (never signed: it
+may have been abandoned, pruned and its record id reserved again by another writer) requires nothing. Every other
+entry (it held a tx or an attempt, or is `signing`, `submitted`, `bound` or `manual-review`; this includes a
+tombstone) must not vanish; its `chainId`, `invoiceDigest` and `statementDigest` never change; a recorded tx never
+changes or disappears; phases only move along the write steps (`locked -> signing|released|manual-review`,
+`signing -> submitted|released`, `submitted -> bound|released|manual-review`, `bound -> submitted|released|manual-review`,
+`released -> bound|manual-review`, transitively); an attempt only stays the same (`signing`, or kept by the tombstone)
+or is cleared by a write that records a tx (which other writers may then bind or release) or moves the entry to
+review; a tombstone is followed only by itself or by `manual-review`; a `manual-review` entry without a tx may gain
+one. A fresh object has seen nothing and cannot check. Storage rollback by someone with device access is therefore
+detected only within one registry object's lifetime; across restarts it is out of scope, as for the record store.
 
-Stuck signing: the `attempt` nonce is readable, so it guards against mistakes, not against another tab. A caller that
-finds an entry in `signing` after a reload reads the attempt with `get` and calls `cancelSigning` only after it has
-established that nothing was broadcast; a late hash after another tab cancelled and reserved the invoice again lands
-in the old entry's review, never in the new reservation.
+Caller rules (not enforced by the registry): call `markSigning` before the wallet is asked to sign; record ids are
+random 128-bit values and are never reused for another invoice. A late hash for a record id reused after the prune of
+an abandoned entry ends in `P13_RECORD_CONFLICT` in every state of the new reservation except `signing`; `markSigning`
+does not check which reservation it reaches, so a caller that signed and called `markSigning` on a reused id (another
+tab abandoned and pruned its entry and reserved the id again in between) has its hash recorded as `submitted` under
+the other invoice. The `attempt` nonce is readable, so it guards against mistakes, not against another tab: a caller
+that finds an entry in `signing` after a reload reads the attempt with `get` and calls `cancelSigning` only after it
+has established that nothing was broadcast.
 
 Writes retry CAS a bounded number of times (8) with a re-read; a lost acknowledgment resolves by re-reading.
 Crash order with the P13 record store: registry first, record second. `compareWithRecord(entry, recordState)` returns
@@ -370,22 +383,29 @@ vs `verified`); nothing is repaired automatically:
 | `locked`, `signing` | `authorized` | `reviewed` |
 | `submitted` | `submitted`, `unknown` | `authorized`, `verified` (a reorg: `verified -> submitted` is a lifecycle edge) |
 | `bound` | `verified` | `submitted`, `unknown` |
-| `released` | `reverted`, `cancelled` | `submitted`, `unknown`, `authorized`, `reviewed` |
+| `released` (incl. a tombstone) | `reverted`, `cancelled` | `submitted`, `unknown`, `authorized`, `reviewed` |
 | `manual-review` | none | none |
 
 This is local integrity, not protocol replay protection (R8). The P13 record v1 schema (`EvidenceReason`) is not
-changed: settlement verdicts live in this registry namespace. The registry schema string stays `.../v1` although the
-entry shape gained `attempt` before any release: a stored document without `attempt` reads as `P13_RECORD_INVALID`,
-one with 2049..4096 entries as `P13_RECORD_LIMIT` (dormant code, no stored data exists). Open owner decision OD-5: the
-P13 lifecycle deliberately has no `authorized -> cancelled` edge (`lifecycle.ts`: an authorization may already have
-produced a signature, audit A5), so after `cancelSigning` the record stays `authorized` and the pair compares as
-`record-behind` indefinitely. Whether a definitive wallet refusal may end an authorization locally is a P13 core
-decision; this mission does not change `lifecycle.ts`.
+changed: settlement verdicts live in this registry namespace. Main's P13 record store separately claims each tx hash
+per record namespace (one hash settles at most one record); the registry's `(chainId, txHash)` uniqueness is its own
+and complements it. The registry schema string stays `.../v1` although the entry shape gained `attempt` before any
+release: a stored document without `attempt` reads as `P13_RECORD_INVALID`, one with 2049..4096 entries as
+`P13_RECORD_LIMIT` (dormant code, no stored data exists). Open owner decisions: OD-5, the P13 lifecycle deliberately
+has no `authorized -> cancelled` edge (`lifecycle.ts`: an authorization may already have produced a signature, audit
+A5), so after `cancelSigning` the record stays `authorized` and the pair compares as `record-behind` indefinitely;
+whether a definitive wallet refusal may end an authorization locally is a P13 core decision, and this mission does
+not change `lifecycle.ts`. OD-6, tombstones and entries that held a tx are never pruned, so every definitive wallet
+refusal and every broadcast consumes one of the 2048 lifetime entry slots per namespace; after that `reserve` ends in
+`P13_RECORD_LIMIT`, and resolving `manual-review` entries has no API. An archive or resolution path is a product
+decision.
 
 ## 7. Resource bounds and failure behavior
 
 `inputProof <= 4096` bytes; calldata `<= 8192`; logs `<= 1024`; log data `<= 4096`; statement JSON `<= 64 KiB`;
-signers `<= 16`; registry entries `<= 2048` (worst-case sealed document 942,198 bytes, under the 1 MiB cap).
+signers `<= 16`; registry entries `<= 2048`, a lifetime bound per namespace for entries that held a tx or a signing
+attempt (worst-case sealed document: 2048 `bound` entries of 459 canonical bytes at generation 2^53 - 1 seal to
+942,198 bytes, under the 1 MiB cap; a tombstone is 359 bytes).
 Byte inputs are measured by the intrinsic `%TypedArray%` length (a subclass `length` getter, a re-prototyped
 non-`Uint8Array` view or a Proxy cannot pass) before any copy. Fail-closed: missing, extra, malformed or ambiguous evidence is never
 upgraded. Callers check cancellation and session epoch before and after every await (`guarded`). No message
@@ -401,7 +421,7 @@ Verdicts and registry contents are private device data.
 | B3 | cryptographic value-conservation proof | fhEVM exposes no proof of correct evaluation | not on CT-1; a ZK protocol (P14 lane) would need its own relation |
 | B4 | third-party-verifiable evidence | fee/net handles have no persistent ACL; user-decrypt is bound to the requester | only public decryption, which reveals amounts (refused) |
 | B5 | Sepolia trust pins (gateway domain contract, coprocessor and KMS signer sets, code hashes, router deployment) | not in the reviewed manifest; live qualification not authorized | external qualification with reviewed pins |
-| B6 | OD-1..OD-4 economic rules; OD-5 lifecycle end of a refused authorization (section 6) | owner decisions open | owner decision record |
+| B6 | OD-1..OD-4 economic rules; OD-5 lifecycle end of a refused authorization; OD-6 registry archive/resolution path (section 6) | owner decisions open | owner decision record |
 
 Approval request (exact): *"Approve design of CT-2 router: plaintext bounded `ratePpm` and `intentNonce`
 parameters, nullifier storage, events carrying both, recipient-signed fee terms, fee replaces the CT-1 0.25% (OD-4);
