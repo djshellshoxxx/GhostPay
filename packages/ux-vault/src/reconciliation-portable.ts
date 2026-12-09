@@ -200,7 +200,13 @@ const MAX_UINT256 = (1n << 256n) - 1n;
 
 
 function isObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value) && Object.getPrototypeOf(value) === Object.prototype;
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
+  const proto: unknown = Object.getPrototypeOf(value);
+  return proto === Object.prototype || proto === null;
+}
+
+function isArrayValue(value: unknown): boolean {
+  return Array.isArray(value);
 }
 
 
@@ -253,12 +259,14 @@ function serialize(document: ReconciliationLedgerDocument): string {
 
 
 function exportReconciliationLedger(records: readonly ReconciliationRecord[]): string {
-  if (records.length > MAX_RECONCILIATION_RECORDS) return fail({ key: 'error.reconciliationLedger.theLocalReconciliationLedgerHasTooManyRecordsToExport' });
+  if (!isArrayValue(records) || records.length > MAX_RECONCILIATION_RECORDS) return fail({ key: 'error.reconciliationLedger.theLocalReconciliationLedgerHasTooManyRecordsToExport' });
   return serialize({ version: 1, records: records.map(validateReconciliationRecord) });
 }
 
 
 function searchReconciliationRecords<T extends ReconciliationRecord>(records: readonly T[], query: string): readonly T[] {
+  if (!isArrayValue(records)) return [];
+  if (typeof query !== 'string') return records;
   const needle = query.trim().toLowerCase();
   if (needle === '') return records;
   return records.filter((record) => [
@@ -309,13 +317,26 @@ function validateRegisteredInvoice(value: unknown): RegisteredInvoice {
 
 /** Keeps only the fields matching needs: no line items, memo, fiat totals, meta-address or signer key. */
 function registrationFromInvoice(invoice: Invoice, registeredAt = Date.now()): RegisteredInvoice {
+  if (!isObject(invoice) || !isObject(invoice.amountPolicy) || !isObject(invoice.quote)) {
+    throw new UserFacingError({ key: 'error.reconciliationMatch.onlyInvoicesWithAFixedTokenAmountCanBeRegistered' });
+  }
   if (invoice.amountPolicy.mode !== 'fixed_token')
     throw new UserFacingError({ key: 'error.reconciliationMatch.onlyInvoicesWithAFixedTokenAmountCanBeRegistered' });
-  const wanted = BigInt(invoice.amountPolicy.tokenAmount);
-  const net = invoice.feePolicy === 'payer_pays' ? routerNet(grossForNet(wanted)) : routerNet(wanted);
+  let net: bigint;
+  let digestHex: string;
+  try {
+    if (typeof invoice.amountPolicy.tokenAmount !== 'string' || !/^[1-9][0-9]{0,77}$/.test(invoice.amountPolicy.tokenAmount)) {
+      throw new Error('bad-amount');
+    }
+    const wanted = BigInt(invoice.amountPolicy.tokenAmount);
+    net = invoice.feePolicy === 'payer_pays' ? routerNet(grossForNet(wanted)) : routerNet(wanted);
+    digestHex = `0x${bytesToHex(invoiceDigest(invoice))}`;
+  } catch {
+    return fail({ key: 'error.reconciliationMatch.invalidRegisteredInvoiceAmount' });
+  }
   return validateRegisteredInvoice({
     version: 1,
-    invoiceDigest: `0x${bytesToHex(invoiceDigest(invoice))}`,
+    invoiceDigest: digestHex,
     nonce: invoice.nonce,
     chainId: invoice.chainId,
     asset: invoice.token,
@@ -469,11 +490,13 @@ function scopeKey(scope: ReconciliationScope): string {
 }
 
 function assertScope(scope: ReconciliationScope): void {
-  if (!/^[a-f0-9]{64}$/.test(scope.sellerKeyId) || !Number.isSafeInteger(scope.chainId) || scope.chainId <= 0)
+  if (!object(scope) || !/^[a-f0-9]{64}$/.test(scope.sellerKeyId) || !Number.isSafeInteger(scope.chainId) || scope.chainId <= 0)
     fail({ key: 'error.reconciliationVault.invalidReconciliationScope' });
 }
 
 function parseEnvelope(text: string, scope: ReconciliationScope): Envelope {
+  if (typeof text !== 'string')
+    fail({ key: 'error.reconciliationVault.invalidEncryptedReconciliationFormat' });
   if (text.length > MAX_VAULT_BYTES || encoder.encode(text).byteLength > MAX_VAULT_BYTES)
     fail({ key: 'error.reconciliationVault.encryptedReconciliationDataExceedsItsSafetyLimit' });
   let value: unknown;
@@ -759,6 +782,7 @@ class ReconciliationVault {
   public async unlock(key: Uint8Array): Promise<void> {
     const revision = ++this.revision;
     this.base = undefined;
+    if (!(key instanceof Uint8Array)) fail({ key: 'error.reconciliationVault.invalidReconciliationViewingKey' });
     const material = Uint8Array.from(key);
     try {
       this.sessionGuard();
@@ -768,7 +792,7 @@ class ReconciliationVault {
       if (revision !== this.revision) fail({ key: 'error.reconciliationVault.reconciliationVaultActionBecameStale' });
       this.base = base;
     } finally {
-      key.fill(0);
+      if (key instanceof Uint8Array) key.fill(0);
       material.fill(0);
     }
   }
@@ -820,10 +844,7 @@ class ReconciliationVault {
       return validateDocument(parseStrictJson(decoder.decode(plaintext)), this.scope);
     } catch (error) {
       this.guard(revision);
-      if (
-        error instanceof Error &&
-        /scope|record|limit|document|provenance|tombstone|cutoff|invoice|receipt/.test(error.message)
-      )
+      if (error instanceof UserFacingError || error instanceof PortableVaultError)
         throw error;
       throw new UserFacingError({ key: 'error.reconciliationVault.couldNotDecryptOrValidateTheReconciliationData' });
     } finally {
@@ -873,6 +894,7 @@ class ReconciliationVault {
     return { text, document: text === null ? empty() : await this.decrypt(text) };
   }
   private async change(update: (document: Document) => Document, actionGuard: () => void = () => undefined, skipUnchanged = false): Promise<void> {
+    if (typeof actionGuard !== 'function') fail({ key: 'error.reconciliationVault.reconciliationVaultActionBecameStale' });
     const revision = this.revision;
     const guard = (): void => {
       this.guard(revision);
@@ -928,8 +950,19 @@ class ReconciliationVault {
   public async observeInvoicePayments(
     values: readonly ReconciliationRecord[], actionGuard?: () => void, page?: ScannedPaymentPage,
   ): Promise<void> {
-    if (values.length > MAX_RECONCILIATION_RECORDS)
+    if (!Array.isArray(values) || values.length > MAX_RECONCILIATION_RECORDS)
       fail({ key: 'error.reconciliationVault.currentReconciliationObservationsExceedTheirSafetyLimit' });
+    if (
+      page !== undefined &&
+      (!object(page) ||
+        typeof page.from !== 'bigint' ||
+        typeof page.through !== 'bigint' ||
+        page.from < 0n ||
+        page.through < page.from ||
+        page.through > 9_999_999_999_999_999n ||
+        typeof page.canonicalHash !== 'function')
+    )
+      fail({ key: 'error.reconciliationVault.invalidReorgBlock' });
     const observations = new Map<string, ReconciliationRecord>();
     const disputed = new Set<string>();
     for (const value of values) {
@@ -1097,6 +1130,8 @@ class ReconciliationVault {
   }
   /** An unconfirmed rollback withholds current verification without creating permanent tombstones. */
   public async quarantineInvoicePayments(from: bigint, actionGuard?: () => void): Promise<void> {
+    if (typeof from !== 'bigint' || from < 0n || from > 9_999_999_999_999_999n)
+      fail({ key: 'error.reconciliationVault.invalidReorgBlock' });
     await this.change((document) => {
       const affected = (record: VaultRecord): boolean => record.provenance === 'live-scan' &&
         (record.evidenceStatus === 'verified-at-scan' || record.evidenceStatus === 'pending-at-scan') &&
@@ -1116,6 +1151,14 @@ class ReconciliationVault {
     invoiceDigest: string,
     options: { readonly current?: readonly ReconciliationRecord[]; readonly guard?: () => void; readonly acceptLate?: boolean } = {},
   ): Promise<void> {
+    if (!object(value))
+      fail({ key: 'error.reconciliationVault.onlyACurrentUnlinkedVerifiedScanObservationCanBeMatched' });
+    if (typeof invoiceDigest !== 'string' || !/^0x[0-9a-f]{64}$/.test(invoiceDigest))
+      fail({ key: 'error.reconciliationMatch.invalidRegisteredInvoiceDigest' });
+    if (!object(options))
+      fail({ key: 'error.reconciliationVault.thisPaymentNoLongerHasASingleExactInvoiceMatch' });
+    if (options.current !== undefined && (!Array.isArray(options.current) || options.current.length > MAX_RECONCILIATION_RECORDS))
+      fail({ key: 'error.reconciliationVault.currentReconciliationObservationsExceedTheirSafetyLimit' });
     const { provenance, ...plain } = value as VaultRecord;
     if (provenance !== undefined && provenance !== 'live-scan') fail({ key: 'error.reconciliationVault.importedHistoryCannotBeMatchedAutomatically' });
     const record = { ...validateReconciliationRecord(plain) };
@@ -1123,8 +1166,6 @@ class ReconciliationVault {
       fail({ key: 'error.reconciliationVault.reconciliationRecordHasAnotherScope' });
     if (record.evidenceStatus !== 'verified-at-scan' || record.invoiceDigest !== undefined)
       fail({ key: 'error.reconciliationVault.onlyACurrentUnlinkedVerifiedScanObservationCanBeMatched' });
-    if ((options.current?.length ?? 0) > MAX_RECONCILIATION_RECORDS)
-      fail({ key: 'error.reconciliationVault.currentReconciliationObservationsExceedTheirSafetyLimit' });
     const context = (options.current ?? []).map((value) => {
       const current = { ...validateReconciliationRecord(value) };
       if (current.sellerKeyId !== this.scope.sellerKeyId || current.chainId !== this.scope.chainId)
@@ -1170,11 +1211,19 @@ class ReconciliationVault {
   public async proposals(
     current: readonly ReconciliationRecord[] = [],
   ): Promise<ReadonlyMap<string, MatchProposal>> {
+    if (!Array.isArray(current) || current.length > MAX_RECONCILIATION_RECORDS)
+      fail({ key: 'error.reconciliationVault.currentReconciliationObservationsExceedTheirSafetyLimit' });
+    const currentRecords = current.map((item) => {
+      const parsed = validateReconciliationRecord(item);
+      if (parsed.sellerKeyId !== this.scope.sellerKeyId || parsed.chainId !== this.scope.chainId)
+        fail({ key: 'error.reconciliationVault.reconciliationRecordHasAnotherScope' });
+      return parsed;
+    });
     const revision = this.revision;
     const { document } = await this.snapshot();
     this.guard(revision);
     const stored = new Set(document.records.map((r) => r.id));
-    const context = [...document.records, ...current.filter((r) => !stored.has(r.id))];
+    const context = [...document.records, ...currentRecords.filter((r) => !stored.has(r.id))];
     return new Map(context.map((r) => [r.id, proposeInvoiceMatch(r, document.invoices, context)]));
   }
   /** Opt-in registration of an invoice this seller created; only matching fields are kept. */
@@ -1213,7 +1262,7 @@ class ReconciliationVault {
    * different receipt for an already archived payment is refused: the archive keeps one authoritative receipt per payment.
    */
   public async archiveReceipt(receipt: SignedReceipt, archivedAt = this.now()): Promise<void> {
-    if (!verifyReceipt(receipt)) fail({ key: 'error.reconciliationVault.onlyAValidSignedReceiptCanBeArchived' });
+    if (!object(receipt) || !verifyReceipt(receipt)) fail({ key: 'error.reconciliationVault.onlyAValidSignedReceiptCanBeArchived' });
     const entry = validateArchivedReceipt({ receipt: { ...receipt }, archivedAt }, this.scope);
     await this.change((document) => {
       if (document.receipts.some((r) => receiptId(r.receipt) === receiptId(entry.receipt))) return document;
@@ -1254,7 +1303,11 @@ class ReconciliationVault {
     observed: readonly ReconciliationRecord[],
     canonicalHash: (height: bigint) => Promise<string>,
   ): Promise<void> {
-    if (block < 0n || block > 9_999_999_999_999_999n) fail({ key: 'error.reconciliationVault.invalidReorgBlock' });
+    if (typeof block !== 'bigint' || block < 0n || block > 9_999_999_999_999_999n) fail({ key: 'error.reconciliationVault.invalidReorgBlock' });
+    if (!Array.isArray(observed))
+      fail({ key: 'error.reconciliationVault.invalidReorgObservationScope' });
+    if (typeof canonicalHash !== 'function')
+      fail({ key: 'error.reconciliationVault.invalidReorgBlock' });
     const observedRecords = observed.map((value) => {
       const record = validateReconciliationRecord(value);
       if (
@@ -1378,6 +1431,8 @@ class ReconciliationVault {
 }
   /** Strict unauthenticated header inspection; authentication requires unlock and read/preview. */
   function inspectReconciliationEnvelope(text: string): Envelope {
+    if (typeof text !== 'string')
+      return fail({ key: 'error.reconciliationVault.invalidEncryptedReconciliationFormat' });
     if (text.length > MAX_VAULT_BYTES || encoder.encode(text).byteLength > MAX_VAULT_BYTES)
       return fail({ key: 'error.reconciliationVault.encryptedReconciliationDataExceedsItsSafetyLimit' });
     let value: unknown;
@@ -1397,7 +1452,7 @@ function recordFromVerifiedMatch(
   invoiceDigest?: string,
   recordedAt = Date.now(),
 ): ReconciliationRecord {
-  if (match.receipt !== 'verified') return fail({ key: 'error.reconciliationLedger.onlyAVerifiedRouterScanMatchWithParsedMetadataCan' });
+  if (!object(match) || match.receipt !== 'verified') return fail({ key: 'error.reconciliationLedger.onlyAVerifiedRouterScanMatchWithParsedMetadataCan' });
   return recordFromObservedMatch(match, sellerKeyId, invoiceDigest, recordedAt);
 }
 
@@ -1407,20 +1462,35 @@ function recordFromObservedMatch(
   invoiceDigest?: string,
   recordedAt = Date.now(),
 ): ReconciliationRecord {
-  if (!match.viaRouter || match.metadata === undefined) return fail({ key: 'error.reconciliationLedger.onlyAVerifiedRouterScanMatchWithParsedMetadataCan' });
-  const transactionHash = match.announcement.transactionHash?.toLowerCase();
+  if (!object(match) || !match.viaRouter || !object(match.metadata) || !object(match.announcement)) {
+    return fail({ key: 'error.reconciliationLedger.onlyAVerifiedRouterScanMatchWithParsedMetadataCan' });
+  }
+  const transactionHash = typeof match.announcement.transactionHash === 'string'
+    ? match.announcement.transactionHash.toLowerCase()
+    : undefined;
   if (transactionHash === undefined) return fail({ key: 'error.reconciliationLedger.thisVerifiedScanMatchHasNoTransactionHashAndCannot' });
-  if (!/^[0-9a-f]{64}$/.test(sellerKeyId)) return fail({ key: 'error.reconciliationLedger.theCurrentSellerKeyScopeIsInvalid' });
-  if (invoiceDigest !== undefined && !/^0x[0-9a-f]{64}$/.test(invoiceDigest)) return fail({ key: 'error.reconciliationLedger.invoiceDigestMustBeALowercase32ByteHexValue' });
+  if (typeof sellerKeyId !== 'string' || !/^[0-9a-f]{64}$/.test(sellerKeyId)) return fail({ key: 'error.reconciliationLedger.theCurrentSellerKeyScopeIsInvalid' });
+  if (invoiceDigest !== undefined && (typeof invoiceDigest !== 'string' || !/^0x[0-9a-f]{64}$/.test(invoiceDigest))) return fail({ key: 'error.reconciliationLedger.invoiceDigestMustBeALowercase32ByteHexValue' });
   if (!Number.isSafeInteger(recordedAt) || recordedAt <= 0 || recordedAt > 8_640_000_000_000_000) return fail({ key: 'error.reconciliationLedger.theLedgerTimestampIsInvalid' });
   const chainId = match.chainId;
+  if (
+    typeof match.stealthAddress !== 'string' ||
+    typeof match.announcement.stealthAddress !== 'string' ||
+    typeof match.announcement.blockHash !== 'string' ||
+    (typeof match.announcement.blockNumber !== 'bigint' && typeof match.announcement.blockNumber !== 'number') ||
+    typeof match.announcement.logIndex !== 'number' ||
+    (match.metadata.kind !== 'native' && typeof match.metadata.token !== 'string') ||
+    typeof match.metadata.netAmount !== 'bigint'
+  ) {
+    return fail({ key: 'error.reconciliationLedger.onlyAVerifiedRouterScanMatchWithParsedMetadataCan' });
+  }
   const stealthAddress = match.stealthAddress.toLowerCase();
   if (stealthAddress !== match.announcement.stealthAddress.toLowerCase())
     return fail({ key: 'error.reconciliationLedger.theVerifiedScanRecipientDoesNotMatchItsAnnouncement' });
   const blockHash = match.announcement.blockHash.toLowerCase();
   const blockNumber = match.announcement.blockNumber.toString();
   const blockTimestamp = match.announcement.blockTimestamp;
-  if (blockTimestamp !== undefined && !/^(0|[1-9][0-9]{0,15})$/.test(blockTimestamp))
+  if (blockTimestamp !== undefined && (typeof blockTimestamp !== 'string' || !/^(0|[1-9][0-9]{0,15})$/.test(blockTimestamp)))
     return fail({ key: 'error.reconciliationLedger.theLedgerTimestampIsInvalid' });
   const logIndex = match.announcement.logIndex;
   const asset = match.metadata.kind === 'native' ? 'native' : match.metadata.token.toLowerCase();

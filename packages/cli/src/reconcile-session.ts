@@ -1,3 +1,4 @@
+import { resolve } from 'node:path';
 import { checkAnnouncement, decodeMetaAddress, secretScalarFromBytes, zeroize, type MetaAddressKeys } from '@ghostpay/core-crypto';
 import { checkpointKeyId, type KeystoreSecrets, type ReconciliationRecord, type ReconciliationVaultHandle } from '@ghostpay/ux-vault/portable';
 import { parseStrictJson } from '@ghostpay/invoice-schema';
@@ -43,7 +44,13 @@ export async function operatorVault(ctx: Ctx, a: Parsed, needSeller = false): Pr
     const seller = await loadSeller(ctx, a);
     try {
       if (seller.sellerKeyId !== input.scope.sellerKeyId) throw failError('SELLER_SCOPE_MISMATCH', 'the authenticated seller keys do not own this reconciliation scope.');
-      const { vault } = await openReconciliationWithKey(input, seller.secrets.viewingKey.slice(), false);
+      const viewCopy = Uint8Array.from(seller.secrets.viewingKey);
+      let vault: ReconciliationVaultHandle;
+      try {
+        vault = (await openReconciliationWithKey(input, viewCopy, false)).vault;
+      } finally {
+        viewCopy.fill(0);
+      }
       return { input, vault, seller, close: () => { vault.lock(); seller.close(); } };
     } catch (error) { seller.close(); throw error; }
   }
@@ -58,8 +65,17 @@ export async function unchangedInput(ctx: Ctx, a: Parsed, input: OperatorVault['
 }
 export function immutableOutput(a: Parsed): void {
   noPositionals(a);
-  requireValue(a, 'out');
+  const out = requireValue(a, 'out');
   if (a.flags.has('force')) throw usageError('OVERWRITE_REFUSED', 'reconciliation writes require a new output path.');
+  if (out !== '-') {
+    const outResolved = resolve(out);
+    for (const flag of ['in', 'keystore', 'observations'] as const) {
+      const target = a.values.get(flag);
+      if (target !== undefined && target !== '-' && resolve(target) === outResolved) {
+        throw usageError('OVERWRITE_REFUSED', 'reconciliation output requires a new path.');
+      }
+    }
+  }
 }
 
 export interface CurrentObservations {
@@ -77,7 +93,13 @@ export async function currentObservations(ctx: Ctx, a: Parsed, operator: Operato
   const path = requireValue(a, 'observations');
   if (path === '-') throw usageError('REPEATABLE_CONTEXT_REQUIRED', 'observations must be a file so its bytes can be checked again before publication.');
   const observationText = await ctx.read(path);
-  const input = record(parseStrictJson(observationText), ['version', 'observations']);
+  let rawJson: unknown;
+  try {
+    rawJson = parseStrictJson(observationText);
+  } catch {
+    throw failError('INVALID_OBSERVATION', 'the observations file is not valid JSON.');
+  }
+  const input = record(rawJson, ['version', 'observations']);
   const list = input['observations'];
   if (input['version'] !== 1 || !Array.isArray(list) || list.length < 1 || list.length > MAX_CURRENT_OBSERVATIONS)
     throw failError('OBSERVATION_LIMIT', 'current context must contain 1–64 raw payment observations.');

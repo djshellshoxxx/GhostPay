@@ -1,6 +1,7 @@
+import { resolve } from 'node:path';
 import { noPositionals, parseIntOption, requireValue, type Parsed } from '../args.js';
 import { OUT_OPTS, type Ctx } from '../ctx.js';
-import { CliError, failError } from '../io.js';
+import { CliError, failError, usageError } from '../io.js';
 import { secretOpts } from '../secrets.js';
 import { openReconciliation, readBackup, reconciliationApi, withBackupErrors } from '../backup-data.js';
 import type { Command } from './types.js';
@@ -16,6 +17,11 @@ export async function historyState(ctx: Ctx, a: Parsed) {
 }
 async function list(ctx: Ctx, a: Parsed): Promise<number> {
   noPositionals(a);
+  const inPath = a.values.get('in');
+  const outPath = a.values.get('out');
+  if (outPath !== undefined && outPath !== '-' && inPath !== undefined && inPath !== '-' && resolve(inPath) === resolve(outPath)) {
+    throw usageError('OVERWRITE_REFUSED', 'history output requires a distinct path so the encrypted reconciliation file is preserved.');
+  }
   const limit = parseIntOption(a.values.get('limit') ?? '50', 'limit', 1, 2000);
   const offset = parseIntOption(a.values.get('offset') ?? '0', 'offset', 0, 2000);
   const { state } = await historyState(ctx, a);
