@@ -118,7 +118,8 @@ function runJob(job, ledger) {
     const log = join(LOG_DIR, `${tag.replace(/[^a-zA-Z0-9]+/g, '_')}.log`);
     const cmdArgs = ['vitest', 'run', job.file, '--coverage=false', '--testTimeout=14400000', '--hookTimeout=14400000', ...(job.grep ? ['-t', job.grep] : [])];
     const t0 = Date.now();
-    const child = spawn('npx', cmdArgs, {
+    // --no: a missing local vitest fails instead of being fetched from the registry (scripts/tests/npx-no-install.test.mjs).
+    const child = spawn('npx', ['--no', '--', ...cmdArgs], {
       cwd: pkgDir,
       env: { ...process.env, P13_QUAL_RUNS: String(RUNS), P13_QUAL_LEDGER: ledger },
       stdio: ['ignore', 'pipe', 'pipe'],
@@ -193,7 +194,7 @@ const evidence = {
   nodeVersion: process.version,
   fastCheckVersion: fcVersion,
   command: `node scripts/p13-qual-fuzz.mjs --runs ${RUNS} --min-per-property ${MIN_PER_PROPERTY} --min-aggregate ${MIN_AGGREGATE} --date ${DATE}`,
-  perJobCommand: `P13_QUAL_RUNS=${RUNS} P13_QUAL_LEDGER=<ledger> npx vitest run <file> [-t <describe>] --coverage=false`,
+  perJobCommand: `P13_QUAL_RUNS=${RUNS} P13_QUAL_LEDGER=<ledger> npx --no -- vitest run <file> [-t <describe>] --coverage=false`,
   jobs: JOBS,
   counting: 'one row per property name (max executed runs); repeated rows are collapsed, never summed; precondition skips are not counted',
   thresholds: { perCriticalProperty: MIN_PER_PROPERTY, aggregate: MIN_AGGREGATE },

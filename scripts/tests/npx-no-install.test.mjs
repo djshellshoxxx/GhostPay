@@ -14,6 +14,9 @@ const SELF = 'scripts/tests/npx-no-install.test.mjs';
 // Prose docs are out of scope; the one executable script under docs/ is checked.
 const SKIP_PATH = /(?:^|\/)node_modules\/|\.md$|package-lock\.json$|^docs\/(?!remote\/pages-site\/build-site\.sh$)|\.(?:png|jpe?g|gif|ico|woff2?|pdf|zip|gz|wasm|bin|webp|svg)$/i;
 const COMMENT = /^\s*(?:#|\/\/|\*|\/\*)/;
+// Explicit per-line exemption for a line that names npx without running it (for example a test that creates a stub
+// executable). A reason is required after the colon so every exemption explains itself in review.
+const EXEMPT = /\/\/\s*npx-guard-ok:\s*\S/;
 const INVOKE = /\bnpx\b|\bnpm\s+(?:exec|x)\b/g;
 // Directly after the command: `--no ...` (shell) or `', ['--no', ...` (child_process argv form).
 const NO_INSTALL = /^['"`]?\s*,?\s*\[?\s*['"`]?\s*--(?:no|no-install|offline)(?![\w-])/;
@@ -21,7 +24,7 @@ const NO_INSTALL = /^['"`]?\s*,?\s*\[?\s*['"`]?\s*--(?:no|no-install|offline)(?!
 export function violations(path, text) {
   const out = [];
   text.split('\n').forEach((line, i) => {
-    if (COMMENT.test(line)) return;
+    if (COMMENT.test(line) || EXEMPT.test(line)) return;
     for (const m of line.matchAll(INVOKE)) {
       if (!NO_INSTALL.test(line.slice(m.index + m[0].length))) {
         out.push(`${path}:${String(i + 1)}: ${line.trim().slice(0, 120)}`);
@@ -34,10 +37,12 @@ export function violations(path, text) {
 
 test('detector accepts --no forms and rejects bare npx / npm exec', () => {
   for (const ok of ['npx --no -- vitest run', 'npx --no-install tsc', 'npm exec --no -- foo', "execFileSync('npx', ['--no', '--', 'vite'])",
-    '# npx anything in a comment', '  // npx x', 'cmd: `npx --no -- tsc && npx --no -- vite build`']) {
+    '# npx anything in a comment', '  // npx x', 'cmd: `npx --no -- tsc && npx --no -- vite build`',
+    "writeFileSync(join(bin, 'npx'), stub); // npx-guard-ok: creates a stub"]) {
     assert.deepEqual(violations('f', ok), [], ok);
   }
-  for (const bad of ['npx vitest run', 'npm exec foo', 'npm x foo', "spawnSync('npx', ['vitest'])", 'npx --no -- a && npx b', 'exec npx vite preview', 'npx --nope x']) {
+  for (const bad of ['npx vitest run', 'npm exec foo', 'npm x foo', "spawnSync('npx', ['vitest'])", 'npx --no -- a && npx b', 'exec npx vite preview', 'npx --nope x',
+    'npx vitest // npx-guard-ok:', 'npx vitest // npx-guard-ok', 'npx vitest # npx-guard-ok: shell comments do not exempt']) {
     assert.equal(violations('f', bad).length, 1, bad);
   }
 });

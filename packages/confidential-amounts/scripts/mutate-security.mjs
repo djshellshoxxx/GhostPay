@@ -9,7 +9,7 @@
  * with `node_modules` symlinked from the main checkout. The harness refuses the checkout that holds this script and any
  * file that resolves into it (a symlinked `src` in the "copy" cannot reach the real sources). It applies one mutant at a
  * time (exact find/replace; `find` must match exactly once), runs the mapped test files with
- * `npx vitest run <files> --coverage=false --reporter=json` (no --bail: under --bail vitest can write the report while tests
+ * `npx --no -- vitest run <files> --coverage=false --reporter=json` (no --bail: under --bail vitest can write the report while tests
  * are still running, and a killed mutant then reads as an error), classifies the result from the JSON report and
  * restores the file from the bytes read at start. The qualification property files and the qualification test utility
  * (`QUAL_FILES`) are always copied from this checkout into the copy, because they are part of the mapped tests; with
@@ -553,11 +553,11 @@ function runVitest(pkgDir, files, reportDir) {
   return new Promise((resolveRun) => {
     const t0 = Date.now();
     const outFile = join(reportDir, `r-${Date.now()}-${Math.random().toString(16).slice(2)}.json`);
-    const child = spawn('npx', ['vitest', 'run', ...files, '--coverage=false', '--reporter=json', `--outputFile=${outFile}`], {
+    const child = spawn('npx', ['--no', '--', 'vitest', 'run', ...files, '--coverage=false', '--reporter=json', `--outputFile=${outFile}`], {
       cwd: pkgDir,
       env: childEnv(),
       stdio: ['ignore', 'pipe', 'pipe'],
-      detached: true, // own process group, so an interrupt or a timeout can stop npx and the vitest workers together
+      detached: true, // own process group, so an interrupt or a timeout can stop the launcher and its vitest workers together
     });
     children.add(child);
     const MAX = 4 * 1024 * 1024;
