@@ -335,3 +335,101 @@ test('Wave B: acquireRunLock rejects symlink lock and recovers dead .recover loc
     (e) => e instanceof QualificationError && e.code === 'PRIOR_FAILURE_RECORDED',
   );
 });
+
+test('Wave D: acquireRunLock prevents .recover TOCTOU/unowned unlink and path checks catch dangling and ancestor symlinks', async (t) => {
+  const { lstatSync } = await import('node:fs');
+  const { removeRegularFileIfExists } = await import('./tfhe-checkpoint.mjs');
+  const { sha256Hex } = await import('./tfhe-provenance.mjs');
+
+  // 1) MEDIUM-2(a): chained live recover guard must block recovery without deleting stale recover file.
+  const dirChained = makeTempDir(t);
+  writeFileSync(
+    join(dirChained, 'tfhe-local.lock'),
+    JSON.stringify({ pid: 999_999, runId: 'dead-main', startedAt: new Date().toISOString() }),
+  );
+  const deadRecPath = join(dirChained, 'tfhe-local.lock.recover');
+  writeFileSync(
+    deadRecPath,
+    JSON.stringify({ pid: 999_998, runId: 'dead-rec-1', startedAt: new Date().toISOString() }),
+  );
+  const rst = lstatSync(deadRecPath);
+  const chainTag = sha256Hex(Buffer.from(`${deadRecPath}:${rst.dev}:${rst.ino}:999998:dead-rec-1`)).slice(0, 16);
+  const chainedGuardPath = join(dirChained, `tfhe-local.lock.recover.${chainTag}`);
+  writeFileSync(
+    chainedGuardPath,
+    JSON.stringify({ pid: process.pid, runId: 'live-chained-recoverer', startedAt: new Date().toISOString() }),
+  );
+  assert.throws(
+    () => acquireRunLock(dirChained, { runId: 'competing-recoverer', recoverStale: true }),
+    (e) => e instanceof QualificationError && e.code === 'CONCURRENT_WRITER_ACTIVE',
+  );
+  assert.equal(existsSync(deadRecPath), true, 'must not unlink dead recover guard before owning a chained guard');
+  assert.equal(existsSync(chainedGuardPath), true, 'live chained guard must remain intact');
+
+  // 2) MEDIUM-2(b): finally must never unlink a recover guard whose owner/inode changed mid-recovery.
+  const dirTakenOver = makeTempDir(t);
+  const takeLockPath = join(dirTakenOver, 'tfhe-local.lock');
+  const takeRecPath = join(dirTakenOver, 'tfhe-local.lock.recover');
+  writeFileSync(takeLockPath, JSON.stringify({ pid: 999_999, runId: 'dead-lock', startedAt: new Date().toISOString() }));
+  let swappedRec = false;
+  assert.throws(
+    () =>
+      acquireRunLock(dirTakenOver, {
+        runId: 'loser-recoverer',
+        recoverStale: true,
+        fsOps: {
+          readFileSync: (...args) => {
+            if (!swappedRec && args[0] === takeLockPath && existsSync(takeRecPath)) {
+              swappedRec = true;
+              writeFileSync(takeLockPath, JSON.stringify({ pid: process.pid, runId: 'new-lock-owner', startedAt: new Date().toISOString() }));
+              rmSync(takeRecPath, { force: true });
+              writeFileSync(takeRecPath, JSON.stringify({ pid: process.pid, runId: 'new-rec-owner', startedAt: new Date().toISOString() }));
+            }
+            return readFileSync(...args);
+          },
+        },
+      }),
+    (e) => e instanceof QualificationError && e.code === 'CONCURRENT_WRITER_ACTIVE',
+  );
+  assert.equal(existsSync(takeRecPath), true, 'finally must not delete another owner recover guard');
+  assert.equal(JSON.parse(readFileSync(takeRecPath, 'utf8')).runId, 'new-rec-owner');
+
+  // 3) MEDIUM-2(c): uncontested dead lock + dead .recover still succeeds and cleans both stale files.
+  const dirClean = makeTempDir(t);
+  writeFileSync(join(dirClean, 'tfhe-local.lock'), JSON.stringify({ pid: 999_999, runId: 'dead-main', startedAt: new Date().toISOString() }));
+  writeFileSync(join(dirClean, 'tfhe-local.lock.recover'), JSON.stringify({ pid: 999_998, runId: 'dead-rec', startedAt: new Date().toISOString() }));
+  const won = acquireRunLock(dirClean, { runId: 'winner-run', recoverStale: true });
+  assert.equal(existsSync(join(dirClean, 'tfhe-local.lock.recover')), false);
+  assert.equal(JSON.parse(readFileSync(join(dirClean, 'tfhe-local.lock'), 'utf8')).runId, 'winner-run');
+  won.release();
+  assert.equal(existsSync(join(dirClean, 'tfhe-local.lock')), false);
+
+  // 4) LOW-1: dangling symlinks and symlinked ancestor dirs throw INVALID_PATH cleanly.
+  const symBase = makeTempDir(t);
+  const danglingDir = join(symBase, 'dangling-out');
+  symlinkSync('/nonexistent/tfhe/target', danglingDir);
+  assert.throws(
+    () => assertSafeDir(danglingDir),
+    (e) => e instanceof QualificationError && e.code === 'INVALID_PATH',
+  );
+  assert.throws(
+    () => removeRegularFileIfExists(danglingDir, 'tfhe-local.json'),
+    (e) => e instanceof QualificationError && e.code === 'INVALID_PATH',
+  );
+
+  const realTargetDir = join(symBase, 'real-dir');
+  mkdirSync(realTargetDir, { recursive: true });
+  const symAncestor = join(symBase, 'sym-ancestor');
+  symlinkSync(realTargetDir, symAncestor);
+  assert.throws(
+    () => assertSafeDir(join(symAncestor, 'nested', 'leaf')),
+    (e) => e instanceof QualificationError && e.code === 'INVALID_PATH',
+  );
+
+  const danglingFile = join(realTargetDir, 'dangling.json');
+  symlinkSync('/nonexistent/file.json', danglingFile);
+  assert.throws(
+    () => resolveSafeChild(realTargetDir, 'dangling.json'),
+    (e) => e instanceof QualificationError && e.code === 'INVALID_PATH',
+  );
+});

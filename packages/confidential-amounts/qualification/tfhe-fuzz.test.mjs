@@ -70,6 +70,7 @@ test('executeFuzzCampaign supports bounded Phase 3 slices, --resume deduplicatio
     jsonOut,
     mdOut,
     repoRoot: REPO_ROOT,
+    allowDirty: true,
     cryptoExecutor: fakeCryptoExecutor,
   });
   assert.equal(part1.exitCode, 2);
@@ -89,6 +90,7 @@ test('executeFuzzCampaign supports bounded Phase 3 slices, --resume deduplicatio
         maxCryptoPerRun: 3,
         resume: true,
         repoRoot: REPO_ROOT,
+        allowDirty: true,
         cryptoExecutor: fakeCryptoExecutor,
       }),
     /seed/i,
@@ -105,6 +107,7 @@ test('executeFuzzCampaign supports bounded Phase 3 slices, --resume deduplicatio
     jsonOut,
     mdOut,
     repoRoot: REPO_ROOT,
+    allowDirty: true,
     cryptoExecutor: fakeCryptoExecutor,
   });
   assert.equal(part2.exitCode, 0);
@@ -170,6 +173,7 @@ test('executeFuzzCampaign rejects concurrent runs on the same outDir and clears 
     receiptN: 5,
     cryptoN: 1,
     repoRoot: REPO_ROOT,
+    allowDirty: true,
     cryptoExecutor: slowExecutor,
   });
 
@@ -183,6 +187,7 @@ test('executeFuzzCampaign rejects concurrent runs on the same outDir and clears 
         receiptN: 5,
         cryptoN: 1,
         repoRoot: REPO_ROOT,
+        allowDirty: true,
         cryptoExecutor: async () => ({
           executed: 1,
           positiveControlCount: 4,
@@ -211,6 +216,7 @@ test('executeFuzzCampaign rejects concurrent runs on the same outDir and clears 
     maxCryptoPerRun: 1,
     resume: false,
     repoRoot: REPO_ROOT,
+    allowDirty: true,
     cryptoExecutor: async () => ({
       executed: 1,
       positiveControlCount: 4,
@@ -250,6 +256,7 @@ test('Wave C: tfhe-fuzz rejects unknown CLI flags and executeFuzzCampaign refuse
     cryptoN: 2,
     maxCryptoPerRun: 1,
     repoRoot: REPO_ROOT,
+    allowDirty: true,
     cryptoExecutor: fakeExec,
   });
 
@@ -261,8 +268,68 @@ test('Wave C: tfhe-fuzz rejects unknown CLI flags and executeFuzzCampaign refuse
     delete broken[field];
     writeFileSync(ckptPath, JSON.stringify(broken));
     await assert.rejects(
-      () => executeFuzzCampaign({ outDir: dir, seed, lightN: 10, receiptN: 5, cryptoN: 2, maxCryptoPerRun: 1, resume: true, repoRoot: REPO_ROOT, cryptoExecutor: fakeExec }),
+      () => executeFuzzCampaign({ outDir: dir, seed, lightN: 10, receiptN: 5, cryptoN: 2, maxCryptoPerRun: 1, resume: true, repoRoot: REPO_ROOT, allowDirty: true, cryptoExecutor: fakeExec }),
       (e) => e instanceof QualificationError && e.code === code,
     );
   }
+});
+
+test('Wave D: tfhe-fuzz CLI/executeFuzzCampaign fail closed on dirty repos without --allow-dirty and require crsSha256 on resume', async (t) => {
+  const { execFileSync } = await import('node:child_process');
+  const { copyFileSync, mkdirSync, symlinkSync, writeFileSync } = await import('node:fs');
+  const { QualificationError } = await import('./tfhe-provenance.mjs');
+  const fuzzMod = await import('./tfhe-fuzz.mjs');
+
+  assert.equal(typeof fuzzMod.parseFuzzArgs, 'function');
+  const defParsed = fuzzMod.parseFuzzArgs([]);
+  assert.equal(defParsed.allowDirty, false);
+  assert.equal(defParsed.requireClean, false);
+  const dirtyParsed = fuzzMod.parseFuzzArgs(['--allow-dirty']);
+  assert.equal(dirtyParsed.allowDirty, true);
+  assert.equal(dirtyParsed.requireClean, false);
+  const cleanParsed = fuzzMod.parseFuzzArgs(['--require-clean']);
+  assert.equal(cleanParsed.allowDirty, false);
+  assert.equal(cleanParsed.requireClean, true);
+  assert.throws(
+    () => fuzzMod.parseFuzzArgs(['--allow-dirty', '--require-clean']),
+    (e) => e instanceof QualificationError && e.code === 'INVALID_ARGS',
+  );
+
+  const dirtyRepo = mkdtempSync(join(tmpdir(), 'p13-fuzz-dirty-repo-'));
+  const outDir = mkdtempSync(join(tmpdir(), 'p13-fuzz-dirty-out-'));
+  t.after(() => {
+    rmSync(dirtyRepo, { recursive: true, force: true });
+    rmSync(outDir, { recursive: true, force: true });
+  });
+  mkdirSync(join(dirtyRepo, 'packages/confidential-amounts/qualification'), { recursive: true });
+  copyFileSync(join(REPO_ROOT, 'package-lock.json'), join(dirtyRepo, 'package-lock.json'));
+  copyFileSync(join(REPO_ROOT, 'packages/confidential-amounts/package.json'), join(dirtyRepo, 'packages/confidential-amounts/package.json'));
+  writeFileSync(join(dirtyRepo, 'packages/confidential-amounts/qualification/tfhe-dummy.mjs'), 'export const ok = true;\n');
+  symlinkSync(join(REPO_ROOT, 'node_modules'), join(dirtyRepo, 'node_modules'));
+  execFileSync('git', ['init'], { cwd: dirtyRepo, stdio: 'ignore' });
+  execFileSync('git', ['config', 'user.email', 'test@example.invalid'], { cwd: dirtyRepo, stdio: 'ignore' });
+  execFileSync('git', ['config', 'user.name', 'test'], { cwd: dirtyRepo, stdio: 'ignore' });
+  execFileSync('git', ['add', 'package-lock.json', 'packages/confidential-amounts/package.json', 'packages/confidential-amounts/qualification/tfhe-dummy.mjs'], { cwd: dirtyRepo, stdio: 'ignore' });
+  execFileSync('git', ['commit', '-m', 'init'], { cwd: dirtyRepo, stdio: 'ignore' });
+  writeFileSync(join(dirtyRepo, 'dirty.txt'), 'uncommitted change\n');
+
+  const seed = '0123456789abcdef0123456789abcdef';
+  const fakeExec = async () => ({ executed: 1, positiveControlCount: 4, categories: { wrongUser: 1 }, failures: [] });
+  await assert.rejects(
+    () => executeFuzzCampaign({ outDir, seed, lightN: 10, receiptN: 5, cryptoN: 1, repoRoot: dirtyRepo, cryptoExecutor: fakeExec }),
+    (e) => e instanceof QualificationError && e.code === 'DIRTY_WORKING_TREE',
+  );
+
+  await assert.rejects(
+    () =>
+      fuzzMod.runRealCryptoNegativeFuzz({
+        outDir,
+        seed,
+        count: 2,
+        startIndex: 1,
+        existingState: { executed: 1, crsSha256: null, categories: {}, failures: [] },
+        repoRoot: REPO_ROOT,
+      }),
+    (e) => e instanceof QualificationError && e.code === 'CRS_HASH_MISMATCH',
+  );
 });

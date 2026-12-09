@@ -37,8 +37,8 @@ async function main() {
   verifyPinnedTfheJsAssets(tfheDir);
 
   const rawCrs = Uint8Array.from(crsBytes);
-  if (crsSha256 && sha256Hex(rawCrs) !== crsSha256) {
-    throw new QualificationError('CRS_HASH_MISMATCH', 'worker CRS SHA-256 mismatch');
+  if (typeof crsSha256 !== 'string' || !/^[0-9a-f]{64}$/.test(crsSha256) || sha256Hex(rawCrs) !== crsSha256) {
+    throw new QualificationError('CRS_HASH_MISMATCH', 'worker CRS SHA-256 missing or mismatch');
   }
 
   const tfhe = await import(pathToFileURL(join(tfheDir, 'tfhe.js')).href);

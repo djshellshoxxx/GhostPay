@@ -15,6 +15,15 @@ import {
 
 const SAFE_FILENAME_RE = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/;
 
+function lstatOrNull(p) {
+  try {
+    return nodeFs.lstatSync(p);
+  } catch (err) {
+    if (err?.code === 'ENOENT') return null;
+    throw err;
+  }
+}
+
 export function assertSafeDir(outDir) {
   if (typeof outDir !== 'string' || outDir.trim() === '') {
     throw new QualificationError('INVALID_PATH', 'output directory must be a non-empty string');
@@ -23,8 +32,8 @@ export function assertSafeDir(outDir) {
     throw new QualificationError('INVALID_PATH', 'output directory contains NUL byte');
   }
   const abs = resolve(outDir);
-  if (nodeFs.existsSync(abs)) {
-    const st = nodeFs.lstatSync(abs);
+  const st = lstatOrNull(abs);
+  if (st) {
     if (st.isSymbolicLink()) {
       throw new QualificationError('INVALID_PATH', 'output directory must not be a symlink');
     }
@@ -33,12 +42,18 @@ export function assertSafeDir(outDir) {
     }
     return abs;
   }
-  const parent = dirname(abs);
-  if (nodeFs.existsSync(parent)) {
-    const pst = nodeFs.lstatSync(parent);
-    if (pst.isSymbolicLink()) {
-      throw new QualificationError('INVALID_PATH', 'parent of output directory must not be a symlink');
+  let cur = dirname(abs);
+  while (true) {
+    const ancSt = lstatOrNull(cur);
+    if (ancSt) {
+      if (ancSt.isSymbolicLink() || !ancSt.isDirectory()) {
+        throw new QualificationError('INVALID_PATH', 'ancestor of output directory must not be a symlink or non-directory');
+      }
+      break;
     }
+    const next = dirname(cur);
+    if (next === cur) break;
+    cur = next;
   }
   nodeFs.mkdirSync(abs, { recursive: true, mode: 0o700 });
   return abs;
@@ -56,8 +71,8 @@ export function resolveSafeChild(dir, filename) {
   if (!target.startsWith(absDir + sep)) {
     throw new QualificationError('INVALID_PATH', `path escapes directory: ${filename}`);
   }
-  if (nodeFs.existsSync(target)) {
-    const st = nodeFs.lstatSync(target);
+  const st = lstatOrNull(target);
+  if (st) {
     if (st.isSymbolicLink()) {
       throw new QualificationError('INVALID_PATH', `refusing symlink target: ${filename}`);
     }
@@ -70,8 +85,8 @@ export function resolveSafeChild(dir, filename) {
 
 export function removeRegularFileIfExists(dir, filename) {
   const absDir = resolve(dir);
-  if (!nodeFs.existsSync(absDir)) return;
-  const dirSt = nodeFs.lstatSync(absDir);
+  const dirSt = lstatOrNull(absDir);
+  if (!dirSt) return;
   if (dirSt.isSymbolicLink() || !dirSt.isDirectory()) {
     throw new QualificationError('INVALID_PATH', 'directory path must be a regular directory');
   }
@@ -202,15 +217,42 @@ export function acquireRunLock(outDir, { runId, recoverStale = true, fsOps = {} 
   const recoverPath = resolveSafeChild(absDir, 'tfhe-local.lock.recover');
   const payload = JSON.stringify({ pid: process.pid, runId, startedAt: new Date().toISOString() });
 
+  const safeUnlinkOwned = (filePath, expectedDev, expectedIno, expectedPid, expectedRunId) => {
+    try {
+      const st = lstatOrNull(filePath);
+      if (!st || st.isSymbolicLink() || !st.isFile()) return false;
+      if (expectedDev !== undefined && st.dev !== expectedDev) return false;
+      if (expectedIno !== undefined && st.ino !== expectedIno) return false;
+      const parsed = JSON.parse(readFile(filePath, 'utf8'));
+      if (!parsed || parsed.pid !== expectedPid || parsed.runId !== expectedRunId) {
+        return false;
+      }
+      nodeFs.unlinkSync(filePath);
+      return true;
+    } catch (err) {
+      return err?.code === 'ENOENT';
+    }
+  };
+
+  const makeLockHandle = (ownedSt) => ({
+    lockPath,
+    release() {
+      safeUnlinkOwned(lockPath, ownedSt.dev, ownedSt.ino, process.pid, runId);
+    },
+  });
+
   const openRecoverGuard = () => {
-    const recPayload = JSON.stringify({ pid: process.pid, runId, startedAt: new Date().toISOString() });
-    for (let rAttempt = 0; rAttempt < 2; rAttempt += 1) {
+    let guardPath = recoverPath;
+    const staleGuardsToClean = [];
+    for (let depth = 0; depth < 4; ) {
       let rfd = null;
       try {
-        rfd = nodeFs.openSync(recoverPath, 'wx', 0o600);
+        rfd = nodeFs.openSync(guardPath, 'wx', 0o600);
+        const recPayload = JSON.stringify({ pid: process.pid, runId, startedAt: new Date().toISOString() });
         nodeFs.writeSync(rfd, recPayload, 0, 'utf8');
         nodeFs.fsyncSync(rfd);
-        return rfd;
+        const gst = nodeFs.fstatSync(rfd);
+        return { fd: rfd, path: guardPath, dev: gst.dev, ino: gst.ino, staleGuardsToClean };
       } catch (guardErr) {
         if (rfd !== null) {
           try {
@@ -222,20 +264,35 @@ export function acquireRunLock(outDir, { runId, recoverStale = true, fsOps = {} 
         if (guardErr?.code !== 'EEXIST') {
           throw mapFsError(guardErr, 'failed to acquire stale lock recovery guard');
         }
-        try {
-          const rst = nodeFs.lstatSync(recoverPath);
-          if (rst.isSymbolicLink() || !rst.isFile()) {
-            throw new QualificationError('INVALID_PATH', 'writer lock recovery guard is a symlink or non-regular file');
-          }
-          const recHolder = JSON.parse(nodeFs.readFileSync(recoverPath, 'utf8'));
-          if (rAttempt === 0 && recHolder && !isPidAlive(recHolder.pid)) {
-            nodeFs.unlinkSync(recoverPath);
-            continue;
-          }
-        } catch (recErr) {
-          if (recErr instanceof QualificationError) throw recErr;
+        const rst = lstatOrNull(guardPath);
+        if (!rst) {
+          depth += 1;
+          continue;
         }
-        throw new QualificationError('CONCURRENT_WRITER_ACTIVE', 'stale lock recovery already in progress');
+        if (rst.isSymbolicLink() || !rst.isFile()) {
+          throw new QualificationError('INVALID_PATH', 'writer lock recovery guard is a symlink or non-regular file');
+        }
+        let recHolder = null;
+        try {
+          recHolder = JSON.parse(readFile(guardPath, 'utf8'));
+        } catch {
+          recHolder = null;
+        }
+        if (!recHolder || typeof recHolder.runId !== 'string' || recHolder.runId.length === 0 || isPidAlive(recHolder.pid)) {
+          throw new QualificationError('CONCURRENT_WRITER_ACTIVE', 'stale lock recovery already in progress');
+        }
+        staleGuardsToClean.push({
+          path: guardPath,
+          dev: rst.dev,
+          ino: rst.ino,
+          pid: recHolder.pid,
+          runId: recHolder.runId,
+        });
+        const chainTag = sha256Hex(
+          Buffer.from(`${guardPath}:${rst.dev}:${rst.ino}:${recHolder.pid}:${recHolder.runId}`),
+        ).slice(0, 16);
+        guardPath = resolveSafeChild(absDir, `tfhe-local.lock.recover.${chainTag}`);
+        depth += 1;
       }
     }
     throw new QualificationError('CONCURRENT_WRITER_ACTIVE', 'stale lock recovery already in progress');
@@ -247,24 +304,10 @@ export function acquireRunLock(outDir, { runId, recoverStale = true, fsOps = {} 
       fd = nodeFs.openSync(lockPath, 'wx', 0o600);
       nodeFs.writeSync(fd, payload, 0, 'utf8');
       nodeFs.fsyncSync(fd);
+      const ownedSt = nodeFs.fstatSync(fd);
       nodeFs.closeSync(fd);
       fd = null;
-      return {
-        lockPath,
-        release() {
-          try {
-            if (!nodeFs.existsSync(lockPath)) return;
-            const st = nodeFs.lstatSync(lockPath);
-            if (st.isSymbolicLink()) return;
-            const raw = JSON.parse(nodeFs.readFileSync(lockPath, 'utf8'));
-            if (raw?.runId === runId && raw?.pid === process.pid) {
-              nodeFs.unlinkSync(lockPath);
-            }
-          } catch {
-            // Best-effort lock cleanup if lock already disappeared or unreadable on teardown.
-          }
-        },
-      };
+      return makeLockHandle(ownedSt);
     } catch (err) {
       if (fd !== null) {
         try {
@@ -276,14 +319,10 @@ export function acquireRunLock(outDir, { runId, recoverStale = true, fsOps = {} 
       if (err?.code !== 'EEXIST') {
         throw mapFsError(err, 'failed to acquire qualification writer lock');
       }
-      try {
-        const preSt = nodeFs.lstatSync(lockPath);
-        if (preSt.isSymbolicLink() || !preSt.isFile()) {
-          throw new QualificationError('INVALID_PATH', 'writer lock is a symlink or non-regular file');
-        }
-      } catch (statErr) {
-        if (statErr instanceof QualificationError) throw statErr;
-        if (statErr?.code === 'ENOENT') continue;
+      const preSt = lstatOrNull(lockPath);
+      if (!preSt) continue;
+      if (preSt.isSymbolicLink() || !preSt.isFile()) {
+        throw new QualificationError('INVALID_PATH', 'writer lock is a symlink or non-regular file');
       }
       let holder = null;
       try {
@@ -291,7 +330,8 @@ export function acquireRunLock(outDir, { runId, recoverStale = true, fsOps = {} 
       } catch {
         holder = null;
       }
-      const holderAlive = holder ? isPidAlive(holder.pid) : true;
+      const holderAlive =
+        holder && typeof holder.runId === 'string' && holder.runId.length > 0 ? isPidAlive(holder.pid) : true;
       if (holderAlive || !recoverStale) {
         throw new QualificationError(
           'CONCURRENT_WRITER_ACTIVE',
@@ -299,16 +339,19 @@ export function acquireRunLock(outDir, { runId, recoverStale = true, fsOps = {} 
         );
       }
 
-      const recoverFd = openRecoverGuard();
+      const recoverGuard = openRecoverGuard();
       try {
-        if (nodeFs.existsSync(lockPath)) {
-          const st = nodeFs.lstatSync(lockPath);
-          if (st.isSymbolicLink() || !st.isFile()) {
+        const curSt = lstatOrNull(lockPath);
+        if (curSt) {
+          if (curSt.isSymbolicLink() || !curSt.isFile()) {
             throw new QualificationError('INVALID_PATH', 'writer lock is a symlink or non-regular file');
+          }
+          if (curSt.dev !== preSt.dev || curSt.ino !== preSt.ino) {
+            throw new QualificationError('CONCURRENT_WRITER_ACTIVE', 'writer lock inode changed during recovery');
           }
           let current = null;
           try {
-            current = JSON.parse(nodeFs.readFileSync(lockPath, 'utf8'));
+            current = JSON.parse(readFile(lockPath, 'utf8'));
           } catch {
             current = null;
           }
@@ -326,17 +369,40 @@ export function acquireRunLock(outDir, { runId, recoverStale = true, fsOps = {} 
             }
           }
         }
+        let newFd = null;
+        try {
+          newFd = nodeFs.openSync(lockPath, 'wx', 0o600);
+          nodeFs.writeSync(newFd, payload, 0, 'utf8');
+          nodeFs.fsyncSync(newFd);
+          const ownedSt = nodeFs.fstatSync(newFd);
+          nodeFs.closeSync(newFd);
+          newFd = null;
+          for (const stale of recoverGuard.staleGuardsToClean) {
+            if (!isPidAlive(stale.pid)) {
+              safeUnlinkOwned(stale.path, stale.dev, stale.ino, stale.pid, stale.runId);
+            }
+          }
+          return makeLockHandle(ownedSt);
+        } catch (reacqErr) {
+          if (newFd !== null) {
+            try {
+              nodeFs.closeSync(newFd);
+            } catch {
+              // ignore
+            }
+          }
+          if (reacqErr?.code === 'EEXIST') {
+            throw new QualificationError('CONCURRENT_WRITER_ACTIVE', 'another writer acquired lock during stale recovery');
+          }
+          throw mapFsError(reacqErr, 'failed to acquire qualification writer lock after stale recovery');
+        }
       } finally {
         try {
-          nodeFs.closeSync(recoverFd);
+          nodeFs.closeSync(recoverGuard.fd);
         } catch {
           // ignore
         }
-        try {
-          nodeFs.unlinkSync(recoverPath);
-        } catch {
-          // ignore
-        }
+        safeUnlinkOwned(recoverGuard.path, recoverGuard.dev, recoverGuard.ino, process.pid, runId);
       }
     }
   }

@@ -282,10 +282,12 @@ export async function runBrowserQualification({
         if (w.length !== pin.size || hex !== pin.sha256) {
           throw new Error('pinned WASM mismatch in browser');
         }
-        const jsBytes = await get('/tfhe.js');
-        const jsHex = await shaHex(jsBytes);
-        if (jsBytes.length !== pinJs.size || jsHex !== pinJs.sha256) {
-          throw new Error('pinned tfhe.js mismatch in browser');
+        for (const [assetName, expectedAsset] of Object.entries(pinJs)) {
+          const assetBytes = await get(`/${assetName}`);
+          const assetHex = await shaHex(assetBytes);
+          if (assetBytes.length !== expectedAsset.size || assetHex !== expectedAsset.sha256) {
+            throw new Error(`pinned ${assetName} mismatch in browser`);
+          }
         }
         const m = await import('/tfhe.js');
         m.initSync({ module: w });
@@ -322,7 +324,7 @@ export async function runBrowserQualification({
           browserNegativeTruncatedRefused,
         };
       },
-      { pin: PINNED_WASM, pinJs: PINNED_TFHE_JS_ASSETS['tfhe.js'], plaintext: value.toString() },
+      { pin: PINNED_WASM, pinJs: PINNED_TFHE_JS_ASSETS, plaintext: value.toString() },
     );
 
     validateBrowserEvaluateOutput(out);

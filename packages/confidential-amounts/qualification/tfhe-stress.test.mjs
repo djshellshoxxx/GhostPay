@@ -21,6 +21,7 @@ test('runInterruptRecoveryBatch executes bounded deterministic fault/resume scen
     realCryptoCount: 0,
     seed: '0123456789abcdef0123456789abcdef',
     repoRoot: REPO_ROOT,
+    allowDirty: true,
   });
 
   assert.equal(res.status, 'passed');
@@ -43,6 +44,7 @@ test('runInterruptRecoveryBatch supports --resume without duplicating completed 
     maxScenariosPerRun: 1,
     seed,
     repoRoot: REPO_ROOT,
+    allowDirty: true,
   });
   assert.equal(partial.status, 'incomplete');
   assert.equal(partial.totalScenarios, 1);
@@ -55,6 +57,7 @@ test('runInterruptRecoveryBatch supports --resume without duplicating completed 
     resume: true,
     seed,
     repoRoot: REPO_ROOT,
+    allowDirty: true,
   });
   assert.equal(full.status, 'passed');
   assert.equal(full.totalScenarios, 2);
@@ -91,6 +94,7 @@ test('runInterruptRecoveryBatch rejects changed scenario kinds/counts on resume 
     realCryptoCount: 0,
     seed,
     repoRoot: REPO_ROOT,
+    allowDirty: true,
   });
   assert.equal(first.status, 'passed');
   assert.equal(existsSync(join(dir, 'interrupt-recovery-report.json')), true);
@@ -107,6 +111,7 @@ test('runInterruptRecoveryBatch rejects changed scenario kinds/counts on resume 
         resume: true,
         seed,
         repoRoot: REPO_ROOT,
+        allowDirty: true,
       }),
     (err) => err instanceof QualificationError && err.code === 'RESUME_PARAM_MISMATCH',
   );
@@ -125,6 +130,7 @@ test('runInterruptRecoveryBatch rejects changed scenario kinds/counts on resume 
     resume: false,
     seed,
     repoRoot: REPO_ROOT,
+    allowDirty: true,
   });
   assert.equal(partial.status, 'incomplete');
   assert.equal(existsSync(join(partialDir, 'interrupt-recovery-report.json')), false);
@@ -144,6 +150,7 @@ test('runInterruptRecoveryBatch rejects changed scenario kinds/counts on resume 
           realCryptoCount: 0,
           seed,
           repoRoot: REPO_ROOT,
+          allowDirty: true,
         }),
       (err) => err instanceof QualificationError && err.code === 'CONCURRENT_WRITER_ACTIVE',
     );
@@ -171,7 +178,7 @@ test('Wave C: tfhe-stress rejects unknown CLI flags and enforces fail-closed pro
   assert.match(conflictCli.stderr, /INVALID_ARGS|combine/i);
 
   const seed = '0123456789abcdef0123456789abcdef';
-  await runInterruptRecoveryBatch({ outDir: dir, syntheticCount: 2, realCryptoCount: 0, maxScenariosPerRun: 1, seed, repoRoot: REPO_ROOT });
+  await runInterruptRecoveryBatch({ outDir: dir, syntheticCount: 2, realCryptoCount: 0, maxScenariosPerRun: 1, seed, repoRoot: REPO_ROOT, allowDirty: true });
   const irCkptPath = join(dir, 'interrupt-recovery-checkpoint.json');
   const origIr = JSON.parse(readFileSync(irCkptPath, 'utf8'));
 
@@ -180,7 +187,7 @@ test('Wave C: tfhe-stress rejects unknown CLI flags and enforces fail-closed pro
     delete broken[field];
     writeFileSync(irCkptPath, JSON.stringify(broken));
     await assert.rejects(
-      () => runInterruptRecoveryBatch({ outDir: dir, syntheticCount: 2, realCryptoCount: 0, resume: true, seed, repoRoot: REPO_ROOT }),
+      () => runInterruptRecoveryBatch({ outDir: dir, syntheticCount: 2, realCryptoCount: 0, resume: true, seed, repoRoot: REPO_ROOT, allowDirty: true }),
       (e) => e instanceof QualificationError && e.code === code,
     );
   }
@@ -207,5 +214,41 @@ test('Wave C: tfhe-stress rejects unknown CLI flags and enforces fail-closed pro
   await assert.rejects(
     () => runConcurrencyBatch({ outDir: concDir, levels: [1], resume: true, maxRssMB: 4000, seed, repoRoot: REPO_ROOT, allowDirty: true }),
     (e) => e instanceof QualificationError && e.code === 'RESUME_PARAM_MISMATCH',
+  );
+});
+
+test('Wave D: runInterruptRecoveryBatch refuses dirty working tree by default unless allowDirty is explicitly set', async (t) => {
+  const { execFileSync } = await import('node:child_process');
+  const { copyFileSync, mkdirSync, symlinkSync, writeFileSync } = await import('node:fs');
+  const { QualificationError } = await import('./tfhe-provenance.mjs');
+
+  const dirtyRepo = mkdtempSync(join(tmpdir(), 'p13-stress-dirty-repo-'));
+  const outDir = mkdtempSync(join(tmpdir(), 'p13-stress-dirty-out-'));
+  t.after(() => {
+    rmSync(dirtyRepo, { recursive: true, force: true });
+    rmSync(outDir, { recursive: true, force: true });
+  });
+  mkdirSync(join(dirtyRepo, 'packages/confidential-amounts/qualification'), { recursive: true });
+  copyFileSync(join(REPO_ROOT, 'package-lock.json'), join(dirtyRepo, 'package-lock.json'));
+  copyFileSync(join(REPO_ROOT, 'packages/confidential-amounts/package.json'), join(dirtyRepo, 'packages/confidential-amounts/package.json'));
+  writeFileSync(join(dirtyRepo, 'packages/confidential-amounts/qualification/tfhe-dummy.mjs'), 'export const ok = true;\n');
+  symlinkSync(join(REPO_ROOT, 'node_modules'), join(dirtyRepo, 'node_modules'));
+  execFileSync('git', ['init'], { cwd: dirtyRepo, stdio: 'ignore' });
+  execFileSync('git', ['config', 'user.email', 'test@example.invalid'], { cwd: dirtyRepo, stdio: 'ignore' });
+  execFileSync('git', ['config', 'user.name', 'test'], { cwd: dirtyRepo, stdio: 'ignore' });
+  execFileSync('git', ['add', 'package-lock.json', 'packages/confidential-amounts/package.json', 'packages/confidential-amounts/qualification/tfhe-dummy.mjs'], { cwd: dirtyRepo, stdio: 'ignore' });
+  execFileSync('git', ['commit', '-m', 'init'], { cwd: dirtyRepo, stdio: 'ignore' });
+  writeFileSync(join(dirtyRepo, 'dirty.txt'), 'uncommitted change\n');
+
+  await assert.rejects(
+    () =>
+      runInterruptRecoveryBatch({
+        outDir,
+        syntheticCount: 1,
+        realCryptoCount: 0,
+        seed: '0123456789abcdef0123456789abcdef',
+        repoRoot: dirtyRepo,
+      }),
+    (e) => e instanceof QualificationError && e.code === 'DIRTY_WORKING_TREE',
   );
 });

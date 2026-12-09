@@ -29,7 +29,7 @@ import {
   sha256Hex,
 } from './tfhe-provenance.mjs';
 import { assertTfheReceiptV2 } from './tfhe-result.mjs';
-import { buildEmptyReceiptV2 } from './tfhe-schema.mjs';
+import { buildEmptyReceiptV2, sealReceipt } from './tfhe-schema.mjs';
 import { formatSummaryMarkdown, generateSummary } from './tfhe-summary.mjs';
 
 const DEFAULT_REPO_ROOT = resolve(fileURLToPath(new URL('../../..', import.meta.url)));
@@ -749,17 +749,22 @@ export async function runTfheQualification(
       receipt.status = 'interrupted';
       receipt.exitCode = interruptedExitCode ?? 130;
     } else {
-      receipt.completedAt = new Date().toISOString();
-      receipt.status = 'passed';
-      receipt.exitCode = 0;
-      let tempSealed = ckptMgr.save(receipt);
+      const candidate = {
+        ...structuredClone(receipt),
+        completedAt: new Date().toISOString(),
+        status: 'passed',
+        exitCode: 0,
+      };
+      let valPassed = false;
       try {
+        const tempSealed = sealReceipt(candidate);
         assertTfheReceiptV2(tempSealed, {
           expectedProvenance: provenance,
           requiredBrowsers: opts.browsers,
           allowDirty: opts.allowDirty,
           requireClean: opts.requireClean,
         });
+        valPassed = true;
       } catch (valErr) {
         receipt.status = 'failed';
         receipt.exitCode = 1;
@@ -767,6 +772,11 @@ export async function runTfheQualification(
           ...(Array.isArray(receipt.limits) ? receipt.limits : []),
           `Final receipt validation failed: ${sanitizeDiagnostic(valErr, { repoRoot }) || 'validation error'}`,
         ];
+      }
+      if (valPassed) {
+        receipt.completedAt = candidate.completedAt;
+        receipt.status = 'passed';
+        receipt.exitCode = 0;
       }
     }
 

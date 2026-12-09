@@ -80,7 +80,7 @@ export async function runInterruptRecoveryBatch({
   seed,
   crsCachePath = null,
   repoRoot = DEFAULT_REPO_ROOT,
-  allowDirty = true,
+  allowDirty = false,
 }) {
   if (!Number.isSafeInteger(syntheticCount) || syntheticCount < 0 || !Number.isSafeInteger(realCryptoCount) || realCryptoCount < 0) {
     throw new QualificationError('INVALID_ARGS', '--synthetic and --real must be non-negative safe integers');
