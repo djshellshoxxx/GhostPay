@@ -73,9 +73,11 @@ and checked against it; it is never chosen separately.
 Sampling (`sampleFeeRatePpm(rng)`): draw 2 bytes from an injected CSPRNG, `w = b0·256 + b1` (big-endian); accept
 `w < 64400` (`64400 = 28·2300`) and return `900 + (w mod 2300)`; each value has exactly 28 preimages, so the result
 is exactly uniform. At most 64 draws (all-reject probability `2^-374`), then `P13_INTERNAL`. An `rng` result that
-is not a 2-byte `Uint8Array` is refused. Sampled once per intent; the value is stored in the locked terms; retry,
-reload and resubmission reuse it and never sample again. The sampler runs on the payer device: on CT-1 nothing
-enforces the rate, and a payer client can grind it (B1).
+is not a 2-byte `Uint8Array` is refused. Sampled once per intent; retry, reload and resubmission must reuse the
+value and never sample again. The sampler runs on the payer device: on CT-1 nothing enforces the rate, and a payer
+client can grind it (B1). Sampled terms live only in the fee-terms model functions (`sampleFeeTerms`,
+`grossForAmount`, `splitTransferred`, `expectedNetFor`): a CT-1 statement or seller expectation can never carry them
+(section 2.3).
 
 Open owner decisions, **not guessed**. The code accepts only the CT-1 values `basis: 'transferred'` and
 `rounding: 'floor'`, labels every sampled split model-only, and needs a new schema version to change either:
@@ -100,8 +102,11 @@ rounding: 'floor', responsibility: 'sender'|'recipient', collection: 'confidenti
 `basis` and `rounding` record the rule that was evaluated; the only values the module accepts are the CT-1 ones until
 OD-1/OD-2 are decided. `assertFeeEnforceable(terms, protocolId)`: CT-1 enforces exactly
 `{ratePpm: 2500, rateSource: 'protocol-fixed', basis: 'transferred', rounding: 'floor'}` with either
-responsibility; anything else is `P13_FEE_UNSUPPORTED`. Under D5 a randomized rate is mandatory, so D5-compliant
-confidential settlement on CT-1 is BLOCKED (section 8).
+responsibility; anything else is `P13_FEE_UNSUPPORTED`. `lockPayerStatement`, `decodePayerStatement`,
+`buildSellerExpectation` and `decodeSellerExpectation` apply this gate for the statement's protocol (before any
+randomness is drawn at lock), so `verifyCommitments`, `checkCalldataBinding` and both evidence verifiers refuse a
+stored statement or expectation with unenforceable terms by throwing `P13_FEE_UNSUPPORTED` (review R1-SEC-08). Under D5
+a randomized rate is mandatory, so D5-compliant confidential settlement on CT-1 is BLOCKED (section 8).
 
 ## 3. Authorization: payer statement and seller expectation
 
@@ -133,8 +138,15 @@ encodings: addresses and hex lowercase with `0x`; digests `sha256:` + 64 lowerca
 | `sessionEpoch` | lock-time provenance only; never compared with the current epoch after submission |
 | `lockedAt` | unix seconds at lock (replaces the ambiguous `recordRevision`) |
 
-`lockStatement(input)` validates every field and returns `{statement (frozen), digest}`. `assertSameStatement(a, b)`
-compares digests. A stored statement whose digest changes is `P13_RECORD_CONFLICT`.
+`lockPayerStatement(input)` validates every field and returns `{statement (frozen), digest, amounts}`. All caller
+input is validated before any randomness is drawn (a malformed request consumes no `rng` output): field formats and
+distinctness on a placeholder draft, the fee gate (section 2.3) and the section 4 `parseInputProof` layout rules
+against the authorized `amountHandle` and the pinned chain (`P13_RECORD_INVALID`). The four draws (intent nonce, then
+gross, net and fee blindings) must each be non-zero and pairwise distinct, else `P13_INTERNAL` with no output (review
+R1-SEC-13). `assertSameStatement(a, b)` compares digests. A stored statement whose digest changes is
+`P13_RECORD_CONFLICT`. Authorized amounts are read once (`decodeAuthorizedAmounts`: own data keys only, genuine
+`SecretAmount` instances read through the class's own brand-checked `reveal`, openings copied as genuine 32-byte
+`Uint8Array`s, else `P13_RECORD_INVALID`), and the payer judge uses exactly that snapshot (review R1-SEC-02, R2-SC-2).
 
 Calldata binding (`checkCalldataBinding(statement, tx, proofBytes)`):
 `tx.type ∈ {0, 1, 2}` (EIP-4844 blob type 3 and EIP-7702 type 4 refused); `tx.to == router`; `tx.from == payer`;
@@ -167,6 +179,10 @@ manifest is read-only for this mission, so pins are a separate reviewed input:
 acl|null, inputVerification: {domain: {name: 'InputVerification', version: '1', chainId, verifyingContract},
 signers, threshold, source: {kind: 'fhevm-mock-fixture'|'reviewed-chain-read', blockNumber}} | null,
 provenance: 'fhevm-mock-fixture'|'reviewed' }`. `signers <= 16`, distinct, lowercase; `1 <= threshold <= signers`.
+`router`, `token`, `announcer`, `feeRecipient`, `executor`, `acl` (when present), the input-verification
+`verifyingContract` and every signer are pairwise distinct; `provenance: 'fhevm-mock-fixture'` and
+`source.kind: 'fhevm-mock-fixture'` are valid only with chainId 31337 (both `P13_MANIFEST_MISMATCH`, review R1-SEC-11).
+Provenance is not repeated in the verdict: `pinsDigest` binds it, and mock pins cannot exist on another chain.
 Executor pins: 31337 `0xe3a9105a3a932253a70f126eb1e3b589c643dd24`, 11155111 `0x92c920834ec8941d2c77d188936e1f7a6f49c127`
 (`ZamaConfig.sol`). Sepolia input verifier `0xbbc1ffcdc7c316aaad72e807d9b0272be8f84da0` and gateway chain 10901
 are in `CT1_MANIFEST`; the gateway `verifyingContract`, signer sets, threshold and code hashes are not (B5).
@@ -198,7 +214,15 @@ count must reach the threshold. Result `ok`; no pins: `unpinned`; pin source old
 ## 5. Evidence composition
 
 `verifyPayerEvidence(statement, openings, evidence, pins)` and `verifySellerEvidence(expectation, evidence, pins)`
-are pure, never throw on hostile input, read untrusted snapshots once with own-data reads, and return a verdict.
+read untrusted snapshots once with own-data reads and return a verdict; hostile evidence never throws. They throw
+only for the caller's own inputs, checked first: a malformed statement, expectation, amounts or options
+(`P13_RECORD_INVALID`), unenforceable fee terms (`P13_FEE_UNSUPPORTED`), pins that disagree with the statement or
+expectation (`P13_MANIFEST_MISMATCH`), authorized amounts that fail their commitments (`P13_RECORD_CONFLICT`), and a
+`SecretAmount` disposed at entry or while the call awaits (`P13_SECRET_DISPOSED`, a local error, never a verdict).
+Every `SecretAmount` read goes through the class's own brand-checked `reveal` and `disposed` (captured at module load,
+so a fake, Proxy or subclass override cannot answer for it), and every byte input is read through the intrinsic
+`%TypedArray%` tag and length and copied with `Uint8Array.prototype.set`, never an iterator (reviews R1-SEC-01/-05,
+R2-SC-3).
 
 ### 5.1 Inputs and bounds
 
@@ -224,7 +248,9 @@ decryptions: DecryptionEvidence[], proofBytes? (payer) }`, all from one RPC snap
      `receipt.from` for the seller).
 5. Structural handle checks on `t` and `h`: byte 21 `0xff` (computed), bytes 22..29 chainId, byte 30 `0x05`, byte 31
    `0x00`. `t != h`.
-Payer only: `checkCalldataBinding` holds for `tx` and `proofBytes`.
+Payer only: `checkCalldataBinding` holds for `tx` and `proofBytes`. It runs before the `status == 0` branch, so
+`reverted` only ever means the authorized call reverted; any other status-0 payer-to-router transaction (other
+calldata, other proof, no proof) is `binding-mismatch` (review R2-SC-1).
 
 ### 5.3 Symbolic op graph (V-SYM, executor pinned)
 
@@ -254,6 +280,8 @@ exactly `{t, h}`, seller view exactly `{h}`; anything else -> `binding-mismatch`
 - payer: `t == 0` -> `zero-delivery`; `t != gross` -> `conservation-mismatch`; `h != net(t)` under the locked terms
   -> `conservation-mismatch`; else `delivered`.
 - seller: `h == 0` -> `zero-delivery`; `h < expectedNet` -> `underpaid`; else `delivered`.
+The value judgement may only return the reasons listed for its view; any other result is `binding-mismatch` with
+`decryption = failed` (review R1-SEC-03).
 
 ### 5.5 Finality and verdict
 
@@ -313,7 +341,9 @@ changed: settlement verdicts live in this registry namespace.
 ## 7. Resource bounds and failure behavior
 
 `inputProof <= 4096` bytes; calldata `<= 8192`; logs `<= 1024`; log data `<= 4096`; statement JSON `<= 64 KiB`;
-signers `<= 16`; registry entries `<= 4096`. Fail-closed: missing, extra, malformed or ambiguous evidence is never
+signers `<= 16`; registry entries `<= 2048` (worst-case sealed document 942,198 bytes, under the 1 MiB cap).
+Byte inputs are measured by the intrinsic `%TypedArray%` length (a subclass `length` getter, a re-prototyped
+non-`Uint8Array` view or a Proxy cannot pass) before any copy. Fail-closed: missing, extra, malformed or ambiguous evidence is never
 upgraded. Callers check cancellation and session epoch before and after every await (`guarded`). No message
 contains an amount, key, handle, address or input echo; amounts exist only inside `SecretAmount.reveal` callbacks.
 Verdicts and registry contents are private device data.
@@ -353,6 +383,7 @@ under section 5 with `rateSource: 'protocol-fixed'`.
 | CV-12 | Finality: head below block, orphaned block hash, confirmations boundary, reorg -> `reorged` | model |
 | CV-13 | Registry: reservation conflicts, replacement tx -> manual review, duplicate binds, concurrent CAS races, lost ack, corrupt/rolled-back/foreign-key documents, crash points vs record, bounds | model-fuzz + stress |
 | CV-14 | No amount, key, handle or address in any error message; verdict carries no raw handle; boundary test bans ambient I/O and randomness | negative |
+| CV-15 | Intrinsic reads: fake, Proxy and subclass-override `SecretAmount`s and byte views (liar `length`, re-prototyped `BigInt64Array`/`Float64Array`, Proxy, `DataView`, detached buffer) refused or read through the intrinsic; validation precedes every `rng` draw; every bound field mutated end to end (mutation matrix) | negative + mutation |
 
 A mock positive qualifies plumbing only. Sepolia qualification, professional audit and activation remain separate
 gates.
