@@ -26,13 +26,62 @@ export const AB_NOT_PROTECTED: readonly string[] = Object.freeze([
   'No hidden amounts. Nothing here encrypts or conceals an amount.',
 ]);
 
-const FORBIDDEN = ['anonymous', 'untraceable', 'hidden', 'private'] as const;
-const NEGATION = /\b(?:not|no|never|nothing|cannot|without)\b[^.!?\n]{0,24}$/i;
+const FORBIDDEN = [
+  'anonymous',
+  'untraceable',
+  'hidden',
+  'private',
+  // Noun and derived forms: stricter than the four words in spec AB-H2 (DEVIATIONS.md item 12).
+  'anonymity',
+  'untraceability',
+  'privacy',
+  'unlinkable',
+  'unlinkability',
+] as const;
+const NEGATION = /\b(?:not|no|never|nothing|cannot|without)\b/gi;
+const NEGATION_REACH = 24;
+/** Text between a negation and a word that ends the scope of a negation: clause punctuation, a spaced dash or a contrast/addition word. */
+const SCOPE_BREAK = /[,;:\u2013\u2014]|\s-+\s|\b(?:only|just|but|and|also|yet|while)\b/i;
+const SENTENCE_END = /[.!?\n]/;
+
+/** Longest negation word (`nothing`, `without`): a governing negation starts at most this far plus the reach back. */
+const NEGATION_MAX_LEN = 7;
+const WORD_CHAR = /[A-Za-z0-9_]/;
 
 /**
- * Lint for AB-H2: returns each forbidden word used as a property of blurred payments.
- * A word is allowed only when a negation (`not`, `no`, `never`, `nothing`, `cannot`, `without`)
- * precedes it within the same sentence and 24 characters.
+ * True when a negation word governs the word that starts at `index` (see {@link findForbiddenWords}).
+ * Looks only at the `NEGATION_REACH + NEGATION_MAX_LEN` characters before the word, so each call is
+ * constant work and the lint stays linear in the text length.
+ */
+function isNegated(text: string, index: number): boolean {
+  let start = Math.max(0, index - NEGATION_REACH - NEGATION_MAX_LEN);
+  for (let i = index - 1; i >= start; i--) {
+    if (SENTENCE_END.test(text.charAt(i))) {
+      start = i + 1;
+      break;
+    }
+  }
+  const window = text.slice(start, index);
+  for (const n of window.matchAll(NEGATION)) {
+    // The window may cut a longer word (for example `knot`): the negation must start a word in the full text.
+    const at = start + n.index;
+    if (at > 0 && WORD_CHAR.test(text.charAt(at - 1))) continue;
+    const between = window.slice(n.index + n[0].length);
+    if (between.length <= NEGATION_REACH && !SCOPE_BREAK.test(between)) return true;
+  }
+  return false;
+}
+
+/**
+ * Lint for AB-H2: returns each forbidden word used as a property of blurred payments, one entry per
+ * occurrence, lowercase, grouped in checked-set order. The checked set is anonymous, untraceable, hidden,
+ * private, plus anonymity, untraceability, privacy, unlinkable and unlinkability.
+ * An occurrence is allowed only when a negation (`not`, `no`, `never`, `nothing`, `cannot`, `without`)
+ * governs it: the negation is in the same sentence (no `.`, `!`, `?` or newline between), at most 24
+ * characters before the word, and the text between them contains none of `,` `;` `:` an en or em dash,
+ * a spaced dash, or the words only, just, but, and, also, yet, while (case-insensitive). `or` does not end
+ * the scope: `not A or B` negates both words.
+ * This is a heuristic copy check, not a guarantee.
  *
  * @param text UI string or doc text.
  * @returns Offending words (empty when clean).
@@ -44,7 +93,7 @@ export function findForbiddenWords(text: string): string[] {
     const re = new RegExp(`\\b${w}\\b`, 'gi');
     let m: RegExpExecArray | null;
     while ((m = re.exec(text)) !== null) {
-      if (!NEGATION.test(text.slice(0, m.index))) bad.push(w);
+      if (!isNegated(text, m.index)) bad.push(w);
     }
   }
   return bad;
