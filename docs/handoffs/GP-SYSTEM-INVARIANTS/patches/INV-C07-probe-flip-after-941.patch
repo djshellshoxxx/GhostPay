@@ -1,0 +1,29 @@
+diff --git a/apps/web/src/test/system-invariants/interleavings.test.ts b/apps/web/src/test/system-invariants/interleavings.test.ts
+index 76a5f85e..78328a4c 100644
+--- a/apps/web/src/test/system-invariants/interleavings.test.ts
++++ b/apps/web/src/test/system-invariants/interleavings.test.ts
+@@ -357,7 +357,7 @@ describe('GP-SYSTEM-INVARIANTS deterministic interleavings and candidate probes'
+     expect(getSessionBackup()?.waived).toBe(true);
+   });
+ 
+-  it('INV-C07 [CONFIRMED / FABLE-INV-04]: cross-tab vault deletion during async unlockEncryptedVault briefly marks verified=true until loadedKeysRecoverable re-checks', async () => {
++  it('INV-C07 [FIXED / FABLE-INV-04]: cross-tab vault deletion during async unlockEncryptedVault loads the keys as unsaved, never as verified', async () => {
+     const store = createDeferredKeyVaultStore();
+     setKeyVaultStoreForTests(store);
+ 
+@@ -378,9 +378,12 @@ describe('GP-SYSTEM-INVARIANTS deterministic interleavings and candidate probes'
+     store.ciphertext = undefined;
+ 
+     await unlockP;
+-    // Actual origin/main behavior: Tab 1 temporarily believes vaultStored=true, verified=true
+-    expect(getSessionBackup()?.verified).toBe(true);
+-    // Next explicit recoverability check detects deletion and corrects verified -> false (fail-safe at idle lock)
++    // Fixed on main (PR #941): the record is confirmed after the decrypt and before the keys are installed, so Tab 1
++    // never marks them saved. The keys stay loaded and the step-up stays armed.
++    expect(getSessionPublic()).toBeDefined();
++    expect(getSessionBackup()?.verified).toBe(false);
++    expect(getSessionBackup()?.vaultStepUp).toBe(true);
++    // The explicit recoverability check agrees.
+     expect(await loadedKeysRecoverable(store)).toBe(false);
+     expect(getSessionBackup()?.verified).toBe(false);
+     expect(getSessionBackup()?.vaultStepUp).toBe(true);
