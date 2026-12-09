@@ -129,4 +129,19 @@ describe('C05 invoice-schema hardening', () => {
       validateInvoice({ ...base, amountPolicy: { mode: 'fixed_token', tokenAmount: '0' } }),
     ).toThrow(SchemaError);
   });
+
+  it('verifyInvoiceSignature reads signed.signature once even with a stateful getter', () => {
+    const signed = signInvoice(sampleInvoice(), SIGNING_KEY);
+    let reads = 0;
+    const tricky: SignedInvoice = {
+      invoice: signed.invoice,
+      get signature(): string {
+        reads += 1;
+        if (reads > 1) throw new Error('second read should never occur');
+        return signed.signature;
+      },
+    };
+    expect(verifyInvoiceSignature(tricky)).toBe(true);
+    expect(reads).toBe(1);
+  });
 });

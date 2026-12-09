@@ -3,6 +3,7 @@ import { createInvoice, invoiceDigest, signInvoice, signReceipt } from '@ghostpa
 import { receiptCommands } from './commands/receipt.js';
 import { invoke, result } from './exchange.testutil.js';
 import { KEY_BYTES, SIGNER, SPEC, makeIo, toHex } from './fixtures.testutil.js';
+import { run } from './run.js';
 
 // Independent forward arithmetic for the fixed 25/10_000 router fee. Neither
 // fixture construction nor the expected receipt amount uses the inverse under test.
@@ -71,6 +72,17 @@ describe.each(ASSETS)('receipt command fee boundaries: %s', (token) => {
       expect(io.out).toEqual([]);
       expect(io.rpcTransport.send).not.toHaveBeenCalled();
       expect([...io.files.entries()]).toEqual(originalFiles);
+    });
+
+    it('maps unrepresentable fixed-token boundary rejections to INVALID_INPUT (not INTERNAL) via run()', async () => {
+      const { io } = fixture(token, feePolicy, limit + 1n);
+      expect(await run(['receipt', 'verify', ...VERIFY, '--json'], io)).toBe(1);
+      expect(io.out).toEqual([]);
+      expect(JSON.parse(io.err.join(''))).toMatchObject({
+        ok: false,
+        error: { code: 'INVALID_INPUT' },
+      });
+      expect(io.rpcTransport.send).not.toHaveBeenCalled();
     });
   });
 });

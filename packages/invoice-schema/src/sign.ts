@@ -101,9 +101,10 @@ export function signInvoice(invoice: Invoice, signingKey: Uint8Array): SignedInv
 export function verifyInvoiceSignature(signed: SignedInvoice): boolean {
   if (typeof signed !== 'object' || signed === null) throw new SchemaError('$');
   const clean = validateInvoice(signed.invoice);
-  if (typeof signed.signature !== 'string' || !SIG_RE.test(signed.signature)) return false;
+  const signature: unknown = signed.signature;
+  if (typeof signature !== 'string' || !SIG_RE.test(signature)) return false;
   try {
-    return secp256k1.verify(hexToBytes(signed.signature), invoiceDigest(clean), hexToBytes(clean.signer), {
+    return secp256k1.verify(hexToBytes(signature), invoiceDigest(clean), hexToBytes(clean.signer), {
       prehash: false,
       lowS: true,
     });

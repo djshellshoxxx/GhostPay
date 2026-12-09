@@ -15,8 +15,8 @@ it('inspects reconciliation safety state without confirming any payment', async 
 
 import { allOutput, KEY_HEX, NOW } from './fixtures.testutil.js';
 import { reconciliationWorld, RECON_CREDS, RECON_LIVE, VIEW_HEX, RECON_PASS } from './reconciliation-fixtures.testutil.js';
-import { parseStrictJson, signReceipt } from '@ghostpay/invoice-schema';
-import { KEY_BYTES, SIGNER } from './fixtures.testutil.js';
+import { createInvoice, parseStrictJson, signInvoice, signReceipt } from '@ghostpay/invoice-schema';
+import { KEY_BYTES, SIGNER, SPEC, counterRandom } from './fixtures.testutil.js';
 const clear = (world: Awaited<ReturnType<typeof reconciliationWorld>>): void => { world.io.out.length = 0; world.io.err.length = 0; };
 async function proposed(world: Awaited<ReturnType<typeof reconciliationWorld>>): Promise<void> {
   expect(await run(['reconcile', 'propose', '--in', 'history.json', ...RECON_CREDS, ...RECON_LIVE, '--record', world.recordId, '--out', 'proposal.json', '--json'], world.io)).toBe(0);
@@ -315,4 +315,25 @@ it('dry-runs imports without publication and rejects missing approval, wrong for
   wrong[wrong.indexOf('--backup') + 1] = 'other.json';
   expect(await run([...wrong, '--dry-run'], w.io)).toBe(1);
   expect(w.io.files.has('bad.json')).toBe(false);
+});
+
+it('maps unrepresentable fixed-token boundary amounts in reconcile register to INVALID_INPUT (not INTERNAL)', async () => {
+  const MAX_GROSS = ((1n << 256n) - 1n) / 25n;
+  const MAX_NET = MAX_GROSS - MAX_GROSS / 400n;
+  for (const [feePolicy, unrepresentable] of [['payer_pays', MAX_NET + 1n], ['seller_pays', MAX_GROSS + 1n]] as const) {
+    const w = await reconciliationWorld();
+    const inv = createInvoice({
+      ...SPEC,
+      chainId: 11155111,
+      token: 'native',
+      feePolicy,
+      signer: SIGNER,
+      amountPolicy: { mode: 'fixed_token', tokenAmount: unrepresentable.toString() },
+    }, counterRandom());
+    w.io.files.set('oversized.json', JSON.stringify(signInvoice(inv, KEY_BYTES)));
+    expect(await run(['reconcile', 'register', '--in', 'history.json', '--invoice', 'oversized.json', ...RECON_CREDS, '--out', 'bad.json', '--json'], w.io)).toBe(1);
+    expect(w.io.out).toEqual([]);
+    expect(JSON.parse(w.io.err.join(''))).toMatchObject({ ok: false, error: { code: 'INVALID_INPUT' } });
+    expect(w.io.files.has('bad.json')).toBe(false);
+  }
 });
