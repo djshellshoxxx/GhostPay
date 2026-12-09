@@ -1,0 +1,108 @@
+{
+  "profile": "full",
+  "selection": "four C10-specific cases per engine after final schema reflection-diagnostic patch",
+  "source_sha": "97e9bf6b9ffcb04b9d33307aa46729ba840dec2e",
+  "source_blobs": {
+    "packages/invoice-schema/src/receipts.ts": "7e3a2d345662c9a7bb97654252e0f72cca1cc1b5",
+    "apps/web/e2e/receipt-c10.spec.ts": "7479765085ec13f01d807ef2f49f20bd09a6f853",
+    "apps/web/playwright.c10.config.ts": "bec1a33ec81a016d295b4c3c7632e3b8c7661f4a"
+  },
+  "exit_code": 0,
+  "stats": {
+    "startTime": "2026-12-09T01:32:58.207Z",
+    "duration": 66506.614,
+    "expected": 8,
+    "skipped": 0,
+    "unexpected": 0,
+    "flaky": 0
+  },
+  "cases": [
+    {
+      "name": "C10: signed receipt generation, file export and invoice-key import keep their limited guarantees",
+      "engine": "firefox",
+      "status": "passed",
+      "duration_ms": 5295,
+      "errors": [],
+      "lifecycle": {
+        "engine": "firefox",
+        "profile": "full",
+        "signedFileRoundTrip": true,
+        "noInvoiceUrlFetch": true,
+        "issuerCsp": [],
+        "importerCsp": [],
+        "limit": "Receipt workflow evidence only; this does not clear the separate CSP or accessibility gates."
+      }
+    },
+    {
+      "name": "C10: correctly signed wrong bindings fail locally, while an explicit key pin never confirms settlement",
+      "engine": "firefox",
+      "status": "passed",
+      "duration_ms": 3519,
+      "errors": []
+    },
+    {
+      "name": "C10: delayed native file import cannot survive a changed trust key",
+      "engine": "firefox",
+      "status": "passed",
+      "duration_ms": 3510,
+      "errors": []
+    },
+    {
+      "name": "C10: delayed native file import cannot survive a changed invoice",
+      "engine": "firefox",
+      "status": "passed",
+      "duration_ms": 3519,
+      "errors": []
+    },
+    {
+      "name": "C10: signed receipt generation, file export and invoice-key import keep their limited guarantees",
+      "engine": "webkit",
+      "status": "passed",
+      "duration_ms": 2995,
+      "errors": [],
+      "lifecycle": {
+        "engine": "webkit",
+        "profile": "full",
+        "signedFileRoundTrip": true,
+        "noInvoiceUrlFetch": true,
+        "issuerCsp": [
+          "style-src-attr|inline",
+          "style-src-attr|inline",
+          "style-src-attr|inline",
+          "style-src-attr|inline",
+          "style-src-attr|inline",
+          "style-src-attr|inline",
+          "style-src-attr|inline"
+        ],
+        "importerCsp": [],
+        "limit": "Receipt workflow evidence only; this does not clear the separate CSP or accessibility gates."
+      }
+    },
+    {
+      "name": "C10: correctly signed wrong bindings fail locally, while an explicit key pin never confirms settlement",
+      "engine": "webkit",
+      "status": "passed",
+      "duration_ms": 2950,
+      "errors": []
+    },
+    {
+      "name": "C10: delayed native file import cannot survive a changed trust key",
+      "engine": "webkit",
+      "status": "passed",
+      "duration_ms": 2693,
+      "errors": []
+    },
+    {
+      "name": "C10: delayed native file import cannot survive a changed invoice",
+      "engine": "webkit",
+      "status": "passed",
+      "duration_ms": 2824,
+      "errors": []
+    }
+  ],
+  "raw_report": {
+    "name": "c10-browser-final-full-followup.json",
+    "sha256": "06477522d2f6c4a0abd420802e0b6fb4a17fd1353233483a88ed22900483685d",
+    "bytes": 18259
+  }
+}

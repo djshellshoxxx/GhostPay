@@ -1,0 +1,397 @@
+{
+  "format": "ghostpay-c10-browser-qualification/1",
+  "status": "partial; Chromium unavailable and WebKit CSP gate failed",
+  "recorded_date_pacific": "2026-12-08",
+  "target_main": "ed1f19d13cb45c31cc42dff7f79a1c326bfa1cb3",
+  "production_source_sha": "97e9bf6b9ffcb04b9d33307aa46729ba840dec2e",
+  "source_blobs": {
+    "packages/invoice-schema/src/receipts.ts": "7e3a2d345662c9a7bb97654252e0f72cca1cc1b5",
+    "packages/ux-receipts/src/verify.ts": "5fa563d7fa667d2e4fb69f037ca5255611db9b21",
+    "apps/web/e2e/receipt-c10.spec.ts": "7479765085ec13f01d807ef2f49f20bd09a6f853",
+    "apps/web/playwright.c10.config.ts": "bec1a33ec81a016d295b4c3c7632e3b8c7661f4a"
+  },
+  "source_attribution": "The full six-case selection ran at a818972 before the final schema reflection-diagnostic patch. Lean six-case selection and four C10-specific full-profile cases ran at 97e9bf6. New runner/spec files were uncommitted during execution and are pinned by their Git blob hashes. The full broader CSP assertion was not rerun after the reflection-only patch; its failure remains open.",
+  "playwright_version": "1.64.1",
+  "engines": {
+    "firefox": {
+      "version": "157.0",
+      "revision": "1555",
+      "actual_native_execution": true
+    },
+    "webkit": {
+      "version": "27.2",
+      "revision": "2370",
+      "actual_native_execution": true,
+      "library_directory": "/workspace/scratch/0d3243ee1417/c10-native-runtime/sysroot/usr/lib/x86_64-linux-gnu"
+    },
+    "chromium": {
+      "revision": "1248",
+      "actual_native_execution": false,
+      "reason": "Pinned official CDN download returned HTTP403; system launcher has no binary. No replacement version or mirror was used."
+    }
+  },
+  "collection": {
+    "full": 24,
+    "lean": 24,
+    "cases_per_project": 6,
+    "projects": [
+      "c10-chromium",
+      "c10-firefox",
+      "c10-webkit",
+      "c10-mobile-chromium"
+    ],
+    "meaning": "Collection is not execution or a pass."
+  },
+  "distinct_final_selection": {
+    "executed": 24,
+    "passed": 22,
+    "failed": 2,
+    "skipped": 0,
+    "flaky": 0,
+    "firefox_full": {
+      "passed": 6,
+      "failed": 0
+    },
+    "firefox_lean": {
+      "passed": 6,
+      "failed": 0
+    },
+    "webkit_full": {
+      "passed": 5,
+      "failed": 1
+    },
+    "webkit_lean": {
+      "passed": 5,
+      "failed": 1
+    }
+  },
+  "supplemental_final_source_full": {
+    "executed": 8,
+    "passed": 8,
+    "failed": 0,
+    "skipped": 0,
+    "flaky": 0,
+    "meaning": "Repeat of four C10-specific cases in each actual engine. Does not increase the distinct coverage count or clear the broader CSP gate."
+  },
+  "actual_execution_totals_in_final_campaign": {
+    "executed": 32,
+    "passed": 30,
+    "failed": 2,
+    "skipped": 0,
+    "flaky": 0,
+    "historical_runs_excluded": true
+  },
+  "unexecuted_cases": {
+    "count": 24,
+    "projects": [
+      "c10-chromium",
+      "c10-mobile-chromium"
+    ],
+    "profiles": [
+      "full",
+      "lean"
+    ],
+    "status": "unverified; not reported as Playwright skips"
+  },
+  "builds": {
+    "full": {
+      "source_sha": "97e9bf6b9ffcb04b9d33307aa46729ba840dec2e",
+      "typecheck_and_build_passed": true,
+      "bundle_scan_passed": true,
+      "bundle_scan_files": 21
+    },
+    "lean": {
+      "source_sha": "97e9bf6b9ffcb04b9d33307aa46729ba840dec2e",
+      "typecheck_and_build_passed": true,
+      "bundle_scan_passed": true,
+      "bundle_scan_files": 19
+    }
+  },
+  "quality": {
+    "spec_typed_eslint": "passed",
+    "config_typed_eslint": "passed using one-file CLI allowDefaultProject; no shared config edit",
+    "standalone_web_typecheck": "passed before the final reflection patch; final full and lean builds also ran typecheck",
+    "evidence": "browser-quality.txt"
+  },
+  "native_behavior": {
+    "round_trip": "Actual app generation, cryptographic signing, native download, downloaded-file import and invoice-signer binding passed in both engines/profiles.",
+    "negative_import": "Correctly signed wrong invoice, chain, asset, amount and signer rejected; receipt-supplied signer creates no trust.",
+    "privacy": "Embedded invoice host was not fetched; imported receipts caused no RPC request or send and retained attestation-only wording.",
+    "stale_results": "Delayed File.text completion after invoice or explicit-trust-key change did not display acceptance or stale errors. File.text is delayed only for the synthetic fixture; production signature/UI code is used.",
+    "mobile": "390x844 receipt-region bounds passed in both actual desktop engines. This is viewport coverage, not native device coverage.",
+    "keyboard": "Native Space/Enter activation passed.",
+    "recipient_and_hash": "Generation matches the receipt recipient/hash to the staged verified transfer. Pay import negative cases do not supply independent expected recipient/hash facts and do not establish on-chain settlement; strict optional binding checks require trusted expected facts."
+  },
+  "csp": {
+    "gate": "apps/web/e2e/flows.spec.ts:815 unchanged zero-events assertion",
+    "status": "failed in WebKit full and lean",
+    "full_events": 7,
+    "lean_events": 6,
+    "directive": "style-src-attr|inline",
+    "narrow_lifecycle_events_preserved": true,
+    "reproduction": "browser-csp-reproduction.md",
+    "limitations": "Minimal native select creation reproduces the event. This supports an engine/native-control cause but is not a waived or repaired gate."
+  },
+  "accessibility": {
+    "observed_states": 26,
+    "firefox": 18,
+    "webkit": 8,
+    "automated_violations": 0,
+    "incomplete_rule_in_every_state": "label-content-name-mismatch",
+    "native_assistive_technology": "unverified",
+    "artifact": "browser-accessibility.json",
+    "scope": "WebKit observations stop at the broader CSP assertion; no later-state axe pass is claimed."
+  },
+  "runs": {
+    "full": {
+      "source_sha": "a8189721170458d380d23c9b78b9904d1d574c90",
+      "artifact": "browser-final-full.json",
+      "stats": {
+        "startTime": "2026-12-09T01:26:59.142Z",
+        "duration": 92074.368,
+        "expected": 11,
+        "skipped": 0,
+        "unexpected": 1,
+        "flaky": 0
+      },
+      "exit_code": 1,
+      "raw_report": {
+        "name": "c10-browser-final-full.json",
+        "sha256": "e30dd07df127a0bfc80cdc1c804a002407bcd5ed86656dc7143f98c7b3c85d2b",
+        "bytes": 31472
+      }
+    },
+    "lean": {
+      "source_sha": "97e9bf6b9ffcb04b9d33307aa46729ba840dec2e",
+      "artifact": "browser-final-lean.json",
+      "stats": {
+        "startTime": "2026-12-09T01:31:06.377Z",
+        "duration": 92778.406,
+        "expected": 11,
+        "skipped": 0,
+        "unexpected": 1,
+        "flaky": 0
+      },
+      "exit_code": 1,
+      "raw_report": {
+        "name": "c10-browser-final-lean.json",
+        "sha256": "adb96892234931090962b26fe5fff61706c7d1d11fc42ccd781f208ab4d3a957",
+        "bytes": 31257
+      }
+    },
+    "full-followup": {
+      "source_sha": "97e9bf6b9ffcb04b9d33307aa46729ba840dec2e",
+      "artifact": "browser-final-full-followup.json",
+      "stats": {
+        "startTime": "2026-12-09T01:32:58.207Z",
+        "duration": 66506.614,
+        "expected": 8,
+        "skipped": 0,
+        "unexpected": 0,
+        "flaky": 0
+      },
+      "exit_code": 0,
+      "raw_report": {
+        "name": "c10-browser-final-full-followup.json",
+        "sha256": "06477522d2f6c4a0abd420802e0b6fb4a17fd1353233483a88ed22900483685d",
+        "bytes": 18259
+      }
+    }
+  },
+  "remaining_gates": [
+    "Pinned Chromium and mobile Chromium execution",
+    "WebKit CSP resolution through an authorized owner without weakening the gate",
+    "Native assistive technology review and unresolved axe rule",
+    "Combined partial/late/expired/archive/account/session qualification after dependency PR integration",
+    "Independent whole-feature review, exact-head CI and integration authority are separate coordinator gates"
+  ],
+  "historical_evidence_not_added_to_final_counts": {
+    "baseline_main": "71c839a071dd6d10291ed3cbeb7c11f7413599c1",
+    "recorded_head": "03caa06507b871a4d27638800b7b6e53831aaabd",
+    "source_blobs": {
+      "packages/invoice-schema/src/receipts.ts": "175aaa8e2667539d06a5108f3953bd15dd9edd69",
+      "apps/web/e2e/receipt-c10.spec.ts": "91b20fe14b1068779be0f461a438f15e57592375",
+      "apps/web/playwright.c10.config.ts": "bec1a33ec81a016d295b4c3c7632e3b8c7661f4a"
+    },
+    "playwright_version": "1.64.1",
+    "builds": {
+      "full": {
+        "passed": true,
+        "bundle_scan_files": 21
+      },
+      "lean": {
+        "passed": true,
+        "bundle_scan_files": 19
+      }
+    },
+    "collection": {
+      "full": 20,
+      "lean": 20,
+      "meaning": "Collected cases are not passed cases."
+    },
+    "initial_native_attempt": {
+      "launch_failures": 3,
+      "body_assertions_executed": 0,
+      "reason": "No pinned browser engines initially installed."
+    },
+    "firefox_smoke": {
+      "passed": 3,
+      "failed": 0,
+      "skipped": 0,
+      "browser_version": "157.0",
+      "revision": "1555",
+      "note": "Before explicit narrow-viewport assertion; superseded by complete five-case selections, not added to final totals."
+    },
+    "remaining_environment": {
+      "chromium": "Pinned revision1248 download HTTP403 at official CDN. No usable engine.",
+      "webkit": "Pinned revision2370 runs with verified user-local Debian libraries and normal host validation. Existing full/lean CSP gate fails; see reproduction."
+    },
+    "logs": {
+      "c10-web-full-build.log": {
+        "sha256": "b9ad0e18f4e479d8901d6142fab411fdd73f5837b2bc8773e6fc4b8dacc3c871",
+        "bytes": 2562
+      },
+      "c10-web-lean-build.log": {
+        "sha256": "d73294c0f0cebd61018da0a2475d0aed21f2e38cfd37877b5bf1f1740d5d9dd1",
+        "bytes": 2509
+      },
+      "c10-browser-test-list.log": {
+        "sha256": "1bd2a099aa49adfb8117c817f73f16dc2ede0c70efa68e44b9f2708be529f40f",
+        "bytes": 3188
+      },
+      "c10-browser-test-list-lean.log": {
+        "sha256": "ccb8e3817d2c1c54d5f5e11360a4b8f9e3655edb7b2b680ead9fbc994a70a8c4",
+        "bytes": 3188
+      },
+      "c10-browser-native-attempt.log": {
+        "sha256": "79b164e361805938e040b097e51958db55c34f07f3b96fa7482361acd479eb79",
+        "bytes": 7875
+      },
+      "c10-browser-firefox-smoke.log": {
+        "sha256": "8d16fd290441961294c867cd474cec25b202c935f81500b8ce3000c88cb4071e",
+        "bytes": 3325
+      },
+      "c10-browser-install.log": {
+        "sha256": "7b39c5c0f3dfe7acdd81d929ba61aae937833e0524e9d1651ae2e00e99c6f7ff",
+        "bytes": 4569
+      },
+      "c10-browser-install-firefox.log": {
+        "sha256": "10f4e7684b8dd5ec860120970ed9a0b97019ca89ec79c63778f42b232b8fc490",
+        "bytes": 6167
+      },
+      "c10-browser-install-webkit.log": {
+        "sha256": "90e22caaacd14823d8ef4aadf2233eb55fd5f2dccac0f2191feac76be015a2fa",
+        "bytes": 4699
+      },
+      "c10-webkit-dependencies.log": {
+        "sha256": "ac81a903ab6b11eed815622d05e7c10a7024a71a0bf823ebeca712b4057203ab",
+        "bytes": 191
+      },
+      "c10-browser-lint-final.log": {
+        "sha256": "9aac3da9a7039a99c345545c32f286aa65c358d571bfce7e00d94625d095c829",
+        "bytes": 150
+      },
+      "c10-browser-firefox-full.log": {
+        "sha256": "928c0a0bef88ebbe0e04aea649b5c64d3cf781ae4ecbf72d973563a85224df7e",
+        "bytes": 6032
+      },
+      "c10-browser-firefox-lean.log": {
+        "sha256": "dadae18bf67280ba00da6461ea96febcb480d60a0c2c79373377618de9c5187c",
+        "bytes": 6032
+      },
+      "c10-chromium-headless-install.log": {
+        "sha256": "ad29fe5c924b8d6ae28c494674ec0ebe1e8f7f61131e4b6871900c0d26f21d15",
+        "bytes": 4827
+      },
+      "c10-browser-webkit-full.log": {
+        "sha256": "3991b20b3c7a5873e766197ca7ad03bcb2602d8dcd80a4667b447eb3cfa55a95",
+        "bytes": 6077
+      },
+      "c10-browser-webkit-lean.log": {
+        "sha256": "4c3c59313f9ed145ddf3e1627b69ef2dc0acf4b55b3fdf05cf8d320a102f17f1",
+        "bytes": 6044
+      },
+      "c10-browser-lifecycle-full.log": {
+        "sha256": "4d4674d3e5397ede8cf399e394023d1dfd43c80838e54befea2ccecfb60cc312",
+        "bytes": 4038
+      },
+      "c10-csp-select.json": {
+        "sha256": "7fa912c4783770b5e92baa8b136594690504032cff5f296b2abf82236e3331d6",
+        "bytes": 491
+      },
+      "c10-csp-diagnostic-no-axe.json": {
+        "sha256": "e507276ad6dc1a5318afc96df4cbc71fec516cb71af9a3671662fc5adf28241f",
+        "bytes": 7211
+      },
+      "c10-csp-diagnostic-phases.json": {
+        "sha256": "fc581060102d67d1c445921bda5d7945cff279450ae177de11951525c483c33b",
+        "bytes": 6835
+      }
+    },
+    "firefox_full": {
+      "passed": 5,
+      "failed": 0,
+      "skipped": 0,
+      "browser_version": "157.0",
+      "revision": "1555",
+      "narrow_viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "keyboard": "Native Space/Enter activation passed",
+      "duration_reported": "1.0m"
+    },
+    "firefox_lean": {
+      "passed": 5,
+      "failed": 0,
+      "skipped": 0,
+      "browser_version": "157.0",
+      "revision": "1555",
+      "narrow_viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "duration_reported": "1.1m"
+    },
+    "webkit_full": {
+      "passed": 4,
+      "failed": 1,
+      "skipped": 0,
+      "browser_version": "27.2",
+      "revision": "2370",
+      "failed_gate": "flows.spec.ts:815 unchanged zero-CSP-events assertion",
+      "csp_events": 7,
+      "csp_directive": "style-src-attr|inline",
+      "detailed_accessibility": "Earlier attachments not retained; no detailed pass claim."
+    },
+    "webkit_lean": {
+      "passed": 4,
+      "failed": 1,
+      "skipped": 0,
+      "browser_version": "27.2",
+      "revision": "2370",
+      "failed_gate": "flows.spec.ts:815 unchanged zero-CSP-events assertion",
+      "csp_events": 6,
+      "csp_directive": "style-src-attr|inline",
+      "detailed_accessibility": "Earlier attachments not retained; no detailed pass claim."
+    },
+    "supplemental_full_lifecycle": {
+      "passed": 2,
+      "failed": 0,
+      "skipped": 0,
+      "engines": [
+        "firefox",
+        "webkit"
+      ],
+      "limits": "Separate receipt lifecycle only; preserves broader failed CSP gate.",
+      "issuer_csp_events": {
+        "firefox": 0,
+        "webkit": 7
+      },
+      "importer_csp_events": {
+        "firefox": 0,
+        "webkit": 0
+      }
+    }
+  }
+}

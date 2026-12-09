@@ -1,0 +1,54 @@
+C10 browser runner quality evidence; all listed commands exited 0.
+Full/lean Playwright webServer commands also execute npm run build, including TypeScript checking and the postbuild bundle scan.
+
+Source: a8189721170458d380d23c9b78b9904d1d574c90
+Command: npm exec -w apps/web -- eslint --config ../../eslint.config.js e2e/receipt-c10.spec.ts
+Log: c10-browser-final-spec-lint.log
+SHA-256: 9aac3da9a7039a99c345545c32f286aa65c358d571bfce7e00d94625d095c829
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+Source: a8189721170458d380d23c9b78b9904d1d574c90
+Command: npm exec -w apps/web -- eslint --config ../../eslint.config.js --parser-options '{"projectService":{"allowDefaultProject":["playwright.c10.config.ts"]}}' playwright.c10.config.ts
+Log: c10-browser-final-config-lint.log
+SHA-256: 9aac3da9a7039a99c345545c32f286aa65c358d571bfce7e00d94625d095c829
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+Source: a8189721170458d380d23c9b78b9904d1d574c90
+Command: npm run typecheck --workspace apps/web
+Log: c10-browser-final-typecheck.log
+SHA-256: 65249328340e32d53c1ce4dce307a434743bf21d4339fbf97b36a10251373f5e
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> @ghostpay/web@0.1.0 typecheck
+> tsc -p tsconfig.json --noEmit
+
+Source: a8189721170458d380d23c9b78b9904d1d574c90
+Command: node scripts/scan-bundle.mjs (working directory apps/web)
+Log: c10-browser-final-full-scan.log
+SHA-256: 11107fbbf356cbe939900ac8ad073a12402eaeb53344df2ac3161ba484b17610
+Bundle scan passed: 21 files; bundled deployment source validated; no dynamic code, unexpected origins, source maps, or loose deployment JSON.
+
+Source: 97e9bf6b9ffcb04b9d33307aa46729ba840dec2e
+Command: node scripts/scan-bundle.mjs (working directory apps/web; lean build)
+Log: c10-browser-final-lean-scan.log
+SHA-256: 9c1b10fbd0ccefe77b23b593f33c5ad80fcb89a28be2941cbbc2ad48497abc1c
+Bundle scan passed: 19 files; bundled deployment source validated; no dynamic code, unexpected origins, source maps, or loose deployment JSON.
+
+Source: 97e9bf6b9ffcb04b9d33307aa46729ba840dec2e
+Command: node scripts/scan-bundle.mjs (working directory apps/web; final full build)
+Log: c10-browser-final-full-followup-scan.log
+SHA-256: 11107fbbf356cbe939900ac8ad073a12402eaeb53344df2ac3161ba484b17610
+Bundle scan passed: 21 files; bundled deployment source validated; no dynamic code, unexpected origins, source maps, or loose deployment JSON.
+
+Collection profile: full
+Command: GHOSTPAY_LOCAL_BUILD_PROFILE=full npm exec -w apps/web -- playwright test --config playwright.c10.config.ts --list
+Exit:0
+SHA-256: adc3464b1e757266fb0b8b36b4034cda0af5087be1f224d88bf758b7037d1b2b
+Total: 24 tests in 3 files
+
+Collection profile: lean
+Command: GHOSTPAY_LOCAL_BUILD_PROFILE=lean npm exec -w apps/web -- playwright test --config playwright.c10.config.ts --list
+Exit:0
+SHA-256: d4b330de452ed8e780b6e2cc97b2a9a8ebfce0499a35634e3260a40184a5c83e
+Total: 24 tests in 3 files
+
