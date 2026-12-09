@@ -23,7 +23,7 @@ const NS = 'p13:crash:eip155-31337';
 const REG_KEY = `p13-settle:${NS}/registry`;
 const R1 = '0123456789abcdef0123456789abcdef';
 const R2 = 'fedcba9876543210fedcba9876543210';
-const INV = `sha256:${'a1'.repeat(32)}`;
+const INV = `keccak256:${'a1'.repeat(32)}`;
 const STM1 = `sha256:${'b1'.repeat(32)}`;
 const STM2 = `sha256:${'b2'.repeat(32)}`;
 const TX = `0x${'11'.repeat(32)}`;
@@ -111,7 +111,7 @@ const FLOWS: readonly { readonly name: string; readonly steps: readonly Step[] }
       {
         name: 'old tx re-included: bindEvidence -> manual-review + submitted',
         reg: bind,
-        throws: ['P13_RECORD_CONFLICT', 'P13_TRANSITION'],
+        throws: ['P13_RECORD_CONFLICT'],
         rec: submitted,
         afterReg: 'manual-review',
         done: 'manual-review',
@@ -136,6 +136,26 @@ const FLOWS: readonly { readonly name: string; readonly steps: readonly Step[] }
       { name: 'reserve', reg: reserve1, afterReg: 'record-behind', done: 'record-behind', phase: 'locked' },
       { name: 'markSigning + authorized', reg: signing, rec: { state: 'authorized' }, afterReg: 'record-behind', done: 'consistent', phase: 'signing' },
       markSubmitted,
+    ],
+  },
+  {
+    name: 'reverted, invoice still free, old tx re-included (released -> bound)',
+    steps: [
+      authorize,
+      markSigning,
+      markSubmitted,
+      {
+        name: 'release(reverted) + reverted',
+        reg: (r) => r.release(R1, 'reverted', CHAIN, TX),
+        rec: { state: 'reverted', evidence: { txHash: TX, reason: 'reverted' } },
+        afterReg: 'record-behind',
+        done: 'consistent',
+        phase: 'released',
+      },
+      // The registry binds the re-included tx first; the record still says reverted until it writes submitted, then verified.
+      { name: 'bindEvidence (released -> bound)', reg: bind, afterReg: 'record-behind', done: 'record-behind', phase: 'bound' },
+      { name: 'record submitted', reg: () => Promise.resolve(undefined), rec: submitted, afterReg: 'record-behind', done: 'record-behind', phase: 'bound' },
+      { name: 'record verified', reg: () => Promise.resolve(undefined), rec: delivered, afterReg: 'record-behind', done: 'consistent', phase: 'bound' },
     ],
   },
 ];
@@ -399,6 +419,7 @@ describe('classification coverage', () => {
       'submitted/submitted': 'consistent',
       // verified -> submitted is a lifecycle edge (reorg), so the release('reorged') crash window is record-behind.
       'submitted/verified': 'record-behind',
+      'bound/reverted': 'record-behind',
       'bound/submitted': 'record-behind',
       'bound/verified': 'consistent',
       'released/submitted': 'record-behind',

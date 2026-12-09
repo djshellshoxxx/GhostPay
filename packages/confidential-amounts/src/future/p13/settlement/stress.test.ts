@@ -365,7 +365,7 @@ const boundEntry = (i: number, chainId: number): RegistryEntryV1 => {
   const txHash = `0x${hex(i + 1, 64)}`;
   return {
     recordId: hex(i + 1, 32),
-    invoiceDigest: `sha256:${hex(i + 1, 64)}`,
+    invoiceDigest: `keccak256:${hex(i + 1, 64)}`,
     statementDigest: `sha256:${hex(i + 1, 63)}b`,
     phase: 'bound',
     chainId,
@@ -375,12 +375,16 @@ const boundEntry = (i: number, chainId: number): RegistryEntryV1 => {
   };
 };
 const fullEntry = (i: number): RegistryEntryV1 => boundEntry(i, CHAIN);
-/** Largest legal entry: bound, with the longest legal chain id. */
+/**
+ * Largest legal entry: bound, with the longest legal chain id, a keccak256 invoice digest (P13's own form) and sha256
+ * statement and evidence-key digests (the only legal forms). Measured with the real sealer: 462 bytes canonical (463 with
+ * its comma); a cancelled tombstone is 362.
+ */
 const maxEntry = (i: number): RegistryEntryV1 => boundEntry(i, Number.MAX_SAFE_INTEGER);
 /** Smallest legal entry: `locked`, no tx, no evidence, one-digit chain id. */
 const minEntry = (i: number): RegistryEntryV1 => ({
   recordId: hex(i + 1, 32),
-  invoiceDigest: `sha256:${hex(i + 1, 64)}`,
+  invoiceDigest: `keccak256:${hex(i + 1, 64)}`,
   statementDigest: `sha256:${hex(i + 1, 63)}b`,
   phase: 'locked',
   chainId: 1,
@@ -451,7 +455,7 @@ describe('registry capacity (entry cap binds before the 1 MiB sealed bound, wors
     log(`largest canonical entry per phase (16-digit chain id): ${JSON.stringify(sizes)}`);
     expect(Math.max(...Object.values(sizes))).toBe(sizes['bound']);
     expect(sizes['cancelled']).toBeLessThan(sizes['bound'] as number);
-    expect(sealedLength(Array.from({ length: LIMITS.registryEntries }, (_v, i) => maxEntry(i)), worstGeneration)).toBe(942_198);
+    expect(sealedLength(Array.from({ length: LIMITS.registryEntries }, (_v, i) => maxEntry(i)), worstGeneration)).toBe(948_342); // 2048 bound entries (462 bytes each plus a comma), generation 2^53-1: headroom 100,234 below 1,048,576
     expect(capFull).toBeGreaterThan(1000);
     expect(capMin).toBeGreaterThanOrEqual(capFull);
     expect(capFull).toBeGreaterThanOrEqual(capMax);
@@ -492,7 +496,7 @@ describe('registry capacity (entry cap binds before the 1 MiB sealed bound, wors
       const r = createSettlementRegistry({ kv: fresh, sealer, namespace: NS });
       if (n > 0) fresh.raw.set(KEY, await sealer.seal(AAD, new TextEncoder().encode(docJson(Array.from({ length: n }, (_v, i) => fullEntry(i)), 1))));
       t = now();
-      await r.reserve(hex(900_000 + n, 32), `sha256:${hex(900_000 + n, 64)}`, sha('f'), CHAIN);
+      await r.reserve(hex(900_000 + n, 32), `keccak256:${hex(900_000 + n, 64)}`, sha('f'), CHAIN);
       curve.push(`${String(n)}->${ms(now() - t)}`);
     }
     log(`one reserve() write at n entries (read + decode + invariants + canonicalize + seal + CAS): ${curve.join(', ')}`);
@@ -506,7 +510,7 @@ describe('registry capacity (entry cap binds before the 1 MiB sealed bound, wors
     let refusedMs = 0;
     for (let k = 0; k < 64 && refused === 'none'; k++) {
       const start = now();
-      const code = await codeOf(() => live.reserve(hex(0x7000_0000 + k, 32), `sha256:${hex(0x7000_0000 + k, 64)}`, sha('f'), Number.MAX_SAFE_INTEGER));
+      const code = await codeOf(() => live.reserve(hex(0x7000_0000 + k, 32), `keccak256:${hex(0x7000_0000 + k, 64)}`, sha('f'), Number.MAX_SAFE_INTEGER));
       const dt = now() - start;
       if (code === 'ok') {
         accepted++;
@@ -526,7 +530,7 @@ describe('registry capacity (entry cap binds before the 1 MiB sealed bound, wors
     expect(lastOkMs).toBeLessThan(5_000);
     // a refused write changes nothing; at the cap every transition still works on the last entry (the byte cap is never hit)
     const before = Buffer.from(stored).toString('hex');
-    expect(await codeOf(() => live.reserve(hex(0x7fff_0000, 32), `sha256:${hex(0x7fff_0000, 64)}`, sha('f'), CHAIN))).toBe('P13_RECORD_LIMIT');
+    expect(await codeOf(() => live.reserve(hex(0x7fff_0000, 32), `keccak256:${hex(0x7fff_0000, 64)}`, sha('f'), CHAIN))).toBe('P13_RECORD_LIMIT');
     expect(Buffer.from(kv.raw.get(KEY) as Uint8Array).toString('hex')).toBe(before);
     expect(await live.get(maxEntry(0).recordId)).toMatchObject({ phase: 'bound' });
     const lastId = hex(0x7000_0000 + 7, 32);
@@ -600,7 +604,7 @@ describe('300 interleaved registry operations from 3 registry objects under CAS 
   const RECORDS = 12;
   const ROUNDS = OPS / 3;
   const ids = Array.from({ length: RECORDS }, (_v, i) => hex(i + 1, 32));
-  const inv = (i: number): string => `sha256:${hex(0xa00 + i, 64)}`;
+  const inv = (i: number): string => `keccak256:${hex(0xa00 + i, 64)}`;
   const stm = (i: number): string => `sha256:${hex(0xb00 + i, 64)}`;
   const evd = (i: number): string => evidenceKeyDigest(CHAIN, tx(i));
   const tx = (i: number): string => `0x${hex(0xd00 + i, 64)}`;

@@ -3,7 +3,8 @@
  * One sealed document under one key records which invoice is reserved, being signed, submitted, bound to verified
  * evidence or released. Sealing with AAD = key keeps record ids, tx hashes and digests out of plaintext storage; compare-and-set
  * makes multi-entry updates atomic. This is local integrity only, not protocol replay protection. Dormant library code:
- * nothing here signs, submits or contacts a network. A document that fails to open, decode or validate is refused and
+ * nothing here signs, submits or contacts a network. Digest forms: `invoiceDigest` is `keccak256:` + 64 lowercase hex (the P13
+ * invoice digest), `statementDigest` and `evidenceKeyDigest` are `sha256:`; any other tag is refused. A document that fails to open, decode or validate is refused and
  * never repaired silently.
  *
  * What the registry does and does not promise about a broadcast hash:
@@ -182,9 +183,16 @@ function freezeEntry(e: RegistryEntryV1): RegistryEntryV1 {
   return Object.freeze({ ...e });
 }
 
-function digestField(v: unknown): Digest {
+const INVOICE_DIGEST_RE = /^keccak256:[0-9a-f]{64}$/;
+const SHA256_DIGEST_RE = /^sha256:[0-9a-f]{64}$/;
+
+/**
+ * One spelling per digest: the invoice digest is P13's own keccak256 form, the statement and evidence-key digests are
+ * sha256. The same 64 hex under the other tag is refused, so one invoice cannot hold two keys.
+ */
+function digestField(v: unknown, re: RegExp): Digest {
   try {
-    return assertDigest(v);
+    return assertDigest(matchString(v, re, BAD));
   } catch {
     return fail(BAD, 'invalid digest');
   }
@@ -208,12 +216,12 @@ function decodeEntry(v: unknown): RegistryEntryV1 {
   const phase = r['phase'];
   check(typeof phase === 'string' && (PHASES as readonly string[]).includes(phase), BAD, 'invalid phase');
   const txHash = r['txHash'] === null ? null : matchString(r['txHash'], TX_HASH_RE, BAD);
-  const evidence = r['evidenceKeyDigest'] === null ? null : digestField(r['evidenceKeyDigest']);
+  const evidence = r['evidenceKeyDigest'] === null ? null : digestField(r['evidenceKeyDigest'], SHA256_DIGEST_RE);
   const attempt = r['attempt'] === null ? null : matchString(r['attempt'], ATTEMPT_RE, BAD);
   const entry: RegistryEntryV1 = {
     recordId: matchString(r['recordId'], RECORD_ID_RE, BAD),
-    invoiceDigest: digestField(r['invoiceDigest']),
-    statementDigest: digestField(r['statementDigest']),
+    invoiceDigest: digestField(r['invoiceDigest'], INVOICE_DIGEST_RE),
+    statementDigest: digestField(r['statementDigest'], SHA256_DIGEST_RE),
     phase: phase as RegistryPhase,
     chainId: intIn(r['chainId'], 1, Number.MAX_SAFE_INTEGER, BAD),
     txHash,
@@ -466,8 +474,8 @@ export function createSettlementRegistry(deps: SettlementRegistryDeps): Settleme
   return {
     async reserve(recordId, invoiceDigest, statementDigest, chainId) {
       const id = validRecordId(recordId);
-      const invoice = digestField(invoiceDigest);
-      const statement = digestField(statementDigest);
+      const invoice = digestField(invoiceDigest, INVOICE_DIGEST_RE);
+      const statement = digestField(statementDigest, SHA256_DIGEST_RE);
       const chain = validChain(chainId);
       return mutate((entries) => {
         const existing = find(entries, id);
@@ -561,7 +569,7 @@ export function createSettlementRegistry(deps: SettlementRegistryDeps): Settleme
       const id = validRecordId(recordId);
       const chain = validChain(chainId);
       const tx = validTx(txHash);
-      const evidence = digestField(evidenceKey);
+      const evidence = digestField(evidenceKey, SHA256_DIGEST_RE);
       return mutate((entries) => {
         const e = required(entries, id);
         check(e.phase !== 'locked' && e.phase !== 'signing', 'P13_TRANSITION', 'nothing was submitted');
@@ -633,12 +641,17 @@ export function compareWithRecord(entry: RegistryEntryV1, recordState: P13State)
     signing: { consistent: ['authorized'], behind: ['reviewed'] },
     // verified -> submitted is a lifecycle edge (reorg), so a record that still says verified is behind a reorged entry.
     submitted: { consistent: ['submitted', 'unknown'], behind: ['authorized', 'verified'] },
-    bound: { consistent: ['verified'], behind: ['submitted', 'unknown'] },
+    // released -> bound (a reverted tx re-included) leaves the record at reverted until it writes submitted, then verified.
+    bound: { consistent: ['verified'], behind: ['reverted', 'submitted', 'unknown'] },
     released: { consistent: ['reverted', 'cancelled'], behind: ['submitted', 'unknown', 'authorized', 'reviewed'] },
     'manual-review': { consistent: [], behind: [] },
   };
-  const row = table[entry.phase];
   if (entry.phase === 'manual-review') return 'manual-review';
+  // A released entry that never recorded a tx (abandoned or tombstone) cannot match a record that proves a broadcast.
+  const row =
+    entry.phase === 'released' && entry.txHash === null
+      ? { consistent: ['cancelled'] as readonly P13State[], behind: ['authorized', 'reviewed'] as readonly P13State[] }
+      : table[entry.phase];
   if (row.consistent.includes(recordState)) return 'consistent';
   return row.behind.includes(recordState) ? 'record-behind' : 'manual-review';
 }

@@ -16,8 +16,8 @@ const AAD = (key: string): Uint8Array => new TextEncoder().encode(`ghostpay.p13.
 const R1 = '00000000000000000000000000000001';
 const R2 = '00000000000000000000000000000002';
 const R3 = '00000000000000000000000000000003';
-const INV1 = `sha256:${'a1'.repeat(32)}`;
-const INV2 = `sha256:${'a2'.repeat(32)}`;
+const INV1 = `keccak256:${'a1'.repeat(32)}`;
+const INV2 = `keccak256:${'a2'.repeat(32)}`;
 const STM1 = `sha256:${'b1'.repeat(32)}`;
 const STM2 = `sha256:${'b2'.repeat(32)}`;
 const TX1 = `0x${'11'.repeat(32)}`;
@@ -124,8 +124,8 @@ describe('namespace and key', () => {
     await s.reg.markSubmitted(R2, TX2);
     expect([...s.kv.raw.keys()]).toEqual([KEY]);
     expect(KEY).not.toContain(R1);
-    const ascii = [R1, R2, TX1, TX2, TX1.slice(2), INV1, INV2, STM1, EV1, 'sha256', 'recordId', 'locked'];
-    const raw = [R1, R2, TX1.slice(2), TX2.slice(2), INV1.slice(7), INV2.slice(7), STM1.slice(7), EV1.slice(7)];
+    const ascii = [R1, R2, TX1, TX2, TX1.slice(2), INV1, INV2, STM1, EV1, 'sha256', 'keccak256', 'recordId', 'locked'];
+    const raw = [R1, R2, TX1.slice(2), TX2.slice(2), INV1.slice(10), INV2.slice(10), STM1.slice(7), EV1.slice(7)];
     for (const bytes of s.kv.raw.values()) {
       const buf = Buffer.from(bytes);
       for (const n of ascii) expect(buf.includes(Buffer.from(n, 'utf8')), `ascii ${n.slice(0, 8)}`).toBe(false);
@@ -177,7 +177,7 @@ describe('reserve', () => {
 
   it('keeps entries sorted by record id whatever the insertion order', async () => {
     const s = await setup();
-    await reserve(s.reg, R3, `sha256:${'d3'.repeat(32)}`);
+    await reserve(s.reg, R3, `keccak256:${'d3'.repeat(32)}`);
     await reserve(s.reg, R1, INV1);
     await reserve(s.reg, R2, INV2);
     expect((await s.reg.list()).map((e) => e.recordId)).toEqual([R1, R2, R3]);
@@ -186,13 +186,24 @@ describe('reserve', () => {
   it.each<[string, () => Promise<unknown>]>([
     ['record id', async () => (await setup()).reg.reserve('XYZ', INV1, STM1, CHAIN)],
     ['uppercase record id', async () => (await setup()).reg.reserve(R1.replace('1', 'A'), INV1, STM1, CHAIN)],
-    ['invoice digest', async () => (await setup()).reg.reserve(R1, 'sha256:12', STM1, CHAIN)],
+    ['invoice digest', async () => (await setup()).reg.reserve(R1, 'keccak256:12', STM1, CHAIN)],
     ['statement digest', async () => (await setup()).reg.reserve(R1, INV1, 'nope', CHAIN)],
+    ['sha256 invoice digest', async () => (await setup()).reg.reserve(R1, `sha256:${'a1'.repeat(32)}`, STM1, CHAIN)],
+    ['keccak256 statement digest', async () => (await setup()).reg.reserve(R1, INV1, `keccak256:${'b1'.repeat(32)}`, CHAIN)],
     ['chain id 0', async () => (await setup()).reg.reserve(R1, INV1, STM1, 0)],
     ['fractional chain id', async () => (await setup()).reg.reserve(R1, INV1, STM1, 1.5)],
     ['unsafe chain id', async () => (await setup()).reg.reserve(R1, INV1, STM1, 2 ** 53)],
   ])('rejects an invalid %s', async (_n, fn) => {
     expect(await code(fn)).toBe('P13_RECORD_INVALID');
+  });
+
+  it('the sha256 spelling of a live keccak256 invoice is refused: one invoice, one key', async () => {
+    const s = await setup();
+    await reserve(s.reg, R1, INV1);
+    const before = [...s.kv.raw.values()].map((b) => Buffer.from(b).toString('hex'));
+    expect(await code(() => reserve(s.reg, R2, `sha256:${INV1.slice(10)}`))).toBe('P13_RECORD_INVALID');
+    expect([...s.kv.raw.values()].map((b) => Buffer.from(b).toString('hex'))).toEqual(before);
+    expect(await code(() => reserve(s.reg, R2, INV1))).toBe('P13_RECORD_CONFLICT');
   });
 
   it('error messages never echo inputs', async () => {
@@ -423,7 +434,7 @@ describe('release', () => {
     await toSubmitted(s, R2, INV2, TX2);
     await s.reg.release(R2, 'reverted', CHAIN, TX2);
     expect(await code(() => s.reg.release(R2, 'reorged', CHAIN, TX2))).toBe('P13_TRANSITION');
-    await toSubmitted(s, R3, `sha256:${'d3'.repeat(32)}`, TX1);
+    await toSubmitted(s, R3, `keccak256:${'d3'.repeat(32)}`, TX1);
     await s.reg.markSubmitted(R3, TX2).catch(() => undefined);
     expect(await code(() => s.reg.release(R3, 'reorged', CHAIN, TX1))).toBe('P13_TRANSITION');
     expect(await code(() => s.reg.release(R3, 'reverted', CHAIN, TX1))).toBe('P13_TRANSITION');
@@ -524,7 +535,7 @@ describe('storage integrity on read', () => {
     expect((await s.reg.list()).length).toBe(2);
     s.kv.raw.set(KEY, gen1);
     expect(await code(() => s.reg.list())).toBe('P13_RECORD_ROLLBACK');
-    expect(await code(() => reserve(s.reg, R3, `sha256:${'d3'.repeat(32)}`))).toBe('P13_RECORD_ROLLBACK');
+    expect(await code(() => reserve(s.reg, R3, `keccak256:${'d3'.repeat(32)}`))).toBe('P13_RECORD_ROLLBACK');
     expect(Buffer.from(s.kv.raw.get(KEY) ?? []).equals(Buffer.from(gen1))).toBe(true);
     // A new registry object has seen nothing newer and cannot know.
     expect((await createSettlementRegistry({ kv: s.kv, sealer: s.sealer, namespace: NS }).list()).length).toBe(1);
@@ -565,7 +576,7 @@ describe('storage integrity on read', () => {
     };
     const reg = createSettlementRegistry({ kv, sealer: s.sealer, namespace: NS });
     expect((await reg.list()).length).toBe(2);
-    expect(await code(() => reserve(reg, R3, `sha256:${'d3'.repeat(32)}`))).toBe('P13_RECORD_ROLLBACK');
+    expect(await code(() => reserve(reg, R3, `keccak256:${'d3'.repeat(32)}`))).toBe('P13_RECORD_ROLLBACK');
   });
 });
 
@@ -598,8 +609,11 @@ describe('decode invariants (authenticated but malformed documents)', () => {
     ['extra key', [{ ...locked(), note: 'x' }]],
     ['missing key', [Object.fromEntries(Object.entries(locked()).filter(([k]) => k !== 'txHash'))]],
     ['bad record id', [locked({ recordId: 'ABC' })]],
-    ['bad invoice digest', [locked({ invoiceDigest: 'sha256:00' })]],
+    ['bad invoice digest', [locked({ invoiceDigest: 'keccak256:00' })]],
     ['bad statement digest', [locked({ statementDigest: 5 })]],
+    ['sha256 invoice digest', [locked({ invoiceDigest: `sha256:${'a1'.repeat(32)}` })]],
+    ['keccak256 statement digest', [locked({ statementDigest: `keccak256:${'b1'.repeat(32)}` })]],
+    ['keccak256 evidence key digest', [bound({ evidenceKeyDigest: `keccak256:${EV1.slice(7)}` })]],
     ['bad evidence digest', [bound({ evidenceKeyDigest: 'x' })]],
     ['bad tx hash', [submitted({ txHash: '0x12' })]],
     ['uppercase tx hash', [submitted({ txHash: `0x${'AB'.repeat(32)}` })]],
@@ -610,7 +624,7 @@ describe('decode invariants (authenticated but malformed documents)', () => {
     const s = await setup();
     await plant(s, doc(entries));
     expect(await code(() => s.reg.list())).toBe('P13_RECORD_INVALID');
-    expect(await code(() => reserve(s.reg, R3, `sha256:${'d3'.repeat(32)}`))).toBe('P13_RECORD_INVALID');
+    expect(await code(() => reserve(s.reg, R3, `keccak256:${'d3'.repeat(32)}`))).toBe('P13_RECORD_INVALID');
   });
 
   it.each<[string, unknown]>([
@@ -644,7 +658,7 @@ describe('decode invariants (authenticated but malformed documents)', () => {
     await plant(s, doc([locked(), locked({ invoiceDigest: INV2 })]));
     const before = Uint8Array.from(s.kv.raw.get(KEY) ?? []);
     await code(() => s.reg.list());
-    await code(() => reserve(s.reg, R3, `sha256:${'d3'.repeat(32)}`));
+    await code(() => reserve(s.reg, R3, `keccak256:${'d3'.repeat(32)}`));
     expect(s.kv.casCalls).toBe(0);
     expect(Buffer.from(s.kv.raw.get(KEY) ?? []).equals(Buffer.from(before))).toBe(true);
   });
@@ -656,7 +670,7 @@ describe('limits (compressing sealer keeps the document small enough to reach th
     open: async (aad, sealed) => inflateRawSync(await raw.open(aad, sealed)),
   });
   const idOf = (i: number): string => i.toString(16).padStart(32, '0');
-  const digestOf = (i: number): string => `sha256:${i.toString(16).padStart(64, '0')}`;
+  const digestOf = (i: number): string => `keccak256:${i.toString(16).padStart(64, '0')}`;
   const many = (n: number): Record<string, unknown>[] =>
     Array.from({ length: n }, (_, i) => entry({ recordId: idOf(i + 1), invoiceDigest: digestOf(i + 1) }));
 
@@ -845,7 +859,7 @@ describe('compareWithRecord', () => {
     locked: { consistent: ['authorized'], behind: ['reviewed'] },
     signing: { consistent: ['authorized'], behind: ['reviewed'] },
     submitted: { consistent: ['submitted', 'unknown'], behind: ['authorized', 'verified'] },
-    bound: { consistent: ['verified'], behind: ['submitted', 'unknown'] },
+    bound: { consistent: ['verified'], behind: ['reverted', 'submitted', 'unknown'] },
     released: { consistent: ['reverted', 'cancelled'], behind: ['submitted', 'unknown', 'authorized', 'reviewed'] },
     'manual-review': { consistent: [], behind: [] },
   };
@@ -855,6 +869,20 @@ describe('compareWithRecord', () => {
       const want = table[phase].consistent.includes(state) ? 'consistent' : table[phase].behind.includes(state) ? 'record-behind' : 'manual-review';
       expect(compareWithRecord(e(phase), state), `${phase} vs ${state}`).toBe(want);
     }
+  });
+
+  it.each([
+    ['abandoned', null],
+    ['tombstone', 'a1'.repeat(16)],
+  ])('a released entry without a tx (%s) is consistent only with cancelled, behind authorized and reviewed, manual-review otherwise (MM-08)', (_n, attempt) => {
+    const rel: RegistryEntryV1 = { ...e('released'), txHash: null, attempt };
+    const behind: P13State[] = ['authorized', 'reviewed'];
+    for (const state of P13_STATES) {
+      const want = state === 'cancelled' ? 'consistent' : behind.includes(state) ? 'record-behind' : 'manual-review';
+      expect(compareWithRecord(rel, state), `released without tx vs ${state}`).toBe(want);
+    }
+    // a record at reverted always carries a tx: that pair proves a broadcast the registry never recorded
+    for (const state of ['reverted', 'submitted', 'unknown', 'verified', 'prepared'] as const) expect(compareWithRecord(rel, state)).toBe('manual-review');
   });
 
   it('a cancelled signing attempt (released, no tx, attempt kept) against an authorized record is record-behind (OD-5)', () => {
@@ -869,7 +897,8 @@ describe('compareWithRecord', () => {
     expect(compareWithRecord(e('bound'), 'verified')).toBe('consistent');
     // verified -> submitted is a lifecycle edge (reorg): the record may still say verified while the entry is back to submitted.
     expect(compareWithRecord(e('submitted'), 'verified')).toBe('record-behind');
-    expect(compareWithRecord(e('bound'), 'reverted')).toBe('manual-review');
+    // released -> bound (a reverted tx re-included): the record still says reverted until it writes submitted, then verified.
+    expect(compareWithRecord(e('bound'), 'reverted')).toBe('record-behind');
     expect(compareWithRecord(e('released'), 'verified')).toBe('manual-review');
     expect(compareWithRecord(e('locked'), 'prepared')).toBe('manual-review');
     expect(compareWithRecord(e('manual-review'), 'verified')).toBe('manual-review');

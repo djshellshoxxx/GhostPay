@@ -18,14 +18,15 @@ const KEY = `p13-settle:${NS}/registry`;
 const SCHEMA = 'ghostpay.p13.settlement-registry/v1';
 const AAD = new TextEncoder().encode(`${SCHEMA}|${KEY}`);
 const id = (n: number): string => n.toString(16).padStart(32, '0');
-const dig = (n: number, tag = 'a'): string => `sha256:${n.toString(16).padStart(63, '0')}${tag}`;
+const dig = (n: number, tag = 'a'): string => `keccak256:${n.toString(16).padStart(63, '0')}${tag}`;
+const sdig = (n: number, tag = 'b'): string => `sha256:${n.toString(16).padStart(63, '0')}${tag}`;
 const R1 = id(1);
 const R2 = id(2);
 const R3 = id(3);
 const INV1 = dig(1);
 const INV2 = dig(2);
-const STM1 = dig(0xb1, 'b');
-const STM2 = dig(0xb2, 'b');
+const STM1 = sdig(0xb1);
+const STM2 = sdig(0xb2);
 const TX1 = `0x${'11'.repeat(32)}`;
 const TX2 = `0x${'22'.repeat(32)}`;
 const CHAIN = 11155111;
@@ -331,7 +332,7 @@ describe('R1-SEC-06: capacity and prune', () => {
     const hasTx = phase !== 'locked' && phase !== 'signing' && phase !== 'cancelled';
     return {
       recordId: n.toString(16).padStart(32, '0'),
-      invoiceDigest: `sha256:${n.toString(16).padStart(64, '0')}`,
+      invoiceDigest: `keccak256:${n.toString(16).padStart(64, '0')}`,
       statementDigest: `sha256:${F('f', 64)}`,
       // `cancelled` stands for a released entry holding the cancelled signing attempt
       phase: (phase === 'cancelled' ? 'released' : phase) as RegistryEntryV1['phase'],
@@ -362,7 +363,7 @@ describe('R1-SEC-06: capacity and prune', () => {
     const perEntry = canonicalize(maximal('bound', 1)).length + 1; // plus its separating comma
     expect(sealed.length + 100 * perEntry).toBeLessThanOrEqual(LIMITS.registrySealedBytes);
     // measured values the LIMITS note refers to
-    expect([perEntry, sealed.length]).toEqual([460, 942_198]);
+    expect([perEntry, sealed.length]).toEqual([463, 948_342]);
   });
 
   it('every transition succeeds on the last entries of a registry filled to the entry cap with largest entries', async () => {
@@ -372,8 +373,8 @@ describe('R1-SEC-06: capacity and prune', () => {
     // the two last entries sort last (largest record ids) and start `locked`
     const lastId = 'ffffffffffffffffffffffffffffffff';
     const cancelId = 'fffffffffffffffffffffffffffffffe';
-    const last = { ...maximal('locked', 0), recordId: lastId, invoiceDigest: `sha256:${F('0', 64)}` };
-    const second = { ...maximal('locked', 0), recordId: cancelId, invoiceDigest: `sha256:${F('1', 64)}` };
+    const last = { ...maximal('locked', 0), recordId: lastId, invoiceDigest: `keccak256:${F('0', 64)}` };
+    const second = { ...maximal('locked', 0), recordId: cancelId, invoiceDigest: `keccak256:${F('1', 64)}` };
     await plant(s, doc([...filler, second, last].map((e) => ({ ...e })), GEN));
     const reg = other(s);
     const check = async (label: string, op: () => Promise<unknown>): Promise<void> => {
@@ -394,7 +395,7 @@ describe('R1-SEC-06: capacity and prune', () => {
     await check('abandon', () => reg.abandon(lastId));
     expect((await reg.list()).length).toBe(LIMITS.registryEntries);
     await check('prune', () => reg.prune([lastId]));
-    await check('reserve', () => reg.reserve(lastId, `sha256:${F('0', 64)}`, STM1, MAXCHAIN));
+    await check('reserve', () => reg.reserve(lastId, `keccak256:${F('0', 64)}`, STM1, MAXCHAIN));
     await check('markSigning', () => reg.markSigning(lastId, AT2));
     await check('markSubmitted', () => reg.markSubmitted(lastId, T));
     await check('bindEvidence', () => reg.bindEvidence(lastId, MAXCHAIN, T, ek(MAXCHAIN, T)));
