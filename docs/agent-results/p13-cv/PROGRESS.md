@@ -13,6 +13,10 @@ Claim: [ACTIVE_WORK.md](../../ai/ACTIVE_WORK.md) entry "GP-P13-CV". P13 stays do
 | M1 correctness / oracle reviewer | `claude-opus-5-5` (workflow `wf_de19153d-f19`) | did not author the spec or oracle; read-only |
 | M2 implementers W-A, W-B, W-C2 | `sonnet` alias, effort high (workflows `wf_5d2a1e7a-06f`, `wf_e420cabc-ed3`) | one worktree each (`/home/user/wt-p13cv/{A,B,C}`), disjoint owned files, local branches only |
 | M2 implementer W-C1, independent tester W-D | `sonnet` alias, effort high (workflow `wf_54dcabdd-07a`) | W-D tests against the spec, did not write the code |
+| M3 testers W-Q1 (mutation matrix, stress), W-Q2 (Chromium QA) | `sonnet` alias | wrote tests only; harness under `docs/agent-results/p13-cv/tools/browser-qa/` |
+| M3 independent review R1 (security, 15 lenses) | `fable` alias (workflow `wf_4794aae6-8ad`, 41 agents incl. verifiers) | did not author the code; read-only |
+| M3 independent review R2 (spec conformance, test quality) | `claude-opus-5-5` (same workflow) | did not author the code; read-only |
+| M3 fix rounds W-E, W-S, W-R (round 1), W-E2, W-S2, W-R2 (round 2) | `sonnet` alias implementers; `fable` alias per-fix reviewers (workflows `wf_2636814f-b25`, `wf_a8db86c8-d12`) | one worktree each, disjoint owned files; coordinator integrates |
 
 Context7: unavailable in this session (the MCP server requires authorization). Library facts are taken from the
 installed packages pinned in `package-lock.json`, with file:line citations.
@@ -92,3 +96,31 @@ decode-time invoice uniqueness check but still block new reservations (spec s6 u
 `verifyInputAttestation` refuses any unpinned or repeated recovered signer (stricter than counting); high-s variants
 recover a different address under viem/noble, and the parser refuses them first. Open for M3: `lockPayerStatement`
 draws randomness before address/handle validation (no output retained on failure).
+
+M2 round 2: evidence composition W-C1 `51a7fa238`; independent vectors and property/fuzz suites W-D `bb2d558e8`;
+own-data decoders `d6a81999a`; validate-before-rng `9172d8c9c` (closes the M2 open item).
+
+## M3 audit, fuzz, stress and QA
+
+Seeds (all fixed in source): fee terms `130201..130223`; statement `130301..130325`; input proof `130401..130403`;
+registry model fuzz `0x130c01..03` (3 x 2000 ops); stress `0x13c0de01..03`; mutation matrix `0x5ea1`; registry unit
+`0x1313`. Bounded stress: 2048-entry registry fill (worst-case sealed document 942,198 bytes < 1 MiB), oversize
+inputs at every bound +1.
+
+| Run | Result |
+|---|---|
+| W-Q1 mutation matrix + stress (`b5aee5038`) | every bound field of statement, expectation, pins, calldata, proof, receipt and logs mutated end to end: each refused or downgraded; CI green at `b5aee5038` |
+| W-Q2 Chromium 158.0.8127.88 QA (`87683fd0b`, rerun `b30510f2b`, `2da707d64`) | 7 fixtures classified as expected; sealed registry reload with zero plaintext leak hits; two-tab CAS race 25/25 one winner, loser `P13_RECORD_CONFLICT`; 200 sequences mean 19.26 ms, p95 38.9 ms; zero foreign network requests ([result](browser-qa-result.json)) |
+| R1 security review (fable) | 15 findings SEC-01..15 (ranked; verifier-confirmed); SEC-09, SEC-14 doc-only |
+| R2 conformance/test-quality review (opus) | TQ-1..7 non-decisive tests, SC-1..3 spec drift, CV-GAP, CV-13 |
+| Fix round 1 (`617500029`, `ae4ea3454`, `1413d44c3`, `7ec5f6e8b`, `125e64cd8`, `7f4ad3eab`, `f37a705f3`, `f44001915`, `9edbd7069`) | intrinsic brand-checked `SecretAmount` reads; amounts snapshot once; judge reason whitelist; calldata before `reverted`; fee gate at lock/decode; pin distinctness and mock-only-on-31337; lock-time proof parse; pairwise-distinct draws; registry `signing` phase with attempt nonce, tx-bound release, evidence-key check, 2048 cap, prune, rollback descent; intrinsic byte length/copy helper |
+| Spec (`da6207f39`, `51033dcda`) | sections 1, 2, 3, 5, 7, 9 aligned; section 6 after round 2 |
+
+Fix round 2 (running): rollback false alarm after abandon+prune, late `markSubmitted` with a lost tx hash, prune
+retry idempotency, `compareWithRecord(submitted, verified)`, crash-recovery test isolation, `LIMITS` JSDoc, byte
+helper adoption in registry/evidence/statement, decisive seller `pinsDigest` test, shared evidence test builder,
+all draws non-zero.
+
+Reported outside this mission's scope (P13 core owner): `strict.ts` `exactRecord` uses `key in out`, which consults
+the prototype chain; settlement decoders do not depend on it (own-data `ownRecord`).
+
