@@ -1,3 +1,20 @@
+# C12 — Sweep, withdrawal and interrupted-funds rescue — 2026-12-08
+
+Worker: Antigravity autonomous completion. Branch `feat/c12-sweep-safety-journal-fees`; base `b40f2eca49318539a3c118d5a5bc797d7bd08f25` (`origin/main`).
+Owned paths:
+- `apps/web/src/lib/sweepAttemptJournal.ts`
+- `apps/web/src/lib/opStackFee.ts`
+- `apps/web/src/lib/destinationWalletScope.ts`
+- `apps/web/src/lib/c12.sweepSafety.test.ts`
+- `apps/web/src/lib/c12.sweepSafety.fuzz.nocov.test.ts`
+- `apps/web/e2e/c12-sweep-safety.spec.ts`
+- `docs/handoffs/C12_SWEEP_SAFETY_20261208.md`, `docs/handoffs/c12-evidence/summary.json`, and this entry.
+Explicitly untouched (active worker & stop-work boundaries): `apps/web/src/lib/{sweep,pay,txGuard,relayerClient,wallet}.ts`, `apps/web/src/views/Sweep.tsx`, `apps/web/src/state.tsx`, `apps/web/e2e/{sweep.spec.ts,sweep-network.ts}`, `apps/web/locales/*.json`, `apps/web/src/i18n/securityKeys.ts`, `packages/chain-adapters/*`, `packages/tx-review/*`, `packages/address-safety/*`, `packages/contracts/*`, stopped/archived features (`F01/F02/F04/F08/F09/F11/F12/F13/F14/P07`), integration lock (`automation/ghostpay-integration-lock` gen 81).
+Context7 limitation: Context7 MCP is unavailable in this VM; `vitest@5.0.5`, `fast-check@4.10.2`, `@playwright/test@1.64.1`, `viem@2.57.13`, and Web Storage / EIP-1193 APIs verified against lockfile-pinned `node_modules` and workspace sources.
+Acceptance: red-to-green regressions for `sweepAttemptJournal.ts`, `opStackFee.ts`, and `destinationWalletScope.ts`, affected 14-file unit/component suite & V8 coverage, `typecheck`/`lint`/`full`/`lean` builds + `ci:scan-secrets`/`ci:check-tx-origin`, 110k-case seeded `nocov` fuzz suite (`2026120840`–`45`), real Chrome Playwright QA (`full` & `lean`), independent read-only AI audit, and handoff without merging to `main`.
+
+---
+
 # Isolated review branch for privacy acceptance tests — 2026-12-05 Pacific
 
 Worker: ChatGPT root. Review branch `test/privacy-acceptance-p12-20261205`; exact parent `9cf9b3d2eecb54f983c22a8d7dd533f03d9daaa3`. This branch preserves the existing candidate and its owner. Owned paths remain the recorded additive test/runner and narrowly reproduced repair scopes below; additionally own docs/handoffs/P12_PRIVACY_ACCEPTANCE_20261205.md and docs/handoffs/privacy-security-20261205/p12-verification.json (renamed from PRIVACY_SECURITY_TESTS_20261205.md and verification.json when #831 merged main, whose FHE handoff keeps those names). Acceptance: retain actual red/green and bounded local stress evidence, build/typecheck/lint checks, unchanged release/dormancy gates and explicit blocked completion statuses. Review submission is authorized by the user's request to create these tests; no main merge, deployment, integration-lease takeover or modification of the parent branch. The unexecuted fresh-proof expansion draft is preserved outside active test discovery and excluded from passing totals.
