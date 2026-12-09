@@ -44,7 +44,7 @@ function deferred<T>() {
 beforeEach(() => {
   clearSession();
   window.localStorage.clear();
-  window.localStorage.clear();
+  window.sessionStorage.clear();
   resetSweepAttemptsForTests();
   setKeyVaultStoreForTests(new MemoryKeyVaultStore());
 });

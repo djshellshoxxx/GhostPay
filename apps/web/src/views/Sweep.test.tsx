@@ -26,7 +26,7 @@ beforeEach(() => {
   vaultStore = new MemoryKeyVaultStore();
   setKeyVaultStoreForTests(vaultStore);
   window.localStorage.clear();
-  window.localStorage.clear();
+  window.sessionStorage.clear();
   appState.resetSweepAttemptsForTests();
   window.history.replaceState(null, '', '/');
 });
