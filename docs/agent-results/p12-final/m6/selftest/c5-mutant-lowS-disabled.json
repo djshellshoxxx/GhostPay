@@ -1,0 +1,92 @@
+{
+  "campaign": "c5-sd-envelope",
+  "seed": 20261209,
+  "runs_executed": 1923,
+  "failures": 29,
+  "duration_ms": 1233,
+  "invariant_list": [
+    "I1 parseEnvelope/verify never throw: every outcome is a typed result {status,reason}; issuer-side APIs throw only SelectiveDisclosureError",
+    "I2 verify never returns valid for a mutated artifact: valid only if the text is byte-identical to the original canonical envelope",
+    "I3 unsupported versions / unknown statements / method mismatch are rejected (never ok, never valid)",
+    "I4 parseEnvelope accepts only canonical text (accepted => canonicalize(parse(text)) === text) and fixed statement/version/method triple",
+    "I5 high-s / flipped-v signature twins in S1/S2/S3 artifacts are never valid",
+    "I6 registry: for one (namespace,address) a key is never both issued and export-reserved (never `recorded` for both kinds), across two instances, reloads, faults, lost acks and lying stores",
+    "I7 registry: a granted mark is persisted exactly as that kind; refusals only when the opposite kind is persisted; stored values are only the two v1 labels",
+    "I8 createStealthReceipt vs reserveStealthKeyExport racing on a durable registry: at most one of them succeeds per address"
+  ],
+  "node_version": "v22.23.5",
+  "runs_requested": 500,
+  "time_budget_ms": 540000,
+  "stopped_by_time_budget": false,
+  "counters": {
+    "baseline-valid": 4,
+    "parse": 500,
+    "parse-accept": 349,
+    "parse-reject:MALFORMED": 55,
+    "parse-reject:UNSUPPORTED_VERSION": 12,
+    "parse-reject:NON_CANONICAL": 12,
+    "parse-reject:ENVELOPE_SCHEMA": 44,
+    "parse-reject:UNKNOWN_STATEMENT": 6,
+    "parse-reject:METHOD_MISMATCH": 15,
+    "parse-reject:TOO_LARGE": 7,
+    "verify": 800,
+    "verify-status:invalid": 647,
+    "verify-status:unsupported": 54,
+    "verify-status:valid": 99,
+    "verify-cross-statement": 8,
+    "issuer-bad-input": 600,
+    "receipt-ok": 4,
+    "present-ok": 1,
+    "registry-sequence": 10,
+    "registry-ops": 77,
+    "receipt-vs-export-race": 5,
+    "race:receipt": 2,
+    "race:neither": 1,
+    "race:export": 2
+  },
+  "failure_counts": {
+    "I5": 29
+  },
+  "failure_samples": [
+    {
+      "invariant": "I5",
+      "case": 57,
+      "detail": "mutated artifact verified valid (twin+canon)",
+      "input": "{\"body\":{\"address\":\"0x2c7536e3605d9c16a7a3d7b1898e529396a65c23\",\"context\":{\"audience\":\"verifier.example\",\"challenge\":\"0xabababababababababababababababababababababababababababababababab\",\"expiresAt\":1800000600,\"issuedAt\":1799999990},\"signature\":\"0xa6d299a8907d08bf1032f3e59cd53c5682df689152f5e7d4e8554efef4101ccfdb0e9737b058326c6172e784f5e369ad123fd879da2a75adcfb7c0176b745bbc1c\"},\"method\":\"signature\""
+    },
+    {
+      "invariant": "I5",
+      "case": 111,
+      "detail": "mutated artifact verified valid (twin+canon)",
+      "input": "{\"body\":{\"address\":\"0x2c7536e3605d9c16a7a3d7b1898e529396a65c23\",\"context\":{\"audience\":\"verifier.example\",\"challenge\":\"0xabababababababababababababababababababababababababababababababab\",\"expiresAt\":1800000600,\"issuedAt\":1799999990},\"signature\":\"0xa6d299a8907d08bf1032f3e59cd53c5682df689152f5e7d4e8554efef4101ccfdb0e9737b058326c6172e784f5e369ad123fd879da2a75adcfb7c0176b745bbc1c\"},\"method\":\"signature\""
+    },
+    {
+      "invariant": "I5",
+      "case": 148,
+      "detail": "mutated artifact verified valid (twin+canon)",
+      "input": "{\"body\":{\"context\":{\"audience\":\"verifier.example\",\"challenge\":\"0xabababababababababababababababababababababababababababababababab\",\"expiresAt\":1800000600,\"issuedAt\":1799999990},\"dleq\":{\"c\":\"0x259a14baace7e6b4dcfd073ce23b7f7cae765813d2bafe459424a3d207faa9a1\",\"s\":\"0xd2a2e12e4fdc9fc775786d2ddcaaff64f710918276f78af3dce580179852f57d\"},\"facts\":{\"chainId\":11155111,\"ephemeralPublicKey\":\"0x03859a9c5ac9be8e"
+    },
+    {
+      "invariant": "I5",
+      "case": 236,
+      "detail": "mutated artifact verified valid (twin+canon)",
+      "input": "{\"body\":{\"context\":{\"audience\":\"verifier.example\",\"challenge\":\"0xabababababababababababababababababababababababababababababababab\",\"expiresAt\":1800000600,\"issuedAt\":1799999990},\"dleq\":{\"c\":\"0x259a14baace7e6b4dcfd073ce23b7f7cae765813d2bafe459424a3d207faa9a1\",\"s\":\"0xd2a2e12e4fdc9fc775786d2ddcaaff64f710918276f78af3dce580179852f57d\"},\"facts\":{\"chainId\":11155111,\"ephemeralPublicKey\":\"0x03859a9c5ac9be8e"
+    },
+    {
+      "invariant": "I5",
+      "case": 246,
+      "detail": "mutated artifact verified valid (twin)",
+      "input": "{\"body\":{\"context\":{\"audience\":\"verifier.example\",\"challenge\":\"0xabababababababababababababababababababababababababababababababab\",\"expiresAt\":1800000600,\"issuedAt\":1799999990},\"dleq\":{\"c\":\"0x259a14baace7e6b4dcfd073ce23b7f7cae765813d2bafe459424a3d207faa9a1\",\"s\":\"0xd2a2e12e4fdc9fc775786d2ddcaaff64f710918276f78af3dce580179852f57d\"},\"facts\":{\"chainId\":11155111,\"ephemeralPublicKey\":\"0x03859a9c5ac9be8e"
+    }
+  ],
+  "sd_dist": "/tmp/claude-0/s/751228320348/scratchpad/mutants/sd/dist",
+  "verify_cases": 800,
+  "registry_sequences_requested": 10,
+  "registry_ops": 77,
+  "fixtures": [
+    "ghostpay.sd.stealth-receipt",
+    "ghostpay.sd.invoice-fields",
+    "ghostpay.sd.key-possession",
+    "s2-memo"
+  ]
+}

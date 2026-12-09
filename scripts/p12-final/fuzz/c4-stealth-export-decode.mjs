@@ -17,7 +17,7 @@ const INVARIANTS = [
   'I6 PortableVaultError payloads are fixed diagnostics: the translation holds only an error.* key and short values, never an echo of the input text',
 ];
 
-const dist = await importDist(distPath('packages/ux-vault/dist/portable.js'));
+const dist = await importDist(process.env.P12F_VAULT_DIST ?? distPath('packages/ux-vault/dist/portable.js'));
 const api = dist.createStealthExportApi();
 const { PortableVaultError } = dist;
 const V = JSON.parse(readFileSync(`${REPO_ROOT}/test-vectors/stealth-export.json`, 'utf8'));

@@ -20,7 +20,7 @@ const INVARIANTS = [
 ];
 
 const N = secp256k1.Point.CURVE().n;
-const mod = await importDist(distPath('packages/invoice-schema/dist/index.js'));
+const mod = await importDist(process.env.P12F_INVOICE_DIST ?? distPath('packages/invoice-schema/dist/index.js'));
 const { signReceipt, verifyReceipt, parseVerifiedReceipt, receiptJson, bindReceiptToInvoice, SignedReceiptError, InvoiceError, MAX_RECEIPT_JSON_BYTES, parseStrictJson, canonicalize, signerPublicKeyHex } = mod;
 
 const typed = (e) => e instanceof SignedReceiptError || e instanceof InvoiceError;
