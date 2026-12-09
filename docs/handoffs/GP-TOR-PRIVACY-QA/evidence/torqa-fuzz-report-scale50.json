@@ -1,0 +1,657 @@
+{
+  "runId": "ppid-3177",
+  "scale": 50,
+  "baseSeed": 20261209,
+  "executed": [
+    {
+      "area": "scanGuard",
+      "property": "guard-sequences",
+      "campaign": "consent",
+      "numRuns": 12000,
+      "seed": 20261229,
+      "unauthorizedInnerCalls": 0,
+      "pendingAtEnd": 0
+    },
+    {
+      "area": "scanGuard",
+      "property": "guard-scheduler",
+      "campaign": "consent",
+      "numRuns": 5000,
+      "seed": 20261230,
+      "calls": 19460,
+      "callsStartedAfterRevoke": 9879
+    },
+    {
+      "area": "lockStress",
+      "property": "stress-sequence",
+      "campaign": "stress-ops",
+      "numRuns": 10000,
+      "seed": 20261409,
+      "ops": 10000
+    },
+    {
+      "area": "scanPrivacy",
+      "property": "url-validators",
+      "campaign": "config",
+      "numRuns": 10000,
+      "seed": 20261210
+    },
+    {
+      "area": "scanPrivacy",
+      "property": "validateRpcUrl+onion",
+      "campaign": "config",
+      "numRuns": 5000,
+      "seed": 20261211
+    },
+    {
+      "area": "scanPrivacy",
+      "property": "url-near-valid/direct",
+      "campaign": "config",
+      "numRuns": 15000,
+      "seed": 20261239
+    },
+    {
+      "area": "session",
+      "property": "session-sequences",
+      "campaign": "storage-session",
+      "numRuns": 10000,
+      "seed": 20261309
+    },
+    {
+      "area": "metadataRetention",
+      "property": "readRetentionDelay",
+      "campaign": "config",
+      "numRuns": 5000,
+      "seed": 20261269
+    },
+    {
+      "area": "scanPrivacy",
+      "property": "url-near-valid/tor-browser",
+      "campaign": "config",
+      "numRuns": 15000,
+      "seed": 20261240
+    },
+    {
+      "area": "metadataRetention",
+      "property": "write-quota+flood",
+      "campaign": "storage-session",
+      "numRuns": 5000,
+      "seed": 20261270
+    },
+    {
+      "area": "scanPrivacy",
+      "property": "url-near-valid/local-proxy",
+      "campaign": "config",
+      "numRuns": 15000,
+      "seed": 20261241
+    },
+    {
+      "area": "scanPrivacy",
+      "property": "validateOnionUrl-valid-hosts",
+      "campaign": "config",
+      "numRuns": 20000,
+      "seed": 20261249
+    },
+    {
+      "area": "scanPrivacy.storage",
+      "property": "two-tab-storage",
+      "campaign": "storage-session",
+      "numRuns": 10000,
+      "seed": 20261299,
+      "storageReads": 756109
+    },
+    {
+      "area": "scanPrivacy",
+      "property": "sanitize-idempotent",
+      "campaign": "config",
+      "numRuns": 10000,
+      "seed": 20261212
+    },
+    {
+      "area": "scanGuard",
+      "property": "network-faults",
+      "campaign": "network-fault",
+      "numRuns": 10000,
+      "seed": 20261231,
+      "sequences": 10000,
+      "sendsAfterRevocation": 0
+    },
+    {
+      "area": "scanPrivacy",
+      "property": "load-fail-closed+plan",
+      "campaign": "config",
+      "numRuns": 10000,
+      "seed": 20261213
+    },
+    {
+      "area": "clipboardPrivacy",
+      "property": "clipboard-cleanup",
+      "campaign": "consent",
+      "numRuns": 3000,
+      "seed": 20261289
+    },
+    {
+      "area": "scanPrivacy",
+      "property": "planScan-oracle",
+      "campaign": "config",
+      "numRuns": 15000,
+      "seed": 20261214,
+      "planKinds": 59
+    },
+    {
+      "area": "scanPrivacy",
+      "property": "planScan-structured",
+      "campaign": "config",
+      "numRuns": 5000,
+      "seed": 20261218
+    },
+    {
+      "area": "downloadNames",
+      "property": "neutralDownloadName",
+      "campaign": "config",
+      "numRuns": 10000,
+      "seed": 20261279
+    },
+    {
+      "area": "scanPrivacy",
+      "property": "save-load-roundtrip",
+      "campaign": "config",
+      "numRuns": 5000,
+      "seed": 20261215
+    },
+    {
+      "area": "walletDisclosure",
+      "property": "requireApproval",
+      "campaign": "config",
+      "numRuns": 3000,
+      "seed": 20261249
+    },
+    {
+      "area": "walletDisclosure",
+      "property": "requireApproval-hostile-accessors",
+      "campaign": "config",
+      "numRuns": 1,
+      "seed": 20261252
+    },
+    {
+      "area": "walletDisclosure",
+      "property": "requireApproval-expiry",
+      "campaign": "config",
+      "numRuns": 1500,
+      "seed": 20261250
+    },
+    {
+      "area": "walletDisclosure",
+      "property": "controller-expiry",
+      "campaign": "consent",
+      "numRuns": 1500,
+      "seed": 20261251
+    },
+    {
+      "area": "wallet.discoverWallets",
+      "property": "discover-hostile",
+      "campaign": "config",
+      "numRuns": 2000,
+      "seed": 20261259,
+      "announcementsDelivered": 559178,
+      "providerRequestCalls": 0,
+      "maxRetained": 32
+    },
+    {
+      "area": "scanPrivacy",
+      "property": "oversize-url",
+      "campaign": "config",
+      "numRuns": 1000,
+      "seed": 20261216
+    },
+    {
+      "area": "scanPrivacy",
+      "property": "oversize-storage",
+      "campaign": "config",
+      "numRuns": 1000,
+      "seed": 20261217
+    }
+  ],
+  "propertyTotals": {
+    "scanGuard/guard-sequences": {
+      "numRuns": 12000,
+      "campaign": "consent"
+    },
+    "scanGuard/guard-scheduler": {
+      "numRuns": 5000,
+      "campaign": "consent"
+    },
+    "lockStress/stress-sequence": {
+      "numRuns": 10000,
+      "campaign": "stress-ops"
+    },
+    "scanPrivacy/url-validators": {
+      "numRuns": 10000,
+      "campaign": "config"
+    },
+    "scanPrivacy/validateRpcUrl+onion": {
+      "numRuns": 5000,
+      "campaign": "config"
+    },
+    "scanPrivacy/url-near-valid/direct": {
+      "numRuns": 15000,
+      "campaign": "config"
+    },
+    "session/session-sequences": {
+      "numRuns": 10000,
+      "campaign": "storage-session"
+    },
+    "metadataRetention/readRetentionDelay": {
+      "numRuns": 5000,
+      "campaign": "config"
+    },
+    "scanPrivacy/url-near-valid/tor-browser": {
+      "numRuns": 15000,
+      "campaign": "config"
+    },
+    "metadataRetention/write-quota+flood": {
+      "numRuns": 5000,
+      "campaign": "storage-session"
+    },
+    "scanPrivacy/url-near-valid/local-proxy": {
+      "numRuns": 15000,
+      "campaign": "config"
+    },
+    "scanPrivacy/validateOnionUrl-valid-hosts": {
+      "numRuns": 20000,
+      "campaign": "config"
+    },
+    "scanPrivacy.storage/two-tab-storage": {
+      "numRuns": 10000,
+      "campaign": "storage-session"
+    },
+    "scanPrivacy/sanitize-idempotent": {
+      "numRuns": 10000,
+      "campaign": "config"
+    },
+    "scanGuard/network-faults": {
+      "numRuns": 10000,
+      "campaign": "network-fault"
+    },
+    "scanPrivacy/load-fail-closed+plan": {
+      "numRuns": 10000,
+      "campaign": "config"
+    },
+    "clipboardPrivacy/clipboard-cleanup": {
+      "numRuns": 3000,
+      "campaign": "consent"
+    },
+    "scanPrivacy/planScan-oracle": {
+      "numRuns": 15000,
+      "campaign": "config"
+    },
+    "scanPrivacy/planScan-structured": {
+      "numRuns": 5000,
+      "campaign": "config"
+    },
+    "downloadNames/neutralDownloadName": {
+      "numRuns": 10000,
+      "campaign": "config"
+    },
+    "scanPrivacy/save-load-roundtrip": {
+      "numRuns": 5000,
+      "campaign": "config"
+    },
+    "walletDisclosure/requireApproval": {
+      "numRuns": 3000,
+      "campaign": "config"
+    },
+    "walletDisclosure/requireApproval-hostile-accessors": {
+      "numRuns": 1,
+      "campaign": "config"
+    },
+    "walletDisclosure/requireApproval-expiry": {
+      "numRuns": 1500,
+      "campaign": "config"
+    },
+    "walletDisclosure/controller-expiry": {
+      "numRuns": 1500,
+      "campaign": "consent"
+    },
+    "wallet.discoverWallets/discover-hostile": {
+      "numRuns": 2000,
+      "campaign": "config"
+    },
+    "scanPrivacy/oversize-url": {
+      "numRuns": 1000,
+      "campaign": "config"
+    },
+    "scanPrivacy/oversize-storage": {
+      "numRuns": 1000,
+      "campaign": "config"
+    }
+  },
+  "acceptance": {
+    "scanPrivacy/url-near-valid/checkIndexerUrl/direct": {
+      "accepted": 7408,
+      "total": 15000,
+      "ratio": 0.4938666666666667
+    },
+    "scanPrivacy/url-near-valid/checkIndexerUrl/local-proxy": {
+      "accepted": 6657,
+      "total": 15000,
+      "ratio": 0.4438
+    },
+    "scanPrivacy/url-near-valid/checkIndexerUrl/tor-browser": {
+      "accepted": 7347,
+      "total": 15000,
+      "ratio": 0.4898
+    },
+    "scanPrivacy/url-near-valid/checkScanEndpoint/direct": {
+      "accepted": 8307,
+      "total": 15000,
+      "ratio": 0.5538
+    },
+    "scanPrivacy/url-near-valid/checkScanEndpoint/local-proxy": {
+      "accepted": 7274,
+      "total": 15000,
+      "ratio": 0.4849333333333333
+    },
+    "scanPrivacy/url-near-valid/checkScanEndpoint/tor-browser": {
+      "accepted": 8271,
+      "total": 15000,
+      "ratio": 0.5514
+    },
+    "scanPrivacy/url-near-valid/validateRpcUrl/allowLocal/direct": {
+      "accepted": 8267,
+      "total": 15000,
+      "ratio": 0.5511333333333334
+    },
+    "scanPrivacy/url-near-valid/validateRpcUrl/allowLocal/local-proxy": {
+      "accepted": 8088,
+      "total": 15000,
+      "ratio": 0.5392
+    },
+    "scanPrivacy/url-near-valid/validateRpcUrl/allowLocal/tor-browser": {
+      "accepted": 8231,
+      "total": 15000,
+      "ratio": 0.5487333333333333
+    },
+    "scanPrivacy/url-near-valid/validateRpcUrl/strict/direct": {
+      "accepted": 8267,
+      "total": 15000,
+      "ratio": 0.5511333333333334
+    },
+    "scanPrivacy/url-near-valid/validateRpcUrl/strict/local-proxy": {
+      "accepted": 2868,
+      "total": 15000,
+      "ratio": 0.1912
+    },
+    "scanPrivacy/url-near-valid/validateRpcUrl/strict/tor-browser": {
+      "accepted": 8231,
+      "total": 15000,
+      "ratio": 0.5487333333333333
+    },
+    "scanPrivacy/validateOnionUrl/validateOnionUrl": {
+      "accepted": 7383,
+      "total": 20000,
+      "ratio": 0.36915
+    }
+  },
+  "guardScheduler": {
+    "calls": 19460,
+    "startedAfterRevoke": 9879,
+    "answersAfterRevoke": 1953,
+    "innerAfterRevoke": 0,
+    "leaks": 0,
+    "routeRefusals": 11832,
+    "cases": 5000,
+    "shareStartedAfterRevoke": 0.5076567317574512
+  },
+  "stress": {
+    "ops": 10000,
+    "ms": 688.2024309999999,
+    "heapDeltaBytes": 872888,
+    "heapAtQuarter": [
+      842456,
+      971960,
+      893152,
+      944872
+    ],
+    "seed": 20261409,
+    "innerCalls": 1988,
+    "unauthorizedInnerCalls": 0,
+    "fulfilledAfterRevoke": 0,
+    "staleGuardsAuthorized": 0,
+    "storageMismatches": 0,
+    "sessionMismatches": 0,
+    "pendingPromisesAtEnd": 0,
+    "settled": 1988,
+    "maxInFlight": 49,
+    "byKind": {
+      "tab-save": 1188,
+      "run-guard": 767,
+      "call": 1988,
+      "generate": 273,
+      "answer": 2162,
+      "suspend": 1086,
+      "clear": 291,
+      "repeat-suspend": 415,
+      "revoke-and-relock": 411,
+      "capture": 430,
+      "tab-load": 989
+    },
+    "staleCalls": 411,
+    "staleAnswered": 0,
+    "scale": 50,
+    "nodeVersion": "v22.23.5",
+    "rssBytes": 134447104
+  },
+  "stressHeapCheckpoints": {
+    "ops": 10000,
+    "heapBytesAtQuarter": [
+      842456,
+      971960,
+      893152,
+      944872
+    ],
+    "noiseAllowanceBytes": 4194304,
+    "bytesPerOpAllowance": 64,
+    "secondHalfGrowthBytes": -27088
+  },
+  "urlNearValidAcceptedMutations": {
+    "checkScanEndpoint/direct": [
+      "bad-port",
+      "empty-host",
+      "fragment",
+      "idn",
+      "ipv6",
+      "none",
+      "other-host",
+      "path-dots",
+      "percent",
+      "query",
+      "scheme",
+      "trailing-dot",
+      "upper-scheme",
+      "userinfo",
+      "whitespace"
+    ],
+    "checkIndexerUrl/direct": [
+      "bad-port",
+      "empty-host",
+      "fragment",
+      "idn",
+      "ipv6",
+      "none",
+      "other-host",
+      "path-dots",
+      "percent",
+      "query",
+      "trailing-dot",
+      "upper-scheme",
+      "userinfo",
+      "whitespace"
+    ],
+    "checkScanEndpoint/tor-browser": [
+      "bad-port",
+      "empty-host",
+      "fragment",
+      "idn",
+      "ipv6",
+      "none",
+      "other-host",
+      "path-dots",
+      "percent",
+      "query",
+      "scheme",
+      "trailing-dot",
+      "upper-scheme",
+      "userinfo",
+      "whitespace"
+    ],
+    "checkIndexerUrl/tor-browser": [
+      "bad-port",
+      "empty-host",
+      "fragment",
+      "idn",
+      "ipv6",
+      "none",
+      "other-host",
+      "path-dots",
+      "percent",
+      "query",
+      "trailing-dot",
+      "upper-scheme",
+      "userinfo",
+      "whitespace"
+    ],
+    "checkScanEndpoint/local-proxy": [
+      "bad-port",
+      "fragment",
+      "ipv6",
+      "none",
+      "other-host",
+      "path-dots",
+      "percent",
+      "query",
+      "scheme",
+      "trailing-dot",
+      "upper-scheme",
+      "userinfo",
+      "whitespace"
+    ],
+    "checkIndexerUrl/local-proxy": [
+      "bad-port",
+      "fragment",
+      "ipv6",
+      "none",
+      "other-host",
+      "path-dots",
+      "percent",
+      "query",
+      "scheme",
+      "trailing-dot",
+      "upper-scheme",
+      "userinfo",
+      "whitespace"
+    ]
+  },
+  "validateOnionUrlOutcomes": {
+    "bad-checksum:rejected": 795,
+    "bad-port:rejected": 825,
+    "bad-version:rejected": 779,
+    "fragment:rejected": 828,
+    "ftp:rejected": 765,
+    "good-port:accepted": 704,
+    "good-port:rejected": 132,
+    "leading-space:rejected": 815,
+    "path:accepted": 636,
+    "path:rejected": 133,
+    "percent:rejected": 799,
+    "query:accepted": 682,
+    "query:rejected": 144,
+    "short:rejected": 768,
+    "subdomain:rejected": 808,
+    "trailing-dot:rejected": 862,
+    "upper-host:rejected": 828,
+    "upper-scheme:rejected": 737,
+    "userinfo:rejected": 765,
+    "v2:rejected": 788,
+    "valid:accepted": 5361,
+    "valid:rejected": 1046
+  },
+  "networkFaultDistribution": {
+    "sequences": 10000,
+    "openFailed": 898,
+    "openedNoCall": 269,
+    "callsOnly": 2644,
+    "callsAndRevoke": 6189,
+    "callsBeforeAndAfterRevoke": 3322,
+    "callsAfterRevokeOnly": 2034,
+    "answersDelivered": 10491,
+    "errorsAfterRequest": 7995,
+    "reachedRequestAnswerRevoke": 8833,
+    "reachedShare": 0.8833
+  },
+  "networkFaultErrorTypes": {
+    "UserFacingError": 19612,
+    "ChainAdapterError": 7464
+  },
+  "planScanKinds": {
+    "direct => blocked(error.scanPrivacy.scanEndpointRejectedUseHttpsWithNoUsernamePasswordOr)": 175,
+    "direct => blocked(settingsUnreadable)": 1027,
+    "direct => ready(with second RPC)": 1030,
+    "direct => ready(with second RPC, endpoint)": 534,
+    "direct+indexer => blocked(error.scanPrivacy.indexerURLMustBeHttpsOrHttpOn1270)": 102,
+    "direct+indexer => blocked(error.scanPrivacy.scanEndpointRejectedUseHttpsWithNoUsernamePasswordOr)": 177,
+    "direct+indexer => blocked(indexerChain)": 247,
+    "direct+indexer => blocked(indexerMissing)": 133,
+    "direct+indexer => blocked(settingsUnreadable)": 255,
+    "direct+indexer => ready(with second RPC, endpoint, indexerUrl)": 245,
+    "direct+indexer => ready(with second RPC, indexerUrl)": 75,
+    "direct+requirePrivatePath => blocked(requirePrivatePath)": 994,
+    "direct+requirePrivatePath => blocked(settingsUnreadable)": 261,
+    "direct+requirePrivatePath+indexer => blocked(requirePrivatePath)": 956,
+    "direct+requirePrivatePath+indexer => blocked(settingsUnreadable)": 144,
+    "local-proxy => blocked(error.scanPrivacy.aLocalProxyEndpointMustBeOnThisComputerFor)": 166,
+    "local-proxy => blocked(proxyEndpoint)": 302,
+    "local-proxy => blocked(settingsUnreadable)": 235,
+    "local-proxy => ready(with second RPC, endpoint)": 571,
+    "local-proxy+indexer => blocked(error.scanPrivacy.aLocalProxyEndpointMustBeOnThisComputerFor)": 160,
+    "local-proxy+indexer => blocked(error.scanPrivacy.withALocalProxyTheIndexerMustAlsoBeReached)": 87,
+    "local-proxy+indexer => blocked(indexerChain)": 97,
+    "local-proxy+indexer => blocked(indexerMissing)": 82,
+    "local-proxy+indexer => blocked(proxyEndpoint)": 175,
+    "local-proxy+indexer => blocked(settingsUnreadable)": 151,
+    "local-proxy+indexer => ready(with second RPC, endpoint, indexerUrl)": 274,
+    "local-proxy+requirePrivatePath => blocked(error.scanPrivacy.aLocalProxyEndpointMustBeOnThisComputerFor)": 172,
+    "local-proxy+requirePrivatePath => blocked(proxyEndpoint)": 203,
+    "local-proxy+requirePrivatePath => blocked(settingsUnreadable)": 133,
+    "local-proxy+requirePrivatePath => ready(no second RPC, endpoint)": 550,
+    "local-proxy+requirePrivatePath+indexer => blocked(error.scanPrivacy.aLocalProxyEndpointMustBeOnThisComputerFor)": 188,
+    "local-proxy+requirePrivatePath+indexer => blocked(error.scanPrivacy.withALocalProxyTheIndexerMustAlsoBeReached)": 68,
+    "local-proxy+requirePrivatePath+indexer => blocked(indexerChain)": 76,
+    "local-proxy+requirePrivatePath+indexer => blocked(indexerMissing)": 92,
+    "local-proxy+requirePrivatePath+indexer => blocked(proxyEndpoint)": 172,
+    "local-proxy+requirePrivatePath+indexer => blocked(settingsUnreadable)": 135,
+    "local-proxy+requirePrivatePath+indexer => ready(no second RPC, endpoint, indexerUrl)": 293,
+    "tor-browser => blocked(error.scanPrivacy.scanEndpointRejectedUseHttpsWithNoUsernamePasswordOr)": 185,
+    "tor-browser => blocked(settingsUnreadable)": 219,
+    "tor-browser => ready(with second RPC)": 260,
+    "tor-browser => ready(with second RPC, endpoint)": 528,
+    "tor-browser+indexer => blocked(error.scanPrivacy.indexerURLMustBeHttpsOrHttpOn1270)": 111,
+    "tor-browser+indexer => blocked(error.scanPrivacy.scanEndpointRejectedUseHttpsWithNoUsernamePasswordOr)": 178,
+    "tor-browser+indexer => blocked(indexerChain)": 145,
+    "tor-browser+indexer => blocked(indexerMissing)": 122,
+    "tor-browser+indexer => blocked(settingsUnreadable)": 162,
+    "tor-browser+indexer => ready(with second RPC, endpoint, indexerUrl)": 257,
+    "tor-browser+indexer => ready(with second RPC, indexerUrl)": 92,
+    "tor-browser+requirePrivatePath => blocked(error.scanPrivacy.scanEndpointRejectedUseHttpsWithNoUsernamePasswordOr)": 168,
+    "tor-browser+requirePrivatePath => blocked(settingsUnreadable)": 123,
+    "tor-browser+requirePrivatePath => ready(with second RPC)": 189,
+    "tor-browser+requirePrivatePath => ready(with second RPC, endpoint)": 542,
+    "tor-browser+requirePrivatePath+indexer => blocked(error.scanPrivacy.indexerURLMustBeHttpsOrHttpOn1270)": 112,
+    "tor-browser+requirePrivatePath+indexer => blocked(error.scanPrivacy.scanEndpointRejectedUseHttpsWithNoUsernamePasswordOr)": 163,
+    "tor-browser+requirePrivatePath+indexer => blocked(indexerChain)": 132,
+    "tor-browser+requirePrivatePath+indexer => blocked(indexerMissing)": 118,
+    "tor-browser+requirePrivatePath+indexer => blocked(settingsUnreadable)": 137,
+    "tor-browser+requirePrivatePath+indexer => ready(with second RPC, endpoint, indexerUrl)": 236,
+    "tor-browser+requirePrivatePath+indexer => ready(with second RPC, indexerUrl)": 84
+  }
+}

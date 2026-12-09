@@ -121,14 +121,18 @@ function base32(bytes: Uint8Array): string {
   if (bits > 0) out += B32[(acc << (5 - bits)) & 31];
   return out;
 }
-/** Builds a v3 onion hostname from a 32-byte key with an independently implemented checksum (rend-spec: SHA3-256(".onion checksum" | pubkey | 0x03)[0..2]). */
-export function onionHostFor(pubkey: Uint8Array, opts: { readonly version?: number; readonly flipChecksum?: boolean } = {}): string {
+/**
+ * Builds a v3 onion hostname from a 32-byte key with an independently implemented checksum (rend-spec: SHA3-256(".onion checksum" | pubkey | 0x03)[0..2]).
+ * `flipChecksum` corrupts checksum byte `checksumByte` (default 0) with `checksumMask` (default 1), so both checksum bytes can be wrong.
+ */
+export function onionHostFor(pubkey: Uint8Array, opts: { readonly version?: number; readonly flipChecksum?: boolean; readonly checksumByte?: 0 | 1; readonly checksumMask?: number } = {}): string {
   const version = opts.version ?? 3;
   const sum = createHash('sha3-256').update(Buffer.concat([Buffer.from('.onion checksum'), pubkey, Buffer.from([3])])).digest();
   const raw = new Uint8Array(35);
   raw.set(pubkey, 0);
-  raw[32] = (sum[0] ?? 0) ^ (opts.flipChecksum === true ? 1 : 0);
-  raw[33] = sum[1] ?? 0;
+  const flip = opts.flipChecksum === true ? ((opts.checksumMask ?? 1) & 0xff) || 1 : 0;
+  raw[32] = (sum[0] ?? 0) ^ ((opts.checksumByte ?? 0) === 0 ? flip : 0);
+  raw[33] = (sum[1] ?? 0) ^ (opts.checksumByte === 1 ? flip : 0);
   raw[34] = version;
   return `${base32(raw)}.onion`;
 }

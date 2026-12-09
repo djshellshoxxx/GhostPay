@@ -306,7 +306,8 @@ describe('validateOnionUrl on valid v3 onion hosts and their single mutations', 
         case 'fragment': fragment = '#frag'; expected = 'reject'; break;
         case 'upper-host': host = host.toUpperCase(); expected = 'reject'; break;
         case 'upper-scheme': scheme = scheme.toUpperCase(); expected = 'reject'; break;
-        case 'bad-checksum': host = onionHostFor(c.key, { flipChecksum: true }); expected = 'reject'; break;
+        // Either checksum byte, any single bit: a validator that compares only one of the two bytes is caught.
+        case 'bad-checksum': host = onionHostFor(c.key, { flipChecksum: true, checksumByte: c.pick % 2 === 0 ? 0 : 1, checksumMask: 1 << (Math.floor(c.pick / 2) % 8) }); expected = 'reject'; break;
         case 'bad-version': host = onionHostFor(c.key, { version: 2 }); expected = 'reject'; break;
         case 'short': host = host.slice(1); expected = 'reject'; break;
         case 'v2': host = `${host.slice(0, 16)}.onion`; expected = 'reject'; break;
@@ -351,6 +352,8 @@ describe('validateOnionUrl on valid v3 onion hosts and their single mutations', 
     const pub = new Uint8Array(32).fill(7);
     expect(isValidV3OnionHost(onionHostFor(pub))).toBe(true);
     expect(isValidV3OnionHost(onionHostFor(pub, { flipChecksum: true }))).toBe(false);
+    expect(isValidV3OnionHost(onionHostFor(pub, { flipChecksum: true, checksumByte: 1, checksumMask: 0x80 }))).toBe(false);
+    expect(onionHostFor(pub, { flipChecksum: true, checksumByte: 1 })).not.toBe(onionHostFor(pub));
     expect(isValidV3OnionHost(onionHostFor(pub, { version: 2 }))).toBe(false);
     expect(() => validateOnionUrl(`https://${onionHostFor(pub, { flipChecksum: true })}/`)).toThrow();
     expect(validateOnionUrl(`https://${onionHostFor(pub)}/`)).toBe(`https://${onionHostFor(pub)}/`);

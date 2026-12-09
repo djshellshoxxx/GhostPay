@@ -7,7 +7,8 @@ privacy-profile, workflow, dependency or contract change. Donor Tor/browser work
 contract), P14 provider-consent work on main. Coordinators #380 and #907 keep integration and merge authority.
 Owned paths (all new): `docs/handoffs/GP-TOR-PRIVACY-QA/**`, `scripts/qa/tor-privacy/**` (request observer, native browser and
 Tor Browser harness, artifact audit, stress runners), new test files named `apps/web/src/**/*.torqa.test.ts` (seeded model fuzz and
-stress against existing exported functions; default budget small in CI, full budget by env), and this entry.
+stress against existing exported functions; default budget small in CI, full budget by env), the shared helper
+`apps/web/src/test/torqaKit.ts`, and this entry.
 Acceptance: requirement-to-evidence ledger pinned to exact SHAs; every case PASS/FAIL/BLOCKED/NOT RUN/NOT APPLICABLE with
 command and artifact digest; Chromium, Firefox, WebKit and Tor Browser recorded separately (ordinary Firefox is never reported as
 Tor Browser; unavailable browsers are BLOCKED, not passes); no Tor Browser security setting weakened; synthetic data only; no
