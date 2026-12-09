@@ -139,7 +139,8 @@ describe('runHopLeg', () => {
     const l0 = plan.legs[0] as HopLeg;
     for (const q of [
       { fee: -1n }, { fee: 5 }, { feeTo: 5 }, { feeTo: 'nope' }, { feeTo: l0.from.toLowerCase() }, { feeTo: l0.to },
-      { feeTo: env.sweepRelayer },
+      { feeTo: env.sweepRelayer }, { expiresAtMs: undefined }, { expiresAtMs: Number.NaN }, { expiresAtMs: '9999999999999' },
+      { expiresAtMs: 1.5e12 + 0.5 }, { expiresAtMs: Number.POSITIVE_INFINITY },
     ]) {
       const relayer = { ...env.relayer, quote: async (id: string, req: Parameters<typeof env.relayer.quote>[1]) => ({ ...(await env.relayer.quote(id, req)), ...q }) as never };
       expect(await codeOf(runHopLeg(plan, 0, env.deps({ relayer })))).toBe('INVALID_INPUT');

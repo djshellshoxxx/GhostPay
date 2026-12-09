@@ -421,7 +421,7 @@ describe.skipIf(!available)('hops e2e on anvil: real GhostPaySweepRelayer, mock 
     expect((paid * 10_000n) / 1_000_000_000n).toBe(500n);
   });
 
-  it('malformed due-time quote (negative fee, bad or colliding feeTo) is refused with INVALID_INPUT before anything is persisted, so the leg stays `due` and then runs', async () => {
+  it('malformed due-time quote (negative fee, bad or colliding feeTo, missing or non-integer expiresAtMs) is refused with INVALID_INPUT before anything is persisted, so the leg stays `due` and then runs', async () => {
     const sc = await scenario('bad-quote', { hops: 2 });
     await rig.advanceTo(leg(sc.plan, 0).dueAtMs);
     const target = leg(sc.plan, 0);
@@ -433,7 +433,7 @@ describe.skipIf(!available)('hops e2e on anvil: real GhostPaySweepRelayer, mock 
     const zBefore = sc.env.zeroized.length;
     for (const q of [
       { fee: -1n }, { fee: 1 }, { feeTo: '0x1234' }, { feeTo: target.from }, { feeTo: target.to },
-      { feeTo: rig.sweepRelayer.toLowerCase() },
+      { feeTo: rig.sweepRelayer.toLowerCase() }, { expiresAtMs: undefined }, { expiresAtMs: Number.NaN }, { expiresAtMs: String(rig.nowMs + 60_000) },
     ]) {
       expect(await codeOf(runHopLeg(sc.plan, 0, sc.deps({ relayer: bad(q) })))).toBe('INVALID_INPUT');
     }

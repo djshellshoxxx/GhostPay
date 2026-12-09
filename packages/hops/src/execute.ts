@@ -45,10 +45,12 @@ function assertFeeBudget(plan: HopPlan, legIndex: number, balance: bigint, fee: 
 
 /**
  * Due-time quote shape check, same rules as plan time (`fee` a bigint >= 0) and as the sweep builder
- * (`feeTo` distinct from owner, destination and the relayer contract). Runs before anything is persisted.
+ * (`feeTo` distinct from owner, destination and the relayer contract); `expiresAtMs` a safe integer (a missing or NaN
+ * expiry would otherwise never compare as stale). Runs before anything is persisted.
  */
 function checkedQuote(q: HopQuote, from: Address, to: Address, sweepRelayer: Address): HopQuote {
   if (typeof q.fee !== 'bigint' || q.fee < 0n) throw new HopError('INVALID_INPUT', 'quote');
+  if (!Number.isSafeInteger(q.expiresAtMs)) throw new HopError('INVALID_INPUT', 'quote');
   if (typeof q.feeTo !== 'string' || !isAddress(q.feeTo, { strict: false })) throw new HopError('INVALID_INPUT', 'quote');
   const feeTo = getAddress(q.feeTo);
   if ([from, to, sweepRelayer].some((a) => a.toLowerCase() === feeTo.toLowerCase())) throw new HopError('INVALID_INPUT', 'quote');
