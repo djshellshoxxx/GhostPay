@@ -33,6 +33,9 @@ Recorded here, not posted on the PRs (their owners are live).
 
 ### #873 (P12 reconciliation receipts), head `080d22b35`: approve-with-fixes
 
+Update: #873 was merged to main by the owner at 2026-12-09T08:26:46Z at exactly this reviewed head, so the findings below
+are open follow-ups on main, not pre-merge blockers. Nothing was changed by this worker.
+
 | Sev | Where | Finding |
 | --- | --- | --- |
 | medium | `ux-vault/src/reconciliation-portable.ts:441` | P12F-001 is half closed: forged signatures are refused, but an archived receipt is not tied to the seller's own signer key. The vault scope (`sellerKeyId`, chain) carries no receipt-signer binding, so a validly signed foreign-signer receipt is accepted (R3-02). |
