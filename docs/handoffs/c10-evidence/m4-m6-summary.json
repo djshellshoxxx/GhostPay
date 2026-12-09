@@ -1,0 +1,6 @@
+{
+  "date": "2026-12-09",
+  "m4_stress": {"suite": "packages/ux-receipts/src/boundary.c10.stress.test.ts", "ops": 10000, "concurrency": [2,10,25,50], "result": "5 passed", "log": "m4-stress.log"},
+  "m5_audit": {"auditor": "independent research subagent (read-only)", "verdict": "SAFE_TO_MERGE, conditional on rerun; its reported ux-vault failures did not reproduce (stealth-export-portable 58/58 on this branch; ux-vault does not import ux-receipts)", "notes": ["validatePolicy now rejects unknown keys and returns a normalised copy", "parseReceipt returns detached null-prototype copies", "no file overlap with open PRs except docs/ai/ACTIVE_WORK.md; #898 owns verify.ts"]},
+  "m6_browser_qa": {"config": "apps/web/playwright.qa-matrix.config.ts", "spec": "apps/web/e2e/receipt-qa-matrix.spec.ts + receipt-lean.spec.ts", "cells": "chromium/firefox/webkit x full/lean", "result": "18 passed, 0 failed", "covers": ["1280x800 and 375x667", "keyboard Tab/Enter to Sign", "no signing without validated invoice", "hostile invoice fragment rejected", "axe-core all default rules", "no popups, no non-local origins"], "note": "Firefox/WebKit/Chromium run from pre-installed revisions via explicit executablePath; port 4173 required by e2e mocks", "log": "m6-qa.log"}
+}

@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import { defineConfig, devices } from '@playwright/test';
 import { prepareManifestFixture } from './e2e/prepare-manifest.mjs';
 
@@ -6,7 +7,13 @@ import { prepareManifestFixture } from './e2e/prepare-manifest.mjs';
 const fixture = prepareManifestFixture();
 const profile = process.env['GHOSTPAY_LOCAL_BUILD_PROFILE'] ?? 'full';
 if (profile !== 'full' && profile !== 'lean') throw new Error('Unknown Playwright build profile.');
-const port = Number(process.env['C10_QA_PORT'] ?? 4180);
+const PW = process.env['PLAYWRIGHT_BROWSERS_PATH'] ?? '/opt/ms-playwright';
+// The pre-installed browser revisions can differ from the pinned Playwright's default; point at them explicitly.
+const exe = (env: string, rel: string): { executablePath: string } | Record<string, never> => {
+  const p = process.env[env] ?? `${PW}/${rel}`;
+  return existsSync(p) ? { executablePath: p } : {};
+};
+const port = Number(process.env['C10_QA_PORT'] ?? 4173);
 
 export default defineConfig({
   testDir: './e2e',
@@ -17,9 +24,9 @@ export default defineConfig({
   workers: 1,
   reporter: [['list']],
   projects: [
-    { name: 'chromium', use: { ...devices['Desktop Chrome'], launchOptions: { args: ['--no-sandbox'] } } },
-    { name: 'firefox', use: { ...devices['Desktop Firefox'], launchOptions: {} } },
-    { name: 'webkit', use: { ...devices['Desktop Safari'], launchOptions: {} } },
+    { name: 'chromium', use: { ...devices['Desktop Chrome'], launchOptions: { ...exe('C10_CHROMIUM', 'chromium-1255/chrome-linux64/chrome'), args: ['--no-sandbox'] } } },
+    { name: 'firefox', use: { ...devices['Desktop Firefox'], launchOptions: { ...exe('C10_FIREFOX', 'firefox-1572/firefox/firefox') } } },
+    { name: 'webkit', use: { ...devices['Desktop Safari'], launchOptions: { ...exe('C10_WEBKIT', 'webkit-2388/pw_run.sh') } } },
   ],
   use: { baseURL: `http://localhost:${port}`, serviceWorkers: 'block' },
   webServer: {
