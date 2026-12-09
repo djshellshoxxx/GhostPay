@@ -3,8 +3,10 @@
 // compatibility comparison, against a built static Pages artifact served behind a TEST-ONLY SOCKS observer that stands in for the
 // Tor network. GhostPay needs Tor Browser COMPATIBILITY only: nothing here runs, bundles or requires a Tor client, proxy, onion
 // service or I2P router. See README.md.
+// Exit codes: 0 no FAIL/BLOCKED/NOT RUN case; 1 any qualification case FAIL; 2 usage/environment error; 3 no FAIL but a case is
+// BLOCKED, NOT RUN or missing. --controls-only (no case): 0 every control as expected, 1 a detector did not detect, 3 otherwise.
 // Usage: xvfb-run -a node scripts/qa/tor-privacy/tor-browser-qualify.mjs [--browser tor-browser|firefox-esr]
-//        [--origin onion|pages-https|localhost] [--profile lean|full] [--levels Standard,Safer,Safest] [--no-controls] [--artifact DIR] [--tag NAME]
+//        [--origin onion|pages-https|localhost] [--profile lean|full] [--levels Standard,Safer,Safest] [--no-controls | --controls-only] [--artifact DIR] [--tag NAME]
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -57,9 +59,9 @@ try {
   const probe = await probePrefPlan({ kind, install, runDir });
   report.prefPlan = { before: { counts: probe.before.counts, securityBeforeRestore: probe.before.securityResidual }, idleBaseline: { note: 'browser started, no page loaded, 8 s idle', socksDestinations: probe.idleSocksDestinations, straceFindings: probe.idleStraceFindings }, setToDefaultBranchValue: probe.plan.setToDefault, clearedBecauseNoDefaultExists: probe.plan.clearAfterStart, browserVersion: probe.version };
   log(`pref plan: restore ${Object.keys(probe.plan.setToDefault).length}, clear ${probe.plan.clearAfterStart.length}, counts ${JSON.stringify(probe.before.counts)}`);
-  for (const level of levels) {
+  for (const level of args.includes('--controls-only') ? [] : levels) {
     log(`level ${level}`);
-    const res = await runLevel({ kind, level: tor ? level : 'Standard', origin, artifactProfile, install, artifact, onion: ONION, runDir, log, plan: probe.plan, pki });
+    const res = await runLevel({ kind, level: tor ? level : 'Standard', origin, artifactProfile, install, artifact, onion: ONION, runDir, log, plan: probe.plan, pki, idleBaseline: { socksDestinations: probe.idleSocksDestinations ?? [], straceFindings: probe.idleStraceFindings ?? [] } });
     report.browser.version = res.browserVersion?.version ?? report.browser.version; report.browser.buildId = res.browserVersion?.buildID ?? report.browser.buildId;
     report.browser.name = tor ? `Tor Browser (${res.browserVersion?.name ?? 'Firefox'} base)` : `Firefox ESR ${res.browserVersion?.version ?? ''} (NOT Tor Browser)`;
     const base = new Set((probe.idleStraceFindings ?? []).map(straceBaselineKey));
@@ -72,4 +74,7 @@ try {
   writeReports(runDir, report, caseIds(tor ? 'TB' : 'FF'));
   log(`report: ${path.join(runDir, 'report.json')}`);
 }
-process.exit(0);
+const { computeExitCode } = await import('./lib/report.mjs');
+const exitCode = computeExitCode(report, caseIds(tor ? 'TB' : 'FF'));
+log(`exit code ${exitCode} (${report.levels.length ? '1 = a qualification case FAILed, 3 = none failed but one is BLOCKED/NOT RUN/missing, 0 otherwise; controls excluded' : 'controls only: 0 = every control as expected, 1 = a detector did not detect, 3 = otherwise'})`);
+process.exit(exitCode);

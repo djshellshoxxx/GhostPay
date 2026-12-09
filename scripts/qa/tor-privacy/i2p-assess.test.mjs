@@ -58,3 +58,70 @@ test('DNS query extraction from strace payloads: names and types decoded, non-DN
   assert.ok(!red.includes('example') && !red.includes(label) && !red.includes('hello world'));
   assert.ok(red.includes('sun_path="/run/x"') && red.includes('sin_port=htons(53)'));
 });
+
+import { applyCapabilityRule, caseDns, i2pReasonText } from './i2p-assess.mjs';
+test('capability rule: app refusal in a non-secure context -> FAIL/compatibility; harness-blocked stays BLOCKED; secure context untouched', () => {
+  const msg = 'Problem: This browser has no Web Crypto support.';
+  const cs = [
+    { id: 'I2P-BACKUP', status: 'BLOCKED', evidence: { visibleMessages: [msg] }, reason: 'expected UI state not reached' },
+    { id: 'I2P-RESTORE', status: 'BLOCKED', evidence: {}, reason: 'no backup file was produced (see I2P-BACKUP)' },
+    { id: 'I2P-OFFLINE', status: 'BLOCKED', evidence: {}, reason: 'no backup file from TB-BACKUP' },
+    { id: 'I2P-RESTORE-EXTERNAL', status: 'BLOCKED', evidence: { visibleMessages: [msg] }, reason: 'x' },
+    { id: 'I2P-NAV', status: 'FAIL', evidence: { views: [{ label: 'Pay', alerts: ['Problem: This browser cannot lock the wallet attempt journal against other tabs. No new wallet request was started.'] }], appSocksViolations: [] }, reason: 'views showed alerts: Pay' },
+    { id: 'I2P-WALLET', status: 'BLOCKED', evidence: { visibleMessages: [] }, reason: 'driver error' },
+  ];
+  const r = Object.fromEntries(applyCapabilityRule(cs, { isSecureContext: false }).map((c) => [c.id, c]));
+  for (const id of ['I2P-BACKUP', 'I2P-RESTORE', 'I2P-OFFLINE', 'I2P-RESTORE-EXTERNAL', 'I2P-NAV']) { assert.equal(r[id].status, 'FAIL', id); assert.equal(r[id].class, 'compatibility', id); }
+  assert.equal(r['I2P-WALLET'].status, 'BLOCKED');
+  assert.equal(r['I2P-BACKUP'].evidence.appRefusalMessage, msg);
+  assert.equal(applyCapabilityRule(cs, { isSecureContext: true })[0].status, 'BLOCKED');
+});
+test('i2pReasonText rewrites TB- ids to I2P-', () => assert.equal(i2pReasonText('no backup file from TB-BACKUP'), 'no backup file from I2P-BACKUP'));
+test('I2P-DNS: eepsite host query not in idle baseline -> FAIL browser-level; none -> PASS', () => {
+  const host = 'a'.repeat(52) + '.b32.i2p';
+  const q = [{ session: 'main', destinationsSeen: 9, dnsQueries: [{ name: host, qtype: 'A', count: 3 }, { name: 'example.org', qtype: 'A', count: 1 }] }];
+  const idle = { dnsQueries: [{ name: 'example.org', qtype: 'A', count: 1 }] };
+  const r = caseDns(q, idle, host); assert.equal(r.status, 'FAIL'); assert.equal(r.class, 'browser-level'); assert.match(r.reason, /browser-level/);
+  assert.equal(caseDns([{ session: 'main', destinationsSeen: 9, dnsQueries: [{ name: 'example.org', qtype: 'A', count: 1 }] }], idle, host).status, 'PASS');
+  assert.equal(caseDns([{ session: 'main', destinationsSeen: 9, dnsQueries: [{ name: host, qtype: 'TXT', count: 1 }] }], idle, host).status, 'PASS');
+});
+
+test('capability rule never relabels a privacy or functional FAIL, nor a PASS, as compatibility', () => {
+  const crypto = 'Problem: This browser has no Web Crypto support.'; const locks = 'Problem: This browser cannot lock the wallet attempt journal against other tabs.';
+  const cs = [
+    { id: 'I2P-NAV', status: 'FAIL', evidence: { views: [{ label: 'Pay', alerts: [locks] }], appSocksViolations: ['evil.example:443[refused]'] }, reason: 'app connected beyond the onion origin during navigation' },
+    { id: 'I2P-LOCK', status: 'FAIL', evidence: { visibleMessages: [crypto] }, reason: 'requests were made after the lock' },
+    { id: 'I2P-RESTORE-EXTERNAL', status: 'FAIL', evidence: { visibleMessages: [crypto] }, reason: 'restored identity differs' },
+    { id: 'I2P-INVOICE', status: 'PASS', evidence: { visibleMessages: [crypto] }, reason: 'ok' },
+  ];
+  const r = Object.fromEntries(applyCapabilityRule(cs, { isSecureContext: false }).map((c) => [c.id, c]));
+  for (const c of cs) { assert.equal(r[c.id].status, c.status, c.id); assert.equal(r[c.id].class, undefined, c.id); assert.equal(r[c.id].reason, c.reason, c.id); }
+  // alert-only reason but violation evidence present: never relabelled
+  assert.equal(applyCapabilityRule([{ id: 'I2P-NAV', status: 'FAIL', evidence: { views: [{ label: 'Pay', alerts: [locks] }], appSocksViolations: ['evil.example:443[refused]'] }, reason: 'views showed alerts: Pay' }], { isSecureContext: false })[0].class, undefined);
+  // NAV with one refusal alert and one other alert: the other alert is not a capability refusal, so no relabel
+  const mixed = [{ id: 'I2P-NAV', status: 'FAIL', evidence: { views: [{ label: 'Pay', alerts: [locks] }, { label: 'Sweep', alerts: ['Problem: RPC answered garbage'] }], appSocksViolations: [] }, reason: 'views showed alerts: Pay, Sweep' }];
+  assert.equal(applyCapabilityRule(mixed, { isSecureContext: false })[0].class, undefined);
+  // the original status and reason stay in the evidence when a case is relabelled
+  const nav = applyCapabilityRule([{ id: 'I2P-NAV', status: 'FAIL', evidence: { views: [{ label: 'Pay', alerts: [locks] }], appSocksViolations: [] }, reason: 'views showed alerts: Pay' }], { isSecureContext: false })[0];
+  assert.equal(nav.class, 'compatibility'); assert.equal(nav.evidence.reasonBeforeCapabilityRule, 'views showed alerts: Pay'); assert.match(nav.reason, /\[was FAIL: views showed alerts: Pay\]/);
+});
+test('capability rule: RESTORE/OFFLINE waiting for a backup follow I2P-BACKUP only (dependsOn), never their own page messages', () => {
+  const crypto = 'Problem: This browser has no Web Crypto support.';
+  const off = { id: 'I2P-OFFLINE', status: 'BLOCKED', evidence: { visibleMessages: [crypto] }, reason: 'no backup file from TB-BACKUP' };
+  const refused = Object.fromEntries(applyCapabilityRule([{ id: 'I2P-BACKUP', status: 'BLOCKED', evidence: { visibleMessages: [crypto] }, reason: 'no new download appeared' }, off], { isSecureContext: false }).map((c) => [c.id, c]));
+  assert.equal(refused['I2P-OFFLINE'].status, 'FAIL'); assert.equal(refused['I2P-OFFLINE'].dependsOn, 'I2P-BACKUP');
+  const harness = Object.fromEntries(applyCapabilityRule([{ id: 'I2P-BACKUP', status: 'BLOCKED', evidence: { visibleMessages: [] }, reason: 'driver error' }, off], { isSecureContext: false }).map((c) => [c.id, c]));
+  assert.equal(harness['I2P-OFFLINE'].status, 'BLOCKED'); assert.equal(harness['I2P-BACKUP'].status, 'BLOCKED');
+});
+test('I2P-DNS needs positive evidence for PASS; idle-baseline host queries are not counted; search-suffixed names count', () => {
+  const host = 'b'.repeat(52) + '.b32.i2p'; const other = [{ name: 'example.org', qtype: 'A', count: 2 }];
+  assert.equal(caseDns([], { dnsQueries: [] }, host).status, 'BLOCKED');
+  assert.equal(caseDns([{ session: 'main', destinationsSeen: 0, dnsQueries: [] }], { dnsQueries: [] }, host).status, 'BLOCKED');
+  assert.equal(caseDns([{ session: 'main', destinationsSeen: 5, dnsQueries: [] }], { dnsQueries: [] }, host).status, 'BLOCKED');
+  assert.equal(caseDns([{ session: 'main', destinationsSeen: 5, dnsQueries: other }, { session: 'restore', destinationsSeen: 0, dnsQueries: [] }], { dnsQueries: [] }, host).status, 'BLOCKED');
+  const p = caseDns([{ session: 'main', destinationsSeen: 5, dnsQueries: other }], { dnsQueries: [] }, host); assert.equal(p.status, 'PASS'); assert.match(p.reason, /among 2 DNS queries/);
+  assert.equal(caseDns([{ session: 'main', destinationsSeen: 5, dnsQueries: [...other, { name: host, qtype: 'HTTPS', count: 1 }] }], { dnsQueries: [{ name: host, qtype: 'HTTPS', count: 1 }] }, host).status, 'PASS');
+  assert.equal(caseDns([{ session: 'main', destinationsSeen: 5, dnsQueries: [...other, { name: host, qtype: 'A', count: 1 }] }], { dnsQueries: [{ name: host, qtype: 'HTTPS', count: 1 }] }, host).status, 'FAIL');
+  assert.equal(caseDns([{ session: 'main', destinationsSeen: 5, dnsQueries: [{ name: `${host}.corp.example`, qtype: 'A', count: 1 }] }], { dnsQueries: [] }, host).status, 'FAIL');
+  assert.equal(caseDns([{ session: 'main', destinationsSeen: 5, dnsQueries: [{ name: `x${host}`, qtype: 'A', count: 1 }] }], { dnsQueries: [] }, host).status, 'PASS');
+});

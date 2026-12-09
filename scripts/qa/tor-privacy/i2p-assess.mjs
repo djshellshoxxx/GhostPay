@@ -172,6 +172,69 @@ function straceSummary(tb, label) {
 }
 const baseKey = (f) => `${f.kind}|${f.port}|${/^\d+\.\d+\./.test(f.ip) ? f.ip.split('.').slice(0, 2).join('.') : f.ip}`;
 
+// ------------------------------------------------------------------------------------------------ status rules (pure, unit-tested)
+/** One rule for "the browser context lacks a capability the app needs": when the APP ITSELF refuses a feature with its own message
+ *  (no Web Crypto / no Web Locks, i.e. a non-secure context), the case is FAIL with class 'compatibility' and that message as evidence.
+ *  BLOCKED is kept only when the harness could not exercise the case (driver error, no app message, secure context). */
+export const APP_CAPABILITY_REFUSALS = Object.freeze([
+  { id: 'no-web-crypto', re: /This browser has no Web Crypto support\./i },
+  { id: 'no-web-locks', re: /This browser cannot lock the wallet attempt journal against other tabs/i },
+]);
+export function findAppCapabilityRefusal(c) {
+  const msgs = [c?.evidence?.visibleMessages, c?.evidence?.alerts, c?.evidence?.alertsVisible, c?.evidence?.appMessages, ...(c?.evidence?.views ?? []).map((v) => v.alerts)].flat().filter((m) => typeof m === 'string');
+  for (const m of msgs) for (const r of APP_CAPABILITY_REFUSALS) if (r.re.test(m)) return { refusal: r.id, message: m };
+  return null;
+}
+/** Network/privacy violation evidence a shared case can carry. A FAIL that carries any is never relabelled 'compatibility'. */
+const violationsOf = (c) => [c?.evidence?.appSocksViolations, c?.evidence?.appSocksNonOrigin, c?.evidence?.appSocksViolationsAfterPaste, c?.evidence?.otherAppViolations].flat().filter(Boolean);
+const isCapabilityRefusal = (m) => APP_CAPABILITY_REFUSALS.some((r) => r.re.test(String(m)));
+/** A FAIL is relabelled only when its SOLE cause is app alerts that are all capability refusals (I2P-NAV "views showed alerts"):
+ *  any other FAIL (off-origin traffic, requests after lock, wrong identity, ...) keeps its own reason and class even if a refusal
+ *  message is visible somewhere on the page, so a privacy or functional FAIL is never reported as a compatibility gap. */
+function failIsOnlyRefusalAlerts(c) {
+  if (violationsOf(c).length || !/^views showed alerts/.test(c.reason ?? '')) return false;
+  const alerts = (c.evidence?.views ?? []).flatMap((v) => v.alerts ?? []);
+  return alerts.length > 0 && alerts.every(isCapabilityRefusal);
+}
+/** RESTORE/OFFLINE blocked only for want of a backup file: settled by the I2P-BACKUP outcome, never by messages on their own page. */
+const waitsForBackup = (c) => c.status === 'BLOCKED' && ['I2P-RESTORE', 'I2P-OFFLINE'].includes(c.id) && /no backup file/i.test(c.reason ?? '');
+export function applyCapabilityRule(cases, { isSecureContext }) {
+  if (isSecureContext !== false) return cases;
+  const direct = (c) => {
+    if (c.class === 'compatibility' || waitsForBackup(c)) return c;
+    if (!(c.status === 'BLOCKED' || (c.status === 'FAIL' && failIsOnlyRefusalAlerts(c)))) return c;
+    const hit = findAppCapabilityRefusal(c); if (!hit) return c;
+    return { ...c, status: 'FAIL', class: 'compatibility', reason: `the app itself refuses this feature because the non-secure-context browser lacks a required capability (${hit.refusal}): "${trunc(hit.message, 160)}" [was ${c.status}: ${trunc(c.reason ?? '', 80)}]`,
+      evidence: { ...c.evidence, appRefusalMessage: hit.message, appRefusal: hit.refusal, statusBeforeCapabilityRule: c.status, reasonBeforeCapabilityRule: c.reason ?? '' } };
+  };
+  const first = cases.map(direct); const by = Object.fromEntries(first.map((c) => [c.id, c]));
+  return first.map((c) => {
+    // dependent cases: the harness had nothing to run only because the app refused the prerequisite (BACKUP)
+    if (waitsForBackup(c) && by['I2P-BACKUP']?.class === 'compatibility') return { ...c, status: 'FAIL', class: 'compatibility', dependsOn: 'I2P-BACKUP', reason: `cannot run: I2P-BACKUP is refused by the app (${by['I2P-BACKUP'].evidence.appRefusal}: "${trunc(by['I2P-BACKUP'].evidence.appRefusalMessage, 100)}"), so no keystore can exist here [was BLOCKED: ${trunc(c.reason ?? '', 80)}]`, evidence: { ...c.evidence, statusBeforeCapabilityRule: c.status, reasonBeforeCapabilityRule: c.reason ?? '' } };
+    return c;
+  });
+}
+/** Replaces Tor Browser case ids that leak into reason text of shared cases (cases.mjs says TB-BACKUP) with the I2P case id. */
+export const i2pReasonText = (t) => String(t ?? '').replace(/\bTB-([A-Z0-9-]+)/g, 'I2P-$1');
+const DNS_QTYPES = new Set(['A', 'AAAA', 'HTTPS', '1', '28', '65']);
+/** I2P-DNS: FAIL if a system DNS query (A/AAAA/HTTPS RR) for the eepsite host (or the host with a resolver search suffix appended)
+ *  appears in the qualification strace payloads and is not in the idle baseline. PASS needs positive evidence that the capture worked:
+ *  every session traced (connect() seen) and at least one DNS query decoded from the payloads; otherwise BLOCKED, never PASS. */
+export function caseDns(qualStrace, idleStrace, host) {
+  const key = (d) => `${String(d.name).toLowerCase()}|${String(d.qtype).toUpperCase()}`;
+  const forHost = (n) => { const x = String(n).toLowerCase(); return x === host || x.startsWith(`${host}.`); };
+  const idle = new Set((idleStrace?.dnsQueries ?? []).map(key));
+  const sessions = qualStrace ?? [];
+  const seen = sessions.flatMap((s) => (s.dnsQueries ?? []).filter((d) => forHost(d.name) && DNS_QTYPES.has(String(d.qtype).toUpperCase()) && !idle.has(key(d))).map((d) => ({ session: s.session, name: d.name, qtype: d.qtype, count: d.count })));
+  const decoded = sessions.reduce((a, s) => a + (s.dnsQueries ?? []).reduce((x, d) => x + (d.count ?? 1), 0), 0);
+  const untraced = sessions.filter((s) => !s.destinationsSeen).map((s) => s.session);
+  const ev = { queriesForEepsiteHost: seen, idleBaselineHadHostQueries: (idleStrace?.dnsQueries ?? []).some((d) => forHost(d.name)), sessions: sessions.map((s) => s.session), dnsQueriesDecodedInQualification: decoded, sessionsWithoutStraceData: untraced, attribution: 'browser-level (plain Firefox ESR with an HTTP proxy configured; the static app makes no name lookups itself)' };
+  if (seen.length) return { id: 'I2P-DNS', status: 'FAIL', class: 'browser-level', evidence: ev, reason: `${seen.reduce((a, d) => a + d.count, 0)} system DNS ${[...new Set(seen.map((d) => d.qtype))].join('/')} query(ies) for the b32 host reached the system resolver during the session though only an HTTP proxy was configured; not in the idle baseline. Attribution: browser-level (plain Firefox ESR), not the app. A router-bound I2P browser must not resolve the name locally; this is a leak risk of the browser profile` };
+  if (!sessions.length || untraced.length) return { id: 'I2P-DNS', status: 'BLOCKED', evidence: ev, reason: `no strace data for session(s) ${untraced.join(', ') || '(none recorded)'}: the absence of a DNS query is not evidence` };
+  if (!decoded) return { id: 'I2P-DNS', status: 'BLOCKED', evidence: ev, reason: 'no DNS query at all was decoded from the strace payloads, so the capture cannot be shown to work: the absence of a query for the b32 host is not evidence' };
+  return { id: 'I2P-DNS', status: 'PASS', evidence: ev, reason: `no system DNS query (A/AAAA/HTTPS) for the b32 host among ${decoded} DNS queries decoded from the strace payloads of ${sessions.length} traced session(s)` };
+}
+
 // ------------------------------------------------------------------------------------------------------------ case helpers
 const VISIBLE_MSG = `return [...document.querySelectorAll('[role=alert],[role=status],.notice,.error,.warn,.warning,.hint')].map(a=>a.textContent.replace(/\\s+/g,' ').trim()).filter(Boolean).slice(0,12)`;
 const RELEVANT_LINE = /crypto|secure context|https|not support|unavailable|unsupported|cannot|can't|failed|refus|denied|blocked|insecure|clipboard|camera|download|error/i;
@@ -211,7 +274,7 @@ async function caseSecureContext(ctx, expectSecure) {
   const secRow = panel.rows.find((r) => /secure/i.test(r.label ?? ''));
   const interp = interpretSecureContext(facts);
   const ev = { facts, interpretation: interp, appBrowserChecksPanel: panel };
-  ctx.state.facts = facts;
+  ctx.state.facts = facts; ctx.state.isSecureContext = facts.isSecureContext;
   if (facts.error) return { status: 'BLOCKED', evidence: ev, reason: `fact probe failed: ${facts.error}` };
   const agrees = secRow ? (secRow.dataResult === 'pass') === facts.isSecureContext : false;
   const truthful = facts.isSecureContext ? true : /not in a secure context/i.test(secRow?.explanation ?? '');
@@ -334,7 +397,9 @@ async function runFlow({ install, artifact, host, runDir, log, mutations = {}, t
       if (c.status === 'FAIL' && v.length && v.every((x) => x === `${host}:443[refused]`)) { c.evidence.onlyViolationsAreRefusedHttpsProbesToTheSameHost = true; c.reason += ' [every violation is a refused CONNECT to the app host itself on port 443, not a request to another host: with the allowlist pref Firefox loads the page\'s same-origin image/favicon requests over https (also seen with a script-free page)]'; }
     }
     const dnsHostsWithB32 = Object.entries(dnsCaches).flatMap(([k, d]) => (d.entries ?? []).filter((e) => /\.i2p$/i.test(e.hostname)).map((e) => `${k}:${e.hostname}`));
-    const redacted = JSON.parse(redact(JSON.stringify(cases), [C.PASSPHRASE]));
+    const ruled = applyCapabilityRule(cases.map((c) => ({ ...c, reason: i2pReasonText(c.reason) })), { isSecureContext: ctx.state.isSecureContext });
+    for (const c of ruled) { const was = cases.find((x) => x.id === c.id); if (was && (was.status !== c.status || was.class !== c.class)) log(`  [${tag}] ${c.id}: ${was.status} -> ${c.status}${c.class ? ` (${c.class})` : ''} by the capability rule${c.dependsOn ? `, depends on ${c.dependsOn}` : ''}`); }
+    const redacted = JSON.parse(redact(JSON.stringify(ruled), [C.PASSPHRASE]));
     return { tag, mutations, version: versionInfo, prefs: prefsMain, prefDiffs, cases: IDS.map((i) => redacted.find((c) => c.id === `I2P-${i}`)).filter(Boolean), proxyRecords, proxySummary: summariseProxy(px.records, host, [RPC_PROBE_HOST]), dnsCaches, dnsCacheContainsI2pName: dnsHostsWithB32, backupForExternalRestore: ctx.state.backupPath ? { path: ctx.state.backupPath, meta: ctx.state.backupMeta } : null,
       staticRequests: st.requests.map((r) => ({ ...r })), strace, runtimeMs: Date.now() - t0, downloads: sessions.map((s) => ({ session: s.label, files: fs.readdirSync(s.tb.downloadDir) })) };
   } finally { for (const s of sessions) await s.tb.close().catch(() => {}); await px.close(); await st.close(); }
@@ -370,6 +435,8 @@ export async function runAssessment({ install, artifact, host, runDir, log, with
   report.qualification = await runFlow({ install, artifact, host, runDir, log, tag: 'qual', expectSecure: false,
     externalBackup: report.control?.backupForExternalRestore ?? null, externalBackupWhy: withControl ? 'the control session produced no keystore' : 'run with --control to supply a keystore exported in a secure-context session' });
   for (const s of report.qualification.strace) s.findings = s.findings.map((f) => ({ ...f, alsoInIdleBrowserBaseline: idleKeys.has(baseKey(f)) }));
+  const dnsCase = caseDns(report.qualification.strace, report.idleBaseline.strace, host); report.qualification.cases.push(dnsCase);
+  log(`  [qual] I2P-DNS: ${dnsCase.status}${dnsCase.class ? ` (${dnsCase.class})` : ''} - ${trunc(dnsCase.reason, 140)}`);
   return report;
 }
 

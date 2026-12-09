@@ -43,3 +43,21 @@ test('straceBaselineKey ignores CDN address rotation inside a /16 but not kind o
   assert.notEqual(k({ kind: 'dns', ip: '203.0.113.53', port: 53 }), k({ kind: 'direct-connection', ip: '203.0.113.53', port: 53 }));
   assert.equal(k({ kind: 'direct-connection', ip: '2001:db8::1', port: 443 }), '' + 'direct-connection|443|2001:db8::1');
 });
+test('QA-EVID-05: unkeyed fonts.googleapis.com:443 during an app step is not browser-internal unless it is in the idle baseline', () => {
+  const rec = { isolationKey: '', host: 'fonts.googleapis.com', port: 443 };
+  const noBase = { unkeyed: true, appHosts: ['localhost'], baselineDestinations: new Set() };
+  assert.equal(classifySocks(rec, ['localhost'], noBase), 'unattributed');
+  assert.equal(appViolation(rec, 'localhost', 4000, noBase), true); // non-PASS
+  const withBase = { ...noBase, baselineDestinations: new Set(['fonts.googleapis.com:443']) };
+  assert.equal(classifySocks(rec, ['localhost'], withBase), 'browser-internal');
+  assert.equal(appViolation(rec, 'localhost', 4000, withBase), false);
+  // exact host:port only: another port, another host, or a keyed record is not covered by the baseline entry
+  assert.equal(classifySocks({ ...rec, port: 80 }, ['localhost'], withBase), 'unattributed');
+  assert.equal(classifySocks({ ...rec, host: 'www.googleapis.com' }, ['localhost'], withBase), 'unattributed');
+  assert.equal(classifySocks({ ...rec, isolationKey: 'x.example:0' }, ['localhost'], withBase), 'unattributed');
+  assert.equal(classifySocks(rec, ['localhost'], { unkeyed: true, appHosts: ['localhost'], baselineDestinations: ['fonts.googleapis.com:443'] }), 'browser-internal'); // array accepted
+});
+test('Tor Browser attribution is by isolation key only: --unknown--:0 is browser-internal, a page key is app', () => {
+  assert.equal(classifySocks({ isolationKey: '--unknown--:0', host: 'fonts.googleapis.com', port: 443 }, ['a.onion']), 'browser-internal');
+  assert.equal(classifySocks({ isolationKey: 'a.onion:0', host: 'fonts.googleapis.com', port: 443 }, ['a.onion']), 'app');
+});

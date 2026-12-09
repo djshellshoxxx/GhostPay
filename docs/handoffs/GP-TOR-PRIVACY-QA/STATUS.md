@@ -14,5 +14,5 @@ Updated 2026-12-09. Lane PR #916 (draft), branch `nodata/vibrant-volta-lwbndz`, 
 | H Stress | Running (model level); native pending |
 | I Independent review | Pending |
 
-Key facts so far: no Tor Browser or Gecko run existed anywhere before this lane. Draft #906 would carry #835's GhostPay-operated
+Key facts so far: no Tor Browser run, and no passing Gecko run, existed on main or in donor PRs (#843 recorded Firefox "Page crashed", #613). Draft #906 would carry #835's GhostPay-operated
 onion service into main (OD-1). Nothing here is a professional audit, and nothing claims anonymity or fingerprinting resistance.

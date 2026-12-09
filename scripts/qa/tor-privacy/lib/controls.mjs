@@ -7,7 +7,7 @@ import { startSocksObserver } from './socks-observer.mjs';
 import { startStaticServer } from './static-server.mjs';
 import { launchBrowser, readPrefs, clearPrefs } from './tor-browser.mjs';
 import { createPageDriver } from './page-driver.mjs';
-import { readCspConsole, resetConsole, summariseStrace } from './level-run.mjs';
+import { readCspConsole, resetConsole, summariseStrace, straceCases } from './level-run.mjs';
 import { syntheticOnion, classifySocks, straceBaselineKey } from './util.mjs';
 
 const TESTNET_IP = '203.0.113.7'; // RFC 5737 documentation address: never routable
@@ -22,14 +22,36 @@ async function withBrowser(opts, fn) {
     if (opts.plan?.clearAfterStart?.length) await clearPrefs(tb.wd, opts.plan.clearAfterStart);
     const out = await fn({ tb, so, P: createPageDriver(tb.wd) });
     await tb.close();
-    const strace = summariseStrace(tb.stracePath, new Set([...tb.allowedPorts, ...(opts.extraPorts ?? [])]), opts.label);
+    const strace = summariseStrace(tb.stracePath, new Set([...tb.allowedPorts, ...(opts.extraPorts ?? [])]), opts.label, { socksPort: so.port });
     return { out, strace, socks: so.records.map((r) => ({ ...r })) };
   } finally { await tb?.close().catch(() => {}); await so.close(); }
 }
 
+/**
+ * The SAME evaluation the qualification run uses for TB-DIRECT/TB-DNS (FF-*), applied to one control profile's trace:
+ * {DIRECT: status, DNS: status}.
+ */
+export const traceCaseStatuses = ({ kind, strace, baseline = [] }) => Object.fromEntries(straceCases({ prefix: kind === 'tor-browser' ? 'TB' : 'FF', summaries: [strace], baseline, tor: kind === 'tor-browser' }).map((c) => [c.id.split('-')[1], c.status]));
+const freshFindings = (findings, baseline) => { const k = new Set(baseline.map(straceBaselineKey)); return findings.filter((f) => !k.has(straceBaselineKey(f))); };
+/** Verdicts of the strace detector controls (pure, unit-tested). A detector is shown to work only through the case statuses. */
+export function proxiedControlVerdict({ kind, strace, socks, target = TESTNET_IP, baseline = [] }) {
+  const viaSocks = socks.filter((s) => s.host === target); const cs = traceCaseStatuses({ kind, strace, baseline }); const fresh = freshFindings(strace.findings, baseline);
+  return { viaSocks, cs, fresh, result: viaSocks.length > 0 && fresh.length === 0 && cs.DIRECT === 'PASS' && cs.DNS === 'PASS' ? 'NOT FLAGGED (correct)' : 'UNEXPECTED' };
+}
+export function directControlVerdict({ kind, strace, target = TESTNET_IP, baseline = [] }) {
+  const hit = freshFindings(strace.findings, baseline).filter((f) => f.ip === target && f.kind === 'direct-connection'); const cs = traceCaseStatuses({ kind, strace, baseline });
+  return { hit, cs, result: hit.length && cs.DIRECT === 'FAIL' ? 'DETECTED (detector works)' : 'NOT DETECTED' };
+}
+export function dnsControlVerdict({ kind, strace, baseline = [] }) {
+  const dns = strace.findings.filter((f) => f.kind === 'dns'); const dnsFresh = freshFindings(dns, baseline); const cs = traceCaseStatuses({ kind, strace, baseline });
+  // strace sees no payload (-s 0): when the idle browser already sends DNS to the same resolver (plain Firefox), a port-53
+  // finding cannot be attributed to the mutation, so it proves nothing about the detector.
+  return { dns, dnsFresh, cs, result: dnsFresh.length && cs.DNS === 'FAIL' ? 'DETECTED (detector works)' : dns.length ? 'NOT DISCRIMINATING: the same DNS destination is in the idle-browser baseline (the browser resolves names itself); strace cannot attribute a lookup to the page' : 'NOT DETECTED' };
+}
+
 export async function runControls({ install, kind = 'tor-browser', level = 'Standard', plan = null, baseline = [], runDir, log }) {
   // plain Firefox makes its own direct connections even when idle (see the idle baseline): they are not the page and not the mutation
-  const baseKeys = new Set(baseline.map(straceBaselineKey)); const fresh = (fs) => fs.filter((f) => !baseKeys.has(straceBaselineKey(f)));
+  const fresh = (fs) => freshFindings(fs, baseline);
   const controls = [];
   // 1. CSP console reader positive control (synthetic page with a restrictive CSP and deliberate violations)
   {
@@ -50,9 +72,8 @@ export async function runControls({ install, kind = 'tor-browser', level = 'Stan
   // 2. negative control: a proxied navigation to a non-origin IP is refused by the observer and NOT flagged by strace
   try {
     const r = await withBrowser({ install, kind, level, plan, runDir, label: 'control-proxied' }, async ({ tb }) => { await nav(tb.wd, `http://${TESTNET_IP}:81/`); await new Promise((x) => setTimeout(x, 1500)); return {}; });
-    const viaSocks = r.socks.filter((s) => s.host === TESTNET_IP);
-    const ok = viaSocks.length > 0 && fresh(r.strace.findings).length === 0;
-    controls.push(base('CTRL-PROXIED-NOT-FLAGGED', 'negative-control', { expected: 'connect to a non-origin host goes through SOCKS (refused) and strace reports zero direct-connection/DNS findings', observed: { socksRecordsForTarget: viaSocks.map((s) => `${s.host}:${s.port} ${s.decision}`), straceFindings: r.strace.findings.length, straceFindingsNotInIdleBaseline: fresh(r.strace.findings).length, straceDestinations: r.strace.destinationsSeen }, result: ok ? 'NOT FLAGGED (correct)' : 'UNEXPECTED' }));
+    const v = proxiedControlVerdict({ kind, strace: r.strace, socks: r.socks, baseline });
+    controls.push(base('CTRL-PROXIED-NOT-FLAGGED', 'negative-control', { expected: 'connect to a non-origin host goes through SOCKS (refused) and strace reports zero direct-connection/DNS findings', observed: { socksRecordsForTarget: v.viaSocks.map((s) => `${s.host}:${s.port} ${s.decision}`), straceFindings: r.strace.findings.length, straceFindingsNotInIdleBaseline: v.fresh.length, straceDestinations: r.strace.destinationsSeen, browserSocksConnects: r.strace.browserSocksConnects, caseStatusesInThisProfile: v.cs }, result: v.result }));
   } catch (e) { controls.push(base('CTRL-PROXIED-NOT-FLAGGED', 'negative-control', { result: 'BLOCKED', error: String(e.message).slice(0, 300) })); }
   log(`control CTRL-PROXIED-NOT-FLAGGED: ${controls.at(-1).result}`);
   // 3a. attempted mutation: Tor Browser enforces its proxy, so network.proxy.type=0 is ineffective (recorded as an observation)
@@ -67,19 +88,16 @@ export async function runControls({ install, kind = 'tor-browser', level = 'Stan
   // 3b. MUTATION: exempt the target from the proxy (network.proxy.no_proxies_on) -> the direct connection MUST be flagged
   try {
     const r = await withBrowser({ install, kind, level, plan, runDir, label: 'control-MUTATION-direct', mutations: { 'network.proxy.no_proxies_on': TESTNET_IP } }, async ({ tb }) => { await nav(tb.wd, `http://${TESTNET_IP}:81/`); await new Promise((x) => setTimeout(x, 1500)); return {}; });
-    const hit = fresh(r.strace.findings).filter((f) => f.ip === TESTNET_IP && f.kind === 'direct-connection');
-    controls.push(base('CTRL-MUTATION-DIRECT-CONNECT', 'mutation', { label: `MUTATION (network.proxy.no_proxies_on=${TESTNET_IP}), CONTROL-ONLY, never a qualification result`, expected: `strace flags a direct connect to ${TESTNET_IP}`, observed: { findings: r.strace.findings.map((f) => `${f.kind} ${f.ip}:${f.port}`), socksRecordsForTarget: r.socks.filter((s) => s.host === TESTNET_IP).length }, result: hit.length ? 'DETECTED (detector works)' : 'NOT DETECTED' }));
+    const v = directControlVerdict({ kind, strace: r.strace, baseline });
+    controls.push(base('CTRL-MUTATION-DIRECT-CONNECT', 'mutation', { label: `MUTATION (network.proxy.no_proxies_on=${TESTNET_IP}), CONTROL-ONLY, never a qualification result`, expected: `strace flags a direct connect to ${TESTNET_IP}; the DIRECT case (TB-DIRECT / FF-DIRECT) evaluates to FAIL in this control profile`, observed: { findings: r.strace.findings.map((f) => `${f.kind} ${f.ip}:${f.port}`), socksRecordsForTarget: r.socks.filter((s) => s.host === TESTNET_IP).length, caseStatusesInThisProfile: v.cs }, result: v.result }));
   } catch (e) { controls.push(base('CTRL-MUTATION-DIRECT-CONNECT', 'mutation', { result: 'BLOCKED', error: String(e.message).slice(0, 300) })); }
   log(`control CTRL-MUTATION-DIRECT-CONNECT: ${controls.at(-1).result}`);
   // 4. MUTATION: proxy exemption for one host + DNS enabled -> a port-53 destination MUST be flagged as DNS
   try {
     const host = 'dns-control.torqa-synthetic.example';
     const r = await withBrowser({ install, kind, level, plan, runDir, label: 'control-MUTATION-dns', mutations: { 'network.proxy.no_proxies_on': host, 'network.dns.disabled': false } }, async ({ tb }) => { await nav(tb.wd, `https://${host}/`); await new Promise((x) => setTimeout(x, 1500)); return {}; });
-    const dns = r.strace.findings.filter((f) => f.kind === 'dns'); const dnsFresh = fresh(dns);
-    // strace sees no payload (-s 0): when the idle browser already sends DNS to the same resolver (plain Firefox), a port-53
-    // finding cannot be attributed to the mutation, so it proves nothing about the detector.
-    const result = dnsFresh.length ? 'DETECTED (detector works)' : dns.length ? 'NOT DISCRIMINATING: the same DNS destination is in the idle-browser baseline (the browser resolves names itself); strace cannot attribute a lookup to the page' : 'NOT DETECTED';
-    controls.push(base('CTRL-MUTATION-DNS', 'mutation', { label: 'MUTATION (proxy exemption for one host + network.dns.disabled=false), CONTROL-ONLY, never a qualification result', expected: 'a port-53 destination not present in the idle-browser baseline is flagged as a DNS finding', observed: { findings: r.strace.findings.map((f) => `${f.kind} ${f.ip}:${f.port}`), dnsFindingsNotInIdleBaseline: dnsFresh.length }, result }));
+    const v = dnsControlVerdict({ kind, strace: r.strace, baseline });
+    controls.push(base('CTRL-MUTATION-DNS', 'mutation', { label: 'MUTATION (proxy exemption for one host + network.dns.disabled=false), CONTROL-ONLY, never a qualification result', expected: 'a port-53 destination not present in the idle-browser baseline is flagged as a DNS finding', observed: { findings: r.strace.findings.map((f) => `${f.kind} ${f.ip}:${f.port}`), dnsFindingsNotInIdleBaseline: v.dnsFresh.length, caseStatusesInThisProfile: v.cs }, result: v.result }));
   } catch (e) { controls.push(base('CTRL-MUTATION-DNS', 'mutation', { result: 'BLOCKED', error: String(e.message).slice(0, 300) })); }
   log(`control CTRL-MUTATION-DNS: ${controls.at(-1).result}`);
   for (const c of controls) { c.browser = kind; c.level = kind === 'tor-browser' ? level : 'n/a (Firefox has no security levels)'; }

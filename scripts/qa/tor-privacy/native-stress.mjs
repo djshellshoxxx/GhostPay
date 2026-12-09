@@ -117,7 +117,8 @@ export function offlineWindows(transitions, endTs) {
 }
 export function accountOffline(events, windows) {
   const inWin = (ts) => windows.some(([a, b]) => ts >= a && ts <= b);
-  const r = { windows: windows.length, offlineMs: windows.reduce((a, [x, y]) => a + (y - x), 0), attemptedWhileOffline: { appOrigin: 0, offOrigin: 0 }, failedWhileOffline: { appOrigin: 0, offOrigin: 0 }, failedWhileOnline: { appOrigin: 0, offOrigin: 0 }, offOriginAttemptedWhileOffline: [] };
+  // eventsRecorded/attemptedTotal are the positive control: 0 attempts while offline only means something if the tracker saw requests at all
+  const r = { windows: windows.length, offlineMs: windows.reduce((a, [x, y]) => a + (y - x), 0), eventsRecorded: events.length, attemptedTotal: events.filter((e) => e.kind === 'start').length, attemptedWhileOffline: { appOrigin: 0, offOrigin: 0 }, failedWhileOffline: { appOrigin: 0, offOrigin: 0 }, failedWhileOnline: { appOrigin: 0, offOrigin: 0 }, offOriginAttemptedWhileOffline: [] };
   for (const e of events) {
     const k = e.appOrigin ? 'appOrigin' : 'offOrigin';
     if (e.kind === 'start' && inWin(e.ts)) r.attemptedWhileOffline[k]++;
@@ -406,11 +407,13 @@ async function main() {
   } finally { await rig.close(); }
   report.finishedAt = new Date().toISOString(); report.totalWallMs = Date.now() - t00;
   report.observerTotals = { records: rig.so.records.length, decisions: rig.so.records.reduce((a, r) => { a[r.decision] = (a[r.decision] ?? 0) + 1; return a; }, {}) };
-  fs.writeFileSync(path.join(runDir, 'report.json'), JSON.stringify(report, null, 2));
   const subNotRun = (r) => Object.entries(r).filter(([, v]) => v && typeof v === 'object' && v.status === 'NOT RUN').map(([k, v]) => `${k}: NOT RUN${v.note ? ` (${trunc(v.note, 90)})` : ''}`);
-  const md = ['# Native stress campaign', '', '| step | status | wall ms | note |', '|---|---|---|---|', ...report.steps.map((s) => `| ${s.id} | ${s.status} | ${s.wallMs} | ${trunc(s.reason, 150).replace(/\|/g, '/')} |`),
+  // steps not selected with --steps are listed as NOT RUN (never silently absent, never counted)
+  report.notRun = Object.entries(STEP_IDS).filter(([n]) => !steps.includes(Number(n))).map(([, id]) => ({ id, status: 'NOT RUN', reason: `not selected (--steps ${steps.join(',')})` }));
+  fs.writeFileSync(path.join(runDir, 'report.json'), JSON.stringify(report, null, 2));
+  const md = ['# Native stress campaign', '', '| step | status | wall ms | note |', '|---|---|---|---|', ...report.steps.map((s) => `| ${s.id} | ${s.status} | ${s.wallMs} | ${trunc(s.reason, 150).replace(/\|/g, '/')} |`), ...report.notRun.map((s) => `| ${s.id} | NOT RUN | - | ${s.reason} |`),
     ...report.steps.flatMap((s) => [...subNotRun(s.evidence ?? {}), ...(s.evidence?.observation ? [`observation: ${trunc(s.evidence.observation, 160)}`] : [])].map((x) => `\n- ${s.id} sub-check ${x}`))].join('\n');
-  fs.writeFileSync(path.join(runDir, 'summary.md'), md); console.log(runDir); console.log(md);
+  fs.writeFileSync(path.join(runDir, 'summary.md'), `${md}\n`); console.log(runDir); console.log(md);
   process.exit(report.steps.some((s) => s.status === 'FAIL') ? 1 : 0);
 }
 if (import.meta.url === `file://${process.argv[1]}`) await main();

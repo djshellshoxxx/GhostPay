@@ -69,3 +69,18 @@ test('strace classification sees a Chromium-style direct connect and DNS, ignore
   const r = classifyDestinations(parseStrace(t), new Set([40000]));
   assert.equal(r.allowed, 1); assert.deepEqual(r.findings.map((f) => f.kind).sort(), ['direct-connection', 'dns', 'loopback-unlisted']);
 });
+
+import { EventEmitter } from 'node:events';
+import { trackRequests } from './chromium-driver.mjs';
+test('trackRequests records timestamped start/failed events with the attempt time and app-origin flag', async () => {
+  const ctx = new EventEmitter(); const t = trackRequests(ctx, 'http://localhost:1/');
+  const req = (u, err) => ({ url: () => u, failure: () => (err ? { errorText: err } : null) });
+  const a = req('http://localhost:1/app.js?x=1', 'net::ERR_INTERNET_DISCONNECTED'); const b = req('https://evil.example/p?q', 'net::ERR_FAILED'); const c = req('data:,x');
+  ctx.emit('request', a); ctx.emit('request', b); ctx.emit('request', c);
+  const starts = t.events.filter((e) => e.kind === 'start'); assert.equal(starts.length, 3); assert.deepEqual(starts.map((e) => e.appOrigin), [true, false, true]);
+  await new Promise((r) => setTimeout(r, 15)); // failures happen later than the attempts
+  ctx.emit('requestfailed', a); ctx.emit('requestfailed', b); ctx.emit('requestfailed', b); ctx.emit('requestfinished', c);
+  const failed = t.events.filter((e) => e.kind === 'failed'); assert.equal(failed.length, 2);
+  assert.equal(failed[0].startTs, starts[0].ts); assert.equal(failed[1].startTs, starts[1].ts); assert.ok(failed[0].ts > failed[0].startTs); assert.equal(failed[1].appOrigin, false); assert.equal(failed[1].url, 'https://evil.example/p');
+  assert.deepEqual(t.offOrigin, ['https://evil.example/p']); assert.equal(t.failed, 2); assert.equal(t.finished, 1); assert.equal(t.pending(), 0);
+});

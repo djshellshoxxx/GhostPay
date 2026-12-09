@@ -19,10 +19,12 @@ export const mark = (ctx) => ({ so: ctx.so.records.length, st: ctx.st.requests.l
 export function since(ctx, m) {
   const socks = ctx.so.records.slice(m.so);
   const app = socks.filter((r) => classifySocks(r, ctx.appKeys, ctx.cls) === 'app');
-  // appViolations covers every record (not only app-keyed ones): an 'other' first-party key fails closed.
-  return { app, appViolations: socks.filter((r) => appViolation(r, ctx.onion, ctx.appPort, ctx.cls)), browserInternal: socks.filter((r) => classifySocks(r, ctx.appKeys, ctx.cls) === 'browser-internal'), staticReqs: ctx.st.requests.slice(m.st) };
+  // appViolations covers every record (not only app-keyed ones): an 'other' first-party key fails closed. Each violation carries
+  // its class (cls) so an 'unattributed' Firefox record is shown as such and never described as a proven app connection.
+  return { app, appViolations: socks.filter((r) => appViolation(r, ctx.onion, ctx.appPort, ctx.cls)).map((r) => withClass(ctx, r)), browserInternal: socks.filter((r) => classifySocks(r, ctx.appKeys, ctx.cls) === 'browser-internal'), staticReqs: ctx.st.requests.slice(m.st) };
 }
-const brief = (r) => `${r.host}:${r.port}[${r.decision}]`;
+const withClass = (ctx, r) => ({ ...r, cls: classifySocks(r, ctx.appKeys, ctx.cls) });
+export const brief = (r) => `${r.host}:${r.port}[${r.decision}]${r.cls === 'unattributed' ? '[unattributed]' : ''}`;
 
 async function openApp(ctx, p = '/') {
   await ctx.wd.url(`${ctx.base}${p}`);
@@ -82,7 +84,7 @@ export async function caseAssets(ctx) {
   const foreign = entries.filter((e) => !e.n.startsWith(`${origin}/`) && !e.n.startsWith('data:') && !e.n.startsWith('blob:'));
   const kinds = {}; for (const e of entries) kinds[e.t] = (kinds[e.t] ?? 0) + 1;
   const appRecs = ctx.so.records.filter((r) => classifySocks(r, ctx.appKeys, ctx.cls) === 'app');
-  const bad = ctx.so.records.filter((r) => appViolation(r, ctx.onion, ctx.appPort, ctx.cls));
+  const bad = ctx.so.records.filter((r) => appViolation(r, ctx.onion, ctx.appPort, ctx.cls)).map((r) => withClass(ctx, r));
   const staticHosts = [...new Set(ctx.st.requests.map((r) => r.host))];
   const ev = { resourceEntries: entries.length, byInitiator: kinds, foreignResources: foreign.map((e) => trunc(e.n, 120)), appSocksTotal: appRecs.length, appSocksNonOrigin: bad.map(brief), staticHosts };
   if (foreign.length || bad.length || staticHosts.some((h) => h !== ctx.hostHeader)) return fail(ev, 'a resource or connection left the app origin');
@@ -91,7 +93,10 @@ export async function caseAssets(ctx) {
 
 export async function caseNav(ctx) {
   const m = mark(ctx); await openApp(ctx); const seen = [];
-  for (const label of LEAN_NAV) {
+  // lean build: the fixed 9 views; full build: every nav button actually present (12 in the full artifact)
+  const labels = ctx.artifactProfile === 'full' ? await ctx.P.run(`return [...document.querySelectorAll('nav button')].map(b=>norm(b.textContent)).filter(Boolean)`) : LEAN_NAV;
+  if (ctx.artifactProfile === 'full' && labels.length < LEAN_NAV.length) return fail({ navButtonsPresent: labels }, `full profile: only ${labels.length} nav buttons present (expected at least ${LEAN_NAV.length})`);
+  for (const label of labels) {
     await ctx.P.nav(label); await ctx.P.sleep(400);
     const v = await ctx.wd.execute(`const m=document.querySelector('main'); return {h:[...m.querySelectorAll('h1,h2')].map(h=>h.textContent.trim()).slice(0,2), alerts:[...m.querySelectorAll('[role=alert]')].map(a=>a.textContent.trim().slice(0,120))}`);
     seen.push({ label, ...v });
@@ -101,7 +106,7 @@ export async function caseNav(ctx) {
   const broken = seen.filter((s) => s.alerts.length);
   if (d.appViolations.length) return fail(ev, 'app connected beyond the onion origin during navigation');
   if (broken.length) return fail(ev, `views showed alerts: ${broken.map((b) => b.label).join(', ')}`);
-  return pass(ev, `${seen.length} lean views reachable`);
+  return pass({ ...ev, navButtonsVisited: seen.length, profile: ctx.artifactProfile }, ctx.artifactProfile === 'full' ? `${seen.length} nav views reachable (full profile: every nav button present)` : `${seen.length} lean views reachable`);
 }
 
 /** TB-INVOICE + TB-QR in one flow (they share the generated invoice). Stores link/files in ctx.state. */

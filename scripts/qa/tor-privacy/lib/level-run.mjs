@@ -8,10 +8,12 @@ import { summarisePrefDiff } from './pref-diff.mjs';
 import { startTlsRpcServer, PAGES_HOST, RPC_HOST, PAGES_MOUNT } from './tls-fixture.mjs';
 import { createPageDriver } from './page-driver.mjs';
 import { parseStrace, classifyDestinations } from './strace-parser.mjs';
-import { classifySocks, redact, FIREFOX_INTERNAL_HOSTS } from './util.mjs';
+import { classifySocks, redact, straceBaselineKey } from './util.mjs';
 import * as C from './cases.mjs';
 
-export const BASE_CASES = ['PREFS', 'LOAD', 'ASSETS', 'CSP', 'CSP-RESTORE', 'NAV', 'INVOICE', 'IMPORT', 'QR', 'QR-DECODE', 'QR-IMAGE', 'BACKUP', 'RESTORE', 'OFFLINE', 'WALLET', 'UNSUPPORTED', 'LOCK', 'RPC-CONSENT', 'IDLE'];
+export const BASE_CASES = ['PREFS', 'LOAD', 'ASSETS', 'CSP', 'CSP-RESTORE', 'NAV', 'INVOICE', 'IMPORT', 'QR', 'QR-DECODE', 'QR-IMAGE', 'BACKUP', 'RESTORE', 'OFFLINE', 'WALLET', 'UNSUPPORTED', 'LOCK', 'RPC-CONSENT', 'IDLE', 'DIRECT', 'DNS'];
+/** Cases decided from the strace trace after the browser exited (not from page steps). */
+export const TRACE_CASES = Object.freeze(['DIRECT', 'DNS']);
 export const caseIds = (prefix = 'TB') => BASE_CASES.map((c) => `${prefix}-${c}`);
 export const CASE_IDS = caseIds('TB');
 export const ORIGINS = Object.freeze(['onion', 'pages-https', 'localhost']);
@@ -25,11 +27,71 @@ export async function readCspConsole(wd) {
 }
 export async function resetConsole(wd) { await wd.setContext('chrome'); try { await wd.execute('Services.console.reset(); return true'); } finally { await wd.setContext('content'); } }
 
-export function summariseStrace(stracePath, allowedPorts, label) {
-  const text = fs.existsSync(stracePath) ? fs.readFileSync(stracePath, 'utf8') : '';
+const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
+/**
+ * opts.socksPort: the session's SOCKS observer port. Only the browser connects there (geckodriver talks to Marionette, never to
+ * SOCKS), so browserSocksConnects > 0 is the positive evidence that strace followed the BROWSER tree, not just geckodriver.
+ */
+export function summariseStrace(stracePath, allowedPorts, label, { socksPort = null } = {}) {
+  let text = ''; let traceStatus = 'ok'; let traceError = null;
+  if (!stracePath || !fs.existsSync(stracePath)) traceStatus = 'missing';
+  else { try { text = fs.readFileSync(stracePath, 'utf8'); } catch (e) { traceStatus = 'unreadable'; traceError = String(e.message).slice(0, 120); } }
   const dests = parseStrace(text);
   const { findings, allowed } = classifyDestinations(dests, allowedPorts);
-  return { session: label, destinationsSeen: dests.length, loopbackAllowed: allowed, findings };
+  const browserSocksConnects = socksPort == null ? null : dests.filter((d) => LOOPBACK.has(d.ip) && d.port === socksPort).length;
+  return { session: label, traceStatus, ...(traceError ? { traceError } : {}), destinationsSeen: dests.length, loopbackAllowed: allowed, socksPort, browserSocksConnects, findings };
+}
+
+/**
+ * SOCKS record classification options for one level run. Tor Browser: by first-party isolation key ({}). Firefox ESR (no key):
+ * app hosts by destination, browser-internal only for an exact idle-baseline host:port, everything else unattributed (QA-EVID-05).
+ */
+export function socksClassifierOpts({ tor, appHosts, idleBaseline = null }) {
+  return tor ? {} : { unkeyed: true, appHosts: [...appHosts], baselineDestinations: new Set(idleBaseline?.socksDestinations ?? []) };
+}
+
+/**
+ * TB-DIRECT / TB-DNS (FF-DIRECT / FF-DNS) from per-session strace summaries (summariseStrace output).
+ *  - FAIL: a finding (direct-connection or loopback-unlisted -> DIRECT; dns -> DNS) that is not in the idle-browser baseline.
+ *  - BLOCKED: any session has no readable trace, the trace holds no destination at all, or the trace shows no connect to the
+ *    session's SOCKS observer port (geckodriver's own Marionette connects do not prove the BROWSER tree was traced; only the
+ *    browser talks to SOCKS), or Firefox has no idle baseline to subtract.
+ *  - BLOCKED (Tor Browser): a session finding was only "explained" by the idle baseline. Every Tor Browser connection must go
+ *    through SOCKS, so a non-empty Tor Browser baseline cannot be subtracted to reach a PASS (it would mask the same kind of
+ *    traffic from the page, matched only by kind, port and /16).
+ *  - PASS only when every session has a usable trace and no un-baselined finding of that kind. Never NOT APPLICABLE.
+ */
+export function straceCases({ prefix = 'TB', summaries = [], baseline = null, tor = prefix === 'TB' } = {}) {
+  const base = new Set((baseline ?? []).map(straceBaselineKey));
+  const unusable = summaries.length === 0 ? ['no strace summary available'] : summaries.flatMap((s) => (s.traceStatus && s.traceStatus !== 'ok' ? [`${s.session}: strace output ${s.traceStatus}`]
+    : s.destinationsSeen === 0 ? [`${s.session}: strace output holds no destination (trace not effective)`]
+      : s.browserSocksConnects == null ? [`${s.session}: SOCKS observer port unknown, cannot show that strace followed the browser process tree`]
+        : s.browserSocksConnects === 0 ? [`${s.session}: strace shows no connect to the SOCKS observer port ${s.socksPort}, so the browser process tree was not shown to be traced`] : []));
+  const noBaseline = !tor && baseline == null;
+  const mk = (suffix, kinds, what) => {
+    const all = summaries.flatMap((s) => s.findings.filter((f) => kinds.includes(f.kind)).map((f) => ({ session: s.session, kind: f.kind, ip: f.ip, port: f.port, syscall: f.syscall, inIdleBaseline: base.has(straceBaselineKey(f)) })));
+    const fresh = all.filter((f) => !f.inIdleBaseline);
+    const baselined = all.filter((f) => f.inIdleBaseline);
+    const evidence = { sessions: summaries.map((s) => ({ session: s.session, traceStatus: s.traceStatus ?? 'ok', destinationsSeen: s.destinationsSeen, loopbackAllowed: s.loopbackAllowed, browserSocksConnects: s.browserSocksConnects ?? null })), findings: all, findingsNotInIdleBaseline: fresh, idleBaselineFindings: (baseline ?? []).length, ...(tor && (baseline ?? []).length ? { baselineNote: 'Tor Browser idle baseline is not empty: Tor Browser itself made direct/DNS traffic while idle' } : {}) };
+    let status; let reason;
+    if (fresh.length) { status = 'FAIL'; reason = `strace saw ${fresh.length} ${what} not present in the idle-browser baseline: ${fresh.slice(0, 4).map((f) => `${f.ip}:${f.port}`).join(', ')}`; }
+    else if (unusable.length) { status = 'BLOCKED'; reason = `cannot prove absence of ${what}: ${unusable.join('; ')}`; }
+    else if (noBaseline) { status = 'BLOCKED'; reason = `no idle-browser baseline available to attribute ${what}`; }
+    else if (tor && baselined.length) { status = 'BLOCKED'; reason = `strace saw ${baselined.length} ${what} that match only the (non-empty) Tor Browser idle baseline: ${baselined.slice(0, 4).map((f) => `${f.ip}:${f.port}`).join(', ')}; Tor Browser must make none, so page-caused traffic of the same kind cannot be excluded`; }
+    else { status = 'PASS'; reason = `strace of every browser session (${summaries.map((s) => s.session).join(', ')}) shows no ${what} beyond the idle-browser baseline (${all.length} baselined)`; }
+    return { id: `${prefix}-${suffix}`, status, evidence, reason };
+  };
+  return [mk('DIRECT', ['direct-connection', 'loopback-unlisted'], 'direct connection (or loopback connect to an unlisted port)'), mk('DNS', ['dns'], 'DNS (port 53) traffic')];
+}
+
+/**
+ * Plain Firefox has no isolation key: a FAIL driven by 'unattributed' SOCKS records (destination not in the idle baseline) stays a
+ * FAIL (fail closed) but its reason must not claim a proven app connection. Appends the qualifier when such records are in the evidence.
+ */
+export function qualifyUnattributed(result) {
+  if (result?.status !== 'FAIL') return result;
+  const n = (JSON.stringify(result.evidence ?? {}).match(/\[unattributed\]/g) ?? []).length;
+  return n ? { ...result, reason: `${result.reason} [includes ${n} unattributed SOCKS connection(s): plain Firefox has no isolation key and the destination was not seen in the idle-browser baseline, so this may be Firefox background traffic; failed closed, not proof that the app connected]` } : result;
 }
 
 const statusOf = async (id, fn) => {
@@ -42,7 +104,7 @@ const statusOf = async (id, fn) => {
  * One browser run: {kind: 'tor-browser'|'firefox-esr', level (Tor Browser only), origin: 'onion'|'pages-https'|'localhost'}.
  * pki: result of createTestPki() for pages-https. plan: pref restore plan (probePrefPlan). Fresh profile, observer and servers per call.
  */
-export async function runLevel({ kind = 'tor-browser', level = 'Standard', origin = 'onion', artifactProfile = 'lean', install, artifact, onion, runDir, log, plan = null, pki = null }) {
+export async function runLevel({ kind = 'tor-browser', level = 'Standard', origin = 'onion', artifactProfile = 'lean', install, artifact, onion, runDir, log, plan = null, pki = null, idleBaseline = null }) {
   const t0 = Date.now(); const tor = kind === 'tor-browser'; const PFX = tor ? 'TB' : 'FF'; const levelName = tor ? level : 'Firefox ESR (no levels)';
   const st = origin === 'pages-https'
     ? await startStaticServer({ root: artifact, tls: pki.leaves[PAGES_HOST], mountPath: PAGES_MOUNT })
@@ -55,11 +117,12 @@ export async function runLevel({ kind = 'tor-browser', level = 'Standard', origi
   const allow = { [`${O.host}:${O.port}`]: { host: '127.0.0.1', port: st.port } };
   if (rpc) allow[`${RPC_HOST}:443`] = { host: '127.0.0.1', port: rpc.port };
   const so = await startSocksObserver({ allow });
-  const cls = tor ? {} : { unkeyed: true, appHosts: [O.host, RPC_HOST], internalHostPattern: FIREFOX_INTERNAL_HOSTS };
+  // Firefox has no isolation key: only exact host:port seen in the idle-browser probe is browser-internal (QA-EVID-05)
+  const cls = socksClassifierOpts({ tor, appHosts: [O.host, RPC_HOST], idleBaseline });
   const sessions = []; const cases = []; const straceFindings = []; const secrets = [C.PASSPHRASE];
   let tb;
   const id = (c) => `${PFX}-${c}`;
-  const add = (c, r) => { cases.push({ id: id(c), ...r }); log(`  ${levelName}/${origin} ${id(c)}: ${r.status}${r.reason ? ' - ' + r.reason.slice(0, 120) : ''}`); };
+  const add = (c, r0) => { const r = tor ? r0 : qualifyUnattributed(r0); cases.push({ id: id(c), ...r }); log(`  ${levelName}/${origin} ${id(c)}: ${r.status}${r.reason ? ' - ' + r.reason.slice(0, 120) : ''}`); };
   const launch = (label) => launchBrowser({ kind, install, level: tor ? level : null, socksPort: so.port, runDir, label: `${label}-${origin}-${tor ? level : 'ff'}`, plan, trustCaDerB64: pki?.caDerBase64 ?? null, trustLeavesDerB64: pki ? Object.fromEntries(Object.entries(pki.leaves).map(([h, v]) => [h, v.derBase64])) : {} });
   try {
     tb = await launch('main');
@@ -70,7 +133,7 @@ export async function runLevel({ kind = 'tor-browser', level = 'Standard', origi
     add('PREFS', { status: pd.verdict, evidence: { counts: pd.counts, restoredToDefaultBranchValue: Object.keys(tb.restoredPrefs).sort(), clearedBecauseNoDefaultExists: tb.clearedPrefs, securityResidual: pd.securityResidual, caImported: tb.caImported }, reason: pd.verdict === 'PASS' ? 'no security/permission/privacy/fingerprinting/JS/NoScript pref differs from the browser default branch after start (remaining differences are automation, Tor Browser level-managed or bookkeeping; see prefDiff table)' : `${pd.securityResidual.length} security-relevant pref(s) still differ from the default branch: harness FAIL` });
     // Tor Browser's own verdict: security_custom=true means the controlled prefs do not (yet) match the slider level.
     const levelOk = !tor || (prefs['browser.security_level.security_slider'] === expected && prefs['browser.security_level.security_custom'] === false);
-    const ALL = BASE_CASES.filter((c) => c !== 'PREFS');
+    const ALL = BASE_CASES.filter((c) => c !== 'PREFS' && !TRACE_CASES.includes(c));
     if (!levelOk) {
       for (const c of ALL) add(c, { status: 'BLOCKED', evidence: { slider: prefs['browser.security_level.security_slider'], securityCustom: prefs['browser.security_level.security_custom'], wanted: expected }, reason: 'the requested security level did not take effect (slider mismatch or Tor Browser reports a custom level); not forcing dependent prefs' });
     } else {
@@ -127,7 +190,8 @@ export async function runLevel({ kind = 'tor-browser', level = 'Standard', origi
     const prefsAfter = await readPrefs(tb.wd).catch(() => prefs);
     await tb.close();
     // the static server is reached only by the observer (untraced harness process); a browser connect to it would bypass SOCKS
-    for (const s of sessions) straceFindings.push(summariseStrace(s.tb.stracePath, s.tb.allowedPorts, s.label));
+    for (const s of sessions) straceFindings.push(summariseStrace(s.tb.stracePath, s.tb.allowedPorts, s.label, { socksPort: so.port }));
+    for (const c of straceCases({ prefix: PFX, summaries: straceFindings, baseline: idleBaseline?.straceFindings ?? null, tor })) add(c.id.slice(PFX.length + 1), c);
     const consented = new Set(ctx.state.consentedSeqs ?? []);
     const socks = so.records.map((r) => ({ ...r, class: classifySocks(r, ctx.appKeys, cls), ...(consented.has(r.seq) ? { note: 'explicit in-app RPC Test (RPC-CONSENT positive control)' } : {}) }));
     return { kind, level: levelName, origin, base: O.base, prefs: prefsAfter, prefsAtStart: prefs, restartedToApplyLevel: tb.restartedToApplyLevel, prefDiff: pd, prefDiffRestoreSession: sessions[1] ? summarisePrefDiff(sessions[1].tb.prefDiff) : null, environmentTrustAugmentation: pki ? { what: 'synthetic test CA import into the throw-away test profile only (nsIX509CertDB.addCertFromBase64, trust C,,); see imported.method for what was actually possible', notASecurityLevelChange: true, production: "GitHub's real certificate", imported: tb.caImported } : null, browserVersion: tb.version, cases: reorder(cases, PFX), socks, staticRequests: st.requests.map((r) => ({ ...r })), rpcServerRequests: rpc?.requests.map((r) => ({ ...r })) ?? null, straceFindings, socksSummary: summarise(socks, O.host, O.port), runtimeMs: Date.now() - t0, downloads: sessions.map((s) => ({ session: s.label, files: fs.readdirSync(s.tb.downloadDir) })) };
@@ -150,12 +214,12 @@ async function cspCase(ctx, artifact, st, level, tor) {
 }
 const reorder = (cases, pfx = 'TB') => caseIds(pfx).map((id) => cases.find((c) => c.id === id)).filter(Boolean).map((c) => JSON.parse(redact(JSON.stringify(c), [C.PASSPHRASE])));
 export function summarise(socks, onion, port = 80) {
-  const by = { app: 0, 'browser-internal': 0, other: 0 }; const appOffOrigin = [];
+  const by = { app: 0, 'browser-internal': 0, other: 0, unattributed: 0 }; const appOffOrigin = [];
   const consentedRpc = []; const otherKey = [];
   for (const r of socks) {
     by[r.class]++;
     if (r.class === 'app' && !(r.host === onion && r.port === port)) (r.note ? consentedRpc : appOffOrigin).push(`${r.host}:${r.port} (${r.decision})`);
-    if (r.class === 'other') otherKey.push(`${r.host}:${r.port} key=${JSON.stringify(r.isolationKey)} (${r.decision})`); // fails closed (see appViolation)
+    if (r.class === 'other' || r.class === 'unattributed') otherKey.push(`${r.host}:${r.port} key=${JSON.stringify(r.isolationKey)} [${r.class}] (${r.decision})`); // fails closed (see appViolation)
   }
   return { counts: by, appConnectionsToAnythingExceptOnionOrigin: appOffOrigin, otherIsolationKeyConnections: otherKey, appAttemptsAfterExplicitConsentRefusedByObserver: consentedRpc, browserInternalDestinations: [...new Set(socks.filter((r) => r.class === 'browser-internal').map((r) => `${r.host}:${r.port} (${r.decision})`))] };
 }

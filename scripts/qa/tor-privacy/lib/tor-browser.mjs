@@ -37,6 +37,11 @@ export const AUTOMATION_PREFS = (downloadDir) => ({
  */
 export async function killProcessGroup(proc, { graceMs = 5000 } = {}) {
   const pgid = proc.pid; if (!pgid) return;
+  try {
+    await killGroupNow(proc, pgid, graceMs);
+  } finally { LIVE_GROUPS.delete(pgid); }
+}
+async function killGroupNow(proc, pgid, graceMs) {
   const sig = (s) => { try { process.kill(-pgid, s); return true; } catch { return false; } };
   const alive = () => { try { process.kill(-pgid, 0); return true; } catch { return false; } };
   const exited = proc.exitCode !== null || proc.signalCode !== null ? Promise.resolve() : new Promise((r) => proc.once('exit', r));
@@ -45,6 +50,35 @@ export async function killProcessGroup(proc, { graceMs = 5000 } = {}) {
   while (alive() && Date.now() < end) await new Promise((r) => setTimeout(r, 100));
   sig('SIGKILL');
   await Promise.race([exited, new Promise((r) => setTimeout(r, 2000))]);
+}
+/*
+ * A detached group does not get the terminal's SIGINT and outlives this process if it dies. Every launched group is tracked and,
+ * on process exit or SIGINT/SIGTERM/SIGHUP, SIGKILLed before the signal is re-raised (default action), so an interrupted or killed
+ * harness leaves no orphan strace/geckodriver/browser (a SIGKILL of this process itself cannot be handled).
+ */
+const LIVE_GROUPS = new Set();
+let reaperInstalled = false;
+/** SIGKILLs every tracked, still-live process group synchronously. Returns the number of groups signalled. */
+export function reapTrackedGroups() {
+  let n = 0;
+  for (const g of LIVE_GROUPS) { try { process.kill(-g, 'SIGKILL'); n++; } catch { /* already gone */ } }
+  LIVE_GROUPS.clear();
+  return n;
+}
+/** Registers a detached child's process group for reaping on exit/signal (see LIVE_GROUPS). */
+export function trackProcessGroup(proc) {
+  if (!proc?.pid) return;
+  LIVE_GROUPS.add(proc.pid);
+  if (reaperInstalled) return; reaperInstalled = true;
+  process.on('exit', reapTrackedGroups);
+  for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.once(s, () => { reapTrackedGroups(); process.kill(process.pid, s); });
+}
+/** strace + geckodriver command line and spawn options (own process group: the browser tree is killed as one group). */
+export function geckodriverSpawnSpec({ install, stracePath, gdPort, mPort, wsPort, env }) {
+  // -s 0: no payload bytes; -v: do not abbreviate sendmmsg arrays (their msg_name holds the UDP destination).
+  return { cmd: 'strace', args: ['-f', '-qq', '-v', '-s', '0', '-e', 'trace=connect,sendto,sendmsg,sendmmsg', '-o', stracePath, install.geckodriver,
+    '--port', String(gdPort), '--marionette-port', String(mPort), '--websocket-port', String(wsPort), '--binary', install.bin],
+  options: { stdio: ['ignore', 'pipe', 'pipe'], env, detached: true } };
 }
 /** Live processes (pid) whose ancestry includes rootPid; Linux /proc only. Used to prove launch/close cycles leave no orphan. */
 export function descendantsOf(rootPid) {
@@ -121,10 +155,9 @@ export async function launchBrowser({ kind = 'tor-browser', install, level, sock
   Object.assign(prefs, restored, mutations);
   const stracePath = path.join(work, 'strace.txt'); const gdLog = path.join(work, 'geckodriver.log');
   const env = tor ? { ...process.env, TOR_PROVIDER: 'none', TOR_SKIP_LAUNCH: '1', TOR_SOCKS_HOST: '127.0.0.1', TOR_SOCKS_PORT: String(socksPort) } : { ...process.env };
-  // -s 0: no payload bytes; -v: do not abbreviate sendmmsg arrays (their msg_name holds the UDP destination).
-  const proc = spawn('strace', ['-f', '-qq', '-v', '-s', '0', '-e', 'trace=connect,sendto,sendmsg,sendmmsg', '-o', stracePath, install.geckodriver,
-    '--port', String(gdPort), '--marionette-port', String(mPort), '--websocket-port', String(wsPort), '--binary', install.bin],
-  { stdio: ['ignore', 'pipe', 'pipe'], env, detached: true }); // own process group: strace + geckodriver + browser are killed together (no orphans)
+  const spec = geckodriverSpawnSpec({ install, stracePath, gdPort, mPort, wsPort, env });
+  const proc = spawn(spec.cmd, spec.args, spec.options); // own process group: strace + geckodriver + browser are killed together (no orphans)
+  trackProcessGroup(proc);
   const logFd = fs.openSync(gdLog, 'a'); proc.stdout.on('data', (d) => fs.writeSync(logFd, d)); proc.stderr.on('data', (d) => fs.writeSync(logFd, d));
   const gdBase = `http://127.0.0.1:${gdPort}`;
   const wd = createWebDriver(gdBase);

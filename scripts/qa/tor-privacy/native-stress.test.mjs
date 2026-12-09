@@ -49,5 +49,5 @@ test('accountOffline counts only requests attempted while offline, separating ap
   ];
   const a = accountOffline(ev, [[10, 20]]);
   assert.deepEqual(a.failedWhileOffline, { appOrigin: 1, offOrigin: 1 }); assert.deepEqual(a.failedWhileOnline, { appOrigin: 1, offOrigin: 0 });
-  assert.deepEqual(a.attemptedWhileOffline, { appOrigin: 1, offOrigin: 1 }); assert.deepEqual(a.offOriginAttemptedWhileOffline, ['https://evil.example/x']); assert.equal(a.offlineMs, 10);
+  assert.deepEqual(a.attemptedWhileOffline, { appOrigin: 1, offOrigin: 1 }); assert.deepEqual(a.offOriginAttemptedWhileOffline, ['https://evil.example/x']); assert.equal(a.offlineMs, 10); assert.equal(a.attemptedTotal, 3); assert.equal(a.eventsRecorded, 6);
 });
