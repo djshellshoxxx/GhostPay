@@ -161,7 +161,7 @@
       "timeout": 180000,
       "env": {
         "GHOSTPAY_RELEASE_PUBKEYS": "02989c0b76cb563971fdc9bef31ec06c3560f3249d6ee9e5d83c57625596e05f6f",
-        "GHOSTPAY_DEPLOYMENTS_DIR": "/tmp/ghostpay-e2e-deployments-17Kzx7",
+        "GHOSTPAY_DEPLOYMENTS_DIR": "/tmp/ghostpay-e2e-deployments-FBQ24Q",
         "GHOSTPAY_LOCAL_BUILD_PROFILE": "lean"
       }
     }
@@ -196,12 +196,12 @@
                       "workerIndex": 0,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 3183,
+                      "duration": 3391,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-09T02:41:10.451Z",
+                      "startTime": "2026-12-09T02:47:40.945Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -230,12 +230,12 @@
                       "workerIndex": 0,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 4072,
+                      "duration": 3952,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-09T02:41:13.790Z",
+                      "startTime": "2026-12-09T02:47:44.535Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -245,7 +245,7 @@
               ],
               "id": "77b481dfb1aafe2ed5a9-eb49f0f64ac275900873",
               "file": "p12f-receipt-lifecycle.spec.ts",
-              "line": 65,
+              "line": 74,
               "column": 3
             },
             {
@@ -273,12 +273,12 @@
                       "workerIndex": 0,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 35216,
+                      "duration": 33988,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-09T02:41:17.873Z",
+                      "startTime": "2026-12-09T02:47:48.496Z",
                       "annotations": [
                         {
                           "type": "concurrent-same-backup",
@@ -297,7 +297,7 @@
               ],
               "id": "77b481dfb1aafe2ed5a9-d58ee86619a6606b94b5",
               "file": "p12f-receipt-lifecycle.spec.ts",
-              "line": 101,
+              "line": 110,
               "column": 3
             },
             {
@@ -316,12 +316,12 @@
                       "workerIndex": 0,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 5594,
+                      "duration": 5401,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-09T02:41:53.096Z",
+                      "startTime": "2026-12-09T02:48:22.495Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -331,7 +331,7 @@
               ],
               "id": "77b481dfb1aafe2ed5a9-fa841408dc4c7635cd18",
               "file": "p12f-receipt-lifecycle.spec.ts",
-              "line": 162,
+              "line": 171,
               "column": 3
             },
             {
@@ -350,12 +350,12 @@
                       "workerIndex": 0,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 2475,
+                      "duration": 2259,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-09T02:41:58.706Z",
+                      "startTime": "2026-12-09T02:48:27.904Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -365,7 +365,7 @@
               ],
               "id": "77b481dfb1aafe2ed5a9-98b3b97494bb0b560f3e",
               "file": "p12f-receipt-lifecycle.spec.ts",
-              "line": 202,
+              "line": 211,
               "column": 3
             },
             {
@@ -384,12 +384,12 @@
                       "workerIndex": 0,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 6109,
+                      "duration": 6497,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-09T02:42:01.195Z",
+                      "startTime": "2026-12-09T02:48:30.172Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -399,7 +399,7 @@
               ],
               "id": "77b481dfb1aafe2ed5a9-a37f8908ba8ceb3fecd4",
               "file": "p12f-receipt-lifecycle.spec.ts",
-              "line": 236,
+              "line": 245,
               "column": 3
             },
             {
@@ -418,12 +418,12 @@
                       "workerIndex": 0,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 1469,
+                      "duration": 1461,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-09T02:42:07.320Z",
+                      "startTime": "2026-12-09T02:48:36.676Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -433,7 +433,7 @@
               ],
               "id": "77b481dfb1aafe2ed5a9-acfb2d0e5cea48926717",
               "file": "p12f-receipt-lifecycle.spec.ts",
-              "line": 286,
+              "line": 295,
               "column": 3
             },
             {
@@ -452,12 +452,12 @@
                       "workerIndex": 0,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 1547,
+                      "duration": 1482,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-09T02:42:08.800Z",
+                      "startTime": "2026-12-09T02:48:38.149Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -467,7 +467,7 @@
               ],
               "id": "77b481dfb1aafe2ed5a9-cd68c89c47af30643f6f",
               "file": "p12f-receipt-lifecycle.spec.ts",
-              "line": 314,
+              "line": 323,
               "column": 3
             },
             {
@@ -486,12 +486,12 @@
                       "workerIndex": 0,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 1402,
+                      "duration": 1418,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-09T02:42:10.361Z",
+                      "startTime": "2026-12-09T02:48:39.639Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -501,7 +501,7 @@
               ],
               "id": "77b481dfb1aafe2ed5a9-dfb189e0a75287cc5cac",
               "file": "p12f-receipt-lifecycle.spec.ts",
-              "line": 335,
+              "line": 344,
               "column": 3
             },
             {
@@ -520,12 +520,12 @@
                       "workerIndex": 0,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 2088,
+                      "duration": 2079,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-09T02:42:11.777Z",
+                      "startTime": "2026-12-09T02:48:41.066Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -535,7 +535,7 @@
               ],
               "id": "77b481dfb1aafe2ed5a9-cbba1f9c44466d658567",
               "file": "p12f-receipt-lifecycle.spec.ts",
-              "line": 380,
+              "line": 389,
               "column": 3
             },
             {
@@ -554,12 +554,12 @@
                       "workerIndex": 1,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 3035,
+                      "duration": 3138,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-09T02:42:14.705Z",
+                      "startTime": "2026-12-09T02:48:43.950Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -588,12 +588,12 @@
                       "workerIndex": 1,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 3787,
+                      "duration": 3824,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-09T02:42:17.893Z",
+                      "startTime": "2026-12-09T02:48:47.248Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -603,7 +603,7 @@
               ],
               "id": "77b481dfb1aafe2ed5a9-e44be894a3436126dd07",
               "file": "p12f-receipt-lifecycle.spec.ts",
-              "line": 65,
+              "line": 74,
               "column": 3
             },
             {
@@ -631,12 +631,12 @@
                       "workerIndex": 1,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 33851,
+                      "duration": 35952,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-09T02:42:21.693Z",
+                      "startTime": "2026-12-09T02:48:51.079Z",
                       "annotations": [
                         {
                           "type": "concurrent-same-backup",
@@ -655,7 +655,7 @@
               ],
               "id": "77b481dfb1aafe2ed5a9-1fcf02c1d35e59243803",
               "file": "p12f-receipt-lifecycle.spec.ts",
-              "line": 101,
+              "line": 110,
               "column": 3
             },
             {
@@ -674,12 +674,12 @@
                       "workerIndex": 1,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 5479,
+                      "duration": 5305,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-09T02:42:55.551Z",
+                      "startTime": "2026-12-09T02:49:27.039Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -689,7 +689,7 @@
               ],
               "id": "77b481dfb1aafe2ed5a9-bf924177470eb55df990",
               "file": "p12f-receipt-lifecycle.spec.ts",
-              "line": 162,
+              "line": 171,
               "column": 3
             },
             {
@@ -708,12 +708,12 @@
                       "workerIndex": 1,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 2263,
+                      "duration": 2315,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-09T02:43:01.036Z",
+                      "startTime": "2026-12-09T02:49:32.356Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -723,7 +723,7 @@
               ],
               "id": "77b481dfb1aafe2ed5a9-2a529cc5fe672188e610",
               "file": "p12f-receipt-lifecycle.spec.ts",
-              "line": 202,
+              "line": 211,
               "column": 3
             },
             {
@@ -742,12 +742,12 @@
                       "workerIndex": 1,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 6112,
+                      "duration": 6332,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-09T02:43:03.310Z",
+                      "startTime": "2026-12-09T02:49:34.683Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -757,7 +757,7 @@
               ],
               "id": "77b481dfb1aafe2ed5a9-838195e97a0ccc9a6d03",
               "file": "p12f-receipt-lifecycle.spec.ts",
-              "line": 236,
+              "line": 245,
               "column": 3
             },
             {
@@ -776,12 +776,12 @@
                       "workerIndex": 1,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 1437,
+                      "duration": 1332,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-09T02:43:09.431Z",
+                      "startTime": "2026-12-09T02:49:41.036Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -791,7 +791,7 @@
               ],
               "id": "77b481dfb1aafe2ed5a9-2a029672db73467cadda",
               "file": "p12f-receipt-lifecycle.spec.ts",
-              "line": 286,
+              "line": 295,
               "column": 3
             },
             {
@@ -810,12 +810,12 @@
                       "workerIndex": 1,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 1565,
+                      "duration": 1454,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-09T02:43:10.876Z",
+                      "startTime": "2026-12-09T02:49:42.379Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -825,7 +825,7 @@
               ],
               "id": "77b481dfb1aafe2ed5a9-60382b26c6db9eb3e2f8",
               "file": "p12f-receipt-lifecycle.spec.ts",
-              "line": 314,
+              "line": 323,
               "column": 3
             },
             {
@@ -844,12 +844,12 @@
                       "workerIndex": 1,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 1555,
+                      "duration": 1639,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-09T02:43:12.455Z",
+                      "startTime": "2026-12-09T02:49:43.852Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -859,7 +859,7 @@
               ],
               "id": "77b481dfb1aafe2ed5a9-12d277934b8d9afdd965",
               "file": "p12f-receipt-lifecycle.spec.ts",
-              "line": 335,
+              "line": 344,
               "column": 3
             },
             {
@@ -878,12 +878,12 @@
                       "workerIndex": 1,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 2412,
+                      "duration": 2125,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-09T02:43:14.020Z",
+                      "startTime": "2026-12-09T02:49:45.499Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -893,7 +893,7 @@
               ],
               "id": "77b481dfb1aafe2ed5a9-b55d8c31c6061b2d5d32",
               "file": "p12f-receipt-lifecycle.spec.ts",
-              "line": 380,
+              "line": 389,
               "column": 3
             }
           ]
@@ -903,8 +903,8 @@
   ],
   "errors": [],
   "stats": {
-    "startTime": "2026-12-09T02:40:41.753Z",
-    "duration": 154786.624,
+    "startTime": "2026-12-09T02:47:08.088Z",
+    "duration": 159650.916,
     "expected": 20,
     "skipped": 0,
     "unexpected": 0,
