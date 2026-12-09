@@ -185,12 +185,12 @@ Package at `c641191a2` (unchanged by the doc-only `2634746a5`): typecheck 0, lin
 vitest files / 2136 tests pass, 0 skipped, coverage 99.6/97.55/100/99.96 (thresholds 95/90/95/95);
 `bash scripts/scan-secrets.sh` OK.
 
-Closure review of round 4 (`wf_1ddc8d2f-f50`; closure, fresh-eyes code and claims lenses, each blocking or minor
-finding checked by a refuting verifier): all 31 final-review findings closed at `9496f26c6`; no blocking finding; 7
-confirmed minor items (a registry-first window `released` with a tx vs `verified` sent to manual review; missing tests
-for manifest-role mix-ups and the attestation gate boundaries; ownership-claim and ledger/PR wording); 19 findings in
-all: 9 minor, of which 7 confirmed and 2 refuted (FE-2, FE-3), and 10 notes. It was the first separate review of the coordinator follow-ups in `c641191a2`. Docs fixed by the coordinator in
-`98e75712d`.
+Closure review of round 4 (`wf_1ddc8d2f-f50`; closure, fresh-eyes code and claims lenses, each blocking or minor finding
+checked by a refuting verifier): all 31 final-review findings closed at `9496f26c6`; no blocking finding; 7 confirmed
+minor items (a registry-first window `released` with a tx vs `verified` sent to manual review; missing tests for
+manifest-role mix-ups and the attestation gate boundaries; ownership-claim and ledger/PR wording); 19 findings in all: 9
+minor, of which 7 confirmed and 2 refuted (FE-2, FE-3), and 10 notes. It was the first separate review of the
+coordinator follow-ups in `c641191a2`. Docs fixed by the coordinator in `98e75712d`.
 
 Fix round 5 (`wf_63975b80-aa8`): worker `f7520cfa6` (the `released`-with-tx row is behind `verified` and no longer
 behind `reviewed`, with a crash-recovery flow for `bound -> release(reverted)`; `compareWithRecord` decodes its entry
@@ -221,7 +221,8 @@ typecheck 0, lint 0, `npm test` 83 node tests (main's #888 added the TFHE qualif
 Coordinator delta review (`wf_08573163-307`; merge, test/spec and claims lenses, `fable` alias reviewers, refuting
 verifiers): the merge changes only the two resolved docs relative to both parents; TS-1 (minor): the new spec sentence
 said no single registry write is `manual-review`, but a write that detects a conflict moves the entry to the
-`manual-review` phase on purpose; spec and test comment qualified. Package with the new lag test: 83 node tests + 78
+`manual-review` phase on purpose; spec and test comment qualified in `1a50d31fc` (verifier: real, resolved there).
+The PR body's node test count (26 before the merge, 83 after) was corrected. Package with the new lag test: 83 node tests + 78
 vitest files / 2180 tests pass, 0 skipped, coverage 99.6/97.62/100/99.96.
 
 Integration lock: `automation/ghostpay-integration-lock` generation 81 (`codex-ghostpay-f483cf413900`, heartbeat
