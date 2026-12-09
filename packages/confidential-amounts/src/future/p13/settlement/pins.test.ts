@@ -44,7 +44,7 @@ describe('decodeSettlementPins', () => {
     for (const chainId of [1, 8453, 10, 137, 42161, 56, 31338]) {
       expect(codeOf(() => decodeSettlementPins({ ...raw(), chainId }))).toBe('P13_NETWORK_REFUSED');
     }
-    expect(codeOf(() => decodeSettlementPins({ ...raw(), chainId: 11155111 }))).toBe('ok');
+    expect(codeOf(() => decodeSettlementPins({ ...raw(), chainId: 11155111, provenance: 'reviewed' }))).toBe('ok');
     for (const chainId of [0, -1, 31337.5, '31337', null, 2 ** 53, Number.NaN]) {
       expect(codeOf(() => decodeSettlementPins({ ...raw(), chainId }))).toBe('P13_MANIFEST_MISMATCH');
     }
@@ -150,6 +150,68 @@ describe('decodeSettlementPins', () => {
   });
 });
 
+describe('decodeSettlementPins: R1-SEC-11 distinct pinned addresses and mock provenance', () => {
+  type Slot = { name: string; get: (r: Record<string, unknown>) => unknown; set: (r: Record<string, unknown>, v: unknown) => void };
+  const top = (k: string): Slot => ({ name: k, get: (r) => r[k], set: (r, v) => void (r[k] = v) });
+  const SLOTS: Slot[] = [
+    ...['router', 'token', 'announcer', 'feeRecipient', 'executor', 'acl'].map(top),
+    {
+      name: 'inputVerification.domain.verifyingContract',
+      get: (r) => (iv(r)['domain'] as Record<string, unknown>)['verifyingContract'],
+      set: (r, v) => void ((iv(r)['domain'] as Record<string, unknown>)['verifyingContract'] = v),
+    },
+    { name: 'signer 0', get: (r) => (iv(r)['signers'] as unknown[])[0], set: (r, v) => void ((iv(r)['signers'] as unknown[])[0] = v) },
+    { name: 'signer 1', get: (r) => (iv(r)['signers'] as unknown[])[1], set: (r, v) => void ((iv(r)['signers'] as unknown[])[1] = v) },
+  ];
+  /** Fixture pins with every optional slot filled by its own distinct address. */
+  const full = (): Record<string, unknown> => {
+    const r = raw();
+    r['acl'] = addr(0xac1);
+    iv(r)['signers'] = [(iv(r)['signers'] as string[])[0], addr(0x5192)];
+    return r;
+  };
+
+  it('the full control decodes, so every refusal below comes from one coincidence', () => {
+    expect(codeOf(() => decodeSettlementPins(full()))).toBe('ok');
+  });
+
+  it('refuses any two pinned addresses that coincide, whichever pair (36 pairs of 9 slots)', () => {
+    let pairs = 0;
+    for (const [i, a] of SLOTS.entries()) {
+      for (const b of SLOTS.slice(i + 1)) {
+        const r = full();
+        b.set(r, a.get(r));
+        expect(codeOf(() => decodeSettlementPins(r)), `${a.name} == ${b.name}`).toBe('P13_MANIFEST_MISMATCH');
+        pairs++;
+      }
+    }
+    expect(pairs).toBe(36);
+  });
+
+  it('the message is fixed and never echoes an address', () => {
+    const r = full();
+    r['executor'] = r['token'];
+    let message = '';
+    try {
+      decodeSettlementPins(r);
+    } catch (e) {
+      message = (e as Error).message;
+    }
+    expect(message).toBe('pinned addresses must be distinct');
+  });
+
+  it('both fixture deployments still decode', () => {
+    for (const dep of [0, 1] as const) expect(codeOf(() => decodeSettlementPins(ct1Pins(dep)))).toBe('ok');
+  });
+
+  it('mock-fixture provenance is only valid on the local test chain 31337', () => {
+    expect(codeOf(() => decodeSettlementPins({ ...raw(), chainId: 11155111 }))).toBe('P13_MANIFEST_MISMATCH');
+    expect(codeOf(() => decodeSettlementPins({ ...raw(), chainId: 11155111, provenance: 'reviewed' }))).toBe('ok');
+    expect(codeOf(() => decodeSettlementPins({ ...raw(), provenance: 'reviewed' }))).toBe('ok');
+    expect(codeOf(() => decodeSettlementPins(raw()))).toBe('ok');
+  });
+});
+
 describe('settlementPinsDigest', () => {
   it('is a stable sha256 digest that changes with every pinned field', () => {
     const base = settlementPinsDigest(decodeSettlementPins(ct1Pins()));
@@ -159,7 +221,7 @@ describe('settlementPinsDigest', () => {
     expect(settlementPinsDigest(decodeSettlementPins(ct1Pins(0, { executor: false })))).not.toBe(base);
     expect(settlementPinsDigest(decodeSettlementPins(ct1Pins(0, { inputVerification: false })))).not.toBe(base);
     const variants: ((r: Record<string, unknown>) => void)[] = [
-      (r) => (r['chainId'] = 11155111),
+      (r) => ((r['chainId'] = 11155111), (r['provenance'] = 'reviewed')),
       (r) => (r['router'] = addr(7)),
       (r) => (r['token'] = addr(7)),
       (r) => (r['announcer'] = addr(7)),

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { hashTypedData } from 'viem';
-import { privateKeyToAccount } from 'viem/accounts';
+import { privateKeyToAccount, setSignEntropy, sign } from 'viem/accounts';
 import { parseInputProof, verifyInputAttestation } from './input-proof.js';
 import type { ParsedInputProof } from './input-proof.js';
 import { ct1Fixture, ct1Payment, ct1Pins, deploymentIndexOf, hexBytes } from './ct1-fixture.testutil.js';
@@ -124,12 +124,30 @@ describe('parseInputProof: decisive negatives (positive first, then one mutation
   });
   it('oversize 4097', () => expectInvalid(new Uint8Array(4097)));
   it('exactly 4096 bytes of garbage is refused on layout, not length', () => expectInvalid(new Uint8Array(4096)));
-  it('handle version byte', () => expectInvalid(mutated((b) => { b[HANDLE0 + 31] = 1; })));
-  it('handle type byte', () => expectInvalid(mutated((b) => { b[HANDLE0 + 30] = 4; })));
+  // R2-TQ-3: expect.amountHandle is the MUTATED handle, so the handle-equality check cannot be what refuses these;
+  // each one is killed only by its own metadata check (input-proof.ts version, type, chain and index lines).
+  it.each([
+    ['version byte', 31, 1],
+    ['type byte', 30, 4],
+    ['index byte >= H', 21, 1],
+    ['chain id low byte', 29, 0x6a],
+    ['chain id high byte', 22, 0x01],
+  ] as const)('handle %s is refused by its own check even when the expected handle is the mutated one', (_name, offset, value) => {
+    const { bytes, expect: ex } = base();
+    expect(() => parseInputProof(bytes, ex)).not.toThrow();
+    bytes[HANDLE0 + offset] = value;
+    const amountHandle = `0x${Buffer.from(bytes.slice(HANDLE0, HANDLE0 + 32)).toString('hex')}`;
+    const err = refusal(() => parseInputProof(bytes, { chainId: CHAIN, amountHandle })) as Error & { code?: string };
+    expect_(err.code).toBe('P13_RECORD_INVALID');
+    expect_(err.message).toBe('invalid handle');
+  });
+  it('handle version and type bytes are also refused under the original expectation', () => {
+    expectInvalid(mutated((b) => { b[HANDLE0 + 31] = 1; }));
+    expectInvalid(mutated((b) => { b[HANDLE0 + 30] = 4; }));
+  });
   it('each handle chain byte', () => {
     for (let i = 22; i < 30; i++) expectInvalid(mutated((b) => { b[HANDLE0 + i] = (b[HANDLE0 + i] as number) ^ 1; }));
   });
-  it('handle index byte >= H', () => expectInvalid(mutated((b) => { b[HANDLE0 + 21] = 1; })));
   it('handle differs from the expected amount handle', () => {
     const { bytes, expect: ex } = base();
     const other = ct1Payment('second-payer').amountHandle;
@@ -311,6 +329,51 @@ describe('verifyInputAttestation', () => {
     // decisive: the same signature twice recovers one signer twice -> failed (recovered signers must be distinct)
     const dupParsed: ParsedInputProof = { ...p, signatures: [p.signatures[0] as string, p.signatures[0] as string] };
     expect(await verifyInputAttestation(dupParsed, ctx(), pins2)).toBe('failed');
+  });
+  it('duplicate recovered signer at threshold 1 is failed (recovered signers must be distinct) [R2-TQ-4]', async () => {
+    const p = parsedBase();
+    const pins = ct1Pins(0); // one pinned signer, threshold 1: the distinct count alone would still reach it
+    expect(await verifyInputAttestation(p, ctx(), pins)).toBe('ok');
+    const dup: ParsedInputProof = { ...p, signatures: [p.signatures[0] as string, p.signatures[0] as string] };
+    expect(await verifyInputAttestation(dup, ctx(), pins)).toBe('failed');
+  });
+  it('two different signatures by the same pinned key pass parsing but fail attestation at threshold 1 [R2-TQ-4]', async () => {
+    const { p: payment, bytes: orig, expect: ex } = base();
+    const pins = ct1Pins(0);
+    const iv = pins.inputVerification as NonNullable<SettlementPinsV1['inputVerification']>;
+    const pk = '0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d';
+    const key = privateKeyToAccount(pk);
+    const digest = hashTypedData({
+      domain: { name: 'InputVerification', version: '1', chainId: iv.domain.chainId, verifyingContract: iv.domain.verifyingContract as `0x${string}` },
+      types: { CiphertextVerification: [
+        { name: 'ctHandles', type: 'bytes32[]' }, { name: 'userAddress', type: 'address' },
+        { name: 'contractAddress', type: 'address' }, { name: 'contractChainId', type: 'uint256' },
+        { name: 'extraData', type: 'bytes' },
+      ] },
+      primaryType: 'CiphertextVerification',
+      message: {
+        ctHandles: [payment.amountHandle as `0x${string}`], userAddress: ctx().payer as `0x${string}`,
+        contractAddress: ctx().router as `0x${string}`, contractChainId: BigInt(CHAIN), extraData: '0x00',
+      },
+    });
+    // Two valid signatures over the same digest differ in their ECDSA nonce; both low-s, both recover to `key`.
+    // (viem keeps the extra entropy in module state; this file only needs it fixed, so it stays at the last value.)
+    setSignEntropy('0x01');
+    const s1 = await sign({ hash: digest, privateKey: pk, to: 'hex' });
+    setSignEntropy('0x02');
+    const s2 = await sign({ hash: digest, privateKey: pk, to: 'hex' });
+    expect(s1).not.toBe(s2);
+    const proof = new Uint8Array(2 + 32 + 65 * 2 + 1);
+    proof[0] = 1;
+    proof[1] = 2;
+    proof.set(orig.slice(HANDLE0, HANDLE0 + 32), HANDLE0);
+    proof.set(hexBytes(s1), SIG0);
+    proof.set(hexBytes(s2), SIG0 + 65);
+    const parsed = parseInputProof(proof, ex);
+    const mine = { ...pins, inputVerification: { ...iv, signers: [key.address.toLowerCase()], threshold: 1 } };
+    expect(await verifyInputAttestation({ ...parsed, signatures: [parsed.signatures[0] as string] }, ctx(), mine)).toBe('ok');
+    expect(await verifyInputAttestation({ ...parsed, signatures: [parsed.signatures[1] as string] }, ctx(), mine)).toBe('ok');
+    expect(await verifyInputAttestation(parsed, ctx(), mine)).toBe('failed');
   });
   it('hostile signatures never throw', async () => {
     const p = parsedBase();

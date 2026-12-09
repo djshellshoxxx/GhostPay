@@ -386,15 +386,13 @@ describe('lockPayerStatement', () => {
     expect(calls).toBe(0);
   });
 
-  it('enforces fee responsibility == feePolicy and accepts sampled terms in the model', () => {
+  it('enforces fee responsibility == feePolicy and refuses sampled terms (model-only, not enforceable on CT-1)', () => {
     const sellerTerms = protocolFixedTerms('seller_pays');
     expect(codeOf(() => lock('seller-pays-1e6', 1, { feePolicy: 'payer_pays', feeTerms: sellerTerms }))).toBe('P13_FEE_UNSUPPORTED');
     expect(codeOf(() => lock('payer-pays-net-1e6', 1, { feePolicy: 'seller_pays', feeTerms: protocolFixedTerms('payer_pays') }))).toBe('P13_FEE_UNSUPPORTED');
     expect(codeOf(() => lock('seller-pays-1e6', 1, { feePolicy: 'both' as 'payer_pays' }))).toBe('P13_FEE_UNSUPPORTED');
     const sampled: FeeTermsV1 = { ...sellerTerms, rateSource: 'sampled', ratePpm: 3199 };
-    const { statement, amounts } = lock('seller-pays-1e6', 1, { feeTerms: sampled });
-    expect(statement.feeTerms).toEqual(sampled);
-    expect(revealOf(amounts.fee)).toBe((1_000_000n * 3199n) / 1_000_000n);
+    expect(codeOf(() => lock('seller-pays-1e6', 1, { feeTerms: sampled }))).toBe('P13_FEE_UNSUPPORTED');
     expect(codeOf(() => lock('seller-pays-1e6', 1, { feeTerms: sampled, amount: SecretAmount.from(1111n) }))).toBe('P13_FEE_UNSUPPORTED');
     expect(codeOf(() => lock('seller-pays-1e6', 1, { feeTerms: { ...sellerTerms, ratePpm: 899 } }))).toBe('P13_FEE_UNSUPPORTED');
     expect(codeOf(() => lock('seller-pays-1e6', 1, { feeTerms: { ...sellerTerms, basis: 'invoice' as 'transferred' } }))).toBe('P13_FEE_UNSUPPORTED');
@@ -462,7 +460,9 @@ describe('lockPayerStatement', () => {
       { inputProof: 'abcd' as unknown as Uint8Array },
     ];
     for (const [i, over] of bad.entries()) expect(codeOf(() => lock('seller-pays-1e6', 1, over)), `case ${String(i)} ${Object.keys(over).join()}`).toBe('P13_RECORD_INVALID');
-    expect(codeOf(() => lock('seller-pays-1e6', 1, { inputProof: new Uint8Array(LIMITS.inputProofBytes).fill(1) }))).toBe('ok');
+    // The lock parses the proof (R1-SEC-13), so a proof of exactly the size limit is refused on its layout, not its size.
+    expect(codeOf(() => lock('seller-pays-1e6', 1, { inputProof: new Uint8Array(LIMITS.inputProofBytes).fill(1) }))).toBe('P13_RECORD_INVALID');
+    expect(codeOf(() => lock('seller-pays-1e6', 1, {}))).toBe('ok');
   });
 
   it('refuses invalid pins with the pin decoder codes', () => {
@@ -473,7 +473,7 @@ describe('lockPayerStatement', () => {
 
   it('refuses a handle minted for another chain than the pins', () => {
     const p = ct1Payment('seller-pays-1e6');
-    expect(codeOf(() => lock('seller-pays-1e6', 1, { pins: { ...ct1Pins(0), chainId: 11155111 }, amountHandle: p.amountHandle }))).toBe('P13_RECORD_INVALID');
+    expect(codeOf(() => lock('seller-pays-1e6', 1, { pins: { ...ct1Pins(0), chainId: 11155111, provenance: 'reviewed' }, amountHandle: p.amountHandle }))).toBe('P13_RECORD_INVALID');
   });
 
   it('refuses a bad rng: wrong size, all-zero nonce, non-bytes', () => {
@@ -785,7 +785,6 @@ describe('seller expectation', () => {
       { ephemeralPubKey: `0x03${'11'.repeat(32)}` },
       { viewTag: '0xac' },
       { feeTerms: protocolFixedTerms('payer_pays') },
-      { feeTerms: { ...protocolFixedTerms('seller_pays'), rateSource: 'sampled', ratePpm: 1000 } },
     ];
     const seen = new Set([digest]);
     for (const v of variants) seen.add(buildSellerExpectation({ ...input(), ...v }).digest);

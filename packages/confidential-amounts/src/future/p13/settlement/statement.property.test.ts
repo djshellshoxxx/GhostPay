@@ -9,8 +9,8 @@ import { toResult } from '../errors.js';
 import { seededBytes } from '../fixtures.testutil.js';
 import { SecretAmount } from '../secret.js';
 import { ct1Pins } from './ct1-fixture.testutil.js';
-import { decodeFeeTerms, protocolFixedTerms } from './fee-terms.js';
-import type { FeeTermsV1, PayerSettlementStatementV1 } from './model.js';
+import { protocolFixedTerms } from './fee-terms.js';
+import type { PayerSettlementStatementV1 } from './model.js';
 import {
   amountCommitment,
   checkCalldataBinding,
@@ -31,6 +31,7 @@ const MAX_U256 = (1n << 256n) - 1n;
 const PINS = ct1Pins(0);
 const CHAIN = 31337;
 const amaxOf = (r: number): bigint => U64 - (U64 * BigInt(r)) / D;
+const RATE = 2500;
 const codeOf = (fn: () => unknown): string => {
   const r = toResult(fn);
   return r.ok ? 'ok' : r.code;
@@ -63,10 +64,17 @@ const nonzeroWordArb = hexArb(32).filter((h) => /[1-9a-f]/.test(h)).map((h) => `
 const handleOf = (tail: string, chain: number): string => `0x${tail}00${chain.toString(16).padStart(16, '0')}0500`;
 const handleArb = (chain: number): fc.Arbitrary<string> => hexArb(21).map((t) => handleOf(t, chain));
 
-const termsArb: fc.Arbitrary<{ kind: 'fixed' } | { kind: 'sampled'; rate: number }> = fc.oneof(
-  fc.constant({ kind: 'fixed' as const }),
-  fc.integer({ min: 900, max: 3199 }).map((rate) => ({ kind: 'sampled' as const, rate })),
-);
+/**
+ * Lock-time input proof: one handle, `sigs.length` pairwise distinct well-formed signatures (v 27/28, 0 < r < n,
+ * 0 < s <= n/2), extra data 0x00. The handle is the one the statement authorizes (the lock parses the proof).
+ */
+const sigsArb = fc.array(fc.tuple(bytesArb(30), bytesArb(31), fc.constantFrom(27, 28)), { minLength: 1, maxLength: 16 });
+function proofOf(handle: string, sigs: readonly (readonly [Uint8Array, Uint8Array, number])[]): Uint8Array {
+  const out: number[] = [1, sigs.length, ...Buffer.from(handle.slice(2), 'hex')];
+  sigs.forEach(([r, s, v], i) => out.push(0x01, i, ...r, 0x01, ...s, v));
+  out.push(0);
+  return new Uint8Array(out);
+}
 
 interface Gen {
   readonly payer: string;
@@ -74,7 +82,6 @@ interface Gen {
   readonly handleTail: string;
   readonly proof: Uint8Array;
   readonly policy: 'payer_pays' | 'seller_pays';
-  readonly terms: { kind: 'fixed' } | { kind: 'sampled'; rate: number };
   readonly amount: bigint;
   readonly now: number;
   readonly deadlineOff: number;
@@ -88,25 +95,23 @@ interface Gen {
   readonly recordId: string;
 }
 
-const amountArb = (policy: 'payer_pays' | 'seller_pays', terms: Gen['terms']): fc.Arbitrary<bigint> => {
-  const lo = terms.kind === 'sampled' ? 1112n : 1n;
-  const hi = policy === 'payer_pays' ? amaxOf(terms.kind === 'sampled' ? terms.rate : 2500) : U64;
+const amountArb = (policy: 'payer_pays' | 'seller_pays'): fc.Arbitrary<bigint> => {
+  const hi = policy === 'payer_pays' ? amaxOf(RATE) : U64;
   return fc
-    .oneof(fc.bigInt({ min: lo, max: lo + 4000n }), fc.bigInt({ min: lo, max: hi }), fc.integer({ min: 0, max: 2000 }).map((k) => hi - BigInt(k)))
-    .filter((a) => a >= lo && a <= hi);
+    .oneof(fc.bigInt({ min: 1n, max: 4001n }), fc.bigInt({ min: 1n, max: hi }), fc.integer({ min: 0, max: 2000 }).map((k) => hi - BigInt(k)))
+    .filter((a) => a >= 1n && a <= hi);
 };
 
 const genArb: fc.Arbitrary<Gen> = fc
-  .tuple(fc.constantFrom<'payer_pays' | 'seller_pays'>('payer_pays', 'seller_pays'), termsArb)
-  .chain(([policy, terms]) =>
+  .tuple(fc.constantFrom<'payer_pays' | 'seller_pays'>('payer_pays', 'seller_pays'))
+  .chain(([policy]) =>
     fc.record({
       payer: addressArb,
       stealth: addressArb,
       handleTail: hexArb(21),
-      proof: fc.oneof(fc.uint8Array({ minLength: 1, maxLength: 200 }), fc.uint8Array({ minLength: 1, maxLength: 4096 })),
+      sigs: sigsArb,
       policy: fc.constant(policy),
-      terms: fc.constant(terms),
-      amount: amountArb(policy, terms),
+      amount: amountArb(policy),
       now: fc.integer({ min: 1000, max: 2_000_000_000 }),
       deadlineOff: fc.integer({ min: 1, max: 1_000_000 }),
       expiresExtra: fc.integer({ min: 1, max: 1000 }),
@@ -119,20 +124,10 @@ const genArb: fc.Arbitrary<Gen> = fc
       recordId: hexArb(16),
     }),
   )
+  .map(({ sigs, ...g }) => ({ ...g, proof: proofOf(handleOf(g.handleTail, CHAIN), sigs) }))
   .filter((g) => g.payer !== g.stealth && ![PINS.router, PINS.token, PINS.announcer, PINS.feeRecipient].some((a) => a === g.payer || a === g.stealth));
 
-function feeTermsOf(g: Gen): FeeTermsV1 {
-  if (g.terms.kind === 'fixed') return protocolFixedTerms(g.policy);
-  return decodeFeeTerms({
-    schema: 'ghostpay.p13.fee-terms/v1',
-    ratePpm: g.terms.rate,
-    rateSource: 'sampled',
-    basis: 'transferred',
-    rounding: 'floor',
-    responsibility: g.policy === 'payer_pays' ? 'sender' : 'recipient',
-    collection: 'confidential',
-  });
-}
+const feeTermsOf = (g: Gen): ReturnType<typeof protocolFixedTerms> => protocolFixedTerms(g.policy);
 
 function inputOf(g: Gen, over: Partial<LockPayerStatementInput> = {}): LockPayerStatementInput {
   const deadline = BigInt(g.now + g.deadlineOff);
@@ -254,9 +249,12 @@ describe('statement properties: round trip and digest', () => {
       }),
       { seed: SEED2, numRuns: 1500 },
     );
-    // Decisive: every mutation except the fee-source flip (needs rate 2500) and the ratePpm change on protocol-fixed
-    // terms was actually accepted in some run, so "refused" cannot be hiding a vacuous test.
-    for (const m of MUTS) expect(accepted.get(m.name) ?? 0, `${m.name} was never accepted`).toBeGreaterThan(0);
+    // Decisive: every mutation was actually accepted in some run, so "refused" cannot be hiding a vacuous test. The two
+    // fee-terms mutations that leave the terms the router enforces (rate 2500, protocol-fixed) can never be accepted:
+    // they are refused with P13_FEE_UNSUPPORTED (R1-SEC-08), which the loop above already asserts.
+    const NEVER_ACCEPTED = new Set(['feeTerms.ratePpm', 'feeTerms.rateSource']);
+    for (const m of MUTS.filter((x) => !NEVER_ACCEPTED.has(x.name))) expect(accepted.get(m.name) ?? 0, `${m.name} was never accepted`).toBeGreaterThan(0);
+    for (const name of NEVER_ACCEPTED) expect(accepted.get(name) ?? 0, `${name} must stay refused`).toBe(0);
   });
 
   // Invalid-format values per field category.

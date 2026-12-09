@@ -68,7 +68,16 @@ describe('lockPayerStatement validates before drawing randomness', () => {
     ['record id length', { recordId: 'ab' }],
     ['invoice digest format', { invoiceDigest: 'sha256:xyz' }],
     ['session epoch negative', { sessionEpoch: -1 }],
+    ['input proof that does not parse (R1-SEC-13)', { inputProof: new Uint8Array([9, 9, 9]) }],
+    ['input proof for another handle (R1-SEC-13)', { inputProof: hexBytes(ct1Payment('second-payer').inputProof) }],
+    ['input proof over the size bound', { inputProof: new Uint8Array(5000) }],
   ];
+  it('refuses fee terms the protocol cannot enforce with no rng call (R1-SEC-08)', () => {
+    const calls: number[] = [];
+    const sampled = { ...protocolFixedTerms('seller_pays'), rateSource: 'sampled' as const };
+    expect(codeOf(() => lockPayerStatement(input({ feeTerms: sampled }, calls)))).toBe('P13_FEE_UNSUPPORTED');
+    expect(calls).toEqual([]);
+  });
   for (const [name, over] of bad) {
     it(`refuses ${name} with no rng call`, () => {
       const calls: number[] = [];

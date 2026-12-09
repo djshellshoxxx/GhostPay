@@ -11,6 +11,8 @@ import { ownRecord } from './own-record.js';
 import { LIMITS, type InputVerificationPins, type LowerAddress, type SettlementPinsV1 } from './model.js';
 
 const ADDRESS_RE = /^0x[0-9a-f]{40}$/;
+/** Chain id of the local fhEVM mock (anvil/hardhat), the only chain that can carry mock-fixture pins. */
+const MOCK_CHAIN_ID = 31337;
 const ZERO_ADDRESS = `0x${'0'.repeat(40)}`;
 const BAD = 'P13_MANIFEST_MISMATCH' as const;
 const SOURCE_KINDS = ['fhevm-mock-fixture', 'reviewed-chain-read'] as const;
@@ -57,7 +59,8 @@ function decodeInputVerification(value: unknown): InputVerificationPins | null {
 /**
  * Strict decoder for the reviewed pin set. Returns a frozen deep copy.
  * @throws {P13Error} `P13_NETWORK_REFUSED` for a chain the CT-1 backend does not allow; `P13_MANIFEST_MISMATCH` for
- * anything malformed (unknown or missing keys, bad or zero addresses, duplicate addresses, bad threshold).
+ * anything malformed (unknown or missing keys, bad or zero addresses, any two pinned addresses equal, bad threshold,
+ * mock-fixture provenance outside chain 31337).
  */
 export function decodeSettlementPins(value: unknown): SettlementPinsV1 {
   const r = ownRecord(
@@ -73,7 +76,17 @@ export function decodeSettlementPins(value: unknown): SettlementPinsV1 {
   const token = nonzeroAddress(r['token']);
   const announcer = nonzeroAddress(r['announcer']);
   const feeRecipient = nonzeroAddress(r['feeRecipient']);
-  check(new Set([router, token, announcer, feeRecipient]).size === 4, BAD, 'pinned addresses must be distinct');
+  const executor = optionalAddress(r['executor']);
+  const acl = optionalAddress(r['acl']);
+  const inputVerification = decodeInputVerification(r['inputVerification']);
+  // Every pinned identity is a different contract or key: a coincidence would let one address play two pinned roles.
+  const pinned = [router, token, announcer, feeRecipient];
+  for (const optional of [executor, acl]) if (optional !== null) pinned.push(optional);
+  if (inputVerification !== null) pinned.push(inputVerification.domain.verifyingContract, ...inputVerification.signers);
+  check(new Set(pinned).size === pinned.length, BAD, 'pinned addresses must be distinct');
+  const provenance = oneOf(r['provenance'], PROVENANCES);
+  // Mock-fixture pins describe a local fhEVM mock; they must never pass for a reviewed read of a public chain.
+  check(provenance !== 'fhevm-mock-fixture' || chainId === MOCK_CHAIN_ID, BAD, 'mock fixture pins are only valid on the local test chain');
   return Object.freeze({
     schema: 'ghostpay.p13.settlement-pins/v1' as const,
     chainId,
@@ -81,10 +94,10 @@ export function decodeSettlementPins(value: unknown): SettlementPinsV1 {
     token,
     announcer,
     feeRecipient,
-    executor: optionalAddress(r['executor']),
-    acl: optionalAddress(r['acl']),
-    inputVerification: decodeInputVerification(r['inputVerification']),
-    provenance: oneOf(r['provenance'], PROVENANCES),
+    executor,
+    acl,
+    inputVerification,
+    provenance,
   });
 }
 

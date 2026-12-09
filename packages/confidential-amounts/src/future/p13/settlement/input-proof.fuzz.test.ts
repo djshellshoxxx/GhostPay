@@ -175,10 +175,6 @@ describe('input proof fuzz: parseInputProof never throws anything but a P13_RECO
           edit((c) => (c[1] = 0)),
           edit((c) => (c[1] = 17)),
           edit((c) => (c[c.length - 1] = 1)),
-          edit((c) => (c[2 + 31] = 1)),
-          edit((c) => (c[2 + 30] = 4)),
-          edit((c) => (c[2 + 21] = 1)),
-          edit((c) => (c[2 + 29] = (c[2 + 29] as number) ^ delta)),
           edit((c) => (c[sigAt + 64] = [0, 1, 26, 29, 255][posSeed % 5] as number)),
           edit((c) => c.fill(0, sigAt, sigAt + 32)), // r = 0
           edit((c) => c.set(hexBytes(N.toString(16)), sigAt)), // r = n
@@ -192,6 +188,21 @@ describe('input proof fuzz: parseInputProof never throws anything but a P13_RECO
         for (const b of bad) {
           expect(modelAccepts(b, expectArg.amountHandle)).toBe(false);
           expectRefused(refusal(() => parseInputProof(b, expectArg)));
+        }
+        // R2-TQ-3: handle metadata edits are judged with the expected handle set to the MUTATED handle, so only the
+        // version, type, chain and index checks (not the handle-equality check) can refuse them.
+        const metaEdits: Uint8Array[] = [
+          edit((c) => (c[2 + 31] = 1)),
+          edit((c) => (c[2 + 30] = 4)),
+          edit((c) => (c[2 + 21] = 1)),
+          edit((c) => (c[2 + 29] = (c[2 + 29] as number) ^ delta)),
+        ];
+        for (const b of metaEdits) {
+          const mutatedHandle = toHex(b.slice(2, 34));
+          expect(modelAccepts(b, mutatedHandle)).toBe(false);
+          const err = refusal(() => parseInputProof(b, { chainId: CHAIN, amountHandle: mutatedHandle }));
+          expectRefused(err);
+          expect((err as P13Error).message).toBe('invalid handle');
         }
         // wrong expectation about the same bytes
         expectRefused(refusal(() => parseInputProof(bytes, { chainId: CHAIN + 1, amountHandle: toHex(handle) })));

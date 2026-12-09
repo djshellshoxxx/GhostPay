@@ -15,7 +15,8 @@ import { intIn, matchString } from '../strict.js';
 import { ownRecord } from './own-record.js';
 import { isSecretInstance, revealSecret } from './secret-read.js';
 import { MAX_UINT256 } from '../units.js';
-import { decodeFeeTerms, grossForAmount, responsibilityFor, splitTransferred } from './fee-terms.js';
+import { assertFeeEnforceable, decodeFeeTerms, grossForAmount, responsibilityFor, splitTransferred } from './fee-terms.js';
+import { intrinsicByteLength, parseInputProof } from './input-proof.js';
 import { decodeSettlementPins, settlementPinsDigest } from './pins.js';
 import {
   LIMITS,
@@ -28,7 +29,6 @@ import {
 } from './model.js';
 
 const BAD = 'P13_RECORD_INVALID' as const;
-const TYPED_ARRAY_PROTO: object = Object.getPrototypeOf(Uint8Array.prototype) as object;
 const ADDRESS_RE = /^0x[0-9a-f]{40}$/;
 const ANY_CASE_ADDRESS_RE = /^0x[0-9a-fA-F]{40}$/;
 const WORD_RE = /^0x[0-9a-f]{64}$/;
@@ -73,6 +73,17 @@ function chainField(value: unknown): number {
   const chainId = intIn(value, 1, Number.MAX_SAFE_INTEGER, BAD);
   check(BACKEND_CHAINS['ct1-zama'].includes(chainId), BAD, 'chain not allowed for this protocol');
   return chainId;
+}
+
+/**
+ * Fee terms of a statement or expectation: decoded strictly, then required to be terms the CT-1 router enforces.
+ * Sampled D5 terms are model-only (spec section 2.2), so a lockable or storable record never carries them.
+ * @throws {P13Error} `P13_RECORD_INVALID` for a malformed shape, `P13_FEE_UNSUPPORTED` for anything not enforced.
+ */
+function enforceableFeeTerms(value: unknown): FeeTermsV1 {
+  const terms = decodeFeeTerms(value);
+  assertFeeEnforceable(terms, 'ct1-zama');
+  return terms;
 }
 
 function assertJsonWithinLimit(value: unknown): void {
@@ -211,7 +222,7 @@ export function decodePayerStatement(value: unknown): PayerSettlementStatementV1
     amountHandle,
     inputProofDigest: digestField(r['inputProofDigest']),
     commitments: decodeCommitments(r['commitments']),
-    feeTerms: decodeFeeTerms(r['feeTerms']),
+    feeTerms: enforceableFeeTerms(r['feeTerms']),
     deadline: decimalField(r['deadline']),
     maxBufferWei,
     value: valueWei,
@@ -253,7 +264,7 @@ export function decodeAuthorizedAmounts(value: unknown): AuthorizedAmounts {
   const opening = (v: unknown): Uint8Array => {
     check(v instanceof Uint8Array, BAD, 'expected opening bytes');
     // The intrinsic getter reads the internal length slot, so a hostile subclass cannot vary it.
-    check(Reflect.get(TYPED_ARRAY_PROTO, 'length', v) === BLINDING_BYTES, BAD, 'opening must be 32 bytes');
+    check(intrinsicByteLength(v) === BLINDING_BYTES, BAD, 'opening must be 32 bytes');
     return new Uint8Array(v);
   };
   return Object.freeze({
@@ -304,12 +315,16 @@ export function lockPayerStatement(input: LockPayerStatementInput): {
 } {
   const i = { ...input };
   const pins = decodeSettlementPins(i.pins);
-  const feeTerms = decodeFeeTerms(i.feeTerms);
+  const feeTerms = enforceableFeeTerms(i.feeTerms);
   check(feeTerms.responsibility === responsibilityFor(i.feePolicy), 'P13_FEE_UNSUPPORTED', 'fee responsibility does not match the fee policy');
   check(i.amount instanceof SecretAmount, BAD, 'amount must be a SecretAmount');
   check(i.inputProof instanceof Uint8Array, BAD, 'input proof must be bytes');
+  // The intrinsic length is read before copying, so an oversize or length-lying subclass is never duplicated.
+  const proofLength = intrinsicByteLength(i.inputProof);
+  check(proofLength >= 1 && proofLength <= LIMITS.inputProofBytes, BAD, 'input proof size out of range');
   const proof = new Uint8Array(i.inputProof);
-  check(proof.length >= 1 && proof.length <= LIMITS.inputProofBytes, BAD, 'input proof size out of range');
+  // The proof must parse and carry exactly the authorized handle, so a statement that can never bind is not locked.
+  parseInputProof(proof, { chainId: pins.chainId, amountHandle: i.amountHandle });
   const expiresAt = intIn(i.invoiceExpiresAt, 1, Number.MAX_SAFE_INTEGER, BAD);
   const nowSec = intIn(i.nowSec, 0, Number.MAX_SAFE_INTEGER, BAD);
   check(typeof i.deadline === 'bigint' && typeof i.maxBufferWei === 'bigint', BAD, 'deadline and buffer must be bigint');
@@ -357,6 +372,9 @@ export function lockPayerStatement(input: LockPayerStatementInput): {
   const nonce = freshWord(i.rng);
   check(nonce.some((b) => b !== 0), 'P13_INTERNAL', 'rng returned an all-zero nonce');
   const openings = Object.freeze({ gross: freshWord(i.rng), net: freshWord(i.rng), fee: freshWord(i.rng) });
+  // A repeated draw would make a blinding equal to the nonce or to another blinding, revealing an opening.
+  const draws = [nonce, openings.gross, openings.net, openings.fee].map((d) => bytesToHex(d));
+  check(new Set(draws).size === draws.length, 'P13_INTERNAL', 'rng repeated a draw');
   const statement = build(bytesToHex(nonce), {
     gross: amountCommitment('gross', amounts.gross, openings.gross),
     net: amountCommitment('net', amounts.net, openings.net),
@@ -389,8 +407,9 @@ export function checkCalldataBinding(s: PayerSettlementStatementV1, tx: unknown,
   check(from === st.payer, BAD, 'transaction sender is not the payer');
   check(value === st.value, BAD, 'transaction value differs from the statement');
   check(proofBytes instanceof Uint8Array, BAD, 'input proof must be bytes');
+  const proofLength = intrinsicByteLength(proofBytes);
+  check(proofLength >= 1 && proofLength <= LIMITS.inputProofBytes, BAD, 'input proof size out of range');
   const proof = new Uint8Array(proofBytes);
-  check(proof.length >= 1 && proof.length <= LIMITS.inputProofBytes, BAD, 'input proof size out of range');
   check(sha256Digest(proof) === st.inputProofDigest, BAD, 'input proof differs from the statement');
   check(input.length <= 2 + 2 * LIMITS.calldataBytes, BAD, 'calldata too large');
   const expected = encodeFunctionData({
@@ -447,7 +466,7 @@ function sellerRecord(r: Readonly<Record<string, unknown>>): SellerExpectationV1
     stealth,
     ephemeralPubKey: matchString(r['ephemeralPubKey'], EPHEMERAL_RE, BAD),
     viewTag: matchString(r['viewTag'], VIEW_TAG_RE, BAD),
-    feeTerms: decodeFeeTerms(r['feeTerms']),
+    feeTerms: enforceableFeeTerms(r['feeTerms']),
   });
 }
 
