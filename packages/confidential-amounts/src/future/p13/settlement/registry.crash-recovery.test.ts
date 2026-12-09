@@ -456,3 +456,28 @@ describe('classification coverage', () => {
     for (const [pair, cmp] of observed) expect(expected[pair], `unexpected pair ${pair}`).toBe(cmp);
   }, 30_000);
 });
+
+describe('two registry writes with no record catch-up are deliberate manual-review lags', () => {
+  // One registry write from a consistent pair is never manual-review (see "classification coverage"); two can be.
+  it('markSubmitted then bindEvidence while the record still says authorized: (bound, authorized) is manual-review', async () => {
+    const env = await newEnv();
+    await runUntil(env, FLOWS[0]?.steps ?? [], 2);
+    expect(await pairOf(env)).toEqual({ phase: 'signing', state: 'authorized', cmp: 'consistent' });
+    await open(env).reg.markSubmitted(R1, TX);
+    expect(await pairOf(env)).toEqual({ phase: 'submitted', state: 'authorized', cmp: 'record-behind' });
+    await open(env).reg.bindEvidence(R1, CHAIN, TX, ek(CHAIN, TX));
+    expect(await pairOf(env)).toEqual({ phase: 'bound', state: 'authorized', cmp: 'manual-review' });
+    await assertExclusive(env, '(bound, authorized)');
+  });
+
+  it('bindEvidence then release(reorged) after a revert while the record still says reverted: (submitted, reverted) is manual-review', async () => {
+    const env = await newEnv();
+    await runUntil(env, FLOWS[1]?.steps ?? [], 4);
+    expect(await pairOf(env)).toEqual({ phase: 'released', state: 'reverted', cmp: 'consistent' });
+    await open(env).reg.bindEvidence(R1, CHAIN, TX, ek(CHAIN, TX));
+    expect(await pairOf(env)).toEqual({ phase: 'bound', state: 'reverted', cmp: 'record-behind' });
+    await open(env).reg.release(R1, 'reorged', CHAIN, TX);
+    expect(await pairOf(env)).toEqual({ phase: 'submitted', state: 'reverted', cmp: 'manual-review' });
+    await assertExclusive(env, '(submitted, reverted)');
+  });
+});

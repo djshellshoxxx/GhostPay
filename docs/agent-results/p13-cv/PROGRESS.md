@@ -178,12 +178,17 @@ only with `reverted`, manifest lookup as a P13 error, `@throws` text, model and 
 `keccak256:` invoice digests. Every new rule except the manifest lookup was checked by putting the old code back (at
 least one test fails); the manifest-lookup branch was unreachable then (both CT-1 chains have entries) and gets a
 mocked-manifest test in round 5.
+Spec revision 3 and DEVIATIONS P13-53 in `b20dc6762`. Measured worst case: `bound` entry 462 bytes (463 with comma),
+tombstone 362, 2048 entries at generation 2^53 - 1 seal to 948,342 bytes, 100,234 bytes under the cap.
+Package at `c641191a2` (unchanged by the doc-only `2634746a5`): typecheck 0, lint 0, `npm test` 26 node tests + 77
+vitest files / 2136 tests pass, 0 skipped, coverage 99.6/97.55/100/99.96 (thresholds 95/90/95/95);
+`bash scripts/scan-secrets.sh` OK.
 
 Closure review of round 4 (`wf_1ddc8d2f-f50`; closure, fresh-eyes code and claims lenses, each blocking or minor
 finding checked by a refuting verifier): all 31 final-review findings closed at `9496f26c6`; no blocking finding; 7
 confirmed minor items (a registry-first window `released` with a tx vs `verified` sent to manual review; missing tests
-for manifest-role mix-ups and the attestation gate boundaries; ownership-claim and ledger/PR wording), 2 refuted, 12
-notes. It was the first separate review of the coordinator follow-ups in `c641191a2`. Docs fixed by the coordinator in
+for manifest-role mix-ups and the attestation gate boundaries; ownership-claim and ledger/PR wording); 19 findings in
+all: 9 minor, of which 7 confirmed and 2 refuted (FE-2, FE-3), and 10 notes. It was the first separate review of the coordinator follow-ups in `c641191a2`. Docs fixed by the coordinator in
 `98e75712d`.
 
 Fix round 5 (`wf_63975b80-aa8`): worker `f7520cfa6` (the `released`-with-tx row is behind `verified` and no longer
@@ -196,11 +201,6 @@ Review: pass, 1 minor (spec table, fixed) and 3 notes; the reviewer ran 30 mutan
 (spec and JSDoc only; its trailer names its own model instead of the session trailer). Merged in `d3b6fb4b6` (spec
 conflict resolved by hand). Package at `d3b6fb4b6`: typecheck 0, lint 0, `npm test` 26 node tests + 78 vitest files /
 2178 tests pass, 0 skipped, coverage 99.6/97.62/100/99.96; scan-secrets OK; package map current; browser QA PASS.
-Spec revision 3 and DEVIATIONS P13-53 in `b20dc6762`. Measured worst case: `bound` entry 462 bytes (463 with comma),
-tombstone 362, 2048 entries at generation 2^53 - 1 seal to 948,342 bytes, 100,234 bytes under the cap.
-Package at `c641191a2` (unchanged by the doc-only `2634746a5`): typecheck 0, lint 0, `npm test` 26 node tests + 77
-vitest files / 2136 tests pass, 0 skipped, coverage 99.6/97.55/100/99.96 (thresholds 95/90/95/95);
-`bash scripts/scan-secrets.sh` OK.
 
 Integration lock: `automation/ghostpay-integration-lock` generation 81 (`codex-ghostpay-f483cf413900`, heartbeat
 2026-12-04T07:10:54Z, expired 2026-12-04T08:40:54Z) was not touched or taken over. Main merges today (#895, #905,
