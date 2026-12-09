@@ -110,8 +110,10 @@ const MUTANTS = [
     find: '        _sendNative(stealth, net);', replace: '        _sendNative(stealth, net > 1000 ? net - 1 : net);', build: FORGE, tests: ['src/differential/router.anvil.test.ts'] },
   { id: 'S08', what: 'gas buffer charged a 1/400 fee kept by the router (Solidity, R-8)', file: 'packages/contracts/src/GhostPayRouter.sol',
     find: '        _sendNative(stealth, msg.value);', replace: '        _sendNative(stealth, msg.value - msg.value / 400);', build: FORGE, tests: ['src/differential/router.anvil.test.ts'] },
+  // S09 subtracts from the amount (>= 1 after _authorize) instead of adding to the permit value, so a max-value permit
+  // cannot overflow: detection must come from the value = amount - 1 case, not from a Panic.
   { id: 'S09', what: 'sweep permit value one below the amount accepted (Solidity, S-2)', file: 'packages/contracts/src/GhostPaySweepRelayer.sol',
-    find: '        if (permit.value < s.amount) revert PermitValueTooLow();', replace: '        if (permit.value + 1 < s.amount) revert PermitValueTooLow();', build: FORGE, tests: ['src/differential/sweep.anvil.test.ts'] },
+    find: '        if (permit.value < s.amount) revert PermitValueTooLow();', replace: '        if (permit.value < s.amount - 1) revert PermitValueTooLow();', build: FORGE, tests: ['src/differential/sweep.anvil.test.ts'] },
   { id: 'M13', what: 'sponsor quote acceptance cap rounds up (TS, S-4)', file: 'packages/chain-adapters/src/fees.ts',
     find: '  if (quotedFee > (amount * FEE_SCHEDULE.SPONSOR_CAP_BPS) / FEE_SCHEDULE.BPS)', replace: '  if (quotedFee > (amount * FEE_SCHEDULE.SPONSOR_CAP_BPS + FEE_SCHEDULE.BPS - 1n) / FEE_SCHEDULE.BPS)', build: TS('@ghostpay/chain-adapters'), tests: DIFF_TS },
   { id: 'M14', what: 'web formatUnits drops the last fractional digit above 6 decimals (D-2)', file: 'apps/web/src/lib/format.ts',
