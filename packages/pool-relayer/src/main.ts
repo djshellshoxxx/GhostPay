@@ -15,7 +15,10 @@ import { PoolRelayerService } from './service.js';
  * - `POOL_RELAYER_KEY`   the hot key itself, 32-byte hex (refused under NODE_ENV=production unless ALLOW_SECRET_ENV=1;
  *   never commit, never log). Set exactly one of the two.
  * - `POOL_RELAYER_FEE_TO` fee recipient address
- * - `POOL_RELAYER_POOLS` JSON `[{ "chainId": 31337, "pool": "0x..", "rpcUrl": "http://127.0.0.1:8545", "rate": ["1","1"] }]`
+ * - `POOL_RELAYER_POOLS` JSON `[{ "chainId": 31337, "pool": "0x..", "rpcUrl": "http://127.0.0.1:8545", "rate": ["1","1"] }]`;
+ *   OP-stack pools (84532) also need `"l1FeeWei": "<L1 data fee allowance per withdraw, wei>"`, or start-up fails
+ * - `POOL_RELAYER_LOSS_PER_KEY_WEI`, `POOL_RELAYER_LOSS_GLOBAL_WEI` loss budget per source and overall, per hour
+ *   (defaults 0.01 / 0.1 ETH); the per-source limit also caps the gas price quoted (`maxQuoteGasPrice` in `/v1/info`)
  * - `POOL_RELAYER_VKEY`  path to `withdraw.vkey.json`
  * - `POOL_RELAYER_MIN_BALANCE_WEI` hot-key balance floor (default 0.01 ETH); below it the breaker opens
  * - `POOL_RELAYER_HOST`, `POOL_RELAYER_PORT`, `POOL_RELAYER_ORIGINS` (comma list), `POOL_RELAYER_PROXIES` (CIDR comma list)
@@ -28,8 +31,13 @@ async function main(): Promise<void> {
     return v;
   };
   const account = privateKeyToAccount(loadPoolRelayerKey(env));
-  const raw = JSON.parse(need('POOL_RELAYER_POOLS')) as { chainId: number; pool: Address; rpcUrl: string; rate?: [string, string] }[];
-  const pools: PoolEntry[] = raw.map((p) => ({ chainId: p.chainId, pool: p.pool, rate: { num: BigInt(p.rate?.[0] ?? '1'), den: BigInt(p.rate?.[1] ?? '1') } }));
+  const raw = JSON.parse(need('POOL_RELAYER_POOLS')) as { chainId: number; pool: Address; rpcUrl: string; rate?: [string, string]; l1FeeWei?: string }[];
+  const pools: PoolEntry[] = raw.map((p) => ({
+    chainId: p.chainId,
+    pool: p.pool,
+    rate: { num: BigInt(p.rate?.[0] ?? '1'), den: BigInt(p.rate?.[1] ?? '1') },
+    ...(p.l1FeeWei === undefined ? {} : { l1FeeWei: BigInt(p.l1FeeWei) }),
+  }));
   const csv = (k: string): string[] => (env[k] ?? '').split(',').map((s) => s.trim()).filter((s) => s !== '');
   const config = buildConfig({
     pools,
@@ -38,6 +46,8 @@ async function main(): Promise<void> {
     trustedProxies: csv('POOL_RELAYER_PROXIES'),
     ...(env['POOL_RELAYER_HOST'] === undefined ? {} : { host: env['POOL_RELAYER_HOST'] }),
     ...(env['POOL_RELAYER_PORT'] === undefined ? {} : { port: Number(env['POOL_RELAYER_PORT']) }),
+    ...(env['POOL_RELAYER_LOSS_PER_KEY_WEI'] === undefined ? {} : { lossPerKeyWei: BigInt(env['POOL_RELAYER_LOSS_PER_KEY_WEI']) }),
+    ...(env['POOL_RELAYER_LOSS_GLOBAL_WEI'] === undefined ? {} : { lossGlobalWei: BigInt(env['POOL_RELAYER_LOSS_GLOBAL_WEI']) }),
   });
   const chains = new Map<number, ChainPort>();
   for (const p of raw) {

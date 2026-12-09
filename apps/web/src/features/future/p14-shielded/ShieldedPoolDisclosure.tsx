@@ -68,7 +68,7 @@ export function ShieldedPoolDisclosure({
 
       <Notice kind="info" title="Tor and CSP Artifact Boundary">
         <p>
-          Static browsers and Web Workers verify SHA-256 hashes over same-origin proof artifacts with script-src/worker-src CSP, no redirects, and no stored cookies. Hosting, RPC providers, and relayers still observe timing and network metadata.
+          Proof artifacts load only from this site, without redirects or cookies, and are checked against pinned SHA-256 hashes before use. Proving in the browser needs a content security policy that allows WebAssembly compilation, which this app&apos;s current policy does not, so this mode stays off until that is approved. It has not been tested in Tor Browser. Hosting, RPC providers, and relayers still observe timing and network metadata.
         </p>
       </Notice>
 

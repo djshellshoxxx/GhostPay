@@ -103,6 +103,8 @@ const s1 = privateKeyToAccount(KEYS[1]);
 const relayerAcc = privateKeyToAccount(KEYS[2]);
 const feeToAcc = privateKeyToAccount(KEYS[3]);
 const dest1 = privateKeyToAccount(KEYS[4]);
+// Self-submitter not linked to any deposit: the SDK refuses the depositor as SP-EXIT self-submitter (GPZK-10).
+const s2 = privateKeyToAccount(KEYS[5]);
 
 const describeE2e = ready ? describe : describe.skip;
 
@@ -343,7 +345,7 @@ describeE2e('anvil extended E2E (Native ETH pool + encrypted backup recovery + o
       scope,
       withdrawnValue: 1n * ONE,
       recipient: dest1.address,
-      submitter: { kind: 'self', submitter: s1.address },
+      submitter: { kind: 'self', submitter: s2.address },
       asp: { kind: 'none' },
       deadline: ts - 1n,
       newIndex: rec.nextIndex,
@@ -351,13 +353,13 @@ describeE2e('anvil extended E2E (Native ETH pool + encrypted backup recovery + o
       crowdConfirmed: true,
     });
     const expCalldata = toCalldataProof({ pi_a: ['1', '2'], pi_b: [['3', '4'], ['5', '6']], pi_c: ['7', '8'] }, expiredPrep.expectedSignals.map(String), 9);
-    await expect(pub().simulateContract({ address: pool, abi: fullAbi, functionName: 'withdraw', args: [expiredPrep.withdrawal as never, expCalldata as never], account: s1.address })).rejects.toThrow(/Expired/);
+    await expect(pub().simulateContract({ address: pool, abi: fullAbi, functionName: 'withdraw', args: [expiredPrep.withdrawal as never, expCalldata as never], account: s2.address })).rejects.toThrow(/Expired/);
 
     const badFeeW: Withdrawal = { ...expiredPrep.withdrawal, deadline: ts + 3600n, relayerFee: (1n * ONE * 1001n) / 10_000n, feeTo: feeToAcc.address };
-    await expect(pub().simulateContract({ address: pool, abi: fullAbi, functionName: 'withdraw', args: [badFeeW as never, expCalldata as never], account: s1.address })).rejects.toThrow(/FeeTooHigh/);
+    await expect(pub().simulateContract({ address: pool, abi: fullAbi, functionName: 'withdraw', args: [badFeeW as never, expCalldata as never], account: s2.address })).rejects.toThrow(/FeeTooHigh/);
 
     const zeroFeeToW: Withdrawal = { ...expiredPrep.withdrawal, deadline: ts + 3600n, relayerFee: 1n, feeTo: zeroAddress };
-    await expect(pub().simulateContract({ address: pool, abi: fullAbi, functionName: 'withdraw', args: [zeroFeeToW as never, expCalldata as never], account: s1.address })).rejects.toThrow(/InvalidRecipient/);
+    await expect(pub().simulateContract({ address: pool, abi: fullAbi, functionName: 'withdraw', args: [zeroFeeToW as never, expCalldata as never], account: s2.address })).rejects.toThrow(/InvalidRecipient/);
   });
 
   it('Native SP-RQ ragequit returns full remaining deposit to depositor and burns nullifier', async () => {

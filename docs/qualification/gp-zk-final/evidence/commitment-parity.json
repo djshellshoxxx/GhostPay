@@ -1,0 +1,33 @@
+{
+ "campaign": "commitment-parity",
+ "seed": 20261209,
+ "node": "v22.23.5",
+ "durationSec": 201,
+ "subCampaigns": {
+  "poseidon-vs-circuit": {
+   "target": 100000,
+   "executed": 100000,
+   "passed": 100000,
+   "findings": []
+  },
+  "field-aliasing": {
+   "target": 20000,
+   "executed": 20000,
+   "passed": 20000,
+   "circuitAliasesObserved": 124,
+   "findings": []
+  },
+  "derivation": {
+   "target": 10000,
+   "executed": 10000,
+   "passed": 10000,
+   "specAsWrittenMatches": 0,
+   "note": "GPZK-01: literal spec (HKDF-Expand only) matches 0 cases; implementation = HKDF(salt=empty) Extract+Expand",
+   "findings": []
+  }
+ },
+ "verdict": "PASS",
+ "limitations": [
+  "Solidity PoseidonT3/T4 parity is covered by settlement.mjs (every deposit) and pool-contracts PoseidonAndTree.t.sol, not here."
+ ]
+}

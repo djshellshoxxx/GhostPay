@@ -54,7 +54,9 @@ function expandScalar(poolSeed: Uint8Array, tag: string, index: number): bigint 
  * Derives the note nullifier and secret deterministically from the seed (SP-SDK-1).
  *
  * `poolSeed = HKDF-SHA256(ikm=seed, salt="ghostpay/shielded-pool/v1", info=u32be(chainId)||pool, 32)`;
- * `nullifier = OS2IP(HKDF-Expand(poolSeed, "n"||u32be(index), 64)) mod P`, `secret` likewise with `"s"`;
+ * `nullifier = OS2IP(HKDF-SHA256(ikm=poolSeed, salt="", info="n"||u32be(index), 64)) mod P`, `secret` likewise with `"s"`
+ * (both steps are full RFC 5869 HKDF: Extract, here with an empty salt, then Expand; not Expand alone. DEVIATIONS 16,
+ * known answers in `notes-derivation.kat.test.ts`);
  * a zero result retries with a counter byte appended.
  *
  * @param withSeed Scoped seed accessor (SP-SDK-2: the seed only exists inside the callback).

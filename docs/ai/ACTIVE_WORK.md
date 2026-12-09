@@ -62,6 +62,20 @@ Overlap check: open PRs #871–#884 are disjoint; PR #841/#766 touches only JSX 
 Out of scope: C01, C06, FHE, ZK, scanner, vault, recovery, wallet authorization, settlement, `Pay.tsx`, `json.ts`, `envelope.ts`, `schema.ts`, locale JSON catalogs, `securityKeys.ts`, `DEVIATIONS.md`.
 Acceptance: failing regressions before fixes for confirmed boundary defects; 25,000-case seeded fuzz suite; 1,000-attempt bounded local stress suite; unit, integration, Chromium E2E QA (desktop full/lean, 375px mobile viewport, keyboard accessibility), independent security and correctness audits, unchanged coverage thresholds, typecheck, lint, i18n check, secret scan, and hosted CI.
 
+# GP-ZK-FINAL qualification and audit fixes (stacked on `qa2`) — 2026-12-09
+
+Worker: Claude Code cloud session (lead, with background sub-agents). Branch `nodata/bold-brown-i3n9zy`, stacked on
+`agent/zk-shielded-payments-qa2` head `560a13f705d8da933eaa50966c58b61393d167fd`; delivered as a draft PR into that
+branch for its owner. No integration lease held or requested; no `main` merge, deploy or activation.
+Owned paths: `scripts/zk-qualification/**`, `docs/qualification/gp-zk-final/**`, this entry, and narrow red-first
+fixes (GPZK-01..14) in `packages/pool-sdk/**`, `packages/pool-prover/**`, `packages/pool-circuits/{test,DEVIATIONS.md,
+INTERFACE.md}`, `docs/remote/privacy-specs/{shielded-pool.md,audit-pool-circuits.md}`.
+Constraints: Solidity contracts, circuits, zkeys, verifiers, pinned artifacts and FHE code unchanged; P14 stays
+dormant; synthetic fixtures and local anvil only. Contract-level changes found necessary are recorded as owner decisions.
+Acceptance: each fix has a test that failed first; unchanged coverage thresholds; independent oracle, witness-tamper,
+>=1,000 real proof/verify cycles plus >=1,000 adversarial cases, anvil settlement differential, fuzz and mutation
+campaigns with recorded seeds; per-area completion matrix with blocked items stated, not counted as done.
+
 # P14 ZK shielded payments Round-2 QA & Fuzz (`qa2`) — 2026-12-08
 
 Worker: Antigravity agent (`agent/zk-shielded-payments-qa2`), branched from `agent/zk-shielded-payments`

@@ -75,7 +75,7 @@ All values are decimal strings or bigints `< P`. Arrays have length exactly 32.
 | `newNullifier` | private | nullifier of the change note, `!= existingNullifier` |
 | `newSecret` | private | secret of the change note |
 | `stateSiblings[32]` | private | LeanIMT siblings bottom-up, `0` = no sibling |
-| `stateIndex` | private | the leaf's real position in the tree (`< 2^32`), **not** zk-kit's compressed `generateProof().index`; bit `i` must be `0` where `stateSiblings[i] == 0` (always true for the real position) |
+| `stateIndex` | private | the leaf's real position in the tree (`< 2^32`), **not** zk-kit's compressed `generateProof().index`; bit `i` must be `0` where `stateSiblings[i] == 0` (always true for the real position). The circuit does not force the real position: a leaf propagated without a sibling also verifies at a smaller depth or index (GPZK-02); clients must send the real one |
 | `ASPSiblings[32]` | private | as above for the ASP tree; **all `0` when `aspEnabled = 0`** |
 | `ASPIndex` | private | as above; **`0` when `aspEnabled = 0`** |
 

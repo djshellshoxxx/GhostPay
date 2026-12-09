@@ -23,14 +23,19 @@ chain id refuses anything else (`WRONG_CHAIN`).
 | `store` | encrypted note store (AES-256-GCM, key HKDF from the seed; no secrets are stored), passphrase seed backup (scrypt), random pool seed in a `SecretBox` |
 | `relayerClient` | `PoolRelayerClient` (`info`, `quote`, `relay`); only public data can be sent |
 | `options` | `SP_OPTION_INFO`, `LIMIT_COPY` (N1-N9), `TEST_POOL_LINE`, banned-wording regex |
+| settlement | `relayWithStatus` (relayer outcome, submission evidence only) and `findSettledWithdrawal` (the synced `Withdrawn` event: the only settlement evidence), GPZK-05 |
 | `wire` | strict JSON wire parsers shared with `@ghostpay/pool-relayer`, snarkjs proof to calldata (G2 swap) |
 
 ## Note derivation (SP-SDK-1)
 
 ```
 poolSeed  = HKDF-SHA256(ikm=seed, salt="ghostpay/shielded-pool/v1", info=u32be(chainId)||pool(20), 32)
-nullifier = OS2IP(HKDF-Expand(poolSeed, "n"||u32be(index), 64)) mod P      (secret: tag "s")
+nullifier = OS2IP(HKDF-SHA256(ikm=poolSeed, salt="", info="n"||u32be(index), 64)) mod P      (secret: tag "s")
 ```
+
+Both lines are full RFC 5869 HKDF (Extract, then Expand). The second step extracts with an empty salt (HashLen zero
+bytes); it is **not** HKDF-Expand alone, which earlier versions of this README stated (DEVIATIONS 16). Known-answer
+vectors for other implementations: `src/notes-derivation.kat.test.ts`.
 
 A zero result retries with a one-byte counter appended to `info` (probability about 2^-254; see DEVIATIONS). The seed is only
 ever handed to `deriveNoteSecrets` through a `withSeed(f)` callback, for example `(f) => secretBox.use(f)` with

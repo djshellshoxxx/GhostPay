@@ -516,8 +516,9 @@ const OPTION_INPUTS: readonly OIn[] = [
         ids: ['SP-PAY'],
         req: ['manifest:shielded-pool', 'pool-note', 'pool-relayer'],
         trust: ['pool-relayer', 'own-circuits-dev-ceremony', 'own-unaudited-contracts'],
-        w: ['crowdTiny', 'depositPublic', 'insecureCeremony'],
-        ack: ['shieldedPoolTestnet'],
+        // GP-ZK-FINAL privacy-5: SP N1-N9 and the re-link warnings apply to every SP method, the payer side included.
+        w: [...POOL_WARN, 'insecureCeremony', 'ownContractsUnaudited'],
+        ack: ['poolDisclosure', 'shieldedPoolTestnet'],
         hides: ['pools:payer-address-on-payment'],
         copy: ['SP_OPTION_INFO'],
       },

@@ -5,13 +5,13 @@ GPL-3.0; the repo is `UNLICENSED`. That is an OWNER DECISION and is not resolved
 is not the pool option chunk.
 
 - `prove({ kind: 'withdraw' | 'commitment', chainId, inputs, artifacts, expectedSignals? })`: witness stays in process; errors never contain inputs.
-- `verify(kind, vkey, proof, publicSignals)`: false on any problem (fail closed); used by the relayer as a cheap pre-check.
+- `verify(kind, vkey, proof, publicSignals)`: false on any problem (fail closed); used by the relayer as a cheap pre-check. Only affine proof JSON (`z = 1`, G2 `z = [1, 0]`, as snarkjs emits) is accepted, since the calldata carries only `x` and `y` (DEVIATIONS 10).
 - `loadArtifacts`: loads wasm and zkey (https, loopback http, `file:`, absolute path; HTTP redirects are refused), requires the loader to return a `Uint8Array`, checks SHA-256 against the supplied hashes and requires a ceremony label `INSECURE-LOCAL` or `TESTNET-CEREMONY` (SP-CIR-7). No hash, no proof.
 - `proveInWorker(request, { signal?, timeoutMs?, workerFactory? })`: dedicated browser Worker with cancellation, a deadline, checked replies and cleanup on every terminal path.
 - `createBrowserArtifactLoader(baseUrl, fetchFn?)`: same-origin HTTPS or loopback HTTP artifact reads, without cookies, referrers or redirects. Relative URLs resolve against `baseUrl`.
 - `handleWorkerRequest` + `src/worker.ts`: browser Worker protocol (`{ id, req }` in, `{ id, ok, result | code }` out). The browser entry uses the browser loader; direct Node callers retain filesystem loading through `prove`.
-- `readProveResult`: checks and copies proof/public-signal shapes and optional expected signals; this is not cryptographic proof verification.
-- `terminateProver()`: stops ffjavascript threads so a Node process can exit.
+- `readProveResult`: checks and copies proof/public-signal shapes (affine points only) and optional expected signals; this is not cryptographic proof verification.
+- `terminateProver()`: stops ffjavascript threads so a Node process can exit. While this package's operations are running it waits for them to finish, then tears the pool down; later calls rebuild it (DEVIATIONS 11).
 - Chain guard: `WRONG_CHAIN` for anything but 31337 / 11155111 / 84532.
 
 Circuit contract: `packages/pool-circuits/INTERFACE.md` (9 withdraw signals, 4 ragequit signals).

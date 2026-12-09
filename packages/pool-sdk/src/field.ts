@@ -11,8 +11,12 @@ export const MAX_TREE_DEPTH = 32;
 
 /** Returns true if `x` is an integer in `[0, P)`. */
 export function inField(x: bigint): boolean {
-  return x >= 0n && x < SNARK_SCALAR_FIELD;
+  // FSL-1: runtime type check too; `true`, `null` or `5` compared loosely before.
+  return typeof x === 'bigint' && x >= 0n && x < SNARK_SCALAR_FIELD;
 }
+
+/** BN254 base field modulus `q`: Groth16 proof coordinates are elements of it (not of the scalar field `p`). */
+export const BN254_BASE_FIELD = 21888242871839275222246405745257275088696311157297823662689037894645226208583n;
 
 /** @throws PoolSdkError `INVALID_INPUT` unless `x` is in `[0, P)`. */
 export function assertField(x: bigint, name: string): void {

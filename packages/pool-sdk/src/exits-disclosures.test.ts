@@ -5,7 +5,7 @@ import { poolAbi } from './abi.js';
 import { buildSpPayAnnounce } from './announce.js';
 import { estimatePoolCrowd } from './crowd.js';
 import { PoolSdkError } from './errors.js';
-import { A1, A2, POOL, dep, foreignDeposit, synced, withSeed } from './fixtures.testutil.js';
+import { A1, A2, A3, POOL, dep, foreignDeposit, synced, withSeed } from './fixtures.testutil.js';
 import { commitmentOf, encodeRagequitCall, prepareRagequit, prepareWithdrawal, type PrepareWithdrawArgs } from './flows.js';
 import { deriveNoteSecrets, nullifierHash, type Note } from './notes.js';
 import { BANNED_COPY, LIMIT_COPY, LIMIT_IDS, SP_OPTION_INFO, TEST_POOL_LINE, type SpOption } from './options.js';
@@ -51,8 +51,10 @@ describe('ZK12 supported flows and leakage disclosures', () => {
     expect(errCode(() => prepareWithdrawal(baseExit({ minCrowd: 50 })))).toBe('CROWD_TOO_SMALL');
     expect(prepareWithdrawal(baseExit({ minCrowd: 50, crowdConfirmed: true })).crowd.deposits).toBe(1);
 
-    const selfExit = prepareWithdrawal(baseExit({ submitter: { kind: 'self', submitter: A1 }, asp: { kind: 'publisher', publisher: A2, labels: [77n] } }));
-    expect(selfExit.withdrawal.relayer).toBe(A1);
+    // GPZK-10: the depositor (A1) can no longer self-submit an SP-EXIT; a fresh submitter can.
+    expect(errCode(() => prepareWithdrawal(baseExit({ submitter: { kind: 'self', submitter: A1 } })))).toBe('BAD_SUBMITTER');
+    const selfExit = prepareWithdrawal(baseExit({ submitter: { kind: 'self', submitter: A3 }, asp: { kind: 'publisher', publisher: A2, labels: [77n] } }));
+    expect(selfExit.withdrawal.relayer).toBe(A3);
     expect(selfExit.withdrawal.relayerFee).toBe(0n);
     expect(selfExit.withdrawal.feeTo).toBe(zeroAddress);
     expect(selfExit.withdrawal.aspPublisher).toBe(A2);

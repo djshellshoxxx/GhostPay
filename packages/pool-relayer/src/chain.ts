@@ -14,12 +14,13 @@ import {
   type Transport,
   type WalletClient,
 } from 'viem';
+import { OP_STACK_CHAIN_IDS } from './config.js';
 import { SimulationRevert } from './errors.js';
 
 /** Final state of a sent transaction. */
 export interface ReceiptSummary {
   readonly status: 'success' | 'reverted' | 'timeout';
-  /** Wei spent by the relayer (gasUsed * effectiveGasPrice); 0 on timeout. */
+  /** Wei spent by the relayer (gasUsed * effectiveGasPrice, plus the receipt's L1 data fee on the OP stack); 0 on timeout. */
   readonly costWei: bigint;
 }
 
@@ -59,6 +60,21 @@ function isRevert(e: unknown): boolean {
 }
 
 /**
+ * L1 data fee of a raw receipt (`l1Fee`, OP stack; viem passes it through unformatted for this chain object).
+ *
+ * @throws when the field is malformed, or absent on an OP-stack chain (the full cost is then unknown: fail closed).
+ */
+function l1FeeOf(receipt: object, opStack: boolean): bigint {
+  const v = (receipt as { l1Fee?: unknown }).l1Fee;
+  if (v === undefined) {
+    if (opStack) throw new Error('receipt without l1Fee');
+    return 0n;
+  }
+  if (typeof v !== 'string' || !/^0x[0-9a-fA-F]{1,64}$/.test(v)) throw new Error('malformed l1Fee');
+  return BigInt(v);
+}
+
+/**
  * Production {@link ChainPort} over viem.
  *
  * @param o.chainId Expected chain id; verified against the node on {@link verifyChain}.
@@ -70,6 +86,7 @@ export function createViemChainPort(o: { chainId: number; rpcUrl: string; accoun
   const pub: PublicClient = createPublicClient({ chain, transport: http(o.rpcUrl) });
   const wallet: WalletClient<Transport, Chain, Account> = createWalletClient({ chain, account: o.account, transport: http(o.rpcUrl) });
   const margin = o.gasMargin ?? 20n;
+  const opStack = OP_STACK_CHAIN_IDS.includes(o.chainId);
   return {
     chainId: o.chainId,
     relayerAddress: o.account.address,
@@ -97,7 +114,8 @@ export function createViemChainPort(o: { chainId: number; rpcUrl: string; accoun
     async waitForReceipt(hash, timeoutMs) {
       try {
         const r = await pub.waitForTransactionReceipt({ hash, timeout: timeoutMs });
-        return { status: r.status, costWei: r.gasUsed * r.effectiveGasPrice };
+        // An unknown L1 fee maps to `timeout`, for which the service charges the whole reservation (relayer-4).
+        return { status: r.status, costWei: r.gasUsed * r.effectiveGasPrice + l1FeeOf(r, opStack) };
       } catch {
         return { status: 'timeout', costWei: 0n };
       }
