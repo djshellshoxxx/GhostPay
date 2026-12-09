@@ -17,7 +17,7 @@ This document is a specification. It changes no production code, test, harness o
 Counterexample reproduction in this container (2026-12-09, Node `v22.23.5`): `npm ci --ignore-scripts && npm run build:libs` exit 0, then
 `cd apps/web && npx vitest run src/test/system-invariants/interleavings.test.ts --coverage=false` → 11/11 tests pass. Each probe asserts the current defective or limited behaviour, so "pass" means "counterexample reproduced".
 
-Method: one specialist reasoning pass per finding (bounded reads of the cited ranges, no repository-wide scan), then coordinator verification of every load-bearing code claim at `file:line` before inclusion, then integration and the model review in §3. Not done here: production edits, full suite, fuzz or stress campaigns, Foundry/Anvil runs, peer-PR inspection (pre-audited in the handoff).
+Method: one read-only specialist reasoning pass per finding (delegated sub-agents) (bounded reads of the cited ranges, no repository-wide scan), then coordinator verification of every load-bearing code claim at `file:line` before inclusion, then integration and the model review in §3. Not done here: production edits, full suite, fuzz or stress campaigns, Foundry/Anvil runs, peer-PR inspection (pre-audited in the handoff).
 
 Decision vocabulary: `FIX_BEFORE_BETA` (repair required before the testnet beta gate), `ACCEPT_DOCUMENTED_LIMIT` (ship with the exact wording given), `POLICY_CLARIFICATION_NEEDED` (owner decides; the fail-closed default stated here ships meanwhile).
 
@@ -36,9 +36,9 @@ Decision vocabulary: `FIX_BEFORE_BETA` (repair required before the testnet beta 
 
 ## 2. Findings
 
-_Sections FABLE-P1 … FABLE-P6 follow in priority order._
+Sections FABLE-P1 … FABLE-P6 in priority order. Each section was produced by a read-only specialist pass and then checked by the coordinator; the "Coordinator verification" line lists the anchors re-read at current head, and "Coordinator additions" are binding amendments to the section.
 
-## FABLE-P1 — Sweep lock journal: lost updates and non-linearizable admission across tabs (`FABLE-INV-01` / `INV-C08`)
+### FABLE-P1 — Sweep lock journal: lost updates and non-linearizable admission across tabs (`FABLE-INV-01` / `INV-C08`)
 | Field | Value |
 |---|---|
 | Severity | **Medium** (testnet beta). No double spend or third-party theft: every signature pays a destination the user chose, relayer fee is inside `amount` (`GhostPaySweepRelayer.sol:117-133`). Worst case: an unresolved lock is silently erased (also for a *different* stealth address), a second sweep is signed while the first is live, wasted gas on a reverting `nonce+1` ERC-20 transfer, funds land at tab B's destination, UI says "replaced"/"no pending sweep" for a live transaction. |
@@ -48,19 +48,19 @@ _Sections FABLE-P1 … FABLE-P6 follow in priority order._
 
 **Coordinator verification (all confirmed at current head):** whole-array read-modify-write in `writeSweepAttempt` (`sweepAttemptJournal.ts:168-187`); foreign lock adopted silently, throw only on a missing unresolved key (`state.tsx:99-104`); synchronous unlocked begin and resolve (`state.tsx:140-171,213-219`); synchronous `onBeforeHandoff` immediately before `submitSweep` / `eth_sendRawTransaction` (`sweep.ts:262-263,681-684`); relayed lock written pre-handoff as `unknown-after-handoff` (`Sweep.tsx:308-315`); random order nonce and 20-minute deadline (`sweep.ts:190,199`); `pending` nonce (`sweep.ts:564`); fee inside `amount` (`GhostPaySweepRelayer.sol:117-133`); bounded fail-closed Web Locks (`duplicateAttemptJournal.ts:91-110`); hard-coded wallet database with `durability: 'strict'` (`attemptJournalStorage.ts:2,34`); CAS rollback pattern (`wallet.ts:612-620`); pre-broadcast refusal rule (`relayerClient.ts:56-58`).
 
-### Requirement and counterexample check
+#### Requirement and counterexample check
 Requirement (evidence bundle): at most one unresolved sweep per `(chainId, stealthOwner)` across tabs and restarts, except same-nonce replacement (≤3 `otherHashes`). The counterexample holds and is wider than the handoff states: the journal is one `localStorage` key holding all owners (`sweepAttemptJournal.ts:19,173,179`), so every write is a whole-array read-modify-write from this process's view. A lagging tab that writes drops records for **other** owners too, and `resolveSweepAttempt`→`recordSweepAttempt` (`state.tsx:174-184`) has the same lost update.
 
-### Root cause
+#### Root cause
 `beginSweepAttempt` checks and writes synchronously against per-process `localStorage` (`state.tsx:141-163`); no cross-process mutual exclusion, no authoritative store. `loadSweepAttempts` accepts a foreign lock replacing its own unresolved lock without disarming (`state.tsx:99-104` throws only when the key is *missing*). Cross-process lag: asserted in `SECURITY_FINDINGS.md:10` (JRNL-M2) and `attemptJournalStorage.ts:1`; browser internals **unverified** here (from memory: HTML spec drops the storage mutex; Chromium caches DOM storage per renderer).
 
-### Minimized failing trace
+#### Minimized failing trace
 1. Tab A `beginSweepAttempt(L_A{owner1})` → shared `[L_A]`; A broadcasts.
 2. Tab B (stale cache `[]`) `beginSweepAttempt(L_B{owner1 or owner2})`: check passes, `writeSweepAttempt` writes `[L_B]` — `L_A` erased.
 3. Same owner: B's `eth_getTransactionCount(owner,'pending')` (`sweep.ts:564`) returns N (same nonce, one mines) or N+1 (ERC-20 `transfer` reverts after A mines, gas burned). A's memory silently adopts `L_B`; A's resolve CAS returns false (`state.tsx:216-217`). If A's tx mines, `L_B` reconciles `replaced` (`sweep.ts:481`).
 4. Different owner: after reload owner1 has no lock while its tx/order is live; a third signature is admitted. Relayed: order nonces are random per order (`sweep.ts:199`); a second order cannot execute unless the address is refunded ≥ `amount` before its 20-minute deadline (`sweep.ts:190`).
 
-### Required invariant
+#### Required invariant
 - **SI-P1-a (linearizable admission):** for each `(chainId, owner)`, no signed bytes leave any tab unless that tab committed its lock to the authoritative store while holding the sweep Web Lock, having read no unresolved lock there (or the exact lock it replaces, same nonce, ≤3 `otherHashes`).
 - **SI-P1-b (no lost update):** no journal write removes or alters another key's record; every write is read-modify-write of the authoritative snapshot under the lock.
 - **SI-P1-c (durable before handoff):** the IndexedDB `strict` transaction has completed before `eth_sendRawTransaction` / `POST /v1/sweep`.
@@ -68,7 +68,7 @@ Requirement (evidence bundle): at most one unresolved sweep per `(chainId, steal
 - **SI-P1-e (fail closed):** no Web Locks, no IndexedDB, lock timeout, blocked/aborted transaction, malformed snapshot or mirror ⇒ no signing.
 - **SI-P1-f:** `localStorage`, `storage` events and in-memory map are cache/notification only; never the admission authority.
 
-### Alternatives considered
+#### Alternatives considered
 | Option | Safety | Liveness/UX | Privacy/metadata | Complexity | Verdict |
 |---|---|---|---|---|---|
 | Accept documented limit | violates approved requirement; lost update hits other owners | best | none | none | Reject |
@@ -76,7 +76,7 @@ Requirement (evidence bundle): at most one unresolved sweep per `(chainId, steal
 | Reuse `ATTEMPT_JOURNAL_LOCK` + wallet DB | safe | sweeps wait behind wallet prompts (≤20 s, `duplicateAttemptJournal.ts:19,101-102`); needs DB version bump that breaks old-build tabs | same | medium | Reject |
 | **Own Web Lock + own IDB snapshot (`strict`), `localStorage` mirror** | meets SI-P1-a..f | async begin; refuses without Locks/IDB | same fields as today (`sweepAttemptJournal.ts:13-14`), second local store | medium, existing pattern | **Adopt** |
 
-### Repair specification
+#### Repair specification
 **Storage.** `attemptJournalStorage.ts`: `updateJournalSnapshot(update, database = DATABASE)`; thread into `openJournal`. Sweep database `ghostpay-sweep-attempt-journal`. Snapshot value = today's journal text (same codec and caps).
 
 **Lock.** `SWEEP_JOURNAL_LOCK = 'ghostpay:durable-sweep-attempts:v1'` through `browserAttemptLocks()` (bounded 20 s, `duplicateAttemptJournal.ts:91-110`). Never nested with `ATTEMPT_JOURNAL_LOCK`: `Sweep.tsx` calls neither `sendViaWallet` nor `withAttemptJournal` (grep: none), so no ordering/deadlock exists; forbid nesting by comment and test. Lock body = one IDB transaction + synchronous mirror write only; no RPC, relayer or signing inside (JRNL-L1).
@@ -115,7 +115,7 @@ try { assertCurrent(); checkQuote?.(); } catch (e) { await i.onHandoffAbandoned?
 
 **State transitions.** `∅|resolved → unknown-after-handoff` (begin, durable) → handoff → `submitted` | stays `unknown-after-handoff` (throw/timeout/5xx/409/hash mismatch) | `refused` (relayer pre-broadcast only). Crash anywhere after begin: record stays `unknown-after-handoff`; "never handed off" is indistinguishable from "handed off", so it blocks until chain evidence (direct: receipt, same-nonce re-sign, or nonce final ⇒ `replaced`; relayed: `nonceUsed` or deadline+margin ⇒ `expired`). No new status.
 
-### Ordering and atomicity guarantees
+#### Ordering and atomicity guarantees
 1. Two concurrent begins for one key: exactly one resolves; the other rejects `error.sweepState.pending`; one handoff.
 2. Concurrent begins for different keys both succeed and both records persist.
 3. No network call while the lock is held; handoff never starts before the IDB transaction `complete`.
@@ -123,7 +123,7 @@ try { assertCurrent(); checkQuote?.(); } catch (e) { await i.onHandoffAbandoned?
 5. Replacement: same nonce, CAS on the exact lock, >3 `otherHashes` refused (unchanged).
 6. Tab killed between begin and resolve: reload in any tab shows the lock unresolved.
 
-### Regression tests
+#### Regression tests
 `state.sweep.test.ts` (with `createMultiTabOrigin`, shared `fake-indexeddb` + locks):
 - "two tabs, lagging mirror, same owner: one admission" — `allSettled` 1 fulfilled/1 rejected; send spy count 1.
 - "lagging tab begin for owner2 keeps owner1 lock" — snapshot has both.
@@ -134,7 +134,7 @@ try { assertCurrent(); checkQuote?.(); } catch (e) { await i.onHandoffAbandoned?
 - "no navigator.locks / IDB open error / blocked ⇒ begin rejects, no send".
 INV-C08 probe (`interleavings.test.ts:389-409`): keep 402 as the documented mirror property; add after it `await expect(beginSweepAttempt({chainId:84532, owner, nonce:0, expectedHash:HASH_OTHER, status:'unknown-after-handoff'})).rejects…` from tab B with A's lock committed via the new API; retitle `[FIXED]`.
 
-### Mutation controls
+#### Mutation controls
 | Mutant | Killed by |
 |---|---|
 | admission reads `localStorage` instead of snapshot | two-tab same-owner (fails on current main) |
@@ -145,10 +145,10 @@ INV-C08 probe (`interleavings.test.ts:389-409`): keep 402 as the documented mirr
 | any post-handoff error releases | send-throws test |
 | missing Locks degrades to sync path | fallback test |
 
-### Integration tests
+#### Integration tests
 Playwright, one context, two pages, real IndexedDB and Web Locks, mocked RPC and relayer routes. Same stealth address armed in both, click both: assert exactly one `eth_sendRawTransaction` (or `POST /v1/sweep`) request, the other page shows `sweep.pendingBlocksSigning`/pending error; close page A before its response, reload B: lock still shown. Repeat with two different addresses: both sent, both locks present.
 
-### Remaining risks and assumptions
+#### Remaining risks and assumptions
 - Old-build tabs still open write `localStorage` only; mitigated by the reconcile rule, not eliminated until they reload.
 - A crash before handoff blocks a relayed address until deadline + margin (fail closed, by design).
 - Browser support for Locks/IDB in private modes is **unverified**; behaviour there is refusal with the journal-unavailable message (new i18n key may be needed).
@@ -159,7 +159,7 @@ Playwright, one context, two pages, real IndexedDB and Web Locks, mocked RPC and
 - Ordering 7: `abandonSweepAttempt` may run only in the execution that committed the lock and only before the network-call statement; any error raised from or after that statement never abandons or resolves to `refused` (except the relayer pre-broadcast rule).
 - Ordering 8: no `await` other than the IndexedDB transaction runs inside the sweep lock; signing, quote, simulation and RPC reads stay outside.
 
-## FABLE-P2 — Post-disclosure gas/simulation window is a bounded limit; buffer calldata guard skip is the real gap (`FABLE-INV-02` / `INV-C02`)
+### FABLE-P2 — Post-disclosure gas/simulation window is a bounded limit; buffer calldata guard skip is the real gap (`FABLE-INV-02` / `INV-C02`)
 
 | Field | Value |
 |---|---|
@@ -170,7 +170,7 @@ Playwright, one context, two pages, real IndexedDB and Web Locks, mocked RPC and
 
 **Coordinator verification (all confirmed at current head):** `guard()` contains `assertPreparedBufferFresh` and is re-run after each RPC step and handed to `submitTx` as the pre-send check (`payExec.ts:326-348`); inside `sendViaWallet` the check runs after disclosure approval, after `recheckWallet`, inside the journal update and immediately before `eth_sendTransaction` (`wallet.ts:562-565,576-578,596-600`); spec 13 requires "Re-estimate at confirm; reject quote older than 60 s" and lists "fee spike after inclusion (documented)" (`docs/specs/13-gas-buffer-v2.md:9,14`); the skip returns on `preview.method` (`txGuard.ts:176-188`); the live re-estimate is a lower bound only (`pay.ts:352-356`); policy cap applies at build time (`pay.ts:411-426`). `decodePaymentCalldata`, `reviewPolicy`, `builtBufferQuotes` and `assertBufferWithinPolicy` exist; `refuseWith` and `BUFFER_SELECTOR` do **not** (see additions).
 
-### Requirement and counterexample check
+#### Requirement and counterexample check
 - What the buffer is: payer-funded `msg.value`, forwarded unchanged to the seller's stealth address, no fee (`docs/CONTRACTS_SPEC.md:21-22,32`; `router.ts:81`). The seller's later direct sweep spends it as gas. Refund is fixed at none (`docs/specs/13-gas-buffer-v2.md:10`).
 - If insufficient: the payment still succeeds. The seller's sweep is underfunded until gas falls or the seller funds gas another way (a linkage cost). Stuck funds, not loss, not revert.
 - Spec text: "Re-estimate at confirm; reject quote older than 60 s; cap at invoice `maxBufferWei`; ... never auto-submit." (`13-gas-buffer-v2.md:9`). Threats: "fee spike after inclusion (documented)" (`:14`).
@@ -179,7 +179,7 @@ Playwright, one context, two pages, real IndexedDB and Web Locks, mocked RPC and
 - The TTL is enforced after disclosure. `guard` is passed as `assertCurrent` (`payExec.ts:347`), wrapped by `walletAuthority.assert` (`wallet.ts:525-526`), and `check()` runs after approval (`:563`), after `recheckWallet` (`:565`), under the lock before `beginAttempt` (`:599`), and synchronously before the provider call (`:577-578`). `guard` includes `assertPreparedBufferFresh` and `assertReadyToSend` (`payExec.ts:326-332`).
 - Disclosure may wait 120 s (`walletDisclosure.ts:9`) against a 60 s TTL (`pay.ts:221`): a slow review is refused with "Nothing was sent", which is fail-closed and true.
 
-### Root cause
+#### Root cause
 - P2-A: not a defect. The sweep happens at an arbitrary later time, so a spike 30 s before broadcast is indistinguishable from the accepted "spike after inclusion".
 - Once `eth_sendTransaction` starts, the wallet prompt cannot be cancelled by the page (`wallet.ts:540`) and lasts up to the 20-minute router deadline (`pay.ts:378`). A post-disclosure re-check cannot close that larger window.
 - Headroom: the quote is 2x `eth_gasPrice` (`opStackFee.ts:46-47`) times 1.2 (`fees.ts:22`); the re-estimate refuses drift above that 20 % (`pay.ts:345-356`).
@@ -188,7 +188,7 @@ Playwright, one context, two pages, real IndexedDB and Web Locks, mocked RPC and
 - Not covered at send: token allowlist and deadline window (`review.ts:92-93`), and any upper bound on `tx.value`. Cap and seller policy are checked only in `buildFinal` (`pay.ts:413`); `assertBufferStillSufficient` is a lower bound (`pay.ts:352-356`).
 - The skip is not in `apps/web/DEVIATIONS.md`; `tx-review.md` acceptance says every signing call site passes review.
 
-### Minimized failing trace
+#### Minimized failing trace
 P2-B (needs a prior build/state bug; none found on main, unverified beyond `buildFinal`):
 1. A `BuiltPayment` has method `payERC20WithBuffer`, self-consistent preview and calldata, `tx.value = V'` different from the quote (for example above `MAX_BUFFER_WEI`), `maxBufferWei >= V'`.
 2. `assertReadyToSend` passes: `value` is compared only preview to calldata.
@@ -196,12 +196,12 @@ P2-B (needs a prior build/state bug; none found on main, unverified beyond `buil
 4. `assertBufferStillSufficient` passes (`needed <= V'`).
 5. The wallet is asked to send `V'`; the router forwards it to the stealth address, no refund.
 
-### Required invariant
+#### Required invariant
 - **SI-P2-a** (documented limit): at the synchronous step that calls `eth_sendTransaction`, the buffer quote is younger than `BUFFER_QUOTE_TTL_SECONDS`, and the live re-estimate ran once after that quote and before the wallet was asked. No RPC runs between disclosure approval and the provider call.
 - **SI-P2-b**: no router payment reaches the wallet without a decode of the final bytes checked against manifest router, token allowlist, deadline window and the reviewed preview. Dispatch is on the calldata selector, never on `preview.method`.
 - **SI-P2-c**: for a buffer payment, `tx.value === quote.bufferWei === preview.maxBufferWei`, within `MAX_BUFFER_WEI` and the invoice `bufferPolicy`, re-asserted in every `guard()` call. A buffer quote exists if and only if the method is `payERC20WithBuffer`.
 
-### Alternatives considered
+#### Alternatives considered
 | Option | Safety | Liveness/UX | Privacy/metadata | Complexity | Verdict |
 |---|---|---|---|---|---|
 | (a) Accept TTL bound, document | Meets spec 13; residual is the accepted spike class | Unchanged | No new RPC | Docs + test | **Chosen (P2-A)** |
@@ -210,7 +210,7 @@ P2-B (needs a prior build/state bug; none found on main, unverified beyond `buil
 | (d) Decode the buffer selector in `packages/tx-review` | Strongest independence | None | None | Package change, L-04 re-review | Deferred |
 | (e) App-level buffer guard in `txGuard.ts` + value binding in `pay.ts` | Closes SI-P2-b/c | None | None | ~40 lines, no new i18n | **Chosen (P2-B)** |
 
-### Repair specification
+#### Repair specification
 `txGuard.ts`, replacing line 188; return type becomes `'reviewed' | 'reviewed-buffer'`. The only production caller ignores the return (`payExec.ts:335`).
 ```ts
 const isBuffer = tx.data.slice(0, 10).toLowerCase() === BUFFER_SELECTOR; // derived once from ghostPayRouterAbi
@@ -244,19 +244,19 @@ if (quote !== undefined) {
 - `apps/web/DEVIATIONS.md` item 12: add that buffer payments are reviewed by an app-level guard because tx-review refuses the selector, and record SI-P2-a with the 60 s bound and the unbounded wallet-prompt residual.
 - Reason-code spellings are proposals; match existing `ReasonCode` strings. The selector-derivation helper is unverified.
 
-### Ordering and atomicity guarantees
+#### Ordering and atomicity guarantees
 - No new `await`; both additions are synchronous.
 - The `pay.ts` check runs in every `guard()`, including immediately before the provider call. The `txGuard` check runs once before disclosure, as today, which suffices because `sendViaWallet` freezes `to/data/value` before any await (`wallet.ts:549`).
 - Journal unchanged: a refusal before `beginAttempt` leaves no record; one inside `invoke` takes the existing `removeUnsentAttempt` path (`wallet.ts:612-620`).
 - No interaction with INV-C04 or with #885's `guardPermit`.
 
-### Regression tests
+#### Regression tests
 - `txGuard.test.ts`: flip line 180 to `toThrow(/FIELD_MISMATCH_method/)`.
 - `txGuard.test.ts`, new "reviews a buffer payment's final bytes": a real buffer build returns `'reviewed-buffer'`; throws for manifest router changed (`UNKNOWN_TO`), `now = deadline` (`DEADLINE_EXPIRED`), `now = deadline - 1801` (`DEADLINE_BEYOND_POLICY`), preview `stealth`/`gross`/`metadata` altered (`FIELD_MISMATCH_*`), `value: 0n`, and a non-buffer preview with buffer calldata.
 - `pay.test.ts`, new "binds the buffer value to its quote at send": a built payment with `tx.value + 1n` and matching re-encoded preview makes `assertReadyToSend` throw; a v2 invoice with `maxWei` below the value throws.
 - Probe INV-C02: keep the two call-count equalities and relabel `[ACCEPTED LIMIT / SI-P2-a]`. Add a sibling: advance 61 s before `ctrl.approve`, then expect rejection with `error.pay.theGasBufferQuoteExpiredBeforeSendingNothingWasSent`, `wallet.sendCount() === 0`, and no journal record for the action.
 
-### Mutation controls
+#### Mutation controls
 | Mutant | Killing test |
 |---|---|
 | Restore `return 'skipped-buffer'` | "reviews a buffer payment's final bytes" (also fails on current main: negative control) |
@@ -266,11 +266,11 @@ if (quote !== undefined) {
 | Remove `assertPreparedBufferFresh` from `guard` | 61 s probe sibling |
 | Drop the allowlist check | Add a case with an unlisted token in calldata and preview |
 
-### Integration tests
+#### Integration tests
 - `erc20Flow.testutil.ts` `prepareAndSend(setup, buffer)`: still exactly one send; `eth_gasPrice` and `eth_call` counts unchanged from main.
 - Anvil buffer end-to-end needs Foundry (blocked in this VM).
 
-### Remaining risks and assumptions
+#### Remaining risks and assumptions
 - SI-P2-a residual: a spike inside the 60 s window or during the wallet prompt can underfund the seller's sweep (the documented spike class).
 - State changes after simulation (allowance, balance) can cause an on-chain revert that costs the payer gas. The wallet's own estimate is the last check.
 - The new guard shares `decodePaymentCalldata` with `assertReadyToSend`: it adds policy, not decoder independence.
@@ -282,7 +282,7 @@ if (quote !== undefined) {
 - P2-A wording for `apps/web/DEVIATIONS.md` and the release notes: "The gas-buffer quote is re-estimated before the wallet is asked and refused if older than 60 seconds. A gas-price rise after that point, including while the wallet prompt is open, can leave the seller's later sweep underfunded; the payment itself is unaffected and no funds are lost."
 
 
-## FABLE-P3 — Vault copy is marked stored from a pre-scrypt read (`FABLE-INV-04` / `INV-C07`)
+### FABLE-P3 — Vault copy is marked stored from a pre-scrypt read (`FABLE-INV-04` / `INV-C07`)
 | Field | Value |
 |---|---|
 | Severity | Low — testnet beta; needs the user's own second tab to delete/replace the vault inside the 1-2 s scrypt window. Effect: `verified:true` with no copy in the browser, so "Done" shows and `BackupGate` opens invoicing. No silent wipe: all 5 destructive paths re-read, and `beforeunload` still warns for vault-only keys (`AppShell.tsx:352-355`). |
@@ -292,7 +292,7 @@ if (quote !== undefined) {
 
 **Coordinator verification (all confirmed at current head):** unconditional `vaultStored: vault !== undefined` in `install` (`session.ts:301-304`); single pre-scrypt `store.get()` and no re-read (`keyVault.ts:351,361`); decrypt then revision check, no storage confirmation (`session.ts:578-595`); value-equality recoverability predicate (`keyVault.ts:392-399`); `BackupGate` passes children when `backup.verified` (`SellerKeys.tsx:39`) and gates invoice creation (`AppShell.tsx:80-82`); `beforeunload` still warns when no external copy exists (`AppShell.tsx:350-356`). The handoff's "status badges only" framing is too narrow: the stale flag also opens `BackupGate`.
 
-### Requirement and counterexample check
+#### Requirement and counterexample check
 - Audit 24, L1-01 (`docs/audits/24-ai-assisted-security-audit-2026-10-28.md:65`): "The idle lock wipes keys only when a copy survives, otherwise it keeps them under a visible no-backup banner, and creating an invoice or publishing the meta-address waits for a backup."
 - L1-02 (same file, `:68`): "The vault record is now bound to the session, and keystore export, a new vault save and deleting the loaded identity's vault all need its passphrase."
 - GP-PAGES-02 (`session.ts:76-78`): `verified` means the copy is "proven".
@@ -300,22 +300,22 @@ if (quote !== undefined) {
 - The handoff understates the reach. `verified` is not only a badge: `BackupGate` returns its children when `backup.verified` (`SellerKeys.tsx:39`), and it gates CreateInvoice (`AppShell.tsx:82`), the meta-address (`SellerKeys.tsx:604`), Registry and Policy. Those paths never re-read IndexedDB, so the stale value lasts until a destructive action or the idle lock.
 - The five destructive sites do re-read first: `SellerKeys.tsx:394-401` and `:434-439`, `AppShell.tsx:229`, `StealthExportRecovery.tsx:158,177`, `merchantTemplate.ts:71,84`.
 
-### Root cause
+#### Root cause
 `install` sets `vaultStored: vault !== undefined` unconditionally (`session.ts:303`), from a ciphertext read before scrypt (`keyVault.ts:351`), the longest await in the flow, and never confirms it. Storage changes do not bump `sessionRevision`.
 
-### Minimized failing trace
+#### Minimized failing trace
 1. Tab 1: `unlockEncryptedVault` reads ciphertext C, then awaits `decryptKeystore` (`session.ts:583`).
 2. Tab 2: `store.delete(C)`, or delete then `putIfEmpty(C')` for another key set.
 3. Tab 1: revision unchanged (`session.ts:590`), so `install({from:'vault', record:C})` sets `vaultStored:true` and `verified:true`.
 4. Tab 1: BackupPanel shows Done; `BackupGate` opens.
 
-### Required invariant
+#### Required invariant
 - **SI-P3-a**: `vaultStored` becomes true only from (i) a committed write by this session (`keyVault.ts:338`), (ii) a passphrase-proven match (`keyVault.ts:375`), or (iii) a `store.get()` that resolved after decryption and equals the installed record by exact string value.
 - **SI-P3-b**: no observer sees `verified:true` for vault-origin keys before (iii). The transient must fail closed.
 - **SI-P3-c**: if the record is absent, different or unreadable at (iii), the keys are still installed. Result: `backedUp:false`, `verified:false`, `vaultStepUp:true`, `sessionVaultRecord() === C`.
 - **SI-P3-d**: abort, expiry and revision checks stay after the last await before `install`.
 
-### Alternatives considered
+#### Alternatives considered
 | Option | Safety | Liveness/UX | Privacy/metadata | Complexity | Verdict |
 |---|---|---|---|---|---|
 | A. Handoff: after `importKeystore`, `store.get()`, then `forgetSessionVaultCopy` on mismatch | Stale `true` is published by `emit()` (`session.ts:304`) for the length of the read; must also forget on a read error | Done can flicker; gate opens for milliseconds | None | 4 lines, `keyVault.ts` only | Acceptable minimum; violates SI-P3-b |
@@ -323,7 +323,7 @@ if (quote !== undefined) {
 | **C. Confirm inside `importKeystore`, after decrypt and before the existing checks and `install`** | One atomic install with the right flag; no transient either way | No flicker; one extra IDB read | None | About 10 lines in 2 files | **Chosen** |
 | D. Reject when the vault vanished | Discards what may be the only remaining copy of the keys | Destroys funds access | None | Low | Reject (Q2) |
 
-### Repair specification
+#### Repair specification
 `session.ts`:
 ```ts
 type Origin = ... | { from: 'vault'; record: string; stored: boolean };
@@ -355,13 +355,13 @@ return importKeystore(ciphertext, passphrase, signal, 'vault',
 - `SellerKeys.tsx:417-420`: after `ownCompletion`, if `getSessionBackup()?.verified !== true`, call `refreshVault()` and show a warning in place of `sellerKeys.vaultUnlocked`. Wording: keys loaded; the saved vault is no longer in this browser; save again or download and verify a keystore before closing. Needs a new catalog key; the catalog was not opened. Without it the global banner still appears (`AppShell.tsx:463-468`).
 - Recovery: with an empty store `saveEncryptedVault` asks for the step-up passphrase the user knows (`keyVault.ts:325-328`).
 
-### Ordering and atomicity guarantees
+#### Ordering and atomicity guarantees
 - Order: read C, decrypt, confirm read, then synchronous checks and `install` with no await between.
 - Residual: a deletion committed after the confirming read. The code already documents this tab-local staleness (`session.ts:65-66`, `AppShell.tsx:345-347`); the destructive paths re-read.
 - Decrypted secrets live one IDB read longer, outside `asyncSecretCopies` as today (`session.ts:563-569`); a suspension then fails the revision check and `finally` zeroizes.
 - Q3: a Web Lock held across scrypt only delays Tab 2; deletion after release, site-data clearing and eviction bypass it, so the re-read is needed regardless. `IndexedDbKeyVaultStore` is self-contained in `keyVault.ts:48-140`, so #914's `appLock.ts`/`idbStore.ts` do not move the fix (#914 content unverified here).
 
-### Regression tests
+#### Regression tests
 `apps/web/src/lib/keyVault.test.ts`, with a deferred store:
 1. "unlock: vault deleted during scrypt installs keys as unsaved with step-up armed". After `await unlockP`: `verified === false`, `backedUp === false`, `vaultStepUp === true`, `sessionVaultRecord() === saved`, `getSessionPublic()` defined.
 2. "unlock: vault replaced during scrypt". The store holds C' for other keys; same assertions.
@@ -372,7 +372,7 @@ return importKeystore(ciphertext, passphrase, signal, 'vault',
 
 Probe flip in `interleavings.test.ts`, INV-C07: change `expect(getSessionBackup()?.verified).toBe(true)` after `await unlockP` to `.toBe(false)`, and add `expect(getSessionBackup()?.vaultStepUp).toBe(true)` on the next line. The later three assertions stay. Rename the test to `[FIXED]`.
 
-### Mutation controls
+#### Mutation controls
 - `stored` hard-coded `true` (current main) → 1, 2, 3, 6, probe.
 - `.catch(() => false)` → `true` → 3.
 - Callback tests `!== undefined` → 2.
@@ -382,16 +382,16 @@ Probe flip in `interleavings.test.ts`, INV-C07: change `expect(getSessionBackup(
 
 Negative controls on current main: 1, 2, 3 and 6 fail.
 
-### Integration tests
+#### Integration tests
 `SellerKeys.test.tsx`: unlock with a store whose record disappears after the first `get`. Assert the warning, the backup banner, and that `BackupGate` children are not rendered. No e2e: the race is not deterministic in Playwright.
 
-### Remaining risks and assumptions
+#### Remaining risks and assumptions
 - Deletion after the confirming read stays a documented limit.
 - Assumes the probe harness serves the second `get()` ungated.
 - The new string is a user-facing claim; it needs the wording review.
 
 
-## FABLE-P4 — Bound receipt uses seller wall clock, not payment block time (`FABLE-INV-03` / `INV-C01`)
+### FABLE-P4 — Bound receipt uses seller wall clock, not payment block time (`FABLE-INV-03` / `INV-C01`)
 | Field | Value |
 |---|---|
 | Severity | Medium — no funds at risk. An on-time payment scanned after `expiresAt` can never get a bound receipt; in the lean profile no receipt at all (`ReceiptPanel.tsx:181`). The same check does nothing to stop a payment older than the invoice from being bound to it. |
@@ -401,17 +401,17 @@ Negative controls on current main: 1, 2, 3 and 6 fail.
 
 **Coordinator verification (all confirmed at current head):** wall-clock expiry inside the binding (`receipts.ts:90,95`); ADR-0026 window `[createdAt - 5 min, expiresAt)` by canonical block time, late acceptance is "a local association" (`ADR-0026-…:58-59,226-233`); receipt v1 payload has no time or late field (`packages/invoice-schema/src/receipts.ts:64`); router metadata has no invoice reference (`core-crypto/src/metadata.ts:18-25`); `createdAt` is `invoice.quote.timestamp` in seconds and the vault lower bound is `blockTimestamp*1000 >= createdAt*1000 - MATCH_CLOCK_SKEW_MS` (`reconciliation-portable.ts:279,302,323,352`); header re-check exists only inside `lateReview.verify` (`Scan.tsx:398-418`), not for matches handed to `ReceiptPanel` (`Scan.tsx:675-676`).
 
-### Requirement and counterexample check
+#### Requirement and counterexample check
 - ADR-0026 (`docs/adr/ADR-0026-local-reconciliation-and-receipt-archive.md:58-59`): "The exact window is `[createdAt - 5 min, expiresAt)`, measured by canonical block timestamp. Late scans can still match when their verified payment block is before expiry."
 - `:226`: "A transfer is late when the canonical block timestamp is at or after `expiresAt`."
 - `:230-233`: a late transfer "can be accepted explicitly ... The decision establishes a local association." Receipts for late transfers are not mentioned.
 - `receiptBindingForInvoice` contradicts this: `invoiceExpired` is `nowSeconds >= invoice.expiresAt` (`expiry.ts:32`) with `nowSeconds` from `Date.now()` (`ReceiptPanel.tsx:161,192`).
 - Doc drift: `docs/user/reconciliation-and-receipts.md:17` still says "Matching uses observation time, not block time"; code uses block time (`reconciliation-portable.ts:392-395`).
 
-### Root cause
+#### Root cause
 The binding asks whether the invoice is payable now; the approved question is whether the payment landed inside the invoice window. It also runs at validation and at signing, so an invoice validated just before expiry fails at signing.
 
-### Minimized failing trace
+#### Minimized failing trace
 1. Fixed-token invoice with `expiresAt = E`.
 2. Router payment is final at block time `E - 60`.
 3. Seller scans at `E + 120`; `proposeInvoiceMatch` returns `exact`.
@@ -419,14 +419,14 @@ The binding asks whether the invoice is payable now; the approved question is wh
 
 Inverse, accepted today: a payment 7 days before `createdAt` with the same seller, chain, asset and net binds to a new invoice while `now < E`.
 
-### Required invariant
+#### Required invariant
 - **SI-P4-a**: a bound receipt requires `createdAt - 300 <= blockTimestamp < expiresAt`. `blockTimestamp` is `match.announcement.blockTimestamp`; `createdAt` is `invoice.quote.timestamp`, the mapping at `reconciliation-portable.ts:323`. The skew is the 5 minutes of `MATCH_CLOCK_SKEW_MS` (`:279`).
 - **SI-P4-b**: an absent or malformed `blockTimestamp` refuses. It never falls back to wall clock.
 - **SI-P4-c**: `blockTimestamp >= expiresAt` refuses, regardless of `lateAcceptedAt`, until the owner decides.
 - **SI-P4-d**: the result is the same at validation and at signing; no wall-clock input.
 - **SI-P4-e**: all other checks at `receipts.ts:92-103` unchanged.
 
-### Alternatives considered
+#### Alternatives considered
 | Option | Safety | Liveness/UX | Privacy/metadata | Complexity | Verdict |
 |---|---|---|---|---|---|
 | Upper bound only (`blockTimestamp < expiresAt`) | Admits payments older than the invoice once the wall-clock side effect is gone | Good | None | Low | Reject as incomplete |
@@ -434,7 +434,7 @@ Inverse, accepted today: a payment 7 days before `createdAt` with the same selle
 | Re-verify headers in the receipt path (`Scan.tsx:411-417`) | Stronger against a lying primary | Async, new RPC calls | Extra provider metadata | Medium | Defer (Q1) |
 | `lateAccepted` opt-in parameter | The receipt cannot express lateness; the vault link is not an input to binding | — | — | Medium | POLICY_CLARIFICATION_NEEDED |
 
-### Repair specification
+#### Repair specification
 `receipts.ts:90`: drop `nowSeconds` from the signature and replace line 95 with a check placed after the `completePayment` check at line 96.
 ```ts
 const ts = match.announcement.blockTimestamp;
@@ -455,7 +455,7 @@ if (paidAt < BigInt(invoice.quote.timestamp) - 300n)
   - Owner question: "May a seller issue an invoice-bound signed receipt for a payment at or after invoice expiry once it is late-accepted in the reconciliation vault? If yes, must the receipt carry a signed late marker (schema v2), or is an unmarked v1 receipt acceptable?"
 - **Q3.** The wall-clock check does refuse every late payment (`now >= blockTimestamp >= expiresAt` on a sane clock). SI-P4-c preserves that. It protects nothing else.
 
-### One-payment-many-receipts check
+#### One-payment-many-receipts check
 Possible today, and after this fix for invoices with overlapping windows.
 - The binding compares the payment only to invoice terms and the seller's meta-address (`receipts.ts:92-103`); it takes no vault input (`:90`), so the reconciliation link is not consulted.
 - Router metadata is `viewTag, kind, token, netAmount` (`packages/core-crypto/src/metadata.ts:18-25`). ADR-0026 `:224`: "The invoice reference is absent from the chain."
@@ -465,10 +465,10 @@ Possible today, and after this fix for invoices with overlapping windows.
 
 Reorg: not surfaced. `ReceiptPanel.tsx` has no reorg or invalidation handling, and the vault's invalidation code never references `receipts`; `docs/user/reconciliation-and-receipts.md:73` says receipts are kept. Mitigation: `verified` requires finality depth (`scanClient.ts:44`).
 
-### Ordering and atomicity guarantees
+#### Ordering and atomicity guarantees
 Pure and synchronous over `(parsed, match, keys)`. Validation and signing agree unless `match` changes, which `boundInvoice.identity` guards (`ReceiptPanel.tsx:184`).
 
-### Regression tests
+#### Regression tests
 `apps/web/src/lib/receipts.test.ts`, with `m(ts)` = the fixture match with `announcement.blockTimestamp` replaced:
 1. "binds on-time payment regardless of wall clock": `m(String(E - 60))` returns a binding, with `vi.setSystemTime((E + 86_400) * 1000)`.
 2. "refuses block time at expiry": `m(String(E))` throws `paidAfterExpiry`. `m(String(E - 1))` binds.
@@ -481,7 +481,7 @@ Probe flip, INV-C01. The fixture match carries no `blockTimestamp` (`harness/fix
 - Replace the final success call with a late match (`String(inv.expiresAt)`) in `expect(...).toThrow()`.
 - Add the same `toThrow()` for unmodified `fixture.match` (missing time).
 
-### Mutation controls
+#### Mutation controls
 - Restore wall-clock check → 1, 5, probe.
 - `>=` → `>` at expiry → 2.
 - Missing time passes → 3, probe.
@@ -490,10 +490,10 @@ Probe flip, INV-C01. The fixture match carries no `blockTimestamp` (`harness/fix
 
 Negative controls on current main: 1, 3, 4 and 5 fail.
 
-### Integration tests
+#### Integration tests
 In `interleavings.test.ts`: for one observation, `exact` from `proposeInvoiceMatch` implies the binding succeeds; `late-observation` or `missing-block-time` implies it throws. Whether `erc20Reconcile.anvil.test.ts` calls this function is unverified.
 
-### Remaining risks and assumptions
+#### Remaining risks and assumptions
 - With a single provider, block time is only as trustworthy as the payment evidence.
 - Late-accepted payments get no bound receipt until the owner answers.
 - `invoice.quote.timestamp` is assumed present on fixed-token invoices (inferred from `reconciliation-portable.ts:323`; schema not opened).
@@ -505,7 +505,7 @@ In `interleavings.test.ts`: for one observation, `exact` from `proposeInvoiceMat
 - Reorg after issuance: no surface today (agent finding, consistent with MR-10). Not a beta blocker because `verified` already requires finality depth; record as a remaining risk for C10.
 
 
-## FABLE-P5 — Early `pending` hides a mined linked replacement on an inconsistent RPC (`FABLE-INV-05` / `INV-C03`)
+### FABLE-P5 — Early `pending` hides a mined linked replacement on an inconsistent RPC (`FABLE-INV-05` / `INV-C03`)
 
 | Field | Value |
 |---|---|
@@ -516,7 +516,7 @@ In `interleavings.test.ts`: for one observation, `exact` from `proposeInvoiceMat
 
 **Coordinator verification (all confirmed at current head):** early return before the replacement probe (`attemptStatus.ts:160-169`); `resolveReplacements` iterates linked hashes only, returns `mismatch` on a non-replacing hash, a mined `replaced` only with a canonical outcome, `unusable()` on an inclusion without receipt, otherwise a pending `replaced` (`attemptStatus.ts:126-145`); errors map to `rpc-error` (`attemptStatus.ts:181-186`); admission refuses any record with the same key whatever its resolution (`duplicateAttemptJournal.ts:395-398`), so the masked state cannot admit a duplicate payment. The handoff's first probe assertion (both pending ⇒ `pending`) is intended behaviour, not a defect.
 
-### Requirement and counterexample check
+#### Requirement and counterexample check
 - SYS-08: `resolveAttempt` "verifies canonical block hash, tx/receipt field digest, nonce consumption, and same-sender/nonce/chain replacements" (`docs/handoffs/GP-SYSTEM-INVARIANTS/REQUIREMENTS.md:33`).
 - REV-L4: a confirmed cancel must not read as the original confirming (`docs/engineering/SECURITY_FINDINGS.md:25`).
 - Q1, both pending at one nonce: `pending` for the original is truthful. Either transaction can still be mined, and `replaced` before inclusion would overstate. The matching UI string says only "The RPC sees the transaction without a verified receipt" (`apps/web/locales/en.json:1192`). The probe's first assertion describes correct behaviour.
@@ -524,23 +524,23 @@ In `interleavings.test.ts`: for one observation, `exact` from `proposeInvoiceMat
 - `'latest'` is the right tag (`attemptStatus.ts:87-89`): it counts mined transactions, so `latest > nonce` means consumed. `'pending'` would include the mempool and prove nothing. Keep it.
 - Original not found with a replacement receipt: already handled (control reaches line 169).
 
-### Root cause
+#### Root cause
 Line 166 treats "original visible and nonce not consumed per `latest`" as terminal, assuming one RPC answers consistently. The replacement probe is reachable only when the original has vanished or the nonce count has moved.
 
-### Minimized failing trace
+#### Minimized failing trace
 1. Record: `hash = H`, `nonce = 7`, `replacements = [R]` (`addReplacement`, `duplicateAttemptJournal.ts:498`).
 2. RPC: `getTransactionByHash(H)` returns pending; `getTransactionReceipt(H)` returns null; `getTransactionCount(account, 'latest')` returns 7.
 3. Same RPC: `getTransactionByHash(R)` is included in block B, with a canonical receipt for R in B and head `>= B`.
 4. `resolveAttempt` returns `{ state: 'pending', reorged: false, nonce: 7 }`.
 5. Expected: `{ state: 'replaced', hash: R, kind, outcome: { state: 'confirmed' | 'reverted', ... } }`.
 
-### Required invariant
+#### Required invariant
 - **SI-P5-a**: if any linked replacement has a canonical receipt, verified by `replaces` and `canonicalOutcome`, the resolution is `replaced` with that mined outcome, whatever the original's mempool visibility or the `latest` count.
 - **SI-P5-b**: while the original is visible, unmined, and no linked replacement has a canonical receipt, the state is `pending`. It is never `replaced` with a pending outcome.
 - **SI-P5-c**: a linked replacement that fails `replaces`, or whose answers are unusable, yields `mismatch` (field `replacement`) or `rpc-error` whether or not the original is visible. Same result as after the original drops.
 - **SI-P5-d**: no extra RPC call when the record has no replacements.
 
-### Alternatives considered
+#### Alternatives considered
 | Option | Safety | Liveness/UX | Privacy/metadata | Complexity | Verdict |
 |---|---|---|---|---|---|
 | Keep as is | Safe direction | Stale "Pending" on a lagging RPC | None | 0 | Acceptable fallback only |
@@ -548,7 +548,7 @@ Line 166 treats "original visible and nonce not consumed per `latest`" as termin
 | Consult replacements before returning `pending`; promote only a mined outcome | Receipt-backed only | Correct sooner | Extra `getTransactionByHash`/`getTransactionReceipt` per linked hash, to the same RPC that already saw those hashes in `linkReplacement` (`attemptStatus.ts:212`), only on a user "check" click | ~6 lines, no type change | **Chosen** |
 | Above plus optional `competing` field and one UI sentence | Same | Acknowledges the link | Same | Additive field, 4 locales | Optional |
 
-### Repair specification
+#### Repair specification
 Replace `attemptStatus.ts:166`:
 ```ts
 if (await accountNonce(rpc, attempt.account) <= BigInt(nonce)) {
@@ -575,12 +575,12 @@ if (await accountNonce(rpc, attempt.account) <= BigInt(nonce)) {
 - Optional indicator: add `readonly competing?: { readonly hash: Hex; readonly kind: 'same-call' | 'different-call' | 'unknown-call' }` to the `pending` variant, set only in the last branch. Append one sentence in `statusText` under a new key in all four locales.
 - Wording rules for that sentence: say that a linked replacement is also visible and unmined, and that only one of the two can be included. Do not say "replaced", "cancelled", "will", or that nothing was paid. Keep "check your wallet before retrying". Ship the field and the UI together or not at all.
 
-### Ordering and atomicity guarantees
+#### Ordering and atomicity guarantees
 - Read-only apart from the existing best-effort nonce save. No journal lock is involved.
 - Interleaving: if the original is mined between its fetch and the replacement fetches, the replacement cannot gain a canonical receipt at the same nonce (barring a reorg), so the result is a stale `pending` that corrects on the next check. No false `replaced`.
 - `canonicalOutcome` still requires block-hash equality at height and `tx.inclusion` equal to the receipt (`:78-85`).
 
-### Regression tests
+#### Regression tests
 Target `apps/web/src/lib/attemptStatus.test.ts`:
 - "reports a mined linked replacement although the original is still served as pending": the trace above; `toMatchObject({ state: 'replaced', hash: R1, outcome: { state: 'confirmed' } })`. Repeat with status 0 and expect `reverted`.
 - "keeps pending while the original and a linked replacement are both unmined": `toEqual({ state: 'pending', reorged: false, nonce: 7 })`.
@@ -589,7 +589,7 @@ Target `apps/web/src/lib/attemptStatus.test.ts`:
 - "treats a replacement reported mined without a receipt as rpc-error while the original is visible": `{ state: 'rpc-error' }`.
 - Probe INV-C03: keep both existing assertions (the first becomes the SI-P5-b pin; relabel from CONFIRMED defect to intended). Before `txs.delete(HASH_ORIG)`, add a third step: give `HASH_REPL` an inclusion block and a canonical receipt, leave `HASH_ORIG` pending and the nonce at 7, and expect `state: 'replaced'` with `outcome.state: 'confirmed'`. Whether `createSyntheticRpc` supports receipt and block fixtures is unverified.
 
-### Mutation controls
+#### Mutation controls
 | Mutant | Killing test |
 |---|---|
 | Revert to the original line 166 | "reports a mined linked replacement..." (fails on current main: negative control) |
@@ -597,10 +597,10 @@ Target `apps/web/src/lib/attemptStatus.test.ts`:
 | Swallow `mismatch` (return pending) | "alarms on a mismatching linked replacement..." |
 | Call `resolveReplacements` before the nonce comparison for all records | Unchanged existing tests plus the call-count test |
 
-### Integration tests
+#### Integration tests
 - `WalletAttempts.status.test.tsx`: with a `replaced` + confirmed `different-call` resolution while the original is still listed, the row shows `walletAttempts.replacedDifferent` and the replacement hash, and never `walletAttempts.confirmed` alone (REV-L4 pin).
 
-### Remaining risks and assumptions
+#### Remaining risks and assumptions
 - Q3, duplicate payment: the masked state does not push toward a second payment. Admission refuses any existing record for the key regardless of resolution (`duplicateAttemptJournal.ts:398`). The only path to a retry is the "clear" button, behind `walletAttempts.confirmClear` (`en.json:1205`), identical for every state.
 - The fix surfaces "different call ... original action did not run in this transaction; check your wallet before retrying" earlier, but only on a canonical receipt, and the UI holds at "Included" until `finalityDepth` (`WalletAttempts.tsx:22-25`). A reorg that un-mines the replacement remains possible below that depth, as on main.
 - Not addressed: an RPC that reports both the original and the replacement as mined at one nonce returns the original's outcome at line 164 without looking at replacements.
@@ -608,7 +608,7 @@ Target `apps/web/src/lib/attemptStatus.test.ts`:
 - Not run: no tests executed by this review. Existing tests at `attemptStatus.test.ts:172-244` are expected to pass unchanged; unverified.
 
 
-## FABLE-P6 — Fresh-scan floor clamp is safe; retry pin is an unbounded, invisible liveness cost (`FABLE-INV-06`)
+### FABLE-P6 — Fresh-scan floor clamp is safe; retry pin is an unbounded, invisible liveness cost (`FABLE-INV-06`)
 | Field | Value |
 |---|---|
 | Severity | **Q1 Low** — no record is dropped; worst case a quarantined payment's re-verification is deferred to the next anchored resume. **Q2 Medium (availability/metadata)** — a record that never re-verifies holds the checkpoint at `h` on every resume; once `h..head` exceeds the per-run budget, payments past that horizon are not discovered (visibly, via `limitReached`). Testnet beta, fail-closed, no wrong credit. |
@@ -618,7 +618,7 @@ Target `apps/web/src/lib/attemptStatus.test.ts`:
 
 **Coordinator verification (all confirmed at current head):** logic lives in ux-vault (`reconciliationVault.ts:1-6` re-exports `@ghostpay/ux-vault/portable`); fresh pages skip below-`from` quarantined records and resumed pages request them (`reconciliation-portable.ts:1085-1086,1096`); linked records are replayable unconditionally, unlinked ones only while a candidate invoice exists (`reconciliation-portable.ts:1073-1074`), and `removeInvoice` edits registrations only (`:1201-1206`); retry clamp then floor clamp (`scanClient.ts:797-798`); anchorless cursors at `scanClient.ts:799-800,818` and fresh `{ nextBlock: start }` (`Scan.tsx:259-265`); in-document-only CAS with the residual cross-tab race conceded in code (`scanClient.ts:957-966`); lowercase-only hash validation in the production RPC client (`rpc.ts:187,306-309`).
 
-### Requirement and counterexample check
+#### Requirement and counterexample check
 R: a possibly-valid incoming payment recorded in the vault must never become permanently unretried without an explicit, visible state.
 
 Facts:
@@ -629,12 +629,12 @@ Facts:
 
 No counterexample found for anchored checkpoints. One conditional gap: `resumed` is inferred from `p.cursor.last !== undefined` (`scanClient.ts:613`), not from caller intent.
 
-### Root cause (or proof that none exists)
+#### Root cause (or proof that none exists)
 Q1: none for safety. The clamp is intentionally scoped ("fresh scan does not revisit below its start"; characterised at `reconciliationVault.invoices.test.ts:738-740`). Gap: an **anchorless** stored checkpoint makes a true resume look fresh, suppressing below-cursor retries for that run. Anchorless checkpoints arise when (a) a fresh scan processes no block, e.g. start > head (`logs.ts:482,513` → `persistable` returns the cursor unchanged, `scanClient.ts:799-800`); (b) `getBlock(height)` returns null without a second provider (`:818`); (c) `nextBlock 0` (`:806`, harmless); (d) INV-C05: `parseCursor` drops a non-lowercase hash (`:899-904`). (d) is latent only: the production RPC client rejects non-lowercase hashes (`rpc.ts:187,308`).
 
 Q2: `replayable` (`reconciliation-portable.ts:1070-1071`) has no terminal state except re-verification, block replacement, or (unlinked only) invoice removal (`:1201-1206`). `retryHeight` is exempt from the A5 "one replay" rule that bounds `checks.failed` (`scanClient.ts:795` vs `:797`). `ScanResult` does not expose the pin, so the UI cannot explain it.
 
-### Minimized failing trace (or proof sketch)
+#### Minimized failing trace (or proof sketch)
 **Q1 proof sketch.** Let P be a live-scan record at `h`, `unverified-at-scan`, replayable.
 1. Fresh scan at `S > h`: vault skips P (`:1085`); checkpoint becomes `C' ≥ S`. P is unchanged in the vault (no write path in `:989-1094` deletes a record; status only moves to `unverified`/`invalidated`).
 2. Next run from the stored checkpoint with `last` set: `resumed = true`; every page emits `retryFrom(h)`; saved checkpoint = `{nextBlock: h, last: h-1}`.
@@ -645,13 +645,13 @@ Non-resumed completeness: `page.from = pageFrom ≥ persistenceFloor` always (`s
 
 **Q2 trace.** P verified at 300, then quarantined; provider can no longer verify it (pruned receipts, changed RPC; or a wrong-view-tag record, which only a deep scan can re-observe — the `:1004-1005` excuse applies only while still `verified-at-scan`). Every resume: `retryFrom(300)` → checkpoint 300 → next run re-reads `300..head` and re-queries P's transaction. A fresh scan from higher advances the slot, and the next resume moves it back to 300.
 
-### Required invariant
+#### Required invariant
 - **SI-P6-a (no silent drop):** a replayable `unverified-at-scan` record is never deleted or excused by checkpoint movement; only verification, confirmed block replacement, or an explicit recorded user act ends its retry obligation.
 - **SI-P6-b (resume classification):** a run whose cursor was taken from the stored checkpoint is `resumed`, with or without an anchor.
 - **SI-P6-c (floor monotonicity):** `persistenceFloor` only decreases within a run; a saved checkpoint is `≥ persistenceFloor` and `≤` the lowest outstanding retry height.
 - **SI-P6-d (visible pin):** whenever a run ends with a retry height below its fetched position, the result reports that height and the UI states it.
 
-### Alternatives considered
+#### Alternatives considered
 | Option | Safety | Liveness/UX | Privacy/metadata | Complexity | Verdict |
 |---|---|---|---|---|---|
 | Keep pin, no change | Holds | Unexplained restarts; horizon stall | Repeated fixed-start range + same-tx lookups | 0 | Reject (invisible) |
@@ -661,7 +661,7 @@ Non-resumed completeness: `page.from = pageFrom ≥ persistenceFloor` always (`s
 | Time-based expiry | Same, clock-dependent | Bounded | Good | Medium | Reject |
 | Lower floor for fresh scans too | Holds | Fresh manual range dragged back; contradicts `:738` test | Worse | Small | Reject |
 
-### Repair specification (or exact documented-limit wording)
+#### Repair specification (or exact documented-limit wording)
 **R1 (Q1, non-blocking, scanner owner).** Add `readonly resumed?: boolean` to `ScanParams`; `scanClient.ts:613` becomes `p.resumed ?? p.cursor.last !== undefined`. `Scan.tsx` passes `resumed: (resume || append) && checkpoint !== undefined`. No vault change.
 
 **R2 (Q2, before beta, scanner owner).** Add `pinnedAt?: bigint` to the scan result = final `retryHeight` when defined. `Scan.tsx` shows a warn notice (new i18n key `scan.pinned`): "A payment recorded at block {block} could not be re-verified. Scans restart from that block until it verifies, its block is replaced, or its invoice is removed. Try a different RPC, or a deep scan if it was found by one." Suppress auto-rescan re-arm while `pinnedAt` is set (stops unattended repetition).
@@ -670,27 +670,27 @@ Non-resumed completeness: `page.from = pageFrom ≥ persistenceFloor` always (`s
 
 **Documented limit (SECURITY_FINDINGS, new row `SCAN-PIN-1`, Medium availability, Accepted):** "A previously verified payment that can no longer be verified keeps the scan checkpoint at its block. Each resumed scan re-reads from there and repeats that payment's lookups at the RPC. Nothing is credited or dropped. A scan started from a typed block does not revisit earlier quarantined payments; the next resumed scan does."
 
-### Ordering and atomicity guarantees
+#### Ordering and atomicity guarantees
 Vault write (`change`, CAS) completes before `retryFrom` is invoked (`:1095-1096`); `retryFrom` runs before `persistable` in the same page (`scanClient.ts:614-641`); slot write is read-compare-write in one synchronous step (`:659-663`). R1/R2 add no new write. R3's hold must be written inside the same CAS as status changes.
 
-### Regression tests
+#### Regression tests
 - `scanClient.checkpoint.test.ts` — "R1: an anchorless stored checkpoint resumed explicitly honours a retry below the cursor": cursor `{nextBlock: 500n}`, `resumed: true`, `onPageMatches` calls `retryFrom(300n)` (≤ finalizedThrough) ⇒ saved `nextBlock === 300n`, `last.number === 299n`.
 - same file — "fresh scan never saves below its start": no `resumed`, same retry ⇒ saved `nextBlock >= 500n`.
 - same file — "R2: reports pinnedAt": result `pinnedAt === 300n`; absent when no retry.
 - `reconciliationVault.replay.fuzz.test.ts` — "fresh-then-resumed recovers": quarantine at 300; page `{from:1000, resumed:false}` ⇒ asks `[]`, record still `unverified-at-scan`; page `{from:1050, resumed:true}` ⇒ asks `[300]`.
 - `Scan.test.tsx` — notice rendered with block; auto-rescan not armed.
 
-### Mutation controls
+#### Mutation controls
 - `:613` → `false` constant ⇒ killed by R1 test 1. `→ true` ⇒ killed by test 2.
 - delete `:798` ⇒ killed by test 2.
 - delete `resumed ||` at `:620` ⇒ killed by R1 test 1.
 - vault `:1085` drop `!page.resumed` ⇒ killed by existing `invoices.test.ts:738-740`.
 - Negative control: characterisation `:369-396` must still pass unchanged (pin retained).
 
-### Integration tests
+#### Integration tests
 `Scan.autoRescan.test.tsx`: quarantined record + fresh scan above it + resumed run ⇒ stored checkpoint `nextBlock` equals the record's block, notice shown, third run verifies and notice clears.
 
-### Cross-tab checkpoint CAS
+#### Cross-tab checkpoint CAS
 **Verdict: limit (safe, conditional on SI-P6-b).** The slot write is compare-and-swap only within one document (`scanClient.ts:957-966`; the code comment there concedes a stale cross-tab write can land) and the run's ownership check re-reads the same possibly stale cache (`:659-668`). So tab B can overwrite tab A's lower checkpoint (A's pin at `h`, or A's post-rollback position). This loses no observation, because the checkpoint is not the source of truth for either hazard:
 - **Pin / quarantine:** held in the IDB vault (`reconciliation-portable.ts:1099-1109`) and re-derived on every page of every resumed run (`:1085,1096`), which lowers the slot to `h` again (`scanClient.ts:620,797`). If B is itself resumed it computes the same `retryFrom(h)` and saves `h`. If B is fresh above `h`, the outcome equals the single-tab fresh overwrite proved above.
 - **Reorg anchor:** every saved cursor is self-consistent (`last = nextBlock-1`, `:808-819`). If B's stale cursor sits on a replaced fork, the next resume sees the hash mismatch and rolls back to genesis (`logs.ts:295-299`); if the reorg is above B's anchor, B's cursor is below it.
@@ -698,7 +698,7 @@ Vault write (`change`, CAS) completes before `retryFrom` is invoked (`:1095-1096
 
 The single failure mode is the Q1 gap: a stale write of an **anchorless** cursor makes the next resume `resumed = false`, so the pin is not re-requested and an old-fork position is not detected. R1 closes the pin half. No `min(existing, proposed)` rule is recommended: it would block legitimate forward progress and contradict PRIV-06 F1 yielding. Moving the slot under the vault's IDB transaction is not warranted for beta. Test: `scanClient.checkpointOwnership.test.ts` — "a foreign higher write over a pinned checkpoint is pulled back by the next resumed run" (store pre-set to `{1000, last}`, `onPageMatches` calls `retryFrom(300n)` ⇒ saved `nextBlock === 300n`).
 
-### Remaining risks and assumptions
+#### Remaining risks and assumptions
 - Unverified: whether the ledger UI visibly lists `unverified-at-scan` records; `fetchAnnouncements` behaviour for start > head; exact `candidate()` criteria (whether a third party can cheaply create a pinning record); what #742 changed for linked records.
 - Linked pinned records have no release path short of `clearRecords` (`:1329`).
 - Horizon stall depends on `maxAnnouncementsPerScan` (default 100,000, `scanClient.ts:150,423`).
@@ -731,16 +731,50 @@ Scope: `SYSTEM_MODEL.md`, `INVARIANTS.md`, `model/{types,transitions,invariants}
 
 ## 4. Implementation instructions for Antigravity
 
-_Filled after all findings._
+Rules for every package:
+- Claim first in `docs/ai/ACTIVE_WORK.md` on the task branch. Never push to a peer PR branch (#885, #898/#900, #908, #914, #920): open a stacked or follow-up draft PR, or hand the section to that owner.
+- Test-first: add the section's regression tests, show the listed negative controls fail on the pre-fix head (record SHA and the failing assertion), then implement.
+- Probe flips: the `INV-C0x` probes assert today's behaviour. If #925 has merged, flip the probe in the fix PR; otherwise flip it on #925 when rebasing onto a `main` that contains the fix. Never flip before the fix, never leave a probe asserting a defect `main` no longer has.
+- Per change: `node scripts/agent/affected.mjs --run --checks typecheck,lint,test`, then full CI on the PR (affected checks never replace it). Apply the `ghostpay-security-invariants` checklist to every production change. New user-facing strings go to all locale catalogs and through wording review.
+
+| WP | Finding | Files | Route | Depends on |
+|---|---|---|---|---|
+| WP-1 | FABLE-P1 | `lib/sweepAttemptJournal.ts`, `lib/attemptJournalStorage.ts` (database parameter only), `state.tsx` sweep section, `views/Sweep.tsx` (6 call sites + discard), `lib/sweep.ts` (await `onBeforeHandoff`, `onHandoffAbandoned`), sweep journal tests, Playwright two-page test, `docs/audits/fund-recovery-register-20261203.md` REC-P1-03 row | PR stacked on #920 after the C12 owner acknowledges | #920 |
+| WP-4 | FABLE-P4 + P4-B | `lib/receipts.ts`, `components/ReceiptPanel.tsx`, receipt tests, locale keys, `docs/user/reconciliation-and-receipts.md:17` (stale "observation time" line); optional ux-vault export of the window predicate | C10 owner (#898/#900) or standalone | none |
+| WP-6 | FABLE-P6 R1, R2 + limit | `lib/scanClient.ts` (`ScanParams.resumed`, result `pinnedAt`), `views/Scan.tsx` (pass `resumed`, notice, no auto-rescan re-arm), ux-vault read-only outstanding-retry query, scanner tests, `docs/engineering/SECURITY_FINDINGS.md` row `SCAN-PIN-1` | core scanner + ux-vault owners | none |
+| WP-2 | FABLE-P2-B (+P2-A wording) | `lib/txGuard.ts`, `txGuard.test.ts`, `lib/pay.ts` (`assertReadyToSend`), `pay.test.ts`, `apps/web/DEVIATIONS.md` | #885 (C06) owner; re-check `pay.ts` heads | #885 |
+| WP-3 | FABLE-P3 | `lib/session.ts` (`importKeystore`, `install`, `Origin`), `lib/keyVault.ts:361`, `views/SellerKeys.tsx` (unlock result message), `keyVault.test.ts`, `session.test.ts`, `SellerKeys.test.tsx` | standalone PR; coordinate with #914 for `INV-C06` in the same file | none |
+| WP-5 | FABLE-P5 | `lib/attemptStatus.ts:166`, `attemptStatus.test.ts`, `WalletAttempts.status.test.tsx` | #908 (C07) owner or small follow-up | none |
+| WP-7 | Model + probes | `apps/web/src/test/system-invariants/**` (MR-01..MR-14, mutants `disableSweepAdmissionCheck` and `disableApprovalRevisionBinding`, probe relabels, 61 s sibling), `SYSTEM_MODEL.md`, `INVARIANTS.md` (mark `FABLE-INV-01..06` resolved with links here) | Antigravity (owned paths) | none; start now |
+
+Suggested order by severity: WP-1, WP-4, WP-6, WP-2, WP-3, WP-5; WP-7 in parallel. The packages touch disjoint functions; the only shared file pair is `session.ts` (WP-3 vs `INV-C06` on #914).
 
 ## 5. Acceptance criteria
 
-_Filled after all findings._
+- **A1 (fixes):** for every `FIX_BEFORE_BETA` item, the section's regression tests pass on the fix head; its negative controls fail on pre-fix `origin/main` (SHA and failing assertion recorded); every listed mutant is killed (command and result recorded); the probe is flipped or relabelled as specified.
+- **A2 (limits):** for every `ACCEPT_DOCUMENTED_LIMIT`, the exact wording lands in the named document (P2-A: `apps/web/DEVIATIONS.md`; P6 Q1: `SECURITY_FINDINGS.md` `SCAN-PIN-1`; P3 residual: comment at the confirming read) and the probe is relabelled `[ACCEPTED LIMIT]`.
+- **A3 (owner decisions):** each fail-closed default in §6 is implemented and tested before the owner answers.
+- **A4 (ordering):** each numbered ordering guarantee and each `SI-*` invariant in the sections maps to at least one named test.
+- **A5 (model):** MR-01..MR-14 implemented; the new mutants are killed; `model.test.ts`, `mutation.test.ts` and `mutation.mjs` updated; fuzz and stress suites re-run once at their recorded seeds.
+- **A6 (checks):** affected checks green locally, full CI green on each PR; the WP-1 Playwright two-page test passes on the desktop project; Anvil-dependent items reported `BLOCKED_ENV_NO_FOUNDRY`, never `PASS`.
+- **A7 (integration):** owners review their files; no merge to `main` outside the integration authority (#380/#907); no deployment.
 
 ## 6. Unresolved owner decisions
 
-_Filled after all findings._
+| ID | Finding | Exact owner question | Fail-closed default shipped meanwhile |
+|---|---|---|---|
+| OD-1 | FABLE-P4 | May a seller issue an invoice-bound signed receipt for a payment at or after invoice expiry once it is late-accepted in the reconciliation vault? If yes, must the receipt carry a signed late marker (schema v2), or is an unmarked v1 receipt acceptable? | Bound receipt refused at or after expiry (SI-P4-c). |
+| OD-2 | FABLE-P4-B | When neither the reconciliation vault nor the receipt archive is available, may GhostPay persist a local issuance index (transaction to invoice digest) so a second bound receipt for the same payment is refused, given the retention controls? | No new store; the panel states that a second receipt for the same payment cannot be detected. |
+| OD-3 | FABLE-P6 (R3) | May a seller explicitly stop automatic retries for a once-verified payment that no longer verifies, leaving it visible as unverified, never credited and still reserving its invoice, with "retry now" restoring the pin? Does this apply to linked payments? | No dismissal; pin retained and made visible (R2). |
+
+Product choice, not policy: the optional P5 `competing` indicator ships with its UI sentence or not at all.
 
 ## 7. Remaining risks and external limitations
 
-_Filled after all findings._
+- `BLOCKED_ENV_NO_FOUNDRY`: Anvil buffer-payment end-to-end (P2), relayed sweep execution (P1) and `erc20Reconcile` Anvil coverage need a Foundry runner (`foundry v1.8.5`, `solc 0.8.28`).
+- The pre-fix cross-process `localStorage` race cannot be forced in a real browser; acceptance rests on the injected-lag test plus the two-page mutual-exclusion test of the new design.
+- Web Locks and IndexedDB in private modes are unverified per engine; the new sweep path refuses there (availability cost, fail closed). Old-build tabs open during an upgrade write `localStorage` only until reloaded (mitigated by the P1 reconcile rule).
+- Single-provider trust: block timestamps (P4), attempt outcomes (P5) and quarantine re-verification (P6) rely on the configured RPC; a secondary cross-check runs only when configured.
+- Not surfaced today: receipts whose settlement was later reorged (P4, MR-10); release of pinned linked records short of clearing records (P6); reorg detection from an anchorless checkpoint on a replaced fork (route with `INV-C05`).
+- Relayer-side per-owner dedupe was not inspected. #918 (financial oracle) is unmerged, so `harness/oracleBridge.ts` is not wired to it.
+- This is an AI-assisted specialist review, not an independent audit. Beyond reproducing the 11 probes, no tests were run for this resolution.
