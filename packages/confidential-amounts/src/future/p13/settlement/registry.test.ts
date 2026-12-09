@@ -6,6 +6,7 @@ import { P13Error, toResultAsync } from '../errors.js';
 import { seededBytes } from '../fixtures.testutil.js';
 import { P13_STATES, type P13State } from '../lifecycle.js';
 import { createMemoryKv, type KvPort } from '../store.js';
+import { evidenceKeyDigest as ek } from './evidence-key.js';
 import { LIMITS, type RegistryEntryV1, type RegistryPhase } from './model.js';
 import { compareWithRecord, createSettlementRegistry, type SettlementRegistry } from './registry.js';
 
@@ -19,11 +20,12 @@ const INV1 = `sha256:${'a1'.repeat(32)}`;
 const INV2 = `sha256:${'a2'.repeat(32)}`;
 const STM1 = `sha256:${'b1'.repeat(32)}`;
 const STM2 = `sha256:${'b2'.repeat(32)}`;
-const EV1 = `sha256:${'c1'.repeat(32)}`;
-const EV2 = `sha256:${'c2'.repeat(32)}`;
 const TX1 = `0x${'11'.repeat(32)}`;
 const TX2 = `0x${'22'.repeat(32)}`;
 const CHAIN = 11155111;
+/** The evidence keys the registry accepts: `digestOf({chainId, txHash})` of the recorded tx (R1-SEC-04). */
+const EV1 = ek(CHAIN, TX1);
+const EV2 = ek(CHAIN, TX2);
 
 const code = async (fn: () => Promise<unknown>): Promise<string> => {
   const r = await toResultAsync(fn);
@@ -68,7 +70,7 @@ async function toSubmitted({ reg }: Setup, id = R1, inv = INV1, tx = TX1) {
 
 async function toBound(s: Setup, id = R1, inv = INV1, tx = TX1) {
   await toSubmitted(s, id, inv, tx);
-  return s.reg.bindEvidence(id, CHAIN, tx, EV1);
+  return s.reg.bindEvidence(id, CHAIN, tx, ek(CHAIN, tx));
 }
 
 /** Seals hand-made JSON exactly like the registry does, to craft documents the registry would never write. */
@@ -85,6 +87,7 @@ function entry(over: Record<string, unknown> = {}): Record<string, unknown> {
     chainId: CHAIN,
     txHash: null,
     evidenceKeyDigest: null,
+    attempt: null,
     ...over,
   };
 }
@@ -128,7 +131,7 @@ describe('reserve', () => {
   it('creates a frozen locked entry and survives a fresh registry object', async () => {
     const s = await setup();
     const e = await reserve(s.reg);
-    expect(e).toEqual({ recordId: R1, invoiceDigest: INV1, statementDigest: STM1, phase: 'locked', chainId: CHAIN, txHash: null, evidenceKeyDigest: null });
+    expect(e).toEqual({ recordId: R1, invoiceDigest: INV1, statementDigest: STM1, phase: 'locked', chainId: CHAIN, txHash: null, evidenceKeyDigest: null, attempt: null });
     expect(Object.isFrozen(e)).toBe(true);
     const other = createSettlementRegistry({ kv: s.kv, sealer: s.sealer, namespace: NS });
     expect(await other.get(R1)).toEqual(e);
@@ -212,7 +215,7 @@ describe('abandon', () => {
     expect(await code(() => s.reg.abandon(R1))).toBe('P13_TRANSITION');
     await s.reg.bindEvidence(R1, CHAIN, TX1, EV1);
     expect(await code(() => s.reg.abandon(R1))).toBe('P13_TRANSITION');
-    await s.reg.release(R1, 'reverted');
+    await s.reg.release(R1, 'reverted', CHAIN, TX1);
     expect(await code(() => s.reg.abandon(R1))).toBe('P13_TRANSITION');
     await toSubmitted(s, R2, INV2, TX2);
     await expect(s.reg.markSubmitted(R2, TX1)).rejects.toMatchObject({ code: 'P13_RECORD_CONFLICT' });
@@ -248,7 +251,7 @@ describe('markSubmitted', () => {
       'reverted-released',
       async (s) => {
         await toSubmitted(s);
-        await s.reg.release(R1, 'reverted');
+        await s.reg.release(R1, 'reverted', CHAIN, TX1);
       },
     ],
     [
@@ -289,7 +292,7 @@ describe('markSubmitted', () => {
   it('refuses a released entry resubmitted with its own hash, manual-review entries and unknown records', async () => {
     const s = await setup();
     await toSubmitted(s);
-    await s.reg.release(R1, 'reverted');
+    await s.reg.release(R1, 'reverted', CHAIN, TX1);
     expect(await code(() => s.reg.markSubmitted(R1, TX1))).toBe('P13_TRANSITION');
     await toSubmitted(s, R2, INV2, TX2);
     await s.reg.markSubmitted(R2, TX1).catch(() => undefined);
@@ -342,21 +345,21 @@ describe('bindEvidence', () => {
     expect(await code(() => s.reg.bindEvidence(R1, CHAIN, TX1, EV1))).toBe('P13_TRANSITION');
     await toSubmitted(s, R2, INV2, TX2);
     await s.reg.markSubmitted(R2, TX1).catch(() => undefined);
-    expect(await code(() => s.reg.bindEvidence(R2, CHAIN, TX2, EV1))).toBe('P13_TRANSITION');
+    expect(await code(() => s.reg.bindEvidence(R2, CHAIN, TX2, EV2))).toBe('P13_TRANSITION');
     expect(await code(() => s.reg.bindEvidence(R3, CHAIN, TX2, EV1))).toBe('P13_TRANSITION');
   });
 
   it('rebinds a reverted-released entry when nobody else holds the invoice', async () => {
     const s = await setup();
     await toBound(s);
-    await s.reg.release(R1, 'reverted');
-    expect(await s.reg.bindEvidence(R1, CHAIN, TX1, EV2)).toMatchObject({ phase: 'bound', evidenceKeyDigest: EV2 });
+    await s.reg.release(R1, 'reverted', CHAIN, TX1);
+    expect(await s.reg.bindEvidence(R1, CHAIN, TX1, EV1)).toMatchObject({ phase: 'bound', evidenceKeyDigest: EV1 });
   });
 
   it('moves a re-included released entry to manual-review when another entry holds the invoice', async () => {
     const s = await setup();
     await toSubmitted(s);
-    await s.reg.release(R1, 'reverted');
+    await s.reg.release(R1, 'reverted', CHAIN, TX1);
     await reserve(s.reg, R2, INV1, STM2);
     await expect(s.reg.bindEvidence(R1, CHAIN, TX1, EV1)).rejects.toMatchObject({ code: 'P13_RECORD_CONFLICT' });
     expect(await s.reg.get(R1)).toMatchObject({ phase: 'manual-review', txHash: TX1, evidenceKeyDigest: null });
@@ -379,46 +382,46 @@ describe('release', () => {
   it('reorged: bound returns to submitted keeping the hash; submitted is idempotent', async () => {
     const s = await setup();
     await toBound(s);
-    const e = await s.reg.release(R1, 'reorged');
+    const e = await s.reg.release(R1, 'reorged', CHAIN, TX1);
     expect(e).toMatchObject({ phase: 'submitted', txHash: TX1, evidenceKeyDigest: null });
     const calls = s.kv.casCalls;
-    expect(await s.reg.release(R1, 'reorged')).toEqual(e);
+    expect(await s.reg.release(R1, 'reorged', CHAIN, TX1)).toEqual(e);
     expect(s.kv.casCalls).toBe(calls);
   });
 
   it('reverted: submitted or bound go to released keeping the hash; released is idempotent', async () => {
     const s = await setup();
     await toSubmitted(s);
-    expect(await s.reg.release(R1, 'reverted')).toMatchObject({ phase: 'released', txHash: TX1, evidenceKeyDigest: null });
+    expect(await s.reg.release(R1, 'reverted', CHAIN, TX1)).toMatchObject({ phase: 'released', txHash: TX1, evidenceKeyDigest: null });
     await toBound(s, R2, INV2, TX2);
-    expect(await s.reg.release(R2, 'reverted')).toMatchObject({ phase: 'released', txHash: TX2, evidenceKeyDigest: null });
+    expect(await s.reg.release(R2, 'reverted', CHAIN, TX2)).toMatchObject({ phase: 'released', txHash: TX2, evidenceKeyDigest: null });
     const calls = s.kv.casCalls;
-    expect((await s.reg.release(R2, 'reverted')).phase).toBe('released');
+    expect((await s.reg.release(R2, 'reverted', CHAIN, TX2)).phase).toBe('released');
     expect(s.kv.casCalls).toBe(calls);
   });
 
   it('refuses the other phases', async () => {
     const s = await setup();
     await reserve(s.reg);
-    expect(await code(() => s.reg.release(R1, 'reorged'))).toBe('P13_TRANSITION');
-    expect(await code(() => s.reg.release(R1, 'reverted'))).toBe('P13_TRANSITION');
+    expect(await code(() => s.reg.release(R1, 'reorged', CHAIN, TX1))).toBe('P13_TRANSITION');
+    expect(await code(() => s.reg.release(R1, 'reverted', CHAIN, TX1))).toBe('P13_TRANSITION');
     await s.reg.abandon(R1);
-    expect(await code(() => s.reg.release(R1, 'reverted'))).toBe('P13_TRANSITION');
-    expect(await code(() => s.reg.release(R1, 'reorged'))).toBe('P13_TRANSITION');
+    expect(await code(() => s.reg.release(R1, 'reverted', CHAIN, TX1))).toBe('P13_TRANSITION');
+    expect(await code(() => s.reg.release(R1, 'reorged', CHAIN, TX1))).toBe('P13_TRANSITION');
     await toSubmitted(s, R2, INV2, TX2);
-    await s.reg.release(R2, 'reverted');
-    expect(await code(() => s.reg.release(R2, 'reorged'))).toBe('P13_TRANSITION');
+    await s.reg.release(R2, 'reverted', CHAIN, TX2);
+    expect(await code(() => s.reg.release(R2, 'reorged', CHAIN, TX2))).toBe('P13_TRANSITION');
     await toSubmitted(s, R3, `sha256:${'d3'.repeat(32)}`, TX1);
     await s.reg.markSubmitted(R3, TX2).catch(() => undefined);
-    expect(await code(() => s.reg.release(R3, 'reorged'))).toBe('P13_TRANSITION');
-    expect(await code(() => s.reg.release(R3, 'reverted'))).toBe('P13_TRANSITION');
+    expect(await code(() => s.reg.release(R3, 'reorged', CHAIN, TX1))).toBe('P13_TRANSITION');
+    expect(await code(() => s.reg.release(R3, 'reverted', CHAIN, TX1))).toBe('P13_TRANSITION');
   });
 
   it('refuses unknown records and reasons', async () => {
     const s = await setup();
-    expect(await code(() => s.reg.release(R1, 'reverted'))).toBe('P13_TRANSITION');
+    expect(await code(() => s.reg.release(R1, 'reverted', CHAIN, TX1))).toBe('P13_TRANSITION');
     await toSubmitted(s);
-    expect(await code(() => s.reg.release(R1, 'gone' as 'reverted'))).toBe('P13_RECORD_INVALID');
+    expect(await code(() => s.reg.release(R1, 'gone' as 'reverted', CHAIN, TX1))).toBe('P13_RECORD_INVALID');
   });
 });
 
@@ -426,16 +429,16 @@ describe('flows', () => {
   it('reorg, re-inclusion with the same tx and a second reorg', async () => {
     const s = await setup();
     await toBound(s);
-    await s.reg.release(R1, 'reorged');
-    expect((await s.reg.bindEvidence(R1, CHAIN, TX1, EV2)).phase).toBe('bound');
-    await s.reg.release(R1, 'reorged');
+    await s.reg.release(R1, 'reorged', CHAIN, TX1);
+    expect((await s.reg.bindEvidence(R1, CHAIN, TX1, EV1)).phase).toBe('bound');
+    await s.reg.release(R1, 'reorged', CHAIN, TX1);
     expect((await s.reg.get(R1))?.phase).toBe('submitted');
   });
 
   it('revert frees the invoice for a fresh record, then the old tx is re-included', async () => {
     const s = await setup();
     await toBound(s);
-    await s.reg.release(R1, 'reverted');
+    await s.reg.release(R1, 'reverted', CHAIN, TX1);
     await reserve(s.reg, R2, INV1, STM2);
     await s.reg.markSubmitted(R2, TX2);
     await expect(s.reg.bindEvidence(R1, CHAIN, TX1, EV1)).rejects.toMatchObject({ code: 'P13_RECORD_CONFLICT' });
@@ -651,22 +654,36 @@ describe('limits (compressing sealer keeps the document small enough to reach th
     expect((await reg.reserve(idOf(1), digestOf(1), STM1, CHAIN)).recordId).toBe(idOf(1));
   });
 
-  it('refuses a write whose sealed value would exceed the byte cap, while one just under it succeeds', async () => {
-    const s = await setup();
+  it('byte cap backstop: a write whose sealed value would exceed the cap is refused, one just under it succeeds', async () => {
+    // LIMITS.registryEntries is sized so real entries never reach the byte cap (registry.review-fixes.test.ts proves the
+    // worst case); a sealer with extra per-value overhead is what reaches the backstop here.
+    const raw = await newSealer();
+    const padded = (n: number): RecordSealer => ({
+      seal: async (aad, pt) => {
+        const sealed = await raw.seal(aad, pt);
+        const out = new Uint8Array(sealed.length + n);
+        out.set(sealed);
+        return out;
+      },
+      open: (aad, sealed) => raw.open(aad, sealed.subarray(0, sealed.length - n)),
+    });
     // Filler entries are `released` and share one invoice digest, so only size matters.
     const fill = (n: number) => Array.from({ length: n }, (_, i) => entry({ recordId: idOf(i + 1), invoiceDigest: INV1, phase: 'released' }));
-    const sealedLen = (n: number): number => canonicalize(doc(fill(n))).length + 28; // nonce 12 + tag 16
-    const per = sealedLen(2) - sealedLen(1);
-    const n0 = Math.floor((LIMITS.registrySealedBytes - sealedLen(0)) / per);
-    expect(sealedLen(n0)).toBeLessThanOrEqual(LIMITS.registrySealedBytes);
-    expect(sealedLen(n0 + 1)).toBeGreaterThan(LIMITS.registrySealedBytes);
-    expect(n0).toBeLessThan(LIMITS.registryEntries);
-    await plant(s, doc(fill(n0 - 2)));
-    const ok = await s.reg.reserve(idOf(n0 + 1), digestOf(n0 + 1), STM1, CHAIN);
-    expect(ok.phase).toBe('locked');
-    expect(s.kv.raw.get(KEY)?.length ?? 0).toBeLessThanOrEqual(LIMITS.registrySealedBytes);
-    await plant(s, doc(fill(n0)));
-    expect(await code(() => createSettlementRegistry({ kv: s.kv, sealer: s.sealer, namespace: NS }).reserve(idOf(n0 + 1), digestOf(n0 + 1), STM1, CHAIN))).toBe('P13_RECORD_LIMIT');
+    const fourth = entry({ recordId: idOf(4), invoiceDigest: digestOf(4) });
+    const sealedLen = canonicalize(doc([...fill(3), fourth], 2)).length + 28; // nonce 12 + tag 16
+    const pad = LIMITS.registrySealedBytes - sealedLen;
+    expect(pad).toBeGreaterThan(0);
+    const kv = counting();
+    const sealer = padded(pad);
+    await plant({ kv, sealer, reg: createSettlementRegistry({ kv, sealer, namespace: NS }) }, doc(fill(3)));
+    expect(kv.raw.get(KEY)?.length ?? 0).toBeLessThan(LIMITS.registrySealedBytes);
+    const reg = createSettlementRegistry({ kv, sealer, namespace: NS });
+    expect((await reg.reserve(idOf(4), digestOf(4), STM1, CHAIN)).phase).toBe('locked');
+    expect(kv.raw.get(KEY)?.length ?? 0).toBe(LIMITS.registrySealedBytes);
+    const calls = kv.casCalls;
+    expect(await code(() => reg.reserve(idOf(5), digestOf(5), STM1, CHAIN))).toBe('P13_RECORD_LIMIT');
+    expect(kv.casCalls).toBe(calls);
+    expect((await reg.list()).length).toBe(4);
   });
 });
 
@@ -797,11 +814,13 @@ describe('compareWithRecord', () => {
     statementDigest: STM1,
     phase,
     chainId: CHAIN,
-    txHash: phase === 'locked' ? null : TX1,
+    txHash: phase === 'locked' || phase === 'signing' ? null : TX1,
     evidenceKeyDigest: phase === 'bound' ? EV1 : null,
+    attempt: phase === 'signing' ? 'a1'.repeat(16) : null,
   });
   const table: Record<RegistryPhase, { consistent: P13State[]; behind: P13State[] }> = {
     locked: { consistent: ['authorized'], behind: ['reviewed'] },
+    signing: { consistent: ['authorized'], behind: ['reviewed'] },
     submitted: { consistent: ['submitted', 'unknown'], behind: ['authorized'] },
     bound: { consistent: ['verified'], behind: ['submitted', 'unknown'] },
     released: { consistent: ['reverted', 'cancelled'], behind: ['submitted', 'unknown', 'authorized', 'reviewed'] },

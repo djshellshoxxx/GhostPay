@@ -1,7 +1,7 @@
 /**
  * GP-P13-CV local reservation and evidence registry (spec SETTLEMENT-VERIFICATION.md section 6).
- * One sealed document under one key records which invoice is reserved, submitted, bound to verified evidence or
- * released. Sealing with AAD = key keeps record ids, tx hashes and digests out of plaintext storage; compare-and-set
+ * One sealed document under one key records which invoice is reserved, being signed, submitted, bound to verified
+ * evidence or released. Sealing with AAD = key keeps record ids, tx hashes and digests out of plaintext storage; compare-and-set
  * makes multi-entry updates atomic. This is local integrity only, not protocol replay protection. Dormant library code:
  * nothing here signs, submits or contacts a network. A document that fails to open, decode or validate is refused and
  * never repaired silently.
@@ -12,6 +12,7 @@ import type { RecordSealer } from '../cipher.js';
 import { check, fail } from '../errors.js';
 import type { P13State } from '../lifecycle.js';
 import { dataArray, intIn, matchString } from '../strict.js';
+import { evidenceKeyDigest } from './evidence-key.js';
 import { ownRecord } from './own-record.js';
 import type { KvPort } from '../store.js';
 import { LIMITS, type RegistryEntryV1, type RegistryPhase } from './model.js';
@@ -20,9 +21,36 @@ const SCHEMA = 'ghostpay.p13.settlement-registry/v1';
 const NAMESPACE_RE = /^[a-z0-9][a-z0-9:_-]{0,127}$/;
 const RECORD_ID_RE = /^[0-9a-f]{32}$/;
 const TX_HASH_RE = /^0x[0-9a-f]{64}$/;
-const PHASES: readonly RegistryPhase[] = ['locked', 'submitted', 'bound', 'released', 'manual-review'];
-const ENTRY_KEYS = ['recordId', 'invoiceDigest', 'statementDigest', 'phase', 'chainId', 'txHash', 'evidenceKeyDigest'];
+const ATTEMPT_RE = /^[0-9a-f]{32}$/;
+const PHASES: readonly RegistryPhase[] = ['locked', 'signing', 'submitted', 'bound', 'released', 'manual-review'];
+const ENTRY_KEYS = ['recordId', 'invoiceDigest', 'statementDigest', 'phase', 'chainId', 'txHash', 'evidenceKeyDigest', 'attempt'];
 const BAD = 'P13_RECORD_INVALID' as const;
+const ROLLBACK = 'P13_RECORD_ROLLBACK' as const;
+const TYPED_ARRAY_PROTO: object = Object.getPrototypeOf(Uint8Array.prototype) as object;
+
+/**
+ * Single-write phase changes the operations perform. A document newer than the last one an object saw must be reachable
+ * from it through these (transitively); anything else is a rollback replayed past the old head (spec section 6).
+ */
+const STEPS: Readonly<Record<RegistryPhase, readonly RegistryPhase[]>> = {
+  locked: ['signing', 'submitted', 'released'],
+  signing: ['submitted', 'released'],
+  submitted: ['bound', 'released', 'manual-review'],
+  bound: ['submitted', 'released', 'manual-review'],
+  released: ['bound', 'manual-review'],
+  'manual-review': [],
+};
+
+/** Transitive closure of {@link STEPS}, each phase reaching itself. */
+const REACH: Readonly<Record<RegistryPhase, ReadonlySet<RegistryPhase>>> = (() => {
+  const out = {} as Record<RegistryPhase, ReadonlySet<RegistryPhase>>;
+  for (const from of PHASES) {
+    const seen = new Set<RegistryPhase>([from]);
+    for (const p of seen) for (const q of STEPS[p]) seen.add(q);
+    out[from] = seen;
+  }
+  return out;
+})();
 
 /** Why a bound or submitted entry is released. Both are driven by the caller's RPC chain view (RPC-trusted). */
 export type ReleaseReason = 'reorged' | 'reverted';
@@ -42,17 +70,37 @@ export interface SettlementRegistryDeps {
 export interface SettlementRegistry {
   /** New `locked` entry; idempotent for identical data; another live entry for the invoice or a different record -> conflict. */
   reserve(recordId: string, invoiceDigest: Digest, statementDigest: Digest, chainId: number): Promise<RegistryEntryV1>;
-  /** `locked -> released` (nothing was submitted). */
+  /** `locked -> released` (nothing was signed). A `signing` entry cannot be abandoned (`P13_TRANSITION`). */
   abandon(recordId: string): Promise<RegistryEntryV1>;
-  /** `locked -> submitted`; a different hash for a submitted entry moves it to `manual-review` and conflicts. */
+  /**
+   * `locked -> signing`, called before the wallet is asked to sign. `attempt` is a caller-chosen 32-char lowercase hex
+   * nonce stored in the entry; idempotent for the same attempt, another attempt -> `P13_RECORD_CONFLICT`.
+   */
+  markSigning(recordId: string, attempt: string): Promise<RegistryEntryV1>;
+  /**
+   * `signing -> released` with the matching attempt, for a wallet that refused definitively; idempotent once the entry
+   * is released without a tx. Any other phase -> `P13_TRANSITION`; another attempt -> `P13_RECORD_CONFLICT`.
+   */
+  cancelSigning(recordId: string, attempt: string): Promise<RegistryEntryV1>;
+  /** `locked|signing -> submitted`; a different hash for a submitted entry moves it to `manual-review` and conflicts. */
   markSubmitted(recordId: string, txHash: string): Promise<RegistryEntryV1>;
-  /** `submitted -> bound` for the recorded `(chainId, txHash)` only. */
+  /**
+   * `submitted -> bound` for the recorded `(chainId, txHash)` only, with `evidenceKeyDigest` equal to
+   * `evidenceKeyDigest(chainId, txHash)` (else `P13_RECORD_CONFLICT`).
+   */
   bindEvidence(recordId: string, chainId: number, txHash: string, evidenceKeyDigest: Digest): Promise<RegistryEntryV1>;
   /**
-   * `reorged`: `bound -> submitted`; `reverted`: `submitted|bound -> released`. RPC-trusted: the caller's RPC chain
-   * view drives this, and the registry cannot check it against the chain.
+   * `reorged`: `bound -> submitted`; `reverted`: `submitted|bound -> released`. For an entry that holds a tx,
+   * `chainId` and `txHash` must equal the recorded ones (`P13_RECORD_CONFLICT`, entry unchanged). RPC-trusted: the
+   * caller's RPC chain view drives this, and the registry cannot check it against the chain.
    */
-  release(recordId: string, reason: ReleaseReason): Promise<RegistryEntryV1>;
+  release(recordId: string, reason: ReleaseReason, chainId: number, txHash: string): Promise<RegistryEntryV1>;
+  /**
+   * Removes released entries that never held a tx (never broadcast) and returns them. Any other entry or an unknown
+   * record -> `P13_TRANSITION` and nothing is removed. Entries that held a tx are never pruned (their hash stays on
+   * record), so the entry cap is a lifetime bound for those.
+   */
+  prune(recordIds: readonly string[]): Promise<readonly RegistryEntryV1[]>;
   get(recordId: string): Promise<RegistryEntryV1 | undefined>;
   list(): Promise<readonly RegistryEntryV1[]>;
 }
@@ -62,8 +110,8 @@ interface Doc {
   readonly entries: readonly RegistryEntryV1[];
 }
 
-interface Outcome {
-  readonly result: RegistryEntryV1;
+interface Outcome<T = RegistryEntryV1> {
+  readonly result: T;
   /** Entries to write (absent: nothing to write, `result` is returned). */
   readonly next?: readonly RegistryEntryV1[];
   /** After a successful write, fail with a conflict instead of returning `result`. */
@@ -93,6 +141,7 @@ function toJson(e: RegistryEntryV1): Record<string, unknown> {
     chainId: e.chainId,
     txHash: e.txHash,
     evidenceKeyDigest: e.evidenceKeyDigest,
+    attempt: e.attempt,
   };
 }
 
@@ -102,6 +151,7 @@ function decodeEntry(v: unknown): RegistryEntryV1 {
   check(typeof phase === 'string' && (PHASES as readonly string[]).includes(phase), BAD, 'invalid phase');
   const txHash = r['txHash'] === null ? null : matchString(r['txHash'], TX_HASH_RE, BAD);
   const evidence = r['evidenceKeyDigest'] === null ? null : digestField(r['evidenceKeyDigest']);
+  const attempt = r['attempt'] === null ? null : matchString(r['attempt'], ATTEMPT_RE, BAD);
   const entry: RegistryEntryV1 = {
     recordId: matchString(r['recordId'], RECORD_ID_RE, BAD),
     invoiceDigest: digestField(r['invoiceDigest']),
@@ -110,10 +160,18 @@ function decodeEntry(v: unknown): RegistryEntryV1 {
     chainId: intIn(r['chainId'], 1, Number.MAX_SAFE_INTEGER, BAD),
     txHash,
     evidenceKeyDigest: evidence,
+    attempt,
   };
-  check(entry.phase !== 'locked' || entry.txHash === null, BAD, 'locked entry has a tx');
-  check(entry.phase !== 'bound' || (entry.txHash !== null && entry.evidenceKeyDigest !== null), BAD, 'bound entry lacks evidence');
+  // `released` and `manual-review` may lack a tx (abandoned, cancelled, or abandoned then reported with a late hash).
+  check((entry.phase !== 'locked' && entry.phase !== 'signing') || entry.txHash === null, BAD, 'unsent entry has a tx');
+  check((entry.phase !== 'submitted' && entry.phase !== 'bound') || entry.txHash !== null, BAD, 'submitted entry lacks a tx');
+  check(entry.phase === 'signing' ? attempt !== null : attempt === null, BAD, 'attempt does not match the phase');
   check(entry.phase === 'bound' || entry.evidenceKeyDigest === null, BAD, 'evidence on an unbound entry');
+  check(
+    entry.phase !== 'bound' || (entry.txHash !== null && entry.evidenceKeyDigest === evidenceKeyDigest(entry.chainId, entry.txHash)),
+    BAD,
+    'bound entry lacks its own evidence key',
+  );
   return freezeEntry(entry);
 }
 
@@ -136,6 +194,34 @@ function checkInvariants(entries: readonly RegistryEntryV1[]): void {
       check(!live.has(e.invoiceDigest), BAD, 'duplicate live invoice');
       live.add(e.invoiceDigest);
     }
+  }
+}
+
+/**
+ * A newer document must follow from the last one this object saw by legitimate writes: no entry vanishes (unless it was
+ * released and never submitted, so it may have been pruned), nothing it binds to changes, a recorded tx never changes,
+ * and phases only move along the allowed steps. A fresh object has seen nothing and cannot check (spec section 6).
+ * Known false alarm, fail closed: an object whose last view of an entry was live (say `locked`) and that reads only after
+ * another writer abandoned and pruned it sees a vanished entry and refuses; a fresh object (reload) reads fine. Likewise a
+ * pruned record id that is reserved again looks like a backwards step to a stale view; record ids are random 128-bit.
+ */
+function checkDescends(seen: readonly RegistryEntryV1[], next: readonly RegistryEntryV1[]): void {
+  const byId = new Map(next.map((e) => [e.recordId, e]));
+  for (const p of seen) {
+    const n = byId.get(p.recordId);
+    if (n === undefined) {
+      check(p.phase === 'released' && p.txHash === null, ROLLBACK, 'registry entry disappeared');
+      continue;
+    }
+    check(
+      n.chainId === p.chainId && n.invoiceDigest === p.invoiceDigest && n.statementDigest === p.statementDigest,
+      ROLLBACK,
+      'registry entry changed',
+    );
+    check(REACH[p.phase].has(n.phase), ROLLBACK, 'registry entry moved backwards');
+    const mayGainTx = p.phase === 'locked' || p.phase === 'signing';
+    check(p.txHash === null ? n.txHash === null || mayGainTx : n.txHash === p.txHash, ROLLBACK, 'registry entry tx changed');
+    check(p.phase !== 'signing' || n.phase !== 'signing' || n.attempt === p.attempt, ROLLBACK, 'signing attempt changed');
   }
 }
 
@@ -180,6 +266,17 @@ function validChain(v: unknown): number {
   return intIn(v, 1, Number.MAX_SAFE_INTEGER, BAD);
 }
 
+function validAttempt(v: unknown): string {
+  return matchString(v, ATTEMPT_RE, BAD);
+}
+
+/** Length of a stored value read from the intrinsic slot, so a hostile subclass cannot lie about it or be iterated. */
+function storedLength(v: unknown): number {
+  // The intrinsic toStringTag getter is undefined for anything that is not a typed array (no throw).
+  check(Reflect.get(TYPED_ARRAY_PROTO, Symbol.toStringTag, v) === 'Uint8Array', BAD, 'registry value is not bytes');
+  return Reflect.get(TYPED_ARRAY_PROTO, 'length', v) as number;
+}
+
 function conflict(message: string): never {
   return fail('P13_RECORD_CONFLICT', message);
 }
@@ -197,45 +294,51 @@ export function createSettlementRegistry(deps: SettlementRegistryDeps): Settleme
   check(typeof namespace === 'string' && NAMESPACE_RE.test(namespace), BAD, 'invalid namespace');
   const key = `p13-settle:${namespace}/registry`;
   const aad = enc.encode(`ghostpay.p13.settlement-registry/v1|${key}`);
-  // Highest generation read or written by this object, with its bytes: lower or divergent later reads are rollbacks.
+  // Highest generation read or written by this object, with its bytes and entries: lower or divergent later reads are
+  // rollbacks, and a newer one must descend from these entries.
   let highest = 0;
   let highestBytes: Uint8Array | undefined;
+  let highestEntries: readonly RegistryEntryV1[] = [];
 
-  function remember(generation: number, bytes: Uint8Array): void {
+  function remember(generation: number, bytes: Uint8Array, entries: readonly RegistryEntryV1[]): void {
     if (generation > highest) {
       highest = generation;
       highestBytes = bytes;
+      highestEntries = entries;
     }
   }
 
   async function read(): Promise<{ doc: Doc; bytes: Uint8Array | undefined }> {
     const stored = await kv.get(key);
     if (stored === undefined) {
-      check(highest === 0, 'P13_RECORD_ROLLBACK', 'registry disappeared');
+      check(highest === 0, ROLLBACK, 'registry disappeared');
       return { doc: { generation: 0, entries: [] }, bytes: undefined };
     }
+    // Refuse by the intrinsic length before any copy, so an oversize value costs nothing.
+    check(storedLength(stored) <= LIMITS.registrySealedBytes, 'P13_RECORD_LIMIT', 'registry too large');
     const bytes = Uint8Array.from(stored);
-    check(bytes.length <= LIMITS.registrySealedBytes, 'P13_RECORD_LIMIT', 'registry too large');
     const doc = decodeDoc(await sealer.open(aad, bytes));
-    check(doc.generation >= highest, 'P13_RECORD_ROLLBACK', 'registry rolled back');
-    check(doc.generation > highest || highestBytes === undefined || equalBytes(highestBytes, bytes), 'P13_RECORD_ROLLBACK', 'registry replaced');
-    remember(doc.generation, bytes);
+    check(doc.generation >= highest, ROLLBACK, 'registry rolled back');
+    check(doc.generation > highest || highestBytes === undefined || equalBytes(highestBytes, bytes), ROLLBACK, 'registry replaced');
+    if (doc.generation > highest) checkDescends(highestEntries, doc.entries);
+    remember(doc.generation, bytes, doc.entries);
     return { doc, bytes };
   }
 
-  async function mutate(plan: (entries: readonly RegistryEntryV1[]) => Outcome): Promise<RegistryEntryV1> {
+  async function mutate<T = RegistryEntryV1>(plan: (entries: readonly RegistryEntryV1[]) => Outcome<T>): Promise<T> {
     for (let attempt = 0; attempt < LIMITS.registryCasRetries; attempt++) {
       const { doc, bytes } = await read();
       const out = plan(doc.entries);
       if (out.next === undefined) return out.result;
       check(out.next.length <= LIMITS.registryEntries, 'P13_RECORD_LIMIT', 'too many entries');
+      check(doc.generation < Number.MAX_SAFE_INTEGER, 'P13_RECORD_LIMIT', 'registry generation exhausted');
       const generation = doc.generation + 1;
       const json = { schema: SCHEMA, generation, entries: out.next.map(toJson) };
       const sealed = Uint8Array.from(await sealer.seal(aad, enc.encode(canonicalize(json))));
       check(sealed.length <= LIMITS.registrySealedBytes, 'P13_RECORD_LIMIT', 'registry too large');
       const expected = bytes === undefined ? undefined : Uint8Array.from(bytes);
       if (await kv.compareAndSet(key, expected, Uint8Array.from(sealed))) {
-        remember(generation, sealed);
+        remember(generation, sealed, out.next);
         if (out.conflict === true) return conflict('transaction conflicts with the registry');
         return out.result;
       }
@@ -293,6 +396,7 @@ export function createSettlementRegistry(deps: SettlementRegistryDeps): Settleme
           chainId: chain,
           txHash: null,
           evidenceKeyDigest: null,
+          attempt: null,
         });
         return { result, next: [...entries, result].sort((a, b) => (a.recordId < b.recordId ? -1 : 1)) };
       });
@@ -308,15 +412,39 @@ export function createSettlementRegistry(deps: SettlementRegistryDeps): Settleme
       });
     },
 
+    async markSigning(recordId, attemptNonce) {
+      const id = validRecordId(recordId);
+      const attempt = validAttempt(attemptNonce);
+      return mutate((entries) => {
+        const e = required(entries, id);
+        if (e.phase === 'signing') return e.attempt === attempt ? { result: e } : conflict('entry is signing under another attempt');
+        check(e.phase === 'locked', 'P13_TRANSITION', 'only a locked entry can start signing');
+        return change(entries, e, { phase: 'signing', attempt });
+      });
+    },
+
+    async cancelSigning(recordId, attemptNonce) {
+      const id = validRecordId(recordId);
+      const attempt = validAttempt(attemptNonce);
+      return mutate((entries) => {
+        const e = required(entries, id);
+        // A repeat after the release landed (crash or lost acknowledgment) converges, like a repeated abandon.
+        if (e.phase === 'released' && e.txHash === null) return { result: e };
+        check(e.phase === 'signing', 'P13_TRANSITION', 'entry is not signing');
+        check(e.attempt === attempt, 'P13_RECORD_CONFLICT', 'entry is signing under another attempt');
+        return change(entries, e, { phase: 'released', attempt: null });
+      });
+    },
+
     async markSubmitted(recordId, txHash) {
       const id = validRecordId(recordId);
       const tx = validTx(txHash);
       return mutate((entries) => {
         const e = required(entries, id);
         if (e.phase === 'manual-review') return transition('entry needs manual review');
-        if (e.phase === 'locked') {
+        if (e.phase === 'locked' || e.phase === 'signing') {
           check(!txTaken(entries, id, e.chainId, tx), 'P13_RECORD_CONFLICT', 'transaction already recorded');
-          return change(entries, e, { phase: 'submitted', txHash: tx });
+          return change(entries, e, { phase: 'submitted', txHash: tx, attempt: null });
         }
         if (e.txHash === tx) {
           check(e.phase !== 'released', 'P13_TRANSITION', 'transaction was released');
@@ -326,29 +454,32 @@ export function createSettlementRegistry(deps: SettlementRegistryDeps): Settleme
       });
     },
 
-    async bindEvidence(recordId, chainId, txHash, evidenceKeyDigest) {
+    async bindEvidence(recordId, chainId, txHash, evidenceKey) {
       const id = validRecordId(recordId);
       const chain = validChain(chainId);
       const tx = validTx(txHash);
-      const evidence = digestField(evidenceKeyDigest);
+      const evidence = digestField(evidenceKey);
       return mutate((entries) => {
         const e = required(entries, id);
-        check(e.phase !== 'locked', 'P13_TRANSITION', 'nothing was submitted');
+        check(e.phase !== 'locked' && e.phase !== 'signing', 'P13_TRANSITION', 'nothing was submitted');
         check(e.txHash === tx && e.chainId === chain, 'P13_RECORD_CONFLICT', 'evidence is for another transaction');
+        check(evidence === evidenceKeyDigest(chain, tx), 'P13_RECORD_CONFLICT', 'evidence key does not name the transaction');
         check(e.phase !== 'manual-review', 'P13_TRANSITION', 'entry needs manual review');
-        if (e.phase === 'bound') {
-          return e.evidenceKeyDigest === evidence ? { result: e } : conflict('entry bound to other evidence');
-        }
+        if (e.phase === 'bound') return { result: e };
         if (e.phase === 'released' && invoiceLiveElsewhere(entries, e)) return toReview(entries, e);
         return change(entries, e, { phase: 'bound', evidenceKeyDigest: evidence });
       });
     },
 
-    async release(recordId, reason) {
+    async release(recordId, reason, chainId, txHash) {
       const id = validRecordId(recordId);
       check(reason === 'reorged' || reason === 'reverted', BAD, 'invalid release reason');
+      const chain = validChain(chainId);
+      const tx = validTx(txHash);
       return mutate((entries) => {
         const e = required(entries, id);
+        // An entry that holds a tx is released only for that tx on that chain; one without a tx has nothing to release.
+        if (e.txHash !== null) check(e.chainId === chain && e.txHash === tx, 'P13_RECORD_CONFLICT', 'release is for another transaction');
         if (reason === 'reorged') {
           if (e.phase === 'submitted') return { result: e };
           check(e.phase === 'bound', 'P13_TRANSITION', 'entry is not bound');
@@ -357,6 +488,21 @@ export function createSettlementRegistry(deps: SettlementRegistryDeps): Settleme
         if (e.phase === 'released' && e.txHash !== null) return { result: e };
         check(e.phase === 'submitted' || e.phase === 'bound', 'P13_TRANSITION', 'entry has no submitted transaction');
         return change(entries, e, { phase: 'released', evidenceKeyDigest: null });
+      });
+    },
+
+    async prune(recordIds) {
+      const ids = [...new Set(dataArray(recordIds, LIMITS.registryEntries, BAD).map(validRecordId))].sort();
+      return mutate<readonly RegistryEntryV1[]>((entries) => {
+        const removed = ids.map((id) => required(entries, id));
+        check(
+          removed.every((e) => e.phase === 'released' && e.txHash === null),
+          'P13_TRANSITION',
+          'only a released entry that was never submitted can be pruned',
+        );
+        if (removed.length === 0) return { result: Object.freeze([]) };
+        const drop = new Set(ids);
+        return { result: Object.freeze(removed), next: entries.filter((e) => !drop.has(e.recordId)) };
       });
     },
 
@@ -378,6 +524,7 @@ export function createSettlementRegistry(deps: SettlementRegistryDeps): Settleme
 export function compareWithRecord(entry: RegistryEntryV1, recordState: P13State): RegistryComparison {
   const table: Readonly<Record<RegistryPhase, { consistent: readonly P13State[]; behind: readonly P13State[] }>> = {
     locked: { consistent: ['authorized'], behind: ['reviewed'] },
+    signing: { consistent: ['authorized'], behind: ['reviewed'] },
     submitted: { consistent: ['submitted', 'unknown'], behind: ['authorized'] },
     bound: { consistent: ['verified'], behind: ['submitted', 'unknown'] },
     released: { consistent: ['reverted', 'cancelled'], behind: ['submitted', 'unknown', 'authorized', 'reviewed'] },

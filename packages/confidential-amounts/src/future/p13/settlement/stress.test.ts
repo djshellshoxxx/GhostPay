@@ -17,6 +17,7 @@ import { SecretAmount } from '../secret.js';
 import { createMemoryKv, type KvPort } from '../store.js';
 import { ct1Payment, ct1Pins, hexBytes } from './ct1-fixture.testutil.js';
 import { verifyPayerEvidence, verifySellerEvidence } from './evidence.js';
+import { evidenceKeyDigest } from './evidence-key.js';
 import { protocolFixedTerms } from './fee-terms.js';
 import { parseInputProof, verifyInputAttestation } from './input-proof.js';
 import { LIMITS, type RegistryEntryV1, type SettlementVerdict } from './model.js';
@@ -360,15 +361,22 @@ const hex = (n: number, width: number): string => n.toString(16).padStart(width,
 const CHAIN = 11155111;
 
 /** Entry with every field bound (non-null), unique ids; sizes are what a long-lived device accumulates. */
-const fullEntry = (i: number): RegistryEntryV1 => ({
-  recordId: hex(i + 1, 32),
-  invoiceDigest: `sha256:${hex(i + 1, 64)}`,
-  statementDigest: `sha256:${hex(i + 1, 63)}b`,
-  phase: 'bound',
-  chainId: CHAIN,
-  txHash: `0x${hex(i + 1, 64)}`,
-  evidenceKeyDigest: `sha256:${hex(i + 1, 63)}c`,
-});
+const boundEntry = (i: number, chainId: number): RegistryEntryV1 => {
+  const txHash = `0x${hex(i + 1, 64)}`;
+  return {
+    recordId: hex(i + 1, 32),
+    invoiceDigest: `sha256:${hex(i + 1, 64)}`,
+    statementDigest: `sha256:${hex(i + 1, 63)}b`,
+    phase: 'bound',
+    chainId,
+    txHash,
+    evidenceKeyDigest: evidenceKeyDigest(chainId, txHash),
+    attempt: null,
+  };
+};
+const fullEntry = (i: number): RegistryEntryV1 => boundEntry(i, CHAIN);
+/** Largest legal entry: bound, with the longest legal chain id. */
+const maxEntry = (i: number): RegistryEntryV1 => boundEntry(i, Number.MAX_SAFE_INTEGER);
 /** Smallest legal entry: `locked`, no tx, no evidence, one-digit chain id. */
 const minEntry = (i: number): RegistryEntryV1 => ({
   recordId: hex(i + 1, 32),
@@ -378,6 +386,7 @@ const minEntry = (i: number): RegistryEntryV1 => ({
   chainId: 1,
   txHash: null,
   evidenceKeyDigest: null,
+  attempt: null,
 });
 const docJson = (entries: readonly RegistryEntryV1[], generation: number): string => canonicalize({ schema: SCHEMA, generation, entries });
 /** AES-GCM sealed length: nonce(12) + plaintext + tag(16). */
@@ -407,20 +416,23 @@ function capacityOf(make: (i: number) => RegistryEntryV1, generation: number): n
   return lo;
 }
 
-describe('registry capacity under the sealed-size bound (spec 6: entries <= 4096, sealed <= 1 MiB)', () => {
-  it('measures capacity with the real AES-GCM sealer and enforces P13_RECORD_LIMIT before LIMITS.registryEntries', async () => {
+describe('registry capacity (entry cap binds before the 1 MiB sealed bound, worst case included)', () => {
+  it('measures capacity with the real AES-GCM sealer and enforces P13_RECORD_LIMIT at LIMITS.registryEntries', async () => {
+    const worstGeneration = Number.MAX_SAFE_INTEGER;
     const capFull = capacityOf(fullEntry, 1);
+    const capMax = capacityOf(maxEntry, worstGeneration);
     const capMin = capacityOf(minEntry, 1);
-    const perFull = (sealedLength([fullEntry(1), fullEntry(2)], 1) - sealedLength([fullEntry(1)], 1));
-    const perMin = (sealedLength([minEntry(1), minEntry(2)], 1) - sealedLength([minEntry(1)], 1));
-    log(`bytes per sealed entry: full(all fields bound, chain ${String(CHAIN)})=${String(perFull)}, minimal(locked, chain 1)=${String(perMin)}; base document=${String(sealedLength([], 1))} bytes`);
-    log(`MEASURED CAPACITY under ${String(LIMITS.registrySealedBytes)} sealed bytes: full entries=${String(capFull)}, minimal entries=${String(capMin)}; LIMITS.registryEntries=${String(LIMITS.registryEntries)}`);
+    const perFull = sealedLength([fullEntry(1), fullEntry(2)], 1) - sealedLength([fullEntry(1)], 1);
+    const perMax = sealedLength([maxEntry(1), maxEntry(2)], 1) - sealedLength([maxEntry(1)], 1);
+    const perMin = sealedLength([minEntry(1), minEntry(2)], 1) - sealedLength([minEntry(1)], 1);
+    log(`bytes per sealed entry: full(all fields bound, chain ${String(CHAIN)})=${String(perFull)}, largest(bound, 16-digit chain)=${String(perMax)}, minimal(locked, chain 1)=${String(perMin)}; base document=${String(sealedLength([], 1))} bytes`);
+    log(`MEASURED CAPACITY under ${String(LIMITS.registrySealedBytes)} sealed bytes: full entries=${String(capFull)}, largest entries (generation ${String(worstGeneration)})=${String(capMax)}, minimal entries=${String(capMin)}; LIMITS.registryEntries=${String(LIMITS.registryEntries)}`);
     expect(capFull).toBeGreaterThan(1000);
     expect(capMin).toBeGreaterThanOrEqual(capFull);
-    // Spec section 6's 4096-entry bound is unreachable if both capacities are below it.
-    const reachable = capMin >= LIMITS.registryEntries;
-    log(`registryEntries (${String(LIMITS.registryEntries)}) reachable under the size bound: ${String(reachable)}`);
-    expect(reachable).toBe(false);
+    expect(capFull).toBeGreaterThanOrEqual(capMax);
+    // The entry cap binds first even for the worst-case document, so no transition can hit the byte cap.
+    expect(capMax).toBeGreaterThanOrEqual(LIMITS.registryEntries);
+    log(`registryEntries (${String(LIMITS.registryEntries)}) reachable under the size bound: ${String(capMax >= LIMITS.registryEntries)}; headroom at the entry cap: ${String(LIMITS.registrySealedBytes - sealedLength(Array.from({ length: LIMITS.registryEntries }, (_v, i) => maxEntry(i)), worstGeneration))} bytes`);
 
     const sealer = await newSealer(0x5ea1);
     const kv = createMemoryKv();
@@ -430,26 +442,27 @@ describe('registry capacity under the sealed-size bound (spec 6: entries <= 4096
       kv.raw.set(KEY, sealed);
       return sealed.length;
     };
+    const cap = LIMITS.registryEntries;
 
-    // exactly at capacity: the document is readable; one entry more is a size refusal on read
-    const atFull = await plant(Array.from({ length: capFull }, (_v, i) => fullEntry(i)), 1);
-    expect(atFull).toBeLessThanOrEqual(LIMITS.registrySealedBytes);
+    // exactly at the entry cap with the largest entries: readable and under the byte cap; one entry more is refused
+    const atCap = await plant(Array.from({ length: cap }, (_v, i) => maxEntry(i)), worstGeneration);
+    expect(atCap).toBeLessThanOrEqual(LIMITS.registrySealedBytes);
     let t = now();
-    expect(await reg.list()).toHaveLength(capFull);
-    log(`list() at full capacity (${String(capFull)} entries, ${String(atFull)} sealed bytes): ${ms(now() - t)}`);
-    const overFull = await plant(Array.from({ length: capFull + 1 }, (_v, i) => fullEntry(i)), 1);
-    expect(overFull).toBeGreaterThan(LIMITS.registrySealedBytes);
+    expect(await reg.list()).toHaveLength(cap);
+    log(`list() at the entry cap (${String(cap)} largest entries, ${String(atCap)} sealed bytes): ${ms(now() - t)}`);
+    const overCap = await plant(Array.from({ length: cap + 1 }, (_v, i) => maxEntry(i)), worstGeneration);
+    expect(overCap).toBeLessThanOrEqual(LIMITS.registrySealedBytes);
     expect(await codeOf(() => createSettlementRegistry({ kv, sealer, namespace: NS }).list())).toBe('P13_RECORD_LIMIT');
-    const atMin = await plant(Array.from({ length: capMin }, (_v, i) => minEntry(i)), 1);
-    expect(atMin).toBeLessThanOrEqual(LIMITS.registrySealedBytes);
-    expect(await createSettlementRegistry({ kv, sealer, namespace: NS }).list()).toHaveLength(capMin);
-    const overMin = await plant(Array.from({ length: capMin + 1 }, (_v, i) => minEntry(i)), 1);
-    expect(overMin).toBeGreaterThan(LIMITS.registrySealedBytes);
+    // minimal entries: the byte cap is further away still
+    await plant(Array.from({ length: cap }, (_v, i) => minEntry(i)), 1);
+    expect(await createSettlementRegistry({ kv, sealer, namespace: NS }).list()).toHaveLength(cap);
+    // a value past the byte cap is refused by size before it is opened
+    kv.raw.set(KEY, new Uint8Array(LIMITS.registrySealedBytes + 1));
     expect(await codeOf(() => createSettlementRegistry({ kv, sealer, namespace: NS }).list())).toBe('P13_RECORD_LIMIT');
 
     // per-write time grows with the document (each write reopens, decodes, validates, canonicalizes and reseals it all)
     const curve: string[] = [];
-    for (const n of [0, 100, 500, 1000, capFull - 8]) {
+    for (const n of [0, 100, 500, 1000, cap - 1]) {
       const fresh = createMemoryKv();
       const r = createSettlementRegistry({ kv: fresh, sealer, namespace: NS });
       if (n > 0) fresh.raw.set(KEY, await sealer.seal(AAD, new TextEncoder().encode(docJson(Array.from({ length: n }, (_v, i) => fullEntry(i)), 1))));
@@ -459,8 +472,8 @@ describe('registry capacity under the sealed-size bound (spec 6: entries <= 4096
     }
     log(`one reserve() write at n entries (read + decode + invariants + canonicalize + seal + CAS): ${curve.join(', ')}`);
 
-    // real writes up to the real limit: plant capFull-8 bound entries, then reserve until the registry refuses
-    await plant(Array.from({ length: capFull - 8 }, (_v, i) => fullEntry(i)), 1);
+    // real writes up to the real limit: plant cap-8 largest entries, then reserve until the registry refuses
+    await plant(Array.from({ length: cap - 8 }, (_v, i) => maxEntry(i)), 1);
     const live = createSettlementRegistry({ kv, sealer, namespace: NS });
     let accepted = 0;
     let lastOkMs = 0;
@@ -468,7 +481,7 @@ describe('registry capacity under the sealed-size bound (spec 6: entries <= 4096
     let refusedMs = 0;
     for (let k = 0; k < 64 && refused === 'none'; k++) {
       const start = now();
-      const code = await codeOf(() => live.reserve(hex(0x7000_0000 + k, 32), `sha256:${hex(0x7000_0000 + k, 64)}`, sha('f'), CHAIN));
+      const code = await codeOf(() => live.reserve(hex(0x7000_0000 + k, 32), `sha256:${hex(0x7000_0000 + k, 64)}`, sha('f'), Number.MAX_SAFE_INTEGER));
       const dt = now() - start;
       if (code === 'ok') {
         accepted++;
@@ -480,17 +493,25 @@ describe('registry capacity under the sealed-size bound (spec 6: entries <= 4096
     }
     const stored = kv.raw.get(KEY) as Uint8Array;
     const entriesAtLimit = (await live.list()).length;
-    log(`real reserve() until refusal: ${String(accepted)} accepted after ${String(capFull - 8)} planted; last accepted write ${ms(lastOkMs)}; refusal ${refused} in ${ms(refusedMs)}; stored ${String(stored.length)} bytes, ${String(entriesAtLimit)} entries`);
+    log(`real reserve() until refusal: ${String(accepted)} accepted after ${String(cap - 8)} planted; last accepted write ${ms(lastOkMs)}; refusal ${refused} in ${ms(refusedMs)}; stored ${String(stored.length)} bytes, ${String(entriesAtLimit)} entries`);
     expect(refused).toBe('P13_RECORD_LIMIT');
-    expect(entriesAtLimit).toBeLessThan(LIMITS.registryEntries);
+    expect(entriesAtLimit).toBe(cap);
+    expect(accepted).toBe(8);
     expect(stored.length).toBeLessThanOrEqual(LIMITS.registrySealedBytes);
-    expect(accepted).toBeGreaterThan(0);
     expect(lastOkMs).toBeLessThan(5_000);
-    // a refused write changes nothing and the registry stays usable for reads and for operations that do not grow it
+    // a refused write changes nothing; at the cap every transition still works on the last entry (the byte cap is never hit)
     const before = Buffer.from(stored).toString('hex');
     expect(await codeOf(() => live.reserve(hex(0x7fff_0000, 32), `sha256:${hex(0x7fff_0000, 64)}`, sha('f'), CHAIN))).toBe('P13_RECORD_LIMIT');
     expect(Buffer.from(kv.raw.get(KEY) as Uint8Array).toString('hex')).toBe(before);
-    expect(await live.get(fullEntry(0).recordId)).toMatchObject({ phase: 'bound' });
+    expect(await live.get(maxEntry(0).recordId)).toMatchObject({ phase: 'bound' });
+    const lastId = hex(0x7000_0000 + 7, 32);
+    const lastTx = `0x${hex(0x7000_0000 + 7, 64)}`;
+    t = now();
+    expect((await live.markSigning(lastId, 'a1'.repeat(16))).phase).toBe('signing');
+    expect((await live.markSubmitted(lastId, lastTx)).phase).toBe('submitted');
+    expect((await live.bindEvidence(lastId, Number.MAX_SAFE_INTEGER, lastTx, evidenceKeyDigest(Number.MAX_SAFE_INTEGER, lastTx))).phase).toBe('bound');
+    log(`3 transitions on the last entry of a full registry (${String(cap)} entries): ${ms(now() - t)}`);
+    expect((kv.raw.get(KEY) as Uint8Array).length).toBeLessThanOrEqual(LIMITS.registrySealedBytes);
   }, 120_000);
 });
 
@@ -555,7 +576,7 @@ describe('300 interleaved registry operations from 3 registry objects under CAS 
   const ids = Array.from({ length: RECORDS }, (_v, i) => hex(i + 1, 32));
   const inv = (i: number): string => `sha256:${hex(0xa00 + i, 64)}`;
   const stm = (i: number): string => `sha256:${hex(0xb00 + i, 64)}`;
-  const evd = (i: number): string => `sha256:${hex(0xc00 + i, 64)}`;
+  const evd = (i: number): string => evidenceKeyDigest(CHAIN, tx(i));
   const tx = (i: number): string => `0x${hex(0xd00 + i, 64)}`;
 
   for (const seed of [0x13c0de01, 0x13c0de02, 0x13c0de03]) {
@@ -591,19 +612,19 @@ describe('300 interleaved registry operations from 3 registry objects under CAS 
             return [
               { name: 'bindEvidence', run: (r) => r.bindEvidence(id, CHAIN, tx(i), evd(i)), post: 'bound' },
               { name: 'bindEvidence', run: (r) => r.bindEvidence(id, CHAIN, tx(i), evd(i)), post: 'bound' },
-              { name: 'release(reverted)', run: (r) => r.release(id, 'reverted'), post: 'released-tx' },
+              { name: 'release(reverted)', run: (r) => r.release(id, 'reverted', CHAIN, tx(i)), post: 'released-tx' },
               { name: 'markSubmitted(repeat)', run: (r) => r.markSubmitted(id, tx(i)), post: 'submitted' },
             ];
           case 'bound':
             return [
-              { name: 'release(reorged)', run: (r) => r.release(id, 'reorged'), post: 'submitted' },
-              { name: 'release(reverted)', run: (r) => r.release(id, 'reverted'), post: 'released-tx' },
+              { name: 'release(reorged)', run: (r) => r.release(id, 'reorged', CHAIN, tx(i)), post: 'submitted' },
+              { name: 'release(reverted)', run: (r) => r.release(id, 'reverted', CHAIN, tx(i)), post: 'released-tx' },
               { name: 'bindEvidence(repeat)', run: (r) => r.bindEvidence(id, CHAIN, tx(i), evd(i)), post: 'bound' },
             ];
           case 'released-tx':
             return [
               { name: 'bindEvidence(re-included)', run: (r) => r.bindEvidence(id, CHAIN, tx(i), evd(i)), post: 'bound' },
-              { name: 'release(reverted, repeat)', run: (r) => r.release(id, 'reverted'), post: 'released-tx' },
+              { name: 'release(reverted, repeat)', run: (r) => r.release(id, 'reverted', CHAIN, tx(i)), post: 'released-tx' },
             ];
           default:
             return [{ name: 'reserve(repeat)', run: reserve.run, post: phase }];

@@ -35,7 +35,12 @@ export const LIMITS = Object.freeze({
   statementJsonBytes: 64 * 1024,
   signers: 16,
   decryptions: 2,
-  registryEntries: 4096,
+  /**
+   * Chosen so the worst-case document (every entry at its largest legal size: 468 canonical bytes with a 16-digit
+   * chain id, plus the 16-digit generation) seals under `registrySealedBytes` (2048 * 468 + 80 + 28 = 958 868 bytes),
+   * so no transition can hit the byte cap. The byte cap stays as a backstop.
+   */
+  registryEntries: 2048,
   registrySealedBytes: 1024 * 1024,
   minConfirmationsMax: 1024,
   samplerDraws: 64,
@@ -289,8 +294,8 @@ export interface SettlementVerdict {
   };
 }
 
-/** Registry phases (spec section 6). */
-export type RegistryPhase = 'locked' | 'submitted' | 'bound' | 'released' | 'manual-review';
+/** Registry phases (spec section 6). `signing`: a wallet signature may be outstanding for this entry. */
+export type RegistryPhase = 'locked' | 'signing' | 'submitted' | 'bound' | 'released' | 'manual-review';
 
 /** One sealed registry entry. */
 export interface RegistryEntryV1 {
@@ -301,4 +306,6 @@ export interface RegistryEntryV1 {
   readonly chainId: number;
   readonly txHash: Word | null;
   readonly evidenceKeyDigest: Digest | null;
+  /** 32-char lowercase hex signing-attempt nonce; non-null exactly while `phase` is `signing`. */
+  readonly attempt: string | null;
 }
