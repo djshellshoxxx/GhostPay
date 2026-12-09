@@ -19,7 +19,10 @@ export interface ParsedInputProof {
   readonly handles: readonly Word[];
   /** 65-byte lowercase `0x` hex `r || s || v`. */
   readonly signatures: readonly string[];
-  /** Always `0x00` (hard-coded by every installed SDK generation). */
+  /**
+   * Always `0x00`: what the real (non-cleartext) runtime emits. The installed SDK's cleartext runtime puts the plaintext
+   * amount in extraData, which would reach calldata; such a proof is refused here (DEVIATIONS P13-34).
+   */
   readonly extraData: string;
 }
 
@@ -28,7 +31,7 @@ const WORD_RE = /^0x[0-9a-f]{64}$/;
 const ADDRESS_RE = /^0x[0-9a-f]{40}$/;
 const SIGNATURE_RE = /^0x[0-9a-f]{130}$/;
 /** secp256k1 group order. */
-const SECP256K1_N = 0xffffffffffffffffffffffffffffffffbaaedce6af48a03bbfd25e8cd0364141n;
+const SECP256K1_N = 0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141n;
 const SECP256K1_HALF_N = SECP256K1_N >> 1n;
 const HANDLE_BYTES = 32;
 const SIGNATURE_BYTES = 65;

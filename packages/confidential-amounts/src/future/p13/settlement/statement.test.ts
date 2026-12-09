@@ -2,8 +2,9 @@ import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { encodeFunctionData, type Address, type Hex } from 'viem';
 import { ROUTER_ABI, UINT64_MAX } from '../../../abi.js';
+import { manifestForChain } from '../../../manifest.js';
 import { digestOf } from '../asset.js';
-import { toResult } from '../errors.js';
+import { P13Error, toResult } from '../errors.js';
 import { seededBytes } from '../fixtures.testutil.js';
 import { SecretAmount, assertNoSecretAmount } from '../secret.js';
 import { MAX_UINT256 } from '../units.js';
@@ -34,11 +35,20 @@ const LABELS: Label[] = [
   'second-payer',
   'other-router-token',
 ];
+const refusal = (fn: () => unknown): unknown => {
+  try {
+    fn();
+  } catch (e) {
+    return e;
+  }
+  throw new Error('expected a refusal');
+};
 const codeOf = (fn: () => unknown): string => {
   const r = toResult(fn);
   return r.ok ? 'ok' : r.code;
 };
 const sha = (n: string): string => `sha256:${n.repeat(64)}`;
+const kec = (n: string): string => `keccak256:${n.repeat(64)}`;
 const RECORD_ID = '00112233445566778899aabbccddeeff';
 const addr = (n: number): string => `0x${n.toString(16).padStart(40, '0')}`;
 const rec = (v: unknown): Record<string, unknown> => v as Record<string, unknown>;
@@ -51,7 +61,7 @@ function lockInput(label: Label, seed = 1, over: Partial<LockPayerStatementInput
   const payerPays = label === 'payer-pays-net-1e6';
   const deadline = BigInt(p.deadline);
   return {
-    invoiceDigest: sha('1'),
+    invoiceDigest: kec('1'),
     invoiceExpiresAt: Number(deadline) + 1,
     feePolicy: payerPays ? 'payer_pays' : 'seller_pays',
     assetDigest: sha('2'),
@@ -329,7 +339,7 @@ describe('lockPayerStatement', () => {
       deadline: p.deadline,
       maxBufferWei: p.maxBufferWei,
       recordId: RECORD_ID,
-      invoiceDigest: sha('1'),
+      invoiceDigest: kec('1'),
       assetDigest: sha('2'),
       planDigest: sha('3'),
       disclosureDigest: sha('4'),
@@ -416,6 +426,58 @@ describe('lockPayerStatement', () => {
     expect(codeOf(() => lock('seller-pays-1e6', 1, { amount: SecretAmount.from(UINT64_MAX) }))).toBe('ok');
   });
 
+  it('reads the amount through the brand-checked intrinsic: Proxy, subclass and prototype overrides are never called [FU-4]', () => {
+    // a Proxy-wrapped genuine secret is not a genuine instance: a P13Error, never a raw TypeError
+    const wrapped = new Proxy(SecretAmount.from(1_000_000n), {});
+    const proxied = refusal(() => lock('seller-pays-1e6', 1, { amount: wrapped }));
+    expect(proxied).toBeInstanceOf(P13Error);
+    expect((proxied as P13Error).code).toBe('P13_RECORD_INVALID');
+    expect((proxied as P13Error).message).toBe('amount must be a SecretAmount');
+    // a subclass-like instance whose prototype overrides reveal keeps its private brand, but the override is never called
+    let calls = 0;
+    const liar = SecretAmount.from(BigInt(ct1Payment('seller-pays-1e6').gross));
+    Object.setPrototypeOf(liar, (Object.create(SecretAmount.prototype, { reveal: { value: (fn: (v: bigint) => unknown) => (calls++, fn(7n)) } }) as object));
+    
+    const fromLiar = lock('seller-pays-1e6', 1, { amount: liar });
+    const honest = lock('seller-pays-1e6', 1);
+    expect(calls).toBe(0);
+    expect(fromLiar.digest).toBe(honest.digest);
+    expect(revealOf(fromLiar.amounts.gross)).toBe(BigInt(ct1Payment('seller-pays-1e6').gross));
+    // an instance-level override on a genuine secret is ignored the same way
+    const own = SecretAmount.from(BigInt(ct1Payment('seller-pays-1e6').gross));
+    Object.defineProperty(own, 'reveal', { value: () => (calls++, { gross: 1n, net: 1n, fee: 0n }) });
+    expect(lock('seller-pays-1e6', 1, { amount: own }).digest).toBe(honest.digest);
+    expect(calls).toBe(0);
+    // a prototype-only fake (no brand) and a plain object are refused
+    const fake = Object.create(SecretAmount.prototype) as SecretAmount;
+    expect(codeOf(() => lock('seller-pays-1e6', 1, { amount: fake }))).toBe('P13_RECORD_INVALID');
+    expect(codeOf(() => lock('seller-pays-1e6', 1, { amount: { reveal: (f: (v: bigint) => unknown) => f(5n) } as unknown as SecretAmount }))).toBe('P13_RECORD_INVALID');
+    // a disposed secret is refused (still P13_SECRET_DISPOSED, from the intrinsic reveal)
+    const dead = SecretAmount.from(5n);
+    dead.dispose();
+    expect(codeOf(() => lock('seller-pays-1e6', 1, { amount: dead }))).toBe('P13_SECRET_DISPOSED');
+  });
+
+  it('an exception thrown by rng propagates unchanged, on the first draw and on a later one [FU-8]', () => {
+    const sentinel = new Error('rng sentinel');
+    expect(() => lock('seller-pays-1e6', 1, { rng: () => { throw sentinel; } })).toThrow(sentinel);
+    const first = refusal(() => lock('seller-pays-1e6', 1, { rng: () => { throw sentinel; } }));
+    expect(first).toBe(sentinel);
+    let draws = 0;
+    const base = seededBytes(5);
+    const later = refusal(() =>
+      lock('seller-pays-1e6', 1, {
+        rng: (n) => {
+          draws++;
+          if (draws === 3) throw sentinel;
+          return base(n);
+        },
+      }),
+    );
+    expect(later).toBe(sentinel);
+    expect(draws).toBe(3);
+  });
+
   it('refuses bad addresses, handles and key material', () => {
     const p = ct1Payment('seller-pays-1e6');
     const pins = ct1Pins(0);
@@ -475,7 +537,18 @@ describe('lockPayerStatement', () => {
     const p = ct1Payment('seller-pays-1e6');
     const base = ct1Pins(0);
     const iv = base.inputVerification as NonNullable<typeof base.inputVerification>;
-    const pins = { ...base, chainId: 11155111, provenance: 'reviewed' as const, inputVerification: { ...iv, source: { ...iv.source, kind: 'reviewed-chain-read' as const } } };
+    const m = manifestForChain(11155111);
+    const pins = {
+      ...base,
+      chainId: 11155111,
+      provenance: 'reviewed' as const,
+      executor: m.protocol.coprocessor.toLowerCase(),
+      inputVerification: {
+        ...iv,
+        domain: { ...iv.domain, chainId: m.gatewayChainId, verifyingContract: m.gateway.inputVerification.toLowerCase() },
+        source: { ...iv.source, kind: 'reviewed-chain-read' as const },
+      },
+    };
     expect(codeOf(() => lock('seller-pays-1e6', 1, { pins, amountHandle: p.amountHandle }))).toBe('P13_RECORD_INVALID');
   });
 
@@ -563,12 +636,18 @@ describe('decodePayerStatement', () => {
   });
 
   it('refuses non-canonical hex, digests and addresses', () => {
-    for (const k of ['assetDigest', 'planDigest', 'disclosureDigest', 'invoiceDigest', 'pinsDigest', 'inputProofDigest']) {
+    for (const k of ['assetDigest', 'planDigest', 'disclosureDigest', 'pinsDigest', 'inputProofDigest']) {
       expect(refuse(k, upper(rec(statement)[k]).replace('sha256:', 'SHA256:')), k).toBe('P13_RECORD_INVALID');
       expect(refuse(k, `sha256:${'A'.repeat(64)}`), k).toBe('P13_RECORD_INVALID');
       expect(refuse(k, `sha256:${'a'.repeat(63)}`), k).toBe('P13_RECORD_INVALID');
       expect(refuse(k, `keccak256:${'a'.repeat(64)}`), k).toBe('P13_RECORD_INVALID');
       expect(refuse(k, 7), k).toBe('P13_RECORD_INVALID');
+    }
+    // invoiceDigest is the P13 core form `keccak256:` + 64 lowercase hex (record.ts KECCAK_RE): sha256 is refused.
+    expect(rec(statement)['invoiceDigest']).toMatch(/^keccak256:[0-9a-f]{64}$/);
+    expect(decodePayerStatement({ ...clone(statement), invoiceDigest: kec('7') }).invoiceDigest).toBe(kec('7'));
+    for (const v of [sha('1'), `keccak256:${'A'.repeat(64)}`, `keccak256:${'a'.repeat(63)}`, `KECCAK256:${'a'.repeat(64)}`, `0x${'a'.repeat(64)}`, 7]) {
+      expect(refuse('invoiceDigest', v), String(v)).toBe('P13_RECORD_INVALID');
     }
     for (const k of ['router', 'token', 'announcer', 'feeRecipient', 'payer', 'stealth']) {
       expect(refuse(k, upper(rec(statement)[k])), k).toBe('P13_RECORD_INVALID');
@@ -749,7 +828,7 @@ describe('seller expectation', () => {
   const p = ct1Payment('seller-pays-1e6');
   const input = (): Parameters<typeof buildSellerExpectation>[0] => ({
     pins: ct1Pins(0),
-    invoiceDigest: sha('1'),
+    invoiceDigest: kec('1'),
     stealth: p.stealth,
     ephemeralPubKey: p.ephemeralPubKey,
     viewTag: p.viewTag,
@@ -767,7 +846,7 @@ describe('seller expectation', () => {
       router: pins.router,
       token: pins.token,
       announcer: pins.announcer,
-      invoiceDigest: sha('1'),
+      invoiceDigest: kec('1'),
       stealth: p.stealth,
       ephemeralPubKey: p.ephemeralPubKey,
       viewTag: p.viewTag,
@@ -783,7 +862,7 @@ describe('seller expectation', () => {
   it('digest changes with every input field and pin set', () => {
     const variants: Partial<ReturnType<typeof input>>[] = [
       { pins: ct1Pins(1) },
-      { invoiceDigest: sha('9') },
+      { invoiceDigest: kec('9') },
       { stealth: ct1Payment('second-payer').stealth },
       { ephemeralPubKey: `0x03${'11'.repeat(32)}` },
       { viewTag: '0xac' },
@@ -821,7 +900,9 @@ describe('seller expectation', () => {
     const refuse = (k: string, v: unknown): string => codeOf(() => decodeSellerExpectation({ ...src, [k]: v }));
     expect(refuse('schema', 'ghostpay.p13.seller-expectation/v2')).toBe('P13_RECORD_INVALID');
     expect(refuse('protocolId', 'ctm-cleartext')).toBe('P13_RECORD_INVALID');
-    for (const k of ['pinsDigest', 'invoiceDigest']) expect(refuse(k, `sha256:${'A'.repeat(64)}`), k).toBe('P13_RECORD_INVALID');
+    expect(refuse('pinsDigest', `sha256:${'A'.repeat(64)}`)).toBe('P13_RECORD_INVALID');
+    for (const v of [`keccak256:${'A'.repeat(64)}`, sha('1'), `0x${'1'.repeat(64)}`]) expect(refuse('invoiceDigest', v), String(v)).toBe('P13_RECORD_INVALID');
+    expect(decodeSellerExpectation({ ...src, invoiceDigest: kec('8') }).invoiceDigest).toBe(kec('8'));
     for (const k of ['router', 'token', 'announcer', 'stealth']) {
       expect(refuse(k, String(src[k]).toUpperCase().replace('0X', '0x')), k).toBe('P13_RECORD_INVALID');
       expect(refuse(k, addr(0)), k).toBe('P13_RECORD_INVALID');

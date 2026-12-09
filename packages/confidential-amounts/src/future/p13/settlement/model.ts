@@ -1,6 +1,6 @@
 /**
  * GP-P13-CV shared settlement-verification model: the types every settlement component exchanges.
- * Normative description: docs/future/modules/P13-confidential-amounts/SETTLEMENT-VERIFICATION.md (revision 2).
+ * Normative description: docs/future/modules/P13-confidential-amounts/SETTLEMENT-VERIFICATION.md (revision 3).
  * Dormant library code. Nothing here signs, submits, decrypts or contacts a network; settlement stays disabled by
  * `gate.ts`. Values that come from wallets, RPCs, SDKs or storage are untrusted until a checker returns.
  */
@@ -33,7 +33,7 @@ export const LIMITS = Object.freeze({
   logTopics: 4,
   logDataBytes: 4096,
   statementJsonBytes: 64 * 1024,
-  signers: 16,
+  signers: 32,
   decryptions: 2,
   /**
    * Chosen so the worst-case document (every entry a `bound` entry, the largest legal entry, with a 16-digit chain id,
@@ -134,6 +134,7 @@ export interface PayerSettlementStatementV1 {
   readonly assetDigest: Digest;
   readonly planDigest: Digest;
   readonly disclosureDigest: Digest;
+  /** The stored P13 plan/record `invoiceDigest`: `keccak256:` + 64 lowercase hex. `terms.ts` carries the same 32 bytes as `0x` + 64 hex. */
   readonly invoiceDigest: Digest;
   readonly recordId: string;
   readonly pinsDigest: Digest;
@@ -171,6 +172,7 @@ export interface SellerExpectationV1 {
   readonly router: LowerAddress;
   readonly token: LowerAddress;
   readonly announcer: LowerAddress;
+  /** The stored P13 plan/record `invoiceDigest`: `keccak256:` + 64 lowercase hex. `terms.ts` carries the same 32 bytes as `0x` + 64 hex. */
   readonly invoiceDigest: Digest;
   readonly stealth: LowerAddress;
   readonly ephemeralPubKey: string;

@@ -427,6 +427,14 @@ describe('R2-2: proofBytes is accepted only as a genuine Uint8Array (intrinsic l
       ownKeys: (t) => (traps++, Reflect.ownKeys(t)),
       getOwnPropertyDescriptor: (t, k) => (traps++, Reflect.getOwnPropertyDescriptor(t, k)),
       getPrototypeOf: (t) => (traps++, Reflect.getPrototypeOf(t)),
+      set: (t, k, v) => (traps++, Reflect.set(t, k, v)),
+      defineProperty: (t, k, d) => (traps++, Reflect.defineProperty(t, k, d)),
+      deleteProperty: (t, k) => (traps++, Reflect.deleteProperty(t, k)),
+      isExtensible: (t) => (traps++, Reflect.isExtensible(t)),
+      preventExtensions: (t) => (traps++, Reflect.preventExtensions(t)),
+      setPrototypeOf: (t, pr) => (traps++, Reflect.setPrototypeOf(t, pr)),
+      // `apply` and `construct` are the other two of the 13 traps; they only fire for a function target, and the
+      // target here is a Uint8Array (not callable), so they cannot apply and are not installed.
     });
     const sev = c.evidence('seller');
     (sev as { proofBytes?: unknown }).proofBytes = counting;

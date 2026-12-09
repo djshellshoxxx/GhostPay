@@ -1,9 +1,11 @@
 /**
- * GP-P13-CV reviewed pin set (spec section 3.3). The CT-1 manifest is read-only and lacks the router, announcer and fee
- * recipient, so pins are a separate reviewed input: decoded strictly here and bound into every statement by digest.
+ * GP-P13-CV reviewed pin set (spec section 3.3). The CT-1 manifest is read-only and lacks the router, token, announcer,
+ * fee recipient and signer sets, so pins are a separate reviewed input: decoded strictly here and bound into every
+ * statement by digest. Where the manifest holds a value (gateway chain id and input-verification contract, coprocessor
+ * as executor, ACL) the pin must equal it, case-insensitively.
  * Dormant library code; nothing here reads a chain.
  */
-import { BACKEND_CHAINS } from '../../../manifest.js';
+import { BACKEND_CHAINS, manifestForChain } from '../../../manifest.js';
 import { digestOf, type Digest } from '../asset.js';
 import { check } from '../errors.js';
 import { dataArray, intIn, matchString } from '../strict.js';
@@ -46,7 +48,7 @@ function decodeInputVerification(value: unknown, chainId: number): InputVerifica
     verifyingContract: nonzeroAddress(d['verifyingContract']),
   });
   const signers = dataArray(r['signers'], LIMITS.signers, BAD).map(nonzeroAddress);
-  check(signers.length >= 1 && new Set(signers).size === signers.length, BAD, 'signers must be 1..16 distinct addresses');
+  check(signers.length >= 1 && new Set(signers).size === signers.length, BAD, 'signers must be distinct addresses within the supported count');
   const threshold = intIn(r['threshold'], 1, signers.length, BAD);
   const s = ownRecord(r['source'], ['kind', 'blockNumber'], [], BAD);
   const kind = oneOf(s['kind'], SOURCE_KINDS);
@@ -63,7 +65,8 @@ function decodeInputVerification(value: unknown, chainId: number): InputVerifica
  * Strict decoder for the reviewed pin set. Returns a frozen deep copy.
  * @throws {P13Error} `P13_NETWORK_REFUSED` for a chain the CT-1 backend does not allow; `P13_MANIFEST_MISMATCH` for
  * anything malformed (unknown or missing keys, bad or zero addresses, any two pinned addresses equal, bad threshold,
- * mock-fixture provenance or input-verification source outside chain 31337).
+ * mock-fixture provenance or input-verification source outside chain 31337) and for an input-verification domain
+ * (chain id, verifying contract), executor or acl that differs from the CT-1 manifest entry of the same chain.
  */
 export function decodeSettlementPins(value: unknown): SettlementPinsV1 {
   const r = ownRecord(
@@ -87,6 +90,18 @@ export function decodeSettlementPins(value: unknown): SettlementPinsV1 {
   for (const optional of [executor, acl]) if (optional !== null) pinned.push(optional);
   if (inputVerification !== null) pinned.push(inputVerification.domain.verifyingContract, ...inputVerification.signers);
   check(new Set(pinned).size === pinned.length, BAD, 'pinned addresses must be distinct');
+  // The manifest is the enforced source for the values it holds: pins must agree with the entry of the same chain.
+  const manifest = manifestForChain(chainId);
+  const same = (a: string, b: string): boolean => a === b.toLowerCase();
+  check(
+    inputVerification === null ||
+      (inputVerification.domain.chainId === manifest.gatewayChainId &&
+        same(inputVerification.domain.verifyingContract, manifest.gateway.inputVerification)),
+    BAD,
+    'input verification domain differs from the manifest',
+  );
+  check(executor === null || same(executor, manifest.protocol.coprocessor), BAD, 'executor differs from the manifest');
+  check(acl === null || same(acl, manifest.protocol.acl), BAD, 'acl differs from the manifest');
   const provenance = oneOf(r['provenance'], PROVENANCES);
   // Mock-fixture pins describe a local fhEVM mock; they must never pass for a reviewed read of a public chain.
   check(provenance !== 'fhevm-mock-fixture' || chainId === MOCK_CHAIN_ID, BAD, 'mock fixture pins are only valid on the local test chain');
