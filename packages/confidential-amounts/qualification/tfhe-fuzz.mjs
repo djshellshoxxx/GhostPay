@@ -2,12 +2,15 @@
 // Seeded fuzz suite for P13 TFHE qualification infrastructure and real local TFHE WASM cryptography.
 // Targets: 100,000 lightweight malformed-input cases, 1,000 receipt corruption cases,
 // and 100 real pinned-TFHE cryptographic negative cases.
+import { randomUUID } from 'node:crypto';
 import * as nodeFs from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
+  acquireRunLock,
   assertSafeDir,
   readRegularJsonFile,
+  removeRegularFileIfExists,
   resolveSafeChild,
   writeBytesAtomic,
   writeJsonAtomic,
@@ -731,148 +734,170 @@ export async function executeFuzzCampaign({
     throw new QualificationError('INVALID_ARGS', '--max-crypto-per-run must be a safe integer >= 1');
   }
   const absOut = assertSafeDir(outDir);
-  const provenance = captureProvenance({ repoRoot, verifyWasm: true });
-  const ckptFile = resolveSafeChild(absOut, 'fuzz-checkpoint.json');
-  const t0 = performance.now();
+  const lock = acquireRunLock(absOut, { runId: `fuzz-${randomUUID()}`, recoverStale: true });
+  try {
+    const provenance = captureProvenance({ repoRoot, verifyWasm: true });
+    const ckptFile = resolveSafeChild(absOut, 'fuzz-checkpoint.json');
+    const t0 = performance.now();
 
-  let normSeed;
-  let lightweight;
-  let receiptCorruption;
-  let existingCrypto = null;
+    removeRegularFileIfExists(absOut, 'tfhe-fuzz.json');
+    removeRegularFileIfExists(absOut, 'tfhe-fuzz.md');
 
-  if (resume) {
-    if (!nodeFs.existsSync(ckptFile)) {
-      throw new QualificationError('CHECKPOINT_MISSING', 'no fuzz-checkpoint.json found to resume');
+    let normSeed;
+    let lightweight;
+    let receiptCorruption;
+    let existingCrypto = null;
+
+    if (resume) {
+      if (!nodeFs.existsSync(ckptFile)) {
+        throw new QualificationError('CHECKPOINT_MISSING', 'no fuzz-checkpoint.json found to resume');
+      }
+      const ckpt = readRegularJsonFile(ckptFile, { code: 'CHECKPOINT_CORRUPT' });
+      const requestedSeed = seed ? normalizeSeed(seed) : normalizeSeed(ckpt.seed);
+      if (ckpt.seed !== requestedSeed) {
+        throw new QualificationError('SEED_MISMATCH', `fuzz checkpoint seed ${ckpt.seed} differs from requested seed ${requestedSeed}`);
+      }
+      if (ckpt.gitCommit && ckpt.gitCommit !== provenance.gitCommit) {
+        throw new QualificationError('COMMIT_MISMATCH', `fuzz checkpoint commit ${ckpt.gitCommit} differs from current ${provenance.gitCommit}`);
+      }
+      if (ckpt.wasmSha256 && ckpt.wasmSha256 !== provenance.wasm.sha256) {
+        throw new QualificationError('WASM_HASH_MISMATCH', 'fuzz checkpoint WASM digest differs from pinned WASM');
+      }
+      if (ckpt.targetCryptoCount !== undefined && ckpt.targetCryptoCount !== cryptoN) {
+        throw new QualificationError(
+          'RESUME_PARAM_MISMATCH',
+          `fuzz checkpoint targetCryptoCount=${ckpt.targetCryptoCount} differs from requested ${cryptoN}`,
+        );
+      }
+      if (ckpt.lightweight?.executed !== undefined && ckpt.lightweight.executed !== lightN) {
+        throw new QualificationError(
+          'RESUME_PARAM_MISMATCH',
+          `fuzz checkpoint lightweight=${ckpt.lightweight.executed} differs from requested ${lightN}`,
+        );
+      }
+      if (ckpt.receiptCorruption?.executed !== undefined && ckpt.receiptCorruption.executed !== receiptN) {
+        throw new QualificationError(
+          'RESUME_PARAM_MISMATCH',
+          `fuzz checkpoint receiptCorruption=${ckpt.receiptCorruption.executed} differs from requested ${receiptN}`,
+        );
+      }
+      normSeed = ckpt.seed;
+      lightweight = ckpt.lightweight;
+      receiptCorruption = ckpt.receiptCorruption;
+      existingCrypto = ckpt.realCryptoNegatives ?? null;
+    } else {
+      normSeed = normalizeSeed(seed ?? generateSeed());
+      lightweight = runLightweightFuzz({ seed: normSeed, count: lightN, repoRoot });
+      writeJsonAtomic(absOut, 'fuzz-checkpoint.json', {
+        phase: 'lightweight',
+        seed: normSeed,
+        gitCommit: provenance.gitCommit,
+        wasmSha256: provenance.wasm.sha256,
+        targetCryptoCount: cryptoN,
+        lightweight,
+      });
+      receiptCorruption = runReceiptCorruptionFuzz({ seed: normSeed, count: receiptN, repoRoot });
+      writeJsonAtomic(absOut, 'fuzz-checkpoint.json', {
+        phase: 'receiptCorruption',
+        seed: normSeed,
+        gitCommit: provenance.gitCommit,
+        wasmSha256: provenance.wasm.sha256,
+        targetCryptoCount: cryptoN,
+        lightweight,
+        receiptCorruption,
+        realCryptoNegatives: {
+          executed: 0,
+          positiveControlCount: 4,
+          categories: {},
+          failures: [],
+        },
+      });
     }
-    const ckpt = readRegularJsonFile(ckptFile, { code: 'CHECKPOINT_CORRUPT' });
-    const requestedSeed = seed ? normalizeSeed(seed) : normalizeSeed(ckpt.seed);
-    if (ckpt.seed !== requestedSeed) {
-      throw new QualificationError('SEED_MISMATCH', `fuzz checkpoint seed ${ckpt.seed} differs from requested seed ${requestedSeed}`);
+
+    const startIndex = existingCrypto?.executed ?? 0;
+    const savePhase3Ckpt = (snap) => {
+      writeJsonAtomic(absOut, 'fuzz-checkpoint.json', {
+        phase: snap.executed < cryptoN ? 'realCryptoNegatives' : 'completed',
+        seed: normSeed,
+        gitCommit: provenance.gitCommit,
+        wasmSha256: provenance.wasm.sha256,
+        targetCryptoCount: cryptoN,
+        lightweight,
+        receiptCorruption,
+        realCryptoNegatives: snap,
+      });
+    };
+
+    const realCryptoNegatives =
+      startIndex < cryptoN
+        ? await cryptoExecutor({
+            seed: normSeed,
+            count: cryptoN,
+            outDir: absOut,
+            crsBits: 64,
+            repoRoot,
+            startIndex,
+            maxCases: maxCryptoPerRun,
+            existingState: existingCrypto,
+            onCase: savePhase3Ckpt,
+          })
+        : existingCrypto;
+
+    savePhase3Ckpt(realCryptoNegatives);
+
+    const durationMs = Number((performance.now() - t0).toFixed(1));
+    if (realCryptoNegatives.executed < cryptoN) {
+      removeRegularFileIfExists(absOut, 'tfhe-fuzz.json');
+      removeRegularFileIfExists(absOut, 'tfhe-fuzz.md');
+      return {
+        status: 'incomplete',
+        exitCode: 2,
+        seed: normSeed,
+        executed: realCryptoNegatives.executed,
+        target: cryptoN,
+        durationMs,
+      };
     }
-    if (ckpt.gitCommit && ckpt.gitCommit !== provenance.gitCommit) {
-      throw new QualificationError('COMMIT_MISMATCH', `fuzz checkpoint commit ${ckpt.gitCommit} differs from current ${provenance.gitCommit}`);
-    }
-    if (ckpt.wasmSha256 && ckpt.wasmSha256 !== provenance.wasm.sha256) {
-      throw new QualificationError('WASM_HASH_MISMATCH', 'fuzz checkpoint WASM digest differs from pinned WASM');
-    }
-    if (ckpt.targetCryptoCount !== undefined && ckpt.targetCryptoCount !== cryptoN) {
-      throw new QualificationError(
-        'RESUME_PARAM_MISMATCH',
-        `fuzz checkpoint targetCryptoCount=${ckpt.targetCryptoCount} differs from requested ${cryptoN}`,
-      );
-    }
-    normSeed = ckpt.seed;
-    lightweight = ckpt.lightweight;
-    receiptCorruption = ckpt.receiptCorruption;
-    existingCrypto = ckpt.realCryptoNegatives ?? null;
-  } else {
-    normSeed = normalizeSeed(seed ?? generateSeed());
-    lightweight = runLightweightFuzz({ seed: normSeed, count: lightN, repoRoot });
-    writeJsonAtomic(absOut, 'fuzz-checkpoint.json', {
-      phase: 'lightweight',
+
+    const totalFailures =
+      lightweight.failures.length + receiptCorruption.failures.length + realCryptoNegatives.failures.length;
+    const report = {
+      schema: 'ghostpay.p13.tfhe-fuzz-report/v1',
+      recordedAt: new Date().toISOString(),
+      durationMs,
       seed: normSeed,
-      gitCommit: provenance.gitCommit,
-      wasmSha256: provenance.wasm.sha256,
-      targetCryptoCount: cryptoN,
-      lightweight,
-    });
-    receiptCorruption = runReceiptCorruptionFuzz({ seed: normSeed, count: receiptN, repoRoot });
-    writeJsonAtomic(absOut, 'fuzz-checkpoint.json', {
-      phase: 'receiptCorruption',
-      seed: normSeed,
-      gitCommit: provenance.gitCommit,
-      wasmSha256: provenance.wasm.sha256,
-      targetCryptoCount: cryptoN,
-      lightweight,
-      receiptCorruption,
-      realCryptoNegatives: {
-        executed: 0,
-        positiveControlCount: 4,
-        categories: {},
-        failures: [],
+      status: totalFailures === 0 ? 'passed' : 'failed',
+      totalFailures,
+      provenance,
+      phases: {
+        lightweight,
+        receiptCorruption,
+        realCryptoNegatives,
       },
-    });
-  }
-
-  const startIndex = existingCrypto?.executed ?? 0;
-  const savePhase3Ckpt = (snap) => {
-    writeJsonAtomic(absOut, 'fuzz-checkpoint.json', {
-      phase: snap.executed < cryptoN ? 'realCryptoNegatives' : 'completed',
-      seed: normSeed,
-      gitCommit: provenance.gitCommit,
-      wasmSha256: provenance.wasm.sha256,
-      targetCryptoCount: cryptoN,
-      lightweight,
-      receiptCorruption,
-      realCryptoNegatives: snap,
-    });
-  };
-
-  const realCryptoNegatives =
-    startIndex < cryptoN
-      ? await cryptoExecutor({
-          seed: normSeed,
-          count: cryptoN,
-          outDir: absOut,
-          crsBits: 64,
-          repoRoot,
-          startIndex,
-          maxCases: maxCryptoPerRun,
-          existingState: existingCrypto,
-          onCase: savePhase3Ckpt,
-        })
-      : existingCrypto;
-
-  savePhase3Ckpt(realCryptoNegatives);
-
-  const durationMs = Number((performance.now() - t0).toFixed(1));
-  if (realCryptoNegatives.executed < cryptoN) {
+    };
+    writeJsonAtomic(absOut, 'tfhe-fuzz.json', report);
+    writeTextAtomic(absOut, 'tfhe-fuzz.md', formatFuzzMarkdown(report));
+    if (jsonOut) {
+      const p = resolve(jsonOut);
+      writeJsonAtomic(resolve(p, '..'), p.split('/').pop(), report);
+    }
+    if (mdOut) {
+      const p = resolve(mdOut);
+      writeTextAtomic(resolve(p, '..'), p.split('/').pop(), formatFuzzMarkdown(report));
+    }
     return {
-      status: 'incomplete',
-      exitCode: 2,
+      status: report.status,
+      exitCode: totalFailures === 0 ? 0 : 1,
       seed: normSeed,
       executed: realCryptoNegatives.executed,
       target: cryptoN,
+      totalFailures,
       durationMs,
+      report,
     };
+  } finally {
+    lock.release();
   }
-
-  const totalFailures =
-    lightweight.failures.length + receiptCorruption.failures.length + realCryptoNegatives.failures.length;
-  const report = {
-    schema: 'ghostpay.p13.tfhe-fuzz-report/v1',
-    recordedAt: new Date().toISOString(),
-    durationMs,
-    seed: normSeed,
-    status: totalFailures === 0 ? 'passed' : 'failed',
-    totalFailures,
-    provenance,
-    phases: {
-      lightweight,
-      receiptCorruption,
-      realCryptoNegatives,
-    },
-  };
-  writeJsonAtomic(absOut, 'tfhe-fuzz.json', report);
-  writeTextAtomic(absOut, 'tfhe-fuzz.md', formatFuzzMarkdown(report));
-  if (jsonOut) {
-    const p = resolve(jsonOut);
-    writeJsonAtomic(resolve(p, '..'), p.split('/').pop(), report);
-  }
-  if (mdOut) {
-    const p = resolve(mdOut);
-    writeTextAtomic(resolve(p, '..'), p.split('/').pop(), formatFuzzMarkdown(report));
-  }
-  return {
-    status: report.status,
-    exitCode: totalFailures === 0 ? 0 : 1,
-    seed: normSeed,
-    executed: realCryptoNegatives.executed,
-    target: cryptoN,
-    totalFailures,
-    durationMs,
-    report,
-  };
 }
 
 export function formatFuzzMarkdown(report) {

@@ -66,6 +66,23 @@ export function resolveSafeChild(dir, filename) {
   return target;
 }
 
+export function removeRegularFileIfExists(dir, filename) {
+  const absDir = resolve(dir);
+  if (!nodeFs.existsSync(absDir)) return;
+  const dirSt = nodeFs.lstatSync(absDir);
+  if (dirSt.isSymbolicLink() || !dirSt.isDirectory()) {
+    throw new QualificationError('INVALID_PATH', 'directory path must be a regular directory');
+  }
+  const target = resolveSafeChild(absDir, filename);
+  try {
+    nodeFs.unlinkSync(target);
+  } catch (err) {
+    if (err?.code !== 'ENOENT') {
+      throw mapFsError(err, `failed to remove ${filename}`);
+    }
+  }
+}
+
 function mapFsError(err, fallbackMsg) {
   if (err instanceof QualificationError) return err;
   if (err && err.code === 'ENOSPC') {

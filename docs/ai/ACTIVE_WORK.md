@@ -4,6 +4,10 @@ Worker: ChatGPT root `54b3fc6c8d12`, with independent SDK contract/source review
 Isolated branch `qual/p13-sdk-boundaries-20261208`, parent PR #888 head
 `be4eecd2b69f2761e1022413b6110f7fde125d4a`; refreshed main
 `71c839a071dd6d10291ed3cbeb7c11f7413599c1` has identical confidential-amounts runtime and lockfile.
+Parent refreshed before handoff to #888 `1717079d74ac65a78de663e2cc3e0134261f06bf`, including
+its owner's Graphify fixes and main `ed1f19d13cb45c31cc42dff7f79a1c326bfa1cb3`. Those changes
+are preserved; the completed earlier receipt at `d1c5ca0a521d8816ff7fc91267d354902f2aa7de`
+is retained separately from the clean-source qualification repeated after this parent merge.
 Own new `packages/confidential-amounts/qualification/sdk-boundaries/**`, narrow rejection cleanup in
 `qualification/tfhe-provenance.mjs` with additive regression tests, and
 `docs/handoffs/P13_SDK_BOUNDARIES_20261208.md` plus its evidence directory; this additive claim.
@@ -31,6 +35,18 @@ Owned paths: `packages/confidential-amounts/qualification/tfhe-*.mjs`, `packages
 additive item `P13-32` in `packages/confidential-amounts/DEVIATIONS.md`, new `docs/handoffs/P13_TFHE_QA_20261208.md`, this entry.
 Non-overlapping with open PRs `#882` (`IMPLEMENTATION.md`), `#866` (`ADR-P13-01-protocol.md`, `OWNER-DECISIONS.md`), `#869` (`HANDOFF.md`, `THIRD_PARTY.md`, `CLAUDE.md`), `#820` (`ci.yml`), `#843`/`#835`/`#864`, and PR `#380` external integration lease (gen 81). No edits to `packages/confidential-amounts/src/**`, contracts, or app code.
 Acceptance: recover and reconcile historical 2026-12-04 TFHE receipts without fabricating missing data; implement TDD-verified v2 schema, SHA-256 integrity, exact commit/lockfile/dep/WASM provenance binding, atomic checkpointing, lock-guarded resumability without duplicate round counting, bounded sanitized diagnostics, deterministic PRNG/seeds, multi-browser + offline CI runner, and machine/human summaries; execute functional, security, fuzz (100k malformed, 1k receipt corruption, 100 real crypto negatives), browser/runtime QA, and bounded resumable stress tests (50 interrupt/recovery, concurrency 1/2/4/8, 100 real rounds, sustained workload check); pass independent source review and package/CI gates; keep P13 dormant and settlement disabled; hand off verified PR without taking over integration lease or advancing GP sequence.
+
+# Payment-request file import boundary hardening — 2026-12-08
+
+Worker: Antigravity. Branch `fix/payment-request-file-import-hardening`;
+base `c421830afb2082118ca07a249b7d805ab302dc95`. Owned paths:
+`packages/invoice-schema/src/{requestFile.ts,requestFile.test.ts,requestFile.fuzz.test.ts}`,
+`apps/web/src/components/PaymentRequestFileInput.tsx` (imports, `choose` handler, and `i18n-use` comment only; JSX lines 155–166 untouched to stay disjoint from PR #841),
+`apps/web/src/components/PaymentRequestFileInput.{test,stress.test}.tsx`,
+`apps/web/src/views/Pay.requestFile.test.tsx`, `apps/web/e2e/payment-request-file.spec.ts`, and this entry.
+Overlap check: open PRs #871–#884 are disjoint; PR #841/#766 touches only JSX `<ControlTip>` wrappers in `PaymentRequestFileInput.tsx`; PR #850 touches `packages/invoice-schema/package.json`; PR #835 touches `text-hygiene.test.ts`. Integration lock `automation/ghostpay-integration-lock` (generation 81, `codex-ghostpay-f483cf413900`) is respected and never bypassed.
+Out of scope: C01, C06, FHE, ZK, scanner, vault, recovery, wallet authorization, settlement, `Pay.tsx`, `json.ts`, `envelope.ts`, `schema.ts`, locale JSON catalogs, `securityKeys.ts`, `DEVIATIONS.md`.
+Acceptance: failing regressions before fixes for confirmed boundary defects; 25,000-case seeded fuzz suite; 1,000-attempt bounded local stress suite; unit, integration, Chromium E2E QA (desktop full/lean, 375px mobile viewport, keyboard accessibility), independent security and correctness audits, unchanged coverage thresholds, typecheck, lint, i18n check, secret scan, and hosted CI.
 
 # P13 QA follow-ups (chromium override, wording guard, outage and reorg tests) — 2026-12-06
 
@@ -5834,3 +5850,18 @@ in `apps/web/src/lib/wallet.disclosure.test.ts`, and this claim.
 Acceptance: a cancelled connection dispatches no further provider reads after the
 chain switch or its first verification read. A live connection still verifies the
 switch and selected account. Test with a local mock provider.
+
+## Clipboard protection audit and gap fix (#286 item 2) — 2026-12-07
+
+Worker: Antigravity agent. Branch: `agent/clipboard-protection`. Worktree: `../ghostpay-clipboard`.
+Base: `c421830afb2082118ca07a249b7d805ab302dc95` (main). Feature already merged via #553, #668, #687; this task audits it and fixes confirmed gaps only.
+Owned paths: `apps/web/src/lib/clipboardPrivacy.ts` and its tests, `docs/agent-results/clipboard/`, this claim.
+Not touched: FHE #414, P12 receipts, P14 ZK, payment, recovery, contracts, stopped products.
+Acceptance: ordinary timed copies survive an unfocused/denied read at expiry by one user-activation retry, never clearing non-matching content; relevant unit, browser, lint, typecheck and build results recorded in `docs/agent-results/clipboard/`.
+
+## Scanner fuzz test local timeout — 2026-12-08
+
+Worker: Antigravity agent. Branch: `agent/scanner-fuzz-nocov`. Base: `3e4c0f77ed5d38ca5cb0a9a8969b6fc008ed2529` (main).
+Owned paths: `apps/web/src/lib/scannerCore.fuzz*.test.ts`, the matching note in `scripts/dev/README.md`, this claim.
+Not touched: product code, FHE #414, P12 receipts, P14 ZK, stopped products.
+Acceptance: the one-million-log fuzz runs only in the no-coverage pass (`vitest.nocov.config.ts`), uses a hex lookup table and a 360 s limit, and passes locally on 2 vCPUs; `scannerCore.ts` coverage thresholds stay met via `scannerCore.test.ts`.

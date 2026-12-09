@@ -4,12 +4,15 @@
 // - Worker-thread concurrency sweep (levels 1, 2, 4, 8 with bounded RSS guard)
 // Persists atomic checkpoints after every completed scenario/level.
 import { spawn, spawnSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import * as nodeFs from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
+  acquireRunLock,
   assertSafeDir,
   readRegularJsonFile,
+  removeRegularFileIfExists,
   resolveSafeChild,
   writeJsonAtomic,
   writeTextAtomic,
@@ -88,16 +91,21 @@ export async function runInterruptRecoveryBatch({
   }
   const normSeed = normalizeSeed(seed);
   const absOut = assertSafeDir(outDir);
-  const provenance = captureProvenance({ repoRoot, verifyWasm: true });
-  const ckptPath = resolveSafeChild(absOut, 'interrupt-recovery-checkpoint.json');
+  const lock = acquireRunLock(absOut, { runId: `stress-ir-${randomUUID()}`, recoverStale: true });
+  try {
+    const provenance = captureProvenance({ repoRoot, verifyWasm: true });
+    const ckptPath = resolveSafeChild(absOut, 'interrupt-recovery-checkpoint.json');
 
-  // Prepare deterministic child-process synthetic harness inside absOut
-  const harnessPath = resolveSafeChild(absOut, 'synthetic-harness.mjs');
-  const runnerUrl = new URL('./tfhe-runner.mjs', import.meta.url).href;
-  const provUrl = new URL('./tfhe-provenance.mjs', import.meta.url).href;
-  nodeFs.writeFileSync(
-    harnessPath,
-    `
+    removeRegularFileIfExists(absOut, 'interrupt-recovery-report.json');
+    removeRegularFileIfExists(absOut, 'interrupt-recovery-report.md');
+
+    // Prepare deterministic child-process synthetic harness inside absOut
+    const harnessPath = resolveSafeChild(absOut, 'synthetic-harness.mjs');
+    const runnerUrl = new URL('./tfhe-runner.mjs', import.meta.url).href;
+    const provUrl = new URL('./tfhe-provenance.mjs', import.meta.url).href;
+    nodeFs.writeFileSync(
+      harnessPath,
+      `
 import { parseRunnerArgs, runTfheQualification } from ${JSON.stringify(runnerUrl)};
 import { PINNED_WASM } from ${JSON.stringify(provUrl)};
 const opts = parseRunnerArgs(process.argv.slice(2));
@@ -119,37 +127,63 @@ const engineFactory = async () => ({
 const res = await runTfheQualification(opts, { repoRoot: ${JSON.stringify(repoRoot)}, engineFactory });
 process.exit(res.exitCode);
 `,
-  );
+    );
 
-  let scenarios = [];
-  if (resume) {
-    if (!nodeFs.existsSync(ckptPath)) {
-      throw new QualificationError('CHECKPOINT_MISSING', 'no interrupt-recovery-checkpoint.json found to resume');
+    let scenarios = [];
+    if (resume) {
+      if (!nodeFs.existsSync(ckptPath)) {
+        throw new QualificationError('CHECKPOINT_MISSING', 'no interrupt-recovery-checkpoint.json found to resume');
+      }
+      const ckpt = readRegularJsonFile(ckptPath, { code: 'CHECKPOINT_CORRUPT' });
+      if (ckpt.seed !== normSeed) {
+        throw new QualificationError('SEED_MISMATCH', `interrupt-recovery checkpoint seed ${ckpt.seed} differs from ${normSeed}`);
+      }
+      if (ckpt.gitCommit && ckpt.gitCommit !== provenance.gitCommit) {
+        throw new QualificationError('COMMIT_MISMATCH', `interrupt-recovery checkpoint commit ${ckpt.gitCommit} differs from ${provenance.gitCommit}`);
+      }
+      if (ckpt.syntheticCount !== syntheticCount || ckpt.realCryptoCount !== realCryptoCount) {
+        throw new QualificationError(
+          'RESUME_PARAM_MISMATCH',
+          `interrupt-recovery checkpoint counts (${ckpt.syntheticCount}/${ckpt.realCryptoCount}) differ from requested (${syntheticCount}/${realCryptoCount})`,
+        );
+      }
+      const rawScenarios = Array.isArray(ckpt.scenarios) ? [...ckpt.scenarios] : [];
+      const seenIndices = new Set();
+      for (const s of rawScenarios) {
+        if (!Number.isSafeInteger(s?.index) || s.index < 0 || s.index >= syntheticCount + realCryptoCount) {
+          throw new QualificationError('RESUME_PARAM_MISMATCH', `saved scenario index ${s?.index} out of bounds`);
+        }
+        if (seenIndices.has(s.index)) {
+          throw new QualificationError('DUPLICATE_RESULT', `duplicate scenario index ${s.index} in checkpoint`);
+        }
+        seenIndices.add(s.index);
+        const expectedKind = s.index < syntheticCount ? 'synthetic' : 'real-tfhe-wasm';
+        if (s.kind !== expectedKind) {
+          throw new QualificationError(
+            'RESUME_PARAM_MISMATCH',
+            `saved scenario #${s.index} has kind=${s.kind} incompatible with expected=${expectedKind}`,
+          );
+        }
+      }
+      scenarios = rawScenarios;
     }
-    const ckpt = readRegularJsonFile(ckptPath, { code: 'CHECKPOINT_CORRUPT' });
-    if (ckpt.seed !== normSeed) {
-      throw new Error(`interrupt-recovery checkpoint seed ${ckpt.seed} differs from ${normSeed}`);
-    }
-    if (ckpt.gitCommit && ckpt.gitCommit !== provenance.gitCommit) {
-      throw new Error(`interrupt-recovery checkpoint commit ${ckpt.gitCommit} differs from ${provenance.gitCommit}`);
-    }
-    scenarios = Array.isArray(ckpt.scenarios) ? [...ckpt.scenarios] : [];
-  }
 
-  const doneIndices = new Set(scenarios.map((s) => s.index));
-  const recordScenario = (entry) => {
-    scenarios.push(entry);
-    scenarios.sort((a, b) => a.index - b.index);
-    doneIndices.add(entry.index);
-    writeJsonAtomic(absOut, 'interrupt-recovery-checkpoint.json', {
-      schema: 'ghostpay.p13.tfhe-interrupt-recovery/v1',
-      seed: normSeed,
-      gitCommit: provenance.gitCommit,
-      completedCount: scenarios.length,
-      targetCount: syntheticCount + realCryptoCount,
-      scenarios,
-    });
-  };
+    const doneIndices = new Set(scenarios.map((s) => s.index));
+    const recordScenario = (entry) => {
+      scenarios.push(entry);
+      scenarios.sort((a, b) => a.index - b.index);
+      doneIndices.add(entry.index);
+      writeJsonAtomic(absOut, 'interrupt-recovery-checkpoint.json', {
+        schema: 'ghostpay.p13.tfhe-interrupt-recovery/v1',
+        seed: normSeed,
+        gitCommit: provenance.gitCommit,
+        syntheticCount,
+        realCryptoCount,
+        completedCount: scenarios.length,
+        targetCount: syntheticCount + realCryptoCount,
+        scenarios,
+      });
+    };
 
   let newThisRun = 0;
   for (let i = 0; i < syntheticCount; i += 1) {
@@ -378,49 +412,59 @@ process.exit(res.exitCode);
     }
   }
 
-  scenarios.sort((a, b) => a.index - b.index);
-  const targetCount = syntheticCount + realCryptoCount;
-  const isComplete = scenarios.length === targetCount;
-  const passedScenarios = scenarios.filter((s) => s.status === 'passed').length;
-  const failedScenarios = scenarios.length - passedScenarios;
+    scenarios.sort((a, b) => a.index - b.index);
+    const targetCount = syntheticCount + realCryptoCount;
+    const syntheticDone = scenarios.filter((s) => s.kind === 'synthetic').length;
+    const realDone = scenarios.filter((s) => s.kind === 'real-tfhe-wasm').length;
+    const isComplete =
+      scenarios.length === targetCount &&
+      syntheticDone === syntheticCount &&
+      realDone === realCryptoCount;
+    const passedScenarios = scenarios.filter((s) => s.status === 'passed').length;
+    const failedScenarios = scenarios.length - passedScenarios;
 
-  if (!isComplete) {
-    return {
+    if (!isComplete) {
+      removeRegularFileIfExists(absOut, 'interrupt-recovery-report.json');
+      removeRegularFileIfExists(absOut, 'interrupt-recovery-report.md');
+      return {
+        schema: 'ghostpay.p13.tfhe-interrupt-recovery/v1',
+        kind: 'interrupt-recovery',
+        recordedAt: new Date().toISOString(),
+        seed: normSeed,
+        provenance,
+        status: 'incomplete',
+        exitCode: 2,
+        totalScenarios: scenarios.length,
+        targetScenarios: targetCount,
+        syntheticCount,
+        realCryptoCount,
+        passedScenarios,
+        failedScenarios,
+        scenarios,
+      };
+    }
+
+    const report = {
       schema: 'ghostpay.p13.tfhe-interrupt-recovery/v1',
       kind: 'interrupt-recovery',
       recordedAt: new Date().toISOString(),
       seed: normSeed,
       provenance,
-      status: 'incomplete',
-      exitCode: 2,
+      status: failedScenarios === 0 ? 'passed' : 'failed',
+      exitCode: failedScenarios === 0 ? 0 : 1,
       totalScenarios: scenarios.length,
-      targetScenarios: targetCount,
       syntheticCount,
       realCryptoCount,
       passedScenarios,
       failedScenarios,
       scenarios,
     };
+    writeJsonAtomic(absOut, 'interrupt-recovery-report.json', report);
+    writeTextAtomic(absOut, 'interrupt-recovery-report.md', formatStressMarkdown(report));
+    return report;
+  } finally {
+    lock.release();
   }
-
-  const report = {
-    schema: 'ghostpay.p13.tfhe-interrupt-recovery/v1',
-    kind: 'interrupt-recovery',
-    recordedAt: new Date().toISOString(),
-    seed: normSeed,
-    provenance,
-    status: failedScenarios === 0 ? 'passed' : 'failed',
-    exitCode: failedScenarios === 0 ? 0 : 1,
-    totalScenarios: scenarios.length,
-    syntheticCount,
-    realCryptoCount,
-    passedScenarios,
-    failedScenarios,
-    scenarios,
-  };
-  writeJsonAtomic(absOut, 'interrupt-recovery-report.json', report);
-  writeTextAtomic(absOut, 'interrupt-recovery-report.md', formatStressMarkdown(report));
-  return report;
 }
 
 export async function runConcurrencyBatch({
@@ -445,23 +489,27 @@ export async function runConcurrencyBatch({
   }
   const normSeed = normalizeSeed(seed);
   const absOut = assertSafeDir(outDir);
-  const provenance = captureProvenance({ repoRoot, verifyWasm: true });
-  const ckptPath = resolveSafeChild(absOut, 'concurrency-checkpoint.json');
+  const lock = acquireRunLock(absOut, { runId: `stress-conc-${randomUUID()}`, recoverStale: true });
+  try {
+    removeRegularFileIfExists(absOut, 'concurrency-report.json');
+    removeRegularFileIfExists(absOut, 'concurrency-report.md');
+    const provenance = captureProvenance({ repoRoot, verifyWasm: true });
+    const ckptPath = resolveSafeChild(absOut, 'concurrency-checkpoint.json');
 
-  let results = [];
-  if (resume) {
-    if (!nodeFs.existsSync(ckptPath)) {
-      throw new QualificationError('CHECKPOINT_MISSING', 'no concurrency-checkpoint.json found to resume');
+    let results = [];
+    if (resume) {
+      if (!nodeFs.existsSync(ckptPath)) {
+        throw new QualificationError('CHECKPOINT_MISSING', 'no concurrency-checkpoint.json found to resume');
+      }
+      const ckpt = readRegularJsonFile(ckptPath, { code: 'CHECKPOINT_CORRUPT' });
+      if (ckpt.seed !== normSeed) {
+        throw new QualificationError('SEED_MISMATCH', `concurrency checkpoint seed ${ckpt.seed} differs from ${normSeed}`);
+      }
+      if (ckpt.gitCommit && ckpt.gitCommit !== provenance.gitCommit) {
+        throw new QualificationError('COMMIT_MISMATCH', `concurrency checkpoint commit ${ckpt.gitCommit} differs from ${provenance.gitCommit}`);
+      }
+      results = Array.isArray(ckpt.results) ? [...ckpt.results] : [];
     }
-    const ckpt = readRegularJsonFile(ckptPath, { code: 'CHECKPOINT_CORRUPT' });
-    if (ckpt.seed !== normSeed) {
-      throw new Error(`concurrency checkpoint seed ${ckpt.seed} differs from ${normSeed}`);
-    }
-    if (ckpt.gitCommit && ckpt.gitCommit !== provenance.gitCommit) {
-      throw new Error(`concurrency checkpoint commit ${ckpt.gitCommit} differs from ${provenance.gitCommit}`);
-    }
-    results = Array.isArray(ckpt.results) ? [...ckpt.results] : [];
-  }
 
   const doneLevels = new Set(results.map((r) => r.concurrency));
   const pendingLevels = levels.filter((lvl) => !doneLevels.has(lvl));
@@ -545,37 +593,42 @@ export async function runConcurrencyBatch({
     });
   }
 
-  results.sort((a, b) => levels.indexOf(a.concurrency) - levels.indexOf(b.concurrency));
-  const isComplete = levels.every((lvl) => results.some((r) => r.concurrency === lvl));
-  if (!isComplete) {
-    return {
+    results.sort((a, b) => levels.indexOf(a.concurrency) - levels.indexOf(b.concurrency));
+    const isComplete = levels.every((lvl) => results.some((r) => r.concurrency === lvl));
+    if (!isComplete) {
+      removeRegularFileIfExists(absOut, 'concurrency-report.json');
+      removeRegularFileIfExists(absOut, 'concurrency-report.md');
+      return {
+        schema: 'ghostpay.p13.tfhe-concurrency/v1',
+        kind: 'concurrency',
+        recordedAt: new Date().toISOString(),
+        seed: normSeed,
+        maxRssMB,
+        provenance,
+        status: 'incomplete',
+        exitCode: 2,
+        results,
+      };
+    }
+
+    const allPassed = results.every((r) => r.status === 'passed' && r.verified === true);
+    const report = {
       schema: 'ghostpay.p13.tfhe-concurrency/v1',
       kind: 'concurrency',
       recordedAt: new Date().toISOString(),
       seed: normSeed,
       maxRssMB,
       provenance,
-      status: 'incomplete',
-      exitCode: 2,
+      status: allPassed ? 'passed' : 'partial',
+      exitCode: allPassed ? 0 : 1,
       results,
     };
+    writeJsonAtomic(absOut, 'concurrency-report.json', report);
+    writeTextAtomic(absOut, 'concurrency-report.md', formatStressMarkdown(report));
+    return report;
+  } finally {
+    lock.release();
   }
-
-  const allPassed = results.every((r) => r.status === 'passed' && r.verified === true);
-  const report = {
-    schema: 'ghostpay.p13.tfhe-concurrency/v1',
-    kind: 'concurrency',
-    recordedAt: new Date().toISOString(),
-    seed: normSeed,
-    maxRssMB,
-    provenance,
-    status: allPassed ? 'passed' : 'partial',
-    exitCode: allPassed ? 0 : 1,
-    results,
-  };
-  writeJsonAtomic(absOut, 'concurrency-report.json', report);
-  writeTextAtomic(absOut, 'concurrency-report.md', formatStressMarkdown(report));
-  return report;
 }
 
 export function formatStressMarkdown(report) {

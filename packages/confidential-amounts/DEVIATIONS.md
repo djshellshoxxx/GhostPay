@@ -265,6 +265,8 @@ Spec: `docs/future/modules/P13-confidential-amounts/SPEC.md`; record: `.../IMPLE
   (requiring `paddedProof` in `REQUIRED_NEGATIVE_CHECKS_V2`, adding an exclusive `.recover` guard to close stale-lock TOCTOU
   races, rejecting vacuous zero/empty counts in fuzz/stress CLIs, pinning `@fhevm/sdk` integrity and rejecting conflicting
   `--require-clean`/`--allow-dirty`, latching `maxRssMB` stops, rethrowing `TypeError` in `refusedWithDiagnostic` + logging
-  validation failures, and rejecting proxies/non-enumerable keys/oversized checkpoints/non-executable browser binaries), all
-  resolved with Red-Green tests (`81/81` Node qualification tests). All 2026-12-08 runs used disposable keys and 64-bit local
-  CRS only; Tor Browser remains unqualified, 2-hour uninterrupted soak remains `partial`, and P13 settlement stays disabled (`P13_SETTLEMENT_DISABLED`).
+  validation failures, and rejecting proxies/non-enumerable keys/oversized checkpoints/non-executable browser binaries), and PR `#888`
+  Graphify P2 review fixes closed the remaining interrupt-recovery resume kind/count validation, concurrent fuzz/stress writer locking,
+  and incomplete-run stale report cleanup gaps, all resolved with Red-Green tests (`83/83` Node qualification tests). All 2026-12-08 runs
+  used disposable keys and 64-bit local CRS only; Tor Browser remains unqualified, 2-hour uninterrupted soak remains `partial`, and P13
+  settlement stays disabled (`P13_SETTLEMENT_DISABLED`).
