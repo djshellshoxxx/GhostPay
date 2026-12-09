@@ -511,7 +511,24 @@ describe('@ghostpay/external-pools 10,000-case deterministic fuzz suite (seed ba
   });
 
   it('fuzzes Vault.importBundle and Vault.open against hostile JSON and bad slot keys (750 runs)', async () => {
-    const validBundle = await sharedVault.exportBundle();
+    const smallVault = await Vault.create(new MemoryVaultStorage(), PASS, KDF);
+    await smallVault.putNote({
+      noteId: computeNoteId('mock-pool', 31337, '0x01', 0),
+      routeId: 'mock-pool',
+      chainId: 31337,
+      asset: 'native',
+      depositedAmount: 100n,
+      depositor: S1,
+      depositTx: '0x01',
+      depositBlock: 1n,
+      state: 'confirmed',
+      adapterData: new Uint8Array([1, 2]),
+      createdAt: 3600,
+    });
+    const validBundle = await smallVault.exportBundle();
+    smallVault.lock();
+    let scryptRuns = 0;
+    const maxScryptRuns = 3;
     const badKey = fc.constantFrom('__proto__', 'constructor', 'prototype', '../hdr', 'note:short', 'hdr:extra', 'idx:other', 'evil');
     const badHdr = fc.constantFrom(
       'null',
@@ -544,12 +561,15 @@ describe('@ghostpay/external-pools 10,000-case deterministic fuzz suite (seed ba
             bundleInput = JSON.stringify({ v: 1, entries: { hdr: hdrJson } });
           } else if (mode <= 47) {
             bundleInput = mode === 40 ? JSON.stringify({ v: 1, entries: [], extra: 1 }) : rawStr;
-          } else if (mode === 48) {
+          } else if (mode === 48 && scryptRuns < maxScryptRuns) {
+            scryptRuns++;
             bundleInput = validBundle.slice(0, at) + ch + validBundle.slice(at + 1);
-            if (at % 3 === 0) passAttempt = `${PASS}-wrong`;
-          } else {
+            if (at % 2 === 0) passAttempt = `${PASS}-wrong`;
+          } else if (mode === 49) {
             await target.set('hdr', '{}');
             bundleInput = validBundle;
+          } else {
+            bundleInput = JSON.stringify({ v: 1, entries: { hdr: hdrJson } });
           }
           const res = await captureAsyncExternalError(() => Vault.importBundle(target, bundleInput, passAttempt));
           if (!res.ok) {

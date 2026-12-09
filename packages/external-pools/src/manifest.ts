@@ -45,17 +45,21 @@ export interface PoolManifest {
 }
 
 function rec(v: unknown, what: string): Record<string, unknown> {
-  if (typeof v !== 'object' || v === null || Array.isArray(v)) fail('MANIFEST_INVALID', `${what} must be an object`);
-  const proto: unknown = Object.getPrototypeOf(v);
-  if (proto !== Object.prototype && proto !== null) fail('MANIFEST_INVALID', `${what} must be a plain object`);
+  if (typeof v !== 'object' || v === null) fail('MANIFEST_INVALID', `${what} must be an object`);
+  let isArr: boolean;
+  let proto: unknown;
   let descriptors: Record<string, PropertyDescriptor>;
   let ownKeys: (string | symbol)[];
   try {
-    descriptors = Object.getOwnPropertyDescriptors(v);
+    isArr = Array.isArray(v);
+    proto = isArr ? null : Object.getPrototypeOf(v);
+    descriptors = isArr ? {} : Object.getOwnPropertyDescriptors(v);
     ownKeys = Reflect.ownKeys(descriptors);
   } catch {
     return fail('MANIFEST_INVALID', `${what} cannot be inspected`);
   }
+  if (isArr) fail('MANIFEST_INVALID', `${what} must be an object`);
+  if (proto !== Object.prototype && proto !== null) fail('MANIFEST_INVALID', `${what} must be a plain object`);
   const out: Record<string, unknown> = {};
   for (const key of ownKeys) {
     if (typeof key !== 'string') fail('MANIFEST_INVALID', `${what} contains symbol key`);
@@ -70,18 +74,26 @@ function rec(v: unknown, what: string): Record<string, unknown> {
 }
 
 function denseArray(v: unknown, what: string): unknown[] {
-  if (!Array.isArray(v)) fail('MANIFEST_INVALID', `${what} must be an array`);
+  let isArr: boolean;
+  let len = 0;
   let descriptors: Record<string, PropertyDescriptor>;
+  let ownLen = 0;
   try {
-    descriptors = Object.getOwnPropertyDescriptors(v);
-    if (Reflect.ownKeys(descriptors).length !== v.length + 1) {
-      fail('MANIFEST_INVALID', `${what} has unexpected properties`);
+    isArr = Array.isArray(v);
+    if (isArr) {
+      len = (v as unknown[]).length;
+      descriptors = Object.getOwnPropertyDescriptors(v);
+      ownLen = Reflect.ownKeys(descriptors).length;
+    } else {
+      descriptors = {};
     }
   } catch {
     return fail('MANIFEST_INVALID', `${what} cannot be inspected`);
   }
+  if (!isArr) fail('MANIFEST_INVALID', `${what} must be an array`);
+  if (ownLen !== len + 1) fail('MANIFEST_INVALID', `${what} has unexpected properties`);
   const out: unknown[] = [];
-  for (let i = 0; i < v.length; i++) {
+  for (let i = 0; i < len; i++) {
     const k = String(i);
     const desc = descriptors[k];
     if (desc === undefined || !Object.hasOwn(desc, 'value')) fail('MANIFEST_INVALID', `${what} must be dense`);

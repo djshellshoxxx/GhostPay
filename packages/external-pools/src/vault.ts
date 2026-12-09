@@ -268,16 +268,30 @@ function parseStrictVaultJson(text: string): unknown {
 }
 
 function isPlainRecord(v: unknown): v is Record<string, unknown> {
-  if (typeof v !== 'object' || v === null || Array.isArray(v)) return false;
-  const proto: unknown = Object.getPrototypeOf(v);
-  return proto === Object.prototype || proto === null;
+  try {
+    if (typeof v !== 'object' || v === null || Array.isArray(v)) return false;
+    const proto: unknown = Object.getPrototypeOf(v);
+    return proto === Object.prototype || proto === null;
+  } catch {
+    return false;
+  }
 }
 
 function enc(v: unknown, depth = 0, seen = new Set<object>()): unknown {
   if (depth > MAX_JSON_DEPTH) fail('INVALID_INPUT', 'vault payload exceeds depth limit');
   if (typeof v === 'bigint') return { $b: v.toString() };
-  if (v instanceof Uint8Array) return { $u: bytesToHex(v) };
-  if (SecretBox.isSecretBox(v)) fail('INVALID_INPUT', 'cannot store SecretBox in vault JSON');
+  let isBytes: boolean;
+  let isSecret: boolean;
+  let isArr: boolean;
+  try {
+    isBytes = v instanceof Uint8Array;
+    isSecret = SecretBox.isSecretBox(v);
+    isArr = Array.isArray(v);
+  } catch {
+    return fail('INVALID_INPUT', 'uninspectable value in vault payload');
+  }
+  if (isSecret) fail('INVALID_INPUT', 'cannot store SecretBox in vault JSON');
+  if (isBytes) return { $u: bytesToHex(v as Uint8Array) };
   if (typeof v === 'number') {
     if (!Number.isSafeInteger(v) || Object.is(v, -0) || v < 0) fail('INVALID_INPUT', 'invalid number in vault payload');
     return v;
@@ -287,21 +301,31 @@ function enc(v: unknown, depth = 0, seen = new Set<object>()): unknown {
     return v;
   }
   if (typeof v === 'boolean' || v === null) return v;
-  if (Array.isArray(v)) {
-    if (seen.has(v)) fail('INVALID_INPUT', 'cyclic array in vault payload');
-    seen.add(v);
+  if (isArr) {
+    const arrObj = v as unknown[];
+    if (seen.has(arrObj)) fail('INVALID_INPUT', 'cyclic array in vault payload');
+    seen.add(arrObj);
     try {
-      const descriptors = Object.getOwnPropertyDescriptors(v);
-      if (Reflect.ownKeys(descriptors).length !== v.length + 1) fail('INVALID_INPUT', 'array has unexpected properties');
+      let descriptors: Record<string, PropertyDescriptor>;
+      let arrLen = 0;
+      let ownLen = 0;
+      try {
+        descriptors = Object.getOwnPropertyDescriptors(arrObj);
+        arrLen = arrObj.length;
+        ownLen = Reflect.ownKeys(descriptors).length;
+      } catch {
+        return fail('INVALID_INPUT', 'uninspectable array in vault payload');
+      }
+      if (ownLen !== arrLen + 1) fail('INVALID_INPUT', 'array has unexpected properties');
       const out: unknown[] = [];
-      for (let i = 0; i < v.length; i++) {
+      for (let i = 0; i < arrLen; i++) {
         const d = descriptors[String(i)];
         if (d === undefined || !Object.hasOwn(d, 'value')) fail('INVALID_INPUT', 'sparse or accessor array in vault payload');
         out.push(enc(d.value, depth + 1, seen));
       }
       return out;
     } finally {
-      seen.delete(v);
+      seen.delete(arrObj);
     }
   }
   if (typeof v === 'object') {
@@ -309,7 +333,12 @@ function enc(v: unknown, depth = 0, seen = new Set<object>()): unknown {
     if (seen.has(v)) fail('INVALID_INPUT', 'cyclic object in vault payload');
     seen.add(v);
     try {
-      const descriptors = Object.getOwnPropertyDescriptors(v);
+      let descriptors: Record<string, PropertyDescriptor>;
+      try {
+        descriptors = Object.getOwnPropertyDescriptors(v);
+      } catch {
+        return fail('INVALID_INPUT', 'uninspectable object in vault payload');
+      }
       const out: Record<string, unknown> = {};
       for (const k of Reflect.ownKeys(descriptors)) {
         if (typeof k !== 'string' || FORBIDDEN_KEYS.has(k)) fail('INVALID_INPUT', 'forbidden key in vault payload');
@@ -352,44 +381,67 @@ function isAddr(v: unknown): v is Address {
 
 function parseNote(v: unknown, errCode: ExternalPoolErrorCode = 'VAULT_CORRUPT'): PoolNote {
   const bad = (): never => fail(errCode, 'stored note has an invalid shape');
-  if (!isPlainRecord(v)) return bad();
-  for (const k of Object.keys(v)) {
-    if (!NOTE_KEYS.has(k)) return bad();
+  let descriptors: Record<string, PropertyDescriptor>;
+  try {
+    if (typeof v !== 'object' || v === null || Array.isArray(v)) return bad();
+    const proto: unknown = Object.getPrototypeOf(v);
+    if (proto !== Object.prototype && proto !== null) return bad();
+    descriptors = Object.getOwnPropertyDescriptors(v);
+  } catch {
+    return bad();
   }
-  const o = v;
-  const asset = o['asset'];
-  const chainId = o['chainId'];
-  const depositedAmount = o['depositedAmount'];
-  const depositTx = o['depositTx'];
-  const depositBlock = o['depositBlock'];
-  const createdAt = o['createdAt'];
-  const adapterData = o['adapterData'];
+  const snap = new Map<string, unknown>();
+  for (const key of Reflect.ownKeys(descriptors)) {
+    if (typeof key !== 'string' || FORBIDDEN_KEYS.has(key) || !NOTE_KEYS.has(key)) return bad();
+    const desc = descriptors[key];
+    if (desc === undefined || !desc.enumerable || !Object.hasOwn(desc, 'value')) return bad();
+    snap.set(key, desc.value);
+  }
+  if (snap.size !== NOTE_KEYS.size) return bad();
+
+  const noteId = snap.get('noteId');
+  const routeId = snap.get('routeId');
+  const chainId = snap.get('chainId');
+  const asset = snap.get('asset');
+  const depositedAmount = snap.get('depositedAmount');
+  const depositor = snap.get('depositor');
+  const depositTx = snap.get('depositTx');
+  const depositBlock = snap.get('depositBlock');
+  const state = snap.get('state');
+  const adapterData = snap.get('adapterData');
+  const createdAt = snap.get('createdAt');
   if (
-    typeof o['noteId'] !== 'string' || o['noteId'].length === 0 ||
-    typeof o['routeId'] !== 'string' || !ROUTES.includes(o['routeId'] as ExitRouteId) ||
+    typeof noteId !== 'string' || noteId.length === 0 ||
+    typeof routeId !== 'string' || !ROUTES.includes(routeId as ExitRouteId) ||
     typeof chainId !== 'number' || !isChainAllowed(chainId) ||
     !(asset === 'native' || isAddr(asset)) ||
     typeof depositedAmount !== 'bigint' || depositedAmount < 0n || depositedAmount > MAX_UINT256 ||
-    !isAddr(o['depositor']) ||
+    !isAddr(depositor) ||
     typeof depositTx !== 'string' || !/^0x[0-9a-fA-F]+$/.test(depositTx) ||
     typeof depositBlock !== 'bigint' || depositBlock < 0n || depositBlock > MAX_UINT256 ||
-    typeof o['state'] !== 'string' || !NOTE_STATES.includes(o['state'] as NoteState) ||
+    typeof state !== 'string' || !NOTE_STATES.includes(state as NoteState) ||
     !(adapterData instanceof Uint8Array) ||
     typeof createdAt !== 'number' || !Number.isSafeInteger(createdAt) || Object.is(createdAt, -0) || createdAt < 0
   ) {
     return bad();
   }
+  let copiedData: Uint8Array;
+  try {
+    copiedData = new Uint8Array(adapterData);
+  } catch {
+    return bad();
+  }
   return {
-    noteId: o['noteId'],
-    routeId: o['routeId'] as ExitRouteId,
+    noteId,
+    routeId: routeId as ExitRouteId,
     chainId,
     asset,
     depositedAmount,
-    depositor: o['depositor'],
+    depositor,
     depositTx: depositTx as `0x${string}`,
     depositBlock,
-    state: o['state'] as NoteState,
-    adapterData: new Uint8Array(adapterData),
+    state: state as NoteState,
+    adapterData: copiedData,
     createdAt,
   };
 }
@@ -574,6 +626,7 @@ export class Vault {
   }
 
   private async putJson(slotKey: string, logicalKey: string, value: unknown): Promise<void> {
+    if (!this.unlocked) fail('VAULT_LOCKED', 'vault is locked');
     const plain = utf8ToBytes(JSON.stringify(enc(value)));
     try {
       await this.storage.set(slotKey, JSON.stringify(await this.seal(logicalKey, plain)));
@@ -583,6 +636,7 @@ export class Vault {
   }
 
   private async getJson(slotKey: string, logicalKey: string): Promise<unknown> {
+    if (!this.unlocked) fail('VAULT_LOCKED', 'vault is locked');
     const text = await this.storage.get(slotKey);
     if (text === undefined) return undefined;
     if (typeof text !== 'string') return fail('VAULT_CORRUPT', 'record is not a string');
@@ -634,9 +688,10 @@ export class Vault {
    * earlier lifecycle state (`lost-sync` may always be set unless the note is already terminal).
    *
    * @param note Note.
-   * @throws ExternalPoolError INVALID_INPUT on malformed note; NOTE_STATE on regression or terminal change.
+   * @throws ExternalPoolError VAULT_LOCKED when locked; INVALID_INPUT on malformed note; NOTE_STATE on regression or terminal change.
    */
   public async putNote(note: PoolNote): Promise<void> {
+    if (!this.unlocked) fail('VAULT_LOCKED', 'vault is locked');
     const valid = parseNote(note, 'INVALID_INPUT');
     const n: PoolNote = { ...valid, createdAt: roundToHour(valid.createdAt) };
     const old = await this.getNote(n.noteId);
@@ -655,9 +710,10 @@ export class Vault {
   /**
    * @param noteId Note id.
    * @returns The note or `undefined`.
-   * @throws ExternalPoolError VAULT_CORRUPT on tampering; INVALID_INPUT on empty/non-string id.
+   * @throws ExternalPoolError VAULT_LOCKED when locked; VAULT_CORRUPT on tampering; INVALID_INPUT on empty/non-string id.
    */
   public async getNote(noteId: string): Promise<PoolNote | undefined> {
+    if (!this.unlocked) fail('VAULT_LOCKED', 'vault is locked');
     if (typeof noteId !== 'string' || noteId.length === 0) fail('INVALID_INPUT', 'noteId must be a non-empty string');
     const v = await this.getJson(slot('note', noteId), `note:${noteId}`);
     return v === undefined ? undefined : parseNote(v, 'VAULT_CORRUPT');
@@ -665,6 +721,7 @@ export class Vault {
 
   /** @returns Every note, ordered by deposit block then id. */
   public async listNotes(): Promise<PoolNote[]> {
+    if (!this.unlocked) fail('VAULT_LOCKED', 'vault is locked');
     const out: PoolNote[] = [];
     for (const id of await this.readIndex('notes')) {
       const n = await this.getNote(id);
@@ -680,9 +737,10 @@ export class Vault {
    *
    * @param noteId Note id.
    * @param state New state.
-   * @throws ExternalPoolError NOTE_NOT_FOUND; NOTE_STATE when the note is already terminal or the move goes backwards.
+   * @throws ExternalPoolError VAULT_LOCKED when locked; NOTE_NOT_FOUND; NOTE_STATE when the note is already terminal or the move goes backwards.
    */
   public async setState(noteId: string, state: NoteState): Promise<PoolNote> {
+    if (!this.unlocked) fail('VAULT_LOCKED', 'vault is locked');
     if (typeof state !== 'string' || !NOTE_STATES.includes(state)) fail('INVALID_INPUT', 'invalid note state');
     const n = await this.getNote(noteId);
     if (n === undefined) return fail('NOTE_NOT_FOUND', 'unknown note');
@@ -701,6 +759,7 @@ export class Vault {
    * @param ref Non-secret derivation reference.
    */
   public async registerSigner(depositor: Address, ref: string): Promise<void> {
+    if (!this.unlocked) fail('VAULT_LOCKED', 'vault is locked');
     if (!isAddr(depositor) || typeof ref !== 'string') fail('INVALID_INPUT', 'invalid signer reference arguments');
     await this.putJson(slot('signer', depositor), `signer:${depositor.toLowerCase()}`, { depositor, ref });
     await this.addToIndex('signers', depositor.toLowerCase());
@@ -711,6 +770,7 @@ export class Vault {
    * @returns The stored reference or `undefined`.
    */
   public async getSignerRef(depositor: Address): Promise<string | undefined> {
+    if (!this.unlocked) fail('VAULT_LOCKED', 'vault is locked');
     if (!isAddr(depositor)) fail('INVALID_INPUT', 'invalid depositor address');
     const v = (await this.getJson(slot('signer', depositor), `signer:${depositor.toLowerCase()}`)) as { ref?: unknown } | undefined;
     return typeof v?.ref === 'string' ? v.ref : undefined;
@@ -720,10 +780,11 @@ export class Vault {
    * Forgets a signer reference ("rotate and forget" hygiene).
    *
    * @param depositor S1.
-   * @throws ExternalPoolError KEY_REQUIRED_FOR_NOTE while any note of this depositor is not `exited` or `ragequit`.
+   * @throws ExternalPoolError VAULT_LOCKED when locked; KEY_REQUIRED_FOR_NOTE while any note of this depositor is not `exited` or `ragequit`.
    * @security Privacy Pools can only `ragequit` from the depositor address, so losing S1 would strand the funds.
    */
   public async purgeSigner(depositor: Address): Promise<void> {
+    if (!this.unlocked) fail('VAULT_LOCKED', 'vault is locked');
     if (!isAddr(depositor)) fail('INVALID_INPUT', 'invalid depositor address');
     const live = (await this.listNotes()).some((n) => n.depositor.toLowerCase() === depositor.toLowerCase() && !TERMINAL.includes(n.state));
     if (live) return fail('KEY_REQUIRED_FOR_NOTE', 'a live pool note still needs this one-time address key');
@@ -771,6 +832,7 @@ export class Vault {
    * @param data Bytes needed to rebuild proof inputs offline (tree leaves, association set).
    */
   public async putCache(noteId: string, data: Uint8Array): Promise<void> {
+    if (!this.unlocked) fail('VAULT_LOCKED', 'vault is locked');
     if (typeof noteId !== 'string' || noteId.length === 0 || !(data instanceof Uint8Array)) {
       fail('INVALID_INPUT', 'invalid cache payload');
     }
@@ -782,6 +844,7 @@ export class Vault {
    * @returns Cached bytes or `undefined`.
    */
   public async getCache(noteId: string): Promise<Uint8Array | undefined> {
+    if (!this.unlocked) fail('VAULT_LOCKED', 'vault is locked');
     if (typeof noteId !== 'string' || noteId.length === 0) fail('INVALID_INPUT', 'invalid cache noteId');
     const v = (await this.getJson(slot('cache', noteId), `cache:${noteId}`)) as { data?: unknown } | undefined;
     return v?.data instanceof Uint8Array ? v.data : undefined;

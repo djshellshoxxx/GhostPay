@@ -64,9 +64,35 @@ export function createViemChainReader(clientFor: (chainId: number) => ViemLike):
       if (typeof f.fromBlock !== 'bigint' || f.fromBlock < 0n || typeof f.toBlock !== 'bigint' || f.toBlock < f.fromBlock) {
         fail('INVALID_INPUT', 'invalid getLogs block range');
       }
+      let normalizedTopics: (Hex | null)[] | undefined;
+      if (f.topics !== undefined) {
+        const topicsUnknown: unknown = f.topics;
+        let isTopicsArr: boolean;
+        let topicsLen = 0;
+        try {
+          isTopicsArr = Array.isArray(topicsUnknown);
+          if (isTopicsArr) topicsLen = (topicsUnknown as unknown[]).length;
+        } catch {
+          isTopicsArr = false;
+        }
+        if (!isTopicsArr) fail('INVALID_INPUT', 'getLogs topics must be an array');
+        normalizedTopics = [];
+        for (let t = 0; t < topicsLen; t++) {
+          if (!Object.hasOwn(topicsUnknown as unknown[], t)) fail('INVALID_INPUT', 'getLogs topics must be dense');
+          const topic: unknown = (topicsUnknown as unknown[])[t];
+          if (topic === null) {
+            normalizedTopics.push(null);
+          } else {
+            if (typeof topic !== 'string' || !HEX_QTY.test(topic)) {
+              fail('INVALID_INPUT', 'getLogs topic must be hex or null');
+            }
+            normalizedTopics.push(topic as Hex);
+          }
+        }
+      }
       const raw = await client.request({
         method: 'eth_getLogs',
-        params: [{ address: f.address, ...(f.topics === undefined ? {} : { topics: [...f.topics] }), fromBlock: `0x${f.fromBlock.toString(16)}`, toBlock: `0x${f.toBlock.toString(16)}` }],
+        params: [{ address: f.address, ...(normalizedTopics === undefined ? {} : { topics: normalizedTopics }), fromBlock: `0x${f.fromBlock.toString(16)}`, toBlock: `0x${f.toBlock.toString(16)}` }],
       });
       const rawArr: unknown = raw;
       if (!Array.isArray(rawArr)) fail('STATE_UNAVAILABLE', 'invalid getLogs response from RPC');

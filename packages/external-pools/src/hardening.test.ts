@@ -15,7 +15,7 @@ import { recoverNotes } from './recovery.js';
 import { AdapterRegistry } from './registry.js';
 import { D1, D2, S1, fakeChainReader, makeRequest, makeSeed, makeSigner } from './testkit.js';
 import { adviseExit } from './timing.js';
-import type { EntryQuote, ExternalPoolAdapter, PoolNote, PreparedTx } from './types.js';
+import type { EntryQuote, ExternalPoolAdapter, NoteState, PoolNote, PreparedTx } from './types.js';
 import { MemoryVaultStorage, Vault, computeNoteId, roundToHour } from './vault.js';
 import { createViemChainReader, type ViemLike } from './viem-reader.js';
 
@@ -187,6 +187,12 @@ describe('hardening regressions (TDD)', () => {
         },
       );
       expect(codeOfSync(() => parseManifest(ownKeysTrap))).toBe('MANIFEST_INVALID');
+      const { proxy: revokedObj, revoke: revokeObj } = Proxy.revocable({}, {});
+      revokeObj();
+      expect(codeOfSync(() => parseManifest(revokedObj))).toBe('MANIFEST_INVALID');
+      const { proxy: revokedArr, revoke: revokeArr } = Proxy.revocable([], {});
+      revokeArr();
+      expect(codeOfSync(() => parseManifest({ schema: 1, retrieved: '2026-10-21', entries: revokedArr }))).toBe('MANIFEST_INVALID');
     });
 
     it('assertSameAddress rejects non-strings and malformed non-address pairs with MANIFEST_MISMATCH', () => {
@@ -406,6 +412,120 @@ describe('hardening regressions (TDD)', () => {
       expect(codeOfSync(() => v3.assertDepositAllowed('mock-pool:31337'))).toBe('SCOPE_INCOMPLETE');
     });
 
+    it('Vault rejects locked calls to purgeSigner, getNote, listNotes, setState, getSignerRef, getCache, and writes with zero storage touches', async () => {
+      const backing = new MemoryVaultStorage();
+      let ops = 0;
+      const spiedStorage = {
+        get: (k: string): Promise<string | undefined> => {
+          ops++;
+          return backing.get(k);
+        },
+        set: (k: string, val: string): Promise<void> => {
+          ops++;
+          return backing.set(k, val);
+        },
+        delete: (k: string): Promise<void> => {
+          ops++;
+          return backing.delete(k);
+        },
+        keys: (): Promise<string[]> => {
+          ops++;
+          return backing.keys();
+        },
+      };
+      const v = await Vault.create(spiedStorage, PASS, KDF);
+      const priv = v as unknown as { getJson(slotKey: string, logicalKey: string): Promise<unknown> };
+      await v.registerSigner(S1, 'idx-0');
+      const noteId = computeNoteId('mock-pool', 31337, '0x01', 0);
+      await v.putCache(noteId, new Uint8Array([1, 2, 3]));
+      const sampleNote: PoolNote = {
+        noteId,
+        routeId: 'mock-pool',
+        chainId: 31337,
+        asset: 'native',
+        depositedAmount: 100n,
+        depositor: S1,
+        depositTx: '0x01',
+        depositBlock: 1n,
+        state: 'pending',
+        adapterData: new Uint8Array([1]),
+        createdAt: 3600,
+      };
+      v.lock();
+      ops = 0;
+
+      expect(await codeOfAsync(() => v.purgeSigner(S1))).toBe('VAULT_LOCKED');
+      expect(await codeOfAsync(() => v.getNote(noteId))).toBe('VAULT_LOCKED');
+      expect(await codeOfAsync(() => v.listNotes())).toBe('VAULT_LOCKED');
+      expect(await codeOfAsync(() => v.setState(noteId, 'confirmed'))).toBe('VAULT_LOCKED');
+      expect(await codeOfAsync(() => v.getSignerRef(S1))).toBe('VAULT_LOCKED');
+      expect(await codeOfAsync(() => v.getCache(noteId))).toBe('VAULT_LOCKED');
+      expect(await codeOfAsync(() => v.putNote(sampleNote))).toBe('VAULT_LOCKED');
+      expect(await codeOfAsync(() => v.registerSigner(S1, 'idx-1'))).toBe('VAULT_LOCKED');
+      expect(await codeOfAsync(() => v.putCache(noteId, new Uint8Array([9])))).toBe('VAULT_LOCKED');
+      expect(await codeOfAsync(() => priv.getJson('scopes', 'scopes'))).toBe('VAULT_LOCKED');
+      expect(ops).toBe(0);
+
+      const reopened = await Vault.open(backing, PASS);
+      expect(await reopened.getSignerRef(S1)).toBe('idx-0');
+      expect(await reopened.getCache(noteId)).toEqual(new Uint8Array([1, 2, 3]));
+      reopened.lock();
+    });
+
+    it('parseNote uses single-read descriptor snapshot and rejects stateful/throwing getters and revoked proxies', async () => {
+      const v = await Vault.create(new MemoryVaultStorage(), PASS, KDF);
+      const priv = v as unknown as { putJson(slotKey: string, logicalKey: string, value: unknown): Promise<void> };
+      const base: PoolNote = {
+        noteId: computeNoteId('mock-pool', 31337, '0x02', 0),
+        routeId: 'mock-pool',
+        chainId: 31337,
+        asset: 'native',
+        depositedAmount: 100n,
+        depositor: S1,
+        depositTx: '0x02',
+        depositBlock: 1n,
+        state: 'pending',
+        adapterData: new Uint8Array([1]),
+        createdAt: 3600,
+      };
+
+      let reads = 0;
+      const statefulGetterNote = { ...base };
+      Object.defineProperty(statefulGetterNote, 'state', {
+        enumerable: true,
+        get(): NoteState {
+          reads++;
+          return reads === 1 ? 'pending' : 'exited';
+        },
+      });
+      expect(await codeOfAsync(() => v.putNote(statefulGetterNote))).toBe('INVALID_INPUT');
+      expect(reads).toBe(0);
+
+      const throwingGetterNote = { ...base };
+      Object.defineProperty(throwingGetterNote, 'depositor', {
+        enumerable: true,
+        get(): Address {
+          throw new Error('getter trap');
+        },
+      });
+      expect(await codeOfAsync(() => v.putNote(throwingGetterNote))).toBe('INVALID_INPUT');
+
+      const descTrapProxy = new Proxy(base, {
+        getOwnPropertyDescriptor(): PropertyDescriptor | undefined {
+          throw new Error('descriptor trap');
+        },
+      });
+      expect(await codeOfAsync(() => v.putNote(descTrapProxy))).toBe('INVALID_INPUT');
+
+      const { proxy: revokedObj, revoke: revokeObj } = Proxy.revocable({}, {});
+      revokeObj();
+      const { proxy: revokedArr, revoke: revokeArr } = Proxy.revocable([], {});
+      revokeArr();
+      expect(await codeOfAsync(() => priv.putJson('scopes', 'scopes', revokedObj))).toBe('INVALID_INPUT');
+      expect(await codeOfAsync(() => priv.putJson('scopes', 'scopes', revokedArr))).toBe('INVALID_INPUT');
+      v.lock();
+    });
+
     it('Vault.init fails closed with VAULT_CORRUPT on malformed scopes entries and strict JSON exercises escapes/surrogates', async () => {
       const s = new MemoryVaultStorage();
       const v = await Vault.create(s, PASS, KDF);
@@ -574,6 +694,7 @@ describe('hardening regressions (TDD)', () => {
             ]);
           }
           if (mode === 3) return Promise.resolve(null as never);
+          if (mode === 6) return Promise.resolve([]);
           return Promise.resolve([null as never]);
         },
       };
@@ -588,6 +709,14 @@ describe('hardening regressions (TDD)', () => {
       expect(await codeOfAsync(() => r.getBlockNumber(31337))).toBe('STATE_UNAVAILABLE');
       expect(await codeOfAsync(() => r.getLogs(31337, { address: 'bad' as Address, fromBlock: 0n, toBlock: 1n }))).toBe('INVALID_INPUT');
       expect(await codeOfAsync(() => r.getLogs(31337, { address: S1, fromBlock: -1n, toBlock: 1n }))).toBe('INVALID_INPUT');
+      expect(await codeOfAsync(() => r.getLogs(31337, { address: S1, topics: 'bad' as never, fromBlock: 0n, toBlock: 1n }))).toBe('INVALID_INPUT');
+      expect(await codeOfAsync(() => r.getLogs(31337, { address: S1, topics: new Array(1) as never, fromBlock: 0n, toBlock: 1n }))).toBe('INVALID_INPUT');
+      expect(await codeOfAsync(() => r.getLogs(31337, { address: S1, topics: ['bad' as Hex], fromBlock: 0n, toBlock: 1n }))).toBe('INVALID_INPUT');
+      const { proxy: revokedTopics, revoke: revokeTopics } = Proxy.revocable([] as Hex[], {});
+      revokeTopics();
+      expect(await codeOfAsync(() => r.getLogs(31337, { address: S1, topics: revokedTopics, fromBlock: 0n, toBlock: 1n }))).toBe('INVALID_INPUT');
+      mode = 6;
+      expect(await r.getLogs(31337, { address: S1, topics: [null, '0x01'], fromBlock: 0n, toBlock: 1n })).toEqual([]);
       mode = 0;
       expect(await codeOfAsync(() => r.getLogs(31337, { address: S1, fromBlock: 0n, toBlock: 1n }))).toBe('STATE_UNAVAILABLE');
       mode = 1;
