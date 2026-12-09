@@ -51,7 +51,7 @@ const STEPS = 2000;
 const EPOCH = 60;
 const REFRESH = 25;
 const IDS = [1, 2, 3, 4, 5, 6].map((i) => i.toString(16).padStart(32, '0'));
-const INVS = [1, 2, 3, 4].map((i) => `sha256:${i.toString(16).padStart(2, '0').repeat(32)}`);
+const INVS = [1, 2, 3, 4].map((i) => `keccak256:${i.toString(16).padStart(2, '0').repeat(32)}`);
 const STMS = [1, 2].map((i) => `sha256:${(0xb0 + i).toString(16).repeat(32)}`);
 const JUNK = [1, 2, 3].map((i) => `sha256:${(0xc0 + i).toString(16).repeat(32)}`);
 const TXS = [1, 2, 3, 4, 5].map((i) => `0x${(0xe0 + i).toString(16).repeat(32)}`);
