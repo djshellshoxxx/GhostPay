@@ -356,7 +356,7 @@ describe('audit concurrency stress: settlement claims', () => {
 
   // FZ-01 (2026-12-09 audit): failed at case 14 before the post-claim salt re-read and still fails at case 866 of 100k
   // after it (counterexample [3, 9, false]: the salt key deleted from outside between two fresh tabs' claims). The CI
-  // default run count passes. Open residual: see AUDIT_20261209.md and DEVIATIONS P13-55. The deterministic case the
+  // default run count passes. Open residual: see AUDIT_20261209.md and DEVIATIONS P13-56. The deterministic case the
   // re-read does close is `regression.audit-FZ-01.test.ts`.
   it('claim-salt removal racing two claims for one hash from two tabs never leaves two records holding the hash', async () => {
     let bothCommitted = 0;

@@ -1,3 +1,28 @@
+# GP-P13-CV confidential settlement verification (P13) — 2026-12-09
+
+Worker: Claude Code feature lead, run `GP-P13-CV`, session `nodata/ecstatic-edison-63nu1t` (coordinator model `claude-opus-5-5`; subagent models are recorded per run in the mission ledger). Branch `nodata/ecstatic-edison-63nu1t` (one branch, one draft tracking PR; no extra branches). Base main `ed1f19d13cb45c31cc42dff7f79a1c326bfa1cb3`.
+Owned paths (new files only): `packages/confidential-amounts/src/future/p13/settlement/**` (planned: `fee-terms.ts`, `statement.ts`, `input-proof.ts`, `evidence.ts`, their unit/vector/model-fuzz/stress/adversarial tests, `*.testutil.ts` and generated `fixtures/*.json`), `docs/future/modules/P13-confidential-amounts/SETTLEMENT-VERIFICATION.md`, `docs/agent-results/p13-cv/**` (ledger, evidence, fixture generator), this entry, and one additive entry P13-53 appended at the end of `packages/confidential-amounts/DEVIATIONS.md` (the repo rule requires a deviation record; checked 2026-12-09 against #888, which adds P13-32 in another hunk: no shared number or text). Integration seams in existing P13 files have one writer (this run) and are listed in the ledger before any edit; none is planned at claim time.
+Not touched: `packages/confidential-amounts/qualification/**`, `.github/workflows/**`, `PACKAGE_MAP.md` and `P13-07-QUALIFICATION.md`/evidence (#888); `IMPLEMENTATION.md`, `OWNER-DECISIONS.md`, `ADR-P13-01-protocol.md` (#866/#882); `packages/pool-*` and P14 (#896); authorization, stealth, invoices/fees, receipts (#885/#886/#897/#898/#900/#873); P12 (#831/#861/#884); `packages/confidential-contracts/**` contracts/tests; `packages/invoice-schema/**`; `apps/**`; dependencies, lockfiles, CI; existing `src/future/p13/*.ts` and `src/backends/**` (read-only reuse); every existing `DEVIATIONS.md` entry. Held #840 untouched. Integration lock `automation/ghostpay-integration-lock` (generation 81, `codex-ghostpay-f483cf413900`) is respected and never touched.
+Overlap check (2026-12-09): 201 open PRs scanned; no open PR touches the owned paths.
+Scope: conservation, confidential-fee correctness, authorization binding and settlement-evidence verification for P13, built as dormant library code. Settlement stays disabled (`P13_SETTLEMENT_DISABLED`); no activation, app import, contract/circuit/protocol change, deployment, live network or real funds. Requirements the approved protocol cannot enforce (notably the randomized 0.0900%-0.3199% fee on the fixed 25 bp router, and protocol-level intent replay protection) are recorded BLOCKED with an exact approval request, not implemented as if enforced.
+Acceptance: executable specification reviewed by separate AI agents before implementation; decisive negative controls; real positives from the local fhEVM mock chain for plumbing, labelled as such; mutation of every bound field; seeded property/model fuzz with recorded seeds; bounded stress; unchanged coverage thresholds, typecheck, lint, secret scan; separate AI-assisted adversarial review (not an audit, no human or third-party review); hosted CI green before integration. Ledger: `docs/agent-results/p13-cv/`.
+
+---
+
+# P13-TFHE-QA qualification infrastructure, evidence reconciliation, and QA hardening — 2026-12-08
+
+Worker: Antigravity execution worker (mission `P13-TFHE-QA`). Branch `qual/p13-tfhe-qa-hardening-20261208`
+(worktree `/home/antigravity/worktrees/p13-tfhe-qa-hardening-20261208`); base `c421830afb2082118ca07a249b7d805ab302dc95`.
+Owned paths: `packages/confidential-amounts/qualification/tfhe-*.mjs`, `packages/confidential-amounts/qualification/browser-path.mjs`,
+`packages/confidential-amounts/package.json` (scripts only), `.claude/skills/ghostpay-package-map/PACKAGE_MAP.md` (regenerated),
+`.github/workflows/p13-tfhe-qualification.yml` (new), additive `docs/future/modules/P13-confidential-amounts/evidence/{reconciliation,browser-artifacts,tfhe*}-20261208*`
+(historical 2026-12-04 evidence preserved untouched), additive section in `docs/future/modules/P13-confidential-amounts/P13-07-QUALIFICATION.md`,
+additive item `P13-32` in `packages/confidential-amounts/DEVIATIONS.md`, new `docs/handoffs/P13_TFHE_QA_20261208.md`, this entry.
+Non-overlapping with open PRs `#882` (`IMPLEMENTATION.md`), `#866` (`ADR-P13-01-protocol.md`, `OWNER-DECISIONS.md`), `#869` (`HANDOFF.md`, `THIRD_PARTY.md`, `CLAUDE.md`), `#820` (`ci.yml`), `#843`/`#835`/`#864`, and PR `#380` external integration lease (gen 81). No edits to `packages/confidential-amounts/src/**`, contracts, or app code.
+Acceptance: recover and reconcile historical 2026-12-04 TFHE receipts without fabricating missing data; implement TDD-verified v2 schema, SHA-256 integrity, exact commit/lockfile/dep/WASM provenance binding, atomic checkpointing, lock-guarded resumability without duplicate round counting, bounded sanitized diagnostics, deterministic PRNG/seeds, multi-browser + offline CI runner, and machine/human summaries; execute functional, security, fuzz (100k malformed, 1k receipt corruption, 100 real crypto negatives), browser/runtime QA, and bounded resumable stress tests (50 interrupt/recovery, concurrency 1/2/4/8, 100 real rounds, sustained workload check); pass independent source review and package/CI gates; keep P13 dormant and settlement disabled; hand off verified PR without taking over integration lease or advancing GP sequence.
+
+---
+
 # Isolated review branch for privacy acceptance tests — 2026-12-05 Pacific
 
 Worker: ChatGPT root. Review branch `test/privacy-acceptance-p12-20261205`; exact parent `9cf9b3d2eecb54f983c22a8d7dd533f03d9daaa3`. This branch preserves the existing candidate and its owner. Owned paths remain the recorded additive test/runner and narrowly reproduced repair scopes below; additionally own docs/handoffs/P12_PRIVACY_ACCEPTANCE_20261205.md and docs/handoffs/privacy-security-20261205/p12-verification.json (renamed from PRIVACY_SECURITY_TESTS_20261205.md and verification.json when #831 merged main, whose FHE handoff keeps those names). Acceptance: retain actual red/green and bounded local stress evidence, build/typecheck/lint checks, unchanged release/dormancy gates and explicit blocked completion statuses. Review submission is authorized by the user's request to create these tests; no main merge, deployment, integration-lease takeover or modification of the parent branch. The unexecuted fresh-proof expansion draft is preserved outside active test discovery and excluded from passing totals.
@@ -5874,3 +5899,23 @@ Worker: Antigravity agent. Branch: `agent/scanner-fuzz-nocov`. Base: `3e4c0f77ed
 Owned paths: `apps/web/src/lib/scannerCore.fuzz*.test.ts`, the matching note in `scripts/dev/README.md`, this claim.
 Not touched: product code, FHE #414, P12 receipts, P14 ZK, stopped products.
 Acceptance: the one-million-log fuzz runs only in the no-coverage pass (`vitest.nocov.config.ts`), uses a hex lookup table and a 360 s limit, and passes locally on 2 vCPUs; `scannerCore.ts` coverage thresholds stay met via `scannerCore.test.ts`.
+
+## Seller receipt archive durability and recovery — 2026-12-08 UTC
+
+Worker: Antigravity (receipt-history mission, isolated worktree). Branch `p12-durable-receipts`; base main
+`c421830afb2082118ca07a249b7d805ab302dc95`. Mission label "P12" refers to the existing seller receipt archive in
+the encrypted reconciliation vault, not the dormant P12 selective-disclosure package (#831/#861 untouched).
+Owned paths: receipt-archive hunks of `packages/ux-vault/src/reconciliation-portable.ts` (`archiveReceipt`, receipt
+merge in `mergeImport`, `previewImport`/`activateImport` receipt checks, `exportReceipts`), new
+`packages/ux-vault/src/reconciliation-receipts*{.test,.testutil}.ts`, new
+`docs/handoffs/RECEIPT_ARCHIVE_DURABILITY_20261208.md` and `docs/handoffs/RECEIPT_ARCHIVE_CONTINUATION_PROMPT_20261208.md`,
+new `apps/web/src/components/ReceiptPanel.archive.durability.test.tsx`, new
+`apps/web/e2e/receipt-archive-durability.spec.ts` and `apps/web/e2e/fixtures/receiptArchiveHarness.ts`, the
+capacity-filler hunk of `apps/web/src/lib/reconciliationVault.invoices.test.ts` and the preview assertion in
+`apps/web/src/lib/reconciliationVault.test.ts`, and this entry. Not touched: `apps/web/src/components/ReceiptPanel.tsx`,
+`apps/web/src/components/ReceiptPanel.archive.regeneration.test.tsx`, and `apps/web/src/lib/reconciliationVault.ts`
+(open #818/#821), `ReconciliationLedger.tsx` (#840/#841), confidential-contract event-log work (#414), stopped products.
+#840 (owner decision, do not merge) edits other hunks of the same portable file; reconcile at integration.
+Acceptance: test-first regressions for idempotent archive without rewrite, single archived receipt per payment,
+signature re-verification of imported receipts, conflict-safe import merge; deterministic fuzz and stress tests; ux-vault
+and dependent web/CLI reconciliation tests, typecheck and lint on the exact head. Draft PR only; no merge, deploy or lease.
