@@ -1,0 +1,34 @@
+{
+ "started": "2026-12-09T15:09:30.303Z",
+ "runs": [
+  {
+   "name": "app",
+   "csp": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' https: wss:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; worker-src 'self'",
+   "browser": "chromium 158.0.8127.88",
+   "main": {
+    "ok": false,
+    "error": "CompileError: WebAssembly.compile(): Compiling or instantiating WebAssembly module violates the following Content Security policy directive because 'unsafe-eval' is not an allowed source of script in the following "
+   },
+   "worker": {
+    "ok": false,
+    "error": "CompileError: WebAssembly.compile(): Compiling or instantiating WebAssembly module violates the following Content Security policy directive because 'unsafe-eval' is not an allowed source of script in the following "
+   },
+   "cspConsole": []
+  },
+  {
+   "name": "harness",
+   "csp": "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self'; base-uri 'none'",
+   "browser": "chromium 158.0.8127.88",
+   "main": {
+    "ok": true,
+    "imports": 4
+   },
+   "worker": {
+    "ok": true,
+    "imports": 4
+   },
+   "cspConsole": []
+  }
+ ],
+ "verdict": "CONFIRMED: app CSP blocks witness wasm compilation; harness CSP allows it"
+}

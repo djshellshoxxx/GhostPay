@@ -68,3 +68,7 @@ Deleting R-11, R-12 or R-29, or flipping `sweep.destination` default, makes test
 UI wiring (lane E6), capability detection, umbrella end-to-end per preset, `selectionToPipeline` (pipeline package), numeric performance bench (PP-19 informational, not run).
 
 Also not done, outside this package: the F18 app layer (`apps/web/src/features/privacy-modes/`: review reducer, accessible dependency and cost UI, saved variants, tab conflict handling), fee quotes (FEE01), live capability observations and their expiry, reconciling `@ghostpay/privacy-pipeline`'s local copy of the rules with `RULES`, and any Maximum or Shielded end-to-end evidence.
+
+## GP-ZK-FINAL audit fix, 2026-12-09
+
+9. `pay.source=shielded-pool` (SP-PAY) now carries the same pool warnings and acknowledgements as the SP-EXIT value: warnings `depositPublic`, `crowdTiny`, `ragequitRelinks`, `insecureCeremony`, `ownContractsUnaudited`; acks `poolDisclosure` (SP N1-N9) and `shieldedPoolTestnet`. Before, a payer who enabled only SP-PAY reached an ok evaluation with the testnet acknowledgement alone and was never told that a later ragequit of the change note re-links the payment (audit finding privacy-5). This resolves a conflict between profiles.md 7.2 (row updated) and shielded-pool.md section 1 / SP-UI-2, which require every N line for every SP method. Regression: `src/gpzk.sp-pay-ack.test.ts`.

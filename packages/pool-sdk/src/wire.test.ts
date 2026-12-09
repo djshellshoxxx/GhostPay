@@ -17,8 +17,9 @@ describe('wire', () => {
     expect(() => toCalldataProof({ pi_a: ['1', '1'], pi_b: [['1', '1'], ['1', '1']], pi_c: ['1', '1'] }, ['1'], 2)).toThrow();
     expect(() => toCalldataProof({ pi_a: ['1', '1'], pi_b: [['1'], ['1', '1']], pi_c: ['1', '1'] }, [], 0)).toThrow();
     expect(() => toCalldataProof({ pi_a: ['x', '1'], pi_b: [['1', '1'], ['1', '1']], pi_c: ['1', '1'] }, [], 0)).toThrow(/decimal/);
-    const P = '21888242871839275222246405745257275088548364400416034343698204186575808495617';
-    expect(() => toCalldataProof({ pi_a: [P, '1'], pi_b: [['1', '1'], ['1', '1']], pi_c: ['1', '1'] }, [], 0)).toThrow(/field/);
+    // FSL-3: proof coordinates live in the BN254 base field q, so q (not the scalar field p) is the first rejected value.
+    const Q = '21888242871839275222246405745257275088696311157297823662689037894645226208583';
+    expect(() => toCalldataProof({ pi_a: [Q, '1'], pi_b: [['1', '1'], ['1', '1']], pi_c: ['1', '1'] }, [], 0)).toThrow(/field/);
   });
   it('roundtrips withdrawal and proof', () => {
     expect(parseWithdrawalWire(JSON.parse(JSON.stringify(withdrawalToWire(w))))).toEqual(w);

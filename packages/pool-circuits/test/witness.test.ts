@@ -275,3 +275,39 @@ describe.skipIf(!HAVE_WASM)('test-vectors/shielded-pool.json reproduce in the ci
     expect(r.slice(1, 5).map(String)).toEqual(v.ragequitExample.publicSignals);
   });
 });
+
+// GPZK-02: the Merkle path is NOT canonical for a leaf that LeanIMT propagated without a sibling. The same leaf is
+// provable at the real (depth 2, index 2) and at (depth 1, index 1) or (depth 2, index 1), because an empty sibling
+// passes the node up unchanged. This contradicts the earlier "leaf index canonical" wording (DEVIATIONS D-2, audit
+// PC-03), now corrected. What keeps it harmless: the nullifier hash depends only on the note, so every alias
+// publishes the same `existingNullifierHash` and the pool's spent set refuses the second spend.
+describe.skipIf(!HAVE_WASM)('GPZK-02 propagated-leaf path aliases', () => {
+  it('accepts the aliases with the same root and nullifier hash, so they cannot double spend', async () => {
+    const s = scenario({ stateSize: 3, position: 2 });
+    const real = s.input.stateSiblings;
+    expect(s.input.stateTreeDepth).toBe('2');
+    expect(s.input.stateIndex).toBe('2');
+    expect(real[0]).toBe('0');
+    const h01 = real[1] ?? '0';
+    const aliasSiblings = setAt(setAt(real, 1, '0'), 0, h01);
+    const variants = [
+      W(s.input),
+      W(s.input, { stateTreeDepth: '1', stateIndex: '1', stateSiblings: aliasSiblings }),
+      W(s.input, { stateTreeDepth: '2', stateIndex: '1', stateSiblings: aliasSiblings }),
+    ];
+    const outs = await Promise.all(variants.map((v) => witness(art.withdrawWasm, v)));
+    for (const w of outs) {
+      expect(w[2]).toBe(s.expect.existingNullifierHash);
+      expect(w[4]).toBe(BigInt(s.input.stateRoot));
+    }
+    expect(outs.map((w) => w[5])).toEqual([2n, 1n, 2n]);
+  });
+
+  it('still rejects a sibling above the claimed depth and a right-child bit over an empty sibling', async () => {
+    const s = scenario({ stateSize: 3, position: 2 });
+    const h01 = s.input.stateSiblings[1] ?? '0';
+    const alias = setAt(setAt(s.input.stateSiblings, 1, '0'), 0, h01);
+    expect(await rejects(art.withdrawWasm, W(s.input, { stateTreeDepth: '1', stateIndex: '1', stateSiblings: setAt(alias, 1, h01) }))).toBe(true);
+    expect(await rejects(art.withdrawWasm, W(s.input, { stateTreeDepth: '2', stateIndex: '3', stateSiblings: alias }))).toBe(true);
+  });
+});

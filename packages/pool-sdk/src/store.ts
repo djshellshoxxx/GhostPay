@@ -26,7 +26,15 @@ export function toRecord(n: Note): NoteRecord {
 
 /** Re-derives secrets for stored records (SP-SDK-1). */
 export function restoreNotes(withSeed: WithSeed, records: readonly NoteRecord[]): Note[] {
-  return records.map((r) => {
+  // FSS-2: records may come from app storage rather than openNotes; apply the same v1 schema and fail closed, typed.
+  if (!Array.isArray(records)) fail('INVALID_INPUT', 'invalid note records');
+  let valid: NoteRecord[];
+  try {
+    valid = Array.from(records as readonly unknown[], validateRecord);
+  } catch {
+    return fail('INVALID_INPUT', 'invalid note record');
+  }
+  return valid.map((r) => {
     const s = deriveNoteSecrets(withSeed, r.chainId, r.pool, r.index);
     return { chainId: r.chainId, pool: r.pool, index: r.index, value: BigInt(r.value), label: BigInt(r.label), nullifier: s.nullifier, secret: s.secret, ...(r.leafIndex === undefined ? {} : { leafIndex: r.leafIndex }), spent: r.spent };
   });
@@ -162,7 +170,9 @@ export interface SeedExportOptions {
  * @security Strength is bounded by the passphrase. The output is a bearer secret for all notes.
  */
 export async function exportSeedEncrypted(withSeed: WithSeed, passphrase: string, o: SeedExportOptions = {}): Promise<string> {
-  if (passphrase.length < 8) fail('INVALID_INPUT', 'passphrase too short');
+  // GPZK-06: NFKC like every other passphrase KDF here, so the backup opens whatever form the passphrase is typed in.
+  const pass = typeof passphrase === 'string' ? passphrase.normalize('NFKC') : '';
+  if (pass.length < 8) fail('INVALID_INPUT', 'passphrase too short');
   const rng = o.rng ?? globalThis.crypto;
   const logN = o.logN ?? 15;
   if (!isSeedBackupLogN(logN)) fail('INVALID_INPUT', 'unsupported seed backup scrypt cost');
@@ -178,7 +188,7 @@ export async function exportSeedEncrypted(withSeed: WithSeed, passphrase: string
     const iv = new Uint8Array(IV_BYTES);
     rng.getRandomValues(salt);
     rng.getRandomValues(iv);
-    const raw = scrypt(new TextEncoder().encode(passphrase), salt, { N: 2 ** logN, r: 8, p: 1, dkLen: 32 });
+    const raw = scrypt(new TextEncoder().encode(pass), salt, { N: 2 ** logN, r: 8, p: 1, dkLen: 32 });
     let key: CryptoKey;
     try {
       key = await globalThis.crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt']);
@@ -204,14 +214,26 @@ export async function importSeedEncrypted(blob: string, passphrase: string): Pro
     const salt = unb64(o.salt);
     const iv = unb64(o.iv);
     if (salt.length !== SALT_BYTES || iv.length !== IV_BYTES) throw new Error('shape');
-    const raw = scrypt(new TextEncoder().encode(passphrase), salt, { N: 2 ** o.logN, r: 8, p: 1, dkLen: 32 });
-    let key: CryptoKey;
-    try {
-      key = await globalThis.crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['decrypt']);
-    } finally {
-      raw.fill(0);
+    // GPZK-06: new backups use the NFKC form; backups made before that used the raw string, so try it second.
+    const nfkc = passphrase.normalize('NFKC');
+    const ct = unb64(o.ct);
+    let pt: Uint8Array | undefined;
+    for (const form of nfkc === passphrase ? [nfkc] : [nfkc, passphrase]) {
+      const raw = scrypt(new TextEncoder().encode(form), salt, { N: 2 ** o.logN, r: 8, p: 1, dkLen: 32 });
+      let key: CryptoKey;
+      try {
+        key = await globalThis.crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['decrypt']);
+      } finally {
+        raw.fill(0);
+      }
+      try {
+        pt = new Uint8Array(await globalThis.crypto.subtle.decrypt({ name: 'AES-GCM', iv, additionalData: AAD }, key, ct));
+        break;
+      } catch {
+        // Authentication failed for this form; the next form (if any) is tried, then STORE_CORRUPT.
+      }
     }
-    const pt = new Uint8Array(await globalThis.crypto.subtle.decrypt({ name: 'AES-GCM', iv, additionalData: AAD }, key, unb64(o.ct)));
+    if (pt === undefined) throw new Error('auth');
     try {
       // Seeds under 16 bytes never derived note secrets (deriveNoteSecrets refuses them), so nothing recoverable is lost.
       if (pt.length < 16) throw new Error('seed length');

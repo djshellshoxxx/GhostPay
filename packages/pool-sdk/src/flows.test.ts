@@ -7,7 +7,7 @@ import { buildSpPayAnnounce } from './announce.js';
 import { assertSignals, encodeRagequitCall, encodeWithdrawCall, commitmentOf, planDeposit, prepareRagequit, prepareWithdrawal, type PrepareWithdrawArgs } from './flows.js';
 import { buildRagequitInputs, buildWithdrawInputs, expectedWithdrawSignals } from './inputs.js';
 import { deriveNoteSecrets, noteCommitment, nullifierHash, type Note } from './notes.js';
-import { A1, A2, POOL, dep, foreignDeposit, synced, wd, withOther, withSeed } from './fixtures.testutil.js';
+import { A1, A2, A3, POOL, dep, foreignDeposit, synced, wd, withOther, withSeed } from './fixtures.testutil.js';
 import { SP_OPTION_INFO, LIMIT_COPY, LIMIT_IDS, BANNED_COPY, TEST_POOL_LINE } from './options.js';
 import { toCalldataProof } from './wire.js';
 import { PoolTree } from './tree.js';
@@ -123,7 +123,8 @@ describe('prepareWithdrawal', () => {
     expect(p.expectedSignals[8]).toBe(p.context);
     const cd = encodeWithdrawCall(p.withdrawal, toCalldataProof({ pi_a: ['1', '2', '1'], pi_b: [['3', '4'], ['5', '6'], ['1', '0']], pi_c: ['7', '8', '1'] }, p.expectedSignals.map(String), 9));
     expect(decodeFunctionData({ abi: poolAbi, data: cd }).functionName).toBe('withdraw');
-    const withAsp = prepareWithdrawal(base({ asp: { kind: 'publisher', publisher: A2, labels: [77n] }, submitter: { kind: 'self', submitter: A1 } }));
+    // GPZK-10: a fresh self-submitter (A3), not the depositor A1.
+    const withAsp = prepareWithdrawal(base({ asp: { kind: 'publisher', publisher: A2, labels: [77n] }, submitter: { kind: 'self', submitter: A3 } }));
     expect(withAsp.withdrawal.aspPublisher).toBe(A2);
     expect(withAsp.withdrawal.feeTo).toBe(zeroAddress);
     expect(withAsp.withdrawal.relayerFee).toBe(0n);

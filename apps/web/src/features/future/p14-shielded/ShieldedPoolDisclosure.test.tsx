@@ -25,6 +25,14 @@ describe('ZK13 dormant ShieldedPoolDisclosure', () => {
     expect(BANNED_COPY.test(container.textContent ?? '')).toBe(false);
   });
 
+  it('does not claim the app CSP or Tor Browser support browser proving (GP-ZK-FINAL privacy-4)', () => {
+    const { container } = render(<ShieldedPoolDisclosure method="SP-EXIT" crowdDeposits={64} />);
+    const text = container.textContent ?? '';
+    expect(text).toMatch(/current policy does not/i);
+    expect(text).toMatch(/not been tested in Tor Browser/i);
+    expect(text).not.toMatch(/with script-src\/worker-src CSP/i);
+  });
+
   it('requires explicit confirmation for small crowds before firing onAcknowledge', () => {
     const onAck = vi.fn();
     render(<ShieldedPoolDisclosure method="SP-PAY" crowdDeposits={3} minCrowd={50} onAcknowledge={onAck} />);

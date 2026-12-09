@@ -6,7 +6,7 @@ import { prepareWithdrawal } from './flows.js';
 import { commitment, deriveNoteSecrets, nullifierHash, precommitment, type Note, type WithSeed } from './notes.js';
 import { recoverNotes } from './recover.js';
 import { exportSeedEncrypted, importSeedEncrypted, openNotes, sealNotes, toRecord } from './store.js';
-import { A1, A2, POOL, dep, foreignDeposit, synced, wd } from './fixtures.testutil.js';
+import { A1, A2, A3, POOL, dep, foreignDeposit, synced, wd } from './fixtures.testutil.js';
 
 const TX: Hex = `0x${'ab'.repeat(32)}`;
 
@@ -37,7 +37,7 @@ describe('ZK11 recovery, backup, and session isolation', () => {
         scope: 123n,
         withdrawnValue: 400n,
         recipient: '0x00000000000000000000000000000000000000d1',
-        submitter: { kind: 'self', submitter: A1 },
+        submitter: { kind: 'self', submitter: A3 },
         asp: { kind: 'none' },
         deadline: 9999n,
         newIndex: 1,

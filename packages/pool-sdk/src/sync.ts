@@ -93,6 +93,15 @@ function order(a: PoolEvt, b: PoolEvt): number {
   return a.logIndex - b.logIndex;
 }
 
+function eventAddress(a: unknown): Address {
+  if (typeof a !== 'string') fail('INVALID_INPUT', 'invalid event address');
+  try {
+    return getAddress(a);
+  } catch {
+    return fail('INVALID_INPUT', 'invalid event address');
+  }
+}
+
 /** Event-sourced mirror of one pool: ordered events, the local tree, the last synced block. */
 export class SyncedPool {
   public readonly chainId: number;
@@ -151,6 +160,14 @@ export class SyncedPool {
       // A log index identifies one event within a block, regardless of transaction or event kind.
       if (previous !== undefined && previous.blockNumber === e.blockNumber && previous.logIndex === e.logIndex) fail('INVALID_INPUT', 'duplicate event position');
       previous = e;
+      // FSS-1: every address comparison downstream (SP-EXIT depositor guard, settlement matching) is on checksummed
+      // form; a custom PoolRpc may report lowercase addresses, so normalise them here, at the single ingress.
+      const m = e as { -readonly [K in 'depositor' | 'recipient' | 'aspPublisher']?: Address };
+      if (e.kind === 'deposit' || e.kind === 'ragequit') m.depositor = eventAddress(e.depositor);
+      else if (e.kind === 'withdraw') {
+        m.recipient = eventAddress(e.recipient);
+        m.aspPublisher = eventAddress(e.aspPublisher);
+      }
       if (e.kind === 'deposit' || e.kind === 'withdraw') {
         const leaf = e.kind === 'deposit' ? e.commitment : e.newCommitment;
         assertField(leaf, 'leaf');

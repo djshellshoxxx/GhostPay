@@ -69,7 +69,8 @@ let snarkjsMod: Promise<typeof import('snarkjs')> | undefined;
 let bn128Init: Promise<unknown> | undefined;
 let bn128Terminate: Promise<void> | undefined;
 let activeSnarkOps = 0;
-let terminatePending = false;
+/** Resolvers of terminateProver() calls that arrived while operations ran; the last operation to finish drains the pool and settles them. */
+const pendingTerminate: (() => void)[] = [];
 
 function loadSnarkjs(): Promise<typeof import('snarkjs')> {
   if (snarkjsMod === undefined) {
@@ -81,10 +82,10 @@ function loadSnarkjs(): Promise<typeof import('snarkjs')> {
   return snarkjsMod;
 }
 
+/** Only called with no tracked operation running, so no pool initialization can be pending (GPZK-12). */
 async function terminateCurveNow(): Promise<void> {
   if (bn128Terminate !== undefined) return bn128Terminate;
   bn128Terminate = (async () => {
-    if (bn128Init !== undefined) await bn128Init.catch(() => undefined);
     const c = (globalThis as { curve_bn128?: { terminate?: () => Promise<void> } | null }).curve_bn128;
     if (c?.terminate !== undefined) await c.terminate();
   })().finally(() => {
@@ -112,9 +113,10 @@ async function runTracked<T>(initPool: boolean, fn: (snarkjs: typeof import('sna
     return await fn(snarkjs);
   } finally {
     activeSnarkOps--;
-    if (terminatePending && activeSnarkOps === 0) {
-      terminatePending = false;
+    if (pendingTerminate.length > 0 && activeSnarkOps === 0) {
+      const waiting = pendingTerminate.splice(0);
       await terminateCurveNow().catch(() => undefined);
+      for (const settle of waiting) settle();
     }
   }
 }
@@ -293,12 +295,22 @@ function isDecimalVector(value: unknown, length: number, modulus: bigint): value
   return true;
 }
 
+/**
+ * Affine snarkjs proof JSON only (GPZK-11): z = 1 for pi_a and pi_c, and [1, 0] for pi_b. snarkjs emits exactly this,
+ * and the calldata keeps only x and y, while ffjavascript would also accept other projective representatives
+ * (and z = 0, the point at infinity) that the chain verifier would then receive as different points.
+ */
 function isProof(p: unknown): p is Groth16Proof {
   if (typeof p !== 'object' || p === null) return false;
   const o = p as Record<string, unknown>;
-  return isDecimalVector(o['pi_a'], 3, BASE_FIELD) && isDecimalVector(o['pi_c'], 3, BASE_FIELD) &&
-    Array.isArray(o['pi_b']) && o['pi_b'].length === 3 &&
-    [...o['pi_b'] as unknown[]].every((row) => isDecimalVector(row, 2, BASE_FIELD)) &&
+  const a = o['pi_a'];
+  const b = o['pi_b'];
+  const c = o['pi_c'];
+  if (!isDecimalVector(a, 3, BASE_FIELD) || !isDecimalVector(c, 3, BASE_FIELD) || !Array.isArray(b) || b.length !== 3) return false;
+  const rows = [...b as unknown[]];
+  if (!rows.every((row) => isDecimalVector(row, 2, BASE_FIELD))) return false;
+  const bz = rows[2] as string[];
+  return a[2] === '1' && c[2] === '1' && bz[0] === '1' && bz[1] === '0' &&
     (o['protocol'] === undefined || o['protocol'] === 'groth16') &&
     (o['curve'] === undefined || o['curve'] === 'bn128');
 }
@@ -480,9 +492,14 @@ export async function handleWorkerRequest(m: WorkerRequest, opts: ProverOptions 
 /**
  * Stops snarkjs/ffjavascript worker threads so a Node process can exit.
  *
- * @remarks ffjavascript keeps `curve_bn128` on `globalThis`.
+ * While operations started through this package's engines are running, the pool is not torn down under them
+ * (ffjavascript would never settle their worker tasks): the call resolves once they have all finished, operations
+ * started in the meantime included, and the pool has been drained. A failed teardown during that drain is ignored.
+ * Later calls rebuild the pool.
+ *
+ * @remarks ffjavascript keeps `curve_bn128` on `globalThis`. Direct snarkjs use outside this package is not tracked.
  */
 export async function terminateProver(): Promise<void> {
-  if (activeSnarkOps > 0) terminatePending = true;
-  await terminateCurveNow();
+  if (activeSnarkOps === 0) return terminateCurveNow();
+  return new Promise<void>((resolve) => { pendingTerminate.push(resolve); });
 }

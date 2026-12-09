@@ -275,7 +275,8 @@ export interface Note { chainId: number; pool: Address; index: number; value: bi
 export function deriveNoteSecrets(withSeed: <T>(f: (seed: Uint8Array) => T) => T,
                                   chainId: number, pool: Address, index: number): { nullifier: bigint; secret: bigint };
 //   poolSeed = HKDF-SHA256(ikm=seed, salt="ghostpay/shielded-pool/v1", info=u32be(chainId)||pool, 32)
-//   nullifier = OS2IP(HKDF-Expand(poolSeed, "n"||u32be(index), 64)) mod P ; secret likewise with "s"; retry if 0
+//   nullifier = OS2IP(HKDF-SHA256(ikm=poolSeed, salt="", info="n"||u32be(index), 64)) mod P ; secret likewise with "s"; retry if 0
+//   (full RFC 5869 HKDF, Extract with empty salt then Expand; corrected from "HKDF-Expand" by GPZK-01, pool-sdk DEVIATIONS 16)
 export function precommitment(n: { nullifier: bigint; secret: bigint }): bigint;     // Poseidon(nullifier, secret)
 export function commitment(value: bigint, label: bigint, pre: bigint): bigint;       // Poseidon(value, label, pre)
 export function nullifierHash(nullifier: bigint): bigint;                            // Poseidon(nullifier)

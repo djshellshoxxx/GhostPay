@@ -16,6 +16,12 @@ export interface RelayerInfo {
 }
 
 /** `POST /v1/quote` response. */
+/** Relayer-reported outcome of `/v1/relay` (submission evidence, not settlement). */
+export interface RelayResult {
+  readonly txHash: Hex;
+  readonly status: 'confirmed' | 'pending';
+}
+
 export interface RelayerQuote {
   readonly relayer: Address;
   readonly feeTo: Address;
@@ -194,12 +200,34 @@ export class PoolRelayerClient {
     return { relayer: parseAddress(o['relayer'], 'relayer'), feeTo: parseAddress(o['feeTo'], 'feeTo'), relayerFee: BigInt(o['relayerFee']), deadline: BigInt(o['deadline']) };
   }
 
-  /** Submits a withdrawal for relaying. @returns The transaction hash. */
+  /**
+   * Submits a withdrawal for relaying.
+   *
+   * @returns The transaction hash: submission evidence only, never settlement (GPZK-05). Prefer {@link relayWithStatus},
+   * and treat the payment as settled only once `findSettledWithdrawal` finds the `Withdrawn` event.
+   */
   public async relay(chainId: number, pool: Address, withdrawal: Withdrawal, proof: WithdrawProofCalldata): Promise<Hex> {
+    return (await this.post(chainId, pool, withdrawal, proof)).txHash;
+  }
+
+  /**
+   * Submits a withdrawal and keeps the relayer's own outcome: `confirmed` (it saw a successful receipt) or `pending`
+   * (sent, no receipt before its timeout; it may still mine or fail). Neither is settlement evidence: check the chain
+   * with `findSettledWithdrawal`.
+   *
+   * @throws PoolSdkError `RELAYER_ERROR` for a missing or unknown status (fail closed).
+   */
+  public async relayWithStatus(chainId: number, pool: Address, withdrawal: Withdrawal, proof: WithdrawProofCalldata): Promise<RelayResult> {
+    const { txHash, status } = await this.post(chainId, pool, withdrawal, proof);
+    if (status !== 'confirmed' && status !== 'pending') return fail('RELAYER_ERROR', 'bad relay status');
+    return { txHash, status };
+  }
+
+  private async post(chainId: number, pool: Address, withdrawal: Withdrawal, proof: WithdrawProofCalldata): Promise<{ txHash: Hex; status: unknown }> {
     assertPoolChain(chainId);
     const o = (await this.call('POST', '/v1/relay', { chainId, pool: getAddress(pool), withdrawal: withdrawalToWire(withdrawal), proof: proofToWire(proof) })) as Record<string, unknown>;
     const h = o['txHash'];
     if (typeof h !== 'string' || !/^0x[0-9a-fA-F]{64}$/.test(h)) return fail('RELAYER_ERROR', 'bad txHash');
-    return h as Hex;
+    return { txHash: h as Hex, status: o['status'] };
   }
 }

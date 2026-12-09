@@ -40,7 +40,7 @@ unverified.
 |---|---|---|---|
 | PC-01 | Critical (by design, testnet) | Dev ceremony keys are forgeable | **Accepted / documented** (section 0) |
 | PC-02 | Medium (fixed) | 0xbow `LessEqThan(6)` on unranged `actualDepth` accepts `P-31..P-1` | Fixed: `Num2Bits(6)` first [T][M] |
-| PC-03 | Low (fixed) | `actualDepth` did not bound the path; leaf index not canonical | Fixed: siblings above depth = 0; empty sibling ⇒ bit 0 [T][M] |
+| PC-03 | Low (depth bound fixed; index still not canonical) | `actualDepth` did not bound the path; leaf index not canonical | Depth bound fixed: siblings above depth = 0; empty sibling ⇒ bit 0 [T][M]. A leaf propagated without a sibling still verifies at a smaller depth or index (GPZK-02, 2026-12-09, Info): same root and nullifier hash, so no double spend [T] |
 | PC-04 | Medium (mitigated) | ASP fields free when `aspEnabled = 0` | Fixed in-circuit: `ASPRoot = ASPTreeDepth = 0`, all ASP siblings 0 [T][M] |
 | PC-05 | Info | `aspEnabled` boolean check is redundant except for `label = 0` | Kept; dedicated test kills the mutant [T][M] |
 | PC-06 | Info | Non-canonical public signals (`x + P`) | Rejected by snarkjs 0.7.6 JS verify, by `toVerifierCalldata` and by Solidity `checkField` [T]; version-dependent in JS, keep snarkjs pinned |

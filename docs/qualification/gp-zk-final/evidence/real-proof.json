@@ -1,0 +1,109 @@
+{
+ "campaign": "real-proof",
+ "seed": 20261209,
+ "node": "v22.23.5",
+ "engine": "snarkjs default (multi-thread)",
+ "cpus": 4,
+ "sessionSec": 3238,
+ "artifactSha256": {
+  "withdraw": {
+   "wasm": "f0bb3494c32ad8924a24c9c005fb34e0f814640c571f59530ca1bdd58feff55c",
+   "zkey": "c039edefafdd5ad22eaf51c7738655702f32f76a9eeb96e14be38de5490b28a6"
+  },
+  "commitment": {
+   "wasm": "eb41d37994cab87814f8ef4ca238632ef2f24fef1a834c359b47b84de3cceb51",
+   "zkey": "59cb249b54e4c95c7efa82b519cd0444034ca1b0359b46c07dbcbe4ac2070784"
+  }
+ },
+ "validCycles": {
+  "withdraw": 1000,
+  "ragequit": 1000
+ },
+ "failures": [],
+ "adversarial": {
+  "cases": 43998,
+  "rejected": 43998,
+  "acceptedByProduction": [],
+  "rawSnarkjsAcceptedNonCanonical": 0
+ },
+ "invalidWitness": {
+  "cases": 760,
+  "rejected": 760,
+  "accepted": []
+ },
+ "artifactIntegrity": {
+  "cases": 9,
+  "rejected": 9,
+  "accepted": []
+ },
+ "boundaries": [
+  {
+   "kind": "withdraw",
+   "i": 0,
+   "tag": "max value, full withdrawal (change 0), depth 32, ASP on",
+   "ok": true
+  },
+  {
+   "kind": "withdraw",
+   "i": 1,
+   "tag": "max value, withdraw 1",
+   "ok": true
+  },
+  {
+   "kind": "withdraw",
+   "i": 2,
+   "tag": "value 1, withdraw 1, depth 0",
+   "ok": true
+  },
+  {
+   "kind": "withdraw",
+   "i": 3,
+   "tag": "depth 32, max index path",
+   "ok": true
+  },
+  {
+   "kind": "ragequit",
+   "i": 0,
+   "tag": "ragequit max value",
+   "ok": true
+  },
+  {
+   "kind": "ragequit",
+   "i": 1,
+   "tag": "ragequit value 1",
+   "ok": true
+  }
+ ],
+ "timingMs": {
+  "withdrawProve": {
+   "n": 1000,
+   "min": 1475,
+   "p50": 2049,
+   "p95": 4711,
+   "max": 6706
+  },
+  "withdrawVerify": {
+   "n": 1000,
+   "min": 10,
+   "p50": 24,
+   "p95": 44,
+   "max": 106
+  },
+  "ragequitProve": {
+   "n": 1000,
+   "min": 154,
+   "p50": 210,
+   "p95": 387,
+   "max": 676
+  },
+  "ragequitVerify": {
+   "n": 1000,
+   "min": 11,
+   "p50": 16,
+   "p95": 29,
+   "max": 68
+  }
+ },
+ "verdict": "PASS",
+ "ceremony": "INSECURE-LOCAL deterministic dev ceremony: valid for soundness-of-implementation testing only; keys are forgeable by design (C-1)."
+}

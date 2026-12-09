@@ -1,7 +1,7 @@
 import { getAddress, isAddress, type Address, type Hex } from 'viem';
 import { assertPoolChain } from './chain.js';
 import { fail } from './errors.js';
-import { inField } from './field.js';
+import { BN254_BASE_FIELD, inField } from './field.js';
 import type { Withdrawal } from './withdrawal.js';
 
 /** On-chain proof struct layout (INTERFACE.md section 4: G2 coordinates already swapped). */
@@ -39,25 +39,38 @@ function field(s: unknown, name: string): bigint {
   return v;
 }
 
+/** Proof coordinate: base field `q` (FSL-3: bounding it by the scalar field `p` refused valid proofs). */
+function coord(s: unknown, name: string): bigint {
+  const v = big(s, name);
+  if (v >= BN254_BASE_FIELD) fail('INVALID_INPUT', `${name} not in base field`);
+  return v;
+}
+
+function pair(x: unknown): x is readonly unknown[] {
+  return Array.isArray(x) && x.length >= 2;
+}
+
 /**
  * Converts a snarkjs proof to the contract layout (`pB` coordinates swapped).
  *
  * @param n Expected number of public signals (9 withdraw, 4 ragequit).
  */
 export function toCalldataProof(proof: SnarkjsProof, publicSignals: readonly string[], n: number): WithdrawProofCalldata {
-  const { pi_a: a, pi_b: b, pi_c: c } = proof;
-  if (a.length < 2 || b.length < 2 || c.length < 2 || publicSignals.length !== n) fail('INVALID_INPUT', 'malformed proof');
-  const b0 = b[0];
-  const b1 = b[1];
-  /* c8 ignore next */
-  if (b0 === undefined || b1 === undefined || b0.length < 2 || b1.length < 2) fail('INVALID_INPUT', 'malformed proof');
+  // FSL-2: real arrays only (strings and array-likes were indexed before; null threw a TypeError).
+  const o: unknown = proof;
+  if (typeof o !== 'object' || o === null) return fail('INVALID_INPUT', 'malformed proof');
+  const { pi_a: a, pi_b: b, pi_c: c } = o as Record<string, unknown>;
+  if (!pair(a) || !pair(b) || !pair(c) || !Array.isArray(publicSignals) || publicSignals.length !== n) return fail('INVALID_INPUT', 'malformed proof');
+  const b0: unknown = b[0];
+  const b1: unknown = b[1];
+  if (!pair(b0) || !pair(b1)) return fail('INVALID_INPUT', 'malformed proof');
   return {
-    pA: [field(a[0], 'pi_a0'), field(a[1], 'pi_a1')],
+    pA: [coord(a[0], 'pi_a0'), coord(a[1], 'pi_a1')],
     pB: [
-      [field(b0[1], 'pi_b00'), field(b0[0], 'pi_b01')],
-      [field(b1[1], 'pi_b10'), field(b1[0], 'pi_b11')],
+      [coord(b0[1], 'pi_b00'), coord(b0[0], 'pi_b01')],
+      [coord(b1[1], 'pi_b10'), coord(b1[0], 'pi_b11')],
     ],
-    pC: [field(c[0], 'pi_c0'), field(c[1], 'pi_c1')],
+    pC: [coord(c[0], 'pi_c0'), coord(c[1], 'pi_c1')],
     pubSignals: Array.from(publicSignals, (s, i) => field(s, `signal${String(i)}`)),
   };
 }
@@ -126,7 +139,7 @@ export function parseProofWire(v: unknown, n: number): WithdrawProofCalldata {
   }
   const row = (r: unknown, name: string): [bigint, bigint] => {
     if (!Array.isArray(r) || r.length !== 2) return fail('INVALID_INPUT', `${name} has wrong shape`);
-    return [field(r[0], name), field(r[1], name)];
+    return [coord(r[0], name), coord(r[1], name)];
   };
   return { pA: row(pA, 'pA'), pB: [row(pB[0], 'pB0'), row(pB[1], 'pB1')], pC: row(pC, 'pC'), pubSignals: Array.from(ps, (s, i) => field(s, `signal${String(i)}`)) };
 }

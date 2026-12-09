@@ -1,0 +1,121 @@
+{
+  "campaign": "witness-tamper",
+  "seed": 20261209,
+  "node": "v22.23.5",
+  "durationSec": 242,
+  "withdraw": {
+    "kind": "withdraw",
+    "r1cs": {
+      "wires": 17842,
+      "constraints": 17904,
+      "pubOut": 2,
+      "pubIn": 7,
+      "prvIn": 72
+    },
+    "witnesses": 303,
+    "tamperCases": 16217469,
+    "detected": 16166754,
+    "freeWires": 102,
+    "unexpectedFree": [],
+    "publicFree": [],
+    "benignFreeByClass": {
+      "benign:IsZero.inv-times-zero-input": 102
+    },
+    "benignFreeSample": [
+      {
+        "wire": 196,
+        "names": [
+          "main.aspChecker.depthIsI[4].isz.inv"
+        ],
+        "public": false,
+        "witnesses": 171,
+        "classification": "benign:IsZero.inv-times-zero-input"
+      },
+      {
+        "wire": 8004,
+        "names": [
+          "main.aspChecker.siblingIsEmpty[4].inv"
+        ],
+        "public": false,
+        "witnesses": 819,
+        "classification": "benign:IsZero.inv-times-zero-input"
+      },
+      {
+        "wire": 8006,
+        "names": [
+          "main.aspChecker.siblingIsEmpty[5].inv"
+        ],
+        "public": false,
+        "witnesses": 909,
+        "classification": "benign:IsZero.inv-times-zero-input"
+      },
+      {
+        "wire": 8008,
+        "names": [
+          "main.aspChecker.siblingIsEmpty[6].inv"
+        ],
+        "public": false,
+        "witnesses": 909,
+        "classification": "benign:IsZero.inv-times-zero-input"
+      },
+      {
+        "wire": 8010,
+        "names": [
+          "main.aspChecker.siblingIsEmpty[7].inv"
+        ],
+        "public": false,
+        "witnesses": 909,
+        "classification": "benign:IsZero.inv-times-zero-input"
+      },
+      {
+        "wire": 8012,
+        "names": [
+          "main.aspChecker.siblingIsEmpty[8].inv"
+        ],
+        "public": false,
+        "witnesses": 909,
+        "classification": "benign:IsZero.inv-times-zero-input"
+      },
+      {
+        "wire": 8014,
+        "names": [
+          "main.aspChecker.siblingIsEmpty[9].inv"
+        ],
+        "public": false,
+        "witnesses": 909,
+        "classification": "benign:IsZero.inv-times-zero-input"
+      },
+      {
+        "wire": 8016,
+        "names": [
+          "main.aspChecker.siblingIsEmpty[10].inv"
+        ],
+        "public": false,
+        "witnesses": 909,
+        "classification": "benign:IsZero.inv-times-zero-input"
+      }
+    ],
+    "unreferencedWires": []
+  },
+  "commitment": {
+    "kind": "commitment",
+    "r1cs": {
+      "wires": 719,
+      "constraints": 714,
+      "pubOut": 2,
+      "pubIn": 2,
+      "prvIn": 2
+    },
+    "witnesses": 2000,
+    "tamperCases": 4308000,
+    "detected": 4308000,
+    "freeWires": 0,
+    "unexpectedFree": [],
+    "publicFree": [],
+    "benignFreeByClass": {},
+    "benignFreeSample": [],
+    "unreferencedWires": []
+  },
+  "verdict": "PASS",
+  "limitation": "Single-wire perturbation on sampled witnesses; does not exclude coordinated multi-wire alternative assignments."
+}
