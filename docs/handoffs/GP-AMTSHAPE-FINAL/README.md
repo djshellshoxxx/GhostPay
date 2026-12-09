@@ -25,14 +25,23 @@ Mission: financial correctness, safety and qualification of `@ghostpay/amount-bl
 
 | # | Milestone | Commit | Result |
 |---|---|---|---|
-| 0 | Ownership claim and ledger | (this commit) | recorded |
+| 0 | Ownership claim and ledger, draft PR #913 | `d7ea781c` | recorded |
+| 1 | Defects D1-D4: failing regressions, then repairs (`FINDINGS.md`) | `7337922f` | red 24/26 on base, green 26/26; package 11 files / 128 tests PASS; typecheck, lint PASS; coverage 98.37 / 96.35 / 100 / 99.73 |
+| 2 | Independent financial oracle (`src/financial.oracle.testutil.ts`) | `f4a6193d` | smoke: 3,000 seeded plans, 0 violations; fee and minimal gross equal chain-adapters on boundary vectors |
 
 ## Worker ownership
 
 | Worker | Model | Owned files |
 |---|---|---|
-| Lead | Opus | oracle, defect repairs, ledger, integration |
+| Lead | Opus | `src/financial.oracle.testutil.ts`, `src/input-safety.regression.test.ts`, repairs in `src/{split,group,index}.ts`, `FINDINGS.md`, this ledger, integration |
+| differential | Sonnet | `src/contract.differential.anvil.test.ts`, `src/anvil.testutil.ts`, `DIFFERENTIAL.md` |
+| fuzz | Sonnet | `src/{financial,matching,payment-state}.fuzz.test.ts`, `FUZZ.md` |
+| partial-stress | Sonnet | `src/partial-payment.test.ts`, `src/financial.stress.test.ts`, `PARTIAL_AND_STRESS.md` |
+| requirements | Haiku | `REQUIREMENTS.md` |
+| reviewer | Opus (independent, did not implement) | `REVIEW.md` |
 
 ## Continuation
 
-Next step: requirement reconciliation (`REQUIREMENTS.md`), then the differential anvil harness.
+Running: workflow `wf_6da93fd0-61f` (differential, fuzz, partial-stress, requirements). Next: integrate worker files, repair any confirmed defect (failing regression first), independent review, final QA.
+
+To resume in a new session: `git fetch origin nodata/modest-goodall-pci2ph && git checkout nodata/modest-goodall-pci2ph`, `npm ci --ignore-scripts && npm run build:libs`, install Foundry v1.8.5 (SHA-256 above), `cd packages/contracts && forge build`, then `cd packages/amount-blur && ANVIL_BIN=$(command -v anvil) REQUIRE_ANVIL=1 npx vitest run`.
