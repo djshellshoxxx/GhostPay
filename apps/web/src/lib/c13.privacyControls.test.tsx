@@ -175,12 +175,22 @@ describe('C13 hardening regressions: metadataRetention & hooks', () => {
 
     const cleared = vi.fn();
     const identity = {};
-    const activeHook = renderHook(() => usePresentationRetention(identity, cleared, 'invoice'));
+    const toggledHook = renderHook(
+      (props: { cb: (() => void) | null }) => {
+        usePresentationRetention(identity, props.cb as unknown as () => void, 'invoice');
+      },
+      { initialProps: { cb: null as (() => void) | null } },
+    );
+    expect(RETENTION_REGISTRIES.invoice.preview().count).toBe(before);
+    toggledHook.rerender({ cb: cleared });
+    expect(RETENTION_REGISTRIES.invoice.preview().count).toBe(before + 1);
     act(() => {
       window.dispatchEvent(new StorageEvent('storage', { key: RETENTION_POLICIES.invoice.key }));
     });
     expect(cleared).not.toHaveBeenCalled();
-    activeHook.unmount();
+    toggledHook.rerender({ cb: null });
+    expect(RETENTION_REGISTRIES.invoice.preview().count).toBe(before);
+    toggledHook.unmount();
   });
 });
 

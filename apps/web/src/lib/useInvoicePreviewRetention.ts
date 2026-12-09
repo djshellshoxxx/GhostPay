@@ -17,8 +17,9 @@ export function useInvoicePreviewRetention(identity: object | undefined, clear: 
 export function usePresentationRetention(identity: object | undefined, clear: (reason: RetentionReason) => void, scope: RetentionScope): void {
   const latest = useRef({ identity, clear, scope });
   latest.current = { identity, clear, scope };
+  const hasClear = typeof clear === 'function';
   useLayoutEffect(() => {
-    if (identity === undefined || typeof clear !== 'function' || !isRetentionScope(scope)) return;
+    if (identity === undefined || !hasClear || !isRetentionScope(scope)) return;
     let active = true;
     const registry = RETENTION_REGISTRIES[scope];
     const policy = RETENTION_POLICIES[scope];
@@ -65,5 +66,5 @@ export function usePresentationRetention(identity: object | undefined, clear: (r
         document.removeEventListener('resume', expire);
       }
     };
-  }, [identity, scope]);
+  }, [identity, scope, hasClear]);
 }
