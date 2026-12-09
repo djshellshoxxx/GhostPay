@@ -149,3 +149,53 @@ Corrections made while recovering: the `ts-check` bullet and the `ws` advisory s
 part of the gate, and stale: main's root `package.json` already pins `ws` 8.23.0); the static count in the table above now
 reads 24 verified and 2 partial; the locale line citations moved to `2385-2398` on current main. Also not run here:
 Firefox, WebKit, real devices, Tor Browser, real public RPC providers, and `--run` is still not wired into CI.
+
+## Reviewer fixes on the recovered tree (lane C2 follow-up, 2026-12-09)
+
+Two independent reviewers approved the recovery with fixes. Each fix below was reproduced first and has a test that fails
+on the previous code. Code commits `7b9604ab0` (content scan), `c425e08d8` (retention gate and manifest) and `e8665445e`
+(`pages.yml` paths); checks ran on `e8665445e` unless noted. Not an audit, not a release authorization.
+
+| Finding | Fix |
+|---|---|
+| Name rules missed plurals and suffixed forms (`Storefronts`, `GhostIDs`, `off-ramps`, `tip jars`, `GhostIdentity`) | optional plural `s` on every phrase; F08 also matches `identity`/`identities`; `ghostidea`, `ghostposes` still pass |
+| HTML entities, zero-width characters and fullwidth letters hid a name | in-memory normalisation before matching (numeric and `&nbsp;`-class entities, zero-width removal, NFKC) |
+| F08 allowlist admitted any quoted `ghostId.review.<Word>` followed by `,` or `]`, including a `t(...)` call site | whole-file region: only the `ghostIdOfflineReview:[...]` array literal of `securityKeys.ts` |
+| Text under an image, font or unknown name was never read | non-text-list files are scanned when their bytes are valid UTF-8 without NUL (real binaries and UTF-16 are skipped; limitation documented) |
+| Over-claim wording check missed `anonymity`, `unlinkability`, `untraceable`; one `not audited` exempted every claim | `findOverclaims`: wider term list, negation honoured only in the same clause; applied to limits, gap, followUp and review |
+| Stopped-product check covered only `sources` | also cited tests, browser specs and user docs (a test is attributed to the module it exercises) |
+| `REQUIRED_IDS` omitted `minimal metadata`, `secure invoice exchange`, `ordinary private QR` | three rows added, citing existing tests and specs only; 29 mechanisms: 27 verified, 2 partial, 0 gap |
+| `pages.yml` PR filter ignored `scripts/release/**` and `docs/privacy/**` | two paths added |
+| Manifest provenance stale (`baseSha`, 12 "Browser spec was not run" notes, drifted line cites) | `baseSha` main `79389d42a`, `reviewed` 2026-12-09, notes now cite the e2e run below, two line cites corrected |
+| `agentsPhrase` of one letter passed | minimum 6 characters |
+| Report-only `verify-release-exclusions.mjs` read like a content check | output now says no emitted file or text was checked |
+
+| Check | Command | Result |
+|---|---|---|
+| Gate and build-guard tests | `node --test scripts/tests/core-privacy-retention.test.mjs scripts/tests/release-content-scan.test.mjs scripts/tests/release-exclusions.test.mjs`; `node --test apps/web/scripts/localBuildProfile.test.mjs` | 59/59 and 41/41, 0 failed, 0 skipped |
+| All script tests | `node --test scripts/tests/*.test.mjs scripts/agent/*.test.mjs scripts/testnet/*.test.mjs scripts/regtest/*.test.mjs` | 334 passed, 0 failed, 1 skipped (`ssh-keygen` not installed here) |
+| Retention gate, static | `node scripts/release/verify-core-privacy-retention.mjs` | exit 0: 29 mechanisms (27 verified, 2 partial, 0 gap) |
+| Retention gate, unit run | `... --run=unit` | exit 0. 118/118 cited titles passed. Vitest: core-crypto 3 files/31, apps/web 55/1190, invoice-schema 5/191, payment-uri 1/7, chain-adapters 2/94, secret-box 1/32, 0 failed, 0 skipped. node:test: 2 files, 41 passed |
+| Retention gate, lean browser run | `... --run=e2e --record <file>` (`PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers`) | exit 0. 40/40 cited titles passed. Playwright lean, desktop, 18 specs: 76 passed, 0 failed, 0 flaky, 1 skipped (not cited). Run on the working tree just before `c425e08d8`; the cited title set is the one committed, later edits touched only manifest text, docs and tests |
+| Lean Pages build, release mode, clean tree | `bash scripts/pages/build-pages.sh <new dir>` | exit 0, `release: true`, DEMO. 383 rendered modules, 18 site files, 18 emitted text files, no unreviewed name, route or flag. Same 21 allowlisted hits and 0 unused entries as before the scan changes |
+| Negative controls on a scratch copy of that site | planted `Storefronts`, `GhostIDs`, `off-ramps`, `Ghost&#73;D`, `t("ghostId.review.title",1)`, `#/ghostid`, `VITE_GHOSTID_OFFLINE_REVIEW`, and `GhostPOS` text in `promo.png` | each exit 1 with the expected rule; the unmodified site exit 0 |
+| Negative controls on scratch manifests | `untraceable` in a limit, a removed `minimal-metadata` row, a cited `packages/ux-links/src/tip.test.ts`, a one-letter phrase | each exit 1 |
+| Affected checks | `node scripts/agent/affected.mjs --run --checks typecheck,lint,test` | exit 0: apps/web typecheck and lint clean, vitest 364 files passed (4892 tests, 49 skipped, pre-existing), plus the script tests above |
+| Secret and action pin scans | `bash scripts/scan-secrets.sh`; `bash scripts/check-actions-pinned.sh` | both OK; 120 `uses:` references pinned |
+
+Open and not changed here:
+
+- **Tagged release path is not covered by these gates.** `release.yml` job `build` runs `scripts/release-build.sh`, which
+  runs `npm run build --workspace @ghostpay/web` with the default **full** profile (no `GHOSTPAY_LOCAL_BUILD_PROFILE`) and
+  tars `apps/web/dist`. None of `verify-release-exclusions.mjs`, the content scan or the retention gate runs there; they run
+  in `build-pages.sh` (lean) and the retention gate only statically in `ci.yml`. The tarball is attested and attached to a
+  **draft** release that the workflow never publishes (`--draft`, "Hosting is not enabled"), so it is not public until the
+  owner publishes it. The full profile renders `MerchantProfilePanel` without a flag (dormancy I1). Owner decision, tracked
+  with the release-integrity work (#889): build lean for a release or wire the verifier into `release.yml`. Not changed here.
+- Static mode stays string-level: a title inside a skipped `describe`, `if (false)` or `it.only` passes `hasTitleLiteral`.
+  Only `--run` proves a title passed; it is still not wired into CI.
+- Content scan limits that remain (documented in `stopped-product-dormancy.md`): `\u` or `\x` escapes, names split across
+  strings or tags, homoglyphs of other scripts, UTF-16 text, and route spellings other than `#/<name>` and `?view=<name>`.
+  Module provenance in `verify-release-exclusions.mjs` is self-attested by the build report and stays the primary proof.
+- The CORE_PRIVACY_RETENTION.md matrix rows and per-file pass counts in "Honest limits" are not machine-checked against the
+  manifest; the three new rows carry counts from this tree, older rows from base `0934ea09`.
