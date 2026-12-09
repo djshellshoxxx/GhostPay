@@ -38,6 +38,10 @@ describe('serialisation', () => {
     throwsCode(() => assertNoPresign({ ...plan, legs: plan.legs.map((l) => ({ ...l, txHash: '0x01' as const })) }), 'PRESIGN_FORBIDDEN');
     throwsCode(() => assertNoPresign({ ...plan, legs: plan.legs.map((l) => ({ ...l, orderAmount: 1n })) }), 'PRESIGN_FORBIDDEN');
     throwsCode(() => assertNoPresign({ ...plan, legs: plan.legs.map((l) => ({ ...l, orderFee: 1n })) }), 'PRESIGN_FORBIDDEN');
+    // maxOrderFee: allowed on a due leg (kept across revertToDue), refused on planned/waiting legs.
+    assertNoPresign({ ...plan, legs: plan.legs.map((l) => ({ ...l, state: 'due' as const, maxOrderFee: 1n })) });
+    throwsCode(() => assertNoPresign({ ...plan, legs: plan.legs.map((l) => ({ ...l, maxOrderFee: 1n })) }), 'PRESIGN_FORBIDDEN');
+    throwsCode(() => assertNoPresign({ ...plan, legs: plan.legs.map((l) => ({ ...l, state: 'planned' as const, maxOrderFee: 1n })) }), 'PRESIGN_FORBIDDEN');
   });
 });
 

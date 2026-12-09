@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { resumeLeg, resumePlan, runHopLeg } from './execute.js';
 import { isComplete } from './machine.js';
 import { makePlan, runAll, TOKEN } from './helpers.testutil.js';
-import { createMemoryPlanStore } from './store.js';
-import type { HopLeg, HopPlan, PlanStore } from './types.js';
+import { createMemoryPlanStore, parsePlan, serializePlan } from './store.js';
+import type { HopLeg, HopPlan, PlanStore, SweepSubmission } from './types.js';
 
 const codeOf = async (p: Promise<unknown>): Promise<string> => {
   try { await p; } catch (e) { return (e as { code?: string }).code ?? (e as Error).message; }
@@ -48,6 +48,58 @@ describe('runHopLeg', () => {
     env.feeBps = 200n;
     p = await resumeLeg(await runHopLeg(p, 1, env.deps()), 1, env.deps());
     expect(p.legs[1]?.state).toBe('confirmed');
+  });
+
+  it('total fee ceiling counts the highest fee signed for a leg: an older higher-fee order that lands after revertToDue is not under-counted', async () => {
+    const { env, plan } = await makePlan({ hops: 2, maxTotalFeeBps: 500 });
+    env.nowMs = plan.legs[0]?.dueAtMs ?? 0;
+    // Order 1 at 300 bps is signed but the relayer withholds it (submit fails here).
+    env.feeBps = 300n;
+    env.failSubmit = true;
+    await expect(runHopLeg(plan, 0, env.deps())).rejects.toThrow('relayer down');
+    const order1 = env.submissions[0]?.body as SweepSubmission;
+    const signedAtMs = env.nowMs;
+    env.nowMs += 901_000;
+    let p = await resumeLeg((await env.store.load(plan.id)) as HopPlan, 0, env.deps());
+    expect(p.legs[0]).toMatchObject({ state: 'due', maxOrderFee: 30_000_000n });
+    expect(p.legs[0]).not.toHaveProperty('orderFee');
+    // Order 2 at 0 bps is signed, not landed.
+    env.feeBps = 0n;
+    await expect(runHopLeg(p, 0, env.deps())).rejects.toThrow('relayer down');
+    env.failSubmit = false;
+    // Order 1 lands (chain time still inside its deadline).
+    const wall = env.nowMs;
+    env.nowMs = signedAtMs;
+    await env.relayer.submit('a', order1);
+    env.nowMs = wall + 901_000;
+    p = await resumeLeg((await env.store.load(plan.id)) as HopPlan, 0, env.deps());
+    expect(p.legs[0]).toMatchObject({ state: 'confirmed', orderFee: 0n, maxOrderFee: 30_000_000n });
+    // Leg 1 at 300 bps: 300 + 291 = 591 bps > 500, refused; 200 bps (494) accepted.
+    env.nowMs = p.legs[1]?.dueAtMs ?? 0;
+    env.feeBps = 300n;
+    const sent = env.submissions.length;
+    expect(await codeOf(runHopLeg(p, 1, env.deps()))).toBe('FEE_CAP');
+    expect(env.submissions).toHaveLength(sent);
+    env.feeBps = 200n;
+    p = await resumeLeg(await runHopLeg(p, 1, env.deps()), 1, env.deps());
+    expect(isComplete(p)).toBe(true);
+    const fees = env.ledger.filter((t) => t.to === env.feeTo).reduce((s, t) => s + t.amount, 0n);
+    expect((fees * 10_000n) / 1_000_000_000n).toBeLessThanOrEqual(500n);
+  });
+
+  it('stored plans without maxOrderFee load and count orderFee or the modelled fee (backward compatible)', async () => {
+    const { env, plan } = await makePlan({ hops: 2, maxTotalFeeBps: 500 });
+    env.nowMs = plan.legs[0]?.dueAtMs ?? 0;
+    env.feeBps = 300n;
+    const p0 = await resumeLeg(await runHopLeg(plan, 0, env.deps()), 0, env.deps());
+    expect(p0.legs[0]).not.toHaveProperty('maxOrderFee');
+    const text = serializePlan(p0);
+    expect(text).not.toContain('maxOrderFee');
+    const p = parsePlan(text);
+    env.nowMs = p.legs[1]?.dueAtMs ?? 0;
+    expect(await codeOf(runHopLeg(p, 1, env.deps()))).toBe('FEE_CAP');
+    env.feeBps = 200n;
+    expect((await runHopLeg(p, 1, env.deps())).legs[1]?.state).toBe('submitted');
   });
 
   it('total fee ceiling on stored plans: legacy plans without maxTotalFeeBps or recorded fees use the modelled figures; a corrupt ceiling is refused', async () => {

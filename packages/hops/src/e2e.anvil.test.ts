@@ -808,10 +808,15 @@ describe.skipIf(!available)('hops e2e on anvil: real GhostPaySweepRelayer, mock 
    * deadline passed) and signs a second one, but the first still lands on chain. Returns the plan after restart + resume.
    * No assertions inside: callers assert what they pin.
    */
-  async function twoOrdersWedge(seed: string): Promise<{ sc: Scenario; afterFirstResume: HopPlan; resumed: HopPlan; secondSubmitError: unknown }> {
+  async function twoOrdersWedge(
+    seed: string,
+    bps?: { first: bigint; second: bigint },
+  ): Promise<{ sc: Scenario; afterFirstResume: HopPlan; resumed: HopPlan; secondSubmitError: unknown }> {
     const sc = await scenario(seed, { hops: 2 });
     const target = leg(sc.plan, 0);
     await rig.advanceTo(target.dueAtMs);
+    const price = (b: bigint | undefined): void => { if (b !== undefined) for (const id of ['a', 'b']) rig.policy(id).bps = b; };
+    price(bps?.first);
     let first: { id: string; body: SweepSubmission } | undefined;
     rig.hooks.beforeSend = (id, body) => { first = { id, body }; throw new CrashError('capture'); };
     await errOf(runHopLeg(sc.plan, 0, sc.deps()));
@@ -821,6 +826,7 @@ describe.skipIf(!available)('hops e2e on anvil: real GhostPaySweepRelayer, mock 
     sc.restart();
     const afterFirstResume = (await resumePlan(sc.plan.id, sc.deps())) as HopPlan;
     sc.plan = afterFirstResume;
+    price(bps?.second);
     // The relayer that held order 1 lands it just before order 2 is sent; order 2 then reverts (balance already moved).
     rig.hooks.beforeSend = async () => { rig.hooks = {}; await rig.send(order1.id, order1.body); };
     const secondSubmitError = await errOf(runHopLeg(sc.plan, 0, sc.deps()));
@@ -856,6 +862,30 @@ describe.skipIf(!available)('hops e2e on anvil: real GhostPaySweepRelayer, mock 
   it('spec 4.4 recovery reads nonceUsed AND the destination balance: the leg whose funds already moved reconciles to `confirmed` (final state)', async () => {
     const { resumed } = await twoOrdersWedge('wedge-expected');
     expect(leg(resumed, 0).state).toBe('confirmed');
+  });
+
+  it('FEE_CAP total budget counts the highest fee signed per leg: an older 300 bps order that lands after a 0 bps re-sign still counts 300 bps', async () => {
+    // Order 1 at 300 bps judged dead by wall clock, order 2 re-signed at 0 bps, order 1 lands: the leg paid 300 bps.
+    const { sc, afterFirstResume, resumed } = await twoOrdersWedge('wedge-fee', { first: 300n, second: 0n });
+    expect(leg(afterFirstResume, 0)).toMatchObject({ state: 'due', maxOrderFee: 30_000_000n });
+    expect(leg(resumed, 0)).toMatchObject({ state: 'confirmed', orderFee: 0n, maxOrderFee: 30_000_000n });
+    expect((await swept(sc.plan))[0]).toMatchObject({ amount: 1_000_000_000n, fee: 30_000_000n });
+    sc.plan = resumed;
+    // Leg 1 at 300 bps would make 591 bps > 500: refused before any state change, signature or tx.
+    for (const id of ['a', 'b']) rig.policy(id).bps = 300n;
+    await rig.advanceTo(leg(sc.plan, 1).dueAtMs);
+    const savedBefore = sc.saved.length;
+    const sentBefore = rig.submitCalls;
+    expect(await codeOf(runHopLeg(sc.plan, 1, sc.deps()))).toBe('FEE_CAP');
+    expect(rig.submitCalls).toBe(sentBefore);
+    expect(sc.saved).toHaveLength(savedBefore);
+    // 200 bps keeps the total at 494 bps: accepted; fees actually paid stay within the cap.
+    for (const id of ['a', 'b']) rig.policy(id).bps = 200n;
+    await runDue(sc, 1);
+    await confirm(sc, 1);
+    expect(isComplete(sc.plan)).toBe(true);
+    const paid = (await swept(sc.plan)).reduce((t, l) => t + l.fee, 0n);
+    expect((paid * 10_000n) / 1_000_000_000n).toBeLessThanOrEqual(500n);
   });
 
   it('limitation (DEVIATIONS 14, residual): an order that lands after resume already reverted the leg to `due` leaves the leg `due` with nothing to sweep', async () => {

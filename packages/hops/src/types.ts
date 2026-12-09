@@ -122,6 +122,11 @@ export interface HopLeg {
   readonly orderAmount?: bigint;
   /** Fee of the order being signed or submitted (the relayer quote accepted at due time). Absent on plans stored before it existed. */
   readonly orderFee?: bigint;
+  /**
+   * Highest `orderFee` of the orders dropped by `revertToDue`/`retry` for this leg (any of them may still land). Kept across
+   * those transitions and counted by the due-time fee ceiling. Absent when no order was dropped, and on plans stored before it existed.
+   */
+  readonly maxOrderFee?: bigint;
   readonly txHash?: Hex;
 }
 

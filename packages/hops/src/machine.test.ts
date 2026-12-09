@@ -95,6 +95,17 @@ describe('reduce', () => {
     expect(p.legs[0]).not.toHaveProperty('nonce');
     expect(p.legs[0]).not.toHaveProperty('orderAmount');
     expect(p.legs[0]).not.toHaveProperty('orderFee');
+    expect(p.legs[0]?.maxOrderFee).toBe(1n);
+    // The highest fee ever signed survives every revert/retry; lower later fees do not replace it.
+    p = reduce(reduce(p, { type: 'beginSigning', leg: 0, nonce: 7n, deadlineS: 99n, amount: 100n, fee: 0n }), { type: 'revertToDue', leg: 0 });
+    expect(p.legs[0]?.maxOrderFee).toBe(1n);
+    p = reduce(reduce(p, { type: 'beginSigning', leg: 0, nonce: 8n, deadlineS: 99n, amount: 100n, fee: 3n }), { type: 'fail', leg: 0 });
+    p = reduce(p, { type: 'retry', leg: 0 });
+    expect(p.legs[0]).toMatchObject({ state: 'due', maxOrderFee: 3n });
+    // Legacy signing leg without orderFee: nothing to keep.
+    const legacy = due(await makePlan({ hops: 1 }).then((x) => x.plan));
+    const bare = reduce({ ...legacy, legs: legacy.legs.map((l) => ({ ...l, state: 'signing' as const, nonce: 1n, deadlineS: 9n })) }, { type: 'revertToDue', leg: 0 });
+    expect(bare.legs[0]).not.toHaveProperty('maxOrderFee');
     p = reduce(p, { type: 'fail', leg: 0 });
     p = reduce(p, { type: 'retry', leg: 0 });
     expect(p.legs[0]?.state).toBe('due');

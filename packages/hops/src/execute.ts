@@ -23,15 +23,23 @@ function feeBudgetBps(plan: HopPlan): bigint {
 }
 
 /**
+ * Highest fee this leg may have paid: its last signed order (`orderFee`, or the modelled fee on plans stored before that
+ * was recorded) or any order dropped earlier by `revertToDue` that may still have landed (`maxOrderFee`).
+ */
+function highestFee(l: HopLeg): bigint {
+  const last = l.orderFee ?? l.expectedFee;
+  return l.maxOrderFee !== undefined && l.maxOrderFee > last ? l.maxOrderFee : last;
+}
+
+/**
  * Refuses a due-time quote that would push the fees paid by this plan past its total ceiling (same rounding as plan time).
- * Earlier legs are confirmed (legs run in order); each counts the fee of the order it signed, or its modelled fee on plans
- * stored before that was recorded. The source amount is what leg 1 carried (its balance now, when leg 1 is the one running).
+ * Earlier legs are confirmed (legs run in order); each counts the highest fee it signed ({@link highestFee}). The source amount is what leg 1 carried (its balance now, when leg 1 is the one running).
  */
 function assertFeeBudget(plan: HopPlan, legIndex: number, balance: bigint, fee: bigint): void {
   const first = plan.legs[0] as HopLeg;
   const source = legIndex === 0 ? balance : (first.orderAmount ?? first.expectedAmountIn);
   let paid = fee;
-  for (const l of plan.legs.slice(0, legIndex)) paid += l.orderFee ?? l.expectedFee;
+  for (const l of plan.legs.slice(0, legIndex)) paid += highestFee(l);
   if (totalFeeBps(paid, source) > feeBudgetBps(plan)) throw new HopError('FEE_CAP', 'total fee above limit');
 }
 
