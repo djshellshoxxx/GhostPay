@@ -3,10 +3,10 @@ import fc from 'fast-check';
 import { numberToBytesBE } from '@noble/curves/utils.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
 import { GhostPayCryptoError } from './errors.js';
-import { encodeMetaAddress, generateKeySet } from './keys.js';
+import { encodeMetaAddress, decodeMetaAddress, generateKeySet } from './keys.js';
 import { buildErc20Metadata, buildNativeMetadata, parseMetadata } from './metadata.js';
 import { seededRng } from './rng.testutil.js';
-import { CURVE_ORDER, isScalarBytes, parseCompressedPoint, secretScalarFromBytes, unsafeRevealSecret, zeroize } from './secret.js';
+import { CURVE_ORDER, isScalarBytes, isZeroized, parseCompressedPoint, secretScalarFromBytes, unsafeRevealSecret, zeroize } from './secret.js';
 import { checkAnnouncement, deriveStealthPayment, deriveStealthSecret } from './stealth.js';
 
 function errorCode(fn: () => unknown): string {
@@ -46,6 +46,10 @@ describe('core-crypto audit regressions (AUD-P1-05, AUD-P3-01)', () => {
     expect(checkAnnouncement(null as never, keys.viewingSecret, keys.spendingPublicKey)).toEqual({ matches: false });
     expect(checkAnnouncement(undefined as never, keys.viewingSecret, keys.spendingPublicKey)).toEqual({ matches: false });
     expect(checkAnnouncement('0x1234' as never, keys.viewingSecret, keys.spendingPublicKey)).toEqual({ matches: false });
+    expect(checkAnnouncement(goodAnn, keys.viewingSecret, keys.spendingPublicKey, null as never)).toEqual({
+      matches: true,
+      stealthAddress: derived.stealthAddress,
+    });
   });
 
   it('AUD-P1-05: deriveStealthSecret validates announcement container, key container, and both scalars', () => {
@@ -56,6 +60,12 @@ describe('core-crypto audit regressions (AUD-P1-05, AUD-P3-01)', () => {
     expect(errorCode(() => deriveStealthSecret(goodAnn, { viewingSecret: zeroScalar, spendingSecret: keys.spendingSecret }))).toBe('INVALID_SCALAR');
     expect(errorCode(() => deriveStealthSecret(goodAnn, { viewingSecret: keys.viewingSecret, spendingSecret: zeroScalar }))).toBe('INVALID_SCALAR');
     expect(errorCode(() => deriveStealthSecret(goodAnn, { viewingSecret: keys.viewingSecret, spendingSecret: 'bad' as never }))).toBe('INVALID_SCALAR');
+    const derivedNullOpt = deriveStealthSecret(goodAnn, keys, null as never);
+    try {
+      expect(isZeroized(derivedNullOpt)).toBe(false);
+    } finally {
+      zeroize(derivedNullOpt);
+    }
   });
 
   it('AUD-P1-05: unsafeRevealSecret, isScalarBytes, and parseCompressedPoint reject non-Uint8Array or non-canonical inputs', () => {
@@ -64,13 +74,54 @@ describe('core-crypto audit regressions (AUD-P1-05, AUD-P3-01)', () => {
     expect(errorCode(() => unsafeRevealSecret('abc' as never))).toBe('INVALID_SCALAR');
     expect(isScalarBytes('abc' as never)).toBe(false);
     expect(errorCode(() => parseCompressedPoint('abc' as never))).toBe('INVALID_POINT');
+
+    const fakeScalarProto = Object.create(Uint8Array.prototype, { length: { value: 32 } }) as never;
+    const fakePointProto = Object.create(Uint8Array.prototype, { length: { value: 33 }, 0: { value: 2 } }) as never;
+    const clamped = new Uint8ClampedArray(32).fill(1) as never;
+    const int8 = new Int8Array(32).fill(1) as never;
+    const dv = new DataView(new ArrayBuffer(32)) as never;
+    for (const bad of [fakeScalarProto, clamped, int8, dv]) {
+      expect(isScalarBytes(bad)).toBe(false);
+      expect(errorCode(() => secretScalarFromBytes(bad))).toBe('INVALID_SCALAR');
+      expect(errorCode(() => unsafeRevealSecret(bad))).toBe('INVALID_SCALAR');
+    }
+    expect(errorCode(() => parseCompressedPoint(fakePointProto))).toBe('INVALID_POINT');
+    expect(errorCode(() => parseCompressedPoint(new Uint8ClampedArray(33).fill(2) as never))).toBe('INVALID_POINT');
+    expect(errorCode(() => encodeMetaAddress(null as never))).toBe('INVALID_POINT');
+    expect(errorCode(() => decodeMetaAddress(Symbol('meta') as never))).toBe('INVALID_META_ADDRESS');
+    expect(errorCode(() => decodeMetaAddress(123 as never))).toBe('INVALID_META_ADDRESS');
   });
 
-  it('AUD-P3-01: metadata helpers reject non-Uint8Array inputs with GhostPayCryptoError instead of TypeError', () => {
+  it('AUD-P1-05: post-zeroization inspection uses isZeroized while unsafeRevealSecret/stealth primitives fail closed', () => {
+    const raw = numberToBytesBE(42n, 32);
+    const scalar = secretScalarFromBytes(raw);
+    expect(isZeroized(scalar)).toBe(false);
+    expect(unsafeRevealSecret(scalar)).toEqual(raw);
+
+    zeroize(scalar);
+    expect(isZeroized(scalar)).toBe(true);
+    expect(errorCode(() => unsafeRevealSecret(scalar))).toBe('INVALID_SCALAR');
+    expect(errorCode(() => checkAnnouncement(goodAnn, scalar, keys.spendingPublicKey))).toBe('INVALID_SCALAR');
+    expect(errorCode(() => deriveStealthSecret(goodAnn, { viewingSecret: scalar, spendingSecret: keys.spendingSecret }))).toBe('INVALID_SCALAR');
+    expect(errorCode(() => deriveStealthSecret(goodAnn, { viewingSecret: keys.viewingSecret, spendingSecret: scalar }))).toBe('INVALID_SCALAR');
+
+    expect(isZeroized(new Uint8Array(0))).toBe(false);
+    expect(isZeroized(Uint8Array.of(0, 0, 1))).toBe(false);
+    expect(isZeroized(null as never)).toBe(false);
+    expect(isZeroized({ length: 32 } as never)).toBe(false);
+    expect(isZeroized(Object.create(Uint8Array.prototype, { length: { value: 32 } }) as never)).toBe(false);
+  });
+
+  it('AUD-P3-01: metadata helpers reject non-Uint8Array and non-bigint inputs with GhostPayCryptoError instead of TypeError', () => {
     expect(errorCode(() => buildErc20Metadata(null as never, TOKEN, 1n))).toBe('INVALID_VIEW_TAG');
     expect(errorCode(() => buildNativeMetadata({ length: 1, 0: 7 } as never, 1n))).toBe('INVALID_VIEW_TAG');
+    expect(errorCode(() => buildNativeMetadata(Object.create(Uint8Array.prototype, { length: { value: 1 }, 0: { value: 7 } }) as never, 1n))).toBe('INVALID_VIEW_TAG');
+    expect(errorCode(() => buildErc20Metadata(1, TOKEN, '100' as never))).toBe('INVALID_AMOUNT');
+    expect(errorCode(() => buildNativeMetadata(1, 1.5 as never))).toBe('INVALID_AMOUNT');
+    expect(errorCode(() => buildNativeMetadata(1, undefined as never))).toBe('INVALID_AMOUNT');
     expect(errorCode(() => parseMetadata(null as never))).toBe('INVALID_METADATA');
     expect(errorCode(() => parseMetadata({ length: 57 } as never))).toBe('INVALID_METADATA');
+    expect(errorCode(() => parseMetadata(Object.create(Uint8Array.prototype, { length: { value: 57 } }) as never))).toBe('INVALID_METADATA');
   });
 
   it('fuzz: invalid scalars and malformed metadata/announcements always fail closed with GhostPayCryptoError', () => {

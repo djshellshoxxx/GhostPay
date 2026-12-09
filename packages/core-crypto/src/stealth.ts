@@ -178,7 +178,7 @@ export function checkAnnouncement(
     if (e instanceof GhostPayCryptoError && e.code === 'ZERO_HASH') return { matches: false };
     throw e;
   }
-  const ignoreViewTag = options.ignoreViewTag === true;
+  const ignoreViewTag = options !== null && typeof options === 'object' && options.ignoreViewTag === true;
   if (!ignoreViewTag && derived.tag !== parsed.viewTag) return { matches: false };
   let address: Address;
   try {
@@ -217,13 +217,16 @@ export function deriveStealthSecret(
   keys: Pick<StealthKeySet, 'viewingSecret' | 'spendingSecret'>,
   options: CheckAnnouncementOptions = {},
 ): SecretScalar {
-  if (keys === null || typeof keys !== 'object' || !isScalarBytes(keys.viewingSecret) || !isScalarBytes(keys.spendingSecret)) {
+  if (keys === null || typeof keys !== 'object') fail('INVALID_SCALAR');
+  const { viewingSecret, spendingSecret } = keys;
+  if (!isScalarBytes(viewingSecret) || !isScalarBytes(spendingSecret)) {
     fail('INVALID_SCALAR');
   }
   const parsed = parseAnnouncement(announcement);
-  const { tag, h } = sharedHash(keys.viewingSecret, parsed.ephemeral);
-  if (options.ignoreViewTag !== true && tag !== parsed.viewTag) fail('VIEW_TAG_MISMATCH');
-  const spendBytes = unsafeRevealSecret(keys.spendingSecret);
+  const { tag, h } = sharedHash(viewingSecret, parsed.ephemeral);
+  const ignoreViewTag = options !== null && typeof options === 'object' && options.ignoreViewTag === true;
+  if (!ignoreViewTag && tag !== parsed.viewTag) fail('VIEW_TAG_MISMATCH');
+  const spendBytes = unsafeRevealSecret(spendingSecret);
   const sum = (bytesToNumberBE(spendBytes) + h) % CURVE_ORDER;
   zeroize(spendBytes);
   if (sum === 0n) fail('ZERO_STEALTH_KEY');

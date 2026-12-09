@@ -74,6 +74,18 @@ class SecretBytes extends Uint8Array<ArrayBuffer> {
   }
 }
 
+const TYPED_ARRAY_TAG = (
+  Reflect.getOwnPropertyDescriptor(
+    Reflect.getPrototypeOf(Uint8Array.prototype) as object,
+    Symbol.toStringTag,
+  ) as { readonly get: (this: unknown) => string | undefined }
+).get;
+
+/** @internal True for genuine `Uint8Array` views (including `SecretBytes` and cross-realm views). */
+export function isByteArray(value: unknown): value is Uint8Array {
+  return ArrayBuffer.isView(value) && TYPED_ARRAY_TAG.call(value) === 'Uint8Array';
+}
+
 /** @internal Wrap raw bytes (already validated) as a redacting secret. Copies. */
 export function wrapSecret(bytes: Uint8Array): SecretScalar {
   const s = new SecretBytes(bytes.length);
@@ -83,7 +95,7 @@ export function wrapSecret(bytes: Uint8Array): SecretScalar {
 
 /** @internal True when `bytes` is a canonical scalar encoding in [1, n-1]. */
 export function isScalarBytes(bytes: Uint8Array): boolean {
-  if (!(bytes instanceof Uint8Array) || bytes.length !== 32) return false;
+  if (!isByteArray(bytes) || bytes.length !== 32) return false;
   const v = bytesToNumberBE(bytes);
   return v >= 1n && v < CURVE_ORDER;
 }
@@ -102,15 +114,23 @@ export function isScalarBytes(bytes: Uint8Array): boolean {
  * @testVector scheme1-001
  */
 export function secretScalarFromBytes(bytes: Uint8Array): SecretScalar {
-  if (!isScalarBytes(bytes)) fail('INVALID_SCALAR');
-  return wrapSecret(bytes);
+  if (!isByteArray(bytes) || bytes.length !== 32) fail('INVALID_SCALAR');
+  const s = new SecretBytes(32);
+  s.set(bytes);
+  if (!isScalarBytes(s)) {
+    zeroize(s);
+    fail('INVALID_SCALAR');
+  }
+  return s as unknown as SecretScalar;
 }
 
 /**
  * Returns a plain, non-redacting copy of the secret bytes.
  *
  * @remarks Deliberately awkward name: use only at an explicit export boundary
- * (for example an encrypted backup), then {@link zeroize} the copy.
+ * (for example an encrypted backup), then {@link zeroize} the copy. Fails closed
+ * on zeroized or otherwise non-canonical scalars; use {@link isZeroized} to verify
+ * post-zeroization state.
  *
  * @param secret Secret to expose.
  * @returns A fresh plain `Uint8Array` copy.
@@ -118,8 +138,13 @@ export function secretScalarFromBytes(bytes: Uint8Array): SecretScalar {
  * @security The copy is unprotected; callers own its confidentiality.
  */
 export function unsafeRevealSecret(secret: SecretScalar): Uint8Array {
-  if (!isScalarBytes(secret)) fail('INVALID_SCALAR');
-  return new Uint8Array(secret);
+  if (!isByteArray(secret) || secret.length !== 32) fail('INVALID_SCALAR');
+  const copy = new Uint8Array(secret);
+  if (!isScalarBytes(copy)) {
+    zeroize(copy);
+    fail('INVALID_SCALAR');
+  }
+  return copy;
 }
 
 /**
@@ -136,6 +161,23 @@ export function zeroize(...buffers: readonly Uint8Array[]): void {
 }
 
 /**
+ * Returns `true` when `bytes` is a non-empty `Uint8Array` whose every byte is zero.
+ *
+ * @remarks Use this to inspect post-{@link zeroize} state instead of calling
+ * {@link unsafeRevealSecret}, which refuses zeroized or non-canonical scalars.
+ *
+ * @param bytes Buffer or {@link SecretScalar} to inspect.
+ * @returns `true` if `bytes` is a non-empty `Uint8Array` of all zero bytes; `false` otherwise.
+ * @security Never copies or returns secret bytes; scans every byte without short-circuiting.
+ */
+export function isZeroized(bytes: Uint8Array): boolean {
+  if (!isByteArray(bytes) || bytes.length === 0) return false;
+  let acc = 0;
+  for (let i = 0; i < bytes.length; i++) acc |= bytes[i] as number;
+  return acc === 0;
+}
+
+/**
  * Validates and copies a 33-byte compressed secp256k1 public key.
  *
  * @remarks Accepts only prefix 02/03 with an on-curve x. Uncompressed (65-byte),
@@ -148,11 +190,13 @@ export function zeroize(...buffers: readonly Uint8Array[]): void {
  * @testVector scheme1-001
  */
 export function parseCompressedPoint(bytes: Uint8Array): CompressedPoint {
-  if (!(bytes instanceof Uint8Array) || bytes.length !== 33 || (bytes[0] !== 0x02 && bytes[0] !== 0x03)) fail('INVALID_POINT');
+  if (!isByteArray(bytes) || bytes.length !== 33) fail('INVALID_POINT');
+  const copy = Uint8Array.from(bytes);
+  if (copy[0] !== 0x02 && copy[0] !== 0x03) fail('INVALID_POINT');
   try {
-    secp256k1.Point.fromBytes(bytes);
+    secp256k1.Point.fromBytes(copy);
   } catch {
     return fail('INVALID_POINT');
   }
-  return Uint8Array.from(bytes) as CompressedPoint;
+  return copy as CompressedPoint;
 }
