@@ -358,7 +358,9 @@ export async function unlockEncryptedVault(passphrase: string, store: KeyVaultSt
   if (getSessionBackup()?.verified === false && options.replaceUnsavedKeys !== true) {
     throw new UserFacingError({ key: 'error.keyVault.theSellerKeysLoadedNowHaveNoBackupAndUnlocking' });
   }
-  return importKeystore(ciphertext, passphrase, signal, 'vault');
+  // The record is read again once it is decrypted: another tab may have deleted or replaced it during those seconds
+  // (INV-C07). The keys are loaded either way; they count as saved here only when the same record is still stored.
+  return importKeystore(ciphertext, passphrase, signal, 'vault', async () => (await store.get()) === ciphertext);
 }
 
 /**

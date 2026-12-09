@@ -69,8 +69,13 @@ wallet, a real chain or a real RPC provider; all of that is mocked.
     G2-05, review C-R11), and it wipes the seller keys only when a copy survives the wipe: keys imported from a keystore or as hex, a
     keystore downloaded in this tab, or the vault record they were unlocked from or saved to still saved in this browser. That record
     is looked up in storage when the lock fires, before "Wipe keys from memory" wipes the keys (review C-R9), whenever Seller keys
-    reads the saved vault, and at the step-up for a keystore download or a new vault, so a record deleted in another tab or with
-    the site data makes them unsaved again from then on; unlocking a vault and the sweep step-up do not look for it. A signing key
+    reads the saved vault, at the step-up for a keystore download or a new vault, and by Create invoice, the meta-address on
+    Seller keys, the registry publish path and the policy create form while they are open on a vault backup (when they appear,
+    when the tab gains focus and when its visibility changes), so a record deleted in another tab or with the site data makes
+    them unsaved again from then on; a tab that stays in front is not told when another window deletes the record, and the sweep
+    step-up does not look for it. A vault unlock reads the record a second time, after decrypting it and before the keys are
+    installed: keys whose record is by then missing, replaced or unreadable are still loaded, as unsaved and with that record's
+    passphrase as their step-up; unlocking it again, or the step-up of a keystore download, proves the copy (INV-C07). A signing key
     generated at a hex import exists only in this tab: until a keystore download or a vault save, the banner says that this key
     has no backup while payments stay sweepable from the hex, and the notice after an idle-lock wipe says that it is gone (review
     C-R10). Keys with no copy anywhere stay in memory under a visible "no backup" banner, because wiping them would lose every

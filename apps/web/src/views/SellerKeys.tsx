@@ -36,6 +36,21 @@ export function BackupGate(props: { readonly children: ReactNode; readonly headi
   const [typed, setTyped] = useState('');
   const headingId = useId();
   useEffect(() => { setTyped(''); }, [app.session]);
+  // `verified` can rest on a vault record that another tab has deleted since this tab last read it (INV-C07, C-R12).
+  // Read it again when the gate would open on it and whenever the tab is focused or shown again: loadedKeysRecoverable
+  // records a missing copy, which closes the gate. Keys with a proven copy outside this browser never touch storage.
+  const restsOnBackup = backup?.verified === true && !backup.waived;
+  useEffect(() => {
+    if (!restsOnBackup) return undefined;
+    const recheck = (): void => { void loadedKeysRecoverable().catch(() => undefined); };
+    recheck();
+    window.addEventListener('focus', recheck);
+    document.addEventListener('visibilitychange', recheck);
+    return () => {
+      window.removeEventListener('focus', recheck);
+      document.removeEventListener('visibilitychange', recheck);
+    };
+  }, [restsOnBackup, app.session]);
   if (backup === undefined || backup.verified || backup.waived || (backup.signerOnly && props.paymentsOnly === true)) return props.children;
   const phrase = t('backupGate.waiverPhrase');
   const gate = (
