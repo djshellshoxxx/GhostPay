@@ -48,6 +48,22 @@ Owned paths: `apps/web/src/lib/sweepAttemptJournal*.ts`, `apps/web/src/state.tsx
 Acceptance: journal in `localStorage`; legacy `sessionStorage` journal merged once, fail closed; lock re-read before every decision
 and on `storage` events; no durable tombstone; explicit two-step discard for an unreadable record; tests for each; affected checks
 run with recorded outcomes. No contract, dependency, workflow or relayer change. Limit recorded: no Web Locks on the sync path.
+# GP-C10 — Complete Ordinary Signed Receipts and Settlement Verification (Disjoint Slice) — 2026-12-08
+
+Worker: Antigravity (`feat/c10-signed-receipts`). Base: `ed1f19d13cb45c31cc42dff7f79a1c326bfa1cb3` (`origin/main`).
+Owned paths (100% disjoint from PR #898 and all open PRs):
+- Unclaimed runtime repairs (`@ghostpay/ux-receipts`): `packages/ux-receipts/src/{strictJson,parse,validate,canonical,disclose}.ts`.
+- Additive regression, lifecycle, fuzz, stress, and browser QA suites: `packages/ux-receipts/src/boundary.c10.{test,fuzz.test,stress.test}.ts`, `packages/cli/src/receipt.c10-lifecycle.test.ts`, `apps/web/src/lib/receipts.c10-lifecycle.{test,fuzz.nocov.test}.ts`, `apps/web/src/components/ReceiptPanel.c10-stress.nocov.test.tsx`, `apps/web/src/views/Pay.c10-{lifecycle.test,stress.nocov.test}.tsx`, `apps/web/playwright.qa-matrix.config.ts`, `apps/web/e2e/receipt-qa-matrix.spec.ts`.
+- Evidence & claims: `docs/handoffs/C10_ORDINARY_SIGNED_RECEIPTS_20261208.md`, `docs/handoffs/c10-evidence/**`, and this entry.
+Conflict avoidance & dependency blockers (explicitly untouched):
+- `#898` (`feat/c10-signed-receipt-qualification-20261208`, inspected head `286f2cf5c2ec81aa97e04e9cb487c44728c08377`): owns `packages/invoice-schema/src/receipts.ts`, `packages/invoice-schema/src/receipts.c10*`, `packages/ux-receipts/src/verify.ts`, `packages/ux-receipts/src/verify.c10*`, `apps/web/e2e/receipt-c10*.spec.ts`, `apps/web/playwright.c10.config.ts`, `docs/handoffs/C10_RECEIPTS_20261208.md`, and `docs/handoffs/c10-receipts-20261208/**`.
+- `#796` / `#897` (C05 fee boundary & caller qualification): `packages/chain-adapters/src/fees.ts`, `packages/invoice-schema/src/{schema,sign}.ts`, `packages/ux-fees/**`, `apps/web/src/views/CreateInvoice.tsx`, and fee-boundary tests. Mandatory dependency blocker 1.
+- `#873` (durable seller receipt archive): `packages/ux-vault/src/reconciliation-portable.ts`, `packages/ux-vault/src/reconciliation-receipts*.ts`, `apps/web/src/lib/reconciliationVault*.test.ts`, `apps/web/src/components/ReceiptPanel.archive.durability.test.tsx`, `apps/web/e2e/{receipt-archive-durability.spec.ts,fixtures/receiptArchiveHarness.ts}`. Mandatory dependency blocker 2.
+- `#831` / `#861` / `#884` (dormant P12 selective disclosure): `packages/selective-disclosure/**`.
+- `#885` (C06 wallet authorization), `#886` (C01 stealth receiving), `#818`: `apps/web/src/views/{Pay,Scan}.tsx`, `apps/web/src/views/Pay.test.tsx`, `apps/web/src/components/ReceiptPanel.tsx`, `apps/web/src/lib/{receipts,pay,payExec,txGuard,errors,transactionOutcome,approvalGeneration}.ts`, `apps/web/locales/*.json`, `apps/web/src/i18n/securityKeys.ts`, `apps/web/DEVIATIONS.md`. Mandatory dependency blocker 3 (`#886` owns expired fixed-token invoice receipt verification UI in `Pay.tsx` and block-timestamp expiry / key-role isolation in `apps/web/src/lib/receipts.ts` and `ReceiptPanel.tsx`).
+- `#894` (web hardening), `#895` (sweep journal), `#835` (`packages/ux-receipts/src/{core,receipt}.test.ts`).
+Context7 MCP note: Context7 MCP is unavailable in this VM; dependency APIs (`@noble/curves@2.4.0`, `@noble/hashes@2.4.0`, `fast-check@4.10.2`, `vitest@5.0.5`, `@playwright/test@1.64.1`, `viem@2.57.13`, `react@19.3.1`, `typescript@5.9.3`) were verified against lockfile-pinned `node_modules` and workspace sources.
+Acceptance: distinguish ordinary signed seller receipts (`GhostPay/receipt/v1\n`) from unsigned digest receipts (`@ghostpay/ux-receipts` / `LocalReceipt`) and dormant P12 proofs; red-to-green regressions for confirmed disjoint defects C10-D5, D6, D7, D9; full lifecycle verification tests across ux-receipts, CLI, and web; >=100,000 aggregate seeded fuzz cases; >=10,000 lightweight ops + bounded concurrent stress tests; independent completion audit; Chromium/Firefox/WebKit QA across full & lean builds; unchanged coverage thresholds, typecheck, lint, secret scan, and GitHub CI. Preserves non-custodial, client-side, GitHub Pages, testnet-only, fail-closed architecture and 2026-11-25 stop-work directives.
 
 # Payment-request file import boundary hardening — 2026-12-08
 
