@@ -1,4 +1,5 @@
-import type { ReceiptIssue } from './errors.js';
+import { ReceiptError, type ReceiptIssue } from './errors.js';
+import { parseStrictReceiptJson } from './strictJson.js';
 import {
   REDACTABLE_FIELDS,
   RECEIPT_TYPE,
@@ -49,6 +50,44 @@ function isPlain(v: unknown): v is Record<string, unknown> {
   return p === Object.prototype || p === null;
 }
 
+function utf8Len(s: string): number {
+  return new TextEncoder().encode(s).length;
+}
+
+/** Detached deep copy of plain data only: own enumerable data props, no accessors/symbols/proxies traps. */
+function snapshot(v: unknown, depth: number): unknown {
+  if (depth > 16) throw new ReceiptError('MALFORMED', '', 'too deep');
+  if (typeof v !== 'object' || v === null) return v;
+  if (Array.isArray(v)) {
+    const n = v.length;
+    if (n > 64) throw new ReceiptError('MALFORMED', '', 'array too long');
+    const out: unknown[] = [];
+    for (let i = 0; i < n; i++) {
+      const d = Object.getOwnPropertyDescriptor(v, String(i));
+      if (!d || !('value' in d)) throw new ReceiptError('MALFORMED', '', 'non-dense array');
+      out.push(snapshot(d.value, depth + 1));
+    }
+    if (Reflect.ownKeys(v).length !== n + 1) throw new ReceiptError('MALFORMED', '', 'extra array props');
+    return out;
+  }
+  const p = Object.getPrototypeOf(v) as unknown;
+  if (p !== Object.prototype && p !== null) return v; // rejected later by isPlain
+  const out = Object.create(null) as Record<string, unknown>;
+  for (const k of Reflect.ownKeys(v)) {
+    if (typeof k === 'symbol') throw new ReceiptError('MALFORMED', '', 'symbol key');
+    const d = Object.getOwnPropertyDescriptor(v, k);
+    if (!d || !d.enumerable) throw new ReceiptError('MALFORMED', '', 'non-enumerable prop');
+    if (!('value' in d)) throw new ReceiptError('MALFORMED', '', 'accessor prop');
+    Object.defineProperty(out, k, {
+      value: snapshot(d.value, depth + 1),
+      enumerable: true,
+      writable: true,
+      configurable: true,
+    });
+  }
+  return out;
+}
+
 /**
  * Strictly parse an untrusted receipt (JSON text or already-parsed value).
  * Checks shape only; call `verifyReceipt` for digest and consistency.
@@ -58,14 +97,19 @@ function isPlain(v: unknown): v is Record<string, unknown> {
 export function parseReceipt(input: unknown): ParseResult {
   let value: unknown = input;
   if (typeof input === 'string') {
-    if (input.length > MAX_RECEIPT_CHARS) {
+    if (input.length > MAX_RECEIPT_CHARS || utf8Len(input) > MAX_RECEIPT_CHARS) {
       return { ok: false, issues: [{ code: 'TOO_LARGE', path: '', message: 'receipt too large' }] };
     }
     try {
-      value = JSON.parse(input) as unknown;
+      value = parseStrictReceiptJson(input);
     } catch {
       return { ok: false, issues: [{ code: 'MALFORMED', path: '', message: 'not valid JSON' }] };
     }
+  }
+  try {
+    value = snapshot(value, 0);
+  } catch {
+    return { ok: false, issues: [{ code: 'MALFORMED', path: '', message: 'receipt must be plain data' }] };
   }
   const issues: ReceiptIssue[] = [];
   const bad = (path: string, message = 'invalid value'): void =>
