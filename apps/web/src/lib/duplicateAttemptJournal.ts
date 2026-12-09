@@ -753,16 +753,18 @@ export interface AttemptJournalDiagnostic {
   readonly complete: boolean;
 }
 
-function classifyCopy(raw: unknown): { readonly status: JournalCopyStatus; readonly records?: readonly WalletAttempt[] } {
+function classifyCopy(raw: unknown): { readonly status: JournalCopyStatus; readonly rawChars?: number; readonly records?: readonly WalletAttempt[] } {
   if (raw === null || raw === undefined) return { status: 'absent' };
-  if (typeof raw !== 'string' || raw.length > 4 * MAX_BYTES) return { status: 'invalid' };
+  if (typeof raw !== 'string') return { status: 'invalid' };
+  const rawChars = raw.length;
+  if (rawChars > 4 * MAX_BYTES) return { status: 'invalid', rawChars };
   let data: unknown;
-  try { data = parseStrictJson(raw); } catch { return { status: 'invalid' }; }
+  try { data = parseStrictJson(raw); } catch { return { status: 'invalid', rawChars }; }
   if (!Array.isArray(data) || !data.every(validAttempt) || new Set(data.map((a) => a.id)).size !== data.length) {
-    return { status: 'invalid' };
+    return { status: 'invalid', rawChars };
   }
-  const over = data.length > MAX_ATTEMPTS || raw.length > MAX_BYTES || new TextEncoder().encode(raw).byteLength > MAX_BYTES;
-  return { status: over ? 'over-limit' : 'readable', records: data };
+  const over = data.length > MAX_ATTEMPTS || rawChars > MAX_BYTES || new TextEncoder().encode(raw).byteLength > MAX_BYTES;
+  return { status: over ? 'over-limit' : 'readable', rawChars, records: data };
 }
 
 function readCopy(read: () => unknown): ReturnType<typeof classifyCopy> {
@@ -777,11 +779,6 @@ function readCopy(read: () => unknown): ReturnType<typeof classifyCopy> {
  */
 export async function diagnoseAttemptJournal(): Promise<AttemptJournalDiagnostic> {
   const mirror = readCopy(() => window.localStorage.getItem(ATTEMPT_JOURNAL_KEY));
-  let mirrorChars: number | undefined;
-  try {
-    const raw: unknown = window.localStorage.getItem(ATTEMPT_JOURNAL_KEY);
-    if (typeof raw === 'string') mirrorChars = raw.length;
-  } catch { /* mirror already marked unavailable or absent */ }
   const legacy = readCopy(() => window.sessionStorage.getItem(ATTEMPT_JOURNAL_KEY));
   let snapshot: ReturnType<typeof classifyCopy>;
   try {
@@ -810,7 +807,7 @@ export async function diagnoseAttemptJournal(): Promise<AttemptJournalDiagnostic
   }
   return {
     mirror: mirror.status,
-    ...(mirrorChars === undefined ? {} : { mirrorChars }),
+    ...(mirror.rawChars === undefined ? {} : { mirrorChars: mirror.rawChars }),
     ...(mirror.records === undefined ? {} : { mirrorRecords: mirror.records.length }),
     snapshot: snapshot.status,
     ...(snapshot.records === undefined ? {} : { snapshotRecords: snapshot.records.length }),

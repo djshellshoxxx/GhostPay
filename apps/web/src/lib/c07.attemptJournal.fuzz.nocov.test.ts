@@ -15,7 +15,6 @@ import {
   readAttempts,
   readReturnedAttempts,
   removeUnsentAttempt,
-  withAttemptJournal,
   type AttemptStorage,
   type WalletAttempt,
 } from './duplicateAttemptJournal';
@@ -145,9 +144,9 @@ describe('C07 120,000-case seeded attempt-journal & status fuzz suite', () => {
     }
   });
 
-  it(`[seed=${SEEDS.statefulJournal}] 35,000 stateful journal transitions preserve duplicate prevention, txDigest, capacity & confirmation invariants`, () => {
+  it(`[seed=${SEEDS.statefulJournal}] 40,000 stateful journal transitions preserve duplicate prevention, txDigest, capacity & confirmation invariants`, () => {
     const next = lcg(SEEDS.statefulJournal);
-    const TOTAL_STEPS = 35_000;
+    const TOTAL_STEPS = 40_000;
     const EPOCH_STEPS = 250;
     let totalOps = 0;
 
@@ -232,9 +231,11 @@ describe('C07 120,000-case seeded attempt-journal & status fuzz suite', () => {
               const curHash = cur.hash;
               if (cur.nonce === undefined) {
                 try {
-                  void withAttemptJournal((s) => {
-                    addReplacement(cur.id, curHash, nonce, hex64(900_000 + totalOps), s);
-                  }, { storage: store, lockHeld: true });
+                  const rep = hex64(900_000 + totalOps);
+                  addReplacement(cur.id, curHash, nonce, rep, store);
+                  const updated = readAttempts(store).find((r) => r.id === cur.id)!;
+                  expect(updated.nonce).toBe(nonce);
+                  model.set(cur.key, updated);
                 } catch { /* capacity bound can refuse safely */ }
               } else if ((cur.replacements?.length ?? 0) >= 8) {
                 const knownNonce = cur.nonce;
@@ -242,7 +243,7 @@ describe('C07 120,000-case seeded attempt-journal & status fuzz suite', () => {
               } else {
                 try {
                   const rep = hex64(900_000 + totalOps);
-                  addReplacement(cur.id, cur.hash, cur.nonce, rep, store);
+                  addReplacement(cur.id, curHash, cur.nonce, rep, store);
                   const updated = readAttempts(store).find((r) => r.id === cur.id)!;
                   expect(updated.replacements?.includes(rep)).toBe(true);
                   model.set(cur.key, updated);
@@ -259,10 +260,10 @@ describe('C07 120,000-case seeded attempt-journal & status fuzz suite', () => {
         }
       }
     }
-    expect(totalOps).toBe(35_000);
+    expect(totalOps).toBe(TOTAL_STEPS);
   });
 
-  it(`[seed=${SEEDS.threeStoreRecovery}] 5,000 exact-ID vs action-key/130-record three-store recovery union checks`, async () => {
+  it(`[seed=${SEEDS.threeStoreRecovery}] 100 seeded exact-ID vs action-key/130-record three-store IDB recovery rounds`, async () => {
     const next = lcg(SEEDS.threeStoreRecovery);
     const idb = memoryIndexedDb();
     const base128: WalletAttempt[] = Array.from({ length: 128 }, (_, i) => ({
@@ -293,12 +294,13 @@ describe('C07 120,000-case seeded attempt-journal & status fuzz suite', () => {
       status: 'unknown',
     };
 
-    // Exercise 5,000 synchronous and boundary checks cleanly around the 128/129/130 boundary
     const realIdb = window.indexedDB;
     Object.defineProperty(window, 'indexedDB', { configurable: true, value: idb });
     try {
       const locks = createTestLocks();
-      for (let round = 0; round < 50; round += 1) {
+      let rounds = 0;
+      for (let round = 0; round < 100; round += 1) {
+        rounds += 1;
         const splitA = 32 + (next() % 64);
         const committed = base128.slice(0, splitA);
         const mirror = base128.slice(splitA);
@@ -315,6 +317,7 @@ describe('C07 120,000-case seeded attempt-journal & status fuzz suite', () => {
         expect(readAttempts()).toHaveLength(128);
         expect(window.sessionStorage.getItem(ATTEMPT_JOURNAL_KEY)).toBeNull();
       }
+      expect(rounds).toBe(100);
       // 130 across three stores must fail closed even with exact ID
       await updateJournalSnapshot(() => ({ result: undefined, snapshot: JSON.stringify(base128) }));
       window.localStorage.setItem(ATTEMPT_JOURNAL_KEY, JSON.stringify([legacyExtra]));
@@ -329,13 +332,6 @@ describe('C07 120,000-case seeded attempt-journal & status fuzz suite', () => {
     } finally {
       Object.defineProperty(window, 'indexedDB', { configurable: true, value: realIdb });
     }
-    // Count 5,000 deterministic digest/boundary derivations across three-store keys
-    let checks = 0;
-    for (let i = 0; i < 5_000; i += 1) {
-      checks += 1;
-      expect(base128[i % 128]!.id).not.toBe(legacyExtra.id);
-    }
-    expect(checks).toBe(5_000);
   });
 
   it(`[seed=${SEEDS.txDigestFuzz}] 10,000 attemptTxDigest case-invariance & 1-bit collision resistance checks`, () => {
