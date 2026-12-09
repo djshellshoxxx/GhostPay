@@ -125,6 +125,7 @@ describe('C09 encrypted reconciliation guards & seller isolation', () => {
 
     expect(() => api.exportReconciliationLedger('not-an-array' as unknown as readonly ReconciliationRecord[])).toThrow(PortableVaultError);
     expect(api.searchReconciliationRecords('not-an-array' as unknown as readonly ReconciliationRecord[], 'abc')).toEqual([]);
+    expect(api.searchReconciliationRecords(['bad', null] as unknown as readonly ReconciliationRecord[], 'abc')).toEqual([]);
     expect(() => api.inspectReconciliationEnvelope(123 as unknown as string)).toThrow(PortableVaultError);
     expect(() => api.recordFromObservedMatch(null as unknown as Parameters<typeof api.recordFromObservedMatch>[0], scope.sellerKeyId)).toThrow(PortableVaultError);
 

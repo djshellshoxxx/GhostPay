@@ -269,10 +269,10 @@ function searchReconciliationRecords<T extends ReconciliationRecord>(records: re
   if (typeof query !== 'string') return records;
   const needle = query.trim().toLowerCase();
   if (needle === '') return records;
-  return records.filter((record) => [
+  return records.filter((record) => isObject(record) && [
     record.id, record.sellerKeyId, String(record.chainId), record.transactionHash, record.blockNumber,
     record.blockHash, record.stealthAddress, record.asset, record.amountMinorUnits, record.invoiceDigest ?? '', record.evidenceStatus,
-  ].some((value) => value.toLowerCase().includes(needle)));
+  ].some((value) => typeof value === 'string' && value.toLowerCase().includes(needle)));
 }
 
 
