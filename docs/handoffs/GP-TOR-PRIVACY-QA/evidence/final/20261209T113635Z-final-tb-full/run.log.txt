@@ -1,0 +1,27 @@
+run 20261209T113635Z-final-tb-full kind=tor-browser origin=pages-https profile=full artifact=/tmp/claude-0/s/514763226977/scratchpad/full-dist-final files=21
+pref probe (default-branch restore plan)
+pref plan: restore 0, clear 1, counts {"equal-to-default":16,"automation":55,"bookkeeping":38,"tb-security-level":3,"security":1}
+level Standard
+  Standard/pages-https TB-PREFS: PASS - no security/permission/privacy/fingerprinting/JS/NoScript pref differs from the browser default branch after start (rema
+  Standard/pages-https TB-LOAD: PASS - secureContext=true subtle=true wasm=object
+  Standard/pages-https TB-ASSETS: PASS - all subresources same-origin; every app-isolated SOCKS connect targeted the app origin host and port
+  Standard/pages-https TB-NAV: PASS - 12 nav views reachable (full profile: every nav button present)
+  Standard/pages-https TB-INVOICE: PASS - invoice link created, copied (button feedback) and exported as .txt and payment-request file
+  Standard/pages-https TB-QR: PASS - QR drawn locally in the page (inline SVG)
+  Standard/pages-https TB-QR-DECODE: PASS - the invoice QR decodes to exactly the copied link only after the element is enlarged to 625x625; at its natural on-page 
+  Standard/pages-https TB-QR-IMAGE: FAIL - app reported: "No QR code was found in that image."
+  Standard/pages-https TB-IMPORT: PASS - payment-request file and pasted link both reviewed locally
+  Standard/pages-https TB-BACKUP: PASS - encrypted keystore (scrypt/AES-GCM envelope) downloaded and verified in-app; passphrase and keys absent from file
+  Standard/pages-https TB-IDLE: PASS - idle lock (1 minute, the app minimum) wiped verified-backup keys after 60 s of inactivity with no network activity
+  Standard/pages-https TB-RESTORE: PASS - backup restored in a fresh browser profile; public meta-address identical
+  Standard/pages-https TB-CSP-RESTORE: PASS - CSP meta present; zero CSP violations logged across all visited views (detector proven by the csp control)
+  Standard/pages-https TB-OFFLINE: PASS - recovery from the encrypted backup works in the already-loaded tab with all network refused; a fresh load needs the netw
+  Standard/pages-https TB-WALLET: PASS - truthful no-wallet state; the page issued discovery only in-page; zero provider/network requests
+  Standard/pages-https TB-UNSUPPORTED: PASS - camera and malformed-input paths fail closed with a visible message
+  Standard/pages-https TB-LOCK: PASS - wipe/lock cleared keys, seller-only views (Create invoice) refused, and 10 s of silence followed
+  Standard/pages-https TB-RPC-CONSENT: PASS - zero RPC attempts before the explicit Test; after it the synthetic RPC answered and the app showed Connected; none after
+  Standard/pages-https TB-CSP: PASS - CSP meta present; zero CSP violations logged across all visited views (detector proven by the csp control)
+  Standard/pages-https TB-DIRECT: PASS - strace of every browser session (main, restore) shows no direct connection (or loopback connect to an unlisted port) bey
+  Standard/pages-https TB-DNS: PASS - strace of every browser session (main, restore) shows no DNS (port 53) traffic beyond the idle-browser baseline (0 basel
+report: /tmp/claude-0/s/514763226977/scratchpad/final-runs/20261209T113635Z-final-tb-full/report.json
+exit code 1 (1 = a qualification case FAILed, 3 = none failed but one is BLOCKED/NOT RUN/missing, 0 otherwise; controls excluded)
