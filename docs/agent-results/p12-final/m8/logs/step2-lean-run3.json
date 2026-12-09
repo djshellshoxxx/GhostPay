@@ -1,0 +1,233 @@
+{
+  "config": {
+    "argv": [
+      "/opt/node22/bin/node",
+      "/home/user/GhostPay/node_modules/.bin/playwright",
+      "test",
+      "--project=desktop",
+      "p12f-receipt-lifecycle",
+      "--trace",
+      "off",
+      "--repeat-each=1",
+      "--reporter=list,json",
+      "-g",
+      "keyboard"
+    ],
+    "configFile": "/home/user/GhostPay/apps/web/playwright.config.ts",
+    "rootDir": "/home/user/GhostPay/apps/web/e2e",
+    "failOnFlakyTests": false,
+    "forbidOnly": false,
+    "fullyParallel": false,
+    "globalSetup": null,
+    "globalTeardown": null,
+    "globalTimeout": 0,
+    "grep": {},
+    "grepInvert": {},
+    "maxFailures": 0,
+    "metadata": {
+      "actualWorkers": 1
+    },
+    "preserveOutput": "always",
+    "projects": [
+      {
+        "outputDir": "/home/user/GhostPay/apps/web/test-results",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "id": "desktop",
+        "name": "desktop",
+        "testDir": "/home/user/GhostPay/apps/web/e2e",
+        "testIgnore": [
+          "/devices[^/]*\\.spec\\.ts$/",
+          "/devnet-journey\\.spec\\.ts$/",
+          "/pages-devnet\\.spec\\.ts$/"
+        ],
+        "testMatch": [
+          "**/*.@(spec|test).?(c|m)[jt]s?(x)"
+        ],
+        "timeout": 60000
+      },
+      {
+        "outputDir": "/home/user/GhostPay/apps/web/test-results",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "id": "pixel-7-chromium",
+        "name": "pixel-7-chromium",
+        "testDir": "/home/user/GhostPay/apps/web/e2e",
+        "testIgnore": [],
+        "testMatch": [
+          "/accessibility\\.spec\\.ts$/",
+          "/devices[^/]*\\.spec\\.ts$/"
+        ],
+        "timeout": 60000
+      },
+      {
+        "outputDir": "/home/user/GhostPay/apps/web/test-results",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "id": "iphone-se-chromium",
+        "name": "iphone-se-chromium",
+        "testDir": "/home/user/GhostPay/apps/web/e2e",
+        "testIgnore": [],
+        "testMatch": [
+          "/accessibility\\.spec\\.ts$/",
+          "/devices[^/]*\\.spec\\.ts$/"
+        ],
+        "timeout": 60000
+      },
+      {
+        "outputDir": "/home/user/GhostPay/apps/web/test-results",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "id": "ipad-mini-chromium",
+        "name": "ipad-mini-chromium",
+        "testDir": "/home/user/GhostPay/apps/web/e2e",
+        "testIgnore": [],
+        "testMatch": [
+          "/accessibility\\.spec\\.ts$/",
+          "/devices[^/]*\\.spec\\.ts$/"
+        ],
+        "timeout": 60000
+      }
+    ],
+    "filteredProjects": [
+      {
+        "grep": {},
+        "grepInvert": {},
+        "outputDir": "/home/user/GhostPay/apps/web/test-results",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "name": "desktop",
+        "testDir": "/home/user/GhostPay/apps/web/e2e",
+        "snapshotDir": "/home/user/GhostPay/apps/web/e2e",
+        "testIgnore": [
+          {},
+          {},
+          {}
+        ],
+        "testMatch": "**/*.@(spec|test).?(c|m)[jt]s?(x)",
+        "timeout": 60000,
+        "use": {
+          "baseURL": "http://localhost:4173",
+          "launchOptions": {
+            "executablePath": "/opt/pw-browsers/chromium",
+            "args": [
+              "--no-sandbox"
+            ]
+          },
+          "serviceWorkers": "block",
+          "trace": "off"
+        },
+        "dependencies": [],
+        "ignoreSnapshots": false,
+        "__projectId": "desktop"
+      }
+    ],
+    "quiet": false,
+    "reporter": [
+      [
+        "list"
+      ],
+      [
+        "json"
+      ]
+    ],
+    "reportSlowTests": {
+      "max": 5,
+      "threshold": 300000
+    },
+    "shard": null,
+    "tags": [],
+    "updateSnapshots": "default",
+    "updateSourceMethod": "patch",
+    "version": "1.64.1",
+    "workers": 1,
+    "webServer": {
+      "command": "npm run build && npm run preview -- --port 4173 --strictPort --host localhost",
+      "url": "http://localhost:4173/",
+      "reuseExistingServer": false,
+      "timeout": 180000,
+      "env": {
+        "GHOSTPAY_RELEASE_PUBKEYS": "02989c0b76cb563971fdc9bef31ec06c3560f3249d6ee9e5d83c57625596e05f6f",
+        "GHOSTPAY_DEPLOYMENTS_DIR": "/tmp/ghostpay-e2e-deployments-14rwZ1",
+        "GHOSTPAY_LOCAL_BUILD_PROFILE": "lean"
+      }
+    }
+  },
+  "suites": [
+    {
+      "title": "p12f-receipt-lifecycle.spec.ts",
+      "file": "p12f-receipt-lifecycle.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [],
+      "suites": [
+        {
+          "title": "M8 receipt/vault lifecycle (real IndexedDB)",
+          "file": "p12f-receipt-lifecycle.spec.ts",
+          "line": 21,
+          "column": 6,
+          "specs": [
+            {
+              "title": "import and export controls are keyboard operable with visible focus and ordered tab stops",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "desktop",
+                  "projectName": "desktop",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 1583,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-09T02:40:35.860Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "77b481dfb1aafe2ed5a9-dfb189e0a75287cc5cac",
+              "file": "p12f-receipt-lifecycle.spec.ts",
+              "line": 335,
+              "column": 3
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "errors": [],
+  "stats": {
+    "startTime": "2026-12-09T02:40:05.859Z",
+    "duration": 31851.745,
+    "expected": 1,
+    "skipped": 0,
+    "unexpected": 0,
+    "flaky": 0
+  }
+}
