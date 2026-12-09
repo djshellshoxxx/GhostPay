@@ -100,13 +100,13 @@ await runCampaign({
       const name = r.pick(names);
       const base = FILES[name];
       const wantDecrypt = decryptCases < decryptBudget && name !== 'public' && r.chance(0.04);
-      ctx.tick();
+      ctx.tick(); ctx.count('files');
       let text; let how;
       const mode = r.weighted([[30, 'text'], [30, 'tree'], [10, 'cipher'], [8, 'header-field'], [8, 'cross'], [6, 'oversize'], [5, 'ascii'], [3, 'random']]);
       ctx.count(`mode:${mode}`);
       switch (mode) {
         case 'text': { text = base; for (let k = r.range(1, 3); k > 0; k--) text = mutateText(r, text).text; how = 'text'; break; }
-        case 'tree': { const m = mutateTree(r, parsedOrig[name]); text = m.text; how = `tree:${m.kind}`; break; }
+        case 'tree': { const m = mutateTree(r, parsedOrig[name]); text = m.text; how = `tree:${m.kind}`; ctx.count(m.changed ? 'tree-mutation-effective' : 'tree-mutation-unchanged'); break; }
         case 'cipher': { const o = clone(parsedOrig[name]); if (typeof o.ciphertext === 'string') { const p = 2 + r.int(o.ciphertext.length - 2); const c = '0123456789abcdef'; let ch; do { ch = c[r.int(16)]; } while (ch === o.ciphertext[p]); o.ciphertext = o.ciphertext.slice(0, p) + ch + o.ciphertext.slice(p + 1); } text = JSON.stringify(o, null, 2); how = 'cipher-nibble'; break; }
         case 'header-field': { const o = clone(parsedOrig[name]); const paths = name === 'master' ? ['exportedAt', 'kdf.salt', 'cipher.iv', 'derivation', 'schemeId'] : name === 'public' ? ['exportedAt', 'viewTag', 'announcement.logIndex', 'chainId', 'schemeId'] : ['chainId', 'kdf.salt', 'cipher.iv', 'scope', 'payments.0.viewTag', 'payments.0.exportedAt', 'payments.0.announcement.logIndex']; const path = r.pick(paths).split('.'); let node = o; for (const seg of path.slice(0, -1)) node = node?.[seg]; const last = path.at(-1); if (node && last in node) { const v = node[last]; node[last] = typeof v === 'string' ? (v.startsWith('0x') ? `0x${v.slice(2, -1)}${v.slice(-1) === '0' ? '1' : '0'}` : v.replace(/.$/, (c) => (c === '1' ? '2' : '1'))) : typeof v === 'number' ? v + 1 : v; } text = JSON.stringify(o, null, 2); how = `header-field:${path.join('.')}`; break; }
         case 'cross': { const o = clone(parsedOrig[name]); const other = clone(parsedOrig[r.pick(names.filter((n) => n !== name))]); const key = r.pick(Object.keys(other)); o[key] = other[key]; text = JSON.stringify(o, null, 2); how = `cross:${key}`; break; }
@@ -121,7 +121,8 @@ await runCampaign({
         const h = res.accepted[kind];
         if (h.kdf.N > 16384 || h.kdf.p > 1 || h.kdf.r > 8) { skippedExpensive++; ctx.count('decrypt-skipped-expensive-kdf'); }
         else {
-          decryptCases++; ctx.tick(); ctx.count(`decrypt:${kind}`);
+          // The real-KDF decrypt runs on the SAME file case already counted above: it is a step of that case, not a second case.
+          decryptCases++; ctx.count('decrypt_steps'); ctx.count(`decrypt:${kind}`);
           const orig = kind === 'master' ? truth.master : (name === 'single' ? truth.single : truth.archive);
           try {
             if (kind === 'keypair') { const out = await api.decryptPaymentKeys(text, pass); const got = { header: canonJson(out.header), keys: out.payments.map((p) => reveal(p.secret)).join() }; if (got.header !== orig.header || got.keys !== orig.keys) ctx.fail('I4', `mutated keypair file decrypted to different content (${how})`, text.slice(0, 300), i); else ctx.count('decrypt-accepted-identical'); }
@@ -139,7 +140,7 @@ await runCampaign({
       extra.push(bad);
     }
     for (const bad of extra) {
-      ctx.tick(); ctx.count('wrong-passphrase');
+      ctx.tick(); ctx.count('wrong-passphrase'); ctx.count('fixed_kdf_cases');
       for (const [fn, file] of [[api.decryptPaymentKeys, FILES.archive], [api.decryptMasterBackup, FILES.master]]) {
         if (bad === pass) continue;
         // PBKDF2-HMAC zero-pads the HMAC key, so a passphrase plus trailing NUL(s) derives the same key. Inherent to the KDF; recorded as an observation, not a defect.
@@ -148,11 +149,11 @@ await runCampaign({
       }
     }
     for (const chain of [1, 2, 8453, 0, -1, 1.5, '84532', NaN, null]) {
-      ctx.tick(); ctx.count('expected-chain');
+      ctx.tick(); ctx.count('expected-chain'); ctx.count('fixed_kdf_cases');
       const t0 = Date.now();
       try { const out = await api.decryptPaymentKeys(FILES.archive, pass, { expectedChainId: chain }); if (chain !== archive.header.chainId) ctx.fail('I5', `accepted file for another expected chain ${String(chain)}`, undefined); else void out; }
       catch (e) { checkErr(e, 'expected-chain', 0, ''); if (chain !== archive.header.chainId && Date.now() - t0 > 40) ctx.fail('I5', `wrong-chain refusal ran the KDF (${Date.now() - t0}ms)`, String(chain)); }
     }
-    return { vector_file: 'test-vectors/stealth-export.json', kdf: 'scrypt N=16384 r=8 p=1 (cheapest legal; vectors own parameters)', decrypt_cases_with_kdf: decryptCases, skipped_expensive_kdf: skippedExpensive, parse_only_cases: ctx.cases - decryptCases };
+    return { vector_file: 'test-vectors/stealth-export.json', kdf: 'scrypt N=16384 r=8 p=1 (cheapest legal; vectors own parameters)', files: ctx.counters.files ?? 0, decrypt_steps: decryptCases, fixed_kdf_cases: ctx.counters.fixed_kdf_cases ?? 0, files_with_real_kdf_decrypt: decryptCases, files_parse_only: (ctx.counters.files ?? 0) - decryptCases, skipped_expensive_kdf: skippedExpensive, counting_note: 'runs_executed = distinct executed cases = files + fixed_kdf_cases; a real-KDF decrypt is a step (decrypt_steps) of an already-counted file, not an additional case' };
   },
 });

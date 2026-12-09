@@ -3,7 +3,7 @@
 // with fault injection (CAS conflict, thrown write, lost ack, external concurrent writer, session lock mid-operation).
 // node scripts/p12-final/fuzz/c3-vault-state-machine.mjs --seed 20261209 --runs 5000
 import fc from 'fast-check';
-import { distPath, importDist, runCampaign } from '../lib/harness.mjs';
+import { distInfo, distPath, gitHead, importDist, runCampaign } from '../lib/harness.mjs';
 import { syntheticKey } from '../lib/prng.mjs';
 import { MemoryCasStore, makeArchivedReceipt, makeScope, openText, scopeKey } from '../lib/vaultfix.mjs';
 
@@ -14,9 +14,11 @@ const INVARIANTS = [
   'I4 an exported backup decrypts (independent opener) to exactly the receipts committed at export time',
   'I5 activateImport merges exactly the backup receipts (union, first-seen archivedAt preserved); a preview is single-use, per-handle and invalidated by lock/unlock',
   'I6 every archived receipt in the store verifies (verifyReceipt) and signatures are unique',
+  'I2-liveness an archive/remove/activate the model expects to succeed (unlocked, valid preview, fault none | one conflict | lost-ack-false | lost-ack-then-conflict | external concurrent writer; each is absorbed by the 4-attempt CAS retry) must not throw; only conflict4 (retries exhausted), throw-before, session-lock (all three modelled as must-fail) and throw-after (acknowledged-uncertain: the write may be applied while the call rejects) may fail',
 ];
 
-const dist = await importDist(distPath('packages/ux-vault/dist/portable.js'));
+const VAULT_DIST = process.env.P12F_VAULT_DIST ?? distPath('packages/ux-vault/dist/portable.js');
+const dist = await importDist(VAULT_DIST);
 const inv = await importDist(distPath('packages/invoice-schema/dist/index.js'));
 const api = dist.createReconciliationApi();
 const { PortableVaultError } = dist;
@@ -95,6 +97,12 @@ await runCampaign({
         if (!eqState(after, want)) ctx.fail('I1', `${name} success but store=[${fmt(after)}] expected=[${fmt(want)}] (fault=${fault}, interfered=${interfered !== null})`, undefined);
       } else {
         ctx.count(`fail:${name}:${thrown?.code ?? thrown?.name}`);
+        // Liveness: the failure is only legitimate when the model expected it (locked handle, stale/foreign/used preview, invalid receipt,
+        // retries exhausted, thrown-before write, session ended) or the fault is acknowledged-uncertain (throw-after). Otherwise the
+        // operation was refused although the CAS retry loop must absorb the injected fault (or concurrent writer).
+        if (expectOk && !uncertainOk) ctx.fail('I2-liveness', `${name} was refused (${thrown?.code ?? thrown?.name}) but the model expects success (fault=${fault}, interfered=${interfered !== null}, before=[${fmt(baseline)}])`, undefined);
+        else if (expectOk) ctx.count(`uncertain-fault-failure:${name}`);
+        else ctx.count(`expected-failure:${name}`);
         if (!isAllowed(thrown)) ctx.fail('I3', `${name} threw ${thrown?.name}: ${thrown?.message}`, undefined);
         const unchanged = eqState(after, baseline);
         const applied = expectOk && eqState(after, expected(baseline));
@@ -186,6 +194,6 @@ await runCampaign({
       seed += 1;
     }
     ctx.cases = sequencesRun; void stepsBefore;
-    return { fast_check_version: fc.__version ?? 'n/a', counterexamples, sequences_executed: sequencesRun, steps_executed: ctx.counters.steps ?? 0 };
+    return { vault_dist: distInfo(VAULT_DIST), vault_dist_repo_head_sha: gitHead(VAULT_DIST.replace(/\/packages\/ux-vault\/dist\/portable\.js$/, '')), fast_check_version: fc.__version ?? 'n/a', counterexamples, sequences_executed: sequencesRun, steps_executed: ctx.counters.steps ?? 0 };
   },
 });

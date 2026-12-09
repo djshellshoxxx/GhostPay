@@ -78,9 +78,9 @@ await runCampaign({
           ctx.count(`reject:${e?.code ?? e?.name}`);
           return;
         }
-        ctx.count('accepted-equal-to-original');
+        ctx.count('text-accepted');
         if (!deepEq(parsed, original)) ctx.fail(mustReject ? 'I1' : 'I5', `parseVerifiedReceipt accepted semantically different text (${label})`, text, caseIndex);
-        else if (mustReject) ctx.fail('I1', `no-op mutation flagged mustReject accepted (${label})`, text, caseIndex);
+        else { ctx.count('text-accepted-equal-to-original'); if (mustReject) ctx.fail('I1', `no-op mutation flagged mustReject accepted (${label})`, text, caseIndex); }
       }
     };
 
@@ -149,8 +149,8 @@ await runCampaign({
           break;
         }
         case 'tree': {
-          const { text, kind: mk } = mutateTree(r, orig);
-          ctx.count(`tree:${mk}`);
+          const { text, kind: mk, changed } = mutateTree(r, orig);
+          ctx.count(`tree:${mk}`); ctx.count(changed ? 'tree-mutation-effective' : 'tree-mutation-unchanged');
           let parsedOk = true; let obj;
           try { obj = JSON.parse(text.replace(/\bNaN\b|\bInfinity\b/g, 'null')); } catch { parsedOk = false; }
           evaluate(i, orig, { text, value: parsedOk ? obj : undefined, mustReject: false, label: `tree ${mk}` });
@@ -252,7 +252,7 @@ await runCampaign({
         default: break;
       }
     }
-    // Duplicate-key text case, deterministic sweep over every key (not counted toward random cases, executed + counted)
+    // Duplicate-key text case, deterministic sweep over every key (one case per key: 9 payload fields + signature = 10; executed and counted in runs_executed)
     const base = pool[0].receipt; const bt = receiptJson(base);
     for (const k of [...PAYLOAD_FIELDS, 'signature']) {
       const entry = `${JSON.stringify(k)}:${JSON.stringify(base[k])}`; const at = bt.indexOf(entry);

@@ -1,6 +1,7 @@
 // Shared campaign harness: arg parsing, failure collection, JSON result line + file.
 // Usage in a runner: await runCampaign({ campaign, invariants, defaults, body })
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { Rng } from './prng.mjs';
@@ -82,6 +83,7 @@ export async function runCampaign({ campaign, invariants, defaults, body, argv =
     duration_ms: Date.now() - ctx.started,
     invariant_list: invariants,
     node_version: process.version,
+    main_tree_head_sha: gitHead(REPO_ROOT),
     runs_requested: args.runs,
     time_budget_ms: args.maxMs,
     selftest: args.selftest,
@@ -107,3 +109,13 @@ export async function importDist(path) {
 }
 
 export function distPath(rel) { return join(REPO_ROOT, rel); }
+
+/** `git -C <dir> rev-parse HEAD`, or `unavailable:<reason>` (never throws). */
+export function gitHead(dir) {
+  try { return execFileSync('git', ['-C', dir, 'rev-parse', 'HEAD'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch (e) { return `unavailable:${e instanceof Error ? e.message.split('\n')[0] : String(e)}`; }
+}
+
+/** Provenance of a built dist file: its path, mtime (ISO) and size. */
+export function distInfo(file) {
+  try { const st = statSync(file); return { path: file.startsWith(REPO_ROOT) ? `<repo>${file.slice(REPO_ROOT.length)}` : file, mtime: st.mtime.toISOString(), bytes: st.size }; } catch { return { path: file, mtime: 'unavailable' }; }
+}

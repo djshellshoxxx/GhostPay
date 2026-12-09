@@ -42,9 +42,14 @@ export function randomLeaf(rng) {
 }
 
 const HEX = /^0x[0-9a-fA-F]+$/;
+// Unprefixed-hex mode (opts.unprefixedHex): used for formats whose hex fields carry no 0x prefix (reconciliation envelope salt/iv/ciphertext).
+const HEX_ANY = /^(?:0x)?[0-9a-fA-F]+$/;
 
 /**
- * Applies one random structural mutation. Returns { text, kind }. The original tree is not modified.
+ * Applies one random structural mutation. Returns { text, kind, changed }. `changed` is false when the emitted text is
+ * identical to the unmutated tree's text (a no-op mutation, for example a hex mutator that found no matching field).
+ * With opts.unprefixedHex the hex mutators also match bare hex strings (no 0x prefix) and preserve the prefix they find.
+ * The original tree is not modified.
  * Dup-key mutations are emitted at text level since trees cannot hold duplicate keys.
  */
 export function mutateTree(rng, original, opts = {}) {
@@ -52,24 +57,26 @@ export function mutateTree(rng, original, opts = {}) {
   const all = slots(root);
   const objects = all.filter((s) => s.value !== null && typeof s.value === 'object' && !Array.isArray(s.value));
   const strings = all.filter((s) => typeof s.value === 'string');
-  const hexes = strings.filter((s) => HEX.test(s.value));
+  const hexRe = opts.unprefixedHex ? HEX_ANY : HEX;
+  const hexes = strings.filter((s) => hexRe.test(s.value));
+  const pfx = (v) => (v.startsWith('0x') ? '0x' : '');
   const kind = opts.kind ?? rng.pick(['replace', 'replace', 'delete', 'add', 'dup', 'swap', 'hexcase', 'hextrunc', 'hexext', 'hexnoprefix', 'type', 'rename', 'bump', 'bigstr', 'wrapper']);
   const top = (parent, key, v) => { if (parent !== undefined) parent[key] = v; };
   let text;
   switch (kind) {
     case 'replace': { const s = all.length ? rng.pick(all) : undefined; if (s) s.parent[s.key] = randomLeaf(rng); break; }
-    case 'type': { const s = all.length ? rng.pick(all) : undefined; if (s) { const v = s.value; s.parent[s.key] = typeof v === 'string' ? (HEX.test(v) ? rng.int(1e9) : [v]) : typeof v === 'number' ? String(v) : typeof v === 'boolean' ? String(v) : [v]; } break; }
+    case 'type': { const s = all.length ? rng.pick(all) : undefined; if (s) { const v = s.value; s.parent[s.key] = typeof v === 'string' ? (hexRe.test(v) ? rng.int(1e9) : [v]) : typeof v === 'number' ? String(v) : typeof v === 'boolean' ? String(v) : [v]; } break; }
     case 'delete': { const s = all.filter((x) => !Array.isArray(x.parent)); if (s.length) { const x = rng.pick(s); delete x.parent[x.key]; } else if (all.length) { const x = rng.pick(all); x.parent.splice(x.key, 1); } break; }
     case 'add': { const o = objects.length ? rng.pick(objects).value : root; if (o && typeof o === 'object' && !Array.isArray(o)) o[rng.chance(0.3) ? nastyString(rng) : `x${rng.int(100)}`] = randomLeaf(rng); break; }
     case 'rename': { const s = all.filter((x) => !Array.isArray(x.parent)); if (s.length) { const x = rng.pick(s); const v = x.parent[x.key]; delete x.parent[x.key]; x.parent[`${x.key}${rng.pick(['_', 'X', ' ', 'é'])}`] = v; } break; }
     case 'swap': { const arrs = all.filter((x) => Array.isArray(x.value) && x.value.length >= 2); if (arrs.length) { const a = rng.pick(arrs).value; const i = rng.int(a.length); const j = rng.int(a.length); [a[i], a[j]] = [a[j], a[i]]; } else if (objects.length) { const o = rng.pick(objects).value; const ks = Object.keys(o); if (ks.length >= 2) { const [k1, k2] = [rng.pick(ks), rng.pick(ks)]; [o[k1], o[k2]] = [o[k2], o[k1]]; } } break; }
-    case 'hexcase': if (hexes.length) { const s = rng.pick(hexes); s.parent[s.key] = `0x${s.value.slice(2).toUpperCase()}`; } break;
-    case 'hextrunc': if (hexes.length) { const s = rng.pick(hexes); s.parent[s.key] = s.value.slice(0, Math.max(2, s.value.length - rng.range(1, 4))); } break;
+    case 'hexcase': if (hexes.length) { const s = rng.pick(hexes); const p = pfx(s.value); s.parent[s.key] = `${p}${s.value.slice(p.length).toUpperCase()}`; } break;
+    case 'hextrunc': if (hexes.length) { const s = rng.pick(hexes); const p = pfx(s.value); s.parent[s.key] = s.value.slice(0, Math.max(p.length, s.value.length - rng.range(1, 4))); } break;
     case 'hexext': if (hexes.length) { const s = rng.pick(hexes); s.parent[s.key] = s.value + rng.hex(rng.range(1, 2)); } break;
-    case 'hexnoprefix': if (hexes.length) { const s = rng.pick(hexes); s.parent[s.key] = s.value.slice(2); } break;
+    case 'hexnoprefix': if (hexes.length) { const s = rng.pick(hexes); s.parent[s.key] = s.value.slice(pfx(s.value).length); } break;
     case 'bump': { const nums = all.filter((x) => typeof x.value === 'number'); if (nums.length) { const s = rng.pick(nums); s.parent[s.key] = s.value + rng.pick([1, -1, 2 ** 31, 2 ** 53 - s.value]); } break; }
     case 'bigstr': { if (strings.length) { const s = rng.pick(strings); s.parent[s.key] = s.value + 'A'.repeat(rng.pick([1, 100, 5000, 70000])); } break; }
-    case 'wrapper': { return { text: stringifyWithRaw(rng.pick([[root], { v: root }, [], null, 'x', 1])), kind }; }
+    case 'wrapper': { const w = stringifyWithRaw(rng.pick([[root], { v: root }, [], null, 'x', 1])); return { text: w, kind, changed: w !== stringifyWithRaw(original) }; }
     case 'dup': {
       const o = objects.length ? rng.pick(objects) : undefined;
       const keys = o ? Object.keys(o.value) : Object.keys(root);
@@ -86,7 +93,8 @@ export function mutateTree(rng, original, opts = {}) {
     default: break;
   }
   void top;
-  return { text: text ?? stringifyWithRaw(root), kind };
+  const out = text ?? stringifyWithRaw(root);
+  return { text: out, kind, changed: out !== stringifyWithRaw(original) };
 }
 
 /** Text-level byte/char mutation. Returns { text, kind }. */

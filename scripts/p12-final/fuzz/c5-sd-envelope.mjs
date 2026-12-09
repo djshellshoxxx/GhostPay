@@ -2,12 +2,12 @@
 // C5 sd-envelope: selective-disclosure envelopes/presentations (all three statements) + durable registry interleavings.
 // Imports the BUILT package from P12F_SD_DIST (default .p12f-wt/831/packages/selective-disclosure/dist).
 // node scripts/p12-final/fuzz/c5-sd-envelope.mjs --seed 20261209 --runs 30000 [--verify-runs 1500] [--registry-runs 10000]
-import { existsSync } from 'node:fs';
+import { existsSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js';
 import { secp256k1 } from '@noble/curves/secp256k1.js';
-import { REPO_ROOT, distPath, importDist, runCampaign } from '../lib/harness.mjs';
+import { REPO_ROOT, distInfo, distPath, gitHead, importDist, runCampaign } from '../lib/harness.mjs';
 import { clone, mutateText, mutateTree, slots, stringifyWithRaw } from '../lib/jsonmut.mjs';
 import { seededRandomSource, syntheticKey } from '../lib/prng.mjs';
 
@@ -20,10 +20,14 @@ const INVARIANTS = [
   'I6 registry: for one (namespace,address) a key is never both issued and export-reserved (never `recorded` for both kinds), across two instances, reloads, faults, lost acks and lying stores',
   'I7 registry: a granted mark is persisted exactly as that kind; refusals only when the opposite kind is persisted; stored values are only the two v1 labels',
   'I8 createStealthReceipt vs reserveStealthKeyExport racing on a durable registry: at most one of them succeeds per address',
+  'I1-liveness issuer-side calls given inputs this harness knows to be valid (FIX.kp + FIX.context; FIX.created + FIX.holder + select [memo]; acknowledged receipt with a fresh ephemeral registry and unmodified input) must succeed',
+  'I7-liveness registry, fault-free sequences (no injected store faults): every markIssued/markExported resolves (never throws), and resolves `recorded` exactly when the persisted value is of the requested kind, otherwise the opposite-kind refusal',
+  'I8-liveness receipt-vs-export race, fault-free: exactly one of them wins and the other is refused with RECEIPT_BLOCKED / EXPORT_BLOCKED (never neither, never another error)',
 ];
 
 const SD_DIST = resolve(process.env.P12F_SD_DIST ?? `${REPO_ROOT}/.p12f-wt/831/packages/selective-disclosure/dist`);
 if (!existsSync(`${SD_DIST}/index.js`)) throw new Error(`selective-disclosure dist not found at ${SD_DIST} (set P12F_SD_DIST)`);
+const SD_REPO = resolve(SD_DIST, '../../..');
 const sd = await importDist(`${SD_DIST}/index.js`);
 const stealthMod = await importDist(`${SD_DIST}/statements/stealthReceipt.js`);
 const invMod = await importDist(`${SD_DIST}/statements/invoiceFields.js`);
@@ -161,7 +165,7 @@ await runCampaign({
       const r = rng.child(`parse${i}`);
       const label = r.pick(labels); const original = FIX.envelopes[label];
       const { text, kind } = mutateEnvelope(r, original, { recanon: r.chance(0.7) });
-      ctx.tick(); ctx.count('parse');
+      ctx.tick(); ctx.count('parse'); ctx.count(text === original ? `parse-unchanged:${kind}` : 'parse-effective');
       let res;
       try { res = parseEnvelope(text, modules); } catch (e) { ctx.fail('I1', `parseEnvelope threw ${e?.name}: ${e?.message}`, `${kind}: ${text.slice(0, 200)}`, i); continue; }
       if (typeof res !== 'object' || res === null || typeof res.ok !== 'boolean') { ctx.fail('I1', 'parseEnvelope returned malformed result', undefined, i); continue; }
@@ -172,7 +176,6 @@ await runCampaign({
         if (!canonOk) ctx.fail('I4', 'parseEnvelope accepted non-canonical text', text.slice(0, 200), i);
         const m = modules.get(res.env.statement);
         if (m === undefined || res.env.version !== m.version || res.env.method !== m.method) ctx.fail('I4', 'accepted envelope with wrong statement/version/method triple', { statement: res.env.statement, version: res.env.version }, i);
-        if (kind.startsWith('envelope-field:version') ) ctx.fail('I3', 'envelope with mutated version accepted by parser', text.slice(0, 200), i);
       }
       if (kind.startsWith('envelope-field:version') && res.ok) ctx.fail('I3', 'unsupported version accepted', text.slice(0, 200), i);
     }
@@ -183,7 +186,7 @@ await runCampaign({
       const r = rng.child(`verify${i}`);
       const label = r.pick(labels); const stmt = stmtOf(label); const original = FIX.envelopes[label];
       const { text, kind } = mutateEnvelope(r, original, { recanon: r.chance(0.8) });
-      ctx.tick(); ctx.count('verify'); verified++;
+      ctx.tick(); ctx.count('verify'); verified++; ctx.count(text === original ? `verify-unchanged:${kind}` : 'verify-effective');
       let res;
       try { res = await verify(text, verifyCtx(stmt, FIX.expect[stmt])); } catch (e) { ctx.fail('I1', `verify threw ${e?.name}: ${e?.message}`, `${kind}: ${text.slice(0, 200)}`, i); continue; }
       ctx.count(`verify-status:${res.status}`);
@@ -205,12 +208,26 @@ await runCampaign({
       const badCtx = r.pick([{}, null, { ...FIX.context, audience: '' }, { ...FIX.context, audience: 'a'.repeat(200) }, { ...FIX.context, challenge: '0x12' }, { ...FIX.context, issuedAt: -1 }, { ...FIX.context, expiresAt: FIX.context.issuedAt }, { ...FIX.context, expiresAt: 2 ** 53 }, { ...FIX.context, issuedAt: 1.5 }, { ...FIX.context, extra: 1 }, 'x', [], { ...FIX.context, audience: 'é' }]);
       const secret = r.pick([FIX.kp, SecretBox.copyOf(new Uint8Array(32), { label: 'zero', wipeSource: false }), SecretBox.copyOf(new Uint8Array(31).fill(1), { label: 'short', wipeSource: false }), SecretBox.copyOf(Uint8Array.from(Buffer.from('ff'.repeat(32), 'hex')), { label: 'big', wipeSource: false }), {}, null, undefined, 'x']);
       const useCtx = r.chance(0.3) ? FIX.context : badCtx;
-      try { const out = createKeyPossession(secret, useCtx); if (secret === FIX.kp && useCtx === FIX.context) void out; else ctx.fail('I1', 'createKeyPossession accepted bad input', { ctx: useCtx, secretKind: typeof secret }, i); }
-      catch (e) { if (!(e instanceof SelectiveDisclosureError)) ctx.fail('I1', `createKeyPossession threw ${e?.name}: ${e?.message}`, undefined, i); }
-      try { presentInvoiceFields({ attestation: r.pick([FIX.created.attestation, {}, null, { payload: {}, signature: '0x' }]), openings: r.pick([FIX.created.openings, [], null, [{}]]), select: r.pick([['memo'], [], ['nope'], ['memo', 'memo'], 'memo', null, Array(70).fill('memo')]), holderSecret: r.pick([FIX.holder, FIX.kp, null]), context: r.pick([FIX.context, badCtx]) }); ctx.count('present-ok'); }
-      catch (e) { if (!(e instanceof SelectiveDisclosureError)) ctx.fail('I1', `presentInvoiceFields threw ${e?.name}: ${e?.message}`, undefined, i); }
-      try { await createStealthReceipt({ ...FIX.s1Input, acknowledgeSpendKeyExposureRisk: r.pick([true, false, 'yes', undefined]), registry: r.pick([new sd.EphemeralTestReceiptIssuanceRegistry(), null, {}, { markIssued: () => 'x' }, { markIssued: async () => { throw new Error('x'); } }]), ...r.pick([{}, { aux: 1 }, { rng: 1 }, { chainId: 0 }, { logIndex: -1 }, { txHash: '0x1' }, { context: badCtx }]) }); ctx.count('receipt-ok'); }
-      catch (e) { if (!(e instanceof SelectiveDisclosureError)) ctx.fail('I1', `createStealthReceipt threw ${e?.name}: ${e?.message}`, undefined, i); }
+      // createKeyPossession: the only input known to be valid is FIX.kp with FIX.context.
+      const kpValid = secret === FIX.kp && useCtx === FIX.context;
+      try { const out = createKeyPossession(secret, useCtx); if (kpValid) { void out; ctx.count('keypossession-ok-valid-inputs'); } else { ctx.count('keypossession-ok-unknown-inputs'); ctx.fail('I1', 'createKeyPossession accepted bad input', { ctx: useCtx, secretKind: typeof secret }, i); } }
+      catch (e) { if (!(e instanceof SelectiveDisclosureError)) ctx.fail('I1', `createKeyPossession threw ${e?.name}: ${e?.message}`, undefined, i); else if (kpValid) ctx.fail('I1-liveness', `createKeyPossession refused valid inputs (${e.code})`, undefined, i); }
+      // presentInvoiceFields: valid only for the real attestation/openings, select ['memo'], the real holder key and the fixture context.
+      const pAtt = r.pick([FIX.created.attestation, {}, null, { payload: {}, signature: '0x' }]);
+      const pOpen = r.pick([FIX.created.openings, [], null, [{}]]);
+      const pSel = r.pick([['memo'], [], ['nope'], ['memo', 'memo'], 'memo', null, Array(70).fill('memo')]);
+      const pHold = r.pick([FIX.holder, FIX.kp, null]);
+      const pCtx = r.pick([FIX.context, badCtx]);
+      const presentValid = pAtt === FIX.created.attestation && pOpen === FIX.created.openings && Array.isArray(pSel) && pSel.length === 1 && pSel[0] === 'memo' && pHold === FIX.holder && pCtx === FIX.context;
+      try { presentInvoiceFields({ attestation: pAtt, openings: pOpen, select: pSel, holderSecret: pHold, context: pCtx }); ctx.count(presentValid ? 'present-ok-valid-inputs' : 'present-ok-other-inputs'); }
+      catch (e) { if (!(e instanceof SelectiveDisclosureError)) ctx.fail('I1', `presentInvoiceFields threw ${e?.name}: ${e?.message}`, undefined, i); else if (presentValid) ctx.fail('I1-liveness', `presentInvoiceFields refused valid inputs (${e.code})`, undefined, i); }
+      // createStealthReceipt: valid only with acknowledge === true, a fresh ephemeral registry and no input override.
+      const ack = r.pick([true, false, 'yes', undefined]);
+      const regChoice = r.pick([new sd.EphemeralTestReceiptIssuanceRegistry(), null, {}, { markIssued: () => 'x' }, { markIssued: async () => { throw new Error('x'); } }]);
+      const over = r.pick([{}, { aux: 1 }, { rng: 1 }, { chainId: 0 }, { logIndex: -1 }, { txHash: '0x1' }, { context: badCtx }]);
+      const receiptValid = ack === true && regChoice instanceof sd.EphemeralTestReceiptIssuanceRegistry && Object.keys(over).length === 0;
+      try { await createStealthReceipt({ ...FIX.s1Input, acknowledgeSpendKeyExposureRisk: ack, registry: regChoice, ...over }); ctx.count(receiptValid ? 'receipt-ok-valid-inputs' : 'receipt-ok-other-inputs'); }
+      catch (e) { if (!(e instanceof SelectiveDisclosureError)) ctx.fail('I1', `createStealthReceipt threw ${e?.name}: ${e?.message}`, undefined, i); else if (receiptValid) ctx.fail('I1-liveness', `createStealthReceipt refused valid inputs (${e.code})`, undefined, i); }
     }
 
     // ---------------------------------------------------------------- D: durable registry interleavings
@@ -253,6 +270,14 @@ await runCampaign({
         calls.forEach((c, idx) => {
           const k = keyOf(c.a); const res = results[idx]; const other = c.kind === 'issued' ? 'exported' : 'issued';
           if (typeof res === 'string' && res.startsWith('UNTYPED')) { ctx.fail('I1', `registry threw untyped ${res}`, undefined, i); return; }
+          if (!faulty) {
+            // Fault-free sequence: no store fault is ever injected, so the registry must resolve, and the outcome is determined by the persisted value.
+            const persisted = store.data.get(k); ctx.count('registry-faultfree-calls');
+            if (typeof res === 'string' && res.startsWith('threw:')) ctx.fail('I7-liveness', `fault-free ${c.kind} mark threw ${res}`, { seq: i, addr: c.a }, i);
+            else if (persisted === KEYS_LABEL[c.kind] && res !== 'recorded') ctx.fail('I7-liveness', `fault-free ${c.kind} mark resolved ${String(res)} although ${c.kind} is persisted`, { seq: i, addr: c.a }, i);
+            else if (persisted === KEYS_LABEL[other] && res !== (c.kind === 'issued' ? 'already-exported' : 'already-issued')) ctx.fail('I7-liveness', `fault-free ${c.kind} mark resolved ${String(res)} although ${other} is persisted`, { seq: i, addr: c.a }, i);
+            else if (persisted === undefined) ctx.fail('I7-liveness', `fault-free ${c.kind} mark resolved ${String(res)} but nothing is persisted`, { seq: i, addr: c.a }, i);
+          }
           if (res === 'recorded') {
             const set = granted.get(k) ?? new Set(); set.add(c.kind); granted.set(k, set);
             if (set.size > 1) ctx.fail('I6', `both kinds recorded for ${k}`, { seq: i, addr: c.a }, i);
@@ -275,6 +300,7 @@ await runCampaign({
     for (let i = 0; i < realRaceRuns && !ctx.timeUp(); i++) {
       const r = rng.child(`race${i}`); ctx.tick(); ctx.count('receipt-vs-export-race');
       const store = new AtomicStore(r); store.faults = r.chance(0.4) ? Array.from({ length: 6 }, () => r.pick(FAULTS)) : [];
+      const faultFree = store.faults.every((f) => f === 'none'); ctx.count(faultFree ? 'race-faultfree' : 'race-faulted');
       const A = new DurableReceiptIssuanceRegistry(store, 'race-ns'); const B = new DurableReceiptIssuanceRegistry(store, 'race-ns');
       const addr = r.pick([FIX.stealthAddress, FIX.stealthAddress.toUpperCase().replace('0X', '0x')]);
       const ops = [
@@ -285,11 +311,19 @@ await runCampaign({
       const out = await Promise.all(ops); store.faults = [];
       for (const o of out) if (o.startsWith('UNTYPED')) ctx.fail('I1', `race raised untyped error ${o}`, undefined, i);
       ctx.count(`race:${out.filter((o) => o === 'receipt' || o === 'export').sort().join('+') || 'neither'}`);
+      if (faultFree) {
+        // Exactly one winner; the loser is refused with the *_BLOCKED code (never `neither`, never another error).
+        const winners = out.filter((o) => o === 'receipt' || o === 'export');
+        const loser = out.find((o) => o !== 'receipt' && o !== 'export');
+        const okLoser = winners[0] === 'receipt' ? loser === 'efail:EXPORT_BLOCKED' : loser === 'rfail:RECEIPT_BLOCKED';
+        if (winners.length !== 1 || !okLoser) ctx.fail('I8-liveness', `fault-free race did not produce exactly one winner with a *_BLOCKED loser: ${out.join(' | ')}`, { out }, i);
+      }
       if (out.includes('receipt') && out.includes('export')) ctx.fail('I8', 'both a receipt was issued and the key export was reserved for one address', { out }, i);
       const stored = [...store.data.values()];
       if (out.includes('receipt') && !stored.includes('v1:issued')) ctx.fail('I8', 'receipt issued but registry holds no issued mark', { stored }, i);
       if (out.includes('export') && !stored.includes('v1:exported')) ctx.fail('I8', 'export reserved but registry holds no exported mark', { stored }, i);
     }
-    return { sd_dist: SD_DIST.replace(REPO_ROOT, '<repo>'), verify_cases: verified, registry_sequences_requested: registryRuns, registry_ops: regOps, fixtures: Object.keys(FIX.envelopes) };
+    const sdIndex = `${SD_DIST}/index.js`;
+    return { sd_dist: SD_DIST.replace(REPO_ROOT, '<repo>'), sd_dist_repo_head_sha: gitHead(SD_REPO), sd_dist_build_mtime: statSync(sdIndex).mtime.toISOString(), sd_dist_index: distInfo(sdIndex), verify_cases: verified, registry_sequences_requested: registryRuns, registry_ops: regOps, fixtures: Object.keys(FIX.envelopes) };
   },
 });

@@ -97,6 +97,32 @@ export async function previewBackup(page: Page, text: string): Promise<boolean> 
   return outcome;
 }
 
+export interface PreviewOutcome { readonly activated: boolean; readonly alert: string | null }
+
+/**
+ * Stage `text` (file input or textarea) and press Preview, then report what the UI showed: the Activate control, or the
+ * refusal alert text. Unlike previewBackup this never swallows a helper timeout: if neither appears the call throws.
+ * `via: 'file'` goes through the file input (its own size check applies); `via: 'textarea'` sets the textarea value.
+ */
+export async function attemptPreview(page: Page, text: string, via: 'file' | 'textarea' = 'file'): Promise<PreviewOutcome> {
+  if (via === 'file') await stageBackupFile(page, text);
+  else await ledgerOf(page).getByLabel('Encrypted reconciliation backup', { exact: true }).fill(text);
+  await previewButton(page).click();
+  const alert = ledgerOf(page).getByRole('alert').first();
+  const winner = await Promise.race([
+    activateButton(page).waitFor({ state: 'visible', timeout: 15_000 }).then(() => 'activate' as const),
+    alert.waitFor({ state: 'visible', timeout: 15_000 }).then(() => 'alert' as const),
+  ]);
+  if (winner === 'activate') return { activated: true, alert: null };
+  return { activated: false, alert: (await alert.innerText()).trim() };
+}
+
+/** Stage a file through the file input WITHOUT asserting that the textarea took its text (for over-limit files). */
+export async function setBackupFileRaw(page: Page, text: string): Promise<void> {
+  await ledgerOf(page).getByLabel('Encrypted reconciliation backup file', { exact: true })
+    .setInputFiles({ name: 'reconciliation.json', mimeType: 'application/json', buffer: Buffer.from(text) });
+}
+
 /** Entire contents of the vault object store as stored by the browser (opaque strings expected). */
 export async function rawVaultEntries(page: Page): Promise<Array<{ key: string; value: unknown }>> {
   return page.evaluate((name) => new Promise<Array<{ key: string; value: unknown }>>((resolve, reject) => {

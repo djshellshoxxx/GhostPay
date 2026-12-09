@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // C2 vault-import: mutated reconciliation backups fed to previewImport/activateImport (ux-vault portable API).
 // node scripts/p12-final/fuzz/c2-vault-import.mjs --seed 20261209 --runs 20000
-import { distPath, importDist, runCampaign } from '../lib/harness.mjs';
+import { distInfo, distPath, gitHead, importDist, runCampaign } from '../lib/harness.mjs';
 import { clone, mutateTree, mutateText, stringifyWithRaw } from '../lib/jsonmut.mjs';
 import { syntheticKey } from '../lib/prng.mjs';
 import { MemoryCasStore, makeDocument, makeRecord, makeScope, openText, scopeKey, sealText } from '../lib/vaultfix.mjs';
@@ -13,9 +13,11 @@ const INVARIANTS = [
   'I4 an unauthenticated mutation (text/envelope/header/ciphertext/wrong key/scope) is never accepted unless the parsed envelope is semantically identical to the original',
   'I5 accepted import keeps merged state valid: unique ids, scope, <= caps, provenance of new records = imported-history, preview counts match imported document',
   'I6 every archived receipt in a post-import vault passes verifyReceipt (signature intact); exportReceipts never throws a non-portable error',
+  'I2-liveness a valid-by-construction authenticated document (forged-valid: valid records, invoices, signed receipts, tombstones, within caps) must import (preview and activate succeed); a rejection is a failure, not a no-op',
 ];
 
-const dist = await importDist(distPath('packages/ux-vault/dist/portable.js'));
+const VAULT_DIST = process.env.P12F_VAULT_DIST ?? distPath('packages/ux-vault/dist/portable.js');
+const dist = await importDist(VAULT_DIST);
 const inv = await importDist(distPath('packages/invoice-schema/dist/index.js'));
 const api = dist.createReconciliationApi();
 const { PortableVaultError } = dist;
@@ -118,7 +120,7 @@ await runCampaign({
 
     async function run(i, { text, localStore, expectRejectUnlessEqual, forgedDoc, label }) {
       let v;
-      try { v = await newVault(localStore); } catch (e) { ctx.fail('HARNESS', `vault setup failed ${e?.message}`, label, i); return; }
+      try { v = await newVault(localStore); } catch (e) { ctx.fail('HARNESS', `vault setup failed ${e?.message}`, label, i); return { accepted: false, thrown: e }; }
       const { store, vault } = v;
       const before = store.snapshot();
       const beforeDoc = localStore === null ? { records: [], invoices: [], receipts: [], tombstones: [] } : JSON.parse(await openText(localStore, scope, key));
@@ -133,7 +135,7 @@ await runCampaign({
         ctx.count(`reject:${thrown?.code ?? thrown?.name}`);
         if (!typed(thrown)) ctx.fail('I3', `non-portable error ${thrown?.name}: ${thrown?.message}`, `${label}: ${text.slice(0, 200)}`, i);
         if (store.snapshot() !== before) ctx.fail('I1', 'rejected import mutated the store', `${label}: ${thrown?.code}`, i);
-        return;
+        return { accepted: false, thrown };
       }
       ctx.count('accepted');
       let parsedEnv; try { parsedEnv = JSON.parse(text); } catch { parsedEnv = undefined; }
@@ -141,12 +143,17 @@ await runCampaign({
       // Post-state checks using the plaintext we know (forged docs: re-open the text we sealed)
       let importedParsed;
       try { importedParsed = JSON.parse(await openText(text, scope, key)); } catch { importedParsed = undefined; }
-      if (importedParsed === undefined) { ctx.fail('HARNESS', 'accepted text cannot be opened by the harness opener', label, i); return; }
+      if (importedParsed === undefined) { ctx.fail('HARNESS', 'accepted text cannot be opened by the harness opener', label, i); return { accepted: true }; }
       if (preview.recordCount !== importedParsed.records.length || preview.invoiceCount !== importedParsed.invoices.length || preview.receiptCount !== importedParsed.receipts.length) ctx.fail('I5', 'preview counts differ from imported document', { preview, label }, i);
       await postChecks(i, store, beforeDoc, importedParsed, label, forgedDoc);
       // vault remains usable
       try { await vault.readState(); await vault.exportReceipts(); await vault.exportEncrypted(); } catch (e) { ctx.fail(typed(e) ? 'I6' : 'I3', `post-import use threw ${e?.name}/${e?.code}: ${e?.message}`, label, i); }
+      return { accepted: true };
     }
+
+    // Mutation accounting: a mutator that did not change its input (for example a hex mutator that found no field) is counted as
+    // 'unchanged' and excluded from the effective-mutation count; the case itself still executes (identity import).
+    const noteMutation = (group, changed) => ctx.count(changed ? `mutation-effective:${group}` : `mutation-unchanged:${group}`);
 
     for (let i = 0; i < ctx.runs; i++) {
       if ((i & 255) === 0 && ctx.timeUp()) break;
@@ -158,19 +165,21 @@ await runCampaign({
         case 'text': {
           let t = importedText; const rounds = r.range(1, 3); let k;
           for (let x = 0; x < rounds; x++) { const m = mutateText(r, t); t = m.text; k = m.kind; }
+          noteMutation('text', t !== importedText);
           await run(i, { text: t, localStore, expectRejectUnlessEqual: true, label: `text:${k}` });
           break;
         }
         case 'envelope': {
-          const { text, kind: mk } = mutateTree(r, importedEnv);
-          ctx.count(`env:${mk}`);
+          const { text, kind: mk, changed } = mutateTree(r, importedEnv, { unprefixedHex: true });
+          ctx.count(`env:${mk}`); noteMutation('envelope', changed);
+          if (!changed) ctx.count(`env-unchanged:${mk}`);
           await run(i, { text, localStore, expectRejectUnlessEqual: true, label: `envelope:${mk}` });
           break;
         }
         case 'forged-doc': {
           const base = r.chance(0.5) ? importedDoc : localDoc;
-          const { text: pt, kind: mk } = r.chance(0.15) ? { text: mutateText(r, JSON.stringify(base)).text, kind: 'text' } : mutateTree(r, base);
-          ctx.count(`doc:${mk}`);
+          const { text: pt, kind: mk, changed } = r.chance(0.15) ? (() => { const m = mutateText(r, JSON.stringify(base)); return { text: m.text, kind: 'text', changed: m.text !== JSON.stringify(base) }; })() : mutateTree(r, base);
+          ctx.count(`doc:${mk}`); noteMutation('forged-doc', changed);
           const sealed = await sealText(pt, scope, key, r.child('seal'));
           await run(i, { text: sealed, localStore, expectRejectUnlessEqual: false, forgedDoc: true, label: `forged-doc:${mk}` });
           break;
@@ -180,9 +189,9 @@ await runCampaign({
           const doc = makeDocument(r.child('doc'), scope, { records: r.range(0, 12), invoices: r.range(0, 8), receipts: r.range(0, 6), signReceipt: sign, key: signKey, tombstones: r.range(0, 4), cutoff: r.chance(0.4) });
           if (r.chance(0.5) && localDoc.records.length) doc.records.push({ ...localDoc.records[0] });
           const sealed = await sealText(JSON.stringify(doc), scope, key, r.child('seal'));
-          const before = ctx.failures;
-          await run(i, { text: sealed, localStore, expectRejectUnlessEqual: false, forgedDoc: true, label: 'forged-valid' });
-          if (ctx.failures === before) { /* ok */ }
+          const out = await run(i, { text: sealed, localStore, expectRejectUnlessEqual: false, forgedDoc: true, label: 'forged-valid' });
+          if (!out.accepted) ctx.fail('I2-liveness', `valid-by-construction document was rejected (${out.thrown?.code ?? out.thrown?.name}: ${out.thrown?.message})`, `forged-valid records=${doc.records.length} invoices=${doc.invoices.length} receipts=${doc.receipts.length}`, i);
+          else ctx.count('forged-valid-imported');
           break;
         }
         case 'wrong-key': {
@@ -213,10 +222,12 @@ await runCampaign({
     let inspected = 0;
     for (let j = 0; j < Math.min(2000, ctx.runs / 10) && !ctx.timeUp(); j++) {
       const r = rng.child(`inspect${j}`); ctx.tick(); ctx.count('inspect');
-      const t = r.chance(0.5) ? mutateText(r, importedText).text : mutateTree(r, importedEnv).text;
+      let t;
+      if (r.chance(0.5)) { t = mutateText(r, importedText).text; noteMutation('inspect', t !== importedText); }
+      else { const m = mutateTree(r, importedEnv, { unprefixedHex: true }); t = m.text; noteMutation('inspect', m.changed); }
       try { const e = api.inspectReconciliationEnvelope(t); if (typeof e.sellerKeyId !== 'string' || typeof e.ciphertext !== 'string') ctx.fail('I3', 'inspect returned malformed envelope', t.slice(0, 200), j); } catch (e) { if (!typed(e)) ctx.fail('I3', `inspect raised ${e?.name}: ${e?.message}`, t.slice(0, 200), j); }
       inspected++;
     }
-    return { local_fixture_records: localDoc.records.length, imported_fixture_records: importedDoc.records.length, inspect_cases: inspected, stringifyWithRaw: undefined, importedIds: importedIds.size };
+    return { vault_dist: distInfo(VAULT_DIST), vault_dist_repo_head_sha: gitHead(VAULT_DIST.replace(/\/packages\/ux-vault\/dist\/portable\.js$/, '')), runs_executed_breakdown: { import_cases: ctx.cases - inspected, inspect_cases: inspected }, local_fixture_records: localDoc.records.length, imported_fixture_records: importedDoc.records.length, inspect_cases: inspected, stringifyWithRaw: undefined, importedIds: importedIds.size };
   },
 });
