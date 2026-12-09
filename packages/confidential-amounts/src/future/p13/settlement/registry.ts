@@ -31,7 +31,7 @@ import { canonicalize, parseStrictJson } from '@ghostpay/invoice-schema';
 import { assertDigest, type Digest } from '../asset.js';
 import type { RecordSealer } from '../cipher.js';
 import { check, fail } from '../errors.js';
-import type { P13State } from '../lifecycle.js';
+import { isP13State, type P13State } from '../lifecycle.js';
 import { dataArray, intIn, matchString } from '../strict.js';
 import { copyUint8, intrinsicUint8Length } from './bytes.js';
 import { evidenceKeyDigest } from './evidence-key.js';
@@ -377,9 +377,10 @@ function transition(message: string): never {
 
 /**
  * Creates a registry over one sealed document at key `p13-settle:<namespace>/registry`.
- * @throws {P13Error} `P13_RECORD_INVALID` for a malformed namespace.
+ * @throws {P13Error} `P13_RECORD_INVALID` for a malformed namespace or a `deps` that is not an object.
  */
 export function createSettlementRegistry(deps: SettlementRegistryDeps): SettlementRegistry {
+  check(typeof deps === 'object' && deps !== null, BAD, 'invalid registry dependencies');
   const { kv, sealer, namespace } = deps;
   check(typeof namespace === 'string' && NAMESPACE_RE.test(namespace), BAD, 'invalid namespace');
   const key = `p13-settle:${namespace}/registry`;
@@ -636,8 +637,14 @@ export function createSettlementRegistry(deps: SettlementRegistryDeps): Settleme
  * record may lag but must never run ahead). Pure; nothing is repaired automatically. A `released` entry holding a tx is
  * consistent only with `reverted`; one without a tx (abandoned or tombstone) only with `cancelled`, is behind
  * `authorized` and `reviewed`, and is `manual-review` against every state that names a broadcast.
+ * @throws {P13Error} `P13_RECORD_INVALID` for an entry that fails the stored-entry decode (not an own-data object with
+ * the exact keys, unknown phase, missing or malformed tx, a locked or signing entry with a tx) or a record state that
+ * is not a P13 state.
  */
 export function compareWithRecord(entry: RegistryEntryV1, recordState: P13State): RegistryComparison {
+  // A hand-built or stale-shape argument is decoded like a stored entry first, so a malformed one is a P13Error.
+  const e = decodeEntry(entry);
+  check(isP13State(recordState), BAD, 'invalid record state');
   const table: Readonly<Record<RegistryPhase, { consistent: readonly P13State[]; behind: readonly P13State[] }>> = {
     locked: { consistent: ['authorized'], behind: ['reviewed'] },
     signing: { consistent: ['authorized'], behind: ['reviewed'] },
@@ -645,16 +652,18 @@ export function compareWithRecord(entry: RegistryEntryV1, recordState: P13State)
     submitted: { consistent: ['submitted', 'unknown'], behind: ['authorized', 'verified'] },
     // released -> bound (a reverted tx re-included) leaves the record at reverted until it writes submitted, then verified.
     bound: { consistent: ['verified'], behind: ['reverted', 'submitted', 'unknown'] },
-    // Released holding a tx: a broadcast happened, so the record cannot be cancelled (the lifecycle has no edge to it).
-    released: { consistent: ['reverted'], behind: ['submitted', 'unknown', 'authorized', 'reviewed'] },
+    // Released holding a tx: a broadcast happened, so the record was authorized before signing and cannot be cancelled
+    // (the lifecycle has no edge to it). `release(reverted)` also runs from bound, where the record still says verified
+    // and needs two writes (verified -> submitted -> reverted), so verified is behind too.
+    released: { consistent: ['reverted'], behind: ['submitted', 'unknown', 'authorized', 'verified'] },
     'manual-review': { consistent: [], behind: [] },
   };
-  if (entry.phase === 'manual-review') return 'manual-review';
+  if (e.phase === 'manual-review') return 'manual-review';
   // A released entry that never recorded a tx (abandoned or tombstone) cannot match a record that proves a broadcast.
   const row =
-    entry.phase === 'released' && entry.txHash === null
+    e.phase === 'released' && e.txHash === null
       ? { consistent: ['cancelled'] as readonly P13State[], behind: ['authorized', 'reviewed'] as readonly P13State[] }
-      : table[entry.phase];
+      : table[e.phase];
   if (row.consistent.includes(recordState)) return 'consistent';
   return row.behind.includes(recordState) ? 'record-behind' : 'manual-review';
 }

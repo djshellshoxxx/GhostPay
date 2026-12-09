@@ -311,7 +311,8 @@ function freshWord(rng: (n: number) => Uint8Array): Uint8Array {
  * oversize, or fails the lock-time `parseInputProof` (layout, handle, signatures), `P13_INTERNAL` for a bad rng (missing,
  * wrong-size or non-Uint8Array draw, a zero draw, or a repeated draw), `P13_SECRET_DISPOSED` for a disposed amount. An
  * exception thrown by `rng` itself propagates unchanged: the CSPRNG is caller-owned, and nothing is retained when it
- * throws.
+ * throws. An accessor (getter) on a field of `input` runs when the input is copied, and its exception propagates the same
+ * way.
  */
 export function lockPayerStatement(input: LockPayerStatementInput): {
   readonly statement: PayerSettlementStatementV1;

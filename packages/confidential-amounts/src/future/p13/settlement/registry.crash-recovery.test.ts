@@ -158,6 +158,26 @@ const FLOWS: readonly { readonly name: string; readonly steps: readonly Step[] }
       { name: 'record verified', reg: () => Promise.resolve(undefined), rec: delivered, afterReg: 'record-behind', done: 'consistent', phase: 'bound' },
     ],
   },
+  {
+    name: 'bound entry released as reverted: the record still says verified and needs two writes',
+    steps: [
+      authorize,
+      markSigning,
+      markSubmitted,
+      { name: 'bindEvidence + verified', reg: bind, rec: delivered, afterReg: 'record-behind', done: 'consistent', phase: 'bound' },
+      // bound -> released directly; the record needs verified -> submitted -> reverted.
+      { name: 'release(reverted) (bound -> released)', reg: (r) => r.release(R1, 'reverted', CHAIN, TX), afterReg: 'record-behind', done: 'record-behind', phase: 'released' },
+      { name: 'record submitted', reg: () => Promise.resolve(undefined), rec: submitted, afterReg: 'record-behind', done: 'record-behind', phase: 'released' },
+      {
+        name: 'record reverted',
+        reg: () => Promise.resolve(undefined),
+        rec: { state: 'reverted', evidence: { txHash: TX, reason: 'reverted' } },
+        afterReg: 'record-behind',
+        done: 'consistent',
+        phase: 'released',
+      },
+    ],
+  },
 ];
 
 interface Env {
@@ -425,6 +445,7 @@ describe('classification coverage', () => {
       'released/submitted': 'record-behind',
       'released/reverted': 'consistent',
       'released/reviewed': 'record-behind',
+      'released/verified': 'record-behind',
       'released/cancelled': 'consistent',
       'released/authorized': 'record-behind',
       'manual-review/reverted': 'manual-review',

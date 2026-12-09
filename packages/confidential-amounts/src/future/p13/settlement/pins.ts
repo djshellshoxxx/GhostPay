@@ -3,7 +3,9 @@
  * (`ghostpay.router: null`, `tokens: []`) and has no announcer, fee recipient or signer sets, so pins are a separate
  * reviewed input: decoded strictly here and bound into every
  * statement by digest. Where the manifest holds a value (gateway chain id and input-verification contract, coprocessor
- * as executor, ACL) the pin must equal it, case-insensitively.
+ * as executor, ACL, and, once the manifest pins them, the GhostPay router and token list) the pin must equal it,
+ * case-insensitively; a token must be one of the manifest tokens. With the shipped manifest the router and token
+ * comparisons are no-ops (`router: null`, `tokens: []`).
  * Dormant library code; nothing here reads a chain.
  */
 import { BACKEND_CHAINS, CT1_MANIFEST, type CtChainManifest } from '../../../manifest.js';
@@ -67,7 +69,8 @@ function decodeInputVerification(value: unknown, chainId: number): InputVerifica
  * @throws {P13Error} `P13_NETWORK_REFUSED` for a chain the CT-1 backend does not allow; `P13_MANIFEST_MISMATCH` for
  * anything malformed (unknown or missing keys, bad or zero addresses, any two pinned addresses equal, bad threshold,
  * mock-fixture provenance or input-verification source outside chain 31337) and for an input-verification domain
- * (chain id, verifying contract), executor or acl that differs from the CT-1 manifest entry of the same chain.
+ * (chain id, verifying contract), executor or acl that differs from the CT-1 manifest entry of the same chain, for a
+ * chain the manifest lacks, and, when the manifest pins a router or tokens, for a router or token it does not name.
  */
 export function decodeSettlementPins(value: unknown): SettlementPinsV1 {
   const r = ownRecord(
@@ -107,6 +110,13 @@ export function decodeSettlementPins(value: unknown): SettlementPinsV1 {
   );
   check(executor === null || same(executor, manifest.protocol.coprocessor), BAD, 'executor differs from the manifest');
   check(acl === null || same(acl, manifest.protocol.acl), BAD, 'acl differs from the manifest');
+  // Mirrors main's assertManifestRouter / assertManifestToken: enforced only once the manifest pins a router or tokens.
+  check(manifest.ghostpay.router === null || same(router, manifest.ghostpay.router), BAD, 'router differs from the manifest');
+  check(
+    manifest.ghostpay.tokens.length === 0 || manifest.ghostpay.tokens.some((t) => same(token, t)),
+    BAD,
+    'token is not a manifest token',
+  );
   const provenance = oneOf(r['provenance'], PROVENANCES);
   // Mock-fixture pins describe a local fhEVM mock; they must never pass for a reviewed read of a public chain.
   check(provenance !== 'fhevm-mock-fixture' || chainId === MOCK_CHAIN_ID, BAD, 'mock fixture pins are only valid on the local test chain');

@@ -117,6 +117,12 @@ describe('namespace and key', () => {
     expect(() => createSettlementRegistry({ kv, sealer, namespace: 'a'.repeat(128) })).not.toThrow();
   });
 
+  it('refuses deps that are not an object with P13_RECORD_INVALID, not a foreign TypeError (FE-7)', () => {
+    for (const deps of [null, undefined, 5, 'deps']) {
+      expect(() => createSettlementRegistry(deps as never)).toThrow(expect.objectContaining({ code: 'P13_RECORD_INVALID' }));
+    }
+  });
+
   it('writes exactly one key and no plaintext id, tx hash or digest', async () => {
     const s = await setup();
     await toBound(s);
@@ -865,7 +871,7 @@ describe('compareWithRecord', () => {
     submitted: { consistent: ['submitted', 'unknown'], behind: ['authorized', 'verified'] },
     bound: { consistent: ['verified'], behind: ['reverted', 'submitted', 'unknown'] },
     // released holding a tx: a broadcast happened, so a cancelled record is a contradiction (manual-review)
-    released: { consistent: ['reverted'], behind: ['submitted', 'unknown', 'authorized', 'reviewed'] },
+    released: { consistent: ['reverted'], behind: ['submitted', 'unknown', 'authorized', 'verified'] },
     'manual-review': { consistent: [], behind: [] },
   };
 
@@ -898,13 +904,52 @@ describe('compareWithRecord', () => {
     expect(compareWithRecord(tomb, 'verified')).toBe('manual-review');
   });
 
+  it('refuses a malformed entry or record state with P13_RECORD_INVALID (FE-2)', () => {
+    const bad = (entry: unknown, state: unknown = 'verified'): void =>
+      expect(() => compareWithRecord(entry as RegistryEntryV1, state as P13State)).toThrow(expect.objectContaining({ code: 'P13_RECORD_INVALID' }));
+    bad(null);
+    bad(undefined);
+    bad(7);
+    bad('released');
+    bad([]);
+    bad({ ...e('released'), phase: 'foo' });
+    bad({ ...e('released'), phase: 'constructor' });
+    bad({ ...e('released'), phase: '__proto__' });
+    bad({ ...e('released'), phase: 'toString' });
+    const noTx: Record<string, unknown> = { ...e('released') };
+    delete noTx['txHash'];
+    bad(noTx);
+    bad({ ...e('released'), txHash: undefined });
+    bad({ ...e('locked'), txHash: TX1 });
+    bad({ ...e('signing'), txHash: TX1 });
+    bad({ ...e('submitted'), txHash: null });
+    bad({ ...e('bound'), txHash: null });
+    bad({ ...e('released'), extra: 1 });
+    bad({ ...e('released'), txHash: 'nothex' });
+    bad(Object.create(e('released')));
+    bad(e('released'), 'constructor');
+    bad(e('released'), '__proto__');
+    bad(e('released'), 'nonsense');
+    expect(() => compareWithRecord(e('released'), undefined as unknown as P13State)).toThrow(expect.objectContaining({ code: 'P13_RECORD_INVALID' }));
+    bad(e('released'), null);
+    bad(e('manual-review'), 7);
+  });
+
+  it('accepts frozen entries as returned by get and list (FE-2)', () => {
+    expect(compareWithRecord(Object.freeze(e('bound')), 'verified')).toBe('consistent');
+    expect(compareWithRecord(Object.freeze({ ...e('released'), txHash: null }), 'cancelled')).toBe('consistent');
+  });
+
   it('spot checks the decisive rows', () => {
     expect(compareWithRecord(e('bound'), 'verified')).toBe('consistent');
     // verified -> submitted is a lifecycle edge (reorg): the record may still say verified while the entry is back to submitted.
     expect(compareWithRecord(e('submitted'), 'verified')).toBe('record-behind');
     // released -> bound (a reverted tx re-included): the record still says reverted until it writes submitted, then verified.
     expect(compareWithRecord(e('bound'), 'reverted')).toBe('record-behind');
-    expect(compareWithRecord(e('released'), 'verified')).toBe('manual-review');
+    // release(reverted) from bound: the record still says verified and needs verified -> submitted -> reverted.
+    expect(compareWithRecord(e('released'), 'verified')).toBe('record-behind');
+    // a released entry holding a tx was authorized before signing, like a submitted one: reviewed is a contradiction.
+    expect(compareWithRecord(e('released'), 'reviewed')).toBe('manual-review');
     expect(compareWithRecord(e('locked'), 'prepared')).toBe('manual-review');
     expect(compareWithRecord(e('manual-review'), 'verified')).toBe('manual-review');
   });

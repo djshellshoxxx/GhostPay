@@ -41,6 +41,8 @@ function canonicalSignature(signature: string): boolean {
   const v = Number.parseInt(signature.slice(130, 132), 16);
   return (v === 27 || v === 28) && r > 0n && r < SECP256K1_N && s > 0n && s <= SECP256K1_HALF_N;
 }
+/** Exported for tests only (the settlement folder is not exported from the package): the v/r/s gate boundaries. */
+export const canonicalSignatureForTest = canonicalSignature;
 const HANDLE_BYTES = 32;
 const SIGNATURE_BYTES = 65;
 /** CT-1 encrypts exactly one value. */
@@ -134,7 +136,9 @@ function ownData(obj: unknown, key: string): unknown {
  * Recomputes the coprocessor attestation digest and checks the signatures against the pinned signer set.
  * Returns `unpinned` without pins, `pin-stale` when the pin source is older than `opts.minPinBlock`, `ok` when at
  * least `threshold` distinct pinned signers signed exactly these handles for `payer`/`router`/`chainId`, else
- * `failed`. Hostile signatures never throw; malformed arguments throw `P13_RECORD_INVALID`.
+ * `failed`. Hostile signatures never throw; malformed arguments (including `opts` with any key other than an own data
+ * `minPinBlock`) throw `P13_RECORD_INVALID`. As elsewhere in this folder, an exception thrown by a Proxy trap on a
+ * caller-supplied object propagates unchanged.
  */
 export async function verifyInputAttestation(
   parsed: ParsedInputProof,
@@ -147,11 +151,11 @@ export async function verifyInputAttestation(
   const payer = matchString(c['payer'], ADDRESS_RE, CODE);
   const router = matchString(c['router'], ADDRESS_RE, CODE);
   const chainId = intIn(c['chainId'], 1, Number.MAX_SAFE_INTEGER, CODE);
-  check(opts === undefined || (typeof opts === 'object' && opts !== null), CODE, 'invalid options');
-  const optDescriptor = opts === undefined ? undefined : Object.getOwnPropertyDescriptor(opts, 'minPinBlock');
-  check(optDescriptor === undefined || 'value' in optDescriptor, CODE, 'invalid options');
-  const minPinBlock: number | undefined =
-    optDescriptor?.value === undefined ? undefined : intIn(optDescriptor.value, 0, Number.MAX_SAFE_INTEGER, CODE);
+  // Strict like every other argument (and like `verifyPayerEvidence`): an extra or misspelt key, an array, an inherited
+  // `minPinBlock` or an accessor is refused rather than silently skipping the staleness check.
+  const o = opts === undefined ? undefined : ownRecord(opts, [], ['minPinBlock'], CODE);
+  const minPinBlockRaw: unknown = o === undefined || !Object.hasOwn(o, 'minPinBlock') ? undefined : o['minPinBlock'];
+  const minPinBlock: number | undefined = minPinBlockRaw === undefined ? undefined : intIn(minPinBlockRaw, 0, Number.MAX_SAFE_INTEGER, CODE);
   const p = ownRecord(parsed, ['handles', 'signatures', 'extraData'], [], CODE);
   const handles = dataArray(p['handles'], CT1_HANDLE_COUNT, CODE).map((x) => matchString(x, WORD_RE, CODE));
   const signatures = dataArray(p['signatures'], LIMITS.signers, CODE).map((x) => matchString(x, SIGNATURE_RE, CODE));
