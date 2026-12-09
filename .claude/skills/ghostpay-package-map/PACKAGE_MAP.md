@@ -23,12 +23,12 @@
 | `external-pools` | External private pool adapter interface, encrypted note vault, planner, linter and mock pool for GhostPay sweep exits (testnet only). | secret-box | external-pools-privacypools, external-pools-railgun | - |
 | `external-pools-privacypools` | Privacy Pools (0xbow) adapter for @ghostpay/external-pools (testnet only). | external-pools | - | - |
 | `external-pools-railgun` | Railgun adapter for @ghostpay/external-pools (testnet only). | external-pools | - | - |
-| `financial-oracle` | Test-only independent financial correctness oracle and differential harness (exact integer/rational math vs chain-adapters vs compiled contracts on anvil). Never a production dependency. | chain-adapters, core-crypto, invoice-schema, payer-sponsor, payment-uri, ux-fiat, ux-vault | - | - |
+| `financial-oracle` | Test-only independent financial correctness oracle and differential harness (exact integer/rational math vs chain-adapters vs compiled contracts on anvil). Never a production dependency. | chain-adapters, core-crypto, invoice-schema, merchant-billing, payer-sponsor, payment-uri, ux-connect, ux-export, ux-fees, ux-fiat, ux-links, ux-privacy, ux-receipts, ux-vault | - | - |
 | `hops` | Delayed multi-hop forwarding HOP-0/HOP-N, labelled Weak (testnet PoC). | chain-adapters, core-crypto | - | - |
 | `hygiene` | Own-leak hygiene options HY-DST/CON/VER/BUF/FUND (testnet PoC). | chain-adapters, core-crypto | - | - |
 | `i18n` | GhostPay localisation framework: message catalogs, ICU-lite plural/placeholder formatting, locale negotiation, RTL, BCP47 validation, completeness checks. | - | cli, ux-i18n | - |
 | `invoice-schema` | GhostPay v1 invoice schema, canonical serialization, signing and fragment envelope (ADR-0002, ADR-0005). | - | apps/web, chain-adapters, cli, confidential-amounts, financial-oracle, merchant-billing, merchant-hooks, merchant-ledger, qr-exchange, sdk, selective-disclosure, ux-vault | - |
-| `merchant-billing` | Pure merchant billing logic for GhostPay: subscriptions (reminder invoices), deposits and installments, private refund plans, split and bulk payouts. | invoice-schema, merchant-hooks | cli | - |
+| `merchant-billing` | Pure merchant billing logic for GhostPay: subscriptions (reminder invoices), deposits and installments, private refund plans, split and bulk payouts. | invoice-schema, merchant-hooks | cli, financial-oracle | - |
 | `merchant-hooks` | Self-hosted order webhooks, payment buttons, POS/QR and NFC payload builders (pure). | invoice-schema | cli, merchant-billing | - |
 | `merchant-ledger` | Merchant reconciliation and accounting/tax exports (pure, bigint money). | invoice-schema | cli | - |
 | `merchant-multisig` | GhostPay m-of-n merchant account approval policy: proposals, canonical digests, domain-separated secp256k1 approvals, replay protection, timelocks. | - | cli | - |
@@ -57,20 +57,20 @@
 | `solana-stealth` | Proof of concept: dual-key ed25519 stealth payments (SOL + SPL) and Solana ChainAdapter for GhostPay (ADR-0017). Not audited. | - | apps/web | vectors |
 | `tron-adapter` | Proof of concept: TRON (TRX + TRC-20) stealth payments and ChainAdapter for GhostPay, reusing ERC-5564 scheme-1 secp256k1 derivation (ADR-0019). Not audited. Nile testnet only. | core-crypto | apps/web | vectors |
 | `tx-review` | Pre-sign transaction and typed-data decoder with allowlist review (closed intents, reason codes). | chain-adapters | apps/web | - |
-| `ux-connect` | GhostPay usability: connect (pure logic, no UI, no network). | - | - | - |
+| `ux-connect` | GhostPay usability: connect (pure logic, no UI, no network). | - | financial-oracle | - |
 | `ux-core` | GhostPay usability: core (pure logic, no UI, no network). | - | - | - |
-| `ux-export` | GhostPay usability: export (pure logic, no UI, no network). | - | - | - |
-| `ux-fees` | GhostPay usability: fees (pure logic, no UI, no network). | - | - | - |
+| `ux-export` | GhostPay usability: export (pure logic, no UI, no network). | - | financial-oracle | - |
+| `ux-fees` | GhostPay usability: fees (pure logic, no UI, no network). | - | financial-oracle | - |
 | `ux-fiat` | GhostPay usability: fiat (pure logic, no UI, no network). | - | financial-oracle | - |
 | `ux-flow` | GhostPay usability: flow (pure logic, no UI, no network). | - | - | - |
 | `ux-guide` | GhostPay usability: guide (pure logic, no UI, no network). | - | - | - |
 | `ux-i18n` | GhostPay usability: i18n (pure logic, no UI, no network). | i18n | - | - |
 | `ux-intake` | GhostPay usability: intake (pure logic, no UI, no network). | - | - | - |
-| `ux-links` | GhostPay usability: links (pure logic, no UI, no network). | - | - | - |
+| `ux-links` | GhostPay usability: links (pure logic, no UI, no network). | - | financial-oracle | - |
 | `ux-notify` | GhostPay usability: notify (pure logic, no UI, no network). | - | - | - |
 | `ux-presets` | GhostPay usability: presets (pure logic, no UI, no network). | - | - | - |
-| `ux-privacy` | GhostPay usability: privacy (pure logic, no UI, no network). | - | - | - |
-| `ux-receipts` | GhostPay usability: receipts (pure logic, no UI, no network). | - | - | - |
+| `ux-privacy` | GhostPay usability: privacy (pure logic, no UI, no network). | - | financial-oracle | - |
+| `ux-receipts` | GhostPay usability: receipts (pure logic, no UI, no network). | - | financial-oracle | - |
 | `ux-sandbox` | GhostPay usability: sandbox (pure logic, no UI, no network). | sandbox | - | - |
 | `ux-schedule` | GhostPay usability: schedule (pure logic, no UI, no network). | - | - | - |
 | `ux-vault` | GhostPay usability: vault (pure logic, no UI, no network). | chain-adapters, core-crypto, invoice-schema | apps/web, cli, financial-oracle | - |
