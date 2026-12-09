@@ -163,3 +163,10 @@ export function randomSequence(rnd, minLen, maxLen) {
   const head = containerTokens(rnd, Math.max(0, len - 2 - middle - (withCloser ? 1 : 0)), rnd() < 0.8 ? CONTAINER_TOKENS : STATE_TOKENS, open);
   return head + opener + containerTokens(rnd, middle, CONTAINER_TOKENS, open) + payloadAt(rnd) + (withCloser ? closer : '');
 }
+
+/** One seeded random container prefix of `minPrefix` to `maxPrefix` select, template and noscript tags and one of the three SUFFIXES. */
+export function randomPrefixed(rnd, minPrefix, maxPrefix) {
+  let html = '';
+  for (let i = minPrefix + Math.floor(rnd() * (maxPrefix - minPrefix + 1)); i > 0; i--) html += CONTAINER_TOKENS[Math.floor(rnd() * CONTAINER_TOKENS.length)];
+  return html + SUFFIXES[Math.floor(rnd() * SUFFIXES.length)];
+}

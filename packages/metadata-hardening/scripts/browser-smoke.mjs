@@ -210,6 +210,15 @@ const SELECT_CORPUS = [
   '<select><template></select></template><style></select><a target=_blank href=//x>t</a></style>',
   '<select><template></select></template><title></select><a target=_blank href=//x>t</a></title>',
   '<select><style></select><title></style><a target=_blank></title>',
+  // Second review 2026-12-09, engine-neutral: parse5 8.0.1 builds a live a[target], formtarget input or base target from each
+  // of these (scripting off for the first three, scripting on for the fourth), the three engines read the style, xmp and title
+  // as text and build nothing, so the engine check is "no finding missed" and the lint must report UNMODELLED_CONTENT. The first
+  // three: a select that died with its template must not decide the next select; the fourth: the noscript content (text when
+  // scripting is on) must not lower the template depth for the text after it.
+  '<template><select></template><select><template></select></template><style></select><a target=_blank href=x></style>',
+  '<template><select></template><select><template></select></template><xmp></select><input formtarget=o></xmp>',
+  '<template><select></template><template><select></template><select><template></select></template><title></select><base target=_blank></title>',
+  '<select><template><noscript></template></noscript></select></template><style></select><a target=_blank href=x></style>',
 ];
 /**
  * WEB-8: after a `<col>` that is a direct child of a `<template>` every start tag but `<col>` and `<template>` is

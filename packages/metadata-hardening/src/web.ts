@@ -173,16 +173,21 @@ function findEndTag(s: string, from: number, name: string): number {
  * foster parenting, the adoption agency, a nested `<form>`), so use it to locate a tag in the source,
  * not in the DOM.
  * `<noscript>` content is scanned as markup (scripting off) and the text after its end tag as
- * well (scripting on). Once any `<svg>`/`<math>` start tag has been seen (including inside
+ * well (scripting on); the text after it is scanned with the safer of the state before the content (the scripting-on reading,
+ * where the content is text) and after it: the larger template depth, a select that is open in either, a `<col>` window or an
+ * ignored raw-text element of either. When the two differ the result holds `UNMODELLED_CONTENT`. Once any `<svg>`/`<math>` start tag has been seen (including inside
  * `<noscript>`), every later comment, CDATA section, `noscript` or raw-text element is reported as
  * `UNMODELLED_CONTENT` instead of being trusted (fail closed): foreign content, breakout and HTML
  * integration points are not modelled, so a page with an inline SVG and a later `<script>` or
  * comment needs a manual check. Also `UNMODELLED_CONTENT`: a `style`, `title`, `xmp`, `iframe`, `noembed` or `noframes`
  * start tag between `<select>` and `</select>` (older tree builders ignore it there and read its content as markup,
- * current browsers as text; the content is scanned as markup), a raw-text or `script` start tag after a `<col>` inside
+ * current browsers as text; the content is scanned as markup; a `</select>` read inside a `<template>` opened in the select
+ * does not end it, and a select that died with its template does not change that for the next `<select>`), a raw-text or `script` start tag after a `<col>` inside
  * an open `<template>` (every engine ignores it there), any `srcdoc` attribute (a nested
  * document), a `<script>` whose content holds `<!--` (script double-escape is not modelled), and a
- * `<noscript>` whose content stops the scan early (the scripting-off continuation is not followed). Every `target`
+ * `<noscript>` whose content stops the scan early (the scripting-off continuation is not followed), a `<noscript>` whose
+ * content changes the template depth, the open select, an ignored raw-text element or the `<col>` window, and a `<noscript>`
+ * start tag inside noscript content (each one can be raw text or not on its own: the readings mix). Every `target`
  * except exactly empty, `_self`, `_top` or `_parent` (ASCII case-insensitive, not
  * entity-decoded, so a character reference counts as a new context) is checked. `rel` splits on HTML whitespace only (a no-break space is not a
  * separator) and is not entity-decoded. It does not understand JSX: run it over rendered HTML.
@@ -213,8 +218,10 @@ interface ScanState {
   /** Link ordinal of the last UNMODELLED_CONTENT pushed: at most one per ordinal (ordinals never decrease). */
   unmodelledAt: number;
   /**
-   * The {@link ScanState.templateDepth} at the start tag of the open `<select>`, or -1 when none is open (a second
-   * `<select>` start tag does not change it). From a `<select>` start tag raw-text start tags are read two ways (see
+   * The lowest {@link ScanState.templateDepth} at any `<select>` start tag since the last `</select>` that ended the select,
+   * or -1 when none is open. A later `<select>` start tag can only lower it: a select that was opened inside a `<template>`
+   * that has closed is gone (the tree builder popped it with the template) but stays registered, and the real select that
+   * follows must not inherit its deeper depth. From a `<select>` start tag raw-text start tags are read two ways (see
    * {@link SELECT_IGNORES_RAW_TEXT}). A `</select>` ends the select only at that template depth or shallower: inside a
    * `<template>` opened in the select the tree builder ignores it, so a select or `</select>` in there changes nothing.
    */
@@ -312,9 +319,10 @@ function scanMarkup(markup: string, state: ScanState, splitNoscript: boolean): b
     if (end === -1) return false; // end of input inside a tag: an HTML parser drops the tag, nothing follows
     from = end;
     if (name === 'select') {
-      if (!isEnd) {
-        if (state.selectDepth < 0) state.selectDepth = state.templateDepth;
-      } else if (state.ignoredRaw === '' && state.selectDepth >= state.templateDepth) state.selectDepth = -1;
+      // Lowest depth wins: a select that was opened inside a template that has closed is gone (the tree builder popped it
+      // with the template) but stays registered here, and a later select must not inherit its deeper depth.
+      if (!isEnd) state.selectDepth = state.selectDepth < 0 ? state.templateDepth : Math.min(state.selectDepth, state.templateDepth);
+      else if (state.ignoredRaw === '' && state.selectDepth >= state.templateDepth) state.selectDepth = -1;
     } else if (name === 'template') {
       state.templateDepth = isEnd ? Math.max(0, state.templateDepth - 1) : state.templateDepth + 1;
       if (state.templateDepth === 0) state.colInTemplate = false;
@@ -340,6 +348,9 @@ function scanMarkup(markup: string, state: ScanState, splitNoscript: boolean): b
       unmodelled(); // a raw-text element in HTML is ordinary markup in foreign content
     }
     if (name === 'plaintext') return unterminated();
+    // A `<noscript>` start tag in noscript content: each noscript is raw text or not on its own (an enclosing select or table
+    // context ignores one and not the next), so the two readings above are not the only ones. Not modelled: reported.
+    if (name === 'noscript' && !splitNoscript) unmodelled();
     if (name === 'noscript' && splitNoscript) {
       // Scripting on: the content is text up to "</noscript". Scripting off: it is markup. Scan the
       // content as markup, then continue after the end tag, so both readings are covered.
@@ -352,9 +363,13 @@ function scanMarkup(markup: string, state: ScanState, splitNoscript: boolean): b
         state.noscriptAt = close;
       }
       if (close !== -1) {
+        // The content is markup in the scripting-off reading and text in the scripting-on reading, so the state after it
+        // differs between them: the continuation runs with the safer of the two (see mergeNoscriptState).
+        const before = { selectDepth: state.selectDepth, ignoredRaw: state.ignoredRaw, templateDepth: state.templateDepth, colInTemplate: state.colInTemplate };
         // An early stop inside the content (unterminated comment, raw text or tag) means the
         // scripting-off reading continues past "</noscript>" in a state this scan does not follow.
         if (!scanMarkup(markup.slice(end, close), state, false)) unmodelled();
+        if (mergeNoscriptState(state, before)) unmodelled();
         const after = readAnchorAttrs(markup, close + 2 + 'noscript'.length, {});
         if (after === -1) return false;
         from = after;
@@ -398,6 +413,24 @@ function scanMarkup(markup: string, state: ScanState, splitNoscript: boolean): b
     if (!tokens.includes('noreferrer')) out.push({ index: idx, reason: 'MISSING_NOREFERRER' });
     else if (!tokens.includes('noopener')) out.push({ index: idx, reason: 'MISSING_NOOPENER' });
   }
+}
+
+/**
+ * After `<noscript>` content that was scanned as markup (state `state`), merges in the state from before it, which is the
+ * state of the scripting-on reading (the content is text there): the larger template depth, the select that stays open at
+ * the smaller depth, `colInTemplate` if either, and a non-empty `ignoredRaw` (the scan's own one first). Each of those only
+ * keeps a select or a `<col>` window open longer, so more raw text is reported and read as markup, so the findings after the
+ * noscript are kept as far as that goes. It is not a join of two readings (a template depth that is too high is wrong for a
+ * select that opens after it), so the safety is in the return value: true when the two states differ in any field, the
+ * readings then disagree about the state, which is not modelled further, and the caller reports it.
+ */
+function mergeNoscriptState(state: ScanState, before: Pick<ScanState, 'selectDepth' | 'ignoredRaw' | 'templateDepth' | 'colInTemplate'>): boolean {
+  const changed = state.selectDepth !== before.selectDepth || state.ignoredRaw !== before.ignoredRaw || state.templateDepth !== before.templateDepth || state.colInTemplate !== before.colInTemplate;
+  state.selectDepth = state.selectDepth < 0 ? before.selectDepth : before.selectDepth < 0 ? state.selectDepth : Math.min(state.selectDepth, before.selectDepth);
+  if (state.ignoredRaw === '') state.ignoredRaw = before.ignoredRaw;
+  state.templateDepth = Math.max(state.templateDepth, before.templateDepth);
+  state.colInTemplate = state.colInTemplate || before.colInTemplate;
+  return changed;
 }
 
 const MAX_ORIGINS = 32;
