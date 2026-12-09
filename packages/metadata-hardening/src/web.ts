@@ -173,9 +173,10 @@ function findEndTag(s: string, from: number, name: string): number {
  * foster parenting, the adoption agency, a nested `<form>`), so use it to locate a tag in the source,
  * not in the DOM.
  * `<noscript>` content is scanned as markup (scripting off) and the text after its end tag as
- * well (scripting on); the text after it is scanned with the safer of the state before the content (the scripting-on reading,
- * where the content is text) and after it: the larger template depth, a select that is open in either, a `<col>` window or an
- * ignored raw-text element of either. When the two differ the result holds `UNMODELLED_CONTENT`. Once any `<svg>`/`<math>` start tag has been seen (including inside
+ * well (scripting on); the text after it is scanned with the state before the content (the scripting-on reading, where the
+ * content is text) merged into the state after it: the larger template depth, a select that is open in either, a `<col>`
+ * window or an ignored raw-text element of either. When the two states differ the result holds `UNMODELLED_CONTENT`.
+ * Once any `<svg>`/`<math>` start tag has been seen (including inside
  * `<noscript>`), every later comment, CDATA section, `noscript` or raw-text element is reported as
  * `UNMODELLED_CONTENT` instead of being trusted (fail closed): foreign content, breakout and HTML
  * integration points are not modelled, so a page with an inline SVG and a later `<script>` or
@@ -364,7 +365,8 @@ function scanMarkup(markup: string, state: ScanState, splitNoscript: boolean): b
       }
       if (close !== -1) {
         // The content is markup in the scripting-off reading and text in the scripting-on reading, so the state after it
-        // differs between them: the continuation runs with the safer of the two (see mergeNoscriptState).
+        // can differ between them: the continuation runs with the merged state and a difference is reported (see
+        // mergeNoscriptState).
         const before = { selectDepth: state.selectDepth, ignoredRaw: state.ignoredRaw, templateDepth: state.templateDepth, colInTemplate: state.colInTemplate };
         // An early stop inside the content (unterminated comment, raw text or tag) means the
         // scripting-off reading continues past "</noscript>" in a state this scan does not follow.
