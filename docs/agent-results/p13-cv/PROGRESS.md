@@ -20,6 +20,7 @@ Claim: [ACTIVE_WORK.md](../../ai/ACTIVE_WORK.md) entry "GP-P13-CV". P13 stays do
 | M3 final pre-merge review (claims, follow-ups, interaction lenses) | `fable` alias reviewers; `claude-opus-5-5` verifiers for the 10 blocking findings (workflow `wf_c620f952-041`) | did not author the code; read-only |
 | M3 closure review of round 4 (closure, fresh-eyes code, claims lenses) | `fable` alias reviewers; `claude-opus-5-5` verifiers for every blocking or minor finding (workflow `wf_1ddc8d2f-f50`) | did not author the code; read-only; first review of the coordinator follow-ups `c641191a2` |
 | M3 round 5 worker, reviewer, fixer | `sonnet` alias worker and fixer, `fable` alias reviewer (workflow `wf_63975b80-aa8`) | one worktree, local branch only |
+| M4 final claims check (docs, ledger, PR text since the closure review) | `claude-fable-5-2` checker; `claude-opus-5-5` verifiers for every minor finding (workflow `wf_23280603-183`) | did not author the text; read-only; first review of the round-5 fixer commit `cc5d43d4c` |
 
 Worker commits carry the session's `Co-Authored-By` trailer because every brief told workers to use it; this table,
 not the trailer, records the model that wrote each change. Every review in this ledger was AI-assisted, by separate
@@ -202,9 +203,23 @@ Review: pass, 1 minor (spec table, fixed) and 3 notes; the reviewer ran 30 mutan
 conflict resolved by hand). Package at `d3b6fb4b6`: typecheck 0, lint 0, `npm test` 26 node tests + 78 vitest files /
 2178 tests pass, 0 skipped, coverage 99.6/97.62/100/99.96; scan-secrets OK; package map current; browser QA PASS.
 
+Final claims check (`wf_23280603-183`, read-only at `dd8dc7891`, every minor finding checked by a refuting
+verifier): 4 minor confirmed, 0 refuted, 1 note; no claims-rule violation and no code problem. CV-1 (closure-review
+note count), CV-2 (spec section 6 named one two-write `manual-review` lag; `(bound, authorized)` is a second one) and
+CV-3 (round-4 totals misplaced in the round-5 paragraph) fixed in `1d1b31cbb`, with a test that drives both two-write
+lags through the real registry (adding `authorized` to the `bound` row or `reverted` to the `submitted` row fails
+it). CV-4 (PR text said every fix was reviewed; the round-5 fixer commit `cc5d43d4c` was first reviewed by this
+check, and the closure-review document items were fixed in `98e75712d`, not round 5) fixed in the PR body. CV-5:
+scan-secrets and package-map logs were older than round 5; both reran clean at `dd8dc7891` and again after the
+main merge.
+
+Main merge `dbd8e709a` (origin/main `608fad6f8`, #888): `ACTIVE_WORK.md` keeps both entries, `DEVIATIONS.md` holds
+P13-32 and P13-53 once each. At `dbd8e709a`: typecheck 0, lint 0, `npm test` 78 vitest files / 2178 tests pass, 0
+skipped, coverage 99.6/97.62/100/99.96; package map current; scan-secrets OK; action pins OK.
+
 Integration lock: `automation/ghostpay-integration-lock` generation 81 (`codex-ghostpay-f483cf413900`, heartbeat
 2026-12-04T07:10:54Z, expired 2026-12-04T08:40:54Z) was not touched or taken over. Main merges today (#895, #905,
-#831) were made by the repository owner's account. This PR will be merged only after the work is complete and CI is
+#831, #888) were made by the repository owner's account. This PR will be merged only after the work is complete and CI is
 green on the final head, under the owner's explicit instruction for this mission ("once completed and green merge
 with main"), not under the lock.
 
