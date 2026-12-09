@@ -1,8 +1,11 @@
 {
   "mission": "GP-SYSTEM-INVARIANTS-A",
-  "updatedAt": "2026-12-09T08:55:00Z",
-  "baseMainSha": "b40f2eca49318539a3c118d5a5bc797d7bd08f25",
-  "verifiedCodeCheckpointSha": "cda525f713b22c4f71a7617716e2f7640ab2d9bc",
+  "updatedAt": "2026-12-09T10:25:00Z",
+  "baseMainSha": "e0ddf7598fdadd266a674d96f9126107174cbea1",
+  "originalBaseMainSha": "b40f2eca49318539a3c118d5a5bc797d7bd08f25",
+  "backupBranch": "backup/gp-system-invariants-a-20261209-62144db4",
+  "backupSha": "62144db498357f77fea38c13573f7c6fe9e5f0be",
+  "verifiedCodeCheckpointSha": "3de3cd4a999701eb115379bb08e54c217b37df5f",
   "branch": "test/gp-system-invariants-a",
   "pr": 925,
   "environment": {
