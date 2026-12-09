@@ -1,0 +1,1 @@
+profile=lean exit=0 dur=127s

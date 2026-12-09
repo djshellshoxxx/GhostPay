@@ -1,0 +1,2 @@
+{"t":"2026-12-09T02:28:14.472Z","run":"soak-S6","event":"run-start","seed":20261209,"argv":["--run","soak-S6","--seed","20261209","--stages","S6","--s6","1500","--s6-epoch","15","--s6-wipe","5"],"node":"v22.23.5","caps":{"receipts":500,"records":2000,"invoices":500,"vaultBytes":8000000},"gc":true}
+{"t":"2026-12-09T02:28:14.472Z","run":"soak-S6","event":"stage-start","stage":"S6"}
