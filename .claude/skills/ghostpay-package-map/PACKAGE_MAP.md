@@ -23,7 +23,7 @@
 | `external-pools` | External private pool adapter interface, encrypted note vault, planner, linter and mock pool for GhostPay sweep exits (testnet only). | secret-box | external-pools-privacypools, external-pools-railgun | - |
 | `external-pools-privacypools` | Privacy Pools (0xbow) adapter for @ghostpay/external-pools (testnet only). | external-pools | - | - |
 | `external-pools-railgun` | Railgun adapter for @ghostpay/external-pools (testnet only). | external-pools | - | - |
-| `financial-oracle` | Test-only independent financial correctness oracle and differential harness (exact integer/rational math vs chain-adapters vs compiled contracts on anvil). Never a production dependency. | chain-adapters, core-crypto, invoice-schema, payment-uri, ux-fiat, ux-vault | - | - |
+| `financial-oracle` | Test-only independent financial correctness oracle and differential harness (exact integer/rational math vs chain-adapters vs compiled contracts on anvil). Never a production dependency. | chain-adapters, core-crypto, invoice-schema, payer-sponsor, payment-uri, ux-fiat, ux-vault | - | - |
 | `hops` | Delayed multi-hop forwarding HOP-0/HOP-N, labelled Weak (testnet PoC). | chain-adapters, core-crypto | - | - |
 | `hygiene` | Own-leak hygiene options HY-DST/CON/VER/BUF/FUND (testnet PoC). | chain-adapters, core-crypto | - | - |
 | `i18n` | GhostPay localisation framework: message catalogs, ICU-lite plural/placeholder formatting, locale negotiation, RTL, BCP47 validation, completeness checks. | - | cli, ux-i18n | - |
@@ -36,7 +36,7 @@
 | `net-harness` | Local network-privacy test harness: fake SOCKS5h, HTTP, OHTTP gateway (testnet PoC). | - | net-transport | - |
 | `net-transport` | Transport profiles (Tor/I2P/Nym/OHTTP), SOCKS5h agent and config validation (testnet PoC). | chain-adapters, net-harness | apps/web | pretypecheck, pretest, prelint |
 | `ops-monitor` | Read-only chain-side anomaly probes with Prometheus and webhook output. | chain-adapters | - | - |
-| `payer-sponsor` | Payer-address hiding modes for GhostPay (fresh payer wallet planning, permit relay, EIP-7702 sponsored, ERC-4337 paymaster) plus the testnet-only sponsor service core. Reduces the native-gas funding link only; the payer address stays public. | relayer-guard, secret-box | - | - |
+| `payer-sponsor` | Payer-address hiding modes for GhostPay (fresh payer wallet planning, permit relay, EIP-7702 sponsored, ERC-4337 paymaster) plus the testnet-only sponsor service core. Reduces the native-gas funding link only; the payer address stays public. | relayer-guard, secret-box | financial-oracle | - |
 | `payment-uri` | Strict builders and parsers for payment payloads exchanged between computer and phone wallets (EIP-681, EIP-3770, BIP-21/321 with BIP-352 sp, Solana Pay, TRON, GhostPay invoice links). | - | apps/web, financial-oracle | - |
 | `pir-two-server` | Two-server XOR PIR for private log-page retrieval (testnet PoC). | - | scan-source | - |
 | `plugin-api` | GhostPay plugin/extension API for privacy options: manifest validation, capability-scoped sandbox, deny-by-default permissions, deterministic registry. | - | - | - |
