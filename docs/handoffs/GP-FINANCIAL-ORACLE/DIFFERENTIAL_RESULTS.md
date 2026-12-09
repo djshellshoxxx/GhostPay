@@ -9,7 +9,7 @@ funds. AI-assisted engineering evidence, not a professional audit.
 | Item | Value |
 |---|---|
 | Command | `cd packages/financial-oracle && ANVIL_BIN=/usr/local/bin/anvil REQUIRE_ANVIL=1 npx vitest run --coverage` (the six `src/differential` files within the full package run) |
-| Result | 6 files, **78 passed, 0 failed, 0 skipped** (2026-12-09, full package run with anvil at `7149e59a`; test code unchanged since `cce70243`) |
+| Result | 7 files, **80 passed, 0 failed, 0 skipped** (2026-12-09, full package run with anvil at `ca144581`) |
 | Toolchain | anvil 1.8.5, forge 1.8.5 (artifacts from `packages/contracts` `forge build`), Node v22.23.5 |
 | Chain | local anvil, chain id 31337, synthetic accounts and mock tokens only; nothing touches a public network |
 
@@ -42,6 +42,7 @@ mismatch; buffer required, too large and valid; permit equal, above and below th
 | `fees.differential.test.ts` | `routerFee`, `routerNet`, `routerSplit`, `MAX_ROUTER_GROSS`, `grossForNet`, `sponsorFee`, `assertSponsorFeeAcceptable`, `calculateBuffer` at all boundary grosses and nets | equal, except FIN-F01 (single net, fails closed) |
 | `crossfeature.test.ts` | adapter `buildPaymentRequest` / `build` / decode / `assertPreviewMatchesCalldata`, reconciliation registration and matching (`ux-vault`), `summarizeInvoicePayments`, `proposeInvoiceMatch`, web `receiptBindingForInvoice`, CLI `fixedNetAmount` (static source guard only) | equal; stale amount, fee policy, token, minNet, stealth, deadline and router target are each refused with `PREVIEW_MISMATCH field <name>`; an unchanged preview is accepted (control) |
 | `decimal.differential.test.ts` | 5 beta parsers and 10 beta formatters (web, payment-uri, ux-links, ux-export, merchant-billing, ux-connect, ux-fees, ux-privacy, ux-receipts) against the oracle's exact decimal grammar | no parser returns a different value where both accept; refusals are explained by a cited per-adapter cap or policy, otherwise the test fails; texts over the oracle's 200-character domain are counted outside it and any accepted value is still checked against an independent bigint value |
+| `invoiceAmount.differential.test.ts` (D-3, AMT-01-TOKEN-AMOUNT) | invoice-schema `validateInvoice` on a fixed_token `tokenAmount` against the oracle (canonical base units, 1..2^256-1): 37 boundary vectors plus the D3 campaign (20,000 at full budget) | accepts exactly the oracle-valid texts with the exact value; refuses all others with `SchemaError`; 2^256-1 accepted, 2^256 and 78 nines refused |
 | `src/dormant/uxFiatDecimal.test.ts` (stopped F13, not beta acceptance) | `@ghostpay/ux-fiat` parse/format against the oracle, read-only | FIN-F06 pinned (accepts text above uint256 with the exact value); out-of-domain accepts are value-checked |
 
 Cross-feature fuzz (`src/fuzz/crossfeature.fuzz.test.ts`) and decimal fuzz are reported in FUZZ_RESULTS.md.

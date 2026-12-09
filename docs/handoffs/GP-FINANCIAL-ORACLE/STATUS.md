@@ -10,15 +10,15 @@ NOT APPLICABLE. A skipped required test is never a pass.
 | Milestone | State | Evidence |
 |---|---|---|
 | Ownership reconciliation | PASS | claim in `docs/ai/ACTIVE_WORK.md`; owners listed below |
-| A requirement inventory | PASS | REQUIREMENTS.md, requirements.json: 68 rows (42 core-beta, 14 dormant, 10 unclear, 2 stopped); per-row oracle coverage: core-beta 21 covered, 9 partial, 12 not covered (each with a reason) |
+| A requirement inventory | PASS | REQUIREMENTS.md, requirements.json: 68 rows (42 core-beta, 14 dormant, 10 unclear, 2 stopped); per-row oracle coverage: core-beta 22 covered, 9 partial, 11 not covered (each with a reason) |
 | B independent oracle | PASS | `src/oracle/**` (exact integers and rationals, no production imports, no floats; isolation guard with 53 negative controls); 100% statement, line and function coverage |
-| C contract differential | PASS locally / BLOCKED in hosted CI | DIFFERENTIAL_RESULTS.md: 1,600 mined cases on 3 compiled contracts plus 12 native grosses above 2^127 simulated with transfer traces, 0 disagreements. Hosted CI skips the anvil suites for this workspace (CI owner action, NEXT_STEPS.md) |
+| C contract differential | PASS locally / BLOCKED in hosted CI | DIFFERENTIAL_RESULTS.md: 1,600 mined cases on 3 compiled contracts plus 12 native grosses above 2^127 simulated with transfer traces, 0 disagreements; invoice `tokenAmount` (D-3) against invoice-schema. Hosted CI skips the anvil suites for this workspace (CI owner action, NEXT_STEPS.md) |
 | D cross-feature consistency | PASS | DIFFERENTIAL_RESULTS.md, FUZZ_RESULTS.md (X1, X2); stale terms refused per field |
 | E fuzz | PASS | FUZZ_RESULTS.md: 16 beta campaigns, 720,000 cases at full budget, 0 failures; 2 dormant ux-fiat campaigns (50,000) reported separately |
-| F mutation | PASS | MUTATION_RESULTS.md: 16 of 16 injected defects detected (12 TypeScript, 4 Solidity), clean baseline, clean tree before and after |
+| F mutation | PASS | MUTATION_RESULTS.md: 24 of 24 injected defects detected (14 TypeScript, 10 Solidity, at least one per rule with a production implementation), clean baseline, clean tree before and after |
 | G stress | PASS locally | STRESS_RESULTS.md: 400,000 model ops with SIGKILL and strict resume identity; 10,000 mined payments with dump/load resume |
 | H independent audit | PASS (AI-assisted) | FINDINGS.md: 23 confirmed (0 high, 2 medium, 14 low, 7 info after refutation; none a production defect), 5 refuted; 22 fixed in code or docs, 1 routed (C03, hosted CI wiring) |
-| I QA | PASS locally / hosted CI see verification.json | verification.json: typecheck, lint, test with coverage and anvil (17 files, 135 tests, 0 skipped), package-map, secret scan, action pins all PASS on `7149e59a`; hosted CI on the final head is pending (verification.json `hosted-ci-final-head` NOT RUN); its result is to be recorded in the PR #918 body (NEXT_STEPS item 1) |
+| I QA | PASS locally / hosted CI pending | verification.json: typecheck, lint, test with coverage and anvil (18 files, 137 tests, 0 skipped), package-map, secret scan, action pins all PASS on code head `ca144581`; hosted CI on the final head is pending (verification.json `hosted-ci-final-head` NOT RUN); its result is to be recorded in the PR #918 body (NEXT_STEPS item 1) |
 
 Implementation: 100% of the in-scope deliverables (A-I). Qualification: 12 of 14 applicable checks PASS
 (verification.json); the other two are hosted CI on the final head (pending when this was written) and the hosted

@@ -16,3 +16,4 @@
 {"campaign":"D1-grammar-fail-closed","seed":20261333,"numRuns":10000,"ms":475,"rssMb":189,"ok":true,"run":"full-scale run 2 (src/fuzz + src/dormant, FIN_ORACLE_SCALE=1, after audit fixes cce70243)"}
 {"campaign":"X1-crossfeature-main","seed":20261329,"numRuns":25000,"ms":135402,"rssMb":159,"ok":true,"run":"full-scale run 2 (src/fuzz + src/dormant, FIN_ORACLE_SCALE=1, after audit fixes cce70243)"}
 {"campaign":"X2-web-receipt-binding","seed":20261330,"numRuns":5000,"ms":37111,"rssMb":163,"ok":true,"run":"full-scale run 2 (src/fuzz + src/dormant, FIN_ORACLE_SCALE=1, after audit fixes cce70243)"}
+{"campaign":"D3-invoice-token-amount","seed":20261359,"numRuns":20000,"ms":3141,"rssMb":128,"ok":true,"run":"separate full-budget run (src/differential/invoiceAmount.differential.test.ts, FIN_ORACLE_SCALE=1, b0f3320a)"}

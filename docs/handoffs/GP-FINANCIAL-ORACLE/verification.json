@@ -4,10 +4,10 @@
   "branch": "nodata/bold-goodall-3c93rp",
   "pullRequest": "https://github.com/djshellshoxxx/GhostPay/pull/918",
   "mergeBase": "b40f2eca49",
-  "lastCodeCommit": "cce702439",
-  "qaHead": "7149e59a9",
-  "qaHeadNote": "Commits after 7149e59a9 change only docs/handoffs/GP-FINANCIAL-ORACLE/**; check with: git diff --stat 7149e59a9 HEAD",
-  "generatedAt": "2026-12-09T08:24:27Z",
+  "lastCodeCommit": "ca1445815",
+  "qaHead": "ca1445815",
+  "qaHeadNote": "Commits after ca1445815 change only docs/handoffs/GP-FINANCIAL-ORACLE/**; check with: git diff --stat ca1445815 HEAD",
+  "generatedAt": "2026-12-09T09:15:00Z",
   "environment": {
     "node": "v22.23.5",
     "anvil": "1.8.5",
@@ -26,13 +26,13 @@
       "id": "typecheck",
       "command": "npm run typecheck -w packages/financial-oracle",
       "state": "PASS",
-      "head": "7149e59a9"
+      "head": "ca1445815"
     },
     {
       "id": "lint",
       "command": "npm run lint -w packages/financial-oracle",
       "state": "PASS",
-      "head": "7149e59a9"
+      "head": "ca1445815"
     },
     {
       "id": "build",
@@ -44,14 +44,14 @@
       "id": "test-coverage-anvil",
       "command": "cd packages/financial-oracle && ANVIL_BIN=$(command -v anvil) REQUIRE_ANVIL=1 npx vitest run --coverage",
       "state": "PASS",
-      "head": "7149e59a9",
-      "result": "17 files, 135 tests passed, 0 skipped; coverage statements 100, branches 98.05, functions 100, lines 100 (thresholds unchanged)"
+      "head": "ca1445815",
+      "result": "18 files, 137 tests passed, 0 skipped; coverage statements 100, branches 98.05, functions 100, lines 100 (thresholds unchanged)"
     },
     {
       "id": "contract-differential",
       "command": "included in test-coverage-anvil",
       "state": "PASS",
-      "result": "1,600 mined cases on GhostPayRouter, GhostPaySweepRelayer, GhostPayPolicyRouter; 12 native grosses above 2^127 simulated with transfer traces; 0 disagreements",
+      "result": "1,600 mined cases on GhostPayRouter, GhostPaySweepRelayer, GhostPayPolicyRouter; 12 native grosses above 2^127 simulated with transfer traces; 0 disagreements; plus D-3 invoice tokenAmount vs invoice-schema",
       "evidence": "DIFFERENTIAL_RESULTS.md"
     },
     {
@@ -59,15 +59,15 @@
       "command": "FIN_ORACLE_SCALE=1 FIN_ORACLE_SEED=20261209 npx vitest run src/fuzz src/dormant --coverage=false",
       "state": "PASS",
       "head": "cce702439 (code identical to 7149e59a9)",
-      "result": "16 beta campaigns, 720,000 cases, 0 failures; every mission budget met; 2 dormant campaigns, 50,000 cases",
+      "result": "16 beta campaigns, 720,000 cases, 0 failures; every mission budget met; 2 dormant campaigns, 50,000 cases; D3-invoice-token-amount 20,000 (separate run at b0f3320a)",
       "evidence": "FUZZ_RESULTS.md, fuzz-campaigns.jsonl"
     },
     {
       "id": "mutation",
       "command": "ANVIL_BIN=$(command -v anvil) node packages/financial-oracle/scripts/mutation.mjs",
       "state": "PASS",
-      "head": "364715657 (code identical to 7149e59a9)",
-      "result": "16 DETECTED, 0 SURVIVED, 0 ERROR, 0 NOT RUN; clean baseline; clean tree and same HEAD at the end",
+      "head": "ca1445815",
+      "result": "24 DETECTED (14 TypeScript, 10 Solidity), 0 SURVIVED, 0 ERROR, 0 NOT RUN; clean baseline (10 sets); clean tree and same HEAD at the end",
       "evidence": "MUTATION_RESULTS.md, mutation-results.json"
     },
     {
@@ -81,7 +81,7 @@
       "id": "stress-contract",
       "command": "FIN_CONTRACT_STRESS_OPS=10000 ANVIL_BIN=$(command -v anvil) REQUIRE_ANVIL=1 npx vitest run src/stress/contract.stress.test.ts --coverage=false",
       "state": "PASS",
-      "head": "512384b06 for the 10,000-payment run; the default 300-payment size re-ran green at 7149e59a9",
+      "head": "512384b06 for the 10,000-payment run; the default 300-payment size re-ran green at ca1445815",
       "result": "10,000 mined payments, balances equal oracle totals at every checkpoint, dump/load resume",
       "evidence": "STRESS_RESULTS.md, contract-stress-results.json",
       "note": "since 512384b06 only anvil.testutil.ts changed (cce702439 added the eth_simulateV1 helper; contract.stress.test.ts unchanged)"
@@ -90,19 +90,19 @@
       "id": "package-map",
       "command": "node scripts/agent/package-map.mjs --check",
       "state": "PASS",
-      "head": "7149e59a9"
+      "head": "ca1445815"
     },
     {
       "id": "secret-scan",
       "command": "bash scripts/scan-secrets.sh",
       "state": "PASS",
-      "head": "7149e59a9"
+      "head": "ca1445815"
     },
     {
       "id": "actions-pinned",
       "command": "bash scripts/check-actions-pinned.sh",
       "state": "PASS",
-      "head": "7149e59a9"
+      "head": "ca1445815"
     },
     {
       "id": "independent-audit",

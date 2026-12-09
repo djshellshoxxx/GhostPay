@@ -1050,9 +1050,18 @@
     "scope": "core-beta",
     "missing_evidence": "Test assertions not read; bound lines 285-287 not re-verified by critic.",
     "conflicts": "none found",
-    "oracle_coverage_status": "not_covered",
-    "oracle_coverage": "not covered: the invoice-schema TOKEN_AMOUNT_RE/uint256 bound is used only to build fixtures (crossfeature.testutil.ts parsedInvoice); no oracle test asserts the regex or compares it with the oracle grammar",
-    "oracle_coverage_tests": []
+    "oracle_coverage_status": "covered",
+    "oracle_coverage": "`differential/invoiceAmount.differential.test.ts` \"accepts exactly the oracle-valid texts at every boundary vector, keeps the exact value, refuses with its own error\"; \"D3 campaign: the same rule on generated texts near the bounds and malformed forms\" (D3-invoice-token-amount, 20,000 at full budget)",
+    "oracle_coverage_tests": [
+     {
+      "file": "packages/financial-oracle/src/differential/invoiceAmount.differential.test.ts",
+      "name": "accepts exactly the oracle-valid texts at every boundary vector, keeps the exact value, refuses with its own error"
+     },
+     {
+      "file": "packages/financial-oracle/src/differential/invoiceAmount.differential.test.ts",
+      "name": "D3 campaign: the same rule on generated texts near the bounds and malformed forms"
+     }
+    ]
    },
    {
     "id": "AMT-02-BUFFER-WEI",

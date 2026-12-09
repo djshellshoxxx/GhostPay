@@ -85,5 +85,5 @@ skeptic, integrated and run in full with anvil before commit `cce70243`; DOC_FIX
 
 ## Mutation (milestone F)
 
-16 of 16 injected financial defects (12 TypeScript, 4 Solidity) were detected by oracle comparisons; 0 survived,
+24 of 24 injected financial defects (14 TypeScript, 10 Solidity) were detected by oracle comparisons; 0 survived,
 0 errors. No new finding. Details in MUTATION_RESULTS.md.

@@ -46,6 +46,7 @@ seed; DORMANT-uxfiat-decimal is new).
 | 25,000 cross-feature | X1 adapter, router, calldata, reconciliation and stale-terms guards | 25,000 | 135,402 | pass |
 | | X2 web `receiptBindingForInvoice` | 5,000 | 37,111 | pass |
 | **Total (beta)** | 16 campaigns | **720,000** | 213,022 | **16 pass, 0 fail** |
+| (added after run 2) | D3 invoice `tokenAmount` vs invoice-schema (`src/differential/invoiceAmount.differential.test.ts`), run separately at full budget | 20,000 | 3,141 | pass |
 
 Every mission budget is met or exceeded. Peak RSS 189 MB.
 
