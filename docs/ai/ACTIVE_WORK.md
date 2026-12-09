@@ -5908,3 +5908,12 @@ capacity-filler hunk of `apps/web/src/lib/reconciliationVault.invoices.test.ts` 
 Acceptance: test-first regressions for idempotent archive without rewrite, single archived receipt per payment,
 signature re-verification of imported receipts, conflict-safe import merge; deterministic fuzz and stress tests; ux-vault
 and dependent web/CLI reconciliation tests, typecheck and lint on the exact head. Draft PR only; no merge, deploy or lease.
+
+## GP-MINOR-FEATURE-COMPLETION — coordinator and Group D claim — 2026-12-09 UTC
+
+Worker: Claude Code coordinator (session `01KtKj8ixLM6UDE2aEAvd87P`), branch `nodata/beautiful-planck-gy9kg3`, base main `1366f40c47fc4d61b10b6eb48916d1d34b628e5f`.
+Owns only `docs/handoffs/GP-MINOR-FEATURE-COMPLETION/**` (index, ledger, inventory, ownership cards) and this additive entry. No integration lease; nothing is merged by this campaign.
+Group D / D1 (stress replay runner, recovering #765 and #797 onto current main): branch `minor/d1-stress-replay-20261209`, owns new `scripts/stress/**`,
+new `scripts/tests/stress-*.test.mjs`, new `docs/handoffs/GP-MINOR-FEATURE-COMPLETION/D/**`. Does not own `package.json`, workflows, `scripts/agent/**`, `apps/**`, `packages/**`.
+Acceptance: results preserved incrementally, diagnostics integrity, redaction, test-first regressions with negative controls, `node --test scripts/tests/stress-*.test.mjs` green, secret scan green. Donor heads #765 `b0a0ced51a`, #797 `6b4b5eb98f` stay untouched. Draft PR only.
+Groups A, B, C claims are added by their workers after the coordinator confirms an unowned candidate.
