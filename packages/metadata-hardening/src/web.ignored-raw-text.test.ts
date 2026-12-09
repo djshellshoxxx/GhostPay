@@ -115,6 +115,23 @@ describe('WEB-8: a raw-text or script start tag right after <col> inside a <temp
     expect(findUnsafeAnchors('<table><colgroup><col><style><a target=_blank></style></colgroup></table>')).toEqual([]);
     expect(findUnsafeAnchors('<template><tr><td><style><a target=_blank></style></td></tr></template>')).toEqual([]);
   });
+  // The flag follows the open-template count, so an inner template that closes must not clear it, and a stray </template>
+  // must not leave a negative count behind. Both inputs give a live input[formtarget] in Chromium 158 (DOMParser,
+  // checked 2026-12-09; the second one in the template content of the second template).
+  it('an inner </template> does not clear the flag while the outer template is open', () => {
+    const reasons = findUnsafeAnchors('<template><col><template></template><style><template><input formtarget=o</style>').map((f) => f.reason);
+    expect(reasons).toContain('UNMODELLED_CONTENT');
+    expect(reasons).toContain('FORM_TARGET');
+  });
+  it('a stray </template> before the first template does not make the open-template count negative', () => {
+    const reasons = findUnsafeAnchors('</template><template><col><style><template><input formtarget=o</style>').map((f) => f.reason);
+    expect(reasons).toContain('UNMODELLED_CONTENT');
+    expect(reasons).toContain('FORM_TARGET');
+    // Several stray end tags: the count stays at zero, so the template that follows is still counted as open.
+    const many = findUnsafeAnchors(`${'</template>'.repeat(5)}<template><col><style><template><input formtarget=o</style>`).map((f) => f.reason);
+    expect(many).toContain('UNMODELLED_CONTENT');
+    expect(many).toContain('FORM_TARGET');
+  });
   it('one report per link ordinal, and a hostile 1 MiB run of them stays fast', () => {
     const hostile = `<template>${'<col><style></style><script></script><xmp></xmp>'.repeat(20_000)}`;
     const t0 = Date.now();
