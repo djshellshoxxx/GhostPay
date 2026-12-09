@@ -138,7 +138,8 @@ export function receiptDigest(payload: ReceiptPayload): Uint8Array {
 
 /** Creates a seller-key attestation. This proves control of the included key, not seller identity or payment independently. */
 export function signReceipt(payload: Omit<ReceiptPayload, 'signerPublicKey' | 'version'>, signingKey: Uint8Array): SignedReceipt {
-  const fields = record(payload, SIGNING_KEYS, 'Receipt payload');
+  // Preserve full plain payload inputs: signer and version are always derived here, never trusted from input.
+  const fields = record(payload, SIGNING_KEYS, 'Receipt payload', ['signerPublicKey', 'version']);
   const signerPublicKey = signerPublicKeyHex(signingKey);
   const clean = validateReceiptPayload({ ...fields, signerPublicKey, version: 1 });
   const signature = bytesToHex(secp256k1.sign(receiptDigest(clean), signingKey, { prehash: false, lowS: true }));
