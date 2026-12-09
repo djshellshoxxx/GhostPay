@@ -1,0 +1,62 @@
+{
+  "kind": "representative-bounded-real-crypto (local key, local CRS); NOT the approved network configuration",
+  "node": "v24.22.3",
+  "platform": "linux-x64",
+  "wasm": {
+    "file": "@fhevm/sdk/wasm/tfhe/v1.5.3/tfhe_bg.wasm",
+    "size": 4997890,
+    "sha256": "dd349c2e34834527890a80e1b70bf5ee57a02aabb7f65e32a1bca654db9201ec"
+  },
+  "crsBits": 64,
+  "runs": 1,
+  "timingsMs": {
+    "wasmInit": 47.5,
+    "localKeygen": 8.8,
+    "localServerKey": 8544,
+    "crsLoad": 54.3,
+    "encryptProveU64": [
+      12194.4
+    ],
+    "verifyExpandDecrypt": [
+      33427.4
+    ]
+  },
+  "negative": {
+    "wrongUser": true,
+    "wrongContract": true,
+    "wrongChain": true,
+    "tamperedProof": true,
+    "truncated": true,
+    "wrongPublicKey": true,
+    "kindIsUint64": true
+  },
+  "sizes": {
+    "publicKey": 33018,
+    "crs": 3428584,
+    "provenList": 18794
+  },
+  "nodeVerifiedAndDecrypted": true,
+  "nodeRssPeakMB": 366,
+  "browser": {
+    "chromium": "158.0.8127.0",
+    "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.8127.0 Safari/537.36",
+    "crossOriginIsolated": false,
+    "wasmFetchVerifyInitMs": 172,
+    "encryptProveU64Ms": 10409,
+    "provenListBytes": 18794,
+    "nodeVerifiedAndDecrypted": true,
+    "jsHeapUsedMB": 3.2,
+    "egressOrigins": [
+      "http://127.0.0.1:36579"
+    ],
+    "servedPaths": [
+      "/",
+      "/tfhe_bg.wasm",
+      "/tfhe.js",
+      "/startWorkers.js",
+      "/pk.bin",
+      "/crs.bin",
+      "/meta.bin"
+    ]
+  }
+}

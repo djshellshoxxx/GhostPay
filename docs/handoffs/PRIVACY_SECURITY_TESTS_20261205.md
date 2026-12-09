@@ -1,58 +1,59 @@
-# P12 selective-disclosure regression handoff — 2026-12-05 Pacific
+# FHE and privacy infrastructure regression handoff — 2026-12-05 Pacific
 
-## Candidate and problem
+## Candidate and scope
 
-Review branch: `test/privacy-acceptance-p12-20261205`.
+Review branch: `test/privacy-acceptance-fhe-20261205`.
 
-Source candidate: `future/p12-selective-disclosure-isolated`. Exact source base: `9cf9b3d2eecb54f983c22a8d7dd533f03d9daaa3` (existing #831 candidate). Main reference: `7567d0f32f1d8f1a7fe9fe65ae7366fb27539e83`. This candidate has an additive test file and scope record; no production implementation edit, merge, deployment or activation is established by this evidence.
+Source candidate: `fix/p13-fhe-continuation-20261204`. Exact source base: `1d01937738e638bb03a2d14b027179311179ea5c` (existing #857 candidate). Main reference remains `7567d0f32f1d8f1a7fe9fe65ae7366fb27539e83`. This handoff records local execution evidence for the isolated review branch; it does not establish a merge, deployment or feature activation.
 
-The existing unit coverage needed public-API composition checks spanning challenge reuse, independent signatures, evidence arrival, issuance/export reservations and session context. The new tests use actual local signatures, commitments and DLEQ operations with synthetic identities and read-only evidence interfaces.
+The earlier SDK and privacy tests did not cover several asynchronous ownership, resource-lifetime and authorization boundaries. New bounded, seeded suites reproduce those failures and verify the corresponding narrow repairs. All test keys, requests and providers are local or synthetic unless an actual local contract/artifact test is explicitly identified.
 
 ## Changes
 
-`packages/selective-disclosure/src/publicApi.security-acceptance.test.ts` adds **11 cases**:
+The FHE SDK now owns supplied public-key/CRS byte arrays and captures the validated runtime and scalar configuration before lazy loading. Revoked startup is fenced before and after loading. `GuardedZamaPort` retains a resolved inner session before its post-await checkpoint, allowing deadline rejection to close that resource instead of leaving it live beside a later session.
 
-- Three real statement types share a session without sharing claims or replay slots.
-- Independently signed disclosure sets can consume a challenge only once; a genuinely fresh challenge remains usable.
-- Openings from different issuances cannot be substituted.
-- Missing, nonfinal or mismatching evidence does not consume an otherwise valid challenge.
-- Context and replay-store identity remain bound while asynchronous evidence is pending.
-- Lost issuance/export acknowledgements preserve reservations rather than restoring unsafe authority.
-- Verifier refusal does not erase already-created disclosure history.
-- Synthetic key relationships validate why payment-key export and receipt issuance must remain mutually guarded.
-- Bounded repeated schedules cover 24 sets of four to 12 signed presentations and 12 sets of six real DLEQ receipts with reordered evidence.
+Four new FHE files add 32 cases: 16 SDK acceptance regressions, four pin-isolation seeds covering 256 sessions, four authority-lifecycle seeds covering 36 rounds each, and eight encrypted-recovery cases covering shuffled backup generations and scope/authentication failures.
 
-No production source fix was required by these additional checks.
+Additional files cover amount shaping, delayed hops, metadata hardening, sponsor concurrency, generic external-pool recovery, Privacy Pools recovery, Railgun accounting, scanner/indexer/light-wrapper behavior and two-server PIR. These 46 new cases exercise bounded schedules and independent accounting/Merkle/subset oracles. Concrete repairs recheck sponsor quote capacity and consumption after awaits; align Railgun quoted fees with execution; compare every same-height scanner head; and bind PIR operator origins and callbacks before manifest waits. The single Railgun expected-fee assertion is updated to the actual integer calculation.
+
+`scripts/privacy-test-lanes.mjs` and its registry expose 31 separate functional/stress lanes across the candidates. The runner builds prerequisites, binds source/build inputs and its own code, checks real assertion results, and rejects missing, skipped required, failed, empty or inconsistent reports. Explicit sub-selection reports excluded cases separately. All19 runner validation cases pass and are separate from product tests; a reproduced stale-summary failure is now covered. The five completion commands report blocked or unverified prerequisites and do not turn a local pass into feature or security certification.
 
 ## Observed verification
 
-The full selective-disclosure package passed **342/342 tests across 13 files**, with zero pending, todo, skipped or failed cases. Build, typecheck and lint passed. Coverage was 97.07% statements, 96.71% branches, 99.23% functions and 98.82% lines, without weakened thresholds.
+| Scope | Result |
+| --- | --- |
+| Confidential amounts full package | **612/612 Vitest + 22/22 Node**, zero skips; build, typecheck and lint passed |
+| Local TFHE WASM qualification | **3 actual encrypt/prove/verify/decrypt runs**; wrong user, contract, chain, key, tampered and truncated inputs rejected; locally generated key and CRS configuration |
+| Scanner / PIR full packages | **169/169 / 68/68**, zero skips; builds, typechecks and lint passed |
+| Amount shaping / hops / metadata | **102/102 / 61/61 / 128/128** |
+| Sponsor / generic external pool / Privacy Pools / Railgun earlier full runs | **144 + 4 skipped / 96 + 1 skipped / 76 + 4 skipped / 23 + 1 skipped** |
+| Subsequent prerequisite-enabled native selections | **18/18**, zero skips; includes all 10 checks skipped above, plus eight already-passing checks |
 
-The saved stress lane passed **35/35** selected cases: the 11 new public-API cases plus 24 existing adversarial/fuzz cases. This is a selection from the full suite, not 35 additional unique tests. The lane's source/runner hashes bind the version used when it ran; later runner changes require their own validation.
+The selected native runs cover local PH-2/PH-3/PH-4 sponsorship, reader code hashes, pinned Privacy Pools proof artifacts and real local contracts, and Railgun real-contract shield entry. They do not constitute fresh full-package reruns. Privacy Pools relayer/ASP interfaces remain test stand-ins. Railgun entry uses supplied test-wallet calldata; actual unshield/PPOI/broadcaster qualification is absent.
 
-Evidence: `audit-ci/p12-vitest.json`, `audit-ci/p12-full-tests.log`, and `lane-results/p12-disclosure-stress/{group-1.json,summary.json}`. The separate P12 completion report is `completion-results/p12/completion.json` and is **blocked**.
+Evidence: `fhe-final-full.log`, `fhe-final-checks.log`, `fhe-test-evidence/tfhe/tfhe-local.json`, `audit-ci/{scan,pir}-vitest.json`, the named package full logs, and `audit-native/summary.json`. Red-to-green logs are retained for the reproduced defects. The FHE full run includes the latest resource-cleanup repair.
 
 ## Reproduction
 
-Prepare the pinned workspace dependency closure, then run from this candidate:
+Use the lockfile-pinned workspace dependencies and Node 24.22.3 / npm 11.19.1 used by this run. From this candidate:
 
 ```bash
-npm run build -w @ghostpay/selective-disclosure
-npm run test -w @ghostpay/selective-disclosure
-npm run typecheck -w @ghostpay/selective-disclosure
-npm run lint -w @ghostpay/selective-disclosure
-TEST_RUNNER=/path/to/GhostPay-fhe-tests/scripts/privacy-test-lanes.mjs
-node "$TEST_RUNNER" p12-disclosure --stress --repo . --out /tmp/ghostpay-p12-evidence
-node /path/to/GhostPay-fhe-tests/scripts/privacy-completion/p12.mjs . /tmp/ghostpay-p12-completion
+npm run test -w @ghostpay/confidential-amounts
+npm run typecheck -w @ghostpay/confidential-amounts
+npm run lint -w @ghostpay/confidential-amounts
+npm run build -w @ghostpay/confidential-amounts
+node scripts/privacy-test-lanes.mjs list
+node scripts/privacy-test-lanes.mjs p13-fhe --stress --repo . --out /tmp/ghostpay-p13-evidence
+node scripts/privacy-completion/p13.mjs . /tmp/ghostpay-p13-completion
 ```
 
-The completion command currently exits nonzero because missing application journeys and independent review are not accepted as passed evidence.
+The completion command currently exits nonzero by design because configured prerequisites and required journeys are incomplete. For other infrastructure lanes, select their registered names; required native/artifact cases need the repository's pinned fixture preparation and Foundry 1.8.5 / solc 0.8.28. Do not interpret an environment-dependent skipped native test as passing integration.
 
-## Remaining completion blockers
+## Remaining completion work
 
-The library is extensively tested locally, but the feature is not complete in the production application. The completion scan found no production selective-disclosure consumer outside future/test fixtures. Create/export/import/verify UI, a real read-only evidence adapter, durable atomic issuance/export reservations across reload and backup restore, and safe handling of historical exports remain unverified integration work.
+The P13 completion report is **blocked**: approved testnet router/token/code-hash configuration and FHE public-key/CRS pins are absent, the capability remains unqualified, and no production application consumer is present. Approved runtime authentication, complete wrap/pay/decrypt/reconcile/unwrap recovery, randomized fee and locked liability requirements, mandatory encrypted backup/reimport and independent recovery still need integrated acceptance evidence.
 
-The tests do not establish live-chain availability, cross-device persistence, browser-origin qualification or an independent cryptographic audit. Native browser installation failed in this environment, so no new native-browser acceptance is claimed. Preserve existing dormant-feature and recovery restrictions; do not expose P12 as a completed application feature solely because its package suite passes.
+PIR stress validates local math and captured links, not non-collusion of operational services. The EVM light source is a header-verification wrapper, not a complete consensus light client. No live provider, deployed payment or production privacy guarantee was established. Native browser download failed in this environment, so this task supplies no fresh native-browser qualification. Preserve existing dormancy, testnet gates, recovery read paths and all stopped-product exclusions.
 
 ## Machine-readable verification
 

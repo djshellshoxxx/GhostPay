@@ -1,0 +1,381 @@
+import type { Hex } from 'viem';
+import { UINT64_MAX } from '../abi.js';
+import { CtError, requireInput, type CtErrorCode } from '../errors.js';
+import { assertCtChain, manifestForChain, type CtManifest } from '../manifest.js';
+import { ZamaBackend, type ZamaRequestOptions, type ZamaSdkPort, type ZamaSession } from '../backends/zama.js';
+import { createZamaSdkPort } from '../backends/zama-sdk.js';
+import {
+  assertInputProof,
+  assertSdkHandle,
+  CT1_FHE_KEY_PINS,
+  loadVerifiedFheKey,
+  sha256Hex,
+  type ArtifactFetch,
+  type FheKeyPin,
+  type VerifiedFheKey,
+} from '../backends/zama-artifacts.js';
+import { SessionAuthority, type AuthorityClock, type Lease, type LeaseKind } from './authority.js';
+
+/**
+ * P13-07 qualification composition. NOT exported from the package and NOT imported by any app: it exists so a
+ * reviewed, explicitly authorized qualification run can drive the real SDK under the P13-07 controls. Constructing it
+ * requires the {@link QUALIFICATION_ONLY} marker and an unlocked {@link SessionAuthority}; it never wraps, deposits,
+ * signs or submits a transaction (those stay behind the P13 gate, which refuses settlement in every configuration).
+ */
+export const QUALIFICATION_ONLY = 'p13-07-qualification-only' as const;
+
+/** What this composition can and cannot do. Shown verbatim in the qualification record. */
+export const QUALIFICATION_CAPABILITIES = Object.freeze({
+  encrypt: 'qualification-only',
+  userDecrypt: 'qualification-only',
+  publicDecrypt: 'qualification-only',
+  settlement: 'refused',
+  /**
+   * `@zama-fhe/sdk` 3.7.1 / `@fhevm/sdk` 0.13.2 expose no fetch or transport hook for relayer requests, so a per-job
+   * Tor circuit or other per-request network isolation cannot be applied from here. Refused, never advertised.
+   */
+  perJobTransportIsolation: 'refused',
+  /** Telemetry headers and debug console logging are switched off; the relayer still sees the request metadata. */
+  telemetry: 'off',
+} as const);
+
+/**
+ * Who receives what during a qualification run (source inspection of `@zama-fhe/sdk` 3.7.1 and `@fhevm/sdk` 0.13.2).
+ * Its digest is the consent value {@link QualificationConfig.disclosureDigest} must carry. The digest identifies
+ * what was shown; it is not proof that a person read it.
+ */
+export const QUALIFICATION_DISCLOSURE = Object.freeze({
+  version: 2,
+  recipients: Object.freeze([
+    Object.freeze({
+      who: 'Zama relayer (manifest relayer origin)',
+      fields:
+        'IP address and timing; SDK name/version headers. Input proof: ciphertext, proof, contract, user, chain. ' +
+        'User decryption: stealth address, handles, contract addresses, signed permit, transport public key. ' +
+        'Public decryption: handle. Job status polls repeat the job id.',
+    }),
+    Object.freeze({ who: 'Threshold KMS behind the relayer', fields: 'Decryption requests: handles, user address, re-encryption key.' }),
+    Object.freeze({
+      who: 'Configured JSON-RPC provider',
+      fields:
+        'IP address and timing; protocol and key version reads at SDK start; during user decryption, ACL reads that pair ' +
+        'each ciphertext handle with the user (stealth) address and with the contract address; during public decryption, ' +
+        'an ACL read of the ciphertext handle.',
+    }),
+    Object.freeze({ who: 'Pinned key hosts', fields: 'IP address and timing of the key and CRS downloads (no cookies, no referrer).' }),
+  ]),
+  retries:
+    'Relayer: each POST and each status poll is attempted at most 3 times in total on a network error (2 further ' +
+    'attempts, 1 s apart); HTTP 429 replies and pending jobs are retried after Retry-After, up to 1,440 rounds, until ' +
+    'the request timeout. These cannot be disabled with the pinned SDK. JSON-RPC: no retries (this adapter sets ' +
+    'retryCount 0). Key hosts: one request each, no retries.',
+  notProvided:
+    'Per-request network isolation (separate Tor circuit per job) is not available and is not applied. The SDK\'s own ' +
+    'relayer requests follow redirects and parse responses without a size bound; only the key downloads are bounded.',
+});
+
+/** The endpoints a run contacts. Part of the consent: a changed endpoint changes the digest and needs new consent. */
+export interface QualificationDestinations {
+  readonly chainId: number;
+  readonly rpcUrl: string;
+  readonly relayerUrl: string;
+  readonly keyOrigins: readonly string[];
+}
+
+/**
+ * SHA-256 (hex) of the canonical JSON of {@link QUALIFICATION_DISCLOSURE} together with the exact destinations: the
+ * required consent value. Consent given for one RPC, relayer or key host does not carry over to another.
+ */
+export function qualificationDisclosureDigest(d: QualificationDestinations): Promise<string> {
+  const destinations = { chainId: d.chainId, rpcUrl: d.rpcUrl, relayerUrl: d.relayerUrl, keyOrigins: [...d.keyOrigins] };
+  return sha256Hex(new TextEncoder().encode(JSON.stringify({ disclosure: QUALIFICATION_DISCLOSURE, destinations })));
+}
+
+/** Configuration of one composition. Snapshotted (deep-copied and frozen) before the first await. */
+export interface QualificationConfig {
+  readonly marker: typeof QUALIFICATION_ONLY;
+  readonly chainId: number;
+  readonly rpcUrl: string;
+  readonly runtime: 'node' | 'web';
+  /** Reviewed manifest with the GhostPay router and token pinned. */
+  readonly manifest: CtManifest;
+  /** Reviewed key pins (default {@link CT1_FHE_KEY_PINS}, which pins nothing: refused). */
+  readonly keyPins?: Readonly<Record<number, FheKeyPin>>;
+  /** Relayer request bound in ms (also capped by the lease deadline). */
+  readonly requestTimeoutMs: number;
+  /** Consent: must equal {@link qualificationDisclosureDigest} of the disclosure and this config's destinations. */
+  readonly disclosureDigest: string;
+}
+
+/** Injected effects. `port` replaces the real SDK (tests); `fetch` is the only egress for key artifacts. */
+export interface QualificationDeps {
+  readonly authority: SessionAuthority;
+  readonly fetch: ArtifactFetch;
+  readonly port?: (pins: { fheEncryptionKey: VerifiedFheKey; timeout: number }) => ZamaSdkPort;
+  readonly clock?: AuthorityClock;
+}
+
+/** @internal Deep copy and freeze of plain JSON-like config (no functions, no prototypes). */
+function snapshot<T>(v: T): T {
+  const c = structuredClone(v);
+  const freeze = (x: unknown): void => {
+    if (x !== null && typeof x === 'object') {
+      Object.freeze(x);
+      for (const k of Object.keys(x)) freeze((x as Record<string, unknown>)[k]);
+    }
+  };
+  freeze(c);
+  return c;
+}
+
+/**
+ * A {@link ZamaSdkPort} whose sessions run under one {@link Lease}: `open` acquires it, `close` releases it, every SDK
+ * request gets the lease signal and the smaller of the lease's remaining time and the request timeout, and every
+ * result is checked after the await (lease still valid, handle/proof/value well-formed for this chain).
+ * When the lease is aborted (cancel, deadline, lock) the inner session is closed at once, which terminates its worker;
+ * the pending call then rejects and a late result is discarded.
+ */
+export class GuardedZamaPort implements ZamaSdkPort {
+  readonly #inner: ZamaSdkPort;
+  readonly #authority: SessionAuthority;
+  readonly #chainId: number;
+  readonly #requestTimeoutMs: number;
+  readonly #signal: AbortSignal | undefined;
+  readonly #kind: LeaseKind;
+
+  public constructor(o: {
+    inner: ZamaSdkPort;
+    authority: SessionAuthority;
+    chainId: number;
+    requestTimeoutMs: number;
+    kind: LeaseKind;
+    signal?: AbortSignal;
+  }) {
+    this.#inner = o.inner;
+    this.#authority = o.authority;
+    this.#chainId = o.chainId;
+    this.#requestTimeoutMs = o.requestTimeoutMs;
+    this.#signal = o.signal;
+    this.#kind = o.kind;
+  }
+
+  /** Handle layout check (chain, euint64, version) run by `ZamaBackend` before the key is unsealed or a lease taken. */
+  public checkHandle(handle: Hex): void {
+    assertSdkHandle(handle, { chainId: this.#chainId, input: false });
+  }
+
+  public async open(o: { chainId: number; stealthKey?: Hex }): Promise<ZamaSession> {
+    // Callers can mutate their options while acquisition is queued. Read only known scalars once, so validation
+    // and SDK startup use the same chain and signer. Keep raw accessor errors inside the fixed-message boundary.
+    let input: { chainId: number; stealthKey?: Hex };
+    try {
+      const chainId = o.chainId;
+      requireInput(chainId === this.#chainId, 'session chain differs from the composition chain');
+      const stealthKey = o.stealthKey;
+      input = { chainId, ...(stealthKey === undefined ? {} : { stealthKey }) };
+    } catch (e) {
+      if (e instanceof CtError) throw e;
+      throw new CtError('BACKEND_UNAVAILABLE', 'SDK request failed');
+    }
+    const lease = await this.#authority.acquire(this.#kind, this.#signal);
+    let inner: ZamaSession | undefined;
+    let closed = false;
+    // Underlying SDK work not yet settled: `open`, plus every request. `@zama-fhe/sdk` 3.7.1 initialises lazily on
+    // the first request (key import, WASM load, protocol reads) and that work takes no signal, so cancelling the
+    // caller does not stop it. The lease is released only once the session is closed AND all of it has settled, so a
+    // second SDK instance never runs beside unfinished work. `close()` terminates the SDK, which normally settles it;
+    // if termination does not settle it, the lease stays held (later requests queue and time out, never run beside).
+    let inFlight = 0;
+    const closeInner = (x: ZamaSession | undefined): void => {
+      try {
+        x?.close();
+      } catch {
+        // Contained: a failing terminate must not surface a raw SDK error.
+      }
+    };
+    const maybeRelease = (): void => {
+      if (closed && inFlight === 0) lease.release();
+    };
+    const track = <T>(work: Promise<T>): Promise<T> => {
+      inFlight += 1;
+      const done = (): void => {
+        inFlight -= 1;
+        maybeRelease();
+      };
+      work.then(done, done);
+      return work;
+    };
+    const close = (): void => {
+      if (closed) return;
+      closed = true;
+      closeInner(inner);
+      maybeRelease();
+    };
+    lease.signal.addEventListener('abort', () => closeInner(inner), { once: true });
+    // Fence: every RPC read and signature the SDK makes checks the lease first, so revocation, cancellation or an
+    // elapsed deadline stops later ACL reads and the permit signature, not only the next session.
+    const fence = (): void => lease.checkpoint();
+    try {
+      inner = await guarded(lease, () => {
+        // Acquisition resumes on a microtask: lock, cancellation, re-unlock or the deadline can revoke the lease
+        // before this continuation. Start SDK work only inside guarded(), after its initial checkpoint.
+        const pending = track((async () => this.#inner.open({ ...input, fence }))());
+        pending.then(
+          (x) => {
+            if (closed) closeInner(x);
+            else inner = x;
+          },
+          () => undefined,
+        );
+        return pending;
+      });
+    } catch (e) {
+      close();
+      throw e;
+    }
+    const s = inner;
+    const ro = (): ZamaRequestOptions => ({ signal: lease.signal, timeout: Math.max(1, Math.min(this.#requestTimeoutMs, lease.remainingMs())) });
+    const call = <T>(fn: () => Promise<T>): (() => Promise<T>) => () => track((async () => fn())());
+    return {
+      encrypt: async (p) => {
+        const r = await guarded(lease, call(() => s.encrypt(p, ro())));
+        assertSdkHandle(r.handle, { chainId: this.#chainId, input: true });
+        assertInputProof(r.inputProof);
+        return { handle: r.handle, inputProof: r.inputProof };
+      },
+      decryptValue: async (p) => {
+        // Checked before any request: a handle for another chain or type is never sent to the relayer or RPC.
+        assertSdkHandle(p.handle, { chainId: this.#chainId, input: false });
+        const v = await guarded(lease, call(() => s.decryptValue(p, ro())), { code: 'DECRYPT_FAILED', message: 'user decryption failed' });
+        return assertUint64(v);
+      },
+      decryptPublic: async (h) => {
+        assertSdkHandle(h, { chainId: this.#chainId, input: false });
+        const r = await guarded(lease, call(() => s.decryptPublic(h, ro())), {
+          code: 'PROOF_UNAVAILABLE',
+          message: 'public decryption proof unavailable',
+        });
+        assertInputProof(r.decryptionProof);
+        return { cleartext: assertUint64(r.cleartext), decryptionProof: r.decryptionProof };
+      },
+      close,
+    };
+  }
+}
+
+/** @internal Rejects a decrypted value outside euint64 (a malformed or malicious response). */
+function assertUint64(v: unknown): bigint {
+  if (typeof v !== 'bigint' || v < 0n || v > UINT64_MAX) throw new CtError('RESPONSE_INVALID', 'SDK returned an out-of-range value');
+  return v;
+}
+
+/**
+ * @internal Runs one awaited SDK step under `lease`: checks before, races the step against the lease signal (so a
+ * hung SDK call cannot hold the caller past the deadline), checks after. A raw error becomes a fixed message.
+ */
+async function guarded<T>(
+  lease: Lease,
+  step: () => Promise<T>,
+  fail: { code: CtErrorCode; message: string } = { code: 'BACKEND_UNAVAILABLE', message: 'SDK request failed' },
+): Promise<T> {
+  lease.checkpoint();
+  let onAbort: (() => void) | undefined;
+  const aborted = new Promise<never>((_, reject) => {
+    onAbort = () => {
+      try {
+        lease.checkpoint();
+        reject(new CtError('CANCELLED', 'operation cancelled'));
+      } catch (e) {
+        reject(e instanceof Error ? e : new CtError('CANCELLED', 'operation cancelled'));
+      }
+    };
+    lease.signal.addEventListener('abort', onAbort, { once: true });
+  });
+  aborted.catch(() => undefined);
+  try {
+    const out = await Promise.race([step(), aborted]);
+    lease.checkpoint();
+    return out;
+  } catch (e) {
+    lease.checkpoint();
+    if (e instanceof CtError) throw e;
+    throw new CtError(fail.code, fail.message);
+  } finally {
+    if (onAbort !== undefined) lease.signal.removeEventListener('abort', onAbort);
+  }
+}
+
+/** The composition: a {@link ZamaBackend} (manifest checks) over a {@link GuardedZamaPort} (authority and pins). */
+export interface QualificationComposition {
+  readonly capabilities: typeof QUALIFICATION_CAPABILITIES;
+  /** Backend for one operation; `signal` cancels it. Each call to this returns a fresh guarded backend. */
+  backend(kind: LeaseKind, signal?: AbortSignal): ZamaBackend;
+  /** Always throws `CAPABILITY_REFUSED`: per-job transport isolation is not available with this SDK. */
+  requestTransportIsolation(): never;
+}
+
+/**
+ * Builds the composition. Validates and snapshots `config` before any await, then downloads and verifies the pinned
+ * FHE key under a lease (refused with `ARTIFACT_UNPINNED` while no reviewed pin exists). The key bytes are public data;
+ * they are kept in memory for this composition only and never persisted.
+ */
+export async function createQualificationComposition(
+  config: QualificationConfig,
+  deps: QualificationDeps,
+): Promise<QualificationComposition> {
+  // Everything up to the consent check runs on one deep-copied, frozen snapshot, and any failure that is not already a
+  // CtError (a config that is not plain data, a throwing accessor or proxy, a field of the wrong type) becomes a fixed
+  // message: raw errors could echo caller text such as the RPC URL.
+  let cfg: QualificationConfig;
+  let pins: Readonly<Record<number, FheKeyPin>>;
+  try {
+    requireInput(config.marker === QUALIFICATION_ONLY, 'qualification marker is required');
+    cfg = snapshot(config);
+    requireInput(cfg.marker === QUALIFICATION_ONLY, 'qualification marker is required'); // the snapshot, not a second read
+    assertCtChain(cfg.chainId, 'ct1-zama');
+    requireInput(cfg.chainId !== 31337, 'the local mock chain is not a qualification target');
+    manifestForChain(cfg.chainId, cfg.manifest);
+    requireInput(Number.isInteger(cfg.requestTimeoutMs) && cfg.requestTimeoutMs > 0, 'requestTimeoutMs must be positive');
+    pins = cfg.keyPins ?? CT1_FHE_KEY_PINS;
+    const destinations: QualificationDestinations = {
+      chainId: cfg.chainId,
+      rpcUrl: cfg.rpcUrl,
+      relayerUrl: manifestForChain(cfg.chainId, cfg.manifest).relayerUrl,
+      keyOrigins: pins[cfg.chainId]?.origins ?? [],
+    };
+    if (cfg.disclosureDigest !== (await qualificationDisclosureDigest(destinations))) {
+      throw new CtError('CAPABILITY_REFUSED', 'the current disclosure was not acknowledged for these destinations');
+    }
+  } catch (e) {
+    if (e instanceof CtError) throw e;
+    throw new CtError('INVALID_INPUT', 'qualification config is invalid');
+  }
+  const authority = deps.authority;
+  const key = await authority.run('artifact', (lease) =>
+    guarded(lease, () => loadVerifiedFheKey(cfg.chainId, { fetch: deps.fetch, signal: lease.signal, pins })),
+  );
+  const pin = pins[cfg.chainId] as FheKeyPin;
+  const inner =
+    deps.port?.({ fheEncryptionKey: key, timeout: cfg.requestTimeoutMs }) ??
+    createZamaSdkPort({
+      rpcUrls: { [cfg.chainId]: cfg.rpcUrl },
+      runtime: cfg.runtime,
+      manifest: cfg.manifest,
+      relayer: {
+        fheEncryptionKey: key,
+        moduleVersions: { tfhe: pin.tfhe, kms: pin.kms, checkCompatibility: 'throw' },
+        timeout: cfg.requestTimeoutMs,
+      },
+    });
+  return {
+    capabilities: QUALIFICATION_CAPABILITIES,
+    backend: (kind, signal) =>
+      new ZamaBackend(
+        new GuardedZamaPort({ inner, authority, chainId: cfg.chainId, requestTimeoutMs: cfg.requestTimeoutMs, kind, ...(signal ? { signal } : {}) }),
+        cfg.manifest,
+      ),
+    requestTransportIsolation: () => {
+      throw new CtError('CAPABILITY_REFUSED', 'per-job transport isolation is not supported by the pinned SDK');
+    },
+  };
+}

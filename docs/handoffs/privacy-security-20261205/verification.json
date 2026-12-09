@@ -2,26 +2,47 @@
   "schema": "ghostpay.privacy-acceptance-evidence/v1",
   "observedDate": "2026-12-05",
   "timezone": "America/Los_Angeles",
-  "sourceBaseSha": "9cf9b3d2eecb54f983c22a8d7dd533f03d9daaa3",
-  "reviewBranch": "test/privacy-acceptance-p12-20261205",
-  "newApplicationLibraryCases": 11,
-  "newRunnerCases": 0,
+  "sourceBaseSha": "1d01937738e638bb03a2d14b027179311179ea5c",
+  "reviewBranch": "test/privacy-acceptance-fhe-20261205",
+  "newApplicationLibraryCases": 78,
+  "newRunnerCases": 19,
   "featureComplete": false,
   "securityCertified": false,
   "evidence": [
     {
-      "evidenceFile": "audit-ci/p12-vitest.json",
-      "sha256": "9cc8631ff930ab2423192325232f9c49579798fe69f493a15963a64cd43ab9f3",
-      "passed": 342,
+      "evidenceFile": "fhe-final-full.log",
+      "sha256": "c974f7979d7cf587a38adb083889433f1b9f6c7ddc3214be0e122d36c8bd5c3e",
+      "passed": 612,
+      "skipped": 0,
+      "note": "Vitest; plus22 Node tool cases"
+    },
+    {
+      "evidenceFile": "audit-ci/scan-vitest.json",
+      "sha256": "c2fd6e9a71ad0adf8946f866fbae1ba037bf4b97be945d7274c3b0c6f0747bec",
+      "passed": 169,
       "skipped": 0,
       "note": ""
     },
     {
-      "evidenceFile": "lane-results/p12-disclosure-stress/summary.json",
-      "sha256": "a0933f79efbc52f3af731e6d79a81d4785e7bd3ef323f18fd215d150d6d0d031",
-      "passed": 35,
+      "evidenceFile": "audit-ci/pir-vitest.json",
+      "sha256": "48536451ef21915bef43634e3c280b495d4b967cce0fdf6c4583a1b06c53423a",
+      "passed": 68,
       "skipped": 0,
-      "note": "Subset of full suite"
+      "note": ""
+    },
+    {
+      "evidenceFile": "runner-final.log",
+      "sha256": "c87ed9b15ad458478420074dd5494b1bd990dcec0f9cb698dbceb279775f83d4",
+      "passed": 19,
+      "skipped": 0,
+      "note": "Runner self-tests"
+    },
+    {
+      "evidenceFile": "audit-native/summary.json",
+      "sha256": "0b93094d0faea5c01388b8bd175539c6417b22db7831d48850261fa32a0a0432",
+      "passed": 18,
+      "skipped": 0,
+      "note": "Selected integrations; includes10 previously skipped prerequisites"
     }
   ],
   "limitations": [

@@ -25,6 +25,15 @@ export interface PirServerLink {
   answer(query: Uint8Array): Promise<Uint8Array>;
 }
 
+/** Keep the validated operator identity and its method capabilities together for the client's lifetime. */
+function snapshotLink(link: PirServerLink): PirServerLink {
+  return Object.freeze({
+    origin: link.origin,
+    getManifest: link.getManifest.bind(link),
+    answer: link.answer.bind(link),
+  });
+}
+
 /** Default minimum dummy-padded fetch count per epoch (NP-P-4). */
 export const MIN_PAGES_PER_EPOCH = 4;
 const MAX_MANIFEST_BYTES = 64 * 1024 * 1024;
@@ -165,8 +174,15 @@ export class PirClient {
    * @throws PirError `TESTNET_ONLY`, `SAME_OPERATOR`, `MANIFEST_MISMATCH` (servers disagree, wrong chain,
    * head hash differs from the third source), `TRANSPORT`, `INVALID_ARGUMENT`.
    */
-  public static async open(o: PirClientOptions): Promise<PirClient> {
-    assertTestnetChainId(o.chainId);
+  public static async open(input: PirClientOptions): Promise<PirClient> {
+    const chainId = input.chainId;
+    assertTestnetChainId(chainId);
+    const suppliedLinks = input.links;
+    const o: PirClientOptions = Object.freeze({
+      ...input,
+      chainId,
+      links: Object.freeze([snapshotLink(suppliedLinks[0]), snapshotLink(suppliedLinks[1])] as const),
+    });
     const w = o.pagesPerEpoch ?? 8;
     requireArg(Number.isInteger(w) && w >= MIN_PAGES_PER_EPOCH && w <= 4096, 'pagesPerEpoch out of range');
     const pair = validateServerPair(o.links[0].origin, o.links[1].origin, o.allowSameOperatorNoPrivacy === true ? { allowSameOperatorNoPrivacy: true } : {});
