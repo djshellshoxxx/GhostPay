@@ -20,7 +20,18 @@ and alias offenders; (5) apps/web/dist must not contain `ghostpay.sd.` - explici
 Non-flagged mentions (correct): `scripts/privacy-completion/check.mjs:127` and `scripts/privacy-test-lanes.json` name the
 package as a string/workspace path, not an import.
 
+### Lead recheck update (2026-12-09)
+Independent recheck (U1) found that relative specifiers were matched only against the repo-relative prefix, so a path into
+another checkout's `packages/selective-disclosure` (e.g. `scripts/p12-final/browser/sd-harness-entry.mjs` importing
+`../../../.p12f-wt/831/packages/selective-disclosure/dist/index.js`) was neither flagged nor exempted. Fix in
+`scripts/tests/p12-dormancy.test.mjs`: a relative target now matches any `packages/selective-disclosure` path segment, and the
+mission QA harness folder `scripts/p12-final/` is an explicit, documented exemption (`QA_EXEMPT_PREFIXES`; it is never built into an
+app; the dist test 5 still guards shipped output). Self-test gains a cross-checkout offender and the exempt case.
+- `node --test scripts/tests/p12-dormancy.test.mjs` on the branch: 5 pass, 0 fail, 0 skip (apps/web/dist present, so test 5 ran).
+- With `P12F_DORMANCY_ROOT=.p12f-wt/831` (now at dff0ddc7): 4 pass, 1 skip (no dist in that worktree).
+- Red path: with the exemption list emptied, test 1 fails naming `sd-harness-entry.mjs` and the self-test fails (3 pass, 2 fail); restored.
+
 ## Limitations
 - The dist test (5) did NOT run: `apps/web/dist` does not exist in either tree. Skip is not a pass; run after `npm run build -w @ghostpay/web`.
-- Static regex scan: does not catch computed specifiers (`import(x + '...')`) or tsconfig `paths` aliases; only vite config is checked for aliasing.
+- Static regex scan: does not catch computed or template-literal specifiers (`import(x + '...')`, so `scripts/p12-final/fuzz/c5-sd-envelope.mjs` is covered only by the exemption), triple-slash references or tsconfig `paths` aliases; only vite config is checked for aliasing.
 - Lint: `npx eslint --config eslint.config.js` exits 0 but reports the file as ignored (scripts/tests is in the repo ignore list); `--no-ignore` gives a TS project-service parse error, not a rule violation.

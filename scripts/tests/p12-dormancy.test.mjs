@@ -1,5 +1,9 @@
 // P12 selective-disclosure dormancy guard (M3 P0 containment, ledger P12F-005).
-// Fails if anything outside packages/selective-disclosure consumes it. Root override: P12F_DORMANCY_ROOT.
+// Fails if any tracked source outside packages/selective-disclosure imports it (bare specifier, or a relative
+// path into any packages/selective-disclosure directory, including another checkout), if a manifest depends on
+// it, if the web vite config aliases it, or if a built apps/web/dist contains its domain strings.
+// Explicit exemption: QA_EXEMPT_PREFIXES (mission QA harnesses that never ship). Not detected: computed or
+// template-literal specifiers and triple-slash references. Root override: P12F_DORMANCY_ROOT.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
@@ -10,6 +14,9 @@ import { test } from 'node:test';
 const PKG = '@ghostpay/selective-disclosure';
 const PKG_DIR = 'packages/selective-disclosure';
 const SELF = 'scripts/tests/p12-dormancy.test.mjs';
+// P12 final QA harnesses exercise the dormant package from a review worktree; they are not built into any app.
+const QA_EXEMPT_PREFIXES = ['scripts/p12-final/'];
+const PKG_PATH_RE = /(?:^|\/)packages\/selective-disclosure(?:\/|$)/;
 const SOURCE_EXT = /\.(?:[cm]?[jt]sx?|vue|svelte)$/;
 const ROOT = resolve(process.env.P12F_DORMANCY_ROOT ?? fileURLToPath(new URL('../..', import.meta.url)));
 
@@ -25,7 +32,7 @@ export function isOffendingSpecifier(spec, fileRel, root) {
   if (spec === PKG || spec.startsWith(PKG + '/')) return true;
   if (spec.startsWith('.')) {
     const target = relative(root, resolve(root, dirname(fileRel), spec)).split(sep).join('/');
-    return target === PKG_DIR || target.startsWith(PKG_DIR + '/');
+    return PKG_PATH_RE.test(target);
   }
   return false;
 }
@@ -35,6 +42,7 @@ export function scanSources(files, root) {
   const out = [];
   for (const { path, text } of files) {
     if (path === SELF || path.startsWith(PKG_DIR + '/')) continue;
+    if (QA_EXEMPT_PREFIXES.some((pre) => path.startsWith(pre))) continue;
     if (!/^(apps|packages|scripts)\//.test(path) || !SOURCE_EXT.test(path)) continue;
     for (const re of SPEC_RES) {
       for (const m of text.matchAll(re)) {
@@ -100,6 +108,7 @@ test('dormancy self-test: scanner flags synthetic offenders and ignores clean/ex
     { path: 'packages/foo/src/e.ts', text: `import x from '../../selective-disclosure/src/index.js';` },
     { path: 'scripts/f.mjs', text: `import '../packages/selective-disclosure/dist/index.js';` },
     { path: 'scripts/g.mjs', text: `export * from '../packages/selective-disclosure/src/x.js'` },
+    { path: 'scripts/h.mjs', text: `import '../.wt/831/packages/selective-disclosure/dist/index.js';` },
   ];
   assert.equal(scanSources(bad, root).length, bad.length);
   const clean = [
@@ -108,6 +117,8 @@ test('dormancy self-test: scanner flags synthetic offenders and ignores clean/ex
     { path: 'packages/selective-disclosure/bench/b.mjs', text: `import '../src/index.js';` },
     { path: SELF, text: `import '${PKG}';` },
     { path: 'packages/foo/src/h.ts', text: `import '../../selective-disclosure-other/x.js';` },
+    { path: 'packages/foo/src/i.ts', text: `import '../../other/packages/selective-disclosure-x/y.js';` },
+    { path: 'scripts/p12-final/browser/e.mjs', text: `import '../../../.wt/831/packages/selective-disclosure/dist/index.js';` },
   ];
   assert.deepEqual(scanSources(clean, root), []);
   const m = (field) => [{ path: 'apps/web/package.json', text: JSON.stringify({ [field]: { [PKG]: '*' } }) }];
