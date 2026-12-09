@@ -8,7 +8,7 @@ import {
 
 const strictRpc = (raw: string): string => {
   const u = new URL(raw);
-  if (u.protocol !== 'https:' && u.protocol !== 'wss:') throw new Error('scheme');
+  if (u.protocol !== 'https:') throw new Error('scheme');
   return u.toString();
 };
 const strictRelayer = (raw: string): string => {
@@ -38,7 +38,8 @@ const prefs: fc.Arbitrary<SharedSettings> = fc
     delayMinSec: Math.min(a, b), delayMaxSec: Math.max(a, b), lockTimeoutMin, theme, autoClearFragment,
   }));
 const host = fc.stringMatching(/^[a-z][a-z0-9]{0,11}$/).map((h) => `${h}.example`);
-const rpcUrl = fc.tuple(fc.constantFrom('https', 'wss'), host, fc.stringMatching(/^[a-zA-Z0-9_-]{0,16}$/)).map(([s, h, p]) => `${s}://${h}/${p}`);
+// The package floor is https-only (no transport speaks WebSocket); wss:// inputs live in badUrl below.
+const rpcUrl = fc.tuple(host, fc.stringMatching(/^[a-zA-Z0-9_-]{0,16}$/)).map(([h, p]) => `https://${h}/${p}`);
 const chainMap = fc.dictionary(fc.constantFrom(...ALLOWED.map(String)), rpcUrl, { minKeys: 1, maxKeys: 5 });
 const selection: fc.Arbitrary<DeviceSettings> = fc.record({
   preferences: prefs, rpcUrls: chainMap, rpcUrlsSecondary: chainMap,
@@ -54,7 +55,7 @@ const badUrl = fc.oneof(
   fc.constantFrom(
     'https://user@a.example/', 'https://:pw@a.example/', 'https://a.example/#x', 'https://a.example/ x', ' https://a.example/',
     'https://a.example/\u200b', 'https://\u0430.example/', 'https://a.example\u202e/', 'https:\\\\a.example\\', 'https:/a.example',
-    'https://', 'https:///x', 'http://a.example/', 'javascript:alert(1)', 'data:text/plain,x', 'file:///etc/passwd', 'ws://a.example',
+    'https://', 'https:///x', 'http://a.example/', 'javascript:alert(1)', 'data:text/plain,x', 'file:///etc/passwd', 'ws://a.example', 'wss://a.example/',
     'wss://a.example/?q=1', 'https://127.0.0.1/', 'https://[::1]/', 'https://a.example:99999/', 'https://a.example/%00',
     'HTTPS://A.EXAMPLE/', 'https://xn--80ak6aa92e.com/', `https://a.example/${'k'.repeat(1100)}`, '', ' ', '#',
   ),
@@ -103,7 +104,7 @@ function checkV2(text: string, options: DeviceSettingsOptions): void {
     expect(u).toMatch(/^[\x21-\x7e]+$/);
     expect(u).not.toContain('#');
     const parsed = new URL(u);
-    expect(['https:', 'wss:']).toContain(parsed.protocol);
+    expect(parsed.protocol).toBe('https:');
     expect(parsed.username + parsed.password + parsed.hash).toBe('');
     expect(parsed.hostname).not.toBe('');
   }

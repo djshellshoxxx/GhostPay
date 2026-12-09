@@ -60,7 +60,7 @@ describe('schema fuzz round 2 (validateInvoice / validatePrivatePart)', () => {
     sparse.length = 3;
     let n = 0;
     const flip = { ...V1 } as Record<string, unknown>;
-    Object.defineProperty(flip, 'memo', { enumerable: true, get: () => (n++ === 0 ? 'ok' : '‮') });
+    Object.defineProperty(flip, 'memo', { enumerable: true, get: () => (n++ === 0 ? 'ok' : '\u202e') });
     const hostile: unknown[] = [
       { ...V1, lineItems: sparse },
       { ...V1, fiat: new (class { currency = 'USD'; minorUnits = '1'; })() },

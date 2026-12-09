@@ -12,7 +12,7 @@ export const INPUT_BUDGET_MS = 250;
 /** Hostile strings: confusables, bidi/zero-width, controls, lone surrogates, non-NFC, prototype keys. */
 export const HOSTILE_STRINGS: readonly string[] = [
   '', ' ', '__proto__', 'constructor', 'prototype', 'toString', 'native', 'NATIVE', 'none', 'A256GCM', 'A256GCM-PW',
-  '​', '‍', '‮', '⁦', ' ', '﻿', '­', '᠎', 'a\u0000b', '\u007f', '\u0085',
+  '​', '‍', '\u202e', '\u2066', ' ', '﻿', '­', '᠎', 'a\u0000b', '\u007f', '\u0085',
   '\ud800', '\udc00x', 'é', 'Å', 'Ａ', 'а', '\u{e0041}', '\n', '\r\n', '\t', '%41', '%00',
   '0x' + 'A'.repeat(40), '0x' + 'a'.repeat(39), '0x' + 'a'.repeat(41), '0X' + 'a'.repeat(40), '0x' + 'a'.repeat(64),
   '02' + 'f'.repeat(64), '04' + '1'.repeat(64), '00' + '0'.repeat(64), '02' + '0'.repeat(64), 'f'.repeat(128),
@@ -126,7 +126,7 @@ export const textMutation: fc.Arbitrary<(s: string) => string> = fc.oneof(
     (s: string) => '['.repeat(9) + s + ']'.repeat(9),
     (s: string) => `${s}${s}`,
     (s: string) => s.replace(/}$/, ',}'),
-    (s: string) => s.replace(/"([^"]*)"/, '"$1‮"'),
+    (s: string) => s.replace(/"([^"]*)"/, '"$1\u202e"'),
     (s: string) => s.replace(/"([^"]*)"/, '"$1\\ud800"'),
   ),
   fc.tuple(fc.nat(), fc.string({ unit: 'binary', minLength: 1, maxLength: 6 })).map(
