@@ -1,3 +1,19 @@
+# GP-P12-FINAL — receipt history, selective disclosure and export integrity (coordination + unowned gaps) — 2026-12-09
+
+Worker: Claude Code cloud session `session_01KtKj8jqyPMezcR8zLSFRWj` (lead; subagent workflows). Branch `nodata/charming-heisenberg-piguje`;
+base main `ed1f19d13cb45c31cc42dff7f79a1c326bfa1cb3`. Initial owned paths: new `docs/agent-results/p12-final/**` and this entry.
+Code paths are claimed only after this entry is amended with exact files confirmed unowned.
+Not owned, not edited: `packages/selective-disclosure/**` and branch `future/p12-selective-disclosure-isolated` (#831, live owner session
+`01KtKj8m4YDLpeRfSeajCVGV`); #873 receipt-archive hunks of `packages/ux-vault/src/reconciliation-portable.ts` and its new tests;
+C10 #898/#900 `packages/invoice-schema/src/receipts.ts`, `packages/ux-receipts/src/verify.ts`; `apps/web/src/lib/reconciliationVault.ts`
+(#818/#821), `ReconciliationLedger.tsx` (#840/#841), P13/P14/FHE/ZK, wallet authorization, vault internals, stopped products.
+Integration lock generation 81 (expired, external owner) is respected; no lease taken. Defects in owned paths are routed to their owners as findings.
+Acceptance: source-pinned M0 completion matrix and shared findings ledger; test-first fixes only on confirmed-unowned paths; seeded fuzz and
+stress evidence with seeds and counts; Chromium/Firefox/WebKit QA where available, unavailable engines recorded as unqualified; independent
+review; exact-head checks. No dependency, contract, workflow, deployment, activation or privacy-promise change.
+
+---
+
 # Payment-request file import boundary hardening — 2026-12-08
 
 Worker: Antigravity. Branch `fix/payment-request-file-import-hardening`;
