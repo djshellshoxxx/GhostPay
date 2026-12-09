@@ -70,9 +70,7 @@ export async function runOne({ name, artifact, bg, lean, runDir, pw, log = conso
   });
   await kase('CH-IDLE', async () => {
     const m = mark(); await sleep(10000); const d = since(m);
-    const ev = { appRequestsIn10s: d.staticReqs.length, pageOffOrigin: d.pageOff, observerNonOriginIn10s: nonOrigin(d.socks).map(brief) };
-    if (d.staticReqs.length || d.pageOff.length) return R('FAIL', ev, 'the idle app made requests');
-    return R('PASS', ev, 'idle 10 s: no app requests (observer non-origin entries here are Chromium-internal, classified in network.chromiumInternalBackground)');
+    return idleVerdict(d, nonOrigin(d.socks).map(brief));
   });
   await kase('CH-NAV', async () => {
     const m = mark(); await C.openApp(P, origin);
@@ -186,10 +184,7 @@ export async function runOne({ name, artifact, bg, lean, runDir, pw, log = conso
   const preConsentRecs = so.records.slice(0, consentMark ?? so.records.length);
   const preConsentAppRpc = preConsentRecs.filter((r) => [C.RPC_HOST, 'rpc2.torqa-synthetic.example'].includes(r.host));
   const preConsentPageOff = track.offOrigin.filter((u) => !/torqa-synthetic/.test(u));
-  const pass = !appOffOrigin.length && !preConsentAppRpc.length && !preConsentPageOff.length && !track.offOrigin.some((u) => !/torqa-synthetic/.test(u));
-  cases['CH-NET-OFFORIGIN'] = pass
-    ? R('PASS', { pageRequestsOffOriginExcludingConsentedRpcHosts: track.offOrigin.filter((u) => !/torqa-synthetic/.test(u)), pageRequestsToConsentedRpcHosts: track.offOrigin.length, netlogAppInitiatedOffOrigin: [], netlogAppInitiatedToRpcHostsAfterExplicitTest: rpcAppReqs.length, observerRecordsToRpcHostsBeforeConsent: 0 }, '0 off-origin connections initiated by the app before consent (page requests, net-log initiator and observer all agree); RPC host contacted only after the explicit Test')
-    : R('FAIL', { pageRequestsOffOrigin: track.offOrigin, netlogAppInitiatedOffOrigin: appOffOrigin, observerRecordsToRpcHostsBeforeConsent: preConsentAppRpc.map(brief) }, 'app-attributable off-origin traffic');
+  cases['CH-NET-OFFORIGIN'] = offOriginVerdict({ appOffOrigin, preConsentAppRpc: preConsentAppRpc.map(brief), pageOffOrigin: track.offOrigin, rpcAppReqsCount: rpcAppReqs.length, unexplained: classified.unexplained });
   cases['CH-STRACE'] = !strace.available ? R('BLOCKED', strace, 'no strace output') : strace.findings.length ? R('FAIL', strace, `${strace.findings.length} direct/DNS finding(s)`) : R('PASS', strace, '0 direct-connection / DNS / unlisted-loopback findings under strace -f; every connect() went to the SOCKS observer');
   cases['CH-NETLOG'] = netlog.available && !netlog.parseError ? R('PASS', { requestsParsed: nl.page.length + nl.browserInternal.length }, 'net-log parsed for initiator classification') : R('BLOCKED', netlog, 'net-log unavailable');
   cases['CH-CSP-CONSOLE'] = R('PASS', { cspMessages: consoleMsgs.filter((m) => /Content Security Policy|Refused to/i.test(m)).slice(0, 10), otherConsole: consoleMsgs.filter((m) => !/Content Security Policy|Refused to/i.test(m)).slice(0, 10) }, 'informational: console errors/warnings captured');
@@ -226,6 +221,25 @@ export async function runOne({ name, artifact, bg, lean, runDir, pw, log = conso
   await so.close(); await st.close(); await rpc.close(); await rpc2.close();
   fs.writeFileSync(path.join(dir, 'report.json'), JSON.stringify(out, null, 2));
   return out;
+}
+
+/** Pure CH-IDLE verdict: any app request or page off-origin request in the idle window is a FAIL. */
+export function idleVerdict(d, observerNonOrigin = []) {
+  const ev = { appRequestsIn10s: d.staticReqs.length, pageOffOrigin: d.pageOff, observerNonOriginIn10s: observerNonOrigin };
+  if (d.staticReqs.length || d.pageOff.length) return R('FAIL', ev, 'the idle app made requests');
+  return R('PASS', ev, 'idle 10 s: no app requests (observer non-origin entries here are Chromium-internal, classified in network.chromiumInternalBackground)');
+}
+
+/** Pure CH-NET-OFFORIGIN verdict. Observer records that neither the origin, the synthetic RPC hosts nor a net-log browser-initiated
+ *  request explain ("unexplained") are a FAIL: a connection with no URLRequest (e.g. preconnect) would otherwise slip through. */
+export function offOriginVerdict({ appOffOrigin = [], preConsentAppRpc = [], pageOffOrigin = [], rpcAppReqsCount = 0, unexplained = [] }) {
+  const pageOff = pageOffOrigin.filter((u) => !/torqa-synthetic/.test(u));
+  if (appOffOrigin.length || preConsentAppRpc.length || pageOff.length || unexplained.length) {
+    return R('FAIL', { pageRequestsOffOrigin: pageOffOrigin, netlogAppInitiatedOffOrigin: appOffOrigin, observerRecordsToRpcHostsBeforeConsent: preConsentAppRpc, unexplainedObserverRecords: unexplained },
+      unexplained.length && !appOffOrigin.length && !preConsentAppRpc.length && !pageOff.length ? `${unexplained.length} observer record(s) not explained by origin, RPC hosts or net-log browser-initiated requests (no page/net-log counterpart)` : 'app-attributable off-origin traffic');
+  }
+  return R('PASS', { pageRequestsOffOriginExcludingConsentedRpcHosts: pageOff, pageRequestsToConsentedRpcHosts: pageOffOrigin.length, netlogAppInitiatedOffOrigin: [], netlogAppInitiatedToRpcHostsAfterExplicitTest: rpcAppReqsCount, observerRecordsToRpcHostsBeforeConsent: 0, unexplainedObserverRecords: [] },
+    '0 off-origin requests by the app before consent: Playwright page requests and net-log app-initiated requests show none, and every observer record is the origin, a synthetic RPC host or a net-log browser-initiated host (0 unexplained); RPC host contacted only after the explicit Test');
 }
 
 /** Splits observer records into origin / rpc / background (host seen as browser-initiated in net-log) / unexplained. */

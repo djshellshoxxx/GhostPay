@@ -191,11 +191,14 @@ export async function launchChromium({ pw, observerPort, spki, runDir, label, st
 
 /** Tracks every request of a context: started, finished, failed, off-origin; pending = started - settled. */
 export function trackRequests(context, originPrefix) {
-  const t = { urls: [], started: 0, finished: 0, failed: 0, offOrigin: [], failures: [] };
-  const seen = new WeakSet();
-  context.on('request', (r) => { t.started++; t.urls.push(r.url()); if (!r.url().startsWith(originPrefix) && !/^(data|blob|about):/i.test(r.url())) t.offOrigin.push(r.url().replace(/[?#].*$/, '')); });
+  // events: timestamped start/failed records (ts = Date.now()); failed events carry startTs so callers can attribute a failure to
+  // the moment the app ATTEMPTED the request (e.g. against a context-wide offline window).
+  const t = { urls: [], started: 0, finished: 0, failed: 0, offOrigin: [], failures: [], events: [] };
+  const seen = new WeakSet(); const startTs = new WeakMap();
+  const isApp = (u) => u.startsWith(originPrefix);
+  context.on('request', (r) => { const ts = Date.now(); startTs.set(r, ts); t.started++; t.urls.push(r.url()); const u = r.url(); if (!isApp(u) && !/^(data|blob|about):/i.test(u)) t.offOrigin.push(u.replace(/[?#].*$/, '')); t.events.push({ kind: 'start', ts, appOrigin: isApp(u) || /^(data|blob|about):/i.test(u) }); });
   context.on('requestfinished', (r) => { if (!seen.has(r)) { seen.add(r); t.finished++; } });
-  context.on('requestfailed', (r) => { if (!seen.has(r)) { seen.add(r); t.failed++; t.failures.push(`${r.url().replace(/[?#].*$/, '').slice(0, 100)} ${r.failure()?.errorText ?? ''}`); } });
+  context.on('requestfailed', (r) => { if (!seen.has(r)) { seen.add(r); t.failed++; const u = r.url(); t.failures.push(`${u.replace(/[?#].*$/, '').slice(0, 100)} ${r.failure()?.errorText ?? ''}`); t.events.push({ kind: 'failed', ts: Date.now(), startTs: startTs.get(r) ?? Date.now(), appOrigin: isApp(u) || /^(data|blob|about):/i.test(u), url: u.replace(/[?#].*$/, '').slice(0, 100), error: r.failure()?.errorText ?? '' }); } });
   t.pending = () => t.started - t.finished - t.failed;
   return t;
 }

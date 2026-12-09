@@ -35,3 +35,19 @@ test('finalizeUnauth fails closed on an unreadable net-log and allows the consen
   assert.equal(finalizeUnauth({ count: 0, rpcAllowed: true }, f, rig([])).count, 0); assert.equal(finalizeUnauth({ count: 0, rpcAllowed: false }, f, rig([])).count, 1);
 });
 test('step ids are stable', () => { assert.equal(Object.keys(STEP_IDS).length, 7); });
+
+import { offlineWindows, accountOffline } from './native-stress.mjs';
+test('offlineWindows merges overlapping per-tab toggles into context-wide windows', () => {
+  const w = offlineWindows([{ ts: 10, offline: true }, { ts: 12, offline: true }, { ts: 20, offline: false }, { ts: 30, offline: true }], 50);
+  assert.deepEqual(w, [[10, 20], [30, 50]]);
+});
+test('accountOffline counts only requests attempted while offline, separating app-origin and off-origin', () => {
+  const ev = [
+    { kind: 'start', ts: 5, appOrigin: true }, { kind: 'failed', ts: 6, startTs: 5, appOrigin: true, url: 'http://localhost/a' },
+    { kind: 'start', ts: 11, appOrigin: true }, { kind: 'failed', ts: 25, startTs: 11, appOrigin: true, url: 'http://localhost/b' },
+    { kind: 'start', ts: 15, appOrigin: false }, { kind: 'failed', ts: 16, startTs: 15, appOrigin: false, url: 'https://evil.example/x' },
+  ];
+  const a = accountOffline(ev, [[10, 20]]);
+  assert.deepEqual(a.failedWhileOffline, { appOrigin: 1, offOrigin: 1 }); assert.deepEqual(a.failedWhileOnline, { appOrigin: 1, offOrigin: 0 });
+  assert.deepEqual(a.attemptedWhileOffline, { appOrigin: 1, offOrigin: 1 }); assert.deepEqual(a.offOriginAttemptedWhileOffline, ['https://evil.example/x']); assert.equal(a.offlineMs, 10);
+});

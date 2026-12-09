@@ -31,6 +31,33 @@ export const AUTOMATION_PREFS = (downloadDir) => ({
   'geckodriver/Marionette automation prefs': 'Marionette recommended prefs disabled (remote.prefs.recommended=false) except dom.file.createInChild=true (kept: WebDriver file uploads fail without it); geckodriver default prefs remain, their security-class ones are restored to the default-branch value or cleared (prefPlan); full classified list per session in levels[].prefDiff.table and levels[].prefDiffRestoreSession.table',
 });
 
+/**
+ * Terminates the whole process group led by a detached child (strace + geckodriver + browser): SIGTERM, a bounded wait for the
+ * group to disappear, then SIGKILL. Always finishes with a group SIGKILL so no descendant survives (ESRCH is ignored).
+ */
+export async function killProcessGroup(proc, { graceMs = 5000 } = {}) {
+  const pgid = proc.pid; if (!pgid) return;
+  const sig = (s) => { try { process.kill(-pgid, s); return true; } catch { return false; } };
+  const alive = () => { try { process.kill(-pgid, 0); return true; } catch { return false; } };
+  const exited = proc.exitCode !== null || proc.signalCode !== null ? Promise.resolve() : new Promise((r) => proc.once('exit', r));
+  sig('SIGTERM');
+  const end = Date.now() + graceMs;
+  while (alive() && Date.now() < end) await new Promise((r) => setTimeout(r, 100));
+  sig('SIGKILL');
+  await Promise.race([exited, new Promise((r) => setTimeout(r, 2000))]);
+}
+/** Live processes (pid) whose ancestry includes rootPid; Linux /proc only. Used to prove launch/close cycles leave no orphan. */
+export function descendantsOf(rootPid) {
+  const ppid = new Map();
+  for (const d of fs.readdirSync('/proc')) {
+    if (!/^\d+$/.test(d)) continue;
+    try { const st = fs.readFileSync(`/proc/${d}/stat`, 'utf8'); const rest = st.slice(st.lastIndexOf(')') + 2).split(' '); ppid.set(Number(d), Number(rest[1])); } catch { /* process vanished */ }
+  }
+  const out = []; const q = [rootPid];
+  while (q.length) { const p = q.shift(); for (const [c, pp] of ppid) if (pp === p) { out.push(c); q.push(c); } }
+  return out;
+}
+
 export async function freePort() {
   return new Promise((res, rej) => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => res(p)); }); s.on('error', rej); });
 }
@@ -97,7 +124,7 @@ export async function launchBrowser({ kind = 'tor-browser', install, level, sock
   // -s 0: no payload bytes; -v: do not abbreviate sendmmsg arrays (their msg_name holds the UDP destination).
   const proc = spawn('strace', ['-f', '-qq', '-v', '-s', '0', '-e', 'trace=connect,sendto,sendmsg,sendmmsg', '-o', stracePath, install.geckodriver,
     '--port', String(gdPort), '--marionette-port', String(mPort), '--websocket-port', String(wsPort), '--binary', install.bin],
-  { stdio: ['ignore', 'pipe', 'pipe'], env });
+  { stdio: ['ignore', 'pipe', 'pipe'], env, detached: true }); // own process group: strace + geckodriver + browser are killed together (no orphans)
   const logFd = fs.openSync(gdLog, 'a'); proc.stdout.on('data', (d) => fs.writeSync(logFd, d)); proc.stderr.on('data', (d) => fs.writeSync(logFd, d));
   const gdBase = `http://127.0.0.1:${gdPort}`;
   const wd = createWebDriver(gdBase);
@@ -106,8 +133,8 @@ export async function launchBrowser({ kind = 'tor-browser', install, level, sock
   const close = async () => {
     if (closed) return; closed = true;
     await wd.deleteSession();
-    proc.kill('SIGTERM'); await new Promise((r) => { const t = setTimeout(() => { proc.kill('SIGKILL'); r(); }, 5000); proc.once('exit', () => { clearTimeout(t); r(); }); });
-    fs.closeSync(logFd);
+    await killProcessGroup(proc);
+    try { fs.closeSync(logFd); } catch { /* already closed */ }
     try { fs.rmSync(profile, { recursive: true, force: true }); } catch { /* temp profile cleanup is best effort */ }
   };
   try {

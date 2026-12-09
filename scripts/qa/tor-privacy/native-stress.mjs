@@ -104,9 +104,32 @@ async function step1(rig, pw, runDir, cycles) {
 }
 
 // ------------------------------------------------------------------------------------------------ step 2
+/** Offline accounting. Playwright's setOffline is CONTEXT-WIDE: the 5 tabs share one offline state, so their "offline windows"
+ *  overlap and one tab's setOffline(false) ends the window for all. Transitions are therefore recorded as state changes of the one
+ *  context and turned into windows; requests are attributed by the time the app ATTEMPTED them (start ts), app-origin vs off-origin. */
+export function offlineWindows(transitions, endTs) {
+  const w = []; let open = null;
+  for (const { ts, offline } of [...transitions].sort((a, b) => a.ts - b.ts)) {
+    if (offline && open === null) open = ts; else if (!offline && open !== null) { w.push([open, ts]); open = null; }
+  }
+  if (open !== null) w.push([open, endTs]);
+  return w;
+}
+export function accountOffline(events, windows) {
+  const inWin = (ts) => windows.some(([a, b]) => ts >= a && ts <= b);
+  const r = { windows: windows.length, offlineMs: windows.reduce((a, [x, y]) => a + (y - x), 0), attemptedWhileOffline: { appOrigin: 0, offOrigin: 0 }, failedWhileOffline: { appOrigin: 0, offOrigin: 0 }, failedWhileOnline: { appOrigin: 0, offOrigin: 0 }, offOriginAttemptedWhileOffline: [] };
+  for (const e of events) {
+    const k = e.appOrigin ? 'appOrigin' : 'offOrigin';
+    if (e.kind === 'start' && inWin(e.ts)) r.attemptedWhileOffline[k]++;
+    if (e.kind === 'failed') { (inWin(e.startTs) ? r.failedWhileOffline : r.failedWhileOnline)[k]++; if (!e.appOrigin && inWin(e.startTs)) r.offOriginAttemptedWhileOffline.push(e.url); }
+  }
+  return r;
+}
+
 async function step2(rig, pw, runDir, total = 100, tabs = 5) {
   const cr = await C.launchChromium({ pw, observerPort: rig.so.port, spki: rig.cert.spki, runDir, label: 'concurrent', bg: false });
   const ctx = await cr.browser.newContext(); const track = C.trackRequests(ctx, `${rig.origin}/`); const m = markRig(rig, track);
+  const transitions = []; const setOff = async (offline) => { transitions.push({ ts: Date.now(), offline }); await ctx.setOffline(offline); };
   const pages = []; const Ps = [];
   for (let i = 0; i < tabs; i++) { const p = await ctx.newPage(); pages.push(p); Ps.push(C.createPwDriver(p)); await C.openApp(Ps[i], rig.origin); }
   const heapBefore = []; for (const p of pages) heapBefore.push(await C.heapUsed(p));
@@ -117,20 +140,21 @@ async function step2(rig, pw, runDir, total = 100, tabs = 5) {
     for (let k = 0; k < per && stats.toggles < total; k++) {
       stats.toggles++; const t = Date.now();
       try {
-        await ctx.setOffline(true);
+        await setOff(true);
         prev = await createInvoiceFresh(P, `Torqa stress tab${ti} #${k}`, prev);
         if (!prev.startsWith(`${rig.origin}/#gpi=v1.`)) throw new Error('link not on origin');
         stats.ok++;
       } catch (e) { stats.failed.push(`tab${ti}#${k}: ${trunc(e.message, 120)}`); }
-      finally { await ctx.setOffline(false); stats.durMs.push(Date.now() - t); }
+      finally { await setOff(false); stats.durMs.push(Date.now() - t); }
     }
   }));
-  await ctx.setOffline(false);
+  await setOff(false);
   const wall = Date.now() - t0; await sleep(500);
   const alerts = []; for (const p of pages) alerts.push(...await p.evaluate(() => [...document.querySelectorAll('[role=alert]')].map((a) => a.textContent.trim().slice(0, 100))));
   const responsive = []; for (const p of pages) responsive.push(await p.evaluate(() => document.readyState).catch(() => 'dead'));
   const snap = await snapshot(pages, track, [cr.work]); const u = unauthorizedSince(rig, track, m);
-  const ev = { tabs, offlineOnlineToggles: stats.toggles, invoicesCreated: stats.ok, failures: stats.failed.slice(0, 10), iterationMs: C.summarize(stats.durMs), wallMs: wall, heapBytesBeforeAfter: [heapBefore, snap.heapBytes], pendingAtEnd: snap.pendingPageRequests, requestsFailedWhileOffline: track.failures.length, openPages: ctx.pages().length, chromeProcessesWhileOpen: snap.chromeProcesses, alertsVisible: alerts, pagesResponsive: responsive, unauthorized: u };
+  const acct = accountOffline(track.events, offlineWindows(transitions, Date.now()));
+  const ev = { tabs, offlineOnlineToggles: stats.toggles, invoicesCreated: stats.ok, failures: stats.failed.slice(0, 10), iterationMs: C.summarize(stats.durMs), wallMs: wall, heapBytesBeforeAfter: [heapBefore, snap.heapBytes], pendingAtEnd: snap.pendingPageRequests, offlineScope: 'context-wide (one BrowserContext.setOffline state shared by all tabs; the per-tab windows overlap and are merged into the windows counted here)', offlineAccounting: acct, requestsFailedTotal: track.failures.length, openPages: ctx.pages().length, chromeProcessesWhileOpen: snap.chromeProcesses, alertsVisible: alerts, pagesResponsive: responsive, unauthorized: u };
   await ctx.close(); await cr.close(); finalizeUnauth(u, cr.netlogPath, rig); const gone = await C.waitTreeGone([cr.work]); ev.leftoverAfterClose = gone.leftover.length;
   const bad = stats.failed.length || u.count || gone.leftover.length || snap.pendingPageRequests || responsive.some((s) => s !== 'complete');
   return R(bad ? 'FAIL' : 'PASS', ev, bad ? 'failure, pending request, leftover process or unauthorized traffic' : `${stats.ok}/${stats.toggles} invoices created across ${tabs} tabs while toggling offline/online; no unauthorized traffic`);
@@ -282,6 +306,7 @@ async function step5(rig, pw, runDir) {
     const ev = { abortedAttempts: aborts, stateAfterAbort, retry: { bytes: f.bytes, envelope: env, leaksPassphrase: raw.includes(C.PASSPHRASE), verifiedInApp: verified }, heapBytes: snap.heapBytes, pendingAtEnd: snap.pendingPageRequests, unauthorized: u,
       limitation: 'the keystore is a local blob: URL, so it cannot be throttled or truncated by a network route; the interruption is Browser.setDownloadBehavior deny (the browser refuses/cancels the download), not a mid-stream network abort' };
     const appSaysDownloaded = aborts.every((a) => /downloaded/i.test(a.appStatus)); ev.appStatusClaimsDownloadedAfterBrowserCancelled = appSaysDownloaded;
+    ev.observation = appSaysDownloaded ? 'OBSERVATION (app wording, not a harness defect): after the browser cancelled/denied the download the app status still read "Encrypted keystore downloaded" in all attempts; the page cannot learn about a browser-side cancel for a blob: download. Nothing was written to disk (filesWritten 0) and the app state stayed usable.' : null;
     const bad = aborts.some((a) => a.filesWritten || a.browserDownloadEvents.includes('completed')) || !stateAfterAbort.buttonStillEnabled || !stateAfterAbort.keysLoaded || !env?.hasCiphertext || !verified || ev.retry.leaksPassphrase || u.count || snap.pendingPageRequests;
     return R(bad ? 'FAIL' : 'PASS', ev, bad ? 'aborted download left the app broken, or retry failed' : '3 denied/cancelled downloads, then a retry produced a valid encrypted keystore that verified in-app; app state unchanged');
   } finally { await ctx.close().catch(() => {}); await cr.close(); }
@@ -382,7 +407,9 @@ async function main() {
   report.finishedAt = new Date().toISOString(); report.totalWallMs = Date.now() - t00;
   report.observerTotals = { records: rig.so.records.length, decisions: rig.so.records.reduce((a, r) => { a[r.decision] = (a[r.decision] ?? 0) + 1; return a; }, {}) };
   fs.writeFileSync(path.join(runDir, 'report.json'), JSON.stringify(report, null, 2));
-  const md = ['# Native stress campaign', '', '| step | status | wall ms | note |', '|---|---|---|---|', ...report.steps.map((s) => `| ${s.id} | ${s.status} | ${s.wallMs} | ${trunc(s.reason, 150).replace(/\|/g, '/')} |`)].join('\n');
+  const subNotRun = (r) => Object.entries(r).filter(([, v]) => v && typeof v === 'object' && v.status === 'NOT RUN').map(([k, v]) => `${k}: NOT RUN${v.note ? ` (${trunc(v.note, 90)})` : ''}`);
+  const md = ['# Native stress campaign', '', '| step | status | wall ms | note |', '|---|---|---|---|', ...report.steps.map((s) => `| ${s.id} | ${s.status} | ${s.wallMs} | ${trunc(s.reason, 150).replace(/\|/g, '/')} |`),
+    ...report.steps.flatMap((s) => [...subNotRun(s.evidence ?? {}), ...(s.evidence?.observation ? [`observation: ${trunc(s.evidence.observation, 160)}`] : [])].map((x) => `\n- ${s.id} sub-check ${x}`))].join('\n');
   fs.writeFileSync(path.join(runDir, 'summary.md'), md); console.log(runDir); console.log(md);
   process.exit(report.steps.some((s) => s.status === 'FAIL') ? 1 : 0);
 }
