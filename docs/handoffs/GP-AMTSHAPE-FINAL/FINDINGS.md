@@ -22,11 +22,11 @@ Severity scale: High (wrong funds moved or wrong paid status applied), Medium (w
 
 ## Independent review rounds (AI-assisted, not a professional audit; `REVIEW.md`)
 
-Round 1 (workflow `wf_cfffd16c-fdd`, 4 lenses, 2 adversarial verifiers per finding) found no defect that moves funds or sets a wrong paid status. Repairs below each have a regression that failed first.
+Severities below use this file's scale (top of the page). The reviewers' own labels differ in places and are kept in `REVIEW.md`. Round 1 (workflow `wf_cfffd16c-fdd`, 4 lenses, 2 adversarial verifiers per finding) found no defect that moves funds or sets a wrong paid status. Repairs below each have a regression that failed first.
 
 | ID | Sev | Area | Finding | Evidence | Status |
 |---|---|---|---|---|---|
-| R1 | Low | `reviewPlan` | Read only `parts.length` and the stated totals: a rebuilt plan with self-consistent but false totals, empty-object parts, a fee delta of -3 or 10 (k = 2) or any `overpayNet` was shown as review figures. | `R1-R2-red.txt` (14 failed), `R1-R2-green.txt` | Fixed: parts read once, fee/net checked against the router split, totals recomputed from the parts, `feeDeltaBase` in `0..k-1`, `overpayNet` in `0..netTotal-1`. |
+| R1 | Medium | `reviewPlan` | Read only `parts.length` and the stated totals: a rebuilt plan with self-consistent but false totals, empty-object parts, a fee delta of -3 or 10 (k = 2) or any `overpayNet` was shown as review figures. | `R1-R2-red.txt` (14 failed), `R1-R2-green.txt` | Fixed: parts read once, part `index` must equal its position, fee/net checked against the router split, totals recomputed from the parts, `feeDeltaBase` in `0..k-1`, `overpayNet` in `0..netTotal-1`. |
 | R2 | Low | hostile arrays | `Array.isArray`, `.length` or `.slice` ran outside `guardRead` in `matchSplitGroup`, `assertDistinctPartKeys`, `totalsOf`, `assertPlanInvariants`, `pickBufferPart`, `shuffle`: a revoked or throwing Proxy surfaced as a raw error. | `R1-R2-red.txt`, `R1-R2-green.txt` | Fixed: reads inside `guardRead`, typed `INVALID_INPUT`. |
 | R3 | Low | AB-H2 copy lint | A negation up to 24 characters earlier exempted a word across `,` `;` `:` dashes or `only`/`but`/`and` ("No fee, fully private." passed); noun forms were never checked. | `R3-red.txt`, `R3-green.txt` | Fixed: negation must govern the word; noun and derived forms added (stricter than spec, DEVIATIONS 12). |
 | R4 | Low | fuzz oracle | After #912's slack clamp the planSplit campaign still excused an `INVALID_INPUT` near the router maximum (old I3), so removing the clamp passed; the oracle skipped the fee-delta check above the maximum. | `R4-clamp-mutant.txt` | Fixed: escape removed, oracle flags any gross above `MAX_ROUTER_GROSS`; the clamp mutant now fails the campaign. |
@@ -36,10 +36,10 @@ Round 2 (re-review of the round 1 repairs, `wf_95b02dca-b9c`, 2 lenses, 2 verifi
 
 | ID | Sev | Area | Finding | Evidence | Status |
 |---|---|---|---|---|---|
-| R5a | Medium | `remainingAfter` | `paid instanceof Set` and its iteration ran outside `guardRead`: a revoked-proxy `paid` threw a raw `TypeError` (12 of 2,318 full-budget fuzz calls), and a Set subclass with a throwing iterator leaked its error. | `R5-red.txt` (7 failed), `R5-green.txt` | Fixed: check and iteration inside `guardRead`; full-budget fuzz 26/26. |
-| R5b | Low | `reviewPlan` | `parts.length` was read six times: a Proxy reporting 2 then 3 gave `walletPrompts` 3 for 2 checked parts. | `R5-red.txt`, `R5-green.txt` | Fixed: length read once. |
+| R5a | Low | `remainingAfter` | `paid instanceof Set` and its iteration ran outside `guardRead`: a revoked-proxy `paid` threw a raw `TypeError` (12 of 2,318 full-budget fuzz calls), and a Set subclass with a throwing iterator leaked its error. | `R5-red.txt` (7 failed), `R5-green.txt` | Fixed: check and iteration inside `guardRead`; full-budget fuzz 26/26. |
+| R5b | Medium | `reviewPlan` | `parts.length` was read six times: a Proxy reporting 2 then 3 gave `walletPrompts` 3 for 2 checked parts. | `R5-red.txt`, `R5-green.txt` | Fixed: length read once. |
 | R5c | Low | `shuffle`, `snapUp` grid | `slice()` let an Array subclass's `Symbol.species` choose the copy, which was then read outside `guardRead`. | `R5-red.txt`, `R5-green.txt` | Fixed: copy by index into a plain array inside `guardRead`. |
-| R5d | Low | AB-H2 copy lint | `or` ended the negation scope, so "not anonymous or untraceable" was flagged; each occurrence scanned back to the sentence start (220 KB without a sentence break took about 59 s). | `R5-red.txt`, `R5-green.txt` | Fixed: `or` keeps the scope; fixed-size look-back window (0 differences from the sentence-wide version on 300,000 random token strings). |
+| R5d | Medium | AB-H2 copy lint | `or` ended the negation scope, so "not anonymous or untraceable" was flagged; each occurrence scanned back to the sentence start (220 KB without a sentence break took about 59 s). | `R5-red.txt`, `R5-green.txt` | Fixed: `or` keeps the scope; fixed-size look-back window (0 differences from the sentence-wide version on 300,000 random token strings). |
 
 Refuted (2 of 2 verifiers each): unbounded iteration of a caller-supplied endless Set iterator, and a Proxy whose prototype chain is a cycle. Caller-supplied code that never returns can hang any call; recorded as a limit in DEVIATIONS 12, not repaired.
 

@@ -16,7 +16,7 @@ This is friction, not anonymity. Default mode everywhere is **Off**.
 
 Seller side: `matchSplitGroup` proposes sets of found payments that could be the parts of one invoice (never applies a label, returns every candidate, searches at most the 16 most recent payments). Payment ids must be unique ignoring letter case and, like tokens, at most `MAX_PAYMENT_ID_LENGTH` (256) characters; block times must be finite and non-negative.
 
-Helpers: `reviewPlan` (review screen figures; refuses a plan whose stated totals, fee delta or overpay do not match its parts), `remainingAfter` (paid/unpaid after a stop), `pickBufferPart` (the single part allowed to carry the gas buffer), `assertDistinctPartKeys` (one stealth address and ephemeral key per part), `defaultMinPartBase`, `ABCopy`, `AB_NOT_PROTECTED`, `findForbiddenWords` (heuristic AB-H2 copy lint; stricter than the spec, see `DEVIATIONS.md` item 12).
+Helpers: `reviewPlan` (review screen figures; refuses a plan whose part fee/net, part order, stated totals or fee delta do not match its parts, or whose overpay is outside `0..netTotal-1`; the overpay itself cannot be checked without the invoice net), `remainingAfter` (paid/unpaid after a stop), `pickBufferPart` (the single part allowed to carry the gas buffer), `assertDistinctPartKeys` (one stealth address and ephemeral key per part), `defaultMinPartBase`, `ABCopy`, `AB_NOT_PROTECTED`, `findForbiddenWords` (heuristic AB-H2 copy lint; stricter than the spec, see `DEVIATIONS.md` item 12).
 
 ## Defaults and limits
 

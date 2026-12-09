@@ -6,12 +6,13 @@ These reviews are AI-assisted. Independent model instances reviewed the work; no
 
 | Round | Workflow | Scope | Lenses | Verification | Result |
 |---|---|---|---|---|---|
-| 1 | `wf_cfffd16c-fdd` | branch at `13ca8c2d` (post #912 merge) vs base `b40f2eca` | financial, inputs, tests, disclosure | 2 adversarial verifiers per finding | 13 confirmed (2 medium: stale evidence docs; 11 low), 2 refuted. No funds or paid-status defect. |
-| 2 | `wf_95b02dca-b9c` | round 1 repairs | code, tests-evidence | 2 adversarial verifiers per finding | 9 confirmed (1 medium: `remainingAfter` revoked-proxy `paid`; 8 low), 0 refuted. |
+| 1 | `wf_cfffd16c-fdd` | branch at `13ca8c2d` (post #912 merge) vs base `b40f2eca` | financial, inputs, tests, disclosure | 2 adversarial verifiers per finding | 13 confirmed (reviewer labels: 2 medium, both stale evidence docs; 11 low), 2 refuted. No funds or paid-status defect. |
+| 2 | `wf_95b02dca-b9c` | round 1 repairs | code, tests-evidence | 2 adversarial verifiers per finding | 9 confirmed (reviewer labels: 1 medium, the `remainingAfter` revoked-proxy `paid`; 8 low), 0 refuted. |
+| 3 | `wf_f8b3012f-b99` | round 2 repairs and the final ledger claims at `285230e8` | code, evidence | 2 adversarial verifiers per finding | No code defect: 40,000 seeded planSplit attempts (all 28 mode/k/rounding combinations) reviewed unchanged; 550,413 forged-figure mutations all refused; hostile `paid` values typed; lint equal to two references on 300,000 strings and linear on 2 MB inputs. 8 low doc/claim inaccuracies confirmed and corrected (README and REQUIREMENTS overpay wording, DEVIATIONS 12 species and part-index wording, FUZZ.md matching count and max call time, REQUIREMENTS evidence pointers, severity labels); 1 refuted. |
 
 Round 1 financial lens: re-derived the bounds (per-part slack caps, conservation, seller net >= N, overpay <= slack + k - 1, fee delta in 0..k-1), compared the oracle with `GhostPayRouter.sol` (fee = gross*25/10000, overflow above (2^256-1)/25) and with `chain-adapters` `grossForNet`, probed nets 1, 398-400, 797-800 and near `ORACLE_MAX_NET` in both modes, and ran the anvil differential and the full planSplit campaign. It found no financial defect in the source.
 
-Every confirmed finding and its repair is in `FINDINGS.md` (R1-R5d, T1). Every code repair has a regression that failed first (`evidence/R1-R2-red.txt`, `R3-red.txt`, `R5-red.txt`). The fuzz-oracle repair is shown by a mutant (`evidence/R4-clamp-mutant.txt`).
+Every confirmed finding and its repair is in `FINDINGS.md` (R1-R5d, T1), where severities follow the FINDINGS scale (Medium: wrong figure shown or unbounded work; Low: untyped crash or fail-closed inconsistency) rather than the reviewers' labels. Every code repair has a regression that failed first (`evidence/R1-R2-red.txt`, `R3-red.txt`, `R5-red.txt`). The fuzz-oracle repair is shown by a mutant (`evidence/R4-clamp-mutant.txt`).
 
 Refuted in round 1 (2 of 2 verifiers each): hangs from a caller-supplied endless Set iterator and from a Proxy with a cyclic prototype chain. Caller code that never returns can hang any call; this is recorded as a limit (DEVIATIONS 12).
 
