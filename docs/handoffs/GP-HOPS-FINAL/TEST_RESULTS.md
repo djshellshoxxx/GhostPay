@@ -42,3 +42,32 @@ Command: `cd packages/hops && REQUIRE_ANVIL=1 npx vitest run --coverage` -> 10 f
 | R-1 | fix commit | `REQUIRE_ANVIL=1 npx vitest run --coverage` | 11 files, 113 passed, 0 failed, 0 skipped; coverage 99.31 / 98.45 / 98.75 / 100 % (thresholds 95/90/95/95 unchanged); lint and typecheck clean |
 
 Existing tests changed only where behaviour changed on purpose (documented in DEVIATIONS 14-15): revert-to-`due` now waits `DEADLINE_SKEW_S` past the deadline (`execute.test.ts`, `recovery.security-stress.test.ts`, anvil recovery test, which now also proves the contract returns `Expired` inside that window), and a stored plan overrides a diverging caller snapshot (`execute.test.ts` resume edge cases).
+
+## M-F mutation controls
+
+Each mutant applied alone in an isolated git worktree (`git worktree add --detach`, never in the shared tree) at `1ed94b06`, then `npx vitest run src --coverage=false` (107 src tests; anvil file not included). Script: lead scratch `mutate.py` (anchors are exact source strings; a mutant whose anchor is missing is reported NOT-APPLIED).
+
+| Mutant | Result | Tests |
+|---|---|---|
+| M01 ackWeak check removed | KILLED | Tests  1 failed | 106 passed (107) |
+| M02 persist-before-sign removed | KILLED | Tests  13 failed | 94 passed (107) |
+| M03 presign guard removed | KILLED | Tests  4 failed | 103 passed (107) |
+| M04 per-leg fee cap at signing removed | KILLED | Tests  1 failed | 106 passed (107) |
+| M05 total fee cap at signing removed | KILLED | Tests  1 failed | 106 passed (107) |
+| M06 clock-skew margin removed | KILLED | Tests  2 failed | 105 passed (107) |
+| M07 per-plan lock removed | KILLED | Tests  2 failed | 105 passed (107) |
+| M08 store-authoritative reload removed | KILLED | Tests  1 failed | 106 passed (107) |
+| M09 confirmed revives cancelled successor | KILLED | Tests  1 failed | 106 passed (107) |
+| M10 quote feeTo checks removed | KILLED | Tests  4 failed | 103 passed (107) |
+| M11 attempts discarded on revert | KILLED | Tests  4 failed | 103 passed (107) |
+| M12 ATTEMPT_PENDING guard removed | KILLED | Tests  1 failed | 106 passed (107) |
+| M13 parsePlan validatePlan removed | KILLED | Tests  1 failed | 106 passed (107) |
+| M14 testnet guard disabled | KILLED | Tests  9 failed | 98 passed (107) |
+| M15 confirm without nonceUsed | KILLED | Tests  7 failed | 100 passed (107) |
+| M16 floor-division total cap | KILLED | Tests  1 failed | 106 passed (107) |
+| M17 external token destination allowed | KILLED | Tests  2 failed | 105 passed (107) |
+| M18 quote expiry ignored | KILLED | Tests  1 failed | 106 passed (107) |
+| M19 balance read replaced by plan amount | KILLED | Tests  3 failed | 104 passed (107) |
+| M20 session gate ignored | KILLED | Tests  5 failed | 102 passed (107) |
+
+Killed 20/20. Spec test-plan item 7 (remove ackWeak check, persist-before-sign, presign guard) is M01-M03.

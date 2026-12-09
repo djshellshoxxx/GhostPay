@@ -1036,5 +1036,133 @@
     "lines": 100
    }
   }
- ]
+ ],
+ "mutation": {
+  "head": "1ed94b06",
+  "command": "npx vitest run src --coverage=false (per mutant, isolated worktree)",
+  "killed": 20,
+  "total": 20,
+  "mutants": [
+   {
+    "mutant": "M01 ackWeak check removed",
+    "result": "KILLED",
+    "tests": "Tests  1 failed | 106 passed (107)",
+    "s": 6.6
+   },
+   {
+    "mutant": "M02 persist-before-sign removed",
+    "result": "KILLED",
+    "tests": "Tests  13 failed | 94 passed (107)",
+    "s": 6.5
+   },
+   {
+    "mutant": "M03 presign guard removed",
+    "result": "KILLED",
+    "tests": "Tests  4 failed | 103 passed (107)",
+    "s": 6.6
+   },
+   {
+    "mutant": "M04 per-leg fee cap at signing removed",
+    "result": "KILLED",
+    "tests": "Tests  1 failed | 106 passed (107)",
+    "s": 6.2
+   },
+   {
+    "mutant": "M05 total fee cap at signing removed",
+    "result": "KILLED",
+    "tests": "Tests  1 failed | 106 passed (107)",
+    "s": 6.3
+   },
+   {
+    "mutant": "M06 clock-skew margin removed",
+    "result": "KILLED",
+    "tests": "Tests  2 failed | 105 passed (107)",
+    "s": 6.8
+   },
+   {
+    "mutant": "M07 per-plan lock removed",
+    "result": "KILLED",
+    "tests": "Tests  2 failed | 105 passed (107)",
+    "s": 6.0
+   },
+   {
+    "mutant": "M08 store-authoritative reload removed",
+    "result": "KILLED",
+    "tests": "Tests  1 failed | 106 passed (107)",
+    "s": 6.6
+   },
+   {
+    "mutant": "M09 confirmed revives cancelled successor",
+    "result": "KILLED",
+    "tests": "Tests  1 failed | 106 passed (107)",
+    "s": 6.7
+   },
+   {
+    "mutant": "M10 quote feeTo checks removed",
+    "result": "KILLED",
+    "tests": "Tests  4 failed | 103 passed (107)",
+    "s": 6.6
+   },
+   {
+    "mutant": "M11 attempts discarded on revert",
+    "result": "KILLED",
+    "tests": "Tests  4 failed | 103 passed (107)",
+    "s": 7.4
+   },
+   {
+    "mutant": "M12 ATTEMPT_PENDING guard removed",
+    "result": "KILLED",
+    "tests": "Tests  1 failed | 106 passed (107)",
+    "s": 6.4
+   },
+   {
+    "mutant": "M13 parsePlan validatePlan removed",
+    "result": "KILLED",
+    "tests": "Tests  1 failed | 106 passed (107)",
+    "s": 6.3
+   },
+   {
+    "mutant": "M14 testnet guard disabled",
+    "result": "KILLED",
+    "tests": "Tests  9 failed | 98 passed (107)",
+    "s": 6.5
+   },
+   {
+    "mutant": "M15 confirm without nonceUsed",
+    "result": "KILLED",
+    "tests": "Tests  7 failed | 100 passed (107)",
+    "s": 7.2
+   },
+   {
+    "mutant": "M16 floor-division total cap",
+    "result": "KILLED",
+    "tests": "Tests  1 failed | 106 passed (107)",
+    "s": 7.3
+   },
+   {
+    "mutant": "M17 external token destination allowed",
+    "result": "KILLED",
+    "tests": "Tests  2 failed | 105 passed (107)",
+    "s": 6.9
+   },
+   {
+    "mutant": "M18 quote expiry ignored",
+    "result": "KILLED",
+    "tests": "Tests  1 failed | 106 passed (107)",
+    "s": 6.3
+   },
+   {
+    "mutant": "M19 balance read replaced by plan amount",
+    "result": "KILLED",
+    "tests": "Tests  3 failed | 104 passed (107)",
+    "s": 6.0
+   },
+   {
+    "mutant": "M20 session gate ignored",
+    "result": "KILLED",
+    "tests": "Tests  5 failed | 102 passed (107)",
+    "s": 6.9
+   }
+  ]
+ }
 }
