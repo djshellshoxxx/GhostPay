@@ -5852,3 +5852,16 @@ Worker: Antigravity agent. Branch: `agent/scanner-fuzz-nocov`. Base: `3e4c0f77ed
 Owned paths: `apps/web/src/lib/scannerCore.fuzz*.test.ts`, the matching note in `scripts/dev/README.md`, this claim.
 Not touched: product code, FHE #414, P12 receipts, P14 ZK, stopped products.
 Acceptance: the one-million-log fuzz runs only in the no-coverage pass (`vitest.nocov.config.ts`), uses a hex lookup table and a 360 s limit, and passes locally on 2 vCPUs; `scannerCore.ts` coverage thresholds stay met via `scannerCore.test.ts`.
+
+## GP-PARALLEL-COMPLETION — Claude Code lead, four lanes (2026-12-09 UTC)
+
+Worker: Claude Code lead (session `01KtKj8mpRAd5CaQq54iQLL9`, `nodata/peaceful-newton-7qq1bn`). Base main `79389d42a`. This single claim covers the lane branches below; lane PRs carry no separate ACTIVE_WORK edit, to avoid the append conflict. Not the integration coordinator: the lease branch (`automation/ghostpay-integration-lock`, generation 81) expired 2026-12-04T08:40Z and no lease is held, so this worker merges nothing. Pushes only to its own lane branches; no live PR branch is touched. Eligibility screen (all 205 open PR heads and 17 areas validated 2026-12-09): live-owned areas P13 (#901 #905 #902 #888), P14 ZK (#896), P12 (#903 #831 #873), C10 (#898), C01 (#886), C05 (#897), C06 (#885), REL (#889), EP (#875), PIR (#883), SPONSOR (#878), RELAYER (#879), LIGHTSCAN (#881 #880) are not touched.
+
+| Lane | Branch | Scope and owned paths | Acceptance |
+| --- | --- | --- | --- |
+| A, least-developed eligible: F18 privacy-profile/pipeline integration (impl ~30%, qual ~15%; #855/#860 idle drafts, dirty, red CI, no live claim) | `nodata/peaceful-newton-7qq1bn-lane-a` | `packages/privacy-pipeline/**`, `packages/privacy-profiles/**` (tests, DEVIATIONS, docs only); dormant, no `apps/web` wiring, no activation | PL-7 parity: every pipeline `chainRules` refinement is at least as strict as its `privacy-profiles` rule, enforced by a test; recoverable remainder of #855/#860 classified with source-level containment |
+| B, payment-safety: REC-P1-04/05/07 recovery register | `nodata/peaceful-newton-7qq1bn-lane-b` | `docs/audits/fund-recovery-register-*.md`, new recovery tests only where a gap is demonstrated, no product change without a failing test | Register rows re-traced to source and tests; recorded matrix run; REC-P1-05 stays an owner decision |
+| C, recovery of unowned near-complete donors | `nodata/peaceful-newton-7qq1bn-lane-c` | #779 (spec 18 export key check before dedupe): `packages/ux-vault/src/stealth-export-portable*`, `apps/web/src/lib/{paymentKeyExport,stealthExport}*`, `docs/specs/18-*`, `scripts/recovery/stealth-export-recover.test.mjs`; #852 (scan history integrity): `apps/web/src/lib/scanClient*` | Patch equivalence recorded (applies, not already on main); focused tests fail before and pass after; independent bug/security review; no overlap with live PR heads |
+| D, qualification evidence | read-only | independent bug and security reviews of live merge-ready PRs (#873, #889), posted on the PR | Findings with severity, file:line, evidence |
+
+Stopped products, dormant modules and the Pages-only lean build are untouched. No deployment, live RPC or real-funds test.
