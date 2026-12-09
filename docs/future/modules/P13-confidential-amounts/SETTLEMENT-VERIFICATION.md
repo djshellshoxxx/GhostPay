@@ -280,16 +280,19 @@ strictly increasing per write (every write also has a fresh nonce, so no ABA on 
 
 | Operation | Rule |
 |---|---|
-| `reserve(recordId, invoiceDigest, statementDigest)` | new entry `locked`; idempotent for the same triple; another live entry with the same `recordId` or `invoiceDigest` -> `P13_RECORD_CONFLICT` |
-| `markSubmitted(recordId, txHash)` | `locked -> submitted`; idempotent for the same hash; a different hash (speed-up/replacement) -> phase `manual-review`, `P13_RECORD_CONFLICT` |
-| `bindEvidence(recordId, chainId, txHash, evidenceKeyDigest)` | only for the recorded `txHash`; `(chainId, txHash)` bound to at most one entry; `submitted -> bound` |
-| `release(recordId, 'reorged'|'reverted')` | `bound|submitted -> released`; labelled **RPC-trusted** (driven by the caller's chain view); re-observation allowed only for the recorded `txHash` |
-| `get(recordId)`, `list()` | read and open; a document that fails to open, decode or validate -> `P13_RECORD_INVALID`, never repaired silently |
+| `reserve(recordId, invoiceDigest, statementDigest, chainId)` | new entry `locked`; idempotent for the same data; same `recordId` with other data, or `invoiceDigest` held by a non-`released` entry -> `P13_RECORD_CONFLICT` |
+| `abandon(recordId)` | `locked -> released` (cancelled before anything was signed) |
+| `markSubmitted(recordId, txHash)` | `locked -> submitted`; idempotent for the same hash; a different hash (speed-up/replacement) -> phase `manual-review`, then `P13_RECORD_CONFLICT`; a hash held by another entry -> `P13_RECORD_CONFLICT` |
+| `bindEvidence(recordId, chainId, txHash, evidenceKeyDigest)` | only for the recorded `txHash` and chain; `submitted -> bound`; `released -> bound` when a reverted tx is re-included and the invoice is not held by another entry (else `manual-review`) |
+| `release(recordId, 'reorged'|'reverted')` | reorged: `bound -> submitted` (re-observation of the same `txHash` only); reverted: `submitted|bound -> released`. **RPC-trusted**: driven by the caller's chain view |
+| `get(recordId)`, `list()` | read and open; a document that fails to open (`P13_RECORD_AUTH`), decode or validate (`P13_RECORD_INVALID`), exceeds a bound (`P13_RECORD_LIMIT`) or has a lower generation than already seen by this object (`P13_RECORD_ROLLBACK`) is refused, never repaired silently |
 
 Writes retry CAS a bounded number of times (8) with a re-read; a lost acknowledgment resolves by re-reading.
-Crash order with the P13 record store: registry first, record second; on reload, `compareWithRecord(entry, record)`
-reports divergence (`bound` vs record not `verified`, or `released` vs `verified`) as `manual-review`; nothing is
-repaired automatically. Storage rollback by someone with device access is out of scope, as for the record store.
+Crash order with the P13 record store: registry first, record second. `compareWithRecord(entry, recordState)` returns
+`consistent`, `record-behind` (the record write is still pending: `locked`/`reviewed`, `submitted`/`authorized`,
+`bound`/`submitted|unknown`, `released`/`submitted|unknown|authorized|reviewed`) or `manual-review` (any other pair,
+e.g. `released` vs `verified`); nothing is repaired automatically. Storage rollback by someone with device access is
+detected only within one registry object's lifetime; across restarts it is out of scope, as for the record store.
 This is local integrity, not protocol replay protection (R8). The P13 record v1 schema (`EvidenceReason`) is not
 changed: settlement verdicts live in this registry namespace.
 
