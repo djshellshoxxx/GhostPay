@@ -21,6 +21,7 @@ import {
   writeJsonAtomic,
 } from './tfhe-checkpoint.mjs';
 import { QualificationError, captureProvenance } from './tfhe-provenance.mjs';
+import { deriveTestId } from './tfhe-prng.mjs';
 import { buildEmptyReceiptV2, sealReceipt } from './tfhe-schema.mjs';
 
 const REPO_ROOT = resolve(fileURLToPath(new URL('../../..', import.meta.url)));
@@ -121,7 +122,7 @@ test('CheckpointManager and loadForResume deduplicate rounds and reject corrupti
   });
   receipt.node.rounds.push({
     roundIndex: 0,
-    testId: 'node-round-0000000000000000',
+    testId: deriveTestId('node-round', receipt.parameters.seed, 0),
     status: 'passed',
     valueBitsClass: 'boundary-1',
     encryptProveMs: 100,
@@ -168,7 +169,7 @@ test('CheckpointManager and loadForResume deduplicate rounds and reject corrupti
   dup.node.rounds.push(
     {
       roundIndex: 0,
-      testId: 'node-round-0000000000000001',
+      testId: deriveTestId('node-round', dup.parameters.seed, 0),
       status: 'passed',
       valueBitsClass: 'boundary-1',
       encryptProveMs: 10,
@@ -179,7 +180,7 @@ test('CheckpointManager and loadForResume deduplicate rounds and reject corrupti
     },
     {
       roundIndex: 0,
-      testId: 'node-round-0000000000000002',
+      testId: deriveTestId('node-round', dup.parameters.seed, 0),
       status: 'passed',
       valueBitsClass: 'boundary-1',
       encryptProveMs: 10,
@@ -205,7 +206,7 @@ test('CheckpointManager and loadForResume deduplicate rounds and reject corrupti
   });
   failedCkpt.node.rounds.push({
     roundIndex: 0,
-    testId: 'node-round-0000000000000009',
+    testId: deriveTestId('node-round', failedCkpt.parameters.seed, 0),
     status: 'failed',
     valueBitsClass: 'boundary-1',
     encryptProveMs: 10,
@@ -255,5 +256,82 @@ test('acquireRunLock refuses stale unlink if lockfile changed owner mid-recovery
   assert.throws(
     () => loadForResume(bigDir, prov, { crsBits: 64, allowDirty: true, maxBytes: 0 }),
     (e) => e instanceof QualificationError && e.code === 'CHECKPOINT_CORRUPT',
+  );
+});
+
+test('Wave B: acquireRunLock rejects symlink lock and recovers dead .recover lock; loadForResume validates targetRuns, testId, timings, and skipped rounds', (t) => {
+  const dirSymlink = makeTempDir(t);
+  const secretTarget = join(dirSymlink, 'secret.txt');
+  writeFileSync(secretTarget, 'secret');
+  symlinkSync(secretTarget, join(dirSymlink, 'tfhe-local.lock'));
+  assert.throws(
+    () => acquireRunLock(dirSymlink, { runId: 'symlink-test', recoverStale: true }),
+    (e) => e instanceof QualificationError && e.code === 'INVALID_PATH',
+  );
+
+  // Dead tfhe-local.lock.recover from crashed recovery must recover cleanly
+  const dirRecover = makeTempDir(t);
+  writeFileSync(
+    join(dirRecover, 'tfhe-local.lock'),
+    JSON.stringify({ pid: 999_999, runId: 'dead-main', startedAt: new Date().toISOString() }),
+  );
+  writeFileSync(
+    join(dirRecover, 'tfhe-local.lock.recover'),
+    JSON.stringify({ pid: 999_998, runId: 'dead-recoverer', startedAt: new Date().toISOString() }),
+  );
+  const recoveredLock = acquireRunLock(dirRecover, { runId: 'new-winner', recoverStale: true });
+  assert.equal(existsSync(join(dirRecover, 'tfhe-local.lock.recover')), false);
+  recoveredLock.release();
+
+  // loadForResume checks targetRuns >= saved roundIndex + 1, valid testId, non-null timings on passed round, and skipped status
+  const dirResume = makeTempDir(t);
+  const prov = captureProvenance({ repoRoot: REPO_ROOT, verifyWasm: true });
+  const baseCkpt = buildEmptyReceiptV2({
+    runId: 'run-b',
+    seed: '0123456789abcdef0123456789abcdef',
+    crsBits: 64,
+    targetRuns: 3,
+    concurrency: 1,
+    provenance: prov,
+  });
+  baseCkpt.node.rounds.push({
+    roundIndex: 2,
+    testId: deriveTestId('node-round', baseCkpt.parameters.seed, 2),
+    status: 'passed',
+    valueBitsClass: 'boundary-0',
+    encryptProveMs: 10,
+    verifyExpandDecryptMs: 20,
+    provenListBytes: 18794,
+    workerId: 0,
+    error: null,
+  });
+  writeJsonAtomic(dirResume, 'tfhe-checkpoint.json', sealReceipt(baseCkpt));
+  assert.throws(
+    () => loadForResume(dirResume, prov, { crsBits: 64, targetRuns: 2, allowDirty: true }),
+    (e) => e instanceof QualificationError && e.code === 'RESUME_PARAM_MISMATCH',
+  );
+
+  const badTestId = structuredClone(baseCkpt);
+  badTestId.node.rounds[0].testId = 'forged-id';
+  writeJsonAtomic(dirResume, 'tfhe-checkpoint.json', sealReceipt(badTestId));
+  assert.throws(
+    () => loadForResume(dirResume, prov, { crsBits: 64, targetRuns: 3, allowDirty: true }),
+    (e) => e instanceof QualificationError && e.code === 'CHECKPOINT_CORRUPT',
+  );
+
+  const nullTimings = structuredClone(baseCkpt);
+  nullTimings.node.rounds[0].encryptProveMs = null;
+  writeJsonAtomic(dirResume, 'tfhe-checkpoint.json', sealReceipt(nullTimings));
+  assert.throws(
+    () => loadForResume(dirResume, prov, { crsBits: 64, targetRuns: 3, allowDirty: true }),
+    (e) => e instanceof QualificationError && e.code === 'CHECKPOINT_CORRUPT',
+  );
+
+  const skippedCkpt = structuredClone(baseCkpt);
+  skippedCkpt.node.rounds[0].status = 'skipped';
+  writeJsonAtomic(dirResume, 'tfhe-checkpoint.json', sealReceipt(skippedCkpt));
+  assert.throws(
+    () => loadForResume(dirResume, prov, { crsBits: 64, targetRuns: 3, allowDirty: true }),
+    (e) => e instanceof QualificationError && e.code === 'PRIOR_FAILURE_RECORDED',
   );
 });

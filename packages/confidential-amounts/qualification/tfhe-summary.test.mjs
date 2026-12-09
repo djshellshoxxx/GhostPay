@@ -172,7 +172,7 @@ test('verifyReceiptFile and tfhe-verify CLI validate intact receipts and fail no
   assert.notEqual(badRun.status, 0);
   assert.match(badRun.stderr, /integrity|RECEIPT_INTEGRITY_MISMATCH/i);
 
-  for (const badBrowsersArg of [['--require-browsers', ''], ['--require-browsers', ','], ['--require-browsers', '--allow-dirty'], ['--require-browsers', 'unknown-browser']]) {
+  for (const badBrowsersArg of [['--require-browsers', ''], ['--require-browsers', ','], ['--require-browsers', 'chromium,'], ['--require-browsers', '--allow-dirty'], ['--require-browsers', 'unknown-browser']]) {
     const cliFail = spawnSync(process.execPath, [verifyCli, path, ...badBrowsersArg], { encoding: 'utf8', timeout: 5000 });
     assert.notEqual(cliFail.status, 0);
     assert.match(cliFail.stderr, /INVALID_ARGS|unknown browser|--require-browsers/i);

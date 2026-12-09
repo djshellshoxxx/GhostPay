@@ -1,12 +1,17 @@
 // Multi-browser TFHE WASM qualification runner with strict loopback isolation,
 // active route blocking, CSP enforcement, and bounded response verification.
 import { createServer } from 'node:http';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { join } from 'node:path';
 import { resolveBrowserLaunch } from './browser-path.mjs';
 import { sanitizeDiagnostic, sanitizeEgressOrigin } from './tfhe-diagnostics.mjs';
-import { PINNED_WASM, QualificationError } from './tfhe-provenance.mjs';
+import {
+  PINNED_TFHE_JS_ASSETS,
+  PINNED_WASM,
+  QualificationError,
+  verifyPinnedTfheJsAssets,
+  verifyPinnedWasmBytes,
+} from './tfhe-provenance.mjs';
 
 const MAX_BROWSER_PROOF_BYTES = 1024 * 1024;
 const CSP_HEADER = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; object-src 'none'; base-uri 'none'";
@@ -55,7 +60,7 @@ export async function createLoopbackAssetServer({ files, maxRequests = 128 }) {
     }
     const addr = server.address();
     const expectedHost = addr && typeof addr === 'object' ? `127.0.0.1:${addr.port}` : null;
-    if (expectedHost && req.headers.host !== expectedHost) {
+    if (!expectedHost || req.headers.host !== expectedHost) {
       res.writeHead(403, { 'cache-control': 'no-store' }).end();
       return;
     }
@@ -63,7 +68,11 @@ export async function createLoopbackAssetServer({ files, maxRequests = 128 }) {
       res.writeHead(405, { 'cache-control': 'no-store' }).end();
       return;
     }
-    const urlPath = (req.url ?? '').split('?')[0];
+    if (typeof req.url !== 'string' || req.url.includes('?')) {
+      res.writeHead(404, { 'cache-control': 'no-store' }).end();
+      return;
+    }
+    const urlPath = req.url;
     if (urlPath === '/favicon.ico') {
       res.writeHead(204, { 'cache-control': 'no-store' }).end();
       return;
@@ -80,6 +89,8 @@ export async function createLoopbackAssetServer({ files, maxRequests = 128 }) {
         'content-security-policy': CSP_HEADER,
         'cache-control': 'no-store',
         'x-content-type-options': 'nosniff',
+        'cross-origin-resource-policy': 'same-origin',
+        'referrer-policy': 'no-referrer',
       })
       .end(entry[0]);
   });
@@ -196,11 +207,14 @@ export async function runBrowserQualification({
     }
   }
 
+  verifyPinnedWasmBytes(wasmBytes);
+  const verifiedJs = verifyPinnedTfheJsAssets(tfheDir);
+
   const files = {
-    '/tfhe.js': [readFileSync(join(tfheDir, 'tfhe.js')), 'text/javascript'],
+    '/tfhe.js': [verifiedJs['tfhe.js'].bytes, 'text/javascript'],
     '/tfhe_bg.wasm': [wasmBytes, 'application/wasm'],
-    '/startWorkers.js': [readFileSync(join(tfheDir, 'startWorkers.js')), 'text/javascript'],
-    '/tfhe-worker.mjs': [readFileSync(join(tfheDir, 'tfhe-worker.mjs')), 'text/javascript'],
+    '/startWorkers.js': [verifiedJs['startWorkers.js'].bytes, 'text/javascript'],
+    '/tfhe-worker.mjs': [verifiedJs['tfhe-worker.mjs'].bytes, 'text/javascript'],
     '/pk.bin': [pkBytes, 'application/octet-stream'],
     '/crs.bin': [crsBytes, 'application/octet-stream'],
     '/meta.bin': [Buffer.from(metaBytes), 'application/octet-stream'],
@@ -223,6 +237,13 @@ export async function runBrowserQualification({
     };
     browser = await engine.launch(launchOpts);
     context = await browser.newContext();
+    context.on('request', (req) => {
+      try {
+        egressObserved.add(sanitizeEgressOrigin(new URL(req.url()).origin));
+      } catch {
+        egressObserved.add('<invalid-origin>');
+      }
+    });
     await context.route('**/*', async (route) => {
       const urlStr = route.request().url();
       let reqOrigin;
@@ -242,28 +263,29 @@ export async function runBrowserQualification({
 
     const page = await context.newPage();
     page.setDefaultTimeout(timeoutMs);
-    page.on('request', (req) => {
-      try {
-        egressObserved.add(sanitizeEgressOrigin(new URL(req.url()).origin));
-      } catch {
-        egressObserved.add('<invalid-origin>');
-      }
-    });
 
     await page.goto(`${server.origin}/`, { waitUntil: 'domcontentloaded' });
     const out = await page.evaluate(
-      async ({ pin, plaintext }) => {
+      async ({ pin, pinJs, plaintext }) => {
         const get = async (p) => {
           const resp = await fetch(p, { cache: 'no-store' });
           if (!resp.ok) throw new Error(`fetch failed: ${p} (${resp.status})`);
           return new Uint8Array(await resp.arrayBuffer());
         };
+        const shaHex = async (bytes) => {
+          const d = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+          return [...d].map((b) => b.toString(16).padStart(2, '0')).join('');
+        };
         const t0 = performance.now();
         const w = await get('/tfhe_bg.wasm');
-        const d = new Uint8Array(await crypto.subtle.digest('SHA-256', w));
-        const hex = [...d].map((b) => b.toString(16).padStart(2, '0')).join('');
+        const hex = await shaHex(w);
         if (w.length !== pin.size || hex !== pin.sha256) {
           throw new Error('pinned WASM mismatch in browser');
+        }
+        const jsBytes = await get('/tfhe.js');
+        const jsHex = await shaHex(jsBytes);
+        if (jsBytes.length !== pinJs.size || jsHex !== pinJs.sha256) {
+          throw new Error('pinned tfhe.js mismatch in browser');
         }
         const m = await import('/tfhe.js');
         m.initSync({ module: w });
@@ -300,7 +322,7 @@ export async function runBrowserQualification({
           browserNegativeTruncatedRefused,
         };
       },
-      { pin: PINNED_WASM, plaintext: value.toString() },
+      { pin: PINNED_WASM, pinJs: PINNED_TFHE_JS_ASSETS['tfhe.js'], plaintext: value.toString() },
     );
 
     validateBrowserEvaluateOutput(out);

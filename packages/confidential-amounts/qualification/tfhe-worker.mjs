@@ -1,12 +1,18 @@
 // Worker thread executor for concurrent P13 local TFHE qualification rounds.
 // Generates disposable in-memory client/public/server keys per worker (client key never leaves memory).
-import { readFileSync } from 'node:fs';
+import { lstatSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parentPort, workerData } from 'node:worker_threads';
 import { sanitizeDiagnostic } from './tfhe-diagnostics.mjs';
-import { deserializeStrictProvenList, verifyPinnedWasmBytes } from './tfhe-provenance.mjs';
-import { deriveMetadata, deriveTestId, deriveU64 } from './tfhe-prng.mjs';
+import {
+  QualificationError,
+  deserializeStrictProvenList,
+  sha256Hex,
+  verifyPinnedTfheJsAssets,
+  verifyPinnedWasmBytes,
+} from './tfhe-provenance.mjs';
+import { classifyU64Value, deriveMetadata, deriveTestId, deriveU64 } from './tfhe-prng.mjs';
 
 const LIMIT = 1n << 32n;
 let stopRequested = false;
@@ -20,17 +26,20 @@ parentPort?.on('message', onParentMessage);
 const shouldStop = () => stopRequested || (stopView !== null && Atomics.load(stopView, 0) !== 0);
 const yieldTick = () => new Promise((r) => setTimeout(r, 15));
 
-function classifyU64(v) {
-  if (v === 0n) return 'boundary-0';
-  if (v === 1n) return 'boundary-1';
-  if (v === (1n << 64n) - 1n) return 'boundary-u64max';
-  return 'seeded-u64';
-}
-
 async function main() {
-  const { tfheDir, wasmPath, crsBytes, seed, roundIndices, workerId, repoRoot } = workerData;
+  const { tfheDir, wasmPath, crsBytes, crsSha256, seed, roundIndices, workerId, repoRoot } = workerData;
+  const st = lstatSync(wasmPath);
+  if (st.isSymbolicLink() || !st.isFile()) {
+    throw new QualificationError('WASM_HASH_MISMATCH', 'worker TFHE WASM path must be a regular non-symlink file');
+  }
   const wasmBytes = readFileSync(wasmPath);
   verifyPinnedWasmBytes(wasmBytes);
+  verifyPinnedTfheJsAssets(tfheDir);
+
+  const rawCrs = Uint8Array.from(crsBytes);
+  if (crsSha256 && sha256Hex(rawCrs) !== crsSha256) {
+    throw new QualificationError('CRS_HASH_MISMATCH', 'worker CRS SHA-256 mismatch');
+  }
 
   const tfhe = await import(pathToFileURL(join(tfheDir, 'tfhe.js')).href);
   tfhe.initSync({ module: wasmBytes });
@@ -42,7 +51,7 @@ async function main() {
   const ck = tfhe.TfheClientKey.generate(config);
   const pk = tfhe.TfheCompactPublicKey.new(ck);
   tfhe.set_server_key(tfhe.TfheServerKey.new(ck));
-  const crs = tfhe.CompactPkeCrs.safe_deserialize(Uint8Array.from(crsBytes), LIMIT * 4n);
+  const crs = tfhe.CompactPkeCrs.safe_deserialize(rawCrs, LIMIT * 4n);
 
   const ms = (t) => Number((performance.now() - t).toFixed(1));
 
@@ -85,7 +94,7 @@ async function main() {
           roundIndex,
           testId,
           status: 'passed',
-          valueBitsClass: classifyU64(value),
+          valueBitsClass: classifyU64Value(value),
           encryptProveMs,
           verifyExpandDecryptMs,
           provenListBytes: proofBytes.length,
@@ -102,7 +111,7 @@ async function main() {
           roundIndex,
           testId,
           status: 'failed',
-          valueBitsClass: classifyU64(value),
+          valueBitsClass: classifyU64Value(value),
           encryptProveMs: null,
           verifyExpandDecryptMs: null,
           provenListBytes: null,

@@ -4,8 +4,10 @@ import { randomBytes } from 'node:crypto';
 import * as nodeFs from 'node:fs';
 import { dirname, join, resolve, sep } from 'node:path';
 import { assertSanitizedReceipt } from './tfhe-diagnostics.mjs';
+import { deriveTestId } from './tfhe-prng.mjs';
 import { QualificationError, compareProvenance, sha256Hex } from './tfhe-provenance.mjs';
 import {
+  EXEC_STATUSES,
   RECEIPT_SCHEMA_V2,
   sealReceipt,
   verifyReceiptIntegrity,
@@ -197,8 +199,47 @@ export function acquireRunLock(outDir, { runId, recoverStale = true, fsOps = {} 
   const readFile = fsOps.readFileSync ?? nodeFs.readFileSync;
   const absDir = assertSafeDir(outDir);
   const lockPath = resolveSafeChild(absDir, 'tfhe-local.lock');
-  const recoverPath = join(absDir, 'tfhe-local.lock.recover');
+  const recoverPath = resolveSafeChild(absDir, 'tfhe-local.lock.recover');
   const payload = JSON.stringify({ pid: process.pid, runId, startedAt: new Date().toISOString() });
+
+  const openRecoverGuard = () => {
+    const recPayload = JSON.stringify({ pid: process.pid, runId, startedAt: new Date().toISOString() });
+    for (let rAttempt = 0; rAttempt < 2; rAttempt += 1) {
+      let rfd = null;
+      try {
+        rfd = nodeFs.openSync(recoverPath, 'wx', 0o600);
+        nodeFs.writeSync(rfd, recPayload, 0, 'utf8');
+        nodeFs.fsyncSync(rfd);
+        return rfd;
+      } catch (guardErr) {
+        if (rfd !== null) {
+          try {
+            nodeFs.closeSync(rfd);
+          } catch {
+            // ignore
+          }
+        }
+        if (guardErr?.code !== 'EEXIST') {
+          throw mapFsError(guardErr, 'failed to acquire stale lock recovery guard');
+        }
+        try {
+          const rst = nodeFs.lstatSync(recoverPath);
+          if (rst.isSymbolicLink() || !rst.isFile()) {
+            throw new QualificationError('INVALID_PATH', 'writer lock recovery guard is a symlink or non-regular file');
+          }
+          const recHolder = JSON.parse(nodeFs.readFileSync(recoverPath, 'utf8'));
+          if (rAttempt === 0 && recHolder && !isPidAlive(recHolder.pid)) {
+            nodeFs.unlinkSync(recoverPath);
+            continue;
+          }
+        } catch (recErr) {
+          if (recErr instanceof QualificationError) throw recErr;
+        }
+        throw new QualificationError('CONCURRENT_WRITER_ACTIVE', 'stale lock recovery already in progress');
+      }
+    }
+    throw new QualificationError('CONCURRENT_WRITER_ACTIVE', 'stale lock recovery already in progress');
+  };
 
   for (let attempt = 0; attempt < 4; attempt += 1) {
     let fd = null;
@@ -235,6 +276,15 @@ export function acquireRunLock(outDir, { runId, recoverStale = true, fsOps = {} 
       if (err?.code !== 'EEXIST') {
         throw mapFsError(err, 'failed to acquire qualification writer lock');
       }
+      try {
+        const preSt = nodeFs.lstatSync(lockPath);
+        if (preSt.isSymbolicLink() || !preSt.isFile()) {
+          throw new QualificationError('INVALID_PATH', 'writer lock is a symlink or non-regular file');
+        }
+      } catch (statErr) {
+        if (statErr instanceof QualificationError) throw statErr;
+        if (statErr?.code === 'ENOENT') continue;
+      }
       let holder = null;
       try {
         holder = JSON.parse(readFile(lockPath, 'utf8'));
@@ -249,15 +299,7 @@ export function acquireRunLock(outDir, { runId, recoverStale = true, fsOps = {} 
         );
       }
 
-      let recoverFd = null;
-      try {
-        recoverFd = nodeFs.openSync(recoverPath, 'wx', 0o600);
-      } catch (guardErr) {
-        if (guardErr?.code === 'EEXIST') {
-          throw new QualificationError('CONCURRENT_WRITER_ACTIVE', 'stale lock recovery already in progress');
-        }
-        throw mapFsError(guardErr, 'failed to acquire stale lock recovery guard');
-      }
+      const recoverFd = openRecoverGuard();
       try {
         if (nodeFs.existsSync(lockPath)) {
           const st = nodeFs.lstatSync(lockPath);
@@ -331,7 +373,7 @@ export function createCheckpointManager({ outDir, fsOps = {} } = {}) {
 export function loadForResume(
   outDir,
   expectedProvenance,
-  { crsBits, seed = undefined, allowDirty = false, requireClean = false, maxBytes = MAX_CHECKPOINT_BYTES } = {},
+  { crsBits, seed = undefined, targetRuns = undefined, allowDirty = false, requireClean = false, maxBytes = MAX_CHECKPOINT_BYTES } = {},
 ) {
   const absDir = assertSafeDir(outDir);
   const ckptPath = resolveSafeChild(absDir, 'tfhe-checkpoint.json');
@@ -383,18 +425,44 @@ export function loadForResume(
     if (!Number.isSafeInteger(round?.roundIndex) || round.roundIndex < 0) {
       throw new QualificationError('CHECKPOINT_CORRUPT', 'checkpoint contains invalid roundIndex');
     }
+    if (!EXEC_STATUSES.includes(round.status)) {
+      throw new QualificationError('CHECKPOINT_CORRUPT', `checkpoint contains invalid round status: ${String(round.status)}`);
+    }
+    if (targetRuns !== undefined && round.roundIndex >= targetRuns) {
+      throw new QualificationError(
+        'RESUME_PARAM_MISMATCH',
+        `checkpoint contains roundIndex ${round.roundIndex} >= requested targetRuns ${targetRuns}`,
+      );
+    }
     if (typeof round.testId !== 'string' || round.testId.length === 0) {
       throw new QualificationError('CHECKPOINT_CORRUPT', 'checkpoint round missing testId');
+    }
+    const expectedTestId = deriveTestId('node-round', parsed.parameters.seed, round.roundIndex);
+    if (round.testId !== expectedTestId) {
+      throw new QualificationError('CHECKPOINT_CORRUPT', `checkpoint round ${round.roundIndex} testId mismatch`);
     }
     if (seenIndices.has(round.roundIndex) || seenIds.has(round.testId)) {
       throw new QualificationError('DUPLICATE_RESULT', `checkpoint contains duplicate round ${round.roundIndex}/${round.testId}`);
     }
     seenIndices.add(round.roundIndex);
     seenIds.add(round.testId);
-    if (round.status === 'failed') {
-      throw new QualificationError('PRIOR_FAILURE_RECORDED', `checkpoint recorded failed round ${round.roundIndex}; refusing to erase failure on resume`);
+    if (round.status === 'failed' || round.status === 'skipped') {
+      throw new QualificationError('PRIOR_FAILURE_RECORDED', `checkpoint recorded ${round.status} round ${round.roundIndex}; refusing to erase failure on resume`);
     }
     if (round.status === 'passed') {
+      if (
+        typeof round.encryptProveMs !== 'number' ||
+        !Number.isFinite(round.encryptProveMs) ||
+        round.encryptProveMs < 0 ||
+        typeof round.verifyExpandDecryptMs !== 'number' ||
+        !Number.isFinite(round.verifyExpandDecryptMs) ||
+        round.verifyExpandDecryptMs < 0 ||
+        !Number.isSafeInteger(round.provenListBytes) ||
+        round.provenListBytes <= 0 ||
+        round.error !== null
+      ) {
+        throw new QualificationError('CHECKPOINT_CORRUPT', `checkpoint passed round ${round.roundIndex} has missing/invalid timings or error`);
+      }
       completedByIndex.set(round.roundIndex, round);
     }
   }

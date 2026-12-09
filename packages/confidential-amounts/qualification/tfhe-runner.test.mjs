@@ -182,12 +182,21 @@ for (let r = 0; r < 12; r += 1) {
 });
 
 test('parseRunnerArgs rejects conflicting --require-clean and --allow-dirty and refusedWithDiagnostic rethrows TypeError', async () => {
-  const { parseRunnerArgs, refusedWithDiagnostic } = await import('./tfhe-runner.mjs');
+  const { parseRunnerArgs, refusedWithDiagnostic, createRealTfheEngine } = await import('./tfhe-runner.mjs');
   const { QualificationError } = await import('./tfhe-provenance.mjs');
+  const { fileURLToPath } = await import('node:url');
+  const repoRoot = resolve(fileURLToPath(new URL('../../..', import.meta.url)));
+
   assert.throws(
     () => parseRunnerArgs(['/tmp/out', '--require-clean', '--allow-dirty']),
     (e) => e instanceof QualificationError && e.code === 'INVALID_ARGS',
   );
+  for (const emptySeg of ['chromium,', ',firefox', 'chromium,,firefox']) {
+    assert.throws(
+      () => parseRunnerArgs(['/tmp/out', '--browsers', emptySeg]),
+      (e) => e instanceof QualificationError && e.code === 'INVALID_ARGS',
+    );
+  }
   assert.throws(
     () =>
       refusedWithDiagnostic(() => {
@@ -196,4 +205,46 @@ test('parseRunnerArgs rejects conflicting --require-clean and --allow-dirty and 
       }),
     TypeError,
   );
+
+  // Wave B: missing cached crs-64.bin with cachedCrsSha256 set must fail closed with CRS_HASH_MISMATCH
+  const emptyCrsDir = mkdtempSync(join(tmpdir(), 'p13-crs-missing-'));
+  try {
+    await assert.rejects(
+      () => createRealTfheEngine({ repoRoot, outDir: emptyCrsDir, crsBits: 64, cachedCrsSha256: 'a'.repeat(64) }),
+      (e) => e instanceof QualificationError && e.code === 'CRS_HASH_MISMATCH',
+    );
+  } finally {
+    rmSync(emptyCrsDir, { recursive: true, force: true });
+  }
+
+  // Wave B: real tfhe-worker.mjs refuses symlinked WASM path and propagates fatal error
+  const workerDir = mkdtempSync(join(tmpdir(), 'p13-worker-symlink-'));
+  try {
+    const { symlinkSync } = await import('node:fs');
+    const { runWorkerBatch } = await import('./tfhe-runner.mjs');
+    const tfheDir = resolve(repoRoot, 'node_modules/@fhevm/sdk/wasm/tfhe/v1.5.3');
+    const symWasm = join(workerDir, 'tfhe_bg.wasm');
+    symlinkSync(join(tfheDir, 'tfhe_bg.wasm'), symWasm);
+    const workerScript = resolve(fileURLToPath(new URL('./tfhe-worker.mjs', import.meta.url)));
+    const outcome = await runWorkerBatch({
+      workerScript,
+      workerData: {
+        tfheDir,
+        wasmPath: symWasm,
+        crsBytes: Buffer.alloc(16),
+        crsSha256: '0'.repeat(64),
+        seed: '0123456789abcdef0123456789abcdef',
+        roundIndices: [0],
+        workerId: 0,
+        repoRoot,
+      },
+      onRound: () => {},
+      checkBudget: () => false,
+      activeWorkers: [],
+    });
+    assert.equal(outcome.ok, false);
+    assert.match(outcome.error ?? '', /regular non-symlink file/i);
+  } finally {
+    rmSync(workerDir, { recursive: true, force: true });
+  }
 });

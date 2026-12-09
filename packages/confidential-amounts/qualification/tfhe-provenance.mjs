@@ -103,7 +103,7 @@ export function verifyPinnedTfheJsAssets(tfheDir) {
         `pinned TFHE JS asset ${fileName} mismatch: size=${buf.length} (expected ${expected.size}), sha256=${digest}`,
       );
     }
-    verified[fileName] = { size: buf.length, sha256: digest };
+    verified[fileName] = { size: buf.length, sha256: digest, bytes: buf };
   }
   return verified;
 }

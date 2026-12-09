@@ -12,13 +12,15 @@ import {
   assertSafeDir,
   createCheckpointManager,
   loadForResume,
+  removeRegularFileIfExists,
   resolveSafeChild,
   writeBytesAtomic,
   writeJsonAtomic,
   writeTextAtomic,
 } from './tfhe-checkpoint.mjs';
 import { sanitizeDiagnostic } from './tfhe-diagnostics.mjs';
-import { deriveMetadata, deriveTestId, deriveU64, generateSeed, normalizeSeed } from './tfhe-prng.mjs';
+import { classifyU64Value, deriveMetadata, deriveTestId, deriveU64, generateSeed, normalizeSeed } from './tfhe-prng.mjs';
+export { classifyU64Value };
 import {
   QualificationError,
   captureProvenance,
@@ -34,13 +36,6 @@ const DEFAULT_REPO_ROOT = resolve(fileURLToPath(new URL('../../..', import.meta.
 const LIMIT = 1n << 32n;
 const ALLOWED_CRS_BITS = new Set([64, 128, 256, 512, 1024, 2048]);
 const yieldForSignals = () => new Promise((resolveYield) => setTimeout(resolveYield, 25));
-
-export function classifyU64Value(v) {
-  if (v === 0n) return 'boundary-0';
-  if (v === 1n) return 'boundary-1';
-  if (v === (1n << 64n) - 1n) return 'boundary-u64max';
-  return 'seeded-u64';
-}
 
 function parseIntFlag(flag, raw, min, max) {
   if (raw === undefined || raw.startsWith('--')) {
@@ -112,9 +107,9 @@ export function parseRunnerArgs(argv) {
       if (!raw || raw.startsWith('--')) {
         throw new QualificationError('INVALID_ARGS', '--browsers requires a comma-separated list');
       }
-      const items = raw.split(',').map((s) => s.trim()).filter(Boolean);
-      if (items.length === 0) {
-        throw new QualificationError('INVALID_ARGS', '--browsers list cannot be empty');
+      const items = raw.split(',').map((s) => s.trim());
+      if (items.length === 0 || items.some((item) => item === '')) {
+        throw new QualificationError('INVALID_ARGS', '--browsers list cannot contain empty entries');
       }
       for (const item of items) addBrowser(item);
     } else if (a === '--resume') resume = true;
@@ -164,6 +159,11 @@ export function refusedWithDiagnostic(fn, { repoRoot = DEFAULT_REPO_ROOT } = {})
 
 export async function createRealTfheEngine({ repoRoot = DEFAULT_REPO_ROOT, outDir, crsBits, cachedCrsSha256 = null }) {
   const { tfheDir, wasmPath, wasmBytes, wasmMeta } = loadVerifiedPinnedWasm({ repoRoot });
+  const crsFilename = `crs-${crsBits}.bin`;
+  const crsFile = resolveSafeChild(outDir, crsFilename);
+  if (cachedCrsSha256 && !nodeFs.existsSync(crsFile)) {
+    throw new QualificationError('CRS_HASH_MISMATCH', `expected cached ${crsFilename} is missing on resume`);
+  }
   const ms = (t) => Number((performance.now() - t).toFixed(1));
 
   let t = performance.now();
@@ -185,8 +185,6 @@ export async function createRealTfheEngine({ repoRoot = DEFAULT_REPO_ROOT, outDi
   tfhe.set_server_key(tfhe.TfheServerKey.new(ck));
   const localServerKeyMs = ms(t);
 
-  const crsFilename = `crs-${crsBits}.bin`;
-  const crsFile = resolveSafeChild(outDir, crsFilename);
   let crs;
   let crsBytes;
   let crsSource;
@@ -423,6 +421,7 @@ export async function runTfheQualification(
     env = process.env,
     engineFactory = createRealTfheEngine,
     browserRunner = runBrowserQualification,
+    captureProvenanceFn = captureProvenance,
     registerSignalHandlers = true,
   } = {},
 ) {
@@ -430,6 +429,7 @@ export async function runTfheQualification(
   const absOut = assertSafeDir(opts.outDir);
   const runId = `tfhe-${new Date().toISOString().replace(/[:.]/g, '-')}-${randomBytes(4).toString('hex')}`;
   const lock = acquireRunLock(absOut, { runId, recoverStale: opts.recoverStaleLock });
+  removeRegularFileIfExists(absOut, 'tfhe-local.json');
   const ckptMgr = createCheckpointManager({ outDir: absOut });
 
   let receipt = null;
@@ -481,7 +481,13 @@ export async function runTfheQualification(
   };
 
   try {
-    const provenance = captureProvenance({ repoRoot, verifyWasm: true });
+    const provenance = captureProvenanceFn({ repoRoot, verifyWasm: true });
+    if (!opts.allowDirty && provenance.gitDirty) {
+      throw new QualificationError(
+        'DIRTY_WORKING_TREE',
+        'working tree is dirty; pass --allow-dirty for local development runs or commit changes',
+      );
+    }
     let completedByIndex = new Map();
     let seed = opts.seed;
     let resumedFromRunId = null;
@@ -492,6 +498,7 @@ export async function runTfheQualification(
       const loaded = loadForResume(absOut, provenance, {
         crsBits: opts.crsBits,
         seed: opts.seedExplicit ? opts.seed : undefined,
+        targetRuns: opts.runs,
         allowDirty: opts.allowDirty,
         requireClean: opts.requireClean,
       });
@@ -540,6 +547,9 @@ export async function runTfheQualification(
     const ms = (t) => Number((performance.now() - t).toFixed(1));
 
     const recordRound = (round, workerRssMB = null) => {
+      if (receipt.node.rounds.some((r) => r.roundIndex === round.roundIndex)) {
+        throw new QualificationError('DUPLICATE_RESULT', `duplicate roundIndex recorded: ${round.roundIndex}`);
+      }
       if (workerRssMB !== null) rssPeakMB = Math.max(rssPeakMB, workerRssMB);
       rssPeakMB = Math.max(rssPeakMB, Math.round(process.memoryUsage().rss / 1e6));
       receipt.node.rounds.push(round);
@@ -564,7 +574,7 @@ export async function runTfheQualification(
         const workerScript = resolve(fileURLToPath(new URL('./tfhe-worker.mjs', import.meta.url)));
 
         // Serialize saves smoothly in event loop while workers execute concurrently.
-        await Promise.all(
+        const workerOutcomes = await Promise.all(
           buckets.map((roundIndices, workerId) =>
             runWorkerBatch({
               workerScript,
@@ -572,6 +582,7 @@ export async function runTfheQualification(
                 tfheDir: engine.tfheDir,
                 wasmPath: engine.wasmPath,
                 crsBytes: engine.crsBytes,
+                crsSha256: engine.setup.crsSha256,
                 seed,
                 roundIndices,
                 workerId,
@@ -583,6 +594,14 @@ export async function runTfheQualification(
             }),
           ),
         );
+        for (const outcome of workerOutcomes) {
+          if (outcome && !outcome.ok && !outcome.stopped && outcome.error) {
+            receipt.limits = [
+              ...(Array.isArray(receipt.limits) ? receipt.limits : []),
+              `Worker batch failed: ${sanitizeDiagnostic(outcome.error, { repoRoot }) || 'worker error'}`,
+            ];
+          }
+        }
       } else {
         for (const roundIndex of missingIndices) {
           await yieldForSignals();

@@ -139,6 +139,7 @@ test('verifyPinnedWasmBytes and verifyPinnedTfheJsAssets reject tampered or trun
   for (const name of Object.keys(PINNED_TFHE_JS_ASSETS)) {
     assert.equal(verifiedJs[name].sha256, PINNED_TFHE_JS_ASSETS[name].sha256);
     assert.equal(verifiedJs[name].size, PINNED_TFHE_JS_ASSETS[name].size);
+    assert.ok(verifiedJs[name].bytes instanceof Buffer);
   }
 });
 

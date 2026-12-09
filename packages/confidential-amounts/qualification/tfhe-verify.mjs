@@ -103,10 +103,11 @@ function parseVerifyArgs(argv) {
       if (!list || list.startsWith('--')) {
         throw new QualificationError('INVALID_ARGS', '--require-browsers requires comma-separated names');
       }
-      requiredBrowsers = list.split(',').map((s) => s.trim()).filter(Boolean);
-      if (requiredBrowsers.length === 0) {
-        throw new QualificationError('INVALID_ARGS', '--require-browsers requires at least one browser name');
+      const rawTokens = list.split(',').map((s) => s.trim());
+      if (rawTokens.length === 0 || rawTokens.some((tok) => tok === '')) {
+        throw new QualificationError('INVALID_ARGS', '--require-browsers cannot contain empty browser names');
       }
+      requiredBrowsers = rawTokens;
       for (const b of requiredBrowsers) {
         if (!SUPPORTED_BROWSERS.includes(b)) {
           throw new QualificationError('INVALID_ARGS', `unknown browser in --require-browsers: ${b}`);
