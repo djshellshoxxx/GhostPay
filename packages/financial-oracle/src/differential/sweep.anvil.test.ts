@@ -20,9 +20,10 @@ import {
   type Anvil,
 } from './anvil.testutil.js';
 
-const status = anvilStatus(['GhostPaySweepRelayer', 'MockERC20', 'PermitToken']);
+const status = anvilStatus(['GhostPaySweepRelayer', 'MockERC20', 'PermitToken', 'FeeOnTransferToken']);
 const tally = { onChain: 0, signatureChecks: 0, rules: new Map<string, number>() };
 const SEED = 0x7377_6565_7000n;
+const ZERO: Address = '0x0000000000000000000000000000000000000000';
 
 const sweepTypes = {
   Sweep: [
@@ -267,9 +268,9 @@ describe('sweep: oracle vs compiled GhostPaySweepRelayer (anvil)', () => {
           expect(await mk('value=amount', amount, amount)).toBe(feeOk ? 'success' : 'FeeNotBelowAmount');
           expect(await mk('value=amount+1', amount + 1n, amount + 1n)).toBe(feeOk ? 'success' : 'FeeNotBelowAmount');
           expect(await mk('value=max', 2n ** 256n - 1n, 2n ** 256n - 1n)).toBe(feeOk ? 'success' : 'FeeNotBelowAmount');
-          const below = await mk('value=amount-1', amount - 1n, amount - 1n);
-          expect(below).toBe(feeOk ? 'PermitBelowAmount' : below);
-          expect(['PermitBelowAmount', 'FeeNotBelowAmount']).toContain(below);
+          // sweepCase already requires the label to be one of the oracle's violations. sweepWithPermit runs
+          // _authorize (fee < amount) before the permit-value check, so the label is fixed by that order.
+          expect(await mk('value=amount-1', amount - 1n, amount - 1n)).toBe(feeOk ? 'PermitBelowAmount' : 'FeeNotBelowAmount');
           // Declared value passes the contract's check but the signature covers less: permit is swallowed, allowance stays 0.
           expect(await mk('signed<declared', amount, amount - 1n)).toBe(feeOk ? 'InsufficientAllowance' : 'FeeNotBelowAmount');
           // ...unless the owner already approved enough, in which case the sweep still succeeds.
@@ -314,9 +315,60 @@ describe('sweep: oracle vs compiled GhostPaySweepRelayer (anvil)', () => {
         expect(await anvil.tokenBalance(token, owner)).toBe(1_000_000n);
         const late = { ...order(token, 1_000_000n, 5_000n), deadline: (await anvil.blockTimestamp()) - 1n };
         const lateData = encodeFunctionData({ abi: relayerAbi, functionName: 'sweep', args: [tuple(late), await signOrder(late)] });
+        const before = await balances(token);
         const r = await anvil.send({ from: submitter, to: relayer, data: lateData });
+        expect(r.status).toBe('reverted');
         expect(revertLabel(r.revertData)).toBe('Expired');
+        expect(await balances(token)).toEqual(before);
         tally.signatureChecks += 2;
+      });
+    });
+
+    it('non-oracle guards: zero/self addresses and inexact token deltas revert and move nothing', async () => {
+      const token = plain.get(6) as Address;
+      const amount = 1_000_000n;
+      const fee = 5_000n;
+      const cases: [string, (o: Order) => Order, string][] = [
+        ['destination=0', (o) => ({ ...o, destination: ZERO }), 'ZeroAddress'],
+        ['feeTo=0', (o) => ({ ...o, feeTo: ZERO }), 'ZeroAddress'],
+        ['token=0', (o) => ({ ...o, token: ZERO }), 'ZeroAddress'],
+        ['owner=0', (o) => ({ ...o, owner: ZERO }), 'ZeroAddress'],
+        ['destination=relayer', (o) => ({ ...o, destination: relayer }), 'SelfAddress'],
+        ['feeTo=relayer', (o) => ({ ...o, feeTo: relayer }), 'SelfAddress'],
+        ['token=relayer', (o) => ({ ...o, token: relayer }), 'SelfAddress'],
+        ['owner=relayer', (o) => ({ ...o, owner: relayer }), 'SelfAddress'],
+      ];
+      for (const [name, f, expected] of cases) {
+        await anvil.isolated(async () => {
+          await anvil.mint(token, owner, amount);
+          await anvil.setBalance(owner, 10n ** 20n);
+          await anvil.approve(token, owner, relayer, amount);
+          await anvil.setBalance(owner, 0n);
+          const o = f(order(token, amount, fee));
+          const data = encodeFunctionData({ abi: relayerAbi, functionName: 'sweep', args: [tuple(o), await signOrder(o)] });
+          const before = await balances(token);
+          const r = await anvil.send({ from: submitter, to: relayer, data });
+          expect(r.status, name).toBe('reverted');
+          expect(revertLabel(r.revertData), name).toBe(expected);
+          expect(await balances(token), name).toEqual(before);
+          tally.signatureChecks += 1;
+        });
+      }
+      // A 1%-burn token delivers less than the signed amounts: the exact-delta check must revert the whole sweep.
+      await anvil.isolated(async () => {
+        const fot = await anvil.deploy('FeeOnTransferToken');
+        await anvil.mint(fot, owner, amount);
+        await anvil.setBalance(owner, 10n ** 20n);
+        await anvil.approve(fot, owner, relayer, amount);
+        await anvil.setBalance(owner, 0n);
+        const o = order(fot, amount, fee);
+        const data = encodeFunctionData({ abi: relayerAbi, functionName: 'sweep', args: [tuple(o), await signOrder(o)] });
+        const before = await balances(fot);
+        const r = await anvil.send({ from: submitter, to: relayer, data });
+        expect(r.status).toBe('reverted');
+        expect(revertLabel(r.revertData)).toBe('UnexpectedBalanceDelta');
+        expect(await balances(fot)).toEqual(before);
+        tally.signatureChecks += 1;
       });
     });
   });

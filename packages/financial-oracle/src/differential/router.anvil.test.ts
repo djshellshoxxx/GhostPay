@@ -32,7 +32,7 @@ import {
   type Parties,
 } from './anvil.testutil.js';
 
-const status = anvilStatus(['GhostPayRouter', 'ERC5564Announcer', 'MockERC20']);
+const status = anvilStatus(['GhostPayRouter', 'ERC5564Announcer', 'MockERC20', 'PermitToken']);
 const DECIMALS = [0, 2, 6, 18] as const;
 const RANDOM_PER_DECIMALS = 160;
 const SEED = 0x6770_6f72_6163_6c65n;
@@ -267,7 +267,8 @@ describe('router: oracle vs compiled GhostPayRouter (anvil)', () => {
       }
 
       it('boundary grosses and failures match the oracle; payer debit is gross plus gas exactly', async () => {
-        const grosses = boundaryGrosses(18).filter((g) => g <= 10n ** 23n || g > SENDABLE_MAX);
+        // Every boundary gross: on-chain up to SENDABLE_MAX, eth_call-only above it (anvil cannot mine value > 2^128).
+        const grosses = boundaryGrosses(18);
         const rules = new Set<string>();
         for (const gross of grosses) {
           rules.add(
@@ -396,7 +397,7 @@ describe('router: oracle vs compiled GhostPayRouter (anvil)', () => {
         return rule;
       }
 
-      it.skipIf(!status.available || !anvilStatus(['PermitToken']).available)('permit for gross succeeds; a permit over a different value is all-or-nothing', async () => {
+      it('permit for gross succeeds; a permit over a different value is all-or-nothing', async () => {
         for (const gross of [2n, 399n, 400n, 401n, 1_000_000n, 123_456_789n]) {
           expect(await anvil.isolated(() => permitCase(`permit=gross ${gross.toString()}`, gross, gross))).toBe('success');
           // Signed value gross-1: the router's permit(gross) recovers a different signer, is swallowed, allowance stays 0.

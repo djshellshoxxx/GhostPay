@@ -81,15 +81,17 @@ describe('policy router: oracle vs compiled GhostPayPolicyRouter (anvil)', () =>
       return rule;
     };
 
-    async function erc20(label: string, gross: bigint, over: { minNet?: bigint; metadataNet?: bigint } = {}): Promise<string> {
+    async function erc20(label: string, gross: bigint, over: { minNet?: bigint; metadataNet?: bigint; from?: Address; allowance?: bigint } = {}): Promise<string> {
+      const from = over.from ?? payer;
       const net = netOf(gross);
       const minNet = over.minNet ?? net;
       const metaNet = over.metadataNet ?? net;
       const data = encodeFunctionData({ abi, functionName: 'payERC20', args: [token, target, policy, gross, minNet, FAR_DEADLINE, EPHEMERAL_KEY, routerMetadata('erc20', token, metaNet)] });
-      const input: RouterPaymentInput = { gross, minNet, metadataNet: metaNet, payerBalance: await anvil.tokenBalance(token, payer), allowance: UINT256_MAX };
-      const before = await snapBalances(anvil, token, parties());
-      const tx = await anvil.send({ from: payer, to: router, data });
-      const after = await snapBalances(anvil, token, parties());
+      const input: RouterPaymentInput = { gross, minNet, metadataNet: metaNet, payerBalance: await anvil.tokenBalance(token, from), allowance: over.allowance ?? UINT256_MAX };
+      const who = { ...parties(), payer: from };
+      const before = await snapBalances(anvil, token, who);
+      const tx = await anvil.send({ from, to: router, data });
+      const after = await snapBalances(anvil, token, who);
       return record(assertMatchesOracle({ label, outcome: expectRouterPayment(input), tx, token, before, after, router, announcer }));
     }
 
@@ -125,9 +127,27 @@ describe('policy router: oracle vs compiled GhostPayPolicyRouter (anvil)', () =>
     it('ERC-20: 50 seeded random grosses match the oracle', async () => {
       const rng = makeRng(0x706f_6c69_6379n);
       for (let i = 0; i < 50; i += 1) {
-        const gross = rng.bits(1 + Number(rng.next64() % 120n));
+        // Up to 250 bits; the payer holds ORACLE_MAX_GROSS + 1e30, so balance never binds here.
+        const gross = rng.bits(1 + Number(rng.next64() % 250n));
         await anvil.isolated(() => erc20(`policy erc20 random#${String(i)} gross=${gross.toString()}`, gross));
       }
+    });
+
+    it('ERC-20: payer balance and allowance at gross-1 / gross / gross+1 match the oracle (all-or-nothing)', async () => {
+      const second = anvil.accounts[3] as Address;
+      const seen = new Set<string>();
+      for (const gross of [1n, 399n, 400n, 401n, 1_000_000n, 10n ** 18n + 1n]) {
+        for (const [bal, allow] of [[gross - 1n, gross], [gross, gross - 1n], [gross, gross], [gross + 1n, gross + 1n], [gross, 0n], [gross - 1n, gross - 1n]] as const) {
+          seen.add(
+            await anvil.isolated(async () => {
+              if (bal > 0n) await anvil.mint(token, second, bal);
+              await anvil.approve(token, second, router, allow);
+              return erc20(`policy erc20 bal=${bal.toString()} allow=${allow.toString()} gross=${gross.toString()}`, gross, { from: second, allowance: allow });
+            }),
+          );
+        }
+      }
+      expect([...seen].sort()).toEqual(['InsufficientAllowance', 'InsufficientBalance', 'success']);
     });
 
     it('ERC-20: minNet = net ok, net+1 slippage, wrong metadata net rejected', async () => {
@@ -143,7 +163,8 @@ describe('policy router: oracle vs compiled GhostPayPolicyRouter (anvil)', () =>
       for (const gross of [0n, 1n, 399n, 400n, 401n, 800n, 10n ** 18n, 10n ** 20n + 399n]) await anvil.isolated(() => native(`policy native gross=${gross.toString()}`, gross));
       const rng = makeRng(0x6e61_7469_7665n);
       for (let i = 0; i < 25; i += 1) {
-        const gross = rng.bits(1 + Number(rng.next64() % 66n));
+        // Payer holds 1e24 wei (~2^79.7); 78 bits keeps every random gross affordable on-chain.
+        const gross = rng.bits(1 + Number(rng.next64() % 78n));
         await anvil.isolated(() => native(`policy native random#${String(i)} gross=${gross.toString()}`, gross));
       }
     });
