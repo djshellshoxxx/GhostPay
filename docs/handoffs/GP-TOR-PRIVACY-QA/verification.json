@@ -1,0 +1,10 @@
+{
+  "mission": "GP-TOR-PRIVACY-QA",
+  "updated": "2026-12-09",
+  "source": {"main": "b40f2eca49318539a3c118d5a5bc797d7bd08f25", "mainTree": "6c73eaa7d3db048eee5fa4e86d0e9df8919d499c", "branch": "nodata/vibrant-volta-lwbndz", "pr": 916},
+  "statusVocabulary": ["PASS", "FAIL", "BLOCKED", "NOT RUN", "NOT APPLICABLE"],
+  "milestones": {"A": "DONE", "B": "IN PROGRESS", "C": "IN PROGRESS", "D": "IN PROGRESS", "E": "NOT RUN", "F": "NOT RUN", "G": "IN PROGRESS", "H": "IN PROGRESS", "I": "NOT RUN"},
+  "existingEvidenceItems": 62,
+  "ownerDecisions": 10,
+  "results": []
+}
