@@ -12,6 +12,9 @@ Addendum (same branch and PR #904): runtime commit `dc93fcc9` from Codex donor `
 (no PR), cherry-picked with `-x`; donor ref untouched. Additional owned paths: `packages/privacy-pipeline/src/executor.ts`
 (reconciliation gate only), `executor.test.ts` (one expectation), new `executor.consent.test.ts`. Dormant PoC; no app
 importer; nothing activated. #860 also edits `executor.ts` (`doDue`); a trial merge has no code conflict.
+Addendum 2: runtime commit `09bbf83d` from Codex donor `fix/privacy-import-layers-20261201` (no PR), cherry-picked with
+`-x`. Additional owned paths: `packages/privacy-pipeline/src/serialize.ts` (`sanitizeLayers`, `sanitizePipeline`),
+`serialize.test.ts`, new `serialize.layers.test.ts`, README import section, DEVIATIONS item 16.
 
 # Payment-request file import boundary hardening — 2026-12-08
 

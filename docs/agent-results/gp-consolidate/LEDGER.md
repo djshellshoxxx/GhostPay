@@ -42,7 +42,8 @@ testnet-only and not audited. Nothing here is a release or security claim.
 | `integration/core-completion-20261201` | Superseded in parts | Composition of the three donors above plus `integration/privacy-core-donors-20261201` (netstate tests, merged via #832) |
 | `claude/pages-frame-guard-1796545933` | Duplicate of lead work | `frameGuard` is carried by #836 (lead batch 3) |
 | `fix/pipeline-consent-qualification-20261201` | **Candidate 3: runtime commit ported to #904** | `dc93fcc9` gates every reconciliation read on CP-5 consent and the read-address route; the tooling and evidence commits depend on files not on main and stay on the donor |
-| `fix/privacy-import-layers-20261201`, `docs/offline-signer-unknown-effect-20261201`, `test/feature-qualification-tools-20261201` | Deferred, lower priority | Stacked on the consent branch with 40+ tooling files; `privacy-pipeline` is a dormant PoC |
+| `fix/privacy-import-layers-20261201` | **Candidate 4: runtime commit ported to #904** | `09bbf83d` makes import refuse unsupported privacy-layer controls instead of silently downgrading them |
+| `docs/offline-signer-unknown-effect-20261201`, `test/feature-qualification-tools-20261201` | Deferred, lower priority | Stacked on the consent branch with 40+ tooling files; `privacy-pipeline` is a dormant PoC |
 | `qa/recovery-cross-engine-20261201` | Deferred | Test config only; commit `7048a5db` adds a stray `GhostPay` gitlink that must not be merged |
 | `docs/advanced-privacy-specs-20261201` | Docs only, deferred | Research specs; no runtime |
 | `agent/independent-audit`, `agent/zk-shielded-payments`, `p12/durable-issuance-registry-20261208`, `test/privacy-acceptance-p12-20261205`, `nodata/friendly-hamilton-of2le4`, `future/p13-confidential-amounts` | Owned | Active Antigravity, P12, P13 and P14 sessions |
@@ -62,6 +63,7 @@ testnet-only and not audited. Nothing here is a release or security claim.
 | 1 | `fix/privacy-mode-storage-denial-20261201` @ `b661c47c` | [#904](https://github.com/djshellshoxxx/GhostPay/pull/904) | `ed1f19d1` → `3679da70` | `readPrivacyMode` reads `window.localStorage` inside the fail-closed `try` | Review approved; CI running | See below | Not merged |
 | 2 | Dependabot | [#849](https://github.com/djshellshoxxx/GhostPay/pull/849) | `1556904e` → `95f91995` (update-branch to main) | cross-spawn 7.0.6 → 7.1.2 (GHSA-w3gc-668g-rf8f, Windows only); dev-only via eslint; lockfile only | Verified; CI running | Integrity hash matches the registry | Not merged |
 | 3 | `fix/pipeline-consent-qualification-20261201` @ `dc93fcc9` | [#904](https://github.com/djshellshoxxx/GhostPay/pull/904) (same PR) | `ed1f19d1` → see PR | `privacy-pipeline` executor: CP-5 consent and route self-test on every reconciliation read | Review approved; CI pending | See below | Not merged |
+| 4 | `fix/privacy-import-layers-20261201` @ `09bbf83d` | [#904](https://github.com/djshellshoxxx/GhostPay/pull/904) (same PR) | `ed1f19d1` → see PR | `privacy-pipeline` import: invalid explicit layer controls return `null` (no silent downgrade) | Review running | See below | Not merged |
 | — | Dependabot | [#870](https://github.com/djshellshoxxx/GhostPay/pull/870) | — | Actions bump | Left to the lead | Overlaps `ci/setup-python-v7.1.0-20261203` (batch 3); `typescript`, `ts-test (rest-0)` and `mythril` red | — |
 
 ### Candidate 1 evidence
@@ -80,3 +82,10 @@ testnet-only and not audited. Nothing here is a release or security claim.
 - `npm run typecheck -w packages/privacy-pipeline` exit 0; `npx eslint packages/privacy-pipeline/src` clean; package build OK; `node scripts/agent/package-map.mjs --check` current.
 - Trial merge with #860 (`test/privacy-acceptance-core-f18-20261205`): conflicts only in docs, none in code.
 - Independent security review (separate read-only agent, stronger model): approve, no findings at confidence 80 or above. Verified: no `reconcile()` call bypasses the gate; no fail-open path; every refusal stops or pauses the run; EX-1/EX-3 hold; the CP-5 grant cannot cross a plan rehash. Notes below the bar, now addressed in docs: README EX-4 row cites the new test; DEVIATIONS item 15 records that CP-5 is asked once per operation, so each `advance()` poll asks again. Not addressed (out of scope, pre-existing or low): a refused resume on an already paused run keeps the old pause reason; `outputs`/`quote`/`health` are not reconcile reads and are not gated.
+
+### Candidate 4 evidence
+
+- RED on main: `serialize.layers.test.ts` with main's `serialize.ts` → 30 failed, 29 passed.
+- GREEN: package `npm test` (coverage on, thresholds unchanged) → 14 files, 841 tests passed. Typecheck and eslint clean.
+- No consumer of `sanitizePipeline`/`sanitizeRun` outside the package; no workspace depends on `@ghostpay/privacy-pipeline`.
+- DEVIATIONS renumbered: the donor's item 15 is item 16 here, because candidate 3 added item 15.
