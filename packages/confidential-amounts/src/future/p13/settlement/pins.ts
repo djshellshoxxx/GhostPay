@@ -1,0 +1,93 @@
+/**
+ * GP-P13-CV reviewed pin set (spec section 3.3). The CT-1 manifest is read-only and lacks the router, announcer and fee
+ * recipient, so pins are a separate reviewed input: decoded strictly here and bound into every statement by digest.
+ * Dormant library code; nothing here reads a chain.
+ */
+import { BACKEND_CHAINS } from '../../../manifest.js';
+import { digestOf, type Digest } from '../asset.js';
+import { check } from '../errors.js';
+import { dataArray, exactRecord, intIn, matchString } from '../strict.js';
+import { LIMITS, type InputVerificationPins, type LowerAddress, type SettlementPinsV1 } from './model.js';
+
+const ADDRESS_RE = /^0x[0-9a-f]{40}$/;
+const ZERO_ADDRESS = `0x${'0'.repeat(40)}`;
+const BAD = 'P13_MANIFEST_MISMATCH' as const;
+const SOURCE_KINDS = ['fhevm-mock-fixture', 'reviewed-chain-read'] as const;
+const PROVENANCES = ['fhevm-mock-fixture', 'reviewed'] as const;
+
+function nonzeroAddress(value: unknown): LowerAddress {
+  const a = matchString(value, ADDRESS_RE, BAD);
+  check(a !== ZERO_ADDRESS, BAD, 'zero address in pins');
+  return a;
+}
+
+function optionalAddress(value: unknown): LowerAddress | null {
+  return value === null ? null : nonzeroAddress(value);
+}
+
+function oneOf<T extends string>(value: unknown, allowed: readonly T[]): T {
+  const hit = allowed.find((a) => a === value);
+  check(hit !== undefined, BAD, 'unknown pin enumeration value');
+  return hit;
+}
+
+function decodeInputVerification(value: unknown): InputVerificationPins | null {
+  if (value === null) return null;
+  const r = exactRecord(value, ['domain', 'signers', 'threshold', 'source'], [], BAD);
+  const d = exactRecord(r['domain'], ['name', 'version', 'chainId', 'verifyingContract'], [], BAD);
+  check(d['name'] === 'InputVerification' && d['version'] === '1', BAD, 'unexpected input verification domain');
+  const domain = Object.freeze({
+    name: 'InputVerification' as const,
+    version: '1' as const,
+    chainId: intIn(d['chainId'], 1, Number.MAX_SAFE_INTEGER, BAD),
+    verifyingContract: nonzeroAddress(d['verifyingContract']),
+  });
+  const signers = dataArray(r['signers'], LIMITS.signers, BAD).map(nonzeroAddress);
+  check(signers.length >= 1 && new Set(signers).size === signers.length, BAD, 'signers must be 1..16 distinct addresses');
+  const threshold = intIn(r['threshold'], 1, signers.length, BAD);
+  const s = exactRecord(r['source'], ['kind', 'blockNumber'], [], BAD);
+  const source = Object.freeze({
+    kind: oneOf(s['kind'], SOURCE_KINDS),
+    blockNumber: intIn(s['blockNumber'], 0, Number.MAX_SAFE_INTEGER, BAD),
+  });
+  return Object.freeze({ domain, signers: Object.freeze(signers), threshold, source });
+}
+
+/**
+ * Strict decoder for the reviewed pin set. Returns a frozen deep copy.
+ * @throws {P13Error} `P13_NETWORK_REFUSED` for a chain the CT-1 backend does not allow; `P13_MANIFEST_MISMATCH` for
+ * anything malformed (unknown or missing keys, bad or zero addresses, duplicate addresses, bad threshold).
+ */
+export function decodeSettlementPins(value: unknown): SettlementPinsV1 {
+  const r = exactRecord(
+    value,
+    ['schema', 'chainId', 'router', 'token', 'announcer', 'feeRecipient', 'executor', 'acl', 'inputVerification', 'provenance'],
+    [],
+    BAD,
+  );
+  check(r['schema'] === 'ghostpay.p13.settlement-pins/v1', BAD, 'unknown pins schema');
+  const chainId = intIn(r['chainId'], 1, Number.MAX_SAFE_INTEGER, BAD);
+  check(BACKEND_CHAINS['ct1-zama'].includes(chainId), 'P13_NETWORK_REFUSED', 'chain not allowed for this protocol');
+  const router = nonzeroAddress(r['router']);
+  const token = nonzeroAddress(r['token']);
+  const announcer = nonzeroAddress(r['announcer']);
+  const feeRecipient = nonzeroAddress(r['feeRecipient']);
+  check(new Set([router, token, announcer, feeRecipient]).size === 4, BAD, 'pinned addresses must be distinct');
+  return Object.freeze({
+    schema: 'ghostpay.p13.settlement-pins/v1' as const,
+    chainId,
+    router,
+    token,
+    announcer,
+    feeRecipient,
+    executor: optionalAddress(r['executor']),
+    acl: optionalAddress(r['acl']),
+    inputVerification: decodeInputVerification(r['inputVerification']),
+    provenance: oneOf(r['provenance'], PROVENANCES),
+  });
+}
+
+/** `sha256:` digest of the canonical JSON of the pin set; bound into statements and expectations. */
+export function settlementPinsDigest(pins: SettlementPinsV1): Digest {
+  return digestOf(pins);
+}
