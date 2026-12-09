@@ -55,7 +55,7 @@ Raw numbers: `/home/user/research/crypto-measurements.json` (outside the reposit
 
 | Library (version evaluated) | Provenance | Schemes | Exact or approximate | Integer arithmetic that fits u64 settlement | Browser / WASM | Licence (patents) | Verdict for P13 |
 |---|---|---|---|---|---|---|---|
-| **TFHE-rs 1.5.3** (Rust) | crates.io tarball sha256 `0473cd82…c7a4` [REG][R] | TFHE / CGGI with programmable bootstrapping (PBS); radix integers of 2-bit message blocks | Exact up to p-fail per PBS (2^-129.581 for the default set) | Yes, server side: `FheUint64` add, sub, scalar div (`src/integer/server_key/radix_parallel/scalar_div_mod.rs:1018`) [R] | Client-only JS bindings (no arithmetic); threads via `wasm-bindgen-rayon` | BSD-3-Clause-Clear, no patent grant; commercial use needs Zama patent licence (README) | The only library matching CT-1. Native arithmetic needs owner legal review before any reuse |
+| **TFHE-rs 1.5.3** (Rust) | crates.io tarball sha256 `0473cd82…c7a4` [REG][R] | TFHE / CGGI with programmable bootstrapping (PBS); radix integers of 2-bit message blocks | Exact up to p-fail per PBS (2^-129.581 for the default set) | Yes, server side: `FheUint64` add, sub, scalar div (`src/integer/server_key/radix_parallel/scalar_div_mod.rs:1018`) [R] | Client-only JS bindings (no arithmetic); threads via `wasm-bindgen-rayon` (`parallel-wasm-api`, `Cargo.toml:149`) | BSD-3-Clause-Clear, no patent grant; commercial use needs Zama patent licence (README) | The only library matching CT-1. Native arithmetic needs owner legal review before any reuse |
 | **Pinned WASM** `@fhevm/sdk` 0.13.2 `wasm/tfhe/v1.5.3` | 4,997,890 B, sha256 `dd349c2e…01ec` (`tfhe-provenance.mjs:13-18`) [R][E] | Same as above, client API only | n/a (no evaluation) | **No**: encrypt, decrypt, serialize, compact list build with proof, verify and expand only [E] | Shared memory, max 1 GiB; `initThreadPool` export | BSD-3-Clause-Clear | Keep as encrypt/prove/local-decrypt client only |
 | **npm `tfhe` / `node-tfhe` 1.4.0-alpha.3** | in `node_modules` via `@zama-fhe/relayer-sdk` 0.4.1 (dev peer of `@fhevm/hardhat-plugin` and `@fhevm/mock-utils` 0.4.2) [R] | Same, client API | n/a | No (0 arithmetic exports) [E] | `tfhe`: shared memory max 1 GiB; `node-tfhe`: non-shared, no thread exports [E] | BSD-3-Clause-Clear [REG] | Dev/mock only; parent package deprecated on npm [REG] |
 | **`@zama-fhe/sdk` 3.7.1** | lockfile integrity pinned (`tfhe-provenance.mjs:21-24`) [R] | Wrapper over `@fhevm/sdk` 0.13.2 (TFHE WASM + TKMS WASM) | n/a | No local arithmetic | Browser and Node entry points (`./web`, `./node`) [R] | BSD-3-Clause-Clear [R] | Current CT-1 client. npm latest is 3.9.2 [REG]; no upgrade proposed here |
@@ -64,7 +64,7 @@ Raw numbers: `/home/user/research/crypto-measurements.json` (outside the reposit
 | **Microsoft SEAL 4.7.3** (C++) | `microsoft/SEAL` tag `v4.7.3`, commit `61cc4c77…2e2e` [R] | BFV, BGV, CKKS (`README.md:93-96`); no bootstrapping | BFV/BGV exact mod t; CKKS approximate | Only modulo t; plaintext modulus capped at 60 bits (`native/src/seal/util/defines.h:40,44`) [R]; no division [E] | Emscripten build documented (`README.md:439-495`) | MIT [R] | Refuse: no exact u64 division, no protocol, no chain integration |
 | **node-seal 7.1.0** (npm) | tarball sha512 matches registry integrity [REG][E] | SEAL 4.7.3 compiled to WASM (README) | As SEAL | As SEAL | Needs SIMD128 and exception handling; non-shared memory, max 4 GiB [E] | MIT [R] | Used here only to demonstrate CKKS/BFV limits |
 | **Lattigo v6.2.0** (Go) | Go proxy: tag `v6.2.0`, commit `c1fd095f…d845`, `h1:HZrksD5u…dou0=` [REG] | BFV (wrapper over BGV), BGV, CKKS with bootstrapping, RGSW blind rotation; N-out-of-N and T-out-of-N multiparty [R] | BGV/BFV exact mod t; CKKS approximate | Only modulo t [E] | `GOOS=js GOARCH=wasm` build: 11.2 MB, ran under Node [E] | Apache-2.0 with NOTICE (EPFL, Tune Insight) [R] | Refuse for P13: different scheme, no EVM protocol |
-| **Concrete 2.11.0** (Python compiler, MLIR) | PyPI `concrete-python` 2.11.0; crate `concrete` 2.11.0; repo commit `ecb729bb…0db9` [REG][R] | TFHE compiled circuits (table lookups via PBS) | Exact only up to a configurable error; default `global_p_error` 1/100,000 (`docs/core-features/table_lookups_advanced.md:206`) [R] | Small-bit-width circuits; not a u64 wallet client [R] | No browser client found [UNVERIFIED: not searched beyond README/docs] | BSD-3-Clause-Clear, no patent grant (`LICENSE.txt:19`); PyPI metadata says "BSD-3-Clause" [REG] | Refuse: server-side compiler, wrong default error budget |
+| **Concrete 2.11.0** (Python compiler, MLIR) | PyPI `concrete-python` 2.11.0 (2025-07-03); crate `concrete` 2.11.0; repo default-branch HEAD `ecb729bb…0db9` (2025-07-07, not checked against the release tag) [REG][R] | TFHE compiled circuits (table lookups via PBS) | Exact only up to a configurable error; default `global_p_error` 1/100,000 (`docs/core-features/table_lookups_advanced.md:206`) [R] | Small-bit-width circuits; not a u64 wallet client [R] | No browser client found [UNVERIFIED: not searched beyond README/docs] | BSD-3-Clause-Clear, no patent grant (`LICENSE.txt:19`); PyPI metadata says "BSD-3-Clause" [REG] | Refuse: server-side compiler, wrong default error budget |
 
 ## 3. TFHE-rs 1.5.3 parameter sets used by GhostPay
 
@@ -226,7 +226,7 @@ CKKS fails it for structural reasons, all stated by the libraries themselves:
 
 1. **Approximate by design.** Decryption returns m + e, not m (SEAL `README.md:94`, `SECURITY.md:10`; Lattigo
    README "fixed-point approximate arithmetic") [R]. Rounding the decrypted value is not a fix: the error grows with
-   multiplication and rescaling, and nothing bounds it to below 0.5 of a base unit for a 64-bit range.
+   multiplication and rescaling and, as measured below, exceeds a whole base unit well inside the u64 range.
 2. **No floor.** `floor(t/400)` is a non-polynomial function. CKKS evaluates polynomials; floor needs a polynomial
    approximation of a step function (Lattigo `ckks/comparison`, `ckks/mod1`), which is itself approximate.
 3. **Encoding loses u64 before encryption.** CKKS encoders take IEEE-754 doubles (node-seal `encode(Float64Array, …)`),
@@ -240,7 +240,7 @@ fee computed as `t × (1/400)` then rescaled (`seal-exactness-demo.mjs`) [E]:
 
 | Amount t (base units) | Exact floor(t/400) | CKKS decrypted fee | Equal after rounding? | Amount round trip |
 |---|---|---|---|---|
-| 123,456,789 | 308,641 | 308,641.9747 | no (and floor of the exact real is also not CKKS's output) | exact |
+| 123,456,789 | 308,641 | 308,641.9747 | no: rounds to 308,642; the exact floor needs a floor function CKKS cannot evaluate exactly | exact |
 | 1,000,000 | 2,500 | 2,500.0000175 | yes | 999,999.9999999998 |
 | 999,999,999,999 | 2,499,999,999 | 2,500,000,017.52 | **no, off by 18.5** | exact |
 | 4,503,599,627,370,497 (2^52+1) | 11,258,999,068,426 | 11,258,999,147,348.9 | **no, off by 78,923** | **4,503,599,627,370,496 (low bit lost)** |
@@ -263,7 +263,7 @@ fits the router, and why its exactness bound is the PBS p-fail, not an approxima
 
 | Step | Where it runs | Network? | Evidence |
 |---|---|---|---|
-| Load and hash-check the pinned TFHE WASM | Browser or Node | No (bundled bytes) | `tfhe-provenance.mjs:47-65` [R]; init 27 ms [E] |
+| Load and hash-check the pinned TFHE WASM | Browser or Node | No (bundled bytes) | `tfhe-provenance.mjs:47-65` [R]; `initSync` 40.9 ms in the 20-run measurement, 28 ms in prior evidence [E][D] |
 | Generate a client key and compact public key | Local | No | measured [E]; a **local** key is not the network key |
 | Generate a local CRS (`CompactPkeCrs.from_config`) | Local | No | measured [E]; a local CRS proves nothing to coprocessors |
 | Encrypt u64 into a proven compact list (ZKPoK, BLS12-446) | Local (browser or Node) | No, once the key and CRS are present | `build_with_proof_packed` [R][E] |
@@ -271,7 +271,7 @@ fits the router, and why its exactness bound is the PBS p-fail, not an approxima
 | Decrypt with a **local** client key | Local | No | `FheUint64.decrypt` [E] |
 | Fetch the Zama network FHE public key and CRS | Relayer `v2/keyurl` | **Yes** (about 50 MB [D]) | `@fhevm/sdk/_esm/core/modules/relayer/module/fetchFheEncryptionKeySource.js:26` [R]; `fheEncryptionKey` option can supply it [D] |
 | Input-proof attestation | Relayer `v2/input-proof` -> coprocessors verify the ZKPoK and sign | **Yes** | `fetchCoprocessorSignatures.js:19` [R]; on chain `InputVerifier` checks a signer threshold (`@fhevm/host-contracts/contracts/InputVerifier.sol:115-117`), not the ZK proof [R] |
-| Encrypted arithmetic (`FHE.div`, `FHE.sub`, fee aggregation) | Zama coprocessors with the network server key | **Yes** (on-chain symbolic execution, off-chain FHE) | router lines 203-204 [R]; no arithmetic in any WASM [E] |
+| Encrypted arithmetic (`FHE.div`, `FHE.sub`, fee aggregation) | Zama coprocessors with the network server key | **Yes** (on-chain symbolic execution through `FHEVMExecutor`, off-chain FHE) | router lines 203-204; `@fhevm/host-contracts/contracts/FHEVMExecutor.sol` [R]; no arithmetic in any WASM [E] |
 | User decrypt | Relayer `v3/user-decrypt` -> threshold KMS returns signcrypted shares | **Yes** | `fetchUserDecryptV2.js:38` [R]. The client generates an ML-KEM-512 key pair and reconstructs locally with the TKMS WASM (`kms_lib.d.ts:302-334`) [R] |
 | Delegated user decrypt | Relayer `v2/delegated-user-decrypt` | **Yes** | string in `@zama-fhe/sdk` dist [R] |
 | Public decrypt | Relayer `v2/public-decrypt` -> KMS | **Yes** | `fetchPublicDecrypt.js:18` [R] |
@@ -285,13 +285,14 @@ for qualification and for data that never leaves the user's own control.
 
 Not interchangeable, at any layer [R]:
 
-- **Mathematics.** TFHE-rs: LWE/GLWE over the native 2^64 modulus with a binary-ish LWE key of dimension 918 and a
-  GLWE key of dimension k·N = 2048. SEAL, OpenFHE (BFV/BGV/CKKS) and Lattigo: RLWE in RNS form over products of
-  NTT-friendly primes, ternary secrets, ring dimensions 2^10 to 2^17. Keys, noise and encodings differ.
+- **Mathematics.** TFHE-rs: LWE/GLWE over the native 2^64 modulus with binary secret keys, LWE dimension 918 and
+  GLWE dimension k·N = 2048 (`src/shortint/client_key/atomic_pattern/standard.rs:44`). SEAL, OpenFHE (BFV/BGV/CKKS) and Lattigo: RLWE in RNS form over products of
+  NTT-friendly primes, ternary secrets in the HE-standard tables, ring dimensions typically 2^10 to 2^17. Keys, noise and encodings differ.
 - **Plaintext layout.** TFHE-rs encodes a u64 as 32 radix blocks of 2 message bits plus carry; BFV/BGV use slots
   modulo t; CKKS uses complex/real fixed point.
 - **Serialization.** TFHE-rs uses versioned `safe_serialize` with size limits and conformance checks; SEAL, OpenFHE
-  and Lattigo each have their own binary formats. No converter exists in any of these libraries.
+  and Lattigo each have their own binary formats. No converter from or to TFHE-rs ciphertexts was found in the
+  READMEs and source trees read for this record.
 - **Within one family.** OpenFHE's CKKS <-> FHEW switching works only inside OpenFHE with OpenFHE keys
   (`README.md:11-15`). It does not read TFHE-rs ciphertexts.
 - **Across TFHE-rs versions.** Backward-compatible deserialization through `tfhe-versionable` exists for some types;
@@ -309,8 +310,8 @@ is a change of chain protocol and trust model.
   memory with workers needs a cross-origin isolated page. GitHub Pages cannot send COOP or COEP
   (`.github/workflows/pages.yml:5-7`), so the Pages build is single-threaded at best. Already documented [D].
 - **Memory ceiling.** 16,384 pages = 1 GiB maximum linear memory in every shared-memory TFHE build [E]. The computed
-  uncompressed server key payload is about 180.6 MB (section 5), so a local server key fits, but this is the reason the
-  browser never holds the network server key.
+  uncompressed server key payload is about 180.6 MB (section 5), so a local server key fits. The payer's browser has
+  no use for the network server key anyway, because the client API does no arithmetic.
 - **Downloads.** Network key about 50 MB; local 64-bit CRS 3.43 MB; the Sepolia CRS capacity is 2048 bits, so its size
   and proof time differ (`P13-07-QUALIFICATION.md:82`) [D]. 2048-bit CRS size: [UNVERIFIED: not generated].
 - **CSP.** The SDK worker needs `worker-src 'self' blob:`; GhostPay serves `worker-src 'self'` [D].
