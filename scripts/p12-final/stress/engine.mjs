@@ -39,7 +39,11 @@ export class World {
     catch (e) {
       if (e.watchdog) { this.deadlocks++; this.violation({ kind: 'deadlock-watchdog', op }); return { ok: false, outcome: 'ambiguous', reason: 'watchdog', e }; }
       const reason = classify(e); const expected = expect?.test(String(e?.code ?? '') + String(e?.message)) === true;
-      if (reason === 'unexpected' && !expected && this.unexpected.length < 10) this.unexpected.push({ op, name: e?.name, code: e?.code, message: String(e?.message).slice(0, 200) });
+      if (reason === 'unexpected' && !expected) {
+        // An unclassified error is a failure of the run, not a not-committed outcome (M5 R4-09 / U4 recheck).
+        if (this.unexpected.length < 10) this.unexpected.push({ op, name: e?.name, code: e?.code, message: String(e?.message).slice(0, 200) });
+        this.violation({ kind: 'unexpected-error', op, code: e?.code, message: String(e?.message).slice(0, 200) });
+      }
       // Exact commit attribution: a failure after this operation's own commit (lost ack, post-commit guard) still applied.
       if (reason === 'ambiguous') this._amb = true;
       return { ok: false, outcome: ctx.commits > 0 ? 'committed' : 'notcommitted', reason: expected ? 'expected-reject' : reason, e };
@@ -56,7 +60,9 @@ export class World {
     for (const [k, wt] of Object.entries(mix)) { x -= wt; if (x < 0) { op = k; break; } }
     const mine = (n) => n % this.W === w;
     const ownedIdx = () => { let i; do { i = rand.int(pool.length); } while (!mine(i)); return i; };
-    const apply = (model, key, intended, r) => { model.apply(key, intended, r.ok ? 'ok' : r.outcome); this.out(op, r.ok ? 'ok' : `${r.outcome}/${r.reason}`); };
+    // Model update per key; outcome counted once per operation (an import touches 6 keys).
+    const applyKey = (model, key, intended, r) => model.apply(key, intended, r.ok ? 'ok' : r.outcome);
+    const apply = (model, key, intended, r) => { applyKey(model, key, intended, r); this.out(op, r.ok ? 'ok' : `${r.outcome}/${r.reason}`); };
     if (op === 'archive' || op === 'remove') {
       const i = ownedIdx(); const key = `r:${i}`;
       const r = await this.guarded(op, () => (op === 'archive' ? vault.archiveReceipt(pool[i], 1_700_000_000_000) : vault.removeReceipt(pool[i].signature)));
@@ -92,7 +98,11 @@ export class World {
         if (preview.receiptCount !== idxs.size || preview.recordCount !== recNs.length) this.violation({ kind: 'preview-count-mismatch', preview });
         phase = 'activate'; await vault.activateImport(preview);
       });
-      if (r.ok || phase === 'activate') { for (const i of idxs) apply(M.rc, `r:${i}`, 'in', r); for (const n of recNs) apply(M.rec, `c:${n}`, 'in', r); }
+      if (r.ok || phase === 'activate') {
+        for (const i of idxs) applyKey(M.rc, `r:${i}`, 'in', r);
+        for (const n of recNs) applyKey(M.rec, `c:${n}`, 'in', r);
+        this.out(op, r.ok ? 'ok' : `${r.outcome}/${r.reason}`);
+      }
       else this.out(op, `${r.outcome}/${r.reason}-pre`);
     } else if (op === 'crossScope' && this.scopes.length > 1) {
       const other = this.pools[1 - si]; const i = rand.int(other.length);

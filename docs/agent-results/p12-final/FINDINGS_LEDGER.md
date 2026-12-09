@@ -69,7 +69,7 @@ R1 verdict: dormancy holds; not qualified for mounting.
 | R4-06 | low | ACTIVE_WORK claim not amended; conflict with main | claim fixed `eaaa3fe6d`; merge with main pending |
 | R4-07 | nit | stale statuses in matrix/ledger; C5 SHA provenance | ledger fixed here; matrix M5 block added; C5 SHA in rerun |
 | R4-08 | nit | C4/C5 count labelling | fix in progress |
-| R4-09 | nit | stress runner always exits 0; F-M7-1 missing from ledger | F-M7-1 = P12F-025; exit code pending (after U4 recheck) |
+| R4-09 + U4 recheck | nit | stress runner always exits 0; unexpected errors not violations; per-key outcome counting; F-M7-1 missing | fixed (engine/run.mjs; m7/SUMMARY corrections); F-M7-1 = P12F-025 (widened: getters on read fields and getPrototypeOf also reject) |
 
 ## Named prior issues (M0)
 

@@ -1,5 +1,27 @@
 # GP-P12-FINAL M7: stress, reliability and soak (unit U4)
 
+## M5 recheck corrections (2026-12-09, independent U4 recheck + review R4-09)
+
+The recheck re-ran the negative control, a small campaign and a short soak from the committed runner and re-aggregated the committed
+checkpoints. It confirmed every headline safety number (0 violations, 0 deadlocks, 0 unexpected errors, 128 lost acks exactly attributed,
+194 final checks) and verdict ACCEPT_WITH_NOTES. Corrections to this report:
+- **Outcome units.** The original runner counted an import's outcome once per key (4 receipts + 2 records = 6), so `okOps` and some
+  conflict counts below mix units. Corrected: S6 ok operations are about 17,243 (not 18,438); the S6 outcome table sums to 43,804 against
+  39,914 operations for the same reason; S2-A "564 of 1,020 ops surfaced changed-in-another-tab" is 464 operations; the S2 import figure
+  "120/156" is 20 of 26 operations (77%). The `executed_cases` figure 65,324 is an undercount (it omits S2-B, S5 mutants, junk and
+  envelopes), not an inflation. The safety oracle is per key and is unaffected.
+- **Runner fixes** (`scripts/p12-final/stress/engine.mjs`, `run.mjs`): outcomes are now counted once per operation; an unclassified error
+  is recorded as an `unexpected-error` violation (previously only listed); `run.mjs` sets exit code 1 when the run-end total of violations,
+  stage errors and deadlocks is non-zero. Check run after the change (`--stages S2,S6 --s2 15 --s2b 5 --s6 45`, scratch directory):
+  exit 0, 0 violations, import outcomes now single-counted; negative control still detects (5 dropped acked writes, 14 data-loss
+  violations). The exit-1 path is verified by inspection only.
+- **Lint reason.** `eslint.config.js` ignores `**/*.mjs` (not `scripts/**`); the files were not linted either way.
+- **F-M7-1** is wider than reported: a throwing getter on a field `ux-receipts` reads (e.g. `v`) and a throwing `getPrototypeOf` trap
+  (`parse.ts:48`) also reject instead of resolving `invalid`. Still nit/info (no JSON input reaches it). Ledger P12F-025.
+- **F-M7-3** downgraded to PLAUSIBLE for the memory part: the 625 MB peak is a 100 ms `heapUsed` sample including uncollected garbage and
+  harness allocations, not the vault's live set. The latency figures stand. Ledger P12F-027.
+- `commitWhileSessionDown` tests the guard wiring into `compareAndSwap` (RP:728-729, 864), not real IndexedDB transaction timing.
+
 Scope: the ux-vault reconciliation vault (`createReconciliationApi().ReconciliationVault`, built `packages/ux-vault/dist`), `verifyReceipt` from `packages/invoice-schema/dist` and `packages/ux-receipts/dist`. Synthetic keys and data only (seller key id `aaaa...`, vault key fill 7, signing key fill 9). No source, dependency or contract file was changed.
 
 ## Result

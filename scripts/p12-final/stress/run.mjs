@@ -244,5 +244,8 @@ const table = { S1, S2, S3, S4, S5, S6 };
 const want = (args.stages ?? 'S1,S2,S3,S4,S5').split(',');
 const results = {};
 for (const s of want) results[s] = await stage(s, table[s]);
-ck.write({ event: 'run-end', stages: want, totalViolations: Object.values(results).reduce((a, r) => a + (r.violations ?? 0) + (r.error ? 1 : 0), 0) });
+const totalViolations = Object.values(results).reduce((a, r) => a + (r.violations ?? 0) + (r.error ? 1 : 0), 0);
+ck.write({ event: 'run-end', stages: want, totalViolations });
+// Automation must not read a failed run as a pass (M5 R4-09): any violation, stage error or deadlock exits 1.
+if (totalViolations > 0) { console.error(`FAIL: ${totalViolations} violation(s); see ${OUT}`); process.exitCode = 1; }
 console.log('checkpoint file:', OUT);
