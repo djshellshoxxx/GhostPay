@@ -2,13 +2,13 @@
 // Each planted product string, route and build flag must fail; reviewed disclosure copy must pass.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { STOPPED_ACTIVATION_FLAGS } from '../../apps/web/scripts/stoppedProducts.mjs';
-import { CONTENT_ALLOWLIST, CONTENT_RULES, scanSiteContent, scanText } from '../release/emitted-content-scan.mjs';
+import { CONTENT_ALLOWLIST, CONTENT_RULES, normalizeEmittedText, scanSiteContent, scanText } from '../release/emitted-content-scan.mjs';
 import { verifyReleaseExclusions } from '../release/verify-release-exclusions.mjs';
 
 const CLI = fileURLToPath(new URL('../release/verify-release-exclusions.mjs', import.meta.url));
@@ -109,25 +109,26 @@ test('reviewed disclosure copy passes only in its reviewed form and file', () =>
   withSite({ 'assets/index-abc.js': `${CLEAN_JS};${hint}` }, (dir) => assert.deepEqual(scanSiteContent(dir).problems, []));
 });
 
-for (const [rule, file, reviewed, label] of [
-  ['F04-name', 'help.html', 'Aggregate merchant dashboard (totals and records)</th><td><span class="status status-unsupported">Unsupported</span> beta and v1.0', 'merchant dashboard'],
-  ['F09-name', 'help.html', 'Point-of-sale terminal and NFC</th><td><span class="status status-unsupported">Unsupported</span> beta and v1.0', 'Point-of-sale'],
-  ['P07-name', 'assets/index-abc.js', 'Downloads, backups and device sync may keep a copy.', 'device sync'],
-  ['F08-name', 'assets/index-abc.js', '["ghostId.review.title",]', 'ghostId'],
+for (const [rule, file, reviewed, label, reviewedHits] of [
+  ['F04-name', 'help.html', 'Aggregate merchant dashboard (totals and records)</th><td><span class="status status-unsupported">Unsupported</span> beta and v1.0', 'merchant dashboard', 1],
+  ['F09-name', 'help.html', 'Point-of-sale terminal and NFC</th><td><span class="status status-unsupported">Unsupported</span> beta and v1.0', 'Point-of-sale', 1],
+  ['P07-name', 'assets/index-abc.js', 'Downloads, backups and device sync may keep a copy.', 'device sync', 1],
+  // The real key-list shape emitted from SECURITY_KEY_GROUPS: one hit for the group name, one per key.
+  ['F08-name', 'assets/index-abc.js', 'ghostIdOfflineReview:[`ghostId.review.title`]', 'ghostId', 2],
 ]) {
   test(`${rule} exempts each reviewed occurrence and reports adjacent unreviewed copy`, () => {
     const unreviewed = `${label} available`;
     for (const text of [`${unreviewed} | ${reviewed}`, `${reviewed} | ${unreviewed}`]) {
       withSite({ [file]: text }, (dir) => {
         const { problems, hits } = scanSiteContent(dir);
-        assert.equal(hits, 2);
+        assert.equal(hits, reviewedHits + 1);
         assert.equal(problems.length, 1, text);
         assert.ok(problems[0].includes(unreviewed), problems[0]);
       });
     }
     withSite({ [file]: `${reviewed} | ${reviewed}` }, (dir) => {
       const { problems, hits } = scanSiteContent(dir);
-      assert.equal(hits, 2);
+      assert.equal(hits, reviewedHits * 2);
       assert.deepEqual(problems, []);
     });
   });
@@ -144,15 +145,39 @@ test('GhostID key identifiers pass only as a quoted key list, never as catalog c
   withSite({ 'assets/es-abc.js': ids }, (dir) => assert.equal(scanSiteContent(dir).problems.length, 4));
 });
 
+test('GhostID key identifiers are not admitted at a t(...) call site or any other use outside the key list', () => {
+  const ids = 'ghostIdOfflineReview:[`ghostId.review.title`,`ghostId.review.clear`]';
+  // A render call that happens to be followed by `,` or `]` after the key's closing quote.
+  for (const call of ['t("ghostId.review.title",1)', 't(`ghostId.review.title`,{n:1})', "t('ghostId.review.title',[a])", 'x[`ghostId.review.title`]', 'f(a,`ghostId.review.title`,`ghostId.review.clear`)']) {
+    let alone = 0;
+    withSite({ 'assets/index-abc.js': `${CLEAN_JS};${call}` }, (dir) => {
+      alone = scanSiteContent(dir).problems.length;
+      assert.ok(alone >= 1, call);
+    });
+    // Next to the genuine key list the call site is still reported in full, never exempted by it.
+    withSite({ 'assets/index-abc.js': `${CLEAN_JS};${ids};${call}` }, (dir) => assert.equal(scanSiteContent(dir).problems.length, alone, call));
+  }
+  // A malformed list (unquoted entry, other key family) is not the reviewed shape.
+  for (const list of ['ghostIdOfflineReview:[`ghostId.review.title`,x]', 'ghostIdOfflineReview:[`ghostId.other.title`]', 'ghostIdOfflineReview:[`ghostId.review.title`', 'otherGroup:[`ghostId.review.title`]']) {
+    withSite({ 'assets/index-abc.js': `${CLEAN_JS};${list}` }, (dir) => assert.ok(scanSiteContent(dir).problems.length >= 1, list));
+  }
+  // Each of the quote styles a minifier may choose is accepted for the genuine list.
+  for (const q of ['`', "'", '"']) {
+    withSite({ 'assets/index-abc.js': `${CLEAN_JS};ghostIdOfflineReview:[${q}ghostId.review.title${q},${q}ghostId.review.clear${q}]` }, (dir) => {
+      assert.deepEqual(scanSiteContent(dir).problems, [], q);
+    });
+  }
+});
+
 test('every allowlist entry carries a reason and an anchoring pattern; unused entries are reported', () => {
   for (const entry of CONTENT_ALLOWLIST) {
     assert.ok(entry.reason.length >= 20, entry.rule);
-    assert.ok(entry.context instanceof RegExp || entry.tail instanceof RegExp, entry.rule);
+    assert.ok(entry.context instanceof RegExp || entry.tail instanceof RegExp || entry.region instanceof RegExp, entry.rule);
     assert.ok(CONTENT_RULES.some((r) => r.id === entry.rule), entry.rule);
     assert.ok(Object.isFrozen(entry));
   }
   withSite({}, (dir) => assert.equal(scanSiteContent(dir).unusedAllow.length, CONTENT_ALLOWLIST.length));
-  // A bare product name can never be allowlisted without an anchor: a custom entry lacking both patterns admits nothing.
+  // A bare product name can never be allowlisted without an anchor: a custom entry lacking every pattern admits nothing.
   withSite({ 'index.html': 'GhostBridge' }, (dir) => {
     const r = scanSiteContent(dir, { allowlist: [{ rule: 'F12-name', file: /.*/, reason: 'x'.repeat(30) }] });
     assert.equal(r.problems.length, 1);
@@ -189,6 +214,72 @@ test('camelCase and minified identifiers of a stopped product fail; longer lower
     assert.deepEqual(scanText(word).filter((h) => h.kind === 'name'), [], word);
   }
   withSite({ 'assets/index-abc.js': `${CLEAN_JS};export const useGhostId=()=>1` }, (dir) => assert.equal(scanSiteContent(dir).problems.length, 1));
+});
+
+test('plural, possessive and suffixed forms of a stopped-product name fail; unrelated longer words do not', () => {
+  for (const [text, rule] of [
+    ['Storefronts', 'F02-name'], ['GhostStores', 'F02-name'], ['Ghost Stores', 'F02-name'], ['GhostIDs', 'F08-name'], ['ghost ids', 'F08-name'],
+    ['GhostIdentity', 'F08-name'], ['Ghost Identities', 'F08-name'], ['GhostIDs\u2019 profiles', 'F08-name'], ["GhostID's review", 'F08-name'],
+    ['POS terminals', 'F09-name'], ['points of sale', 'F09-name'], ['tip jars', 'F01-name'], ['merchant dashboards', 'F04-name'], ['merchantDashboards', 'F04-name'], ['GhostBridges', 'F12-name'],
+    ['off-ramps', 'F13-name'], ['offramps', 'F13-name'], ['fiat conversions', 'F13-name'], ['device syncs', 'P07-name'], ['GhostTeams', 'F11-name'],
+    ['multi-chain routers', 'F14-name'], ['cross-chains', 'F14-name'],
+  ]) {
+    assert.ok(scanText(`<p>${text}</p>`).some((h) => h.rule === rule), `${text} -> ${rule}`);
+    withSite({ 'help.html': `<p>${text}</p>` }, (dir) => assert.ok(scanSiteContent(dir).problems.length >= 1, text));
+  }
+  // The longer lowercase word is a different word: the guard stays case-sensitive and letter-bounded.
+  for (const word of ['ghostidea', 'ghostidentical', 'ghostposition', 'ghostposes', 'ghostposter', 'ghoststoreroom', 'storefrontage', 'tipjargon', 'offramper',
+    'merchantdashboarding', 'deviceSyncer', 'ghostbridged', 'ghostteamwork', 'Ghost Pay', 'ghosts and ids', 'the pos']) {
+    assert.deepEqual(scanText(word).filter((h) => h.kind === 'name'), [], word);
+  }
+});
+
+test('HTML entities, zero-width characters and compatibility forms cannot hide a stopped-product name', () => {
+  for (const hidden of ['Ghost&#73;D', 'Ghost&#73D', 'Ghost&#x49;D', 'Ghost&#X49;D', 'Ghost&nbsp;ID', 'Ghost&shy;ID', 'Ghost&zwnj;ID', 'Ghost\u200bID', 'Ghost\u200dID', 'Ghost\u2060ID', 'Ghost\ufeffID',
+    'Ghost\u00adID', '\uFF27host\uFF29\uFF24', 'Ghost&#8203;ID', '&#71;host&#73;&#68;s']) {
+    withSite({ 'help.html': `<p>${hidden}</p>`, 'assets/index-abc.js': `${CLEAN_JS};const a="${hidden}"` }, (dir) => {
+      const { problems } = scanSiteContent(dir);
+      assert.equal(problems.length, 2, hidden);
+      assert.match(problems.join('\n'), /F08 GhostID name/, hidden);
+    });
+  }
+  // Ordinary entities and characters stay clean, and a malformed or out-of-range numeric reference is left alone.
+  for (const clean of ['Fiat price &amp; seller &lt;b&gt; &quot;x&quot; &#39;y&#39;', 'caf\u00e9 na\u00efve \u200b\u200c', '&#xZZ; &#99999999999; &#xD800; &bogus; &#;', 'Ghost&amp;ID', 'Ghost &#x49 D']) {
+    withSite({ 'help.html': `<p>${clean}</p>` }, (dir) => assert.deepEqual(scanSiteContent(dir).problems, [], clean));
+  }
+  assert.equal(normalizeEmittedText('A&#73;&#x44;\u200b'), 'AID');
+});
+
+test('a text payload under an image, font or unknown file name is scanned; real binaries and UTF-16 text are not read', () => {
+  for (const rel of ['promo.png', 'assets/f.woff2', 'favicon.ico', 'extra.yaml', 'data.csv', 'x.ts']) {
+    withSite({ [rel]: 'GhostPOS terminal' }, (dir) => {
+      const { problems, files } = scanSiteContent(dir);
+      assert.equal(files, 4, rel);
+      assert.match(problems.join('\n'), new RegExp(`${rel.replace(/[.]/g, '\\.')}: F09 GhostPOS name`), rel);
+    });
+  }
+  // A genuine PNG header, a woff2 header and bytes that are not UTF-8 are binary: not scanned, not counted, no problem.
+  const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00]), Buffer.from('GhostPOS')]);
+  const woff = Buffer.concat([Buffer.from('wOF2'), Buffer.from([0x00, 0x01, 0x00, 0x00]), Buffer.from('GhostPOS')]);
+  const invalid = Buffer.from([0xff, 0xfe, 0xfd, 0x47, 0x68, 0x6f, 0x73, 0x74, 0x50, 0x4f, 0x53]);
+  withSite({ 'a.png': png, 'assets/b.woff2': woff, 'c.ico': invalid }, (dir) => {
+    const { problems, files } = scanSiteContent(dir);
+    assert.deepEqual(problems, []);
+    assert.equal(files, 3);
+  });
+  // UTF-16 text carries NUL bytes and is a documented limitation, not a pass claimed by the scan.
+  withSite({ 'extra.txt': Buffer.from('GhostPOS merchant dashboard', 'utf16le') }, (dir) => assert.deepEqual(scanSiteContent(dir).problems, []));
+  // A symlink is never followed, whatever its target holds.
+  withSite({}, (dir) => {
+    const target = join(dir, '..', `${dir.split('/').pop()}-target.png`);
+    writeFileSync(target, 'GhostPOS');
+    try {
+      symlinkSync(target, join(dir, 'link.png'));
+      assert.deepEqual(scanSiteContent(dir).problems, []);
+    } finally {
+      rmSync(target, { force: true });
+    }
+  });
 });
 
 test('an empty or wrong directory never reads as a clean site; extensionless and source-map files are scanned', () => {

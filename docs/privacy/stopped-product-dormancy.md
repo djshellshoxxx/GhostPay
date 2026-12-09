@@ -58,11 +58,19 @@ switch. Reviewed allowlist (each entry anchored to its exact text and file, with
 | F04 name | `help.html` | "Aggregate merchant dashboard … Unsupported beta and v1.0" | disclosure: product not available |
 | F09 name | `help.html` | "Point-of-sale terminal and NFC … Unsupported beta and v1.0" | disclosure: product not available |
 | P07 name | `assets/*.js` | "Downloads, backups and device sync may keep a copy." | retention warning about OS/cloud sync, not P07 |
-| F08 name | `assets/index-*.js` | quoted `ghostId.review.*` key names in the security-key list | identifiers, not copy; no message text ships |
+| F08 name | `assets/index-*.js` | the whole `ghostIdOfflineReview:[...]` array of quoted `ghostId.review.*` key names in the security-key list | identifiers, not copy; no message text ships |
 
-Names match in camelCase and minified identifiers (`useGhostId`, `merchantDashboardView`), not only in prose. An empty
-site or one without `index.html` fails. Limitation: a name written with `\u` escapes or split across concatenated strings
-is not detected; module provenance remains the primary proof.
+The F08 entry covers only that array literal (every element a quoted `ghostId.review.<Word>`, nothing else). The same
+key at a `t(...)` call site, as a `"key":"copy"` pair or in any other array is outside it and fails.
+
+Names match in camelCase and minified identifiers (`useGhostId`, `merchantDashboardView`), not only in prose, and in
+their plural or possessive form (`GhostIDs`, `Storefronts`, `off-ramps`, `tip jars`, `merchant dashboards`); `GhostIdentity`
+also matches. Before matching, each file is normalised in memory: HTML numeric references (`Ghost&#73;D`) and `&nbsp;`,
+`&shy;`, `&zwnj;`, `&zwj;` are decoded, zero-width characters and soft hyphens are removed, and the text is NFKC-folded.
+An empty site or one without `index.html` fails. The scan is a pattern match, not a proof. It does not see a name written
+with `\u` or `\x` escapes, split across concatenated strings or HTML tags, written with homoglyphs of another script, or
+stored in UTF-16. A file outside the named text types (an image, a font) is read only when its bytes are valid UTF-8
+text, so a text payload under a binary name is scanned and a real binary is not. Module provenance remains the primary proof.
 
 The F08 identifier entry is the one allowlisted item that is not disclosure copy. Removing the identifiers would
 change the shared translation-safety table in `apps/web/src/i18n/securityKeys.ts`, which is out of scope here.

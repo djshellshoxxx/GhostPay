@@ -215,5 +215,8 @@ if (isMain()) {
     process.exit(1);
   }
   const ids = STOPPED_PRODUCTS.map((p) => p.id).join(', ');
-  console.log(`Release exclusions verified: ${String(modules)} rendered modules${siteDir === undefined ? '' : ` and ${String(files)} site files`} contain no ${ids} module${siteDir === undefined ? '' : `; ${String(textFiles)} emitted text files carry no unreviewed stopped-product name, route or build flag`}.`);
+  const checked = siteDir === undefined
+    ? ' (report only: no site directory given, so no emitted file or text was checked)'
+    : `; ${String(textFiles)} emitted text files carry no unreviewed stopped-product name, route or build flag`;
+  console.log(`Release exclusions verified: ${String(modules)} rendered modules${siteDir === undefined ? '' : ` and ${String(files)} site files`} contain no ${ids} module${checked}.`);
 }

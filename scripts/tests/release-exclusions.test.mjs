@@ -295,6 +295,9 @@ test('CLI exits 0 on a clean report and 1 listing every stopped module', () => {
     const ok = spawnSync(process.execPath, [CLI, clean], { encoding: 'utf8' });
     assert.equal(ok.status, 0, ok.stderr);
     assert.match(ok.stdout, /Release exclusions verified: \d+ rendered modules contain no F01, F02/);
+    // A report-only run says so: it never reads emitted text, so it must not read as a content check.
+    assert.match(ok.stdout, /module \(report only: no site directory given, so no emitted file or text was checked\)\./);
+    assert.doesNotMatch(ok.stdout, /emitted text files carry no unreviewed/);
     const dirty = join(dir, 'dirty.json');
     writeFileSync(dirty, JSON.stringify(report(['src/AppLean.tsx', ...Object.values(STOPPED_SAMPLES).map((s) => s[0])])));
     const bad = spawnSync(process.execPath, [CLI, dirty], { encoding: 'utf8' });
