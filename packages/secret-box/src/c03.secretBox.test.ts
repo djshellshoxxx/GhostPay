@@ -127,4 +127,50 @@ describe('C03 secret-box boundary hardening', () => {
     owned.dispose();
     foreign.dispose();
   });
+
+  it('wipes source secrets even when label or opts validation fails and rejects null options with INVALID_INPUT', () => {
+    const srcBadLabel = Uint8Array.of(9, 8, 7, 6);
+    expect(syncCode(() => SecretBox.copyOf(srcBadLabel, { label: 'bad label!' }))).toBe('INVALID_INPUT');
+    expect(zero(srcBadLabel)).toBe(true);
+
+    const srcKeep = Uint8Array.of(9, 8, 7, 6);
+    expect(syncCode(() => SecretBox.copyOf(srcKeep, { label: 'bad label!', wipeSource: false }))).toBe('INVALID_INPUT');
+    expect(srcKeep).toEqual(Uint8Array.of(9, 8, 7, 6));
+
+    const srcScope = Uint8Array.of(1, 2, 3, 4);
+    const scope = new SecretScope();
+    expect(syncCode(() => scope.box(srcScope, 'bad label!'))).toBe('INVALID_INPUT');
+    expect(zero(srcScope)).toBe(true);
+    scope.close();
+
+    const srcNullOpts = Uint8Array.of(5, 5, 5);
+    expect(syncCode(() => SecretBox.copyOf(srcNullOpts, null as unknown as { label?: string }))).toBe('INVALID_INPUT');
+    expect(zero(srcNullOpts)).toBe(true);
+
+    expect(syncCode(() => SecretBox.random(16, null as unknown as { label?: string }))).toBe('INVALID_INPUT');
+  });
+
+  it('reads returned .then getter exactly once in SecretBox.use and withScope', () => {
+    const makeOneShot = () => {
+      let reads = 0;
+      const obj: Record<string, unknown> = {};
+      Object.defineProperty(obj, 'then', {
+        get() {
+          reads += 1;
+          return reads === 1 ? () => undefined : undefined;
+        },
+      });
+      return { obj, reads: () => reads };
+    };
+
+    const probeA = makeOneShot();
+    const box = SecretBox.copyOf(Uint8Array.of(3, 1, 4), { label: 'once' });
+    expect(syncCode(() => box.use(() => probeA.obj))).toBe('ASYNC_IN_SYNC_USE');
+    expect(probeA.reads()).toBe(1);
+    box.dispose();
+
+    const probeB = makeOneShot();
+    expect(syncCode(() => withScope(() => probeB.obj))).toBe('ASYNC_IN_SYNC_USE');
+    expect(probeB.reads()).toBe(1);
+  });
 });

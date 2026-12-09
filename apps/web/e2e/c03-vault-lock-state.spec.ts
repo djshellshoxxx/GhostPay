@@ -198,7 +198,11 @@ test.describe('C03 encrypted vaults, local state, and session locking', () => {
     expect(blinkResult).toEqual({ clonedKeys: [], channelKeys: [], idbStoredKeys: [] });
 
     for (const url of observedUrls) {
-      const allowed = url.startsWith(origin) || url.startsWith('data:') || url.startsWith('blob:') || url.startsWith('about:');
+      const allowed =
+        url.startsWith('data:') ||
+        url.startsWith('blob:') ||
+        url.startsWith('about:') ||
+        new URL(url).origin === origin;
       expect(allowed, `unexpected request: ${url}`).toBe(true);
     }
   });

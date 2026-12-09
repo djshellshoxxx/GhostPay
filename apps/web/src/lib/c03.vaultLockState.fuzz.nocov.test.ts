@@ -117,14 +117,23 @@ describe('C03 105,000-case seeded vault, secret-box, and session-lock fuzz suite
     const seed = 2026120831;
     const rng = createRng(seed);
     const fragments = ['a', 'Z', '0', ' ', '-', 'ｐ', 'ａ', '\uFDFA', '\u00e9', 'e\u0301', '\u212b', '🔒'];
+    let nfkcOverflowCount = 0;
 
     for (let i = 0; i < 20_000; i++) {
-      const targetLen = i % 20 === 0 ? 1050 + nextInt(rng, 40) : i % 19 === 0 ? 60 + nextInt(rng, 40) : nextInt(rng, 25);
       let raw = '';
-      for (let j = 0; j < targetLen; j++) {
-        raw += fragments[nextInt(rng, fragments.length)]!;
+      if (i % 25 === 0) {
+        const count = 60 + nextInt(rng, 200);
+        raw = '\uFDFA'.repeat(count);
+      } else {
+        const targetLen = i % 20 === 0 ? 1050 + nextInt(rng, 40) : i % 19 === 0 ? 60 + nextInt(rng, 40) : nextInt(rng, 25);
+        for (let j = 0; j < targetLen; j++) {
+          raw += fragments[nextInt(rng, fragments.length)]!;
+        }
       }
       const nfkc = raw.normalize('NFKC');
+      if (raw.length > 0 && raw.length <= MAX_PASSWORD_LENGTH && nfkc.length > MAX_PASSWORD_LENGTH) {
+        nfkcOverflowCount += 1;
+      }
       const expectedUnlockOk = raw.length > 0 && raw.length <= MAX_PASSWORD_LENGTH && nfkc.length > 0 && nfkc.length <= MAX_PASSWORD_LENGTH;
       if (expectedUnlockOk) {
         expect(normalizePasswordForUnlock(raw)).toBe(nfkc);
@@ -151,6 +160,7 @@ describe('C03 105,000-case seeded vault, secret-box, and session-lock fuzz suite
         }
       }
     }
+    expect(nfkcOverflowCount).toBeGreaterThan(0);
   });
 
   it('[seed=2026120832] 20,000 parseHeader & newKeyContext policy/purpose/profileId boundary checks fail closed', async () => {
@@ -282,30 +292,40 @@ describe('C03 105,000-case seeded vault, secret-box, and session-lock fuzz suite
     }
   });
 
-  it('[seed=2026120834] 10,000 IdbTagStore corrupt-revision, open-recovery, and CAS mismatch rounds preserve storage integrity', async () => {
+  it('[seed=2026120834] 10,000 IdbTagStore corrupt-revision, open-recovery, commit, and CAS mismatch rounds preserve storage integrity', async () => {
     const seed = 2026120834;
     const rng = createRng(seed);
     const badRevs: unknown[] = ['bad', -1, Number.NaN, 1.5, Number.MAX_SAFE_INTEGER, null, {}, true];
     const goodRecord = makeRecord(1);
 
-    let mode: 'good' | 'badRev' | 'badRecords' | 'onerror' | 'onblocked' | 'casDrift' = 'good';
+    let mode: 'good' | 'commit' | 'badRev' | 'badRecords' | 'badMeta' | 'onerror' | 'onblocked' | 'casDrift' | 'invalidState' = 'good';
     let revValue: unknown = 0;
     let storedRecords: unknown = [goodRecord];
+    let profileValue: unknown = undefined;
     const requests: { result: IDBDatabase; onerror?: () => void; onblocked?: () => void; onsuccess?: () => void }[] = [];
     let closedHandles = 0;
     let putCalled = 0;
+    let committedMetaRevs = 0;
     let aborted = 0;
+    let injectInvalidState = false;
 
     const makeDb = (): IDBDatabase =>
       ({
-        onversionchange: undefined,
-        onclose: undefined,
+        onversionchange: undefined as (() => void) | undefined,
+        onclose: undefined as (() => void) | undefined,
         close: () => {
           closedHandles += 1;
         },
         transaction: () => {
+          if (injectInvalidState) {
+            injectInvalidState = false;
+            const err = new Error('The database connection is closing.');
+            err.name = 'InvalidStateError';
+            throw err;
+          }
+          let txAborted = false;
           const metaReq = { result: revValue };
-          const profileReq = { result: undefined };
+          const profileReq = { result: profileValue };
           const recordsReq = { result: storedRecords, onsuccess: undefined as (() => void) | undefined };
           const lastMetaReq = { onsuccess: undefined as (() => void) | undefined };
           const tx = {
@@ -313,6 +333,7 @@ describe('C03 105,000-case seeded vault, secret-box, and session-lock fuzz suite
             onabort: undefined as (() => void) | undefined,
             onerror: undefined as (() => void) | undefined,
             abort: () => {
+              txAborted = true;
               aborted += 1;
               queueMicrotask(() => {
                 tx.onabort?.();
@@ -323,9 +344,10 @@ describe('C03 105,000-case seeded vault, secret-box, and session-lock fuzz suite
                 return {
                   get: (key: string) => (key === 'revision' ? metaReq : profileReq),
                   put: () => {
+                    committedMetaRevs += 1;
                     queueMicrotask(() => {
                       lastMetaReq.onsuccess?.();
-                      tx.oncomplete?.();
+                      if (!txAborted) tx.oncomplete?.();
                     });
                     return lastMetaReq;
                   },
@@ -336,7 +358,7 @@ describe('C03 105,000-case seeded vault, secret-box, and session-lock fuzz suite
                 getAll: () => {
                   queueMicrotask(() => {
                     if (recordsReq.onsuccess) recordsReq.onsuccess();
-                    else tx.oncomplete?.();
+                    else if (!txAborted) tx.oncomplete?.();
                   });
                   return recordsReq;
                 },
@@ -373,38 +395,68 @@ describe('C03 105,000-case seeded vault, secret-box, and session-lock fuzz suite
 
     const store = new IdbTagStore();
     for (let i = 0; i < 10_000; i++) {
-      const step = i % 5;
+      const step = i % 7;
       if (step === 0) {
         mode = 'good';
         revValue = nextInt(rng, 1000);
         storedRecords = [goodRecord];
+        profileValue = undefined;
         const snap = await store.getSnapshot();
         expect(snap.revision).toBe(revValue);
       } else if (step === 1) {
+        mode = 'commit';
+        revValue = nextInt(rng, 1000);
+        storedRecords = [goodRecord];
+        profileValue = { salt: 'aa'.repeat(16), check: { iv: '01'.repeat(12), ciphertext: 'bb'.repeat(16) } };
+        const putsBefore = putCalled;
+        const revsBefore = committedMetaRevs;
+        await expect(store.applyBatch({ puts: [makeRecord(2)], deleteIds: [] })).resolves.toBeUndefined();
+        expect(putCalled).toBe(putsBefore + 1);
+        expect(committedMetaRevs).toBe(revsBefore + 1);
+      } else if (step === 2) {
         mode = 'badRev';
         revValue = badRevs[nextInt(rng, badRevs.length)];
         storedRecords = [goodRecord];
+        profileValue = undefined;
         const putsBefore = putCalled;
         const abortsBefore = aborted;
         await expect(store.applyBatch({ puts: [makeRecord(2)], deleteIds: [] })).rejects.toThrow(/Corrupt IndexedDB revision/);
         expect(aborted).toBe(abortsBefore + 1);
         expect(putCalled).toBe(putsBefore);
-      } else if (step === 2) {
-        mode = 'badRecords';
-        revValue = 2;
-        storedRecords = { broken: i };
-        await expect(store.getSnapshot()).rejects.toThrow(/Corrupt IndexedDB records/);
       } else if (step === 3) {
-        // Force reopen by simulating unexpected browser close before testing blocked/onerror handle cleanup.
+        mode = rng() < 0.5 ? 'badRecords' : 'badMeta';
+        revValue = 2;
+        if (mode === 'badRecords') {
+          storedRecords = i % 2 === 0 ? { broken: i } : [{ recordId: 123 }];
+          profileValue = undefined;
+          await expect(store.getSnapshot()).rejects.toThrow(/Corrupt IndexedDB records/);
+        } else {
+          storedRecords = [goodRecord];
+          profileValue = { salt: 42 };
+          await expect(store.getSnapshot()).rejects.toThrow(/Corrupt IndexedDB profile metadata/);
+        }
+      } else if (step === 4) {
         requests[requests.length - 1]?.result.onclose?.(new Event('close'));
         mode = rng() < 0.5 ? 'onerror' : 'onblocked';
         const closesBefore = closedHandles;
         await expect(store.getSnapshot()).rejects.toThrow();
         expect(closedHandles).toBeGreaterThan(closesBefore);
+      } else if (step === 5) {
+        mode = 'invalidState';
+        revValue = 5;
+        storedRecords = [goodRecord];
+        profileValue = undefined;
+        injectInvalidState = true;
+        const closesBefore = closedHandles;
+        const snap = await store.getSnapshot();
+        expect(snap.revision).toBe(5);
+        expect(closedHandles).toBeGreaterThan(closesBefore);
+        requests[requests.length - 1]?.result.onversionchange?.(new Event('versionchange') as IDBVersionChangeEvent);
       } else {
         mode = 'casDrift';
         revValue = 10;
         storedRecords = [goodRecord];
+        profileValue = undefined;
         const expected = { records: [goodRecord], revision: 9 };
         await expect(store.applyBatch({ puts: [makeRecord(3)], deleteIds: [] }, expected)).rejects.toThrow(/tagsChanged|Preview/i);
       }
@@ -418,7 +470,10 @@ describe('C03 105,000-case seeded vault, secret-box, and session-lock fuzz suite
     const unsubscribedDuringRun = new Set<number>();
     let calledWhileUnsubscribed = 0;
     let reentrantDepthExceeded = false;
+    let maxObservedDepth = 0;
     let currentDepth = 0;
+    let reentryDepthMask = 0;
+    let extraBranches = 0;
 
     for (let i = 0; i < 10_000; i++) {
       const op = nextInt(rng, 4);
@@ -426,11 +481,19 @@ describe('C03 105,000-case seeded vault, secret-box, and session-lock fuzz suite
         const id = i;
         const off = subscribeAppLock((reason) => {
           currentDepth += 1;
+          if (currentDepth > maxObservedDepth) maxObservedDepth = currentDepth;
           try {
             if (currentDepth > 8) reentrantDepthExceeded = true;
             if (unsubscribedDuringRun.has(id)) calledWhileUnsubscribed += 1;
             if (id % 3 === 0) throw new Error('observer fault');
-            if (id % 5 === 0 && currentDepth < 4) notifyAppLock(reason);
+            const depthBit = 1 << currentDepth;
+            if (currentDepth < 12 && (reentryDepthMask & depthBit) === 0) {
+              reentryDepthMask |= depthBit;
+              notifyAppLock(reason);
+            } else if (currentDepth <= 2 && extraBranches < 2 && id % 5 === 0) {
+              extraBranches += 1;
+              notifyAppLock(reason);
+            }
             if (id % 7 === 0) {
               for (const [targetId, targetOff] of active) {
                 if (targetId !== id) {
@@ -453,6 +516,8 @@ describe('C03 105,000-case seeded vault, secret-box, and session-lock fuzz suite
         active.delete(firstKey);
       } else if (op === 2) {
         const reason: AppLockReason = rng() < 0.5 ? 'idle' : 'manual';
+        reentryDepthMask = 0;
+        extraBranches = 0;
         expect(() => notifyAppLock(reason)).not.toThrow();
       } else {
         expect(() => subscribeAppLock(123 as unknown as (r: AppLockReason) => void)).toThrow(TypeError);
@@ -463,5 +528,6 @@ describe('C03 105,000-case seeded vault, secret-box, and session-lock fuzz suite
     for (const off of active.values()) off();
     expect(calledWhileUnsubscribed).toBe(0);
     expect(reentrantDepthExceeded).toBe(false);
+    expect(maxObservedDepth).toBe(8);
   });
 });

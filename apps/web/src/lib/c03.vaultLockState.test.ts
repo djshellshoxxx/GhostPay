@@ -5,79 +5,102 @@ import { IdbTagStore } from './idbStore';
 interface FakeTxOptions {
   revisionResult?: unknown;
   recordsResult?: unknown;
+  profileResult?: unknown;
+  transactionErrors?: Error[];
+  throwOnAbort?: boolean;
 }
 
-function makeFakeIdb({ revisionResult = 0, recordsResult = [] }: FakeTxOptions): {
+function makeFakeIdb({
+  revisionResult = 0,
+  recordsResult = [],
+  profileResult = undefined,
+  transactionErrors = [],
+  throwOnAbort = false,
+}: FakeTxOptions): {
   readonly requests: { result: IDBDatabase; onerror?: () => void; onsuccess?: () => void }[];
   readonly open: ReturnType<typeof vi.fn>;
   readonly putCalls: unknown[];
   readonly metaPutCalls: unknown[];
   readonly abortCalls: number[];
+  readonly closeCalls: number[];
 } {
   const requests: { result: IDBDatabase; onerror?: () => void; onsuccess?: () => void }[] = [];
   const putCalls: unknown[] = [];
   const metaPutCalls: unknown[] = [];
   const abortCalls: number[] = [];
+  const closeCalls: number[] = [];
+  let txErrIndex = 0;
 
-  const db = {
-    close: vi.fn(),
-    transaction: () => {
-      const metaReq = { result: revisionResult };
-      const profileReq = { result: undefined };
-      const recordsReq = { result: recordsResult, onsuccess: undefined as (() => void) | undefined };
-      const lastMetaReq = { onsuccess: undefined as (() => void) | undefined };
-      const tx = {
-        oncomplete: undefined as (() => void) | undefined,
-        onabort: undefined as (() => void) | undefined,
-        onerror: undefined as (() => void) | undefined,
-        abort: () => {
-          abortCalls.push(1);
-          queueMicrotask(() => {
-            tx.onabort?.();
-          });
-        },
-        objectStore: (name: string) => {
-          if (name === 'meta') {
+  const makeDb = (): IDBDatabase =>
+    ({
+      onversionchange: undefined as (() => void) | undefined,
+      onclose: undefined as (() => void) | undefined,
+      close: () => {
+        closeCalls.push(1);
+      },
+      transaction: () => {
+        const injected = transactionErrors[txErrIndex];
+        txErrIndex += 1;
+        if (injected !== undefined) throw injected;
+        let aborted = false;
+        const metaReq = { result: revisionResult };
+        const profileReq = { result: profileResult };
+        const recordsReq = { result: recordsResult, onsuccess: undefined as (() => void) | undefined };
+        const lastMetaReq = { onsuccess: undefined as (() => void) | undefined };
+        const tx = {
+          oncomplete: undefined as (() => void) | undefined,
+          onabort: undefined as (() => void) | undefined,
+          onerror: undefined as (() => void) | undefined,
+          abort: () => {
+            aborted = true;
+            abortCalls.push(1);
+            queueMicrotask(() => {
+              tx.onabort?.();
+            });
+            if (throwOnAbort) throw new Error('tx already finished');
+          },
+          objectStore: (name: string) => {
+            if (name === 'meta') {
+              return {
+                get: (key: string) => (key === 'revision' ? metaReq : profileReq),
+                put: (val: unknown, key: string) => {
+                  metaPutCalls.push({ key, val });
+                  queueMicrotask(() => {
+                    lastMetaReq.onsuccess?.();
+                    if (!aborted) tx.oncomplete?.();
+                  });
+                  return lastMetaReq;
+                },
+                delete: vi.fn(),
+              };
+            }
             return {
-              get: (key: string) => (key === 'revision' ? metaReq : profileReq),
-              put: (val: unknown, key: string) => {
-                metaPutCalls.push({ key, val });
+              getAll: () => {
                 queueMicrotask(() => {
-                  lastMetaReq.onsuccess?.();
-                  tx.oncomplete?.();
+                  if (recordsReq.onsuccess) recordsReq.onsuccess();
+                  else if (!aborted) tx.oncomplete?.();
                 });
-                return lastMetaReq;
+                return recordsReq;
+              },
+              put: (val: unknown) => {
+                putCalls.push(val);
               },
               delete: vi.fn(),
+              clear: vi.fn(),
             };
-          }
-          return {
-            getAll: () => {
-              queueMicrotask(() => {
-                if (recordsReq.onsuccess) recordsReq.onsuccess();
-                else tx.oncomplete?.();
-              });
-              return recordsReq;
-            },
-            put: (val: unknown) => {
-              putCalls.push(val);
-            },
-            delete: vi.fn(),
-            clear: vi.fn(),
-          };
-        },
-      };
-      return tx;
-    },
-  } as unknown as IDBDatabase;
+          },
+        };
+        return tx;
+      },
+    }) as unknown as IDBDatabase;
 
   const open = vi.fn(() => {
-    const req = { result: db };
+    const req = { result: makeDb() };
     requests.push(req);
     return req;
   });
   vi.stubGlobal('indexedDB', { open });
-  return { requests, open, putCalls, metaPutCalls, abortCalls };
+  return { requests, open, putCalls, metaPutCalls, abortCalls, closeCalls };
 }
 
 afterEach(() => {
@@ -152,6 +175,83 @@ describe('C03 IdbTagStore revision, record shape, and handle-close hardening', (
     const store = new IdbTagStore();
     await expect(store.getSnapshot()).rejects.toThrow('IndexedDB unavailable');
   });
+
+  it('retries once when transaction() fails with InvalidStateError on a closed connection', async () => {
+    const invalidState = new Error('The database connection is closing.');
+    invalidState.name = 'InvalidStateError';
+    const { requests, open, closeCalls } = makeFakeIdb({ transactionErrors: [invalidState] });
+    const store = new IdbTagStore();
+
+    const snapPromise = store.getSnapshot();
+    await Promise.resolve();
+    requests[0]!.onsuccess?.();
+    // After first attempt throws InvalidStateError, retry reopens asynchronously on microtask.
+    for (let i = 0; i < 6 && open.mock.calls.length < 2; i += 1) await Promise.resolve();
+    expect(open).toHaveBeenCalledTimes(2);
+    expect(closeCalls.length).toBeGreaterThanOrEqual(1);
+    requests[1]!.onsuccess?.();
+    await expect(snapPromise).resolves.toEqual({ records: [], revision: 0 });
+  });
+
+  it('invalidates cached connection on versionchange and absorbs tx.abort() throw inside last.onsuccess guard', async () => {
+    const { requests, open, abortCalls } = makeFakeIdb({ throwOnAbort: true });
+    const store = new IdbTagStore();
+
+    const first = store.getSnapshot();
+    requests[0]!.onsuccess?.();
+    await expect(first).resolves.toEqual({ records: [], revision: 0 });
+
+    requests[0]!.result.onversionchange?.(new Event('versionchange') as IDBVersionChangeEvent);
+
+    let guardCalls = 0;
+    const guard = (): void => {
+      guardCalls += 1;
+      // Throw on the 4th check (inside last.onsuccess after put) while earlier checks pass.
+      if (guardCalls >= 4) throw new Error('locked during commit');
+    };
+    const batch = store.applyBatch({ puts: [], deleteIds: [] }, undefined, guard);
+    for (let i = 0; i < 6 && open.mock.calls.length < 2; i += 1) await Promise.resolve();
+    requests[1]!.onsuccess?.();
+    await expect(batch).rejects.toThrow('locked during commit');
+    expect(abortCalls).toHaveLength(1);
+  });
+
+  it.each([null, 'bad', { salt: 123 }, { salt: 'aa', check: null }, { salt: 'aa', check: { iv: '01', ciphertext: '02' }, keyVersion: 0 }])(
+    'getSnapshot and applyBatch reject corrupt ProfileMeta %j',
+    async (corruptProfile) => {
+      const snapMock = makeFakeIdb({ profileResult: corruptProfile });
+      const snapStore = new IdbTagStore();
+      const snapPending = snapStore.getSnapshot();
+      snapMock.requests[0]!.onsuccess?.();
+      await expect(snapPending).rejects.toThrow(/Corrupt IndexedDB profile metadata/);
+
+      const batchMock = makeFakeIdb({ profileResult: corruptProfile });
+      const batchStore = new IdbTagStore();
+      const batchPending = batchStore.applyBatch({ puts: [], deleteIds: [] });
+      batchMock.requests[0]!.onsuccess?.();
+      await expect(batchPending).rejects.toThrow(/Corrupt IndexedDB profile metadata/);
+      expect(batchMock.abortCalls).toHaveLength(1);
+      expect(batchMock.putCalls).toHaveLength(0);
+    },
+  );
+
+  it.each([[null], [123], [{ recordId: 123 }], [{ recordId: '' }]])(
+    'getSnapshot and applyBatch reject corrupt record element %j',
+    async (...badElements) => {
+      const snapMock = makeFakeIdb({ recordsResult: badElements });
+      const snapStore = new IdbTagStore();
+      const snapPending = snapStore.getSnapshot();
+      snapMock.requests[0]!.onsuccess?.();
+      await expect(snapPending).rejects.toThrow(/Corrupt IndexedDB records/);
+
+      const batchMock = makeFakeIdb({ recordsResult: badElements });
+      const batchStore = new IdbTagStore();
+      const batchPending = batchStore.applyBatch({ puts: [], deleteIds: [] });
+      batchMock.requests[0]!.onsuccess?.();
+      await expect(batchPending).rejects.toThrow(/Corrupt IndexedDB records/);
+      expect(batchMock.abortCalls).toHaveLength(1);
+    },
+  );
 });
 
 describe('C03 appLock broadcast validation and re-entrancy bounds', () => {

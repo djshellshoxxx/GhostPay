@@ -49,7 +49,7 @@ export function rejectIfThenable(v: unknown, message: string): void {
     // The async body already started and may still reject; swallow that rejection so only
     // ASYNC_IN_SYNC_USE is observed (audit L-4).
     try {
-      (v as PromiseLike<unknown>).then(undefined, noop);
+      Reflect.apply(thenProp as (...args: unknown[]) => unknown, v, [undefined, noop]);
     } catch {
       /* a throwing `then` is ignored; we are about to throw anyway */
     }
@@ -115,11 +115,19 @@ export class SecretBox {
     if (!(source instanceof Uint8Array) || source.length === 0) {
       throw new SecretBoxError('INVALID_INPUT', 'source must be a non-empty Uint8Array');
     }
-    const label = SecretBox.checkLabel(opts.label);
-    const copy = new Uint8Array(source.length);
-    copy.set(source);
-    if (opts.wipeSource !== false) wipe(source);
-    return new SecretBox(copy, label);
+    if (typeof opts !== 'object' || opts === null) {
+      wipe(source);
+      throw new SecretBoxError('INVALID_INPUT', 'options must be an object');
+    }
+    const shouldWipe = opts.wipeSource !== false;
+    try {
+      const label = SecretBox.checkLabel(opts.label);
+      const copy = new Uint8Array(source.length);
+      copy.set(source);
+      return new SecretBox(copy, label);
+    } finally {
+      if (shouldWipe) wipe(source);
+    }
   }
 
   /**
@@ -133,6 +141,9 @@ export class SecretBox {
   public static random(length: number, opts: { readonly label?: string; readonly rng?: RandomSource } = {}): SecretBox {
     if (!Number.isInteger(length) || length < 1 || length > MAX_RANDOM) {
       throw new SecretBoxError('INVALID_INPUT', 'length must be an integer in 1..65536');
+    }
+    if (typeof opts !== 'object' || opts === null) {
+      throw new SecretBoxError('INVALID_INPUT', 'options must be an object');
     }
     const label = SecretBox.checkLabel(opts.label);
     const bytes = new Uint8Array(length);

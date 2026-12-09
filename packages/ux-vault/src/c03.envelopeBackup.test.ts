@@ -2,11 +2,15 @@ import { describe, expect, it } from 'vitest';
 import { backupFromText, backupToText, createBackup } from './backup.js';
 import {
   type CryptoDeps,
+  type KdfPolicy,
+  type KeyContext,
   MAX_BLOB_BYTES,
   MAX_ITERATIONS,
   MAX_PASSWORD_LENGTH,
   MIN_BLOB_BYTES,
+  checkPolicy,
   defaultCryptoDeps,
+  deriveKey,
   newKeyContext,
   normalizeNewPassword,
   normalizePasswordForUnlock,
@@ -134,5 +138,30 @@ describe('C03 envelope and backup hardening', () => {
     const blob = await createBackup(d, emptyBook, ID, PASS, 1_700_000_000_000);
     const text = backupToText(blob);
     expect(backupFromText(`  ${text}  `)).toEqual(blob);
+  });
+
+  it('open, newKeyContext, deriveKey, seal, and checkPolicy enforce caller guards and NFKC password normalization', async () => {
+    const d = deps();
+    const compatPass = 'ｐａｓｓｗｏｒｄ１２３';
+    const ctxCompat = await newKeyContext(d, compatPass, ID, 'profile');
+    const blob = await seal(d, ctxCompat, new Uint8Array([42]));
+
+    // Direct open() must NFKC-normalize and reject bad password shapes with INVALID_INPUT without running PBKDF2.
+    const opened = await open(d, blob, compatPass, 'profile');
+    expect([...opened.plaintext]).toEqual([42]);
+    expect(await asyncVaultCode(() => open(d, blob, '', 'profile'))).toBe('INVALID_INPUT');
+    expect(await asyncVaultCode(() => open(d, blob, 123 as unknown as string, 'profile'))).toBe('INVALID_INPUT');
+    expect(await asyncVaultCode(() => open(d, blob, '\uFDFA'.repeat(100), 'profile'))).toBe('INVALID_INPUT');
+
+    // newKeyContext and deriveKey enforce password bounds too.
+    expect(await asyncVaultCode(() => newKeyContext(d, '', ID, 'profile'))).toBe('INVALID_INPUT');
+    expect(await asyncVaultCode(() => deriveKey(d, 123 as unknown as string, new Uint8Array(16), 1000))).toBe('INVALID_INPUT');
+
+    // seal rejects ctx whose iterations violate deps.kdf policy, and null inputs yield INVALID_INPUT instead of TypeError.
+    const lowCtx = await newKeyContext({ ...d, kdf: { iterations: 100, minIterations: 100 } }, PASS, ID, 'profile');
+    expect(await asyncVaultCode(() => seal(d, lowCtx, new Uint8Array([1])))).toBe('INVALID_INPUT');
+    expect(await asyncVaultCode(() => seal(null as unknown as CryptoDeps, lowCtx, new Uint8Array([1])))).toBe('INVALID_INPUT');
+    expect(await asyncVaultCode(() => seal(d, null as unknown as KeyContext, new Uint8Array([1])))).toBe('INVALID_INPUT');
+    expect(syncVaultCode(() => checkPolicy(null as unknown as KdfPolicy))).toBe('INVALID_INPUT');
   });
 });

@@ -7,12 +7,53 @@ const RECORDS = 'records';
 const META = 'meta';
 const MAX_RECORDS = 100_000;
 
+function isClosedConnection(error: unknown): boolean {
+  return error instanceof Error && error.name === 'InvalidStateError';
+}
+
 function parseRevision(value: unknown): number {
   if (value === undefined) return 0;
   if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0 || value >= Number.MAX_SAFE_INTEGER) {
     throw new Error('Corrupt IndexedDB revision');
   }
   return value;
+}
+
+function parseProfileMeta(value: unknown): ProfileMeta | undefined {
+  if (value === undefined) return undefined;
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    throw new Error('Corrupt IndexedDB profile metadata');
+  }
+  const o = value as Record<string, unknown>;
+  const check = o['check'];
+  if (typeof o['salt'] !== 'string' || typeof check !== 'object' || check === null || Array.isArray(check)) {
+    throw new Error('Corrupt IndexedDB profile metadata');
+  }
+  const checkRec = check as Record<string, unknown>;
+  if (typeof checkRec['iv'] !== 'string' || typeof checkRec['ciphertext'] !== 'string') {
+    throw new Error('Corrupt IndexedDB profile metadata');
+  }
+  if (
+    o['keyVersion'] !== undefined &&
+    (typeof o['keyVersion'] !== 'number' || !Number.isSafeInteger(o['keyVersion']) || o['keyVersion'] < 1)
+  ) {
+    throw new Error('Corrupt IndexedDB profile metadata');
+  }
+  return value as ProfileMeta;
+}
+
+function parseStoredRecords(value: unknown): EncryptedTagRecord[] {
+  if (!Array.isArray(value)) throw new Error('Corrupt IndexedDB records');
+  for (const entry of value) {
+    if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) {
+      throw new Error('Corrupt IndexedDB records');
+    }
+    const recordId = (entry as Record<string, unknown>)['recordId'];
+    if (typeof recordId !== 'string' || recordId.length === 0) {
+      throw new Error('Corrupt IndexedDB records');
+    }
+  }
+  return value as EncryptedTagRecord[];
 }
 
 /** Native IndexedDB adapter. Every writer advances a persistent revision in the profile+records transaction. */
@@ -40,6 +81,7 @@ export class IdbTagStore implements TagStore {
       };
       open.onblocked = (): void => {
         settled = true;
+        if (this.dbPromise === pending) this.dbPromise = undefined;
         reject(new UserFacingError({ key: 'error.idbStore.closeOlderGhostPayTabsBeforeOpeningTheTagVaultExisting' }));
       };
       open.onsuccess = (): void => {
@@ -58,6 +100,7 @@ export class IdbTagStore implements TagStore {
       };
       open.onerror = (): void => {
         settled = true;
+        if (this.dbPromise === pending) this.dbPromise = undefined;
         reject(new Error('IndexedDB unavailable'));
       };
     });
@@ -68,27 +111,43 @@ export class IdbTagStore implements TagStore {
     return pending;
   }
 
-  public async getSnapshot(): Promise<TagStoreSnapshot> {
-    const db = await this.db();
-    return new Promise<TagStoreSnapshot>((resolve, reject) => {
+  /**
+   * Runs `operate` on the cached handle, dropping and retrying once if `transaction()` throws
+   * `InvalidStateError` for a connection that closed before `onclose` fired.
+   */
+  private async withDb<T>(operate: (db: IDBDatabase) => Promise<T>): Promise<T> {
+    const pending = this.db();
+    const db = await pending;
+    try {
+      return await operate(db);
+    } catch (error) {
+      if (!isClosedConnection(error)) throw error;
+      if (this.dbPromise === pending) this.dbPromise = undefined;
+      try { db.close(); } catch { /* already closed */ }
+      return operate(await this.db());
+    }
+  }
+
+  public getSnapshot(): Promise<TagStoreSnapshot> {
+    return this.withDb((db) => new Promise<TagStoreSnapshot>((resolve, reject) => {
       const tx = db.transaction([RECORDS, META], 'readonly');
       const meta = tx.objectStore(META).get('profile');
       const revision = tx.objectStore(META).get('revision');
       const records = tx.objectStore(RECORDS).getAll(undefined, MAX_RECORDS + 1);
       tx.oncomplete = (): void => {
         try {
-          if (!Array.isArray(records.result)) { reject(new Error('Corrupt IndexedDB records')); return; }
+          const storedRecords = parseStoredRecords(records.result);
           const rev = parseRevision(revision.result);
-          const profile = meta.result as ProfileMeta | undefined;
-          if (records.result.length > MAX_RECORDS) { reject(new UserFacingError({ key: 'error.idbStore.tooManyStoredTagsToOpenSafelyExistingTagsHave' })); return; }
-          resolve({ ...(profile === undefined ? {} : { meta: profile }), records: records.result as EncryptedTagRecord[], revision: rev });
+          const profile = parseProfileMeta(meta.result);
+          if (storedRecords.length > MAX_RECORDS) { reject(new UserFacingError({ key: 'error.idbStore.tooManyStoredTagsToOpenSafelyExistingTagsHave' })); return; }
+          resolve({ ...(profile === undefined ? {} : { meta: profile }), records: storedRecords, revision: rev });
         } catch (error) {
           reject(error instanceof Error ? error : new Error('IndexedDB snapshot failed'));
         }
       };
       tx.onabort = (): void => { reject(new Error('IndexedDB snapshot aborted')); };
       tx.onerror = (): void => { reject(new Error('IndexedDB snapshot failed')); };
-    });
+    }));
   }
 
   public async getMeta(): Promise<ProfileMeta | undefined> { return (await this.getSnapshot()).meta; }
@@ -104,43 +163,50 @@ export class IdbTagStore implements TagStore {
   /** CAS and lifetime guards run in request callbacks, without crypto awaits keeping a transaction alive. */
   public async applyBatch(b: TagBatch, expected?: TagStoreSnapshot, guard?: () => void): Promise<void> {
     guard?.();
-    const db = await this.db();
-    guard?.();
-    await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction([RECORDS, META], 'readwrite');
-      let failure: Error | undefined;
-      const checked = (action: () => void): void => {
-        try { guard?.(); action(); } catch (error) { failure = error instanceof Error ? error : new Error('IndexedDB batch guard failed'); tx.abort(); }
-      };
-      tx.oncomplete = (): void => { resolve(); };
-      tx.onerror = (): void => { reject(failure ?? new Error('IndexedDB batch failed')); };
-      tx.onabort = (): void => { reject(failure ?? new Error('IndexedDB batch aborted')); };
-      const meta = tx.objectStore(META);
-      const request = meta.get('revision');
-      const profile = meta.get('profile');
-      const currentRecords = tx.objectStore(RECORDS).getAll(undefined, MAX_RECORDS + 1);
-      currentRecords.onsuccess = (): void => {
-        checked(() => {
-          if (!Array.isArray(currentRecords.result)) throw new Error('Corrupt IndexedDB records');
-          const revision = parseRevision(request.result);
-          if (b.clear !== true && currentRecords.result.length > MAX_RECORDS) throw new UserFacingError({ key: 'error.idbStore.tooManyStoredTagsToModifySafelyExistingTagsHave' });
-          const currentMeta = profile.result as ProfileMeta | undefined;
-          const current = { ...(currentMeta === undefined ? {} : { meta: currentMeta }), records: currentRecords.result as EncryptedTagRecord[], revision };
-          if (expected !== undefined && !tagSnapshotsEqual(expected, current)) throw new UserFacingError({ key: 'error.idbStore.tagsChangedSinceThePreviewOrOperationBeganPreviewThe' });
-          const nextIds = new Set(b.clear === true ? [] : current.records.map((r) => r.recordId));
-          for (const id of b.deleteIds) nextIds.delete(id);
-          for (const r of b.puts) nextIds.add(r.recordId);
-          if (nextIds.size > MAX_RECORDS) throw new UserFacingError({ key: 'error.idbStore.tooManyTagsToStoreSafelyExistingTagsHaveBeen' });
-          const records = tx.objectStore(RECORDS);
-          if (b.clear === true) { records.clear(); meta.delete('profile'); }
-          for (const id of b.deleteIds) records.delete(id);
-          for (const r of b.puts) records.put(r);
-          if (b.meta !== undefined) meta.put(b.meta, 'profile');
-          // Wipe retains this tombstone so old snapshots can never match a new empty profile.
-          const last = meta.put(revision + 1, 'revision');
-          last.onsuccess = (): void => { checked(() => {}); };
-        });
-      };
+    await this.withDb((db) => {
+      guard?.();
+      return new Promise<void>((resolve, reject) => {
+        const tx = db.transaction([RECORDS, META], 'readwrite');
+        let failure: Error | undefined;
+        const checked = (action: () => void): void => {
+          try {
+            guard?.();
+            action();
+          } catch (error) {
+            failure = error instanceof Error ? error : new Error('IndexedDB batch guard failed');
+            try { tx.abort(); } catch { /* already finished or aborted */ }
+          }
+        };
+        tx.oncomplete = (): void => { resolve(); };
+        tx.onerror = (): void => { reject(failure ?? new Error('IndexedDB batch failed')); };
+        tx.onabort = (): void => { reject(failure ?? new Error('IndexedDB batch aborted')); };
+        const meta = tx.objectStore(META);
+        const request = meta.get('revision');
+        const profile = meta.get('profile');
+        const currentRecords = tx.objectStore(RECORDS).getAll(undefined, MAX_RECORDS + 1);
+        currentRecords.onsuccess = (): void => {
+          checked(() => {
+            const storedRecords = parseStoredRecords(currentRecords.result);
+            const revision = parseRevision(request.result);
+            if (b.clear !== true && storedRecords.length > MAX_RECORDS) throw new UserFacingError({ key: 'error.idbStore.tooManyStoredTagsToModifySafelyExistingTagsHave' });
+            const currentMeta = parseProfileMeta(profile.result);
+            const current = { ...(currentMeta === undefined ? {} : { meta: currentMeta }), records: storedRecords, revision };
+            if (expected !== undefined && !tagSnapshotsEqual(expected, current)) throw new UserFacingError({ key: 'error.idbStore.tagsChangedSinceThePreviewOrOperationBeganPreviewThe' });
+            const nextIds = new Set(b.clear === true ? [] : current.records.map((r) => r.recordId));
+            for (const id of b.deleteIds) nextIds.delete(id);
+            for (const r of b.puts) nextIds.add(r.recordId);
+            if (nextIds.size > MAX_RECORDS) throw new UserFacingError({ key: 'error.idbStore.tooManyTagsToStoreSafelyExistingTagsHaveBeen' });
+            const records = tx.objectStore(RECORDS);
+            if (b.clear === true) { records.clear(); meta.delete('profile'); }
+            for (const id of b.deleteIds) records.delete(id);
+            for (const r of b.puts) records.put(r);
+            if (b.meta !== undefined) meta.put(b.meta, 'profile');
+            // Wipe retains this tombstone so old snapshots can never match a new empty profile.
+            const last = meta.put(revision + 1, 'revision');
+            last.onsuccess = (): void => { checked(() => {}); };
+          });
+        };
+      });
     });
   }
 }
