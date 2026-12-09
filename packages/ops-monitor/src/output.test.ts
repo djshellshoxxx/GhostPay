@@ -172,8 +172,11 @@ describe('privacy: subjects are configured addresses or URLs only', () => {
   });
 
   it('rejects IPv4-compat, SIIT, and reserved IPv6 CIDRs in isPublicIp and redacts password-only credentials in sanitizeMonitorText', async () => {
-    const { isPublicIp, sanitizeMonitorText, validateFetchUrl } = await import('./url.js');
+    const { isPublicIp, sanitizeMonitorText, validateFetchUrl, validatePublicHttpsUrl } = await import('./url.js');
     for (const badIp of [
+      '127.0.0.1',
+      '10.0.0.1',
+      '169.254.169.254',
       '::7f00:1',
       '::127.0.0.1',
       '::169.254.169.254',
@@ -187,7 +190,10 @@ describe('privacy: subjects are configured addresses or URLs only', () => {
     ]) {
       expect(isPublicIp(badIp), badIp).toBe(false);
     }
+    expect(isPublicIp('1.1.1.1')).toBe(true);
+    expect(isPublicIp('8.8.8.8')).toBe(true);
     expect(isPublicIp('2606:4700:4700::1111')).toBe(true);
+    expect(validatePublicHttpsUrl('https://1.1.1.1/hook', 'webhook').hostname).toBe('1.1.1.1');
     expect(() => validateFetchUrl('http://localhost../metrics', 'm')).toThrow();
     expect(() => validateFetchUrl('https://metadata.google.internal../metrics', 'm')).toThrow();
 

@@ -90,6 +90,9 @@ describe('parseOpsConfig', () => {
       base({ relayer: { chainId: 84532, address: ADDR, balanceFloorWei: '1', maxNonceGap: 1, dailyUnreimbursedCapWei: '1', metricsTokenEnv: 'TOK' } }),
     ];
     for (const raw of moreBad) expect(() => parseOpsConfig(raw)).toThrow(MonitorError);
+    expect(
+      parseOpsConfig(base({ release: { mirrors: ['https://1.1.1.1'], sha256sumsFile: '/s', files: ['a'] } })).release?.mirrors,
+    ).toEqual(['https://1.1.1.1']);
   });
 });
 

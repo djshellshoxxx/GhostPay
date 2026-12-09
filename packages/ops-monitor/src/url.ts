@@ -23,7 +23,6 @@ for (const [network, bits] of [
 }
 for (const [network, bits] of [
   ['::', 96],
-  ['::ffff:0:0', 96],
   ['::ffff:0:0:0', 96],
   ['64:ff9b::', 96],
   ['64:ff9b:1::', 48],
@@ -42,6 +41,9 @@ for (const [network, bits] of [
 ] as const) {
   DENIED.addSubnet(network, bits, 'ipv6');
 }
+// Node's BlockList maps IPv4 checks against ::ffff:0:0/96; isolate it to IPv6 checks only.
+const DENIED_V6_MAPPED = new BlockList();
+DENIED_V6_MAPPED.addSubnet('::ffff:0:0', 96, 'ipv6');
 
 const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
 const INTERNAL_SUFFIXES = ['.localhost', '.local', '.internal', '.lan', '.home.arpa', '.intranet', '.corp', '.private', '.localdomain'];
@@ -63,7 +65,9 @@ export function isPublicIp(raw: string): boolean {
   const zone = ip.indexOf('%');
   if (zone >= 0) ip = ip.slice(0, zone);
   const fam = isIP(ip);
-  return fam !== 0 && !DENIED.check(ip, fam === 4 ? 'ipv4' : 'ipv6');
+  if (fam === 0) return false;
+  if (fam === 6 && DENIED_V6_MAPPED.check(ip, 'ipv6')) return false;
+  return !DENIED.check(ip, fam === 4 ? 'ipv4' : 'ipv6');
 }
 
 function assertPublicHost(host: string, path: string): void {
