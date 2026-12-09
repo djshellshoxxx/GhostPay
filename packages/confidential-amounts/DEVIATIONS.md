@@ -388,3 +388,16 @@ Spec: `docs/future/modules/P13-confidential-amounts/SPEC.md`; record: `.../IMPLE
   settlement-claim keys and the sealed claim salt only), that the key store holds only the record key, and that the paid
   transaction hash appears in no stored key or value in either letter case. `P13_BROWSER_STRESS` must be a positive
   decimal integer or the run is refused before any build. Residual: the leak check has no planted-leak negative control.
+- **P13-53 Dormant settlement verification library (GP-P13-CV).** `src/future/p13/settlement/` is not exported and no
+  app imports it. It implements `docs/future/modules/P13-confidential-amounts/SETTLEMENT-VERIFICATION.md`: fee terms,
+  the payer statement and seller expectation, an input-proof parser and attestation check, payer and seller evidence
+  verifiers and a sealed local registry. Differences from the entries above: (a) P13-33: the module has its own
+  input-proof parser with the same 1..32 signer bound, `v`/`r`/`s` rules, duplicate refusal and `extraData` exactly
+  `0x00`, and it also checks signatures against pinned signers when the pins carry a signer set; (b) P13-37/P13-38:
+  settlement pins are a second reviewed input for what the manifest lacks (router, token, announcer, fee recipient,
+  signer set, threshold), and the pin values the manifest has (gateway chain id, input-verification contract,
+  coprocessor, ACL) must equal it; (c) P13-45: the registry keeps its own `(chainId, txHash)` uniqueness beside the
+  record store's per-namespace claim; (d) P13-52: the registry key `p13-settle:<namespace>/registry` is a fourth key
+  class, so wiring it into the same IndexedDB store needs that class added to the browser key-class check, or a
+  separate store; (e) statement, expectation and registry use the core `keccak256:` invoice digest. D5 randomized fees
+  are BLOCKED on CT-1 (spec section 8). Not audited; the reviews were AI-assisted.

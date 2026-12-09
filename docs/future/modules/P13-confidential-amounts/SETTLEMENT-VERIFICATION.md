@@ -1,10 +1,14 @@
 # P13 settlement verification: executable specification (GP-P13-CV)
 
-Status: **M1 specification, revision 2 (after independent review), 2026-12-09.** Dormant library design. P13 stays
+Status: **specification revision 3, aligned with the code after M3 review rounds 1-4, 2026-12-09.** Reviews were
+AI-assisted, by separate agents that did not write the code; there was no independent human or third-party review.
+Dormant library design. P13 stays
 default off and `P13_SETTLEMENT_DISABLED` is unchanged. Nothing here activates P13, changes a contract, circuit,
 dependency, invoice format or ordinary fee, or authorizes a live network, real funds or a confidentiality claim.
 Not audited. Owner decisions D1-D8 are in `OWNER-DECISIONS.md` on the #866 snapshot `0223feb4` (that file is not on
-main; D5 is quoted in section 2). Mission ledger: [`docs/agent-results/p13-cv/`](../../../agent-results/p13-cv/PROGRESS.md).
+main; D5 is quoted in section 2). On main, `IMPLEMENTATION.md` section 8 and ADR-0030 gate 5 still list D1-D8,
+including D5, as open: the D5 text used here comes from unmerged PR #866, and section 2 must be re-checked when that
+record lands. Mission ledger: [`docs/agent-results/p13-cv/`](../../../agent-results/p13-cv/PROGRESS.md).
 
 Source pins used for every protocol fact below (installed packages, `package-lock.json`):
 `@fhevm/solidity` 0.11.1, `@fhevm/host-contracts` 0.10.0, `@openzeppelin/confidential-contracts` 0.5.3,
@@ -91,8 +95,11 @@ Open owner decisions, **not guessed**. The code accepts only the CT-1 values `ba
 
 Disclosure (D5 "disclose the fee"): before authorization the payer sees the rate (four decimal places), the fee
 amount, who bears it and the effective percentage of the invoice amount; the statement binds `disclosureDigest`.
-The existing consent copy `P13_NO_FEE_ADDON` ("No extra fee ... The router keeps 0.25%") stays accurate for CT-1
-only; sampled terms need new copy (owned by the P13 decision/copy owner, #866). A B1 on-chain rate would be a new
+The existing consent copy `P13_NO_FEE_ADDON` ("No extra fee ... The router keeps 0.25%") and the mode copy
+`P13_MODE_FHE_FEES_1` ("The router keeps 0.25% of the gross amount. This mode adds no extra GhostPay fee.") stay
+accurate for CT-1 only; sampled terms need new copy for both (owned by the P13 decision/copy owner, #866). The
+statement's `disclosureDigest` binds the disclosure, which carries `P13_NO_FEE_ADDON`; the mode copy is bound by main's
+`modeDisclosureDigest`, which the statement does not carry. A B1 on-chain rate would be a new
 public field and must be added to the disclosure's public fields.
 
 ### 2.3 Fee terms object and enforceability
@@ -114,16 +121,23 @@ There are two inputs because the two parties hold different data. Neither is der
 
 ### 3.1 `PayerSettlementStatementV1` (payer device only)
 
-Built once at authorization, frozen, stored sealed (section 6). Digest `digestOf(statement)` (sha256 of the
-invoice-schema canonical JSON; canonical JSON accepts only safe non-negative integers, strings and null). Canonical
-encodings: addresses and hex lowercase with `0x`; digests `sha256:` + 64 lowercase hex; decimals match
-`^(0|[1-9][0-9]*)$`; `viewTag` `0x` + 2 hex. Canonical JSON `<= 64 KiB`.
+Built once at authorization and frozen. The caller stores it sealed; the registry (section 6) holds only its digest.
+Digest `digestOf(statement)` (sha256 of the invoice-schema canonical JSON; canonical JSON accepts only safe
+non-negative integers, strings and null). Canonical encodings: addresses and hex lowercase with `0x`; digests
+`sha256:` + 64 lowercase hex, except `invoiceDigest`; decimals match `^(0|[1-9][0-9]*)$`; `viewTag` `0x` + 2 hex.
+Canonical JSON `<= 64 KiB`.
+
+`invoiceDigest` is the P13 core invoice digest exactly as the stored plan and record carry it: `keccak256:` + 64
+lowercase hex (`invoice.ts`, `record.ts`). A `sha256:` value is refused there, in the seller expectation and in the
+registry, so one invoice has one key everywhere (final review FU-1/MM-03). The signed confidential terms
+(`terms.ts`) carry the same 32 bytes as `0x` + 64 hex; only the prefix differs.
 
 | Field | Rule |
 |---|---|
 | `schema`, `protocolId`, `protocolVersion` | `'ghostpay.p13.settlement-statement/v1'`, `'ct1-zama'`, `1` |
 | `chainId` | safe integer in `BACKEND_CHAINS['ct1-zama']`; must equal `pins.chainId` |
-| `assetDigest`, `planDigest`, `disclosureDigest`, `invoiceDigest`, `recordId` | from the reviewed asset and the stored plan/record |
+| `assetDigest`, `planDigest`, `disclosureDigest`, `recordId` | from the reviewed asset and the stored plan/record |
+| `invoiceDigest` | the stored plan/record `invoiceDigest` (`keccak256:` form, above) |
 | `pinsDigest` | `digestOf(pins)` of the reviewed pin set (section 3.3) |
 | `router`, `token`, `announcer`, `feeRecipient` | copied from the pins, never from evidence |
 | `payer`, `stealth` | lowercase, nonzero, pairwise distinct from each other and from router, token, feeRecipient |
@@ -147,6 +161,13 @@ R1-SEC-13). `assertSameStatement(a, b)` compares digests. A stored statement who
 `P13_RECORD_CONFLICT`. Authorized amounts are read once (`decodeAuthorizedAmounts`: own data keys only, genuine
 `SecretAmount` instances read through the class's own brand-checked `reveal`, openings copied as genuine 32-byte
 `Uint8Array`s, else `P13_RECORD_INVALID`), and the payer judge uses exactly that snapshot (review R1-SEC-02, R2-SC-2).
+`lockPayerStatement` and `sampleFeeTerms` read the authorized amount through the same intrinsic, so a Proxy, a fake or
+a subclass that overrides `reveal` cannot supply the amounts that are committed (final review FU-4).
+
+Caller rules at lock (not enforced by this module, which has no invoice or terms input): lock only after
+`bindTermsToInvoice` returned the bound mode and `assertSettlementMode(bound, 'confidential-fhe', selectable)` accepted
+it, so a payer never settles in a mode other than the bound one; and only when the terms' `asset.manifestDigest`
+equals the pinned CT-1 manifest digest (`PINNED_MANIFEST_DIGESTS['ct1-zama']`).
 
 Calldata binding (`checkCalldataBinding(statement, tx, proofBytes)`):
 `tx.type ∈ {0, 1, 2}` (EIP-4844 blob type 3 and EIP-7702 type 4 refused); `tx.to == router`; `tx.from == payer`;
@@ -161,7 +182,9 @@ they are RPC-trusted (R5).
 ### 3.2 `SellerExpectationV1` (seller device)
 
 `{ schema: 'ghostpay.p13.seller-expectation/v1', protocolId, chainId, pinsDigest, router, token, announcer,
-invoiceDigest, stealth, ephemeralPubKey, viewTag, feeTerms, expectedNet: SecretAmount (not serialized) }`.
+invoiceDigest, stealth, ephemeralPubKey, viewTag, feeTerms }`, exact keys (`invoiceDigest` in the `keccak256:` form of
+section 3.1). `expectedNet` is not a field: it is a `SecretAmount` passed as a separate argument of
+`verifySellerEvidence` (section 5), and an expectation object that carries it is refused.
 `stealth`, `ephemeralPubKey` and `viewTag` come from the seller's own stealth scan of the announcement it is judging
 (the seller derives the stealth key from them; a mismatch means the payment is not for this seller). The payer is
 taken from `receipt.from`. A seller verdict does **not** cover: payer identity, the authorized gross, the input
@@ -178,14 +201,21 @@ manifest is read-only for this mission, so pins are a separate reviewed input:
 `{ schema: 'ghostpay.p13.settlement-pins/v1', chainId, router, token, announcer, feeRecipient, executor|null,
 acl|null, inputVerification: {domain: {name: 'InputVerification', version: '1', chainId, verifyingContract},
 signers, threshold, source: {kind: 'fhevm-mock-fixture'|'reviewed-chain-read', blockNumber}} | null,
-provenance: 'fhevm-mock-fixture'|'reviewed' }`. `signers <= 16`, distinct, lowercase; `1 <= threshold <= signers`.
+provenance: 'fhevm-mock-fixture'|'reviewed' }`. `1 <= signers <= 32` (main's `MAX_INPUT_PROOF_SIGNERS`, DEVIATIONS
+P13-33), distinct, lowercase; `1 <= threshold <= signers`.
 `router`, `token`, `announcer`, `feeRecipient`, `executor`, `acl` (when present), the input-verification
 `verifyingContract` and every signer are pairwise distinct; `provenance: 'fhevm-mock-fixture'` and
 `source.kind: 'fhevm-mock-fixture'` are valid only with chainId 31337 (both `P13_MANIFEST_MISMATCH`, review R1-SEC-11).
 Provenance is not repeated in the verdict: `pinsDigest` binds it, and mock pins cannot exist on another chain.
 Executor pins: 31337 `0xe3a9105a3a932253a70f126eb1e3b589c643dd24`, 11155111 `0x92c920834ec8941d2c77d188936e1f7a6f49c127`
-(`ZamaConfig.sol`). Sepolia input verifier `0xbbc1ffcdc7c316aaad72e807d9b0272be8f84da0` and gateway chain 10901
-are in `CT1_MANIFEST`; the gateway `verifyingContract`, signer sets, threshold and code hashes are not (B5).
+(`ZamaConfig.sol`). One authority for the values the manifest has: since P13-37/P13-38 (DEVIATIONS) `CT1_MANIFEST`
+carries, for both chains, `gatewayChainId` 10901, `gateway.inputVerification` and `gateway.decryption` (copied from the
+`@zama-fhe/sdk` 3.7.1 presets, not reviewed against a chain), `protocol.coprocessor` and `protocol.acl`.
+`decodeSettlementPins` requires, case-insensitively, `inputVerification.domain.chainId == gatewayChainId`,
+`domain.verifyingContract == gateway.inputVerification`, `executor == protocol.coprocessor` and
+`acl == protocol.acl` when present, else `P13_MANIFEST_MISMATCH` (final review MM-04). Still in no manifest: the router,
+token, announcer and fee recipient (`ghostpay.router: null`, `tokens: []`), the coprocessor signer sets, the threshold
+and code hashes (B5).
 `feeRecipient` is bound but cannot be checked per payment (fees stay in the router until the epoch flush); the
 router enforces only `stealth != FEE_RECIPIENT`.
 
@@ -202,10 +232,15 @@ checked only for the input handle).
 any prototype, including a subclass or a `Buffer`, but never a Proxy or another typed-array kind), reads its
 length from the internal slot, bounds it, and copies it before inspecting any byte (the same rule applies to every
 caller byte array: commitment openings, blindings and `rng` draws). It then requires: `length <= 4096`; `H == 1` (CT-1 encrypts
-one value); `1 <= S <= 16` (16 = pin bound; current sets are far smaller); length exactly `2 + 32H + 65S + 1`;
-`extraData == 0x00` (hard-coded by every SDK generation installed); each handle: byte 31 `== 0`, byte 30 `== 5`,
+one value); `1 <= S <= 32` (the same bound as main's `ZamaBackend` check, DEVIATIONS P13-33; the live Sepolia signer
+count was not read); length exactly `2 + 32H + 65S + 1`; `extraData == 0x00`, which is what the real (non-cleartext)
+SDK runtime emits: the installed `@fhevm/sdk` 0.13.2 cleartext runtime puts the plaintext amount in `extraData`, which
+would reach calldata, and is refused here as in DEVIATIONS P13-34; each handle: byte 31 `== 0`, byte 30 `== 5`,
 bytes 22..29 `== expect.chainId` (big-endian), byte 21 `< H`; `handle[0] == expect.amountHandle`; each signature
-`v ∈ {27, 28}`, `0 < r < n`, `0 < s <= n/2`; signatures pairwise distinct. Returned arrays are fresh copies.
+`v ∈ {27, 28}`, `0 < r < n`, `0 < s <= n/2` with `n` the secp256k1 group order
+`0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141` (the tests take it from `@noble/curves`; before
+fix round 4 the module carried a wrong constant, final review MM-01); signatures pairwise distinct. Returned arrays are
+fresh copies.
 
 `verifyInputAttestation(parsed, ctx, pins)`: with `pins.inputVerification` present, recompute the EIP-712 digest of
 `CiphertextVerification(bytes32[] ctHandles,address userAddress,address contractAddress,uint256 contractChainId,bytes extraData)`
@@ -216,7 +251,9 @@ count must reach the threshold. Result `ok`; no pins: `unpinned`; pin source old
 
 ## 5. Evidence composition
 
-`verifyPayerEvidence(statement, openings, evidence, pins)` and `verifySellerEvidence(expectation, evidence, pins)`
+`verifyPayerEvidence(statement, amounts, evidence, pins, opts?)`, with `amounts = {gross, net, fee, openings}` (the
+authorized `SecretAmount`s and commitment openings) and `opts.minPinBlock`, and
+`verifySellerEvidence(expectation, expectedNet, evidence, pins)`, with `expectedNet` a `SecretAmount`,
 read untrusted snapshots once with own-data reads and return a verdict; hostile evidence never throws. They throw
 only for the caller's own inputs, checked first: a malformed statement, expectation, amounts or options
 (`P13_RECORD_INVALID`), unenforceable fee terms (`P13_FEE_UNSUPPORTED`), pins that disagree with the statement or
@@ -320,7 +357,13 @@ to a local storage observer; size padding is a recorded follow-up (review R1-SEC
 
 `createSettlementRegistry({kv, sealer, namespace})` keeps one sealed document under the single key
 `p13-settle:<namespace>/registry` (KvPort compare-and-set gives atomic multi-entry updates; sealing with AAD = key
-keeps record ids, tx hashes and digests out of plaintext storage). Document:
+keeps record ids, tx hashes and digests out of plaintext storage). `invoiceDigest` must be the `keccak256:` core form
+(section 3.1) and `statementDigest` and `evidenceKeyDigest` the `sha256:` form, at `reserve` and at decode, so one
+invoice cannot be reserved under two spellings. Key classes: in a KvPort shared with main's P13 record store the
+registry key is a fourth class beside the record keys, the `tx-<digest>` settlement-claim keys and the sealed
+`claim-salt` (P13-45). Main's browser qualification asserts exactly those three classes in its store (P13-52), so
+wiring the registry into the same store must add the registry class to that check, or give the registry its own
+KvPort; DEVIATIONS P13-53 records this. Document:
 `{ schema: 'ghostpay.p13.settlement-registry/v1', generation, entries: [{recordId, invoiceDigest, statementDigest,
 phase, chainId, txHash|null, evidenceKeyDigest|null, attempt|null}] }`, `entries <= 2048`, sealed size `<= 1 MiB`,
 `generation` strictly increasing per write (every write also has a fresh nonce, so no ABA on CAS bytes). Phases:
@@ -376,14 +419,16 @@ has established that nothing was broadcast.
 Writes retry CAS a bounded number of times (8) with a re-read; a lost acknowledgment resolves by re-reading.
 Crash order with the P13 record store: registry first, record second. `compareWithRecord(entry, recordState)` returns
 `consistent`, `record-behind` (the record write is still pending) or `manual-review` (any other pair, e.g. `released`
-vs `verified`); nothing is repaired automatically:
+vs `verified`, or a `released` entry without a tx against a record that names a broadcast: since P13-45 a `reverted`
+record always holds a tx); nothing is repaired automatically:
 
 | Registry phase | `consistent` record states | `record-behind` record states |
 |---|---|---|
 | `locked`, `signing` | `authorized` | `reviewed` |
 | `submitted` | `submitted`, `unknown` | `authorized`, `verified` (a reorg: `verified -> submitted` is a lifecycle edge) |
-| `bound` | `verified` | `submitted`, `unknown` |
-| `released` (incl. a tombstone) | `reverted`, `cancelled` | `submitted`, `unknown`, `authorized`, `reviewed` |
+| `bound` | `verified` | `submitted`, `unknown`, `reverted` (a re-included tx: `released -> bound` is written first, then the record moves `reverted -> submitted -> verified`) |
+| `released` holding a tx | `reverted` | `submitted`, `unknown`, `authorized`, `reviewed` |
+| `released` without a tx (abandoned or tombstone) | `cancelled` | `authorized`, `reviewed` |
 | `manual-review` | none | none |
 
 This is local integrity, not protocol replay protection (R8). The P13 record v1 schema (`EvidenceReason`) is not
@@ -403,7 +448,7 @@ decision.
 ## 7. Resource bounds and failure behavior
 
 `inputProof <= 4096` bytes; calldata `<= 8192`; logs `<= 1024`; log data `<= 4096`; statement JSON `<= 64 KiB`;
-signers `<= 16`; registry entries `<= 2048`, a lifetime bound per namespace for entries that held a tx or a signing
+signers `<= 32`; registry entries `<= 2048`, a lifetime bound per namespace for entries that held a tx or a signing
 attempt (worst-case sealed document: 2048 `bound` entries of 459 canonical bytes at generation 2^53 - 1 seal to
 942,198 bytes, under the 1 MiB cap; a tombstone is 359 bytes).
 Byte inputs are measured by the intrinsic `%TypedArray%` length (a subclass `length` getter, a re-prototyped
@@ -416,15 +461,15 @@ Verdicts and registry contents are private device data.
 
 | ID | Requirement | Why CT-1 cannot meet it | Required change (owner approval, design review, contract audit) |
 |---|---|---|---|
-| B1 | D5 randomized fee, immutable at authorization | constant divisor 400; no rate parameter; a client-sampled rate is unenforced | new immutable router taking plaintext `ratePpm` bounded on-chain to `[900, 3199]`, emitted in its payment event, authenticated by recipient-signed fee terms; exact fee without widening: `floor(t·r/D) = (t div D)·r + floor((t mod D)·r/D)` with scalar div/rem/mul in `euint64` (`(t div D)·r <= 5.9·10^16`, `(t mod D)·r < 3.2·10^9`) |
+| B1 | D5 randomized fee, immutable at authorization | constant divisor 400; no rate parameter; a client-sampled rate is unenforced | new immutable router taking plaintext `ratePpm` bounded on-chain to `[900, 3199]`, emitted in its payment event, authenticated by fee terms in a new schema version of main's seller-signed `ghostpay.confidential-terms` object (one terms object per invoice, ADR-0030 gate 11), not a second signed object; exact fee without widening: `floor(t·r/D) = (t div D)·r + floor((t mod D)·r/D)` with scalar div/rem/mul in `euint64` (`(t div D)·r <= 5.9·10^16`, `(t mod D)·r < 3.2·10^9`) |
 | B2 | protocol intent replay prevention | no nonce/nullifier; `inputProof` reusable by the same payer | router nullifier mapping keyed by `intentNonce`, emitted |
 | B3 | cryptographic value-conservation proof | fhEVM exposes no proof of correct evaluation | not on CT-1; a ZK protocol (P14 lane) would need its own relation |
 | B4 | third-party-verifiable evidence | fee/net handles have no persistent ACL; user-decrypt is bound to the requester | only public decryption, which reveals amounts (refused) |
-| B5 | Sepolia trust pins (gateway domain contract, coprocessor and KMS signer sets, code hashes, router deployment) | not in the reviewed manifest; live qualification not authorized | external qualification with reviewed pins |
+| B5 | Sepolia trust pins (coprocessor and KMS signer sets, threshold, code hashes, router deployment; the gateway contracts are in the manifest since P13-38 but copied from SDK presets, not reviewed against a chain) | not in the reviewed manifest; live qualification not authorized | external qualification with reviewed pins |
 | B6 | OD-1..OD-4 economic rules; OD-5 lifecycle end of a refused authorization; OD-6 registry archive/resolution path (section 6) | owner decisions open | owner decision record |
 
 Approval request (exact): *"Approve design of CT-2 router: plaintext bounded `ratePpm` and `intentNonce`
-parameters, nullifier storage, events carrying both, recipient-signed fee terms, fee replaces the CT-1 0.25% (OD-4);
+parameters, nullifier storage, events carrying both, fee terms in a new version of the seller-signed confidential terms, fee replaces the CT-1 0.25% (OD-4);
 decide OD-1 basis, OD-2 rounding, OD-3 dust; contracts remain immutable, testnet only, no admin; requires contract
 audit before deployment."* Compatibility: new router address and pin set; existing CT-1 records stay verifiable
 under section 5 with `rateSource: 'protocol-fixed'`.
@@ -438,14 +483,14 @@ under section 5 with `rateSource: 'protocol-fixed'`.
 | CV-03 | Sampler: exact enumeration of all 65536 words (28 per value); 64 rejects -> `P13_INTERNAL`; bad rng output refused; one draw per call | exact |
 | CV-04 | Dust: `floor((D-1)/r)` refused / `+1` accepted for sampled terms (interim OD-3 rule, decided before sampling); `protocol-fixed` zero fee accepted | model |
 | CV-05 | Differential: rate 2500 vs `confidentialRouterSplit`/`confidentialGrossForNet` and the 7 fixture decryptions | differential + real (mock) |
-| CV-06 | Statement: canonical digest stable; every field mutated changes the digest or is refused; non-canonical hex/decimal refused; oversize refused; commitment openings checked | property + negative |
+| CV-06 | Statement: canonical digest stable; every field mutated changes the digest or is refused; non-canonical hex/decimal refused; a `sha256:` invoice digest refused (core `keccak256:` form only); oversize refused; commitment openings checked | property + negative |
 | CV-07 | Calldata: every argument, `value`, `type` 3/4, non-canonical ABI, trailing byte, selector refused; real mock tx accepted | real (mock) + negative |
-| CV-08 | `inputProof`: real mock proofs accepted; each structural mutation, oversize (4097), TOCTOU buffer mutation refused | real (mock) + negative |
+| CV-08 | `inputProof`: real mock proofs accepted; each structural mutation, oversize (4097), TOCTOU buffer mutation refused; `r`/`s` at the real secp256k1 order (`r = n`, `n - 1`; `s = floor(n/2)`, `+1`; the band a wrong constant accepted) with `n` taken from `@noble/curves` | real (mock) + negative |
 | CV-09 | Attestation: real mock signatures recover pinned signers; wrong domain/user/contract/chain/extraData, high-s, duplicate signer, below threshold refused; `unpinned`, `pin-stale` | real (mock) + negative |
 | CV-10 | V-RCPT/V-SYM: all 7 fixture receipts classify as expected; removed, duplicated, substituted, reordered-index, malformed-pinned logs; wrong router/token/stealth/announcer; `n -> h` and `a -> t` link substitution; other-deployment logs; cross-chain handle bytes refused | real (mock) + negative |
 | CV-11 | Decryption binding: wrong handle, wrong contract, missing, extra, payer `t` from another tx; zero delivery, underpaid, conservation mismatch never `verified`; KMS unavailable -> `not-decrypted` | model + negative |
 | CV-12 | Finality: head below block, orphaned block hash, confirmations boundary, reorg -> `reorged` | model |
-| CV-13 | Registry: reservation conflicts, replacement tx -> manual review, duplicate binds, concurrent CAS races, lost ack, corrupt/rolled-back/foreign-key documents, crash points vs record, bounds | model-fuzz + stress |
+| CV-13 | Registry: reservation conflicts, replacement tx -> manual review, duplicate binds, concurrent CAS races, lost ack, corrupt/rolled-back/foreign-key documents, crash points vs record (every phase and tx-holding variant against every record state), digest spellings, bounds | model-fuzz + stress |
 | CV-14 | No amount, key, handle or address in any error message; verdict carries no raw handle; boundary test bans ambient I/O and randomness | negative |
 | CV-15 | Intrinsic reads: fake, Proxy and subclass-override `SecretAmount`s and byte views (liar `length`, re-prototyped `BigInt64Array`/`Float64Array`, Proxy, `DataView`, detached buffer) refused or read through the intrinsic; validation precedes every `rng` draw; every bound field mutated end to end (mutation matrix) | negative + mutation |
 
