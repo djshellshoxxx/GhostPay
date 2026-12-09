@@ -1,6 +1,15 @@
+# Privacy Pools adapter security hardening and 10k fuzzing — 2026-12-09
+
+Worker: `GP-ANTIGRAVITY-PARALLEL Lane C6`. Branch: `fix/privacypools-hardening-and-fuzz`; base SHA: `b40f2eca49318539a3c118d5a5bc797d7bd08f25`.
+Owned paths: `packages/external-pools-privacypools/**` and this additive `docs/ai/ACTIVE_WORK.md` entry.
+Out of scope: `packages/external-pools/**` (Lane B4), `packages/external-pools-railgun/**` (`#875`), `apps/web/**`, activating Privacy Pools, and `git push`.
+Acceptance criteria: defensive audit of `abi.ts`, `adapter.ts`, `derive.ts`, `relayer.ts`, `sdk-crypto.ts`, `state.ts`, `types.ts`, `index.ts`; each confirmed defect reproduced with a failing regression test before its minimal clean fix; 10,000-case deterministic seeded fuzz test (`packages/external-pools-privacypools/src/privacypools.fuzz.test.ts`); `build`, `test` (thresholds unchanged), `typecheck`, `lint`, and `scripts/scan-secrets.sh` passing; `unverified` refusal and zero direct network egress (`EP-GEN-2`) preserved.
+
+---
+
 # Isolated review branch for privacy acceptance tests — 2026-12-05 Pacific
 
-Worker: ChatGPT root. Review branch `test/privacy-acceptance-p12-20261205`; exact parent `9cf9b3d2eecb54f983c22a8d7dd533f03d9daaa3`. This branch preserves the existing candidate and its owner. Owned paths remain the recorded additive test/runner and narrowly reproduced repair scopes below; additionally own docs/handoffs/P12_PRIVACY_ACCEPTANCE_20261205.md and docs/handoffs/privacy-security-20261205/p12-verification.json (renamed from PRIVACY_SECURITY_TESTS_20261205.md and verification.json when #831 merged main, whose FHE handoff keeps those names). Acceptance: retain actual red/green and bounded local stress evidence, build/typecheck/lint checks, unchanged release/dormancy gates and explicit blocked completion statuses. Review submission is authorized by the user's request to create these tests; no main merge, deployment, integration-lease takeover or modification of the parent branch. The unexecuted fresh-proof expansion draft is preserved outside active test discovery and excluded from passing totals.
+Worker: ChatGPT root. Review branch `test/privacy-acceptance-p12-20261205`; exact parent `9cf9b3d2eecb54f983c22a8d7dd53f03d9daaa3`. This branch preserves the existing candidate and its owner. Owned paths remain the recorded additive test/runner and narrowly reproduced repair scopes below; additionally own docs/handoffs/P12_PRIVACY_ACCEPTANCE_20261205.md and docs/handoffs/privacy-security-20261205/p12-verification.json (renamed from PRIVACY_SECURITY_TESTS_20261205.md and verification.json when #831 merged main, whose FHE handoff keeps those names). Acceptance: retain actual red/green and bounded local stress evidence, build/typecheck/lint checks, unchanged release/dormancy gates and explicit blocked completion statuses. Review submission is authorized by the user's request to create these tests; no main merge, deployment, integration-lease takeover or modification of the parent branch. The unexecuted fresh-proof expansion draft is preserved outside active test discovery and excluded from passing totals.
 
 ---
 

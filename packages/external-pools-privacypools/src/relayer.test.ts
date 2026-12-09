@@ -113,4 +113,137 @@ describe('RelayerClient', () => {
     mode.v = 2;
     await expect(client.details(1, A)).rejects.toMatchObject({ code: 'RELAYER_SCHEMA_DRIFT' });
   });
+
+  it('hardens parsers and client against overflowing fees/uint256, prototype pollution, duplicate JSON keys, ReDoS, protocol bypass, and URL injection', async () => {
+    const ZERO = '0x0000000000000000000000000000000000000000';
+    // Overflowing uint256, overflowing BPS, leading zeros, invalid chainId, zero address, NaN timestamp, empty hex
+    expect(c(() => parseDetails({ feeBPS: '10001', feeReceiverAddress: A }))).toBe('RELAYER_SCHEMA_DRIFT');
+    expect(c(() => parseDetails({ feeBPS: '01', feeReceiverAddress: A }))).toBe('RELAYER_SCHEMA_DRIFT');
+    expect(c(() => parseDetails({ feeBPS: '1', feeReceiverAddress: ZERO }))).toBe('RELAYER_SCHEMA_DRIFT');
+    expect(c(() => parseDetails({ feeBPS: '1', feeReceiverAddress: A, chainId: 0 }))).toBe('RELAYER_SCHEMA_DRIFT');
+    expect(c(() => parseDetails({ feeBPS: '1', feeReceiverAddress: A, chainId: -1 }))).toBe('RELAYER_SCHEMA_DRIFT');
+    expect(c(() => parseDetails({ feeBPS: '1', feeReceiverAddress: A, minWithdrawAmount: (1n << 256n).toString() }))).toBe('RELAYER_SCHEMA_DRIFT');
+    expect(c(() => parseQuote({ baseFeeBPS: '10001', feeBPS: '2', gasPrice: '3' }))).toBe('RELAYER_SCHEMA_DRIFT');
+    expect(c(() => parseQuote({ baseFeeBPS: '1', feeBPS: '10001', gasPrice: '3' }))).toBe('RELAYER_SCHEMA_DRIFT');
+    expect(c(() => parseQuote({ baseFeeBPS: '1', feeBPS: '2', gasPrice: '3', feeCommitment: { ...fc, asset: ZERO } }))).toBe('RELAYER_SCHEMA_DRIFT');
+    expect(c(() => parseQuote({ baseFeeBPS: '1', feeBPS: '2', gasPrice: '3', feeCommitment: { ...fc, withdrawalData: '0x' } }))).toBe('RELAYER_SCHEMA_DRIFT');
+    expect(c(() => parseQuote({ baseFeeBPS: '1', feeBPS: '2', gasPrice: '3', feeCommitment: { ...fc, signedRelayerCommitment: '0x' } }))).toBe('RELAYER_SCHEMA_DRIFT');
+    expect(c(() => parseResult({ success: true, timestamp: Number.NaN }))).toBe('RELAYER_SCHEMA_DRIFT');
+    expect(c(() => parseResult({ success: true, timestamp: -1 }))).toBe('RELAYER_SCHEMA_DRIFT');
+    expect(c(() => parseResult({ success: true, txSwap: '0x' }))).toBe('RELAYER_SCHEMA_DRIFT');
+
+    // Prototype pollution in detail, non-plain objects, throwing getters
+    const protoDetail = JSON.parse('{"baseFeeBPS":"1","feeBPS":"2","gasPrice":"3","detail":{"__proto__":{"polluted":true}}}') as unknown;
+    expect(c(() => parseQuote(protoDetail))).toBe('RELAYER_SCHEMA_DRIFT');
+    expect(c(() => parseDetails(new Date()))).toBe('RELAYER_SCHEMA_DRIFT');
+    expect(c(() => parseDetails({ get feeBPS(): string { throw new Error('getter boom'); }, feeReceiverAddress: A }))).toBe('RELAYER_SCHEMA_DRIFT');
+    const symObj = { feeBPS: '1', feeReceiverAddress: A, [Symbol('trap')]: 1 };
+    expect(c(() => parseDetails(symObj))).toBe('RELAYER_SCHEMA_DRIFT');
+
+    // Disallows plaintext HTTP on non-localhost and non-HTTPS schemes even with allowCustomRelayer
+    expect(() => mk('http://evil.example', [], { allowCustomRelayer: true })).toThrow(/RELAYER_NOT_ALLOWED|https|allowed/i);
+    expect(() => mk('ftp://a.example', [], { allowCustomRelayer: true })).toThrow(/RELAYER_NOT_ALLOWED|https|allowed/i);
+    expect(() => mk('https://a.example', ['https://a.example'], { timeoutMs: 0 })).toThrow();
+
+    // Linear time on ReDoS-shaped pathname
+    const t0 = performance.now();
+    const redosUrl = `https://a.example/${'/'.repeat(40_000)}a`;
+    expect(() => mk(redosUrl, [redosUrl])).not.toThrow();
+    expect(performance.now() - t0).toBeLessThan(200);
+
+    // Duplicate keys and escaped __proto__ in JSON body rejected
+    const dupRes = { v: '' };
+    const { client } = mk('https://a.example', ['https://a.example'], {}, () => new Response(dupRes.v, { status: 200 }));
+    dupRes.v = `{"feeBPS":"1","feeBPS":"500","feeReceiverAddress":"${A}"}`;
+    await expect(client.details(31337, A)).rejects.toMatchObject({ code: 'RELAYER_SCHEMA_DRIFT' });
+    dupRes.v = `{"feeBPS":"1","feeReceiverAddress":"${A}","\\u005f\\u005fproto\\u005f\\u005f":{}}`;
+    await expect(client.details(31337, A)).rejects.toMatchObject({ code: 'RELAYER_SCHEMA_DRIFT' });
+
+    // Query parameter / address injection rejected before fetch
+    await expect(client.details(31337, `${A}&chainId=1`)).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+    await expect(client.details(0, A)).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+    await expect(client.quote(31337, -1n, A, A)).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+    await expect(client.quote(31337, 10n, ZERO, A)).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+    await expect(client.quote(31337, 10n, A, ZERO)).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+
+    // Oversized streaming body cancels early without reading unbounded chunks
+    let chunksPulled = 0;
+    const streamClient = new RelayerClient({
+      baseUrl: 'https://a.example',
+      allowed: ['https://a.example'],
+      transport: {
+        now: () => 0,
+        fetch: () => {
+          const stream = new ReadableStream<Uint8Array>({
+            pull(ctrl) {
+              chunksPulled += 1;
+              if (chunksPulled > 10) {
+                ctrl.close();
+                return;
+              }
+              ctrl.enqueue(new Uint8Array(16_384).fill(0x78));
+            },
+          });
+          return Promise.resolve(new Response(stream, { status: 200 }));
+        },
+      },
+    });
+    await expect(streamClient.details(31337, A)).rejects.toMatchObject({ code: 'RELAYER_SCHEMA_DRIFT' });
+    expect(chunksPulled).toBeLessThanOrEqual(6);
+
+    // Invalid UTF-8 bytes in ReadableStream triggers RELAYER_SCHEMA_DRIFT
+    const badUtf8Client = new RelayerClient({
+      baseUrl: 'https://a.example',
+      allowed: ['https://a.example'],
+      transport: {
+        now: () => 0,
+        fetch: () => {
+          const stream = new ReadableStream<Uint8Array>({
+            start(ctrl) {
+              ctrl.enqueue(new Uint8Array([0xff, 0xfe]));
+              ctrl.close();
+            },
+          });
+          return Promise.resolve(new Response(stream, { status: 200 }));
+        },
+      },
+    });
+    await expect(badUtf8Client.details(31337, A)).rejects.toMatchObject({ code: 'RELAYER_SCHEMA_DRIFT' });
+
+    // Response with null body falls back to res.text() with 64KB cap
+    let bodyText = JSON.stringify({ feeBPS: '5', feeReceiverAddress: A });
+    const nullBodyClient = new RelayerClient({
+      baseUrl: 'https://a.example',
+      allowed: ['https://a.example'],
+      transport: {
+        now: () => 0,
+        fetch: () => {
+          const res = new Response(bodyText, { status: 200 });
+          Object.defineProperty(res, 'body', { value: null });
+          return Promise.resolve(res);
+        },
+      },
+    });
+    await expect(nullBodyClient.details(31337, A)).resolves.toMatchObject({ feeBPS: 5n });
+    bodyText = 'a'.repeat(65 * 1024);
+    await expect(nullBodyClient.details(31337, A)).rejects.toMatchObject({ code: 'RELAYER_SCHEMA_DRIFT' });
+
+    // RelayerClient.request input bounds
+    const validProof = { pi_a: ['1', '2'], pi_b: [['3', '4'], ['5', '6']], pi_c: ['7', '8'] };
+    await expect(client.request({ chainId: 0, scope: 1n, withdrawal: { processooor: A, data: '0x12' }, proof: validProof, publicSignals: ['1'] })).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+    await expect(client.request({ chainId: 31337, scope: -1n, withdrawal: { processooor: A, data: '0x12' }, proof: validProof, publicSignals: ['1'] })).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+    await expect(client.request({ chainId: 31337, scope: 1n, withdrawal: { processooor: A, data: '0x' }, proof: validProof, publicSignals: ['1'] })).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+
+    // parseQuote detail validation edge cases
+    const sparseDetail = new Array<unknown>(2);
+    sparseDetail[1] = 1;
+    expect(c(() => parseQuote({ baseFeeBPS: '1', feeBPS: '2', gasPrice: '3', detail: { arr: sparseDetail } }))).toBe('RELAYER_SCHEMA_DRIFT');
+    expect(c(() => parseQuote({ baseFeeBPS: '1', feeBPS: '2', gasPrice: '3', detail: { n: Number.POSITIVE_INFINITY } }))).toBe('RELAYER_SCHEMA_DRIFT');
+    expect(c(() => parseQuote({ baseFeeBPS: '1', feeBPS: '2', gasPrice: '3', detail: { fn: () => 1 } }))).toBe('RELAYER_SCHEMA_DRIFT');
+    expect(c(() => parseQuote({ baseFeeBPS: '1', feeBPS: '2', gasPrice: '3', detail: { d: new Date() } }))).toBe('RELAYER_SCHEMA_DRIFT');
+    let deep: Record<string, unknown> = {};
+    for (let i = 0; i < 18; i++) deep = { nested: deep };
+    expect(c(() => parseQuote({ baseFeeBPS: '1', feeBPS: '2', gasPrice: '3', detail: deep }))).toBe('RELAYER_SCHEMA_DRIFT');
+    expect(parseQuote({ baseFeeBPS: '1', feeBPS: '2', gasPrice: '3', detail: { ok: [1, 'x', true, null] } }).feeBPS).toBe(2n);
+  });
 });

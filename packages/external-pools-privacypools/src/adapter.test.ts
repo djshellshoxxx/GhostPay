@@ -541,4 +541,314 @@ describe('formatProof', () => {
     expect(() => formatProof({ ...p, publicSignals: ['1', '2', '3', 'x'] }, 4)).toThrow(/decimal/);
     expect(() => formatProof({ ...p, proof: { ...p.proof, pi_a: ['1', undefined as never, '1'] } }, 4)).toThrow(/decimal/);
   });
+
+  it('rejects non-arrays, sparse arrays, leading zeros, throwing getters, and out-of-field BN254 values in formatProof', () => {
+    const FIELD = 21888242871839275222246405745257275088548364400416034343698204186575808495617n;
+    const BASE_Q = 21888242871839275222246405745257275088696311157297823662689037894645226208583n;
+    const p = { proof: { pi_a: ['1', '2', '1'], pi_b: [['3', '4'], ['5', '6'], ['1', '0']], pi_c: ['7', '8', '1'] }, publicSignals: ['1', '2', '3', '4'] };
+    // String '12' has .length === 2, must be rejected by Array.isArray
+    expect(() => formatProof({ ...p, proof: { ...p.proof, pi_b: ['12' as never, ['5', '6']] } }, 4)).toThrow(/unexpected shape/);
+    // Sparse array in publicSignals must be rejected
+    const sparse = new Array<string>(4);
+    sparse[0] = '1';
+    sparse[2] = '3';
+    sparse[3] = '4';
+    expect(() => formatProof({ ...p, publicSignals: sparse }, 4)).toThrow(/unexpected shape|decimal/);
+    // Leading zeros rejected
+    expect(() => formatProof({ ...p, publicSignals: ['01', '2', '3', '4'] }, 4)).toThrow(/decimal|PROOF_INVALID/);
+    // publicSignals >= BN254 scalar field r rejected
+    expect(() => formatProof({ ...p, publicSignals: ['1', '2', '3', FIELD.toString()] }, 4)).toThrow(/PROOF_INVALID|field|scalar/i);
+    // Curve coordinates >= BN254 base field q rejected
+    expect(() => formatProof({ ...p, proof: { ...p.proof, pi_a: [BASE_Q.toString(), '2', '1'] } }, 4)).toThrow(/PROOF_INVALID|field/i);
+    // Throwing getter caught cleanly as PROOF_INVALID
+    const badGetter = { get proof() { throw new Error('boom'); }, publicSignals: ['1', '2', '3', '4'] };
+    expect(() => formatProof(badGetter as never, 4)).toThrow(/PROOF_INVALID|unexpected shape/);
+  });
+});
+
+describe('security hardening regressions (note data, bounds, ASP/proof binding, relayer/exit checks)', () => {
+  const FIELD = 21888242871839275222246405745257275088548364400416034343698204186575808495617n;
+  const ZERO = '0x0000000000000000000000000000000000000000' as const;
+
+  it('hardens encodeNoteData / decodeNoteData against prototype keys, duplicate keys, malformed $b, bad addresses/index, and out-of-field bigints', async () => {
+    const r = rig();
+    const note = await r.enter();
+    const valid = decodeNoteData(note.adapterData);
+    const encStr = new TextDecoder().decode(encodeNoteData(valid));
+
+    const badJson = (s: string): void => expect(() => decodeNoteData(new TextEncoder().encode(s))).toThrow(/bad Privacy Pools note data/);
+    badJson(encStr.replace('"v":1', '"v":1,"v":1')); // duplicate key
+    badJson(encStr.replace('"v":1', '"v":1,"extra":1')); // unknown field
+    badJson(encStr.replace('"v":1', '"v":1,"__proto__":{"x":1}')); // prototype key
+    badJson(encStr.replace('"v":1', '"v":1,"\\u005f\\u005fproto\\u005f\\u005f":{"x":1}')); // escaped prototype key
+    badJson(encStr.replace(valid.pool, ZERO)); // zero pool address
+    badJson(encStr.replace(valid.entrypoint, 'not-addr')); // invalid entrypoint
+    badJson(encStr.replace('"index":0', '"index":-1')); // negative index
+    badJson(encStr.replace('"index":0', '"index":1.5')); // float index
+    badJson(encStr.replace(`"$b":"${valid.value.toString()}"`, '"$b":""')); // empty $b -> BigInt("") === 0n trap
+    badJson(encStr.replace(`"$b":"${valid.value.toString()}"`, '"$b":"-5"')); // negative bigint
+    badJson(encStr.replace(`"$b":"${valid.value.toString()}"`, '"$b":"0x10"')); // hex $b
+    badJson(encStr.replace(`"$b":"${valid.value.toString()}"`, `"$b":"${FIELD.toString()}"`)); // >= SNARK_SCALAR_FIELD
+    badJson(encStr.replace(`"$b":"${valid.value.toString()}"`, `"$b":"${valid.value.toString()}","junk":1`)); // dirty $b object
+
+    // Invalid UTF-8 & SharedArrayBuffer rejected
+    expect(() => decodeNoteData(new Uint8Array([0xff, 0xfe]))).toThrow(/bad Privacy Pools note data/);
+    const sab = new SharedArrayBuffer(note.adapterData.length);
+    const sabView = new Uint8Array(sab);
+    sabView.set(note.adapterData);
+    expect(() => decodeNoteData(sabView)).toThrow(/bad Privacy Pools note data/);
+
+    // encodeNoteData rejects invalid/negative/overflowing inputs
+    expect(() => encodeNoteData({ ...valid, value: -1n })).toThrow();
+    expect(() => encodeNoteData({ ...valid, label: FIELD })).toThrow();
+    expect(() => encodeNoteData({ ...valid, pool: ZERO })).toThrow();
+    expect(() => encodeNoteData({ ...valid, index: -1 })).toThrow();
+  });
+
+  it('rejects malformed entry/exit parameters, zero addresses, bad clock NaN, and non-canonical withdrawalData', async () => {
+    const r = rig();
+    await expect(r.adapter.quoteEntry({ ...r.req, amount: 0n })).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+    await expect(r.adapter.quoteEntry({ ...r.req, amount: FIELD })).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+    await expect(rig({ deps: { startIndex: -1 } }).adapter.quoteEntry(r.req)).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+    await expect(rig({ deps: { maxProbes: 0 } }).adapter.quoteEntry(r.req)).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+
+    const q = await r.adapter.quoteEntry(r.req);
+    await expect(r.adapter.prepareEntry({ ...r.req, stealth: { address: ZERO, signer: makeSigner(ZERO) } }, q)).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+    await expect(r.adapter.prepareEntry(r.req, { ...q, adapterData: { ...q.adapterData, index: (BigInt(Number.MAX_SAFE_INTEGER) + 1n).toString() } })).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+    await expect(r.adapter.prepareEntry(r.req, { ...q, adapterData: { ...q.adapterData, pool: 'bad' } })).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+    await expect(r.adapter.prepareAllowanceCleanup(31337, ZERO, S1)).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+    await expect(r.adapter.prepareAllowanceCleanup(31337, TOKEN, ZERO)).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+
+    const note = await r.enter();
+    await expect(r.adapter.quoteExit(note, { destination: ZERO })).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+    await expect(r.adapter.quoteExit(note, { destination: 'bad' as Hex })).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+    await expect(r.adapter.quoteExit(note, { destination: D1, maxFeeBps: -1 })).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+    await expect(r.adapter.quoteExit(note, { destination: D1, maxFeeBps: Number.NaN })).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+    await expect(r.adapter.quoteExit(note, { destination: D1, maxFeeBps: 10_001 })).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+
+    // Clock returning NaN must fail closed as expired
+    const nanClockRig = rig({ deps: { clock: () => Number.NaN } });
+    const nNan = await nanClockRig.enter();
+    await expect(nanClockRig.adapter.quoteExit(nNan, { destination: D1 })).rejects.toMatchObject({ code: 'RELAYER_REJECTED' });
+
+    // Non-canonical withdrawalData (trailing bytes) rejected cleanly
+    const exitQ = await r.adapter.quoteExit(note, { destination: D1 });
+    await expect(
+      r.adapter.executeExit(note, { ...exitQ, adapterData: { ...exitQ.adapterData, withdrawalData: `${exitQ.adapterData['withdrawalData']}00` } }, r.transport),
+    ).rejects.toMatchObject({ code: 'RELAYER_SCHEMA_DRIFT' });
+
+    // executeExit validates expiration matches adapterData and non-NaN transport clock
+    await expect(
+      r.adapter.executeExit(note, { ...exitQ, expiresAt: exitQ.expiresAt + 1000 }, r.transport),
+    ).rejects.toMatchObject({ code: 'RELAYER_REJECTED' });
+    await expect(
+      r.adapter.executeExit(note, exitQ, { ...r.transport, now: () => Number.NaN }),
+    ).rejects.toMatchObject({ code: 'RELAYER_REJECTED' });
+  });
+
+  it('enforces nullifierHash, depth, ASP leaves, cache TOCTOU, and note/manifest consistency in proof building and ragequit', async () => {
+    const r = rig();
+    const note = await r.enter();
+    const d = decodeNoteData(note.adapterData);
+    const q = await r.adapter.quoteExit(note, { destination: D1 });
+
+    // Tampered nullifierHash in withdrawal proof publicSignals[1] must fail
+    const origProve = r.env.crypto.proveWithdrawal.bind(r.env.crypto);
+    r.env.crypto.proveWithdrawal = async (inp) => {
+      const b = await origProve(inp);
+      const s = [...b.publicSignals];
+      s[1] = '999';
+      return { ...b, publicSignals: s };
+    };
+    r.env.crypto.verifyWithdrawal = () => Promise.resolve(true);
+    await expect(r.adapter.executeExit(note, q, r.transport)).rejects.toMatchObject({ code: 'PROOF_INVALID' });
+
+    // Tampered stateTreeDepth > 32 in publicSignals[4] must fail
+    r.env.crypto.proveWithdrawal = async (inp) => {
+      const b = await origProve(inp);
+      const s = [...b.publicSignals];
+      s[4] = '33';
+      return { ...b, publicSignals: s };
+    };
+    await expect(r.adapter.executeExit(note, q, r.transport)).rejects.toMatchObject({ code: 'PROOF_INVALID' });
+
+    // Cache TOCTOU: cache returns undefined on first call (live chain/ASP read), then returns bytes on second check
+    const rToctou = rig();
+    const nT = await rToctou.enter();
+    const qT = await rToctou.adapter.quoteExit(nT, { destination: D1 });
+    let cacheCalls = 0;
+    const toctouAdapter = new PrivacyPoolsAdapter({
+      manifest: manifestFor(),
+      chain: rToctou.env.reader(),
+      transport: rToctou.transport,
+      crypto: rToctou.env.crypto,
+      asp: rToctou.env,
+      cache: () => {
+        cacheCalls += 1;
+        return Promise.resolve(cacheCalls === 1 ? undefined : new Uint8Array([1]));
+      },
+    });
+    // Mutate ASP root on-chain so live ASP root check catches mismatch; cache must only be consulted once
+    rToctou.env.aspLeaves.push(999999n);
+    rToctou.env.getAssociationSet = () => Promise.resolve({ leaves: rToctou.env.aspLeaves.slice(0, -1) });
+    await expect(toctouAdapter.executeExit(nT, qT, rToctou.transport)).rejects.toMatchObject({ code: 'ASP_UNAVAILABLE' });
+    expect(cacheCalls).toBe(1);
+
+    // Note with mismatched entrypoint or depositedAmount !== d.value rejected
+    await expect(
+      r.adapter.quoteExit({ ...note, adapterData: encodeNoteData({ ...d, entrypoint: D2 }) }, { destination: D1 }),
+    ).rejects.toMatchObject({ code: 'MANIFEST_MISMATCH' });
+    await expect(
+      r.adapter.quoteExit({ ...note, depositedAmount: d.value + 1n }, { destination: D1 }),
+    ).rejects.toMatchObject({ code: 'ACCOUNTING_MISMATCH' });
+    await expect(
+      r.adapter.quoteExit({ ...note, routeId: 'mock-pool' }, { destination: D1 }),
+    ).rejects.toMatchObject({ code: 'NOTE_STATE' });
+
+    // Ragequit proof with mismatched nullifierHash (s[1]) must be rejected
+    const rRq = rig();
+    const nRq = await rRq.enter();
+    const origRq = rRq.env.crypto.proveRagequit.bind(rRq.env.crypto);
+    rRq.env.crypto.proveRagequit = async (inp) => {
+      const b = await origRq(inp);
+      const s = [...b.publicSignals];
+      s[1] = '12345';
+      return { ...b, publicSignals: s };
+    };
+    await expect(rRq.adapter.prepareEmergencyExit(nRq)).rejects.toMatchObject({ code: 'PROOF_INVALID' });
+  });
+
+  it('rejects duplicate Deposited logs, invalid recover bounds/addresses, and skips mismatched-chain relayers when multiple exist', async () => {
+    const r = rig();
+    const q = await r.adapter.quoteEntry(r.req);
+    const [tx] = await r.adapter.prepareEntry(r.req, q);
+    const rec = r.env.execute(tx!);
+    const depLog = rec.logs.find((l) => l.address === POOL && l.topics.length === 2)!;
+    await expect(r.adapter.recordEntry(r.req, q, { ...rec, logs: [...rec.logs, { ...depLog, logIndex: 99 }] })).rejects.toMatchObject({ code: 'RECEIPT_INVALID' });
+
+    // recover rejects negative fromBlock, toBlock < fromBlock, and malformed stealth address
+    const itNeg = r.adapter.recover(r.req.rootSeed, { chainId: 31337, chain: r.env.reader(), stealthAddresses: [S1], fromBlock: -1n })[Symbol.asyncIterator]();
+    await expect(itNeg.next()).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+    const itRev = r.adapter.recover(r.req.rootSeed, { chainId: 31337, chain: r.env.reader(), stealthAddresses: [S1], fromBlock: 10n, toBlock: 5n })[Symbol.asyncIterator]();
+    await expect(itRev.next()).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+    const itBadAddr = r.adapter.recover(r.req.rootSeed, { chainId: 31337, chain: r.env.reader(), stealthAddresses: ['0x123'], fromBlock: 0n })[Symbol.asyncIterator]();
+    await expect(itBadAddr.next()).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+
+    // Multi-relayer: relayer 1 advertises fee 1 bps for wrong chainId (1), relayer 2 is valid (50 bps) -> must pick relayer 2
+    const m = manifestFor({ relayers: ['http://127.0.0.1:3001', 'http://127.0.0.1:3000'] });
+    const mr = rig({ manifest: m });
+    const note = await mr.enter();
+    const baseHandler = relayerHandler(mr.env, () => mr.clock.now, {});
+    const st = stubTransport((call) => {
+      if (call.url.startsWith('http://127.0.0.1:3001') && call.url.includes('details')) {
+        return new Response(JSON.stringify({ feeBPS: '1', feeReceiverAddress: FEE_RECEIVER, chainId: 1, assetAddress: '0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE', minWithdrawAmount: '1', maxGasPrice: null }), { status: 200 });
+      }
+      return baseHandler(call);
+    }, mr.clock);
+    const multiAdapter = new PrivacyPoolsAdapter({ manifest: m, chain: mr.env.reader(), transport: st.transport, crypto: mr.env.crypto, asp: mr.env, clock: () => mr.clock.now });
+    const multiQ = await multiAdapter.quoteExit(note, { destination: D1 });
+    expect(multiQ.adapterData['relayer']).toBe('http://127.0.0.1:3000');
+
+    // read() rejects non-hex and undecodable RPC outputs (verified via supports() which preserves error.message)
+    const badHexAdapter = new PrivacyPoolsAdapter({
+      manifest: manifestFor(),
+      chain: { ...r.env.reader(), call: () => Promise.resolve('0xzz' as Hex) },
+      transport: r.transport,
+      crypto: r.env.crypto,
+      asp: r.env,
+    });
+    const badHexRes = await badHexAdapter.supports({ chainId: 31337, asset: 'native' });
+    expect(badHexRes.supported).toBe(false);
+    expect(badHexRes.reason).toMatch(/malformed RPC/);
+    const badAbiAdapter = new PrivacyPoolsAdapter({
+      manifest: manifestFor(),
+      chain: { ...r.env.reader(), call: () => Promise.resolve('0x12' as Hex) },
+      transport: r.transport,
+      crypto: r.env.crypto,
+      asp: r.env,
+    });
+    const badAbiRes = await badAbiAdapter.supports({ chainId: 31337, asset: 'native' });
+    expect(badAbiRes.supported).toBe(false);
+    expect(badAbiRes.reason).toMatch(/undecodable RPC/);
+
+    // prepareSelfRelayExit and prepareEmergencyExit boundary rejections
+    const selfQ = await r.adapter.quoteExit(note, { destination: D1, selfBroadcast: true, ackN3: true });
+    const zeroAddr = '0x0000000000000000000000000000000000000000' as const;
+    await expect(r.adapter.prepareSelfRelayExit(note, { ...selfQ, via: 'relayer' }, D2)).rejects.toMatchObject({ code: 'NOTE_STATE' });
+    await expect(r.adapter.prepareSelfRelayExit(note, selfQ, zeroAddr)).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+    await expect(
+      r.adapter.prepareSelfRelayExit(note, { ...selfQ, adapterData: { ...selfQ.adapterData, withdrawalData: '0x1234' } }, D2),
+    ).rejects.toMatchObject({ code: 'RELAYER_REJECTED' });
+    await expect(r.adapter.prepareEmergencyExit({ ...note, routeId: 'mock-pool' })).rejects.toMatchObject({ code: 'NOTE_STATE' });
+    await expect(r.adapter.prepareEmergencyExit({ ...note, depositedAmount: note.depositedAmount + 1n })).rejects.toMatchObject({ code: 'ACCOUNTING_MISMATCH' });
+
+    // recover() error paths: undecodable Withdrawn/Ragequit/Deposited logs, out-of-field value skip, and invalid logIndex
+    const { decodeEventLog, encodeAbiParameters, toEventSelector } = await import('viem');
+    const evTopic = (name: string): Hex => {
+      const item = poolAbi.find((x) => x.type === 'event' && x.name === name);
+      if (item === undefined || item.type !== 'event') throw new Error(name);
+      return toEventSelector(item);
+    };
+    const WITHDRAWN_TOPIC = evTopic('Withdrawn');
+    const RAGEQUIT_TOPIC = evTopic('Ragequit');
+    const DEPOSITED_TOPIC = evTopic('Deposited');
+    const badData: Hex = '0x12';
+    const baseReader = r.env.reader();
+
+    const badWithdrawn = {
+      ...baseReader,
+      getLogs: (cid: number, f: Parameters<typeof baseReader.getLogs>[1]) =>
+        f.topics?.[0]?.toLowerCase() === WITHDRAWN_TOPIC.toLowerCase()
+          ? Promise.resolve([{ address: POOL, topics: [WITHDRAWN_TOPIC], data: badData, blockNumber: 1n, transactionHash: ('0x' + '11'.repeat(32)) as Hex, logIndex: 0 }])
+          : baseReader.getLogs(cid, f),
+    };
+    const wAdapter = new PrivacyPoolsAdapter({ manifest: manifestFor(), chain: badWithdrawn, transport: r.transport, crypto: r.env.crypto, asp: r.env });
+    await expect(wAdapter.recover(r.req.rootSeed, { chainId: 31337, chain: badWithdrawn, stealthAddresses: [S1], fromBlock: 0n })[Symbol.asyncIterator]().next()).rejects.toMatchObject({ code: 'STATE_UNAVAILABLE' });
+
+    const badRagequit = {
+      ...baseReader,
+      getLogs: (cid: number, f: Parameters<typeof baseReader.getLogs>[1]) =>
+        f.topics?.[0]?.toLowerCase() === RAGEQUIT_TOPIC.toLowerCase()
+          ? Promise.resolve([{ address: POOL, topics: [RAGEQUIT_TOPIC], data: badData, blockNumber: 1n, transactionHash: ('0x' + '11'.repeat(32)) as Hex, logIndex: 0 }])
+          : baseReader.getLogs(cid, f),
+    };
+    await expect(wAdapter.recover(r.req.rootSeed, { chainId: 31337, chain: badRagequit, stealthAddresses: [S1], fromBlock: 0n })[Symbol.asyncIterator]().next()).rejects.toMatchObject({ code: 'STATE_UNAVAILABLE' });
+
+    const badDeposited = {
+      ...baseReader,
+      getLogs: (cid: number, f: Parameters<typeof baseReader.getLogs>[1]) =>
+        f.topics?.[0]?.toLowerCase() === DEPOSITED_TOPIC.toLowerCase()
+          ? Promise.resolve([{ address: POOL, topics: [DEPOSITED_TOPIC, depLog.topics[1]!], data: badData, blockNumber: 1n, transactionHash: ('0x' + '11'.repeat(32)) as Hex, logIndex: 0 }])
+          : baseReader.getLogs(cid, f),
+    };
+    await expect(wAdapter.recover(r.req.rootSeed, { chainId: 31337, chain: badDeposited, stealthAddresses: [S1], fromBlock: 0n })[Symbol.asyncIterator]().next()).rejects.toMatchObject({ code: 'STATE_UNAVAILABLE' });
+
+    // Out-of-field _value Deposited log skipped cleanly, while negative logIndex on valid log rejects with RECEIPT_INVALID
+    const dec = decodeEventLog({ abi: poolAbi, eventName: 'Deposited', data: depLog.data, topics: [...depLog.topics] as [Hex, Hex] });
+    const SNARK_R = 21888242871839275222246405745257275088548364400416034343698204186575808495617n;
+    const oofData = encodeAbiParameters(
+      [{ type: 'uint256' }, { type: 'uint256' }, { type: 'uint256' }, { type: 'uint256' }],
+      [dec.args._commitment, dec.args._label, SNARK_R, dec.args._precommitmentHash],
+    );
+    const oofReader = {
+      ...baseReader,
+      getLogs: (cid: number, f: Parameters<typeof baseReader.getLogs>[1]) =>
+        f.topics?.[0]?.toLowerCase() === DEPOSITED_TOPIC.toLowerCase()
+          ? Promise.resolve([{ ...depLog, data: oofData }])
+          : baseReader.getLogs(cid, f),
+    };
+    const oofRes = await wAdapter.recover(r.req.rootSeed, { chainId: 31337, chain: oofReader, stealthAddresses: [S1], fromBlock: 0n })[Symbol.asyncIterator]().next();
+    expect(oofRes.done).toBe(true);
+
+    const negLogIdxReader = {
+      ...baseReader,
+      getLogs: (cid: number, f: Parameters<typeof baseReader.getLogs>[1]) =>
+        f.topics?.[0]?.toLowerCase() === DEPOSITED_TOPIC.toLowerCase()
+          ? Promise.resolve([{ ...depLog, logIndex: -1 }])
+          : baseReader.getLogs(cid, f),
+    };
+    await expect(
+      wAdapter.recover(r.req.rootSeed, { chainId: 31337, chain: negLogIdxReader, stealthAddresses: [S1], fromBlock: 0n })[Symbol.asyncIterator]().next(),
+    ).rejects.toMatchObject({ code: 'RECEIPT_INVALID' });
+  });
 });
