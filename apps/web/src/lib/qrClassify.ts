@@ -143,7 +143,7 @@ const PAYMENT_SCHEMES: ReadonlySet<string> = new Set(['ethereum', 'bitcoin', 'so
 const SCHEME_RE = /^([A-Za-z][A-Za-z0-9+.-]{0,31}):/;
 // C0 except TAB/LF/CR, DEL, C1, zero-width and bidi controls, line/paragraph separators, BOM.
 // eslint-disable-next-line no-control-regex
-const FORBIDDEN_CHARS = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/;
+const FORBIDDEN_CHARS = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]|[\u{E0000}-\u{E007F}]/u;
 const JSON_START = /^[ \t\n\r]*[{[]/;
 const FRAGMENT_VERSION_RE = /^#gpi=v([0-9]{1,6})\./;
 const FRAGMENT_RE = /^#gpi=v1\.[A-Za-z0-9_-]+$/;
