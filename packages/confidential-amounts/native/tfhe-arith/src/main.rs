@@ -13,6 +13,7 @@
 //! Output: JSONL checkpoint files per section plus summary.json in <out_dir>. Exit code 0 only when every check passed.
 
 mod cases;
+mod feepolicy;
 mod fhe_model;
 mod oracle;
 mod prng;
@@ -817,12 +818,105 @@ fn run(o: Opts) -> bool {
     all_ok
 }
 
+/// Owner fee-policy design evidence (see feepolicy.rs). Not a CT-1 qualification: CT-1 uses a fixed 25 bps.
+fn run_feepolicy(out: &str, seed: u64, seeded: usize, encrypted_rate_cases: usize) -> bool {
+    let (keys, sks, _) = keygen(true);
+    set_server_key(sks.unwrap());
+    let mut rec = Recorder::open(out, "feepolicy", false);
+    let mut all_ok = true;
+    let mut tally = Tally::default();
+    let mut naive_wrong = 0u64;
+    let mut stats = Stats::default();
+    for c in feepolicy::cases(seed, seeded) {
+        let o = feepolicy::run_case(&keys.ck, &c);
+        let exp = feepolicy::oracle_fee(c.t, c.r);
+        let mut mism = Vec::new();
+        if o.split_fee as u128 != exp {
+            mism.push(format!("split fee {} != {}", o.split_fee, exp));
+        }
+        if o.rp_credit as u128 + o.split_fee as u128 != o.rp_debit as u128 {
+            mism.push("recipient-paid: credit + fee != debit".to_string());
+        }
+        let sp_exp_total = c.t as u128 + exp;
+        let sp_fits = sp_exp_total <= u64::MAX as u128;
+        if o.sp_total_ok != sp_fits || (sp_fits && o.sp_total as u128 != sp_exp_total) || (!sp_fits && o.sp_total != 0) {
+            mism.push(format!("sender-paid total ok={} total={} expected fits={} total={}", o.sp_total_ok, o.sp_total, sp_fits, sp_exp_total));
+        }
+        // The naive form must match the wrapping model exactly (it is wrong by design once t * r overflows).
+        let naive_model = ((c.t as u128 * c.r as u128) % (1u128 << 64)) / feepolicy::PPM as u128;
+        if o.naive_fee as u128 != naive_model {
+            mism.push(format!("naive fee {} != wrap model {}", o.naive_fee, naive_model));
+        }
+        if o.naive_fee as u128 != exp {
+            naive_wrong += 1;
+        }
+        let pass = mism.is_empty();
+        tally.add(pass);
+        all_ok &= pass;
+        stats.push(o.ms);
+        rec.line(Json::obj(vec![
+            ("id", Json::s(&c.id)),
+            ("t", Json::u(c.t as u128)),
+            ("rate_ppm", Json::u(c.r as u128)),
+            ("oracle_fee", Json::u(exp)),
+            ("split_fee", Json::u(o.split_fee as u128)),
+            ("naive_fee", Json::u(o.naive_fee as u128)),
+            ("naive_overflows", Json::b(o.naive_overflows_in_plaintext)),
+            ("recipient_paid_credit", Json::u(o.rp_credit as u128)),
+            ("sender_paid_total_ok", Json::b(o.sp_total_ok)),
+            ("sender_paid_total", Json::u(o.sp_total as u128)),
+            ("pass", Json::b(pass)),
+            ("mismatches", Json::arr(mism.iter().map(|m| Json::s(m)).collect())),
+            ("ms", Json::f(o.ms)),
+        ]));
+    }
+    let mut enc_stats = Stats::default();
+    let mut enc_tally = Tally::default();
+    let mut rng = SplitMix64::new(seed ^ 0xE4C);
+    for i in 0..encrypted_rate_cases {
+        let t = if i == 0 { u64::MAX } else { rng.mixed_magnitude() };
+        let r = feepolicy::RATE_MIN + rng.below(feepolicy::RATE_MAX - feepolicy::RATE_MIN + 1);
+        let t0 = Instant::now();
+        let ct = FheUint64::encrypt(t, &keys.ck);
+        let cr = FheUint64::encrypt(r, &keys.ck);
+        let fee: u64 = feepolicy::fee_split_encrypted(&ct, &cr).decrypt(&keys.ck);
+        let el = ms(t0);
+        enc_stats.push(el);
+        let pass = fee as u128 == feepolicy::oracle_fee(t, r);
+        enc_tally.add(pass);
+        all_ok &= pass;
+        rec.line(Json::obj(vec![
+            ("id", Json::s(&format!("fee-enc-{i:03}"))),
+            ("t", Json::u(t as u128)),
+            ("rate_ppm", Json::u(r as u128)),
+            ("split_fee_encrypted_rate", Json::u(fee as u128)),
+            ("pass", Json::b(pass)),
+            ("ms", Json::f(el)),
+        ]));
+    }
+    rec.line(Json::obj(vec![
+        ("section", Json::s("feepolicy-summary")),
+        ("scalar_rate", tally.json()),
+        ("scalar_rate_ms", stats.json()),
+        ("naive_formula_wrong_cases", Json::u(naive_wrong as u128)),
+        ("encrypted_rate", enc_tally.json()),
+        ("encrypted_rate_ms", enc_stats.json()),
+        ("all_passed", Json::b(all_ok)),
+    ]));
+    all_ok
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.first().map(String::as_str) {
         Some("measure") => {
             let reps = args.iter().position(|a| a == "--reps").map(|i| args[i + 1].parse().unwrap()).unwrap_or(10);
             measure(args.get(1).expect("out dir"), reps);
+        }
+        Some("feepolicy") => {
+            let get = |flag: &str, d: usize| args.iter().position(|a| a == flag).map(|i| args[i + 1].parse().unwrap()).unwrap_or(d);
+            let ok = run_feepolicy(args.get(1).expect("out dir"), get("--seed", 20_261_209) as u64, get("--seeded", 40), get("--encrypted-rate", 5));
+            std::process::exit(if ok { 0 } else { 2 });
         }
         Some("run") => {
             let ok = run(parse_opts(&args[1..]));
