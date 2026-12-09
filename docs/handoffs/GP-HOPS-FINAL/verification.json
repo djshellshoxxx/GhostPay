@@ -478,10 +478,10 @@
     "packages/hops/test/e2e.anvil.test.ts: the contract rejects tampered, misbound, unauthorized, expired and replayed orders built from a real signed leg",
     "packages/hops/test/e2e.anvil.test.ts: refuses before signing: fee above cap, stale quote, declined session, wrong verifying contract never lands"
    ],
-   "state": "implemented",
-   "remaining": "Test file is untracked in the working tree (git status '?? test/') and anvil-gated (describe.skipIf; REQUIRE_ANVIL=1 makes absence a failure). Not run in this review.",
+   "state": "tested",
+   "remaining": "Committed (05a77299) and passing locally with REQUIRE_ANVIL=1 (B-1, R-3, stress anvil 134 txs). CI does not run hops with anvil yet.",
    "acceptance_test": "ACC-2",
-   "blocker": "untracked, unrun",
+   "blocker": "CI wiring needs coordinator approval (ci.yml outside owned paths)",
    "owner": "GP-HOPS-FINAL (this branch)"
   },
   {
@@ -597,12 +597,17 @@
    "id": "TP-7",
    "level": "test-plan item 7",
    "summary": "Mutation: remove ackWeak check, persist-before-sign, presign guard; each must fail a test",
-   "impl_paths": [],
-   "test_evidence": [],
-   "state": "not-implemented",
-   "remaining": "No mutation tooling or recorded mutation run found.",
+   "impl_paths": [
+    "lead scratch mutate.py / mutate2.py (isolated git worktree, one mutant at a time)"
+   ],
+   "test_evidence": [
+    "TEST_RESULTS.md M-F mutation controls: M01 ackWeak check, M02 persist-before-sign, M03 presign guard KILLED",
+    "TEST_RESULTS.md: 34/34 mutants killed (M01-M34)"
+   ],
+   "state": "tested",
+   "remaining": "Mutation scripts live in lead scratch, not in the repository; re-run instructions in NEXT_STEPS.md.",
    "acceptance_test": "n/a",
-   "blocker": "no mutation run",
+   "blocker": "none",
    "owner": "GP-HOPS-FINAL (this branch)"
   },
   {
@@ -613,12 +618,13 @@
     "packages/hops/vitest.config.ts"
    ],
    "test_evidence": [
-    "packages/hops/vitest.config.ts: thresholds statements 95, branches 90, functions 95, lines 95 (global, src/**)"
+    "packages/hops/vitest.config.ts: thresholds statements 95, branches 90, functions 95, lines 95 (global, src/**)",
+    "TEST_RESULTS.md R-3 at 6499377c: 141 passed, 0 skipped; coverage 99.13/98.07/98.95/100 % (global, src/**)"
    ],
-   "state": "implemented",
-   "remaining": "Cited evidence is a config, not a test result; tests and coverage were not re-run. vitest.config.ts also has an uncommitted modification, and the anvil e2e is in the include glob.",
+   "state": "tested",
+   "remaining": "Thresholds are global over src/** (per-file plan/machine/execute all above 90 % lines in R-3).",
    "acceptance_test": "n/a",
-   "blocker": "no green run recorded in this review",
+   "blocker": "none",
    "owner": "GP-HOPS-FINAL (this branch)"
   },
   {
@@ -1002,6 +1008,96 @@
     "reason": "The claim is a no-defect note, so there is nothing to refute as a bug. The checks I ran support it. The only @ghostpay/hops reference outside the package is packages/hygiene/src/hop-source.ts, which was already known to be a comment. A grep of hops/src for fetch(, WebSocket and node:http found nothing. I did not re-run the prototype-pollution, __big__ or deep-nesting probes. I also did not weigh the 2M-digit parse (about 0.7 s) as a DoS. The listing for store.ts lines 270-330 printed nothing, so the cited parse code was not displayed. Treat the claim as an info-level observation with no defect. The optional regression test it proposes is harmless."
    },
    "status": "refuted"
+  },
+  {
+   "id": "HOPS-E-1",
+   "lens": "second-review",
+   "severity": "medium",
+   "title": "relayer txHash persisted unvalidated; plan unloadable",
+   "status": "fixed",
+   "fix_commit": "a476e8e2",
+   "regression": "packages/hops/src/review-e.adversarial.test.ts"
+  },
+  {
+   "id": "HOPS-E-2",
+   "lens": "second-review",
+   "severity": "medium",
+   "title": "attempts unbounded on write, capped on read",
+   "status": "fixed",
+   "fix_commit": "a476e8e2",
+   "regression": "packages/hops/src/review-e.adversarial.test.ts"
+  },
+  {
+   "id": "HOPS-E-3",
+   "lens": "second-review",
+   "severity": "medium",
+   "title": "total limit measured from planned balance; short S1 strands funds",
+   "status": "fixed",
+   "fix_commit": "a476e8e2",
+   "regression": "packages/hops/src/review-e.adversarial.test.ts"
+  },
+  {
+   "id": "HOPS-E-4",
+   "lens": "second-review",
+   "severity": "low",
+   "title": "legacy plans re-capped at default",
+   "status": "fixed",
+   "fix_commit": "a476e8e2",
+   "regression": "packages/hops/src/review-e.adversarial.test.ts"
+  },
+  {
+   "id": "HOPS-E-5",
+   "lens": "second-review",
+   "severity": "low",
+   "title": "parsePlan refused writer values (fractional clock, relayer ids)",
+   "status": "fixed",
+   "fix_commit": "a476e8e2",
+   "regression": "packages/hops/src/review-e.adversarial.test.ts"
+  },
+  {
+   "id": "HOPS-E-6",
+   "lens": "second-review",
+   "severity": "low",
+   "title": "extra deposit disabled total limit",
+   "status": "fixed",
+   "fix_commit": "a476e8e2",
+   "regression": "packages/hops/src/review-e.adversarial.test.ts"
+  },
+  {
+   "id": "HOPS-E-7",
+   "lens": "second-review",
+   "severity": "medium",
+   "title": "cancelled leg with live order never reconciled",
+   "status": "fixed",
+   "fix_commit": "a476e8e2",
+   "regression": "packages/hops/src/review-e.adversarial.test.ts"
+  },
+  {
+   "id": "HOPS-E-8",
+   "lens": "second-review",
+   "severity": "low",
+   "title": "unsaved caller cancel dropped",
+   "status": "fixed",
+   "fix_commit": "a476e8e2",
+   "regression": "packages/hops/src/review-e.adversarial.test.ts"
+  },
+  {
+   "id": "HOPS-E-9",
+   "lens": "second-review",
+   "severity": "low",
+   "title": "session gate under plan lock deadlocks re-entrant SignPort",
+   "status": "fixed",
+   "fix_commit": "a476e8e2",
+   "regression": "packages/hops/src/review-e.adversarial.test.ts"
+  },
+  {
+   "id": "HOPS-EXT-2",
+   "lens": "second-review",
+   "severity": "low",
+   "title": "lower-case address bypassed reuse check",
+   "status": "fixed",
+   "fix_commit": "a476e8e2",
+   "regression": "packages/hops/src/regressions.test.ts"
   }
  ],
  "runs": [
@@ -1035,6 +1131,61 @@
     "functions": 98.75,
     "lines": 100
    }
+  },
+  {
+   "id": "R-2",
+   "head": "f96cb744 + src/review-e.adversarial.test.ts (pre-fix)",
+   "command": "npx vitest run src/review-e.adversarial.test.ts --coverage=false",
+   "passed": 0,
+   "failed": 13,
+   "skipped": 0,
+   "note": "expected: second-review regressions red before fixes"
+  },
+  {
+   "id": "R-3",
+   "head": "6499377c",
+   "command": "ANVIL_BIN=$(command -v anvil) REQUIRE_ANVIL=1 npx vitest run --coverage.enabled",
+   "passed": 141,
+   "failed": 0,
+   "skipped": 0,
+   "coverage": {
+    "statements": 99.13,
+    "branches": 98.07,
+    "functions": 98.95,
+    "lines": 100
+   }
+  },
+  {
+   "id": "F-full",
+   "head": "a476e8e2",
+   "command": "HOPS_FUZZ=full npx vitest run src/fuzz.campaign.test.ts --coverage=false",
+   "passed": 8,
+   "failed": 0,
+   "skipped": 0,
+   "campaigns": {
+    "parser": 50000,
+    "arithmetic": 50000,
+    "state_machine": 20000,
+    "concurrency_recovery": 10000
+   },
+   "seeds": "0x484f5047..0x484f504c",
+   "wall_s": 223
+  },
+  {
+   "id": "G-full",
+   "head": "a476e8e2",
+   "command": "ANVIL_BIN=... REQUIRE_ANVIL=1 HOPS_STRESS=full npx vitest run test/stress.campaign.test.ts --coverage=false",
+   "passed": 3,
+   "failed": 0,
+   "skipped": 0,
+   "model_ops": 10721,
+   "anvil": {
+    "plans": 30,
+    "legs": 75,
+    "txs": 134
+   },
+   "seed": "hops-stress-1",
+   "wall_s": 18.5
   }
  ],
  "mutation": {
@@ -1162,6 +1313,83 @@
     "result": "KILLED",
     "tests": "Tests  5 failed | 102 passed (107)",
     "s": 6.9
+   }
+  ]
+ },
+ "mutation2": {
+  "head": "a476e8e2 (+6499377c tests for M29/M33)",
+  "killed": 14,
+  "total": 14,
+  "mutants": [
+   {
+    "mutant": "M21 relayer txHash stored unvalidated (E-1)",
+    "status": "KILLED",
+    "tests": "Tests  1 failed | 130 passed (131)"
+   },
+   {
+    "mutant": "M22 serialize round-trip removed (E-1/2/5)",
+    "status": "KILLED",
+    "tests": "Tests  1 failed | 130 passed (131)"
+   },
+   {
+    "mutant": "M23 attempt limit removed (E-2)",
+    "status": "KILLED",
+    "tests": "Tests  2 failed | 129 passed (131)"
+   },
+   {
+    "mutant": "M24 total limit ignores landed amounts (E-3/E-6)",
+    "status": "KILLED",
+    "tests": "Tests  2 failed | 129 passed (131)"
+   },
+   {
+    "mutant": "M25 legacy plan re-capped at default (E-4)",
+    "status": "KILLED",
+    "tests": "Tests  1 failed | 130 passed (131)"
+   },
+   {
+    "mutant": "M26 planHops relayer id bound removed (E-5)",
+    "status": "KILLED",
+    "tests": "Tests  1 failed | 130 passed (131)"
+   },
+   {
+    "mutant": "M27 planHops clock not floored (E-5)",
+    "status": "KILLED",
+    "tests": "Tests  1 failed | 130 passed (131)"
+   },
+   {
+    "mutant": "M28 cancelled legs not reconciled on resume (E-7)",
+    "status": "KILLED",
+    "tests": "Tests  1 failed | 130 passed (131)"
+   },
+   {
+    "mutant": "M29 cancelled-then-landed successor started (E-7)",
+    "status": "KILLED (after 6499377c; survived first run)",
+    "tests": "Tests  131 passed (131)"
+   },
+   {
+    "mutant": "M30 caller cancels not merged (E-8)",
+    "status": "KILLED",
+    "tests": "Tests  1 failed | 130 passed (131)"
+   },
+   {
+    "mutant": "M31 post-gate history re-check removed (E-9)",
+    "status": "KILLED",
+    "tests": "Tests  1 failed | 130 passed (131)"
+   },
+   {
+    "mutant": "M32 confirmed clock check removed (E-5)",
+    "status": "KILLED",
+    "tests": "Tests  2 failed | 129 passed (131)"
+   },
+   {
+    "mutant": "M33 landed order not recorded on confirm (E-3)",
+    "status": "KILLED (after 6499377c; survived first run)",
+    "tests": "Tests  131 passed (131)"
+   },
+   {
+    "mutant": "M34 canonical address check removed (EXT-2)",
+    "status": "KILLED",
+    "tests": "Tests  1 failed | 130 passed (131)"
    }
   ]
  }

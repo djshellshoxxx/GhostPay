@@ -71,3 +71,56 @@ Each mutant applied alone in an isolated git worktree (`git worktree add --detac
 | M20 session gate ignored | KILLED | Tests  5 failed | 102 passed (107) |
 
 Killed 20/20. Spec test-plan item 7 (remove ackWeak check, persist-before-sign, presign guard) is M01-M03.
+
+## Second review fixes (HOPS-E-1..E-9, EXT-2)
+
+| Run | Head | Command | Result |
+|---|---|---|---|
+| R-2 | `f96cb744` source + `review-e.adversarial.test.ts` | `npx vitest run src/review-e.adversarial.test.ts --coverage=false` (scratch worktree) | 0 passed, 13 failed (every regression red before the fix) |
+| R-3 | `6499377c` | `ANVIL_BIN=$(command -v anvil) REQUIRE_ANVIL=1 npx vitest run --coverage.enabled` | 14 files, 141 passed, 0 failed, 0 skipped; coverage 99.13 / 98.07 / 98.95 / 100 % (thresholds unchanged); lint, typecheck, build clean |
+
+## M-F fuzz campaigns (full budgets)
+
+Command: `HOPS_FUZZ=full npx vitest run src/fuzz.campaign.test.ts --coverage=false` at `a476e8e2` sources: 8 passed, wall 3 min 43 s.
+Default CI runs the same file at smoke budgets (1.5 %, minimum 20 runs per property).
+
+| Campaign | Seed | Runs | Outcome counts |
+|---|---|---|---|
+| parser: arbitrary strings | 1213157447 (0x484f5047) | 10,000 | HopError 9,328; parsed and consistent 672 |
+| parser: arbitrary JSON | 1213157448 | 10,000 | HopError 10,000 |
+| parser: mutated valid plans | 1213157449 | 30,000 | parsed 4,422; HopError 25,578 |
+| arithmetic: planHops vs independent fee-ladder oracle | 1213157450 | 50,000 | FEE_CAP 25,490; AMOUNT_TOO_SMALL 13,189; planned 11,321 |
+| state machine: reduce vs reference model | 1213157451 | 20,000 sequences | 84,583 accepted / 41,046 illegal events; 972 clock refusals |
+| concurrency / recovery (lost responses, store faults, withheld and late orders) | 1213157452 | 10,000 | 1,120 landed before heal, 269 late landings, 531 store faults, 102 lost responses; at most one used nonce per owner, conservation and eventual completion held in every run |
+
+The first full run (at `f96cb744`) failed one property: a malformed relayer txHash made the plan unloadable (HOPS-E-1). After the fix every campaign passes.
+
+## M-G stress (full)
+
+Command: `ANVIL_BIN=... REQUIRE_ANVIL=1 HOPS_STRESS=full npx vitest run test/stress.campaign.test.ts --coverage=false`: 3 passed, wall 18.5 s.
+
+- Model endurance (seed `hops-stress-1`): 10,721 operations in 11.19 s (958 ops/s), 320 plans, 283 completed and 37 cancelled; 1,918 injected crashes and 820 restarts. Heap 27.16 to 28.87 MiB, RSS 139 MiB. Invariants were checked after every plan (persist-before-sign, one landed nonce per owner, conservation, chain/state agreement, exact oracle balances) with zero violations. At `f96cb744` this run failed on the cancel-reconcile defect (HOPS-E-7).
+- Real contracts on anvil: 30 plans, 75 legs, 134 transactions (30 mints, 75 sweeps, 29 replays, all 29 replays reverted), with 15 lost responses and 14 relayer-down legs injected and 164 quotes. Final balances matched the exact oracle.
+
+## Mutation controls for the second fixes
+
+Same method as M01-M20 (one mutant at a time in the isolated scratch worktree, `npx vitest run src --coverage=false`). Script: lead scratch `mutate2.py`.
+
+| Mutant | Result |
+|---|---|
+| M21 relayer txHash stored unvalidated (E-1) | KILLED |
+| M22 serialize round-trip removed (E-1/2/5) | KILLED |
+| M23 attempt limit removed (E-2) | KILLED |
+| M24 total limit ignores landed amounts (E-3/E-6) | KILLED |
+| M25 legacy plan re-capped at default (E-4) | KILLED |
+| M26 planHops relayer id bound removed (E-5) | KILLED |
+| M27 planHops clock not floored (E-5) | KILLED |
+| M28 cancelled legs not reconciled on resume (E-7) | KILLED |
+| M29 cancelled-then-landed successor started (E-7) | SURVIVED first; KILLED after the R4 assertion added in `6499377c` |
+| M30 caller cancels not merged (E-8) | KILLED |
+| M31 post-gate history re-check removed (E-9) | KILLED |
+| M32 confirmed clock check removed (E-5) | KILLED |
+| M33 landed order not recorded on confirm (E-3) | SURVIVED first; KILLED after the landed-order test added in `6499377c` |
+| M34 canonical address check removed (EXT-2) | KILLED |
+
+All 14 are killed, and the 20 earlier mutants were killed too, so 34 of 34 in total.
