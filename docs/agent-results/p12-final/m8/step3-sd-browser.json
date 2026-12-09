@@ -1,8 +1,18 @@
 {
+ "determinism": {
+  "sameSeedOutcomesIdentical": true,
+  "sameSeedEnvelopeDigestsEqual": {
+   "ghostpay.sd.stealth-receipt: issue+verify": false,
+   "ghostpay.sd.invoice-fields: issue+verify": false,
+   "ghostpay.sd.key-possession: issue+verify": true
+  },
+  "differentSeedPassPatternSame": true
+ },
  "chromium": "158.0.8127.88",
  "seedA": "p12-m8-sd-seed-1",
  "seedB": "p12-m8-sd-seed-1-b",
- "durationMs": 627,
+ "seedA2": "p12-m8-sd-seed-1",
+ "durationMs": 921,
  "externalRequests": [],
  "contexts": [
   {
@@ -17,6 +27,16 @@
   },
   {
    "label": "ctxB",
+   "counts": {
+    "total": 33,
+    "pass": 33
+   },
+   "pass": true,
+   "pageErrors": [],
+   "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36"
+  },
+  {
+   "label": "ctxA2",
    "counts": {
     "total": 33,
     "pass": 33

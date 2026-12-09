@@ -3,7 +3,7 @@
   "seed": 9120621,
   "runs_executed": 4010,
   "failures": 0,
-  "duration_ms": 14825,
+  "duration_ms": 15270,
   "invariant_list": [
     "I1 every mutation of a signed field (value substitution, key swap, type confusion) is rejected by verifyReceipt and parseVerifiedReceipt",
     "I2 high-s twin (s -> n - s) of a valid signature is never accepted",
@@ -15,6 +15,7 @@
     "I8 random JSON documents (fast-check jsonValue) are never accepted and only raise typed errors"
   ],
   "node_version": "v22.23.5",
+  "main_tree_head_sha": "f9198fa81990acf36be080a54f6d9c378efd1145",
   "runs_requested": 4000,
   "time_budget_ms": 480000,
   "stopped_by_time_budget": false,
@@ -25,6 +26,7 @@
     "reject:JSON": 690,
     "tree": 445,
     "tree:rename": 26,
+    "tree-mutation-effective": 419,
     "roundtrip": 336,
     "field-sub": 726,
     "text": 612,
@@ -48,7 +50,9 @@
     "tree:wrapper": 31,
     "tree:hexcase": 35,
     "tree:swap": 25,
-    "accepted-equal-to-original": 31,
+    "tree-mutation-unchanged": 26,
+    "text-accepted": 31,
+    "text-accepted-equal-to-original": 31,
     "reject:FILE_LARGE": 11,
     "dupkey-sweep": 10
   },

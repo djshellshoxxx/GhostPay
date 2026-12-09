@@ -1,4 +1,9 @@
 // P12 final M8 step 3: in-browser harness for the dormant @ghostpay/selective-disclosure package (PR #831 build).
+// The package dist location comes from env P12F_SD_DIST (default: <repo>/.p12f-wt/831/packages/selective-disclosure/dist),
+// resolved by build.mjs through the vite alias 'p12f-sd-dist' (this file imports that alias, not a literal path).
+// Dormancy guard note: this file stays in QA_EXEMPT_FILES of scripts/tests/p12-dormancy.test.mjs at the SAME path. Because the
+// import is now an alias resolved from an env-derived path, the guard's static scan cannot see it (documented gap: env-derived
+// paths are not detected), so the exemption is kept for clarity and in case the import is made literal again.
 // Synthetic, seeded keys only. Exposes window.runSdScenarios(contextLabel) -> JSON-serialisable result object.
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js';
@@ -9,7 +14,7 @@ import { canonicalize, createInvoice } from '@ghostpay/invoice-schema';
 import {
   createInvoiceFieldAttestation, createKeyPossession, createStealthReceipt, EphemeralTestReceiptIssuanceRegistry,
   MemoryReplayStore, presentInvoiceFields, verifyStatement,
-} from '../../../.p12f-wt/831/packages/selective-disclosure/dist/index.js';
+} from 'p12f-sd-dist';
 
 const S1 = 'ghostpay.sd.stealth-receipt', S2 = 'ghostpay.sd.invoice-fields', S3 = 'ghostpay.sd.key-possession';
 const NOW = 1_800_000_000, AUDIENCE = 'p12-browser.example', CHALLENGE = `0x${'12'.repeat(32)}`;
