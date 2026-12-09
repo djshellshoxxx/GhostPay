@@ -37,7 +37,7 @@ const codeOfAsync = async (fn: () => Promise<unknown>): Promise<string | undefin
   }
 };
 
-const summary = { seed: SEED, lifecycleCases: 0, lifecycleOps: 0, malformedCases: 0, failures: 0 };
+const summary = { seed: SEED, lifecycleCases: 0, lifecycleOps: 0, malformedCases: 0 };
 afterAll(() => {
   // Evidence line recorded in the handoff.
   console.log(`SECRETBOX_FUZZ_SUMMARY ${JSON.stringify(summary)}`);
@@ -154,7 +154,7 @@ function junk(rng: () => number, depth = 0): unknown {
 }
 
 describe(`malformed input fuzz (seed ${SEED})`, () => {
-  it(`${MALFORMED_CASES} malformed inputs only ever fail closed with SecretBoxError and never leave live copies`, () => {
+  it(`${MALFORMED_CASES} malformed inputs only ever fail closed with SecretBoxError; scope-tracked views are zeroed`, () => {
     const rng = mulberry32(SEED ^ 0x9e3779b9);
     const labels = ['', 'ok', 'has space', 'ünï', 'x'.repeat(33), 'a'.repeat(32), '\n', 'a.b-c_d', '<s>', '0'];
     for (let c = 0; c < MALFORMED_CASES; c++) {
@@ -216,7 +216,8 @@ describe(`malformed input fuzz (seed ${SEED})`, () => {
         let lent: Uint8Array | undefined;
         const code = codeOf(() => withScope((s) => { lent = s.track(randomBytes(rng, 5)); return ok ? (v as () => unknown)() : v; }));
         if (lent) expect(zero(lent), ctx).toBe(true);
-        expect(code === undefined || code === 'ASYNC_IN_SYNC_USE' || code === 'INVALID_INPUT' || code === 'other:Error', ctx).toBe(true);
+        // `junk` is never a thenable, so withScope must simply return what the callback returned.
+        expect(code, ctx).toBeUndefined();
       }
       summary.malformedCases++;
     }

@@ -1,7 +1,7 @@
 // Minimal static server for the SecretBox native-browser qualification (package-local, no dependencies).
 // `/dist/*` is the compiled package (or SECRETBOX_DIST for mutation controls); everything else is `browser/fixtures`.
 import { createServer } from 'node:http';
-import { readFile } from 'node:fs/promises';
+import { readFile, realpath } from 'node:fs/promises';
 import { dirname, extname, join, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -27,11 +27,19 @@ createServer(async (req, res) => {
       res.writeHead(403).end('forbidden');
       return;
     }
-    const body = await readFile(file);
+    // Resolve symlinks and re-check containment, so a link inside fixtures/dist cannot escape its root.
+    const real = await realpath(file);
+    const root = path.startsWith('/dist/') ? await realpath(dist) : await realpath(fixtures);
+    if (real !== root && !real.startsWith(root + sep)) {
+      res.writeHead(403).end('forbidden');
+      return;
+    }
+    const body = await readFile(real);
     res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', 'cache-control': 'no-store' });
     res.end(body);
-  } catch {
-    res.writeHead(404).end('not found');
+  } catch (e) {
+    const missing = e && typeof e === 'object' && (e.code === 'ENOENT' || e.code === 'EISDIR' || e.code === 'ENOTDIR');
+    res.writeHead(missing ? 404 : 500).end(missing ? 'not found' : 'server error');
   }
 }).listen(port, '127.0.0.1', () => {
   process.stdout.write(`secretbox browser fixture server on http://127.0.0.1:${port} (dist=${dist})\n`);

@@ -83,6 +83,15 @@ const OPS = {
     const got = await idbRoundTrip(payload);
     return { scan: H.scan(got), keys: got && typeof got === 'object' ? Reflect.ownKeys(got).length : -1 };
   },
+  /** Positive control: a deliberate unhandled rejection MUST reach this worker's listener (proves the detector works). */
+  async unhandledControl() {
+    const before = unhandled.length;
+    void Promise.reject(new Error('deliberate control rejection'));
+    for (let i = 0; i < 50 && unhandled.length === before; i++) await H.sleep(10);
+    const fired = unhandled.length - before;
+    unhandled.length = before; // the control must not count against later negative checks
+    return { fired };
+  },
   async unhandled() {
     await H.sleep(50);
     return { unhandled: [...unhandled] };

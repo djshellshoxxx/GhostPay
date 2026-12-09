@@ -7,8 +7,15 @@ function spawnWorker(H) {
   let n = 0;
   const pending = new Map();
   let readyResolve;
-  const ready = new Promise((r) => (readyResolve = r));
+  let readyReject;
+  const ready = new Promise((res, rej) => {
+    readyResolve = res;
+    readyReject = rej;
+  });
+  const startTimer = setTimeout(() => readyReject(new Error('worker did not start within 10 s')), 10_000);
+  ready.then(() => clearTimeout(startTimer), () => clearTimeout(startTimer));
   const failAll = (msg) => {
+    readyReject(new Error(msg));
     for (const p of pending.values()) p.reject(new Error(msg));
     pending.clear();
   };
@@ -57,6 +64,16 @@ function idb(name) {
     });
   const drop = () => new Promise((resolve) => Object.assign(indexedDB.deleteDatabase(name), { onsuccess: resolve, onerror: resolve, onblocked: resolve }));
   return { req, done, open, drop };
+}
+
+/** Positive control for the page-level detector: a deliberate unhandled rejection MUST be recorded. */
+async function pageUnhandledControl(H) {
+  const before = window.__unhandled.length;
+  void Promise.reject(new Error('deliberate control rejection'));
+  for (let i = 0; i < 50 && window.__unhandled.length === before; i++) await H.sleep(10);
+  const fired = window.__unhandled.length - before;
+  window.__unhandled.length = before; // the control must not count against later negative checks
+  return fired;
 }
 
 const mkBox = (SB, H, label = 'synthetic') => SB.SecretBox.copyOf(H.fresh(), { label });
@@ -217,7 +234,8 @@ export const SCENARIOS = {
       const wr = (await w.call('idb', { payload: { id: 1, raw: H.fresh() } })).result;
       r.eq('control: worker IndexedDB keeps raw bytes', wr.scan.leaked, true);
 
-      // async rejection inside the worker
+      // async rejection inside the worker (positive control first: the worker listener must see a deliberate rejection)
+      r.eq('control: worker unhandledrejection listener fires for a deliberate rejection', (await w.call('unhandledControl')).result.fired, 1);
       const ar = (await w.call('asyncRejection')).result;
       r.eq('worker use() with async callback is ASYNC_IN_SYNC_USE', ar.code, 'ASYNC_IN_SYNC_USE');
       r.eq('worker lent copy wiped', ar.wiped, true);
@@ -506,6 +524,7 @@ export const SCENARIOS = {
   // ---- exceptions and asynchronous callback rejection -------------------------------------------------------------
   async 'async-rejection'({ SB, H }) {
     const r = H.recorder();
+    r.eq('control: page unhandledrejection listener fires for a deliberate rejection', await pageUnhandledControl(H), 1);
     const before = window.__unhandled.length;
     const box = mkBox(SB, H, 'async');
     // use() given an async callback that rejects later
@@ -660,22 +679,46 @@ export const SCENARIOS = {
   async 'realm-edges'({ SB, H }) {
     const r = H.recorder();
     const frame = document.createElement('iframe');
+    frame.srcdoc = '<!doctype html><title>realm</title>';
+    const loaded = new Promise((resolve) => frame.addEventListener('load', resolve, { once: true }));
     document.body.append(frame);
+    await loaded;
+    const win = frame.contentWindow; // captured once: never re-read after a possible document swap
     try {
-      const Foreign = frame.contentWindow.Uint8Array;
+      const Foreign = win.Uint8Array;
       const foreign = new Foreign(H.fresh());
+      // Detector controls: the scanner must also see secrets inside objects that belong to another realm.
+      r.detects('cross-realm Uint8Array', new Foreign(H.fresh()));
+      r.detects('cross-realm ArrayBuffer', new win.Uint8Array(H.fresh()).buffer);
+      r.detects('cross-realm Map value', new win.Map([['k', H.fresh()]]));
+      r.detects('cross-realm Set member', new win.Set([H.fresh()]));
+      r.detects('cross-realm Error message', new win.Error(H.hex(H.SECRET)));
+      r.detects('JSON.stringify(Uint8Array) object form', JSON.stringify(H.fresh()));
+      r.detects('byte list with trailing junk', [...H.SECRET, 300, 'tag']);
       // Characterization of documented fail-closed behaviour: a cross-realm Uint8Array is not `instanceof Uint8Array`.
       r.eq('copyOf rejects a cross-realm Uint8Array (INVALID_INPUT)', H.codeOf(() => SB.SecretBox.copyOf(foreign)), 'INVALID_INPUT');
       r.eq('rejected cross-realm source is left untouched (caller must wipe)', H.bytesEqual(foreign, H.SECRET), true);
       SB.wipe(foreign);
       r.eq('wipe() clears a cross-realm Uint8Array', H.isZero(foreign), true);
       const box = mkBox(SB, H, 'realm');
-      const clone = frame.contentWindow.structuredClone(box);
-      r.clean('a box cloned inside another realm holds no secret', clone);
-      r.clean('a box cloned into another realm via postMessage holds no secret', await new Promise((resolve) => {
-        frame.contentWindow.addEventListener('message', (e) => resolve(e.data));
-        frame.contentWindow.postMessage({ box }, '*');
-      }));
+      r.clean('a box cloned inside another realm holds no secret', win.structuredClone(box));
+      const delivered = await Promise.race([
+        new Promise((resolve) => {
+          win.addEventListener('message', (e) => resolve(e.data), { once: true });
+          win.postMessage({ box }, '*');
+        }),
+        H.sleep(5000).then(() => 'TIMEOUT'),
+      ]);
+      r.ok('postMessage into the other realm was delivered', delivered !== 'TIMEOUT', 'no message within 5 s');
+      r.clean('a box posted into another realm holds no secret', delivered);
+      // KNOWN LIMITATION (reported; production repair is owned by open PR #914's files): assertNoSecretBox walks Map/Set/WeakMap
+      // through `instanceof`, which is false for containers from another realm. Nothing secret is exposed (a box clones to {}),
+      // but the guard stays silent. These expectations must be flipped when the guard is made realm-independent.
+      r.eq('KNOWN LIMITATION: guard does not see a box inside a cross-realm Map', H.codeOf(() => SB.assertNoSecretBox(new win.Map([['k', box]]))), undefined);
+      r.eq('KNOWN LIMITATION: guard does not see a box inside a cross-realm Set', H.codeOf(() => SB.assertNoSecretBox(new win.Set([box]))), undefined);
+      r.eq('KNOWN LIMITATION: guard does not fail closed on a cross-realm WeakMap', H.codeOf(() => SB.assertNoSecretBox(new win.WeakMap())), undefined);
+      r.eq('guard still sees a box inside a cross-realm Array', H.codeOf(() => SB.assertNoSecretBox(new win.Array(box))), 'SECRET_IN_PAYLOAD');
+      r.clean('a box inside a cross-realm Map still clones to nothing', structuredClone(new win.Map([['k', box]])));
       box.dispose();
     } finally {
       frame.remove();
@@ -687,19 +730,36 @@ export const SCENARIOS = {
     r.eq('methods of the first instance fail closed on a foreign-instance box', H.codeOf(() => SB.SecretBox.prototype.dispose.call(other)), 'INVALID_INPUT');
     r.clean('a duplicate-instance box still clones to nothing', structuredClone({ other }));
     r.eq('the duplicate instance still guards its own boxes', H.codeOf(() => dup.assertNoSecretBox({ other })), 'SECRET_IN_PAYLOAD');
+    r.eq('KNOWN LIMITATION: the first instance guard does not see a duplicate-instance box', H.codeOf(() => SB.assertNoSecretBox({ other })), undefined);
     other.dispose();
     return { checks: r.checks };
+  },
+
+  // ---- informational probe of a known defect (never fails the run; the value is recorded in the evidence) -----------
+  // On main, withScope() given a REJECTING promise throws ASYNC_IN_SYNC_USE but never attaches a handler to the promise,
+  // so the rejection surfaces as an unhandled rejection. Repair is owned by open PR #914 (scope.ts).
+  async 'known-defect-probe'({ SB, H }) {
+    const r = H.recorder();
+    r.eq('control: page unhandledrejection listener fires for a deliberate rejection', await pageUnhandledControl(H), 1);
+    const before = window.__unhandled.length;
+    const code = H.codeOf(() => SB.withScope(() => Promise.reject(new Error('probe'))));
+    r.eq('withScope(rejecting promise) is ASYNC_IN_SYNC_USE', code, 'ASYNC_IN_SYNC_USE');
+    await H.sleep(100);
+    const leaked = window.__unhandled.length - before;
+    window.__unhandled.length = before;
+    return { checks: r.checks, info: { withScopeRejectionUnhandledEvents: leaked, defectPresent: leaked > 0 } };
   },
 
   // ---- console logging --------------------------------------------------------------------------------------------
   async 'console-output'({ SB, H }) {
     const box = mkBox(SB, H, 'logged');
-    console.log(box);
-    console.log({ nested: box });
-    console.log('template', `${box}`);
-    console.warn([box]);
-    console.error(box);
-    console.info('%s', box);
+    console.log('OBJ', box);
+    console.log('OBJ', { nested: box });
+    console.warn('OBJ', [box]);
+    console.error('OBJ', box);
+    console.log('STR', String(box));
+    console.info('STR', `${box}`);
+    console.info('FMT %s', box);
     console.log('CONTROL', H.hex(H.SECRET));
     box.dispose();
     return { checks: [] };
@@ -712,6 +772,7 @@ export const SCENARIOS = {
     const rng = H.mulberry32(p.seed ?? 20261209);
     const counts = { cycles: 0, channel: 0, worker: 0, idb: 0, rejections: 0, failures: 0 };
     const fail = (msg) => { counts.failures++; if (counts.failures <= 5) r.ok(`stress: ${msg}`, false, msg); };
+    r.eq('control: page unhandledrejection listener fires for a deliberate rejection', await pageUnhandledControl(H), 1);
     const before = window.__unhandled.length;
     const t0 = performance.now();
 

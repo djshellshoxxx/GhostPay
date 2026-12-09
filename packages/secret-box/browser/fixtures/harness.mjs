@@ -45,6 +45,8 @@ function textNeedles(secret) {
     needles.add(Array.from(w).join(', '));
     needles.add(Array.from(w).join(' '));
     needles.add(String.fromCharCode(...w));
+    needles.add(Array.from(w, (v, k) => `"${i + k}":${v}`).join(',')); // JSON.stringify(Uint8Array)
+    needles.add(Array.from(w, (v) => v.toString(16).padStart(2, '0')).join(':'));
   }
   for (let i = 0; i + 9 <= secret.length; i += 3) needles.add(b64(secret.subarray(i, i + 9)));
   return [...needles];
@@ -92,44 +94,61 @@ export function scan(value, secret = SECRET) {
   const checkText = (s, path) => {
     for (const n of needles) if (s.includes(n)) return hit(path + '[text]');
   };
-  const isByteList = (list) => list.length >= WINDOW && list.every((x) => Number.isInteger(x) && x >= 0 && x <= 255);
+  const isByte = (x) => Number.isInteger(x) && x >= 0 && x <= 255;
+  // Sliding scan: every maximal run of byte-valued numbers is checked, so [...secret, 300, 'tag'] is still caught.
+  const byteRuns = (list, path) => {
+    let run = [];
+    const flush = () => {
+      if (run.length >= WINDOW) checkBytes(Uint8Array.from(run), path);
+      run = [];
+    };
+    for (const x of list) (isByte(x) ? run.push(x) : flush());
+    flush();
+  };
 
+  // Realm-independent type tags: `instanceof` is false for objects that come from another realm (iframe, vm context).
+  const tagOf = (v) => Object.prototype.toString.call(v).slice(8, -1);
   const walk = (v, path, depth) => {
     if (typeof v === 'string') return checkText(v, path);
-    if (typeof v !== 'object' || v === null || depth > 24) return;
+    if (typeof v !== 'object' || v === null) return;
+    if (depth > 24) return hit(`${path}[too-deep: scan gave up]`); // fail loudly, never silently
     if (seen.has(v)) return;
     seen.add(v);
-    if (v instanceof ArrayBuffer || (typeof SharedArrayBuffer === 'function' && v instanceof SharedArrayBuffer)) {
+    const tag = tagOf(v);
+    if (tag === 'ArrayBuffer' || tag === 'SharedArrayBuffer') {
       return checkBytes(new Uint8Array(v), path);
     }
     if (ArrayBuffer.isView(v)) {
       checkBytes(new Uint8Array(v.buffer, v.byteOffset, v.byteLength), path);
       // typed-array elements are covered by the byte check; fall through for extra own properties only
     } else if (Array.isArray(v)) {
-      if (isByteList(v)) checkBytes(Uint8Array.from(v), path);
+      byteRuns(v, path);
       v.forEach((x, i) => walk(x, `${path}[${i}]`, depth + 1));
-    } else if (v instanceof Map) {
-      for (const [k, x] of v) {
+    } else if (tag === 'Map') {
+      Map.prototype.forEach.call(v, (x, k) => {
         walk(k, `${path}<key>`, depth + 1);
         walk(x, `${path}<value>`, depth + 1);
-      }
-    } else if (v instanceof Set) {
-      for (const x of v) walk(x, `${path}<member>`, depth + 1);
-    } else if (v instanceof Error) {
+      });
+    } else if (tag === 'Set') {
+      Set.prototype.forEach.call(v, (x) => walk(x, `${path}<member>`, depth + 1));
+    } else if (tag === 'Error') {
       checkText(`${v.name}\n${v.message}\n${v.stack ?? ''}`, `${path}<error>`);
       if ('cause' in v) walk(v.cause, `${path}.cause`, depth + 1);
     }
     const numeric = [];
+    const numericKeys = [];
     for (const key of Reflect.ownKeys(v)) {
       if (ArrayBuffer.isView(v) && typeof key === 'string' && /^\d+$/.test(key)) continue;
       if (Array.isArray(v) && typeof key === 'string' && /^\d+$/.test(key)) continue;
       if (typeof key === 'string') checkText(key, `${path}.<key>`);
       const d = Reflect.getOwnPropertyDescriptor(v, key);
       if (d === undefined || !('value' in d)) continue;
-      if (typeof key === 'string' && /^\d+$/.test(key) && Number.isInteger(d.value)) numeric.push(d.value);
+      if (typeof key === 'string' && /^\d+$/.test(key)) numericKeys.push([Number(key), d.value]);
       walk(d.value, `${path}.${String(key)}`, depth + 1);
     }
-    if (isByteList(numeric)) checkBytes(Uint8Array.from(numeric), `${path}<array-like>`);
+    numericKeys.sort((a, b) => a[0] - b[0]);
+    for (const [, val] of numericKeys) numeric.push(val);
+    byteRuns(numeric, `${path}<array-like>`);
   };
   walk(value, '$', 0);
   return { leaked: paths.length > 0, paths };

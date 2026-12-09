@@ -32,7 +32,7 @@ const done = { cycles: 0, asyncSequences: 0 };
 afterAll(() => console.log(`SECRETBOX_STRESS_SUMMARY ${JSON.stringify({ seed: SEED, ...done })}`));
 
 describe(`bounded allocation, access and disposal cycles (seed ${SEED})`, () => {
-  it(`${CYCLES} cycles leave no live lent copy and no usable disposed box`, async () => {
+  it(`${CYCLES} cycles: every view handed out by use()/useAsync() is zeroed and no disposed box is usable`, async () => {
     const rng = mulberry32(SEED + 1);
     const leftovers: Uint8Array[] = [];
     for (let i = 0; i < CYCLES; i++) {
@@ -61,8 +61,23 @@ describe(`bounded allocation, access and disposal cycles (seed ${SEED})`, () => 
   });
 });
 
+describe(`known defect probe (informational, never fails; see handoff)`, () => {
+  it('records whether withScope() leaves a rejecting promise unhandled (repair owned by open PR #914)', async () => {
+    const seen: unknown[] = [];
+    const h = (r: unknown): void => { seen.push(r); };
+    process.on('unhandledRejection', h);
+    try {
+      expect(await code(() => withScope(() => Promise.reject(new Error('probe'))))).toBe('ASYNC_IN_SYNC_USE');
+      await new Promise((r) => setTimeout(r, 30));
+    } finally {
+      process.off('unhandledRejection', h);
+    }
+    console.log(`SECRETBOX_KNOWN_DEFECT_PROBE ${JSON.stringify({ withScopeRejectionUnhandledEvents: seen.length, defectPresent: seen.length > 0 })}`);
+  });
+});
+
 describe(`asynchronous cleanup and rejection sequences (seed ${SEED})`, () => {
-  it(`${ASYNC_SEQUENCES} sequences wipe on every path and raise no unhandled rejection`, async () => {
+  it(`${ASYNC_SEQUENCES} sequences zero the views they handed out and raise no unhandled rejection (use, useAsync, withScopeAsync, resolving withScope)`, async () => {
     const unhandled: unknown[] = [];
     const onUnhandled = (r: unknown): void => { unhandled.push(r); };
     process.on('unhandledRejection', onUnhandled);
