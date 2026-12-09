@@ -16,10 +16,9 @@ import { assetDigest } from './asset.js';
 import { createAesGcmSealer, generateRecordKey } from './cipher.js';
 import { CTM_ASSET, NOW } from './fixtures.testutil.js';
 import { amountsFromGross, type ConfidentialRecordV1 } from './record.js';
-import { ConfidentialRecordStore, createMemoryKv, type KvPort } from './store.js';
+import { ConfidentialRecordStore, createMemoryKv } from './store.js';
 
 const NS = 'p13:fz01:eip155-31337';
-const SALT_KEY = `${NS}/claim-salt`;
 const TX = `0x${'7a'.repeat(32)}`;
 const X = '01'.repeat(16);
 const Y = '02'.repeat(16);
@@ -49,7 +48,7 @@ async function authorize(store: ConfidentialRecordStore, id: string): Promise<vo
   await store.update(id, 2, { state: 'authorized', updatedAt: NOW });
 }
 
-describe("verify FZ-01", () => {
+describe('FZ-01 residual (documented, P13-45 storage loss): a deleted claim key lets a second record hold the hash', () => {
   it('deleting only the claim key (no race) already lets a second record hold the hash', async () => {
     const sealer = createAesGcmSealer(await generateRecordKey());
     const kv = createMemoryKv();
