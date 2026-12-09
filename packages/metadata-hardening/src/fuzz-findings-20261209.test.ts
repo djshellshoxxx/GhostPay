@@ -41,10 +41,104 @@ describe('SCAN-1: an owned address at any hex-digit offset of a topic is refused
     });
   }
   it('does not refuse a topic that merely resembles the address', () => {
-    const near = '0x' + '0'.repeat(24) + 'ab'.repeat(19) + 'ac';
+    // One byte in the middle differs, so no window of 32 digits matches (a last byte that differs would leave a
+    // 19-byte prefix: refused, see the next describe block).
+    const near = '0x' + '0'.repeat(24) + 'ab'.repeat(9) + 'ac' + 'ab'.repeat(10);
     expect(() => assertNoUserAddressFilter({ topics: [near] }, [me])).not.toThrow();
     expect(roleForRequest('eth_getLogs', { topics: [near] }, [me])).toBe('scan');
     expect(() => assertNoUserAddressFilter({ topics: ['0x' + '1'.repeat(64)] }, [me])).not.toThrow();
+  });
+});
+
+describe('SCAN-1: a run of 32 or more digits of an owned address in a topic is refused (review finding 2026-12-09)', () => {
+  // 32 hex digits are 16 of the 20 bytes: a truncated copy of an address is near-identifying. Any contiguous window of the
+  // address that is at least that long is refused, at any digit offset of the topic; a shorter fragment is a documented
+  // limit (README "Not covered"). An address window of zeros only is not a reason to refuse.
+  const me = '0x' + 'ab12cd34ef'.repeat(4);
+  const hex = me.slice(2);
+  const refused = (topic: string): boolean =>
+    codeOf(() => assertNoUserAddressFilter({ topics: [null, topic] }, [me])) === 'POLICY_REJECTED' &&
+    codeOf(() => pickLogFilter({ topics: [[topic]] }, [me])) === 'POLICY_REJECTED' &&
+    roleForRequest('eth_getLogs', { topics: [null, null, [topic]] }, [me]) === 'query';
+  const allowed = (topic: string, owned: readonly string[] = [me]): boolean =>
+    codeOf(() => assertNoUserAddressFilter({ topics: [topic] }, owned)) === 'NO_THROW' &&
+    codeOf(() => pickLogFilter({ topics: [topic] }, owned)) === 'NO_THROW' &&
+    roleForRequest('eth_getLogs', { topics: [topic] }, owned) === 'scan';
+  it('refuses the truncations of the review: a 19-byte prefix, a shift-25 tail truncation, a zero-padded prefix', () => {
+    expect(refused('0x' + hex.slice(0, 38))).toBe(true);
+    expect(refused('0x' + '0'.repeat(25) + hex.slice(0, 39))).toBe(true);
+    expect(refused('0x' + '0'.repeat(26) + hex.slice(0, 38))).toBe(true);
+  });
+  it('refuses every window of 32 to 39 digits, at several offsets of the word', () => {
+    for (let len = 32; len < 40; len++) {
+      for (let from = 0; from + len <= 40; from++) {
+        const run = hex.slice(from, from + len);
+        for (const pad of [0, 1, 7, 64 - len]) {
+          const topic = '0x' + '0'.repeat(pad) + run + '1'.repeat(64 - len - pad);
+          expect(refused(topic), `${len}@${from} pad ${pad}`).toBe(true);
+        }
+        expect(refused('0x' + run), `${len}@${from} short`).toBe(true);
+      }
+    }
+  });
+  it('refuses an upper-case or 0X topic, and one inside an or-list', () => {
+    expect(refused('0X' + hex.slice(2, 36).toUpperCase())).toBe(true);
+    expect(codeOf(() => assertNoUserAddressFilter({ topics: [[('0x' + '5'.repeat(64)), '0x' + hex.slice(8, 40)]] }, [me]))).toBe('POLICY_REJECTED');
+  });
+  it('does not refuse a run of 31 digits (the documented limit)', () => {
+    for (let from = 0; from + 31 <= 40; from++) {
+      expect(allowed('0x' + '0'.repeat(33) + hex.slice(from, from + 31)), String(from)).toBe(true);
+      expect(allowed('0x' + hex.slice(from, from + 31) + '0'.repeat(33)), String(from)).toBe(true);
+    }
+  });
+  it('does not refuse digits that are not one contiguous window of the address', () => {
+    expect(allowed('0x' + '0'.repeat(32) + hex.slice(0, 16) + hex.slice(24, 40))).toBe(true);
+    expect(allowed('0x' + hex.slice(0, 20) + 'f' + hex.slice(21, 40))).toBe(true); // one digit changed in the middle
+    expect(allowed('0x' + '0'.repeat(24) + hex.slice(0, 15) + '0' + hex.slice(16, 40))).toBe(true);
+  });
+  it('does not refuse an unrelated topic, the zero topic, an all-f topic or an event hash', () => {
+    for (const t of ['0x' + '0'.repeat(64), '0x', '0x0', '0x' + 'f'.repeat(64), '0x' + '1'.repeat(64), '0x' + 'ab'.repeat(32), '0x' + 'ddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef']) {
+      expect(allowed(t), t).toBe(true);
+    }
+  });
+  it('checks every owned address that shares the middle of this one, not only the first', () => {
+    const a = '0x' + 'aa'.repeat(4) + 'bb'.repeat(12) + 'cc'.repeat(4);
+    const b = '0x' + 'dd'.repeat(4) + 'bb'.repeat(12) + 'ee'.repeat(4);
+    const c = '0x' + '11'.repeat(4) + 'bb'.repeat(12) + '22'.repeat(4);
+    expect(allowed('0x' + 'dd'.repeat(4) + 'bb'.repeat(12), [a, b, c])).toBe(false);
+    expect(allowed('0x' + 'bb'.repeat(12) + 'ee'.repeat(4), [a, b, c])).toBe(false);
+    expect(allowed('0x' + 'bb'.repeat(12) + 'cc'.repeat(3) + 'ee', [a, b, c])).toBe(true);
+    expect(allowed('0x' + 'aa'.repeat(3) + 'bb'.repeat(12) + 'cc'.repeat(3), [a, b, c])).toBe(false);
+    expect(allowed('0x' + '11'.repeat(4) + 'bb'.repeat(12), [a, b, c])).toBe(false);
+    expect(allowed('0x' + 'dd'.repeat(4) + 'bb'.repeat(12) + '1'.repeat(32), [a, b, c])).toBe(false); // run at digit 0 of the word
+    expect(allowed('0x' + '1'.repeat(32) + 'aa'.repeat(4) + 'bb'.repeat(12), [a, b, c])).toBe(false); // run at the last digit
+    expect(allowed('0x' + '1'.repeat(3) + 'bb'.repeat(12) + '2222', [a, b, c])).toBe(true); // 31 digits
+    expect(allowed('0x' + '1'.repeat(4) + 'bb'.repeat(12) + '2222', [a, b, c])).toBe(false); // 32 digits
+    // a lone address in its group is checked by extension, a shared one by window: both agree on the 32-digit edge
+    expect(allowed('0x' + 'bb'.repeat(12) + 'cc'.repeat(4), [a])).toBe(false);
+    expect(allowed('0x' + 'bb'.repeat(12) + 'cc'.repeat(3) + 'c', [a])).toBe(true);
+    expect(allowed('0x' + 'bb'.repeat(12) + 'cc'.repeat(3) + 'c', [a, b])).toBe(true);
+  });
+  it('an all-zero window of an owned address is not a reason to refuse, the complete address still is', () => {
+    const sparse = '0x' + '0'.repeat(34) + 'abcdef';
+    expect(allowed('0x' + '0'.repeat(64), [sparse])).toBe(true);
+    // two addresses with the same all-zero middle are indexed by their windows: the zero windows are left out
+    const sparse2 = '0x' + '0'.repeat(34) + '123456';
+    expect(allowed('0x' + '0'.repeat(64), [sparse, sparse2])).toBe(true);
+    expect(allowed('0x' + '0'.repeat(30) + '123456', [sparse, sparse2])).toBe(false);
+    expect(allowed('0x' + '0'.repeat(40), [sparse])).toBe(true);
+    expect(allowed('0x' + '0'.repeat(33) + '1', [sparse])).toBe(true);
+    // a run that includes the non-zero tail is a window of the address
+    expect(allowed('0x' + '0'.repeat(30) + 'abcdef', [sparse])).toBe(false);
+    expect(allowed('0x' + '0'.repeat(26) + 'f'.repeat(4) + '0'.repeat(34), [sparse])).toBe(true);
+    expect(allowed('0x' + sparse.slice(2), [sparse])).toBe(false);
+    // the zero address itself keeps its complete-address refusal
+    const zero = '0x' + '0'.repeat(40);
+    expect(allowed('0x' + '0'.repeat(64), [zero])).toBe(false);
+  });
+  it('a contract address filter still needs the complete address', () => {
+    expect(codeOf(() => assertNoUserAddressFilter({ address: me }, [me]))).toBe('POLICY_REJECTED');
+    expect(codeOf(() => assertNoUserAddressFilter({ address: '0x' + hex.slice(0, 39) + '0' }, [me]))).toBe('NO_THROW');
   });
 });
 

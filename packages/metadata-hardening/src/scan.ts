@@ -40,15 +40,67 @@ const BLOCK_TAG = /^(?:latest|earliest|pending|safe|finalized|0x(?:0|[1-9a-fA-F]
 const ADDRESS_HEX = /^0[xX][0-9a-fA-F]{40}$/;
 const TOPIC_HEX = /^0[xX][0-9a-fA-F]{0,64}$/;
 
-/** The caller's own addresses as lowercase 40-hex strings (no `0x`). Invalid entries are a caller bug. */
-function ownedAddresses(list: unknown): Set<string> {
-  requireArray(list, 'addresses', MAX_USER_ADDRESSES);
-  const out = new Set<string>();
-  for (const a of list) {
-    requireInput(typeof a === 'string' && ADDRESS_HEX.test(a), 'address must be 20-byte hex');
-    out.add(a.slice(2).toLowerCase());
+/**
+ * Shortest run of an owned address, in hex digits (16 of its 20 bytes), that a topic may not carry: a copy of the
+ * address truncated by up to four bytes still singles it out. Shorter fragments, and fragments split over several
+ * topic values, are not recognised (documented limit).
+ */
+const MIN_ADDRESS_RUN = 32;
+const ADDRESS_DIGITS = 40;
+/**
+ * Every window of {@link MIN_ADDRESS_RUN} digits of a 40-digit address holds its digits 8 to 31, so a topic carries such
+ * a window only where it holds those 24 digits: the index is keyed by them.
+ */
+const CORE_FROM = ADDRESS_DIGITS - MIN_ADDRESS_RUN;
+const CORE_TO = MIN_ADDRESS_RUN;
+const CORE_LENGTH = CORE_TO - CORE_FROM;
+const NON_ZERO_DIGIT = /[1-9a-f]/;
+
+/**
+ * The caller's own addresses as lowercase 40-hex strings (no `0x`), and an index of them by middle digits. A core holds
+ * the address itself, or, for the unlikely case of several addresses with the same middle, the set of their windows
+ * (so a hostile list cannot make a lookup cost more than nine set probes).
+ */
+interface OwnedAddresses {
+  readonly full: ReadonlySet<string>;
+  /** Built on first use, so a call that only checks `address` or other methods does not pay for it. */
+  cores(): ReadonlyMap<string, string | ReadonlySet<string>>;
+}
+
+/** The windows of {@link MIN_ADDRESS_RUN} digits of an address that hold a non-zero digit. */
+function addressWindows(address: string): string[] {
+  const out: string[] = [];
+  for (let from = 0; from + MIN_ADDRESS_RUN <= ADDRESS_DIGITS; from++) {
+    const run = address.slice(from, from + MIN_ADDRESS_RUN);
+    if (NON_ZERO_DIGIT.test(run)) out.push(run);
   }
   return out;
+}
+
+/** The caller's own addresses. Invalid entries are a caller bug. */
+function ownedAddresses(list: unknown): OwnedAddresses {
+  requireArray(list, 'addresses', MAX_USER_ADDRESSES);
+  const full = new Set<string>();
+  for (const a of list) {
+    requireInput(typeof a === 'string' && ADDRESS_HEX.test(a), 'address must be 20-byte hex');
+    full.add(a.slice(2).toLowerCase());
+  }
+  let cores: Map<string, string | Set<string>> | undefined;
+  return {
+    full,
+    cores() {
+      if (cores !== undefined) return cores;
+      cores = new Map();
+      for (const a of full) {
+        const key = a.slice(CORE_FROM, CORE_TO);
+        const held = cores.get(key);
+        if (held === undefined) cores.set(key, a);
+        else if (typeof held === 'string') cores.set(key, new Set([...addressWindows(held), ...addressWindows(a)]));
+        else for (const run of addressWindows(a)) held.add(run);
+      }
+      return cores;
+    },
+  };
 }
 
 /** Topic value as 64 lowercase hex digits (short values left-padded, as an RPC would). */
@@ -129,29 +181,54 @@ function readFilter(filter: unknown): ParsedFilter {
 /**
  * True when any address of the parsed filter is one of `mine`, or any topic carries one at any
  * hex-digit offset (ABI-encoded, packed or hashed-preimage layouts put an address at different
- * places in a 32-byte word; a shifted or unaligned encoding puts it at an odd digit). 25 candidate windows per topic,
- * each a set lookup.
+ * places in a 32-byte word; a shifted or unaligned encoding puts it at an odd digit), or a run of at least
+ * {@link MIN_ADDRESS_RUN} digits of one (a truncated copy).
  */
-function namesOwned(f: ParsedFilter, mine: ReadonlySet<string>): boolean {
-  if (f.addresses.some((a) => mine.has(a.slice(2).toLowerCase()))) return true;
-  return f.topics.some(
-    (slot) =>
-      slot !== null &&
-      slot.some((v) => {
-        const word = topicKey(v);
-        for (let off = 0; off + 40 <= 64; off++) if (mine.has(word.slice(off, off + 40))) return true;
-        return false;
-      }),
-  );
+function namesOwned(f: ParsedFilter, mine: OwnedAddresses): boolean {
+  if (f.addresses.some((a) => mine.full.has(a.slice(2).toLowerCase()))) return true;
+  return f.topics.some((slot) => slot !== null && slot.some((v) => carriesOwnedRun(topicKey(v), mine)));
+}
+
+/**
+ * True when the 64-digit `word` holds a complete owned address (25 set lookups), or a window of one that is at least
+ * {@link MIN_ADDRESS_RUN} digits long and not all zeros (an address with a long zero run would otherwise refuse the zero
+ * topic). The second part finds each place where the word holds the middle 24 digits of an owned address (41 map
+ * lookups) and extends the match over the 8 digits on either side: such a run is the same digits at the same
+ * offsets, so each match is checked at one place and nothing is skipped.
+ */
+function carriesOwnedRun(word: string, mine: OwnedAddresses): boolean {
+  for (let off = 0; off + ADDRESS_DIGITS <= 64; off++) if (mine.full.has(word.slice(off, off + ADDRESS_DIGITS))) return true;
+  const cores = mine.cores();
+  for (let at = 0; at + CORE_LENGTH <= 64; at++) {
+    const held = cores.get(word.slice(at, at + CORE_LENGTH));
+    if (held === undefined) continue;
+    if (typeof held !== 'string') {
+      for (let before = 0; before <= CORE_FROM; before++) {
+        const from = at - before;
+        if (from >= 0 && from + MIN_ADDRESS_RUN <= 64 && held.has(word.slice(from, from + MIN_ADDRESS_RUN))) return true;
+      }
+      continue;
+    }
+    let before = 0;
+    while (before < CORE_FROM && at - before > 0 && word.charCodeAt(at - before - 1) === held.charCodeAt(CORE_FROM - before - 1)) before++;
+    let after = 0;
+    while (after < ADDRESS_DIGITS - CORE_TO && at + CORE_LENGTH + after < 64 && word.charCodeAt(at + CORE_LENGTH + after) === held.charCodeAt(CORE_TO + after)) after++;
+    if (CORE_LENGTH + before + after >= MIN_ADDRESS_RUN && NON_ZERO_DIGIT.test(held.slice(CORE_FROM - before, CORE_TO + after))) return true;
+  }
+  return false;
 }
 
 /**
  * MH-SCAN-1 R1: no part of the `getLogs` filter may reference a user address.
  *
- * @remarks Spec R1 names `topic2`/`topic3`; this checks every place an address can appear (the
- * contract `address`, and every topic slot with the address at any hex-digit offset, any case, `0x`/`0X`, in or-lists), a
- * strict superset: the announcer is never a user address, so there is no false positive. A value
- * that is not hex of the right size is rejected (`INVALID_INPUT`), never skipped.
+ * @remarks Spec R1 names `topic2`/`topic3`; this checks every place an address can appear (the contract `address`, and
+ * every topic slot, in or-lists, any case, `0x`/`0X`): the complete address at any hex-digit offset of a topic, and any
+ * run of at least 32 hex digits (16 of the 20 bytes) of it, so a truncated copy is refused too. A run of zeros alone is
+ * not a reason to refuse. This is a superset of the spec's two slots and of the full-address encodings: the announcer
+ * is never a user address, and a random topic shares a 32-digit run with an address with probability about 2^-119, so
+ * there is no false positive in practice. NOT covered: a fragment shorter than 32 digits, or one split over several
+ * topic values or slots (README "Not covered"). A value that is not hex of the right size is rejected
+ * (`INVALID_INPUT`), never skipped.
  *
  * @param filter The `getLogs` filter about to be sent.
  * @param userAddresses Addresses the user owns (stealth or otherwise); 20-byte hex.
@@ -168,7 +245,7 @@ export function assertNoUserAddressFilter(
   checkParsed(readFilter(filter), mine, strict);
 }
 
-function checkParsed(parsed: ParsedFilter, mine: ReadonlySet<string>, strict: boolean): void {
+function checkParsed(parsed: ParsedFilter, mine: OwnedAddresses, strict: boolean): void {
   if (strict !== true && strict !== false) fail('strict must be a boolean');
   if (strict && parsed.topics.some((slot, i) => i >= 2 && i <= 3 && slot !== null)) {
     throw new MetadataHardeningError('POLICY_REJECTED', 'topic2/topic3 filters are not allowed');
