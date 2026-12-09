@@ -1,30 +1,47 @@
 #!/usr/bin/env node
 /**
  * Seeded differential fuzz for @ghostpay/metadata-hardening. Committed evidence for the 2026-12-09 recovery
- * qualification (lane G); NOT run in CI (it takes about a minute and needs parse5).
+ * qualification (lane G) and the second review; NOT run in CI (the default runs take a minute to minutes and need parse5; a
+ * bounded form of `states` is in the unit tests, src/web.state-sequences.test.ts).
  *
- * Usage: node scripts/differential-fuzz.mjs [--check anchors|address|all] [--seed N] [--cases N]
+ * Usage: node scripts/differential-fuzz.mjs [--check anchors|address|states|all] [--seed N] [--cases N]
  *                                           [--alphabet st|tmpl|sel|small|soup] [--tokens N]
+ *                                           [--exhaustive N] [--random N] [--min-len N] [--max-len N] [--prefixed N]   (states only)
  *
  *   anchors  `findUnsafeAnchors` against parse5's tree (scripting off and on), including template content. Whenever the
  *            lint does NOT report UNMODELLED_CONTENT, every finding the tree implies must be among the lint's reasons;
  *            a missing one is a hit. Alphabets: `st` (select, template, style, title, xmp, col, a, input), `tmpl`
  *            (template, col and raw-text elements), `sel` (select-focused), `small` (a broad token list), `soup`
  *            (random tags with attributes).
+ *   states   STRUCTURED state sequences (the `all` check does not run it), three parts, each compared with parse5 scripting
+ *            off AND on (`UNMODELLED_CONTENT` excuses an input; any other missing kind is a hole; exit 1 on a hole):
+ *            1. exhaustive: every sequence of 1 to --exhaustive (default 6) tokens over the 21 state tokens of
+ *               scripts/anchor-oracle.mjs plus one `<a target=_blank href=x>` payload, payload at least once (28.6 million
+ *               sequences, minutes; `--exhaustive 4` is seconds);
+ *            2. random: --random (default 2000000) seeded sequences of --min-len (7) to --max-len (16) tokens with one
+ *               payload (an anchor, `input formtarget` or `base target`); half are shaped (container tokens, a raw-text opener,
+ *               the payload, its end tag), the rest draw the alphabet uniformly with container ends mixed in;
+ *            3. prefixed: every sequence of up to --prefixed (default 7) select, template and noscript tags, then a raw-text
+ *               opener, `</select>`, a hidden payload and the opener's end tag (three payloads; 1 million sequences at 7).
+ *            The 2026-12-09 stale-state holes need 10 to 11 tokens: part 1 cannot reach them (that is a limit of 6 tokens, not
+ *            a proof), parts 2 and 3 do (on d2b15539a at seed 1: 16 holes in 2 000 000 random cases, 9 in the 1 007 769 prefixed
+ *            ones; none after the fix).
  *   address  `assertNoUserAddressFilter` against a naive oracle: a topic is refused iff its 64-digit word contains an
  *            owned address, or a window of at least 32 digits of one that holds a non-zero digit. Low-entropy digit pools
  *            and owned addresses that share their middle digits are included.
  *
- * Deterministic: the same --seed, --cases, --alphabet and --tokens give the same inputs (mulberry32). The campaign
+ * Deterministic: the same --seed, --cases, --alphabet, --tokens, --exhaustive, --random, --min-len, --max-len and --prefixed
+ * give the same inputs (mulberry32); nothing is written and nothing is read but the build and parse5. The campaign
  * that found the lane G defects (64 targets, 455 600 cases per seed, 808 lines) is NOT in the repository.
  *
- * Needs `npm run build` first, and parse5 for `anchors` (hoisted by the workspace install; this package does not
+ * Needs `npm run build` first, and parse5 for `anchors` and `states` (hoisted by the workspace install; this package does not
  * declare it, so a missing parse5 is exit 2 and a skip is never a pass). No dependency is added to this package.
  * Exit code: 0 no hit, 1 at least one hit (the first ones are printed), 2 prerequisites missing.
  */
 import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { compare, CONTAINER_TOKENS, enumerateExhaustive, enumerateWithSuffix, mulberry32, randomSequence, SUFFIXES, treeFindings } from './anchor-oracle.mjs';
 
 const dist = process.env.MH_DIST ?? join(dirname(fileURLToPath(import.meta.url)), '../dist/index.js'); // MH_DIST: another build, for example the pre-fix one
 if (!existsSync(dist)) {
@@ -39,23 +56,20 @@ const arg = (name, fallback) => {
   return i === -1 ? fallback : argv[i + 1];
 };
 const check = arg('check', 'all');
+const exhaustiveMax = Number(arg('exhaustive', '6'));
+const randomCases = Number(arg('random', '2000000'));
+const minLen = Number(arg('min-len', '7'));
+const maxLen = Number(arg('max-len', '16'));
+const prefixedMax = Number(arg('prefixed', '7'));
 const seed = Number(arg('seed', '1'));
 const cases = Number(arg('cases', '200000'));
 const alphabetName = arg('alphabet', 'st');
 const tokens = Number(arg('tokens', '16'));
-if (!['anchors', 'address', 'all'].includes(check) || !Number.isSafeInteger(seed) || !Number.isSafeInteger(cases) || cases < 1 || !Number.isSafeInteger(tokens) || tokens < 1) {
+if (!['anchors', 'address', 'states', 'all'].includes(check) || ![exhaustiveMax, randomCases, minLen, maxLen, prefixedMax].every((n) => Number.isSafeInteger(n) && n >= 0) || minLen < 1 || minLen > maxLen || !Number.isSafeInteger(seed) || !Number.isSafeInteger(cases) || cases < 1 || !Number.isSafeInteger(tokens) || tokens < 1) {
   console.error('bad arguments (see the header of this file)');
   process.exit(2);
 }
 
-function mulberry32(a) {
-  return () => {
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
 const rnd = mulberry32(seed);
 const pick = (list) => list[Math.floor(rnd() * list.length)];
 const HITS_SHOWN = Number(process.env.HITS_SHOWN ?? 8);
@@ -88,44 +102,16 @@ function soup() {
   }
   return s;
 }
-const sameContext = (t) => ['', '_self', '_top', '_parent'].includes(t.toLowerCase());
-function treeFindings(root) {
-  const out = new Set();
-  const walk = (node) => {
-    if (node.tagName) {
-      const a = {};
-      for (const { name, value } of node.attrs ?? []) if (!(name in a)) a[name] = value;
-      const tag = node.tagName;
-      if ('referrerpolicy' in a && a.referrerpolicy.toLowerCase() !== 'no-referrer') out.add('REFERRER_POLICY');
-      if (tag === 'meta' && 'name' in a && a.content) {
-        const policy = a.content.toLowerCase();
-        if (a.name.toLowerCase() === 'referrer' && policy !== 'no-referrer' && policy !== 'never') out.add('REFERRER_POLICY');
-      }
-      if ((tag === 'button' || tag === 'input') && 'formtarget' in a && !sameContext(a.formtarget)) out.add('FORM_TARGET');
-      if (tag === 'base' && 'target' in a && !sameContext(a.target)) out.add('BASE_TARGET');
-      if ((tag === 'a' || tag === 'area' || tag === 'form') && 'target' in a && !sameContext(a.target)) {
-        if (!('rel' in a)) out.add('MISSING_REL');
-        else {
-          const rel = a.rel.toLowerCase().split(/[ \t\n\f\r]+/);
-          if (!rel.includes('noreferrer')) out.add('MISSING_NOREFERRER');
-          else if (!rel.includes('noopener')) out.add('MISSING_NOOPENER');
-        }
-      }
-    }
-    for (const child of node.childNodes ?? []) walk(child);
-    if (node.content) walk(node.content);
-  };
-  walk(root);
-  return out;
-}
-async function anchors() {
-  let parse5;
+async function loadParse5() {
   try {
-    parse5 = await import('parse5');
+    return await import('parse5');
   } catch {
     console.error('SKIP: parse5 is not installed (the workspace install hoists it); a skip is not a pass');
     process.exit(2);
   }
+}
+async function anchors() {
+  const parse5 = await loadParse5();
   const alphabet = ALPHABETS[alphabetName];
   if (alphabet === undefined && alphabetName !== 'soup') {
     console.error(`unknown alphabet ${alphabetName}`);
@@ -147,6 +133,33 @@ async function anchors() {
     }
   }
   console.log(`anchors: seed ${seed} alphabet ${alphabetName} cases ${cases} (UNMODELLED_CONTENT on ${reported}) hits ${hits}`);
+}
+
+// ---------- structured state sequences vs parse5 ----------
+async function states() {
+  const parse5 = await loadParse5();
+  let excused = 0;
+  const run = (html, where) => {
+    const r = compare(html, findUnsafeAnchors, parse5.parse);
+    if (r.unmodelled) excused++;
+    else if (r.missing.length > 0) report(where, html, `missing ${r.missing.join(',')} lint ${[...new Set(findUnsafeAnchors(html).map((f) => f.reason))].join(',') || '(none)'}`);
+  };
+  const before = hits;
+  const counts = enumerateExhaustive(exhaustiveMax, (html) => run(html, 'states-exhaustive'));
+  console.log(`states exhaustive <= ${exhaustiveMax}: sequences per length ${counts.slice(1).join(' ')} holes ${hits - before}`);
+  const mid = hits;
+  const excusedMid = excused;
+  for (let i = 0; i < randomCases; i++) run(randomSequence(rnd, minLen, maxLen), 'states-random');
+  console.log(`states random ${minLen}..${maxLen}: seed ${seed} cases ${randomCases} (UNMODELLED_CONTENT on ${excused - excusedMid}) holes ${hits - mid}`);
+  const prefixed = hits;
+  let prefixedCases = 0;
+  for (const suffix of SUFFIXES) {
+    enumerateWithSuffix(CONTAINER_TOKENS, prefixedMax, suffix, (html) => {
+      prefixedCases++;
+      run(html, 'states-prefixed');
+    });
+  }
+  console.log(`states prefixed <= ${prefixedMax}: ${prefixedCases} sequences (up to ${prefixedMax} select, template and noscript tags, then a raw-text opener, </select>, a payload and the end tag) holes ${hits - prefixed}`);
 }
 
 // ---------- owned-address run vs a naive oracle ----------
@@ -197,5 +210,6 @@ function address() {
 }
 
 if (check === 'anchors' || check === 'all') await anchors();
+if (check === 'states') await states();
 if (check === 'address' || check === 'all') address();
 process.exit(hits === 0 ? 0 : 1);
