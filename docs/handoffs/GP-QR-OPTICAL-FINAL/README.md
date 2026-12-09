@@ -51,7 +51,7 @@ Failures return `null` (3 of 5,145 multipart frames returned `''`, filtered by e
 
 **Defects repaired:** 0 in production. Every defect is in a file owned by open #890 (`assembler.ts`, `readers.ts`, `camera.ts`, `multipart.ts`); proposed diffs are verified on a mutation copy and listed in `defects/`. #890 already fixes F-D-01, F-D-02/DEF-B-1 and F-D-03/DEF-A-2. One test gap was repaired (prefix compares). The lane tests were made tolerant of #890 and verified green on main and on a #890 overlay (558 tests).
 
-**Package gates at `540e58dd`:** `eslint src`, `tsc --noEmit`, `tsc -p tsconfig.build.json` clean; `npm test -w @ghostpay/qr-exchange` 23 files / 558 tests, coverage 98.47 / 95.91 / 100 / 99.64 (thresholds 95/90/95/95 unchanged); `scripts/scan-secrets.sh` OK; package map current; `native-browser.test.mjs` 10/10. Full tiers (`QR_OPTICAL_FULL=1`, `QR_PROTO_FULL=1`, `QR_SEC_FULL=1`, runner `node packages/qr-exchange/qualification/native-browser.mjs`) are opt-in (about 12 min, 5 min, 2 min, 11 min). Hosted CI: see the PR.
+**Package gates at `540e58dd`:** `eslint src`, `tsc --noEmit`, `tsc -p tsconfig.build.json` clean; `npm test -w @ghostpay/qr-exchange` 23 files / 558 tests, coverage 98.47 / 95.91 / 100 / 99.64 (thresholds 95/90/95/95 unchanged); `scripts/scan-secrets.sh` OK; package map current; `native-browser.test.mjs` 10/10. Full tiers (`QR_OPTICAL_FULL=1`, `QR_PROTO_FULL=1`, `QR_SEC_FULL=1`, runner `node packages/qr-exchange/qualification/native-browser.mjs`) are opt-in and long-running (optical full tier about 12 min, browser runner about 11 min as recorded by the lanes). Hosted CI: see the PR.
 
 ## Remaining (not done, do not call the QR feature complete)
 
