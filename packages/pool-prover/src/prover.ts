@@ -115,8 +115,12 @@ async function runTracked<T>(initPool: boolean, fn: (snarkjs: typeof import('sna
     activeSnarkOps--;
     if (pendingTerminate.length > 0 && activeSnarkOps === 0) {
       const waiting = pendingTerminate.splice(0);
-      await terminateCurveNow().catch(() => undefined);
-      for (const settle of waiting) settle();
+      // Not awaited here: the operation returns without waiting for the teardown, and the waiters settle on a later
+      // macrotask, after every operation promise (and its callers' continuations) has settled. A caller that awaits
+      // terminateProver() and then exits cannot lose a result that was already computed (stress S3).
+      void terminateCurveNow().catch(() => undefined).then(() => {
+        setTimeout(() => { for (const settle of waiting) settle(); }, 0);
+      });
     }
   }
 }

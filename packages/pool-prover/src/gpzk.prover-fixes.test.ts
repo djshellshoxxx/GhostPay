@@ -195,6 +195,26 @@ describe('GPZK-12: terminateProver while real snarkjs work is in flight', () => 
     expect(pool()).toBeNull();
   });
 
+  it('resolves terminateProver only after the in-flight operations\' own promises have settled (stress S3)', async () => {
+    expect(await snarkjsEngine.verify(vkey, signals(), realProof())).toBe(true);
+    const order: string[] = [];
+    const tm = pool()?.tm;
+    if (tm === undefined) throw new Error('test setup: the BN128 pool must be warm');
+    const original = tm.queueAction.bind(tm);
+    let term: Promise<void> | undefined;
+    tm.queueAction = (...args: unknown[]): Promise<unknown> => {
+      term ??= terminateProver().then(() => { order.push('terminate'); });
+      return original(...args);
+    };
+    const op = verify('commitment', vkey, realProof(), signals()).then((v) => { order.push('verify'); return v; });
+    expect(await settleWithin(op, SETTLE_MS)).toEqual({ status: 'resolved', value: true });
+    expect(term).toBeDefined();
+    expect(await settleWithin(term!, SETTLE_MS)).toEqual({ status: 'resolved', value: undefined });
+    // A caller that awaits terminateProver() and then exits must not lose results that were already computed.
+    expect(order).toEqual(['verify', 'terminate']);
+    expect(pool()).toBeNull();
+  });
+
   it.skipIf(!HAVE_BUILD)('lets an in-flight real prove complete with a valid proof', async () => {
     expect(await snarkjsEngine.verify(vkey, signals(), realProof())).toBe(true);
     const term = terminateOnFirstPoolTask();
