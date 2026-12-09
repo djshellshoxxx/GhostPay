@@ -17,6 +17,7 @@ const MAX_BYTES = 100_000;
 export const MAX_REPLACEMENTS = 8;
 /** Longest wait for the cross-tab journal lock before refusing a new wallet request. */
 export const LOCK_WAIT_MS = 20_000;
+const RECORD_ID = /^[0-9a-f-]{36}$/;
 const HASH = /^0x[0-9a-f]{64}$/;
 export interface AttemptStorage {
   getItem(key: string): string | null;
@@ -70,12 +71,19 @@ export function attemptTxDigest(chainId: number, from: string, to: string, data:
   return keccak256(toBytes(JSON.stringify([chainId, from.toLowerCase(), to.toLowerCase(), data.toLowerCase(), value.toString()])));
 }
 
+// Identify browser backing stores at successful capture, not at the time a late wallet result arrives.
+// The identity registry itself does not keep settled stores alive.
+const browserStores = new WeakSet<AttemptStorage>();
+
 /** Durable journal store shared by this browser's tabs; `undefined` only outside a browser (no journal is kept there). */
 export function browserAttemptStorage(): AttemptStorage | undefined {
   if (typeof window === 'undefined') return undefined;
   try {
     const store: unknown = window.localStorage;
-    return store === null || store === undefined ? fail() : store as AttemptStorage;
+    if (store === null || store === undefined) return fail();
+    const captured = store as AttemptStorage;
+    browserStores.add(captured);
+    return captured;
   } catch { return fail(); }
 }
 function legacyAttemptStorage(): LegacyAttemptStorage | undefined {
@@ -128,7 +136,7 @@ function validAttempt(v: unknown): v is WalletAttempt {
   if (typeof v !== 'object' || v === null || Array.isArray(v)) return false;
   const a = v as Record<string, unknown>;
   if (Object.keys(a).some((key) => !FIELDS.includes(key))) return false;
-  return typeof a['id'] === 'string' && /^[0-9a-f-]{36}$/.test(a['id']) && typeof a['key'] === 'string' && HASH.test(a['key']) &&
+  return typeof a['id'] === 'string' && RECORD_ID.test(a['id']) && typeof a['key'] === 'string' && HASH.test(a['key']) &&
     Number.isSafeInteger(a['chainId']) && (a['chainId'] as number) > 0 &&
     typeof a['account'] === 'string' && /^0x[0-9a-f]{40}$/.test(a['account']) &&
     typeof a['kind'] === 'string' && ['payment', 'approval', 'registry', 'transaction'].includes(a['kind']) &&
@@ -150,6 +158,30 @@ function parseRaw(raw: string | null): readonly WalletAttempt[] {
   if (!Array.isArray(data) || data.length > MAX_ATTEMPTS || !data.every(validAttempt) || new Set(data.map((a) => a.id)).size !== data.length) return fail();
   return data;
 }
+export type AttemptJournalMirrorHealth = 'absent' | 'readable' | 'invalid' | 'unavailable';
+
+/**
+ * Inspect only the local mirror, without migration, repair, or disclosure of record data.
+ * A readable or absent mirror is not evidence of journal completeness or permission to send.
+ */
+export function inspectAttemptJournalMirror(storage?: AttemptStorage): AttemptJournalMirrorHealth {
+  let raw: string | null;
+  try {
+    const store = storage ?? browserAttemptStorage();
+    if (store === undefined) return 'unavailable';
+    raw = store.getItem(ATTEMPT_JOURNAL_KEY);
+  } catch {
+    return 'unavailable';
+  }
+  if (raw === null) return 'absent';
+  try {
+    parseRaw(raw);
+    return 'readable';
+  } catch {
+    return 'invalid';
+  }
+}
+
 function readStore(store: AttemptStorage): readonly WalletAttempt[] {
   let raw: string | null;
   try { raw = store.getItem(ATTEMPT_JOURNAL_KEY); } catch { return fail(); }
@@ -158,10 +190,12 @@ function readStore(store: AttemptStorage): readonly WalletAttempt[] {
 const sameAction = (a: WalletAttempt, b: WalletAttempt): boolean =>
   a.key === b.key && a.chainId === b.chainId && a.account === b.account && a.kind === b.kind && a.createdAt === b.createdAt;
 /**
- * Merges legacy records by id. An existing record is never overwritten, except that an unknown record gains the hash the
- * same attempt returned elsewhere (a hash is never dropped). Conflicting hashes or identities refuse.
+ * Merges records by id, retaining known call evidence independently of submission status.
+ * A returned hash is never dropped; conflicting known digests, hashes or identities refuse.
  */
-function mergeRecords(existing: readonly WalletAttempt[], incoming: readonly WalletAttempt[]): readonly WalletAttempt[] {
+function mergeRecords(
+  existing: readonly WalletAttempt[], incoming: readonly WalletAttempt[], maxAttempts = MAX_ATTEMPTS,
+): readonly WalletAttempt[] {
   const merged = [...existing];
   for (const record of incoming) {
     const index = merged.findIndex((a) => a.id === record.id);
@@ -169,7 +203,12 @@ function mergeRecords(existing: readonly WalletAttempt[], incoming: readonly Wal
     if (current === undefined) { merged.push(record); continue; }
     if (JSON.stringify(current) === JSON.stringify(record)) continue;
     if (!sameAction(current, record) || (current.txDigest !== undefined && record.txDigest !== undefined && current.txDigest !== record.txDigest)) return fail();
-    if (current.status === 'submitted' && record.status === 'unknown') continue;
+    const txDigest = current.txDigest ?? record.txDigest;
+    const digestFields = txDigest === undefined ? {} : { txDigest };
+    if (record.status === 'unknown') {
+      if (current.txDigest === undefined && txDigest !== undefined) merged[index] = { ...current, ...digestFields };
+      continue;
+    }
     if (current.status === 'submitted' && record.status === 'submitted' && current.hash === record.hash) {
       // Same submission seen by two stores: keep the union of what each observed. A different nonce is a conflict.
       if (current.nonce !== undefined && record.nonce !== undefined && current.nonce !== record.nonce) return fail();
@@ -177,6 +216,7 @@ function mergeRecords(existing: readonly WalletAttempt[], incoming: readonly Wal
       const replacements = [...new Set([...(current.replacements ?? []), ...(record.replacements ?? [])])];
       const combined: WalletAttempt = {
         ...current,
+        ...digestFields,
         ...(nonce === undefined ? {} : { nonce }),
         ...(replacements.length === 0 ? {} : { replacements }),
       };
@@ -184,11 +224,13 @@ function mergeRecords(existing: readonly WalletAttempt[], incoming: readonly Wal
       merged[index] = combined;
       continue;
     }
-    if (current.status === 'unknown' && record.status === 'unknown') continue;
-    if (current.status === 'unknown' && record.status === 'submitted') { merged[index] = record; continue; }
+    if (current.status === 'unknown' && record.status === 'submitted') {
+      merged[index] = record.txDigest === undefined && txDigest !== undefined ? { ...record, ...digestFields } : record;
+      continue;
+    }
     return fail();
   }
-  if (merged.length > MAX_ATTEMPTS) return fail();
+  if (merged.length > maxAttempts) return fail();
   return merged;
 }
 interface ReturnedAttempt {
@@ -199,6 +241,17 @@ interface ReturnedAttempt {
 // The stable backing store owns this fallback, never an ephemeral IndexedDB staging store or a route component.
 // No expiry or lock cleanup: a returned hash remains evidence even after its originating view loses authority.
 const returnedAttempts = new WeakMap<AttemptStorage, Map<string, ReturnedAttempt>>();
+// Retain only browser stores with outstanding evidence. The last committed entry removes its store;
+// this also keeps unsaved evidence reachable while the browser's storage accessor is unavailable.
+const pendingBrowserStores = new Set<AttemptStorage>();
+
+function trackBrowserOutcome(storage: AttemptStorage): void {
+  if (!browserStores.has(storage)) {
+    // An explicit store may be the actual browser store; recognize it only by a successful identity check.
+    try { browserAttemptStorage(); } catch { /* Never classify an arbitrary explicit store as browser storage. */ }
+  }
+  if (browserStores.has(storage)) pendingBrowserStores.add(storage);
+}
 function notifyAttempts(): void {
   if (typeof window !== 'undefined') window.dispatchEvent(new Event(ATTEMPT_JOURNAL_EVENT));
 }
@@ -211,11 +264,7 @@ function guardUnload(event: BeforeUnloadEvent): void {
 }
 function syncUnloadGuard(): void {
   if (typeof window === 'undefined') return;
-  let pending: boolean;
-  try {
-    const store = browserAttemptStorage();
-    pending = store !== undefined && (returnedAttempts.get(store)?.size ?? 0) > 0;
-  } catch { pending = false; } // Without browser storage no browser-store outcome can be retained.
+  const pending = pendingBrowserStores.size > 0;
   if (pending === unloadGuarded) return;
   // Best effort: an embedding without event targets loses only the prompt, never the retained hash or its write.
   try {
@@ -224,9 +273,20 @@ function syncUnloadGuard(): void {
     unloadGuarded = pending;
   } catch { /* The in-page unsaved notice still states the open-tab limitation. */ }
 }
+// This fallback is for retained evidence only, never for durable reads, admission, or writes.
+// If the accessor fails and identity is ambiguous, refuse rather than mixing stores.
+function retainedBrowserStore(): AttemptStorage | undefined {
+  try { return browserAttemptStorage(); }
+  catch (error) {
+    const [retained] = pendingBrowserStores;
+    if (pendingBrowserStores.size === 1 && retained !== undefined) return retained;
+    throw error;
+  }
+}
+
 /** Hashes awaiting a complete durable write; usable for owner-scoped recovery even when the durable read fails. */
 export function readReturnedAttempts(storage?: AttemptStorage): readonly WalletAttempt[] {
-  const store = storage ?? browserAttemptStorage();
+  const store = storage ?? retainedBrowserStore();
   return store === undefined ? [] : [...(returnedAttempts.get(store)?.values() ?? [])].map((entry) => entry.record);
 }
 function persistReturnedAttempt(storage: AttemptStorage, key: string, entry: ReturnedAttempt, access: JournalAccess): Promise<void> {
@@ -234,9 +294,27 @@ function persistReturnedAttempt(storage: AttemptStorage, key: string, entry: Ret
   // Publish the in-flight promise before invoking a lock manager or notifying subscribers, including reentrant ones.
   const pending = Promise.resolve().then(async () => {
     let committed = false;
-    await withAttemptJournal((store) => { finishAttempt(entry.record, entry.record.hash!, store); }, { ...access, unboundedWait: true }, () => { committed = true; });
+    await withAttemptJournal((store) => {
+      // Staging may defer optional same-hash enrichment to preserve another
+      // outstanding hash's reservation. Never acknowledge that entry as saved
+      // unless all its evidence can be included, even if its digest now matches.
+      if (store === stagedStorage) {
+        const records = readStore(store);
+        const previous = records.find((record) => record.id === entry.record.id);
+        if (previous?.status === 'submitted' && previous.hash === entry.record.hash) {
+          const merged = mergeRecords(records, [entry.record]);
+          if (JSON.stringify(records) !== JSON.stringify(merged)) {
+            assertCompletionCapacity(merged);
+            write(merged, store);
+          }
+        }
+      }
+      finishAttempt(entry.record, entry.record.hash!, store);
+    }, { ...access, unboundedWait: true }, () => { committed = true; });
     if (!committed) return fail();
-    if (returnedAttempts.get(storage)?.get(key) === entry) returnedAttempts.get(storage)?.delete(key);
+    const entries = returnedAttempts.get(storage);
+    if (entries?.get(key) === entry) entries.delete(key);
+    if (entries?.size === 0) pendingBrowserStores.delete(storage);
     syncUnloadGuard();
     notifyAttempts();
   }).finally(() => { entry.inFlight = undefined; });
@@ -264,6 +342,7 @@ export function finishReturnedAttempt(
     inFlight: undefined,
   };
   entries.set(key, entry);
+  trackBrowserOutcome(storage);
   syncUnloadGuard();
   const pending = persistReturnedAttempt(storage, key, entry, access);
   notifyAttempts();
@@ -316,12 +395,41 @@ function runOperation<T>(operation: (storage: AttemptStorage) => T, storage: Att
   finally { lockedStorage = previous; }
 }
 
+/**
+ * Prioritize actual returned hashes and the durable/legacy union over optional
+ * new call evidence on an already recorded submission. Deferred enrichment
+ * stays in returnedAttempts; its own persistence still refuses until it fits.
+ * Validate the complete union first so deferral cannot hide evidence conflicts.
+ */
+function mergeRetainedRecords(
+  durable: readonly WalletAttempt[], retained: readonly WalletAttempt[],
+): readonly WalletAttempt[] {
+  const combined = mergeRecords(durable, retained);
+  if (completionCapacityFits(combined)) return combined;
+  const optional = retained.filter((record) => durable.some((previous) =>
+    previous.id === record.id && previous.status === 'submitted' && record.status === 'submitted'
+    && previous.hash === record.hash && previous.txDigest === undefined && record.txDigest !== undefined));
+  if (optional.length === 0) return combined;
+  let merged = mergeRecords(durable, retained.filter((record) => !optional.includes(record)));
+  for (const record of optional) {
+    const enriched = mergeRecords(merged, [record]);
+    if (completionCapacityFits(enriched)) merged = enriched;
+  }
+  return merged;
+}
+
 async function updateBrowserJournal<T>(
   operation: (storage: AttemptStorage) => T, storage: AttemptStorage, legacy: LegacyAttemptStorage | undefined,
+  confirmedClearKey?: string, strictMigration = false,
 ): Promise<{ readonly result: T; readonly mirror: () => void }> {
   const local = storedRaw(storage);
   const old = legacy === undefined ? null : storedRaw(legacy);
   parseRaw(local); // Malformed or unreadable browser storage still prevents a send.
+  // A confirmed exact record can free one slot in a validated union, including
+  // after a restart loses the retained map. Individual stores and the final
+  // snapshot keep their existing limits; ordinary reads and admission never use this allowance.
+  const exactClear = confirmedClearKey !== undefined && RECORD_ID.test(confirmedClearKey);
+  const maxCombinedAttempts = exactClear ? MAX_ATTEMPTS + 1 : MAX_ATTEMPTS;
   let updated: Awaited<ReturnType<typeof updateJournalSnapshot<T>>>;
   try {
     updated = await updateJournalSnapshot((saved) => {
@@ -329,8 +437,25 @@ async function updateBrowserJournal<T>(
       // Union, never replacement: a record only this browser's localStorage mirror holds (written by an older build or
       // committed before this snapshot existed) still blocks its action and keeps its hash (QA-4). A record cleared in
       // another process within the mirror's propagation delay can reappear; that only blocks a send until cleared again.
-      const committed = saved === undefined ? parseRaw(local) : mergeRecords(parseRaw(saved), parseRaw(local));
-      let raw = JSON.stringify(mergeRecords(mergeRecords(committed, parseRaw(old)), readReturnedAttempts(storage)));
+      const committed = saved === undefined ? parseRaw(local) : mergeRecords(parseRaw(saved), parseRaw(local), maxCombinedAttempts);
+      const durable = mergeRecords(committed, parseRaw(old), maxCombinedAttempts);
+      const retained = readReturnedAttempts(storage);
+      // A preflight migration may not defer evidence or commit a stale legacy snapshot.
+      if (strictMigration && (legacy === undefined || old === null || storedRaw(legacy) !== old || storedRaw(storage) !== local)) return fail();
+      let remaining = durable;
+      if (confirmedClearKey !== undefined) {
+        // Validate the full union before filtering: a clear must not hide conflicting evidence.
+        const combined = mergeRecords(durable, retained, maxCombinedAttempts);
+        if (retained.some((a) => a.id === confirmedClearKey || a.key === confirmedClearKey)) {
+          throw new UserFacingError({ key: 'error.duplicateAttemptJournal.returnedHashStillSaving' });
+        }
+        if (combined.length > MAX_ATTEMPTS && !durable.some((a) => a.id === confirmedClearKey)) return fail();
+        // Free space for returned evidence before creating the bounded staging snapshot.
+        remaining = durable.filter((a) => exactClear
+          ? a.id !== confirmedClearKey
+          : a.id !== confirmedClearKey && a.key !== confirmedClearKey);
+      }
+      let raw = JSON.stringify(strictMigration ? mergeRecords(remaining, retained) : mergeRetainedRecords(remaining, retained));
       const staged: AttemptStorage = {
         getItem: () => raw,
         setItem: (_key, value) => { raw = value; },
@@ -349,9 +474,13 @@ async function updateBrowserJournal<T>(
   return {
     result: updated.result,
     mirror: () => {
+      // An older tab or a synchronous journal-event listener may change the raw evidence while IDB commits.
+      // Keep both sources on a mismatch; a later locked reconciliation can merge them without losing records.
+      if (legacy !== undefined && old !== null && (storedRaw(storage) !== local || storedRaw(legacy) !== old)) return fail();
       if ((local ?? '[]') !== updated.snapshot) writeRaw(updated.snapshot, storage);
       if (legacy !== undefined && old !== null) {
         try {
+          if ((storedRaw(storage) ?? '[]') !== updated.snapshot || storedRaw(legacy) !== old) return fail();
           legacy.removeItem(ATTEMPT_JOURNAL_KEY);
           if (storedRaw(legacy) !== null) return fail();
         } catch { return fail(); }
@@ -364,6 +493,13 @@ async function updateBrowserJournal<T>(
 export async function withAttemptJournal<T>(
   operation: (storage: AttemptStorage) => T, access: JournalAccess = {}, committed?: (result: T) => void,
 ): Promise<T> {
+  return mutateAttemptJournal(operation, access, committed);
+}
+
+async function mutateAttemptJournal<T>(
+  operation: (storage: AttemptStorage) => T, access: JournalAccess, committed?: (result: T) => void,
+  confirmedClearKey?: string,
+): Promise<T> {
   const run = async (): Promise<T> => {
     if (access.storage !== undefined) {
       const result = runOperation(operation, access.storage);
@@ -372,6 +508,15 @@ export async function withAttemptJournal<T>(
     }
     const storage = browserAttemptStorage() ?? fail();
     const legacy = access.legacyStorage === undefined ? legacyAttemptStorage() : access.legacyStorage ?? undefined;
+    if (confirmedClearKey !== undefined && (RECORD_ID.test(confirmedClearKey) || readReturnedAttempts(storage).length > 0)) {
+      // Separate migration may reject the over-capacity union before a clear can free space.
+      // Commit exact-ID recovery and migration together even with a cold retained map.
+      // Existing retained-outcome clearing keeps its semantics; ordinary key-wide clearing stays on the strict path.
+      const { result, mirror } = await updateBrowserJournal(operation, storage, legacy, confirmedClearKey);
+      mirror();
+      committed?.(result);
+      return result;
+    }
     if (legacy !== undefined && storedRaw(legacy) !== null) {
       // Commit and remove legacy data even if the new operation then sees and refuses a duplicate.
       const migrated = await updateBrowserJournal(() => undefined, storage, legacy);
@@ -391,14 +536,91 @@ export async function migrateBrowserAttempts(): Promise<void> {
   await withAttemptJournal(() => undefined);
 }
 
+/**
+ * Budget the ordinary v1 completion shape for every outstanding hash before admission or optional metadata growth.
+ * Never persist placeholder hashes or change reader limits. Explicit clearing and older writers can still consume
+ * headroom; returned-hash retention and retry remain necessary. Do not apply this guard to actual hash persistence.
+ */
+function completionCapacityFits(records: readonly WalletAttempt[]): boolean {
+  const completed = records.map((record) => record.status === 'unknown'
+    ? { ...record, status: 'submitted', hash: `0x${'0'.repeat(64)}` }
+    : record);
+  return JSON.stringify(completed).length <= MAX_BYTES;
+}
+
+function assertCompletionCapacity(records: readonly WalletAttempt[]): void {
+  if (!completionCapacityFits(records)) {
+    throw new UserFacingError({ key: 'error.duplicateAttemptJournal.theWalletAttemptJournalReachedItsSafetyLimitReviewAnd' });
+  }
+}
+
+function prepareAdmission(input: AttemptInput, records: readonly WalletAttempt[], newId: () => string): WalletAttempt {
+  if (records.some((a) => a.key === input.key)) throw new UserFacingError({ key: DUPLICATE_ATTEMPT_MESSAGE });
+  if (records.length >= MAX_ATTEMPTS) throw new UserFacingError({ key: 'error.duplicateAttemptJournal.theWalletAttemptJournalReachedItsSafetyLimitReviewAnd' });
+  const attempt: WalletAttempt = { ...input, id: newId(), account: input.account.toLowerCase(), createdAt: Date.now(), status: 'unknown' };
+  if (!validAttempt(attempt)) return fail();
+  assertCompletionCapacity([...records, attempt]);
+  return attempt;
+}
+
+/**
+ * Refuse already-unsafe admission against the visible records without writing or allocating an attempt identity.
+ * The fixed UUID has the same serialized length as a real UUID. This is a negative-only preflight, not a reservation:
+ * the committed IndexedDB snapshot and concurrent changes must still be checked by beginAttempt under the journal lock.
+ */
+export function assertAttemptAdmission(input: AttemptInput, storage?: AttemptStorage): void {
+  prepareAdmission(input, readAttempts(storage), () => '00000000-0000-4000-8000-000000000000');
+}
+
+/**
+ * Negative-only admission with one narrow exception: migrate a valid legacy-only browser duplicate before
+ * refusing it, since closing its tab would otherwise discard the evidence. Explicit stores, already-visible
+ * durable duplicates and unsafe journals remain read-only. Never reserve an attempt or invoke the provider here.
+ * A normal eligible admission stays synchronous; only legacy migration waits for the caller's journal lock.
+ */
+export function preflightAttemptAdmission(input: AttemptInput, access: JournalAccess): Promise<never> | undefined {
+  if (access.storage !== undefined) {
+    assertAttemptAdmission(input, access.storage);
+    return undefined;
+  }
+  const storage = browserAttemptStorage() ?? fail();
+  const legacy = access.legacyStorage === undefined ? legacyAttemptStorage() : access.legacyStorage ?? undefined;
+  const needsMigration = (): boolean => {
+    const local = readStore(storage);
+    const old = legacy === undefined ? [] : readStore(legacy);
+    const retained = readReturnedAttempts(storage);
+    const visible = mergeRecords(mergeRecords(local, old), retained);
+    const matching = (record: WalletAttempt): boolean => record.key === input.key;
+    if (!old.some(matching) || local.some(matching) || retained.some(matching)) {
+      prepareAdmission(input, visible, () => '00000000-0000-4000-8000-000000000000');
+      return false;
+    }
+    // Refuse an oversized or conflicting visible union before acquiring a lock or writing anything.
+    parseRaw(JSON.stringify(visible));
+    return true;
+  };
+  if (!needsMigration()) return undefined;
+  let settled = false;
+  let migrated = false;
+  const run = async (): Promise<void> => {
+    // Recheck under the caller's lock. Even if the evidence disappeared while waiting, never authorize this call.
+    if (settled || !needsMigration()) return fail();
+    const committed = await updateBrowserJournal(() => undefined, storage, legacy, undefined, true);
+    committed.mirror();
+    migrated = true;
+  };
+  const pending = access.lockHeld === true ? run() : (access.lockManager ?? browserAttemptLocks()).request(ATTEMPT_JOURNAL_LOCK, run);
+  return pending.then(() => {
+    if (!migrated) return fail();
+    throw new UserFacingError({ key: DUPLICATE_ATTEMPT_MESSAGE });
+  }).finally(() => { settled = true; });
+}
+
 /** No expiry or automatic eviction: a wallet may have broadcast even when its response was lost. */
 export function beginAttempt(input: AttemptInput, storage?: AttemptStorage): WalletAttempt {
   const store = requiredStorage(storage);
   const records = readAttempts(store);
-  if (records.some((a) => a.key === input.key)) throw new UserFacingError({ key: DUPLICATE_ATTEMPT_MESSAGE });
-  if (records.length >= MAX_ATTEMPTS) throw new UserFacingError({ key: 'error.duplicateAttemptJournal.theWalletAttemptJournalReachedItsSafetyLimitReviewAnd' });
-  const attempt: WalletAttempt = { ...input, id: crypto.randomUUID(), account: input.account.toLowerCase(), createdAt: Date.now(), status: 'unknown' };
-  if (!validAttempt(attempt)) return fail();
+  const attempt = prepareAdmission(input, records, () => crypto.randomUUID());
   write([...records, attempt], store);
   return attempt;
 }
@@ -414,15 +636,28 @@ export function finishAttempt(attempt: WalletAttempt, hash: string, storage?: At
   if (previous !== undefined) {
     // A returned wallet hash must never overwrite the hash of a recorded submission.
     // Refuse an id collision with another action rather than silently replacing it.
-    if (!sameAction(previous, attempt)) return fail();
+    if (!sameAction(previous, attempt) || (previous.txDigest !== undefined && next.txDigest !== undefined && previous.txDigest !== next.txDigest)) return fail();
     if (previous.status === 'submitted') {
       if (previous.hash !== next.hash) return fail();
-      return; // The same provider result has already been recorded.
+      // The hash is already durable: enrich only missing call evidence, without
+      // replacing observed metadata or consuming another pending hash's reservation.
+      if (previous.txDigest !== undefined || next.txDigest === undefined) return;
+      const enriched = { ...previous, txDigest: next.txDigest };
+      if (!validAttempt(enriched)) return fail();
+      const updated = records.map((a) => a === previous ? enriched : a);
+      assertCompletionCapacity(updated);
+      write(updated, store);
+      return;
     }
   }
   // An explicit clear may remove the original record while the wallet request is
   // still pending. In that case preserve its late hash alongside any replacement.
-  write([...records.filter((a) => a.id !== attempt.id), next], store);
+  // The original record may contain call evidence absent from the completing caller.
+  const completed = previous?.txDigest !== undefined && next.txDigest === undefined
+    ? { ...next, txDigest: previous.txDigest }
+    : next;
+  if (!validAttempt(completed)) return fail();
+  write([...records.filter((a) => a.id !== attempt.id), completed], store);
 }
 /** Clearing is only bookkeeping; it cannot cancel or roll back a wallet request or transaction. */
 export function clearAttempt(key: string, confirmed: boolean, storage?: AttemptStorage): void {
@@ -450,7 +685,7 @@ export function removeUnsentAttempt(attempt: WalletAttempt, storage?: AttemptSto
 /** {@link clearAttempt} on the durable store, inside the journal lock. */
 export function clearAttemptLocked(key: string, confirmed: boolean, access?: JournalAccess): Promise<void> {
   if (!confirmed) return Promise.reject(new UserFacingError({ key: 'error.duplicateAttemptJournal.explicitConfirmationIsRequiredToClearAWalletAttempt' }));
-  return withAttemptJournal((store) => { clearAttempt(key, true, store); }, access);
+  return mutateAttemptJournal((store) => { clearAttempt(key, true, store); }, access ?? {}, undefined, key);
 }
 /**
  * Saves the account nonce observed on an RPC for a returned hash. Set once: a different nonce for the same hash refuses.
@@ -466,6 +701,7 @@ function recordNonce(hash: string, nonce: number, matches: (attempt: WalletAttem
   if (matching.length !== 1 || matching[0]?.nonce !== undefined) return fail();
   const next = records.map((a) => a === matching[0] ? { ...a, nonce } : a);
   if (!next.every(validAttempt)) return fail();
+  assertCompletionCapacity(next);
   write(next, store);
 }
 export function recordAttemptNonce(
@@ -497,7 +733,9 @@ export function addReplacement(id: string, originalHash: string, nonce: number, 
   if (existing.length >= MAX_REPLACEMENTS) throw new UserFacingError({ key: 'error.attemptStatus.replacementLimit' });
   const next: WalletAttempt = { ...current, nonce, replacements: [...existing, hash] };
   if (!validAttempt(next)) return fail();
-  write(records.map((a, i) => i === index ? next : a), store);
+  const updated = records.map((a, i) => i === index ? next : a);
+  assertCompletionCapacity(updated);
+  write(updated, store);
   return next;
 }
 
