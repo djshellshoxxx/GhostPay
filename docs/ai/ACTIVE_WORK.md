@@ -5908,3 +5908,11 @@ capacity-filler hunk of `apps/web/src/lib/reconciliationVault.invoices.test.ts` 
 Acceptance: test-first regressions for idempotent archive without rewrite, single archived receipt per payment,
 signature re-verification of imported receipts, conflict-safe import merge; deterministic fuzz and stress tests; ux-vault
 and dependent web/CLI reconciliation tests, typecheck and lint on the exact head. Draft PR only; no merge, deploy or lease.
+
+
+# GP-QR-290-FINAL — bounded strict-classification regression qualification (2026-12-09)
+
+Worker: ChatGPT single coordinator; branch `test/gp-qr-290-final-20261209`, base main `1366f40c47fc4d61b10b6eb48916d1d34b628e5f`.
+Owned paths: new `apps/web/src/lib/qrKinds.strictValidation.test.ts`, additive `docs/handoffs/GP_QR_290_FINAL_20261209.md`, this additive claim only.
+Reconciliation: PR #290 runtime primitive-string checks and key test cases already appear in main (`d8857b1048128d9091dd59f6adc7b3cd12768a8c8dff`); PR #295 is an existing stacked owner of `qrKinds.test.ts`, which stays untouched. #890/#894 QR and input code stays untouched. No change to original #290/#295 branches, scanner, payment, cryptography, dependencies, workflows or coordinator lease.
+Acceptance: independent new deterministic 10,000-case strict-input qualification, 5,000 repeated operations, exhaustive mapping/warning precedence, TypeError and no-conversion checks; mutation-negative verification performed only in uncommitted local harness. Run reachable checks, record actual results and omissions, obtain independent review/authorized integration before merge. Draft PR only.
