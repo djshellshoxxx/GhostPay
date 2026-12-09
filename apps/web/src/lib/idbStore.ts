@@ -7,6 +7,14 @@ const RECORDS = 'records';
 const META = 'meta';
 const MAX_RECORDS = 100_000;
 
+function parseRevision(value: unknown): number {
+  if (value === undefined) return 0;
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0 || value >= Number.MAX_SAFE_INTEGER) {
+    throw new Error('Corrupt IndexedDB revision');
+  }
+  return value;
+}
+
 /** Native IndexedDB adapter. Every writer advances a persistent revision in the profile+records transaction. */
 export class IdbTagStore implements TagStore {
   private dbPromise: Promise<IDBDatabase> | undefined;
@@ -14,10 +22,14 @@ export class IdbTagStore implements TagStore {
   private db(): Promise<IDBDatabase> {
     if (this.dbPromise !== undefined) return this.dbPromise;
     const pending = new Promise<IDBDatabase>((resolve, reject) => {
+      if (typeof indexedDB === 'undefined' || typeof indexedDB.open !== 'function') {
+        reject(new Error('IndexedDB unavailable'));
+        return;
+      }
       // Upgrade in place, retaining all ciphertext. A v1 writer must close before v2 can open,
       // and cannot reopen afterwards, so stale pre-CAS code cannot revive wiped records.
       const open = indexedDB.open(DB_NAME, 2);
-      let blocked = false;
+      let settled = false;
       open.onupgradeneeded = (): void => {
         const db = open.result;
         if (!db.objectStoreNames.contains(RECORDS)) {
@@ -27,11 +39,12 @@ export class IdbTagStore implements TagStore {
         if (!db.objectStoreNames.contains(META)) db.createObjectStore(META);
       };
       open.onblocked = (): void => {
-        blocked = true;
+        settled = true;
         reject(new UserFacingError({ key: 'error.idbStore.closeOlderGhostPayTabsBeforeOpeningTheTagVaultExisting' }));
       };
       open.onsuccess = (): void => {
-        if (blocked) { open.result.close(); return; }
+        if (settled) { open.result.close(); return; }
+        settled = true;
         open.result.onversionchange = (): void => {
           open.result.close();
           if (this.dbPromise === pending) this.dbPromise = undefined;
@@ -43,7 +56,10 @@ export class IdbTagStore implements TagStore {
         };
         resolve(open.result);
       };
-      open.onerror = (): void => { reject(new Error('IndexedDB unavailable')); };
+      open.onerror = (): void => {
+        settled = true;
+        reject(new Error('IndexedDB unavailable'));
+      };
     });
     this.dbPromise = pending;
     // Failed opens are retryable. Only invalidate this request: a late callback from an older
@@ -60,9 +76,15 @@ export class IdbTagStore implements TagStore {
       const revision = tx.objectStore(META).get('revision');
       const records = tx.objectStore(RECORDS).getAll(undefined, MAX_RECORDS + 1);
       tx.oncomplete = (): void => {
-        const profile = meta.result as ProfileMeta | undefined;
-        if (records.result.length > MAX_RECORDS) { reject(new UserFacingError({ key: 'error.idbStore.tooManyStoredTagsToOpenSafelyExistingTagsHave' })); return; }
-        resolve({ ...(profile === undefined ? {} : { meta: profile }), records: records.result as EncryptedTagRecord[], revision: (revision.result as number | undefined) ?? 0 });
+        try {
+          if (!Array.isArray(records.result)) { reject(new Error('Corrupt IndexedDB records')); return; }
+          const rev = parseRevision(revision.result);
+          const profile = meta.result as ProfileMeta | undefined;
+          if (records.result.length > MAX_RECORDS) { reject(new UserFacingError({ key: 'error.idbStore.tooManyStoredTagsToOpenSafelyExistingTagsHave' })); return; }
+          resolve({ ...(profile === undefined ? {} : { meta: profile }), records: records.result as EncryptedTagRecord[], revision: rev });
+        } catch (error) {
+          reject(error instanceof Error ? error : new Error('IndexedDB snapshot failed'));
+        }
       };
       tx.onabort = (): void => { reject(new Error('IndexedDB snapshot aborted')); };
       tx.onerror = (): void => { reject(new Error('IndexedDB snapshot failed')); };
@@ -99,7 +121,8 @@ export class IdbTagStore implements TagStore {
       const currentRecords = tx.objectStore(RECORDS).getAll(undefined, MAX_RECORDS + 1);
       currentRecords.onsuccess = (): void => {
         checked(() => {
-          const revision = (request.result as number | undefined) ?? 0;
+          if (!Array.isArray(currentRecords.result)) throw new Error('Corrupt IndexedDB records');
+          const revision = parseRevision(request.result);
           if (b.clear !== true && currentRecords.result.length > MAX_RECORDS) throw new UserFacingError({ key: 'error.idbStore.tooManyStoredTagsToModifySafelyExistingTagsHave' });
           const currentMeta = profile.result as ProfileMeta | undefined;
           const current = { ...(currentMeta === undefined ? {} : { meta: currentMeta }), records: currentRecords.result as EncryptedTagRecord[], revision };
