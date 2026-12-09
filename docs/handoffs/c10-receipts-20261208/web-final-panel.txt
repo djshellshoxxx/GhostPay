@@ -1,0 +1,15 @@
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+ RUN  v5.0.5 /workspace/scratch/0d3243ee1417/GhostPay-c10/apps/web
+
+···············
+
+ Test Files  4 passed (4)
+      Tests  15 passed (15)
+   Start at  17:31:58
+   Duration  14.29s (tests 41%, import 27%, environment 25%, transform 6%, setup 1%)
+
+     Import  125 modules were evaluated 427 times · 3.60s total, 27% of tracked time
+             ~2.55s faster with isolate: false — shared modules are evaluated once per worker instead of once per file
+             learn more: https://vitest.dev/guide/improving-performance#test-isolation
+

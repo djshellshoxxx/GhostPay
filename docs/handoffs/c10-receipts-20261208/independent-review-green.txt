@@ -1,0 +1,11 @@
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+ RUN  v5.0.5 /workspace/scratch/0d3243ee1417/GhostPay-c10/packages/invoice-schema
+
+···························
+
+ Test Files  1 passed (1)
+      Tests  27 passed (27)
+   Start at  17:29:52
+   Duration  739ms (tests 55%, import 35%, transform 8%, worker 2%)
+

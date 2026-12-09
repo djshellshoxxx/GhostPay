@@ -50,3 +50,11 @@ Required hosted CI is therefore pending, not passed. Subsequent commits need the
 
 Finish local refreshed-source qualification and publish its evidence. The existing coordinator must compose mandatory dependencies, retain the separate P12 scope, obtain required reviews and exact-head CI, and resolve the held integration authority before a main merge. This inspection does not authorize taking over any owner or waiving any gate.
 
+
+## Exact #873 snapshot-admission follow-up
+
+A second read-only inspection checked `packages/ux-vault/src/reconciliation-portable.ts` at exact PR head `080d22b35e15aa3593f420cbdf7b698b538533dc`. It does not repair independent finding C10-R2. `archiveReceipt` verifies its original argument, then spreads that argument into `validateArchivedReceipt`. That validator checks payload shape, signature encoding, scope and timestamp, but does not cryptographically verify the final detached combination. The owner must validate and store the same verified snapshot.
+
+The PR's new `assertImportedReceipts` does verify backup-import entries; this is a different admission boundary and should not be duplicated. Export rechecks signatures via `receiptJson`, and archived receipts remain explicitly excluded from payment evidence. Actual ReceiptPanel input is frozen signed output. This follow-up is source inspection only; no normal UI exploit, settlement bypass or runtime reproduction is claimed.
+
+Exact source: https://github.com/djshellshoxxx/GhostPay/blob/080d22b35e15aa3593f420cbdf7b698b538533dc/packages/ux-vault/src/reconciliation-portable.ts
