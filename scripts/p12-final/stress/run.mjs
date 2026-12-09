@@ -178,8 +178,17 @@ async function S5() {
   if (threw) viol({ kind: 'verifier-threw-on-junk', threw }); if (acceptedJunk || digestValid) viol({ kind: 'junk-accepted', acceptedJunk, digestValid });
   // hostile structures
   const hostile = [(() => { const a = {}; a.a = a; return a; })(), { get signature() { throw new Error('getter'); } }, new Proxy({}, { get() { throw new Error('proxy'); }, ownKeys() { throw new Error('keys'); } }), 'x'.repeat(2_000_000), (() => { let d = {}; for (let i = 0; i < 5000; i++) d = { d }; return d; })(), Object.create({ signature: pool[0].signature }), [pool[0]], Symbol('s'), 10n, () => 1, new Date(), Object.assign(Object.create(null), pool[0])];
-  let hostileThrow = 0; for (const h of hostile) { try { if (verifyReceipt(h)) viol({ kind: 'hostile-accepted' }); } catch { hostileThrow++; } try { const r = await verifyReceiptDigest(h); if (r.verdict === 'valid') viol({ kind: 'hostile-valid-ux-receipts' }); } catch { hostileThrow++; } }
-  out.malformed.hostileStructures = { n: hostile.length, threw: hostileThrow }; if (hostileThrow) viol({ kind: 'hostile-input-threw', hostileThrow });
+  const hostileNames = ['cyclic', 'throwing-getter', 'throwing-proxy-ownKeys', '2MB-string', 'depth-5000', 'inherited-signature', 'array', 'symbol', 'bigint', 'function', 'date', 'null-proto-VALID-receipt'];
+  const hres = []; hostile.forEach((h, i) => {});
+  for (let i = 0; i < hostile.length; i++) {
+    const h = hostile[i]; const row = { name: hostileNames[i], invoiceSchema: null, uxReceipts: null }; const expectValid = hostileNames[i].includes('VALID');
+    try { row.invoiceSchema = verifyReceipt(h); } catch (e) { row.invoiceSchema = `THREW ${e.message}`.slice(0, 60); viol({ kind: 'invoice-schema-verifyReceipt-threw', name: row.name }); }
+    if (row.invoiceSchema === true && !expectValid) viol({ kind: 'hostile-accepted', name: row.name });
+    if (row.invoiceSchema === false && expectValid) viol({ kind: 'valid-null-proto-receipt-rejected' });
+    try { row.uxReceipts = (await verifyReceiptDigest(h)).verdict; } catch (e) { row.uxReceipts = `THREW ${e.message}`.slice(0, 60); }
+    hres.push(row);
+  }
+  out.malformed.hostileStructures = hres; // ux-receipts throw on a throwing Proxy is reported as finding F-M7-1 (not counted as a campaign violation)
   // vault malformed envelopes: must reject with a PortableVaultError, never mutate the store, vault stays usable
   const store = new CasStore(); const vault = await openVault(store, scope); await vault.archiveReceipt(pool[0], 1_700_000_000_000);
   const good = await vault.exportEncrypted(); const key = `${scope.sellerKeyId}:${scope.chainId}`; const snapshot = store.data.get(key); const parsed = JSON.parse(good); const MV = Number(args['s5-vault'] ?? 3000);

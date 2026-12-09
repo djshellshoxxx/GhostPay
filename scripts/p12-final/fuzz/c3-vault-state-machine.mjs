@@ -175,11 +175,11 @@ await runCampaign({
     const stepsBefore = () => ctx.counters.steps ?? 0;
     while (remaining > 0 && !ctx.timeUp() && restarts < 6) {
       const chunk = Math.min(remaining, 500);
-      const failuresBefore = ctx.failures; const seqBefore = ctx.counters.sequences ?? 0;
+      const failuresBefore = ctx.failures; const countsBefore = { ...ctx.failureCounts }; const seqBefore = ctx.counters.sequences ?? 0;
       const details = await fc.check(property, { seed, numRuns: chunk, interruptAfterTimeLimit: Math.max(1000, ctx.deadline - Date.now()) });
       if (details.failed) {
         // numRuns counts the failing run; the shrink re-executions inflate failure counters, so collapse them to one finding.
-        ctx.failures = failuresBefore; ctx.counters.sequences = seqBefore + details.numRuns; sequencesRun += details.numRuns; remaining -= details.numRuns; restarts++;
+        ctx.failures = failuresBefore; ctx.failureCounts = countsBefore; ctx.counters.sequences = seqBefore + details.numRuns; sequencesRun += details.numRuns; remaining -= details.numRuns; restarts++;
         counterexamples.push({ seed: details.seed, path: details.counterexamplePath, shrinks: details.numShrinks, counterexample: String(details.counterexample?.[0]).slice(0, 600) });
         ctx.fail('FC_COUNTEREXAMPLE', `fast-check counterexample after ${details.numRuns} runs (${details.numShrinks} shrinks)`, counterexamples.at(-1));
       } else { const ran = details.interrupted ? (ctx.counters.sequences ?? 0) - seqBefore : chunk; sequencesRun += ran; remaining -= ran; if (details.interrupted) break; }
