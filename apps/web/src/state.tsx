@@ -3,7 +3,7 @@ import type { RpcClient } from '@ghostpay/chain-adapters';
 import type { ScanMatch } from './lib/scanClient';
 import type { SweepLock } from './lib/sweep';
 import { UserFacingError } from './lib/errors';
-import { browserSweepStorage, MAX_OTHER_HASHES, readSweepAttempts, SWEEP_JOURNAL_KEY, sweepAttemptKey, SweepJournalUnavailableError, toSweepLock, writeSweepAttempt } from './lib/sweepAttemptJournal';
+import { browserSweepStorage, legacySweepStorage, MAX_OTHER_HASHES, migrateLegacySweepJournal, readSweepAttempts, SWEEP_JOURNAL_KEY, sweepAttemptKey, SweepJournalUnavailableError, toSweepLock, writeSweepAttempt } from './lib/sweepAttemptJournal';
 import type { SessionPublic } from './lib/session';
 import type { Settings } from './lib/settings';
 import type { MessageKey } from './i18n/sourceCatalog';
@@ -68,8 +68,8 @@ export function useApp(): AppState {
 /*
  * App-session holder for sweep attempts (GP-SWEEP-OUTCOME-01). It lives above route-local view state so that
  * navigating away and back cannot re-arm signing after an uncertain broadcast. It holds only the public descriptor
- * (never key material). Every record is written through to the tab-scoped journal (sessionStorage), so a reload of
- * this tab keeps signing disarmed; other tabs do not see it (recorded limit). If the journal cannot be read or
+ * (never key material). Every record is written through to the durable journal (localStorage), so a reload, a restart
+ * or another tab keeps signing disarmed; the journal is re-read before each decision and on `storage` events. If the journal cannot be read or
  * written, signing is disarmed for the rest of this page session instead of trusting memory alone. Direct sweeps
  * persist the lock before handoff (beginSweepAttempt); relayed sweeps likewise persist an order-bound lock before
  * contacting the relayer, then add the returned transaction hash when available.
@@ -78,20 +78,53 @@ const sweepAttempts = new Map<string, SweepLock>();
 const sweepAttemptListeners = new Set<() => void>();
 let sweepJournalHydrated = false;
 let sweepJournalBroken = false;
+let sweepStorageListening = false;
 
 function notifySweepAttempts(): void {
   for (const l of sweepAttemptListeners) l();
 }
 
+/**
+ * Re-reads the durable journal into memory (after merging a legacy tab-scoped one). Entries that did not change keep
+ * their object identity so `useSyncExternalStore` snapshots stay stable. Throws on any storage or format problem, and
+ * when an unresolved lock held in memory is gone from storage: that is never read as "no pending attempt".
+ * Returns whether memory changed.
+ */
+function loadSweepAttempts(): boolean {
+  const storage = browserSweepStorage();
+  if (storage === undefined) return false;
+  const legacy = legacySweepStorage();
+  if (legacy !== undefined) migrateLegacySweepJournal(storage, legacy);
+  const next = new Map<string, SweepLock>();
+  for (const a of readSweepAttempts(storage)) {
+    const key = sweepAttemptKey(a.chainId, a.owner);
+    const prev = sweepAttempts.get(key);
+    next.set(key, prev !== undefined && sameLock(prev, a) ? prev : a);
+  }
+  for (const [key, prev] of sweepAttempts) if (!next.has(key) && isUnresolved(prev)) throw new SweepJournalUnavailableError();
+  const changed = next.size !== sweepAttempts.size || [...next].some(([key, a]) => sweepAttempts.get(key) !== a);
+  if (changed) {
+    sweepAttempts.clear();
+    for (const [key, a] of next) sweepAttempts.set(key, a);
+  }
+  return changed;
+}
+
+/** Picks up what another tab recorded. A journal that cannot be read disarms signing; it is never ignored. */
+function refreshSweepAttempts(): void {
+  let changed: boolean;
+  try { changed = loadSweepAttempts(); } catch { changed = !sweepJournalBroken; sweepJournalBroken = true; }
+  if (changed) notifySweepAttempts();
+}
+
 function hydrateSweepAttempts(): void {
   if (sweepJournalHydrated) return;
   sweepJournalHydrated = true;
-  try {
-    const storage = browserSweepStorage();
-    if (storage === undefined) return;
-    for (const a of readSweepAttempts(storage)) sweepAttempts.set(sweepAttemptKey(a.chainId, a.owner), a);
-  } catch {
-    sweepJournalBroken = true;
+  try { loadSweepAttempts(); } catch { sweepJournalBroken = true; }
+  if (typeof window !== 'undefined' && !sweepStorageListening) {
+    sweepStorageListening = true;
+    // Another tab wrote (or cleared) the shared journal: `key === null` is `localStorage.clear()`.
+    window.addEventListener('storage', (e) => { if (e.key === null || e.key === SWEEP_JOURNAL_KEY) refreshSweepAttempts(); });
   }
 }
 
@@ -106,6 +139,7 @@ function hydrateSweepAttempts(): void {
  */
 export function beginSweepAttempt(attempt: SweepLock, replaces?: SweepLock): SweepLock {
   hydrateSweepAttempts();
+  refreshSweepAttempts();
   if (sweepJournalBroken) throw new SweepJournalUnavailableError();
   // Re-checked here, after the signing awaits, so a lock taken meanwhile is never overwritten.
   const key = sweepAttemptKey(attempt.chainId, attempt.owner);
@@ -178,6 +212,7 @@ function sameLock(a: SweepLock, b: SweepLock): boolean {
  */
 export function resolveSweepAttempt(from: SweepLock, next: SweepLock): boolean {
   hydrateSweepAttempts();
+  refreshSweepAttempts();
   const current = sweepAttempts.get(sweepAttemptKey(from.chainId, from.owner));
   if (current === undefined || !sameLock(current, toSweepLock(from))) return false;
   recordSweepAttempt(next);
@@ -212,12 +247,36 @@ export function useSweepJournalBroken(): boolean {
   return useSyncExternalStore(subscribeSweepAttempts, isSweepJournalBroken);
 }
 
-/** Clears memory and, unless `keepStorage` (simulates a page reload), the tab journal. */
+/**
+ * The user's explicit decision to drop an unreadable or invalid sweep record after checking the address on a block
+ * explorer. Removes the durable journal and any legacy tab copy, clears memory and re-arms signing. Returns false (and
+ * leaves signing disarmed) when the record cannot be removed.
+ */
+export function discardSweepJournalAfterReview(): boolean {
+  try {
+    const storage = browserSweepStorage();
+    const legacy = legacySweepStorage();
+    (storage as Storage | undefined)?.removeItem(SWEEP_JOURNAL_KEY);
+    legacy?.removeItem(SWEEP_JOURNAL_KEY);
+    if (storage?.getItem(SWEEP_JOURNAL_KEY) != null || legacy?.getItem(SWEEP_JOURNAL_KEY) != null) return false;
+  } catch {
+    return false;
+  }
+  sweepAttempts.clear();
+  sweepJournalBroken = false;
+  notifySweepAttempts();
+  return true;
+}
+
+/** Clears memory and, unless `keepStorage` (simulates a page reload), the durable journal. */
 export function resetSweepAttemptsForTests(opts: { readonly keepStorage?: boolean } = {}): void {
   sweepAttempts.clear();
   sweepJournalHydrated = false;
   sweepJournalBroken = false;
-  if (opts.keepStorage !== true && typeof window !== 'undefined') window.sessionStorage.removeItem(SWEEP_JOURNAL_KEY);
+  if (opts.keepStorage !== true && typeof window !== 'undefined') {
+    window.localStorage.removeItem(SWEEP_JOURNAL_KEY);
+    window.sessionStorage.removeItem(SWEEP_JOURNAL_KEY);
+  }
   notifySweepAttempts();
 }
 

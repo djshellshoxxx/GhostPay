@@ -4,6 +4,7 @@ import { STEALTH_KEY } from '../fixtures.testutil.js';
 import { SessionAuthority } from '../qualification/authority.js';
 import { GuardedZamaPort } from '../qualification/composition.js';
 import { createZamaSdkPort, type ZamaRelayerPins, type ZamaSdkModules } from './zama-sdk.js';
+import { fakeChains } from './zama.testutil.js';
 
 const CHAIN_ID = 11155111;
 const RPC_URL = 'https://rpc.example.test';
@@ -47,7 +48,7 @@ function modulesFixture() {
       },
     },
     adapter: { createConfig: (config: unknown) => config },
-    chains: { sepolia: { id: CHAIN_ID }, hardhat: { id: 31337 } },
+    chains: fakeChains(),
     relayer: { make: (pins: ZamaRelayerPins | undefined) => { observed.pins.push(pins); return { type: 'fake' }; } },
     viem: {
       defineChain: (chain: unknown) => chain,
