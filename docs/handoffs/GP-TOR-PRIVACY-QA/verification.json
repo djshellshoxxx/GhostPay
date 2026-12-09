@@ -1,0 +1,256 @@
+{
+  "mission": "GP-TOR-PRIVACY-QA",
+  "updated": "2026-12-09",
+  "source": {
+    "main": "b40f2eca49318539a3c118d5a5bc797d7bd08f25",
+    "mainTree": "6c73eaa7d3db048eee5fa4e86d0e9df8919d499c",
+    "branch": "nodata/vibrant-volta-lwbndz",
+    "pr": 916,
+    "mergedMain": "1366f40c",
+    "harnessCommit": "363fe3fb313cb99cf17268454fe298b8983e6a47",
+    "leanIndexSha256": "98f400ec63b25ea592a0e230ef75b15c843213dfccb76717d7c13c8bb20b3fd2",
+    "fullIndexSha256": "6f62688396c38dcd3ab227850eeedf3fd9c8b90f545d4ece07c4ba780d47e5a4",
+    "torBrowser": {
+      "version": "16.0.4",
+      "firefoxBase": "153.9.0",
+      "buildId": "20261207140000",
+      "archiveSha256": "8c2a2a21b697264e5e6fdd9d0646429db14672d2c0d0b4dae3b5c93dca121855",
+      "geckodriverSha256": "edb9451774895a2ec21935da3ba8cafbebbbc3cd2d671b03a328f48b24739d7c"
+    },
+    "firefoxEsr": {
+      "version": "153.9.0",
+      "buildId": "20261202012535"
+    },
+    "chromium": {
+      "version": "158.0.8127.88"
+    }
+  },
+  "statusVocabulary": [
+    "PASS",
+    "FAIL",
+    "BLOCKED",
+    "NOT RUN",
+    "NOT APPLICABLE"
+  ],
+  "milestones": {
+    "A": "DONE",
+    "B": "DONE",
+    "C": "DONE",
+    "D": "DONE",
+    "E": "DONE (WebKit and physical devices BLOCKED)",
+    "F": "DONE (bounded; runtime I2P network NOT RUN)",
+    "G": "DONE",
+    "H": "DONE",
+    "I": "DONE"
+  },
+  "existingEvidenceItems": 62,
+  "ownerDecisions": 10,
+  "results": [
+    {
+      "id": "tor-browser-onion",
+      "run": "evidence/final/20261209T110756Z-final-tb-onion",
+      "levels": {
+        "Standard": {
+          "PASS": 20,
+          "FAIL": 1
+        },
+        "Safer": {
+          "PASS": 20,
+          "FAIL": 1
+        },
+        "Safest": {
+          "PASS": 5,
+          "NOT APPLICABLE": 16
+        }
+      },
+      "fail": [
+        "TB-QR-IMAGE (Standard, Safer)"
+      ],
+      "controls": "CSP detector works; proxied not flagged; direct and DNS mutations detected at all levels; proxy-type-0 ineffective (observation)",
+      "exit": 1
+    },
+    {
+      "id": "tor-browser-pages-https",
+      "run": "evidence/final/20261209T112132Z-final-tb-pages-https",
+      "levels": {
+        "Standard": {
+          "PASS": 20,
+          "FAIL": 1
+        },
+        "Safer": {
+          "PASS": 20,
+          "FAIL": 1
+        },
+        "Safest": {
+          "PASS": 5,
+          "NOT APPLICABLE": 16
+        }
+      },
+      "fail": [
+        "TB-QR-IMAGE (Standard, Safer)"
+      ],
+      "exit": 1
+    },
+    {
+      "id": "tor-browser-full-artifact",
+      "run": "evidence/final/20261209T113635Z-final-tb-full",
+      "levels": {
+        "Standard": {
+          "PASS": 20,
+          "FAIL": 1
+        }
+      },
+      "fail": [
+        "TB-QR-IMAGE"
+      ],
+      "exit": 1
+    },
+    {
+      "id": "firefox-esr-pages-https",
+      "run": "evidence/final/20261209T113928Z-final-ff-pages-https",
+      "totals": {
+        "PASS": 19,
+        "FAIL": 2
+      },
+      "fail": [
+        "FF-NAV",
+        "FF-IDLE (unattributed Firefox background, fail-closed)"
+      ],
+      "note": "not Tor Browser",
+      "exit": 1
+    },
+    {
+      "id": "firefox-esr-localhost",
+      "run": "evidence/final/20261209T114254Z-final-ff-localhost",
+      "totals": {
+        "PASS": 18,
+        "FAIL": 2,
+        "NOT APPLICABLE": 1
+      },
+      "fail": [
+        "FF-INVOICE",
+        "FF-IDLE (unattributed Firefox background)"
+      ],
+      "note": "not Tor Browser",
+      "exit": 1
+    },
+    {
+      "id": "chromium-session",
+      "run": "evidence/final/chromium-final",
+      "variants": {
+        "lean-bg": {
+          "PASS": 15
+        },
+        "full-bg": {
+          "PASS": 15
+        },
+        "lean-nobg": {
+          "PASS": 15
+        }
+      },
+      "exit": 0
+    },
+    {
+      "id": "native-stress",
+      "run": "evidence/final/stress-final",
+      "totals": {
+        "PASS": 7
+      },
+      "notRunSubchecks": [
+        "ST-STORAGE-QUOTA indexedDbQuota"
+      ],
+      "exit": 0
+    },
+    {
+      "id": "i2p-assessment",
+      "run": "evidence/final/i2p-final/20261209T111508Z-i2p-ff",
+      "totals": {
+        "PASS": 13,
+        "FAIL": 6,
+        "NOT APPLICABLE": 1,
+        "NOT RUN": 1
+      },
+      "fail": [
+        "I2P-NAV, BACKUP, RESTORE, RESTORE-EXTERNAL, OFFLINE (compatibility)",
+        "I2P-DNS (browser-level)"
+      ],
+      "runtimeI2PNetwork": "NOT RUN",
+      "exit": 1
+    },
+    {
+      "id": "artifact-audit",
+      "run": "evidence/final/audit-final",
+      "lean": {
+        "files": 18,
+        "FAIL": 0,
+        "observations": 16
+      },
+      "full": {
+        "files": 21,
+        "FAIL": 0,
+        "observations": 17
+      }
+    },
+    {
+      "id": "fuzz-scale50",
+      "run": "evidence/torqa-fuzz-report-scale50.json",
+      "baseSeed": 20261209,
+      "stressSeed": 20261409,
+      "cases": {
+        "config": 148501,
+        "consent": 21500,
+        "storage-session": 25000,
+        "network-fault": 10000,
+        "stress-ops": 10000
+      },
+      "findings": [
+        "TORQA-1"
+      ]
+    },
+    {
+      "id": "webkit",
+      "status": "BLOCKED",
+      "existing": "main run 48225794769 (emulated)"
+    },
+    {
+      "id": "physical-devices",
+      "status": "BLOCKED"
+    },
+    {
+      "id": "independent-review",
+      "raised": 25,
+      "confirmed": 17,
+      "rejected": 8,
+      "note": "AI-assisted review, not a professional audit"
+    },
+    {
+      "id": "harness-unit-tests",
+      "command": "node --test scripts/qa/tor-privacy/*.test.mjs scripts/qa/tor-privacy/lib/*.test.mjs",
+      "PASS": 144,
+      "FAIL": 0
+    }
+  ],
+  "confirmedFindings": [
+    "STOR-TOR-VAULT-01 (medium)",
+    "NET-01",
+    "NET-02",
+    "NET-03",
+    "PRIV-DOC-01",
+    "BSB-01",
+    "BSB-03",
+    "PRIV-UI-03",
+    "BSB-04",
+    "BSB-05",
+    "TORQA-1",
+    "TB-F1",
+    "I2P-F1",
+    "FFX-DNS-01 (browser-level)"
+  ],
+  "routing": {
+    "886": "STOR-TOR-VAULT-01, NET-01..03, BSB-03",
+    "914": "STOR-TOR-VAULT-01 idle lock",
+    "894": "TORQA-1",
+    "890": "TB-F1, BSB-05",
+    "coordinator": "PRIV-DOC-01, PRIV-UI-03, BSB-01, BSB-04, OD-1..OD-10"
+  }
+}

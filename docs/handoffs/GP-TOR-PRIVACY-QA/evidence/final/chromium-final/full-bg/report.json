@@ -1,0 +1,398 @@
+{
+ "name": "full-bg",
+ "artifact": "/tmp/claude-0/s/514763226977/scratchpad/full-dist-final",
+ "lean": false,
+ "bg": true,
+ "origin": "http://localhost:34941",
+ "wallMs": 50996,
+ "chromium": {
+  "version": "158.0.8127.88",
+  "exe": "/opt/pw-browsers/chromium-1243/chrome-linux64/chrome",
+  "args": [
+   "--proxy-server=socks5://127.0.0.1:39469",
+   "--proxy-bypass-list=<-loopback>",
+   "--log-net-log=/tmp/claude-0/s/514763226977/scratchpad/final-runs/chromium-final/full-bg/main-EbzHte/netlog.json",
+   "--net-log-capture-mode=Default",
+   "--ignore-certificate-errors-spki-list=<spki>"
+  ],
+  "playwrightDefaultNetworkArgsRemoved": [
+   "--disable-background-networking",
+   "--disable-component-update",
+   "--disable-sync",
+   "--disable-default-apps",
+   "--disable-client-side-phishing-detection",
+   "--disable-domain-reliability",
+   "--disable-breakpad",
+   "--no-service-autorun",
+   "--metrics-recording-only",
+   "--disable-field-trial-config"
+  ]
+ },
+ "plumbing": {
+  "sandbox": "Playwright --no-sandbox (root, no userns)",
+  "certificate": "ONE throw-away self-signed test cert exempted via --ignore-certificate-errors-spki-list; control CH-CERT-NOT-BLANKET proves others are rejected",
+  "loopbackProxied": "--proxy-bypass-list=<-loopback>: even localhost goes through the observer",
+  "headless": "Playwright headless (new headless) of full Chromium; strace -f --seccomp-bpf wrapper script",
+  "dns": "default Chromium resolver; socks5 => remote name resolution by the proxy"
+ },
+ "cases": {
+  "CH-LOAD": {
+   "status": "PASS",
+   "evidence": {
+    "pages": {
+     "/": {
+      "title": "GhostPay",
+      "textLen": 3938,
+      "secure": true,
+      "wasm": "object",
+      "subtle": true,
+      "nav": 12
+     },
+     "/index.html": {
+      "title": "GhostPay",
+      "textLen": 3938,
+      "secure": true,
+      "wasm": "object",
+      "subtle": true,
+      "nav": 12
+     },
+     "/help.html": {
+      "title": "GhostPay help \u2014 invoices, receipts and recovery",
+      "textLen": 28590,
+      "secure": true,
+      "wasm": "object",
+      "subtle": true,
+      "nav": 0
+     },
+     "/privacy.html": {
+      "title": "GhostPay privacy \u2014 public payments and local data",
+      "textLen": 11073,
+      "secure": true,
+      "wasm": "object",
+      "subtle": true,
+      "nav": 0
+     }
+    },
+    "staticStatuses": [
+     "GET / 200",
+     "GET /appearance.css 200",
+     "GET /assets/style-CsyH3U1v.css 200",
+     "GET /assets/index-D8eU-obV.js 200",
+     "GET /cdl-mark.svg 200",
+     "GET /assets/index-D8eU-obV.js 200",
+     "GET /favicon.svg 200",
+     "GET /index.html 200",
+     "GET /appearance.css 200",
+     "GET /assets/style-CsyH3U1v.css 200",
+     "GET /assets/index-D8eU-obV.js 200",
+     "GET /cdl-mark.svg 200",
+     "GET /favicon.svg 200",
+     "GET /assets/index-D8eU-obV.js 200",
+     "GET /help.html 200",
+     "GET /appearance.css 200",
+     "GET /help.css 200",
+     "GET /favicon.svg 200",
+     "GET /cdl-mark.svg 200",
+     "GET /favicon.svg 200",
+     "GET /privacy.html 200",
+     "GET /appearance.css 200",
+     "GET /help.css 200",
+     "GET /cdl-mark.svg 200",
+     "GET /favicon.svg 200",
+     "GET /favicon.svg 200",
+     "GET / 200",
+     "GET /appearance.css 200",
+     "GET /assets/style-CsyH3U1v.css 200",
+     "GET /assets/index-D8eU-obV.js 200",
+     "GET /cdl-mark.svg 200",
+     "GET /assets/index-D8eU-obV.js 200",
+     "GET /favicon.svg 200"
+    ]
+   },
+   "reason": "secureContext=true subtle=true wasm=object nav=12",
+   "ms": 1544
+  },
+  "CH-ASSETS": {
+   "status": "PASS",
+   "evidence": {
+    "resourceEntries": 6,
+    "foreignResources": [],
+    "staticHosts": [
+     "localhost:34941"
+    ]
+   },
+   "reason": "all subresources same-origin",
+   "ms": 1826
+  },
+  "CH-IDLE": {
+   "status": "PASS",
+   "evidence": {
+    "appRequestsIn10s": 0,
+    "pageOffOrigin": [],
+    "observerNonOriginIn10s": [],
+    "unexplainedObserverRecordsIn10s": []
+   },
+   "reason": "idle 10 s: no app or page requests and no non-origin observer record in the window",
+   "ms": 10006
+  },
+  "CH-NAV": {
+   "status": "PASS",
+   "evidence": {
+    "views": [
+     "Home",
+     "Seller keys",
+     "Create invoice",
+     "Pay",
+     "Scan and receive",
+     "Sweep",
+     "Bitcoin (test)",
+     "Solana (test)",
+     "TRON (test)",
+     "Public registry",
+     "Settings",
+     "About and privacy"
+    ],
+    "alerts": [],
+    "pageOffOrigin": []
+   },
+   "reason": "12 views reachable",
+   "ms": 4036
+  },
+  "CH-QR": {
+   "status": "PASS",
+   "evidence": {
+    "svg": 1,
+    "canvasOrImg": 0
+   },
+   "reason": "QR drawn locally (inline SVG/canvas)"
+  },
+  "CH-INVOICE": {
+   "status": "PASS",
+   "evidence": {
+    "linkOnOrigin": true,
+    "linkLength": 1218,
+    "copyFeedback": true,
+    "files": {
+     "linkTxt": {
+      "bytes": 1218,
+      "name": "ghostpay-invoice.txt"
+     },
+     "request": {
+      "bytes": 1258,
+      "name": "ghostpay-request.gpr.json"
+     }
+    },
+    "requestFile": {
+     "format": "ghostpay-payment-request",
+     "version": 1,
+     "fragmentMatchesLink": true
+    },
+    "pageOffOrigin": []
+   },
+   "reason": "invoice link created, copied and exported (.txt and payment request)",
+   "ms": 1029
+  },
+  "CH-BACKUP": {
+   "status": "PASS",
+   "evidence": {
+    "filename": "ghostpay-keystore.json",
+    "bytes": 1004,
+    "envelope": {
+     "keys": [
+      "cipher",
+      "ciphertext",
+      "iv",
+      "kdf",
+      "kdfParams",
+      "meta",
+      "v"
+     ],
+     "kdf": "scrypt",
+     "cipher": "AES-256-GCM",
+     "hasCiphertext": true
+    },
+    "containsPassphrase": false,
+    "plaintext64Hex": false,
+    "verifiedInApp": true,
+    "pageOffOrigin": []
+   },
+   "reason": "encrypted keystore downloaded and verified in-app; passphrase and keys absent from the file",
+   "ms": 1737
+  },
+  "CH-RESTORE": {
+   "status": "PASS",
+   "evidence": {
+    "freshContextLocalStorageKeys": 0,
+    "sameMetaAddress": true,
+    "pageOffOrigin": [],
+    "observerNonOrigin": []
+   },
+   "reason": "backup restored in a fresh browser context; meta-address identical",
+   "ms": 1149
+  },
+  "CH-RPC-CONSENT": {
+   "status": "PASS",
+   "evidence": {
+    "attemptsBeforeConsent": 0,
+    "attemptsAfterTypingUrl": 0,
+    "httpOnionRejectedWithoutRequest": true,
+    "testOutcome": "connected",
+    "observerRecordsAfterTest": 1,
+    "rpcServerReceived": 1,
+    "rpcMethods": [
+     "eth_chainId"
+    ],
+    "attemptsIn6sAfterRevoke": 0
+   },
+   "reason": "zero RPC attempts before the explicit Test; attempt appears only after it; none after the URL was cleared",
+   "ms": 14165
+  },
+  "CH-CERT-NOT-BLANKET": {
+   "status": "PASS",
+   "evidence": {
+    "outcomeForUntrustedCert": "failed",
+    "requestsReachingServer": 0
+   },
+   "reason": "untrusted certificate still rejected: the test plumbing is not a blanket certificate bypass",
+   "ms": 980
+  },
+  "CH-LOCK": {
+   "status": "PASS",
+   "evidence": {
+    "cancelKeptKeys": true,
+    "createFormUnavailableAfterLock": true,
+    "appRequestsIn6s": 0,
+    "rpcRequestsIn6s": 0
+   },
+   "reason": "lock cleared keys; seller-only view refused; silence after lock",
+   "ms": 7009
+  },
+  "CH-NET-OFFORIGIN": {
+   "status": "PASS",
+   "evidence": {
+    "pageRequestsOffOriginExcludingConsentedRpcHosts": [],
+    "pageRequestsToConsentedRpcHosts": 4,
+    "netlogAppInitiatedOffOrigin": [],
+    "netlogAppInitiatedToRpcHostsAfterExplicitTest": 5,
+    "observerRecordsToRpcHostsBeforeConsent": 0,
+    "unexplainedObserverRecords": []
+   },
+   "reason": "0 off-origin requests by the app before consent: Playwright page requests and net-log app-initiated requests show none, and every observer record is the origin, a synthetic RPC host or a net-log browser-initiated host (0 unexplained); RPC host contacted only after the explicit Test"
+  },
+  "CH-STRACE": {
+   "status": "PASS",
+   "evidence": {
+    "available": true,
+    "destinationsSeen": 21,
+    "allowedLoopbackToObserver": 21,
+    "findings": [],
+    "allowedPorts": [
+     39469
+    ],
+    "bytes": 1744677
+   },
+   "reason": "0 direct-connection / DNS / unlisted-loopback findings under strace -f; every connect() went to the SOCKS observer"
+  },
+  "CH-NETLOG": {
+   "status": "PASS",
+   "evidence": {
+    "requestsParsed": 91
+   },
+   "reason": "net-log parsed for initiator classification"
+  },
+  "CH-CSP-CONSOLE": {
+   "status": "PASS",
+   "evidence": {
+    "cspMessages": [],
+    "otherConsole": [
+     "error: Failed to load resource: net::ERR_CERT_AUTHORITY_INVALID",
+     "error: Failed to load resource: net::ERR_CERT_AUTHORITY_INVALID",
+     "error: Failed to load resource: net::ERR_CERT_AUTHORITY_INVALID"
+    ]
+   },
+   "reason": "informational: console errors/warnings captured"
+  }
+ },
+ "network": {
+  "observerRecordsTotal": 21,
+  "observerDecisions": {
+   "refused": 1,
+   "routed": 20
+  },
+  "appOriginRecords": 16,
+  "rpcRecords": [
+   "rpc.torqa-synthetic.example:443[routed]",
+   "rpc2.torqa-synthetic.example:443[routed]",
+   "rpc2.torqa-synthetic.example:443[routed]",
+   "rpc2.torqa-synthetic.example:443[routed]"
+  ],
+  "chromiumInternalBackground": [
+   {
+    "hostPort": "redirector.gvt1.com:443",
+    "count": 1,
+    "sampleUrl": "https://redirector.gvt1.com/edgedl/chrome/dict/en-us-10-2.bdic",
+    "sourceType": "URL_REQUEST"
+   },
+   {
+    "hostPort": "127.0.0.1:9",
+    "count": 3,
+    "sampleUrl": "https://127.0.0.1:9/",
+    "sourceType": "URL_REQUEST"
+   }
+  ],
+  "chromiumInternalBackgroundObserverRecords": [
+   {
+    "hostPort": "redirector.gvt1.com:443",
+    "count": 1
+   }
+  ],
+  "unexplainedObserverRecords": [],
+  "pageRequestsTotal": 79,
+  "pageRequestsFailed": [
+   "https://rpc2.torqa-synthetic.example/ net::ERR_CERT_AUTHORITY_INVALID",
+   "https://rpc2.torqa-synthetic.example/ net::ERR_CERT_AUTHORITY_INVALID",
+   "https://rpc2.torqa-synthetic.example/ net::ERR_CERT_AUTHORITY_INVALID"
+  ],
+  "staticRequests": 89,
+  "rpcServer": {
+   "received": 1,
+   "methods": [
+    "eth_chainId"
+   ]
+  },
+  "strace": {
+   "available": true,
+   "destinationsSeen": 21,
+   "allowedLoopbackToObserver": 21,
+   "findings": [],
+   "allowedPorts": [
+    39469
+   ],
+   "bytes": 1744677
+  },
+  "note": "Chromium-internal background traffic is classified by net-log initiator (\"not an origin\" = browser-initiated) and never counted as an app finding; the observer refused all of it (no real network exists)."
+ },
+ "control": {
+  "straceBypassMutation": {
+   "detectorFlagsProxyBypass": true,
+   "kinds": [
+    "dns",
+    "direct-connection",
+    "loopback-unlisted"
+   ],
+   "sample": [
+    "dns 203.0.113.53:53",
+    "direct-connection 173.194.64.100:443",
+    "loopback-unlisted 127.0.0.1:34941"
+   ],
+   "cspConsoleReaderSeesInjectedViolation": true,
+   "cspSample": [
+    "Loading the image 'https://csp-control.invalid/torqa.png' violates the following Content Security Policy directive: \"img-src 'self' data:\". The action has been blocked."
+   ]
+  }
+ },
+ "chromeProcessesAfterClose": {
+  "leftover": 0,
+  "settleMs": 12
+ }
+}
