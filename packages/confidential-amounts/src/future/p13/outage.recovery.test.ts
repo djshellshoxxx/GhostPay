@@ -17,6 +17,8 @@ import { ConfidentialRecordStore, createMemoryKv, type KvPort } from './store.js
 const NS = 'p13:profile-1:eip155-31337';
 const GROSS = 15_000_037n; // fee 37500, net 14962537
 const TX = `0x${'77'.repeat(32)}`;
+/** Hash of the verified record: one transaction settles at most one record per namespace (settlement claims). */
+const TX_VERIFIED = `0x${'78'.repeat(32)}`;
 const ids = { submitted: '10'.repeat(16), verified: '20'.repeat(16), reviewed: '30'.repeat(16), prepared: '40'.repeat(16) };
 
 const record = (recordId: string): ConfidentialRecordV1 => ({
@@ -44,8 +46,9 @@ async function seeded() {
   for (const id of Object.values(ids)) await store.create(record(id));
   const adv = async (id: string, rev: number, ...states: ConfidentialRecordV1['state'][]) => {
     let r = rev;
+    const tx = id === ids.verified ? TX_VERIFIED : TX;
     for (const state of states) {
-      const evidence = state === 'submitted' ? { txHash: TX } : state === 'verified' ? { txHash: TX, reason: 'delivered' as const } : undefined;
+      const evidence = state === 'submitted' ? { txHash: tx } : state === 'verified' ? { txHash: tx, reason: 'delivered' as const } : undefined;
       r = (await store.update(id, r, { state, updatedAt: NOW + r, ...(evidence ? { evidence } : {}) })).revision;
     }
   };
@@ -85,6 +88,7 @@ describe('A07 recovery while the protocol network is unavailable', () => {
     expect(leaks(Buffer.from(text))).toBe(0);
     expect(text).not.toContain('delivered');
     expect(text).not.toContain(TX);
+    expect(text).not.toContain(TX_VERIFIED);
 
     const freshKv = createMemoryKv();
     const fresh = new ConfidentialRecordStore(freshKv, createAesGcmSealer(key, { subtle: globalThis.crypto.subtle, rng: seededBytes(12) }), NS);
