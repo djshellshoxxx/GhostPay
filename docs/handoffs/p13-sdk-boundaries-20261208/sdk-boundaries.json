@@ -1,0 +1,3874 @@
+{
+  "schema": "ghostpay.p13.sdk-boundaries/v1",
+  "status": "blocked",
+  "startedAt": "2026-12-09T01:10:20.760Z",
+  "completedAt": "2026-12-09T01:13:11.560Z",
+  "durationMs": 170799,
+  "seed": "20261208888800012026120888880001",
+  "runtime": {
+    "node": "v24.22.3",
+    "platform": "linux",
+    "arch": "x64"
+  },
+  "provenance": {
+    "gitCommit": "44ecb5b4c46809a4306d6775e4efe9ee595d3271",
+    "gitDirty": false,
+    "lockfileSha256": "ff0cc82b4d74074d336de924d8fa57b24fb4b45ec04488c851ab3d8ea4a72505",
+    "dependencies": {
+      "@zama-fhe/sdk": {
+        "version": "3.7.1",
+        "integrity": "sha512-TDW76u6Tqu+/6tpwqJ3/fw2ZdUC/KAZ1WctuzDkncABbg0mOkM3xFyPyfsI7hfS6f4FnwdZKNlu0F4VdTVvJpg==",
+        "packageJsonSha256": "c7fa0ed67e43b38ef71dd6aec2276931406cdc36112acfd6d3ea03d8662a3a7a"
+      },
+      "@fhevm/sdk": {
+        "version": "0.13.2",
+        "integrity": "sha512-M1ZUKdRJedxRa57bVeQ7jrzVP6hKAXjS8WabvMNJKBui7C2ZXDsvoyb7qpLqYib85obA+OQTwcPZV/oxWfciWA==",
+        "packageJsonSha256": "1441b93efc2fb40da0441f444840dc97da951053dd1c0685c231c021e209f256"
+      },
+      "@playwright/test": {
+        "version": "1.64.1",
+        "integrity": "sha512-IaYGml/nSOiZWROfPtuIL7neuu9qDOZ3TNvNljUIrhDMxiGTgPjzj/g9p9RxpS2tSepPDRY+UwAaEeiKtUvIAg==",
+        "packageJsonSha256": "6b1c8bb530059f2555530e8dcc1b3803565237e17598683b3766c0fa313b3fd6"
+      }
+    },
+    "runnerFiles": {
+      "packages/confidential-amounts/qualification/browser-path.mjs": "09f3c167f0520efaf7397fe6f10d836fb44e98ebe10c960d1ebdab865af98783",
+      "packages/confidential-amounts/qualification/chromium-path.mjs": "d4cee88156cb463ea5c0e11fd2f6c274bf07e7cbd1be576568f30e792146ca0c",
+      "packages/confidential-amounts/qualification/tfhe-browser.mjs": "ecae363f366bc0b5bc6f97692fb4ad83899434474dc47623a8af857cc8967012",
+      "packages/confidential-amounts/qualification/tfhe-checkpoint.mjs": "f444cdc355507e81fb1aa573ee41d3d879a78c824468da61d140e3e38bfb5f08",
+      "packages/confidential-amounts/qualification/tfhe-diagnostics.mjs": "bc88c24c82fc05aa7089553feab94db9e6f4f965c970e40a7c16c6aa5ee183e8",
+      "packages/confidential-amounts/qualification/tfhe-fuzz.mjs": "58e5f1c284fc32909c431369591b926737ab1276e70ebfc36a9b7eda05ce9fbd",
+      "packages/confidential-amounts/qualification/tfhe-local.mjs": "7e92808c5596b631fd69060298505255d4e9db721878b41cba70778dc5b979f9",
+      "packages/confidential-amounts/qualification/tfhe-prng.mjs": "8ee23b1bf2ca493327f808cd3cb1ca6499025bd0308a3aadaf0e438b60812281",
+      "packages/confidential-amounts/qualification/tfhe-provenance.mjs": "433501b31586c0eed12565f7e46ebc50a43aab1cf165ef7384c535c05dfa0a8f",
+      "packages/confidential-amounts/qualification/tfhe-reconcile.mjs": "fc74c0cd2429b04362c2839ebe9a08c8de71e18e5560b2d2868bf5ac3008b4ca",
+      "packages/confidential-amounts/qualification/tfhe-result.mjs": "e471907d0580e5a4eb00dee4782b4aaa8c54d573721ec64e896bdd7b61a0494e",
+      "packages/confidential-amounts/qualification/tfhe-runner.mjs": "373f3079e51baa8cd3ea499cf2d557431fba1c93d84bc6e388fa9762b80087a8",
+      "packages/confidential-amounts/qualification/tfhe-schema.mjs": "60c1bb7d5bb248231fe653a41c94cd25ac16c9be2888a76da7aec40f94435e0f",
+      "packages/confidential-amounts/qualification/tfhe-stress.mjs": "9dbd56bc727644cc436c0b1191529eedd3758f5fad0fdd2cdb7a739318a775dc",
+      "packages/confidential-amounts/qualification/tfhe-summary.mjs": "58da2fc95f7ff3d6c7525a1d5037db4f877498a689abe157bc14423fbf2b56ef",
+      "packages/confidential-amounts/qualification/tfhe-verify.mjs": "aa1adf23318b3d0c3c31a15b3e304e312c374337f13d373536f5ea5de11fbbb8",
+      "packages/confidential-amounts/qualification/tfhe-worker.mjs": "e791fc3e2add527edecb6d17bff7f78c6f4fdd02384fdfaf212dcd6d5ee6945b"
+    },
+    "wasm": {
+      "file": "@fhevm/sdk/wasm/tfhe/v1.5.3/tfhe_bg.wasm",
+      "version": "1.5.3",
+      "size": 4997890,
+      "sha256": "dd349c2e34834527890a80e1b70bf5ee57a02aabb7f65e32a1bca654db9201ec",
+      "verified": true
+    }
+  },
+  "compiler": {
+    "version": "5.9.3",
+    "packageJsonSha256": "822ef7ca6452205657b6288b066481ecf508bfbf43455d715cf7d3ec457561e6",
+    "lockIntegrity": "sha512-jl1vZzPDinLr9eUt3J/t7V6FgNEw9QjvBPdysz9KfQDD41fQrC2Y4vKQdiaUpFT4bXlb1RHhLpp8wtm6M5TgSw=="
+  },
+  "executedFileSha256": {
+    "packages/confidential-amounts/dist/abi.js": "a6b2ec49978db8cd3c04725b7f41b869091d8e0c43e25f5ed1c291076dbab376",
+    "packages/confidential-amounts/dist/backends/cleartext.js": "fc6e281b07cd2197c2c3581d73af23b22d7126d6f287e0a2143fee88e8ce7b3c",
+    "packages/confidential-amounts/dist/backends/ledger.js": "155af3a59d8ca7727155e1a5a9372ce7d93e7f5b5bc01f653db766d128d56937",
+    "packages/confidential-amounts/dist/backends/zama-artifacts.js": "76b35e98e755e638ee2ce8cce588f8e9f02a53baf003e4fa00119d07604ab398",
+    "packages/confidential-amounts/dist/backends/zama-sdk.js": "3859b0a85f9468369b972da5dd65bf44e1fe49ed28f1c7eb84a16faf9bb08c51",
+    "packages/confidential-amounts/dist/backends/zama.js": "395a8f2a69e5f7ffaec243b3a1e04f761422eb0d709c6dc4ffca08db1c3eab96",
+    "packages/confidential-amounts/dist/calldata.js": "51b625f49dc8e4088e4c127af978cdd542273027e8b59a72eb261af96729fa02",
+    "packages/confidential-amounts/dist/copy.js": "e46d296b668e22a27b18280d5d13c0dac56666e889ad89d29a543eb9d511369d",
+    "packages/confidential-amounts/dist/decrypt.js": "1a46526fc4dedcd245f0d4cf85e2f64dee27f46d573640607745ddb7110f845c",
+    "packages/confidential-amounts/dist/errors.js": "e279436fe5736a2c1a4cd39947fde5e4577b0421574a414948d9e6606080e13f",
+    "packages/confidential-amounts/dist/future/p13/asset.js": "a7e1f82d6fc6d6ee777732912100e78eb0bb6faeb0c14d049192a41d21a230ba",
+    "packages/confidential-amounts/dist/future/p13/cipher.js": "3ee2ae204fea559911499892f6b1bedda59eb2c2f70e86f5cde65f667cd0c9b3",
+    "packages/confidential-amounts/dist/future/p13/copy.js": "7c9ac8fdae8d795ea21774f620c7e6091e11b5c743fff34037f4c2bfc81b214b",
+    "packages/confidential-amounts/dist/future/p13/disclosure.js": "31712a4714af968b9330e561165fcf9983b9803b1604402307e9339cfeb1d6ae",
+    "packages/confidential-amounts/dist/future/p13/errors.js": "ff450d6ddeae42f1c5efe6baadc647767fd76f77761a6e4640ad9d975abacdb4",
+    "packages/confidential-amounts/dist/future/p13/gate.js": "08676762291c557d57c867f58cc0474910f7d7c610cbf061b0d43eba182d84ce",
+    "packages/confidential-amounts/dist/future/p13/he-params.js": "a19b13876ebfff153a89f7bfb27f86e7deb1cd020267e9abf5b93d13b9813974",
+    "packages/confidential-amounts/dist/future/p13/invoice.js": "eef4b5c6375827dc89c25f50bb655fc0caf8708a19a67927615c7870658c945a",
+    "packages/confidential-amounts/dist/future/p13/lifecycle.js": "e707ba290750c045834c493baa737a6da617d0c8c964892073526493d8c890ac",
+    "packages/confidential-amounts/dist/future/p13/plan.js": "14bed001f6c94e625ae53a3014270c8ddd0fbf76e6103fb6948d772fb8f36856",
+    "packages/confidential-amounts/dist/future/p13/record.js": "03e75a2048830886729b6a6ed50e2ac455b2d8d5a4334e53df4fcf12f4a50e2b",
+    "packages/confidential-amounts/dist/future/p13/secret.js": "c9cbcced7b60568bfaeda7acb17cd88e501ac4fe70df5fdf24464270295353b7",
+    "packages/confidential-amounts/dist/future/p13/store.js": "9143a72f8840a1fac80dd61d55c9f1bb205e0eb960390d9eafdd986cdee2f9a7",
+    "packages/confidential-amounts/dist/future/p13/strict.js": "cb229c2d3bdc3de6c14d31af51848733bf703c72ac517c9e36804d7ca118e6b9",
+    "packages/confidential-amounts/dist/future/p13/units.js": "2dcbf27f6987b0d5a5e9f0b9acd25daf4f976e8c6d1959cbd95b14f34de906d3",
+    "packages/confidential-amounts/dist/index.js": "1bbe0ecbc2f3dca6cb9ec92a72986ddc3399c7475eea906eef59852a92c0a9aa",
+    "packages/confidential-amounts/dist/manifest.js": "ebdf0e616263bc7a8e2c0f620aee133c3abe89501ab5b2e973aeac1727a7ed24",
+    "packages/confidential-amounts/dist/metadata.js": "91cf80dfe567979b41573af723a7ccddc52fb35efd570994d3e088d33d7634df",
+    "packages/confidential-amounts/dist/payment.js": "308f71f575b7659c632929cc7bf7c8f8ec3a79d3d31efeb58be15ecee337bbdf",
+    "packages/confidential-amounts/dist/qualification/authority.js": "a0e129d33e441eb0cac1f703a127de7c0e149f8e703e93dd691740851a44542e",
+    "packages/confidential-amounts/dist/qualification/composition.js": "6bd0aafa876bfe90048e57de6c53f479c7d97fe9147c4b8b6c26c7be9f848682",
+    "packages/confidential-amounts/dist/registry.js": "9bd92c10c8f0b9640fe19f642d98dd9d07704eb0d64d9ebe9383c1a732e2564d",
+    "packages/confidential-amounts/dist/types.js": "01ae2a5b120382f9a648ced7ee8507493a134f216d100fc61600c6c9738235d2",
+    "packages/confidential-amounts/qualification/sdk-boundaries/attested.mjs": "937500012bb8fc49bb782f4bfc471f7ca2f0ed5e4a5a5781d3c42c8f943b1c4c",
+    "packages/confidential-amounts/qualification/sdk-boundaries/attested.test.mjs": "a69385429e4fb8d706453bad3ce41ba677c1c228d20557ca99e39dfa0529d198",
+    "packages/confidential-amounts/qualification/sdk-boundaries/cli.test.mjs": "f79ae88b79f705a99cf0270c853a65a881a7197c19db5030d8e1bb664f42d657",
+    "packages/confidential-amounts/qualification/sdk-boundaries/raw.mjs": "4653f182697bd3acc72c3a842a954c9d7aa7eaa515d2ca7ec897218d9103fc1f",
+    "packages/confidential-amounts/qualification/sdk-boundaries/report.mjs": "49d231be101ebf05438ab5dc4b7afc554241a24d256dd43e870f8fdf8677c1ea",
+    "packages/confidential-amounts/qualification/sdk-boundaries/report.test.mjs": "872b36cee454f034fc17fd8f84ef15d9b82a0ae3afa5d9aadeb206af6df127c3",
+    "packages/confidential-amounts/qualification/sdk-boundaries/run.mjs": "da293ecbcccf27d2824224e97704b3fb47e9b438d0d58d23cd64007290d8dab1",
+    "packages/confidential-amounts/qualification/sdk-boundaries/signatures.mjs": "58ae7b6daf7249d705957c239b8a34e075c2becdfcffe54bfcbc67c19907f108",
+    "packages/confidential-amounts/qualification/sdk-boundaries/signatures.test.mjs": "70ff97e8c46035ec7ed9d880fc78b8ef6fa574077e86f80fd62e283b0d17f165",
+    "packages/confidential-amounts/qualification/sdk-boundaries/strict.test.mjs": "cf34a06371a9204bc331f2c75d1c61ec41327e0ddf471a74857999705c27cba2",
+    "packages/confidential-amounts/src/abi.ts": "4aee53db3ca861489bd4c93545988badd71c223458edc3fe9bf9455e8827d33a",
+    "packages/confidential-amounts/src/backends/cleartext.ts": "4336b722ea47825d6b9af2a10b6857c0a59f76a66e8615ceeed00475e066662c",
+    "packages/confidential-amounts/src/backends/ledger.ts": "a3cb7fe7f18f1a4c366f9595032558287306ef6be7e3102c31715d551655db50",
+    "packages/confidential-amounts/src/backends/zama-artifacts.ts": "b82db39e85c871fa88572d578827ef737cd60ab2a224b57e65f588e36f341b49",
+    "packages/confidential-amounts/src/backends/zama-sdk.ts": "dd69244a2d02b5e5f7d5f867dc8149629c86c11e2fd59dfc108b5541acf3e039",
+    "packages/confidential-amounts/src/backends/zama.ts": "a14a4d6a6329136d27e0d20d2a6cbcbad1942eb2d07d87efcb5607e9f4ae1f27",
+    "packages/confidential-amounts/src/calldata.ts": "8c4deec165a4b5361c1a31230e5000cd7743091019f75e08d7f29a73d8a64b19",
+    "packages/confidential-amounts/src/copy.ts": "17202d8523f7e2404b658b0f1806ac9a0cf0f870d58c4e67241e1c61da01a4f2",
+    "packages/confidential-amounts/src/decrypt.ts": "4ca90b44b07a7d64f4667c1313f5eba2b09434ac85ba5e580d2152fe1baeb2e7",
+    "packages/confidential-amounts/src/errors.ts": "393d07a7a953937013068d2960ff80a04ca6cc35b0a6bcaaab0a3bffbcbb7a08",
+    "packages/confidential-amounts/src/future/p13/asset.ts": "ac4e661fcc2b301ae1fd28d7d7d8a518a42f1de9467cee691e96fdb68e0db5ca",
+    "packages/confidential-amounts/src/future/p13/cipher.ts": "667b1aadeb514d040e50432b16cd5c2dffeff437543858b76c3788e73fcdb598",
+    "packages/confidential-amounts/src/future/p13/copy.ts": "1d63c14427aa5b0642a2eb159ad380bda150fb38900ce2df42b1b59907486f85",
+    "packages/confidential-amounts/src/future/p13/disclosure.ts": "f36c6d068d456b47f69c65cee349a79225ac20015e988b70b1cf0d9cf87b375c",
+    "packages/confidential-amounts/src/future/p13/errors.ts": "2307bd950b7b7632b021957e89502c0e5bad2983c2a85edec44b6530a3e9d6b1",
+    "packages/confidential-amounts/src/future/p13/gate.ts": "c01c02b06b783eab6e945cdbf4b2d1ee43cf098c0e5a3945830e02d55e7f718f",
+    "packages/confidential-amounts/src/future/p13/he-params.ts": "be69bff496111fc6c3af58bf200c99b088d7d572f9c411fd6b58144665a5d1a0",
+    "packages/confidential-amounts/src/future/p13/invoice.ts": "cf0cbc9a0086dd53637c9c4e3472f14a9775fdb6d21872d68845a190723b472f",
+    "packages/confidential-amounts/src/future/p13/lifecycle.ts": "48e434eb277af8ebb49170b4091a974b515923e04ad20d201f2e368c308a6dff",
+    "packages/confidential-amounts/src/future/p13/plan.ts": "4d8e987b13b695bb988a50d2523ed8b3eb9a10afccdb0be754ae623e2ec29bc9",
+    "packages/confidential-amounts/src/future/p13/record.ts": "3e8d6c555b2965bbe56a5e6944b47fbe07bd4c7e87965578d66867458d2f586c",
+    "packages/confidential-amounts/src/future/p13/secret.ts": "fd15404755aba11c38a074fefc0fad22cf96878d7668257a6bd1c63726cb7895",
+    "packages/confidential-amounts/src/future/p13/store.ts": "5e5e8fd01813f697e8f0187db6b6ae5445633a368a76f16f3bc2210e51d28388",
+    "packages/confidential-amounts/src/future/p13/strict.ts": "7bfeac960229e1dd48c81bfb9796936ba9a0b6c6def837aef52d0794b502b750",
+    "packages/confidential-amounts/src/future/p13/units.ts": "01d1b6c14cbbd45bea854cf0344c6763d06569a7d1e02b4c88ecf7511e3feaf7",
+    "packages/confidential-amounts/src/index.ts": "9f16970d58e70dda319bc24f933f5f2891773e6241d61bed6f7950f7cb30b529",
+    "packages/confidential-amounts/src/manifest.ts": "7dbc144d70d68cf441f0ddce3388d86d7bdf26d99e9d5d2514020543945244ec",
+    "packages/confidential-amounts/src/metadata.ts": "ffb9a42be75cfb4f0be7592a4ca457f9b3a74b5a049ec3ee322531d38326de41",
+    "packages/confidential-amounts/src/payment.ts": "9175d7ea4716c8ed4a371a5e662c3e3c3a676069a46edaa006776f8eabf8ec1e",
+    "packages/confidential-amounts/src/qualification/authority.ts": "aaee06df0f28051b7aef98a020320f9f70c51851239043512965ac878f098b87",
+    "packages/confidential-amounts/src/qualification/composition.ts": "f20fa6c6a86ea7c66ee4ca14504b1c8896832ca6518f087124fb7f709936008f",
+    "packages/confidential-amounts/src/registry.ts": "7ec4df91e128c42f1f09b5fde4819de4a1c90bd1ff2c8c80427da9ae08954eb7",
+    "packages/confidential-amounts/src/types.ts": "4079ad33da6f97d08d6455312b3c9de962add36a5dcebc6a11b90d2af9a64695",
+    "packages/invoice-schema/dist/base64url.js": "4db1d47e57a9aa16942b01bdc7f94ef142569fbe2b1104c39c4e8865dabfea91",
+    "packages/invoice-schema/dist/envelope.js": "e919c47b0ac080238c3c0d590aff8398b5a57e0ecde3f895539faa1fa061626a",
+    "packages/invoice-schema/dist/errors.js": "843701155bce02fa449eb77a3f8f723ad3f263eeca6f4456b4d03adf86bf787e",
+    "packages/invoice-schema/dist/expiry.js": "56ae4cdc332d7e6d1115a9493c734bb6ead38654d3051340cbe2df1beb469a85",
+    "packages/invoice-schema/dist/index.js": "3b274927cc397cb55bf2ebd1b5fa2aceea48ecc34688d4322d1c9bb9fd968dfc",
+    "packages/invoice-schema/dist/json.js": "d992f4155857e2ee79381a9778ab743ee9682ba93a590c5d7b6dcc7d1eff9395",
+    "packages/invoice-schema/dist/merchantProfile.js": "170e8764d3f726cd73b54b4c404182ca0bdf428d820e97312067ba2687005704",
+    "packages/invoice-schema/dist/passphrase.js": "a240649323efdf280fb155f977733ca50bb5668d2179b49e73b1808275ca500f",
+    "packages/invoice-schema/dist/receipts.js": "45811ead4455de7ce91d27c56f28aa63e1748463aefc4be86831df82d5103653",
+    "packages/invoice-schema/dist/requestFile.js": "151187e9fe21ac1fc36dd816b34004d2d9a0a09148aa813f3ea46fec2ba887f7",
+    "packages/invoice-schema/dist/schema.js": "79370f3fd778c3b543e654d5da386c852d9531e03d834b64b828b3e399af6a58",
+    "packages/invoice-schema/dist/sign.js": "128cf0cd2547d3260bccd62a083f02629471f2db7e1bb6098b6cb39781e4bb40",
+    "packages/invoice-schema/src/base64url.ts": "eeea0eb7a12345afe05258fb8890f577675374220b0da396905961cf4c7ff991",
+    "packages/invoice-schema/src/envelope.ts": "fe9a123e3181605338d0587cc0c9ec0385303e34e784adf60287478f76f1c487",
+    "packages/invoice-schema/src/errors.ts": "fb7837b9dcd9e3e2e31ece185c2e69c29916aa4b414fefccbd70fc6c769ad012",
+    "packages/invoice-schema/src/expiry.ts": "2b7b71e62f300aff38e63960d4dc5e7e6317b6a5a5de061bfea4b15dede63227",
+    "packages/invoice-schema/src/index.ts": "f7ef7078e6200e331c1579962a85c3d19b0454785ac4b0e879359ef698fd641f",
+    "packages/invoice-schema/src/json.ts": "350ece51405e33072c11067f5a33149a6363bcef62cb52325a74fc37aa040d5a",
+    "packages/invoice-schema/src/merchantProfile.ts": "7253a236747cc04abf5d04f5b9152fca90f7075b1857d4416dff390b53c4ce1a",
+    "packages/invoice-schema/src/passphrase.ts": "b9c8a0c27c7bbc1d953b9e938f92ccca7884e80023a8e85b6387be2e2f594b69",
+    "packages/invoice-schema/src/receipts.ts": "3d3414f7879044bbcd77d15b4e2df094346091b977d6c54abd29a26883d4b576",
+    "packages/invoice-schema/src/requestFile.ts": "c974eb917abda0a0e9346bfa3227b2a59f917d5116ea929b5b41faed7812f285",
+    "packages/invoice-schema/src/schema.ts": "b167eb97b3d1bb68fe0338cfe78a3eb6ccb4b142eaa6ce30112e69ce4e4d52b7",
+    "packages/invoice-schema/src/sign.ts": "8efcb19e49d30dbc742c89104c178f10691026c554278e8e44b9ad0b394964d3"
+  },
+  "upstreamFileSha256": {
+    "_esm/core/coprocessor/InputProof-p.js": "75bb66d8d1d6488d765e4be97b5bd90ef448521be75334b9689287a94f3df742",
+    "_esm/core/coprocessor/ZkProof-p.js": "9d223433b042ad599d938f0860c5623d184380b04ef45e37a7562078ad3e8db6",
+    "_esm/core/coprocessor/createCoprocessorEip712.js": "6860ebbe81f3ecbb133cb5f69a71b2486764e6ad0612070198a327d550197058",
+    "_esm/core/coprocessor/verifyInputProof.js": "7bfb25bd4e1f038da0fb760916fcc0160adffa29be1895c5db900ef1a01c4a55",
+    "_esm/core/handle/FhevmHandle.js": "f845639c134a48d5eccd702df1f2793d42fd7216236e3cd8ce2d38be16ea30e3",
+    "_esm/core/modules/encrypt/module/api-p.js": "786a7e4d0b0254269b805fc4e8df21a93ba06ef1a11998c3a8d0a06fd9d08828",
+    "_esm/core/modules/encrypt/module/init-p.js": "5c8359d7bb17e53effbaca255f20af5bbea4e5b29c46a7db7e33e6c9a48d7617",
+    "core/coprocessor/InputProof-p.ts": "ea2cf158f5938fb0fa4b482ee489b11fda227d40a5d9296b254289ad6cd08bd6",
+    "core/coprocessor/ZkProof-p.ts": "4a59ab8ecbe0ea78a7fe3edce378f0b60309126456e591ed0da9b1ed63dc8c62",
+    "core/coprocessor/createCoprocessorEip712.ts": "bb6360fbcc9355bec23060ec13ba55b77c82cd2a5b81ac6b30b44efa4e0ca72a",
+    "core/coprocessor/verifyInputProof.ts": "026e000aece2df17663488d90a243c8cad49dc9182b3cbabdd3eac4021886755",
+    "core/modules/encrypt/mock.ts": "2bd3db038abb1825e94518e9a7eaecf232125989969ad7d89c4625dc7ce5070d",
+    "core/modules/encrypt/module/api-p.ts": "bee4658a566daef5f9d684c1788bb050a6b23360ea720da7156ca89b707eb7f3"
+  },
+  "network": {
+    "sdkHttpFetchAttempts": 0,
+    "liveServicesExercised": false
+  },
+  "settlement": "disabled",
+  "raw": {
+    "status": "blocked",
+    "containmentStatus": "passed",
+    "sdkCanonicalityStatus": "failed",
+    "wasm": {
+      "file": "@fhevm/sdk/wasm/tfhe/v1.5.3/tfhe_bg.wasm",
+      "version": "1.5.3",
+      "size": 4997890,
+      "sha256": "dd349c2e34834527890a80e1b70bf5ee57a02aabb7f65e32a1bca654db9201ec",
+      "verified": true
+    },
+    "crsBits": 64,
+    "threads": 0,
+    "canonicalControl": {
+      "id": "canonical-u64-max",
+      "proofBytes": 18794,
+      "strictAccepted": true,
+      "sdkParserAccepted": true,
+      "verifiedAndDecrypted": true,
+      "status": "passed"
+    },
+    "cases": [
+      {
+        "id": "suffix-zero-1",
+        "suffixBytes": 1,
+        "expectedStrictAcceptance": false,
+        "strictAccepted": false,
+        "strictRefusalCode": "NON_CANONICAL_PROOF",
+        "expectedSdkParserAcceptance": false,
+        "sdkParserAccepted": true,
+        "rawDeserializerAccepted": true,
+        "rawReserializesToCanonical": true,
+        "handleEqualsCanonical": false,
+        "rawVerifiedAndDecrypted": true
+      },
+      {
+        "id": "suffix-nonzero-1",
+        "suffixBytes": 1,
+        "expectedStrictAcceptance": false,
+        "strictAccepted": false,
+        "strictRefusalCode": "NON_CANONICAL_PROOF",
+        "expectedSdkParserAcceptance": false,
+        "sdkParserAccepted": true,
+        "rawDeserializerAccepted": true,
+        "rawReserializesToCanonical": true,
+        "handleEqualsCanonical": false,
+        "rawVerifiedAndDecrypted": null
+      },
+      {
+        "id": "suffix-zero-16",
+        "suffixBytes": 16,
+        "expectedStrictAcceptance": false,
+        "strictAccepted": false,
+        "strictRefusalCode": "NON_CANONICAL_PROOF",
+        "expectedSdkParserAcceptance": false,
+        "sdkParserAccepted": true,
+        "rawDeserializerAccepted": true,
+        "rawReserializesToCanonical": true,
+        "handleEqualsCanonical": false,
+        "rawVerifiedAndDecrypted": null
+      },
+      {
+        "id": "suffix-nonzero-16",
+        "suffixBytes": 16,
+        "expectedStrictAcceptance": false,
+        "strictAccepted": false,
+        "strictRefusalCode": "NON_CANONICAL_PROOF",
+        "expectedSdkParserAcceptance": false,
+        "sdkParserAccepted": true,
+        "rawDeserializerAccepted": true,
+        "rawReserializesToCanonical": true,
+        "handleEqualsCanonical": false,
+        "rawVerifiedAndDecrypted": null
+      },
+      {
+        "id": "suffix-nonzero-4096",
+        "suffixBytes": 4096,
+        "expectedStrictAcceptance": false,
+        "strictAccepted": false,
+        "strictRefusalCode": "NON_CANONICAL_PROOF",
+        "expectedSdkParserAcceptance": false,
+        "sdkParserAccepted": true,
+        "rawDeserializerAccepted": true,
+        "rawReserializesToCanonical": true,
+        "handleEqualsCanonical": false,
+        "rawVerifiedAndDecrypted": null
+      },
+      {
+        "id": "concatenated-proofs",
+        "suffixBytes": 18794,
+        "expectedStrictAcceptance": false,
+        "strictAccepted": false,
+        "strictRefusalCode": "NON_CANONICAL_PROOF",
+        "expectedSdkParserAcceptance": false,
+        "sdkParserAccepted": true,
+        "rawDeserializerAccepted": true,
+        "rawReserializesToCanonical": true,
+        "handleEqualsCanonical": false,
+        "rawVerifiedAndDecrypted": true
+      },
+      {
+        "id": "truncated-tail-1",
+        "suffixBytes": -1,
+        "expectedStrictAcceptance": false,
+        "strictAccepted": false,
+        "strictRefusalCode": "SDK_REFUSAL",
+        "expectedSdkParserAcceptance": false,
+        "sdkParserAccepted": false,
+        "rawDeserializerAccepted": false,
+        "rawReserializesToCanonical": null,
+        "handleEqualsCanonical": null,
+        "rawVerifiedAndDecrypted": null
+      },
+      {
+        "id": "prefixed-byte",
+        "suffixBytes": null,
+        "expectedStrictAcceptance": false,
+        "strictAccepted": false,
+        "strictRefusalCode": "SDK_REFUSAL",
+        "expectedSdkParserAcceptance": false,
+        "sdkParserAccepted": false,
+        "rawDeserializerAccepted": false,
+        "rawReserializesToCanonical": null,
+        "handleEqualsCanonical": null,
+        "rawVerifiedAndDecrypted": null
+      }
+    ],
+    "semanticControls": [
+      {
+        "id": "wrong-contract",
+        "canonicalityAccepted": true,
+        "verificationRefused": true
+      },
+      {
+        "id": "wrong-user",
+        "canonicalityAccepted": true,
+        "verificationRefused": true
+      },
+      {
+        "id": "wrong-chain",
+        "canonicalityAccepted": true,
+        "verificationRefused": true
+      }
+    ],
+    "limitations": [
+      "One fresh local u64-max proof; mutation seed does not seed cryptographic randomness.",
+      "The SDK parser checks serialized structure/types, not cryptographic validity.",
+      "Only the canonical, suffix-zero-1 and concatenated-proofs rows run successful verify/expand/decrypt.",
+      "No live relayer, coprocessor, KMS, network CRS, payment or settlement was exercised."
+    ]
+  },
+  "attested": {
+    "status": "blocked",
+    "controls": [
+      {
+        "id": "sdk-envelope-node",
+        "runtime": "node",
+        "category": "sdk-serialization",
+        "expected": "byte-exact unverified envelope",
+        "actual": {
+          "byteExact": true,
+          "verified": false,
+          "byteLength": 100
+        },
+        "passed": true
+      },
+      {
+        "id": "adapter-valid-node",
+        "runtime": "node",
+        "category": "positive-control",
+        "expectedAccepted": true,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": true,
+        "oracle": {
+          "valid": true,
+          "reason": null
+        }
+      },
+      {
+        "id": "sdk-envelope-web",
+        "runtime": "web",
+        "category": "sdk-serialization",
+        "expected": "byte-exact unverified envelope",
+        "actual": {
+          "byteExact": true,
+          "verified": false,
+          "byteLength": 100
+        },
+        "passed": true
+      },
+      {
+        "id": "adapter-valid-web",
+        "runtime": "web",
+        "category": "positive-control",
+        "expectedAccepted": true,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": true,
+        "oracle": {
+          "valid": true,
+          "reason": null
+        }
+      },
+      {
+        "id": "sdk-envelope-cleartext",
+        "runtime": "cleartext",
+        "category": "sdk-serialization",
+        "expected": "byte-exact unverified envelope",
+        "actual": {
+          "byteExact": true,
+          "verified": false,
+          "byteLength": 132
+        },
+        "passed": true
+      },
+      {
+        "id": "adapter-valid-cleartext",
+        "runtime": "cleartext",
+        "category": "positive-control",
+        "expectedAccepted": true,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": true,
+        "oracle": {
+          "valid": true,
+          "reason": null
+        }
+      },
+      {
+        "id": "adapter-valid-two-signatures",
+        "runtime": "node",
+        "category": "positive-control",
+        "expectedAccepted": true,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": true,
+        "oracle": {
+          "valid": true,
+          "reason": null
+        }
+      },
+      {
+        "id": "generic-parser-preserves-extra-data",
+        "category": "format-distinction",
+        "expected": "extension remains unverified extraData; pinned encrypt route refuses it",
+        "actual": {
+          "extensionPreserved": true,
+          "verified": false,
+          "routeOracleAccepted": false
+        },
+        "passed": true
+      },
+      {
+        "id": "sdk-rejection-fixed-error-and-request-options",
+        "category": "error-lifecycle",
+        "expected": "same signal/deadline forwarded; SDK rejection fixed-message; one close",
+        "actual": {
+          "fixedError": true,
+          "signalForwarded": true,
+          "deadlineForwarded": true,
+          "closes": 1
+        },
+        "passed": true
+      }
+    ],
+    "cases": [
+      {
+        "id": "zero-returned-handles",
+        "runtime": "node",
+        "category": "output-contract",
+        "expectedAccepted": false,
+        "actualAccepted": false,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": null,
+        "fixedError": true,
+        "passed": true,
+        "oracle": {
+          "valid": false,
+          "reason": "one-handle"
+        }
+      },
+      {
+        "id": "extra-returned-handle",
+        "runtime": "node",
+        "category": "output-contract",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "one-handle"
+        }
+      },
+      {
+        "id": "indexed-object-instead-of-array",
+        "runtime": "node",
+        "category": "output-contract",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "one-handle"
+        }
+      },
+      {
+        "id": "null-result",
+        "runtime": "node",
+        "category": "output-contract",
+        "expectedAccepted": false,
+        "actualAccepted": false,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": null,
+        "fixedError": true,
+        "passed": true,
+        "oracle": {
+          "valid": false,
+          "reason": "result-object"
+        }
+      },
+      {
+        "id": "null-handles",
+        "runtime": "node",
+        "category": "output-contract",
+        "expectedAccepted": false,
+        "actualAccepted": false,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": null,
+        "fixedError": true,
+        "passed": true,
+        "oracle": {
+          "valid": false,
+          "reason": "one-handle"
+        }
+      },
+      {
+        "id": "null-handle",
+        "runtime": "node",
+        "category": "output-contract",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "handle-bytes"
+        }
+      },
+      {
+        "id": "number-handle",
+        "runtime": "node",
+        "category": "output-contract",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "handle-bytes"
+        }
+      },
+      {
+        "id": "short-handle",
+        "runtime": "node",
+        "category": "output-contract",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "handle-bytes"
+        }
+      },
+      {
+        "id": "zero-handle",
+        "runtime": "node",
+        "category": "output-contract",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "zero-handle"
+        }
+      },
+      {
+        "id": "wrong-handle-chain",
+        "runtime": "node",
+        "category": "output-contract",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "handle-chain"
+        }
+      },
+      {
+        "id": "wrong-handle-type",
+        "runtime": "node",
+        "category": "output-contract",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "handle-type"
+        }
+      },
+      {
+        "id": "wrong-handle-version",
+        "runtime": "node",
+        "category": "output-contract",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "handle-version"
+        }
+      },
+      {
+        "id": "wrong-handle-index",
+        "runtime": "node",
+        "category": "output-contract",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "handle-index"
+        }
+      },
+      {
+        "id": "computed-handle",
+        "runtime": "node",
+        "category": "output-contract",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "handle-index"
+        }
+      },
+      {
+        "id": "missing-proof",
+        "runtime": "node",
+        "category": "output-contract",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-hex"
+        }
+      },
+      {
+        "id": "non-string-proof",
+        "runtime": "node",
+        "category": "output-contract",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-hex"
+        }
+      },
+      {
+        "id": "empty-proof",
+        "runtime": "node",
+        "category": "output-contract",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-header"
+        }
+      },
+      {
+        "id": "odd-hex-proof",
+        "runtime": "node",
+        "category": "output-contract",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-hex"
+        }
+      },
+      {
+        "id": "non-hex-proof",
+        "runtime": "node",
+        "category": "output-contract",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-hex"
+        }
+      },
+      {
+        "id": "zero-proof-handles",
+        "runtime": "node",
+        "category": "output-contract",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-handle-count"
+        }
+      },
+      {
+        "id": "extra-proof-handle-count",
+        "runtime": "node",
+        "category": "output-contract",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-handle-count"
+        }
+      },
+      {
+        "id": "zero-proof-signatures",
+        "runtime": "node",
+        "category": "output-contract",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-signature-count"
+        }
+      },
+      {
+        "id": "extra-proof-signature-count",
+        "runtime": "node",
+        "category": "output-contract",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-route-length"
+        }
+      },
+      {
+        "id": "mismatched-proof-handle",
+        "runtime": "node",
+        "category": "output-contract",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-handle-binding"
+        }
+      },
+      {
+        "id": "missing-route-extra-data",
+        "runtime": "node",
+        "category": "output-contract",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-route-length"
+        }
+      },
+      {
+        "id": "wrong-route-extra-data",
+        "runtime": "node",
+        "category": "output-contract",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-route-extra-data"
+        }
+      },
+      {
+        "id": "truncated-signature",
+        "runtime": "node",
+        "category": "output-contract",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-route-length"
+        }
+      },
+      {
+        "id": "trailing-zero",
+        "runtime": "node",
+        "category": "output-contract",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-route-length"
+        }
+      },
+      {
+        "id": "trailing-nonzero",
+        "runtime": "node",
+        "category": "output-contract",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-route-length"
+        }
+      },
+      {
+        "id": "trailing-64-bytes",
+        "runtime": "node",
+        "category": "output-contract",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-route-length"
+        }
+      },
+      {
+        "id": "zero-returned-handles",
+        "runtime": "web",
+        "category": "output-contract",
+        "expectedAccepted": false,
+        "actualAccepted": false,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": null,
+        "fixedError": true,
+        "passed": true,
+        "oracle": {
+          "valid": false,
+          "reason": "one-handle"
+        }
+      },
+      {
+        "id": "extra-returned-handle",
+        "runtime": "web",
+        "category": "output-contract",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "one-handle"
+        }
+      },
+      {
+        "id": "indexed-object-instead-of-array",
+        "runtime": "web",
+        "category": "output-contract",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "one-handle"
+        }
+      },
+      {
+        "id": "null-result",
+        "runtime": "web",
+        "category": "output-contract",
+        "expectedAccepted": false,
+        "actualAccepted": false,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": null,
+        "fixedError": true,
+        "passed": true,
+        "oracle": {
+          "valid": false,
+          "reason": "result-object"
+        }
+      },
+      {
+        "id": "null-handles",
+        "runtime": "web",
+        "category": "output-contract",
+        "expectedAccepted": false,
+        "actualAccepted": false,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": null,
+        "fixedError": true,
+        "passed": true,
+        "oracle": {
+          "valid": false,
+          "reason": "one-handle"
+        }
+      },
+      {
+        "id": "null-handle",
+        "runtime": "web",
+        "category": "output-contract",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "handle-bytes"
+        }
+      },
+      {
+        "id": "number-handle",
+        "runtime": "web",
+        "category": "output-contract",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "handle-bytes"
+        }
+      },
+      {
+        "id": "short-handle",
+        "runtime": "web",
+        "category": "output-contract",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "handle-bytes"
+        }
+      },
+      {
+        "id": "zero-handle",
+        "runtime": "web",
+        "category": "output-contract",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "zero-handle"
+        }
+      },
+      {
+        "id": "wrong-handle-chain",
+        "runtime": "web",
+        "category": "output-contract",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "handle-chain"
+        }
+      },
+      {
+        "id": "wrong-handle-type",
+        "runtime": "web",
+        "category": "output-contract",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "handle-type"
+        }
+      },
+      {
+        "id": "wrong-handle-version",
+        "runtime": "web",
+        "category": "output-contract",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "handle-version"
+        }
+      },
+      {
+        "id": "wrong-handle-index",
+        "runtime": "web",
+        "category": "output-contract",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "handle-index"
+        }
+      },
+      {
+        "id": "computed-handle",
+        "runtime": "web",
+        "category": "output-contract",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "handle-index"
+        }
+      },
+      {
+        "id": "missing-proof",
+        "runtime": "web",
+        "category": "output-contract",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-hex"
+        }
+      },
+      {
+        "id": "non-string-proof",
+        "runtime": "web",
+        "category": "output-contract",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-hex"
+        }
+      },
+      {
+        "id": "empty-proof",
+        "runtime": "web",
+        "category": "output-contract",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-header"
+        }
+      },
+      {
+        "id": "odd-hex-proof",
+        "runtime": "web",
+        "category": "output-contract",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-hex"
+        }
+      },
+      {
+        "id": "non-hex-proof",
+        "runtime": "web",
+        "category": "output-contract",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-hex"
+        }
+      },
+      {
+        "id": "zero-proof-handles",
+        "runtime": "web",
+        "category": "output-contract",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-handle-count"
+        }
+      },
+      {
+        "id": "extra-proof-handle-count",
+        "runtime": "web",
+        "category": "output-contract",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-handle-count"
+        }
+      },
+      {
+        "id": "zero-proof-signatures",
+        "runtime": "web",
+        "category": "output-contract",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-signature-count"
+        }
+      },
+      {
+        "id": "extra-proof-signature-count",
+        "runtime": "web",
+        "category": "output-contract",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-route-length"
+        }
+      },
+      {
+        "id": "mismatched-proof-handle",
+        "runtime": "web",
+        "category": "output-contract",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-handle-binding"
+        }
+      },
+      {
+        "id": "missing-route-extra-data",
+        "runtime": "web",
+        "category": "output-contract",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-route-length"
+        }
+      },
+      {
+        "id": "wrong-route-extra-data",
+        "runtime": "web",
+        "category": "output-contract",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-route-extra-data"
+        }
+      },
+      {
+        "id": "truncated-signature",
+        "runtime": "web",
+        "category": "output-contract",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-route-length"
+        }
+      },
+      {
+        "id": "trailing-zero",
+        "runtime": "web",
+        "category": "output-contract",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-route-length"
+        }
+      },
+      {
+        "id": "trailing-nonzero",
+        "runtime": "web",
+        "category": "output-contract",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-route-length"
+        }
+      },
+      {
+        "id": "trailing-64-bytes",
+        "runtime": "web",
+        "category": "output-contract",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-route-length"
+        }
+      },
+      {
+        "id": "seeded-000",
+        "runtime": "node",
+        "category": "trailing-data",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-route-length"
+        }
+      },
+      {
+        "id": "seeded-001",
+        "runtime": "node",
+        "category": "truncation",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-route-length"
+        }
+      },
+      {
+        "id": "seeded-002",
+        "runtime": "node",
+        "category": "handle-binding",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-handle-binding"
+        }
+      },
+      {
+        "id": "seeded-003",
+        "runtime": "node",
+        "category": "handle-cardinality",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "one-handle"
+        }
+      },
+      {
+        "id": "seeded-004",
+        "runtime": "node",
+        "category": "trailing-data",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-route-length"
+        }
+      },
+      {
+        "id": "seeded-005",
+        "runtime": "node",
+        "category": "truncation",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-route-length"
+        }
+      },
+      {
+        "id": "seeded-006",
+        "runtime": "node",
+        "category": "handle-binding",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-handle-binding"
+        }
+      },
+      {
+        "id": "seeded-007",
+        "runtime": "node",
+        "category": "handle-cardinality",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "one-handle"
+        }
+      },
+      {
+        "id": "seeded-008",
+        "runtime": "node",
+        "category": "trailing-data",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-route-length"
+        }
+      },
+      {
+        "id": "seeded-009",
+        "runtime": "node",
+        "category": "truncation",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-route-length"
+        }
+      },
+      {
+        "id": "seeded-010",
+        "runtime": "node",
+        "category": "handle-binding",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-handle-binding"
+        }
+      },
+      {
+        "id": "seeded-011",
+        "runtime": "node",
+        "category": "handle-cardinality",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "one-handle"
+        }
+      },
+      {
+        "id": "seeded-012",
+        "runtime": "node",
+        "category": "trailing-data",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-route-length"
+        }
+      },
+      {
+        "id": "seeded-013",
+        "runtime": "node",
+        "category": "truncation",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-route-length"
+        }
+      },
+      {
+        "id": "seeded-014",
+        "runtime": "node",
+        "category": "handle-binding",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-handle-binding"
+        }
+      },
+      {
+        "id": "seeded-015",
+        "runtime": "node",
+        "category": "handle-cardinality",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "one-handle"
+        }
+      },
+      {
+        "id": "seeded-016",
+        "runtime": "node",
+        "category": "trailing-data",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-route-length"
+        }
+      },
+      {
+        "id": "seeded-017",
+        "runtime": "node",
+        "category": "truncation",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-route-length"
+        }
+      },
+      {
+        "id": "seeded-018",
+        "runtime": "node",
+        "category": "handle-binding",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-handle-binding"
+        }
+      },
+      {
+        "id": "seeded-019",
+        "runtime": "node",
+        "category": "handle-cardinality",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "one-handle"
+        }
+      },
+      {
+        "id": "seeded-020",
+        "runtime": "node",
+        "category": "trailing-data",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-route-length"
+        }
+      },
+      {
+        "id": "seeded-021",
+        "runtime": "node",
+        "category": "truncation",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-route-length"
+        }
+      },
+      {
+        "id": "seeded-022",
+        "runtime": "node",
+        "category": "handle-binding",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-handle-binding"
+        }
+      },
+      {
+        "id": "seeded-023",
+        "runtime": "node",
+        "category": "handle-cardinality",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "one-handle"
+        }
+      },
+      {
+        "id": "seeded-024",
+        "runtime": "node",
+        "category": "trailing-data",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-route-length"
+        }
+      },
+      {
+        "id": "seeded-025",
+        "runtime": "node",
+        "category": "truncation",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-route-length"
+        }
+      },
+      {
+        "id": "seeded-026",
+        "runtime": "node",
+        "category": "handle-binding",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-handle-binding"
+        }
+      },
+      {
+        "id": "seeded-027",
+        "runtime": "node",
+        "category": "handle-cardinality",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "one-handle"
+        }
+      },
+      {
+        "id": "seeded-028",
+        "runtime": "node",
+        "category": "trailing-data",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-route-length"
+        }
+      },
+      {
+        "id": "seeded-029",
+        "runtime": "node",
+        "category": "truncation",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-route-length"
+        }
+      },
+      {
+        "id": "seeded-030",
+        "runtime": "node",
+        "category": "handle-binding",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-handle-binding"
+        }
+      },
+      {
+        "id": "seeded-031",
+        "runtime": "node",
+        "category": "handle-cardinality",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "one-handle"
+        }
+      },
+      {
+        "id": "seeded-032",
+        "runtime": "node",
+        "category": "trailing-data",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-route-length"
+        }
+      },
+      {
+        "id": "seeded-033",
+        "runtime": "node",
+        "category": "truncation",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-route-length"
+        }
+      },
+      {
+        "id": "seeded-034",
+        "runtime": "node",
+        "category": "handle-binding",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-handle-binding"
+        }
+      },
+      {
+        "id": "seeded-035",
+        "runtime": "node",
+        "category": "handle-cardinality",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "one-handle"
+        }
+      },
+      {
+        "id": "seeded-036",
+        "runtime": "node",
+        "category": "trailing-data",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-route-length"
+        }
+      },
+      {
+        "id": "seeded-037",
+        "runtime": "node",
+        "category": "truncation",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-route-length"
+        }
+      },
+      {
+        "id": "seeded-038",
+        "runtime": "node",
+        "category": "handle-binding",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-handle-binding"
+        }
+      },
+      {
+        "id": "seeded-039",
+        "runtime": "node",
+        "category": "handle-cardinality",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "one-handle"
+        }
+      },
+      {
+        "id": "seeded-040",
+        "runtime": "node",
+        "category": "trailing-data",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-route-length"
+        }
+      },
+      {
+        "id": "seeded-041",
+        "runtime": "node",
+        "category": "truncation",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-route-length"
+        }
+      },
+      {
+        "id": "seeded-042",
+        "runtime": "node",
+        "category": "handle-binding",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-handle-binding"
+        }
+      },
+      {
+        "id": "seeded-043",
+        "runtime": "node",
+        "category": "handle-cardinality",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "one-handle"
+        }
+      },
+      {
+        "id": "seeded-044",
+        "runtime": "node",
+        "category": "trailing-data",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-route-length"
+        }
+      },
+      {
+        "id": "seeded-045",
+        "runtime": "node",
+        "category": "truncation",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-route-length"
+        }
+      },
+      {
+        "id": "seeded-046",
+        "runtime": "node",
+        "category": "handle-binding",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-handle-binding"
+        }
+      },
+      {
+        "id": "seeded-047",
+        "runtime": "node",
+        "category": "handle-cardinality",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "one-handle"
+        }
+      },
+      {
+        "id": "seeded-048",
+        "runtime": "node",
+        "category": "trailing-data",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-route-length"
+        }
+      },
+      {
+        "id": "seeded-049",
+        "runtime": "node",
+        "category": "truncation",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-route-length"
+        }
+      },
+      {
+        "id": "seeded-050",
+        "runtime": "node",
+        "category": "handle-binding",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-handle-binding"
+        }
+      },
+      {
+        "id": "seeded-051",
+        "runtime": "node",
+        "category": "handle-cardinality",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "one-handle"
+        }
+      },
+      {
+        "id": "seeded-052",
+        "runtime": "node",
+        "category": "trailing-data",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-route-length"
+        }
+      },
+      {
+        "id": "seeded-053",
+        "runtime": "node",
+        "category": "truncation",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-route-length"
+        }
+      },
+      {
+        "id": "seeded-054",
+        "runtime": "node",
+        "category": "handle-binding",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-handle-binding"
+        }
+      },
+      {
+        "id": "seeded-055",
+        "runtime": "node",
+        "category": "handle-cardinality",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "one-handle"
+        }
+      },
+      {
+        "id": "seeded-056",
+        "runtime": "node",
+        "category": "trailing-data",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-route-length"
+        }
+      },
+      {
+        "id": "seeded-057",
+        "runtime": "node",
+        "category": "truncation",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-route-length"
+        }
+      },
+      {
+        "id": "seeded-058",
+        "runtime": "node",
+        "category": "handle-binding",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-handle-binding"
+        }
+      },
+      {
+        "id": "seeded-059",
+        "runtime": "node",
+        "category": "handle-cardinality",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "one-handle"
+        }
+      },
+      {
+        "id": "seeded-060",
+        "runtime": "node",
+        "category": "trailing-data",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-route-length"
+        }
+      },
+      {
+        "id": "seeded-061",
+        "runtime": "node",
+        "category": "truncation",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-route-length"
+        }
+      },
+      {
+        "id": "seeded-062",
+        "runtime": "node",
+        "category": "handle-binding",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-handle-binding"
+        }
+      },
+      {
+        "id": "seeded-063",
+        "runtime": "node",
+        "category": "handle-cardinality",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "one-handle"
+        }
+      },
+      {
+        "id": "seeded-064",
+        "runtime": "node",
+        "category": "trailing-data",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-route-length"
+        }
+      },
+      {
+        "id": "seeded-065",
+        "runtime": "node",
+        "category": "truncation",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-route-length"
+        }
+      },
+      {
+        "id": "seeded-066",
+        "runtime": "node",
+        "category": "handle-binding",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-handle-binding"
+        }
+      },
+      {
+        "id": "seeded-067",
+        "runtime": "node",
+        "category": "handle-cardinality",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "one-handle"
+        }
+      },
+      {
+        "id": "seeded-068",
+        "runtime": "node",
+        "category": "trailing-data",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-route-length"
+        }
+      },
+      {
+        "id": "seeded-069",
+        "runtime": "node",
+        "category": "truncation",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-route-length"
+        }
+      },
+      {
+        "id": "seeded-070",
+        "runtime": "node",
+        "category": "handle-binding",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-handle-binding"
+        }
+      },
+      {
+        "id": "seeded-071",
+        "runtime": "node",
+        "category": "handle-cardinality",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "one-handle"
+        }
+      },
+      {
+        "id": "seeded-072",
+        "runtime": "node",
+        "category": "trailing-data",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-route-length"
+        }
+      },
+      {
+        "id": "seeded-073",
+        "runtime": "node",
+        "category": "truncation",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-route-length"
+        }
+      },
+      {
+        "id": "seeded-074",
+        "runtime": "node",
+        "category": "handle-binding",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-handle-binding"
+        }
+      },
+      {
+        "id": "seeded-075",
+        "runtime": "node",
+        "category": "handle-cardinality",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "one-handle"
+        }
+      },
+      {
+        "id": "seeded-076",
+        "runtime": "node",
+        "category": "trailing-data",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-route-length"
+        }
+      },
+      {
+        "id": "seeded-077",
+        "runtime": "node",
+        "category": "truncation",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-route-length"
+        }
+      },
+      {
+        "id": "seeded-078",
+        "runtime": "node",
+        "category": "handle-binding",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-handle-binding"
+        }
+      },
+      {
+        "id": "seeded-079",
+        "runtime": "node",
+        "category": "handle-cardinality",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "one-handle"
+        }
+      },
+      {
+        "id": "seeded-080",
+        "runtime": "node",
+        "category": "trailing-data",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-route-length"
+        }
+      },
+      {
+        "id": "seeded-081",
+        "runtime": "node",
+        "category": "truncation",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-header"
+        }
+      },
+      {
+        "id": "seeded-082",
+        "runtime": "node",
+        "category": "handle-binding",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-handle-binding"
+        }
+      },
+      {
+        "id": "seeded-083",
+        "runtime": "node",
+        "category": "handle-cardinality",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "one-handle"
+        }
+      },
+      {
+        "id": "seeded-084",
+        "runtime": "node",
+        "category": "trailing-data",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-route-length"
+        }
+      },
+      {
+        "id": "seeded-085",
+        "runtime": "node",
+        "category": "truncation",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-route-length"
+        }
+      },
+      {
+        "id": "seeded-086",
+        "runtime": "node",
+        "category": "handle-binding",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-handle-binding"
+        }
+      },
+      {
+        "id": "seeded-087",
+        "runtime": "node",
+        "category": "handle-cardinality",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "one-handle"
+        }
+      },
+      {
+        "id": "seeded-088",
+        "runtime": "node",
+        "category": "trailing-data",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-route-length"
+        }
+      },
+      {
+        "id": "seeded-089",
+        "runtime": "node",
+        "category": "truncation",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-route-length"
+        }
+      },
+      {
+        "id": "seeded-090",
+        "runtime": "node",
+        "category": "handle-binding",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-handle-binding"
+        }
+      },
+      {
+        "id": "seeded-091",
+        "runtime": "node",
+        "category": "handle-cardinality",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "one-handle"
+        }
+      },
+      {
+        "id": "seeded-092",
+        "runtime": "node",
+        "category": "trailing-data",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-route-length"
+        }
+      },
+      {
+        "id": "seeded-093",
+        "runtime": "node",
+        "category": "truncation",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-route-length"
+        }
+      },
+      {
+        "id": "seeded-094",
+        "runtime": "node",
+        "category": "handle-binding",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-handle-binding"
+        }
+      },
+      {
+        "id": "seeded-095",
+        "runtime": "node",
+        "category": "handle-cardinality",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "one-handle"
+        }
+      },
+      {
+        "id": "seeded-096",
+        "runtime": "node",
+        "category": "trailing-data",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-route-length"
+        }
+      },
+      {
+        "id": "seeded-097",
+        "runtime": "node",
+        "category": "truncation",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-route-length"
+        }
+      },
+      {
+        "id": "seeded-098",
+        "runtime": "node",
+        "category": "handle-binding",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-handle-binding"
+        }
+      },
+      {
+        "id": "seeded-099",
+        "runtime": "node",
+        "category": "handle-cardinality",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "one-handle"
+        }
+      },
+      {
+        "id": "seeded-100",
+        "runtime": "node",
+        "category": "trailing-data",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-route-length"
+        }
+      },
+      {
+        "id": "seeded-101",
+        "runtime": "node",
+        "category": "truncation",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-route-length"
+        }
+      },
+      {
+        "id": "seeded-102",
+        "runtime": "node",
+        "category": "handle-binding",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-handle-binding"
+        }
+      },
+      {
+        "id": "seeded-103",
+        "runtime": "node",
+        "category": "handle-cardinality",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "one-handle"
+        }
+      },
+      {
+        "id": "seeded-104",
+        "runtime": "node",
+        "category": "trailing-data",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-route-length"
+        }
+      },
+      {
+        "id": "seeded-105",
+        "runtime": "node",
+        "category": "truncation",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-route-length"
+        }
+      },
+      {
+        "id": "seeded-106",
+        "runtime": "node",
+        "category": "handle-binding",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-handle-binding"
+        }
+      },
+      {
+        "id": "seeded-107",
+        "runtime": "node",
+        "category": "handle-cardinality",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "one-handle"
+        }
+      },
+      {
+        "id": "seeded-108",
+        "runtime": "node",
+        "category": "trailing-data",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-route-length"
+        }
+      },
+      {
+        "id": "seeded-109",
+        "runtime": "node",
+        "category": "truncation",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-route-length"
+        }
+      },
+      {
+        "id": "seeded-110",
+        "runtime": "node",
+        "category": "handle-binding",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-handle-binding"
+        }
+      },
+      {
+        "id": "seeded-111",
+        "runtime": "node",
+        "category": "handle-cardinality",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "one-handle"
+        }
+      },
+      {
+        "id": "seeded-112",
+        "runtime": "node",
+        "category": "trailing-data",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-route-length"
+        }
+      },
+      {
+        "id": "seeded-113",
+        "runtime": "node",
+        "category": "truncation",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-route-length"
+        }
+      },
+      {
+        "id": "seeded-114",
+        "runtime": "node",
+        "category": "handle-binding",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-handle-binding"
+        }
+      },
+      {
+        "id": "seeded-115",
+        "runtime": "node",
+        "category": "handle-cardinality",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "one-handle"
+        }
+      },
+      {
+        "id": "seeded-116",
+        "runtime": "node",
+        "category": "trailing-data",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-route-length"
+        }
+      },
+      {
+        "id": "seeded-117",
+        "runtime": "node",
+        "category": "truncation",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-route-length"
+        }
+      },
+      {
+        "id": "seeded-118",
+        "runtime": "node",
+        "category": "handle-binding",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-handle-binding"
+        }
+      },
+      {
+        "id": "seeded-119",
+        "runtime": "node",
+        "category": "handle-cardinality",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "one-handle"
+        }
+      },
+      {
+        "id": "seeded-120",
+        "runtime": "node",
+        "category": "trailing-data",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-route-length"
+        }
+      },
+      {
+        "id": "seeded-121",
+        "runtime": "node",
+        "category": "truncation",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-route-length"
+        }
+      },
+      {
+        "id": "seeded-122",
+        "runtime": "node",
+        "category": "handle-binding",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-handle-binding"
+        }
+      },
+      {
+        "id": "seeded-123",
+        "runtime": "node",
+        "category": "handle-cardinality",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "one-handle"
+        }
+      },
+      {
+        "id": "seeded-124",
+        "runtime": "node",
+        "category": "trailing-data",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-route-length"
+        }
+      },
+      {
+        "id": "seeded-125",
+        "runtime": "node",
+        "category": "truncation",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-route-length"
+        }
+      },
+      {
+        "id": "seeded-126",
+        "runtime": "node",
+        "category": "handle-binding",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "proof-handle-binding"
+        }
+      },
+      {
+        "id": "seeded-127",
+        "runtime": "node",
+        "category": "handle-cardinality",
+        "expectedAccepted": false,
+        "actualAccepted": true,
+        "closes": 1,
+        "encryptCalls": 1,
+        "requestCorrect": true,
+        "outputPreserved": true,
+        "fixedError": null,
+        "passed": false,
+        "oracle": {
+          "valid": false,
+          "reason": "one-handle"
+        }
+      }
+    ],
+    "mutationCampaign": {
+      "seed": 8946545,
+      "cases": 128,
+      "kinds": [
+        "trailing-data",
+        "truncation",
+        "handle-binding",
+        "handle-cardinality"
+      ]
+    },
+    "limitations": [
+      "SDK output responses and 65-byte signatures are synthetic. No coprocessor signature, relayer, RPC, KMS, transaction or settlement is exercised.",
+      "node/web are adapter configuration labels tested in Node; this is not native browser qualification.",
+      "The structural oracle is qualification code only. It is not wired into production and does not verify signatures or proof soundness.",
+      "Generic InputProof extraData is variable length by design. The exact extraData check applies only to @fhevm/sdk 0.13.2 encrypt of one euint64 with node/web or local cleartext runtime.",
+      "The abort control proves option forwarding and fixed-message rejection from the injected SDK. It does not establish independent adapter cancellation or SDK transport cancellation."
+    ]
+  },
+  "signatures": {
+    "status": "passed",
+    "controls": [
+      {
+        "id": "signed-one-signer",
+        "expectedAccept": true,
+        "actualAccept": true,
+        "passed": true,
+        "refusalType": null,
+        "signerRecoveries": 1,
+        "syntheticRegistryReads": 2
+      },
+      {
+        "id": "signed-variable-extra-data",
+        "expectedAccept": true,
+        "actualAccept": true,
+        "passed": true,
+        "refusalType": null,
+        "signerRecoveries": 1,
+        "syntheticRegistryReads": 2
+      },
+      {
+        "id": "signed-two-signer-threshold",
+        "expectedAccept": true,
+        "actualAccept": true,
+        "passed": true,
+        "refusalType": null,
+        "signerRecoveries": 2,
+        "syntheticRegistryReads": 2
+      }
+    ],
+    "cases": [
+      {
+        "id": "appended-zero-byte",
+        "expectedAccept": false,
+        "actualAccept": false,
+        "passed": true,
+        "refusalType": "UnknownSignerError",
+        "signerRecoveries": 1,
+        "syntheticRegistryReads": 2
+      },
+      {
+        "id": "appended-nonzero-bytes",
+        "expectedAccept": false,
+        "actualAccept": false,
+        "passed": true,
+        "refusalType": "UnknownSignerError",
+        "signerRecoveries": 1,
+        "syntheticRegistryReads": 2
+      },
+      {
+        "id": "removed-extra-data",
+        "expectedAccept": false,
+        "actualAccept": false,
+        "passed": true,
+        "refusalType": "UnknownSignerError",
+        "signerRecoveries": 1,
+        "syntheticRegistryReads": 2
+      },
+      {
+        "id": "changed-handle",
+        "expectedAccept": false,
+        "actualAccept": false,
+        "passed": true,
+        "refusalType": "UnknownSignerError",
+        "signerRecoveries": 1,
+        "syntheticRegistryReads": 2
+      },
+      {
+        "id": "changed-user",
+        "expectedAccept": false,
+        "actualAccept": false,
+        "passed": true,
+        "refusalType": "UnknownSignerError",
+        "signerRecoveries": 1,
+        "syntheticRegistryReads": 2
+      },
+      {
+        "id": "changed-contract",
+        "expectedAccept": false,
+        "actualAccept": false,
+        "passed": true,
+        "refusalType": "UnknownSignerError",
+        "signerRecoveries": 1,
+        "syntheticRegistryReads": 2
+      },
+      {
+        "id": "changed-host-chain",
+        "expectedAccept": false,
+        "actualAccept": false,
+        "passed": true,
+        "refusalType": "UnknownSignerError",
+        "signerRecoveries": 1,
+        "syntheticRegistryReads": 2
+      },
+      {
+        "id": "changed-gateway-chain",
+        "expectedAccept": false,
+        "actualAccept": false,
+        "passed": true,
+        "refusalType": "UnknownSignerError",
+        "signerRecoveries": 1,
+        "syntheticRegistryReads": 2
+      },
+      {
+        "id": "changed-verifying-contract",
+        "expectedAccept": false,
+        "actualAccept": false,
+        "passed": true,
+        "refusalType": "UnknownSignerError",
+        "signerRecoveries": 1,
+        "syntheticRegistryReads": 2
+      },
+      {
+        "id": "unknown-signer",
+        "expectedAccept": false,
+        "actualAccept": false,
+        "passed": true,
+        "refusalType": "UnknownSignerError",
+        "signerRecoveries": 1,
+        "syntheticRegistryReads": 2
+      },
+      {
+        "id": "insufficient-signatures",
+        "expectedAccept": false,
+        "actualAccept": false,
+        "passed": true,
+        "refusalType": "ThresholdSignerError",
+        "signerRecoveries": 1,
+        "syntheticRegistryReads": 2
+      },
+      {
+        "id": "duplicate-signer",
+        "expectedAccept": false,
+        "actualAccept": false,
+        "passed": true,
+        "refusalType": "DuplicateSignerError",
+        "signerRecoveries": 2,
+        "syntheticRegistryReads": 2
+      },
+      {
+        "id": "corrupted-signature",
+        "expectedAccept": false,
+        "actualAccept": false,
+        "passed": true,
+        "refusalType": "UnknownSignerError",
+        "signerRecoveries": 1,
+        "syntheticRegistryReads": 2
+      },
+      {
+        "id": "missing-access-binding",
+        "expectedAccept": false,
+        "actualAccept": false,
+        "passed": true,
+        "refusalType": "InputProofError",
+        "signerRecoveries": 0,
+        "syntheticRegistryReads": 0
+      }
+    ],
+    "limitations": [
+      "Actual @fhevm/sdk 0.13.2 verifyInputProof and threshold checks; real viem EIP-712 signing/recovery with fresh local disposable keys.",
+      "Trusted signers and threshold come from explicit in-memory registry fixtures, not authenticated on-chain state.",
+      "Fixture handles are syntactically valid; these signatures do not establish that a real coprocessor validated a TFHE proof.",
+      "No live relayer, KMS, RPC, deployed contract, funds, or settlement is exercised.",
+      "Generic final inputProof extraData is variable-length and signed; this does not validate the raw TFHE serialization boundary."
+    ]
+  },
+  "summary": {
+    "status": "blocked",
+    "rawContainment": "passed",
+    "rawSdkCanonicality": "blocked",
+    "localAttestationSignatures": "passed",
+    "ghostpayAdapterOutput": "blocked",
+    "evidenceComplete": true,
+    "rawSdkAcceptedNoncanonical": 6,
+    "rawStrictRejected": 8,
+    "rawIdentityDivergenceCases": 6,
+    "rawVerifiedMutationControls": 2,
+    "adapterMalformedCases": 188,
+    "adapterMalformedAccepted": 182,
+    "signatureControlsPassed": 3,
+    "signatureNegativesPassed": 14
+  },
+  "integrity": {
+    "algorithm": "sha256",
+    "canonicalVersion": 1,
+    "digest": "3c9fae0ff11a490c956f68ef88c814869133d0f952556ec3ac82f8293dc5e047"
+  }
+}

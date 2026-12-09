@@ -1,0 +1,216 @@
+✔ canonical byte equality transfers ownership to the caller without freeing its list (3.12391ms)
+✖ rejection frees exactly one WASM list: trailing zero (2.34506ms)
+✖ rejection frees exactly one WASM list: trailing nonzero (0.477979ms)
+✖ rejection frees exactly one WASM list: same length with a different byte (0.422692ms)
+✖ rejection frees exactly one WASM list: subarray view respects its byte offset (0.405028ms)
+✖ a serialization failure releases the allocated list and preserves the original error (0.424789ms)
+✖ cleanup failure cannot replace canonicality refusal (0.384787ms)
+✔ failed deserialization does not attempt to free an object that was never returned (0.448373ms)
+✔ empty and non-byte inputs are refused before reaching the SDK (0.64234ms)
+✖ size and invalid limits are refused before SDK allocation; exact-size input remains valid (0.531387ms)
+✖ bounded rejection stress releases every allocated list without freeing successful ownership (23.756894ms)
+ℹ tests 11
+ℹ suites 0
+ℹ pass 3
+ℹ fail 8
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 201.386234
+
+✖ failing tests:
+
+test at packages/confidential-amounts/qualification/sdk-boundaries/strict.test.mjs:42:3
+✖ rejection frees exactly one WASM list: trailing zero (2.34506ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+
+    {
+      deserialize: 1,
+  +   free: 0,
+  -   free: 1,
+      serialize: 1
+    }
+
+      at TestContext.<anonymous> (file://<repository>/packages/confidential-amounts/qualification/sdk-boundaries/strict.test.mjs:45:12)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: { deserialize: 1, serialize: 1, free: 0 },
+    expected: { deserialize: 1, serialize: 1, free: 1 },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at packages/confidential-amounts/qualification/sdk-boundaries/strict.test.mjs:42:3
+✖ rejection frees exactly one WASM list: trailing nonzero (0.477979ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+
+    {
+      deserialize: 1,
+  +   free: 0,
+  -   free: 1,
+      serialize: 1
+    }
+
+      at TestContext.<anonymous> (file://<repository>/packages/confidential-amounts/qualification/sdk-boundaries/strict.test.mjs:45:12)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: { deserialize: 1, serialize: 1, free: 0 },
+    expected: { deserialize: 1, serialize: 1, free: 1 },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at packages/confidential-amounts/qualification/sdk-boundaries/strict.test.mjs:42:3
+✖ rejection frees exactly one WASM list: same length with a different byte (0.422692ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+
+    {
+      deserialize: 1,
+  +   free: 0,
+  -   free: 1,
+      serialize: 1
+    }
+
+      at TestContext.<anonymous> (file://<repository>/packages/confidential-amounts/qualification/sdk-boundaries/strict.test.mjs:45:12)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: { deserialize: 1, serialize: 1, free: 0 },
+    expected: { deserialize: 1, serialize: 1, free: 1 },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at packages/confidential-amounts/qualification/sdk-boundaries/strict.test.mjs:42:3
+✖ rejection frees exactly one WASM list: subarray view respects its byte offset (0.405028ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+
+    {
+      deserialize: 1,
+  +   free: 0,
+  -   free: 1,
+      serialize: 1
+    }
+
+      at TestContext.<anonymous> (file://<repository>/packages/confidential-amounts/qualification/sdk-boundaries/strict.test.mjs:45:12)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: { deserialize: 1, serialize: 1, free: 0 },
+    expected: { deserialize: 1, serialize: 1, free: 1 },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at packages/confidential-amounts/qualification/sdk-boundaries/strict.test.mjs:49:1
+✖ a serialization failure releases the allocated list and preserves the original error (0.424789ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+
+  0 !== 1
+
+      at TestContext.<anonymous> (file://<repository>/packages/confidential-amounts/qualification/sdk-boundaries/strict.test.mjs:53:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 0,
+    expected: 1,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at packages/confidential-amounts/qualification/sdk-boundaries/strict.test.mjs:56:1
+✖ cleanup failure cannot replace canonicality refusal (0.384787ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+
+  0 !== 1
+
+      at TestContext.<anonymous> (file://<repository>/packages/confidential-amounts/qualification/sdk-boundaries/strict.test.mjs:61:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 0,
+    expected: 1,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at packages/confidential-amounts/qualification/sdk-boundaries/strict.test.mjs:79:1
+✖ size and invalid limits are refused before SDK allocation; exact-size input remains valid (0.531387ms)
+  AssertionError [ERR_ASSERTION]: Missing expected exception.
+      at TestContext.<anonymous> (file://<repository>/packages/confidential-amounts/qualification/sdk-boundaries/strict.test.mjs:82:12)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: undefined,
+    operator: 'throws',
+    diff: 'simple'
+  }
+
+test at packages/confidential-amounts/qualification/sdk-boundaries/strict.test.mjs:90:1
+✖ bounded rejection stress releases every allocated list without freeing successful ownership (23.756894ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+
+    {
+      deserialize: 2048,
+  +   free: 0,
+  -   free: 2048,
+      serialize: 2048
+    }
+
+      at TestContext.<anonymous> (file://<repository>/packages/confidential-amounts/qualification/sdk-boundaries/strict.test.mjs:97:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: { deserialize: 2048, serialize: 2048, free: 0 },
+    expected: { deserialize: 2048, serialize: 2048, free: 2048 },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }

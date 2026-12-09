@@ -1,0 +1,229 @@
+{
+  "schema": "ghostpay.p13.sdk-boundaries.validation/v1",
+  "sourceCommit": "44ecb5b4c46809a4306d6775e4efe9ee595d3271",
+  "parentPr": 888,
+  "parentCommit": "1717079d74ac65a78de663e2cc3e0134261f06bf",
+  "includedMainCommit": "ed1f19d13cb45c31cc42dff7f79a1c326bfa1cb3",
+  "qualification": {
+    "command": "node packages/confidential-amounts/qualification/sdk-boundaries/run.mjs NEW_OUTPUT_DIRECTORY",
+    "exitCode": 1,
+    "verdict": "blocked",
+    "receiptDigest": "3c9fae0ff11a490c956f68ef88c814869133d0f952556ec3ac82f8293dc5e047",
+    "evidenceComplete": true,
+    "sdkHttpFetchAttempts": 0,
+    "liveServicesExercised": false,
+    "settlement": "disabled",
+    "log": "run.log"
+  },
+  "packageTests": {
+    "command": "npm test -w @ghostpay/confidential-amounts",
+    "exitCode": 0,
+    "node": {
+      "newBoundaryTests": 29,
+      "existingQualificationTests": 83,
+      "passed": 112,
+      "failed": 0,
+      "skipped": 0
+    },
+    "vitest": {
+      "filesPassed": 40,
+      "passed": 707,
+      "failed": 0,
+      "skipped": 1,
+      "skipReason": "Existing ABI selector comparison requires generated Hardhat ABI artifacts, absent in this environment."
+    },
+    "coverage": {
+      "statements": "99.32% (1923/1936)",
+      "branches": "96.68% (1022/1057)",
+      "functions": "100% (384/384)",
+      "lines": "99.94% (1667/1668)"
+    },
+    "log": "package-tests.log"
+  },
+  "typecheck": {
+    "command": "npm run typecheck -w @ghostpay/confidential-amounts",
+    "exitCode": 0,
+    "log": "typecheck.log"
+  },
+  "lint": {
+    "command": "npm run lint -w @ghostpay/confidential-amounts",
+    "exitCode": 0,
+    "log": "lint.log"
+  },
+  "build": {
+    "result": "passed",
+    "context": "Standalone runner rebuilt invoice-schema and confidential-amounts before importing the adapter; package test command rebuilt confidential-amounts."
+  },
+  "preParentRun": {
+    "sourceCommit": "d1c5ca0a521d8816ff7fc91267d354902f2aa7de",
+    "receiptDigest": "c4a29c298108bd6f2dfe6ee128806eaa660eff9c6764f1471b37c7307deacd5a",
+    "qualificationExitCode": 1,
+    "packageTestExitCode": 0,
+    "nodePassed": 110,
+    "vitestPassed": 707,
+    "vitestSkipped": 1,
+    "receipt": "pre-parent-sdk-boundaries.json",
+    "packageLog": "package-tests-pre-parent.log"
+  },
+  "regressions": [
+    {
+      "log": "strict-red.tap",
+      "stage": "New strict-helper regression against original #888 helper before repair; test working tree intentionally dirty.",
+      "passed": 3,
+      "failed": 8
+    },
+    {
+      "log": "strict-green.tap",
+      "stage": "Strict-helper and existing provenance tests after repair.",
+      "passed": 15,
+      "failed": 0,
+      "repeatedRejections": {
+        "count": 2048,
+        "fixture": "instrumented mock objects; not real WASM allocations"
+      }
+    },
+    {
+      "log": "report-red.tap",
+      "stage": "Report-integrity regressions before repair; not a clean-source qualification receipt.",
+      "passed": 4,
+      "failed": 2
+    },
+    {
+      "log": "boundary-tests.tap",
+      "stage": "All boundary harness tests after repairs, before parent synchronization; also rerun in final package command.",
+      "passed": 29,
+      "failed": 0
+    }
+  ],
+  "review": {
+    "kind": "bounded independent AI-assisted engineering review",
+    "externalSecurityAudit": false,
+    "reportBlockerClosed": true,
+    "preParentReceiptIndependentlyVerified": true,
+    "handoffReviewed": true,
+    "mockStressWordingCorrected": true
+  },
+  "notExercised": [
+    "native browser/Tor runtime",
+    "live relayer/coprocessor/KMS/RPC",
+    "authenticated live signer registry",
+    "network CRS",
+    "funds or settlement",
+    "external security audit"
+  ],
+  "evidenceFiles": {
+    "sdk-boundaries.json": {
+      "sha256": "9d362cddf45c19d768d1e20e7f9375e07b589d10ce8611b598837c74beff4d4f",
+      "byteLength": 116514,
+      "byteForByteCopy": true
+    },
+    "sdk-boundaries.md": {
+      "sha256": "179ab3d47733b75471a4f547b509e5d75edeaef24f981b8815cf59d2a784cfc1",
+      "byteLength": 1709,
+      "byteForByteCopy": true
+    },
+    "pre-parent-sdk-boundaries.json": {
+      "sha256": "f7f755e1ac7e2ab186f9ef01189a37f1e4aaabead30d165ee0d1af26adfd76b0",
+      "byteLength": 116501,
+      "byteForByteCopy": true
+    },
+    "pre-parent-sdk-boundaries.md": {
+      "sha256": "e548118d5bf7eebb1c5a35e3ba96d35a4b5ee0b32d9aee6ff6553a96baf4e6b1",
+      "byteLength": 1709,
+      "byteForByteCopy": true
+    },
+    "run.log": {
+      "sha256": "75f4bf52f8899c3a936f09789f090f22de16af003d99301423b299452aad1793",
+      "originalSha256": "75f4bf52f8899c3a936f09789f090f22de16af003d99301423b299452aad1793",
+      "byteLength": 877,
+      "normalization": "checkout/scratch path replacement; ANSI removal; trailing whitespace removal"
+    },
+    "pre-parent-run.log": {
+      "sha256": "a23a41bce989b2cffd0022b51cca8c45056e26d3a4cebb43957314a29a84be5f",
+      "originalSha256": "a23a41bce989b2cffd0022b51cca8c45056e26d3a4cebb43957314a29a84be5f",
+      "byteLength": 877,
+      "normalization": "checkout/scratch path replacement; ANSI removal; trailing whitespace removal"
+    },
+    "strict-red.tap": {
+      "sha256": "eddeab268451d734706501b2bd5ffb0ea5ce1f16bd491739a1a47d8017b80820",
+      "originalSha256": "4dc353d56ac653d470452e97a312e389a81a505be42608cdad9dd32045a27f2c",
+      "byteLength": 9546,
+      "normalization": "checkout/scratch path replacement; ANSI removal; trailing whitespace removal"
+    },
+    "strict-green.tap": {
+      "sha256": "5e3e5dc41aa812b131c9f5514f70a69844f6f4c00089c9370a8caf1e9d9011da",
+      "originalSha256": "5e3e5dc41aa812b131c9f5514f70a69844f6f4c00089c9370a8caf1e9d9011da",
+      "byteLength": 3490,
+      "normalization": "checkout/scratch path replacement; ANSI removal; trailing whitespace removal"
+    },
+    "report-red.tap": {
+      "sha256": "591ec917b654a9791619e3a327ddc8d46b0eaa9c47a485724c3b70cc77ae5b2a",
+      "originalSha256": "0f99bf90f201c73d6fb3282f8f726f1cbdff3b892efa4cafc47b7bf251f0b09a",
+      "byteLength": 2647,
+      "normalization": "checkout/scratch path replacement; ANSI removal; trailing whitespace removal"
+    },
+    "boundary-tests.tap": {
+      "sha256": "2c59c234420ebff1fe530cb2c70fc9ac224a85e858a97ca01fc136d7af55162a",
+      "originalSha256": "2c59c234420ebff1fe530cb2c70fc9ac224a85e858a97ca01fc136d7af55162a",
+      "byteLength": 7035,
+      "normalization": "checkout/scratch path replacement; ANSI removal; trailing whitespace removal"
+    },
+    "package-tests.log": {
+      "sha256": "9ce62ff1a0c214ca98c0c6d6d5ffb631090d0529259ed39e4ec99dfb8df7b6dd",
+      "originalSha256": "1ff0cd5fbd8aba108f054205d5dd09441bf12ecf4cd817b68b10ef70733749c3",
+      "byteLength": 14773,
+      "normalization": "checkout/scratch path replacement; ANSI removal; trailing whitespace removal"
+    },
+    "package-tests-pre-parent.log": {
+      "sha256": "f7009d423502f6920fabd1f3707ddb411ae7ac5ea8c126fcfcb7a50bfcb55608",
+      "originalSha256": "b2fd6552fa7ab50d7e65de7197cf499638dda1a367e2cbdbabb89141fe59ca06",
+      "byteLength": 14498,
+      "normalization": "checkout/scratch path replacement; ANSI removal; trailing whitespace removal"
+    },
+    "typecheck.log": {
+      "sha256": "7e092ab6cbcd2f0359ca4d0616855c9ad3fcccc6740e416947785e420cc20930",
+      "originalSha256": "9c39fabaa4a85a7d50f30de37ac1e1d1a1703296c88e4b5b8876444fccb7e565",
+      "byteLength": 232,
+      "normalization": "checkout/scratch path replacement; ANSI removal; trailing whitespace removal"
+    },
+    "lint.log": {
+      "sha256": "f2a6d8943eeb402743517065ac474445db127e44808d3c43ed5a0cf5d1bb20bd",
+      "originalSha256": "acca6716c59b4ad88147caffae0713fc6bf2cf1f6c49689850b4f080297e38a6",
+      "byteLength": 248,
+      "normalization": "checkout/scratch path replacement; ANSI removal; trailing whitespace removal"
+    },
+    "secret-scan.log": {
+      "sha256": "c640ecf2e70ce55408b18915d1790def402b4b4d88dc9ae00204f43a55f7ba47",
+      "originalSha256": "c640ecf2e70ce55408b18915d1790def402b4b4d88dc9ae00204f43a55f7ba47",
+      "byteLength": 50,
+      "byteForByteCopy": true
+    },
+    "package-map.log": {
+      "sha256": "3b6e5ba5f62727c827d6e425e93e5be69054a6fe921c756e7c3ad8e19b9d0d0d",
+      "originalSha256": "3b6e5ba5f62727c827d6e425e93e5be69054a6fe921c756e7c3ad8e19b9d0d0d",
+      "byteLength": 27,
+      "byteForByteCopy": true
+    }
+  },
+  "staticChecks": [
+    {
+      "command": "bash scripts/scan-secrets.sh",
+      "exitCode": 0,
+      "log": "secret-scan.log"
+    },
+    {
+      "command": "node scripts/agent/package-map.mjs --check",
+      "exitCode": 0,
+      "log": "package-map.log"
+    },
+    {
+      "command": "git diff --cached --check",
+      "exitCode": 0,
+      "note": "Retained TAP trailing whitespace normalized before final check."
+    },
+    {
+      "check": "Handoff relative links, exact receipt source/runner/build hashes and lockfile hash, no dependency changes, only owned paths differ from refreshed parent",
+      "result": "passed"
+    }
+  ]
+}

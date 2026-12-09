@@ -1,0 +1,66 @@
+TAP version 13
+# Subtest: report distinguishes strict containment and authentic local signatures from observed parser/adapter gaps
+ok 1 - report distinguishes strict containment and authentic local signatures from observed parser/adapter gaps
+  ---
+  duration_ms: 196.979932
+  type: 'test'
+  ...
+# Subtest: empty, missing, duplicated and renamed evidence cannot qualify
+ok 2 - empty, missing, duplicated and renamed evidence cannot qualify
+  ---
+  duration_ms: 81.079234
+  type: 'test'
+  ...
+# Subtest: claimed passed statuses never override malformed acceptance or failed cleanup
+ok 3 - claimed passed statuses never override malformed acceptance or failed cleanup
+  ---
+  duration_ms: 69.639017
+  type: 'test'
+  ...
+# Subtest: sealed blocked receipts verify, while tampering and resealed false-pass claims fail
+ok 4 - sealed blocked receipts verify, while tampering and resealed false-pass claims fail
+  ---
+  duration_ms: 121.285988
+  type: 'test'
+  ...
+# Subtest: resealed contradictory raw observations cannot support claims of verification or handle divergence
+not ok 5 - resealed contradictory raw observations cannot support claims of verification or handle divergence
+  ---
+  duration_ms: 97.362132
+  type: 'test'
+  location: '<repository>/packages/confidential-amounts/qualification/sdk-boundaries/report.test.mjs:116:1'
+  failureType: 'testCodeFailure'
+  error: 'Missing expected exception.'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  operator: 'throws'
+  stack: |-
+    TestContext.<anonymous> (file://<repository>/packages/confidential-amounts/qualification/sdk-boundaries/report.test.mjs:130:12)
+    async Test.run (node:internal/test_runner/test:1409:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+# Subtest: source and executed artifact binding cannot be missing or malformed in a verified report
+not ok 6 - source and executed artifact binding cannot be missing or malformed in a verified report
+  ---
+  duration_ms: 198.101934
+  type: 'test'
+  location: '<repository>/packages/confidential-amounts/qualification/sdk-boundaries/report.test.mjs:140:1'
+  failureType: 'testCodeFailure'
+  error: 'Missing expected exception.'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  operator: 'throws'
+  stack: |-
+    TestContext.<anonymous> (file://<repository>/packages/confidential-amounts/qualification/sdk-boundaries/report.test.mjs:159:12)
+    async Test.run (node:internal/test_runner/test:1409:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+1..6
+# tests 6
+# suites 0
+# pass 4
+# fail 2
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1421.713821
