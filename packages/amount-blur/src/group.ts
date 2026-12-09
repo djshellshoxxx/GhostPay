@@ -36,6 +36,13 @@ export const MAX_GROUP_CANDIDATES = 16;
 export const MAX_GROUP_PARTS = 8;
 /** Returned candidate bound. */
 export const MAX_RETURNED_CANDIDATES = 256;
+/** Longest accepted payment id or token string (bounds sort-key work; a tx hash plus log index fits). */
+export const MAX_PAYMENT_ID_LENGTH = 256;
+
+function boundedString(v: unknown, what: string): string {
+  if (typeof v !== 'string' || v.length === 0 || v.length > MAX_PAYMENT_ID_LENGTH) fail('INVALID_INPUT', what);
+  return v;
+}
 
 /**
  * Proposes sets of found payments that could be the parts of one split invoice.
@@ -45,30 +52,48 @@ export const MAX_RETURNED_CANDIDATES = 256;
  * `expectedNet`). With more than 16 payments only the 16 most recent are searched (`truncated`), so the
  * work is at most 2^16 subsets. Ambiguity is returned, never resolved, and no label is ever applied here.
  * @security Matching is by public amounts and times only; it can be wrong. The seller must confirm.
- * @param found Scanner results (unique ids).
+ * @param found Scanner results: unique ids (case-insensitive), ids and tokens 1..{@link MAX_PAYMENT_ID_LENGTH} chars.
  * @param q Query.
  * @returns Candidate id sets.
- * @throws {AmountBlurError} `INVALID_INPUT`, `CHAIN_NOT_ALLOWED`.
+ * @throws {AmountBlurError} `INVALID_INPUT` (including ids that repeat ignoring case, over-long ids,
+ * non-string ids or tokens), `CHAIN_NOT_ALLOWED`.
  */
 export function matchSplitGroup(found: readonly FoundPayment[], q: GroupQuery): GroupMatch {
-  assertTestnetChain(q.chainId);
-  if (typeof q.expectedNet !== 'bigint' || q.expectedNet < 1n) fail('INVALID_INPUT', 'expectedNet must be positive');
-  requireInt(q.toleranceBps, 0, 10_000, 'toleranceBps');
-  requireInt(q.windowSec, 0, 365 * 86_400, 'windowSec');
+  if (typeof q !== 'object' || q === null) fail('INVALID_INPUT', 'query');
+  // Read every query and payment field exactly once (GP-AMTSHAPE D2: no accessor can change a value
+  // between validation and matching).
+  const chainId = q.chainId;
+  assertTestnetChain(chainId);
+  const expectedNet = q.expectedNet;
+  if (typeof expectedNet !== 'bigint' || expectedNet < 1n) fail('INVALID_INPUT', 'expectedNet must be positive');
+  const toleranceBps = requireInt(q.toleranceBps, 0, 10_000, 'toleranceBps');
+  const windowSec = requireInt(q.windowSec, 0, 365 * 86_400, 'windowSec');
   const minParts = requireInt(q.minParts ?? 2, 1, MAX_GROUP_PARTS, 'minParts');
+  const token = boundedString(q.token, 'token').toLowerCase();
+  const listed: unknown = found;
+  if (!Array.isArray(listed)) fail('INVALID_INPUT', 'found must be an array');
+  // Ids are compared ignoring letter case: the same hex tx id from two sources must not count twice.
   const seen = new Set<string>();
-  for (const f of found) {
-    if (seen.has(f.id)) fail('INVALID_INPUT', 'duplicate payment id');
-    seen.add(f.id);
-    if (typeof f.net !== 'bigint' || f.net < 0n || !Number.isFinite(f.blockTime)) fail('INVALID_INPUT', 'payment fields');
+  const items: FoundPayment[] = [];
+  for (const f of found as readonly unknown[]) {
+    if (typeof f !== 'object' || f === null) fail('INVALID_INPUT', 'payment fields');
+    const r = f as FoundPayment;
+    const id = boundedString(r.id, 'payment id');
+    const fToken = boundedString(r.token, 'payment token');
+    const net = r.net;
+    const blockTime = r.blockTime;
+    const key = id.toLowerCase();
+    if (seen.has(key)) fail('INVALID_INPUT', 'duplicate payment id');
+    seen.add(key);
+    if (typeof net !== 'bigint' || net < 0n || typeof blockTime !== 'number' || !Number.isFinite(blockTime)) fail('INVALID_INPUT', 'payment fields');
+    items.push({ id, token: fToken, net, blockTime });
   }
-  const token = q.token.toLowerCase();
-  const pool = found
+  const pool = items
     .filter((f) => f.token.toLowerCase() === token && f.net > 0n)
     .sort((a, b) => b.blockTime - a.blockTime || (a.id < b.id ? -1 : 1));
   const truncated = pool.length > MAX_GROUP_CANDIDATES;
   const cand = pool.slice(0, MAX_GROUP_CANDIDATES);
-  const hi = (q.expectedNet * BigInt(10_000 + q.toleranceBps)) / 10_000n;
+  const hi = (expectedNet * BigInt(10_000 + toleranceBps)) / 10_000n;
   const out: string[][] = [];
   const n = cand.length;
   for (let mask = 1; mask < 1 << n; mask += 1) {
@@ -87,11 +112,14 @@ export function matchSplitGroup(found: readonly FoundPayment[], q: GroupQuery): 
       if (c.blockTime > tMax) tMax = c.blockTime;
     }
     if (count < minParts || count > MAX_GROUP_PARTS) continue;
-    if (sum < q.expectedNet || sum > hi || tMax - tMin > q.windowSec) continue;
-    if (sum - minNet >= q.expectedNet) continue;
+    if (sum < expectedNet || sum > hi || tMax - tMin > windowSec) continue;
+    if (sum - minNet >= expectedNet) continue;
     out.push(cand.filter((_, i) => (mask & (1 << i)) !== 0).map((c) => c.id).sort());
   }
-  out.sort((a, b) => a.length - b.length || a.join('\u0000').localeCompare(b.join('\u0000')));
-  const capped = out.length > MAX_RETURNED_CANDIDATES;
-  return { candidates: capped ? out.slice(0, MAX_RETURNED_CANDIDATES) : out, truncated, capped };
+  // Sort keys are built once per candidate, not once per comparison.
+  const keyed = out.map((ids) => ({ ids, key: ids.join('\u0000') }));
+  keyed.sort((a, b) => a.ids.length - b.ids.length || a.key.localeCompare(b.key));
+  const capped = keyed.length > MAX_RETURNED_CANDIDATES;
+  const sorted = keyed.map((x) => x.ids);
+  return { candidates: capped ? sorted.slice(0, MAX_RETURNED_CANDIDATES) : sorted, truncated, capped };
 }

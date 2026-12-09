@@ -41,6 +41,8 @@ export interface PlanOptions {
 }
 
 const MAX_WORK = 64;
+const ADDRESS_RE = /^0x[0-9a-fA-F]{40}$/;
+const COMPRESSED_KEY_RE = /^0x0[23][0-9a-fA-F]{64}$/;
 const MAX_SEC = 30 * 24 * 3600;
 
 interface Draft {
@@ -157,6 +159,30 @@ function denomDraft(o: PlanOptions, G: bigint, k: number): Draft | undefined {
   return { parts: out, slack };
 }
 
+/** Reads each option once (GP-AMTSHAPE D1: stale or mutated caller input). */
+function snapshotOptions(i: PlanOptions): PlanOptions {
+  if (typeof i !== 'object' || i === null) fail('INVALID_INPUT', 'options');
+  const deadlineMarginSec = i.deadlineMarginSec;
+  const firstOffsetSec = i.firstOffsetSec;
+  return Object.freeze({
+    mode: i.mode,
+    chainId: i.chainId,
+    decimals: i.decimals,
+    invoiceNet: i.invoiceNet,
+    kMin: i.kMin,
+    kMax: i.kMax,
+    minPartBase: i.minPartBase,
+    gapMinSec: i.gapMinSec,
+    gapMaxSec: i.gapMaxSec,
+    horizonSec: i.horizonSec,
+    expiresInSec: i.expiresInSec,
+    roundMaxBps: i.roundMaxBps,
+    random: i.random,
+    ...(deadlineMarginSec === undefined ? {} : { deadlineMarginSec }),
+    ...(firstOffsetSec === undefined ? {} : { firstOffsetSec }),
+  });
+}
+
 function validate(o: PlanOptions): void {
   if (o.mode !== 'split' && o.mode !== 'denom') fail('INVALID_INPUT', 'mode');
   requireInt(o.decimals, 0, 36, 'decimals');
@@ -186,11 +212,14 @@ function validate(o: PlanOptions): void {
  * Order and delays come only from the injected CSPRNG. Plans are not persisted and nothing is signed.
  * @security Splitting does NOT make the payer anonymous: payer, token, every part and time stay public and
  * k payments from one wallet are a recognisable fan-out (see `ABCopy`).
- * @param o Options.
+ * Every option is read exactly once into a frozen snapshot, so an accessor or a random source that
+ * mutates the caller's object cannot change the inputs between validation and the reported figures.
+ * @param input Options.
  * @returns Immutable plan with per-part fee, net, due and deadline offsets.
  * @throws {AmountBlurError} `INVALID_INPUT`, `PART_BELOW_FLOOR`, `HORIZON_TOO_SHORT`, `CAP_EXCEEDED`, `RANDOM_FAILED`, `CHAIN_NOT_ALLOWED`.
  */
-export function planSplit(o: PlanOptions): SplitPlan {
+export function planSplit(input: PlanOptions): SplitPlan {
+  const o = snapshotOptions(input);
   assertTestnetChain(o.chainId);
   validate(o);
   const marginSec = o.deadlineMarginSec ?? 600;
@@ -299,9 +328,14 @@ export interface PlanProgress {
  * @param plan Plan.
  * @param paid Indexes already sent.
  * @returns Paid/unpaid totals.
- * @throws {AmountBlurError} `INVALID_INPUT` for an index outside the plan.
+ * @throws {AmountBlurError} `INVALID_INPUT` for a `paid` that is not a Set, an index outside the plan, or a
+ * plan whose part indexes do not match their positions (tampered or rebuilt plan).
  */
 export function remainingAfter(plan: SplitPlan, paid: ReadonlySet<number>): PlanProgress {
+  if (!(paid instanceof Set)) fail('INVALID_INPUT', 'paid must be a Set of part indexes');
+  plan.parts.forEach((p, i) => {
+    if (p.index !== i) fail('INVALID_INPUT', 'plan part index does not match its position');
+  });
   for (const i of paid) if (!Number.isInteger(i) || i < 0 || i >= plan.parts.length) fail('INVALID_INPUT', 'paid index outside plan');
   let paidGross = 0n;
   let unpaidGross = 0n;
@@ -319,13 +353,19 @@ export function remainingAfter(plan: SplitPlan, paid: ReadonlySet<number>): Plan
 /**
  * Checks that every part has its own stealth address and ephemeral public key (AB-S7).
  *
- * @param parts Per-part derived values (hex strings, compared case-insensitively).
- * @throws {AmountBlurError} `INVALID_INPUT` when any address or key repeats.
+ * @param parts Per-part derived values: `0x` + 40 hex address and `0x02`/`0x03` + 64 hex compressed key
+ * (the router's 33-byte rule), compared case-insensitively.
+ * @throws {AmountBlurError} `INVALID_INPUT` for a malformed value (so reuse cannot hide behind a prefix or
+ * format variant) or when any address or key repeats.
  */
 export function assertDistinctPartKeys(parts: readonly { readonly stealthAddress: string; readonly ephemeralPubKey: string }[]): void {
+  const listed: unknown = parts;
+  if (!Array.isArray(listed)) fail('INVALID_INPUT', 'parts must be an array');
   const a = new Set<string>();
   const e = new Set<string>();
   for (const p of parts) {
+    if (typeof p?.stealthAddress !== 'string' || !ADDRESS_RE.test(p.stealthAddress)) fail('INVALID_INPUT', 'stealth address format');
+    if (typeof p.ephemeralPubKey !== 'string' || !COMPRESSED_KEY_RE.test(p.ephemeralPubKey)) fail('INVALID_INPUT', 'ephemeral key format');
     a.add(p.stealthAddress.toLowerCase());
     e.add(p.ephemeralPubKey.toLowerCase());
   }
