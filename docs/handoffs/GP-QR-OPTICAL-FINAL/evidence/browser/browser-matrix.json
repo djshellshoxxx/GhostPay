@@ -1,0 +1,2752 @@
+{
+  "schema": "ghostpay.qr-exchange.native-browser.v1",
+  "generatedAt": "2026-12-09T12:40:49.262Z",
+  "date": "2026-12-09",
+  "command": "node packages/qr-exchange/qualification/native-browser.mjs --engines chromium,firefox,webkit",
+  "source": {
+    "sha": "091464b4c07b768922828635c58f18def8d7867e",
+    "base": "1366f40c47fc4d61b10b6eb48916d1d34b628e5f"
+  },
+  "node": "v22.23.5",
+  "dist": "packages/qr-exchange/dist (built by npm run build -w @ghostpay/qr-exchange)",
+  "playwright": "1.64.1",
+  "os": "Linux 6.18.44-fc-v1422 x64 (4 cpu, 16087 MiB)",
+  "scope": "desktop Linux headless engines; virtual/mock cameras; NOT iOS Safari, Android Chrome, Firefox Android, Samsung Internet or any physical camera",
+  "engineOrder": [
+    "chromium",
+    "firefox",
+    "webkit"
+  ],
+  "engines": {
+    "chromium": {
+      "browserName": "Chromium (full build, new headless)",
+      "version": "158.0.8127.88",
+      "headless": true,
+      "cameraSource": "virtual: --use-fake-device-for-media-stream + --use-file-for-fake-video-capture (640x480 Y4M, QR frame); canvas.captureStream where noted",
+      "launch": {
+        "main": {
+          "headless": true,
+          "args": [
+            "--use-fake-device-for-media-stream",
+            "--use-fake-ui-for-media-stream",
+            "--use-file-for-fake-video-capture=<fixture.y4m>"
+          ],
+          "executablePath": "/opt/pw-browsers/chromium"
+        }
+      },
+      "camera": "native-qr",
+      "executable": "/opt/pw-browsers/chromium",
+      "env": {
+        "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36",
+        "origin": "http://127.0.0.1:43647",
+        "isSecureContext": true,
+        "hasMediaDevices": true,
+        "hasGetUserMedia": true,
+        "barcodeDetector": false,
+        "barcodeFormats": null,
+        "createImageBitmap": true,
+        "captureStream": true,
+        "performanceMemory": true,
+        "importMap": true
+      },
+      "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36",
+      "cameraProbe": {
+        "ok": true,
+        "tracks": 1,
+        "width": 640,
+        "height": 480
+      }
+    },
+    "firefox": {
+      "browserName": "Firefox (Playwright build)",
+      "version": "157.0",
+      "headless": true,
+      "cameraSource": "virtual: media.navigator.streams.fake (synthetic pattern, no QR); QR-bearing camera frames are canvas.captureStream SUBSTITUTE",
+      "launch": {
+        "main": {
+          "headless": true,
+          "firefoxUserPrefs": {
+            "media.navigator.streams.fake": true,
+            "media.navigator.permission.disabled": true
+          }
+        }
+      },
+      "camera": "native-pattern",
+      "executable": "playwright-registry",
+      "env": {
+        "userAgent": "Mozilla/5.0 (X11; Linux x86_64; rv:157.0) Gecko/20100101 Firefox/157.0",
+        "origin": "http://127.0.0.1:43647",
+        "isSecureContext": true,
+        "hasMediaDevices": true,
+        "hasGetUserMedia": true,
+        "barcodeDetector": false,
+        "barcodeFormats": null,
+        "createImageBitmap": true,
+        "captureStream": true,
+        "performanceMemory": false,
+        "importMap": true
+      },
+      "userAgent": "Mozilla/5.0 (X11; Linux x86_64; rv:157.0) Gecko/20100101 Firefox/157.0",
+      "cameraProbe": {
+        "ok": true,
+        "tracks": 1,
+        "width": 640,
+        "height": 480
+      }
+    },
+    "webkit": {
+      "browserName": "WebKit (Playwright build, Linux)",
+      "version": "27.2",
+      "headless": true,
+      "cameraSource": "virtual: Playwright WebKit mock capture device (camera permission granted per context; synthetic pattern, no QR); QR-bearing frames are canvas.captureStream SUBSTITUTE",
+      "launch": {
+        "main": {
+          "headless": true
+        }
+      },
+      "camera": "native-pattern",
+      "executable": "playwright-registry",
+      "env": {
+        "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Safari/605.1.15",
+        "origin": "http://127.0.0.1:43647",
+        "isSecureContext": true,
+        "hasMediaDevices": true,
+        "hasGetUserMedia": true,
+        "barcodeDetector": false,
+        "barcodeFormats": null,
+        "createImageBitmap": true,
+        "captureStream": true,
+        "performanceMemory": false,
+        "importMap": true
+      },
+      "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Safari/605.1.15",
+      "cameraProbe": {
+        "ok": true,
+        "tracks": 1,
+        "width": 640,
+        "height": 480
+      }
+    }
+  },
+  "checks": [
+    {
+      "id": "a1-detector-feature",
+      "req": "a",
+      "title": "BarcodeDetector presence and qr_code feature detection",
+      "engines": {
+        "chromium": {
+          "status": "pass",
+          "notes": "BarcodeDetector ABSENT in this engine: only the software jsQR path exists here.",
+          "fidelity": "real",
+          "failures": [],
+          "assertions": 2,
+          "data": {
+            "present": false,
+            "formats": null,
+            "getSupportedFormatsError": null,
+            "supportsQr": false
+          },
+          "pageErrors": 0,
+          "consoleErrors": 0,
+          "durationMs": 221
+        },
+        "firefox": {
+          "status": "pass",
+          "notes": "BarcodeDetector ABSENT in this engine: only the software jsQR path exists here.",
+          "fidelity": "real",
+          "failures": [],
+          "assertions": 2,
+          "data": {
+            "present": false,
+            "formats": null,
+            "getSupportedFormatsError": null,
+            "supportsQr": false
+          },
+          "pageErrors": 0,
+          "consoleErrors": 0,
+          "durationMs": 747
+        },
+        "webkit": {
+          "status": "pass",
+          "notes": "BarcodeDetector ABSENT in this engine: only the software jsQR path exists here.",
+          "fidelity": "real",
+          "failures": [],
+          "assertions": 2,
+          "data": {
+            "present": false,
+            "formats": null,
+            "getSupportedFormatsError": null,
+            "supportsQr": false
+          },
+          "pageErrors": 0,
+          "consoleErrors": 0,
+          "durationMs": 404
+        }
+      }
+    },
+    {
+      "id": "a2-native-decode",
+      "req": "a",
+      "title": "Native BarcodeDetector decodes video frame and image file",
+      "engines": {
+        "chromium": {
+          "status": "unavailable",
+          "notes": "BarcodeDetector missing or without qr_code in this engine, so the native decode path cannot be exercised.",
+          "fidelity": "real",
+          "failures": [],
+          "assertions": 0,
+          "data": {},
+          "pageErrors": 0,
+          "consoleErrors": 0,
+          "durationMs": 217
+        },
+        "firefox": {
+          "status": "unavailable",
+          "notes": "BarcodeDetector missing or without qr_code in this engine, so the native decode path cannot be exercised.",
+          "fidelity": "real",
+          "failures": [],
+          "assertions": 0,
+          "data": {},
+          "pageErrors": 0,
+          "consoleErrors": 0,
+          "durationMs": 505
+        },
+        "webkit": {
+          "status": "unavailable",
+          "notes": "BarcodeDetector missing or without qr_code in this engine, so the native decode path cannot be exercised.",
+          "fidelity": "real",
+          "failures": [],
+          "assertions": 0,
+          "data": {},
+          "pageErrors": 0,
+          "consoleErrors": 0,
+          "durationMs": 392
+        }
+      }
+    },
+    {
+      "id": "b1-jsqr-decode",
+      "req": "b",
+      "title": "Vendored jsQR decodes locally generated QR images (L/M, v1-v19+, unicode, negatives)",
+      "engines": {
+        "chromium": {
+          "status": "pass",
+          "notes": "jsQR 1.4.0 (vendored) decoded canvas-rendered codes of 5..720 characters at L and M; negative frames yielded null.",
+          "fidelity": "real",
+          "failures": [],
+          "assertions": 9,
+          "data": {
+            "versions": {
+              "short-M": {
+                "version": 1,
+                "chars": 5,
+                "px": 6
+              },
+              "url-L": {
+                "version": 5,
+                "chars": 92,
+                "px": 5
+              },
+              "gpq1-16KiB-chunk-L": {
+                "version": 14,
+                "chars": 436,
+                "px": 4
+              },
+              "gpq1-16KiB-chunk-M": {
+                "version": 16,
+                "chars": 436,
+                "px": 4
+              },
+              "gpq1-32KiB-chunk-L": {
+                "version": 19,
+                "chars": 719,
+                "px": 4
+              },
+              "unicode-M": {
+                "version": 1,
+                "chars": 8,
+                "px": 6
+              }
+            }
+          },
+          "pageErrors": 0,
+          "consoleErrors": 0,
+          "durationMs": 568
+        },
+        "firefox": {
+          "status": "pass",
+          "notes": "jsQR 1.4.0 (vendored) decoded canvas-rendered codes of 5..720 characters at L and M; negative frames yielded null.",
+          "fidelity": "real",
+          "failures": [],
+          "assertions": 9,
+          "data": {
+            "versions": {
+              "short-M": {
+                "version": 1,
+                "chars": 5,
+                "px": 6
+              },
+              "url-L": {
+                "version": 5,
+                "chars": 92,
+                "px": 5
+              },
+              "gpq1-16KiB-chunk-L": {
+                "version": 14,
+                "chars": 436,
+                "px": 4
+              },
+              "gpq1-16KiB-chunk-M": {
+                "version": 16,
+                "chars": 436,
+                "px": 4
+              },
+              "gpq1-32KiB-chunk-L": {
+                "version": 19,
+                "chars": 719,
+                "px": 4
+              },
+              "unicode-M": {
+                "version": 1,
+                "chars": 8,
+                "px": 6
+              }
+            }
+          },
+          "pageErrors": 0,
+          "consoleErrors": 0,
+          "durationMs": 724
+        },
+        "webkit": {
+          "status": "pass",
+          "notes": "jsQR 1.4.0 (vendored) decoded canvas-rendered codes of 5..720 characters at L and M; negative frames yielded null.",
+          "fidelity": "real",
+          "failures": [],
+          "assertions": 9,
+          "data": {
+            "versions": {
+              "short-M": {
+                "version": 1,
+                "chars": 5,
+                "px": 6
+              },
+              "url-L": {
+                "version": 5,
+                "chars": 92,
+                "px": 5
+              },
+              "gpq1-16KiB-chunk-L": {
+                "version": 14,
+                "chars": 436,
+                "px": 4
+              },
+              "gpq1-16KiB-chunk-M": {
+                "version": 16,
+                "chars": 436,
+                "px": 4
+              },
+              "gpq1-32KiB-chunk-L": {
+                "version": 19,
+                "chars": 719,
+                "px": 4
+              },
+              "unicode-M": {
+                "version": 1,
+                "chars": 8,
+                "px": 6
+              }
+            }
+          },
+          "pageErrors": 0,
+          "consoleErrors": 0,
+          "durationMs": 801
+        }
+      }
+    },
+    {
+      "id": "b2-default-reader-fallback",
+      "req": "b",
+      "title": "createDefaultReader without BarcodeDetector decodes real <video> frames",
+      "engines": {
+        "chromium": {
+          "status": "pass",
+          "notes": "Default reader path in this engine: software-jsqr. Forced software fallback decoded real video frames.",
+          "fidelity": "virtual-camera",
+          "failures": [],
+          "assertions": 5,
+          "data": {
+            "enginePath": "software-jsqr"
+          },
+          "pageErrors": 0,
+          "consoleErrors": 0,
+          "durationMs": 469
+        },
+        "firefox": {
+          "status": "pass",
+          "notes": "Default reader path in this engine: software-jsqr. Forced software fallback decoded real video frames.",
+          "fidelity": "SUBSTITUTE",
+          "failures": [],
+          "assertions": 5,
+          "data": {
+            "enginePath": "software-jsqr"
+          },
+          "pageErrors": 0,
+          "consoleErrors": 0,
+          "durationMs": 604
+        },
+        "webkit": {
+          "status": "pass",
+          "notes": "Default reader path in this engine: software-jsqr. Forced software fallback decoded real video frames.",
+          "fidelity": "SUBSTITUTE",
+          "failures": [],
+          "assertions": 5,
+          "data": {
+            "enginePath": "software-jsqr"
+          },
+          "pageErrors": 0,
+          "consoleErrors": 0,
+          "durationMs": 862
+        }
+      }
+    },
+    {
+      "id": "b3-detector-throw-fallback",
+      "req": "b",
+      "title": "Injected throwing BarcodeDetector forces jsQR fallback within the scan",
+      "engines": {
+        "chromium": {
+          "status": "pass",
+          "notes": "Injected throwing BarcodeDetector: forced jsQR fallback decoded the camera frame; detector called exactly once.",
+          "fidelity": "virtual-camera",
+          "failures": [],
+          "assertions": 5,
+          "data": {},
+          "pageErrors": 0,
+          "consoleErrors": 0,
+          "durationMs": 392
+        },
+        "firefox": {
+          "status": "pass",
+          "notes": "Injected throwing BarcodeDetector: forced jsQR fallback decoded the camera frame; detector called exactly once.",
+          "fidelity": "SUBSTITUTE",
+          "failures": [],
+          "assertions": 5,
+          "data": {},
+          "pageErrors": 0,
+          "consoleErrors": 0,
+          "durationMs": 626
+        },
+        "webkit": {
+          "status": "pass",
+          "notes": "Injected throwing BarcodeDetector: forced jsQR fallback decoded the camera frame; detector called exactly once.",
+          "fidelity": "SUBSTITUTE",
+          "failures": [],
+          "assertions": 5,
+          "data": {},
+          "pageErrors": 0,
+          "consoleErrors": 0,
+          "durationMs": 695
+        }
+      }
+    },
+    {
+      "id": "b4a-detector-empty-keeps-native",
+      "req": "b",
+      "title": "Empty native detections keep the native reader (no jsQR load)",
+      "engines": {
+        "chromium": {
+          "status": "pass",
+          "notes": "Empty native detections do not trigger jsQR (README contract); vendored jsQR must stay unrequested (checked server-side).",
+          "fidelity": "virtual-camera",
+          "failures": [],
+          "assertions": 3,
+          "data": {},
+          "pageErrors": 0,
+          "consoleErrors": 0,
+          "served": [
+            "/dist/camera.js:200",
+            "/dist/readers.js:200",
+            "/dist/generate.js:200",
+            "/dist/multipart.js:200",
+            "/dist/assembler.js:200",
+            "/dist/errors.js:200",
+            "/dist/base64url.js:200"
+          ],
+          "durationMs": 439
+        },
+        "firefox": {
+          "status": "pass",
+          "notes": "Empty native detections do not trigger jsQR (README contract); vendored jsQR must stay unrequested (checked server-side).",
+          "fidelity": "SUBSTITUTE",
+          "failures": [],
+          "assertions": 3,
+          "data": {},
+          "pageErrors": 0,
+          "consoleErrors": 0,
+          "served": [
+            "/dist/camera.js:200",
+            "/dist/readers.js:200",
+            "/dist/generate.js:200",
+            "/dist/multipart.js:200",
+            "/dist/assembler.js:200",
+            "/dist/errors.js:200",
+            "/dist/base64url.js:200"
+          ],
+          "durationMs": 759
+        },
+        "webkit": {
+          "status": "pass",
+          "notes": "Empty native detections do not trigger jsQR (README contract); vendored jsQR must stay unrequested (checked server-side).",
+          "fidelity": "SUBSTITUTE",
+          "failures": [],
+          "assertions": 3,
+          "data": {},
+          "pageErrors": 0,
+          "consoleErrors": 0,
+          "served": [
+            "/dist/camera.js:200",
+            "/dist/readers.js:200",
+            "/dist/generate.js:200",
+            "/dist/multipart.js:200",
+            "/dist/assembler.js:200",
+            "/dist/errors.js:200",
+            "/dist/base64url.js:200"
+          ],
+          "durationMs": 678
+        }
+      }
+    },
+    {
+      "id": "b4b-detector-unusable-uses-software",
+      "req": "b",
+      "title": "Detector without qr_code / throwing ctor / rejecting formats uses jsQR",
+      "engines": {
+        "chromium": {
+          "status": "pass",
+          "notes": "Unusable detectors (no qr_code, throwing ctor, rejecting formats) select jsQR without calling detect().",
+          "fidelity": "virtual-camera",
+          "failures": [],
+          "assertions": 7,
+          "data": {},
+          "pageErrors": 0,
+          "consoleErrors": 0,
+          "served": [
+            "/dist/camera.js:200",
+            "/dist/readers.js:200",
+            "/dist/generate.js:200",
+            "/dist/multipart.js:200",
+            "/dist/assembler.js:200",
+            "/dist/errors.js:200",
+            "/dist/base64url.js:200",
+            "/dist/vendor/jsqr-1.4.0.mjs:200"
+          ],
+          "durationMs": 441
+        },
+        "firefox": {
+          "status": "pass",
+          "notes": "Unusable detectors (no qr_code, throwing ctor, rejecting formats) select jsQR without calling detect().",
+          "fidelity": "SUBSTITUTE",
+          "failures": [],
+          "assertions": 7,
+          "data": {},
+          "pageErrors": 0,
+          "consoleErrors": 0,
+          "served": [
+            "/dist/camera.js:200",
+            "/dist/readers.js:200",
+            "/dist/generate.js:200",
+            "/dist/multipart.js:200",
+            "/dist/assembler.js:200",
+            "/dist/errors.js:200",
+            "/dist/base64url.js:200",
+            "/dist/vendor/jsqr-1.4.0.mjs:200"
+          ],
+          "durationMs": 656
+        },
+        "webkit": {
+          "status": "pass",
+          "notes": "Unusable detectors (no qr_code, throwing ctor, rejecting formats) select jsQR without calling detect().",
+          "fidelity": "SUBSTITUTE",
+          "failures": [],
+          "assertions": 7,
+          "data": {},
+          "pageErrors": 0,
+          "consoleErrors": 0,
+          "served": [
+            "/dist/camera.js:200",
+            "/dist/readers.js:200",
+            "/dist/generate.js:200",
+            "/dist/multipart.js:200",
+            "/dist/assembler.js:200",
+            "/dist/errors.js:200",
+            "/dist/base64url.js:200",
+            "/dist/vendor/jsqr-1.4.0.mjs:200"
+          ],
+          "durationMs": 773
+        }
+      }
+    },
+    {
+      "id": "c1-permission-denied",
+      "req": "c",
+      "title": "Camera permission denied -> CAMERA_DENIED (real engine denial)",
+      "engines": {
+        "chromium": {
+          "status": "pass",
+          "notes": "Engine really denied getUserMedia (no grant / default deny); mapped to CAMERA_DENIED.",
+          "fidelity": "real",
+          "failures": [],
+          "assertions": 5,
+          "data": {
+            "code": "CAMERA_DENIED",
+            "name": "QrExchangeError"
+          },
+          "pageErrors": 0,
+          "consoleErrors": 0,
+          "durationMs": 369
+        },
+        "firefox": {
+          "status": "pass",
+          "notes": "Engine really denied getUserMedia (no grant / default deny); mapped to CAMERA_DENIED.",
+          "fidelity": "real",
+          "failures": [],
+          "assertions": 5,
+          "data": {
+            "code": "CAMERA_DENIED",
+            "name": "QrExchangeError"
+          },
+          "pageErrors": 0,
+          "consoleErrors": 0,
+          "durationMs": 1943
+        },
+        "webkit": {
+          "status": "pass",
+          "notes": "Engine really denied getUserMedia (no grant / default deny); mapped to CAMERA_DENIED.",
+          "fidelity": "real",
+          "failures": [],
+          "assertions": 5,
+          "data": {
+            "code": "CAMERA_DENIED",
+            "name": "QrExchangeError"
+          },
+          "pageErrors": 0,
+          "consoleErrors": 0,
+          "durationMs": 494
+        }
+      }
+    },
+    {
+      "id": "c2a-no-device",
+      "req": "c",
+      "title": "No capture device -> CAMERA_NOT_FOUND (real engine, no device)",
+      "engines": {
+        "chromium": {
+          "status": "pass",
+          "notes": "Engine launched without any capture device: real NotFoundError mapped to CAMERA_NOT_FOUND.",
+          "fidelity": "real",
+          "failures": [],
+          "assertions": 3,
+          "data": {
+            "code": "CAMERA_NOT_FOUND"
+          },
+          "pageErrors": 0,
+          "consoleErrors": 0,
+          "durationMs": 363
+        },
+        "firefox": {
+          "status": "pass",
+          "notes": "Engine launched without any capture device: real NotFoundError mapped to CAMERA_NOT_FOUND.",
+          "fidelity": "real",
+          "failures": [],
+          "assertions": 3,
+          "data": {
+            "code": "CAMERA_NOT_FOUND"
+          },
+          "pageErrors": 0,
+          "consoleErrors": 0,
+          "durationMs": 2134
+        },
+        "webkit": {
+          "status": "unavailable",
+          "notes": "Playwright WebKit always exposes mock capture devices once camera permission is granted and answers NotAllowedError otherwise; a \"no camera present\" state cannot be produced. Unknown-deviceId (c2b) covers CAMERA_NOT_FOUND for real.",
+          "fidelity": "real",
+          "failures": [],
+          "assertions": 0,
+          "data": {},
+          "durationMs": 0
+        }
+      }
+    },
+    {
+      "id": "c2b-unknown-device-id",
+      "req": "c",
+      "title": "Unknown exact deviceId -> CAMERA_NOT_FOUND (real OverconstrainedError)",
+      "engines": {
+        "chromium": {
+          "status": "pass",
+          "notes": "Real exact-deviceId constraint failure mapped to CAMERA_NOT_FOUND.",
+          "fidelity": "real",
+          "failures": [],
+          "assertions": 2,
+          "data": {
+            "code": "CAMERA_NOT_FOUND"
+          },
+          "pageErrors": 0,
+          "consoleErrors": 0,
+          "durationMs": 236
+        },
+        "firefox": {
+          "status": "pass",
+          "notes": "Real exact-deviceId constraint failure mapped to CAMERA_NOT_FOUND.",
+          "fidelity": "real",
+          "failures": [],
+          "assertions": 2,
+          "data": {
+            "code": "CAMERA_NOT_FOUND"
+          },
+          "pageErrors": 0,
+          "consoleErrors": 0,
+          "durationMs": 501
+        },
+        "webkit": {
+          "status": "pass",
+          "notes": "Real exact-deviceId constraint failure mapped to CAMERA_NOT_FOUND.",
+          "fidelity": "real",
+          "failures": [],
+          "assertions": 2,
+          "data": {
+            "code": "CAMERA_NOT_FOUND"
+          },
+          "pageErrors": 0,
+          "consoleErrors": 0,
+          "durationMs": 416
+        }
+      }
+    },
+    {
+      "id": "c3-insecure-context",
+      "req": "c",
+      "title": "Non-secure origin -> CAMERA_INSECURE (real http://insecure.test origin)",
+      "engines": {
+        "chromium": {
+          "status": "pass",
+          "notes": "Insecure origin has no navigator.mediaDevices; CAMERA_INSECURE reported.",
+          "fidelity": "real",
+          "failures": [],
+          "assertions": 3,
+          "data": {
+            "isSecureContext": false,
+            "origin": "http://insecure.test:43647",
+            "hasMediaDevices": false,
+            "code": "CAMERA_INSECURE"
+          },
+          "pageErrors": 0,
+          "consoleErrors": 0,
+          "durationMs": 219
+        },
+        "firefox": {
+          "status": "pass",
+          "notes": "Insecure origin has no navigator.mediaDevices; CAMERA_INSECURE reported.",
+          "fidelity": "real",
+          "failures": [],
+          "assertions": 3,
+          "data": {
+            "isSecureContext": false,
+            "origin": "http://insecure.test:43647",
+            "hasMediaDevices": false,
+            "code": "CAMERA_INSECURE"
+          },
+          "pageErrors": 0,
+          "consoleErrors": 0,
+          "durationMs": 1344
+        },
+        "webkit": {
+          "status": "pass",
+          "notes": "Insecure origin has no navigator.mediaDevices; CAMERA_INSECURE reported.",
+          "fidelity": "real",
+          "failures": [],
+          "assertions": 3,
+          "data": {
+            "isSecureContext": false,
+            "origin": "http://insecure.test:43647",
+            "hasMediaDevices": false,
+            "code": "CAMERA_INSECURE"
+          },
+          "pageErrors": 0,
+          "consoleErrors": 0,
+          "durationMs": 345
+        }
+      }
+    },
+    {
+      "id": "c3b-loopback-secure",
+      "req": "c",
+      "title": "127.0.0.1 is a secure context with mediaDevices",
+      "engines": {
+        "chromium": {
+          "status": "pass",
+          "notes": "127.0.0.1 is treated as a secure context with mediaDevices present.",
+          "fidelity": "real",
+          "failures": [],
+          "assertions": 2,
+          "data": {
+            "origin": "http://127.0.0.1:43647",
+            "isSecureContext": true
+          },
+          "pageErrors": 0,
+          "consoleErrors": 0,
+          "durationMs": 204
+        },
+        "firefox": {
+          "status": "pass",
+          "notes": "127.0.0.1 is treated as a secure context with mediaDevices present.",
+          "fidelity": "real",
+          "failures": [],
+          "assertions": 2,
+          "data": {
+            "origin": "http://127.0.0.1:43647",
+            "isSecureContext": true
+          },
+          "pageErrors": 0,
+          "consoleErrors": 0,
+          "durationMs": 538
+        },
+        "webkit": {
+          "status": "pass",
+          "notes": "127.0.0.1 is treated as a secure context with mediaDevices present.",
+          "fidelity": "real",
+          "failures": [],
+          "assertions": 2,
+          "data": {
+            "origin": "http://127.0.0.1:43647",
+            "isSecureContext": true
+          },
+          "pageErrors": 0,
+          "consoleErrors": 0,
+          "durationMs": 418
+        }
+      }
+    },
+    {
+      "id": "c4-error-mapping-stub",
+      "req": "c",
+      "title": "Every getUserMedia error name maps to a content-free code (incl. camera-in-use)",
+      "engines": {
+        "chromium": {
+          "status": "pass",
+          "notes": "CAMERA_IN_USE and the legacy error aliases cannot be provoked in a desktop engine; every DOMException name was injected into startCamera and mapped as documented.",
+          "fidelity": "stub",
+          "failures": [],
+          "assertions": 27,
+          "data": {},
+          "pageErrors": 0,
+          "consoleErrors": 0,
+          "durationMs": 243
+        },
+        "firefox": {
+          "status": "pass",
+          "notes": "CAMERA_IN_USE and the legacy error aliases cannot be provoked in a desktop engine; every DOMException name was injected into startCamera and mapped as documented.",
+          "fidelity": "stub",
+          "failures": [],
+          "assertions": 27,
+          "data": {},
+          "pageErrors": 0,
+          "consoleErrors": 0,
+          "durationMs": 503
+        },
+        "webkit": {
+          "status": "pass",
+          "notes": "CAMERA_IN_USE and the legacy error aliases cannot be provoked in a desktop engine; every DOMException name was injected into startCamera and mapped as documented.",
+          "fidelity": "stub",
+          "failures": [],
+          "assertions": 27,
+          "data": {},
+          "pageErrors": 0,
+          "consoleErrors": 0,
+          "durationMs": 347
+        }
+      }
+    },
+    {
+      "id": "d1-startup-failures",
+      "req": "d",
+      "title": "Camera startup failure/abort paths: tracks stopped, srcObject cleared, constraints",
+      "engines": {
+        "chromium": {
+          "status": "pass",
+          "notes": "Eight startCamera failure/abort paths over real streams: tracks stopped, srcObject cleared, error codes content-free.",
+          "fidelity": "stub+virtual-camera",
+          "failures": [],
+          "assertions": 25,
+          "data": {
+            "videoInputs": 1,
+            "activeDeviceId": "string"
+          },
+          "pageErrors": 0,
+          "consoleErrors": 0,
+          "durationMs": 924
+        },
+        "firefox": {
+          "status": "pass",
+          "notes": "Eight startCamera failure/abort paths over real streams: tracks stopped, srcObject cleared, error codes content-free.",
+          "fidelity": "stub+virtual-camera",
+          "failures": [],
+          "assertions": 25,
+          "data": {
+            "videoInputs": 1,
+            "activeDeviceId": "string"
+          },
+          "pageErrors": 0,
+          "consoleErrors": 0,
+          "durationMs": 959
+        },
+        "webkit": {
+          "status": "pass",
+          "notes": "Eight startCamera failure/abort paths over real streams: tracks stopped, srcObject cleared, error codes content-free.",
+          "fidelity": "stub+virtual-camera",
+          "failures": [],
+          "assertions": 25,
+          "data": {
+            "videoInputs": 2,
+            "activeDeviceId": "string"
+          },
+          "pageErrors": 0,
+          "consoleErrors": 0,
+          "durationMs": 1860
+        }
+      }
+    },
+    {
+      "id": "e1-camera-interruption",
+      "req": "e",
+      "title": "Camera interruption (all tracks ended): scanFromVideo ends, tracks stopped",
+      "engines": {
+        "chromium": {
+          "status": "fail",
+          "notes": "scanFromVideo kept polling for 3 s after every track ended (40 reads); it ends only when the caller aborts. Cleanup after abort is correct.",
+          "fidelity": "emulated+virtual-camera",
+          "failures": [
+            "scanFromVideo ends by itself after every camera track ended (3 s budget): expected \"settled\", got \"still-running\""
+          ],
+          "assertions": 4,
+          "data": {
+            "texts": 1,
+            "afterEnded": {
+              "readyState": 4,
+              "videoWidth": 640,
+              "videoEnded": false,
+              "paused": false,
+              "srcObjectIsNull": false
+            },
+            "settledWithin3sOfTrackEnd": false,
+            "readsInThe3sAfterTrackEnded": 40,
+            "before": {
+              "reads": 15,
+              "readyState": 4,
+              "w": 640
+            },
+            "settleMsAfterAbort": 1
+          },
+          "pageErrors": 0,
+          "consoleErrors": 0,
+          "durationMs": 4704
+        },
+        "firefox": {
+          "status": "fail",
+          "notes": "scanFromVideo kept polling for 3 s after every track ended (34 reads); it ends only when the caller aborts. Cleanup after abort is correct.",
+          "fidelity": "SUBSTITUTE+emulated",
+          "failures": [
+            "scanFromVideo ends by itself after every camera track ended (3 s budget): expected \"settled\", got \"still-running\""
+          ],
+          "assertions": 4,
+          "data": {
+            "texts": 1,
+            "afterEnded": {
+              "readyState": 2,
+              "videoWidth": 640,
+              "videoEnded": true,
+              "paused": true,
+              "srcObjectIsNull": false
+            },
+            "settledWithin3sOfTrackEnd": false,
+            "readsInThe3sAfterTrackEnded": 34,
+            "before": {
+              "reads": 15,
+              "readyState": 4,
+              "w": 640
+            },
+            "settleMsAfterAbort": 0
+          },
+          "pageErrors": 0,
+          "consoleErrors": 0,
+          "durationMs": 4898
+        },
+        "webkit": {
+          "status": "fail",
+          "notes": "scanFromVideo kept polling for 3 s after every track ended (37 reads); it ends only when the caller aborts. Cleanup after abort is correct.",
+          "fidelity": "SUBSTITUTE+emulated",
+          "failures": [
+            "scanFromVideo ends by itself after every camera track ended (3 s budget): expected \"settled\", got \"still-running\""
+          ],
+          "assertions": 4,
+          "data": {
+            "texts": 1,
+            "afterEnded": {
+              "readyState": 2,
+              "videoWidth": 640,
+              "videoEnded": false,
+              "paused": false,
+              "srcObjectIsNull": false
+            },
+            "settledWithin3sOfTrackEnd": false,
+            "readsInThe3sAfterTrackEnded": 37,
+            "before": {
+              "reads": 14,
+              "readyState": 3,
+              "w": 640
+            },
+            "settleMsAfterAbort": 2
+          },
+          "pageErrors": 0,
+          "consoleErrors": 0,
+          "durationMs": 4983
+        }
+      }
+    },
+    {
+      "id": "f1-track-cleanup",
+      "req": "f",
+      "title": "Live-track and srcObject cleanup after finish/abort/error/exception/replace/double stop",
+      "engines": {
+        "chromium": {
+          "status": "pass",
+          "notes": "Finish, abort, error, callback exception, srcObject replacement and double stop all end with zero live tracks and a detached video.",
+          "fidelity": "virtual-camera",
+          "failures": [],
+          "assertions": 21,
+          "data": {},
+          "pageErrors": 0,
+          "consoleErrors": 0,
+          "durationMs": 1728
+        },
+        "firefox": {
+          "status": "pass",
+          "notes": "Finish, abort, error, callback exception, srcObject replacement and double stop all end with zero live tracks and a detached video.",
+          "fidelity": "SUBSTITUTE+virtual-camera",
+          "failures": [],
+          "assertions": 21,
+          "data": {},
+          "pageErrors": 0,
+          "consoleErrors": 0,
+          "durationMs": 1697
+        },
+        "webkit": {
+          "status": "pass",
+          "notes": "Finish, abort, error, callback exception, srcObject replacement and double stop all end with zero live tracks and a detached video.",
+          "fidelity": "SUBSTITUTE+virtual-camera",
+          "failures": [],
+          "assertions": 21,
+          "data": {},
+          "pageErrors": 0,
+          "consoleErrors": 0,
+          "durationMs": 2542
+        }
+      }
+    },
+    {
+      "id": "g1-canvas-grabber-video",
+      "req": "g",
+      "title": "createCanvasGrabber on real <video>: 800 px cap, decode, canvas not attached",
+      "engines": {
+        "chromium": {
+          "status": "pass",
+          "notes": "createCanvasGrabber on real <video> elements: downscale cap 800 px verified at 1280x720 and 1600x1200; frames decode.",
+          "fidelity": "SUBSTITUTE+virtual-camera",
+          "failures": [],
+          "assertions": 28,
+          "data": {
+            "frames": {
+              "engine-source": "640x480->640x480",
+              "canvas-1280x720": "1280x720->800x450",
+              "canvas-1600x1200": "1600x1200->800x600",
+              "canvas-400x300": "400x300->400x300"
+            }
+          },
+          "pageErrors": 0,
+          "consoleErrors": 0,
+          "durationMs": 640
+        },
+        "firefox": {
+          "status": "pass",
+          "notes": "createCanvasGrabber on real <video> elements: downscale cap 800 px verified at 1280x720 and 1600x1200; frames decode.",
+          "fidelity": "SUBSTITUTE",
+          "failures": [],
+          "assertions": 27,
+          "data": {
+            "frames": {
+              "engine-source": "640x480->640x480",
+              "canvas-1280x720": "1280x720->800x450",
+              "canvas-1600x1200": "1600x1200->800x600",
+              "canvas-400x300": "400x300->400x300"
+            }
+          },
+          "pageErrors": 0,
+          "consoleErrors": 0,
+          "durationMs": 962
+        },
+        "webkit": {
+          "status": "pass",
+          "notes": "createCanvasGrabber on real <video> elements: downscale cap 800 px verified at 1280x720 and 1600x1200; frames decode.",
+          "fidelity": "SUBSTITUTE",
+          "failures": [],
+          "assertions": 27,
+          "data": {
+            "frames": {
+              "engine-source": "640x480->640x480",
+              "canvas-1280x720": "1280x720->800x450",
+              "canvas-1600x1200": "1600x1200->800x600",
+              "canvas-400x300": "400x300->400x300"
+            }
+          },
+          "pageErrors": 0,
+          "consoleErrors": 0,
+          "durationMs": 1585
+        }
+      }
+    },
+    {
+      "id": "h1a-png-decode",
+      "req": "h",
+      "title": "decodeQrImage on a real PNG File",
+      "engines": {
+        "chromium": {
+          "status": "pass",
+          "notes": "image/png produced in-page by canvas.toBlob and decoded locally (16371 bytes).",
+          "fidelity": "real",
+          "failures": [],
+          "assertions": 2,
+          "data": {
+            "producedType": "image/png",
+            "bytes": 16371
+          },
+          "pageErrors": 0,
+          "consoleErrors": 0,
+          "durationMs": 409
+        },
+        "firefox": {
+          "status": "pass",
+          "notes": "image/png produced in-page by canvas.toBlob and decoded locally (28303 bytes).",
+          "fidelity": "real",
+          "failures": [],
+          "assertions": 2,
+          "data": {
+            "producedType": "image/png",
+            "bytes": 28303
+          },
+          "pageErrors": 0,
+          "consoleErrors": 0,
+          "durationMs": 675
+        },
+        "webkit": {
+          "status": "pass",
+          "notes": "image/png produced in-page by canvas.toBlob and decoded locally (6135 bytes).",
+          "fidelity": "real",
+          "failures": [],
+          "assertions": 2,
+          "data": {
+            "producedType": "image/png",
+            "bytes": 6135
+          },
+          "pageErrors": 0,
+          "consoleErrors": 0,
+          "durationMs": 600
+        }
+      }
+    },
+    {
+      "id": "h1b-jpeg-decode",
+      "req": "h",
+      "title": "decodeQrImage on a real JPEG Blob",
+      "engines": {
+        "chromium": {
+          "status": "pass",
+          "notes": "image/jpeg produced in-page by canvas.toBlob and decoded locally (105343 bytes).",
+          "fidelity": "real",
+          "failures": [],
+          "assertions": 2,
+          "data": {
+            "producedType": "image/jpeg",
+            "bytes": 105343
+          },
+          "pageErrors": 0,
+          "consoleErrors": 0,
+          "durationMs": 349
+        },
+        "firefox": {
+          "status": "pass",
+          "notes": "image/jpeg produced in-page by canvas.toBlob and decoded locally (143434 bytes).",
+          "fidelity": "real",
+          "failures": [],
+          "assertions": 2,
+          "data": {
+            "producedType": "image/jpeg",
+            "bytes": 143434
+          },
+          "pageErrors": 0,
+          "consoleErrors": 0,
+          "durationMs": 570
+        },
+        "webkit": {
+          "status": "pass",
+          "notes": "image/jpeg produced in-page by canvas.toBlob and decoded locally (105343 bytes).",
+          "fidelity": "real",
+          "failures": [],
+          "assertions": 2,
+          "data": {
+            "producedType": "image/jpeg",
+            "bytes": 105343
+          },
+          "pageErrors": 0,
+          "consoleErrors": 0,
+          "durationMs": 608
+        }
+      }
+    },
+    {
+      "id": "h1c-webp-decode",
+      "req": "h",
+      "title": "decodeQrImage on a real WebP File",
+      "engines": {
+        "chromium": {
+          "status": "pass",
+          "notes": "image/webp produced in-page by canvas.toBlob and decoded locally (18060 bytes).",
+          "fidelity": "real",
+          "failures": [],
+          "assertions": 2,
+          "data": {
+            "producedType": "image/webp",
+            "bytes": 18060
+          },
+          "pageErrors": 0,
+          "consoleErrors": 0,
+          "durationMs": 386
+        },
+        "firefox": {
+          "status": "pass",
+          "notes": "image/webp produced in-page by canvas.toBlob and decoded locally (18302 bytes).",
+          "fidelity": "real",
+          "failures": [],
+          "assertions": 2,
+          "data": {
+            "producedType": "image/webp",
+            "bytes": 18302
+          },
+          "pageErrors": 0,
+          "consoleErrors": 0,
+          "durationMs": 812
+        },
+        "webkit": {
+          "status": "pass",
+          "notes": "image/webp produced in-page by canvas.toBlob and decoded locally (18786 bytes).",
+          "fidelity": "real",
+          "failures": [],
+          "assertions": 2,
+          "data": {
+            "producedType": "image/webp",
+            "bytes": 18786
+          },
+          "pageErrors": 0,
+          "consoleErrors": 0,
+          "durationMs": 569
+        }
+      }
+    },
+    {
+      "id": "h1d-gif-decode",
+      "req": "h",
+      "title": "decodeQrImage accepts a GIF (raster) and finds no code",
+      "engines": {
+        "chromium": {
+          "status": "pass",
+          "notes": "GIF is a raster type: accepted by the MIME gate and header probe, decoded by the engine, no code found (no GIF QR encoder available in-page).",
+          "fidelity": "real",
+          "failures": [],
+          "assertions": 2,
+          "data": {},
+          "pageErrors": 0,
+          "consoleErrors": 0,
+          "durationMs": 240
+        },
+        "firefox": {
+          "status": "pass",
+          "notes": "GIF is a raster type: accepted by the MIME gate and header probe, decoded by the engine, no code found (no GIF QR encoder available in-page).",
+          "fidelity": "real",
+          "failures": [],
+          "assertions": 2,
+          "data": {},
+          "pageErrors": 0,
+          "consoleErrors": 0,
+          "durationMs": 1811
+        },
+        "webkit": {
+          "status": "pass",
+          "notes": "GIF is a raster type: accepted by the MIME gate and header probe, decoded by the engine, no code found (no GIF QR encoder available in-page).",
+          "fidelity": "real",
+          "failures": [],
+          "assertions": 2,
+          "data": {},
+          "pageErrors": 0,
+          "consoleErrors": 0,
+          "durationMs": 334
+        }
+      }
+    },
+    {
+      "id": "h1e-large-image-downscale",
+      "req": "h",
+      "title": "10 MP PNG downscaled to 1600 px and decoded; small screenshot",
+      "engines": {
+        "chromium": {
+          "status": "pass",
+          "notes": "10 MP and 400 px screenshots both decode.",
+          "fidelity": "real",
+          "failures": [],
+          "assertions": 2,
+          "data": {
+            "dimensions": "3200x3200"
+          },
+          "pageErrors": 0,
+          "consoleErrors": 0,
+          "durationMs": 676
+        },
+        "firefox": {
+          "status": "pass",
+          "notes": "10 MP and 400 px screenshots both decode.",
+          "fidelity": "real",
+          "failures": [],
+          "assertions": 2,
+          "data": {
+            "dimensions": "3200x3200"
+          },
+          "pageErrors": 0,
+          "consoleErrors": 0,
+          "durationMs": 929
+        },
+        "webkit": {
+          "status": "pass",
+          "notes": "10 MP and 400 px screenshots both decode.",
+          "fidelity": "real",
+          "failures": [],
+          "assertions": 2,
+          "data": {
+            "dimensions": "3200x3200"
+          },
+          "pageErrors": 0,
+          "consoleErrors": 0,
+          "durationMs": 1432
+        }
+      }
+    },
+    {
+      "id": "h1f-dense-v19-png",
+      "req": "h",
+      "title": "Dense version-19 chunk decoded from PNG",
+      "engines": {
+        "chromium": {
+          "status": "pass",
+          "notes": "719-character chunk decoded from PNG.",
+          "fidelity": "real",
+          "failures": [],
+          "assertions": 1,
+          "data": {
+            "chars": 719,
+            "size": "505x505"
+          },
+          "pageErrors": 0,
+          "consoleErrors": 0,
+          "durationMs": 371
+        },
+        "firefox": {
+          "status": "pass",
+          "notes": "719-character chunk decoded from PNG.",
+          "fidelity": "real",
+          "failures": [],
+          "assertions": 1,
+          "data": {
+            "chars": 719,
+            "size": "505x505"
+          },
+          "pageErrors": 0,
+          "consoleErrors": 0,
+          "durationMs": 690
+        },
+        "webkit": {
+          "status": "pass",
+          "notes": "719-character chunk decoded from PNG.",
+          "fidelity": "real",
+          "failures": [],
+          "assertions": 1,
+          "data": {
+            "chars": 719,
+            "size": "505x505"
+          },
+          "pageErrors": 0,
+          "consoleErrors": 0,
+          "durationMs": 583
+        }
+      }
+    },
+    {
+      "id": "h2a-reject-svg-and-nonimage",
+      "req": "h",
+      "title": "SVG / non-image / empty / null refused (BAD_INPUT)",
+      "engines": {
+        "chromium": {
+          "status": "pass",
+          "notes": "SVG, non-image, empty-type, empty and null inputs refused with BAD_INPUT before any decode.",
+          "fidelity": "real",
+          "failures": [],
+          "assertions": 6,
+          "data": {},
+          "pageErrors": 0,
+          "consoleErrors": 0,
+          "durationMs": 259
+        },
+        "firefox": {
+          "status": "pass",
+          "notes": "SVG, non-image, empty-type, empty and null inputs refused with BAD_INPUT before any decode.",
+          "fidelity": "real",
+          "failures": [],
+          "assertions": 6,
+          "data": {},
+          "pageErrors": 0,
+          "consoleErrors": 0,
+          "durationMs": 500
+        },
+        "webkit": {
+          "status": "pass",
+          "notes": "SVG, non-image, empty-type, empty and null inputs refused with BAD_INPUT before any decode.",
+          "fidelity": "real",
+          "failures": [],
+          "assertions": 6,
+          "data": {},
+          "pageErrors": 0,
+          "consoleErrors": 0,
+          "durationMs": 371
+        }
+      }
+    },
+    {
+      "id": "h2b-oversize-bytes",
+      "req": "h",
+      "title": "File over 10 MiB refused before decoding (TOO_LARGE)",
+      "engines": {
+        "chromium": {
+          "status": "pass",
+          "notes": "Size cap enforced before decoding; boundary value passes the gate.",
+          "fidelity": "real",
+          "failures": [],
+          "assertions": 3,
+          "data": {},
+          "pageErrors": 0,
+          "consoleErrors": 0,
+          "durationMs": 285
+        },
+        "firefox": {
+          "status": "pass",
+          "notes": "Size cap enforced before decoding; boundary value passes the gate.",
+          "fidelity": "real",
+          "failures": [],
+          "assertions": 3,
+          "data": {},
+          "pageErrors": 0,
+          "consoleErrors": 0,
+          "durationMs": 534
+        },
+        "webkit": {
+          "status": "pass",
+          "notes": "Size cap enforced before decoding; boundary value passes the gate.",
+          "fidelity": "real",
+          "failures": [],
+          "assertions": 3,
+          "data": {},
+          "pageErrors": 0,
+          "consoleErrors": 0,
+          "durationMs": 513
+        }
+      }
+    },
+    {
+      "id": "h2c-declared-pixel-bomb",
+      "req": "h",
+      "title": "Header-declared > 40 MP PNG/GIF/JPEG/WebP refused before decoding",
+      "engines": {
+        "chromium": {
+          "status": "pass",
+          "notes": "PNG/GIF/JPEG/WebP headers declaring > 40 MP are refused before createImageBitmap.",
+          "fidelity": "real",
+          "failures": [],
+          "assertions": 5,
+          "data": {},
+          "pageErrors": 0,
+          "consoleErrors": 0,
+          "durationMs": 217
+        },
+        "firefox": {
+          "status": "pass",
+          "notes": "PNG/GIF/JPEG/WebP headers declaring > 40 MP are refused before createImageBitmap.",
+          "fidelity": "real",
+          "failures": [],
+          "assertions": 5,
+          "data": {},
+          "pageErrors": 0,
+          "consoleErrors": 0,
+          "durationMs": 518
+        },
+        "webkit": {
+          "status": "pass",
+          "notes": "PNG/GIF/JPEG/WebP headers declaring > 40 MP are refused before createImageBitmap.",
+          "fidelity": "real",
+          "failures": [],
+          "assertions": 5,
+          "data": {},
+          "pageErrors": 0,
+          "consoleErrors": 0,
+          "durationMs": 437
+        }
+      }
+    },
+    {
+      "id": "h2d-corrupt-image",
+      "req": "h",
+      "title": "Corrupt / truncated images fail closed (SCAN_FAILED)",
+      "engines": {
+        "chromium": {
+          "status": "pass",
+          "notes": "Corrupt and truncated images fail closed with SCAN_FAILED (platform decoder rejection or header probe).",
+          "fidelity": "real",
+          "failures": [],
+          "assertions": 4,
+          "data": {},
+          "pageErrors": 0,
+          "consoleErrors": 0,
+          "durationMs": 289
+        },
+        "firefox": {
+          "status": "pass",
+          "notes": "Corrupt and truncated images fail closed with SCAN_FAILED (platform decoder rejection or header probe).",
+          "fidelity": "real",
+          "failures": [],
+          "assertions": 4,
+          "data": {},
+          "pageErrors": 0,
+          "consoleErrors": 0,
+          "durationMs": 588
+        },
+        "webkit": {
+          "status": "pass",
+          "notes": "Corrupt and truncated images fail closed with SCAN_FAILED (platform decoder rejection or header probe).",
+          "fidelity": "real",
+          "failures": [],
+          "assertions": 4,
+          "data": {},
+          "pageErrors": 0,
+          "consoleErrors": 0,
+          "durationMs": 509
+        }
+      }
+    },
+    {
+      "id": "h2e-postdecode-bmp-bomb",
+      "req": "h",
+      "title": "42 MP 1-bpp BMP (header not probed) refused after/instead of decode",
+      "engines": {
+        "chromium": {
+          "status": "pass",
+          "notes": "42 MP BMP outcome: TOO_LARGE after 398 ms (engine decoded it and the post-decode cap refused it).",
+          "fidelity": "real",
+          "failures": [],
+          "assertions": 1,
+          "data": {
+            "ms": 398,
+            "code": "TOO_LARGE",
+            "value": "threw"
+          },
+          "pageErrors": 0,
+          "consoleErrors": 0,
+          "durationMs": 600
+        },
+        "firefox": {
+          "status": "pass",
+          "notes": "42 MP BMP outcome: TOO_LARGE after 218 ms (engine decoded it and the post-decode cap refused it).",
+          "fidelity": "real",
+          "failures": [],
+          "assertions": 1,
+          "data": {
+            "ms": 218,
+            "code": "TOO_LARGE",
+            "value": "threw"
+          },
+          "pageErrors": 0,
+          "consoleErrors": 0,
+          "durationMs": 682
+        },
+        "webkit": {
+          "status": "pass",
+          "notes": "42 MP BMP outcome: TOO_LARGE after 312 ms (engine decoded it and the post-decode cap refused it).",
+          "fidelity": "real",
+          "failures": [],
+          "assertions": 1,
+          "data": {
+            "ms": 312,
+            "code": "TOO_LARGE",
+            "value": "threw"
+          },
+          "pageErrors": 0,
+          "consoleErrors": 0,
+          "durationMs": 751
+        }
+      }
+    },
+    {
+      "id": "i1-cancel-scan-latency",
+      "req": "i",
+      "title": "AbortSignal during scanFromVideo: settle latency",
+      "engines": {
+        "chromium": {
+          "status": "pass",
+          "notes": "Scan abort latency (default reader, 120 ms interval): p50 0.8 ms, max 1 ms; abort inside a 400 ms read settled in 250.6 ms.",
+          "fidelity": "virtual-camera",
+          "failures": [],
+          "assertions": 27,
+          "data": {
+            "defaultInterval": {
+              "runs": 12,
+              "p50": 0.8,
+              "p95": 1,
+              "max": 1
+            },
+            "slowReaderMs": 250.6
+          },
+          "pageErrors": 0,
+          "consoleErrors": 0,
+          "durationMs": 5537
+        },
+        "firefox": {
+          "status": "pass",
+          "notes": "Scan abort latency (default reader, 120 ms interval): p50 0 ms, max 1 ms; abort inside a 400 ms read settled in 244 ms.",
+          "fidelity": "SUBSTITUTE",
+          "failures": [],
+          "assertions": 27,
+          "data": {
+            "defaultInterval": {
+              "runs": 12,
+              "p50": 0,
+              "p95": 1,
+              "max": 1
+            },
+            "slowReaderMs": 244
+          },
+          "pageErrors": 0,
+          "consoleErrors": 0,
+          "durationMs": 5013
+        },
+        "webkit": {
+          "status": "pass",
+          "notes": "Scan abort latency (default reader, 120 ms interval): p50 54 ms, max 55 ms; abort inside a 400 ms read settled in 308 ms.",
+          "fidelity": "SUBSTITUTE",
+          "failures": [],
+          "assertions": 27,
+          "data": {
+            "defaultInterval": {
+              "runs": 12,
+              "p50": 54,
+              "p95": 55,
+              "max": 55
+            },
+            "slowReaderMs": 308
+          },
+          "pageErrors": 0,
+          "consoleErrors": 0,
+          "durationMs": 6641
+        }
+      }
+    },
+    {
+      "id": "i2-cancel-decode-image",
+      "req": "i",
+      "title": "AbortSignal during decodeQrImage at 7 stages: ABORTED, bitmap closed, canvas emptied",
+      "engines": {
+        "chromium": {
+          "status": "pass",
+          "notes": "AbortSignal at 7 stages of decodeQrImage (jsQR decode itself is synchronous and not interruptible): ABORTED where applicable, bitmap closed and canvas emptied on every path.",
+          "fidelity": "real",
+          "failures": [],
+          "assertions": 19,
+          "data": {
+            "latencyMs": {
+              "pre-aborted": 0.5,
+              "abort-in-createImageBitmap": 3.8,
+              "abort-in-native-detect": 3,
+              "decoder-throws": 7,
+              "happy-path": 84.7,
+              "abort-timer-big-image": 2.2
+            }
+          },
+          "pageErrors": 0,
+          "consoleErrors": 0,
+          "durationMs": 448
+        },
+        "firefox": {
+          "status": "pass",
+          "notes": "AbortSignal at 7 stages of decodeQrImage (jsQR decode itself is synchronous and not interruptible): ABORTED where applicable, bitmap closed and canvas emptied on every path.",
+          "fidelity": "real",
+          "failures": [],
+          "assertions": 19,
+          "data": {
+            "latencyMs": {
+              "pre-aborted": 0,
+              "abort-in-createImageBitmap": 5,
+              "abort-in-native-detect": 4,
+              "decoder-throws": 6,
+              "happy-path": 95,
+              "abort-timer-big-image": 1
+            }
+          },
+          "pageErrors": 0,
+          "consoleErrors": 0,
+          "durationMs": 802
+        },
+        "webkit": {
+          "status": "pass",
+          "notes": "AbortSignal at 7 stages of decodeQrImage (jsQR decode itself is synchronous and not interruptible): ABORTED where applicable, bitmap closed and canvas emptied on every path.",
+          "fidelity": "real",
+          "failures": [],
+          "assertions": 19,
+          "data": {
+            "latencyMs": {
+              "pre-aborted": 5,
+              "abort-in-createImageBitmap": 8,
+              "abort-in-native-detect": 7,
+              "decoder-throws": 24,
+              "happy-path": 128,
+              "abort-timer-big-image": 3
+            }
+          },
+          "pageErrors": 0,
+          "consoleErrors": 0,
+          "durationMs": 1371
+        }
+      }
+    },
+    {
+      "id": "l1-resource-cleanup",
+      "req": "l",
+      "title": "No leaked timers/frames/reads after abort, finish and error",
+      "engines": {
+        "chromium": {
+          "status": "pass",
+          "notes": "After abort, finish and error: zero pending timers, zero further reads/draws/getImageData/getUserMedia in a 1 s window. The scan loop is timer-based and never uses requestAnimationFrame.",
+          "fidelity": "virtual-camera",
+          "failures": [],
+          "assertions": 24,
+          "data": {
+            "timers": {
+              "created": 36,
+              "fired": 35,
+              "cleared": 1,
+              "live": 0
+            },
+            "frameApis": {
+              "raf": 0,
+              "requestVideoFrameCallback": 0
+            }
+          },
+          "pageErrors": 0,
+          "consoleErrors": 0,
+          "durationMs": 4166
+        },
+        "firefox": {
+          "status": "pass",
+          "notes": "After abort, finish and error: zero pending timers, zero further reads/draws/getImageData/getUserMedia in a 1 s window. The scan loop is timer-based and never uses requestAnimationFrame.",
+          "fidelity": "SUBSTITUTE",
+          "failures": [],
+          "assertions": 24,
+          "data": {
+            "timers": {
+              "created": 36,
+              "fired": 35,
+              "cleared": 1,
+              "live": 0
+            },
+            "frameApis": {
+              "raf": 0,
+              "requestVideoFrameCallback": 0
+            }
+          },
+          "pageErrors": 0,
+          "consoleErrors": 0,
+          "durationMs": 5734
+        },
+        "webkit": {
+          "status": "pass",
+          "notes": "After abort, finish and error: zero pending timers, zero further reads/draws/getImageData/getUserMedia in a 1 s window. The scan loop is timer-based and never uses requestAnimationFrame.",
+          "fidelity": "SUBSTITUTE",
+          "failures": [],
+          "assertions": 24,
+          "data": {
+            "timers": {
+              "created": 35,
+              "fired": 34,
+              "cleared": 1,
+              "live": 0
+            },
+            "frameApis": {
+              "raf": 0,
+              "requestVideoFrameCallback": 0
+            }
+          },
+          "pageErrors": 0,
+          "consoleErrors": 0,
+          "durationMs": 4594
+        }
+      }
+    },
+    {
+      "id": "j1-lifecycle-loop",
+      "req": "j",
+      "title": "Repeated start -> scan -> stop lifecycle loop (leaks, heap/PSS trend)",
+      "engines": {
+        "chromium": {
+          "status": "fail",
+          "notes": "1000 start->scan->stop cycles in 144.3 s (p50 140 ms, p95 171 ms). Live tracks after loop 0; videos left 0; getUserMedia calls 1000. JS heap after GC: 2.2 -> 2.4 MiB (slope 0.21 KiB/iter); DOM nodes 22 -> 22; listeners 15 -> 15; browser process-tree PSS 613 -> 1047 MiB (+434 MiB).",
+          "fidelity": "virtual-camera",
+          "failures": [
+            "browser process-tree PSS grew 434 MiB (> 400 MiB)"
+          ],
+          "assertions": 6,
+          "data": {
+            "iterations": 1000
+          },
+          "durationMs": 144562
+        },
+        "firefox": {
+          "status": "pass",
+          "notes": "200 start->scan->stop cycles in 25.8 s (p50 124 ms, p95 158 ms). Live tracks after loop 0; videos left 0; getUserMedia calls 200. no heap APIbrowser process-tree PSS 933 -> 1039 MiB (+105 MiB).",
+          "fidelity": "virtual-camera",
+          "failures": [],
+          "assertions": 6,
+          "data": {
+            "iterations": 200
+          },
+          "durationMs": 26437
+        },
+        "webkit": {
+          "status": "fail",
+          "notes": "200 start->scan->stop cycles in 70.0 s (p50 347 ms, p95 388 ms). Live tracks after loop 0; videos left 0; getUserMedia calls 200. no heap APIbrowser process-tree PSS 635 -> 1239 MiB (+604 MiB).",
+          "fidelity": "virtual-camera",
+          "failures": [
+            "browser process-tree PSS grew 604 MiB (> 400 MiB)"
+          ],
+          "assertions": 6,
+          "data": {
+            "iterations": 200
+          },
+          "durationMs": 70394
+        }
+      }
+    },
+    {
+      "id": "k1a-real-freeze",
+      "req": "k",
+      "title": "Real Page Lifecycle freeze/resume during an active scan (CDP, Chromium only)",
+      "engines": {
+        "chromium": {
+          "status": "unavailable",
+          "notes": "Page.setWebLifecycleState was accepted but the page saw no freeze/resume events (events: []), so a real freeze was not observed; not counted as pass. Scan cleanup after end: live=0.",
+          "fidelity": "real",
+          "failures": [],
+          "assertions": 0,
+          "data": {
+            "before": {
+              "now": 1049,
+              "reads": 14,
+              "lastReadAt": 1030,
+              "events": [],
+              "live": 1,
+              "visibility": "visible",
+              "hidden": false,
+              "readyState": 4,
+              "paused": false
+            },
+            "after": {
+              "now": 4777,
+              "reads": 76,
+              "lastReadAt": 4772,
+              "events": [],
+              "live": 1,
+              "visibility": "visible",
+              "hidden": false,
+              "readyState": 4,
+              "paused": false
+            },
+            "end": {
+              "settleMs": 1,
+              "ok": true,
+              "live": 0,
+              "srcObjectNull": true
+            }
+          },
+          "durationMs": 4981
+        },
+        "firefox": {
+          "status": "unavailable",
+          "notes": "Page Lifecycle freeze/resume is Chromium-only; Firefox and WebKit expose no automation hook to freeze a page.",
+          "fidelity": "real",
+          "failures": [],
+          "assertions": 0,
+          "data": {},
+          "durationMs": 0
+        },
+        "webkit": {
+          "status": "unavailable",
+          "notes": "Page Lifecycle freeze/resume is Chromium-only; Firefox and WebKit expose no automation hook to freeze a page.",
+          "fidelity": "real",
+          "failures": [],
+          "assertions": 0,
+          "data": {},
+          "durationMs": 0
+        }
+      }
+    },
+    {
+      "id": "k1b-visibility-events-emulated",
+      "req": "k",
+      "title": "Synthetic visibilitychange/pagehide/pageshow during a scan",
+      "engines": {
+        "chromium": {
+          "status": "pass",
+          "notes": "Events are SYNTHETIC (dispatched by the page; document.visibilityState overridden), not a real tab hide. The library has no visibility handling: 10 read(s) happened while emulated-hidden, 10 after emulated-visible; callers (apps/web CameraImporter) own the stop-on-hidden policy. Abort afterwards settled in 0.9 ms with 0 live tracks.",
+          "fidelity": "emulated+virtual-camera",
+          "failures": [],
+          "assertions": 2,
+          "data": {
+            "em": {
+              "readsWhileEmulatedHidden": 10,
+              "readsAfterEmulatedShow": 10,
+              "live": 1
+            },
+            "end": {
+              "settleMs": 0.9,
+              "ok": true,
+              "live": 0,
+              "srcObjectNull": true
+            }
+          },
+          "durationMs": 2150
+        },
+        "firefox": {
+          "status": "pass",
+          "notes": "Events are SYNTHETIC (dispatched by the page; document.visibilityState overridden), not a real tab hide. The library has no visibility handling: 10 read(s) happened while emulated-hidden, 10 after emulated-visible; callers (apps/web CameraImporter) own the stop-on-hidden policy. Abort afterwards settled in 1 ms with 0 live tracks.",
+          "fidelity": "emulated+virtual-camera",
+          "failures": [],
+          "assertions": 2,
+          "data": {
+            "em": {
+              "readsWhileEmulatedHidden": 10,
+              "readsAfterEmulatedShow": 10,
+              "live": 1
+            },
+            "end": {
+              "settleMs": 1,
+              "ok": true,
+              "live": 0,
+              "srcObjectNull": true
+            }
+          },
+          "durationMs": 2382
+        },
+        "webkit": {
+          "status": "pass",
+          "notes": "Events are SYNTHETIC (dispatched by the page; document.visibilityState overridden), not a real tab hide. The library has no visibility handling: 9 read(s) happened while emulated-hidden, 9 after emulated-visible; callers (apps/web CameraImporter) own the stop-on-hidden policy. Abort afterwards settled in 56 ms with 0 live tracks.",
+          "fidelity": "emulated+virtual-camera",
+          "failures": [],
+          "assertions": 2,
+          "data": {
+            "em": {
+              "readsWhileEmulatedHidden": 9,
+              "readsAfterEmulatedShow": 9,
+              "live": 1
+            },
+            "end": {
+              "settleMs": 56,
+              "ok": true,
+              "live": 0,
+              "srcObjectNull": true
+            }
+          },
+          "durationMs": 2459
+        }
+      }
+    },
+    {
+      "id": "k1c-real-background-tab",
+      "req": "k",
+      "title": "Real hidden state via a second foreground page",
+      "engines": {
+        "chromium": {
+          "status": "unavailable",
+          "notes": "Opening and focusing a second page did not change document.visibilityState (stayed \"visible\"): this headless chromium never reports a real hidden tab, so real background suspension could not be observed. Cleanup after the scan: live=0.",
+          "fidelity": "virtual-camera",
+          "failures": [],
+          "assertions": 0,
+          "data": {
+            "hidden": {
+              "vis": "visible",
+              "hidden": false
+            },
+            "snap": {
+              "now": 2287,
+              "reads": 35,
+              "lastReadAt": 2277,
+              "events": [],
+              "live": 1,
+              "visibility": "visible",
+              "hidden": false,
+              "readyState": 4,
+              "paused": false
+            },
+            "end": {
+              "settleMs": 1.2,
+              "ok": true,
+              "live": 0,
+              "srcObjectNull": true
+            }
+          },
+          "durationMs": 2901
+        },
+        "firefox": {
+          "status": "unavailable",
+          "notes": "Opening and focusing a second page did not change document.visibilityState (stayed \"visible\"): this headless firefox never reports a real hidden tab, so real background suspension could not be observed. Cleanup after the scan: live=0.",
+          "fidelity": "virtual-camera",
+          "failures": [],
+          "assertions": 0,
+          "data": {
+            "hidden": {
+              "vis": "visible",
+              "hidden": false
+            },
+            "snap": {
+              "now": 2571,
+              "reads": 39,
+              "lastReadAt": 2547,
+              "events": [],
+              "live": 1,
+              "visibility": "visible",
+              "hidden": false,
+              "readyState": 4,
+              "paused": false
+            },
+            "end": {
+              "settleMs": 0,
+              "ok": true,
+              "live": 0,
+              "srcObjectNull": true
+            }
+          },
+          "durationMs": 3445
+        },
+        "webkit": {
+          "status": "unavailable",
+          "notes": "Opening and focusing a second page did not change document.visibilityState (stayed \"visible\"): this headless webkit never reports a real hidden tab, so real background suspension could not be observed. Cleanup after the scan: live=0.",
+          "fidelity": "virtual-camera",
+          "failures": [],
+          "assertions": 0,
+          "data": {
+            "hidden": {
+              "vis": "visible",
+              "hidden": false
+            },
+            "snap": {
+              "now": 2531,
+              "reads": 36,
+              "lastReadAt": 2503,
+              "events": [],
+              "live": 1,
+              "visibility": "visible",
+              "hidden": false,
+              "readyState": 3,
+              "paused": false
+            },
+            "end": {
+              "settleMs": 55,
+              "ok": true,
+              "live": 0,
+              "srcObjectNull": true
+            }
+          },
+          "durationMs": 3312
+        }
+      }
+    },
+    {
+      "id": "n1-vendor-lazy-load",
+      "req": "b",
+      "title": "Vendored jsQR emitted in dist, served 200, loaded lazily, hash matches",
+      "engines": {
+        "chromium": {
+          "status": "pass",
+          "notes": "dist/vendor/jsqr-1.4.0.mjs emitted (389876 bytes, sha256 d23bfdd6b72d5505...), requested lazily after first software decode, served 200 with identical bytes. dist copy is NOT byte-identical to src/vendor (tsc re-emits the .mjs; provenance test covers src).",
+          "fidelity": "real",
+          "failures": [],
+          "assertions": 5,
+          "data": {
+            "requestedBeforeDecode": 0,
+            "served": [
+              {
+                "status": 200,
+                "bytes": 389876
+              }
+            ]
+          },
+          "durationMs": 291
+        },
+        "firefox": {
+          "status": "pass",
+          "notes": "dist/vendor/jsqr-1.4.0.mjs emitted (389876 bytes, sha256 d23bfdd6b72d5505...), requested lazily after first software decode, served 200 with identical bytes. dist copy is NOT byte-identical to src/vendor (tsc re-emits the .mjs; provenance test covers src).",
+          "fidelity": "real",
+          "failures": [],
+          "assertions": 5,
+          "data": {
+            "requestedBeforeDecode": 0,
+            "served": [
+              {
+                "status": 200,
+                "bytes": 389876
+              }
+            ]
+          },
+          "durationMs": 516
+        },
+        "webkit": {
+          "status": "pass",
+          "notes": "dist/vendor/jsqr-1.4.0.mjs emitted (389876 bytes, sha256 d23bfdd6b72d5505...), requested lazily after first software decode, served 200 with identical bytes. dist copy is NOT byte-identical to src/vendor (tsc re-emits the .mjs; provenance test covers src).",
+          "fidelity": "real",
+          "failures": [],
+          "assertions": 5,
+          "data": {
+            "requestedBeforeDecode": 0,
+            "served": [
+              {
+                "status": 200,
+                "bytes": 389876
+              }
+            ]
+          },
+          "durationMs": 331
+        }
+      }
+    },
+    {
+      "id": "o1a-multipart-16KiB-55-frames",
+      "req": "x",
+      "title": "16 KiB / 55 frames shown at 4 fps on a virtual screen, scanned and reassembled",
+      "engines": {
+        "chromium": {
+          "status": "pass",
+          "notes": "16 KiB / 55 parts at 4 display fps through canvas.captureStream (SUBSTITUTE for a camera) and jsQR/native reader: assembled in 13.4 s.",
+          "fidelity": "SUBSTITUTE",
+          "failures": [],
+          "assertions": 6,
+          "data": {
+            "bytes": 16384,
+            "chunks": 55,
+            "maxChunkChars": 437,
+            "displayFps": 4,
+            "durationMs": 13436,
+            "distinctTexts": 55,
+            "reads": 285,
+            "addErrors": 0,
+            "completed": true
+          },
+          "pageErrors": 0,
+          "consoleErrors": 0,
+          "durationMs": 14518
+        },
+        "firefox": {
+          "status": "pass",
+          "notes": "16 KiB / 55 parts at 4 display fps through canvas.captureStream (SUBSTITUTE for a camera) and jsQR/native reader: assembled in 13.6 s.",
+          "fidelity": "SUBSTITUTE",
+          "failures": [],
+          "assertions": 6,
+          "data": {
+            "bytes": 16384,
+            "chunks": 55,
+            "maxChunkChars": 437,
+            "displayFps": 4,
+            "durationMs": 13601,
+            "distinctTexts": 55,
+            "reads": 259,
+            "addErrors": 0,
+            "completed": true
+          },
+          "pageErrors": 0,
+          "consoleErrors": 0,
+          "durationMs": 15327
+        },
+        "webkit": {
+          "status": "pass",
+          "notes": "16 KiB / 55 parts at 4 display fps through canvas.captureStream (SUBSTITUTE for a camera) and jsQR/native reader: assembled in 13.4 s.",
+          "fidelity": "SUBSTITUTE",
+          "failures": [],
+          "assertions": 6,
+          "data": {
+            "bytes": 16384,
+            "chunks": 55,
+            "maxChunkChars": 437,
+            "displayFps": 4,
+            "durationMs": 13374,
+            "distinctTexts": 55,
+            "reads": 314,
+            "addErrors": 0,
+            "completed": true
+          },
+          "pageErrors": 0,
+          "consoleErrors": 0,
+          "durationMs": 14659
+        }
+      }
+    },
+    {
+      "id": "o1c-multipart-16KiB-55-frames-2fps",
+      "req": "x",
+      "title": "16 KiB / 55 frames shown at 2 fps on a virtual screen, scanned and reassembled",
+      "engines": {
+        "chromium": {
+          "status": "pass",
+          "notes": "16 KiB / 55 parts at 2 display fps through canvas.captureStream (SUBSTITUTE for a camera) and jsQR/native reader: assembled in 27.0 s.",
+          "fidelity": "SUBSTITUTE",
+          "failures": [],
+          "assertions": 6,
+          "data": {
+            "bytes": 16384,
+            "chunks": 55,
+            "maxChunkChars": 437,
+            "displayFps": 2,
+            "durationMs": 26951,
+            "distinctTexts": 55,
+            "reads": 620,
+            "addErrors": 0,
+            "completed": true
+          },
+          "pageErrors": 0,
+          "consoleErrors": 0,
+          "durationMs": 27922
+        },
+        "firefox": {
+          "status": "pass",
+          "notes": "16 KiB / 55 parts at 2 display fps through canvas.captureStream (SUBSTITUTE for a camera) and jsQR/native reader: assembled in 27.1 s.",
+          "fidelity": "SUBSTITUTE",
+          "failures": [],
+          "assertions": 6,
+          "data": {
+            "bytes": 16384,
+            "chunks": 55,
+            "maxChunkChars": 437,
+            "displayFps": 2,
+            "durationMs": 27063,
+            "distinctTexts": 55,
+            "reads": 540,
+            "addErrors": 0,
+            "completed": true
+          },
+          "pageErrors": 0,
+          "consoleErrors": 0,
+          "durationMs": 29208
+        },
+        "webkit": {
+          "status": "pass",
+          "notes": "16 KiB / 55 parts at 2 display fps through canvas.captureStream (SUBSTITUTE for a camera) and jsQR/native reader: assembled in 26.9 s.",
+          "fidelity": "SUBSTITUTE",
+          "failures": [],
+          "assertions": 6,
+          "data": {
+            "bytes": 16384,
+            "chunks": 55,
+            "maxChunkChars": 437,
+            "displayFps": 2,
+            "durationMs": 26872,
+            "distinctTexts": 55,
+            "reads": 656,
+            "addErrors": 0,
+            "completed": true
+          },
+          "pageErrors": 0,
+          "consoleErrors": 0,
+          "durationMs": 27973
+        }
+      }
+    },
+    {
+      "id": "o1b-multipart-32KiB-64-frames",
+      "req": "x",
+      "title": "32 KiB / 64 frames shown at 4 fps on a virtual screen, scanned and reassembled",
+      "engines": {
+        "chromium": {
+          "status": "pass",
+          "notes": "32 KiB / 64 parts at 4 display fps through canvas.captureStream (SUBSTITUTE for a camera) and jsQR/native reader: assembled in 15.7 s.",
+          "fidelity": "SUBSTITUTE",
+          "failures": [],
+          "assertions": 6,
+          "data": {
+            "bytes": 32768,
+            "chunks": 64,
+            "maxChunkChars": 720,
+            "displayFps": 4,
+            "durationMs": 15736,
+            "distinctTexts": 64,
+            "reads": 325,
+            "addErrors": 0,
+            "completed": true
+          },
+          "pageErrors": 0,
+          "consoleErrors": 0,
+          "durationMs": 17382
+        },
+        "firefox": {
+          "status": "pass",
+          "notes": "32 KiB / 64 parts at 4 display fps through canvas.captureStream (SUBSTITUTE for a camera) and jsQR/native reader: assembled in 15.8 s.",
+          "fidelity": "SUBSTITUTE",
+          "failures": [],
+          "assertions": 6,
+          "data": {
+            "bytes": 32768,
+            "chunks": 64,
+            "maxChunkChars": 720,
+            "displayFps": 4,
+            "durationMs": 15822,
+            "distinctTexts": 64,
+            "reads": 279,
+            "addErrors": 0,
+            "completed": true
+          },
+          "pageErrors": 0,
+          "consoleErrors": 0,
+          "durationMs": 18916
+        },
+        "webkit": {
+          "status": "pass",
+          "notes": "32 KiB / 64 parts at 4 display fps through canvas.captureStream (SUBSTITUTE for a camera) and jsQR/native reader: assembled in 15.7 s.",
+          "fidelity": "SUBSTITUTE",
+          "failures": [],
+          "assertions": 6,
+          "data": {
+            "bytes": 32768,
+            "chunks": 64,
+            "maxChunkChars": 720,
+            "displayFps": 4,
+            "durationMs": 15729,
+            "distinctTexts": 64,
+            "reads": 342,
+            "addErrors": 0,
+            "completed": true
+          },
+          "pageErrors": 0,
+          "consoleErrors": 0,
+          "durationMs": 17783
+        }
+      }
+    },
+    {
+      "id": "m1-network-isolation",
+      "req": "m",
+      "title": "No external requests; positive control proves the guard aborts and counts",
+      "engines": {
+        "chromium": {
+          "status": "pass",
+          "notes": "External requests during all checks so far: 0. Positive control (fetch to http://external-control.invalid) was blocked:TypeError and counted 1 time(s) separately. Local requests served: 596.",
+          "fidelity": "real",
+          "failures": [],
+          "assertions": 3,
+          "data": {
+            "externalRequests": 0,
+            "control": "blocked:TypeError"
+          },
+          "durationMs": 351
+        },
+        "firefox": {
+          "status": "pass",
+          "notes": "External requests during all checks so far: 0. Positive control (fetch to http://external-control.invalid) was blocked:TypeError and counted 1 time(s) separately. Local requests served: 1178.",
+          "fidelity": "real",
+          "failures": [],
+          "assertions": 3,
+          "data": {
+            "externalRequests": 0,
+            "control": "blocked:TypeError"
+          },
+          "durationMs": 813
+        },
+        "webkit": {
+          "status": "pass",
+          "notes": "External requests during all checks so far: 0. Positive control (fetch to http://external-control.invalid) was blocked:TypeError and counted 1 time(s) separately. Local requests served: 1746.",
+          "fidelity": "real",
+          "failures": [],
+          "assertions": 3,
+          "data": {
+            "externalRequests": 0,
+            "control": "blocked:TypeError"
+          },
+          "durationMs": 450
+        }
+      }
+    }
+  ],
+  "lifecycle": {
+    "chromium": {
+      "iterations": 1000,
+      "requested": 1000,
+      "durationMs": 144258,
+      "iterMs": {
+        "p50": 140.2,
+        "p95": 171.20499999999998,
+        "max": 291.1
+      },
+      "liveTracksAfter": 0,
+      "failures": 0,
+      "firstFailures": [],
+      "tracksCreated": 1000,
+      "gumCalls": 1000,
+      "videosInDom": 0,
+      "mode": "real getUserMedia on the virtual camera; even iterations end on a decoded QR, odd ones by abort after 2 reads",
+      "trendSummary": "JS heap after GC: 2.2 -> 2.4 MiB (slope 0.21 KiB/iter); DOM nodes 22 -> 22; listeners 15 -> 15; browser process-tree PSS 613 -> 1047 MiB (+434 MiB)",
+      "samples": [
+        {
+          "done": 0,
+          "rssKiB": 527318,
+          "heapUsed": 1456396,
+          "nodes": 22,
+          "listeners": 15,
+          "documents": 1
+        },
+        {
+          "done": 50,
+          "rssKiB": 627554,
+          "heapUsed": 2312728,
+          "nodes": 22,
+          "listeners": 15,
+          "documents": 1
+        },
+        {
+          "done": 100,
+          "rssKiB": 704276,
+          "heapUsed": 2319284,
+          "nodes": 22,
+          "listeners": 15,
+          "documents": 1
+        },
+        {
+          "done": 150,
+          "rssKiB": 762153,
+          "heapUsed": 2322444,
+          "nodes": 22,
+          "listeners": 15,
+          "documents": 1
+        },
+        {
+          "done": 200,
+          "rssKiB": 832121,
+          "heapUsed": 2327080,
+          "nodes": 22,
+          "listeners": 15,
+          "documents": 1
+        },
+        {
+          "done": 250,
+          "rssKiB": 887282,
+          "heapUsed": 2335476,
+          "nodes": 22,
+          "listeners": 15,
+          "documents": 1
+        },
+        {
+          "done": 300,
+          "rssKiB": 946629,
+          "heapUsed": 2364848,
+          "nodes": 22,
+          "listeners": 15,
+          "documents": 1
+        },
+        {
+          "done": 350,
+          "rssKiB": 1016016,
+          "heapUsed": 2372848,
+          "nodes": 22,
+          "listeners": 15,
+          "documents": 1
+        },
+        {
+          "done": 400,
+          "rssKiB": 1048037,
+          "heapUsed": 2382264,
+          "nodes": 22,
+          "listeners": 15,
+          "documents": 1
+        },
+        {
+          "done": 450,
+          "rssKiB": 1045925,
+          "heapUsed": 2388336,
+          "nodes": 22,
+          "listeners": 15,
+          "documents": 1
+        },
+        {
+          "done": 500,
+          "rssKiB": 1055475,
+          "heapUsed": 2398304,
+          "nodes": 22,
+          "listeners": 15,
+          "documents": 1
+        },
+        {
+          "done": 550,
+          "rssKiB": 1054747,
+          "heapUsed": 2442916,
+          "nodes": 22,
+          "listeners": 15,
+          "documents": 1
+        },
+        {
+          "done": 600,
+          "rssKiB": 1062369,
+          "heapUsed": 2453408,
+          "nodes": 22,
+          "listeners": 15,
+          "documents": 1
+        },
+        {
+          "done": 650,
+          "rssKiB": 1057955,
+          "heapUsed": 2460572,
+          "nodes": 22,
+          "listeners": 15,
+          "documents": 1
+        },
+        {
+          "done": 700,
+          "rssKiB": 1057039,
+          "heapUsed": 2466720,
+          "nodes": 22,
+          "listeners": 15,
+          "documents": 1
+        },
+        {
+          "done": 750,
+          "rssKiB": 1062823,
+          "heapUsed": 2474416,
+          "nodes": 22,
+          "listeners": 15,
+          "documents": 1
+        },
+        {
+          "done": 800,
+          "rssKiB": 1062923,
+          "heapUsed": 2475996,
+          "nodes": 22,
+          "listeners": 15,
+          "documents": 1
+        },
+        {
+          "done": 850,
+          "rssKiB": 1067467,
+          "heapUsed": 2479360,
+          "nodes": 22,
+          "listeners": 15,
+          "documents": 1
+        },
+        {
+          "done": 900,
+          "rssKiB": 1086075,
+          "heapUsed": 2480968,
+          "nodes": 22,
+          "listeners": 15,
+          "documents": 1
+        },
+        {
+          "done": 950,
+          "rssKiB": 1074095,
+          "heapUsed": 2482548,
+          "nodes": 22,
+          "listeners": 15,
+          "documents": 1
+        },
+        {
+          "done": 1000,
+          "rssKiB": 1071639,
+          "heapUsed": 2484160,
+          "nodes": 22,
+          "listeners": 15,
+          "documents": 1
+        }
+      ]
+    },
+    "firefox": {
+      "iterations": 200,
+      "requested": 200,
+      "durationMs": 25782,
+      "iterMs": {
+        "p50": 124,
+        "p95": 158.04999999999998,
+        "max": 276
+      },
+      "liveTracksAfter": 0,
+      "failures": 0,
+      "firstFailures": [],
+      "tracksCreated": 200,
+      "gumCalls": 200,
+      "videosInDom": 0,
+      "mode": "real getUserMedia on the engine fake/mock device (pattern, no QR); every iteration ends by abort after 2 reads",
+      "trendSummary": "no heap APIbrowser process-tree PSS 933 -> 1039 MiB (+105 MiB)",
+      "samples": [
+        {
+          "done": 0,
+          "rssKiB": 825636
+        },
+        {
+          "done": 50,
+          "rssKiB": 955592
+        },
+        {
+          "done": 100,
+          "rssKiB": 1003519
+        },
+        {
+          "done": 150,
+          "rssKiB": 1063358
+        },
+        {
+          "done": 200,
+          "rssKiB": 1063503
+        }
+      ]
+    },
+    "webkit": {
+      "iterations": 200,
+      "requested": 200,
+      "durationMs": 70010,
+      "iterMs": {
+        "p50": 347,
+        "p95": 388.19999999999993,
+        "max": 613
+      },
+      "liveTracksAfter": 0,
+      "failures": 0,
+      "firstFailures": [],
+      "tracksCreated": 200,
+      "gumCalls": 200,
+      "videosInDom": 0,
+      "mode": "real getUserMedia on the engine fake/mock device (pattern, no QR); every iteration ends by abort after 2 reads",
+      "trendSummary": "no heap APIbrowser process-tree PSS 635 -> 1239 MiB (+604 MiB)",
+      "samples": [
+        {
+          "done": 0,
+          "rssKiB": 337422
+        },
+        {
+          "done": 50,
+          "rssKiB": 650505
+        },
+        {
+          "done": 100,
+          "rssKiB": 855645
+        },
+        {
+          "done": 150,
+          "rssKiB": 1084565
+        },
+        {
+          "done": 200,
+          "rssKiB": 1268725
+        }
+      ]
+    }
+  },
+  "fixture": {
+    "y4mText": "GPQ1/7f84c483715c952c/0/... (436 chars, GPQ1 chunk 0 of a deterministic 16 KiB payload)",
+    "y4mSha256": "180f9428b80af1d4bff14cbe4cc74fb98619be3e35ff978626bc5a3fc61bed4e",
+    "y4mBytes": 5529715,
+    "y4mTextChars": 436,
+    "y4mQrVersion": 16
+  },
+  "vendor": {
+    "distBytes": 389876,
+    "distSha256": "d23bfdd6b72d550548ae34ca63c676c7aa96545b88603ee148d6e897602fb171",
+    "srcBytes": 269353,
+    "srcSha256": "59aacb21b5dbb23ef246e504992dcf1b3ca4567d2b1523c9e51835bd32aeb368",
+    "distEqualsSrcByteForByte": false
+  },
+  "limitations": [
+    "Desktop engines on a headless Linux VM. No iOS Safari (standalone/PWA), Android Chrome, Firefox Android or Samsung Internet; see PHYSICAL_DEVICE_CHECKLIST.md (all UNVERIFIED).",
+    "Chromium camera = fake capture device playing a Y4M file; Firefox camera = built-in synthetic pattern; WebKit camera = Playwright mock device. None has autofocus, exposure, glare, motion blur, low light, real permission UI or real unplug.",
+    "Where a check needs QR content in a camera frame and the engine device cannot show it, canvas.captureStream() replaces getUserMedia (labelled SUBSTITUTE). That proves decode/lifecycle logic on a real MediaStream/<video>, not a camera.",
+    "Camera-in-use, unplug and OS-level revocation cannot be produced here: those paths use injected getUserMedia errors (stub) or hand-fired track events (emulated).",
+    "Memory trend: Chromium uses CDP (forced GC + Runtime.getHeapUsage); every engine also gets browser-process-tree PSS (smaps_rollup) from /proc. Thresholds are coarse leak detectors, not a memory budget.",
+    "Page-level network guard only: browser-internal traffic (updates, telemetry, safe-browsing) is not visible to page.route."
+  ],
+  "totals": {
+    "perEngine": {
+      "chromium": {
+        "pass": 35,
+        "fail": 2,
+        "unavailable": 3,
+        "not-applicable": 0
+      },
+      "firefox": {
+        "pass": 36,
+        "fail": 1,
+        "unavailable": 3,
+        "not-applicable": 0
+      },
+      "webkit": {
+        "pass": 34,
+        "fail": 2,
+        "unavailable": 4,
+        "not-applicable": 0
+      }
+    },
+    "overall": {
+      "pass": 105,
+      "fail": 5,
+      "unavailable": 10,
+      "not-applicable": 0
+    }
+  },
+  "network": {
+    "externalRequests": 0,
+    "externalHosts": [],
+    "localRequests": 1746,
+    "controlAttempted": 3,
+    "controlBlocked": 3
+  },
+  "lifecycleTotal": 1400,
+  "serverRequests": {
+    "total": 1746,
+    "byPathStatus": {
+      "GET / 200": 120,
+      "GET /harness.mjs 200": 120,
+      "GET /dist/camera.js 200": 120,
+      "GET /dist/readers.js 200": 120,
+      "GET /dist/generate.js 200": 120,
+      "GET /dist/multipart.js 200": 120,
+      "GET /dist/assembler.js 200": 120,
+      "GET /dist/errors.js 200": 120,
+      "GET /node_modules/qrcode-generator/dist/qrcode.mjs 200": 120,
+      "GET /node_modules/@noble/hashes/sha2.js 200": 120,
+      "GET /node_modules/@noble/hashes/utils.js 200": 120,
+      "GET /dist/base64url.js 200": 120,
+      "GET /node_modules/@noble/hashes/_md.js 200": 120,
+      "GET /node_modules/@noble/hashes/_u64.js 200": 120,
+      "GET /dist/vendor/jsqr-1.4.0.mjs 200": 66
+    }
+  }
+}
