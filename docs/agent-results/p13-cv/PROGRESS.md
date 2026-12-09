@@ -16,7 +16,7 @@ Claim: [ACTIVE_WORK.md](../../ai/ACTIVE_WORK.md) entry "GP-P13-CV". P13 stays do
 | M3 testers W-Q1 (mutation matrix, stress), W-Q2 (Chromium QA) | `sonnet` alias | wrote tests only; harness under `docs/agent-results/p13-cv/tools/browser-qa/` |
 | M3 independent review R1 (security, 15 lenses) | `fable` alias (workflow `wf_4794aae6-8ad`, 41 agents incl. verifiers) | did not author the code; read-only |
 | M3 independent review R2 (spec conformance, test quality) | `claude-opus-5-5` (same workflow) | did not author the code; read-only |
-| M3 fix rounds W-E, W-S, W-R (round 1), W-E2, W-S2, W-R2 (round 2) | `sonnet` alias implementers; `fable` alias per-fix reviewers (workflows `wf_2636814f-b25`, `wf_a8db86c8-d12`) | one worktree each, disjoint owned files; coordinator integrates |
+| M3 fix rounds W-E, W-S, W-R (round 1), W-E2, W-S2, W-R2 (round 2), W-R3 (round 3) | `sonnet` alias implementers; `fable` alias per-fix reviewers (workflows `wf_2636814f-b25`, `wf_a8db86c8-d12`, `wf_ce077df6-94f`, `wf_bdaa30bc-968`) | one worktree each, disjoint owned files; coordinator integrates |
 
 Context7: unavailable in this session (the MCP server requires authorization). Library facts are taken from the
 installed packages pinned in `package-lock.json`, with file:line citations.
@@ -116,10 +116,35 @@ inputs at every bound +1.
 | Fix round 1 (`617500029`, `ae4ea3454`, `1413d44c3`, `7ec5f6e8b`, `125e64cd8`, `7f4ad3eab`, `f37a705f3`, `f44001915`, `9edbd7069`) | intrinsic brand-checked `SecretAmount` reads; amounts snapshot once; judge reason whitelist; calldata before `reverted`; fee gate at lock/decode; pin distinctness and mock-only-on-31337; lock-time proof parse; pairwise-distinct draws; registry `signing` phase with attempt nonce, tx-bound release, evidence-key check, 2048 cap, prune, rollback descent; intrinsic byte length/copy helper |
 | Spec (`da6207f39`, `51033dcda`) | sections 1, 2, 3, 5, 7, 9 aligned; section 6 after round 2 |
 
-Fix round 2 (running): rollback false alarm after abandon+prune, late `markSubmitted` with a lost tx hash, prune
-retry idempotency, `compareWithRecord(submitted, verified)`, crash-recovery test isolation, `LIMITS` JSDoc, byte
-helper adoption in registry/evidence/statement, decisive seller `pinsDigest` test, shared evidence test builder,
-all draws non-zero.
+Fix round 2 (workflow `wf_a8db86c8-d12`, interrupted by a container restart after the three fixes and one review;
+the remaining two reviews re-run in `wf_ce077df6-94f`): W-E2 `6c14ea6d1` (decisive seller `pinsDigest` test,
+intrinsic proof bytes, shared `evidence.testutil.ts`), W-S2 `73b7f6a6b` + fixup `d49077269` (every caller byte read
+through `copyUint8` incl. the fee sampler, mock source only on 31337, non-zero rng draws), W-R2 `11d5407a5`
+(descent rule, late hash kept, idempotent prune, `compareWithRecord(submitted, verified)` record-behind, isolated
+crash-recovery classification, measured `LIMITS` bound). Independent reviews: W-E2 0 blocking; W-S2 1 blocking
+(sampler rng read, fixed in `d49077269`); W-R2 0 blocking, 4 non-blocking registry items taken into round 3.
+Small non-blocking items fixed by the coordinator in `1bc9c8ef7` (seller Proxy trap counter, kills a caller-code
+mutant; rng exception documented; comment and title fixes).
+
+Coordination incident (round 2): two workers ran `git stash` in different worktrees; the stash list is shared, so
+their working-tree changes crossed. Both restored their own files; the coordinator verified that commits
+`6fe0fe655` and `7b56f40af` equal the pre-incident diffs byte for byte and that the leftover W-R2 stash was a subset
+of its commit (then dropped). Every later brief forbids `git stash`, `git reset` and foreign `git checkout --`.
+
+Main merged into the mission branch at `def3dae39` (origin/main `b40f2eca4`, 35 commits incl. #905 P13 FHE/ZK port
+and #831 P12); only conflict `docs/ai/ACTIVE_WORK.md` (both entries kept). Main's P13 store now claims each tx hash
+per record namespace (#905); the settlement registry's own `(chainId, txHash)` uniqueness is independent and
+complementary. Package at `11d5407a5`: typecheck 0, lint 0, `npm test` 26 node tests + 77 vitest files / 2013 tests
+pass, coverage 99.57/97.5/100/99.96 (thresholds 95/90/95/95).
+
+Fix round 3 (running, `wf_bdaa30bc-968`): registry tombstones for cancelled signing attempts, `markSubmitted` on a
+`locked` entry goes to review with the hash kept, review entries always conflict, strict descent for signing and
+tombstones.
+
+Integration lock: `automation/ghostpay-integration-lock` generation 81 (`codex-ghostpay-f483cf413900`, heartbeat
+2026-12-04T07:10:54Z, expired 2026-12-04T08:40:54Z) was not touched or taken over. Main merges today (#895, #905,
+#831) were made by the repository owner's account; this PR is merged under the owner's explicit instruction for this
+mission ("once completed and green merge with main"), not under the lock.
 
 Reported outside this mission's scope (P13 core owner): `strict.ts` `exactRecord` uses `key in out`, which consults
 the prototype chain; settlement decoders do not depend on it (own-data `ownRecord`).
