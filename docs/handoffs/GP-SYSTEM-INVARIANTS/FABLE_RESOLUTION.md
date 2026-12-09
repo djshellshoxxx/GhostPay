@@ -26,7 +26,7 @@ Decision vocabulary: `FIX_BEFORE_BETA` (repair required before the testnet beta 
 | Finding | Severity | Decision | Owner route | Acceptance flip |
 |---|---|---|---|---|
 | FABLE-P1 (`INV-C08`) sweep journal | Medium | `FIX_BEFORE_BETA` | follow-up PR stacked on #920 (C12) | `INV-C08`: tab B's production `beginSweepAttempt` rejects `error.sweepState.pending`; lagging tab keeps other owners' locks |
-| FABLE-P2-A (`INV-C02`) post-disclosure re-check | Low | `ACCEPT_DOCUMENTED_LIMIT` (60 s TTL already enforced at send) | #885 (C06) docs | `INV-C02` equalities relabelled accepted limit; new 61 s sibling refuses, zero sends |
+| FABLE-P2-A (`INV-C02`) post-disclosure re-check | Low | `ACCEPT_DOCUMENTED_LIMIT` (60 s TTL already enforced at send) | #885 (C06) docs | `INV-C02` equalities relabelled accepted limit; +60 s characterization sibling (passes on main) refuses, zero sends |
 | FABLE-P2-B (`INV-C02`) buffer calldata guard skip | Medium-Low (defence in depth) | `FIX_BEFORE_BETA` | #885 (C06) + `pay.ts` (head recheck) | `txGuard.test.ts:180` flips to refusal; new buffer-review and value-binding tests |
 | FABLE-P3 (`INV-C07`) vault unlock | Low | `FIX_BEFORE_BETA` (ordering); deletion after confirming read `ACCEPT_DOCUMENTED_LIMIT` | standalone PR (not #914: it does not touch `keyVault.ts`/`session.ts`) | `INV-C07`: `verified` is `false` and `vaultStepUp` `true` when `unlockEncryptedVault` resolves |
 | FABLE-P4 (`INV-C01`) receipt timing | Medium | `FIX_BEFORE_BETA` (ADR-0026 block-time window); late-accepted receipts `POLICY_CLARIFICATION_NEEDED` (refuse meanwhile) | C10 owner #898/#900 or standalone | `INV-C01`: on-time match binds after expiry; late and missing block time refuse |
@@ -173,13 +173,13 @@ Playwright, one context, two pages, real IndexedDB and Web Locks, mocked RPC and
 | Owner / boundary | PR #885 (C06) owner: `apps/web/src/lib/txGuard.ts`, `txGuard.test.ts`, `apps/web/DEVIATIONS.md`. `apps/web/src/lib/pay.ts` + `pay.test.ts` (ownership of `pay.ts` unverified; coordinator confirms no open PR conflict). Out of scope: `packages/tx-review` (keeps refusing the selector, L-04), `wallet.ts`, journal lock, `submitTx`/INV-C04, contracts. |
 | Affected source | `payExec.ts:325-352`; `txGuard.ts:176-188`; `pay.ts:342-357,363-368,409-448`; `wallet.ts:540-603`; `packages/chain-adapters/src/router.ts:251-258,300-301,355-358`; `packages/tx-review/src/decode.ts:114`, `review.ts:46,76-95` |
 
-**Coordinator verification (all confirmed at current head):** `guard()` contains `assertPreparedBufferFresh` and is re-run after each RPC step and handed to `submitTx` as the pre-send check (`payExec.ts:326-348`); inside `sendViaWallet` the check runs after disclosure approval, after `recheckWallet`, inside the journal update and immediately before `eth_sendTransaction` (`wallet.ts:562-565,576-578,596-600`); spec 13 requires "Re-estimate at confirm; reject quote older than 60 s" and lists "fee spike after inclusion (documented)" (`docs/specs/13-gas-buffer-v2.md:9,14`); the skip returns on `preview.method` (`txGuard.ts:176-188`); the live re-estimate is a lower bound only (`pay.ts:352-356`); policy cap applies at build time (`pay.ts:411-426`). `decodePaymentCalldata`, `reviewPolicy`, `builtBufferQuotes` and `assertBufferWithinPolicy` exist; `refuseWith` and `BUFFER_SELECTOR` do **not** (see additions).
+**Coordinator verification (all confirmed at current head):** `guard()` contains `assertPreparedBufferFresh` and is re-run after each RPC step and handed to `submitTx` as the pre-send check (`payExec.ts:326-348`); inside `sendViaWallet` the check runs after disclosure approval, after `recheckWallet`, inside the journal update and immediately before `eth_sendTransaction` (`wallet.ts:562-565,576-578,596-600`); spec 13 requires "Re-estimate at confirm; reject quote older than 60 s" and lists "fee spike after inclusion (documented)" (`docs/specs/13-gas-buffer-v2.md:9,14`); the skip returns on `preview.method` (`txGuard.ts:176-188`); the live re-estimate is a lower bound only (`pay.ts:352-356`); policy cap applies at build time (`pay.ts:411-426`). `decodePaymentCalldata`, `reviewPolicy`, `builtBufferQuotes` and `assertBufferWithinPolicy` exist; `refuseWith` and `BUFFER_SELECTOR` do **not** exist and are not used by the repair specification.
 
 #### Requirement and counterexample check
 - What the buffer is: payer-funded `msg.value`, forwarded unchanged to the seller's stealth address, no fee (`docs/CONTRACTS_SPEC.md:21-22,32`; `router.ts:81`). The seller's later direct sweep spends it as gas. Refund is fixed at none (`docs/specs/13-gas-buffer-v2.md:10`).
 - If insufficient: the payment still succeeds. The seller's sweep is underfunded until gas falls or the seller funds gas another way (a linkage cost). Stuck funds, not loss, not revert.
 - Spec text: "Re-estimate at confirm; reject quote older than 60 s; cap at invoice `maxBufferWei`; ... never auto-submit." (`13-gas-buffer-v2.md:9`). Threats: "fee spike after inclusion (documented)" (`:14`).
-- The evidence bundle's wording "must hold for the payment about to be broadcast" appears in neither spec. `tx-review.md:7` requires decode-and-compare "Before any wallet prompt or local signature"; `:50` says "Simulation is never a security proof".
+- The evidence bundle's wording "must hold for the payment about to be broadcast" appears in neither spec. `docs/remote/specs/tx-review.md:7` requires decode-and-compare "Before any wallet prompt or local signature"; `:50` says "Simulation is never a security proof".
 - "At confirm" is implemented as "before the wallet is asked" (`pay.ts:338-340`), with the TTL as the staleness bound (`pay.ts:359-368`). The probe's 100x spike at 30 s is inside that bound.
 - The TTL is enforced after disclosure. `guard` is passed as `assertCurrent` (`payExec.ts:347`), wrapped by `walletAuthority.assert` (`wallet.ts:525-526`), and `check()` runs after approval (`:563`), after `recheckWallet` (`:565`), under the lock before `beginAttempt` (`:599`), and synchronously before the provider call (`:577-578`). `guard` includes `assertPreparedBufferFresh` and `assertReadyToSend` (`payExec.ts:326-332`).
 - Disclosure may wait 120 s (`walletDisclosure.ts:9`) against a 60 s TTL (`pay.ts:221`): a slow review is refused with "Nothing was sent", which is fail-closed and true.
@@ -190,7 +190,7 @@ Playwright, one context, two pages, real IndexedDB and Web Locks, mocked RPC and
 - Headroom: the quote is 2x `eth_gasPrice` (`opStackFee.ts:46-47`) times 1.2 (`fees.ts:22`); the re-estimate refuses drift above that 20 % (`pay.ts:345-356`).
 - P2-B: `guardRouterPayment` dispatches on `preview.method` and returns before any policy check (`txGuard.ts:188`); `txGuard.test.ts:180` shows a non-buffer transaction with a relabelled preview waved through.
 - `assertReadyToSend` covers, for a buffer payment: preview equals calldata on all `COMPARED` fields including `value` and `maxBufferWei`, canonical re-encode, `1 <= value <= maxBufferWei`, manifest router, chain, invoice token, gross/fee/net (`pay.ts:436-448`; `router.ts:253,300-301,355-358`).
-- Not covered at send: token allowlist and deadline window (`review.ts:92-93`), and any upper bound on `tx.value`. Cap and seller policy are checked only in `buildFinal` (`pay.ts:413`); `assertBufferStillSufficient` is a lower bound (`pay.ts:352-356`).
+- Not covered at send: token allowlist, deadline window and fee-share cap (`review.ts:92-94`; the last is unreachable today because `fee = routerFee(gross)`, `router.ts:297`), and any upper bound on `tx.value`. Cap and seller policy are checked only in `buildFinal` (`pay.ts:413`); `assertBufferStillSufficient` is a lower bound (`pay.ts:352-356`).
 - The skip is not in `apps/web/DEVIATIONS.md`; `tx-review.md` acceptance says every signing call site passes review.
 
 #### Minimized failing trace
@@ -202,8 +202,8 @@ P2-B (needs a prior build/state bug; none found on main, unverified beyond `buil
 5. The wallet is asked to send `V'`; the router forwards it to the stealth address, no refund.
 
 #### Required invariant
-- **SI-P2-a** (documented limit): at the synchronous step that calls `eth_sendTransaction`, the buffer quote is younger than `BUFFER_QUOTE_TTL_SECONDS`, and the live re-estimate ran once after that quote and before the wallet was asked. No RPC runs between disclosure approval and the provider call.
-- **SI-P2-b**: no router payment reaches the wallet without a decode of the final bytes checked against manifest router, token allowlist, deadline window and the reviewed preview. Dispatch is on the calldata selector, never on `preview.method`.
+- **SI-P2-a** (documented limit): at the synchronous step that calls `eth_sendTransaction`, the buffer quote is younger than `BUFFER_QUOTE_TTL_SECONDS`, and the live re-estimate ran once after that quote and before the wallet was asked. No `eth_gasPrice` or `eth_call` on `rt.rpc` runs between disclosure approval and the provider call (the probe's two equalities). What does run there: the wallet-provider identity re-reads of `recheckWallet` (`eth_accounts`, chain id; `wallet.ts:397,409,415`) and the journal lock wait (up to `LOCK_WAIT_MS` = 20 s, `duplicateAttemptJournal.ts:19`); `check()` re-runs `guard()`, TTL included, after each (`wallet.ts:565,599,577`).
+- **SI-P2-b**: no router payment reaches the wallet without a decode of the final bytes checked against manifest router, token allowlist, fee-share cap, deadline window and the reviewed preview. Dispatch is on the function decoded from the final calldata, never on `preview.method`.
 - **SI-P2-c**: for a buffer payment, `tx.value === quote.bufferWei === preview.maxBufferWei`, within `MAX_BUFFER_WEI` and the invoice `bufferPolicy`, re-asserted in every `guard()` call. A buffer quote exists if and only if the method is `payERC20WithBuffer`.
 
 #### Alternatives considered
@@ -217,25 +217,37 @@ P2-B (needs a prior build/state bug; none found on main, unverified beyond `buil
 
 #### Repair specification
 `txGuard.ts`, replacing line 188; return type becomes `'reviewed' | 'reviewed-buffer'`. The only production caller ignores the return (`payExec.ts:335`).
+Single dispatch design, on the decoded final bytes (no selector constant, no `refuseWith`). Add `decodePaymentCalldata` to the `@ghostpay/chain-adapters` import (`txGuard.ts:1`) and `type ReasonCode` to the `@ghostpay/tx-review` import (exported, `packages/tx-review/src/index.ts:19`).
 ```ts
-const isBuffer = tx.data.slice(0, 10).toLowerCase() === BUFFER_SELECTOR; // derived once from ghostPayRouterAbi
-if (!isBuffer) {
-  if (preview.method === 'payERC20WithBuffer') refuseWith(['FIELD_MISMATCH_method']);
-  /* existing guardTx path, unchanged */ return 'reviewed';
+let d: ReturnType<typeof decodePaymentCalldata> | undefined;
+try { d = decodePaymentCalldata(tx, preview.chainId); } catch { d = undefined; }
+if (d?.method !== 'payERC20WithBuffer') {
+  // Includes decode failure. Existing guardTx(...) call, unchanged (expected.method = preview.method).
+  // tx-review is the authority here: it refuses unknown selectors and the buffer selector
+  // (BUFFER_PAYMENT_UNSUPPORTED, decode.ts:114) and reports a relabelled preview as MISMATCH_METHOD (review.ts:46).
+  guardTx(/* as today */); return 'reviewed';
 }
-let d; try { d = decodePaymentCalldata(tx, preview.chainId); }
-catch { throw new UserFacingError({ key: 'error.txGuard.reviewFailed', values: { code: 'MALFORMED_CALLDATA' } }); }
-const policy = reviewPolicy(manifest, preview.chainId); const reasons = [];
+const policy = reviewPolicy(manifest, preview.chainId);
+const eq = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();        // local helper; do not import tx-review internals
+const same = (a: unknown, b: unknown): boolean => typeof a === 'string' && typeof b === 'string' ? eq(a, b) : a === b;
+const token = d.token; let listed = false;
+for (const t of policy.tokens.get(preview.chainId) ?? []) if (token !== 'native' && eq(t, token)) listed = true;
+const reasons: ReasonCode[] = [];
 if (!eq(tx.to, manifest.router) || !eq(preview.router, manifest.router)) reasons.push('UNKNOWN_TO');
-if (d.token === 'native' || !policy.tokens.get(preview.chainId)?.has(d.token)) reasons.push('TOKEN_NOT_ALLOWLISTED'); // case-insensitive
+if (!listed) reasons.push('TOKEN_NOT_ALLOWLISTED');
 if (d.deadline <= BigInt(now)) reasons.push('DEADLINE_EXPIRED');
 else if (d.deadline > BigInt(now) + BigInt(policy.maxDeadlineSeconds)) reasons.push('DEADLINE_BEYOND_POLICY');
-for (const k of ['method','chainId','token','stealth','gross','minNet','fee','deadline','metadata','ephemeralPublicKey'])
-  if (!same(d[k], preview[k])) reasons.push(`FIELD_MISMATCH_${k}`);
-if (tx.value < 1n || tx.value > d.maxBufferWei) reasons.push('VALUE_UNEXPECTED');
-if (reasons.length > 0) refuseWith(reasons);   // existing key error.txGuard.reviewRefused
+if (d.fee * 10_000n > d.gross * BigInt(policy.feeCaps.maxFeeShareBps)) reasons.push('FEE_SHARE_ABOVE_CAP'); // parity with review.ts:94
+const FIELD = { method: 'MISMATCH_METHOD', token: 'MISMATCH_TOKEN', stealth: 'MISMATCH_STEALTH', gross: 'MISMATCH_GROSS', minNet: 'MISMATCH_MIN_NET',
+  fee: 'MISMATCH_FEE', deadline: 'MISMATCH_DEADLINE', metadata: 'MISMATCH_METADATA', ephemeralPublicKey: 'MISMATCH_EPHEMERAL_KEY' } as const; // spellings of review.ts:18-29
+for (const k of Object.keys(FIELD) as (keyof typeof FIELD)[]) if (!same(d[k], preview[k])) reasons.push(FIELD[k]);
+if (reasons.length > 0) refuse(new ReviewRefusedError(reasons)); // existing refuse(), txGuard.ts:53 -> error.txGuard.reviewRefused
 return 'reviewed-buffer';
 ```
+- Fail-closed rule: no path returns without either `guardTx` or the buffer checks having run; a decode failure never returns a success value.
+- `chainId` is not in the compare loop: `decodePaymentCalldata(tx, preview.chainId)` copies its argument (`router.ts:222`), so the compare is tautological; chain binding stays at `pay.ts:443`.
+- No `tx.value` range line: `decodePaymentCalldata` already refuses `value < 1` and `value > maxBufferWei` (`router.ts:253,301`), so such bytes fall to `guardTx` and are refused as `BUFFER_PAYMENT_UNSUPPORTED`.
+- `FEE_SHARE_ABOVE_CAP` is unreachable today (`fee = routerFee(gross)`, `router.ts:297`; cap fixed by `reviewPolicy`); kept for parity with the non-buffer path, no killing test.
 `pay.ts` `assertReadyToSend`, after line 447 (`pay.ts:42` already imports `txGuard`; the reverse import would be a cycle):
 ```ts
 const quote = builtBufferQuotes.get(built);
@@ -247,43 +259,56 @@ if (quote !== undefined) {
 ```
 - `blockedAmounts` reuses `error.pay.blockedAmountsDifferFromTheReviewedAmounts`. `buildFinal` already sets `maxBufferWei = bufferWei` (`pay.ts:425`), so legitimate builds pass.
 - `apps/web/DEVIATIONS.md` item 12: add that buffer payments are reviewed by an app-level guard because tx-review refuses the selector, and record SI-P2-a with the 60 s bound and the unbounded wallet-prompt residual.
-- Reason-code spellings are proposals; match existing `ReasonCode` strings. The selector-derivation helper is unverified.
+- Reason codes above are the existing `ReasonCode` strings (`packages/tx-review/src/review.ts:18-29`, `types.ts:103-149`); no new code is introduced. Update the `guardRouterPayment` docstring (`txGuard.ts:172-178`) to drop `'skipped-buffer'`.
 
 #### Ordering and atomicity guarantees
 - No new `await`; both additions are synchronous.
-- The `pay.ts` check runs in every `guard()`, including immediately before the provider call. The `txGuard` check runs once before disclosure, as today, which suffices because `sendViaWallet` freezes `to/data/value` before any await (`wallet.ts:549`).
+- The `pay.ts` check runs in every `guard()`, including immediately before the provider call. The `txGuard` check runs once before disclosure (`payExec.ts:335`), as today for non-buffer payments. Between it and the copy made at `payExec.ts:347` (frozen at `wallet.ts:549`) there are two awaits (`:336`, `:338`); `built` is re-checked there only by `guard()` (`:337,339`): preview/calldata equality and, after this repair, the quote binding. Allowlist, fee-share and deadline-window are not re-run; in-realm mutation of `built` is out of scope, identical to the non-buffer path on main.
 - Journal unchanged: a refusal before `beginAttempt` leaves no record; one inside `invoke` takes the existing `removeUnsentAttempt` path (`wallet.ts:612-620`).
 - No interaction with INV-C04 or with #885's `guardPermit`.
 
 #### Regression tests
-- `txGuard.test.ts`: flip line 180 to `toThrow(/FIELD_MISMATCH_method/)`.
-- `txGuard.test.ts`, new "reviews a buffer payment's final bytes": a real buffer build returns `'reviewed-buffer'`; throws for manifest router changed (`UNKNOWN_TO`), `now = deadline` (`DEADLINE_EXPIRED`), `now = deadline - 1801` (`DEADLINE_BEYOND_POLICY`), preview `stealth`/`gross`/`metadata` altered (`FIELD_MISMATCH_*`), `value: 0n`, and a non-buffer preview with buffer calldata.
-- `pay.test.ts`, new "binds the buffer value to its quote at send": a built payment with `tx.value + 1n` and matching re-encoded preview makes `assertReadyToSend` throw; a v2 invoice with `maxWei` below the value throws.
-- Probe INV-C02: keep the two call-count equalities and relabel `[ACCEPTED LIMIT / SI-P2-a]`. Add a sibling: advance 61 s before `ctrl.approve`, then expect rejection with `error.pay.theGasBufferQuoteExpiredBeforeSendingNothingWasSent`, `wallet.sendCount() === 0`, and no journal record for the action.
+- `txGuard.test.ts`: flip line 180 (native calldata, preview relabelled `payERC20WithBuffer`) to `toThrow(/MISMATCH_METHOD/)` and, on the same call, `not.toThrow(/TOKEN_NOT_ALLOWLISTED/)` (the call reaches `guardTx`, never the buffer branch).
+- `txGuard.test.ts`, new "reviews a buffer payment's final bytes". Fixture: the describe's `setup()` (`txGuard.test.ts:145-151`) is native and `buildFinal` refuses a buffer for native (`pay.ts:411`); build as `pay.test.ts:604-607` does (`makeParsed()` ERC-20 + `createPayContext(reviewInvoice(parsed, NOW, { status: 'loaded', manifest }), undefined, { nowSeconds: NOW })` + `buildFinal(ctx, { nowSeconds: NOW, buffer: q })`). Every refusing case is preceded by the unmodified build returning `'reviewed-buffer'`. Passing boundaries: `now = deadline - 1800` and `now = deadline - 1` return `'reviewed-buffer'`. Refusals, each asserted by its code: manifest router changed (`/UNKNOWN_TO/`), `now = deadline` (`/DEADLINE_EXPIRED/`), `now = deadline - 1801` (`/DEADLINE_BEYOND_POLICY/`), preview `stealth`/`gross`/`metadata` altered (`/MISMATCH_STEALTH/`, `/MISMATCH_GROSS/`, `/MISMATCH_METADATA/`), buffer calldata with preview relabelled `payERC20` (`/MISMATCH_METHOD/` and `not.toThrow(/BUFFER_PAYMENT_UNSUPPORTED/)`), `value: 0n` and calldata with the last byte altered (`/BUFFER_PAYMENT_UNSUPPORTED|MISMATCH_METADATA/`; the decoder refuses first and the bytes fall to `guardTx`), unlisted token built with `buildPaymentTx` and a `findTokenFn` override (`router.ts:83`), preview from the same build (`/TOKEN_NOT_ALLOWLISTED/`).
+- `pay.test.ts`, new "binds the buffer value to its quote at send". All cases mutate in place the SAME `built` (and quote) objects returned by / passed to `buildFinal` (cast away `readonly`; nothing is frozen, `router.ts:200`). A spread copy is refused earlier at `pay.ts:437` and proves nothing. Each case first asserts the unmodified build passes, and asserts the refusal by `translation.key`, never bare `toThrow()`. Bumping `tx.value` alone is not a negative control (main refuses it at `router.ts:253`). Cases (i)-(iv) are expected to pass `assertReadyToSend` on current main; the implementer confirms red-before-green.
+  - (i) value below quote: `built.tx.value = built.preview.value = q - 1n` (needs `q > 1n`), calldata and cap unchanged -> `error.pay.blockedAmountsDifferFromTheReviewedAmounts`.
+  - (ii) cap above quote: re-encode `tx.data` with `maxBufferWei = q + 1n` (`encodeFunctionData`, `ghostPayRouterAbi`), `preview.maxBufferWei = q + 1n`, value unchanged -> same key.
+  - (iii) iff: build an ERC-20 payment WITHOUT a buffer, then rewrite `tx.data`/`tx.value`/`preview.method`/`preview.value`/`preview.maxBufferWei` in place into a self-consistent `payERC20WithBuffer` -> same key.
+  - (iv) policy at send: build with quote `q0`, then raise `q0.bufferWei`, `tx.value`, `preview.value`, `preview.maxBufferWei` and the calldata cap together to `MAX_BUFFER_WEI + 1n` -> `error.pay.theGasBufferExceedsTheSafetyCap`; v2 invoice with `maxWei = M`, all raised to `M + 1n` -> `error.pay.theGasBufferWouldExceedTheSellerSMaximumFor`. (`buildFinal` already refuses these at `pay.ts:413`; asserting there is vacuous.)
+- Probe INV-C02: keep the two call-count equalities and relabel `[ACCEPTED LIMIT / SI-P2-a]`. Tighten `toBeGreaterThan` to `gasCallsAtPrompt - gasCallsBeforeDisclosure === 1` (the re-estimate ran once). Add a characterization sibling (TTL is already enforced, so it passes on current main by design; its falsifier is the mutant table, and `payExec.test.ts:1092-1118` already covers the same guard): advance 60 s (the `>=` boundary, `pay.ts:365`) before `ctrl.approve`, then `rejects.toMatchObject({ translation: { key: 'error.pay.theGasBufferQuoteExpiredBeforeSendingNothingWasSent' } })`, `wallet.sendCount() === 0`, and no attempt entry in the journal storage stubbed by `stubJournalWindow` (`test/locks.ts:71`).
 
 #### Mutation controls
 | Mutant | Killing test |
 |---|---|
-| Restore `return 'skipped-buffer'` | "reviews a buffer payment's final bytes" (also fails on current main: negative control) |
-| Dispatch on `preview.method` | Non-buffer preview with buffer calldata case |
-| Drop the deadline upper bound | `DEADLINE_BEYOND_POLICY` case |
-| Drop `tx.value !== quote.bufferWei` | `pay.test.ts` binding test (fails on current main) |
-| Remove `assertPreparedBufferFresh` from `guard` | 61 s probe sibling |
-| Drop the allowlist check | Add a case with an unlisted token in calldata and preview |
+| Restore `return 'skipped-buffer'` (or only rename its literal) | Every refusing case of "reviews a buffer payment's final bytes" (all return without throwing on current main: negative control). Acceptance: `rg skipped-buffer apps packages` returns nothing. |
+| Dispatch on `preview.method` | Refuse-equivalent mutant; bare `toThrow()` does not kill it. Killed by exact reasons: buffer calldata + preview relabelled `payERC20` -> `/MISMATCH_METHOD/` and not `/BUFFER_PAYMENT_UNSUPPORTED/` (fails on main and on the mutant); line-180 case -> `/MISMATCH_METHOD/` and not `/TOKEN_NOT_ALLOWLISTED/` |
+| On decode failure return a success value | `value: 0n` and altered-last-byte cases; existing tampered-calldata case `txGuard.test.ts:176` |
+| Drop the deadline upper bound / change `>` to `>=` | `DEADLINE_BEYOND_POLICY` case / `now = deadline - 1800` passing case |
+| Change `<=` to `<` in the expiry check | `now = deadline` case |
+| Drop a field from the compare map | `MISMATCH_STEALTH` / `MISMATCH_GROSS` / `MISMATCH_METADATA` cases (other fields: no dedicated test) |
+| Drop the allowlist check | Unlisted-token case (`TOKEN_NOT_ALLOWLISTED`) |
+| Drop `tx.value !== quote.bufferWei` | `pay.test.ts` case (i) |
+| Drop `p.maxBufferWei !== quote.bufferWei` | `pay.test.ts` case (ii) |
+| Drop the iff check | `pay.test.ts` case (iii) |
+| Remove `assertBufferWithinPolicy` from `assertReadyToSend` | `pay.test.ts` case (iv) |
+| Remove `assertPreparedBufferFresh` from `guard` | Existing `payExec.test.ts:1092` (`NOW + 60`) and `:1108`; +60 s probe sibling |
+| Drop `FEE_SHARE_ABOVE_CAP` | None (unreachable through `guardRouterPayment`; parity only) |
 
 #### Integration tests
-- `erc20Flow.testutil.ts` `prepareAndSend(setup, buffer)`: still exactly one send; `eth_gasPrice` and `eth_call` counts unchanged from main.
-- Anvil buffer end-to-end needs Foundry (blocked in this VM).
+- In-VM (jsdom), must stay green unchanged: `payExec.test.ts` "prepared gas buffer quote freshness at send (P2)" (`:1079-1134`; its `NOW + 59` case sends a real buffer build through `sendPayment` with exactly one `eth_sendTransaction`, the proof that the new guard does not refuse a legitimate buffer payment) and "gas buffer re-check before the wallet is asked (spec 13)" (`:64`).
+- RPC-count regression: the relabelled INV-C02 probe (`eth_gasPrice`/`eth_call` equalities).
+- Anvil only (not runnable in this VM; needs `ANVIL_BIN`, CI sets `REQUIRE_ANVIL=1`, a skip is not a pass): `erc20Flow.testutil.ts:81` `prepareAndSend(setup, buffer)` callers (`erc20Guards`/`erc20Recovery`/`erc20Interrupted` `.anvil.test.ts`) still send exactly once. The helper records no RPC counts.
 
 #### Remaining risks and assumptions
 - SI-P2-a residual: a spike inside the 60 s window or during the wallet prompt can underfund the seller's sweep (the documented spike class).
 - State changes after simulation (allowance, balance) can cause an on-chain revert that costs the payer gas. The wallet's own estimate is the last check.
 - The new guard shares `decodePaymentCalldata` with `assertReadyToSend`: it adds policy, not decoder independence.
+- Assumption: SI-P2-a's 60 s is measured on `rt.nowSeconds()` only (`Pay.tsx:947`, derived from `services.nowMs()`; its source was not read). There is no monotonic cross-check as in `walletDisclosure.ts:236-237`, so a backward clock step between quote and send can extend the real quote age. Same accepted class (underfunded sweep, no loss); no repair in this unit.
 - Not run: no tests executed by this review.
 
 **Coordinator additions.**
-- Dispatch: do not add a selector constant. Decode the final calldata with `decodeFunctionData({ abi: ghostPayRouterAbi, data: tx.data })` exactly as `packages/chain-adapters/src/router.ts:230-232` does (or reuse `decodePaymentCalldata`) and branch on the decoded function name; `preview.method` is only compared, never trusted. `refuseWith` stands for the refusal construction `guardTx` already uses in `txGuard.ts`; reuse it and the existing `ReasonCode` spellings.
-- Ownership: #885 (C06) owns `txGuard.ts`/`payExec.ts`; the only `pay.ts` claim found is historical (`docs/ai/ACTIVE_WORK.md:2670`, 2026-11-16). Re-check open-PR heads for `pay.ts` before editing.
+- Dispatch: folded into the repair specification above (single design: branch on `decodePaymentCalldata(tx, …).method`; `preview.method` is only compared, never trusted; decode failure falls to `guardTx`, which refuses).
+- Ownership: #885 (C06) owns `txGuard.ts`/`payExec.ts` (source: `FABLE_HANDOFF.md:33`, `evidence/FABLE-P2.md:6`; head `950112c0` not present in this clone, diff unverified). No record assigns `txGuard.test.ts` or `apps/web/DEVIATIONS.md`; they follow `txGuard.ts` subject to coordinator confirmation; the only `pay.ts` claim found is historical (`docs/ai/ACTIVE_WORK.md:2670`, 2026-11-16). Re-check open-PR heads for `pay.ts` before editing.
 - P2-A wording for `apps/web/DEVIATIONS.md` and the release notes: "The gas-buffer quote is re-estimated before the wallet is asked and refused if older than 60 seconds. A gas-price rise after that point, including while the wallet prompt is open, can leave the seller's later sweep underfunded; the payment itself is unaffected and no funds are lost."
 
 
@@ -729,7 +754,7 @@ Scope: `SYSTEM_MODEL.md`, `INVARIANTS.md`, `model/{types,transitions,invariants}
 | MR-08 | Missing states; transition differs from production | `ModelScannerState` (`types.ts:141-146`) has no retry pin, resume flag, `finalizedThrough` or vault-readability (`LATE-M1`); `scan_page` refuses to move when `nextBlock < persistenceFloor` (`transitions.ts:715`), whereas production clamps `next` to `retryHeight` then up to `floor` (`scanClient.ts:797-798`). No invariant ties the checkpoint to unresolved quarantined observations. | Add the fields and an exact reference of `persistable`; add the FABLE-P6 checkpoint invariant. | FABLE-P6 |
 | MR-09 | Over-atomic transition | `unlock_vault` (`transitions.ts:275-306`) is one step, so the scrypt window of `INV-C07` is unrepresentable. | Split into `unlock_vault_begin` (snapshot record) and `unlock_vault_finish`, allowing cross-tab `delete_vault` or replacement in between; add the FABLE-P3 invariant. | FABLE-P3 |
 | MR-10 | Missing receipt-evidence invariants | `issue_bound_receipt` (`transitions.ts:784-822`) does not require `obs.linkedInvoiceDigest === inv.digest` and keys receipts by `${digest}:${txHash}`; `reorg_from` (`transitions.ts:725-748`) tombstones observations but never flags receipts; `INV-18` (`invariants.ts:286-299`) checks terms only; expiry uses wall clock (`transitions.ts:799-802`). | Per FABLE-P4: expiry basis and late-acceptance rule; one `txHash` binds at most one invoice digest across receipts; receipts whose settlement observation is tombstoned are flagged (model-only `evidenceInvalidated`) and never presented as valid. | FABLE-P4 |
-| MR-11 | Missing financial conservation | `begin_payment_attempt` carries only `txDigest` (`types.ts:236-245`); sweeps carry no amounts, so the `INV-C02` calldata-guard gap and relayer-fee bounds are invisible to the model. | Add `{recipient, token, gross, fee, bufferWei, quotePreparedAtMs}` to payment actions and `{destination, gross, relayerFee, quotedMaxFee}` to sweeps; invariants: broadcast terms equal reviewed terms, relayer fee at most the quoted maximum, destination receives gross minus fee, buffer quote age below TTL at broadcast. | FABLE-P2 |
+| MR-11 | Missing financial conservation | `begin_payment_attempt` carries only `txDigest` (`types.ts:236-245`); sweeps carry no amounts, so the `INV-C02` calldata-guard gap and relayer-fee bounds are invisible to the model. | Add `{recipient, token, gross, fee, bufferWei, quotePreparedAtMs}` to payment actions and `{destination, gross, relayerFee, quotedMaxFee}` to sweeps; invariants: broadcast terms equal reviewed terms, relayer fee at most the quoted maximum, destination receives gross minus fee, at the `begin_payment_attempt` provider-call step, buffer quote not expired (SI-P2-a; compare in whole seconds as `pay.ts:365` `nowSeconds >= expiresAt`) and `value === bufferWei === maxBufferWei` when a buffer is present, `bufferWei` absent otherwise (SI-P2-c). Quote age at on-chain inclusion is NOT an invariant (accepted limit P2-A). | FABLE-P2 |
 | MR-12 | False-positive risk | `INVARIANTS.md` states `INV-10` per `(chainId, account, actionKey)`; the check is global by `actionKey` (`invariants.ts:205-211`). | Compare the triple, or document that production `actionKey` already embeds chain and account (cite where). | — |
 | MR-13 | Self-referential check | `INV-09` (`invariants.ts:191-198`) checks ordering inside the model's own effect list, which proves model self-consistency only. | Keep, label as model self-consistency; production evidence is the multi-tab barrier test (`interleavings.test.ts:82-131`) and the attempt-journal tests. | — |
 | MR-14 | Probe does not exercise production admission | `INV-C08` (`interleavings.test.ts:389-408`) calls `readSweepAttempts`/`writeSweepAttempt` on an emulated lagging mirror; it never calls `beginSweepAttempt` (`state.tsx`) or the `Sweep.tsx` flow, so it demonstrates the harness property, not production behaviour. | After the FABLE-P1 repair the acceptance probe must drive the production admission API from two simulated tabs sharing one lock manager and one IndexedDB. | FABLE-P1 |
