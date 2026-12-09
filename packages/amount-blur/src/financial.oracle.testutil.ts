@@ -141,8 +141,11 @@ export function oracleCheckPlan(plan: OraclePlan, o: OracleInputs): string[] {
   if (net < o.invoiceNet) v.push(`seller net ${net} below invoice ${o.invoiceNet}`);
   if (plan.overpayNet !== net - o.invoiceNet) v.push(`overpayNet ${plan.overpayNet} != netTotal - invoiceNet`);
   if (net - o.invoiceNet > s + kb - 1n) v.push(`overpay ${net - o.invoiceNet} above derived bound slack + k - 1 = ${s + kb - 1n}`);
-  if (gross <= ORACLE_MAX_GROSS) {
-    const d = oracleFee(gross) - fee;
+  // A plan above the router maximum is itself a violation; the fee delta is still checked (never skipped).
+  if (gross > ORACLE_MAX_GROSS) v.push(`grossTotal ${gross} above router maximum ${ORACLE_MAX_GROSS}`);
+  if (plan.grossTotal > ORACLE_MAX_GROSS) v.push(`stated grossTotal ${plan.grossTotal} above router maximum ${ORACLE_MAX_GROSS}`);
+  {
+    const d = gross / 400n - fee; // same formula as oracleFee, which throws above the maximum
     if (d < 0n || d > kb - 1n) v.push(`fee delta ${d} outside [0, ${k - 1}]`);
   }
 

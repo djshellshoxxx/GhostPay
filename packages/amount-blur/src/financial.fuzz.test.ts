@@ -213,7 +213,6 @@ function predict(b: Built): { readonly p: Prediction; readonly ks: readonly numb
 
 const refusals = new Map<string, number>();
 const tally = (key: string): void => void refusals.set(key, (refusals.get(key) ?? 0) + 1);
-let i3Count = 0;
 
 function checkPlanCase(r: RawPlan): void {
   const b = build(r);
@@ -245,11 +244,6 @@ function checkPlanCase(r: RawPlan): void {
       for (let k = b.inputs.kMin; k <= b.inputs.kMax; k += 1) if (!pred.ks.includes(k)) someInfeasible = true;
       expect(someInfeasible).toBe(true);
       tally('denom/HORIZON_after_draft(info)');
-      return;
-    }
-    if (code === 'INVALID_INPUT' && b.G + (b.G * BigInt(b.opts.roundMaxBps)) / 10_000n > ORACLE_MAX_GROSS) {
-      // FINDINGS I3: rounding could push grossTotal above the router maximum; the plan fails closed.
-      i3Count += 1;
       return;
     }
     throw new Error(`unjustified refusal ${code} for ${b.opts.mode} (predicted feasible ks=${pred.ks.join(',')}) G=${b.G}`);
@@ -322,6 +316,22 @@ const snapCase = fc.record({
 // ---------------------------------------------------------------------------------------------
 
 describe('financial fuzz: arithmetic', () => {
+  it('oracleCheckPlan flags a plan above the router maximum (it is not skipped)', () => {
+    const o: PlanOptions = {
+      mode: 'split', chainId: 84532, decimals: 6, invoiceNet: 104_370_000n, kMin: 2, kMax: 4, minPartBase: 400n,
+      gapMinSec: 60, gapMaxSec: 600, horizonSec: 7200, expiresInSec: 9000, roundMaxBps: 0, random: seeded(1),
+    };
+    const plan = planSplit(o);
+    expect(oracleCheckPlan(plan, o)).toEqual([]);
+    const total = { ...plan, grossTotal: ORACLE_MAX_GROSS + 1n };
+    expect(oracleCheckPlan(total, o).some((m) => /above router maximum/.test(m))).toBe(true);
+    const parts = plan.parts.map((p, i) => (i === 0 ? { ...p, gross: ORACLE_MAX_GROSS + 1n } : p));
+    const big = { ...plan, parts, grossTotal: parts.reduce((n, p) => n + p.gross, 0n) };
+    const v = oracleCheckPlan(big, o);
+    expect(v.some((m) => /above router maximum/.test(m))).toBe(true);
+    expect(v.some((m) => /fee delta/.test(m) || /outside \[/.test(m))).toBe(true);
+  });
+
   it('oracle constants agree with chain-adapters (independence sanity)', () => {
     expect(MAX_ROUTER_GROSS).toBe(ORACLE_MAX_GROSS);
     expect(ALLOWED_CHAIN_IDS).toEqual([...CHAINS]);
@@ -334,7 +344,10 @@ describe('financial fuzz: arithmetic', () => {
       const rate: Record<string, number> = {};
       for (const [k, n] of [...refusals.entries()].sort()) rate[k] = n;
       report['planSplitOutcomes'] = rate;
-      report['planSplitI3TopOfRangeRefusals'] = i3Count;
+      // #912 clamps slack to MAX_ROUTER_GROSS - G, so the old I3 refusal is unreachable: no escape exists any more.
+      report['planSplitI3TopOfRangeRefusals'] = refusals.get('split/INVALID_INPUT') ?? 0;
+      expect(refusals.get('split/INVALID_INPUT') ?? 0).toBe(0);
+      expect(refusals.get('denom/INVALID_INPUT') ?? 0).toBe(0);
       const ok = (m: string): number => refusals.get(`${m}/ok`) ?? 0;
       // Non-vacuity: both modes produced plans, and the predictable refusals actually occurred.
       expect(ok('split')).toBeGreaterThan(N_ARITH / 10);
@@ -603,6 +616,18 @@ const KNOWN_UNTYPED: ReadonlySet<string> = new Set<string>();
 /** Minimal deterministic input per KNOWN_UNTYPED entry (empty while the list is empty). */
 const KNOWN_UNTYPED_REPROS: Record<string, () => unknown> = {};
 
+const revokedProxy = (target: object): object => {
+  const r = Proxy.revocable(target, {});
+  r.revoke();
+  return r.proxy;
+};
+const throwingGet = (target: object): object =>
+  new Proxy(target, {
+    get(): never {
+      throw new Error('proxy get trap');
+    },
+  });
+
 const junkConstants: readonly unknown[] = [
   undefined,
   null,
@@ -663,9 +688,50 @@ const junkConstants: readonly unknown[] = [
   (): number => 1,
   Object.create(null) as object,
   Object.freeze({ getRandomValues: (): never => { throw new Error('no entropy'); } }),
+  // Proxies: a revoked proxy throws on every operation (including Array.isArray); a throwing get trap
+  // throws on every property read. Both for object and array targets.
 ];
+// fast-check calls hasCloneMethod on every generated value, which throws on a revoked proxy. The generator
+// therefore emits a plain sentinel and the property body swaps it for a fresh proxy before each call.
+class ProxySentinel {
+  constructor(readonly kind: 'revoked-object' | 'revoked-array' | 'throwing-get-object' | 'throwing-get-array') {}
+  make(): object {
+    switch (this.kind) {
+      case 'revoked-object': return revokedProxy({});
+      case 'revoked-array': return revokedProxy([]);
+      case 'throwing-get-object': return throwingGet({});
+      default: return throwingGet([]);
+    }
+  }
+}
+const proxyJunk: fc.Arbitrary<unknown> = fc
+  .constantFrom('revoked-object', 'revoked-array', 'throwing-get-object', 'throwing-get-array' as const)
+  .map((k) => new ProxySentinel(k));
+const hasSentinel = (v: unknown, depth = 0): boolean => {
+  if (v instanceof ProxySentinel) return true;
+  if (depth > 6 || v === null || typeof v !== 'object') return false;
+  const proto = Object.getPrototypeOf(v) as unknown;
+  if (Array.isArray(v)) return v.some((x) => hasSentinel(x, depth + 1));
+  if (proto === Object.prototype || proto === null) return Object.values(v).some((x) => hasSentinel(x, depth + 1));
+  return false;
+};
+/** Replaces sentinels (also inside arrays and plain objects) with fresh proxies; other values pass through. */
+let proxyArgsMaterialized = 0;
+const materialize = (v: unknown, depth = 0): unknown => {
+  if (v instanceof ProxySentinel) {
+    proxyArgsMaterialized += 1;
+    return v.make();
+  }
+  if (!hasSentinel(v, depth)) return v;
+  if (Array.isArray(v)) return v.map((x) => materialize(x, depth + 1));
+  const proto = Object.getPrototypeOf(v) as object | null;
+  const out = Object.create(proto) as Record<string, unknown>;
+  for (const [k, x] of Object.entries(v as Record<string, unknown>)) out[k] = materialize(x, depth + 1);
+  return out;
+};
 const junk: fc.Arbitrary<unknown> = fc.oneof(
   { weight: 6, arbitrary: fc.constantFrom(...junkConstants) },
+  { weight: 1, arbitrary: proxyJunk },
   { weight: 2, arbitrary: fc.anything() },
   { weight: 1, arbitrary: fc.bigInt({ min: -(1n << 300n), max: 1n << 300n }) },
   { weight: 1, arbitrary: fc.double({ noNaN: false }) },
@@ -952,7 +1018,7 @@ describe('financial fuzz: malformed and boundary input', () => {
       const show = (a: readonly unknown[]): string => JSON.stringify(a, (_k, v: unknown) => (typeof v === 'bigint' ? `${v}n` : typeof v === 'symbol' || typeof v === 'function' ? String(v) : v === undefined ? '__undefined' : v instanceof Set ? [...v] : v)).slice(0, 400);
       campaign('malformed', 0xa11c_e009, N_MALFORMED, callArb, ({ name, args }) => {
         const t = byName.get(name) as Target;
-        const o = classify(t.fn, args);
+        const o = classify(t.fn, args.map((a) => materialize(a)));
         const s = stats.get(t.name) ?? { calls: 0, ok: 0, typed: 0, raw: 0, maxMs: 0 };
         s.calls += 1;
         s.maxMs = Math.max(s.maxMs, o.ms);
@@ -975,10 +1041,14 @@ describe('financial fuzz: malformed and boundary input', () => {
       });
       // Only a TypeError from a function on the allow-list is tolerated; anything else is reported with its input.
       report['malformedFirstRawInput'] = Object.fromEntries(rawFirst);
-      expect([...unexpectedRaw.entries()]).toEqual([]);
+      report['malformedProxyArgsMaterialized'] = proxyArgsMaterialized;
+      expect(proxyArgsMaterialized).toBeGreaterThan(0);
       const summary: Record<string, string> = {};
       for (const [name, s] of [...stats.entries()].sort()) summary[name] = `calls=${s.calls} ok=${s.ok} typed=${s.typed} rawTypeError=${s.raw} maxMs=${s.maxMs.toFixed(1)}`;
       report['malformedPerFunction'] = summary;
+      report['malformedRawErrors'] = Object.fromEntries(unexpectedRaw);
+      // Asserted after the summary is recorded so a failing run still writes its per-function table.
+      expect([...unexpectedRaw.entries()]).toEqual([]);
       // Non-vacuity: every function saw both valid results and refusals (junk and valid mixed per position).
       for (const t of targets) {
         const s = stats.get(t.name);

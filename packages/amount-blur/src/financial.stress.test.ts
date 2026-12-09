@@ -126,9 +126,12 @@ describe('maximum supported input sizes', () => {
     expect(m.ms).toBeLessThan(2000 * S); // ~10x measured on the recording machine
     // A minPartBase above gross/2 cannot be split: typed refusal, not a crash.
     expect(codeOf(() => planSplit(base({ decimals: 36, invoiceNet: ORACLE_MAX_NET - (1n << 20n), minPartBase: ORACLE_MAX_GROSS / 2n, roundMaxBps: 0 })))).toBe('PART_BELOW_FLOOR');
-    // Rounding that would push the total above the router maximum is refused with a typed error.
-    const over = codeOf(() => planSplit(base({ decimals: 36, invoiceNet: ORACLE_MAX_NET - (1n << 20n), minPartBase: 10n ** 30n, roundMaxBps: 100 })));
-    expect(over === undefined || over === 'INVALID_INPUT').toBe(true);
+    // Post-#912: rounding slack is clamped to MAX_ROUTER_GROSS - G, so a net near the router maximum with
+    // 100 bps authorised rounding still yields a plan that stays within the maximum and passes the oracle.
+    const nearMax = base({ decimals: 36, invoiceNet: ORACLE_MAX_NET - (1n << 20n), minPartBase: 10n ** 30n, roundMaxBps: 100 });
+    const nearPlan = planSplit(nearMax);
+    expect(nearPlan.grossTotal <= ORACLE_MAX_GROSS).toBe(true);
+    expect(oracleCheckPlan(nearPlan, nearMax)).toEqual([]);
   });
 
   it('denom mode with up to 64 greedy parts: bounded, valid or typed CAP_EXCEEDED', () => {

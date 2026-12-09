@@ -320,25 +320,40 @@ describe('stale previews', () => {
 });
 
 describe('partial completion is reported honestly', () => {
-  it('seller net received is below invoiceNet until every part is paid (status unresolved)', () => {
-    for (const seed of SEEDS) {
-      const { plan, opts } = planFor(seed);
-      const k = plan.parts.length;
-      for (let j = 0; j <= k; j += 1) {
-        const paid = new Set(Array.from({ length: j }, (_, i) => i));
-        const received = sumNet(plan, paid);
-        const status = received < opts.invoiceNet ? 'unresolved' : 'settled';
-        if (j < k) {
-          // Every part is at least 400 gross so contributes net >= 399 > 0; a missing part always leaves a gap
-          // unless the overpay covers it, which the invariants bound by slack + k.
+  it('a strict subset is unresolved exactly when the missing net exceeds overpayNet; all parts paid is settled', () => {
+    let unresolvedCount = 0;
+    let earlySettledCount = 0;
+    const variants: Partial<PlanOptions>[] = [{}, { roundMaxBps: 500 }, { invoiceNet: 999_999n, roundMaxBps: 500 }];
+    for (const v of variants) {
+      for (const seed of SEEDS) {
+        const { plan, opts } = planFor(seed, v);
+        const k = plan.parts.length;
+        // Every subset of parts (k <= 8 so at most 256), not only prefixes.
+        for (let mask = 0; mask < 1 << k; mask += 1) {
+          const paid = new Set<number>();
+          for (let i = 0; i < k; i += 1) if ((mask >> i) & 1) paid.add(i);
+          const received = sumNet(plan, paid);
+          const status = received < opts.invoiceNet ? 'unresolved' : 'settled';
+          if (paid.size === k) {
+            expect(status).toBe('settled');
+            expect(received).toBe(plan.netTotal);
+            continue;
+          }
           const missing = sumNet(plan, remainingAfter(plan, paid).unpaidIndexes);
-          if (missing > plan.overpayNet) expect(status).toBe('unresolved');
-        } else {
-          expect(status).toBe('settled');
-          expect(received).toBe(plan.netTotal);
+          if (missing > plan.overpayNet) {
+            expect(status).toBe('unresolved');
+            unresolvedCount += 1;
+          } else {
+            // A strict subset settles early when the overpay covers the missing net.
+            expect(status).toBe('settled');
+            expect(received >= opts.invoiceNet).toBe(true);
+            earlySettledCount += 1;
+          }
         }
       }
     }
+    expect(unresolvedCount).toBeGreaterThan(0);
+    expect(earlySettledCount).toBeGreaterThan(0);
   });
 
   it('overpay exists only when all parts are paid: partial totals are strictly below netTotal', () => {
