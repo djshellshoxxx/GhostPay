@@ -5908,3 +5908,9 @@ capacity-filler hunk of `apps/web/src/lib/reconciliationVault.invoices.test.ts` 
 Acceptance: test-first regressions for idempotent archive without rewrite, single archived receipt per payment,
 signature re-verification of imported receipts, conflict-safe import merge; deterministic fuzz and stress tests; ux-vault
 and dependent web/CLI reconciliation tests, typecheck and lint on the exact head. Draft PR only; no merge, deploy or lease.
+
+## QR byte-capacity positive boundary controls (A1) — 2026-12-09
+
+Worker: Claude Code implementation specialist (GP-MINOR-FEATURE-COMPLETION group A, item A1). Branch: `minor/a1-qr-capacity-boundaries-20261209`. Base: `1366f40c47fc4d61b10b6eb48916d1d34b628e5f` (main).
+Owned paths: `apps/web/src/lib/qr.test.ts`, `packages/qr-exchange/src/generate.test.ts`, `docs/handoffs/GP-MINOR-FEATURE-COMPLETION/A/A1-qr-capacity-boundaries.md`, this claim. Test-only: `apps/web/src/lib/qr.ts` and `packages/qr-exchange/src/generate.ts` are not touched. Not touched: `packages/ux-links`, `packages/merchant-hooks`, settings-exchange (#906), stopped products.
+Acceptance: `makeQr` accepts exactly 2953 bytes (ASCII and UTF-8 multibyte) and scans back to the same text, refuses 2954; `qrMatrix` accepts exactly 2953 (L) and 2331 (M) and scans back, refuses 2954 (L) and 2332 (M); deterministic sweep n in [2900,2960] at both levels expects accept iff n <= documented cap; lowering either cap by one fails the new tests (existing tests alone do not); no coverage-threshold change; vitest, typecheck, lint, secret scan clean. Draft only; no PR.
