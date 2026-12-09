@@ -45,7 +45,7 @@ async function open(page: Page): Promise<void> {
 
 async function run(page: Page, name: string, params?: Record<string, unknown>): Promise<ScenarioResult> {
   return page.evaluate(
-    ([n, p]) => (window as unknown as { __run: (n: string, p?: unknown) => Promise<ScenarioResult> }).__run(n as string, p),
+    ([n, p]) => (window as unknown as { __run: (n: string, p?: unknown) => Promise<ScenarioResult> }).__run(n, p),
     [name, params] as const,
   );
 }
@@ -81,10 +81,7 @@ test('SecretBox in a native engine: console output never carries the secret (con
   const control = messages.filter((m) => m.text().startsWith('CONTROL'));
   expect(control, 'positive control message arrived').toHaveLength(1);
   // The control logs the synthetic secret as hex; the detector (hex needle) must see it in that message only.
-  const hexNeedle = await page.evaluate(async () => {
-    const H = await import('/harness.mjs');
-    return H.hex(H.SECRET);
-  });
+  const hexNeedle = await page.evaluate(() => (window as unknown as { __secretHex: string }).__secretHex);
   expect(control[0]?.text()).toContain(hexNeedle);
   const withoutControl = rendered.filter((t) => !t.includes('CONTROL') && !t.includes(hexNeedle)).join('\n');
   expect(withoutControl).not.toContain(hexNeedle);
@@ -98,7 +95,7 @@ test('SecretBox native browser stress campaign (bounded, seeded)', async ({ page
   assertAllOk('stress', r);
 });
 
-test.afterAll(async ({ browser }, testInfo) => {
+test.afterAll(({ browser }, testInfo) => {
   const dir = process.env['SECRETBOX_BROWSER_EVIDENCE_DIR'];
   if (dir === undefined) return;
   mkdirSync(dir, { recursive: true });

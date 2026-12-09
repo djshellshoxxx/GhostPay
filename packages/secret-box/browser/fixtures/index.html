@@ -7,6 +7,7 @@
   import * as H from '/harness.mjs';
   import { SCENARIOS } from '/scenarios.mjs';
   window.__unhandled = [];
+  window.__secretHex = H.hex(H.SECRET);
   window.addEventListener('unhandledrejection', (e) => window.__unhandled.push(String(e.reason && (e.reason.code || e.reason.name))));
   window.__run = (name, params) => SCENARIOS[name]({ SB, H, params });
   window.__names = Object.keys(SCENARIOS);

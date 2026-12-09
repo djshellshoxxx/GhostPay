@@ -1,13 +1,13 @@
 # GP-SECRETBOX-BROWSER native browser qualification of `@ghostpay/secret-box` — 2026-12-09
 
 Worker: Antigravity (mission `GP-SECRETBOX-BROWSER`). Branch `test/gp-secretbox-browser`; base `1366f40c47fc4d61b10b6eb48916d1d34b628e5f`.
-Owned paths (all new unless stated): `packages/secret-box/browser/**`, `packages/secret-box/playwright.config.ts`,
+Owned paths (all new unless stated): `packages/secret-box/browser/**`, `packages/secret-box/playwright.config.ts`, `packages/secret-box/scripts/**`, `packages/secret-box/.gitignore`, `packages/secret-box/tsconfig.json` (include list only),
 `packages/secret-box/src/**/*.browser-support.ts` and `src/*.fuzz.test.ts`/`src/*.stress.test.ts` (new files only),
 `packages/secret-box/DEVIATIONS.md` (item 6 only, only after real passes), `packages/secret-box/README.md` (test-script line only),
 `packages/secret-box/package.json` (scripts and one pinned devDependency `@playwright/test` at the version `apps/web` already pins; no version change),
 `docs/handoffs/GP-SECRETBOX-BROWSER/**`, this entry.
 Overlap check: open PR #914 edits `packages/secret-box/src/{secretBox.ts,scope.ts}` and adds `src/c03.secretBox.test.ts`; those files are NOT touched here
-unless a defect is reproduced and ownership re-verified. No other open PR references SecretBox or a package-local Playwright run for it.
+(PR #914 explicitly owns them and is MERGE_READY): confirmed defects in those files are reported, not repaired here. No other open PR references SecretBox or a package-local Playwright run for it.
 Out of scope: application session handling, vault, backup/recovery, core-crypto, FHE/ZK, `apps/web` Playwright config, workflows, dependency versions.
 Acceptance: DEVIATIONS item 6 closed only with passing native Chromium, Firefox and WebKit runs (unavailable engines never count as passes);
 positive controls prove the harness detects an exposed synthetic secret; seeded fuzz/stress counts recorded; mutation controls reverted, never committed;

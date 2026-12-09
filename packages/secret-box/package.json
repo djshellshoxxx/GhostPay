@@ -20,7 +20,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run --coverage",
     "test:browser": "npm run build && playwright test -c playwright.config.ts",
-    "lint": "eslint --config ../../eslint.config.js src"
+    "lint": "eslint --config ../../eslint.config.js src browser playwright.config.ts"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
