@@ -219,7 +219,6 @@ const word = (n: number): string => `0x${n.toString(16).padStart(64, '0')}`;
 type View = 'payer' | 'seller';
 const BASE: Label = 'seller-pays-1e6';
 const judge = (c: Case, view: View, ev: unknown): Promise<SettlementVerdict> => (view === 'payer' ? c.payer(ev) : c.seller(ev));
-const SEEN = new Set<SettlementReason>();
 interface Spec {
   readonly name: string;
   readonly mutate: Mutation;
@@ -248,7 +247,6 @@ function run(specs: readonly Spec[]): void {
         expect(v.state).toBe(want === 'delivered' ? 'verified' : want === 'reverted' ? 'reverted' : 'unknown');
         if (spec.checks !== undefined) expect(v.checks).toMatchObject(spec.checks);
         if (spec.payerChecks !== undefined && view === 'payer') expect(v.checks).toMatchObject(spec.payerChecks);
-        SEEN.add(v.reason);
         expectNoLeak(v);
       });
     }
@@ -433,6 +431,41 @@ describe('announcement and handle bindings (V-RCPT)', () => {
   ]);
 });
 
+describe('V-SYM / V-RCPT rules that need a decisive control (R2-TQ-1)', () => {
+  const setMarker = (h: string, m: string): string => `${h.slice(0, 44)}${m}${h.slice(46)}`;
+  const swapAll = (ev: Ev, from: string, to: string): void => {
+    ev.receipt!.logs = JSON.parse(JSON.stringify(logs(ev)).split(from.slice(2)).join(to.slice(2))) as MLog[];
+  };
+  run([
+    // kills: dropping the `caller == token` filter on FheIfThenElse
+    { name: 'IfThenElse producing t emitted for the router, not the token', mutate: (ev, c) => edit(ev, one(ev, 'FheIfThenElse', { result: c.t }), (a) => (a['caller'] = c.pins.router)), reason: 'ambiguous-logs', checks: { symbolic: 'failed' } },
+    { name: 'IfThenElse producing h emitted for the router, not the token', mutate: (ev, c) => edit(ev, one(ev, 'FheIfThenElse', { result: c.h }), (a) => (a['caller'] = c.pins.router)), reason: 'ambiguous-logs', checks: { symbolic: 'failed' } },
+    // kills: dropping `isStructural(a, chainId, '00')` (the payer view is also bound by the statement handle, so seller only)
+    { name: 'VerifyInput handle whose index byte is not 00 (consistent rewrite)', mutate: (ev, c) => swapAll(ev, c.p.amountHandle, setMarker(c.p.amountHandle, '07')), reason: { seller: 'binding-mismatch' }, checks: { symbolic: 'failed' } },
+    // kills: dropping `isStructural(n, chainId, 'ff')`
+    {
+      name: 'FheSub result n whose marker is not ff (consistent rewrite)',
+      mutate: (ev, c) => {
+        const n = one(ev, 'FheSub', { caller: c.pins.router }).args['result'] as string;
+        swapAll(ev, n, setMarker(n, '01'));
+      },
+      reason: 'binding-mismatch',
+      checks: { symbolic: 'failed' },
+    },
+  ]);
+
+  for (const view of ['payer', 'seller'] as const) {
+    it(`t equals h with an unpinned executor is a receipt binding-mismatch, not the unpinned cap [${view}]`, async () => {
+      const c = buildCase(BASE, { pins: ct1Pins(0, { executor: false }) });
+      const ev = c.evidence(view);
+      edit(ev, one(ev, 'ConfidentialTransfer', { to: c.pins.router }), (a) => (a['amount'] = c.h));
+      const v = await judge(c, view, ev);
+      expect(v).toMatchObject({ state: 'unknown', reason: 'binding-mismatch', retryable: false });
+      expect(v.checks).toMatchObject({ receipt: 'failed', symbolic: 'not-run' });
+    });
+  }
+});
+
 describe('malformed pinned logs are refused, not ignored', () => {
   run([
     { name: 'token transfer with data', mutate: (ev, c) => { at(ev, one(ev, 'ConfidentialTransfer', { from: c.pins.router }).i).data = '0x00'; }, reason: 'ambiguous-logs' },
@@ -471,7 +504,7 @@ describe('transaction and receipt identity', () => {
     { name: 'tx.input too large', mutate: (ev) => void (ev.tx!.input = `0x${'00'.repeat(LIMITS.calldataBytes + 1)}`), reason: 'binding-mismatch' },
     { name: 'receipt.status is 2', mutate: (ev) => void ((ev.receipt as unknown as Record<string, unknown>)['status'] = 2), reason: 'binding-mismatch' },
     { name: 'receipt.blockNumber is negative', mutate: (ev) => void (ev.receipt!.blockNumber = -1), reason: 'binding-mismatch' },
-    { name: 'status 0 is reverted', mutate: (ev) => void (ev.receipt!.status = 0), reason: 'reverted', checks: { receipt: 'failed', announcement: 'not-run', symbolic: 'not-run', finality: 'not-run' }, payerChecks: { calldata: 'not-run' } },
+    { name: 'status 0 is reverted', mutate: (ev) => void (ev.receipt!.status = 0), reason: 'reverted', checks: { receipt: 'failed', announcement: 'not-run', symbolic: 'not-run', finality: 'not-run' }, payerChecks: { calldata: 'ok' } },
     {
       name: 'status 0 beats broken logs and bad finality',
       mutate: (ev) => {
@@ -762,9 +795,38 @@ describe('hostile evidence objects yield verdicts, never throws', () => {
 });
 
 describe('reason coverage', () => {
-  it('every reason of the verdict table was produced by a decisive control above', () => {
-    const all: SettlementReason[] = ['delivered', 'no-receipt', 'confirmations', 'not-decrypted', 'reorged', 'reverted', 'binding-mismatch', 'ambiguous-logs', 'unverified-source', 'zero-delivery', 'underpaid', 'conservation-mismatch'];
-    expect([...SEEN].filter((r) => r !== 'no-receipt').sort()).toEqual(all.filter((r) => r !== 'no-receipt').sort());
+  /** Exhaustive by construction: adding a SettlementReason without a producer below fails to compile. */
+  const PRODUCERS: Record<SettlementReason, readonly [View, (ev: Ev, c: Case) => void]> = {
+    delivered: ['payer', () => undefined],
+    'no-receipt': [
+      'payer',
+      (ev) => {
+        ev.receipt = null;
+        ev.tx = null;
+      },
+    ],
+    confirmations: ['payer', (ev) => void (ev.chain.headNumber = (ev.receipt as NonNullable<Ev['receipt']>).blockNumber)],
+    'not-decrypted': ['payer', (ev) => void (ev.decryptions = [])],
+    reorged: ['payer', (ev) => void (ev.chain.canonicalHashAtReceiptHeight = null)],
+    reverted: ['payer', (ev) => void ((ev.receipt as NonNullable<Ev['receipt']>).status = 0)],
+    'binding-mismatch': ['payer', (ev, c) => void ((ev.tx as NonNullable<Ev['tx']>).to = c.pins.token)],
+    'ambiguous-logs': ['payer', (ev) => drop(ev, one(ev, 'Announcement'))],
+    'unverified-source': ['payer', (ev) => drop(ev, one(ev, 'ConfidentialPayment'))],
+    'zero-delivery': ['payer', (ev, c) => void (decFor(ev, c.t).value = secretOf(0n))],
+    underpaid: ['seller', (ev, c) => void (decFor(ev, c.h).value = secretOf(c.expectedNet - 1n))],
+    'conservation-mismatch': ['payer', (ev, c) => void (decFor(ev, c.t).value = secretOf(valueOf(decFor(ev, c.t).value) + 1n))],
+  };
+
+  it('every reason of the verdict table (no-receipt included) has a producing control that runs in this test alone', async () => {
+    const produced: Partial<Record<SettlementReason, SettlementReason>> = {};
+    for (const [reason, [view, mutate]] of Object.entries(PRODUCERS) as Array<[SettlementReason, readonly [View, (ev: Ev, c: Case) => void]]>) {
+      const c = buildCase(BASE);
+      const ev = c.evidence(view);
+      mutate(ev, c);
+      const v = await judge(c, view, ev);
+      produced[reason] = v.reason;
+    }
+    expect(produced).toEqual(Object.fromEntries(Object.keys(PRODUCERS).map((r) => [r, r])));
   });
 
   it('other fixtures keep working under the same mutation (second-payer and other-router-token)', async () => {

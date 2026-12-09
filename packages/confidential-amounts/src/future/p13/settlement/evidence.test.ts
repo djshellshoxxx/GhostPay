@@ -266,6 +266,26 @@ describe('pin-dependent paths', () => {
     expect(fresh.state).toBe('verified');
   });
 
+  it('pin-stale also makes the retryable outcomes final (spec 5.3): retrying cannot refresh a stale pin', async () => {
+    const c = buildCase('seller-pays-1e6');
+    // too few confirmations: retryable `confirmations` with a fresh pin
+    const few = c.evidence('payer');
+    few.chain.headNumber = few.receipt!.blockNumber + 1;
+    const v1 = await c.payer(few, { minPinBlock: 1 });
+    expect(v1.checks.inputProof).toBe('pin-stale');
+    expect(v1).toMatchObject({ state: 'unknown', reason: 'unverified-source', retryable: false });
+    // no decryptions: retryable `not-decrypted` with a fresh pin
+    const none = c.evidence('payer');
+    none.decryptions = [];
+    const v2 = await c.payer(none, { minPinBlock: 1 });
+    expect(v2.checks.inputProof).toBe('pin-stale');
+    expect(v2).toMatchObject({ state: 'unknown', reason: 'unverified-source', retryable: false });
+    // control: the same evidence with a fresh enough pin stays retryable
+    const ctl = c.evidence('payer');
+    ctl.chain.headNumber = ctl.receipt!.blockNumber + 1;
+    expect(await c.payer(ctl, { minPinBlock: 0 })).toMatchObject({ state: 'unknown', reason: 'confirmations', retryable: true });
+  });
+
   it('a pinned signer set that does not contain the coprocessor signer fails V-IP', async () => {
     const pins = ct1Pins(0);
     const bad: SettlementPinsV1 = { ...pins, inputVerification: { ...pins.inputVerification!, signers: [`0x${'11'.repeat(20)}`] } };
@@ -319,13 +339,8 @@ describe('verdict shape', () => {
     expect(JSON.stringify({ tx: ev.tx, receipt: ev.receipt, chain: ev.chain })).toBe(before);
   });
 
-  it('snapshots the proof bytes: a later mutation of the caller buffer cannot change the verdict', async () => {
-    const c = buildCase('seller-pays-1e6');
-    const ev = c.evidence('payer');
-    const promise = c.payer(ev);
-    ev.proofBytes![0] = 0xff;
-    expect((await promise).state).toBe('verified');
-  });
+  // The proof-bytes snapshot is pinned in evidence.review-fixes.test.ts (R2-TQ-5): every read of the proof happens before
+  // the first await, so a mutation after the call returns cannot be observed and a test written that way cannot fail.
 });
 
 describe('local inputs are checked and throw (evidence never does)', () => {

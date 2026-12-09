@@ -20,9 +20,11 @@ import { CT_SELECTOR, FEE_DIVISOR, ROUTER_ABI, TOKEN_ABI } from '../../../abi.js
 import { verifyPaymentProvenance, type PaymentLog } from '../../../payment.js';
 import { digestOf, type Digest } from '../asset.js';
 import { check } from '../errors.js';
-import { SecretAmount } from '../secret.js';
+import type { SecretAmount } from '../secret.js';
 import { dataArray, intIn, matchString } from '../strict.js';
+import { evidenceKeyDigest } from './evidence-key.js';
 import { ownRecord } from './own-record.js';
+import { isLiveSecret, isSecretInstance, revealSecret } from './secret-read.js';
 import { splitTransferred } from './fee-terms.js';
 import {
   LIMITS,
@@ -56,6 +58,27 @@ type CheckKey = keyof SettlementVerdict['checks'];
 type View = SettlementVerdict['view'];
 
 const RETRYABLE: ReadonlySet<SettlementReason> = new Set<SettlementReason>(['no-receipt', 'confirmations', 'not-decrypted', 'reorged']);
+
+/** Every verdict reason (exhaustive by construction); `finish` refuses anything else. */
+const ALL_REASONS: ReadonlySet<SettlementReason> = new Set(
+  Object.keys({
+    delivered: 0,
+    'no-receipt': 0,
+    confirmations: 0,
+    'not-decrypted': 0,
+    reorged: 0,
+    reverted: 0,
+    'binding-mismatch': 0,
+    'ambiguous-logs': 0,
+    'unverified-source': 0,
+    'zero-delivery': 0,
+    underpaid: 0,
+    'conservation-mismatch': 0,
+  } satisfies Record<SettlementReason, 0>) as SettlementReason[],
+);
+/** The only reasons the value judgement may return, per view (the payer judge sees gross and `t`; the seller only `h`). */
+const PAYER_JUDGE: ReadonlySet<SettlementReason> = new Set<SettlementReason>(['delivered', 'zero-delivery', 'conservation-mismatch']);
+const SELLER_JUDGE: ReadonlySet<SettlementReason> = new Set<SettlementReason>(['delivered', 'zero-delivery', 'underpaid']);
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Event tables (pinned address -> known events). Only these topic0 values are decoded strictly; others are ignored.
@@ -142,6 +165,8 @@ interface DecryptionSnap {
   readonly handle: string;
   readonly contractAddress: string;
   readonly value: SecretAmount;
+  /** Liveness when the evidence was snapshotted (a value already disposed then is hostile evidence, not a local race). */
+  readonly live: boolean;
 }
 
 /** Strict own-key record read (own-record.ts: inherited keys never satisfy or supply a field). */
@@ -215,8 +240,9 @@ function snapDecryptions(value: unknown): readonly DecryptionSnap[] {
     const d = rec(entry, ['handle', 'contractAddress', 'value', 'source'], []);
     check(d['source'] === 'user-decrypt', BAD, 'unexpected decryption source');
     const amount = d['value'];
-    check(amount instanceof SecretAmount, BAD, 'decryption value must be a SecretAmount');
-    return { handle: lowerWord(d['handle']), contractAddress: lowerAddress(d['contractAddress']), value: amount };
+    // Brand-checked: a prototype-only fake, a Proxy or a subclass override is never asked to reveal anything (R1-SEC-01).
+    check(isSecretInstance(amount), BAD, 'decryption value must be a SecretAmount');
+    return { handle: lowerWord(d['handle']), contractAddress: lowerAddress(d['contractAddress']), value: amount, live: isLiveSecret(amount) };
   });
 }
 
@@ -325,7 +351,14 @@ interface Subject {
   readonly minPinBlock: number | undefined;
   /** Value judgement; called with plaintext only inside reveal callbacks of the decrypted amounts. */
   readonly judge: (t: SecretAmount | null, h: SecretAmount) => SettlementReason;
+  /** The reasons `judge` may legitimately return; anything else is refused. */
+  readonly judgeReasons: ReadonlySet<SettlementReason>;
+  /** The caller's own secrets the judgement reads (payer: gross); they must still be live after the only await. */
+  readonly localSecrets: readonly SecretAmount[];
 }
+
+/** Internal control flow only: a caller-owned secret was disposed while the evaluation was in flight. */
+class LocalDisposed extends Error {}
 
 function isStructural(handle: string, chainId: number, marker: '00' | 'ff'): boolean {
   return (
@@ -348,8 +381,13 @@ async function evaluate(s: Subject, raw: unknown): Promise<SettlementVerdict> {
   };
   let evidenceKey: Digest | null = null;
 
-  const finish = (reason: SettlementReason): SettlementVerdict => {
+  const finish = (reason: SettlementReason, allowed: ReadonlySet<SettlementReason> = ALL_REASONS): SettlementVerdict => {
     let r = reason;
+    if (!allowed.has(r)) {
+      // A reason outside the enum (or outside what the value judgement may return) is never surfaced.
+      checks.decryption = 'failed';
+      r = 'binding-mismatch';
+    }
     if ((checks.symbolic === 'unpinned' || checks.inputProof === 'pin-stale') && RETRYABLE.has(r)) r = 'unverified-source';
     const required =
       checks.receipt === 'ok' &&
@@ -387,7 +425,7 @@ async function evaluate(s: Subject, raw: unknown): Promise<SettlementVerdict> {
     if (ev.receiptIsNull) return finish('no-receipt');
     need(ev.receipt.ok, 'binding-mismatch', 'receipt');
     const receipt = (ev.receipt as { v: ReceiptSnap }).v;
-    evidenceKey = digestOf({ chainId: pins.chainId, txHash: receipt.transactionHash });
+    evidenceKey = evidenceKeyDigest(pins.chainId, receipt.transactionHash);
 
     // 2. identity
     need(ev.tx.ok, 'binding-mismatch', 'receipt');
@@ -404,10 +442,8 @@ async function evaluate(s: Subject, raw: unknown): Promise<SettlementVerdict> {
       'receipt',
     );
 
-    // 3. status
-    if (receipt.status === 0) return halt('reverted', 'receipt');
-
-    // 4. calldata (payer only)
+    // 3. calldata (payer only). It runs before the status branch: `reverted` is only ever the authorized call reverting,
+    // so any other status-0 payer->router transaction (other calldata, other proof, no proof) is a binding-mismatch.
     if (s.statement !== null) {
       try {
         checkCalldataBinding(s.statement, tx.raw, (ev.proof as { v: Uint8Array }).v);
@@ -416,6 +452,9 @@ async function evaluate(s: Subject, raw: unknown): Promise<SettlementVerdict> {
       }
       checks.calldata = 'ok';
     }
+
+    // 4. status
+    if (receipt.status === 0) return halt('reverted', 'receipt');
 
     // 5. log integrity and strict decoding of pinned, known logs
     need(ev.logs.ok, 'ambiguous-logs', 'receipt');
@@ -503,6 +542,10 @@ async function evaluate(s: Subject, raw: unknown): Promise<SettlementVerdict> {
       } catch {
         att = 'failed';
       }
+      // The only await: a secret the caller disposed meanwhile is a local error, never a verdict on the evidence.
+      if (!s.localSecrets.every((x) => isLiveSecret(x)) || (ev.decryptions.ok && ev.decryptions.v.some((d) => d.live && !isLiveSecret(d.value)))) {
+        throw new LocalDisposed();
+      }
       checks.inputProof = att;
       need(att !== 'failed', 'binding-mismatch');
     }
@@ -537,8 +580,9 @@ async function evaluate(s: Subject, raw: unknown): Promise<SettlementVerdict> {
     } catch {
       return halt('binding-mismatch', 'decryption');
     }
-    return finish(verdict);
+    return finish(verdict, s.judgeReasons);
   } catch (e) {
+    check(!(e instanceof LocalDisposed), 'P13_SECRET_DISPOSED', 'secret amount was disposed');
     return finish(e instanceof Halt ? e.reason : 'binding-mismatch');
   }
 }
@@ -601,7 +645,9 @@ function decodeOpts(opts: unknown): number | undefined {
  * Judges the evidence of one payment from the payer's view. The payer is the transaction sender named by the locked
  * statement; amounts come from the locked amounts (opened and checked against their commitments first).
  * @throws {P13Error} `P13_MANIFEST_MISMATCH` when the statement and the pins disagree; `P13_RECORD_CONFLICT` when the
- * authorized amounts do not match their commitments; `P13_RECORD_INVALID` for a malformed statement, amounts or options.
+ * authorized amounts do not match their commitments; `P13_RECORD_INVALID` for a malformed statement, amounts or options;
+ * `P13_SECRET_DISPOSED` when the gross amount is disposed at entry, or when the gross or a decryption value that was live
+ * at entry is disposed while the call is in flight (a local error, never a verdict on the evidence).
  * Evidence never throws: it yields a verdict (spec 5.5).
  */
 export async function verifyPayerEvidence(
@@ -636,16 +682,29 @@ export async function verifyPayerEvidence(
       viewTag: st.viewTag,
       statement: st,
       minPinBlock,
+      // Brand-checked intrinsic reads only: no caller-supplied `reveal` runs (R1-SEC-01).
       judge: (t, h) =>
-        gross.reveal((g) =>
-          (t as SecretAmount).reveal((tv) =>
-            h.reveal((hv) => {
-              if (tv === 0n) return 'zero-delivery';
-              if (tv !== g || hv !== splitTransferred(tv, st.feeTerms).net) return 'conservation-mismatch';
-              return 'delivered';
-            }),
-          ),
+        revealSecret(
+          gross,
+          (g) =>
+            revealSecret(
+              t,
+              (tv) =>
+                revealSecret(
+                  h,
+                  (hv): SettlementReason => {
+                    if (tv === 0n) return 'zero-delivery';
+                    if (tv !== g || hv !== splitTransferred(tv, st.feeTerms).net) return 'conservation-mismatch';
+                    return 'delivered';
+                  },
+                  BAD,
+                ),
+              BAD,
+            ),
+          BAD,
         ),
+      judgeReasons: PAYER_JUDGE,
+      localSecrets: [gross],
     },
     evidence,
   );
@@ -674,8 +733,8 @@ export async function verifySellerEvidence(
     MISMATCH,
     'expectation does not match the pins',
   );
-  check(expectedNet instanceof SecretAmount, BAD, 'expected net must be a SecretAmount');
-  check(!expectedNet.disposed, 'P13_SECRET_DISPOSED', 'secret amount was disposed');
+  check(isSecretInstance(expectedNet), BAD, 'expected net must be a SecretAmount');
+  check(isLiveSecret(expectedNet), 'P13_SECRET_DISPOSED', 'secret amount was disposed');
   return evaluate(
     {
       view: 'seller',
@@ -687,12 +746,21 @@ export async function verifySellerEvidence(
       statement: null,
       minPinBlock: undefined,
       judge: (_t, h) =>
-        expectedNet.reveal((e) =>
-          h.reveal((hv) => {
-            if (hv === 0n) return 'zero-delivery';
-            return hv < e ? 'underpaid' : 'delivered';
-          }),
+        revealSecret(
+          expectedNet,
+          (e) =>
+            revealSecret(
+              h,
+              (hv): SettlementReason => {
+                if (hv === 0n) return 'zero-delivery';
+                return hv < e ? 'underpaid' : 'delivered';
+              },
+              BAD,
+            ),
+          BAD,
         ),
+      judgeReasons: SELLER_JUDGE,
+      localSecrets: [],
     },
     evidence,
   );
