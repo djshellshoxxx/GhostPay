@@ -62,14 +62,14 @@ R1 verdict: dormancy holds; not qualified for mounting.
 
 | ID | Sev | Subject | Status |
 |---|---|---|---|
-| R4-01 | low | C3 oracle never required expected-success ops to succeed (refuse-all mutant passed) | fix in progress (fuzz oracle hardening + rerun) |
-| R4-02 | nit | C2 forged-valid rejections and C5 fault-free races not failed | fix in progress |
+| R4-01 | low | C3 oracle never required expected-success ops to succeed (refuse-all mutant passed) | fixed: I2-liveness in C3; refuse-all mutant now fails (6 counterexamples; lead re-ran it independently); full rerun 0 C3 failures |
+| R4-02 | nit | C2 forged-valid rejections and C5 fault-free races not failed | fixed: C2 I2-liveness, C5 I1/I7/I8-liveness; reject-valid and refuses-both mutants fail |
 | R4-03 | low | dormancy guard scope, literal forms, wide exemption, dist check skipped in CI | fixed `cf50e315a` (+ `051e87676`); CI bundle check in the e2e job pending |
 | R4-04 + U2 recheck | nit | vacuous/indirect assertions in the vault import tests | fixed `2c5017273` (41/41 main and #873) |
 | R4-05 | low | e2e concurrency poll always true; fixed sleep | pending (after U5 recheck) |
 | R4-06 | low | ACTIVE_WORK claim not amended; conflict with main | claim fixed `eaaa3fe6d`; merge with main pending |
 | R4-07 | nit | stale statuses in matrix/ledger; C5 SHA provenance | ledger fixed here; matrix M5 block added; C5 SHA in rerun |
-| R4-08 | nit | C4/C5 count labelling | fix in progress |
+| R4-08 | nit | C4/C5 count labelling | fixed: distinct-case counting (C4 20,039; main total 129,557), no-op mutations counted separately, envelope hex mutators effective |
 | R4-09 + U4 recheck | nit | stress runner always exits 0; unexpected errors not violations; per-key outcome counting; F-M7-1 missing | fixed (engine/run.mjs; m7/SUMMARY corrections); F-M7-1 = P12F-025 (widened: getters on read fields and getPrototypeOf also reject) |
 
 ## Named prior issues (M0)

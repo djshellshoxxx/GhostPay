@@ -1,5 +1,89 @@
 # M6 seeded fuzz campaigns (unit U3)
 
+## M5 oracle hardening rerun (2026-12-09)
+
+Why: two independent reviews (R4-01, R4-02, R4-08, U3 notes) showed the harnesses could not fail on liveness and counted loosely: a ux-vault dist
+whose `archiveReceipt` always throws passed C3 with 0 failures. This section changes the oracles and counting, proves each new check can fail
+on a mutant, and re-runs every campaign at the recorded seeds and run counts. The "Main run" and "Second-seed smoke" sections below are kept
+unchanged as history; their numbers are superseded by this section. Main tree HEAD is recorded per result file (`main_tree_head_sha`); it differs
+between files because the lead committed work-in-progress checkpoints while the campaigns ran, and no tree under test (`packages/*/dist`, `.p12f-wt/*`) changed.
+
+### What changed (scripts/p12-final only; no package source, dist or test config was edited)
+
+- R4-01 C3: a failed archive/remove/activate that the model expects to succeed is now an `I2-liveness` failure. Legitimate failures are only: locked handle, stale/foreign/used preview, invalid receipt, `conflict4` (4 consecutive CAS conflicts exhaust the 4-attempt retry), `throw-before`, `session-lock`, and the acknowledged-uncertain `throw-after`. Success is required under fault none, one conflict, lost-ack-false, lost-ack-then-conflict and the external concurrent writer (each absorbed by the retry loop). Safety checks unchanged. C3 counterexamples now list the `invariant_classes` that triggered them.
+- R4-02 C2: a `forged-valid` document that is rejected is an `I2-liveness` failure (it was a silent no-op). C5: section C records known-valid inputs (`createKeyPossession`, `presentInvoiceFields`, `createStealthReceipt`) and fails `I1-liveness` if they are refused, and counts `*-ok-valid-inputs` separately from `*-ok-other-inputs`; section D, in fault-free sequences, fails `I7-liveness` on any `threw:*` and requires every call to resolve to the persisted outcome; section E, in fault-free races, requires exactly one winner with an `EXPORT_BLOCKED` / `RECEIPT_BLOCKED` loser (`I8-liveness`; `race:neither` is accepted only in faulted races).
+- R4-08 / U3 counting: C4 split into `files`, `decrypt_steps`, `fixed_kdf_cases`; `runs_executed` = distinct cases (the 122 real-KDF decrypts are steps of already-counted files, no longer a second case). C2 envelope hex mutators now match unprefixed hex, and every no-op mutation is counted as `mutation-unchanged:*` and excluded from `mutation-effective:*` (C1, C2, C4, C5 report both). C5 `twin-none` mutants (and every other mutant equal to the original) are counted as `parse-unchanged:*` / `verify-unchanged:*`. C5 I3 is no longer recorded twice for one case. C1 `accepted-equal-to-original` is now incremented only after the equality check (new `text-accepted` and `text-accepted-equal-to-original`).
+- Provenance: every result has `main_tree_head_sha`; C5 records `sd_dist_repo_head_sha` (`git -C .p12f-wt/831 rev-parse HEAD` = `dff0ddc72ef36354bd17478a424a6cd68b86bd7b`) and `sd_dist_build_mtime` (`2026-12-09T02:06:56.374Z`); C2/C3 record `vault_dist` (path, mtime). C2/C3 accept `P12F_VAULT_DIST`. README dup-key sweep corrected from 9 to 10 cases.
+
+### Main run, seed 20261209, target size (post-hardening)
+
+Run concurrently on 4 cores (durations include contention). No campaign was cut by its time budget.
+
+| Campaign | Executed (distinct cases) | Old | Failures | Failures by class | Duration |
+|---|---|---|---|---|---|
+| C1 receipt-parse | 40,010 (40,000 + 10 dup-key sweep) | 40,010 | 0 | none | 175.6 s |
+| C2 vault-import | 22,000 (20,000 imports + 2,000 inspects) | 22,000 | 46 | I6: 23, I3: 23 (23 cases, F-M6-01 only; samples 177, 619, 992, 1199, 1742 as before) | 112.9 s |
+| C3 vault-state-machine | 5,000 sequences (51,413 steps) | 5,000 (51,413) | 0 | none (0 `I2-liveness`; 0 counterexamples) | 178.3 s |
+| C4 stealth-export-decode | 20,039 = 20,000 files + 39 fixed KDF cases (122 real-KDF `decrypt_steps` are inside the files) | 20,161 | 0 | none | 44.6 s |
+| C5 sd-envelope | 42,508 (30,000 parse, 1,500 verify, 8 cross-statement, 600 issuer, 10,000 registry sequences, 400 races) | 42,508 | 0 | none (0 liveness) | 27.5 s |
+
+Grand total distinct executed cases: 129,557 (old 129,679; the 122 difference is the former C4 double count). C3 steps (51,413) and C5 registry ops (74,520) are not added.
+Run commands are unchanged from the original section below (same seed, same `--runs`; C5 uses its default `--verify-runs 1500 --registry-runs 10000 --race-runs 400`).
+
+C2 failures are exactly F-M6-01 / P12F-001 (authenticated backup with an invalid archived receipt signature accepted; `exportReceipts` then throws `SignedReceiptError/EXPORT_INVALID`). No other failure class occurred. No new finding.
+
+Effective versus unchanged mutations (new counters):
+
+| Campaign | Effective | Unchanged (no-op, counted separately) |
+|---|---|---|
+| C1 tree mutations | 4,152 | 301 |
+| C2 text / envelope / forged-doc / inspect | 4,462 / 3,070 / 7,515 / 1,856 | 9 / 445 / 126 / 144 |
+| C4 tree mutations | 5,835 | 216 |
+| C5 parse (30,000) / verify (1,500) | 28,066 / 1,391 | 1,934 / 109 (includes `twin-none`, swap-body that equals the original, `swapadj`) |
+
+C2 envelope: `hexcase`, `hextrunc`, `hexext` now mutate salt/iv/ciphertext (248 / 252 / 220 envelope cases); the remaining envelope no-ops are `swap` (211, single-key objects), `hexnoprefix` (232, the fields have no prefix to strip) and 2 `add`.
+Liveness sample sizes in C5 section C (600 iterations): 29 `createKeyPossession`, 1 `presentInvoiceFields` and 4 `createStealthReceipt` calls had known-valid inputs, so I1-liveness there is a thin check; the 48,513 fault-free registry calls and 252 fault-free races carry the weight. C3 observed 7,839 successful archive, 3,890 remove and 245 activate operations (each checked against the model); failures were all expected (4,493 / 2,248 / 1,061) or acknowledged-uncertain (`throw-after`: 1,022 / 468 / 27).
+
+### Second seed, 9120621 (post-hardening)
+
+| Campaign | Executed | Old | Failures | By class | Duration |
+|---|---|---|---|---|---|
+| C1 | 4,010 | 4,010 | 0 | none | 15.3 s |
+| C2 | 3,300 | 3,300 | 6 | I6: 3, I3: 3 (cases 2002, 2310, 2944: F-M6-01) | 15.2 s |
+| C3 | 400 sequences (4,018 steps) | same | 0 | none | 12.4 s |
+| C4 | 2,539 (2,500 files + 39 fixed; 24 decrypt steps) | 2,563 | 0 | none | 7.0 s |
+| C5 | 5,868 | 5,868 | 0 | none | 2.3 s |
+
+Smoke total 16,117 (old 16,141).
+
+### C2 against PR #873 (ux-vault dist at `.p12f-wt/873`, HEAD `080d22b35e15aa3593f420cbdf7b698b538533dc`, dist built 2026-12-09T02:04:13Z)
+
+`P12F_VAULT_DIST=<scratch>/m6fix/v873/dist/portable.js node scripts/p12-final/fuzz/c2-vault-import.mjs --seed 20261209 --runs 2000 --out c2-vault-import.pr873-080d22b3.json`
+(the scratch dir holds a `cp -rp` copy of the #873 `packages/ux-vault/dist` verified identical with `diff -r`, plus a `node_modules` symlink to the main tree, because the worktree has no `node_modules/@ghostpay`).
+Result: 2,200 executed (2,000 imports + 200 inspects), 0 failures, 115 forged-valid documents all imported, 7 cases rejected with `error.reconciliationVault.invalidArchivedReceipt`. The F-M6-01 fix holds on #873 for these cases. File: `c2-vault-import.pr873-080d22b3.json`.
+
+### Self-tests (harness sensitivity, all run on the hardened harness)
+
+Details with commands, counterexamples and counts: `selftest/m5-hardening-mutants.json`. Mutants are scratch copies under `/tmp/claude-0/s/751228320348/scratchpad/m6fix`, never in the repo.
+
+| Mutant | Campaign | Command (abridged) | Result |
+|---|---|---|---|
+| refuse-all archive (`archiveReceipt` always throws its refusal) | C3 | `P12F_VAULT_DIST=.../refuse-archive/dist/portable.js c3 --seed 20261209 --runs 500` | FAILS: 6 fast-check counterexamples, all class `I2-liveness`; minimal sequences `archive(h0, r0, none)` (5 of 6 counterexamples) and `archive(h0, r0, none),remove(h0, r0, none)`. Main: 0 failures. File `selftest/c3-mutant-refuse-all-archive.json` |
+| reject forged-valid import (`previewImport` throws when the document has more than 5 records) | C2 | `P12F_VAULT_DIST=.../reject-valid-import/dist/portable.js c2 --seed 20261209 --runs 3000` | FAILS: 106 `I2-liveness` (plus the 5 I6 / 5 I3 of F-M6-01 present on main). File `selftest/c2-mutant-reject-forged-valid-import.json` |
+| registry refuses both (`mark` throws `REGISTRY_UNAVAILABLE`; safety still holds) | C5 | `P12F_SD_DIST=.../registry-refuses-both/dist c5 --seed 20261209 --runs 4000 --verify-runs 200 --registry-runs 1000 --race-runs 100` | FAILS: 4,991 `I7-liveness`, 58 `I8-liveness` (counterexample `rfail:REGISTRY_UNAVAILABLE \| efail:REGISTRY_UNAVAILABLE`). File `selftest/c5-mutant-registry-refuses-both.json` |
+
+Existing detectors re-run on the hardened harness (same seeds and run counts as before): C1 lowS-disabled 282 failures (I1 188, I2 94), unchanged; C5 lowS-disabled 29 `I5` failures, unchanged; C3 lying CAS store (`--selftest drop-write`) 6 counterexamples, class `I1`, 77 sequences before stop, unchanged. C4 still has no mutation self-test.
+
+### Limitations of this rerun
+
+- The three liveness checks are proven on one mutant each; subtler liveness bugs (for example a refusal only under one fault kind) are only covered by the generic rule, not by a dedicated mutant.
+- C2 invoice/record liveness is limited to the `forged-valid` documents (1,186 on main); mutated documents may be rejected for any reason.
+- Generated streams changed where the mutators changed (C2 envelope hex fields, C5 parse), so individual case indexes for non-F-M6-01 cases are not comparable with the history below.
+
+---
+
+# History: original U3 run (pre-hardening)
+
 Node v22.23.5, fast-check 4.10.2, repo main ed1f19d1 on branch nodata/charming-heisenberg-piguje. Synthetic seeded keys and
 data only. Runners: `scripts/p12-final/fuzz/`, helpers `scripts/p12-final/lib/`, usage `scripts/p12-final/README.md`.
 Raw results: one JSON per campaign in this directory (`<campaign>.json`; smoke runs `*.smoke-9120621.json`; harness

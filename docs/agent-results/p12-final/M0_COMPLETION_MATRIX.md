@@ -14,7 +14,7 @@ The M0 body below is kept as the static baseline at `ed1f19d1`. Changes since th
   the `EXCLUDED_MODULE` part is with the lead (batch 3, reported, not verifiable here).
 - **P12F-001:** still on main; fixed on #873 (re-verified by C2 against the #873 dist). Residual R3-02: #873 accepts any-key-signed receipts.
 - **New since M0:** P12F-018..029 (2 low: imported tombstones block live saves; unbounded `issuedAt` crashes the ledger; 10 info).
-- **Evidence:** M4 vault import invariants (41 tests, main and #873); M6 fuzz (129,679 cases, oracle-hardening rerun in `m6/SUMMARY.md`);
+- **Evidence:** M4 vault import invariants (41 tests, main and #873); M6 fuzz (oracle-hardened rerun: 129,557 distinct cases at seed 20261209 + 16,117 smoke at 9120621; only failure class F-M6-01 = P12F-001; C2 against #873: 2,200 cases, 0 failures);
   M7 stress + 25-minute soak (0 violations); M8 Chromium-only QA (Firefox, WebKit, Tor unqualified); M5 reviews R1-R4 with refute passes.
 
 | Ref | Commit analysed | Note |
