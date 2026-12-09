@@ -9,7 +9,7 @@ import { stoppedProductForModule } from '../../apps/web/scripts/stoppedProducts.
 const PACKAGES = [
   'btc-silent-payments', 'btc-family', 'btc-payjoin', 'chain-solana', 'chain-tron', 'chain-evm-extra', 'solana-stealth',
   'tron-adapter', 'policy-scheme', 'pool-[^/]+', 'external-pools(?:-[^/]+)?', 'pir-[^/]+', 'payer-sponsor', 'pool-relayer',
-  'merchant-billing', 'merchant-hooks', 'confidential-amounts',
+  'merchant-billing', 'merchant-hooks', 'confidential-amounts', 'selective-disclosure',
 ];
 
 /** @type {readonly { readonly re: RegExp; readonly reason: string; readonly sample: string }[]} */

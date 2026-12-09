@@ -144,8 +144,9 @@ test('lean report: wrong profile, missing workers and excluded modules fail', ()
     const bad = { ...REPORT, chunks: [{ fileName: 'a.js', modules: [{ id, renderedLength: 1 }] }] };
     assert.ok(checkLeanReport(bad).some((p) => p.includes('excluded module')), id);
   }
-  // Dormant confidential amounts (P13) and its FHE SDK must never be bundled into the Pages site (#844 review V10 INFO-4).
-  for (const id of ['../../packages/confidential-amounts/dist/index.js', '../../node_modules/@ghostpay/confidential-amounts/dist/payment.js', '../../node_modules/@zama-fhe/sdk/dist/esm/index.js']) {
+  // Dormant confidential amounts (P13), its FHE SDK and dormant selective disclosure (P12, GP-P12-FINAL P0 containment)
+  // must never be bundled into the Pages site (#844 review V10 INFO-4).
+  for (const id of ['../../packages/confidential-amounts/dist/index.js', '../../node_modules/@ghostpay/confidential-amounts/dist/payment.js', '../../node_modules/@zama-fhe/sdk/dist/esm/index.js', '../../packages/selective-disclosure/dist/index.js', '../../node_modules/@ghostpay/selective-disclosure/dist/verify.js']) {
     const bad = { ...REPORT, chunks: [{ fileName: 'a.js', modules: [{ id, renderedLength: 1 }] }] };
     assert.ok(checkLeanReport(bad).some((p) => p.includes('excluded module')), id);
   }
