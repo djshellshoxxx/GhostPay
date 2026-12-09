@@ -18,9 +18,10 @@ Off by default. `hops` default 2 when enabled (0 with pool-exit; max 2 there). `
 The payer and any block-explorer user can follow every hop; automated clustering links the chain; amounts are linkable; a small crowd is no anonymity set; the relayer sees every hop; network metadata unchanged; the pattern is a fingerprint; hops before a pool add nothing and hops after a pool exit are pure cost; testnet only. It adds delay and cost, not unlinkability. Test `AT-HOP-NEG-1` demonstrates a forward tracer recovering `D` in 200/200 single-user plans.
 
 ## Not verified (UNVERIFIED)
-- Anvil e2e against the real `GhostPaySweepRelayer` and mock `PermitToken` (spec test 3, acceptance 2, 5) was NOT built or run. Signatures are checked in tests by recovering the signer from the EIP-712 digest with the repo's own `chain-adapters` builders, not by the contract.
+- Anvil e2e (`src/e2e.anvil.test.ts`): the package is exercised against the compiled `GhostPaySweepRelayer` and a mock `PermitToken` on a local anvil (31337) with two local relayer keys and a controllable clock (spec test 3, acceptance 2 and 5; details and the list of checks in `DEVIATIONS.md` item 1). Nothing more is claimed: anvil is not mainnet or a public testnet, the token is a mock, the relayers are local test code (not `apps/relayer` or any HTTP relayer), `P -> Router -> S1` is replaced by a mint to `S1` (router step not run), and it proves nothing about unlinkability or anonymity. Unit tests elsewhere still recover signers from the EIP-712 digest with the repo's `chain-adapters` builders.
+- Known gap (`DEVIATIONS.md` item 14): crash recovery does not read the destination balance (spec 4.4), so a leg whose funds moved under an older order nonce can stay stuck at `due` (liveness only). Pinned by an `it.fails` test.
 - Real relayer HTTP adapter, `@ghostpay/hygiene` wiring, UI, Tor/proxy (HOP-RLY-3 is an adapter concern), AT-HOP-RLY-1 (relayer-side tests; relayer source untouched).
 - Spec's Kappos et al. / Wang et al. claims not re-fetched.
 
 ## Test
-`npm test` in this directory (vitest + coverage). See `DEVIATIONS.md`.
+`npm test` in this directory (vitest + coverage). The anvil e2e needs `forge build` in `packages/contracts` and `anvil` (set `ANVIL_BIN` if it is not on `PATH`); with `REQUIRE_ANVIL=1` (CI) missing prerequisites fail the run, otherwise the e2e skips. See `DEVIATIONS.md`.

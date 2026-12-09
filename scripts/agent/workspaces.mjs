@@ -11,8 +11,8 @@ export const FORGE_PROJECTS = [
 ];
 
 // Workspaces whose tests consume packages/contracts build output (ABIs, artifacts, the pinned solc), as wired in
-// .github/workflows/ci.yml (ts-test: chain-adapters and policy-scheme run with anvil; web runs the registry test).
-export const CONTRACT_CONSUMERS = ['packages/chain-adapters', 'packages/policy-scheme', 'apps/web'];
+// .github/workflows/ci.yml (ts-test: chain-adapters, policy-scheme and hops run with anvil; web runs the registry test).
+export const CONTRACT_CONSUMERS = ['packages/chain-adapters', 'packages/policy-scheme', 'packages/hops', 'apps/web'];
 
 // A change under any of these paths can affect every workspace: run the full suite instead of a subset.
 export const GLOBAL_PATHS = [
