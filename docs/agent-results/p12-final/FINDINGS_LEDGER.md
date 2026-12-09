@@ -97,3 +97,5 @@ R1 verdict: dormancy holds; not qualified for mounting.
 | 2026-12-09 02:08 | P0 containment done by lead in batch 3 fd98023b0 (reported by the lead; commit not present in this clone, so unverified here; shared scripts/pages/lean-exclusions.mjs, local/unpushed; 17/17 red→green reported); P12F-003/010/011 blocked on #873 + batch-3 sequencing; P12F-006 fail-closed fix preferred in activateImport (#873); P12F-008 → #818/#821 | lead | send_message (from lead) |
 | 2026-12-09 02:10 | M4 vault-import invariants added (36 tests, main + #873); P12F-006 repro | — | commit |
 | 2026-12-09 02:27 | M6 fuzz: 129,679 cases (+16,141 second-seed smoke), 1 defect = P12F-001 (fixed on #873) | — | commit |
+| 2026-12-09 03:1x | M5: P12F-020 + R1-01/03/04/05/06/08/09 + R1-07 contract nit | #831 owner session | send_message |
+| 2026-12-09 03:1x | M5: P12F-018, -019, -006 (R2-01), -021, -022, -026, -027, -028 (#873 file holder); P12F-023, -024, -025, R3-02, R3-03 (C10) | lead | send_message |

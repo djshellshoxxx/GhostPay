@@ -25,7 +25,10 @@ At package level, #831 resolves three issues:
    - a backfill for exports made before activation;
    - restored profiles treated as "unknown";
    - the marks carried in backups.
-3. A durable `ReplayStore` and a read-only `AnnouncementEvidencePort`.
+3. A durable `ReplayStore` and a read-only `AnnouncementEvidencePort`. The `ReplayStore` contract must require (M5 R1-07, P12F-020): atomic
+   consume; durability for the whole retention window across restarts; refusal when `retainUntilSec` is not after the store's clock; and a
+   documented rule that an `indeterminate` verify result (store timeout) needs a fresh challenge, because the late store write still consumes it.
+   An app mounting S1 should also warn or refuse when a stealth address has more than one announcement (R1-09, suspected).
 4. A namespace derived from the seed identity, as DESIGN requires. The namespace is currently an unchecked caller
    string (refuted nit L3-F3).
 
