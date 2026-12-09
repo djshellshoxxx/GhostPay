@@ -149,3 +149,30 @@ No new security defect in product code came out of this review. Before these har
 - refresh the stale statuses in the matrix and ledger (R4-07).
 
 R4-04, R4-08 and R4-09 are nits.
+
+## Refute pass
+
+This is a refute-first skeptic pass, run on 2026-12-09. It is read-only except for this section. Probes ran in a scratch
+mirror (`/tmp/claude-0/s/751228320348/scratchpad/r4refute`). The mirror holds `scripts/p12-final`, with C3 taken from
+`b703d5d7`, a copied `packages/ux-vault/dist`, and the dormancy scanners at `b703d5d7`, `051e8767` and HEAD, each
+extracted with `git show`. During the pass the branch head moved to `43167adf`, which includes the fix commits
+`cf50e315` (R4-03) and `eaaa3fe6` (R4-06). Each verdict is for the cited ref, and the status at HEAD is given separately.
+`origin/main` is `be9367ba`, the same as remote main (checked through the REST API).
+
+| ID | Reported | Verdict | Adjusted sev | Refute attempt and evidence | Status at HEAD `43167adf` |
+|---|---|---|---|---|---|
+| R4-01 | low | CONFIRMED | low | **Re-run.** I patched the scratch dist so that `archiveReceipt` always fails with `onlyAValidSignedReceiptCanBeArchived`. C3 from `b703d5d7` with `--seed 20261209 --runs 200` gave exit 0 and 0 failures. There was no `ok:archive` counter and there were 499 `fail:archive`. **Cause.** On failure, `:99-101` accept `unchanged`, or `applied` only when `uncertainOk`, and never consult `expectOk`. `:107` then resets the model to the observed store. The only C3 self-test (`m6/selftest/c3-mutant-lying-cas-store.json`) is a drop-write safety mutant. **Suggested fix.** I checked it for false positives: on the real dist (300 sequences, instrumented), expected-success operations failed only under `throw-after` (archive 71, remove 26, activate 1). None failed under `none`, `conflict`, `lost-ack-false`, `lost-ack-then-conflict` or `external`, so the proposed liveness check would not misfire. **Impact.** No product impact: ux-vault unit tests cover a successful archive. The gap is in C3's value as a qualification gate | Unchanged. `scripts/p12-final/fuzz/` has no edits since `b703d5d7` |
+| R4-03 | low | CONFIRMED at the cited ref | low | **Probe.** `scanSources` ran against 7 evasions and 1 control. At `b703d5d7` and `051e8767` the scanner missed all 7: an `examples/` import, `integrations/`, `tools/`, a backtick `import()`, `new Worker(new URL('../../../../packages/selective-disclosure/..', import.meta.url))`, `import.meta.glob`, and the cross-checkout path `../../../.p12f-wt/831/packages/...`. It flagged the control. **Reachable.** `node_modules/@ghostpay/selective-disclosure` links to `packages/selective-disclosure`, which is on main (tree `713a339b`), so an `examples/` import would resolve. The uses at `workerFactory.ts:5` and `i18n/catalog.ts:26` are confirmed. **(c) holds.** rest-0 runs `scripts/tests/*.test.mjs` (`ci.yml:193`) after `setup-node-libs`, which runs `build:libs` only. `apps/web/scripts/scan-bundle.mjs` has no selective-disclosure rule | **Partly fixed by `cf50e315`.** All 6 non-harness probes are now flagged. The harness path is missed by design through the file-level `QA_EXEMPT_FILES`, and `node --test` passes 5/5. **(c) is still open.** The new file header says `apps/web/e2e/p12f-dormancy-bundle.spec.ts` "repeats the bundle check in the e2e job", but no such file exists, tracked or untracked. The header is inaccurate, and the dist check still never runs in CI |
+| R4-05 | low | CONFIRMED for the vacuous poll; flake REFUTED (speculative) | nit | **Poll.** The poll at `:140` is a tautology. `ledgerOf` is `page.locator('.reconciliation-ledger')`, and `activateButton` matches its single exact-name button, so the sum is at most 2 on the first poll. **Flake.** The flake path is not supported. The stored read (`:147-149`) comes after the 1.5 s sleep **plus** `openUnlocked(check)` (goto, `importSeller` and `unlockLedger`, taking seconds; the test takes 34-37 s for 8 such loads). An activation is one AES-GCM re-seal and one IndexedDB CAS. Only the alert snapshot (`:142-145`) depends on the 1.5 s, and only on the one-loser branch: a failure would need the *losing* activation to take more than 1.5 s. That branch has never been observed. In M8, all 4 runs had no alerts and both imports landed. **No CI run.** The last CI run on the branch (`0e99ec84d`, 02:09 UTC, e2e lean and full green) predates the spec | Unchanged. No edits to `apps/web/` since `b703d5d7` |
+| R4-06 | low (process) | CONFIRMED | low (process) | **Unamended claim.** At `b703d5d7`, `ACTIVE_WORK.md:5` defers code claims until the entry is amended, and no amendment exists. Against `ed1f19d1` the branch adds **25** non-doc files, not 26: `scripts/tests/p12-dormancy.test.mjs`, 2 ux-vault `src` test files, 20 files under `scripts/p12-final/` and 2 `apps/web/e2e` files. **Conflict.** `git merge-tree --write-tree origin/main b703d5d7` reports a CONFLICT in `docs/ai/ACTIVE_WORK.md`, because main prepends the REC-P1-03 entry at the top. **Consequence.** The REST API reports PR #903 as `mergeable=false`, and there has been no CI run on the branch since 02:09 UTC. The dormancy-test, U2 and e2e changes have therefore not run in CI | **Claim fixed by `eaaa3fe6`.** All 25 files are named, with `scripts/p12-final/**` as a glob. **Conflict persists.** `merge-tree` against HEAD still reports a CONFLICT |
+
+**Outcome.** All four findings survive at the cited refs.
+
+R4-05 drops to nit. Its vacuous poll is real, but the flake mechanism is unsupported, because the stored-state read waits
+several seconds longer than the 1.5 s sleep.
+
+Still open at HEAD:
+- R4-01 (C3 liveness);
+- R4-03 (c), the permanent CI skip of the dist check, now with an inaccurate header that names a non-existent e2e spec;
+- R4-05;
+- the merge conflict in R4-06, which also blocks every CI run on #903.
