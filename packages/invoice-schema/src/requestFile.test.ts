@@ -134,9 +134,22 @@ describe('request-file wrapper rejection', () => {
     '#gpi=v1.e30=', '#gpi=v1.e30?', '#gpi=v1.A', '#gpi=v1.AB', '#gpi=v1.AAB',
     '#gpi=v1.A+', '#gpi=v1.A/', '#gpi=v1.Aé', '#gpi=v1.A\u200b', '#gpi=v1.A\ud800',
     `${fragment}#`, `${fragment}&other=value`,
+    `https://example.test/${'a'.repeat(22_000)}`,
   ])('rejects invalid prefixes and noncanonical base64url without repair %#', (value) => {
     expect(failure(() => parsePaymentRequestFile(wrapper(value))).reason).toBe('format');
     expect(failure(() => serializePaymentRequestFile(value)).reason).toBe('format');
+  });
+
+  it('rejects unpaired UTF-16 surrogates as format errors even when U+FFFD replacement would exceed the byte cap', () => {
+    for (const bad of ['\ud800'.repeat(9_000), '\udc00'.repeat(9_000), `${wrapper(fragment)}\ud800`, `${wrapper(fragment)}\udc00`]) {
+      const error = failure(() => parsePaymentRequestFile(bad));
+      expect(error.reason).toBe('format');
+      expect(error.code).toBe('FRAGMENT_FORMAT');
+    }
+    // Well-formed surrogate pairs remain valid UTF-16 and trigger byte-cap rejection when encoded length exceeds 24 KiB.
+    expect(failure(() => parsePaymentRequestFile('😀'.repeat(7_000))).reason).toBe('size');
+    expect(failure(() => parsePaymentRequestFile('😀')).reason).toBe('format');
+    expect(({} as Record<string, unknown>)['polluted']).toBeUndefined();
   });
 });
 
@@ -186,5 +199,19 @@ describe('request-file resource and diagnostic bounds', () => {
     expect(errors[0]?.code).toBe('FRAGMENT_FORMAT');
     expect(errors[2]?.message).toBe('payment request file exceeds the size limit');
     expect(errors[2]?.code).toBe('FRAGMENT_TOO_LARGE');
+  });
+
+  it('accepts pretty-printed multi-line wrappers and enforces >24 KiB size before surrogate scanning', () => {
+    const pretty = JSON.stringify({
+      format: PAYMENT_REQUEST_FILE_FORMAT,
+      version: PAYMENT_REQUEST_FILE_VERSION,
+      fragment,
+    }, null, 2);
+    expect(parsePaymentRequestFile(`${pretty}\n`)).toEqual({
+      format: PAYMENT_REQUEST_FILE_FORMAT,
+      version: PAYMENT_REQUEST_FILE_VERSION,
+      fragment,
+    });
+    expect(failure(() => parsePaymentRequestFile('\ud800'.repeat(MAX_PAYMENT_REQUEST_FILE_BYTES + 1))).reason).toBe('size');
   });
 });

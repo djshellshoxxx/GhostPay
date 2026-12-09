@@ -64,6 +64,26 @@ describe('copy (T10)', () => {
       expect(findForbiddenWording(ok), ok).toBeNull();
     }
   });
+  it('E4-security-4: detects "break the link" style claims, and allows neighbouring wording', () => {
+    for (const w of [
+      'which breaks the on-chain link between a deposit and a withdrawal',
+      'Breaks the link between payer and seller',
+      'it will break the on-chain link',
+      'breaking the link between the two',
+      'Break the  link',
+      'the proof breaks the onchain link',
+    ]) {
+      expect(findForbiddenWording(w), w).not.toBeNull();
+    }
+    for (const ok of [
+      'The link between a deposit and a later withdrawal is hidden among the deposits of a small test crowd.',
+      'Timing and matching amounts can narrow the crowd.',
+      'The explorer link opens in a new tab.',
+      'A broken connection stops the payment.',
+    ]) {
+      expect(findForbiddenWording(ok), ok).toBeNull();
+    }
+  });
   it('has copy for every NOT-protected key and every key the specs name', () => {
     for (const k of NOT_PROTECTED_KEYS) expect(CT_COPY[k], k).toBeTruthy();
     for (const k of ['CT_HIDES_AMOUNT_ONLY', 'CT_WRAP_PUBLIC', 'CT_TRUST_ZAMA', 'CT_TESTNET_ONLY', 'CT_UNWRAP_PUBLIC', 'CT_OTHER_CHAIN', 'CT_TRUST_FHENIX', 'CT_TRUST_INCO_TEE']) {

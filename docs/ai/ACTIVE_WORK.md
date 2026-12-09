@@ -1,3 +1,52 @@
+# Isolated review branch for privacy acceptance tests — 2026-12-05 Pacific
+
+Worker: ChatGPT root. Review branch `test/privacy-acceptance-p12-20261205`; exact parent `9cf9b3d2eecb54f983c22a8d7dd533f03d9daaa3`. This branch preserves the existing candidate and its owner. Owned paths remain the recorded additive test/runner and narrowly reproduced repair scopes below; additionally own docs/handoffs/P12_PRIVACY_ACCEPTANCE_20261205.md and docs/handoffs/privacy-security-20261205/p12-verification.json (renamed from PRIVACY_SECURITY_TESTS_20261205.md and verification.json when #831 merged main, whose FHE handoff keeps those names). Acceptance: retain actual red/green and bounded local stress evidence, build/typecheck/lint checks, unchanged release/dormancy gates and explicit blocked completion statuses. Review submission is authorized by the user's request to create these tests; no main merge, deployment, integration-lease takeover or modification of the parent branch. The unexecuted fresh-proof expansion draft is preserved outside active test discovery and excluded from passing totals.
+
+---
+
+# P12 independent completion and security tests — 2026-12-05 Pacific
+
+User requested separately runnable F18, P13, shielded-pool, combined FHE/ZK, and P12 completion tests. Worker: ChatGPT root, with ci_integration_audit owning P12 tests and other existing reviewers reviewing independent lanes. Existing branch `future/p12-selective-disclosure-isolated`, source `9cf9b3d2eecb54f983c22a8d7dd533f03d9daaa3`. Owned paths: packages/selective-disclosure/src/**/*.security-acceptance.test.ts; new standalone qualification tests and handoff; this additive claim. Preserve other owners and the integration lease. No new remote branch, main merge, production activation, live provider testing or real funds. Tests must distinguish bounded cryptographic/security evidence from application completion. Missing production wiring, ceremony, audit, artifact or recovery evidence remains BLOCKED or UNVERIFIED; no skipped required test is a pass. Existing source, dependency and activation changes need separate reproduced-defect scope. Run targeted and complete affected package checks plus independent review.
+
+---
+
+# P13 FHE + ZK security fixes ported onto main — 2026-12-09
+
+Worker: Claude Code session `session_01KtKj8k38biDYuHDwoEPjQu` (lead and subagents). Branch `nodata/friendly-hamilton-of2le4`;
+base `origin/main` (`ed1f19d13`, #887); replaces the earlier stacked claim on #844 (old content kept at ref
+`backup/p13-phaseF-20261203`). Owned paths: `packages/confidential-amounts/{package.json,DEVIATIONS.md,manifest/confidential.testnet.json}`,
+`packages/confidential-amounts/src/{calldata,copy,zama,zama.manifest,misc,manifest}*.ts`, `src/backends/**`, `src/qualification/**`,
+`src/future/p13/{modes,terms,store,errors,copy,asset,boundary,settlement-claims,outage.recovery,store.model-fuzz}*.ts`, tooling and
+test scripts the lead lists in the PR, `THIRD_PARTY.md` (two `@noble/*` rows), `package-lock.json` (workspace entry),
+`docs/adr/ADR-0030-p13-confidential-amount-modes.md`, `docs/adr/ADR-LOG.md` (ADR-0030 pointer),
+`docs/future/modules/P13-confidential-amounts/{HYBRID_FHE_ZK_RESEARCH_20261203,PRIVACY_MODES,QUALIFICATION_20261209,IMPLEMENTATION}.md`,
+`docs/handoffs/P13_FHE_ZK_PORT_20261209.md` and this entry. Acceptance: each ported property has a test that failed on main
+first; package suite and coverage thresholds unchanged and passing; typecheck, lint, build, secret scan and package-map check
+run with recorded outcomes; no contract, circuit, workflow or `apps/web` change; P13 stays dormant (not exported, settlement
+refused, testnet only); ADR-0030 stays Proposed; DEVIATIONS items numbered after the highest on main (P13-33 onward; P13-32 is
+open PR #888). Re-check the numbers and the ADR number against main before merge.
+
+# Durable cross-tab sweep attempt journal (REC-P1-03) — 2026-12-09
+
+Worker: Claude Code (session `session_01Tj2YczVXC1n2huDojjfkNa`). Branch `claude/gifted-goldberg-2mqwh5`; base `71c839a0`.
+Owned paths: `apps/web/src/lib/sweepAttemptJournal*.ts`, `apps/web/src/state.tsx` (sweep section) and `state.sweep.test.ts`,
+`apps/web/src/views/Sweep.tsx` and its tests, sweep locale keys, sweep e2e helpers, register row REC-P1-03, handoff line.
+Acceptance: journal in `localStorage`; legacy `sessionStorage` journal merged once, fail closed; lock re-read before every decision
+and on `storage` events; no durable tombstone; explicit two-step discard for an unreadable record; tests for each; affected checks
+run with recorded outcomes. No contract, dependency, workflow or relayer change. Limit recorded: no Web Locks on the sync path.
+
+# Payment-request file import boundary hardening — 2026-12-08
+
+Worker: Antigravity. Branch `fix/payment-request-file-import-hardening`;
+base `c421830afb2082118ca07a249b7d805ab302dc95`. Owned paths:
+`packages/invoice-schema/src/{requestFile.ts,requestFile.test.ts,requestFile.fuzz.test.ts}`,
+`apps/web/src/components/PaymentRequestFileInput.tsx` (imports, `choose` handler, and `i18n-use` comment only; JSX lines 155–166 untouched to stay disjoint from PR #841),
+`apps/web/src/components/PaymentRequestFileInput.{test,stress.test}.tsx`,
+`apps/web/src/views/Pay.requestFile.test.tsx`, `apps/web/e2e/payment-request-file.spec.ts`, and this entry.
+Overlap check: open PRs #871–#884 are disjoint; PR #841/#766 touches only JSX `<ControlTip>` wrappers in `PaymentRequestFileInput.tsx`; PR #850 touches `packages/invoice-schema/package.json`; PR #835 touches `text-hygiene.test.ts`. Integration lock `automation/ghostpay-integration-lock` (generation 81, `codex-ghostpay-f483cf413900`) is respected and never bypassed.
+Out of scope: C01, C06, FHE, ZK, scanner, vault, recovery, wallet authorization, settlement, `Pay.tsx`, `json.ts`, `envelope.ts`, `schema.ts`, locale JSON catalogs, `securityKeys.ts`, `DEVIATIONS.md`.
+Acceptance: failing regressions before fixes for confirmed boundary defects; 25,000-case seeded fuzz suite; 1,000-attempt bounded local stress suite; unit, integration, Chromium E2E QA (desktop full/lean, 375px mobile viewport, keyboard accessibility), independent security and correctness audits, unchanged coverage thresholds, typecheck, lint, i18n check, secret scan, and hosted CI.
+
 # P13 QA follow-ups (chromium override, wording guard, outage and reorg tests) — 2026-12-06
 
 Worker: Claude Code subagent (session `session_01Tj2YczVEL7dFDp2upxf3hR`). Branch `claude/epic-pascal-a3b053`;
@@ -5791,6 +5840,16 @@ exact-head hosted CI green on #832 before merge, local affected checks plus web 
 each merged change; no stopped-product activation, deployment, live RPC or real-funds test.
 ---
 
+---
+
+# P12 durable receipt-issuance registry — 2026-12-08
+
+Worker: Antigravity (P12 durable registry). Branch `p12/durable-issuance-registry-20261208`; base `9cf9b3d2eecb54f983c22a8d7dd533f03d9daaa3` (head of `future/p12-selective-disclosure-isolated`, PR #831). Owned paths: new `packages/selective-disclosure/src/durableRegistry*.ts`, `src/testutil/faultStore.testutil.ts`, one export line in `src/index.ts`, DESIGN.md section 7 note, `docs/handoffs/P12_DURABLE_REGISTRY_20261208.md`, this entry. Not owned: #861 tests, #873 seller receipt archive (`packages/ux-vault`), any `apps/**`.
+
+Finding: the only `ReceiptIssuanceRegistry` in the package is `EphemeralTestReceiptIssuanceRegistry`, which loses issuance/export reservations on reload and so silently re-allows the second disclosure direction (DESIGN.md section 7, "durable, atomic registry"). No durable implementation or claim exists on main, #831, #861, #873.
+
+Acceptance: durable registry over an injected atomic compare-and-swap store; reservations survive reload; lost acks, interrupted writes, quota failures, corrupt or unknown-version records fail closed and are never overwritten; namespace isolation; hashed keys and fixed-label values only; seeded fuzz of at least 100000 cases with invariants; mutation checks. P12 stays dormant: no app import, route or wiring. No dependency, contract, workflow or `apps/**` change.
+
 ## Wallet cancellation during chain-switch verification — 2026-12-04
 
 Worker: Codex payment. Branch: `fix/wallet-cancel-chain-switch-readback-20261204`.
@@ -5800,6 +5859,21 @@ in `apps/web/src/lib/wallet.disclosure.test.ts`, and this claim.
 Acceptance: a cancelled connection dispatches no further provider reads after the
 chain switch or its first verification read. A live connection still verifies the
 switch and selected account. Test with a local mock provider.
+
+## Clipboard protection audit and gap fix (#286 item 2) — 2026-12-07
+
+Worker: Antigravity agent. Branch: `agent/clipboard-protection`. Worktree: `../ghostpay-clipboard`.
+Base: `c421830afb2082118ca07a249b7d805ab302dc95` (main). Feature already merged via #553, #668, #687; this task audits it and fixes confirmed gaps only.
+Owned paths: `apps/web/src/lib/clipboardPrivacy.ts` and its tests, `docs/agent-results/clipboard/`, this claim.
+Not touched: FHE #414, P12 receipts, P14 ZK, payment, recovery, contracts, stopped products.
+Acceptance: ordinary timed copies survive an unfocused/denied read at expiry by one user-activation retry, never clearing non-matching content; relevant unit, browser, lint, typecheck and build results recorded in `docs/agent-results/clipboard/`.
+
+## Scanner fuzz test local timeout — 2026-12-08
+
+Worker: Antigravity agent. Branch: `agent/scanner-fuzz-nocov`. Base: `3e4c0f77ed5d38ca5cb0a9a8969b6fc008ed2529` (main).
+Owned paths: `apps/web/src/lib/scannerCore.fuzz*.test.ts`, the matching note in `scripts/dev/README.md`, this claim.
+Not touched: product code, FHE #414, P12 receipts, P14 ZK, stopped products.
+Acceptance: the one-million-log fuzz runs only in the no-coverage pass (`vitest.nocov.config.ts`), uses a hex lookup table and a 360 s limit, and passes locally on 2 vCPUs; `scannerCore.ts` coverage thresholds stay met via `scannerCore.test.ts`.
 
 ## apps/web unowned hardening (AUD-P2-09..11, AUD-P3-07..09) — 2026-12-08
 

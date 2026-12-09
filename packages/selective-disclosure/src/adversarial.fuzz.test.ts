@@ -7,12 +7,12 @@ import { DEFAULT_STATEMENTS } from './registry.js';
 import { MemoryReplayStore } from './replay.js';
 import { createVerifier } from './verify.js';
 import { createKeyPossession } from './statements/keyPossession.js';
-import { createInvoiceFieldAttestation, invoiceFieldLeaves, presentInvoiceFields } from './statements/invoiceFields.js';
+import { createInvoiceFieldAttestationWithRng as createInvoiceFieldAttestation, invoiceFieldLeaves, presentInvoiceFields } from './statements/invoiceFields.js';
 import type { CreatedAttestation } from './statements/invoiceFields.js';
 import { STATEMENT_IDS } from './types.js';
 import type { StatementId, VerificationContext, VerificationResult } from './types.js';
-import { AUDIENCE, CHALLENGE, NOW, SECRET, context, verifyCtx } from './testutil/fixtures.testutil.js';
-import { NOW as INV_NOW, pubHex, sampleInvoice, secretKey, seededRng } from './testutil/invoice.testutil.js';
+import { AUDIENCE, CHALLENGE, NOW, SECRET, SECRET_BOX, context, verifyCtx } from './testutil/fixtures.testutil.js';
+import { NOW as INV_NOW, pubHex, sampleInvoice, secretBox, secretKey, seededRng } from './testutil/invoice.testutil.js';
 import { EMITTER, fakePort, foundEvidence, makeStealthFixture } from './testutil/stealth.testutil.js';
 
 const verify = createVerifier(DEFAULT_STATEMENTS);
@@ -22,8 +22,8 @@ const opts = (numRuns = 300, seed = 0x5d12): fc.Parameters<unknown> => ({ seed, 
 const S1_ID = STATEMENT_IDS[0];
 const S2_ID = STATEMENT_IDS[1];
 const S3_ID = STATEMENT_IDS[2];
-const ISSUER = secretKey(21);
-const HOLDER = secretKey(22);
+const ISSUER = secretBox(21);
+const HOLDER = secretBox(22);
 const ISSUER_PUB = pubHex(21);
 const HOLDER_PUB = pubHex(22);
 const ctxBody = context(); // issuedAt NOW-10, expiresAt NOW+600
@@ -49,7 +49,7 @@ const present = (select: readonly string[]): string =>
 const ENVELOPES: Record<StatementId, string> = {
   [S1_ID]: fx.envelope,
   [S2_ID]: present(S2_SELECT),
-  [S3_ID]: createKeyPossession(SECRET, ctxBody),
+  [S3_ID]: createKeyPossession(SECRET_BOX, ctxBody),
 };
 const EXPECT: Record<StatementId, unknown> = {
   [S1_ID]: {
@@ -489,8 +489,8 @@ describe('P8 no secret egress', () => {
     fx.viewingSecret,
     fx.stealthSecret,
     fx.spendingSecret,
-    ISSUER,
-    HOLDER,
+    secretKey(21),
+    secretKey(22),
     SECRET,
     new Uint8Array(32).fill(0xab), // vitest placeholder guard: challenge bytes are public, filtered below
   ]
