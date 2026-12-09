@@ -11,6 +11,8 @@ Claim: [ACTIVE_WORK.md](../../ai/ACTIVE_WORK.md) entry "GP-P13-CV". P13 stays do
 | M0 readers | `sonnet`, `haiku`, `fable`, `opus` aliases via workflow `wf_cf4c6846-82e` | inventory, overlap, SDK proof trace |
 | M1 adversarial spec reviewer | `fable` alias (workflow `wf_de19153d-f19`) | did not author the spec; read-only |
 | M1 correctness / oracle reviewer | `claude-opus-5-5` (workflow `wf_de19153d-f19`) | did not author the spec or oracle; read-only |
+| M2 implementers W-A, W-B, W-C2 | `sonnet` alias, effort high (workflows `wf_5d2a1e7a-06f`, `wf_e420cabc-ed3`) | one worktree each (`/home/user/wt-p13cv/{A,B,C}`), disjoint owned files, local branches only |
+| M2 implementer W-C1, independent tester W-D | `sonnet` alias, effort high (workflow `wf_54dcabdd-07a`) | W-D tests against the spec, did not write the code |
 
 Context7: unavailable in this session (the MCP server requires authorization). Library facts are taken from the
 installed packages pinned in `package-lock.json`, with file:line citations.
@@ -70,3 +72,23 @@ Review disposition (Fable F1-F16, Opus sections 1-9): all accepted, none rejecte
 | Opus 1-3 oracle and D5 | oracle rewritten (closed form, overflow, sampler enumeration, dust, fixture differential, effective rates); basis, rounding, dust and replace-vs-add are open owner decisions OD-1..OD-4, not guessed; zero-fee refusal only for sampled terms and decided before sampling; disclosure requirement stated |
 
 Oracle: `node docs/agent-results/p13-cv/feemath-oracle.mjs` -> `ok 34523064` (3.5 s; xorshift seed `0x9e3779b97f4a7c15`).
+
+## M2 progress
+
+| Component | Files (`src/future/p13/settlement/`) | Worker | Mission commit | Tests | Coverage (stmts/branches/funcs/lines) |
+|---|---|---|---|---|---|
+| Fixture loader | `ct1-fixture.testutil.ts` | coordinator | `6564d1145` | n/a | excluded (testutil) |
+| A: pins, fee terms, payer statement, seller expectation, calldata binding | `pins.ts`, `fee-terms.ts`, `statement.ts` + tests | W-A | cherry-pick of `9034840bc` | 96 | 100/100/100/100 each |
+| B: inputProof parse + coprocessor attestation | `input-proof.ts` + test | W-B | `8251a883e` (cherry-pick of `94c110769`) | 52 | 100/100/100/100 |
+| C2: sealed local registry | `registry.ts` + test + model-fuzz (seeds `0x130c01..03`, 3 x 2000 ops) | W-C2 | `6f6eafe33` (cherry-pick of `f187db6d7`) | 99 + 3 | 99.47/97.02/100/100 |
+
+Integrated check at `8251a883e` (Node v22.23.5): `npx tsc -p tsconfig.json --noEmit` 0; `npx eslint --config
+../../eslint.config.js src browser` 0; `npx vitest run --coverage` 47 files, 962 passed, 0 failed; package coverage
+99.43/97.01/100/99.95 (thresholds 95/90/95/95).
+
+Accepted worker deviations (recorded, spec aligned where needed): registry `manual-review` entries are exempt from the
+decode-time invoice uniqueness check but still block new reservations (spec s6 updated); unknown record id ->
+`P13_TRANSITION`; `checkCalldataBinding` takes exactly the seven `TxView` keys (RPC adapters must project);
+`verifyInputAttestation` refuses any unpinned or repeated recovered signer (stricter than counting); high-s variants
+recover a different address under viem/noble, and the parser refuses them first. Open for M3: `lockPayerStatement`
+draws randomness before address/handle validation (no output retained on failure).
