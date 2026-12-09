@@ -222,20 +222,22 @@ describe('SDK response checks', () => {
       .padStart(2, '0')}${(o.version ?? 0).toString(16).padStart(2, '0')}`;
 
   it('accepts a euint64 input handle for the chain', () => {
-    expect(() => assertSdkHandle(handle(), { chainId: 11155111, input: true })).not.toThrow();
-    expect(() => assertSdkHandle(handle({ index: 255 }), { chainId: 11155111, input: false })).not.toThrow();
+    expect(() => assertSdkHandle(handle(), { chainId: 11155111, kind: 'input' })).not.toThrow();
+    expect(() => assertSdkHandle(handle({ index: 255 }), { chainId: 11155111, kind: 'any' })).not.toThrow();
+    expect(() => assertSdkHandle(handle({ index: 255 }), { chainId: 11155111, kind: 'computed' })).not.toThrow();
   });
 
-  it.each<[string, unknown, boolean]>([
-    ['not a string', 5, true],
-    ['short', '0x1234', true],
-    ['wrong chain', handle({ chain: 1n }), true],
-    ['wrong type (ebool)', handle({ type: 0 }), true],
-    ['wrong type (euint128)', handle({ type: 6 }), true],
-    ['unknown version', handle({ version: 1 }), true],
-    ['computed index for an input', handle({ index: 255 }), true],
-  ])('refuses %s', (_n, h, input) => {
-    expect(() => assertSdkHandle(h, { chainId: 11155111, input })).toThrow(expect.objectContaining({ code: 'RESPONSE_INVALID' }));
+  it.each<[string, unknown, 'input' | 'computed' | 'any']>([
+    ['not a string', 5, 'input'],
+    ['short', '0x1234', 'input'],
+    ['wrong chain', handle({ chain: 1n }), 'input'],
+    ['wrong type (ebool)', handle({ type: 0 }), 'input'],
+    ['wrong type (euint128)', handle({ type: 6 }), 'input'],
+    ['unknown version', handle({ version: 1 }), 'input'],
+    ['computed index for an input', handle({ index: 255 }), 'input'],
+    ['input index for a computed handle', handle({ index: 0 }), 'computed'],
+  ])('refuses %s', (_n, h, kind) => {
+    expect(() => assertSdkHandle(h, { chainId: 11155111, kind })).toThrow(expect.objectContaining({ code: 'RESPONSE_INVALID' }));
   });
 
   it('bounds the input proof', () => {

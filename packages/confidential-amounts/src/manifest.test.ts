@@ -119,6 +119,16 @@ describe('pinned manifest', () => {
     expect(l?.protocol.kmsVerifier).toBe(hardhat.kmsContractAddress);
     expect(l?.protocol.inputVerifier).toBe(hardhat.inputVerifierContractAddress);
   });
+
+  it('gateway EIP-712 verifying contracts and the local executor agree with @zama-fhe/sdk chain presets', async () => {
+    const { sepolia, hardhat } = await import('@zama-fhe/sdk/chains');
+    for (const [entry, preset] of [[CT1_MANIFEST.chains['11155111'], sepolia], [CT1_MANIFEST.chains['31337'], hardhat]] as const) {
+      expect(entry?.gateway.decryption).toBe(preset.verifyingContractAddressDecryption);
+      expect(entry?.gateway.inputVerification).toBe(preset.verifyingContractAddressInputVerification);
+    }
+    expect(CT1_MANIFEST.chains['31337']?.protocol.coprocessor).toBe(hardhat.executorAddress);
+    expect(CT1_MANIFEST.chains['31337']?.protocol.wrappersRegistry ?? undefined).toBe(hardhat.registryAddress);
+  });
 });
 
 describe('verifyManifestOnChain (CT-PAY-4)', () => {

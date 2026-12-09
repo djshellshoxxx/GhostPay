@@ -13,5 +13,5 @@ Source-pinned on 2026-12-03 by the docs-salvage worker. Replaces the unfilled te
   - `npm audit --omit=dev --audit-level=high` exits 1 (14 high, root advisory `ws` GHSA-37g9-w4hg-h9qr); this is the CI `ts-check` gate. See [spot check](../audits/post-consolidation-spot-check-20261203.md).
   - `REVIEWED_LOCALES` is empty: all non-English catalogs are machine drafts.
   - Release trust roots and pinned policy deployments are empty; no qualified public deployment exists.
-  - Sweep attempt journal is still tab-scoped `sessionStorage`; invoice-expired ledger state and refund authority remain open (register REC-P1-03/04/05).
+  - Sweep attempt journal is now durable `localStorage` with cross-tab re-read (REC-P1-03, 2026-12-09; no Web Locks, see register); invoice-expired ledger state and refund authority remain open (REC-P1-04/05).
 - Next action: lead decides on the `ws` advisory and branch protection; then pick an unclaimed scoped core task from the register. Re-verify any statement here against source before relying on it.

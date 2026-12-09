@@ -9,10 +9,10 @@ import { MemoryReplayStore } from './replay.js';
 import { createVerifier } from './verify.js';
 import { createKeyPossession, keyPossessionStatement } from './statements/keyPossession.js';
 import type { EvidenceOutcome, KeyPossessionExpectations, ReplayStore, StatementCheck, StatementModule, VerificationContext } from './types.js';
-import { ADDRESS, AUDIENCE, CHALLENGE, NOW, SECRET, context, newStore, verifyCtx } from './testutil/fixtures.testutil.js';
+import { ADDRESS, AUDIENCE, CHALLENGE, NOW, SECRET, SECRET_BOX, context, newStore, verifyCtx } from './testutil/fixtures.testutil.js';
 
 const verify = createVerifier([keyPossessionStatement]);
-const text = createKeyPossession(SECRET, context());
+const text = createKeyPossession(SECRET_BOX, context());
 const NE = keyPossessionStatement.notEstablished;
 
 describe('verify core', () => {
@@ -141,7 +141,7 @@ describe('verify core', () => {
 });
 
 describe('freshness boundaries', () => {
-  const mk = (iat: number, exp: number): string => createKeyPossession(SECRET, context({ issuedAt: iat, expiresAt: exp }));
+  const mk = (iat: number, exp: number): string => createKeyPossession(SECRET_BOX, context({ issuedAt: iat, expiresAt: exp }));
   const at = (t: string, over: Record<string, unknown>) => verify(t, verifyCtx(over));
   it('expiry: now == expiresAt is stale, now == expiresAt-1 valid', async () => {
     const t = mk(NOW - 100, NOW);
@@ -188,10 +188,10 @@ describe('replay', () => {
     let clock = NOW;
     const store = new MemoryReplayStore(() => clock);
     const replay = { policy: 'single-use', store };
-    const first = createKeyPossession(SECRET, context({ issuedAt: NOW - 10, expiresAt: NOW + 1 }));
+    const first = createKeyPossession(SECRET_BOX, context({ issuedAt: NOW - 10, expiresAt: NOW + 1 }));
     expect((await verify(first, verifyCtx({ replay }))).status).toBe('valid');
     // After the first proof expires, a second proof for the same challenge and audience must still be refused.
-    const second = createKeyPossession(SECRET, context({ issuedAt: NOW - 10, expiresAt: NOW + 3600 }));
+    const second = createKeyPossession(SECRET_BOX, context({ issuedAt: NOW - 10, expiresAt: NOW + 3600 }));
     clock = NOW + 2;
     expect(await verify(second, verifyCtx({ replay, nowSec: NOW + 2 }))).toMatchObject({ status: 'invalid', reason: 'REPLAYED' });
     // Last second the verifier still accepts the challenge (challengeIssuedAtSec NOW-60, maxAgeSec 3600).
@@ -212,7 +212,7 @@ describe('replay', () => {
     // challengeIssuedAtSec NOW-60 + maxAgeSec 3600 + custom skew 120 + 1
     const expected = NOW - 60 + 3600 + 120 + 1;
     for (const expiresAt of [NOW + 1, NOW + 3600, NOW + 300 * 86_400]) {
-      const proof = createKeyPossession(SECRET, context({ issuedAt: NOW - 10, expiresAt }));
+      const proof = createKeyPossession(SECRET_BOX, context({ issuedAt: NOW - 10, expiresAt }));
       expect((await verify(proof, verifyCtx({ replay, clockSkewSec: 120 }))).status).toBe('valid');
     }
     expect(seen.map(([, until]) => until)).toEqual([expected, expected, expected]);
@@ -222,9 +222,9 @@ describe('replay', () => {
     let clock = NOW;
     const store = new MemoryReplayStore(() => clock);
     const replay = { policy: 'single-use', store };
-    const first = createKeyPossession(SECRET, context({ issuedAt: NOW - 10, expiresAt: NOW + 1 }));
+    const first = createKeyPossession(SECRET_BOX, context({ issuedAt: NOW - 10, expiresAt: NOW + 1 }));
     expect((await verify(first, verifyCtx({ replay, clockSkewSec: 0 }))).status).toBe('valid');
-    const second = createKeyPossession(SECRET, context({ issuedAt: NOW - 10, expiresAt: NOW + 3600 }));
+    const second = createKeyPossession(SECRET_BOX, context({ issuedAt: NOW - 10, expiresAt: NOW + 3600 }));
     // Last accepted second for the challenge; the store clock has already passed the retention bound.
     clock = NOW + 3541;
     expect(await verify(second, verifyCtx({ replay, clockSkewSec: 0, nowSec: NOW + 3540 }))).toMatchObject({
