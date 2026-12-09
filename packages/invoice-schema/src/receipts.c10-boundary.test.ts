@@ -92,6 +92,33 @@ describe('C10 signed receipt data boundaries', () => {
     expect(verifyReceipt(input)).toBe(false);
   });
 
+  it('replaces a caller-supplied receipt error from reflection with a local diagnostic', () => {
+    const external = new SignedReceiptError('SCHEMA', { name: 'synthetic-private-marker' });
+    external.message = 'synthetic-private-marker';
+    const input = new Proxy({ ...C10_PAYLOAD }, {
+      ownKeys: () => { throw external; },
+    });
+    expect(() => validateReceiptPayload(input)).toThrow(expect.objectContaining({
+      code: 'SCHEMA',
+      values: { name: 'Receipt payload' },
+      message: 'Receipt validation failed (SCHEMA).',
+    }));
+  });
+
+  it('does not inspect an arbitrary thrown object while containing reflection errors', () => {
+    const external = new Proxy({}, {
+      getPrototypeOf: () => { throw new Error('synthetic-private-marker'); },
+    });
+    const input = new Proxy({ ...C10_PAYLOAD }, {
+      ownKeys: () => { throw external; },
+    });
+    expect(() => validateReceiptPayload(input)).toThrow(expect.objectContaining({
+      code: 'SCHEMA',
+      values: { name: 'Receipt payload' },
+      message: 'Receipt validation failed (SCHEMA).',
+    }));
+  });
+
   it('reports invalid curve points with the receipt error contract', () => {
     expect(() => validateReceiptPayload({ ...C10_PAYLOAD, signerPublicKey: `02${'f'.repeat(64)}` }))
       .toThrow(expect.objectContaining({ code: 'SIGNER_KEY' }));
