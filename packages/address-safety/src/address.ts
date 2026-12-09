@@ -106,20 +106,43 @@ export function findLookalikes(
 ): Address[] {
   if (!isUnknownArray(known)) throw new AddressSafetyError('known addresses must be an array');
   if (opts === null || typeof opts !== 'object') throw new AddressSafetyError('options must be an object');
-  const p = opts.prefix ?? 4;
-  const s = opts.suffix ?? 4;
+  let rawPrefix: number | undefined;
+  let rawSuffix: number | undefined;
+  try {
+    rawPrefix = Object.hasOwn(opts, 'prefix') ? opts.prefix : undefined;
+    rawSuffix = Object.hasOwn(opts, 'suffix') ? opts.suffix : undefined;
+  } catch {
+    throw new AddressSafetyError('options must be a readable object');
+  }
+  const p = rawPrefix ?? 4;
+  const s = rawSuffix ?? 4;
   checkN(p, 'prefix');
   checkN(s, 'suffix');
   const cand = nibbles(candidate);
-  return known.filter((k) => {
+  const matches: Address[] = [];
+  for (let i = 0; i < known.length; i++) {
+    let k: unknown;
+    try {
+      k = Object.hasOwn(known, i) ? known[i] : undefined;
+    } catch {
+      throw new AddressSafetyError('known addresses contains unreadable entry');
+    }
     const sc = scoreNibbles(cand, nibbles(k));
-    return sc.hamming > 0 && sc.prefix >= p && sc.suffix >= s;
-  });
+    if (sc.hamming > 0 && sc.prefix >= p && sc.suffix >= s) {
+      matches.push(k as Address);
+    }
+  }
+  return matches;
 }
 
 function readAddressNibbles(list: unknown, name: string): string[] {
   if (!isUnknownArray(list)) throw new AddressSafetyError(`${name} must be an array`);
-  return list.map(nibbles);
+  try {
+    return Array.from(list, (item, i) => nibbles(Object.hasOwn(list, i) ? item : undefined));
+  } catch (err) {
+    if (err instanceof AddressSafetyError) throw err;
+    throw new AddressSafetyError(`${name} contains unreadable entry`);
+  }
 }
 
 /**
@@ -134,13 +157,23 @@ function readAddressNibbles(list: unknown, name: string): string[] {
  */
 export function classifyDestination(dest: Address, ctx: DestinationContext): DestinationClass {
   if (ctx === null || typeof ctx !== 'object') throw new AddressSafetyError('context must be an object');
-  const savedNibbles = readAddressNibbles(ctx.saved, 'saved');
-  const ownNibbles = readAddressNibbles(ctx.ownStealth, 'ownStealth');
-  const feeNibbles = readAddressNibbles(ctx.feeRecipients, 'feeRecipients');
+  let savedRaw: unknown;
+  let ownRaw: unknown;
+  let feeRaw: unknown;
+  let recentRaw: unknown;
+  try {
+    savedRaw = Object.hasOwn(ctx, 'saved') ? ctx.saved : undefined;
+    ownRaw = Object.hasOwn(ctx, 'ownStealth') ? ctx.ownStealth : undefined;
+    feeRaw = Object.hasOwn(ctx, 'feeRecipients') ? ctx.feeRecipients : undefined;
+    recentRaw = Object.hasOwn(ctx, 'recentCounterparties') ? ctx.recentCounterparties : undefined;
+  } catch {
+    throw new AddressSafetyError('context must be a readable object');
+  }
+  const savedNibbles = readAddressNibbles(savedRaw, 'saved');
+  const ownNibbles = readAddressNibbles(ownRaw, 'ownStealth');
+  const feeNibbles = readAddressNibbles(feeRaw, 'feeRecipients');
   const recentNibbles =
-    ctx.recentCounterparties === undefined
-      ? []
-      : readAddressNibbles(ctx.recentCounterparties, 'recentCounterparties');
+    recentRaw === undefined ? [] : readAddressNibbles(recentRaw, 'recentCounterparties');
 
   const target = nibbles(dest);
 

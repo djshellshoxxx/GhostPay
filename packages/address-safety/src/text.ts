@@ -68,7 +68,14 @@ function badChar(ch: string, prev: string, next: string, allowZwj: boolean): Rea
 export function sanitizeDisplayText(s: string, policy: SanitizePolicy = {}): SanitizedText | Reason {
   if (typeof s !== 'string') return reject('not_a_string');
   if (s.length > MAX_TEXT) return reject('too_long');
-  const allowZwj = policy?.allowZwjEmoji === true;
+  let allowZwj = false;
+  if (policy !== null && typeof policy === 'object') {
+    try {
+      allowZwj = Object.hasOwn(policy, 'allowZwjEmoji') && policy.allowZwjEmoji === true;
+    } catch {
+      allowZwj = false;
+    }
+  }
   const chars = Array.from(s);
   for (let i = 0; i < chars.length; i++) {
     const bad = badChar(chars[i] ?? '', chars[i - 1] ?? '', chars[i + 1] ?? '', allowZwj);

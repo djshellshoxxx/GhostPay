@@ -20,6 +20,7 @@ import {
   sanitizeDisplayText,
   type DestinationContext,
   type InvoiceTrustInput,
+  type LookalikeOptions,
   type PinnedSellers,
   type SanitizePolicy,
 } from './index.js';
@@ -281,5 +282,177 @@ describe('nativeTokenLabel input validation', () => {
   it('ignores non-string objects with toString coercion', () => {
     expect(nativeTokenLabel({ toString: () => 'ETH' } as unknown as string)).toBe('native currency (not a token contract)');
     expect(nativeTokenLabel(123 as unknown as string)).toBe('native currency (not a token contract)');
+  });
+});
+
+describe('hostile objects, prototype pollution, throwing getters, and sparse arrays', () => {
+  it('payeeTrust rejects prototype-inherited inv fields and throwing inv getters cleanly', () => {
+    const protoFull = Object.create({ signatureValid: true, signer: '02abcd' }) as InvoiceTrustInput;
+    const protoFlag = Object.assign(Object.create({ signatureValid: true }) as object, {
+      signer: '02abcd',
+    }) as InvoiceTrustInput;
+    const protoSigner = Object.assign(Object.create({ signer: '02abcd' }) as object, {
+      signatureValid: true,
+    }) as InvoiceTrustInput;
+    expect(payeeTrust(protoFull, ['02abcd'])).toBe('invalid');
+    expect(payeeTrust(protoFlag, ['02abcd'])).toBe('invalid');
+    expect(payeeTrust(protoSigner, ['02abcd'])).toBe('invalid');
+
+    const throwingSig = { signer: '02abcd' };
+    Object.defineProperty(throwingSig, 'signatureValid', {
+      enumerable: true,
+      get() {
+        throw new Error('sig getter boom');
+      },
+    });
+    expect(payeeTrust(throwingSig as unknown as InvoiceTrustInput, ['02abcd'])).toBe('invalid');
+
+    const throwingSigner = { signatureValid: true };
+    Object.defineProperty(throwingSigner, 'signer', {
+      enumerable: true,
+      get() {
+        throw new Error('signer getter boom');
+      },
+    });
+    expect(payeeTrust(throwingSigner as unknown as InvoiceTrustInput, ['02abcd'])).toBe('invalid');
+  });
+
+  it('payeeTrust throws AddressSafetyError on non-callable iterator, throwing pinned getters, and hostile iterables', () => {
+    const validInv: InvoiceTrustInput = { signatureValid: true, signer: '02abcd' };
+
+    const badIter = { has: () => true, [Symbol.iterator]: 123 };
+    expect(() => payeeTrust(validInv, badIter as unknown as PinnedSellers)).toThrow(AddressSafetyError);
+
+    const throwingHas = { [Symbol.iterator]: function* () { yield '02abcd'; } };
+    Object.defineProperty(throwingHas, 'has', {
+      get() {
+        throw new Error('has getter boom');
+      },
+    });
+    expect(() => payeeTrust(validInv, throwingHas as unknown as PinnedSellers)).toThrow(AddressSafetyError);
+
+    const throwingIterGetter = { has: () => true };
+    Object.defineProperty(throwingIterGetter, Symbol.iterator, {
+      get() {
+        throw new Error('iterator getter boom');
+      },
+    });
+    expect(() => payeeTrust(validInv, throwingIterGetter as unknown as PinnedSellers)).toThrow(AddressSafetyError);
+
+    const throwingMidIter = {
+      has: () => true,
+      *[Symbol.iterator]() {
+        yield '029999';
+        throw new Error('mid-iteration boom');
+      },
+    };
+    expect(() => payeeTrust(validInv, throwingMidIter as unknown as PinnedSellers)).toThrow(AddressSafetyError);
+  });
+
+  it('findLookalikes and classifyDestination reject sparse arrays and throwing element getters with AddressSafetyError', () => {
+    const sparseKnown = new Array<Address>(2);
+    sparseKnown[1] = SAVED;
+    const lookalike = makeLookalike(SAVED, 4);
+
+    expect(() => findLookalikes(lookalike, sparseKnown)).toThrow(AddressSafetyError);
+    expect(() => findLookalikes(lookalike, [undefined] as unknown as readonly Address[])).toThrow(AddressSafetyError);
+    expect(() =>
+      classifyDestination(lookalike, { saved: sparseKnown, ownStealth: [], feeRecipients: [] }),
+    ).toThrow(AddressSafetyError);
+    expect(() =>
+      classifyDestination(lookalike, { saved: [], ownStealth: new Array<Address>(1), feeRecipients: [] }),
+    ).toThrow(AddressSafetyError);
+    expect(() =>
+      classifyDestination(lookalike, { saved: [], ownStealth: [], feeRecipients: new Array<Address>(1) }),
+    ).toThrow(AddressSafetyError);
+    expect(() =>
+      classifyDestination(lookalike, {
+        saved: [],
+        ownStealth: [],
+        feeRecipients: [],
+        recentCounterparties: new Array<Address>(1),
+      }),
+    ).toThrow(AddressSafetyError);
+
+    const throwingKnown: Address[] = [];
+    Object.defineProperty(throwingKnown, 0, {
+      enumerable: true,
+      get() {
+        throw new Error('element getter boom');
+      },
+    });
+    expect(() => findLookalikes(lookalike, throwingKnown)).toThrow(AddressSafetyError);
+    expect(() =>
+      classifyDestination(lookalike, { saved: throwingKnown, ownStealth: [], feeRecipients: [] }),
+    ).toThrow(AddressSafetyError);
+  });
+
+  it('findLookalikes opts and classifyDestination ctx ignore prototype properties and catch throwing getters', () => {
+    const oneNibbleLook = makeLookalike(SAVED, 1);
+    const protoOpts = Object.create({ prefix: 1, suffix: 1 }) as LookalikeOptions;
+    // Defaults (4,4) must apply, ignoring inherited prefix=1/suffix=1.
+    expect(findLookalikes(oneNibbleLook, [SAVED], protoOpts)).toEqual([]);
+
+    for (const field of ['prefix', 'suffix'] as const) {
+      const badOpts: Record<string, unknown> = {};
+      Object.defineProperty(badOpts, field, {
+        enumerable: true,
+        get() {
+          throw new Error(`${field} boom`);
+        },
+      });
+      expect(() => findLookalikes(oneNibbleLook, [SAVED], badOpts as LookalikeOptions)).toThrow(AddressSafetyError);
+    }
+
+    const protoCtx = Object.create({
+      saved: [SAVED],
+      ownStealth: [],
+      feeRecipients: [],
+    }) as DestinationContext;
+    expect(() => classifyDestination(SAVED, protoCtx)).toThrow(AddressSafetyError);
+
+    const look = makeLookalike(SAVED, 4);
+    const ownCtxInheritedRecent = Object.assign(
+      Object.create({ recentCounterparties: [SAVED] }) as object,
+      { saved: [], ownStealth: [], feeRecipients: [] },
+    ) as DestinationContext;
+    expect(classifyDestination(look, ownCtxInheritedRecent)).toBe('new');
+
+    for (const field of ['saved', 'ownStealth', 'feeRecipients', 'recentCounterparties'] as const) {
+      const badCtx: Record<string, unknown> = {
+        saved: [],
+        ownStealth: [],
+        feeRecipients: [],
+      };
+      Object.defineProperty(badCtx, field, {
+        enumerable: true,
+        get() {
+          throw new Error(`${field} ctx boom`);
+        },
+      });
+      expect(() => classifyDestination(look, badCtx as unknown as DestinationContext)).toThrow(AddressSafetyError);
+    }
+  });
+
+  it('sanitizeDisplayText fails closed (false) on inherited or throwing allowZwjEmoji policy', () => {
+    const protoPolicy = Object.create({ allowZwjEmoji: true }) as SanitizePolicy;
+    expect(sanitizeDisplayText('\u{1F468}\u200D\u{1F469}', protoPolicy)).toEqual(reject('default_ignorable'));
+
+    const throwingPolicy = {};
+    Object.defineProperty(throwingPolicy, 'allowZwjEmoji', {
+      enumerable: true,
+      get() {
+        throw new Error('policy getter boom');
+      },
+    });
+    expect(sanitizeDisplayText('\u{1F468}\u200D\u{1F469}', throwingPolicy as SanitizePolicy)).toEqual(
+      reject('default_ignorable'),
+    );
+    expect(sanitizeDisplayText('hello', throwingPolicy as SanitizePolicy)).toEqual({
+      ok: true,
+      text: 'hello',
+      replaced: 0,
+      mixedScript: false,
+    });
   });
 });

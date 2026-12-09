@@ -49,12 +49,15 @@ const PRINTABLE_ASCII_KEY = /^[\x21-\x7e]{1,4096}$/;
 
 function isPinnedCollection(pinned: unknown): pinned is PinnedSellers {
   if (Array.isArray(pinned)) return true;
-  return (
-    typeof pinned === 'object' &&
-    pinned !== null &&
-    typeof (pinned as { has?: unknown }).has === 'function' &&
-    Symbol.iterator in pinned
-  );
+  if (typeof pinned !== 'object' || pinned === null) return false;
+  try {
+    return (
+      typeof (pinned as { has?: unknown }).has === 'function' &&
+      typeof (pinned as Record<symbol, unknown>)[Symbol.iterator] === 'function'
+    );
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -62,30 +65,42 @@ function isPinnedCollection(pinned: unknown): pinned is PinnedSellers {
  * @param inv Verification result of the invoice.
  * @param pinned Caller's pinned seller keys.
  * @returns `pinned`, `unpinned_valid_signature` or `invalid`.
- * @throws {AddressSafetyError} If `pinned` is not an array or Set.
+ * @throws {AddressSafetyError} If `pinned` is not a valid array or Set.
  * @security A valid signature from an unpinned key proves integrity, not identity (haiku M-1): the
  * UI must block or require explicit confirmation of the meta-address fingerprint. Fails closed on
- * non-true `signatureValid` or empty/whitespace/non-ASCII signer strings; comparison is
- * case-insensitive over printable ASCII key text.
+ * non-own/non-true `signatureValid`, throwing accessors, or empty/whitespace/non-ASCII signer
+ * strings; comparison is case-insensitive over printable ASCII key text.
  */
 export function payeeTrust(inv: InvoiceTrustInput, pinned: PinnedSellers): PayeeTrust {
   if (!isPinnedCollection(pinned)) {
     throw new AddressSafetyError('pinned sellers must be an array or Set');
   }
-  if (
-    inv === null ||
-    typeof inv !== 'object' ||
-    inv.signatureValid !== true ||
-    typeof inv.signer !== 'string' ||
-    !PRINTABLE_ASCII_KEY.test(inv.signer)
-  ) {
+  if (inv === null || typeof inv !== 'object') {
     return 'invalid';
   }
-  const key = inv.signer.toLowerCase();
-  for (const p of pinned) {
-    if (typeof p === 'string' && PRINTABLE_ASCII_KEY.test(p) && p.toLowerCase() === key) {
-      return 'pinned';
+  let signatureValid: unknown;
+  let signer: unknown;
+  try {
+    if (!Object.hasOwn(inv, 'signatureValid') || !Object.hasOwn(inv, 'signer')) {
+      return 'invalid';
     }
+    signatureValid = inv.signatureValid;
+    signer = inv.signer;
+  } catch {
+    return 'invalid';
+  }
+  if (signatureValid !== true || typeof signer !== 'string' || !PRINTABLE_ASCII_KEY.test(signer)) {
+    return 'invalid';
+  }
+  const key = signer.toLowerCase();
+  try {
+    for (const p of pinned) {
+      if (typeof p === 'string' && PRINTABLE_ASCII_KEY.test(p) && p.toLowerCase() === key) {
+        return 'pinned';
+      }
+    }
+  } catch {
+    throw new AddressSafetyError('pinned sellers must be a valid array or Set');
   }
   return 'unpinned_valid_signature';
 }
