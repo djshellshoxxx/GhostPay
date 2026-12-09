@@ -1,0 +1,132 @@
+{
+  "featureId": "C03",
+  "title": "Encrypted vaults, local state and session locking",
+  "date": "2026-12-08",
+  "branch": "feat/c03-vault-state-session-locking",
+  "prNumber": 914,
+  "baseSha": "b40f2eca49318539a3c118d5a5bc797d7bd08f25",
+  "engineeringHeadSha": "a9c7afff19867d08656e62afa6d99a19fd7f34be",
+  "statuses": {
+    "IMPLEMENTATION_COMPLETE": true,
+    "AUDIT_COMPLETE": true,
+    "QA_COMPLETE": true,
+    "MERGE_READY": true,
+    "INTEGRATED": false,
+    "FULLY_QUALIFIED": false
+  },
+  "externalQualificationBlocked": [
+    "firefox_browser",
+    "webkit_browser",
+    "tor_browser",
+    "physical_mobile_devices",
+    "native_os_suspend_and_bfcache",
+    "independent_professional_security_audit",
+    "integration_lock_and_pr_review"
+  ],
+  "context7Available": false,
+  "suites": {
+    "redBaselines": {
+      "initialSlices": {
+        "secretBoxFailed": 5,
+        "uxVaultFailed": 5,
+        "webFailed": 18
+      },
+      "auditRepairReproduction": {
+        "secretBoxFailed": 2,
+        "uxVaultFailed": 1,
+        "webFailed": 10,
+        "webUnhandledErrors": 2
+      }
+    },
+    "secretBox": {
+      "files": 4,
+      "passed": 54,
+      "failed": 0,
+      "skipped": 0,
+      "allFiles": { "stmts": 99.0, "branch": 99.1, "funcs": 100.0, "lines": 99.4 },
+      "scope": { "stmts": 98.36, "branch": 100.0, "funcs": 100.0, "lines": 98.14 },
+      "secretBox": { "stmts": 99.28, "branch": 98.91, "funcs": 100.0, "lines": 100.0 },
+      "sha": "a9c7afff"
+    },
+    "uxVaultDirect7": {
+      "files": 7,
+      "passed": 118,
+      "failed": 0,
+      "skipped": 0,
+      "excludedFromFastRun": ["src/portable-parity.test.ts (heavy N=2^17 scrypt test matrices)"],
+      "allFiles": { "stmts": 100.0, "branch": 98.01, "funcs": 100.0, "lines": 100.0 },
+      "backup": { "stmts": 100.0, "branch": 100.0, "funcs": 100.0, "lines": 100.0 },
+      "envelope": { "stmts": 100.0, "branch": 100.0, "funcs": 100.0, "lines": 100.0 },
+      "merge": { "stmts": 100.0, "branch": 100.0, "funcs": 100.0, "lines": 100.0 },
+      "schema": { "stmts": 100.0, "branch": 96.29, "funcs": 100.0, "lines": 100.0 },
+      "vault": { "stmts": 100.0, "branch": 95.23, "funcs": 100.0, "lines": 100.0 },
+      "sha": "a9c7afff"
+    },
+    "cliBackup2": {
+      "files": 2,
+      "passed": 24,
+      "failed": 0,
+      "skipped": 0,
+      "sha": "a9c7afff"
+    },
+    "webC03Affected9": {
+      "files": 9,
+      "passed": 174,
+      "failed": 0,
+      "skipped": 0,
+      "appLockCoverage": { "stmts": 100.0, "branch": 100.0, "funcs": 100.0, "lines": 100.0 },
+      "coverageNotes": ["src/lib/idbStore.ts is excluded in apps/web/vite.config.ts coverage.exclude"],
+      "sha": "a9c7afff"
+    },
+    "fuzz105kNocov": {
+      "files": 1,
+      "passed": 6,
+      "failed": 0,
+      "skipped": 0,
+      "totalCases": 105000,
+      "seeds": ["2026120830", "2026120831", "2026120832", "2026120833", "2026120834", "2026120835"],
+      "backupFromTextAndParseHeader": 25000,
+      "passwordNfkcLengthBounds": 20000,
+      "policyPurposeProfileIdBounds": 20000,
+      "secretBoxAndScopeZeroization": 20000,
+      "idbTagStoreCorruptAndCas": 10000,
+      "appLockReentrantBroadcasts": 10000,
+      "durationSeconds": 7.36,
+      "sha": "a9c7afff"
+    },
+    "playwrightChromeDesktop": {
+      "chromiumPath": "/usr/bin/google-chrome",
+      "fullProfile": { "passed": 6, "failed": 0, "skipped": 0 },
+      "leanProfile": { "passed": 4, "failed": 0, "skipped": 0 },
+      "sha": "a9c7afff"
+    }
+  },
+  "checks": {
+    "secretBoxTypecheckLintBuild": "passed",
+    "uxVaultTypecheckLintBuild": "passed",
+    "webTypecheck": "passed",
+    "webLint": "passed",
+    "webBuildFullFiles": 21,
+    "webBuildLeanFiles": 19,
+    "ciScanSecrets": "passed",
+    "ciCheckTxOriginSolidityFiles": 40
+  },
+  "internalAiAudit": {
+    "subagent": "research",
+    "conversationId": "61d5a1c391f2241b0f0b3da6a790f8f5",
+    "equivalentToProfessionalAudit": false,
+    "findings": {
+      "criticalHigh": 0,
+      "mediumFixed": [
+        "idbStore.ts InvalidStateError closed-connection retry, strict parseProfileMeta/parseStoredRecords, sync dbPromise clear on error/blocked, safe tx.abort() (a9c7afff)",
+        "ux-vault/envelope.ts non-object checkPolicy/checkDeps/headerAad, NFKC length enforcement in deriveKey/newKeyContext/open, minIterations/checkDeps in seal (a9c7afff)"
+      ],
+      "lowFixed": [
+        "secretBox.ts single-read Reflect.apply .then check in rejectIfThenable (a9c7afff)",
+        "secretBox.ts non-object opts check in random/copyOf and try/finally source wipe in copyOf (a9c7afff)",
+        "c03.vaultLockState.fuzz.nocov.test.ts strengthened NFKC overflow, IDB commit/InvalidStateError/meta/records/versionchange, and appLock depth=8 bounded re-entry assertions (a9c7afff)",
+        "e2e/c03-vault-lock-state.spec.ts exact origin URL check (a9c7afff)"
+      ]
+    }
+  }
+}

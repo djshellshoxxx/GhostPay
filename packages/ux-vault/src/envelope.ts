@@ -30,11 +30,25 @@ export interface CryptoDeps {
 export type Purpose = 'profile' | 'backup';
 const PURPOSE_BYTE: Record<Purpose, number> = { profile: 1, backup: 2 };
 
+function checkPurpose(purpose: Purpose): number {
+  if (typeof purpose !== 'string' || !Object.prototype.hasOwnProperty.call(PURPOSE_BYTE, purpose)) {
+    return fail('INVALID_INPUT', 'invalid envelope purpose');
+  }
+  return PURPOSE_BYTE[purpose];
+}
+
 const MAGIC = utf8Encode('GPVT');
 const FORMAT_VERSION = 1;
 const SALT_LEN = 16;
 const NONCE_LEN = 12;
 const ID_LEN = 16;
+
+function parseProfileId(profileId: string): Uint8Array<ArrayBuffer> {
+  if (typeof profileId !== 'string' || profileId.length !== ID_LEN * 2) {
+    return fail('INVALID_INPUT', 'invalid profile id');
+  }
+  return fromHex(profileId);
+}
 // magic(4) version(1) purpose(1) iterations(4) profileId(16) salt(16) | nonce(12)
 const AAD_LEN = 4 + 1 + 1 + 4 + ID_LEN + SALT_LEN;
 const HEADER_LEN = AAD_LEN + NONCE_LEN;
@@ -57,10 +71,16 @@ export function defaultCryptoDeps(kdf: KdfPolicy = DEFAULT_KDF): CryptoDeps {
 
 /** @internal validate a KDF policy. */
 export function checkPolicy(k: KdfPolicy): void {
+  if (typeof k !== 'object' || k === null) fail('INVALID_INPUT', 'invalid kdf policy');
   const ok = (n: number): boolean => Number.isSafeInteger(n) && n >= 1 && n <= MAX_ITERATIONS;
   if (!ok(k.iterations) || !ok(k.minIterations) || k.minIterations > k.iterations) {
     fail('INVALID_INPUT', 'invalid kdf policy');
   }
+}
+
+function checkDeps(deps: CryptoDeps): void {
+  if (typeof deps !== 'object' || deps === null) fail('INVALID_INPUT', 'invalid crypto deps');
+  checkPolicy(deps.kdf);
 }
 
 /** @internal draw exactly n bytes from the injected rng. */
@@ -89,7 +109,11 @@ export function normalizePasswordForUnlock(pw: string): string {
   if (typeof pw !== 'string' || pw.length === 0 || pw.length > MAX_PASSWORD_LENGTH) {
     return fail('INVALID_INPUT', 'password has invalid length');
   }
-  return pw.normalize('NFKC');
+  const normalized = pw.normalize('NFKC');
+  if (normalized.length === 0 || normalized.length > MAX_PASSWORD_LENGTH) {
+    return fail('INVALID_INPUT', 'password has invalid length');
+  }
+  return normalized;
 }
 
 /**
@@ -114,7 +138,8 @@ export async function deriveKey(
   salt: Uint8Array,
   iterations: number,
 ): Promise<CryptoKey> {
-  const pwBytes = utf8Encode(password);
+  const normalized = normalizePasswordForUnlock(password);
+  const pwBytes = utf8Encode(normalized);
   try {
     const base = await deps.subtle.importKey('raw', pwBytes, 'PBKDF2', false, ['deriveKey']);
     return await deps.subtle.deriveKey(
@@ -136,19 +161,30 @@ export async function newKeyContext(
   profileId: string,
   purpose: Purpose,
 ): Promise<KeyContext> {
-  checkPolicy(deps.kdf);
-  fromHex(profileId);
+  checkDeps(deps);
+  const normalized = normalizePasswordForUnlock(password);
+  checkPurpose(purpose);
+  parseProfileId(profileId);
   const salt = randomBytes(deps, SALT_LEN);
-  const key = await deriveKey(deps, password, salt, deps.kdf.iterations);
+  const key = await deriveKey(deps, normalized, salt, deps.kdf.iterations);
   return { key, salt, iterations: deps.kdf.iterations, profileId, purpose };
 }
 
 function headerAad(ctx: KeyContext): Uint8Array<ArrayBuffer> {
+  if (typeof ctx !== 'object' || ctx === null) return fail('INVALID_INPUT', 'invalid key context');
+  const purposeByte = checkPurpose(ctx.purpose);
+  const idBytes = parseProfileId(ctx.profileId);
+  if (!(ctx.salt instanceof Uint8Array) || ctx.salt.length !== SALT_LEN) {
+    return fail('INVALID_INPUT', 'invalid salt length');
+  }
+  if (!Number.isSafeInteger(ctx.iterations) || ctx.iterations < 1 || ctx.iterations > MAX_ITERATIONS) {
+    return fail('INVALID_INPUT', 'invalid iterations');
+  }
   return concat(
     MAGIC,
-    new Uint8Array([FORMAT_VERSION, PURPOSE_BYTE[ctx.purpose]]),
+    new Uint8Array([FORMAT_VERSION, purposeByte]),
     u32be(ctx.iterations),
-    fromHex(ctx.profileId),
+    idBytes,
     ctx.salt,
   );
 }
@@ -165,7 +201,11 @@ export async function seal(
   ctx: KeyContext,
   plaintext: Uint8Array,
 ): Promise<Uint8Array<ArrayBuffer>> {
+  checkDeps(deps);
+  if (!(plaintext instanceof Uint8Array)) return fail('INVALID_INPUT', 'plaintext must be bytes');
+  if (plaintext.byteLength > MAX_BLOB_BYTES - MIN_BLOB_BYTES) return fail('LIMIT', 'plaintext too large');
   const aad = headerAad(ctx);
+  if (ctx.iterations < deps.kdf.minIterations) return fail('INVALID_INPUT', 'iterations below policy minimum');
   const nonce = randomBytes(deps, NONCE_LEN);
   const ct = new Uint8Array(
     await deps.subtle.encrypt(
@@ -193,6 +233,8 @@ export interface ParsedHeader {
  * for structure problems (these reveal nothing about the password).
  */
 export function parseHeader(deps: CryptoDeps, blob: Uint8Array, expected: Purpose): ParsedHeader {
+  checkDeps(deps);
+  const expectedPurpose = checkPurpose(expected);
   if (!(blob instanceof Uint8Array)) return fail('INVALID_INPUT', 'blob must be bytes');
   if (blob.length > MAX_BLOB_BYTES) return fail('LIMIT', 'blob too large');
   if (blob.length < MIN_BLOB_BYTES) return fail('CORRUPT', 'blob too short');
@@ -205,7 +247,7 @@ export function parseHeader(deps: CryptoDeps, blob: Uint8Array, expected: Purpos
     );
   }
   const purposeByte = blob[5];
-  if (purposeByte !== PURPOSE_BYTE[expected]) return fail('CORRUPT', 'unexpected envelope purpose');
+  if (purposeByte !== expectedPurpose) return fail('CORRUPT', 'unexpected envelope purpose');
   const iterations = new DataView(blob.buffer, blob.byteOffset + 6, 4).getUint32(0, false);
   if (iterations < deps.kdf.minIterations || iterations > MAX_ITERATIONS) {
     return fail('CORRUPT', 'kdf parameters outside policy');
@@ -236,9 +278,10 @@ export async function open(
   password: string,
   expected: Purpose,
 ): Promise<{ plaintext: Uint8Array<ArrayBuffer>; ctx: KeyContext; header: ParsedHeader }> {
-  checkPolicy(deps.kdf);
+  checkDeps(deps);
   const h = parseHeader(deps, blob, expected);
-  const key = await deriveKey(deps, password, h.salt, h.iterations);
+  const normalized = normalizePasswordForUnlock(password);
+  const key = await deriveKey(deps, normalized, h.salt, h.iterations);
   let pt: ArrayBuffer;
   try {
     pt = await deps.subtle.decrypt(
