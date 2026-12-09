@@ -731,7 +731,7 @@
     "refuted": false,
     "severity": "medium"
    },
-   "status": "open"
+   "status": "fixed"
   },
   {
    "id": "HOPS-REC-2",
@@ -746,7 +746,7 @@
     "severity": "medium",
     "reason": "Confirmed from source. runHopLeg (execute.ts:30-89) works on the caller's in-memory plan and calls reduce(), which is pure and never reads the store. It has no lock, and PlanStore (types.ts:154-157) is save/load only, with no CAS or version. Two concurrent calls can both pass the 'due' check (line 37) and authorize (line 39). Both then draw nonces and commit beginSigning (line 52, last write wins). Both sign and submit. The stale `cur` also overwrites a concurrently saved 'cancel', since the cancel is never re-read before signing. The stuck state follows: the stored nonce B was never used on-chain while A landed, so resumeLeg reverts the leg to due after the deadline. The retry then finds a zero balance and throws AMOUNT_TOO_SMALL. I did not run the repro. I found no existing concurrency test or DEVIATIONS note on this. Severity is medium, not high, for three reasons. First, the trigger is two concurrent callers on the same plan, such as two tabs or timer plus click, which one task-scoped scheduler can avoid. Second, the contract limits the damage: both orders pay the same fixed destination, and the second order reverts because the balance is gone or the permit nonce is used, so funds are not lost or redirected. Third, the harm is a duplicate submission that links the two requests, a stuck leg that needs manual recovery, and a cancel that does not stop the sweep. The cancel race is the most user-visible part, but it still needs a narrow window. A store-level atomic claim is a reasonable fix to keep."
    },
-   "status": "open"
+   "status": "fixed"
   },
   {
    "id": "HOPS-REC-3",
@@ -761,7 +761,7 @@
     "severity": "medium",
     "reason": "Confirmed from source. machine.ts line 69 sets the next leg to 'waiting' in the 'confirmed' case without checking its current state. 'cancel' accepts 'planned' (line 82), so after cancel(leg 1) and confirmed(leg 0), leg 1 goes from 'cancelled' to 'waiting'. A 'failed' leg 1 is revived the same way. A later 'tick' makes it 'due', and runHopLeg (execute.ts 30-37) accepts any 'due' leg and signs it. resumeLeg and resumePlan reach this path through the exported API once the cancelled plan is reloaded from the store. No existing test covers cancel followed by confirm (machine.test.ts only cancels leg 0). The contract and relayer cannot help, because the revived leg is a freshly signed, valid order. The cancel-does-not-cascade point is also true: isComplete requires every leg to be 'confirmed', so a plan with a cancelled leg is never complete. I rate it medium, not high. The funds go to the user's own planned hop destination and are not lost or sent to an attacker. The harm is that a user-cancelled action runs anyway, which breaks their intent and the privacy timing. Triggering it also needs a cancel to land while the previous leg is in flight. The one-line fix (move to 'waiting' only if n.state === 'planned') is right, but the cancel cascade needs a design decision."
    },
-   "status": "open"
+   "status": "fixed"
   },
   {
    "id": "HOPS-REC-4",
@@ -776,7 +776,7 @@
     "severity": "medium",
     "reason": "Confirmed from source, but narrower than \"high\".\n\nConfirmed:\n- The contract (GhostPaySweepRelayer.sol:83) reverts only when `block.timestamp > deadline`. An order is therefore valid at chain time == deadline.\n- resumeLeg (execute.ts:110-115) reads `nonceUsed` once. If it is false and wall-clock seconds are greater than deadlineS, it reduces `revertToDue`. backToDue (machine.ts:13-21) deletes nonce, deadlineS and txHash.\n- There is no margin and no chain-time source. The only time source is `deps.wallClockMs`.\n- Once the nonce is gone, the leg is `due` with nothing to check. If the order lands later, the source balance is already moved. runHopLeg then throws AMOUNT_TOO_SMALL at execute.ts:42 forever, leg j+1 cannot begin (machine.ts:56), and the plan stalls. A later top-up would sign a second order, so the fee is paid twice.\n- The spec (hops.md:88) requires a destination-balance check in recovery. It is not implemented. DEVIATIONS.md has no entry for it.\n\nWhy it is not high:\n- The harmful window is narrow. Loss needs the order to be mined at chain time <= deadline while the wall clock already reads > deadline (clock skew or a lagging RPC), or nonceUsed to be read from a stale block. Both need the resume call to happen within seconds of the deadline. The normal crash-recovery case is minutes or hours later, when the chain has settled.\n- An order mined after the deadline reverts on-chain, so there is no loss in that case.\n- No funds are lost. They sit at the next-hop stealth address, and this is a liveness and evidence-loss failure.\n- It is recoverable by hand: a manual `confirmed` or a balance check clears it. The double fee also needs an extra top-up to the stuck address.\n\nThe proposed fix is sound: use chain block time plus a margin, read nonceUsed at that block, keep attempts[], and add the destination-balance check. The stub rejecting at deadline == now (stub.testutil.ts:102) is stricter than the contract, which is why the tests miss the boundary. I did not run the claimed repro."
    },
-   "status": "open"
+   "status": "fixed"
   },
   {
    "id": "HOPS-REC-5",
@@ -791,7 +791,7 @@
     "severity": "low",
     "reason": "Confirmed mechanically but overstated. reduce (machine.ts:78) does allow 'fail' from signing/submitted, and 'retry' goes through backToDue (machine.ts:13-21), which deletes nonce, deadlineS and txHash. resumeLeg (execute.ts:108) returns early for any state other than signing/submitted, so a leg in failed or due is never checked against nonceUsed. However:\n- runHopLeg never dispatches 'fail'. A submit error just throws, leaving the leg in 'signing' with its nonce persisted. resumeLeg then handles it correctly: it confirms if the nonce is used, reverts to due only after the deadline, and otherwise leaves the leg unchanged. Only an external caller of the pure reduce can reach the scenario, and I found no such caller in src or apps.\n- The transition is deliberate and tested. machine.test.ts:57-58 asserts fail is legal from signing and submitted.\n- Funds are not at risk. After a retry, a new sweep finds balance 0 and throws AMOUNT_TOO_SMALL (execute.ts:42). If the old order lands, the contract nonce and deadline checks still apply.\n- What is real is a UX and evidence problem: a false 'failed' or stale 'due' state after the order lands, with the nonce lost. This is a hardening gap on an API misuse path, not a defect on a reachable path. Low severity, and the suggested fix (forbid fail from signing/submitted, or require nonce proof before retry) is reasonable."
    },
-   "status": "open"
+   "status": "fixed"
   },
   {
    "id": "HOPS-REC-6",
@@ -806,7 +806,7 @@
     "refuted": false,
     "severity": "low"
    },
-   "status": "open"
+   "status": "fixed"
   },
   {
    "id": "HOPS-REC-7",
@@ -821,7 +821,7 @@
     "severity": "low",
     "reason": "The code facts check out. resumeLeg (execute.ts:111-112) is the only producer of 'confirmed', and it fires on a single nonceUsed read. reduce (machine.ts:64-70) gives 'confirmed' no outgoing transition. isComplete depends only on that state. The ChainReader port (types.ts:185-186) sets no block-tag or finality requirement. A reorg that drops the sweep after the read would leave the plan stuck or falsely complete, and the next leg would hit AMOUNT_TOO_SMALL on a zero balance. No existing test covers it: execute.test.ts:143 and the stub's nonceUsed (stub.testutil.ts:82) are monotonic. Several things limit the impact. No funds are lost, because the next leg reads the real balance and throws, and the contract's nonce check and deadline stop any double-spend. Only testnets are supported (assertTestnet). The finding is a missing port-level finality requirement that the app adapter can satisfy by reading at a safe or finalized block, not an exploitable bug in the package. The next leg is also normally delayed by the drawn delay (default minimum 10 min), which covers short reorgs, though user-bounded delays can be near zero. Overall this is a low-severity robustness and documentation gap, closer to a nit than an important defect. A doc-only fix would be to require finality in the ChainReader.nonceUsed contract."
    },
-   "status": "open"
+   "status": "dispositioned-interface-contract"
   },
   {
    "id": "HOPS-FIN-1",
@@ -836,7 +836,7 @@
     "severity": "medium",
     "reason": "Confirmed from source. runHopLeg (execute.ts:41-47) checks only `balance <= quote.fee` and the fixed per-leg 300 bps cap. It never reads expectedFee or expectedAmountIn. HopPlan (types.ts:125-140) has no maxTotalFeeBps or original-amount field, because that limit exists only on the plan input (types.ts:93). It is checked once in plan.ts:127 against modelled fees. No test covers execution-time drift: execute.test.ts:70 only tests a single leg above 300 bps. The contract only requires amount > fee, so nothing on-chain bounds the cumulative fee. The scenario is reachable through exported planHops and runHopLeg when a relayer raises its quote after planning. I did not re-run the 1147 bps reproduction, but the arithmetic is plausible: four legs at 300 bps cost about 1 - 0.97^4, or roughly 11.5%. I rate it medium rather than high for four reasons. First, the spec (hops.md:52 and HOP-REQ-5, line 175) defines the total cap as a plan-time check on the modelled fee. Second, the spec's execution-time MUST (HOP-REQ-6, line 176) is only the per-leg 300 bps cap, which is enforced. Third, the loss is bounded to about 11.5% for 4 hops and requires the relayer to raise its fee between planning and signing. Fourth, the package is testnet-only and in weak mode. It is a real gap between the user's stated limit and what runs, and it is a missing safeguard rather than a spec violation. The proposed fix (persist the limit and source amount, then re-check cumulatively before beginSigning) is sound. Note it changes the HopPlan schema, so the persisted-plan schema in store.ts around line 107 and the spec would need updating."
    },
-   "status": "open"
+   "status": "fixed"
   },
   {
    "id": "HOPS-FIN-2",
@@ -851,7 +851,7 @@
     "severity": "low",
     "reason": "The mechanism is confirmed from source. runHopLeg only checks quote.expiresAtMs, fee <= balance and the fee cap (execute.ts:45-47). It then commits 'signing' with a nonce (:52). buildSweepTypedData runs only afterwards (:65), inside withSecretAt. With feeTo = zero address, or a feeTo equal to leg.from or leg.to, it throws ChainAdapterError INVALID_INPUT (sweep.ts:57, 95-98), not a HopError. The leg stays 'signing'. A second runHopLeg hits 'leg is not due' and throws ILLEGAL_TRANSITION (:37). resumeLeg returns the plan unchanged until now > deadlineS (:114-117), then reverts the leg to 'due'. No test covers a bad feeTo: plan.test.ts:63 only checks fee -1n at planning time, and no hops code validates feeTo. Two parts of the claim are overstated. First, 'blocks the plan indefinitely' is wrong. Recovery is built in: after 900 s resumeLeg returns the leg to 'due'. A relayer that keeps returning bad quotes only delays the leg by about 15 minutes per attempt. The user can also pick another relayer, and a malicious relayer can equally withhold service by failing or dropping submit. Second, a non-bigint or negative fee fails earlier. `quote.fee * 10_000n` throws a TypeError for a non-bigint, and a negative fee passes the cap check but is rejected later at sweep.ts:62, so the same stuck-signing path applies. There is no fund risk: nothing is signed, and the contract would revert anyway. The same stuck-until-deadline behaviour already applies to any post-commit failure, such as a submit error or a permit RPC failure, and is by design. It is a liveness and robustness defect, not a safety defect. A pre-commit pure validation of the quote, as proposed, would be a sensible low-severity hardening. The proposed regression test is reasonable."
    },
-   "status": "open"
+   "status": "fixed"
   },
   {
    "id": "HOPS-FIN-3",
@@ -866,7 +866,7 @@
     "severity": "low",
     "reason": "The code matches the claim, but the trigger is narrow and no funds are at risk, so I rate it low rather than medium. I read the source and did not run the repro.\n\nConfirmed from source:\n- execute.ts:111-116 reads only nonceUsed. Spec section 4.4 (line 88) also requires reading the destination token balance, and the code omits it. DEVIATIONS.md does not record this omission.\n- backToDue (machine.ts:13-21) deletes nonce, deadlineS and txHash.\n- After that, runHopLeg reads balance 0 at execute.ts:42 and throws AMOUNT_TOO_SMALL on every retry.\n- resumeLeg returns early on a `due` leg (execute.ts:108), so leg 0 never reaches `confirmed`, leg 1 never becomes `waiting`, and isComplete stays false.\n- The deadline check at line 114 has no grace margin.\n\nWhy the severity is low:\n- The contract rejects any tx with block.timestamp > deadline (GhostPaySweepRelayer.sol:83). Reverting a leg whose deadline has passed is therefore correct unless the tx was mined at or before the deadline and the RPC node has not yet seen it.\n- Triggering this needs an RPC node lagging at the moment the deadline passes, or a local clock ahead of the chain. The leg is then marked past its deadline even though it may have landed within it.\n- The funds sit at leg.to, an address the user controls. The plan stalls but nothing is lost, and the user can cancel or fail the leg by hand. I did not find a test that covers this path.\n- The two-tab race claim is plausible, because a second save overwrites the first nonce, but it needs concurrent use of the same plan.\n- Recovery after the fact is a liveness and UX defect, not a safety or privacy defect.\n\nThe proposed fix is sound: add the destination-balance check required by the spec, keep the earlier nonces, and add a grace margin before reverting."
    },
-   "status": "open"
+   "status": "fixed"
   },
   {
    "id": "HOPS-FIN-4",
@@ -881,7 +881,7 @@
     "refuted": false,
     "severity": "low"
    },
-   "status": "open"
+   "status": "fixed"
   },
   {
    "id": "HOPS-FIN-5",
@@ -896,7 +896,7 @@
     "severity": "low",
     "reason": "Partly confirmed, but the severity is overstated. What holds: parsePlan (store.ts:38-52) checks only shape, the forbidden-key scan and assertTestnet, and never calls validatePlan. runHopLeg (execute.ts:30) calls assertTestnet and reduce, so it signs to whatever leg.to holds. A stored intermediate leg.to or leg.from can therefore change without the chain-linkage, address-reuse or fee checks firing.\n\nWhat fails:\n1. The mainnet bypass claim is wrong. Both shipped stores (memory at store.ts:66 and sealed at store.ts:99) go through parsePlan, which calls serializePlan, which calls assertTestnet. runHopLeg and resumeLeg (execute.ts:105) each assert too.\n2. The resumePlan 0-leg case signs nothing. The loop body does not run and the plan is returned unchanged. A custom PlanStore returning arbitrary plans is a caller-trust issue, because the store is a port.\n3. The sealed store opens the blob through sealer.open (store.ts:99). That is authenticated encryption, which should detect modified exports. This is inferred from the sealer's role. I did not read the sealer implementation. Only the plain or memory store is unauthenticated, and an attacker with write access to wallet storage is outside the hops threat model.\n4. The proposed fix is incomplete. validatePlan does not bind the last leg's `to` to finalDestination, so tampering with the last leg's `to` would still pass. The suggested MAC is the only real fix for that.\n5. For a leg.from and fromIndex mismatch, the key from withSecretAt(fromIndex) would not match order.owner. The contract's signature check should reject that order, and no funds move.\n\nWhat remains is a defense-in-depth gap: calling validatePlan in parsePlan and runHopLeg would be cheap and sensible. I found no test covering it, and I did not run anything."
    },
-   "status": "open"
+   "status": "fixed"
   },
   {
    "id": "HOPS-FIN-6",
@@ -911,7 +911,7 @@
     "severity": "low",
     "reason": "Confirmed from source. execute.ts:45 uses `quote.expiresAtMs <= now1`, which is false for NaN and for undefined, so a malformed quote passes. The only test (execute.test.ts:67) covers a plain expired number. No isFinite check or other quote validation exists in packages/hops/src. The relayer port (types.ts:178) is a plain interface, so a real HTTP adapter that doesn't validate its JSON can return such a value. The expiry check also runs only once, at now1, before store.save, withSecretAt, the permit reader's calls and signing, so the second part of the claim holds too. Neither part loses funds. The signed order is bound to the owner, destination, fee and a deadline of 900 s, and the contract and chain-adapters (as I did not read them) enforce nothing about quote expiry, which is off-chain. The outcome is a HOP-RLY-1 spec violation plus a liveness cost: the leg sits in 'signing' until resumeLeg reverts it to due after the deadline. Only the first part, the missing or NaN expiresAtMs, is a real validation gap; the 1 ms race is a minor robustness issue. Severity low is right. Treat it as a hardening fix, not a security bug."
    },
-   "status": "open"
+   "status": "fixed"
   },
   {
    "id": "HOPS-FIN-7",
@@ -926,7 +926,7 @@
     "severity": "low",
     "reason": "Confirmed from source. The cited lines are wrong: plan.ts is 258 lines here, and the check is at plan.ts:126-127. It reads `total = ((sourceBalance - amount) * BPS) / sourceBalance` and then `if (total > BigInt(maxTotalFeeBps)) throw FEE_CAP`. That is a floor division. With balance 1_000_000, one hop and fee 5_099, total = 50, which is not > 50, so the plan is accepted at 50.99 bps against a cap of 50. The per-leg check at plan.ts:104 uses exact cross-multiplication, so the two checks are inconsistent. planHops is exported and takes caller-supplied quotes, so the case is reachable. The existing tests (plan.test.ts:71 and the `maxTotalFeeBps` range check) only cover a grossly exceeded cap and invalid input. I found no other guard: the 300 bps per-leg cap does not bound the total, and I found no contract-side fee-cap check on this path. Impact is small. The overshoot is under 1 bps of the source amount, a modelled fee is already an estimate, and no funds are at risk. Treat it as a low-severity or nit consistency fix, and use the exact comparison `(sourceBalance - amount) * BPS > BigInt(maxTotalFeeBps) * sourceBalance`."
    },
-   "status": "open"
+   "status": "fixed"
   },
   {
    "id": "HOPS-SER-1",
@@ -941,7 +941,7 @@
     "severity": "low",
     "reason": "The code behaves as the finding describes, but I rate it low, not medium. I confirmed it by reading only and did not run the scratch tests. parsePlan (store.ts:38-52) checks only that legs is an array, that chainId is a number, the JSON syntax, and the forbidden-key regex via serializePlan, which also asserts testnet. The reviver (store.ts:41-44) turns any object containing a `__big__` key into BigInt(...). That coercion accepts \"0x10\", true and \"\", and it ignores sibling keys. So `{\"chainId\":31337,\"legs\":[{}]}` parses, and the JSDoc promise of INVALID_INPUT on malformed data is not met. A raw BigInt SyntaxError inside the reviver is mapped to INVALID_INPUT only because it sits inside the try. Nothing in parsePlan, resumePlan or runHopLeg (execute.ts:127-132, 31-80) calls validatePlan. The only caller of validatePlan is plan.ts:145, inside planning, so it never runs on loaded plans. I did not check the TypeError claim for numeric expectedFee or the isComplete() claim; I read neither previewCost/fingerprintReport nor isComplete(). I downgrade the severity for these reasons. (1) The only inputs to parsePlan are the memory store, which holds text written by serializePlan, and the sealed store, which is opened through an authenticated Sealer. Producing a malformed plan therefore needs either a bug in the writer or tampering with the sealed blob, which requires the sealing key. A caller who calls the exported parsePlan on arbitrary text, or who supplies their own PlanStore, could still hit it. (2) The claimed fund-loss path is not shown. Even with a crafted plan, runHopLeg reads the on-chain balance, enforces the fee cap, and signs a sweep to leg.to with the key at leg.fromIndex. An attacker who can rewrite leg.to in the plaintext already controls the wallet's local state. A malformed shape mostly fails with raw TypeErrors rather than moving funds. (3) I found no existing store.test.ts case for structural validation: store.test.ts:28-31 covers only non-JSON, a missing legs array, null and a forbidden key. So the gap is real but the impact is robustness and defense-in-depth. The finding is valid as hardening (strict `__big__` handling, field type checks, and a validatePlan call at load), and the proposed fix is sound. I did not check the spec, the contract or chain-adapters, because they do not change this verdict."
    },
-   "status": "open"
+   "status": "fixed"
   },
   {
    "id": "HOPS-SER-2",
@@ -956,7 +956,7 @@
     "severity": "low",
     "reason": "The code gap exists, but it is defense-in-depth only and not reachable through typed use. I read store.ts and execute.ts and did not run the probes.\n\nConfirmed from source:\n- FORBIDDEN_KEY (store.ts:4) is /sig|signature|rawTx|privateKey|secret/i. It does not match v, r, s, permit or order.\n- serializePlan (store.ts:17-29) applies only this deny regex. It does not call the LEG_KEYS whitelist or the unsigned-leg nonce/txHash rule.\n- parsePlan does not run assertNoPresign either.\n- assertNoPresign (store.ts:116) runs only in execute.ts commit, which is the sole in-package caller of deps.store.save.\n\nWhy severity is low rather than medium:\n- HopPlan and HopLeg have no permit field. The permit {v,r,s} lives in SweepSubmission (types.ts:173), which is a transient request payload and is never part of a plan.\n- Every internal save goes through commit, so assertNoPresign whitelists leg keys and rejects nonce/txHash on planned, waiting and due legs before store.save. The scenario needs an external caller to bypass the TypeScript types and call store.save directly with an ad-hoc permit field.\n- The plan top level has no key whitelist, so a stray top-level field is also unchecked. That also needs an untyped caller.\n- The waiting leg with nonce and txHash is parsed without complaint. That is a load-time hardening gap, not a leak. The data is already persisted and execute's commit would reject it on the next save.\n\nNet: a valid hardening and consistency finding. The documented HOP-REQ-7 guarantee holds on the package's own execution path and fails only for out-of-type misuse of the exported store API. Calling assertNoPresign inside serializePlan and parsePlan is a cheap fix."
    },
-   "status": "open"
+   "status": "fixed"
   },
   {
    "id": "HOPS-SEC-3",
@@ -971,7 +971,7 @@
     "refuted": false,
     "severity": "low"
    },
-   "status": "open"
+   "status": "open-successor"
   },
   {
    "id": "HOPS-SER-4",
@@ -986,7 +986,7 @@
     "severity": "nit",
     "reason": "The mechanism is real. walk() in store.ts:17-30 has no visited set, so a cyclic object graph overflows the stack and throws RangeError instead of HopError. I did not run the probe. I confirmed it by reading the code. The impact is nil, so this is a nit and not a low-severity bug. (1) Plans are plain data built by planning code and reduce(), which uses spreads. The plan type has no back-references, and nothing in the package creates a cycle. A cycle would need a caller to inject one by hand. (2) It fails closed. serializePlan and assertNoPresign (execute.ts:9-12) run before store.save, so nothing is persisted. JSON.stringify would also throw TypeError on a cycle. (3) The 'after beginSigning' wording is misleading. commit() calls assertNoPresign before save, and the plan is only an in-memory reduce result at that point. Nothing is signed or leaked, and no funds are at risk. The only harm is an error type outside the documented stable-code contract, for a malformed input that is not reachable in normal use. A WeakSet guard or key whitelisting would be fine hardening but is not needed."
    },
-   "status": "open"
+   "status": "fixed"
   },
   {
    "id": "HOPS-INFO-5",
@@ -1021,6 +1021,20 @@
    "failed": 40,
    "skipped": 0,
    "note": "expected: regressions written before fixes"
+  },
+  {
+   "id": "R-1",
+   "head": "post-fix working tree (this commit)",
+   "command": "cd packages/hops && REQUIRE_ANVIL=1 npx vitest run --coverage",
+   "passed": 113,
+   "failed": 0,
+   "skipped": 0,
+   "coverage": {
+    "statements": 99.31,
+    "branches": 98.45,
+    "functions": 98.75,
+    "lines": 100
+   }
   }
  ]
 }

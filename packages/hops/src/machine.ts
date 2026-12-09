@@ -1,5 +1,5 @@
 import { assertTestnet } from './guard.js';
-import { HopError, OVERDUE_MS, type HopEvent, type HopLeg, type HopPlan, type HopState } from './types.js';
+import { HopError, OVERDUE_MS, type HopAttempt, type HopEvent, type HopLeg, type HopPlan, type HopState } from './types.js';
 
 function illegal(): never {
   throw new HopError('ILLEGAL_TRANSITION', 'illegal leg transition');
@@ -10,12 +10,17 @@ function setLeg(plan: HopPlan, i: number, patch: Partial<HopLeg>): HopPlan {
   return { ...plan, legs };
 }
 
+/**
+ * Puts a leg back to `due`. Its current order (if any) moves to `attempts`, so a late landing can
+ * still be detected and no evidence of a signed order is discarded (HOPS-REC-4/5/6).
+ */
 function backToDue(plan: HopPlan, i: number): HopPlan {
   const legs = plan.legs.map((x, idx): HopLeg => {
     if (idx !== i) return x;
-    const { nonce: _n, deadlineS: _d, txHash: _t, ...rest } = x;
-    void _n; void _d; void _t;
-    return { ...rest, state: 'due' };
+    const { nonce, deadlineS, txHash, attempts, ...rest } = x;
+    const prior: HopAttempt[] = [...(attempts ?? [])];
+    if (nonce !== undefined && deadlineS !== undefined) prior.push(txHash === undefined ? { nonce, deadlineS } : { nonce, deadlineS, txHash });
+    return prior.length > 0 ? { ...rest, state: 'due', attempts: prior } : { ...rest, state: 'due' };
   });
   return { ...plan, legs };
 }
@@ -36,7 +41,10 @@ function expect(l: HopLeg, ...states: HopState[]): void {
  *
  * @remarks Persist-before-sign (HOP-REQ-8): `beginSigning` stores the nonce and deadline; `submitted`
  * is refused without a stored nonce. Legs run strictly in order: `beginSigning` on leg `j` needs leg
- * `j-1` confirmed. When a leg confirms, the next leg's due time is `confirmedAt + its drawn delay`.
+ * `j-1` confirmed. When a leg confirms, the next leg's due time is `confirmedAt + its drawn delay`
+ * (only if that leg is still `planned`). `revertToDue` and `retry` keep the abandoned order in
+ * `attempts`; `confirmed` is also accepted from `due`/`failed` when such an attempt (or a kept
+ * nonce) exists, for an order that landed after it was given up.
  *
  * @param plan Current plan.
  * @param ev Event.
@@ -62,11 +70,14 @@ export function reduce(plan: HopPlan, ev: HopEvent): HopPlan {
       if (l.nonce === undefined) illegal();
       return setLeg(plan, ev.leg, { state: 'submitted', txHash: ev.txHash });
     case 'confirmed': {
-      expect(l, 'signing', 'submitted');
-      if (l.nonce === undefined) illegal();
+      // From an in-flight order (needs its nonce), or from `due`/`failed` when an earlier attempt landed.
+      expect(l, 'signing', 'submitted', 'due', 'failed');
+      if ((l.state === 'signing' || l.state === 'submitted') && l.nonce === undefined) illegal();
+      if ((l.state === 'due' || l.state === 'failed') && (l.attempts ?? []).length === 0 && l.nonce === undefined) illegal();
       let next = setLeg(plan, ev.leg, { state: 'confirmed' });
       const n = plan.legs[ev.leg + 1];
-      if (n !== undefined) next = setLeg(next, ev.leg + 1, { state: 'waiting', dueAtMs: ev.nowMs + n.delayMs });
+      // Only an untouched successor starts its timer: a cancelled or failed leg stays as it is (HOPS-REC-3).
+      if (n?.state === 'planned') next = setLeg(next, ev.leg + 1, { state: 'waiting', dueAtMs: ev.nowMs + n.delayMs });
       return next;
     }
     case 'revertToDue':

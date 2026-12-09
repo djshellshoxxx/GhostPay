@@ -14,6 +14,7 @@ import {
 } from './types.js';
 
 const BPS = 10_000n;
+const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000';
 
 /** Default `hops` for a handoff mode (HOP-POOL-1): 0 with a pool exit, else 2. */
 export function defaultHops(handoff: 'none' | 'pool-exit'): 0 | 2 {
@@ -78,6 +79,8 @@ export async function planHops(
     if (last && input.finalDestination.kind === 'external') {
       if (!isAddress(input.finalDestination.address, { strict: false })) throw new HopError('INVALID_INPUT', 'external address');
       const a = getAddress(input.finalDestination.address);
+      // Tokens sent to the token contract or the zero address are lost (HOPS-FIN-4).
+      if (a === token || a === ZERO_ADDRESS) throw new HopError('INVALID_INPUT', 'external address');
       if (seen.has(a)) throw new HopError('ADDRESS_REUSE', 'destination repeats an earlier address');
       seen.add(a);
       dests.push({ address: a, index: null });
@@ -122,9 +125,9 @@ export async function planHops(
     from = dest.address;
     fromIndex = dest.index ?? -1;
   }
-  if (k > 0) {
-    const total = ((input.sourceBalance - amount) * BPS) / input.sourceBalance;
-    if (total > BigInt(input.maxTotalFeeBps)) throw new HopError('FEE_CAP', 'total modelled fee above limit');
+  // Exact comparison, no floor division (HOPS-FIN-7).
+  if (k > 0 && (input.sourceBalance - amount) * BPS > BigInt(input.maxTotalFeeBps) * input.sourceBalance) {
+    throw new HopError('FEE_CAP', 'total modelled fee above limit');
   }
   const plan: HopPlan = {
     id: newPlanId(deps.rng),
@@ -141,6 +144,7 @@ export async function planHops(
     relayerSelection: input.relayerSelection,
     relayerCount: new Set(input.relayers.map((r) => r.id)).size,
     externalDestination: k > 0 && input.finalDestination.kind === 'external',
+    maxTotalFeeBps: input.maxTotalFeeBps,
   };
   validatePlan(plan);
   return plan;
@@ -158,6 +162,8 @@ export function validatePlan(plan: HopPlan): void {
   const k = plan.legs.length;
   if (k > 4 || (k === 0 && plan.handoff !== 'pool-exit')) throw new HopError('INVALID_INPUT', 'hop count');
   if (plan.relayerSelection === 'direct' && k !== 1) throw new HopError('ILLEGAL_TRANSITION', 'direct requires one hop');
+  const cap = plan.maxTotalFeeBps;
+  if (cap !== undefined && (!Number.isInteger(cap) || cap < 0 || cap > 10_000)) throw new HopError('INVALID_INPUT', 'maxTotalFeeBps');
   const seen = new Set<string>([plan.source]);
   let prevTo = plan.source;
   let prevOut: bigint | null = null;

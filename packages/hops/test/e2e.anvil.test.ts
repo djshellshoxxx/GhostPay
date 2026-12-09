@@ -29,7 +29,7 @@ import { planHops } from '../src/plan.js';
 import { resumeLeg, resumePlan, runHopLeg } from '../src/execute.js';
 import { createMemoryPlanStore } from '../src/store.js';
 import { SimEnv } from '../src/stub.testutil.js';
-import { HopError, type HopDeps, type HopPlan, type HopPlanInput, type PlanStore, type RelayerClient, type SweepSubmission } from '../src/types.js';
+import { DEADLINE_SKEW_S, HopError, type HopDeps, type HopPlan, type HopPlanInput, type PlanStore, type RelayerClient, type SweepSubmission } from '../src/types.js';
 import {
   ANVIL_VERSION, ARTIFACTS, CHAIN_ID, ERC20, anvilChainReader, anvilRelayerClient, artifact, available, codeMatchesArtifact,
   keyHex, mustRun, publicClient, rpc, sendSweep, simulateSweepError, startAnvil, sweptEvents,
@@ -108,6 +108,7 @@ describe.skipIf(!available)('hops end to end on anvil (real GhostPaySweepRelayer
   ];
   const txLog: SubmittedTx[] = [];
   const quoteLog: { relayerId: string; req: object }[] = [];
+  const withheld: SweepSubmission[] = [];
 
   const bal = (a: Address): Promise<bigint> => pub.readContract({ address: token, abi: ERC20, functionName: 'balanceOf', args: [a] });
   const allowance = (o: Address, s: Address): Promise<bigint> =>
@@ -134,7 +135,7 @@ describe.skipIf(!available)('hops end to end on anvil (real GhostPaySweepRelayer
   }
 
   function relayerClient(): RelayerClient {
-    return anvilRelayerClient({ url, sweepRelayer: () => sweepRelayer, abi: arts.sweepRelayer.abi, relayers, clockMs: () => clockMs, log: txLog, quotes: quoteLog });
+    return anvilRelayerClient({ url, sweepRelayer: () => sweepRelayer, abi: arts.sweepRelayer.abi, relayers, clockMs: () => clockMs, log: txLog, quotes: quoteLog, withheld });
   }
 
   function deps(env: SimEnv, over: Partial<HopDeps> = {}): HopDeps {
@@ -375,8 +376,12 @@ describe.skipIf(!available)('hops end to end on anvil (real GhostPaySweepRelayer
     plan = await resumeLeg(stored, 1, d);
     expect(plan.legs[1]?.state).toBe('signing');
     await expect(runHopLeg(plan, 1, d)).rejects.toMatchObject({ code: 'ILLEGAL_TRANSITION' });
-    // Past the deadline the contract itself would refuse the old order, so a fresh attempt is safe.
+    // Just past the deadline the executor still waits (clock-skew margin), then the contract itself
+    // refuses the old order (Expired), so a fresh attempt is safe.
     await warpTo(Number(deadline + 2n) * 1000);
+    expect((await resumeLeg(plan, 1, d)).legs[1]?.state).toBe('signing');
+    expect(await simulateSweepError(pub, sweepRelayer, arts.sweepRelayer.abi, privateKeyToAccount(relB.hotKey).address, must(withheld.find((b) => b.order.owner === legB.from)))).toBe('Expired');
+    await warpTo(Number(deadline + BigInt(DEADLINE_SKEW_S) + 2n) * 1000);
     plan = await resumeLeg(plan, 1, d);
     expect(plan.legs[1]?.state).toBe('due');
     plan = await runHopLeg(plan, 1, d);

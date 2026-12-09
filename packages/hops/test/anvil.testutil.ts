@@ -156,6 +156,8 @@ export function anvilRelayerClient(o: {
   readonly clockMs: () => number;
   readonly log: SubmittedTx[];
   readonly quotes: { relayerId: string; req: object }[];
+  /** Signed bodies a `down` relayer received but never sent (for contract-side checks). */
+  readonly withheld?: SweepSubmission[];
 }): RelayerClient {
   const find = (id: string): TestRelayer => {
     const r = o.relayers.find((x) => x.id === id);
@@ -170,7 +172,10 @@ export function anvilRelayerClient(o: {
     },
     submit: async (relayerId, body) => {
       const r = find(relayerId);
-      if (r.down) throw new Error('relayer unavailable');
+      if (r.down) {
+        o.withheld?.push(body);
+        throw new Error('relayer unavailable');
+      }
       const hash = await sendSweep(o.url, o.sweepRelayer(), o.abi, r.hotKey, body);
       o.log.push({ relayerId, hash, body });
       if (r.loseResponse) throw new Error('response lost');

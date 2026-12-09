@@ -3,7 +3,7 @@ import { resumeLeg, resumePlan, runHopLeg } from './execute.js';
 import { isComplete } from './machine.js';
 import { makePlan, runAll, TOKEN } from './helpers.testutil.js';
 import { createMemoryPlanStore } from './store.js';
-import type { HopPlan, PlanStore } from './types.js';
+import { DEADLINE_SKEW_S, type HopPlan, type PlanStore } from './types.js';
 
 const codeOf = async (p: Promise<unknown>): Promise<string> => {
   try { await p; } catch (e) { return (e as { code?: string }).code ?? (e as Error).message; }
@@ -167,7 +167,9 @@ describe('crash injection and resume (HOP-REQ-8)', () => {
     const stored = await env.store.load(plan.id);
     expect(stored?.legs[0]?.state).toBe('signing');
     expect(await resumeLeg(stored as HopPlan, 0, env.deps())).toEqual(stored);
-    env.nowMs += 901_000;
+    env.nowMs += 901_000; // past the deadline but inside DEADLINE_SKEW_S: the order could still land
+    expect((await resumeLeg(stored as HopPlan, 0, env.deps())).legs[0]?.state).toBe('signing');
+    env.nowMs += DEADLINE_SKEW_S * 1000;
     const due = await resumeLeg(stored as HopPlan, 0, env.deps());
     expect(due.legs[0]?.state).toBe('due');
     env.failSubmit = false;
@@ -183,7 +185,9 @@ describe('crash injection and resume (HOP-REQ-8)', () => {
     await env.store.save(plan);
     expect((await resumePlan(plan.id, env.deps()))?.legs[0]?.state).toBe('waiting');
     const bad: HopPlan = { ...plan, legs: plan.legs.map((l, i) => (i === 0 ? { ...l, state: 'signing' } : l)) };
-    expect(await codeOf(resumeLeg(bad, 0, env.deps()))).toBe('ILLEGAL_TRANSITION');
+    // The stored plan is authoritative: a diverging snapshot of a stored plan is ignored.
+    expect((await resumeLeg(bad, 0, env.deps())).legs[0]?.state).toBe('waiting');
+    expect(await codeOf(resumeLeg({ ...bad, id: 'f'.repeat(32) }, 0, env.deps()))).toBe('ILLEGAL_TRANSITION');
     expect(await codeOf(resumeLeg(plan, 7, env.deps()))).toBe('ILLEGAL_TRANSITION');
     expect(await codeOf(resumeLeg({ ...plan, chainId: 1 }, 0, env.deps()))).toBe('MAINNET_FORBIDDEN');
   });

@@ -33,3 +33,12 @@ Skip semantics: without anvil the file reports 6 skipped; with `REQUIRE_ANVIL=1`
 ## Package suite
 
 Command: `cd packages/hops && REQUIRE_ANVIL=1 npx vitest run --coverage` -> 10 files, 67 passed; coverage 100 % statements/branches/functions/lines (thresholds 95/90/95/95 unchanged). `npm run typecheck` and `npm run lint` (now `src test`) clean.
+
+## M-C/D/E regressions and fixes
+
+| Run | Head | Command | Result |
+| --- | --- | --- | --- |
+| R-0 | `17636a85` + `src/regressions.test.ts`, pre-fix source | `npx vitest run src/regressions.test.ts --coverage=false` | 0 passed, 40 failed (every regression red before the fix, as intended) |
+| R-1 | fix commit | `REQUIRE_ANVIL=1 npx vitest run --coverage` | 11 files, 113 passed, 0 failed, 0 skipped; coverage 99.31 / 98.45 / 98.75 / 100 % (thresholds 95/90/95/95 unchanged); lint and typecheck clean |
+
+Existing tests changed only where behaviour changed on purpose (documented in DEVIATIONS 14-15): revert-to-`due` now waits `DEADLINE_SKEW_S` past the deadline (`execute.test.ts`, `recovery.security-stress.test.ts`, anvil recovery test, which now also proves the contract returns `Expired` inside that window), and a stored plan overrides a diverging caller snapshot (`execute.test.ts` resume edge cases).
