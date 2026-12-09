@@ -3,3 +3,4 @@ step2 lean run2 exit=1 dur=35s
 step2 lean run3 exit=0 dur=33s
 step2 lean final exit=0 dur=156s
 step2 full final exit=0 dur=162s
+step2 lean ctl exit=0 dur=45s
