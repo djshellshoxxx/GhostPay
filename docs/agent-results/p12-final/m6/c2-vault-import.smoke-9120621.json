@@ -1,0 +1,112 @@
+{
+  "campaign": "c2-vault-import",
+  "seed": 9120621,
+  "runs_executed": 3300,
+  "failures": 6,
+  "duration_ms": 19229,
+  "invariant_list": [
+    "I1 a rejected preview/activate leaves the CAS store byte-identical (no write, no partial state)",
+    "I2 an accepted import only adds records/invoices/receipts that came from the imported document and pass the module validators; every previously held record id survives",
+    "I3 every thrown error is a PortableVaultError (never TypeError/RangeError/SyntaxError/SignedReceiptError)",
+    "I4 an unauthenticated mutation (text/envelope/header/ciphertext/wrong key/scope) is never accepted unless the parsed envelope is semantically identical to the original",
+    "I5 accepted import keeps merged state valid: unique ids, scope, <= caps, provenance of new records = imported-history, preview counts match imported document",
+    "I6 every archived receipt in a post-import vault passes verifyReceipt (signature intact); exportReceipts never throws a non-portable error"
+  ],
+  "node_version": "v22.23.5",
+  "runs_requested": 3000,
+  "time_budget_ms": 480000,
+  "stopped_by_time_budget": false,
+  "counters": {
+    "baseline-import-ok": 1,
+    "forged-doc": 1119,
+    "doc:text": 166,
+    "reject:error.reconciliationVault.couldNotDecryptOrValidateTheReconciliationData": 1186,
+    "doc:hexcase": 52,
+    "doc:bigstr": 64,
+    "envelope": 515,
+    "env:replace": 73,
+    "reject:error.reconciliationVault.invalidEncryptedReconciliationFormat": 711,
+    "doc:wrapper": 64,
+    "text": 661,
+    "doc:replace": 140,
+    "plain": 108,
+    "doc:bump": 55,
+    "env:hextrunc": 45,
+    "accepted": 528,
+    "forged-valid": 216,
+    "reject:error.reconciliationVault.invalidEncryptedReconciliationFields": 269,
+    "wrong-scope": 116,
+    "reject:error.reconciliationVault.encryptedReconciliationDataBelongsToAnotherSellerOrChainScope": 169,
+    "doc:hextrunc": 64,
+    "doc:dup": 76,
+    "env:swap": 27,
+    "doc:rename": 72,
+    "doc:add": 63,
+    "doc:swap": 68,
+    "env:delete": 36,
+    "doc:delete": 51,
+    "env:type": 38,
+    "env:wrapper": 32,
+    "wrong-key": 128,
+    "size": 137,
+    "reject:error.reconciliationVault.encryptedReconciliationDataExceedsItsSafetyLimit": 137,
+    "env:hexnoprefix": 31,
+    "env:hexcase": 31,
+    "env:rename": 31,
+    "doc:hexnoprefix": 62,
+    "env:dup": 26,
+    "env:bump": 33,
+    "env:add": 43,
+    "doc:hexext": 56,
+    "env:bigstr": 31,
+    "env:hexext": 38,
+    "doc:type": 66,
+    "inspect": 300
+  },
+  "failure_counts": {
+    "I6": 3,
+    "I3": 3
+  },
+  "failure_samples": [
+    {
+      "invariant": "I6",
+      "case": 2002,
+      "detail": "imported archived receipt with invalid signature accepted",
+      "input": "{\"version\":1,\"invoiceDigest\":\"0x7050ba9b446cd873c29371f81934d18d52a2dd7a320ba43541f9714c187e07c2\",\"chainId\":8453,\"txHash\":\"0xb42e7314095c261bc1bf4aadefc13520b2b217e5cc1477cfe02ab31672bd5340\",\"stealthAddress\":\"0x4cc09c6ecb342433acde59121dc5bae833e358f8\",\"asset\":\"0x44ccaa753633c0d018e0bd82855a251b4ed3d23b\",\"amountMinorUnits\":\"227976078\",\"issuedAt\":1752408616,\"signerPublicKey\":\"0336bbf4696281e2a1eb9ae494d5e933937c9a46ee787b56c97bedb6f4a989cf56\",\"signature\":\"02d315d5b5c8ef2bc599d4ea4aa6c906c29c87fd8b48f0cafc8f7e26da54ffa66fc89dc8eb6caf0d6babe0c6a06e87c5383e1e6b5f61e8f81804382ceeb2cf98\"}"
+    },
+    {
+      "invariant": "I3",
+      "case": 2002,
+      "detail": "post-import use threw SignedReceiptError/EXPORT_INVALID: Receipt validation failed (EXPORT_INVALID).",
+      "input": "forged-doc:text"
+    },
+    {
+      "invariant": "I6",
+      "case": 2310,
+      "detail": "imported archived receipt with invalid signature accepted",
+      "input": "{\"version\":1,\"invoiceDigest\":\"0xc8d4c3045bc5f9c25ae116378526a5ce8d9ffc591fa67e9b656d74993f1b6b24\",\"chainId\":8453,\"txHash\":\"0x18d1318efabe6a6ad9ca829a2dc232efa307195feb858b90499695ea14407c49\",\"stealthAddress\":\"0xabcb8ddc3e7cbb3587add453c50c06bf46c9ddf8\",\"asset\":\"native\",\"amountMinorUnits\":\"10676779\",\"issuedAt\":1781292790,\"signerPublicKey\":\"0336bbf4696281e2a1eb9ae494d5e933937c9a46ee787b56c97bedb6f4a998cf56\",\"signature\":\"8fafd9e17f24d8c4ec3e8c16cd12ec4eb86e7c8b1e1812d1d1c935157602f12e5b63e2c7b67ff2367979bccb4b5a22f9d7f2297cadbf331c9e317aaf9fc0ec73\"}"
+    },
+    {
+      "invariant": "I3",
+      "case": 2310,
+      "detail": "post-import use threw SignedReceiptError/EXPORT_INVALID: Receipt validation failed (EXPORT_INVALID).",
+      "input": "forged-doc:text"
+    },
+    {
+      "invariant": "I6",
+      "case": 2944,
+      "detail": "imported archived receipt with invalid signature accepted",
+      "input": "{\"version\":1,\"invoiceDigest\":\"0x7050ba9b446cd873c29371f81934d18d52a2dd7a320ba43541f9714c187e07c2\",\"chainId\":8453,\"txHash\":\"0xb42e7314095c261bc1bf4aadefc13520b2b217e5cc1477cfe02ab31672bd5340\",\"stealthAddress\":\"0x4cc09c6ceb342433acde59121dc5bae833e358f8\",\"asset\":\"0x44ccaa753633c0d018e0bd82855a251b4ed3d23b\",\"amountMinorUnits\":\"227976078\",\"issuedAt\":1752408615,\"signerPublicKey\":\"0336bbf4696281e2a1eb9ae494d5e933937c9a46ee787b56c97bedb6f4a989cf56\",\"signature\":\"02d315d5b5c8ef2bc599d4ea4aa6c906c29c87fd8b48f0cafc8f7e26da54ffa66fc89dc8eb6caf0d6babe0c6a06e87c5383e1e6b5f61e8f81804382ceeb2cf98\"}"
+    },
+    {
+      "invariant": "I3",
+      "case": 2944,
+      "detail": "post-import use threw SignedReceiptError/EXPORT_INVALID: Receipt validation failed (EXPORT_INVALID).",
+      "input": "forged-doc:bump"
+    }
+  ],
+  "local_fixture_records": 4,
+  "imported_fixture_records": 4,
+  "inspect_cases": 300,
+  "importedIds": 4
+}
