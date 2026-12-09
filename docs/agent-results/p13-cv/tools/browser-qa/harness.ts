@@ -7,6 +7,7 @@
 import { createAesGcmSealer, generateRecordKey } from '../../../../../packages/confidential-amounts/src/future/p13/cipher.js';
 import { SecretAmount } from '../../../../../packages/confidential-amounts/src/future/p13/secret.js';
 import { verifyPayerEvidence, verifySellerEvidence } from '../../../../../packages/confidential-amounts/src/future/p13/settlement/evidence.js';
+import { evidenceKeyDigest } from '../../../../../packages/confidential-amounts/src/future/p13/settlement/evidence-key.js';
 import { protocolFixedTerms } from '../../../../../packages/confidential-amounts/src/future/p13/settlement/fee-terms.js';
 import { parseInputProof, verifyInputAttestation } from '../../../../../packages/confidential-amounts/src/future/p13/settlement/input-proof.js';
 import type { SettlementPinsV1, SettlementVerdict } from '../../../../../packages/confidential-amounts/src/future/p13/settlement/model.js';
@@ -499,7 +500,7 @@ async function stress(n: number): Promise<Record<string, number>> {
     const tx = randTx();
     await reg.reserve(id, randDigest(), randDigest(), CHAIN);
     await reg.markSubmitted(id, tx);
-    await reg.bindEvidence(id, CHAIN, tx, randDigest());
+    await reg.bindEvidence(id, CHAIN, tx, evidenceKeyDigest(CHAIN, tx));
     per.push(performance.now() - s);
   }
   const totalMs = performance.now() - t0;
