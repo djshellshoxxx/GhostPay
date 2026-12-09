@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -71,15 +72,18 @@ test('reconciles both 2026-12-04 TFHE receipts truthfully without mutating files
     assert.deepEqual(r2.invalidatedByCommits, []);
   }
 
+  const currentPinSourceSha256 = createHash('sha256')
+    .update(readFileSync(join(REPO_ROOT, 'packages/confidential-amounts/src/backends/zama-artifacts.ts')))
+    .digest('hex');
+
   assert.equal(report.browserArtifactsDrift.pinSourceDrifted, true);
   assert.equal(
     report.browserArtifactsDrift.archivedPinSourceSha256,
     '6c4384375c723436ae3679fc94c4d5e86651155f38fe992d3b60398b6a37e285',
   );
-  assert.equal(
-    report.browserArtifactsDrift.currentPinSourceSha256,
-    'b82db39e85c871fa88572d578827ef737cd60ab2a224b57e65f588e36f341b49',
-  );
+  assert.match(currentPinSourceSha256, /^[0-9a-f]{64}$/);
+  assert.notEqual(currentPinSourceSha256, report.browserArtifactsDrift.archivedPinSourceSha256);
+  assert.equal(report.browserArtifactsDrift.currentPinSourceSha256, currentPinSourceSha256);
 
   assert.ok(report.independentVsDuplicate.independentCoverage.length >= 3);
   assert.ok(report.independentVsDuplicate.duplicateCoverage.length >= 3);
@@ -88,7 +92,7 @@ test('reconciles both 2026-12-04 TFHE receipts truthfully without mutating files
   const md = formatReconciliationMarkdown(report);
   assert.match(md, /LEGACY_INCOMPLETE_SCHEMA_V0/);
   assert.match(md, /LEGACY_UNVERSIONED_STALE/);
-  assert.match(md, /b82db39e85c871fa88572d578827ef737cd60ab2a224b57e65f588e36f341b49/);
+  assert.ok(md.includes(currentPinSourceSha256));
 });
 
 test('reconcileHistoricalEvidence degrades git log provenance cleanly in shallow clones without fabricating commits', (t) => {
