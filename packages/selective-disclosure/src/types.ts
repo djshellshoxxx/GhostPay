@@ -99,7 +99,12 @@ export interface StatementContext {
   readonly expiresAt: number;
 }
 
-/** Verifier-owned replay registry. `consume` must be atomic for a given key. */
+/**
+ * Verifier-owned replay registry. `consume` must be atomic for a given key, must keep a consumed key durably (across
+ * restarts) until at least `expiresAtSec` (the verifier-derived retention, `retainUntilSec` in DESIGN step 7), and
+ * must refuse with `unavailable` when `expiresAtSec` is not after its own clock. `MemoryReplayStore` is in-memory
+ * only; a durable store is a pre-mount requirement (DESIGN section 7).
+ */
 export interface ReplayStore {
   consume(key: HexString, expiresAtSec: number): Promise<'consumed' | 'already-consumed' | 'unavailable'>;
 }
@@ -199,7 +204,7 @@ export type DisclosedValues =
       readonly statement: 'ghostpay.sd.invoice-fields';
       readonly issuerPublicKey: HexString;
       readonly holderPublicKey: HexString;
-      readonly invoiceDigest: HexString;
+      readonly invoiceCommitment: HexString;
       readonly fields: readonly { readonly path: string; readonly value: FieldValue }[];
     }
   | { readonly statement: 'ghostpay.sd.key-possession'; readonly address: HexString };
@@ -269,7 +274,7 @@ export interface StatementModule<S extends StatementId = StatementId> {
 
 /** Error thrown by issuer-side (prove/create) APIs. Message never contains input or secret data. */
 export class SelectiveDisclosureError extends Error {
-  public constructor(public readonly code: ReasonCode | 'BAD_INPUT' | 'BAD_SECRET' | 'RNG_FAILURE') {
+  public constructor(public readonly code: ReasonCode | 'BAD_INPUT' | 'BAD_SECRET' | 'RNG_FAILURE' | 'EXPORT_BLOCKED' | 'RECEIPT_BLOCKED' | 'REGISTRY_UNAVAILABLE') {
     super(`Selective disclosure operation failed (${code}).`);
     this.name = 'SelectiveDisclosureError';
   }

@@ -14,8 +14,8 @@ base main `c8e131c1`, spec ancestry `8846d555` merged. Test evidence and SHAs: s
 | Issue #284 (P13 line) | GitHub | open, future-only, no implementation authorized | issue body |
 | `@ghostpay/confidential-amounts` | main | implemented PoC: `ConfidentialBackend`, CT-1 Zama adapter over a port, CT-M cleartext ledger, metadata codec, decrypt scheduler, manifest + chain guard, copy | 88 tests pass on main base |
 | `@ghostpay/confidential-contracts` | main | Hardhat PoC router/wrapper over ERC-7984 (fhEVM mock only) | package README, audit `docs/remote/privacy-specs/audit-confidential-tokens.md` |
-| Router return-bomb fix `cd544529` | `security/mythril-full-remediation-20261118` and 2 integration branches | **not on main**; contract change, out of P13 scope | `git branch -r --contains` |
-| CT-C-2 fee-event forensics test `4bfaffa5` | `audit/ct-c-2-fee-event-forensics-20261121` | not on main; test-only, contracts lane | same |
+| Router return-bomb fix `cd544529` | `security/mythril-full-remediation-20261118` and 2 integration branches | **on main** (ancestor of main as of 2026-12-09; checked with `git merge-base --is-ancestor`); the contract change itself is out of P13 scope | `git merge-base --is-ancestor cd544529 origin/main` |
+| CT-C-2 fee-event forensics test `4bfaffa5` | `audit/ct-c-2-fee-event-forensics-20261121` | not on main (exists only on `origin/audit/ct-c-2-fee-event-forensics-20261121`); test-only, contracts lane | `git merge-base --is-ancestor 4bfaffa5 HEAD` fails |
 | Protocol comparison CT-0..CT-6 | `docs/remote/privacy-specs/confidential-tokens.md` section 3 | sourced table exists ([P]/[S]/[U] tags) | reused, not re-derived |
 | Shared COMMON types (`ModuleResult`, `AssetRefV1`, capability) | any package | **none on main** (P08 branch keeps its own) | `git grep` on main |
 | UI amount masking (`ux-privacy`, #286 PRs) | main/PRs | screen masking only; no on-chain effect | route class `ui-mask` below |
@@ -117,8 +117,8 @@ licence for commercial use (audit CT-16; owner decision D7).
 D1 settlement protocol (CT-1 vs CT-2/3 vs shielded pools vs none); D2 represented assets and wrapper policy; D3
 `invoice-schema` `amountVisibility` field (spec 5.2 of confidential-tokens.md; not added here); D4 decrypt relayer
 exposure and transport (CT-07); D5 fee design for confidential payments (CT-03; FEE01); D6 record-key custody,
-backup inclusion and monotonic counter (P05); D7 Zama licensing; D8 independent audit scope and the unmerged router
-fix `cd544529`.
+backup inclusion and monotonic counter (P05); D7 Zama licensing; D8 independent audit scope. The router fix `cd544529` is on main (corrected 2026-12-09); the audit scope still
+needs the owner's decision.
 
 ## 9. Audit follow-up (2026-11-25)
 
