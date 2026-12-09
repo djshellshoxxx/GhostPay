@@ -325,6 +325,21 @@ describe('fail-closed store and plan checks for the new fields', () => {
   });
 });
 
+describe('HOPS-EXT-2 (#917 cross-orchestrator note): addresses must be canonical, so case cannot hide reuse', () => {
+  it('validatePlan refuses a lowercase copy of an earlier address and any non-checksummed address', async () => {
+    const { plan } = await makePlan({ hops: 2 });
+    const l0 = leg(plan, 0);
+    const l1 = leg(plan, 1);
+    const lower = <T extends string>(a: T): T => a.toLowerCase() as T;
+    const { validatePlan } = await import('./plan.js');
+    expect(syncCode(() => validatePlan({ ...plan, legs: [l0, { ...l1, to: lower(plan.source) }] }))).toBe('INVALID_INPUT');
+    expect(syncCode(() => validatePlan({ ...plan, legs: [l0, { ...l1, to: lower(l1.to) }] }))).toBe('INVALID_INPUT');
+    expect(syncCode(() => validatePlan({ ...plan, token: lower(plan.token) }))).toBe('INVALID_INPUT');
+    expect(syncCode(() => validatePlan({ ...plan, source: lower(plan.source), legs: plan.legs.map((x, i) => (i === 0 ? { ...x, from: lower(x.from) } : x)) }))).toBe('INVALID_INPUT');
+    expect(() => validatePlan(plan)).not.toThrow();
+  });
+});
+
 describe('completion stays truthful after the fixes', () => {
   it('3-leg run completes, conserves value and stores the fee limit', async () => {
     const { env, plan } = await makePlan({ hops: 3, maxTotalFeeBps: 400 });

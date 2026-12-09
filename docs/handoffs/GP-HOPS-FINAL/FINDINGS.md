@@ -50,5 +50,24 @@ Independent read-only audits (three Opus reviewers: recovery/concurrency, financ
 
 - **HOPS-LEAD-1** (low, fixed): `createMemoryPlanStore().save/load` threw synchronously for a refused plan instead of returning a rejected promise, so `store.save(x).catch(...)` callers would see an unhandled throw. Now `async`. Regression: `HOPS-SER-2` store test.
 
+## Second review (Milestone E/F/G, independent Opus reviewer of fix diff 17636a85..1ed94b06, plus fuzz/stress campaigns)
+
+Each item has a regression in `packages/hops/src/review-e.adversarial.test.ts` (or as noted). All 13 tests that
+existed when the fix landed were red against f96cb744 and are green after the fix; the two edge tests were added
+for coverage of the new code.
+
+| ID | Sev | Title | Fix | Status |
+|---|---|---|---|---|
+| HOPS-E-1 | medium | Relayer `txHash` persisted unvalidated; a malformed hash made the stored plan unparsable (also fuzz campaign 5) | executor keeps only a 32-byte hex hash (nonce stays the evidence); `serializePlan` round-trips through `parsePlan` so no unreadable plan is ever saved | fixed |
+| HOPS-E-2 | medium | `attempts` unbounded on write, capped at 64 on read: the 65th give-up left an unloadable plan | `MAX_ATTEMPTS` shared; `reduce(beginSigning)` refuses past it with `ATTEMPT_LIMIT` (leg must be cancelled) | fixed |
+| HOPS-E-3 | medium | Total limit for legs > 0 measured from the planned `sourceBalance`; a short S1 stranded funds at S2 with permanent `FEE_CAP` | `beginSigning` persists the order's `amount`/`fee`; the confirmed landed order is recorded on the leg; limit is the compounded fee share of the landed orders plus this order (exact bigint ratio) | fixed |
+| HOPS-E-4 | low | Plans without `maxTotalFeeBps` (pre-GP-HOPS-FINAL) re-capped at the 500 bps default mid-chain | absent field: per-leg limit only (the plan's own limit was checked at planning) | fixed |
+| HOPS-E-5 | low-medium | `parsePlan` refused values the writer produced: fractional clock, empty or >128-char relayer ids | `planHops` floors the clock and refuses non-finite/negative ones and bad relayer ids; executor floors the clock; `reduce` refuses to write a non-safe-integer clock or a nonce/deadline beyond uint256 | fixed |
+| HOPS-E-6 | low | An extra deposit to S1 made the realised fee negative and switched the total limit off | ratio-based limit (E-3) is independent of deposits | fixed |
+| HOPS-E-7 | medium | A cancel of a leg with live earlier orders was never reconciled when an order landed (also stress campaign) | `confirmed` allowed from `cancelled` when an attempt exists; resume checks cancelled legs; the successor of a cancelled-then-landed leg is cancelled, not started | fixed |
+| HOPS-E-8 | low | A cancel applied to the caller's unsaved snapshot was silently dropped by the store-authoritative executor | caller cancels are applied to the stored plan (where the leg still allows it) and saved before anything else | fixed |
+| HOPS-E-9 | low | Plan lock held across the session gate: a SignPort that calls `resumePlan` deadlocked | gate runs outside the lock; afterwards the leg must still be `due` with the same relayer and order history, else `ILLEGAL_TRANSITION` | fixed |
+| HOPS-EXT-2 | low | (cross-orchestrator report on #917) `validatePlan` compared addresses as strings, so a lower-case copy of the source as `leg.to` bypassed the reuse check | `validatePlan` requires EIP-55 canonical addresses | fixed; regression in `regressions.test.ts` |
+
 ## Disposition of the AI review
 All findings are from an AI-assisted review (Opus reviewers, Sonnet verifiers). This is not a professional security or financial audit.

@@ -6,6 +6,7 @@ import { assignRelayers, DIRECT_RELAYER_ID } from './relayerSelect.js';
 import {
   HopError,
   MAX_LEG_FEE_BPS,
+  MAX_RELAYER_ID_LENGTH,
   type CryptoLike,
   type HopAddressSource,
   type HopLeg,
@@ -67,7 +68,13 @@ export async function planHops(
   }
   const source = getAddress(input.source);
   const token = getAddress(input.token);
-  const now = deps.nowMs();
+  // Values written into the plan must survive parsePlan (HOPS-E-5): integer clock, bounded relayer ids.
+  const clock = deps.nowMs();
+  if (!Number.isFinite(clock) || clock < 0) throw new HopError('INVALID_INPUT', 'clock');
+  const now = Math.floor(clock);
+  if (input.relayerSelection !== 'direct' && !input.relayers.every((r) => typeof r.id === 'string' && r.id.length > 0 && r.id.length <= MAX_RELAYER_ID_LENGTH)) {
+    throw new HopError('INVALID_INPUT', 'relayer id');
+  }
   const k = input.hops;
   const relayerIds = assignRelayers(input.relayers, input.relayerSelection, k, deps.rng);
   const delays = drawDelays(k, d, deps.rng);
@@ -154,7 +161,7 @@ export async function planHops(
  * Structural validation (HOP-REQ-2, 3, 12). Throws on any violation; returns normally otherwise.
  *
  * @param plan Plan to check.
- * @throws {HopError} `CONSOLIDATION`, `ADDRESS_REUSE`, `ILLEGAL_TRANSITION`, `NOT_ACKED`, `INVALID_INPUT`, `AMOUNT_TOO_SMALL`.
+ * @throws {HopError} `CONSOLIDATION`, `ADDRESS_REUSE`, `ILLEGAL_TRANSITION`, `NOT_ACKED`, `INVALID_INPUT` (also for a non-checksummed address), `AMOUNT_TOO_SMALL`.
  */
 export function validatePlan(plan: HopPlan): void {
   assertTestnet(plan.chainId);
@@ -162,6 +169,12 @@ export function validatePlan(plan: HopPlan): void {
   const k = plan.legs.length;
   if (k > 4 || (k === 0 && plan.handoff !== 'pool-exit')) throw new HopError('INVALID_INPUT', 'hop count');
   if (plan.relayerSelection === 'direct' && k !== 1) throw new HopError('ILLEGAL_TRANSITION', 'direct requires one hop');
+  // Addresses must be canonical (EIP-55 checksummed, as planHops and parsePlan produce), so letter
+  // case cannot hide an address reuse from the string comparisons below (HOPS-EXT-2).
+  const canonical = (a: unknown): boolean => typeof a === 'string' && isAddress(a, { strict: false }) && getAddress(a) === a;
+  if (![plan.source, plan.token, ...plan.legs.flatMap((l) => [l.from, l.to])].every(canonical)) {
+    throw new HopError('INVALID_INPUT', 'address not canonical');
+  }
   const cap = plan.maxTotalFeeBps;
   if (cap !== undefined && (!Number.isInteger(cap) || cap < 0 || cap > 10_000)) throw new HopError('INVALID_INPUT', 'maxTotalFeeBps');
   const seen = new Set<string>([plan.source]);

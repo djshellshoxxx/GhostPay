@@ -22,7 +22,8 @@ export type HopErrorCode =
   | 'QUOTE_STALE'
   | 'NOT_DUE'
   | 'DIRECT_UNSUPPORTED'
-  | 'ATTEMPT_PENDING';
+  | 'ATTEMPT_PENDING'
+  | 'ATTEMPT_LIMIT';
 
 /** Error carrying a stable {@link HopErrorCode}. */
 export class HopError extends Error {
@@ -109,7 +110,16 @@ export interface HopAttempt {
   readonly nonce: bigint;
   readonly deadlineS: bigint;
   readonly txHash?: Hex;
+  /** Order amount and relayer fee (absent in plans written before the fee record existed). */
+  readonly amount?: bigint;
+  readonly fee?: bigint;
 }
+
+/** Most orders one leg may ever sign (current plus `attempts`); `parsePlan` refuses more (HOPS-E-2). */
+export const MAX_ATTEMPTS = 64;
+
+/** Relayer id length bound shared by `planHops` and `parsePlan` (HOPS-E-5). */
+export const MAX_RELAYER_ID_LENGTH = 128;
 
 /** One forwarding leg. Contains addresses, indices and amounts only: never keys or signatures. */
 export interface HopLeg {
@@ -130,6 +140,12 @@ export interface HopLeg {
   /** Unix seconds deadline of the order being signed or submitted (not a signature). */
   readonly deadlineS?: bigint;
   readonly txHash?: Hex;
+  /**
+   * Amount and relayer fee of the current order, persisted with its nonce before signing. On a
+   * confirmed leg they describe the order that landed when it is known (HOPS-E-3).
+   */
+  readonly amount?: bigint;
+  readonly fee?: bigint;
   /** Earlier unconfirmed orders of this leg (oldest first). Absent in plans written before GP-HOPS-FINAL. */
   readonly attempts?: readonly HopAttempt[];
 }
@@ -152,7 +168,8 @@ export interface HopPlan {
   readonly externalDestination: boolean;
   /**
    * User total-fee limit, re-enforced at signing against the realised fees. Absent in plans written
-   * before GP-HOPS-FINAL; those use {@link DEFAULT_MAX_TOTAL_FEE_BPS}.
+   * before GP-HOPS-FINAL: those were checked against their own limit at planning time only, so the
+   * executor enforces just the per-leg limit for them instead of guessing a limit (HOPS-E-4).
    */
   readonly maxTotalFeeBps?: number;
 }
@@ -160,9 +177,18 @@ export interface HopPlan {
 /** State machine events. */
 export type HopEvent =
   | { readonly type: 'tick'; readonly nowMs: number }
-  | { readonly type: 'beginSigning'; readonly leg: number; readonly nonce: bigint; readonly deadlineS: bigint }
-  | { readonly type: 'submitted'; readonly leg: number; readonly txHash: Hex }
-  | { readonly type: 'confirmed'; readonly leg: number; readonly nowMs: number }
+  | {
+      readonly type: 'beginSigning';
+      readonly leg: number;
+      readonly nonce: bigint;
+      readonly deadlineS: bigint;
+      readonly amount?: bigint;
+      readonly fee?: bigint;
+    }
+  /** `txHash` is omitted when the relayer returned none that is well formed; the nonce is the evidence. */
+  | { readonly type: 'submitted'; readonly leg: number; readonly txHash?: Hex }
+  /** `nonce`: the order observed as landed, when known; it becomes the leg's current order. */
+  | { readonly type: 'confirmed'; readonly leg: number; readonly nowMs: number; readonly nonce?: bigint }
   | { readonly type: 'revertToDue'; readonly leg: number }
   | { readonly type: 'fail'; readonly leg: number }
   | { readonly type: 'retry'; readonly leg: number }

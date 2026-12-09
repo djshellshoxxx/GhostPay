@@ -1,13 +1,12 @@
 import { getAddress, isAddress } from 'viem/utils';
 import { assertTestnet } from './guard.js';
 import { validatePlan } from './plan.js';
-import { HopError, type HopAttempt, type HopLeg, type HopPlan, type HopState, type PlanStore } from './types.js';
+import { HopError, MAX_ATTEMPTS, MAX_RELAYER_ID_LENGTH, type HopAttempt, type HopLeg, type HopPlan, type HopState, type PlanStore } from './types.js';
 
 const FORBIDDEN_KEY = /sig|signature|rawTx|privateKey|secret/i;
 const BIG = '__big__';
 /** Upper bound on stored plan text; a real plan is a few kB (resource-exhaustion guard). */
 const MAX_PLAN_TEXT = 262_144;
-const MAX_ATTEMPTS = 64;
 const UINT256_MAX = (1n << 256n) - 1n;
 
 function bad(what: string): never {
@@ -41,7 +40,11 @@ export function serializePlan(plan: HopPlan): string {
   if (!Array.isArray(plan.legs)) bad('plan shape');
   // Leg whitelist on every store path, not only in the executor (HOPS-SER-2).
   assertNoPresign(plan);
-  return JSON.stringify(plan, (_k, v: unknown) => (typeof v === 'bigint' ? { [BIG]: v.toString() } : v));
+  const text = JSON.stringify(plan, (_k, v: unknown) => (typeof v === 'bigint' ? { [BIG]: v.toString() } : v));
+  // Write what can be read back (HOPS-E-1/2/5): a plan parsePlan would refuse is refused here, before
+  // it reaches storage, so a save can never leave a stored plan that no longer loads.
+  parsePlan(text);
+  return text;
 }
 
 const PLAN_KEYS: ReadonlySet<string> = new Set<keyof HopPlan>([
@@ -49,7 +52,7 @@ const PLAN_KEYS: ReadonlySet<string> = new Set<keyof HopPlan>([
   'delay', 'relayerSelection', 'relayerCount', 'externalDestination', 'maxTotalFeeBps',
 ]);
 const STATES: ReadonlySet<string> = new Set<HopState>(['planned', 'waiting', 'due', 'signing', 'submitted', 'confirmed', 'failed', 'cancelled']);
-const ATTEMPT_KEYS: ReadonlySet<string> = new Set<keyof HopAttempt>(['nonce', 'deadlineS', 'txHash']);
+const ATTEMPT_KEYS: ReadonlySet<string> = new Set<keyof HopAttempt>(['nonce', 'deadlineS', 'txHash', 'amount', 'fee']);
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -66,12 +69,24 @@ const onlyKeys = (o: Obj, allowed: ReadonlySet<string>, what: string): void => {
   for (const k of Object.keys(o)) if (!allowed.has(k)) bad(what);
 };
 
+/** Optional order amount and fee: both or neither, fee below amount. */
+function order(v: Obj, what: string): [bigint | undefined, bigint | undefined] {
+  if (v['amount'] === undefined && v['fee'] === undefined) return [undefined, undefined];
+  const amount = big(v['amount'], `${what} amount`);
+  const fee = big(v['fee'], `${what} fee`);
+  return amount > fee ? [amount, fee] : bad(`${what} fee`);
+}
+
 function decodeAttempt(v: unknown): HopAttempt {
   if (!isObj(v)) bad('attempt');
   onlyKeys(v, ATTEMPT_KEYS, 'attempt field');
   const nonce = big(v['nonce'], 'attempt nonce');
   const deadlineS = big(v['deadlineS'], 'attempt deadline');
-  return v['txHash'] === undefined ? { nonce, deadlineS } : { nonce, deadlineS, txHash: hash(v['txHash'], 'attempt tx') };
+  let a: HopAttempt = { nonce, deadlineS };
+  if (v['txHash'] !== undefined) a = { ...a, txHash: hash(v['txHash'], 'attempt tx') };
+  const [amount, fee] = order(v, 'attempt');
+  if (amount !== undefined && fee !== undefined) a = { ...a, amount, fee };
+  return a;
 }
 
 function decodeLeg(v: unknown): HopLeg {
@@ -80,7 +95,7 @@ function decodeLeg(v: unknown): HopLeg {
   const state = v['state'];
   if (typeof state !== 'string' || !STATES.has(state)) bad('leg state');
   const relayerId = v['relayerId'];
-  if (typeof relayerId !== 'string' || relayerId.length === 0 || relayerId.length > 128) bad('relayer id');
+  if (typeof relayerId !== 'string' || relayerId.length === 0 || relayerId.length > MAX_RELAYER_ID_LENGTH) bad('relayer id');
   const toIndex = v['toIndex'] === null ? null : int(v['toIndex'], 0, 'toIndex');
   let leg: HopLeg = {
     index: int(v['index'], 0, 'leg index'),
@@ -98,6 +113,8 @@ function decodeLeg(v: unknown): HopLeg {
   if (v['nonce'] !== undefined) leg = { ...leg, nonce: big(v['nonce'], 'nonce') };
   if (v['deadlineS'] !== undefined) leg = { ...leg, deadlineS: big(v['deadlineS'], 'deadline') };
   if (v['txHash'] !== undefined) leg = { ...leg, txHash: hash(v['txHash'], 'tx hash') };
+  const [amount, fee] = order(v, 'order');
+  if (amount !== undefined && fee !== undefined) leg = { ...leg, amount, fee };
   if (v['attempts'] !== undefined) {
     const a = v['attempts'];
     if (!Array.isArray(a) || a.length > MAX_ATTEMPTS) bad('attempts');
@@ -227,7 +244,7 @@ export function createSealedPlanStore(blobs: BlobStore, sealer: Sealer): PlanSto
 /** Whitelisted leg keys (anything else is a presign smell). */
 const LEG_KEYS: ReadonlySet<string> = new Set<keyof HopLeg>([
   'index', 'from', 'to', 'fromIndex', 'toIndex', 'delayMs', 'dueAtMs', 'relayerId',
-  'expectedAmountIn', 'expectedFee', 'state', 'nonce', 'deadlineS', 'txHash', 'attempts',
+  'expectedAmountIn', 'expectedFee', 'state', 'nonce', 'deadlineS', 'txHash', 'amount', 'fee', 'attempts',
 ]);
 
 /**
@@ -239,7 +256,7 @@ const LEG_KEYS: ReadonlySet<string> = new Set<keyof HopLeg>([
 export function assertNoPresign(plan: HopPlan): void {
   for (const l of plan.legs) {
     for (const k of Object.keys(l)) if (!LEG_KEYS.has(k)) throw new HopError('PRESIGN_FORBIDDEN', 'unexpected leg field');
-    if ((l.state === 'planned' || l.state === 'waiting' || l.state === 'due') && (l.nonce !== undefined || l.txHash !== undefined)) {
+    if ((l.state === 'planned' || l.state === 'waiting' || l.state === 'due') && (l.nonce !== undefined || l.txHash !== undefined || l.amount !== undefined || l.fee !== undefined)) {
       throw new HopError('PRESIGN_FORBIDDEN', 'signing state on an unsigned leg');
     }
     if ((l.state === 'planned' || l.state === 'waiting') && (l.attempts ?? []).length > 0) {
