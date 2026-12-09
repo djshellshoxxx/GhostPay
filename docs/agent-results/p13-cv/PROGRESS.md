@@ -16,7 +16,7 @@ Claim: [ACTIVE_WORK.md](../../ai/ACTIVE_WORK.md) entry "GP-P13-CV". P13 stays do
 | M3 testers W-Q1 (mutation matrix, stress), W-Q2 (Chromium QA) | `sonnet` alias | wrote tests only; harness under `docs/agent-results/p13-cv/tools/browser-qa/` |
 | M3 independent review R1 (security, 15 lenses) | `fable` alias (workflow `wf_4794aae6-8ad`, 41 agents incl. verifiers) | did not author the code; read-only |
 | M3 independent review R2 (spec conformance, test quality) | `claude-opus-5-5` (same workflow) | did not author the code; read-only |
-| M3 fix rounds W-E, W-S, W-R (round 1), W-E2, W-S2, W-R2 (round 2), W-R3 (round 3) | `sonnet` alias implementers; `fable` alias per-fix reviewers (workflows `wf_2636814f-b25`, `wf_a8db86c8-d12`, `wf_ce077df6-94f`, `wf_bdaa30bc-968`) | one worktree each, disjoint owned files; coordinator integrates |
+| M3 fix rounds W-E, W-S, W-R (round 1), W-E2, W-S2, W-R2 (round 2), W-R3 (round 3), B and D (round 4) | `sonnet` alias implementers and fixers; `fable` alias per-fix reviewers (workflows `wf_2636814f-b25`, `wf_a8db86c8-d12`, `wf_ce077df6-94f`, `wf_bdaa30bc-968`, `wf_a107b861-de3`) | one worktree each, disjoint owned files; coordinator integrates |
 
 Context7: unavailable in this session (the MCP server requires authorization). Library facts are taken from the
 installed packages pinned in `package-lock.json`, with file:line citations.
@@ -82,7 +82,7 @@ Oracle: `node docs/agent-results/p13-cv/feemath-oracle.mjs` -> `ok 34523064` (3.
 | Component | Files (`src/future/p13/settlement/`) | Worker | Mission commit | Tests | Coverage (stmts/branches/funcs/lines) |
 |---|---|---|---|---|---|
 | Fixture loader | `ct1-fixture.testutil.ts` | coordinator | `6564d1145` | n/a | excluded (testutil) |
-| A: pins, fee terms, payer statement, seller expectation, calldata binding | `pins.ts`, `fee-terms.ts`, `statement.ts` + tests | W-A | cherry-pick of `9034840bc` | 96 | 100/100/100/100 each |
+| A: pins, fee terms, payer statement, seller expectation, calldata binding | `pins.ts`, `fee-terms.ts`, `statement.ts` + tests | W-A | `fa70504aa` (cherry-pick of `9034840bc`) | 96 | 100/100/100/100 each |
 | B: inputProof parse + coprocessor attestation | `input-proof.ts` + test | W-B | `8251a883e` (cherry-pick of `94c110769`) | 52 | 100/100/100/100 |
 | C2: sealed local registry | `registry.ts` + test + model-fuzz (seeds `0x130c01..03`, 3 x 2000 ops) | W-C2 | `6f6eafe33` (cherry-pick of `f187db6d7`) | 99 + 3 | 99.47/97.02/100/100 |
 
@@ -102,19 +102,24 @@ own-data decoders `d6a81999a`; validate-before-rng `9172d8c9c` (closes the M2 op
 
 ## M3 audit, fuzz, stress and QA
 
-Seeds (all fixed in source): fee terms `130201..130223`; statement `130301..130325`; input proof `130401..130403`;
-registry model fuzz `0x130c01..03` (3 x 2000 ops); stress `0x13c0de01..03`; mutation matrix `0x5ea1`; registry unit
-`0x1313`. Bounded stress: 2048-entry registry fill (worst-case sealed document 942,198 bytes < 1 MiB), oversize
-inputs at every bound +1.
+Seeds (all fixed in source, read from the test files at `2634746a5`): fee-terms properties `130201..130207`,
+`130211..130215`, `130221..130223` (15); statement properties `130301..130304`, `130311..130312`, `130321..130325`
+(11); input-proof fuzz `130401..130404`, `130411`, `130421..130422`, `130431..130432` (9); registry model fuzz
+`0x130c01..03` in two modes (fresh and stale views), 2000 steps each, plus 8 extra stale-mode seeds `0x770005`,
+`0x770016`, `0x77001d`, `0x770028`, `0x77002b`, `0x77002e`, `0x770031`, `0x770036`; stress CAS contention
+`0x13c0de01..03`, stress sealer rng `0x5ea1`, stress addresses `0xa11c`, signer keys `0x7000 + i`; mutation matrix rng
+`seededBytes(1)` and address `0x5eed`; registry unit `0x1313`; crash recovery `0xc13`; vectors `0x2500`; fee-terms
+unit `0x9e3779b1`, `0xc0ffee11`. Bounded stress: 2048-entry registry fill (worst case with the `keccak256:` invoice
+digest: 948,342 sealed bytes < 1 MiB, round 4), oversize inputs at every bound +1.
 
 | Run | Result |
 |---|---|
 | W-Q1 mutation matrix + stress (`b5aee5038`) | every bound field of statement, expectation, pins, calldata, proof, receipt and logs mutated end to end: each refused or downgraded; CI green at `b5aee5038` |
-| W-Q2 Chromium 158.0.8127.88 QA (`87683fd0b`, rerun `b30510f2b`, `2da707d64`) | 7 fixtures classified as expected; sealed registry reload with zero plaintext leak hits; two-tab CAS race 25/25 one winner, loser `P13_RECORD_CONFLICT`; 200 sequences mean 19.26 ms, p95 38.9 ms; zero foreign network requests ([result](browser-qa-result.json)) |
+| W-Q2 Chromium 158.0.8127.88 QA (`87683fd0b`; reruns `b30510f2b`, `2da707d64`, `a7faf99dd` on source `c4eb6b27a`, and `c641191a2` on the round-4 tree) | 7 fixtures classified as expected (verified 12, zero-delivery 2, tampered payer and seller never verified); sealed registry reload with zero plaintext leak hits (37 needles, positive control detected); two-tab CAS race 25/25 one winner, loser `P13_RECORD_CONFLICT`; latest run: 200 sequences mean 28.77 ms, p95 52.3 ms; 6 requests, 0 foreign ([result](browser-qa-result.json)) |
 | R1 security review (fable) | 15 findings SEC-01..15 (ranked; verifier-confirmed); SEC-09, SEC-14 doc-only |
 | R2 conformance/test-quality review (opus) | TQ-1..7 non-decisive tests, SC-1..3 spec drift, CV-GAP, CV-13 |
 | Fix round 1 (`617500029`, `ae4ea3454`, `1413d44c3`, `7ec5f6e8b`, `125e64cd8`, `7f4ad3eab`, `f37a705f3`, `f44001915`, `9edbd7069`) | intrinsic brand-checked `SecretAmount` reads; amounts snapshot once; judge reason whitelist; calldata before `reverted`; fee gate at lock/decode; pin distinctness and mock-only-on-31337; lock-time proof parse; pairwise-distinct draws; registry `signing` phase with attempt nonce, tx-bound release, evidence-key check, 2048 cap, prune, rollback descent; intrinsic byte length/copy helper |
-| Spec (`da6207f39`, `51033dcda`) | sections 1, 2, 3, 5, 7, 9 aligned; section 6 after round 2 |
+| Spec (`da6207f39`, `51033dcda`, `ca8283b05`, `1bc9c8ef7`, `c4eb6b27a`, `b20dc6762`, `c641191a2`, `2634746a5`) | revision 3: sections 1-9 aligned with the code after review rounds 1-4 |
 
 Fix round 2 (workflow `wf_a8db86c8-d12`, interrupted by a container restart after the three fixes and one review;
 the remaining two reviews re-run in `wf_ce077df6-94f`): W-E2 `6c14ea6d1` (decisive seller `pinsDigest` test,
@@ -137,14 +142,44 @@ per record namespace (#905); the settlement registry's own `(chainId, txHash)` u
 complementary. Package at `11d5407a5`: typecheck 0, lint 0, `npm test` 26 node tests + 77 vitest files / 2013 tests
 pass, coverage 99.57/97.5/100/99.96 (thresholds 95/90/95/95).
 
-Fix round 3 (running, `wf_bdaa30bc-968`): registry tombstones for cancelled signing attempts, `markSubmitted` on a
-`locked` entry goes to review with the hash kept, review entries always conflict, strict descent for signing and
-tombstones.
+Fix round 3 (`wf_bdaa30bc-968`, done): W-R3 `f38a10b19` (tombstone for a cancelled signing attempt, `markSubmitted`
+on `locked` goes to review with the hash kept, review entries always conflict, strict descent) and fixup `793ee33dd`.
+First review: 3 blocking (B1 rollback false alarm on `signing -> submitted -> released`, fixed in `793ee33dd`; B2/B3
+documentation), 10 non-blocking (fixed, tested or documented). Second review: 0 blocking; its one non-blocking item (a
+lost-ack repeat of `bindEvidence` on a review entry got another code) fixed by the coordinator in `0b75169cc`, with
+shuffle-safe ordering for the mutation matrix. Spec section 6 rewritten in `c4eb6b27a`; browser QA rerun `a7faf99dd`.
+Package at `a7faf99dd`: 77 vitest files / 2092 tests pass, coverage 99.6/97.58/100/99.96.
+
+Final pre-merge review (`wf_c620f952-041`; three `fable` alias lenses for claims, follow-ups and interaction with
+main's P13 port, each finding checked by a `claude-opus-5-5` verifier; read-only, did not author the code): 31
+findings, 10 blocking (some overlap): a wrong secp256k1 group order in `input-proof.ts` (MM-01: the constant was
+`n + 2^128`, so `r` in `[n, n + 2^128)` and a band of high `s` passed the parser; the tests copied the same constant),
+statement `invoiceDigest` refusing the core `keccak256:` form while the registry accepted both spellings (FU-1/MM-03),
+worst-case registry sizes computed with `sha256:` invoice digests only (FU-2), a stale spec sentence on the manifest
+gateway (MM-02), a stale ledger (FU-3, CW-1, CW-2, MM-12) and a stale PR description draft (CW-3, CW-4).
+
+Fix round 4 (`wf_a107b861-de3`): worker B `277a3eedf` (correct `n`, checked against `@noble/curves` 2.4.0
+`secp256k1.Point.Fn.ORDER`, with boundary vectors at `n`, `n - 1`, `n/2`, `n/2 + 1` and the old wrongly accepted
+bands; `keccak256:` invoice digest in statement and expectation; signer bound 32 as main's P13-33; pins equal to the
+manifest for the gateway domain, coprocessor and ACL; brand-checked amount reads at lock and in the fee sampler; rng
+exception identity; all Proxy traps counted), review: pass, 6 notes. Worker D `dd24faf58` (registry digest forms per
+field; `bound` vs `reverted` record-behind for a re-included tx; tx-less `released` rows; re-measured sizes) and
+review fixes `4286a0223` (a decisive `bindEvidence` digest-form test, size pins), review: 1 minor, 2 notes. Coordinator
+follow-ups `c641191a2`, `2634746a5`: `verifyInputAttestation` applies the parse `v`/`r`/`s` rules (a hand-built
+parsed value with the high-s twin attested `ok` once `n` was right), a `released` entry holding a tx is consistent
+only with `reverted`, manifest lookup as a P13 error, `@throws` text, model and spec sizes, browser harness on
+`keccak256:` invoice digests. Every new rule was checked by putting the old code back: at least one test fails.
+Spec revision 3 and DEVIATIONS P13-53 in `b20dc6762`. Measured worst case: `bound` entry 462 bytes (463 with comma),
+tombstone 362, 2048 entries at generation 2^53 - 1 seal to 948,342 bytes, 100,234 bytes under the cap.
+Package at `c641191a2` (unchanged by the doc-only `2634746a5`): typecheck 0, lint 0, `npm test` 26 node tests + 77
+vitest files / 2136 tests pass, 0 skipped, coverage 99.6/97.55/100/99.96 (thresholds 95/90/95/95);
+`bash scripts/scan-secrets.sh` OK.
 
 Integration lock: `automation/ghostpay-integration-lock` generation 81 (`codex-ghostpay-f483cf413900`, heartbeat
 2026-12-04T07:10:54Z, expired 2026-12-04T08:40:54Z) was not touched or taken over. Main merges today (#895, #905,
-#831) were made by the repository owner's account; this PR is merged under the owner's explicit instruction for this
-mission ("once completed and green merge with main"), not under the lock.
+#831) were made by the repository owner's account. This PR will be merged only after the work is complete and CI is
+green on the final head, under the owner's explicit instruction for this mission ("once completed and green merge
+with main"), not under the lock.
 
 Reported outside this mission's scope (P13 core owner): `strict.ts` `exactRecord` uses `key in out`, which consults
 the prototype chain; settlement decoders do not depend on it (own-data `ownRecord`).
