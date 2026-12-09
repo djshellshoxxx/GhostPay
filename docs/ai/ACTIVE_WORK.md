@@ -1,3 +1,30 @@
+# [IN_PROGRESS] Wave 8 — C08 Local discovery, finality, omission & reorganization handling (disjoint core slice) — 2026-12-09
+
+Worker: Antigravity Autonomous Execution Agent (wave8-c08). Branch `feat/c08-discovery-finality-reorg`; base `1366f40c47fc4d61b10b6eb48916d1d34b628e5f` (`origin/main`).
+Owned production paths (8):
+- `apps/web/src/lib/scanCursorSlot.ts`
+- `apps/web/src/lib/scanMatches.ts`
+- `apps/web/src/lib/scanSpam.ts`
+- `apps/web/src/lib/matchCover.ts`
+- `packages/chain-adapters/src/deepscan.ts`
+- `packages/chain-adapters/src/verify.ts`
+- `packages/cli/src/commands/scan.ts`
+- `packages/cli/src/scan-report.ts`
+Owned test, fuzz, E2E & handoff paths (8):
+- `packages/chain-adapters/src/c08.discoveryVerify.test.ts`
+- `packages/cli/src/c08.scanDiscovery.test.ts`
+- `apps/web/src/lib/c08.scanDiscovery.test.ts`
+- `apps/web/src/lib/c08.scanDiscovery.fuzz.nocov.test.ts`
+- `apps/web/e2e/c08-discovery-finality-reorg.spec.ts`
+- `docs/ai/ACTIVE_WORK.md` (this entry)
+- `docs/handoffs/C08_DISCOVERY_FINALITY_REORG_20261209.md`
+- `docs/handoffs/c08-evidence/summary.json`
+
+Acceptance: TDD red->green unit/regression tests; >=110,000-case seeded fast-check nocov fuzz suite; real Chrome Playwright E2E QA (`full` and `lean` builds); independent read-only audit + fixes inside owned paths; V8 coverage, typecheck, eslint, secret scan, tx-origin scan; zero open-PR overlap; integration lock respected (no merge).
+Context7 MCP note: Context7 MCP unavailable in this VM; external APIs verified against lockfile-pinned `node_modules` and workspace sources.
+
+---
+
 # P13-TFHE-QA qualification infrastructure, evidence reconciliation, and QA hardening — 2026-12-08
 
 Worker: Antigravity execution worker (mission `P13-TFHE-QA`). Branch `qual/p13-tfhe-qa-hardening-20261208`
