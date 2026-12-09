@@ -528,7 +528,7 @@ describe('encrypted reconciliation vault', () => {
       tombstones: [],
     });
     const preview = await vault.previewImport(backup);
-    expect(preview).toEqual({ recordCount: 0, invalidatedCount: 0, readOnly: true, invoiceCount: 0, receiptCount: 0 });
+    expect(preview).toEqual({ recordCount: 0, invalidatedCount: 0, readOnly: true, invoiceCount: 0, receiptCount: 0, receiptSkippedCount: 0 });
     expect((await vault.readState()).readOnly).toBe(false);
     await vault.activateImport(preview);
     expect(await vault.readState()).toEqual({ records: [], readOnly: true, invoices: [], receipts: [] });
