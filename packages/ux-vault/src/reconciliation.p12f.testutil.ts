@@ -128,19 +128,47 @@ export async function backupOf(
   return source.exportEncrypted();
 }
 
-/** Reseals a (possibly altered) envelope header + document under the test key, for structurally hostile inputs. */
-export function encryptBody(body: unknown, target: ReconciliationScope = scope): string {
-  const header = {
+/** The record `recordAt(n)` observed in another scope (seller and chain fields and the derived id follow `target`). */
+export function recordInScope(n: number, target: ReconciliationScope, amount = '42'): ReconciliationRecord {
+  const base = recordAt(n, amount);
+  return {
+    ...base,
+    sellerKeyId: target.sellerKeyId,
+    chainId: target.chainId,
+    id: `${target.sellerKeyId}:${target.chainId}:${base.transactionHash}:${base.stealthAddress}:${base.blockHash}:4`,
+  };
+}
+
+/**
+ * Seals `body` under the test key. By default header, key derivation and AAD all use one scope. Each can be set apart:
+ * `headerScope` is what the envelope header claims, `keyScope` feeds the HKDF info (the vault derives it from its own
+ * scope), `aadScope` is the header copy bound as AES-GCM additional data.
+ */
+export function sealBody(
+  body: unknown,
+  scopes: { readonly headerScope?: ReconciliationScope; readonly keyScope?: ReconciliationScope; readonly aadScope?: ReconciliationScope } = {},
+): string {
+  const headerScope = scopes.headerScope ?? scope;
+  const keyScope = scopes.keyScope ?? headerScope;
+  const aadScope = scopes.aadScope ?? headerScope;
+  const salt = randomBytes(32).toString('hex');
+  const iv = randomBytes(12).toString('hex');
+  const headerFor = (target: ReconciliationScope) => ({
     format: 'ghostpay-reconciliation',
     version: 1,
     sellerKeyId: target.sellerKeyId,
     chainId: target.chainId,
-    salt: randomBytes(32).toString('hex'),
-    iv: randomBytes(12).toString('hex'),
-  };
-  const key = hkdfSync('sha256', Buffer.alloc(32, KEY_FILL), Buffer.from(header.salt, 'hex'), `GhostPay/reconciliation/v1/aes-gcm|${target.sellerKeyId}:${target.chainId}`, 32);
-  const cipher = createCipheriv('aes-256-gcm', Buffer.from(key), Buffer.from(header.iv, 'hex'));
-  cipher.setAAD(Buffer.from(JSON.stringify(header)));
+    salt,
+    iv,
+  });
+  const key = hkdfSync('sha256', Buffer.alloc(32, KEY_FILL), Buffer.from(salt, 'hex'), `GhostPay/reconciliation/v1/aes-gcm|${keyScope.sellerKeyId}:${keyScope.chainId}`, 32);
+  const cipher = createCipheriv('aes-256-gcm', Buffer.from(key), Buffer.from(iv, 'hex'));
+  cipher.setAAD(Buffer.from(JSON.stringify(headerFor(aadScope))));
   const encrypted = Buffer.concat([cipher.update(JSON.stringify(body)), cipher.final(), cipher.getAuthTag()]);
-  return JSON.stringify({ ...header, ciphertext: encrypted.toString('hex') });
+  return JSON.stringify({ ...headerFor(headerScope), ciphertext: encrypted.toString('hex') });
+}
+
+/** Reseals a (possibly altered) document under the test key and `target` scope, for structurally hostile inputs. */
+export function encryptBody(body: unknown, target: ReconciliationScope = scope): string {
+  return sealBody(body, { headerScope: target });
 }
