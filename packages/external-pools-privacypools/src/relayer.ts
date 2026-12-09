@@ -239,6 +239,9 @@ function normUrl(u: string): string {
   } catch {
     return fail('RELAYER_NOT_ALLOWED', 'relayer URL is not a URL');
   }
+  if (url.hostname === '' || url.hostname.endsWith('.')) {
+    return fail('RELAYER_NOT_ALLOWED', 'relayer URL hostname is invalid');
+  }
   const local = url.hostname === '127.0.0.1' || url.hostname === 'localhost';
   if (url.protocol !== 'https:' && !(url.protocol === 'http:' && local)) {
     return fail('RELAYER_NOT_ALLOWED', 'relayer URL must use https (http only for localhost)');
@@ -282,7 +285,7 @@ async function readBoundedText(res: Response): Promise<string> {
     }
   }
   const text = await res.text();
-  if (text.length > MAX_BODY) return drift('is too large');
+  if (new TextEncoder().encode(text).byteLength > MAX_BODY) return drift('is too large');
   return text;
 }
 
@@ -318,8 +321,11 @@ export class RelayerClient {
       redirect: 'error',
       signal: AbortSignal.timeout(this.timeout),
     });
+    if (!res.ok) {
+      await res.body?.cancel().catch(() => undefined);
+      return fail('RELAYER_REJECTED', `relayer answered HTTP ${String(res.status)}`);
+    }
     const text = await readBoundedText(res);
-    if (!res.ok) return fail('RELAYER_REJECTED', `relayer answered HTTP ${String(res.status)}`);
     return parseSafeJson(text, 'RELAYER_SCHEMA_DRIFT', 'relayer response is not JSON');
   }
 

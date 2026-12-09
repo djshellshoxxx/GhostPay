@@ -295,6 +295,9 @@ export class PrivacyPoolsAdapter implements ExternalPoolAdapter {
     if (!Number.isSafeInteger(probes) || probes < 1 || probes > MAX_PROBES_LIMIT) {
       return fail('INVALID_INPUT', `maxProbes must be an integer in 1..${String(MAX_PROBES_LIMIT)}`);
     }
+    if (!Number.isSafeInteger(start + probes)) {
+      return fail('INVALID_INPUT', 'startIndex + maxProbes exceeds safe integer range');
+    }
     const c = await this.resolve(r.chainId, r.asset, { verifyCode: true, requireAlive: true });
     if (r.amount < c.minimumDeposit) return fail('NOT_SUPPORTED', 'amount is below the pool minimum deposit');
     const feeAmount = feeFloor(r.amount, c.vettingFeeBps);

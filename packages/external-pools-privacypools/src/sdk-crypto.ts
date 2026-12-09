@@ -54,30 +54,30 @@ function asUnknownArray(v: unknown): readonly unknown[] | undefined {
 }
 
 function isValidVerifyBundle(p: unknown): p is ProofBundle {
-  if (typeof p !== 'object' || p === null) return false;
-  const o = p as { proof?: unknown; publicSignals?: unknown };
-  const pubSignals = asUnknownArray(o.publicSignals);
-  if (typeof o.proof !== 'object' || o.proof === null || pubSignals === undefined) return false;
-  const pr = o.proof as { pi_a?: unknown; pi_b?: unknown; pi_c?: unknown };
-  const piA = asUnknownArray(pr.pi_a);
-  const piB = asUnknownArray(pr.pi_b);
-  const piC = asUnknownArray(pr.pi_c);
-  if (piA === undefined || piB === undefined || piC === undefined) return false;
-  if (piA.length < 2 || piB.length < 2 || piC.length < 2) return false;
-  const b0 = asUnknownArray(piB[0]);
-  const b1 = asUnknownArray(piB[1]);
-  if (b0 === undefined || b1 === undefined || b0.length < 2 || b1.length < 2) return false;
   try {
+    if (typeof p !== 'object' || p === null) return false;
+    const o = p as { proof?: unknown; publicSignals?: unknown };
+    const pubSignals = asUnknownArray(o.publicSignals);
+    if (typeof o.proof !== 'object' || o.proof === null || pubSignals === undefined) return false;
+    const pr = o.proof as { pi_a?: unknown; pi_b?: unknown; pi_c?: unknown };
+    const piA = asUnknownArray(pr.pi_a);
+    const piB = asUnknownArray(pr.pi_b);
+    const piC = asUnknownArray(pr.pi_c);
+    if (piA === undefined || piB === undefined || piC === undefined) return false;
+    if (piA.length < 2 || piB.length < 2 || piC.length < 2) return false;
+    const b0 = asUnknownArray(piB[0]);
+    const b1 = asUnknownArray(piB[1]);
+    if (b0 === undefined || b1 === undefined || b0.length < 2 || b1.length < 2) return false;
     for (const s of pubSignals) {
       parseCanonicalUint(s, 'publicSignal', 'PROOF_INVALID', SNARK_SCALAR_FIELD - 1n);
     }
     for (const v of [piA[0], piA[1], b0[0], b0[1], b1[0], b1[1], piC[0], piC[1]]) {
       parseCanonicalUint(v, 'proof coord', 'PROOF_INVALID', BN254_BASE_FIELD - 1n);
     }
+    return true;
   } catch {
     return false;
   }
-  return true;
 }
 
 /**

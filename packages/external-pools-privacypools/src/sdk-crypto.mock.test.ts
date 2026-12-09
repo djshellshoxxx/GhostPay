@@ -173,5 +173,34 @@ describe('sdk glue argument mapping (SDK mocked, no artifacts)', () => {
     } finally {
       calls.verifyThrow = false;
     }
+
+    // Throwing getter on proof must return false rather than propagating a raw getter error
+    const throwingProof = {
+      get pi_a(): string[] {
+        throw new Error('getter trap');
+      },
+      pi_b: [['3', '4'], ['5', '6']],
+      pi_c: ['7', '8'],
+    };
+    expect(await c.verifyWithdrawal({ proof: throwingProof, publicSignals: ['1'] })).toBe(false);
+
+    // Concurrent artifact load() failure must clear inflight and allow immediate retry to succeed
+    let commitmentWasmAttempts = 0;
+    const retryCrypto = await createSdkCrypto((circuit, kind) => {
+      if (circuit === 'commitment' && kind === 'wasm') {
+        commitmentWasmAttempts += 1;
+        if (commitmentWasmAttempts === 1) {
+          return Promise.reject(new Error('transient artifact fetch error'));
+        }
+      }
+      return Promise.resolve(new TextEncoder().encode(`${circuit}.${kind}`));
+    });
+    const [r1, r2] = await Promise.allSettled([retryCrypto.artifactDigests(), retryCrypto.artifactDigests()]);
+    expect(r1.status).toBe('rejected');
+    expect(r2.status).toBe('rejected');
+    expect(commitmentWasmAttempts).toBe(1);
+    const recoveredDigests = await retryCrypto.artifactDigests();
+    expect(recoveredDigests['commitment.wasm']).toBe(createHash('sha256').update('commitment.wasm').digest('hex'));
+    expect(commitmentWasmAttempts).toBe(2);
   });
 });

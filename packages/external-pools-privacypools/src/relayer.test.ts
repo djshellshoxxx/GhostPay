@@ -245,5 +245,43 @@ describe('RelayerClient', () => {
     for (let i = 0; i < 18; i++) deep = { nested: deep };
     expect(c(() => parseQuote({ baseFeeBPS: '1', feeBPS: '2', gasPrice: '3', detail: deep }))).toBe('RELAYER_SCHEMA_DRIFT');
     expect(parseQuote({ baseFeeBPS: '1', feeBPS: '2', gasPrice: '3', detail: { ok: [1, 'x', true, null] } }).feeBPS).toBe(2n);
+
+    // Non-2xx response cancels unread stream before body read and throws RELAYER_REJECTED (not RELAYER_SCHEMA_DRIFT)
+    for (const [status, chunk] of [
+      [502, new Uint8Array(128 * 1024).fill(0x3c)],
+      [503, new Uint8Array([0xff, 0xfe])],
+    ] as const) {
+      let canceled = false;
+      let pullCount = 0;
+      const errStreamClient = new RelayerClient({
+        baseUrl: 'https://a.example',
+        allowed: ['https://a.example'],
+        transport: {
+          now: () => 0,
+          fetch: () => {
+            const stream = new ReadableStream<Uint8Array>({
+              pull(ctrl) {
+                pullCount += 1;
+                ctrl.enqueue(chunk);
+              },
+              cancel() {
+                canceled = true;
+              },
+            });
+            return Promise.resolve(new Response(stream, { status }));
+          },
+        },
+      });
+      await expect(errStreamClient.details(31337, A)).rejects.toMatchObject({ code: 'RELAYER_REJECTED' });
+      expect(canceled).toBe(true);
+      expect(pullCount).toBe(1);
+    }
+
+    // res.body === null fallback enforces MAX_BODY in UTF-8 bytes, not UTF-16 code units (40k '€' = 120KB > 64KB)
+    bodyText = '€'.repeat(40_000);
+    await expect(nullBodyClient.details(31337, A)).rejects.toMatchObject({ code: 'RELAYER_SCHEMA_DRIFT' });
+
+    // Trailing-dot HTTPS hostname rejected even with allowCustomRelayer
+    expect(() => mk('https://a.example.', [], { allowCustomRelayer: true })).toThrow(/RELAYER_NOT_ALLOWED|hostname|allowed/i);
   });
 });

@@ -1,5 +1,6 @@
+import { runInNewContext } from 'node:vm';
 import { describe, expect, it } from 'vitest';
-import { makeSeed } from '@ghostpay/external-pools';
+import { ExternalPoolError, makeSeed } from '@ghostpay/external-pools';
 import type { SecretBox } from '@ghostpay/secret-box';
 import { PP_HKDF_INFO, withEntropy, withEntropyAsync } from './derive.js';
 
@@ -95,5 +96,59 @@ describe('derive entropy lifecycle and zeroization hardening', () => {
     expect(() => withEntropy(fakeEmptySeed, () => 1)).toThrow(/non-empty|seed/i);
 
     expect(PP_HKDF_INFO).toBe('ghostpay/ext-pools/privacy-pools/v1');
+  });
+
+  it('rejects cross-realm SharedArrayBuffer, Proxy(Uint8Array), and detached ArrayBuffer with ExternalPoolError while allowing cross-realm ArrayBuffer', () => {
+    const crossSab = runInNewContext('new SharedArrayBuffer(32)') as SharedArrayBuffer;
+    const crossSabView = new Uint8Array(crossSab).fill(9);
+    const crossSabSeed = {
+      use: (fn: (s: Uint8Array) => unknown) => fn(crossSabView),
+    } as unknown as SecretBox;
+    let caughtCrossSab: unknown;
+    try {
+      withEntropy(crossSabSeed, () => 1);
+    } catch (e) {
+      caughtCrossSab = e;
+    }
+    expect(caughtCrossSab).toBeInstanceOf(ExternalPoolError);
+    expect((caughtCrossSab as ExternalPoolError).code).toBe('INVALID_INPUT');
+
+    // Cross-realm non-shared ArrayBuffer must succeed normally
+    const crossAb = runInNewContext('new ArrayBuffer(32)') as ArrayBuffer;
+    const crossAbView = new Uint8Array(crossAb).fill(5);
+    const crossAbSeed = {
+      use: (fn: (s: Uint8Array) => unknown) => fn(crossAbView),
+    } as unknown as SecretBox;
+    expect(withEntropy(crossAbSeed, (e) => e.length)).toBe(16);
+
+    // Proxy(Uint8Array) must throw ExternalPoolError (never raw TypeError)
+    const proxyView = new Proxy(new Uint8Array(32).fill(4), {});
+    const proxySeed = {
+      use: (fn: (s: Uint8Array) => unknown) => fn(proxyView),
+    } as unknown as SecretBox;
+    let caughtProxy: unknown;
+    try {
+      withEntropy(proxySeed, () => 1);
+    } catch (e) {
+      caughtProxy = e;
+    }
+    expect(caughtProxy).toBeInstanceOf(ExternalPoolError);
+    expect((caughtProxy as ExternalPoolError).code).toBe('INVALID_INPUT');
+
+    // Detached ArrayBuffer-backed Uint8Array must fail closed with ExternalPoolError
+    const ab = new ArrayBuffer(32);
+    const detachedView = new Uint8Array(ab).fill(3);
+    structuredClone(ab, { transfer: [ab] });
+    const detachedSeed = {
+      use: (fn: (s: Uint8Array) => unknown) => fn(detachedView),
+    } as unknown as SecretBox;
+    let caughtDetached: unknown;
+    try {
+      withEntropy(detachedSeed, () => 1);
+    } catch (e) {
+      caughtDetached = e;
+    }
+    expect(caughtDetached).toBeInstanceOf(ExternalPoolError);
+    expect((caughtDetached as ExternalPoolError).code).toBe('INVALID_INPUT');
   });
 });

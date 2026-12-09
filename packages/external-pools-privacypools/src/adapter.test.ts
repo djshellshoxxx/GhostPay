@@ -611,6 +611,7 @@ describe('security hardening regressions (note data, bounds, ASP/proof binding, 
     await expect(r.adapter.quoteEntry({ ...r.req, amount: FIELD })).rejects.toMatchObject({ code: 'INVALID_INPUT' });
     await expect(rig({ deps: { startIndex: -1 } }).adapter.quoteEntry(r.req)).rejects.toMatchObject({ code: 'INVALID_INPUT' });
     await expect(rig({ deps: { maxProbes: 0 } }).adapter.quoteEntry(r.req)).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+    await expect(rig({ deps: { startIndex: Number.MAX_SAFE_INTEGER, maxProbes: 2 } }).adapter.quoteEntry(r.req)).rejects.toMatchObject({ code: 'INVALID_INPUT' });
 
     const q = await r.adapter.quoteEntry(r.req);
     await expect(r.adapter.prepareEntry({ ...r.req, stealth: { address: ZERO, signer: makeSigner(ZERO) } }, q)).rejects.toMatchObject({ code: 'INVALID_INPUT' });

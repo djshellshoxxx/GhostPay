@@ -28,26 +28,27 @@ const TYPED_PROTO = Reflect.getPrototypeOf(Uint8Array.prototype) as {
   fill: (this: Uint8Array, value: number) => Uint8Array;
   set: (this: Uint8Array, source: ArrayLike<number>) => void;
 };
-function captureGetter<T>(target: object, key: string): (self: Uint8Array) => T {
+function captureGetter<This, R>(target: object, key: string): (self: This) => R {
   const desc = Object.getOwnPropertyDescriptor(target, key) as { readonly get?: unknown } | undefined;
   const fn = desc?.get;
   if (typeof fn !== 'function') {
-    throw new TypeError(`missing TypedArray getter ${key}`);
+    throw new TypeError(`missing getter ${key}`);
   }
-  const typed = fn as (this: Uint8Array) => T;
-  return (self: Uint8Array): T => typed.call(self);
+  const typed = fn as (this: This) => R;
+  return (self: This): R => typed.call(self);
 }
 
-const getBuffer = captureGetter<ArrayBufferLike>(TYPED_PROTO, 'buffer');
-const getByteOffset = captureGetter<number>(TYPED_PROTO, 'byteOffset');
-const getByteLength = captureGetter<number>(TYPED_PROTO, 'byteLength');
+const getBuffer = captureGetter<Uint8Array, ArrayBufferLike>(TYPED_PROTO, 'buffer');
+const getByteOffset = captureGetter<Uint8Array, number>(TYPED_PROTO, 'byteOffset');
+const getByteLength = captureGetter<Uint8Array, number>(TYPED_PROTO, 'byteLength');
+const getAbByteLength = captureGetter<ArrayBufferLike, number>(ArrayBuffer.prototype, 'byteLength');
 
 /** Overwrites a `Uint8Array` with zeroes using the intrinsic `%TypedArray%.prototype.fill` captured at module load. */
 export function wipeBytes(b: Uint8Array | null | undefined): void {
   if (b !== null && b !== undefined) TYPED_PROTO.fill.call(b, 0);
 }
 
-/** Validates `v` is a regular (non-`SharedArrayBuffer`) `Uint8Array` and returns a clean un-subclassed copy. */
+/** Validates `v` is a regular (non-`SharedArrayBuffer`, non-`Proxy`, non-detached) `Uint8Array` and returns a clean un-subclassed copy. */
 export function cloneRegularUint8Array(
   v: unknown,
   what: string,
@@ -55,10 +56,22 @@ export function cloneRegularUint8Array(
   opts: { readonly exactLength?: number; readonly maxLength?: number } = {},
 ): Uint8Array {
   if (!(v instanceof Uint8Array)) return fail(code, `${what} must be a Uint8Array`);
-  const buf = getBuffer(v);
-  const byteOffset = getByteOffset(v);
-  const byteLength = getByteLength(v);
+  let buf: ArrayBufferLike;
+  let byteOffset: number;
+  let byteLength: number;
+  try {
+    buf = getBuffer(v);
+    byteOffset = getByteOffset(v);
+    byteLength = getByteLength(v);
+  } catch {
+    return fail(code, `${what} must be a regular Uint8Array`);
+  }
   if (typeof SharedArrayBuffer !== 'undefined' && buf instanceof SharedArrayBuffer) {
+    return fail(code, `${what} must not be backed by SharedArrayBuffer`);
+  }
+  try {
+    getAbByteLength(buf);
+  } catch {
     return fail(code, `${what} must not be backed by SharedArrayBuffer`);
   }
   if (opts.exactLength !== undefined) {
@@ -70,7 +83,11 @@ export function cloneRegularUint8Array(
     return fail(code, `${what} exceeds maximum length`);
   }
   const copy = new Uint8Array(byteLength);
-  TYPED_PROTO.set.call(copy, new Uint8Array(buf, byteOffset, byteLength));
+  try {
+    TYPED_PROTO.set.call(copy, new Uint8Array(buf, byteOffset, byteLength));
+  } catch {
+    return fail(code, `${what} must be backed by an attached ArrayBuffer`);
+  }
   return copy;
 }
 
