@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { CtError } from '../errors.js';
 import { PAYER, ROUTER, STEALTH_KEY } from '../fixtures.testutil.js';
 import { createZamaSdkPort, type ZamaRelayerPins, type ZamaSdkModules } from './zama-sdk.js';
+import { fakeChains } from './zama.testutil.js';
 
 const CHAIN = 11155111;
 const SEEDS = [0x504b1301, 0x504b1302, 0x504b1303, 0x504b1304];
@@ -52,13 +53,15 @@ function externalModules(value: bigint) {
               decryptValues: () => Promise.resolve({ [HANDLE]: value }),
               decryptPublicValues: () => Promise.resolve({ clearValues: { [HANDLE]: value }, decryptionProof: '0xab' }),
             },
+            // Models the SDK key cache holding the key this instance was configured with (P13-25c read-back).
+            relayer: { fetchFheEncryptionKeyBytes: () => Promise.resolve(observed.pins.at(-1)?.fheEncryptionKey) },
             terminate: () => { observed.terminated++; },
           };
         }
       },
     },
     adapter: { createConfig: (config: unknown) => config },
-    chains: { sepolia: { id: CHAIN }, hardhat: { id: 31337 } },
+    chains: fakeChains(),
     relayer: { make: (pins: ZamaRelayerPins) => { observed.pins.push(pins); return { type: 'synthetic' }; } },
     viem: {
       defineChain: (chain: unknown) => chain,

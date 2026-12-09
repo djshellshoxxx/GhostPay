@@ -13,7 +13,10 @@
       "default": "./dist/index.js"
     }
   },
-  "files": ["dist", "manifest"],
+  "files": [
+    "dist",
+    "manifest"
+  ],
   "sideEffects": false,
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
@@ -22,10 +25,14 @@
     "lint": "eslint --config ../../eslint.config.js src browser",
     "test:browser": "node browser/run.mjs",
     "qualify:tfhe-local": "node qualification/tfhe-local.mjs",
-    "qualify:browser-artifacts": "npm run build && node qualification/browser-artifacts/run.mjs"
+    "qualify:browser-artifacts": "npm run build && node qualification/browser-artifacts/run.mjs",
+    "qualify:fuzz": "node scripts/p13-qual-fuzz.mjs",
+    "qualify:mutation": "node scripts/mutate-security.mjs"
   },
   "dependencies": {
     "@ghostpay/invoice-schema": "0.1.0",
+    "@noble/curves": "2.4.0",
+    "@noble/hashes": "2.4.0",
     "viem": "2.57.13"
   },
   "optionalDependencies": {
