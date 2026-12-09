@@ -13,6 +13,7 @@ merges nothing and pushes only to its own lane branches. Not an audit; every rev
 | C | #919 | `nodata/peaceful-newton-7qq1bn-lane-c` | recovers #779 (stealth export key check before dedupe, later-version refusal) | draft, patch-equivalent to donor |
 | C2 | #929 | `nodata/peaceful-newton-7qq1bn-lane-c2` | recovers #820 (shared-core privacy retention and stopped-product dormancy gate) plus review fixes | draft, gate run on a real lean build |
 | E | #932 | `nodata/peaceful-newton-7qq1bn-lane-e` | `@ghostpay/hops` (dormant, Weak): anvil e2e against the real `GhostPaySweepRelayer`, CI wiring, total-fee budget and spec 4.4 reconcile fixes found by the e2e | draft, 30 e2e + 99 package tests, 100% coverage |
+| G | #946 | `nodata/peaceful-newton-7qq1bn-lane-g` | recovers #813 (`@ghostpay/metadata-hardening`, dormant standalone) donor-equivalent, then fixes WEB-7/7d/8/9 (anchor lint state tracking), SCAN-1/2 (address window, intrinsic Set/Map), ID-3, BTC-1 | draft, 751 tests, two independent verifier rounds (first rejected, second approved) |
 | D | none (read-only) | none | independent reviews of #873 and #889 | findings below, not posted on those PRs |
 
 Donor dispositions: #779 recovered (C). #820 recovered (C2); #815 is a smaller duplicate of the same gate and is
@@ -23,7 +24,7 @@ conflicts); only their dormant-library parts are recoverable later without activ
 ## Pages / docs milestone synchronization
 
 Every lane determined its Pages impact: A none (test-only), B none (internal register), C none (codec correctness, no
-public text), C2 none for public text; E none (dormant package, tests, CI wiring; hops stays Weak and unadvertised); behaviour change is containment only (the Pages build now fails closed on
+public text), C2 none for public text; E none (dormant package, tests, CI wiring; hops stays Weak and unadvertised); G none (dormant package, no `apps/*`, no public text); behaviour change is containment only (the Pages build now fails closed on
 stopped-product names, routes and flags in emitted files). No lane touches a public page, `help.html`, `privacy.html` or
 the app. Pages deployment is a manual `workflow_dispatch` on main with `deploy=true` and is not performed by this worker.
 No dormant or stopped feature is advertised or activated.
@@ -65,6 +66,17 @@ Forged-signature rejection (R3) is confirmed fixed at preview and at activation.
 
 The high item belongs to the owner's merge decision for #889: it should not be described as "authenticity verified" for
 a tag-only result.
+
+## Open items from lanes E and G (not fixed here)
+
+- Lane E (#932, dormant hops): chain-time grace margin (DEVIATIONS 14 residual); `reduce` `fail` to `retry` has no deadline gate;
+  leg-0 residue shrinks the fee-budget base. Owner decisions are written in DEVIATIONS 14 and 16. Builder commits carry an Opus trailer.
+- Lane G (#946, dormant metadata-hardening): state-sequence hole class is sampled, not proved; Bitcoin parts unverified (no `bitcoind`);
+  a specific finding after `UNMODELLED_CONTENT` is not guaranteed; session-only evidence (64-target campaign, real-engine DOMParser
+  differential) is not in the repository; `THIRD_PARTY.md` generated table is already stale on main. Not an audit.
+- Coordination note (other orchestrator `GP-ANTIGRAVITY-PARALLEL`, comment on #907 at 14:58Z): 17 of its PRs are ready for review
+  and #912 is held draft pending #913. That comment cites integration lease generation 81; this worker last read that lease branch as
+  expired (2026-12-04T08:40Z), holds no lease, and merges nothing. Merge authority remains an owner/coordinator decision.
 
 ## Owner decisions and blockers
 

@@ -5921,7 +5921,8 @@ Worker: Claude Code lead (session `01KtKj8mpRAd5CaQq54iQLL9`, `nodata/peaceful-n
 | D, qualification evidence | read-only | independent bug and security reviews of live merge-ready PRs (#873, #889); findings recorded in `docs/engineering/GP_PARALLEL_COMPLETION_LEDGER_20261209.md`, not posted on their PRs | Findings with severity, file:line, evidence |
 | C2, recovery of #820 | `nodata/peaceful-newton-7qq1bn-lane-c2` | `docs/privacy/**`, `scripts/release/{emitted-content-scan,verify-core-privacy-retention,verify-release-exclusions}.mjs` and tests, `apps/web/scripts/{localBuildProfile,stoppedProducts}.mjs`, two `pages.yml` path lines | Gate runs on a real lean build; negative controls red; overlap with #906 recorded |
 | E, dormant hops anvil e2e | `nodata/peaceful-newton-7qq1bn-lane-e` | `packages/hops/**` (tests, `execute/machine/plan/store` fixes, DEVIATIONS, README), `ci.yml` contract-artifacts branch, `scripts/agent/workspaces.mjs`, `scripts/tests/workflows.test.mjs`, `docs/remote/privacy-specs/audit-hops.md` | e2e against real `GhostPaySweepRelayer`; fee budget and reconcile defects fixed red-first; dormant, no activation |
+| G, recovery of #813 | `nodata/peaceful-newton-7qq1bn-lane-g` | `packages/metadata-hardening/**` (donor-equivalent first commit `d9dd04289`, then fixes, tests, fuzz scripts, audit doc), `ci.yml` metadata-hardening-smoke job and `docs/remote|handoffs` donor files, lock/`THIRD_PARTY`/`PACKAGE_MAP` regenerated | donor equivalence recorded; red-first fixes; two verifier rounds; dormant, no `apps/*` wiring, no activation |
 
-Lane PRs: A #927, B #928, C #919, C2 #929 (all draft).
+Lane PRs: A #927, B #928, C #919, C2 #929, E #932, G #946 (all draft).
 
 Stopped products, dormant modules and the Pages-only lean build are untouched. No deployment, live RPC or real-funds test.
