@@ -1,7 +1,7 @@
 # GP-TOR-PRIVACY-QA — independent Tor, browser and network privacy qualification — 2026-12-09
 
 Worker: Claude Code lead (session `session_01KtKj8m5n8B6F6YsLiRw2jf`) with bounded subagents. Branch `nodata/vibrant-volta-lwbndz`;
-base main `b40f2eca` (#831); main `1366f40c` merged 2026-12-09. Qualification and evidence only: no application, networking, wallet, recovery, scanner, vault,
+base main `b40f2eca` (#831); mains `1366f40c` and `27b2acd0` merged 2026-12-09. Qualification and evidence only: no application, networking, wallet, recovery, scanner, vault,
 privacy-profile, workflow, dependency or contract change. Donor Tor/browser work is reused read-only and stays with its owners:
 #363/#320/#308 (Tor static hosting, superseded by salvage #835), #843 (native Firefox/WebKit CI lane), #436 (scan-privacy save
 contract), P14 provider-consent work on main. Coordinators #380 and #907 keep integration and merge authority.

@@ -6,6 +6,9 @@ Final campaign run on 2026-12-09.
   - lean Pages site (`scripts/pages/build-pages.sh`): `index.html` sha256 `98f400ec63b25ea592a0e230ef75b15c843213dfccb76717d7c13c8bb20b3fd2`;
   - full web build (`npm run build -w @ghostpay/web`): `index.html` sha256 `6f62688396c38dcd3ab227850eeedf3fd9c8b90f545d4ece07c4ba780d47e5a4`.
 - Both have no deployment manifest, so payments are disabled on every chain, as in the published demo.
+- Re-check after merging main `27b2acd0` (lane head `dbac9d10`). That merge changed only dormant P13 `future/` code and tests. The
+  rebuilt lean site is byte-identical to the tested one except for the `ghostpay-build` commit stamp in `index.html`, `help.html`,
+  `privacy.html` and `build-info.json`.
 - Redacted run reports, digests and the redaction log are in [evidence/final/](evidence/final/INDEX.md).
 
 Status words: PASS, FAIL, BLOCKED, NOT RUN, NOT APPLICABLE. Control cases prove that a detector works; they are never counted as
