@@ -134,3 +134,91 @@ test('tfhe-fuzz rejects zero or NaN case counts instead of passing vacuously', a
     assert.notEqual(proc.status, 0, `expected ${args.join(' ')} to fail nonzero, got 0 (${proc.stdout})`);
   }
 });
+
+test('executeFuzzCampaign rejects concurrent runs on the same outDir and clears stale reports when returning incomplete', async (t) => {
+  const { writeFileSync } = await import('node:fs');
+  const { QualificationError } = await import('./tfhe-provenance.mjs');
+  const dir = mkdtempSync(join(tmpdir(), 'p13-fuzz-lock-stale-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const seed = '0123456789abcdef0123456789abcdef';
+
+  // 1) Concurrent writer test: hold first campaign active while launching a second in the same dir.
+  let enteredFirst;
+  let releaseFirst;
+  const enteredPromise = new Promise((res) => {
+    enteredFirst = res;
+  });
+  const holdPromise = new Promise((res) => {
+    releaseFirst = res;
+  });
+
+  const slowExecutor = async ({ existingState }) => {
+    enteredFirst();
+    await holdPromise;
+    return {
+      executed: existingState?.executed ?? 1,
+      positiveControlCount: 4,
+      categories: { wrongUser: 1 },
+      failures: [],
+    };
+  };
+
+  const firstRun = executeFuzzCampaign({
+    outDir: dir,
+    seed,
+    lightN: 10,
+    receiptN: 5,
+    cryptoN: 1,
+    repoRoot: REPO_ROOT,
+    cryptoExecutor: slowExecutor,
+  });
+
+  await enteredPromise;
+  await assert.rejects(
+    () =>
+      executeFuzzCampaign({
+        outDir: dir,
+        seed,
+        lightN: 10,
+        receiptN: 5,
+        cryptoN: 1,
+        repoRoot: REPO_ROOT,
+        cryptoExecutor: async () => ({
+          executed: 1,
+          positiveControlCount: 4,
+          categories: { wrongUser: 1 },
+          failures: [],
+        }),
+      }),
+    (err) => err instanceof QualificationError && err.code === 'CONCURRENT_WRITER_ACTIVE',
+  );
+  releaseFirst();
+  const doneFirst = await firstRun;
+  assert.equal(doneFirst.status, 'passed');
+
+  // 2) Stale report removal: seed pre-existing tfhe-fuzz.{json,md}, then run bounded incomplete slice.
+  const staleDir = mkdtempSync(join(tmpdir(), 'p13-fuzz-stale-report-'));
+  t.after(() => rmSync(staleDir, { recursive: true, force: true }));
+  writeFileSync(join(staleDir, 'tfhe-fuzz.json'), '{"status":"passed"}\n');
+  writeFileSync(join(staleDir, 'tfhe-fuzz.md'), '# stale passed report\n');
+
+  const partial = await executeFuzzCampaign({
+    outDir: staleDir,
+    seed,
+    lightN: 10,
+    receiptN: 5,
+    cryptoN: 4,
+    maxCryptoPerRun: 1,
+    resume: false,
+    repoRoot: REPO_ROOT,
+    cryptoExecutor: async () => ({
+      executed: 1,
+      positiveControlCount: 4,
+      categories: { wrongUser: 1 },
+      failures: [],
+    }),
+  });
+  assert.equal(partial.status, 'incomplete');
+  assert.equal(existsSync(join(staleDir, 'tfhe-fuzz.json')), false, 'stale tfhe-fuzz.json must be removed on incomplete run');
+  assert.equal(existsSync(join(staleDir, 'tfhe-fuzz.md')), false, 'stale tfhe-fuzz.md must be removed on incomplete run');
+});
