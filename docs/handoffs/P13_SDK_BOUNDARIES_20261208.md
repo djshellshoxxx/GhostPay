@@ -13,6 +13,7 @@ This follow-up to [PR #888](https://github.com/djshellshoxxx/GhostPay/pull/888) 
 | Refreshed #888 parent | `1717079d74ac65a78de663e2cc3e0134261f06bf` |
 | Main included by that parent | `ed1f19d13cb45c31cc42dff7f79a1c326bfa1cb3` |
 | Final executed source, clean before and after | `44ecb5b4c46809a4306d6775e4efe9ee595d3271` |
+| Published source with identical Git tree | [`c874dc8edeb420535af06edd4f3cd11b014c0be4`](https://github.com/djshellshoxxx/GhostPay/commit/c874dc8edeb420535af06edd4f3cd11b014c0be4) |
 | Final receipt | [sdk-boundaries.json](p13-sdk-boundaries-20261208/sdk-boundaries.json) |
 | Readable generated result | [sdk-boundaries.md](p13-sdk-boundaries-20261208/sdk-boundaries.md) |
 | Canonical receipt SHA-256 | `3c9fae0ff11a490c956f68ef88c814869133d0f952556ec3ac82f8293dc5e047` |
@@ -24,6 +25,8 @@ This follow-up to [PR #888](https://github.com/djshellshoxxx/GhostPay/pull/888) 
 The parent advanced during qualification. Its owner's checkpoint/count/concurrent-writer/stale-report fixes and merged main changes were incorporated without rewriting that branch. The earlier completed run at `d1c5ca0a521d8816ff7fc91267d354902f2aa7de` is retained as [pre-parent-sdk-boundaries.json](p13-sdk-boundaries-20261208/pre-parent-sdk-boundaries.json), digest `c4a29c298108bd6f2dfe6ee128806eaa660eff9c6764f1471b37c7307deacd5a`. The final report was generated again from the clean merged source. Later handoff/evidence-only commits do not replace the report's recorded source SHA.
 
 The runner rebuilds both `invoice-schema` and `confidential-amounts` before importing the adapter. Its receipt binds the git SHA, clean-tree state, lockfile, installed package metadata, TypeScript compiler, qualification files, production source and freshly executed JavaScript, relevant upstream SDK source/executed files, and pinned WASM bytes. It checks source/build hashes again after execution. The receipt digest detects changes; it is not an authenticated independent audit attestation. Dependency integrities are recorded in the receipt; no pin was changed.
+
+Command-line Git push credentials were unavailable, so the connected GitHub API published the same commits with new commit metadata. Every published Git tree was checked for exact equality with the corresponding local tree. [publication.json](p13-sdk-boundaries-20261208/publication.json) maps the original execution SHAs to their published equivalents and retains the original commit objects for exact SHA recovery after fetching the published branch. The reports retain their original execution SHAs and have not been resealed or rewritten to claim execution at the publication commits.
 
 ## Results and their meaning
 

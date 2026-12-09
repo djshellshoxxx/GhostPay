@@ -203,6 +203,11 @@
       "originalSha256": "3b6e5ba5f62727c827d6e425e93e5be69054a6fe921c756e7c3ad8e19b9d0d0d",
       "byteLength": 27,
       "byteForByteCopy": true
+    },
+    "publication.json": {
+      "sha256": "e45bbc75164b18e609ca0b7537c4d47f7358f4fc96196828b6371d7959c02a2b",
+      "byteLength": 4252,
+      "kind": "original-to-published commit mapping and retained original commit objects"
     }
   },
   "staticChecks": [
@@ -225,5 +230,12 @@
       "check": "Handoff relative links, exact receipt source/runner/build hashes and lockfile hash, no dependency changes, only owned paths differ from refreshed parent",
       "result": "passed"
     }
-  ]
+  ],
+  "publication": {
+    "sourceEquivalentCommit": "c874dc8edeb420535af06edd4f3cd11b014c0be4",
+    "executionCommitUnchanged": "44ecb5b4c46809a4306d6775e4efe9ee595d3271",
+    "identicalGitTreesVerified": true,
+    "receiptsRewritten": false,
+    "record": "publication.json"
+  }
 }
