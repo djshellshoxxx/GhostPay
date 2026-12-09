@@ -234,8 +234,22 @@ function InvoiceForm({ supportedOnly }: { readonly supportedOnly: boolean }): Re
     );
   };
 
+  const invalidateResult = (): void => {
+    submissionRun.current++;
+    registrationRun.current++;
+    setCreated(undefined);
+    setRegistration(undefined);
+    setError(undefined);
+    setPreviewExpired(false);
+  };
+
+  const edit = (patch: Parameters<typeof change>[0]): void => {
+    invalidateResult();
+    change(patch);
+  };
+
   const setItem = (i: number, patch: Partial<LineItemInput>): void => {
-    change({ items: items.map((it, idx) => (idx === i ? { ...it, ...patch } : it)) });
+    edit({ items: items.map((it, idx) => (idx === i ? { ...it, ...patch } : it)) });
   };
 
   return (
@@ -245,7 +259,7 @@ function InvoiceForm({ supportedOnly }: { readonly supportedOnly: boolean }): Re
         <p>{t('create.draft.hint')}</p>
         {editor.status === 'off'
           ? <button type="button" className="btn" onClick={editor.save}>{t('create.draft.keep')}</button>
-          : <button type="button" className="btn" onClick={editor.remove}>{t('create.draft.remove')}</button>}
+          : <button type="button" className="btn" onClick={() => { invalidateResult(); editor.remove(); }}>{t('create.draft.remove')}</button>}
         {editor.status !== 'off' && <p role="status">{t(DRAFT_MESSAGES[editor.status])}</p>}
       </div>
       <form onSubmit={onSubmit} className="stack" noValidate>
@@ -257,7 +271,7 @@ function InvoiceForm({ supportedOnly }: { readonly supportedOnly: boolean }): Re
                 id={id}
                 value={chainId}
                 onChange={(e) => {
-                  change({ chainId: Number(e.target.value), token: 'native' });
+                  edit({ chainId: Number(e.target.value), token: 'native' });
                 }}
               >
                 {services.chains.map((c) => (
@@ -274,7 +288,7 @@ function InvoiceForm({ supportedOnly }: { readonly supportedOnly: boolean }): Re
           )}
           <Field label={t('create.token')}>
             {(id) => (
-              <select id={id} value={token} onChange={(e) => { change({ token: e.target.value }); }}>
+              <select id={id} value={token} onChange={(e) => { edit({ token: e.target.value }); }}>
                 {choices.map((c) => (
                   <option key={c.value} value={c.value}>
                     {c.label}
@@ -289,7 +303,7 @@ function InvoiceForm({ supportedOnly }: { readonly supportedOnly: boolean }): Re
           <legend>{t('create.amount.legend')}</legend>
           <Field label={t('create.pricing')}>
             {(id) => (
-              <select id={id} value={effectiveAmountMode} onChange={(e) => { change({ amountMode: !supportedOnly && FIAT_QUOTE_AVAILABLE && e.target.value === 'fiat_quote' ? 'fiat_quote' : 'fixed_token' }); }}>
+              <select id={id} value={effectiveAmountMode} onChange={(e) => { edit({ amountMode: !supportedOnly && FIAT_QUOTE_AVAILABLE && e.target.value === 'fiat_quote' ? 'fiat_quote' : 'fixed_token' }); }}>
                 <option value="fixed_token">{t('create.pricing.fixed')}</option>
                 {!supportedOnly && <option value="fiat_quote" disabled={!FIAT_QUOTE_AVAILABLE}>
                   {FIAT_QUOTE_AVAILABLE ? t('create.pricing.fiat') : t('create.pricing.fiatUnavailable')}
@@ -299,17 +313,17 @@ function InvoiceForm({ supportedOnly }: { readonly supportedOnly: boolean }): Re
           </Field>
           {effectiveAmountMode === 'fixed_token' ? (
             <Field label={t('create.tokenAmount')} hint={t('create.tokenAmount.hint')}>
-              {(id, d) => <input id={id} aria-describedby={d} inputMode="decimal" value={tokenAmount} onChange={(e) => { change({ tokenAmount: e.target.value }); }} />}
+              {(id, d) => <input id={id} aria-describedby={d} inputMode="decimal" value={tokenAmount} onChange={(e) => { edit({ tokenAmount: e.target.value }); }} />}
             </Field>
           ) : (
             <Notice kind="info">
               {t('create.fiatNotice')}
             </Notice>
           )}
-          <Field label={t('create.currency')}>{(id) => <input id={id} maxLength={3} value={currency} onChange={(e) => { change({ currency: e.target.value }); }} />}</Field>
+          <Field label={t('create.currency')}>{(id) => <input id={id} maxLength={3} value={currency} onChange={(e) => { edit({ currency: e.target.value }); }} />}</Field>
           <Field label={t('create.feePolicy')}>
             {(id) => (
-              <select id={id} value={feePolicy} onChange={(e) => { change({ feePolicy: e.target.value as FeePolicy }); }}>
+              <select id={id} value={feePolicy} onChange={(e) => { edit({ feePolicy: e.target.value as FeePolicy }); }}>
                 <option value="seller_pays">{t('create.feePolicy.seller')}</option>
                 <option value="payer_pays">{t('create.feePolicy.payer')}</option>
               </select>
@@ -320,12 +334,7 @@ function InvoiceForm({ supportedOnly }: { readonly supportedOnly: boolean }): Re
         <fieldset>
           <legend>{t('create.items.legend')}</legend>
           <InvoiceMetadataChoice minimal={minimalMetadata} onChange={(minimal) => {
-            submissionRun.current++;
-            registrationRun.current++;
-            setCreated(undefined);
-            setRegistration(undefined);
-            setError(undefined);
-            change({ minimalMetadata: minimal });
+            edit({ minimalMetadata: minimal });
           }} />
           {items.map((it, i) => (
             <div className="row" key={i}>
@@ -333,28 +342,28 @@ function InvoiceForm({ supportedOnly }: { readonly supportedOnly: boolean }): Re
               <Field label={t('create.item.quantity', { n: String(i + 1) })}>{(id) => <input id={id} inputMode="numeric" value={it.quantity} onChange={(e) => { setItem(i, { quantity: e.target.value }); }} />}</Field>
               <Field label={t('create.item.unitPrice', { n: String(i + 1) })}>{(id) => <input id={id} inputMode="decimal" value={it.unitPrice} onChange={(e) => { setItem(i, { unitPrice: e.target.value }); }} />}</Field>
               {items.length > 1 && (
-                <button type="button" className="btn" onClick={() => { change({ items: items.filter((_, idx) => idx !== i) }); }}>
+                <button type="button" className="btn" onClick={() => { edit({ items: items.filter((_, idx) => idx !== i) }); }}>
                   {t('create.item.remove', { n: String(i + 1) })}
                 </button>
               )}
             </div>
           ))}
-          <button type="button" className="btn" onClick={() => { change({ items: [...items, { ...emptyItem }] }); }} disabled={items.length >= 50}>
+          <button type="button" className="btn" onClick={() => { edit({ items: [...items, { ...emptyItem }] }); }} disabled={items.length >= 50}>
             {t('create.item.add')}
           </button>
-          <Field label={t('create.taxRate')}>{(id) => <input id={id} inputMode="decimal" value={taxRate} onChange={(e) => { change({ taxRate: e.target.value }); }} />}</Field>
+          <Field label={t('create.taxRate')}>{(id) => <input id={id} inputMode="decimal" value={taxRate} onChange={(e) => { edit({ taxRate: e.target.value }); }} />}</Field>
         </fieldset>
 
         <fieldset>
           <legend>{t('create.validity.legend')}</legend>
-          <Field label={t('create.expiryHours')}>{(id) => <input id={id} type="number" min={1} max={2160} value={expiryHours} onChange={(e) => { change({ expiryHours: Number(e.target.value) }); }} />}</Field>
-          <Field label={t('create.quoteMinutes')}>{(id) => <input id={id} type="number" min={1} max={1440} value={quoteMinutes} onChange={(e) => { change({ quoteMinutes: Number(e.target.value) }); }} />}</Field>
-          <Field label={t('create.slippage')}>{(id) => <input id={id} type="number" min={0} max={10000} value={slippage} onChange={(e) => { change({ slippage: Number(e.target.value) }); }} />}</Field>
+          <Field label={t('create.expiryHours')}>{(id) => <input id={id} type="number" min={1} max={2160} value={expiryHours} onChange={(e) => { edit({ expiryHours: Number(e.target.value) }); }} />}</Field>
+          <Field label={t('create.quoteMinutes')}>{(id) => <input id={id} type="number" min={1} max={1440} value={quoteMinutes} onChange={(e) => { edit({ quoteMinutes: Number(e.target.value) }); }} />}</Field>
+          <Field label={t('create.slippage')}>{(id) => <input id={id} type="number" min={0} max={10000} value={slippage} onChange={(e) => { edit({ slippage: Number(e.target.value) }); }} />}</Field>
           {!supportedOnly && (
             <>
               <Field label={t('create.buffer.label')} hint={t('create.buffer.hint', BUFFER_CAP_VALUES)}>
                 {(id, d) => (
-                  <select id={id} aria-describedby={d} value={effectiveBufferMode} onChange={(e) => { change({ bufferMode: e.target.value as BufferMode }); }}>
+                  <select id={id} aria-describedby={d} value={effectiveBufferMode} onChange={(e) => { edit({ bufferMode: e.target.value as BufferMode }); }}>
                     <option value="off">{t('create.buffer.off')}</option>
                     <option value="declined" disabled={!bufferChoicesAvailable}>{t('create.buffer.declined')}</option>
                     <option value="range" disabled={!bufferChoicesAvailable}>{t('create.buffer.range')}</option>
@@ -364,21 +373,21 @@ function InvoiceForm({ supportedOnly }: { readonly supportedOnly: boolean }): Re
               {!bufferChoicesAvailable && <Notice kind="info">{t('create.buffer.nativeHint')}</Notice>}
               {effectiveBufferMode === 'range' && (
                 <>
-                  <Field label={t('create.buffer.min')}>{(id) => <input id={id} inputMode="numeric" autoComplete="off" value={bufferMin} onChange={(e) => { change({ bufferMin: e.target.value }); }} />}</Field>
-                  <Field label={t('create.buffer.max')}>{(id) => <input id={id} inputMode="numeric" autoComplete="off" value={bufferMax} onChange={(e) => { change({ bufferMax: e.target.value }); }} />}</Field>
+                  <Field label={t('create.buffer.min')}>{(id) => <input id={id} inputMode="numeric" autoComplete="off" value={bufferMin} onChange={(e) => { edit({ bufferMin: e.target.value }); }} />}</Field>
+                  <Field label={t('create.buffer.max')}>{(id) => <input id={id} inputMode="numeric" autoComplete="off" value={bufferMax} onChange={(e) => { edit({ bufferMax: e.target.value }); }} />}</Field>
                 </>
               )}
               <Notice kind="info">{t('create.buffer.v2Notice')}</Notice>
             </>
           )}
-          {!minimalMetadata && <Field label={t('create.memo')}>{(id) => <textarea id={id} rows={2} maxLength={500} value={memo} onChange={(e) => { change({ memo: e.target.value }); }} />}</Field>}
+          {!minimalMetadata && <Field label={t('create.memo')}>{(id) => <textarea id={id} rows={2} maxLength={500} value={memo} onChange={(e) => { edit({ memo: e.target.value }); }} />}</Field>}
           <div className="check">
-            <input id="enc" type="checkbox" checked={encrypt} disabled={protectWithPassphrase} onChange={(e) => { change({ encrypt: e.target.checked }); }} />
+            <input id="enc" type="checkbox" checked={encrypt} disabled={protectWithPassphrase} onChange={(e) => { edit({ encrypt: e.target.checked }); }} />
             <label htmlFor="enc">{minimalMetadata ? t('create.metadata.bearer') : t('create.encrypt')}</label>
           </div>
           <p className="hint">{minimalMetadata ? t('create.metadata.bearerHint') : t('create.encrypt.hint')}</p>
           <div className="check">
-            <input id="passphrase-protect" type="checkbox" checked={protectWithPassphrase} onChange={(e) => { change({ protectWithPassphrase: e.target.checked }); }} />
+            <input id="passphrase-protect" type="checkbox" checked={protectWithPassphrase} onChange={(e) => { edit({ protectWithPassphrase: e.target.checked }); }} />
             <label htmlFor="passphrase-protect">{t('create.passphrase.protect')}</label>
           </div>
           {protectWithPassphrase && (
@@ -387,11 +396,11 @@ function InvoiceForm({ supportedOnly }: { readonly supportedOnly: boolean }): Re
                 label={t('create.passphrase.label')}
                 hint={`${passphrase !== '' && passphrase === suggested ? t('create.passphrase.hintSuggested', { words: GENERATED_PASSPHRASE_WORDS, bits: GENERATED_PASSPHRASE_BITS }) : t('create.passphrase.hintPlain')} ${t('create.passphrase.hintSend')}`}
               >
-                {(id, d) => <input id={id} aria-describedby={d} type={passphrase !== '' && passphrase === suggested ? 'text' : 'password'} autoComplete="off" spellCheck={false} value={passphrase} onChange={(e) => { setPassphrase(e.target.value); }} />}
+                {(id, d) => <input id={id} aria-describedby={d} type={passphrase !== '' && passphrase === suggested ? 'text' : 'password'} autoComplete="off" spellCheck={false} value={passphrase} onChange={(e) => { invalidateResult(); setPassphrase(e.target.value); }} />}
               </Field>
-              <p><button type="button" className="btn" onClick={() => { const next = generatePassphrase(); setSuggested(next); setPassphrase(next); setPassphraseAgain(''); }}>{t('create.passphrase.another')}</button></p>
+              <p><button type="button" className="btn" onClick={() => { invalidateResult(); const next = generatePassphrase(); setSuggested(next); setPassphrase(next); setPassphraseAgain(''); }}>{t('create.passphrase.another')}</button></p>
               <Field label={t('create.passphrase.repeat')}>
-                {(id) => <input id={id} type="password" autoComplete="off" value={passphraseAgain} onChange={(e) => { setPassphraseAgain(e.target.value); }} />}
+                {(id) => <input id={id} type="password" autoComplete="off" value={passphraseAgain} onChange={(e) => { invalidateResult(); setPassphraseAgain(e.target.value); }} />}
               </Field>
             </>
           )}
