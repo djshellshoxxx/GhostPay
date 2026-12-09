@@ -1,0 +1,60 @@
+{
+  "schema": "ghostpay.p13.sdk-boundaries.publication/v1",
+  "explanation": "The local checkout had no Git push credential. The connected GitHub API published the original commits with identical Git trees and new commit metadata. Receipts retain the exact original execution SHAs.",
+  "receiptSourceCommit": "44ecb5b4c46809a4306d6775e4efe9ee595d3271",
+  "publishedEquivalentSourceCommit": "c874dc8edeb420535af06edd4f3cd11b014c0be4",
+  "originalEvidenceTip": "630ed76aa0a815106bd0ad6b015cbb00892fe898",
+  "publishedEquivalentEvidenceTip": "6071f2d466d487d649bd928965fb0b00dcff5120",
+  "identicalTreesVerified": true,
+  "receiptsRewritten": false,
+  "commits": [
+    {
+      "localCommit": "dc0e2f56909d40f6ef6f2b549335fcf92313d786",
+      "publishedCommit": "364006346259945f75d88660ad6f6f54ebadd71e",
+      "tree": "dfa5cf9b5f932295359b6a3504a324ac822c55ba",
+      "originalParents": [
+        "be4eecd2b69f2761e1022413b6110f7fde125d4a"
+      ],
+      "originalCommitObjectUtf8": "tree dfa5cf9b5f932295359b6a3504a324ac822c55ba\nparent be4eecd2b69f2761e1022413b6110f7fde125d4a\nauthor Codex <codex@openai.com> 1796777595 -0800\ncommitter Codex <codex@openai.com> 1796777595 -0800\n\ntest(confidential-amounts): expose strict proof rejection ownership gaps\n"
+    },
+    {
+      "localCommit": "abf8ddf241c03832030dee5b6289ff454c14cb03",
+      "publishedCommit": "433f981010c081c98d9820d66db1e2801bbd4a1c",
+      "tree": "4d61c326b98cbc6acc1a6e8081a8430ae3f5efd5",
+      "originalParents": [
+        "dc0e2f56909d40f6ef6f2b549335fcf92313d786"
+      ],
+      "originalCommitObjectUtf8": "tree 4d61c326b98cbc6acc1a6e8081a8430ae3f5efd5\nparent dc0e2f56909d40f6ef6f2b549335fcf92313d786\nauthor Codex <codex@openai.com> 1796777624 -0800\ncommitter Codex <codex@openai.com> 1796777624 -0800\n\nfix(confidential-amounts): bound and free rejected qualification proofs\n"
+    },
+    {
+      "localCommit": "d1c5ca0a521d8816ff7fc91267d354902f2aa7de",
+      "publishedCommit": "65a46b936e0cca57bb4f4bdc6ed9ee15bee1acab",
+      "tree": "785fe283810996930bac95303a07d3fc05295a89",
+      "originalParents": [
+        "abf8ddf241c03832030dee5b6289ff454c14cb03"
+      ],
+      "originalCommitObjectUtf8": "tree 785fe283810996930bac95303a07d3fc05295a89\nparent abf8ddf241c03832030dee5b6289ff454c14cb03\nauthor Codex <codex@openai.com> 1796778249 -0800\ncommitter Codex <codex@openai.com> 1796778249 -0800\n\ntest(confidential-amounts): qualify raw and attested SDK proof boundaries\n"
+    },
+    {
+      "localCommit": "44ecb5b4c46809a4306d6775e4efe9ee595d3271",
+      "publishedCommit": "c874dc8edeb420535af06edd4f3cd11b014c0be4",
+      "tree": "dc3d82ffb388fec57f7992517199c20c3805c014",
+      "originalParents": [
+        "d1c5ca0a521d8816ff7fc91267d354902f2aa7de",
+        "1717079d74ac65a78de663e2cc3e0134261f06bf"
+      ],
+      "originalCommitObjectUtf8": "tree dc3d82ffb388fec57f7992517199c20c3805c014\nparent d1c5ca0a521d8816ff7fc91267d354902f2aa7de\nparent 1717079d74ac65a78de663e2cc3e0134261f06bf\nauthor Codex <codex@openai.com> 1796778607 -0800\ncommitter Codex <codex@openai.com> 1796778607 -0800\n\nchore(qualification): integrate updated PR 888 parent\n"
+    },
+    {
+      "localCommit": "630ed76aa0a815106bd0ad6b015cbb00892fe898",
+      "publishedCommit": "6071f2d466d487d649bd928965fb0b00dcff5120",
+      "tree": "1893b331b4bbd7adfc702967f0bb5dd2fe5b5a7c",
+      "originalParents": [
+        "44ecb5b4c46809a4306d6775e4efe9ee595d3271"
+      ],
+      "originalCommitObjectUtf8": "tree 1893b331b4bbd7adfc702967f0bb5dd2fe5b5a7c\nparent 44ecb5b4c46809a4306d6775e4efe9ee595d3271\nauthor Codex <codex@openai.com> 1796779035 -0800\ncommitter Codex <codex@openai.com> 1796779035 -0800\n\ndocs(p13): retain SDK boundary qualification evidence and handoff\n"
+    }
+  ],
+  "recovery": "After fetching the published branch, the identical trees/blobs and original upstream parents are present. Feed each originalCommitObjectUtf8 string to git hash-object -w -t commit --stdin in array order, and verify its returned SHA equals localCommit. This restores the original execution commit IDs without rewriting any branch.",
+  "limitations": "Tree equality and receipt hashes establish byte identity and internal consistency, not an independent authenticated audit."
+}

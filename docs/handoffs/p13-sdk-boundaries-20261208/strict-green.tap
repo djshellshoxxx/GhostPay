@@ -1,0 +1,100 @@
+TAP version 13
+# Subtest: canonical byte equality transfers ownership to the caller without freeing its list
+ok 1 - canonical byte equality transfers ownership to the caller without freeing its list
+  ---
+  duration_ms: 2.221365
+  type: 'test'
+  ...
+# Subtest: rejection frees exactly one WASM list: trailing zero
+ok 2 - rejection frees exactly one WASM list: trailing zero
+  ---
+  duration_ms: 0.675849
+  type: 'test'
+  ...
+# Subtest: rejection frees exactly one WASM list: trailing nonzero
+ok 3 - rejection frees exactly one WASM list: trailing nonzero
+  ---
+  duration_ms: 0.220907
+  type: 'test'
+  ...
+# Subtest: rejection frees exactly one WASM list: same length with a different byte
+ok 4 - rejection frees exactly one WASM list: same length with a different byte
+  ---
+  duration_ms: 0.205938
+  type: 'test'
+  ...
+# Subtest: rejection frees exactly one WASM list: subarray view respects its byte offset
+ok 5 - rejection frees exactly one WASM list: subarray view respects its byte offset
+  ---
+  duration_ms: 0.166771
+  type: 'test'
+  ...
+# Subtest: a serialization failure releases the allocated list and preserves the original error
+ok 6 - a serialization failure releases the allocated list and preserves the original error
+  ---
+  duration_ms: 0.327118
+  type: 'test'
+  ...
+# Subtest: cleanup failure cannot replace canonicality refusal
+ok 7 - cleanup failure cannot replace canonicality refusal
+  ---
+  duration_ms: 0.27428
+  type: 'test'
+  ...
+# Subtest: failed deserialization does not attempt to free an object that was never returned
+ok 8 - failed deserialization does not attempt to free an object that was never returned
+  ---
+  duration_ms: 0.357386
+  type: 'test'
+  ...
+# Subtest: empty and non-byte inputs are refused before reaching the SDK
+ok 9 - empty and non-byte inputs are refused before reaching the SDK
+  ---
+  duration_ms: 0.480045
+  type: 'test'
+  ...
+# Subtest: size and invalid limits are refused before SDK allocation; exact-size input remains valid
+ok 10 - size and invalid limits are refused before SDK allocation; exact-size input remains valid
+  ---
+  duration_ms: 0.699223
+  type: 'test'
+  ...
+# Subtest: bounded rejection stress releases every allocated list without freeing successful ownership
+ok 11 - bounded rejection stress releases every allocated list without freeing successful ownership
+  ---
+  duration_ms: 27.726049
+  type: 'test'
+  ...
+# Subtest: captureProvenance collects commit, lockfile, SDK deps, runner files, and verified TFHE 1.5.3 WASM
+ok 12 - captureProvenance collects commit, lockfile, SDK deps, runner files, and verified TFHE 1.5.3 WASM
+  ---
+  duration_ms: 116.891254
+  type: 'test'
+  ...
+# Subtest: compareProvenance detects commit, lockfile, dependency, runner, dirty tree, and WASM mismatches
+ok 13 - compareProvenance detects commit, lockfile, dependency, runner, dirty tree, and WASM mismatches
+  ---
+  duration_ms: 41.991634
+  type: 'test'
+  ...
+# Subtest: verifyPinnedWasmBytes rejects tampered or truncated WASM buffers
+ok 14 - verifyPinnedWasmBytes rejects tampered or truncated WASM buffers
+  ---
+  duration_ms: 0.240282
+  type: 'test'
+  ...
+# Subtest: deserializeStrictProvenList rejects trailing bytes and non-canonical re-serialization mismatches
+ok 15 - deserializeStrictProvenList rejects trailing bytes and non-canonical re-serialization mismatches
+  ---
+  duration_ms: 0.433671
+  type: 'test'
+  ...
+1..15
+# tests 15
+# suites 0
+# pass 15
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 317.911895

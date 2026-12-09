@@ -1,0 +1,181 @@
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> @ghostpay/confidential-amounts@0.1.0 test
+> npm run build && node --test qualification/sdk-boundaries/*.test.mjs && node --test qualification/tfhe-prng.test.mjs qualification/tfhe-diagnostics.test.mjs qualification/tfhe-provenance.test.mjs qualification/tfhe-result.test.mjs qualification/tfhe-checkpoint.test.mjs qualification/tfhe-browser.test.mjs qualification/tfhe-summary.test.mjs qualification/tfhe-runner.test.mjs qualification/tfhe-reconcile.test.mjs qualification/tfhe-functional.test.mjs qualification/tfhe-security.test.mjs qualification/tfhe-fuzz.test.mjs qualification/tfhe-stress.test.mjs qualification/chromium-path.test.mjs qualification/browser-artifacts/verify.test.mjs && vitest run --coverage
+
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> @ghostpay/confidential-amounts@0.1.0 build
+> tsc -p tsconfig.build.json
+
+✔ SDK-built node/web/cleartext fixtures pass the route oracle, including multiple signatures and u64 endpoints (12.943463ms)
+✔ each named output mutation is independently invalid for both production runtime labels (1.92803ms)
+✔ route oracle distinguishes cleartext plaintext suffix, node/web flag, and returned handle binding (1.023928ms)
+✔ detector marks malformed acceptance, false positive controls, and missed cleanup as failures (0.610916ms)
+✔ real GhostPay adapter qualification reports every case without promoting observed gaps to passes (70.686769ms)
+✔ qualification CLI refuses missing output path without starting a campaign (613.424923ms)
+✔ qualification CLI refuses existing output directory, preserving prior receipts byte-for-byte (488.981617ms)
+✔ report distinguishes strict containment and authentic local signatures from observed parser/adapter gaps (201.389952ms)
+✔ empty, missing, duplicated and renamed evidence cannot qualify (139.330714ms)
+✔ claimed passed statuses never override malformed acceptance or failed cleanup (122.448722ms)
+✔ sealed blocked receipts verify, while tampering and resealed false-pass claims fail (216.314329ms)
+✔ resealed contradictory raw observations cannot support claims of verification or handle divergence (139.615854ms)
+✔ source and executed artifact binding cannot be missing or malformed in a verified report (135.232308ms)
+✔ real local EIP-712 signatures pass the actual SDK verifier including signed variable extraData (1.0169ms)
+✔ unchanged signatures refuse extraData, handle, access and domain mutations (0.244932ms)
+✔ the actual SDK refuses unknown, insufficient and duplicate signers for the expected reasons (0.196065ms)
+✔ missing, duplicated, empty and falsely accepted negative evidence cannot produce a passing verdict (0.353497ms)
+✔ signature evidence contains neither raw key/signature bytes nor misleading live-qualification claims (0.369607ms)
+✔ canonical byte equality transfers ownership to the caller without freeing its list (7.786803ms)
+✔ rejection frees exactly one WASM list: trailing zero (0.824144ms)
+✔ rejection frees exactly one WASM list: trailing nonzero (0.206998ms)
+✔ rejection frees exactly one WASM list: same length with a different byte (0.266251ms)
+✔ rejection frees exactly one WASM list: subarray view respects its byte offset (0.263313ms)
+✔ a serialization failure releases the allocated list and preserves the original error (0.273316ms)
+✔ cleanup failure cannot replace canonicality refusal (0.484344ms)
+✔ failed deserialization does not attempt to free an object that was never returned (0.293774ms)
+✔ empty and non-byte inputs are refused before reaching the SDK (0.489554ms)
+✔ size and invalid limits are refused before SDK allocation; exact-size input remains valid (0.516977ms)
+✔ bounded rejection stress releases every allocated list without freeing successful ownership (27.430149ms)
+ℹ tests 29
+ℹ suites 0
+ℹ pass 29
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1628.917141
+✔ verifies selected embedded WASM and thread-worker bytes in both build graphs (116.737297ms)
+✔ refuses a missing emitted worker (30.344942ms)
+✔ refuses a tampered emitted worker (16.779862ms)
+✔ refuses a truncated emitted worker (26.587822ms)
+✔ a correct main-thread payload cannot replace a missing offload payload (23.736837ms)
+✔ a bundled newer version cannot stand in for the pinned worker WASM (24.34504ms)
+✔ unreachable good payloads do not satisfy the entry graph (20.441881ms)
+✔ rejects a newly built unknown WASM even with matching output-file hash (28.459933ms)
+✔ requires the SDK offload worker reference and exactly one identified entry (22.728987ms)
+✔ rejects dangling build-graph imports (11.365088ms)
+✔ rejects paths escaping the output directory and symlink artifacts (10.943082ms)
+✔ rejects truncated gzip instead of silently skipping it (1.580343ms)
+✔ caps the output of each gzip payload (116.932114ms)
+✔ caps cumulative decompression work per file and across files (175.411904ms)
+✔ rejects noncanonical base64 even when decoded bytes match a known pin (1.008497ms)
+✔ rejects an artifact catalog with the right digest but wrong size (0.477512ms)
+✔ recognizes the emitted quote forms and ignores unrelated ABI-like literals (0.48453ms)
+✔ P13_CHROMIUM wins over GHOSTPAY_CHROMIUM when both exist (3.950885ms)
+✔ GHOSTPAY_CHROMIUM is honored, as in browser/run.mjs (0.546742ms)
+✔ a missing override is skipped and the next existing candidate is used (0.33621ms)
+✔ empty or unset overrides fall back to the Playwright default (0.240442ms)
+✔ resolveBrowserLaunch rejects directory paths and refuses Chromium binary under P13_TOR_BROWSER (7.137187ms)
+✔ resolveBrowserLaunch resolves explicit overrides and never substitutes Chromium for Tor or Firefox (4.166494ms)
+✔ validateBrowserEvaluateOutput rejects missing WASM hash, tampered bytes, and oversized responses (11.543538ms)
+✔ createLoopbackAssetServer enforces GET-only, strict Host header, CSP headers, and request cap (112.664186ms)
+✔ createLoopbackAssetServer.close closes keep-alive sockets promptly without hanging 5s timeout (19.051767ms)
+✔ path traversal and symlink escapes are rejected (16.672468ms)
+✔ writeJsonAtomic preserves prior committed file on ENOSPC or EACCES write failure (4.69225ms)
+✔ acquireRunLock blocks concurrent live writer and recovers dead stale lock safely (8.405295ms)
+✔ CheckpointManager and loadForResume deduplicate rounds and reject corruption or provenance mismatch (156.316978ms)
+✔ acquireRunLock refuses stale unlink if lockfile changed owner mid-recovery and loadForResume rejects oversized files (76.739373ms)
+✔ sanitizeDiagnostic redacts paths, ports, PEM headers, 64-hex keys, tokens, and URL creds (3.091852ms)
+✔ sanitizeDiagnostic bounds arbitrarily huge messages (1.885178ms)
+✔ sanitizeEgressOrigin masks loopback port and rejects non-origin garbage (23.134592ms)
+✔ assertSanitizedReceipt allows clean receipts and rejects sensitive keys, raw blobs, and unmasked ports (8.997571ms)
+✔ functional: full run creates sealed v2 receipt + summaries and verifies offline (562.111213ms)
+✔ functional: child process SIGTERM interruption persists atomic checkpoint and resumes without duplicate rounds (1649.960032ms)
+✔ functional: failed browser verification and failed negative check always return nonzero exit and status=failed (359.375394ms)
+✔ functional: concurrent writer collision and CLI nonzero exit on bad args (100.293491ms)
+✔ functional: permission failure on read-only output directory fails cleanly without corrupting files (1.417101ms)
+✔ functional: duration-seconds budget cutoff produces incomplete status and nonzero exit (1551.590947ms)
+✔ functional: SIGTERM interrupts synchronous microtask-only engines instead of starving signal delivery (491.960817ms)
+✔ tfhe-fuzz lightweight and receipt corruption suites execute deterministically with zero failures (258.896049ms)
+✔ minimizeByteMutation shrinks failing payload to minimal prefix or change (0.603537ms)
+✔ executeFuzzCampaign supports bounded Phase 3 slices, --resume deduplication, and seed mismatch refusal (249.410427ms)
+✔ tfhe-fuzz rejects zero or NaN case counts instead of passing vacuously (635.851082ms)
+✔ executeFuzzCampaign rejects concurrent runs on the same outDir and clears stale reports when returning incomplete (191.616457ms)
+✔ generateSeed returns 32 lowercase hex characters (1.960437ms)
+✔ normalizeSeed validates length and hex alphabet strictly (1.35282ms)
+✔ deriveBytes is deterministic, domain-separated, and rejects out-of-range lengths (2.054829ms)
+✔ deriveU64 covers exact boundaries and stays within [0, 2^64 - 1] (0.696906ms)
+✔ deriveMetadata produces deterministic 92-byte fhEVM metadata with big-endian chainId (0.732536ms)
+✔ deriveTestId creates deterministic collision-resistant IDs (0.444775ms)
+✔ captureProvenance collects commit, lockfile, SDK deps, runner files, and verified TFHE 1.5.3 WASM (67.092279ms)
+✔ compareProvenance detects commit, lockfile, dependency, runner, dirty tree, and WASM mismatches (53.433454ms)
+✔ verifyPinnedWasmBytes rejects tampered or truncated WASM buffers (0.289523ms)
+✔ deserializeStrictProvenList rejects trailing bytes and non-canonical re-serialization mismatches (0.503979ms)
+✔ reconciles both 2026-12-04 TFHE receipts truthfully without mutating files or manufacturing fields (143.143457ms)
+✔ reconcileHistoricalEvidence degrades git log provenance cleanly in shallow clones without fabricating commits (2137.122626ms)
+✔ accepts the completed Node workload and a requested passing browser workload (3.374021ms)
+✔ rejects missing or skipped Node success (1.831089ms)
+✔ each required check must be present and exactly true (2.331043ms)
+✔ a requested browser cannot be absent or report a failed/omitted verdict (1.922622ms)
+✔ failed browser result exits nonzero at the same final acceptance boundary used by the runner (328.724212ms)
+✔ v2 receipt canonicalization, integrity sealing, and strict validation pass on complete valid receipt (118.436065ms)
+✔ v2 validator rejects tampered digest, duplicate round/testId, wrong counts, and contradictory states (545.029321ms)
+✔ v2 validator rejects getter proxies and prototype-polluted inputs (43.203791ms)
+✔ v2 validator requires paddedProof, rejects Proxy and non-enumerable smuggling, and enforces SDK dependency pins (152.32102ms)
+✔ parseRunnerArgs parses valid flags and rejects malformed, unknown, or unsafe arguments (4.154425ms)
+✔ refusedWithDiagnostic catches real rejections and never masks ReferenceError or SyntaxError bugs (1.391653ms)
+✔ runWorkerBatch terminates finished worker threads promptly so parent process exits (293.797166ms)
+✔ runWorkerBatch passes SharedArrayBuffer stopFlag and stops synchronous-round worker when budget is exceeded (585.821293ms)
+✔ parseRunnerArgs rejects conflicting --require-clean and --allow-dirty and refusedWithDiagnostic rethrows TypeError (1.292096ms)
+✔ security: rejects false-positive pass states, skipped tests, and contradictory counts (98.459963ms)
+✔ security: blocks non-loopback or blocked browser egress and unverified browser WASM (67.167982ms)
+✔ security: detects receipt tampering, stale commit, dependency substitution, and oversized files (163.282201ms)
+✔ security: blocks prototype pollution, sensitive keys/material, and symlink file replacement (83.03101ms)
+✔ runInterruptRecoveryBatch executes bounded deterministic fault/resume scenarios cleanly (5190.920715ms)
+✔ runInterruptRecoveryBatch supports --resume without duplicating completed scenarios and returns incomplete exit status (3124.66843ms)
+✔ tfhe-stress rejects vacuous zero-count and invalid-levels CLI arguments with nonzero exit (253.869378ms)
+✔ runInterruptRecoveryBatch rejects changed scenario kinds/counts on resume and clears stale reports when incomplete (3040.948685ms)
+✔ computeLatencyStats and generateSummary compute exact percentiles and markdown (63.845077ms)
+✔ verifyReceiptFile and tfhe-verify CLI validate intact receipts and fail nonzero on tampering or mismatch (305.505023ms)
+ℹ tests 83
+ℹ suites 0
+ℹ pass 83
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 12600.259498
+
+ RUN  v5.0.5 <repository>/packages/confidential-amounts
+      Coverage enabled with v8
+
+
+ Test Files  40 passed (40)
+      Tests  707 passed | 1 skipped (708)
+   Start at  17:13:58
+   Duration  18.50s (tests 77%, import 19%, transform 2%, worker 2%)
+
+    Isolate  40 workers spawned · ~259ms startup each (spawn + environment, per file)
+             at least ~1.04s faster with isolate: false — reuses workers across files instead of one per file
+
+ % Coverage report from v8
+-------------------|---------|----------|---------|---------|-------------------
+File               | % Stmts | % Branch | % Funcs | % Lines | Uncovered Line #s
+-------------------|---------|----------|---------|---------|-------------------
+All files          |   99.32 |    96.68 |     100 |   99.94 |
+ src               |   99.69 |    98.72 |     100 |     100 |
+  decrypt.ts       |     100 |    95.12 |     100 |     100 | 49-50
+  metadata.ts      |   96.87 |       95 |     100 |     100 | 53
+ src/backends      |   99.43 |    95.59 |     100 |     100 |
+  cleartext.ts     |     100 |       50 |     100 |     100 | 42-89
+  ledger.ts        |   99.51 |    97.16 |     100 |     100 | 216,258,356-362
+  ...-artifacts.ts |   98.33 |    97.89 |     100 |     100 | 194,223
+  zama-sdk.ts      |     100 |       90 |     100 |     100 | 97-113,150
+ src/future/p13    |   99.14 |    96.91 |     100 |   99.86 |
+  disclosure.ts    |     100 |    85.71 |     100 |     100 | 155,176
+  plan.ts          |   97.87 |    93.33 |     100 |     100 | 182
+  record.ts        |   98.55 |    95.45 |     100 |     100 | 152
+  store.ts         |   98.41 |    94.32 |     100 |   99.55 | 427
+  units.ts         |    98.9 |     97.5 |     100 |     100 | 70
+ src/qualification |   99.23 |    94.23 |     100 |     100 |
+  authority.ts     |   99.21 |    96.77 |     100 |     100 | 240,282
+  composition.ts   |   99.25 |    90.47 |     100 |     100 | 209,289,304,359
+-------------------|---------|----------|---------|---------|-------------------
+
+=============================== Coverage summary ===============================
+Statements   : 99.32% ( 1923/1936 )
+Branches     : 96.68% ( 1022/1057 )
+Functions    : 100% ( 384/384 )
+Lines        : 99.94% ( 1667/1668 )
+================================================================================

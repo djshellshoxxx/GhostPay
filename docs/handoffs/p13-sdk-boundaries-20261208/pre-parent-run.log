@@ -1,0 +1,13 @@
+Building and binding exact local sources
+Local TFHE: local key and CRS generation
+Local TFHE: one real u64 proof generation
+Local TFHE: canonical positive control
+Local TFHE: suffix-zero-1
+Local TFHE: suffix-nonzero-1
+Local TFHE: suffix-zero-16
+Local TFHE: suffix-nonzero-16
+Local TFHE: suffix-nonzero-4096
+Local TFHE: concatenated-proofs
+Local TFHE: truncated-tail-1
+Local TFHE: prefixed-byte
+{"status":"blocked","rawContainment":"passed","rawSdkCanonicality":"blocked","localAttestationSignatures":"passed","ghostpayAdapterOutput":"blocked","evidenceComplete":true,"rawSdkAcceptedNoncanonical":6,"rawStrictRejected":8,"rawIdentityDivergenceCases":6,"rawVerifiedMutationControls":2,"adapterMalformedCases":188,"adapterMalformedAccepted":182,"signatureControlsPassed":3,"signatureNegativesPassed":14,"digest":"c4a29c298108bd6f2dfe6ee128806eaa660eff9c6764f1471b37c7307deacd5a"}

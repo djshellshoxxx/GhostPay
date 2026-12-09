@@ -1,0 +1,184 @@
+TAP version 13
+# Subtest: SDK-built node/web/cleartext fixtures pass the route oracle, including multiple signatures and u64 endpoints
+ok 1 - SDK-built node/web/cleartext fixtures pass the route oracle, including multiple signatures and u64 endpoints
+  ---
+  duration_ms: 7.956585
+  type: 'test'
+  ...
+# Subtest: each named output mutation is independently invalid for both production runtime labels
+ok 2 - each named output mutation is independently invalid for both production runtime labels
+  ---
+  duration_ms: 1.331517
+  type: 'test'
+  ...
+# Subtest: route oracle distinguishes cleartext plaintext suffix, node/web flag, and returned handle binding
+ok 3 - route oracle distinguishes cleartext plaintext suffix, node/web flag, and returned handle binding
+  ---
+  duration_ms: 0.551433
+  type: 'test'
+  ...
+# Subtest: detector marks malformed acceptance, false positive controls, and missed cleanup as failures
+ok 4 - detector marks malformed acceptance, false positive controls, and missed cleanup as failures
+  ---
+  duration_ms: 0.591227
+  type: 'test'
+  ...
+# Subtest: real GhostPay adapter qualification reports every case without promoting observed gaps to passes
+ok 5 - real GhostPay adapter qualification reports every case without promoting observed gaps to passes
+  ---
+  duration_ms: 41.851058
+  type: 'test'
+  ...
+# Subtest: qualification CLI refuses missing output path without starting a campaign
+ok 6 - qualification CLI refuses missing output path without starting a campaign
+  ---
+  duration_ms: 522.082779
+  type: 'test'
+  ...
+# Subtest: qualification CLI refuses existing output directory, preserving prior receipts byte-for-byte
+ok 7 - qualification CLI refuses existing output directory, preserving prior receipts byte-for-byte
+  ---
+  duration_ms: 370.487418
+  type: 'test'
+  ...
+# Subtest: report distinguishes strict containment and authentic local signatures from observed parser/adapter gaps
+ok 8 - report distinguishes strict containment and authentic local signatures from observed parser/adapter gaps
+  ---
+  duration_ms: 217.657582
+  type: 'test'
+  ...
+# Subtest: empty, missing, duplicated and renamed evidence cannot qualify
+ok 9 - empty, missing, duplicated and renamed evidence cannot qualify
+  ---
+  duration_ms: 112.126649
+  type: 'test'
+  ...
+# Subtest: claimed passed statuses never override malformed acceptance or failed cleanup
+ok 10 - claimed passed statuses never override malformed acceptance or failed cleanup
+  ---
+  duration_ms: 95.544178
+  type: 'test'
+  ...
+# Subtest: sealed blocked receipts verify, while tampering and resealed false-pass claims fail
+ok 11 - sealed blocked receipts verify, while tampering and resealed false-pass claims fail
+  ---
+  duration_ms: 154.530054
+  type: 'test'
+  ...
+# Subtest: resealed contradictory raw observations cannot support claims of verification or handle divergence
+ok 12 - resealed contradictory raw observations cannot support claims of verification or handle divergence
+  ---
+  duration_ms: 201.889559
+  type: 'test'
+  ...
+# Subtest: source and executed artifact binding cannot be missing or malformed in a verified report
+ok 13 - source and executed artifact binding cannot be missing or malformed in a verified report
+  ---
+  duration_ms: 174.704483
+  type: 'test'
+  ...
+# Subtest: real local EIP-712 signatures pass the actual SDK verifier including signed variable extraData
+ok 14 - real local EIP-712 signatures pass the actual SDK verifier including signed variable extraData
+  ---
+  duration_ms: 2.614078
+  type: 'test'
+  ...
+# Subtest: unchanged signatures refuse extraData, handle, access and domain mutations
+ok 15 - unchanged signatures refuse extraData, handle, access and domain mutations
+  ---
+  duration_ms: 0.302283
+  type: 'test'
+  ...
+# Subtest: the actual SDK refuses unknown, insufficient and duplicate signers for the expected reasons
+ok 16 - the actual SDK refuses unknown, insufficient and duplicate signers for the expected reasons
+  ---
+  duration_ms: 0.414679
+  type: 'test'
+  ...
+# Subtest: missing, duplicated, empty and falsely accepted negative evidence cannot produce a passing verdict
+ok 17 - missing, duplicated, empty and falsely accepted negative evidence cannot produce a passing verdict
+  ---
+  duration_ms: 0.405584
+  type: 'test'
+  ...
+# Subtest: signature evidence contains neither raw key/signature bytes nor misleading live-qualification claims
+ok 18 - signature evidence contains neither raw key/signature bytes nor misleading live-qualification claims
+  ---
+  duration_ms: 0.482855
+  type: 'test'
+  ...
+# Subtest: canonical byte equality transfers ownership to the caller without freeing its list
+ok 19 - canonical byte equality transfers ownership to the caller without freeing its list
+  ---
+  duration_ms: 3.469247
+  type: 'test'
+  ...
+# Subtest: rejection frees exactly one WASM list: trailing zero
+ok 20 - rejection frees exactly one WASM list: trailing zero
+  ---
+  duration_ms: 0.922068
+  type: 'test'
+  ...
+# Subtest: rejection frees exactly one WASM list: trailing nonzero
+ok 21 - rejection frees exactly one WASM list: trailing nonzero
+  ---
+  duration_ms: 0.310853
+  type: 'test'
+  ...
+# Subtest: rejection frees exactly one WASM list: same length with a different byte
+ok 22 - rejection frees exactly one WASM list: same length with a different byte
+  ---
+  duration_ms: 0.423992
+  type: 'test'
+  ...
+# Subtest: rejection frees exactly one WASM list: subarray view respects its byte offset
+ok 23 - rejection frees exactly one WASM list: subarray view respects its byte offset
+  ---
+  duration_ms: 0.223196
+  type: 'test'
+  ...
+# Subtest: a serialization failure releases the allocated list and preserves the original error
+ok 24 - a serialization failure releases the allocated list and preserves the original error
+  ---
+  duration_ms: 0.392549
+  type: 'test'
+  ...
+# Subtest: cleanup failure cannot replace canonicality refusal
+ok 25 - cleanup failure cannot replace canonicality refusal
+  ---
+  duration_ms: 0.476187
+  type: 'test'
+  ...
+# Subtest: failed deserialization does not attempt to free an object that was never returned
+ok 26 - failed deserialization does not attempt to free an object that was never returned
+  ---
+  duration_ms: 0.397048
+  type: 'test'
+  ...
+# Subtest: empty and non-byte inputs are refused before reaching the SDK
+ok 27 - empty and non-byte inputs are refused before reaching the SDK
+  ---
+  duration_ms: 0.671921
+  type: 'test'
+  ...
+# Subtest: size and invalid limits are refused before SDK allocation; exact-size input remains valid
+ok 28 - size and invalid limits are refused before SDK allocation; exact-size input remains valid
+  ---
+  duration_ms: 0.797344
+  type: 'test'
+  ...
+# Subtest: bounded rejection stress releases every allocated list without freeing successful ownership
+ok 29 - bounded rejection stress releases every allocated list without freeing successful ownership
+  ---
+  duration_ms: 33.459006
+  type: 'test'
+  ...
+1..29
+# tests 29
+# suites 0
+# pass 29
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1704.152325
