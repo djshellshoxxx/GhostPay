@@ -1,0 +1,1736 @@
+{
+ "runId": "20261209T111045Z",
+ "startedAt": "2026-12-09T11:10:46.363Z",
+ "artifact": "/tmp/claude-0/s/514763226977/scratchpad/pages-lean-final/site",
+ "node": "v22.23.5",
+ "host": {
+  "cpus": 4,
+  "memMb": 16087
+ },
+ "plumbing": "Chromium via Playwright, headless, --no-sandbox, SOCKS5 test observer, background networking disabled (Playwright defaults) so every observer record is attributable, one SPKI-exempted test cert for the synthetic https RPC host",
+ "steps": [
+  {
+   "id": "ST-LAUNCH-CYCLES",
+   "wallMs": 76795,
+   "status": "PASS",
+   "evidence": {
+    "cycles": 50,
+    "launchMs": {
+     "n": 50,
+     "min": 107,
+     "median": 296.5,
+     "p95": 452,
+     "max": 496,
+     "first": 431,
+     "last": 356
+    },
+    "loadMs": {
+     "n": 50,
+     "min": 222,
+     "median": 505,
+     "p95": 830,
+     "max": 882,
+     "first": 573,
+     "last": 537
+    },
+    "closeMs": {
+     "n": 50,
+     "min": 79,
+     "median": 188,
+     "p95": 285,
+     "max": 300,
+     "first": 270,
+     "last": 285
+    },
+    "heapBytes": {
+     "n": 50,
+     "min": 5387312,
+     "median": 5594890,
+     "p95": 5835020,
+     "max": 6011100,
+     "first": 5546692,
+     "last": 5732224
+    },
+    "rssKbWhileOpen": {
+     "n": 50,
+     "min": 832476,
+     "median": 836502,
+     "p95": 840168,
+     "max": 842720,
+     "first": 837212,
+     "last": 839096
+    },
+    "heapSlopeBytesPerCycle": 1191.6780792316927,
+    "loadMsSlopePerCycle": 6.35625450180072,
+    "leftoverProcessesTotal": 0,
+    "pendingRequestsMax": 0,
+    "pendingBeforeSettleMax": 1,
+    "unauthorizedTotal": 0,
+    "chromiumInternalHostsSeen": [
+     "accounts.google.com:443"
+    ],
+    "playwrightTmpProfilesBeforeAfter": [
+     2,
+     2
+    ],
+    "perCycle": [
+     {
+      "i": 0,
+      "launchMs": 431,
+      "loadMs": 573,
+      "closeMs": 270,
+      "wallMs": 1908,
+      "heapBytes": 5546692,
+      "procsWhileOpen": 8,
+      "rssKbWhileOpen": 837212,
+      "pendingBeforeSettle": 0,
+      "pendingAtEnd": 0,
+      "leftoverAfterClose": 0,
+      "settleMs": 56,
+      "unauthorized": 0,
+      "chromiumInternalHosts": [
+       "accounts.google.com:443"
+      ]
+     },
+     {
+      "i": 1,
+      "launchMs": 334,
+      "loadMs": 497,
+      "closeMs": 236,
+      "wallMs": 1582,
+      "heapBytes": 5529052,
+      "procsWhileOpen": 8,
+      "rssKbWhileOpen": 836336,
+      "pendingBeforeSettle": 0,
+      "pendingAtEnd": 0,
+      "leftoverAfterClose": 0,
+      "settleMs": 50,
+      "unauthorized": 0,
+      "chromiumInternalHosts": [
+       "accounts.google.com:443"
+      ]
+     },
+     {
+      "i": 2,
+      "launchMs": 496,
+      "loadMs": 601,
+      "closeMs": 132,
+      "wallMs": 1773,
+      "heapBytes": 5683172,
+      "procsWhileOpen": 8,
+      "rssKbWhileOpen": 839516,
+      "pendingBeforeSettle": 0,
+      "pendingAtEnd": 0,
+      "leftoverAfterClose": 0,
+      "settleMs": 45,
+      "unauthorized": 0,
+      "chromiumInternalHosts": [
+       "accounts.google.com:443"
+      ]
+     },
+     {
+      "i": 3,
+      "launchMs": 318,
+      "loadMs": 496,
+      "closeMs": 189,
+      "wallMs": 1499,
+      "heapBytes": 5496896,
+      "procsWhileOpen": 8,
+      "rssKbWhileOpen": 834060,
+      "pendingBeforeSettle": 0,
+      "pendingAtEnd": 0,
+      "leftoverAfterClose": 0,
+      "settleMs": 43,
+      "unauthorized": 0,
+      "chromiumInternalHosts": [
+       "accounts.google.com:443"
+      ]
+     },
+     {
+      "i": 4,
+      "launchMs": 238,
+      "loadMs": 453,
+      "closeMs": 187,
+      "wallMs": 1440,
+      "heapBytes": 5502300,
+      "procsWhileOpen": 8,
+      "rssKbWhileOpen": 838144,
+      "pendingBeforeSettle": 0,
+      "pendingAtEnd": 0,
+      "leftoverAfterClose": 0,
+      "settleMs": 69,
+      "unauthorized": 0,
+      "chromiumInternalHosts": [
+       "accounts.google.com:443"
+      ]
+     },
+     {
+      "i": 5,
+      "launchMs": 289,
+      "loadMs": 625,
+      "closeMs": 167,
+      "wallMs": 1666,
+      "heapBytes": 5506436,
+      "procsWhileOpen": 8,
+      "rssKbWhileOpen": 836000,
+      "pendingBeforeSettle": 0,
+      "pendingAtEnd": 0,
+      "leftoverAfterClose": 0,
+      "settleMs": 60,
+      "unauthorized": 0,
+      "chromiumInternalHosts": [
+       "accounts.google.com:443"
+      ]
+     },
+     {
+      "i": 6,
+      "launchMs": 322,
+      "loadMs": 412,
+      "closeMs": 158,
+      "wallMs": 1349,
+      "heapBytes": 5531268,
+      "procsWhileOpen": 8,
+      "rssKbWhileOpen": 833832,
+      "pendingBeforeSettle": 0,
+      "pendingAtEnd": 0,
+      "leftoverAfterClose": 0,
+      "settleMs": 50,
+      "unauthorized": 0,
+      "chromiumInternalHosts": [
+       "accounts.google.com:443"
+      ]
+     },
+     {
+      "i": 7,
+      "launchMs": 252,
+      "loadMs": 484,
+      "closeMs": 176,
+      "wallMs": 1449,
+      "heapBytes": 5569452,
+      "procsWhileOpen": 8,
+      "rssKbWhileOpen": 836352,
+      "pendingBeforeSettle": 0,
+      "pendingAtEnd": 0,
+      "leftoverAfterClose": 0,
+      "settleMs": 28,
+      "unauthorized": 0,
+      "chromiumInternalHosts": [
+       "accounts.google.com:443"
+      ]
+     },
+     {
+      "i": 8,
+      "launchMs": 323,
+      "loadMs": 626,
+      "closeMs": 179,
+      "wallMs": 1697,
+      "heapBytes": 5715628,
+      "procsWhileOpen": 8,
+      "rssKbWhileOpen": 838616,
+      "pendingBeforeSettle": 0,
+      "pendingAtEnd": 0,
+      "leftoverAfterClose": 0,
+      "settleMs": 63,
+      "unauthorized": 0,
+      "chromiumInternalHosts": [
+       "accounts.google.com:443"
+      ]
+     },
+     {
+      "i": 9,
+      "launchMs": 236,
+      "loadMs": 497,
+      "closeMs": 206,
+      "wallMs": 1553,
+      "heapBytes": 5514792,
+      "procsWhileOpen": 8,
+      "rssKbWhileOpen": 839956,
+      "pendingBeforeSettle": 0,
+      "pendingAtEnd": 0,
+      "leftoverAfterClose": 0,
+      "settleMs": 58,
+      "unauthorized": 0,
+      "chromiumInternalHosts": [
+       "accounts.google.com:443"
+      ]
+     },
+     {
+      "i": 10,
+      "launchMs": 349,
+      "loadMs": 431,
+      "closeMs": 117,
+      "wallMs": 1261,
+      "heapBytes": 5835020,
+      "procsWhileOpen": 8,
+      "rssKbWhileOpen": 839736,
+      "pendingBeforeSettle": 0,
+      "pendingAtEnd": 0,
+      "leftoverAfterClose": 0,
+      "settleMs": 21,
+      "unauthorized": 0,
+      "chromiumInternalHosts": [
+       "accounts.google.com:443"
+      ]
+     },
+     {
+      "i": 11,
+      "launchMs": 260,
+      "loadMs": 299,
+      "closeMs": 113,
+      "wallMs": 1017,
+      "heapBytes": 5667576,
+      "procsWhileOpen": 8,
+      "rssKbWhileOpen": 842720,
+      "pendingBeforeSettle": 1,
+      "pendingAtEnd": 0,
+      "leftoverAfterClose": 0,
+      "settleMs": 24,
+      "unauthorized": 0,
+      "chromiumInternalHosts": [
+       "accounts.google.com:443"
+      ]
+     },
+     {
+      "i": 12,
+      "launchMs": 231,
+      "loadMs": 320,
+      "closeMs": 104,
+      "wallMs": 903,
+      "heapBytes": 5594696,
+      "procsWhileOpen": 8,
+      "rssKbWhileOpen": 838532,
+      "pendingBeforeSettle": 0,
+      "pendingAtEnd": 0,
+      "leftoverAfterClose": 0,
+      "settleMs": 21,
+      "unauthorized": 0,
+      "chromiumInternalHosts": [
+       "accounts.google.com:443"
+      ]
+     },
+     {
+      "i": 13,
+      "launchMs": 144,
+      "loadMs": 226,
+      "closeMs": 103,
+      "wallMs": 698,
+      "heapBytes": 5541256,
+      "procsWhileOpen": 8,
+      "rssKbWhileOpen": 837644,
+      "pendingBeforeSettle": 0,
+      "pendingAtEnd": 0,
+      "leftoverAfterClose": 0,
+      "settleMs": 25,
+      "unauthorized": 0,
+      "chromiumInternalHosts": [
+       "accounts.google.com:443"
+      ]
+     },
+     {
+      "i": 14,
+      "launchMs": 129,
+      "loadMs": 263,
+      "closeMs": 86,
+      "wallMs": 772,
+      "heapBytes": 5533224,
+      "procsWhileOpen": 8,
+      "rssKbWhileOpen": 839420,
+      "pendingBeforeSettle": 0,
+      "pendingAtEnd": 0,
+      "leftoverAfterClose": 0,
+      "settleMs": 19,
+      "unauthorized": 0,
+      "chromiumInternalHosts": [
+       "accounts.google.com:443"
+      ]
+     },
+     {
+      "i": 15,
+      "launchMs": 172,
+      "loadMs": 222,
+      "closeMs": 99,
+      "wallMs": 758,
+      "heapBytes": 5585280,
+      "procsWhileOpen": 8,
+      "rssKbWhileOpen": 834812,
+      "pendingBeforeSettle": 0,
+      "pendingAtEnd": 0,
+      "leftoverAfterClose": 0,
+      "settleMs": 42,
+      "unauthorized": 0,
+      "chromiumInternalHosts": [
+       "accounts.google.com:443"
+      ]
+     },
+     {
+      "i": 16,
+      "launchMs": 291,
+      "loadMs": 327,
+      "closeMs": 79,
+      "wallMs": 1222,
+      "heapBytes": 5637560,
+      "procsWhileOpen": 8,
+      "rssKbWhileOpen": 835468,
+      "pendingBeforeSettle": 0,
+      "pendingAtEnd": 0,
+      "leftoverAfterClose": 0,
+      "settleMs": 17,
+      "unauthorized": 0,
+      "chromiumInternalHosts": [
+       "accounts.google.com:443"
+      ]
+     },
+     {
+      "i": 17,
+      "launchMs": 107,
+      "loadMs": 292,
+      "closeMs": 176,
+      "wallMs": 1008,
+      "heapBytes": 5554228,
+      "procsWhileOpen": 8,
+      "rssKbWhileOpen": 839772,
+      "pendingBeforeSettle": 0,
+      "pendingAtEnd": 0,
+      "leftoverAfterClose": 0,
+      "settleMs": 55,
+      "unauthorized": 0,
+      "chromiumInternalHosts": [
+       "accounts.google.com:443"
+      ]
+     },
+     {
+      "i": 18,
+      "launchMs": 206,
+      "loadMs": 296,
+      "closeMs": 142,
+      "wallMs": 1077,
+      "heapBytes": 5542896,
+      "procsWhileOpen": 8,
+      "rssKbWhileOpen": 836680,
+      "pendingBeforeSettle": 0,
+      "pendingAtEnd": 0,
+      "leftoverAfterClose": 0,
+      "settleMs": 31,
+      "unauthorized": 0,
+      "chromiumInternalHosts": [
+       "accounts.google.com:443"
+      ]
+     },
+     {
+      "i": 19,
+      "launchMs": 197,
+      "loadMs": 447,
+      "closeMs": 183,
+      "wallMs": 1304,
+      "heapBytes": 5559332,
+      "procsWhileOpen": 8,
+      "rssKbWhileOpen": 839868,
+      "pendingBeforeSettle": 0,
+      "pendingAtEnd": 0,
+      "leftoverAfterClose": 0,
+      "settleMs": 58,
+      "unauthorized": 0,
+      "chromiumInternalHosts": [
+       "accounts.google.com:443"
+      ]
+     },
+     {
+      "i": 20,
+      "launchMs": 326,
+      "loadMs": 467,
+      "closeMs": 214,
+      "wallMs": 1477,
+      "heapBytes": 5747504,
+      "procsWhileOpen": 8,
+      "rssKbWhileOpen": 836096,
+      "pendingBeforeSettle": 0,
+      "pendingAtEnd": 0,
+      "leftoverAfterClose": 0,
+      "settleMs": 69,
+      "unauthorized": 0,
+      "chromiumInternalHosts": [
+       "accounts.google.com:443"
+      ]
+     },
+     {
+      "i": 21,
+      "launchMs": 294,
+      "loadMs": 617,
+      "closeMs": 138,
+      "wallMs": 1541,
+      "heapBytes": 5929088,
+      "procsWhileOpen": 8,
+      "rssKbWhileOpen": 836296,
+      "pendingBeforeSettle": 0,
+      "pendingAtEnd": 0,
+      "leftoverAfterClose": 0,
+      "settleMs": 22,
+      "unauthorized": 0,
+      "chromiumInternalHosts": [
+       "accounts.google.com:443"
+      ]
+     },
+     {
+      "i": 22,
+      "launchMs": 187,
+      "loadMs": 398,
+      "closeMs": 204,
+      "wallMs": 1244,
+      "heapBytes": 5536852,
+      "procsWhileOpen": 8,
+      "rssKbWhileOpen": 836652,
+      "pendingBeforeSettle": 0,
+      "pendingAtEnd": 0,
+      "leftoverAfterClose": 0,
+      "settleMs": 31,
+      "unauthorized": 0,
+      "chromiumInternalHosts": [
+       "accounts.google.com:443"
+      ]
+     },
+     {
+      "i": 23,
+      "launchMs": 233,
+      "loadMs": 312,
+      "closeMs": 105,
+      "wallMs": 1021,
+      "heapBytes": 5580372,
+      "procsWhileOpen": 8,
+      "rssKbWhileOpen": 841164,
+      "pendingBeforeSettle": 1,
+      "pendingAtEnd": 0,
+      "leftoverAfterClose": 0,
+      "settleMs": 21,
+      "unauthorized": 0,
+      "chromiumInternalHosts": [
+       "accounts.google.com:443"
+      ]
+     },
+     {
+      "i": 24,
+      "launchMs": 253,
+      "loadMs": 348,
+      "closeMs": 125,
+      "wallMs": 1077,
+      "heapBytes": 5746340,
+      "procsWhileOpen": 8,
+      "rssKbWhileOpen": 835516,
+      "pendingBeforeSettle": 0,
+      "pendingAtEnd": 0,
+      "leftoverAfterClose": 0,
+      "settleMs": 20,
+      "unauthorized": 0,
+      "chromiumInternalHosts": [
+       "accounts.google.com:443"
+      ]
+     },
+     {
+      "i": 25,
+      "launchMs": 150,
+      "loadMs": 296,
+      "closeMs": 130,
+      "wallMs": 919,
+      "heapBytes": 5504768,
+      "procsWhileOpen": 8,
+      "rssKbWhileOpen": 833880,
+      "pendingBeforeSettle": 0,
+      "pendingAtEnd": 0,
+      "leftoverAfterClose": 0,
+      "settleMs": 38,
+      "unauthorized": 0,
+      "chromiumInternalHosts": [
+       "accounts.google.com:443"
+      ]
+     },
+     {
+      "i": 26,
+      "launchMs": 257,
+      "loadMs": 448,
+      "closeMs": 183,
+      "wallMs": 1238,
+      "heapBytes": 5688716,
+      "procsWhileOpen": 8,
+      "rssKbWhileOpen": 837136,
+      "pendingBeforeSettle": 0,
+      "pendingAtEnd": 0,
+      "leftoverAfterClose": 0,
+      "settleMs": 36,
+      "unauthorized": 0,
+      "chromiumInternalHosts": [
+       "accounts.google.com:443"
+      ]
+     },
+     {
+      "i": 27,
+      "launchMs": 323,
+      "loadMs": 623,
+      "closeMs": 219,
+      "wallMs": 1814,
+      "heapBytes": 5654844,
+      "procsWhileOpen": 8,
+      "rssKbWhileOpen": 835012,
+      "pendingBeforeSettle": 0,
+      "pendingAtEnd": 0,
+      "leftoverAfterClose": 0,
+      "settleMs": 53,
+      "unauthorized": 0,
+      "chromiumInternalHosts": [
+       "accounts.google.com:443"
+      ]
+     },
+     {
+      "i": 28,
+      "launchMs": 275,
+      "loadMs": 533,
+      "closeMs": 267,
+      "wallMs": 1780,
+      "heapBytes": 6011100,
+      "procsWhileOpen": 8,
+      "rssKbWhileOpen": 834500,
+      "pendingBeforeSettle": 0,
+      "pendingAtEnd": 0,
+      "leftoverAfterClose": 0,
+      "settleMs": 38,
+      "unauthorized": 0,
+      "chromiumInternalHosts": [
+       "accounts.google.com:443"
+      ]
+     },
+     {
+      "i": 29,
+      "launchMs": 233,
+      "loadMs": 361,
+      "closeMs": 218,
+      "wallMs": 1250,
+      "heapBytes": 5443880,
+      "procsWhileOpen": 8,
+      "rssKbWhileOpen": 839928,
+      "pendingBeforeSettle": 0,
+      "pendingAtEnd": 0,
+      "leftoverAfterClose": 0,
+      "settleMs": 26,
+      "unauthorized": 0,
+      "chromiumInternalHosts": [
+       "accounts.google.com:443"
+      ]
+     },
+     {
+      "i": 30,
+      "launchMs": 322,
+      "loadMs": 400,
+      "closeMs": 160,
+      "wallMs": 1308,
+      "heapBytes": 5768152,
+      "procsWhileOpen": 8,
+      "rssKbWhileOpen": 833552,
+      "pendingBeforeSettle": 0,
+      "pendingAtEnd": 0,
+      "leftoverAfterClose": 0,
+      "settleMs": 40,
+      "unauthorized": 0,
+      "chromiumInternalHosts": [
+       "accounts.google.com:443"
+      ]
+     },
+     {
+      "i": 31,
+      "launchMs": 118,
+      "loadMs": 445,
+      "closeMs": 155,
+      "wallMs": 1220,
+      "heapBytes": 5618780,
+      "procsWhileOpen": 8,
+      "rssKbWhileOpen": 833536,
+      "pendingBeforeSettle": 0,
+      "pendingAtEnd": 0,
+      "leftoverAfterClose": 0,
+      "settleMs": 35,
+      "unauthorized": 0,
+      "chromiumInternalHosts": [
+       "accounts.google.com:443"
+      ]
+     },
+     {
+      "i": 32,
+      "launchMs": 235,
+      "loadMs": 528,
+      "closeMs": 213,
+      "wallMs": 1432,
+      "heapBytes": 5630656,
+      "procsWhileOpen": 8,
+      "rssKbWhileOpen": 832476,
+      "pendingBeforeSettle": 0,
+      "pendingAtEnd": 0,
+      "leftoverAfterClose": 0,
+      "settleMs": 31,
+      "unauthorized": 0,
+      "chromiumInternalHosts": [
+       "accounts.google.com:443"
+      ]
+     },
+     {
+      "i": 33,
+      "launchMs": 293,
+      "loadMs": 522,
+      "closeMs": 154,
+      "wallMs": 1538,
+      "heapBytes": 5828548,
+      "procsWhileOpen": 8,
+      "rssKbWhileOpen": 839688,
+      "pendingBeforeSettle": 0,
+      "pendingAtEnd": 0,
+      "leftoverAfterClose": 0,
+      "settleMs": 54,
+      "unauthorized": 0,
+      "chromiumInternalHosts": [
+       "accounts.google.com:443"
+      ]
+     },
+     {
+      "i": 34,
+      "launchMs": 385,
+      "loadMs": 641,
+      "closeMs": 219,
+      "wallMs": 1918,
+      "heapBytes": 5614552,
+      "procsWhileOpen": 8,
+      "rssKbWhileOpen": 839204,
+      "pendingBeforeSettle": 0,
+      "pendingAtEnd": 0,
+      "leftoverAfterClose": 0,
+      "settleMs": 33,
+      "unauthorized": 0,
+      "chromiumInternalHosts": [
+       "accounts.google.com:443"
+      ]
+     },
+     {
+      "i": 35,
+      "launchMs": 452,
+      "loadMs": 580,
+      "closeMs": 247,
+      "wallMs": 2050,
+      "heapBytes": 5515492,
+      "procsWhileOpen": 8,
+      "rssKbWhileOpen": 840168,
+      "pendingBeforeSettle": 0,
+      "pendingAtEnd": 0,
+      "leftoverAfterClose": 0,
+      "settleMs": 78,
+      "unauthorized": 0,
+      "chromiumInternalHosts": [
+       "accounts.google.com:443"
+      ]
+     },
+     {
+      "i": 36,
+      "launchMs": 299,
+      "loadMs": 619,
+      "closeMs": 197,
+      "wallMs": 1795,
+      "heapBytes": 5621372,
+      "procsWhileOpen": 8,
+      "rssKbWhileOpen": 837468,
+      "pendingBeforeSettle": 0,
+      "pendingAtEnd": 0,
+      "leftoverAfterClose": 0,
+      "settleMs": 68,
+      "unauthorized": 0,
+      "chromiumInternalHosts": [
+       "accounts.google.com:443"
+      ]
+     },
+     {
+      "i": 37,
+      "launchMs": 339,
+      "loadMs": 810,
+      "closeMs": 220,
+      "wallMs": 1901,
+      "heapBytes": 5670312,
+      "procsWhileOpen": 8,
+      "rssKbWhileOpen": 835488,
+      "pendingBeforeSettle": 0,
+      "pendingAtEnd": 0,
+      "leftoverAfterClose": 0,
+      "settleMs": 36,
+      "unauthorized": 0,
+      "chromiumInternalHosts": [
+       "accounts.google.com:443"
+      ]
+     },
+     {
+      "i": 38,
+      "launchMs": 275,
+      "loadMs": 785,
+      "closeMs": 178,
+      "wallMs": 1933,
+      "heapBytes": 5387312,
+      "procsWhileOpen": 8,
+      "rssKbWhileOpen": 835388,
+      "pendingBeforeSettle": 0,
+      "pendingAtEnd": 0,
+      "leftoverAfterClose": 0,
+      "settleMs": 62,
+      "unauthorized": 0,
+      "chromiumInternalHosts": [
+       "accounts.google.com:443"
+      ]
+     },
+     {
+      "i": 39,
+      "launchMs": 366,
+      "loadMs": 513,
+      "closeMs": 213,
+      "wallMs": 1803,
+      "heapBytes": 5701208,
+      "procsWhileOpen": 8,
+      "rssKbWhileOpen": 835808,
+      "pendingBeforeSettle": 0,
+      "pendingAtEnd": 0,
+      "leftoverAfterClose": 0,
+      "settleMs": 109,
+      "unauthorized": 0,
+      "chromiumInternalHosts": [
+       "accounts.google.com:443"
+      ]
+     },
+     {
+      "i": 40,
+      "launchMs": 343,
+      "loadMs": 882,
+      "closeMs": 239,
+      "wallMs": 2252,
+      "heapBytes": 5711148,
+      "procsWhileOpen": 8,
+      "rssKbWhileOpen": 836040,
+      "pendingBeforeSettle": 0,
+      "pendingAtEnd": 0,
+      "leftoverAfterClose": 0,
+      "settleMs": 34,
+      "unauthorized": 0,
+      "chromiumInternalHosts": [
+       "accounts.google.com:443"
+      ]
+     },
+     {
+      "i": 41,
+      "launchMs": 373,
+      "loadMs": 665,
+      "closeMs": 213,
+      "wallMs": 1972,
+      "heapBytes": 5654084,
+      "procsWhileOpen": 8,
+      "rssKbWhileOpen": 835664,
+      "pendingBeforeSettle": 0,
+      "pendingAtEnd": 0,
+      "leftoverAfterClose": 0,
+      "settleMs": 66,
+      "unauthorized": 0,
+      "chromiumInternalHosts": [
+       "accounts.google.com:443"
+      ]
+     },
+     {
+      "i": 42,
+      "launchMs": 305,
+      "loadMs": 642,
+      "closeMs": 199,
+      "wallMs": 1856,
+      "heapBytes": 5595084,
+      "procsWhileOpen": 8,
+      "rssKbWhileOpen": 834424,
+      "pendingBeforeSettle": 0,
+      "pendingAtEnd": 0,
+      "leftoverAfterClose": 0,
+      "settleMs": 38,
+      "unauthorized": 0,
+      "chromiumInternalHosts": [
+       "accounts.google.com:443"
+      ]
+     },
+     {
+      "i": 43,
+      "launchMs": 304,
+      "loadMs": 830,
+      "closeMs": 283,
+      "wallMs": 2171,
+      "heapBytes": 5540012,
+      "procsWhileOpen": 8,
+      "rssKbWhileOpen": 834544,
+      "pendingBeforeSettle": 0,
+      "pendingAtEnd": 0,
+      "leftoverAfterClose": 0,
+      "settleMs": 80,
+      "unauthorized": 0,
+      "chromiumInternalHosts": [
+       "accounts.google.com:443"
+      ]
+     },
+     {
+      "i": 44,
+      "launchMs": 465,
+      "loadMs": 564,
+      "closeMs": 296,
+      "wallMs": 2133,
+      "heapBytes": 5586616,
+      "procsWhileOpen": 8,
+      "rssKbWhileOpen": 837828,
+      "pendingBeforeSettle": 0,
+      "pendingAtEnd": 0,
+      "leftoverAfterClose": 0,
+      "settleMs": 98,
+      "unauthorized": 0,
+      "chromiumInternalHosts": [
+       "accounts.google.com:443"
+      ]
+     },
+     {
+      "i": 45,
+      "launchMs": 434,
+      "loadMs": 687,
+      "closeMs": 284,
+      "wallMs": 1977,
+      "heapBytes": 5579136,
+      "procsWhileOpen": 8,
+      "rssKbWhileOpen": 835308,
+      "pendingBeforeSettle": 0,
+      "pendingAtEnd": 0,
+      "leftoverAfterClose": 0,
+      "settleMs": 45,
+      "unauthorized": 0,
+      "chromiumInternalHosts": [
+       "accounts.google.com:443"
+      ]
+     },
+     {
+      "i": 46,
+      "launchMs": 422,
+      "loadMs": 863,
+      "closeMs": 196,
+      "wallMs": 2186,
+      "heapBytes": 5659564,
+      "procsWhileOpen": 8,
+      "rssKbWhileOpen": 833476,
+      "pendingBeforeSettle": 0,
+      "pendingAtEnd": 0,
+      "leftoverAfterClose": 0,
+      "settleMs": 55,
+      "unauthorized": 0,
+      "chromiumInternalHosts": [
+       "accounts.google.com:443"
+      ]
+     },
+     {
+      "i": 47,
+      "launchMs": 331,
+      "loadMs": 694,
+      "closeMs": 300,
+      "wallMs": 2081,
+      "heapBytes": 5668436,
+      "procsWhileOpen": 8,
+      "rssKbWhileOpen": 839028,
+      "pendingBeforeSettle": 0,
+      "pendingAtEnd": 0,
+      "leftoverAfterClose": 0,
+      "settleMs": 39,
+      "unauthorized": 0,
+      "chromiumInternalHosts": [
+       "accounts.google.com:443"
+      ]
+     },
+     {
+      "i": 48,
+      "launchMs": 352,
+      "loadMs": 776,
+      "closeMs": 242,
+      "wallMs": 2087,
+      "heapBytes": 5511588,
+      "procsWhileOpen": 8,
+      "rssKbWhileOpen": 837248,
+      "pendingBeforeSettle": 0,
+      "pendingAtEnd": 0,
+      "leftoverAfterClose": 0,
+      "settleMs": 77,
+      "unauthorized": 0,
+      "chromiumInternalHosts": [
+       "accounts.google.com:443"
+      ]
+     },
+     {
+      "i": 49,
+      "launchMs": 356,
+      "loadMs": 537,
+      "closeMs": 285,
+      "wallMs": 1781,
+      "heapBytes": 5732224,
+      "procsWhileOpen": 8,
+      "rssKbWhileOpen": 839096,
+      "pendingBeforeSettle": 0,
+      "pendingAtEnd": 0,
+      "leftoverAfterClose": 0,
+      "settleMs": 42,
+      "unauthorized": 0,
+      "chromiumInternalHosts": [
+       "accounts.google.com:443"
+      ]
+     }
+    ]
+   },
+   "reason": "50 launch/load/close cycles: 0 leftover processes, 0 pending requests, 0 unauthorized network effects"
+  },
+  {
+   "id": "ST-CONCURRENT-OFFLINE",
+   "wallMs": 28927,
+   "status": "PASS",
+   "evidence": {
+    "tabs": 5,
+    "offlineOnlineToggles": 100,
+    "invoicesCreated": 100,
+    "failures": [],
+    "iterationMs": {
+     "n": 100,
+     "min": 262,
+     "median": 1099,
+     "p95": 1639,
+     "max": 1999,
+     "first": 1165,
+     "last": 262
+    },
+    "wallMs": 21601,
+    "heapBytesBeforeAfter": [
+     [
+      5963324,
+      5685480,
+      5684064,
+      5804712,
+      5555000
+     ],
+     [
+      36514136,
+      9571952,
+      25330880,
+      16922840,
+      36714624
+     ]
+    ],
+    "pendingAtEnd": 0,
+    "offlineScope": "context-wide (one BrowserContext.setOffline state shared by all tabs; the per-tab windows overlap and are merged into the windows counted here)",
+    "offlineAccounting": {
+     "windows": 58,
+     "offlineMs": 15176,
+     "eventsRecorded": 40,
+     "attemptedTotal": 40,
+     "attemptedWhileOffline": {
+      "appOrigin": 0,
+      "offOrigin": 0
+     },
+     "failedWhileOffline": {
+      "appOrigin": 0,
+      "offOrigin": 0
+     },
+     "failedWhileOnline": {
+      "appOrigin": 0,
+      "offOrigin": 0
+     },
+     "offOriginAttemptedWhileOffline": []
+    },
+    "requestsFailedTotal": 0,
+    "openPages": 5,
+    "chromeProcessesWhileOpen": 12,
+    "alertsVisible": [],
+    "pagesResponsive": [
+     "complete",
+     "complete",
+     "complete",
+     "complete",
+     "complete"
+    ],
+    "unauthorized": {
+     "count": 0,
+     "rpcAllowed": false,
+     "observerOther": [
+      "accounts.google.com:443[refused]",
+      "accounts.google.com:443[refused]",
+      "accounts.google.com:443[refused]",
+      "accounts.google.com:443[refused]"
+     ],
+     "pageOffOrigin": [],
+     "rpcRequestsWithoutConsent": 0,
+     "appInitiatedOffOrigin": [],
+     "chromiumInternalHosts": [
+      "accounts.google.com:443"
+     ]
+    },
+    "leftoverAfterClose": 0
+   },
+   "reason": "100/100 invoices created across 5 tabs while toggling offline/online; no unauthorized traffic"
+  },
+  {
+   "id": "ST-FREEZE-RESUME",
+   "wallMs": 5764,
+   "status": "PASS",
+   "evidence": {
+    "freezeResumeCycles": 50,
+    "cycleMs": {
+     "n": 50,
+     "min": 26,
+     "median": 26,
+     "p95": 28,
+     "max": 29,
+     "first": 27,
+     "last": 26
+    },
+    "requestInFlightWhenCyclingStarted": true,
+    "requestStillInFlightAfterCycles": true,
+    "outcomeOfInFlightTest": "connected",
+    "outcomeOfSecondTest": "connected",
+    "rpcRequestsTotal": 2,
+    "rpcRequestsFirstTest": 1,
+    "pageStateAfter": "complete",
+    "keysStillLoaded": true,
+    "metaAddressNotLogged": true,
+    "heapBytesBeforeAfter": [
+     9970252,
+     10676636
+    ],
+    "pendingAtEnd": 0,
+    "chromeProcesses": 8,
+    "unauthorizedBeyondConsentedRpc": {
+     "count": 0,
+     "rpcAllowed": true,
+     "observerOther": [
+      "accounts.google.com:443[refused]",
+      "accounts.google.com:443[refused]"
+     ],
+     "pageOffOrigin": [],
+     "rpcRequestsWithoutConsent": 0,
+     "appInitiatedOffOrigin": [],
+     "chromiumInternalHosts": [
+      "accounts.google.com:443"
+     ]
+    },
+    "cdpError": null,
+    "leftoverAfterClose": 0
+   },
+   "reason": "50 frozen/active cycles during an in-flight synthetic RPC: one request only (no retry), page recovered, second Test connected, 0 unauthorized"
+  },
+  {
+   "id": "ST-STORAGE-QUOTA",
+   "wallMs": 7379,
+   "status": "PASS",
+   "evidence": {
+    "existingSettingsRecord": {
+     "bytes": 246,
+     "sha256": "e1d2cc9eade5a24bf9916fe841f897b5cbd50f91ff2d480fb585b20457ad18db"
+    },
+    "filled": {
+     "local": {
+      "keys": 16,
+      "chars": 5242384,
+      "full": true
+     },
+     "session": {
+      "keys": 17,
+      "chars": 5242632,
+      "full": true
+     }
+    },
+    "settingsSave": {
+     "errorText": "\u26a0 Warning:Browser storage is unavailable, so these settings apply to this tab only.",
+     "errorShown": true,
+     "existingRecordIntact": true
+    },
+    "invoiceCreate": {
+     "ok": true,
+     "alerts": [
+      "\u26a0 Warning:Payments are disabled because this site does not match the approved hosting origin. Open the approved GhostPay site to use a wallet.",
+      "\u26a0 These seller keys have no backup:They exist only in this tab. If it closes, reloads or crashes before you back them up, every payment sent to their meta-addre",
+      "\u26a0 Warning:Payments disabled on this chain: no deployment manifest is loaded. You can still create the invoice, but nobody can pay it from this app yet."
+     ]
+    },
+    "backupExport": {
+     "bytes": 1004,
+     "ciphertext": true,
+     "leaksPassphrase": false
+    },
+    "lsKeysAfterA": [
+     "ghostpay.settings.v1"
+    ],
+    "vault": {
+     "savedBeforeFill": true,
+     "filled": {
+      "local": {
+       "keys": 16,
+       "chars": 5242384,
+       "full": true
+      },
+      "session": {
+       "keys": 17,
+       "chars": 5242632,
+       "full": true
+      }
+     },
+     "recordIntactAfterFill": true,
+     "recordSha256": "6a11d50585cf84a684014ed02df237708e2f3f3753003f61631266e9a301e325",
+     "settingsAlerts": 1
+    },
+    "indexedDbQuota": {
+     "override": "ok",
+     "attemptSaved": true,
+     "quotaFailureInduced": false,
+     "errorShown": null,
+     "alerts": [],
+     "recordPresentAfter": true,
+     "status": "NOT RUN",
+     "note": "Storage.overrideQuotaForOrigin(quotaSize 1) did not make IndexedDB reject the write (record was saved): IndexedDB quota exhaustion could not be induced in this environment"
+    },
+    "pendingAtEndVaultContext": 0,
+    "heapBytes": [
+     8800664
+    ],
+    "pendingAtEnd": 0,
+    "unauthorized": {
+     "count": 0,
+     "rpcAllowed": false,
+     "observerOther": [
+      "accounts.google.com:443[refused]",
+      "accounts.google.com:443[refused]",
+      "accounts.google.com:443[refused]"
+     ],
+     "pageOffOrigin": [],
+     "rpcRequestsWithoutConsent": 0,
+     "appInitiatedOffOrigin": [],
+     "chromiumInternalHosts": [
+      "accounts.google.com:443"
+     ]
+    }
+   },
+   "reason": "storage full: errors visible, existing settings and vault records intact, invoice and backup export still work, no unauthorized traffic; sub-check IndexedDB quota exhaustion: NOT RUN (could not be induced, see evidence.indexedDbQuota)"
+  },
+  {
+   "id": "ST-INTERRUPTED-DOWNLOAD",
+   "wallMs": 6960,
+   "status": "PASS",
+   "evidence": {
+    "abortedAttempts": [
+     {
+      "attempt": 0,
+      "browserDownloadEvents": [
+       "willBegin",
+       "inProgress",
+       "canceled"
+      ],
+      "appStatus": "Encrypted keystore downloaded. Keep the file and remember the passphrase: neither can be r...",
+      "filesWritten": 0
+     },
+     {
+      "attempt": 1,
+      "browserDownloadEvents": [
+       "willBegin",
+       "inProgress",
+       "canceled"
+      ],
+      "appStatus": "Encrypted keystore downloaded. Keep the file and remember the passphrase: neither can be r...",
+      "filesWritten": 0
+     },
+     {
+      "attempt": 2,
+      "browserDownloadEvents": [
+       "willBegin",
+       "inProgress",
+       "canceled"
+      ],
+      "appStatus": "Encrypted keystore downloaded. Keep the file and remember the passphrase: neither can be r...",
+      "filesWritten": 0
+     }
+    ],
+    "stateAfterAbort": {
+     "buttonStillEnabled": true,
+     "keysLoaded": true
+    },
+    "retry": {
+     "bytes": 1004,
+     "envelope": {
+      "kdf": "scrypt",
+      "hasCiphertext": true
+     },
+     "leaksPassphrase": false,
+     "verifiedInApp": true
+    },
+    "heapBytes": [
+     9462548
+    ],
+    "pendingAtEnd": 0,
+    "unauthorized": {
+     "count": 0,
+     "rpcAllowed": false,
+     "observerOther": [
+      "accounts.google.com:443[refused]",
+      "accounts.google.com:443[refused]"
+     ],
+     "pageOffOrigin": [],
+     "rpcRequestsWithoutConsent": 0,
+     "appInitiatedOffOrigin": [],
+     "chromiumInternalHosts": [
+      "accounts.google.com:443"
+     ]
+    },
+    "limitation": "the keystore is a local blob: URL, so it cannot be throttled or truncated by a network route; the interruption is Browser.setDownloadBehavior deny (the browser refuses/cancels the download), not a mid-stream network abort",
+    "appStatusClaimsDownloadedAfterBrowserCancelled": true,
+    "observation": "OBSERVATION (app wording, not a harness defect): after the browser cancelled/denied the download the app status still read \"Encrypted keystore downloaded\" in all attempts; the page cannot learn about a browser-side cancel for a blob: download. Nothing was written to disk (filesWritten 0) and the app state stayed usable."
+   },
+   "reason": "3 denied/cancelled downloads, then a retry produced a valid encrypted keystore that verified in-app; app state unchanged"
+  },
+  {
+   "id": "ST-REVOKE-IN-FLIGHT",
+   "wallMs": 30539,
+   "status": "PASS",
+   "evidence": {
+    "rounds": [
+     {
+      "i": 0,
+      "requestWasInFlightAtRevoke": true,
+      "serverAnsweredAfterRevoke": true,
+      "newConnectionsAfterRevoke": 0,
+      "newRequestsAfterRevoke": 0,
+      "requestsThisRound": 1,
+      "connectedShownAfterDiscard": false,
+      "failedShownAfterDiscard": false,
+      "alertsAfter": [
+       "\u26a0 Warning:Payments are disabled because this site does not match the approved ho...",
+       "\u2139 Note:Settings are kept in this browser in plain text, including RPC URLs. Do n..."
+      ],
+      "observerRecordsRound": 1
+     },
+     {
+      "i": 1,
+      "requestWasInFlightAtRevoke": true,
+      "serverAnsweredAfterRevoke": true,
+      "newConnectionsAfterRevoke": 0,
+      "newRequestsAfterRevoke": 0,
+      "requestsThisRound": 1,
+      "connectedShownAfterDiscard": false,
+      "failedShownAfterDiscard": false,
+      "alertsAfter": [
+       "\u26a0 Warning:Payments are disabled because this site does not match the approved ho...",
+       "\u2139 Note:Settings are kept in this browser in plain text, including RPC URLs. Do n..."
+      ],
+      "observerRecordsRound": 0
+     },
+     {
+      "i": 2,
+      "requestWasInFlightAtRevoke": true,
+      "serverAnsweredAfterRevoke": true,
+      "newConnectionsAfterRevoke": 0,
+      "newRequestsAfterRevoke": 0,
+      "requestsThisRound": 1,
+      "connectedShownAfterDiscard": false,
+      "failedShownAfterDiscard": false,
+      "alertsAfter": [
+       "\u26a0 Warning:Payments are disabled because this site does not match the approved ho...",
+       "\u2139 Note:Settings are kept in this browser in plain text, including RPC URLs. Do n..."
+      ],
+      "observerRecordsRound": 0
+     },
+     {
+      "i": 3,
+      "requestWasInFlightAtRevoke": true,
+      "serverAnsweredAfterRevoke": true,
+      "newConnectionsAfterRevoke": 0,
+      "newRequestsAfterRevoke": 0,
+      "requestsThisRound": 1,
+      "connectedShownAfterDiscard": false,
+      "failedShownAfterDiscard": false,
+      "alertsAfter": [
+       "\u26a0 Warning:Payments are disabled because this site does not match the approved ho...",
+       "\u2139 Note:Settings are kept in this browser in plain text, including RPC URLs. Do n..."
+      ],
+      "observerRecordsRound": 0
+     },
+     {
+      "i": 4,
+      "requestWasInFlightAtRevoke": true,
+      "serverAnsweredAfterRevoke": true,
+      "newConnectionsAfterRevoke": 0,
+      "newRequestsAfterRevoke": 0,
+      "requestsThisRound": 1,
+      "connectedShownAfterDiscard": false,
+      "failedShownAfterDiscard": false,
+      "alertsAfter": [
+       "\u26a0 Warning:Payments are disabled because this site does not match the approved ho...",
+       "\u2139 Note:Settings are kept in this browser in plain text, including RPC URLs. Do n..."
+      ],
+      "observerRecordsRound": 0
+     }
+    ],
+    "requestsAfterQuiet3s": 0,
+    "rpcServerInflightAtEnd": 0,
+    "heapBytes": [
+     6425932
+    ],
+    "pendingAtEnd": 0,
+    "unauthorizedBeyondConsentedRpc": {
+     "count": 0,
+     "rpcAllowed": true,
+     "observerOther": [
+      "accounts.google.com:443[refused]",
+      "accounts.google.com:443[refused]",
+      "accounts.google.com:443[refused]"
+     ],
+     "pageOffOrigin": [],
+     "rpcRequestsWithoutConsent": 0,
+     "appInitiatedOffOrigin": [],
+     "chromiumInternalHosts": [
+      "accounts.google.com:443"
+     ]
+    },
+    "note": "the server answer for each revoked request is still sent (the harness cannot recall it); the check is that the app shows no result from it and issues no further request"
+   },
+   "reason": "5 revocations during an in-flight RPC: answer discarded (no Connected shown), 0 further requests or connections"
+  },
+  {
+   "id": "ST-TOR-LAUNCH-CYCLES",
+   "wallMs": 92675,
+   "status": "PASS",
+   "evidence": {
+    "cycles": 10,
+    "launchMs": {
+     "n": 10,
+     "min": 4260,
+     "median": 4526.5,
+     "p95": 4785,
+     "max": 4785,
+     "first": 4570,
+     "last": 4423
+    },
+    "loadMs": {
+     "n": 10,
+     "min": 686,
+     "median": 789.5,
+     "p95": 1081,
+     "max": 1081,
+     "first": 868,
+     "last": 795
+    },
+    "quitMs": {
+     "n": 10,
+     "min": 1951,
+     "median": 2436,
+     "p95": 2754,
+     "max": 2754,
+     "first": 2578,
+     "last": 2754
+    },
+    "errors": [],
+    "leftoverProcessesTotal": 0,
+    "leftoverKindsTotal": {},
+    "appViolationsTotal": 0,
+    "prefPlan": {
+     "securityBeforeRestore": [
+      {
+       "name": "geo.provider.testing",
+       "value": true,
+       "default": null
+      }
+     ],
+     "restoredToDefault": {},
+     "clearedAfterStart": [
+      "geo.provider.testing"
+     ]
+    },
+    "prefVerdicts": [
+     "PASS",
+     "PASS",
+     "PASS",
+     "PASS",
+     "PASS",
+     "PASS",
+     "PASS",
+     "PASS",
+     "PASS",
+     "PASS"
+    ],
+    "browserInternalHosts": [
+     "securedrop.org:443"
+    ],
+    "perCycle": [
+     {
+      "i": 0,
+      "launchMs": 4570,
+      "prefs": {
+       "verdict": "PASS",
+       "counts": {
+        "equal-to-default": 16,
+        "automation": 55,
+        "bookkeeping": 38,
+        "tb-security-level": 3
+       },
+       "securityResidual": []
+      },
+      "loadMs": 868,
+      "navRendered": 9,
+      "procsWhileOpen": 12,
+      "quitMs": 2578,
+      "leftoverAfterQuit": 0,
+      "settleMs": 10,
+      "leftoverKinds": {},
+      "appViolations": 0,
+      "browserInternal": [
+       "securedrop.org:443"
+      ],
+      "wallMs": 8070
+     },
+     {
+      "i": 1,
+      "launchMs": 4771,
+      "prefs": {
+       "verdict": "PASS",
+       "counts": {
+        "equal-to-default": 16,
+        "automation": 55,
+        "bookkeeping": 38,
+        "tb-security-level": 3
+       },
+       "securityResidual": []
+      },
+      "loadMs": 916,
+      "navRendered": 9,
+      "procsWhileOpen": 12,
+      "quitMs": 2240,
+      "leftoverAfterQuit": 0,
+      "settleMs": 12,
+      "leftoverKinds": {},
+      "appViolations": 0,
+      "browserInternal": [
+       "securedrop.org:443"
+      ],
+      "wallMs": 7972
+     },
+     {
+      "i": 2,
+      "launchMs": 4692,
+      "prefs": {
+       "verdict": "PASS",
+       "counts": {
+        "equal-to-default": 16,
+        "automation": 55,
+        "bookkeeping": 38,
+        "tb-security-level": 3
+       },
+       "securityResidual": []
+      },
+      "loadMs": 910,
+      "navRendered": 9,
+      "procsWhileOpen": 12,
+      "quitMs": 2349,
+      "leftoverAfterQuit": 0,
+      "settleMs": 11,
+      "leftoverKinds": {},
+      "appViolations": 0,
+      "browserInternal": [
+       "securedrop.org:443"
+      ],
+      "wallMs": 8009
+     },
+     {
+      "i": 3,
+      "launchMs": 4358,
+      "prefs": {
+       "verdict": "PASS",
+       "counts": {
+        "equal-to-default": 16,
+        "automation": 55,
+        "bookkeeping": 38,
+        "tb-security-level": 3
+       },
+       "securityResidual": []
+      },
+      "loadMs": 1081,
+      "navRendered": 9,
+      "procsWhileOpen": 12,
+      "quitMs": 2474,
+      "leftoverAfterQuit": 0,
+      "settleMs": 13,
+      "leftoverKinds": {},
+      "appViolations": 0,
+      "browserInternal": [
+       "securedrop.org:443"
+      ],
+      "wallMs": 7946
+     },
+     {
+      "i": 4,
+      "launchMs": 4333,
+      "prefs": {
+       "verdict": "PASS",
+       "counts": {
+        "equal-to-default": 16,
+        "automation": 55,
+        "bookkeeping": 38,
+        "tb-security-level": 3
+       },
+       "securityResidual": []
+      },
+      "loadMs": 747,
+      "navRendered": 9,
+      "procsWhileOpen": 12,
+      "quitMs": 1951,
+      "leftoverAfterQuit": 0,
+      "settleMs": 10,
+      "leftoverKinds": {},
+      "appViolations": 0,
+      "browserInternal": [
+       "securedrop.org:443"
+      ],
+      "wallMs": 7064
+     },
+     {
+      "i": 5,
+      "launchMs": 4485,
+      "prefs": {
+       "verdict": "PASS",
+       "counts": {
+        "equal-to-default": 16,
+        "automation": 55,
+        "bookkeeping": 38,
+        "tb-security-level": 3
+       },
+       "securityResidual": []
+      },
+      "loadMs": 776,
+      "navRendered": 9,
+      "procsWhileOpen": 12,
+      "quitMs": 2709,
+      "leftoverAfterQuit": 0,
+      "settleMs": 13,
+      "leftoverKinds": {},
+      "appViolations": 0,
+      "browserInternal": [
+       "securedrop.org:443"
+      ],
+      "wallMs": 8000
+     },
+     {
+      "i": 6,
+      "launchMs": 4260,
+      "prefs": {
+       "verdict": "PASS",
+       "counts": {
+        "equal-to-default": 16,
+        "automation": 55,
+        "bookkeeping": 38,
+        "tb-security-level": 3
+       },
+       "securityResidual": []
+      },
+      "loadMs": 746,
+      "navRendered": 9,
+      "procsWhileOpen": 12,
+      "quitMs": 1986,
+      "leftoverAfterQuit": 0,
+      "settleMs": 12,
+      "leftoverKinds": {},
+      "appViolations": 0,
+      "browserInternal": [
+       "securedrop.org:443"
+      ],
+      "wallMs": 7035
+     },
+     {
+      "i": 7,
+      "launchMs": 4568,
+      "prefs": {
+       "verdict": "PASS",
+       "counts": {
+        "equal-to-default": 16,
+        "automation": 55,
+        "bookkeeping": 38,
+        "tb-security-level": 3
+       },
+       "securityResidual": []
+      },
+      "loadMs": 686,
+      "navRendered": 9,
+      "procsWhileOpen": 12,
+      "quitMs": 2703,
+      "leftoverAfterQuit": 0,
+      "settleMs": 9,
+      "leftoverKinds": {},
+      "appViolations": 0,
+      "browserInternal": [
+       "securedrop.org:443"
+      ],
+      "wallMs": 7991
+     },
+     {
+      "i": 8,
+      "launchMs": 4785,
+      "prefs": {
+       "verdict": "PASS",
+       "counts": {
+        "equal-to-default": 16,
+        "automation": 55,
+        "bookkeeping": 38,
+        "tb-security-level": 3
+       },
+       "securityResidual": []
+      },
+      "loadMs": 784,
+      "navRendered": 9,
+      "procsWhileOpen": 12,
+      "quitMs": 2398,
+      "leftoverAfterQuit": 0,
+      "settleMs": 16,
+      "leftoverKinds": {},
+      "appViolations": 0,
+      "browserInternal": [
+       "securedrop.org:443"
+      ],
+      "wallMs": 8011
+     },
+     {
+      "i": 9,
+      "launchMs": 4423,
+      "prefs": {
+       "verdict": "PASS",
+       "counts": {
+        "equal-to-default": 16,
+        "automation": 55,
+        "bookkeeping": 38,
+        "tb-security-level": 3
+       },
+       "securityResidual": []
+      },
+      "loadMs": 795,
+      "navRendered": 9,
+      "procsWhileOpen": 12,
+      "quitMs": 2754,
+      "leftoverAfterQuit": 0,
+      "settleMs": 11,
+      "leftoverKinds": {},
+      "appViolations": 0,
+      "browserInternal": [
+       "securedrop.org:443"
+      ],
+      "wallMs": 7998
+     }
+    ],
+    "note": "Tor Browser default security level, observer stands in for the Tor network; a Tor-network result is not claimed",
+    "browserProcessesLeftover": 0,
+    "orphanedGeckodriverProcesses": 0,
+    "harnessFinding": null
+   },
+   "reason": "10 Tor Browser launch/quit cycles: app rendered every time, pref-diff PASS (no security-class pref left non-default) every cycle, 0 leftover browser processes, 0 app-origin violations"
+  }
+ ],
+ "finishedAt": "2026-12-09T11:14:55.422Z",
+ "totalWallMs": 249059,
+ "observerTotals": {
+  "records": 365,
+  "decisions": {
+   "refused": 79,
+   "routed": 286
+  }
+ },
+ "notRun": []
+}

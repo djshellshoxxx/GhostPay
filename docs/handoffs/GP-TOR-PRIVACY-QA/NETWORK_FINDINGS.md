@@ -35,8 +35,8 @@ This is an AI-assisted review, not a professional audit or certification. Four O
 boundary, storage and recovery, and disclosures and evidence. Each finding then went to two or three independent skeptics,
 who were told to refute it. 25 findings were raised: 17 confirmed and 8 rejected. Severity is the skeptics' consensus. "Lean
 reachable" means the path runs in the shipped lean Pages artifact. That artifact has no deployment manifest, so Scan, Pay and
-Sweep stop before any network request. The app source matches main: all findings except QA-EVID-* are pinned to main `b40f2eca`
-(unchanged at `e0ddf759`). This lane edits none of these runtime files. Each row names a suggested owner and acceptance test.
+Sweep stop before any network request. All findings except QA-EVID-* are pinned to main `b40f2eca`. None of the cited runtime files changed up to main `1366f40c`, which
+this lane merged; the merge changed one runtime file elsewhere, `packages/ux-vault/src/reconciliation-portable.ts`. This lane edits none of these runtime files. Each row names a suggested owner and acceptance test.
 
 | ID | Sev | Lean reachable | Finding | Location | Route to | Acceptance test |
 |---|---|---|---|---|---|---|
@@ -71,3 +71,20 @@ Routing, posted 2026-12-09:
 - TB-QR-IMAGE and BSB-05 to #890: https://github.com/djshellshoxxx/GhostPay/pull/890#issuecomment-7547542250
 
 PRIV-DOC-01, PRIV-UI-03, BSB-01 and BSB-04 have no open owner PR. They go to the coordinators with the lane submission.
+
+## Compatibility findings from the native runs (Tor Browser 16.0.4, Firefox ESR, I2P)
+
+Final campaign at harness `363fe3fb`; see TEST_RESULTS.md. None of these is an off-origin request or a leak by the app.
+
+| ID | Severity | Finding | Suggested owner |
+|---|---|---|---|
+| TB-F1 | Low (compatibility) | **Image QR import fails in Tor Browser at Standard and Safer.** Canvas readback is randomized, so `getImageData` plus jsQR finds nothing. The app then says "No QR code was found in that image. Try a sharper image...", which is misleading: the image is fine. Firefox ESR decodes the same image. Do not ask users to weaken fingerprinting protection; detect randomized readback and say that the browser blocks image reading. | QR input (#890); routed |
+| TB-F2 | Info | At Safest JavaScript is off, so the app cannot run and only the static fallback shows. That is expected, and the result is NOT APPLICABLE, not a pass. | none (document in user help) |
+| TB-F3 | Info | Payments are disabled on an http `.onion` origin, because the approved-origin check accepts https only. The lean artifact also has no manifest. | Owner decision, if onion payments are ever wanted |
+| TB-F4 | Info | `navigator.mediaDevices` is undefined, so there is no camera scan. Paste and file import work. | none |
+| TB-F5 | Info | No offline shell: a fresh load fails offline, but recovery works in an already-loaded tab. This is by design, with no service worker. | none |
+| TB-F6 | Info | RPC settings accept https only. An http `.onion` RPC endpoint is refused without a request, so onion RPC endpoints need https. | Owner decision |
+| TB-F7 | Info | QR density: the invoice QR has 125 modules drawn at 352 px, about 2.8 px per module. It decodes only after enlarging. It may be hard to scan from a phone screen; not tested on devices. | Invoice/QR UI owner |
+| ST-OBS-1 | Info | After the browser cancels a keystore download, the status still reads "Encrypted keystore downloaded". The app does also say the backup is unverified until checked. | Backup UI owner |
+| I2P-F1 | Low (compatibility) | On an http `*.b32.i2p` origin (non-secure context), backup, restore, the vault and Web Locks wallet flows are unavailable. The app says so truthfully. Its remedy, "open the app from its https:// address", cannot be followed on an eepsite. | Owner wording decision |
+| FFX-DNS-01 | Browser-level | **Firefox can send a system DNS lookup for a `.b32.i2p` name despite an HTTP proxy.** It requests the HTTPS (type 65) record before resolving the proxy, linked to HTTPS-First. The app cannot prevent it. User-side mitigation: `network.dns.native_https_query=false` (DoH off), or `network.dns.disabled=true` in a profile where all traffic is proxied. Tor Browser 16.0.4 is not affected. See I2P_ASSESSMENT.md. | Not GhostPay. Owner may document the browser settings; reporting upstream to Mozilla is the owner's call. |

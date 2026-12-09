@@ -1,0 +1,2 @@
+ff-app-stock: sessions=10 err=0 len_s=115-116 navs=140 | sessions_with_b32_DNS_packet=5 packets=5 {'HTTPS': 5} | sessions_with_resolver_request=5 requests_type65=7 typeA=0 issued_before_proxy_resolution=7 byNavIndex={0: 3, 2: 2, 5: 1, 9: 1} msAfterNav(min/max)=8/75
+ff-min-stock: sessions=10 err=0 len_s=115-115 navs=140 | sessions_with_b32_DNS_packet=7 packets=7 {'HTTPS': 7} | sessions_with_resolver_request=7 requests_type65=9 typeA=0 issued_before_proxy_resolution=9 byNavIndex={0: 2, 1: 3, 3: 1, 6: 1, 12: 2} msAfterNav(min/max)=6/44
