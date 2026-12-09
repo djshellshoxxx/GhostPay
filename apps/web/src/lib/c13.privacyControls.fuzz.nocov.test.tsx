@@ -348,11 +348,16 @@ describe('C13 110k nocov fuzz campaigns', () => {
     const idA = {};
     const idB = {};
 
+    const initialProps: { id: object | undefined; clear: (() => void) | null; scope: RetentionScope } = {
+      id: undefined,
+      clear: () => {},
+      scope: 'invoice',
+    };
     const { rerender, unmount } = renderHook(
       (props: { id: object | undefined; clear: (() => void) | null; scope: RetentionScope }) => {
         usePresentationRetention(props.id, props.clear as unknown as () => void, props.scope);
       },
-      { initialProps: { id: undefined as object | undefined, clear: () => {}, scope: 'invoice' as RetentionScope } },
+      { initialProps },
     );
 
     try {
