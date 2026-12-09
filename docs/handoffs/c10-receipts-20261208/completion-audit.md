@@ -100,7 +100,7 @@ occurred. Imported history and backups do not become current chain evidence mere
 | --- | --- |
 | Regression-first repairs and production-consumer tests | Passed on the recorded source |
 | Seeded fuzz and deterministic stress | Passed on the recorded source |
-| Complete affected-package coverage/typecheck/lint/build | Unsigned passed; full schema run pending at this checkpoint |
+| Complete affected-package coverage/typecheck/lint/build | Passed on the recorded source; original thresholds unchanged |
 | Full and lean application builds | Passed |
 | Chromium/Firefox/WebKit full and lean native QA | Incomplete: Chromium unavailable; WebKit CSP failure under investigation |
 | Independent whole-feature review | Unverified: no completed independent verdict |
