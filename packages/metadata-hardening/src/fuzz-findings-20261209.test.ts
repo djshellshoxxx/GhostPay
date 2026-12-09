@@ -243,6 +243,40 @@ describe('SCAN-2: dedupeLogs and pruneSeen call the intrinsic Set and Map method
     expect(thrown).toBeUndefined();
     expect(results).toEqual([['a', 'b'], ['a', 'b'], 1]);
   });
+  it('pruneSeen drives the Map iterator captured at module load: a later patch of its next (or of the array iterator) changes nothing', () => {
+    // Second review 2026-12-09: `for (const [k, b] of entries)` called the shared %MapIteratorPrototype%.next and, for the
+    // destructuring and the drop loop, %ArrayIteratorPrototype%.next; a patch of either made pruneSeen return 0 and keep a stale key.
+    const mapIterator = Object.getPrototypeOf(new Map<string, bigint>().entries()) as { next: unknown };
+    const arrayIterator = Object.getPrototypeOf([][Symbol.iterator]()) as { next: unknown };
+    const mapNext = mapIterator.next;
+    const arrayNext = arrayIterator.next;
+    const seen = new Map<string, bigint>([['a', 10n], ['b', 3n], ['c', 5n]]);
+    let removed: unknown;
+    let thrown: unknown;
+    try {
+      mapIterator.next = () => ({ done: true, value: undefined });
+      arrayIterator.next = () => ({ done: true, value: undefined });
+      removed = pruneSeen(seen, 5n);
+    } catch (e) {
+      thrown = e;
+    } finally {
+      mapIterator.next = mapNext;
+      arrayIterator.next = arrayNext;
+    }
+    expect(thrown).toBeUndefined();
+    expect(removed).toBe(2);
+    expect([...seen.keys()]).toEqual(['b']);
+    // A throwing patch must not surface either.
+    mapIterator.next = () => {
+      throw new Error('patched');
+    };
+    try {
+      expect(pruneSeen(seen, 0)).toBe(1);
+    } finally {
+      mapIterator.next = mapNext;
+    }
+    expect(seen.size).toBe(0);
+  });
   it('real and cross-realm Set and Map keep deduping (first sight wins)', () => {
     const foreignSet = vm.runInNewContext('new Set()') as Set<string>;
     const foreignMap = vm.runInNewContext('new Map()') as Map<string, bigint>;

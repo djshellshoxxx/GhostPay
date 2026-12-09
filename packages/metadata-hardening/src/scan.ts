@@ -467,22 +467,30 @@ export function pruneSeen(seen: Map<string, bigint>, fromBlock: number | bigint)
   requireInput(isBlockNumber(fromBlock), 'fromBlock out of range');
   const from = BigInt(fromBlock);
   const drop: string[] = [];
-  // The intrinsic `entries`, not `seen[Symbol.iterator]`: an own iterator on the Map cannot change what is read.
-  for (const [key, block] of Reflect.apply(MAP_ENTRIES, seen, []) as IterableIterator<[string, unknown]>) {
+  // The intrinsic `entries` and the intrinsic iterator `next` (not `seen[Symbol.iterator]`, `for...of` or destructuring,
+  // which read the shared, patchable iterator prototypes): an own iterator on the Map or a later patch of an iterator
+  // prototype cannot change what is read. Each entry is a fresh two-element array, read by index.
+  const entries = Reflect.apply(MAP_ENTRIES, seen, []) as object;
+  for (;;) {
+    const step = Reflect.apply(MAP_ITERATOR_NEXT, entries, []) as { readonly done?: boolean; readonly value: readonly [string, unknown] };
+    if (step.done === true) break;
+    const block = step.value[1];
     requireInput(typeof block === 'bigint' && block >= 0n, 'seen holds a bad block number');
-    if (block >= from) drop.push(key);
+    if (block >= from) drop.push(step.value[0]);
   }
-  for (const key of drop) Reflect.apply(MAP_DELETE, seen, [key]);
+  for (let i = 0; i < drop.length; i++) Reflect.apply(MAP_DELETE, seen, [drop[i]]);
   return drop.length;
 }
 
 const MAX_LOGS = 1_000_000;
 
 /*
- * The intrinsic `Set`/`Map` methods, captured at module load and applied with `Reflect.apply`: they read the internal
- * slot, so a `Set`/`Map` from another realm works, and an own or subclass override of `has`/`add`/`set`/`delete`/
- * `entries`, or a later patch of the prototype, is never called. `seen` belongs to the caller, so this only keeps what
- * is checked and what is stored the same thing.
+ * The intrinsic `Set`/`Map` methods and the Map iterator's `next`, captured at module load and applied with
+ * `Reflect.apply`: they read the internal slot, so a `Set`/`Map` from another realm works, and an own or subclass override
+ * of `has`/`add`/`set`/`delete`/`entries`, or a later patch of the `Set`/`Map` prototype or of %MapIteratorPrototype%.next,
+ * is never called. Not guarded: `Array`, `Object` and the other built-ins that the code around these calls uses, so a
+ * patch of those is outside this claim. `seen` belongs to the caller, so this only keeps what is checked and what is
+ * stored the same thing.
  */
 /* eslint-disable @typescript-eslint/unbound-method -- each one is applied to the checked Set or Map with Reflect.apply */
 const SET_HAS = Set.prototype.has;
@@ -491,6 +499,7 @@ const MAP_HAS = Map.prototype.has;
 const MAP_SET = Map.prototype.set;
 const MAP_DELETE = Map.prototype.delete;
 const MAP_ENTRIES = Map.prototype.entries;
+const MAP_ITERATOR_NEXT = (Object.getPrototypeOf(new Map<string, bigint>().entries()) as { next: () => unknown }).next;
 /* eslint-enable @typescript-eslint/unbound-method */
 
 /**
