@@ -296,7 +296,7 @@ test('a text payload under an image, font or unknown file name is scanned; real 
     withSite({ [rel]: 'GhostPOS terminal' }, (dir) => {
       const { problems, files } = scanSiteContent(dir);
       assert.equal(files, 4, rel);
-      assert.match(problems.join('\n'), new RegExp(`${rel.replace(/[.]/g, '\\.')}: F09 GhostPOS name`), rel);
+      assert.match(problems.join('\n'), new RegExp(`${rel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}: F09 GhostPOS name`), rel);
     });
   }
   // A genuine PNG header, a woff2 header and bytes that are not UTF-8 are binary: not scanned, not counted, no problem.
