@@ -1,0 +1,3 @@
+{"t":"2026-12-09T02:19:14.640Z","run":"campaign-S1-S5","event":"run-start","seed":20261209,"argv":["--run","campaign-S1-S5","--seed","20261209","--stages","S1,S2,S3,S4,S5","--s1-cycles","5","--s1-batch","25","--s1-ramp","100","--s2","90","--s2b","30","--s3","90","--s4","60"],"node":"v22.23.5","caps":{"receipts":500,"records":2000,"invoices":500,"vaultBytes":8000000},"gc":true}
+{"t":"2026-12-09T02:19:14.640Z","run":"campaign-S1-S5","event":"stage-start","stage":"S1"}
+{"t":"2026-12-09T02:20:08.228Z","run":"campaign-S1-S5","event":"progress","stage":"S1","cycle":0,"storedBytesBefore":3883695,"storedBytesAfter":3883695,"exportChars":3883695,"receipts":500,"records":2000}

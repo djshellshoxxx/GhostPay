@@ -2,6 +2,7 @@
 import { appendFileSync, mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { createCipheriv, hkdfSync, randomBytes } from 'node:crypto';
 import { createReconciliationApi } from '../../../packages/ux-vault/dist/portable.js';
 import { signReceipt } from '../../../packages/invoice-schema/dist/index.js';
 
@@ -174,4 +175,14 @@ export class Model {
     for (const k of present) if (owner(k) && !this.poss.has(k) && this.nonModel?.(k) !== true) v.push({ kind: 'unknown-key-present', key: k });
     return v;
   }
+}
+
+/** Seals a v3 vault document directly (synthetic key), to reach cap-sized states without O(n^2) organic ramp-up. */
+export function sealDocument(doc, scope, keyFill = KEY_FILL) {
+  const header = { format: 'ghostpay-reconciliation', version: 1, sellerKeyId: scope.sellerKeyId, chainId: scope.chainId, salt: randomBytes(32).toString('hex'), iv: randomBytes(12).toString('hex') };
+  const key = hkdfSync('sha256', Buffer.alloc(32, keyFill), Buffer.from(header.salt, 'hex'), `GhostPay/reconciliation/v1/aes-gcm|${scope.sellerKeyId}:${scope.chainId}`, 32);
+  const cipher = createCipheriv('aes-256-gcm', Buffer.from(key), Buffer.from(header.iv, 'hex'));
+  cipher.setAAD(Buffer.from(JSON.stringify(header)));
+  const enc = Buffer.concat([cipher.update(JSON.stringify(doc)), cipher.final(), cipher.getAuthTag()]);
+  return JSON.stringify({ ...header, ciphertext: enc.toString('hex') });
 }

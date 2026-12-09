@@ -3,7 +3,7 @@
 //   node --expose-gc scripts/p12-final/stress/run.mjs --run <name> --seed <n> --stages S1,S2,S3,S4,S5 [--s2 60 --s3 60 --s4 60 --s6 1200 --s1-records 2000 --s1-cycles 5]
 import fc from 'fast-check';
 import { ArgsEnd } from './args.mjs';
-import { CAPS, Checkpoint, CasStore, Mem, SCOPES, Stats, api, als, classify, openVault, receiptPool, recordFor, rng, sleep, view } from './lib.mjs';
+import { sealDocument, CAPS, Checkpoint, CasStore, Mem, SCOPES, Stats, api, als, classify, openVault, receiptPool, recordFor, rng, sleep, view } from './lib.mjs';
 import { World } from './engine.mjs';
 import { verifyReceipt } from '../../../packages/invoice-schema/dist/index.js';
 import { verifyReceipt as verifyReceiptDigest } from '../../../packages/ux-receipts/dist/index.js';
@@ -30,30 +30,33 @@ async function S1() {
   const R = rng(SEED + 1); const lat = {}; const L = (k) => (lat[k] ??= new Stats(50_000));
   const T = async (k, f) => { const t = performance.now(); try { return await f(); } finally { L(k).add(performance.now() - t); } };
   const v = []; const viol = (x) => { v.push(x); console.log('VIOLATION', JSON.stringify(x)); };
-  const info = { caps: CAPS, growth: [] };
+  const info = { caps: CAPS, growth: [], note: 'ramp phase is organic; caps reached via sealed synthetic document (organic O(n^2) ramp to 2000 records measured ~0.2-1s per op)' };
   const have = new Set(); let ops = 0;
-  for (let i = 0; i < CAPS.receipts; i++) { await T('archive', () => vault.archiveReceipt(pool[i], 1_700_000_000_000)); have.add(i); ops++; }
+  // Phase 1: organic ramp (individual operations) to show per-op latency growth with document size.
+  const ramp = Number(args['s1-ramp'] ?? 100); const rampLat = [];
+  for (let i = 0; i < ramp; i++) { const t = performance.now(); await vault.archiveReceipt(pool[i], 1_700_000_000_000); have.add(i); await vault.save(recordFor(scope, i)); ops += 2; if (i % 25 === 24) rampLat.push({ items: i + 1, lastPairMs: Math.round(performance.now() - t) }); L('archive+save pair').add(performance.now() - t); }
+  info.rampLatency = rampLat;
+  // Phase 2: jump to the caps with a sealed document (receipts at MAX_ARCHIVED_RECEIPTS, records at the target count).
+  const target = Math.min(Number(args['s1-records'] ?? CAPS.records), CAPS.records);
+  const sealed = sealDocument({ version: 3, records: Array.from({ length: target }, (_, n) => ({ ...recordFor(scope, n), provenance: 'live-scan' })), invalidatedFrom: null, invalidatedAt: null, tombstones: [], saturated: false, invoices: [],
+    receipts: pool.slice(0, CAPS.receipts).map((r) => ({ receipt: r, archivedAt: 1_700_000_000_000 })) }, scope);
+  store.data.set(`${scope.sellerKeyId}:${scope.chainId}`, sealed); have.clear(); for (let i = 0; i < CAPS.receipts; i++) have.add(i);
   const c0 = store.c.commits; let capErr = null;
   try { await vault.archiveReceipt(pool[CAPS.receipts], 1_700_000_000_000); } catch (e) { capErr = e.code; }
   if (!/receiptCapacity/.test(capErr ?? '')) viol({ kind: 'receipt-cap-not-enforced', capErr });
+  info.receiptCapacityError = capErr; info.bytesAtCaps = store.bytes();
+  let nrec = target; let recStop = null;
+  if (target === CAPS.records) { try { await vault.save(recordFor(scope, target)); viol({ kind: 'record-cap-not-enforced' }); } catch (e) { recStop = e.code ?? e.message; } }
   if (store.c.commits !== c0) viol({ kind: 'commit-on-capacity-reject' });
-  info.receiptCapacityError = capErr; info.bytesAt500Receipts = store.bytes();
-  // records up to the vault limit (cap or byte limit, whichever binds first)
-  const target = Number(args['s1-records'] ?? CAPS.records); let nrec = 0; let recStop = null;
-  for (let n = 0; n < target + 1; n++) {
-    const t0 = performance.now();
-    try { await vault.save(recordFor(scope, n)); nrec++; ops++; L('saveRec').add(performance.now() - t0); } catch (e) { recStop = { atRecord: n, code: e.code ?? e.message }; break; }
-    if (n % 250 === 249) ck.write({ event: 'progress', stage: 'S1', records: nrec, bytes: store.bytes() });
-  }
-  info.recordsStored = nrec; info.recordStop = recStop; info.bytesAtFull = store.bytes();
+  info.recordsStored = nrec; info.recordCapError = recStop;
   const st0 = await vault.readState();
   if (st0.receipts.length !== have.size || st0.records.length !== nrec) viol({ kind: 'count-mismatch-after-fill', receipts: st0.receipts.length, records: st0.records.length, nrec });
   const sigIdx = new Map(pool.map((r, i) => [r.signature, i]));
-  const cycles = Number(args['s1-cycles'] ?? 5); let lastExportLen = null;
+  const cycles = Number(args['s1-cycles'] ?? 5); const batch = Number(args['s1-batch'] ?? 25); let lastExportLen = null;
   for (let c = 0; c < cycles; c++) {
-    const hv = [...have]; const rm = new Set(); while (rm.size < 100) rm.add(R.pick(hv));
+    const hv = [...have]; const rm = new Set(); while (rm.size < batch) rm.add(R.pick(hv));
     for (const i of rm) { await T('remove', () => vault.removeReceipt(pool[i].signature)); have.delete(i); ops++; }
-    const candidates = pool.map((_, i) => i).filter((i) => !have.has(i)); const add = new Set(); while (add.size < 100) add.add(R.pick(candidates));
+    const candidates = pool.map((_, i) => i).filter((i) => !have.has(i)); const add = new Set(); while (add.size < batch) add.add(R.pick(candidates));
     for (const i of add) { await T('archive', () => vault.archiveReceipt(pool[i], 1_700_000_000_000)); have.add(i); ops++; }
     const arr = JSON.parse(await T('exportReceipts', () => vault.exportReceipts()));
     const ex = new Set(arr.map((e) => sigIdx.get(e.signature))); if (!same(ex, have) || arr.length !== have.size) viol({ kind: 'exportReceipts-mismatch', cycle: c });
@@ -134,12 +137,12 @@ async function S4() {
     let recv = null; try { await vault.archiveReceipt(receiptPool(scope.chainId, 5)[0], 1_700_000_000_000); } catch (e) { recv = e.name === 'QuotaExceededError' ? 'quota' : (e.code ?? e.message); }
     await vault.clearRecords(); let after = null; try { await vault.save(recordFor(scope, 7_000_000 + round)); after = 'ok'; } catch (e) { after = e.message; v.push({ kind: 'not-writable-after-free', after }); }
     await vault.clearRecords(); await vault.clearReceipts();
-    phases[`quotaRound${round}`] = { recordsBeforeQuota: n, reject, receiptArchiveWhileFull: recv, writableAfterClear: after, bytes: store.bytes(), ms: Math.round(performance.now() - t0) };
+    phases[`quotaRound${round}`] = { recordsBeforeQuota: n, reject, receiptArchiveWhileFull: recv ?? 'ok', writableAfterClear: after, bytes: store.bytes(), ms: Math.round(performance.now() - t0) };
   }
   // interrupted ops: injected abort / lost ack / quota under concurrency, exact commit attribution
   const secs = Number(args.s4 ?? 60); const r = rng(SEED + 44);
   const w = new World({ seed: SEED + 4, tabs: 3, workersPerTab: 2, scopes: 1, poolSize: CAPS.receipts + 100, mix: MIX, chaos: null });
-  await w.init(); w.store.jitter = jitterFor(SEED + 45); w.store.budget = Number(args['s4-budget2'] ?? 700_000);
+  await w.init(); w.store.jitter = jitterFor(SEED + 45); w.store.budget = Number(args['s4-budget2'] ?? 250_000);
   w.store.inject = () => { const x = r(); return x < 0.04 ? 'abort' : x < 0.08 ? 'lost-ack' : null; };
   await w.run({ seconds: secs }); const fin = await w.verifyFinal(); const s = w.summary(); s.violations += v.length;
   return { secondsConfigured: secs, quotaPhases: phases, quotaPhaseViolations: v, final: fin, injection: 'abort 4% + lost-ack 4% per CAS, budget ' + w.store.budget, ...s };

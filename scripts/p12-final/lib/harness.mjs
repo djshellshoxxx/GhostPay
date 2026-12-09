@@ -22,6 +22,7 @@ export function parseArgs(argv, defaults) {
     else if (a === '--verbose') out.verbose = true;
     else if (a === '--selftest') out.selftest = val();
     else if (a === '--no-write') out.noWrite = true;
+    else if (defaults.extraArgs?.includes(a)) { out.extra = out.extra ?? {}; out.extra[a] = Number(val()); }
     else throw new Error(`unknown argument ${a}`);
   }
   if (!Number.isSafeInteger(out.seed) || !Number.isSafeInteger(out.runs) || out.runs < 1) throw new Error('--seed and --runs must be integers (runs >= 1)');
@@ -38,6 +39,7 @@ export function makeContext(args, campaign) {
     seed: args.seed,
     runs: args.runs,
     selftest: args.selftest,
+    extra: args.extra ?? {},
     started,
     deadline: started + args.maxMs,
     cases: 0,

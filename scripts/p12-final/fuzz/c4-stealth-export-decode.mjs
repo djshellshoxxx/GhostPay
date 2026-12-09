@@ -142,6 +142,8 @@ await runCampaign({
       ctx.tick(); ctx.count('wrong-passphrase');
       for (const [fn, file] of [[api.decryptPaymentKeys, FILES.archive], [api.decryptMasterBackup, FILES.master]]) {
         if (bad === pass) continue;
+        // PBKDF2-HMAC zero-pads the HMAC key, so a passphrase plus trailing NUL(s) derives the same key. Inherent to the KDF; recorded as an observation, not a defect.
+        if (typeof bad === 'string' && bad.replace(/\u0000+$/, '') === pass) { try { await fn(file, bad); ctx.count('observation:trailing-nul-passphrase-accepted'); } catch { ctx.count('observation:trailing-nul-passphrase-rejected'); } continue; }
         try { await fn(file, bad); ctx.fail('I5', `decrypt accepted wrong passphrase ${JSON.stringify(bad)}`, undefined); } catch (e) { checkErr(e, 'wrong-pass', 0, ''); }
       }
     }

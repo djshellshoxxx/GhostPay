@@ -1,2 +1,0 @@
-{"t":"2026-12-09T02:15:24.578Z","run":"smoke3","event":"run-start","seed":20261209,"argv":["--run","smoke3","--stages","S1,S2,S3,S4","--s1-records","300","--s1-cycles","2","--s2","8","--s2b","5","--s3","8","--s4","8"],"node":"v22.23.5","caps":{"receipts":500,"records":2000,"invoices":500,"vaultBytes":8000000},"gc":true}
-{"t":"2026-12-09T02:15:24.578Z","run":"smoke3","event":"stage-start","stage":"S1"}
