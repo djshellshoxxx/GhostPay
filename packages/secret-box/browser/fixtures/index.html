@@ -1,0 +1,14 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>SecretBox native browser qualification fixture</title>
+<body>
+<script type="module">
+  import * as SB from '/dist/index.js';
+  import * as H from '/harness.mjs';
+  import { SCENARIOS } from '/scenarios.mjs';
+  window.__unhandled = [];
+  window.addEventListener('unhandledrejection', (e) => window.__unhandled.push(String(e.reason && (e.reason.code || e.reason.name))));
+  window.__run = (name, params) => SCENARIOS[name]({ SB, H, params });
+  window.__names = Object.keys(SCENARIOS);
+  window.__ready = true;
+</script>
