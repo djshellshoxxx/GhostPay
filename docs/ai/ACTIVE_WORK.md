@@ -7,7 +7,8 @@ Isolated branch `qual/p13-sdk-boundaries-20261208`, parent PR #888 head
 Own new `packages/confidential-amounts/qualification/sdk-boundaries/**`, narrow rejection cleanup in
 `qualification/tfhe-provenance.mjs` with additive regression tests, and
 `docs/handoffs/P13_SDK_BOUNDARIES_20261208.md` plus its evidence directory; this additive claim.
-Root may add a package-script entry for the new standalone qualification after inspection.
+The package test script builds the adapter and runs the new boundary harness unit tests.
+The standalone qualification is invoked directly and returns nonzero for unresolved boundaries.
 Acceptance: distinguish raw serialized TFHE proofs from relayer-attested inputProof bytes; reproduce
 padded raw-proof acceptance with pinned local WASM and the actual SDK parser; check exact result
 shape/handle binding at GhostPay's SDK boundary using explicit synthetic SDK responses; retain
