@@ -1,0 +1,14 @@
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+ RUN  v5.0.5 /workspace/scratch/0d3243ee1417/GhostPay-c10/packages/invoice-schema
+
+stdout | src/receipts.c10-stress.test.ts > C10: completes 2,500 signed import/bind/verify/export cycles with 10,000 verification operations
+C10_SIGNED_STRESS {"cycles":2500,"verificationOperations":10000,"fixtureSignatures":8,"fixtureExports":8,"elapsedMs":29263,"heapStart":18394784,"heapEnd":27038328,"peakHeap":33458832,"rssStart":73785344,"rssEnd":95330304,"peakRss":95330304,"fetchCalls":0}
+
+·
+
+ Test Files  1 passed (1)
+      Tests  1 passed (1)
+   Start at  17:06:45
+   Duration  29.76s (tests 100%)
+
