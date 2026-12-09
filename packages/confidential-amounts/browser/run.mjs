@@ -12,6 +12,18 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from '@playwright/test';
 import { build } from 'vite';
 
+/** Stress size: P13_BROWSER_STRESS, when set, must be a positive decimal integer; anything else is refused before any work. */
+function stressSize(raw) {
+  if (raw === undefined) return 300;
+  const n = /^[1-9][0-9]*$/.test(raw) ? Number(raw) : Number.NaN;
+  if (!Number.isSafeInteger(n)) {
+    console.error(`P13 browser qualification: P13_BROWSER_STRESS must be a positive decimal integer, got ${JSON.stringify(raw)}`);
+    process.exit(2);
+  }
+  return n;
+}
+const STRESS_N = stressSize(process.env.P13_BROWSER_STRESS);
+
 const here = dirname(fileURLToPath(import.meta.url));
 const out = mkdtempSync(join(tmpdir(), 'p13-browser-'));
 const CSP = "default-src 'self'; script-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'";
@@ -80,7 +92,11 @@ try {
   assert.equal(r.submittedState, 'unknown', 'interrupted submission must become unknown, never resent');
   assert.equal(r.submittedReason, 'reloaded');
   assert.equal(r.grossMatches, true);
-  assert.equal(r.storedValues, 2);
+  // Two records, one settlement claim for the submitted record's hash and the sealed claim salt; nothing else.
+  assert.deepEqual(r.storedKeys, { records: 2, claims: 1, salts: 1, other: 0 });
+  assert.equal(r.storedValues, 4);
+  assert.deepEqual(r.keyStore, ['record-key'], 'the key store holds the record key only');
+  assert.equal(r.txLeak, false, 'the paid transaction hash must not appear in storage keys or values');
   assert.deepEqual(r.leaks, [], 'IndexedDB must hold ciphertext only');
   assert.deepEqual(r.backupLeaks, [], 'backup must hold ciphertext only');
   assert.equal(r.wrongKey, 'P13_RECORD_AUTH');
@@ -113,7 +129,6 @@ try {
     assert.deepEqual(seenB, seenA, 'both tabs must agree on the stored record');
   }
   // Phase 4: browser stress (IndexedDB + WebCrypto at volume).
-  const STRESS_N = Number(process.env.P13_BROWSER_STRESS ?? 300);
   const stress = await page.evaluate((n) => globalThis.p13.stress(n), STRESS_N);
   console.log(JSON.stringify({ race: { ...race, loserCodes: [...race.loserCodes] }, stress }, null, 2));
   assert.equal(race.bothOk, 0, 'two tabs must never both commit the same revision');

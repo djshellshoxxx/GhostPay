@@ -270,3 +270,150 @@ Spec: `docs/future/modules/P13-confidential-amounts/SPEC.md`; record: `.../IMPLE
   and incomplete-run stale report cleanup gaps, all resolved with Red-Green tests (`83/83` Node qualification tests). All 2026-12-08 runs
   used disposable keys and 64-bit local CRS only; Tor Browser remains unqualified, 2-hour uninterrupted soak remains `partial`, and P13
   settlement stays disabled (`P13_SETTLEMENT_DISABLED`).
+- **Port onto main, 2026-12-09.** Items P13-33 to P13-49 re-apply the fixes of the earlier phase C-F branch (ref
+  `backup/p13-phaseF-20261203`, last commit `5cba3062`; that branch's numbers P13-15 to P13-33 are different items from
+  main's P13-15 to P13-31 and are not used here) on top of main's verified-key, fence and relayer-pin design. P13-32 is
+  taken by open PR #888, so re-check the numbers against main before merging. Each ported property has a test that failed
+  on the pre-port tree. P13 stays dormant: nothing here is exported from `src/index.ts`, no gate, pin value or threshold
+  was changed except as stated in P13-38.
+- **P13-33 CT-1 evidence structure is checked in `ZamaBackend` on every port.** The shared checks in
+  `src/backends/zama-artifacts.ts` (`assertSdkHandle` with kinds `input`, `computed` and `any`, `assertInputEvidence`,
+  `assertDecryptionProof`, `assertUint64`) run in `encryptAmount`, `userDecrypt` and `finalizeUnwrap`, and the
+  qualification port uses the same ones. Encrypt evidence: an euint64 handle (version 0, input index 0) of the session
+  chain; an input proof with exactly one handle equal to the returned handle, 1..32 coprocessor signatures with `v` in
+  {27, 28}, `0 < r < n`, `0 < s <= n/2` and no duplicates, total length `35 + 65 * signers`, `extraData` exactly `0x00`.
+  KMS public-decryption proof: 1..32 signatures with the same rules and `extraData` empty (v0) or `0x01` followed by a
+  non-zero context id (v1); v2 is refused. Decrypted values must be in the uint64 range. A bad SDK response is
+  `RESPONSE_INVALID`. A caller-supplied handle for another chain or type is `INVALID_INPUT`, before any session opens, so
+  the stealth key is not unsealed for it; an unwrap request id must be a computed handle (index `0xff`). These checks are
+  structural only: signatures are not verified against the signer sets, which stays on-chain, and a proof that passes can
+  still revert. If live Sepolia uses more than 32 signers or a v2 KMS `extraData` (neither observed), every pay and
+  finalize fails closed. The qualification adapter's caller-handle errors are now `INVALID_INPUT` (before, a handle for the
+  wrong chain reached the guarded port). Known-answer vectors: `src/backends/fixtures/ct1-kat.json`, generated from the
+  pinned `@fhevm/sdk` 0.13.2 with public test-mnemonic keys; tests in `src/backends/zama-evidence.test.ts`.
+- **P13-34 Cleartext-runtime proof refused.** The SDK's cleartext runtime (chain 31337) writes the plaintext amount into
+  the input proof's `extraData`. The input-proof rule above requires `extraData` to be exactly `0x00`, so
+  `encryptAmount` refuses that evidence with `RESPONSE_INVALID` and it cannot reach `payConfidential` calldata. The
+  cleartext runtime still works for operations that need no proof.
+- **P13-35 Proof bytes in calldata.** `calldata.ts` `assertProofBytes` refuses any proof argument that is not a string, is
+  empty, not whole-byte `0x` hex or longer than `MAX_PROOF_BYTES` (64 KiB), with `INVALID_INPUT`, in
+  `encodePayConfidential` and `encodeFinalizeUnwrap`, whatever backend produced the proof.
+- **P13-36 Encrypt fails closed without a verified key; key metadata is bound to chain and relayer.** In
+  `createZamaSdkPort`, an encrypting session on a chain other than 31337, with a non-cleartext runtime, and without a
+  `loadVerifiedFheKey` result in `ZamaRelayerPins` refuses `encrypt` with `ARTIFACT_UNPINNED`; before, the SDK fetched
+  whatever key the relayer named. A verified key whose metadata names another chain or relayer than the manifest is
+  `ARTIFACT_MISMATCH` at open. The qualification composition refuses a key pin whose `relayerUrl` differs from the
+  manifest's with `ARTIFACT_MISMATCH` before anything is downloaded. Pinned key bytes are copied into plain fresh
+  `Uint8Array`s at open (a non-byte value is `INVALID_INPUT`).
+- **P13-37 SDK chain preset is compared with the manifest at open.** `assertPresetMatchesManifest` compares, case
+  insensitively, the preset's chain id, gateway chain id, ACL, KMS verifier, input verifier, wrappers registry, both gateway
+  verifying contracts and, on 31337 only, the executor, with the manifest snapshot taken at open. A difference is
+  `MANIFEST_MISMATCH` before any signer is created. Before, the preset was spread into the SDK config unchecked and only a
+  static test compared it with the shipped manifest.
+- **P13-38 Gateway block in the manifest; pinned manifest digest changed.** `CtChainManifest` gains
+  `gateway: { decryption, inputVerification }`, filled in `manifest/confidential.testnet.json` from the
+  `@zama-fhe/sdk` 3.7.1 presets (Sepolia `0x5D8BD78e2ea6bbE41f26dFe9fdaEAa349e077478` and
+  `0x483b9dE06E4E4C7D35CCf5837A1668487406D955`; 31337 `0x5ffdaAB0373E62E2ea2944776209aEf29E631A64` and
+  `0x812b06e1CDCE800494b79fFE4f925A504a9A9810`), with a provenance line. Because the manifest bytes changed, the pin
+  `PINNED_MANIFEST_DIGESTS['ct1-zama']` in `src/future/p13/asset.ts` changed from
+  `sha256:be131b2fcdfd0b0ad3edd5dea760ba9ca9326f7ae18e21b13f25af0eebd32c9e` to
+  `sha256:570c59a0f5ddf7f1911ba603bb826620e860abd992cae5782fcbec7a66da2251`. The new value was computed from the new
+  manifest by the porting worker, not reviewed against an external source; the owner should confirm it. No pinned code hash
+  or key pin value was added (`codeHashes` stay `null`, `CT1_FHE_KEY_PINS` stays unpinned).
+- **P13-39 Key read-back before the first encrypt (residual).** The SDK key cache ignores a supplied key when an entry
+  for the relayer already exists, so the verified key says nothing about the key in use. On the first encrypt of a session
+  the port reads `relayer.fetchFheEncryptionKeyBytes()` and compares the public key and CRS byte for byte with the verified
+  key: a failed read is `BACKEND_UNAVAILABLE`, an unexpected shape `BACKEND_UNAVAILABLE`, a difference `ARTIFACT_MISMATCH`.
+  A failed check is not remembered, so the next encrypt checks again. Residual: the check covers only the first encrypt
+  of a session and relies on the SDK's process-global cache (P13-19), so a cache entry that changes later is not seen.
+  The read-back compares the pinned bytes with what the SDK serializes from its in-memory key; if a future SDK
+  serializes a deserialized key differently, encrypt fails closed with `ARTIFACT_MISMATCH`. That costs availability only;
+  wrong key material is never accepted silently. Exercised with fakes only; nothing was read from a live relayer.
+- **P13-40 Decrypt sessions carry no key (lazy key load in the composition not ported).** `ZamaSessionPurpose`
+  (`'encrypt' | 'decrypt'`): `userDecrypt` and `finalizeUnwrap` open with purpose `decrypt`; such a session is opened
+  without the FHE key in its relayer pins and refuses `encrypt` with `BACKEND_UNAVAILABLE` ("session was opened for
+  decryption only"). An absent or unknown purpose is an encrypting session. The guarded port forwards only `decrypt`.
+  **Not ported:** a lazy, per-purpose key load in `createQualificationComposition`. The composition still downloads and
+  verifies the key before it returns a backend, so during a key-host outage the qualification composition cannot be built
+  and decryption is blocked with it, although a decrypt session itself no longer needs the key.
+- **P13-41 Encrypt result count.** An encryption that returns no handle is `BACKEND_UNAVAILABLE` ("encryption returned no
+  handle"); main used `DECRYPT_FAILED`. More than one handle is `RESPONSE_INVALID`. Residual: the plain `ZamaBackend` has
+  no deadline on session open; bounded open and request time comes only from the lease, fence and `guarded()` path of the
+  qualification composition.
+- **P13-42 Published declarations name no optional-SDK type.** `ZamaSdkModules`, `ZamaSdkInstance` and `ZamaRelayerConfig`
+  are structural types, because `@zama-fhe/sdk` is an optional dependency; the implementation still uses the real SDK
+  types internally, and a compile-time assignability test keeps the two matching. After `npm run build`, no `.d.ts` in
+  `dist` imports `@zama-fhe/*`.
+- **P13-43 Three privacy modes; only `standard` selectable (dormant).** `src/future/p13/modes.ts` lists exactly
+  `standard`, `confidential-fhe` and `shielded-zk`; there is no hybrid mode. `selectableModes()` returns only `standard` for
+  any argument, and unavailable modes are never listed for display. Every displayed line is a P13 copy key checked by
+  `findForbiddenWording`; `modeDisclosureDigest` covers the exact wording. The copy names the unwrap dependency on a live
+  Zama decryption service, the pause, block, upgrade and signer powers, and the relayer and RPC provider exposure. To pass
+  the package wording guard, two FHE lines say "amount ciphertext" (`P13_MODE_FHE_PROTECTS_1`, `P13_MODE_FHE_PARTIES_3`),
+  which changes their disclosure digests; no acknowledgement is stored anywhere. Design record: ADR-0030 and
+  `docs/future/modules/P13-confidential-amounts/PRIVACY_MODES.md`. Internal: not exported from `src/index.ts` (P13-1).
+- **P13-44 Seller-signed confidential terms; verified-copy use.** `src/future/p13/terms.ts`: domain
+  `GhostPay/confidential-terms/v1\n`, canonical JSON, keccak256, low-s secp256k1 ECDSA (`@noble/curves` and
+  `@noble/hashes`), bound to the invoice by signer, `invoiceDigest` and chain; the invoice format is unchanged. Terms are
+  decoded once into a frozen verified copy and binding and export read only that copy. `assertSettlementMode` settles only
+  the bound mode, only if both the caller's list and the catalogue's own `selectableModes(undefined)` offer it, and never
+  substitutes, downgrades or upgrades. Present terms that fail are refused (`P13_TERMS_INVALID`, `P13_TERMS_MISMATCH`,
+  `P13_MODE_UNAVAILABLE`, `P13_MODE_MISMATCH`), never read as standard. **Limit:** absent terms are not authenticated;
+  removing terms in transit makes the invoice standard, and a seller who signs two sets of terms for one invoice lets the
+  forwarder choose (ADR-0030 gate 11, owner decision D3).
+- **P13-45 One transaction hash settles at most one record per namespace.** `ConfidentialRecordStore.update` refuses
+  `verified` or `reverted` without a transaction hash (`P13_TRANSITION`), and `create` refuses a record that already carries
+  one (`P13_RECORD_INVALID`). The first record to record a hash claims it by compare-and-set on a non-record key
+  `<ns>/tx-<digest>`; any other record is refused with `P13_RECORD_CONFLICT` (not retryable), in `update` and in
+  `importBackup` (counted as a conflict). A hash carried while a reorg leaves a verdict is not re-claimed, and
+  re-verifying re-claims idempotently, also from a reloaded store. A claim is written before the record compare-and-set and
+  never released, so a write that loses a later race leaves a claim that only refuses other records; this is the one
+  exception to "a failed operation changes no storage". A legacy verified or reverted record without a hash is still
+  imported and claims nothing (P13-23 recovery). Claim keys are not records: they are not listed, counted, exported or
+  capped. Claims do not survive storage loss, unlike the session's revision watermark, so a wiped namespace can claim a
+  hash again. The model fuzz test now asserts that no hash appears on two stored records and that claim and salt keys are
+  never overwritten.
+- **P13-46 Salted claim keys; a lost salt fails closed.** The claim digest is sha256 over `GhostPay/p13/tx-claim/v2\n`, a
+  random 32-byte per-namespace salt, the namespace and the hash. The salt is sealed with the record sealer under
+  `<ns>/claim-salt`, so readers of key names cannot test candidate public hashes (the number of claims stays visible). The
+  salt is read on every claim: if the key is absent and the store holds a salt, the same salt is put back with
+  compare-and-set and never replaced; another envelope of the same salt is accepted. A different, unreadable, wrong-length or
+  moved salt fails closed with `P13_RECORD_CONFLICT` ("claim salt unreadable"), and so does a store that holds no salt and
+  finds claim keys without one. Such a namespace has no in-app recovery path: verdicts stay blocked until the claim keys are
+  removed by hand or a store holding the original salt restores it. Records stay readable and exportable. This fixes a
+  cached-salt design of the earlier branch that, after an in-session wipe, wrote claims under a salt that was not stored.
+- **P13-47 Wording guard also refuses "break(s/ing) the (on-chain) link".** `findForbiddenWording` (`src/copy.ts`) now
+  refuses claims that two on-chain events cannot be matched, in addition to the rules listed in item 10 of this file
+  (that item is not rewritten here). The shielded-pool summary says the deposit is hidden among the deposits of a small
+  test crowd and does not claim the link is broken.
+- **P13-48 Exact runtime pins for `@noble/curves` and `@noble/hashes` 2.4.0.** Declared in `package.json` for
+  `future/p13/terms.ts` (already used elsewhere in the repository at that version); `boundary.test.ts` now requires every
+  bare production import to be an exactly pinned runtime dependency and allows noble subpaths only from `terms.ts`.
+  `THIRD_PARTY.md` lists the package as a user of both.
+- **P13-49 Not run and not ported.** (1) The Hardhat suite on solc 0.8.28, the R-1 empty-proof replay test and the
+  on-chain differential corpus were not run; R-1 stays unverified (source reading suggests a replay reverts with
+  `SenderNotAllowedToUseHandle`). (2) The earlier branch's differential test against the `@fhevm/sdk` 0.13.2 parsers and
+  its generator script (`scripts/gen-ct1-kat.mjs`) were not ported: `@fhevm/sdk` is not a declared dependency of the
+  package, so only the generated vectors are used. (3) Open timeouts on the plain `ZamaBackend` (see P13-41). (4) The
+  earlier fuzz ledger, mutation and benchmark evidence is not carried over; it was measured against different code.
+
+- **P13-50 Property and fuzz ledger.** The critical CT-1, SDK-port, terms, mode-catalogue and settlement-claim
+  invariants are qualified by fast-check properties in dedicated `qual.*` test files, each compared with an independent
+  oracle restated in the test. They run at small fixed defaults in CI and at the qualification bar through
+  `scripts/p13-qual-fuzz.mjs`. A property counts only executed cases; the ledger keeps one row per property name, never
+  sums repeats, and treats a name used in two files as an error. The script refuses malformed arguments before running,
+  decides its verdict before writing evidence, and on any failure or shortfall writes nothing and exits non-zero.
+  Evidence: `docs/future/modules/P13-confidential-amounts/evidence/fuzz-ledger-20261209.*` (19 properties at 100,000
+  each, 1,900,000 total). Known residual: a valid claim-salt envelope copied from another store of the same namespace is
+  adopted by a fresh store, which then cannot see claims made under the original salt; a store that already holds a salt
+  refuses it.
+- **P13-51 Mutation testing.** `scripts/mutate-security.mjs` runs only against a separate disposable git worktree and
+  refuses any file inside the checkout holding the script. One exact single-match mutant at a time, restored on exit,
+  signal or crash; a mutant is killed only by a failed test, and collection failures, timeouts and invalid anchors fail
+  the run. Every survivor must be declared equivalent with a written argument. Fixed refusal messages are part of the
+  contract and are pinned by killer tests in `security.mutants.test.ts`. Final run: 291 mutants, 283 killed, 8 declared
+  equivalent, 0 undeclared, 0 errors (`evidence/mutation-20261209.*`).
+- **P13-52 Browser storage checks.** The browser qualification asserts the exact IndexedDB key classes (record keys,
+  settlement-claim keys and the sealed claim salt only), that the key store holds only the record key, and that the paid
+  transaction hash appears in no stored key or value in either letter case. `P13_BROWSER_STRESS` must be a positive
+  decimal integer or the run is refused before any build. Residual: the leak check has no planted-leak negative control.

@@ -11,11 +11,17 @@
  *  I2 once a record was observed in an effect state (authorized or later) every later stored copy is in an effect state;
  *  I3 a recorded txHash never changes or disappears;
  *  I4 one revision never has two different contents, and a record id never changes lineage (plan digest);
- *  I5 an operation that throws never changes storage, and every throw is a P13Error with a fixed message;
+ *  I5 an operation that throws never changes storage, and every throw is a P13Error with a fixed message (exception
+ *     not reachable here: a settlement claim is written before the record compare-and-set, so a write that loses a race
+ *     to another tab afterwards leaves its claim behind; a claim is never released and only refuses other records);
  *  I6 corrupted bytes (envelope in a backup, or stored) are never written over or repaired: backups containing
  *     them are refused whole, tampered stored bytes stay as they are;
  *  I7 no plaintext amount appears in stored bytes, exported backups, list summaries or error messages;
- *  I8 an export is the exact set of stored envelopes; import reports add up.
+ *  I8 an export is the exact set of stored record envelopes (claim and claim-salt keys are not records); import
+ *     reports add up;
+ *  I9 no transaction hash is recorded on two stored records (one hash settles at most one record).
+ * Storage also holds the claim keys (`<ns>/tx-<digest>`) and the claim salt (`<ns>/claim-salt`); the record checks skip
+ * them, the amount scan and the tamper rules (I6) cover them.
  * A failing run prints its seed, step and the operation trace; rerun with that seed to reproduce.
  */
 import { decodeBase64Url, encodeBase64Url } from '@ghostpay/invoice-schema';
@@ -51,6 +57,9 @@ function flip(b: Uint8Array, i: number, mask: number): void {
   b[i] = (b[i] ?? 0) ^ mask;
 }
 const envId = (envelope: Uint8Array): string => hex(envelope.subarray(5, 21));
+/** Record keys only: claim keys and the claim salt share the namespace prefix but are not records. */
+const RECORD_KEY_RE = new RegExp(`^${NS}/[0-9a-f]{32}$`);
+const isRecordKey = (key: string): boolean => RECORD_KEY_RE.test(key);
 
 function snapshotKv(kv: { raw: Map<string, Uint8Array> }): string {
   return [...kv.raw].sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, v]) => `${k}=${hex(v)}`).join('\n');
@@ -90,6 +99,8 @@ class Run {
   errors: Record<string, number> = {};
   imports = { inserted: 0, replacedOlder: 0, keptNewerOrEqual: 0, conflicts: 0 };
   ops: Record<string, number> = {};
+  /** Most settlement claim keys seen in storage at once (shows the claim path is exercised). */
+  claims = 0;
 
   constructor(readonly seed: number) {
     this.rnd = prng(seed);
@@ -152,9 +163,11 @@ class Run {
       const now = this.kv.raw.get(key);
       if (now === undefined || hex(now) !== hex(bytes)) this.fail(`I6 tampered envelope was overwritten or removed: ${key}`);
     }
+    const holders = new Map<string, string>();
+    this.claims = Math.max(this.claims, [...this.kv.raw.keys()].filter((k) => k.startsWith(`${NS}/tx-`)).length);
     for (const [key, bytes] of this.kv.raw) {
       this.scan(`stored ${key}`, bytes);
-      if (this.tampered.has(key)) continue;
+      if (this.tampered.has(key) || !isRecordKey(key)) continue;
       const id = key.slice(NS.length + 1);
       let rec: ConfidentialRecordV1;
       try {
@@ -163,6 +176,11 @@ class Run {
         return this.fail(`stored record ${id} is unreadable: ${(e as Error).message}`);
       }
       const obs: Obs = { revision: rec.revision, state: rec.state, tx: rec.evidence?.txHash, plan: rec.planDigest };
+      if (obs.tx !== undefined) {
+        const other = holders.get(obs.tx);
+        if (other !== undefined) this.fail(`I9 one transaction hash is recorded on ${other} and ${id}`);
+        holders.set(obs.tx, id);
+      }
       const f = this.floor.get(id) ?? 0;
       if (obs.revision < f) this.fail(`I1 revision regressed for ${id}: stored ${String(obs.revision)} < observed ${String(f)}`);
       if (this.effect.has(id) && !mayHaveEffect(obs.state)) this.fail(`I2 possible effect lost for ${id}: now ${obs.state}`);
@@ -254,7 +272,7 @@ class Run {
     this.log('snapshot/export');
     const r = await this.guard('export', () => this.store.exportBackup());
     if (!r.ok) return;
-    const raws = [...this.kv.raw.values()].map(hex).sort();
+    const raws = [...this.kv.raw].filter(([k]) => isRecordKey(k)).map(([, v]) => hex(v)).sort();
     const exported = r.value.records.map((x) => hex(decodeBase64Url(x))).sort();
     if (JSON.stringify(raws) !== JSON.stringify(exported)) this.fail('I8 export is not exactly the stored envelopes');
     for (const x of r.value.records) this.scan('exported backup', decodeBase64Url(x));
@@ -419,7 +437,7 @@ class Run {
   }
 
   async doTamper(): Promise<void> {
-    const keys = [...this.kv.raw.keys()].filter((k) => !this.tampered.has(k));
+    const keys = [...this.kv.raw.keys()].filter((k) => isRecordKey(k) && !this.tampered.has(k));
     if (keys.length === 0) return;
     const key = this.pick(keys);
     const orig = Uint8Array.from(this.kv.raw.get(key) as Uint8Array);
@@ -448,6 +466,20 @@ class Run {
     this.original.set(key, orig);
     this.tampered.set(key, bad);
     this.log(`tamper ${id.slice(-1)}`);
+  }
+
+  /** Flips a bit of a claim key or the claim salt. Claims then fail closed for that hash or namespace, never repaired (I6). */
+  doTamperClaim(): void {
+    const keys = [...this.kv.raw.keys()].filter((k) => !isRecordKey(k) && !this.tampered.has(k));
+    if (keys.length === 0) return;
+    const key = this.pick(keys);
+    const orig = Uint8Array.from(this.kv.raw.get(key) as Uint8Array);
+    const bad = Uint8Array.from(orig);
+    flip(bad, Math.floor(this.rnd() * bad.length), 0x40);
+    this.kv.raw.set(key, bad);
+    this.original.set(key, orig);
+    this.tampered.set(key, bad);
+    this.log(`tamper ${key.endsWith('/claim-salt') ? 'claim salt' : 'claim'}`);
   }
 
   doUntamper(): void {
@@ -499,7 +531,8 @@ class Run {
       [0.67, 'remote-other', () => this.doRemoteOtherLineage()],
       [0.83, 'import', () => this.doImport()],
       [0.88, 'corrupt-import', () => this.doCorruptImport()],
-      [0.91, 'tamper', () => this.doTamper()],
+      [0.905, 'tamper', () => this.doTamper()],
+      [0.915, 'tamper-claim', () => Promise.resolve(this.doTamperClaim())],
       [0.93, 'untamper', () => Promise.resolve(this.doUntamper())],
       [0.96, 'wipe', () => Promise.resolve(this.doWipe())],
       [0.975, 'reload', () => this.doReload()],
@@ -525,7 +558,7 @@ async function run(seed: number): Promise<Run> {
   return r;
 }
 
-const totals: { seed: number; ops: Record<string, number>; errors: Record<string, number>; imports: Record<string, number>; effect: number; ids: number }[] = [];
+const totals: { seed: number; ops: Record<string, number>; errors: Record<string, number>; imports: Record<string, number>; effect: number; ids: number; claims: number }[] = [];
 
 describe('model-based fuzz: ConfidentialRecordStore over random operation sequences', () => {
   it('positive control: the plaintext scanner would see an amount in unsealed record bytes', async () => {
@@ -540,12 +573,12 @@ describe('model-based fuzz: ConfidentialRecordStore over random operation sequen
 
   it.each(SEEDS)('keeps every store invariant across random operation sequences, seed %i', async (seed) => {
     const r = await run(seed);
-    totals.push({ seed, ops: r.ops, errors: r.errors, imports: r.imports, effect: r.effect.size, ids: r.floor.size });
+    totals.push({ seed, ops: r.ops, errors: r.errors, imports: r.imports, effect: r.effect.size, ids: r.floor.size, claims: r.claims });
   }, 50_000);
 
   it('the generators reach wipe, import, corrupt-import, tamper, authorize and terminal states across the seeds', () => {
     const sum = (f: (t: (typeof totals)[number]) => number): number => totals.reduce((n, t) => n + f(t), 0);
-    for (const op of ['create', 'advance', 'advance-hostile', 'snapshot', 'import', 'corrupt-import', 'tamper', 'wipe', 'reload', 'reconcile']) {
+    for (const op of ['create', 'advance', 'advance-hostile', 'snapshot', 'import', 'corrupt-import', 'tamper', 'tamper-claim', 'wipe', 'reload', 'reconcile']) {
       expect(sum((t) => t.ops[op] ?? 0), op).toBeGreaterThan(0);
     }
     for (const code of ['P13_TRANSITION', 'P13_RECORD_CONFLICT', 'P13_RECORD_AUTH']) {
@@ -553,6 +586,7 @@ describe('model-based fuzz: ConfidentialRecordStore over random operation sequen
     }
     for (const k of ['inserted', 'replacedOlder', 'keptNewerOrEqual', 'conflicts']) expect(sum((t) => t.imports[k] ?? 0), k).toBeGreaterThan(0);
     expect(sum((t) => t.effect)).toBeGreaterThan(0);
+    expect(sum((t) => t.claims), 'settlement claims').toBeGreaterThan(0);
     console.info(`[P13 store model fuzz] ${JSON.stringify(totals.map((t) => ({ seed: t.seed, imports: t.imports, errors: t.errors })))}`);
   });
 });
