@@ -85,16 +85,17 @@ describe('MH-BTC-1 change', () => {
   const base = { network: 'signet', inputTotalSats: 100_000n, amountSats: 60_000n, feeSats: 1_000n };
   it('requires a change address above dust and returns exact change', () => {
     expect(() => planChange(base)).toThrowError(/change address required/);
-    expect(planChange({ ...base, changeAddress: 'tb1qchange', inputAddresses: ['tb1qin'] })).toEqual({ changeSats: 39_000n, hasChange: true, dustToFeeSats: 0n });
+    expect(planChange({ ...base, changeAddress: 'tb1qw508d6qejxtdg4y5r3zarvary0c5xw7kxpjzsx', inputAddresses: ['tb1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq'] })).toEqual({ changeSats: 39_000n, hasChange: true, dustToFeeSats: 0n });
   });
   it('folds sub-dust left-over into the fee, no address needed', () => {
     expect(planChange({ ...base, amountSats: 98_500n })).toEqual({ changeSats: 0n, hasChange: false, dustToFeeSats: 500n });
     expect(planChange({ ...base, amountSats: 99_000n })).toEqual({ changeSats: 0n, hasChange: false, dustToFeeSats: 0n });
-    expect(planChange({ ...base, amountSats: 98_454n })).toMatchObject({ hasChange: false, dustToFeeSats: 546n });
-    expect(planChange({ ...base, amountSats: 98_453n, changeAddress: 'tb1qc' })).toMatchObject({ hasChange: true, changeSats: 547n });
+    expect(planChange({ ...base, amountSats: 98_455n })).toMatchObject({ hasChange: false, dustToFeeSats: 545n });
+    // Exactly the dust limit is a valid output (Bitcoin Core: dust is value < threshold).
+    expect(planChange({ ...base, amountSats: 98_454n, changeAddress: 'tb1qw508d6qejxtdg4y5r3zarvary0c5xw7kxpjzsx' })).toMatchObject({ hasChange: true, changeSats: 546n });
   });
   it('rejects input-address reuse, underfunded, bad amounts', () => {
-    expect(() => planChange({ ...base, changeAddress: 'tb1qin', inputAddresses: ['tb1qin'] })).toThrowError(/reuse/);
+    expect(() => planChange({ ...base, changeAddress: 'tb1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq', inputAddresses: ['tb1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq'] })).toThrowError(/reuse/);
     expect(() => planChange({ ...base, amountSats: 99_500n })).toThrowError(/cover/);
     expect(() => planChange({ ...base, amountSats: 0n })).toThrow(MetadataHardeningError);
     expect(() => planChange({ ...base, changeAddress: '' })).toThrow(MetadataHardeningError);

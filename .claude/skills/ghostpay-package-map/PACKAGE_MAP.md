@@ -10,7 +10,7 @@
 | `amount-blur` | Amount blurring options AB-ROUND/SPLIT/DENOM/DELAY and honesty meter (testnet PoC). | chain-adapters | - | - |
 | `btc-family` | BIP-352 silent payments with pluggable per-chain network parameters (Litecoin, Dogecoin, Bitcoin Cash research port). | - | - | - |
 | `btc-payjoin` | BIP-78 PayJoin policy core (sender/receiver checks), PayjoinTransport interface with memory and v1 HTTP transports, optional BIP-77 v2 adapter over payjoin-ffi. Testnet/signet/regtest only. | - | - | test:e2e |
-| `btc-silent-payments` | BIP-352 Silent Payments engine and Bitcoin ChainAdapter for GhostPay (MULTICHAIN_SPEC section 3). | - | apps/web, cli | - |
+| `btc-silent-payments` | BIP-352 Silent Payments engine and Bitcoin ChainAdapter for GhostPay (MULTICHAIN_SPEC section 3). | - | apps/web, cli, metadata-hardening | - |
 | `chain-adapters` | GhostPay EVM chain adapter: config, fee math, deployment manifests, router calldata, sweep signing, RPC, logs and quotes. | core-crypto, invoice-schema | apps/relayer, apps/web, amount-blur, cli, hops, hygiene, net-transport, ops-monitor, tx-review, ux-vault | gen-abi |
 | `chain-evm-extra` | Typed manifests and offline/online verifier for extra EVM chains (config only, no deployments). | - | - | - |
 | `chain-solana` | Dual-key ed25519 stealth address derive/scan/spend for Solana (testnet proof of concept). | - | cli | - |
@@ -31,7 +31,7 @@
 | `merchant-hooks` | Self-hosted order webhooks, payment buttons, POS/QR and NFC payload builders (pure). | invoice-schema | cli, merchant-billing | - |
 | `merchant-ledger` | Merchant reconciliation and accounting/tax exports (pure, bigint money). | invoice-schema | cli | - |
 | `merchant-multisig` | GhostPay m-of-n merchant account approval policy: proposals, canonical digests, domain-separated secp256k1 approvals, replay protection, timelocks. | - | cli | - |
-| `metadata-hardening` | Client-side metadata hardening helpers MH-* (testnet PoC). | core-crypto | - | - |
+| `metadata-hardening` | Client-side metadata hardening helpers MH-* (testnet PoC). | btc-silent-payments, core-crypto | - | - |
 | `net-harness` | Local network-privacy test harness: fake SOCKS5h, HTTP, OHTTP gateway (testnet PoC). | - | net-transport | - |
 | `net-transport` | Transport profiles (Tor/I2P/Nym/OHTTP), SOCKS5h agent and config validation (testnet PoC). | chain-adapters, net-harness | apps/web | pretypecheck, pretest, prelint |
 | `ops-monitor` | Read-only chain-side anomaly probes with Prometheus and webhook output. | chain-adapters | - | - |

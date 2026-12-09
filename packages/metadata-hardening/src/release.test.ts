@@ -131,6 +131,7 @@ describe('MH-REL-4 relayer selection', () => {
   it('error messages never echo the URL', () => {
     try {
       validateRelayerUrls(['https://user:secret@r1.example']);
+      expect.unreachable('credentials in a relayer URL must be rejected');
     } catch (e) {
       expect((e as Error).message).not.toMatch(/secret|r1\.example/);
     }

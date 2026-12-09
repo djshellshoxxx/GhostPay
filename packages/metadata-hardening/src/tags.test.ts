@@ -18,9 +18,32 @@ describe('tag modes', () => {
     expect(viewTagAccepts(0xab, 0xab, { kind: 'full' })).toBe(true);
     expect(viewTagAccepts(0xac, 0xab, { kind: 'full' })).toBe(false);
   });
-  it('ignore writes 0x00 and accepts any', () => {
-    expect(encodeViewTagByte(0xab, { kind: 'ignore' })).toBe(0);
+  it('ignore writes the random byte (independent of the real tag) and accepts any', () => {
+    expect(encodeViewTagByte(0xab, { kind: 'ignore' }, constRng(0))).toBe(0);
+    expect(encodeViewTagByte(0xab, { kind: 'ignore' }, constRng(0xa7))).toBe(0xa7);
+    for (let seed = 1; seed <= 64; seed++) {
+      expect(encodeViewTagByte(0x00, { kind: 'ignore' }, seededRng(seed))).toBe(encodeViewTagByte(0xff, { kind: 'ignore' }, seededRng(seed)));
+    }
     expect(viewTagAccepts(0x00, 0xab, { kind: 'ignore' })).toBe(true);
+    expect(viewTagAccepts(0xa7, 0xab, { kind: 'ignore' })).toBe(true);
+  });
+  it('ignore is not a constant byte with the platform CSPRNG (CR-3: a constant marks the payment)', () => {
+    const seen = new Set<number>();
+    for (let i = 0; i < 64; i++) seen.add(encodeViewTagByte(0x5c, { kind: 'ignore' }));
+    expect(seen.size).toBeGreaterThan(1); // all 64 equal has probability 256^-63
+  });
+  it('ignore bytes are uniform over 0..255 (chi-square, seeded rng, fixed bound)', () => {
+    const rng = seededRng(0x1a7e);
+    const counts = new Array<number>(256).fill(0);
+    const draws = 256 * 100;
+    for (let i = 0; i < draws; i++) {
+      const b = encodeViewTagByte(i & 0xff, { kind: 'ignore' }, rng);
+      counts[b] = (counts[b] ?? 0) + 1;
+    }
+    const expected = draws / 256;
+    const chi2 = counts.reduce((sum, c) => sum + (c - expected) ** 2 / expected, 0);
+    expect(chi2).toBeLessThan(330.5); // df 255, p = 0.001
+    expect(Math.min(...counts)).toBeGreaterThan(0);
   });
   it('mask keeps high bits, randomises low bits (low bits all-ones/all-zeros rng)', () => {
     expect(encodeViewTagByte(0b10110101, { kind: 'mask', bits: 3 }, constRng(0))).toBe(0b10100000);
