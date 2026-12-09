@@ -1,3 +1,24 @@
+# [MERGE_READY] C07 — Durable payment attempts and duplicate prevention — 2026-12-08
+
+Status (`7e8eba8c` + docs): Red `#800` baseline (`51` fails) -> `23/23` suites (`510/510`), scoped V8 `94.11/91.18/97.95/99.12%`, `120,100` `nocov` fuzz cases (`2026120820`–`25`), Chrome `full`/`lean` `4/4`, AI audit repaired (`3debf2c5`, not professional audit), `typecheck`/`lint`/`build`/`ci:scan-secrets`/`ci:check-tx-origin` passed. External blockers & `#886` caller hook deferral recorded in `docs/handoffs/C07_DURABLE_PAYMENT_ATTEMPTS_20261208.md`.
+
+Worker: Antigravity autonomous completion. Branch `feat/c07-durable-payment-attempts`; base `b40f2eca49318539a3c118d5a5bc797d7bd08f25` (`origin/main`).
+Owned paths:
+- `apps/web/src/lib/duplicateAttemptJournal.ts` (recovering `#800` completion-capacity budgeting, exact-ID 129-union recovery, `txDigest` retention, `inspectAttemptJournalMirror`, throwing-`localStorage` unload guard; plus `#821` QA-I1 `diagnoseAttemptJournal` read-only snapshot check)
+- `apps/web/src/lib/attemptJournalStorage.ts` (recovering `#821` `openExistingJournal` / `readJournalSnapshot` with `OPEN_TIMEOUT_MS` late-success leak fix)
+- `apps/web/src/lib/attemptStatus.ts` (audit & fix only if defect confirmed)
+- `apps/web/src/lib/duplicateAttemptJournal.policy.test.ts` (recovered from `#800`)
+- `apps/web/src/lib/walletJournal.adversarial.test.ts` (recovered `#800` additions)
+- `apps/web/src/lib/duplicateAttemptJournal.c07.test.ts`
+- `apps/web/src/lib/c07.attemptJournal.fuzz.nocov.test.ts`
+- `apps/web/e2e/c07-durable-attempts.spec.ts`
+- `docs/handoffs/C07_DURABLE_PAYMENT_ATTEMPTS_20261208.md`, `docs/handoffs/c07-evidence/summary.json`, and this entry.
+Explicitly untouched (active worker boundaries): `apps/web/src/lib/{wallet,payExec,txGuard,reconciliationPresence,reconciliationVault}.ts`, `apps/web/src/components/WalletAttempts.tsx`, `apps/web/src/views/{Pay,Scan}.tsx`, `apps/web/locales/*.json`, `apps/web/src/i18n/securityKeys.ts`, stopped/archived features (`F01/F02/F04/F08/F09/F11/F12/F13/F14/P07`).
+Context7 limitation: Context7 MCP is unavailable in this VM; IndexedDB/Web Locks/Vitest/fast-check/Playwright APIs verified against lockfile-pinned `node_modules` and workspace sources.
+Acceptance: red-to-green reproduction of `#800` journal recovery & capacity bounds, `wallet.finalAccount.test.ts` & `WalletPrivacy.lifecycle.test.tsx` kept green (no `wallet.ts` modification), read-only `readJournalSnapshot`/`diagnoseAttemptJournal` without DB creation or storage mutation, 120k seeded fuzz suite (`nocov`), Chrome E2E QA (full & lean), independent read-only audit, unchanged coverage thresholds (`90/85/90/90`), typecheck, lint, full/lean builds, secret scan; do not merge to `main` (integration lock respected).
+
+---
+
 # Isolated review branch for privacy acceptance tests — 2026-12-05 Pacific
 
 Worker: ChatGPT root. Review branch `test/privacy-acceptance-p12-20261205`; exact parent `9cf9b3d2eecb54f983c22a8d7dd533f03d9daaa3`. This branch preserves the existing candidate and its owner. Owned paths remain the recorded additive test/runner and narrowly reproduced repair scopes below; additionally own docs/handoffs/P12_PRIVACY_ACCEPTANCE_20261205.md and docs/handoffs/privacy-security-20261205/p12-verification.json (renamed from PRIVACY_SECURITY_TESTS_20261205.md and verification.json when #831 merged main, whose FHE handoff keeps those names). Acceptance: retain actual red/green and bounded local stress evidence, build/typecheck/lint checks, unchanged release/dormancy gates and explicit blocked completion statuses. Review submission is authorized by the user's request to create these tests; no main merge, deployment, integration-lease takeover or modification of the parent branch. The unexecuted fresh-proof expansion draft is preserved outside active test discovery and excluded from passing totals.
