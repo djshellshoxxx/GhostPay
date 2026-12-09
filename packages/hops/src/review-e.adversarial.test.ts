@@ -163,6 +163,8 @@ describe('R4 (HOPS-E-7): evidence of a signed order on a cancelled leg', () => {
     const after = await resumePlan(plan.id, env.deps());
     // Funds left S1; the plan must not keep claiming leg 0 is cancelled (and leg 1 planned forever).
     expect(leg(after, 0).state).toBe('confirmed');
+    // The cancel still holds for the rest of the chain: the successor is cancelled, never started.
+    expect(leg(after, 1).state).toBe('cancelled');
   });
 });
 
@@ -255,5 +257,24 @@ describe('total limit and session gate edges (HOPS-E-3, HOPS-E-9)', () => {
     await env.store.save(plan);
     expect(await codeOf(runHopLeg(plan, 0, env.deps({ signWithSession })))).toBe('ILLEGAL_TRANSITION');
     expect(env.submissions).toHaveLength(0);
+  });
+});
+
+describe('landed order record (HOPS-E-3)', () => {
+  it('confirming from an earlier attempt makes that attempt the current order and keeps the other as an attempt', async () => {
+    const { plan } = await makePlan({ hops: 2 });
+    let p = reduce(plan, { type: 'tick', nowMs: leg(plan, 0).dueAtMs });
+    p = reduce(p, { type: 'beginSigning', leg: 0, nonce: 11n, deadlineS: 10n, amount: 1_000n, fee: 30n });
+    p = reduce(p, { type: 'revertToDue', leg: 0 });
+    p = reduce(p, { type: 'beginSigning', leg: 0, nonce: 22n, deadlineS: 20n, amount: 1_000n, fee: 5n });
+    const c = reduce(p, { type: 'confirmed', leg: 0, nowMs: 1, nonce: 11n });
+    const l0 = leg(c, 0);
+    expect(l0.state).toBe('confirmed');
+    expect([l0.nonce, l0.deadlineS, l0.amount, l0.fee]).toEqual([11n, 10n, 1_000n, 30n]);
+    expect(l0.attempts).toEqual([{ nonce: 22n, deadlineS: 20n, amount: 1_000n, fee: 5n }]);
+    // Confirming from the current order leaves it in place.
+    const d = reduce(p, { type: 'confirmed', leg: 0, nowMs: 1, nonce: 22n });
+    expect([leg(d, 0).nonce, leg(d, 0).fee]).toEqual([22n, 5n]);
+    expect(leg(d, 0).attempts).toEqual([{ nonce: 11n, deadlineS: 10n, amount: 1_000n, fee: 30n }]);
   });
 });
