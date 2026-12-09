@@ -1096,7 +1096,7 @@ describe('hostile JS inputs that violate the type contract end in a public diagn
       expect(await refusedWith(() => api.encryptMasterBackup({ spendingSecret: secret, viewingSecret: good.secret } as never, { passphrase: PASS, exportedAt: new Date(V.exportedAt), N })), label).toBe('error.stealthExport.masterKeysDoNotMatch');
       expect(await refusedWith(() => api.encryptMasterBackup({ spendingSecret: good.secret, viewingSecret: secret } as never, { passphrase: PASS, exportedAt: new Date(V.exportedAt), N })), label).toBe('error.stealthExport.masterKeysDoNotMatch');
     }
-    // A length that reads 32 for the check and 33 for the seal is refused at the seal (a second reveal), never a RangeError.
+    // A length that reads 32 once and 33 the next time is refused at its one reveal (the length is read twice), never a RangeError.
     let reads = 0;
     const flipping = Object.defineProperty(Uint8Array.from(key), 'length', { get: () => (reads++ === 0 ? 32 : 33) }) as unknown as SecretScalar;
     expect(await refusedWith(() => api.encryptPaymentKeys([{ record: good.record, secret: flipping }], { ...opts, scope: 'single' }))).toBe('error.stealthExport.keyDoesNotMatch');
@@ -1106,6 +1106,83 @@ describe('hostile JS inputs that violate the type contract end in a public diagn
     const text = api.formatRawPrivateKey(good.record, good.secret);
     expect(text).toContain(`Private key: 0x${bytesToHex(key)}\n`);
     expect(keyBytes(good)).toEqual(key);
+  });
+
+  it('reveals each secret once: a secret that shows one key to the check and another to the seal never yields a file', async () => {
+    const good = verified('a1');
+    const other = verified('a2');
+    const a = keyBytes(good);
+    const b = keyBytes(other);
+    const master = { passphrase: PASS, exportedAt: new Date(V.exportedAt), N };
+    /** Genuine bytes of `a` whose own `length` getter swaps in `b` on the first read and always reports 32. */
+    const swappingLength = (): SecretScalar => {
+      const u = Uint8Array.from(a);
+      let first = true;
+      return Object.defineProperty(u, 'length', { get: () => { if (first) { first = false; u.set(b); } return 32; } }) as unknown as SecretScalar;
+    };
+    /** Not a typed array: a Uint8Array.prototype object whose own iterator yields `a`, then `b`. */
+    const forgedIterator = (): SecretScalar => {
+      let calls = 0;
+      return Object.setPrototypeOf({ length: 32, *[Symbol.iterator]() { yield* calls++ === 0 ? a : b; } }, Uint8Array.prototype) as SecretScalar;
+    };
+    /** A Proxy over `a` whose get trap answers `length` with 32 and Symbol.iterator with `a`, then `b`. */
+    const iteratorTrap = (): SecretScalar => {
+      let calls = 0;
+      return new Proxy(Uint8Array.from(a), {
+        get: (t, p) => (p === Symbol.iterator ? () => (calls++ === 0 ? a : b)[Symbol.iterator]() : p === 'length' ? 32 : Reflect.get(t, p) as unknown),
+      }) as unknown as SecretScalar;
+    };
+    for (const [name, make] of [['swappingLength', swappingLength], ['forgedIterator', forgedIterator], ['iteratorTrap', iteratorTrap]] as const) {
+      // An export would be sealed under a key that does not control its header record: refused, nothing written.
+      expect(await refusedWith(() => api.encryptPaymentKeys([{ record: good.record, secret: make() }], { ...opts, scope: 'single' })), name).toBe('error.stealthExport.keyDoesNotMatch');
+      expect(await refusedWith(() => api.encryptPaymentKeys([other, { record: good.record, secret: make() }], opts)), name).toBe('error.stealthExport.keyDoesNotMatch');
+      expect(await refusedWith(() => api.formatRawPrivateKey(good.record, make())), name).toBe('error.stealthExport.keyDoesNotMatch');
+      expect(await refusedWith(() => api.encryptMasterBackup({ spendingSecret: make(), viewingSecret: SELLER.viewingSecret }, master)), name).toBe('error.stealthExport.masterKeysDoNotMatch');
+      expect(await refusedWith(() => api.encryptMasterBackup({ spendingSecret: SELLER.spendingSecret, viewingSecret: make() }, master)), name).toBe('error.stealthExport.masterKeysDoNotMatch');
+    }
+    // Whichever read swaps the bytes, a file is either refused or opens to exactly its header (never keyDoesNotMatch on open).
+    for (let swapAt = 1; swapAt <= 4; swapAt++) {
+      const late = (): SecretScalar => {
+        const u = Uint8Array.from(a);
+        let reads = 0;
+        return Object.defineProperty(u, 'length', { get: () => { reads += 1; if (reads === swapAt) u.set(b); return 32; } }) as unknown as SecretScalar;
+      };
+      const label = `swap at read ${String(swapAt)}`;
+      const exports: [string, () => Promise<string>, (text: string) => Promise<unknown>][] = [
+        ['error.stealthExport.keyDoesNotMatch', () => api.encryptPaymentKeys([{ record: good.record, secret: late() }], { ...opts, scope: 'single' }), (t) => api.decryptPaymentKeys(t, PASS)],
+        ['error.stealthExport.masterKeysDoNotMatch', () => api.encryptMasterBackup({ spendingSecret: late(), viewingSecret: SELLER.viewingSecret }, master), (t) => api.decryptMasterBackup(t, PASS)],
+      ];
+      for (const [refusal, exportFile, openFile] of exports) {
+        let text: string;
+        try {
+          text = await exportFile();
+        } catch (error) {
+          expect(error, label).toBeInstanceOf(PortableVaultError);
+          expect((error as PortableVaultError).code, label).toBe(refusal);
+          continue;
+        }
+        // A file was written: its sealed key must control its header, so it opens without a refusal.
+        await expect(openFile(text), label).resolves.toBeDefined();
+      }
+    }
+  });
+
+  it('never reads an inherited record or secret of a payment item', async () => {
+    const good = verified('a1');
+    const cases: [string, unknown, unknown[], string][] = [
+      ['record', good.record, [{}], 'error.stealthExport.invalidRecord'],
+      ['record', good.record, [{ secret: good.secret }], 'error.stealthExport.invalidRecord'],
+      ['secret', good.secret, [{ record: good.record }], 'error.stealthExport.keyDoesNotMatch'],
+    ];
+    for (const [key, value, items, expected] of cases) {
+      Object.defineProperty(Object.prototype, key, { value, configurable: true, writable: true, enumerable: false });
+      try {
+        expect(await refusedWith(() => api.encryptPaymentKeys(items as never, { ...opts, scope: 'single' })), key).toBe(expected);
+      } finally {
+        Reflect.deleteProperty(Object.prototype, key);
+      }
+    }
+    expect(scrypt).not.toHaveBeenCalled();
   });
 
   it('wipes every revealed secret copy on success and on every refusal', async () => {

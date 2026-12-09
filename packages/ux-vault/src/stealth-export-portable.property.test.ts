@@ -371,4 +371,70 @@ describe('stealth export hostile JS inputs (seeded)', () => {
     }), { seed: SEED + 2, numRuns: 1500 });
     expect(importKey).not.toHaveBeenCalled();
   });
+
+  it('a secret that changes between reads is refused or exported whole: never a file whose key does not control its header', async () => {
+    const [P, Q, R] = POOL as [VerifiedStealthPayment, VerifiedStealthPayment, VerifiedStealthPayment];
+    const master = { passphrase: V.passphrase, exportedAt: new Date(0), N };
+    /** Each class shows `a` first and `b` from read/call `swapAt` on (1-based), through a different hook. */
+    const SWAPS: Record<string, (a: Uint8Array, b: Uint8Array, swapAt: number) => unknown> = {
+      lengthGetter: (a, b, swapAt) => {
+        const u = Uint8Array.from(a);
+        let reads = 0;
+        return Object.defineProperty(u, 'length', { get: () => { reads += 1; if (reads === swapAt) u.set(b); return 32; } });
+      },
+      forgedIterator: (a, b, swapAt) => {
+        let calls = 0;
+        return Object.setPrototypeOf({ length: 32, *[Symbol.iterator]() { calls += 1; yield* calls < swapAt ? a : b; } }, Uint8Array.prototype) as object;
+      },
+      iteratorTrap: (a, b, swapAt) => {
+        let calls = 0;
+        return new Proxy(Uint8Array.from(a), {
+          get: (t, p) => {
+            if (p === Symbol.iterator) return () => { calls += 1; return (calls < swapAt ? a : b)[Symbol.iterator](); };
+            return p === 'length' ? 32 : Reflect.get(t, p) as unknown;
+          },
+        });
+      },
+    };
+    const NAMES = Object.keys(SWAPS);
+    const seen = new Map<string, number>();
+    /** Either `exportFile` refuses with `refusal`, or what it wrote opens (and so its key controls its header). */
+    async function refusedOrWhole(name: string, refusal: string, exportFile: () => Promise<string> | string, check: (out: string) => Promise<void> | void): Promise<void> {
+      let out: string;
+      try {
+        out = await exportFile();
+      } catch (error) {
+        expect(error, name).toBeInstanceOf(PortableVaultError);
+        expect((error as PortableVaultError).code, name).toBe(refusal);
+        return;
+      }
+      await check(out);
+    }
+    await fc.assert(fc.asyncProperty(fc.record({ cls: fc.nat(NAMES.length - 1), target: fc.nat(3), swapAt: fc.integer({ min: 1, max: 4 }) }), async ({ cls, target, swapAt }) => {
+      const name = NAMES[cls] as string;
+      seen.set(name, (seen.get(name) ?? 0) + 1);
+      const swap = (): unknown => (SWAPS[name] as (typeof SWAPS)[string])(keyOf(P), keyOf(Q), swapAt);
+      const opts = { passphrase: V.passphrase, N };
+      switch (target) {
+        case 0:
+          await refusedOrWhole(name, 'error.stealthExport.keyDoesNotMatch', () => api.encryptPaymentKeys([{ record: P.record, secret: swap() }] as never, { ...opts, scope: 'single' }), async (t) => { expect((await api.decryptPaymentKeys(t, V.passphrase)).payments).toHaveLength(1); });
+          return;
+        case 1:
+          await refusedOrWhole(name, 'error.stealthExport.keyDoesNotMatch', () => api.encryptPaymentKeys([R, { record: P.record, secret: swap() }] as never, { ...opts, scope: 'selected' }), async (t) => { expect((await api.decryptPaymentKeys(t, V.passphrase)).payments).toHaveLength(2); });
+          return;
+        case 2:
+          await refusedOrWhole(name, 'error.stealthExport.keyDoesNotMatch', () => api.formatRawPrivateKey(P.record, swap() as never), (text) => {
+            const printed = /Private key: (0x[0-9a-f]{64})\n/.exec(text)?.[1] as string;
+            expect(addressOfSecret(secretScalarFromBytes(hexToBytes(printed.slice(2))))).toBe(P.record.stealthAddress);
+          });
+          return;
+        default:
+          await refusedOrWhole(name, 'error.stealthExport.masterKeysDoNotMatch', () => api.encryptMasterBackup((swapAt % 2 === 0 ? { spendingSecret: swap(), viewingSecret: R.secret } : { spendingSecret: R.secret, viewingSecret: swap() }) as never, master), async (t) => {
+            const opened = await api.decryptMasterBackup(t, V.passphrase);
+            expect(opened.header).toEqual(api.inspectMasterBackup(t));
+          });
+      }
+    }), { seed: SEED + 3, numRuns: 120 });
+    for (const name of NAMES) expect(seen.get(name) ?? 0, name).toBeGreaterThanOrEqual(25);
+  });
 });

@@ -478,17 +478,30 @@ function parseText(text: unknown, maxBytes: number): unknown {
   return guarded(INVALID_FILE, () => parseStrictJson(text));
 }
 
+const TYPED_ARRAY_PROTOTYPE = Object.getPrototypeOf(Uint8Array.prototype) as object;
+/** %TypedArray%.prototype getters: they read internal slots only and run no code of the object they are applied to. */
+const intrinsicGetter = (key: PropertyKey): ((this: unknown) => unknown) => (Object.getOwnPropertyDescriptor(TYPED_ARRAY_PROTOTYPE, key) as { readonly get: (this: unknown) => unknown }).get;
+const TYPED_ARRAY_TAG = intrinsicGetter(Symbol.toStringTag);
+const TYPED_ARRAY_LENGTH = intrinsicGetter('length');
+
 /**
- * A plain copy of `secret`'s bytes, or undefined unless `secret` is a typed array of exactly 32 bytes by its intrinsic
- * length (what the copy holds) and by its reported `length` (what a reader of the object itself would see): a subclass
- * can override `length` and show a reader fewer bytes than the copy holds. Never throws; the caller wipes the copy.
+ * A plain copy of `secret`'s bytes, or undefined unless `secret` is a genuine Uint8Array (by internal slot, so a forged
+ * prototype object or a Proxy is refused before any of its code runs) of exactly 32 bytes by its intrinsic length and
+ * by its reported `length` (read twice: a subclass can override it, and an answer that changes is refused). The bytes
+ * must still equal the copy after those reads, so a getter that rewrites the array cannot show one key and hold another.
+ *
+ * Invariant: every secret supplied to this module is revealed here exactly once per call; the check and the seal (or
+ * the printed text) both use that one copy, never a second read of the caller's object. Never throws; the caller wipes.
  */
 function revealOf(secret: unknown): Uint8Array | undefined {
   let copy: Uint8Array | undefined;
   try {
-    if (secret instanceof Uint8Array) {
-      copy = unsafeRevealSecret(secret as SecretScalar);
-      if (copy.length === 32 && secret.length === 32) return copy;
+    if (Reflect.apply(TYPED_ARRAY_TAG, secret, []) === 'Uint8Array') {
+      const genuine = secret as Uint8Array;
+      copy = unsafeRevealSecret(genuine as SecretScalar);
+      const first: unknown = genuine.length;
+      const second: unknown = genuine.length;
+      if (copy.length === 32 && first === 32 && second === 32 && Reflect.apply(TYPED_ARRAY_LENGTH, genuine, []) === 32 && copy.every((byte, i) => genuine[i] === byte)) return copy;
     }
   } catch {
     // An unreadable secret is not a key.
@@ -575,18 +588,6 @@ const MASTER_LITERALS = ['{"spendingKey":"0x', '","viewingKey":"0x', '"}'];
 
 /** Exact ciphertext length (canonical body plus the GCM tag), checked before the KDF. */
 const sealedLength = (literals: readonly string[]): number => literals.reduce((sum, l) => sum + l.length, 0) + 64 * (literals.length - 1) + TAG_BYTES;
-
-/** Reveals each secret only into the body buffer; the revealed copies are wiped before returning. */
-function bodyOf(literals: readonly string[], secrets: readonly unknown[]): Uint8Array<ArrayBuffer> {
-  const revealed = secrets.map((s) => revealOf(s));
-  const copies = revealed.filter((k): k is Uint8Array => k !== undefined);
-  try {
-    if (copies.length !== revealed.length) return refuse('error.stealthExport.keyDoesNotMatch');
-    return encodeBody(literals, copies);
-  } finally {
-    zeroize(...copies);
-  }
-}
 
 async function seal(domain: string, header: object, kdf: StealthKdfParams, cipher: StealthCipherParams, passphrase: string, plain: Uint8Array<ArrayBuffer>): Promise<string> {
   try {
@@ -714,7 +715,10 @@ function parseKeypairFile(text: unknown): { header: StealthKeypairHeader; cipher
   return { header: { format: KEYPAIR_FORMAT, version: 1, scope: scope as StealthExportScope, chainId, count, payments, kdf, cipher }, ciphertext };
 }
 
-/** Every slot of a genuine array must be an own, non-null object; `record` and `secret` are each read once. Undefined for a non-array. */
+/**
+ * Every slot of a genuine array must be an own, non-null object; its own `record` and `secret` are each read once (an
+ * inherited member reads as undefined, as for a record). Undefined for a non-array.
+ */
 function rowsOf(items: unknown): { record: unknown; secret: unknown }[] | undefined {
   if (!Array.isArray(items)) return undefined;
   const size = (items as unknown[]).length;
@@ -722,8 +726,8 @@ function rowsOf(items: unknown): { record: unknown; secret: unknown }[] | undefi
   for (let i = 0; i < size; i++) {
     const item: unknown = Object.hasOwn(items, i) ? (items as unknown[])[i] : undefined;
     if (typeof item !== 'object' || item === null) return invalid(INVALID_RECORD);
-    const { record, secret } = item as { record: unknown; secret: unknown };
-    rows.push({ record, secret });
+    const own = (name: string): unknown => (Object.hasOwn(item, name) ? (item as Record<string, unknown>)[name] : undefined);
+    rows.push({ record: own('record'), secret: own('secret') });
   }
   return rows;
 }
@@ -745,24 +749,35 @@ async function encryptPaymentKeys(items: readonly VerifiedStealthPayment[], opti
   const entries = rows.map((row) => ({ record: validateRecord(row.record, INVALID_RECORD), secret: row.secret }));
   const chainId = (entries[0] as (typeof entries)[number]).record.chainId;
   if (entries.some((e) => e.record.chainId !== chainId)) return refuse('error.stealthExport.mixedChains');
-  // Before deduplication, which keeps one entry per address and would never look at a dropped duplicate's key.
-  if (entries.some((e) => !sameKey(e.secret, e.record))) return refuse('error.stealthExport.keyDoesNotMatch');
-  const kept = new Map<string, (typeof entries)[number]>();
-  for (const entry of entries) {
-    const address = entry.record.stealthAddress.toLowerCase();
-    const other = kept.get(address);
-    if (other === undefined) kept.set(address, entry);
-    else if (other.record.ephemeralPublicKey !== entry.record.ephemeralPublicKey) return refuse('error.stealthExport.conflict');
-    else if (earlier(entry.record, other.record)) kept.set(address, entry);
+  // Each secret is revealed once; that copy is both checked and sealed, and every copy is wiped on every path.
+  const copies: Uint8Array[] = [];
+  try {
+    const keyed = entries.map(({ record, secret }) => {
+      const copy = revealOf(secret);
+      if (copy !== undefined) copies.push(copy);
+      return { record, copy };
+    });
+    // Before deduplication, which keeps one entry per address and would never look at a dropped duplicate's key.
+    if (keyed.some((e) => e.copy === undefined || !controls(e.copy, e.record))) return refuse('error.stealthExport.keyDoesNotMatch');
+    const kept = new Map<string, (typeof keyed)[number]>();
+    for (const entry of keyed) {
+      const address = entry.record.stealthAddress.toLowerCase();
+      const other = kept.get(address);
+      if (other === undefined) kept.set(address, entry);
+      else if (other.record.ephemeralPublicKey !== entry.record.ephemeralPublicKey) return refuse('error.stealthExport.conflict');
+      else if (earlier(entry.record, other.record)) kept.set(address, entry);
+    }
+    const count = kept.size;
+    if (count > LIMITS.maxPayments) return refuse('error.stealthExport.tooMany', { maximum: String(LIMITS.maxPayments) });
+    if (scope === 'single' && count !== 1) return refuse('error.stealthExport.scopeMismatch');
+    const sorted = [...kept.entries()].sort(([x], [y]) => (x < y ? -1 : 1)).map(([, entry]) => entry);
+    const { kdf, cipher } = freshEnvelope(N);
+    const header: StealthKeypairHeader = { format: KEYPAIR_FORMAT, version: 1, scope, chainId, count, payments: sorted.map((e) => e.record), kdf, cipher };
+    const ciphertext = await seal(KEYPAIR_DOMAIN, header, kdf, cipher, passphrase, encodeBody(keypairLiterals(count), sorted.map((e) => e.copy as Uint8Array)));
+    return JSON.stringify({ ...header, ciphertext }, null, 2);
+  } finally {
+    zeroize(...copies);
   }
-  const count = kept.size;
-  if (count > LIMITS.maxPayments) return refuse('error.stealthExport.tooMany', { maximum: String(LIMITS.maxPayments) });
-  if (scope === 'single' && count !== 1) return refuse('error.stealthExport.scopeMismatch');
-  const sorted = [...kept.entries()].sort(([x], [y]) => (x < y ? -1 : 1)).map(([, entry]) => entry);
-  const { kdf, cipher } = freshEnvelope(N);
-  const header: StealthKeypairHeader = { format: KEYPAIR_FORMAT, version: 1, scope, chainId, count, payments: sorted.map((e) => e.record), kdf, cipher };
-  const ciphertext = await seal(KEYPAIR_DOMAIN, header, kdf, cipher, passphrase, bodyOf(keypairLiterals(count), sorted.map((e) => e.secret)));
-  return JSON.stringify({ ...header, ciphertext }, null, 2);
 }
 
 /** Validates the complete public header (bounds, records, order, KDF and cipher parameters) without any KDF work. */
@@ -818,17 +833,22 @@ function parseMasterFile(text: unknown): { header: StealthMasterHeader; cipherte
   return { header: { format: MASTER_FORMAT, version: 1, schemeId, derivation: DERIVATION, metaAddress: encoded, spendingPublicKey, viewingPublicKey, exportedAt, kdf, cipher }, ciphertext };
 }
 
-function masterPublicKey(secret: unknown): string {
+/** The compressed public key of a revealed master key `copy` (a valid scalar), or masterKeysDoNotMatch. */
+function masterPublicKeyOf(copy: Uint8Array | undefined): string {
   return guarded({ key: 'error.stealthExport.masterKeysDoNotMatch' }, () => {
-    const copy = revealOf(secret);
     if (copy === undefined) throw new Error();
-    try {
-      zeroize(secretScalarFromBytes(copy));
-      return `0x${signerPublicKeyHex(copy)}`;
-    } finally {
-      zeroize(copy);
-    }
+    zeroize(secretScalarFromBytes(copy));
+    return `0x${signerPublicKeyHex(copy)}`;
   });
+}
+
+function masterPublicKey(secret: unknown): string {
+  const copy = revealOf(secret);
+  try {
+    return masterPublicKeyOf(copy);
+  } finally {
+    if (copy !== undefined) zeroize(copy);
+  }
 }
 
 /** Encrypts the master spending and viewing secrets as `ghostpay-stealth-master-v1`. Only these two keys are ever read. */
@@ -837,15 +857,20 @@ async function encryptMasterBackup(keys: MasterSecrets, options: MasterBackupOpt
   const passphrase = checkPassphrase(member(options, 'passphrase', undefined));
   const N = exportCost(member(options, 'N', Number.NaN));
   const exportedAt = formatTime(member(options, 'exportedAt', undefined));
-  const spendingSecret = member(keys, 'spendingSecret', undefined);
-  const viewingSecret = member(keys, 'viewingSecret', undefined);
-  const spendingPublicKey = masterPublicKey(spendingSecret);
-  const viewingPublicKey = masterPublicKey(viewingSecret);
-  const metaAddress = guarded({ key: 'error.stealthExport.masterKeysDoNotMatch' }, () => encodeMetaAddress({ spendingPublicKey: parseCompressedPoint(hexToBytes(spendingPublicKey.slice(2))), viewingPublicKey: parseCompressedPoint(hexToBytes(viewingPublicKey.slice(2))) }));
-  const { kdf, cipher } = freshEnvelope(N);
-  const header: StealthMasterHeader = { format: MASTER_FORMAT, version: 1, schemeId: 1, derivation: DERIVATION, metaAddress, spendingPublicKey, viewingPublicKey, exportedAt, kdf, cipher };
-  const ciphertext = await seal(MASTER_DOMAIN, header, kdf, cipher, passphrase, bodyOf(MASTER_LITERALS, [spendingSecret, viewingSecret]));
-  return JSON.stringify({ ...header, ciphertext }, null, 2);
+  // Each key is revealed once; the header's public keys and the sealed body both come from those two copies.
+  const spending = revealOf(member(keys, 'spendingSecret', undefined));
+  const viewing = revealOf(member(keys, 'viewingSecret', undefined));
+  try {
+    const spendingPublicKey = masterPublicKeyOf(spending);
+    const viewingPublicKey = masterPublicKeyOf(viewing);
+    const metaAddress = guarded({ key: 'error.stealthExport.masterKeysDoNotMatch' }, () => encodeMetaAddress({ spendingPublicKey: parseCompressedPoint(hexToBytes(spendingPublicKey.slice(2))), viewingPublicKey: parseCompressedPoint(hexToBytes(viewingPublicKey.slice(2))) }));
+    const { kdf, cipher } = freshEnvelope(N);
+    const header: StealthMasterHeader = { format: MASTER_FORMAT, version: 1, schemeId: 1, derivation: DERIVATION, metaAddress, spendingPublicKey, viewingPublicKey, exportedAt, kdf, cipher };
+    const ciphertext = await seal(MASTER_DOMAIN, header, kdf, cipher, passphrase, encodeBody(MASTER_LITERALS, [spending as Uint8Array, viewing as Uint8Array]));
+    return JSON.stringify({ ...header, ciphertext }, null, 2);
+  } finally {
+    zeroize(...[spending, viewing].filter((c): c is Uint8Array => c !== undefined));
+  }
 }
 
 function inspectMasterBackup(text: string): StealthMasterHeader {
