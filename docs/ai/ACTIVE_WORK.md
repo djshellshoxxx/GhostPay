@@ -7,6 +7,15 @@ Overlap check (2026-12-09): 201 open PRs scanned; no open PR touches the owned p
 Scope: conservation, confidential-fee correctness, authorization binding and settlement-evidence verification for P13, built as dormant library code. Settlement stays disabled (`P13_SETTLEMENT_DISABLED`); no activation, app import, contract/circuit/protocol change, deployment, live network or real funds. Requirements the approved protocol cannot enforce (notably the randomized 0.0900%-0.3199% fee on the fixed 25 bp router, and protocol-level intent replay protection) are recorded BLOCKED with an exact approval request, not implemented as if enforced.
 Acceptance: executable specification reviewed independently before implementation; decisive negative controls; real positives from the local fhEVM mock chain for plumbing, labelled as such; mutation of every bound field; seeded property/model fuzz with recorded seeds; bounded stress; unchanged coverage thresholds, typecheck, lint, secret scan; independent adversarial review; hosted CI green before integration. Ledger: `docs/agent-results/p13-cv/`.
 
+# Durable cross-tab sweep attempt journal (REC-P1-03) — 2026-12-09
+
+Worker: Claude Code (session `session_01Tj2YczVXC1n2huDojjfkNa`). Branch `claude/gifted-goldberg-2mqwh5`; base `71c839a0`.
+Owned paths: `apps/web/src/lib/sweepAttemptJournal*.ts`, `apps/web/src/state.tsx` (sweep section) and `state.sweep.test.ts`,
+`apps/web/src/views/Sweep.tsx` and its tests, sweep locale keys, sweep e2e helpers, register row REC-P1-03, handoff line.
+Acceptance: journal in `localStorage`; legacy `sessionStorage` journal merged once, fail closed; lock re-read before every decision
+and on `storage` events; no durable tombstone; explicit two-step discard for an unreadable record; tests for each; affected checks
+run with recorded outcomes. No contract, dependency, workflow or relayer change. Limit recorded: no Web Locks on the sync path.
+
 # Payment-request file import boundary hardening — 2026-12-08
 
 Worker: Antigravity. Branch `fix/payment-request-file-import-hardening`;
