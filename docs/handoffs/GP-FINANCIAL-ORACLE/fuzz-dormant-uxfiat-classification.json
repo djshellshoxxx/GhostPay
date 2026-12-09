@@ -1,0 +1,13 @@
+{
+  "campaign-matches 2417": 1,
+  "parse discrepancy:FIN-F06-accepts-above-uint256": 338,
+  "parse match": 2516,
+  "parse match-reject": 12707,
+  "parse policy:accepts-zero": 47,
+  "parse policy:decimals-unsupported": 439,
+  "parse policy:outside-oracle-domain": 2722,
+  "parse policy:rejects-trailing-zero": 1879,
+  "rounding accepts": 22011,
+  "rounding rejects": 7989,
+  "rounding-clauses {\"accepts\":22011,\"overflow-1e78\":7556,\"whole-digits>78\":433,\"fraction>312\":0,\"topAccepts\":7023,\"topRejects\":7989}": 1
+}
