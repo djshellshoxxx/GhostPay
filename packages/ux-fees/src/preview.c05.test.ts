@@ -1,3 +1,4 @@
+import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { formatTotalUnits, formatUnits, MAX_AMOUNT } from './amount.js';
 import { UxFeesError } from './errors.js';
@@ -74,6 +75,34 @@ describe('C05 ux-fees exact arithmetic and MAX_AMOUNT total boundaries', () => {
     if (p.gross > 1n) {
       expect(p.gross - 1n - refRouterFee(p.gross - 1n)).toBeLessThan(net);
     }
+  });
+
+  it('seeded 10,000-case fuzz matches chain-adapters 25-bps parity and MAX_AMOUNT totals', () => {
+    fc.assert(
+      fc.property(
+        fc.bigInt({ min: 1n, max: MAX_AMOUNT }),
+        fc.constantFrom<'gross' | 'net'>('gross', 'net'),
+        fc.bigInt({ min: 0n, max: 10n ** 18n }),
+        (amount, amountMode, extra) => {
+          const p = buildFeePrivacyPreview(
+            base({ amount, amountMode, networkFee: { asset: USDC, amount: extra } }),
+          );
+          expect(p.canProceed).toBe(true);
+          if (amountMode === 'net') {
+            expect(p.gross).toBe(refGrossForNet(amount));
+            expect(p.ghostPayFeeNow).toBe(refRouterFee(p.gross));
+            expect(p.recipientReceives).toBe(amount);
+          } else {
+            expect(p.gross).toBe(amount);
+            expect(p.ghostPayFeeNow).toBe(refRouterFee(amount));
+            expect(p.recipientReceives).toBe(amount - p.ghostPayFeeNow);
+          }
+          expect(p.ghostPayFeeNow + p.recipientReceives).toBe(p.gross);
+          expect(p.payerTotals[0]?.amount).toBe(p.gross + extra);
+        },
+      ),
+      { seed: 2026120805, numRuns: 10_000 },
+    );
   });
 
   it('preserves public formatUnits MAX_AMOUNT ceiling and formatTotalUnits negative guard', () => {
