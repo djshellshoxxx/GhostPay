@@ -624,9 +624,8 @@ export async function verifyPayerEvidence(
     MISMATCH,
     'statement does not match the pins',
   );
-  check(typeof amounts === 'object' && amounts !== null && amounts.gross instanceof SecretAmount, BAD, 'authorized amounts missing');
-  verifyCommitments(st, amounts);
-  const gross = amounts.gross;
+  // One snapshot of the caller's amounts: the commitment check and the judge read the same objects (R1-SEC-02).
+  const gross = verifyCommitments(st, amounts).gross;
   return evaluate(
     {
       view: 'payer',

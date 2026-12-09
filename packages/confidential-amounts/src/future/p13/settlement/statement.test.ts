@@ -734,8 +734,8 @@ describe('verifyCommitments', () => {
     }
   });
 
-  it('refuses bad openings with P13_INTERNAL and disposed amounts', () => {
-    expect(codeOf(() => verifyCommitments(statement, withAmounts({ openings: { ...amounts.openings, gross: new Uint8Array(31) } })))).toBe('P13_INTERNAL');
+  it('refuses bad openings with P13_RECORD_INVALID and disposed amounts', () => {
+    expect(codeOf(() => verifyCommitments(statement, withAmounts({ openings: { ...amounts.openings, gross: new Uint8Array(31) } })))).toBe('P13_RECORD_INVALID');
     const d = SecretAmount.from(5n);
     d.dispose();
     expect(codeOf(() => verifyCommitments(statement, withAmounts({ gross: d })))).toBe('P13_SECRET_DISPOSED');

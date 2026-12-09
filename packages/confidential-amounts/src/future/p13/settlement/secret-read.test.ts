@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { digestOf } from '../asset.js';
 import { SecretAmount } from '../secret.js';
 import { evidenceKeyDigest } from './evidence-key.js';
-import { isLiveSecret, revealSecret } from './secret-read.js';
+import { isLiveSecret, isSecretInstance, revealSecret } from './secret-read.js';
 
 const code = (fn: () => unknown): string => {
   try {
@@ -33,6 +33,7 @@ describe('intrinsic SecretAmount reads', () => {
     const transparent = new Proxy(SecretAmount.from(1n), {});
     for (const bad of [fake, proxy, transparent, null, undefined, 5n, {}, { reveal: () => 1n }]) {
       expect(isLiveSecret(bad)).toBe(false);
+      expect(isSecretInstance(bad)).toBe(false);
       expect(code(() => revealSecret(bad, (v) => v, 'P13_RECORD_INVALID'))).toBe('P13_RECORD_INVALID');
     }
     expect(calls).toBe(0);
@@ -55,11 +56,12 @@ describe('intrinsic SecretAmount reads', () => {
     expect(calls).toBe(0);
   });
 
-  it('treats a disposed instance as not live', () => {
+  it('treats a disposed instance as a genuine instance that is not live', () => {
     const s = SecretAmount.from(3n);
     s.dispose();
     expect(isLiveSecret(s)).toBe(false);
-    expect(code(() => revealSecret(s, (v) => v, 'P13_RECORD_INVALID'))).toBe('P13_RECORD_INVALID');
+    expect(isSecretInstance(s)).toBe(true);
+    expect(code(() => revealSecret(s, (v) => v, 'P13_RECORD_INVALID'))).toBe('P13_SECRET_DISPOSED');
   });
 });
 

@@ -13,22 +13,33 @@ const REVEAL = Reflect.get(own('reveal'), 'value') as Method;
 const DISPOSED = Reflect.get(own('disposed'), 'get') as Method | undefined;
 const apply = Reflect.apply;
 
-/** True only for a genuine `SecretAmount` instance that is not disposed (brand-checked; overrides ignored). */
-export function isLiveSecret(value: unknown): value is SecretAmount {
-  if (typeof value !== 'object' || value === null || typeof DISPOSED !== 'function') return false;
+/** Reads the private `disposed` slot through the class getter; `undefined` for anything that is not a genuine instance. */
+function disposedSlot(value: unknown): boolean | undefined {
+  if (typeof value !== 'object' || value === null || typeof DISPOSED !== 'function') return undefined;
   try {
-    return apply(DISPOSED, value, []) === false;
+    const d = apply(DISPOSED, value, []);
+    return typeof d === 'boolean' ? d : undefined;
   } catch {
-    return false;
+    return undefined;
   }
 }
 
+/** True for a genuine `SecretAmount` instance, disposed or not (brand-checked; overrides ignored). */
+export function isSecretInstance(value: unknown): value is SecretAmount {
+  return disposedSlot(value) !== undefined;
+}
+
+/** True only for a genuine `SecretAmount` instance that is not disposed (brand-checked; overrides ignored). */
+export function isLiveSecret(value: unknown): value is SecretAmount {
+  return disposedSlot(value) === false;
+}
+
 /**
- * Reveals a genuine, live `SecretAmount` through the class's own `reveal`.
+ * Reveals a genuine `SecretAmount` through the class's own `reveal`.
  *
- * @throws {P13Error} `code` when `value` is not a genuine live instance; `P13_SECRET_DISPOSED` if it is disposed.
+ * @throws {P13Error} `code` when `value` is not a genuine instance; `P13_SECRET_DISPOSED` when it is disposed.
  */
 export function revealSecret<T>(value: unknown, fn: (amount: bigint) => T, code: P13Code): T {
-  check(isLiveSecret(value), code, 'expected a live secret amount');
+  check(isSecretInstance(value), code, 'expected a secret amount');
   return apply(REVEAL, value, [fn]) as T;
 }

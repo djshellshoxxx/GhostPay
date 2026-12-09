@@ -13,6 +13,7 @@ import { check } from '../errors.js';
 import { SecretAmount } from '../secret.js';
 import { intIn, matchString } from '../strict.js';
 import { ownRecord } from './own-record.js';
+import { isSecretInstance, revealSecret } from './secret-read.js';
 import { MAX_UINT256 } from '../units.js';
 import { decodeFeeTerms, grossForAmount, responsibilityFor, splitTransferred } from './fee-terms.js';
 import { decodeSettlementPins, settlementPinsDigest } from './pins.js';
@@ -27,6 +28,7 @@ import {
 } from './model.js';
 
 const BAD = 'P13_RECORD_INVALID' as const;
+const TYPED_ARRAY_PROTO: object = Object.getPrototypeOf(Uint8Array.prototype) as object;
 const ADDRESS_RE = /^0x[0-9a-f]{40}$/;
 const ANY_CASE_ADDRESS_RE = /^0x[0-9a-fA-F]{40}$/;
 const WORD_RE = /^0x[0-9a-f]{64}$/;
@@ -92,7 +94,7 @@ export function amountCommitment(label: 'gross' | 'net' | 'fee', value: SecretAm
   check(COMMITMENT_LABELS.includes(label), 'P13_INTERNAL', 'unknown commitment label');
   check(blinding instanceof Uint8Array && blinding.length === BLINDING_BYTES, 'P13_INTERNAL', 'blinding must be 32 bytes');
   const b = new Uint8Array(blinding);
-  return value.reveal((v) => {
+  return revealSecret(value, (v) => {
     check(v >= 0n && v <= UINT64_MAX, 'P13_AMOUNT_RANGE', 'amount outside the supported range');
     const prefix = stringToBytes(COMMITMENT_DOMAIN);
     const tag = stringToBytes(label);
@@ -106,7 +108,7 @@ export function amountCommitment(label: 'gross' | 'net' | 'fee', value: SecretAm
     o += BLINDING_BYTES;
     out.set(uint64be(v), o);
     return sha256Digest(out);
-  });
+  }, 'P13_INTERNAL');
 }
 
 /** Everything `lockPayerStatement` needs. `pins` is the reviewed pin set; `rng` is an injected CSPRNG. */
@@ -237,21 +239,49 @@ export function assertSameStatement(a: PayerSettlementStatementV1, b: PayerSettl
 }
 
 /**
- * Recomputes all three commitments from the authorized amounts and their openings and checks `gross == net + fee`.
- * @throws {P13Error} `P13_RECORD_CONFLICT` on any mismatch.
+ * Snapshots caller-held authorized amounts once: own data keys only, genuine `SecretAmount` instances (brand-checked,
+ * overrides ignored) and copied 32-byte openings. Later reads use only the frozen snapshot.
+ * @throws {P13Error} `P13_RECORD_INVALID` for any other shape.
  */
-export function verifyCommitments(s: PayerSettlementStatementV1, amounts: AuthorizedAmounts): void {
+export function decodeAuthorizedAmounts(value: unknown): AuthorizedAmounts {
+  const r = ownRecord(value, ['gross', 'net', 'fee', 'openings'], [], BAD);
+  const o = ownRecord(r['openings'], ['gross', 'net', 'fee'], [], BAD);
+  const amount = (v: unknown): SecretAmount => {
+    check(isSecretInstance(v), BAD, 'expected a secret amount');
+    return v;
+  };
+  const opening = (v: unknown): Uint8Array => {
+    check(v instanceof Uint8Array, BAD, 'expected opening bytes');
+    // The intrinsic getter reads the internal length slot, so a hostile subclass cannot vary it.
+    check(Reflect.get(TYPED_ARRAY_PROTO, 'length', v) === BLINDING_BYTES, BAD, 'opening must be 32 bytes');
+    return new Uint8Array(v);
+  };
+  return Object.freeze({
+    gross: amount(r['gross']),
+    net: amount(r['net']),
+    fee: amount(r['fee']),
+    openings: Object.freeze({ gross: opening(o['gross']), net: opening(o['net']), fee: opening(o['fee']) }),
+  });
+}
+
+/**
+ * Recomputes all three commitments from a snapshot of the authorized amounts and checks `gross == net + fee`.
+ * Returns the snapshot so callers judge the exact objects that were checked.
+ * @throws {P13Error} `P13_RECORD_INVALID` for malformed amounts; `P13_RECORD_CONFLICT` on any mismatch;
+ *   `P13_SECRET_DISPOSED` for a disposed amount.
+ */
+export function verifyCommitments(s: PayerSettlementStatementV1, amounts: AuthorizedAmounts): AuthorizedAmounts {
   const st = decodePayerStatement(s);
-  const { gross, net, fee, openings } = amounts;
-  const o = { gross: openings.gross, net: openings.net, fee: openings.fee };
+  const a = decodeAuthorizedAmounts(amounts);
   const matches = [
-    amountCommitment('gross', gross, o.gross) === st.commitments.gross,
-    amountCommitment('net', net, o.net) === st.commitments.net,
-    amountCommitment('fee', fee, o.fee) === st.commitments.fee,
+    amountCommitment('gross', a.gross, a.openings.gross) === st.commitments.gross,
+    amountCommitment('net', a.net, a.openings.net) === st.commitments.net,
+    amountCommitment('fee', a.fee, a.openings.fee) === st.commitments.fee,
   ];
   check(matches.every(Boolean), 'P13_RECORD_CONFLICT', 'amount commitments do not match the authorized amounts');
-  const conserves = gross.reveal((g) => net.reveal((n) => fee.reveal((f) => g === n + f)));
+  const conserves = revealSecret(a.gross, (g) => revealSecret(a.net, (n) => revealSecret(a.fee, (f) => g === n + f, BAD), BAD), BAD);
   check(conserves, 'P13_RECORD_CONFLICT', 'authorized amounts do not conserve');
+  return a;
 }
 
 function freshWord(rng: (n: number) => Uint8Array): Uint8Array {
