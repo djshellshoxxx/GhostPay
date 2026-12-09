@@ -3,7 +3,7 @@ import { resumeLeg, resumePlan, runHopLeg } from './execute.js';
 import { isComplete } from './machine.js';
 import { makePlan, runAll, TOKEN } from './helpers.testutil.js';
 import { createMemoryPlanStore } from './store.js';
-import type { HopPlan, PlanStore } from './types.js';
+import type { HopLeg, HopPlan, PlanStore } from './types.js';
 
 const codeOf = async (p: Promise<unknown>): Promise<string> => {
   try { await p; } catch (e) { return (e as { code?: string }).code ?? (e as Error).message; }
@@ -29,6 +29,52 @@ describe('runHopLeg', () => {
     }
     // consecutive legs use different relayers (rotate, 2 relayers)
     expect(env.submissions[1]?.relayerId).not.toBe(env.submissions[0]?.relayerId);
+  });
+
+  it('total fee ceiling is enforced again at due time: quotes raised after planning cannot exceed maxTotalFeeBps of the source amount', async () => {
+    const { env, plan } = await makePlan({ hops: 3, maxTotalFeeBps: 500 });
+    expect(plan.maxTotalFeeBps).toBe(500);
+    env.feeBps = 300n;
+    env.nowMs = plan.legs[0]?.dueAtMs ?? 0;
+    let p = await resumeLeg(await runHopLeg(plan, 0, env.deps()), 0, env.deps());
+    expect(p.legs[0]).toMatchObject({ state: 'confirmed', orderAmount: 1_000_000_000n, orderFee: 30_000_000n });
+    env.nowMs = p.legs[1]?.dueAtMs ?? 0;
+    const saved = (env.store as ReturnType<typeof createMemoryPlanStore>).raw.get(plan.id);
+    const sent = env.submissions.length;
+    // 300 + 291 = 591 bps > 500: refused, nothing persisted or sent.
+    expect(await codeOf(runHopLeg(p, 1, env.deps()))).toBe('FEE_CAP');
+    expect((env.store as ReturnType<typeof createMemoryPlanStore>).raw.get(plan.id)).toBe(saved);
+    expect(env.submissions).toHaveLength(sent);
+    env.feeBps = 200n;
+    p = await resumeLeg(await runHopLeg(p, 1, env.deps()), 1, env.deps());
+    expect(p.legs[1]?.state).toBe('confirmed');
+  });
+
+  it('total fee ceiling on stored plans: legacy plans without maxTotalFeeBps or recorded fees use the modelled figures; a corrupt ceiling is refused', async () => {
+    const { env, plan } = await makePlan({ hops: 2, maxTotalFeeBps: 5_000 });
+    const { maxTotalFeeBps: _m, ...rest } = plan;
+    void _m;
+    const legacy: HopPlan = rest;
+    env.nowMs = plan.legs[0]?.dueAtMs ?? 0;
+    // Modelled total of the legacy plan is 99 bps (50 + 49.75); 100 bps on leg 0 alone is above it even though the plan allowed 5_000.
+    env.feeBps = 100n;
+    expect(await codeOf(runHopLeg(legacy, 0, env.deps()))).toBe('FEE_CAP');
+    expect(await codeOf(runHopLeg({ ...plan, maxTotalFeeBps: 10_001 }, 0, env.deps()))).toBe('INVALID_INPUT');
+    expect(await codeOf(runHopLeg({ ...plan, maxTotalFeeBps: -1 }, 0, env.deps()))).toBe('INVALID_INPUT');
+    expect(await codeOf(runHopLeg({ ...plan, maxTotalFeeBps: 1.5 }, 0, env.deps()))).toBe('INVALID_INPUT');
+    // Legacy confirmed leg 0 without orderAmount/orderFee: its modelled amount and fee count.
+    env.feeBps = 50n;
+    let p = await resumeLeg(await runHopLeg(legacy, 0, env.deps()), 0, env.deps());
+    const l0 = p.legs[0] as HopLeg;
+    const { orderAmount: _a, orderFee: _f, ...bare } = l0;
+    void _a; void _f;
+    p = { ...p, legs: p.legs.map((l, i) => (i === 0 ? bare : l)) };
+    env.nowMs = p.legs[1]?.dueAtMs ?? 0;
+    env.feeBps = 51n; // 50 + 50.7 = 100 bps > 99
+    expect(await codeOf(runHopLeg(p, 1, env.deps()))).toBe('FEE_CAP');
+    env.feeBps = 49n;
+    p = await resumeLeg(await runHopLeg(p, 1, env.deps()), 1, env.deps());
+    expect(isComplete(p)).toBe(true);
   });
 
   it('order fields: deadline <= now + 900 s, fee <= quote and <= 300 bps, amount = balance read at signing (HOP-REQ-6)', async () => {

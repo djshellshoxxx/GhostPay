@@ -36,6 +36,8 @@ describe('serialisation', () => {
     throwsCode(() => assertNoPresign({ ...plan, legs: plan.legs.map((l) => ({ ...l, payload: 1 })) }), 'PRESIGN_FORBIDDEN');
     throwsCode(() => assertNoPresign({ ...plan, legs: plan.legs.map((l) => ({ ...l, nonce: 1n })) }), 'PRESIGN_FORBIDDEN');
     throwsCode(() => assertNoPresign({ ...plan, legs: plan.legs.map((l) => ({ ...l, txHash: '0x01' as const })) }), 'PRESIGN_FORBIDDEN');
+    throwsCode(() => assertNoPresign({ ...plan, legs: plan.legs.map((l) => ({ ...l, orderAmount: 1n })) }), 'PRESIGN_FORBIDDEN');
+    throwsCode(() => assertNoPresign({ ...plan, legs: plan.legs.map((l) => ({ ...l, orderFee: 1n })) }), 'PRESIGN_FORBIDDEN');
   });
 });
 

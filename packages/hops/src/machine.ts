@@ -13,8 +13,8 @@ function setLeg(plan: HopPlan, i: number, patch: Partial<HopLeg>): HopPlan {
 function backToDue(plan: HopPlan, i: number): HopPlan {
   const legs = plan.legs.map((x, idx): HopLeg => {
     if (idx !== i) return x;
-    const { nonce: _n, deadlineS: _d, txHash: _t, ...rest } = x;
-    void _n; void _d; void _t;
+    const { nonce: _n, deadlineS: _d, txHash: _t, orderAmount: _a, orderFee: _f, ...rest } = x;
+    void _n; void _d; void _t; void _a; void _f;
     return { ...rest, state: 'due' };
   });
   return { ...plan, legs };
@@ -54,8 +54,8 @@ export function reduce(plan: HopPlan, ev: HopEvent): HopPlan {
     case 'beginSigning': {
       expect(l, 'due');
       if (ev.leg > 0 && legAt(plan, ev.leg - 1).state !== 'confirmed') illegal();
-      if (ev.nonce < 0n || ev.deadlineS <= 0n) illegal();
-      return setLeg(plan, ev.leg, { state: 'signing', nonce: ev.nonce, deadlineS: ev.deadlineS });
+      if (ev.nonce < 0n || ev.deadlineS <= 0n || ev.fee < 0n || ev.amount <= ev.fee) illegal();
+      return setLeg(plan, ev.leg, { state: 'signing', nonce: ev.nonce, deadlineS: ev.deadlineS, orderAmount: ev.amount, orderFee: ev.fee });
     }
     case 'submitted':
       expect(l, 'signing');

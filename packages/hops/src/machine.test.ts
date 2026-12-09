@@ -18,7 +18,7 @@ describe('reduce', () => {
   it('happy path to confirmed; next leg due = confirmedAt + its delay', async () => {
     let p = due(await plan3());
     expect(p.legs[0]?.state).toBe('due');
-    p = reduce(p, { type: 'beginSigning', leg: 0, nonce: 5n, deadlineS: 99n });
+    p = reduce(p, { type: 'beginSigning', leg: 0, nonce: 5n, deadlineS: 99n, amount: 100n, fee: 1n });
     p = reduce(p, { type: 'submitted', leg: 0, txHash: TX });
     p = reduce(p, { type: 'confirmed', leg: 0, nowMs: 1000 });
     expect(p.legs[0]?.state).toBe('confirmed');
@@ -42,7 +42,7 @@ describe('reduce', () => {
     const base = await plan3();
     const mk = (s: string, extra: object = {}): HopPlan => ({ ...base, legs: base.legs.map((l, i) => (i === 0 ? ({ ...l, state: s, ...extra } as never) : l)) });
     const evs: HopEvent[] = [
-      { type: 'beginSigning', leg: 0, nonce: 1n, deadlineS: 5n },
+      { type: 'beginSigning', leg: 0, nonce: 1n, deadlineS: 5n, amount: 100n, fee: 1n },
       { type: 'submitted', leg: 0, txHash: TX },
       { type: 'confirmed', leg: 0, nowMs: 1 },
       { type: 'revertToDue', leg: 0 },
@@ -77,21 +77,26 @@ describe('reduce', () => {
   it('legs run in order and inputs are validated', async () => {
     const base = await plan3();
     const p: HopPlan = { ...base, legs: base.legs.map((l, i) => (i === 1 ? { ...l, state: 'due' } : l)) };
-    expect(code(() => reduce(p, { type: 'beginSigning', leg: 1, nonce: 1n, deadlineS: 5n }))).toBe('ILLEGAL_TRANSITION');
-    expect(code(() => reduce(due(base), { type: 'beginSigning', leg: 0, nonce: -1n, deadlineS: 5n }))).toBe('ILLEGAL_TRANSITION');
-    expect(code(() => reduce(due(base), { type: 'beginSigning', leg: 0, nonce: 1n, deadlineS: 0n }))).toBe('ILLEGAL_TRANSITION');
+    expect(code(() => reduce(p, { type: 'beginSigning', leg: 1, nonce: 1n, deadlineS: 5n, amount: 100n, fee: 1n }))).toBe('ILLEGAL_TRANSITION');
+    expect(code(() => reduce(due(base), { type: 'beginSigning', leg: 0, nonce: -1n, deadlineS: 5n, amount: 100n, fee: 1n }))).toBe('ILLEGAL_TRANSITION');
+    expect(code(() => reduce(due(base), { type: 'beginSigning', leg: 0, nonce: 1n, deadlineS: 0n, amount: 100n, fee: 1n }))).toBe('ILLEGAL_TRANSITION');
+    expect(code(() => reduce(due(base), { type: 'beginSigning', leg: 0, nonce: 1n, deadlineS: 5n, amount: 100n, fee: -1n }))).toBe('ILLEGAL_TRANSITION');
+    expect(code(() => reduce(due(base), { type: 'beginSigning', leg: 0, nonce: 1n, deadlineS: 5n, amount: 100n, fee: 100n }))).toBe('ILLEGAL_TRANSITION');
     expect(code(() => reduce(base, { type: 'cancel', leg: 9 }))).toBe('ILLEGAL_TRANSITION');
     expect(code(() => reduce({ ...base, chainId: 1 }, { type: 'tick', nowMs: 1 }))).toBe('MAINNET_FORBIDDEN');
   });
   it('revertToDue and retry clear signing state; last confirm completes', async () => {
     let p = due(await makePlan({ hops: 1 }).then((x) => x.plan));
-    p = reduce(p, { type: 'beginSigning', leg: 0, nonce: 5n, deadlineS: 99n });
+    p = reduce(p, { type: 'beginSigning', leg: 0, nonce: 5n, deadlineS: 99n, amount: 100n, fee: 1n });
+    expect(p.legs[0]).toMatchObject({ orderAmount: 100n, orderFee: 1n });
     p = reduce(p, { type: 'revertToDue', leg: 0 });
     expect(p.legs[0]).not.toHaveProperty('nonce');
+    expect(p.legs[0]).not.toHaveProperty('orderAmount');
+    expect(p.legs[0]).not.toHaveProperty('orderFee');
     p = reduce(p, { type: 'fail', leg: 0 });
     p = reduce(p, { type: 'retry', leg: 0 });
     expect(p.legs[0]?.state).toBe('due');
-    p = reduce(p, { type: 'beginSigning', leg: 0, nonce: 6n, deadlineS: 99n });
+    p = reduce(p, { type: 'beginSigning', leg: 0, nonce: 6n, deadlineS: 99n, amount: 100n, fee: 1n });
     p = reduce(p, { type: 'confirmed', leg: 0, nowMs: 5 });
     expect(isComplete(p)).toBe(true);
   });

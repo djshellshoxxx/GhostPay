@@ -385,6 +385,41 @@ describe.skipIf(!available)('hops e2e on anvil: real GhostPaySweepRelayer, mock 
     expect(await rig.balanceOf(rig.policy('a').feeTo)).toBe(400_000n);
   });
 
+  it('FEE_CAP total budget at due time: relayers raising quotes after planning cannot push the fees paid past maxTotalFeeBps of the source amount', async () => {
+    // Planned at 50 bps per leg (149 bps modelled), accepted total 500 bps.
+    const sc = await scenario('fee-total-due', { hops: 3, input: { maxTotalFeeBps: 500 } });
+    for (const id of ['a', 'b']) rig.policy(id).bps = 300n;
+    // Leg 0 at 300 bps: 300 of the 500 bps budget, accepted.
+    await runDue(sc, 0);
+    await confirm(sc, 0);
+    expect((await swept(sc.plan))[0]).toMatchObject({ amount: 1_000_000_000n, fee: 30_000_000n });
+    // Leg 1 at 300 bps would bring the paid total to 591 bps: refused before any state change, signature or tx.
+    await rig.advanceTo(leg(sc.plan, 1).dueAtMs);
+    const savedBefore = sc.saved.length;
+    const zBefore = sc.env.zeroized.length;
+    const sentBefore = rig.submitCalls;
+    expect(await codeOf(runHopLeg(sc.plan, 1, sc.deps()))).toBe('FEE_CAP');
+    expect(rig.submitCalls).toBe(sentBefore);
+    expect(sc.saved).toHaveLength(savedBefore);
+    expect(sc.env.zeroized).toHaveLength(zBefore);
+    expect(await rig.balanceOf(leg(sc.plan, 1).from)).toBe(970_000_000n);
+    // 200 bps keeps the total at 494 bps: accepted.
+    for (const id of ['a', 'b']) rig.policy(id).bps = 200n;
+    await runDue(sc, 1);
+    await confirm(sc, 1);
+    // Leg 2: paid 49_400_000; the plan-time rule floor(total * 10_000 / source) <= 500 allows 699_999 more and refuses 700_000.
+    for (const id of ['a', 'b']) { rig.policy(id).bps = 0n; rig.policy(id).minFee = 700_000n; }
+    await rig.advanceTo(leg(sc.plan, 2).dueAtMs);
+    expect(await codeOf(runHopLeg(sc.plan, 2, sc.deps()))).toBe('FEE_CAP');
+    for (const id of ['a', 'b']) rig.policy(id).minFee = 699_999n;
+    await runDue(sc, 2);
+    await confirm(sc, 2);
+    expect(isComplete(sc.plan)).toBe(true);
+    const paid = (await swept(sc.plan)).reduce((s, l) => s + l.fee, 0n);
+    expect(paid).toBe(50_099_999n);
+    expect((paid * 10_000n) / 1_000_000_000n).toBe(500n);
+  });
+
   it('AMOUNT_TOO_SMALL: amount <= fee is refused by hops at plan and due time, with the same boundary as the contract (InvalidAmount)', async () => {
     // Plan time: fee floor above the balance, and fee == balance (the contract needs amount > fee).
     expect(await codeOf(scenario('small-plan-1', { hops: 2, balance: 100n, minFee: 150n }))).toBe('AMOUNT_TOO_SMALL');
@@ -583,7 +618,7 @@ describe.skipIf(!available)('hops e2e on anvil: real GhostPaySweepRelayer, mock 
     const submitCalls = rig.submitCalls;
     const zeroized = sc.env.zeroized.length;
     expect(await codeOf(runHopLeg(sc.plan, 0, sc.deps()))).toBe('ILLEGAL_TRANSITION');
-    expect(() => reduce(sc.plan, { type: 'beginSigning', leg: 0, nonce: 5n, deadlineS: 5n })).toThrow(/illegal/);
+    expect(() => reduce(sc.plan, { type: 'beginSigning', leg: 0, nonce: 5n, deadlineS: 5n, amount: 100n, fee: 1n })).toThrow(/illegal/);
     expect(await resumeLeg(sc.plan, 0, sc.deps())).toBe(sc.plan);
     expect(rig.submitCalls).toBe(submitCalls);
     expect(sc.env.zeroized).toHaveLength(zeroized);
