@@ -73,6 +73,8 @@ describe('reduce', () => {
     const p: HopPlan = { ...base, legs: base.legs.map((l, i) => (i === 0 ? { ...l, state: 'signing' } : l)) };
     expect(code(() => reduce(p, { type: 'submitted', leg: 0, txHash: TX }))).toBe('ILLEGAL_TRANSITION');
     expect(code(() => reduce(p, { type: 'confirmed', leg: 0, nowMs: 1 }))).toBe('ILLEGAL_TRANSITION');
+    const sub: HopPlan = { ...base, legs: base.legs.map((l, i) => (i === 0 ? { ...l, state: 'submitted' } : l)) };
+    expect(code(() => reduce(sub, { type: 'confirmed', leg: 0, nowMs: 1 }))).toBe('ILLEGAL_TRANSITION');
   });
   it('legs run in order and inputs are validated', async () => {
     const base = await plan3();

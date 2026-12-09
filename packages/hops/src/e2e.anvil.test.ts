@@ -67,7 +67,8 @@ describe.skipIf(!available)('hops e2e on anvil: real GhostPaySweepRelayer, mock 
   }, 90_000);
 
   afterAll(() => {
-    rig.stop();
+    // beforeAll may have failed before assigning rig: do not add a TypeError on top of the real start error.
+    (rig as Rig | undefined)?.stop();
   });
 
   /** Fresh seeded scenario: S1 funded by mint (stands in for `P -> Router -> S1`), plan made, plan saved. */

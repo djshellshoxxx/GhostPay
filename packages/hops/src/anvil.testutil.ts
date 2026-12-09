@@ -51,19 +51,27 @@ function readArtifact(path: string): { abi: Abi; bytecode: Hex } {
 
 function startAnvil(): Promise<{ proc: ChildProcess; url: string }> {
   return new Promise((resolveP, reject) => {
-    const proc = spawn(ANVIL, ['--port', '0', '--host', '127.0.0.1', '--chain-id', '31337'], { stdio: ['ignore', 'pipe', 'pipe'] });
+    // stderr is not read: ignore it so an unread pipe can never fill up.
+    const proc = spawn(ANVIL, ['--port', '0', '--host', '127.0.0.1', '--chain-id', '31337'], { stdio: ['ignore', 'pipe', 'ignore'] });
     let buf = '';
-    const timer = setTimeout(() => { reject(new Error('anvil did not start')); }, 20_000);
-    proc.stdout?.on('data', (d: Buffer) => {
+    let settled = false;
+    const onData = (d: Buffer): void => {
       buf += d.toString();
       const m = /Listening on ([0-9.]+:[0-9]+)/.exec(buf);
-      if (m?.[1] !== undefined) {
-        clearTimeout(timer);
-        resolveP({ proc, url: `http://${m[1]}` });
-      }
-    });
-    proc.once('error', reject);
-    proc.once('exit', () => { reject(new Error('anvil exited')); });
+      if (m?.[1] !== undefined) finish(() => { resolveP({ proc, url: `http://${m[1]}` }); });
+    };
+    const finish = (fn: () => void): void => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      proc.stdout?.off('data', onData);
+      proc.stdout?.resume(); // keep draining after the match
+      fn();
+    };
+    const timer = setTimeout(() => { finish(() => { proc.kill('SIGKILL'); reject(new Error('anvil did not start')); }); }, 20_000);
+    proc.stdout?.on('data', onData);
+    proc.once('error', (e) => { finish(() => { reject(e); }); });
+    proc.once('exit', () => { finish(() => { reject(new Error('anvil exited')); }); });
   });
 }
 
@@ -317,7 +325,12 @@ export class Rig {
       nonce: async (token, owner) => { this.readReads++; return (await this.pub.readContract({ address: token, abi: this.abis.permitToken, functionName: 'nonces', args: [owner] })) as bigint; },
       ...(opts.domainSeparator === false
         ? {}
-        : { domainSeparator: async (token: Address): Promise<Hex> => (await this.pub.readContract({ address: token, abi: this.abis.permitToken, functionName: 'DOMAIN_SEPARATOR' })) as Hex }),
+        : {
+          domainSeparator: async (token: Address): Promise<Hex> => {
+            this.readReads++;
+            return (await this.pub.readContract({ address: token, abi: this.abis.permitToken, functionName: 'DOMAIN_SEPARATOR' })) as Hex;
+          },
+        }),
     };
     return {
       tokenBalance: async (token, owner) => { this.readReads++; return this.balanceOf(owner, token); },
