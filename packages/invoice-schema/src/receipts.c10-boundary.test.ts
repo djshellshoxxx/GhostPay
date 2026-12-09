@@ -106,7 +106,7 @@ describe('C10 signed receipt data boundaries', () => {
   });
 
   it('does not inspect an arbitrary thrown object while containing reflection errors', () => {
-    const external = new Proxy({}, {
+    const external = new Proxy(new Error('synthetic-private-marker'), {
       getPrototypeOf: () => { throw new Error('synthetic-private-marker'); },
     });
     const input = new Proxy({ ...C10_PAYLOAD }, {

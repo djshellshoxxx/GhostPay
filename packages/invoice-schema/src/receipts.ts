@@ -69,29 +69,35 @@ const OPTIONAL_BINDING_KEYS = ['trustedSignerPublicKey', 'txHash', 'stealthAddre
 
 /** Capture own data properties once. No caller accessor or later property read enters signed evidence. */
 function record(value: unknown, keys: readonly string[], name: string, optional: readonly string[] = []): Record<string, unknown> {
+  if (typeof value !== 'object' || value === null) throw new SignedReceiptError('OBJECT', { name });
+  let array: boolean;
+  let prototype: unknown;
+  let descriptors: PropertyDescriptorMap = {};
   try {
-    if (typeof value !== 'object' || value === null || Array.isArray(value)) throw new SignedReceiptError('OBJECT', { name });
-    const prototype = Object.getPrototypeOf(value) as unknown;
-    if (prototype !== Object.prototype && prototype !== null) throw new SignedReceiptError('PLAIN_OBJECT', { name });
-    const descriptors = Object.getOwnPropertyDescriptors(value);
-    const actual = Reflect.ownKeys(descriptors);
-    if (keys.some((key) => !Object.hasOwn(descriptors, key)) ||
-        actual.some((key) => typeof key !== 'string' || (!keys.includes(key) && !optional.includes(key)))) {
-      throw new SignedReceiptError('SCHEMA', { name });
+    array = Array.isArray(value);
+    if (!array) {
+      prototype = Object.getPrototypeOf(value) as unknown;
+      if (prototype === Object.prototype || prototype === null) descriptors = Object.getOwnPropertyDescriptors(value);
     }
-    const snapshot: Record<string, unknown> = Object.create(null) as Record<string, unknown>;
-    for (const key of actual as string[]) {
-      const descriptor = descriptors[key];
-      if (descriptor === undefined || !Object.hasOwn(descriptor, 'value')) throw new SignedReceiptError('SCHEMA', { name });
-      const field: unknown = descriptor.value;
-      snapshot[key] = field;
-    }
-    return snapshot;
-  } catch (error) {
-    if (error instanceof SignedReceiptError) throw error;
-    // Reflection on a Proxy may throw arbitrary caller-provided text. Keep it out of diagnostics.
+  } catch {
+    // Never inspect or propagate an exception supplied by caller-controlled reflection.
     throw new SignedReceiptError('SCHEMA', { name });
   }
+  if (array) throw new SignedReceiptError('OBJECT', { name });
+  if (prototype !== Object.prototype && prototype !== null) throw new SignedReceiptError('PLAIN_OBJECT', { name });
+  const actual = Reflect.ownKeys(descriptors);
+  if (keys.some((key) => !Object.hasOwn(descriptors, key)) ||
+      actual.some((key) => typeof key !== 'string' || (!keys.includes(key) && !optional.includes(key)))) {
+    throw new SignedReceiptError('SCHEMA', { name });
+  }
+  const snapshot: Record<string, unknown> = Object.create(null) as Record<string, unknown>;
+  for (const key of actual as string[]) {
+    const descriptor = descriptors[key];
+    if (descriptor === undefined || !Object.hasOwn(descriptor, 'value')) throw new SignedReceiptError('SCHEMA', { name });
+    const field: unknown = descriptor.value;
+    snapshot[key] = field;
+  }
+  return snapshot;
 }
 
 /** Strictly validates and canonicalizes the signed receipt payload. */
