@@ -26,7 +26,7 @@ beforeEach(() => {
   vaultStore = new MemoryKeyVaultStore();
   setKeyVaultStoreForTests(vaultStore);
   window.localStorage.clear();
-  window.sessionStorage.clear();
+  window.localStorage.clear();
   appState.resetSweepAttemptsForTests();
   window.history.replaceState(null, '', '/');
 });
@@ -421,7 +421,7 @@ describe('Sweep', () => {
     expect(screen.queryByRole('button', { name: 'Sign and broadcast directly' })).toBeNull();
     expect(sink.calls).toEqual(reads);
     expect(sink.raws).toEqual([]);
-    expect(JSON.parse(window.sessionStorage.getItem(SWEEP_JOURNAL_KEY) ?? '[]')).toEqual([]);
+    expect(JSON.parse(window.localStorage.getItem(SWEEP_JOURNAL_KEY) ?? '[]')).toEqual([]);
   });
 
   it('refuses a direct sweep end to end when the session is cleared while the pre-handoff gas price read is held', async () => {
@@ -458,7 +458,7 @@ describe('Sweep', () => {
       expect(sink.calls).toEqual(reads);
       expect(raws).toHaveLength(0);
       expect(sink.calls).not.toContain('eth_sendRawTransaction');
-      expect(JSON.parse(window.sessionStorage.getItem(SWEEP_JOURNAL_KEY) ?? '[]')).toEqual([]);
+      expect(JSON.parse(window.localStorage.getItem(SWEEP_JOURNAL_KEY) ?? '[]')).toEqual([]);
       expect(screen.queryByText('Submitted')).toBeNull();
       expect(screen.queryByText('Outcome unknown')).toBeNull();
     } finally {
@@ -521,7 +521,7 @@ describe('Sweep', () => {
     expect(await screen.findByText('Outcome unknown')).toBeTruthy();
     const expectedHash = keccak256(sink.raw as `0x${string}`);
     const sends = (sink.calls ?? []).filter((c) => c === 'eth_sendRawTransaction').length;
-    expect(window.sessionStorage.getItem(SWEEP_JOURNAL_KEY)).toContain(expectedHash);
+    expect(window.localStorage.getItem(SWEEP_JOURNAL_KEY)).toContain(expectedHash);
 
     // Reload: in-memory state is gone, the tab journal remains.
     appState.resetSweepAttemptsForTests({ keepStorage: true });
@@ -541,18 +541,35 @@ describe('Sweep', () => {
   });
 
   it('GP-SWEEP-OUTCOME-01: an unreadable sweep journal disarms signing instead of trusting empty memory', async () => {
-    window.sessionStorage.setItem(SWEEP_JOURNAL_KEY, '{not json');
+    window.localStorage.setItem(SWEEP_JOURNAL_KEY, '{not json');
     appState.resetSweepAttemptsForTests({ keepStorage: true });
     const sink: RawSink = { calls: [] };
     const user = await toSweep({ raw: sink });
     await screen.findByText('5 USDC');
     await user.click(screen.getByLabelText(/Directly/));
     await user.type(screen.getByLabelText('Destination address (your own wallet)'), DEST);
-    expect(screen.getByText('Signing disabled in this tab')).toBeTruthy();
+    expect(screen.getByText('Signing disabled until the sweep record is reviewed')).toBeTruthy();
     const sign = screen.getByRole<HTMLButtonElement>('button', { name: 'Sign and broadcast directly' });
     expect(sign.disabled).toBe(true);
     await user.click(sign);
     expect(sink.calls ?? []).not.toContain('eth_sendRawTransaction');
+  });
+
+  it('REC-P1-03: an unreadable journal is discarded only by an explicit two-step action, then signing is armed again', async () => {
+    window.localStorage.setItem(SWEEP_JOURNAL_KEY, '{not json');
+    appState.resetSweepAttemptsForTests({ keepStorage: true });
+    const user = await toSweep({ raw: { calls: [] } });
+    await screen.findByText('5 USDC');
+    await user.click(screen.getByLabelText(/Directly/));
+    await user.type(screen.getByLabelText('Destination address (your own wallet)'), DEST);
+    await user.click(screen.getByRole('button', { name: 'Discard the sweep record' }));
+    // One click only asks for confirmation: the record is still there and signing is still disarmed.
+    expect(window.localStorage.getItem(SWEEP_JOURNAL_KEY)).toBe('{not json');
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Sign and broadcast directly' }).disabled).toBe(true);
+    await user.click(screen.getByRole('button', { name: 'Confirm: I checked the address, discard the record' }));
+    expect(window.localStorage.getItem(SWEEP_JOURNAL_KEY)).toBeNull();
+    expect(screen.queryByText('Signing disabled until the sweep record is reviewed')).toBeNull();
+    await waitFor(() => { expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Sign and broadcast directly' }).disabled).toBe(false); });
   });
 
   it('GP-SWEEP-OUTCOME-01: the lock is persisted before handoff, so a reload during a pending send stays disarmed; resolving it re-arms', async () => {
@@ -564,8 +581,8 @@ describe('Sweep', () => {
     await user.click(screen.getByRole('button', { name: 'Sign and broadcast directly' }));
     await waitFor(() => { expect(sink.calls).toContain('eth_sendRawTransaction'); });
     const expectedHash = keccak256(sink.raw as `0x${string}`);
-    expect(window.sessionStorage.getItem(SWEEP_JOURNAL_KEY)).toContain(expectedHash);
-    expect(window.sessionStorage.getItem(SWEEP_JOURNAL_KEY)).not.toContain(DEST.slice(2));
+    expect(window.localStorage.getItem(SWEEP_JOURNAL_KEY)).toContain(expectedHash);
+    expect(window.localStorage.getItem(SWEEP_JOURNAL_KEY)).not.toContain(DEST.slice(2));
 
     // Reload while eth_sendRawTransaction is still pending.
     appState.resetSweepAttemptsForTests({ keepStorage: true });
@@ -582,7 +599,7 @@ describe('Sweep', () => {
     sink.receiptOk = true;
     await user.click(screen.getByRole('button', { name: 'Check status' }));
     expect(await screen.findByText('Included on chain')).toBeTruthy();
-    expect(window.sessionStorage.getItem(SWEEP_JOURNAL_KEY)).toContain('"included"');
+    expect(window.localStorage.getItem(SWEEP_JOURNAL_KEY)).toContain('"included"');
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Sign and broadcast directly' }).disabled).toBe(false);
   });
 
@@ -592,7 +609,7 @@ describe('Sweep', () => {
     await screen.findByText('5 USDC');
     await user.click(screen.getByLabelText(/Directly/));
     await user.type(screen.getByLabelText('Destination address (your own wallet)'), DEST);
-    const proto = Object.getPrototypeOf(window.sessionStorage) as Storage;
+    const proto = Object.getPrototypeOf(window.localStorage) as Storage;
     const descriptor = Object.getOwnPropertyDescriptor(proto, 'setItem')!;
     const original = descriptor.value as (this: Storage, k: string, v: string) => void;
     proto.setItem = function (this: Storage, k: string, v: string): void {
@@ -601,7 +618,7 @@ describe('Sweep', () => {
     };
     try {
       await user.click(screen.getByRole('button', { name: 'Sign and broadcast directly' }));
-      expect(await screen.findByText('Signing disabled in this tab')).toBeTruthy();
+      expect(await screen.findByText('Signing disabled until the sweep record is reviewed')).toBeTruthy();
     } finally {
       Object.defineProperty(proto, 'setItem', descriptor);
     }
@@ -637,7 +654,7 @@ describe('Sweep', () => {
       expect((await screen.findByRole('alert')).textContent).toMatch(/not hold enough native coin for the network fee, including the L1 data fee/);
       expect(sink.raws).toHaveLength(0);
       expect(screen.queryByText('Outcome unknown')).toBeNull();
-      expect(window.sessionStorage.getItem(SWEEP_JOURNAL_KEY)).toBeNull();
+      expect(window.localStorage.getItem(SWEEP_JOURNAL_KEY)).toBeNull();
       expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Sign and broadcast directly' }).disabled).toBe(false);
     });
 
@@ -660,7 +677,7 @@ describe('Sweep', () => {
       expect(second).not.toBe(first);
       expect(parseTransaction(sink.raws?.[1] as `0x${string}`).nonce).toBe(parseTransaction(sink.raws?.[0] as `0x${string}`).nonce);
       // B-R5: the lock tracks the replacement and still records the first transaction, which could be the one mined.
-      expect(JSON.parse(window.sessionStorage.getItem(SWEEP_JOURNAL_KEY) ?? '')).toMatchObject([{ expectedHash: second, otherHashes: [first], status: 'submitted' }]);
+      expect(JSON.parse(window.localStorage.getItem(SWEEP_JOURNAL_KEY) ?? '')).toMatchObject([{ expectedHash: second, otherHashes: [first], status: 'submitted' }]);
       expect(screen.getByText(second)).toBeTruthy();
       // The node accepted the replacement: no further same-nonce re-sign is offered.
       expect(screen.queryByRole('button', { name: RESIGN })).toBeNull();
@@ -680,7 +697,7 @@ describe('Sweep', () => {
       await fill(user);
       await user.click(screen.getByRole('button', { name: 'Sign and broadcast directly' }));
       await screen.findByText('Outcome unknown');
-      const lock = (JSON.parse(window.sessionStorage.getItem(SWEEP_JOURNAL_KEY) ?? '[]') as import('../lib/sweep').SweepLock[])[0]!;
+      const lock = (JSON.parse(window.localStorage.getItem(SWEEP_JOURNAL_KEY) ?? '[]') as import('../lib/sweep').SweepLock[])[0]!;
       act(() => { appState.recordSweepAttempt({ ...lock, otherHashes: [1, 2, 3].map((n) => `0x${n.toString(16).padStart(64, '0')}` as const) }); });
       expect(screen.queryByRole('button', { name: RESIGN })).toBeNull();
       expect(screen.getByText(/Replacement limit reached/)).toBeTruthy();
@@ -782,7 +799,7 @@ describe('Sweep', () => {
       await user.click(screen.getByRole('button', { name: RESIGN }));
       await waitFor(() => { expect(sink.raws).toHaveLength(2); });
       const second = keccak256(sink.raws?.[1] as `0x${string}`);
-      expect(JSON.parse(window.sessionStorage.getItem(SWEEP_JOURNAL_KEY) ?? '')).toMatchObject([{ expectedHash: second, otherHashes: [keccak256(sink.raws?.[0] as `0x${string}`)], status: 'unknown-after-handoff' }]);
+      expect(JSON.parse(window.localStorage.getItem(SWEEP_JOURNAL_KEY) ?? '')).toMatchObject([{ expectedHash: second, otherHashes: [keccak256(sink.raws?.[0] as `0x${string}`)], status: 'unknown-after-handoff' }]);
 
       appState.resetSweepAttemptsForTests({ keepStorage: true });
       const nav = within(screen.getByRole('navigation', { name: 'Main' }));
@@ -803,7 +820,7 @@ describe('Sweep', () => {
       await fill(user);
       await user.click(screen.getByRole('button', { name: 'Sign and broadcast directly' }));
       expect(await screen.findByText('Outcome unknown')).toBeTruthy();
-      const proto = Object.getPrototypeOf(window.sessionStorage) as Storage;
+      const proto = Object.getPrototypeOf(window.localStorage) as Storage;
       const descriptor = Object.getOwnPropertyDescriptor(proto, 'setItem')!;
       const original = descriptor.value as (this: Storage, k: string, v: string) => void;
       proto.setItem = function (this: Storage, k: string, v: string): void {
@@ -812,7 +829,7 @@ describe('Sweep', () => {
       };
       try {
         await user.click(screen.getByRole('button', { name: RESIGN }));
-        expect(await screen.findByText('Signing disabled in this tab')).toBeTruthy();
+        expect(await screen.findByText('Signing disabled until the sweep record is reviewed')).toBeTruthy();
       } finally {
         Object.defineProperty(proto, 'setItem', descriptor);
       }
@@ -856,7 +873,7 @@ describe('Sweep', () => {
       expect(await screen.findByText('Included on chain')).toBeTruthy();
       expect(screen.getByText(first)).toBeTruthy();
       expect(screen.queryByText(second)).toBeNull();
-      expect(JSON.parse(window.sessionStorage.getItem(SWEEP_JOURNAL_KEY) ?? '')).toMatchObject([{ expectedHash: first, otherHashes: [second], status: 'included' }]);
+      expect(JSON.parse(window.localStorage.getItem(SWEEP_JOURNAL_KEY) ?? '')).toMatchObject([{ expectedHash: first, otherHashes: [second], status: 'included' }]);
       expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Sign and broadcast directly' }).disabled).toBe(false);
     });
 
@@ -873,7 +890,7 @@ describe('Sweep', () => {
       await user.click(screen.getByRole('button', { name: 'Check status' }));
       expect(await screen.findByText('Replaced on chain')).toBeTruthy();
       expect(screen.getByText(/can never be included/)).toBeTruthy();
-      expect(window.sessionStorage.getItem(SWEEP_JOURNAL_KEY)).toContain('"replaced"');
+      expect(window.localStorage.getItem(SWEEP_JOURNAL_KEY)).toContain('"replaced"');
       expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Sign and broadcast directly' }).disabled).toBe(false);
     });
 
@@ -963,7 +980,7 @@ describe('Sweep', () => {
       const user = await submitRelayed(quoteThen(() => Promise.reject(new TypeError('connection reset'))), sink);
       expect(await screen.findByText('Outcome unknown')).toBeTruthy();
       expect(screen.getByText(/signed order was handed to the relayer/)).toBeTruthy();
-      const journal = window.sessionStorage.getItem(SWEEP_JOURNAL_KEY) ?? '';
+      const journal = window.localStorage.getItem(SWEEP_JOURNAL_KEY) ?? '';
       expect(journal).toContain(`"deadline":${String(DEADLINE)}`);
       expect(journal).not.toContain(DEST.slice(2));
 
@@ -985,7 +1002,7 @@ describe('Sweep', () => {
       sink.blockTimestamp = DEADLINE + 601;
       await user.click(screen.getByRole('button', { name: 'Check status' }));
       expect(await screen.findByText('Order expired unused')).toBeTruthy();
-      expect(window.sessionStorage.getItem(SWEEP_JOURNAL_KEY)).toContain('"expired"');
+      expect(window.localStorage.getItem(SWEEP_JOURNAL_KEY)).toContain('"expired"');
       expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Sign and broadcast directly' }).disabled).toBe(false);
     });
 
@@ -1056,7 +1073,7 @@ describe('Sweep', () => {
       const user = await submitRelayed(quoteThen(() => Promise.resolve(new Response(JSON.stringify({ txHash: `0x${'36'.repeat(32)}` }), { status: 200 }))), sink);
       expect((await screen.findAllByText('Submitted')).length).toBeGreaterThan(0);
       expect(screen.getByText(/reported by the relayer, not verified/)).toBeTruthy();
-      expect(window.sessionStorage.getItem(SWEEP_JOURNAL_KEY)).toContain('"order"');
+      expect(window.localStorage.getItem(SWEEP_JOURNAL_KEY)).toContain('"order"');
       expect(await directDisabled(user)).toBe(true);
       sink.blockTimestamp = 1_800_000_010;
       sink.nonceUsed = true;
@@ -1073,7 +1090,7 @@ describe('Sweep', () => {
       expect(await screen.findByText('Relayer refused the order')).toBeTruthy();
       expect(screen.getByText(/relies on the relayer/)).toBeTruthy();
       expect(screen.getByText(/HTTP 410 \(quote_expired\)/)).toBeTruthy();
-      expect(window.sessionStorage.getItem(SWEEP_JOURNAL_KEY)).toContain('"refused"');
+      expect(window.localStorage.getItem(SWEEP_JOURNAL_KEY)).toContain('"refused"');
       expect(await directDisabled(user)).toBe(false);
     });
 
@@ -1089,7 +1106,7 @@ describe('Sweep', () => {
       await user.type(screen.getByLabelText('Destination address (your own wallet)'), DEST);
       await user.click(screen.getByRole('button', { name: 'Get relayer quote' }));
       await screen.findByText(/Relayer fee: 0\.025 USDC/);
-      const proto = Object.getPrototypeOf(window.sessionStorage) as Storage;
+      const proto = Object.getPrototypeOf(window.localStorage) as Storage;
       const descriptor = Object.getOwnPropertyDescriptor(proto, 'setItem')!;
       const original = descriptor.value as (this: Storage, k: string, v: string) => void;
       proto.setItem = function (this: Storage, k: string, v: string): void {
@@ -1098,7 +1115,7 @@ describe('Sweep', () => {
       };
       try {
         await user.click(screen.getByRole('button', { name: 'Sign and submit to relayer' }));
-        expect(await screen.findByText('Signing disabled in this tab')).toBeTruthy();
+        expect(await screen.findByText('Signing disabled until the sweep record is reviewed')).toBeTruthy();
       } finally {
         Object.defineProperty(proto, 'setItem', descriptor);
       }
