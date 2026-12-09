@@ -30,6 +30,10 @@ client can verify about amounts.** Every value relation rests on trust assumptio
 | R8 | intent replay prevention | none in the router | only the payer's EOA nonce and `deadline`; `inputProof` is reusable by the same payer | n/a | **local reservation only**, never described as protocol replay protection |
 | R9 | randomized confidential fee rate 900..3199 ppm | none: divisor is the constant 400 | n/a | n/a | **BLOCKED** (section 7) |
 
+The fee is enforced only for payments made through the router. A payer can always bypass it with a direct
+`confidentialTransfer` to the stealth address (ADR-0013); such a transfer has no router event, so section 5 reports
+`unverified-source` and never treats it as a settled fee-bearing payment. Nothing here promises otherwise.
+
 Consequences: a successful SDK call, a handle, a decryption alone or a matching hash is never positive evidence.
 A verdict produced here is `verified-trust-based` at best and names the assumptions above. A cryptographic
 conservation proof, protocol replay protection and a randomized fee are not available on CT-1 (section 7).
