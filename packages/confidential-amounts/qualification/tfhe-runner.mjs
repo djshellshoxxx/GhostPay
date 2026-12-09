@@ -459,6 +459,7 @@ export async function runTfheQualification(
 
   const startMs = performance.now();
   let latchedBudgetReason = null;
+  let rssPeakMB = Math.round(process.memoryUsage().rss / 1e6);
   const budgetExceeded = () => {
     if (interruptedSignal) return 'interrupted';
     if (latchedBudgetReason) return latchedBudgetReason;
@@ -533,7 +534,7 @@ export async function runTfheQualification(
       if (!completedByIndex.has(i)) missingIndices.push(i);
     }
 
-    let rssPeakMB = Math.round(process.memoryUsage().rss / 1e6);
+    rssPeakMB = Math.max(rssPeakMB, Math.round(process.memoryUsage().rss / 1e6));
     let sampleProofBytes = null;
     let sampleMeta = null;
     const ms = (t) => Number((performance.now() - t).toFixed(1));
