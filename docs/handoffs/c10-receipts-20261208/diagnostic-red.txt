@@ -65,4 +65,3 @@ AssertionError: expected error to match asymmetric matcher
       Tests  2 failed | 25 passed (27)
    Start at  17:28:02
    Duration  495ms (tests 50%, transform 28%, import 20%, worker 2%)
-

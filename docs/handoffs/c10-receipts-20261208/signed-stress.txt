@@ -11,4 +11,3 @@ C10_SIGNED_STRESS {"cycles":2500,"verificationOperations":10000,"fixtureSignatur
       Tests  1 passed (1)
    Start at  17:06:45
    Duration  29.76s (tests 100%)
-

@@ -8,4 +8,3 @@ npm warn Unknown env config "http-proxy". This will stop working in the next maj
       Tests  72 passed (72)
    Start at  16:59:13
    Duration  956ms (tests 55%, import 26%, transform 17%, worker 2%)
-

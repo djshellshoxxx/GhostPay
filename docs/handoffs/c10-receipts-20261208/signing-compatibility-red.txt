@@ -25,4 +25,3 @@ SignedReceiptError: Receipt validation failed (SCHEMA).
       Tests  1 failed | 24 skipped (25)
    Start at  17:21:33
    Duration  743ms (import 64%, transform 30%, worker 3%, tests 2%)
-

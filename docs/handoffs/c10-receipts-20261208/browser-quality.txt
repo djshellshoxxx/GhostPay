@@ -51,4 +51,3 @@ Command: GHOSTPAY_LOCAL_BUILD_PROFILE=lean npm exec -w apps/web -- playwright te
 Exit:0
 SHA-256: d4b330de452ed8e780b6e2cc97b2a9a8ebfce0499a35634e3260a40184a5c83e
 Total: 24 tests in 3 files
-

@@ -107,6 +107,13 @@ occurred. Imported history and backups do not become current chain evidence mere
 
 ## Qualification checklist
 
+Final engineering evidence is in `final-validation.md` and `engineering-results.json`: 880 schema, 184 unsigned-package
+and 182 production-consumer tests passed (1,246 distinct tests, zero failed/skipped). The stable final schema run includes
+the 100,000 signed generated cases and 10,000 signed stress operations. Combined qualified mission workloads remain
+110,000 generated cases and 20,000 stress verification operations, without adding reruns. Native distinct results remain
+22 passed and two WebKit CSP failures; eight supplemental final-source full-profile repetitions passed. Chromium's
+24 collected profile/project cases remain unverified. Final full/lean builds passed. No result overrides the holds below.
+
 | Gate | Status |
 | --- | --- |
 | Regression-first repairs and production-consumer tests | Passed on the recorded source |

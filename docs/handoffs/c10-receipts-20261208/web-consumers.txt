@@ -11,4 +11,3 @@ npm warn Unknown env config "http-proxy". This will stop working in the next maj
 
     Isolate  10 workers spawned · ~694ms startup each (spawn + environment, per file)
              at least ~6.24s faster with isolate: false — reuses workers across files instead of one per file
-
