@@ -1,2 +1,3 @@
 profile=lean exit=0 dur=127s
 profile=full exit=0 dur=135s
+devices profile=lean exit=0 dur=104s
