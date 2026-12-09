@@ -413,7 +413,10 @@ Spec: `docs/future/modules/P13-confidential-amounts/SPEC.md`; record: `.../IMPLE
   rollback as `corrupt`. (2) The configured record cap is best-effort under concurrent tabs; reads are bounded by
   `MAX_READ_RECORDS` (2 x 10,000), so an overshoot never locks out list, export, import or reconcile (FZ-04).
   (3) A claim re-reads the claim salt after its claim write and fails closed with `P13_RECORD_CONFLICT` if it changed;
-  the claim is left in place (FZ-01). A deleted claim key is still the documented P13-45 storage-loss residual
+  the claim is left in place (FZ-01). This narrows but does not close the race. If the salt key is deleted from outside
+  the app while two fresh tabs claim, the second tab's check of existing claims can be out of date, and both records
+  can commit one hash (`salt-removal-race`, case 866 of 100,000). The "lost salt fails closed" rule of P13-46 holds only
+  for a store that already holds the salt. A deleted claim key is still the documented P13-45 storage-loss residual
   (`residual.audit-FZ-01.test.ts`). (4) Only states with a possible effect may record a transaction hash: `update`
   refuses with `P13_TRANSITION`, and `importBackup` counts such an entry as a conflict and never claims it (SB-01).
   Stored records of the old shape still load.
