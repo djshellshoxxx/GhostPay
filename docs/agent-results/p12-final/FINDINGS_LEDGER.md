@@ -74,6 +74,7 @@ R1 verdict: dormancy holds; not qualified for mounting.
 | R4-07 | nit | stale statuses in matrix/ledger; C5 SHA provenance | ledger fixed here; matrix M5 block added; C5 SHA in rerun |
 | R4-08 | nit | C4/C5 count labelling | fixed: distinct-case counting (C4 20,039; main total 129,557), no-op mutations counted separately, envelope hex mutators effective |
 | R4-09 + U4 recheck | nit | stress runner always exits 0; unexpected errors not violations; per-key outcome counting; F-M7-1 missing | fixed (engine/run.mjs; m7/SUMMARY corrections); F-M7-1 = P12F-025 (widened: getters on read fields and getPrototypeOf also reject) |
+| M9-01 | low | raw U+202E (and other invisible characters) in harness string literals (`scripts/p12-final/lib/jsonmut.mjs:112`, `lib/prng.mjs:79`; also U+200B/U+FEFF/U+2028/U+0301 there and in `fuzz/c4`), failing #906's `bidi-hygiene` guard on a trial merge (found by the consolidation lead) | fixed: every non-ASCII character in `scripts/p12-final/**` written as a `\uXXXX` / `\u{...}` escape. Generated values unchanged: a 20,000-case sha256 fingerprint of `nastyString`/`mutateText`/`mutateTree` is identical before and after (and changes when one literal is altered), and seeded C1/C4 runs (seed 4242, 3,000 runs) are byte-identical apart from timing |
 
 ## Named prior issues (M0)
 

@@ -76,8 +76,8 @@ export function seededRandomSource(seedLabel) {
 
 const NASTY_STRINGS = [
   '', ' ', '0', '-1', 'null', 'undefined', 'true', '__proto__', 'constructor', 'prototype', '0x', '0X' + 'a'.repeat(64),
-  '\u0000', '‮', '﻿', '​', 'é', 'é', '\ud800', '\udc00', '😀', '０１',
-  '٠١', '1e3', '1.0', '9'.repeat(78), '9'.repeat(79), '9'.repeat(5000), 'A'.repeat(70000),
+  '\u0000', '\u202e', '\ufeff', '\u200b', '\u00e9', 'e\u0301', '\ud800', '\udc00', '\u{1f600}', '\uff10\uff11',
+  '\u0660\u0661', '1e3', '1.0', '9'.repeat(78), '9'.repeat(79), '9'.repeat(5000), 'A'.repeat(70000),
   '0x' + 'ab'.repeat(32), '0x' + 'AB'.repeat(32), '0x' + 'ab'.repeat(20), '0x' + 'AB'.repeat(20), 'native', 'NATIVE', ' native',
   '\\u0030', '\n', '\t', '"', '\\', '{', '[', '</script>', '%00', '../../etc/passwd',
 ];

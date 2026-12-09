@@ -186,7 +186,7 @@ await runCampaign({
             try { parseVerifiedReceipt(text); ctx.fail('I7', 'oversize receipt accepted', text.slice(0, 100), i); } catch (e) { if (!(e instanceof SignedReceiptError) || e.code !== 'FILE_LARGE') ctx.fail('I7', `oversize text raised ${e?.name}/${e?.code}, expected FILE_LARGE`, text.slice(0, 100), i); }
           } else evaluate(i, orig, { text, value: m, mustReject: true, label: `oversize ${f}` });
           // multibyte padding: byte length > char length
-          const mb = `${origText.slice(0, -1)},"pad":"${'é'.repeat(Math.ceil(MAX_RECEIPT_JSON_BYTES / 2))}"}`;
+          const mb = `${origText.slice(0, -1)},"pad":"${'\u00e9'.repeat(Math.ceil(MAX_RECEIPT_JSON_BYTES / 2))}"}`;
           try { parseVerifiedReceipt(mb); ctx.fail('I7', 'multibyte-oversize accepted', undefined, i); } catch (e) { if (!(e instanceof SignedReceiptError) || e.code !== 'FILE_LARGE') ctx.fail('I7', `multibyte oversize raised ${e?.name}/${e?.code}`, undefined, i); }
           break;
         }

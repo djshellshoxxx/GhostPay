@@ -68,7 +68,7 @@ export function mutateTree(rng, original, opts = {}) {
     case 'type': { const s = all.length ? rng.pick(all) : undefined; if (s) { const v = s.value; s.parent[s.key] = typeof v === 'string' ? (hexRe.test(v) ? rng.int(1e9) : [v]) : typeof v === 'number' ? String(v) : typeof v === 'boolean' ? String(v) : [v]; } break; }
     case 'delete': { const s = all.filter((x) => !Array.isArray(x.parent)); if (s.length) { const x = rng.pick(s); delete x.parent[x.key]; } else if (all.length) { const x = rng.pick(all); x.parent.splice(x.key, 1); } break; }
     case 'add': { const o = objects.length ? rng.pick(objects).value : root; if (o && typeof o === 'object' && !Array.isArray(o)) o[rng.chance(0.3) ? nastyString(rng) : `x${rng.int(100)}`] = randomLeaf(rng); break; }
-    case 'rename': { const s = all.filter((x) => !Array.isArray(x.parent)); if (s.length) { const x = rng.pick(s); const v = x.parent[x.key]; delete x.parent[x.key]; x.parent[`${x.key}${rng.pick(['_', 'X', ' ', 'é'])}`] = v; } break; }
+    case 'rename': { const s = all.filter((x) => !Array.isArray(x.parent)); if (s.length) { const x = rng.pick(s); const v = x.parent[x.key]; delete x.parent[x.key]; x.parent[`${x.key}${rng.pick(['_', 'X', ' ', '\u00e9'])}`] = v; } break; }
     case 'swap': { const arrs = all.filter((x) => Array.isArray(x.value) && x.value.length >= 2); if (arrs.length) { const a = rng.pick(arrs).value; const i = rng.int(a.length); const j = rng.int(a.length); [a[i], a[j]] = [a[j], a[i]]; } else if (objects.length) { const o = rng.pick(objects).value; const ks = Object.keys(o); if (ks.length >= 2) { const [k1, k2] = [rng.pick(ks), rng.pick(ks)]; [o[k1], o[k2]] = [o[k2], o[k1]]; } } break; }
     case 'hexcase': if (hexes.length) { const s = rng.pick(hexes); const p = pfx(s.value); s.parent[s.key] = `${p}${s.value.slice(p.length).toUpperCase()}`; } break;
     case 'hextrunc': if (hexes.length) { const s = rng.pick(hexes); const p = pfx(s.value); s.parent[s.key] = s.value.slice(0, Math.max(p.length, s.value.length - rng.range(1, 4))); } break;
@@ -104,14 +104,14 @@ export function mutateText(rng, text) {
   const ch = () => String.fromCharCode(rng.range(0x20, 0x7e));
   switch (kind) {
     case 'flip': return { kind, text: text.slice(0, at) + ch() + text.slice(at + 1) };
-    case 'insert': return { kind, text: text.slice(0, at) + rng.pick([ch(), '\n', '\t', '\r', '\u0000', 'é', ' ', '"', '\\', '﻿', '\ud800']) + text.slice(at) };
+    case 'insert': return { kind, text: text.slice(0, at) + rng.pick([ch(), '\n', '\t', '\r', '\u0000', '\u00e9', '\u2028', '"', '\\', '\ufeff', '\ud800']) + text.slice(at) };
     case 'delete': return { kind, text: text.slice(0, at) + text.slice(at + 1) };
     case 'truncate': return { kind, text: text.slice(0, at) };
     case 'dupslice': { const n = rng.range(1, 24); return { kind, text: text.slice(0, at) + text.slice(at, at + n) + text.slice(at) }; }
     case 'swapadj': return at + 1 < text.length ? { kind, text: text.slice(0, at) + text[at + 1] + text[at] + text.slice(at + 2) } : { kind, text };
-    case 'unicode': return { kind, text: text.slice(0, at) + rng.pick(['é', 'é', '‮', '​', '０', '😀', '٠']) + text.slice(at + 1) };
+    case 'unicode': return { kind, text: text.slice(0, at) + rng.pick(['\u00e9', 'e\u0301', '\u202e', '\u200b', '\uff10', '\u{1f600}', '\u0660']) + text.slice(at + 1) };
     case 'ws': return { kind, text: text.slice(0, at) + rng.pick([' ', '\n', '\t', '\r\n']) + text.slice(at) };
-    case 'bom': return { kind, text: '﻿' + text };
+    case 'bom': return { kind, text: '\ufeff' + text };
     case 'chunkdel': { const n = rng.range(2, 40); return { kind, text: text.slice(0, at) + text.slice(at + n) }; }
     default: return { kind, text: text + rng.pick([' ', '\n', 'x', '}', ',', '\u0000', '{}']) };
   }

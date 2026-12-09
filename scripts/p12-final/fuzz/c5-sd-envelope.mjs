@@ -72,7 +72,7 @@ function makeFixtures(seed) {
   const invoice = inv.createInvoice({
     chainId: 8453, metaAddress: `st:eth:0x${pub(3)}${pub(4)}`, fiat: { currency: 'USD', minorUnits: '12345' }, token: '0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48',
     amountPolicy: { mode: 'fiat_quote' }, quote: { source: 'chainlink:usdc-usd', timestamp: NOW, expiresAt: NOW + 600, maxSlippageBps: 50 }, expiresAt: NOW + 3600,
-    lineItems: [{ description: 'Consulting, 2 hours', quantity: '2', unitMinorUnits: '5000' }, { description: 'Café — état des lieux', quantity: '1', unitMinorUnits: '2000' }],
+    lineItems: [{ description: 'Consulting, 2 hours', quantity: '2', unitMinorUnits: '5000' }, { description: 'Caf\u00e9 \u2014 \u00e9tat des lieux', quantity: '1', unitMinorUnits: '2000' }],
     tax: { rateBps: 500, minorUnits: '345' }, feePolicy: 'seller_pays', memo: 'Thanks! Ref #42', signer: pub(7),
   }, seededRandomSource(`c5-inv-${seed}`));
   const issuer = SecretBox.copyOf(key32(21), { label: 'issuer' });
@@ -205,7 +205,7 @@ await runCampaign({
     // ---------------------------------------------------------------- C: issuer-side bad inputs (typed errors only)
     for (let i = 0; i < 600 && !ctx.timeUp(); i++) {
       const r = rng.child(`issuer${i}`); ctx.tick(); ctx.count('issuer-bad-input');
-      const badCtx = r.pick([{}, null, { ...FIX.context, audience: '' }, { ...FIX.context, audience: 'a'.repeat(200) }, { ...FIX.context, challenge: '0x12' }, { ...FIX.context, issuedAt: -1 }, { ...FIX.context, expiresAt: FIX.context.issuedAt }, { ...FIX.context, expiresAt: 2 ** 53 }, { ...FIX.context, issuedAt: 1.5 }, { ...FIX.context, extra: 1 }, 'x', [], { ...FIX.context, audience: 'é' }]);
+      const badCtx = r.pick([{}, null, { ...FIX.context, audience: '' }, { ...FIX.context, audience: 'a'.repeat(200) }, { ...FIX.context, challenge: '0x12' }, { ...FIX.context, issuedAt: -1 }, { ...FIX.context, expiresAt: FIX.context.issuedAt }, { ...FIX.context, expiresAt: 2 ** 53 }, { ...FIX.context, issuedAt: 1.5 }, { ...FIX.context, extra: 1 }, 'x', [], { ...FIX.context, audience: '\u00e9' }]);
       const secret = r.pick([FIX.kp, SecretBox.copyOf(new Uint8Array(32), { label: 'zero', wipeSource: false }), SecretBox.copyOf(new Uint8Array(31).fill(1), { label: 'short', wipeSource: false }), SecretBox.copyOf(Uint8Array.from(Buffer.from('ff'.repeat(32), 'hex')), { label: 'big', wipeSource: false }), {}, null, undefined, 'x']);
       const useCtx = r.chance(0.3) ? FIX.context : badCtx;
       // createKeyPossession: the only input known to be valid is FIX.kp with FIX.context.
