@@ -6,7 +6,8 @@ Date: 2026-12-09. Milestone M0 synthesises lanes L1-L5 and their skeptic verific
 ## Status as of M5 (2026-12-09)
 
 The M0 body below is kept as the static baseline at `ed1f19d1`. Changes since then (details in the ledger and `m5/`):
-- **PR heads now:** #831 `ee6db9dd` (package byte-identical to `dff0ddc7`), #873 `080d22b3`, #898 `1c2d56f4`, #900 `d3006d3d`; main `be9367ba`.
+- **#831 merged (2026-12-09 04:30):** main `b40f2eca4` contains `packages/selective-disclosure` (PR head `58f1adee`, incl. `cc285b2f`). The package is still dormant; the guard and the built-bundle check were re-run on the merged tree, and both pass. Every "RESOLVED-IN-PR #831" cell below now means on main.
+- **PR heads at M5:** #831 `ee6db9dd` (package byte-identical to `dff0ddc7`), #873 `080d22b3`, #898 `1c2d56f4`, #900 `d3006d3d`; main `be9367ba`.
 - **L3-R6 / P12F-004:** superseded. #831 `dff0ddc7` salts the S2 invoice commitment; the lead and R4 re-ran invoiceFields 72/72 and R1
   confirmed it (enumeration of `tax.rateBps` 0..10000 against a presentation found nothing). The #831 column's "1 DEFECTIVE" and the P0 task
   "fix the unsalted-digest oracle" are done in the PR (`fixed-in-PR`); main still has the old code, dormant.

@@ -50,6 +50,11 @@ No product source, dependency, contract, workflow, configuration, coverage thres
 | Playwright desktop, lead independent rerun: `p12f-receipt-lifecycle` (lean) and `p12f-dormancy-bundle` (lean) | 10/10 and 1/1 |
 | `bash scripts/scan-secrets.sh` | pass |
 
+## Re-merge after #831 landed (main `b40f2eca4`)
+#831 merged, so `packages/selective-disclosure` is on main. Main merged again; the `ACTIVE_WORK.md` union kept every main line. Re-run on the
+merged tree: `node --test scripts/tests/p12-dormancy.test.mjs` 5/5 (0 skip, with a freshly built dist); `p12f-dormancy-bundle` spec
+lean 1/1 and full 1/1 (each rebuilds the app); `grep -rl ghostpay.sd. apps/web/dist` finds 0 files. This branch's diff against main is unchanged.
+
 ## Milestone status update
 M9: local qualification done on the merged tree. Exact-head CI and the merge belong to the coordinator and the owner.
 
