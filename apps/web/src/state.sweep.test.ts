@@ -2,13 +2,13 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { SweepLock } from './lib/sweep';
 import { MAX_OTHER_HASHES, SWEEP_JOURNAL_KEY } from './lib/sweepAttemptJournal';
-import { beginSweepAttempt, getSweepAttempt, isSweepJournalBroken, recordSweepAttempt, resetSweepAttemptsForTests, resolveSweepAttempt } from './state';
+import { beginSweepAttempt, discardSweepJournalAfterReview, getSweepAttempt, isSweepJournalBroken, recordSweepAttempt, resetSweepAttemptsForTests, resolveSweepAttempt } from './state';
 
 const OWNER = '0x5555555555555555555555555555555555555555';
 const order = { relayer: '0x2222222222222222222222222222222222222222' as const, nonce: 1n, deadline: 1_800_001_200 };
 
 beforeEach(() => {
-  window.sessionStorage.clear();
+  window.localStorage.clear();
   resetSweepAttemptsForTests();
 });
 
@@ -70,7 +70,7 @@ describe('L2-F2: a same-nonce re-sign takes over the unresolved direct lock by c
     const both: SweepLock = { ...resigned, otherHashes: [H1] };
     expect(beginSweepAttempt(resigned, from)).toEqual(both);
     expect(getSweepAttempt(84532, OWNER)).toEqual(both);
-    expect(JSON.parse(window.sessionStorage.getItem(SWEEP_JOURNAL_KEY) ?? '')).toEqual([{ chainId: 84532, owner: OWNER, nonce: 7, expectedHash: H2, otherHashes: [H1], status: 'unknown-after-handoff' }]);
+    expect(JSON.parse(window.localStorage.getItem(SWEEP_JOURNAL_KEY) ?? '')).toEqual([{ chainId: 84532, owner: OWNER, nonce: 7, expectedHash: H2, otherHashes: [H1], status: 'unknown-after-handoff' }]);
     // A reload reads the replacement, still unresolved.
     resetSweepAttemptsForTests({ keepStorage: true });
     expect(getSweepAttempt(84532, OWNER)).toEqual(both);
@@ -90,9 +90,9 @@ describe('L2-F2: a same-nonce re-sign takes over the unresolved direct lock by c
   it('B-R5: a submitted lock is not replaced: the node accepted it, and a replacement without a fee bump would be refused', () => {
     beginSweepAttempt(locked);
     expect(resolveSweepAttempt(locked, { ...locked, status: 'submitted' })).toBe(true);
-    const journal = window.sessionStorage.getItem(SWEEP_JOURNAL_KEY);
+    const journal = window.localStorage.getItem(SWEEP_JOURNAL_KEY);
     expect(() => { beginSweepAttempt(resigned, getSweepAttempt(84532, OWNER)); }).toThrow(/cannot be replaced/);
-    expect(window.sessionStorage.getItem(SWEEP_JOURNAL_KEY)).toBe(journal);
+    expect(window.localStorage.getItem(SWEEP_JOURNAL_KEY)).toBe(journal);
     expect(getSweepAttempt(84532, OWNER)).toEqual({ ...locked, status: 'submitted' });
   });
 
@@ -101,15 +101,15 @@ describe('L2-F2: a same-nonce re-sign takes over the unresolved direct lock by c
     beginSweepAttempt(locked);
     for (let n = 1; n <= MAX_OTHER_HASHES; n += 1) beginSweepAttempt({ ...locked, expectedHash: hash(n) }, getSweepAttempt(84532, OWNER));
     expect(getSweepAttempt(84532, OWNER)?.otherHashes).toHaveLength(MAX_OTHER_HASHES);
-    const journal = window.sessionStorage.getItem(SWEEP_JOURNAL_KEY);
+    const journal = window.localStorage.getItem(SWEEP_JOURNAL_KEY);
     expect(() => { beginSweepAttempt({ ...locked, expectedHash: hash(99) }, getSweepAttempt(84532, OWNER)); }).toThrow(/replaced too many times/);
-    expect(window.sessionStorage.getItem(SWEEP_JOURNAL_KEY)).toBe(journal);
+    expect(window.localStorage.getItem(SWEEP_JOURNAL_KEY)).toBe(journal);
     expect(isSweepJournalBroken()).toBe(false);
   });
 
   it('refuses another nonce, a stale or resolved lock, a relayed order and a missing lock, and records nothing', () => {
     beginSweepAttempt(locked);
-    const journal = window.sessionStorage.getItem(SWEEP_JOURNAL_KEY);
+    const journal = window.localStorage.getItem(SWEEP_JOURNAL_KEY);
     expect(() => { beginSweepAttempt({ ...resigned, nonce: 8 }, locked); }).toThrow(/changed|pending/);
     expect(() => { beginSweepAttempt({ chainId: 84532, owner: OWNER, expectedHash: H2, status: 'unknown-after-handoff' }, locked); }).toThrow(/changed|pending/);
     expect(() => { beginSweepAttempt(resigned, { ...locked, expectedHash: H2 }); }).toThrow(/changed/);
@@ -117,7 +117,7 @@ describe('L2-F2: a same-nonce re-sign takes over the unresolved direct lock by c
     expect(() => { beginSweepAttempt({ ...resigned, order: { relayer: order.relayer, nonce: 7n, deadline: order.deadline } }, locked); }).toThrow(/changed/);
     // Without `replaces` an unresolved lock still refuses any new signature, same nonce or not.
     expect(() => { beginSweepAttempt(resigned); }).toThrow(/may still be pending/);
-    expect(window.sessionStorage.getItem(SWEEP_JOURNAL_KEY)).toBe(journal);
+    expect(window.localStorage.getItem(SWEEP_JOURNAL_KEY)).toBe(journal);
     expect(getSweepAttempt(84532, OWNER)).toEqual(locked);
 
     // Resolved meanwhile (a status check won the race): the re-sign must not overwrite the result.
@@ -132,9 +132,10 @@ describe('L2-F2: a same-nonce re-sign takes over the unresolved direct lock by c
     expect(() => { beginSweepAttempt({ ...resigned, owner: '0x7777777777777777777777777777777777777777' }, { ...locked, owner: '0x7777777777777777777777777777777777777777' }); }).toThrow(/changed/);
   });
 
-  it('a failed write leaves the tombstone, keeps the old lock in memory and disarms signing; nothing may be handed off', () => {
+  it('a failed write leaves the earlier journal untouched (no durable tombstone), keeps the old lock and disarms signing; nothing may be handed off', () => {
     beginSweepAttempt(locked);
-    const proto = Object.getPrototypeOf(window.sessionStorage) as Storage;
+    const journalBefore = window.localStorage.getItem(SWEEP_JOURNAL_KEY);
+    const proto = Object.getPrototypeOf(window.localStorage) as Storage;
     const descriptor = Object.getOwnPropertyDescriptor(proto, 'setItem')!;
     const original = descriptor.value as (this: Storage, k: string, v: string) => void;
     let calls = 0;
@@ -148,9 +149,89 @@ describe('L2-F2: a same-nonce re-sign takes over the unresolved direct lock by c
     } finally {
       Object.defineProperty(proto, 'setItem', descriptor);
     }
-    expect(window.sessionStorage.getItem(SWEEP_JOURNAL_KEY)).toBe('"unavailable"');
+    expect(window.localStorage.getItem(SWEEP_JOURNAL_KEY)).toBe(journalBefore);
     expect(getSweepAttempt(84532, OWNER)).toEqual(locked);
     expect(isSweepJournalBroken()).toBe(true);
     expect(() => { beginSweepAttempt(resigned, locked); }).toThrow(/unavailable or invalid/);
+  });
+});
+
+describe('durable, cross-tab sweep journal (REC-P1-03)', () => {
+  const H1 = `0x${'a1'.repeat(32)}` as const;
+  const H2 = `0x${'b2'.repeat(32)}` as const;
+  const lock: SweepLock = { chainId: 84532, owner: OWNER, nonce: 7, expectedHash: H1, status: 'unknown-after-handoff' };
+  const other: SweepLock = { ...lock, nonce: 8, expectedHash: H2 };
+  const storageEvent = (key: string | null): void => { window.dispatchEvent(new StorageEvent('storage', { key })); };
+
+  it('persists in localStorage and keeps signing disarmed after a reload, with nothing left in sessionStorage', () => {
+    beginSweepAttempt(lock);
+    expect(window.sessionStorage.getItem(SWEEP_JOURNAL_KEY)).toBeNull();
+    resetSweepAttemptsForTests({ keepStorage: true });
+    expect(getSweepAttempt(84532, OWNER)).toEqual(lock);
+    expect(() => { beginSweepAttempt(other); }).toThrow(/may still be pending/);
+  });
+
+  it('a lock another tab wrote is seen before signing, even though this tab never saw it', () => {
+    expect(getSweepAttempt(84532, OWNER)).toBeUndefined();
+    window.localStorage.setItem(SWEEP_JOURNAL_KEY, JSON.stringify([lock]));
+    expect(() => { beginSweepAttempt(other); }).toThrow(/may still be pending/);
+    expect(getSweepAttempt(84532, OWNER)).toEqual(lock);
+  });
+
+  it('a storage event updates this tab without a decision being made', () => {
+    expect(getSweepAttempt(84532, OWNER)).toBeUndefined();
+    window.localStorage.setItem(SWEEP_JOURNAL_KEY, JSON.stringify([lock]));
+    storageEvent(SWEEP_JOURNAL_KEY);
+    expect(getSweepAttempt(84532, OWNER)).toEqual(lock);
+  });
+
+  it('a status check cannot overwrite a lock another tab replaced meanwhile (cross-tab compare-and-swap)', () => {
+    beginSweepAttempt(lock);
+    const startedFrom = getSweepAttempt(84532, OWNER)!;
+    window.localStorage.setItem(SWEEP_JOURNAL_KEY, JSON.stringify([{ ...other, status: 'submitted' }]));
+    expect(resolveSweepAttempt(startedFrom, { ...lock, status: 'expired' })).toBe(false);
+    expect(getSweepAttempt(84532, OWNER)?.expectedHash).toBe(H2);
+  });
+
+  it('an unresolved lock that vanishes from storage disarms signing instead of reading as no pending attempt', () => {
+    beginSweepAttempt(lock);
+    window.localStorage.removeItem(SWEEP_JOURNAL_KEY);
+    storageEvent(SWEEP_JOURNAL_KEY);
+    expect(isSweepJournalBroken()).toBe(true);
+    expect(() => { beginSweepAttempt(other); }).toThrow(/unavailable or invalid/);
+  });
+
+  it('a journal that another tab corrupted disarms signing; discarding it after review re-arms signing', () => {
+    beginSweepAttempt(lock);
+    window.localStorage.setItem(SWEEP_JOURNAL_KEY, '{not json');
+    storageEvent(null);
+    expect(isSweepJournalBroken()).toBe(true);
+    expect(discardSweepJournalAfterReview()).toBe(true);
+    expect(isSweepJournalBroken()).toBe(false);
+    expect(window.localStorage.getItem(SWEEP_JOURNAL_KEY)).toBeNull();
+    beginSweepAttempt(other);
+    expect(getSweepAttempt(84532, OWNER)).toEqual(other);
+  });
+
+  it('discard keeps signing disarmed when the record cannot be removed', () => {
+    window.localStorage.setItem(SWEEP_JOURNAL_KEY, '{not json');
+    expect(isSweepJournalBroken()).toBe(true);
+    const proto = Object.getPrototypeOf(window.localStorage) as Storage;
+    const descriptor = Object.getOwnPropertyDescriptor(proto, 'removeItem')!;
+    proto.removeItem = function (): void { /* storage refuses the removal */ };
+    try {
+      expect(discardSweepJournalAfterReview()).toBe(false);
+    } finally {
+      Object.defineProperty(proto, 'removeItem', descriptor);
+    }
+    expect(isSweepJournalBroken()).toBe(true);
+  });
+
+  it('migrates a legacy tab-scoped journal once: unresolved locks stay armed and sessionStorage is emptied', () => {
+    window.sessionStorage.setItem(SWEEP_JOURNAL_KEY, JSON.stringify([lock]));
+    expect(getSweepAttempt(84532, OWNER)).toEqual(lock);
+    expect(window.sessionStorage.getItem(SWEEP_JOURNAL_KEY)).toBeNull();
+    expect(JSON.parse(window.localStorage.getItem(SWEEP_JOURNAL_KEY) ?? '[]')).toEqual([lock]);
+    expect(() => { beginSweepAttempt(other); }).toThrow(/may still be pending/);
   });
 });
