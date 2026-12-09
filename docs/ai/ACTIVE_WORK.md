@@ -5881,6 +5881,7 @@ Worker: `GP-ANTIGRAVITY-PARALLEL Lane B2`. Branch: `feat/amount-blur-qualificati
 Owned paths: `packages/amount-blur/**` excluding `packages/amount-blur/src/split.feeBoundary.test.ts` (reserved for PR #897), plus this `docs/ai/ACTIVE_WORK.md` claim.
 Out of scope: `apps/web/**` (keep `@ghostpay/amount-blur` dormant), `packages/chain-adapters/**`, `packages/contracts/**`, `.github/workflows/**`, stopped products.
 Acceptance: audit every function in `packages/amount-blur/src/` for arithmetic, rounding, integer conservation, boundary, prototype/getter, and CSPRNG defects; fix confirmed defects via TDD (failing regression test first); add deterministic differential tests against `@ghostpay/chain-adapters` exact fee math and an Anvil-gated `GhostPayRouter` differential test (`REQUIRE_ANVIL=1`); add a 10,000+ case seeded fuzz suite (`src/amount-blur.fuzz.test.ts`); update `README.md` and `DEVIATIONS.md` truthfully; pass build, test (with unchanged coverage thresholds), typecheck, lint, and secret scan.
+
 # GP-AMTSHAPE-FINAL — amount-blur financial correctness and qualification — 2026-12-09
 
 Worker: Claude Code lead (Opus) with Sonnet/Haiku sub-workers. Branch `nodata/modest-goodall-pci2ph`; base `b40f2eca49318539a3c118d5a5bc797d7bd08f25` (main).
