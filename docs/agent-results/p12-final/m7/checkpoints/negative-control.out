@@ -1,0 +1,1 @@
+{"droppedAckedWrites":4,"violations":18,"kinds":["data-loss"],"fin":[{"scope":0,"receipts":56,"records":42,"readOnly":false,"modelReceiptsDefiniteIn":57,"modelReceiptsMaybeIn":57,"violations":1}]}
