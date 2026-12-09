@@ -9,6 +9,9 @@ data only (derived from the seed with sha256); nothing here touches real secrets
 - `fast-check` 4.10.2 from the root `node_modules` (used for C1 random JSON and the C3 model-based commands).
 - C5 needs the selective-disclosure build from PR #831. Default path
   `.p12f-wt/831/packages/selective-disclosure/dist`; override with `P12F_SD_DIST=/abs/path/to/dist`.
+- Optional dist overrides (used for mutants and for other heads): `P12F_INVOICE_DIST=/abs/.../dist/index.js` (C1), `P12F_VAULT_DIST=/abs/.../dist/portable.js` (C2, C3, C4).
+  A dist outside the main tree must resolve its `@ghostpay/*` and `@noble/*` imports: put it in a scratch dir `X/dist` next to `X/package.json` (copied) and
+  `X/node_modules -> <repo>/node_modules` (symlink). The #873 worktree dist has no `node_modules/@ghostpay`, so it is run this way.
 
 ## Usage
 
@@ -24,13 +27,36 @@ cuts a run short, `stopped_by_time_budget` is true and `runs_executed` is what r
 
 | Runner | Campaign | Default `--runs` | Unit of `--runs` |
 |---|---|---|---|
-| `c1-receipt-parse.mjs` | signed receipt parse/verify (invoice-schema) | 40000 | mutated artifacts (+ a fixed 9-case duplicate-key sweep) |
+| `c1-receipt-parse.mjs` | signed receipt parse/verify (invoice-schema) | 40000 | mutated artifacts (+ a fixed 10-case duplicate-key sweep: 9 payload fields + signature) |
 | `c2-vault-import.mjs` | reconciliation backup import (ux-vault portable) | 20000 | preview(+activate) of one mutated backup (+ up to 2000 `inspect` cases) |
 | `c3-vault-state-machine.mjs` | model-based vault handles over a shared CAS store with faults | 5000 | command sequences (`steps_executed` reports commands) |
-| `c4-stealth-export-decode.mjs` | stealth export decode/inspect | 20000 | mutated files (~3% run the real scrypt KDF) (+ fixed wrong-passphrase / chain cases) |
+| `c4-stealth-export-decode.mjs` | stealth export decode/inspect | 20000 | mutated files (~3% also run the real scrypt KDF as a step of the same case) (+ 39 fixed wrong-passphrase / chain cases) |
 | `c5-sd-envelope.mjs` | selective-disclosure envelopes + durable registry | 30000 | parse cases; `--verify-runs` (1500), `--registry-runs` (10000), `--race-runs` (400) add the rest |
 
 `--selftest drop-write` (C3) swaps in a lying CAS store to prove the harness detects lost writes.
+
+## Counting rules
+
+- `runs_executed` is the number of distinct executed cases. A step of a case is not a second case: C3 reports `sequences_executed` / `steps_executed`;
+  C4 reports `files`, `decrypt_steps` (real-KDF decrypts, steps of already-counted files) and `fixed_kdf_cases`
+  (`runs_executed = files + fixed_kdf_cases`).
+- A mutation that did not change its input (a mutator that found nothing to mutate, or a `twin` mutant with no signature leaf) is counted separately as
+  `mutation-unchanged:*` / `parse-unchanged:*` / `verify-unchanged:*` / `tree-mutation-unchanged`; the case still executes (identity input) but is
+  excluded from the `*-effective` counts. The C2 envelope mutators match unprefixed hex (`unprefixedHex`), because envelope salt/iv/ciphertext carry no `0x`.
+- Every result records `main_tree_head_sha` (HEAD of the main tree at run time). C2/C3 record `vault_dist` (path, mtime) and C5 records
+  `sd_dist_repo_head_sha` (`git -C <worktree of the SD dist> rev-parse HEAD`), `sd_dist_build_mtime` and `sd_dist_index`.
+
+## Liveness checks (not only safety)
+
+Safety ("a bad input is never accepted") cannot detect an implementation that refuses everything, so each campaign also fails when a call the model
+knows must succeed is refused:
+
+- C3 `I2-liveness`: archive/remove/activate expected to succeed (unlocked, current preview, fault none / one conflict / lost-ack-false / lost-ack-then-conflict / external writer; the 4-attempt CAS loop absorbs all of them) must not throw. Allowed to fail: conflict4, throw-before, session-lock, and throw-after (acknowledged-uncertain).
+- C2 `I2-liveness`: a valid-by-construction forged document must import.
+- C5 `I1-liveness` (issuer calls with known-valid inputs), `I7-liveness` (fault-free registry sequences resolve and agree with the persisted value), `I8-liveness` (fault-free receipt/export race has exactly one winner, loser refused with `RECEIPT_BLOCKED` / `EXPORT_BLOCKED`).
+
+Each check is proven able to fail by a mutant dist in a scratch dir (never in the repo); results and commands are in
+`docs/agent-results/p12-final/m6/selftest/` and `SUMMARY.md`.
 
 Reproduce a failure: re-run with the same `--seed` and `--runs` (case `i` uses an independent stream `child("case<i>")`, so a
 failing case index is reproducible without replaying earlier cases; C3 prints the fast-check seed/path).

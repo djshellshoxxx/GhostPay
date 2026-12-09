@@ -187,9 +187,10 @@ await runCampaign({
       const details = await fc.check(property, { seed, numRuns: chunk, interruptAfterTimeLimit: Math.max(1000, ctx.deadline - Date.now()) });
       if (details.failed) {
         // numRuns counts the failing run; the shrink re-executions inflate failure counters, so collapse them to one finding.
+        const classes = Object.keys(ctx.failureCounts).filter((id) => (ctx.failureCounts[id] ?? 0) > (countsBefore[id] ?? 0)); // invariant classes hit while finding/shrinking this counterexample
         ctx.failures = failuresBefore; ctx.failureCounts = countsBefore; ctx.counters.sequences = seqBefore + details.numRuns; sequencesRun += details.numRuns; remaining -= details.numRuns; restarts++;
-        counterexamples.push({ seed: details.seed, path: details.counterexamplePath, shrinks: details.numShrinks, counterexample: String(details.counterexample?.[0]).slice(0, 600) });
-        ctx.fail('FC_COUNTEREXAMPLE', `fast-check counterexample after ${details.numRuns} runs (${details.numShrinks} shrinks)`, counterexamples.at(-1));
+        counterexamples.push({ invariant_classes: classes, seed: details.seed, path: details.counterexamplePath, shrinks: details.numShrinks, counterexample: String(details.counterexample?.[0]).slice(0, 600) });
+        ctx.fail('FC_COUNTEREXAMPLE', `fast-check counterexample after ${details.numRuns} runs (${details.numShrinks} shrinks); classes=${classes.join(',')}`, counterexamples.at(-1));
       } else { const ran = details.interrupted ? (ctx.counters.sequences ?? 0) - seqBefore : chunk; sequencesRun += ran; remaining -= ran; if (details.interrupted) break; }
       seed += 1;
     }

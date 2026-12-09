@@ -1,9 +1,9 @@
 {
   "campaign": "c4-stealth-export-decode",
   "seed": 20261209,
-  "runs_executed": 20161,
+  "runs_executed": 20039,
   "failures": 0,
-  "duration_ms": 40264,
+  "duration_ms": 44577,
   "invariant_list": [
     "I1 detectStealthExportFormat never throws; every parser/inspector/decryptor throws only PortableVaultError (never TypeError/RangeError/SyntaxError/foreign Error)",
     "I2 header-only inspect (inspectPaymentKeys/inspectMasterBackup/parsePublicRecord) never reveals key material: result JSON and error payloads contain neither any secret scalar hex nor the passphrase",
@@ -13,17 +13,22 @@
     "I6 PortableVaultError payloads are fixed diagnostics: the translation holds only an error.* key and short values, never an echo of the input text"
   ],
   "node_version": "v22.23.5",
+  "main_tree_head_sha": "2f4712837f18a984fa4e6c39647efe927fdf30b2",
   "runs_requested": 20000,
   "time_budget_ms": 480000,
   "stopped_by_time_budget": false,
   "counters": {
+    "files": 20000,
     "mode:text": 6041,
     "mode:tree": 6051,
+    "tree-mutation-effective": 5835,
     "mode:cipher": 1955,
     "accept:keypair": 2276,
+    "decrypt_steps": 122,
     "decrypt:keypair": 84,
     "decrypt-reject:error.stealthExport.wrongPassphraseOrModified": 88,
     "mode:oversize": 1199,
+    "tree-mutation-unchanged": 216,
     "accept:master": 917,
     "mode:cross": 1653,
     "mode:header-field": 1514,
@@ -34,6 +39,7 @@
     "decrypt-accepted-identical": 34,
     "decrypt-skipped-expensive-kdf": 1,
     "wrong-passphrase": 30,
+    "fixed_kdf_cases": 39,
     "observation:trailing-nul-passphrase-accepted": 6,
     "expected-chain": 9
   },
@@ -41,7 +47,11 @@
   "failure_samples": [],
   "vector_file": "test-vectors/stealth-export.json",
   "kdf": "scrypt N=16384 r=8 p=1 (cheapest legal; vectors own parameters)",
-  "decrypt_cases_with_kdf": 122,
+  "files": 20000,
+  "decrypt_steps": 122,
+  "fixed_kdf_cases": 39,
+  "files_with_real_kdf_decrypt": 122,
+  "files_parse_only": 19878,
   "skipped_expensive_kdf": 1,
-  "parse_only_cases": 20039
+  "counting_note": "runs_executed = distinct executed cases = files + fixed_kdf_cases; a real-KDF decrypt is a step (decrypt_steps) of an already-counted file, not an additional case"
 }

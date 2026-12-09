@@ -373,7 +373,7 @@ test.describe('M8 receipt/vault lifecycle (real IndexedDB)', () => {
     // The needle is the staged fixture's real stealth address, not a regex guess (a /0x[0-9a-f]{40}/ scrape matches the
     // 32-byte tx hash prefix first). Positive controls: it is a 20-byte address, differs from the tx hash prefix, and the
     // saved observation renders exactly this address.
-    const stealth = staged.mine.stealthAddress as string;
+    const stealth = staged.mine.stealthAddress;
     expect(stealth).toMatch(/^0x[0-9a-fA-F]{40}$/);
     expect(staged.txHash.toLowerCase().startsWith(stealth.toLowerCase())).toBe(false);
     expect((await recipient.innerText()).toLowerCase(), 'the saved observation shows its recipient (stealth) address').toContain(stealth.toLowerCase());
