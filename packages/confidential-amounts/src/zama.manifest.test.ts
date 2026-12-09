@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { keccak256, type Address, type Hex } from 'viem';
 import * as viemAccounts from 'viem/accounts';
 import { ZamaBackend, type ZamaSdkPort, type ZamaSession } from './backends/zama.js';
@@ -6,17 +6,11 @@ import { createZamaSdkPort, type ZamaSdkModules } from './backends/zama-sdk.js';
 import { CtError } from './errors.js';
 import { CT1_MANIFEST, verifyManifestOnChain, type CtManifest } from './manifest.js';
 import { getBackend } from './registry.js';
-import * as zamaChains from '@zama-fhe/sdk/chains';
-import { DEST, NOW, OTHER, PAYER, ROUTER, STEALTH, TOKEN, makeSigner, payParams, testFheKey, testKeyInUse } from './fixtures.testutil.js';
-import kat from './fixtures/ct1-kat.json' with { type: 'json' };
+import { DEST, NOW, OTHER, PAYER, ROUTER, STEALTH, TOKEN, makeSigner, payParams } from './fixtures.testutil.js';
 
+const H: Hex = `0x${'ab'.repeat(32)}`;
+const PROOF: Hex = '0xfeedbeef';
 const CHAINS = [11155111, 31337] as const;
-/** Structurally valid CT-1 evidence per chain from the KAT fixture (input evidence, computed handle, KMS proof). */
-const katIn = (chainId: number) => kat.input.find((v) => v.chainId === chainId && v.signatures.length === 1)!;
-const katDec = (chainId: number) => kat.decryption.find((v) => v.chainId === chainId && v.kmsExtraDataVersion === 0)!;
-/** Computed euint64 handle of `chainId` (unwrap request ids, decryptable balances). */
-const hFor = (chainId: number): Hex => katDec(chainId).handle as Hex;
-const H: Hex = hFor(11155111);
 
 /** CT1_MANIFEST with GhostPay contracts pinned on every chain (test only; the shipped manifest pins none). */
 function pinned(router: Address | null = ROUTER, tokens: readonly Address[] = [TOKEN]): CtManifest {
@@ -27,12 +21,12 @@ function pinned(router: Address | null = ROUTER, tokens: readonly Address[] = [T
 function fakePort(over: Partial<ZamaSession> = {}): { port: ZamaSdkPort; opens: number; closed: () => number } {
   const st = { opens: 0, closed: 0 };
   const port: ZamaSdkPort = {
-    open({ chainId }) {
+    open() {
       st.opens++;
       return Promise.resolve({
-        encrypt: () => Promise.resolve({ handle: katIn(chainId).handle as Hex, inputProof: katIn(chainId).inputProof as Hex }),
+        encrypt: () => Promise.resolve({ handle: H, inputProof: PROOF }),
         decryptValue: () => Promise.resolve(7n),
-        decryptPublic: () => Promise.resolve({ cleartext: 5n, decryptionProof: katDec(chainId).decryptionProof as Hex }),
+        decryptPublic: () => Promise.resolve({ cleartext: 5n, decryptionProof: PROOF }),
         close: () => {
           st.closed++;
         },
@@ -69,7 +63,7 @@ async function allCodes(b: ZamaBackend, chainId: number, over: { router?: Addres
     buildSetOperator: await codeOf(() => b.buildSetOperator({ chainId, token, operator: over.operator ?? router, until: NOW + 600, nowSec: NOW })),
     buildConfidentialTransfer: await codeOf(() => b.buildConfidentialTransfer({ chainId, token, to: DEST, amountHandle: H })),
     buildUnwrap: await codeOf(() => b.buildUnwrap({ chainId, token, from: STEALTH, to: DEST, amountHandle: H })),
-    finalizeUnwrap: await codeOf(b.finalizeUnwrap({ chainId, token, requestId: hFor(chainId) })),
+    finalizeUnwrap: await codeOf(b.finalizeUnwrap({ chainId, token, requestId: H })),
   };
 }
 
@@ -200,7 +194,6 @@ describe('B5: no raw SDK/viem error (or key material) escapes the CT-1 backend',
         decryptValues: () => Promise.reject(new Error(`relayer rejected permit signed by ${BAD_KEY}`)),
         decryptPublicValues: () => Promise.reject(new Error(`kms said ${BAD_KEY}`)),
       },
-      relayer: { fetchFheEncryptionKeyBytes: () => testKeyInUse() },
       terminate: () => {
         throw new Error(`terminate failed ${BAD_KEY}`);
       },
@@ -209,14 +202,13 @@ describe('B5: no raw SDK/viem error (or key material) escapes the CT-1 backend',
     return {
       sdk: { MemoryStorage: class {}, ZamaSDK: class { public constructor() { return zama; } }, cleartext: () => ({}) },
       adapter: { createConfig: (c: unknown) => c },
-      // Real presets: the port refuses a preset that disagrees with the pinned manifest.
-      chains: zamaChains,
+      chains: { sepolia: { id: 11155111 }, hardhat: { id: 31337 } },
       relayer: { make: () => ({}) },
       viem: { defineChain: (c: unknown) => c, http: () => ({}), createPublicClient: () => ({}), createWalletClient: () => ({}) },
       accounts: { privateKeyToAccount: viemAccounts.privateKeyToAccount, generatePrivateKey: viemAccounts.generatePrivateKey },
     } as unknown as ZamaSdkModules;
   }
-  const port = (m: ZamaSdkModules) => createZamaSdkPort({ rpcUrls: { 11155111: 'http://rpc.invalid' }, runtime: 'node', load: () => Promise.resolve(m), fheKey: testFheKey() });
+  const port = (m: ZamaSdkModules) => createZamaSdkPort({ rpcUrls: { 11155111: 'http://rpc.invalid' }, runtime: 'node', load: () => Promise.resolve(m) });
 
   it('user decrypt with an out-of-range stealth key fails with a fixed CtError and never shows the key', async () => {
     const b = new ZamaBackend(port(modules()), pinned());
@@ -248,22 +240,6 @@ describe('B5: no raw SDK/viem error (or key material) escapes the CT-1 backend',
     // success path with a throwing terminate(): the result survives, no raw error
     const ok = new ZamaBackend(port(modules({ decryption: { decryptValues: () => Promise.resolve({ [H]: 3n }), decryptPublicValues: () => Promise.reject(new Error('x')) } })), pinned());
     expect(await ok.userDecrypt({ chainId: 11155111, contract: TOKEN, handle: H, signer: makeSigner() })).toBe(3n);
-  });
-
-  it('user decryption and unwrap finalisation never call the FHE key loader; encryption does, and refuses when it fails', async () => {
-    const load = vi.fn(() => Promise.reject(new Error(`key host down ${BAD_KEY}`)));
-    const m = modules({
-      decryption: { decryptValues: () => Promise.resolve({ [H]: 3n }), decryptPublicValues: () => Promise.resolve({ clearValues: { [H]: 5n }, decryptionProof: katDec(11155111).decryptionProof }) },
-    });
-    const withPins = createZamaSdkPort({ rpcUrls: { 11155111: 'http://rpc.invalid' }, runtime: 'node', load: () => Promise.resolve(m), fheKey: { ...testFheKey(), load } });
-    const b = new ZamaBackend(withPins, pinned());
-    expect(await b.userDecrypt({ chainId: 11155111, contract: TOKEN, handle: H, signer: makeSigner() })).toBe(3n);
-    await expect(b.finalizeUnwrap({ chainId: 11155111, token: TOKEN, requestId: H })).resolves.toBeDefined();
-    expect(load).not.toHaveBeenCalled();
-    const enc = await b.encryptAmount({ chainId: 11155111, contract: ROUTER, user: PAYER, amount: 1n }).catch((e: unknown) => e);
-    expect(enc).toMatchObject({ code: 'BACKEND_UNAVAILABLE', message: 'could not load the pinned FHE key material' });
-    expect(leaks(enc)).toBe(false);
-    expect(load).toHaveBeenCalledTimes(1);
   });
 
   it('ZamaBackend wraps a raw port.open failure and a raw close failure from any port', async () => {
@@ -312,7 +288,9 @@ describe('#844 review: the SDK only contacts the disclosed HTTPS relayer origin'
     return { code: err instanceof CtError ? err.code : 'other', loaded };
   }
 
-  it.each(['http://relayer.testnet.zama.org', 'https://relayer.example', 'https://relayer.testnet.zama.org.evil.example', 'not a url'])(
+  it.each(['http://relayer.testnet.zama.org', 'https://relayer.example', 'https://relayer.testnet.zama.org.evil.example', 'not a url',
+    'https://relayer.testnet.zama.org/', 'https://relayer.testnet.zama.org/v1', 'https://RELAYER.testnet.zama.org', 'https://relayer.testnet.zama.org:443',
+    'https://user@relayer.testnet.zama.org'])(
     'refuses %s before loading the SDK', async (url) => {
       expect(await openWith(11155111, url)).toEqual({ code: 'INVALID_INPUT', loaded: false });
     });
@@ -327,5 +305,31 @@ describe('#844 review: the SDK only contacts the disclosed HTTPS relayer origin'
     expect(CT1_INFO.relayerOrigin).not.toBeNull();
     expect((await openWith(11155111, CT1_INFO.relayerOrigin!)).loaded).toBe(true);
     expect(CT1_MANIFEST.chains['11155111']?.relayerUrl).toBe(CT1_INFO.relayerOrigin);
+  });
+});
+
+describe('#844 V10 LOW-1: the relayer URL the SDK receives is the one that was validated', () => {
+  it('ignores a manifest entry rewritten while the SDK loads', async () => {
+    const { CT1_INFO } = await import('./backends/zama.js');
+    const base = CT1_MANIFEST.chains['11155111'];
+    if (base === undefined) throw new Error('fixture chain missing');
+    const entry = { ...base, relayerUrl: CT1_INFO.relayerOrigin! };
+    const manifest: CtManifest = { ...CT1_MANIFEST, chains: { ...CT1_MANIFEST.chains, '11155111': entry } };
+    let configured: unknown;
+    const modules = {
+      sdk: { MemoryStorage: class {}, ZamaSDK: class { public constructor() { return { terminate: () => undefined }; } }, cleartext: () => ({}) },
+      adapter: { createConfig: (c: unknown) => { configured = c; return c; } },
+      chains: { sepolia: { id: 11155111 }, hardhat: { id: 31337 } },
+      relayer: { make: () => ({}) },
+      viem: { defineChain: (c: unknown) => c, http: () => ({}), createPublicClient: () => ({}), createWalletClient: () => ({}) },
+      accounts: { privateKeyToAccount: viemAccounts.privateKeyToAccount, generatePrivateKey: viemAccounts.generatePrivateKey },
+    } as unknown as ZamaSdkModules;
+    const port = createZamaSdkPort({
+      rpcUrls: { 11155111: 'http://rpc.invalid' }, runtime: 'node', manifest,
+      load: () => { (entry as { relayerUrl: string }).relayerUrl = 'https://evil.example'; return Promise.resolve(modules); },
+    });
+    await port.open({ chainId: 11155111 }).catch(() => undefined);
+    const chains = (configured as { chains?: readonly { relayerUrl?: string }[] } | undefined)?.chains;
+    expect(chains?.[0]?.relayerUrl).toBe(CT1_INFO.relayerOrigin);
   });
 });

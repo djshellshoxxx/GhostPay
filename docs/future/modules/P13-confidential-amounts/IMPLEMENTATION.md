@@ -14,8 +14,8 @@ base main `c8e131c1`, spec ancestry `8846d555` merged. Test evidence and SHAs: s
 | Issue #284 (P13 line) | GitHub | open, future-only, no implementation authorized | issue body |
 | `@ghostpay/confidential-amounts` | main | implemented PoC: `ConfidentialBackend`, CT-1 Zama adapter over a port, CT-M cleartext ledger, metadata codec, decrypt scheduler, manifest + chain guard, copy | 88 tests pass on main base |
 | `@ghostpay/confidential-contracts` | main | Hardhat PoC router/wrapper over ERC-7984 (fhEVM mock only) | package README, audit `docs/remote/privacy-specs/audit-confidential-tokens.md` |
-| Router return-bomb fix `cd544529` | `security/mythril-full-remediation-20261118` and 2 integration branches; reached main via merge `601f2095` (PR #220, 2026-11-26) | merged; an ancestor of this P13 candidate; contract change, out of P13 scope | `git branch -r --contains` shows `origin/main`; `git merge-base --is-ancestor cd544529 HEAD` succeeds |
-| CT-C-2 fee-event forensics test `4bfaffa5` | `audit/ct-c-2-fee-event-forensics-20261121` | commit not present in this clone; PR #442 is listed as REJECT in consolidation (`docs/ai/ACTIVE_WORK.md` line 1107; no reason recorded there). The shipping CT-C-2 check is `packages/confidential-contracts/test/router.test.ts` (`grep -n 'CT-C-2'`, line 265) | `git rev-parse 4bfaffa5` fails; `grep -n 'CT-C-2'` on the router test |
+| Router return-bomb fix `cd544529` | `security/mythril-full-remediation-20261118` and 2 integration branches | **not on main**; contract change, out of P13 scope | `git branch -r --contains` |
+| CT-C-2 fee-event forensics test `4bfaffa5` | `audit/ct-c-2-fee-event-forensics-20261121` | not on main; test-only, contracts lane | same |
 | Protocol comparison CT-0..CT-6 | `docs/remote/privacy-specs/confidential-tokens.md` section 3 | sourced table exists ([P]/[S]/[U] tags) | reused, not re-derived |
 | Shared COMMON types (`ModuleResult`, `AssetRefV1`, capability) | any package | **none on main** (P08 branch keeps its own) | `git grep` on main |
 | UI amount masking (`ux-privacy`, #286 PRs) | main/PRs | screen masking only; no on-chain effect | route class `ui-mask` below |
@@ -99,17 +99,12 @@ main `c8e131c1` (`node docs/tools/third-party-table.mjs --check` fails there); r
 owner to avoid a 333-line unrelated rewrite. CT-1 code paths remain subject to Zama BSD-3-Clause-Clear plus patent
 licence for commercial use (audit CT-16; owner decision D7).
 
-Update 2026-12-03 (FHE + ZK qualification): `@noble/curves` and `@noble/hashes` 2.4.0 (MIT, already in the register)
-are now direct runtime dependencies of this package, used only by `src/future/p13/terms.ts` for signed confidential
-terms (ADR-0004 primitives). `@fhevm/sdk` 0.13.2 (BSD-3-Clause-Clear, subject to D7) is a direct dev dependency used
-only by tests, the KAT generator and the benchmark; it is never shipped. The register still lists `@fhevm/sdk` as
-transitive and has no curated note for it; `node docs/tools/third-party-table.mjs --check` already failed before this
-change (about 30 direct dependencies without notes), so regeneration stays with the register owner.
-
 ## 7. Recovery guarantees and limits
 
 - Records survive reload (Chromium evidence) and restore from a ciphertext-only backup into a fresh database **with the
-  same record key and namespace**. Import is all-or-nothing and never downgrades a newer revision.
+  same record key and namespace**. Import validates/decrypts its complete input before writes, then uses per-record
+  compare-and-set; its write phase is not a database-wide atomic transaction and can partially complete on storage
+  failure or conflict. A retry preserves revision, lineage, possible-effect and transaction-hash protections.
 - Losing the record key loses the records, not funds: confidential balances stay controlled by stealth keys; finding
   them again needs a rescan and decryption through the protocol (copy `P13_RECORD_KEY`).
 - Interrupted work: stale reviews are invalidated and, like other plans from an older epoch, are counted as
@@ -122,8 +117,8 @@ change (about 30 direct dependencies without notes), so regeneration stays with 
 D1 settlement protocol (CT-1 vs CT-2/3 vs shielded pools vs none); D2 represented assets and wrapper policy; D3
 `invoice-schema` `amountVisibility` field (spec 5.2 of confidential-tokens.md; not added here); D4 decrypt relayer
 exposure and transport (CT-07); D5 fee design for confidential payments (CT-03; FEE01); D6 record-key custody,
-backup inclusion and monotonic counter (P05); D7 Zama licensing; D8 independent audit scope. The router
-fix `cd544529` is merged (via `601f2095`, PR #220).
+backup inclusion and monotonic counter (P05); D7 Zama licensing; D8 independent audit scope and the unmerged router
+fix `cd544529`.
 
 ## 9. Audit follow-up (2026-11-25)
 
@@ -135,3 +130,12 @@ a payment is verified only with on-chain provenance from the pinned router and t
 ## 10. Verification
 
 See the handoff `docs/handoffs/P13_CONFIDENTIAL_AMOUNTS_20261125.md` for exact commands, SHAs and results.
+
+## 11. December 4 continuation
+
+The separately authorized existing-FHE continuation repairs operation-input binding, SDK authority revocation,
+queued session options, imported-record revision tracking, terminal-record evidence validation, receipt-provenance
+decoding and local crypto qualification verdicts. The record schema and settlement gate are unchanged.
+See [P13_FHE_CONTINUATION_20261204.md](../../../handoffs/P13_FHE_CONTINUATION_20261204.md) for source pins,
+parallel review, current executed evidence and remaining full-feature gates. The nine new GP-FP proposals remain
+future-only. Local crypto/browser success does not establish live settlement or external-audit qualification.

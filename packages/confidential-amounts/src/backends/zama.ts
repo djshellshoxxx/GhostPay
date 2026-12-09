@@ -10,7 +10,7 @@ import {
   parseNonZeroAddress,
   validatePayParams,
 } from '../calldata.js';
-import { CtError, requireInput, type CtErrorCode } from '../errors.js';
+import { CtError, type CtErrorCode } from '../errors.js';
 import {
   assertCtChain,
   assertManifestContract,
@@ -23,7 +23,6 @@ import {
   type CtManifest,
 } from '../manifest.js';
 import { assertHandle } from '../metadata.js';
-import { assertCt1ComputedHandle, assertCt1DecryptionProof, assertCt1Handle, assertCt1InputEvidence, assertEuint64Cleartext } from './zama-proof.js';
 import type { ConfidentialBackend, CtBackendInfo, CtEncryptedInput, CtPayParams, CtTx, StealthSigner } from '../types.js';
 
 const ID = 'ct1-zama';
@@ -40,206 +39,67 @@ export const CT1_INFO: CtBackendInfo = {
   whatItDoesNotHide: [...NOT_PROTECTED_KEYS],
 };
 
+/** Per-request bounds passed to the SDK (`RelayerRequestOptions`): cancellation and a request deadline in ms. */
+export interface ZamaRequestOptions {
+  readonly signal?: AbortSignal;
+  readonly timeout?: number;
+}
+
 /** One short-lived SDK session. A session bound to a stealth key must serve exactly one decrypt request (CT-DEC-1). */
 export interface ZamaSession {
   /** Encrypts a `euint64` input bound to `contractAddress` and `userAddress`. */
-  encrypt(p: { contractAddress: Address; userAddress: Address; value: bigint }): Promise<{ handle: Hex; inputProof: Hex }>;
+  encrypt(
+    p: { contractAddress: Address; userAddress: Address; value: bigint },
+    o?: ZamaRequestOptions,
+  ): Promise<{ handle: Hex; inputProof: Hex }>;
   /** User-decrypts one handle as the session's signer. */
-  decryptValue(p: { handle: Hex; contractAddress: Address }): Promise<bigint>;
+  decryptValue(p: { handle: Hex; contractAddress: Address }, o?: ZamaRequestOptions): Promise<bigint>;
   /** Public-decrypts one handle; returns the cleartext and the KMS proof for `finalizeUnwrap`. */
-  decryptPublic(handle: Hex): Promise<{ cleartext: bigint; decryptionProof: Hex }>;
-  /**
-   * Releases workers and key material. Must be called when done. May return a promise (for example one that awaits
-   * worker termination): it is awaited, and its failure is contained.
-   */
-  close(): void | Promise<void>;
-}
-
-/**
- * What a session is for. Only `encrypt` needs the FHE public key and CRS; `decrypt` (user and public decryption)
- * never touches them, so such a session must not load or inject them.
- */
-export type ZamaSessionPurpose = 'encrypt' | 'decrypt';
-
-/** Options of {@link ZamaSdkPort.open}. */
-export interface ZamaSessionOptions {
-  readonly chainId: number;
-  /** Signer of user-decrypt permits (if given). */
-  readonly stealthKey?: Hex;
-  /**
-   * What the session will do. Absent (or any value other than `decrypt`) means `encrypt`: fail closed, the session
-   * needs the pinned FHE key. A `decrypt` session never loads the key and refuses `encrypt`.
-   */
-  readonly purpose?: ZamaSessionPurpose;
-  /**
-   * Aborted when the backend gives up waiting for `open` (its open deadline). An implementation must then stop: it must
-   * not use `stealthKey` after the abort (nor build a signer from it), and it settles, rejecting or resolving, as soon as
-   * it can. A session it still opens is closed by the backend. The backend keeps the caller's stealth-key scope open until
-   * the open has settled (bounded), so a port that honours the signal never uses the key outside that scope.
-   */
-  readonly signal?: AbortSignal;
+  decryptPublic(handle: Hex, o?: ZamaRequestOptions): Promise<{ cleartext: bigint; decryptionProof: Hex }>;
+  /** Releases workers and key material. Must be called when done. */
+  close(): void;
 }
 
 /** Opens {@link ZamaSession}s. The default implementation wraps `@zama-fhe/sdk`; tests inject fakes. */
 export interface ZamaSdkPort {
-  /** Opens a session. `stealthKey` (if given) is the signer of user-decrypt permits. */
-  open(o: ZamaSessionOptions): Promise<ZamaSession>;
-}
-
-/** Longest timer delay Node and browsers honour (2^31-1 ms); a larger value fires at once. */
-const MAX_TIMEOUT_MS = 2_147_483_647;
-
-/** Default deadline of {@link ZamaSdkPort.open} in `ZamaBackend`: 5 minutes (module load, SDK start-up and a pinned key load). */
-export const DEFAULT_OPEN_TIMEOUT_MS = 300_000;
-
-/** Deadline of one `close()`: a close that never settles must not hold a decrypt job or the scheduler. */
-const CLOSE_TIMEOUT_MS = 10_000;
-
-/** @internal Requires a positive finite millisecond count a timer can honour; returns it. */
-export function assertTimeoutMs(v: unknown, name: string): number {
-  requireInput(typeof v === 'number' && Number.isFinite(v) && v > 0 && v <= MAX_TIMEOUT_MS, `${name} must be a positive finite number of milliseconds (at most 2147483647)`);
-  return v;
-}
-
-/** @internal An Error as-is; any other thrown value becomes a plain one (callers map every non-CtError failure to fixed text). */
-function asError(e: unknown): Error {
-  return e instanceof Error ? e : new Error('non-error failure');
-}
-
-/**
- * @internal Runs `start()` and settles with it, or rejects with `timeoutError()` after `ms`. A result that arrives
- * after the deadline is handed to `late` (to release it) and a late failure is swallowed, so nothing is left unhandled.
- * It does not cancel `start()`: the caller's work may still run on. A synchronous throw of `start` is a rejection.
- */
-export function withDeadline<T>(start: () => Promise<T>, ms: number, timeoutError: () => CtError, late?: (value: T) => void): Promise<T> {
-  return new Promise<T>((resolve, reject) => {
-    let expired = false;
-    const timer = setTimeout(() => {
-      expired = true;
-      reject(timeoutError());
-    }, ms);
-    let pending: Promise<T>;
-    try {
-      pending = Promise.resolve(start());
-    } catch (e) {
-      clearTimeout(timer);
-      reject(asError(e));
-      return;
-    }
-    pending.then(
-      (value) => {
-        clearTimeout(timer);
-        if (!expired) {
-          resolve(value);
-          return;
-        }
-        try {
-          late?.(value);
-        } catch {
-          // Best effort: nothing is waiting for this value any more.
-        }
-      },
-      (e: unknown) => {
-        clearTimeout(timer);
-        if (!expired) reject(asError(e));
-      },
-    );
-  });
-}
-
-/** @internal Closes a session: awaits an asynchronous `close`, bounds it and swallows any failure (its raw text must not surface). */
-async function closeQuietly(session: ZamaSession | undefined): Promise<void> {
-  if (session === undefined) return;
-  try {
-    await withDeadline(() => Promise.resolve().then(() => session.close()), CLOSE_TIMEOUT_MS, () => new CtError('BACKEND_UNAVAILABLE', 'session close timed out'));
-  } catch {
-    // Best effort: the session is unusable either way, and its raw error must not surface.
-  }
-}
-
-/**
- * @internal Opens a session within `ms`. On the deadline it aborts the signal handed to `port.open`, then waits for the
- * open to settle (at most {@link CLOSE_TIMEOUT_MS}) and closes a session that opened meanwhile BEFORE rejecting, so the
- * caller's stealth-key scope (`StealthSigner.withKey`) ends only after the port is done with the key. A session that
- * opens even later is still closed, in the background. Rejects with `BACKEND_UNAVAILABLE` on the deadline.
- */
-async function openWithDeadline(port: ZamaSdkPort, o: ZamaSessionOptions, ms: number): Promise<ZamaSession> {
-  const controller = new AbortController();
-  let opening: Promise<ZamaSession> | undefined;
-  let expired = false;
-  try {
-    return await withDeadline(
-      () => (opening = Promise.resolve(port.open({ ...o, signal: controller.signal }))),
-      ms,
-      () => {
-        expired = true;
-        controller.abort();
-        return new CtError('BACKEND_UNAVAILABLE', 'CT-1 SDK session did not open in time');
-      },
-    );
-  } catch (e) {
-    if (expired && opening !== undefined) await settleLateOpen(opening);
-    throw e;
-  }
-}
-
-/** @internal Waits (bounded) for an open that missed its deadline, closes the session it produced and swallows its failure. */
-async function settleLateOpen(opening: Promise<ZamaSession>): Promise<void> {
-  try {
-    const late = await withDeadline(
-      () => opening,
-      CLOSE_TIMEOUT_MS,
-      () => new CtError('BACKEND_UNAVAILABLE', 'late session open timed out'),
-      (s) => void closeQuietly(s),
-    );
-    await closeQuietly(late);
-  } catch {
-    // Best effort: nothing is waiting for this open any more, and its raw failure must not surface.
-  }
+  /**
+   * Opens a session. `stealthKey` (if given) is the signer of user-decrypt permits. `fence` (if given) is called before
+   * every JSON-RPC request and every signature the SDK makes, and throws to stop the step (P13-07 lease checks).
+   */
+  open(o: { chainId: number; stealthKey?: Hex; fence?: () => void }): Promise<ZamaSession>;
+  /**
+   * Optional check of a non-zero ciphertext handle (chain, type, version) before the stealth key is unsealed or a
+   * session is opened. Throws to refuse the handle.
+   */
+  checkHandle?(handle: Hex): void;
 }
 
 /**
  * @internal Opens one session, runs `fn`, always closes it. Any failure that is not already a
  * {@link CtError} (raw SDK, viem or port errors, which can embed key material such as an out-of-range
- * key scalar) becomes `CtError(code, message)` with a fixed message. A failing `close` (synchronous or an
- * asynchronous one that rejects) is contained and awaited.
- *
- * Only `port.open` has a deadline (`openTimeoutMs`, `BACKEND_UNAVAILABLE`): it runs injected code (module loading,
- * the pinned key loader, SDK start-up) with no timeout of its own. A session that opens after its deadline is closed,
- * and the open is told to stop (`ZamaSessionOptions.signal`): the call rejects only once the open has settled or a
- * further {@link CLOSE_TIMEOUT_MS} has passed. A port that honours the signal (the default `createZamaSdkPort` does)
- * therefore never uses a caller's stealth key after the call ends; a port that ignores it and opens later than that
- * still receives the key after the caller's key scope has ended.
- * `fn` is not bounded here: the SDK calls it makes carry the SDK's own per-request timeout.
+ * key scalar) becomes `CtError(code, message)` with a fixed message. A failing `close` is contained.
  */
 async function withSession<T>(
   port: ZamaSdkPort,
-  o: ZamaSessionOptions,
+  o: { chainId: number; stealthKey?: Hex },
   fn: (s: ZamaSession) => Promise<T>,
   code: CtErrorCode,
   message: string,
-  openTimeoutMs: number,
 ): Promise<T> {
   let session: ZamaSession | undefined;
   try {
-    session = await openWithDeadline(port, o, openTimeoutMs);
+    session = await port.open(o);
     return await fn(session);
   } catch (e) {
     if (e instanceof CtError) throw e;
     throw new CtError(code, message);
   } finally {
-    await closeQuietly(session);
+    try {
+      session?.close();
+    } catch {
+      // Best effort: the session is unusable either way, and its raw error must not surface.
+    }
   }
-}
-
-/** Options of {@link ZamaBackend}. */
-export interface ZamaBackendOptions {
-  /**
-   * Deadline in milliseconds for opening one SDK session (positive, finite, at most 2^31-1; default
-   * {@link DEFAULT_OPEN_TIMEOUT_MS}). It covers module loading, SDK start-up and, for an encrypting session, the pinned
-   * key load, so keep it above the key loader's own `loadTimeoutMs`. Past it the call fails with `BACKEND_UNAVAILABLE`.
-   */
-  readonly openTimeoutMs?: number;
 }
 
 /**
@@ -261,18 +121,14 @@ export class ZamaBackend implements ConfidentialBackend {
   public readonly info: CtBackendInfo = CT1_INFO;
   readonly #port: ZamaSdkPort;
   readonly #manifest: CtManifest;
-  readonly #openTimeoutMs: number;
 
   /**
    * @param port SDK access (only used by `encryptAmount`, `buildPayCalldata`, `userDecrypt`, `finalizeUnwrap`).
    * @param manifest Manifest the GhostPay router and tokens are checked against (default {@link CT1_MANIFEST}, which pins none: fail closed).
-   * @param options Session open deadline ({@link ZamaBackendOptions}).
-   * @throws {CtError} `INVALID_INPUT` for an `openTimeoutMs` that is not a positive finite number a timer can honour.
    */
-  public constructor(port: ZamaSdkPort, manifest: CtManifest = CT1_MANIFEST, options: ZamaBackendOptions = {}) {
+  public constructor(port: ZamaSdkPort, manifest: CtManifest = CT1_MANIFEST) {
     this.#port = port;
     this.#manifest = manifest;
-    this.#openTimeoutMs = options.openTimeoutMs === undefined ? DEFAULT_OPEN_TIMEOUT_MS : assertTimeoutMs(options.openTimeoutMs, 'openTimeoutMs');
   }
 
   /** @internal Chain guard plus the manifest entry of `chainId`. */
@@ -281,116 +137,104 @@ export class ZamaBackend implements ConfidentialBackend {
     return manifestForChain(chainId, this.#manifest);
   }
 
-  /**
-   * @inheritdoc
-   * @throws {CtError} also `MANIFEST_MISMATCH` unless `contract` is the pinned router or a pinned token, and
-   * `INPUT_PROOF_INVALID` unless the session's `{ handle, inputProof }` is structurally valid CT-1 evidence for
-   * `chainId` (`assertCt1InputEvidence`: euint64 input handle of this chain, one handle, extraData `0x00`, low-s
-   * signatures). Cleartext-runtime proofs, which carry the plaintext amount, are refused here.
-   */
+  /** @inheritdoc @throws {CtError} also `MANIFEST_MISMATCH` unless `contract` is the pinned router or a pinned token. */
   public async encryptAmount(p: { chainId: number; contract: Address; user: Address; amount: bigint }): Promise<CtEncryptedInput> {
-    const entry = this.#entry(p.chainId);
-    assertAmount(p.amount, 'amount', true);
-    const contractAddress = parseNonZeroAddress(p.contract, 'contract');
-    const userAddress = parseNonZeroAddress(p.user, 'user');
+    const { chainId, contract, user, amount } = p;
+    const entry = this.#entry(chainId);
+    assertAmount(amount, 'amount', true);
+    const contractAddress = parseNonZeroAddress(contract, 'contract');
+    const userAddress = parseNonZeroAddress(user, 'user');
     assertManifestContract(entry, contractAddress);
     return withSession(
       this.#port,
-      { chainId: p.chainId, purpose: 'encrypt' },
-      async (s) => assertCt1InputEvidence(await s.encrypt({ contractAddress, userAddress, value: p.amount }), p.chainId),
+      { chainId },
+      (s) => s.encrypt({ contractAddress, userAddress, value: amount }),
       'BACKEND_UNAVAILABLE',
       'client-side encryption failed',
-      this.#openTimeoutMs,
     );
   }
 
   /** @inheritdoc Validates every parameter and the pinned router and token before encrypting. */
   public async buildPayCalldata(p: CtPayParams): Promise<CtTx> {
-    const entry = this.#entry(p.chainId);
-    const { router, token } = validatePayParams(p);
+    // The caller owns p: validation, encryption and calldata must use the same scalar snapshot.
+    const input: CtPayParams = {
+      chainId: p.chainId, router: p.router, token: p.token, stealth: p.stealth, payer: p.payer,
+      gross: p.gross, deadline: p.deadline, bufferWei: p.bufferWei,
+      ephemeralPubKey: p.ephemeralPubKey, viewTag: p.viewTag,
+    };
+    const entry = this.#entry(input.chainId);
+    const { router, token } = validatePayParams(input);
     assertManifestRouter(entry, router);
     assertManifestToken(entry, token);
-    const enc = await this.encryptAmount({ chainId: p.chainId, contract: router, user: p.payer, amount: p.gross });
-    return encodePayConfidential(p, enc);
+    const enc = await this.encryptAmount({ chainId: input.chainId, contract: router, user: input.payer, amount: input.gross });
+    return encodePayConfidential(input, enc);
   }
 
   /** @inheritdoc The token must be pinned and the operator must be the pinned router. */
   public buildSetOperator(p: { chainId: number; token: Address; operator: Address; until: number; nowSec: number }): CtTx {
-    const entry = this.#entry(p.chainId);
-    const tx = encodeSetOperator(p);
+    const { chainId, token, operator, until, nowSec } = p;
+    const entry = this.#entry(chainId);
+    const tx = encodeSetOperator({ token, operator, until, nowSec });
     assertManifestToken(entry, tx.to);
-    assertManifestRouter(entry, parseAddress(p.operator, 'operator'), 'operator');
+    assertManifestRouter(entry, parseAddress(operator, 'operator'), 'operator');
     return tx;
   }
 
-  /**
-   * @inheritdoc A non-zero handle must be a euint64 handle of `chainId` (version 0) before a session opens
-   * (`INVALID_INPUT`); a returned value outside `[0, 2^64 - 1]` or not a bigint is `DECRYPT_FAILED`.
-   */
+  /** @inheritdoc */
   public async userDecrypt(p: { chainId: number; contract: Address; handle: Hex; signer: StealthSigner }): Promise<bigint> {
-    assertCtChain(p.chainId, ID);
-    assertHandle(p.handle, 'handle', true);
-    const contractAddress = parseAddress(p.contract, 'contract');
-    parseAddress(p.signer.address, 'signer');
-    if (BigInt(p.handle) === 0n) return 0n;
-    assertCt1Handle(p.handle, p.chainId);
-    return p.signer.withKey((key) =>
+    const { chainId, contract, handle, signer } = p;
+    assertCtChain(chainId, ID);
+    assertHandle(handle, 'handle', true);
+    const contractAddress = parseAddress(contract, 'contract');
+    parseAddress(signer.address, 'signer');
+    if (BigInt(handle) === 0n) return 0n;
+    this.#port.checkHandle?.(handle);
+    return signer.withKey((key) =>
       withSession(
         this.#port,
-        { chainId: p.chainId, stealthKey: key, purpose: 'decrypt' },
-        async (s) => {
-          const value = await s.decryptValue({ handle: p.handle, contractAddress });
-          assertEuint64Cleartext(value, 'DECRYPT_FAILED');
-          return value;
-        },
+        { chainId, stealthKey: key },
+        (s) => s.decryptValue({ handle, contractAddress }),
         'DECRYPT_FAILED',
         'user decryption failed',
-        this.#openTimeoutMs,
       ),
     );
   }
 
   /** @inheritdoc The token must be pinned. */
   public buildConfidentialTransfer(p: { chainId: number; token: Address; to: Address; amountHandle: Hex }): CtTx {
-    const entry = this.#entry(p.chainId);
-    const tx = encodeConfidentialTransfer(p);
+    const { chainId, token, to, amountHandle } = p;
+    const entry = this.#entry(chainId);
+    const tx = encodeConfidentialTransfer({ token, to, amountHandle });
     assertManifestToken(entry, tx.to);
     return tx;
   }
 
   /** @inheritdoc The token must be pinned. */
   public buildUnwrap(p: { chainId: number; token: Address; from: Address; to: Address; amountHandle: Hex }): CtTx {
-    const entry = this.#entry(p.chainId);
-    const tx = encodeUnwrap(p);
+    const { chainId, token, from, to, amountHandle } = p;
+    const entry = this.#entry(chainId);
+    const tx = encodeUnwrap({ token, from, to, amountHandle });
     assertManifestToken(entry, tx.to);
     return tx;
   }
 
-  /**
-   * @inheritdoc Validates the request id (a computed euint64 handle of `chainId`, `INVALID_INPUT`) and the pinned
-   * token before opening a relayer session, then the returned evidence before encoding: the KMS decryption proof
-   * (`assertCt1DecryptionProof`) and the cleartext range, both `DECRYPTION_PROOF_INVALID`.
-   */
+  /** @inheritdoc Validates the request id and the pinned token before opening a relayer session. */
   public async finalizeUnwrap(p: { chainId: number; token: Address; requestId: Hex }): Promise<CtTx> {
-    const entry = this.#entry(p.chainId);
-    assertHandle(p.requestId, 'requestId');
-    assertCt1ComputedHandle(p.requestId, p.chainId);
-    const token = parseNonZeroAddress(p.token, 'token');
+    const { chainId, token: tokenInput, requestId } = p;
+    const entry = this.#entry(chainId);
+    assertHandle(requestId, 'requestId');
+    const token = parseNonZeroAddress(tokenInput, 'token');
     assertManifestToken(entry, token);
+    this.#port.checkHandle?.(requestId);
     return withSession(
       this.#port,
-      { chainId: p.chainId, purpose: 'decrypt' },
+      { chainId },
       async (s) => {
-        const out = await s.decryptPublic(p.requestId);
-        if (typeof out !== 'object' || out === null) throw new CtError('DECRYPTION_PROOF_INVALID', 'public decryption returned no evidence');
-        const { cleartext, decryptionProof } = out;
-        assertCt1DecryptionProof(decryptionProof);
-        assertEuint64Cleartext(cleartext);
-        return encodeFinalizeUnwrap({ token, requestId: p.requestId, cleartext, decryptionProof });
+        const { cleartext, decryptionProof } = await s.decryptPublic(requestId);
+        return encodeFinalizeUnwrap({ token, requestId, cleartext, decryptionProof });
       },
       'PROOF_UNAVAILABLE',
       'public decryption proof unavailable',
-      this.#openTimeoutMs,
     );
   }
 }

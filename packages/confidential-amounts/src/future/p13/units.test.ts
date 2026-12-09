@@ -19,7 +19,6 @@ import {
   toUnderlyingUnits,
   wrapperUnits,
 } from './units.js';
-import { qualAssert, qualRuns } from '../../qual.testutil.js';
 
 const SEED = 20261125;
 const codeOf = (fn: () => unknown): string => {
@@ -55,9 +54,9 @@ describe('parseDecimalUnits (COMMON DecimalUnits)', () => {
   });
 
   it('round-trips with formatDecimalUnits', () => {
-    qualAssert('units.decimal-roundtrip',
+    fc.assert(
       fc.property(fc.bigInt({ min: 0n, max: MAX_UINT256 }), (v) => parseDecimalUnits(formatDecimalUnits(v)) === v),
-      { seed: SEED, numRuns: qualRuns(500) },
+      { seed: SEED, numRuns: 500 },
     );
   });
 
@@ -101,11 +100,11 @@ describe('parseDisplayAmount / formatDisplayAmount (exact, no floats)', () => {
     expect(formatDisplayAmount(5_000_000n, 6)).toBe('5');
     expect(formatDisplayAmount(0n, 6)).toBe('0');
     expect(formatDisplayAmount(42n, 0)).toBe('42');
-    qualAssert('units.display-roundtrip',
+    fc.assert(
       fc.property(fc.bigInt({ min: 0n, max: UINT64_MAX }), fc.integer({ min: 0, max: 36 }), (v, d) =>
         parseDisplayAmount(formatDisplayAmount(v, d), d) === v,
       ),
-      { seed: SEED, numRuns: qualRuns(500) },
+      { seed: SEED, numRuns: 500 },
     );
   });
 });
@@ -173,12 +172,12 @@ describe('confidential router split and gross-for-net (FEE_DIVISOR 400, floor)',
   });
 
   it('grossForNet is minimal across the domain and refuses nets that need gross > 2^64-1', () => {
-    qualAssert('units.gross-for-net-minimal',
+    fc.assert(
       fc.property(fc.bigInt({ min: 1n, max: UINT64_MAX - UINT64_MAX / 400n }), (net) => {
         const g = confidentialGrossForNet(net);
         return confidentialRouterSplit(g).net >= net && (g === 1n || confidentialRouterSplit(g - 1n).net < net);
       }),
-      { seed: SEED, numRuns: qualRuns(500) },
+      { seed: SEED, numRuns: 500 },
     );
     const maxNet = confidentialRouterSplit(UINT64_MAX).net;
     expect(confidentialGrossForNet(maxNet)).toBeLessThanOrEqual(UINT64_MAX);
@@ -207,13 +206,13 @@ describe('checkConservation (plan-level arithmetic, not a proof) — P13-A03', (
   });
 
   it('holds for every router split (property)', () => {
-    qualAssert('units.conservation-of-router-split',
+    fc.assert(
       fc.property(fc.bigInt({ min: 1n, max: UINT64_MAX }), (g) => {
         const s = confidentialRouterSplit(g);
         checkConservation({ inputs: [s.gross], outputs: [s.net], fees: [s.fee] });
         return true;
       }),
-      { seed: SEED, numRuns: qualRuns(500) },
+      { seed: SEED, numRuns: 500 },
     );
   });
 

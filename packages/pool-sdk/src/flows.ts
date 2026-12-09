@@ -92,7 +92,11 @@ export interface PreparedWithdrawal {
 export function prepareWithdrawal(a: PrepareWithdrawArgs): PreparedWithdrawal {
   assertPoolChain(a.synced.chainId);
   const { note } = a;
+  if (note.chainId !== a.synced.chainId) fail('WRONG_CHAIN', 'note chain differs from recovery mirror');
+  if (getAddress(note.pool) !== a.synced.pool) fail('INVALID_INPUT', 'note pool differs from recovery mirror');
   if (note.spent === true || a.synced.isSpent(nullifierHash(note.nullifier))) fail('NOTE_SPENT', 'note is already spent');
+  const commitment = noteCommitment(note);
+  if (a.synced.ragequits.some((r) => r.commitment === commitment)) fail('NOTE_SPENT', 'note was ragequit');
   assertValue(a.withdrawnValue, 'withdrawnValue');
   const recipient = getAddress(a.recipient);
   if (recipient === zeroAddress || recipient === a.synced.pool) fail('BAD_RECIPIENT', 'recipient is not a valid destination');
@@ -122,7 +126,13 @@ export function prepareWithdrawal(a: PrepareWithdrawArgs): PreparedWithdrawal {
   };
   if (a.asp.kind === 'publisher' && withdrawal.aspPublisher === zeroAddress) fail('INVALID_INPUT', 'publisher is the zero address');
   const context = contextOf(withdrawal, a.scope);
-  const newSecrets: NoteSecrets = deriveNoteSecrets(a.withSeed, a.synced.chainId, a.synced.pool, a.newIndex);
+  // A change note must be recoverable with the same seed as the input note.
+  const newSecrets: NoteSecrets = a.withSeed((seed) => {
+    const scoped: WithSeed = (f) => f(seed);
+    const original = deriveNoteSecrets(scoped, a.synced.chainId, a.synced.pool, note.index);
+    if (original.nullifier !== note.nullifier || original.secret !== note.secret) fail('INVALID_INPUT', 'note does not match recovery seed and index');
+    return deriveNoteSecrets(scoped, a.synced.chainId, a.synced.pool, a.newIndex);
+  });
   const inputs = buildWithdrawInputs({
     note,
     tree: a.synced.tree,

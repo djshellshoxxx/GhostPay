@@ -145,7 +145,3 @@ Consequences: matching can miss payments made by other clients that compute a di
 ## ADR-0026 Local reconciliation and receipt archive (implementation record)
 
 [ADR-0026](ADR-0026-local-reconciliation-and-receipt-archive.md) is the implementation-level description of the ADR-0025 entry above (matching, receipts, privacy and lifecycle). It records no new decision.
-
-## ADR-0030 P13 confidential amount modes
-
-Status: Proposed (2026-12-03), needs the owner's acceptance. [ADR-0030](ADR-0030-p13-confidential-amount-modes.md) keeps exactly three P13 modes (standard, confidential-fhe, shielded-zk), completes CT-1 with its native ZK input proofs without presenting them as a separate mode, records no-go for verifiable FHE and for a distinct hybrid FHE + ZK mode, and binds the mode to the invoice by seller-signed terms with no downgrade or substitution. No contract, circuit or new cryptography; P13 stays dormant.

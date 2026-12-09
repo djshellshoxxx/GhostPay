@@ -1,6 +1,5 @@
 import { privateKeyToAccount } from 'viem/accounts';
-import { getAddress, sha256, type Address, type Hex } from 'viem';
-import type { ZamaFheKeyPins } from './backends/zama-sdk.js';
+import { getAddress, type Address, type Hex } from 'viem';
 import type { CtPayParams, StealthSigner } from './types.js';
 
 export const ROUTER: Address = getAddress('0x00000000000000000000000000000000000000a1');
@@ -56,27 +55,4 @@ export function counterRandom(): () => Uint8Array {
     b[0] = 0x99;
     return b;
   };
-}
-
-/**
- * Synthetic FHE key pins for Sepolia port tests (K-1): outside 31337 the port refuses to encrypt without pinned key material.
- * The bytes are stand-ins; the real key and CRS are ~50 MB and never fetched by tests.
- */
-export function testFheKey(): ZamaFheKeyPins {
-  const publicKey = Uint8Array.from({ length: 64 }, (_, i) => (i * 7 + 1) & 0xff);
-  const crs = Uint8Array.from({ length: 48 }, (_, i) => (i * 13 + 5) & 0xff);
-  return {
-    publicKeySha256: sha256(publicKey),
-    crsSha256: sha256(crs),
-    load: () => Promise.resolve({ publicKeyId: 'pk-id-test', publicKey, crsId: 'crs-id-test', crs }),
-  };
-}
-
-/**
- * What a fake `ZamaSDK.relayer.fetchFheEncryptionKeyBytes` returns for {@link testFheKey}: the key and CRS the SDK would
- * encrypt under, read back from its cache. The port compares them with the pins before the first encrypt (K-1).
- */
-export async function testKeyInUse(): Promise<{ publicKeyBytes: { id: string; bytes: Uint8Array }; crsBytes: { id: string; capacity: number; bytes: Uint8Array } }> {
-  const m = await testFheKey().load();
-  return { publicKeyBytes: { id: m.publicKeyId, bytes: m.publicKey }, crsBytes: { id: m.crsId, capacity: 2048, bytes: m.crs } };
 }

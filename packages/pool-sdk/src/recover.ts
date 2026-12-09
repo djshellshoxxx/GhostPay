@@ -23,13 +23,17 @@ export interface RecoveredNotes {
  */
 export function recoverNotes(withSeed: WithSeed, synced: SyncedPool, maxIndex = 200): RecoveredNotes {
   if (!Number.isInteger(maxIndex) || maxIndex < 1) fail('INVALID_INPUT', 'maxIndex must be >= 1');
-  const derived = [];
-  const byPre = new Map<bigint, number>();
-  for (let i = 0; i < maxIndex; i++) {
-    const s = deriveNoteSecrets(withSeed, synced.chainId, synced.pool, i);
-    derived.push(s);
-    byPre.set(precommitment(s), i);
-  }
+  const { derived, byPre } = withSeed((seed) => {
+    const scoped: WithSeed = (f) => f(seed);
+    const derived = [];
+    const byPre = new Map<bigint, number>();
+    for (let i = 0; i < maxIndex; i++) {
+      const s = deriveNoteSecrets(scoped, synced.chainId, synced.pool, i);
+      derived.push(s);
+      byPre.set(precommitment(s), i);
+    }
+    return { derived, byPre };
+  });
   const spentBy = new Map<bigint, WithdrawEvt>();
   for (const w of synced.withdrawals) spentBy.set(w.spentNullifier, w);
   const ragequit = new Set(synced.ragequits.map((r) => r.commitment));

@@ -207,13 +207,10 @@ describe('encrypted store', () => {
     await store.create(record());
     const id = record().recordId;
     let rev = 1;
-    for (const state of ['reviewed', 'authorized'] as const) {
+    for (const state of ['reviewed', 'authorized', 'submitted'] as const) {
       await store.update(id, rev, { state, updatedAt: NOW });
       rev += 1;
     }
-    // A verdict also needs a recorded transaction hash (E3-bughunt-1), so the hash is filed with the submission.
-    await store.update(id, rev, { state: 'submitted', updatedAt: NOW, evidence: { txHash: `0x${'12'.repeat(32)}` } });
-    rev += 1;
     expect(await codeOfAsync(() => store.update(id, rev, { state: 'verified', updatedAt: NOW }))).toBe('P13_TRANSITION');
     expect(await codeOfAsync(() => store.update(id, rev, { state: 'verified', updatedAt: NOW, evidence: { reason: 'underpaid' } }))).toBe('P13_TRANSITION');
     expect(await codeOfAsync(() => store.update(id, rev, { state: 'reverted', updatedAt: NOW, evidence: { reason: 'delivered' } }))).toBe('P13_TRANSITION');

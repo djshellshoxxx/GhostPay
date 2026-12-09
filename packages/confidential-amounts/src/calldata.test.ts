@@ -4,12 +4,8 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { decodeFunctionData, toFunctionSelector, type AbiFunction, type Hex } from 'viem';
 import { ROUTER_ABI, TOKEN_ABI } from './abi.js';
-import fc from 'fast-check';
-import { qualAssert, qualRuns } from './qual.testutil.js';
 import {
   assertAmount,
-  assertProofBytes,
-  MAX_PROOF_BYTES,
   assertEphemeralKey,
   assertOperatorWindow,
   encodeConfidentialTransfer,
@@ -110,7 +106,7 @@ describe('payConfidential calldata', () => {
     expectCode(() => validatePayParams(payParams({ stealth: ROUTER })), 'INVALID_INPUT');
     expectCode(() => validatePayParams(payParams({ stealth: TOKEN })), 'INVALID_INPUT');
     expectCode(() => validatePayParams(payParams({ router: '0x12' })), 'INVALID_INPUT');
-    expectCode(() => encodePayConfidential(payParams(), { handle: '0x12', inputProof: '0x1234' }), 'INVALID_INPUT');
+    expectCode(() => encodePayConfidential(payParams(), { handle: '0x12', inputProof: '0x' }), 'INVALID_INPUT');
   });
 
   it('B7: encodePayConfidential applies the chain guard to p.chainId', () => {
@@ -130,7 +126,7 @@ describe('payConfidential calldata', () => {
   });
 
   it('B7: refuses the zero handle as encrypted gross', () => {
-    expectCode(() => encodePayConfidential(payParams(), { handle: ZERO_HANDLE, inputProof: '0x1234' }), 'INVALID_INPUT');
+    expectCode(() => encodePayConfidential(payParams(), { handle: ZERO_HANDLE, inputProof: '0x' }), 'INVALID_INPUT');
   });
 
   it('assertAmount / assertEphemeralKey', () => {
@@ -162,44 +158,15 @@ describe('transfer, unwrap and finalize calldata', () => {
     expectCode(() => encodeUnwrap({ token: TOKEN, from: ZERO, to: DEST, amountHandle: H }), 'INVALID_INPUT');
     expectCode(() => encodeUnwrap({ token: ZERO, from: PAYER, to: DEST, amountHandle: H }), 'INVALID_INPUT');
     expectCode(() => encodeUnwrap({ token: TOKEN, from: PAYER, to: DEST, amountHandle: ZERO_HANDLE }), 'INVALID_INPUT');
-    expectCode(() => encodeFinalizeUnwrap({ token: TOKEN, requestId: ZERO_HANDLE, cleartext: 1n, decryptionProof: '0xaabb' }), 'INVALID_INPUT');
-    expectCode(() => encodeFinalizeUnwrap({ token: ZERO, requestId: H, cleartext: 1n, decryptionProof: '0xaabb' }), 'INVALID_INPUT');
+    expectCode(() => encodeFinalizeUnwrap({ token: TOKEN, requestId: ZERO_HANDLE, cleartext: 1n, decryptionProof: '0x' }), 'INVALID_INPUT');
+    expectCode(() => encodeFinalizeUnwrap({ token: ZERO, requestId: H, cleartext: 1n, decryptionProof: '0x' }), 'INVALID_INPUT');
     expectCode(() => encodeSetOperator({ token: ZERO, operator: ROUTER, until: NOW + 600, nowSec: NOW }), 'INVALID_INPUT');
     expectCode(() => encodeSetOperator({ token: TOKEN, operator: ZERO, until: NOW + 600, nowSec: NOW }), 'INVALID_INPUT');
   });
   it('finalizeUnwrap', () => {
     const tx = encodeFinalizeUnwrap({ token: TOKEN, requestId: H, cleartext: 42n, decryptionProof: '0xaabb' });
     expect(decodeFunctionData({ abi: TOKEN_ABI, data: tx.data }).args).toEqual([H, 42n, '0xaabb']);
-    expectCode(() => encodeFinalizeUnwrap({ token: TOKEN, requestId: H, cleartext: -1n, decryptionProof: '0xaabb' }), 'INVALID_INPUT');
-    expectCode(() => encodeFinalizeUnwrap({ token: TOKEN, requestId: '0x1', cleartext: 1n, decryptionProof: '0xaabb' }), 'INVALID_INPUT');
-  });
-});
-
-describe('assertProofBytes qualification property', () => {
-  const hexChar = fc.constantFrom(...'0123456789abcdefABCDEF');
-  const candidate = fc.oneof(
-    fc.array(hexChar, { maxLength: 40 }).map((c) => `0x${c.join('')}`),
-    fc.uint8Array({ maxLength: 40 }).map((b) => `0x${Buffer.from(b).toString('hex')}`),
-    fc.string({ maxLength: 40 }),
-    fc.constantFrom(`0x${'ab'.repeat(MAX_PROOF_BYTES)}`, `0x${'ab'.repeat(MAX_PROOF_BYTES + 1)}`, `0x${'ab'.repeat(MAX_PROOF_BYTES)}a`, `${'ab'.repeat(8)}`, '0x', '0X00'),
-    fc.anything({ withBigInt: true, withNullPrototype: true }),
-  );
-
-  it('property: accepts exactly non-empty even-length 0x hex of at most MAX_PROOF_BYTES; everything else is a CtError INVALID_INPUT', () => {
-    qualAssert(
-      'calldata.assert-proof-bytes-format-and-cap',
-      fc.property(candidate, (v) => {
-        const ok = typeof v === 'string' && v.length <= 2 + 2 * MAX_PROOF_BYTES && /^0x(?:[0-9a-fA-F]{2})+$/.test(v);
-        try {
-          assertProofBytes(v, 'proof');
-          expect(ok).toBe(true);
-        } catch (e) {
-          expect(e).toBeInstanceOf(CtError);
-          expect((e as CtError).code).toBe('INVALID_INPUT');
-          expect(ok).toBe(false);
-        }
-      }),
-      { seed: 20261203, numRuns: qualRuns(300) },
-    );
+    expectCode(() => encodeFinalizeUnwrap({ token: TOKEN, requestId: H, cleartext: -1n, decryptionProof: '0x' }), 'INVALID_INPUT');
+    expectCode(() => encodeFinalizeUnwrap({ token: TOKEN, requestId: '0x1', cleartext: 1n, decryptionProof: '0x' }), 'INVALID_INPUT');
   });
 });

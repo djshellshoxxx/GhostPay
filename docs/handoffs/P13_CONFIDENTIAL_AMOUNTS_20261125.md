@@ -75,15 +75,3 @@ approval: production IndexedDB `KvPort` with a cross-session monotonic counter d
 
 D1 protocol selection; D3 `invoice-schema` `amountVisibility`; D5 fee design; D6 record-key custody (P05); D7 Zama
 licence; D8 audit scope and the unmerged router fix. See `IMPLEMENTATION.md` section 8.
-
-## Correction (2026-12-03)
-
-This section corrects the 2026-11-25 handoff. The original text above is unchanged.
-
-- Router return-bomb fix `cd544529` is merged, not unmerged. Command output:
-  `git branch -r --contains cd544529` lists `origin/main`. `git log --oneline origin/main | grep -n 601f2095` returns
-  `601f2095 Merge PR #220: security remediation 2026-11-18 ...`. `git merge-base --is-ancestor cd544529 HEAD` prints `ancestor`.
-  It reached main via merge `601f2095` (PR #220, 2026-11-26).
-- CT-C-2 fee-event forensics test `4bfaffa5` is not in this clone (`git rev-parse 4bfaffa5` fails). PR #442 is listed as REJECT in
-  consolidation (`docs/ai/ACTIVE_WORK.md` line 1107; no reason recorded there). The shipping CT-C-2 check is in
-  `packages/confidential-contracts/test/router.test.ts` at line 265 (`grep -n 'CT-C-2'`).

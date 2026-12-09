@@ -288,7 +288,9 @@ export class RailgunAdapter implements ExternalPoolAdapter {
     const bf = await this.d.wallet.quoteBroadcasterFee({ chainId: n.chainId, token, amount: n.depositedAmount });
     if (bf === undefined) return fail('RELAYER_NOT_ALLOWED', 'no broadcaster is reachable; use the emergency exit');
     this.checkBroadcasterFee(bf, token, n.depositedAmount, o.maxFeeBps);
-    const total = unshieldFee + bf.feeAmount;
+    // The broadcaster payment leaves the wallet first; the proxy charges its fee on the remaining unshield value.
+    // Match executeExit's checked transaction/accounting, including integer-floor boundary cases.
+    const total = feeFloor(n.depositedAmount - bf.feeAmount, unshieldBps) + bf.feeAmount;
     const status: PoiStatus = await this.d.wallet.poiStatus({ walletId: wallet.walletId, chainId: n.chainId, token });
     return {
       noteId: n.noteId, routeId: 'railgun', destination: dest, grossAmount: n.depositedAmount, feeAmount: total, netAmount: n.depositedAmount - total,

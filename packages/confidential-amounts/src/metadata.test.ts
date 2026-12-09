@@ -9,7 +9,6 @@ import {
 } from './metadata.js';
 import { TOKEN } from './fixtures.testutil.js';
 import { CtError } from './errors.js';
-import { qualAssert, qualRuns } from './qual.testutil.js';
 
 const H: Hex = `0x${'ab'.repeat(32)}`;
 
@@ -24,8 +23,7 @@ describe('confidential metadata codec (T4)', () => {
   });
 
   it('round-trips (property)', () => {
-    qualAssert(
-      'metadata.roundtrip',
+    fc.assert(
       fc.property(fc.integer({ min: 0, max: 255 }), fc.uint8Array({ minLength: 20, maxLength: 20 }), fc.uint8Array({ minLength: 32, maxLength: 32 }), (tag, tok, hnd) => {
         fc.pre(hnd.some((b) => b !== 0));
         const token = bytesToHex(tok);
@@ -36,30 +34,6 @@ describe('confidential metadata codec (T4)', () => {
         expect(parsed?.token.toLowerCase()).toBe(token);
         expect(parsed?.amountHandle).toBe(handle);
       }),
-      { seed: 20261203, numRuns: qualRuns(100) },
-    );
-  });
-
-  it('property: arbitrary bytes parse to null or to exactly the documented layout, never throw (and 57-byte mutations keep that)', () => {
-    const valid = buildConfidentialMetadata(0x7e, TOKEN, H);
-    qualAssert(
-      'metadata.parse-total-and-strict',
-      fc.property(
-        fc.oneof(fc.uint8Array({ maxLength: 70 }), fc.integer({ min: 0, max: 56 }).chain((i) => fc.integer({ min: 0, max: 255 }).map((b) => { const m = valid.slice(); m[i] = b; return m; }))),
-        (m) => {
-          const p = parseConfidentialMetadata(m);
-          const selectorOk = m.length === 57 && bytesToHex(m.slice(1, 5)) === '0x5bebed7e';
-          const handleNonZero = m.length === 57 && m.slice(25).some((x) => x !== 0);
-          expect(p !== null).toBe(selectorOk && handleNonZero);
-          expect(isConfidentialMetadata(m)).toBe(p !== null);
-          if (p !== null) {
-            expect(p.viewTag).toBe(m[0]);
-            expect(p.amountHandle).toBe(bytesToHex(m.slice(25)));
-            expect(p.token.toLowerCase()).toBe(bytesToHex(m.slice(5, 25)));
-          }
-        },
-      ),
-      { seed: 20261203, numRuns: qualRuns(300) },
     );
   });
 

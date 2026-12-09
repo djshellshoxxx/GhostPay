@@ -24,6 +24,7 @@ describe('critical translation native-review boundary (IN-3)', () => {
 
   it('includes the accepted consent, fee, irreversibility, loss, recovery and tamper boundaries', () => {
     const required: readonly MessageKey[] = [
+      'app.checks.locks.fail', 'app.checks.locks.unavailable',
       'walletAttempts.privateWarning',
       'walletAttempts.connectToReveal',
       'walletAttempts.noneForWallet',

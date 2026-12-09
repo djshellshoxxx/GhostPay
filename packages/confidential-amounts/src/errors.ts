@@ -11,11 +11,16 @@ export type CtErrorCode =
   | 'DECRYPT_FAILED'
   | 'ACL_DENIED'
   | 'PROOF_UNAVAILABLE'
-  | 'INPUT_PROOF_INVALID'
-  | 'DECRYPTION_PROOF_INVALID'
   | 'QUEUE_FULL'
   | 'CANCELLED'
-  | 'LEDGER_REVERT';
+  | 'LEDGER_REVERT'
+  | 'ARTIFACT_UNPINNED'
+  | 'ARTIFACT_MISMATCH'
+  | 'RESPONSE_INVALID'
+  | 'STALE_RESULT'
+  | 'TIMEOUT'
+  | 'SESSION_LOCKED'
+  | 'CAPABILITY_REFUSED';
 
 /** Error carrying a stable {@link CtErrorCode}. */
 export class CtError extends Error {

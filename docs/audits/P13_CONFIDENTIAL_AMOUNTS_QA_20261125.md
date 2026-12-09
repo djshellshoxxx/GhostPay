@@ -8,6 +8,8 @@ it is not exported from the package entry, off by default, refuses settlement, a
   (open PRs #220 and #442), apps/web, the rest of GhostPay.
 - Base: main `69485773` (PR #642). Branch `nodata/eloquent-shannon-gfv6t9`. Commits: `6b0a4980` (test suites),
   `c827a4f6` (fixes for A1–A11 and B1), `1c21bfbb` (fixes for B2–B10).
+- Port (2026-12-03): cherry-picked onto main `09af80e3` as PR #844 (`privacy/p13-audit-fixes-20261203`): `76ab1146`,
+  `c8d5ec5e`, `42b9c3b5` (and docs `28a0c39c`, `0779a013`), then review fixes `195aa84a` (P13-13) and `d5c08682` (P13-14).
 - Method:
   - Two independent agents reviewed read-only and ran their own probes: audit A covered the P13 core, bug search B
     covered the PoC.
@@ -40,7 +42,7 @@ Severity reflects the dormant state: nothing is wired into the app. B1 would be 
 | B4 | Med | `decrypt.ts` | A throwing `isolate`, `sleep` or `random` hung jobs and raised unhandled rejections. The timer leaked on cancel. `enqueue` threw synchronously. | Fixed. Tests: `decrypt.test.ts` B4 |
 | A4 | Low | P13 store, lifecycle, gate, plan | Caller inputs were read more than once, so getters could switch state, a fake `delivered` could verify, and coerced addresses were accepted. | Fixed. Inputs are snapshotted once and type-checked. Tests: `audit.test.ts` A4 |
 | A5 | Low | P13 `lifecycle.ts`, `plan.ts` | authorized → cancelled was allowed, although an authorized record may already be signed. | Fixed. Test: `audit.test.ts` A5 |
-| A6 | Low | P13 `strict.ts` | Property descriptors were built before size checks: a 5M-element array cost 7.8 s and about 330 MB. | Fixed. Test: `audit.test.ts` A6 (2M elements refused in under 250 ms) |
+| A6 | Low | P13 `strict.ts` | Property descriptors were built before size checks: a 5M-element array cost 7.8 s and about 330 MB. | Fixed. Test: `audit.test.ts` A6 asserts that no descriptors are built for the 2M-element array or 200k-key object (wall-clock is only a 5 s sanity bound since #844) |
 | B5 | Low | `backends/zama*.ts` | Raw viem/SDK errors escaped `userDecrypt`/`encryptAmount`; with key `0xff…ff` the message contained the key scalar. | Fixed. Fixed-message `CtError`s. Tests: `zama.manifest.test.ts` B5 |
 | B6 | Low | `backends/ledger.ts` | The test ledger diverged from Solidity: unwrap request consumed before the proof check, zero receiver accepted, no uint64 supply cap, ETH accepted on non-payable calls, constructor checks missing. | Fixed. Test: `ledger.test.ts` |
 | B7 | Low | `calldata.ts`, `metadata.ts` | No chain guard in `encodePayConfidential`; zero addresses and handles accepted. | Fixed. Tests: `calldata.test.ts`, `metadata.test.ts` |
@@ -88,7 +90,7 @@ The audits checked these and found nothing:
 ```bash
 npm ci --ignore-scripts && npm run build:libs
 cd packages/confidential-amounts
-npm test                                   # 408 tests; coverage 99.11/96.1/100/99.83
+npm test                                   # 408 tests at 1c21bfbb; 424 at #844 head; coverage 99.11/96.1/100/99.83 (original run)
 npm run typecheck && npm run lint && npm run build
 P13_FUZZ_RUNS=20000 npx vitest run src/future/p13/fuzz.test.ts --coverage=false --testTimeout=3600000
 npm run test:browser                       # Chromium; GHOSTPAY_CHROMIUM overrides the binary

@@ -55,23 +55,12 @@ describe('copy (T10)', () => {
       expect(findForbiddenWording(ok), ok).toBeNull();
     }
   });
-  it('E4-security-4: detects "break the link" style claims, and allows neighbouring wording', () => {
-    for (const w of [
-      'which breaks the on-chain link between a deposit and a withdrawal',
-      'Breaks the link between payer and seller',
-      'it will break the on-chain link',
-      'breaking the link between the two',
-      'Break the  link',
-      'the proof breaks the onchain link',
-    ]) {
-      expect(findForbiddenWording(w), w).not.toBeNull();
+  it('QA: detects unqualified secure and encrypted amount claims', () => {
+    for (const w of ['secure', 'Secure', 'securely', 'secured', 'encrypted amount', 'Encrypted amounts', 'encrypted  amount']) {
+      expect(findForbiddenWording(`this is ${w} okay`), w).not.toBeNull();
     }
-    for (const ok of [
-      'The link between a deposit and a later withdrawal is hidden among the deposits of a small test crowd.',
-      'Timing and matching amounts can narrow the crowd.',
-      'The explorer link opens in a new tab.',
-      'A broken connection stops the payment.',
-    ]) {
+    // neighbouring wording that makes no such claim stays allowed
+    for (const ok of ['the amount is stored as a ciphertext', 'a security review has not happened', 'insecure test setup', 'encrypted record backup', 'amount encrypted by the SDK']) {
       expect(findForbiddenWording(ok), ok).toBeNull();
     }
   });

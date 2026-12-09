@@ -93,153 +93,151 @@ Spec: `docs/future/modules/P13-confidential-amounts/SPEC.md`; record: `.../IMPLE
 - **P13-13 Provenance address rules match the manifest.** `verifyPaymentProvenance` refuses a pinned router, token or
   stealth address that is not a valid EIP-55 checksum or all-lowercase (all-uppercase is refused), and refuses the
   zero address, as `parseAddress`/`parseNonZeroAddress` do (independent review of #840, 2026-12-03).
-- **P13-14 Lead review of #844 (2026-12-03).** (a) `update` makes a recorded `evidence.txHash` permanent: later evidence
-  carries it forward and a different hash is refused (`P13_TRANSITION`), so import (A1) no longer counts a legitimate
-  submitted -> verified/reverted progression as a conflict. (b) The import record cap counts growth only; an import that
-  inserts nothing is allowed in an over-cap store. (c) The SDK port refuses a manifest `relayerUrl` that is not the
-  disclosed HTTPS relayer origin (empty only on the local chain). (d) `interpretEvidence` does not derive its pins: callers
+- **P13-14 Lead review of #844 (2026-12-03).**
+  (a) `update` makes a recorded `evidence.txHash` permanent: a different hash is refused (`P13_TRANSITION`), and
+  non-terminal evidence (`unknown`) carries the recorded hash forward. When a hash was recorded on the record, verified
+  or reverted evidence without it, or with another hash, is refused; a record submitted without a hash takes the first
+  terminal hash (pinned by a test; lead decision 2026-12-03, no behaviour change in this dormant module).
+  `interpretEvidence` echoes the `txHash` the caller supplies on terminal verdicts (shape-validated, not derived from
+  the receipt). Hashes must be lowercase `0x` + 64 hex (`record.ts` `TX_HASH_RE`); callers lowercase before supplying.
+  A replacement (speed-up or cancel) cannot be recorded on the same record (fail-closed). Backups written before this fix whose later evidence dropped the hash import as conflicts
+  (the local copy is kept); recover by re-interpreting evidence locally (#844 review V10 LOW-2).
+  (b) The import record cap counts growth only; an import that
+  inserts nothing is allowed in an over-cap store. (c) The SDK port refuses a manifest `relayerUrl` that is not exactly
+  the disclosed HTTPS relayer origin string (no path, trailing slash or other spelling; empty only on the local chain). (d) `interpretEvidence` does not derive its pins: callers
   must supply router/token from the reviewed manifest and stealth/handle from the stored plan (documented, not enforced
   in this dormant module). (e) A6 regressions assert structurally that no descriptors are built for oversized input;
   wall-clock bounds are sanity checks only.
+- **P13-15 Duplicate plans are the caller's concern (#844 review V10 INFO-3).** `ConfidentialRecordStore.create` accepts
+  a second record with the same `planDigest`/`invoiceDigest` under a new `recordId`; the store does not deduplicate
+  replacements into new records. By design for this dormant module; plan-digest uniqueness is a later owner question.
+- **P13-16 SDK relayer snapshot (#844 review V10 LOW-1).** `createZamaSdkPort().open()` reads `relayerUrl` and `name`
+  from the manifest entry once, validates that snapshot and passes only it to the SDK, so an entry changed while the
+  SDK loads cannot redirect it.
+- **P13-17 P13-07 qualification adapter (2026-12-04).** Record: `docs/future/modules/P13-confidential-amounts/P13-07-QUALIFICATION.md`.
+  Status IMPLEMENTED_UNQUALIFIED for the adapter controls; BLOCKED for real execution (no approved protocol, no
+  reviewed key pin, no network route, review gate open). Added `src/backends/zama-artifacts.ts` (SDK provenance, FHE key
+  pins that are all `null`, verified pinned download, handle/proof checks) and `src/qualification/` (`SessionAuthority`,
+  `GuardedZamaPort`, `createQualificationComposition`). Neither is exported. New `CtErrorCode`s: `ARTIFACT_UNPINNED`,
+  `ARTIFACT_MISMATCH`, `RESPONSE_INVALID`, `STALE_RESULT`, `TIMEOUT`, `SESSION_LOCKED`, `CAPABILITY_REFUSED`.
+  `ZamaSession` methods take optional `{ signal, timeout }`. `createZamaSdkPort` takes optional `relayer` pins and
+  always passes `debug: false`.
+- **P13-18 Transport isolation refused.** Item 5 above stays true for 3.7.1: no SDK transport hook. The qualification
+  composition reports `perJobTransportIsolation: 'refused'` and throws `CAPABILITY_REFUSED` on request. The
+  `DecryptScheduler` `isolate` hook is not wired to the Zama port.
+- **P13-19 SDK key cache is process-global (Q-ART-2).** `@fhevm/sdk` 0.13.2 caches the supplied key per runtime and
+  relayer URL, and the first write wins. A pinned key is only effective in a fresh page/process.
+- **P13-20 Review fixes on #853 (2026-12-04, independent AI-assisted review on `b98f80c4`).** (1) Lazy SDK init: the
+  guarded port now counts unsettled SDK work (open and each request) and releases the lease only once the session is
+  closed and that work has settled. (2) `fetchRetries` removed: the pinned SDK ignores it, and the record now says
+  that network retries and 429 throttling retries apply (Q-REQ-1). (3) The disclosure names the RPC's ACL reads that
+  pair handles with the user and contract during user decryption. The composition requires `disclosureDigest`
+  consent to that list. Also: a queued request is never granted after its deadline; decrypt handles are checked
+  before any request; key artifacts must come from the pin's explicit `origins`.
+- **P13-21 Re-review fixes on #853 (2026-12-04, independent AI-assisted re-review on `61f65ec2`).** (1) Disclosure v2
+  names the RPC's ACL read during public decryption and states relayer retries as total attempts (3 = 2 further).
+  `qualificationDisclosureDigest` now covers the exact RPC URL, relayer URL and key origins, so a changed endpoint
+  needs new consent. (2) Fencing inside one operation: with `open({ fence })`, the SDK port hands the SDK one fenced
+  EIP-1193 provider (viem `retryCount: 0`; send, sign and wallet methods refused) and a local account whose EIP-712
+  signing checks the fence and whose transaction and message signing is refused. `Lease.checkpoint` also fails on an
+  elapsed deadline before its timer runs. (3) `ZamaSdkPort.checkHandle`: `ZamaBackend` checks a non-zero handle's
+  chain, type and version before unsealing the stealth key or opening a session. (4) The SDK's own relayer redirects
+  and unbounded response parsing are disclosed as Q-NET-2, not enforced.
 
-## P13 FHE + ZK qualification, phase C (2026-12-03)
+- **P13-22 December 4 continuation.** Source base `068a010881627ce41faa75cd5e2f77de5d0aae12` (#853).
+  Backend operations and queued SDK startup now use scalar snapshots so validation and execution cannot see
+  different caller-mutated terms. Revoked leases are checked before effect startup, and re-unlock aborts stale
+  active/queued authority while retaining the active SDK lease until its underlying work settles.
+- **P13-23 Recovery integrity.** Accepted backup imports now advance the session revision watermark without
+  letting discarded divergent backups poison it. Record decoding requires `delivered` evidence for `verified`
+  and `reverted` evidence for `reverted`. Matching legacy terminal records without hashes remain supported;
+  corrupt ciphertext is kept and exportable. This does not provide cross-session rollback protection.
+- **P13-24 Bounded provenance.** Receipt verification reads only required own data fields, bounds receipt/topic
+  counts, and checks exact existing ABI event sizes before decoding. Accessor fields and malformed entries cannot
+  throw raw errors or prevent later genuine logs from being checked. This primitive still trusts the caller's
+  source/receipt/finality inputs; it is not the missing integrated settlement-evidence provider.
+- **P13-25 Local qualification verdict.** The real-TFHE runner now fails for false or missing mandatory Node/browser
+  verification instead of exiting successfully with a false browser result. Five acceptance-policy regressions
+  run before the normal Vitest suite. Fresh local Node/Chromium crypto and recovery evidence, parallel AI review,
+  compatibility limits, and unchanged live-execution gates are recorded in
+  [`P13_FHE_CONTINUATION_20261204.md`](../../docs/handoffs/P13_FHE_CONTINUATION_20261204.md).
 
-Research decisions (docs under `docs/future/modules/P13-confidential-amounts/`): verifiable FHE (vFHE) is a no-go for
-this phase and no hybrid FHE + ZK mode is built; three modes stay (standard, confidential-fhe, shielded-zk).
+- **P13-26 Artifact pin binding follow-up.** Lower-level artifact helpers now capture known descriptor fields,
+  both key artifacts and metadata before validation and before any download awaits. Both downloads retain the
+  original fetch function and live abort signal. Changing a caller's URL, size, digest, CRS, metadata or options
+  cannot rewrite the verified request; capture errors are fixed-message failures. Eighteen new regressions failed
+  before repair; both artifact suites then passed 54/54 with two additional request-accessor controls. The normal
+  qualification composition already freezes its configuration. This repair supplies no network key/CRS pin,
+  does not qualify a real SDK session, and leaves the settlement gate disabled.
 
-- **P13-15 CT-1 evidence qualification (structural) [E].** `backends/zama-proof.ts` mirrors the pinned verifiers
-  without cryptography. Handle: `hash21 | index[21] | chainId u64 BE [22..29] | type[30] | version[31]`, euint64 = 5,
-  version 0, computed index 0xff (`@fhevm/host-contracts` 0.10.0 `FHEVMExecutor.sol:779-802`, `shared/FheType.sol`,
-  `shared/Constants.sol:4`; `@fhevm/sdk` 0.13.2 `handle/FhevmHandle.js:46-51`). Input proof (`payConfidential`):
-  one handle, `1 <= numSigners <= 32`, length exactly `35 + 65 * numSigners`, extraData exactly `0x00`
-  (`coprocessor/encrypt.js:7`), embedded handle equals the returned handle, each signature `v` in {27, 28},
-  `0 < r < n`, `0 < s <= n/2`, no byte-identical duplicates (`InputVerifier.sol:239-328, 442-521`; OZ `ECDSA.sol`).
-  Decryption proof (`finalizeUnwrap`): `1 <= numSigners <= 32`, same signature rules, extraData empty (KMS v0) or
-  `0x01 || contextId` with contextId != 0 (v1); v2 refused (SDK 0.13.2 does not emit it). `ZamaBackend` applies these in
-  `encryptAmount`/`buildPayCalldata` (`INPUT_PROOF_INVALID`), `finalizeUnwrap` (request id must be a computed euint64
-  handle of the chain, `INVALID_INPUT` before any session; proof and cleartext range `DECRYPTION_PROOF_INVALID`) and
-  `userDecrypt` (handle must be a euint64 of the chain; result outside `[0, 2^64)` is `DECRYPT_FAILED`). **Not done:**
-  signature recovery, signer-set or threshold checks, ZK proof-of-knowledge verification (it never reaches GhostPay;
-  on-chain the input is a coprocessor threshold attestation), binding the cleartext to the KMS signature, detecting two
-  different signatures by one signer. A proof that passes here can still revert on-chain. The 32-signer bound is a
-  reviewed policy value (the format allows 255); the live Sepolia signer counts and KMSVerifier version are [U] and must
-  be rechecked at live qualification (if Sepolia emits more than 32 signatures every pay/finalize fails closed).
-- **P13-16 Cleartext runtime refused for payments.** The SDK cleartext runtime appends the plaintext amount to the input
-  proof extraData (`modules/encrypt/mock.js:102-103`), which would put the amount in calldata, so CT-1 with runtime
-  `cleartext` (31337) can no longer build `payConfidential` (`INPUT_PROOF_INVALID`). Decryption on 31337 still works.
-  `@fhevm/mock-utils` 0.4.2 builds decryption proofs with extraData `0x00`, which is refused; it is not on the adapter
-  path (the adapter uses `@zama-fhe/sdk` -> `@fhevm/sdk`).
-- **P13-17 Backend-neutral proof guard.** `assertProofBytes` / `MAX_PROOF_BYTES` (65,536): `encodePayConfidential` and
-  `encodeFinalizeUnwrap` refuse empty, odd-length, non-hex, non-string or oversize proofs with `INVALID_INPUT` (before:
-  a raw viem `TypeError`, or an accepted empty proof, which `FHE.fromExternal` treats as reuse of an already-allowed
-  handle). CT-M 32-byte fake proofs are unaffected.
-- **P13-18 FHE key pinning (K-1) [E for the code path, U live].** `ZamaSdkPortOptions.fheKey` takes sha256 pins of the
-  FHE public key and CRS plus a loader; the port loads once, checks both digests (`MANIFEST_MISMATCH` on mismatch) and
-  injects the verified bytes as `fheEncryptionKey` (`@zama-fhe/sdk` 3.7.1 `RelayerOptions`; CRS capacity 2048).
-  Outside chain 31337 `encrypt` refuses with `BACKEND_UNAVAILABLE` when no pins are given, so the adapter never fetches a
-  relayer-named, unpinned key. No pin values exist yet: the real key bytes have not been downloaded or reviewed. The
-  SDK key cache is process-global and keyed by relayer URL (an entry cached earlier by other code would win); the
-  adapter itself never fills it unpinned. Session open also compares the SDK chain preset with the manifest (id,
-  gatewayChainId, ACL, KMS verifier, input verifier, wrappers registry, and executor on 31337; `MANIFEST_MISMATCH`).
-  K-2 (disclosure only): `@fhevm/sdk` always sends `zama-sdk-version` / `zama-sdk-name` headers; `telemetry: false`
-  removes only the `x-zama-sdk-*` headers.
-- **P13-19 Privacy modes and signed terms (dormant, internal).** `future/p13/modes.ts` describes exactly three modes
-  (protected, public, technology, external parties, recovery, fees and performance, behaviour when unavailable,
-  expandable details); `selectableModes` returns `standard` only and no gate value can widen it. `future/p13/terms.ts`
-  adds a seller-signed `ghostpay.confidential-terms/v1` object (domain `GhostPay/confidential-terms/v1\n`, canonical
-  JSON, keccak-256, secp256k1 low-s ECDSA via `@noble/curves`/`@noble/hashes` 2.4.0, the receipts pattern) bound to the
-  invoice by `invoiceDigest`, chain and signer key; the invoice schema is unchanged. Absent terms mean standard;
-  present terms that fail never resolve to standard; `assertSettlementMode` refuses an unavailable bound mode and any
-  offered mode that differs (no downgrade or substitution of present terms). Absent terms are not authenticated: the
-  invoice does not commit to terms existing, so removing them in transit makes the invoice standard (ADR-0030 gate 11,
-  owner decision D3). Terms do not check invoice expiry, the pinned manifest digest
-  or the approved asset: callers compose those checks. The P13 import boundary now allows these two noble subpaths in
-  `terms.ts` only. `@fhevm/sdk` 0.13.2 is an exact dev dependency (differential reference for the KAT tests).
-- **P13-20 Not executed (blocked).** The Hardhat suite, the empty-proof replay test (A1 R-1) and the on-chain
-  differential corpus need solc 0.8.28; running the downloaded, sha256-verified binary was refused by the session's
-  permission policy. R-1 stays unverified: by reading `FHE.sol`, `fromExternal` is an internal library call, so in the
-  empty-proof branch `msg.sender` is the router's caller and a replay should revert `SenderNotAllowedToUseHandle`.
+- **P13-27 Offline SDK artifact verification (Q-ART-3 partial).** A representative isolated SDK browser graph now
+  has an offline build/verifier under `qualification/browser-artifacts/`. It verifies actual emitted gzip/base64
+  WASM and embedded thread-worker bytes against existing provenance pins, with separate main/offload requirements,
+  build-source inventories, bounded decompression and corruption/removal negatives. Seventeen Node regressions run
+  in the package test command; `qualify:browser-artifacts` runs the real local build and its eight output negatives.
+  Fourteen emitted files and ten embedded payloads verified. This is not the actual app build or live SDK execution;
+  runtime selection, cache isolation, workers, transport and settlement remain unqualified. The report retains
+  alternate bundled versions and the browser-externalization warning rather than suppressing them.
 
-## P13 FHE + ZK qualification, phase D (2026-12-03)
+- **P13-28 Dormant HE-standard parameter table (2026-12-06).** `src/future/p13/he-params.ts` copies the 132 rows of
+  the HomomorphicEncryption.org 2018 standard table as printed in OpenFHE (`openfheorg/openfhe-development` commit
+  `b59e1f291965f14fbee5172cd83a20f5b856204f`, v1.6.1, `src/core/lib/lattice/stdlatticeparms.cpp` lines 124-260),
+  with the file's BSD-2-Clause notice and copyright lines kept in the header. The rows were generated by script from
+  the C++ and diffed against the evaluation table: 132/132 identical [E]. Lookups (`maxLog2Q`, `minRingDim`,
+  `checkParams`) return `null` or a reason outside the table instead of OpenFHE's 0 or "twice the largest" fallback.
+  The 65536 and 131072 rows (error and ternary only) are flagged `extended: true`: the source does not document their
+  origin and they are not in the 2018 table as recalled [U], so they count as outside the table unless the caller
+  passes `allowExtended`. Source quirk copied as is: uniform/128_classic/32768 = 880, below ternary 881 and error 883;
+  no test asserts an ordering for the uniform rows. This is a table lookup, not a lattice estimate; newer estimator
+  runs may differ, and result text never calls parameters protective. No cross-check against the standard document
+  or SEAL was available here [U]. Current relevance is low: the CT-1 Zama backend fixes its own parameters and
+  GhostPay never selects RLWE parameters; the check would matter only for a future backend that declares ring
+  dimension and modulus. Not exported from `src/index.ts`, not wired into UI, manifest or gate; no dependency added.
+  Record: `docs/future/modules/P13-confidential-amounts/OPENFHE-EVALUATION.md`.
 
-- **P13-21 Qualification-scale property runs.** `src/qual.testutil.ts` (`qualRuns`, `qualAssert`) lets the critical
-  properties run at `P13_QUAL_RUNS` and write a ledger row per property; default CI counts are unchanged.
-  `scripts/p13-qual-fuzz.mjs` runs them at 100,000 and refuses a ledger below 100,000 per critical property or
-  1,000,000 in aggregate (rows collapsed by name, never summed). Evidence:
-  `docs/future/modules/P13-confidential-amounts/evidence/fuzz-ledger-20261203.md`.
-- **P13-22 Mutation killers.** `scripts/mutate-security.mjs` mutates the CT-1/P13 security assertions one at a time;
-  `src/security.mutants.test.ts` and `src/future/p13/security.mutants.test.ts` kill every non-equivalent mutant
-  (233 mutants, 13 argued equivalent). Several killers assert the fixed error messages, so a reworded message must be
-  updated with its killer. No production code changed.
-- **P13-23 Local TFHE ZK-PoK benchmark.** `bench/` measures proving and verification with the SDK's tfhe wasm on
-  locally generated synthetic keys (Node and Chromium); it is not part of the test suite and contacts no network.
-- **P13-24 Copy wording.** `P13_MODE_FHE_PARTIES_3` says "The Zama relayer, run by Zama" instead of "The hosted Zama
-  relayer" (docs wording rules); `modeDisclosureDigest` for the FHE mode changes accordingly. No acknowledgement is
-  stored anywhere, so nothing is invalidated.
+- **P13-29 Review fixes on main `3d233bc0` (2026-12-06, AI-assisted review).** (1) `importBackup` with no local
+  entry now applies the same rules as against a local copy, to the last envelope this session observed for the id
+  (kept as ciphertext only, reopened when needed): an older revision, an equal revision with different bytes, another
+  plan under the same id, a branch that drops a possible on-chain effect, or one that loses or changes a recorded
+  transaction hash is a conflict and nothing is written. Before, storage loss plus a divergent backup could turn an
+  `authorized` record into `cancelled` within one session. Cross-session rollback is still P13-7. (2) `assertKeyPin`
+  requires `tfhe`/`kms` to equal `ZAMA_SDK_PROVENANCE` at runtime, not only by type. (3) A non-string `relayerUrl`
+  is a fixed-message `INVALID_INPUT` `CtError`, not a raw `TypeError`; the relayer origin is still checked against the
+  chain only by the SDK. Regressions in `store.recovery-integrity.test.ts` (4 failed before the fix) and
+  `zama-artifacts.test.ts` (2 failed before the fix). P13 stays dormant; gate and pins unchanged.
 
-## P13 FHE + ZK qualification, phase E review fixes (2026-12-03)
-
-AI-assisted review with adversarial verification of each finding (not an independent professional audit); finding
-ids refer to the review record in `docs/handoffs/P13_FHE_ZK_QUALIFICATION_20261203.md`.
-
-- **P13-25 FHE key handling (E1-crypto-01/-02/-05, E6-arch-02, E3-bughunt-5/-6).** Pinned key and CRS bytes are
-  always copied into fresh memory (a Node `Buffer.slice` used to alias them). `ZamaSdkPort.open` takes an optional
-  purpose: `decrypt` sessions (user decryption, unwrap finalisation) never load or inject the key and refuse to
-  encrypt, so a key-host outage no longer blocks decryption; an absent or unknown purpose is an encrypting session
-  (fail closed). Before the first encrypt of a pinned session the port reads back, through the SDK's public
-  `relayer.fetchFheEncryptionKeyBytes`, the key and CRS the SDK will actually use and refuses with
-  `MANIFEST_MISMATCH` unless both match the pins; this detects the process-global SDK key cache holding another key.
-  The read-back has only been exercised with fakes. The preset-versus-manifest check also compares the two gateway
-  EIP-712 verifying contracts, which the manifest now records (copied from the `@zama-fhe/sdk` 3.7.1 presets); the
-  pinned CT-1 manifest digest changed accordingly.
-- **P13-26 Bounded waits and session close (E3-bughunt-4/-7).** `port.open` (`openTimeoutMs`, default 5 min) and the
-  pin loader (`loadTimeoutMs`, default 4 min) have deadlines and fail with `BACKEND_UNAVAILABLE`; a session that opens
-  late is closed. `close()` may return a promise; it is awaited, its failure is swallowed without raw text, and a close
-  that never settles is abandoned after 10 s. Calls on an open session rely on the SDK's own request timeout.
-  The encryption path's "no handle returned" is now `BACKEND_UNAVAILABLE`, not `DECRYPT_FAILED` (E3-bughunt-10).
-- **P13-27 Public types (E6-arch-01).** `ZamaSdkModules` is a local structural type, so the published declarations no
-  longer import the optional `@zama-fhe/sdk`; a compile-time test keeps the real SDK modules assignable to it. The new
-  option types and default deadlines are exported.
-- **P13-28 Signed terms use only the verified copy (E1-crypto-03, E4-security-2, E2-protocol-3).** Terms are decoded
-  and verified once into a deep-frozen plain copy; binding, resolution, export and parsing use and return only that
-  copy, so a Proxy cannot change the mode or asset after verification. `assertSettlementMode` settles only a mode that
-  the caller lists and the catalogue's own `selectableModes()` offers, so a caller list can only narrow (today only
-  `standard` passes). Absent terms still mean standard and are not authenticated (P13-19, ADR-0030 gate 11).
-- **P13-29 One transaction settles at most one record (E3-bughunt-1).** In the P13 record store, `verified` and
-  `reverted` need a recorded transaction hash, and per namespace a hash can be held by one record only: the first
-  record to record it claims it by compare-and-set on a claim key (a digest of namespace and hash; value sealed with
-  the record key). Another record is refused with `P13_RECORD_CONFLICT`; the same record may re-observe its hash after
-  a reorg; `importBackup` applies the same rule. Claims are never released, so a claim left by a failed write can only
-  refuse a different record (fails closed). This is local bookkeeping, not proof of on-chain settlement.
-- **P13-30 Mode copy states real dependencies (E2-protocol-2/-4, E4-security-4).** The confidential-amount mode now
-  says that unwrapping needs a live Zama decryption service, that the encryption contracts' owner and pause accounts
-  can pause them, block an address, upgrade them and change decryption signers, that only a handle is on-chain, what
-  the relayer receives when paying, revealing and unwrapping, that an RPC provider is involved, and that paying
-  approves the router for at most 15 minutes. The shielded-pool summary no longer says the on-chain link is broken, and
-  the forbidden-wording filter now refuses "break(s/ing) the (on-chain) link". Mode disclosure digests changed; no
-  stored acknowledgement exists. This supersedes the relayer wording described in P13-24.
-- **P13-31 Qualification scripts fail closed (E6-arch-03/-04, E4-security-5).** `p13-qual-fuzz.mjs` and
-  `mutate-security.mjs` reject unknown flags, missing values and non-positive or non-integer counts (exit 2) before
-  any run or evidence write; threshold checks treat a missing count as a miss. The mutation harness restores the
-  mutated file on SIGINT, SIGTERM, SIGHUP, an uncaught exception or exit, and refuses to write inside the checkout that
-  holds the script (SIGKILL cannot be handled; discard such a copy). Tests: `src/qual-scripts.test.ts`.
-- **P13-32 Re-qualification fixes (R3-01, R3-03; 2026-12-03).** A fresh AI-assisted review of the phase E fixes found
-  two low issues, both fixed fail-first. (R3-01) The claim key of P13-29 was an unkeyed digest of public data, so anyone
-  able to list storage key names could test which public transactions were recorded. It is now
-  `<ns>/tx-` + sha256(domain v2, claim salt, namespace, hash), where the claim salt is 32 random bytes created on first
-  need, sealed with the record key under the fixed key `<ns>/claim-salt` (compare-and-set, so racing tabs converge on
-  one salt). An unreadable salt, or a missing salt while claim keys exist, fails closed with `P13_RECORD_CONFLICT` and
-  is never regenerated. The salt hides which hashes were recorded only from readers of key names without the record
-  key, not the number of claims. Claims written by earlier builds (claim domain v1; nothing deployed) are not seen.
-  An import refused by the record cap may already have created the salt (harmless). (R3-03) With the open deadline of
-  P13-26, a late `port.open` could still use the stealth key after `StealthSigner.withKey` ended. `ZamaSessionOptions`
-  now carries an `AbortSignal`; on the deadline the open is aborted and the call waits up to 10 s more for the late
-  open to settle and closes its session before rejecting, so a timed-out call can take up to 10 s longer.
-  `createZamaSdkPort` checks the signal before it derives an account from the stealth key; a third-party port that
-  ignores the signal keeps the earlier exposure. Mutation: `evidence/mutation-phaseE-20261203.md` (addendum).
-- **P13-33 Residual: key read-back after the first session (R3-02, disputed, not changed).** The SDK key cache is
-  process-global and first-write-wins, and after the first encrypt it holds the deserialized key; later read-backs
-  return a re-serialization, not the pinned file. The P13-25 check then holds only if serialize(deserialize(pinned
-  file)) is byte-identical to the pinned file. If not, every later encrypting session in the process fails with
-  `MANIFEST_MISMATCH` (availability only; a wrong key is never used), and each re-hashes tens of MB. Not measured: no
-  real key is available offline. Needs a live-key round-trip measurement in a separately authorized testnet phase.
+- **P13-30 Fuzz and stress tests; he-params hardening (2026-12-06).** New seeded `*.fuzz.test.ts` files (he-params,
+  store model, zama-artifacts, authority, composition) fill gaps left by `fuzz.test.ts`/`stress.test.ts`; they run in
+  the package's normal vitest config. The he-params fuzz found two small defects in the dormant lookups, fixed with
+  regressions that failed before: (1) `allowExtended` was read through the prototype chain, so an inherited or
+  `Object.prototype`-polluted `allowExtended: true` opted in to the `extended` rows; it is now read only as an own data
+  property (accessors are never invoked, a throwing proxy means "not opted in"). (2) `checkParams` let a throwing
+  accessor or proxy on its input escape as a raw error (possibly carrying text from the caller); it now returns
+  `{ ok: false, reason: 'parameters could not be read' }`. Table data and results for plain inputs are unchanged.
+  The store model fuzz found a third: `ConfidentialRecordStore.create` for an id this session had already seen, after
+  its stored entry disappeared, committed a fresh revision-1 `prepared` record over a possible effect and only then
+  threw `P13_RECORD_ROLLBACK` (storage changed although the call failed). `create` now refuses such an id with
+  `P13_RECORD_CONFLICT` before writing; the id can only come back through `importBackup`, whose rules apply. Regression
+  in `store.recovery-integrity.test.ts` (failed before). Across sessions P13-7 still applies.
+  The artifact fuzz (`zama-artifacts.fuzz.test.ts`) found four more, each fixed with a regression that failed before
+  (the fuzz properties themselves): (a) a response object whose own accessor or stream threw (a non-conforming `fetch`
+  result) escaped `fetchPinnedBlob` as a raw error; it is now `ARTIFACT_MISMATCH` (or `CANCELLED` when aborted), and a
+  stream chunk that is not a `Uint8Array` is refused instead of leaving the byte count `NaN` and the read loop endless.
+  (b) A non-string pinned `url` (a `URL` object or an object with a changing `toString`) passed validation and was
+  handed to `fetch` as an object, so the request URL could differ from the one validated; `url` and `sha256` must now
+  be strings. (c) `assertKeyPin` with a non-object `publicKey`/`crs` threw a raw `TypeError`; it is now
+  `ARTIFACT_UNPINNED` (the `loadVerifiedFheKey` snapshot path already refused it). No pin was added or relaxed.
+  The composition fuzz (`src/qualification/composition.fuzz.test.ts`) found a fifth: `createQualificationComposition`
+  let a config that is not plain data, a throwing accessor or proxy, or a field of the wrong type escape as a raw
+  `TypeError`/`DOMException`/caller error (a throwing getter's text, e.g. the RPC URL, reached the caller), and checked
+  `config.marker` on the live object before the snapshot. All validation up to the consent check now runs on the
+  snapshot inside one boundary that turns any non-`CtError` into `INVALID_INPUT` "qualification config is invalid";
+  the marker is checked on the live object and again on the snapshot. A missing `manifest` still falls back to the
+  shipped CT1 manifest (no router pinned, every operation refused); the router/token shape is checked by `ZamaBackend`
+  at use, not when the composition is built (unchanged).
+- **P13-31 Terminal reason dropped on reorg (2026-12-06, QA A09 follow-up).** The new behavioural scenario test
+  (`lifecycle.scenario.test.ts`) showed that `store.update` carried a record's whole `evidence` forward, so a
+  `verified` record re-filed as `submitted` after a reorg kept `reason: 'delivered'` (and `reverted` kept
+  `reverted`): a verdict about the old chain view stayed on a pending record. Leaving `verified` or `reverted` now
+  keeps only the recorded `txHash` unless the patch supplies evidence. Regression failed before the fix. Summaries
+  never carried evidence and `interpretEvidence` was not affected; no pin, rule or threshold was changed.
