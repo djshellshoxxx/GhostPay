@@ -1,6 +1,6 @@
-# C12 — Sweep, withdrawal and interrupted-funds rescue — 2026-12-08
+# [MERGE_READY] C12 — Sweep, withdrawal and interrupted-funds rescue — 2026-12-08
 
-Worker: Antigravity autonomous completion. Branch `feat/c12-sweep-safety-journal-fees`; base `b40f2eca49318539a3c118d5a5bc797d7bd08f25` (`origin/main`).
+Worker: Antigravity autonomous completion. Branch `feat/c12-sweep-safety-journal-fees`; base `b40f2eca49318539a3c118d5a5bc797d7bd08f25` (`origin/main`); engineering HEAD `46038f5b01a8ea4b0f21c39c9b7592141c475b5a`; PR `#920`.
 Owned paths:
 - `apps/web/src/lib/sweepAttemptJournal.ts`
 - `apps/web/src/lib/opStackFee.ts`
@@ -11,7 +11,7 @@ Owned paths:
 - `docs/handoffs/C12_SWEEP_SAFETY_20261208.md`, `docs/handoffs/c12-evidence/summary.json`, and this entry.
 Explicitly untouched (active worker & stop-work boundaries): `apps/web/src/lib/{sweep,pay,txGuard,relayerClient,wallet}.ts`, `apps/web/src/views/Sweep.tsx`, `apps/web/src/state.tsx`, `apps/web/e2e/{sweep.spec.ts,sweep-network.ts}`, `apps/web/locales/*.json`, `apps/web/src/i18n/securityKeys.ts`, `packages/chain-adapters/*`, `packages/tx-review/*`, `packages/address-safety/*`, `packages/contracts/*`, stopped/archived features (`F01/F02/F04/F08/F09/F11/F12/F13/F14/P07`), integration lock (`automation/ghostpay-integration-lock` gen 81).
 Context7 limitation: Context7 MCP is unavailable in this VM; `vitest@5.0.5`, `fast-check@4.10.2`, `@playwright/test@1.64.1`, `viem@2.57.13`, and Web Storage / EIP-1193 APIs verified against lockfile-pinned `node_modules` and workspace sources.
-Acceptance: red-to-green regressions for `sweepAttemptJournal.ts`, `opStackFee.ts`, and `destinationWalletScope.ts`, affected 14-file unit/component suite & V8 coverage, `typecheck`/`lint`/`full`/`lean` builds + `ci:scan-secrets`/`ci:check-tx-origin`, 110k-case seeded `nocov` fuzz suite (`2026120840`–`45`), real Chrome Playwright QA (`full` & `lean`), independent read-only AI audit, and handoff without merging to `main`.
+Status (`2026-12-08`, engineering HEAD `46038f5b`, pre-docs): `IMPLEMENTATION_COMPLETE` (disjoint C12 core; caller hardening in `state.tsx`/`sweep.ts`/`Sweep.tsx` deferred for post-`#906`/`#886`/`#842`), `AUDIT_COMPLETE` (internal AI `59798e9993086fe7a0cb1c10333ece28`: 0 Crit/High, 2 Med, 4 Low repaired & re-verified; NOT equivalent to professional audit), `QA_COMPLETE` (Chrome desktop `full` 6/6, `lean` 4/4), `MERGE_READY`; `INTEGRATED=false`; `FULLY_QUALIFIED=false` (`EXTERNAL_QUALIFICATION_BLOCKED`: Firefox/WebKit/Tor/physical mobile/real OP Stack oracle/professional audit/deferred caller hardening/integration lock). Verified on `46038f5b`: `@ghostpay/web` 14/14 (456/456, V8 `96.12/95.84/100/98.84%`), 110,000-case `nocov` fuzz (6/6, seeds `2026120840`–`45`, `37.05s`), `typecheck`/`lint`/`full` (1109 modules, 21 files)/`lean` (870 modules, 19 files)/`ci:scan-secrets`/`ci:check-tx-origin` (40 Solidity files), without merging to `main`. See [C12_SWEEP_SAFETY_20261208.md](file:///home/antigravity/djshellshoxxx/GhostPay-c12/docs/handoffs/C12_SWEEP_SAFETY_20261208.md).
 
 ---
 
