@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { decodeEventLog, encodeAbiParameters, encodeEventTopics, encodeFunctionData, parseAbi, type Abi, type AbiEvent, type Hex } from 'viem';
+import { decodeEventLog, encodeAbiParameters, encodeEventTopics, encodeFunctionData, parseAbi, sha256, type Abi, type AbiEvent, type Hex } from 'viem';
 import { ROUTER_ABI, TOKEN_ABI, UINT64_MAX } from '../../../abi.js';
 import { seededBytes } from '../fixtures.testutil.js';
 import { SecretAmount } from '../secret.js';
@@ -19,7 +19,7 @@ import type {
   SettlementVerdict,
   TxView,
 } from './model.js';
-import { buildSellerExpectation, lockPayerStatement } from './statement.js';
+import { buildSellerExpectation, decodePayerStatement, lockPayerStatement } from './statement.js';
 
 type Label = Ct1FixturePayment['label'];
 type Mut<T> = { -readonly [K in keyof T]: T[K] };
@@ -70,7 +70,7 @@ export function buildCase(label: Label, over: { pins?: SettlementPinsV1; proof?:
   const feePolicy = payerPays ? 'payer_pays' : 'seller_pays';
   const terms = protocolFixedTerms(feePolicy);
   const proof = over.proof ?? hexBytes(p.inputProof);
-  const { statement, amounts } = lockPayerStatement({
+  const locked = lockPayerStatement({
     invoiceDigest: sha('1'),
     invoiceExpiresAt: Number(deadline) + 1,
     feePolicy,
@@ -82,7 +82,7 @@ export function buildCase(label: Label, over: { pins?: SettlementPinsV1; proof?:
     payer: p.payer,
     stealth: p.stealth,
     amountHandle: p.amountHandle,
-    inputProof: proof,
+    inputProof: hexBytes(p.inputProof),
     amount: SecretAmount.from(payerPays ? 1_000_000n : BigInt(p.gross)),
     feeTerms: terms,
     deadline,
@@ -93,6 +93,12 @@ export function buildCase(label: Label, over: { pins?: SettlementPinsV1; proof?:
     nowSec: Number(deadline) - 100,
     rng: seededBytes(1),
   });
+  // Lock over the real proof (the lock parses it); a test-supplied proof only changes the bound digest.
+  const { amounts } = locked;
+  const statement =
+    over.proof === undefined
+      ? locked.statement
+      : decodePayerStatement({ ...locked.statement, inputProofDigest: `sha256:${sha256(over.proof).slice(2)}` });
   const { expectation } = buildSellerExpectation({
     pins,
     invoiceDigest: sha('1'),
