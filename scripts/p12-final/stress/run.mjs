@@ -179,7 +179,7 @@ async function S5() {
   // hostile structures
   const hostile = [(() => { const a = {}; a.a = a; return a; })(), { get signature() { throw new Error('getter'); } }, new Proxy({}, { get() { throw new Error('proxy'); }, ownKeys() { throw new Error('keys'); } }), 'x'.repeat(2_000_000), (() => { let d = {}; for (let i = 0; i < 5000; i++) d = { d }; return d; })(), Object.create({ signature: pool[0].signature }), [pool[0]], Symbol('s'), 10n, () => 1, new Date(), Object.assign(Object.create(null), pool[0])];
   const hostileNames = ['cyclic', 'throwing-getter', 'throwing-proxy-ownKeys', '2MB-string', 'depth-5000', 'inherited-signature', 'array', 'symbol', 'bigint', 'function', 'date', 'null-proto-VALID-receipt'];
-  const hres = []; hostile.forEach((h, i) => {});
+  const hres = [];
   for (let i = 0; i < hostile.length; i++) {
     const h = hostile[i]; const row = { name: hostileNames[i], invoiceSchema: null, uxReceipts: null }; const expectValid = hostileNames[i].includes('VALID');
     try { row.invoiceSchema = verifyReceipt(h); } catch (e) { row.invoiceSchema = `THREW ${e.message}`.slice(0, 60); viol({ kind: 'invoice-schema-verifyReceipt-threw', name: row.name }); }
