@@ -1,0 +1,107 @@
+{
+  "tier": "full",
+  "baseSeed": 2636928640,
+  "seedHex": "0x9d2c5680",
+  "cases": 50000,
+  "operationsExecuted": 2001095,
+  "addOperations": 1651996,
+  "acceptedAdds": 1075466,
+  "completedTransfers": 76227,
+  "resultsReportingComplete": 536407,
+  "expiredExactlyOneTickPastDeadline": 7011,
+  "acceptedExactlyOnDeadline": 6092,
+  "rejectedByCode": {
+    "INTEGRITY_FAILED": 21635,
+    "BAD_CHUNK": 298195,
+    "SESSION_MISMATCH": 218071,
+    "SESSION_EXPIRED": 16432,
+    "CHUNK_CONFLICT": 22197
+  },
+  "sessionExpiries": 16432,
+  "integrityFailures": 21635,
+  "completedStateConflictReturnedCompleteResult": 81099,
+  "addOperationsByLabel": {
+    "forgedShort": 63462,
+    "corrupt": 171471,
+    "dup": 126436,
+    "valid": 953862,
+    "foreign": 95224,
+    "conflict": 95060,
+    "garbage": 47857,
+    "nonstring": 31555,
+    "forgedCount": 47495,
+    "sibling": 19574
+  },
+  "templatePool": {
+    "size": 160,
+    "encodeDifferentialChecks": 160,
+    "singleFrameTemplates": 77,
+    "maxFrames": 64
+  },
+  "mismatches": 0,
+  "durationMs": 26214,
+  "opsPerSecond": 76337,
+  "memory": {
+    "gcSource": "v8.setFlagsFromString + vm.runInNewContext",
+    "gcForcedBeforeSampling": true,
+    "heapUsedBefore": 14235656,
+    "heapUsedAfter": 14119912,
+    "rssBefore": 78905344,
+    "rssAfter": 100888576,
+    "heapSamples": [
+      {
+        "atCase": 5000,
+        "heapUsed": 14199440,
+        "rss": 100036608
+      },
+      {
+        "atCase": 10000,
+        "heapUsed": 14140360,
+        "rss": 100311040
+      },
+      {
+        "atCase": 15000,
+        "heapUsed": 14140608,
+        "rss": 100208640
+      },
+      {
+        "atCase": 20000,
+        "heapUsed": 14111816,
+        "rss": 100597760
+      },
+      {
+        "atCase": 25000,
+        "heapUsed": 14110936,
+        "rss": 100642816
+      },
+      {
+        "atCase": 30000,
+        "heapUsed": 14096912,
+        "rss": 100851712
+      },
+      {
+        "atCase": 35000,
+        "heapUsed": 14122192,
+        "rss": 100925440
+      },
+      {
+        "atCase": 40000,
+        "heapUsed": 14080240,
+        "rss": 100843520
+      },
+      {
+        "atCase": 45000,
+        "heapUsed": 14105216,
+        "rss": 100433920
+      },
+      {
+        "atCase": 50000,
+        "heapUsed": 14119024,
+        "rss": 100888576
+      }
+    ],
+    "note": "trend only; no claim about memory erasure"
+  },
+  "node": "v22.23.5",
+  "generatedAt": "2026-12-09T12:14:08.746Z"
+}
