@@ -1,0 +1,101 @@
+{
+  "featureId": "C12",
+  "title": "Sweep, withdrawal and interrupted-funds rescue",
+  "date": "2026-12-08",
+  "branch": "feat/c12-sweep-safety-journal-fees",
+  "prNumber": 920,
+  "baseSha": "b40f2eca49318539a3c118d5a5bc797d7bd08f25",
+  "engineeringHeadSha": "46038f5b01a8ea4b0f21c39c9b7592141c475b5a",
+  "statuses": {
+    "IMPLEMENTATION_COMPLETE": true,
+    "AUDIT_COMPLETE": true,
+    "QA_COMPLETE": true,
+    "MERGE_READY": true,
+    "INTEGRATED": false,
+    "FULLY_QUALIFIED": false
+  },
+  "externalQualificationBlocked": [
+    "firefox_browser",
+    "webkit_browser",
+    "tor_browser",
+    "physical_mobile_devices",
+    "real_op_stack_testnet_oracle",
+    "independent_professional_security_audit",
+    "integration_lock_and_pr_review",
+    "caller_hardening_deferred_to_prs_906_886_842"
+  ],
+  "context7Available": false,
+  "suites": {
+    "redBaselines": {
+      "initialSlice1": { "files": 1, "failed": 12, "total": 12 },
+      "auditRepairReproduction": { "files": 1, "failed": 4, "total": 16 }
+    },
+    "webC12Affected14": {
+      "files": 14,
+      "passed": 456,
+      "failed": 0,
+      "skipped": 0,
+      "durationSeconds": 166.4,
+      "allFilesCoverage": { "stmts": 96.12, "branch": 95.84, "funcs": 100.0, "lines": 98.84 },
+      "destinationWalletScope": { "stmts": 100.0, "branch": 96.66, "funcs": 100.0, "lines": 100.0 },
+      "opStackFee": { "stmts": 98.3, "branch": 98.36, "funcs": 100.0, "lines": 100.0 },
+      "sweepAttemptJournal": { "stmts": 94.94, "branch": 95.18, "funcs": 100.0, "lines": 98.34 },
+      "sha": "46038f5b"
+    },
+    "fuzz110kNocov": {
+      "files": 1,
+      "passed": 6,
+      "failed": 0,
+      "skipped": 0,
+      "totalCases": 110000,
+      "seeds": ["2026120840", "2026120841", "2026120842", "2026120843", "2026120844", "2026120845"],
+      "hostileJournalPayloads": 25000,
+      "statefulJournalWriteMigrateFault": 20000,
+      "sweepFeeFieldsArithmetic": 20000,
+      "sweepFeeReserveOracleAndTx": 15000,
+      "watchDestinationWalletDisposalRollback": 15000,
+      "stateSweepLockCasReplacement": 15000,
+      "durationSeconds": 37.05,
+      "sha": "46038f5b"
+    },
+    "playwrightChromeDesktop": {
+      "chromiumPath": "/usr/bin/google-chrome",
+      "fullProfile": { "passed": 6, "failed": 0, "skipped": 0, "durationMinutes": 1.8 },
+      "leanProfile": { "passed": 4, "failed": 0, "skipped": 0, "durationMinutes": 1.4 },
+      "sha": "46038f5b"
+    }
+  },
+  "checks": {
+    "webTypecheck": "passed",
+    "webLint": "passed",
+    "webBuildFullModules": 1109,
+    "webBuildFullFiles": 21,
+    "webBuildLeanModules": 870,
+    "webBuildLeanFiles": 19,
+    "ciScanSecrets": "passed",
+    "ciCheckTxOriginSolidityFiles": 40
+  },
+  "internalAiAudit": {
+    "subagent": "research",
+    "conversationId": "59798e9993086fe7a0cb1c10333ece28",
+    "equivalentToProfessionalAudit": false,
+    "findings": {
+      "criticalHigh": 0,
+      "mediumFixed": [
+        "MEDIUM-1: browserSweepStorage() fails closed in browser when localStorage missing/broken; legacySweepStorage() fails closed on non-null broken object (46038f5b)",
+        "MEDIUM-2: toSweepLock() snapshots fields/arrays once and validates all lock/order/otherHashes fields (46038f5b)"
+      ],
+      "lowFixed": [
+        "LOW-1: watchDestinationWallet() reads/applies provider .on/.removeListener inside try/catch via Reflect.apply and guards partial DOM listeners (46038f5b)",
+        "LOW-2: opStackFee removed dead tip > maxFeePerGas ternary and snapshotted tx fields including chainId inside sweepFeeReserve try/catch (46038f5b)",
+        "LOW-3: inspectSweepJournal() checks UTF-16 length > MAX_BYTES before encoding UTF-8 (46038f5b)",
+        "LOW-4: added C12 handoff doc and evidence summary JSON"
+      ],
+      "deferredCallerGaps": [
+        "state.tsx cross-tab Web Lock synchronization, stale snapshot refresh, resolveSweepAttempt broken-journal/identity checks, recordSweepAttempt persist-before-memory ordering, and moving sameNonceReplacement check before toSweepLock (deferred to PR #906/#842)",
+        "sweep.ts sweepNonce Number(parseQuantity) bounds check, BigInt deadline arithmetic in reconcileRelayedOrder, and wrapping sweepFeeFields RangeError (deferred to PR #886/#918/#842)",
+        "Sweep.tsx inspectSweepJournal diagnostic surfacing, (chainId, stealthAddress) panel keying, onCheckStatus staleness re-check, and passing saved destinations into checkDestination (deferred to PR #886/#842)"
+      ]
+    }
+  }
+}
