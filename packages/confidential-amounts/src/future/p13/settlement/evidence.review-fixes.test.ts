@@ -5,10 +5,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import { digestOf } from '../asset.js';
 import { SecretAmount } from '../secret.js';
-import { buildCase, expectNoLeak, type Case } from './evidence.test.js';
+import { buildCase, expectNoLeak, type Case } from './evidence.testutil.js';
 import { verifyPayerEvidence, verifySellerEvidence } from './evidence.js';
 import { evidenceKeyDigest } from './evidence-key.js';
-import type { PayerSettlementStatementV1, SellerExpectationV1, SettlementReason, SettlementVerdict } from './model.js';
+import { LIMITS } from './model.js';
+import type { PayerSettlementStatementV1, SellerExpectationV1, SettlementPinsV1, SettlementReason, SettlementVerdict } from './model.js';
 
 const hook = vi.hoisted(() => ({
   /** Called with the proof buffer `parseInputProof` receives (payer step 8, before its first await). */
@@ -366,4 +367,72 @@ describe('R2-SC-1: a direct confidentialTransfer to the token (no router call) i
       expectNoLeak(v);
     });
   }
+});
+
+describe('R2-1: the seller expectation is bound to the pins through pinsDigest alone', () => {
+  // The seller expectation has no feeRecipient, executor or inputVerification field, so the digest is the only binding
+  // for them: dropping `ex.pinsDigest === settlementPinsDigest(p)` must make these pass (mutant killed).
+  const variants: Array<[string, (p: SettlementPinsV1) => SettlementPinsV1]> = [
+    ['executor', (p) => ({ ...p, executor: null })],
+    ['inputVerification', (p) => ({ ...p, inputVerification: null })],
+    ['provenance', (p) => ({ ...p, provenance: 'reviewed' })],
+    ['feeRecipient', (p) => ({ ...p, feeRecipient: `0x${'77'.repeat(20)}` })],
+  ];
+  for (const [name, change] of variants) {
+    it(`other ${name} with every compared field equal is P13_MANIFEST_MISMATCH`, async () => {
+      const c = buildCase(BASE);
+      const other = change(c.pins);
+      expect(other).not.toEqual(c.pins);
+      expect([other.chainId, other.router, other.token, other.announcer]).toEqual([c.pins.chainId, c.pins.router, c.pins.token, c.pins.announcer]);
+      expect(await codeOf(verifySellerEvidence(c.expectation, SecretAmount.from(c.expectedNet), c.evidence('seller'), c.pins))).toBe('ok');
+      expect(await codeOf(verifySellerEvidence(c.expectation, SecretAmount.from(c.expectedNet), c.evidence('seller'), other))).toBe('P13_MANIFEST_MISMATCH');
+    });
+  }
+});
+
+describe('R2-2: proofBytes is accepted only as a genuine Uint8Array (intrinsic length and copy)', () => {
+  const asUint8 = <T extends object>(v: T): Uint8Array => Object.setPrototypeOf(v, Uint8Array.prototype) as Uint8Array;
+  // Each carrier holds values that, copied element by element into a Uint8Array, would reproduce the authorized proof.
+  const carriers: Array<[string, (proof: Uint8Array) => unknown]> = [
+    ['re-prototyped BigInt64Array', (p) => asUint8(new BigInt64Array(p.length))],
+    ['re-prototyped Float64Array', (p) => asUint8(Float64Array.from(p))],
+    ['re-prototyped Uint16Array', (p) => asUint8(Uint16Array.from(p))],
+    ['Proxy over the real proof', (p) => new Proxy(p, {})],
+    ['prototype-only fake', () => Object.create(Uint8Array.prototype) as object],
+  ];
+  for (const [name, make] of carriers) {
+    it(`${name}: payer is binding-mismatch (never a throw), seller never reads it`, async () => {
+      const c = buildCase(BASE);
+      const pev = c.evidence('payer');
+      pev.proofBytes = make(pev.proofBytes!) as Uint8Array;
+      const pv = await c.payer(pev);
+      expect(pv).toMatchObject({ state: 'unknown', reason: 'binding-mismatch', retryable: false });
+      expect(pv.checks.calldata).toBe('failed');
+      expectNoLeak(pv);
+      const sev = c.evidence('seller');
+      (sev as { proofBytes?: unknown }).proofBytes = make(c.evidence('payer').proofBytes!);
+      expect(await codeOf(c.seller(sev))).toBe('ok');
+    });
+  }
+
+  it('a genuine Uint8Array subclass with a lying length is copied by its intrinsic length', async () => {
+    const c = buildCase(BASE);
+    const ev = c.evidence('payer');
+    class Liar extends Uint8Array {
+      public override get length(): number {
+        return 0;
+      }
+    }
+    ev.proofBytes = new Liar(ev.proofBytes!);
+    expect((await c.payer(ev)).reason).toBe('delivered');
+  });
+
+  it('keeps the 1..LIMITS.inputProofBytes bound', async () => {
+    for (const len of [0, LIMITS.inputProofBytes + 1]) {
+      const c = buildCase(BASE);
+      const ev = c.evidence('payer');
+      ev.proofBytes = new Uint8Array(len);
+      expect((await c.payer(ev)).reason).toBe('binding-mismatch');
+    }
+  });
 });

@@ -22,6 +22,7 @@ import { digestOf, type Digest } from '../asset.js';
 import { check } from '../errors.js';
 import type { SecretAmount } from '../secret.js';
 import { dataArray, intIn, matchString } from '../strict.js';
+import { copyUint8 } from './bytes.js';
 import { evidenceKeyDigest } from './evidence-key.js';
 import { ownRecord } from './own-record.js';
 import { isLiveSecret, isSecretInstance, revealSecret } from './secret-read.js';
@@ -246,14 +247,9 @@ function snapDecryptions(value: unknown): readonly DecryptionSnap[] {
   });
 }
 
-const TYPED_ARRAY_PROTO: object = Object.getPrototypeOf(Uint8Array.prototype) as object;
-
+/** Only a genuine Uint8Array of 1..inputProofBytes bytes; length and copy use the intrinsic slots (bytes.ts). */
 function snapBytes(value: unknown): Uint8Array {
-  check(value instanceof Uint8Array, BAD, 'expected bytes');
-  // The intrinsic getter reads the internal length slot, so a hostile subclass cannot vary it between reads.
-  const length: unknown = Reflect.get(TYPED_ARRAY_PROTO, 'length', value);
-  check(typeof length === 'number' && length >= 1 && length <= LIMITS.inputProofBytes, BAD, 'input proof size out of range');
-  return new Uint8Array(value);
+  return copyUint8(value, 1, LIMITS.inputProofBytes, BAD);
 }
 
 interface EvidenceSnap {
@@ -648,7 +644,11 @@ function decodeOpts(opts: unknown): number | undefined {
  * authorized amounts do not match their commitments; `P13_RECORD_INVALID` for a malformed statement, amounts or options;
  * `P13_SECRET_DISPOSED` when the gross amount is disposed at entry, or when the gross or a decryption value that was live
  * at entry is disposed while the call is in flight (a local error, never a verdict on the evidence).
- * Evidence never throws: it yields a verdict (spec 5.5).
+ * Lifetime: a decryption value disposed while the call is in flight throws `P13_SECRET_DISPOSED` even when the verdict
+ * would not have read it (a reorged or unattested payment, say). The caller therefore owns the lifetime of every
+ * decryption value (and of the gross amount) for the whole duration of the call and must dispose them only after it
+ * settles.
+ * Otherwise evidence never throws: hostile or malformed evidence yields a verdict (spec 5.5).
  */
 export async function verifyPayerEvidence(
   statement: PayerSettlementStatementV1,
