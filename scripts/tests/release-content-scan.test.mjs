@@ -129,7 +129,9 @@ for (const [rule, file, reviewed, label, reviewedHits] of [
     withSite({ [file]: `${reviewed} | ${reviewed}` }, (dir) => {
       const { problems, hits } = scanSiteContent(dir);
       assert.equal(hits, reviewedHits * 2);
-      assert.deepEqual(problems, []);
+      // A whole-file region is admitted once per file: a second copy voids it, so every hit in both copies is reported.
+      if (rule === 'F08-name') assert.equal(problems.filter((p) => p.includes('emitted into the site')).length, reviewedHits * 2);
+      else assert.deepEqual(problems, []);
     });
   });
 }
@@ -143,6 +145,45 @@ test('GhostID key identifiers pass only as a quoted key list, never as catalog c
   // A translated chunk is not where the key table lives: identifiers there are not admitted.
   // The group name and each of the three key names.
   withSite({ 'assets/es-abc.js': ids }, (dir) => assert.equal(scanSiteContent(dir).problems.length, 4));
+});
+
+test('GhostID key list is admitted as exactly one region per file: an appended or duplicated list voids the allowlist entry', () => {
+  const ids = 'ghostIdOfflineReview:[`ghostId.review.title`,`ghostId.review.clear`]';
+  const planted = ';var q={ghostIdOfflineReview:["ghostId.review.title"]};';
+  const reported = (problems) => problems.filter((p) => p.includes('emitted into the site'));
+  // The genuine single list passes (3 hits: the group name and two keys).
+  withSite({ 'assets/index-abc.js': `${CLEAN_JS};${ids}` }, (dir) => {
+    const r = scanSiteContent(dir);
+    assert.equal(r.hits, 3);
+    assert.deepEqual(r.problems, []);
+  });
+  // A list appended after (or planted before) the genuine one: both are reported and the file fails, not only the extra copy.
+  for (const text of [`${CLEAN_JS};${ids}${planted}`, `${CLEAN_JS}${planted}${ids}`, `${CLEAN_JS};${ids};${ids}`]) {
+    withSite({ 'assets/index-abc.js': text }, (dir) => {
+      const { problems, hits } = scanSiteContent(dir);
+      assert.equal(reported(problems).length, hits, text);
+      assert.ok(problems.some((p) => p.includes('2 regions') && p.includes('assets/index-abc.js')), problems.join('\n'));
+    });
+  }
+  // The refusal is per file: another file with its own single list is still admitted.
+  withSite({ 'assets/index-abc.js': `${CLEAN_JS};${ids}${planted}`, 'assets/index-def.js': `${CLEAN_JS};${ids}` }, (dir) => {
+    const { problems } = scanSiteContent(dir);
+    assert.ok(reported(problems).every((p) => p.startsWith('assets/index-abc.js:')), problems.join('\n'));
+    assert.equal(reported(problems).length, 5);
+  });
+  // The release verifier CLI exits 0 for the single list and 1 for the duplicate.
+  for (const [text, status] of [[`${CLEAN_JS};${ids}`, 0], [`${CLEAN_JS};${ids}${planted}`, 1]]) {
+    withSite({ 'assets/index-abc.js': text }, (dir) => {
+      const reportPath = leanReport(dir);
+      try {
+        const run = spawnSync(process.execPath, [CLI, reportPath, dir], { encoding: 'utf8' });
+        assert.equal(run.status, status, run.stderr);
+        if (status === 1) assert.match(run.stderr, /2 regions/);
+      } finally {
+        rmSync(reportPath, { force: true });
+      }
+    });
+  }
 });
 
 test('GhostID key identifiers are not admitted at a t(...) call site or any other use outside the key list', () => {

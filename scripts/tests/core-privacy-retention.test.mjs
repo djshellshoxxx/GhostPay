@@ -174,12 +174,26 @@ test('NEGATIVE over-claim wording: anonymity, unlinkability, untraceable and aud
     'Anonymity is guaranteed.', 'Not anonymous in general; however payments are untraceable.', 'Payments are not traceable and unlinkability is achieved.',
     'Payments are not only unlinkable but anonymous.', 'GhostPay guarantees privacy.', 'Sender and receiver stay undetectable.', 'Completely private transfers.',
     'No anonymity claim.\nPayments are unlinkable.', 'Unlinkable. No anonymity claim.',
+    // A negation idiom is not a cue: it denies nothing about the claim that follows.
+    'It is no secret that payments are anonymous.', 'No doubt payments are untraceable.', 'No wonder payments are unlinkable.', 'Without doubt payments are anonymous.',
+    'Not just private: payments are anonymous.', 'Not only private, payments are unlinkable.', 'Not merely private, they are untraceable.', 'Nothing less than anonymous payments.',
+    // A cue governs only a short stretch of the same clause: a colon or comma starts a new one, and a long gap breaks the link.
+    'Does not require an account: payments are anonymous.', 'Does not require trust: payments are unlinkable.', 'Does not require trust, so payments are untraceable.',
+    'Does not require a wallet since payments are anonymous.', 'Does not require any setup and payments are unlinkable.', 'Never mind the cost since payments are untraceable.',
+    // A conjunction or comma joins claims only between two claim terms.
+    'No anonymity, payments are unlinkable.', 'No anonymity or payments are unlinkable.', 'No anonymity and payments are fully private.',
+    // Guarantee forms.
+    'Payments are guaranteed private.', 'It guarantees private payments.', 'Privacy is guaranteed.', 'Guaranteed-private payments.', 'GhostPay guarantees security.', 'Guarantees the privacy of every payment.',
+    'It is guaranteed to be private.',
   ];
   const negated = [
     'No anonymity claim.', 'It makes no anonymity or unlinkability claim.', 'Not an anonymity guarantee.', 'Does not provide anonymity or unlinkability.', 'GhostPay is not audited.',
     'Has not been audited.', 'Not anonymous.', 'There is no anonymity, unlinkability or audit claim.', 'Does not prove the payer stays anonymous.',
     'No anonymity or unlinkability claim (see docs/user/privacy-limits.md).', 'Neither anonymity nor unlinkability is claimed.', 'It never offers unlinkability.',
     'Reduces address reuse only. No anonymity claim. Not audited.', 'It has not yet been audited.', 'Not yet independently audited.',
+    'Does not guarantee privacy.', 'Not guaranteed private.', 'Does not guarantee private payments.', 'Does not guarantee the privacy of any payment.',
+    'It is not just a hash; it makes no anonymity claim.', 'No anonymity: payments stay linkable.', 'It is not audited, and no anonymity is claimed.',
+    'No anonymity, unlinkability or audit claim is made.', 'Makes no anonymity claim, no unlinkability claim and no audit claim.', 'It does not promise anonymity, and it does not promise unlinkability.',
   ];
   for (const text of positive) assert.ok(findOverclaims(text).length >= 1, `must flag: ${text}`);
   for (const text of negated) assert.deepEqual(findOverclaims(text), [], `must pass: ${text}`);

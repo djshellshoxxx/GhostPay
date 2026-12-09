@@ -182,40 +182,47 @@ export function hasTitleLiteral(text, title) {
 }
 
 // Over-claim wording. A term is a claim unless a negation cue (no, not, never, without, ...) governs it in the same
-// clause: walking back from the term, at most MAX_GAP other words may be crossed, and a conjunction or comma is crossed
-// only between two claim terms ("no anonymity or unlinkability claim"). A sentence end, `;`, a newline or a
+// clause. Walking back from the term, a cue governs it only when at most MAX_GAP content words lie between them (articles,
+// auxiliaries and other function words are free), no idiom turns the cue into an intensifier (`no secret`, `no doubt`,
+// `not just`, `not only`, ...), and no break stands in between. A comma, colon, slash or conjunction is crossed only when
+// a claim term stands on each side ("no anonymity, unlinkability or audit claim"). A sentence end, `;`, a newline or a
 // contrast word (but, however, although, ...) starts a new clause, so "No anonymity claim, but payments are fully
-// private" and "Sends are unlinkable. Not audited." still fail.
-const CLAIM_TERMS = String.raw`anonym\w*|unlink\w*|untrac\w*|undetect\w*|unobserv\w*|(?:fully|completely|totally|100%) private|audited|guarantee[sd]? (?:privacy|security|safety)|(?:privacy|security|safety) (?:is |are )?guaranteed`;
-const CLAIM_RE = new RegExp(String.raw`(?<![A-Za-z0-9_])(?:${CLAIM_TERMS})(?![A-Za-z0-9_])`, 'gi');
+// private", "Does not require an account: payments are anonymous" and "Sends are unlinkable. Not audited." still fail.
+const CLAIM_TERMS = String.raw`anonym\w*|unlink\w*|untrac\w*|undetect\w*|unobserv\w*|(?:fully|completely|totally|100%) private|audited|guarantee[sd]?(?:\s+to\s+be)?[\s-]+(?:(?:the|fully|completely|totally)\s+)?(?:privacy|security|safety|private)|(?:privacy|security|safety) (?:is |are )?(?:fully |completely |totally )?guaranteed`;
+const TOKEN_RE = new RegExp(String.raw`((?<![A-Za-z0-9_])(?:${CLAIM_TERMS})(?![A-Za-z0-9_]))|[A-Za-z0-9%']+|[,/:]`, 'gi');
+const CLAIM_WORD_RE = /^(?:claims?|guarantees?)$/i;
 const NEGATION_CUES = new Set(['no', 'not', 'never', 'without', 'cannot', "can't", "isn't", "aren't", "doesn't", "don't", "won't", "hasn't", "haven't", 'neither', 'nor', 'nothing', 'none']);
-const CONJUNCTIONS = new Set(['and', 'or', 'nor', ',', '/']);
+// A cue that opens one of these idioms intensifies or concedes instead of denying ("no secret that X", "not just X").
+const NEGATION_IDIOM = /^(?:no (?:secret|doubt|wonder|question|surprise|less|fewer|matter)|not (?:just|only|merely|simply|least|surprisingly|to mention)|without (?:a )?(?:doubt|question)|nothing (?:less|short)|never mind)(?![A-Za-z0-9'])/;
+const BREAKS = new Set(['and', 'or', ',', '/', ':']);
+const FUNCTION_WORDS = new Set(['a', 'an', 'the', 'any', 'this', 'that', 'these', 'those', 'its', 'it', 'their', 'of', 'to', 'be', 'been', 'being', 'is', 'are', 'was', 'were', 'has', 'have', 'had', 'do', 'does', 'did', 'yet', 'ever', 'still', 'also', 'by', 'as']);
+const MAX_GAP = 3;
 const CLAUSE_BREAK = /[.!?](?=\s|$)|[;\n]|\b(?:but|however|although|though|whereas|while|except|unless|instead)\b/gi;
-const MAX_GAP = 6;
-const isClaimWord = (word) => new RegExp(String.raw`^(?:${CLAIM_TERMS}|claims?|guarantees?)$`, 'i').test(word);
 
 /** Returns every anonymity, unlinkability, untraceability or audit claim in `text` that no negation cue governs. */
 export function findOverclaims(text) {
   const found = [];
   if (typeof text !== 'string') return found;
   for (const clause of text.split(CLAUSE_BREAK)) {
-    for (const m of clause.matchAll(CLAIM_RE)) {
-      const before = clause.slice(0, m.index).match(/[A-Za-z0-9%']+|[,/]/g) ?? [];
+    const tokens = Array.from(clause.matchAll(TOKEN_RE), (m) => ({ text: m[0], word: m[0].toLowerCase(), claim: m[1] !== undefined }));
+    const isClaimWord = (t) => t !== undefined && (t.claim || CLAIM_WORD_RE.test(t.text));
+    tokens.forEach((claim, i) => {
+      if (!claim.claim) return;
       let free = 0;
       let negated = false;
-      for (let k = before.length - 1; k >= 0 && !negated; k -= 1) {
-        const word = before[k].toLowerCase();
-        if (NEGATION_CUES.has(word)) negated = true;
-        else if (CONJUNCTIONS.has(word)) {
-          if (k > 0 && isClaimWord(before[k - 1])) continue;
+      for (let k = i - 1; k >= 0 && !negated; k -= 1) {
+        const { word } = tokens[k];
+        if (NEGATION_CUES.has(word) && !NEGATION_IDIOM.test(tokens.slice(k, k + 3).map((t) => t.word).join(' '))) negated = true;
+        else if (BREAKS.has(word)) {
+          if (isClaimWord(tokens[k - 1]) && isClaimWord(tokens[k + 1])) continue;
           break;
-        } else if (!isClaimWord(before[k])) {
+        } else if (!isClaimWord(tokens[k]) && !FUNCTION_WORDS.has(word)) {
           free += 1;
           if (free > MAX_GAP) break;
         }
       }
-      if (!negated) found.push(m[0]);
-    }
+      if (!negated) found.push(claim.text);
+    });
   }
   return found;
 }

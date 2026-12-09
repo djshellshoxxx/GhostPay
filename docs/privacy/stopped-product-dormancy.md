@@ -61,7 +61,12 @@ switch. Reviewed allowlist (each entry anchored to its exact text and file, with
 | F08 name | `assets/index-*.js` | the whole `ghostIdOfflineReview:[...]` array of quoted `ghostId.review.*` key names in the security-key list | identifiers, not copy; no message text ships |
 
 The F08 entry covers only that array literal (every element a quoted `ghostId.review.<Word>`, nothing else). The same
-key at a `t(...)` call site, as a `"key":"copy"` pair or in any other array is outside it and fails.
+key at a `t(...)` call site, as a `"key":"copy"` pair or in any other array is outside it and fails. The array is admitted
+only when it occurs exactly once in the file: a second `ghostIdOfflineReview:[...]` literal in the same asset (appended,
+planted or duplicated) admits neither copy, and the scan reports every hit in the file plus a line naming the number of
+region matches. The built Pages site has exactly one such literal in `assets/index-*.js`. The limit is per file: a second
+`assets/index-*.js` file carrying its own single literal would still pass; the lean module report and the release
+evidence checksums are what show an unexpected extra asset.
 
 Names match in camelCase and minified identifiers (`useGhostId`, `merchantDashboardView`), not only in prose, and in
 their plural or possessive form (`GhostIDs`, `Storefronts`, `off-ramps`, `tip jars`, `merchant dashboards`); `GhostIdentity`

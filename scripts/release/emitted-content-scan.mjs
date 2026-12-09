@@ -100,9 +100,10 @@ export const CONTENT_RULES = Object.freeze([
 /**
  * @typedef {{ rule: string; file: RegExp; context?: RegExp; tail?: RegExp; region?: RegExp; reason: string }} AllowEntry
  * `file` matches the site-relative path; `context` must match the text window around the hit and `tail` the text that
- * starts at the hit; `region` is matched against the whole file and the hit must lie inside one match, for reviewed
- * spans longer than the context window. At least one of the three is required (checked at load), so no entry admits a
- * bare product name.
+ * starts at the hit; `region` is matched against the whole file and the hit must lie inside its match, for reviewed
+ * spans longer than the context window. A region is admitted only when it matches exactly once in the file: two or more
+ * matches (a copy appended or planted next to the genuine one) admit nothing, report every hit and fail the file. At
+ * least one of the three is required (checked at load), so no entry admits a bare product name.
  */
 
 /** @type {readonly AllowEntry[]} Reviewed against apps/web/help.html, apps/web/locales/en.json and src/i18n/securityKeys.ts. */
@@ -179,13 +180,15 @@ function reviewedContextCoversHit(pattern, hit) {
   return false;
 }
 
-/** Accept this hit only when its entire span lies inside one match of a whole-file region pattern. */
-function regionCoversHit(pattern, text, hit) {
+/** Every match of a whole-file region pattern. Admission needs exactly one: see AllowEntry. */
+function regionMatches(pattern, text) {
+  return Array.from(text.matchAll(pattern), (m) => ({ start: m.index, end: m.index + m[0].length }));
+}
+
+/** Accept this hit only when its entire span lies inside the single match of a whole-file region pattern. */
+function regionCoversHit(matches, hit) {
   const hitEnd = hit.index + hit.match.length;
-  for (const m of text.matchAll(pattern)) {
-    if (m.index <= hit.index && hitEnd <= m.index + m[0].length) return true;
-  }
-  return false;
+  return matches.length === 1 && matches[0].start <= hit.index && hitEnd <= matches[0].end;
 }
 
 /**
@@ -209,12 +212,16 @@ export function scanSiteContent(siteDir, { allowlist = CONTENT_ALLOWLIST, rules 
     }
     files.push(rel);
     text = normalizeEmittedText(text);
+    const regions = allowlist.map((a) => (a.region !== undefined && a.file.test(rel) ? regionMatches(a.region, text) : []));
+    regions.forEach((matches, i) => {
+      if (matches.length > 1) problems.push(`${rel}: ${matches.length} regions match the reviewed ${allowlist[i].rule} pattern; exactly one is admitted, so none is: ${matches.map((m) => `@${m.start}`).join(', ')}`);
+    });
     for (const hit of scanText(text, rules)) {
       hitCount += 1;
-      const allowed = allowlist.findIndex((a) => a.rule === hit.rule && a.file.test(rel)
+      const allowed = allowlist.findIndex((a, i) => a.rule === hit.rule && a.file.test(rel)
         && (a.context !== undefined || a.tail !== undefined || a.region !== undefined)
         && (a.context === undefined || reviewedContextCoversHit(a.context, hit)) && (a.tail === undefined || a.tail.test(hit.tail))
-        && (a.region === undefined || regionCoversHit(a.region, text, hit)));
+        && (a.region === undefined || regionCoversHit(regions[i], hit)));
       if (allowed >= 0) {
         used.add(allowed);
         continue;

@@ -23,7 +23,9 @@ The **static** check (CI) is string-level: it proves the manifest is consistent 
 title appears as a test call in its file (a title inside a skipped `describe`, `if (false)` or `it.only` still
 counts statically), not that the test runs. It also fails a cited source, test, browser spec or user doc that is a
 stopped-product module, and privacy over-claim wording in a limit, gap, follow-up or review text (the term list and
-the same-clause negation rule are `findOverclaims` in the verifier). Only `--run` proves a title passed; run it for a
+the negation rule are `findOverclaims` in the verifier: a cue governs a claim only in the same clause, within three
+content words, never across a colon or a comma between non-claim words, and idioms such as "no secret", "no doubt" and
+"not just" are not cues). Only `--run` proves a title passed; run it for a
 release.
 
 | Status | Count |
