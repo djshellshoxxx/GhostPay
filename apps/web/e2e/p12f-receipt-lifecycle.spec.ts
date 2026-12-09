@@ -463,6 +463,8 @@ test.describe('M8 receipt/vault lifecycle (real IndexedDB)', () => {
     await order[3]!.focus();
     await page.keyboard.press('Enter');
     await expect(activateButton(page)).toBeVisible();
+    // Activate is disabled while the preview action is still settling; focus() on a disabled button is a silent no-op.
+    await expect(activateButton(page)).toBeEnabled();
     await activateButton(page).focus();
     await expect(activateButton(page)).toBeFocused();
     await page.keyboard.press('Space');
