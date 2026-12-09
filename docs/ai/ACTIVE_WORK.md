@@ -5908,3 +5908,20 @@ capacity-filler hunk of `apps/web/src/lib/reconciliationVault.invoices.test.ts` 
 Acceptance: test-first regressions for idempotent archive without rewrite, single archived receipt per payment,
 signature re-verification of imported receipts, conflict-safe import merge; deterministic fuzz and stress tests; ux-vault
 and dependent web/CLI reconciliation tests, typecheck and lint on the exact head. Draft PR only; no merge, deploy or lease.
+
+## GP-FINANCIAL-ORACLE — independent financial correctness oracle (test-only) — 2026-12-09
+
+Worker: Claude Code lead (session `session_01KtKj8ketR5Y5CmFonedqi8`) with bounded subagents. Branch `nodata/bold-goodall-3c93rp`;
+base `origin/main` `b40f2eca` (#831). Owned paths: new private test-only workspace `packages/financial-oracle/**` (no `build`
+script, no `dist`, imported by no production workspace), `docs/handoffs/GP-FINANCIAL-ORACLE/**`, the workspace entry in
+`package-lock.json`, the regenerated row in `.claude/skills/ghostpay-package-map/PACKAGE_MAP.md`, and this entry.
+Read-only (never edited here): every production fee, amount, receipt, sweep, refund and recovery source; `packages/contracts/**`;
+`.github/workflows/**`; C05 #897/#796 (fees, gross-for-net), C10 #898/#900 (receipts), sweep #772/#774, REC-P1-03..05, P12 #873,
+AMTSHAPE #912/#913, P13 #888/#901/#902, hops, PIR, P14. The integration lock and #380 lease are never acquired or edited;
+the owner authorized merging #918 once every exact-head check is green (2026-12-09).
+Acceptance: the oracle derives expectations from `docs/CONTRACTS_SPEC.md` and recorded decisions with exact bigint/rational
+arithmetic and imports no production fee/amount function; differential tests compare oracle vs chain-adapters vs the compiled
+contracts on a local anvil (synthetic funds) including 399/400, cap, decimals and revert cases; seeded fast-check campaigns with
+recorded counts and runtimes; temporary mutations (never committed) with detected/survived record; confirmed production
+discrepancies routed to their existing owner with a reproduction, not fixed here. Dormant FHE/ZK/Hops/Amount Shaping stay
+untouched and outside beta acceptance. Typecheck, lint, tests, secret scan and package-map check run with recorded outcomes.

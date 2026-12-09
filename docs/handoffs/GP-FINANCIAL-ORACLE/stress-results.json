@@ -1,0 +1,164 @@
+{
+ "ranAt": "2026-12-09T08:11:19.933Z",
+ "node": "v22.23.5",
+ "rawDir": "/tmp/gp-fin-stress-LSDMw2",
+ "opsPerLane": 100000,
+ "lanes": 4,
+ "concurrent": [
+  {
+   "chunk": 0,
+   "code": 0,
+   "signal": null,
+   "ms": 1657,
+   "passed": true,
+   "result": {
+    "lane": 0,
+    "ops": 100000,
+    "resumed": false,
+    "state": {
+     "op": 100000,
+     "chain": "934fd871fb6ad673d2f060f4848be99f2c46c02473ef2b0678abcfe02264b49f",
+     "counts": {
+      "success": 39232,
+      "revert": 52381,
+      "invalid": 8387,
+      "gfnOk": 82898,
+      "gfnRefused": 17102,
+      "mismatch": 0,
+      "gfnAboveMax": 17097,
+      "gfnAtMax": 3122
+     }
+    },
+    "ms": 652,
+    "heapDeltaMb": 9
+   }
+  },
+  {
+   "chunk": 1,
+   "code": 0,
+   "signal": null,
+   "ms": 1708,
+   "passed": true,
+   "result": {
+    "lane": 1,
+    "ops": 100000,
+    "resumed": false,
+    "state": {
+     "op": 100000,
+     "chain": "a2000a4f8c4b0ddca5edb9d6a34bb5b65e5b98df73273ccd01f8e909ea0ecca6",
+     "counts": {
+      "success": 39416,
+      "revert": 52142,
+      "invalid": 8442,
+      "gfnOk": 82874,
+      "gfnRefused": 17126,
+      "mismatch": 0,
+      "gfnAboveMax": 17115,
+      "gfnAtMax": 3120
+     }
+    },
+    "ms": 633,
+    "heapDeltaMb": 9
+   }
+  },
+  {
+   "chunk": 2,
+   "code": 0,
+   "signal": null,
+   "ms": 1561,
+   "passed": true,
+   "result": {
+    "lane": 2,
+    "ops": 100000,
+    "resumed": false,
+    "state": {
+     "op": 100000,
+     "chain": "6836269263a0667cff2df36abd928b15e13246ab87f9714bfef7ebe1dfd78660",
+     "counts": {
+      "success": 39243,
+      "revert": 52259,
+      "invalid": 8498,
+      "gfnOk": 82854,
+      "gfnRefused": 17146,
+      "mismatch": 0,
+      "gfnAboveMax": 17140,
+      "gfnAtMax": 3141
+     }
+    },
+    "ms": 606,
+    "heapDeltaMb": 8
+   }
+  },
+  {
+   "chunk": 3,
+   "code": 0,
+   "signal": null,
+   "ms": 1566,
+   "passed": true,
+   "result": {
+    "lane": 3,
+    "ops": 100000,
+    "resumed": false,
+    "state": {
+     "op": 100000,
+     "chain": "6b7381b05ca91644d7fa29414ca44d5934a91f95c707c99cec95f44018eb396e",
+     "counts": {
+      "success": 39095,
+      "revert": 52506,
+      "invalid": 8399,
+      "gfnOk": 82883,
+      "gfnRefused": 17117,
+      "mismatch": 0,
+      "gfnAboveMax": 17114,
+      "gfnAtMax": 3183
+     }
+    },
+    "ms": 613,
+    "heapDeltaMb": 8
+   }
+  }
+ ],
+ "solo": {
+  "chunk": 0,
+  "code": 0,
+  "signal": null,
+  "ms": 1347,
+  "passed": true,
+  "result": {
+   "lane": 0,
+   "ops": 100000,
+   "resumed": false,
+   "state": {
+    "op": 100000,
+    "chain": "934fd871fb6ad673d2f060f4848be99f2c46c02473ef2b0678abcfe02264b49f",
+    "counts": {
+     "success": 39232,
+     "revert": 52381,
+     "invalid": 8387,
+     "gfnOk": 82898,
+     "gfnRefused": 17102,
+     "mismatch": 0,
+     "gfnAboveMax": 17097,
+     "gfnAtMax": 3122
+    }
+   },
+   "ms": 536,
+   "heapDeltaMb": 18
+  }
+ },
+ "deterministicUnderConcurrency": true,
+ "interrupt": {
+  "opsPerLane": 100000,
+  "killedSignal": "SIGKILL",
+  "killedPassed": false,
+  "checkpointsBeforeKill": 3,
+  "resumedFromOp": 15000,
+  "resumedPassed": true,
+  "reference": "06a84e6bbf0633a00c99216aa13a3925fc1ccc1174e92056a854825c5479d569",
+  "resumedChain": "06a84e6bbf0633a00c99216aa13a3925fc1ccc1174e92056a854825c5479d569",
+  "killedMidRun": true,
+  "resumedFlag": true,
+  "countsEqual": true,
+  "identical": true
+ }
+}

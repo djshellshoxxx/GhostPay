@@ -1,0 +1,2220 @@
+[
+ {
+  "area": "router",
+  "rows": [
+   {
+    "id": "FEE-ROUTER-01",
+    "calculation": "Router fee = floor(gross * FEE_BPS / BPS), FEE_BPS=25, BPS=10000 (scheme 1 router)",
+    "requirement": "Fee is 25 bps of gross, rounded down; payments below 400 base units pay no fee",
+    "spec_ref": "docs/CONTRACTS_SPEC.md:11,27; docs/FEE_SCHEDULE.md:16,25; docs/adr/ADR-LOG.md:67",
+    "source_paths": [
+     "packages/contracts/src/GhostPayRouter.sol:216",
+     "packages/contracts/src/GhostPayRouter.sol:25-26,32-35",
+     "packages/chain-adapters/src/fees.ts:39-41",
+     "packages/chain-adapters/src/fees.ts:13"
+    ],
+    "existing_tests": [
+     "packages/contracts/test/GhostPayRouter.t.sol:84 (test_payERC20_splitsFeeAndNet)",
+     "packages/contracts/test/GhostPayRouter.t.sol:99 (dust) and :111 (boundary 400)",
+     "packages/contracts/test/GhostPayRouter.fuzz.t.sol:19 (testFuzz_feeConservationAndFloorRounding)",
+     "packages/contracts/test/GhostPayRouter.fuzz.t.sol:44 (testFuzz_dustBelow400PaysNoFee)",
+     "packages/chain-adapters/src/fees.test.ts:15-16 (constants vs Solidity source)",
+     "packages/chain-adapters/src/fees.test.ts:25-36 (vectors)",
+     "packages/chain-adapters/src/router.fuzz.test.ts",
+     "packages/chain-adapters/src/router.anvil.test.ts (differential, skips without ANVIL_BIN)"
+    ],
+    "independent_expectation": "fee = floor(gross/400) exactly (25/10000 = 1/400). Range 0 <= gross <= MAX_ROUTER_GROSS. Vectors: 0->0, 399->0, 400->1, 799->1, 800->2, 10000->25. Rounding: floor (fee rounds down, so net rounds up in the payee's favour).",
+    "owner": "unowned by ACTIVE_WORK; open PR 897 (feat/c05-signed-invoices-fees, 'exact amounts and ordinary fees (#796/#845)') and PR 912 (router differential/Anvil tests) are fee-adjacent, scope not verified",
+    "scope": "core-beta",
+    "missing_evidence": "no Anvil run executed in this read-only pass; FEE_SCHEDULE.md:35 itself says the differential test was not verified by the doc author",
+    "conflicts": "none for the formula across spec, contract and TS. Policy router uses the same rule at GhostPayPolicyRouter.sol:262-264. Three TS copies of routerFee exist (fees.ts:39, payer-sponsor/src/routerTargets.ts:84-86, see FEE-ROUTER-15).",
+    "oracle_coverage_status": "covered",
+    "oracle_coverage": "`oracle/oracle.test.ts` \"router fee oracle (F-PAY)\"; `differential/fees.differential.test.ts` \"router fee: oracle vs chain-adapters\"; `fuzz/fees.fuzz.test.ts` \"router fee: oracle == production for every representable gross\"; `differential/router.anvil.test.ts` \"boundary grosses match the oracle exactly\"",
+    "oracle_coverage_tests": [
+     {
+      "file": "packages/financial-oracle/src/oracle/oracle.test.ts",
+      "name": "router fee oracle (F-PAY)"
+     },
+     {
+      "file": "packages/financial-oracle/src/differential/fees.differential.test.ts",
+      "name": "router fee: oracle vs chain-adapters"
+     },
+     {
+      "file": "packages/financial-oracle/src/fuzz/fees.fuzz.test.ts",
+      "name": "router fee: oracle == production for every representable gross"
+     },
+     {
+      "file": "packages/financial-oracle/src/differential/router.anvil.test.ts",
+      "name": "boundary grosses match the oracle exactly"
+     }
+    ]
+   },
+   {
+    "id": "FEE-ROUTER-02",
+    "calculation": "Router net = gross - fee; delivered to stealth address and carried in metadata",
+    "requirement": "net = gross - fee; net >= minNet and net > 0",
+    "spec_ref": "docs/CONTRACTS_SPEC.md:27; docs/FEE_SCHEDULE.md:25; packages/contracts/DEVIATIONS.md:15-16 (item 3, no separate net>0 branch)",
+    "source_paths": [
+     "packages/contracts/src/GhostPayRouter.sol:216-218",
+     "packages/chain-adapters/src/fees.ts:51-54 (routerNet)",
+     "packages/chain-adapters/src/fees.ts:69-72 (routerSplit)",
+     "packages/chain-adapters/src/router.ts:128-129 (buildPaymentTx)",
+     "packages/chain-adapters/src/router.ts:297-298 (assemble)"
+    ],
+    "existing_tests": [
+     "packages/chain-adapters/src/fees.test.ts:34-36",
+     "packages/chain-adapters/src/router.test.ts:91",
+     "packages/contracts/test/GhostPayRouter.fuzz.t.sol:19 (fee + net == gross)",
+     "packages/contracts/test/GhostPayRouter.t.sol:99"
+    ],
+    "independent_expectation": "net = gross - floor(gross/400) = ceil(gross*399/400). Range 1 <= gross <= MAX_ROUTER_GROSS, net >= 1. Vectors: 1->1, 399->399, 400->399, 401->401, 10000->9975. fee + net == gross.",
+    "owner": "unowned for routerNet; PR 796 edits the inverse in the same file",
+    "scope": "core-beta",
+    "missing_evidence": "none",
+    "conflicts": "Spec text CONTRACTS_SPEC.md:27 lists 'net > 0' as a rule; code has no separate branch (GhostPayRouter.sol:217 comment, DEVIATIONS.md item 3). Equivalent because fee < gross for gross > 0; documented deviation, not a functional conflict.",
+    "oracle_coverage_status": "covered",
+    "oracle_coverage": "`differential/fees.differential.test.ts` \"agrees on fee, net and split at every boundary gross\"; `differential/router.anvil.test.ts` \"ERC-20: oracle, TypeScript preview and on-chain deltas agree\"; `differential/router.anvil.test.ts` \"native: oracle, TypeScript preview and on-chain deltas agree\"",
+    "oracle_coverage_tests": [
+     {
+      "file": "packages/financial-oracle/src/differential/fees.differential.test.ts",
+      "name": "agrees on fee, net and split at every boundary gross"
+     },
+     {
+      "file": "packages/financial-oracle/src/differential/router.anvil.test.ts",
+      "name": "ERC-20: oracle, TypeScript preview and on-chain deltas agree"
+     },
+     {
+      "file": "packages/financial-oracle/src/differential/router.anvil.test.ts",
+      "name": "native: oracle, TypeScript preview and on-chain deltas agree"
+     }
+    ]
+   },
+   {
+    "id": "FEE-ROUTER-03",
+    "calculation": "Maximum gross and overflow guard: gross * 25 must not overflow uint256; gross > 0",
+    "requirement": "gross == 0 reverts ZeroAmount; gross above type(uint256).max / FEE_BPS reverts with checked-arithmetic panic 0x11; TS refuses gross outside [1, MAX_ROUTER_GROSS]",
+    "spec_ref": "packages/contracts/src/GhostPayRouter.sol:25-26 (natspec); docs/CONTRACTS_SPEC.md:27 ('gross > 0'; no explicit max found in spec)",
+    "source_paths": [
+     "packages/contracts/src/GhostPayRouter.sol:215-216 (ZeroAmount, checked multiply)",
+     "packages/chain-adapters/src/fees.ts:26 (MAX_ROUTER_GROSS)",
+     "packages/chain-adapters/src/fees.ts:39-40 (routerFee range check)",
+     "packages/chain-adapters/src/router.ts:125 (buildPaymentTx gross check)",
+     "packages/chain-adapters/src/router.ts:296 (assemble gross check)"
+    ],
+    "existing_tests": [
+     "packages/contracts/test/GhostPayRouter.t.sol:268 (test_payERC20_revertsOverflowingGross)",
+     "packages/chain-adapters/src/fees.test.ts:39 (routerFee(MAX_ROUTER_GROSS))",
+     "packages/chain-adapters/src/fees.test.ts:79-81 (grossForNet rejects 0, MAX_UINT256, MAX_ROUTER_GROSS)",
+     "packages/chain-adapters/src/router.fuzz.test.ts",
+     "packages/chain-adapters/src/quote.test.ts"
+    ],
+    "independent_expectation": "MAX_ROUTER_GROSS = floor((2^256-1)/25) (about 4.6317e75). Valid gross: 1..MAX. gross = MAX+1 must revert in the contract (Panic 0x11) and be refused in TS (INVALID_INPUT or PREVIEW_MISMATCH). Native: msg.value is bounded by balance so the max is unreachable on-chain.",
+    "owner": "unowned",
+    "scope": "core-beta",
+    "missing_evidence": "payer-sponsor/src/routerTargets.ts:84-86 has no MAX check (FEE-ROUTER-15)",
+    "conflicts": "Contract reverts with a Panic, TS with INVALID_INPUT; both reject the same range, no functional conflict.",
+    "oracle_coverage_status": "covered",
+    "oracle_coverage": "`oracle/oracle.test.ts` \"places the overflow boundary exactly at floor(UINT256_MAX / 25)\"; `differential/fees.differential.test.ts` \"agrees on the representable bound\"; `differential/router.anvil.test.ts` \"minNet boundaries, wrong metadata net and zero gross\"",
+    "oracle_coverage_tests": [
+     {
+      "file": "packages/financial-oracle/src/oracle/oracle.test.ts",
+      "name": "places the overflow boundary exactly at floor(UINT256_MAX / 25)"
+     },
+     {
+      "file": "packages/financial-oracle/src/differential/fees.differential.test.ts",
+      "name": "agrees on the representable bound"
+     },
+     {
+      "file": "packages/financial-oracle/src/differential/router.anvil.test.ts",
+      "name": "minNet boundaries, wrong metadata net and zero gross"
+     }
+    ]
+   },
+   {
+    "id": "FEE-ROUTER-04",
+    "calculation": "Inverse: grossForNet(net) = minimal gross g with g - floor(g*25/10000) >= net (payer_pays invoices)",
+    "requirement": "Smallest gross whose router net is at least net; may exceed net by at most 1 unit; result must be <= MAX_ROUTER_GROSS",
+    "spec_ref": "packages/chain-adapters/src/fees.ts:74-81 (doc comment); docs/FEE_SCHEDULE.md:25 (no closed-form inverse stated; none found)",
+    "source_paths": [
+     "packages/chain-adapters/src/fees.ts:82-92",
+     "packages/chain-adapters/src/fees.ts:87 (early reject of the first estimate)",
+     "packages/chain-adapters/src/adapter.ts:192 (consumer, payer_pays)",
+     "packages/chain-adapters/src/payments.test.ts:131 (consumer in test)",
+     "packages/amount-blur/src/split.ts:1 (consumer)"
+    ],
+    "existing_tests": [
+     "packages/chain-adapters/src/fees.test.ts:62-81 (property loop, vectors 1->1, 399->399, 400->401, rejects 0/MAX_UINT256/MAX_ROUTER_GROSS)",
+     "packages/amount-blur/src/split.test.ts:82-90,154"
+    ],
+    "independent_expectation": "g = floor(400*(net-1)/399) + 1 for net >= 1 (minimal g, i.e. ceil(net*400/399) adjusted by +-1). Vectors: 1->1, 399->399, 400->401, 9975->10000. Must satisfy routerNet(g) >= net and routerNet(g-1) < net. Boundary: net = 4620104360568916197400482301846647523345472388159058505174357601915733872634 has minimal gross exactly MAX_ROUTER_GROSS (re-verified here with a BigInt replay: the g0 estimate exceeds MAX while f(MAX)=net and f(MAX-1)<net) but fees.ts:87 throws INVALID_INPUT.",
+    "owner": "PR 796 (prs1.txt:84, branch automation/20261129-fee-boundary/root/gross-for-net, 'Fix gross-for-net at the representable router boundary'); PR 897 cites #796",
+    "scope": "core-beta",
+    "missing_evidence": "no committed test at the representable boundary net; existing tests only check MAX_ROUTER_GROSS as an input",
+    "conflicts": "Defect: fees.ts:87 rejects the estimate g0 before the downward correction loop at :88, contradicting the doc contract 'smallest gross' (fees.ts:75) and the documented throw condition 'result exceeds MAX_ROUTER_GROSS' (fees.ts:80), since the true result is representable.",
+    "oracle_coverage_status": "covered",
+    "oracle_coverage": "`oracle/oracle.test.ts` \"gross-for-net oracle\"; `differential/fees.differential.test.ts` \"gross-for-net: oracle vs chain-adapters\"; `differential/fees.differential.test.ts` \"FIN-F01: at the maximum representable net\"; `fuzz/fees.fuzz.test.ts` \"production grossForNet equals the oracle minimal gross\"",
+    "oracle_coverage_tests": [
+     {
+      "file": "packages/financial-oracle/src/oracle/oracle.test.ts",
+      "name": "gross-for-net oracle"
+     },
+     {
+      "file": "packages/financial-oracle/src/differential/fees.differential.test.ts",
+      "name": "gross-for-net: oracle vs chain-adapters"
+     },
+     {
+      "file": "packages/financial-oracle/src/differential/fees.differential.test.ts",
+      "name": "FIN-F01: at the maximum representable net"
+     },
+     {
+      "file": "packages/financial-oracle/src/fuzz/fees.fuzz.test.ts",
+      "name": "production grossForNet equals the oracle minimal gross"
+     }
+    ]
+   },
+   {
+    "id": "FEE-ROUTER-05",
+    "calculation": "Slippage floor: revert when net < minNet; client default minNet = net",
+    "requirement": "net >= minNet; buildPaymentTx requires 1 <= minNet <= net; decode requires minNet <= net",
+    "spec_ref": "docs/CONTRACTS_SPEC.md:27; packages/chain-adapters/src/router.ts:73 (doc: 1 <= minNet <= net)",
+    "source_paths": [
+     "packages/contracts/src/GhostPayRouter.sol:219 (SlippageExceeded)",
+     "packages/contracts/src/GhostPayPolicyRouter.sol:265",
+     "packages/chain-adapters/src/router.ts:130-131 (default and bounds)",
+     "packages/chain-adapters/src/router.ts:299 (decode check minNet > net)"
+    ],
+    "existing_tests": [
+     "packages/contracts/test/GhostPayRouter.fuzz.t.sol:101 (testFuzz_slippageGuard)",
+     "packages/chain-adapters/src/router.test.ts:91,127"
+    ],
+    "independent_expectation": "Contract accepts iff minNet <= gross - floor(gross/400); minNet = 0 is accepted on-chain. TS build refuses minNet < 1 or > net.",
+    "owner": "unowned",
+    "scope": "core-beta",
+    "missing_evidence": "no test pins that decodePaymentCalldata accepts minNet = 0 like the contract",
+    "conflicts": "Asymmetry: decodePaymentCalldata (router.ts:299) accepts minNet = 0 calldata that buildPaymentTx (router.ts:131) refuses to build; not a spec contradiction.",
+    "oracle_coverage_status": "covered",
+    "oracle_coverage": "`differential/router.anvil.test.ts` \"minNet boundaries, wrong metadata net and zero gross\"; `differential/router.anvil.test.ts` \"minNet and metadata mismatches\"; `differential/policyRouter.anvil.test.ts` \"minNet = net ok, net+1 slippage\"; `differential/crossfeature.test.ts` \"router builder, decoder and preview agree with the oracle gross/net/minNet/value\"",
+    "oracle_coverage_tests": [
+     {
+      "file": "packages/financial-oracle/src/differential/router.anvil.test.ts",
+      "name": "minNet boundaries, wrong metadata net and zero gross"
+     },
+     {
+      "file": "packages/financial-oracle/src/differential/router.anvil.test.ts",
+      "name": "minNet and metadata mismatches"
+     },
+     {
+      "file": "packages/financial-oracle/src/differential/policyRouter.anvil.test.ts",
+      "name": "minNet = net ok, net+1 slippage"
+     },
+     {
+      "file": "packages/financial-oracle/src/differential/crossfeature.test.ts",
+      "name": "router builder, decoder and preview agree with the oracle gross/net/minNet/value"
+     }
+    ]
+   },
+   {
+    "id": "FEE-ROUTER-06",
+    "calculation": "Native checkout split (payNative): gross = msg.value; fee then net sent with all gas",
+    "requirement": "fee = floor(msg.value*25/10000) to FEE_RECIPIENT, net to stealth; FeeCollected(NATIVE, fee) only when fee > 0; native fee call skipped when fee == 0",
+    "spec_ref": "docs/CONTRACTS_SPEC.md:32; docs/FEE_SCHEDULE.md:27; packages/contracts/DEVIATIONS.md:12-14",
+    "source_paths": [
+     "packages/contracts/src/GhostPayRouter.sol:109-127",
+     "packages/contracts/src/GhostPayRouter.sol:241-248 (_sendNative)",
+     "packages/chain-adapters/src/router.ts:167-168 (value = gross)",
+     "packages/chain-adapters/src/router.ts:262 (decode gross = tx.value)",
+     "packages/chain-adapters/src/router.ts:301-303 (value checks)"
+    ],
+    "existing_tests": [
+     "packages/contracts/test/GhostPayRouter.t.sol:709 (splits fee and net)",
+     "packages/contracts/test/GhostPayRouter.t.sol:727 (dust skips fee transfer)",
+     "packages/contracts/test/GhostPayRouter.fuzz.t.sol:161 (testFuzz_native)",
+     "packages/chain-adapters/src/router.test.ts:81"
+    ],
+    "independent_expectation": "feeRecipient delta = floor(msg.value/400); stealth delta = msg.value - fee; router balance 0; tx.value == gross.",
+    "owner": "unowned",
+    "scope": "core-beta",
+    "missing_evidence": "none; pinned by unit and fuzz tests",
+    "conflicts": "none. FEE_SCHEDULE.md:27 (all gas forwarded) matches the contract.",
+    "oracle_coverage_status": "covered",
+    "oracle_coverage": "`differential/router.anvil.test.ts` \"boundary grosses and failures match the oracle; payer debit is gross plus gas exactly\"; `differential/router.anvil.test.ts` \"seeded random grosses match the oracle\"; `differential/policyRouter.anvil.test.ts` \"native: boundary and 25 seeded random grosses match the oracle\"",
+    "oracle_coverage_tests": [
+     {
+      "file": "packages/financial-oracle/src/differential/router.anvil.test.ts",
+      "name": "boundary grosses and failures match the oracle; payer debit is gross plus gas exactly"
+     },
+     {
+      "file": "packages/financial-oracle/src/differential/router.anvil.test.ts",
+      "name": "seeded random grosses match the oracle"
+     },
+     {
+      "file": "packages/financial-oracle/src/differential/policyRouter.anvil.test.ts",
+      "name": "native: boundary and 25 seeded random grosses match the oracle"
+     }
+    ]
+   },
+   {
+    "id": "FEE-ROUTER-07",
+    "calculation": "ERC-20 fee and net transfer with exact balance-delta checks (payERC20, payERC20WithPermit, payERC20WithBuffer)",
+    "requirement": "stealth balance rises by exactly net and FEE_RECIPIENT by exactly fee; fee transfer skipped when fee == 0; FeeCollected only when fee > 0; stealth must not equal 0, router or FEE_RECIPIENT",
+    "spec_ref": "docs/CONTRACTS_SPEC.md:27,32; packages/contracts/DEVIATIONS.md:2 (item 2)",
+    "source_paths": [
+     "packages/contracts/src/GhostPayRouter.sol:161-175 (_payERC20)",
+     "packages/contracts/src/GhostPayRouter.sol:179-199 (_pull)",
+     "packages/contracts/src/GhostPayRouter.sol:210 (stealth checks)",
+     "packages/contracts/src/GhostPayPolicyRouter.sol:210-230"
+    ],
+    "existing_tests": [
+     "packages/contracts/test/GhostPayRouter.t.sol:84,93",
+     "packages/contracts/test/GhostPayRouter.t.sol:447 (fee-on-transfer rejected)",
+     "packages/contracts/test/GhostPayRouter.t.sol:475 (blacklisted fee recipient)",
+     "packages/contracts/test/GhostPayRouter.fuzz.t.sol:19"
+    ],
+    "independent_expectation": "After success: balanceOf(stealth) delta == net, balanceOf(feeRecipient) delta == fee, payer delta == -gross, router token balance == 0 (invariant-only). Any deviation reverts UnexpectedBalanceDelta.",
+    "owner": "unowned",
+    "scope": "core-beta",
+    "missing_evidence": "router zero-balance is invariant-test only (CONTRACTS_SPEC.md:32), no runtime check",
+    "conflicts": "none; spec itself says the zero balance is checked by invariant tests, not at runtime.",
+    "oracle_coverage_status": "covered",
+    "oracle_coverage": "`differential/router.anvil.test.ts` \"boundary grosses match the oracle exactly\"; `differential/router.anvil.test.ts` \"partial allowance and short balance are all-or-nothing\"; `differential/router.anvil.test.ts` \"ERC-20: oracle, TypeScript preview and on-chain deltas agree\"",
+    "oracle_coverage_tests": [
+     {
+      "file": "packages/financial-oracle/src/differential/router.anvil.test.ts",
+      "name": "boundary grosses match the oracle exactly"
+     },
+     {
+      "file": "packages/financial-oracle/src/differential/router.anvil.test.ts",
+      "name": "partial allowance and short balance are all-or-nothing"
+     },
+     {
+      "file": "packages/financial-oracle/src/differential/router.anvil.test.ts",
+      "name": "ERC-20: oracle, TypeScript preview and on-chain deltas agree"
+     }
+    ]
+   },
+   {
+    "id": "FEE-ROUTER-08",
+    "calculation": "Permit value used for the ERC-2612 allowance in payERC20WithPermit",
+    "requirement": "permit(owner=msg.sender, spender=router, value=gross, deadline, v, r, s) in try/catch; transfer still needs allowance >= gross",
+    "spec_ref": "docs/CONTRACTS_SPEC.md:16; packages/contracts/DEVIATIONS.md:8-10 (item 1); packages/chain-adapters/src/router.ts:79 (doc: value = gross)",
+    "source_paths": [
+     "packages/contracts/src/GhostPayRouter.sol:84-108 (permit call at 102-104)",
+     "packages/contracts/src/GhostPayPolicyRouter.sol:109-135 (permit call at 130)",
+     "packages/chain-adapters/src/router.ts:169-177",
+     "packages/chain-adapters/src/router.ts:244-248",
+     "packages/chain-adapters/src/router.ts:382-387"
+    ],
+    "existing_tests": [
+     "packages/contracts/test/GhostPayRouter.t.sol:578 (happy path)",
+     "packages/contracts/test/GhostPayRouter.t.sol:602 (front-run permit)",
+     "packages/contracts/test/GhostPayRouter.t.sol:626 (invalid permit, no allowance)",
+     "packages/contracts/test/GhostPayRouter.t.sol:649 (no-permit token with allowance)",
+     "packages/chain-adapters/src/router.test.ts:56,63"
+    ],
+    "independent_expectation": "Signed permit value must equal gross and spender the router; allowance needed = gross (fee + net). Mismatched value leaves the call dependent on existing allowance.",
+    "owner": "PR 856 (prs1.txt:48, 'Require canonical ERC-2612 nonces throughout checkout'); PR 885 (C06 wallet authorization, #847/#856); PR 720 (prs2.txt:17) proposes payERC20WithPermitAndBuffer, absent from current source",
+    "scope": "core-beta",
+    "missing_evidence": "the signed permit value is not in calldata, so no client check of value == gross exists",
+    "conflicts": "Gap: assertPreviewMatchesCalldata compares permit v/r/s only; a wrong-value permit fails silently inside try/catch (GhostPayRouter.sol:102-104). No spec contradiction.",
+    "oracle_coverage_status": "covered",
+    "oracle_coverage": "`differential/router.anvil.test.ts` \"permit for gross succeeds; a permit over a different value is all-or-nothing\"",
+    "oracle_coverage_tests": [
+     {
+      "file": "packages/financial-oracle/src/differential/router.anvil.test.ts",
+      "name": "permit for gross succeeds; a permit over a different value is all-or-nothing"
+     }
+    ]
+   },
+   {
+    "id": "FEE-ROUTER-09",
+    "calculation": "Gas buffer forwarding (payERC20WithBuffer): msg.value forwarded to stealth, no router fee, 1 <= msg.value <= maxBufferWei",
+    "requirement": "BufferRequired if msg.value == 0; BufferTooLarge if msg.value > maxBufferWei; checked before all other checks; fee computed on token gross only",
+    "spec_ref": "docs/CONTRACTS_SPEC.md:32; docs/FEE_SCHEDULE.md:28; packages/contracts/DEVIATIONS.md:20 (item 5)",
+    "source_paths": [
+     "packages/contracts/src/GhostPayRouter.sol:132-147 (142-145 checks and forward)",
+     "packages/contracts/src/GhostPayPolicyRouter.sol:161-178 (173-176)",
+     "packages/chain-adapters/src/router.ts:178-190",
+     "packages/chain-adapters/src/router.ts:252-255",
+     "packages/chain-adapters/src/router.ts:300-301"
+    ],
+    "existing_tests": [
+     "packages/contracts/test/GhostPayRouter.t.sol:880 (forwards value without fee)",
+     "packages/contracts/test/GhostPayRouter.t.sol:896 (BufferRequired)",
+     "packages/contracts/test/GhostPayRouter.t.sol:901 (BufferTooLarge)",
+     "packages/contracts/test/GhostPayRouter.fuzz.t.sol:173 (testFuzz_bufferIsNeverCharged)",
+     "packages/chain-adapters/src/router.test.ts:67,76"
+    ],
+    "independent_expectation": "stealth native delta = buffer exactly; token fee = floor(gross/400); token net = gross - fee; accept iff 1 <= buffer <= maxBufferWei; TS requires bufferWei <= maxBufferWei <= MAX_UINT256.",
+    "owner": "unowned; PR 856/885 and PR 912 touch checkout paths per titles, unverified",
+    "scope": "core-beta",
+    "missing_evidence": "none for the router rule",
+    "conflicts": "none found. CONTRACTS_SPEC.md:32 states the same rule as the code.",
+    "oracle_coverage_status": "covered",
+    "oracle_coverage": "`differential/router.anvil.test.ts` \"payERC20WithBuffer: BufferRequired, BufferTooLarge and a valid buffer forwarded without fee\"",
+    "oracle_coverage_tests": [
+     {
+      "file": "packages/financial-oracle/src/differential/router.anvil.test.ts",
+      "name": "payERC20WithBuffer: BufferRequired, BufferTooLarge and a valid buffer forwarded without fee"
+     }
+    ]
+   },
+   {
+    "id": "FEE-ROUTER-10",
+    "calculation": "Announcement metadata net field (57 bytes: viewTag | marker | asset | net uint256 BE)",
+    "requirement": "length 57; marker 0xa9059cbb (ERC-20) or 0xeeeeeeee (native); asset equals token or NATIVE; uint256 net field equals computed net",
+    "spec_ref": "docs/CONTRACTS_SPEC.md:27-29; docs/CONTRACTS_SPEC.md:84 (net receipt equals metadata amount)",
+    "source_paths": [
+     "packages/contracts/src/GhostPayRouter.sol:226-236 (_checkMetadata)",
+     "packages/contracts/src/GhostPayRouter.sol:118-119,196 (calls with net)",
+     "packages/core-crypto/src/metadata.ts (buildErc20Metadata, buildNativeMetadata, parseMetadata)",
+     "packages/chain-adapters/src/router.ts:316-319",
+     "packages/payer-sponsor/src/routerTargets.ts:97-101"
+    ],
+    "existing_tests": [
+     "packages/contracts/test/GhostPayRouter.fuzz.t.sol:84 (testFuzz_metadataAmountMustEqualNet)",
+     "packages/contracts/test/GhostPayRouter.fuzz.t.sol:134 (testFuzz_metadataStructure)",
+     "packages/chain-adapters/src/payments.test.ts:170-174",
+     "packages/chain-adapters/src/router.test.ts"
+    ],
+    "independent_expectation": "metadata = viewTag(1) || marker(4) || asset(20) || net(32 BE), net = gross - floor(gross/400); view tag is free.",
+    "owner": "unowned",
+    "scope": "core-beta",
+    "missing_evidence": "core-crypto/src/metadata.ts line numbers not re-verified in this pass",
+    "conflicts": "Drift in payer-sponsor/src/routerTargets.ts:97-101: net >= 0 accepted (zero net allowed) vs core-crypto rejecting zero amounts per the first agent's note (not re-verified here).",
+    "oracle_coverage_status": "partial",
+    "oracle_coverage": "partial: `differential/router.anvil.test.ts` \"minNet boundaries, wrong metadata net and zero gross\"; `differential/router.anvil.test.ts` \"minNet and metadata mismatches\"; `differential/crossfeature.test.ts` \"router builder, decoder and preview agree with the oracle gross/net/minNet/value\". Not covered: the metadata net value is checked against the oracle (wrong metadata net must revert); the 57-byte layout (viewTag, marker, asset) is not independently asserted by any oracle test",
+    "oracle_coverage_tests": [
+     {
+      "file": "packages/financial-oracle/src/differential/router.anvil.test.ts",
+      "name": "minNet boundaries, wrong metadata net and zero gross"
+     },
+     {
+      "file": "packages/financial-oracle/src/differential/router.anvil.test.ts",
+      "name": "minNet and metadata mismatches"
+     },
+     {
+      "file": "packages/financial-oracle/src/differential/crossfeature.test.ts",
+      "name": "router builder, decoder and preview agree with the oracle gross/net/minNet/value"
+     }
+    ]
+   },
+   {
+    "id": "FEE-ROUTER-11",
+    "calculation": "Preview and calldata equality: rebuilt fee, net, minNet, value, metadata compared to tx",
+    "requirement": "preview must equal decoded calldata on compared fields; decoded calldata must re-encode byte-identically; tx.value == gross (native), buffer (buffer method), 0 otherwise",
+    "spec_ref": "docs/APP_AND_RELAYER_SPEC.md:11 (decode and assert equality before sending); packages/chain-adapters/src/router.ts:364-366 (doc)",
+    "source_paths": [
+     "packages/chain-adapters/src/router.ts:226-278 (decodePaymentCalldata)",
+     "packages/chain-adapters/src/router.ts:293-335 (assemble)",
+     "packages/chain-adapters/src/router.ts:355-358 (COMPARED)",
+     "packages/chain-adapters/src/router.ts:374-388 (assertPreviewMatchesCalldata)"
+    ],
+    "existing_tests": [
+     "packages/chain-adapters/src/router.test.ts:98,254",
+     "packages/chain-adapters/src/router.fuzz.test.ts",
+     "packages/chain-adapters/src/router.anvil.test.ts"
+    ],
+    "independent_expectation": "For any decoded calldata: fee = floor(gross/400); net = gross - fee; require gross in [1, MAX_ROUTER_GROSS], minNet <= net.",
+    "owner": "unowned; PR 912 overlaps router boundary tests per title",
+    "scope": "core-beta",
+    "missing_evidence": "router.anvil.test.ts skipped without ANVIL_BIN; not executed here",
+    "conflicts": "Permit value is neither in COMPARED nor in calldata (FEE-ROUTER-08). A fee-policy change needs contract, fees.ts and routerTargets.ts updated together.",
+    "oracle_coverage_status": "covered",
+    "oracle_coverage": "`differential/crossfeature.test.ts` \"adapter request, built transaction, calldata and preview equal the oracle for every policy and token\"; `differential/crossfeature.test.ts` \"a calldata whose target or deadline was edited after the preview is rejected naming the field\"; `differential/crossfeature.test.ts` \"stale amount, fee policy, token, minNet, stealth or deadline cannot reuse an obsolete authorization\"; `fuzz/crossfeature.fuzz.test.ts` \"adapter, router, calldata, reconciliation and stale-terms guards equal the oracle\"",
+    "oracle_coverage_tests": [
+     {
+      "file": "packages/financial-oracle/src/differential/crossfeature.test.ts",
+      "name": "adapter request, built transaction, calldata and preview equal the oracle for every policy and token"
+     },
+     {
+      "file": "packages/financial-oracle/src/differential/crossfeature.test.ts",
+      "name": "a calldata whose target or deadline was edited after the preview is rejected naming the field"
+     },
+     {
+      "file": "packages/financial-oracle/src/differential/crossfeature.test.ts",
+      "name": "stale amount, fee policy, token, minNet, stealth or deadline cannot reuse an obsolete authorization"
+     },
+     {
+      "file": "packages/financial-oracle/src/fuzz/crossfeature.fuzz.test.ts",
+      "name": "adapter, router, calldata, reconciliation and stale-terms guards equal the oracle"
+     }
+    ]
+   },
+   {
+    "id": "FEE-ROUTER-12",
+    "calculation": "Policy-account router (scheme 2) reuses the identical fee/net/minNet/metadata rules",
+    "requirement": "Same 25 bps floor fee, net = gross - fee >= minNet, FeeCollected only when fee > 0, exact balance deltas",
+    "spec_ref": "docs/CONTRACTS_SPEC.md:78-79; docs/FEE_SCHEDULE.md:16",
+    "source_paths": [
+     "packages/contracts/src/GhostPayPolicyRouter.sol:262-265",
+     "packages/contracts/src/GhostPayPolicyRouter.sol:40 (FEE_BPS)",
+     "packages/contracts/src/GhostPayPolicyRouter.sol:137-157 (payNative)",
+     "packages/contracts/src/GhostPayPolicyRouter.sol:210-230 (_pull)"
+    ],
+    "existing_tests": [
+     "packages/contracts/test/GhostPayPolicyRouter.t.sol:354,363,369,380",
+     "packages/contracts/test/GhostPayPolicyRouter.fuzz.t.sol"
+    ],
+    "independent_expectation": "Same as FEE-ROUTER-01/02/07. Announcement scheme id per CONTRACTS_SPEC.md:79 is 0x47500002.",
+    "owner": "unowned",
+    "scope": "dormant",
+    "missing_evidence": "test line numbers for the policy router were not re-verified; no TS mirror located in chain-adapters",
+    "conflicts": "docs/adr/ADR-LOG.md:75 versus CONTRACTS_SPEC.md:79 on scheme ids are not a fee contradiction (not re-read here).",
+    "oracle_coverage_status": "covered",
+    "oracle_coverage": "`differential/policyRouter.anvil.test.ts` \"ERC-20 boundary grosses match the oracle\"; `differential/policyRouter.anvil.test.ts` \"native: boundary and 25 seeded random grosses match the oracle\"; `differential/policyRouter.anvil.test.ts` \"minNet = net ok, net+1 slippage\" (dormant row: checked read-only against the compiled GhostPayPolicyRouter, not beta acceptance)",
+    "oracle_coverage_tests": [
+     {
+      "file": "packages/financial-oracle/src/differential/policyRouter.anvil.test.ts",
+      "name": "ERC-20 boundary grosses match the oracle"
+     },
+     {
+      "file": "packages/financial-oracle/src/differential/policyRouter.anvil.test.ts",
+      "name": "native: boundary and 25 seeded random grosses match the oracle"
+     },
+     {
+      "file": "packages/financial-oracle/src/differential/policyRouter.anvil.test.ts",
+      "name": "minNet = net ok, net+1 slippage"
+     }
+    ]
+   },
+   {
+    "id": "FEE-ROUTER-13",
+    "calculation": "Gas buffer sizing: calculateBuffer = ceil(estimatedSweepGas * maxFeePerGas * (10000 + safetyBps) / 10000)",
+    "requirement": "Buffer rounds up; gas and fee must be positive; safetyBps <= 100000; result <= uint256 max; no router fee on buffer",
+    "spec_ref": "packages/chain-adapters/src/fees.ts:94-101 (doc cites CONTRACTS_SPEC section 3); docs/FEE_SCHEDULE.md:28; FEE_SCHEDULE default safety fees.ts:20 (2000 bps)",
+    "source_paths": [
+     "packages/chain-adapters/src/fees.ts:102-115",
+     "packages/chain-adapters/src/fees.ts:20 (DEFAULT_BUFFER_SAFETY_BPS)"
+    ],
+    "existing_tests": [
+     "packages/chain-adapters/src/fees.test.ts:85-90 (100000*1e9*1.2 = 1.2e14; ceil vectors 1,1,1 -> 2; 3,3,0 -> 9)"
+    ],
+    "independent_expectation": "buf = ceil(G*P*(10000+S)/10000) = (G*P*(10000+S) + 9999) div 10000. Valid: G>=1, P>=1, 0<=S<=100000. Vectors: (1,1,1)->2, (3,3,0)->9, (100000,1e9,2000)->1.2e14. Rounding: ceil.",
+    "owner": "unowned",
+    "scope": "core-beta",
+    "missing_evidence": "CONTRACTS_SPEC section 3 text not located/read; upper overflow rejection (out > MAX_UINT256) has no test cited",
+    "conflicts": "none found",
+    "oracle_coverage_status": "covered",
+    "oracle_coverage": "`oracle/oracle.test.ts` \"buffer rounds up and rejects zero or above-uint256 results\"; `differential/fees.differential.test.ts` \"production gas buffer equals the oracle ceiling\"",
+    "oracle_coverage_tests": [
+     {
+      "file": "packages/financial-oracle/src/oracle/oracle.test.ts",
+      "name": "buffer rounds up and rejects zero or above-uint256 results"
+     },
+     {
+      "file": "packages/financial-oracle/src/differential/fees.differential.test.ts",
+      "name": "production gas buffer equals the oracle ceiling"
+     }
+    ]
+   },
+   {
+    "id": "FEE-ROUTER-14",
+    "calculation": "payer_pays invoice: gross = grossForNet(wanted); payee net = routerNet(gross) in buildPaymentRequest",
+    "requirement": "For feePolicy payer_pays gross is the minimal gross delivering at least the invoice net; otherwise gross = wanted and the fee is deducted from it",
+    "spec_ref": "docs/FEE_SCHEDULE.md:25; packages/chain-adapters/src/fees.ts:74-81",
+    "source_paths": [
+     "packages/chain-adapters/src/adapter.ts:185-196 (gross choice, 192; routerSplit 193)",
+     "packages/chain-adapters/src/fees.ts:82-92"
+    ],
+    "existing_tests": [
+     "packages/chain-adapters/src/payments.test.ts:131",
+     "packages/amount-blur/src/split.test.ts:82-90,154"
+    ],
+    "independent_expectation": "payer_pays: gross = floor(400*(net-1)/399)+1; payee_pays: gross = net_invoice; delivered = gross - floor(gross/400). Overpay by payer_pays is 0 or 1 base unit.",
+    "owner": "PR 796 and PR 897 (#796/#845)",
+    "scope": "core-beta",
+    "missing_evidence": "no test at the representable-boundary net through adapter.buildPaymentRequest",
+    "conflicts": "inherits the FEE-ROUTER-04 boundary defect",
+    "oracle_coverage_status": "covered",
+    "oracle_coverage": "`differential/crossfeature.test.ts` \"adapter request, built transaction, calldata and preview equal the oracle for every policy and token\"; `differential/crossfeature.test.ts` \"oracle self-check: payer_pays delivers exactly the amount; seller_pays grosses exactly the amount\"; `fuzz/crossfeature.fuzz.test.ts` \"adapter, router, calldata, reconciliation and stale-terms guards equal the oracle\"",
+    "oracle_coverage_tests": [
+     {
+      "file": "packages/financial-oracle/src/differential/crossfeature.test.ts",
+      "name": "adapter request, built transaction, calldata and preview equal the oracle for every policy and token"
+     },
+     {
+      "file": "packages/financial-oracle/src/differential/crossfeature.test.ts",
+      "name": "oracle self-check: payer_pays delivers exactly the amount; seller_pays grosses exactly the amount"
+     },
+     {
+      "file": "packages/financial-oracle/src/fuzz/crossfeature.fuzz.test.ts",
+      "name": "adapter, router, calldata, reconciliation and stale-terms guards equal the oracle"
+     }
+    ]
+   },
+   {
+    "id": "FEE-ROUTER-15",
+    "calculation": "Duplicate router fee and metadata calculation in payer-sponsor routerTargets (fee = floor(gross*25/10000); net = gross - fee in metadata check)",
+    "requirement": "Must equal contract fee; no range guard beyond gross >= 0",
+    "spec_ref": "docs/CONTRACTS_SPEC.md:27; packages/chain-adapters/src/fees.ts:39-41",
+    "source_paths": [
+     "packages/payer-sponsor/src/routerTargets.ts:15 (ROUTER_FEE_BPS)",
+     "packages/payer-sponsor/src/routerTargets.ts:84-87 (routerFee)",
+     "packages/payer-sponsor/src/routerTargets.ts:97-101 (buildErc20Metadata)",
+     "packages/payer-sponsor/src/routerTargets.ts:226,233 (net and metadata check)"
+    ],
+    "existing_tests": [
+     "packages/payer-sponsor/src/routerTargets.test.ts"
+    ],
+    "independent_expectation": "Same as FEE-ROUTER-01/02: fee = floor(gross/400); reject gross > MAX_ROUTER_GROSS and gross == 0.",
+    "owner": "unowned",
+    "scope": "unclear",
+    "missing_evidence": "whether routerTargets is wired into the lean app was not verified; test content not read",
+    "conflicts": "Drift: no MAX_ROUTER_GROSS or gross > 0 guard at routerTargets.ts:84-87 unlike fees.ts:39-40; third copy of the fee constant.",
+    "oracle_coverage_status": "covered",
+    "oracle_coverage": "`dormant/payerSponsorFee.test.ts` \"agrees with the oracle on every representable boundary gross\"; `dormant/payerSponsorFee.test.ts` \"FIN-F05: returns a fee above the router overflow bound\" (unclear row: only the duplicate router-fee copy is checked (read-only, not beta acceptance); metadata duplication is not covered)",
+    "oracle_coverage_tests": [
+     {
+      "file": "packages/financial-oracle/src/dormant/payerSponsorFee.test.ts",
+      "name": "agrees with the oracle on every representable boundary gross"
+     },
+     {
+      "file": "packages/financial-oracle/src/dormant/payerSponsorFee.test.ts",
+      "name": "FIN-F05: returns a fee above the router overflow bound"
+     }
+    ]
+   }
+  ],
+  "notes": "Read-only critic pass. Verified by sed/grep: GhostPayRouter.sol lines (FEE_BPS 32, payERC20WithPermit 84-108 permit at 102-104, payNative 109-127, payERC20WithBuffer 132-147, _pull 179-199, _validate 202-224 with fee at 216, net 218, SlippageExceeded 219, _checkMetadata 226-236, _sendNative 241); GhostPayPolicyRouter.sol (FEE_BPS 40, permit 130, buffer 173-174, fee 262-265); fees.ts line numbers; router.ts line numbers; routerTargets.ts 15, 84-87, 97-101, 226, 233; CONTRACTS_SPEC.md:27,32,78-79; FEE_SCHEDULE.md:16,25,27,28; contracts/DEVIATIONS.md items 1-3,5; test function names at GhostPayRouter.t.sol:84,99,111,268,578-649,709,727,896; fuzz names. Re-confirmed the grossForNet boundary defect with a BigInt replay (net 4620104360568916197400482301846647523345472388159058505174357601915733872634 has minimal gross MAX_ROUTER_GROSS, but the g0 estimate at fees.ts:87 exceeds it). Corrections to the original rows: FEE-ROUTER-06 payNative is 109-127 (not 116-129); FEE-ROUTER-09 buffer entry is 132-147; PR 796 is at prs1.txt line 84 (the list is whatever line the grep returned); PR 720 is prs2.txt line 17. Added FEE-ROUTER-13 (calculateBuffer ceil), FEE-ROUTER-14 (payer_pays consumer in adapter.ts:192) and FEE-ROUTER-15 (routerTargets duplicate, split from the old note in row 10). Not verified: core-crypto metadata.ts line numbers, policy router test line numbers, ADR-LOG.md lines 67 and 75, PR scopes (taken from titles only), ACTIVE_WORK.md has no open claim on router fee lines (grep hits only unrelated router work). Nothing was run: no forge, vitest or Anvil."
+ },
+ {
+  "area": "sweep-sponsor-secure",
+  "rows": [
+   {
+    "id": "FEE-SWP-01",
+    "calculation": "F-SPONSOR fee: gasTerm = ceil(gasReimb*110/100); minTerm = ceil(amount*50/10000); cap = floor(amount*300/10000); want = max(gasTerm,minTerm); fee = min(want,cap); net = amount - fee. Valid: 1<=amount<=2^256-1, gasReimb>=0.",
+    "requirement": "F-SPONSOR = max(gasReimbursement x 1.10, 50 bps of amount), capped at 300 bps of swept amount [OWNER]; relayer quotes relayerFee <= amount-1; client recomputes the policy locally and refuses above the cap.",
+    "spec_ref": "docs/FEE_SCHEDULE.md:17 (F-SPONSOR row), docs/FEE_SCHEDULE.md:26 (section 3 math); docs/CONTRACTS_SPEC.md:53 (contract has no knowledge of F-SPONSOR pricing). Rounding directions are NOT in the spec; they come from code only.",
+    "source_paths": [
+     "packages/chain-adapters/src/fees.ts:13-20 (FEE_SCHEDULE constants SPONSOR_GAS_NUM 110, DEN 100, MIN_BPS 50, CAP_BPS 300)",
+     "packages/chain-adapters/src/fees.ts:141-152 (sponsorFee)",
+     "packages/chain-adapters/src/fees.ts:145-146 (ceilDiv gas and min terms)",
+     "packages/chain-adapters/src/fees.ts:147 (cap, floor)",
+     "packages/chain-adapters/src/fees.ts:198-200 (ceilDiv)",
+     "packages/ux-fees/src/preview.ts:357-375 (duplicate formula for display)"
+    ],
+    "existing_tests": [
+     "packages/chain-adapters/src/fees.test.ts:112 (50 bps floor, ceil)",
+     "packages/chain-adapters/src/fees.test.ts:116 (110% gas, ceil)",
+     "packages/chain-adapters/src/fees.test.ts:120 (cap, floor)",
+     "packages/chain-adapters/src/fees.test.ts:124 (tiny amount fee 0)",
+     "packages/chain-adapters/src/fees.test.ts:127 (property 0<=fee<amount, fee<=3%)"
+    ],
+    "independent_expectation": "fee = min(max(ceil(g*110/100), ceil(a*50/10000)), floor(a*300/10000)); net = a - fee; a>=1, g>=0. Cap wins ties. For a<34 cap=0 so fee=0 regardless of gas (relayer then refuses via coverPercent, see FEE-SWP-02). fee<a always since floor(3a/100)<a.",
+    "owner": "unowned (no ACTIVE_WORK claim on fees.ts or ux-fees; PR 796 touches router grossForNet in the same file only; PR 897 c05 signed invoices/ordinary fees may touch fee code, unread).",
+    "scope": "core-beta",
+    "missing_evidence": "[OWNER] confirmation of 110/50/300 values; no spec text for rounding direction; need test that ux-fees preview equals chain-adapters sponsorFee for same inputs.",
+    "conflicts": "Two independent implementations of the same formula (fees.ts and ux-fees/preview.ts:357-375) can drift. No spec-vs-code contradiction.",
+    "oracle_coverage_status": "covered",
+    "oracle_coverage": "`oracle/oracle.test.ts` \"sponsor fee interval follows max(1.10 x gas, 50 bps)\"; `differential/fees.differential.test.ts` \"production sponsor fee lies in the oracle interval\"; `fuzz/fees.fuzz.test.ts` \"sponsor fee lies in the oracle interval\"",
+    "oracle_coverage_tests": [
+     {
+      "file": "packages/financial-oracle/src/oracle/oracle.test.ts",
+      "name": "sponsor fee interval follows max(1.10 x gas, 50 bps)"
+     },
+     {
+      "file": "packages/financial-oracle/src/differential/fees.differential.test.ts",
+      "name": "production sponsor fee lies in the oracle interval"
+     },
+     {
+      "file": "packages/financial-oracle/src/fuzz/fees.fuzz.test.ts",
+      "name": "sponsor fee lies in the oracle interval"
+     }
+    ]
+   },
+   {
+    "id": "FEE-SWP-02",
+    "calculation": "Relayer quote: gasCost = convert(units*gasPrice) to token units (units = sweepWithPermit if token.permit else sweep); pricedGas = ceil(gasCost*(10000+griefBps)/10000); fee = sponsorFee(amount, pricedGas).fee; refuse 422 amount_too_small if fee*100 < gasCost*coverPercent. Defaults: griefReserveBps 0 (range 0-5000), coverPercent 100 (range 1-300).",
+    "requirement": "POST /v1/quote prices fee per F-SPONSOR with live gas and token price; quote is HMAC-signed over chain, token, owner, destination, amount, fee, feeTo, expiresAt.",
+    "spec_ref": "docs/APP_AND_RELAYER_SPEC.md:33 (quote fee per F-SPONSOR; line not re-read in full); docs/FEE_SCHEDULE.md:17. Grief reserve ('Spec 04') and coverPercent are code/config-only; no spec text found in docs read.",
+    "source_paths": [
+     "apps/relayer/src/service.ts:493 (quote)",
+     "apps/relayer/src/service.ts:507-508 (griefBps, pricedGas ceil)",
+     "apps/relayer/src/service.ts:509 (sponsorFee call)",
+     "apps/relayer/src/service.ts:511-512 (coverPercent refusal amount_too_small)",
+     "apps/relayer/src/config.ts:472 (coverPercent default 100, 1-300)",
+     "apps/relayer/src/config.ts:475 (griefReserveBps default 0, 0-5000)"
+    ],
+    "existing_tests": [
+     "apps/relayer/src/api.test.ts (quote path, names not enumerated)",
+     "apps/relayer/src/e2e.anvil.test.ts"
+    ],
+    "independent_expectation": "pricedGas = ceil(gasCost*(10000+grief)/10000); fee = min(max(ceil(pricedGas*1.1), ceil(a*50/10000)), floor(a*300/10000)); accept iff fee*100 >= gasCost*coverPercent (uses unpadded gasCost, not pricedGas); else 422.",
+    "owner": "unowned in ACTIVE_WORK (line 36 states no relayer change for REC-P1-03). Open PR 879 (relayer-guard breaker) and PR 763 (fee read outage) are adjacent; neither claims the quote formula.",
+    "scope": "core-beta",
+    "missing_evidence": "Token price conversion (tokenPrices.nativeToTokenUnits) rounding direction not read; config grief/coverPercent default tests not enumerated.",
+    "conflicts": "Spec (FEE_SCHEDULE) does not describe grief reserve or the uneconomical refusal; a tiny amount whose cap is below gas cost is refused rather than quoted. Not a contradiction.",
+    "oracle_coverage_status": "not_covered",
+    "oracle_coverage": "not covered: relayer quote path (gas-cost conversion, griefBps pricing, amount_too_small) lives in apps/relayer/src/service.ts and is outside the oracle scope; only the sponsorFee formula it calls is checked (see FEE-SWP-01)",
+    "oracle_coverage_tests": []
+   },
+   {
+    "id": "FEE-SWP-03",
+    "calculation": "Relayer submit checks then on-chain split: reject fee_below_quote if s.fee < quote.fee; reject fee_above_cap if s.fee > floor(s.amount*300/10000); reject permit_value_too_low if permit.value < amount. On-chain: require amount > fee; net = amount - fee; destination +net; feeTo +fee only when fee>0; owner delta exactly -amount.",
+    "requirement": "Contract: block.timestamp<=deadline; amount>fee; permit.value>=amount; transfers amount-fee to destination and fee (if >0) to feeTo; exact balance deltas; relayer cannot change destination, amount or fee.",
+    "spec_ref": "docs/CONTRACTS_SPEC.md:53 (Rules paragraph); docs/APP_AND_RELAYER_SPEC.md:34 (fee >= quote, feeTo, deadline); packages/contracts/DEVIATIONS.md:10 (check order)",
+    "source_paths": [
+     "packages/contracts/src/GhostPaySweepRelayer.sol:46-51 (sweepWithPermit, PermitValueTooLow at 51)",
+     "packages/contracts/src/GhostPaySweepRelayer.sol:84 (amount <= fee -> InvalidAmount)",
+     "packages/contracts/src/GhostPaySweepRelayer.sol:_execute (net = amount - fee, transfers, fee only if >0)",
+     "packages/contracts/src/GhostPaySweepRelayer.sol:140-143 (UnexpectedBalanceDelta exact deltas, line 142 feeTo)",
+     "apps/relayer/src/service.ts:543 (permit_value_too_low)",
+     "apps/relayer/src/service.ts:558 (fee_below_quote)",
+     "apps/relayer/src/service.ts:559-560 (fee_above_cap)"
+    ],
+    "existing_tests": [
+     "packages/contracts/test/GhostPaySweepRelayer.t.sol:87",
+     "packages/contracts/test/GhostPaySweepRelayer.t.sol:113",
+     "packages/contracts/test/GhostPaySweepRelayer.t.sol:296",
+     "packages/contracts/test/GhostPaySweepRelayer.t.sol:508 (fuzz split and conservation)",
+     "packages/contracts/test/audit/Sweep.audit.t.sol",
+     "apps/relayer/src/api.test.ts (submit paths, names not enumerated)"
+    ],
+    "independent_expectation": "net = amount - fee; ownerDelta = -amount; destDelta = +net; feeToDelta = +fee; revert iff fee >= amount or permit.value < amount; relayer admits iff quote.fee <= fee <= floor(amount*300/10000).",
+    "owner": "unowned for contracts and relayer; ACTIVE_WORK line 36 excludes contract and relayer changes. PRs 772/774/793/794 touch web sweep tests only.",
+    "scope": "core-beta",
+    "missing_evidence": "Test names in api.test.ts for fee_below_quote and fee_above_cap not verified. Line for `uint256 net = s.amount - s.fee` in _execute not individually re-verified.",
+    "conflicts": "The 300 bps cap is not enforced on-chain (contract has no F-SPONSOR knowledge, CONTRACTS_SPEC:53); FEE_SCHEDULE.md:17 says 'contract cannot take more than signed', consistent. Non-contradiction but the cap is off-chain only.",
+    "oracle_coverage_status": "partial",
+    "oracle_coverage": "partial: `differential/sweep.anvil.test.ts` \"amount/fee boundaries (fee = amount-1 ok, fee = amount reverts, fee 0 ok)\"; `differential/sweep.anvil.test.ts` \"60 seeded random amount/fee pairs\"; `differential/sweep.anvil.test.ts` \"permit path (permit value >= amount ok, < amount reverts\". Not covered: the on-chain split, fee > 0 and permit-value rules are checked against the compiled GhostPaySweepRelayer; the relayer submit-time rejects (fee_below_quote, fee_above_cap) are not covered",
+    "oracle_coverage_tests": [
+     {
+      "file": "packages/financial-oracle/src/differential/sweep.anvil.test.ts",
+      "name": "amount/fee boundaries (fee = amount-1 ok, fee = amount reverts, fee 0 ok)"
+     },
+     {
+      "file": "packages/financial-oracle/src/differential/sweep.anvil.test.ts",
+      "name": "60 seeded random amount/fee pairs"
+     },
+     {
+      "file": "packages/financial-oracle/src/differential/sweep.anvil.test.ts",
+      "name": "permit path (permit value >= amount ok, < amount reverts"
+     }
+    ]
+   },
+   {
+    "id": "FEE-SWP-04",
+    "calculation": "Client acceptance: reject if fee >= amount, or fee > floor(amount*300/10000). Web also requires quote.feeTo == manifest.feeRecipient, feeTo not owner/destination, quote not expired (expiresAt > now, plus 30 s safety at signing), and net = amount - quote.fee.",
+    "requirement": "Client recomputes the F-SPONSOR cap locally and refuses quotes above it before anything is signed.",
+    "spec_ref": "docs/FEE_SCHEDULE.md:26; docs/APP_AND_RELAYER_SPEC.md:6 and :13 (sweep shows fee before signing)",
+    "source_paths": [
+     "packages/chain-adapters/src/fees.ts:162-167 (assertSponsorFeeAcceptable)",
+     "apps/web/src/lib/sweep.ts:106 (SWEEP_QUOTE_EXPIRY_SAFETY_SECONDS = 30)",
+     "apps/web/src/lib/sweep.ts:112-125 (quote assertion at signing: expiry, feeTo, cap)",
+     "apps/web/src/lib/sweep.ts:131-150 (getSweepQuote: cap, expiry, feeTo checks, net)"
+    ],
+    "existing_tests": [
+     "packages/chain-adapters/src/fees.test.ts:142",
+     "apps/web/src/lib/sweep.test.ts (not individually checked)"
+    ],
+    "independent_expectation": "accept iff 0 <= fee < amount and fee <= floor(amount*300/10000); net = amount - fee.",
+    "owner": "ACTIVE_WORK:286-287 (2026-11-27) lists lib/sweep.ts as owned; line 29-36 (REC-P1-03, 2026-12-09) claims journal, state.tsx and Sweep.tsx, not sweep.ts fee code. PR 772 (ux/nov28-sweep) reviews fees and net before confirm; PR 774 deadline.",
+    "scope": "core-beta",
+    "missing_evidence": "Test names in sweep.test.ts for cap rejection not enumerated.",
+    "conflicts": "None. The client cap equals relayer cap (same constants).",
+    "oracle_coverage_status": "partial",
+    "oracle_coverage": "partial: `differential/fees.differential.test.ts` \"production quote acceptance equals the oracle rule\"; `fuzz/fees.fuzz.test.ts` \"quote acceptance equals the oracle rule\". Not covered: assertSponsorFeeAcceptable (fee >= amount, 300 bps cap) is checked; the web feeTo, expiry and 30 s signing-safety checks are not covered",
+    "oracle_coverage_tests": [
+     {
+      "file": "packages/financial-oracle/src/differential/fees.differential.test.ts",
+      "name": "production quote acceptance equals the oracle rule"
+     },
+     {
+      "file": "packages/financial-oracle/src/fuzz/fees.fuzz.test.ts",
+      "name": "quote acceptance equals the oracle rule"
+     }
+    ]
+   },
+   {
+    "id": "FEE-SWP-05",
+    "calculation": "Displayed fee = formatUnits(quote.fee, decimals); displayed net = formatUnits(quote.net = amount - quote.fee, decimals); fee recipient shown = quote.feeTo.",
+    "requirement": "Sweep shows source, destination, fee and linkability before signing; quote fee is the signed fee.",
+    "spec_ref": "docs/APP_AND_RELAYER_SPEC.md:13",
+    "source_paths": [
+     "apps/web/src/lib/sweep.ts:149 (return net = amount - quote.fee)",
+     "apps/web/src/views/Sweep.tsx:276 (getSweepQuote call)",
+     "apps/web/src/views/Sweep.tsx:521-522 (relayerFee, youReceive display)"
+    ],
+    "existing_tests": [
+     "apps/web/src/views/Sweep.quoteLifecycle.test.tsx",
+     "apps/web/src/views/Sweep.privacy.test.tsx",
+     "apps/web/src/views/Sweep.test.tsx (names only)"
+    ],
+    "independent_expectation": "displayedNet = amount - fee in base units, rendered with token decimals; fee shown equals the fee later signed in the EIP-712 Sweep.",
+    "owner": "ACTIVE_WORK:29-36 (REC-P1-03, 2026-12-09) owns views/Sweep.tsx and its tests; ACTIVE_WORK:906 (W3) and :913 earlier. PR 772 open.",
+    "scope": "core-beta",
+    "missing_evidence": "Not verified that any Sweep.tsx test asserts the numeric net string or that signed fee equals displayed fee.",
+    "conflicts": "none",
+    "oracle_coverage_status": "not_covered",
+    "oracle_coverage": "not covered: display formatting of the sweep quote in apps/web (Sweep.tsx) is UI code outside the oracle scope; the generic formatUnits is checked under PARSE-WEB-01",
+    "oracle_coverage_tests": []
+   },
+   {
+    "id": "FEE-SWP-06",
+    "calculation": "Native direct sweep: TRANSFER_GAS=21000; (fee fields) maxFeePerGas = 2*gasPrice, tip = floor(gasPrice/10). Require balance > 21000*maxFee. est = eth_estimateGas(value = balance - 21000*maxFee). gas = 21000 if est<=21000 else floor(est*12/10). gasCost = gas*maxFee; require balance > gasCost. reserve = sweepFeeReserve (0 off OP Stack). Require balance > gasCost+reserve. value = balance - gasCost - reserve. If reserve>0 and (gasCost+reserve)*10000 > value*1000 refuse excessiveFee. Also requires balance == reviewed amount.",
+    "requirement": "Native sweep amount = balance minus gas (and OP Stack L1 data/operator fee); amount shown is the reviewed balance; direct fee share capped at 10% (DIRECT_MAX_FEE_SHARE_BPS 1000) via reviewPolicy.",
+    "spec_ref": "docs/APP_AND_RELAYER_SPEC.md:13; docs/product/BETA_FEE_POLICY.md:13 (sweep gas is separate from protocol fee); no spec text found for the 12/10 gas margin or 2x maxFee",
+    "source_paths": [
+     "apps/web/src/lib/sweep.ts:543 (TRANSFER_GAS)",
+     "apps/web/src/lib/sweep.ts:584 (sweepFeeFields)",
+     "apps/web/src/lib/sweep.ts:591-593 (balance must equal reviewed amount)",
+     "apps/web/src/lib/sweep.ts:600-614 (balance checks, est, gas 12/10, gasCost, reserve, value)",
+     "apps/web/src/lib/sweep.ts:616-618 (share guard gated on reserve>0)",
+     "apps/web/src/lib/sweep.ts:662 (reviewPolicy maxFeeShareBps)",
+     "apps/web/src/lib/txGuard.ts:21 (DIRECT_MAX_FEE_SHARE_BPS = 1000)",
+     "apps/web/src/lib/opStackFee.ts:45-50 (sweepFeeFields 2x, /10)"
+    ],
+    "existing_tests": [
+     "apps/web/src/lib/sweep.test.ts (not individually checked)",
+     "apps/web/e2e/sweep.ts",
+     "apps/web/e2e/sweep-network.ts"
+    ],
+    "independent_expectation": "gas = est<=21000 ? 21000 : floor(est*1.2); value = balance - gas*maxFee - reserve; value>=1; fee share (gas*maxFee+reserve)/value <= 10% (checked in reviewPolicy at :662 for all chains, and at :616 for reserve>0).",
+    "owner": "ACTIVE_WORK:29-36 (2026-12-09) owns Sweep.tsx and sweepAttemptJournal, not sweep.ts; ACTIVE_WORK:286-287 lists lib/sweep.ts (2026-11-27). PRs 772, 774, 763, 793, 794 adjacent.",
+    "scope": "core-beta",
+    "missing_evidence": "Whether reviewPolicy (txGuard) computes share as gas*maxFee/value with ceil/floor and whether it counts reserve not read; test for share-cap boundary not found.",
+    "conflicts": "Comment at sweep.ts:615 says the review caps gas*fee share and L1 fee counts toward it; the explicit check at :616 is gated on reserve>0 so non-OP chains depend entirely on reviewPolicy at :662. Not a contradiction but the guard is split.",
+    "oracle_coverage_status": "not_covered",
+    "oracle_coverage": "not covered: native direct-sweep gas and fee-field arithmetic in apps/web/src/lib/sweep.ts is not modelled by the oracle (no oracle function; no test imports it)",
+    "oracle_coverage_tests": []
+   },
+   {
+    "id": "FEE-SWP-07",
+    "calculation": "ERC-20 direct sweep gas funding: gas = floor(est*12/10) (est = eth_estimateGas of transfer(destination, amount)); require nativeBalance >= gas*maxFeePerGas; reserve = sweepFeeReserve; require nativeBalance >= gas*maxFeePerGas + reserve. Token amount sent = i.amount (full reviewed balance, no fee).",
+    "requirement": "Direct token sweep moves the full reviewed token amount; the stealth address must hold native coin for gas (and OP Stack L1/operator fee).",
+    "spec_ref": "docs/APP_AND_RELAYER_SPEC.md:13 (direct broadcast if user funds gas); docs/CONTRACTS_SPEC.md:58-60 (token without permit needs Feature-1 buffer)",
+    "source_paths": [
+     "apps/web/src/lib/sweep.ts:620-635 (ERC-20 branch: gas 12/10, balance checks, reserve)",
+     "apps/web/src/lib/sweep.ts:637 (unsigned tx value 0)"
+    ],
+    "existing_tests": [
+     "apps/web/src/lib/sweep.test.ts (not individually checked)"
+    ],
+    "independent_expectation": "gas = floor(est*1.2); require native >= gas*maxFee + reserve (reserve 0 off OP Stack); token delta = amount, native delta = -(gas_used*price + L1 fee).",
+    "owner": "as FEE-SWP-06",
+    "scope": "core-beta",
+    "missing_evidence": "Test names not enumerated.",
+    "conflicts": "none",
+    "oracle_coverage_status": "not_covered",
+    "oracle_coverage": "not covered: ERC-20 direct-sweep gas funding in apps/web/src/lib/sweep.ts is not modelled by the oracle (no oracle function; no test imports it)",
+    "oracle_coverage_tests": []
+   },
+   {
+    "id": "FEE-SWP-08",
+    "calculation": "OP Stack fee reserve: reserve = (L1 data fee of unsigned serialized tx + operator fee for gas) * 2 (OP_STACK_FEE_RESERVE_MULTIPLIER); 0n on non-OP chains (no RPC). Operator fee 0 where oracle lacks getOperatorFee. Fee fields: maxFeePerGas = gasPrice*2, maxPriorityFeePerGas = floor(gasPrice/10). Shared with pay.ts buffer quote.",
+    "requirement": "Direct sweep and payer gas-buffer quote size the extra L1/operator fee with one formula (R04-2); unused part stays at the one-time address.",
+    "spec_ref": "apps/web/src/lib/opStackFee.ts:5-8 (comment, R04-2); no docs/ spec found",
+    "source_paths": [
+     "apps/web/src/lib/opStackFee.ts:19 (multiplier 2n)",
+     "apps/web/src/lib/opStackFee.ts:45-50 (sweepFeeFields)",
+     "apps/web/src/lib/opStackFee.ts:72-80 (sweepFeeReserve, line 78 (l1+operator)*2)"
+    ],
+    "existing_tests": [
+     "apps/web/src/lib/opStackFee.serialization.test.ts"
+    ],
+    "independent_expectation": "reserve = 2*(l1Fee + operatorFee) from oracle reads; maxFee = 2*p; tip = floor(p/10).",
+    "owner": "unowned",
+    "scope": "core-beta",
+    "missing_evidence": "Oracle call formula (getL1Fee on serialized bytes plus signature size) and boundary tests not read.",
+    "conflicts": "none",
+    "oracle_coverage_status": "not_covered",
+    "oracle_coverage": "not covered: OP Stack fee reserve (apps/web/src/lib/opStackFee.ts) is not modelled by the oracle (no oracle function; no test imports it)",
+    "oracle_coverage_tests": []
+   },
+   {
+    "id": "FEE-SWP-09",
+    "calculation": "Relayer submit-time gas coverage and price guards: refuse 422 fee_below_gas_cost if s.fee*100 < convert(gasEstimate*gasPrice)*coverPercent (checked after first simulation and again at send, service.ts:862 and :882); refuse 503 gas_price_too_high if gasPrice > rt.cfg.maxGasPriceWei; refuse 503 gas_price_moved if sendGasPrice*100 > gasPrice*(100+maxMovePercent); refuse 422 gas_limit_too_high if gasLimit > maxGasLimit.",
+    "requirement": "Relayer must not submit a sweep whose signed fee no longer reimburses live gas; owner-signed fee is fixed so the relayer bears loss otherwise.",
+    "spec_ref": "docs/APP_AND_RELAYER_SPEC.md:34 (sweep verification); thresholds are config-only (config.ts:472 coverPercent, maxMovePercent default not read)",
+    "source_paths": [
+     "apps/relayer/src/service.ts:715 (gas_price_too_high)",
+     "apps/relayer/src/service.ts:840 (gas_limit_too_high)",
+     "apps/relayer/src/service.ts:850-862 (coversGas, fee_below_gas_cost)",
+     "apps/relayer/src/service.ts:865 (gas_price_moved)",
+     "apps/relayer/src/service.ts:882 (second fee_below_gas_cost)"
+    ],
+    "existing_tests": [
+     "apps/relayer/src/api.test.ts (names not enumerated)",
+     "apps/relayer/src/e2e.anvil.test.ts"
+    ],
+    "independent_expectation": "admit iff fee*100 >= tokenUnits(gasEstimate*gasPrice)*coverPercent and sendGasPrice <= gasPrice*(100+maxMove)/100 (boundary equality admitted).",
+    "owner": "PR 879 (pool-relayer/relayer-guard budget breaker, adjacent); PR 763 (fee accounting across read outage); no ACTIVE_WORK claim.",
+    "scope": "core-beta",
+    "missing_evidence": "maxMovePercent default and boundary tests not read; relayer-guard LossBudget arithmetic (packages/relayer-guard) not read and not mapped.",
+    "conflicts": "none found",
+    "oracle_coverage_status": "not_covered",
+    "oracle_coverage": "not covered: relayer submit-time gas coverage and price guards (apps/relayer/src/service.ts) are outside the oracle scope",
+    "oracle_coverage_tests": []
+   },
+   {
+    "id": "FEE-PF-01",
+    "calculation": "F-SECURE flat fee at deploy: fee = FLAT_FEE (immutable, base units of FEE_TOKEN). If fee != 0: pull trySafeTransferFrom(msg.sender -> FEE_RECIPIENT, fee); require payer delta == -fee and recipient delta == +fee. If the transfer fails: waive (emit FeeWaived) only when payerBefore >= fee AND allowanceBefore >= fee AND payer balance, recipient balance and allowance are unchanged; else revert FeeTransferFailed. Deploy script: FLAT_FEE <= MAX_FLAT_FEE (required, no default). Client: validateFlatSecurityFee requires non-zero token, amount > 0, usdTarget matching ^\\d{1,6}\\.\\d{2}$.",
+    "requirement": "F-SECURE flat fee in chain stablecoin, default USD 3.00 equivalent [OWNER], immutable per factory deployment, charged once at account creation; failed transfer waived only under the stated rule.",
+    "spec_ref": "docs/FEE_SCHEDULE.md:18; docs/CONTRACTS_SPEC.md:66; packages/contracts/DEVIATIONS.md:107-111 (P7); docs/adr/ADR-LOG.md:121 (pull-based fee proposed for M-03, not adopted)",
+    "source_paths": [
+     "packages/contracts/src/PolicyAccountFactory.sol:43 (FLAT_FEE immutable)",
+     "packages/contracts/src/PolicyAccountFactory.sol:113-120 (fee, waived flag, FeeWaived)",
+     "packages/contracts/src/PolicyAccountFactory.sol:128-162 (_collectFee)",
+     "packages/contracts/script/DeployPolicy.s.sol:21,55 (MAX_FLAT_FEE bound)",
+     "packages/chain-adapters/src/fees.ts:189-195 (validateFlatSecurityFee)"
+    ],
+    "existing_tests": [
+     "packages/contracts/test/PolicyAccountFactory.t.sol:92",
+     "packages/contracts/test/PolicyAccountFactory.t.sol:209",
+     "packages/contracts/test/PolicyAccountFactory.t.sol:231",
+     "packages/contracts/test/PolicyAccountFactory.t.sol:249",
+     "packages/contracts/test/PolicyAccountFactory.t.sol:357",
+     "packages/contracts/test/PolicyAccountFactory.t.sol:472",
+     "packages/contracts/test/PolicyAccountFactory.t.sol:488",
+     "packages/contracts/test/DeployPolicy.t.sol:63-86"
+    ],
+    "independent_expectation": "payer -f, recipient +f on success; if transfer false: succeed only if payer>=f and allowance>=f and no observable change, and FeeWaived emitted only then; FLAT_FEE=0 means no transfer and no waiver; FLAT_FEE <= MAX_FLAT_FEE at deploy.",
+    "owner": "PR 255 (mythril closure, Factory freeze-risk acknowledgments) and PR 834 (deploy-safety fee-freeze acknowledgment); no ACTIVE_WORK claim.",
+    "scope": "dormant",
+    "missing_evidence": "USD 3.00 default is [OWNER], unconfirmed; policy scheme is experimental (flag VITE_GHOSTPAY_EXPERIMENTAL_POLICY from prior agent, not re-verified here); validateFlatSecurityFee is rejecting amount 0 while contract allows FLAT_FEE=0.",
+    "conflicts": "validateFlatSecurityFee (fees.ts:189-195) requires amount > 0 while PolicyAccountFactory accepts FLAT_FEE == 0 (fee != 0 guard at :114) and CONTRACTS_SPEC allows no explicit minimum: client and contract disagree on zero fee. ADR-LOG:121 wants pull-based fee, code uses push plus waiver (documented DEVIATIONS P7).",
+    "oracle_coverage_status": "not_covered",
+    "oracle_coverage": "not covered: dormant: F-SECURE flat fee is inventory only; no oracle function or test",
+    "oracle_coverage_tests": []
+   },
+   {
+    "id": "FEE-PA-01",
+    "calculation": "PolicyAccount: executeAfter = now + delay (delay in [MIN_DELAY 1 hour, MAX_DELAY 30 days], factory enforces MIN, account MAX); destination change effectiveAt = now + 2*delay. Request: revert ZeroAmount if amount==0; if limitsRoot set and limit != max: window must be >0 and amount <= limit (AmountExceedsLimit). Execute: _consume: bucket = floor(now/window); if bucket != s.bucket then previous = (bucket == s.bucket+1) ? current : 0, current = 0; accept iff used = previous+current <= limit and amount <= limit - used; current += amount.",
+    "requirement": "Only destination receives funds after delay; cap booked at executeWithdraw not at request; two fixed buckets so previous+current <= limit at every booking; window mismatch reverts.",
+    "spec_ref": "docs/CONTRACTS_SPEC.md:67; packages/contracts/DEVIATIONS.md (P4); docs/adr/ADR-LOG.md:129 (windowHeadroom planning, not re-read)",
+    "source_paths": [
+     "packages/contracts/src/PolicyAccountFactory.sol:36 (MIN_DELAY 1 hours)",
+     "packages/contracts/src/PolicyAccountFactory.sol:108 (DelayTooShort)",
+     "packages/contracts/src/PolicyAccount.sol:52-53 (MAX_DELAY)",
+     "packages/contracts/src/PolicyAccount.sol:162 (ZeroAmount)",
+     "packages/contracts/src/PolicyAccount.sol:182-184 (window==0 and amount>limit)",
+     "packages/contracts/src/PolicyAccount.sol:188 (executeAfter)",
+     "packages/contracts/src/PolicyAccount.sol:214 (_consume at execute)",
+     "packages/contracts/src/PolicyAccount.sol:273 (2*delay)",
+     "packages/contracts/src/PolicyAccount.sol:372-389 (_consume)"
+    ],
+    "existing_tests": [
+     "packages/contracts/test/PolicyAccount.t.sol",
+     "packages/contracts/test/PolicyAccount.fuzz.t.sol",
+     "packages/contracts/test/PolicyAccount.invariant.t.sol (names only)"
+    ],
+    "independent_expectation": "bucket=floor(t/W); prev=(bucket==last+1)?cur:(bucket==last?prev:0); accept iff prev+cur+a <= L using overflow-safe form (a <= L - used); delay in [3600, 2592000]; destination effective at t+2*delay.",
+    "owner": "PR 255, PR 834 touch factory/policy deploy; PR 459 (scheme-2 completion matrix docs); no ACTIVE_WORK claim.",
+    "scope": "dormant",
+    "missing_evidence": "Window boundary test names not enumerated; behaviour when bucket jumps by more than 1 (previous=0) and when bucket decreases not independently checked.",
+    "conflicts": "Request-time check amount > limit (PolicyAccount.sol:184) is not in CONTRACTS_SPEC:67 (spec says cap booked only at execute); stricter, not contradictory. MIN_DELAY is enforced in the factory only, MAX_DELAY in the account.",
+    "oracle_coverage_status": "not_covered",
+    "oracle_coverage": "not covered: dormant: PolicyAccount timing (executeAfter, delay) is not a value-split rule and is not modelled; only the policy router fee is checked (FEE-ROUTER-12)",
+    "oracle_coverage_tests": []
+   },
+   {
+    "id": "FEE-RTR-01",
+    "calculation": "F-PAY router fee: fee = floor(gross*25/10000); net = gross - fee; fee 0 for gross<400; gross must be <= floor(MAX_UINT256/25). Inverse grossForNet(net) = minimal g with g - floor(g*25/10000) >= net: start ceil(net*10000/9975), step down while g-1 still suffices, step up until sufficient; error if g > MAX_ROUTER_GROSS.",
+    "requirement": "25 bps floor-rounded checkout fee; dust below 400 pays zero; client mirrors router and rejects manifests with feeBps != 25.",
+    "spec_ref": "docs/FEE_SCHEDULE.md:16 and :25; docs/product/BETA_FEE_POLICY.md:11 (formula) ; docs/adr/ADR-LOG.md:67",
+    "source_paths": [
+     "packages/chain-adapters/src/fees.ts:13 (ROUTER_FEE_BPS 25n)",
+     "packages/chain-adapters/src/fees.ts:26 (MAX_ROUTER_GROSS)",
+     "packages/chain-adapters/src/fees.ts:39-41 (routerFee)",
+     "packages/chain-adapters/src/fees.ts:51-54 (routerNet)",
+     "packages/chain-adapters/src/fees.ts:69-72 (routerSplit)",
+     "packages/chain-adapters/src/fees.ts:82-92 (grossForNet)"
+    ],
+    "existing_tests": [
+     "packages/chain-adapters/src/fees.test.ts:34",
+     "packages/chain-adapters/src/fees.test.ts:38",
+     "packages/chain-adapters/src/fees.test.ts:48",
+     "packages/chain-adapters/src/fees.test.ts:63"
+    ],
+    "independent_expectation": "fee = floor(g*25/10000); net = g-fee; grossForNet(n)=min g: g-floor(g*25/10000) >= n; g<=floor(MAX/25).",
+    "owner": "PR 796 (automation/20261129-fee-boundary/root/gross-for-net) touches this function; PR 897 (c05 ordinary fees) may touch.",
+    "scope": "core-beta",
+    "missing_evidence": "PR 796 and PR 897 diffs not read; on-chain router (packages/contracts/src/GhostPayRouter.sol) fee line and tests belong to another area.",
+    "conflicts": "none found; FEE_SCHEDULE.md:25 and BETA_FEE_POLICY agree with code.",
+    "oracle_coverage_status": "covered",
+    "oracle_coverage": "`oracle/oracle.test.ts` \"router fee oracle (F-PAY)\"; `differential/fees.differential.test.ts` \"router fee: oracle vs chain-adapters\"; `fuzz/fees.fuzz.test.ts` \"router fee: oracle == production for every representable gross\"; `differential/router.anvil.test.ts` \"boundary grosses match the oracle exactly\"; `oracle/oracle.test.ts` \"gross-for-net oracle\"; `differential/fees.differential.test.ts` \"gross-for-net: oracle vs chain-adapters\"; `differential/fees.differential.test.ts` \"FIN-F01: at the maximum representable net\"",
+    "oracle_coverage_tests": [
+     {
+      "file": "packages/financial-oracle/src/oracle/oracle.test.ts",
+      "name": "router fee oracle (F-PAY)"
+     },
+     {
+      "file": "packages/financial-oracle/src/differential/fees.differential.test.ts",
+      "name": "router fee: oracle vs chain-adapters"
+     },
+     {
+      "file": "packages/financial-oracle/src/fuzz/fees.fuzz.test.ts",
+      "name": "router fee: oracle == production for every representable gross"
+     },
+     {
+      "file": "packages/financial-oracle/src/differential/router.anvil.test.ts",
+      "name": "boundary grosses match the oracle exactly"
+     },
+     {
+      "file": "packages/financial-oracle/src/oracle/oracle.test.ts",
+      "name": "gross-for-net oracle"
+     },
+     {
+      "file": "packages/financial-oracle/src/differential/fees.differential.test.ts",
+      "name": "gross-for-net: oracle vs chain-adapters"
+     },
+     {
+      "file": "packages/financial-oracle/src/differential/fees.differential.test.ts",
+      "name": "FIN-F01: at the maximum representable net"
+     }
+    ]
+   },
+   {
+    "id": "FEE-BUF-01",
+    "calculation": "Gas buffer: buffer = ceil(estimatedSweepGas * maxFeePerGas * (10000+safetyBps) / 10000); safety default 2000 bps (pay.ts:325); L2 variant safetyBps 0 with maxFeePerGas = 2*gasPrice (pay.ts:350); app cap MAX_BUFFER_WEI = 10^16 (pay.ts:219); buffer carries no router fee. Inputs: gas>0, maxFee>0, safetyBps<=100000, result<=2^256-1.",
+    "requirement": "bufferWei = ceil(gasLimit*maxFeePerGas*(10000+safetyBps)/10000); native buffer passed to stealth address with no fee.",
+    "spec_ref": "docs/CONTRACTS_SPEC.md:59-60 (section 3); docs/FEE_SCHEDULE.md:27 (gas buffer no fee); docs/adr/ADR-LOG.md:67",
+    "source_paths": [
+     "packages/chain-adapters/src/fees.ts:22 (DEFAULT_BUFFER_SAFETY_BPS)",
+     "packages/chain-adapters/src/fees.ts:102-115 (calculateBuffer)",
+     "apps/web/src/lib/pay.ts:219 (MAX_BUFFER_WEI)",
+     "apps/web/src/lib/pay.ts:325 (buffer, default safety)",
+     "apps/web/src/lib/pay.ts:350 (L2 buffer safety 0)"
+    ],
+    "existing_tests": [
+     "packages/chain-adapters/src/fees.test.ts:86",
+     "packages/chain-adapters/src/fees.test.ts:92",
+     "packages/chain-adapters/src/fees.test.ts:101"
+    ],
+    "independent_expectation": "buffer = ceil(g*f*(10000+s)/10000); reject if > MAX_BUFFER_WEI at app level; if invoice bufferPolicy, minWei <= buffer <= maxWei.",
+    "owner": "PR 720 (router payERC20WithPermitAndBuffer entry) and PR 834 adjacent; ACTIVE_WORK:414 (audit F2 router buffer, 2026-11-27) is historical; no current claim.",
+    "scope": "core-beta",
+    "missing_evidence": "pay.ts L2 reserve add-on (pay.ts:293-298 sweepFeeReserve) and bufferPolicy min/max arithmetic (pay.ts:259-278) not independently verified; also belongs to the pay area.",
+    "conflicts": "CONTRACTS_SPEC section 3 gives only the safetyBps formula; the L2 safety-0 plus OP reserve path and 10^16 cap are code-only.",
+    "oracle_coverage_status": "partial",
+    "oracle_coverage": "partial: `oracle/oracle.test.ts` \"buffer rounds up and rejects zero or above-uint256 results\"; `differential/fees.differential.test.ts` \"production gas buffer equals the oracle ceiling\". Not covered: calculateBuffer is checked; the web app cap MAX_BUFFER_WEI, the L2 safetyBps 0 variant and the reserve addition in apps/web/src/lib/pay.ts are not covered (payERC20WithBuffer contract limits are covered under FEE-ROUTER-09)",
+    "oracle_coverage_tests": [
+     {
+      "file": "packages/financial-oracle/src/oracle/oracle.test.ts",
+      "name": "buffer rounds up and rejects zero or above-uint256 results"
+     },
+     {
+      "file": "packages/financial-oracle/src/differential/fees.differential.test.ts",
+      "name": "production gas buffer equals the oracle ceiling"
+     }
+    ]
+   },
+   {
+    "id": "FEE-PSP-01",
+    "calculation": "Payer-sponsor quote: costWei = ceil(units*gasPrice*(10000+safetyBps)/10000); feeExact = ceil(costWei*perEth/WEI); sponsorFee = roundUpSigFigs(feeExact, feeSigFigs default 2); refuse BAD_REQUEST if sponsorFee >= gross. Op caps: (vgl+cgl+preVerificationGas+250000)*maxFee <= maxOpCostWei (default 1e17); maxFee*10000 <= gasPrice*maxFeeMultiplierBps (default 20000); vgl<=2,000,000, cgl<=1,500,000 defaults.",
+    "requirement": "Sponsor fee covers at least gas cost x (1+safety) in token units, rounded up to a coarse grid; testnet only.",
+    "spec_ref": "packages/payer-sponsor/src/sponsor/service.ts:179-180 (SP-REQ-1 comment); no doc in FEE_SCHEDULE.md or CONTRACTS_SPEC found",
+    "source_paths": [
+     "packages/payer-sponsor/src/sponsor/service.ts:179-180 (comment)",
+     "packages/payer-sponsor/src/sponsor/service.ts:196-199 (costWei, feeExact, roundUpSigFigs, sponsorFee>=gross check)",
+     "packages/payer-sponsor/src/sponsor/service.ts:480-490 (cost and fee-multiplier caps)",
+     "packages/payer-sponsor/src/util.ts (roundUpSigFigs, ceilDiv)"
+    ],
+    "existing_tests": [
+     "packages/payer-sponsor/src/sponsor/service.test.ts",
+     "packages/payer-sponsor/src/sponsor/concurrency.security-stress.test.ts",
+     "packages/payer-sponsor/src/e2e.anvil.test.ts"
+    ],
+    "independent_expectation": "fee_token = roundUpSigFigs(ceil(ceil(units*p*(10000+s)/10000)*perEth/1e18), sigFigs) >= exact; fee < gross.",
+    "owner": "ACTIVE_WORK:121-123 (2026-12-05) owns packages/payer-sponsor/src/sponsor/service.ts; PR 878 (payer-sponsor budget breaker) open.",
+    "scope": "unclear",
+    "missing_evidence": "Whether payer-sponsor is wired into the lean app not confirmed; DEFAULT_GAS_UNITS and safetyBps defaults, roundUpSigFigs rounding rules not read; PR 878 not read.",
+    "conflicts": "No spec defines this fee; code-only. It is not the F-SPONSOR sweep relayer fee (no 50/300 bps band), so it is a distinct rule.",
+    "oracle_coverage_status": "not_covered",
+    "oracle_coverage": "not covered: unclear: payer-sponsor quote (costWei) is not modelled; the dormant payerSponsorFee test checks only the router-fee copy (FEE-ROUTER-15)",
+    "oracle_coverage_tests": []
+   }
+  ],
+  "notes": "Verified by sed/grep: contract lines (51 permit, 84 amount<=fee, 142 feeTo delta), fees.ts constants and function lines, relayer quote/submit lines (corrected: quote at 493, grief 507-508, refusal 511-512, permit 543, fee checks 558-560), web sweep.ts native path lines (600-618, corrected from prior 591-617), Sweep.tsx 276 and 521-522, PolicyAccount lines, factory MIN_DELAY 36, MAX_FLAT_FEE in DeployPolicy.s.sol:21,55, and the stop-work table (none of the rows is in F01/F02/F04/F08/F09/F11/F12/F13/P07/F14). Corrections to prior rows: sweep.ts 'return net' is :149 (not 148); getSweepQuote spans 131-150; relayer coverPercent default 100 (range 1-300) and griefReserveBps default 0 (range 0-5000) now confirmed in config.ts:472,475; prior FEE-SWP-06 line cites were off by a few lines. Added rows: FEE-SWP-07 (ERC-20 direct gas funding), FEE-SWP-08 (OP Stack reserve and fee fields), FEE-SWP-09 (relayer submit-time gas coverage and price guards); FEE-PF-01 gained the MAX_FLAT_FEE deploy bound and a new conflict (client validateFlatSecurityFee rejects amount 0 while the factory permits FLAT_FEE=0); FEE-PA-01 now includes MIN_DELAY 1 hour in factory. Not covered and still open: packages/relayer-guard LossBudget/breaker arithmetic, apps/relayer config maxMovePercent default and token-price conversion rounding, txGuard reviewPolicy share-cap formula, docs/APP_AND_RELAYER_SPEC.md line text for :6, :13, :33, :34 (cited from grep hits of the prior agent, not re-read), and the contents of PRs 796, 897, 878, 772. ACTIVE_WORK line citations came from grep output (29-36 REC-P1-03 2026-12-09; 121-123 payer-sponsor; 286-287 sweep.ts; 906 and 913 FC-02/W3). Router fee on-chain (GhostPayRouter.sol) is outside this area. FEE_SCHEDULE.md:27 cited for the buffer no-fee line is inferred from the section 3 bullet position and was not line-verified; the text itself was read."
+ },
+ {
+  "area": "amounts-decimals",
+  "rows": [
+   {
+    "id": "AMT-01-TOKEN-AMOUNT",
+    "calculation": "fixed_token tokenAmount (base units, decimal string) accepted iff /^[1-9][0-9]{0,77}$/ and BigInt <= 2^256-1. Zero, leading zeros, signs, exponent and '.' rejected by regex.",
+    "requirement": "Invoice tokenAmount is a positive base-unit integer string bounded by uint256.",
+    "spec_ref": "docs/adr/ADR-LOG.md:35 (schema shapes normative for v1); packages/invoice-schema/DEVIATIONS.md:11-14; packages/invoice-schema/src/schema.ts:244 (doc: token amounts up to 2^256-1)",
+    "source_paths": [
+     "packages/invoice-schema/src/schema.ts:109 (TOKEN_AMOUNT_RE, verified)",
+     "packages/invoice-schema/src/schema.ts:117 (MAX_UINT256, verified)",
+     "packages/invoice-schema/src/schema.ts:285-287 (parse + BigInt bound, not re-read)"
+    ],
+    "existing_tests": [
+     "packages/invoice-schema/src/schema.test.ts",
+     "packages/invoice-schema/src/fuzz.test.ts",
+     "packages/invoice-schema/src/independent.test.ts"
+    ],
+    "independent_expectation": "Accept s iff ASCII digits, first digit 1-9, 1<=int(s)<=2^256-1 (115792089237316195423570985008687907853269984665640564039457584007913129639935, 78 digits). Reject '0','01','+1','-1','1e3','1.0','', 2^256, any 79-digit string. Note the regex alone allows 78-digit values above 2^256-1 (e.g. 999...9), so the BigInt bound is the binding check; the oracle must test 2^256 and 78-digit 9s separately.",
+    "owner": "unowned in ACTIVE_WORK for schema.ts (ACTIVE_WORK:42 claims requestFile.ts only); PR 897 (c05 exact amounts) overlaps by title",
+    "scope": "core-beta",
+    "missing_evidence": "Test assertions not read; bound lines 285-287 not re-verified by critic.",
+    "conflicts": "none found",
+    "oracle_coverage_status": "covered",
+    "oracle_coverage": "`differential/invoiceAmount.differential.test.ts` \"accepts exactly the oracle-valid texts at every boundary vector, keeps the exact value, refuses with its own error\"; \"D3 campaign: the same rule on generated texts near the bounds and malformed forms\" (D3-invoice-token-amount, 20,000 at full budget)",
+    "oracle_coverage_tests": [
+     {
+      "file": "packages/financial-oracle/src/differential/invoiceAmount.differential.test.ts",
+      "name": "accepts exactly the oracle-valid texts at every boundary vector, keeps the exact value, refuses with its own error"
+     },
+     {
+      "file": "packages/financial-oracle/src/differential/invoiceAmount.differential.test.ts",
+      "name": "D3 campaign: the same rule on generated texts near the bounds and malformed forms"
+     }
+    ]
+   },
+   {
+    "id": "AMT-02-BUFFER-WEI",
+    "calculation": "bufferPolicy: declined requires maxWei==minWei==0. Accepted requires token != 'native' and 1<=minWei<=maxWei<=2^256-1. Wei strings match /^(?:0|[1-9][0-9]{0,77})$/ and are bounded by MAX_UINT256.",
+    "requirement": "Accepted buffer 1<=minWei<=maxWei<=2^256-1; refund fixed 'none'.",
+    "spec_ref": "packages/invoice-schema/src/schema.ts:43-46 (doc citing ADR-0024 / spec 13); ADR-0024 text not located",
+    "source_paths": [
+     "packages/invoice-schema/src/schema.ts:110 (WEI_RE, verified)",
+     "packages/invoice-schema/src/schema.ts:344-348",
+     "packages/invoice-schema/src/schema.ts:359-365"
+    ],
+    "existing_tests": [
+     "packages/invoice-schema/src/schema.test.ts"
+    ],
+    "independent_expectation": "Declined only {accepted:false,maxWei:'0',minWei:'0'}. Accepted non-native: minWei>=1, minWei<=maxWei, maxWei<=2^256-1. Reject minWei=0 when accepted, minWei>maxWei, 2^256, accepted with token 'native'.",
+    "owner": "not checked",
+    "scope": "unclear",
+    "missing_evidence": "ADR-0024 not read; tests not read; lines 344-365 not re-verified.",
+    "conflicts": "none found",
+    "oracle_coverage_status": "not_covered",
+    "oracle_coverage": "not covered: unclear: bufferPolicy schema validation is not modelled by the oracle",
+    "oracle_coverage_tests": []
+   },
+   {
+    "id": "AMT-03-FIAT-AND-QTY",
+    "calculation": "Fiat minor-unit fields (line unitMinorUnits, tax.minorUnits, fiat.minorUnits) match DEC_RE /^(?:0|[1-9][0-9]{0,29})$/: 0..10^30-1. Quantity /^[1-9][0-9]{0,8}$/: 1..999999999. No uint256 check on fiat.",
+    "requirement": "Fiat amounts up to 30 digits; quantity up to 9 digits.",
+    "spec_ref": "packages/invoice-schema/src/schema.ts:244; schema.ts:31-34; packages/invoice-schema/DEVIATIONS.md:11-13",
+    "source_paths": [
+     "packages/invoice-schema/src/schema.ts:107 (DEC_RE, verified 30 digits max)",
+     "packages/invoice-schema/src/schema.ts:108 (QTY_RE, verified)"
+    ],
+    "existing_tests": [
+     "packages/invoice-schema/src/schema.test.ts",
+     "apps/web/src/lib/invoiceCreate.test.ts"
+    ],
+    "independent_expectation": "Accept '0','1', 30 nines. Reject '007','-1','1.5', 10^30 (31 digits). Quantity accept '1','999999999'; reject '0','1000000000'. Whether total==subtotal+tax and fiat.minorUnits equality is enforced is not verified.",
+    "owner": "PR 897 overlaps by title",
+    "scope": "core-beta",
+    "missing_evidence": "Not confirmed every fiat field uses DEC_RE.",
+    "conflicts": "none found",
+    "oracle_coverage_status": "not_covered",
+    "oracle_coverage": "not covered: out of oracle scope: fiat minor-unit and quantity regexes are schema validation, not token base-unit arithmetic",
+    "oracle_coverage_tests": []
+   },
+   {
+    "id": "TOK-DEC-01-TOKEN-DECIMALS",
+    "calculation": "Token decimals convert human text to base units: USDC/EURC = 6 on listed testnet chains; native = 18 hard-coded in web. Bounds differ: ux-fiat MAX_ASSET_DECIMALS 36 (decimal.ts:5 verified); web parseUnits/formatUnits 0..36 (format.ts verified); chain-adapters fiatToTokenAmount 0..36 (verified); ux-intake 0..18; payment-uri 0..77.",
+    "requirement": "Allowlist per chain with decimals; only issuer-verified addresses; no mainnet tokens yet.",
+    "spec_ref": "docs/APP_AND_RELAYER_SPEC.md:28; packages/chain-adapters/src/config/tokens.ts:19-26",
+    "source_paths": [
+     "packages/chain-adapters/src/config/tokens.ts:9",
+     "packages/chain-adapters/src/config/tokens.ts:29-41",
+     "packages/chain-adapters/src/config/tokens.ts:61-64",
+     "apps/web/src/lib/invoiceCreate.ts:81-86 (tokenDecimals, native 18, verified)",
+     "apps/web/src/lib/pay.ts:133",
+     "packages/ux-intake/src/nlamount.ts:154-170",
+     "packages/ux-fiat/src/decimal.ts:5",
+     "packages/payment-uri/src/decimal.ts:37,49"
+    ],
+    "existing_tests": [
+     "packages/chain-adapters/src/config.test.ts",
+     "packages/chain-adapters/src/registry.test.ts",
+     "packages/ux-intake/src/nlamount.test.ts"
+    ],
+    "independent_expectation": "USDC/EURC base = human*10^6 exactly; native = human*10^18. Oracle should read decimals from the registry and assert 6 for every USDC/EURC row.",
+    "owner": "unowned",
+    "scope": "core-beta",
+    "missing_evidence": "Registry rows and tests not re-read.",
+    "conflicts": "Decimal upper bounds inconsistent across packages (18/36/77) with no documented rationale; web hard-codes native=18 independent of chain.",
+    "oracle_coverage_status": "partial",
+    "oracle_coverage": "partial: `differential/decimal.differential.test.ts` \"decimals outside the oracle range are rejected or exact\"; `differential/crossfeature.test.ts` \"ERC-20 boundary vectors (decimals 6 and 18, both fee policies)\"; `differential/router.anvil.test.ts` \"payERC20 decimals=\". Not covered: conversion at decimals 0..77 and the 6/18 token vectors are checked; the token registry values (config/tokens.ts) and the web native=18 constant are not asserted",
+    "oracle_coverage_tests": [
+     {
+      "file": "packages/financial-oracle/src/differential/decimal.differential.test.ts",
+      "name": "decimals outside the oracle range are rejected or exact"
+     },
+     {
+      "file": "packages/financial-oracle/src/differential/crossfeature.test.ts",
+      "name": "ERC-20 boundary vectors (decimals 6 and 18, both fee policies)"
+     },
+     {
+      "file": "packages/financial-oracle/src/differential/router.anvil.test.ts",
+      "name": "payERC20 decimals="
+     }
+    ]
+   },
+   {
+    "id": "PARSE-WEB-01-LEAN-PARSE",
+    "calculation": "apps/web parseUnits(text,d): d integer 0..36 else undefined; trim(); accept /^(0|[1-9][0-9]{0,29})(?:\\.([0-9]{1,36}))?$/ (whole part max 30 digits); reject if frac.length>d (trailing zeros count); result = whole*10^d + frac padded right to d. Never rounds. formatUnits(v,d): d 0..36, handles negatives with '-' prefix, trims trailing fractional zeros.",
+    "requirement": "Exact bigint arithmetic, no float; invoice amounts never silently rounded.",
+    "spec_ref": "apps/web/src/lib/format.ts:1 (no-float rule, verified); docs/adr/ADR-LOG.md:54",
+    "source_paths": [
+     "apps/web/src/lib/format.ts:3 (DECIMAL_RE)",
+     "apps/web/src/lib/format.ts:6-14 (formatUnits)",
+     "apps/web/src/lib/format.ts:17-25 (parseUnits)",
+     "apps/web/src/lib/invoiceCreate.ts:74-78 (percentToBps)"
+    ],
+    "existing_tests": [
+     "apps/web/src/lib/format.test.ts",
+     "apps/web/src/lib/invoiceCreate.test.ts",
+     "apps/web/src/lib/invoiceCreate.minimal.test.ts"
+    ],
+    "independent_expectation": "parseUnits('1.5',6)=1500000; ('1.0000001',6)=undefined; ('1.00',0)=undefined; (' 1 ',6)=1000000 (trim); ('01',6)=undefined; ('1e3',6)=undefined; ('.5',6)=undefined; ('1.',6)=undefined; ('-1',6)=undefined; 31-digit whole=undefined; decimals 37 -> undefined. formatUnits(-5n,1)='-0.5'. Round trip: parseUnits(formatUnits(v,d),d)==v for v>=0.",
+    "owner": "PR 770, PR 897 overlap by title; no ACTIVE_WORK claim on format.ts found",
+    "scope": "core-beta",
+    "missing_evidence": "Test assertions not read.",
+    "conflicts": "Web trims whitespace and rejects trailing zeros beyond d; payment-uri strips trailing zeros before check and does not trim ('1.0' at d=0 accepted there, rejected in web and ux-fiat). Prior row wrongly said formatUnits needs no sign handling; it does handle negatives.",
+    "oracle_coverage_status": "covered",
+    "oracle_coverage": "`differential/decimal.differential.test.ts` \"no production parser returns a different value from the oracle (D-1)\"; `differential/decimal.differential.test.ts` \"D-2 round trip\"; `differential/decimal.differential.test.ts` \"recorded policy: only the lean web parser trims surrounding whitespace\"; `fuzz/decimal.fuzz.test.ts` \"D-1 decimal conversion (50,000 full budget)\" (web.parseUnits and web.formatUnits are rows in the differential and fuzz parser tables)",
+    "oracle_coverage_tests": [
+     {
+      "file": "packages/financial-oracle/src/differential/decimal.differential.test.ts",
+      "name": "no production parser returns a different value from the oracle (D-1)"
+     },
+     {
+      "file": "packages/financial-oracle/src/differential/decimal.differential.test.ts",
+      "name": "D-2 round trip"
+     },
+     {
+      "file": "packages/financial-oracle/src/differential/decimal.differential.test.ts",
+      "name": "recorded policy: only the lean web parser trims surrounding whitespace"
+     },
+     {
+      "file": "packages/financial-oracle/src/fuzz/decimal.fuzz.test.ts",
+      "name": "D-1 decimal conversion (50,000 full budget)"
+     }
+    ]
+   },
+   {
+    "id": "PARSE-UXFIAT-01-DECIMAL",
+    "calculation": "ux-fiat parseUnits(s,d,mode?): /^(0|[1-9][0-9]*)(\\.[0-9]+)?$/, integer digits<=78. Without mode, frac.length (trailing zeros included) must be <=d else excess-precision; with mode, up to 312 frac digits and divRound applies mode. |v|<10^78. formatUnits trims zeros, '-' for negatives. Zero accepted.",
+    "requirement": "Excess decimals error unless explicit rounding mode; no default mode.",
+    "spec_ref": "packages/ux-fiat/src/decimal.ts:83-86; packages/ux-fiat/README.md:8; docs/ai/STOP_WORK_20261125.md:16 (F13)",
+    "source_paths": [
+     "packages/ux-fiat/src/decimal.ts:3-6",
+     "packages/ux-fiat/src/decimal.ts:23-29",
+     "packages/ux-fiat/src/decimal.ts:35-60",
+     "packages/ux-fiat/src/decimal.ts:62-81",
+     "packages/ux-fiat/src/decimal.ts:87-97",
+     "packages/ux-fiat/src/decimal.ts:100-114"
+    ],
+    "existing_tests": [
+     "packages/ux-fiat/src/decimal.rounding-validation.test.ts",
+     "packages/ux-fiat/src/fiat.test.ts",
+     "packages/ux-fiat/src/format.runtime.test.ts"
+    ],
+    "independent_expectation": "parseUnits('1.00',0) rejected. '1.005',d=2: floor=100, ceil=101, half-even=100 (tie to even), half-up=101. formatUnits(-5n,1)='-0.5'. |v|>=10^78 rejected.",
+    "owner": "ACTIVE_WORK:1510 claims ux-fiat quote accessor (automation/20261123); no open PR found",
+    "scope": "stopped",
+    "missing_evidence": "Full ACTIVE_WORK path list not read; ux-fiat not imported by apps/web per prior grep (not re-verified).",
+    "conflicts": "Trailing-zero rule differs from payment-uri.",
+    "oracle_coverage_status": "covered",
+    "oracle_coverage": "`dormant/uxFiatDecimal.test.ts` \"stopped F13 ux-fiat.parseUnits / formatUnits vs the exact oracle\"; `dormant/uxFiatDecimal.test.ts` \"FIN-F06: accepts text above 2^256-1\"; `dormant/uxFiatDecimal.test.ts` \"seeded campaign (20,000 full budget)\" (stopped row: read-only comparison, not beta acceptance)",
+    "oracle_coverage_tests": [
+     {
+      "file": "packages/financial-oracle/src/dormant/uxFiatDecimal.test.ts",
+      "name": "stopped F13 ux-fiat.parseUnits / formatUnits vs the exact oracle"
+     },
+     {
+      "file": "packages/financial-oracle/src/dormant/uxFiatDecimal.test.ts",
+      "name": "FIN-F06: accepts text above 2^256-1"
+     },
+     {
+      "file": "packages/financial-oracle/src/dormant/uxFiatDecimal.test.ts",
+      "name": "seeded campaign (20,000 full budget)"
+     }
+    ]
+   },
+   {
+    "id": "PARSE-PAYURI-01-DECIMAL-ATOMIC",
+    "calculation": "parseDecimal(s,maxScale,max): /^(0|[1-9][0-9]*)(\\.[0-9]+)?$/, length<=100, trailing frac zeros stripped, stripped frac.length<=maxScale, mantissa!=0, scaled <= max. toAtomic(d,dec): d.scale<=dec, dec 0..77, returns mantissa*10^(dec-scale). formatAtomic(units,dec): rejects units<=0 and dec outside 0..77.",
+    "requirement": "Exact decimal; no sign, exponent, separators, leading zeros; zero rejected; excess precision rejected; Solana u64 bound.",
+    "spec_ref": "packages/payment-uri/DEVIATIONS.md:3,8",
+    "source_paths": [
+     "packages/payment-uri/src/decimal.ts:11",
+     "packages/payment-uri/src/decimal.ts:20-33",
+     "packages/payment-uri/src/decimal.ts:36-40",
+     "packages/payment-uri/src/decimal.ts:43-60",
+     "packages/payment-uri/src/solana.ts:32-33",
+     "packages/payment-uri/src/eip681.ts:8,14-30"
+    ],
+    "existing_tests": [
+     "packages/payment-uri/src/decimal-options.test.ts",
+     "packages/payment-uri/src/negative.test.ts",
+     "packages/payment-uri/src/solana.reference-snapshot.test.ts"
+    ],
+    "independent_expectation": "parseDecimal('1.0',0,max)=1; ('1.001',2)=reject; ('0')=reject; toAtomic('1.5',6)=1500000; formatAtomic(0n,6) rejected; Solana u64 max 18446744073709551615 accepted, +1 rejected. EIP-681 accepts exponent form (e.g. 1.5e18) only when exp>=fraction digits and exp<=77.",
+    "owner": "ACTIVE_WORK:1275, :1316 (solana snapshot); PR 890 overlaps by title",
+    "scope": "core-beta",
+    "missing_evidence": "Not confirmed which function the EIP-681 path calls; lines not re-verified.",
+    "conflicts": "Trailing-zero acceptance conflicts with web and ux-fiat; EIP-681 exponent notation differs from other parsers.",
+    "oracle_coverage_status": "covered",
+    "oracle_coverage": "`differential/decimal.differential.test.ts` \"no production parser returns a different value from the oracle (D-1)\"; `differential/decimal.differential.test.ts` \"every formatter equals the oracle text\"; `fuzz/decimal.fuzz.test.ts` \"D-1 decimal conversion (50,000 full budget)\" (payment-uri.parseDecimal+toAtomic and formatAtomic are rows in the parser/formatter tables)",
+    "oracle_coverage_tests": [
+     {
+      "file": "packages/financial-oracle/src/differential/decimal.differential.test.ts",
+      "name": "no production parser returns a different value from the oracle (D-1)"
+     },
+     {
+      "file": "packages/financial-oracle/src/differential/decimal.differential.test.ts",
+      "name": "every formatter equals the oracle text"
+     },
+     {
+      "file": "packages/financial-oracle/src/fuzz/decimal.fuzz.test.ts",
+      "name": "D-1 decimal conversion (50,000 full budget)"
+     }
+    ]
+   },
+   {
+    "id": "RATE-QUOTE-01-FIAT-TO-TOKEN",
+    "calculation": "fiatToTokenAmount: num = F*10^td*10^pd; den = A*10^fd; payer: out=(num+den-1)/den (ceil); seller: out=num/den (floor). Preconditions (verified at quote.ts:269-291): currency equal; F>0; fd,td integers 0..36; pd integer 0..30; A bigint 1..2^255-1. out<1 -> QUOTE_FAILED 'amount rounds to zero'; out>2^256-1 -> QUOTE_FAILED.",
+    "requirement": "Payer pays rounded-up amount; seller side rounds down; quote is a quote plus explicit token amount; fail closed.",
+    "spec_ref": "docs/adr/ADR-LOG.md:54 (verified); ADR-LOG.md:56; ADR-LOG.md:53; packages/chain-adapters/DEVIATIONS.md:17-18",
+    "source_paths": [
+     "packages/chain-adapters/src/quote.ts:269-291",
+     "packages/chain-adapters/src/quote.ts:46-89 (FEEDS)",
+     "apps/web/src/lib/pay.ts:198-206"
+    ],
+    "existing_tests": [
+     "packages/chain-adapters/src/quote.test.ts",
+     "packages/chain-adapters/src/quote.guards.test.ts",
+     "packages/chain-adapters/src/quote.anvil.test.ts"
+    ],
+    "independent_expectation": "F=10000, A=2e9, pd=8, fd=2, td=6: num=1e18, den=2e11 -> 5000000 both sides. F=1, A=3e8, pd=8, fd=2, td=6: num=1e14, den=3e10 -> payer 3334, seller 3333. Reject A=0, F=0, A>2^255-1, decimals 37, pd 31, currency mismatch; F tiny so out=0 rejected.",
+    "owner": "PR 592 (HOLD), PR 614 (HOLD); STOP_WORK:57",
+    "scope": "unclear",
+    "missing_evidence": "Pay.tsx behavior for fiat-quoted invoices not verified.",
+    "conflicts": "ADR-LOG:51 says FEEDS empty vs quote.ts:46-89 testnet entries; ADR-LOG:53 says Pay refuses fiat-quoted invoices vs pay.ts:187-209 attaching a quote; STOP_WORK:61 says lean CreateInvoice forces fixed-token but invoiceCreate.ts builds fiat_quote branch (lines 135-138, verified present).",
+    "oracle_coverage_status": "not_covered",
+    "oracle_coverage": "not covered: unclear: fiat-to-token rate conversion is not modelled by the oracle",
+    "oracle_coverage_tests": []
+   },
+   {
+    "id": "RATE-UXFIAT-01-CONVERT",
+    "calculation": "toFiatMinor(a,ad,rate,fd,mode)=divRound(a*rate.num*10^fd,10^(rate.scale+ad),mode); fromFiatMinor(F,fd,rate,ad,mode)=divRound(F*10^(rate.scale+ad),rate.num*10^fd,mode). Mode required; rate.num>0; results checked |v|<10^78.",
+    "requirement": "Explicit rounding mode, no default; ceil when token amount must cover fiat, floor when must not exceed.",
+    "spec_ref": "packages/ux-fiat/src/convert.ts:15-19,38-42; docs/ai/STOP_WORK_20261125.md:16",
+    "source_paths": [
+     "packages/ux-fiat/src/convert.ts:20-36",
+     "packages/ux-fiat/src/convert.ts:44-60",
+     "packages/ux-fiat/src/view.ts:78",
+     "packages/ux-fiat/src/rate.ts:40-58"
+    ],
+    "existing_tests": [
+     "packages/ux-fiat/src/convert.overflow.test.ts",
+     "packages/ux-fiat/src/fiat.test.ts"
+    ],
+    "independent_expectation": "1 USDC (1000000, ad=6), rate 1.0 (num=10000, scale=4), fd=2: 100. a=1 at rate 1.0: ceil=1, floor=0. fromFiatMinor(100,2,1.0,6,'ceil')=1000000.",
+    "owner": "ACTIVE_WORK:1510 overlaps by package",
+    "scope": "stopped",
+    "missing_evidence": "parseRate not read; lines not re-verified.",
+    "conflicts": "none found",
+    "oracle_coverage_status": "covered",
+    "oracle_coverage": "`dormant/uxFiatDecimal.test.ts` \"stopped F13 ux-fiat explicit rounding modes (30,000 full budget)\" (stopped row: read-only comparison, not beta acceptance)",
+    "oracle_coverage_tests": [
+     {
+      "file": "packages/financial-oracle/src/dormant/uxFiatDecimal.test.ts",
+      "name": "stopped F13 ux-fiat explicit rounding modes (30,000 full budget)"
+     }
+    ]
+   },
+   {
+    "id": "FEE-ROUTER-01-PAYMENT-FEE",
+    "calculation": "routerFee(g)=floor(g*25/10000) for 0<=g<=MAX_ROUTER_GROSS=floor((2^256-1)/25) (verified fees.ts:26 and 32-42, out-of-range throws INVALID_INPUT). routerNet(g)=g-routerFee(g), requires 1<=g<=MAX_ROUTER_GROSS. Fee 0 for g<400.",
+    "requirement": "Router fee 25 bps floor, identical to GhostPayRouter; dust below 400 pays no fee.",
+    "spec_ref": "docs/CONTRACTS_SPEC.md:11; docs/adr/ADR-LOG.md:66 area (dust threshold 400, line cited as 67 by prior agent, text verified at line 66); packages/chain-adapters/DEVIATIONS.md:19-20",
+    "source_paths": [
+     "packages/chain-adapters/src/fees.ts:14-16",
+     "packages/chain-adapters/src/fees.ts:26",
+     "packages/chain-adapters/src/fees.ts:32-42",
+     "packages/chain-adapters/src/fees.ts:44-50"
+    ],
+    "existing_tests": [
+     "packages/chain-adapters/src/fees.test.ts",
+     "packages/chain-adapters/src/router.test.ts",
+     "packages/chain-adapters/src/router.fuzz.test.ts",
+     "packages/chain-adapters/src/router.anvil.test.ts"
+    ],
+    "independent_expectation": "routerFee(399)=0, (400)=1, (1000000)=2500; routerNet(400)=399; routerNet(0) throws; MAX_ROUTER_GROSS = 115792089237316195423570985008687907853269984665640564039457584007913129639935 // 25 = 4631683569492647816942839400347516314130799386625622561578303360316525185597; routerFee(MAX+1) throws.",
+    "owner": "PR 912, PR 913 overlap by title",
+    "scope": "core-beta",
+    "missing_evidence": "Tests not read; MAX_ROUTER_GROSS decimal computed by hand, oracle must recompute.",
+    "conflicts": "none found (ADR-LOG dust text line is 66, not 67)",
+    "oracle_coverage_status": "covered",
+    "oracle_coverage": "`oracle/oracle.test.ts` \"router fee oracle (F-PAY)\"; `differential/fees.differential.test.ts` \"router fee: oracle vs chain-adapters\"; `fuzz/fees.fuzz.test.ts` \"router fee: oracle == production for every representable gross\"; `differential/router.anvil.test.ts` \"boundary grosses match the oracle exactly\"",
+    "oracle_coverage_tests": [
+     {
+      "file": "packages/financial-oracle/src/oracle/oracle.test.ts",
+      "name": "router fee oracle (F-PAY)"
+     },
+     {
+      "file": "packages/financial-oracle/src/differential/fees.differential.test.ts",
+      "name": "router fee: oracle vs chain-adapters"
+     },
+     {
+      "file": "packages/financial-oracle/src/fuzz/fees.fuzz.test.ts",
+      "name": "router fee: oracle == production for every representable gross"
+     },
+     {
+      "file": "packages/financial-oracle/src/differential/router.anvil.test.ts",
+      "name": "boundary grosses match the oracle exactly"
+     }
+    ]
+   },
+   {
+    "id": "FEE-SPONSOR-01-GAS-SPONSOR",
+    "calculation": "sponsorFee(amount,gasReimb): gasTerm=ceil(gasReimb*110/100); minTerm=ceil(amount*50/10000); cap=floor(amount*300/10000); fee=min(max(gasTerm,minTerm),cap). amount>0; both in 0..2^256-1 (verified fees.ts:141-150; uses FEE_SCHEDULE.SPONSOR_GAS_NUM/DEN, SPONSOR_MIN_BPS, SPONSOR_CAP_BPS).",
+    "requirement": "Gas reimbursement 110%, min 50 bps, cap 300 bps; gas/min round up, cap down.",
+    "spec_ref": "packages/chain-adapters/src/fees.ts:14-25; docs/APP_AND_RELAYER_SPEC.md:33",
+    "source_paths": [
+     "packages/chain-adapters/src/fees.ts:141-150",
+     "packages/chain-adapters/src/fees.ts:198-200"
+    ],
+    "existing_tests": [
+     "packages/chain-adapters/src/fees.test.ts",
+     "packages/chain-adapters/src/sweep.test.ts"
+    ],
+    "independent_expectation": "amount=1e6,gas=0: fee=5000. gas=1e5: min(110000,30000)=30000. amount=0 rejected. Note amount*300/10000 can be below the min term only never (300>50) but cap can be < ceil when amount tiny: amount=1: minTerm=1, cap=0 -> fee 0.",
+    "owner": "PR 878, PR 879; ACTIVE_WORK:123",
+    "scope": "unclear",
+    "missing_evidence": "Constants values not re-read; caller not read.",
+    "conflicts": "Tiny amounts: cap floors to 0 below the ceil'd min term, so fee can be 0 (cap wins); confirm intended.",
+    "oracle_coverage_status": "covered",
+    "oracle_coverage": "`oracle/oracle.test.ts` \"sponsor fee interval follows max(1.10 x gas, 50 bps)\"; `differential/fees.differential.test.ts` \"production sponsor fee lies in the oracle interval\"; `fuzz/fees.fuzz.test.ts` \"sponsor fee lies in the oracle interval\" (unclear row: same chain-adapters sponsorFee as FEE-SWP-01, checked read-only)",
+    "oracle_coverage_tests": [
+     {
+      "file": "packages/financial-oracle/src/oracle/oracle.test.ts",
+      "name": "sponsor fee interval follows max(1.10 x gas, 50 bps)"
+     },
+     {
+      "file": "packages/financial-oracle/src/differential/fees.differential.test.ts",
+      "name": "production sponsor fee lies in the oracle interval"
+     },
+     {
+      "file": "packages/financial-oracle/src/fuzz/fees.fuzz.test.ts",
+      "name": "sponsor fee lies in the oracle interval"
+     }
+    ]
+   },
+   {
+    "id": "INTAKE-NL-01-HUMAN-AMOUNT",
+    "calculation": "parseNlAmount: digits, optional k/m/b multiplier, optional asset. scaled=digits*mult*10^ad; reject if scaled % 10^scale !=0 (too-many-decimals); amount=scaled/10^scale; reject 0 unless allowZero; reject amount > maxBase (default 2^128-1, verified nlamount.ts:60,392). Asset decimals 0..18.",
+    "requirement": "Exact, no rounding, no exponent, sign, leading zero.",
+    "spec_ref": "packages/ux-intake/src/nlamount.ts:303-318",
+    "source_paths": [
+     "packages/ux-intake/src/nlamount.ts:60",
+     "packages/ux-intake/src/nlamount.ts:138",
+     "packages/ux-intake/src/nlamount.ts:154-170",
+     "packages/ux-intake/src/nlamount.ts:319-400",
+     "packages/ux-intake/src/nlamount.ts:387-392"
+    ],
+    "existing_tests": [
+     "packages/ux-intake/src/nlamount.test.ts",
+     "packages/ux-intake/src/nlamount.locale-snapshot.test.ts",
+     "packages/ux-intake/src/nlamount.locale-prefix.test.ts"
+    ],
+    "independent_expectation": "'1.5k usdc' ad=6 -> 1500000000; '1.0000001 usdc' too-many-decimals; '0 usdc' zero; amount 2^128 too-large by default.",
+    "owner": "ACTIVE_WORK:1484 (locale snapshot, additive)",
+    "scope": "dormant",
+    "missing_evidence": "Not imported by apps/web (prior grep, not re-verified); leading-zero rule unverified.",
+    "conflicts": "Default cap 2^128-1 is not uint256 and has no documented basis.",
+    "oracle_coverage_status": "not_covered",
+    "oracle_coverage": "not covered: dormant: natural-language intake is inventory only; no oracle function or test",
+    "oracle_coverage_tests": []
+   },
+   {
+    "id": "LEAN-ENTRY-01-CREATE-PAY-AMOUNT",
+    "calculation": "Lean CreateInvoice fixed-token: units=parseUnits(tokenAmount,tokenDecimals(chain,token)), reject undefined or <=0 (verified invoiceCreate.ts:132-135). Tax percent: parseUnits(text,2) <=10000 bps, empty->'0'. Line price: parseUnits(unitPrice,fiatDecimals(currency)); fiatDecimals 0 for JPY,KRW,VND,CLP,ISK,UGX,XAF,XOF else 2 (format.ts:27-31). Quantity /^[1-9][0-9]{0,8}$/. Pay mismatch warning: a=amount*10^fd, f=fiat*10^td; warn iff |a-f|*100 > f (more than 1% deviation); advisory only (pay.ts:101-112, verified).",
+    "requirement": "Exact amount entry; fixed-token amount is seller receipt amount; mismatch warning advisory.",
+    "spec_ref": "docs/ai/STOP_WORK_20261125.md:61; packages/chain-adapters/DEVIATIONS.md:15-17",
+    "source_paths": [
+     "apps/web/src/lib/invoiceCreate.ts:74-78",
+     "apps/web/src/lib/invoiceCreate.ts:81-86",
+     "apps/web/src/lib/invoiceCreate.ts:122-135",
+     "apps/web/src/lib/format.ts:27-31",
+     "apps/web/src/lib/pay.ts:101-112"
+    ],
+    "existing_tests": [
+     "apps/web/src/lib/invoiceCreate.test.ts",
+     "apps/web/src/lib/invoiceCreate.minimal.test.ts",
+     "apps/web/src/lib/pay.test.ts",
+     "apps/web/src/lib/format.test.ts"
+    ],
+    "independent_expectation": "USDC '1.5'->1500000; '1.0000001' rejected; '0' rejected; non-allowlisted token rejected; tax '100'->10000, '100.01' rejected; '12.345' USD rejected; '12' JPY ->12; '12.5' JPY rejected. Warning: no warning when |a-f|*100<=f (exactly 1% off does not warn); skipped when stablecoin currency != invoice currency or fiat==0 with no lines.",
+    "owner": "PR 770, PR 897, PR 847 (pay.ts) overlap by title",
+    "scope": "core-beta",
+    "missing_evidence": "CreateInvoice.tsx view not read.",
+    "conflicts": "STOP_WORK:61 vs fiat_quote branch still built in invoiceCreate.ts (enforcement presumably in view, unverified).",
+    "oracle_coverage_status": "not_covered",
+    "oracle_coverage": "not covered: apps/web invoiceCreate.ts (form entry, tax percent and line price handling) is not imported by any oracle test; only its underlying parseUnits is checked (PARSE-WEB-01)",
+    "oracle_coverage_tests": []
+   },
+   {
+    "id": "TAX-TOTALS-01-LINE-TAX",
+    "calculation": "computeTotals: subtotal = sum(quantity*unitMinorUnits) over lines (bigint); tax = taxOverride ?? taxFor(subtotal, rateBps); taxFor = floor((subtotal*rateBps + 5000)/10000), i.e. round half up; total = subtotal+tax. rateBps integer 0..10000 from percentToBps (two-decimal percent). No explicit cap in computeTotals; the 30-digit DEC_RE in the schema is the effective bound when the totals are serialized.",
+    "requirement": "Totals in fiat minor units computed with integer math; tax half-up (doc comment at format.ts:75).",
+    "spec_ref": "apps/web/src/lib/format.ts:75-78; apps/web/src/lib/invoiceCreate.ts:60-70 ('integer math' doc); packages/invoice-schema/src/schema.ts:31-34",
+    "source_paths": [
+     "apps/web/src/lib/format.ts:76-78 (taxFor)",
+     "apps/web/src/lib/invoiceCreate.ts:61-70 (Totals, computeTotals)",
+     "apps/web/src/lib/invoiceCreate.ts:74-78 (percentToBps)"
+    ],
+    "existing_tests": [
+     "apps/web/src/lib/format.test.ts (imports taxFor)",
+     "apps/web/src/lib/invoiceCreate.test.ts"
+    ],
+    "independent_expectation": "tax = floor((S*bps + 5000)/10000). Examples: S=1,bps=5000 -> floor(10000/10000)=1 (0.5 rounds up); S=1,bps=4999 -> 0; S=10050,bps=1000 -> 1005; total=S+tax. Overflow: subtotal or total with 31 digits must be rejected at schema build, not wrapped.",
+    "owner": "owner decision FIN-D04 (tax half-up rounding has no ADR); PR 770, PR 897 overlap by title",
+    "scope": "core-beta",
+    "missing_evidence": "Not covered by the oracle (out of beta scope for this oracle, FIN-D04). Assertions in format.test.ts not read; did not verify that tax.minorUnits/fiat.minorUnits equal these totals in invoice build or that the schema checks total==subtotal+tax.",
+    "conflicts": "Owner decision FIN-D04: invoice tax rounding (half-up) has no ADR, so the rule is not an oracle expectation. Tax rounds half-up, while quote rounding is ceil/floor by side; no ADR states the tax rounding rule (none found).",
+    "oracle_coverage_status": "not_covered",
+    "oracle_coverage": "not covered: owner decision FIN-D04 (invoice tax half-up rounding has no ADR), out of beta scope for this oracle; the oracle has no tax function and no test",
+    "oracle_coverage_tests": []
+   }
+  ],
+  "notes": "Critic pass, read-only. Spot-checked by sed: schema.ts:107-117 regexes (correct), web format.ts (correct, but formatUnits does handle negatives, fixed), quote.ts:269-291 (formula and bounds correct), fees.ts router/sponsor (correct), pay.ts:101-112 warning (1% tolerance confirmed), invoiceCreate.ts tokenDecimals/percentToBps/line handling, nlamount.ts:60,392, ux-fiat decimal.ts:5. ADR dust text sits at ADR-LOG.md:66, not 67. Added TAX-TOTALS-01 (taxFor half-up rounding was missed) and corrected sponsorFee tiny-amount edge (cap can floor below ceil'd min term). Not re-verified: schema.ts:285-287 and 344-365, ux-fiat convert/rate, payment-uri, tokens.ts rows, owner/PR claims (prs files and ACTIVE_WORK not re-grepped), test contents. No minimum/maximum transaction amount constant was found in the amount paths examined (none found beyond uint256, MAX_ROUTER_GROSS, buffer minWei and dust fee-threshold 400)."
+ },
+ {
+  "area": "settlement-receipts",
+  "rows": [
+   {
+    "id": "SET-01-ROUTER-FEE",
+    "calculation": "fee = floor(gross*25/10000); net = gross - fee; fee = 0 for gross < 400; routerFee accepts 0 <= gross <= floor(MAX_UINT256/25); routerNet and routerSplit additionally reject gross = 0",
+    "requirement": "Router fee is FEE_BPS=25 of gross, rounded down; net = gross - fee; net >= minNet and net > 0; fee + net == gross",
+    "spec_ref": "docs/CONTRACTS_SPEC.md:27 (fee = gross*FEE_BPS/BPS, net = gross - fee, net >= minNet && net > 0); :32 (balance deltas equal fee and net exactly); :78 (policy router: rounded down, FeeCollected only when fee > 0); :84 (fee + net == gross invariant); docs/product/BETA_FEE_POLICY.md:13 (25 bps protocol fee, not an all-in price)",
+    "source_paths": [
+     "packages/chain-adapters/src/fees.ts:26 (MAX_ROUTER_GROSS = MAX_UINT256 / 25n)",
+     "packages/chain-adapters/src/fees.ts:39-42 (routerFee)",
+     "packages/chain-adapters/src/fees.ts:51-54 (routerNet; gross 0 rejected)",
+     "packages/chain-adapters/src/fees.ts:69-72 (routerSplit)",
+     "packages/chain-adapters/src/router.ts:296-299 (assemble recomputes fee/net from decoded gross)"
+    ],
+    "existing_tests": [
+     "packages/chain-adapters/src/fees.test.ts",
+     "packages/chain-adapters/src/router.fuzz.test.ts",
+     "packages/chain-adapters/src/payments.anvil.test.ts (skips without ANVIL_BIN)"
+    ],
+    "independent_expectation": "fee = floor(g*25/10000) via BigInt division of non-negative values; net = g - fee; reject g = 0 and g > floor((2^256-1)/25); for g in [1,399] fee = 0; for g = 400k, fee = k exactly; net in [1, g]",
+    "owner": "PR #897 (feat/c05-signed-invoices-fees, ordinary fees); PR #791 (docs/owner-beta-readiness: fee baseline); PR #912 (amount-blur router differential tests); no ACTIVE_WORK claim found",
+    "scope": "core-beta",
+    "missing_evidence": "fees.test.ts and the Anvil differential assertions were not read; Foundry router fuzz not re-run",
+    "conflicts": "none found between spec and fees.ts. Line corrections: MAX_ROUTER_GROSS is fees.ts:26 (not :32).",
+    "oracle_coverage_status": "covered",
+    "oracle_coverage": "`oracle/oracle.test.ts` \"router fee oracle (F-PAY)\"; `differential/fees.differential.test.ts` \"router fee: oracle vs chain-adapters\"; `fuzz/fees.fuzz.test.ts` \"router fee: oracle == production for every representable gross\"; `differential/router.anvil.test.ts` \"boundary grosses match the oracle exactly\"",
+    "oracle_coverage_tests": [
+     {
+      "file": "packages/financial-oracle/src/oracle/oracle.test.ts",
+      "name": "router fee oracle (F-PAY)"
+     },
+     {
+      "file": "packages/financial-oracle/src/differential/fees.differential.test.ts",
+      "name": "router fee: oracle vs chain-adapters"
+     },
+     {
+      "file": "packages/financial-oracle/src/fuzz/fees.fuzz.test.ts",
+      "name": "router fee: oracle == production for every representable gross"
+     },
+     {
+      "file": "packages/financial-oracle/src/differential/router.anvil.test.ts",
+      "name": "boundary grosses match the oracle exactly"
+     }
+    ]
+   },
+   {
+    "id": "SET-02-GROSS-FOR-NET",
+    "calculation": "g = smallest gross with g - floor(g*25/10000) >= net. Start g = ceil(net*10000/9975), step down while (g-1) still satisfies, step up while g does not; reject net = 0 and g > MAX_ROUTER_GROSS. Because net(g+1)-net(g) is 0 or 1 (fee rises by 1 at each multiple of 400), net(g_min) equals the requested net exactly",
+    "requirement": "Payer-pays-fee invoices: gross is the smallest amount whose router net covers the invoice amount",
+    "spec_ref": "none found for grossForNet specifically; basis is the floor fee rule at docs/CONTRACTS_SPEC.md:27 and :78; docs/product/BETA_FEE_POLICY.md",
+    "source_paths": [
+     "packages/chain-adapters/src/fees.ts:82-94 (grossForNet; denom = BPS - ROUTER_FEE_BPS = 9975)",
+     "packages/chain-adapters/src/adapter.ts:192 (gross = payer_pays ? grossForNet(wanted) : wanted)",
+     "packages/ux-vault/src/reconciliation-portable.ts:309-310 (expected net for payer_pays)"
+    ],
+    "existing_tests": [
+     "packages/chain-adapters/src/fees.test.ts (assertions not read)"
+    ],
+    "independent_expectation": "Brute-force or independent binary search: smallest g >= 1 with g - floor(g*25/10000) >= net; assert routerNet(g) == net exactly (see conflict) and routerNet(g-1) < net; reject net = 0 and g > floor((2^256-1)/25)",
+    "owner": "PR #796 (automation/20261129-fee-boundary/root/gross-for-net: fix gross-for-net at the representable router boundary); PR #897 (fees); no ACTIVE_WORK claim found",
+    "scope": "core-beta",
+    "missing_evidence": "No spec sentence states the minimal-gross rule; fees.test.ts not read. The upper boundary near MAX_ROUTER_GROSS is the subject of open PR #796, so an oracle must compare against the post-#796 code",
+    "conflicts": "fees.ts:76 remark says the result may deliver up to 1 base unit more than net. The step argument (net(g) never jumps by 2) says the minimal gross delivers exactly net, so the remark and the earlier 'T or T+1' reading look wrong; an oracle should assert equality and report any counterexample. Open PR #796 changes this function's boundary behavior.",
+    "oracle_coverage_status": "covered",
+    "oracle_coverage": "`oracle/oracle.test.ts` \"gross-for-net oracle\"; `differential/fees.differential.test.ts` \"gross-for-net: oracle vs chain-adapters\"; `differential/fees.differential.test.ts` \"FIN-F01: at the maximum representable net\"; `fuzz/fees.fuzz.test.ts` \"production grossForNet equals the oracle minimal gross\"",
+    "oracle_coverage_tests": [
+     {
+      "file": "packages/financial-oracle/src/oracle/oracle.test.ts",
+      "name": "gross-for-net oracle"
+     },
+     {
+      "file": "packages/financial-oracle/src/differential/fees.differential.test.ts",
+      "name": "gross-for-net: oracle vs chain-adapters"
+     },
+     {
+      "file": "packages/financial-oracle/src/differential/fees.differential.test.ts",
+      "name": "FIN-F01: at the maximum representable net"
+     },
+     {
+      "file": "packages/financial-oracle/src/fuzz/fees.fuzz.test.ts",
+      "name": "production grossForNet equals the oracle minimal gross"
+     }
+    ]
+   },
+   {
+    "id": "SET-03-RECEIVED-AMOUNT-MATCH",
+    "calculation": "ERC-20: matching log needs address = token, topics[1] = payer, topics[2] = stealth, BigInt(data) === announced netAmount, logIndex < announcement logIndex. Direct-router path (both token kinds): decoded calldata preview.net === metadata.netAmount, where preview.net = gross - floor(gross*25/10000), and for payNative gross = tx.value. No received-vs-invoice comparison happens in this layer",
+    "requirement": "A claim is 'received' only when the router caller, canonical block hash, successful router transaction and Transfer(payer -> oneTimeAddress, net) agree with the announced net",
+    "spec_ref": "docs/CONTRACTS_SPEC.md:32 (exact balance deltas fee and net); docs/APP_AND_RELAYER_SPEC.md:11 (decode calldata, assert equality of token, stealth, gross, minNet, fee, metadata)",
+    "source_paths": [
+     "packages/chain-adapters/src/payments.ts:155-180 (verifyClaimedPayment, consumedTransfers, secondary RPC)",
+     "packages/chain-adapters/src/payments.ts:182-249 (verifyClaimedPaymentOnClient)",
+     "packages/chain-adapters/src/payments.ts:251-272 (transferMatches)",
+     "packages/chain-adapters/src/payments.ts:284-327 (directRouterEvidence; net equality at :303-306; value only hashed into binding at :320-324)",
+     "packages/chain-adapters/src/router.ts:260-262 (payNative: gross = tx.value)",
+     "packages/chain-adapters/src/router.ts:296-316 (assemble: net = gross - routerFee, metadata net must equal it)"
+    ],
+    "existing_tests": [
+     "packages/chain-adapters/src/payments.test.ts",
+     "packages/chain-adapters/src/payments.anvil.test.ts (skips without ANVIL_BIN)",
+     "packages/chain-adapters/src/router.fuzz.test.ts"
+    ],
+    "independent_expectation": "ERC-20: received iff log fields as above and uint256 data == net. Native: received iff decoded preview.net == metadata.netAmount, where net = tx.value - floor(tx.value*25/10000), plus successful canonical receipt and exact announcement log. Note the native delivered amount is inferred from calldata and the successful receipt, not from an internal transfer trace",
+    "owner": "PR #912 (amount-blur qualification, AMTSHAPE); PR #913; PR #908 (c07 durable payment attempts); PR #781 (seller payment finality recheck)",
+    "scope": "core-beta",
+    "missing_evidence": "Whether a native payment's recipient credit is checked by any balance or trace read; assertions in payments.test.ts not read",
+    "conflicts": "Earlier suspicion of a missing value >= net check is resolved: router.ts:262 sets gross = tx.value and router.ts:316 forces metadata net = gross - fee, so value >= net is implied and the doc at payments.ts:146-147 is consistent. Remaining gap: native net is derived from calldata, not observed on chain.",
+    "oracle_coverage_status": "not_covered",
+    "oracle_coverage": "not covered: on-chain log matching (verifyClaimedPayment, transferMatches in chain-adapters payments.ts) is not exercised by any oracle test; only dedupeClaims is (SET-04)",
+    "oracle_coverage_tests": []
+   },
+   {
+    "id": "SET-04-DEDUPE-CLAIMS",
+    "calculation": "Pair key = lower(stealth)|lower(ephemeralPubKey). Keep every distinct router log (blockHash:logIndex); drop non-router claims once a router claim exists; without router claims keep the earliest (blockNumber, logIndex). duplicates = input length - kept length. No amount arithmetic",
+    "requirement": "Repeated free announcements of the same one-time address and ephemeral key collapse; two router announcements are two transfers and must not hide each other",
+    "spec_ref": "none found in CONTRACTS_SPEC or the APP spec; rule is in the code doc at packages/chain-adapters/src/payments.ts:64-81",
+    "source_paths": [
+     "packages/chain-adapters/src/payments.ts:62 (claimPairKey)",
+     "packages/chain-adapters/src/payments.ts:82 (dedupeClaims)",
+     "packages/chain-adapters/src/payments.ts:155-172 (consumedTransfers: a transfer evidence id credited once per scan)",
+     "packages/chain-adapters/src/payments.ts:274 (transferEvidenceId)"
+    ],
+    "existing_tests": [
+     "packages/chain-adapters/src/payments.test.ts (dedupe cases not individually read)"
+    ],
+    "independent_expectation": "Group by pair; if any item is viaRouter keep the distinct (blockHash, logIndex) router items in first-appearance order and drop non-router items; otherwise keep the min (blockNumber, logIndex); duplicates = n - kept; a Transfer log is credited to at most one claim per scan",
+    "owner": "none found in ACTIVE_WORK; adjacent PRs #781, #908 not confirmed to touch this file",
+    "scope": "core-beta",
+    "missing_evidence": "Test-level evidence not read; end-to-end check that duplicate claims never sum twice in the ledger is not shown",
+    "conflicts": "none found",
+    "oracle_coverage_status": "covered",
+    "oracle_coverage": "`fuzz/ledger.fuzz.test.ts` \"L-2 dedupeClaims differential: production duplicate discovery vs the oracle ledger credited set\"; `fuzz/ledger.fuzz.test.ts` \"one credit per distinct router log whatever the repetition, casing or order\"",
+    "oracle_coverage_tests": [
+     {
+      "file": "packages/financial-oracle/src/fuzz/ledger.fuzz.test.ts",
+      "name": "L-2 dedupeClaims differential: production duplicate discovery vs the oracle ledger credited set"
+     },
+     {
+      "file": "packages/financial-oracle/src/fuzz/ledger.fuzz.test.ts",
+      "name": "one credit per distinct router log whatever the repetition, casing or order"
+     }
+    ]
+   },
+   {
+    "id": "SET-05-INVOICE-LEDGER-SUM",
+    "calculation": "confirmed = records linked by invoiceDigest+asset where blockTimestamp is undefined OR BigInt(blockTimestamp) < expiresAt OR (lateAcceptedAt set AND amountMinorUnits === expectedNet). observed = sum BigInt(amountMinorUnits) over confirmed. kind = unlinked if count 0; below if observed < expectedNet; above if observed > expectedNet; else equal. Pre-filter: live-scan provenance, verified-at-scan evidence, matching sellerKeyId and chainId; dedupe by transactionHash, conflicting copies make the whole scope 'unavailable'",
+    "requirement": "Seller-linked live observations are summed and compared with the invoice's expected router net by exact integer comparison, no tolerance; pending, claimed, imported and reorg-invalidated records are excluded. Partial payments sum; overpayment reports 'above'",
+    "spec_ref": "none found in CONTRACTS_SPEC, APP spec or ADR-LOG for reconciliation totals; only written rule is the header at packages/ux-vault/src/reconciliation-amounts.ts:20-24",
+    "source_paths": [
+     "packages/ux-vault/src/reconciliation-amounts.ts:37-100 (createInvoicePaymentSummarizer)",
+     "packages/ux-vault/src/reconciliation-amounts.ts:57-70 (transactionHash dedupe)",
+     "packages/ux-vault/src/reconciliation-amounts.ts:81-91 (confirmed filter, sum, kind)",
+     "apps/web/src/components/ReconciliationLedger.tsx:772 (summarizer built) and :801 (rendered via InvoicePaymentSummary)"
+    ],
+    "existing_tests": [
+     "packages/ux-vault/src/reconciliation-amounts.test.ts",
+     "packages/ux-vault/src/reconciliation-amounts.fuzz.test.ts",
+     "apps/web/src/lib/reconciliationVault.invoices.test.ts",
+     "apps/web/src/lib/erc20Reconcile.anvil.test.ts"
+    ],
+    "independent_expectation": "Given records (digest, asset, blockTimestamp, lateAcceptedAt, amount) and expectedNet E: apply the filter, S = sum(amount), kind by exact comparison of S with E; count 0 gives unlinked; two copies of one tx hash with different facts give unavailable",
+    "owner": "ACTIVE_WORK LATE-L1 (docs/ai/ACTIVE_WORK.md:302-308); PR #821 and #822 (LATE-M1); PR #873 (durable seller receipt archive); PR #781",
+    "scope": "core-beta",
+    "missing_evidence": "ReconciliationLedger.tsx rendering of each kind not read; no spec states the sum-then-compare rule",
+    "conflicts": "Dedupe key is transactionHash only; the code comment says a verified direct router transaction carries one payment, and a direct router call makes one announcement, so the earlier worry about two router announcements in one transaction is weak. Register REC-P1-04 (docs/audits/fund-recovery-register-20261203.md:12) says the expired-ledger state is unproven and not re-traced, while reconciliation-amounts.ts:82-85 implements an expiry cut; classify as unverified, not contradicted. A late payment is credited only when lateAcceptedAt is set and the amount equals E exactly, so a partial late payment never counts.",
+    "oracle_coverage_status": "partial",
+    "oracle_coverage": "partial: `differential/crossfeature.test.ts` \"reconciliation: exact oracle net matches; net+-1 does not; partial/over-payment statuses follow the oracle settlementStatus\"; `differential/crossfeature.test.ts` \"reconciliation registers the oracle net; only an exact amount is reported as a match\". Not covered: summarizeInvoicePayments is checked for exact/partial/over status; the block-timestamp expiry cut, late-accepted records and transactionHash dedupe are not covered",
+    "oracle_coverage_tests": [
+     {
+      "file": "packages/financial-oracle/src/differential/crossfeature.test.ts",
+      "name": "reconciliation: exact oracle net matches; net+-1 does not; partial/over-payment statuses follow the oracle settlementStatus"
+     },
+     {
+      "file": "packages/financial-oracle/src/differential/crossfeature.test.ts",
+      "name": "reconciliation registers the oracle net; only an exact amount is reported as a match"
+     }
+    ]
+   },
+   {
+    "id": "SET-06-EXPECTED-NET",
+    "calculation": "T = fixed tokenAmount. expectedNet = feePolicy === 'payer_pays' ? routerNet(grossForNet(T)) : routerNet(T). By the step argument under payer_pays expectedNet = T exactly; otherwise T - floor(T*25/10000). Stored as decimal string expectedNetMinorUnits",
+    "requirement": "Each registered fixed-token invoice has one exact router net that a GhostPay payment must deliver to the stealth address; only fixed_token invoices can be registered",
+    "spec_ref": "docs/APP_AND_RELAYER_SPEC.md:11 (review shows gross, fee from FEE_SCHEDULE, net); docs/CONTRACTS_SPEC.md:27 and :78",
+    "source_paths": [
+     "packages/ux-vault/src/reconciliation-portable.ts:305-318 (registrationFromInvoice; net at :309-310)",
+     "packages/chain-adapters/src/adapter.ts:192 (payer_pays -> grossForNet(wanted), else gross = wanted)"
+    ],
+    "existing_tests": [
+     "packages/ux-vault/src/reconciliation-amounts.test.ts",
+     "apps/web/src/lib/reconciliationVault.invoices.test.ts (registration coverage not read)"
+    ],
+    "independent_expectation": "payer_pays: g = minimal gross with g - floor(g*25/10000) >= T, expectedNet = g - floor(g*25/10000). Otherwise gross = T and expectedNet = T - floor(T*25/10000). Exact integers",
+    "owner": "ACTIVE_WORK LATE-L1 (reconciliation-portable.ts); PR #897; PR #796",
+    "scope": "core-beta",
+    "missing_evidence": "fiat_quote invoices are rejected at registration, so no expected net exists for them; non-payer_pays feePolicy values not enumerated",
+    "conflicts": "tokenAmount is a gross for seller-paid invoices and a net target for payer_pays; confirm in invoice-schema before fixing the oracle. The previously stated 'T or T+1' is probably wrong (see SET-02).",
+    "oracle_coverage_status": "covered",
+    "oracle_coverage": "`differential/crossfeature.test.ts` \"reconciliation registers the oracle net; only an exact amount is reported as a match\"; `differential/crossfeature.test.ts` \"reconciliation: exact oracle net matches; net+-1 does not\"; `fuzz/crossfeature.fuzz.test.ts` \"adapter, router, calldata, reconciliation and stale-terms guards equal the oracle\"",
+    "oracle_coverage_tests": [
+     {
+      "file": "packages/financial-oracle/src/differential/crossfeature.test.ts",
+      "name": "reconciliation registers the oracle net; only an exact amount is reported as a match"
+     },
+     {
+      "file": "packages/financial-oracle/src/differential/crossfeature.test.ts",
+      "name": "reconciliation: exact oracle net matches; net+-1 does not"
+     },
+     {
+      "file": "packages/financial-oracle/src/fuzz/crossfeature.fuzz.test.ts",
+      "name": "adapter, router, calldata, reconciliation and stale-terms guards equal the oracle"
+     }
+    ]
+   },
+   {
+    "id": "SET-07-INVOICE-EXPIRY",
+    "calculation": "invoiceExpired = nowSeconds >= invoice.expiresAt; quoteExpired = nowSeconds >= invoice.quote.expiresAt; secondsRemaining = max(0, expiresAt - now). Ledger cut: record.blockTimestamp < expiresAt. Router: block.timestamp <= deadline",
+    "requirement": "Client expiry is exclusive at now == expiresAt; late chain payments are not counted unless late-accepted with the exact expected net",
+    "spec_ref": "docs/audits/fund-recovery-register-20261203.md:12 (REC-P1-04, Open unverified); docs/CONTRACTS_SPEC.md:27 (router deadline); packages/invoice-schema/src/expiry.ts:24-26 (security note: expiry is advisory, ADR-0003)",
+    "source_paths": [
+     "packages/invoice-schema/src/expiry.ts:29-35 (checkExpiry)",
+     "packages/ux-vault/src/reconciliation-amounts.ts:82-85 (block-timestamp cut)"
+    ],
+    "existing_tests": [
+     "packages/invoice-schema/src/expiry.test.ts"
+    ],
+    "independent_expectation": "expired iff now >= expiresAt (non-negative safe integer seconds, else SchemaError); ledger counts a record iff blockTimestamp < expiresAt, or lateAcceptedAt set and amount === E; no rounding",
+    "owner": "REC-P1-04 open in the register; no ACTIVE_WORK claim found; PR #847 not confirmed",
+    "scope": "core-beta",
+    "missing_evidence": "The register says no proof through the seller ledger; the router stores no invoice identity",
+    "conflicts": "Three clocks (client time, chain block timestamp, router deadline) with different comparators: client and ledger exclusive (>= expired, < counted), router inclusive (<= deadline). The register calls the ledger state unproven while code implements a cut.",
+    "oracle_coverage_status": "not_covered",
+    "oracle_coverage": "not covered: invoice and quote expiry (checkExpiry, ledger timestamp cut) is time logic, not modelled by the oracle; the stale-deadline tests cover the router deadline field only",
+    "oracle_coverage_tests": []
+   },
+   {
+    "id": "SET-08-RECEIPT-AMOUNT",
+    "calculation": "formatAmount(amountBase, decimals): validate with isAmountBase/isDecimals; decimals 0 returns the base string; else left-pad to decimals+1 digits, split before the last decimals digits, strip trailing fraction zeros (so 1500000,6 -> 1.5). Verification compares facts.amountBase string with receipt.amount for string equality",
+    "requirement": "Receipt amount fields are base-unit integer strings; verification must not round or reformat before comparing",
+    "spec_ref": "none found in CONTRACTS_SPEC or APP spec; validators isAmountBase and isDecimals in packages/ux-receipts/src/validate.ts",
+    "source_paths": [
+     "packages/ux-receipts/src/amount.ts:5-14 (formatAmount; strips trailing zeros)",
+     "packages/ux-receipts/src/verify.ts:157-177 (amount comparison at :177)"
+    ],
+    "existing_tests": [
+     "packages/ux-receipts/src/receipt.test.ts",
+     "packages/ux-receipts/src/verify.invalid-facts.test.ts",
+     "packages/ux-receipts/src/verify.receipt-snapshot.test.ts",
+     "packages/ux-receipts/src/core.test.ts"
+    ],
+    "independent_expectation": "A integer base string, d decimals: display = A / 10^d exact, fraction digits with trailing zeros removed, integer part '0' when A < 10^d, no fraction part when it is all zeros (confirm against the unread tail of formatAmount); verify requires receipt.amount === amountBase exactly",
+    "owner": "PR #900 and #898 (C10 signed receipts), PR #873, PR #903 (P12 receipt history)",
+    "scope": "core-beta",
+    "missing_evidence": "Lines 13-20 of formatAmount and isAmountBase bounds not read, so the trailing-zero and whole-number output form is unconfirmed",
+    "conflicts": "The earlier draft said trailing zeros are kept; the source at amount.ts:11 strips them. Treat the earlier wording as wrong.",
+    "oracle_coverage_status": "partial",
+    "oracle_coverage": "partial: `differential/decimal.differential.test.ts` \"every formatter equals the oracle text or differs only by fixed-width fraction zeros or fails closed\"; `differential/crossfeature.test.ts` \"web receiptBindingForInvoice expected seller net\". Not covered: ux-receipts formatAmount is a row in the formatter table and the web receipt binding net is checked; the verify.ts amount comparison is not covered",
+    "oracle_coverage_tests": [
+     {
+      "file": "packages/financial-oracle/src/differential/decimal.differential.test.ts",
+      "name": "every formatter equals the oracle text or differs only by fixed-width fraction zeros or fails closed"
+     },
+     {
+      "file": "packages/financial-oracle/src/differential/crossfeature.test.ts",
+      "name": "web receiptBindingForInvoice expected seller net"
+     }
+    ]
+   },
+   {
+    "id": "SET-09-PAY-PREVIEW-VS-CALLDATA",
+    "calculation": "Before signing: guardRouterPayment decodes the exact calldata and reviews method, chain, router, token, stealth, gross, minNet, fee, deadline, metadata and ephemeral key against the preview (net is not an input to the guard; it is derived). Buffer payments skip this guard and keep only assertReadyToSend. Local receipt strings gross/fee/net come from preview. Receipt binding uses request.netAmount as amountMinorUnits",
+    "requirement": "The wallet call is built from the object the preview rendered and must equal the decoded calldata",
+    "spec_ref": "docs/APP_AND_RELAYER_SPEC.md:11",
+    "source_paths": [
+     "apps/web/src/lib/txGuard.ts:182-200 (guardRouterPayment; buffer method returns 'skipped-buffer')",
+     "apps/web/src/lib/payExec.ts:335 (guard before wallet)",
+     "apps/web/src/lib/payExec.ts:375-383 (local receipt gross/fee/net from preview)",
+     "apps/web/src/views/Pay.tsx:826 (bindReceiptToInvoice amountMinorUnits = request.netAmount; this is receipt-to-invoice binding, not an outcome record)",
+     "packages/chain-adapters/src/router.ts:296-316 (assemble) and router.ts:363+ (assertPreviewMatchesCalldata)"
+    ],
+    "existing_tests": [
+     "apps/web/src/lib/payExec.test.ts",
+     "apps/web/src/lib/payExec.acceptance.test.ts",
+     "apps/web/src/views/Pay.test.tsx",
+     "apps/web/src/lib/pay.test.ts"
+    ],
+    "independent_expectation": "For preview gross G: fee = floor(G*25/10000), net = G - fee; calldata must encode (gross = G, minNet <= net, stealth, metadata net == net) with no mismatch; receipt binding amount == request.netAmount == net",
+    "owner": "PR #847 (pay bug hunt); PR #908 (c07 durable attempts); PR #912",
+    "scope": "core-beta",
+    "missing_evidence": "guardTx router_payment internals (tx-review) not read; buffer payment amount check relies on assertReadyToSend only",
+    "conflicts": "Corrected: Pay.tsx:826 is receipt import binding, not the recorded payment outcome. Buffer payments skip the independent decode (txGuard.ts:178-180 docs, deliberate).",
+    "oracle_coverage_status": "partial",
+    "oracle_coverage": "partial: `differential/crossfeature.test.ts` \"a calldata whose target or deadline was edited after the preview is rejected naming the field\"; `differential/crossfeature.test.ts` \"stale terms, exact field per change, with an unchanged-preview control\"; `differential/crossfeature.test.ts` \"forged calldata: gross ORACLE_MAX_GROSS+1 is refused as PREVIEW_MISMATCH\". Not covered: chain-adapters assertPreviewMatchesCalldata/decodePaymentCalldata are checked; apps/web guardRouterPayment (txGuard.ts) and the buffer skip are not imported by any oracle test",
+    "oracle_coverage_tests": [
+     {
+      "file": "packages/financial-oracle/src/differential/crossfeature.test.ts",
+      "name": "a calldata whose target or deadline was edited after the preview is rejected naming the field"
+     },
+     {
+      "file": "packages/financial-oracle/src/differential/crossfeature.test.ts",
+      "name": "stale terms, exact field per change, with an unchanged-preview control"
+     },
+     {
+      "file": "packages/financial-oracle/src/differential/crossfeature.test.ts",
+      "name": "forged calldata: gross ORACLE_MAX_GROSS+1 is refused as PREVIEW_MISMATCH"
+     }
+    ]
+   },
+   {
+    "id": "SET-10-REFUND-PLAN-CAP",
+    "calculation": "counted = sum of amounts of prior plans for paymentId with status != 'failed'; reject if amount <= 0 or counted + amount > paidAmount; remainingRefundable = paidAmount - counted - amount (paidAmount - counted on replay). Same idempotency key with different amount or destination is rejected; plain 0x address destination refused",
+    "requirement": "Cumulative refunds on one payment may not exceed the paid amount; replays are idempotent",
+    "spec_ref": "none found in CONTRACTS_SPEC, APP spec or ADR-LOG; docs/audits/fund-recovery-register-20261203.md:13 (REC-P1-05: no real refund authority or execution)",
+    "source_paths": [
+     "packages/merchant-billing/src/refunds.ts:60-107 (planRefund; counted at :78, cap check at :98)",
+     "packages/merchant-billing/src/refunds.ts:111-124 (status transitions)",
+     "packages/cli/src/commands/merchant-refund.ts:25-30 (authorityVerified, paymentVerified, executed false)"
+    ],
+    "existing_tests": [
+     "packages/merchant-billing/src/refunds.test.ts",
+     "packages/merchant-billing/src/refunds.uncertain.test.ts"
+    ],
+    "independent_expectation": "Requests R_i on payment with paidAmount Pa: accept iff R_i > 0 and sum(non-failed prior) + R_i <= Pa; remaining = Pa - sum(non-failed including this); submitted plans never become failed",
+    "owner": "unowned (no ACTIVE_WORK or open-PR match); PR #785 touches refund wording guard only",
+    "scope": "dormant",
+    "missing_evidence": "No non-test consumer of planRefund found in apps or other packages (grep); only packages/cli depends on merchant-billing and its refund command is hard-coded unverified",
+    "conflicts": "REC-P1-05 says no real refund authority, consistent with plan-only code. Merchant billing relates to the stopped merchant dashboard (F04) and is not wired into the lean app (STOP_WORK_20261125.md:11-18 and :66); treat as dormant.",
+    "oracle_coverage_status": "not_covered",
+    "oracle_coverage": "not covered: dormant: refund plan cap is inventory only; no oracle function or test",
+    "oracle_coverage_tests": []
+   },
+   {
+    "id": "SET-11-GAS-BUFFER",
+    "calculation": "calculateBuffer = ceil(estimatedSweepGas * maxFeePerGas * (10000 + safetyBps) / 10000), inputs positive, safetyBps <= 100000, result <= MAX_UINT256. App adds reserveWei, caps at MAX_BUFFER_WEI = 10^16 wei, raises to seller minWei if lower, rejects above seller maxWei; payERC20WithBuffer requires 0 < msg.value <= maxBufferWei",
+    "requirement": "Buffer rounds up so the sweep gas is never under-funded; the buffer carries no router fee",
+    "spec_ref": "docs/CONTRACTS_SPEC.md:27-34 (payERC20WithBuffer: BufferRequired if zero, BufferTooLarge above maxBufferWei); doc at packages/chain-adapters/src/fees.ts:98-101",
+    "source_paths": [
+     "packages/chain-adapters/src/fees.ts:102-114 (calculateBuffer)",
+     "apps/web/src/lib/pay.ts:219 (MAX_BUFFER_WEI)",
+     "apps/web/src/lib/pay.ts:259-265 (assertBufferWithinPolicy)",
+     "apps/web/src/lib/pay.ts:279-280 (raise to seller minimum)",
+     "apps/web/src/lib/pay.ts:307-331 (quoteBuffer, reserveWei added)",
+     "apps/web/src/lib/pay.ts:342 (assertBufferStillSufficient)",
+     "packages/chain-adapters/src/router.ts:253-255 (decode: buffer above maxBufferWei rejected)"
+    ],
+    "existing_tests": [
+     "packages/chain-adapters/src/fees.test.ts",
+     "packages/chain-adapters/src/router.fuzz.test.ts",
+     "apps/web/src/lib/pay.test.ts"
+    ],
+    "independent_expectation": "buf = ceil(gas*fee*(10000+bps)/10000); final = max(buf + reserve, minWei) with final <= min(MAX_BUFFER_WEI, maxWei) else refuse; msg.value == final",
+    "owner": "PR #720 (payERC20WithPermitAndBuffer entry point); PR #912; no ACTIVE_WORK claim found",
+    "scope": "core-beta",
+    "missing_evidence": "Order of reserve addition vs raise-to-minimum and the OP Stack reserve multiplier formula (opStackFee.ts) not fully read; fees.test.ts assertions not read",
+    "conflicts": "none found; payERC20WithPermitAndBuffer exists only in open PR #720 and is not in the spec text read here",
+    "oracle_coverage_status": "partial",
+    "oracle_coverage": "partial: `oracle/oracle.test.ts` \"buffer rounds up and rejects zero or above-uint256 results\"; `differential/fees.differential.test.ts` \"production gas buffer equals the oracle ceiling\". Not covered: calculateBuffer is checked; the app reserve addition, MAX_BUFFER_WEI cap and seller policy bounds (pay.ts) are not covered",
+    "oracle_coverage_tests": [
+     {
+      "file": "packages/financial-oracle/src/oracle/oracle.test.ts",
+      "name": "buffer rounds up and rejects zero or above-uint256 results"
+     },
+     {
+      "file": "packages/financial-oracle/src/differential/fees.differential.test.ts",
+      "name": "production gas buffer equals the oracle ceiling"
+     }
+    ]
+   },
+   {
+    "id": "SET-12-FIAT-TO-TOKEN",
+    "calculation": "num = fiatMinor * 10^tokenDecimals * 10^priceDecimals; den = answer * 10^fiatDecimals; payer side = ceil(num/den), seller side = floor(num/den); result must be >= 1 and <= MAX_UINT256; currency must match, decimals bounds 0..36 (price 0..30), answer in (0, 2^255-1]",
+    "requirement": "Quoted token amount for fiat_quote invoices rounds up for the payer so the invoice is never underpaid by truncation",
+    "spec_ref": "doc at packages/chain-adapters/src/quote.ts:257-267; docs/ai/STOP_WORK_20261125.md:35 (fiat conversion row: reference rate only, not an executed trade; F13 off-ramp handoff is stopped)",
+    "source_paths": [
+     "packages/chain-adapters/src/quote.ts:269-294 (fiatToTokenAmount)",
+     "apps/web/src/lib/pay.ts:198 (call site for payer-side quote)"
+    ],
+    "existing_tests": [
+     "packages/chain-adapters/src/quote.test.ts",
+     "packages/chain-adapters/src/quote.guards.test.ts",
+     "packages/chain-adapters/src/quote.anvil.test.ts"
+    ],
+    "independent_expectation": "payer: ceil(F*10^td*10^pd / (A*10^fd)); seller: floor of the same; use exact BigInt, reject results < 1 and > 2^256-1",
+    "owner": "PR #592 ([HOLD] spec 03 fiat price feeds); no ACTIVE_WORK claim found",
+    "scope": "unclear",
+    "missing_evidence": "Not confirmed which side apps/web passes at pay.ts:198; fiat quote reference vs stopped F13 boundary is a scope call; the registration path in SET-06 rejects fiat_quote",
+    "conflicts": "The stop-work table keeps exact fiat arithmetic as shared functionality while F13 conversion is archived; the oracle owner must decide whether fiat_quote pay path is in beta",
+    "oracle_coverage_status": "not_covered",
+    "oracle_coverage": "not covered: unclear: fiat-to-token rate conversion is not modelled by the oracle",
+    "oracle_coverage_tests": []
+   },
+   {
+    "id": "SET-13-SPONSOR-FEE",
+    "calculation": "gasTerm = ceil(gasReimb*110/100); minTerm = ceil(amount*50/10000); cap = floor(amount*300/10000); want = max(gasTerm, minTerm); fee = min(want, cap); net = amount - fee. Client accept iff quotedFee < amount and quotedFee <= floor(amount*300/10000). Contract requires amount > fee",
+    "requirement": "Relayer sweep fee never exceeds 300 bps of the swept amount; gas and minimum terms round up, cap rounds down",
+    "spec_ref": "docs/APP_AND_RELAYER_SPEC.md:33 (quote fee per FEE_SCHEDULE F-SPONSOR); docs/CONTRACTS_SPEC.md:53 (sweep: amount > fee, transfers amount - fee and fee); docs/adr/ADR-LOG.md:62 (fee schedule enforceable only through GhostPay contracts)",
+    "source_paths": [
+     "packages/chain-adapters/src/fees.ts:14-20 (SPONSOR constants)",
+     "packages/chain-adapters/src/fees.ts:141-152 (sponsorFee)",
+     "packages/chain-adapters/src/fees.ts:162-166 (assertSponsorFeeAcceptable)",
+     "packages/chain-adapters/src/fees.ts:198 (ceilDiv)"
+    ],
+    "existing_tests": [
+     "packages/chain-adapters/src/fees.test.ts"
+    ],
+    "independent_expectation": "Compute the three terms with explicit ceil, ceil, floor as above; fee = want if want <= cap else cap; net = amount - fee; fee < amount for amount >= 1",
+    "owner": "PR #772 (review direct sweep fees and net proceeds); PR #763 (fee accounting audit); no ACTIVE_WORK claim found",
+    "scope": "unclear",
+    "missing_evidence": "No apps/web call site of sponsorFee found (grep shows only pay.ts uses calculateBuffer); relayer use in apps/relayer not checked, so it may be dormant for the lean app",
+    "conflicts": "none found; confirm the sweep relayer is in core-beta before including in the oracle",
+    "oracle_coverage_status": "covered",
+    "oracle_coverage": "`oracle/oracle.test.ts` \"sponsor fee interval follows max(1.10 x gas, 50 bps)\"; `differential/fees.differential.test.ts` \"production sponsor fee lies in the oracle interval\"; `fuzz/fees.fuzz.test.ts` \"sponsor fee lies in the oracle interval\" (unclear row: same chain-adapters sponsorFee as FEE-SWP-01, checked read-only)",
+    "oracle_coverage_tests": [
+     {
+      "file": "packages/financial-oracle/src/oracle/oracle.test.ts",
+      "name": "sponsor fee interval follows max(1.10 x gas, 50 bps)"
+     },
+     {
+      "file": "packages/financial-oracle/src/differential/fees.differential.test.ts",
+      "name": "production sponsor fee lies in the oracle interval"
+     },
+     {
+      "file": "packages/financial-oracle/src/fuzz/fees.fuzz.test.ts",
+      "name": "sponsor fee lies in the oracle interval"
+     }
+    ]
+   }
+  ],
+  "notes": "Read-only critic pass. Verified by sed/grep: fees.ts line numbers (MAX_ROUTER_GROSS is :26, not :32), payments.ts function starts (directRouterEvidence starts at :284, not :296), reconciliation-amounts.ts logic, router.ts assemble/decode, refunds.ts cap check, quote.ts, expiry.ts, spec lines 27/32/78/84, register rows REC-P1-04 and REC-P1-05 (register lines 12-13), and the Scan ledger consumer (apps/web/src/components/ReconciliationLedger.tsx:772,801; Scan.tsx itself was not the caller). Key corrections: (1) the native 'value >= net' worry is resolved by router.ts:262 and :316 (gross = tx.value, metadata net = gross - fee); (2) grossForNet's minimal gross yields net exactly equal to the request because net(g) steps by 0 or 1, contradicting the code remark at fees.ts:76 and the 'T or T+1' claim, so the exact-equality 'below' false alarm should not occur, though open PR #796 modifies the boundary; (3) Pay.tsx:826 is receipt-binding, not an outcome record; (4) formatAmount strips trailing zeros; (5) planRefund has no non-test consumer, so SET-10 is dormant. Added SET-11 (gas buffer), SET-12 (fiat-to-token), SET-13 (sponsor fee). Not covered: partial-payment handling beyond the ledger sum (no spec for partial or overpaid policy was found, only the 'below'/'above' kinds), BTC receive-amount strictness (PR #846, dormant), verifyPaymentByTxHash (payments.ts:356) result amounts, and ACTIVE_WORK matches were keyword-based, not path-overlap-based. Test assertions were located but mostly not read."
+ },
+ {
+  "area": "dormant",
+  "rows": [
+   {
+    "id": "DORM-CA-FEE-01",
+    "calculation": "confidential-amounts CT-M router fee in the in-memory ledger: fee = tv/400n (floor), net = tv - fee, equal to floor(gross*25/10000). Lean app import: none.",
+    "requirement": "Router checkout fee is FEE_BPS=25 of gross, rounded down; net = gross - fee; net >= minNet and > 0; no fee on the gas buffer; dust under 400 pays zero fee (ADR-0013 items 3-4).",
+    "spec_ref": "/home/user/GhostPay/docs/CONTRACTS_SPEC.md:11,22,27; /home/user/GhostPay/docs/adr/ADR-LOG.md:66-67 (ADR-0013 items 3-4)",
+    "source_paths": [
+     "/home/user/GhostPay/packages/confidential-amounts/src/backends/ledger.ts:221-238 (fee = tv / FEE_DIVISOR at ~line 236, verified)",
+     "/home/user/GhostPay/packages/confidential-amounts/src/abi.ts:29-30 (FEE_DIVISOR = 400n, verified)"
+    ],
+    "existing_tests": [
+     "/home/user/GhostPay/packages/confidential-amounts/src/ledger.test.ts",
+     "/home/user/GhostPay/packages/confidential-amounts/src/cleartext.test.ts",
+     "/home/user/GhostPay/packages/confidential-amounts/src/calldata.test.ts"
+    ],
+    "independent_expectation": "fee = floor(gross*25/10000) == floor(gross/400) for all gross >= 0; net = gross - fee; fee + net == gross exactly; fee = 0 for gross < 400; net >= minNet checked before transfer.",
+    "owner": "Open PRs #902, #901, #888, #872; ACTIVE_WORK.md:17-22 (P13 claim), :135, :143 (security test claims). None on the fee policy itself.",
+    "scope": "dormant",
+    "missing_evidence": "Not run against real contracts (DEVIATIONS item 1). CT-1 builders refuse every chain in the shipped manifest (DEVIATIONS item 14), so no live fee path runs.",
+    "conflicts": "None on the formula. Spec requires the TS ledger to match router semantics, which DEVIATIONS item 1 marks unverified. Fee is enforceable only on router paths (ADR-0013 item 1).",
+    "oracle_coverage_status": "not_covered",
+    "oracle_coverage": "not covered: inventory only: this dormant/unclear package is outside the oracle; no oracle function and no test imports it (the oracle only checks the shared router fee and decimal helpers, see FEE-ROUTER-01 and PARSE rows)",
+    "oracle_coverage_tests": []
+   },
+   {
+    "id": "DORM-AB-SPLIT-01",
+    "calculation": "amount-blur free split: G = grossForNet(invoiceNet) (ceil, exact search); k parts each snapped up on the 1-2-5 grid; summed seller net >= invoiceNet and exceeds it by at most k + snapSlack. Lean app import: none.",
+    "requirement": "AB-S1: summed seller net >= invoiced net; overpay bounded by k + snap slack. Each part gross >= minPartBase >= 400. Snap only up, increase within roundMaxBps (0..500).",
+    "spec_ref": "/home/user/GhostPay/docs/remote/privacy-specs/amount-blurring.md (cited by DEVIATIONS; text not read); /home/user/GhostPay/packages/amount-blur/DEVIATIONS.md items 2, 4, 5",
+    "source_paths": [
+     "/home/user/GhostPay/packages/amount-blur/src/split.ts:66-69",
+     "/home/user/GhostPay/packages/amount-blur/src/split.ts:183-185",
+     "/home/user/GhostPay/packages/amount-blur/src/fees.ts:86-106",
+     "/home/user/GhostPay/packages/amount-blur/src/grid.ts:75-86",
+     "/home/user/GhostPay/packages/chain-adapters/src/fees.ts:82-90 (grossForNet: ceil(net*10000/9975) then two adjust loops; verified)"
+    ],
+    "existing_tests": [
+     "/home/user/GhostPay/packages/amount-blur/src/split.test.ts",
+     "/home/user/GhostPay/packages/amount-blur/src/fees.test.ts",
+     "/home/user/GhostPay/packages/amount-blur/src/grid.test.ts",
+     "/home/user/GhostPay/packages/amount-blur/src/composition.security-stress.test.ts"
+    ],
+    "independent_expectation": "G = smallest g with g - floor(g*25/10000) >= invoiceNet (start ceil(invoiceNet*10000/9975)). Per part gross_i = smallest grid multiple v >= part_i with v - part_i <= floor(part_i*maxBps/10000). Pass if sum(net_i) - invoiceNet <= k + sum(snap_i).",
+    "owner": "#912, #913, #917; #796 touches core grossForNet this depends on; ACTIVE_WORK.md:129.",
+    "scope": "dormant",
+    "missing_evidence": "Spec AB-S1/AB-R4 text not read; snap cap formula in grid.ts:76-83 not read in full.",
+    "conflicts": "DEVIATIONS item 4: AB-R4 idempotent snap not guaranteed (1_234_567 -> 1_240_000 -> 1_250_000 at 1%). Item 5: free split sums to grossForNet(invoiceNet), not per-part grossForNet. Both declared deviations.",
+    "oracle_coverage_status": "not_covered",
+    "oracle_coverage": "not covered: inventory only: this dormant/unclear package is outside the oracle; no oracle function and no test imports it (the oracle only checks the shared router fee and decimal helpers, see FEE-ROUTER-01 and PARSE rows)",
+    "oracle_coverage_tests": []
+   },
+   {
+    "id": "DORM-AB-DENOM-01",
+    "calculation": "amount-blur denomination mode: part snapped up to smallest allowed denomination >= its share; pair merge picks smallest slack; cap = G*roundMaxBps/10000 (floor).",
+    "requirement": "Denom mode uses only the 1-2-5 set with parts >= minPartBase; total rounding <= roundMaxBps (0..500); CAP_EXCEEDED when none fits.",
+    "spec_ref": "/home/user/GhostPay/packages/amount-blur/DEVIATIONS.md item 5; amount-blurring.md (not read)",
+    "source_paths": [
+     "/home/user/GhostPay/packages/amount-blur/src/split.ts:84-125",
+     "/home/user/GhostPay/packages/amount-blur/src/split.ts:222",
+     "/home/user/GhostPay/packages/amount-blur/src/grid.ts:27-47"
+    ],
+    "existing_tests": [
+     "/home/user/GhostPay/packages/amount-blur/src/split.test.ts",
+     "/home/user/GhostPay/packages/amount-blur/src/grid.test.ts"
+    ],
+    "independent_expectation": "roundUp(x) = min{s in D : s >= x}; accept iff sum(roundUp(x_i)) - G <= floor(G*roundMaxBps/10000) (plus k-1 router delta); pair merge minimises roundUp(a+b)-(a+b), tie smaller sum.",
+    "owner": "#912, #913, #917; ACTIVE_WORK.md:129.",
+    "scope": "dormant",
+    "missing_evidence": "minExp/maxExp defaults in grid.ts:27 not read.",
+    "conflicts": "None beyond AB-R4 deviation.",
+    "oracle_coverage_status": "not_covered",
+    "oracle_coverage": "not covered: inventory only: this dormant/unclear package is outside the oracle; no oracle function and no test imports it (the oracle only checks the shared router fee and decimal helpers, see FEE-ROUTER-01 and PARSE rows)",
+    "oracle_coverage_tests": []
+   },
+   {
+    "id": "DORM-AB-FEEDELTA-01",
+    "calculation": "amount-blur feeDelta = routerFee(sum G_i) - sum floor(G_i*25/10000), in [0, k-1]; per part fee_i + net_i == G_i.",
+    "requirement": "Split must not reduce router fee below single-sweep fee by more than k-1 units; each part >= 400 base units.",
+    "spec_ref": "/home/user/GhostPay/packages/amount-blur/src/fees.ts:64-72 (R-FEE-1 comment); /home/user/GhostPay/docs/CONTRACTS_SPEC.md:27",
+    "source_paths": [
+     "/home/user/GhostPay/packages/amount-blur/src/fees.ts:30-35",
+     "/home/user/GhostPay/packages/amount-blur/src/fees.ts:51-60",
+     "/home/user/GhostPay/packages/amount-blur/src/fees.ts:70-72",
+     "/home/user/GhostPay/packages/amount-blur/src/fees.ts:98-106",
+     "/home/user/GhostPay/packages/chain-adapters/src/fees.ts:39-42 (routerFee = gross*ROUTER_FEE_BPS/BPS floor; verified)"
+    ],
+    "existing_tests": [
+     "/home/user/GhostPay/packages/amount-blur/src/fees.test.ts",
+     "/home/user/GhostPay/packages/amount-blur/src/composition.security-stress.test.ts"
+    ],
+    "independent_expectation": "With sum G_i = G: 0 <= floor(G*25/1e4) - sum floor(G_i*25/1e4) <= k-1; fee_i + net_i == G_i.",
+    "owner": "#912, #913, #917; ACTIVE_WORK.md:129.",
+    "scope": "dormant",
+    "missing_evidence": "Live anvil differential test not built (amount-blur DEVIATIONS item 9).",
+    "conflicts": "None.",
+    "oracle_coverage_status": "not_covered",
+    "oracle_coverage": "not covered: inventory only: this dormant/unclear package is outside the oracle; no oracle function and no test imports it (the oracle only checks the shared router fee and decimal helpers, see FEE-ROUTER-01 and PARSE rows)",
+    "oracle_coverage_tests": []
+   },
+   {
+    "id": "DORM-HOPS-FEE-01",
+    "calculation": "hops cascade: amount_(j+1) = amount_j - fee_j with fee from relayer quote(j, amount); require amount > fee; fee*10000 <= amount*300; total bps = floor((sourceBalance - finalAmount)*10000/sourceBalance) <= maxTotalFeeBps (default 500). Lean app import: none.",
+    "requirement": "Per-leg cap 300 bps, default total cap 500 bps, hop amount must exceed fee, deadline window 900 s. No spec in primary docs; package DEVIATIONS.md is the only contract.",
+    "spec_ref": "none found in CONTRACTS_SPEC, APP_AND_RELAYER_SPEC or ADR-LOG; /home/user/GhostPay/packages/hops/DEVIATIONS.md item 4",
+    "source_paths": [
+     "/home/user/GhostPay/packages/hops/src/plan.ts:98-127 (loop and total check verified; total uses sourceBalance, not origin amount)",
+     "/home/user/GhostPay/packages/hops/src/plan.ts:168-175",
+     "/home/user/GhostPay/packages/hops/src/plan.ts:178-179",
+     "/home/user/GhostPay/packages/hops/src/plan.ts:199-204",
+     "/home/user/GhostPay/packages/hops/src/types.ts:207-213 (500, 300, 900 verified)",
+     "/home/user/GhostPay/packages/hops/src/execute.ts:46-47"
+    ],
+    "existing_tests": [
+     "/home/user/GhostPay/packages/hops/src/plan.test.ts",
+     "/home/user/GhostPay/packages/hops/src/execute.test.ts",
+     "/home/user/GhostPay/packages/hops/src/recovery.security-stress.test.ts",
+     "/home/user/GhostPay/packages/hops/src/machine.test.ts"
+    ],
+    "independent_expectation": "A_1 = amount (input after any pre-deduction); A_(j+1) = A_j - f_j; conservation: sourceBalance - final == sum f_j when amount == sourceBalance; f_j*10000 <= A_j*300; A_j > f_j; totalBps = floor((S - final)*10000/S) <= 500.",
+    "owner": "#917 (GP-HOPS-FINAL); ACTIVE_WORK.md:129.",
+    "scope": "dormant",
+    "missing_evidence": "Initial value of `amount` before the loop (relation to sourceBalance) not confirmed; plan.ts:245-256 lower bound is an intentional superset.",
+    "conflicts": "None found.",
+    "oracle_coverage_status": "not_covered",
+    "oracle_coverage": "not covered: inventory only: this dormant/unclear package is outside the oracle; no oracle function and no test imports it (the oracle only checks the shared router fee and decimal helpers, see FEE-ROUTER-01 and PARSE rows)",
+    "oracle_coverage_tests": []
+   },
+   {
+    "id": "DORM-UX-CHEAPEST-01",
+    "calculation": "ux-fees cheapest-chain: networkFee = gasUnits*maxFeePerGas; checkoutFee = floor(gross*bps/10000) (bps 0 unless checkout enforced); fiat micro-units rounded up; tie 100 bps, switch 500 bps; savings = max(0, delta). Lean app import: none.",
+    "requirement": "Advice only; must not replace signing-path fee validation or on-chain router rule; checkout fee uses router floor rounding.",
+    "spec_ref": "none found; only source comment /home/user/GhostPay/packages/ux-fees/src/cheapest.ts:221-233",
+    "source_paths": [
+     "/home/user/GhostPay/packages/ux-fees/src/cheapest.ts:181-184",
+     "/home/user/GhostPay/packages/ux-fees/src/cheapest.ts:305-314 (verified)",
+     "/home/user/GhostPay/packages/ux-fees/src/cheapest.ts:64,72",
+     "/home/user/GhostPay/packages/ux-fees/src/cheapest.ts:488,497",
+     "/home/user/GhostPay/packages/ux-fees/src/amount.ts:61-62"
+    ],
+    "existing_tests": [
+     "/home/user/GhostPay/packages/ux-fees/src/cheapest.test.ts",
+     "/home/user/GhostPay/packages/ux-fees/src/cheapest.tie-savings.test.ts",
+     "/home/user/GhostPay/packages/ux-fees/src/preview.test.ts",
+     "/home/user/GhostPay/packages/ux-fees/src/timing.test.ts"
+    ],
+    "independent_expectation": "checkoutFee = floor(gross*bps/1e4); networkFee = gasUnits*maxFeePerGas; fiatMicro = ceil(units*answer*1e6/(10^rateDec*10^assetDec)); savings = max(0, cost(next)-cost(best)); switch only if saving >= 500 bps of current cost.",
+    "owner": "none found",
+    "scope": "dormant",
+    "missing_evidence": "timing.ts not read. Fiat path depends on unconfigured rate feeds.",
+    "conflicts": "ADR-0012 disables fiat-priced invoices until feeds are verified, yet cheapest.ts has a fiat mode; must stay dormant.",
+    "oracle_coverage_status": "not_covered",
+    "oracle_coverage": "not covered: inventory only: ux-fees cheapest-chain advice is not modelled; the oracle imports only ux-fees formatUnits (decimal tables)",
+    "oracle_coverage_tests": []
+   },
+   {
+    "id": "DORM-UX-PREVIEW-01",
+    "calculation": "ux-fees payer preview: router fee feeOf(gross,bps) = floor(gross*bps/10000); gross mode (fee taken from amount) vs net mode (payer adds fee, recipient gets >= amount); total spend = amount + fee + network fee + gas buffer (never fee-charged) + optional F-SECURE flat fee; direct route has no GhostPay fee. Lean app import: none.",
+    "requirement": "Preview must show router floor fee; buffer never charged; direct pay route shows zero fee; max fee for F-SPONSOR shown in same asset.",
+    "spec_ref": "none found in primary docs; source comments in /home/user/GhostPay/packages/ux-fees/src/preview.ts:54-74,158",
+    "source_paths": [
+     "/home/user/GhostPay/packages/ux-fees/src/preview.ts:158-161 (feeOf, verified)",
+     "/home/user/GhostPay/packages/ux-fees/src/preview.ts:54-130 (inputs and totals types)",
+     "/home/user/GhostPay/packages/ux-fees/src/preview.ts:1 (imports ceilDiv; net-mode gross computation not read)"
+    ],
+    "existing_tests": [
+     "/home/user/GhostPay/packages/ux-fees/src/preview.test.ts"
+    ],
+    "independent_expectation": "gross mode: fee = floor(g*bps/1e4), recipient = g - fee. Net mode: g = smallest value with g - floor(g*bps/1e4) >= amount (must equal chain-adapters grossForNet at 25 bps). Payer spend = g + networkFee(native) + buffer + flatFee, per asset.",
+    "owner": "none found",
+    "scope": "dormant",
+    "missing_evidence": "Net-mode gross computation and total aggregation in preview.ts not read; confirm it agrees with chain-adapters grossForNet.",
+    "conflicts": "Possible duplication of fee arithmetic vs chain-adapters (feeOf local vs routerFee); #796 changes grossForNet at the representable boundary and preview must follow.",
+    "oracle_coverage_status": "not_covered",
+    "oracle_coverage": "not covered: inventory only: ux-fees payer preview is not modelled; the oracle imports only ux-fees formatUnits (decimal tables)",
+    "oracle_coverage_tests": []
+   },
+   {
+    "id": "DORM-POOL-FEE-01",
+    "calculation": "pool withdrawal fee: sdk maxFee = floor(value*bps/1e4) (default 1000 bps); relayer feeCap = floor(value*maxFeeBps/1e4); quoteFee = ceil(gasEstimate*min(gp,maxGasPrice)*(10000+marginBps)*rate.num/(10000*rate.den)); minAcceptableFee = ceil(quote*(10000-slackBps)/10000), default slackBps 1000. Lean app import: none.",
+    "requirement": "Relayer fee bound into proof via relayerFee and feeTo; default MAX 1000 bps; spec says fee >= quote exactly, implementation allows slackBps below.",
+    "spec_ref": "none found in the four primary docs; /home/user/GhostPay/packages/pool-relayer/DEVIATIONS.md items 2 and 6",
+    "source_paths": [
+     "/home/user/GhostPay/packages/pool-sdk/src/withdrawal.ts:50-52 (maxFee, verified)",
+     "/home/user/GhostPay/packages/pool-sdk/src/flows.ts:112-122",
+     "/home/user/GhostPay/packages/pool-relayer/src/quote.ts:7-13 (verified)",
+     "/home/user/GhostPay/packages/pool-relayer/src/quote.ts:17-18 (verified)",
+     "/home/user/GhostPay/packages/pool-relayer/src/quote.ts:22-23 (verified)",
+     "/home/user/GhostPay/packages/pool-relayer/src/config.ts:42,78 (slackBps default 1000, range 0..5000)"
+    ],
+    "existing_tests": [
+     "/home/user/GhostPay/packages/pool-sdk/src/flows.test.ts",
+     "/home/user/GhostPay/packages/pool-relayer/src/service.test.ts (config validation only; no quote.ts test found)"
+    ],
+    "independent_expectation": "cap = floor(V*maxBps/1e4); quote = ceil(gasEst*min(gp,maxGp)*(1e4+margin)*num/(1e4*den)); floor_accept = ceil(quote*(1e4-slack)/1e4); pass iff floor_accept <= fee <= min(cap,V); feeTo = zero address iff fee == 0.",
+    "owner": "#879, #802",
+    "scope": "unclear",
+    "missing_evidence": "AGENTS.md shared-core privacy clarification not read, so core privacy vs dormant is unresolved. No dedicated quote.ts test.",
+    "conflicts": "pool-relayer DEVIATIONS items 2 and 6: spec wants fee >= quote exactly; code accepts down to quote*(1-slackBps). Rate is operator-set, no oracle.",
+    "oracle_coverage_status": "not_covered",
+    "oracle_coverage": "not covered: inventory only: this dormant/unclear package is outside the oracle; no oracle function and no test imports it (the oracle only checks the shared router fee and decimal helpers, see FEE-ROUTER-01 and PARSE rows)",
+    "oracle_coverage_tests": []
+   },
+   {
+    "id": "UNCLEAR-MBILL-SPLIT-01",
+    "calculation": "merchant-billing bps split: base_i = floor(total*bps_i/10000), rem_i = total*bps_i mod 10000; leftover units given one each to largest remainder, ties to lower index; sum of bps must be 10000; splitEqual gives extras to earlier parts; deposit = floor(total*depositBps/10000).",
+    "requirement": "Shares sum to 10000 bps and amounts sum to total exactly. No spec found.",
+    "spec_ref": "none found",
+    "source_paths": [
+     "/home/user/GhostPay/packages/merchant-billing/src/money.ts:49-52",
+     "/home/user/GhostPay/packages/merchant-billing/src/money.ts:95-112 (largest-remainder loop verified)",
+     "/home/user/GhostPay/packages/merchant-billing/src/money.ts:115",
+     "/home/user/GhostPay/packages/merchant-billing/src/installments.ts:80"
+    ],
+    "existing_tests": [
+     "/home/user/GhostPay/packages/merchant-billing/src/money.test.ts",
+     "/home/user/GhostPay/packages/merchant-billing/src/money.uint256-roundtrip.test.ts",
+     "/home/user/GhostPay/packages/merchant-billing/src/installments.test.ts",
+     "/home/user/GhostPay/packages/merchant-billing/src/installments-validation.test.ts"
+    ],
+    "independent_expectation": "Largest-remainder method: base_i + 1 for the `left` shares with greatest rem_i (tie: lower index); assert sum == total and each share within 1 of exact total*bps/1e4.",
+    "owner": "none found",
+    "scope": "unclear",
+    "missing_evidence": "No spec, README or DEVIATIONS. Mapping to stopped F04 is not stated in any doc (F04 = 'Merchant dashboard and aggregate analytics', STOP_WORK_20261125.md:11).",
+    "conflicts": "STOP_WORK:57 says #371 and #621 mix F04 work; no doc names this package, so it stays unclear. Not imported by apps/web.",
+    "oracle_coverage_status": "not_covered",
+    "oracle_coverage": "not covered: inventory only: merchant-billing bps split is not modelled; the oracle imports only merchant-billing parseDecimal/formatDecimal (decimal tables)",
+    "oracle_coverage_tests": []
+   },
+   {
+    "id": "UNCLEAR-MLEDGER-ROUND-01",
+    "calculation": "merchant-ledger tax = roundDiv(subtotal*rateBps, 10000, mode), default half-up; reconcile tolerance rel = floor(amount*bps/10000).",
+    "requirement": "Explicit rounding mode (half-up, half-even, down, up). No spec for tax or reconciliation formulas.",
+    "spec_ref": "none found; ADR-0006 referenced only indirectly (ADR-0013 item 5)",
+    "source_paths": [
+     "/home/user/GhostPay/packages/merchant-ledger/src/decimal.ts:73",
+     "/home/user/GhostPay/packages/merchant-ledger/src/decimal.ts:93-95",
+     "/home/user/GhostPay/packages/merchant-ledger/src/reconcile.ts:68-69"
+    ],
+    "existing_tests": [
+     "/home/user/GhostPay/packages/merchant-ledger/src/ledger.test.ts (exists; whether it covers tax or reconcile rounding not checked)",
+     "/home/user/GhostPay/packages/merchant-ledger/src/csv.formula-prefix.test.ts",
+     "/home/user/GhostPay/packages/merchant-ledger/src/export.duplicate-invoice.test.ts"
+    ],
+    "independent_expectation": "half-up for n >= 0: floor((2n + d) / (2d)); half-even ties to even; down = floor; up = ceil; reconcile tolerance = floor(amount*bps/10000), exact bigint.",
+    "owner": "none found",
+    "scope": "unclear",
+    "missing_evidence": "Whether ledger.test.ts exercises computeTax/reconcile rounding. No spec. Mapping to F04 not stated.",
+    "conflicts": "Prior row claimed no tests exist; three test files exist (correction). Not imported by apps/web.",
+    "oracle_coverage_status": "not_covered",
+    "oracle_coverage": "not covered: inventory only: this dormant/unclear package is outside the oracle; no oracle function and no test imports it (the oracle only checks the shared router fee and decimal helpers, see FEE-ROUTER-01 and PARSE rows)",
+    "oracle_coverage_tests": []
+   },
+   {
+    "id": "DORM-BTC-SP-FEE-01",
+    "calculation": "BTC silent-payment sweep: fee = ceil(feerate*vsize) sat; change below dust folded into fee; wallet dust 1000 sat excluded unless overridden; feerate cap 10000 sat/vB not lifted by forceHighFee. Lean app import: none (apps/web/src/features/btc, imported only via App.tsx full profile; btc-silent-payments is the only BTC package apps/web references, 34 hits).",
+    "requirement": "BTC is a PoC; no protocol fee can be enforced (btc-family feeAmount 0). Feerate cap MAX_FEE_RATE_SAT_PER_VB = 10000.",
+    "spec_ref": "/home/user/GhostPay/packages/btc-silent-payments/DEVIATIONS.md:35,95,101; /home/user/GhostPay/packages/btc-family/src/adapter.ts:28-31",
+    "source_paths": [
+     "/home/user/GhostPay/packages/btc-silent-payments/src/spend.ts:80-86 (dust 1000n and cap 10_000 verified)",
+     "/home/user/GhostPay/packages/btc-silent-payments/src/policy.ts:247-256",
+     "/home/user/GhostPay/packages/btc-family/src/adapter.ts:31,87"
+    ],
+    "existing_tests": [
+     "/home/user/GhostPay/packages/btc-silent-payments/src/spend.test.ts",
+     "/home/user/GhostPay/packages/btc-silent-payments/src/spend-policy.test.ts",
+     "/home/user/GhostPay/packages/btc-silent-payments/src/policy.test.ts",
+     "/home/user/GhostPay/packages/btc-silent-payments/src/spend-vectors.test.ts",
+     "/home/user/GhostPay/packages/btc-silent-payments/src/spend-regtest.test.ts"
+    ],
+    "independent_expectation": "fee = ceil(feerate*vsize), feerate <= 10000; sum(inputs) - sum(outputs) == fee >= 0; change < change-dust (546) folded into fee; outputs < 1000 excluded unless includeDust.",
+    "owner": "#846, #876, #382; ACTIVE_WORK.md:732 (BtcView, unnamed).",
+    "scope": "dormant",
+    "missing_evidence": "vsize estimator not read. The wording 'imported by full profile only' rests on App.tsx vs AppLean.tsx check by prior agent, not re-verified.",
+    "conflicts": "546 change dust vs 1000 wallet dust are different thresholds; do not conflate.",
+    "oracle_coverage_status": "not_covered",
+    "oracle_coverage": "not covered: inventory only: this dormant/unclear package is outside the oracle; no oracle function and no test imports it (the oracle only checks the shared router fee and decimal helpers, see FEE-ROUTER-01 and PARSE rows)",
+    "oracle_coverage_tests": []
+   },
+   {
+    "id": "DORM-BTC-PAYJOIN-FEE-01",
+    "calculation": "BTC payjoin receiver: extraFeerate = ceil(F0*vi/V0); required fee >= ceil(minFeeRate*(V0+vi)); own cap = ceil(maxContributionFeeRate*vi) (default 100 sat/vB); psbtFee = sum(in) - sum(out) >= 0.",
+    "requirement": "BIP-78 receiver adds only its own share; contribution capped; min original feerate default 1 sat/vB; amounts from authoritative getPrevOut.",
+    "spec_ref": "/home/user/GhostPay/packages/btc-payjoin/DEVIATIONS.md:7,20,30; BIP-78 (not in repo)",
+    "source_paths": [
+     "/home/user/GhostPay/packages/btc-payjoin/src/receiver/contribute.ts:27",
+     "/home/user/GhostPay/packages/btc-payjoin/src/receiver/contribute.ts:84,88",
+     "/home/user/GhostPay/packages/btc-payjoin/src/receiver/contribute.ts:116-117",
+     "/home/user/GhostPay/packages/btc-payjoin/src/psbt.ts:131-141"
+    ],
+    "existing_tests": [
+     "/home/user/GhostPay/packages/btc-payjoin/src/receiver/receiver.test.ts"
+    ],
+    "independent_expectation": "extra = ceil(F0*vi/V0); own = ceil(100*vi); pass iff extra <= own and psbtFee >= 0.",
+    "owner": "#876, #846",
+    "scope": "dormant",
+    "missing_evidence": "Not re-verified in this pass (lines not spot-checked). Zero apps/web imports confirmed.",
+    "conflicts": "contribute.ts:39 comment vs separate cap application at 117 (per prior agent, unverified).",
+    "oracle_coverage_status": "not_covered",
+    "oracle_coverage": "not covered: inventory only: this dormant/unclear package is outside the oracle; no oracle function and no test imports it (the oracle only checks the shared router fee and decimal helpers, see FEE-ROUTER-01 and PARSE rows)",
+    "oracle_coverage_tests": []
+   }
+  ],
+  "notes": "Spot-checked and verified: confidential-amounts abi.ts and ledger.ts fee lines; chain-adapters routerFee and grossForNet; hops plan.ts loop, types.ts constants; pool-relayer quote.ts; pool-sdk maxFee; merchant-billing money.ts largest-remainder loop; ux-fees cheapest.ts fee lines; btc spend.ts constants; STOP_WORK F04 text; apps/web imports (only @ghostpay/btc-silent-payments among the area's packages). Corrections: merchant-ledger does have tests (ledger.test.ts plus two others); merchant-billing leftover distribution resolved as largest remainder, ties to lower index; hops total fee is computed against sourceBalance. Added DORM-UX-PREVIEW-01 (preview.ts feeOf and net/gross modes). Not verified: btc-payjoin lines, amount-blur grid/split lines, PR/ACTIVE_WORK ownership (taken from prior agent), AGENTS.md privacy clarification (pool scope stays unclear). Nothing edited."
+ }
+]
