@@ -102,4 +102,10 @@ describe('C10 signed receipt data boundaries', () => {
     expect(bindReceiptToInvoice(input, C10_BINDING).receipt).toEqual(C10_RECEIPT);
     expect(signReceipt(C10_FIELDS, C10_KEY)).toEqual(C10_RECEIPT);
   });
+
+  it('preserves the existing plain full-payload signing input while deriving its own signer and version', () => {
+    expect(signReceipt(C10_PAYLOAD, C10_KEY)).toEqual(C10_RECEIPT);
+    const fieldsWithMetadata = { ...C10_FIELDS, version: 9, signerPublicKey: 'ignored-public-metadata' };
+    expect(signReceipt(fieldsWithMetadata, C10_KEY)).toEqual(C10_RECEIPT);
+  });
 });
