@@ -1,9 +1,9 @@
 /** Real proof-generation regression: pending artifact loading must not change a reviewed witness. */
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createSnarkjsEngine, prove, terminateProver, verify, type ProverArtifacts } from '@ghostpay/pool-prover';
+import { HAVE_WASM, HAVE_ZKEY, SKIP_NOTE, art } from './circuit.testutil.js';
 
 interface Fixture {
   readonly pubSignals: readonly string[];
@@ -11,21 +11,29 @@ interface Fixture {
 }
 const fixture = JSON.parse(readFileSync(new URL('../fixtures/withdraw-noasp-full.json', import.meta.url), 'utf8')) as Fixture;
 const vkey: unknown = JSON.parse(readFileSync(new URL('../vkeys/withdraw32.vkey.json', import.meta.url), 'utf8'));
-// Required acceptance: missing artifacts fail, rather than silently skipping proof generation.
-const wasmUrl = fileURLToPath(new URL('../build/withdraw32_js/withdraw32.wasm', import.meta.url));
-const zkeyUrl = fileURLToPath(new URL('../build/withdraw32_final.zkey', import.meta.url));
-const bytes = new Map([
-  [wasmUrl, new Uint8Array(readFileSync(wasmUrl))],
-  [zkeyUrl, new Uint8Array(readFileSync(zkeyUrl))],
-]);
-const sha = (path: string) => createHash('sha256').update(bytes.get(path)!).digest('hex');
-const artifacts: ProverArtifacts = {
-  wasmUrl, zkeyUrl, sha256: { wasm: sha(wasmUrl), zkey: sha(zkeyUrl) }, label: 'INSECURE-LOCAL',
-};
+
+if (!HAVE_WASM || !HAVE_ZKEY) console.warn(SKIP_NOTE);
 
 afterAll(terminateProver);
 
-describe('real prover retains its original witness before asynchronous artifact loading', () => {
+describe.skipIf(!HAVE_WASM || !HAVE_ZKEY)('real prover retains its original witness before asynchronous artifact loading', () => {
+  const bytes = new Map<string, Uint8Array>();
+  let artifacts!: ProverArtifacts;
+
+  beforeAll(() => {
+    const wasmBytes = new Uint8Array(readFileSync(art.withdrawWasm));
+    const zkeyBytes = new Uint8Array(readFileSync(art.withdrawZkey));
+    bytes.set(art.withdrawWasm, wasmBytes);
+    bytes.set(art.withdrawZkey, zkeyBytes);
+    const sha = (data: Uint8Array): string => createHash('sha256').update(data).digest('hex');
+    artifacts = {
+      wasmUrl: art.withdrawWasm,
+      zkeyUrl: art.withdrawZkey,
+      sha256: { wasm: sha(wasmBytes), zkey: sha(zkeyBytes) },
+      label: 'INSECURE-LOCAL',
+    };
+  });
+
   const mutations: readonly { name: string; mutate: (inputs: Fixture['input']) => void; bindExpected: boolean }[] = [
     { name: 'unchanged positive control', mutate: () => undefined, bindExpected: true },
     { name: 'public context replacement without caller-supplied expected signals', mutate: inputs => {

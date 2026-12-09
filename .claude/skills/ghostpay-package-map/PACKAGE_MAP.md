@@ -40,10 +40,10 @@
 | `pir-two-server` | Two-server XOR PIR for private log-page retrieval (testnet PoC). | - | scan-source | - |
 | `plugin-api` | GhostPay plugin/extension API for privacy options: manifest validation, capability-scoped sandbox, deny-by-default permissions, deterministic registry. | - | - | - |
 | `policy-scheme` | GhostPay scheme 0x47500002 (policy-guarded stealth account): derivation, limits tree, CREATE2 prediction, scanner, EIP-712 and calldata (experimental, ADR-0014). | core-crypto | apps/web | gen-abi, gen-vectors |
-| `pool-circuits` | circom 2.2.3 + snarkjs Groth16 circuits for the GhostPay testnet shielded pool (withdraw, ragequit). INSECURE DEV CEREMONY. GPL-3.0 toolchain isolated here (OWNER DECISION on repo licence). | - | - | build:circuits, check:verifiers, gen:vectors |
-| `pool-prover` | Local Groth16 prover wrapper (snarkjs) for the GhostPay testnet shielded pool. GPL-3.0 isolated package (OWNER DECISION on repo licence). | - | pool-relayer | - |
+| `pool-circuits` | circom 2.2.3 + snarkjs Groth16 circuits for the GhostPay testnet shielded pool (withdraw, ragequit). INSECURE DEV CEREMONY. GPL-3.0 toolchain isolated here (OWNER DECISION on repo licence). | pool-prover, pool-sdk | - | build:circuits, check:verifiers, gen:vectors |
+| `pool-prover` | Local Groth16 prover wrapper (snarkjs) for the GhostPay testnet shielded pool. GPL-3.0 isolated package (OWNER DECISION on repo licence). | - | pool-circuits, pool-relayer | - |
 | `pool-relayer` | Withdrawal relayer for the GhostPay testnet shielded pool: HTTP-agnostic core plus a node:http entry (testnet only). | pool-prover, pool-sdk, relayer-guard | - | start |
-| `pool-sdk` | Client SDK for the GhostPay testnet shielded pool: notes, Poseidon commitments, local Merkle tree, event sync, withdraw inputs, encrypted note storage (testnet only). | core-crypto, secret-box | pool-relayer | - |
+| `pool-sdk` | Client SDK for the GhostPay testnet shielded pool: notes, Poseidon commitments, local Merkle tree, event sync, withdraw inputs, encrypted note storage (testnet only). | core-crypto, secret-box | pool-circuits, pool-relayer | - |
 | `privacy-pipeline` | Privacy pipeline planner, validator and executor chaining privacy steps (testnet PoC). | - | - | - |
 | `privacy-profiles` | Privacy option catalogue, presets, compatibility rules and honest labels (testnet PoC). | - | - | - |
 | `qr-exchange` | Multipart QR transfer (chunk, reassemble, verify) and camera scanning behind small interfaces for moving data between computer and phone. | core-crypto, invoice-schema | apps/web, cli | - |

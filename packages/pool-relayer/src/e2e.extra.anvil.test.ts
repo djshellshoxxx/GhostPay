@@ -4,6 +4,7 @@
  */
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
+import { createServer } from 'node:net';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { sha256 } from '@noble/hashes/sha2.js';
@@ -138,9 +139,24 @@ describeE2e('anvil extended E2E (Native ETH pool + encrypted backup recovery + o
     return { st, rec: recoverNotes(useSeed, st, 20) };
   }
   const relayerClient = (): PoolRelayerClient => new PoolRelayerClient(relayerUrl);
+  async function freePort(): Promise<number> {
+    return new Promise<number>((resolvePort, rejectPort) => {
+      const srv = createServer();
+      srv.once('error', rejectPort);
+      srv.listen(0, '127.0.0.1', () => {
+        const addr = srv.address();
+        if (addr === null || typeof addr === 'string') {
+          srv.close(() => rejectPort(new Error('failed to bind ephemeral port')));
+          return;
+        }
+        const { port } = addr;
+        srv.close((err) => (err ? rejectPort(err) : resolvePort(port)));
+      });
+    });
+  }
 
   beforeAll(async () => {
-    const port = 41000 + (globalThis.crypto.getRandomValues(new Uint16Array(1))[0] ?? 0) % 15000;
+    const port = await freePort();
     rpc = `http://127.0.0.1:${String(port)}`;
     anvil = spawn(ANVIL, ['--port', String(port), '--chain-id', '31337', '--silent'], { stdio: 'ignore' });
     for (let i = 0; i < 100; i++) {
