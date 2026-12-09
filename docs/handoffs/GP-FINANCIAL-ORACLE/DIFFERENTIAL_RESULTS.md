@@ -17,8 +17,8 @@ funds. AI-assisted engineering evidence, not a professional audit.
 
 | Contract | Mined cases | Other checks | Outcomes observed (oracle rule or success) |
 |---|---|---|---|
-| `GhostPayRouter` | 1,162 | 12 `eth_call`-only (native value above 2^127, see limits) | success 1,023; ZeroAmount 7; ArithmeticOverflow 16; SlippageExceeded 16; InvalidMetadata 35; InsufficientAllowance 33; InsufficientBalance 14; BufferRequired 6; BufferTooLarge 12 |
-| `GhostPaySweepRelayer` | 290 | 19 signature/guard checks (tampered fields, replay, expiry, zero/self address, fee-on-transfer) | success 170; FeeNotBelowAmount 58; InsufficientBalance 26; InsufficientAllowance 26; PermitBelowAmount 10 |
+| `GhostPayRouter` | 1,162 | 12 simulated with transfer traces (`eth_simulateV1`, native value above 2^127; not mined, see limits) | success 1,023; ZeroAmount 7; ArithmeticOverflow 16; SlippageExceeded 16; InvalidMetadata 35; InsufficientAllowance 33; InsufficientBalance 14; BufferRequired 6; BufferTooLarge 12 |
+| `GhostPaySweepRelayer` | 290 | 19 signature/guard checks (tampered fields, replay, expiry, zero/self address, fee-on-transfer); domain separator equals the production EIP-712 domain, and a signature over the production typed data sweeps on-chain | success 170; FeeNotBelowAmount 58; InsufficientBalance 26; InsufficientAllowance 26; PermitBelowAmount 10 |
 | `GhostPayPolicyRouter` | 148 | factory address prediction, NotPolicyAccount guard | success 111; ZeroAmount 2; ArithmeticOverflow 1; InsufficientBalance 6; InsufficientAllowance 18; SlippageExceeded 5; InvalidMetadata 5 |
 | **Total** | **1,600** | 31 | **0 oracle/contract disagreements** |
 
@@ -40,15 +40,20 @@ mismatch; buffer required, too large and valid; permit equal, above and below th
 |---|---|---|
 | `fees.differential.test.ts` | `routerFee`, `routerNet`, `routerSplit`, `MAX_ROUTER_GROSS`, `grossForNet`, `sponsorFee`, `assertSponsorFeeAcceptable`, `calculateBuffer` at all boundary grosses and nets | equal, except FIN-F01 (single net, fails closed) |
 | `crossfeature.test.ts` | adapter `buildPaymentRequest` / `build` / decode / `assertPreviewMatchesCalldata`, reconciliation registration and matching (`ux-vault`), `summarizeInvoicePayments`, `proposeInvoiceMatch`, web `receiptBindingForInvoice`, CLI `fixedNetAmount` (static source guard only) | equal; stale amount, fee policy, token, minNet, stealth, deadline and router target are each refused with `PREVIEW_MISMATCH field <name>`; an unchanged preview is accepted (control) |
-| `decimal.differential.test.ts` | 7 parsers and 12 formatters (web, ux-fiat, payment-uri, ux-links, ux-export, merchant-billing, ux-connect, ux-fees, ux-privacy, ux-receipts) against the oracle's exact decimal grammar | no parser returns a different value where both accept; refusals are explained by a cited per-adapter cap or policy, otherwise the test fails; FIN-F06 pinned |
+| `decimal.differential.test.ts` | 5 beta parsers and 10 beta formatters (web, payment-uri, ux-links, ux-export, merchant-billing, ux-connect, ux-fees, ux-privacy, ux-receipts) against the oracle's exact decimal grammar | no parser returns a different value where both accept; refusals are explained by a cited per-adapter cap or policy, otherwise the test fails; texts over the oracle's 200-character domain are counted outside it and any accepted value is still checked against an independent bigint value |
+| `src/dormant/uxFiatDecimal.test.ts` (stopped F13, not beta acceptance) | `@ghostpay/ux-fiat` parse/format against the oracle, read-only | FIN-F06 pinned (accepts text above uint256 with the exact value); out-of-domain accepts are value-checked |
 
 Cross-feature fuzz (`src/fuzz/crossfeature.fuzz.test.ts`) and decimal fuzz are reported in FUZZ_RESULTS.md.
 
 ## Known limits (not counted as passes)
 
 - Native router payments above 2^127 wei cannot be mined on anvil (`Insufficient funds for gas * price + value`
-  even with an ample balance). Those 12 grosses, up to `ORACLE_MAX_GROSS + 2`, are checked by `eth_call`: success
-  versus revert and the revert rule, but no balance deltas. The ERC-20 path covers the same grosses fully on-chain.
+  even with an ample balance). Those 12 grosses, up to `ORACLE_MAX_GROSS + 2`, are checked by `eth_simulateV1` with
+  `traceTransfers` (anvil 1.8.5, `validation: false`) and cross-checked by `eth_call`: status equals the oracle; on
+  success the native transfers are exactly payer→router gross, router→fee recipient fee (only when non-zero) and
+  router→stealth net, `FeeCollected` iff fee > 0, one announcement; on revert the rule is an oracle violation. This
+  depends on the node's simulation fidelity, so it is reported separately from mined cases. The ERC-20 path covers
+  the same grosses fully on-chain.
 - Policy router: buffer and permit entry points are not exercised; the native overflow bound is not reachable for the
   same reason as above.
 - CLI `fixedNetAmount` is module-private; only a static source-shape guard compares it with the web path.
