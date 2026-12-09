@@ -70,7 +70,18 @@ export interface SweepJournalLegacyStorage extends SweepJournalStorage {
 
 export function browserSweepStorage(): SweepJournalStorage | undefined {
   if (typeof window === 'undefined') return undefined;
-  try { return window.localStorage; } catch { throw new SweepJournalUnavailableError(); }
+  try {
+    const store: unknown = window.localStorage;
+    if (
+      typeof store !== 'object'
+      || store === null
+      || typeof (store as Partial<SweepJournalStorage>).getItem !== 'function'
+      || typeof (store as Partial<SweepJournalStorage>).setItem !== 'function'
+    ) {
+      throw new SweepJournalUnavailableError();
+    }
+    return store as SweepJournalStorage;
+  } catch { throw new SweepJournalUnavailableError(); }
 }
 
 /** The pre-durable tab-scoped store; undefined where the embedding exposes none. A refusing store is "unavailable". */
@@ -79,7 +90,15 @@ export function legacySweepStorage(): SweepJournalLegacyStorage | undefined {
   try {
     // Typed non-null, but an embedding or a test can expose none: nothing to migrate then.
     const store: unknown = window.sessionStorage;
-    return store === null || store === undefined ? undefined : (store as SweepJournalLegacyStorage);
+    if (store === null || store === undefined) return undefined;
+    if (
+      typeof store !== 'object'
+      || typeof (store as Partial<SweepJournalLegacyStorage>).getItem !== 'function'
+      || typeof (store as Partial<SweepJournalLegacyStorage>).removeItem !== 'function'
+    ) {
+      throw new SweepJournalUnavailableError();
+    }
+    return store as SweepJournalLegacyStorage;
   } catch { throw new SweepJournalUnavailableError(); }
 }
 
@@ -153,24 +172,73 @@ function decode(v: unknown): SweepLock | undefined {
 /** Projects any attempt onto the persisted lock fields (drops destination, asset and amount). */
 export function toSweepLock(a: SweepLock): SweepLock {
   if (!isPlainObject(a)) throw new SweepJournalUnavailableError();
-  if (a['expectedHash'] !== undefined && typeof a['expectedHash'] !== 'string') throw new SweepJournalUnavailableError();
-  if (a['otherHashes'] !== undefined && (!Array.isArray(a['otherHashes']) || !a['otherHashes'].every((h) => typeof h === 'string'))) {
+  const chainId: unknown = a['chainId'];
+  const owner: unknown = a['owner'];
+  const nonce: unknown = a['nonce'];
+  const rawExpectedHash: unknown = a['expectedHash'];
+  const rawOtherHashes: unknown = a['otherHashes'];
+  const rawOrder: unknown = a['order'];
+  const status: unknown = a['status'];
+
+  if (typeof chainId !== 'number' || !Number.isSafeInteger(chainId) || chainId <= 0) throw new SweepJournalUnavailableError();
+  if (!isAddress(owner)) throw new SweepJournalUnavailableError();
+  if (typeof status !== 'string' || !STATUSES.includes(status)) throw new SweepJournalUnavailableError();
+  if (nonce !== undefined && (typeof nonce !== 'number' || !Number.isSafeInteger(nonce) || nonce < 0)) {
     throw new SweepJournalUnavailableError();
   }
-  if (a['order'] !== undefined) {
-    const o: unknown = a['order'];
-    if (!isPlainObject(o) || typeof o['nonce'] !== 'bigint' || o['nonce'] < 0n || o['nonce'] > MAX_UINT256) {
+
+  let expectedHash: Hex | undefined;
+  if (rawExpectedHash !== undefined) {
+    if (typeof rawExpectedHash !== 'string') throw new SweepJournalUnavailableError();
+    const normalized = rawExpectedHash.toLowerCase();
+    if (!isHash(normalized)) throw new SweepJournalUnavailableError();
+    expectedHash = normalized;
+  }
+
+  let order: RelayedOrderRef | undefined;
+  if (rawOrder !== undefined) {
+    if (!isPlainObject(rawOrder) || Object.keys(rawOrder).some((k) => !ORDER_FIELDS.includes(k))) {
       throw new SweepJournalUnavailableError();
     }
+    const relayer: unknown = rawOrder['relayer'];
+    const orderNonce: unknown = rawOrder['nonce'];
+    const deadline: unknown = rawOrder['deadline'];
+    if (!isAddress(relayer)) throw new SweepJournalUnavailableError();
+    if (typeof orderNonce !== 'bigint' || orderNonce < 0n || orderNonce > MAX_UINT256) throw new SweepJournalUnavailableError();
+    if (typeof deadline !== 'number' || !Number.isSafeInteger(deadline) || deadline <= 0) throw new SweepJournalUnavailableError();
+    order = { relayer, nonce: orderNonce, deadline };
   }
+
+  if (expectedHash === undefined && order === undefined) throw new SweepJournalUnavailableError();
+
+  let otherHashes: readonly Hex[] | undefined;
+  if (rawOtherHashes !== undefined) {
+    if (!Array.isArray(rawOtherHashes)) throw new SweepJournalUnavailableError();
+    const rawList: unknown[] = Array.from(rawOtherHashes);
+    if (rawList.length > 0) {
+      if (nonce === undefined || expectedHash === undefined || rawList.length > MAX_OTHER_HASHES) {
+        throw new SweepJournalUnavailableError();
+      }
+      const normalizedList: Hex[] = [];
+      for (const h of rawList) {
+        if (typeof h !== 'string') throw new SweepJournalUnavailableError();
+        const normalized = h.toLowerCase();
+        if (!isHash(normalized)) throw new SweepJournalUnavailableError();
+        normalizedList.push(normalized);
+      }
+      if (decodeOtherHashes(normalizedList, expectedHash) === undefined) throw new SweepJournalUnavailableError();
+      otherHashes = normalizedList;
+    }
+  }
+
   return {
-    chainId: a.chainId,
-    owner: a.owner,
-    status: a.status,
-    ...(a.nonce === undefined ? {} : { nonce: a.nonce }),
-    ...(a.expectedHash === undefined ? {} : { expectedHash: a.expectedHash.toLowerCase() as Hex }),
-    ...(a.otherHashes === undefined || a.otherHashes.length === 0 ? {} : { otherHashes: a.otherHashes.map((h) => h.toLowerCase() as Hex) }),
-    ...(a.order === undefined ? {} : { order: a.order }),
+    chainId,
+    owner,
+    status: status as SweepLockStatus,
+    ...(nonce === undefined ? {} : { nonce }),
+    ...(expectedHash === undefined ? {} : { expectedHash }),
+    ...(otherHashes === undefined ? {} : { otherHashes }),
+    ...(order === undefined ? {} : { order }),
   };
 }
 
@@ -193,8 +261,9 @@ export function inspectSweepJournal(storage: SweepJournalStorage): SweepJournalI
   if (raw === null) return { status: 'empty' };
   if (typeof raw !== 'string') return { status: 'corrupt', reason: 'non-string' };
   if (raw === TOMBSTONE) return { status: 'corrupt', reason: 'tombstone' };
+  if (raw.length > MAX_BYTES) return { status: 'corrupt', reason: 'oversized' };
   const bytes = utf8Bytes(raw);
-  if (raw.length > MAX_BYTES || bytes > MAX_BYTES) return { status: 'corrupt', reason: 'oversized' };
+  if (bytes > MAX_BYTES) return { status: 'corrupt', reason: 'oversized' };
   let data: unknown;
   try { data = parseStrictJson(raw); } catch { return { status: 'corrupt', reason: 'invalid-json' }; }
   if (!Array.isArray(data) || data.length > MAX_SWEEP_ATTEMPTS) return { status: 'corrupt', reason: 'invalid-schema' };

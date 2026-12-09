@@ -14,28 +14,28 @@ export function watchDestinationWallet(provider: Eip1193Provider, invalidate: ()
     if (!disposed) invalidate();
   };
 
-  if (
-    typeof provider === 'object'
-    && provider !== null
-    && typeof provider.on === 'function'
-    && typeof provider.removeListener === 'function'
-  ) {
+  if (typeof provider === 'object' && provider !== null) {
     const registered: string[] = [];
-    const unlinkRegistered = (): void => {
-      for (const event of registered) {
-        try { provider.removeListener?.(event, onInvalidate); } catch { /* Optional wallet interface. */ }
-      }
-    };
+    let unlinkRegistered = (): void => undefined;
     try {
-      for (const event of events) {
-        provider.on(event, onInvalidate);
-        registered.push(event);
+      const on: unknown = provider.on;
+      const removeListener: unknown = provider.removeListener;
+      if (typeof on === 'function' && typeof removeListener === 'function') {
+        unlinkRegistered = (): void => {
+          for (const event of registered) {
+            try { Reflect.apply(removeListener, provider, [event, onInvalidate]); } catch { /* Optional wallet interface. */ }
+          }
+        };
+        for (const event of events) {
+          Reflect.apply(on, provider, [event, onInvalidate]);
+          registered.push(event);
+        }
+        return () => {
+          if (disposed) return;
+          disposed = true;
+          unlinkRegistered();
+        };
       }
-      return () => {
-        if (disposed) return;
-        disposed = true;
-        unlinkRegistered();
-      };
     } catch {
       unlinkRegistered();
     }
@@ -44,12 +44,12 @@ export function watchDestinationWallet(provider: Eip1193Provider, invalidate: ()
   const win = typeof window !== 'undefined' ? window : undefined;
   const doc = typeof document !== 'undefined' ? document : undefined;
   const onVisibility = (): void => { if (doc?.hidden === true) onInvalidate(); };
-  win?.addEventListener('pagehide', onInvalidate);
-  doc?.addEventListener('visibilitychange', onVisibility);
+  if (typeof win?.addEventListener === 'function') win.addEventListener('pagehide', onInvalidate);
+  if (typeof doc?.addEventListener === 'function') doc.addEventListener('visibilitychange', onVisibility);
   return () => {
     if (disposed) return;
     disposed = true;
-    win?.removeEventListener('pagehide', onInvalidate);
-    doc?.removeEventListener('visibilitychange', onVisibility);
+    if (typeof win?.removeEventListener === 'function') win.removeEventListener('pagehide', onInvalidate);
+    if (typeof doc?.removeEventListener === 'function') doc.removeEventListener('visibilitychange', onVisibility);
   };
 }

@@ -5,10 +5,13 @@ import { watchDestinationWallet } from './destinationWalletScope';
 import { sweepFeeFields, sweepFeeReserve, type SweepTxFields } from './opStackFee';
 import type { DirectSweepAttempt, SweepLock } from './sweep';
 import {
+  browserSweepStorage,
   inspectSweepJournal,
   isUnresolvedSweepLock,
+  legacySweepStorage,
   MAX_OTHER_HASHES,
   MAX_SWEEP_ATTEMPTS,
+  migrateLegacySweepJournal,
   readSweepAttempts,
   SWEEP_JOURNAL_KEY,
   SweepJournalUnavailableError,
@@ -427,3 +430,116 @@ describe('C12 destinationWalletScope hardening', () => {
     expect(invalidate).not.toHaveBeenCalled();
   });
 });
+
+describe('C12 audit repair regressions', () => {
+  it('MEDIUM-1: browserSweepStorage fails closed in a browser when localStorage is undefined or missing Storage methods', () => {
+    vi.stubGlobal('window', undefined);
+    expect(browserSweepStorage()).toBeUndefined();
+
+    for (const brokenLocal of [undefined, null, {}, { getItem: () => null }]) {
+      vi.stubGlobal('window', { localStorage: brokenLocal });
+      expect(() => browserSweepStorage()).toThrow(SweepJournalUnavailableError);
+    }
+
+    vi.stubGlobal('window', { sessionStorage: {} });
+    expect(() => legacySweepStorage()).toThrow(SweepJournalUnavailableError);
+    vi.stubGlobal('window', { sessionStorage: undefined });
+    expect(legacySweepStorage()).toBeUndefined();
+
+    const ok = makeMemoryStorage();
+    vi.stubGlobal('window', { localStorage: ok });
+    expect(browserSweepStorage()).toBe(ok);
+
+    expect(() => migrateLegacySweepJournal(null as unknown as SweepJournalStorage, makeMemoryStorage() as never)).toThrow(SweepJournalUnavailableError);
+  });
+
+  it('MEDIUM-2: toSweepLock validates all lock fields via single-read snapshot without getter TOCTOU', () => {
+    const badLocks: unknown[] = [
+      { ...DIRECT_LOCK, chainId: 0 },
+      { ...DIRECT_LOCK, chainId: 1.5 },
+      { ...DIRECT_LOCK, owner: '0x1234' },
+      { ...DIRECT_LOCK, status: 'done' },
+      { ...DIRECT_LOCK, nonce: -1 },
+      { ...DIRECT_LOCK, expectedHash: '0x1234' },
+      { ...DIRECT_LOCK, otherHashes: [HASH_A] }, // overlaps expectedHash
+      { ...DIRECT_LOCK, otherHashes: [HASH_B, HASH_B] }, // duplicate
+      { ...DIRECT_LOCK, otherHashes: [HASH_B, HASH_C, `0x${'dd'.repeat(32)}`, `0x${'ee'.repeat(32)}`] }, // > MAX_OTHER_HASHES
+      { chainId: 84532, owner: OWNER, status: 'submitted' }, // unresolvable: neither hash nor order
+      { chainId: 84532, owner: OWNER, order: { relayer: '0x12', nonce: 1n, deadline: 10 }, status: 'submitted' },
+      { chainId: 84532, owner: OWNER, order: { relayer: RELAYER, nonce: 1n, deadline: 0 }, status: 'submitted' },
+      { chainId: 84532, owner: OWNER, order: { relayer: RELAYER, nonce: 1n, deadline: 10, extra: true }, status: 'submitted' },
+    ];
+    for (const bad of badLocks) {
+      expect(() => toSweepLock(bad as SweepLock)).toThrow(SweepJournalUnavailableError);
+    }
+
+    // Getter trap that swaps valid hash to invalid value on 2nd read: single snapshot keeps consistent HASH_A.
+    let reads = 0;
+    const trappy = {
+      chainId: 84532,
+      owner: OWNER,
+      nonce: 1,
+      status: 'submitted' as const,
+      get expectedHash() {
+        reads += 1;
+        return reads === 1 ? HASH_A : ('bad-on-second-read' as `0x${string}`);
+      },
+    };
+    const projected = toSweepLock(trappy);
+    expect(reads).toBe(1);
+    expect(projected.expectedHash).toBe(HASH_A);
+  });
+
+  it('LOW-1: watchDestinationWallet handles throwing provider getters and partial window/document objects without throwing', () => {
+    vi.stubGlobal('window', new EventTarget());
+    vi.stubGlobal('document', Object.assign(new EventTarget(), { hidden: false }));
+
+    const throwingGetterProvider = {
+      request: vi.fn(),
+      get on(): never {
+        throw new Error('revoked proxy');
+      },
+      removeListener: vi.fn(),
+    };
+    const invalidate = vi.fn();
+    const stop = watchDestinationWallet(throwingGetterProvider, invalidate);
+    window.dispatchEvent(new Event('pagehide'));
+    expect(invalidate).toHaveBeenCalledTimes(1);
+    stop();
+
+    vi.stubGlobal('window', {});
+    vi.stubGlobal('document', { hidden: true });
+    const stopPartial = watchDestinationWallet({ request: vi.fn() }, vi.fn());
+    expect(() => stopPartial()).not.toThrow();
+  });
+
+  it('LOW-2: sweepFeeReserve catches throwing tx getters and snapshots fields once before serialization', async () => {
+    const rpc = mockRpc(84532, () => `0x${'0'.repeat(63)}2`);
+
+    const throwingChainIdTx = {
+      ...OP_STACK_TX,
+      get chainId(): number {
+        throw new Error('trapped getter');
+      },
+    };
+    await expect(sweepFeeReserve(rpc, throwingChainIdTx)).rejects.toMatchObject({
+      name: 'UserFacingError',
+      translation: { key: 'error.sweep.couldNotReadTheL1DataFeeFromThisChain' },
+    });
+    expect(rpc.calls).toHaveLength(0);
+
+    // Non-revert getter swap on tx.gas: read once so validated gas (21_000n) matches serialized gas.
+    let gasReads = 0;
+    const singleReadTx = {
+      ...OP_STACK_TX,
+      get gas(): bigint {
+        gasReads += 1;
+        if (gasReads > 1) throw new Error('second read forbidden');
+        return 21_000n;
+      },
+    };
+    expect(await sweepFeeReserve(rpc, singleReadTx)).toBe(8n);
+    expect(gasReads).toBe(1);
+  });
+});
+
