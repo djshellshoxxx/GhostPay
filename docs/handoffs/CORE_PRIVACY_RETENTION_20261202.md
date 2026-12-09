@@ -29,7 +29,7 @@ published, and no funds were used. GhostPay makes no anonymity or unlinkability 
 |---|---|---|
 | Lean Pages build, **release mode** (clean tree, no `GHOSTPAY_PAGES_DEV`) | `bash scripts/pages/build-pages.sh <new dir>` | exit 0; `pages-evidence.json` commit `a3c2a907…`, `release: true`, DEMO (no manifests). Output: "Release exclusions verified: 383 rendered modules and 17 site files contain no F01, F02, F04, F08, F09, F11, F12, F13, F14, P07, FUTURE module; 17 emitted text files carry no unreviewed stopped-product name, route or build flag." |
 | Release exclusions on that site | `node scripts/release/verify-release-exclusions.mjs <evidence>/ghostpay-lean-build.json <site>` | exit 0, same summary, no allowlist warnings |
-| Retention gate, static | `node scripts/release/verify-core-privacy-retention.mjs` | exit 0: 26 mechanisms (23 verified, 3 partial, 0 gap) |
+| Retention gate, static | `node scripts/release/verify-core-privacy-retention.mjs` | exit 0: 26 mechanisms (24 verified, 2 partial, 0 gap; 23/3 before RET-1 closed) |
 | Retention gate, full run | `node scripts/release/verify-core-privacy-retention.mjs --run --record <file>` | exit 0. **139/139 cited titles passed.** Vitest, cited files only: apps/web 48 files and 1066 tests, core-crypto 3/31, invoice-schema 4/114, payment-uri 1/7, chain-adapters 2/94, secret-box 1/32, with 0 failed and 0 skipped. node:test: `seller-keystore-recover` 18/18, `stealth-export-recover` 23/23, 0 skipped. **Playwright lean, desktop, 17 specs: 66 passed, 0 failed, 0 flaky, 1 skipped.** The skipped test is not cited by any row. |
 | Lean e2e specs required by the task | covered by the run above: `core-journey`, `network-isolation`, `privacy-mask-history`, `sensitive-clipboard`, `recovery`, `independent-keystore-recovery`, `idle-session` (plus `flows`, `passphrase-vault`, `invoice-minimization`, `qr-invoice-image`, `invoice-link-clipboard`, `retention-resume`, `https-rpc-compatibility`, `individual-stealth-export`, `backup-panel`, `stealth-archive-recovery`) | all cited titles passed (see above) |
 | Gate and build-guard node tests | `node --test scripts/tests/*.test.mjs scripts/pages/*.test.mjs apps/web/scripts/localBuildProfile.test.mjs` | 422 tests: 421 pass, 0 fail, 1 skip (`ssh-keygen not installed`, pre-existing) |
@@ -59,7 +59,7 @@ published, and no funds were used. GhostPay makes no anonymity or unlinkability 
 
 | Id | Severity | Finding | Status |
 |---|---|---|---|
-| DORM-1 | Low | GhostID offline-reviewer copy (14 `ghostId.review.*` messages × 4 locales, `apps/web/locales/*.json:2379-2392`) shipped in the lean Pages bundle, unrendered | Fixed by lean-only catalog strip; scan regression |
+| DORM-1 | Low | GhostID offline-reviewer copy (14 `ghostId.review.*` messages × 4 locales, `apps/web/locales/*.json:2385-2398`) shipped in the lean Pages bundle, unrendered | Fixed by lean-only catalog strip; scan regression |
 | DORM-2 | Low | Lean Pages build accepted stopped-product activation flags from `apps/web/.env*` files (`build-pages.sh` clears only the process env) | Fixed by lean build refusal; unit and real-build regression |
 | RET-1 | Gap (partial), **closed** | `address-reuse-warnings`: no render assertion for `DestinationReuseNotice`, and Sweep mounts it at `apps/web/src/views/Sweep.tsx:477` untested | Closed in this PR with test code only (see below). The row is now verified. |
 | RET-2 | Gap (partial) | `tor-compatibility-truthful-network-disclosure`: Tor Browser acceptance never run; copy and no-silent-downgrade are tested only | Scoped follow-up |
@@ -78,9 +78,6 @@ only Node 20 APIs.
   and added the process-env-only test override `GHOSTPAY_LEAN_EXCLUSION_TEST_ALLOW_FLAGS=1`, set only by that scenario;
   build-pages strips it. Reproduced locally: without the override the build refuses (as in CI); with it,
   `future-ghostid.spec.ts` gives 1 passed and 1 skipped, the counts that job asserts.
-- `ts-check` failed only at `npm audit` on a new `ws` advisory (GHSA-37g9-w4hg-h9qr, no fix published). The lockfile is
-  unchanged from main, and an unrelated branch on the same main fails identically. That needs a separate dependency
-  decision, recorded on the PR.
 
 ## RET-1 closed (test code only, after the PR opened)
 
@@ -90,16 +87,6 @@ only Node 20 APIs.
   to, for this or another seller profile". It goes red when the notice is unmounted at `Sweep.tsx:477`.
 - The Pay-side render stays covered by the component test and `flows.spec.ts`. No source change.
 - `address-reuse-warnings` is now **verified**: 24 verified and 2 partial in total.
-
-## `ws` advisory facts (for the owner decision; no dependency changed here)
-
-- GHSA-37g9-w4hg-h9qr affects `ws` `>=8.0.0 <8.23.0`. `ws` 8.23.0 and 8.23.1 are published.
-- The root `package.json` `overrides` pins `"ws": "8.21.0"`, which is why npm reports "No fix available".
-- Rendered lean modules contain no `ws`, `@solana`, `ethers` or `@fhevm` module, and the lean site emits no
-  `WebSocket` constructor. The advisory does not reach the Pages artifact. It affects the production dependency tree of
-  other workspaces, which `npm audit --omit=dev` covers.
-- The likely fix is a separate dependency PR that raises the override to a patched `ws` (8.23.x), with lockfile and
-  `THIRD_PARTY.md` updates and a full CI run.
 
 ## W-K review follow-up (2026-12-03, items L2, L4 and the full-dist crash)
 
@@ -131,3 +118,34 @@ only Node 20 APIs.
 3. Optional: wire `verify-core-privacy-retention.mjs --run` into the release workflow once the owner accepts its run time
    (about 5 minutes here).
 4. Reconcile with draft #815 (module-presence check), which is complementary and has no overlapping paths.
+
+## Recovery onto main `79389d42a` (2026-12-09, lane C2 of the consolidation mission)
+
+This change recovers the donor draft (#820) onto current main. The code and tests match
+the donor head `098264f1` (see the commit message for the patch-equivalence evidence). Every number below was produced on
+the recovered tree at commit `f146c780d` plus the doc edits of the follow-up commit, not copied from the runs above.
+Not an audit, not a release authorization; no anonymity or unlinkability claim.
+
+| Check | Command | Result |
+|---|---|---|
+| Retention gate, static | `node scripts/release/verify-core-privacy-retention.mjs` | exit 0: 26 mechanisms (24 verified, 2 partial, 0 gap) |
+| Retention gate, unit run | `... --run=unit --record <file>` | exit 0. 103/103 cited titles passed. Vitest: core-crypto 3 files/31, apps/web 49/1080, invoice-schema 4/114, payment-uri 1/7, chain-adapters 2/94, secret-box 1/32, 0 failed, 0 skipped. node:test: `seller-keystore-recover` 18/18, `stealth-export-recover` 23/23, 0 skipped |
+| Retention gate, lean browser run | `... --run=e2e --record <file>` | exit 0. 36/36 cited titles passed. Playwright lean, desktop, 17 specs: 67 passed, 0 failed, 0 flaky, 1 skipped (not cited by any row) |
+| Lean Pages build, release mode, clean tree | `bash scripts/pages/build-pages.sh <new dir>` | exit 0, `release: true`, DEMO. "Release exclusions verified: 383 rendered modules and 18 site files contain no F01, F02, F04, F08, F09, F11, F12, F13, F14, P07, FUTURE module; 18 emitted text files carry no unreviewed stopped-product name, route or build flag." |
+| Same gate, standalone, on that site | `node scripts/release/verify-release-exclusions.mjs <evidence>/ghostpay-lean-build.json <site>` | exit 0, same summary, no allowlist warnings, no `exclusionTestOverride` marker in the report |
+| Gate and build-guard tests | `node --test scripts/tests/core-privacy-retention.test.mjs scripts/tests/release-content-scan.test.mjs scripts/tests/release-exclusions.test.mjs` and `node --test apps/web/scripts/localBuildProfile.test.mjs` | 51/51 and 41/41, 0 skipped |
+| Route and render tests | `npx vitest run src/stoppedProductRoutes.test.tsx src/components/DestinationReuseNotice.test.tsx src/views/Sweep.test.tsx --coverage=false` (apps/web) | 3 files, 68 tests passed |
+
+Red controls on scratch copies of that site and manifest (nothing committed), each expected to exit 1:
+`#/ghostid` link in `index.html`; `#/tips` hash route appended to the main bundle; a `GhostPOS` string in an extra JSON
+file; the `VITE_GHOSTID_OFFLINE_REVIEW` flag name in the bundle; a `?view=store` link; `ghostId.review.*` copy in a locale
+chunk; a lean report carrying `exclusionTestOverride`; a manifest with a mechanism row removed, a cited test title that no
+longer exists, a dangling source path, a verified row without evidence, and a phrase not quoted from AGENTS.md. A real lean
+build with `VITE_GHOSTID_OFFLINE_REVIEW=1` in an untracked `apps/web/.env.production.local` (development mode, file removed
+afterwards) exits 1 with `lean build refuses stopped-product activation flag(s)`. The unmodified site exits 0 as the
+positive control.
+
+Corrections made while recovering: the `ts-check` bullet and the `ws` advisory section were removed from this file (not
+part of the gate, and stale: main's root `package.json` already pins `ws` 8.23.0); the static count in the table above now
+reads 24 verified and 2 partial; the locale line citations moved to `2385-2398` on current main. Also not run here:
+Firefox, WebKit, real devices, Tor Browser, real public RPC providers, and `--run` is still not wired into CI.

@@ -241,8 +241,8 @@ Pages artifact.
 5. Refresh `OPEN_PR_CLASSIFICATION.tsv`. It is pinned at `32ae3977`, and many class J/C rows have merged since.
 
 **Not claimed by this worker:**
-- Source-level dormancy of product code embedded in core modules. *Update 2026-12-02 (draft PR, branch
-  `audit/core-privacy-retention-20261202`, base `0934ea09`):* inventoried and gated in
+- Source-level dormancy of product code embedded in core modules. *Update 2026-12-02 (donor draft #820, branch
+  `audit/core-privacy-retention-20261202`, base `0934ea09`; recovered onto main `79389d42a` on 2026-12-09):* inventoried and gated in
   [stopped-product-dormancy.md](privacy/stopped-product-dormancy.md). No stopped-product route is reachable in lean.
   Two Low containment findings are fixed there: GhostID copy shipped in lean catalogs, and `.env` activation flags
   were accepted by the lean build. An emitted-site content scan now guards the Pages build. Evidence:

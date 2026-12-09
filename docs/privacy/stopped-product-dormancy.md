@@ -14,7 +14,7 @@ defect** (reachable in the lean app, or shipped lean text advertising a stopped 
 - No stopped-product route, navigation entry or control is reachable in the lean app (`AppLean.tsx`), with or without
   activation flags. Proven by `apps/web/src/stoppedProductRoutes.test.tsx` (5 tests) and the lean module guard.
 - **Finding DORM-1 (Low, fixed here by containment).** The lean Pages build shipped the GhostID (F08) offline-reviewer
-  copy: 14 `ghostId.review.*` messages in each of the four locale chunks (`apps/web/locales/{en,ar,es,ja}.json:2379-2392`,
+  copy: 14 `ghostId.review.*` messages in each of the four locale chunks (`apps/web/locales/{en,ar,es,ja}.json:2385-2398`,
   en bundled statically through `apps/web/src/i18n/sourceCatalog.ts:1`). Nothing rendered it (its only renderer,
   `apps/web/src/features/future/ghostid/OfflineProfileReview.tsx`, is gated and excluded from lean), so it was not
   user-reachable, but it was stopped-product text in a shipped artifact. The existing module-provenance verifier could
@@ -118,7 +118,7 @@ No real hits in apps/web (src, locales, public, html). packages/ux-links/src/tip
 | apps/web/src/features/future/ghostid/OfflineProfileReview.tsx:1-110 (12 `ghostId.review.*` uses, :80,81,86-103) | Offline merchant profile reviewer | dormant-and-gated | sole importer components/MerchantProfilePanel.tsx:7; render gated MerchantProfilePanel.tsx:136 `import.meta.env.VITE_GHOSTID_OFFLINE_REVIEW === '1'` (default undefined = off) AND panel only in full App.tsx:10,26 (mainPrelude). Lean never imports App.tsx. Stopped-table: seg ghost-id and features/future/ |
 | apps/web/src/components/MerchantProfilePanel.tsx:7,136 | import + flag | dormant-and-gated | as above |
 | apps/web/src/i18n/securityKeys.ts:173-186 | 14 'ghostId.review.*' key names | dormant-and-gated | key allowlist only, nothing rendered |
-| apps/web/locales/{en,ar,es,ja}.json:2379-2392 | 14 ghostId.review.* strings each (ar/es/ja are untranslated English) | dormant-and-gated (text shipped, not rendered) | key used only in OfflineProfileReview.tsx. en.json is statically bundled (i18n/sourceCatalog.ts:1) so the strings are inside the lean JS; ar/es/ja are lazy chunks via import.meta.glob (i18n/catalog.ts:26). See defect D2 |
+| apps/web/locales/{en,ar,es,ja}.json:2385-2398 | 14 ghostId.review.* strings each (ar/es/ja are untranslated English) | dormant-and-gated (text shipped, not rendered) | key used only in OfflineProfileReview.tsx. en.json is statically bundled (i18n/sourceCatalog.ts:1) so the strings are inside the lean JS; ar/es/ja are lazy chunks via import.meta.glob (i18n/catalog.ts:26). See defect D2 |
 | apps/web/e2e/future-ghostid.spec.ts, ci.yml:365-413 | CI scenarios set VITE_GHOSTID_OFFLINE_REVIEW 0/1 | dormant-and-gated | CI matrix only |
 Adjacent, not named in directive (caller judgement), all full-only via App.tsx:
 | file:line | snippet | class | gate/reason |
