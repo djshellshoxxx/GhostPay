@@ -49,12 +49,16 @@ function assertFeeBudget(plan: HopPlan, legIndex: number, balance: bigint, fee: 
  * expiry would otherwise never compare as stale). Runs before anything is persisted.
  */
 function checkedQuote(q: HopQuote, from: Address, to: Address, sweepRelayer: Address): HopQuote {
-  if (typeof q.fee !== 'bigint' || q.fee < 0n) throw new HopError('INVALID_INPUT', 'quote');
-  if (!Number.isSafeInteger(q.expiresAtMs)) throw new HopError('INVALID_INPUT', 'quote');
-  if (typeof q.feeTo !== 'string' || !isAddress(q.feeTo, { strict: false })) throw new HopError('INVALID_INPUT', 'quote');
-  const feeTo = getAddress(q.feeTo);
-  if ([from, to, sweepRelayer].some((a) => a.toLowerCase() === feeTo.toLowerCase())) throw new HopError('INVALID_INPUT', 'quote');
-  return { ...q, feeTo };
+  // Each field is read once: what is validated is exactly what is used (getters cannot change it afterwards).
+  const fee: unknown = q.fee;
+  const feeTo: unknown = q.feeTo;
+  const expiresAtMs: unknown = q.expiresAtMs;
+  if (typeof fee !== 'bigint' || fee < 0n) throw new HopError('INVALID_INPUT', 'quote');
+  if (typeof expiresAtMs !== 'number' || !Number.isSafeInteger(expiresAtMs)) throw new HopError('INVALID_INPUT', 'quote');
+  if (typeof feeTo !== 'string' || !isAddress(feeTo, { strict: false })) throw new HopError('INVALID_INPUT', 'quote');
+  const payee = getAddress(feeTo);
+  if ([from, to, sweepRelayer].some((a) => a.toLowerCase() === payee.toLowerCase())) throw new HopError('INVALID_INPUT', 'quote');
+  return { fee, feeTo: payee, expiresAtMs };
 }
 
 async function commit(plan: HopPlan, deps: HopDeps): Promise<HopPlan> {

@@ -4,7 +4,7 @@ import { resumeLeg, resumePlan, runHopLeg } from './execute.js';
 import { isComplete } from './machine.js';
 import { makePlan, runAll, TOKEN } from './helpers.testutil.js';
 import { createMemoryPlanStore, parsePlan, serializePlan } from './store.js';
-import type { HopLeg, HopPlan, PlanStore, SweepSubmission } from './types.js';
+import type { HopLeg, HopPlan, HopQuote, PlanStore, SweepSubmission } from './types.js';
 
 const codeOf = async (p: Promise<unknown>): Promise<string> => {
   try { await p; } catch (e) { return (e as { code?: string }).code ?? (e as Error).message; }
@@ -153,6 +153,32 @@ describe('runHopLeg', () => {
     }));
     expect(ok.legs[0]?.state).toBe('submitted');
     expect(env.submissions[0]?.body.order.feeTo).toBe(env.feeTo);
+  });
+
+  it('due-time quote fields are read exactly once: getters that change value after validation cannot slip past the check', async () => {
+    const { env, plan } = await makePlan({ hops: 1 });
+    env.nowMs = plan.legs[0]?.dueAtMs ?? 0;
+    const reads = { fee: 0, feeTo: 0, expiresAtMs: 0 };
+    const flaky = (good: HopQuote, bad: Record<keyof typeof reads, unknown>): HopQuote => {
+      const o = {};
+      for (const k of ['fee', 'feeTo', 'expiresAtMs'] as const) Object.defineProperty(o, k, { enumerable: true, get: () => (reads[k]++ === 0 ? good[k] : bad[k]) });
+      return o as HopQuote;
+    };
+    const relayer = { ...env.relayer, quote: async (id: string, req: Parameters<typeof env.relayer.quote>[1]) => flaky(await env.relayer.quote(id, req), { fee: '1', feeTo: 5, expiresAtMs: Number.NaN }) };
+    const out = await runHopLeg(plan, 0, env.deps({ relayer }));
+    expect(reads).toEqual({ fee: 1, feeTo: 1, expiresAtMs: 1 });
+    expect(out.legs[0]).toMatchObject({ state: 'submitted', orderFee: 5_000_000n });
+    expect(env.submissions[0]?.body.order).toMatchObject({ fee: '5000000', feeTo: env.feeTo });
+    // Invalid on the first (only) read: INVALID_INPUT, not a TypeError from a later read.
+    const p2 = await makePlan({ hops: 1 }, 1_000_000_000n, 'flaky2');
+    p2.env.nowMs = p2.plan.legs[0]?.dueAtMs ?? 0;
+    reads.fee = 0; reads.feeTo = 0; reads.expiresAtMs = 0;
+    const bad = { ...p2.env.relayer, quote: async (id: string, req: Parameters<typeof env.relayer.quote>[1]) => {
+      const q = await p2.env.relayer.quote(id, req);
+      return flaky({ ...q, fee: '1' as unknown as bigint }, { fee: 1n, feeTo: q.feeTo, expiresAtMs: q.expiresAtMs });
+    } };
+    expect(await codeOf(runHopLeg(p2.plan, 0, p2.env.deps({ relayer: bad })))).toBe('INVALID_INPUT');
+    expect(p2.env.submissions).toHaveLength(0);
   });
 
   it('order fields: deadline <= now + 900 s, fee <= quote and <= 300 bps, amount = balance read at signing (HOP-REQ-6)', async () => {
