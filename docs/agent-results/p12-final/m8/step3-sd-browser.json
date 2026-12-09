@@ -12,7 +12,7 @@
  "seedA": "p12-m8-sd-seed-1",
  "seedB": "p12-m8-sd-seed-1-b",
  "seedA2": "p12-m8-sd-seed-1",
- "durationMs": 921,
+ "durationMs": 590,
  "externalRequests": [],
  "contexts": [
   {

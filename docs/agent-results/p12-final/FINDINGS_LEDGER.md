@@ -64,9 +64,9 @@ R1 verdict: dormancy holds; not qualified for mounting.
 |---|---|---|---|
 | R4-01 | low | C3 oracle never required expected-success ops to succeed (refuse-all mutant passed) | fixed: I2-liveness in C3; refuse-all mutant now fails (6 counterexamples; lead re-ran it independently); full rerun 0 C3 failures |
 | R4-02 | nit | C2 forged-valid rejections and C5 fault-free races not failed | fixed: C2 I2-liveness, C5 I1/I7/I8-liveness; reject-valid and refuses-both mutants fail |
-| R4-03 | low | dormancy guard scope, literal forms, wide exemption, dist check skipped in CI | fixed `cf50e315a` (+ `051e87676`); CI bundle check in the e2e job pending |
+| R4-03 | low | dormancy guard scope, literal forms, wide exemption, dist check skipped in CI | fixed `cf50e315a` (+ `051e87676`); built-bundle check now `apps/web/e2e/p12f-dormancy-bundle.spec.ts` (fails, does not skip, without dist; lead re-ran 1/1 lean) |
 | R4-04 + U2 recheck | nit | vacuous/indirect assertions in the vault import tests | fixed `2c5017273` (41/41 main and #873) |
-| R4-05 | low | e2e concurrency poll always true; fixed sleep | pending (after U5 recheck) |
+| R4-05 + U5 recheck | low | e2e concurrency poll always true; fixed sleep; observation needle matched tx-hash prefix; ciphertext mutants hit a format check, not AES-GCM; over-cap, keyboard, offline-reload and reload-during-import assertions vacuous or unrecorded; SD runner always exit 0 | fixed (m8/SUMMARY "M5 recheck fixes"): poll until settled with exact alert text; `stealthAddress` needle with positive controls; ciphertext/iv nibble mutants each assert refusal; sabotage copies of each new assertion fail. Desktop `--repeat-each=2` 22/22 lean and full, 0 flaky (one earlier test-side flake fixed and logged); lead re-ran 10/10 lean independently; SD harness 99/99, exit 1 on injected failure |
 | R4-06 | low | ACTIVE_WORK claim not amended; conflict with main | claim fixed `eaaa3fe6d`; merge with main pending |
 | R4-07 | nit | stale statuses in matrix/ledger; C5 SHA provenance | ledger fixed here; matrix M5 block added; C5 SHA in rerun |
 | R4-08 | nit | C4/C5 count labelling | fixed: distinct-case counting (C4 20,039; main total 129,557), no-op mutations counted separately, envelope hex mutators effective |
