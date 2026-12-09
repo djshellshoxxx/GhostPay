@@ -1,0 +1,11 @@
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+ RUN  v5.0.5 /workspace/scratch/0d3243ee1417/GhostPay-c10/apps/web
+
+···································································
+
+ Test Files  1 passed (1)
+      Tests  67 passed (67)
+   Start at  17:09:32
+   Duration  32.85s (tests 90%, import 4%, environment 3%, transform 3%)
+
