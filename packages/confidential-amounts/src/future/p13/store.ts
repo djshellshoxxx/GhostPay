@@ -3,8 +3,23 @@
  * Each value is an envelope `GPC1 | version | recordId | revision | sealed`, sealed with AAD = header + namespace, so
  * an envelope cannot be moved to another record, revision or profile namespace undetected. Writes use
  * compare-and-set (two tabs cannot silently overwrite each other). Nothing is ever deleted automatically.
+ *
+ * One transaction hash settles at most one record per namespace: the first record to record a hash claims it with a
+ * compare-and-set on a claim key (`<ns>/tx-<digest>`, not a record key) and any other record is refused
+ * (`P13_RECORD_CONFLICT`). A claim is never released: it may outlive a write that failed after claiming, which only
+ * ever refuses a different record for that hash (fails closed); the claiming record re-claims idempotently.
+ *
+ * Transaction hashes are public, so the digest is keyed: it covers a random 32-byte claim salt that is created on first
+ * need, sealed with the record sealer and stored under the fixed non-record key `<ns>/claim-salt`. Without the record key
+ * a reader of the key names cannot recompute a claim key from a namespace and a candidate hash, so the key names do not
+ * show which transactions were paid. The salt key and the claim keys are not records: not listed, counted, exported or
+ * capped. A salt that cannot be opened, or that differs from the one this store already uses, fails closed
+ * (`P13_RECORD_CONFLICT`); it is never replaced. A store puts back only the same salt it holds when the key disappears
+ * in its session, so its claims never sit under a salt that is not stored. This hides which hashes were recorded from
+ * key-name readers only: it does not hide that claims exist, their number, or anything from a holder of the record key.
  */
 import { decodeBase64Url, encodeBase64Url } from '@ghostpay/invoice-schema';
+import { concat, sha256, stringToBytes } from 'viem';
 import { check, fail } from './errors.js';
 import type { RecordSealer } from './cipher.js';
 import { assertTransition, mayHaveEffect, type P13State } from './lifecycle.js';
@@ -44,6 +59,15 @@ export const MAX_STORE_RECORDS = 10_000;
 const NAMESPACE_RE = /^[a-z0-9][a-z0-9:_-]{0,127}$/;
 const RECORD_ID_RE = /^[0-9a-f]{32}$/;
 const B64URL_RE = /^[A-Za-z0-9_-]{1,87456}$/;
+const CLAIM_DOMAIN = 'GhostPay/p13/tx-claim/v2\n';
+const SALT_DOMAIN = 'GhostPay/p13/tx-claim-salt/v1\n';
+/** Fixed key name of the claim salt in a namespace. Not 32 hex, so it is never a record key. */
+const SALT_NAME = 'claim-salt';
+const SALT_BYTES = 32;
+/** Claim key suffix after `<ns>/`. */
+const CLAIM_KEY_RE = /^tx-[0-9a-f]{64}$/;
+/** `verified` and `reverted` are the settled verdicts: they need a recorded transaction hash. */
+const settles = (s: P13State): boolean => s === 'verified' || s === 'reverted';
 
 function equalBytes(a: Uint8Array, b: Uint8Array): boolean {
   if (a.length !== b.length) return false;
@@ -130,6 +154,13 @@ export class ConfidentialRecordStore {
    * for applying the import rules after the stored entry disappears (lineage, effect, txHash, equal-revision bytes).
    */
   readonly #highWater = new Map<string, { readonly revision: number; readonly env: Uint8Array }>();
+  /**
+   * Claim salt this store has opened or created, with the stored envelope it last saw. Kept like `#highWater`: storage
+   * loss in this session never makes the store claim under a salt that is not stored (see {@link #resolveSalt}).
+   */
+  #salt: { readonly value: Uint8Array; env: Uint8Array } | undefined;
+  /** The salt resolution in flight, shared by concurrent claims of this store. */
+  #saltLoading: Promise<Uint8Array> | undefined;
 
   /**
    * @param namespace Profile/network scope, e.g. `p13:profile-1:eip155-31337`.
@@ -148,9 +179,11 @@ export class ConfidentialRecordStore {
   }
 
   /**
-   * Keys of exactly this namespace (`ns/<32 hex>`), sorted. Reads tolerate up to twice the write cap (tabs racing past
-   * the cap, older data) so inspection, export and reconciliation never lock out; beyond that only a storage writer
-   * could have put the records there, and the read is refused as hostile.
+   * Keys of exactly this namespace (`ns/<32 hex>`), sorted. The claim keys (`ns/tx-<digest>`) and the claim salt key
+   * (`ns/claim-salt`) are not record keys and are never returned, so they are not listed, counted, exported or capped.
+   * Reads tolerate up to twice the write cap (tabs racing past the cap, older data) so inspection, export and
+   * reconciliation never lock out; beyond that only a storage writer could have put the records there, and the read is
+   * refused as hostile.
    */
   async #ownKeys(): Promise<string[]> {
     const prefix = `${this.#namespace}/`;
@@ -204,11 +237,97 @@ export class ConfidentialRecordStore {
     this.#remember(r, env);
   }
 
+  #saltKey(): string {
+    return `${this.#namespace}/${SALT_NAME}`;
+  }
+
+  /** The namespace's claim salt. Concurrent claims of one store share one resolution; a failure is not remembered. */
+  #claimSalt(): Promise<Uint8Array> {
+    this.#saltLoading ??= this.#resolveSalt().finally(() => {
+      this.#saltLoading = undefined;
+    });
+    return this.#saltLoading;
+  }
+
+  /**
+   * Reads the salt key on every claim. An unchanged envelope reuses the opened salt. A store that holds a salt and finds
+   * the key absent (storage lost in this session) puts the same salt back with compare-and-set, so its claims never sit
+   * under a salt that is not stored; a different or unreadable stored salt fails closed. A store that holds no salt
+   * creates one when the key is absent and no claim keys exist (both tabs of a race seal a fresh random salt; the loser
+   * opens the winner's), and otherwise opens the stored one. Claim keys without a salt mean the salt was removed: a new
+   * salt would silently switch off every recorded claim (and the duplicate-settlement guard with it), so that is refused.
+   */
+  async #resolveSalt(): Promise<Uint8Array> {
+    const key = this.#saltKey();
+    const aad = new TextEncoder().encode(`${SALT_DOMAIN}${key}`);
+    let held = await this.#kv.get(key);
+    const known = this.#salt;
+    if (known !== undefined && held !== undefined && equalBytes(held, known.env)) return known.value;
+    if (held === undefined) {
+      if (known === undefined) {
+        const prefix = `${this.#namespace}/`;
+        const claims = (await this.#kv.keys(prefix)).some((k) => k.startsWith(prefix) && CLAIM_KEY_RE.test(k.slice(prefix.length)));
+        check(!claims, 'P13_RECORD_CONFLICT', 'claim salt unreadable');
+      }
+      const value = known?.value ?? globalThis.crypto.getRandomValues(new Uint8Array(SALT_BYTES));
+      const env = await this.#sealer.seal(aad, value);
+      if (await this.#kv.compareAndSet(key, undefined, env)) {
+        this.#salt = { value, env };
+        return value;
+      }
+      if (known === undefined) value.fill(0);
+      held = await this.#kv.get(key);
+      check(held !== undefined, 'P13_RECORD_CONFLICT', 'claim salt unreadable');
+    }
+    let value: Uint8Array;
+    try {
+      value = await this.#sealer.open(aad, held);
+    } catch {
+      return fail('P13_RECORD_CONFLICT', 'claim salt unreadable');
+    }
+    check(value.length === SALT_BYTES, 'P13_RECORD_CONFLICT', 'claim salt unreadable');
+    // Another envelope of the same salt (a tab that restored it) is fine; a different salt is not, because claims made
+    // under the two salts could not see each other.
+    if (known !== undefined) check(equalBytes(value, known.value), 'P13_RECORD_CONFLICT', 'claim salt unreadable');
+    this.#salt = { value: known?.value ?? value, env: held };
+    return this.#salt.value;
+  }
+
+  /**
+   * Claim key of a transaction hash: `<ns>/tx-` plus the sha256 of domain, claim salt, namespace and hash. The hash is
+   * public and the namespace is a plaintext key prefix, so the salt (readable only with the record key) is what keeps a
+   * reader of the key names from testing candidate hashes against them.
+   */
+  async #claimKey(txHash: string): Promise<string> {
+    const salt = await this.#claimSalt();
+    return `${this.#namespace}/tx-${sha256(concat([stringToBytes(CLAIM_DOMAIN), salt, stringToBytes(`${this.#namespace}\n${txHash}`)])).slice(2)}`;
+  }
+
+  /**
+   * Claims `txHash` for `recordId` with compare-and-set: exactly one of two racing records wins. Returns true if the
+   * hash is now (or already was) held by `recordId`, false if another record holds it or the claim cannot be read. The
+   * claim value is sealed with an AAD that binds it to its key.
+   */
+  async #claimTx(txHash: string, recordId: string): Promise<boolean> {
+    const key = await this.#claimKey(txHash);
+    const aad = new TextEncoder().encode(`${CLAIM_DOMAIN}${key}`);
+    if (await this.#kv.compareAndSet(key, undefined, await this.#sealer.seal(aad, hexToBytes(recordId)))) return true;
+    const held = await this.#kv.get(key);
+    if (held === undefined) return false; // vanished between the two calls: let the caller retry rather than assume
+    try {
+      return equalBytes(await this.#sealer.open(aad, held), hexToBytes(recordId));
+    } catch {
+      return false; // unreadable claim: keep it, refuse
+    }
+  }
+
   /** Stores a new record (revision 1, state `prepared`). @throws `P13_RECORD_CONFLICT` if the id exists. */
   public async create(input: ConfidentialRecordV1, guard?: CommitGuard): Promise<RecordSummary> {
     // Validate and store one decoded snapshot, never the caller's object (audit A4).
     const r = decodeRecord(encodeRecord(input));
     check(r.revision === 1 && r.state === 'prepared', 'P13_RECORD_INVALID', 'new records start prepared at revision 1');
+    // A hash is recorded (and claimed) by update only.
+    check(r.evidence?.txHash === undefined, 'P13_RECORD_INVALID', 'new records carry no transaction hash');
     // An id this session has already seen is never created again, even if its stored entry has disappeared: the
     // write would commit a revision 1 over a possible effect and then fail the watermark check.
     check(!this.#highWater.has(r.recordId), 'P13_RECORD_CONFLICT', 'record id already exists');
@@ -233,9 +352,12 @@ export class ConfidentialRecordStore {
 
   /**
    * Applies `patch` if the stored revision equals `expectedRevision` and the lifecycle allows the transition.
-   * `verified` / `reverted` need the matching evidence reason from `interpretEvidence`. The store persists state; it
-   * does not authorise settlement (the gate does).
-   * @throws {P13Error} `P13_RECORD_CONFLICT` (retryable) on a concurrent write; `P13_TRANSITION`.
+   * `verified` / `reverted` need the matching evidence reason from `interpretEvidence` and a transaction hash (named in
+   * the patch; a hash already on the record must be the one named). A hash is claimed for one record per namespace when
+   * first recorded and again when a verdict is filed. The store persists state; it does not authorise settlement (the
+   * gate does).
+   * @throws {P13Error} `P13_RECORD_CONFLICT` on a concurrent write (retryable) or when another record holds the
+   * transaction hash (not retryable); `P13_TRANSITION`.
    */
   public async update(
     recordId: string,
@@ -275,6 +397,9 @@ export class ConfidentialRecordStore {
     const evidence = patch.evidence === undefined || knownTx === undefined || patch.evidence.txHash !== undefined
       ? patch.evidence
       : { ...patch.evidence, txHash: knownTx };
+    // A settled verdict needs a hash: nothing else can key the duplicate-settlement guard.
+    const txHash = evidence?.txHash;
+    if (settles(patch.state)) check(txHash !== undefined, 'P13_TRANSITION', 'a verdict needs a recorded transaction hash');
     // A reorg re-files a verified or reverted record as pending: the terminal reason (delivered / reverted) was a
     // verdict about the old chain view and must not survive as current evidence. Only the recorded hash is kept.
     const { evidence: curEvidence, ...curRest } = cur;
@@ -289,6 +414,10 @@ export class ConfidentialRecordStore {
     };
     const nextEnv = await this.#seal(next);
     guard?.();
+    // Claim on first recording and on a verdict. A hash carried on other transitions (a reorg leaving a verdict) is not
+    // re-claimed, so history recorded before claims existed is never blocked from rolling back.
+    if (txHash !== undefined && (knownTx === undefined || settles(patch.state)))
+      check(await this.#claimTx(txHash, recordId), 'P13_RECORD_CONFLICT', 'transaction already belongs to another record');
     const ok = await this.#kv.compareAndSet(key, env, nextEnv);
     if (!ok) fail('P13_RECORD_CONFLICT', 'record changed concurrently', true);
     this.#observe(next, nextEnv);
@@ -383,7 +512,10 @@ export class ConfidentialRecordStore {
    * Restores a backup. Every envelope is opened and validated first (staged); if any fails, nothing is written.
    * A stored record is replaced only by a higher revision of the same plan that keeps its evidence: never by an older
    * or equal revision, another plan under the same id, a branch that drops a possible on-chain effect, or one that
-   * loses a recorded transaction hash (audit A1). Such cases are counted as conflicts and the local copy is kept.
+   * loses a recorded transaction hash (audit A1). A record is also not imported when another record of this namespace
+   * already holds its transaction hash (claimed here as for `update`). Such cases are counted as conflicts and the local
+   * copy is kept. A verified or reverted record without a hash (written before verdicts needed one) is still imported:
+   * it names no transaction, so it claims none.
    */
   public async importBackup(value: unknown): Promise<ImportReport> {
     const b = exactRecord(value, ['schema', 'namespace', 'records'], [], 'P13_RECORD_INVALID');
@@ -406,17 +538,21 @@ export class ConfidentialRecordStore {
     const inserts = ids.filter((id) => !present.has(this.#key(id))).length;
     // Only growth is capped: an import that inserts nothing (e.g. newer revisions) stays allowed in an over-cap store.
     check(inserts === 0 || present.size + inserts <= this.#maxRecords, 'P13_RECORD_LIMIT', 'record cap would be exceeded');
+    // Claims use this store's own salt (the backup carries none). Read or create it after every refusal check and before
+    // the first record write, so an unreadable salt refuses the import instead of leaving it half done.
+    if (staged.some((s) => s.record.evidence?.txHash !== undefined)) await this.#claimSalt();
     let inserted = 0;
     let replacedOlder = 0;
     let keptNewerOrEqual = 0;
     let conflicts = 0;
     for (const { env, record } of staged) {
       const key = this.#key(record.recordId);
+      const incomingTx = record.evidence?.txHash;
       const existing = await this.#kv.get(key);
       if (existing === undefined) {
         // Storage disappearance must not erase what this session already learned about a possible effect: apply the
         // same rules as against a local copy, to the last envelope this session observed for the id.
-        if (!(await this.#acceptsAfterLoss(record, env))) {
+        if (!(await this.#acceptsAfterLoss(record, env)) || (incomingTx !== undefined && !(await this.#claimTx(incomingTx, record.recordId)))) {
           conflicts += 1;
           continue;
         }
@@ -437,7 +573,8 @@ export class ConfidentialRecordStore {
       if (current === undefined) {
         conflicts += 1;
       } else if (current.revision < record.revision) {
-        if (safeSuccessor(current, record) && (await this.#kv.compareAndSet(key, existing, env))) {
+        const claimed = safeSuccessor(current, record) && (incomingTx === undefined || (await this.#claimTx(incomingTx, record.recordId)));
+        if (claimed && (await this.#kv.compareAndSet(key, existing, env))) {
           this.#remember(record, env);
           replacedOlder += 1;
         }

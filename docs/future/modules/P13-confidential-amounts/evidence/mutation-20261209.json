@@ -1,0 +1,3269 @@
+{
+  "schema": "ghostpay.p13-mutation/v1",
+  "task": "P13-22",
+  "head": "9e225cbd98c8f6d369f41b84ee74b71c734ad54d",
+  "node": "v22.23.5",
+  "vitest": "5.0.5",
+  "worktree": "detached git worktree of HEAD under the session scratch directory, node_modules symlinked, removed after the runs",
+  "runs": {
+    "run1": {
+      "label": "mapped-and-qual",
+      "killersIncluded": [],
+      "qualFilesCopied": [
+        "src/qual.testutil.ts",
+        "src/qual.ct1.test.ts",
+        "src/qual.sdk-pins.test.ts",
+        "src/future/p13/qual.terms-modes.test.ts",
+        "src/future/p13/qual.claims.test.ts"
+      ],
+      "total": 291,
+      "invalid": 0,
+      "killed": 241,
+      "timeout": 0,
+      "error": 3,
+      "survived": 47,
+      "survivedDeclaredEquivalent": 4,
+      "survivedUndeclared": 43,
+      "declaredEquivalentButKilled": [],
+      "scoreKilledOverValid": 82.82,
+      "scoreKilledOverNonEquivalent": 83.97
+    },
+    "recheck": {
+      "label": "survivors-recheck",
+      "killersIncluded": [
+        "src/security.mutants.test.ts",
+        "src/future/p13/security.mutants.test.ts"
+      ],
+      "qualFilesCopied": [
+        "src/qual.testutil.ts",
+        "src/qual.ct1.test.ts",
+        "src/qual.sdk-pins.test.ts",
+        "src/future/p13/qual.terms-modes.test.ts",
+        "src/future/p13/qual.claims.test.ts"
+      ],
+      "total": 50,
+      "invalid": 0,
+      "killed": 41,
+      "timeout": 0,
+      "error": 0,
+      "survived": 9,
+      "survivedDeclaredEquivalent": 6,
+      "survivedUndeclared": 3,
+      "declaredEquivalentButKilled": [],
+      "scoreKilledOverValid": 82,
+      "scoreKilledOverNonEquivalent": 93.18
+    },
+    "final": {
+      "label": "final",
+      "killersIncluded": [
+        "src/security.mutants.test.ts",
+        "src/future/p13/security.mutants.test.ts"
+      ],
+      "qualFilesCopied": [
+        "src/qual.testutil.ts",
+        "src/qual.ct1.test.ts",
+        "src/qual.sdk-pins.test.ts",
+        "src/future/p13/qual.terms-modes.test.ts",
+        "src/future/p13/qual.claims.test.ts"
+      ],
+      "total": 291,
+      "invalid": 0,
+      "killed": 283,
+      "timeout": 0,
+      "error": 0,
+      "survived": 8,
+      "survivedDeclaredEquivalent": 8,
+      "survivedUndeclared": 0,
+      "declaredEquivalentButKilled": [],
+      "scoreKilledOverValid": 97.25,
+      "scoreKilledOverNonEquivalent": 100
+    }
+  },
+  "results": [
+    {
+      "id": "A01-handle-regex",
+      "file": "src/backends/zama-artifacts.ts",
+      "desc": "assertSdkHandle: drop the 32-byte hex shape check",
+      "status": "killed",
+      "ms": 2223,
+      "killedBy": [
+        "src/qual.ct1.test.ts",
+        "src/security.mutants.test.ts",
+        "src/backends/zama-artifacts.test.ts",
+        "src/backends/zama-evidence.test.ts"
+      ]
+    },
+    {
+      "id": "A02-handle-regex-long",
+      "file": "src/backends/zama-artifacts.ts",
+      "desc": "assertSdkHandle: longer handles accepted",
+      "status": "killed",
+      "ms": 2093,
+      "killedBy": [
+        "src/security.mutants.test.ts"
+      ]
+    },
+    {
+      "id": "A03-handle-chain-slice",
+      "file": "src/backends/zama-artifacts.ts",
+      "desc": "assertSdkHandle: chain id read from 7 bytes",
+      "status": "killed",
+      "ms": 1976,
+      "killedBy": [
+        "src/security.mutants.test.ts"
+      ]
+    },
+    {
+      "id": "A04-handle-chain-drop",
+      "file": "src/backends/zama-artifacts.ts",
+      "desc": "assertSdkHandle: drop the chain check",
+      "status": "killed",
+      "ms": 2054,
+      "killedBy": [
+        "src/qual.ct1.test.ts",
+        "src/security.mutants.test.ts",
+        "src/backends/zama-artifacts.test.ts",
+        "src/backends/zama-evidence.test.ts"
+      ]
+    },
+    {
+      "id": "A05-handle-chain-flip",
+      "file": "src/backends/zama-artifacts.ts",
+      "desc": "assertSdkHandle: chain compare flipped",
+      "status": "killed",
+      "ms": 2188,
+      "killedBy": [
+        "src/qual.ct1.test.ts",
+        "src/security.mutants.test.ts",
+        "src/backends/zama-artifacts.test.ts",
+        "src/backends/zama-evidence.test.ts"
+      ]
+    },
+    {
+      "id": "A06-handle-type-drop",
+      "file": "src/backends/zama-artifacts.ts",
+      "desc": "assertSdkHandle: drop the euint64 type check",
+      "status": "killed",
+      "ms": 2229,
+      "killedBy": [
+        "src/qual.ct1.test.ts",
+        "src/backends/zama-artifacts.test.ts",
+        "src/backends/zama-evidence.test.ts"
+      ]
+    },
+    {
+      "id": "A07-handle-type-const",
+      "file": "src/backends/zama-artifacts.ts",
+      "desc": "euint64 type id 5 -> 4",
+      "status": "killed",
+      "ms": 2306,
+      "killedBy": [
+        "src/qual.ct1.test.ts",
+        "src/security.mutants.test.ts",
+        "src/backends/zama-artifacts.test.ts",
+        "src/backends/zama-evidence.test.ts"
+      ]
+    },
+    {
+      "id": "A08-handle-version-drop",
+      "file": "src/backends/zama-artifacts.ts",
+      "desc": "assertSdkHandle: drop the version check",
+      "status": "killed",
+      "ms": 2054,
+      "killedBy": [
+        "src/qual.ct1.test.ts",
+        "src/backends/zama-artifacts.test.ts",
+        "src/backends/zama-evidence.test.ts"
+      ]
+    },
+    {
+      "id": "A09-handle-version-const",
+      "file": "src/backends/zama-artifacts.ts",
+      "desc": "handle version 0 -> 1",
+      "status": "killed",
+      "ms": 1727,
+      "killedBy": [
+        "src/qual.ct1.test.ts",
+        "src/security.mutants.test.ts",
+        "src/backends/zama-artifacts.test.ts",
+        "src/backends/zama-evidence.test.ts"
+      ]
+    },
+    {
+      "id": "A10-handle-input-kind",
+      "file": "src/backends/zama-artifacts.ts",
+      "desc": "assertSdkHandle: kind 'input' accepts a computed handle",
+      "status": "killed",
+      "ms": 1709,
+      "killedBy": [
+        "src/qual.ct1.test.ts",
+        "src/security.mutants.test.ts",
+        "src/backends/zama-artifacts.test.ts",
+        "src/backends/zama-evidence.test.ts"
+      ]
+    },
+    {
+      "id": "A11-handle-computed-kind",
+      "file": "src/backends/zama-artifacts.ts",
+      "desc": "assertSdkHandle: kind 'computed' accepts any index",
+      "status": "killed",
+      "ms": 1737,
+      "killedBy": [
+        "src/qual.ct1.test.ts",
+        "src/backends/zama-artifacts.test.ts",
+        "src/backends/zama-evidence.test.ts"
+      ]
+    },
+    {
+      "id": "A12-computed-index-const",
+      "file": "src/backends/zama-artifacts.ts",
+      "desc": "computed index 0xff -> 0xfe",
+      "status": "killed",
+      "ms": 1703,
+      "killedBy": [
+        "src/qual.ct1.test.ts",
+        "src/security.mutants.test.ts",
+        "src/backends/zama-artifacts.test.ts",
+        "src/backends/zama-evidence.test.ts"
+      ]
+    },
+    {
+      "id": "A13-handle-input-kind-flip",
+      "file": "src/backends/zama-artifacts.ts",
+      "desc": "assertSdkHandle: kind 'input' index compare flipped",
+      "status": "killed",
+      "ms": 1832,
+      "killedBy": [
+        "src/qual.ct1.test.ts",
+        "src/security.mutants.test.ts",
+        "src/backends/zama-artifacts.test.ts",
+        "src/backends/zama-evidence.test.ts"
+      ]
+    },
+    {
+      "id": "A14-handle-code-ignored",
+      "file": "src/backends/zama-artifacts.ts",
+      "desc": "assertSdkHandle: caller error code ignored (caller input reported as an SDK fault)",
+      "status": "killed",
+      "ms": 2122,
+      "killedBy": [
+        "src/qual.ct1.test.ts",
+        "src/security.mutants.test.ts",
+        "src/backends/zama-evidence.test.ts"
+      ]
+    },
+    {
+      "id": "A15-handle-byte-parse",
+      "file": "src/backends/zama-artifacts.ts",
+      "desc": "assertSdkHandle: field bytes read as one nibble",
+      "status": "killed",
+      "ms": 1776,
+      "killedBy": [
+        "src/qual.ct1.test.ts",
+        "src/security.mutants.test.ts",
+        "src/backends/zama-artifacts.test.ts",
+        "src/backends/zama-evidence.test.ts"
+      ]
+    },
+    {
+      "id": "A16-uint64-negative",
+      "file": "src/backends/zama-artifacts.ts",
+      "desc": "assertUint64: negative values accepted",
+      "status": "killed",
+      "ms": 1759,
+      "killedBy": [
+        "src/qual.ct1.test.ts",
+        "src/backends/zama-evidence.test.ts"
+      ]
+    },
+    {
+      "id": "A17-uint64-max",
+      "file": "src/backends/zama-artifacts.ts",
+      "desc": "assertUint64: 2^64 accepted",
+      "status": "killed",
+      "ms": 1800,
+      "killedBy": [
+        "src/qual.ct1.test.ts",
+        "src/backends/zama-evidence.test.ts"
+      ]
+    },
+    {
+      "id": "A18-uint64-type",
+      "file": "src/backends/zama-artifacts.ts",
+      "desc": "assertUint64: non-bigint values accepted",
+      "status": "killed",
+      "ms": 1696,
+      "killedBy": [
+        "src/qual.ct1.test.ts",
+        "src/backends/zama-evidence.test.ts"
+      ]
+    },
+    {
+      "id": "A19-input-signers-const",
+      "file": "src/backends/zama-artifacts.ts",
+      "desc": "input-proof signer cap 32 -> 33",
+      "status": "killed",
+      "ms": 1857,
+      "killedBy": [
+        "src/security.mutants.test.ts",
+        "src/backends/zama-evidence.test.ts"
+      ]
+    },
+    {
+      "id": "A20-dec-signers-const",
+      "file": "src/backends/zama-artifacts.ts",
+      "desc": "KMS signer cap 32 -> 33",
+      "status": "killed",
+      "ms": 1739,
+      "killedBy": [
+        "src/security.mutants.test.ts",
+        "src/backends/zama-evidence.test.ts"
+      ]
+    },
+    {
+      "id": "A21-n-const",
+      "file": "src/backends/zama-artifacts.ts",
+      "desc": "secp256k1 order n + 1",
+      "status": "killed",
+      "ms": 1710,
+      "killedBy": [
+        "src/qual.ct1.test.ts",
+        "src/backends/zama-evidence.test.ts"
+      ]
+    },
+    {
+      "id": "A22-halfn-const",
+      "file": "src/backends/zama-artifacts.ts",
+      "desc": "low-s bound widened to n",
+      "status": "killed",
+      "ms": 1734,
+      "killedBy": [
+        "src/qual.ct1.test.ts",
+        "src/backends/zama-evidence.test.ts"
+      ]
+    },
+    {
+      "id": "A23-input-extradata-const",
+      "file": "src/backends/zama-artifacts.ts",
+      "desc": "input-proof extraData 0x00 -> 0x01",
+      "status": "killed",
+      "ms": 1840,
+      "killedBy": [
+        "src/qual.ct1.test.ts",
+        "src/security.mutants.test.ts",
+        "src/backends/zama-evidence.test.ts"
+      ]
+    },
+    {
+      "id": "A24-kms-v1-const",
+      "file": "src/backends/zama-artifacts.ts",
+      "desc": "KMS extraData version 1 -> 2",
+      "status": "killed",
+      "ms": 1825,
+      "killedBy": [
+        "src/qual.ct1.test.ts",
+        "src/security.mutants.test.ts",
+        "src/backends/zama-evidence.test.ts"
+      ]
+    },
+    {
+      "id": "A25-kms-v1-bytes-const",
+      "file": "src/backends/zama-artifacts.ts",
+      "desc": "KMS v1 extraData length 33 -> 32",
+      "status": "killed",
+      "ms": 1858,
+      "killedBy": [
+        "src/qual.ct1.test.ts",
+        "src/security.mutants.test.ts",
+        "src/backends/zama-evidence.test.ts"
+      ]
+    },
+    {
+      "id": "A26-bytes-cap-drop",
+      "file": "src/backends/zama-artifacts.ts",
+      "desc": "responseBytes: size cap dropped",
+      "status": "killed",
+      "ms": 1787,
+      "killedBy": [
+        "src/security.mutants.test.ts"
+      ]
+    },
+    {
+      "id": "A27-bytes-cap-plus",
+      "file": "src/backends/zama-artifacts.ts",
+      "desc": "responseBytes: size cap one byte larger",
+      "status": "killed",
+      "ms": 1856,
+      "killedBy": [
+        "src/security.mutants.test.ts"
+      ]
+    },
+    {
+      "id": "A28-bytes-empty",
+      "file": "src/backends/zama-artifacts.ts",
+      "desc": "responseBytes: empty hex accepted",
+      "status": "killed",
+      "ms": 1883,
+      "killedBy": [
+        "src/security.mutants.test.ts"
+      ]
+    },
+    {
+      "id": "A29-bytes-anchor",
+      "file": "src/backends/zama-artifacts.ts",
+      "desc": "responseBytes: end anchor dropped",
+      "status": "killed",
+      "ms": 1950,
+      "killedBy": [
+        "src/backends/zama-evidence.test.ts"
+      ]
+    },
+    {
+      "id": "A30-bytes-typeof",
+      "file": "src/backends/zama-artifacts.ts",
+      "desc": "responseBytes: string type check dropped",
+      "status": "killed",
+      "ms": 1806,
+      "killedBy": [
+        "src/qual.ct1.test.ts",
+        "src/backends/zama-evidence.test.ts"
+      ]
+    },
+    {
+      "id": "A31-bytes-decode",
+      "file": "src/backends/zama-artifacts.ts",
+      "desc": "responseBytes: each byte decoded from one nibble",
+      "status": "killed",
+      "ms": 1710,
+      "killedBy": [
+        "src/qual.ct1.test.ts",
+        "src/security.mutants.test.ts",
+        "src/backends/zama-evidence.test.ts"
+      ]
+    },
+    {
+      "id": "A32-uint-shift",
+      "file": "src/backends/zama-artifacts.ts",
+      "desc": "uint(): bytes overlap (shift 4)",
+      "status": "killed",
+      "ms": 1783,
+      "killedBy": [
+        "src/qual.ct1.test.ts",
+        "src/backends/zama-evidence.test.ts"
+      ]
+    },
+    {
+      "id": "A33-sig-v-drop",
+      "file": "src/backends/zama-artifacts.ts",
+      "desc": "signatures: v unchecked",
+      "status": "killed",
+      "ms": 1726,
+      "killedBy": [
+        "src/qual.ct1.test.ts",
+        "src/backends/zama-evidence.test.ts"
+      ]
+    },
+    {
+      "id": "A34-sig-v-27",
+      "file": "src/backends/zama-artifacts.ts",
+      "desc": "signatures: v = 28 refused",
+      "status": "killed",
+      "ms": 1802,
+      "killedBy": [
+        "src/qual.ct1.test.ts",
+        "src/security.mutants.test.ts",
+        "src/backends/zama-evidence.test.ts"
+      ]
+    },
+    {
+      "id": "A35-sig-v-28",
+      "file": "src/backends/zama-artifacts.ts",
+      "desc": "signatures: v = 27 refused",
+      "status": "killed",
+      "ms": 1706,
+      "killedBy": [
+        "src/qual.ct1.test.ts",
+        "src/security.mutants.test.ts",
+        "src/backends/zama-evidence.test.ts"
+      ]
+    },
+    {
+      "id": "A36-sig-r-zero",
+      "file": "src/backends/zama-artifacts.ts",
+      "desc": "signatures: r = 0 accepted",
+      "status": "killed",
+      "ms": 1841,
+      "killedBy": [
+        "src/qual.ct1.test.ts",
+        "src/backends/zama-evidence.test.ts"
+      ]
+    },
+    {
+      "id": "A37-sig-r-n",
+      "file": "src/backends/zama-artifacts.ts",
+      "desc": "signatures: r = n accepted",
+      "status": "killed",
+      "ms": 1810,
+      "killedBy": [
+        "src/qual.ct1.test.ts",
+        "src/backends/zama-evidence.test.ts"
+      ]
+    },
+    {
+      "id": "A38-sig-r-drop",
+      "file": "src/backends/zama-artifacts.ts",
+      "desc": "signatures: r unchecked",
+      "status": "killed",
+      "ms": 1704,
+      "killedBy": [
+        "src/qual.ct1.test.ts",
+        "src/backends/zama-evidence.test.ts"
+      ]
+    },
+    {
+      "id": "A39-sig-s-zero",
+      "file": "src/backends/zama-artifacts.ts",
+      "desc": "signatures: s = 0 accepted",
+      "status": "killed",
+      "ms": 1751,
+      "killedBy": [
+        "src/qual.ct1.test.ts",
+        "src/backends/zama-evidence.test.ts"
+      ]
+    },
+    {
+      "id": "A40-sig-s-half-ge",
+      "file": "src/backends/zama-artifacts.ts",
+      "desc": "signatures: s = n/2 refused",
+      "status": "killed",
+      "ms": 1756,
+      "killedBy": [
+        "src/qual.ct1.test.ts",
+        "src/backends/zama-evidence.test.ts"
+      ]
+    },
+    {
+      "id": "A41-sig-s-high",
+      "file": "src/backends/zama-artifacts.ts",
+      "desc": "signatures: high-s accepted",
+      "status": "killed",
+      "ms": 1815,
+      "killedBy": [
+        "src/qual.ct1.test.ts",
+        "src/backends/zama-evidence.test.ts"
+      ]
+    },
+    {
+      "id": "A42-sig-dup-drop",
+      "file": "src/backends/zama-artifacts.ts",
+      "desc": "signatures: duplicates accepted",
+      "status": "killed",
+      "ms": 1714,
+      "killedBy": [
+        "src/qual.ct1.test.ts",
+        "src/security.mutants.test.ts",
+        "src/backends/zama-evidence.test.ts"
+      ]
+    },
+    {
+      "id": "A43-sig-dup-add",
+      "file": "src/backends/zama-artifacts.ts",
+      "desc": "signatures: duplicate set never filled",
+      "status": "killed",
+      "ms": 1837,
+      "killedBy": [
+        "src/qual.ct1.test.ts",
+        "src/security.mutants.test.ts",
+        "src/backends/zama-evidence.test.ts"
+      ]
+    },
+    {
+      "id": "A44-sig-dup-key-r",
+      "file": "src/backends/zama-artifacts.ts",
+      "desc": "signatures: two signatures sharing r treated as duplicates",
+      "status": "killed",
+      "ms": 1740,
+      "killedBy": [
+        "src/security.mutants.test.ts"
+      ]
+    },
+    {
+      "id": "A45-sig-first-only",
+      "file": "src/backends/zama-artifacts.ts",
+      "desc": "signatures: only the first signature checked",
+      "status": "killed",
+      "ms": 1717,
+      "killedBy": [
+        "src/qual.ct1.test.ts",
+        "src/security.mutants.test.ts",
+        "src/backends/zama-evidence.test.ts"
+      ]
+    },
+    {
+      "id": "A46-sig-last-skipped",
+      "file": "src/backends/zama-artifacts.ts",
+      "desc": "signatures: the last signature unchecked",
+      "status": "killed",
+      "ms": 1775,
+      "killedBy": [
+        "src/qual.ct1.test.ts",
+        "src/security.mutants.test.ts",
+        "src/backends/zama-evidence.test.ts"
+      ]
+    },
+    {
+      "id": "A47-sig-r-s-swap",
+      "file": "src/backends/zama-artifacts.ts",
+      "desc": "signatures: r read from the s field",
+      "status": "killed",
+      "ms": 1736,
+      "killedBy": [
+        "src/qual.ct1.test.ts",
+        "src/backends/zama-evidence.test.ts"
+      ]
+    },
+    {
+      "id": "A48-input-nonobject",
+      "file": "src/backends/zama-artifacts.ts",
+      "desc": "input evidence: missing or non-object result not refused (raw TypeError)",
+      "status": "killed",
+      "ms": 1841,
+      "killedBy": [
+        "src/qual.ct1.test.ts",
+        "src/backends/zama-evidence.test.ts"
+      ]
+    },
+    {
+      "id": "A49-input-kind-any",
+      "file": "src/backends/zama-artifacts.ts",
+      "desc": "input evidence: handle checked as kind 'any'",
+      "status": "killed",
+      "ms": 1753,
+      "killedBy": [
+        "src/security.mutants.test.ts"
+      ]
+    },
+    {
+      "id": "A50-input-index-drop",
+      "file": "src/backends/zama-artifacts.ts",
+      "desc": "input evidence: input index 0 unchecked",
+      "status": "killed",
+      "ms": 1971,
+      "killedBy": [
+        "src/qual.ct1.test.ts",
+        "src/backends/zama-evidence.test.ts"
+      ]
+    },
+    {
+      "id": "A51-input-index-offset",
+      "file": "src/backends/zama-artifacts.ts",
+      "desc": "input evidence: index read from byte 20",
+      "status": "killed",
+      "ms": 1679,
+      "killedBy": [
+        "src/qual.ct1.test.ts",
+        "src/security.mutants.test.ts",
+        "src/backends/zama-evidence.test.ts"
+      ]
+    },
+    {
+      "id": "A52-input-cap-minus",
+      "file": "src/backends/zama-artifacts.ts",
+      "desc": "input evidence: byte cap one short (a 32-signer proof refused)",
+      "status": "killed",
+      "ms": 1786,
+      "killedBy": [
+        "src/security.mutants.test.ts",
+        "src/backends/zama-evidence.test.ts"
+      ]
+    },
+    {
+      "id": "A53-input-cap-plus",
+      "file": "src/backends/zama-artifacts.ts",
+      "desc": "input evidence: byte cap one byte larger",
+      "status": "killed",
+      "ms": 1772,
+      "killedBy": [
+        "src/security.mutants.test.ts"
+      ]
+    },
+    {
+      "id": "A54-input-numhandles",
+      "file": "src/backends/zama-artifacts.ts",
+      "desc": "input proof: several handles accepted",
+      "status": "killed",
+      "ms": 1633,
+      "killedBy": [
+        "src/qual.ct1.test.ts",
+        "src/backends/zama-evidence.test.ts"
+      ]
+    },
+    {
+      "id": "A55-input-numhandles-drop",
+      "file": "src/backends/zama-artifacts.ts",
+      "desc": "input proof: handle count unchecked",
+      "status": "killed",
+      "ms": 1511,
+      "killedBy": [
+        "src/qual.ct1.test.ts",
+        "src/backends/zama-evidence.test.ts"
+      ]
+    },
+    {
+      "id": "A56-input-signers-lo",
+      "file": "src/backends/zama-artifacts.ts",
+      "desc": "input proof: zero signers accepted",
+      "status": "killed",
+      "ms": 1841,
+      "killedBy": [
+        "src/qual.ct1.test.ts"
+      ]
+    },
+    {
+      "id": "A57-input-signers-hi",
+      "file": "src/backends/zama-artifacts.ts",
+      "desc": "input proof: 32 signers refused",
+      "status": "killed",
+      "ms": 1750,
+      "killedBy": [
+        "src/security.mutants.test.ts",
+        "src/backends/zama-evidence.test.ts"
+      ]
+    },
+    {
+      "id": "A58-input-length-drop",
+      "file": "src/backends/zama-artifacts.ts",
+      "desc": "input proof: length rule dropped",
+      "status": "killed",
+      "ms": 1513,
+      "killedBy": [
+        "src/qual.ct1.test.ts",
+        "src/backends/zama-evidence.test.ts"
+      ]
+    },
+    {
+      "id": "A59-input-length-trailing",
+      "file": "src/backends/zama-artifacts.ts",
+      "desc": "input proof: trailing bytes accepted",
+      "status": "killed",
+      "ms": 1541,
+      "killedBy": [
+        "src/qual.ct1.test.ts",
+        "src/backends/zama-evidence.test.ts"
+      ]
+    },
+    {
+      "id": "A60-input-extradata-drop",
+      "file": "src/backends/zama-artifacts.ts",
+      "desc": "input proof: extraData unchecked (cleartext-runtime proofs reach calldata)",
+      "status": "killed",
+      "ms": 1745,
+      "killedBy": [
+        "src/qual.ct1.test.ts",
+        "src/backends/zama-evidence.test.ts"
+      ]
+    },
+    {
+      "id": "A61-input-embedded-partial",
+      "file": "src/backends/zama-artifacts.ts",
+      "desc": "input proof: last byte of the embedded handle not compared",
+      "status": "killed",
+      "ms": 1787,
+      "killedBy": [
+        "src/qual.ct1.test.ts",
+        "src/backends/zama-evidence.test.ts"
+      ]
+    },
+    {
+      "id": "A62-input-embedded-none",
+      "file": "src/backends/zama-artifacts.ts",
+      "desc": "input proof: embedded handle not compared",
+      "status": "killed",
+      "ms": 1752,
+      "killedBy": [
+        "src/qual.ct1.test.ts",
+        "src/backends/zama-evidence.test.ts"
+      ]
+    },
+    {
+      "id": "A63-input-sigs-drop",
+      "file": "src/backends/zama-artifacts.ts",
+      "desc": "input proof: signature rules dropped",
+      "status": "killed",
+      "ms": 1891,
+      "killedBy": [
+        "src/qual.ct1.test.ts",
+        "src/security.mutants.test.ts",
+        "src/backends/zama-evidence.test.ts"
+      ]
+    },
+    {
+      "id": "A64-dec-cap-v0",
+      "file": "src/backends/zama-artifacts.ts",
+      "desc": "KMS proof: byte cap leaves no room for v1 extraData (32-signer v1 refused)",
+      "status": "killed",
+      "ms": 1879,
+      "killedBy": [
+        "src/security.mutants.test.ts"
+      ]
+    },
+    {
+      "id": "A65-dec-signers-lo",
+      "file": "src/backends/zama-artifacts.ts",
+      "desc": "KMS proof: zero signers accepted",
+      "status": "killed",
+      "ms": 1842,
+      "killedBy": [
+        "src/backends/zama-evidence.test.ts"
+      ]
+    },
+    {
+      "id": "A66-dec-signers-hi",
+      "file": "src/backends/zama-artifacts.ts",
+      "desc": "KMS proof: 32 signers refused",
+      "status": "killed",
+      "ms": 1730,
+      "killedBy": [
+        "src/security.mutants.test.ts",
+        "src/backends/zama-evidence.test.ts"
+      ]
+    },
+    {
+      "id": "A67-dec-truncation-drop",
+      "file": "src/backends/zama-artifacts.ts",
+      "desc": "KMS proof: truncation check dropped",
+      "status": "killed",
+      "ms": 1812,
+      "killedBy": [
+        "src/security.mutants.test.ts"
+      ]
+    },
+    {
+      "id": "A68-dec-truncation-le",
+      "file": "src/backends/zama-artifacts.ts",
+      "desc": "KMS proof: v0 (empty extraData) refused",
+      "status": "killed",
+      "ms": 1832,
+      "killedBy": [
+        "src/qual.ct1.test.ts",
+        "src/security.mutants.test.ts",
+        "src/backends/zama-evidence.test.ts"
+      ]
+    },
+    {
+      "id": "A69-dec-v0-off",
+      "file": "src/backends/zama-artifacts.ts",
+      "desc": "KMS proof: v0 refused",
+      "status": "killed",
+      "ms": 1851,
+      "killedBy": [
+        "src/qual.ct1.test.ts",
+        "src/security.mutants.test.ts",
+        "src/backends/zama-evidence.test.ts"
+      ]
+    },
+    {
+      "id": "A70-dec-v1-length",
+      "file": "src/backends/zama-artifacts.ts",
+      "desc": "KMS proof: v1 extraData of any length accepted",
+      "status": "killed",
+      "ms": 1800,
+      "killedBy": [
+        "src/qual.ct1.test.ts",
+        "src/backends/zama-evidence.test.ts"
+      ]
+    },
+    {
+      "id": "A71-dec-v1-version",
+      "file": "src/backends/zama-artifacts.ts",
+      "desc": "KMS proof: extraData version byte unchecked (v2 accepted)",
+      "status": "killed",
+      "ms": 1772,
+      "killedBy": [
+        "src/qual.ct1.test.ts",
+        "src/backends/zama-evidence.test.ts"
+      ]
+    },
+    {
+      "id": "A72-dec-v1-context",
+      "file": "src/backends/zama-artifacts.ts",
+      "desc": "KMS proof: zero context id accepted",
+      "status": "killed",
+      "ms": 1729,
+      "killedBy": [
+        "src/qual.ct1.test.ts",
+        "src/backends/zama-evidence.test.ts"
+      ]
+    },
+    {
+      "id": "A73-dec-extra-drop",
+      "file": "src/backends/zama-artifacts.ts",
+      "desc": "KMS proof: extraData unchecked",
+      "status": "killed",
+      "ms": 1735,
+      "killedBy": [
+        "src/qual.ct1.test.ts",
+        "src/backends/zama-evidence.test.ts"
+      ]
+    },
+    {
+      "id": "A74-dec-sigs-drop",
+      "file": "src/backends/zama-artifacts.ts",
+      "desc": "KMS proof: signature rules dropped",
+      "status": "killed",
+      "ms": 1719,
+      "killedBy": [
+        "src/qual.ct1.test.ts",
+        "src/security.mutants.test.ts",
+        "src/backends/zama-evidence.test.ts"
+      ]
+    },
+    {
+      "id": "A75-dec-sigs-offset",
+      "file": "src/backends/zama-artifacts.ts",
+      "desc": "KMS proof: signatures read one byte early",
+      "status": "killed",
+      "ms": 1792,
+      "killedBy": [
+        "src/qual.ct1.test.ts",
+        "src/security.mutants.test.ts",
+        "src/backends/zama-evidence.test.ts"
+      ]
+    },
+    {
+      "id": "ZW01-encrypt-evidence",
+      "file": "src/backends/zama.ts",
+      "desc": "encryptAmount: SDK evidence returned unchecked (cleartext-runtime proof reaches calldata)",
+      "status": "killed",
+      "ms": 2037,
+      "killedBy": [
+        "src/qual.ct1.test.ts",
+        "src/backends/zama-evidence.test.ts"
+      ]
+    },
+    {
+      "id": "ZW02-encrypt-evidence-chain",
+      "file": "src/backends/zama.ts",
+      "desc": "encryptAmount: evidence checked against the local chain, not the session chain",
+      "status": "killed",
+      "ms": 2024,
+      "killedBy": [
+        "src/qual.ct1.test.ts",
+        "src/zama.manifest.test.ts",
+        "src/zama.test.ts",
+        "src/backends/zama-evidence.test.ts"
+      ]
+    },
+    {
+      "id": "ZW03-decrypt-handle",
+      "file": "src/backends/zama.ts",
+      "desc": "userDecrypt: handle unchecked before the key is unsealed",
+      "status": "killed",
+      "ms": 1957,
+      "killedBy": [
+        "src/backends/zama-evidence.test.ts"
+      ]
+    },
+    {
+      "id": "ZW04-decrypt-handle-code",
+      "file": "src/backends/zama.ts",
+      "desc": "userDecrypt: a bad caller handle reported as an SDK fault",
+      "status": "killed",
+      "ms": 1846,
+      "killedBy": [
+        "src/backends/zama-evidence.test.ts"
+      ]
+    },
+    {
+      "id": "ZW05-decrypt-range",
+      "file": "src/backends/zama.ts",
+      "desc": "userDecrypt: decrypted value range unchecked",
+      "status": "killed",
+      "ms": 2053,
+      "killedBy": [
+        "src/backends/zama-evidence.test.ts"
+      ]
+    },
+    {
+      "id": "ZW06-decrypt-zero-shortcut",
+      "file": "src/backends/zama.ts",
+      "desc": "userDecrypt: the zero handle is sent to the relayer instead of read as 0",
+      "status": "killed",
+      "ms": 2016,
+      "killedBy": [
+        "src/zama.test.ts",
+        "src/backends/zama-evidence.test.ts"
+      ]
+    },
+    {
+      "id": "ZW07-decrypt-purpose",
+      "file": "src/backends/zama.ts",
+      "desc": "userDecrypt: session opened as an encrypting session (receives the FHE key)",
+      "status": "killed",
+      "ms": 1947,
+      "killedBy": [
+        "src/zama.test.ts"
+      ]
+    },
+    {
+      "id": "ZW08-unwrap-computed",
+      "file": "src/backends/zama.ts",
+      "desc": "finalizeUnwrap: request id not required to be a computed handle of this chain",
+      "status": "killed",
+      "ms": 1991,
+      "killedBy": [
+        "src/backends/zama-evidence.test.ts"
+      ]
+    },
+    {
+      "id": "ZW09-unwrap-kind-any",
+      "file": "src/backends/zama.ts",
+      "desc": "finalizeUnwrap: request id checked as kind 'any' (input handles accepted)",
+      "status": "killed",
+      "ms": 1866,
+      "killedBy": [
+        "src/backends/zama-evidence.test.ts"
+      ]
+    },
+    {
+      "id": "ZW10-unwrap-proof",
+      "file": "src/backends/zama.ts",
+      "desc": "finalizeUnwrap: KMS proof structure unchecked",
+      "status": "killed",
+      "ms": 1791,
+      "killedBy": [
+        "src/qual.ct1.test.ts",
+        "src/backends/zama-evidence.test.ts"
+      ]
+    },
+    {
+      "id": "ZW11-unwrap-range",
+      "file": "src/backends/zama.ts",
+      "desc": "finalizeUnwrap: cleartext range unchecked by the backend",
+      "status": "killed",
+      "ms": 1908,
+      "killedBy": [
+        "src/qual.ct1.test.ts",
+        "src/backends/zama-evidence.test.ts"
+      ]
+    },
+    {
+      "id": "ZW12-unwrap-nonobject",
+      "file": "src/backends/zama.ts",
+      "desc": "finalizeUnwrap: missing result not refused (raw TypeError)",
+      "status": "killed",
+      "ms": 1908,
+      "killedBy": [
+        "src/backends/zama-evidence.test.ts"
+      ]
+    },
+    {
+      "id": "ZW13-unwrap-purpose",
+      "file": "src/backends/zama.ts",
+      "desc": "finalizeUnwrap: session opened as an encrypting session (receives the FHE key)",
+      "status": "killed",
+      "ms": 1785,
+      "killedBy": [
+        "src/zama.test.ts"
+      ]
+    },
+    {
+      "id": "ZW14-session-close",
+      "file": "src/backends/zama.ts",
+      "desc": "withSession: session never closed",
+      "status": "killed",
+      "ms": 1887,
+      "killedBy": [
+        "src/qual.ct1.test.ts",
+        "src/zama.test.ts",
+        "src/backends/zama-evidence.test.ts"
+      ]
+    },
+    {
+      "id": "ZW15-unwrap-check-order",
+      "file": "src/backends/zama.ts",
+      "desc": "finalizeUnwrap: computed-handle check removed before the session (only the port hook remains)",
+      "status": "killed",
+      "ms": 1832,
+      "killedBy": [
+        "src/backends/zama-evidence.test.ts"
+      ]
+    },
+    {
+      "id": "SN01-preset-call",
+      "file": "src/backends/zama-sdk.ts",
+      "desc": "drop the preset-vs-manifest check",
+      "status": "killed",
+      "ms": 1546,
+      "killedBy": [
+        "src/qual.sdk-pins.test.ts",
+        "src/security.mutants.test.ts",
+        "src/backends/zama-sdk.pins.test.ts"
+      ]
+    },
+    {
+      "id": "SN02-preset-gateway-chain",
+      "file": "src/backends/zama-sdk.ts",
+      "desc": "preset gatewayChainId unchecked",
+      "status": "killed",
+      "ms": 1614,
+      "killedBy": [
+        "src/qual.sdk-pins.test.ts",
+        "src/backends/zama-sdk.pins.test.ts"
+      ]
+    },
+    {
+      "id": "SN03-preset-acl",
+      "file": "src/backends/zama-sdk.ts",
+      "desc": "preset ACL unchecked",
+      "status": "killed",
+      "ms": 1622,
+      "killedBy": [
+        "src/qual.sdk-pins.test.ts",
+        "src/backends/zama-sdk.pins.test.ts"
+      ]
+    },
+    {
+      "id": "SN04-preset-kms",
+      "file": "src/backends/zama-sdk.ts",
+      "desc": "preset KMS verifier unchecked",
+      "status": "killed",
+      "ms": 1679,
+      "killedBy": [
+        "src/qual.sdk-pins.test.ts",
+        "src/backends/zama-sdk.pins.test.ts"
+      ]
+    },
+    {
+      "id": "SN05-preset-input-verifier",
+      "file": "src/backends/zama-sdk.ts",
+      "desc": "preset input verifier unchecked",
+      "status": "killed",
+      "ms": 1653,
+      "killedBy": [
+        "src/qual.sdk-pins.test.ts",
+        "src/backends/zama-sdk.pins.test.ts"
+      ]
+    },
+    {
+      "id": "SN06-preset-registry",
+      "file": "src/backends/zama-sdk.ts",
+      "desc": "preset wrappers registry unchecked",
+      "status": "killed",
+      "ms": 1530,
+      "killedBy": [
+        "src/qual.sdk-pins.test.ts",
+        "src/security.mutants.test.ts",
+        "src/backends/zama-sdk.pins.test.ts"
+      ]
+    },
+    {
+      "id": "SN07-preset-gw-decryption",
+      "file": "src/backends/zama-sdk.ts",
+      "desc": "preset gateway decryption verifying contract unchecked",
+      "status": "killed",
+      "ms": 1606,
+      "killedBy": [
+        "src/qual.sdk-pins.test.ts",
+        "src/backends/zama-sdk.pins.test.ts"
+      ]
+    },
+    {
+      "id": "SN08-preset-gw-input",
+      "file": "src/backends/zama-sdk.ts",
+      "desc": "preset gateway input-verification verifying contract unchecked",
+      "status": "killed",
+      "ms": 1519,
+      "killedBy": [
+        "src/qual.sdk-pins.test.ts",
+        "src/backends/zama-sdk.pins.test.ts"
+      ]
+    },
+    {
+      "id": "SN09-preset-gw-swap",
+      "file": "src/backends/zama-sdk.ts",
+      "desc": "preset decryption verifying contract compared against the input-verification pin",
+      "status": "killed",
+      "ms": 1536,
+      "killedBy": [
+        "src/qual.sdk-pins.test.ts",
+        "src/security.mutants.test.ts",
+        "src/zama.manifest.test.ts",
+        "src/backends/zama-sdk.pins.test.ts",
+        "src/backends/zama-sdk.security-acceptance.test.ts"
+      ]
+    },
+    {
+      "id": "SN10-preset-executor",
+      "file": "src/backends/zama-sdk.ts",
+      "desc": "preset executor (local chain) unchecked",
+      "status": "killed",
+      "ms": 1653,
+      "killedBy": [
+        "src/qual.sdk-pins.test.ts",
+        "src/backends/zama-sdk.pins.test.ts"
+      ]
+    },
+    {
+      "id": "SN11-preset-executor-always",
+      "file": "src/backends/zama-sdk.ts",
+      "desc": "preset executor required on every chain",
+      "status": "killed",
+      "ms": 1585,
+      "killedBy": [
+        "src/qual.sdk-pins.test.ts",
+        "src/zama.manifest.test.ts",
+        "src/backends/zama-sdk.pins.test.ts",
+        "src/backends/zama-sdk.security-acceptance.test.ts"
+      ]
+    },
+    {
+      "id": "SN12-preset-nonobject",
+      "file": "src/backends/zama-sdk.ts",
+      "desc": "preset: a missing preset is not refused as a mismatch (raw TypeError)",
+      "status": "killed",
+      "ms": 1598,
+      "killedBy": [
+        "src/qual.sdk-pins.test.ts"
+      ]
+    },
+    {
+      "id": "SN13-addr-null",
+      "file": "src/backends/zama-sdk.ts",
+      "desc": "address normal form: null is not read as absent",
+      "status": "killed",
+      "ms": 1648,
+      "killedBy": [
+        "src/qual.sdk-pins.test.ts",
+        "src/security.mutants.test.ts",
+        "src/backends/zama-sdk.pins.test.ts"
+      ]
+    },
+    {
+      "id": "SN14-key-meta-chain",
+      "file": "src/backends/zama-sdk.ts",
+      "desc": "verified key may name another chain",
+      "status": "killed",
+      "ms": 1570,
+      "killedBy": [
+        "src/qual.sdk-pins.test.ts",
+        "src/backends/zama-sdk.pins.test.ts"
+      ]
+    },
+    {
+      "id": "SN15-key-meta-relayer",
+      "file": "src/backends/zama-sdk.ts",
+      "desc": "verified key may name another relayer",
+      "status": "killed",
+      "ms": 1577,
+      "killedBy": [
+        "src/qual.sdk-pins.test.ts",
+        "src/backends/zama-sdk.pins.test.ts"
+      ]
+    },
+    {
+      "id": "SN16-key-meta-throw",
+      "file": "src/backends/zama-sdk.ts",
+      "desc": "verified key metadata never refused",
+      "status": "killed",
+      "ms": 1635,
+      "killedBy": [
+        "src/qual.sdk-pins.test.ts",
+        "src/backends/zama-sdk.pins.test.ts"
+      ]
+    },
+    {
+      "id": "SN17-unpinned",
+      "file": "src/backends/zama-sdk.ts",
+      "desc": "encrypt without a verified key allowed off the local chain",
+      "status": "killed",
+      "ms": 1595,
+      "killedBy": [
+        "src/qual.sdk-pins.test.ts",
+        "src/backends/zama-sdk.pins.test.ts"
+      ]
+    },
+    {
+      "id": "SN18-readback-skipped",
+      "file": "src/backends/zama-sdk.ts",
+      "desc": "encrypt: the key in use is never read back",
+      "status": "killed",
+      "ms": 1573,
+      "killedBy": [
+        "src/qual.sdk-pins.test.ts",
+        "src/backends/zama-sdk.pins.test.ts"
+      ]
+    },
+    {
+      "id": "SN19-readback-pk",
+      "file": "src/backends/zama-sdk.ts",
+      "desc": "read-back: public key not compared",
+      "status": "killed",
+      "ms": 1690,
+      "killedBy": [
+        "src/qual.sdk-pins.test.ts",
+        "src/backends/zama-sdk.pins.test.ts"
+      ]
+    },
+    {
+      "id": "SN20-readback-crs",
+      "file": "src/backends/zama-sdk.ts",
+      "desc": "read-back: CRS not compared",
+      "status": "killed",
+      "ms": 1747,
+      "killedBy": [
+        "src/qual.sdk-pins.test.ts",
+        "src/backends/zama-sdk.pins.test.ts"
+      ]
+    },
+    {
+      "id": "SN21-readback-pk-vs-crs",
+      "file": "src/backends/zama-sdk.ts",
+      "desc": "read-back: public key compared against the CRS pin",
+      "status": "killed",
+      "ms": 1715,
+      "killedBy": [
+        "src/qual.sdk-pins.test.ts",
+        "src/zama.manifest.test.ts",
+        "src/backends/zama-sdk.pins.test.ts"
+      ]
+    },
+    {
+      "id": "SN22-readback-crs-vs-pk",
+      "file": "src/backends/zama-sdk.ts",
+      "desc": "read-back: CRS compared against the public-key pin",
+      "status": "killed",
+      "ms": 1571,
+      "killedBy": [
+        "src/qual.sdk-pins.test.ts",
+        "src/zama.manifest.test.ts",
+        "src/backends/zama-sdk.pins.test.ts"
+      ]
+    },
+    {
+      "id": "SN23-samebytes-length",
+      "file": "src/backends/zama-sdk.ts",
+      "desc": "sameBytes: length not compared (a truncated key matches its prefix)",
+      "status": "killed",
+      "ms": 1453,
+      "killedBy": [
+        "src/qual.sdk-pins.test.ts"
+      ]
+    },
+    {
+      "id": "SN24-samebytes-loop",
+      "file": "src/backends/zama-sdk.ts",
+      "desc": "sameBytes: only lengths compared",
+      "status": "killed",
+      "ms": 1550,
+      "killedBy": [
+        "src/qual.sdk-pins.test.ts",
+        "src/backends/zama-sdk.pins.test.ts"
+      ]
+    },
+    {
+      "id": "SN25-readback-sticky",
+      "file": "src/backends/zama-sdk.ts",
+      "desc": "read-back: a failed check is remembered for the session",
+      "status": "killed",
+      "ms": 1483,
+      "killedBy": [
+        "src/qual.sdk-pins.test.ts",
+        "src/backends/zama-sdk.pins.test.ts"
+      ]
+    },
+    {
+      "id": "SN26-readback-every-time",
+      "file": "src/backends/zama-sdk.ts",
+      "desc": "read-back repeated before every encrypt",
+      "status": "killed",
+      "ms": 1475,
+      "killedBy": [
+        "src/qual.sdk-pins.test.ts",
+        "src/backends/zama-sdk.pins.test.ts"
+      ]
+    },
+    {
+      "id": "SN27-readback-shape-empty",
+      "file": "src/backends/zama-sdk.ts",
+      "desc": "read-back: empty key material reported as a mismatch, not a bad shape",
+      "status": "killed",
+      "ms": 1506,
+      "killedBy": [
+        "src/qual.sdk-pins.test.ts",
+        "src/backends/zama-sdk.pins.test.ts"
+      ]
+    },
+    {
+      "id": "SN28-readback-shape-type",
+      "file": "src/backends/zama-sdk.ts",
+      "desc": "read-back: non-byte key material not refused as a bad shape",
+      "status": "killed",
+      "ms": 1455,
+      "killedBy": [
+        "src/qual.sdk-pins.test.ts",
+        "src/backends/zama-sdk.pins.test.ts"
+      ]
+    },
+    {
+      "id": "SN29-cleartext-local",
+      "file": "src/backends/zama-sdk.ts",
+      "desc": "cleartext runtime allowed off the local chain",
+      "status": "killed",
+      "ms": 1759,
+      "killedBy": [
+        "src/qual.sdk-pins.test.ts",
+        "src/security.mutants.test.ts"
+      ]
+    },
+    {
+      "id": "SN30-handle-count",
+      "file": "src/backends/zama-sdk.ts",
+      "desc": "encrypt: several handles accepted",
+      "status": "killed",
+      "ms": 1638,
+      "killedBy": [
+        "src/backends/zama-sdk.pins.test.ts"
+      ]
+    },
+    {
+      "id": "SN31-decrypt-session-key",
+      "file": "src/backends/zama-sdk.ts",
+      "desc": "decrypt-purpose sessions receive the FHE key",
+      "status": "killed",
+      "ms": 1537,
+      "killedBy": [
+        "src/qual.sdk-pins.test.ts",
+        "src/backends/zama-sdk.pins.test.ts"
+      ]
+    },
+    {
+      "id": "SN32-copy-type",
+      "file": "src/backends/zama-sdk.ts",
+      "desc": "key bytes of any type copied",
+      "status": "killed",
+      "ms": 1508,
+      "killedBy": [
+        "src/security.mutants.test.ts"
+      ]
+    },
+    {
+      "id": "SN33-relayer-disclosed",
+      "file": "src/backends/zama-sdk.ts",
+      "desc": "manifest relayer origin not checked against the disclosed one",
+      "status": "killed",
+      "ms": 1560,
+      "killedBy": [
+        "src/zama.manifest.test.ts"
+      ]
+    },
+    {
+      "id": "SN34-gateway-required",
+      "file": "src/backends/zama-sdk.ts",
+      "desc": "manifest without a gateway block accepted",
+      "status": "killed",
+      "ms": 1580,
+      "killedBy": [
+        "src/security.mutants.test.ts"
+      ]
+    },
+    {
+      "id": "SN35-preset-chain-swap",
+      "file": "src/backends/zama-sdk.ts",
+      "desc": "the other chain preset is used",
+      "status": "killed",
+      "ms": 1702,
+      "killedBy": [
+        "src/qual.sdk-pins.test.ts",
+        "src/security.mutants.test.ts",
+        "src/zama.manifest.test.ts",
+        "src/backends/zama-sdk.pins.test.ts",
+        "src/backends/zama-sdk.security-acceptance.test.ts"
+      ]
+    },
+    {
+      "id": "ST07-import-claim-insert",
+      "file": "src/future/p13/store.ts",
+      "desc": "importBackup: no claim when a record is inserted",
+      "status": "killed",
+      "ms": 4487,
+      "killedBy": [
+        "src/future/p13/settlement-claims.test.ts"
+      ]
+    },
+    {
+      "id": "ST08-import-claim-replace",
+      "file": "src/future/p13/store.ts",
+      "desc": "importBackup: no claim when an older record is replaced",
+      "status": "killed",
+      "ms": 3845,
+      "killedBy": [
+        "src/future/p13/settlement-claims.test.ts"
+      ]
+    },
+    {
+      "id": "ST15-claim-cas",
+      "file": "src/future/p13/store.ts",
+      "desc": "claim: never written (the first record never holds the hash)",
+      "status": "killed",
+      "ms": 1919,
+      "killedBy": [
+        "src/future/p13/qual.claims.test.ts",
+        "src/future/p13/security.mutants.test.ts",
+        "src/future/p13/settlement-claims.test.ts",
+        "src/future/p13/store.test.ts"
+      ]
+    },
+    {
+      "id": "ST16-claim-aad",
+      "file": "src/future/p13/store.ts",
+      "desc": "claim value not bound to its key (a claim can be moved to another hash)",
+      "status": "killed",
+      "ms": 5066,
+      "killedBy": [
+        "src/future/p13/security.mutants.test.ts"
+      ]
+    },
+    {
+      "id": "ST21-salt-cas-ignored",
+      "file": "src/future/p13/store.ts",
+      "desc": "salt: compare-and-set result ignored (a tab that lost the race keeps its own salt)",
+      "status": "killed",
+      "ms": 2571,
+      "killedBy": [
+        "src/future/p13/qual.claims.test.ts",
+        "src/future/p13/security.mutants.test.ts",
+        "src/future/p13/settlement-claims.test.ts"
+      ]
+    },
+    {
+      "id": "ST23-salt-no-reuse",
+      "file": "src/future/p13/store.ts",
+      "desc": "salt: an unchanged envelope is opened again on every claim instead of reused",
+      "status": "killed",
+      "ms": 4386,
+      "killedBy": [
+        "src/future/p13/security.mutants.test.ts"
+      ]
+    },
+    {
+      "id": "ST25-salt-length",
+      "file": "src/future/p13/store.ts",
+      "desc": "salt of the wrong length accepted",
+      "status": "killed",
+      "ms": 4314,
+      "killedBy": [
+        "src/future/p13/settlement-claims.test.ts"
+      ]
+    },
+    {
+      "id": "ST26-salt-failure-remembered",
+      "file": "src/future/p13/store.ts",
+      "desc": "a salt resolution (also a failed one) is remembered for the life of the store",
+      "status": "killed",
+      "ms": 3876,
+      "killedBy": [
+        "src/future/p13/qual.claims.test.ts",
+        "src/future/p13/settlement-claims.test.ts"
+      ]
+    },
+    {
+      "id": "ST32-salt-restore-new",
+      "file": "src/future/p13/store.ts",
+      "desc": "salt: after in-session storage loss a NEW salt is created instead of the held one put back",
+      "status": "killed",
+      "ms": 3753,
+      "killedBy": [
+        "src/future/p13/qual.claims.test.ts",
+        "src/future/p13/settlement-claims.test.ts"
+      ]
+    },
+    {
+      "id": "ST33-salt-different",
+      "file": "src/future/p13/store.ts",
+      "desc": "salt: a different stored salt accepted by a store that holds one",
+      "status": "killed",
+      "ms": 3268,
+      "killedBy": [
+        "src/future/p13/qual.claims.test.ts",
+        "src/future/p13/settlement-claims.test.ts"
+      ]
+    },
+    {
+      "id": "ST34-salt-adopt-stored",
+      "file": "src/future/p13/store.ts",
+      "desc": "salt: a store keeps the freshly opened copy instead of the salt it holds",
+      "status": "survived",
+      "ms": 4554,
+      "killedBy": [],
+      "equivalent": "The statement before refuses any opened salt whose bytes differ from the held one, so both choices are equal bytes; neither array is exposed or mutated afterwards."
+    },
+    {
+      "id": "ST35-salt-claims-scan",
+      "file": "src/future/p13/store.ts",
+      "desc": "salt: claim keys not recognised when deciding whether a salt was removed",
+      "status": "killed",
+      "ms": 3620,
+      "killedBy": [
+        "src/future/p13/qual.claims.test.ts",
+        "src/future/p13/settlement-claims.test.ts"
+      ]
+    },
+    {
+      "id": "Z10-wire-manifest-contract",
+      "file": "src/backends/zama.ts",
+      "desc": "encryptAmount: drop pinned contract check",
+      "status": "killed",
+      "ms": 2226,
+      "killedBy": [
+        "src/zama.manifest.test.ts"
+      ]
+    },
+    {
+      "id": "Z12-wire-manifest-router",
+      "file": "src/backends/zama.ts",
+      "desc": "buildPayCalldata: drop pinned router check",
+      "status": "killed",
+      "ms": 2045,
+      "killedBy": [
+        "src/zama.manifest.test.ts"
+      ]
+    },
+    {
+      "id": "Z16-wire-session-error",
+      "file": "src/backends/zama.ts",
+      "desc": "withSession: CtError codes remapped to the generic one",
+      "status": "killed",
+      "ms": 2023,
+      "killedBy": [
+        "src/qual.ct1.test.ts",
+        "src/zama.manifest.test.ts",
+        "src/zama.test.ts",
+        "src/backends/zama-evidence.test.ts"
+      ]
+    },
+    {
+      "id": "C01-proof-typeof",
+      "file": "src/calldata.ts",
+      "desc": "assertProofBytes: drop string type check",
+      "status": "killed",
+      "ms": 1774,
+      "killedBy": [
+        "src/calldata.test.ts",
+        "src/qual.ct1.test.ts"
+      ]
+    },
+    {
+      "id": "C02-proof-cap-ge",
+      "file": "src/calldata.ts",
+      "desc": "assertProofBytes cap off by one (<= -> <)",
+      "status": "killed",
+      "ms": 1649,
+      "killedBy": [
+        "src/calldata.test.ts",
+        "src/qual.ct1.test.ts"
+      ]
+    },
+    {
+      "id": "C03-proof-cap-plus",
+      "file": "src/calldata.ts",
+      "desc": "assertProofBytes cap off by one (+1 byte)",
+      "status": "killed",
+      "ms": 1686,
+      "killedBy": [
+        "src/calldata.test.ts",
+        "src/qual.ct1.test.ts"
+      ]
+    },
+    {
+      "id": "C04-proof-cap-drop",
+      "file": "src/calldata.ts",
+      "desc": "assertProofBytes: drop size cap",
+      "status": "killed",
+      "ms": 1753,
+      "killedBy": [
+        "src/calldata.test.ts",
+        "src/qual.ct1.test.ts"
+      ]
+    },
+    {
+      "id": "C05-proof-empty",
+      "file": "src/calldata.ts",
+      "desc": "assertProofBytes: empty proof accepted",
+      "status": "killed",
+      "ms": 1899,
+      "killedBy": [
+        "src/calldata.test.ts",
+        "src/qual.ct1.test.ts"
+      ]
+    },
+    {
+      "id": "C06-proof-odd",
+      "file": "src/calldata.ts",
+      "desc": "assertProofBytes: odd-length hex accepted",
+      "status": "killed",
+      "ms": 1678,
+      "killedBy": [
+        "src/calldata.test.ts",
+        "src/qual.ct1.test.ts"
+      ]
+    },
+    {
+      "id": "C07-proof-anchor",
+      "file": "src/calldata.ts",
+      "desc": "assertProofBytes: end anchor dropped",
+      "status": "killed",
+      "ms": 1593,
+      "killedBy": [
+        "src/qual.ct1.test.ts"
+      ]
+    },
+    {
+      "id": "C08-proof-prefix",
+      "file": "src/calldata.ts",
+      "desc": "assertProofBytes: 0x prefix optional",
+      "status": "killed",
+      "ms": 1517,
+      "killedBy": [
+        "src/calldata.test.ts",
+        "src/qual.ct1.test.ts"
+      ]
+    },
+    {
+      "id": "C10-pay-proof-call",
+      "file": "src/calldata.ts",
+      "desc": "encodePayConfidential: drop proof check",
+      "status": "killed",
+      "ms": 1618,
+      "killedBy": [
+        "src/calldata.test.ts"
+      ]
+    },
+    {
+      "id": "C11-fin-proof-call",
+      "file": "src/calldata.ts",
+      "desc": "encodeFinalizeUnwrap: drop proof check",
+      "status": "killed",
+      "ms": 1687,
+      "killedBy": [
+        "src/calldata.test.ts"
+      ]
+    },
+    {
+      "id": "C12-pay-handle",
+      "file": "src/calldata.ts",
+      "desc": "encodePayConfidential: drop handle check",
+      "status": "killed",
+      "ms": 1789,
+      "killedBy": [
+        "src/security.mutants.test.ts"
+      ]
+    },
+    {
+      "id": "C13-fin-handle",
+      "file": "src/calldata.ts",
+      "desc": "encodeFinalizeUnwrap: drop requestId check",
+      "status": "killed",
+      "ms": 1757,
+      "killedBy": [
+        "src/security.mutants.test.ts"
+      ]
+    },
+    {
+      "id": "C14-fin-amount",
+      "file": "src/calldata.ts",
+      "desc": "encodeFinalizeUnwrap: drop cleartext range check",
+      "status": "killed",
+      "ms": 1708,
+      "killedBy": [
+        "src/security.mutants.test.ts"
+      ]
+    },
+    {
+      "id": "C15-amount-max",
+      "file": "src/calldata.ts",
+      "desc": "assertAmount upper bound off by one",
+      "status": "killed",
+      "ms": 1794,
+      "killedBy": [
+        "src/qual.ct1.test.ts",
+        "src/security.mutants.test.ts"
+      ]
+    },
+    {
+      "id": "C16-amount-zero",
+      "file": "src/calldata.ts",
+      "desc": "assertAmount: zero gross accepted",
+      "status": "killed",
+      "ms": 1758,
+      "killedBy": [
+        "src/calldata.test.ts"
+      ]
+    },
+    {
+      "id": "C17-amount-type",
+      "file": "src/calldata.ts",
+      "desc": "assertAmount: drop bigint type check",
+      "status": "killed",
+      "ms": 1822,
+      "killedBy": [
+        "src/calldata.test.ts",
+        "src/security.mutants.test.ts"
+      ]
+    },
+    {
+      "id": "C18-pay-stealth-proto",
+      "file": "src/calldata.ts",
+      "desc": "validatePayParams: stealth may be a protocol contract",
+      "status": "killed",
+      "ms": 1739,
+      "killedBy": [
+        "src/calldata.test.ts"
+      ]
+    },
+    {
+      "id": "C19-pay-deadline",
+      "file": "src/calldata.ts",
+      "desc": "deadline 0 accepted",
+      "status": "killed",
+      "ms": 1790,
+      "killedBy": [
+        "src/calldata.test.ts"
+      ]
+    },
+    {
+      "id": "C20-pay-viewtag",
+      "file": "src/calldata.ts",
+      "desc": "viewTag 256 accepted",
+      "status": "killed",
+      "ms": 1901,
+      "killedBy": [
+        "src/calldata.test.ts"
+      ]
+    },
+    {
+      "id": "C21-window-max",
+      "file": "src/calldata.ts",
+      "desc": "operator window 901 s accepted",
+      "status": "killed",
+      "ms": 2010,
+      "killedBy": [
+        "src/calldata.test.ts",
+        "src/zama.test.ts"
+      ]
+    },
+    {
+      "id": "C22-window-past",
+      "file": "src/calldata.ts",
+      "desc": "operator window ending at now accepted",
+      "status": "killed",
+      "ms": 1950,
+      "killedBy": [
+        "src/calldata.test.ts"
+      ]
+    },
+    {
+      "id": "C23-window-clock",
+      "file": "src/calldata.ts",
+      "desc": "millisecond clock accepted",
+      "status": "killed",
+      "ms": 2137,
+      "killedBy": [
+        "src/calldata.test.ts"
+      ]
+    },
+    {
+      "id": "C24-nonzero-addr",
+      "file": "src/calldata.ts",
+      "desc": "parseNonZeroAddress: zero address accepted",
+      "status": "killed",
+      "ms": 2048,
+      "killedBy": [
+        "src/calldata.test.ts"
+      ]
+    },
+    {
+      "id": "S08-keyrequired-cleartext",
+      "file": "src/backends/zama-sdk.ts",
+      "desc": "keyRequired ignores runtime (cleartext off-chain is refused earlier: expected equivalent)",
+      "status": "survived",
+      "ms": 1835,
+      "killedBy": [],
+      "equivalent": "openSession is reached only after open() refused the cleartext runtime on every chain except 31337 (requireInput 'cleartext runtime is local-only'), so for runtime 'cleartext' the second conjunct chainId !== 31337 is already false and the dropped term never changes keyRequired."
+    },
+    {
+      "id": "S09-keyrequired-local",
+      "file": "src/backends/zama-sdk.ts",
+      "desc": "pin required on the local chain too",
+      "status": "killed",
+      "ms": 1803,
+      "killedBy": [
+        "src/qual.sdk-pins.test.ts",
+        "src/backends/zama-sdk.pins.test.ts"
+      ]
+    },
+    {
+      "id": "S10-keyrequired-off",
+      "file": "src/backends/zama-sdk.ts",
+      "desc": "pin never required",
+      "status": "killed",
+      "ms": 1669,
+      "killedBy": [
+        "src/qual.sdk-pins.test.ts",
+        "src/backends/zama-sdk.pins.test.ts"
+      ]
+    },
+    {
+      "id": "S12-preset-id",
+      "file": "src/backends/zama-sdk.ts",
+      "desc": "preset id unchecked",
+      "status": "killed",
+      "ms": 1855,
+      "killedBy": [
+        "src/qual.sdk-pins.test.ts",
+        "src/backends/zama-sdk.pins.test.ts"
+      ]
+    },
+    {
+      "id": "S21-preset-ok-drop",
+      "file": "src/backends/zama-sdk.ts",
+      "desc": "preset mismatch not refused",
+      "status": "killed",
+      "ms": 1854,
+      "killedBy": [
+        "src/qual.sdk-pins.test.ts",
+        "src/security.mutants.test.ts",
+        "src/backends/zama-sdk.pins.test.ts"
+      ]
+    },
+    {
+      "id": "S22-addr-nonstring",
+      "file": "src/backends/zama-sdk.ts",
+      "desc": "non-string address field compares equal to an absent one",
+      "status": "killed",
+      "ms": 1703,
+      "killedBy": [
+        "src/security.mutants.test.ts"
+      ]
+    },
+    {
+      "id": "S23-addr-case",
+      "file": "src/backends/zama-sdk.ts",
+      "desc": "address compare case-sensitive",
+      "status": "killed",
+      "ms": 1589,
+      "killedBy": [
+        "src/qual.sdk-pins.test.ts",
+        "src/backends/zama-sdk.pins.test.ts"
+      ]
+    },
+    {
+      "id": "S26-relayer-origin-const",
+      "file": "src/backends/zama-sdk.ts",
+      "desc": "disclosed origin constant gets a trailing slash",
+      "status": "killed",
+      "ms": 62004,
+      "killedBy": [
+        "src/qual.sdk-pins.test.ts",
+        "src/zama.manifest.test.ts",
+        "src/backends/zama-sdk.pins.test.ts",
+        "src/backends/zama-sdk.security-acceptance.test.ts"
+      ]
+    },
+    {
+      "id": "S27-relayer-empty-local",
+      "file": "src/backends/zama-sdk.ts",
+      "desc": "empty relayer url allowed outside the local chain",
+      "status": "killed",
+      "ms": 1471,
+      "killedBy": [
+        "src/zama.manifest.test.ts"
+      ]
+    },
+    {
+      "id": "S30-rpc-required",
+      "file": "src/backends/zama-sdk.ts",
+      "desc": "rpc url not required",
+      "status": "killed",
+      "ms": 1604,
+      "killedBy": [
+        "src/security.mutants.test.ts"
+      ]
+    },
+    {
+      "id": "S39-key-copy",
+      "file": "src/backends/zama-sdk.ts",
+      "desc": "key bytes not copied (loader keeps a handle that can change them)",
+      "status": "killed",
+      "ms": 1537,
+      "killedBy": [
+        "src/qual.sdk-pins.test.ts",
+        "src/backends/zama-sdk.pins.test.ts",
+        "src/backends/zama-sdk.security-acceptance.test.ts"
+      ]
+    },
+    {
+      "id": "S42-telemetry",
+      "file": "src/backends/zama-sdk.ts",
+      "desc": "SDK telemetry enabled",
+      "status": "killed",
+      "ms": 1406,
+      "killedBy": [
+        "src/security.mutants.test.ts"
+      ]
+    },
+    {
+      "id": "S43-storage",
+      "file": "src/backends/zama-sdk.ts",
+      "desc": "SDK storage not in-memory",
+      "status": "killed",
+      "ms": 1543,
+      "killedBy": [
+        "src/security.mutants.test.ts"
+      ]
+    },
+    {
+      "id": "S44-mapped-passthrough",
+      "file": "src/backends/zama-sdk.ts",
+      "desc": "mapped(): CtError codes remapped",
+      "status": "killed",
+      "ms": 1441,
+      "killedBy": [
+        "src/qual.sdk-pins.test.ts",
+        "src/security.mutants.test.ts",
+        "src/zama.manifest.test.ts",
+        "src/backends/zama-sdk.pins.test.ts",
+        "src/backends/zama-sdk.security-acceptance.test.ts"
+      ]
+    },
+    {
+      "id": "S45-bigint",
+      "file": "src/backends/zama-sdk.ts",
+      "desc": "asBigint: non-bigint accepted",
+      "status": "killed",
+      "ms": 1403,
+      "killedBy": [
+        "src/security.mutants.test.ts"
+      ]
+    },
+    {
+      "id": "S46-nohandle",
+      "file": "src/backends/zama-sdk.ts",
+      "desc": "encrypt: missing handle accepted",
+      "status": "killed",
+      "ms": 1374,
+      "killedBy": [
+        "src/security.mutants.test.ts",
+        "src/backends/zama-sdk.pins.test.ts"
+      ]
+    },
+    {
+      "id": "T01-verify-lows",
+      "file": "src/future/p13/terms.ts",
+      "desc": "verify accepts high-s signatures",
+      "status": "killed",
+      "ms": 2714,
+      "killedBy": [
+        "src/future/p13/terms.test.ts"
+      ]
+    },
+    {
+      "id": "T02-sign-lows",
+      "file": "src/future/p13/terms.ts",
+      "desc": "sign without lowS",
+      "status": "killed",
+      "ms": 2649,
+      "killedBy": [
+        "src/future/p13/qual.terms-modes.test.ts",
+        "src/future/p13/security.mutants.test.ts",
+        "src/future/p13/terms.test.ts"
+      ]
+    },
+    {
+      "id": "T03-verify-prehash",
+      "file": "src/future/p13/terms.ts",
+      "desc": "verify prehashes the digest",
+      "status": "killed",
+      "ms": 2519,
+      "killedBy": [
+        "src/future/p13/qual.terms-modes.test.ts",
+        "src/future/p13/security.mutants.test.ts",
+        "src/future/p13/terms.test.ts"
+      ]
+    },
+    {
+      "id": "T04-verify-sigshape",
+      "file": "src/future/p13/terms.ts",
+      "desc": "snapshot: drop signature shape regex",
+      "status": "killed",
+      "ms": 2630,
+      "killedBy": [
+        "src/future/p13/terms.test.ts"
+      ]
+    },
+    {
+      "id": "T05-sig-regex-upper",
+      "file": "src/future/p13/terms.ts",
+      "desc": "uppercase signature accepted",
+      "status": "killed",
+      "ms": 2722,
+      "killedBy": [
+        "src/future/p13/terms.test.ts"
+      ]
+    },
+    {
+      "id": "T06-verify-extra-keys",
+      "file": "src/future/p13/terms.ts",
+      "desc": "verify: every key optional",
+      "status": "survived",
+      "ms": 2768,
+      "killedBy": [],
+      "equivalent": "exactRecord still checks every required key, so a missing key is refused as before; the optional list only repeats the required keys, so an unknown key is still refused. The one change is the key-count pre-check (own keys <= required + optional) doubling, and since every own key must be one of the same distinct names, no object passes that did not pass before."
+    },
+    {
+      "id": "T07-verify-result",
+      "file": "src/future/p13/terms.ts",
+      "desc": "snapshot: signature verdict inverted",
+      "status": "killed",
+      "ms": 2003,
+      "killedBy": [
+        "src/future/p13/qual.terms-modes.test.ts",
+        "src/future/p13/security.mutants.test.ts",
+        "src/future/p13/terms.test.ts"
+      ]
+    },
+    {
+      "id": "T08-verify-const-true",
+      "file": "src/future/p13/terms.ts",
+      "desc": "snapshot: signature always accepted after shape checks",
+      "status": "killed",
+      "ms": 2056,
+      "killedBy": [
+        "src/future/p13/qual.terms-modes.test.ts",
+        "src/future/p13/terms.test.ts"
+      ]
+    },
+    {
+      "id": "T09-domain",
+      "file": "src/future/p13/terms.ts",
+      "desc": "domain separator removed",
+      "status": "killed",
+      "ms": 2807,
+      "killedBy": [
+        "src/future/p13/terms.test.ts"
+      ]
+    },
+    {
+      "id": "T10-bind-verify",
+      "file": "src/future/p13/terms.ts",
+      "desc": "bind: terms signature not verified (caller object used)",
+      "status": "killed",
+      "ms": 2570,
+      "killedBy": [
+        "src/future/p13/qual.terms-modes.test.ts",
+        "src/future/p13/security.mutants.test.ts",
+        "src/future/p13/terms.test.ts"
+      ]
+    },
+    {
+      "id": "T11-bind-invsig",
+      "file": "src/future/p13/terms.ts",
+      "desc": "bind: invoice signature not verified",
+      "status": "killed",
+      "ms": 2547,
+      "killedBy": [
+        "src/future/p13/terms.test.ts"
+      ]
+    },
+    {
+      "id": "T12-bind-signer",
+      "file": "src/future/p13/terms.ts",
+      "desc": "bind: terms signer need not be the invoice signer",
+      "status": "killed",
+      "ms": 2740,
+      "killedBy": [
+        "src/future/p13/qual.terms-modes.test.ts",
+        "src/future/p13/terms.test.ts"
+      ]
+    },
+    {
+      "id": "T13-bind-digest",
+      "file": "src/future/p13/terms.ts",
+      "desc": "bind: invoice digest not compared",
+      "status": "killed",
+      "ms": 2578,
+      "killedBy": [
+        "src/future/p13/qual.terms-modes.test.ts",
+        "src/future/p13/terms.test.ts"
+      ]
+    },
+    {
+      "id": "T14-bind-chain",
+      "file": "src/future/p13/terms.ts",
+      "desc": "bind: chain id not compared",
+      "status": "killed",
+      "ms": 2723,
+      "killedBy": [
+        "src/future/p13/terms.test.ts"
+      ]
+    },
+    {
+      "id": "T15-bind-signer-case",
+      "file": "src/future/p13/terms.ts",
+      "desc": "bind: signer compared case-sensitively (uppercase invoice signer refused)",
+      "status": "survived",
+      "ms": 2762,
+      "killedBy": [],
+      "equivalent": "inv is the copy returned by validateInvoice, whose signer must match PUBKEY_RE /^(?:02|03)[0-9a-f]{64}$/ (invoice-schema schema.ts), so it is already lower case and toLowerCase() never changes it."
+    },
+    {
+      "id": "T16-bind-digest-flip",
+      "file": "src/future/p13/terms.ts",
+      "desc": "bind: digest compare flipped",
+      "status": "killed",
+      "ms": 2614,
+      "killedBy": [
+        "src/future/p13/qual.terms-modes.test.ts",
+        "src/future/p13/security.mutants.test.ts",
+        "src/future/p13/terms.test.ts"
+      ]
+    },
+    {
+      "id": "T17-bind-validate",
+      "file": "src/future/p13/terms.ts",
+      "desc": "bind: invoice not validated",
+      "status": "killed",
+      "ms": 2632,
+      "killedBy": [
+        "src/future/p13/security.mutants.test.ts"
+      ]
+    },
+    {
+      "id": "T18-notshielded-fhe",
+      "file": "src/future/p13/terms.ts",
+      "desc": "NOT_SHIELDED loses 'ct1-zama'",
+      "status": "killed",
+      "ms": 2726,
+      "killedBy": [
+        "src/future/p13/terms.test.ts"
+      ]
+    },
+    {
+      "id": "T19-notshielded-cleartext",
+      "file": "src/future/p13/terms.ts",
+      "desc": "NOT_SHIELDED loses 'ctm-cleartext'",
+      "status": "killed",
+      "ms": 2641,
+      "killedBy": [
+        "src/future/p13/terms.test.ts"
+      ]
+    },
+    {
+      "id": "T20-notshielded-empty",
+      "file": "src/future/p13/terms.ts",
+      "desc": "NOT_SHIELDED empty",
+      "status": "killed",
+      "ms": 2775,
+      "killedBy": [
+        "src/future/p13/terms.test.ts"
+      ]
+    },
+    {
+      "id": "T21-notshielded-flip",
+      "file": "src/future/p13/terms.ts",
+      "desc": "NOT_SHIELDED check flipped",
+      "status": "killed",
+      "ms": 1531,
+      "killedBy": [
+        "src/future/p13/qual.terms-modes.test.ts",
+        "src/future/p13/security.mutants.test.ts"
+      ]
+    },
+    {
+      "id": "T22-fhe-protocol",
+      "file": "src/future/p13/terms.ts",
+      "desc": "FHE terms may name any protocol",
+      "status": "killed",
+      "ms": 2805,
+      "killedBy": [
+        "src/future/p13/terms.test.ts"
+      ]
+    },
+    {
+      "id": "T23-fhe-protocol-const",
+      "file": "src/future/p13/terms.ts",
+      "desc": "FHE protocol id constant changed",
+      "status": "killed",
+      "ms": 1175,
+      "killedBy": [
+        "src/future/p13/qual.terms-modes.test.ts",
+        "src/future/p13/security.mutants.test.ts"
+      ]
+    },
+    {
+      "id": "T24-standard-asset",
+      "file": "src/future/p13/terms.ts",
+      "desc": "standard terms may carry an asset",
+      "status": "killed",
+      "ms": 2748,
+      "killedBy": [
+        "src/future/p13/qual.terms-modes.test.ts",
+        "src/future/p13/security.mutants.test.ts",
+        "src/future/p13/terms.test.ts"
+      ]
+    },
+    {
+      "id": "T25-standard-asset-undef",
+      "file": "src/future/p13/terms.ts",
+      "desc": "standard asset undefined accepted",
+      "status": "killed",
+      "ms": 2568,
+      "killedBy": [
+        "src/future/p13/security.mutants.test.ts"
+      ]
+    },
+    {
+      "id": "T26-asset-keys",
+      "file": "src/future/p13/terms.ts",
+      "desc": "asset keys all optional",
+      "status": "survived",
+      "ms": 2663,
+      "killedBy": [],
+      "equivalent": "Same reasoning as T06: required keys are still checked, the optional list repeats them, and the doubled key-count pre-check admits no object, because every own key must be one of the two known distinct names."
+    },
+    {
+      "id": "T27-protocol-len",
+      "file": "src/future/p13/terms.ts",
+      "desc": "protocol id length unchecked",
+      "status": "killed",
+      "ms": 2625,
+      "killedBy": [
+        "src/future/p13/terms.test.ts"
+      ]
+    },
+    {
+      "id": "T28-protocol-len-const",
+      "file": "src/future/p13/terms.ts",
+      "desc": "protocol id max length 64 -> 65",
+      "status": "killed",
+      "ms": 2632,
+      "killedBy": [
+        "src/future/p13/terms.test.ts"
+      ]
+    },
+    {
+      "id": "T29-schema",
+      "file": "src/future/p13/terms.ts",
+      "desc": "schema unchecked",
+      "status": "killed",
+      "ms": 2320,
+      "killedBy": [
+        "src/future/p13/qual.terms-modes.test.ts",
+        "src/future/p13/terms.test.ts"
+      ]
+    },
+    {
+      "id": "T30-version",
+      "file": "src/future/p13/terms.ts",
+      "desc": "version unchecked",
+      "status": "killed",
+      "ms": 2435,
+      "killedBy": [
+        "src/future/p13/qual.terms-modes.test.ts",
+        "src/future/p13/terms.test.ts"
+      ]
+    },
+    {
+      "id": "T31-chain-min",
+      "file": "src/future/p13/terms.ts",
+      "desc": "chain id 0 accepted",
+      "status": "killed",
+      "ms": 2803,
+      "killedBy": [
+        "src/future/p13/security.mutants.test.ts"
+      ]
+    },
+    {
+      "id": "T32-mode",
+      "file": "src/future/p13/terms.ts",
+      "desc": "unknown privacy mode accepted",
+      "status": "killed",
+      "ms": 2950,
+      "killedBy": [
+        "src/future/p13/security.mutants.test.ts"
+      ]
+    },
+    {
+      "id": "T33-point",
+      "file": "src/future/p13/terms.ts",
+      "desc": "signer key not checked to be a curve point",
+      "status": "killed",
+      "ms": 2936,
+      "killedBy": [
+        "src/future/p13/security.mutants.test.ts"
+      ]
+    },
+    {
+      "id": "T34-pubkey-regex",
+      "file": "src/future/p13/terms.ts",
+      "desc": "signer key prefix 04 accepted",
+      "status": "killed",
+      "ms": 2949,
+      "killedBy": [
+        "src/future/p13/security.mutants.test.ts"
+      ]
+    },
+    {
+      "id": "T35-digest-regex",
+      "file": "src/future/p13/terms.ts",
+      "desc": "uppercase invoice digest accepted",
+      "status": "killed",
+      "ms": 2768,
+      "killedBy": [
+        "src/future/p13/security.mutants.test.ts"
+      ]
+    },
+    {
+      "id": "T36-manifest-regex",
+      "file": "src/future/p13/terms.ts",
+      "desc": "manifest digest may be short",
+      "status": "killed",
+      "ms": 2860,
+      "killedBy": [
+        "src/future/p13/security.mutants.test.ts"
+      ]
+    },
+    {
+      "id": "T37-size-cap",
+      "file": "src/future/p13/terms.ts",
+      "desc": "terms size cap dropped",
+      "status": "killed",
+      "ms": 2812,
+      "killedBy": [
+        "src/future/p13/security.mutants.test.ts",
+        "src/future/p13/terms.test.ts"
+      ]
+    },
+    {
+      "id": "T38-size-cap-off",
+      "file": "src/future/p13/terms.ts",
+      "desc": "terms size cap off by one",
+      "status": "killed",
+      "ms": 2813,
+      "killedBy": [
+        "src/future/p13/security.mutants.test.ts"
+      ]
+    },
+    {
+      "id": "T39-size-cap-bytes",
+      "file": "src/future/p13/terms.ts",
+      "desc": "terms size measured in UTF-16 units not bytes",
+      "status": "killed",
+      "ms": 2927,
+      "killedBy": [
+        "src/future/p13/security.mutants.test.ts"
+      ]
+    },
+    {
+      "id": "T40-parse-verify",
+      "file": "src/future/p13/terms.ts",
+      "desc": "parse: terms not verified",
+      "status": "killed",
+      "ms": 2712,
+      "killedBy": [
+        "src/future/p13/terms.test.ts"
+      ]
+    },
+    {
+      "id": "T41-export-verify",
+      "file": "src/future/p13/terms.ts",
+      "desc": "export: terms not verified",
+      "status": "killed",
+      "ms": 2816,
+      "killedBy": [
+        "src/future/p13/terms.test.ts"
+      ]
+    },
+    {
+      "id": "T42-resolve-null",
+      "file": "src/future/p13/terms.ts",
+      "desc": "null terms read as absent (downgrade)",
+      "status": "killed",
+      "ms": 2738,
+      "killedBy": [
+        "src/future/p13/terms.test.ts"
+      ]
+    },
+    {
+      "id": "T43-resolve-falsy",
+      "file": "src/future/p13/terms.ts",
+      "desc": "falsy terms read as absent (downgrade)",
+      "status": "killed",
+      "ms": 2777,
+      "killedBy": [
+        "src/future/p13/qual.terms-modes.test.ts",
+        "src/future/p13/terms.test.ts"
+      ]
+    },
+    {
+      "id": "T44-resolve-always",
+      "file": "src/future/p13/terms.ts",
+      "desc": "terms always read as absent",
+      "status": "killed",
+      "ms": 2753,
+      "killedBy": [
+        "src/future/p13/qual.terms-modes.test.ts",
+        "src/future/p13/terms.test.ts"
+      ]
+    },
+    {
+      "id": "T45-settle-bound-known",
+      "file": "src/future/p13/terms.ts",
+      "desc": "settlement: offered mode id unchecked",
+      "status": "killed",
+      "ms": 2762,
+      "killedBy": [
+        "src/future/p13/qual.terms-modes.test.ts",
+        "src/future/p13/terms.test.ts"
+      ]
+    },
+    {
+      "id": "T46-settle-bound-known2",
+      "file": "src/future/p13/terms.ts",
+      "desc": "settlement: bound mode id unchecked",
+      "status": "killed",
+      "ms": 2853,
+      "killedBy": [
+        "src/future/p13/qual.terms-modes.test.ts",
+        "src/future/p13/terms.test.ts"
+      ]
+    },
+    {
+      "id": "T47-settle-array",
+      "file": "src/future/p13/terms.ts",
+      "desc": "settlement: selectable list shape unchecked",
+      "status": "killed",
+      "ms": 2872,
+      "killedBy": [
+        "src/future/p13/qual.terms-modes.test.ts",
+        "src/future/p13/terms.test.ts"
+      ]
+    },
+    {
+      "id": "T48-settle-available",
+      "file": "src/future/p13/terms.ts",
+      "desc": "settlement: availability unchecked",
+      "status": "killed",
+      "ms": 2938,
+      "killedBy": [
+        "src/future/p13/qual.terms-modes.test.ts",
+        "src/future/p13/security.mutants.test.ts",
+        "src/future/p13/terms.test.ts"
+      ]
+    },
+    {
+      "id": "T49-settle-available-offered",
+      "file": "src/future/p13/terms.ts",
+      "desc": "settlement: availability checked for the offered mode",
+      "status": "killed",
+      "ms": 2696,
+      "killedBy": [
+        "src/future/p13/qual.terms-modes.test.ts",
+        "src/future/p13/terms.test.ts"
+      ]
+    },
+    {
+      "id": "T50-settle-equal",
+      "file": "src/future/p13/terms.ts",
+      "desc": "settlement: offered==bound unchecked",
+      "status": "killed",
+      "ms": 2871,
+      "killedBy": [
+        "src/future/p13/qual.terms-modes.test.ts",
+        "src/future/p13/terms.test.ts"
+      ]
+    },
+    {
+      "id": "T51-settle-equal-flip",
+      "file": "src/future/p13/terms.ts",
+      "desc": "settlement: equality flipped",
+      "status": "killed",
+      "ms": 2800,
+      "killedBy": [
+        "src/future/p13/qual.terms-modes.test.ts",
+        "src/future/p13/security.mutants.test.ts",
+        "src/future/p13/terms.test.ts"
+      ]
+    },
+    {
+      "id": "T52-settle-return",
+      "file": "src/future/p13/terms.ts",
+      "desc": "settlement returns the offered mode",
+      "status": "survived",
+      "ms": 2877,
+      "killedBy": [],
+      "equivalent": "The statement before requires offered === bound for two strings that passed isPrivacyModeId, so returning offered returns the identical string."
+    },
+    {
+      "id": "T53-settle-descriptor",
+      "file": "src/future/p13/terms.ts",
+      "desc": "settlement: descriptor ids ignored (any object counts as available)",
+      "status": "killed",
+      "ms": 2952,
+      "killedBy": [
+        "src/future/p13/qual.terms-modes.test.ts",
+        "src/future/p13/terms.test.ts"
+      ]
+    },
+    {
+      "id": "M01-select-filter",
+      "file": "src/future/p13/modes.ts",
+      "desc": "selectableModes: availability filter dropped",
+      "status": "killed",
+      "ms": 3118,
+      "killedBy": [
+        "src/future/p13/modes.test.ts",
+        "src/future/p13/qual.terms-modes.test.ts",
+        "src/future/p13/security.mutants.test.ts",
+        "src/future/p13/terms.test.ts"
+      ]
+    },
+    {
+      "id": "M02-select-flip",
+      "file": "src/future/p13/modes.ts",
+      "desc": "selectableModes: filter flipped",
+      "status": "killed",
+      "ms": 2872,
+      "killedBy": [
+        "src/future/p13/modes.test.ts",
+        "src/future/p13/qual.terms-modes.test.ts",
+        "src/future/p13/security.mutants.test.ts",
+        "src/future/p13/terms.test.ts"
+      ]
+    },
+    {
+      "id": "M03-fhe-available",
+      "file": "src/future/p13/modes.ts",
+      "desc": "FHE mode marked available",
+      "status": "killed",
+      "ms": 2911,
+      "killedBy": [
+        "src/future/p13/modes.test.ts",
+        "src/future/p13/qual.terms-modes.test.ts",
+        "src/future/p13/security.mutants.test.ts",
+        "src/future/p13/terms.test.ts"
+      ]
+    },
+    {
+      "id": "M04-zk-available",
+      "file": "src/future/p13/modes.ts",
+      "desc": "shielded-zk mode marked available",
+      "status": "killed",
+      "ms": 2990,
+      "killedBy": [
+        "src/future/p13/modes.test.ts",
+        "src/future/p13/qual.terms-modes.test.ts",
+        "src/future/p13/terms.test.ts"
+      ]
+    },
+    {
+      "id": "M05-std-unavailable",
+      "file": "src/future/p13/modes.ts",
+      "desc": "standard mode marked unavailable",
+      "status": "killed",
+      "ms": 2991,
+      "killedBy": [
+        "src/future/p13/modes.test.ts",
+        "src/future/p13/qual.terms-modes.test.ts",
+        "src/future/p13/security.mutants.test.ts",
+        "src/future/p13/terms.test.ts"
+      ]
+    },
+    {
+      "id": "M06-forbidden-check",
+      "file": "src/future/p13/modes.ts",
+      "desc": "line(): forbidden-wording check dropped",
+      "status": "killed",
+      "ms": 2883,
+      "killedBy": [
+        "src/future/p13/modes.test.ts"
+      ]
+    },
+    {
+      "id": "M07-forbidden-flip",
+      "file": "src/future/p13/modes.ts",
+      "desc": "line(): forbidden-wording check flipped",
+      "status": "killed",
+      "ms": 2812,
+      "killedBy": [
+        "src/future/p13/modes.test.ts",
+        "src/future/p13/qual.terms-modes.test.ts",
+        "src/future/p13/security.mutants.test.ts",
+        "src/future/p13/terms.test.ts"
+      ]
+    },
+    {
+      "id": "M08-forbidden-text",
+      "file": "src/future/p13/modes.ts",
+      "desc": "line(): forbidden wording checked on the key not the text",
+      "status": "killed",
+      "ms": 2864,
+      "killedBy": [
+        "src/future/p13/modes.test.ts"
+      ]
+    },
+    {
+      "id": "M09-known-key",
+      "file": "src/future/p13/modes.ts",
+      "desc": "line(): unknown copy key not refused",
+      "status": "survived",
+      "ms": 3141,
+      "killedBy": [],
+      "equivalent": "line() is only called by build() with keys of the constant SPECS table, which the compiler types as P13CopyKey (all known keys); no input reaches line(), so the dropped refusal never runs. It guards a future edit of SPECS, which no test of the shipped table can exercise."
+    },
+    {
+      "id": "M10-isid-typeof",
+      "file": "src/future/p13/modes.ts",
+      "desc": "isPrivacyModeId: drop string check (includes() never coerces: expected equivalent)",
+      "status": "survived",
+      "ms": 3019,
+      "killedBy": [],
+      "equivalent": "Array.prototype.includes compares with SameValueZero, which never equals a string to a non-string, so a non-string value is refused by includes() alone with the same false."
+    },
+    {
+      "id": "M11-digest-check",
+      "file": "src/future/p13/modes.ts",
+      "desc": "modeDisclosureDigest: unknown mode unchecked",
+      "status": "killed",
+      "ms": 3056,
+      "killedBy": [
+        "src/future/p13/modes.test.ts"
+      ]
+    },
+    {
+      "id": "M12-digest-keys",
+      "file": "src/future/p13/modes.ts",
+      "desc": "modeDisclosureDigest: descriptor copy keys unchecked",
+      "status": "killed",
+      "ms": 2862,
+      "killedBy": [
+        "src/future/p13/modes.test.ts"
+      ]
+    },
+    {
+      "id": "M13-digest-lines",
+      "file": "src/future/p13/modes.ts",
+      "desc": "modeDisclosureDigest: line text not covered by the digest",
+      "status": "killed",
+      "ms": 2839,
+      "killedBy": [
+        "src/future/p13/security.mutants.test.ts"
+      ]
+    },
+    {
+      "id": "M14-modes-count",
+      "file": "src/future/p13/modes.ts",
+      "desc": "a fourth mode id (hybrid)",
+      "status": "killed",
+      "ms": 2948,
+      "killedBy": [
+        "src/future/p13/modes.test.ts",
+        "src/future/p13/qual.terms-modes.test.ts",
+        "src/future/p13/security.mutants.test.ts",
+        "src/future/p13/terms.test.ts"
+      ]
+    },
+    {
+      "id": "S47-decrypt-only-false",
+      "file": "src/backends/zama-sdk.ts",
+      "desc": "decryptOnly always false (a decrypt session loads the key and may encrypt)",
+      "status": "killed",
+      "ms": 1563,
+      "killedBy": [
+        "src/qual.sdk-pins.test.ts",
+        "src/backends/zama-sdk.pins.test.ts"
+      ]
+    },
+    {
+      "id": "S48-decrypt-only-true",
+      "file": "src/backends/zama-sdk.ts",
+      "desc": "decryptOnly always true (no session loads the key or encrypts)",
+      "status": "killed",
+      "ms": 1607,
+      "killedBy": [
+        "src/qual.sdk-pins.test.ts",
+        "src/security.mutants.test.ts",
+        "src/backends/zama-sdk.pins.test.ts",
+        "src/backends/zama-sdk.security-acceptance.test.ts"
+      ]
+    },
+    {
+      "id": "S49-decrypt-only-default",
+      "file": "src/backends/zama-sdk.ts",
+      "desc": "an absent or unknown purpose is read as decrypt-only (not fail closed)",
+      "status": "killed",
+      "ms": 1537,
+      "killedBy": [
+        "src/qual.sdk-pins.test.ts",
+        "src/security.mutants.test.ts",
+        "src/backends/zama-sdk.pins.test.ts",
+        "src/backends/zama-sdk.security-acceptance.test.ts"
+      ]
+    },
+    {
+      "id": "S50-decrypt-only-refusal",
+      "file": "src/backends/zama-sdk.ts",
+      "desc": "drop the 'session was opened for decryption only' refusal",
+      "status": "killed",
+      "ms": 1492,
+      "killedBy": [
+        "src/qual.sdk-pins.test.ts",
+        "src/backends/zama-sdk.pins.test.ts"
+      ]
+    },
+    {
+      "id": "S61-keyinuse-fetch-error",
+      "file": "src/backends/zama-sdk.ts",
+      "desc": "assertKeyInUse: raw read-back failure surfaced",
+      "status": "killed",
+      "ms": 1566,
+      "killedBy": [
+        "src/backends/zama-sdk.pins.test.ts"
+      ]
+    },
+    {
+      "id": "T54-settle-catalogue",
+      "file": "src/future/p13/terms.ts",
+      "desc": "settlement: catalogue availability check dropped (caller list decides)",
+      "status": "killed",
+      "ms": 2926,
+      "killedBy": [
+        "src/future/p13/qual.terms-modes.test.ts",
+        "src/future/p13/security.mutants.test.ts",
+        "src/future/p13/terms.test.ts"
+      ]
+    },
+    {
+      "id": "T55-settle-caller-list",
+      "file": "src/future/p13/terms.ts",
+      "desc": "settlement: caller list ignored (it can no longer narrow)",
+      "status": "killed",
+      "ms": 2907,
+      "killedBy": [
+        "src/future/p13/qual.terms-modes.test.ts",
+        "src/future/p13/terms.test.ts"
+      ]
+    },
+    {
+      "id": "T56-settle-catalogue-offered",
+      "file": "src/future/p13/terms.ts",
+      "desc": "settlement: catalogue availability checked for the offered mode",
+      "status": "killed",
+      "ms": 2839,
+      "killedBy": [
+        "src/future/p13/qual.terms-modes.test.ts",
+        "src/future/p13/terms.test.ts"
+      ]
+    },
+    {
+      "id": "T57-bind-reread-mode",
+      "file": "src/future/p13/terms.ts",
+      "desc": "bind: the mode is re-read from the caller object after verification",
+      "status": "killed",
+      "ms": 2860,
+      "killedBy": [
+        "src/future/p13/terms.test.ts"
+      ]
+    },
+    {
+      "id": "T58-bind-reread-asset",
+      "file": "src/future/p13/terms.ts",
+      "desc": "bind: the asset is re-read from the caller object after verification",
+      "status": "killed",
+      "ms": 2783,
+      "killedBy": [
+        "src/future/p13/security.mutants.test.ts",
+        "src/future/p13/terms.test.ts"
+      ]
+    },
+    {
+      "id": "T59-bind-reread-signer",
+      "file": "src/future/p13/terms.ts",
+      "desc": "bind: the signer key is re-read from the caller object after verification",
+      "status": "killed",
+      "ms": 2753,
+      "killedBy": [
+        "src/future/p13/security.mutants.test.ts"
+      ]
+    },
+    {
+      "id": "T60-bind-reread-all",
+      "file": "src/future/p13/terms.ts",
+      "desc": "bind: mode, asset and signer re-read from the caller object after verification",
+      "status": "killed",
+      "ms": 2733,
+      "killedBy": [
+        "src/future/p13/security.mutants.test.ts",
+        "src/future/p13/terms.test.ts"
+      ]
+    },
+    {
+      "id": "T61-bind-reread-checks",
+      "file": "src/future/p13/terms.ts",
+      "desc": "bind: the signer compare reads the caller object, not the snapshot",
+      "status": "killed",
+      "ms": 2589,
+      "killedBy": [
+        "src/future/p13/security.mutants.test.ts"
+      ]
+    },
+    {
+      "id": "T62-verified-returns-input",
+      "file": "src/future/p13/terms.ts",
+      "desc": "verifiedTerms returns the caller object, not the snapshot",
+      "status": "killed",
+      "ms": 2661,
+      "killedBy": [
+        "src/future/p13/security.mutants.test.ts",
+        "src/future/p13/terms.test.ts"
+      ]
+    },
+    {
+      "id": "T63-snapshot-freeze",
+      "file": "src/future/p13/terms.ts",
+      "desc": "snapshot not frozen",
+      "status": "killed",
+      "ms": 2903,
+      "killedBy": [
+        "src/future/p13/security.mutants.test.ts",
+        "src/future/p13/terms.test.ts"
+      ]
+    },
+    {
+      "id": "T64-snapshot-asset-copy",
+      "file": "src/future/p13/terms.ts",
+      "desc": "snapshot asset is not a separate frozen copy",
+      "status": "killed",
+      "ms": 2851,
+      "killedBy": [
+        "src/future/p13/security.mutants.test.ts",
+        "src/future/p13/terms.test.ts"
+      ]
+    },
+    {
+      "id": "T65-snapshot-payload-copy",
+      "file": "src/future/p13/terms.ts",
+      "desc": "snapshot: payload validated from the caller object, not from the captured fields",
+      "status": "killed",
+      "ms": 1618,
+      "killedBy": [
+        "src/future/p13/qual.terms-modes.test.ts",
+        "src/future/p13/security.mutants.test.ts",
+        "src/future/p13/terms.test.ts"
+      ]
+    },
+    {
+      "id": "T66-snapshot-digest-input",
+      "file": "src/future/p13/terms.ts",
+      "desc": "snapshot: signature checked over a digest of the caller object",
+      "status": "killed",
+      "ms": 1910,
+      "killedBy": [
+        "src/future/p13/qual.terms-modes.test.ts",
+        "src/future/p13/security.mutants.test.ts",
+        "src/future/p13/terms.test.ts"
+      ]
+    },
+    {
+      "id": "T67-resolve-uses-bound",
+      "file": "src/future/p13/terms.ts",
+      "desc": "resolve: mode read from the caller object, terms never bound",
+      "status": "killed",
+      "ms": 2821,
+      "killedBy": [
+        "src/future/p13/qual.terms-modes.test.ts",
+        "src/future/p13/terms.test.ts"
+      ]
+    },
+    {
+      "id": "ST01-update-verdict-hash",
+      "file": "src/future/p13/store.ts",
+      "desc": "update: verified or reverted without a transaction hash accepted",
+      "status": "killed",
+      "ms": 3706,
+      "killedBy": [
+        "src/future/p13/settlement-claims.test.ts"
+      ]
+    },
+    {
+      "id": "ST02-update-claim-ignored",
+      "file": "src/future/p13/store.ts",
+      "desc": "update: claim result ignored (another record may settle the same hash)",
+      "status": "killed",
+      "ms": 1698,
+      "killedBy": [
+        "src/future/p13/qual.claims.test.ts",
+        "src/future/p13/security.mutants.test.ts",
+        "src/future/p13/settlement-claims.test.ts"
+      ]
+    },
+    {
+      "id": "ST03-update-claim-never",
+      "file": "src/future/p13/store.ts",
+      "desc": "update: the transaction is never claimed",
+      "status": "killed",
+      "ms": 1619,
+      "killedBy": [
+        "src/future/p13/qual.claims.test.ts",
+        "src/future/p13/security.mutants.test.ts",
+        "src/future/p13/settlement-claims.test.ts"
+      ]
+    },
+    {
+      "id": "ST04-update-claim-first-only",
+      "file": "src/future/p13/store.ts",
+      "desc": "update: no claim check when a verdict is filed",
+      "status": "killed",
+      "ms": 3890,
+      "killedBy": [
+        "src/future/p13/security.mutants.test.ts"
+      ]
+    },
+    {
+      "id": "ST05-update-claim-verdict-only",
+      "file": "src/future/p13/store.ts",
+      "desc": "update: no claim when the hash is first recorded",
+      "status": "killed",
+      "ms": 1776,
+      "killedBy": [
+        "src/future/p13/qual.claims.test.ts",
+        "src/future/p13/security.mutants.test.ts",
+        "src/future/p13/settlement-claims.test.ts"
+      ]
+    },
+    {
+      "id": "ST06-update-claim-always",
+      "file": "src/future/p13/store.ts",
+      "desc": "update: claim re-checked on every transition that carries a hash (blocks a reorg rollback)",
+      "status": "killed",
+      "ms": 4209,
+      "killedBy": [
+        "src/future/p13/security.mutants.test.ts"
+      ]
+    },
+    {
+      "id": "ST10-claim-key-namespace-digest",
+      "file": "src/future/p13/store.ts",
+      "desc": "claim key digest not bound to the namespace",
+      "status": "killed",
+      "ms": 3852,
+      "killedBy": [
+        "src/future/p13/security.mutants.test.ts",
+        "src/future/p13/settlement-claims.test.ts"
+      ]
+    },
+    {
+      "id": "ST11-claim-key-namespace-prefix",
+      "file": "src/future/p13/store.ts",
+      "desc": "claim key without the namespace prefix (claims shared across profiles)",
+      "status": "killed",
+      "ms": 1636,
+      "killedBy": [
+        "src/future/p13/qual.claims.test.ts",
+        "src/future/p13/security.mutants.test.ts",
+        "src/future/p13/settlement-claims.test.ts"
+      ]
+    },
+    {
+      "id": "ST12-claim-holder-compare",
+      "file": "src/future/p13/store.ts",
+      "desc": "claim: any readable claim counts as held by this record",
+      "status": "killed",
+      "ms": 1688,
+      "killedBy": [
+        "src/future/p13/qual.claims.test.ts",
+        "src/future/p13/security.mutants.test.ts",
+        "src/future/p13/settlement-claims.test.ts"
+      ]
+    },
+    {
+      "id": "ST13-claim-unreadable",
+      "file": "src/future/p13/store.ts",
+      "desc": "claim: an unreadable claim counts as held by this record",
+      "status": "killed",
+      "ms": 4016,
+      "killedBy": [
+        "src/future/p13/security.mutants.test.ts",
+        "src/future/p13/settlement-claims.test.ts"
+      ]
+    },
+    {
+      "id": "ST14-claim-vanished",
+      "file": "src/future/p13/store.ts",
+      "desc": "claim: a claim that vanished counts as won",
+      "status": "killed",
+      "ms": 3887,
+      "killedBy": [
+        "src/future/p13/security.mutants.test.ts"
+      ]
+    },
+    {
+      "id": "ST17-create-no-hash",
+      "file": "src/future/p13/store.ts",
+      "desc": "create: a new record may carry a transaction hash (recorded without a claim)",
+      "status": "killed",
+      "ms": 3962,
+      "killedBy": [
+        "src/future/p13/settlement-claims.test.ts"
+      ]
+    },
+    {
+      "id": "ST18-settles-verified-only",
+      "file": "src/future/p13/store.ts",
+      "desc": "settles(): reverted is not a verdict",
+      "status": "killed",
+      "ms": 3988,
+      "killedBy": [
+        "src/future/p13/settlement-claims.test.ts"
+      ]
+    },
+    {
+      "id": "ST19-settles-reverted-only",
+      "file": "src/future/p13/store.ts",
+      "desc": "settles(): verified is not a verdict",
+      "status": "killed",
+      "ms": 4063,
+      "killedBy": [
+        "src/future/p13/security.mutants.test.ts",
+        "src/future/p13/settlement-claims.test.ts"
+      ]
+    },
+    {
+      "id": "ST20-claim-salt-unused",
+      "file": "src/future/p13/store.ts",
+      "desc": "claim key digest does not cover the claim salt (a key-name reader can test public hashes)",
+      "status": "killed",
+      "ms": 4235,
+      "killedBy": [
+        "src/future/p13/security.mutants.test.ts",
+        "src/future/p13/settlement-claims.test.ts"
+      ]
+    },
+    {
+      "id": "ST22-salt-key-listed",
+      "file": "src/future/p13/store.ts",
+      "desc": "salt key included in record listing, counts, export and the record cap",
+      "status": "killed",
+      "ms": 4053,
+      "killedBy": [
+        "src/future/p13/settlement-claims.test.ts",
+        "src/future/p13/store.test.ts"
+      ]
+    },
+    {
+      "id": "ST24-salt-aad",
+      "file": "src/future/p13/store.ts",
+      "desc": "salt value not bound to its key (a salt can be moved to another namespace)",
+      "status": "killed",
+      "ms": 4302,
+      "killedBy": [
+        "src/future/p13/security.mutants.test.ts",
+        "src/future/p13/settlement-claims.test.ts"
+      ]
+    },
+    {
+      "id": "ST27-import-salt-late",
+      "file": "src/future/p13/store.ts",
+      "desc": "importBackup: salt read only at the first claim (an unreadable salt refuses a half-written import)",
+      "status": "killed",
+      "ms": 4206,
+      "killedBy": [
+        "src/future/p13/settlement-claims.test.ts"
+      ]
+    },
+    {
+      "id": "ST28-salt-size",
+      "file": "src/future/p13/store.ts",
+      "desc": "claim salt 32 -> 16 bytes",
+      "status": "killed",
+      "ms": 3914,
+      "killedBy": [
+        "src/future/p13/settlement-claims.test.ts"
+      ]
+    },
+    {
+      "id": "ST29-salt-failure-open",
+      "file": "src/future/p13/store.ts",
+      "desc": "an unopenable salt is replaced by a constant (claims keyed by nothing secret)",
+      "status": "killed",
+      "ms": 3040,
+      "killedBy": [
+        "src/future/p13/qual.claims.test.ts",
+        "src/future/p13/settlement-claims.test.ts"
+      ]
+    },
+    {
+      "id": "ST30-salt-vanished",
+      "file": "src/future/p13/store.ts",
+      "desc": "a salt that vanished after the lost compare-and-set is not refused",
+      "status": "killed",
+      "ms": 3546,
+      "killedBy": [
+        "src/future/p13/security.mutants.test.ts"
+      ]
+    },
+    {
+      "id": "ST31-salt-removed-claims",
+      "file": "src/future/p13/store.ts",
+      "desc": "a removed salt is silently recreated while claim keys exist, switching every recorded claim off",
+      "status": "killed",
+      "ms": 3319,
+      "killedBy": [
+        "src/future/p13/qual.claims.test.ts",
+        "src/future/p13/settlement-claims.test.ts"
+      ]
+    },
+    {
+      "id": "W01-forbidden-link",
+      "file": "src/copy.ts",
+      "desc": "FORBIDDEN: the \"break(s/ing) the (on-chain) link\" alternative dropped",
+      "status": "killed",
+      "ms": 1458,
+      "killedBy": [
+        "src/misc.test.ts",
+        "src/future/p13/modes.test.ts"
+      ]
+    },
+    {
+      "id": "W02-forbidden-link-onchain",
+      "file": "src/copy.ts",
+      "desc": "FORBIDDEN: \"breaks the on-chain link\" no longer matched",
+      "status": "killed",
+      "ms": 1321,
+      "killedBy": [
+        "src/misc.test.ts",
+        "src/future/p13/modes.test.ts"
+      ]
+    },
+    {
+      "id": "W03-forbidden-link-inflect",
+      "file": "src/copy.ts",
+      "desc": "FORBIDDEN: only \"breaks\" matched (not \"break\" or \"breaking\")",
+      "status": "killed",
+      "ms": 1323,
+      "killedBy": [
+        "src/misc.test.ts"
+      ]
+    },
+    {
+      "id": "W04-forbidden-link-hyphen",
+      "file": "src/copy.ts",
+      "desc": "FORBIDDEN: \"onchain\" and \"on chain\" spellings no longer matched",
+      "status": "killed",
+      "ms": 1278,
+      "killedBy": [
+        "src/misc.test.ts"
+      ]
+    }
+  ]
+}

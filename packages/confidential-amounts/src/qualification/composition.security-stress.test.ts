@@ -8,11 +8,15 @@ import type { Hex } from 'viem';
 import type { ZamaRequestOptions, ZamaSdkPort, ZamaSession } from '../backends/zama.js';
 import { CtError } from '../errors.js';
 import { PAYER, ROUTER, STEALTH_KEY } from '../fixtures.testutil.js';
+import { evidence, publicDecryption } from '../backends/zama.testutil.js';
 import { SessionAuthority, type AuthorityClock, type LeaseKind } from './authority.js';
 import { GuardedZamaPort } from './composition.js';
 
 const CHAIN = 11155111;
 const HANDLE: Hex = `0x${'cd'.repeat(21)}00${BigInt(CHAIN).toString(16).padStart(16, '0')}0500`;
+/** Known-answer encrypt evidence and KMS decryption proof (the guarded port checks their structure, P13-15). */
+const EV = evidence(CHAIN);
+const DPROOF = publicDecryption(CHAIN).decryptionProof;
 const SEEDS = [0x50413001, 0x50413002, 0x50413003, 0x50413004];
 const KINDS = ['encrypt', 'user-decrypt', 'public-decrypt'] as const;
 
@@ -49,11 +53,11 @@ class Clock implements AuthorityClock {
 async function invoke(session: ZamaSession, kind: LeaseKind): Promise<void> {
   if (kind === 'encrypt') {
     expect(await session.encrypt({ contractAddress: ROUTER, userAddress: PAYER, value: 1000n }))
-      .toEqual({ handle: HANDLE, inputProof: '0xbeef' });
+      .toEqual(EV);
   } else if (kind === 'user-decrypt') {
     expect(await session.decryptValue({ handle: HANDLE, contractAddress: ROUTER })).toBe(42n);
   } else {
-    expect(await session.decryptPublic(HANDLE)).toEqual({ cleartext: 9n, decryptionProof: '0xab' });
+    expect(await session.decryptPublic(HANDLE)).toEqual({ cleartext: 9n, decryptionProof: DPROOF });
   }
 }
 
@@ -102,9 +106,9 @@ describe('P13 repeated guarded SDK epochs with uncancellable underlying work', (
               if (id === 0 && phase === 'request') await waitForSdk();
             };
             return {
-              encrypt: async (_p, o) => { await request(o); return { handle: HANDLE, inputProof: '0xbeef' }; },
+              encrypt: async (_p, o) => { await request(o); return EV; },
               decryptValue: async (_p, o) => { await request(o); return 42n; },
-              decryptPublic: async (_h, o) => { await request(o); return { cleartext: 9n, decryptionProof: '0xab' }; },
+              decryptPublic: async (_h, o) => { await request(o); return { cleartext: 9n, decryptionProof: DPROOF }; },
               close: () => { if (!isClosed) { isClosed = true; closed.push(id); live--; } },
             };
           },
