@@ -1,0 +1,563 @@
+{
+  "schema": "ghostpay.p13.tfhe-interrupt-recovery/v1",
+  "kind": "interrupt-recovery",
+  "recordedAt": "2026-12-08T20:37:49.749Z",
+  "seed": "20261208505050502026120850505050",
+  "provenance": {
+    "gitCommit": "954e64378d794cb482748c1189bd94cd9c585214",
+    "gitDirty": false,
+    "lockfileSha256": "ff0cc82b4d74074d336de924d8fa57b24fb4b45ec04488c851ab3d8ea4a72505",
+    "dependencies": {
+      "@zama-fhe/sdk": {
+        "version": "3.7.1",
+        "integrity": "sha512-TDW76u6Tqu+/6tpwqJ3/fw2ZdUC/KAZ1WctuzDkncABbg0mOkM3xFyPyfsI7hfS6f4FnwdZKNlu0F4VdTVvJpg==",
+        "packageJsonSha256": "c7fa0ed67e43b38ef71dd6aec2276931406cdc36112acfd6d3ea03d8662a3a7a"
+      },
+      "@fhevm/sdk": {
+        "version": "0.13.2",
+        "integrity": "sha512-M1ZUKdRJedxRa57bVeQ7jrzVP6hKAXjS8WabvMNJKBui7C2ZXDsvoyb7qpLqYib85obA+OQTwcPZV/oxWfciWA==",
+        "packageJsonSha256": "1441b93efc2fb40da0441f444840dc97da951053dd1c0685c231c021e209f256"
+      },
+      "@playwright/test": {
+        "version": "1.64.1",
+        "integrity": "sha512-IaYGml/nSOiZWROfPtuIL7neuu9qDOZ3TNvNljUIrhDMxiGTgPjzj/g9p9RxpS2tSepPDRY+UwAaEeiKtUvIAg==",
+        "packageJsonSha256": "6b1c8bb530059f2555530e8dcc1b3803565237e17598683b3766c0fa313b3fd6"
+      }
+    },
+    "runnerFiles": {
+      "packages/confidential-amounts/qualification/browser-path.mjs": "2b50360e85c46409d9fc3cabfd2fd1a8d713c3a8b29fa081b6950ee7421409bb",
+      "packages/confidential-amounts/qualification/chromium-path.mjs": "d4cee88156cb463ea5c0e11fd2f6c274bf07e7cbd1be576568f30e792146ca0c",
+      "packages/confidential-amounts/qualification/tfhe-browser.mjs": "ecae363f366bc0b5bc6f97692fb4ad83899434474dc47623a8af857cc8967012",
+      "packages/confidential-amounts/qualification/tfhe-checkpoint.mjs": "dc6db5c093b97c0e52cfe8846f4a91822e51d96f53a577f285e6ca3a8f02f62e",
+      "packages/confidential-amounts/qualification/tfhe-diagnostics.mjs": "bc88c24c82fc05aa7089553feab94db9e6f4f965c970e40a7c16c6aa5ee183e8",
+      "packages/confidential-amounts/qualification/tfhe-fuzz.mjs": "803f8e9d5ab5a0af7ed951d20442165af220562624abde4289cd508c39b87e98",
+      "packages/confidential-amounts/qualification/tfhe-local.mjs": "7e92808c5596b631fd69060298505255d4e9db721878b41cba70778dc5b979f9",
+      "packages/confidential-amounts/qualification/tfhe-prng.mjs": "8ee23b1bf2ca493327f808cd3cb1ca6499025bd0308a3aadaf0e438b60812281",
+      "packages/confidential-amounts/qualification/tfhe-provenance.mjs": "3f937068b522f4d61d08fe050142517b84690c46a5faf020adbfad3530695638",
+      "packages/confidential-amounts/qualification/tfhe-reconcile.mjs": "07e71f9bbf1b615ba76ff704b6779a29fe7b71e1b339dd983f377c3d9b87463e",
+      "packages/confidential-amounts/qualification/tfhe-result.mjs": "4b0da3a06d53a7dd968b4972ab31e0369db1777f6a4a3677af5bbaed48cae7e6",
+      "packages/confidential-amounts/qualification/tfhe-runner.mjs": "aac79a95e568fa8828578559e085f4c3fc6619812c637551cfd3a17b2e7ab462",
+      "packages/confidential-amounts/qualification/tfhe-schema.mjs": "07fcbb9ccb6ec269fe1b6ebe7acaa765896bb28482364cb952f75e088a58ab6c",
+      "packages/confidential-amounts/qualification/tfhe-stress.mjs": "b01fd00dd7e8b4f925954a7035c7728d844dcdbb1ec83468fdf93c9465ec06a4",
+      "packages/confidential-amounts/qualification/tfhe-summary.mjs": "58da2fc95f7ff3d6c7525a1d5037db4f877498a689abe157bc14423fbf2b56ef",
+      "packages/confidential-amounts/qualification/tfhe-verify.mjs": "41a68cb61668a7580a4e1489b3ab680c503dadbd694c4381e50c59c56c9b0a13",
+      "packages/confidential-amounts/qualification/tfhe-worker.mjs": "92a58b8054af600ddafc04c90c11697488a05d8432521319d2280c861f720b54"
+    },
+    "wasm": {
+      "file": "@fhevm/sdk/wasm/tfhe/v1.5.3/tfhe_bg.wasm",
+      "version": "1.5.3",
+      "size": 4997890,
+      "sha256": "dd349c2e34834527890a80e1b70bf5ee57a02aabb7f65e32a1bca654db9201ec",
+      "verified": true
+    }
+  },
+  "status": "passed",
+  "exitCode": 0,
+  "totalScenarios": 50,
+  "syntheticCount": 45,
+  "realCryptoCount": 5,
+  "passedScenarios": 50,
+  "failedScenarios": 0,
+  "scenarios": [
+    {
+      "index": 0,
+      "kind": "synthetic",
+      "fault": "SIGTERM",
+      "status": "passed",
+      "roundsBeforeInterrupt": 1,
+      "finalRounds": 6,
+      "durationMs": 2062.7,
+      "error": null
+    },
+    {
+      "index": 1,
+      "kind": "synthetic",
+      "fault": "SIGINT",
+      "status": "passed",
+      "roundsBeforeInterrupt": 1,
+      "finalRounds": 6,
+      "durationMs": 1979.2,
+      "error": null
+    },
+    {
+      "index": 2,
+      "kind": "synthetic",
+      "fault": "SIGKILL",
+      "status": "passed",
+      "roundsBeforeInterrupt": 1,
+      "finalRounds": 6,
+      "durationMs": 1829.5,
+      "error": null
+    },
+    {
+      "index": 3,
+      "kind": "synthetic",
+      "fault": "CORRUPT_CHECKPOINT",
+      "status": "passed",
+      "roundsBeforeInterrupt": 0,
+      "finalRounds": 0,
+      "durationMs": 204,
+      "error": null
+    },
+    {
+      "index": 4,
+      "kind": "synthetic",
+      "fault": "RESUME_PARAM_MISMATCH",
+      "status": "passed",
+      "roundsBeforeInterrupt": 1,
+      "finalRounds": 1,
+      "durationMs": 848.8,
+      "error": null
+    },
+    {
+      "index": 5,
+      "kind": "synthetic",
+      "fault": "SIGTERM",
+      "status": "passed",
+      "roundsBeforeInterrupt": 1,
+      "finalRounds": 6,
+      "durationMs": 1964.3,
+      "error": null
+    },
+    {
+      "index": 6,
+      "kind": "synthetic",
+      "fault": "SIGINT",
+      "status": "passed",
+      "roundsBeforeInterrupt": 1,
+      "finalRounds": 6,
+      "durationMs": 1994.4,
+      "error": null
+    },
+    {
+      "index": 7,
+      "kind": "synthetic",
+      "fault": "SIGKILL",
+      "status": "passed",
+      "roundsBeforeInterrupt": 1,
+      "finalRounds": 6,
+      "durationMs": 1859.3,
+      "error": null
+    },
+    {
+      "index": 8,
+      "kind": "synthetic",
+      "fault": "CORRUPT_CHECKPOINT",
+      "status": "passed",
+      "roundsBeforeInterrupt": 0,
+      "finalRounds": 0,
+      "durationMs": 244.6,
+      "error": null
+    },
+    {
+      "index": 9,
+      "kind": "synthetic",
+      "fault": "RESUME_PARAM_MISMATCH",
+      "status": "passed",
+      "roundsBeforeInterrupt": 1,
+      "finalRounds": 1,
+      "durationMs": 864.5,
+      "error": null
+    },
+    {
+      "index": 10,
+      "kind": "synthetic",
+      "fault": "SIGTERM",
+      "status": "passed",
+      "roundsBeforeInterrupt": 1,
+      "finalRounds": 6,
+      "durationMs": 1957.4,
+      "error": null
+    },
+    {
+      "index": 11,
+      "kind": "synthetic",
+      "fault": "SIGINT",
+      "status": "passed",
+      "roundsBeforeInterrupt": 1,
+      "finalRounds": 6,
+      "durationMs": 1999.6,
+      "error": null
+    },
+    {
+      "index": 12,
+      "kind": "synthetic",
+      "fault": "SIGKILL",
+      "status": "passed",
+      "roundsBeforeInterrupt": 1,
+      "finalRounds": 6,
+      "durationMs": 1833.5,
+      "error": null
+    },
+    {
+      "index": 13,
+      "kind": "synthetic",
+      "fault": "CORRUPT_CHECKPOINT",
+      "status": "passed",
+      "roundsBeforeInterrupt": 0,
+      "finalRounds": 0,
+      "durationMs": 225.6,
+      "error": null
+    },
+    {
+      "index": 14,
+      "kind": "synthetic",
+      "fault": "RESUME_PARAM_MISMATCH",
+      "status": "passed",
+      "roundsBeforeInterrupt": 1,
+      "finalRounds": 1,
+      "durationMs": 846.1,
+      "error": null
+    },
+    {
+      "index": 15,
+      "kind": "synthetic",
+      "fault": "SIGTERM",
+      "status": "passed",
+      "roundsBeforeInterrupt": 1,
+      "finalRounds": 6,
+      "durationMs": 1969.7,
+      "error": null
+    },
+    {
+      "index": 16,
+      "kind": "synthetic",
+      "fault": "SIGINT",
+      "status": "passed",
+      "roundsBeforeInterrupt": 1,
+      "finalRounds": 6,
+      "durationMs": 2019.4,
+      "error": null
+    },
+    {
+      "index": 17,
+      "kind": "synthetic",
+      "fault": "SIGKILL",
+      "status": "passed",
+      "roundsBeforeInterrupt": 1,
+      "finalRounds": 6,
+      "durationMs": 1835.3,
+      "error": null
+    },
+    {
+      "index": 18,
+      "kind": "synthetic",
+      "fault": "CORRUPT_CHECKPOINT",
+      "status": "passed",
+      "roundsBeforeInterrupt": 0,
+      "finalRounds": 0,
+      "durationMs": 238.4,
+      "error": null
+    },
+    {
+      "index": 19,
+      "kind": "synthetic",
+      "fault": "RESUME_PARAM_MISMATCH",
+      "status": "passed",
+      "roundsBeforeInterrupt": 1,
+      "finalRounds": 1,
+      "durationMs": 918.6,
+      "error": null
+    },
+    {
+      "index": 20,
+      "kind": "synthetic",
+      "fault": "SIGTERM",
+      "status": "passed",
+      "roundsBeforeInterrupt": 1,
+      "finalRounds": 6,
+      "durationMs": 2062.3,
+      "error": null
+    },
+    {
+      "index": 21,
+      "kind": "synthetic",
+      "fault": "SIGINT",
+      "status": "passed",
+      "roundsBeforeInterrupt": 1,
+      "finalRounds": 6,
+      "durationMs": 2110.6,
+      "error": null
+    },
+    {
+      "index": 22,
+      "kind": "synthetic",
+      "fault": "SIGKILL",
+      "status": "passed",
+      "roundsBeforeInterrupt": 1,
+      "finalRounds": 6,
+      "durationMs": 1982.9,
+      "error": null
+    },
+    {
+      "index": 23,
+      "kind": "synthetic",
+      "fault": "CORRUPT_CHECKPOINT",
+      "status": "passed",
+      "roundsBeforeInterrupt": 0,
+      "finalRounds": 0,
+      "durationMs": 229.2,
+      "error": null
+    },
+    {
+      "index": 24,
+      "kind": "synthetic",
+      "fault": "RESUME_PARAM_MISMATCH",
+      "status": "passed",
+      "roundsBeforeInterrupt": 1,
+      "finalRounds": 1,
+      "durationMs": 946.8,
+      "error": null
+    },
+    {
+      "index": 25,
+      "kind": "synthetic",
+      "fault": "SIGTERM",
+      "status": "passed",
+      "roundsBeforeInterrupt": 1,
+      "finalRounds": 6,
+      "durationMs": 2003,
+      "error": null
+    },
+    {
+      "index": 26,
+      "kind": "synthetic",
+      "fault": "SIGINT",
+      "status": "passed",
+      "roundsBeforeInterrupt": 1,
+      "finalRounds": 6,
+      "durationMs": 2057.3,
+      "error": null
+    },
+    {
+      "index": 27,
+      "kind": "synthetic",
+      "fault": "SIGKILL",
+      "status": "passed",
+      "roundsBeforeInterrupt": 1,
+      "finalRounds": 6,
+      "durationMs": 1855.2,
+      "error": null
+    },
+    {
+      "index": 28,
+      "kind": "synthetic",
+      "fault": "CORRUPT_CHECKPOINT",
+      "status": "passed",
+      "roundsBeforeInterrupt": 0,
+      "finalRounds": 0,
+      "durationMs": 225.2,
+      "error": null
+    },
+    {
+      "index": 29,
+      "kind": "synthetic",
+      "fault": "RESUME_PARAM_MISMATCH",
+      "status": "passed",
+      "roundsBeforeInterrupt": 1,
+      "finalRounds": 1,
+      "durationMs": 887,
+      "error": null
+    },
+    {
+      "index": 30,
+      "kind": "synthetic",
+      "fault": "SIGTERM",
+      "status": "passed",
+      "roundsBeforeInterrupt": 1,
+      "finalRounds": 6,
+      "durationMs": 2007.4,
+      "error": null
+    },
+    {
+      "index": 31,
+      "kind": "synthetic",
+      "fault": "SIGINT",
+      "status": "passed",
+      "roundsBeforeInterrupt": 1,
+      "finalRounds": 6,
+      "durationMs": 1998.6,
+      "error": null
+    },
+    {
+      "index": 32,
+      "kind": "synthetic",
+      "fault": "SIGKILL",
+      "status": "passed",
+      "roundsBeforeInterrupt": 1,
+      "finalRounds": 6,
+      "durationMs": 1854.2,
+      "error": null
+    },
+    {
+      "index": 33,
+      "kind": "synthetic",
+      "fault": "CORRUPT_CHECKPOINT",
+      "status": "passed",
+      "roundsBeforeInterrupt": 0,
+      "finalRounds": 0,
+      "durationMs": 235,
+      "error": null
+    },
+    {
+      "index": 34,
+      "kind": "synthetic",
+      "fault": "RESUME_PARAM_MISMATCH",
+      "status": "passed",
+      "roundsBeforeInterrupt": 1,
+      "finalRounds": 1,
+      "durationMs": 930.5,
+      "error": null
+    },
+    {
+      "index": 35,
+      "kind": "synthetic",
+      "fault": "SIGTERM",
+      "status": "passed",
+      "roundsBeforeInterrupt": 1,
+      "finalRounds": 6,
+      "durationMs": 2096.2,
+      "error": null
+    },
+    {
+      "index": 36,
+      "kind": "synthetic",
+      "fault": "SIGINT",
+      "status": "passed",
+      "roundsBeforeInterrupt": 1,
+      "finalRounds": 6,
+      "durationMs": 2044.8,
+      "error": null
+    },
+    {
+      "index": 37,
+      "kind": "synthetic",
+      "fault": "SIGKILL",
+      "status": "passed",
+      "roundsBeforeInterrupt": 1,
+      "finalRounds": 6,
+      "durationMs": 1871.4,
+      "error": null
+    },
+    {
+      "index": 38,
+      "kind": "synthetic",
+      "fault": "CORRUPT_CHECKPOINT",
+      "status": "passed",
+      "roundsBeforeInterrupt": 0,
+      "finalRounds": 0,
+      "durationMs": 222,
+      "error": null
+    },
+    {
+      "index": 39,
+      "kind": "synthetic",
+      "fault": "RESUME_PARAM_MISMATCH",
+      "status": "passed",
+      "roundsBeforeInterrupt": 1,
+      "finalRounds": 1,
+      "durationMs": 892.7,
+      "error": null
+    },
+    {
+      "index": 40,
+      "kind": "synthetic",
+      "fault": "SIGTERM",
+      "status": "passed",
+      "roundsBeforeInterrupt": 1,
+      "finalRounds": 6,
+      "durationMs": 2034.4,
+      "error": null
+    },
+    {
+      "index": 41,
+      "kind": "synthetic",
+      "fault": "SIGINT",
+      "status": "passed",
+      "roundsBeforeInterrupt": 1,
+      "finalRounds": 6,
+      "durationMs": 2056.8,
+      "error": null
+    },
+    {
+      "index": 42,
+      "kind": "synthetic",
+      "fault": "SIGKILL",
+      "status": "passed",
+      "roundsBeforeInterrupt": 1,
+      "finalRounds": 6,
+      "durationMs": 1877.3,
+      "error": null
+    },
+    {
+      "index": 43,
+      "kind": "synthetic",
+      "fault": "CORRUPT_CHECKPOINT",
+      "status": "passed",
+      "roundsBeforeInterrupt": 0,
+      "finalRounds": 0,
+      "durationMs": 224.3,
+      "error": null
+    },
+    {
+      "index": 44,
+      "kind": "synthetic",
+      "fault": "RESUME_PARAM_MISMATCH",
+      "status": "passed",
+      "roundsBeforeInterrupt": 1,
+      "finalRounds": 1,
+      "durationMs": 886.3,
+      "error": null
+    },
+    {
+      "index": 45,
+      "kind": "real-tfhe-wasm",
+      "fault": "SIGTERM",
+      "status": "passed",
+      "roundsBeforeInterrupt": 1,
+      "finalRounds": 2,
+      "durationMs": 161482.3,
+      "error": null
+    },
+    {
+      "index": 46,
+      "kind": "real-tfhe-wasm",
+      "fault": "SIGTERM",
+      "status": "passed",
+      "roundsBeforeInterrupt": 1,
+      "finalRounds": 2,
+      "durationMs": 158592.4,
+      "error": null
+    },
+    {
+      "index": 47,
+      "kind": "real-tfhe-wasm",
+      "fault": "SIGTERM",
+      "status": "passed",
+      "roundsBeforeInterrupt": 1,
+      "finalRounds": 2,
+      "durationMs": 157873.7,
+      "error": null
+    },
+    {
+      "index": 48,
+      "kind": "real-tfhe-wasm",
+      "fault": "SIGINT",
+      "status": "passed",
+      "roundsBeforeInterrupt": 1,
+      "finalRounds": 2,
+      "durationMs": 159057,
+      "error": null
+    },
+    {
+      "index": 49,
+      "kind": "real-tfhe-wasm",
+      "fault": "SIGKILL",
+      "status": "passed",
+      "roundsBeforeInterrupt": 1,
+      "finalRounds": 2,
+      "durationMs": 157844.8,
+      "error": null
+    }
+  ]
+}
