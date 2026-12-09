@@ -303,13 +303,13 @@ test.describe('M8 receipt/vault lifecycle (real IndexedDB)', () => {
     const DECRYPT = /Could not decrypt or validate the reconciliation data\./;
     interface Mutant { name: string; text: string; refusal: RegExp }
     const mutants: Mutant[] = [
-      { name: 'empty-object', text: '{}', refusal: /Invalid reconciliation scope\./ },
+      { name: 'empty-object', text: '{}', refusal: FORMAT },
       { name: 'not json', text: 'not json at all', refusal: FORMAT },
       { name: 'truncated', text: good.slice(0, Math.floor(good.length / 2)), refusal: FORMAT },
       { name: 'foreign seller scope (valid backup of another seller)', text: foreign, refusal: SCOPE },
       { name: 'sellerKeyId rewritten to another valid key id', text: JSON.stringify({ ...doc, sellerKeyId: 'ab'.repeat(32) }), refusal: SCOPE },
       { name: 'trailing garbage', text: `${good}x`, refusal: FORMAT },
-      { name: 'plaintext legacy array', text: '[{"transactionHash":"0x00"}]', refusal: /Invalid reconciliation scope\./ },
+      { name: 'plaintext legacy array', text: '[{"transactionHash":"0x00"}]', refusal: FORMAT },
       { name: 'ciphertext: one lowercase hex nibble changed (format valid, GCM must reject)', text: JSON.stringify({ ...doc, ciphertext: flippedCipher }), refusal: DECRYPT },
       { name: 'iv: one lowercase hex nibble changed (GCM must reject)', text: JSON.stringify({ ...doc, iv: flipNibble(iv, 3) }), refusal: DECRYPT },
       { name: 'ciphertext emptied', text: JSON.stringify({ ...doc, ciphertext: '' }), refusal: FIELDS },
@@ -339,12 +339,24 @@ test.describe('M8 receipt/vault lifecycle (real IndexedDB)', () => {
     await expect(ledgerOf(page).getByLabel('Encrypted reconciliation backup', { exact: true })).toHaveValue('');
     await expect(previewButton(page)).toBeDisabled();
     await verifyUnchanged('oversize file', overJson);
-    // (b) Textarea: set programmatically (a typing user is capped by maxLength, a script is not), so the vault's own
-    //     parseEnvelope size check is what refuses.
-    const outcomeOver = await attemptPreview(page, overJson, 'textarea');
-    expect(outcomeOver.activated).toBe(false);
-    expect(outcomeOver.alert, 'oversize textarea text refused by the vault size check').toMatch(/Encrypted reconciliation data exceeds its safety limit\./);
-    await verifyUnchanged('oversize textarea', overJson);
+    // (b) Textarea. Its own limit is lower-level: maxLength=8,000,000 UTF-16 units truncates what the browser accepts, so an
+    //     8,000,000+ unit text is cut to 8,000,000 units, which is no longer valid JSON. Assert that actual behavior (the
+    //     textarea cap plus the invalid-format refusal), not a size message the textarea path cannot produce for ASCII.
+    const outcomeCut = await attemptPreview(page, overJson, 'textarea');
+    const cutLength = (await ledgerOf(page).getByLabel('Encrypted reconciliation backup', { exact: true }).inputValue()).length;
+    expect(cutLength, 'textarea maxLength caps what it holds').toBe(OVER);
+    expect(outcomeCut.activated).toBe(false);
+    expect(outcomeCut.alert, 'truncated over-cap text is refused').toMatch(FORMAT);
+    await verifyUnchanged('oversize textarea (truncated by maxLength)', overJson);
+    // (c) Textarea, vault size check: valid JSON that stays UNDER the 8,000,000-unit maxLength but is over 8,000,000 UTF-8
+    //     BYTES (two-byte characters), so the textarea accepts it whole and parseEnvelope's byte-length check refuses it.
+    const overBytes = JSON.stringify({ pad: '\u00e9'.repeat(4_000_000) });
+    expect(overBytes.length).toBeLessThan(OVER);
+    expect(Buffer.byteLength(overBytes, 'utf8')).toBeGreaterThan(OVER);
+    const outcomeBytes = await attemptPreview(page, overBytes, 'textarea');
+    expect(outcomeBytes.activated).toBe(false);
+    expect(outcomeBytes.alert, 'over-cap UTF-8 bytes refused by the vault size check').toMatch(/Encrypted reconciliation data exceeds its safety limit\./);
+    await verifyUnchanged('oversize textarea (UTF-8 bytes)', overBytes);
     // The genuine backup still previews after all the refusals (no sticky error state).
     expect(await previewBackup(page, good)).toBe(true);
     expect(seen.external()).toEqual([]);
