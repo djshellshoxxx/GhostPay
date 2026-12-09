@@ -51,6 +51,7 @@ export function checkDestinationReuse(
   candidate: Candidate, chainId: number, destination: string, remember: boolean,
 ): DestinationNotice | undefined {
   try {
+    if (typeof destination !== 'string') return undefined;
     const address = destination.trim();
     if (!Number.isSafeInteger(chainId) || chainId <= 0 || address.length !== 42 || !isAddress(address)) return undefined;
     if (candidate.kind === 'invoice' && (!isAddress(candidate.payer) || !/^[0-9a-f]{64}$/.test(candidate.invoiceDigest))) return undefined;

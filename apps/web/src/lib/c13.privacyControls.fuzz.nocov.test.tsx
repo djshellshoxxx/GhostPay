@@ -320,6 +320,8 @@ describe('C13 110k nocov fuzz campaigns', () => {
       target.remove();
       if (printDescriptor) {
         Object.defineProperty(window, 'print', printDescriptor);
+      } else {
+        delete (window as unknown as { print?: unknown }).print;
       }
     }
   }, 60_000);

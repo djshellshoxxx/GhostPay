@@ -54,15 +54,23 @@ describe('C13 hardening regressions: destinationReuse', () => {
     ).toBe('unavailable');
   });
 
-  it('detects silent write drop or truncation via storage read-back while preserving matched reuse notice', () => {
-    const store = new Map<string, string>();
-    vi.spyOn(Storage.prototype, 'getItem').mockImplementation((key) => store.get(key) ?? null);
-    vi.spyOn(Storage.prototype, 'setItem').mockImplementation((key, value) => {
+  it('detects silent write drop and truncation via storage read-back while preserving matched reuse notice (LOW-5)', () => {
+    const droppedStore = new Map<string, string>();
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation((key) => droppedStore.get(key) ?? null);
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
       // Simulate silent drop when storing first history entry.
-      if (!store.has(key)) return;
-      store.set(key, value.slice(0, -4));
     });
+    expect(
+      checkDestinationReuse({ kind: 'invoice', payer: PAYER_A, invoiceDigest: DIGEST_A }, 11155111, DEST_A, true),
+    ).toBe('unavailable');
 
+    vi.restoreAllMocks();
+    window.sessionStorage.clear();
+    const truncatedStore = new Map<string, string>();
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation((key) => truncatedStore.get(key) ?? null);
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation((key, value) => {
+      truncatedStore.set(key, value.slice(0, -4));
+    });
     expect(
       checkDestinationReuse({ kind: 'invoice', payer: PAYER_A, invoiceDigest: DIGEST_A }, 11155111, DEST_A, true),
     ).toBe('unavailable');
@@ -86,6 +94,11 @@ describe('C13 hardening regressions: destinationReuse', () => {
         true,
       ),
     ).toBe('different-invoice');
+  });
+
+  it('returns undefined rather than unavailable for non-string runtime destination inputs (LOW-4)', () => {
+    expect(checkDestinationReuse({ kind: 'sweep', metaAddress: 'p' }, 84532, null as unknown as string, false)).toBeUndefined();
+    expect(checkDestinationReuse({ kind: 'sweep', metaAddress: 'p' }, 84532, undefined as unknown as string, true)).toBeUndefined();
   });
 
   it('guards non-array ownAddresses in isOwnOneTimeAddress', () => {
@@ -191,6 +204,75 @@ describe('C13 hardening regressions: metadataRetention & hooks', () => {
     toggledHook.rerender({ cb: null });
     expect(RETENTION_REGISTRIES.invoice.preview().count).toBe(before);
     toggledHook.unmount();
+
+    const nonObjectHook = renderHook(() => usePresentationRetention(null as unknown as object, () => {}, 'invoice'));
+    expect(RETENTION_REGISTRIES.invoice.preview().count).toBe(before);
+    nonObjectHook.unmount();
+  });
+
+  it('verifies retention storage write read-back and suppresses change event on silent drop/truncation (LOW-1)', () => {
+    const onPolicyEvent = vi.fn();
+    window.addEventListener(RETENTION_POLICIES.invoice.event, onPolicyEvent);
+    try {
+      const dropStorage = {
+        getItem: (): string | null => null,
+        setItem: (): void => {},
+      };
+      expect(writeRetentionDelay(300_000, dropStorage, 'invoice')).toBe(false);
+      expect(onPolicyEvent).not.toHaveBeenCalled();
+
+      const truncMap = new Map<string, string>();
+      const truncStorage = {
+        getItem: (k: string): string | null => truncMap.get(k) ?? null,
+        setItem: (k: string, v: string): void => {
+          truncMap.set(k, v.slice(0, -3));
+        },
+      };
+      expect(writeRetentionDelay(900_000, truncStorage, 'invoice')).toBe(false);
+      expect(onPolicyEvent).not.toHaveBeenCalled();
+    } finally {
+      window.removeEventListener(RETENTION_POLICIES.invoice.event, onPolicyEvent);
+    }
+  });
+
+  it('notifies observers and invalidates intermediate previews when failing clear re-entrantly registers (LOW-2)', () => {
+    const registry = RETENTION_REGISTRIES.proof;
+    const cleanups: Array<() => void> = [];
+    const counts: number[] = [];
+    let intermediatePreview: ReturnType<typeof registry.preview> | undefined;
+
+    const stop = registry.subscribe(() => {
+      const p = registry.preview();
+      counts.push(p.count);
+      if (intermediatePreview === undefined && p.count === 1) {
+        intermediatePreview = p;
+      }
+    });
+
+    try {
+      let didReentrant = false;
+      cleanups.push(
+        registry.register(() => {
+          if (!didReentrant) {
+            didReentrant = true;
+            cleanups.push(registry.register(() => {}));
+          }
+          throw new Error('clear boom');
+        }),
+      );
+      intermediatePreview = undefined;
+      counts.length = 0;
+
+      const p1 = registry.preview();
+      const res = registry.confirm(p1);
+      expect(res).toEqual({ kind: 'cleared', count: 0, failed: 1 });
+      expect(intermediatePreview).toBeDefined();
+      expect(counts).toEqual([1, 2]);
+      expect(registry.confirm(intermediatePreview!)).toEqual({ kind: 'stale' });
+    } finally {
+      stop();
+      for (const unreg of cleanups) unreg();
+    }
   });
 });
 
@@ -280,6 +362,45 @@ describe('C13 hardening regressions: usePrintTarget', () => {
     } finally {
       unmount();
       target.remove();
+    }
+  });
+
+  it('prevents outer print() from clobbering a new job started inside the previous onFinished callback (LOW-3)', () => {
+    const printSpy = vi.spyOn(window, 'print').mockImplementation(() => {});
+    const targetA = document.createElement('div');
+    const targetB = document.createElement('div');
+    document.body.append(targetA, targetB);
+    const hookA = renderHook(() => usePrintTarget());
+    const hookB = renderHook(() => usePrintTarget());
+    hookA.result.current.printRef(targetA);
+    hookB.result.current.printRef(targetB);
+
+    const bInnerDone = vi.fn();
+    const bOuterDone = vi.fn();
+    try {
+      act(() => {
+        hookA.result.current.print(() => {
+          hookB.result.current.print(bInnerDone);
+        });
+        hookB.result.current.print(bOuterDone);
+      });
+
+      expect(printSpy).toHaveBeenCalledTimes(2);
+      expect(document.querySelectorAll('[data-print-target]')).toHaveLength(1);
+      expect(targetA.hasAttribute('data-print-target')).toBe(false);
+      expect(targetB.hasAttribute('data-print-target')).toBe(true);
+
+      act(() => {
+        window.dispatchEvent(new Event('afterprint'));
+      });
+      expect(bInnerDone).toHaveBeenCalledOnce();
+      expect(bOuterDone).not.toHaveBeenCalled();
+      expect(document.querySelectorAll('[data-print-target]')).toHaveLength(0);
+    } finally {
+      hookA.unmount();
+      hookB.unmount();
+      targetA.remove();
+      targetB.remove();
     }
   });
 });

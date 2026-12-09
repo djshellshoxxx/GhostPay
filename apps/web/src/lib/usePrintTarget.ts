@@ -25,7 +25,14 @@ export function usePrintTarget(): {
     const element = target.current;
     if (element === null || !element.isConnected || finishCurrent.current !== undefined) return;
     try { finishActivePrint?.(); } catch { /* Previous print callback failure must not wedge new print requests. */ }
-    if (target.current !== element || !element.isConnected) return;
+    if (
+      target.current !== element ||
+      !element.isConnected ||
+      finishCurrent.current !== undefined ||
+      finishActivePrint !== undefined
+    ) {
+      return;
+    }
 
     let finished = false;
     const afterPrint = (): void => { finish(); };

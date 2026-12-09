@@ -12,7 +12,7 @@ export const RETENTION_POLICIES = {
 } as const;
 export type RetentionScope = keyof typeof RETENTION_POLICIES;
 interface ReadStorage { getItem(key: string): string | null }
-interface WriteStorage { setItem(key: string, value: string): void }
+interface WriteStorage { setItem(key: string, value: string): void; getItem?(key: string): string | null }
 const MAX_POLICY_BYTES = 128;
 const POLICY_ENCODER = new TextEncoder();
 const validDelay = (value: unknown): value is RetentionDelay => value === 0 || value === 300_000 || value === 900_000 || value === 3_600_000;
@@ -38,8 +38,15 @@ export function writeRetentionDelay(delay: RetentionDelay, storage?: WriteStorag
   if (!validDelay(delay) || !isRetentionScope(scope)) return false;
   try {
     const policy = RETENTION_POLICIES[scope];
-    (storage ?? globalThis.localStorage).setItem(policy.key, JSON.stringify({ delay }));
-    if (typeof window !== 'undefined') window.dispatchEvent(new Event(policy.event));
+    const targetStorage = storage ?? globalThis.localStorage;
+    const serialized = JSON.stringify({ delay });
+    targetStorage.setItem(policy.key, serialized);
+    if (typeof targetStorage.getItem === 'function' && targetStorage.getItem(policy.key) !== serialized) {
+      return false;
+    }
+    if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+      window.dispatchEvent(new Event(policy.event));
+    }
     return true;
   } catch { return false; }
 }
@@ -111,13 +118,18 @@ export class InvoicePreviewRetention {
     let mutated = false;
     for (const entry of entries) {
       if (!this.entries.has(entry)) continue;
+      const revBefore = this.revision;
       // Withdraw ownership before invoking the synchronous view adapter: reentrant cleanup cannot replay it.
       this.entries.delete(entry);
       this.clearing++;
       try { entry.clear(reason); entry.disposed = true; count++; mutated = true; }
       catch {
-        if (!entry.disposed) this.entries.add(entry);
-        else mutated = true;
+        if (!entry.disposed) {
+          this.entries.add(entry);
+          if (this.revision !== revBefore) mutated = true;
+        } else {
+          mutated = true;
+        }
         failed++;
       } finally { this.clearing--; }
     }

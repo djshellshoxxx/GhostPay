@@ -19,7 +19,7 @@ export function usePresentationRetention(identity: object | undefined, clear: (r
   latest.current = { identity, clear, scope };
   const hasClear = typeof clear === 'function';
   useLayoutEffect(() => {
-    if (identity === undefined || !hasClear || !isRetentionScope(scope)) return;
+    if (identity === undefined || identity === null || typeof identity !== 'object' || !hasClear || !isRetentionScope(scope)) return;
     let active = true;
     const registry = RETENTION_REGISTRIES[scope];
     const policy = RETENTION_POLICIES[scope];
