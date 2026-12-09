@@ -5,21 +5,32 @@
  * Source: adapted from the PL-7 canonical-refinement test of draft PR #855 (head 67fe483c, branch
  * feat/f18-dormant-app-integration) in this same repository (djshellshoxxx/GhostPay), not third-party code.
  * That draft only compared severity and the per-id `profileRule` of the profile package's own chain rules; this file
- * adds the key-family check, pinned classification of every chain rule and every profile rule so a new entry on
- * either side fails here until someone classifies it, and the dormant-boundary checks.
+ * adds the exact key id check (reviewed exceptions pinned), pinned classification of every chain rule and every
+ * profile rule so a new entry on either side fails here until someone classifies it, a relation/effect/key
+ * comparison against the profile package's own chain rules (known divergences pinned), a content check that the
+ * built `dist` still matches `rules.ts`, and the dormant-boundary checks.
  *
  * Dormant: `@ghostpay/privacy-profiles` is a devDependency of this package, imported by tests only. No runtime
  * import, no apps/web wiring, no activation.
  *
  * What this does NOT prove: that the local restatement in `profile.ts` (`evaluateSelection`) fires the same
  * conditions as the canonical `when` predicates, that pipeline projections reach every rule, or anything about live
- * providers, apps or deployed behaviour. It compares rule metadata (id, kind, code, key, ack) only.
+ * providers, apps or deployed behaviour. It compares rule metadata (id, kind, code, key, ack) only. Profile rules
+ * R-02 and R-41..R-46 have no restatement tagged with their id in this package (see the package README, Limits,
+ * and DEVIATIONS C.15): they are pinned below as unrefined, which proves nothing about their enforcement.
+ *
+ * The profile package is read from its built `dist` (its package `main`), so it must be built first
+ * (`npm run build:libs`, or `npm run build -w @ghostpay/privacy-profiles`). Staleness is checked by content (ids and
+ * keys of `rules.ts` against the loaded `RULES`), not by file mtime: the CI setup action restores every package's
+ * `dist` from a cache keyed on the sources, so a restored `dist` is older than the freshly checked-out `src` and an
+ * mtime comparison would fail on every cache hit.
  */
-import { readFileSync, readdirSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CHAIN_RULES as PROFILE_CHAIN_RULES, RULES, type RuleDef } from '@ghostpay/privacy-profiles';
-import { describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'vitest';
 import { CHAIN_RULES, type Effect } from './chainRules.js';
 
 type Severity = 'warn' | 'ack' | 'block';
@@ -121,6 +132,121 @@ const UNREFINED_PROFILE_RULES: readonly string[] = [
  */
 const INTENTIONALLY_STRICTER: ReadonlyMap<string, string> = new Map<string, string>();
 
+interface KeyException {
+  readonly chainKey: string;
+  readonly profileKey: string;
+  readonly reason: string;
+}
+
+/**
+ * Chain rules whose key id differs from the key of the profile rule they refine, on purpose. Both ids are pinned: a
+ * rename on either side (or the two becoming equal, which makes the row stale) fails until someone reviews it. Every
+ * other refinement must use the exact key id of its profile rule (the acknowledgement key for an ack rule).
+ */
+const KEY_EXCEPTIONS: ReadonlyMap<string, KeyException> = new Map<string, KeyException>([
+  [
+    'C-13',
+    {
+      chainKey: 'privacy.err.chain.ctToPool',
+      profileKey: 'privacy.err.conflict.ctNoPoolOrHops',
+      reason:
+        'chain-level message for a confidential step before a pool step; R-11 is the option-level conflict message. ' +
+        'The privacy-profiles chain rule C-13 uses the same chain key.',
+    },
+  ],
+  [
+    'C-13-unwrap',
+    {
+      chainKey: 'privacy.err.chain.ctToPool',
+      profileKey: 'privacy.err.conflict.ctNoPoolOrHops',
+      reason: 'rule added by this build (DEVIATIONS B); reuses the C-13 chain key.',
+    },
+  ],
+]);
+
+type Compared = 'relation' | 'effect' | 'key';
+const COMPARED: readonly Compared[] = ['relation', 'effect', 'key'];
+
+type Divergence = Partial<
+  Record<Compared, { readonly local: string | null; readonly canonical: string | null }>
+>;
+
+interface PinnedDivergence {
+  readonly diff: Divergence;
+  readonly reason: string;
+}
+
+/**
+ * Chain rules that exist in both packages but differ in relation, effect or key from the privacy-profiles chain rule
+ * of the same id. Observed, not endorsed: none of these refines a profile rule (a refining rule must agree), and each
+ * is listed for owner review in DEVIATIONS C.15. Pinned so any other divergence, or one of these changing or
+ * disappearing, fails until someone reviews it.
+ */
+const PINNED_DIVERGENCES: ReadonlyMap<string, PinnedDivergence> = new Map<string, PinnedDivergence>([
+  [
+    'C-09',
+    {
+      diff: {
+        key: {
+          local: 'privacy.err.conflict.poolDepositSponsored',
+          canonical: 'privacy.err.conflict.poolPayPayerMode',
+        },
+      },
+      reason: 'local key is one of the keys added by this build (DEVIATIONS B).',
+    },
+  ],
+  [
+    'C-11',
+    {
+      diff: { key: { local: null, canonical: 'privacy.warn.amountTimingMatch' } },
+      reason: 'both effects are none; the local rule has no key, the canonical rule carries a warning key.',
+    },
+  ],
+  [
+    'C-15',
+    {
+      diff: {
+        key: { local: 'privacy.warn.wrapUnwrapPublic', canonical: 'privacy.warn.chain.amountContinuity' },
+      },
+      reason:
+        'C-15 is split locally into C-15 and C-15-eq (DEVIATIONS B); the local warning key differs from the canonical one.',
+    },
+  ],
+  [
+    'C-24',
+    {
+      diff: {
+        effect: { local: 'none', canonical: 'warn' },
+        key: { local: null, canonical: 'privacy.warn.payjoinNoSilentPayment' },
+      },
+      reason: 'the local rule is informational (effect none, no key); the canonical rule warns.',
+    },
+  ],
+]);
+
+interface ChainRuleLike {
+  readonly id: string;
+  readonly relation: string;
+  readonly effect: string;
+  readonly key: string | null;
+}
+
+/** Per rule id present in both lists, the fields of {@link COMPARED} that differ. Ids with no difference are absent. */
+function divergences(
+  local: readonly ChainRuleLike[],
+  canonical: readonly ChainRuleLike[],
+): Record<string, Divergence> {
+  const out: Record<string, Divergence> = {};
+  for (const l of local) {
+    const c = canonical.find((x) => x.id === l.id);
+    if (c === undefined) continue;
+    const diff: { -readonly [K in Compared]?: { local: string | null; canonical: string | null } } = {};
+    for (const f of COMPARED) if (l[f] !== c[f]) diff[f] = { local: l[f], canonical: c[f] };
+    if (Object.keys(diff).length > 0) out[l.id] = diff;
+  }
+  return out;
+}
+
 const profileRule = (id: string): RuleDef | undefined => RULES.find((r) => r.id === id);
 
 /** What a rule does when it fires, read from its data: ack requirement, explicit code, else its kind. */
@@ -140,9 +266,67 @@ function keyFamily(key: string | null): Family | 'none' | 'other' {
   return 'other';
 }
 
+/** The key a chain rule refining `r` must use: the acknowledgement key for an ack rule, else the rule's own key. */
+function canonicalKey(r: RuleDef): string {
+  return profileSeverity(r) === 'ack' && r.then !== undefined && 'ack' in r.then ? r.then.ack : r.key;
+}
+
+/**
+ * Rule id -> key id read from the text of `rules.ts` (`{ id: 'R-xx', ... key: err('x') | warn('x') ... }`). A rule
+ * whose key cannot be read is left out, so the comparison in {@link staleRules} fails closed if the layout changes.
+ */
+function sourceRuleKeys(text: string): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const chunk of text.split(/(?=\bid: 'R-\d{2}')/)) {
+    const id = /^id: '(R-\d{2})'/.exec(chunk)?.[1];
+    const key = /\bkey: (err|warn)\('([^']+)'\)/.exec(chunk);
+    if (id !== undefined && key !== null) out.set(id, `privacy.${key[1] ?? ''}.${key[2] ?? ''}`);
+  }
+  return out;
+}
+
+/** Where the loaded rules (the built `dist`) differ from the `rules.ts` text in rule ids or key ids; [] when they agree. */
+function staleRules(sourceText: string, loaded: readonly { id: string; key: string }[]): string[] {
+  const fromSource = sourceRuleKeys(sourceText);
+  const out: string[] = [];
+  for (const r of loaded) {
+    const k = fromSource.get(r.id);
+    if (k === undefined) out.push(`${r.id}: in dist, not read from rules.ts`);
+    else if (k !== r.key) out.push(`${r.id}: key ${r.key} in dist, ${k} in rules.ts`);
+  }
+  for (const id of fromSource.keys())
+    if (!loaded.some((r) => r.id === id)) out.push(`${id}: in rules.ts, not in dist`);
+  return out;
+}
+
+/**
+ * Files under `root` (recursively) that are not tests and mention the profile package: `.ts` and `.tsx`, test files
+ * (`*.test.ts`, `*.test.tsx`) excluded. Matches the bare package name, so it covers `@ghostpay/privacy-profiles` and
+ * relative paths into `packages/privacy-profiles` (`../../privacy-profiles/src/...`) in imports, requires and
+ * comments alike. Returns paths relative to `root` with `/` separators, plus how many files were scanned.
+ */
+function profileMentions(root: string): { scanned: number; mentions: string[] } {
+  const mentions: string[] = [];
+  let scanned = 0;
+  const walk = (dir: string, rel: string): void => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const path = rel === '' ? entry.name : `${rel}/${entry.name}`;
+      if (entry.isDirectory()) walk(join(dir, entry.name), path);
+      else if (entry.isFile() && /\.tsx?$/.test(entry.name) && !/\.test\.tsx?$/.test(entry.name)) {
+        scanned += 1;
+        if (readFileSync(join(dir, entry.name), 'utf8').includes('privacy-profiles')) mentions.push(path);
+      }
+    }
+  };
+  walk(root, '');
+  return { scanned, mentions: mentions.sort() };
+}
+
 const sorted = (xs: readonly string[]): string[] => [...xs].sort();
 const duplicates = (xs: readonly string[]): string[] => xs.filter((x, i) => xs.indexOf(x) !== i);
 const refining = CHAIN_RULES.filter((r) => r.profileRule !== undefined);
+
+const here = dirname(fileURLToPath(import.meta.url));
 
 describe('PL-7 parity with @ghostpay/privacy-profiles RULES: data sanity', () => {
   it('RULES is non-empty with unique, well-formed ids', () => {
@@ -150,6 +334,43 @@ describe('PL-7 parity with @ghostpay/privacy-profiles RULES: data sanity', () =>
     const ids = RULES.map((r) => r.id as string);
     expect(duplicates(ids)).toEqual([]);
     for (const id of ids) expect(id).toMatch(/^R-\d{2}$/);
+  });
+
+  it('the loaded RULES (built dist) match the ids and keys in privacy-profiles src/rules.ts', () => {
+    const rulesSource = join(here, '..', '..', 'privacy-profiles', 'src', 'rules.ts');
+    expect(
+      staleRules(readFileSync(rulesSource, 'utf8'), RULES),
+      'privacy-profiles dist is stale, or the rules.ts layout changed: rebuild with `npm run build -w @ghostpay/privacy-profiles`, or update sourceRuleKeys',
+    ).toEqual([]);
+  });
+
+  it('staleRules reports a renamed key, a missing rule and an extra rule (synthetic)', () => {
+    const text = [
+      "{ id: 'R-01', kind: 'conflict', key: err('a') },",
+      "{ id: 'R-02', kind: 'warn', when: {},",
+      "    key: warn('b'), specRef: 'new' },",
+      "{ id: 'R-03', kind: 'conflict' },",
+    ].join('\n');
+    expect([...sourceRuleKeys(text)]).toEqual([
+      ['R-01', 'privacy.err.a'],
+      ['R-02', 'privacy.warn.b'],
+    ]);
+    expect(
+      staleRules(text, [
+        { id: 'R-01', key: 'privacy.err.a' },
+        { id: 'R-02', key: 'privacy.warn.b' },
+      ]),
+    ).toEqual([]);
+    expect(
+      staleRules(text, [
+        { id: 'R-01', key: 'privacy.err.renamed' },
+        { id: 'R-03', key: 'privacy.err.c' },
+      ]),
+    ).toEqual([
+      'R-01: key privacy.err.renamed in dist, privacy.err.a in rules.ts',
+      'R-03: in dist, not read from rules.ts',
+      'R-02: in rules.ts, not in dist',
+    ]);
   });
 
   it('the severity read from each profile rule agrees with its key family', () => {
@@ -207,15 +428,41 @@ describe('PL-7 parity: every refinement is checked against the canonical rule', 
         const prof = profileRule(id);
         if (prof === undefined) throw new Error(`unknown profile rule ${id}`);
         if (INTENTIONALLY_STRICTER.has(chain.id)) return;
-        const sev = profileSeverity(prof);
         expect(keyFamily(chain.key), `${chain.id} key ${String(chain.key)} vs ${id} ${prof.key}`).toBe(
-          SEVERITY_FAMILY[sev],
+          SEVERITY_FAMILY[profileSeverity(prof)],
         );
-        if (sev === 'ack' && prof.then !== undefined && 'ack' in prof.then)
-          expect(chain.key, `${chain.id} must use the acknowledgement key of ${id}`).toBe(prof.then.ack);
+      });
+
+      it('uses the exact key id of the profile rule, or a pinned reviewed exception', () => {
+        const prof = profileRule(id);
+        if (prof === undefined) throw new Error(`unknown profile rule ${id}`);
+        const exception = KEY_EXCEPTIONS.get(chain.id);
+        if (exception === undefined) {
+          expect(
+            chain.key,
+            `${chain.id} key differs from ${id} (${canonicalKey(prof)}): align it, or record the reviewed difference in KEY_EXCEPTIONS with a reason`,
+          ).toBe(canonicalKey(prof));
+          return;
+        }
+        expect(chain.key, `${chain.id}: chain key changed, review KEY_EXCEPTIONS`).toBe(exception.chainKey);
+        expect(canonicalKey(prof), `${chain.id}: key of ${id} changed, review KEY_EXCEPTIONS`).toBe(
+          exception.profileKey,
+        );
+        expect(keyFamily(chain.key), `${chain.id} exception must stay in the family of ${id}`).toBe(
+          SEVERITY_FAMILY[profileSeverity(prof)],
+        );
       });
     });
   }
+
+  it('KEY_EXCEPTIONS has no stale entry', () => {
+    for (const [cid, ex] of KEY_EXCEPTIONS) {
+      expect(ex.reason.length, cid).toBeGreaterThan(0);
+      expect(ex.chainKey, `${cid}: the exception no longer differs, remove it`).not.toBe(ex.profileKey);
+      const chain = refining.find((r) => r.id === cid);
+      expect(chain, `${cid} no longer refines a profile rule`).toBeDefined();
+    }
+  });
 
   it('INTENTIONALLY_STRICTER has no stale entry', () => {
     for (const [cid, reason] of INTENTIONALLY_STRICTER) {
@@ -286,10 +533,39 @@ describe('PL-7 parity: canonical chain rule refinements are preserved', () => {
       expect(r.profileRule, r.id).toBe(canonical.profileRule);
     }
   });
+
+  it('relation, effect and key of every shared chain rule match the profile package, except pinned divergences', () => {
+    const observed = divergences(CHAIN_RULES, PROFILE_CHAIN_RULES);
+    const pinned = Object.fromEntries([...PINNED_DIVERGENCES].map(([id, p]) => [id, p.diff]));
+    expect(
+      observed,
+      'a chain rule differs from privacy-profiles (or a pinned difference changed): align it, or review PINNED_DIVERGENCES and DEVIATIONS C.15',
+    ).toEqual(pinned);
+  });
+
+  it('PINNED_DIVERGENCES has a reason per entry and never covers a rule that refines a profile rule', () => {
+    for (const [id, p] of PINNED_DIVERGENCES) {
+      expect(p.reason.length, id).toBeGreaterThan(0);
+      expect(Object.keys(p.diff).length, id).toBeGreaterThan(0);
+      expect(Object.keys(REFINEMENTS), `${id} refines a profile rule, so it must agree`).not.toContain(id);
+    }
+  });
+
+  it('divergences reports relation, effect and key differences and ignores ids present on one side (synthetic)', () => {
+    const base = { id: 'C-X', relation: 'harmful', effect: 'warn', key: 'privacy.warn.a' };
+    expect(divergences([base], [base])).toEqual({});
+    expect(divergences([base], [{ ...base, id: 'C-Y', effect: 'block' }])).toEqual({});
+    expect(divergences([base], [{ ...base, relation: 'impossible', effect: 'block', key: null }])).toEqual({
+      'C-X': {
+        relation: { local: 'harmful', canonical: 'impossible' },
+        effect: { local: 'warn', canonical: 'block' },
+        key: { local: 'privacy.warn.a', canonical: null },
+      },
+    });
+  });
 });
 
 describe('dormant boundary: the profile package is a development dependency only', () => {
-  const here = dirname(fileURLToPath(import.meta.url));
   const manifest = JSON.parse(readFileSync(join(here, '..', 'package.json'), 'utf8')) as {
     dependencies?: Record<string, string>;
     devDependencies?: Record<string, string>;
@@ -306,12 +582,51 @@ describe('dormant boundary: the profile package is a development dependency only
       ).toEqual([]);
   });
 
-  it('no non-test source file imports it', () => {
-    const files = readdirSync(here).filter(
-      (f) => f.endsWith('.ts') && !f.endsWith('.test.ts') && !f.endsWith('.testutil.ts'),
-    );
-    expect(files.length).toBeGreaterThan(0);
-    for (const f of files)
-      expect(readFileSync(join(here, f), 'utf8'), f).not.toContain('@ghostpay/privacy-profiles');
+  it('no non-test source file under src (recursively) mentions it', () => {
+    const { scanned, mentions } = profileMentions(here);
+    expect(scanned).toBeGreaterThan(0);
+    expect(
+      mentions,
+      'non-test source must not import @ghostpay/privacy-profiles (dormant, devDependency only)',
+    ).toEqual([]);
+  });
+
+  describe('profileMentions (synthetic tree)', () => {
+    const roots: string[] = [];
+    afterAll(() => {
+      for (const r of roots) rmSync(r, { recursive: true, force: true });
+    });
+    const tree = (files: Record<string, string>): string => {
+      const root = mkdtempSync(join(tmpdir(), 'pl7-scan-'));
+      roots.push(root);
+      for (const [rel, text] of Object.entries(files)) {
+        mkdirSync(dirname(join(root, rel)), { recursive: true });
+        writeFileSync(join(root, rel), text);
+      }
+      return root;
+    };
+
+    it('finds a package import in a nested directory and a relative import into packages/privacy-profiles', () => {
+      const root = tree({
+        'ok.ts': 'export const a = 1;\n',
+        'lib/nested/deep.ts': "import { RULES } from '@ghostpay/privacy-profiles';\n",
+        'lib/rel.tsx': "import r from '../../../privacy-profiles/src/rules.js';\n",
+        'lib/dyn.ts': "export const m = () => import('../../privacy-profiles/dist/index.js');\n",
+        'x.test.ts': "import '@ghostpay/privacy-profiles';\n",
+        'lib/y.test.tsx': "import '@ghostpay/privacy-profiles';\n",
+        'notes.md': '@ghostpay/privacy-profiles\n',
+      });
+      expect(profileMentions(root)).toEqual({
+        scanned: 4,
+        mentions: ['lib/dyn.ts', 'lib/nested/deep.ts', 'lib/rel.tsx'],
+      });
+    });
+
+    it('reports nothing for a clean tree', () => {
+      expect(profileMentions(tree({ 'a.ts': 'export {};\n', 'sub/b.ts': 'export {};\n' }))).toEqual({
+        scanned: 2,
+        mentions: [],
+      });
+    });
   });
 });
