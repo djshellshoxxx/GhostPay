@@ -5874,3 +5874,27 @@ Worker: Antigravity agent. Branch: `agent/scanner-fuzz-nocov`. Base: `3e4c0f77ed
 Owned paths: `apps/web/src/lib/scannerCore.fuzz*.test.ts`, the matching note in `scripts/dev/README.md`, this claim.
 Not touched: product code, FHE #414, P12 receipts, P14 ZK, stopped products.
 Acceptance: the one-million-log fuzz runs only in the no-coverage pass (`vitest.nocov.config.ts`), uses a hex lookup table and a 360 s limit, and passes locally on 2 vCPUs; `scannerCore.ts` coverage thresholds stay met via `scannerCore.test.ts`.
+
+## GP-SYSTEM-INVARIANTS-A — System invariants preparation, deterministic harness, qualification and Fable handoff (2026-12-09 UTC)
+
+Worker: Antigravity (`GP-SYSTEM-INVARIANTS-A`). Branch: `test/gp-system-invariants-a`. Worktree: `/home/antigravity/worktrees/gp-system-invariants`. Base: `origin/main` `b40f2eca49318539a3c118d5a5bc797d7bd08f25`.
+
+Owned paths (100% disjoint, test-only and evidence-only):
+- `apps/web/src/test/system-invariants/**` (independent system model, deterministic async/tab/storage/network/crash scheduler, fault injectors, oracle bridge, unit/regression tests `*.test.ts`, seeded fuzz/stress suites `*.nocov.test.ts`, and guard-mutation tests)
+- `apps/web/e2e/system-invariants.spec.ts` (native browser E2E for real IndexedDB, cross-tab coordination, reload recovery, download/import, and wallet authorization)
+- `scripts/qa/system-invariants/**` (standalone mutation runner, local-contract/Anvil probe runner, and `verification.json` generator)
+- `docs/handoffs/GP-SYSTEM-INVARIANTS/**` (`STATUS.md`, `REQUIREMENTS.md`, `SYSTEM_MODEL.md`, `INVARIANTS.md`, `FINDINGS.md`, `TEST_RESULTS.md`, `WORKER_LEDGER.md`, `verification.json`, `NEXT_STEPS.md`, `FABLE_HANDOFF.md`, and compact per-problem evidence bundles if escalated)
+- This additive claim in `docs/ai/ACTIVE_WORK.md`.
+
+Reconciled active peer PRs and claims (read-only, untouched here): #380 (authoritative consolidation ledger / integration authority), #907 (`GP-PARALLEL-COMPLETION` coordinator), #908 (C07 durable payment attempts), #914 (C03 encrypted vaults and session locking), #920 (C12 sweep safety, journal, OP Stack fee, destination scope), #918 (`GP-FINANCIAL-ORACLE`, independent financial arithmetic oracle; reused conceptually/interface-compatibly without duplicating arithmetic or modifying `package-lock.json`), #916 (`GP-TOR-PRIVACY-QA`), #897 (C05 signed invoices and fees), #885 (C06 wallet authorization), #898/#900 (C10 ordinary signed receipts), #919 (recovery stealth export key-before-dedupe and unsupported-version refusal), plus GP27-GP45/GP80 privacy/qualification references.
+
+Not touched: production code, contracts, shared dependencies (`package.json`, `package-lock.json`), `vite.config.ts`, `playwright.config.ts`, `PACKAGE_MAP.md`, CI workflows, stopped products (F01/F02/F04/F08/F09/F11/F12/F13/F14/P07), dormant modules, or any other worker's branch/files. Integration authority (#380/#907) respected; no merge to `main`, no deployment, no live RPC or real-funds testing.
+
+Acceptance:
+- All 12 supported payment-lifecycle stages mapped in a source-pinned requirement-to-test matrix.
+- Test-only independent system model derived from authoritative specs with straightforward invariants verified and ambiguous/hard invariants marked `FABLE_REVIEW_REQUIRED`.
+- Deterministic test harness (scheduler, deferred promises, barriers, fake clocks, multi-tab, session revision, duplicate/reordered callbacks, storage/network faults, crash/restart, synthetic fixtures) excluded from production artifacts (`npm run build` + bundle scan verified).
+- Regression, seeded fuzz, bounded stress, mutation, and native Playwright browser tests run with exact commands, seeds, counts, timings, and actual outcomes recorded.
+- Production defects routed to active owners or escalated in `docs/handoffs/GP-SYSTEM-INVARIANTS/FABLE_HANDOFF.md` only when escalation criteria are met.
+- Typecheck, lint, affected Vitest (coverage + nocov), build/bundle scan, and secret scan pass on final head.
+
