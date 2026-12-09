@@ -267,9 +267,13 @@ Spec: `docs/future/modules/P13-confidential-amounts/SPEC.md`; record: `.../IMPLE
   `--require-clean`/`--allow-dirty`, latching `maxRssMB` stops, rethrowing `TypeError` in `refusedWithDiagnostic` + logging
   validation failures, and rejecting proxies/non-enumerable keys/oversized checkpoints/non-executable browser binaries), and PR `#888`
   Graphify P2 review fixes closed the remaining interrupt-recovery resume kind/count validation, concurrent fuzz/stress writer locking,
-  and incomplete-run stale report cleanup gaps, all resolved with Red-Green tests (`83/83` Node qualification tests). All 2026-12-08 runs
-  used disposable keys and 64-bit local CRS only; Tor Browser remains unqualified, 2-hour uninterrupted soak remains `partial`, and P13
-  settlement stays disabled (`P13_SETTLEMENT_DISABLED`).
+  and incomplete-run stale report cleanup gaps, all resolved with Red-Green tests (`83/83` Node qualification tests). On
+  2026-12-09 (post-`#888` merge `608fad6f`), launching the 2-hour soak with `--max-rss-mb 6000` exposed `ReferenceError: rssPeakMB is not defined`
+  in `tfhe-runner.mjs`; fixed by hoisting `let rssPeakMB` before `budgetExceeded()` with Red-Green test (`b49ac28c`, `84/84` Node tests),
+  followed by a verified `245`-round resumable real TFHE soak (`tfhe-soak-2h-20261209.json`, digest `76a5d913…`, `8,037 s` / `2.23 h`
+  active across `15` slices incl. `4` host `SIGKILL` recoveries at `589.4–590.0 s`, `881–904 MB` RSS, `8/8` neg, Chromium `159.0.8154.6`).
+  All runs used disposable keys and 64-bit local CRS only; Tor Browser remains unqualified, uninterrupted single-process 2h soak stays
+  `partial` (`590 s` container ceiling), and P13 settlement stays disabled (`P13_SETTLEMENT_DISABLED`).
 - **Port onto main, 2026-12-09.** Items P13-33 to P13-49 re-apply the fixes of the earlier phase C-F branch (ref
   `backup/p13-phaseF-20261203`, last commit `5cba3062`; that branch's numbers P13-15 to P13-33 are different items from
   main's P13-15 to P13-31 and are not used here) on top of main's verified-key, fence and relayer-pin design. P13-32 is

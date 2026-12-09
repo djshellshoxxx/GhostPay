@@ -207,9 +207,14 @@ TFHE local qualification harness (`packages/confidential-amounts/qualification/t
     `342–2,541 MB` RSS), and `100/100` bounded resumable real TFHE rounds
     ([`tfhe-stress-100rounds-20261208.{json,md}`](evidence/tfhe-stress-100rounds-20261208.md): `7` slices, `resumeCount=6`,
     `0` duplicates/failures, `879–909 MB` RSS, `8/8` negative checks).
-  - Sustained 2-hour soak ([`tfhe-sustained-assessment-20261208.{json,md}`](evidence/tfhe-sustained-assessment-20261208.md)):
-    marked **`partial`** (`499.9 s` longest uninterrupted single-process slice under the ~600s host limit; `5,728 s`
-    cumulative post-fix measured real TFHE execution).
+  - Sustained 2-hour soak (initial [`tfhe-sustained-assessment-20261208.{json,md}`](evidence/tfhe-sustained-assessment-20261208.md) ->
+    extended [`tfhe-sustained-assessment-20261209.{json,md}`](evidence/tfhe-sustained-assessment-20261209.md) and
+    [`tfhe-soak-2h-20261209.{json,md}`](evidence/tfhe-soak-2h-20261209.md)): launching with `--max-rss-mb 6000` caught
+    and fixed `rssPeakMB is not defined` in `tfhe-runner.mjs` (`b49ac28c`, TDD `84/84`). A subsequent `245`-round soak
+    (`c=2`, `crsBits=64`, Chromium `159.0.8154.6`, `8/8` neg, verified digest `76a5d913…`) ran `8,037 s` (`2.23 h`) active
+    (`8,294.4 s` wall) across `15` slices (`4` host `SIGKILL` recoveries at `589.4–590.0 s` + `10` `--duration-seconds 500`
+    budget stops + final pass), holding steady `881–904 MB` RSS with `0` duplicates/failures. Single-process uninterrupted
+    2h execution stays **`partial`** (`590 s` container kill limit); resumable 2h (`245`-round) execution **passed**.
 
 **Unchanged live gates:** `P13-07-A01` (Sepolia 2048-bit key/CRS, relayer, KMS, RPC), `P13-07-A05` (independent external
-audit), Tor Browser execution, and an uninterrupted 2-hour soak remain open/blocked, and **P13 FHE settlement remains disabled**.
+audit), Tor Browser execution, and an uninterrupted single-process 2-hour soak remain open/blocked, and **P13 FHE settlement remains disabled**.
