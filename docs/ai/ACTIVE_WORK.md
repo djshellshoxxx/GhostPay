@@ -5909,6 +5909,20 @@ Acceptance: test-first regressions for idempotent archive without rewrite, singl
 signature re-verification of imported receipts, conflict-safe import merge; deterministic fuzz and stress tests; ux-vault
 and dependent web/CLI reconciliation tests, typecheck and lint on the exact head. Draft PR only; no merge, deploy or lease.
 
+## GP-SYSTEM-INVARIANTS-B2 — Independent second review of the six escalated boundaries, reconciled with #937 (2026-12-09 UTC)
+
+Worker: Claude Fable cloud session `session_01KtKj8iDnzbSdk9hWQX5UAQ`. Branch: `review/gp-system-invariants-b2`, stacked on
+`test/gp-system-invariants-a` `322aea16d0f55081ab2a32462120c73a9388ad2c` (#925). The first resolution of this mission is #937
+(`FABLE_RESOLUTION.md`); this entry does not replace or edit it.
+
+Owned paths (additive): `docs/handoffs/GP-SYSTEM-INVARIANTS/SECOND_REVIEW.md`,
+`docs/handoffs/GP-SYSTEM-INVARIANTS/patches/**`, `apps/web/src/test/system-invariants-b/**`, the `INV-C07` probe in
+`apps/web/src/test/system-invariants/interleavings.test.ts` (flip only, together with the merge of a main that holds the fix),
+this entry. Not touched: production code, #937's files, any other stage A file, any peer PR branch.
+
+Acceptance: every difference from #937 is stated with its reason; every claim rests on a cited source line or a test that
+was run; checks that were not run are listed. No merge to main from this branch.
+
 ## GP-SYSTEM-INVARIANTS-A — System invariants preparation, deterministic harness, qualification and Fable handoff (2026-12-09 UTC)
 
 Worker: Antigravity (`GP-SYSTEM-INVARIANTS-A`). Branch: `test/gp-system-invariants-a`. Worktree: `/home/antigravity/worktrees/gp-system-invariants`. Base: `origin/main` `b40f2eca49318539a3c118d5a5bc797d7bd08f25`.

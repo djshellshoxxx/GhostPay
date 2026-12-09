@@ -1,0 +1,56 @@
+diff --git a/apps/web/src/test/system-invariants/interleavings.test.ts b/apps/web/src/test/system-invariants/interleavings.test.ts
+index 76a5f85e..649d3316 100644
+--- a/apps/web/src/test/system-invariants/interleavings.test.ts
++++ b/apps/web/src/test/system-invariants/interleavings.test.ts
+@@ -11,6 +11,7 @@ import type { Address, Hex } from '@ghostpay/chain-adapters';
+ import type { VaultRecord } from '@ghostpay/ux-vault/portable';
+ import { afterEach, describe, expect, it, vi } from 'vitest';
+ import { resolveAttempt } from '../../lib/attemptStatus';
++import { LocalizedTypeError } from '../../lib/errors';
+ import {
+   addReplacement,
+   attemptTxDigest,
+@@ -129,7 +130,7 @@ describe('GP-SYSTEM-INVARIANTS deterministic interleavings and candidate probes'
+     expect(wallet.sendCount()).toBe(1);
+   });
+ 
+-  it('INV-C01 [CONFIRMED / FABLE-INV-03]: receiptBindingForInvoice rejects on-time reconciled payment scanned after expiry and late-accepted payment', async () => {
++  it('INV-C01 [FIXED / FABLE-INV-03]: receiptBindingForInvoice decides expiry by the payment block time, so an on-time payment binds after expiry', async () => {
+     const fixture = await createSyntheticSettlementFixture({ token: USDC_84532, tokenAmount: '100', feePolicy: 'seller_pays' });
+     const inv = fixture.parsed.invoice;
+     const pub = getSessionPublic()!;
+@@ -159,18 +160,22 @@ describe('GP-SYSTEM-INVARIANTS deterministic interleavings and candidate probes'
+     const proposal = proposeInvoiceMatch(onTimeObs, [reg], [onTimeObs]);
+     expect(proposal.kind).toBe('exact');
+ 
+-    // Same on-time settlement fails receiptBindingForInvoice when seller wall-clock nowSeconds >= expiresAt
+-    expect(() =>
+-      withSessionSecrets((s) =>
+-        receiptBindingForInvoice(fixture.parsed, fixture.match, pub.signerPublicKey, s.keys, inv.expiresAt + 120),
+-      ),
+-    ).toThrow(/expired/i);
+-
+-    // Whereas before expiresAt it succeeds on the exact same match
+-    const bound = withSessionSecrets((s) =>
+-      receiptBindingForInvoice(fixture.parsed, fixture.match, pub.signerPublicKey, s.keys, inv.expiresAt - 1),
+-    );
+-    expect(bound.amountMinorUnits).toBe(fixture.expectedNet.toString());
++    // Fixed on main (PR #886): the scan's canonical block time decides, as in the ledger, not the seller's clock.
++    const bindAt = (blockTimestamp: string, nowSeconds: number) => withSessionSecrets((s) => receiptBindingForInvoice(
++      fixture.parsed,
++      { ...fixture.match, announcement: { ...fixture.match.announcement, blockTimestamp } },
++      pub.signerPublicKey, s.keys, nowSeconds,
++    ));
++    // (a) On time by block time, receipted after the invoice expired: binds.
++    expect(bindAt(String(inv.expiresAt - 60), inv.expiresAt + 120).amountMinorUnits).toBe(fixture.expectedNet.toString());
++    expect(bindAt(String(inv.expiresAt - 1), inv.expiresAt + 86_400).amountMinorUnits).toBe(fixture.expectedNet.toString());
++    // (b) Late by block time: refused at the boundary and after it, also while the seller's clock still reads "not expired".
++    expect(() => bindAt(String(inv.expiresAt), inv.expiresAt - 1)).toThrow(LocalizedTypeError);
++    expect(() => bindAt(String(inv.expiresAt + 5), inv.expiresAt + 120)).toThrow(LocalizedTypeError);
++    // (c) A malformed block time is refused, whatever the clock says.
++    for (const bad of ['', '0x10', '-1', '1e3', ' 5', '01', '9'.repeat(17)]) expect(() => bindAt(bad, inv.expiresAt - 1)).toThrow(LocalizedTypeError);
++    // Not asserted here: a scan record without a block time. #886 falls back to the seller's clock; FABLE_RESOLUTION.md
++    // (SI-P4-b) asks for a refusal. Pin it once the receipts owner has settled that.
+   });
+ 
+   it('INV-C02 [CONFIRMED / FABLE-INV-02]: sendPayment does not re-check eth_gasPrice or eth_call after the wallet disclosure wait', async () => {
