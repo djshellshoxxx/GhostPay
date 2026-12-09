@@ -58,6 +58,28 @@ function exchange(port: number, chunks: Buffer[], wantBytes: number, waitMs = 30
 }
 
 const greet = (...methods: number[]): Buffer => Buffer.from([5, methods.length, ...methods]);
+
+/**
+ * A loopback port that refuses TCP connections for as long as the handle is open, without a free-port race. It is the
+ * local port of an open client connection to an echo server: nothing listens on it, so a connect is answered with RST
+ * (ECONNREFUSED). The open client socket keeps the port bound without SO_REUSEADDR/SO_REUSEPORT, so no process can bind
+ * a listener to it until close(). Closing a server and reusing its port instead let a parallel test take the port.
+ */
+async function refusingPort(): Promise<Running> {
+  const anchor = await startHttpEcho();
+  const holder = net.connect({ host: '127.0.0.1', port: anchor.port });
+  await once(holder, 'connect');
+  const port = holder.localPort;
+  if (port === undefined) throw new Error('no local port');
+  return {
+    host: '127.0.0.1',
+    port,
+    close: async () => {
+      holder.destroy();
+      await anchor.close();
+    },
+  };
+}
 function connectReq(host: string, port: number, cmd = 1): Buffer {
   const h = Buffer.from(host);
   const p = Buffer.alloc(2);
@@ -245,12 +267,23 @@ describe('socks5 server', () => {
     expect(r).toEqual(Buffer.from([5, 0]));
   });
   it('connect refused by the target gives reply 5', async () => {
-    const dead = await startHttpEcho();
-    const port = dead.port;
-    await dead.close();
+    const { port } = track(await refusingPort());
     const p = track(await startSocks5Server({ hosts: { 'dead.test': '127.0.0.1' } }));
     const r = await exchange(p.port, [greet(0), connectReq('dead.test', port)], 12, 500);
     expect(r[3]).toBe(5);
+  });
+  it('the refusing target port cannot be taken by a listener while it is held (no free-port race)', async () => {
+    const { port } = track(await refusingPort());
+    // The SOCKS target is 127.0.0.1; the wildcard bind would cover it too. (IPv6 may be absent on CI runners.)
+    for (const host of ['127.0.0.1', '0.0.0.0']) {
+      const server = net.createServer();
+      const err = await new Promise<NodeJS.ErrnoException | undefined>((resolve) => {
+        server.once('error', resolve);
+        server.listen(port, host, () => { resolve(undefined); });
+      });
+      if (server.listening) await new Promise<void>((done) => { server.close(() => { done(); }); });
+      expect(err?.code, host).toBe('EADDRINUSE');
+    }
   });
   it('handles requests split across TCP segments', async () => {
     const echo = track(await startHttpEcho({ responseBody: 'split' }));
@@ -309,9 +342,7 @@ describe('connect proxy', () => {
     expect((await req(p.port, 'GET / HTTP/1.1\r\n\r\n')).startsWith('HTTP/1.1 400')).toBe(true);
     const f = track(await startConnectProxy({ forceStatus: 403 }));
     expect((await req(f.port, 'CONNECT a.test:1 HTTP/1.1\r\n\r\n')).startsWith('HTTP/1.1 403')).toBe(true);
-    const d = await startHttpEcho();
-    const dp = d.port;
-    await d.close();
+    const { port: dp } = track(await refusingPort());
     expect((await req(p.port, `CONNECT 127.0.0.1:${String(dp)} HTTP/1.1\r\n\r\n`)).startsWith('HTTP/1.1 502')).toBe(true);
     const far = track(await startConnectProxy({ hosts: { 'far.test': '8.8.8.8' } }));
     expect((await req(far.port, 'CONNECT far.test:80 HTTP/1.1\r\n\r\n')).startsWith('HTTP/1.1 502')).toBe(true);
@@ -355,8 +386,10 @@ describe('ohttp stubs', () => {
   });
   it('relay answers 502 when the gateway is down', async () => {
     const gw = await startOhttpGateway({ keyConfig: new Uint8Array(), handle: (b) => Promise.resolve(b) });
-    const url = gw.baseUrl;
+    // The gateway's own URL shape, pointed at a port that refuses for the whole test (see refusingPort).
+    const down = new URL(gw.baseUrl);
     await gw.close();
+    const url = `${down.protocol}//${down.hostname}:${String(track(await refusingPort()).port)}`;
     const relay = track(await startOhttpRelay({ gatewayUrl: url }));
     const r = await fetch(relay.relayUrl, { method: 'POST', headers: { 'content-type': OHTTP_REQ_TYPE }, body: 'x' });
     expect(r.status).toBe(502);

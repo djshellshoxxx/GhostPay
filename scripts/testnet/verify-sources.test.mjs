@@ -1,14 +1,15 @@
-// node --test scripts/testnet/verify-sources.test.mjs   (needs `cast` on PATH; no network: forge is a recording stub)
+// node --test scripts/testnet/verify-sources.test.mjs   (needs Foundry's `cast` on PATH or in ~/.foundry/bin; no network:
+// forge is a recording stub)
 // Without `cast` the tests skip with a reason, unless CI or REQUIRE_FOUNDRY=1 is set: then they fail (see foundry-gate.mjs).
 // SUPPLY-CHAIN-CI-06: manifest-derived strings must never reach a shell, and must be validated strictly.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { accessSync, chmodSync, constants, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
+import { delimiter, dirname, join, resolve } from 'node:path';
 import { after, test as baseTest } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { castAvailable, foundryGate } from './foundry-gate.mjs';
+import { foundryGate } from './foundry-gate.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const script = resolve(here, 'verify-sources.sh');
@@ -16,8 +17,22 @@ const good = JSON.parse(readFileSync(resolve(here, '../../deployments/31337.json
 const tmp = mkdtempSync(join(tmpdir(), 'verify-sources-'));
 after(() => rmSync(tmp, { recursive: true, force: true }));
 let n = 0;
-const toolPath = `${process.env.PATH ?? ''}:/root/.foundry/bin`;
-const gate = foundryGate({ env: process.env, hasCast: castAvailable(toolPath) });
+
+// The script encodes constructor args with the real `cast`. Resolve it once, from PATH or Foundry's default install
+// directory, and give every run the same absolute binary through its stub dir: a run never depends on the caller's
+// PATH or HOME (an unresolvable `cast` used to surface as an opaque exit 127 from the script).
+function findCast() {
+  const dirs = [...(process.env.PATH ?? '').split(delimiter), join(homedir(), '.foundry', 'bin'), '/root/.foundry/bin'];
+  for (const dir of dirs) {
+    if (dir === '') continue;
+    const candidate = join(dir, 'cast');
+    try { accessSync(candidate, constants.X_OK); return candidate; } catch { /* next */ }
+  }
+  return undefined;
+}
+const castPath = findCast();
+// Missing `cast`: skip with a reason locally; fail under CI or REQUIRE_FOUNDRY=1 (foundry-gate.mjs).
+const gate = foundryGate({ env: process.env, hasCast: castPath !== undefined });
 const test = (name, fn) => baseTest(name, { skip: gate.skip }, (t) => {
   if (gate.fail !== false) assert.fail(gate.fail);
   return fn(t);
@@ -35,8 +50,9 @@ function run(manifest, env = {}) {
   const log = join(root, 'forge.log');
   writeFileSync(join(root, 'bin/forge'), `#!/usr/bin/env bash\nprintf '%s\\n' "$*" >> "${log}"\n`);
   chmodSync(join(root, 'bin/forge'), 0o755);
+  if (castPath !== undefined) symlinkSync(castPath, join(root, 'bin/cast'));
   const r = spawnSync('bash', [join(root, 'scripts/testnet/verify-sources.sh'), '31337'], {
-    env: { PATH: `${join(root, 'bin')}:${toolPath}`, HOME: process.env.HOME ?? '/tmp', ...env },
+    env: { PATH: `${join(root, 'bin')}${delimiter}${process.env.PATH ?? ''}`, HOME: process.env.HOME ?? '/tmp', ...env },
     encoding: 'utf8',
   });
   return { ...r, root, forgeCalls: existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n') : [] };
