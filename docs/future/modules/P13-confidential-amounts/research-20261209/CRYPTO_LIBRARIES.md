@@ -28,7 +28,8 @@ Raw numbers: `/home/user/research/crypto-measurements.json` (outside the reposit
 3. **Measured with the pinned WASM, local key, local 64-bit CRS, single thread** (section 5): client key 40,625 B,
    compact public key 33,018 B, compressed server key 30.2 MB (uncompressed about 180.6 MB, computed and cross-checked),
    one `FheUint64` 528,101 B (4,583 B compressed), one proven u64 list 18,794 B, 64-bit CRS 3,428,584 B.
-   Encrypt+prove and verify+expand take seconds, not milliseconds; see the table for the 20-run figures.
+   Medians over 20 runs on a loaded shared host: encrypt+prove 10.15 s, verify+expand 21.43 s (of which about
+   19.25 s is the cast to compute blocks), local server key 5.76 s, decrypt 0.1 ms; local 64-bit CRS 57.3 s once.
 4. **CKKS is unfit for exact settlement**, and BFV/BGV are exact only modulo a plaintext modulus of at most 60 bits
    in SEAL. A node-seal run shows CKKS returning a fee of 2,500,000,017.52 where the exact `floor(t/400)` is
    2,499,999,999, and losing the low bit of 2^52+1 [E] (section 6).
@@ -45,8 +46,8 @@ Raw numbers: `/home/user/research/crypto-measurements.json` (outside the reposit
    and proved single-threaded with `crossOriginIsolated=false` [D]. Multi-threading needs COOP/COEP, which GitHub
    Pages cannot send. The docs already state this: `QUALIFICATION_20261209.md:98`,
    `HYBRID_FHE_ZK_RESEARCH_20261203.md:129,233`, `P13-07-QUALIFICATION.md:63-64`, `.github/workflows/pages.yml:5-7` [D].
-8. **New facts for existing documents** (section 11): `@fhevm/sdk` 0.13.2 defaults to TFHE **1.6.2**, not 1.5.3;
-   GhostPay pins 1.5.3 through `moduleVersions`. `@zama-fhe/relayer-sdk` 0.4.1 is marked deprecated on npm and pulls
+8. **New facts for existing documents** (section 12): `@fhevm/sdk` 0.13.2 defaults to TFHE **1.6.2**, not 1.5.3;
+   GhostPay selects 1.5.3 through an explicit `moduleVersions`. `@zama-fhe/relayer-sdk` 0.4.1 is marked deprecated on npm and pulls
    `tfhe`/`node-tfhe` 1.4.0-alpha.3 into the tree as a dev-only peer of the Hardhat mock. SEAL 4.7.3's 128-bit tables
    match `he-params.ts`. OpenFHE also implements CGGI/TFHE (binfhe), with default p-fail 2^-68.
 
@@ -150,17 +151,71 @@ carries no crate manifest].
 [E] `WebAssembly.Module.exports` plus an import-section parser (`wasm-mem-import.mjs`). `FheUint64` in the pinned
 build exposes exactly: `encrypt_with_client_key`, `encrypt_with_public_key`, `encrypt_with_compressed_public_key`,
 `decrypt`, `serialize`/`deserialize`, `safe_serialize`/`safe_deserialize` (`tfhe.d.ts:2461-2473`) [R].
-`TfheServerKey` exposes only `new` (`tfhe.d.ts:3289-3294`): the server key exists in the WASM solely to cast expanded
-compact lists (`RequiresCasting`), and it cannot be serialized there [R].
+`TfheServerKey` exposes only `new` and `set_server_key` (`tfhe.d.ts:3289-3305`). With no arithmetic exported, its use
+in this client API is the cast of expanded compact lists (`RequiresCasting`), and it cannot be serialized there [R].
 
-`@fhevm/sdk` 0.13.2 sets `DEFAULT_TFHE_VERSION = '1.6.2'` (`wasm/tfhe/loadTfheLib.js:12`) [R]. GhostPay's backend
-type only allows `'1.5.3' | '1.6.2'` and the artifact pin is 1.5.3
-(`<repo>/packages/confidential-amounts/src/backends/zama-sdk.ts:12`, `zama-artifacts.ts:42-56`) [R]. Any path that
-omits `moduleVersions` gets 1.6.2 bytes that the qualification pin does not cover.
+`@fhevm/sdk` 0.13.2 sets `DEFAULT_TFHE_VERSION = '1.6.2'` (`wasm/tfhe/loadTfheLib.js:12`), and an unset or `'auto'`
+tfhe version resolves to it (`wasm/tfheModuleVersion-p.ts`) [R]. `@zama-fhe/sdk` 3.7.1 defaults `moduleVersions` to
+`'auto'` and applies its own compatibility-rule resolution; where that lands was not traced [UNVERIFIED]. GhostPay's
+backend type only allows `'1.5.3' | '1.6.2'` and the artifact pin is 1.5.3
+(`<repo>/packages/confidential-amounts/src/backends/zama-sdk.ts:12`, `zama-artifacts.ts:42-56`) [R]. The 1.5.3 pin
+describes what runs only when `moduleVersions.tfhe` is set to `'1.5.3'` explicitly.
 
 ## 5. Measurements (pinned WASM, local key, local 64-bit CRS)
 
-MEASUREMENT_SECTION_PENDING
+Run: 2026-12-09T14:36:16.010Z, Node v22.23.5, linux x64, Intel(R) Xeon(R) Processor @ 2.30GHz, 4 vCPU, 16,869 MB RAM, repo HEAD `8a6d15cd07122018bd2dd1fd130eb5f09df4df3c` (task branch; the WASM pin and qualification modules are unchanged from base `1366f40c`). WASM pin verified (`dd349c2e34834527…`, 4,997,890 B), `initSync` 40.9 ms. Single-threaded (no `initThreadPool`). Config and metadata exactly as `tfhe-worker.mjs` (92-byte metadata, chain id 11155111, `ZkComputeLoad.Verify`, strict canonical deserialization). Every decrypt matched its plaintext. Peak RSS 465 MB.
+
+**Caveat: shared host.** Other workers ran CPU-heavy jobs at the same time (1-minute load average 3.67 to 9.73, median 6.63, on 4 vCPU, 81 samples). Treat timings as indicative upper values, not benchmarks. Sizes are exact.
+
+### 5.1 Sizes [E]
+
+| Artifact | `safe_serialize` bytes | `serialize` bytes | Note |
+|---|---|---|---|
+| Client key | 40,625 | 40,386 | local, secret |
+| Compact public key | 33,018 | 32,880 | equals the 33,018 B in `P13-07-QUALIFICATION.md:86` |
+| Compressed compact public key | 16,664 | | seeded |
+| Compressed server key | 30,212,612 | 30,212,391 | seeded BSK + KSK + PKE casting KSK |
+| Server key, uncompressed | not measurable | | `TfheServerKey` has no serialize in the WASM; computed payload 180,617,216 B (below) |
+| `FheUint64` encrypted with the client key | 528,101 | 526,872 | 32 blocks x 2,049 u64 = 524,544 B payload |
+| `CompressedFheUint64` (client key) | 4,583 | | seeded |
+| `FheUint64` after verify, expand and cast | 528,101 | | same layout as a client-key ciphertext |
+| Compact list, 1 x u64, no proof | 16,739 | | |
+| **Proven compact list, 1 x u64, 64-bit CRS** | **18,794** | | constant over 20 runs; equals the 18,794 B in the evidence |
+| Local CRS, 64-bit capacity | 3,428,584 | compressed 1,613,224; uncompressed 3,119,017 | equals the 3.43 MB in the evidence |
+
+Computed from the 1.5.3 parameters (u64 words, payload only): bootstrapping key n·level·(k+1)²·N = 60,162,048 B; big-to-small keyswitch key k·N·ks_level·(n+1) = 60,227,584 B; PKE casting keyswitch key 2048·4·919 = 60,227,584 B; **total about 180.6 MB**. Cross-check: the seeded forms sum to 30,212,096 B against a measured compressed server key of 30,212,391 B (difference 295 B of headers).
+
+### 5.2 Timings [E]
+
+| Operation | Runs | Median | p90 | Min | Max | Note |
+|---|---|---|---|---|---|---|
+| `TfheClientKey.generate` | 20 | 0.2 ms | 0.2 ms | 0.1 ms | 2.6 ms |  |
+| `TfheCompactPublicKey.new` | 20 | 1.5 ms | 3.1 ms | 1.2 ms | 4.9 ms |  |
+| `TfheServerKey.new` | 20 | 5.76 s | 6.67 s | 4.63 s | 7.23 s | local; the coprocessor role |
+| `TfheCompressedServerKey.new` | 1 | 5.70 s | | | | |
+| `CompactPkeCrs.from_config(config, 64)` | 1 | 57.34 s | | | | local CRS only |
+| `FheUint64.encrypt_with_client_key` | 20 | 16.2 ms | 16.4 ms | 12.2 ms | 16.9 ms |  |
+| `FheUint64.decrypt` (client-key ciphertext) | 20 | 0.1 ms | 0.3 ms | 0.1 ms | 1.7 ms |  |
+| Compact list `build_packed`, no proof | 20 | 2.1 ms | 2.4 ms | 1.3 ms | 3.6 ms |  |
+| **Encrypt + prove** (`build_with_proof_packed`) | 20 | 10.15 s | 10.73 s | 9.50 s | 11.78 s | the payer-side cost |
+| Strict deserialize (canonical re-serialize) | 20 | 0.1 ms | 0.3 ms | 0.1 ms | 3.3 ms |  |
+| **`verify_and_expand`** | 20 | 21.43 s | 23.29 s | 19.80 s | 23.89 s | includes the casting keyswitch |
+| `expand_without_verification` + `get_uint64` | 20 | 19.25 s | 20.19 s | 18.08 s | 21.81 s | casting only |
+| `get_uint64(0)` after `verify_and_expand` | 20 | 0.1 ms | 0.1 ms | 0.1 ms | 0.2 ms | already cast |
+| `decrypt` with the local key | 20 | 0.1 ms | 0.1 ms | 0.0 ms | 0.1 ms |  |
+
+Reading: in `verify_and_expand` (median 21.43 s) the cast of the 2048-dimension PKE ciphertext to compute blocks dominates (median 19.25 s without verification), so the proof check itself is roughly 2.18 s by difference (both measured on the same lists, same run; indicative only). The prior single-host evidence agrees in order of magnitude: encrypt+prove 10.5 to 11.7 s, verify+expand+decrypt 22 to 26 s, local server key 5.4 s, local CRS 52 s (`P13-07-QUALIFICATION.md:83-84`) [D].
+
+### 5.3 Other libraries, for scale (single runs) [E]
+
+| Library and parameters | Ciphertext bytes | Public key bytes | Values per ciphertext |
+|---|---|---|---|
+| TFHE-rs 1.5.3 `FheUint64` (above) | 526,872 (compressed 4,583) | 32,880 (compact) | one u64 |
+| SEAL 4.7.3 CKKS, N 8192, 60/40/40/60 | 393,329 | 524,401 | up to 4,096 approximate reals |
+| SEAL 4.7.3 BFV, N 8192, `BFVDefault`, t 60 bits | 524,401 | | 8,192 values mod t |
+| Lattigo v6.2.0 BGV, logN 13, logQP 163, T 65,537 | 262,478 | 393,304 | 8,192 values mod T |
+
+No compression mode was used for SEAL; the RLWE schemes amortise over slots, TFHE-rs does not.
 
 ## 6. Why CKKS is unacceptable for exact settlement (and what BFV/BGV do not give)
 
@@ -298,7 +353,7 @@ No patent search was performed for any library. Third-party scheme patents are p
    dev-only peer of `@fhevm/hardhat-plugin` and `@fhevm/mock-utils` 0.4.2. Its `tfhe`/`node-tfhe` 1.4.0-alpha.3 WASM
    must stay out of any runtime or qualification path.
 4. `@fhevm/sdk` 0.13.2 defaults to TFHE 1.6.2. Every runtime construction must keep passing
-   `moduleVersions.tfhe = '1.5.3'`, or the WASM pin in `tfhe-provenance.mjs` does not describe what runs.
+   `moduleVersions.tfhe = '1.5.3'`, or the WASM pin in `tfhe-provenance.mjs` may not describe what runs.
 5. Registry drift since the pins [REG]: `@zama-fhe/sdk` latest 3.9.2 (pinned 3.7.1), `@fhevm/sdk` latest 0.13.9
    (pinned 0.13.2), `tfhe`/`node-tfhe` latest 1.8.2, crate `tfhe` latest 1.8.2. No upgrade is proposed; the pins are
    what the qualification evidence covers.
