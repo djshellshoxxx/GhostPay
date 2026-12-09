@@ -38,7 +38,21 @@ No product source, dependency, contract, workflow, configuration, coverage thres
 | M6 fuzz | done: 129,557 + 16,117 cases after oracle hardening; only failure class P12F-001 | `m6/SUMMARY.md` |
 | M7 stress/soak | done: 25.0-minute soak, 0 violations; runner fixed to fail on violations | `m7/SUMMARY.md` |
 | M8 browser QA | Chromium only; Firefox, WebKit, Tor Browser and real devices UNQUALIFIED | `m8/SUMMARY.md` |
-| M9 qualification | pending exact-head CI after merging main | this file |
+| M9 qualification | local qualification done on the merged tree; exact-head CI recorded in the PR body | this file |
+
+## Post-merge local checks (after merging `origin/main` `be9367ba2`, merge commit `5d855eb85`)
+`docs/ai/ACTIVE_WORK.md` conflict resolved as a union (both entries kept; no main line removed). Commands run on the merged tree:
+| Check | Result |
+|---|---|
+| `node scripts/agent/affected.mjs --run --checks typecheck,lint,test` (affected: apps/web, packages/cli, packages/ux-vault; 25 libraries built first) | typecheck and lint clean; apps/web 362 files / 4,883 tests pass, 49 skipped (pre-existing skips, none added here), coverage 93.97/90.59/95.71/97.61; packages/cli 40 files / 995 pass; ux-vault 19 files / 445 pass, coverage 96.86/93.68/99.53/98.66 |
+| Script tests (same set) | 300 tests: 298 pass, 1 skip, 1 fail: the same environmental `verify-sources` failure (`cast: command not found`; Foundry absent here, installed in CI) |
+| `node --test scripts/tests/p12-dormancy.test.mjs` | 5/5, 0 skipped |
+| Playwright desktop, lead independent rerun: `p12f-receipt-lifecycle` (lean) and `p12f-dormancy-bundle` (lean) | 10/10 and 1/1 |
+| `bash scripts/scan-secrets.sh` | pass |
+
+## Milestone status update
+M9: local qualification done on the merged tree. Exact-head CI and the merge belong to the coordinator and the owner.
 
 ## Final head and CI
-Pending: filled in after the main merge and CI run.
+Not recorded in-tree: committing them would change the head they describe. The exact final head SHA and its green CI run URL are recorded
+in the PR #903 body and in the message to the consolidation lead. The owner merges; no lease is taken; nothing is bypassed.
