@@ -5,6 +5,7 @@ import { bytesToHex } from '@noble/hashes/utils.js';
 import fc from 'fast-check';
 import { privateKeyToAddress } from 'viem/accounts';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { UserFacingError } from './errors';
 import { exportArchive, previewArchiveImport } from './tagArchive';
 import { MemoryTagStore, TagVault } from './tags';
 
@@ -53,16 +54,9 @@ function isErrorWithSafeShape(error: unknown): boolean {
   if (!(error instanceof Error)) return false;
   return (
     error instanceof PortableVaultError
-    || error.name === 'PortableVaultError'
-    || error.name === 'UserFacingError'
     || error.name === 'CliError'
-    || error.name === 'JsonParseError'
-    || error.name === 'CommandError'
-    || error.name === 'UsageError'
-    || error.name === 'CliExit'
-    || error.name === 'RecoveryError'
-    || error.name === 'TypeError'
-    || error.name === 'Error'
+    || error.name === 'PortableVaultError'
+    || error.name === 'VaultError'
   );
 }
 
@@ -141,7 +135,7 @@ describe('C04 fuzz campaign (110,000 cases across keystore, tag archive, CLI ins
           }
 
           if (envelopeCase.mutateMode === 'nonString') {
-            expect(() => keystoreApi.validateKeystoreEnvelope(passCandidate as string)).toThrow();
+            expect(() => keystoreApi.validateKeystoreEnvelope(passCandidate as string)).toThrow(PortableVaultError);
             return;
           }
           if (envelopeCase.mutateMode === 'valid') {
@@ -226,8 +220,14 @@ describe('C04 fuzz campaign (110,000 cases across keystore, tag archive, CLI ins
           }
 
           // Invalid mode or pre-aborted signal in web wrapper always refuses pre-KDF
-          await expect(previewArchiveImport(unlockedVault, rawBytes, PASS, badMode as 'merge')).rejects.toThrow();
-          await expect(previewArchiveImport(unlockedVault, rawBytes, PASS, 'merge', aborted.signal)).rejects.toThrow();
+          await expect(previewArchiveImport(unlockedVault, rawBytes, PASS, badMode as 'merge')).rejects.toMatchObject({
+            name: 'UserFacingError',
+            translation: { key: 'error.tagArchive.invalidFile' },
+          });
+          await expect(previewArchiveImport(unlockedVault, rawBytes, PASS, 'merge', aborted.signal)).rejects.toMatchObject({
+            name: 'UserFacingError',
+            translation: { key: 'error.tagArchive.importCancelled' },
+          });
         },
       ),
       { seed: 2026120861, numRuns: 25_000 },
@@ -271,11 +271,23 @@ describe('C04 fuzz campaign (110,000 cases across keystore, tag archive, CLI ins
   it('20k: standalone recovery format detectors and keystore structural parity fail closed without raw throws', () => {
     const validObj = JSON.parse(validKeystore) as Record<string, unknown>;
     const spendPubHex = bytesToHex(secp256k1.getPublicKey(SPEND_1));
+    const nonStringSamples: unknown[] = [null, undefined, 42, {}, []];
+
+    const expectRecoveryError = (fn: () => unknown): void => {
+      try {
+        fn();
+        throw new Error('expected RecoveryError');
+      } catch (error) {
+        expect(error).toBeInstanceOf(Error);
+        expect((error as Error).name).toBe('RecoveryError');
+      }
+    };
 
     fc.assert(
       fc.property(
         fc.oneof(
           fc.string({ minLength: 0, maxLength: 400 }),
+          fc.record({ nonStrIdx: fc.integer({ min: 0, max: nonStringSamples.length - 1 }) }),
           fc.record({
             op: fc.constantFrom<'badVersion' | 'badKdfN' | 'badIv' | 'badCiphertextLen' | 'sameSpendView' | 'extraField'>(
               'badVersion',
@@ -289,20 +301,19 @@ describe('C04 fuzz campaign (110,000 cases across keystore, tag archive, CLI ins
           }),
         ),
         (sample) => {
-          if (typeof sample === 'string') {
+          if (typeof sample === 'string' || 'nonStrIdx' in sample) {
+            const rawText = typeof sample === 'string' ? sample : (nonStringSamples[sample.nonStrIdx] as string);
+            const detected = recoveryModule.detectFormat(rawText);
+            expect([undefined, 'public', 'keypair', 'master', 'sellerKeystore', 'rawPrivateKey', 'unsupported']).toContain(
+              detected,
+            );
             for (const fn of [
-              recoveryModule.detectFormat,
               recoveryModule.inspectSellerKeystore,
               recoveryModule.inspectKeypairFile,
               recoveryModule.inspectMasterFile,
               recoveryModule.parseRawPrivateKeyText,
             ]) {
-              try {
-                fn(sample);
-              } catch (error) {
-                expect(error).toBeInstanceOf(Error);
-                expect((error as Error).name).toBe('RecoveryError');
-              }
+              expectRecoveryError(() => fn(rawText));
             }
             return;
           }
@@ -317,10 +328,10 @@ describe('C04 fuzz campaign (110,000 cases across keystore, tag archive, CLI ins
 
           const mutatedText = JSON.stringify(copy);
           expect(() => keystoreApi.validateKeystoreEnvelope(mutatedText)).toThrow(PortableVaultError);
-          expect(() => recoveryModule.inspectSellerKeystore(mutatedText)).toThrow();
+          expectRecoveryError(() => recoveryModule.inspectSellerKeystore(mutatedText));
           if (sample.op === 'badCiphertextLen') {
             const subExact = JSON.stringify({ ...validObj, ciphertext: 'cd'.repeat(16 + (sample.val % 16)) });
-            expect(() => recoveryModule.inspectSellerKeystore(subExact)).toThrow();
+            expectRecoveryError(() => recoveryModule.inspectSellerKeystore(subExact));
           }
         },
       ),
@@ -330,6 +341,16 @@ describe('C04 fuzz campaign (110,000 cases across keystore, tag archive, CLI ins
 
   // Campaign 5 (10,000 cases, seed 2026120864)
   it('10k: deriveFromAnnouncement rejects invalid scalars/inputs and proves scheme-1 ownership invariant', () => {
+    const expectRecoveryError = (fn: () => unknown): void => {
+      try {
+        fn();
+        throw new Error('expected RecoveryError');
+      } catch (error) {
+        expect(error).toBeInstanceOf(Error);
+        expect((error as Error).name).toBe('RecoveryError');
+      }
+    };
+
     fc.assert(
       fc.property(
         fc.oneof(
@@ -342,18 +363,19 @@ describe('C04 fuzz campaign (110,000 cases across keystore, tag archive, CLI ins
         (variant) => {
           if (variant.mode === 'badScalar') {
             const bad = variant.zeroSpend ? new Uint8Array(32) : new Uint8Array(16).fill(1);
-            expect(() => recoveryModule.deriveFromAnnouncement({ spendingKey: bad, viewingKey: VIEW_1 }, validAnnouncement)).toThrow();
-            expect(() => recoveryModule.deriveFromAnnouncement({ spendingKey: SPEND_1, viewingKey: bad }, validAnnouncement)).toThrow();
+            expectRecoveryError(() => recoveryModule.deriveFromAnnouncement(null as unknown as { spendingKey: Uint8Array; viewingKey: Uint8Array }, validAnnouncement));
+            expectRecoveryError(() => recoveryModule.deriveFromAnnouncement({ spendingKey: bad, viewingKey: VIEW_1 }, validAnnouncement));
+            expectRecoveryError(() => recoveryModule.deriveFromAnnouncement({ spendingKey: SPEND_1, viewingKey: bad }, validAnnouncement));
             return;
           }
           if (variant.mode === 'badAnnouncement') {
-            expect(() => recoveryModule.deriveFromAnnouncement({ spendingKey: SPEND_1, viewingKey: VIEW_1 }, null)).toThrow();
-            expect(() =>
+            expectRecoveryError(() => recoveryModule.deriveFromAnnouncement({ spendingKey: SPEND_1, viewingKey: VIEW_1 }, null));
+            expectRecoveryError(() =>
               recoveryModule.deriveFromAnnouncement(
                 { spendingKey: SPEND_1, viewingKey: VIEW_1 },
                 { ...validAnnouncement, schemeId: variant.scheme },
               ),
-            ).toThrow();
+            );
             return;
           }
           if (variant.mode === 'owned') {
@@ -400,20 +422,26 @@ describe('C04 fuzz campaign (110,000 cases across keystore, tag archive, CLI ins
           fc.uint8Array({ minLength: 32, maxLength: 32 }),
           fc.constant<null>(null),
         ),
-        async (keyInput) => {
+        fc.constantFrom<'reject' | 'false' | 'badPass'>('reject', 'false', 'badPass'),
+        async (keyInput, mode) => {
           let capturedSlice: Uint8Array | undefined;
-          const failingVault = {
+          const mockVault = {
             unlocked: true,
             verifyKey: vi.fn((k: Uint8Array) => {
               capturedSlice = k;
+              if (mode === 'false') return Promise.resolve(false);
               return Promise.reject(new Error('synthetic verify fail'));
             }),
           } as unknown as TagVault;
 
           const callerBuf = keyInput instanceof Uint8Array ? keyInput.slice() : null;
-          await expect(
-            exportArchive(failingVault, (callerBuf ?? keyInput) as unknown as Uint8Array, PASS, { N: 1 << 14 }),
-          ).rejects.toThrow();
+          const passArg = mode === 'badPass' ? 'short' : PASS;
+          const promise = exportArchive(mockVault, (callerBuf ?? keyInput) as unknown as Uint8Array, passArg, { N: 1 << 14 });
+          if (callerBuf === null || callerBuf.byteLength !== 32 || mode !== 'reject') {
+            await expect(promise).rejects.toBeInstanceOf(UserFacingError);
+          } else {
+            await expect(promise).rejects.toThrow('synthetic verify fail');
+          }
 
           if (callerBuf !== null) {
             expect(callerBuf.every((b) => b === 0)).toBe(true);

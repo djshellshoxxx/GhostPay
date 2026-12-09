@@ -333,8 +333,22 @@ async function encryptKeystore(
   ) {
     throw new UserFacingError({ key: 'error.keystore.invalidKeys' });
   }
+  const rawMeta: unknown = meta;
+  if (
+    typeof rawMeta !== 'object' ||
+    rawMeta === null ||
+    Array.isArray(rawMeta) ||
+    typeof (rawMeta as { readonly metaAddress?: unknown }).metaAddress !== 'string' ||
+    typeof (rawMeta as { readonly signer?: unknown }).signer !== 'string'
+  ) {
+    throw new UserFacingError(BAD);
+  }
   const problem = passphraseProblemMessage(passphrase);
   if (problem !== undefined) throw new UserFacingError(problem);
+  const rawOptions: unknown = options;
+  if (typeof rawOptions !== 'object' || rawOptions === null || Array.isArray(rawOptions)) {
+    throw new UserFacingError({ key: 'error.keystore.invalidScryptCost' });
+  }
   const { r, p } = DEFAULT_SCRYPT;
   const N = options.N ?? DEFAULT_SCRYPT.N;
   if (!Number.isInteger(N) || N < MIN_N || N > MAX_N || (N & (N - 1)) !== 0) throw new UserFacingError({ key: 'error.keystore.invalidScryptCost' });

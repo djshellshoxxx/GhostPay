@@ -126,7 +126,13 @@ async function create(ctx: Ctx, a: Parsed): Promise<number> {
         keys.push(key);
       }
       const [spendingKey, viewingKey, signingKey] = keys as [Uint8Array, Uint8Array, Uint8Array];
-      const publicOf = (key: Uint8Array): string => { const scalar = secretScalarFromBytes(key); try { return signerPublicKeyHex(scalar); } finally { zeroize(scalar); } };
+      const publicOf = (key: Uint8Array): string => {
+        let scalar: SecretScalar;
+        try { scalar = secretScalarFromBytes(key); }
+        catch { throw usageError('BAD_SECRET', 'spending, viewing and signing keys must be valid secp256k1 private scalars.'); }
+        try { return signerPublicKeyHex(scalar); }
+        finally { zeroize(scalar); }
+      };
       const spending = publicOf(spendingKey); const viewing = publicOf(viewingKey); const signer = publicOf(signingKey);
       if (spending === viewing || signer === spending || signer === viewing) throw usageError('INDEPENDENT_SIGNER_REQUIRED', 'spending, viewing and signing keys must be pairwise independent.');
       const metaAddress = encodeMetaAddress({ spendingPublicKey: parseCompressedPoint(Buffer.from(spending, 'hex')), viewingPublicKey: parseCompressedPoint(Buffer.from(viewing, 'hex')) });

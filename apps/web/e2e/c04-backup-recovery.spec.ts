@@ -139,7 +139,18 @@ test.describe('C04 real-browser encrypted backup and independent recovery QA', (
       expect(exitCode, errChunks.join('')).toBe(0);
 
       const rawOutput = outChunks.join('');
+      const sellerSecrets = await recovery.decryptSellerKeystore(text, PASS_A);
+      let spendHex: string;
+      let viewHex: string;
+      try {
+        spendHex = bytesToHex(sellerSecrets.spendingKey);
+        viewHex = bytesToHex(sellerSecrets.viewingKey);
+      } finally {
+        recovery.wipe(sellerSecrets.spendingKey, sellerSecrets.viewingKey);
+      }
       expect(rawOutput).not.toContain(PASS_A);
+      expect(rawOutput).not.toContain(spendHex);
+      expect(rawOutput).not.toContain(viewHex);
       expect(rawOutput).not.toContain('"spendingKey"');
       expect(rawOutput).not.toContain('"viewingKey"');
       expect(rawOutput).not.toContain('"signingKey"');
@@ -298,24 +309,30 @@ test.describe('C04 real-browser encrypted backup and independent recovery QA', (
       recovery.wipe(pair.spendingKey, pair.viewingKey);
     }
 
-    await page.reload();
-    const snapshot = await page.evaluate(() => {
-      const entries = (store: Storage): [string, string][] =>
-        Array.from({ length: store.length }, (_, i) => {
-          const k = store.key(i) ?? '';
-          return [k, store.getItem(k) ?? ''];
-        });
-      return {
-        local: JSON.stringify(entries(localStorage)),
-        session: JSON.stringify(entries(sessionStorage)),
-        bodyText: document.body.innerText,
-      };
-    });
+    const readSnapshot = () =>
+      page.evaluate(() => {
+        const entries = (store: Storage): [string, string][] =>
+          Array.from({ length: store.length }, (_, i) => {
+            const k = store.key(i) ?? '';
+            return [k, store.getItem(k) ?? ''];
+          });
+        return {
+          local: JSON.stringify(entries(localStorage)),
+          session: JSON.stringify(entries(sessionStorage)),
+          bodyText: document.body.innerText,
+        };
+      });
 
-    for (const secret of [PASS_A, spendHex, viewHex]) {
-      expect(snapshot.local).not.toContain(secret);
-      expect(snapshot.session).not.toContain(secret);
-      expect(snapshot.bodyText).not.toContain(secret);
+    const beforeReload = await readSnapshot();
+    await page.reload();
+    const afterReload = await readSnapshot();
+
+    for (const snapshot of [beforeReload, afterReload]) {
+      for (const secret of [PASS_A, spendHex, viewHex]) {
+        expect(snapshot.local).not.toContain(secret);
+        expect(snapshot.session).not.toContain(secret);
+        expect(snapshot.bodyText).not.toContain(secret);
+      }
     }
   });
 });

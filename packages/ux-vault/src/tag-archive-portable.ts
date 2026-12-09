@@ -162,11 +162,20 @@ function header(N: number, r: number, p: number, salt: Uint8Array): Uint8Array<A
 /** Encrypts archive contents under a passphrase. Throws on a weak passphrase or out-of-cap contents. */
 async function encodeArchive(contents: ArchiveContents, passphrase: string, options: ArchiveOptions = {}): Promise<Uint8Array<ArrayBuffer>> {
   const rawContents: unknown = contents;
-  if (typeof rawContents !== 'object' || rawContents === null || !Array.isArray((rawContents as { readonly records?: unknown }).records)) {
+  if (
+    typeof rawContents !== 'object'
+    || rawContents === null
+    || Array.isArray(rawContents)
+    || !Array.isArray((rawContents as { readonly records?: unknown }).records)
+  ) {
     throw new UserFacingError(BAD);
   }
   const problem = passphraseProblemMessage(passphrase);
   if (problem !== undefined) throw new UserFacingError(problem);
+  const rawOptions: unknown = options;
+  if (typeof rawOptions !== 'object' || rawOptions === null || Array.isArray(rawOptions)) {
+    throw new UserFacingError({ key: 'error.tagArchive.invalidScryptCost' });
+  }
   const N = options.N ?? DEFAULT_SCRYPT.N;
   if (!Number.isInteger(N) || N < MIN_N || N > MAX_N || (N & (N - 1)) !== 0) throw new UserFacingError({ key: 'error.tagArchive.invalidScryptCost' });
   if (contents.records.length > MAX_ARCHIVE_RECORDS) throw new UserFacingError({ key: 'error.tagArchive.capacity', values: { maximum: String(MAX_ARCHIVE_RECORDS) } });
@@ -174,7 +183,11 @@ async function encodeArchive(contents: ArchiveContents, passphrase: string, opti
     version: 1,
     createdAt: contents.createdAt,
     keyVersion: contents.keyVersion,
-    records: contents.records.map((e) => ({ chainId: e.chainId, createdAt: e.createdAt, updatedAt: e.updatedAt, payload: e.payload })),
+    records: contents.records.map((e) => {
+      const rawEntry: unknown = e;
+      if (typeof rawEntry !== 'object' || rawEntry === null || Array.isArray(rawEntry)) throw new UserFacingError(BAD);
+      return { chainId: e.chainId, createdAt: e.createdAt, updatedAt: e.updatedAt, payload: e.payload };
+    }),
     history: contents.history,
   })) as Uint8Array<ArrayBuffer>;
   try {

@@ -2,6 +2,7 @@ import { encodeMetaAddress, parseCompressedPoint } from '@ghostpay/core-crypto';
 import { secp256k1 } from '@noble/curves/secp256k1.js';
 import { describe, expect, it } from 'vitest';
 import { createKeystoreApi } from './keystore-portable.js';
+import { PortableVaultError } from './portable-errors.js';
 import { createTagArchiveApi } from './tag-archive-portable.js';
 
 const keystoreApi = createKeystoreApi();
@@ -59,7 +60,25 @@ describe('C04 hardening regressions: keystore-portable', () => {
     ).rejects.toMatchObject({ code: 'error.keystore.invalidKeys' });
   });
 
-  it('rejects identical spending and viewing public keys inside validateKeystoreEnvelope before KDF work', async () => {
+  it('rejects non-object meta and options before KDF in encryptKeystore and same spend/view in validateKeystoreEnvelope', async () => {
+    await expect(
+      keystoreApi.encryptKeystore(
+        { spendingKey: SPEND, viewingKey: VIEW, signingKey: SIGN },
+        null as unknown as never,
+        PASS,
+        { N: 1 << 14 },
+      ),
+    ).rejects.toMatchObject({ name: 'PortableVaultError', code: 'error.keystore.invalidFile' });
+
+    await expect(
+      keystoreApi.encryptKeystore(
+        { spendingKey: SPEND, viewingKey: VIEW, signingKey: SIGN },
+        buildValidMeta(),
+        PASS,
+        null as unknown as never,
+      ),
+    ).rejects.toMatchObject({ name: 'PortableVaultError', code: 'error.keystore.invalidScryptCost' });
+
     const encoded = await keystoreApi.encryptKeystore(
       { spendingKey: SPEND, viewingKey: VIEW, signingKey: SIGN },
       buildValidMeta(),
@@ -72,13 +91,15 @@ describe('C04 hardening regressions: keystore-portable', () => {
     const spendPubHex = Buffer.from(secp256k1.getPublicKey(SPEND)).toString('hex');
     parsed.meta.metaAddress = `st:eth:0x${spendPubHex}${spendPubHex}`;
 
-    expect(() => keystoreApi.validateKeystoreEnvelope(JSON.stringify(parsed))).toThrow();
+    expect(() => keystoreApi.validateKeystoreEnvelope(JSON.stringify(parsed))).toThrowError(PortableVaultError);
   });
 });
 
 describe('C04 hardening regressions: tag-archive-portable', () => {
   it('rejects non-Uint8Array archive bytes in inspectArchive and decodeArchive', async () => {
-    expect(() => tagArchiveApi.inspectArchive('not-bytes' as unknown as Uint8Array)).toThrow();
+    expect(() => tagArchiveApi.inspectArchive('not-bytes' as unknown as Uint8Array)).toThrowError(
+      new PortableVaultError({ key: 'error.tagArchive.invalidFile' }),
+    );
     await expect(
       tagArchiveApi.decodeArchive(null as unknown as Uint8Array, PASS),
     ).rejects.toMatchObject({ code: 'error.tagArchive.invalidFile' });
@@ -101,14 +122,25 @@ describe('C04 hardening regressions: tag-archive-portable', () => {
     ).rejects.toMatchObject({ code: 'error.tagArchive.authentication' });
   });
 
-  it('rejects non-object contents and non-array records in encodeArchive', async () => {
+  it('rejects non-object contents, arrays, null record items, and null options in encodeArchive', async () => {
     await expect(
       tagArchiveApi.encodeArchive(null as unknown as never, PASS, { N: 1 << 14 }),
+    ).rejects.toMatchObject({ code: 'error.tagArchive.invalidFile' });
+    await expect(
+      tagArchiveApi.encodeArchive([] as unknown as never, PASS, { N: 1 << 14 }),
     ).rejects.toMatchObject({ code: 'error.tagArchive.invalidFile' });
     await expect(
       tagArchiveApi.encodeArchive({ createdAt: 1, keyVersion: 1, records: null as unknown as [], history: {} }, PASS, {
         N: 1 << 14,
       }),
     ).rejects.toMatchObject({ code: 'error.tagArchive.invalidFile' });
+    await expect(
+      tagArchiveApi.encodeArchive({ createdAt: 1, keyVersion: 1, records: [null as unknown as never], history: {} }, PASS, {
+        N: 1 << 14,
+      }),
+    ).rejects.toMatchObject({ code: 'error.tagArchive.invalidFile' });
+    await expect(
+      tagArchiveApi.encodeArchive({ createdAt: 1, keyVersion: 1, records: [], history: {} }, PASS, null as unknown as never),
+    ).rejects.toMatchObject({ code: 'error.tagArchive.invalidScryptCost' });
   });
 });

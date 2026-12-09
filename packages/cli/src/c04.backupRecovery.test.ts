@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { EventEmitter } from 'node:events';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -9,6 +10,7 @@ import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js';
 import { describe, expect, it } from 'vitest';
 import { inspectBackup, reconciliationApi } from './backup-data.js';
 import { G, G2, KEY_HEX, SIGNER, makeIo, stdoutJson } from './fixtures.testutil.js';
+import { CliError } from './io.js';
 import { createNodeIo } from './node-io.js';
 import { run } from './run.js';
 
@@ -17,6 +19,7 @@ const OTHER = 'larch-silver-ocean-butter-lantern-thrush';
 
 interface RecoveryModule {
   readonly LIMITS: { readonly keypairFileBytes: number; readonly maxPayments: number };
+  readonly MAX_PASSPHRASE_BYTES: number;
   readonly addressOfPoint: (pointBytes: Uint8Array) => string;
   readonly decryptSellerKeystore: (
     text: string,
@@ -26,6 +29,7 @@ interface RecoveryModule {
     pair: { readonly spendingKey: Uint8Array; readonly viewingKey: Uint8Array },
     announcement: Record<string, unknown>,
   ) => { readonly owned: boolean; readonly stealthAddress: string; readonly privateKey?: Uint8Array };
+  readonly wipe: (...buffers: (Uint8Array | undefined)[]) => void;
   readonly main: (
     argv: readonly string[],
     streams: { readonly stdin: NodeJS.ReadableStream; readonly stdout: NodeJS.WritableStream; readonly stderr: NodeJS.WritableStream },
@@ -38,8 +42,24 @@ async function loadRecoveryModule(): Promise<RecoveryModule> {
 }
 
 describe('C04 hardening regressions: CLI backup-data & backup commands', () => {
-  it('rejects non-Uint8Array inputs, oversized multi-byte payloads before decode, and classifies future keystore versions', () => {
-    expect(() => inspectBackup('not-bytes' as unknown as Uint8Array)).toThrow();
+  it('rejects non-Uint8Array, non-JSON, malformed GPA/reconciliation versions with BACKUP_INVALID and classifies future keystores', async () => {
+    expect(() => inspectBackup('not-bytes' as unknown as Uint8Array)).toThrowError(CliError);
+
+    expect(() => inspectBackup(new TextEncoder().encode('not json'))).toThrowError(
+      expect.objectContaining({ name: 'CliError', code: 'BACKUP_INVALID' }) as CliError,
+    );
+    const badJsonIo = makeIo({ bad: 'not json' });
+    expect(await run(['backup', 'inspect', '--in', 'bad', '--json'], badJsonIo)).toBe(1);
+    expect(JSON.parse(badJsonIo.err.join(''))).toMatchObject({ error: { code: 'BACKUP_INVALID' } });
+
+    expect(() => inspectBackup(new TextEncoder().encode('GPAbad'))).toThrowError(
+      expect.objectContaining({ name: 'CliError', code: 'BACKUP_INVALID' }) as CliError,
+    );
+    expect(() =>
+      inspectBackup(new TextEncoder().encode(JSON.stringify({ format: 'ghostpay-reconciliation', version: 'bad' }))),
+    ).toThrowError(expect.objectContaining({ name: 'PortableVaultError' }) as Error);
+    const badRecIo = makeIo({ badrec: JSON.stringify({ format: 'ghostpay-reconciliation', version: 'bad' }) });
+    expect(await run(['backup', 'inspect', '--in', 'badrec', '--json'], badRecIo)).toBe(1);
 
     const maxBytes = reconciliationApi.MAX_VAULT_BYTES;
     const unicodeCharCount = Math.floor(maxBytes / 2) + 64;
@@ -58,7 +78,30 @@ describe('C04 hardening regressions: CLI backup-data & backup commands', () => {
     expect(() => inspectBackup(futureKeystore)).toThrow(/unsupported encrypted backup version/i);
   });
 
-  it('rejects identical spending and viewing keys in backup create and emits sha256 digests', async () => {
+  it('rejects all-zero private scalars with BAD_SECRET and identical spend/view keys in backup create', async () => {
+    const zeroKey = '00'.repeat(32);
+    const zeroIo = makeIo({ spend: zeroKey, view: `${'00'.repeat(31)}01`, sign: KEY_HEX, pass: PASS });
+    expect(
+      await run(
+        [
+          'backup',
+          'create',
+          '--spending-key-file',
+          'spend',
+          '--viewing-key-file',
+          'view',
+          '--signing-key-file',
+          'sign',
+          '--passphrase-file',
+          'pass',
+          '--out',
+          'out.json',
+          '--json',
+        ],
+        zeroIo,
+      ),
+    ).toBe(2);
+    expect(JSON.parse(zeroIo.err.join(''))).toMatchObject({ error: { code: 'BAD_SECRET' } });
     const keyA = `${'00'.repeat(31)}01`;
     const io = makeIo({ spend: keyA, view: keyA, sign: KEY_HEX, pass: PASS });
     expect(
@@ -145,7 +188,8 @@ describe('C04 hardening regressions: CLI backup-data & backup commands', () => {
     io.env['PASS'] = PASS;
     io.constantRandom = true;
     const code = await run(['backup', 'generate', '--passphrase-env', 'PASS', '--out', 'deg.json', '--json'], io);
-    expect(code).not.toBe(0);
+    expect(code).toBe(1);
+    expect(JSON.parse(io.err.join(''))).toMatchObject({ error: { code: 'KEY_GENERATION_FAILED' } });
     expect(io.files.size).toBe(0);
   });
 
@@ -201,12 +245,14 @@ describe('C04 hardening regressions: CLI backup-data & backup commands', () => {
         { P1: PASS },
       );
       expect(tamperedRes.code).toBe(1);
+      expect(JSON.parse(tamperedRes.stderr)).toMatchObject({ error: { code: 'BACKUP_AUTHENTICATION_FAILED' } });
 
       const goodPass = await invokeCli(
         ['backup', 'verify', '--in', firstPath, '--passphrase-env', 'P1', '--json'],
         { P1: PASS },
       );
       expect(goodPass.code).toBe(0);
+      expect(JSON.parse(goodPass.stdout)).toMatchObject({ authenticated: true, recordCount: 3 });
 
       const rekeyRes = await invokeCli(
         ['backup', 'rekey', '--in', firstPath, '--out', rekeyPath, '--passphrase-env', 'P1', '--new-passphrase-env', 'P2', '--json'],
@@ -219,8 +265,16 @@ describe('C04 hardening regressions: CLI backup-data & backup commands', () => {
         { P1: PASS },
       );
       expect(verifyOld.code).toBe(1);
+      expect(JSON.parse(verifyOld.stderr)).toMatchObject({ error: { code: 'BACKUP_AUTHENTICATION_FAILED' } });
 
-      // Independent standalone recovery script against the real saved disk file (zero GhostPay app imports).
+      const verifyNew = await invokeCli(
+        ['backup', 'verify', '--in', rekeyPath, '--passphrase-env', 'P2', '--json'],
+        { P2: OTHER },
+      );
+      expect(verifyNew.code).toBe(0);
+      expect(JSON.parse(verifyNew.stdout)).toMatchObject({ authenticated: true, recordCount: 3 });
+
+      // Independent standalone recovery script against the real saved disk file via plain Uint8Array stdin chunk.
       const recovery = await loadRecoveryModule();
       const payment = deriveStealthPayment(genOut.metaAddress);
       const announcement = {
@@ -236,8 +290,14 @@ describe('C04 hardening regressions: CLI backup-data & backup commands', () => {
       stdout.on('data', (c: Buffer) => outBuf.push(c.toString('utf8')));
       stderr.on('data', (c: Buffer) => errBuf.push(c.toString('utf8')));
 
-      const stdin = PassThrough.from([Buffer.from(`${OTHER}\n`, 'utf8')]);
-      Object.assign(stdin, { isTTY: false });
+      const plainUint8Chunk = new TextEncoder().encode(`${OTHER}\n`);
+      const plainAsyncStdin = {
+        isTTY: false,
+        async *[Symbol.asyncIterator]() {
+          await Promise.resolve();
+          yield plainUint8Chunk;
+        },
+      } as unknown as NodeJS.ReadableStream;
 
       const recCode = await recovery.main(
         [
@@ -248,10 +308,11 @@ describe('C04 hardening regressions: CLI backup-data & backup commands', () => {
           JSON.stringify(announcement),
           '--reveal-private-keys',
         ],
-        { stdin, stdout, stderr },
+        { stdin: plainAsyncStdin, stdout, stderr },
       );
-      expect(recCode).toBe(0);
+      expect(recCode, errBuf.join('')).toBe(0);
       expect(errBuf.join('')).toBe('');
+      expect(plainUint8Chunk.every((b) => b === 0)).toBe(true);
       const recoveredOut = JSON.parse(outBuf.join('')) as {
         announcements: Array<{ owned: boolean; stealthAddress: string; privateKey: string }>;
       };
@@ -259,9 +320,13 @@ describe('C04 hardening regressions: CLI backup-data & backup commands', () => {
       expect(recoveredOut.announcements[0]!.owned).toBe(true);
       expect(recoveredOut.announcements[0]!.stealthAddress.toLowerCase()).toBe(payment.stealthAddress.toLowerCase());
       const privBytes = hexToBytes(recoveredOut.announcements[0]!.privateKey.slice(2));
-      expect(recovery.addressOfPoint(secp256k1.getPublicKey(privBytes, true)).toLowerCase()).toBe(
-        payment.stealthAddress.toLowerCase(),
-      );
+      try {
+        expect(recovery.addressOfPoint(secp256k1.getPublicKey(privBytes, true)).toLowerCase()).toBe(
+          payment.stealthAddress.toLowerCase(),
+        );
+      } finally {
+        recovery.wipe(privBytes);
+      }
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
@@ -269,27 +334,30 @@ describe('C04 hardening regressions: CLI backup-data & backup commands', () => {
 });
 
 describe('C04 hardening regressions: standalone stealth-export-recover.mjs', () => {
-  it('rejects non-Uint8Array or invalid scalar keys in deriveFromAnnouncement', async () => {
+  it('rejects null pairs and non-Uint8Array or invalid scalar keys in deriveFromAnnouncement', async () => {
     const recovery = await loadRecoveryModule();
     const validAnn = {
       ephemeralPublicKey: `0x${G}`,
       stealthAddress: '0x1111111111111111111111111111111111111111',
     };
     expect(() =>
+      recovery.deriveFromAnnouncement(null as unknown as never, validAnn),
+    ).toThrowError(expect.objectContaining({ name: 'RecoveryError', code: 'invalidFile' }) as Error);
+    expect(() =>
       recovery.deriveFromAnnouncement(
         { spendingKey: new Uint8Array(31), viewingKey: new Uint8Array(32).fill(1) },
         validAnn,
       ),
-    ).toThrow(/not a valid stealth export/i);
+    ).toThrowError(expect.objectContaining({ name: 'RecoveryError', code: 'invalidFile' }) as Error);
     expect(() =>
       recovery.deriveFromAnnouncement(
         { spendingKey: new Uint8Array(32), viewingKey: new Uint8Array(32).fill(1) },
         validAnn,
       ),
-    ).toThrow(/not a valid stealth export/i);
+    ).toThrowError(expect.objectContaining({ name: 'RecoveryError', code: 'invalidFile' }) as Error);
   });
 
-  it('bounds piped stdin passphrase length and inline --scan-announcement JSON size & duplicate keys', async () => {
+  it('bounds piped/TTY passphrase length and inline --scan-announcement JSON size & duplicate keys', async () => {
     const recovery = await loadRecoveryModule();
     const io = makeIo({
       'seller.json': JSON.stringify({
@@ -344,6 +412,31 @@ describe('C04 hardening regressions: standalone stealth-export-recover.mjs', () 
       expect(code2).toBe(2);
       expect(err2.join('')).toContain('passphrase too long');
       expect(oversizedChunk.every((b) => b === 0)).toBe(true);
+
+      // Mock TTY exceeding MAX_PASSPHRASE_BYTES (>4096) with Buffer chunk fails cleanly and restores rawMode(false)
+      const rawStates: boolean[] = [];
+      const ttyEmitter = new EventEmitter();
+      const ttyStdin = Object.assign(ttyEmitter, {
+        isTTY: true,
+        setRawMode: (mode: boolean) => {
+          rawStates.push(mode);
+        },
+        setEncoding: () => {},
+        pause: () => {},
+        resume: () => {
+          setTimeout(() => {
+            ttyEmitter.emit('data', Buffer.from('a'.repeat(recovery.MAX_PASSPHRASE_BYTES + 1)));
+          }, 0);
+        },
+      }) as unknown as NodeJS.ReadableStream;
+      const errTty: string[] = [];
+      const stderrTty = new PassThrough();
+      stderrTty.on('data', (c: Buffer) => errTty.push(c.toString('utf8')));
+      const codeTty = await recovery.main([sellerPath], { stdin: ttyStdin, stdout: new PassThrough(), stderr: stderrTty });
+      expect(codeTty).toBe(2);
+      expect(errTty.join('')).toContain('passphrase too long');
+      expect(rawStates).toEqual([true, false]);
+      expect(ttyEmitter.listenerCount('data')).toBe(0);
     } finally {
       await rm(dir, { recursive: true, force: true });
     }

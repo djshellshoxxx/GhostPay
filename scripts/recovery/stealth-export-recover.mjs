@@ -607,7 +607,9 @@ export async function decryptSellerKeystore(text, passphrase) {
  * whose announced view tag differs is still recovered. A match is ownership, not payment confirmation or finality.
  * Returns `privateKey` (caller wipes) only when the announcement belongs to this pair.
  */
-export function deriveFromAnnouncement({ spendingKey, viewingKey }, announcement) {
+export function deriveFromAnnouncement(pair, announcement) {
+  if (typeof pair !== 'object' || pair === null || Array.isArray(pair)) fail('invalidFile');
+  const { spendingKey, viewingKey } = pair;
   if (!(spendingKey instanceof Uint8Array) || spendingKey.byteLength !== 32 || !inRange(spendingKey)) fail('invalidFile');
   if (!(viewingKey instanceof Uint8Array) || viewingKey.byteLength !== 32 || !inRange(viewingKey)) fail('invalidFile');
   if (typeof announcement !== 'object' || announcement === null || Array.isArray(announcement)) fail('invalidAnnouncement');
@@ -822,7 +824,7 @@ async function readPassphrase(stdin, stderr) {
     let totalBytes = 0;
     try {
       for await (const c of stdin) {
-        const buf = Buffer.isBuffer(c) ? c : Buffer.from(String(c), 'utf8');
+        const buf = c instanceof Uint8Array ? c : Buffer.from(String(c), 'utf8');
         chunks.push(buf);
         totalBytes += buf.byteLength;
         if (totalBytes > MAX_PASSPHRASE_BYTES) throw new UsageError('passphrase too long');
@@ -838,22 +840,46 @@ async function readPassphrase(stdin, stderr) {
     }
   }
   stderr.write('Passphrase (not echoed): ');
-  stdin.setRawMode(true);
-  stdin.resume();
-  stdin.setEncoding('utf8');
+  let rawModeEnabled = false;
   try {
+    stdin.setRawMode(true);
+    rawModeEnabled = true;
+    stdin.resume();
+    stdin.setEncoding('utf8');
     return await new Promise((ok, reject) => {
       let pass = '';
+      let settled = false;
+      const cleanup = () => {
+        stdin.off('data', onData);
+        stdin.off('end', onEnd);
+        stdin.off('close', onEnd);
+        stdin.off('error', onError);
+      };
+      const succeed = (value) => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        pass = '';
+        ok(value);
+      };
+      const failPrompt = (error) => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        pass = '';
+        reject(error);
+      };
+      const onEnd = () => failPrompt(new UsageError('cancelled'));
+      const onError = () => failPrompt(new UsageError('cancelled'));
       const onData = (chunk) => {
-        for (const ch of chunk) {
+        const text = typeof chunk === 'string' ? chunk : Buffer.from(chunk).toString('utf8');
+        for (const ch of text) {
           if (ch === '\r' || ch === '\n') {
-            stdin.off('data', onData);
-            ok(pass);
+            succeed(pass);
             return;
           }
           if (ch === '\u0003' || ch === '\u0004') {
-            stdin.off('data', onData);
-            reject(new UsageError('cancelled'));
+            failPrompt(new UsageError('cancelled'));
             return;
           }
           // Erase a whole code point: slicing one UTF-16 unit would leave half of an emoji in the passphrase. No
@@ -862,8 +888,7 @@ async function readPassphrase(stdin, stderr) {
           else {
             const nextPass = pass + ch;
             if (Buffer.byteLength(nextPass, 'utf8') > MAX_PASSPHRASE_BYTES) {
-              stdin.off('data', onData);
-              reject(new UsageError('passphrase too long'));
+              failPrompt(new UsageError('passphrase too long'));
               return;
             }
             pass = nextPass;
@@ -871,9 +896,12 @@ async function readPassphrase(stdin, stderr) {
         }
       };
       stdin.on('data', onData);
+      stdin.on('end', onEnd);
+      stdin.on('close', onEnd);
+      stdin.on('error', onError);
     });
   } finally {
-    stdin.setRawMode(false);
+    if (rawModeEnabled) stdin.setRawMode(false);
     stdin.pause();
     stderr.write('\n');
   }
